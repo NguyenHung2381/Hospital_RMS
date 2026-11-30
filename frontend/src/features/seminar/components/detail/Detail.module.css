@@ -469,3 +469,20 @@ button.kpi:focus-visible {
 		display: none;
 	}
 }
+
+/* ── Điểm danh tay + trạng thái khớp đăng ký (tab Bài kiểm tra / Điểm danh / drawer) ── */
+.btnCheckin {
+	composes: btn secondary sm from '@/shared/components/Button/Button.module.css';
+	white-space: nowrap;
+}
+.btnUndo {
+	composes: btn ghost sm from '@/shared/components/Button/Button.module.css';
+	white-space: nowrap;
+}
+.statusGroup {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}

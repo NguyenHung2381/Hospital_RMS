@@ -364,6 +364,18 @@ export function CheckinCell({ p }: { p: SeminarParticipant }) {
 				</Badge>
 			</span>
 		);
+	// Hệ thống tự thêm khi làm bài qua QR chung: có vé nhưng không có trong danh sách đăng ký
+	if (p.joined_via_test)
+		return (
+			<span title='Không khớp ai trong danh sách đăng ký — tự thêm khi làm bài kiểm tra qua mã QR chung'>
+				<Badge
+					tone='amber'
+					dot
+				>
+					Chưa đăng ký
+				</Badge>
+			</span>
+		);
 	if (p.ticket_code)
 		return (
 			<Badge

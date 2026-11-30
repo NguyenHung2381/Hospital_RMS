@@ -33,6 +33,10 @@ export interface DetailActions {
 	openDeviceImport: () => void;
 	openStaff: () => void;
 	scanTickets: () => void;
+	/** Ban tổ chức bấm "Điểm danh" (điểm danh tay) */
+	checkIn: (p: SeminarParticipant) => Promise<void>;
+	/** Huỷ điểm danh tay (chỉ dòng checkin_method = manual, chưa cấp số CME) */
+	undoCheckIn: (p: SeminarParticipant) => void;
 }
 
 export interface TabProps {

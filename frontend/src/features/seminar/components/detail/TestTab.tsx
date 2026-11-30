@@ -1,15 +1,25 @@
 import { useMemo, useState } from 'react';
-import { CheckCircleSvg, ClockSvg, EditSvg, FileTextSvg, PlusSvg, QrSvg, TrashSvg } from '@/assets/icons';
+import {
+	AlertSvg,
+	CheckCircleSvg,
+	ClockSvg,
+	EditSvg,
+	FileTextSvg,
+	PlusSvg,
+	QrSvg,
+	TrashSvg,
+} from '@/assets/icons';
 import { Badge } from '@/shared/components';
 import { SeminarTestQrModal } from '../SeminarTestQrModal';
 import type { Seminar, SeminarParticipant, SeminarTest } from '../../types/seminar.type';
 import sem from '../../pages/Seminar.module.css';
 import s from './Detail.module.css';
+import { CheckinAction, RegMatchBadge } from './CheckinAction';
 import { Kpi } from './OverviewTab';
 import { TestResultCell } from './ParticipantsTab';
 import { PersonList } from './PersonList';
-import { parseTestQuestions, resultOf, testPassed, testScore, testWhen } from './detailUtils';
-import type { TabProps } from './types';
+import { parseTestQuestions, resultOf, sourceLabel, testPassed, testScore, testWhen } from './detailUtils';
+import type { DetailActions, TabProps } from './types';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -84,7 +94,8 @@ export function TestTab({ seminar: sm, participants, perms, actions }: TabProps)
 					tests={tests}
 					participants={participants}
 					onPick={setPicked}
-					onOpen={actions.openParticipant}
+					actions={actions}
+					canUpdate={perms.canUpdate}
 				/>
 			)}
 		</div>
@@ -116,15 +127,24 @@ function TestCard({
 		let testing = 0;
 		let passed = 0;
 		let sum = 0;
+		// Người làm bài (đã vào làm / đã nộp) không khớp ai trong danh sách đăng ký
+		let unmatched = 0;
 		for (const p of participants) {
 			const r = resultOf(p, t);
+			if (p.joined_via_test && (r?.test_started_at || r?.test_submitted_at)) unmatched++;
 			if (r?.test_submitted_at) {
 				submitted++;
 				sum += testScore(t, r) ?? 0;
 				if (testPassed(t, r)) passed++;
 			} else if (r?.test_started_at) testing++;
 		}
-		return { submitted, testing, passed, avg: submitted ? Math.round((sum / submitted) * 10) / 10 : null };
+		return {
+			submitted,
+			testing,
+			passed,
+			unmatched,
+			avg: submitted ? Math.round((sum / submitted) * 10) / 10 : null,
+		};
 	}, [participants, t]);
 
 	return (
@@ -262,6 +282,12 @@ function TestCard({
 							/>
 						)}
 						<Kpi
+							icon={<AlertSvg />}
+							label='Chưa khớp đăng ký'
+							value={stats.unmatched}
+							sub={stats.unmatched ? 'tự thêm khi làm bài qua QR chung' : 'mọi người làm bài đều đã đăng ký'}
+						/>
+						<Kpi
 							label='Điểm trung bình'
 							value={stats.avg ?? '—'}
 							sub={stats.avg != null ? `trên ${scale} điểm` : undefined}
@@ -273,33 +299,75 @@ function TestCard({
 	);
 }
 
-/** Kết quả 1 đề (chọn đề bằng nút phân đoạn khi có nhiều đề), điểm cao xếp trước */
+type MatchFilter = 'all' | 'matched' | 'unmatched' | 'absent';
+const MATCH_FILTERS: [MatchFilter, string][] = [
+	['all', 'Tất cả'],
+	['matched', 'Khớp đăng ký'],
+	['unmatched', 'Chưa đăng ký'],
+	['absent', 'Chưa điểm danh'],
+];
+const matchFilter: Record<MatchFilter, (p: SeminarParticipant) => boolean> = {
+	all: () => true,
+	matched: (p) => !p.joined_via_test,
+	unmatched: (p) => !!p.joined_via_test,
+	absent: (p) => !p.checked_in_at,
+};
+
+/**
+ * Kết quả 1 đề (chọn đề bằng nút phân đoạn khi có nhiều đề): người đã nộp (điểm cao xếp trước)
+ * rồi người đang làm. Mỗi dòng: nội / ngoại viện, có khớp danh sách đăng ký không, điểm, điểm danh.
+ */
 function TestResults({
 	t,
 	tests,
 	participants,
 	onPick,
-	onOpen,
+	actions,
+	canUpdate,
 }: {
 	t: SeminarTest;
 	tests: SeminarTest[];
 	participants: SeminarParticipant[];
 	onPick: (id: string) => void;
-	onOpen: (id: string) => void;
+	actions: DetailActions;
+	canUpdate: boolean;
 }) {
 	const withQuestions = tests.filter((x) => x.test_questions);
-	const submitted = useMemo(
+	const [filter, setFilter] = useState<MatchFilter>('all');
+	const takers = useMemo(() => {
+		const score = (p: SeminarParticipant) => {
+			const r = resultOf(p, t);
+			return r?.test_submitted_at ? (testScore(t, r) ?? 0) : -1;
+		};
+		return participants
+			.filter((p) => {
+				const r = resultOf(p, t);
+				return r?.test_submitted_at || r?.test_started_at;
+			})
+			.sort((a, b) => score(b) - score(a));
+	}, [participants, t]);
+	const counts = useMemo(
 		() =>
-			participants
-				.filter((p) => resultOf(p, t)?.test_submitted_at)
-				.sort((a, b) => (testScore(t, resultOf(b, t)!) ?? 0) - (testScore(t, resultOf(a, t)!) ?? 0)),
-		[participants, t],
+			Object.fromEntries(MATCH_FILTERS.map(([k]) => [k, takers.filter(matchFilter[k]).length])) as Record<
+				MatchFilter,
+				number
+			>,
+		[takers],
 	);
+	const shown = takers.filter(matchFilter[filter]);
+	const submitted = takers.filter((p) => resultOf(p, t)?.test_submitted_at).length;
 	return (
 		<section className={s.card}>
 			<div className={s.cardHead}>
-				<div className={s.cardTitle}>
-					Kết quả{withQuestions.length > 1 ? '' : ` — ${t.title}`} ({submitted.length})
+				<div>
+					<div className={s.cardTitle}>
+						Kết quả{withQuestions.length > 1 ? '' : ` — ${t.title}`} ({submitted} đã nộp
+						{takers.length > submitted ? `, ${takers.length - submitted} đang làm` : ''})
+					</div>
+					<div className={s.cardSub}>
+						"Chưa đăng ký" = người làm bài qua mã QR chung không khớp ai trong danh sách, hệ thống tự thêm vào.
+						{canUpdate && ' Bấm "Điểm danh" cho người có mặt tại hội trường.'}
+					</div>
 				</div>
 			</div>
 			{withQuestions.length > 1 && (
@@ -323,15 +391,45 @@ function TestResults({
 					</div>
 				</div>
 			)}
+			{!!takers.length && (
+				<div className={s.filterRow}>
+					<div
+						className={s.segment}
+						role='group'
+						aria-label='Lọc theo trạng thái khớp đăng ký'
+					>
+						{MATCH_FILTERS.map(([k, label]) => (
+							<button
+								key={k}
+								type='button'
+								aria-pressed={filter === k}
+								className={filter === k ? s.segActive : undefined}
+								onClick={() => setFilter(k)}
+							>
+								{label} <small>{counts[k]}</small>
+							</button>
+						))}
+					</div>
+				</div>
+			)}
 			<PersonList
-				items={submitted}
-				onOpen={onOpen}
-				empty='Chưa có ai nộp bài.'
+				items={shown}
+				onOpen={actions.openParticipant}
+				empty={takers.length ? 'Không có ai ở mục này.' : 'Chưa có ai làm bài.'}
 				right={(p) => (
-					<TestResultCell
-						t={t}
-						r={resultOf(p, t)}
-					/>
+					<span className={s.statusGroup}>
+						<span className={sem.muted}>{sourceLabel(p)}</span>
+						<RegMatchBadge p={p} />
+						<TestResultCell
+							t={t}
+							r={resultOf(p, t)}
+						/>
+						<CheckinAction
+							p={p}
+							actions={actions}
+							canUpdate={canUpdate}
+						/>
+					</span>
 				)}
 			/>
 		</section>

@@ -2146,7 +2146,7 @@ export default function CmeManualRecords() {
 									<BulkButton disabled={bulkBusy} onClick={() => setBulkEditing(true)}>
 										<EditSvg /> Sửa đồng loạt ({selectedRecs.length})
 									</BulkButton>
-									<BulkButton disabled={bulkBusy || toApprove.length === 0} onClick={handleBulkApprove}>
+									<BulkButton tone='success' disabled={bulkBusy || toApprove.length === 0} onClick={handleBulkApprove}>
 										<CheckSvg /> Duyệt đã chọn ({toApproveReady.length})
 									</BulkButton>
 									<BulkButton

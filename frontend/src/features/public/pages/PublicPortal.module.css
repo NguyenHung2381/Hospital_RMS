@@ -460,6 +460,10 @@
 	background: var(--tone-green-bg);
 	color: var(--tone-green-fg);
 }
+.alertWarn {
+	background: var(--tone-amber-bg);
+	color: var(--tone-amber-fg);
+}
 
 .searchRow {
 	display: flex;

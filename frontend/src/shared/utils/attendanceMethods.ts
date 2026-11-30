@@ -63,11 +63,14 @@ export const SEMINAR_METHOD: Record<SeminarMethod, { label: string; short: strin
 	},
 };
 
+/** Cách điểm danh của 1 người tham dự: phương thức trên + 'manual' = ban tổ chức bấm "Điểm danh" */
+export type SeminarCheckinMethod = SeminarMethod | 'manual';
 /** Nhãn cách điểm danh của 1 người tham dự (seminar_participants.checkin_method) */
-export const SEMINAR_CHECKIN_LABEL: Record<SeminarMethod, string> = {
+export const SEMINAR_CHECKIN_LABEL: Record<SeminarCheckinMethod, string> = {
 	qr: 'tự quét QR hội trường',
 	ticket: 'quét vé',
 	device: 'máy chấm công vân tay',
+	manual: 'ban tổ chức điểm danh tay',
 };
 
 /** Phương thức đang dùng được (đã kết hợp hệ thống × loại hình) — backend trả về */

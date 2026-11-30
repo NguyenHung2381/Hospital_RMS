@@ -125,18 +125,19 @@ const bindInsert = (req, idVar, seminarId, data, { skipExisting = false } = {}) 
 		.input('notes', sql.NVarChar(255), data.notes || null)
 		.input('phone', sql.VarChar(20), data.phone || null)
 		.input('email', sql.NVarChar(255), data.email || null)
-		.input('ticket_code', sql.VarChar(32), data.ticket_code || null);
+		.input('ticket_code', sql.VarChar(32), data.ticket_code || null)
+		.input('joined_via_test', sql.Bit, data.joined_via_test ? 1 : 0);
 	return `
     INSERT INTO seminar_participants
       (id, seminar_id, user_id, title_prefix, full_name, dob, dob_text, gender,
        organization, department_raw, staff_number, qualification_raw, source,
        is_foreign, participation_type, cme_year, cme_seq, cme_credits, cme_status,
-       cme_issued_date, notes, phone, email, ticket_code, created_by)
+       cme_issued_date, notes, phone, email, ticket_code, joined_via_test, created_by)
     VALUES
       (${idVar}, @seminar_id, @user_id, @title_prefix, @full_name, @dob, @dob_text, @gender,
        @organization, @department_raw, @staff_number, @qualification_raw, @source,
        @is_foreign, @participation_type, @cme_year, @cme_seq, @cme_credits, @cme_status,
-       @cme_issued_date, @notes, @phone, @email, @ticket_code, @actor_id)
+       @cme_issued_date, @notes, @phone, @email, @ticket_code, @joined_via_test, @actor_id)
     ${skipExisting ? ON_CONFLICT_SKIP : ''};`;
 };
 
@@ -528,6 +529,62 @@ const checkInSelf = async (token, deviceId, actor) => {
 	return { seminar_id: decoded.seminar_id };
 };
 
+// ─── Điểm danh tay (ban tổ chức bấm "Điểm danh" trên màn quản lý) ─────────────
+// Đường sửa sai nên luôn được phép, không phụ thuộc phương thức bật / tắt
+// (utils/attendanceMethods). Người đã điểm danh thì giữ giờ cũ, báo `already`.
+// checked_in_at lưu giờ UTC (utcNowSql) như các đường điểm danh khác.
+const PARTICIPANT_CHECKIN_COLS = 'id, seminar_id, full_name, checked_in_at, checkin_method, cme_seq';
+const readParticipant = async (q, seminarId, pid) =>
+	(
+		await q
+			.request()
+			.input('sid', sql.VarChar(20), seminarId)
+			.input('pid', sql.VarChar(24), pid)
+			.query(
+				`SELECT ${PARTICIPANT_CHECKIN_COLS} FROM seminar_participants WHERE seminar_id = @sid AND id = @pid`,
+			)
+	).recordset[0];
+
+const checkInManual = async (seminarId, pid, actorId) => {
+	const out = await withActorTransaction(actorId, async (tx) => {
+		const before = await readParticipant(tx, seminarId, pid);
+		if (!before) throw httpError(404, 'Người tham dự không tồn tại.');
+		if (before.checked_in_at) return { ...before, already: true };
+		await tx
+			.request()
+			.input('sid', sql.VarChar(20), seminarId)
+			.input('pid', sql.VarChar(24), pid).query(`
+        UPDATE seminar_participants SET checked_in_at = ${utcNowSql}, checkin_method = 'manual'
+        WHERE seminar_id = @sid AND id = @pid AND checked_in_at IS NULL`);
+		return { ...(await readParticipant(tx, seminarId, pid)), already: false };
+	});
+	if (!out.already) broadcast('update', { entity: 'seminar' });
+	return out;
+};
+
+// Chỉ huỷ được điểm danh tay (quét vé / QR / vân tay là bằng chứng có mặt — không xoá tay);
+// đã cấp số CME thì không huỷ (điểm danh là điều kiện cấp).
+const undoCheckInManual = async (seminarId, pid, actorId) => {
+	const out = await withActorTransaction(actorId, async (tx) => {
+		const before = await readParticipant(tx, seminarId, pid);
+		if (!before) throw httpError(404, 'Người tham dự không tồn tại.');
+		if (!before.checked_in_at) return before;
+		if (before.checkin_method !== 'manual')
+			throw httpError(409, 'Chỉ huỷ được điểm danh do ban tổ chức bấm tay.');
+		if (before.cme_seq != null)
+			throw httpError(409, `${before.full_name} đã được cấp số CME — không huỷ điểm danh được.`);
+		await tx
+			.request()
+			.input('sid', sql.VarChar(20), seminarId)
+			.input('pid', sql.VarChar(24), pid).query(`
+        UPDATE seminar_participants SET checked_in_at = NULL, checkin_method = NULL
+        WHERE seminar_id = @sid AND id = @pid AND checkin_method = 'manual' AND cme_seq IS NULL`);
+		return readParticipant(tx, seminarId, pid);
+	});
+	broadcast('update', { entity: 'seminar' });
+	return out;
+};
+
 module.exports = {
 	listBySeminar,
 	add,
@@ -535,6 +592,8 @@ module.exports = {
 	update,
 	generateCheckInQrToken,
 	checkInSelf,
+	checkInManual,
+	undoCheckInManual,
 	remove,
 	SOURCES,
 	ensureSeminar,

@@ -2,11 +2,12 @@
  * seminarTestQrService.js — QR chung của 1 đề kiểm tra hội nghị (migration 2027-01-13).
  *
  * Ban tổ chức chiếu QR mang link /hoi-nghi/kiem-tra/<seminar_tests.qr_token> lên màn hình.
- * Người dự quét → nhập họ tên:
- *   - trùng họ tên (bỏ dấu / hoa thường) với người tham dự của hội nghị → hiện danh sách để
- *     xác nhận "là tôi" (kèm đơn vị, phân biệt người trùng tên) hoặc làm với tư cách khách;
- *   - không trùng ai (hoặc chọn "khách") → thêm người tham dự mới (ngoại viện, có mã vé như
- *     người tự đăng ký ⇒ muốn cấp CME vẫn phải được điểm danh, xem SELF_CREATED_SQL).
+ * Người dự quét → chọn Nội viện / Ngoại viện → nhập thông tin (xem enter()):
+ *   - nội viện: họ tên + mã nhân viên ⇒ dòng của nhân viên đó trong danh sách;
+ *   - ngoại viện: họ tên ⇒ trùng (bỏ dấu / hoa thường) người ngoại viện trong danh sách → hiện
+ *     danh sách để xác nhận "là tôi" (kèm đơn vị) hoặc làm với tư cách khách;
+ *   - không có trong danh sách → thêm người tham dự mới (joined_via_test = "chưa đăng ký", có
+ *     mã vé như người tự đăng ký ⇒ muốn cấp CME vẫn phải được điểm danh, xem SELF_CREATED_SQL).
  * Xong được 1 mã lượt (seminar_test_qr_sessions.code) — trình duyệt giữ mã này để làm tiếp
  * bài; KHÔNG trả vé cá nhân của người khớp tên (vé là QR điểm danh + xem CME).
  *
@@ -121,11 +122,60 @@ const sessionFor = async (testId, participantId) => {
 
 const GUEST_NOTE = 'Tự thêm khi làm bài kiểm tra qua mã QR chung';
 
+// Dòng nội viện của nhân viên `u` trong danh sách: theo tài khoản; dòng BTC nhập Excel chưa
+// gắn tài khoản thì theo mã NV, rồi theo họ tên (dòng nội viện chưa có mã NV).
+const findInternal = (people, u) =>
+	people.find((p) => p.user_id === u.id) ||
+	people.find(
+		(p) => !p.user_id && p.staff_number != null && Number(p.staff_number) === Number(u.staff_number),
+	) ||
+	people.find(
+		(p) =>
+			!p.user_id &&
+			p.staff_number == null &&
+			p.source === 'internal' &&
+			norm(p.full_name) === norm(u.full_name),
+	);
+
+const loadPeople = async (seminarId) => {
+	const pool = await getPool();
+	return (
+		await pool.request().input('sid', sql.VarChar(20), seminarId).query(`
+      SELECT id, user_id, staff_number, source, full_name, organization, department_raw,
+             joined_via_test
+      FROM seminar_participants WHERE seminar_id = @sid`)
+	).recordset;
+};
+
+// Thêm người chưa có trong danh sách đăng ký. Có mã vé ⇒ là dòng "tự tạo": cấp CME phải
+// điểm danh (SELF_CREATED_SQL). joined_via_test ⇒ màn quản lý hiện "Chưa đăng ký".
+const addFromTest = (seminarId, person) =>
+	add(
+		seminarId,
+		{
+			...person,
+			participation_type: 'attendee',
+			ticket_code: crypto.randomBytes(16).toString('hex'),
+			joined_via_test: true,
+			notes: GUEST_NOTE,
+		},
+		null,
+	);
+
 /**
- * Nhập họ tên trên trang QR chung.
+ * Nhập thông tin trên trang QR chung — tách nội viện / ngoại viện:
+ *   - internal: họ tên + mã nhân viên (phải khớp hồ sơ nhân sự, như đăng ký công khai) ⇒ dòng
+ *     của nhân viên đó trong danh sách; chưa có thì thêm từ hồ sơ (nội viện, "chưa đăng ký").
+ *   - external: họ tên (+ đơn vị) ⇒ chỉ so với người NGOẠI VIỆN trong danh sách: trùng tên
+ *     thì hỏi "là tôi"; không trùng ai mà tên trùng người nội viện ⇒ `internal_match` để trang
+ *     gợi ý chọn Nội viện (vẫn làm khách được bằng as_guest); còn lại thêm khách ngoại viện.
+ * Kết quả kèm `registered`: lượt làm bài khớp người đã có trong danh sách đăng ký hay không.
  * @param {string} token qr_token của đề
- * @param {{ full_name: string, organization?: string, participant_id?: string, as_guest?: boolean }} data
- * @returns {Promise<{ attempt_code: string } | { choices: { id: string, full_name: string, organization: string|null, department: string|null, guest: boolean }[] }>}
+ * @param {{ source?: 'internal'|'external', full_name: string, staff_number?: string|number,
+ *   organization?: string, participant_id?: string, as_guest?: boolean }} data
+ * @returns {Promise<{ attempt_code: string, registered: boolean }
+ *   | { choices: { id: string, full_name: string, organization: string|null, department: string|null, guest: boolean }[] }
+ *   | { internal_match: true }>}
  */
 const enter = async (token, data) => {
 	const seminar = await loadQrTest(token);
@@ -140,49 +190,72 @@ const enter = async (token, data) => {
 		.replace(/\s+/g, ' ');
 	const key = norm(fullName);
 	if (!key) throw httpError(400, 'Vui lòng nhập họ tên.');
+	const done = async (p) => ({
+		attempt_code: await sessionFor(t.id, p.id),
+		registered: !p.joined_via_test,
+	});
 
-	const pool = await getPool();
-	const people = (
-		await pool.request().input('sid', sql.VarChar(20), seminar.id).query(`
-      SELECT id, full_name, organization, department_raw, notes
-      FROM seminar_participants WHERE seminar_id = @sid`)
-	).recordset;
-	const matches = people.filter((p) => norm(p.full_name) === key);
-
-	let participantId;
-	if (data.participant_id) {
-		// Chỉ được chọn trong số người trùng đúng họ tên vừa nhập
-		if (!matches.some((p) => p.id === data.participant_id))
-			throw httpError(409, 'Lựa chọn không còn hợp lệ — vui lòng nhập lại họ tên.');
-		participantId = data.participant_id;
-	} else if (matches.length && !data.as_guest) {
-		return {
-			choices: matches.map((p) => ({
-				id: p.id,
-				full_name: p.full_name,
-				organization: p.organization,
-				department: p.department_raw,
-				guest: p.notes === GUEST_NOTE,
-			})),
-		};
-	} else {
-		const organization = String(data.organization ?? '').trim() || null;
-		const guest = await add(
-			seminar.id,
-			{
-				full_name: fullName,
-				organization,
-				source: 'external',
-				participation_type: 'attendee',
-				// Có mã vé ⇒ là dòng "tự tạo": cấp CME phải điểm danh (SELF_CREATED_SQL)
-				ticket_code: crypto.randomBytes(16).toString('hex'),
-				notes: GUEST_NOTE,
-			},
-			null,
-		);
-		participantId = guest.id;
+	if (data.source === 'internal') {
+		const staffNumber = String(data.staff_number ?? '').trim();
+		if (!/^\d{1,9}$/.test(staffNumber)) throw httpError(400, 'Vui lòng nhập mã nhân viên (chỉ gồm số).');
+		const u = await pub.findStaff(fullName, staffNumber);
+		const mine = findInternal(await loadPeople(seminar.id), u);
+		if (mine) return done(mine);
+		try {
+			return done(
+				await addFromTest(seminar.id, {
+					user_id: u.id,
+					staff_number: u.staff_number,
+					title_prefix: u.title_prefix,
+					full_name: u.full_name.trim(),
+					dob: u.date_of_birth,
+					gender: u.gender,
+					organization: pub.HOSPITAL,
+					department_raw: u.department_name,
+					qualification_raw: u.qualification,
+					phone: u.phone_number,
+					email: pub.realEmail(u.email),
+					source: 'internal',
+				}),
+			);
+		} catch (err) {
+			// 2 lần bấm song song: lần sau vướng ràng buộc 1 tài khoản / hội nghị → dùng dòng vừa thêm
+			const again = err.statusCode === 409 && findInternal(await loadPeople(seminar.id), u);
+			if (again) return done(again);
+			throw err;
+		}
 	}
-	return { attempt_code: await sessionFor(t.id, participantId) };
+
+	const people = await loadPeople(seminar.id);
+	const sameName = people.filter((p) => norm(p.full_name) === key);
+	const matches = sameName.filter((p) => p.source !== 'internal');
+
+	if (data.participant_id) {
+		// Chỉ được chọn trong số người ngoại viện trùng đúng họ tên vừa nhập
+		const picked = matches.find((p) => p.id === data.participant_id);
+		if (!picked) throw httpError(409, 'Lựa chọn không còn hợp lệ — vui lòng nhập lại họ tên.');
+		return done(picked);
+	}
+	if (!data.as_guest) {
+		if (matches.length)
+			return {
+				choices: matches.map((p) => ({
+					id: p.id,
+					full_name: p.full_name,
+					organization: p.organization,
+					department: p.department_raw,
+					guest: !!p.joined_via_test,
+				})),
+			};
+		if (sameName.length) return { internal_match: true };
+	}
+	return done(
+		await addFromTest(seminar.id, {
+			full_name: fullName,
+			organization: String(data.organization ?? '').trim() || null,
+			source: 'external',
+		}),
+	);
 };
 
 // Lượt làm bài theo mã lượt: người làm + hội nghị + dòng đề đã ghép
@@ -191,7 +264,7 @@ const loadAttempt = async (code) => {
 	const row = (
 		await pool.request().input('code', sql.VarChar(32), code).query(`
       SELECT q.test_id, p.id AS participant_id, p.ticket_code, p.checked_in_at, p.title_prefix,
-             p.full_name, p.organization, ${pub.SEMINAR_PUBLIC_COLS}
+             p.full_name, p.organization, p.source, p.joined_via_test, ${pub.SEMINAR_PUBLIC_COLS}
       FROM seminar_test_qr_sessions q
       JOIN seminar_participants p ON p.id = q.participant_id
       JOIN seminars s ON s.id = p.seminar_id
@@ -208,6 +281,10 @@ const getAttempt = async (code) => {
 		title_prefix: row.title_prefix,
 		full_name: row.full_name,
 		organization: row.organization,
+		source: row.source,
+		// Khớp người đã có trong danh sách đăng ký (false = hệ thống tự thêm khi vào làm bài)
+		registered: !row.joined_via_test,
+		checked_in: !!row.checked_in_at,
 		seminar: seminarInfo(row),
 		qr_enabled: !!t.qr_enabled,
 		counts_for_cme: cmeCounted(t),

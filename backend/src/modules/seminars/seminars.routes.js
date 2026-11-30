@@ -348,6 +348,34 @@ router.post(
 	ctrl.checkInTicket,
 );
 
+// Ban tổ chức bấm "Điểm danh" / huỷ điểm danh tay trên màn quản lý (đường sửa sai)
+router.post(
+	'/:id/participants/:pid/checkin',
+	authenticate,
+	canUpdate,
+	asyncHandler(async (req, res) => {
+		const row = await participantService.checkInManual(req.params.id, req.params.pid, req.user.id);
+		return success(
+			res,
+			row,
+			row.already ? `${row.full_name} đã điểm danh trước đó` : `Đã điểm danh ${row.full_name}`,
+		);
+	}),
+);
+router.delete(
+	'/:id/participants/:pid/checkin',
+	authenticate,
+	canUpdate,
+	asyncHandler(async (req, res) => {
+		const row = await participantService.undoCheckInManual(
+			req.params.id,
+			req.params.pid,
+			req.user.id,
+		);
+		return success(res, row, `Đã huỷ điểm danh ${row.full_name}`);
+	}),
+);
+
 // ─── Cấp CME ─────────────────────────────────────────────────────────────────
 
 router.post(

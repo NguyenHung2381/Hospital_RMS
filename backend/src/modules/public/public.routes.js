@@ -539,6 +539,12 @@ router.post(
 	[
 		testQrToken,
 		body('full_name').trim().notEmpty().withMessage('Vui lòng nhập họ tên').isLength({ max: 255 }),
+		body('source').optional().isIn(['internal', 'external']).withMessage('Chọn nội viện hoặc ngoại viện'),
+		body('staff_number')
+			.if(body('source').equals('internal'))
+			.trim()
+			.matches(/^\d{1,9}$/)
+			.withMessage('Vui lòng nhập mã nhân viên (chỉ gồm số)'),
 		body('organization').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
 		body('participant_id')
 			.optional({ nullable: true, checkFalsy: true })

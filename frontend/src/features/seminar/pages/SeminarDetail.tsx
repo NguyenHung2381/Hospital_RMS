@@ -48,7 +48,12 @@ import {
 	type SeminarTest,
 } from '../types/seminar.type';
 import { parseAgenda } from '../utils/agenda';
-import { deleteSeminarTest, exportSeminarDetailExcel } from '../api/seminarApi';
+import {
+	checkInParticipant,
+	deleteSeminarTest,
+	exportSeminarDetailExcel,
+	undoCheckInParticipant,
+} from '../api/seminarApi';
 import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
 import { showToast } from '@/shared/utils/feedback';
 import styles from './Seminar.module.css';
@@ -206,6 +211,30 @@ export default function SeminarDetail() {
 		openDeviceImport: () => setDeviceImportOpen(true),
 		openStaff: () => setStaffOpen(true),
 		scanTickets: () => sem && navigate(`/admin/quet-ve/${sem.id}`),
+		checkIn: async (p) => {
+			if (!sem) return;
+			try {
+				const r = await checkInParticipant(sem.id, p.id);
+				d.refresh();
+				if (r.already) showToast('info', `${fullName(p)} đã điểm danh trước đó`);
+				else
+					showToast('success', `Đã điểm danh ${fullName(p)}`, {
+						label: 'Hoàn tác',
+						onClick: () => actions.undoCheckIn(p),
+					});
+			} catch (e) {
+				showToast('error', e instanceof Error ? e.message : 'Điểm danh thất bại');
+			}
+		},
+		undoCheckIn: (p) => {
+			if (!sem) return;
+			undoCheckInParticipant(sem.id, p.id)
+				.then(() => {
+					showToast('success', `Đã huỷ điểm danh ${fullName(p)}`);
+					d.refresh();
+				})
+				.catch((e) => showToast('error', e instanceof Error ? e.message : 'Huỷ điểm danh thất bại'));
+		},
 	};
 
 	if (d.notFound) {

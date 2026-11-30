@@ -1,5 +1,5 @@
 import type { CustomValues } from '../../../shared/formConfig/types';
-import type { SeminarMethod, SeminarMethods } from '../../../shared/utils/attendanceMethods';
+import type { SeminarCheckinMethod, SeminarMethods } from '../../../shared/utils/attendanceMethods';
 
 // ─── Hội thảo / Hội nghị & CME ────────────────────────────────────────────────
 
@@ -89,8 +89,13 @@ export interface SeminarParticipant {
 	 */
 	created_by?: string | null;
 	checked_in_at: string | null;
-	/** Cách điểm danh: qr = tự quét QR hội trường, ticket = quét vé, device = máy chấm công vân tay */
-	checkin_method?: SeminarMethod | null;
+	/**
+	 * Cách điểm danh: qr = tự quét QR hội trường, ticket = quét vé, device = máy chấm công vân tay,
+	 * manual = ban tổ chức bấm "Điểm danh"
+	 */
+	checkin_method?: SeminarCheckinMethod | null;
+	/** Hệ thống tự thêm khi làm bài kiểm tra qua QR chung — không có trong danh sách đăng ký */
+	joined_via_test?: boolean;
 	/** Bài làm theo từng đề kiểm tra (chỉ đề đã bắt đầu / đã nộp) */
 	test_results?: SeminarTestResult[];
 	user_full_name?: string | null;

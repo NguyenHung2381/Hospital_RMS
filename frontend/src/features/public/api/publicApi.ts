@@ -713,12 +713,21 @@ export interface SeminarTestQrChoice {
 	/** Khách đã tự thêm qua QR chung trước đó */
 	guest: boolean;
 }
-export type SeminarTestQrEnter = { attempt_code: string } | { choices: SeminarTestQrChoice[] };
+export type SeminarTestQrEnter =
+	/** registered: khớp người đã có trong danh sách đăng ký (false = vừa được thêm mới) */
+	| { attempt_code: string; registered: boolean }
+	| { choices: SeminarTestQrChoice[] }
+	/** Ngoại viện nhưng họ tên chỉ trùng người nội viện — gợi ý chọn Nội viện */
+	| { internal_match: true };
 /** Lượt làm bài qua QR chung */
 export interface SeminarTestAttempt {
 	title_prefix: string | null;
 	full_name: string;
 	organization: string | null;
+	source: 'internal' | 'external';
+	/** Khớp người đã có trong danh sách đăng ký (false = hệ thống tự thêm khi vào làm bài) */
+	registered: boolean;
+	checked_in: boolean;
 	seminar: SeminarTicket['seminar'];
 	qr_enabled: boolean;
 	counts_for_cme: boolean;
@@ -728,7 +737,14 @@ export const getSeminarTestQr = (token: string) =>
 	request<SeminarTestQrInfo>(`/seminar-test-qr/${encodeURIComponent(token)}`);
 export const enterSeminarTestQr = (
 	token: string,
-	data: { full_name: string; organization?: string; participant_id?: string; as_guest?: boolean },
+	data: {
+		source: 'internal' | 'external';
+		full_name: string;
+		staff_number?: string;
+		organization?: string;
+		participant_id?: string;
+		as_guest?: boolean;
+	},
 ) =>
 	request<SeminarTestQrEnter>(`/seminar-test-qr/${encodeURIComponent(token)}/enter`, {
 		method: 'POST',

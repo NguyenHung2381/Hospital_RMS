@@ -413,6 +413,8 @@ GET    /api/v1/seminars/:id/participants  seminars:read
 POST   /api/v1/seminars/:id/participants  seminars:update
 PUT    /api/v1/seminars/:id/participants/:pid  seminars:update
 DELETE /api/v1/seminars/:id/participants/:pid  seminars:update
+POST   /api/v1/seminars/:id/participants/:pid/checkin  seminars:update
+DELETE /api/v1/seminars/:id/participants/:pid/checkin  seminars:update
 POST   /api/v1/seminars/:id/participants/:pid/revoke-cme  seminars:cme_manage
 POST   /api/v1/seminars/:id/participants/add-required  seminars:update
 POST   /api/v1/seminars/:id/participants/add-users  seminars:update

@@ -126,6 +126,19 @@ export interface TicketCheckIn {
 export const checkInTicket = (seminarId: string, code: string) =>
 	apiClient.post<TicketCheckIn>(`/seminars/${seg(seminarId)}/checkin-ticket`, { code });
 
+/** Ban tổ chức bấm "Điểm danh" / huỷ điểm danh tay cho 1 người tham dự */
+export interface ManualCheckIn {
+	id: string;
+	full_name: string;
+	checked_in_at: string | null;
+	checkin_method: string | null;
+	already?: boolean;
+}
+export const checkInParticipant = (seminarId: string, pid: string) =>
+	apiClient.post<ManualCheckIn>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/checkin`, {});
+export const undoCheckInParticipant = (seminarId: string, pid: string) =>
+	apiClient.delete<ManualCheckIn>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/checkin`);
+
 // ─── Lấy người tham dự nội viện từ máy chấm công (backend seminarDeviceImportService) ───
 export interface DeviceImportRow {
 	/** Mã trên máy */

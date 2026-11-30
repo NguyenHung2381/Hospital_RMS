@@ -13,6 +13,7 @@ import {
 	type SeminarTestQrInfo,
 } from '../api/publicApi';
 import { SeminarTestSection } from '../components/SeminarTestSection';
+import { SourcePicker, type Source } from '../components/SourcePicker';
 import { seminarWhen, testWindowText } from '../utils/seminarWhen';
 import styles from './PublicPortal.module.css';
 
@@ -43,9 +44,10 @@ const cmeNote = (grantsCme: boolean, counts: boolean) =>
 			? 'Bài nộp qua mã QR này được tính vào điều kiện cấp chứng nhận CME (vẫn cần điểm danh).'
 			: 'Bài làm qua mã QR chung không tính vào điều kiện cấp CME — muốn được cấp CME, hãy làm bài trên vé QR cá nhân.';
 
-// QR chung của 1 đề kiểm tra (ban tổ chức chiếu lên màn hình hội trường): quét → nhập họ
-// tên → làm bài. Trùng tên người đã đăng ký thì xác nhận "là tôi" (hoặc làm với tư cách
-// khách); không trùng ai thì hệ thống thêm khách. Backend: seminarTestQrService.
+// QR chung của 1 đề kiểm tra (ban tổ chức chiếu lên màn hình hội trường): quét → chọn nội
+// viện (họ tên + mã NV) / ngoại viện (họ tên) → làm bài. Ngoại viện trùng tên người đã đăng ký
+// thì xác nhận "là tôi" (hoặc làm với tư cách khách); không có trong danh sách thì hệ thống
+// thêm mới và trang báo "chưa có trong danh sách đăng ký". Backend: seminarTestQrService.
 export default function SeminarTestQrPublic() {
 	const { token = '' } = useParams();
 	const [info, setInfo] = useState<SeminarTestQrInfo | null>(null);
@@ -189,7 +191,14 @@ export default function SeminarTestQrPublic() {
 	);
 }
 
-// Nhập họ tên → (trùng tên) chọn đúng người hoặc làm với tư cách khách → mã lượt
+// QR chung: hướng dẫn từng loại người dự
+const ENTER_HINTS = {
+	internal: 'Nhập họ tên và mã nhân viên — bài làm ghi đúng vào đăng ký của bạn',
+	external: 'Đơn vị khác — nhập họ tên (và đơn vị công tác)',
+} as const;
+
+// Chọn nội viện / ngoại viện → nhập thông tin → (ngoại viện trùng tên) chọn đúng người hoặc làm
+// với tư cách khách → mã lượt
 function EnterForm({
 	token,
 	info,
@@ -200,23 +209,39 @@ function EnterForm({
 	onEntered: (code: string) => void;
 }) {
 	const { test, seminar } = info;
+	const [source, setSource] = useState<Source | ''>('');
 	const [fullName, setFullName] = useState('');
+	const [staffNumber, setStaffNumber] = useState('');
 	const [organization, setOrganization] = useState('');
 	const [choices, setChoices] = useState<SeminarTestQrChoice[] | null>(null);
+	// Ngoại viện nhưng họ tên chỉ trùng người nội viện
+	const [internalMatch, setInternalMatch] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
 
+	const pickSource = (v: Source) => {
+		setSource(v);
+		setChoices(null);
+		setInternalMatch(false);
+		setError('');
+	};
+
 	const send = async (extra: { participant_id?: string; as_guest?: boolean } = {}) => {
+		if (!source) return;
 		setBusy(true);
 		try {
 			const r = await enterSeminarTestQr(token, {
+				source,
 				full_name: fullName.trim(),
-				organization: organization.trim() || undefined,
+				...(source === 'internal'
+					? { staff_number: staffNumber.trim() }
+					: { organization: organization.trim() || undefined }),
 				...extra,
 			});
 			setError('');
 			if ('attempt_code' in r) onEntered(r.attempt_code);
-			else setChoices(r.choices);
+			else if ('choices' in r) setChoices(r.choices);
+			else setInternalMatch(true);
 		} catch (e) {
 			setError(errText(e, 'Không vào được bài kiểm tra'));
 		} finally {
@@ -242,6 +267,53 @@ function EnterForm({
 		);
 
 	const note = cmeNote(seminar.grants_cme, test.counts_for_cme);
+	const errorBox = error && (
+		<div
+			className={`${styles.alertBox} ${styles.alertError}`}
+			role='alert'
+		>
+			<AlertSvg /> {error}
+		</div>
+	);
+	const cardBtn = { textAlign: 'left', background: 'none', font: 'inherit' } as const;
+
+	if (internalMatch)
+		return (
+			<section className={styles.section}>
+				<header className={styles.sectionHead}>
+					<h2 className={styles.sectionHeading}>Bạn là nhân viên nội viện?</h2>
+				</header>
+				<div className={styles.sectionBody}>
+					<p className={styles.sectionDesc}>
+						Họ tên "{fullName.trim()}" có trong danh sách đăng ký nội viện. Nếu là bạn, hãy chọn Nhân viên nội viện
+						và nhập mã nhân viên để bài làm được ghi vào đăng ký của bạn.
+					</p>
+					{errorBox}
+					<div className={styles.courseList}>
+						<button
+							type='button'
+							className={styles.courseCard}
+							style={cardBtn}
+							disabled={busy}
+							onClick={() => pickSource('internal')}
+						>
+							<span className={styles.courseName}>Tôi là nhân viên nội viện</span>
+							<span className={styles.courseMeta}>Nhập thêm mã nhân viên</span>
+						</button>
+						<button
+							type='button'
+							className={styles.courseCard}
+							style={cardBtn}
+							disabled={busy}
+							onClick={() => void send({ as_guest: true })}
+						>
+							<span className={styles.courseName}>Không phải tôi</span>
+							<span className={styles.courseMeta}>Làm bài với tư cách khách ngoại viện</span>
+						</button>
+					</div>
+				</div>
+			</section>
+		);
 
 	if (choices)
 		return (
@@ -251,27 +323,17 @@ function EnterForm({
 				</header>
 				<div className={styles.sectionBody}>
 					<p className={styles.sectionDesc}>
-						Có người tham dự trùng họ tên "{fullName.trim()}". Chọn đúng bạn để bài làm được ghi cho bạn.
+						Có người đăng ký ngoại viện trùng họ tên "{fullName.trim()}". Chọn đúng bạn để bài làm được ghi cho
+						bạn.
 					</p>
-					{error && (
-						<div
-							className={`${styles.alertBox} ${styles.alertError}`}
-							role='alert'
-						>
-							<AlertSvg /> {error}
-						</div>
-					)}
+					{errorBox}
 					<div className={styles.courseList}>
 						{choices.map((c) => (
 							<button
 								key={c.id}
 								type='button'
 								className={styles.courseCard}
-								style={{
-									textAlign: 'left',
-									background: 'none',
-									font: 'inherit',
-								}}
+								style={cardBtn}
 								disabled={busy}
 								onClick={() => void send({ participant_id: c.id })}
 							>
@@ -285,7 +347,7 @@ function EnterForm({
 						<button
 							type='button'
 							className={styles.courseCard}
-							style={{ textAlign: 'left', background: 'none', font: 'inherit' }}
+							style={cardBtn}
 							disabled={busy}
 							onClick={() => void send({ as_guest: true })}
 						>
@@ -307,10 +369,11 @@ function EnterForm({
 			</section>
 		);
 
+	const ready = !!fullName.trim() && (source === 'external' || !!staffNumber.trim());
 	return (
 		<section className={styles.section}>
 			<header className={styles.sectionHead}>
-				<h2 className={styles.sectionHeading}>Nhập họ tên để vào làm bài</h2>
+				<h2 className={styles.sectionHeading}>Nhập thông tin để vào làm bài</h2>
 			</header>
 			<div className={styles.sectionBody}>
 				{test.state === 'scheduled' && test.window && (
@@ -324,68 +387,90 @@ function EnterForm({
 						{note}
 					</p>
 				)}
-				{error && (
-					<div
-						className={`${styles.alertBox} ${styles.alertError}`}
-						role='alert'
+				<SourcePicker
+					value={source}
+					onChange={pickSource}
+					hint={(v) => ENTER_HINTS[v]}
+				/>
+				{source && (
+					<form
+						style={{ marginTop: 'var(--space-5)' }}
+						onSubmit={(e) => {
+							e.preventDefault();
+							if (ready) void send();
+						}}
 					>
-						<AlertSvg /> {error}
-					</div>
+						{errorBox}
+						<div className={styles.formGrid}>
+							<div className={styles.formGroup}>
+								<label
+									className={styles.label}
+									htmlFor='qr-full-name'
+								>
+									Họ và tên <span className={styles.required}>*</span>
+								</label>
+								<input
+									id='qr-full-name'
+									className={styles.input}
+									value={fullName}
+									onChange={(e) => setFullName(e.target.value)}
+									placeholder='VD: Nguyễn Văn An'
+									autoComplete='name'
+									maxLength={255}
+									required
+									autoFocus
+								/>
+							</div>
+							{source === 'internal' ? (
+								<div className={styles.formGroup}>
+									<label
+										className={styles.label}
+										htmlFor='qr-staff-number'
+									>
+										Mã nhân viên <span className={styles.required}>*</span>
+									</label>
+									<input
+										id='qr-staff-number'
+										className={styles.input}
+										value={staffNumber}
+										onChange={(e) => setStaffNumber(e.target.value.replace(/\D/g, ''))}
+										placeholder='VD: 1234'
+										inputMode='numeric'
+										maxLength={9}
+										required
+									/>
+								</div>
+							) : (
+								<div className={styles.formGroup}>
+									<label
+										className={styles.label}
+										htmlFor='qr-org'
+									>
+										Đơn vị công tác
+									</label>
+									<input
+										id='qr-org'
+										className={styles.input}
+										value={organization}
+										onChange={(e) => setOrganization(e.target.value)}
+										placeholder='Không bắt buộc'
+										autoComplete='organization'
+										maxLength={255}
+									/>
+								</div>
+							)}
+						</div>
+						<div className={styles.formFooter}>
+							<button
+								type='submit'
+								className={styles.submitBtn}
+								disabled={busy || !ready}
+							>
+								{busy ? 'Đang vào...' : 'Vào làm bài'}
+							</button>
+						</div>
+					</form>
 				)}
-				<form
-					onSubmit={(e) => {
-						e.preventDefault();
-						if (fullName.trim()) void send();
-					}}
-				>
-					<div className={styles.formGrid}>
-						<div className={styles.formGroup}>
-							<label
-								className={styles.label}
-								htmlFor='qr-full-name'
-							>
-								Họ và tên <span className={styles.required}>*</span>
-							</label>
-							<input
-								id='qr-full-name'
-								className={styles.input}
-								value={fullName}
-								onChange={(e) => setFullName(e.target.value)}
-								placeholder='VD: Nguyễn Văn An'
-								autoComplete='name'
-								maxLength={255}
-								required
-								autoFocus
-							/>
-						</div>
-						<div className={styles.formGroup}>
-							<label
-								className={styles.label}
-								htmlFor='qr-org'
-							>
-								Đơn vị công tác
-							</label>
-							<input
-								id='qr-org'
-								className={styles.input}
-								value={organization}
-								onChange={(e) => setOrganization(e.target.value)}
-								placeholder='Không bắt buộc'
-								autoComplete='organization'
-								maxLength={255}
-							/>
-						</div>
-					</div>
-					<div className={styles.formFooter}>
-						<button
-							type='submit'
-							className={styles.submitBtn}
-							disabled={busy || !fullName.trim()}
-						>
-							{busy ? 'Đang vào...' : 'Vào làm bài'}
-						</button>
-					</div>
-				</form>
 			</div>
 		</section>
 	);
@@ -435,7 +520,10 @@ function AttemptView({
 				>
 					<div>
 						<div className={styles.courseName}>{holder}</div>
-						<div className={styles.courseMeta}>{attempt.organization || 'Người làm bài'}</div>
+						<div className={styles.courseMeta}>
+							{attempt.source === 'internal' ? 'Nội viện' : 'Ngoại viện'}
+							{attempt.organization ? ` · ${attempt.organization}` : ''}
+						</div>
 					</div>
 					{!done && !working && (
 						<button
@@ -447,6 +535,24 @@ function AttemptView({
 						</button>
 					)}
 				</div>
+			</div>
+
+			<div
+				className={`${styles.alertBox} ${attempt.registered ? styles.alertSuccess : styles.alertWarn}`}
+				role='status'
+			>
+				{attempt.registered ? <CheckSvg /> : <AlertSvg />}
+				<span>
+					{attempt.registered
+						? 'Đã khớp với danh sách đăng ký'
+						: 'Bạn chưa có trong danh sách đăng ký — hệ thống đã thêm bạn vào danh sách'}
+					{' · '}
+					{attempt.checked_in
+						? 'đã điểm danh'
+						: attempt.seminar.grants_cme
+							? 'chưa điểm danh (cần điểm danh để được cấp CME — báo ban tổ chức)'
+							: 'chưa điểm danh'}
+				</span>
 			</div>
 
 			{done && (

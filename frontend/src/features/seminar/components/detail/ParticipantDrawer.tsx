@@ -25,6 +25,8 @@ import {
 	type Seminar,
 	type SeminarParticipant,
 } from '../../types/seminar.type';
+import { SEMINAR_CHECKIN_LABEL } from '@/shared/utils/attendanceMethods';
+import { CheckinAction } from './CheckinAction';
 import s from './Detail.module.css';
 import { activeTests, cmeBlockReason, cmeEligible, fmtDate, fullName, resultOf, testMax, testPassed, testScore } from './detailUtils';
 import type { DetailActions, SeminarPerms } from './types';
@@ -151,28 +153,55 @@ export function ParticipantDrawer({
 					title='Đăng ký & điểm danh'
 					icon={<ClipboardCheckSvg />}
 					actions={
-						p.ticket_code && (
-							<button
-								type='button'
-								className={sem.btnGhost}
-								onClick={() => actions.showTicket(p)}
-								title='Mở lại vé khi người tham dự mất vé'
-							>
-								<QrSvg /> Vé QR
-							</button>
-						)
+						<span className={s.statusGroup}>
+							{p.ticket_code && (
+								<button
+									type='button'
+									className={sem.btnGhost}
+									onClick={() => actions.showTicket(p)}
+									title='Mở lại vé khi người tham dự mất vé'
+								>
+									<QrSvg /> Vé QR
+								</button>
+							)}
+							{perms.canUpdate && (
+								<CheckinAction
+									p={p}
+									actions={actions}
+									canUpdate
+								/>
+							)}
+						</span>
 					}
 				>
 					<ol className={s.timeline}>
 						<Step
-							done
-							title={p.ticket_code ? 'Tự đăng ký qua QR' : 'Ban tổ chức thêm vào danh sách'}
-							note={p.ticket_code ? `Mã vé ${p.ticket_code}` : 'Không cần điểm danh để được cấp CME'}
+							done={!p.joined_via_test}
+							title={
+								p.joined_via_test
+									? 'Chưa có trong danh sách đăng ký'
+									: p.ticket_code
+										? 'Tự đăng ký qua QR'
+										: 'Ban tổ chức thêm vào danh sách'
+							}
+							note={
+								p.joined_via_test
+									? 'Hệ thống tự thêm khi người này làm bài kiểm tra qua mã QR chung — phải điểm danh mới được cấp CME'
+									: p.ticket_code
+										? `Mã vé ${p.ticket_code}`
+										: 'Không cần điểm danh để được cấp CME'
+							}
 						/>
 						<Step
 							done={!!p.checked_in_at}
 							title={p.checked_in_at ? 'Đã điểm danh' : 'Chưa điểm danh'}
-							note={p.checked_in_at ? formatDateTimeVN(p.checked_in_at) : undefined}
+							note={
+								p.checked_in_at
+									? `${formatDateTimeVN(p.checked_in_at)}${
+											p.checkin_method ? ` — ${SEMINAR_CHECKIN_LABEL[p.checkin_method]}` : ''
+										}`
+									: undefined
+							}
 						/>
 					</ol>
 				</DrawerSection>

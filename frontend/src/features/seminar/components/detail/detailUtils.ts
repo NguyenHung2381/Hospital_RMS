@@ -63,7 +63,11 @@ export const cmeEligible = (p: SeminarParticipant, s: Seminar) =>
 export const cmeBlockReason = (p: SeminarParticipant, s: Seminar): string | null => {
 	if (!selfCreated(p) || cmeEligible(p, s)) return null;
 	if (!p.checked_in_at)
-		return p.ticket_code ? 'Tự đăng ký qua QR nhưng chưa điểm danh' : 'Tự đăng ký trên cổng nhưng chưa điểm danh';
+		return p.joined_via_test
+			? 'Chưa đăng ký (tự thêm khi làm bài qua QR chung) và chưa điểm danh'
+			: p.ticket_code
+				? 'Tự đăng ký qua QR nhưng chưa điểm danh'
+				: 'Tự đăng ký trên cổng nhưng chưa điểm danh';
 	const t = activeTests(s).find((x) => x.counts_for_cme && !cmeCleared(p, x));
 	if (!t) return null;
 	if (testCleared(p, t)) return `"${t.title}" nộp qua QR chung — đề không tính CME cho kiểu nộp này`;
@@ -118,6 +122,9 @@ export const parseTestQuestions = (t: SeminarTest): { points?: number }[] => {
 
 export const fullName = (p: SeminarParticipant) => `${p.title_prefix ? `${p.title_prefix} ` : ''}${p.full_name}`;
 
+/** "Nội viện" / "Ngoại viện" */
+export const sourceLabel = (p: SeminarParticipant) => (p.source === 'internal' ? 'Nội viện' : 'Ngoại viện');
+
 /** Khoa/phòng hoặc đơn vị — dòng phụ dưới họ tên */
 export const unitOf = (p: SeminarParticipant) =>
 	p.user_department_name || p.department_raw || p.organization || '';
@@ -126,6 +133,8 @@ export const unitOf = (p: SeminarParticipant) =>
 export interface DetailCounts {
 	total: number;
 	registered: number;
+	/** Tự thêm khi làm bài kiểm tra qua QR chung — không có trong danh sách đăng ký */
+	notRegistered: number;
 	checkedIn: number;
 	/** Đã nộp đủ mọi đề kiểm tra (đã soạn câu hỏi) */
 	submitted: number;
@@ -141,6 +150,7 @@ export const computeCounts = (s: Seminar, list: SeminarParticipant[]): DetailCou
 	const c: DetailCounts = {
 		total: list.length,
 		registered: 0,
+		notRegistered: 0,
 		checkedIn: 0,
 		submitted: 0,
 		cmeIssued: 0,
@@ -150,7 +160,9 @@ export const computeCounts = (s: Seminar, list: SeminarParticipant[]): DetailCou
 	};
 	const tests = activeTests(s);
 	for (const p of list) {
-		if (p.ticket_code) c.registered++;
+		// Người hệ thống tự thêm khi làm bài qua QR chung cũng có vé nhưng KHÔNG phải đã đăng ký
+		if (p.ticket_code && !p.joined_via_test) c.registered++;
+		if (p.joined_via_test) c.notRegistered++;
 		if (p.checked_in_at) c.checkedIn++;
 		if (tests.length && tests.every((t) => !!resultOf(p, t)?.test_submitted_at)) c.submitted++;
 		if (p.cme_seq != null) {

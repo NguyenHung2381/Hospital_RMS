@@ -4,6 +4,7 @@ import { formatDateTimeVN } from '@/shared/utils/formatDate';
 import sem from '../../pages/Seminar.module.css';
 import s from './Detail.module.css';
 import { Kpi } from './OverviewTab';
+import { CheckinAction, RegMatchBadge } from './CheckinAction';
 import { PersonList } from './PersonList';
 import { selfCreated } from './detailUtils';
 import type { TabProps } from './types';
@@ -12,7 +13,8 @@ import type { TabProps } from './types';
 export function CheckinTab({ seminar, participants, counts, perms, actions }: TabProps) {
 	// Loại hội nghị / Cấu hình hệ thống tắt quét vé ⇒ ẩn nút (thiếu dữ liệu = vẫn hiện, server tự chặn)
 	const ticketOn = seminar.checkin_methods?.ticket !== false;
-	// Tự đăng ký (QR có vé / cổng tập huấn) mà chưa điểm danh — chưa đủ điều kiện CME
+	// Tự đăng ký (QR có vé / cổng tập huấn / tự thêm khi làm bài QR chung) mà chưa điểm danh —
+	// chưa đủ điều kiện CME
 	const waiting = useMemo(() => participants.filter((p) => selfCreated(p) && !p.checked_in_at), [participants]);
 	const recent = useMemo(
 		() =>
@@ -45,8 +47,9 @@ export function CheckinTab({ seminar, participants, counts, perms, actions }: Ta
 				/>
 				<Kpi
 					icon={<UserCheckSvg />}
-					label='Tự đăng ký, chưa điểm danh'
+					label='Chờ điểm danh'
 					value={waiting.length}
+					sub={counts.notRegistered ? `${counts.notRegistered} người chưa đăng ký (làm bài QR)` : undefined}
 				/>
 			</div>
 
@@ -86,12 +89,27 @@ export function CheckinTab({ seminar, participants, counts, perms, actions }: Ta
 			)}
 
 			<section className={s.card}>
-				<div className={s.cardTitle}>Đã đăng ký, chưa điểm danh ({waiting.length})</div>
+				<div className={s.cardTitle}>Chờ điểm danh ({waiting.length})</div>
+				<div className={s.cardSub}>
+					Người tự đăng ký (và người làm bài qua QR chung mà chưa có trong danh sách đăng ký) phải được điểm danh
+					mới đủ điều kiện cấp CME.
+					{perms.canUpdate && ' Bấm "Điểm danh" khi người đó có mặt mà không quét được vé.'}
+				</div>
 				<PersonList
 					items={waiting}
 					onOpen={actions.openParticipant}
-					limit={15}
+					limit={30}
 					empty='Không có ai đang chờ điểm danh.'
+					right={(p) => (
+						<span className={s.statusGroup}>
+							{p.joined_via_test && <RegMatchBadge p={p} />}
+							<CheckinAction
+								p={p}
+								actions={actions}
+								canUpdate={perms.canUpdate}
+							/>
+						</span>
+					)}
 				/>
 			</section>
 

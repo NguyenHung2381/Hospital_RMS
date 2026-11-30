@@ -13,6 +13,7 @@ import {
 	type SeminarStaff,
 } from '../api/publicApi';
 import { FormSection, SubGroup } from '../components/FormSection';
+import { HOSPITAL, SourcePicker, type Source } from '../components/SourcePicker';
 import { useCaptcha } from '../hooks/useCaptcha';
 import { seminarWhen } from '../utils/seminarWhen';
 import { PUBLIC_FIELD } from '../utils/fieldClasses';
@@ -23,56 +24,11 @@ import type { CustomValues } from '@/shared/formConfig/types';
 import { useFormConfig } from '@/shared/formConfig/useFormConfig';
 import styles from './PublicPortal.module.css';
 
-const HOSPITAL = 'Bệnh viện Hữu nghị Đa khoa Nghệ An';
-const SOURCES = [
-	['internal', 'Nhân viên nội viện', `Nhân viên ${HOSPITAL} — chỉ cần họ tên và mã nhân viên`],
-	['external', 'Ngoại viện', 'Đơn vị khác — nhập đầy đủ thông tin'],
-] as const;
 // Tra lại vé: nội viện như lúc đăng ký (họ tên + mã NV), ngoại viện họ tên + ngày sinh
 const LOOKUP_HINTS = {
 	internal: 'Nhập họ tên và mã nhân viên',
 	external: 'Nhập họ tên và ngày sinh đã khai khi đăng ký',
 } as const;
-type Source = 'internal' | 'external';
-
-// Chọn nội viện / ngoại viện (thẻ radio) — dùng cho cả đăng ký và tra lại vé
-function SourcePicker({
-	value,
-	onChange,
-	hint,
-}: {
-	value: Source | '';
-	onChange: (v: Source) => void;
-	hint?: (v: Source) => string;
-}) {
-	return (
-		<div
-			className={styles.courseList}
-			role='radiogroup'
-			aria-label='Nội viện / Ngoại viện'
-		>
-			{SOURCES.map(([v, label, defaultHint]) => (
-				<div
-					key={v}
-					className={`${styles.courseCard} ${value === v ? styles.courseCardActive : ''}`}
-					role='radio'
-					aria-checked={value === v}
-					tabIndex={0}
-					onClick={() => onChange(v)}
-					onKeyDown={(e) => {
-						if (e.key === 'Enter' || e.key === ' ') {
-							e.preventDefault();
-							onChange(v);
-						}
-					}}
-				>
-					<div className={styles.courseName}>{label}</div>
-					<div className={styles.courseMeta}>{hint ? hint(v) : defaultHint}</div>
-				</div>
-			))}
-		</div>
-	);
-}
 
 const EMPTY_FORM = {
 	title_prefix: '',

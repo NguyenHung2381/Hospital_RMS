@@ -50,7 +50,8 @@ const log = install(async (text, inputs) => {
 	if (/WHERE t.qr_token = @token/.test(text))
 		return inputs.token === 'tok' ? [{ ...SEMINAR, test_id: 'SMT1', seminar_id: 'HN1' }] : [];
 	if (/FROM seminar_tests t\s+LEFT JOIN seminar_test_submissions x/.test(text)) return [testRow()];
-	if (/SELECT id, full_name, organization, department_raw, notes/.test(text)) return state.people;
+	if (/joined_via_test\s+FROM seminar_participants WHERE seminar_id = @sid/.test(text))
+		return state.people;
 	if (/SELECT code FROM seminar_test_qr_sessions/.test(text)) return [{ code: `c-${inputs.pid}` }];
 	if (/FROM seminar_test_qr_sessions q/.test(text))
 		return inputs.code === 'c-P1'
@@ -75,7 +76,28 @@ const log = install(async (text, inputs) => {
 const added = [];
 require('../../src/modules/seminars/seminarParticipantService').add = async (sid, data, actor) => {
 	added.push({ sid, data, actor });
-	return { id: 'G1' };
+	return { id: 'G1', joined_via_test: data.joined_via_test };
+};
+// Hồ sơ nhân sự: NV 123 = Trần Thị An (findStaff thật so họ tên bỏ dấu + mã NV)
+const STAFF = {
+	id: 'U1',
+	full_name: 'Trần Thị An',
+	staff_number: 123,
+	title_prefix: 'BS',
+	date_of_birth: '1990-01-01',
+	gender: 'female',
+	phone_number: '0900000000',
+	email: 'an@member.local',
+	qualification: 'Bác sĩ',
+	department_name: 'Khoa Nội',
+};
+require('../../src/modules/seminars/seminarPublicService').findStaff = async (name, sn) => {
+	if (Number(sn) !== 123 || name.toLowerCase() !== 'trần thị an') {
+		const e = new Error('Không tìm thấy nhân viên khớp họ tên và mã nhân viên đã nhập.');
+		e.statusCode = 404;
+		throw e;
+	}
+	return STAFF;
 };
 
 const qr = require('../../src/modules/seminars/seminarTestQrService');
@@ -92,32 +114,32 @@ test('không trùng ai → thêm khách (có mã vé, ngoại viện) rồi tr�
 	reset();
 	const r = await qr.enter('tok', { full_name: '  Lê   Văn Khách ', organization: 'BV tỉnh' });
 	assert.equal(r.attempt_code, 'c-G1');
+	assert.equal(r.registered, false);
 	assert.equal(added.length, 1);
 	const { data, actor } = added[0];
 	assert.equal(data.full_name, 'Lê Văn Khách');
 	assert.equal(data.organization, 'BV tỉnh');
 	assert.equal(data.source, 'external');
+	assert.equal(data.joined_via_test, true);
 	assert.match(data.ticket_code, /^[0-9a-f]{32}$/);
 	assert.equal(actor, null);
 });
 
-test('trùng họ tên (bỏ dấu, hoa thường) → hỏi xác nhận, không tự gắn', async () => {
+test('ngoại viện trùng họ tên (bỏ dấu, hoa thường) → hỏi xác nhận, không tự gắn', async () => {
 	reset();
 	state.people = [
-		{ id: 'P1', full_name: 'Trần Thị An', organization: 'Khoa Nội', department_raw: null },
-		{ id: 'P2', full_name: 'Trần Thị Bình', organization: null, department_raw: null },
+		{ id: 'P1', source: 'external', full_name: 'Trần Thị An', organization: 'BV tỉnh' },
+		{ id: 'P2', source: 'external', full_name: 'Trần Thị Bình', organization: null },
 	];
-	const r = await qr.enter('tok', { full_name: 'tran thi an' });
+	const r = await qr.enter('tok', { source: 'external', full_name: 'tran thi an' });
 	assert.deepEqual(
 		r.choices.map((c) => c.id),
 		['P1'],
 	);
 	assert.equal(added.length, 0);
 
-	assert.equal(
-		(await qr.enter('tok', { full_name: 'Trần Thị An', participant_id: 'P1' })).attempt_code,
-		'c-P1',
-	);
+	const picked = await qr.enter('tok', { full_name: 'Trần Thị An', participant_id: 'P1' });
+	assert.deepEqual(picked, { attempt_code: 'c-P1', registered: true });
 	// Không chọn được người không trùng tên vừa nhập
 	await assert.rejects(
 		qr.enter('tok', { full_name: 'Trần Thị An', participant_id: 'P2' }),
@@ -128,6 +150,78 @@ test('trùng họ tên (bỏ dấu, hoa thường) → hỏi xác nhận, không
 		(await qr.enter('tok', { full_name: 'Trần Thị An', as_guest: true })).attempt_code,
 		'c-G1',
 	);
+});
+
+test('ngoại viện: tên chỉ trùng người nội viện → gợi ý chọn Nội viện; vẫn làm khách được', async () => {
+	reset();
+	state.people = [{ id: 'P1', source: 'internal', user_id: 'U1', full_name: 'Trần Thị An' }];
+	assert.deepEqual(await qr.enter('tok', { source: 'external', full_name: 'Tran Thi An' }), {
+		internal_match: true,
+	});
+	// Không chọn được dòng nội viện bằng participant_id ở nhánh ngoại viện
+	await assert.rejects(
+		qr.enter('tok', { full_name: 'Trần Thị An', participant_id: 'P1' }),
+		(e) => e.statusCode === 409,
+	);
+	assert.equal(added.length, 0);
+	const r = await qr.enter('tok', { full_name: 'Trần Thị An', as_guest: true });
+	assert.deepEqual(r, { attempt_code: 'c-G1', registered: false });
+	assert.equal(added[0].data.source, 'external');
+});
+
+test('nội viện: họ tên + mã NV khớp dòng đã đăng ký (theo tài khoản / mã NV / họ tên)', async () => {
+	reset();
+	const enterAn = (sn = '123') =>
+		qr.enter('tok', { source: 'internal', full_name: 'Trần Thị An', staff_number: sn });
+	state.people = [
+		{ id: 'P9', source: 'internal', user_id: 'U9', full_name: 'Trần Thị An' },
+		{ id: 'P1', source: 'internal', user_id: 'U1', full_name: 'Trần Thị An' },
+	];
+	assert.deepEqual(await enterAn(), { attempt_code: 'c-P1', registered: true });
+
+	// BTC nhập Excel chưa gắn tài khoản: khớp theo mã NV
+	state.people = [
+		{ id: 'P2', source: 'internal', user_id: null, staff_number: 123, full_name: 'T T An' },
+	];
+	assert.equal((await enterAn(123)).attempt_code, 'c-P2');
+	// ... không có mã NV thì theo họ tên dòng nội viện
+	state.people = [
+		{ id: 'P3', source: 'internal', user_id: null, staff_number: null, full_name: 'tran thi an' },
+	];
+	assert.equal((await enterAn()).attempt_code, 'c-P3');
+	assert.equal(added.length, 0);
+});
+
+test('nội viện chưa đăng ký → thêm từ hồ sơ nhân sự, đánh dấu chưa đăng ký', async () => {
+	reset();
+	state.people = [{ id: 'P5', source: 'external', full_name: 'Trần Thị An' }];
+	const r = await qr.enter('tok', {
+		source: 'internal',
+		full_name: 'Trần Thị An',
+		staff_number: '123',
+	});
+	assert.deepEqual(r, { attempt_code: 'c-G1', registered: false });
+	const { data } = added[0];
+	assert.equal(data.source, 'internal');
+	assert.equal(data.user_id, 'U1');
+	assert.equal(data.staff_number, 123);
+	assert.equal(data.department_raw, 'Khoa Nội');
+	assert.equal(data.email, null, 'email @member.local không lưu');
+	assert.equal(data.joined_via_test, true);
+	assert.match(data.ticket_code, /^[0-9a-f]{32}$/);
+});
+
+test('nội viện: thiếu / sai mã NV → báo lỗi, không thêm ai', async () => {
+	reset();
+	await assert.rejects(
+		qr.enter('tok', { source: 'internal', full_name: 'Trần Thị An' }),
+		(e) => e.statusCode === 400,
+	);
+	await assert.rejects(
+		qr.enter('tok', { source: 'internal', full_name: 'Trần Thị An', staff_number: '999' }),
+		(e) => e.statusCode === 404,
+	);
+	assert.equal(added.length, 0);
 });
 
 test('BTC tắt QR chung / đề đóng / link sai → không vào được', async () => {
@@ -150,6 +244,8 @@ test('trang nhập tên không lộ câu hỏi; lượt làm bài không cần �
 
 	const a = await qr.getAttempt('c-P1');
 	assert.equal(a.full_name, 'Trần Thị An');
+	assert.equal(a.registered, true);
+	assert.equal(a.checked_in, false);
 	assert.equal(a.test.questions.length, 2);
 	assert.equal(JSON.stringify(a.test.questions).includes('answer'), false);
 });
