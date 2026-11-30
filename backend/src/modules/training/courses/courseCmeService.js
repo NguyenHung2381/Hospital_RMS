@@ -226,7 +226,8 @@ const TRAINEE_SOURCE = `
       JOIN trainees t ON t.id = e.trainee_id
       -- Khóa chỉ 1 chương trình ⇒ lượt ghi danh chưa chọn chương trình lấy chương trình đó
       LEFT JOIN course_programs cp ON cp.course_id = e.course_id AND cp.program_id = COALESCE(e.program_id,
-        (SELECT CASE WHEN COUNT(*) = 1 THEN MIN(program_id) END FROM course_programs WHERE course_id = @course_id))
+        (SELECT CASE WHEN COUNT(DISTINCT program_id) = 1 THEN MIN(program_id) END FROM course_programs WHERE course_id = @course_id))
+        AND (cp.id = e.class_id OR (e.class_id IS NULL AND cp.class_no = 1))
       LEFT JOIN training_programs tp ON tp.id = COALESCE(e.program_id, cp.program_id)
       WHERE e.course_id = @course_id AND (@enrollment_id IS NULL OR e.id = @enrollment_id)
         AND cert.status <> 'revoked' AND t.staff_user_id IS NOT NULL

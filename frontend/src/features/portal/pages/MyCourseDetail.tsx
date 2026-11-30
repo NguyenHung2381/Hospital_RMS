@@ -247,12 +247,15 @@ export default function MyCourseDetail() {
 												{ENROLLMENT_STATUS_CFG[data.enrollment_status].label}
 											</Badge>
 										)}
+										{/* Chương trình mở thêm lớp: học viên biết mình học lớp nào */}
+										{data.class_no != null && <Badge tone='blue'>Lớp {data.class_no}</Badge>}
 									</div>
 									<div className={styles.summaryDates}>
 										<CalendarSvg />
 										{/* Khóa GPHN mở liên tục: thời gian thực hành của hồ sơ mình, không phải của đợt */}
-										{formatDateVN(rolling ? data.practice_start : data.start_date) || '…'} –{' '}
-										{formatDateVN(rolling ? data.practice_end : data.end_date) || '…'}
+										{/* Lớp mở thêm có ngày học riêng ⇒ ngày của lớp mình */}
+										{formatDateVN(rolling ? data.practice_start : (data.class_start ?? data.start_date)) || '…'} –{' '}
+										{formatDateVN(rolling ? data.practice_end : (data.class_end ?? data.end_date)) || '…'}
 									</div>
 									{data.description && <p className={styles.lessonDesc}>{data.description}</p>}
 								</div>

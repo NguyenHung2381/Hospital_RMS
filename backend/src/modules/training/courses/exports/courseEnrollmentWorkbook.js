@@ -74,7 +74,7 @@ const safeSheetName = (raw, used) => {
 // Hiển thị chương trình bằng TÊN (cột, phụ đề, tên sheet); chỉ rơi về mã khi thiếu tên.
 const programLabel = (p) => p.name || p.code || '';
 
-const buildColumns = ({ includeProgram, includeNationalId }) => {
+const buildColumns = ({ includeProgram, includeNationalId, includeClass }) => {
 	const cols = [
 		{ key: 'stt', header: 'STT', width: 6 },
 		{ key: 'full_name', header: 'Họ và tên', width: 28 },
@@ -90,6 +90,8 @@ const buildColumns = ({ includeProgram, includeNationalId }) => {
 		{ key: 'audience', header: 'Đối tượng', width: 12 },
 	);
 	if (includeProgram) cols.push({ key: 'program', header: 'Chương trình', width: 34 });
+	// Chương trình mở thêm lớp (class_no 1, 2…) — khóa chỉ 1 lớp / chương trình thì không có cột
+	if (includeClass) cols.push({ key: 'class_no', header: 'Lớp', width: 8 });
 	cols.push(
 		{ key: 'status', header: 'Trạng thái', width: 14 },
 		{ key: 'registered_at', header: 'Ngày đăng ký', width: 14 },
@@ -97,13 +99,23 @@ const buildColumns = ({ includeProgram, includeNationalId }) => {
 	return cols;
 };
 
+// Lớp trước (chưa xếp lớp đứng cuối), rồi theo tên.
+const classRank = (r) => (r.class_no != null ? Number(r.class_no) : Number.MAX_SAFE_INTEGER);
+const sortByClassThenName = (rows) =>
+	[...rows].sort((a, b) => classRank(a) - classRank(b) || compareByName(a, b));
+
 // Nội viện: tên khoa (rơi về workplace nếu thiếu); ngoại viện: workplace.
 const workplaceOf = (r) =>
 	r.is_internal ? r.department_name || r.workplace || '' : r.workplace || '';
 
 // presorted: rows đã được sắp (chế độ toàn khóa sắp theo chương trình trước) ⇒ không sắp lại theo tên.
-const addTraineeRows = (ws, rows, { includeProgram, includeNationalId }, presorted = false) => {
-	(presorted ? rows : sortByName(rows)).forEach((r, i) => {
+const addTraineeRows = (
+	ws,
+	rows,
+	{ includeProgram, includeNationalId, includeClass },
+	presorted = false,
+) => {
+	(presorted ? rows : sortByClassThenName(rows)).forEach((r, i) => {
 		const row = {
 			stt: i + 1,
 			full_name: r.full_name ?? '',
@@ -117,6 +129,7 @@ const addTraineeRows = (ws, rows, { includeProgram, includeNationalId }, presort
 			status: STATUS_LABEL[r.status] ?? r.status ?? '',
 			registered_at: fmtDate(r.registered_at),
 		};
+		if (includeClass) row.class_no = r.class_no != null ? `Lớp ${r.class_no}` : '';
 		// Chuỗi để Excel không cắt số 0 đầu của CCCD / điện thoại
 		if (includeNationalId) row.national_id = r.national_id ? String(r.national_id) : '';
 		if (includeProgram)
@@ -148,15 +161,20 @@ const timeRange = (course) => {
 const buildCourseEnrollmentWorkbook = (data) => {
 	const { mode = 'course', course = {}, rows = [], includeNationalId = false } = data;
 	const wb = new ExcelJS.Workbook();
+	const includeClass = rows.some((r) => r.class_no != null);
 
 	if (mode !== 'program') {
-		const opts = { includeProgram: true, includeNationalId };
+		const opts = { includeProgram: true, includeNationalId, includeClass };
 		const columns = buildColumns(opts);
 		// Thứ tự chương trình: theo danh sách programs của khóa, chương trình lạ + chưa xếp đứng cuối
 		const order = new Map((data.programs ?? []).map((p, i) => [p.id, i]));
 		const rank = (r) => (r.program_id ? (order.get(r.program_id) ?? order.size) : order.size + 1);
 		const ordered = [...rows].sort(
-			(a, b) => rank(a) - rank(b) || cmpVi(a.program_name, b.program_name) || compareByName(a, b),
+			(a, b) =>
+				rank(a) - rank(b) ||
+				cmpVi(a.program_name, b.program_name) ||
+				classRank(a) - classRank(b) ||
+				compareByName(a, b),
 		);
 		const ws = xl.buildSheet(wb, {
 			sheetName: 'Danh sách học viên',
@@ -170,7 +188,7 @@ const buildCourseEnrollmentWorkbook = (data) => {
 		return wb;
 	}
 
-	const opts = { includeProgram: false, includeNationalId };
+	const opts = { includeProgram: false, includeNationalId, includeClass };
 	const columns = buildColumns(opts);
 	const used = new Set();
 	const byProgram = new Map();

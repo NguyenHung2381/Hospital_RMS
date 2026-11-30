@@ -4,6 +4,8 @@ const teachingPlanService = require('./teachingPlanService');
 const { success, sendWorkbook } = require('../../../utils/response');
 const { asyncHandler } = require('../../../utils/asyncHandler');
 const coursePolicy = require('./coursePolicy');
+const enrollmentImportService = require('./enrollmentImportService');
+const { hasPermission } = require('../../../permissions/authz');
 
 const sessionLecturerTemplate = asyncHandler(async (req, res) => {
 	const { workbook, fileName } = await teachingPlanService.buildTemplate(req.params.id, {
@@ -27,4 +29,40 @@ const importSessionLecturers = asyncHandler(async (req, res) => {
 	return success(res, out);
 });
 
-module.exports = { sessionLecturerTemplate, importSessionLecturers };
+// ─── Nhập danh sách học viên vào khóa (enrollmentImportService)
+const enrollmentImportTemplate = asyncHandler(async (req, res) => {
+	const { workbook, fileName } = await enrollmentImportService.buildTemplate(req.params.id);
+	return sendWorkbook(res, workbook, fileName);
+});
+
+const importEnrollments = asyncHandler(async (req, res) => {
+	// Dòng chưa có hồ sơ học viên sẽ được TẠO hồ sơ ⇒ cần thêm quyền nhập Excel học viên
+	// (cùng quy ước với nhập sổ thực hành GPHN)
+	if (!hasPermission(req.user, 'trainees', 'import'))
+		return res.status(403).json({
+			success: false,
+			message: 'Nhập danh sách học viên cần thêm quyền nhập Excel học viên.',
+		});
+	if (!req.file) return res.status(400).json({ success: false, message: 'Chưa chọn file Excel.' });
+	await coursePolicy.assertCourseInScope(req.params.id, req.user, 'update');
+	const programId = typeof req.body.program_id === 'string' ? req.body.program_id.trim() : '';
+	const out = await enrollmentImportService.importExcel(
+		req.params.id,
+		{
+			buffer: req.file.buffer,
+			dry_run: req.body.dry_run === '1' || req.body.dry_run === 'true',
+			program_id: programId || null,
+			// Như "Thêm học viên": có quyền duyệt thì duyệt luôn, không thì chờ duyệt
+			approve: hasPermission(req.user, 'courses', 'approve'),
+		},
+		req.user.id,
+	);
+	return success(res, out);
+});
+
+module.exports = {
+	sessionLecturerTemplate,
+	importSessionLecturers,
+	enrollmentImportTemplate,
+	importEnrollments,
+};

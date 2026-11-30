@@ -44,7 +44,7 @@ const listCourseProgramDocuments = async (courseId, programId = null) => {
     JOIN training_programs tp ON tp.id = cp.program_id
     JOIN program_documents d ON d.program_id = cp.program_id
     LEFT JOIN training_files f ON f.id = d.file_id AND f.is_deleted = 'false'
-    WHERE cp.course_id = @course_id
+    WHERE cp.course_id = @course_id AND cp.class_no = 1
       AND (CAST(@program_id AS VARCHAR(20)) IS NULL OR cp.program_id = @program_id)
     ORDER BY tp.name, d.created_at DESC
   `);

@@ -54,3 +54,19 @@
 	color: var(--color-gray-500);
 	font-size: var(--font-size-xs);
 }
+
+/* Cảnh báo dưới tên từng dòng (dùng chung với EnrollmentImportModal) */
+.rowWarn {
+	margin-top: 2px;
+	color: var(--tone-amber-fg);
+	font-size: var(--font-size-2xs);
+}
+
+/* EnrollmentImportModal: 2 ô nhập (chương trình + file) xếp dọc cần khoảng cách */
+.bodyGap {
+	composes: body;
+	gap: var(--space-3);
+}
+.bodyGap .summary {
+	margin-top: 0;
+}

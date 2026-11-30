@@ -29,7 +29,11 @@ const programLabel = (p: CourseProgramLink) =>
 /** Trạng thái lớp ngắn gọn (khóa ĐTLT / CTCV) kèm tông màu cho nhãn; khóa không theo sĩ số ⇒ null. */
 const classBadge = (l: CourseProgramLink): { text: string; tone: 'open' | 'ready' | 'full' | 'wait' } | null => {
 	if (!l.class_rule) return null;
-	if (l.class_max != null && l.class_approved >= l.class_max) return { text: 'Đã đầy', tone: 'full' };
+	const many = (l.classes?.length ?? 1) > 1;
+	// Chương trình nhiều lớp (mở thêm lớp): đầy khi mọi lớp đầy
+	const full = l.class_full ?? (l.class_max != null && l.class_approved >= l.class_max);
+	if (full) return { text: many ? `Cả ${l.classes.length} lớp đã đầy` : 'Đã đầy', tone: 'full' };
+	if (many) return { text: `${l.classes.length} lớp · còn chỗ`, tone: 'open' };
 	if (l.class_opened_at) return { text: 'Đã mở lớp', tone: 'open' };
 	if (l.class_approved >= l.class_min) return { text: 'Đủ sĩ số, chờ mở', tone: 'ready' };
 	return { text: `Chưa mở · ${l.class_approved}/${l.class_min}`, tone: 'wait' };

@@ -1,6 +1,7 @@
 // enrollmentExportService.js — đọc dữ liệu cho xuất danh sách học viên của khóa ra Excel.
 const { getPool, sql, boolExpr } = require('../../../config/db');
 const { STATUSES } = require('./exports/courseEnrollmentWorkbook');
+const { CLASS_NO_SQL } = require('./programClassService');
 
 const DEFAULT_STATUSES = ['approved'];
 
@@ -41,7 +42,7 @@ const loadPrograms = async (courseId) => {
     SELECT tp.id, tp.code, tp.name
     FROM course_programs cp
     JOIN training_programs tp ON tp.id = cp.program_id
-    WHERE cp.course_id = @course_id
+    WHERE cp.course_id = @course_id AND cp.class_no = 1
     ORDER BY cp.created_at, tp.name`);
 	return r.recordset;
 };
@@ -54,7 +55,8 @@ const loadRows = async (courseId) => {
            t.full_name, t.dob, t.gender, t.national_id, t.phone, t.email,
            t.workplace, t.qualification, d.name AS department_name,
            ${boolExpr('t.staff_user_id IS NOT NULL')} AS is_internal,
-           tp.code AS program_code, tp.name AS program_name
+           tp.code AS program_code, tp.name AS program_name,
+           ${CLASS_NO_SQL('e')} AS class_no
     FROM course_enrollments e
     JOIN trainees t ON t.id = e.trainee_id
     LEFT JOIN departments d ON d.id = t.department_id

@@ -12,7 +12,7 @@ import { getCourse, updateCourse } from '../api/courseApi';
 import { AttendanceModal } from '../components/AttendanceModal';
 import { CourseDocumentsTab } from '../components/CourseDocumentsTab';
 import { CourseProgramList, type ProgramStats } from '../components/CourseProgramList';
-import { programClassStatus, programDates } from '../utils/programClass';
+import { classesOf, programClassStatus, programDates } from '../utils/programClass';
 import { CourseFormModal } from '../components/CourseFormModal';
 import { CourseRegisterLinkModal } from '../components/CourseRegisterLinkModal';
 import { EnrollmentsTab } from '../components/EnrollmentsTab';
@@ -153,9 +153,9 @@ export default function CourseDetail() {
 	const docCount = programDocs.length + d.documents.length;
 	const linkedIds = new Set(links.map((l) => l.program_id));
 	const unassigned = d.enrollments.filter((e) => !e.program_id || !linkedIds.has(e.program_id)).length;
-	// Khóa ĐTLT / CTCV: mỗi chương trình là 1 lớp — đếm lớp đã mở.
-	const classes = (selected ? [selected] : links).filter((l) => l.class_rule);
-	const opened = classes.filter((l) => l.class_opened_at).length;
+	// Khóa ĐTLT / CTCV: mỗi chương trình là 1 lớp (hoặc nhiều lớp khi mở thêm) — đếm lớp đã mở.
+	const classes = (selected ? [selected] : links).filter((l) => l.class_rule).flatMap(classesOf);
+	const opened = classes.filter((k) => k.class_opened_at).length;
 	// Số đếm trên tab + chú thích khi rê chuột; alert = việc đang chờ xử lý (đăng ký chờ duyệt).
 	const tabInfo: Record<Step, { count?: string; title: string; alert?: number }> = {
 		enrollments: {

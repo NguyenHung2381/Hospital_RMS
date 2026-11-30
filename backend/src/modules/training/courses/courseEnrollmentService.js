@@ -33,6 +33,8 @@ const enrollmentSelect = (whereSql) => `
            (SELECT COUNT(*) FROM enrollment_lessons el WHERE el.enrollment_id = e.id AND el.status = 'done') AS lesson_done,
            (SELECT COUNT(*) FROM enrollment_rotations er WHERE er.enrollment_id = e.id) AS rotation_total,
            CASE WHEN e.status = 'waitlisted' THEN ${programClassService.WAITLIST_POSITION_SQL('e')} END AS waitlist_position,
+           -- Lớp (2, 3…) khi chương trình mở thêm lớp; NULL = chỉ 1 lớp / chưa duyệt
+           ${programClassService.CLASS_NO_SQL('e')} AS class_no,
            -- Bản khai từ form đăng ký (nếu có) — annotateEnrollments gom thành 'registration'
            ${approvalGate.ENROLLMENT_COLUMNS_SQL}
     FROM course_enrollments e
@@ -95,7 +97,7 @@ const assertSingleProgram = async (traineeId, programId) => {
       FROM course_enrollments e
       JOIN courses c ON c.id = e.course_id AND c.status <> 'cancelled'
       JOIN training_programs tp ON tp.id = e.program_id
-      LEFT JOIN course_programs cp ON cp.course_id = e.course_id AND cp.program_id = e.program_id
+      LEFT JOIN course_programs cp ON ${programClassService.CLASS_JOIN_SQL('cp', 'e')}
       WHERE e.trainee_id = @trainee_id AND e.program_id <> @program_id
         AND e.status IN ('pending', 'approved', 'waitlisted')
         AND (COALESCE(cp.end_date, c.end_date) IS NULL
@@ -315,9 +317,13 @@ const decideEnrollment = async (enrollmentId, decision, actorId, note) => {
 	// giữ tới khi commit). Trước đây đọc chỗ trống rồi ghi riêng, không khoá ⇒ 2 người duyệt
 	// cùng lúc (hoặc duyệt trong lúc đang kéo người chờ vào lớp) cùng lấy 1 chỗ, vượt sĩ số.
 	// Đếm chỗ (statusOnApprove) đọc qua kết nối khác: mọi thao tác giữ khoá trước đã commit.
-	const { finalStatus, prevStatus } = await withTransaction(async (tx) => {
+	const { finalStatus, prevStatus, classId } = await withTransaction(async (tx) => {
 		let prev = row.status;
 		let next = decision;
+		// Lớp của hồ sơ (course_enrollments.class_id, NULL = lớp 1): duyệt vào lớp còn chỗ đầu
+		// tiên; đã duyệt thì giữ lớp cũ; rời lớp (từ chối / chờ) thì bỏ lớp.
+		let setClass = classRule;
+		let placed = null;
 		if (decision === 'approved' && classRule) {
 			await programClassService.lockWaitlist(tx);
 			// Đọc lại sau khi có khoá: người khác có thể vừa duyệt / xếp chính hồ sơ này
@@ -329,30 +335,37 @@ const decideEnrollment = async (enrollmentId, decision, actorId, note) => {
 			).recordset[0];
 			if (!cur) throw httpError(404, 'Không tìm thấy đăng ký.');
 			prev = cur.status;
-			// Hồ sơ đã duyệt (đang chiếm chỗ) thì giữ nguyên.
-			if (prev !== 'approved')
-				next =
-					(await programClassService.statusOnApprove(course, row.program_id, row.trainee_id)) ??
-					decision;
+			// Hồ sơ đã duyệt (đang chiếm chỗ) thì giữ nguyên, kể cả lớp.
+			if (prev !== 'approved') {
+				const p = await programClassService.placeOnApprove(
+					course,
+					row.program_id,
+					row.trainee_id,
+				);
+				next = p?.status ?? decision;
+				placed = p?.classId ?? null;
+			} else setClass = false;
 		}
 		await tx
 			.request()
 			.input('id', sql.VarChar(20), enrollmentId)
 			.input('status', sql.VarChar(15), next)
 			.input('decided_by', sql.VarChar(20), actorId)
+			.input('class_id', sql.VarChar(20), placed)
 			.input('note', sql.NVarChar(500), note || null).query(`
         UPDATE course_enrollments
         SET status = @status, decided_by = @decided_by, decided_at = ${nowSql}, note = @note,
+            ${setClass ? 'class_id = @class_id,' : ''}
             updated_at = ${nowSql}, updated_by = @decided_by
         WHERE id = @id
       `);
-		return { finalStatus: next, prevStatus: prev };
+		return { finalStatus: next, prevStatus: prev, classId: placed };
 	});
 
 	let waitlistPosition = null;
 	if (classRule) {
 		if (finalStatus === 'approved' && prevStatus !== 'approved')
-			await programClassService.notifyIfReady(course.id, row.program_id);
+			await programClassService.notifyIfReady(course.id, row.program_id, 1, classId);
 		// Rời lớp ⇒ lớp có chỗ trống, gọi người chờ vào.
 		else if (prevStatus === 'approved' && finalStatus !== 'approved')
 			await programClassService.fillFromWaitlist(course.id, actorId, { programId: row.program_id });

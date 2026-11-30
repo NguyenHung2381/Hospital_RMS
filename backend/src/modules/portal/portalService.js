@@ -43,6 +43,7 @@ const getMyTraining = async (actor) => {
     SELECT c.id, c.name, c.start_date, c.end_date, c.status,
            c.enrollment_start_date, c.enrollment_end_date,
            e.id AS enrollment_id, e.status AS enrollment_status, e.registered_at, tp.name AS program_name,
+           ${programClassService.CLASS_NO_SQL('e')} AS class_no,
            CASE WHEN e.status = 'waitlisted' THEN ${programClassService.WAITLIST_POSITION_SQL('e')} END AS waitlist_position,
            cert.cert_no, cert.issue_date AS cert_issue_date, cert.status AS cert_status,
            (SELECT COUNT(*) FROM class_sessions s WHERE s.course_id = c.id AND ${SESSION_IN_PROGRAM_SQL('s', 'e')}) AS session_count,
@@ -50,7 +51,7 @@ const getMyTraining = async (actor) => {
             WHERE a.enrollment_id = e.id AND a.status IN ('present', 'late') AND ${SESSION_IN_PROGRAM_SQL('s', 'e')}) AS attended_count,
            (SELECT COUNT(*) FROM course_documents d WHERE d.course_id = c.id AND d.is_public = 'true')
            + (SELECT COUNT(*) FROM course_programs cp JOIN program_documents pd ON pd.program_id = cp.program_id
-              WHERE cp.course_id = c.id AND pd.is_public = 'true'
+              WHERE cp.course_id = c.id AND cp.class_no = 1 AND pd.is_public = 'true'
                 AND (e.program_id IS NULL OR cp.program_id = e.program_id)) AS document_count
     FROM course_enrollments e
     JOIN trainees t ON t.id = e.trainee_id AND ${TRAINEE_OF_USER_SQL('t')}
@@ -227,6 +228,10 @@ const getMyCourse = async (courseId, actor) => {
            e.practice_code, e.professional_field, e.practice_form, e.sending_unit, e.total_duration,
            e.start_date AS practice_start, e.end_date AS practice_end, e.progress_status,
            tp.name AS program_name,
+           -- Lớp của mình khi chương trình mở thêm lớp (NULL = chỉ 1 lớp) + ngày học của lớp
+           ${programClassService.CLASS_NO_SQL('e')} AS class_no,
+           (SELECT cpx.start_date FROM course_programs cpx WHERE ${programClassService.CLASS_JOIN_SQL('cpx', 'e')}) AS class_start,
+           (SELECT cpx.end_date FROM course_programs cpx WHERE ${programClassService.CLASS_JOIN_SQL('cpx', 'e')}) AS class_end,
            -- Chuyên cần của lượt ghi danh này (buổi thuộc lớp mình — sessionScope)
            (SELECT COUNT(*) FROM class_sessions s WHERE s.course_id = c.id AND ${SESSION_IN_PROGRAM_SQL('s', 'e')}) AS session_count,
            (SELECT COUNT(*) FROM attendance a JOIN class_sessions s ON s.id = a.session_id
@@ -254,7 +259,7 @@ const getMyCourse = async (courseId, actor) => {
     JOIN training_programs tp ON tp.id = cp.program_id
     JOIN lesson_programs lp ON lp.program_id = cp.program_id
     JOIN program_lessons pl ON pl.id = lp.lesson_id AND pl.is_active = 'true'
-    WHERE cp.course_id = @id AND ${APPROVED_IN_COURSE('@id', 'cp.program_id')}
+    WHERE cp.course_id = @id AND cp.class_no = 1 AND ${APPROVED_IN_COURSE('@id', 'cp.program_id')}
     ORDER BY tp.name, lp.display_order, pl.created_at
 		`,
 			`
@@ -265,7 +270,7 @@ const getMyCourse = async (courseId, actor) => {
     JOIN training_programs tp ON tp.id = cp.program_id
     JOIN program_documents d ON d.program_id = cp.program_id AND d.is_public = 'true'
     LEFT JOIN training_files f ON f.id = d.file_id AND f.is_deleted = 'false'
-    WHERE cp.course_id = @id AND ${APPROVED_IN_COURSE('@id', 'cp.program_id')}
+    WHERE cp.course_id = @id AND cp.class_no = 1 AND ${APPROVED_IN_COURSE('@id', 'cp.program_id')}
     ORDER BY tp.name, d.created_at DESC
 		`,
 		],
@@ -312,7 +317,7 @@ const DOC_ACCESS_SQL = {
 	course: `SELECT 1 AS ok FROM course_documents d
     WHERE d.id = @id AND d.is_public = 'true' AND ${APPROVED_IN_COURSE('d.course_id')}`,
 	program: `SELECT 1 AS ok FROM program_documents d
-    JOIN course_programs cp ON cp.program_id = d.program_id
+    JOIN course_programs cp ON cp.program_id = d.program_id AND cp.class_no = 1
     WHERE d.id = @id AND d.is_public = 'true' AND ${APPROVED_IN_COURSE('cp.course_id', 'cp.program_id')}`,
 };
 

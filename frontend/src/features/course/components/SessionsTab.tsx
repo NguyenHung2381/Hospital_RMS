@@ -26,6 +26,7 @@ import { formatDateVN } from '@/shared/utils/formatDate';
 import { VenueSelect } from '../../venue/components/VenueSelect';
 import type { LecturerItem, useCourseDetail } from '../hooks/useCourseDetail';
 import type { ClassSession, CourseLesson, SessionKind } from '../types/course.type';
+import { classLabel } from '../utils/programClass';
 import { LecturerSelect } from './LecturerOptions';
 import { ProgramFilter } from './ProgramFilter';
 import { SessionLecturerImportModal } from './SessionLecturerImportModal';
@@ -43,6 +44,8 @@ const EMPTY_SESSION = {
 	end_time: '',
 	room: '',
 	lesson_id: '',
+	/** Buổi riêng của 1 lớp (chương trình mở thêm lớp); '' = buổi chung mọi lớp */
+	class_id: '',
 	lecturer_id: '',
 	session_kind: '' as SessionKind | '',
 };
@@ -54,6 +57,7 @@ const EMPTY_BULK = {
 	end_time: '',
 	room: '',
 	lesson_id: '',
+	class_id: '',
 	lecturer_id: '',
 	session_kind: '' as SessionKind | '',
 };
@@ -263,6 +267,7 @@ function SessionDay({
 						>
 							<span className={ss.sessTop}>
 								<span className={s.start_time ? ss.sessTime : ss.sessTimeEmpty}>{timeText(s)}</span>
+								{s.class_no != null && <Badge tone='gray'>Lớp {s.class_no}</Badge>}
 								{s.session_kind && (
 									<Badge tone={s.session_kind === 'practice' ? 'teal' : 'blue'}>
 										{SESSION_KIND_LABEL[s.session_kind]}
@@ -375,6 +380,7 @@ function SessionFormModal({
 					end_time: editing.end_time?.slice(0, 5) ?? '',
 					room: editing.room ?? '',
 					lesson_id: editing.subject_id ?? '',
+					class_id: editing.class_id ?? '',
 					lecturer_id: editing.lecturer_id ?? '',
 					session_kind: editing.session_kind ?? '',
 				}
@@ -401,6 +407,11 @@ function SessionFormModal({
 		setErrors((er) => (keys.some((k) => er[k]) ? { ...er, ...Object.fromEntries(keys.map((k) => [k, ''])) } : er));
 	};
 	const valid = bulk ? !!many.start_date && !!many.end_date && many.weekdays.length > 0 : !!one.session_date;
+	// Lớp chọn được: chương trình có nhiều lớp (mở thêm lớp) và chứa bài đang chọn (chưa chọn bài: mọi chương trình)
+	const classChoices = d.programLinks
+		.filter((p) => p.class_rule && (p.classes?.length ?? 0) > 1)
+		.filter((p) => !f.lesson_id || d.courseLessons.some((l) => l.id === f.lesson_id && (l.program_ids ?? '').split(',').includes(p.program_id)))
+		.flatMap((p) => p.classes.map((k) => ({ id: k.id, name: classLabel(p, k), opened: !!k.class_opened_at })));
 	// Buổi đang sửa thuộc bài ngoài chương trình đang lọc ⇒ vẫn giữ bài đó trong danh sách chọn
 	const lessonChoices =
 		f.lesson_id && !lessonOptions.some((l) => l.id === f.lesson_id)
@@ -423,10 +434,11 @@ function SessionFormModal({
 		if (Object.values(errs).some(Boolean)) return;
 		const extra = { custom, form_variant: 'admin' as const };
 		if (bulk) {
-			const { lesson_id, session_kind, ...rest } = many;
+			const { lesson_id, session_kind, class_id, ...rest } = many;
 			const result = await d.createSessionsBulk({
 				...rest,
 				subject_id: lesson_id || undefined,
+				class_id: class_id || undefined,
 				session_kind: session_kind || undefined,
 				...extra,
 			});
@@ -441,6 +453,7 @@ function SessionFormModal({
 				end_time: one.end_time,
 				room: one.room,
 				subject_id: one.lesson_id,
+				class_id: one.class_id,
 				lecturer_id: one.lecturer_id,
 				session_kind: one.session_kind,
 				assistant_ids: assistants.filter((id) => id !== one.lecturer_id),
@@ -455,6 +468,7 @@ function SessionFormModal({
 			end_time: one.end_time || undefined,
 			room: one.room || undefined,
 			subject_id: one.lesson_id || undefined,
+			class_id: one.class_id || undefined,
 			lecturer_id: one.lecturer_id || undefined,
 			session_kind: one.session_kind || undefined,
 			assistant_ids: assistants.filter((id) => id !== one.lecturer_id),
@@ -552,7 +566,7 @@ function SessionFormModal({
 					className={m.formInput}
 					value={f.lesson_id}
 					onChange={(e) =>
-						set({ lesson_id: e.target.value, lecturer_id: mainLecturerOf(e.target.value) || f.lecturer_id })
+						set({ lesson_id: e.target.value, lecturer_id: mainLecturerOf(e.target.value) || f.lecturer_id, class_id: '' })
 					}
 				>
 					<option value=''>-- Chọn bài học --</option>
@@ -566,6 +580,19 @@ function SessionFormModal({
 					))}
 				</select>
 			</CfgField>
+			{(classChoices.length > 0 || f.class_id) && (
+				<FormField label='Lớp'>
+					<select className={m.formInput} value={f.class_id} onChange={(e) => set({ class_id: e.target.value })}>
+						<option value=''>Chung mọi lớp</option>
+						{classChoices.map((k) => (
+							<option key={k.id} value={k.id}>
+								{k.name}
+								{k.opened ? '' : ' (chưa mở)'}
+							</option>
+						))}
+					</select>
+				</FormField>
+			)}
 			{/* Giảng viên 1 hàng riêng, rộng bằng hộp thoại: tên kèm chuyên khoa dài, đọc không bị xuống dòng */}
 			<CfgField cfg={cfg} name='lecturer_id' error={errors.lecturer_id} label='Giảng viên'>
 				<LecturerSelect
@@ -915,6 +942,7 @@ export function SessionsTab({
 												<div className={ss.main}>
 													<div className={ss.title}>
 														<span>{s.subject_name ?? 'Chưa gán bài học'}</span>
+														{s.class_no != null && <Badge tone='gray'>Lớp {s.class_no}</Badge>}
 														{s.session_kind && (
 															<Badge tone={s.session_kind === 'practice' ? 'teal' : 'blue'}>
 																{SESSION_KIND_LABEL[s.session_kind]}

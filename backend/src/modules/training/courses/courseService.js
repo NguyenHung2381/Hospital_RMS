@@ -92,12 +92,12 @@ const courseSelect = `
          tf.name AS training_form_name,
          tt.name AS training_type_name,
          tt.attendance_mode AS type_attendance_mode,
-         (SELECT STRING_AGG(cp.program_id, ',') FROM course_programs cp WHERE cp.course_id = c.id) AS program_ids,
+         (SELECT STRING_AGG(cp.program_id, ',') FROM course_programs cp WHERE cp.course_id = c.id AND cp.class_no = 1) AS program_ids,
          (SELECT COUNT(*) FROM course_enrollments WHERE course_id = c.id) AS enrollment_count,
          (SELECT COUNT(*) FROM course_enrollments WHERE course_id = c.id AND status = 'approved') AS approved_count,
          (SELECT COUNT(*) FROM course_enrollments WHERE course_id = c.id AND status = 'pending') AS pending_count,
          (SELECT COUNT(*) FROM course_enrollments WHERE course_id = c.id AND status = 'waitlisted') AS waitlisted_count,
-         (SELECT STRING_AGG(tp.name, ', ') FROM course_programs cp JOIN training_programs tp ON tp.id = cp.program_id WHERE cp.course_id = c.id) AS program_names
+         (SELECT STRING_AGG(tp.name, ', ') FROM course_programs cp JOIN training_programs tp ON tp.id = cp.program_id WHERE cp.course_id = c.id AND cp.class_no = 1) AS program_names
   FROM courses c
   LEFT JOIN training_forms tf ON tf.id = c.training_form_id
   LEFT JOIN training_types tt ON tt.id = c.training_type_id
@@ -353,10 +353,31 @@ const listProgramLinks = async (courseId) => {
     JOIN training_programs tp ON tp.id = cp.program_id
     JOIN courses c ON c.id = cp.course_id
     WHERE cp.course_id = @course_id
-    ORDER BY cp.created_at
+    ORDER BY cp.class_no, cp.created_at
   `);
 	// class_rule: khóa ĐTLT / CTCV — đủ class_min thì cán bộ mở lớp, đầy ở class_max (xem programClassService)
-	return r.recordset.map(({ class_rule, ...l }) => ({ ...l, class_rule: !!class_rule }));
+	// 1 dòng / chương trình (cột class_* là của lớp 1, như trước) + classes: mọi lớp của chương
+	// trình (mở thêm lớp — programClassService.addClass); class_full = mọi lớp đã đầy.
+	const byProgram = new Map();
+	for (const { class_rule, ...row } of r.recordset) {
+		const k = { ...row, class_rule: !!class_rule };
+		const link = byProgram.get(k.program_id);
+		if (link) link.classes.push(k);
+		else byProgram.set(k.program_id, { ...k, classes: [k] });
+	}
+	return [...byProgram.values()].map((l) => ({
+		...l,
+		classes: l.classes.map((k) => ({
+			id: k.class_id,
+			class_no: k.class_no,
+			class_opened_at: k.class_opened_at,
+			class_start: k.class_start,
+			class_end: k.class_end,
+			class_approved: k.class_approved,
+		})),
+		class_full:
+			l.class_max != null && l.classes.every((k) => k.class_approved >= l.class_max),
+	}));
 };
 
 // Đồng bộ theo danh sách chọn ở form khóa học: gỡ chương trình bị bỏ, gắn chương trình mới.

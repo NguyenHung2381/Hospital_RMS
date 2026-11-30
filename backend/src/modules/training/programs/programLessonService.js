@@ -240,21 +240,27 @@ const getLessonProgramIds = async (lessonId) => {
 	return r.recordset.map((x) => x.program_id);
 };
 
-// Gán LẠI TOÀN BỘ danh sách chương trình cho 1 bài học (xóa hết rồi chèn lại,
-// display_order = vị trí trong mảng) — dùng cho multi-select ở form sửa
+// Gán danh sách chương trình cho 1 bài học — dùng cho multi-select ở form sửa.
+// Chỉ gỡ chương trình bị bỏ chọn và gắn thêm chương trình mới (xếp CUỐI chương
+// trình đó); lượt gắn còn giữ thì giữ nguyên dòng, nên thứ tự bài học trong
+// chương trình không bị xáo khi chỉ sửa thông tin bài học.
 // KHÔNG tự xóa bài học kể cả khi programIds rỗng —
 // khác unlinkLesson (gỡ từng cái 1 ở danh sách bài học/chương trình, có dọn
 // mồ côi) vì đây là hành động sửa có chủ đích của người dùng trên chính bài
 // học, không phải gỡ ngẫu nhiên.
-// Xóa, chèn lại và dọn giảng viên chung 1 transaction: INSERT lỗi thì rollback, bài học không
-// mất hết chương trình (và giảng viên theo chương trình) giữa chừng.
+// Gỡ, gắn thêm và dọn giảng viên chung 1 transaction: INSERT lỗi thì rollback, bài học không
+// mất chương trình (và giảng viên theo chương trình) giữa chừng.
 const setLessonPrograms = async (lessonId, programIds, actorId) => {
 	const ids = [...new Set((programIds || []).filter(Boolean))];
 	await withTransaction(async (tx) => {
 		await tx
 			.request()
 			.input('lesson_id', sql.VarChar(20), lessonId)
-			.query('DELETE FROM lesson_programs WHERE lesson_id = @lesson_id');
+			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids)).query(`
+        DELETE FROM lesson_programs
+        WHERE lesson_id = @lesson_id
+          AND program_id NOT IN (SELECT j.value FROM ${jsonValues('@ids')} j)
+      `);
 		if (ids.length)
 			await tx
 				.request()
@@ -262,8 +268,12 @@ const setLessonPrograms = async (lessonId, programIds, actorId) => {
 				.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids))
 				.input('actor_id', sql.VarChar(20), actorId).query(`
         INSERT INTO lesson_programs (id, lesson_id, program_id, display_order, created_by)
-        SELECT ${newIdSql('LP', 18)}, @lesson_id, tp.id, j.idx, @actor_id
-        FROM ${jsonValues('@ids', { withIndex: true })} j JOIN training_programs tp ON tp.id = j.value
+        SELECT ${newIdSql('LP', 18)}, CAST(@lesson_id AS VARCHAR(20)), tp.id,
+               COALESCE((SELECT MAX(x.display_order) FROM lesson_programs x WHERE x.program_id = tp.id), -1) + 1,
+               @actor_id
+        FROM ${jsonValues('@ids')} j JOIN training_programs tp ON tp.id = j.value
+        WHERE NOT EXISTS (SELECT 1 FROM lesson_programs lp
+                          WHERE lp.lesson_id = @lesson_id AND lp.program_id = tp.id)
       `);
 		await pruneLessonLecturers(tx, lessonId);
 	});

@@ -71,9 +71,11 @@ const cleanNationalId = (s) => {
 	return /^\d{11}$/.test(t) ? `0${t}` : t; // CCCD 12 số bị mất số 0 đầu
 };
 
-const parseWorkbook = async (buffer) => {
+// extraMatchers: cột riêng của nơi gọi (vd "Mã NV", "Chương trình" khi nhập vào khóa
+// học) — đặt SAU cột học viên; giá trị chữ của ô ghi vào row[field].
+const parseWorkbook = async (buffer, { extraMatchers = [] } = {}) => {
 	const { cols, rows: sheetRows } = await readSheet(buffer, {
-		matchers: COLUMN_MATCHERS,
+		matchers: [...COLUMN_MATCHERS, ...extraMatchers],
 		isValid: (c) => !!c.full_name,
 		headerError:
 			'Không tìm thấy dòng tiêu đề (cần ít nhất cột "Họ và tên"; các cột nhận diện: Ngày sinh, Giới tính, CCCD, SĐT, Email, Địa chỉ, Đối tượng học viên, Khoa/phòng, Trình độ, Trường đào tạo, Năm tốt nghiệp, Ghi chú).',
@@ -110,6 +112,7 @@ const parseWorkbook = async (buffer) => {
 			legacy_code: get(row, 'legacy_code') || null,
 			is_employee: parseIsEmployee(get(row, 'is_employee_raw')),
 			notes: get(row, 'notes') || null,
+			...Object.fromEntries(extraMatchers.map(([f]) => [f, get(row, f) || null])),
 		});
 	}
 	if (!rows.length) {

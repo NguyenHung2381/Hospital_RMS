@@ -79,7 +79,7 @@ const programSelectFrom = (source) => `
          COALESCE((SELECT ${stringAgg('t2.name', ', ', 'x.display_order')}
                      FROM program_trainee_types x JOIN trainee_types t2 ON t2.id = x.trainee_type_id
                     WHERE x.program_id = p.id), tt.name) AS trainee_type_name,
-         (SELECT COUNT(*) FROM course_programs cp WHERE cp.program_id = p.id) AS course_count,
+         (SELECT COUNT(DISTINCT cp.course_id) FROM course_programs cp WHERE cp.program_id = p.id) AS course_count,
          (SELECT COUNT(*) FROM lesson_programs lp WHERE lp.program_id = p.id) AS lesson_count,
          -- Tổng hợp bài học đã gắn (để trang Chương trình báo thiếu bài học): 1 lần quét lesson_programs
          -- cho cả 4 số, ép về số (COALESCE → 0 khi chưa có bài; SUM/COUNT trả int8, driver parse sang số).

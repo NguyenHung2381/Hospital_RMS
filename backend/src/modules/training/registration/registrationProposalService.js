@@ -43,6 +43,7 @@ const inOtherTrainingCount = async (departmentId, courseId) => {
         AND COALESCE(e.progress_status, 'in_progress') = 'in_progress'
       JOIN courses c ON c.id = e.course_id AND c.status NOT IN ('cancelled', 'completed')
       LEFT JOIN course_programs cp ON cp.course_id = e.course_id AND cp.program_id = e.program_id
+        AND (cp.id = e.class_id OR (e.class_id IS NULL AND cp.class_no = 1))
       WHERE u.department_id = @department_id AND u.is_active = 'true' AND e.course_id <> @course_id
         AND (COALESCE(cp.end_date, c.end_date) IS NULL OR COALESCE(cp.end_date, c.end_date) >= ${vnTodaySql})`);
 	return Number(r.recordset[0]?.n ?? 0);

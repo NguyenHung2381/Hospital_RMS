@@ -405,7 +405,7 @@ const loadOpenCourse = async (courseId, programId) => {
 		SELECT cp.program_id, tp.name, tp.tuition_fee
 		FROM course_programs cp
 		JOIN training_programs tp ON tp.id = cp.program_id
-		WHERE cp.course_id = @c`);
+		WHERE cp.course_id = @c AND cp.class_no = 1`);
 	const programs = r.recordset;
 	if (!programs.length) return { course, program_name: null, tuition_fee: null };
 	if (!programId) throw badRequest('Vui lòng chọn chương trình của khóa học.');

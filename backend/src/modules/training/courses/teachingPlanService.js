@@ -87,7 +87,7 @@ const buildTemplate = async (courseId, { programId = null } = {}) => {
 				.input('program_id', sql.VarChar(20), programId).query(`
           SELECT tp.code, tp.name, cp.start_date, cp.end_date
           FROM course_programs cp JOIN training_programs tp ON tp.id = cp.program_id
-          WHERE cp.course_id = @course_id AND cp.program_id = @program_id`)
+          WHERE cp.course_id = @course_id AND cp.program_id = @program_id AND cp.class_no = 1`)
 		).recordset[0];
 	}
 	const shown = program

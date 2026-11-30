@@ -139,6 +139,12 @@ test('setLessonPrograms: xóa + chèn + dọn giảng viên chung 1 transaction,
 	assert.ok(tx > 0);
 	assert.ok(writes.every((l) => l.tx === tx));
 	assert.deepEqual(JSON.parse(writes[1].inputs.ids), ['CT2', 'CT1']);
+	// Sửa bài học không được xáo thứ tự: chỉ gỡ chương trình bị bỏ chọn, lượt gắn còn giữ
+	// không bị xóa/chèn lại; chương trình mới gắn vào cuối (MAX + 1), không theo vị trí mảng.
+	assert.match(writes[0].text, /program_id NOT IN/);
+	assert.deepEqual(JSON.parse(writes[0].inputs.ids), ['CT2', 'CT1']);
+	assert.match(writes[1].text, /MAX\(x\.display_order\)/);
+	assert.match(writes[1].text, /WHERE NOT EXISTS/);
 	assert.equal(inTx(tx, 'COMMIT'), 1);
 	// getLessonProgramIds chạy sau khi commit (ngoài transaction)
 	const [read] = find(/SELECT program_id FROM lesson_programs WHERE lesson_id/);

@@ -44,6 +44,8 @@ export interface MyEnrolledCourse extends MyCourseBase {
 	enrollment_status: EnrollmentStatus;
 	registered_at: string;
 	program_name: string | null;
+	/** Lớp của mình khi chương trình mở thêm lớp (2, 3…); null = chương trình chỉ 1 lớp / chưa duyệt */
+	class_no: number | null;
 	cert_no: string | null;
 	cert_issue_date: string | null;
 	cert_status: 'active' | 'revoked' | null;
@@ -283,6 +285,11 @@ export interface MyCourseDetail {
 	enrollment_id: string;
 	practice_code: string | null;
 	program_name: string | null;
+	/** Lớp của mình khi chương trình mở thêm lớp; null = chỉ 1 lớp / chưa duyệt */
+	class_no: number | null;
+	/** Ngày học của lớp mình (null = theo ngày khóa) */
+	class_start: string | null;
+	class_end: string | null;
 	professional_field: string | null;
 	practice_form: string | null;
 	sending_unit: string | null;

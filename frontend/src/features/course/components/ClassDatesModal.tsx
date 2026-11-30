@@ -5,7 +5,8 @@ import { FormField } from '@/shared/components/Input/FormField';
 import { formatDateOr } from '@/shared/utils';
 import { showToast } from '@/shared/utils/feedback';
 import { openClass, setClassDates, suggestClassDates, type ClassDateSuggestion } from '../api/courseApi';
-import type { CourseProgramLink } from '../types/course.type';
+import type { CourseProgramLink, ProgramClass } from '../types/course.type';
+import { classLabel } from '../utils/programClass';
 import styles from '../pages/Courses.module.css';
 
 /**
@@ -15,21 +16,27 @@ import styles from '../pages/Courses.module.css';
 export function ClassDatesModal({
 	courseId,
 	link,
+	cls,
 	mode,
 	onClose,
 	onSaved,
 }: {
 	courseId: string;
 	link: CourseProgramLink;
+	/** Lớp cụ thể khi chương trình có nhiều lớp; không có = lớp 1 */
+	cls?: ProgramClass;
 	mode: 'open' | 'dates';
 	onClose: () => void;
 	onSaved: () => void;
 }) {
-	const [start, setStart] = useState(link.class_start?.slice(0, 10) ?? '');
-	const [end, setEnd] = useState(link.class_end?.slice(0, 10) ?? '');
+	const k = cls ?? link.classes?.[0];
+	// Ngày của chính lớp này — lớp mở thêm chưa có ngày thì để trống cho gợi ý điền, không lấy ngày lớp 1
+	const [start, setStart] = useState((k ? k.class_start : link.class_start)?.slice(0, 10) ?? '');
+	const [end, setEnd] = useState((k ? k.class_end : link.class_end)?.slice(0, 10) ?? '');
 	const [hint, setHint] = useState<ClassDateSuggestion | null>(null);
 	const [saving, setSaving] = useState(false);
-	const label = link.program_code ?? link.program_name;
+	const label = classLabel(link, k);
+	const approved = k?.class_approved ?? link.class_approved;
 
 	useEffect(() => {
 		suggestClassDates(courseId, link.program_id)
@@ -48,10 +55,10 @@ export function ClassDatesModal({
 		try {
 			const dates = { start_date: start || null, end_date: end || null };
 			if (mode === 'open') {
-				const r = await openClass(courseId, link.program_id, dates);
+				const r = await openClass(courseId, link.program_id, dates, k?.id);
 				showToast('success', `Đã mở lớp ${label} với ${r.trainees} học viên`);
 			} else {
-				await setClassDates(courseId, link.program_id, dates);
+				await setClassDates(courseId, link.program_id, dates, k?.id);
 				showToast('success', 'Đã lưu ngày học của lớp');
 			}
 			onSaved();
@@ -71,7 +78,7 @@ export function ClassDatesModal({
 			title={mode === 'open' ? `Mở lớp ${label}` : `Ngày học lớp ${label}`}
 			subtitle={
 				mode === 'open'
-					? `${link.class_approved} học viên đã duyệt (tối thiểu ${link.class_min}) — học viên có email sẽ được báo lớp đã mở`
+					? `${approved} học viên đã duyệt (tối thiểu ${link.class_min}) — học viên có email sẽ được báo lớp đã mở`
 					: link.program_name
 			}
 			footer={

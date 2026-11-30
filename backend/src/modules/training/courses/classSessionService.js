@@ -14,7 +14,7 @@ const { broadcast } = require('../../events/eventService');
 const { scopeOf } = require('../../../permissions/authz');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
 const { fmtDateVN } = require('../../../utils/vnDate');
-const { assertClassOpen } = require('./programClassService');
+const { assertClassOpen, CLASS_JOIN_SQL } = require('./programClassService');
 const { SESSION_IN_PROGRAM_SQL } = require('./sessionScope');
 const lessonProgressService = require('./lessonProgressService');
 const { TRAINEE_OF_USER_SQL } = require('../trainees/traineeOfUser');
@@ -110,7 +110,7 @@ const listTraineeSessions = async ({ from, to, traineeId = null, userId = null }
 	const who = traineeId ? 't.id = @tid' : TRAINEE_OF_USER_SQL('t');
 	// Lượt ghi danh đã duyệt của học viên (thay biến bảng @mine cũ)
 	const mine = `(
-    SELECT e.id, e.course_id, e.program_id
+    SELECT e.id, e.course_id, e.program_id, e.class_id
     FROM course_enrollments e JOIN trainees t ON t.id = e.trainee_id
     WHERE ${who} AND e.status = 'approved')`;
 	const resultSets = await queryAll(
@@ -140,7 +140,7 @@ const listTraineeSessions = async ({ from, to, traineeId = null, userId = null }
            COALESCE(cp.start_date, c.start_date) AS start_date, COALESCE(cp.end_date, c.end_date) AS end_date, c.status
     FROM ${mine} m
     JOIN courses c ON c.id = m.course_id AND c.status <> 'cancelled'
-    LEFT JOIN course_programs cp ON cp.course_id = m.course_id AND cp.program_id = m.program_id
+    LEFT JOIN course_programs cp ON ${CLASS_JOIN_SQL('cp', 'm')}
     LEFT JOIN training_programs tp ON tp.id = m.program_id
     WHERE COALESCE(cp.start_date, c.start_date) <= @to AND COALESCE(cp.end_date, c.end_date) >= @from
     ORDER BY start_date
@@ -153,7 +153,9 @@ const listTraineeSessions = async ({ from, to, traineeId = null, userId = null }
 const listSessions = async (courseId) => {
 	const pool = await getPool();
 	const r = await pool.request().input('course_id', sql.VarChar(20), courseId).query(`
-    SELECT sess.*, s.title AS subject_name, l.full_name AS lecturer_name, clash.lecturer_clashes,
+    SELECT sess.*, s.title AS subject_name,
+           (SELECT cs.class_no FROM course_programs cs WHERE cs.id = sess.class_id) AS class_no,
+           l.full_name AS lecturer_name, clash.lecturer_clashes,
            ${ASSISTANTS_SQL('sess')} AS assistants
     FROM class_sessions sess
     LEFT JOIN program_lessons s ON s.id = sess.subject_id
@@ -246,7 +248,8 @@ const kindOf = (v) => (['theory', 'practice'].includes(v) ? v : null);
 // Giảng viên chỉ chọn ở buổi học — phân công GV theo bài tự cập nhật theo các buổi.
 const createSession = async (courseId, data, actorId) => {
 	assertAssistantIds(data.assistant_ids);
-	await assertClassOpen(courseId, data.subject_id);
+	// class_id: buổi riêng của 1 lớp (chương trình mở thêm lớp); không gửi = buổi chung.
+	await assertClassOpen(courseId, data.subject_id, data.class_id || null);
 	const lecturerId = await lecturerAssignmentService.resolveSessionLecturer(
 		courseId,
 		data.lecturer_id,
@@ -266,6 +269,7 @@ const createSession = async (courseId, data, actorId) => {
 				.input('actor_id', sql.VarChar(20), actorId)
 				.input('course_id', sql.VarChar(20), courseId)
 				.input('subject_id', sql.VarChar(20), data.subject_id || null)
+				.input('class_id', sql.VarChar(20), data.class_id || null)
 				.input('lecturer_id', sql.VarChar(20), lecturerId || null)
 				.input('session_date', sql.Date, data.session_date)
 				.input('start_time', sql.VarChar(5), data.start_time || null)
@@ -273,8 +277,8 @@ const createSession = async (courseId, data, actorId) => {
 				.input('session_kind', sql.VarChar(10), kindOf(data.session_kind))
 				.input('room', sql.NVarChar(255), data.room || null),
 			[
-				`INSERT INTO class_sessions (id, course_id, subject_id, lecturer_id, session_date, start_time, end_time, room, session_kind, created_by)
-      VALUES (@new_id, @course_id, @subject_id, @lecturer_id, @session_date, @start_time, @end_time, @room, @session_kind, @actor_id)`,
+				`INSERT INTO class_sessions (id, course_id, subject_id, class_id, lecturer_id, session_date, start_time, end_time, room, session_kind, created_by)
+      VALUES (@new_id, @course_id, @subject_id, @class_id, @lecturer_id, @session_date, @start_time, @end_time, @room, @session_kind, @actor_id)`,
 				`SELECT @new_id AS id`,
 			],
 		),
@@ -294,7 +298,7 @@ const updateSession = async (sessionId, data, actorId) => {
 	const cur = await pool
 		.request()
 		.input('id', sql.VarChar(20), sessionId)
-		.query('SELECT course_id, subject_id, lecturer_id FROM class_sessions WHERE id = @id');
+		.query('SELECT course_id, subject_id, class_id, lecturer_id FROM class_sessions WHERE id = @id');
 	const row = cur.recordset[0];
 	// Chỉ kiểm tra GV khi đổi người — sửa giờ / phòng buổi cũ không vướng GV đã nghỉ
 	if (row && data.lecturer_id && data.lecturer_id !== row.lecturer_id) {
@@ -319,11 +323,17 @@ const updateSession = async (sessionId, data, actorId) => {
 			await currentAssistants(sessionId),
 		);
 	}
-	if (data.subject_id !== undefined) {
-		if (row && (row.subject_id ?? '') !== (data.subject_id ?? '')) {
-			await assertClassOpen(row.course_id, data.subject_id);
-			movedFromCourse = row.course_id;
-		}
+	const subjectChanged =
+		data.subject_id !== undefined && (row?.subject_id ?? '') !== (data.subject_id ?? '');
+	const classChanged =
+		data.class_id !== undefined && (row?.class_id ?? '') !== (data.class_id ?? '');
+	if (row && (subjectChanged || classChanged)) {
+		await assertClassOpen(
+			row.course_id,
+			data.subject_id === undefined ? row.subject_id : data.subject_id,
+			(data.class_id === undefined ? row.class_id : data.class_id) || null,
+		);
+		movedFromCourse = row.course_id;
 	}
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
 	const req = pool
@@ -333,6 +343,7 @@ const updateSession = async (sessionId, data, actorId) => {
 
 	const fieldMap = {
 		subject_id: sql.VarChar(20),
+		class_id: sql.VarChar(20),
 		lecturer_id: sql.VarChar(20),
 		session_date: sql.Date,
 		start_time: sql.VarChar(5),
@@ -398,8 +409,9 @@ const removeSession = async (sessionId, actorId) => {
 // học trùng course_id + session_date + start_time (DB không có UNIQUE constraint
 // chống trùng lịch — xem ghi chú trong migration).
 const createSessionsBulk = async (courseId, data, actorId) => {
-	await assertClassOpen(courseId, data.subject_id);
+	await assertClassOpen(courseId, data.subject_id, data.class_id || null);
 	const { start_date, end_date, weekdays, start_time, end_time, room, subject_id } = data;
+	const classId = data.class_id || null;
 	const lecturer_id = await lecturerAssignmentService.resolveSessionLecturer(
 		courseId,
 		data.lecturer_id,
@@ -429,6 +441,7 @@ const createSessionsBulk = async (courseId, data, actorId) => {
 					.input('actor_id', sql.VarChar(20), actorId)
 					.input('course_id', sql.VarChar(20), courseId)
 					.input('subject_id', sql.VarChar(20), subject_id || null)
+					.input('class_id', sql.VarChar(20), classId)
 					.input('lecturer_id', sql.VarChar(20), lecturer_id || null)
 					.input('session_date', sql.Date, sessionDate)
 					.input('start_time', sql.VarChar(5), start_time || null)
@@ -438,11 +451,13 @@ const createSessionsBulk = async (courseId, data, actorId) => {
 			const dup = await req().query(`
           SELECT 1 AS x FROM class_sessions
           WHERE course_id = @course_id AND session_date = @session_date
-            AND COALESCE(start_time, '') = COALESCE(@start_time, '')`);
+            AND COALESCE(start_time, '') = COALESCE(@start_time, '')
+            -- 2 lớp cùng chương trình học song song cùng giờ (khác phòng) vẫn được
+            AND COALESCE(class_id, '') = COALESCE(@class_id, '')`);
 			if (dup.recordset.length) return null;
 			await req().query(`
-          INSERT INTO class_sessions (id, course_id, subject_id, lecturer_id, session_date, start_time, end_time, room, session_kind, created_by)
-          VALUES (@new_id, @course_id, @subject_id, @lecturer_id, @session_date, @start_time, @end_time, @room, @session_kind, @actor_id)`);
+          INSERT INTO class_sessions (id, course_id, subject_id, class_id, lecturer_id, session_date, start_time, end_time, room, session_kind, created_by)
+          VALUES (@new_id, @course_id, @subject_id, @class_id, @lecturer_id, @session_date, @start_time, @end_time, @room, @session_kind, @actor_id)`);
 			return newId;
 		});
 		if (id) createdIds.push(id);

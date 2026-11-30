@@ -289,13 +289,14 @@ const getTrainingStats = async () =>
 			`,
 			`
     -- Top lớp đầy chỗ nhất (lớp = chương trình trong khóa, sĩ số tối đa của chương trình)
-    SELECT c.id, CONCAT(c.name, ' · ', tp.name) AS name, tp.max_capacity AS capacity, a.n AS approved_count
+    SELECT c.id, CONCAT(c.name, ' · ', tp.name, CASE WHEN cp.class_no > 1 THEN CONCAT(' · Lớp ', cp.class_no) ELSE '' END) AS name, tp.max_capacity AS capacity, a.n AS approved_count
     FROM course_programs cp
     JOIN courses c ON c.id = cp.course_id AND c.status <> 'cancelled'
     JOIN training_programs tp ON tp.id = cp.program_id
     ${crossApply(
 			`SELECT COUNT(*) AS n FROM course_enrollments e
-                 WHERE e.course_id = c.id AND e.program_id = cp.program_id AND e.status = 'approved'`,
+                 WHERE e.course_id = c.id AND e.program_id = cp.program_id AND e.status = 'approved'
+                   AND (e.class_id = cp.id OR (e.class_id IS NULL AND cp.class_no = 1))`,
 			'a',
 		)}
     WHERE tp.max_capacity > 0

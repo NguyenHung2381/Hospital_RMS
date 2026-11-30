@@ -163,7 +163,10 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 								<div className={styles.subRowName}>{r.trainee_name}</div>
 								{r.program_code || r.program_name ? (
 									<div className={styles.subRowMeta}>
-										Lớp {r.program_code ?? r.program_name}
+										{/* Chương trình mở thêm lớp: "ĐD01 · Lớp 2 · tên"; chỉ 1 lớp: "Lớp ĐD01 · tên" như cũ */}
+										{r.class_no != null
+											? `${r.program_code ?? r.program_name} · Lớp ${r.class_no}`
+											: `Lớp ${r.program_code ?? r.program_name}`}
 										{r.program_code && r.program_name ? ` · ${r.program_name}` : ''}
 									</div>
 								) : null}

@@ -115,6 +115,12 @@ function EnrolledItem({ c }: { c: MyEnrolledCourse }) {
 				{c.program_name && (
 					<span>
 						Chương trình: <b>{c.program_name}</b>
+						{c.class_no != null && (
+							<>
+								{' '}
+								· <b>Lớp {c.class_no}</b>
+							</>
+						)}
 					</span>
 				)}
 				{c.enrollment_status === 'approved' && c.session_count > 0 && (

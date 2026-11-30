@@ -200,7 +200,7 @@ const listEnrollments = async (traineeId) => {
            c.name AS course_name, c.start_date, c.end_date, tt.name AS training_type_name,
            (SELECT STRING_AGG(tp.name, ', ') FROM course_programs cp
             JOIN training_programs tp ON tp.id = cp.program_id
-            WHERE cp.course_id = c.id) AS program_names
+            WHERE cp.course_id = c.id AND cp.class_no = 1) AS program_names
     FROM course_enrollments e
     JOIN courses c ON c.id = e.course_id
     LEFT JOIN training_programs ep ON ep.id = e.program_id

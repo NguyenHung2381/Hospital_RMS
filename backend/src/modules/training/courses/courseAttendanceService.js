@@ -4,6 +4,7 @@ const { genAttendanceId } = require('../../../utils/idGenerator');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const { SESSION_IN_PROGRAM_SQL } = require('./sessionScope');
+const { CLASS_NO_SQL } = require('./programClassService');
 const { courseModeSql, usesSessions } = require('../../../utils/attendanceMode');
 const attendanceMethods = require('../../../utils/attendanceMethods');
 const lessonProgressService = require('./lessonProgressService');
@@ -59,6 +60,7 @@ const listAttendance = async (sessionId) => {
 	const r = await pool.request().input('session_id', sql.VarChar(20), sessionId).query(`
     SELECT e.id AS enrollment_id, t.full_name AS trainee_name,
            tp.code AS program_code, tp.name AS program_name,
+           ${CLASS_NO_SQL('e')} AS class_no,
            a.id AS attendance_id, a.status, a.note, a.method, a.checked_in_at
     ${ROSTER_FROM}
     LEFT JOIN training_programs tp ON tp.id = e.program_id

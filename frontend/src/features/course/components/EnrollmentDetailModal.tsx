@@ -302,6 +302,17 @@ export function EnrollmentDetailModal({
 							))}
 						</select>
 					</CfgField>
+					{/* Chương trình mở thêm lớp: học viên đã duyệt thuộc lớp nào (đổi lớp ở danh sách học viên) */}
+					{enrollment.class_no != null && !programChanged && (
+						<FormField label='Lớp' style={full}>
+							<div>
+								<Badge tone='blue'>Lớp {enrollment.class_no}</Badge>{' '}
+								<span className={styles.fieldHint}>
+									Đổi lớp: tick chọn học viên ở danh sách rồi bấm "Chuyển … sang lớp …"
+								</span>
+							</div>
+						</FormField>
+					)}
 					<CfgField cfg={cfg} name='progress_status' htmlFor={fid('progress_status')} error={fieldErrors.progress_status} label='Tiến độ'>
 						<select id={fid('progress_status')} aria-invalid={!!fieldErrors.progress_status || undefined}
 							className={styles.formInput}

@@ -132,6 +132,10 @@ export const ENROLLMENT_STATUS_CFG: Record<EnrollmentStatus, { label: string; co
 
 export interface Enrollment {
 	id: string;
+	/** Lớp của học viên (ProgramClass.id) khi chương trình có nhiều lớp; null = lớp 1 */
+	class_id?: string | null;
+	/** Số lớp (1, 2…) khi chương trình có nhiều lớp và đã duyệt; null = chỉ 1 lớp / chưa duyệt */
+	class_no?: number | null;
 	/** Trường tùy chỉnh của hồ sơ ghi danh / thực hành (Cấu hình form 'enrollment') */
 	custom?: CustomValues;
 	/** Trường tùy chỉnh khi đăng ký công khai — chỉ có ở GET /courses/enrollments/:id (Cấu hình form 'course_registration') */
@@ -450,6 +454,26 @@ export interface CourseProgramLink {
 	class_end: string | null;
 	class_approved: number;
 	class_waiting: number;
+	/** Lớp 1 (course_programs.id) — các cột class_* ở trên là của lớp 1. */
+	class_id: string;
+	class_no: number;
+	/** Người chờ của chương trình trong CHÍNH khóa này (mở thêm lớp sẽ nhận). */
+	class_course_waiting: number;
+	/** Mọi lớp của chương trình (lớp 1 trước) — "Mở thêm lớp" khi lớp đầy. */
+	classes: ProgramClass[];
+	/** Mọi lớp đã đủ sĩ số tối đa */
+	class_full: boolean;
+}
+
+/** 1 lớp của chương trình trong khóa (ĐTLT / CTCV) — lớp 2, 3… là lớp mở thêm. */
+export interface ProgramClass {
+	/** course_programs.id */
+	id: string;
+	class_no: number;
+	class_opened_at: string | null;
+	class_start: string | null;
+	class_end: string | null;
+	class_approved: number;
 }
 
 export type LecturerRole = 'main' | 'assistant';
@@ -491,6 +515,10 @@ export interface ClassSession {
 	course_id: string;
 	subject_id: string | null;
 	subject_name: string | null;
+	/** Buổi riêng của 1 lớp (ProgramClass.id) khi chương trình có nhiều lớp; null = buổi chung */
+	class_id?: string | null;
+	/** Số lớp của buổi riêng (Lớp 2…); null = buổi chung */
+	class_no?: number | null;
 	lecturer_id: string | null;
 	lecturer_name: string | null;
 	session_date: string;
@@ -511,6 +539,8 @@ export interface AttendanceRow {
 	/** Lớp (chương trình) học viên ghi danh — chỉ học viên của lớp có buổi này mới có trong danh sách */
 	program_code: string | null;
 	program_name: string | null;
+	/** Lớp (2, 3…) khi chương trình mở thêm lớp; null = chỉ 1 lớp */
+	class_no?: number | null;
 	attendance_id: string | null;
 	status: AttendanceStatus | null;
 	note: string | null;

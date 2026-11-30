@@ -93,19 +93,43 @@ export const deleteCourse = (id: string) => apiClient.delete<null>(`/courses/${s
 export const getProgramLinks = (courseId: string) =>
 	apiClient.get<CourseProgramLink[]>(`/courses/${seg(courseId)}/programs`);
 type ClassDates = { start_date: string | null; end_date: string | null };
-/** Lớp (chương trình trong khóa ĐTLT / CTCV) đủ sĩ số tối thiểu ⇒ cán bộ mở lớp, kèm ngày học. */
-export const openClass = (courseId: string, programId: string, dates: ClassDates) =>
+/** Lớp (chương trình trong khóa ĐTLT / CTCV) đủ sĩ số tối thiểu ⇒ cán bộ mở lớp, kèm ngày học.
+ *  classId: lớp cụ thể khi chương trình có nhiều lớp (không gửi = lớp 1). */
+export const openClass = (courseId: string, programId: string, dates: ClassDates, classId?: string) =>
 	apiClient.post<{ opened: boolean; trainees: number }>(`/courses/${seg(courseId)}/programs/open`, {
 		program_id: programId,
+		class_id: classId,
 		...dates,
 	});
 /** Hủy mở lớp: lớp về trạng thái chờ mở, học viên giữ nguyên (lớp đã có buổi học thì bị chặn). */
-export const cancelOpenClass = (courseId: string, programId: string) =>
+export const cancelOpenClass = (courseId: string, programId: string, classId?: string) =>
 	apiClient.post<{ cancelled: boolean; trainees: number }>(`/courses/${seg(courseId)}/programs/cancel-open`, {
 		program_id: programId,
+		class_id: classId,
 	});
-export const setClassDates =(courseId: string, programId: string, dates: ClassDates) =>
-	apiClient.put<ClassDates>(`/courses/${seg(courseId)}/programs/dates`, { program_id: programId, ...dates });
+export const setClassDates = (courseId: string, programId: string, dates: ClassDates, classId?: string) =>
+	apiClient.put<ClassDates>(`/courses/${seg(courseId)}/programs/dates`, {
+		program_id: programId,
+		class_id: classId,
+		...dates,
+	});
+/** Mở thêm lớp: mọi lớp của chương trình đã đầy ⇒ thêm lớp, người chờ của khóa vào lớp mới. */
+export const addClass = (courseId: string, programId: string) =>
+	apiClient.post<{ class_id: string; class_no: number; moved: number }>(`/courses/${seg(courseId)}/classes`, {
+		program_id: programId,
+	});
+/** Xóa lớp mở thêm (chưa mở, không có buổi riêng): học viên của lớp về danh sách chờ. */
+export const removeClass = (courseId: string, classId: string) =>
+	apiClient.post<{ removed: boolean; waitlisted: number; moved: number }>(
+		`/courses/${seg(courseId)}/classes/remove`,
+		{ class_id: classId },
+	);
+/** Chuyển học viên đã duyệt sang lớp khác cùng chương trình. */
+export const moveToClass = (courseId: string, classId: string, enrollmentIds: string[]) =>
+	apiClient.post<{ moved: number; class_no: number }>(`/courses/${seg(courseId)}/classes/move`, {
+		class_id: classId,
+		enrollment_ids: enrollmentIds,
+	});
 /** Gợi ý ngày học (backend utils/classDates.js). */
 export interface ClassDateSuggestion {
 	start_date: string;
@@ -311,8 +335,9 @@ export const getCourseLessons = (courseId: string) =>
 // ─── Class sessions ───────────────────────────────────────────────────────
 export const getSessions = (courseId: string) =>
 	apiClient.get<ClassSession[]>(`/courses/${seg(courseId)}/sessions`);
-/** Gửi từ hộp thoại buổi học (Cấu hình form 'course_session') — server kiểm + lưu trường tùy chỉnh */
-export type SessionFormExtra = { custom?: CustomValues; form_variant?: 'admin' };
+/** Gửi từ hộp thoại buổi học (Cấu hình form 'course_session') — server kiểm + lưu trường tùy chỉnh;
+ *  class_id: buổi riêng của 1 lớp khi chương trình có nhiều lớp ('' / bỏ = buổi chung) */
+export type SessionFormExtra = { custom?: CustomValues; form_variant?: 'admin'; class_id?: string };
 export const createSession = (
 	courseId: string,
 	data: SessionFormExtra & {
@@ -400,6 +425,46 @@ export const importSessionLecturers = (courseId: string, file: File, dryRun: boo
 };
 export const downloadSessionLecturerTemplate = (courseId: string, programId?: string | null) =>
 	apiClient.postBlob(`/courses/${seg(courseId)}/sessions/lecturers/template`, { program_id: programId ?? null });
+
+// ─── Nhập danh sách học viên vào khóa (Excel) — enrollmentImportService ─────
+/** enroll: học viên có sẵn · new: tạo hồ sơ rồi ghi danh · exists: đã ghi danh · skipped: thiếu dữ liệu ·
+ *  done / failed: kết quả sau khi nhập. */
+export type EnrollmentImportStatus = 'enroll' | 'new' | 'exists' | 'skipped' | 'done' | 'failed';
+export interface EnrollmentImportRow {
+	row: number;
+	full_name: string;
+	dob: string | null;
+	program_id: string | null;
+	program_label: string | null;
+	status: EnrollmentImportStatus;
+	/** Cách khớp hồ sơ có sẵn: mã NV / CCCD / họ tên + ngày sinh / họ tên + SĐT */
+	match: 'staff' | 'cccd' | 'name_dob' | 'name_phone' | null;
+	trainee_id: string | null;
+	user_id: string | null;
+	note: string | null;
+	warnings: string[];
+}
+export interface EnrollmentImportResult {
+	dry_run: boolean;
+	summary: { total: number; enroll: number; new_trainees: number; exists: number; skipped: number };
+	rows: EnrollmentImportRow[];
+	warnings: string[];
+	enrolled?: number;
+	approved?: number;
+	pending?: number;
+	waitlisted?: number;
+	trainees_created?: number;
+	failed?: number;
+}
+export const importEnrollments = (courseId: string, file: File, dryRun: boolean, programId?: string | null) => {
+	const form = new FormData();
+	form.append('file', file);
+	form.append('dry_run', dryRun ? '1' : '0');
+	if (programId) form.append('program_id', programId);
+	return apiClient.postForm<EnrollmentImportResult>(`/courses/${seg(courseId)}/enrollments/import-excel`, form);
+};
+export const downloadEnrollmentImportTemplate = (courseId: string) =>
+	apiClient.postBlob(`/courses/${seg(courseId)}/enrollments/import-template`, {});
 
 // ─── Attendance ───────────────────────────────────────────────────────────
 export const getAttendance = (sessionId: string) =>

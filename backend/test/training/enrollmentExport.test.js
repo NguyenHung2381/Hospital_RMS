@@ -20,8 +20,9 @@ const {
 // CSDL giả phải cài TRƯỚC khi nạp service (service destructure getPool lúc nạp module)
 const world = { programs: [], rows: [] };
 install(async (text) => {
-	if (/FROM course_programs cp/.test(text)) return world.programs;
+	// Câu đọc học viên có subquery course_programs (số lớp) ⇒ xét course_enrollments trước
 	if (/FROM course_enrollments e/.test(text)) return world.rows;
+	if (/FROM course_programs cp/.test(text)) return world.programs;
 	return [];
 });
 const svc = require('../../src/modules/training/courses/enrollmentExportService');
@@ -229,6 +230,30 @@ test('chế độ theo chương trình: mỗi chương trình 1 sheet, sheet r�
 	assert.equal(empty.rowCount, 3);
 	assert.match(String(cell(empty, 2, 1)), /0 học viên$/);
 	assert.equal(out.getWorksheet(UNASSIGNED_SHEET).rowCount, 4);
+});
+
+test('chương trình mở thêm lớp: có cột Lớp, sắp theo lớp rồi theo tên; không ai có lớp ⇒ không có cột', async () => {
+	const rows = [
+		row({ full_name: 'Nguyễn Văn An', program_id: 'P1', class_no: 2 }),
+		row({ full_name: 'Lê Thị Cúc', program_id: 'P1', class_no: 1 }),
+		row({ full_name: 'Phạm Văn Dũng', program_id: 'P1', class_no: 1 }),
+	];
+	const out = await reload(buildCourseEnrollmentWorkbook({ mode: 'program', course, programs, rows }));
+	const p1 = out.getWorksheet('Chương trình 1');
+	const col = headers(p1).indexOf('Lớp') + 1;
+	assert.ok(col > 0);
+	assert.deepEqual(
+		[4, 5, 6].map((r) => [cell(p1, r, 2), cell(p1, r, col)]),
+		[
+			['Lê Thị Cúc', 'Lớp 1'],
+			['Phạm Văn Dũng', 'Lớp 1'],
+			['Nguyễn Văn An', 'Lớp 2'],
+		],
+	);
+	const plain = await reload(
+		buildCourseEnrollmentWorkbook({ course, programs, rows: [row({ program_id: 'P1' })] }),
+	);
+	assert.ok(!headers(plain.worksheets[0]).includes('Lớp'));
 });
 
 test('chế độ theo chương trình: không có chương trình lẫn học viên ⇒ 1 sheet trống có tiêu đề', async () => {

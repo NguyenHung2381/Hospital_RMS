@@ -28,7 +28,7 @@ const getOpenCourses = async () => {
 	const pool = await getPool();
 	const result = await pool.request().query(`
     SELECT c.id, c.name, c.description, c.start_date, c.end_date, c.enrollment_start_date, c.enrollment_end_date,
-           (SELECT STRING_AGG(tp.name, ', ') FROM course_programs cp JOIN training_programs tp ON tp.id = cp.program_id WHERE cp.course_id = c.id) AS program_name,
+           (SELECT STRING_AGG(tp.name, ', ') FROM course_programs cp JOIN training_programs tp ON tp.id = cp.program_id WHERE cp.course_id = c.id AND cp.class_no = 1) AS program_name,
            ${jsonArray(
 							`SELECT tp.id, tp.code, tp.name, tp.description, tp.duration, tp.target_audience,
                    COALESCE((SELECT ${stringAgg('t2.name', ', ', 'x.display_order')}
@@ -37,7 +37,7 @@ const getOpenCourses = async () => {
                    tp.theory_hours, tp.practice_hours, tp.tuition_fee,
                    -- Khóa ĐTLT / CTCV: sĩ số lớp (programClassService) — báo trước khi gửi đăng ký
                    -- là vào lớp hay vào danh sách chờ khóa sau.
-                   ${programClassService.CLASS_COLUMNS},
+                   ${programClassService.PROGRAM_CLASS_COLUMNS},
                    (SELECT COUNT(*) FROM lesson_programs lp JOIN program_lessons pl ON pl.id = lp.lesson_id AND pl.is_active = 'true'
                     WHERE lp.program_id = tp.id) AS lesson_count,
                    -- Nội dung: bài lý thuyết / vòng thực hành GPHN (khoa + thời lượng) theo thứ tự
@@ -54,7 +54,7 @@ const getOpenCourses = async () => {
 										)} AS lessons
             FROM course_programs cp JOIN training_programs tp ON tp.id = cp.program_id
             LEFT JOIN trainee_types tt ON tt.id = tp.trainee_type_id
-            WHERE cp.course_id = c.id`,
+            WHERE cp.course_id = c.id AND cp.class_no = 1`,
 							'tp.name',
 						)} AS programs
     FROM courses c

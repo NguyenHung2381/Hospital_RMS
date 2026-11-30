@@ -144,7 +144,8 @@ const updateEnrollment = async (enrollmentId, data, actorId) => {
 		.input('id', sql.VarChar(20), enrollmentId)
 		.input('actor_id', sql.VarChar(20), actorId);
 	if (programChanged) {
-		sets.push('program_id = @program_id');
+		// Lớp thuộc chương trình cũ ⇒ bỏ (NULL = lớp 1 của chương trình mới).
+		sets.push('program_id = @program_id', 'class_id = NULL');
 		req.input('program_id', sql.VarChar(20), data.program_id || null);
 	}
 	for (const [field, type] of Object.entries(ENROLLMENT_FIELDS)) {

@@ -219,6 +219,33 @@ router.post(
 	validate,
 	ctrl.openClass,
 );
+// Mở thêm lớp: mọi lớp của chương trình đã đầy ⇒ thêm lớp, người chờ của khóa vào lớp mới.
+router.post(
+	'/:id/classes',
+	authorizePermission(['courses', 'update']),
+	[body('program_id').notEmpty().withMessage('Vui lòng chọn chương trình')],
+	validate,
+	ctrl.addClass,
+);
+// Xóa lớp mở thêm (chưa mở, không có buổi riêng): học viên của lớp về danh sách chờ.
+router.post(
+	'/:id/classes/remove',
+	authorizePermission(['courses', 'update']),
+	[body('class_id').notEmpty().withMessage('Vui lòng chọn lớp')],
+	validate,
+	ctrl.removeClass,
+);
+// Chuyển học viên đã duyệt sang lớp khác cùng chương trình.
+router.post(
+	'/:id/classes/move',
+	authorizePermission(['courses', 'approve']),
+	[
+		body('class_id').notEmpty().withMessage('Vui lòng chọn lớp'),
+		body('enrollment_ids').isArray({ min: 1, max: 500 }).withMessage('Chưa chọn học viên'),
+	],
+	validate,
+	ctrl.moveToClass,
+);
 // Người chờ từ đợt trước (cùng chương trình, nội viện): gợi ý + cán bộ chọn chuyển sang đợt này.
 router.get(
 	'/:id/waitlist-candidates',

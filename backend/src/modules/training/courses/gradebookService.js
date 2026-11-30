@@ -107,7 +107,7 @@ const loadRows = async (courseId, enrollmentIds) => {
     FROM course_enrollments e
     JOIN trainees t ON t.id = e.trainee_id
     -- Khóa chỉ 1 chương trình ⇒ lượt ghi danh chưa chọn chương trình lấy chương trình đó
-    LEFT JOIN training_programs tp ON tp.id = COALESCE(e.program_id, (SELECT CASE WHEN COUNT(*) = 1 THEN MIN(program_id) END FROM course_programs WHERE course_id = @course_id))
+    LEFT JOIN training_programs tp ON tp.id = COALESCE(e.program_id, (SELECT CASE WHEN COUNT(DISTINCT program_id) = 1 THEN MIN(program_id) END FROM course_programs WHERE course_id = @course_id))
     LEFT JOIN grades g ON g.enrollment_id = e.id AND g.subject_id IS NULL
     LEFT JOIN users lu ON lu.id = g.locked_by
     LEFT JOIN certificates cert ON cert.enrollment_id = e.id

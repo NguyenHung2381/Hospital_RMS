@@ -18,7 +18,7 @@ const courses = async (year) => {
            ${COURSE_DISPLAY_STATUS} AS status,
            (SELECT STRING_AGG(tp.name, ', ') FROM course_programs cp
               JOIN training_programs tp ON tp.id = cp.program_id
-             WHERE cp.course_id = c.id) AS program_names,
+             WHERE cp.course_id = c.id AND cp.class_no = 1) AS program_names,
            (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id) AS enrollments,
            (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'approved') AS approved,
            (SELECT COUNT(*) FROM grades g JOIN course_enrollments e ON e.id = g.enrollment_id

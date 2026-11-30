@@ -46,7 +46,7 @@ const listCourseLessons = async (courseId) => {
     JOIN training_programs tp ON tp.id = cp.program_id
     JOIN lesson_programs lp ON lp.program_id = cp.program_id
     JOIN program_lessons pl ON pl.id = lp.lesson_id AND pl.lesson_kind <> 'rotation' AND pl.is_active = 'true'
-    WHERE cp.course_id = @course_id
+    WHERE cp.course_id = @course_id AND cp.class_no = 1
     GROUP BY pl.id, pl.code, pl.title, pl.theory_hours, pl.practice_hours, pl.total_hours
     ORDER BY MIN(tp.name), MIN(lp.display_order), pl.title
   `);
@@ -196,7 +196,7 @@ const courseHoursOf = async (req, courseId) => {
 	const r = await req.input('course_id', sql.VarChar(20), courseId).query(`
     SELECT COALESCE(SUM(COALESCE(tp.theory_hours, 0) + COALESCE(tp.practice_hours, 0)), 0) AS max_hours
     FROM course_programs cp JOIN training_programs tp ON tp.id = cp.program_id
-    WHERE cp.course_id = @course_id`);
+    WHERE cp.course_id = @course_id AND cp.class_no = 1`);
 	return Number(r.recordset[0]?.max_hours ?? 0);
 };
 

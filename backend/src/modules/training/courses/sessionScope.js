@@ -1,4 +1,4 @@
-const { APPLIES_SQL } = require('./programClassService');
+const { APPLIES_SQL, IN_CLASS_SQL } = require('./programClassService');
 
 /**
  * Buổi học `s` (class_sessions) có thuộc chương trình mà lượt ghi danh `e`
@@ -9,6 +9,8 @@ const { APPLIES_SQL } = require('./programClassService');
  *   - buổi không gắn bài, hoặc bài không thuộc chương trình nào của khóa ⇒ buổi chung;
  *   - ghi danh chưa chọn chương trình (khóa cũ / 1 chương trình) ⇒ mọi buổi;
  *   - còn lại: bài của buổi phải thuộc chương trình đã ghi danh.
+ * Buổi riêng của 1 lớp (s.class_id — chương trình mở thêm lớp) thì chỉ học viên của đúng
+ * lớp đó (e.class_id; NULL = lớp 1, xem programClassService.IN_CLASS_SQL).
  * Ngoài ra lớp của học viên phải đã mở (khóa áp dụng quy tắc lớp) — lớp chưa mở
  * thì chưa học, kể cả khi bài dùng chung với 1 lớp khác đã mở.
  */
@@ -19,8 +21,13 @@ const SESSION_IN_PROGRAM_SQL = (s, e) => `(
    OR NOT EXISTS (SELECT 1 FROM lesson_programs lp_s
                   JOIN course_programs cp_s ON cp_s.program_id = lp_s.program_id AND cp_s.course_id = ${s}.course_id
                   WHERE lp_s.lesson_id = ${s}.subject_id))
+  AND (${s}.class_id IS NULL
+       OR EXISTS (SELECT 1 FROM course_programs cs_s
+                  WHERE cs_s.id = ${s}.class_id AND cs_s.program_id = ${e}.program_id
+                    AND ${IN_CLASS_SQL(e, 'cs_s')}))
   AND NOT EXISTS (SELECT 1 FROM course_programs cp_o JOIN courses c_o ON c_o.id = cp_o.course_id
                   WHERE cp_o.course_id = ${s}.course_id AND cp_o.program_id = ${e}.program_id
+                    AND ${IN_CLASS_SQL(e, 'cp_o')}
                     AND cp_o.opened_at IS NULL AND ${APPLIES_SQL('c_o')}))`;
 
 module.exports = { SESSION_IN_PROGRAM_SQL };

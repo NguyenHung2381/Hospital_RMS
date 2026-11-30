@@ -17,6 +17,8 @@ const { httpError } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
 const systemSettingService = require('../../settings/systemSettingService');
 const { suggestClassDates } = require('../../../utils/classDates');
+const { genCourseProgramId } = require('../../../utils/idGenerator');
+const { constraintName } = require('../../../utils/dbErrors');
 
 // Khóa ĐTLT / CTCV: mỗi chương trình của khóa là 1 LỚP (dòng course_programs) —
 // xem migration 2026-11-26_course_classes.
@@ -29,17 +31,41 @@ const { suggestClassDates } = require('../../../utils/classDates');
 //     Lớp có người rút ⇒ người chờ CỦA CHÍNH KHÓA được gọi vào. Không tự chuyển sang
 //     khóa khác: đợt mới cùng chương trình gợi ý danh sách "Người chờ từ đợt trước",
 //     cán bộ chọn rồi bấm chuyển (waitlistTransferService).
+//   - Lớp đầy mà còn người chờ ⇒ cán bộ bấm "Mở thêm lớp" (addClass): thêm 1 dòng
+//     course_programs cùng chương trình, class_no kế tiếp, rồi kéo người chờ của khóa vào.
+//     Học viên gắn lớp qua course_enrollments.class_id, buổi học qua class_sessions.class_id
+//     (NULL = lớp 1 / buổi chung) — migration 2027-02-03_mo_them_lop_trong_khoa.
 const { CLASS_TYPES } = require('./classTypes');
 const VN_TODAY = vnTodaySql;
 
 const appliesTo = (c) => !!c && CLASS_TYPES.includes(c.training_type_id) && !c.is_rolling;
 const APPLIES_SQL = (c) =>
 	`(${c}.training_type_id IN (${CLASS_TYPES.map((t) => `'${t}'`).join(', ')}) AND ${c}.is_rolling = 'false')`;
-// Lớp đã khai giảng chưa: theo ngày của lớp, lớp chưa đặt ngày thì theo ngày khóa.
-const NOT_STARTED_SQL = (cp, c) =>
-	`(COALESCE(${cp}.start_date, ${c}.start_date) IS NULL OR COALESCE(${cp}.start_date, ${c}.start_date) > ${VN_TODAY})`;
-const countSql = (c, p, status) =>
-	`(SELECT COUNT(*) FROM course_enrollments ce WHERE ce.course_id = ${c}.id AND ce.program_id = ${p} AND ce.status = '${status}')`;
+// Lớp đã khai giảng chưa: theo ngày của lớp, lớp chưa đặt ngày thì theo ngày khóa — trừ lớp
+// mở thêm (class_no > 1): chưa đặt ngày là chưa khai giảng, dù khóa đã bắt đầu.
+const NOT_STARTED_SQL = (cp, c) => {
+	const start = `COALESCE(${cp}.start_date, CASE WHEN ${cp}.class_no = 1 THEN ${c}.start_date END)`;
+	return `(${start} IS NULL OR ${start} > ${VN_TODAY})`;
+};
+// Hồ sơ `e` thuộc lớp `cp` (1 dòng course_programs): class_id trỏ đúng lớp, hoặc chưa gắn
+// lớp (NULL) = lớp 1 của chương trình.
+// Viết bằng CASE để không ra NULL (dùng được với NOT).
+const IN_CLASS_SQL = (e, cp) =>
+	`(CASE WHEN ${e}.class_id IS NULL THEN ${cp}.class_no = 1 ELSE ${e}.class_id = ${cp}.id END)`;
+// Lớp `cp` của hồ sơ `e` (JOIN course_programs): đúng 1 dòng cho mỗi hồ sơ có chương trình.
+const CLASS_JOIN_SQL = (cp, e) =>
+	`${cp}.course_id = ${e}.course_id AND ${cp}.program_id = ${e}.program_id AND ${IN_CLASS_SQL(e, cp)}`;
+// Số lớp (1, 2…) của hồ sơ `e` đã duyệt — chỉ khi chương trình có từ 2 lớp trong khóa (mở
+// thêm lớp); chỉ 1 lớp / chưa duyệt ⇒ NULL, giao diện không ghi "Lớp 1" thừa.
+const CLASS_NO_SQL = (e) => `(SELECT cp_n.class_no FROM course_programs cp_n
+    WHERE ${CLASS_JOIN_SQL('cp_n', e)} AND ${e}.status = 'approved'
+      AND EXISTS (SELECT 1 FROM course_programs cp_m
+                  WHERE cp_m.course_id = ${e}.course_id AND cp_m.program_id = ${e}.program_id AND cp_m.class_no > 1))`;
+/** class_id ghi vào hồ sơ khi xếp vào lớp k: lớp 1 ghi NULL. */
+const classIdOf = (k) => (k.class_no > 1 ? k.class_id : null);
+/** Tên lớp: "ĐD01" / "ĐD01 · Lớp 2" (chương trình chỉ có 1 lớp thì không ghi số). */
+const classLabel = (k) =>
+	`${k.program_code ?? k.program_name}${k.class_count > 1 ? ` · Lớp ${k.class_no}` : ''}`;
 
 // Vị trí trong danh sách chờ của chương trình (1 = đầu hàng), tính trên mọi khóa.
 const WAITLIST_POSITION_SQL = (e) => `(SELECT COUNT(*) FROM course_enrollments w
@@ -49,11 +75,32 @@ const WAITLIST_POSITION_SQL = (e) => `(SELECT COUNT(*) FROM course_enrollments w
 
 // Sĩ số từng lớp (chương trình) của khóa — dùng cho tab Học viên lẫn các kiểm tra bên dưới.
 // class_waiting: cả danh sách chờ của chương trình (mọi khóa).
-const CLASS_COLUMNS = `COALESCE(tp.min_capacity, 1) AS class_min,
+// class_course_waiting: người chờ của chương trình trong CHÍNH khóa (mở thêm lớp sẽ nhận).
+const CLASS_COLUMNS = `cp.id AS class_id, cp.class_no,
+       (SELECT COUNT(*) FROM course_programs cn
+         WHERE cn.course_id = cp.course_id AND cn.program_id = cp.program_id) AS class_count,
+       COALESCE(tp.min_capacity, 1) AS class_min,
        tp.max_capacity AS class_max,
        cp.opened_at AS class_opened_at,
        cp.start_date AS class_start, cp.end_date AS class_end,
-       ${countSql('c', 'cp.program_id', 'approved')} AS class_approved,
+       (SELECT COUNT(*) FROM course_enrollments ce
+         WHERE ce.course_id = c.id AND ce.program_id = cp.program_id AND ce.status = 'approved'
+           AND ${IN_CLASS_SQL('ce', 'cp')}) AS class_approved,
+       (SELECT COUNT(*) FROM course_enrollments w JOIN courses wc ON wc.id = w.course_id
+         WHERE w.program_id = cp.program_id AND w.status = 'waitlisted' AND ${APPLIES_SQL('wc')}) AS class_waiting,
+       (SELECT COUNT(*) FROM course_enrollments w
+         WHERE w.course_id = c.id AND w.program_id = cp.program_id AND w.status = 'waitlisted') AS class_course_waiting,
+       CASE WHEN ${APPLIES_SQL('c')} THEN 1 ELSE 0 END AS class_rule`;
+
+// Như CLASS_COLUMNS nhưng gộp mọi lớp của chương trình — dùng với dòng lớp 1 (cp.class_no = 1)
+// ở cổng đăng ký: sĩ số tối đa = tổng các lớp, đã duyệt = cả chương trình trong khóa.
+const PROGRAM_CLASS_COLUMNS = `COALESCE(tp.min_capacity, 1) AS class_min,
+       tp.max_capacity * (SELECT COUNT(*) FROM course_programs cn
+         WHERE cn.course_id = cp.course_id AND cn.program_id = cp.program_id) AS class_max,
+       cp.opened_at AS class_opened_at,
+       cp.start_date AS class_start, cp.end_date AS class_end,
+       (SELECT COUNT(*) FROM course_enrollments ce
+         WHERE ce.course_id = c.id AND ce.program_id = cp.program_id AND ce.status = 'approved') AS class_approved,
        (SELECT COUNT(*) FROM course_enrollments w JOIN courses wc ON wc.id = w.course_id
          WHERE w.program_id = cp.program_id AND w.status = 'waitlisted' AND ${APPLIES_SQL('wc')}) AS class_waiting,
        CASE WHEN ${APPLIES_SQL('c')} THEN 1 ELSE 0 END AS class_rule`;
@@ -75,11 +122,22 @@ const classesOf = async (courseId, q = null) => {
     FROM courses c
     JOIN course_programs cp ON cp.course_id = c.id
     JOIN training_programs tp ON tp.id = cp.program_id
-    WHERE c.id = @course_id AND c.status <> 'cancelled'`);
+    WHERE c.id = @course_id AND c.status <> 'cancelled'
+    ORDER BY cp.program_id, cp.class_no`);
 	return r.recordset;
 };
-const classOf = async (courseId, programId) =>
-	(await classesOf(courseId)).find((k) => k.program_id === programId);
+/** 1 lớp của khóa: theo classId (course_programs.id), không có thì lớp 1 của chương trình. */
+const pickClass = (classes, programId, classId = null) =>
+	classes.find((k) =>
+		classId ? k.class_id === classId : k.program_id === programId && k.class_no === 1,
+	);
+const classOf = async (courseId, programId, classId = null) =>
+	pickClass(await classesOf(courseId), programId, classId);
+/** Các lớp của 1 chương trình trong khóa, lớp 1 trước. */
+const classesOfProgram = async (courseId, programId, q = null) =>
+	(await classesOf(courseId, q)).filter((k) => k.program_id === programId);
+/** Lớp còn chỗ đầu tiên (lớp 1 trước) — để duyệt / ghi danh. */
+const firstRoom = (classes) => classes.find((k) => roomOf(k) > 0);
 
 const mailTrainees = (enrollmentIds, title, message) =>
 	(async () => {
@@ -120,48 +178,61 @@ const isInternalTrainee = async (traineeId) => {
 	return !!r.recordset[0]?.staff_user_id;
 };
 
-const FULL_MESSAGE = (k) =>
-	`Lớp ${k.program_code ?? k.program_name} đã đủ sĩ số tối đa (${k.class_max} học viên).`;
+const FULL_MESSAGE = (classes) => {
+	const k = classes[0];
+	const name = k.program_code ?? k.program_name;
+	return classes.length > 1
+		? `Cả ${classes.length} lớp ${name} đã đủ sĩ số tối đa (${k.class_max} học viên/lớp).`
+		: `Lớp ${name} đã đủ sĩ số tối đa (${k.class_max} học viên).`;
+};
 
 /**
- * Trạng thái khi duyệt 1 hồ sơ: lớp đầy ⇒ nội viện vào danh sách chờ đợt sau
+ * Xếp 1 hồ sơ khi duyệt: vào lớp còn chỗ đầu tiên của chương trình ({ status: 'approved',
+ * classId } — classId NULL = lớp 1); mọi lớp đầy ⇒ nội viện vào danh sách chờ
  * ('waitlisted'), ngoại viện bị chặn (409). Khóa không áp dụng ⇒ null (giữ cách cũ).
  */
-const statusOnApprove = async (course, programId, traineeId) => {
+const placeOnApprove = async (course, programId, traineeId) => {
 	if (!appliesTo(course) || !programId) return null;
-	const k = await classOf(course.id, programId);
-	if (!k) return null;
-	if (roomOf(k) > 0) return 'approved';
-	if (await isInternalTrainee(traineeId)) return 'waitlisted';
+	const classes = await classesOfProgram(course.id, programId);
+	if (!classes.length) return null;
+	const k = firstRoom(classes);
+	if (k) return { status: 'approved', classId: classIdOf(k) };
+	if (await isInternalTrainee(traineeId)) return { status: 'waitlisted', classId: null };
 	throw httpError(
 		409,
-		`${FULL_MESSAGE(k)} Học viên ngoại viện không vào danh sách chờ — hãy từ chối hoặc nâng sĩ số.`,
+		`${FULL_MESSAGE(classes)} Học viên ngoại viện không vào danh sách chờ — hãy từ chối, nâng sĩ số hoặc mở thêm lớp.`,
 	);
 };
+/** Như placeOnApprove, chỉ lấy trạng thái. */
+const statusOnApprove = async (course, programId, traineeId) =>
+	(await placeOnApprove(course, programId, traineeId))?.status ?? null;
 
 /** Đăng ký mới (công khai / ghi danh hộ) vào lớp đầy: ngoại viện bị chặn ngay (12b). */
 const assertRoomForTrainee = async (course, programId, traineeId) => {
 	if (!appliesTo(course) || !programId) return;
-	const k = await classOf(course.id, programId);
-	if (!k || roomOf(k) > 0 || (await isInternalTrainee(traineeId))) return;
-	throw httpError(409, `${FULL_MESSAGE(k)} Vui lòng chọn đợt khác hoặc liên hệ phòng Đào tạo.`);
+	const classes = await classesOfProgram(course.id, programId);
+	if (!classes.length || firstRoom(classes) || (await isInternalTrainee(traineeId))) return;
+	throw httpError(
+		409,
+		`${FULL_MESSAGE(classes)} Vui lòng chọn đợt khác hoặc liên hệ phòng Đào tạo.`,
+	);
 };
 
 /**
  * Vừa thêm `added` học viên đã duyệt ⇒ lớp chưa mở vừa vượt qua sĩ số tối thiểu
  * thì báo cán bộ tạo khóa vào bấm "Mở lớp".
  */
-const notifyIfReady = async (courseId, programId, added = 1) => {
+const notifyIfReady = async (courseId, programId, added = 1, classId = null) => {
 	if (!programId) return;
-	const k = await classOf(courseId, programId);
+	const k = await classOf(courseId, programId, classId);
 	if (!k?.class_rule || k.class_opened_at || !k.created_by) return;
 	if (!(k.class_approved >= k.class_min && k.class_approved - added < k.class_min)) return;
 	await notificationService.push(
 		'course_class',
-		`Lớp ${k.program_code ?? k.program_name} đủ sĩ số`,
+		`Lớp ${classLabel(k)} đủ sĩ số`,
 		[k.created_by],
 		{
-			message: `${k.course_name}: chương trình ${k.program_name} đã đủ ${k.class_min} học viên tối thiểu — vào tab Học viên bấm "Mở lớp".`,
+			message: `${k.course_name}: ${k.class_count > 1 ? `lớp ${k.class_no} của ` : ''}chương trình ${k.program_name} đã đủ ${k.class_min} học viên tối thiểu — vào tab Học viên bấm "Mở lớp".`,
 			refId: courseId,
 			refType: 'course',
 		},
@@ -185,7 +256,7 @@ const lockWaitlist = async (tx) => {
  */
 const fillFromWaitlist = async (courseId, actorId, { programId = null } = {}) => {
 	const moved = [];
-	const added = []; // [program_id, số người] — để báo lớp vừa đủ sĩ số
+	const added = []; // [program_id, số người, class_id] — để báo lớp vừa đủ sĩ số
 	await withTransaction(async (tx) => {
 		const q = () => new sql.Request(tx);
 		// 1 khóa chung: 2 khóa cùng kéo 1 hồ sơ thì chỉ 1 khóa nhận, không vượt sĩ số.
@@ -200,10 +271,11 @@ const fillFromWaitlist = async (courseId, actorId, { programId = null } = {}) =>
 				.input('course_id', sql.VarChar(20), courseId)
 				.input('program_id', sql.VarChar(20), k.program_id)
 				.input('room', sql.Int, Number.isFinite(room) ? room : 100000)
+				.input('class_id', sql.VarChar(20), classIdOf(k))
 				.input('actor_id', sql.VarChar(20), actorId)
 				.query(
 					updateReturning(
-						`UPDATE course_enrollments SET status = 'approved', updated_at = ${nowSql}, updated_by = @actor_id`,
+						`UPDATE course_enrollments SET status = 'approved', class_id = @class_id, updated_at = ${nowSql}, updated_by = @actor_id`,
 						`id IN (
             SELECT e.id FROM course_enrollments e
             WHERE e.course_id = @course_id AND e.program_id = @program_id AND e.status = 'waitlisted'
@@ -213,7 +285,7 @@ const fillFromWaitlist = async (courseId, actorId, { programId = null } = {}) =>
 					),
 				);
 			const ids = r.recordset.map((x) => x.id);
-			if (ids.length) added.push([k.program_id, ids.length]);
+			if (ids.length) added.push([k.program_id, ids.length, k.class_id]);
 			moved.push(...ids);
 		}
 	});
@@ -225,7 +297,8 @@ const fillFromWaitlist = async (courseId, actorId, { programId = null } = {}) =>
 			(r) => `Bạn đã được xếp vào lớp ${r.program_name ?? ''} — ${r.course_name}`,
 			'Lớp đã có chỗ — bạn được chuyển từ danh sách chờ vào lớp. Lịch học sẽ được thông báo khi cán bộ xếp lịch.',
 		);
-		for (const [programId, n] of added) await notifyIfReady(courseId, programId, n);
+		for (const [programId, n, classId] of added)
+			await notifyIfReady(courseId, programId, n, classId);
 	}
 	return moved;
 };
@@ -295,28 +368,37 @@ const datesInput = (req, { start_date = null, end_date = null }) => {
 		.input('end_date', sql.Date, end_date || null);
 };
 
+/** Lớp có quy tắc sĩ số của khóa (classId, không có thì lớp 1 của chương trình) — hoặc 404. */
+const requireClass = async (courseId, programId, classId) => {
+	const k = await classOf(courseId, programId, classId);
+	if (!k?.class_rule || (programId && k.program_id !== programId))
+		throw httpError(404, 'Không tìm thấy lớp của chương trình này trong khóa.');
+	return k;
+};
+
+// Học viên đã duyệt của lớp @class_id (course_programs.id) — câu dùng chung khi gửi email.
+const CLASS_TRAINEES_SQL = `SELECT e.id FROM course_enrollments e JOIN course_programs cp ON cp.id = @class_id
+      WHERE e.course_id = cp.course_id AND e.program_id = cp.program_id AND e.status = 'approved'
+        AND ${IN_CLASS_SQL('e', 'cp')}`;
+
 /** Đặt / sửa ngày học của lớp, rồi tính lại ngày khóa. */
-const setClassDates = async (courseId, programId, dates, actorId) => {
-	const k = await classOf(courseId, programId);
-	if (!k?.class_rule) throw httpError(404, 'Không tìm thấy lớp của chương trình này trong khóa.');
+const setClassDates = async (courseId, programId, dates, actorId, classId = null) => {
+	const k = await requireClass(courseId, programId, classId);
 	const pool = await getPool();
 	const req = datesInput(pool.request(), dates)
-		.input('course_id', sql.VarChar(20), courseId)
-		.input('program_id', sql.VarChar(20), programId)
+		.input('class_id', sql.VarChar(20), k.class_id)
 		.input('actor_id', sql.VarChar(20), actorId);
 	await req.query(`
       UPDATE course_programs SET start_date = @start_date, end_date = @end_date, updated_at = ${nowSql}, updated_by = @actor_id
-      WHERE course_id = @course_id AND program_id = @program_id`);
+      WHERE id = @class_id`);
 	await syncCourseDates(pool.request().input('course_id', sql.VarChar(20), courseId));
 	broadcast('update', { entity: 'course' });
 	return { start_date: dates.start_date || null, end_date: dates.end_date || null };
 };
 
 /** Cán bộ bấm "Mở lớp": lớp phải đủ sĩ số tối thiểu; kèm ngày học (gợi ý sẵn ở giao diện). */
-const openClass = async (courseId, programId, actorId, dates = {}) => {
-	const k = await classOf(courseId, programId);
-	if (!k || !k.class_rule)
-		throw httpError(404, 'Không tìm thấy lớp của chương trình này trong khóa.');
+const openClass = async (courseId, programId, actorId, dates = {}, classId = null) => {
+	const k = await requireClass(courseId, programId, classId);
 	if (k.class_opened_at) throw httpError(400, 'Lớp đã mở rồi.');
 	if (k.class_approved < k.class_min)
 		throw httpError(
@@ -326,15 +408,14 @@ const openClass = async (courseId, programId, actorId, dates = {}) => {
 	const pool = await getPool();
 	const r = await queryBatch(
 		datesInput(pool.request(), dates)
-			.input('course_id', sql.VarChar(20), courseId)
-			.input('program_id', sql.VarChar(20), programId)
+			.input('class_id', sql.VarChar(20), k.class_id)
 			.input('actor_id', sql.VarChar(20), actorId),
 		[
 			`UPDATE course_programs
       SET opened_at = ${nowSql}, opened_by = @actor_id, updated_at = ${nowSql}, updated_by = @actor_id,
           start_date = COALESCE(@start_date, start_date), end_date = COALESCE(@end_date, end_date)
-      WHERE course_id = @course_id AND program_id = @program_id AND opened_at IS NULL`,
-			`SELECT id FROM course_enrollments WHERE course_id = @course_id AND program_id = @program_id AND status = 'approved'`,
+      WHERE id = @class_id AND opened_at IS NULL`,
+			CLASS_TRAINEES_SQL,
 		],
 	);
 	await syncCourseDates(pool.request().input('course_id', sql.VarChar(20), courseId));
@@ -356,32 +437,36 @@ const openClass = async (courseId, programId, actorId, dates = {}) => {
  * đó trước — chỉ tính buổi CHỈ nhờ lớp này mà xếp được (bài học còn thuộc 1 lớp khác
  * đã mở của khóa thì vẫn giữ được, xem assertClassOpen).
  */
-const cancelOpenClass = async (courseId, programId, actorId) => {
-	const k = await classOf(courseId, programId);
-	if (!k || !k.class_rule)
-		throw httpError(404, 'Không tìm thấy lớp của chương trình này trong khóa.');
+const cancelOpenClass = async (courseId, programId, actorId, classId = null) => {
+	const k = await requireClass(courseId, programId, classId);
 	if (!k.class_opened_at) throw httpError(400, 'Lớp chưa mở.');
 	const pool = await getPool();
 	const params = (req) =>
 		req
 			.input('course_id', sql.VarChar(20), courseId)
-			.input('program_id', sql.VarChar(20), programId);
-	// Lớp khác của khóa vẫn đang mở, có bài học s.subject_id (lesson NULL = lớp bất kỳ).
+			.input('program_id', sql.VarChar(20), k.program_id)
+			.input('class_id', sql.VarChar(20), k.class_id);
+	// Lớp khác của khóa (kể cả lớp khác cùng chương trình) vẫn đang mở, có bài học
+	// s.subject_id (lesson NULL = lớp bất kỳ).
 	const otherOpen = (lesson) => `EXISTS (SELECT 1 FROM course_programs o
-        WHERE o.course_id = @course_id AND o.program_id <> @program_id AND o.opened_at IS NOT NULL
+        WHERE o.course_id = @course_id AND o.id <> @class_id AND o.opened_at IS NOT NULL
           ${lesson ? `AND EXISTS (SELECT 1 FROM lesson_programs lo WHERE lo.program_id = o.program_id AND lo.lesson_id = ${lesson})` : ''})`;
 	const sessions = (
 		await params(pool.request()).query(`
       SELECT COUNT(*) AS n FROM class_sessions s
       WHERE s.course_id = @course_id AND (
-        -- bài thuộc chương trình này, không lớp nào khác đã mở có bài đó
-        (EXISTS (SELECT 1 FROM lesson_programs lp WHERE lp.program_id = @program_id AND lp.lesson_id = s.subject_id)
-         AND NOT ${otherOpen('s.subject_id')})
-        -- buổi không gắn bài / bài không thuộc chương trình nào của khóa: cần ít nhất 1 lớp mở
-        OR (NOT EXISTS (SELECT 1 FROM lesson_programs lp JOIN course_programs cp
-                          ON cp.program_id = lp.program_id AND cp.course_id = @course_id
-                        WHERE lp.lesson_id = s.subject_id)
-            AND NOT ${otherOpen(null)})
+        -- buổi riêng của lớp này
+        s.class_id = @class_id
+        OR (s.class_id IS NULL AND (
+          -- bài thuộc chương trình này, không lớp nào khác đã mở có bài đó
+          (EXISTS (SELECT 1 FROM lesson_programs lp WHERE lp.program_id = @program_id AND lp.lesson_id = s.subject_id)
+           AND NOT ${otherOpen('s.subject_id')})
+          -- buổi không gắn bài / bài không thuộc chương trình nào của khóa: cần ít nhất 1 lớp mở
+          OR (NOT EXISTS (SELECT 1 FROM lesson_programs lp JOIN course_programs cp
+                            ON cp.program_id = lp.program_id AND cp.course_id = @course_id
+                          WHERE lp.lesson_id = s.subject_id)
+              AND NOT ${otherOpen(null)})
+        ))
       )`)
 	).recordset[0].n;
 	if (sessions)
@@ -392,8 +477,8 @@ const cancelOpenClass = async (courseId, programId, actorId) => {
 	const r = await queryBatch(params(pool.request()).input('actor_id', sql.VarChar(20), actorId), [
 		`UPDATE course_programs
       SET opened_at = NULL, opened_by = NULL, updated_at = ${nowSql}, updated_by = @actor_id
-      WHERE course_id = @course_id AND program_id = @program_id AND opened_at IS NOT NULL`,
-		`SELECT id FROM course_enrollments WHERE course_id = @course_id AND program_id = @program_id AND status = 'approved'`,
+      WHERE id = @class_id AND opened_at IS NOT NULL`,
+		CLASS_TRAINEES_SQL,
 	]);
 	broadcast('update', { entity: 'course' });
 	mailTrainees(
@@ -407,27 +492,42 @@ const cancelOpenClass = async (courseId, programId, actorId) => {
 /**
  * Chặn xếp lịch cho lớp chưa mở. Bài học (subjectId) thuộc nhiều chương trình của
  * khóa thì chỉ cần 1 lớp đã mở; không chọn bài thì cần ít nhất 1 lớp của khóa đã mở.
+ * classId: buổi riêng của 1 lớp (class_sessions.class_id) ⇒ chính lớp đó phải đã mở và
+ * bài (nếu chọn) phải thuộc chương trình của lớp.
  */
-const assertClassOpen = async (courseId, subjectId) => {
+const assertClassOpen = async (courseId, subjectId, classId = null) => {
 	const pool = await getPool();
 	const r = await pool
 		.request()
 		.input('course_id', sql.VarChar(20), courseId)
 		.input('subject_id', sql.VarChar(20), subjectId || null).query(`
-      SELECT tp.code AS program_code, tp.name AS program_name, ${CLASS_COLUMNS},
+      SELECT tp.code AS program_code, tp.name AS program_name, cp.program_id, ${CLASS_COLUMNS},
              CASE WHEN EXISTS (SELECT 1 FROM lesson_programs lp
                                WHERE lp.lesson_id = @subject_id AND lp.program_id = cp.program_id) THEN 1 ELSE 0 END AS has_lesson
       FROM courses c
       JOIN course_programs cp ON cp.course_id = c.id
       JOIN training_programs tp ON tp.id = cp.program_id
-      WHERE c.id = @course_id`);
+      WHERE c.id = @course_id
+      ORDER BY cp.program_id, cp.class_no`);
 	const all = r.recordset;
+	if (classId) {
+		const k = all.find((x) => x.class_id === classId);
+		if (!k) throw httpError(400, 'Lớp đã chọn không thuộc khóa này.');
+		if (subjectId && !k.has_lesson)
+			throw httpError(400, `Bài học không thuộc chương trình của lớp ${classLabel(k)}.`);
+		if (k.class_rule && !k.class_opened_at)
+			throw httpError(
+				400,
+				`Lớp ${classLabel(k)} chưa mở (${k.class_approved}/${k.class_min}). Đủ sĩ số tối thiểu thì bấm "Mở lớp" ở tab Học viên rồi mới xếp lịch.`,
+			);
+		return;
+	}
 	if (!all.length || !all[0].class_rule) return;
 	const relevant = all.some((k) => k.has_lesson) ? all.filter((k) => k.has_lesson) : all;
 	if (relevant.some((k) => k.class_opened_at)) return;
 	const list = relevant
 		.slice(0, 3)
-		.map((k) => `${k.program_code ?? k.program_name} ${k.class_approved}/${k.class_min}`)
+		.map((k) => `${classLabel(k)} ${k.class_approved}/${k.class_min}`)
 		.join('; ');
 	throw httpError(
 		400,
@@ -435,15 +535,158 @@ const assertClassOpen = async (courseId, subjectId) => {
 	);
 };
 
+/**
+ * "Mở thêm lớp": mọi lớp của chương trình trong khóa đã đủ sĩ số tối đa ⇒ thêm 1 lớp
+ * (course_programs, class_no kế tiếp) rồi kéo toàn bộ người chờ của khóa vào lớp mới
+ * (trong giới hạn sĩ số, ai chờ lâu vào trước). Lớp mới chưa mở: đủ tối thiểu thì cán bộ
+ * bấm "Mở lớp" như lớp 1.
+ */
+const addClass = async (courseId, programId, actorId) => {
+	const classes = await classesOfProgram(courseId, programId);
+	const first = classes[0];
+	if (!first?.class_rule)
+		throw httpError(404, 'Không tìm thấy lớp của chương trình này trong khóa.');
+	if (first.class_max == null)
+		throw httpError(
+			400,
+			'Chương trình không giới hạn sĩ số tối đa — lớp không bao giờ đầy, không cần mở thêm lớp.',
+		);
+	if (firstRoom(classes))
+		throw httpError(
+			400,
+			`Lớp ${classLabel(firstRoom(classes))} vẫn còn chỗ — chỉ mở thêm lớp khi mọi lớp đã đủ ${first.class_max} học viên.`,
+		);
+	const classNo = Math.max(...classes.map((k) => k.class_no)) + 1;
+	const newId = await withTransaction(async (tx) => {
+		await lockWaitlist(tx);
+		const id = await genCourseProgramId(tx);
+		await new sql.Request(tx)
+			.input('new_id', sql.VarChar(20), id)
+			.input('course_id', sql.VarChar(20), courseId)
+			.input('program_id', sql.VarChar(20), programId)
+			.input('class_no', sql.SmallInt, classNo)
+			.input('actor_id', sql.VarChar(20), actorId).query(`
+        INSERT INTO course_programs (id, course_id, program_id, class_no, status, created_by)
+        VALUES (@new_id, @course_id, @program_id, @class_no, 'active', @actor_id)`);
+		return id;
+	}).catch((err) => {
+		if (constraintName(err) === 'uq_crsprog_course_program_class')
+			throw httpError(409, 'Lớp vừa được mở thêm bởi người khác — tải lại trang để xem.');
+		throw err;
+	});
+	broadcast('update', { entity: 'course' });
+	const moved = await fillFromWaitlist(courseId, actorId, { programId });
+	return { class_id: newId, class_no: classNo, moved: moved.length };
+};
+
+/**
+ * Chuyển học viên đã duyệt sang 1 lớp khác cùng chương trình trong khóa (cân lại sĩ số
+ * giữa các lớp). Lớp đích phải còn chỗ.
+ */
+const moveToClass = async (courseId, enrollmentIds, classId, actorId) => {
+	let moved = 0;
+	let target;
+	await withTransaction(async (tx) => {
+		const q = () => new sql.Request(tx);
+		await lockWaitlist(tx);
+		target = (await classesOf(courseId, q)).find((k) => k.class_id === classId);
+		if (!target?.class_rule) throw httpError(404, 'Không tìm thấy lớp trong khóa.');
+		const rows = (
+			await q()
+				.input('course_id', sql.VarChar(20), courseId)
+				.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(enrollmentIds))
+				.input('class_id', sql.VarChar(20), classId).query(`
+          SELECT e.id FROM course_enrollments e JOIN course_programs cp ON cp.id = @class_id
+          WHERE e.course_id = @course_id AND e.id IN ${jsonValues('@ids')} AND e.status = 'approved'
+            AND e.program_id = cp.program_id AND NOT ${IN_CLASS_SQL('e', 'cp')}`)
+		).recordset.map((x) => x.id);
+		if (!rows.length)
+			throw httpError(
+				400,
+				`Không có học viên đã duyệt nào của chương trình này cần chuyển sang lớp ${classLabel(target)}.`,
+			);
+		if (rows.length > roomOf(target))
+			throw httpError(
+				409,
+				`Lớp ${classLabel(target)} chỉ còn ${roomOf(target)} chỗ — không chuyển được ${rows.length} học viên.`,
+			);
+		await q()
+			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(rows))
+			.input('class_id', sql.VarChar(20), classIdOf(target))
+			.input('actor_id', sql.VarChar(20), actorId).query(`
+        UPDATE course_enrollments SET class_id = @class_id, updated_at = ${nowSql}, updated_by = @actor_id
+        WHERE id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`);
+		moved = rows.length;
+	});
+	broadcast('update', { entity: 'course' });
+	broadcast('update', { entity: 'course_enrollment' });
+	await notifyIfReady(courseId, target.program_id, moved, target.class_id);
+	// Lớp cũ vừa trống chỗ ⇒ người chờ của khóa được gọi vào.
+	await fillFromWaitlist(courseId, actorId, { programId: target.program_id });
+	return { moved, class_no: target.class_no };
+};
+
+/**
+ * Xóa lớp mở thêm (lớp 1 thì không): lớp chưa mở và không còn buổi học riêng. Học viên
+ * của lớp quay về danh sách chờ (giữ thứ tự chờ cũ) rồi được gọi vào lớp khác còn chỗ.
+ */
+const removeClass = async (courseId, classId, actorId) => {
+	const k = await requireClass(courseId, null, classId);
+	if (k.class_no === 1) throw httpError(400, 'Không xóa được lớp đầu tiên của chương trình.');
+	if (k.class_opened_at) throw httpError(400, 'Lớp đã mở — hủy mở lớp trước khi xóa lớp.');
+	const pool = await getPool();
+	const sessions = (
+		await pool
+			.request()
+			.input('class_id', sql.VarChar(20), classId)
+			.query('SELECT COUNT(*) AS n FROM class_sessions WHERE class_id = @class_id')
+	).recordset[0].n;
+	if (sessions)
+		throw httpError(
+			400,
+			`Lớp có ${sessions} buổi học riêng trong lịch — xóa các buổi đó ở tab Lịch học trước.`,
+		);
+	let back = 0;
+	await withTransaction(async (tx) => {
+		await lockWaitlist(tx);
+		const q = () =>
+			new sql.Request(tx)
+				.input('class_id', sql.VarChar(20), classId)
+				.input('actor_id', sql.VarChar(20), actorId);
+		const r = await q().query(`
+      UPDATE course_enrollments SET status = 'waitlisted', class_id = NULL,
+             updated_at = ${nowSql}, updated_by = @actor_id
+      WHERE class_id = @class_id AND status = 'approved'`);
+		back = r.rowsAffected[0] ?? 0;
+		await q().query('UPDATE course_enrollments SET class_id = NULL WHERE class_id = @class_id');
+		await q().query('DELETE FROM course_programs WHERE id = @class_id');
+		// Ngày khóa lấy theo các lớp ⇒ bỏ lớp thì tính lại (không giữ ngày của lớp vừa xóa)
+		await syncCourseDates(new sql.Request(tx).input('course_id', sql.VarChar(20), courseId));
+	});
+	broadcast('update', { entity: 'course' });
+	broadcast('update', { entity: 'course_enrollment' });
+	const moved = back ? await fillFromWaitlist(courseId, actorId, { programId: k.program_id }) : [];
+	return { removed: true, waitlisted: back, moved: moved.length };
+};
+
 module.exports = {
 	CLASS_TYPES,
 	appliesTo,
 	APPLIES_SQL,
 	CLASS_COLUMNS,
+	PROGRAM_CLASS_COLUMNS,
+	IN_CLASS_SQL,
+	CLASS_JOIN_SQL,
+	CLASS_NO_SQL,
 	WAITLIST_POSITION_SQL,
 	roomOf,
+	classIdOf,
 	classStatus,
 	statusOnApprove,
+	placeOnApprove,
+	addClass,
+	removeClass,
+	moveToClass,
 	notifyIfReady,
 	fillFromWaitlist,
 	WAITLIST_LOCK,

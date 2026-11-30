@@ -65,10 +65,10 @@ pcs.lockWaitlist = async (tx) => {
 	held.set(tx, release);
 };
 // Đếm chỗ đọc "CSDL" (đã commit) — chèn độ trễ để 2 request chen nhau như thật
-pcs.statusOnApprove = async () => {
+pcs.placeOnApprove = async () => {
 	const approved = [...rows.values()].filter((r) => r.status === 'approved').length;
 	await new Promise((r) => setTimeout(r, 15)); // đọc xong, chưa kịp ghi
-	return approved < MAX ? 'approved' : 'waitlisted';
+	return { status: approved < MAX ? 'approved' : 'waitlisted', classId: null };
 };
 pcs.notifyIfReady = async () => {};
 pcs.fillFromWaitlist = async () => {};

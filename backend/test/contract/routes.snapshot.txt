@@ -103,12 +103,17 @@ GET    /api/v1/courses/:id  courses:read
 PUT    /api/v1/courses/:id  courses:update
 GET    /api/v1/courses/:id/certificates  courses:read
 POST   /api/v1/courses/:id/certificates/bulk  courses:approve
+POST   /api/v1/courses/:id/classes  courses:update
+POST   /api/v1/courses/:id/classes/move  courses:approve
+POST   /api/v1/courses/:id/classes/remove  courses:update
 POST   /api/v1/courses/:id/cme-sync  courses:approve
 GET    /api/v1/courses/:id/documents  courses:read
 POST   /api/v1/courses/:id/documents  courses:update
 POST   /api/v1/courses/:id/enrollments  courses:create
 GET    /api/v1/courses/:id/enrollments  courses:read
 POST   /api/v1/courses/:id/enrollments/export-excel  courses:read
+POST   /api/v1/courses/:id/enrollments/import-excel  courses:update
+POST   /api/v1/courses/:id/enrollments/import-template  courses:read
 GET    /api/v1/courses/:id/gradebook  courses:read
 GET    /api/v1/courses/:id/grades  courses:read
 PUT    /api/v1/courses/:id/grades/bulk  courses:update

@@ -83,12 +83,16 @@ const registerTrainee = asyncHandler(async (req, res) => {
 	});
 });
 
+// class_id (course_programs.id): lớp cụ thể khi chương trình có nhiều lớp; không gửi = lớp 1.
 const openClass = asyncHandler(async (req, res) => {
-	const { program_id, start_date, end_date } = req.body;
-	const result = await programClassService.openClass(req.params.id, program_id, req.user.id, {
-		start_date,
-		end_date,
-	});
+	const { program_id, class_id, start_date, end_date } = req.body;
+	const result = await programClassService.openClass(
+		req.params.id,
+		program_id,
+		req.user.id,
+		{ start_date, end_date },
+		class_id || null,
+	);
 	return success(res, result, `Đã mở lớp với ${result.trainees} học viên`);
 });
 
@@ -97,8 +101,41 @@ const cancelOpenClass = asyncHandler(async (req, res) => {
 		req.params.id,
 		req.body.program_id,
 		req.user.id,
+		req.body.class_id || null,
 	);
 	return success(res, result, 'Đã hủy mở lớp');
+});
+
+// Mở thêm lớp cho chương trình đã đầy, kéo người chờ của khóa vào lớp mới.
+const addClass = asyncHandler(async (req, res) => {
+	const r = await programClassService.addClass(req.params.id, req.body.program_id, req.user.id);
+	return success(
+		res,
+		r,
+		`Đã mở thêm lớp ${r.class_no}${r.moved ? ` — chuyển ${r.moved} người chờ vào lớp` : ''}`,
+	);
+});
+
+const removeClass = asyncHandler(async (req, res) => {
+	const r = await programClassService.removeClass(req.params.id, req.body.class_id, req.user.id);
+	return success(
+		res,
+		r,
+		r.waitlisted
+			? `Đã xóa lớp — ${r.waitlisted} học viên về danh sách chờ${r.moved ? `, ${r.moved} người được xếp lại vào lớp còn chỗ` : ''}`
+			: 'Đã xóa lớp',
+	);
+});
+
+// Chuyển học viên đã duyệt sang lớp khác cùng chương trình.
+const moveToClass = asyncHandler(async (req, res) => {
+	const r = await programClassService.moveToClass(
+		req.params.id,
+		req.body.enrollment_ids,
+		req.body.class_id,
+		req.user.id,
+	);
+	return success(res, r, `Đã chuyển ${r.moved} học viên sang lớp ${r.class_no}`);
 });
 
 const suggestClassDates = asyncHandler(async (req, res) => {
@@ -106,7 +143,7 @@ const suggestClassDates = asyncHandler(async (req, res) => {
 });
 
 const setClassDates = asyncHandler(async (req, res) => {
-	const { program_id, start_date, end_date } = req.body;
+	const { program_id, class_id, start_date, end_date } = req.body;
 	return success(
 		res,
 		await programClassService.setClassDates(
@@ -114,6 +151,7 @@ const setClassDates = asyncHandler(async (req, res) => {
 			program_id,
 			{ start_date, end_date },
 			req.user.id,
+			class_id || null,
 		),
 		'Đã lưu ngày học của lớp',
 	);
@@ -448,6 +486,9 @@ module.exports = {
 	registerTrainee,
 	openClass,
 	cancelOpenClass,
+	addClass,
+	removeClass,
+	moveToClass,
 	suggestClassDates,
 	setClassDates,
 	listStaffCandidates,
