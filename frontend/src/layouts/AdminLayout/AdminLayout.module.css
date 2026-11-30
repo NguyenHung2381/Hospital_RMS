@@ -749,6 +749,14 @@
 	max-width: 100%;
 	overflow-x: clip;
 }
+/* Trình duyệt cũ (Chrome/Cốc Cốc < 90, Safari < 16) bỏ qua `clip` → nội dung rộng làm cả trang
+   cuộn / trượt ngang. Dự phòng bằng `hidden` ở lớp trong cùng: chỉ mất position: sticky của
+   phần tử bên trong vùng trang ở các trình duyệt đó, đầu trang / thanh bên vẫn dính. */
+@supports not (overflow-x: clip) {
+	.pageArea {
+		overflow-x: hidden;
+	}
+}
 
 /* <main tabIndex={-1}> nhận focus từ liên kết "Bỏ qua tới nội dung" — không vẽ viền */
 .pageArea:focus {

@@ -624,6 +624,12 @@
 	gap: var(--space-5);
 	min-width: 0;
 }
+/* Trình duyệt cũ không có overflow-x: clip (khung ngoài) → chặn tràn ngang ở đây. Xem AdminLayout. */
+@supports not (overflow-x: clip) {
+	.content {
+		overflow-x: hidden;
+	}
+}
 
 /* <main tabIndex={-1}> nhận focus từ liên kết "Bỏ qua tới nội dung" — không vẽ viền */
 .content:focus {

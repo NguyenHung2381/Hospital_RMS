@@ -252,34 +252,15 @@ function RowActionsMenu({ items }: { items: ReactElement<RowActionProps>[] }) {
 
 /**
  * Nút "…" (Thao tác khác) mở menu antd — dùng trong `RowActions` khi bảng tự
- * dựng danh sách mục menu (icon + chữ cho từng mục). Có nhãn như mọi RowAction.
+ * dựng danh sách mục menu (icon + chữ cho từng mục).
+ *
+ * KHÔNG bọc Tooltip bên trong Dropdown: hai popup cùng bám một nút (tooltip mở theo
+ * hover/focus, menu theo click) giành nhau căn vị trí → trên một số trình duyệt / máy
+ * menu giật qua lại, không bấm được. Nút "…" ai cũng hiểu, tên đã có ở aria-label và
+ * `title` gốc (trình duyệt tự hiện khi rê chuột, không tạo popup thứ hai).
  */
 export function RowMenu({ menu, label = 'Thao tác khác' }: { menu: MenuProps; label?: string }) {
-	const cardMode = useMediaQuery(CARD_MODE);
-	// Menu đang mở thì tắt tooltip (nút giữ focus sau khi bấm → tooltip đè lên menu)
 	const [menuOpen, setMenuOpen] = useState(false);
-	const trigger = (
-		<button
-			type='button'
-			className={styles.action}
-			aria-label={label}
-			aria-haspopup='menu'
-			aria-expanded={menuOpen}
-		>
-			<span
-				className={styles.actionIcon}
-				aria-hidden='true'
-			>
-				<MoreVSvg />
-			</span>
-			<span
-				className={styles.actionLabel}
-				aria-hidden='true'
-			>
-				Thêm
-			</span>
-		</button>
-	);
 	return (
 		<Dropdown
 			trigger={['click']}
@@ -287,18 +268,27 @@ export function RowMenu({ menu, label = 'Thao tác khác' }: { menu: MenuProps; 
 			menu={menu}
 			onOpenChange={setMenuOpen}
 		>
-			{cardMode ? (
-				trigger
-			) : (
-				<Tooltip
-					title={label}
-					trigger={['hover', 'focus']}
-					mouseEnterDelay={0.25}
-					open={menuOpen ? false : undefined}
+			<button
+				type='button'
+				className={styles.action}
+				aria-label={label}
+				title={menuOpen ? undefined : label}
+				aria-haspopup='menu'
+				aria-expanded={menuOpen}
+			>
+				<span
+					className={styles.actionIcon}
+					aria-hidden='true'
 				>
-					{trigger}
-				</Tooltip>
-			)}
+					<MoreVSvg />
+				</span>
+				<span
+					className={styles.actionLabel}
+					aria-hidden='true'
+				>
+					Thêm
+				</span>
+			</button>
 		</Dropdown>
 	);
 }

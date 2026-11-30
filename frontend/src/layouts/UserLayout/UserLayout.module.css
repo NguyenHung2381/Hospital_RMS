@@ -672,6 +672,12 @@ a.trailItem:hover {
 	flex-direction: column;
 	min-width: 0;
 }
+/* Trình duyệt cũ không có overflow-x: clip (khung ngoài) → chặn tràn ngang ở đây. Xem AdminLayout. */
+@supports not (overflow-x: clip) {
+	.pageArea {
+		overflow-x: hidden;
+	}
+}
 
 /* <main tabIndex={-1}> nhận focus từ liên kết "Bỏ qua tới nội dung" — không vẽ viền */
 .pageArea:focus {

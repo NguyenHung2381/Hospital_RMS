@@ -418,7 +418,13 @@
 	justify-content: center;
 	cursor: pointer;
 	background: var(--color-white);
-	transition: all var(--transition-fast);
+	/* Chỉ chuyển màu — không dùng `all`: nút đổi cỡ/vị trí (cột dính mép phải bật/tắt,
+	   pointer: coarse 32→40px) mà có transition thì menu "…" bám theo nút phải căn lại
+	   từng khung hình → giật. */
+	transition:
+		background-color var(--transition-fast),
+		border-color var(--transition-fast),
+		color var(--transition-fast);
 	color: var(--color-gray-500);
 }
 

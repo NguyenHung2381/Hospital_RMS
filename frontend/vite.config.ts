@@ -1,6 +1,7 @@
 import { createLogger, defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import basicSsl from '@vitejs/plugin-basic-ssl';
+import legacy from '@vitejs/plugin-legacy';
 import svgr from 'vite-plugin-svgr';
 import fs from 'fs';
 import path from 'path';
@@ -73,6 +74,16 @@ logger.warnOnce = (msg, opts) => {
 	loggerWarnOnce(msg, opts);
 };
 
+// Trình duyệt tối thiểu của bản production. Mặc định của Vite 8 chỉ nhắm Chrome/Edge 107+,
+// Safari 16+ — máy bệnh viện còn nhiều Chrome/Cốc Cốc cũ (Windows 7 dừng ở Chrome 109, nhiều
+// máy tắt cập nhật). Mốc 88 = mức antd 6 cần (CSS :where()); thấp hơn nữa antd vỡ giao diện.
+//   - Cú pháp JS mới được hạ xuống (build.target do plugin-legacy đặt theo modernTargets).
+//   - Hàm JS mới (structuredClone, Array.prototype.at...) được polyfill tự động theo đúng chỗ
+//     mã dùng (modernPolyfills) — chỉ nạp phần trình duyệt thiếu, không thêm bản build legacy.
+//   - CSS (lồng &, màu...) được hạ xuống theo cssTarget.
+const MODERN_BROWSERS = 'chrome>=88, edge>=88, firefox>=78, safari>=14, chromeAndroid>=88, iOS>=14';
+const CSS_TARGET = ['chrome88', 'edge88', 'firefox78', 'safari14'];
+
 // Tên file build chỉ gồm hash nội dung (xem build/worker bên dưới).
 const hashOnlyFileNames = {
 	entryFileNames: 'assets/[hash].js',
@@ -94,6 +105,11 @@ export default defineConfig({
 		// (thay vì mặc định 300×150 của trình duyệt khi SVG chỉ có viewBox).
 		// Các rule CSS `.parent svg { width/height }` sẵn có vẫn override bình thường.
 		svgr({ svgrOptions: { icon: true } }),
+		legacy({
+			modernTargets: MODERN_BROWSERS,
+			modernPolyfills: true,
+			renderLegacyChunks: false,
+		}),
 		obfuscatorPlugin(),
 		// DEV_HTTPS=true → dev server chạy HTTPS chứng chỉ tự ký. Cần khi mở từ điện
 		// thoại qua IP LAN: trình duyệt (nhất là Safari iOS) chặn camera trên HTTP
@@ -115,6 +131,7 @@ export default defineConfig({
 	// Trình duyệt bắt buộc tải JS/CSS về mới chạy được, nên KHÔNG thể giấu hẳn
 	// file khỏi DevTools — chỉ làm nó vô nghĩa (kết hợp obfuscatorPlugin ở trên).
 	build: {
+		cssTarget: CSS_TARGET,
 		sourcemap: false,
 		rolldownOptions: {
 			output: hashOnlyFileNames,
