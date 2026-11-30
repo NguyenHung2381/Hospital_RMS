@@ -189,6 +189,8 @@ export interface RegisterResult {
 	registration_code: string;
 	/** JWT 30 phút để tải đơn ngay ở màn "đăng ký thành công" */
 	download_token: string;
+	/** Giấy tờ chưa gắn được vào đơn (đơn vẫn đã lưu) — nộp lại ở Tra cứu đơn. Máy chủ cũ không gửi. */
+	files_failed?: { kind: string; label: string }[];
 }
 
 export type RegistrationFileKind =

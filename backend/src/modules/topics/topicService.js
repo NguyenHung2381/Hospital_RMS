@@ -243,7 +243,9 @@ const setRelatedDepartments = async (tx, topicId, ids) => {
 const levelForRound = (roundId, articleType) =>
 	articleType === 'bai_bao' ? null : roundService.getRoundLevelId(roundId);
 
-const create = async (data, actorId) => {
+// opts.inTx(tx, id): ghi thêm trong CÙNG transaction tạo đề tài (vd nhập Excel thêm thành
+// viên) — lỗi ở đó thì không để lại đề tài thiếu thành viên.
+const create = async (data, actorId, { inTx = null } = {}) => {
 	const levelId = await levelForRound(data.round_id, data.article_type);
 	const newId = await withActorTransaction(actorId, async (tx) => {
 		const id = await genTopicId(tx, data.category_id, data.round_id);
@@ -276,6 +278,7 @@ const create = async (data, actorId) => {
 		// cùng transaction: lỗi ở đây không để lại đề tài đã tạo mà người dùng tưởng chưa lưu
 		if (Array.isArray(data.related_department_ids) && data.related_department_ids.length)
 			await setRelatedDepartments(tx, id, data.related_department_ids);
+		if (inTx) await inTx(tx, id);
 		return id;
 	});
 	const topic = await getById(newId);

@@ -2,13 +2,16 @@ const svc = require('./notificationService');
 const { success, notFound } = require('../../utils/response');
 const { asyncHandler } = require('../../utils/asyncHandler');
 const { httpError } = require('../../utils/httpError');
+const { splitList } = require('../../utils/sqlFilters');
 
 const getAll = asyncHandler(async (req, res) => {
-	const { page = 1, limit = 20, unread_only } = req.query;
+	const { page = 1, limit = 20, unread_only, types, exclude_types } = req.query;
 	const result = await svc.getForUser(req.user.id, {
 		page: parseInt(page),
 		limit: Math.min(parseInt(limit), 100),
 		unread_only: unread_only === 'true',
+		types: splitList(types),
+		exclude_types: splitList(exclude_types),
 	});
 	success(res, result);
 });

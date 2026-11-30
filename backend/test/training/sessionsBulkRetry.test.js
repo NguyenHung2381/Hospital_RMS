@@ -1,0 +1,64 @@
+// Tạo lịch hàng loạt: mỗi buổi lưu trong giao dịch riêng, rồi mới đồng bộ phân công GV + tính
+// lại tiến độ bài. Bước sau lỗi ⇒ gửi lại cùng lịch (mọi buổi đã có, không buổi mới) vẫn phải
+// chạy lại 2 bước đó cho xong.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { install } = require('../support/txFakeDb');
+
+require('../../src/modules/events/eventService').broadcast = () => {};
+// Kiểm trùng ngày + giờ: buổi đã commit cùng ngày ⇒ có
+const fake = install((text, inputs, f) => {
+	if (/SELECT 1 AS x FROM class_sessions/.test(text)) {
+		const day = String(inputs.session_date);
+		return f
+			.written(/INSERT INTO class_sessions/)
+			.some((w) => String(w.inputs.session_date) === day)
+			? [{ x: 1 }]
+			: [];
+	}
+	return undefined;
+});
+require('../../src/modules/training/courses/programClassService').assertClassOpen = async () => {};
+const lecturers = require('../../src/modules/training/courses/lecturerAssignmentService');
+lecturers.resolveSessionLecturer = async (_c, id) => id;
+const synced = [];
+lecturers.syncLessonsFromSessions = async (courseId, lessonIds) =>
+	synced.push([courseId, lessonIds]);
+const svc = require('../../src/modules/training/courses/classSessionService');
+
+// 2026-12-07 (T2) … 2026-12-13: chọn T2 + T4 ⇒ 2 buổi
+const data = {
+	start_date: '2026-12-07',
+	end_date: '2026-12-13',
+	weekdays: [1, 3],
+	start_time: '08:00',
+	end_time: '10:00',
+	subject_id: 'BH1',
+};
+const recomputeRan = () =>
+	fake.log.filter((l) => /UPDATE enrollment_lessons\s+SET status/.test(l.text)).length;
+
+test('tính lại tiến độ lỗi ⇒ gửi lại cùng lịch: không tạo trùng, vẫn đồng bộ + tính lại', async () => {
+	fake.failOnce(/UPDATE enrollment_lessons\s+SET status/);
+	await assert.rejects(svc.createSessionsBulk('KH1', data, 'U1'), /lỗi giả lập/);
+	assert.equal(fake.written(/INSERT INTO class_sessions/).length, 2, 'buổi đã lưu từng giao dịch');
+	assert.equal(synced.length, 1);
+
+	fake.log.length = 0;
+	const out = await svc.createSessionsBulk('KH1', data, 'U1');
+	assert.equal(out.created, 0);
+	assert.equal(out.skipped, 2);
+	assert.equal(fake.written(/INSERT INTO class_sessions/).length, 2, 'không thêm buổi trùng');
+	assert.deepEqual(synced.at(-1), ['KH1', ['BH1']]);
+	assert.equal(synced.length, 2, 'lần gửi lại vẫn đồng bộ phân công GV');
+	assert.equal(recomputeRan(), 1, 'lần gửi lại vẫn tính lại tiến độ bài');
+});
+
+test('khoảng ngày không trúng thứ nào ⇒ không chạy bước đồng bộ', async () => {
+	const before = synced.length;
+	fake.log.length = 0;
+	const out = await svc.createSessionsBulk('KH1', { ...data, weekdays: [] }, 'U1');
+	assert.equal(out.created + out.skipped, 0);
+	assert.equal(synced.length, before);
+	assert.equal(recomputeRan(), 0);
+});

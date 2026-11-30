@@ -36,9 +36,12 @@ export const updateStaffLicense = (id: string, form: StaffLicenseFormData) =>
 
 export const deleteStaffLicense = (id: string) => apiClient.delete<null>(`/staff-licenses/${seg(id)}`);
 
-export const importStaffLicensesExcel = (file: File, dryRun: boolean) => {
+// expected: mã các thay đổi đã xem trước (changes[].token) — khi xác nhận, máy chủ chỉ ghi
+// đúng những thay đổi này, trường bị người khác sửa sau lúc xem trước được giữ nguyên.
+export const importStaffLicensesExcel = (file: File, dryRun: boolean, expected?: string[]) => {
 	const form = new FormData();
 	form.append('dry_run', dryRun ? '1' : '0');
+	if (expected) form.append('expected', JSON.stringify(expected));
 	form.append('file', file);
 	return apiClient.postForm<LicenseImportResult>('/staff-licenses/import-excel', form);
 };

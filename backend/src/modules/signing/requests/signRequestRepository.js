@@ -8,16 +8,17 @@ const reqOf = async (db) => (db ?? (await getPool())).request();
 // ─── Ghi ────────────────────────────────────────────────────────────────
 
 /** @returns {Promise<number>} */
-const insertRequest = async (tx, { title, message, dueDate, createdBy }) => {
+const insertRequest = async (tx, { title, message, dueDate, createdBy, idempotencyKey = null }) => {
 	const r = await (
 		await reqOf(tx)
 	)
 		.input('title', sql.NVarChar(300), title)
 		.input('message', sql.NVarChar(sql.MAX), message)
 		.input('due', sql.Date, dueDate)
-		.input('by', sql.VarChar(20), createdBy).query(`
-      INSERT INTO sign_requests (title, message, due_date, created_by)
-      VALUES (@title, @message, @due, @by) RETURNING id`);
+		.input('by', sql.VarChar(20), createdBy)
+		.input('ikey', sql.VarChar(64), idempotencyKey).query(`
+      INSERT INTO sign_requests (title, message, due_date, created_by, idempotency_key)
+      VALUES (@title, @message, @due, @by, @ikey) RETURNING id`);
 	return Number(r.recordset[0].id);
 };
 
@@ -185,6 +186,17 @@ const lockRequest = async (tx, id) => {
 	return r.recordset[0] ?? null;
 };
 
+/** Hồ sơ người này đã tạo bằng mã yêu cầu `key` (gửi lại form) @returns {Promise<number|null>} */
+const findIdByIdempotencyKey = async (userId, key, db) => {
+	const r = await (
+		await reqOf(db)
+	)
+		.input('by', sql.VarChar(20), userId)
+		.input('ikey', sql.VarChar(64), key)
+		.query('SELECT id FROM sign_requests WHERE created_by = @by AND idempotency_key = @ikey');
+	return r.recordset[0] ? Number(r.recordset[0].id) : null;
+};
+
 const findRequest = async (id, db) => {
 	const r = await (await reqOf(db)).input('id', sql.BigInt, id).query(`
     SELECT r.*, u.full_name AS creator_name,
@@ -333,6 +345,7 @@ const countTodo = async (userId) => {
 
 module.exports = {
 	insertRequest,
+	findIdByIdempotencyKey,
 	insertDocument,
 	setDocumentCurrent,
 	insertVersion,

@@ -134,6 +134,18 @@ const matchSeminarPunches = async (punches) => {
 				if (await deviceAllowed(c.event_type)) cands.push(c);
 			const pick = pickSeminar(cands, date, minute, { earlyMin });
 			if (!pick) continue;
+			// Gắn lượt chấm TRƯỚC, chỉ khi chưa thuộc hội nghị nào (dòng bị khoá — lần nhập từ máy
+			// cho hội nghị khác chạy song song không gắn trùng được); không giành được thì không
+			// ghi có mặt.
+			const ln = await pool
+				.request()
+				.input('id', sql.BigInt, punch.id)
+				.input('sid', sql.VarChar(20), pick.seminar_id)
+				.input('pid', sql.VarChar(24), pick.participant_id)
+				.query(
+					'UPDATE attendance_punches SET seminar_id = @sid, seminar_participant_id = @pid WHERE id = @id AND seminar_id IS NULL RETURNING id',
+				);
+			if (!ln.recordset.length) continue;
 			const upd = await pool
 				.request()
 				.input('pid', sql.VarChar(24), pick.participant_id)
@@ -145,14 +157,6 @@ const matchSeminarPunches = async (punches) => {
             AND (checked_in_at IS NULL OR (checkin_method = 'device' AND checked_in_at > @at))
           RETURNING id`);
 			if (upd.recordset.length) touched.add(pick.seminar_id);
-			await pool
-				.request()
-				.input('id', sql.BigInt, punch.id)
-				.input('sid', sql.VarChar(20), pick.seminar_id)
-				.input('pid', sql.VarChar(24), pick.participant_id)
-				.query(
-					'UPDATE attendance_punches SET seminar_id = @sid, seminar_participant_id = @pid WHERE id = @id',
-				);
 			matched += 1;
 		} catch (e) {
 			logger.error(`[attendanceDevices] Ghép lượt chấm ${punch.id} vào hội nghị lỗi: ${e.message}`);

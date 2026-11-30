@@ -6,11 +6,15 @@ import {
   CalendarSvg,
   CheckSvg,
   DownloadSvg,
+  EditSvg,
   FileTextSvg,
   FingerprintSvg,
+  LayersSvg,
   PlusSvg,
   UploadSvg,
+  TrashSvg,
   UserCheckSvg,
+  UsersSvg,
   XSvg,
 } from "@/assets/icons";
 import {
@@ -27,7 +31,7 @@ import {
 } from "@/shared/components/Table/RowSelect";
 import { usePermission } from "@/shared/hooks/usePermission";
 import { useRowSelection } from "@/shared/hooks/useRowSelection";
-import { formatDateOr } from "@/shared/utils";
+import { formatDateOr, formatDateRange } from "@/shared/utils";
 import type { EnrollCandidate } from "../hooks/useCourseDetail";
 import type { RegisterResult } from "../api/courseApi";
 import {
@@ -42,7 +46,7 @@ import {
 import { EnrollmentDetailModal } from "./EnrollmentDetailModal";
 import { CourseProposalsModal } from "./CourseProposalsModal";
 import { EnrollmentExportModal } from "./EnrollmentExportModal";
-import { Badge, TableTools, confirmDialog } from "@/shared/components";
+import { Badge, TableTools, confirmDialog, type BadgeTone } from "@/shared/components";
 import { Tabs } from "@/shared/components/Tabs";
 import { AddEnrollmentPanel, type RecentAdd } from "./AddEnrollmentPanel";
 import { PracticeBookImportModal } from "./PracticeBookImportModal";
@@ -59,6 +63,7 @@ import {
 import { canAddClass, classesOf, classLabel, classOfEnrollment } from "../utils/programClass";
 import { REGISTRATION_FILE_LABELS } from "../api/registrationApi";
 import { ClassDatesModal } from "./ClassDatesModal";
+import { MoveClassModal } from "./MoveClassModal";
 import { WaitlistCandidatesPanel } from "./WaitlistCandidatesPanel";
 import { ProgramFilter } from "./ProgramFilter";
 import { showToast } from "@/shared/utils/feedback";
@@ -141,6 +146,15 @@ const classState = (l: CourseProgramLink, k: ProgramClass, many: boolean) => {
     open,
     ready,
     full,
+    /** Nhãn ngắn cho badge trạng thái. */
+    label: open ? "Đã mở lớp" : ready ? "Đủ sĩ số, chờ mở" : "Chưa mở lớp",
+    tone: (open ? "green" : ready ? "amber" : "gray") as BadgeTone,
+    /** Sĩ số: đã mở → so với tối đa; chưa mở → so với tối thiểu. */
+    count: open
+      ? l.class_max != null
+        ? `${k.class_approved}/${l.class_max} học viên`
+        : `${k.class_approved} học viên`
+      : `${k.class_approved}/${l.class_min} học viên tối thiểu${l.class_max != null ? ` · tối đa ${l.class_max}` : ""}`,
     text: open
       ? `${name}Đã mở lớp — ${k.class_approved} học viên${max}${fullNote}`
       : ready
@@ -453,6 +467,17 @@ export function EnrollmentsTab({
     if (!l?.class_rule || classesOf(l).length < 2) return null;
     return classOfEnrollment(l, en.class_id);
   };
+  /** Chương trình của học viên khi đổi lớp được: đã duyệt, chương trình có từ 2 lớp. */
+  const moveLinkOf = (en: Enrollment) => {
+    if (!canMoveClass || en.status !== "approved" || !en.program_id) return null;
+    const l = programLinks.find((x) => x.program_id === en.program_id);
+    return l?.class_rule && classesOf(l).length > 1 ? l : null;
+  };
+  // Hộp thoại đổi lớp của 1 học viên
+  const [moveTarget, setMoveTarget] = useState<{
+    en: Enrollment;
+    link: CourseProgramLink;
+  } | null>(null);
 
   const pg = useClientPaging(filtered);
   const visibleIds = useMemo(() => pg.paged.map((e) => e.id), [pg.paged]);
@@ -771,51 +796,83 @@ export function EnrollmentsTab({
   /** Dòng trạng thái + thao tác của 1 lớp (Mở lớp / ngày học / Hủy mở / Xóa lớp mở thêm). */
   const renderClassNote = (l: CourseProgramLink, k: ProgramClass) => {
     const st = classState(l, k, manyClasses);
+    const dates = formatDateRange(k.class_start, k.class_end);
+    // Ghi chú phụ (dòng 2): khi đầy ở chương trình 1 lớp, hoặc chưa đủ sĩ số
+    const hint =
+      st.full && !manyClasses
+        ? "Đã đầy: nội viện duyệt thêm vào danh sách chờ, ngoại viện không nhận thêm."
+        : !st.open && !st.ready
+          ? "Chưa đủ sĩ số tối thiểu nên chưa xếp lịch học được."
+          : null;
+    const hasActions =
+      canOpenClass && (st.ready || st.open || (!st.open && k.class_no > 1));
     return (
-      <div
-        key={k.id}
-        className={`${styles.classNote} ${st.open ? styles.classNoteOpen : ""}`}
-      >
-        {st.text}
-        {k.class_start &&
-          ` · Học ${formatDateOr(k.class_start)} → ${formatDateOr(k.class_end, "?")}`}
-        {st.ready && canOpenClass && (
-          <button
-            type="button"
-            className={styles.classOpenBtn}
-            onClick={() => setClassModal({ mode: "open", cls: k })}
-          >
-            Mở lớp{manyClasses ? ` ${k.class_no}` : ""}
-          </button>
-        )}
-        {st.open && canOpenClass && (
-          <button
-            type="button"
-            className={styles.linkBtn}
-            onClick={() => setClassModal({ mode: "dates", cls: k })}
-          >
-            {k.class_start ? "Sửa ngày học" : "Đặt ngày học"}
-          </button>
-        )}
-        {st.open && canOpenClass && (
-          <button
-            type="button"
-            className={`${styles.linkBtn} ${styles.linkBtnDanger}`}
-            disabled={cancellingClass}
-            onClick={() => cancelClass(k)}
-          >
-            {cancellingClass ? "Đang hủy…" : "Hủy mở lớp"}
-          </button>
-        )}
-        {!st.open && k.class_no > 1 && canOpenClass && (
-          <button
-            type="button"
-            className={`${styles.linkBtn} ${styles.linkBtnDanger}`}
-            disabled={classBusy}
-            onClick={() => removeExtraClass(k)}
-          >
-            Xóa lớp
-          </button>
+      <div key={k.id} className={styles.classBar}>
+        <div className={styles.classBarMain}>
+          <div className={styles.classBarInfo}>
+            {manyClasses && <span className={styles.classBarName}>Lớp {k.class_no}</span>}
+            <Badge tone={st.tone} dot>
+              {st.label}
+            </Badge>
+            <span className={styles.classFact}>
+              <UsersSvg aria-hidden />
+              {st.count}
+              {st.full && <Badge tone="amber">Đã đầy</Badge>}
+            </span>
+            {(dates || st.open) && (
+              <span className={`${styles.classFact} ${dates ? "" : styles.classFactMuted}`}>
+                <CalendarSvg aria-hidden />
+                {/* formatDateRange có thể trả "Từ …"/"Đến …" — hạ chữ đầu khi ghép sau "Học" */}
+                {dates ? `Học ${dates.replace(/^(Từ|Đến) /, (m) => m.toLowerCase())}` : "Chưa đặt ngày học"}
+              </span>
+            )}
+          </div>
+          {hint && <div className={styles.classBarHint}>{hint}</div>}
+        </div>
+        {hasActions && (
+          <div className={styles.classBarActions}>
+            {st.ready && (
+              <button
+                type="button"
+                className={styles.classOpenBtn}
+                onClick={() => setClassModal({ mode: "open", cls: k })}
+              >
+                Mở lớp{manyClasses ? ` ${k.class_no}` : ""}
+              </button>
+            )}
+            {st.open && (
+              <button
+                type="button"
+                className={styles.classActBtn}
+                onClick={() => setClassModal({ mode: "dates", cls: k })}
+              >
+                {k.class_start ? <EditSvg aria-hidden /> : <CalendarSvg aria-hidden />}
+                {k.class_start ? "Sửa ngày học" : "Đặt ngày học"}
+              </button>
+            )}
+            {st.open && (
+              <button
+                type="button"
+                className={styles.classActBtnDanger}
+                disabled={cancellingClass}
+                onClick={() => cancelClass(k)}
+              >
+                <XSvg aria-hidden />
+                {cancellingClass ? "Đang hủy…" : "Hủy mở lớp"}
+              </button>
+            )}
+            {!st.open && k.class_no > 1 && (
+              <button
+                type="button"
+                className={styles.classActBtnDanger}
+                disabled={classBusy}
+                onClick={() => removeExtraClass(k)}
+              >
+                <TrashSvg aria-hidden />
+                Xóa lớp
+              </button>
+            )}
+          </div>
         )}
       </div>
     );
@@ -1042,6 +1099,19 @@ export function EnrollmentsTab({
                 <UserCheckSvg />
               </RowAction>
             )}
+            {(() => {
+              const l = moveLinkOf(en);
+              return l ? (
+                <RowAction
+                  title="Đổi lớp"
+                  aria-label={`Đổi lớp cho ${en.trainee_name}`}
+                  disabled={busy || classBusy}
+                  onClick={() => setMoveTarget({ en, link: l })}
+                >
+                  <LayersSvg />
+                </RowAction>
+              ) : null;
+            })()}
             {(en.status === "pending" || en.status === "rejected") && (
               <RowAction
                 title={en.status === "rejected" ? "Duyệt lại" : "Duyệt"}
@@ -1532,6 +1602,15 @@ export function EnrollmentsTab({
           cls={classModal.cls}
           mode={classModal.mode}
           onClose={() => setClassModal(null)}
+          onSaved={onSaved}
+        />
+      )}
+      {moveTarget && course && (
+        <MoveClassModal
+          courseId={course.id}
+          link={moveTarget.link}
+          enrollment={moveTarget.en}
+          onClose={() => setMoveTarget(null)}
           onSaved={onSaved}
         />
       )}

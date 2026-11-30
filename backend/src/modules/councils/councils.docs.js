@@ -301,7 +301,11 @@
  *               target_size: { type: integer, minimum: 6, maximum: 10, default: 8 }
  *     responses:
  *       200:
- *         description: "Kết quả, vd: { councils_created, topics_assigned, warnings[] }"
+ *         description: >
+ *           Kết quả, vd: { councils_created, topics_assigned, warnings[], failed[] }.
+ *           Mỗi hệ lưu trong một transaction riêng; hệ lỗi được rollback và liệt kê
+ *           trong failed[] ({ specialty_group, message }), các hệ đã lưu vẫn được trả về.
+ *           Chỉ khi không hệ nào lưu được thì trả lỗi.
  */
 
 /**
@@ -511,7 +515,10 @@
  *   post:
  *     summary: Gán (hàng loạt) đề tài vào hội đồng
  *     tags: [Councils]
- *     description: Chỉ gán được đề tài cùng đợt nghiên cứu với hội đồng.
+ *     description: >
+ *       Chỉ gán được đề tài cùng đợt nghiên cứu với hội đồng và chưa thuộc hội
+ *       đồng nào. Có đề tài đã ở hội đồng khác (hoặc khác đợt) thì không gán đề
+ *       tài nào, trả 409 — muốn chuyển thì bỏ gán ở hội đồng cũ trước.
  *     parameters:
  *       - in: path
  *         name: id
@@ -532,6 +539,8 @@
  *     responses:
  *       200:
  *         description: "Số đề tài đã gán thành công, vd: { assigned: 2 }"
+ *       409:
+ *         description: Có đề tài đã thuộc hội đồng khác hoặc không cùng đợt — không gán gì
  */
 
 /**
@@ -551,7 +560,9 @@
  *         schema: { type: string }
  *     responses:
  *       200:
- *         description: Bỏ gán thành công
+ *         description: Bỏ gán thành công (xoá cả buổi bảo vệ và ghế thay thế của đề tài)
+ *       409:
+ *         description: Đề tài không còn thuộc hội đồng này
  *   patch:
  *     summary: Đặt buổi bảo vệ (sáng/chiều) cho đề tài đã gán vào hội đồng
  *     tags: [Councils]

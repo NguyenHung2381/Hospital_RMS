@@ -258,7 +258,14 @@ export function ParticipantImportModal({
 								<span>
 									Đọc được <b>{s.total}</b> người · {s.matched} khớp cán bộ
 									nội viện · {s.internal} nội viện · {s.external} ngoại viện
-									· {withCredits}/{s.total} người có số tín chỉ.
+									· {withCredits}/{s.total} người có số tín chỉ
+									{s.existing ? (
+										<>
+											{' '}
+											· <b>{s.existing}</b> người đã có trong danh sách, sẽ không thêm lại
+										</>
+									) : null}
+									.
 								</span>
 							</div>
 
@@ -408,6 +415,7 @@ export function ParticipantImportModal({
 						<CheckSvg />
 						<span>
 							Đã nhập <b>{result.inserted}</b> người
+							{result.skipped_existing ? ` (bỏ qua ${result.skipped_existing} người đã có)` : ''}
 							{result.cme_issued ? (
 								<>
 									{' '}

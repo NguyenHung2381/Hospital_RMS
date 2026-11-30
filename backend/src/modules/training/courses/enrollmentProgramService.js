@@ -47,11 +47,12 @@ const assertProgramInCourse = async (courseId, programId) => {
 
 // Chép bài học lý thuyết của chương trình sang hồ sơ học viên. replace=true:
 // bỏ bài không còn trong chương trình (giữ nguyên tiến độ bài còn lại).
-const syncLessons = async (enrollmentId, { replace = false } = {}) => {
-	const pool = await getPool();
+// tx: chạy trong giao dịch đang mở của người gọi (registerTrainee — hồ sơ vừa INSERT chưa
+// commit nên phải đọc qua chính giao dịch đó); không có thì tự mở giao dịch riêng.
+const syncLessons = async (enrollmentId, { replace = false, tx = null } = {}) => {
 	const programId =
 		(
-			await pool
+			await (tx ?? (await getPool()))
 				.request()
 				.input('id', sql.VarChar(20), enrollmentId)
 				.query('SELECT program_id FROM course_enrollments WHERE id = @id')
@@ -59,9 +60,9 @@ const syncLessons = async (enrollmentId, { replace = false } = {}) => {
 	// Bài của chương trình ứng với dòng enrollment_lessons đang xét
 	const inProgram = `SELECT lp.display_order FROM lesson_programs lp
        WHERE lp.program_id = @program_id AND lp.lesson_id = enrollment_lessons.lesson_id`;
-	const added = await withTransaction(async (tx) => {
+	const write = async (db) => {
 		const run = (text) =>
-			tx
+			db
 				.request()
 				.input('id', sql.VarChar(20), enrollmentId)
 				.input('program_id', sql.VarChar(20), programId)
@@ -80,9 +81,10 @@ const syncLessons = async (enrollmentId, { replace = false } = {}) => {
       WHERE lp.program_id = @program_id AND pl.lesson_kind = 'theory' AND pl.is_active = 'true'
         AND NOT EXISTS (SELECT 1 FROM enrollment_lessons el WHERE el.enrollment_id = @id AND el.lesson_id = lp.lesson_id)`);
 		return r.rowsAffected[0] ?? 0;
-	});
+	};
+	const added = tx ? await write(tx) : await withTransaction(write);
 	// Bài vừa chép: trạng thái tính theo điểm danh đã có (lessonProgressService)
-	await lessonProgressService.recompute({ enrollmentId });
+	await lessonProgressService.recompute({ enrollmentId }, { tx });
 	return { added };
 };
 
@@ -101,8 +103,9 @@ const listLessons = async (enrollmentId) => {
 
 // GPHN: điền lĩnh vực chuyên môn / hình thức hành nghề MẶC ĐỊNH của chương trình
 // (danh mục, xem 2026-12-03_danh_muc_thuc_hanh_gphn) vào hồ sơ — chỉ ô còn trống.
-const fillPracticeDefaults = async (enrollmentId) => {
-	const pool = await getPool();
+// tx: như syncLessons.
+const fillPracticeDefaults = async (enrollmentId, { tx = null } = {}) => {
+	const pool = tx ?? (await getPool());
 	await pool.request().input('id', sql.VarChar(20), enrollmentId).query(`
     UPDATE course_enrollments
     SET professional_field = COALESCE(course_enrollments.professional_field, pf.name),
@@ -139,36 +142,42 @@ const updateEnrollment = async (enrollmentId, data, actorId) => {
 		await require('./gradebookService').assertNotLocked([enrollmentId], 'chương trình');
 
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
-	const req = pool
-		.request()
-		.input('id', sql.VarChar(20), enrollmentId)
-		.input('actor_id', sql.VarChar(20), actorId);
+	/** @type {[string, any, any][]} tham số câu UPDATE, gắn vào request trong giao dịch */
+	const params = [
+		['id', sql.VarChar(20), enrollmentId],
+		['actor_id', sql.VarChar(20), actorId],
+	];
 	if (programChanged) {
 		// Lớp thuộc chương trình cũ ⇒ bỏ (NULL = lớp 1 của chương trình mới).
 		sets.push('program_id = @program_id', 'class_id = NULL');
-		req.input('program_id', sql.VarChar(20), data.program_id || null);
+		params.push(['program_id', sql.VarChar(20), data.program_id || null]);
 	}
 	for (const [field, type] of Object.entries(ENROLLMENT_FIELDS)) {
 		if (data[field] === undefined) continue;
 		sets.push(`${field} = @${field}`);
 		const v = data[field] === '' ? null : data[field];
-		req.input(field, type, field === 'progress_status' ? v || 'in_progress' : v);
+		params.push([field, type, field === 'progress_status' ? v || 'in_progress' : v]);
 	}
-	await req
-		.query(`UPDATE course_enrollments SET ${sets.join(', ')} WHERE id = @id`)
-		.catch((err) => {
-			if (isUniqueViolation(err)) {
-				throw httpError(
-					409,
-					String(err.message).includes('practice_code')
-						? 'Mã thực hành đã được dùng cho hồ sơ khác.'
-						: 'Học viên đã ghi danh chương trình này trong khóa rồi.',
-				);
-			}
-			throw err;
-		});
-	if (programChanged) await syncLessons(enrollmentId, { replace: true });
-	if (programChanged && data.program_id) await fillPracticeDefaults(enrollmentId);
+	// Đổi chương trình + chép lại bài học + điền mặc định thực hành cùng 1 giao dịch: trước
+	// đây chép bài sau khi đã lưu chương trình mới ⇒ bước chép lỗi thì hồ sơ mang chương
+	// trình mới mà vẫn giữ bài học của chương trình cũ, lưu lại thì không còn "đổi" để chép.
+	await withTransaction(async (tx) => {
+		const req = tx.request();
+		for (const [name, type, value] of params) req.input(name, type, value);
+		await req.query(`UPDATE course_enrollments SET ${sets.join(', ')} WHERE id = @id`);
+		if (programChanged) await syncLessons(enrollmentId, { replace: true, tx });
+		if (programChanged && data.program_id) await fillPracticeDefaults(enrollmentId, { tx });
+	}).catch((err) => {
+		if (isUniqueViolation(err)) {
+			throw httpError(
+				409,
+				String(err.message).includes('practice_code')
+					? 'Mã thực hành đã được dùng cho hồ sơ khác.'
+					: 'Học viên đã ghi danh chương trình này trong khóa rồi.',
+			);
+		}
+		throw err;
+	});
 	broadcast('update', { entity: 'course_enrollment' });
 };
 

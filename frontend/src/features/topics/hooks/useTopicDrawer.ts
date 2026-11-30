@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { BASE_URL } from '../../../shared/api/axios';
 import {
 	addTopicMember,
-	deleteTopicFile,
 	deleteTopicMember,
 	getTopicFiles,
 	getTopicMembers,
@@ -19,6 +18,7 @@ import type {
 	TopicFile,
 	TopicMember,
 } from '../types/topic.type';
+import { deleteTopicFilesSettled, describeFailedDeletes } from '../utils/deleteTopicFiles';
 
 export interface NewMemberForm {
 	ho_ten: string;
@@ -216,16 +216,27 @@ export function useTopicDrawer(topic: Topic) {
 	};
 
 	const doDeleteFiles = async () => {
-		const ids = filesToDelete.map((f) => f.id);
-		await Promise.all(ids.map((id) => deleteTopicFile(id)));
-		notify.success(`Đã xóa ${ids.length} file`);
-		setFiles((prev) => prev.filter((f) => !ids.includes(f.id)));
-		setSelectedIds((prev) => {
-			const next = new Set(prev);
-			ids.forEach((id) => next.delete(id));
-			return next;
-		});
-		setFilesToDelete([]);
+		const { deletedIds, failed } = await deleteTopicFilesSettled(filesToDelete);
+		// Bỏ ngay các file đã xóa xong (kể cả khi file khác lỗi), rồi đồng bộ lại với server
+		if (deletedIds.length) {
+			setFiles((prev) => prev.filter((f) => !deletedIds.includes(f.id)));
+			setSelectedIds((prev) => {
+				const next = new Set(prev);
+				deletedIds.forEach((id) => next.delete(id));
+				return next;
+			});
+			notify.success(`Đã xóa ${deletedIds.length} file`);
+		}
+		getTopicFiles(topic.id)
+			.then((res) => setFiles(res.data))
+			.catch(() => {});
+		if (!failed.length) {
+			setFilesToDelete([]);
+			return;
+		}
+		// Hộp xác nhận còn mở, chỉ còn các file lỗi — bấm Xóa lần nữa là thử lại đúng những file đó
+		setFilesToDelete(failed.map((f) => f.file));
+		throw new Error(`${describeFailedDeletes(failed)}. Bấm Xóa để thử lại.`);
 	};
 
 	const handleAddMember = async () => {

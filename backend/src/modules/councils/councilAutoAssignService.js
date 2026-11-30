@@ -3,6 +3,8 @@ const { broadcast } = require('../events/eventService');
 const councilService = require('./councilService');
 const councilAssignmentService = require('./councilAssignmentService');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
+const { publicMessage } = require('../../utils/httpError');
+const logger = require('../../config/logger');
 
 const SEAT_ORDER = ['chairman', 'secretary', 'reviewer1', 'reviewer2', 'member'];
 const SEAT_LABELS = {
@@ -271,16 +273,31 @@ const autoAssign = async (
 	let councils_created = 0;
 	let topics_assigned = 0;
 	const warnings = [];
+	const failed = []; // [{ specialty_group, message }]
+	let firstError = null;
 	for (const sg of groups) {
 		// Mỗi hệ một transaction có người thao tác: lỗi giữa chừng không để lại hội đồng
-		// nháp thiếu ghế / đề tài gán dở (hệ đã xong trước đó vẫn giữ).
-		const res = await withActorTransaction(actorId, (tx) =>
-			autoAssignOne(
-				tx,
-				{ round_id, specialty_group: sg, min_size, max_size, external_reviewer_ids },
-				actorId,
-			),
-		);
+		// nháp thiếu ghế / đề tài gán dở. Hệ đã lưu trước đó vẫn giữ ⇒ KHÔNG ném lỗi bỏ
+		// mất kết quả của chúng (chạy lại thì đề tài đã gán không còn trong danh sách,
+		// cán bộ không biết lần đầu đã tạo gì): ghi hệ lỗi lại, chạy tiếp hệ sau.
+		let res;
+		try {
+			res = await withActorTransaction(actorId, (tx) =>
+				autoAssignOne(
+					tx,
+					{ round_id, specialty_group: sg, min_size, max_size, external_reviewer_ids },
+					actorId,
+				),
+			);
+		} catch (err) {
+			logger.error(`autoAssign: hệ "${sg}" lỗi, đã rollback:`, err?.message);
+			firstError ??= err;
+			failed.push({
+				specialty_group: sg,
+				message: publicMessage(err, 'Lỗi hệ thống khi lưu — chạy lại riêng hệ này.'),
+			});
+			continue;
+		}
 		if (res.councils_created) {
 			broadcast('update', { entity: 'council' });
 			broadcast('update', { entity: 'topic' });
@@ -289,7 +306,9 @@ const autoAssign = async (
 		topics_assigned += res.topics_assigned;
 		warnings.push(...res.warnings);
 	}
-	return { councils_created, topics_assigned, warnings };
+	// Không hệ nào lưu được gì ⇒ không có kết quả nào để giữ: trả lỗi như cũ.
+	if (firstError && !councils_created) throw firstError;
+	return { councils_created, topics_assigned, warnings, failed };
 };
 
 module.exports = { autoAssign };

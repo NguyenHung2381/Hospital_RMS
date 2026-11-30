@@ -58,7 +58,7 @@ const toPdfRect = (page: PDFPageProxy, b: SignBox) => {
 export default function SignDocument() {
 	const isAdmin = useLocation().pathname.startsWith('/admin');
 	const Layout = isAdmin ? AdminLayout : UserLayout;
-	const profilePath = isAdmin ? '/admin/profile#chu-ky-so' : '/user/profile#chu-ky-so';
+	const profilePath = isAdmin ? '/admin/profile?tab=chu-ky-so' : '/user/profile?tab=chu-ky-so';
 
 	const { data: me, isLoading: meLoading } = useQuery({ queryKey: ['signing', 'me'], queryFn: signingApi.getMine });
 	const acc = me?.account ?? null;

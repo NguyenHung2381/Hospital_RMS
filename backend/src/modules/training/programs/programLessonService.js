@@ -45,17 +45,19 @@ const lessonDepartmentsSql = `
               FROM lesson_departments ld JOIN departments d ON d.id = ld.department_id
               WHERE ld.lesson_id = pl.id) AS department_names`;
 
-// Gán lại toàn bộ khoa của 1 vòng (thứ tự = vị trí trong mảng).
-const setLessonDepartments = async (lessonId, departmentIds) => {
-	const pool = await getPool();
+// Gán lại toàn bộ khoa của 1 vòng (thứ tự = vị trí trong mảng). Xóa cũ + ghi mới luôn
+// chạy trong 1 transaction — lệnh ghi lỗi thì danh sách cũ còn nguyên. Truyền `tx` để
+// gộp vào transaction của người gọi (lưu bài học + thay khoa cùng thành / cùng hỏng).
+const setLessonDepartments = async (lessonId, departmentIds, tx) => {
+	if (!tx) return withTransaction((own) => setLessonDepartments(lessonId, departmentIds, own));
 	const ids = [...new Set((departmentIds || []).filter(Boolean))];
-	await pool
+	await tx
 		.request()
 		.input('lesson_id', sql.VarChar(20), lessonId)
 		.query('DELETE FROM lesson_departments WHERE lesson_id = @lesson_id');
 	if (!ids.length) return;
 	// 1 câu INSERT cho cả danh sách; khoa không tồn tại thì bỏ qua
-	await pool
+	await tx
 		.request()
 		.input('lesson_id', sql.VarChar(20), lessonId)
 		.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids)).query(`
@@ -96,35 +98,37 @@ const listLessonLecturers = async (programId) => {
  * Đặt lại toàn bộ giảng viên của 1 bài trong 1 chương trình.
  * data = { main: lecturer_id | null, assistants: [lecturer_id] } — GV chính trùng
  * người với GV phụ thì chỉ giữ vai trò chính. Không tự broadcast (nơi gọi nhập cả lô).
+ * Xóa cũ + ghi mới luôn chung 1 transaction; truyền `tx` để gộp vào transaction của người
+ * gọi (nhập Excel: tạo giảng viên mới + đặt lại giảng viên của bài cùng thành / cùng hỏng).
  */
-const setLessonLecturers = async (programId, lessonId, data, actorId) => {
+const setLessonLecturers = async (programId, lessonId, data, actorId, tx) => {
+	if (!tx)
+		return withTransaction((own) => setLessonLecturers(programId, lessonId, data, actorId, own));
 	const main = data.main || null;
 	const assistants = [...new Set((data.assistants || []).filter((id) => id && id !== main))];
 	const rows = [
 		...(main ? [{ lecturer_id: main, role: 'main' }] : []),
 		...assistants.map((id) => ({ lecturer_id: id, role: 'assistant' })),
 	];
-	await withTransaction(async (tx) => {
-		const req = () =>
-			tx
-				.request()
-				.input('program_id', sql.VarChar(20), programId)
-				.input('lesson_id', sql.VarChar(20), lessonId);
-		await req().query(
-			'DELETE FROM program_lesson_lecturers WHERE program_id = @program_id AND lesson_id = @lesson_id',
-		);
-		// 1 câu INSERT cho cả GV chính + GV phụ (trước đây 1 round-trip / người)
-		if (rows.length)
-			await req()
-				.input('rows', sql.NVarChar(sql.MAX), JSON.stringify(rows))
-				.input('actor_id', sql.VarChar(20), actorId).query(`
-          INSERT INTO program_lesson_lecturers (program_id, lesson_id, lecturer_id, role, created_by)
-          SELECT @program_id, @lesson_id, j.lecturer_id, j.role, @actor_id
-          FROM ${jsonRows('@rows', 'j', [
-						['lecturer_id', 'VARCHAR(20)'],
-						['role', 'VARCHAR(10)'],
-					])}`);
-	});
+	const req = () =>
+		tx
+			.request()
+			.input('program_id', sql.VarChar(20), programId)
+			.input('lesson_id', sql.VarChar(20), lessonId);
+	await req().query(
+		'DELETE FROM program_lesson_lecturers WHERE program_id = @program_id AND lesson_id = @lesson_id',
+	);
+	// 1 câu INSERT cho cả GV chính + GV phụ (trước đây 1 round-trip / người)
+	if (rows.length)
+		await req()
+			.input('rows', sql.NVarChar(sql.MAX), JSON.stringify(rows))
+			.input('actor_id', sql.VarChar(20), actorId).query(`
+        INSERT INTO program_lesson_lecturers (program_id, lesson_id, lecturer_id, role, created_by)
+        SELECT @program_id, @lesson_id, j.lecturer_id, j.role, @actor_id
+        FROM ${jsonRows('@rows', 'j', [
+					['lecturer_id', 'VARCHAR(20)'],
+					['role', 'VARCHAR(10)'],
+				])}`);
 };
 
 // Bài đã gỡ khỏi chương trình thì bỏ luôn giảng viên của bài ở chương trình đó.
@@ -195,38 +199,47 @@ const listAllLessons = async () => {
 // Tạo bài học mới — KHÔNG còn gắn sẵn vào 1 chương trình cụ thể (khác bản cũ);
 // gán chương trình là bước riêng qua setLessonPrograms, để form sửa/tạo bài
 // học có thể chọn nhiều chương trình cùng lúc (multi-select) ngay từ đầu.
-const createLesson = async (data, actorId) => {
+// Truyền `outerTx` để ghi trong transaction của người gọi (nhập danh mục: chương trình + các
+// vòng cùng thành / cùng hỏng) — khi đó không tự broadcast, người gọi báo sau khi commit.
+const createLesson = async (data, actorId, outerTx) => {
 	assertLessonInput(data);
-	const pool = await getPool();
 	const lessonId = randomId('BL', 18);
-	await pool
-		.request()
-		.input('code', sql.NVarChar(50), data.code || '')
-		.input('title', sql.NVarChar(255), data.title)
-		.input('description', sql.NVarChar(sql.MAX), data.description || null)
-		.input('is_active', sql.Bit, data.is_active === false ? 0 : 1)
-		.input('theory_hours', sql.Int, data.theory_hours || 0)
-		.input('practice_hours', sql.Int, data.practice_hours || 0)
-		.input('credits', sql.Int, data.credits || 0)
-		.input('lesson_kind', sql.VarChar(10), data.lesson_kind || 'theory')
-		.input('duration_value', sql.Decimal(6, 2), data.duration_value || null)
-		.input(
-			'duration_unit',
-			sql.VarChar(10),
-			data.duration_value ? data.duration_unit || null : null,
-		)
-		.input('allow_split', sql.Bit, data.allow_split ? 1 : 0)
-		.input('actor_id', sql.VarChar(20), actorId)
-		.input('lesson_id', sql.VarChar(20), lessonId).query(`
+	// Bài học + danh sách khoa trong 1 transaction: ghi khoa lỗi thì không để lại bài học thiếu khoa
+	const write = async (/** @type {any} */ tx) => {
+		await tx
+			.request()
+			.input('code', sql.NVarChar(50), data.code || '')
+			.input('title', sql.NVarChar(255), data.title)
+			.input('description', sql.NVarChar(sql.MAX), data.description || null)
+			.input('is_active', sql.Bit, data.is_active === false ? 0 : 1)
+			.input('theory_hours', sql.Int, data.theory_hours || 0)
+			.input('practice_hours', sql.Int, data.practice_hours || 0)
+			.input('credits', sql.Int, data.credits || 0)
+			.input('lesson_kind', sql.VarChar(10), data.lesson_kind || 'theory')
+			.input('duration_value', sql.Decimal(6, 2), data.duration_value || null)
+			.input(
+				'duration_unit',
+				sql.VarChar(10),
+				data.duration_value ? data.duration_unit || null : null,
+			)
+			.input('allow_split', sql.Bit, data.allow_split ? 1 : 0)
+			.input('actor_id', sql.VarChar(20), actorId)
+			.input('lesson_id', sql.VarChar(20), lessonId).query(`
       INSERT INTO program_lessons (id, code, title, description, is_active, theory_hours, practice_hours, credits,
                                    lesson_kind, duration_value, duration_unit, allow_split, created_by)
       VALUES (@lesson_id, @code, @title, @description, @is_active, @theory_hours, @practice_hours, @credits,
               @lesson_kind, @duration_value, @duration_unit, @allow_split, @actor_id);
     `);
-	const id = lessonId;
-	if (Array.isArray(data.department_ids)) await setLessonDepartments(id, data.department_ids);
+		if (Array.isArray(data.department_ids))
+			await setLessonDepartments(lessonId, data.department_ids, tx);
+	};
+	if (outerTx) {
+		await write(outerTx);
+		return { id: lessonId };
+	}
+	await withTransaction(write);
 	broadcast('update', { entity: 'program_lesson' });
-	return { id };
+	return { id: lessonId };
 };
 
 // Chương trình đào tạo đang gắn với 1 bài học (danh sách id) — nguồn khởi tạo
@@ -282,13 +295,13 @@ const setLessonPrograms = async (lessonId, programIds, actorId) => {
 };
 
 // Gắn 1 bài học ĐÃ CÓ (đang thuộc chương trình khác, hoặc chưa gắn đâu) vào
-// thêm chương trình này.
-const linkLesson = async (programId, lessonId, displayOrder, actorId) => {
-	const pool = await getPool();
+// thêm chương trình này. `tx`: ghi trong transaction của người gọi, không tự broadcast.
+const linkLesson = async (programId, lessonId, displayOrder, actorId, tx) => {
+	const db = tx ?? (await getPool());
 	const newId = randomId('LP', 18);
 	const duplicate = () => httpError(409, 'Bài học này đã được gắn vào chương trình rồi.');
 	// Kiểm tra trùng nằm trong câu INSERT; 2 request cùng lúc thì UNIQUE uq_lsnprog_lesson_program chặn.
-	const ins = await pool
+	const ins = await db
 		.request()
 		.input('program_id', sql.VarChar(20), programId)
 		.input('lesson_id', sql.VarChar(20), lessonId)
@@ -306,7 +319,7 @@ const linkLesson = async (programId, lessonId, displayOrder, actorId) => {
 			throw constraintName(err) === 'uq_lsnprog_lesson_program' ? duplicate() : err;
 		});
 	if (!ins.rowsAffected[0]) throw duplicate();
-	broadcast('update', { entity: 'program_lesson' });
+	if (!tx) broadcast('update', { entity: 'program_lesson' });
 	return { id: newId };
 };
 
@@ -406,30 +419,36 @@ const unlinkLesson = async (linkId) => {
 };
 
 // Sửa nội dung DÙNG CHUNG (title/description) — ảnh hưởng mọi chương trình
-// đang gắn bài học này.
-const updateLesson = async (lessonId, data, actorId) => {
+// đang gắn bài học này. `outerTx` như createLesson.
+const updateLesson = async (lessonId, data, actorId, outerTx) => {
 	assertLessonInput(data);
-	const pool = await getPool();
-	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
-	const req = pool
-		.request()
-		.input('id', sql.VarChar(20), lessonId)
-		.input('actor_id', sql.VarChar(20), actorId);
+	// Sửa bài học + thay danh sách khoa trong 1 transaction: lệnh ghi khoa mới lỗi thì cả
+	// lượt lưu quay lui — không mất danh sách khoa cũ trong khi thao tác báo lỗi
+	const write = async (/** @type {any} */ tx) => {
+		const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
+		const req = tx
+			.request()
+			.input('id', sql.VarChar(20), lessonId)
+			.input('actor_id', sql.VarChar(20), actorId);
 
-	for (const [field, type] of Object.entries(LESSON_FIELDS)) {
-		if (data[field] !== undefined) {
-			sets.push(`${field} = @${field}`);
-			req.input(field, type, data[field] === '' ? null : data[field]);
+		for (const [field, type] of Object.entries(LESSON_FIELDS)) {
+			if (data[field] !== undefined) {
+				sets.push(`${field} = @${field}`);
+				req.input(field, type, data[field] === '' ? null : data[field]);
+			}
 		}
-	}
-	for (const flag of ['is_active', 'allow_split']) {
-		if (data[flag] === undefined) continue;
-		sets.push(`${flag} = @${flag}`);
-		req.input(flag, sql.Bit, data[flag] === false || data[flag] === 'false' ? 0 : 1);
-	}
-	if (sets.length > 2)
-		await req.query(`UPDATE program_lessons SET ${sets.join(', ')} WHERE id = @id`);
-	if (Array.isArray(data.department_ids)) await setLessonDepartments(lessonId, data.department_ids);
+		for (const flag of ['is_active', 'allow_split']) {
+			if (data[flag] === undefined) continue;
+			sets.push(`${flag} = @${flag}`);
+			req.input(flag, sql.Bit, data[flag] === false || data[flag] === 'false' ? 0 : 1);
+		}
+		if (sets.length > 2)
+			await req.query(`UPDATE program_lessons SET ${sets.join(', ')} WHERE id = @id`);
+		if (Array.isArray(data.department_ids))
+			await setLessonDepartments(lessonId, data.department_ids, tx);
+	};
+	if (outerTx) return write(outerTx);
+	await withTransaction(write);
 	broadcast('update', { entity: 'program_lesson' });
 };
 

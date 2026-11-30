@@ -24,6 +24,14 @@
  *       - in: query
  *         name: unread_only
  *         schema: { type: boolean, example: false }
+ *       - in: query
+ *         name: types
+ *         description: Chỉ lấy các loại này (phân tách bằng dấu phẩy)
+ *         schema: { type: string, example: topic_approved,sign_request }
+ *       - in: query
+ *         name: exclude_types
+ *         description: Bỏ các loại này (phân tách bằng dấu phẩy)
+ *         schema: { type: string, example: warning,deadline_reminder }
  *     responses:
  *       200:
  *         description: Danh sách thông báo

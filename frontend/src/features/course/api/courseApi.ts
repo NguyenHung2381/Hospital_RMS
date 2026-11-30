@@ -84,7 +84,9 @@ export const getCourses = (params?: CourseListParams) => {
 	return apiClient.get<CourseListResponse>(`/courses?${new URLSearchParams(entries).toString()}`);
 };
 export const getCourse = (id: string) => apiClient.get<Course>(`/courses/${seg(id)}`);
-export const createCourse = (form: CourseFormData) => apiClient.post<Course>('/courses', toPayload(form));
+/** `warnings`: khóa ĐÃ tạo nhưng bước phụ (nhận người từ danh sách chờ) lỗi — không tạo lại khóa */
+export const createCourse = (form: CourseFormData) =>
+	apiClient.post<Course & { warnings?: string[] }>('/courses', toPayload(form));
 export const updateCourse = (id: string, form: CourseFormData) =>
 	apiClient.put<Course>(`/courses/${seg(id)}`, toPayload(form));
 export const deleteCourse = (id: string) => apiClient.delete<null>(`/courses/${seg(id)}`);
@@ -410,10 +412,21 @@ export interface SessionImportRow {
 	/** "dd/mm/yyyy hh:mm" của các buổi khớp */
 	dates?: string[];
 	note?: string;
+	/** Buổi đã đúng file nhưng phân công GV theo bài lệch các buổi ⇒ ghi sẽ đồng bộ lại */
+	resync?: boolean;
 }
 export interface SessionImportResult {
 	dry_run: boolean;
-	summary: { rows: number; update: number; unchanged: number; skipped: number; sessions: number; updated_sessions?: number };
+	summary: {
+		rows: number;
+		update: number;
+		unchanged: number;
+		skipped: number;
+		sessions: number;
+		/** Số bài cần đồng bộ lại phân công theo bài */
+		resync?: number;
+		updated_sessions?: number;
+	};
 	rows: SessionImportRow[];
 	warnings: string[];
 }
@@ -429,7 +442,8 @@ export const downloadSessionLecturerTemplate = (courseId: string, programId?: st
 // ─── Nhập danh sách học viên vào khóa (Excel) — enrollmentImportService ─────
 /** enroll: học viên có sẵn · new: tạo hồ sơ rồi ghi danh · exists: đã ghi danh · skipped: thiếu dữ liệu ·
  *  done / failed: kết quả sau khi nhập. */
-export type EnrollmentImportStatus = 'enroll' | 'new' | 'exists' | 'skipped' | 'done' | 'failed';
+/** approve: đã ghi danh từ lần nhập trước, còn chờ duyệt — lần này duyệt nốt */
+export type EnrollmentImportStatus = 'enroll' | 'new' | 'approve' | 'exists' | 'skipped' | 'done' | 'failed';
 export interface EnrollmentImportRow {
 	row: number;
 	full_name: string;
@@ -441,12 +455,21 @@ export interface EnrollmentImportRow {
 	match: 'staff' | 'cccd' | 'name_dob' | 'name_phone' | null;
 	trainee_id: string | null;
 	user_id: string | null;
+	enrollment_id?: string | null;
 	note: string | null;
 	warnings: string[];
 }
 export interface EnrollmentImportResult {
 	dry_run: boolean;
-	summary: { total: number; enroll: number; new_trainees: number; exists: number; skipped: number };
+	summary: {
+		total: number;
+		enroll: number;
+		/** Lượt đã ghi danh còn chờ duyệt sẽ được duyệt */
+		approve?: number;
+		new_trainees: number;
+		exists: number;
+		skipped: number;
+	};
 	rows: EnrollmentImportRow[];
 	warnings: string[];
 	enrolled?: number;
@@ -469,10 +492,19 @@ export const downloadEnrollmentImportTemplate = (courseId: string) =>
 // ─── Attendance ───────────────────────────────────────────────────────────
 export const getAttendance = (sessionId: string) =>
 	apiClient.get<AttendanceRow[]>(`/courses/sessions/${seg(sessionId)}/attendance`);
+/**
+ * Lưu điểm danh tay — chỉ gửi dòng cần ghi, dòng không gửi giữ nguyên.
+ *   - note không gửi ⇒ giữ ghi chú cũ; null / '' ⇒ xóa ghi chú
+ *   - if_missing ⇒ chỉ tạo khi học viên chưa có điểm danh buổi này (đã có thì bỏ qua)
+ * Trả `warning` khi đã lưu nhưng chưa tính lại được tiến độ bài học.
+ */
 export const saveAttendance = (
 	sessionId: string,
-	records: { enrollment_id: string; status: string; note?: string }[],
-) => apiClient.put<null>(`/courses/sessions/${seg(sessionId)}/attendance`, { records });
+	records: { enrollment_id: string; status: string; note?: string | null; if_missing?: boolean }[],
+) =>
+	apiClient.put<{ warning?: string } | null>(`/courses/sessions/${seg(sessionId)}/attendance`, {
+		records,
+	});
 
 export const getAttendanceQrToken = (sessionId: string) =>
 	apiClient.get<{ token: string }>(`/courses/sessions/${seg(sessionId)}/attendance-qr`);
@@ -541,6 +573,8 @@ export const issueCertificatesBulk = (courseId: string, expiryDate?: string) =>
 export interface CourseCmeSyncResult {
 	trainees: number | null;
 	trainees_pending: boolean;
+	/** Số dòng CME của giấy đã thu hồi (mà chưa bị từ chối) vừa được từ chối */
+	trainees_withdrawn?: number;
 	lecturers: number | null;
 	lecturers_pending: boolean;
 	trainee_enabled: boolean;
@@ -560,10 +594,13 @@ export const issueCertificate = (enrollmentId: string, expiryDate?: string) =>
 		expiry_date: expiryDate || null,
 	});
 
+/** Xóa giấy và xóa dòng CME của giấy trong cùng 1 giao dịch — lỗi thì giấy còn nguyên. */
 export const removeCertificate = (certId: string) =>
-	apiClient.delete<{ cme_error: string | null }>(`/courses/certificates/${seg(certId)}`);
+	apiClient.delete<{ cme_removed: number }>(`/courses/certificates/${seg(certId)}`);
+/** Thu hồi giấy và từ chối dòng CME của giấy trong cùng 1 giao dịch — lỗi thì giấy còn hiệu lực.
+ *  already_revoked: giấy đã thu hồi từ trước, lần này chỉ chạy lại bước CME. */
 export const revokeCertificate = (certId: string, reason?: string) =>
-	apiClient.patch<{ cme_error: string | null }>(`/courses/certificates/${seg(certId)}/revoke`, {
+	apiClient.patch<{ already_revoked: boolean; cme_withdrawn: number }>(`/courses/certificates/${seg(certId)}/revoke`, {
 		reason: reason || null,
 	});
 
@@ -579,12 +616,16 @@ export interface WaitlistCandidate {
 	decided_at: string | null;
 	waitlist_position: number;
 }
+/** Người chờ đợt trước của 1 CHƯƠNG TRÌNH (gộp mọi lớp — máy chủ xếp vào lớp còn chỗ đầu tiên). */
 export interface WaitlistClass {
 	program_id: string;
 	program_code: string | null;
 	program_name: string;
+	/** Số lớp của chương trình trong khóa này */
+	class_count: number;
+	/** Lớp sẽ nhận người trước đã khai giảng */
 	started: boolean;
-	/** Chỗ trống của lớp — null = không giới hạn */
+	/** Tổng chỗ trống các lớp của chương trình — null = không giới hạn */
 	room: number | null;
 	candidates: WaitlistCandidate[];
 }

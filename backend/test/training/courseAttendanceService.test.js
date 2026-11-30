@@ -16,8 +16,8 @@ const log = install(async (text, inputs) => {
 	if (/^SELECT e\.id\s+FROM class_sessions/.test(text.trim()))
 		return S.roster.map((id) => ({ id }));
 	if (text.includes('a.checkin_device_id = @device_id')) return S.deviceTaken ? [{ x: 1 }] : [];
-	if (text.includes('SELECT 1 AS x FROM attendance WHERE session_id'))
-		return S.existing.includes(inputs.enrollment_id) ? [{ x: 1 }] : [];
+	if (text.includes('SELECT status, method, checked_in_at FROM attendance'))
+		return S.existing[inputs.enrollment_id] ? [S.existing[inputs.enrollment_id]] : [];
 	if (text.includes('SELECT enrollment_id, status FROM attendance')) return S.currentStatus;
 	if (text.includes('SELECT method, checked_in_at FROM attendance'))
 		return S.deviceRow ? [S.deviceRow] : [];
@@ -47,7 +47,7 @@ const reset = (over = {}) => {
 		myEnrollments: [{ enrollment_id: 'GD1', trainee_id: 'HV1' }],
 		roster: ['GD1', 'GD2'],
 		deviceTaken: false,
-		existing: [],
+		existing: {}, // enrollment_id → dòng điểm danh đã có { status, method, checked_in_at }
 		currentStatus: [],
 		locked: [],
 		deviceRow: null,
@@ -97,14 +97,14 @@ test('checkInSelf: thiết bị đã điểm danh cho học viên khác trong bu
 	assert.match(q.text, /ae\.trainee_id <> @trainee_id/, 'chính mình quét lại vẫn được');
 });
 
-test('checkInSelf: nhiều lớp trong khóa ⇒ ghi mọi lượt chưa khóa (mới: INSERT, đã có: UPDATE), method qr', async () => {
+test('checkInSelf: nhiều lớp trong khóa ⇒ ghi mọi lượt chưa khóa (mới: INSERT qr, đã có: UPDATE thiết bị)', async () => {
 	reset({
 		myEnrollments: [
 			{ enrollment_id: 'GD1', trainee_id: 'HV1' },
 			{ enrollment_id: 'GD2', trainee_id: 'HV1' },
 			{ enrollment_id: 'GD3', trainee_id: 'HV1' },
 		],
-		existing: ['GD2'],
+		existing: { GD2: { status: 'present', method: 'qr', checked_in_at: new Date() } },
 		locked: ['GD3'],
 	});
 	const r = await svc.checkInSelf(qr('BH7'), 'dev9', ME);
@@ -117,7 +117,7 @@ test('checkInSelf: nhiều lớp trong khóa ⇒ ghi mọi lượt chưa khóa (
 			['UPDATE', 'GD2'],
 		],
 	);
-	assert.ok(w.every((l) => /'present'/.test(l.text) && /'qr'/.test(l.text)));
+	assert.match(w[0].text, /'present', 'qr'/);
 	assert.ok(w.every((l) => l.inputs.device_id === 'dev9' && l.inputs.actor_id === 'U1'));
 	assert.deepEqual(recomputed, [{ sessionId: 'BH7' }]);
 });
@@ -156,7 +156,7 @@ test('bulkSetAttendance: điểm đã khóa mà đổi trạng thái ⇒ 409 cho
 	reset({
 		locked: ['GD2'],
 		currentStatus: [{ enrollment_id: 'GD2', status: 'absent' }],
-		existing: ['GD2'],
+		existing: { GD2: { status: 'absent', method: 'manual', checked_in_at: null } },
 	});
 	await svc.bulkSetAttendance(
 		'BH1',
@@ -180,7 +180,7 @@ test('setAttendance: chưa có ⇒ INSERT với mã sinh mới; đã có ⇒ UPD
 	assert.ok(log.some((l) => l.text === 'COMMIT'));
 	assert.deepEqual(recomputed, [{ sessionId: 'BH1' }]);
 
-	reset({ existing: ['GD1'] });
+	reset({ existing: { GD1: { status: 'present', method: 'manual', checked_in_at: null } } });
 	await svc.setAttendance('BH1', 'GD1', 'absent', 'Ốm', 'GV', { recompute: false });
 	assert.match(writes()[0].text, /UPDATE attendance SET status = @status/);
 	assert.equal(recomputed.length, 0);

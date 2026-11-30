@@ -9,7 +9,15 @@ const { install } = require('../auth/fakeDb');
 require('../../src/modules/events/eventService').broadcast = () => {};
 
 const S = {};
+const groupIds = (g) => (typeof g.ids === 'string' ? JSON.parse(g.ids) : g.ids).map(Number);
 const log = install(async (text, inputs) => {
+	// Lượt chấm đang thuộc người này ở hội nghị này (sau bước gắn)
+	if (text.includes('SELECT p.punched_at, d.serial_no')) {
+		if (S.lost) return [];
+		const first = JSON.parse(inputs.ids).map(Number)[0];
+		const g = S.groups.find((x) => groupIds(x).includes(first));
+		return g ? [{ punched_at: g.first_at, serial_no: g.first_serial }] : [];
+	}
 	if (text.includes('FROM seminars WHERE id = @id')) return S.seminar ? [S.seminar] : [];
 	if (text.includes('FROM attendance_devices') && text.includes("purpose IN ('seminar', 'both')"))
 		return S.devices;
@@ -32,7 +40,8 @@ const log = install(async (text, inputs) => {
 		return [{ id: inputs.id }]; // rowsAffected = 1
 	}
 	if (/UPDATE seminar_participants/.test(text)) return [{ id: inputs.pid }];
-	if (/UPDATE attendance_punches/.test(text)) return JSON.parse(inputs.ids).map((id) => ({ id }));
+	if (/UPDATE attendance_punches/.test(text))
+		return S.lost ? [] : JSON.parse(inputs.ids).map((id) => ({ id }));
 	return [];
 });
 require('../../src/modules/settings/systemSettingService').getValue = async (k) => S.settings[k];
@@ -103,6 +112,7 @@ const reset = (over = {}) => {
 		],
 		settings: {},
 		deviceNames: [{ pin: '789', name: 'Nguyen Van Khach' }],
+		lost: false,
 		...over,
 	});
 	log.length = 0;
@@ -210,4 +220,52 @@ test('khoảng giờ: hội nghị chưa có ngày phải chọn; sai thứ tự
 	await assert.rejects(svc.importFromDevice({ seminar_id: 'X', dry_run: true }, 'U1'), {
 		statusCode: 404,
 	});
+});
+
+test('classify: mã NV trùng hồ sơ của người khác ⇒ không ghép; dòng chưa gắn tài khoản cần khớp họ tên', () => {
+	const g = [
+		{ pin: '123', first_at: null, last_at: null, punches: 1, ids: [1], first_serial: 'SN1' },
+	];
+	const staff = new Map([[123, { id: 'NV1', full_name: 'Nguyễn A', staff_number: 123 }]]);
+	// Hồ sơ cũ của B (đã gắn tài khoản khác) đang mang mã 123
+	let rows = svc.classify(g, staff, [
+		{ id: 'PB', user_id: 'NV9', staff_number: 123, full_name: 'Lê B' },
+	]);
+	assert.equal(rows[0].status, 'new');
+	assert.equal(rows[0].participant, null);
+	// Dòng nhập Excel (chưa gắn tài khoản) mang mã 123 nhưng tên khác
+	rows = svc.classify(g, staff, [
+		{ id: 'PX', user_id: null, staff_number: 123, full_name: 'Lê B' },
+	]);
+	assert.equal(rows[0].status, 'new');
+	// Cùng tên (khác dấu / hoa thường) ⇒ đúng người
+	rows = svc.classify(g, staff, [
+		{ id: 'PX', user_id: null, staff_number: 123, full_name: 'NGUYEN a' },
+	]);
+	assert.equal(rows[0].status, 'existing');
+	assert.equal(rows[0].participant.id, 'PX');
+	// Không có cán bộ đang làm việc ⇒ không ghép theo mã ghi trên dòng
+	rows = svc.classify(g, new Map(), [
+		{ id: 'PX', user_id: null, staff_number: 123, full_name: 'Nguyễn A' },
+	]);
+	assert.equal(rows[0].status, 'unmatched');
+});
+
+test('xác nhận: lượt chấm đã bị hội nghị khác gắn (nhập song song) ⇒ không ghi có mặt', async () => {
+	reset({ lost: true });
+	const r = await svc.importFromDevice({ seminar_id: 'HT1' }, 'U1');
+	assert.equal(r.linked_punches, 0);
+	assert.equal(r.checked_in, 0);
+	assert.equal(log.filter((l) => /UPDATE seminar_participants/.test(l.text)).length, 0);
+	// Gắn lượt chấm trước rồi mới điểm danh
+	reset();
+	await svc.importFromDevice({ seminar_id: 'HT1' }, 'U1');
+	const order = writes().map((l) =>
+		/attendance_punches/.test(l.text)
+			? 'link'
+			: /UPDATE seminar_participants/.test(l.text)
+				? 'check'
+				: 'other',
+	);
+	assert.deepEqual(order.filter((x) => x !== 'other').slice(0, 2), ['link', 'check']);
 });

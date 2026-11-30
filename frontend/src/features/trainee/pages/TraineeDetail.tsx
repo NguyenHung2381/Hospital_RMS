@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
 	BadgeSvg,
@@ -50,10 +50,23 @@ export default function TraineeDetail() {
 	const navigate = useNavigate();
 	const [params, setParams] = useSearchParams();
 	const { has } = usePermission();
-	const [trainee, setTrainee] = useState<Trainee | null>(null);
-	const [notFound, setNotFound] = useState(false);
-	const [editing, setEditing] = useState(false);
-	const [saving, setSaving] = useState(false);
+	// Hồ sơ kèm mã trên URL đã dùng để tải. Chuyển A → B trên cùng tuyến thì bản của A
+	// không còn khớp URL — ẩn đi (kể cả nút sửa) cho tới khi B tải xong.
+	const [loaded, setLoaded] = useState<{ key: string; data: Trainee } | null>(null);
+	const [notFoundKey, setNotFoundKey] = useState<string | null>(null);
+	// Mã hồ sơ lúc mở form sửa — lưu luôn vào đúng hồ sơ đó, không lấy mã từ URL lúc bấm lưu
+	const [editingKey, setEditingKey] = useState<string | null>(null);
+	// Hồ sơ đang lưu — form của hồ sơ khác không bị khóa theo lượt lưu này
+	const [savingKey, setSavingKey] = useState<string | null>(null);
+	// Sang hồ sơ khác khi form đang mở thì đóng form (lượt lưu đang chạy vẫn ghi vào hồ sơ cũ)
+	if (editingKey !== null && editingKey !== id) setEditingKey(null);
+	const trainee = loaded?.key === id ? loaded.data : null;
+	const notFound = notFoundKey === id;
+	// Mã đang trên URL, cho phản hồi về muộn đối chiếu
+	const idRef = useRef(id);
+	useLayoutEffect(() => {
+		idRef.current = id;
+	});
 	const [traineeTypes, setTraineeTypes] = useState<SimpleItem[]>([]);
 	const [departments, setDepartments] = useState<SimpleItem[]>([]);
 
@@ -64,8 +77,15 @@ export default function TraineeDetail() {
 	const load = useCallback(
 		() =>
 			getTrainee(id)
-				.then(setTrainee)
-				.catch(() => setNotFound(true)),
+				.then((data) => {
+					// Đã rời sang hồ sơ khác thì bỏ — không đè dữ liệu của hồ sơ đang mở
+					if (idRef.current !== id) return;
+					setLoaded({ key: id, data });
+					setNotFoundKey(null);
+				})
+				.catch(() => {
+					if (idRef.current === id) setNotFoundKey(id);
+				}),
 		[id],
 	);
 	useEffect(() => {
@@ -73,6 +93,7 @@ export default function TraineeDetail() {
 	}, [load]);
 	useRealtimeUpdate('trainee', load);
 
+	const editing = editingKey !== null;
 	useEffect(() => {
 		if (!editing || traineeTypes.length) return;
 		apiClient
@@ -84,15 +105,20 @@ export default function TraineeDetail() {
 	}, [editing, traineeTypes.length]);
 
 	const handleEdit = async (form: TraineeFormData) => {
-		setSaving(true);
+		const key = editingKey;
+		if (!key) return;
+		setSavingKey(key);
 		try {
-			setTrainee(await updateTrainee(id, form));
-			setEditing(false);
-			showToast('success', 'Đã cập nhật học viên');
+			const updated = await updateTrainee(key, form);
+			if (idRef.current === key) setLoaded({ key, data: updated });
+			// Chỉ đóng form của chính hồ sơ vừa lưu — đã sang hồ sơ khác và mở form của nó
+			// thì để nguyên, không làm mất phần đang nhập
+			setEditingKey((k) => (k === key ? null : k));
+			showToast('success', `Đã cập nhật học viên ${updated.full_name}`);
 		} catch (err) {
 			showToast('error', err instanceof Error ? err.message : 'Cập nhật thất bại');
 		} finally {
-			setSaving(false);
+			setSavingKey((k) => (k === key ? null : k));
 		}
 	};
 
@@ -126,7 +152,7 @@ export default function TraineeDetail() {
 				canEdit && (
 					<button type='button'
 						className={styles.btnGhost}
-						onClick={() => setEditing(true)}
+						onClick={() => setEditingKey(id)}
 					>
 						<EditSvg /> Chỉnh sửa thông tin
 					</button>
@@ -189,15 +215,16 @@ export default function TraineeDetail() {
 					</div>
 				</>
 			)}
-			{editing && trainee && (
+			{/* Form chỉ mở khi hồ sơ đang hiển thị đúng là hồ sơ đã bấm sửa */}
+			{trainee && editingKey === id && (
 				<TraineeFormModal
 					mode='edit'
 					trainee={trainee}
 					traineeTypes={traineeTypes}
 					departments={departments}
-					onClose={() => setEditing(false)}
+					onClose={() => setEditingKey(null)}
 					onSave={handleEdit}
-					loading={saving}
+					loading={savingKey === id}
 				/>
 			)}
 		</AdminLayout>

@@ -292,8 +292,11 @@ const fillFromWaitlist = async (courseId, actorId, { programId = null } = {}) =>
 			(r) => `Bạn đã được xếp vào lớp ${r.program_name ?? ''} — ${r.course_name}`,
 			'Lớp đã có chỗ — bạn được chuyển từ danh sách chờ vào lớp. Lịch học sẽ được thông báo khi cán bộ xếp lịch.',
 		);
+		// Sau giao dịch: lỗi báo tin không được làm thao tác (đã ghi) trông như thất bại
 		for (const [programId, n, classId] of added)
-			await notifyIfReady(courseId, programId, n, classId);
+			await notifyIfReady(courseId, programId, n, classId).catch((err) =>
+				logger.error('[course-class] notify failed:', err.message),
+			);
 	}
 	return moved;
 };

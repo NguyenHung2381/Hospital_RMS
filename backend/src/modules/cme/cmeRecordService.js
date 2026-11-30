@@ -14,7 +14,9 @@ const {
 	updateReturning,
 	deleteReturning,
 	jsonArray,
+	lockResource,
 } = require('../../config/db');
+const { norm } = require('../../utils/vietnameseText');
 const { randomId } = require('../../utils/idGenerator');
 const { broadcast } = require('../events/eventService');
 const { paging } = require('../../utils/paging');
@@ -105,11 +107,58 @@ const getById = async (id) => {
 	return row;
 };
 
-// opts.fetch=false: bỏ query đọc lại bản ghi — dùng cho import hàng loạt
-const create = async (data, actorId, { fetch = true } = {}) => {
-	const pool = await getPool();
+// Ngày (chuỗi 'YYYY-MM-DD' từ file, hoặc Date driver pg trả cho cột DATE — nửa đêm giờ máy)
+// → 'YYYY-MM-DD' để so khớp.
+const dateKey = (v) => {
+	if (!v) return '';
+	if (typeof v === 'string') return v.slice(0, 10);
+	const d = new Date(v);
+	const pad = (n) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+// Khóa so trùng ghi nhận CME: cùng nhân viên, năm, danh mục, nội dung, vai trò, Từ – Đến ngày
+// và tín chỉ (nội dung / vai trò không phân biệt hoa thường, dấu, khoảng trắng). Thiếu một
+// trường (vd. vai trò, danh mục) là hai hoạt động khác nhau. Dùng chung cho bước xem trước
+// (cmeRecordImportPreview.markDuplicates) và bước ghi (create … skipDuplicate).
+const duplicateKey = (r) =>
+	[
+		r.user_id,
+		r.year,
+		r.category_id || '',
+		norm(r.title || ''),
+		norm(r.role || ''),
+		dateKey(r.activity_date),
+		dateKey(r.end_date),
+		Number(r.credits).toFixed(2),
+	].join('|');
+
+// Đã có ghi nhận trùng khóa (duplicateKey) của nhân viên này chưa — chạy trong giao dịch, giữ
+// khóa tư vấn theo nhân viên tới khi giao dịch kết thúc: hai lượt nhập chạy chồng nhau thì lượt
+// sau chờ lượt trước commit rồi mới đọc, nên thấy bản ghi lượt trước vừa thêm.
+const hasDuplicate = async (tx, data) => {
+	if (!(await lockResource(tx, `cme_records:user:${data.user_id}`, 10000)))
+		throw httpError(409, 'Đang có thao tác khác ghi tín chỉ CME cho nhân viên này — thử lại sau');
+	const r = await tx
+		.request()
+		.input('user_id', sql.VarChar(20), data.user_id)
+		.input('year', sql.Int, data.year)
+		.query(`SELECT user_id, year, category_id, title, role, activity_date, end_date, credits
+		        FROM cme_records WHERE user_id = @user_id AND year = @year`);
+	const key = duplicateKey(data);
+	return r.recordset.some((e) => duplicateKey(e) === key);
+};
+
+// opts.fetch=false: bỏ query đọc lại bản ghi — dùng cho import hàng loạt.
+// opts.tx: ghi trong giao dịch của người gọi (không broadcast — người gọi báo sau khi commit).
+// opts.skipDuplicate (cần tx): đã có ghi nhận trùng khóa thì không chèn, trả { id: null, duplicate: true }.
+const create = async (data, actorId, { fetch = true, tx = null, skipDuplicate = false } = {}) => {
+	if (skipDuplicate && !tx) throw new Error('create({ skipDuplicate }) phải chạy trong giao dịch');
+	const year = Number(data.year) || new Date(data.activity_date).getUTCFullYear();
+	if (skipDuplicate && (await hasDuplicate(tx, { ...data, year })))
+		return { id: null, duplicate: true };
 	const newId = randomId('CM', 18);
-	await pool
+	await (tx || (await getPool()))
 		.request()
 		.input('actor_id', sql.VarChar(20), actorId)
 		.input('user_id', sql.VarChar(20), data.user_id)
@@ -121,12 +170,13 @@ const create = async (data, actorId, { fetch = true } = {}) => {
 		.input('role', sql.NVarChar(100), data.role || null)
 		.input('quantity', sql.Decimal(8, 2), data.quantity ?? null)
 		.input('end_date', sql.Date, data.end_date || null)
-		.input('year', sql.Int, Number(data.year) || new Date(data.activity_date).getUTCFullYear())
+		.input('year', sql.Int, year)
 		.input('new_id', sql.VarChar(20), newId).query(`
       INSERT INTO cme_records (id, user_id, category_id, title, activity_date, end_date, year, role, quantity, credits, note, created_by)
       VALUES (@new_id, @user_id, @category_id, @title, @activity_date, @end_date, @year, @role, @quantity, @credits, @note, @actor_id);
     `);
 	const id = newId;
+	if (tx) return { id };
 	broadcast('update', { entity: 'cme_record' });
 	return fetch ? getById(id) : { id };
 };
@@ -452,6 +502,7 @@ module.exports = {
 	getAll,
 	getById,
 	create,
+	duplicateKey,
 	update,
 	updateMany,
 	remove,

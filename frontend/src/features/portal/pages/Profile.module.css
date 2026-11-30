@@ -2,139 +2,98 @@
    PROFILE PAGE
 ============================================= */
 
-.pageGrid {
-	display: grid;
-	grid-template-columns: 280px 1fr;
-	gap: var(--space-6);
-	align-items: start;
-}
-
-/* ── LEFT COLUMN ── */
-.leftCol {
+.page {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-4);
+	gap: var(--space-5);
 }
 
-/* Avatar card */
-.avatarCard {
-	background: var(--color-primary-dark);
-	border-radius: var(--radius-2xl);
-	padding: var(--space-8) var(--space-6);
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-3);
-	text-align: center;
-}
-
-.avatarCircle {
-	width: 80px;
-	height: 80px;
-	border-radius: 50%;
-	background: rgba(255, 255, 255, 0.25);
-	border: 3px solid rgba(255, 255, 255, 0.5);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font-size: var(--font-size-3xl);
-	font-weight: var(--font-weight-extrabold);
-	color: #fff;
-	letter-spacing: 1px;
-}
-
-.avatarName {
-	font-size: var(--font-size-lg);
-	font-weight: var(--font-weight-bold);
-	color: #fff;
-	line-height: 1.3;
-}
-
-.avatarRole {
-	font-size: var(--font-size-sm);
-	color: rgba(255, 255, 255, 0.75);
-	font-weight: var(--font-weight-medium);
-}
-
-.activeBadge {
-	padding: 4px 14px;
-	border-radius: var(--radius-full);
-	background: rgba(255, 255, 255, 0.2);
-	color: #fff;
-	font-size: var(--font-size-xs);
-	font-weight: var(--font-weight-semibold);
-	border: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-/* Info card */
-.infoCard {
+/* ── Thẻ danh tính + thanh tab ── */
+.headerCard {
 	background: var(--color-white);
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-xl);
 	overflow: hidden;
 }
 
-.infoCardHeader {
-	padding: var(--space-4) var(--space-5);
-	border-bottom: 1px solid var(--color-gray-100);
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-bold);
-	color: var(--color-gray-700);
+.identity {
+	display: flex;
+	align-items: center;
+	gap: var(--space-4);
+	padding: var(--space-5) var(--space-6);
 }
 
-.infoList {
+.avatarCircle {
+	width: 56px;
+	height: 56px;
+	border-radius: 50%;
+	background: var(--color-primary-dark);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	font-size: var(--font-size-xl);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-white);
+	letter-spacing: 0.5px;
+}
+
+.identityText {
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
+	gap: var(--space-1);
 }
 
-.infoRow {
+.identityName {
 	display: flex;
-	align-items: flex-start;
-	gap: var(--space-3);
-	padding: var(--space-3) var(--space-5);
-	border-bottom: 1px solid var(--color-gray-50);
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-3);
+	font-family: var(--font-display);
+	font-size: var(--font-size-xl);
+	font-weight: 600;
+	color: var(--color-gray-900);
+	line-height: 1.3;
 }
 
-.infoRow:last-child {
+.identityName .statusChip {
+	font-family: var(--font-body);
+}
+
+.identityMeta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1) var(--space-2);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-500);
+}
+
+.identityMeta > span + span::before {
+	content: '·';
+	margin-right: var(--space-2);
+	color: var(--color-gray-300);
+}
+
+.mono {
+	font-family: var(--font-mono);
+}
+
+/* Thanh tab nằm ở đáy thẻ danh tính: kẻ trên thay cho kẻ dưới (viền thẻ đã có) */
+.headerCard [role='tablist'] {
+	border-top: 1px solid var(--color-gray-100);
 	border-bottom: none;
 }
 
-.infoIcon {
-	width: 18px;
-	height: 18px;
-	flex-shrink: 0;
-	color: var(--color-gray-400);
-	margin-top: 2px;
-}
-
-.infoIcon svg {
-	width: 100%;
-	height: 100%;
-}
-
-.infoContent {
-	min-width: 0;
-}
-
-.infoLabel {
-	font-size: var(--font-size-2xs);
-	color: var(--color-gray-400);
-	font-weight: var(--font-weight-medium);
-	margin-bottom: 2px;
-}
-
-.infoValue {
-	font-size: var(--font-size-sm);
-	color: var(--color-gray-700);
-	font-weight: var(--font-weight-semibold);
-	word-break: break-all;
-}
-
-/* ── RIGHT COLUMN ── */
-.rightCol {
+/* Nội dung 1 tab — `display` ghi đè thuộc tính hidden nên phải ẩn lại tường minh */
+.panel {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-5);
+}
+
+.panel[hidden] {
+	display: none;
 }
 
 /* Detail card (shared) */
@@ -240,6 +199,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
+	/* Ô nhập mật khẩu / mã không cần kéo hết bề rộng màn lớn */
+	max-width: 560px;
 }
 
 .formLabel {
@@ -307,8 +268,16 @@
 
 .pwdFooter {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: flex-end;
+	gap: var(--space-2);
 	padding-top: var(--space-2);
+}
+
+.nameForm {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
 }
 
 .btnPrimary {
@@ -327,34 +296,28 @@
 }
 
 /* ── RESPONSIVE ── */
-@media (max-width: 1024px) {
-	.pageGrid {
-		grid-template-columns: 1fr;
-	}
-
-	.leftCol {
-		flex-direction: row;
-		flex-wrap: wrap;
-	}
-
-	.avatarCard {
-		flex: 1;
-		min-width: 220px;
-	}
-
-	.infoCard {
-		flex: 1;
-		min-width: 220px;
-	}
-}
-
 @media (max-width: 640px) {
 	.detailGrid {
 		grid-template-columns: 1fr;
 	}
 
-	.leftCol {
-		flex-direction: column;
+	.identity {
+		padding: var(--space-4);
+		gap: var(--space-3);
+	}
+
+	.avatarCircle {
+		width: 44px;
+		height: 44px;
+		font-size: var(--font-size-base);
+	}
+
+	.identityName {
+		font-size: var(--font-size-lg);
+	}
+
+	.headerCard [role='tablist'] {
+		padding: 0 var(--space-2);
 	}
 }
 

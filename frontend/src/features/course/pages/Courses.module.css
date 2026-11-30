@@ -1126,11 +1126,6 @@
 	color: var(--tone-amber-fg);
 	font-size: var(--font-size-compact);
 }
-.classNoteOpen {
-	border-left-color: var(--color-primary);
-	background: var(--tone-green-bg);
-	color: var(--tone-green-fg);
-}
 .classDateHint {
 	margin-top: var(--space-3);
 	font-size: var(--font-size-xs);
@@ -1144,6 +1139,71 @@
 	composes: btn sm primary from '../../../shared/components/Button/Button.module.css';
 	margin-left: var(--space-3);
 	vertical-align: middle;
+}
+/* Dải trạng thái 1 lớp (EnrollmentsTab): trái = tên lớp + badge + sĩ số + ngày học,
+   phải = thao tác. Nền trung tính — màu chỉ nằm ở badge trạng thái. */
+.classBar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-4);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: var(--color-white);
+	color: var(--color-gray-700);
+	font-size: var(--font-size-compact);
+}
+.classBarMain {
+	flex: 1 1 320px;
+	min-width: 0;
+}
+.classBarInfo {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-4);
+}
+.classBarName {
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-900);
+}
+.classFact {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+.classFact svg {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	color: var(--color-gray-500);
+}
+.classFactMuted {
+	color: var(--color-gray-500);
+	font-style: italic;
+}
+.classBarHint {
+	margin-top: var(--space-1);
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-600);
+}
+.classBarActions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin-left: auto;
+}
+.classBarActions .classOpenBtn {
+	margin-left: 0;
+}
+.classActBtn {
+	composes: btn sm secondary from '../../../shared/components/Button/Button.module.css';
+}
+.classActBtnDanger {
+	composes: btn sm danger from '../../../shared/components/Button/Button.module.css';
 }
 
 /* Chương trình mở thêm lớp: thanh tab lớp ngay trên bảng học viên (EnrollmentsTab) */

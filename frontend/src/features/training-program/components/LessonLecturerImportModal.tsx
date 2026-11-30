@@ -287,6 +287,21 @@ export function LessonLecturerImportModal({
 							{done.lessons_skipped > 0 && <> · bỏ qua {done.lessons_skipped} bài</>}.
 						</span>
 					</div>
+					{(result.failed?.length ?? 0) > 0 && (
+						<div
+							className={styles.fieldError}
+							role='alert'
+						>
+							Chưa lưu được {result.failed!.length} bài — nhập lại cùng file để lưu tiếp (bài đã lưu sẽ không đổi):
+							<ul className={styles.warnList}>
+								{result.failed!.map((f) => (
+									<li key={f.lesson_id}>
+										Dòng {f.row}: {[f.code, f.title].filter(Boolean).join(' · ')} — {f.reason}
+									</li>
+								))}
+							</ul>
+						</div>
+					)}
 					{warnings.length > 0 && (
 						<ul className={styles.warnList}>
 							{warnings.map((w, i) => (

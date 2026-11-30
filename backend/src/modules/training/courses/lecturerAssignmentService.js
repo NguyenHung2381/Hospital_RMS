@@ -93,18 +93,35 @@ const listLecturerCandidates = async (courseId) => {
 };
 
 // 'user:<id>' (nhân viên có CCHN) ⇒ hồ sơ GV của người đó, chưa có thì tạo.
-const resolveLecturerId = async (id, actorId) => {
+// courseId: khóa sắp phân công — người đang học khóa đó (đã duyệt / danh sách chờ, cùng điều
+// kiện với assertAssignable) bị chặn TRƯỚC khi tạo hồ sơ GV, không để lại hồ sơ GV mới khi
+// phân công bị từ chối.
+const resolveLecturerId = async (id, actorId, courseId = null) => {
 	if (!id || !String(id).startsWith(STAFF_PREFIX)) return id;
 	const userId = String(id).slice(STAFF_PREFIX.length);
 	const pool = await getPool();
-	const r = await pool.request().input('uid', sql.VarChar(20), userId).query(`
-    SELECT (SELECT id FROM lecturers WHERE user_id = @uid ORDER BY id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS lecturer_id, sl.license_no
+	const r = await pool
+		.request()
+		.input('uid', sql.VarChar(20), userId)
+		.input('course_id', sql.VarChar(20), courseId).query(`
+    SELECT (SELECT id FROM lecturers WHERE user_id = @uid ORDER BY id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS lecturer_id,
+           sl.license_no, u.full_name,
+           (SELECT COUNT(*) FROM course_enrollments e
+            JOIN trainees t ON t.id = e.trainee_id
+            WHERE e.course_id = @course_id AND e.status IN ('approved', 'waitlisted')
+              AND (t.staff_user_id = u.id
+                OR (u.person_id IS NOT NULL AND t.person_id = u.person_id))) AS enrolled
     FROM users u LEFT JOIN staff_practice_licenses sl ON sl.user_id = u.id
     WHERE u.id = @uid
   `);
 	const row = r.recordset[0];
 	if (row?.lecturer_id) return row.lecturer_id;
 	if (!row?.license_no) throw httpError(400, 'Nhân viên không có chứng chỉ hành nghề.');
+	if (courseId && Number(row.enrolled) > 0)
+		throw httpError(
+			400,
+			`${row.full_name} đang là học viên của khóa học, không thể phân công làm giảng viên.`,
+		);
 	const { created, skipped } = await lecturerService.createFromStaff([userId], actorId);
 	if (!created[0]) throw httpError(400, skipped[0]?.reason || 'Không tạo được hồ sơ giảng viên.');
 	return created[0].id;
@@ -201,16 +218,18 @@ const courseHoursOf = async (req, courseId) => {
 };
 
 const assignLecturer = async (courseId, data, actorId) => {
-	const lecturerId = await resolveLecturerId(data.lecturer_id, actorId);
 	const pool = await getPool();
-	await assertAssignable(pool.request(), courseId, lecturerId);
-	// Chỉ truy vấn trần khi có nhập số tiết
+	// Kiểm số tiết TRƯỚC khi có thể tạo hồ sơ GV từ nhân viên (resolveLecturerId): sai thì
+	// không để lại hồ sơ GV mới. Chỉ truy vấn trần khi có nhập số tiết.
 	let maxHours = null;
 	if (hasValue(data.hours)) {
 		maxHours = data.subject_id
 			? await lessonHoursOf(pool.request(), data.subject_id)
 			: await courseHoursOf(pool.request(), courseId);
 	}
+	const hours = toHours(data.hours, maxHours);
+	const lecturerId = await resolveLecturerId(data.lecturer_id, actorId, courseId);
+	await assertAssignable(pool.request(), courseId, lecturerId);
 	try {
 		const result = await withTransaction((tx) =>
 			insertAssignment(tx, {
@@ -218,7 +237,7 @@ const assignLecturer = async (courseId, data, actorId) => {
 				lecturerId,
 				subjectId: data.subject_id,
 				role: data.role,
-				hours: toHours(data.hours, maxHours),
+				hours,
 				note: data.note,
 				actorId,
 			}),
@@ -251,23 +270,8 @@ const setLessonLecturers = async (
 		(a) => a?.lecturer_id && hasValue(a.hours),
 	);
 	const maxHours = anyHours ? await lessonHoursOf(pool.request(), lessonId) : null;
-	const wanted = new Map();
-	for (const a of data.assistants || []) {
-		if (a?.lecturer_id) {
-			wanted.set(await resolveLecturerId(a.lecturer_id, actorId), {
-				role: 'assistant',
-				hours: toHours(a.hours, maxHours, clampHours),
-			});
-		}
-	}
-	// GV chính ghi đè nếu trùng người với GV phụ
-	if (data.main?.lecturer_id) {
-		wanted.set(await resolveLecturerId(data.main.lecturer_id, actorId), {
-			role: 'main',
-			hours: toHours(data.main.hours, maxHours, clampHours),
-		});
-	}
-
+	// Kiểm bài thuộc khóa + số tiết TRƯỚC khi tạo hồ sơ GV từ nhân viên (resolveLecturerId):
+	// bị từ chối thì danh mục giảng viên không thay đổi.
 	const inCourse = await pool
 		.request()
 		.input('course_id', sql.VarChar(20), courseId)
@@ -279,6 +283,26 @@ const setLessonLecturers = async (
 	if (!inCourse.recordset.length) {
 		throw httpError(400, 'Bài học không thuộc chương trình của khóa học.');
 	}
+	const picks = [
+		...(data.assistants || [])
+			.filter((a) => a?.lecturer_id)
+			.map((a) => ({ id: a.lecturer_id, role: 'assistant', hours: a.hours })),
+		// GV chính ghi đè nếu trùng người với GV phụ (đặt sau cùng)
+		...(data.main?.lecturer_id
+			? [{ id: data.main.lecturer_id, role: 'main', hours: data.main.hours }]
+			: []),
+	].map((p) => ({ ...p, hours: toHours(p.hours, maxHours, clampHours) }));
+	// GV có sẵn kiểm trước; nhân viên chưa có hồ sơ GV kiểm ngay trong resolveLecturerId
+	for (const p of picks)
+		if (!String(p.id).startsWith(STAFF_PREFIX))
+			await assertAssignable(pool.request(), courseId, p.id);
+	const wanted = new Map();
+	for (const p of picks)
+		wanted.set(await resolveLecturerId(p.id, actorId, courseId), {
+			role: p.role,
+			hours: p.hours,
+		});
+
 	for (const lecturerId of wanted.keys()) {
 		await assertAssignable(pool.request(), courseId, lecturerId);
 	}
@@ -345,71 +369,103 @@ const lessonLecturersFromSessions = (rows, hoursOf = new Map()) => {
 // không được dạy khóa này (học viên của khóa…) trước khi lưu buổi.
 const resolveSessionLecturer = async (courseId, id, actorId) => {
 	if (!id) return id;
-	const lecturerId = await resolveLecturerId(id, actorId);
+	const lecturerId = await resolveLecturerId(id, actorId, courseId);
 	const pool = await getPool();
 	await assertAssignable(pool.request(), courseId, lecturerId);
 	return lecturerId;
 };
 
 /**
+ * Phân công 1 bài suy ra từ các buổi học, kèm phân công đang lưu:
+ * { data (null = chưa buổi nào gán GV), existing: [{ lecturer_id, role, hours }], inCourse }.
+ */
+const lessonSyncPlan = async (courseId, lessonId) => {
+	const pool = await getPool();
+	const [mains, existing, inCourse, assistants] = await queryAll(
+		pool
+			.request()
+			.input('course_id', sql.VarChar(20), courseId)
+			.input('lesson_id', sql.VarChar(20), lessonId),
+		[
+			`
+      SELECT lecturer_id, COUNT(*) AS n,
+             MIN(CONCAT(${formatDate('session_date', 'YYYY-MM-DD')}, COALESCE(start_time, ''))) AS first_slot
+      FROM class_sessions
+      WHERE course_id = @course_id AND subject_id = @lesson_id AND lecturer_id IS NOT NULL
+      GROUP BY lecturer_id
+      ORDER BY COUNT(*) DESC, first_slot, lecturer_id
+			`,
+			`
+      SELECT lecturer_id, role, hours FROM lecturer_assignments
+      WHERE course_id = @course_id AND subject_id = @lesson_id
+			`,
+			`
+      SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM course_programs cp
+      JOIN lesson_programs lp ON lp.program_id = cp.program_id
+      WHERE cp.course_id = @course_id AND lp.lesson_id = @lesson_id)
+			`,
+			// Trợ giảng các buổi (session_lecturers) ⇒ GV phụ của bài
+			`
+      SELECT sl.lecturer_id, COUNT(*) AS n
+      FROM session_lecturers sl JOIN class_sessions cs ON cs.id = sl.session_id
+      WHERE cs.course_id = @course_id AND cs.subject_id = @lesson_id
+      GROUP BY sl.lecturer_id
+      ORDER BY COUNT(*) DESC, sl.lecturer_id
+			`,
+		],
+	);
+	const rows = [
+		...mains,
+		...assistants.filter((a) => !mains.some((m) => m.lecturer_id === a.lecturer_id)),
+	];
+	return {
+		data: lessonLecturersFromSessions(rows, new Map(existing.map((x) => [x.lecturer_id, x.hours]))),
+		existing,
+		inCourse: inCourse.length > 0,
+	};
+};
+
+// Phân công đang lưu đã đúng người, đúng GV chính như các buổi chưa. Bài chưa buổi nào gán GV /
+// ngoài chương trình của khóa ⇒ đồng bộ bỏ qua nên coi như khớp.
+const planInSync = ({ data, existing, inCourse }) => {
+	if (!data || !inCourse) return true;
+	const want = new Map([
+		[data.main.lecturer_id, 'main'],
+		...data.assistants.map((a) => [a.lecturer_id, 'assistant']),
+	]);
+	return existing.length === want.size && existing.every((x) => want.get(x.lecturer_id) === x.role);
+};
+
+/**
  * Đồng bộ phân công GV theo bài từ buổi học (bỏ ô "GV chính / GV phụ" nhập tay ở
  * bảng Lịch học): GV chính = người đứng chính nhiều buổi nhất; GV phụ = các GV chính
  * khác + trợ giảng của các buổi (session_lecturers). Bài chưa có buổi nào gán GV thì giữ nguyên phân công cũ; bài
- * ngoài chương trình của khóa thì bỏ qua. Lỗi ở đây không chặn việc lưu buổi học.
+ * ngoài chương trình của khóa thì bỏ qua. Lỗi ở đây không chặn việc lưu buổi học, nhưng trả về
+ * { failed: [{ lessonId, message }] } để người gọi báo cho người dùng (phân công theo bài lệch buổi học).
  */
 const syncLessonsFromSessions = async (courseId, lessonIds, actorId) => {
-	const pool = await getPool();
+	const failed = [];
 	for (const lessonId of new Set(lessonIds.filter(Boolean))) {
 		try {
-			const sets = await queryAll(
-				pool
-					.request()
-					.input('course_id', sql.VarChar(20), courseId)
-					.input('lesson_id', sql.VarChar(20), lessonId),
-				[
-					`
-          SELECT lecturer_id, COUNT(*) AS n,
-                 MIN(CONCAT(${formatDate('session_date', 'YYYY-MM-DD')}, COALESCE(start_time, ''))) AS first_slot
-          FROM class_sessions
-          WHERE course_id = @course_id AND subject_id = @lesson_id AND lecturer_id IS NOT NULL
-          GROUP BY lecturer_id
-          ORDER BY COUNT(*) DESC, first_slot, lecturer_id
-				`,
-					`
-          SELECT lecturer_id, hours FROM lecturer_assignments
-          WHERE course_id = @course_id AND subject_id = @lesson_id
-				`,
-					`
-          SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM course_programs cp
-          JOIN lesson_programs lp ON lp.program_id = cp.program_id
-          WHERE cp.course_id = @course_id AND lp.lesson_id = @lesson_id)
-				`,
-					// Trợ giảng các buổi (session_lecturers) ⇒ GV phụ của bài
-					`
-          SELECT sl.lecturer_id, COUNT(*) AS n
-          FROM session_lecturers sl JOIN class_sessions cs ON cs.id = sl.session_id
-          WHERE cs.course_id = @course_id AND cs.subject_id = @lesson_id
-          GROUP BY sl.lecturer_id
-          ORDER BY COUNT(*) DESC, sl.lecturer_id
-				`,
-				],
-			);
-			const [mains, existing, inCourse, assistants] = sets;
-			const rows = [
-				...mains,
-				...assistants.filter((a) => !mains.some((m) => m.lecturer_id === a.lecturer_id)),
-			];
-			const data = lessonLecturersFromSessions(
-				rows,
-				new Map(existing.map((x) => [x.lecturer_id, x.hours])),
-			);
+			const { data, inCourse } = await lessonSyncPlan(courseId, lessonId);
 			// Số tiết đã lưu có thể vượt trần nếu bài vừa bị giảm số tiết ⇒ cắt xuống thay vì làm hỏng đồng bộ
-			if (data && inCourse.length)
+			if (data && inCourse)
 				await setLessonLecturers(courseId, lessonId, data, actorId, { clampHours: true });
 		} catch (err) {
 			logger.error(`[lecturer-assignment] đồng bộ GV bài ${lessonId}: ${err.message}`);
+			failed.push({ lessonId, message: err.message });
 		}
 	}
+	return { failed };
+};
+
+/** Các bài (trong lessonIds) có phân công theo bài lệch với buổi học — cần đồng bộ lại. */
+const lessonsOutOfSync = async (courseId, lessonIds) => {
+	const out = [];
+	for (const lessonId of new Set(lessonIds.filter(Boolean))) {
+		if (!planInSync(await lessonSyncPlan(courseId, lessonId))) out.push(lessonId);
+	}
+	return out;
 };
 
 const removeAssignment = async (assignmentId) => {
@@ -431,4 +487,6 @@ module.exports = {
 	lessonLecturersFromSessions,
 	resolveSessionLecturer,
 	syncLessonsFromSessions,
+	lessonsOutOfSync,
+	planInSync,
 };

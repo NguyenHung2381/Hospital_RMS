@@ -50,9 +50,14 @@ require('../../src/modules/training/trainingFileService').saveUploadedFile = asy
 const { generateCaptcha, verifyCaptcha } = require('../../src/utils/captcha');
 const portal = require('../../src/modules/public/publicPortalService');
 const attempts = require('../../src/utils/attemptLimiter');
-// Mọi nhánh đăng ký: cùng hình dạng { submitted, registration_code, download_token }
+// Mọi nhánh đăng ký: cùng hình dạng { submitted, registration_code, download_token, files_failed }
 const assertAck = (r) =>
-	assert.deepEqual(Object.keys(r).sort(), ['download_token', 'registration_code', 'submitted']);
+	assert.deepEqual(Object.keys(r).sort(), [
+		'download_token',
+		'files_failed',
+		'registration_code',
+		'submitted',
+	]);
 
 const { leadingZeroBits } = require('../../src/utils/loginShield');
 const nodeCrypto = require('crypto');

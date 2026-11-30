@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DocPlusSvg } from '@/assets/icons';
 import { getUnassignedTopics } from '../api/councilApi';
 import type { Council, CouncilTopic } from '../types/council.type';
@@ -13,7 +13,8 @@ export function AssignTopicsModal({
 }: {
 	council: Council;
 	onClose: () => void;
-	onSave: (topicIds: string[]) => void;
+	// Ném lỗi khi gán không được (vd đề tài vừa được người khác gán) — modal tự báo
+	onSave: (topicIds: string[]) => Promise<void>;
 	loading: boolean;
 }) {
 	const [topics, setTopics] = useState<CouncilTopic[]>([]);
@@ -21,12 +22,22 @@ export function AssignTopicsModal({
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [error, setError] = useState('');
 
+	// Tải (lại) danh sách đề tài chưa gán; bỏ chọn đề tài không còn trong danh sách
+	const loadTopics = useCallback(
+		() =>
+			getUnassignedTopics(council.round_id).then((list) => {
+				setTopics(list);
+				const free = new Set(list.map((t) => t.id));
+				setSelected((prev) => new Set([...prev].filter((id) => free.has(id))));
+			}),
+		[council.round_id],
+	);
+
 	useEffect(() => {
-		getUnassignedTopics(council.round_id)
-			.then(setTopics)
+		loadTopics()
 			.catch(() => setError('Không thể tải danh sách đề tài'))
 			.finally(() => setIsLoading(false));
-	}, [council.round_id]);
+	}, [loadTopics]);
 
 	const toggle = (id: string) => {
 		setSelected((prev) => {
@@ -37,12 +48,19 @@ export function AssignTopicsModal({
 		});
 	};
 
-	const handleSave = () => {
+	const handleSave = async () => {
 		if (selected.size === 0) {
 			setError('Vui lòng chọn ít nhất một đề tài');
 			return;
 		}
-		onSave([...selected]);
+		setError('');
+		try {
+			await onSave([...selected]);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : 'Gán đề tài thất bại');
+			// Danh sách có thể đã cũ (người khác vừa gán) — tải lại để chọn lại
+			loadTopics().catch(() => {});
+		}
 	};
 
 	return (

@@ -52,42 +52,57 @@ const getMembers = async (topicId) => {
 	return result.recordset;
 };
 
-const addMember = async (topicId, memberData, actorId) => {
-	const result = await withActorTransaction(actorId, async (tx) =>
-		queryBatch(
-			tx
-				.request()
-				.input('new_id', sql.VarChar(22), await genMemberId(tx, topicId))
-				.input('actor_id', sql.VarChar(20), actorId)
-				.input('topic_id', sql.VarChar(15), topicId)
-				.input('ho_ten', sql.NVarChar(200), memberData.ho_ten)
-				.input(
-					'email',
-					sql.VarChar(100),
-					// không lưu email đã che (client gửi lại giá trị nhận từ API)
-					memberData.email && !isMaskedEmail(memberData.email) ? memberData.email : null,
-				)
-				.input('so_dien_thoai', sql.VarChar(20), memberData.so_dien_thoai || null)
-				.input('chuc_vu', sql.NVarChar(200), memberData.chuc_vu || null)
-				.input(
-					'staff_number',
-					sql.Int,
-					memberData.staff_number != null && memberData.staff_number !== ''
-						? parseInt(String(memberData.staff_number), 10)
-						: null,
-				)
-				.input('department_id', sql.VarChar(20), memberData.department_id || null)
-				.input('role', sql.VarChar(20), memberData.role || 'member'),
-			[
-				`INSERT INTO topic_members (id, topic_id, name, email, phone_number, position, staff_number, department_id, role, created_by)
+// Thêm 1 thành viên trên transaction có sẵn (đã ghi người thao tác). Người gọi tự đồng bộ
+// persons + broadcast sau khi commit (afterMembersAdded) — nhập Excel gộp đề tài và cả danh
+// sách thành viên vào 1 transaction, lỗi ở người nào thì hoàn tác cả.
+const insertMember = async (tx, topicId, memberData, actorId) => {
+	const result = await queryBatch(
+		tx
+			.request()
+			.input('new_id', sql.VarChar(22), await genMemberId(tx, topicId))
+			.input('actor_id', sql.VarChar(20), actorId)
+			.input('topic_id', sql.VarChar(15), topicId)
+			.input('ho_ten', sql.NVarChar(200), memberData.ho_ten)
+			.input(
+				'email',
+				sql.VarChar(100),
+				// không lưu email đã che (client gửi lại giá trị nhận từ API)
+				memberData.email && !isMaskedEmail(memberData.email) ? memberData.email : null,
+			)
+			.input('so_dien_thoai', sql.VarChar(20), memberData.so_dien_thoai || null)
+			.input('chuc_vu', sql.NVarChar(200), memberData.chuc_vu || null)
+			.input(
+				'staff_number',
+				sql.Int,
+				memberData.staff_number != null && memberData.staff_number !== ''
+					? parseInt(String(memberData.staff_number), 10)
+					: null,
+			)
+			.input('department_id', sql.VarChar(20), memberData.department_id || null)
+			.input('role', sql.VarChar(20), memberData.role || 'member'),
+		[
+			`INSERT INTO topic_members (id, topic_id, name, email, phone_number, position, staff_number, department_id, role, created_by)
       VALUES (@new_id, @topic_id, @ho_ten, @email, @so_dien_thoai, @chuc_vu, @staff_number, @department_id, @role, @actor_id)`,
-				`SELECT @new_id AS id`,
-			],
-		),
+			`SELECT @new_id AS id`,
+		],
 	);
-	await personService.syncPerson('topic_members', result.recordset[0].id, { actorId });
-	broadcast('update', { entity: 'topic' });
 	return result.recordset[0];
+};
+
+// Sau khi transaction thêm thành viên đã commit: gắn persons (lỗi chỉ ghi log) + báo client
+const afterMembersAdded = async (ids, actorId) => {
+	if (!ids.length) return;
+	await personService.syncPersons('topic_members', ids, { actorId });
+	broadcast('update', { entity: 'topic' });
+};
+
+const addMember = async (topicId, memberData, actorId) => {
+	const row = await withActorTransaction(actorId, (tx) =>
+		insertMember(tx, topicId, memberData, actorId),
+	);
+	await personService.syncPerson('topic_members', row.id, { actorId });
+	broadcast('update', { entity: 'topic' });
+	return row;
 };
 
 // Username = chữ cái đầu của họ tên (bỏ học vị, bỏ dấu) + "_" + MNV đệm 4 số.
@@ -533,6 +548,8 @@ const deleteMember = async (topicId, memberId, actorId) => {
 module.exports = {
 	getMembers,
 	addMember,
+	insertMember,
+	afterMembersAdded,
 	updateMember,
 	deleteMember,
 	grantAccounts: grantAccountsNoEmail,

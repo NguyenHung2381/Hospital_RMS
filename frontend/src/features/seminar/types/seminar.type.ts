@@ -420,6 +420,8 @@ export interface ParticipantImportRow {
 		full_name: string;
 		department_name: string | null;
 	} | null;
+	/** Người này đã có trong danh sách người tham dự — nhập sẽ không thêm lại */
+	existing?: boolean;
 	warnings: string[];
 }
 
@@ -432,8 +434,12 @@ export interface ParticipantImportResult {
 		internal: number;
 		external: number;
 		with_credits: number;
+		/** Số dòng đã có trong danh sách (không thêm lại) */
+		existing?: number;
 	};
 	inserted?: number;
+	/** Số dòng bỏ qua vì đã có trong danh sách / lặp lại trong file */
+	skipped_existing?: number;
 	cme_issued?: number;
 	cme_from?: number | null;
 	cme_to?: number | null;

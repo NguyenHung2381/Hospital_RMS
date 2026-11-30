@@ -1,5 +1,5 @@
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRSvg, BookOpenSvg, CalendarSvg, ClipboardCheckSvg, ClockSvg, DocPlusSvg, LayersSvg, UsersSvg } from '@/assets/icons';
 import { Badge, Button, Card, EmptyState, InlineLoading } from '@/shared/components';
@@ -368,11 +368,26 @@ function PendingGradingCard({ onCount }: { onCount?: (n: number) => void }) {
 	useRealtimeUpdate(['exam_attempt'], load);
 	const pg = useClientPaging(items);
 
-	const openAttempt = (id: string) =>
-		teachingApi
+	// Chỉ nhận phản hồi của lần mở gần nhất: bấm bài khác hoặc đóng hộp thoại khi bài
+	// trước còn đang tải thì phản hồi muộn không mở lại / đè lên
+	const openSeq = useRef(0);
+	const openAttempt = (id: string) => {
+		const seq = ++openSeq.current;
+		setAttempt(null);
+		return teachingApi
 			.getAttempt(id)
-			.then(setAttempt)
-			.catch((err) => notify.error(err instanceof Error ? err.message : 'Không mở được bài làm'));
+			.then((detail) => {
+				if (seq === openSeq.current) setAttempt(detail);
+			})
+			.catch((err) => {
+				if (seq === openSeq.current) notify.error(err instanceof Error ? err.message : 'Không mở được bài làm');
+			});
+	};
+	const closeAttempt = () => {
+		openSeq.current++;
+		setAttempt(null);
+		load();
+	};
 
 	if (!items.length && !attempt) return null;
 	return (
@@ -430,23 +445,18 @@ function PendingGradingCard({ onCount }: { onCount?: (n: number) => void }) {
 			</Card.Body>
 			<Modal
 				open={!!attempt}
-				onClose={() => {
-					setAttempt(null);
-					load();
-				}}
+				onClose={closeAttempt}
 				title='Chấm bài tự luận'
 				size='lg'
 			>
 				{attempt && (
 					<GradingPanel
+						key={attempt.id}
 						attempt={attempt}
 						gradeAnswer={teachingApi.gradeAnswer}
 						backLabel='← Đóng'
-						onBack={() => {
-							setAttempt(null);
-							load();
-						}}
-						onGraded={setAttempt}
+						onBack={closeAttempt}
+						onGraded={(updated) => setAttempt((prev) => (prev && prev.id === updated.id ? updated : prev))}
 					/>
 				)}
 			</Modal>

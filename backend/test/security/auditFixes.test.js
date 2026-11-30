@@ -47,7 +47,7 @@ const log = install(async (text, inputs) => {
 		return inputs.topic_id === 'T1' ? [{ id: 'M1', topic_id: 'T1' }] : [];
 	if (/SELECT q.question_type, q.points, a.status/.test(text))
 		return ANSWERS[inputs.question_id] ? [ANSWERS[inputs.question_id]] : [];
-	if (/UPDATE topics SET council_id = NULL WHERE id = @topic_id/.test(text))
+	if (/UPDATE topics SET council_id = NULL, session = NULL WHERE id = @topic_id/.test(text))
 		return inputs.council_id === 'HD1' ? [{}] : [];
 	if (
 		/FROM users u\s+LEFT JOIN departments d ON d.id = u.department_id\s+LEFT JOIN roles r/.test(
@@ -111,18 +111,20 @@ test('M3: gỡ đề tài khỏi hội đồng thì xóa ghế thay thế của 
 	);
 
 	n = log.length;
-	await assignment.unassignTopic('HD-KHAC', 'T1', 'A1'); // đề tài không thuộc hội đồng này
+	await assert.rejects(assignment.unassignTopic('HD-KHAC', 'T1', 'A1'), { statusCode: 409 }); // đề tài không thuộc hội đồng này
 	assert.ok(!since(n).some((t) => /DELETE FROM council_seat_substitutes/.test(t)));
 });
 
-test('M3: chuyển đề tài sang hội đồng khác thì xóa ghế thay thế của hội đồng cũ', async () => {
+// M3 (đổi): gán không còn âm thầm chuyển đề tài từ hội đồng khác sang (làm mất ghế
+// thay thế người kia vừa đặt) — chỉ gán đề tài chưa có hội đồng, còn lại 409.
+test('M3: không gán đè đề tài đang thuộc hội đồng khác', async () => {
 	const n = log.length;
-	await assignment.assignTopics('HD2', ['T1', 'T2'], 'A1');
+	await assert.rejects(assignment.assignTopics('HD2', ['T1', 'T2'], 'A1'), { statusCode: 409 });
 	const texts = since(n);
-	const del = texts.findIndex((t) => /DELETE FROM council_seat_substitutes/.test(t));
-	const upd = texts.findIndex((t) => /UPDATE topics SET council_id = @council_id/.test(t));
-	assert.ok(del >= 0 && upd > del, 'xóa ghế cũ trước khi gán hội đồng mới');
-	assert.match(texts[del], /council_id <> @council_id/);
+	const upd = texts.find((t) => /UPDATE topics SET council_id = @council_id/.test(t));
+	assert.match(upd, /council_id IS NULL OR council_id = @council_id/);
+	assert.ok(!texts.some((t) => /DELETE FROM council_seat_substitutes/.test(t)));
+	assert.ok(texts.includes('ROLLBACK'));
 });
 
 test('M3: ghế thay thế chỉ có hiệu lực khi đề tài đang thuộc hội đồng', () => {

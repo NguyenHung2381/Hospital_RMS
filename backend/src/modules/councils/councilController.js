@@ -11,7 +11,10 @@ const base = createCrudController(councilService);
 
 const autoAssign = asyncHandler(async (req, res) => {
 	const result = await councilAutoAssignService.autoAssign(req.body, req.user.id);
-	return success(res, result, `Đã tạo ${result.councils_created} hội đồng nháp`);
+	const failedNote = result.failed.length
+		? `; ${result.failed.length} hệ lỗi, chưa lưu — xem chi tiết`
+		: '';
+	return success(res, result, `Đã tạo ${result.councils_created} hội đồng nháp${failedNote}`);
 });
 
 const importExcel = asyncHandler(async (req, res) => {

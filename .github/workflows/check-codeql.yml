@@ -1,0 +1,98 @@
+# CodeQL: phân tích luồng dữ liệu (taint) xuyên file cho JS/TS + bảo mật workflow
+# GitHub Actions. Bổ sung cho Semgrep (check-sast.yml, so mẫu từng file): theo dữ liệu
+# từ req.query / req.body qua nhiều hàm tới câu SQL, đường dẫn file, HTML, lệnh hệ thống.
+# ci.yml gọi ở mọi PR / push / lịch tuần; chạy tay được ở Actions → "Kiểm tra · CodeQL".
+#
+# Kết quả: tab Security → Code scanning (repo public: miễn phí) + Summary của lần chạy.
+# Mặc định CHỈ BÁO (cảnh báo), không chặn — lần đầu cần xem và xử lý / đóng (Dismiss)
+# các phát hiện có sẵn. Xong thì đặt biến repo CODEQL_BLOCKING=true → phát hiện mức
+# high/critical (security-severity ≥ 7.0) làm CI đỏ.
+#
+# Lưu ý: nếu đã bật "Default setup" của CodeQL (Settings → Code security) thì phải TẮT
+# (chuyển sang Advanced) — GitHub từ chối kết quả từ workflow khi default setup đang bật.
+name: Kiểm tra · CodeQL
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # tải kết quả lên Code scanning
+      actions: read # CodeQL đọc thông tin lần chạy workflow
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: .github/codeql/codeql-config.yml
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+          output: ${{ runner.temp }}/codeql
+          # PR từ fork: token chỉ đọc → không tải lên, vẫn xét kết quả bên dưới
+          upload: ${{ github.event.pull_request.head.repo.fork && 'never' || 'always' }}
+      - name: Xét kết quả
+        # Summary lấy từ file SARIF của lần này. Quyết định chặn lấy từ API Code scanning
+        # (alert đang mở của đúng ref + ngôn ngữ) — phát hiện đã đóng (Dismiss: báo nhầm /
+        # chấp nhận rủi ro) trên GitHub không có trong SARIF nên phải hỏi API. PR từ fork
+        # không tải lên được → dùng SARIF, chỉ cảnh báo.
+        env:
+          LANGUAGE: ${{ matrix.language }}
+          BLOCKING: ${{ vars.CODEQL_BLOCKING }}
+          FORK: ${{ github.event.pull_request.head.repo.fork }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          sarif=("$RUNNER_TEMP"/codeql/*.sarif)
+          [ "${#sarif[@]}" -gt 0 ] || { echo "::error::CodeQL không ra file SARIF"; exit 1; }
+          # Mỗi phát hiện: luật, mức nghiêm trọng (security-severity của luật), vị trí. Bỏ phát hiện đã đóng (suppressions).
+          # shellcheck disable=SC2016
+          findings=$(jq -s '[.[].runs[] |
+              ([(.tool.driver.rules // [])[], (.tool.extensions // [])[].rules[]?]
+                | map({key: .id, value: ((.properties["security-severity"] // "0") | tonumber)}) | from_entries) as $sev |
+              (.results // [])[] | select((.suppressions // []) | length == 0) |
+              {rule: .ruleId, sev: ($sev[.ruleId] // 0), msg: .message.text,
+               file: .locations[0].physicalLocation.artifactLocation.uri, line: .locations[0].physicalLocation.region.startLine}]' "${sarif[@]}")
+          high=$(jq '[.[] | select(.sev >= 7)] | length' <<<"$findings")
+          {
+            echo "### CodeQL · $LANGUAGE"
+            echo "- Tổng: $(jq length <<<"$findings") · high/critical: **$high** · medium: $(jq '[.[] | select(.sev >= 4 and .sev < 7)] | length' <<<"$findings") · thấp/khác: $(jq '[.[] | select(.sev < 4)] | length' <<<"$findings")"
+            if [ "$(jq length <<<"$findings")" -gt 0 ]; then
+              echo ""
+              echo "| Mức | Luật | Vị trí |"
+              echo "|---|---|---|"
+              jq -r 'sort_by(-.sev) | .[:30][] | "| \(.sev) | `\(.rule)` | `\(.file):\(.line)` |"' <<<"$findings"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.[] | select(.sev >= 7) | "::warning file=\(.file),line=\(.line)::CodeQL \(.rule): \(.msg | gsub("\n"; " ") | .[:200])"' <<<"$findings"
+          [ "$high" -gt 0 ] || exit 0
+
+          open="$high"
+          if [ "$FORK" != true ]; then
+            open=$(gh api --paginate "repos/$GITHUB_REPOSITORY/code-scanning/alerts?ref=$GITHUB_REF&state=open&tool_name=CodeQL&per_page=100" \
+              --jq ".[] | select(.most_recent_instance.category == \"/language:$LANGUAGE\" and
+                (.rule.security_severity_level == \"high\" or .rule.security_severity_level == \"critical\")) | .number" | wc -l)
+            echo "Alert high/critical đang mở (đã trừ phát hiện được đóng trên GitHub): $open" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          [ "$open" -gt 0 ] || exit 0
+          if [ "$BLOCKING" = true ] && [ "$FORK" != true ]; then
+            echo "::error::CodeQL: $open alert high/critical đang mở — sửa, hoặc Dismiss ở Security → Code scanning nếu là báo nhầm"
+            exit 1
+          fi
+          echo "::warning::CodeQL: $open alert high/critical đang mở (chưa chặn — biến repo CODEQL_BLOCKING=true để chặn)"

@@ -46,12 +46,25 @@ export function LecturerFromStaffModal({ onClose, onDone }: { onClose: () => voi
 		setSaving(true);
 		try {
 			const res = await createLecturersFromStaff([...picked.keys()]);
+			const failed = res.failed ?? [];
 			const skippedNote = res.skipped.length
 				? ` · bỏ qua ${res.skipped.length}: ${res.skipped.map((s) => `${s.full_name ?? s.user_id} (${s.reason})`).join(', ')}`
 				: '';
-			showToast(res.created.length ? 'success' : 'error', `Đã thêm ${res.created.length} giảng viên${skippedNote}`);
+			const failedNote = failed.length
+				? ` · chưa thêm được ${failed.length} (lỗi hệ thống): ${failed.map((s) => s.full_name ?? s.user_id).join(', ')} — vẫn được chọn, bấm thêm để thử lại`
+				: '';
+			showToast(
+				res.created.length && !failed.length ? 'success' : 'error',
+				`Đã thêm ${res.created.length} giảng viên${skippedNote}${failedNote}`,
+			);
 			onDone();
-			onClose();
+			if (!failed.length) {
+				onClose();
+				return;
+			}
+			// Giữ hộp thoại, chỉ còn chọn những người lỗi — bấm lại là thử đúng những người đó
+			const failedIds = new Set(failed.map((f) => f.user_id));
+			setPicked((prev) => new Map([...prev].filter(([id]) => failedIds.has(id))));
 		} catch (err) {
 			showToast('error', err instanceof Error ? err.message : 'Thêm giảng viên thất bại');
 		} finally {

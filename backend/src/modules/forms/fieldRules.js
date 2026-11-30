@@ -265,6 +265,9 @@ const validateValues = (
 				: {};
 		custom = {};
 		for (const f of resolved.custom) {
+			// Sửa từng phần: trường tùy chỉnh không gửi thì không kiểm và không ghi — trước đây bị
+			// chuẩn hóa thành rỗng rồi gộp đè (jsonb ||) lên giá trị người khác vừa lưu
+			if (mode === 'update' && src[f.key] === undefined) continue;
 			const err = checkValue(f, src[f.key]);
 			if (err) errors[f.key] = err;
 			else custom[f.key] = normalizeValue(f, src[f.key]);

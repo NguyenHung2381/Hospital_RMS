@@ -7,6 +7,8 @@ const {
 	nowSql,
 } = require('../../../config/db');
 const { genCourseEnrollmentId } = require('../../../utils/idGenerator');
+// Gọi db.lockResource lúc chạy để test thay được
+const db = require('../../../config/db');
 const { constraintName } = require('../../../utils/dbErrors');
 const { broadcast } = require('../../events/eventService');
 const mailService = require('../../notifications/mailService');
@@ -181,6 +183,9 @@ const registerTrainee = async (
 		);
 	// Kiểm tra trùng nằm trong câu INSERT (… WHERE NOT EXISTS); 2 request cùng lúc thì
 	// UNIQUE uq_enroll_course_trainee_program chặn.
+	// Chép bài học + điền mặc định thực hành chạy trong CÙNG giao dịch với INSERT: trước đây
+	// chạy sau khi commit ⇒ bước sau lỗi thì API báo thất bại mà lượt ghi danh vẫn còn (thiếu
+	// bài học), thử lại thì bị 409 "đã ghi danh".
 	const id = await withTransaction(async (tx) => {
 		const newId = await genCourseEnrollmentId(tx);
 		const ins = await tx
@@ -197,14 +202,14 @@ const registerTrainee = async (
       WHERE NOT EXISTS (SELECT 1 FROM course_enrollments WHERE trainee_id = @trainee_id AND course_id = @course_id
                         AND COALESCE(program_id, '') = COALESCE(@program_id, ''))`);
 		if (!ins.rowsAffected[0]) throw duplicate();
+		if (programId) {
+			await enrollmentProgramService.syncLessons(newId, { tx });
+			await enrollmentProgramService.fillPracticeDefaults(newId, { tx });
+		}
 		return newId;
 	}).catch((err) => {
 		throw constraintName(err) === 'uq_enroll_course_trainee_program' ? duplicate() : err;
 	});
-	if (programId) {
-		await enrollmentProgramService.syncLessons(id);
-		await enrollmentProgramService.fillPracticeDefaults(id);
-	}
 	broadcast('update', { entity: 'course_enrollment' });
 	return { id };
 };
@@ -229,6 +234,17 @@ const listStaffCandidates = async () => {
 	return result.recordset;
 };
 
+// Hồ sơ học viên tạo từ nhân viên này (mới nhất), không có ⇒ undefined. conn: pool hoặc tx.
+const findStaffTrainee = async (conn, userId) =>
+	(
+		await conn
+			.request()
+			.input('uid', sql.VarChar(20), userId)
+			.query(
+				'SELECT id FROM trainees WHERE staff_user_id = @uid ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
+			)
+	).recordset[0]?.id;
+
 // Ghi danh 1 nhân viên nội viện: dùng lại hồ sơ học viên tạo từ nhân viên này nếu
 // có, chưa có thì tự tạo từ thông tin users (is_employee = true, staff_user_id = nhân
 // viên). Hồ sơ KHÔNG gắn user_id vào tài khoản nhân viên (tài khoản học viên cấp
@@ -249,13 +265,7 @@ const registerStaff = async (
 	}
 
 	const pool = await getPool();
-	const linked = await pool
-		.request()
-		.input('uid', sql.VarChar(20), userId)
-		.query(
-			'SELECT id FROM trainees WHERE staff_user_id = @uid ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
-		);
-	let traineeId = linked.recordset[0]?.id;
+	let traineeId = await findStaffTrainee(pool, userId);
 
 	if (!traineeId) {
 		const userRes = await pool
@@ -270,22 +280,39 @@ const registerStaff = async (
 		}
 		// require muộn — traineeService kéo theo topicMemberService/personService, tránh vòng require.
 		const traineeService = require('../trainees/traineeService');
-		const trainee = await traineeService.create(
-			{
-				full_name: user.full_name,
-				email: user.email,
-				department_id: user.department_id,
-				is_employee: true,
-			},
-			actorId,
-		);
-		traineeId = trainee.id;
-		await pool
-			.request()
-			.input('tid', sql.VarChar(20), traineeId)
-			.input('uid', sql.VarChar(20), userId).query(`
-        UPDATE trainees SET staff_user_id = @uid WHERE id = @tid
-      `);
+		// Tạo hồ sơ + gắn staff_user_id trong CÙNG giao dịch (onWrite): trước đây gắn ở bước
+		// riêng ⇒ bước gắn lỗi thì còn hồ sơ không gắn ai, thử lại tạo thêm hồ sơ trùng.
+		// Khoá theo nhân viên: 2 lượt ghi danh cùng lúc (bấm 2 lần, 2 khóa) — lượt sau chờ lượt
+		// trước commit, thấy hồ sơ đã gắn ⇒ bỏ hồ sơ vừa tạo (rollback), dùng hồ sơ có sẵn.
+		try {
+			const trainee = await traineeService.create(
+				{
+					full_name: user.full_name,
+					email: user.email,
+					department_id: user.department_id,
+					is_employee: true,
+				},
+				actorId,
+				{
+					fetch: false,
+					onWrite: async (tx, newId) => {
+						if (!(await db.lockResource(tx, `staff_trainee:${userId}`, 15000)))
+							throw httpError(503, 'Hệ thống đang bận, vui lòng thử lại.');
+						const existing = await findStaffTrainee(tx, userId);
+						if (existing) throw Object.assign(new Error('linked'), { linkedTraineeId: existing });
+						await tx
+							.request()
+							.input('tid', sql.VarChar(20), newId)
+							.input('uid', sql.VarChar(20), userId)
+							.query('UPDATE trainees SET staff_user_id = @uid WHERE id = @tid');
+					},
+				},
+			);
+			traineeId = trainee.id;
+		} catch (err) {
+			if (!err?.linkedTraineeId) throw err;
+			traineeId = err.linkedTraineeId;
+		}
 	}
 
 	return registerTrainee(courseId, traineeId, actorId, { bypassWindow, programId });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ClipboardCheckSvg, PlusSvg as IcPlus } from '@/assets/icons';
 import { examApi } from '../../exam/api/examApi';
@@ -65,23 +65,52 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 	const openBuilder = (paper: ExamPaper | null) =>
 		navigate(`/admin/courses/${courseId}/exams/${paper ? `${paper.id}/edit` : 'new'}${programQs}`);
 
+	// Mỗi lần mở danh sách bài làm / bài chấm (hoặc quay lại) tăng số lượt; phản hồi về
+	// muộn của lượt cũ bị bỏ, để mạng chậm không đưa bài của học viên/đề trước lên màn
+	const reqSeq = useRef(0);
+	const [subLoading, setSubLoading] = useState(false);
+	const [subError, setSubError] = useState('');
+
 	const openAttempts = async (paper: ExamPaper) => {
+		const seq = ++reqSeq.current;
 		setSelectedPaperId(paper.id);
+		setAttempts([]);
+		setGradingAttempt(null);
+		setSubError('');
+		setSubLoading(true);
 		setView('attempts');
 		try {
-			setAttempts(await examApi.listAttempts(paper.id));
+			const rows = await examApi.listAttempts(paper.id);
+			if (seq === reqSeq.current) setAttempts(rows);
 		} catch {
-			setError('Không thể tải danh sách bài làm');
+			if (seq === reqSeq.current) setSubError('Không thể tải danh sách bài làm');
+		} finally {
+			if (seq === reqSeq.current) setSubLoading(false);
 		}
 	};
 
 	const openGrading = async (attemptId: string) => {
+		const seq = ++reqSeq.current;
+		setGradingAttempt(null);
+		setSubError('');
+		setSubLoading(true);
 		setView('grading');
 		try {
-			setGradingAttempt(await examApi.getAttempt(attemptId));
+			const detail = await examApi.getAttempt(attemptId);
+			if (seq === reqSeq.current) setGradingAttempt(detail);
 		} catch {
-			setError('Không thể tải bài làm');
+			if (seq === reqSeq.current) setSubError('Không thể tải bài làm');
+		} finally {
+			if (seq === reqSeq.current) setSubLoading(false);
 		}
+	};
+
+	const backTo = (next: View) => {
+		reqSeq.current++;
+		setSubLoading(false);
+		setSubError('');
+		if (next === 'attempts') setGradingAttempt(null);
+		setView(next);
 	};
 
 	if (view === 'attempts' && selectedPaperId) {
@@ -89,12 +118,16 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 			<div>
 				<button type='button'
 					className={styles.btnGhost}
-					onClick={() => setView('list')}
+					onClick={() => backTo('list')}
 					style={{ marginBottom: 12 }}
 				>
 					← Quay lại danh sách đề thi
 				</button>
-				{attempts.length === 0 ? (
+				{subError ? (
+					<div className={styles.errorBanner}>{subError}</div>
+				) : subLoading ? (
+					<div className={styles.subEmpty}>Đang tải...</div>
+				) : attempts.length === 0 ? (
 					<div className={styles.subEmpty}>Chưa có học viên nào làm bài thi này.</div>
 				) : (
 					<div className={styles.subList}>
@@ -133,12 +166,33 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 
 	const shownPapers = programId ? papers.filter((p) => !p.program_id || p.program_id === programId) : papers;
 
-	if (view === 'grading' && gradingAttempt) {
+	if (view === 'grading') {
+		if (!gradingAttempt) {
+			return (
+				<div>
+					<button type='button'
+						className={styles.btnGhost}
+						onClick={() => backTo('attempts')}
+						style={{ marginBottom: 12 }}
+					>
+						← Quay lại danh sách bài làm
+					</button>
+					{subError ? (
+						<div className={styles.errorBanner}>{subError}</div>
+					) : (
+						<div className={styles.subEmpty}>Đang tải bài làm...</div>
+					)}
+				</div>
+			);
+		}
 		return (
 			<GradingPanel
+				// key: đổi bài thì dựng lại panel, ô điểm không mang giá trị của bài trước
+				key={gradingAttempt.id}
 				attempt={gradingAttempt}
-				onBack={() => setView('attempts')}
-				onGraded={(updated) => setGradingAttempt(updated)}
+				onBack={() => backTo('attempts')}
+				// Lưu điểm xong mà người chấm đã chuyển bài khác thì không đè lên bài đang mở
+				onGraded={(updated) => setGradingAttempt((prev) => (prev && prev.id === updated.id ? updated : prev))}
 			/>
 		);
 	}

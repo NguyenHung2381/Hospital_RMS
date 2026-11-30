@@ -25,15 +25,25 @@ trainingFileService.saveUploadedFile = async (entity, entityId, file, actorId) =
 	return { id: `TF_NEW${saved.length}` };
 };
 const softDeleted = [];
-trainingFileService.softDelete = async (id, actorId) => softDeleted.push([id, actorId]);
+trainingFileService.softDelete = async (id, actorId) => {
+	softDeleted.push([id, actorId]);
+	return null;
+};
 const traineeService = require('../../src/modules/training/trainees/traineeService');
 const added = [];
 const removed = [];
-traineeService.addDocument = async (traineeId, file, actorId, opts) => {
+traineeService.addDocument = async (traineeId, file, actorId, { tx, ...opts }) => {
+	assert.ok(tx, 'giấy tờ ghi trong transaction của lượt nộp');
 	added.push({ traineeId, name: file.originalname, actorId, ...opts });
 	return { id: `HS_NEW${added.length}`, file_id: `TF_DOC${added.length}` };
 };
-traineeService.removeDocument = async (id, actorId) => removed.push([id, actorId]);
+// Thay file ngoại viện: xóa dòng cũ trong transaction của lượt nộp, chỉ khi còn 'pending'
+traineeService.removeDocumentTx = async (tx, id, actorId, opts) => {
+	assert.ok(tx);
+	assert.deepEqual(opts, { onlyPending: true });
+	removed.push([id, actorId]);
+	return { removed: true, fileUrl: null };
+};
 
 const svc = require('../../src/modules/training/registration/registrationFileService');
 

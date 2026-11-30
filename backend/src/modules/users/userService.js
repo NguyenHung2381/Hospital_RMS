@@ -536,9 +536,13 @@ const searchForMember = async ({ q, department_id, limit = 10 }) => {
 // Bắt buộc có họ tên (tên đăng nhập sinh từ họ tên).
 // Mật khẩu tạm ngẫu nhiên, bắt đổi ở lần đăng nhập đầu.
 // Caller tự kiểm tra quyền users:create. Trả { id, username, temporary_password }.
+// opts.inTransaction(tx, userId): ghi thêm dữ liệu của người mới trong CÙNG giao dịch tạo tài
+// khoản (vd. nhập CME ghi các hoạt động của người đó) — hàm ném lỗi thì tài khoản cũng không
+// được tạo. Giá trị trả về nằm ở `extra`.
 const createStaffAccount = async (
 	{ full_name, staff_number, department_id, department_code },
 	actorId,
+	{ inTransaction = undefined } = {},
 ) => {
 	full_name = String(full_name || '').trim();
 	if (!full_name) throw httpError(400, 'Vui lòng nhập họ và tên');
@@ -551,7 +555,7 @@ const createStaffAccount = async (
 	const pool = await getPool();
 	const roleId = await requireRoleId(ROLE.MEMBER);
 
-	const { userId, username, tempPassword } = await withTransaction(async (tx) => {
+	const { userId, username, tempPassword, extra } = await withTransaction(async (tx) => {
 		await withActor(tx, actorId);
 		const userId = await genUserIdInTx(tx, department_code || '');
 		if (!userId) throw new Error('Không sinh được mã nhân viên mới');
@@ -576,13 +580,14 @@ const createStaffAccount = async (
         VALUES (@uid, @username, @password, @full_name, @staff_number, @department_id, @role_id, @actor_id,
                 'true', ${utcNowSql})
       `);
-		return { userId, username, tempPassword };
+		const extra = inTransaction ? await inTransaction(tx, userId) : undefined;
+		return { userId, username, tempPassword, extra };
 	}, pool);
 
 	await personService.syncPerson('users', userId, { actorId });
 	invalidateStatsCache();
 	broadcast('update', { entity: 'user' });
-	return { id: userId, username, temporary_password: tempPassword };
+	return { id: userId, username, temporary_password: tempPassword, extra };
 };
 
 module.exports = {

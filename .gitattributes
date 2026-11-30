@@ -1,2 +1,4 @@
 # Script shell chạy trong container Linux — luôn giữ LF
 *.sh text eol=lf
+# Hook git chạy bằng sh (cả Git for Windows) — luôn giữ LF
+.githooks/* text eol=lf

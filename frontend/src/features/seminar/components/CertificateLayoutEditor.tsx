@@ -236,11 +236,21 @@ export function CertificateLayoutEditor({
 		}
 		setBusy('save');
 		try {
-			apply(await saveCertificateLayout(seminarId, slotEdits, textEdits));
+			apply(await saveCertificateLayout(seminarId, slotEdits, textEdits, layout?.rev ?? 0));
 			showToast('success', 'Đã lưu mẫu');
 			onSaved();
 		} catch (e) {
-			showToast('error', errMsg(e, 'Lưu thất bại'));
+			// Người khác vừa lưu mẫu (máy chủ từ chối để không ghi đè) ⇒ hỏi tải bản mới
+			const fresh = await getCertificateLayout(seminarId).catch(() => null);
+			if (fresh && layout && fresh.rev !== layout.rev) {
+				const reload = await confirmDialog({
+					title: 'Mẫu vừa được người khác lưu',
+					message: 'Tải bản mới nhất? Các chỉnh sửa chưa lưu trên màn này sẽ bị bỏ.',
+					confirmLabel: 'Tải bản mới',
+					tone: 'danger',
+				});
+				if (reload) apply(fresh);
+			} else showToast('error', errMsg(e, 'Lưu thất bại'));
 		} finally {
 			setBusy(null);
 		}

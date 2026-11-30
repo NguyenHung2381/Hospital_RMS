@@ -376,6 +376,8 @@ export interface CertificateText {
 export const missingChars = (text: string, charset: string | null) =>
 	charset == null ? [] : [...new Set([...text.normalize('NFC')])].filter((c) => c.trim() && !charset.includes(c));
 export interface CertificateLayout {
+	/** Phiên bản mẫu lúc tải — gửi lại khi lưu; người khác vừa lưu thì máy chủ trả 409 */
+	rev: number;
 	page: { width: number; height: number };
 	/** Mẫu chữ nét vẽ: ô / dòng sửa xoá chữ cũ đúng vùng của nó */
 	vector: boolean;
@@ -400,7 +402,13 @@ export const saveCertificateLayout = (
 	seminarId: string,
 	slots: Record<string, CertificateSlotEdit>,
 	texts: Record<string, CertificateTextEdit>,
-) => apiClient.put<CertificateLayout>(`/seminars/${seg(seminarId)}/certificate-template/layout`, { slots, texts });
+	rev: number,
+) =>
+	apiClient.put<CertificateLayout>(`/seminars/${seg(seminarId)}/certificate-template/layout`, {
+		slots,
+		texts,
+		rev,
+	});
 
 export const resetCertificateLayout = (seminarId: string) =>
 	apiClient.post<CertificateLayout>(`/seminars/${seg(seminarId)}/certificate-template/layout/reset`, {});

@@ -7,6 +7,7 @@ import type {
 	DevicePeopleList,
 	DevicePinList,
 	DevicePunch,
+	PinRelinkResult,
 	DeviceStatus,
 	PunchFilter,
 	Timesheet,
@@ -77,6 +78,12 @@ export const attendanceDeviceApi = {
 			`/attendance-devices/${id}/pins/link`,
 			{ links, delete_old: deleteOld },
 		),
+
+	/** Đổi học viên của mã đã ghép (ghép nhầm người) — chuyển vân tay + lượt chấm sang người đúng */
+	relinkPin: (id: number, pin: string, traineeId: string) =>
+		apiClient.put<PinRelinkResult>(`/attendance-devices/${id}/pins/${encodeURIComponent(pin)}`, {
+			trainee_id: traineeId,
+		}),
 
 	unlinkPin: (id: number, pin: string) =>
 		apiClient.delete<null>(`/attendance-devices/${id}/pins/${encodeURIComponent(pin)}`),

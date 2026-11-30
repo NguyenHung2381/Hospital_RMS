@@ -10,7 +10,7 @@ import {
 	PlusSvg,
 	XSvg,
 } from '@/assets/icons';
-import { deleteDeadline, getDeadlines, upsertDeadline } from '../api/roundApi';
+import { deleteDeadline, getDeadlines, nextDeadlinePhase, upsertDeadline } from '../api/roundApi';
 import type {
 	DeadlineType,
 	RoundDeadline,
@@ -294,20 +294,42 @@ export function DeadlineManager({
 	const [editRow, setEditRow] = useState<DeadlineRowState | null>(null);
 	const [saving, setSaving] = useState(false);
 	const [err, setErr] = useState('');
+	// Chưa tải được danh sách mốc: không cho thêm / sửa — danh sách rỗng giả sẽ cấp "Lần 1"
+	// trùng mốc đã có trên máy chủ
+	const [loadFailed, setLoadFailed] = useState(false);
+	const [reloadKey, setReloadKey] = useState(0);
 
 	useEffect(() => {
 		if (!roundId) return;
+		let alive = true;
 		getDeadlines(roundId)
-			.then(setDeadlines)
-			.catch(() => setErr('Không thể tải hạn nộp'))
-			.finally(() => setIsLoading(false));
-	}, [roundId]);
+			.then((list) => {
+				if (!alive) return;
+				setDeadlines(list);
+				setLoadFailed(false);
+			})
+			.catch(() => {
+				if (!alive) return;
+				setLoadFailed(true);
+				setErr('Không thể tải danh sách mốc thời gian');
+			})
+			.finally(() => alive && setIsLoading(false));
+		return () => {
+			alive = false;
+		};
+	}, [roundId, reloadKey]);
+	const reload = () => {
+		setErr('');
+		setIsLoading(true);
+		setNewRow(null);
+		setEditPhase(null);
+		setEditRow(null);
+		setReloadKey((k) => k + 1);
+	};
 
-	const nextPhase = deadlines.length
-		? Math.max(...deadlines.map((d) => d.phase)) + 1
-		: 1;
+	const nextPhase = nextDeadlinePhase(deadlines);
 
-	const handleSave = async (phase: number, row: DeadlineRowState) => {
+	const handleSave = async (phase: number, row: DeadlineRowState, mode: 'create' | 'update') => {
 		if (!row.name.trim() || !row.date) {
 			setErr('Vui lòng nhập đủ tên và ngày kết thúc');
 			return;
@@ -353,6 +375,7 @@ export function DeadlineManager({
 		setErr('');
 		try {
 			const saved = await upsertDeadline(roundId, phase, {
+				mode,
 				name: row.name,
 				start_date: row.start_date || null,
 				deadline_date: row.date,
@@ -373,6 +396,11 @@ export function DeadlineManager({
 			notify.success('Đã lưu mốc thời gian');
 		} catch (e) {
 			setErr(e instanceof Error ? e.message : 'Lưu thất bại');
+			// Lỗi có thể do danh sách trên màn hình đã cũ (người khác vừa thêm / xóa mốc — máy chủ
+			// trả 409 / 404): tải lại ngầm, giữ nguyên form đang nhập; lần bấm lưu sau dùng số mốc mới
+			getDeadlines(roundId)
+				.then(setDeadlines)
+				.catch(() => {});
 		} finally {
 			setSaving(false);
 		}
@@ -415,6 +443,22 @@ export function DeadlineManager({
 
 	if (isLoading) return <InlineLoading label='Đang tải…' />;
 
+	if (loadFailed)
+		return (
+			<div className={styles.managerContainer}>
+				<div className={styles.errorMessage}>{err || 'Không thể tải danh sách mốc thời gian'}</div>
+				<div className={styles.addPhaseContainer}>
+					<button
+						type='button'
+						className={styles.addPhaseBtn}
+						onClick={reload}
+					>
+						Tải lại
+					</button>
+				</div>
+			</div>
+		);
+
 	return (
 		<div className={styles.managerContainer}>
 			{err && <div className={styles.errorMessage}>{err}</div>}
@@ -450,7 +494,7 @@ export function DeadlineManager({
 									}}
 									label='Cập nhật mốc thời gian'
 									saving={saving}
-									onSave={handleSave}
+									onSave={(p, r) => handleSave(p, r, 'update')}
 									roundStart={roundStart}
 									roundEnd={roundEnd}
 								/>
@@ -521,7 +565,7 @@ export function DeadlineManager({
 				})}
 			</div>
 
-			{newRow ? (
+			{newRow && nextPhase != null ? (
 				<div className={styles.timelineItem}>
 					<div
 						className={styles.timelineNode}
@@ -543,13 +587,13 @@ export function DeadlineManager({
 						}}
 						label='Thêm mốc thời gian mới'
 						saving={saving}
-						onSave={handleSave}
+						onSave={(p, r) => handleSave(p, r, 'create')}
 						roundStart={roundStart}
 						roundEnd={roundEnd}
 					/>
 				</div>
 			) : (
-				nextPhase <= 9 && (
+				nextPhase != null && (
 					<div className={styles.addPhaseContainer}>
 						<button
 							type='button'

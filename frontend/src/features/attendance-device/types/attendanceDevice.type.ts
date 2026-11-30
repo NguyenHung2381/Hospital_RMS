@@ -180,6 +180,23 @@ export interface DevicePin {
 	fingers_copied: number;
 }
 
+/** Kết quả đổi học viên của mã đã ghép */
+export interface PinRelinkResult {
+	previous_trainee_name: string | null;
+	trainee_name: string;
+	/** Số ngón vân tay chuyển sang học viên mới (ngón họ đã có thì giữ của họ) */
+	moved_fingers: number;
+	/** Số máy xoá rồi nạp lại học viên cũ (đang giữ ngón của người mới trên mã người cũ) */
+	reloading_devices: number;
+	/** Số lượt chấm của mã chuyển khỏi học viên cũ (đang ghép lại cho người mới) */
+	punches: number;
+	/** Điểm danh buổi học của học viên cũ đã bỏ / giữ vì khóa đã chốt điểm */
+	attendance_removed: number;
+	attendance_locked: number;
+	/** Điểm danh hội nghị của học viên cũ đã bỏ */
+	seminar_reset: number;
+}
+
 export interface DevicePinList {
 	device_status: DeviceStatus;
 	/** Máy đào tạo + bật đồng bộ vân tay ⇒ ghép thì chép vân tay */

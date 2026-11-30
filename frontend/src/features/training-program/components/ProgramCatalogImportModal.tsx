@@ -1,18 +1,26 @@
 import { FormField } from '@/shared/components/Input/FormField';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { CheckSvg, InfoSvg, UploadSvg } from '@/assets/icons';
 import { FileDropzone, Modal } from '@/shared/components';
 import { InlineLoading } from '@/shared/components/Loading';
-import { importProgramCatalog, type CatalogImportResult } from '../api/trainingProgramApi';
+import {
+	importProgramCatalog,
+	type CatalogImportResult,
+	type CatalogImportStatus,
+} from '../api/trainingProgramApi';
 import styles from '../pages/TrainingPrograms.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 
-const StatusTag = ({ status }: { status: 'new' | 'update' }) => (
-	<span
-		className={styles.badge}
-		style={status === 'new' ? { background: 'var(--tone-green-bg)', color: 'var(--tone-green-fg)' } : undefined}
-	>
-		{status === 'new' ? 'Mới' : 'Cập nhật'}
+const STATUS_TAG: Record<CatalogImportStatus, { label: string; style?: CSSProperties }> = {
+	new: { label: 'Mới', style: { background: 'var(--tone-green-bg)', color: 'var(--tone-green-fg)' } },
+	update: { label: 'Cập nhật' },
+	// Không ghi dòng này — lý do nằm trong danh sách cảnh báo
+	skipped: { label: 'Bỏ qua', style: { background: 'var(--tone-red-bg)', color: 'var(--tone-red-fg)' } },
+};
+
+const StatusTag = ({ status }: { status: CatalogImportStatus }) => (
+	<span className={styles.badge} style={STATUS_TAG[status].style}>
+		{STATUS_TAG[status].label}
 	</span>
 );
 
@@ -122,8 +130,10 @@ export function ProgramCatalogImportModal({ onClose, onImported }: { onClose: ()
 							>
 								<CheckSvg />
 								<span>
-									<b>{s.programs_total}</b> chương trình ({s.programs_new} mới) · <b>{s.lessons_total}</b> vòng
-									thực hành ({s.lessons_new} mới) · {warnings.length} cảnh báo.
+									<b>{s.programs_total}</b> chương trình ({s.programs_new} mới
+									{s.programs_skipped > 0 && `, ${s.programs_skipped} bỏ qua`}) · <b>{s.lessons_total}</b> vòng thực
+									hành ({s.lessons_new} mới{s.lessons_skipped > 0 && `, ${s.lessons_skipped} bỏ qua`}) ·{' '}
+									{warnings.length} cảnh báo.
 								</span>
 							</div>
 							{warnings.length > 0 && (

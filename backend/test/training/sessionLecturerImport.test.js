@@ -4,6 +4,7 @@ const {
 	parseWorkbook,
 	buildPreview,
 	parseTimeText,
+	parseTimeCell,
 	parseKind,
 } = require('../../src/modules/training/courses/sessionLecturerImportService');
 const {
@@ -31,6 +32,52 @@ test('parseTimeText: khoảng ngày, 1 ngày, kèm giờ, chữ mẫu, sai', () 
 	assert.ok(parseTimeText('Từ ngày 05/12/2026 đến ngày 27/11/2026').error);
 	assert.ok(parseTimeText('31/02/2026').error);
 	assert.ok(parseTimeText('tuần 3').error);
+	// Chữ không có ngày không được coi như ô trống (sẽ áp cho MỌI buổi của phần đó)
+	assert.ok(parseTimeText('sáng thứ hai').error);
+	assert.ok(parseTimeText('Từ ngày… đến ngày… (chiều)').error);
+	assert.deepEqual(parseTimeText('Từ ngày đến ngày'), {});
+});
+
+test('parseTimeCell: ô ngày–giờ của Excel giữ giờ bắt đầu', () => {
+	const at = (iso, numFmt) => parseTimeCell({ value: new Date(iso), numFmt }, '');
+	assert.deepEqual(at('2026-11-25T07:30:00Z'), {
+		from: '2026-11-25',
+		to: '2026-11-25',
+		start: '07:30',
+	});
+	// Số thực của Excel lệch vài ms ⇒ làm tròn phút
+	assert.equal(at('2026-11-25T13:29:59.997Z').start, '13:30');
+	assert.equal(at('2026-11-25T00:00:00Z', 'dd/mm/yyyy').start, null);
+	assert.equal(at('2026-11-25T00:00:00Z', 'dd/mm/yyyy hh:mm').start, '00:00');
+	assert.equal(at('2026-11-25T00:00:00Z', '"Thứ" dddd dd/mm/yyyy').start, null);
+	// Ô công thức: lấy kết quả
+	assert.equal(
+		parseTimeCell({ value: { formula: 'A1', result: new Date('2026-11-25T07:30:00Z') } }, '').start,
+		'07:30',
+	);
+});
+
+test('mã bài và tên bài phải cùng 1 bài; mã sai không tự tìm theo tên', () => {
+	const { items, warnings } = buildPreview(
+		[
+			row(4, { code: 'DTLT_23_01', title: 'Bài hai', main: 'Phạm Hồng Thái' }),
+			row(5, { code: 'DTLT_99', title: 'Bài một', main: 'Phạm Hồng Thái' }),
+			row(6, { code: 'DTLT_23_01', title: 'bài  MỘT', main: 'Phạm Hồng Thái' }),
+			row(7, { code: '', title: 'Bài hai', main: 'Phạm Hồng Thái' }),
+		],
+		LOOKUPS(),
+	);
+	assert.deepEqual(
+		items.map((i) => [i.row, i.status]),
+		[
+			[4, 'skipped'],
+			[5, 'skipped'],
+			[6, 'unchanged'],
+			[7, 'update'],
+		],
+	);
+	assert.match(warnings[0], /mã bài "DTLT_23_01" là bài "Bài một", khác tên "Bài hai"/);
+	assert.match(warnings[1], /mã bài "DTLT_99" không thuộc khóa/);
 });
 
 test('parseKind: LT / TH', () => {

@@ -252,6 +252,22 @@ for (const dir of ['backend', 'frontend']) {
 }
 for (const f of readdirSync(ROOT).filter((f) => /^docker-compose.*\.ya?ml$/.test(f))) checkCompose(join(ROOT, f));
 
+// Image công cụ CI (.github/ci-tools/Dockerfile): chạy với repo mount vào → bắt buộc
+// ghim digest; workflow đọc theo tên stage → bắt buộc `AS <tên>`, không trùng tên.
+const toolsFile = join(ROOT, '.github', 'ci-tools', 'Dockerfile');
+if (existsSync(toolsFile)) {
+  checkDockerfile(toolsFile);
+  const names = new Set();
+  for (const line of readFileSync(toolsFile, 'utf8').split(/\r?\n/)) {
+    if (!/^\s*FROM\s/i.test(line)) continue;
+    const m = line.match(/^\s*FROM\s+(\S+)\s+AS\s+([a-z0-9_-]+)\s*$/i);
+    if (!m) error(rel(toolsFile), `"${line.trim()}" phải có dạng FROM <image:tag@sha256:…> AS <tên>`);
+    else if (!/@sha256:[0-9a-f]{64}$/.test(m[1])) error(rel(toolsFile), `${m[2]}: "${m[1]}" chưa ghim @sha256 digest`);
+    else if (names.has(m[2])) error(rel(toolsFile), `tên "${m[2]}" bị trùng`);
+    if (m) names.add(m[2]);
+  }
+}
+
 if (existsSync(wfDir)) for (const f of readdirSync(wfDir).filter((f) => /\.ya?ml$/.test(f))) checkWorkflow(join(wfDir, f));
 checkNodeRuntime();
 

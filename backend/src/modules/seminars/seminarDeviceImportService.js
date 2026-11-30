@@ -22,6 +22,7 @@ const attendanceMethods = require('../../utils/attendanceMethods');
 const { getDeviceSettings } = require('../attendanceDevices/deviceSettings');
 const { staffNumberFromPin } = require('../attendanceDevices/seminarPunchMatcher');
 const devicePeople = require('../attendanceDevices/devicePeopleService');
+const { norm } = require('../../utils/vietnameseText');
 const seminarParticipantService = require('./seminarParticipantService');
 
 const MAX_WINDOW_DAYS = 31;
@@ -139,13 +140,27 @@ const parseIds = (v) => {
  */
 const classify = (groups, staffBySn, participants) => {
 	const byUser = new Map(participants.filter((p) => p.user_id).map((p) => [p.user_id, p]));
-	const bySn = new Map(
-		participants.filter((p) => p.staff_number != null).map((p) => [Number(p.staff_number), p]),
-	);
+	// Dòng CHƯA gắn tài khoản (nhập Excel / thêm tay) theo mã NV ghi trên dòng. Dòng đã gắn tài
+	// khoản khác thì không bao giờ khớp theo mã: mã NV có thể đã đổi chủ.
+	/** @type {Map<number, any[]>} */
+	const unlinkedBySn = new Map();
+	for (const p of participants)
+		if (!p.user_id && p.staff_number != null) {
+			const k = Number(p.staff_number);
+			unlinkedBySn.set(k, [...(unlinkedBySn.get(k) ?? []), p]);
+		}
+	// Chỉ nhận dòng chưa gắn tài khoản khi họ tên khớp cán bộ (bỏ dấu / hoa thường) — tránh ghi
+	// lượt chấm của A vào hồ sơ cũ của B đang mang cùng mã.
+	const unlinkedFor = (user, sn) => {
+		const same = (unlinkedBySn.get(sn) ?? []).filter(
+			(p) => norm(p.full_name) === norm(user.full_name),
+		);
+		return same.length === 1 ? same[0] : null;
+	};
 	return groups.map((g) => {
 		const sn = staffNumberFromPin(g.pin);
 		const user = sn != null ? (staffBySn.get(sn) ?? null) : null;
-		const participant = (user && byUser.get(user.id)) || (sn != null && bySn.get(sn)) || null;
+		const participant = user ? (byUser.get(user.id) ?? unlinkedFor(user, sn)) : null;
 		const base = {
 			pin: g.pin,
 			first_at: g.first_at,
@@ -285,7 +300,11 @@ const importFromDevice = async (input, actorId) => {
 		actorId,
 	);
 
-	// Người vừa thêm + người đã có: điểm danh bằng vân tay, gắn lượt chấm vào hội nghị
+	// Người vừa thêm + người đã có: gắn lượt chấm vào hội nghị, rồi điểm danh bằng vân tay.
+	// Gắn TRƯỚC: câu UPDATE ... seminar_id IS NULL khoá dòng, nên khi hai hội nghị (khoảng giờ
+	// giao nhau) cùng nhập một lượt chấm thì chỉ một bên giành được. Điểm danh chỉ theo lượt
+	// đang thuộc CHÍNH người này ở hội nghị này (kể cả lượt đã gắn ở lần nhập trước) — bên
+	// không giành được lượt nào thì không ghi có mặt.
 	const participants = await loadParticipants(pool, seminar.id);
 	const pidByUser = new Map(participants.filter((p) => p.user_id).map((p) => [p.user_id, p.id]));
 	let checkedIn = 0;
@@ -294,17 +313,6 @@ const importFromDevice = async (input, actorId) => {
 		const added = toAdd.includes(r);
 		const pid = r.participant?.id ?? (added ? pidByUser.get(r.user.id) : null);
 		if (!pid) continue;
-		const upd = await pool
-			.request()
-			.input('pid', sql.VarChar(24), pid)
-			.input('at', sql.DateTime2, new Date(r.first_at))
-			.input('tag', sql.VarChar(64), `zk:${r.first_serial}`).query(`
-        UPDATE seminar_participants
-        SET checked_in_at = @at, checkin_method = 'device', checkin_device_id = @tag
-        WHERE id = @pid
-          AND (checked_in_at IS NULL OR (checkin_method = 'device' AND checked_in_at > @at))
-        RETURNING id`);
-		checkedIn += upd.recordset.length;
 		const ln = await pool
 			.request()
 			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(r.ids))
@@ -314,6 +322,31 @@ const importFromDevice = async (input, actorId) => {
         WHERE id IN ${jsonValues('@ids', { type: 'BIGINT' })} AND seminar_id IS NULL
         RETURNING id`);
 		linked += ln.recordset.length;
+		const own = (
+			await pool
+				.request()
+				.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(r.ids))
+				.input('sid', sql.VarChar(20), seminar.id)
+				.input('pid', sql.VarChar(24), pid).query(`
+        SELECT p.punched_at, d.serial_no
+        FROM attendance_punches p JOIN attendance_devices d ON d.id = p.device_id
+        WHERE p.id IN ${jsonValues('@ids', { type: 'BIGINT' })}
+          AND p.seminar_id = @sid AND p.seminar_participant_id = @pid
+        ORDER BY p.punched_at
+        LIMIT 1`)
+		).recordset[0];
+		if (!own) continue;
+		const upd = await pool
+			.request()
+			.input('pid', sql.VarChar(24), pid)
+			.input('at', sql.DateTime2, new Date(own.punched_at))
+			.input('tag', sql.VarChar(64), `zk:${own.serial_no}`).query(`
+        UPDATE seminar_participants
+        SET checked_in_at = @at, checkin_method = 'device', checkin_device_id = @tag
+        WHERE id = @pid
+          AND (checked_in_at IS NULL OR (checkin_method = 'device' AND checked_in_at > @at))
+        RETURNING id`);
+		checkedIn += upd.recordset.length;
 	}
 	broadcast('update', { entity: 'seminar' });
 	if (linked) broadcast('update', { entity: 'attendance_punch' });

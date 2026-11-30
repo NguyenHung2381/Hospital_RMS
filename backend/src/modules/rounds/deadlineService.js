@@ -65,7 +65,10 @@ const upsert = async (roundId, phase, data, actorId) => {
 	const id = genId(roundId, deadlineType, phase);
 	const startDate = row.start_date ? new Date(row.start_date) : null;
 
-	// Có thì sửa, chưa có thì thêm (trước là rẽ nhánh T-SQL trong 1 câu — PG không có IF ngoài PL/pgSQL)
+	// mode 'create' = chỉ thêm (số mốc đã có ⇒ 409, không âm thầm ghi đè mốc người khác vừa tạo /
+	// mốc chưa tải được); 'update' = chỉ sửa (không có ⇒ 404). Không gửi mode: có thì sửa, chưa có
+	// thì thêm như trước (client cũ).
+	const mode = data?.mode === 'create' || data?.mode === 'update' ? data.mode : null;
 	const bind = (req) =>
 		req
 			.input('actor_id', sql.VarChar(20), actorId)
@@ -78,6 +81,28 @@ const upsert = async (roundId, phase, data, actorId) => {
 			.input('deadline_type', sql.VarChar(30), deadlineType)
 			.input('supplement_fields', sql.VarChar(120), row.supplement_fields);
 	await withActorTransaction(actorId, async (tx) => {
+		if (mode === 'create') {
+			// Khóa dòng đợt: 2 lượt thêm cùng số mốc (khác loại mốc — ràng buộc duy nhất có cả
+			// deadline_type) chạy lần lượt, lượt sau thấy mốc vừa thêm và nhận 409, không đè
+			await tx
+				.request()
+				.input('round_id', sql.VarChar(10), roundId)
+				.query('SELECT id FROM research_rounds WHERE id = @round_id FOR UPDATE');
+			const taken = await tx
+				.request()
+				.input('round_id', sql.VarChar(10), roundId)
+				.input('phase', sql.TinyInt, phase)
+				.query('SELECT 1 AS x FROM round_deadlines WHERE round_id = @round_id AND phase = @phase');
+			if (taken.recordset.length)
+				throw httpError(
+					409,
+					`Mốc ${phase} đã có trong đợt (có thể người khác vừa thêm). Tải lại danh sách mốc rồi thử lại.`,
+				);
+			await bind(tx.request()).query(`
+        INSERT INTO round_deadlines (id, round_id, phase, name, start_date, deadline_date, deadline_type, supplement_fields, created_by)
+        VALUES (@id, @round_id, @phase, @name, @start_date, @deadline_date, @deadline_type, @supplement_fields, @actor_id)`);
+			return;
+		}
 		const upd = await bind(tx.request()).query(`
         UPDATE round_deadlines
            SET name              = @name,
@@ -89,6 +114,11 @@ const upsert = async (roundId, phase, data, actorId) => {
                updated_by        = @actor_id
          WHERE round_id = @round_id AND phase = @phase`);
 		if (upd.rowsAffected[0]) return;
+		if (mode === 'update')
+			throw httpError(
+				404,
+				`Mốc ${phase} không còn trong đợt (có thể vừa bị xóa). Tải lại danh sách mốc.`,
+			);
 		await bind(tx.request()).query(`
         INSERT INTO round_deadlines (id, round_id, phase, name, start_date, deadline_date, deadline_type, supplement_fields, created_by)
         VALUES (@id, @round_id, @phase, @name, @start_date, @deadline_date, @deadline_type, @supplement_fields, @actor_id)`);

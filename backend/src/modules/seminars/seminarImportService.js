@@ -222,6 +222,8 @@ const parseWorkbook = async (buffer) => {
 };
 
 // ─── Khớp cán bộ nội viện ──────────────────────────────────────────────────
+const nameKey = (s) => norm(stripQualification(s || ''));
+
 const loadUsers = async () => {
 	const pool = await getPool();
 	// Loại tài khoản khoa dùng chung (vai trò dept_head) — không phải một người
@@ -237,18 +239,23 @@ const loadUsers = async () => {
 	const byName = new Map();
 	for (const u of r.recordset) {
 		if (u.staff_number != null) byStaff.set(Number(u.staff_number), u);
-		const key = norm(stripQualification(u.full_name));
+		const key = nameKey(u.full_name);
 		if (!byName.has(key)) byName.set(key, []);
 		byName.get(key).push(u);
 	}
 	return { byStaff, byName };
 };
 
+// MNV chỉ được tin khi họ tên cũng khớp: MNV của B đi với họ tên của A ⇒ KHÔNG liên kết
+// (trước đây chọn B ⇒ hồ sơ trộn: tên + tài khoản của B, ngày sinh / tín chỉ của A), cũng
+// không thử khớp theo tên — dữ liệu dòng đã mâu thuẫn, để cán bộ kiểm tra lại.
 const matchUser = (row, db) => {
 	if (row.staff_number != null && db.byStaff.has(row.staff_number)) {
-		return { user: db.byStaff.get(row.staff_number), by: 'staff_number' };
+		const u = db.byStaff.get(row.staff_number);
+		if (nameKey(u.full_name) === nameKey(row.full_name)) return { user: u, by: 'staff_number' };
+		return { user: null, staffConflict: u };
 	}
-	const key = norm(stripQualification(row.full_name));
+	const key = nameKey(row.full_name);
 	const cands = db.byName.get(key) || [];
 	if (cands.length === 1) return { user: cands[0], by: 'name' };
 	if (cands.length > 1) {
@@ -283,20 +290,34 @@ const buildPreview = (rows, db) => {
 	return rows.map((row) => {
 		const warnings = [];
 		const match = matchUser(row, db);
+		const declared = SOURCE_FROM_RAW(row.source_raw);
 		if (match.ambiguous) {
 			warnings.push(
 				`Trùng tên với ${match.ambiguous} cán bộ — không tự liên kết, sẽ lưu dạng ngoại viện.`,
 			);
 		}
-		let source = SOURCE_FROM_RAW(row.source_raw);
-		if (!source) source = match.user ? 'internal' : 'external';
+		if (match.staffConflict) {
+			warnings.push(
+				`MNV ${row.staff_number} là của cán bộ ${match.staffConflict.full_name}, khác họ tên trong file — không liên kết tài khoản, không lưu MNV này. Kiểm tra lại MNV hoặc họ tên.`,
+			);
+		}
+		// File ghi rõ "Ngoại viện" ⇒ luôn giữ ngoại viện, không liên kết tài khoản — kể cả khi
+		// khớp MNV + họ tên (cán bộ tự kiểm tra lại nếu thật ra là nội viện).
+		const keepExternal = !!match.user && declared === 'external';
+		if (keepExternal) {
+			const u = match.user;
+			warnings.push(
+				`Ghi "Ngoại viện" nhưng ${match.by === 'staff_number' ? 'MNV + họ tên' : 'họ tên'} khớp cán bộ ${u.full_name} (${u.department_name || 'không rõ khoa'}) — giữ ngoại viện, không liên kết tài khoản.`,
+			);
+		}
+		const user = keepExternal ? null : match.user;
 		// Có liên kết cán bộ thì luôn là nội viện.
-		if (match.user) source = 'internal';
+		const source = user ? 'internal' : (declared ?? 'external');
 
 		if (!row.dob && row.dob_text) {
 			warnings.push(`Ngày sinh "${row.dob_text}" không đủ dạng ngày — lưu dạng chữ.`);
 		}
-		if (source === 'internal' && !match.user) {
+		if (source === 'internal' && !user) {
 			warnings.push('Ghi nội viện nhưng không tìm thấy cán bộ trùng khớp.');
 		}
 
@@ -304,24 +325,26 @@ const buildPreview = (rows, db) => {
 			row: row.row,
 			raw_name: row.raw_name,
 			title_prefix: row.title_prefix,
-			full_name: match.user ? match.user.full_name : row.full_name,
+			full_name: user ? user.full_name : row.full_name,
 			dob: row.dob,
 			dob_text: row.dob_text,
 			gender: row.gender,
 			organization: source === 'external' ? row.organization : null,
 			department_raw: row.department_raw,
-			staff_number: row.staff_number ?? (match.user ? match.user.staff_number : null),
+			staff_number: match.staffConflict
+				? null
+				: (row.staff_number ?? (user ? user.staff_number : null)),
 			qualification_raw: row.qualification_raw,
 			cme_credits: row.cme_credits,
 			participation_type: row.participation_type,
 			source,
 			is_foreign: row.is_foreign,
 			notes: row.notes,
-			matched_user: match.user
+			matched_user: user
 				? {
-						id: match.user.id,
-						full_name: match.user.full_name,
-						department_name: match.user.department_name || null,
+						id: user.id,
+						full_name: user.full_name,
+						department_name: user.department_name || null,
 					}
 				: null,
 			warnings,
@@ -396,6 +419,15 @@ const importExcel = async (
 		} else p.credits_source = null;
 	}
 
+	// Người đã có trong hội nghị (cùng tài khoản, hoặc không tài khoản mà cùng họ tên + ngày
+	// sinh / đơn vị): không thêm lại — nhập lại cùng tệp không sinh bản sao (bulkAdd skipKnown
+	// kiểm lại trong giao dịch có khoá). Ở đây chỉ để báo trước trong bản xem trước.
+	const known = await seminarParticipantService.loadKnown(pool, seminar_id);
+	for (const p of preview) {
+		p.existing = !!seminarParticipantService.knownId(known, previewToParticipant(p));
+		if (p.existing) p.warnings.push('Đã có trong danh sách người tham dự — không thêm lại.');
+	}
+
 	const warnings = [];
 	for (const p of preview) {
 		for (const w of p.warnings) {
@@ -423,6 +455,7 @@ const importExcel = async (
 		internal: preview.filter((p) => p.source === 'internal').length,
 		external: preview.filter((p) => p.source === 'external').length,
 		with_credits: preview.filter((p) => p.cme_credits != null).length,
+		existing: preview.filter((p) => p.existing).length,
 	};
 
 	if (dry_run) {
@@ -430,16 +463,26 @@ const importExcel = async (
 	}
 
 	// Commit — bulk insert rồi (nếu cần) cấp SQĐ tuần tự theo thứ tự file.
-	const { inserted, ids } = await seminarParticipantService.bulkAdd(
+	const { inserted, rowIds } = await seminarParticipantService.bulkAdd(
 		seminar_id,
 		preview.map(previewToParticipant),
 		actorId,
+		{ skipKnown: true },
 	);
+	const skippedExisting = rowIds.length - inserted;
+	if (skippedExisting > 0) {
+		warnings.push(
+			`${skippedExisting} dòng đã có trong danh sách người tham dự (hoặc lặp lại trong file) — không thêm lại.`,
+		);
+	}
 
+	// Xét cấp CME cho MỌI người trong file — cả người đã nhập ở lần trước (vd. lần trước cấp CME
+	// lỗi, nhập lại cùng tệp): issueCme chỉ cấp cho người chưa có số và đủ điều kiện.
+	const cmeIds = [...new Set(rowIds.filter(Boolean))];
 	let cme = { issued: 0, from: null, to: null, year: null };
-	if (wantCme && seminar.event_year && ids.length) {
+	if (wantCme && seminar.event_year && cmeIds.length) {
 		try {
-			cme = await seminarCmeService.issueCme(seminar_id, ids, actorId, {
+			cme = await seminarCmeService.issueCme(seminar_id, cmeIds, actorId, {
 				year: seminar.event_year,
 			});
 		} catch (e) {
@@ -454,6 +497,7 @@ const importExcel = async (
 	return {
 		dry_run: false,
 		inserted,
+		skipped_existing: skippedExisting,
 		cme_issued: cme.issued,
 		cme_from: cme.from,
 		cme_to: cme.to,

@@ -361,37 +361,73 @@ export function useTopicRegister(): TopicRegisterState {
 			}
 			setSubmittingAll(true);
 			setSubmitError('');
+			const patchTopic = (localId: string, patch: Partial<PendingTopic>) =>
+				setPendingTopics((prev) => prev.map((p) => (p.localId === localId ? { ...p, ...patch } : p)));
+			const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+			// Mỗi bước thành công được ghi ngay vào mục chờ gửi (mã đề tài đã tạo, thành viên /
+			// tệp đã lưu bị bỏ khỏi mục) — lần gửi lại chỉ làm phần còn thiếu, không tạo đề tài trùng.
 			const results = await Promise.allSettled(
 				pendingTopics.map(async (t) => {
-					const created = await createTopic({
-						title: t.title,
-						description: t.description || undefined,
-						round_id: t.round_id,
-						category_id: t.category_id,
-						department_id: t.department_id,
-						status,
-						article_type: t.article_type,
-						doi: t.doi || undefined,
-						publish_date: t.publish_date || undefined,
-						custom: t.custom,
-					});
-					if (t.members.length > 0) {
-						await Promise.allSettled(
-							t.members.map((m) =>
-								addTopicMember(created.id, {
-									ho_ten: m.ho_ten,
-									email: m.email,
-									so_dien_thoai: m.phone_number || null,
-									chuc_vu: m.chuc_vu || null,
-									staff_number: m.staff_number || null,
-									department_id: m.department_id || t.department_id || null,
-									role: m.role,
-								}),
-							),
-						);
+					let topicId = t.createdId;
+					if (!topicId) {
+						try {
+							const created = await createTopic({
+								title: t.title,
+								description: t.description || undefined,
+								round_id: t.round_id,
+								category_id: t.category_id,
+								department_id: t.department_id,
+								status,
+								article_type: t.article_type,
+								doi: t.doi || undefined,
+								publish_date: t.publish_date || undefined,
+								custom: t.custom,
+							});
+							topicId = created.id;
+						} catch (e) {
+							const msg = errText(e, 'Không tạo được đề tài');
+							patchTopic(t.localId, { lastError: msg });
+							throw new Error(msg, { cause: e });
+						}
+						patchTopic(t.localId, { createdId: topicId });
 					}
-					if (t.attachments.length > 0)
-						await uploadTopicFiles(created.id, t.attachments);
+					const id = topicId;
+
+					const memberResults = await Promise.allSettled(
+						t.members.map((m) =>
+							addTopicMember(id, {
+								ho_ten: m.ho_ten,
+								email: m.email,
+								so_dien_thoai: m.phone_number || null,
+								chuc_vu: m.chuc_vu || null,
+								staff_number: m.staff_number || null,
+								department_id: m.department_id || t.department_id || null,
+								role: m.role,
+							}),
+						),
+					);
+					const failedMembers = t.members.filter((_, i) => memberResults[i].status === 'rejected');
+
+					let filesFailed: string | null = null;
+					if (t.attachments.length > 0) {
+						try {
+							await uploadTopicFiles(id, t.attachments);
+						} catch (e) {
+							filesFailed = errText(e, 'tải tệp lỗi');
+						}
+					}
+
+					const problems: string[] = [];
+					if (failedMembers.length)
+						problems.push(`chưa lưu ${failedMembers.length} thành viên (${failedMembers.map((m) => m.ho_ten).join(', ')})`);
+					if (filesFailed) problems.push(`chưa tải được ${t.attachments.length} tệp: ${filesFailed}`);
+					const lastError = problems.length ? `Đã tạo mã ${id} nhưng ${problems.join('; ')}` : undefined;
+					patchTopic(t.localId, {
+						members: failedMembers,
+						attachments: filesFailed ? t.attachments : [],
+						lastError,
+					});
+					if (lastError) throw new Error(lastError);
 					return t.localId;
 				}),
 			);
@@ -403,17 +439,18 @@ export function useTopicRegister(): TopicRegisterState {
 					.map((r) => r.value),
 			);
 			const failedCount = pendingTopics.length - succeededIds.size;
-			// Chỉ xóa khỏi danh sách chờ các đề tài đã tạo thành công — tránh gửi
-			// trùng khi user bấm gửi lại sau khi 1 phần bị lỗi.
+			// Chỉ bỏ khỏi danh sách chờ các mục đã lưu đủ (đề tài + thành viên + tệp). Mục
+			// còn lỗi ở lại cùng mã đề tài đã tạo và phần chưa lưu, để gửi lại riêng phần đó.
 			setPendingTopics((prev) => prev.filter((t) => !succeededIds.has(t.localId)));
 			setSubmittingAll(false);
 			if (failedCount === 0) {
 				showToast('success', `Đã gửi ${succeededIds.size} mục để phê duyệt!`);
 				setTimeout(() => navigate('/user/my-topics'), 1800);
-			} else if (succeededIds.size === 0) {
-				setSubmitError('Có lỗi xảy ra, vui lòng thử lại.');
 			} else {
-				showToast('error', `Đã gửi ${succeededIds.size} mục, ${failedCount} mục lỗi. Vui lòng thử lại các mục còn trong danh sách.`);
+				const done = succeededIds.size ? `Đã gửi đủ ${succeededIds.size} mục. ` : '';
+				setSubmitError(
+					`${done}${failedCount} mục chưa lưu xong — xem lý do ở từng mục, bấm gửi lại để lưu tiếp phần còn thiếu.`,
+				);
 			}
 		},
 		[pendingTopics, navigate],

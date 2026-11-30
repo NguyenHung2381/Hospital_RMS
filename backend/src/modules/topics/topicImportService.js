@@ -11,8 +11,8 @@
 const { lazyRequire } = require('../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
-const { getPool } = require('../../config/db');
-const { norm, normDept } = require('../../utils/vietnameseText');
+const { getPool, withActorTransaction } = require('../../config/db');
+const { norm, normDept, stripQualification } = require('../../utils/vietnameseText');
 const { parseStaffNumber, readSheet } = require('../../utils/excelImport');
 const xl = require('../../utils/excelTemplate');
 const topicService = require('./topicService');
@@ -168,7 +168,9 @@ const loadLookups = async () => {
 			.query(
 				"SELECT full_name, staff_number, department_id FROM users WHERE staff_number IS NOT NULL AND is_active = 'true'",
 			),
-		pool.request().query('SELECT title, round_id FROM topics'),
+		pool
+			.request()
+			.query('SELECT id, title, round_id, department_id, category_id, status FROM topics'),
 		// Cấp độ ăn theo đợt — cùng quy tắc roundService.getAllowedLevelIds cho mọi đợt
 		pool
 			.request()
@@ -202,9 +204,36 @@ const loadLookups = async () => {
 		deptByKey,
 		roundById: new Map(rounds.recordset.map((r) => [r.id, r])),
 		userByStaff: new Map(users.recordset.map((u) => [Number(u.staff_number), u])),
-		existing: new Set(existing.recordset.map((t) => `${t.round_id}|${norm(t.title)}`)),
+		// Giữ MỌI đề tài cùng đợt + tên: trong đợt có thể có 2 đề tài trùng tên (khác khoa / thể loại)
+		existing: groupBy(existing.recordset, (t) => `${t.round_id}|${norm(t.title)}`),
 	};
 };
+
+const groupBy = (list, keyOf) => {
+	const m = new Map();
+	for (const x of list) {
+		const k = keyOf(x);
+		if (!m.has(k)) m.set(k, []);
+		m.get(k).push(x);
+	}
+	return m;
+};
+
+// Họ tên trong file và trong hồ sơ nhân sự: bỏ học vị, bỏ dấu, không phân biệt hoa thường
+const sameName = (a, b) => norm(stripQualification(a)) === norm(stripQualification(b));
+
+const STATUS_LABELS = {
+	submitted: 'Chờ phê duyệt',
+	approved: 'Đã phê duyệt',
+	rejected: 'Không phê duyệt',
+	supplement: 'Yêu cầu bổ sung',
+	cancelled: 'Đã hủy',
+};
+const statusLabel = (s) => STATUS_LABELS[s] || s;
+// Đề tài vừa tạo luôn 'submitted' rồi mới đặt trạng thái chọn ở hộp thoại. Nhập lại chỉ đặt
+// tiếp khi đề tài còn ở mức ban đầu đó — không lùi / đổi ngang trạng thái đã có người xử lý.
+const statusBehind = (current, target) =>
+	!!target && target !== 'submitted' && current === 'submitted';
 
 const matchDept = (raw, lk) =>
 	raw ? lk.deptByKey.get(norm(raw)) || lk.deptByKey.get(normDept(raw)) || null : null;
@@ -246,7 +275,15 @@ const buildPreview = (topics, lk, defaults = {}) => {
 		const members = [];
 		for (const m of t.members) {
 			const user = m.staff_number != null ? lk.userByStaff.get(m.staff_number) : null;
-			const name = m.name || user?.full_name || '';
+			// MNV khớp người khác với họ tên trong file ⇒ không ghép tên người này với mã người kia
+			if (user && m.name && !sameName(m.name, user.full_name)) {
+				warnings.push(
+					`Dòng ${m.row}: họ tên "${m.name}" không khớp MNV ${m.staff_number} (${user.full_name}) — bỏ qua thành viên, sửa họ tên hoặc MNV rồi nhập lại`,
+				);
+				continue;
+			}
+			// Khớp hồ sơ nhân sự ⇒ lưu theo hồ sơ (họ tên chuẩn, khoa của người đó)
+			const name = user?.full_name || m.name || '';
 			if (!name) {
 				warnings.push(
 					`Dòng ${m.row}: MNV ${m.staff_number} chưa có trong hệ thống và thiếu họ tên — bỏ qua thành viên`,
@@ -260,9 +297,39 @@ const buildPreview = (topics, lk, defaults = {}) => {
 		if (!members.length) warnings.push('Chưa có thành viên');
 
 		const key = round && `${round.id}|${norm(t.title)}`;
-		const duplicate = !!key && (lk.existing.has(key) || seen.has(key));
+		// Lặp trong chính file ⇒ bỏ dòng sau. Đã có trong đợt (vd lần nhập trước tạo đề tài nhưng
+		// thêm thành viên lỗi) ⇒ không bỏ cả dòng nữa mà chỉ bổ sung thành viên còn thiếu.
+		const duplicate = !!key && seen.has(key);
 		if (key) seen.add(key);
-		if (duplicate) warnings.push('Đã có đề tài cùng tên trong đợt này — sẽ bỏ qua');
+		// Đề tài đã có: cùng đợt + tên, thu hẹp theo khoa / thể loại của dòng (khi file có)
+		const candidates = (!duplicate && key && lk.existing.get(key)) || [];
+		const matches = candidates.filter(
+			(c) =>
+				(!dept || String(c.department_id) === String(dept.id)) &&
+				(!cat || String(c.category_id) === String(cat.id)),
+		);
+		const existing = matches.length === 1 ? matches[0] : null;
+		const statusUpdate =
+			existing && statusBehind(existing.status, defaults.status) ? defaults.status : null;
+		if (duplicate) warnings.push('Trùng tên với đề tài ở dòng trước trong file — sẽ bỏ qua');
+		else if (matches.length > 1)
+			errors.push(
+				`Nhiều hồ sơ cùng khớp: ${matches.length} đề tài cùng tên, khoa, thể loại trong đợt (${matches.map((c) => c.id).join(', ')}) — bỏ qua dòng, không ghi gì`,
+			);
+		else if (candidates.length && !existing)
+			errors.push(
+				`Đã có đề tài cùng tên trong đợt nhưng khác khoa/thể loại (${candidates.map((c) => c.id).join(', ')}) — bỏ qua dòng, kiểm tra lại khoa/thể loại trong file`,
+			);
+		else if (existing) {
+			warnings.push(
+				`Đã có đề tài cùng tên trong đợt (${existing.id}) — chỉ bổ sung thành viên còn thiếu`,
+			);
+			if (statusUpdate)
+				warnings.push(
+					`Đề tài đang "${statusLabel(existing.status)}" — sẽ cập nhật trạng thái sang "${statusLabel(statusUpdate)}"`,
+				);
+		}
+		const existingId = existing?.id || null;
 
 		return {
 			row: t.row,
@@ -280,6 +347,9 @@ const buildPreview = (topics, lk, defaults = {}) => {
 			errors,
 			warnings,
 			duplicate,
+			existing_id: existingId,
+			// Đề tài đã có còn ở trạng thái trước trạng thái chọn ⇒ nhập lại sẽ đặt tiếp
+			status_update: statusUpdate,
 			valid: !errors.length && !duplicate,
 		};
 	});
@@ -294,38 +364,101 @@ const importExcel = async ({ buffer, dry_run, defaults }, actorId) => {
 		importable: importable.length,
 		members: importable.reduce((n, r) => n + r.members.length, 0),
 		duplicates: rows.filter((r) => r.duplicate).length,
+		existing: importable.filter((r) => r.existing_id).length,
+		status_updates: importable.filter((r) => r.status_update).length,
 		invalid: rows.filter((r) => r.errors.length).length,
 	};
 	if (dry_run) return { dry_run: true, summary, rows };
 
 	// Tuần tự: genTopicId / genMemberId giữ khoá sinh mã theo đợt/đề tài
 	let inserted = 0;
+	let completed = 0;
+	let statusUpdated = 0;
+	let membersAdded = 0;
 	const failures = [];
+	// Không có MNV (cộng sự ngoài viện) ⇒ chống trùng theo họ tên đã chuẩn hoá
+	const memberKey = (m) =>
+		m.staff_number ? `s:${m.staff_number}` : `n:${norm(m.name ?? m.ho_ten)}`;
+	const toMember = (m) => ({
+		ho_ten: m.name,
+		staff_number: m.staff_number,
+		chuc_vu: m.position,
+		department_id: m.department_id,
+		role: m.role,
+	});
 	for (const r of importable) {
+		const isNew = !r.existing_id;
+		const label = `Dòng ${r.row} (${r.title})`;
+		let topicId = r.existing_id;
+		let memberIds = [];
 		try {
-			const topic = await topicService.create(r, actorId);
-			for (const m of r.members) {
-				await topicMemberService.addMember(
-					topic.id,
-					{
-						ho_ten: m.name,
-						staff_number: m.staff_number,
-						chuc_vu: m.position,
-						department_id: m.department_id,
-						role: m.role,
-					},
-					actorId,
-				);
-			}
-			if (defaults.status && defaults.status !== 'submitted') {
-				await topicService.update(topic.id, { status: defaults.status }, actorId, true);
-			}
-			inserted += 1;
+			// Đề tài đã có: chỉ thêm người chưa có — nhập lại cùng file bổ sung được phần còn thiếu.
+			// Người vừa đưa vào danh sách ghi cũng vào `have`: 1 người lặp trong khối chỉ ghi 1 lần.
+			const have = new Set(
+				isNew ? [] : (await topicMemberService.getMembers(topicId)).map(memberKey),
+			);
+			const todo = r.members.filter((m) => {
+				const k = memberKey(m);
+				if (have.has(k)) return false;
+				have.add(k);
+				return true;
+			});
+			// Đề tài + toàn bộ thành viên trong 1 transaction: 1 người lỗi ⇒ hoàn tác cả, không để
+			// lại đề tài thiếu thành viên (và không đổi trạng thái bên dưới)
+			const addAll = async (tx, id) => {
+				const ids = [];
+				for (const m of todo) {
+					try {
+						ids.push((await topicMemberService.insertMember(tx, id, toMember(m), actorId)).id);
+					} catch (e) {
+						throw new Error(`không thêm được thành viên ${m.name} (dòng ${m.row}) — ${e.message}`, {
+							cause: e,
+						});
+					}
+				}
+				return ids;
+			};
+			if (isNew) {
+				const inTx = async (tx, id) => {
+					memberIds = await addAll(tx, id);
+				};
+				topicId = (await topicService.create(r, actorId, { inTx })).id;
+			} else if (todo.length)
+				memberIds = await withActorTransaction(actorId, (tx) => addAll(tx, topicId));
 		} catch (e) {
-			failures.push(`Dòng ${r.row} (${r.title}): ${e.message}`);
+			failures.push(
+				`${label}: ${e.message} — ${isNew ? 'chưa tạo đề tài' : `chưa bổ sung thành viên nào cho đề tài ${topicId}`}, sửa rồi nhập lại file`,
+			);
+			continue;
+		}
+		await topicMemberService.afterMembersAdded(memberIds, actorId);
+		membersAdded += memberIds.length;
+		if (isNew) inserted += 1;
+		else if (memberIds.length) completed += 1;
+
+		// Đề tài mới: đặt trạng thái chọn ở hộp thoại. Đề tài đã có còn ở mức trước đó (vd lần nhập
+		// trước lỗi bước này): đặt tiếp — chỉ tiến lên, không lùi (buildPreview → status_update).
+		const wanted = defaults.status && defaults.status !== 'submitted' ? defaults.status : null;
+		const status = isNew ? wanted : r.status_update;
+		if (!status) continue;
+		try {
+			await topicService.update(topicId, { status }, actorId, true);
+			if (!isNew) statusUpdated += 1;
+		} catch (e) {
+			failures.push(
+				`${label}: ${isNew ? 'đã tạo' : 'đã có'} đề tài ${topicId} nhưng chưa đặt được trạng thái — ${e.message} — nhập lại file để đặt tiếp`,
+			);
 		}
 	}
-	return { dry_run: false, summary, inserted, failures };
+	return {
+		dry_run: false,
+		summary,
+		inserted,
+		completed,
+		status_updated: statusUpdated,
+		members_added: membersAdded,
+		failures,
+	};
 };
 
 module.exports = { importExcel, templateWorkbook };

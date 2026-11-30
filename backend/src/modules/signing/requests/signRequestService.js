@@ -18,6 +18,7 @@ const db = require('../../../config/db');
 const logger = require('../../../config/logger');
 const { httpError } = require('../../../utils/httpError');
 const { lazyRequire } = require('../../../utils/lazyRequire');
+const { constraintName } = require('../../../utils/dbErrors');
 const { hasPermission } = require('../../../permissions/authz');
 const notifSvc = require('../../notifications/notificationService');
 const { broadcast } = require('../../events/eventService');
@@ -68,14 +69,23 @@ const notify = (type, title, userIds, requestId, message = null) =>
 // ─── Tạo hồ sơ ──────────────────────────────────────────────────────────
 
 /**
+ * Trả về `{ id }` ngay sau khi ghi xong — KHÔNG đọc lại chi tiết (trước đây đọc lại lỗi thì
+ * giao diện báo thất bại dù hồ sơ đã tạo, người dùng gửi lại ⇒ hồ sơ thứ hai + người ký nhận
+ * thêm thông báo). `data.idempotency_key` (form sinh 1 lần): gửi lại cùng mã ⇒ trả hồ sơ đã
+ * tạo, `duplicate: true`, không ghi / không thông báo lại.
  * @param {{ id: string, full_name?: string }} user
  * @param {{ originalname: string, buffer: Buffer }[]} files
- * @param {{ title: string, message?: string|null, due_date?: string|null,
+ * @param {{ title: string, message?: string|null, due_date?: string|null, idempotency_key?: string|null,
  *   steps: { mode: 'all'|'any', signers: string[] }[],
  *   fields?: { doc: number, user_id: string, page: number, x: number, y: number, width: number, height: number }[] }} data
  */
 const create = async (user, files, data) => {
 	await signingConfig.assertFeature('sign_requests');
+	const idempotencyKey = data.idempotency_key || null;
+	if (idempotencyKey) {
+		const existing = await repo.findIdByIdempotencyKey(user.id, idempotencyKey);
+		if (existing) return { id: existing, duplicate: true };
+	}
 	if (!files?.length) throw httpError(400, 'Chưa chọn văn bản cần trình ký.');
 	if (files.length > LIMITS.docs) throw httpError(400, `Tối đa ${LIMITS.docs} văn bản mỗi hồ sơ.`);
 	for (const f of files) {
@@ -119,6 +129,7 @@ const create = async (user, files, data) => {
 				message: data.message || null,
 				dueDate: data.due_date || null,
 				createdBy: user.id,
+				idempotencyKey,
 			});
 			requestId = id;
 			const docIds = [];
@@ -175,6 +186,11 @@ const create = async (user, files, data) => {
 		});
 	} catch (err) {
 		if (requestId) await storage.removeRequestDir(requestId);
+		// 2 lần gửi cùng mã chạy song song: lần sau vướng chỉ mục duy nhất ⇒ trả hồ sơ của lần trước
+		if (idempotencyKey && constraintName(err) === 'uq_signreq_idempotency') {
+			const existing = await repo.findIdByIdempotencyKey(user.id, idempotencyKey);
+			if (existing) return { id: existing, duplicate: true };
+		}
 		throw err;
 	}
 
@@ -186,7 +202,7 @@ const create = async (user, files, data) => {
 		`${user.full_name || user.id} gửi ${files.length} văn bản cần bạn ký số.`,
 	);
 	broadcast('update', { entity: 'sign_request' });
-	return getDetail(requestId, user);
+	return { id: requestId, duplicate: false };
 };
 
 // ─── Xem ────────────────────────────────────────────────────────────────

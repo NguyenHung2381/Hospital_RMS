@@ -20,6 +20,9 @@ const {
 	outerApply,
 	queryBatch,
 } = require('../../config/db');
+// Gọi db.lockResource lúc chạy để test thay được
+const db = require('../../config/db');
+const { norm, stripQualification } = require('../../utils/vietnameseText');
 const { broadcast } = require('../events/eventService');
 const formCustomValueService = require('../forms/formCustomValueService');
 const personService = require('../persons/personService');
@@ -151,6 +154,25 @@ const withoutCmeFields = (data) => {
 	return out;
 };
 
+/**
+ * Ghi 1 dòng trên transaction có sẵn (đã withActor) — cho luồng cần kiểm tra + ghi + lưu dữ
+ * liệu kèm theo trong cùng 1 transaction (đăng ký công khai). Không kiểm tra hội thảo, không
+ * bỏ trường CME: người gọi tự lo, và tự syncPerson + broadcast sau khi commit.
+ * @returns {Promise<string>} id dòng mới
+ */
+const insertInTx = async (tx, seminarId, data, actorId) => {
+	if (!data.full_name || !String(data.full_name).trim()) {
+		throw httpError(400, 'Họ tên không được để trống.');
+	}
+	const id = newParticipantId();
+	const req = tx
+		.request()
+		.input('actor_id', sql.VarChar(20), actorId)
+		.input('id', sql.VarChar(24), id);
+	await req.query(bindInsert(req, '@id', seminarId, data)).catch(rethrowDuplicateUser);
+	return id;
+};
+
 const add = async (seminarId, rawData, actorId, { canCme = false } = {}) => {
 	const data = canCme ? rawData : withoutCmeFields(rawData);
 	const pool = await getPool();
@@ -173,29 +195,90 @@ const add = async (seminarId, rawData, actorId, { canCme = false } = {}) => {
 	return r.recordset[0];
 };
 
+// Ngày (cột DATE đọc ra Date gắn nhãn UTC, hoặc chuỗi 'YYYY-MM-DD…') → 'YYYY-MM-DD'
+const dayOf = (v) =>
+	v instanceof Date ? v.toISOString().slice(0, 10) : v ? String(v).slice(0, 10) : '';
+
+/**
+ * Khoá nhận diện người KHÔNG có tài khoản trong 1 hội thảo: họ tên (bỏ dấu, bỏ học hàm) +
+ * ngày sinh (hoặc ngày sinh dạng chữ); không có ngày sinh thì thêm đơn vị công tác.
+ */
+const participantKey = (p) => {
+	const birth = dayOf(p.dob) || norm(p.dob_text || '');
+	return [
+		norm(stripQualification(p.full_name || '')),
+		birth,
+		birth ? '' : norm(p.organization || ''),
+	].join('|');
+};
+
+/**
+ * Người đã có trong hội thảo: theo tài khoản (byUser) và theo participantKey cho người không
+ * tài khoản (byKey). conn: pool hoặc tx.
+ */
+const loadKnown = async (conn, seminarId) => {
+	const r = await conn.request().input('sid', sql.VarChar(20), seminarId).query(`
+    SELECT id, user_id, full_name, dob, dob_text, organization
+    FROM seminar_participants WHERE seminar_id = @sid ORDER BY created_at, id`);
+	const byUser = new Map();
+	const byKey = new Map();
+	for (const p of r.recordset) {
+		if (p.user_id) {
+			if (!byUser.has(p.user_id)) byUser.set(p.user_id, p.id);
+		} else if (!byKey.has(participantKey(p))) byKey.set(participantKey(p), p.id);
+	}
+	return { byUser, byKey };
+};
+/** @param {{ byUser: Map<string, string>, byKey: Map<string, string> }} known */
+const knownId = (known, row) =>
+	row.user_id ? known.byUser.get(row.user_id) : known.byKey.get(participantKey(row));
+
 // Thêm nhiều dòng trong 1 transaction. Tài khoản đã có trong hội thảo thì bỏ qua (kể cả khi
 // 2 yêu cầu chạy song song — ON CONFLICT trên ux_sp_seminar_user); trả về số dòng THỰC SỰ thêm.
-const bulkAdd = async (seminarId, rows, actorId) => {
+// skipKnown (nhập Excel): giữ khoá theo hội thảo, bỏ qua cả người KHÔNG tài khoản đã có
+// (participantKey) và dòng lặp lại trong cùng file ⇒ nhập lại cùng tệp không sinh bản sao.
+// rowIds: id ứng với từng dòng hợp lệ theo thứ tự gửi lên — dòng mới hoặc dòng đã có
+// (null nếu không xác định được) — để bước sau (cấp CME) xét cả người đã nhập lần trước.
+const bulkAdd = async (seminarId, rows, actorId, { skipKnown = false } = {}) => {
 	const pool = await getPool();
 	await ensureSeminar(pool, seminarId);
 	const valid = (rows || []).filter((r) => r.full_name && String(r.full_name).trim());
-	if (!valid.length) return { inserted: 0, ids: [] };
-	const ids = await withTransaction(async (tx) => {
+	if (!valid.length) return { inserted: 0, ids: [], rowIds: [] };
+	const { ids, rowIds } = await withTransaction(async (tx) => {
 		await withActor(tx, actorId);
+		let known = null;
+		if (skipKnown) {
+			if (!(await db.lockResource(tx, `seminar_participants_import:${seminarId}`, 15000)))
+				throw httpError(503, 'Đang có lượt nhập khác cho hội nghị này — vui lòng thử lại sau.');
+			known = await loadKnown(tx, seminarId);
+		}
 		const inserted = [];
+		const resolved = [];
 		for (const row of valid) {
+			const hit = known && knownId(known, row);
+			if (hit) {
+				resolved.push(hit);
+				continue;
+			}
 			const id = newParticipantId();
 			const req = new sql.Request(tx)
 				.input('actor_id', sql.VarChar(20), actorId)
 				.input('id', sql.VarChar(24), id);
 			const r = await req.query(bindInsert(req, '@id', seminarId, row, { skipExisting: true }));
-			if (r.rowsAffected[0]) inserted.push(id);
+			if (r.rowsAffected[0]) {
+				inserted.push(id);
+				resolved.push(id);
+				if (known) {
+					if (row.user_id) known.byUser.set(row.user_id, id);
+					else known.byKey.set(participantKey(row), id);
+				}
+			} else resolved.push(null);
 		}
-		return inserted;
+		return { ids: inserted, rowIds: resolved };
 	}, pool);
 	await personService.syncPersons('seminar_participants', ids, { actorId });
 	broadcast('update', { entity: 'seminar' });
-	return { inserted: ids.length, ids };
+	return { inserted: ids.length, ids, rowIds };
 };
 
 // ─── Tập huấn bệnh viện: người tham dự theo khoa ─────────────────────────────
@@ -585,7 +668,10 @@ const undoCheckInManual = async (seminarId, pid, actorId) => {
 module.exports = {
 	listBySeminar,
 	add,
+	insertInTx,
 	bulkAdd,
+	loadKnown,
+	knownId,
 	update,
 	generateCheckInQrToken,
 	checkInSelf,

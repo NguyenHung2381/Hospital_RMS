@@ -45,15 +45,18 @@ const getMany = async (formKey, recordIds) => {
 
 // values = req.formCustom (đã kiểm + chuẩn hóa ở formConfigGuard). null/undefined
 // = request không gửi trường tùy chỉnh ⇒ không đụng tới.
+// Gộp ngay trong câu UPSERT (jsonb ||), không đọc rồi ghi lại cả khối: ON CONFLICT DO
+// UPDATE khoá dòng và gộp vào bản mới nhất, nên hai người sửa hai trường khác nhau cùng
+// lúc không đưa trường của nhau về giá trị cũ.
+// runner: transaction của bước ghi bản ghi chính (cùng commit / rollback).
 const save = async (formKey, recordId, values, actorId = null, runner) => {
 	if (!values || !Object.keys(values).length) return null;
 	const db = runner ?? (await getPool());
-	const merged = { ...(await get(formKey, recordId, db)), ...values };
-	await db
+	const r = await db
 		.request()
 		.input('form_key', sql.VarChar(60), formKey)
 		.input('record_id', sql.VarChar(50), String(recordId))
-		.input('data', sql.NVarChar(sql.MAX), JSON.stringify(merged))
+		.input('data', sql.NVarChar(sql.MAX), JSON.stringify(values))
 		.input('actor_id', sql.VarChar(20), actorId)
 		.query(
 			upsert({
@@ -62,18 +65,24 @@ const save = async (formKey, recordId, values, actorId = null, runner) => {
 				values: {
 					form_key: '@form_key',
 					record_id: '@record_id',
-					data: '@data',
+					data: 'CAST(@data AS jsonb)',
 					created_by: '@actor_id',
 				},
-				update: { data: '@data', updated_at: nowSql, updated_by: '@actor_id' },
+				update: {
+					data: "(CASE WHEN jsonb_typeof(tgt.data) = 'object' THEN tgt.data ELSE '{}'::jsonb END) || EXCLUDED.data",
+					updated_at: nowSql,
+					updated_by: '@actor_id',
+				},
+				returning: 'tgt.data AS data',
 			}),
 		);
-	return merged;
+	const row = r.recordset?.[0];
+	return row ? parse(typeof row.data === 'string' ? row.data : JSON.stringify(row.data)) : values;
 };
 
-const remove = async (formKey, recordId) => {
-	const pool = await getPool();
-	await pool
+const remove = async (formKey, recordId, runner) => {
+	const db = runner ?? (await getPool());
+	await db
 		.request()
 		.input('form_key', sql.VarChar(60), formKey)
 		.input('record_id', sql.VarChar(50), String(recordId))

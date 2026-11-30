@@ -2,7 +2,6 @@ const {
 	getPool,
 	sql,
 	withActorTransaction,
-	actorRequest,
 	boolExpr,
 	queryAll,
 	nowSql,
@@ -16,6 +15,7 @@ const personService = require('../../persons/personService');
 const { normalizeGender } = require('../../../utils/gender');
 const { ROLE, roleIdOf } = require('../../access/roleCodes');
 const { httpError } = require('../../../utils/httpError');
+const logger = require('../../../config/logger');
 const formCustomValueService = require('../../forms/formCustomValueService');
 
 // license_*: hồ sơ CCHN của tài khoản liên kết (chỉ đọc trên form giảng viên —
@@ -88,12 +88,15 @@ const getById = async (id) => {
 	return result.recordset[0] || null;
 };
 
-const create = async (data, actorId) => {
-	const pool = await getPool();
-	await assertNotTraineeAccount(pool, data.user_id);
+// opts.onWrite(tx, id): ghi thêm (trường tùy chỉnh) trong cùng transaction.
+// opts.tx: ghi trong transaction của người gọi (đã withActor) — khi đó chỉ trả { id }, KHÔNG
+// syncPerson / broadcast vì chưa commit; người gọi tự làm sau commit (vd. personService.syncPersons).
+/** @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any>, tx?: any }} [opts] */
+const create = async (data, actorId, { onWrite, tx } = {}) => {
+	await assertNotTraineeAccount(tx ?? (await getPool()), data.user_id);
 	const newId = randomId('GV', 18);
-	await withActorTransaction(actorId, (tx) =>
-		tx
+	const write = async (/** @type {any} */ t) => {
+		await t
 			.request()
 			.input('actor_id', sql.VarChar(20), actorId)
 			.input('user_id', sql.VarChar(20), data.user_id || null)
@@ -110,20 +113,31 @@ const create = async (data, actorId) => {
 			.input('new_id', sql.VarChar(20), newId).query(`
       INSERT INTO lecturers (id, user_id, full_name, specialty, is_external, phone, email, academic_degree, academic_rank, dob, gender, avatar_url, created_by)
       VALUES (@new_id, @user_id, @full_name, @specialty, @is_external, @phone, @email, @academic_degree, @academic_rank, @dob, @gender, @avatar_url, @actor_id);
-    `),
-	);
+    `);
+		if (onWrite) await onWrite(t, newId);
+	};
+	if (tx) {
+		await write(tx);
+		return { id: newId };
+	}
+	await withActorTransaction(actorId, write);
 	const id = newId;
 	await personService.syncPerson('lecturers', id, { actorId });
 	broadcast('update', { entity: 'lecturer' });
 	return getById(id);
 };
 
-const update = async (id, data, actorId) => {
+// Không có giảng viên ⇒ null (không ghi gì). opts.onWrite như create.
+/** @param {any} id @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
+const update = async (id, data, actorId, { onWrite } = {}) => {
 	const pool = await getPool();
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
-	const req = actorRequest(actorId)
-		.input('id', sql.VarChar(20), id)
-		.input('actor_id', sql.VarChar(20), actorId);
+	/** @type {any[][]} tham số của câu UPDATE, gắn vào request trong transaction */
+	const params = [
+		['id', sql.VarChar(20), id],
+		['actor_id', sql.VarChar(20), actorId],
+	];
+	const req = { input: (...a) => params.push(a) };
 
 	if (data.user_id !== undefined) {
 		await assertNotTraineeAccount(pool, data.user_id);
@@ -175,7 +189,15 @@ const update = async (id, data, actorId) => {
 		req.input('avatar_url', sql.NVarChar(500), data.avatar_url || null);
 	}
 
-	await req.query(`UPDATE lecturers SET ${sets.join(', ')} WHERE id = @id`);
+	const found = await withActorTransaction(actorId, async (tx) => {
+		const r = tx.request();
+		for (const a of params) r.input(.../** @type {[string, any, any]} */ (a));
+		const upd = await r.query(`UPDATE lecturers SET ${sets.join(', ')} WHERE id = @id`);
+		if (!upd.rowsAffected?.[0]) return false;
+		if (onWrite) await onWrite(tx, id);
+		return true;
+	});
+	if (!found) return null;
 	await personService.syncPerson('lecturers', id, { actorId });
 	broadcast('update', { entity: 'lecturer' });
 	return getById(id);
@@ -204,6 +226,9 @@ const createFromStaff = async (userIds, actorId) => {
 
 	const createdList = [];
 	const skipped = [];
+	// Lỗi hệ thống ở 1 người không dừng cả lô (trước đây: người phía trước đã thêm, phía sau
+	// chưa xử lý mà cả yêu cầu báo lỗi). Gom lại để giao diện báo đúng ai cần thử lại.
+	const failed = [];
 	for (const id of ids) {
 		const u = byId.get(id);
 		if (!u) {
@@ -233,12 +258,16 @@ const createFromStaff = async (userIds, actorId) => {
 				),
 			);
 		} catch (err) {
-			// assertNotTraineeAccount → 400: báo lại, không dừng cả lô
-			if (err.statusCode !== 400) throw err;
-			skipped.push({ user_id: id, full_name: u.full_name, reason: err.message });
+			// assertNotTraineeAccount → 400: lý do nghiệp vụ, thử lại cũng vậy
+			if (err.statusCode === 400) {
+				skipped.push({ user_id: id, full_name: u.full_name, reason: err.message });
+				continue;
+			}
+			logger.warn(`[lecturer] thêm từ nhân sự ${id} lỗi — ${err?.message ?? err}`);
+			failed.push({ user_id: id, full_name: u.full_name, reason: 'Lỗi hệ thống, chưa thêm được' });
 		}
 	}
-	return { created: createdList, skipped };
+	return { created: createdList, skipped, failed };
 };
 
 // Xóa cứng nếu chưa từng được phân công; nếu đã có lịch sử phân công (Giai

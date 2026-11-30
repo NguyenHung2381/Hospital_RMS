@@ -1588,7 +1588,7 @@ function ImportModal({
 															</Badge>
 														</div>
 													)}
-													{canCreateStaff && !r.user_id && !r.new_staff && r.staff_number != null && (
+													{canCreateStaff && !r.user_id && !r.new_staff && !r.name_conflict && r.staff_number != null && (
 														<button
 															type='button'
 															className={styles.btnGhost}

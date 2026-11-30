@@ -5,16 +5,18 @@
  *
  * Luồng: parse file → gom các dòng cùng bộ 5 ghế thành hội đồng → match người
  * với users/external_reviewers, match đề tài (đã có sẵn trong đợt) theo tên →
- * dry_run trả preview; commit tạo hội đồng draft + 5 ghế + gán đề tài & phiên.
+ * dry_run trả preview; commit tạo hội đồng draft + 5 ghế + gán đề tài & phiên (bộ 5
+ * người trùng hội đồng đã có thì bổ sung đề tài vào hội đồng đó, không tạo mới).
  */
 const { getPool, sql, withActorTransaction } = require('../../config/db');
 const { broadcast } = require('../events/eventService');
 const councilService = require('./councilService');
 const councilAssignmentService = require('./councilAssignmentService');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
-const { norm, normDept, stripQualification, dice } = require('../../utils/vietnameseText');
+const { norm, normDept, stripQualification } = require('../../utils/vietnameseText');
 const { httpError } = require('../../utils/httpError');
 const { loadWorkbook } = require('../../utils/excelImport');
+const { matchPerson, matchTopic } = require('./councilImportMatcher');
 
 const SEAT_ORDER = ['chairman', 'secretary', 'reviewer1', 'reviewer2', 'member'];
 const ROLE_BY_NORM = {
@@ -178,10 +180,11 @@ const loadDb = async (roundId) => {
 			SELECT t.id, t.title, t.council_id FROM topics t WHERE t.round_id = @round_id
 		`),
 		pool.request().input('round_id', sql.VarChar(10), roundId).query(`
-			SELECT cm.council_id, cm.user_id
+			SELECT cm.council_id, cm.user_id, cm.external_reviewer_id
 			FROM council_members cm
 			INNER JOIN councils c ON c.id = cm.council_id
-			WHERE c.round_id = @round_id AND cm.user_id IS NOT NULL
+			WHERE c.round_id = @round_id
+			  AND (cm.user_id IS NOT NULL OR cm.external_reviewer_id IS NOT NULL)
 		`),
 	]);
 
@@ -197,11 +200,14 @@ const loadDb = async (roundId) => {
 		if (!externalsByName.has(key)) externalsByName.set(key, []);
 		externalsByName.get(key).push(e);
 	}
-	// Bộ user 5 ghế của các hội đồng đã có trong đợt — chống nhập trùng
+	// Bộ người 5 ghế (cả trong viện lẫn chuyên gia ngoài viện) của các hội đồng đã
+	// có trong đợt — chống nhập trùng. Khóa cùng dạng personKey bên dưới.
 	const existingSeatSets = new Map();
 	for (const m of existingRes.recordset) {
 		if (!existingSeatSets.has(m.council_id)) existingSeatSets.set(m.council_id, new Set());
-		existingSeatSets.get(m.council_id).add(m.user_id);
+		existingSeatSets
+			.get(m.council_id)
+			.add(m.user_id ? `user:${m.user_id}` : `external:${m.external_reviewer_id}`);
 	}
 	return {
 		usersByName,
@@ -211,101 +217,32 @@ const loadDb = async (roundId) => {
 	};
 };
 
-const matchPerson = (seat, db) => {
-	const nameKey = norm(stripQualification(seat.raw_name));
-	if (!nameKey) return { error: 'Ô ghế trống.' };
-
-	const candidates = db.usersByName.get(nameKey) || [];
-	if (candidates.length === 1) return { matched: toMatched(candidates[0]) };
-	if (candidates.length > 1) {
-		// Trùng tên — phân xử bằng khoa trong file (fuzzy để chịu lỗi chính tả "Phẩu thuật")
-		const dKey = normDept(seat.raw_dept);
-		if (dKey) {
-			const byDept = candidates.filter((u) => {
-				const uDept = normDept(u.department_name || '');
-				return uDept && (uDept === dKey || dice(uDept, dKey) >= 0.75);
-			});
-			if (byDept.length === 1) return { matched: toMatched(byDept[0]) };
-		}
-		// Không có khoa (layout 5 cột ghế) — thử phân xử bằng học vị trước tên
-		// ("ThS. X" khớp cả ThS/ThS ĐD/ThS Dược; nhiều người cùng học vị thì chịu)
-		const lastDot = seat.raw_name.trim().lastIndexOf('.');
-		const qKey = lastDot >= 0 ? norm(seat.raw_name.trim().slice(0, lastDot)) : '';
-		if (qKey) {
-			const byQual = candidates.filter((u) => {
-				const uq = norm(u.qualification || '');
-				return uq === qKey || uq.startsWith(qKey + ' ');
-			});
-			if (byQual.length === 1) return { matched: toMatched(byQual[0]) };
-		}
-		return {
-			error: `Trùng tên "${seat.raw_name}" (${candidates.length} người) — không phân xử được bằng khoa "${seat.raw_dept}".`,
-		};
-	}
-
-	// Không có trong users → thử danh bạ người ngoài viện
-	const externals = db.externalsByName.get(nameKey) || [];
-	if (externals.length === 1) {
-		const e = externals[0];
-		return {
-			matched: {
-				type: 'external',
-				id: e.id,
-				full_name: e.full_name,
-				department_name: e.organization,
-			},
-		};
-	}
-	return {
-		error: `Không tìm thấy "${seat.raw_name}" (khoa "${seat.raw_dept}") trong nhân viên lẫn danh bạ ngoài viện.`,
-	};
-};
-
-const toMatched = (u) => ({
-	type: 'user',
-	id: u.id,
-	full_name: u.full_name,
-	department_name: u.department_name,
-	specialty_group: u.specialty_group,
-});
-
-const matchTopic = (rawTitle, db, usedTopicIds) => {
-	const key = norm(rawTitle);
-	let found = db.topics.find((t) => t.norm_title === key && !usedTopicIds.has(t.id));
-	if (!found) {
-		// fallback fuzzy — tên gõ lệch nhẹ giữa file và DB
-		let best = null;
-		let bestScore = 0;
-		for (const t of db.topics) {
-			if (usedTopicIds.has(t.id)) continue;
-			const score = dice(t.norm_title, key);
-			if (score > bestScore) {
-				bestScore = score;
-				best = t;
-			}
-		}
-		if (best && bestScore >= 0.85) found = best;
-	}
-	if (!found) return { warning: 'Không tìm thấy đề tài trùng tên trong đợt này.' };
-	if (found.council_id) {
-		return {
-			matched: { id: found.id, title: found.title },
-			warning: `Đề tài đã gán cho hội đồng ${found.council_id} — bỏ qua, không gán lại.`,
-			skip_assign: true,
-		};
-	}
-	usedTopicIds.add(found.id);
-	return { matched: { id: found.id, title: found.title } };
-};
-
 // ─── Gom nhóm + build preview ────────────────────────────────────────────────
 // Quy luật bệnh viện (như lịch bảo vệ 2025/2026): 1 hội đồng / địa điểm; bộ ghế
 // gốc = bộ 5 người xuất hiện NHIỀU NHẤT trong nhóm; dòng nào lệch ghế so với bộ
 // gốc là ghế thay thế theo đề tài (council_seat_substitutes), không phải hội
 // đồng mới.
-const seatPersonKey = (s) => norm(stripQualification(s.raw_name));
+//
+// Ghế so theo NGƯỜI đã đối chiếu (id tài khoản / chuyên gia), không chỉ theo tên:
+// hai cán bộ cùng tên ở hai khoa là hai người khác nhau. Ghế chưa đối chiếu được
+// thì so theo tên kèm đơn vị ghi trong file.
+const personKey = (s) =>
+	s.matched
+		? `${s.matched.type}:${s.matched.id}`
+		: `name:${norm(stripQualification(s.raw_name))}|${normDept(s.raw_dept)}`;
 
 const buildPreview = (rows, db) => {
+	// Đối chiếu người cho mọi ghế của mọi dòng trước khi gom nhóm (cache theo tên + đơn vị)
+	const matchCache = new Map();
+	const matchedRows = rows.map((r) => ({
+		...r,
+		seats: r.seats.map((s) => {
+			const k = `${s.raw_name}\u0000${s.raw_dept}`;
+			if (!matchCache.has(k)) matchCache.set(k, matchPerson(s, db));
+			return { ...s, ...matchCache.get(k) };
+		}),
+	}));
+
 	// 2 hội đồng có thể dùng chung địa điểm (khác ngày — file không có cột ngày),
 	// nên trong cùng địa điểm còn tách cụm theo độ giống bộ ghế: dòng chung >= 3/5
 	// ghế với cụm thì là cùng hội đồng (dòng lệch 1-2 ghế = ghế thay thế).
@@ -313,11 +250,11 @@ const buildPreview = (rows, db) => {
 	// các dòng cùng hội đồng liền nhau; nếu gặp file xáo trộn thì nâng lên so với
 	// bộ ghế đa số của cụm.
 	const byLocation = new Map();
-	for (const r of rows) {
+	for (const r of matchedRows) {
 		const locKey = normDept(r.location) || '(khong co dia diem)';
 		if (!byLocation.has(locKey)) byLocation.set(locKey, []);
 		const clusters = byLocation.get(locKey);
-		const keys = new Set(r.seats.map(seatPersonKey));
+		const keys = new Set(r.seats.map(personKey));
 		let target = clusters.find((cl) => cl.repKeys.filter((k) => keys.has(k)).length >= 3);
 		if (!target) {
 			target = { location: r.location || null, repKeys: [...keys], rows: [] };
@@ -327,15 +264,15 @@ const buildPreview = (rows, db) => {
 	}
 	const groups = [...byLocation.values()].flat();
 
-	const usedTopicIds = new Set();
+	const usedTopicIds = new Map();
 	const councils = groups.map((g, i) => {
 		// Bộ ghế gốc: người xuất hiện nhiều nhất cho từng vai trò trong nhóm
-		const baseSeats = SEAT_ORDER.map((role) => {
+		const seats = SEAT_ORDER.map((role) => {
 			const counts = new Map();
 			for (const r of g.rows) {
 				const seat = r.seats.find((s) => s.role === role);
 				if (!seat) continue;
-				const k = seatPersonKey(seat);
+				const k = personKey(seat);
 				if (!counts.has(k)) counts.set(k, { seat, count: 0 });
 				counts.get(k).count++;
 			}
@@ -345,33 +282,28 @@ const buildPreview = (rows, db) => {
 			}
 			return best ? { ...best.seat, role } : null;
 		}).filter(Boolean);
+		const baseKeyByRole = new Map(seats.map((s) => [s.role, personKey(s)]));
 
-		const seats = baseSeats.map((seat) => ({ ...seat, ...matchPerson(seat, db) }));
-		const baseKeyByRole = new Map(baseSeats.map((s) => [s.role, seatPersonKey(s)]));
-
-		const topics = g.rows.map((r) => {
+		const topics = g.rows.map((r) => ({
+			row: r.row,
+			raw_title: r.raw_title,
+			session: r.session,
 			// Ghế của dòng này lệch bộ gốc → ghế thay thế cho riêng đề tài này
-			const substitutes = r.seats
-				.filter((s) => baseKeyByRole.has(s.role) && seatPersonKey(s) !== baseKeyByRole.get(s.role))
-				.map((s) => ({ ...s, ...matchPerson(s, db) }));
-			return {
-				row: r.row,
-				raw_title: r.raw_title,
-				session: r.session,
-				substitutes,
-				...matchTopic(r.raw_title, db, usedTopicIds),
-			};
-		});
+			substitutes: r.seats.filter(
+				(s) => baseKeyByRole.has(s.role) && personKey(s) !== baseKeyByRole.get(s.role),
+			),
+			...matchTopic(r.raw_title, r.row, db, usedTopicIds),
+		}));
 
-		// Chống nhập trùng: đợt đã có hội đồng với đúng bộ user này
-		const userIds = new Set(
-			seats.filter((s) => s.matched?.type === 'user').map((s) => s.matched.id),
-		);
-		let duplicate = false;
-		if (userIds.size >= 5) {
-			for (const set of db.existingSeatSets.values()) {
-				if (set.size === userIds.size && [...userIds].every((id) => set.has(id))) {
-					duplicate = true;
+		// Chống nhập trùng: đợt đã có hội đồng với đúng bộ 5 người này (tính cả
+		// chuyên gia ngoài viện). Trùng thì không tạo mới mà bổ sung đề tài mới vào
+		// hội đồng đã có.
+		const seatKeys = new Set(seats.filter((s) => s.matched).map(personKey));
+		let duplicateOf = null;
+		if (seatKeys.size >= SEAT_ORDER.length) {
+			for (const [councilId, set] of db.existingSeatSets) {
+				if (set.size === seatKeys.size && [...seatKeys].every((k) => set.has(k))) {
+					duplicateOf = councilId;
 					break;
 				}
 			}
@@ -382,7 +314,10 @@ const buildPreview = (rows, db) => {
 			name: `Hội đồng ${i + 1}`,
 			location: g.location,
 			specialty_group: chairman?.matched?.specialty_group || null,
-			duplicate,
+			duplicate: !!duplicateOf,
+			duplicate_of: duplicateOf,
+			// Số đề tài sẽ thực sự được gán (hội đồng mới) hoặc bổ sung (hội đồng trùng)
+			topics_to_assign: topics.filter((t) => t.matched && !t.skip_assign).length,
 			seats,
 			topics,
 		};
@@ -410,11 +345,16 @@ const importExcel = async ({ buffer, round_id, dry_run }, actorId) => {
 	for (const c of councils) {
 		if (c.duplicate) {
 			warnings.push(
-				`${c.name}: đợt này đã có hội đồng với đúng bộ 5 người này — sẽ bỏ qua khi nhập.`,
+				c.topics_to_assign
+					? `${c.name}: đợt này đã có hội đồng ${c.duplicate_of} với đúng bộ 5 người này — không tạo mới, bổ sung ${c.topics_to_assign} đề tài vào hội đồng đó.`
+					: `${c.name}: đợt này đã có hội đồng ${c.duplicate_of} với đúng bộ 5 người này, không có đề tài mới — sẽ bỏ qua khi nhập.`,
 			);
+		} else if (!c.topics_to_assign) {
+			warnings.push(`${c.name}: không có đề tài nào sẽ được gán — sẽ không tạo hội đồng này.`);
 		}
 		for (const s of c.seats) {
 			if (s.error) warnings.push(`${c.name} — ghế ${s.role}: ${s.error}`);
+			else if (s.warning) warnings.push(`${c.name} — ghế ${s.role}: ${s.warning}`);
 		}
 		for (const t of c.topics) {
 			if (t.warning)
@@ -426,6 +366,8 @@ const importExcel = async ({ buffer, round_id, dry_run }, actorId) => {
 					warnings.push(
 						`${c.name} — dòng ${t.row}, ghế thay thế ${s.role}: "${s.matched.full_name}" là chuyên gia ngoài viện — hệ thống chỉ hỗ trợ ghế thay thế trong viện, cần xử lý tay.`,
 					);
+				} else if (s.warning) {
+					warnings.push(`${c.name} — dòng ${t.row}, ghế thay thế ${s.role}: ${s.warning}`);
 				}
 			}
 		}
@@ -436,10 +378,8 @@ const importExcel = async ({ buffer, round_id, dry_run }, actorId) => {
 			dry_run: true,
 			councils,
 			topics_total: rows.length,
-			topics_matched: councils.reduce(
-				(n, c) => n + c.topics.filter((t) => t.matched && !t.skip_assign).length,
-				0,
-			),
+			// Số đề tài sẽ thực sự được gán (hội đồng mới) hoặc bổ sung (hội đồng đã có)
+			topics_matched: councils.reduce((n, c) => n + c.topics_to_assign, 0),
 			warnings,
 		};
 	}
@@ -447,74 +387,82 @@ const importExcel = async ({ buffer, round_id, dry_run }, actorId) => {
 	// Commit — cả file trong MỘT transaction có người thao tác: lỗi giữa chừng thì
 	// không để lại hội đồng thiếu ghế / đề tài gán dở; sửa file rồi nhập lại.
 	let councilsCreated = 0;
+	let councilsExtended = 0;
 	let topicsAssigned = 0;
 	await withActorTransaction(actorId, async (tx) => {
 		const opts = { tx };
 		for (const c of councils) {
-			if (c.duplicate) continue;
-			const council = await councilService.create(
-				{
-					round_id,
-					name: c.name,
-					specialty_group: c.specialty_group,
-					location: c.location,
-				},
-				actorId,
-				opts,
-			);
-			councilsCreated++;
+			const assignable = c.topics.filter((t) => t.matched && !t.skip_assign);
+			// Không còn đề tài nào thực sự gán ⇒ không tạo hội đồng rỗng (vd nhập lại
+			// file: mọi đề tài đã thuộc hội đồng cũ) và không đụng hội đồng trùng.
+			if (!assignable.length) continue;
 
-			for (const s of c.seats) {
-				if (!s.matched) continue; // ghế lỗi để trống — đã có warning, bổ sung tay
-				await councilService.addMember(
-					council.id,
+			let councilId = c.duplicate_of;
+			if (councilId) {
+				councilsExtended++;
+			} else {
+				const council = await councilService.create(
 					{
-						user_id: s.matched.type === 'user' ? s.matched.id : null,
-						external_reviewer_id: s.matched.type === 'external' ? s.matched.id : null,
-						role: s.role,
+						round_id,
+						name: c.name,
+						specialty_group: c.specialty_group,
+						location: c.location,
 					},
 					actorId,
 					opts,
 				);
+				councilId = council.id;
+				councilsCreated++;
+
+				for (const s of c.seats) {
+					if (!s.matched) continue; // ghế lỗi để trống — đã có warning, bổ sung tay
+					await councilService.addMember(
+						councilId,
+						{
+							user_id: s.matched.type === 'user' ? s.matched.id : null,
+							external_reviewer_id: s.matched.type === 'external' ? s.matched.id : null,
+							role: s.role,
+						},
+						actorId,
+						opts,
+					);
+				}
 			}
 
-			const assignable = c.topics.filter((t) => t.matched && !t.skip_assign);
-			if (assignable.length) {
-				await councilAssignmentService.assignTopics(
-					council.id,
-					assignable.map((t) => t.matched.id),
-					actorId,
-					opts,
-				);
-				for (const t of assignable) {
-					if (t.session) {
-						await councilAssignmentService.setTopicSession(
-							council.id,
+			await councilAssignmentService.assignTopics(
+				councilId,
+				assignable.map((t) => t.matched.id),
+				actorId,
+				opts,
+			);
+			for (const t of assignable) {
+				if (t.session) {
+					await councilAssignmentService.setTopicSession(
+						councilId,
+						t.matched.id,
+						t.session,
+						actorId,
+						opts,
+					);
+				}
+				for (const s of t.substitutes) {
+					// Ghế thay thế chỉ hỗ trợ người trong viện (bảng chỉ có user_id)
+					if (s.matched?.type === 'user') {
+						await councilAssignmentService.setSeatSubstitute(
+							councilId,
 							t.matched.id,
-							t.session,
+							s.role,
+							s.matched.id,
 							actorId,
 							opts,
 						);
 					}
-					for (const s of t.substitutes) {
-						// Ghế thay thế chỉ hỗ trợ người trong viện (bảng chỉ có user_id)
-						if (s.matched?.type === 'user') {
-							await councilAssignmentService.setSeatSubstitute(
-								council.id,
-								t.matched.id,
-								s.role,
-								s.matched.id,
-								actorId,
-								opts,
-							);
-						}
-					}
 				}
-				topicsAssigned += assignable.length;
 			}
+			topicsAssigned += assignable.length;
 		}
 	});
-	if (councilsCreated) {
+	if (councilsCreated || councilsExtended) {
 		broadcast('update', { entity: 'council' });
 		if (topicsAssigned) broadcast('update', { entity: 'topic' });
 	}
@@ -522,6 +470,7 @@ const importExcel = async ({ buffer, round_id, dry_run }, actorId) => {
 	return {
 		dry_run: false,
 		councils_created: councilsCreated,
+		councils_extended: councilsExtended,
 		topics_assigned: topicsAssigned,
 		warnings,
 	};

@@ -234,11 +234,19 @@ const TRAINEE_SOURCE = `
         AND c.training_type_id IN (${TYPES_SQL})
     ) x WHERE x.credits > 0`;
 
-/** Giấy chứng nhận bị thu hồi (remove=false) hoặc xóa vì cấp nhầm (remove=true). */
-const withdrawForCertificate = async (certId, actorId, { remove = false, reason = null } = {}) => {
-	const pool = await getPool();
+/**
+ * Giấy chứng nhận bị thu hồi (remove=false) hoặc xóa vì cấp nhầm (remove=true). Trả số dòng CME
+ * đổi. `tx`: chạy trong giao dịch của certificateService — thu hồi / xóa giấy và CME cùng thành
+ * hoặc cùng hỏng; khi đó KHÔNG phát sự kiện (nơi gọi phát sau khi commit).
+ */
+const withdrawForCertificate = async (
+	certId,
+	actorId,
+	{ remove = false, reason = null, tx = null } = {},
+) => {
+	const db = tx ?? (await getPool());
 	const owner = (
-		await pool.request().input('cert_id', sql.VarChar(20), certId).query(`
+		await db.request().input('cert_id', sql.VarChar(20), certId).query(`
       SELECT e.course_id, e.id AS enrollment_id
       FROM certificates cert
       JOIN course_enrollments e ON e.id = cert.enrollment_id
@@ -249,7 +257,7 @@ const withdrawForCertificate = async (certId, actorId, { remove = false, reason 
 	// nguyên. Không lọc theo user_id: học viên đã bỏ liên kết tài khoản thì dòng cũ vẫn phải
 	// bị thu hồi. source_id đứng đầu uq_cme_records_source ⇒ câu dùng được index.
 	const where = `source_type = '${SOURCE.trainee}' AND source_id = @course_id AND enrollment_id = @enrollment_id`;
-	const r = await pool
+	const r = await db
 		.request()
 		.input('course_id', sql.VarChar(20), owner.course_id)
 		.input('enrollment_id', sql.VarChar(20), owner.enrollment_id)
@@ -266,6 +274,31 @@ const withdrawForCertificate = async (certId, actorId, { remove = false, reason 
                  reviewed_by = @actor_id, reviewed_at = ${nowSql}, updated_at = ${nowSql}, updated_by = @actor_id
          WHERE ${where}`,
 		);
+	const n = r.rowsAffected[0] ?? 0;
+	if (n && !tx) broadcast('update', { entity: 'cme_record' });
+	return n;
+};
+
+/**
+ * Dòng CME học viên của giấy ĐÃ THU HỒI mà chưa bị từ chối (dữ liệu từ trước khi thu hồi giấy và
+ * từ chối CME chạy chung 1 giao dịch) ⇒ từ chối, lý do theo lý do thu hồi của giấy. Nút "Ghi lại
+ * CME" gọi; chạy cả khi công tắc CME_AUTO_TRAINEE tắt (như withdrawForCertificate). Trả số dòng.
+ */
+const rejectRevoked = async (courseId, actorId) => {
+	const pool = await getPool();
+	const r = await pool
+		.request()
+		.input('course_id', sql.VarChar(20), courseId)
+		.input('actor_id', sql.VarChar(20), actorId).query(`
+      UPDATE cme_records
+      SET approval_status = 'rejected',
+          reject_reason = LEFT(CONCAT(${nstr('Thu hồi giấy chứng nhận')},
+                                      CASE WHEN cert.revoke_reason IS NOT NULL THEN CONCAT(': ', cert.revoke_reason) END), 500),
+          reviewed_by = @actor_id, reviewed_at = ${nowSql}, updated_at = ${nowSql}, updated_by = @actor_id
+      FROM certificates cert
+      WHERE cme_records.source_type = '${SOURCE.trainee}' AND cme_records.source_id = @course_id
+        AND cert.enrollment_id = cme_records.enrollment_id AND cert.status = 'revoked'
+        AND cme_records.approval_status <> 'rejected'`);
 	const n = r.rowsAffected[0] ?? 0;
 	if (n) broadcast('update', { entity: 'cme_record' });
 	return n;
@@ -462,7 +495,8 @@ const gradesLocked = async (courseId) => {
 };
 
 /**
- * Nút "Ghi lại CME" ở tab Kết quả: học viên theo giấy đã cấp, giảng viên khi điểm đã khóa.
+ * Nút "Ghi lại CME" ở tab Kết quả: học viên theo giấy đã cấp, giảng viên khi điểm đã khóa;
+ * dòng CME của giấy đã thu hồi mà chưa bị từ chối thì từ chối (trainees_withdrawn).
  * lecturers_pending: có dòng giảng viên đang chờ duyệt sau lần ghi này (người gọi thiếu
  * cme_records:manage) — giao diện báo "chờ người quản lý CME duyệt" thay vì "đã ghi".
  */
@@ -472,6 +506,7 @@ const syncCourse = async (courseId, actorId, { canApprove = false } = {}) => {
 		await isOn('CME_AUTO_LECTURER'),
 		await gradesLocked(courseId),
 	];
+	const trainees_withdrawn = await rejectRevoked(courseId, actorId);
 	const trainees = traineeOn ? await syncTrainees(courseId, actorId) : null;
 	const lecturer =
 		lecturerOn && locked ? await writeLecturers(courseId, actorId, { canApprove }) : null;
@@ -479,6 +514,7 @@ const syncCourse = async (courseId, actorId, { canApprove = false } = {}) => {
 		trainees,
 		// CME_TRAINEE_APPROVAL='pending' ⇒ dòng học viên vừa ghi chờ người quản lý CME duyệt
 		trainees_pending: !!trainees && (await approvalMode('CME_TRAINEE_APPROVAL')) === 'pending',
+		trainees_withdrawn,
 		lecturers: lecturer ? lecturer.n : null,
 		// còn dòng chờ duyệt sau lần ghi (người gọi thiếu quyền, chế độ "luôn chờ duyệt", hoặc dòng
 		// của chính người gọi ở chế độ cộng thẳng)

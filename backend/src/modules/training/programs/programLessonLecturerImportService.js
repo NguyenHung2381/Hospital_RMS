@@ -4,20 +4,27 @@
  *
  * File: mỗi dòng 1 bài học — Mã bài học | Tên bài học | Số tiết (chỉ để xem) | Giảng viên
  * (file cũ: "Giảng viên chính") | Giảng viên phụ (nhiều người cách nhau bằng dấu ; , hoặc
- * xuống dòng). "Tải file mẫu" điền sẵn các bài của chương trình, giảng viên đang gán và
- * khối "Tổng số tiết theo giảng viên" dưới bảng (nhập lại thì dừng đọc ở khối này).
+ * xuống dòng) | Mã giảng viên (không bắt buộc). "Tải file mẫu" điền sẵn các bài của chương
+ * trình, giảng viên đang gán kèm mã giảng viên và khối "Tổng số tiết theo giảng viên" dưới
+ * bảng (nhập lại thì dừng đọc ở khối này).
  *
  * Quy tắc:
  *  - Bài khớp theo MÃ, không có mã thì theo tên (chỉ trong các bài của chương trình;
- *    vòng thực hành GPHN không gán giảng viên ở đây).
+ *    vòng thực hành GPHN không gán giảng viên ở đây). Có cả mã lẫn tên mà tên khác tên
+ *    bài của mã thì bỏ qua dòng (không đoán bên nào đúng).
  *  - Mỗi dòng đặt LẠI giảng viên của bài đúng như trong file (ô trống = gỡ). Bài
- *    không có trong file thì giữ nguyên.
+ *    không có trong file thì giữ nguyên. File không có cột "Giảng viên" (hoặc không có
+ *    cột "Giảng viên phụ") thì phần đó của mọi bài giữ nguyên.
  *  - Tên giảng viên bỏ học hàm / học vị ở đầu ("ThS.BS Nguyễn Văn A") rồi khớp danh
- *    mục Giảng viên theo họ tên. Chưa có thì tạo mới: khớp nhân sự theo họ tên (ưu
+ *    mục Giảng viên theo họ tên. Trùng tên nhiều người thì lấy theo thứ tự: mã giảng
+ *    viên ghi trong dòng → người đang gán cho chính bài đó → người thuộc khoa của chương
+ *    trình. Chưa có thì tạo mới: khớp nhân sự theo họ tên (ưu
  *    tiên khoa của chương trình) để gắn tài khoản; không khớp / trùng tên thì tạo
  *    giảng viên chưa gắn tài khoản. Cần quyền lecturers:create — thiếu thì bỏ qua dòng.
  *  - Dòng có tên không xác định được (trùng tên nhiều giảng viên, giảng viên đã ngừng
  *    hoạt động) bị bỏ qua cả dòng, không đụng tới giảng viên đang gán của bài.
+ *  - Giảng viên mới của 1 bài được tạo cùng transaction với giảng viên của bài: bài lỗi
+ *    thì không để lại hồ sơ giảng viên mới.
  * dry_run trả bản xem trước, không ghi DB.
  */
 const { lazyRequire } = require('../../../utils/lazyRequire');
@@ -33,11 +40,10 @@ const {
 	isLecturerTotalsRow,
 } = require('../../../utils/excelLecturerTotals');
 const { badRequest, httpError } = require('../../../utils/httpError');
-const { broadcast } = require('../../events/eventService');
 const { ROLE, roleIdOf } = require('../../access/roleCodes');
-const lecturerService = require('../lecturers/lecturerService');
 const lessonService = require('./programLessonService');
 const { lecturerCreditFactor } = require('../courses/courseCmeService');
+const { commit, personKey, personLabel } = require('./programLessonLecturerImportCommit');
 
 const MATCHERS = [
 	['code', (h) => h === 'ma bai hoc' || h === 'ma bai' || h === 'ma'],
@@ -47,6 +53,7 @@ const MATCHERS = [
 		'assistants',
 		(h) => h.startsWith('giang vien phu') || h.startsWith('gv phu') || h.startsWith('tro giang'),
 	],
+	['lecturer_ids', (h) => h.startsWith('ma giang vien') || h.startsWith('ma gv')],
 ];
 
 const HEADERS = {
@@ -56,6 +63,7 @@ const HEADERS = {
 	// Cột người dạy chính ghi "Giảng viên"; file cũ ghi "Giảng viên chính" vẫn đọc được (MATCHERS)
 	main: 'Giảng viên',
 	assistants: 'Giảng viên phụ (nhiều người cách nhau bằng dấu ;)',
+	lecturerIds: 'Mã giảng viên (phân biệt người trùng tên)',
 };
 
 // Học hàm / học vị / chức danh hay ghi trước tên ("PGS.TS", "BSCKII", "ThS.BS", "ĐD").
@@ -120,13 +128,18 @@ const parseWorkbook = async (buffer) => {
 		isEmpty: (get, row) => !['code', 'title', 'main', 'assistants'].some((f) => get(row, f)),
 		isStop: isLecturerTotalsRow,
 	});
-	const raw = (row, f) => (cols[f] ? rawCellText(row.getCell(cols[f])) : '');
+	// Cột không có trong file ⇒ null: giữ nguyên phần đó của bài (khác ô có mà để trống = gỡ)
+	const names = (row, f) => (cols[f] ? splitNames(rawCellText(row.getCell(cols[f]))) : null);
 	return rows.map(({ r, row, get }) => ({
 		r,
 		code: cleanCode(get(row, 'code')),
 		title: get(row, 'title'),
-		main: splitNames(raw(row, 'main')),
-		assistants: splitNames(raw(row, 'assistants')),
+		main: names(row, 'main'),
+		assistants: names(row, 'assistants'),
+		lecturer_ids: get(row, 'lecturer_ids')
+			.split(/[;,\s]+/)
+			.map(cleanCode)
+			.filter(Boolean),
 	}));
 };
 
@@ -169,6 +182,7 @@ const createPersonResolver = ({ program, lecturers, users }, canCreateLecturer) 
 	const nameKey = (fullName) => norm(splitTitle(fullName).name);
 	const lecturersByName = groupBy(lecturers, (l) => nameKey(l.full_name));
 	const lecturerByUser = new Map(lecturers.filter((l) => l.user_id).map((l) => [l.user_id, l]));
+	const lecturerById = new Map(lecturers.map((l) => [cleanCode(l.id), l]));
 	const usersByName = groupBy(users, (u) => nameKey(u.full_name));
 	const inProgramDept = (x) => !!program.department_id && x.department_id === program.department_id;
 	const cache = new Map();
@@ -179,7 +193,9 @@ const createPersonResolver = ({ program, lecturers, users }, canCreateLecturer) 
 		lecturer_id: l.id,
 		full_name: l.full_name,
 	});
+	const only = (list) => (list.length === 1 ? list[0] : null);
 
+	// Chỉ theo họ tên — kết quả dùng chung mọi dòng (cache)
 	const resolve = (person) => {
 		const key = norm(person.name);
 		const sameName = lecturersByName.get(key) || [];
@@ -227,16 +243,44 @@ const createPersonResolver = ({ program, lecturers, users }, canCreateLecturer) 
 		return { ...person, status: 'new', user, note: user ? null : note };
 	};
 
-	return (person) => {
+	// Trước khi xét khoa / tạo mới (theo họ tên, dùng chung mọi dòng): chọn đúng người theo
+	// ngữ cảnh của dòng — mã giảng viên ghi trong dòng (chỉ nhận mã có cùng họ tên), rồi người
+	// đang gán cho chính bài đó (cùng vai trò trước). Nhờ vậy xuất mẫu rồi nhập lại nguyên file
+	// không đổi sang người trùng tên khác khoa.
+	/**
+	 * @param {{ name: string, degree?: string | null }} person
+	 * @param {{ role?: string, assigned?: { lecturer_id: string, role: string }[], ids?: string[] }} [ctx]
+	 */
+	return (person, { role, assigned = [], ids = [] } = {}) => {
 		const key = norm(person.name);
+		const byId = [...new Set(ids)]
+			.map((id) => lecturerById.get(id))
+			.filter((l) => l && nameKey(l.full_name) === key);
+		const sameName = lecturersByName.get(key) || [];
+		const onLesson = (list) => sameName.filter((l) => list.some((a) => a.lecturer_id === l.id));
+		const chosen =
+			only(byId) ||
+			only(onLesson(assigned.filter((a) => a.role === role))) ||
+			only(onLesson(assigned));
+		if (chosen) {
+			// Người đang gán cho bài mà đã ngừng hoạt động: giữ nguyên được, gán mới thì không
+			if (chosen.is_active || assigned.some((a) => a.lecturer_id === chosen.id))
+				return existing(chosen, person);
+			return { ...person, status: 'error', note: 'giảng viên đã ngừng hoạt động' };
+		}
 		if (!cache.has(key)) cache.set(key, resolve(person));
 		return cache.get(key);
 	};
 };
 
-const personLabel = (p) => p.full_name || p.name;
-// Cùng 1 người (đã có → theo mã giảng viên; sắp tạo → theo họ tên)
-const personKey = (p) => p.lecturer_id || `new:${norm(p.name)}`;
+// Giảng viên đang gán, giữ nguyên vì file không có cột tương ứng
+const keptPerson = (c) => ({
+	name: c.full_name,
+	degree: c.academic_degree || null,
+	status: 'existing',
+	lecturer_id: c.lecturer_id,
+	full_name: c.full_name,
+});
 
 const buildPreview = (rows, lookups, { canCreateLecturer = false } = {}) => {
 	const warnings = [];
@@ -247,8 +291,22 @@ const buildPreview = (rows, lookups, { canCreateLecturer = false } = {}) => {
 			.filter((l) => l.lesson_kind === 'rotation' && l.code)
 			.map((l) => cleanCode(l.code)),
 	);
-	const byCode = new Map(lessons.filter((l) => l.code).map((l) => [cleanCode(l.code), l]));
+	// Nhiều bài trong chương trình có thể cùng mã — giữ cả nhóm, không để bài tìm thấy sau đè bài trước
+	const byCode = groupBy(
+		lessons.filter((l) => l.code),
+		(l) => cleanCode(l.code),
+	);
 	const byTitle = groupBy(lessons, (l) => norm(l.title));
+
+	// Mọi dòng cùng 1 dòng tiêu đề nên xét dòng đầu là đủ
+	if (rows[0] && !rows[0].main)
+		warnings.push(
+			'File không có cột "Giảng viên" — giữ nguyên giảng viên (chính) đang gán của các bài.',
+		);
+	if (rows[0] && !rows[0].assistants)
+		warnings.push(
+			'File không có cột "Giảng viên phụ" — giữ nguyên giảng viên phụ đang gán của các bài.',
+		);
 
 	const items = [];
 	const seenLessons = new Set();
@@ -256,7 +314,29 @@ const buildPreview = (rows, lookups, { canCreateLecturer = false } = {}) => {
 		const warn = (msg) => warnings.push(`Dòng ${row.r}: ${msg}`);
 		const label = [row.code, row.title].filter(Boolean).join(' · ');
 
-		let lesson = row.code ? byCode.get(row.code) : null;
+		let lesson;
+		const sameCode = row.code ? byCode.get(row.code) || [] : [];
+		if (sameCode.length > 1) {
+			// Mã khớp nhiều bài: chỉ nhận khi tên bài trong file chỉ đúng 1 bài trong nhóm đó; không
+			// thì dừng dòng — tránh gán / gỡ giảng viên nhầm sang bài khác cùng mã
+			const byName = row.title ? sameCode.filter((l) => norm(l.title) === norm(row.title)) : [];
+			if (byName.length !== 1) {
+				warn(
+					`mã "${row.code}" trùng ${sameCode.length} bài của chương trình (${sameCode.map((l) => l.title).join('; ')}) — ${row.title ? 'tên bài không xác định được đúng 1 bài' : 'ghi thêm tên bài'}, bỏ qua dòng này.`,
+				);
+				continue;
+			}
+			[lesson] = byName;
+		} else {
+			[lesson] = sameCode;
+			// Mã của bài này đi cùng tên của bài khác: không biết người dùng định sửa bài nào
+			if (lesson && row.title && norm(row.title) !== norm(lesson.title)) {
+				warn(
+					`mã "${row.code}" là bài "${lesson.title}" nhưng tên bài ghi "${row.title}" — mã và tên bài mâu thuẫn, bỏ qua dòng này.`,
+				);
+				continue;
+			}
+		}
 		if (!lesson && row.title) {
 			const sameTitle = byTitle.get(norm(row.title)) || [];
 			if (sameTitle.length > 1) {
@@ -281,22 +361,32 @@ const buildPreview = (rows, lookups, { canCreateLecturer = false } = {}) => {
 		}
 		seenLessons.add(lesson.lesson_id);
 
+		const current = lesson.lecturers || [];
+		const ctx = (role) => ({ role, assigned: current, ids: row.lecturer_ids || [] });
+		const keptMain = current.find((c) => c.role === 'main');
 		// Ô "Giảng viên chính" ghi nhiều người: người đầu là chính, còn lại sang phụ
-		const [mainRaw, ...extra] = row.main;
+		const [mainRaw, ...extra] = row.main || [];
 		if (extra.length)
 			warn(
 				`ô giảng viên chính có ${row.main.length} người — lấy "${mainRaw.name}" làm chính, còn lại là giảng viên phụ.`,
 			);
-		const main = mainRaw ? resolvePerson(mainRaw) : null;
+		let main = null;
+		// File không có cột giảng viên chính ⇒ giữ người đang gán (không gỡ)
+		if (!row.main) main = keptMain ? keptPerson(keptMain) : null;
+		else if (mainRaw) main = resolvePerson(mainRaw, ctx('main'));
+		const assistantPeople = row.assistants
+			? row.assistants.map((raw) => resolvePerson(raw, ctx('assistant')))
+			: current.filter((c) => c.role !== 'main').map(keptPerson);
 		const assistants = [];
-		for (const raw of [...extra, ...row.assistants]) {
-			const person = resolvePerson(raw);
+		for (const person of [
+			...extra.map((raw) => resolvePerson(raw, ctx('assistant'))),
+			...assistantPeople,
+		]) {
 			const same = (other) => other && personKey(other) === personKey(person);
 			if (person.status !== 'error' && (same(main) || assistants.some(same))) continue;
 			assistants.push(person);
 		}
 
-		const current = lesson.lecturers || [];
 		const item = {
 			row: row.r,
 			lesson_id: lesson.lesson_id,
@@ -362,45 +452,6 @@ const publicItem = (i) => ({
 	assistants: i.assistants.map(publicPerson),
 });
 
-const createLecturer = async (person, actorId) => {
-	const u = person.user;
-	// Email giữ chỗ (*.local) của tài khoản tạo tự động không phải email thật
-	const email = u?.email && !/\.local$/i.test(u.email) && u.email.length <= 100 ? u.email : null;
-	const created = await lecturerService.create(
-		{
-			user_id: u?.id || null,
-			full_name: (u?.full_name || person.name).slice(0, 150),
-			is_external: false,
-			phone: u?.phone_number || null,
-			email,
-			academic_degree: person.degree,
-			dob: u?.date_of_birth || null,
-			gender: u?.gender || null,
-		},
-		actorId,
-	);
-	return created.id;
-};
-
-const commit = async (programId, preview, actorId) => {
-	const newIds = new Map();
-	for (const person of preview.newPeople)
-		newIds.set(personKey(person), await createLecturer(person, actorId));
-	const idOf = (p) => p.lecturer_id || newIds.get(personKey(p));
-
-	for (const item of preview.items) {
-		if (item.status !== 'set' && item.status !== 'clear') continue;
-		await lessonService.setLessonLecturers(
-			programId,
-			item.lesson_id,
-			{ main: item.main ? idOf(item.main) : null, assistants: item.assistants.map(idOf) },
-			actorId,
-		);
-	}
-	broadcast('update', { entity: 'program_lesson' });
-	return { lecturers_created: newIds.size };
-};
-
 // canCreateLecturer = actor có lecturers:create (controller truyền vào). Mặc định false:
 // thiếu cờ thì chỉ gán giảng viên đã có trong danh mục.
 const importExcel = async ({ programId, buffer, dry_run, canCreateLecturer = false }, actorId) => {
@@ -414,7 +465,11 @@ const importExcel = async ({ programId, buffer, dry_run, canCreateLecturer = fal
 		warnings: preview.warnings,
 	};
 	if (dry_run) return { dry_run: true, ...out };
-	return { dry_run: false, ...out, ...(await commit(programId, preview, actorId)) };
+	const done = await commit(programId, preview, actorId);
+	// Số liệu sau khi ghi: bài lỗi không tính là đã đặt / đã gỡ
+	for (const f of done.failed)
+		out.summary[f.status === 'clear' ? 'lessons_cleared' : 'lessons_set'] -= 1;
+	return { dry_run: false, ...out, ...done };
 };
 
 // File mẫu: các bài (không tính vòng thực hành) của chương trình + giảng viên đang gán,
@@ -434,15 +489,16 @@ const buildTemplate = async (programId) => {
 		{ width: 9 },
 		{ width: 30 },
 		{ width: 46 },
+		{ width: 26 },
 	];
 	ws.addRow([
 		`Giảng viên giảng dạy — ${[program.code, program.name].filter(Boolean).join(' · ')}`,
 	]).font = { bold: true, size: 13 };
 	ws.addRow([
-		'Mỗi dòng 1 bài học. Ghi họ tên giảng viên (có thể kèm học vị: "ThS.BS Nguyễn Văn A"); nhiều giảng viên phụ cách nhau bằng dấu ; . Ô trống = bài không có giảng viên. Không đổi mã bài học.',
+		'Mỗi dòng 1 bài học. Ghi họ tên giảng viên (có thể kèm học vị: "ThS.BS Nguyễn Văn A"); nhiều giảng viên phụ cách nhau bằng dấu ; . Ô trống = bài không có giảng viên. Không đổi mã bài học. Cột Mã giảng viên chỉ để phân biệt người trùng tên — đổi giảng viên thì sửa tên, không cần sửa mã.',
 	]).font = { italic: true, color: { argb: 'FF526574' } };
-	ws.mergeCells('A1:F1');
-	ws.mergeCells('A2:F2');
+	ws.mergeCells('A1:G1');
+	ws.mergeCells('A2:G2');
 	ws.getRow(2).alignment = { wrapText: true, vertical: 'top' };
 	ws.getRow(2).height = 32;
 	ws.addRow([]);
@@ -453,6 +509,7 @@ const buildTemplate = async (programId) => {
 		HEADERS.hours,
 		HEADERS.main,
 		HEADERS.assistants,
+		HEADERS.lecturerIds,
 	]);
 	header.font = { bold: true };
 	header.alignment = { vertical: 'middle', wrapText: true };
@@ -460,7 +517,9 @@ const buildTemplate = async (programId) => {
 		cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F3EC' } };
 		cell.border = { bottom: { style: 'thin', color: { argb: 'FF9DB5A6' } } };
 	});
-	// Chỉ ghi họ tên (không kèm học vị): nhập lại file phải khớp đúng giảng viên đang gán
+	// Chỉ ghi họ tên (không kèm học vị): nhập lại file phải khớp đúng giảng viên đang gán. Mã
+	// giảng viên ghi riêng 1 cột (chính trước, phụ sau): nhập lại thì người trùng tên vẫn khớp
+	// đúng người đang gán; tên đã sửa thì mã cũ không khớp tên nữa và bị bỏ qua.
 	const nameOf = (l) => l.full_name;
 	lessons.forEach((l, i) => {
 		const people = l.lecturers || [];
@@ -477,8 +536,10 @@ const buildTemplate = async (programId) => {
 				.filter((p) => p.role !== 'main')
 				.map(nameOf)
 				.join('; '),
+			people.map((p) => p.lecturer_id).join('; '),
 		]);
 		row.alignment = { vertical: 'top', wrapText: true };
+		row.getCell(7).font = { color: { argb: 'FF7A8A96' } };
 	});
 	const factor = await lecturerCreditFactor();
 	addLecturerTotals(wb, ws, {

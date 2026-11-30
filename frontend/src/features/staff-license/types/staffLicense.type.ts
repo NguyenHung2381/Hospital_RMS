@@ -91,7 +91,8 @@ export interface LicenseImportRow {
 	staff_number: number;
 	full_name: string;
 	status: 'new' | 'changed';
-	changes: { field: LicenseField | ImportUserField; old: string | null; new: string | null }[];
+	/** token: mã thay đổi — gửi lại lúc xác nhận để chỉ ghi đúng thay đổi đã xem trước */
+	changes: { field: LicenseField | ImportUserField; old: string | null; new: string | null; token: string }[];
 	warnings: string[];
 }
 

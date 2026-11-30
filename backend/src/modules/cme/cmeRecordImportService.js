@@ -5,7 +5,8 @@
  * mục quy đổi theo tên — không đính kèm minh chứng qua import (thêm sau ở
  * từng dòng nếu cần, qua addEvidence).
  */
-const { getPool, sql, queryAll } = require('../../config/db');
+const { getPool, sql, queryAll, withTransaction, withActor } = require('../../config/db');
+const { broadcast } = require('../events/eventService');
 const { lazyRequire } = require('../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
@@ -209,23 +210,72 @@ const importExcel = async ({ buffer, dry_run, defaults }, actorId) => {
 		return { dry_run: true, rows: preview, summary, warnings };
 	}
 
-	// Tạo nhân viên mới trước — mỗi người 1 transaction ngắn (genUserId giữ
-	// applock sinh mã tới khi commit), tuần tự để không tranh khóa sinh mã cùng khoa.
+	// Ghi 1 dòng trong giao dịch tx. Không nhập dòng trùng thì kiểm tra lại trùng NGAY lúc ghi
+	// (khóa theo nhân viên, cùng giao dịch với lệnh chèn) — preview đọc trước nên không chặn được
+	// hai lượt nhập chạy chồng nhau. Trả true nếu đã chèn, false nếu bỏ vì trùng.
+	const insertedRows = new Set();
+	const label = (p) =>
+		`Dòng ${p.row} (${p.matched_user_name || p.full_name_raw || p.staff_number})`;
+	const insertRow = async (tx, p, userId) => {
+		const res = await cmeRecordService.create(
+			{
+				user_id: userId,
+				category_id: p.category_id,
+				title: p.title,
+				activity_date: p.activity_date,
+				end_date: p.end_date,
+				year: p.year,
+				role: p.role,
+				quantity: p.quantity,
+				credits: p.credits,
+				note: p.notes,
+			},
+			actorId,
+			{ fetch: false, tx, skipDuplicate: !defaults.include_duplicates },
+		);
+		if (!res.duplicate) return true;
+		p.duplicate = 'existing';
+		p.warnings.push(
+			'Trùng ghi nhận vừa có trong hệ thống (có thể do lượt nhập khác chạy cùng lúc) — không nhập.',
+		);
+		warnings.push(`${label(p)}: trùng ghi nhận vừa có trong hệ thống — không nhập.`);
+		return false;
+	};
+
+	// Nhân viên mới — mỗi người 1 giao dịch: tạo tài khoản + ghi các hoạt động của người đó.
+	// Một dòng lỗi thì hoàn tác cả người (không để lại tài khoản không có hoạt động nào); không
+	// dòng nào được ghi (vd. đều trùng) cũng hoàn tác. Tuần tự (genUserId giữ khóa sinh mã tới
+	// khi commit) để không tranh khóa sinh mã cùng khoa.
 	const created_staff = [];
-	const failedStaff = new Set();
+	const rowsByStaff = new Map();
+	for (const p of preview) {
+		if (!willImport(p) || p.user_id || !p.new_staff) continue;
+		const sn = p.new_staff.staff_number;
+		if (!rowsByStaff.has(sn)) rowsByStaff.set(sn, []);
+		rowsByStaff.get(sn).push(p);
+	}
+	const nothingSaved = new Error('Không có hoạt động nào được ghi');
 	for (const st of newStaff.values()) {
+		const rows = rowsByStaff.get(st.staff_number) || [];
 		// Chốt chặn thứ hai cho phạm vi users:create trong khoa (preview đã ghim khoa):
 		// không tạo tài khoản ngoài khoa người nhập, kể cả khi thiếu khoa.
 		if (defaults.force_department_id && st.department_id !== defaults.force_department_id) {
-			failedStaff.add(st.staff_number);
 			warnings.push(
 				`Không tạo được nhân viên ${st.full_name} (Mã NV ${st.staff_number}): chỉ tạo được nhân viên trong khoa/phòng của bạn — bỏ qua các dòng của người này.`,
 			);
 			continue;
 		}
+		const saved = [];
 		try {
-			const u = await userService.createStaffAccount(st, actorId);
+			const u = await userService.createStaffAccount(st, actorId, {
+				inTransaction: async (tx, userId) => {
+					for (const p of rows) if (await insertRow(tx, p, userId)) saved.push(p);
+					if (!saved.length) throw nothingSaved;
+				},
+			});
 			st.user_id = u.id;
+			for (const p of rows) p.user_id = u.id;
+			for (const p of saved) insertedRows.add(p.row);
 			created_staff.push({
 				id: u.id,
 				username: u.username,
@@ -237,65 +287,60 @@ const importExcel = async ({ buffer, dry_run, defaults }, actorId) => {
 				temporary_password: u.temporary_password,
 			});
 		} catch (err) {
-			failedStaff.add(st.staff_number);
-			warnings.push(
-				`Không tạo được nhân viên ${st.full_name} (Mã NV ${st.staff_number}): ${
-					constraintName(err) === 'uq_users_staff_number'
+			const reason =
+				err === nothingSaved
+					? 'không có hoạt động nào ghi được'
+					: constraintName(err) === 'uq_users_staff_number'
 						? 'Mã NV vừa được dùng cho tài khoản khác'
-						: err.message
-				} — bỏ qua các dòng của người này.`,
+						: err.message;
+			if (err !== nothingSaved)
+				for (const p of rows) p.warnings.push(`Lỗi khi lưu: ${err.message || err}`);
+			warnings.push(
+				`Không tạo được nhân viên ${st.full_name} (Mã NV ${st.staff_number}): ${reason} — bỏ qua các dòng của người này.`,
 			);
 		}
 	}
-	for (const p of preview) if (p.new_staff && !p.user_id) p.user_id = p.new_staff.user_id || null;
 
-	// Id ngẫu nhiên (không cần khoá) nên chèn song song an toàn — chạy theo lô CONCURRENCY
-	// dòng thay vì tuần tự từng dòng (pool DB tối đa 10 kết nối). Dòng lỗi không làm
-	// hỏng cả lần nhập: ghi lại để báo, các dòng khác vẫn nhập (nhập lại cả file sẽ trùng).
+	// Nhân viên đã có — mỗi dòng 1 giao dịch ngắn, chạy theo lô CONCURRENCY dòng (pool DB tối
+	// đa 10 kết nối; dòng cùng nhân viên chờ nhau ở khóa theo nhân viên). Dòng lỗi không làm
+	// hỏng cả lần nhập: ghi lại để báo, các dòng khác vẫn nhập.
 	const CONCURRENCY = 5;
-	const valid = preview.filter(
-		(p) => willImport(p) && p.user_id && !failedStaff.has(p.new_staff?.staff_number),
-	);
-	const insertedRows = new Set();
+	const valid = preview.filter((p) => willImport(p) && p.user_id && !p.new_staff);
 	for (let i = 0; i < valid.length; i += CONCURRENCY) {
 		const batch = valid.slice(i, i + CONCURRENCY);
 		const results = await Promise.allSettled(
 			batch.map((p) =>
-				cmeRecordService.create(
-					{
-						user_id: p.user_id,
-						category_id: p.category_id,
-						title: p.title,
-						activity_date: p.activity_date,
-						end_date: p.end_date,
-						year: p.year,
-						role: p.role,
-						quantity: p.quantity,
-						credits: p.credits,
-						note: p.notes,
-					},
-					actorId,
-					{ fetch: false },
-				),
+				withTransaction(async (tx) => {
+					await withActor(tx, actorId);
+					return insertRow(tx, p, p.user_id);
+				}),
 			),
 		);
 		results.forEach((res, j) => {
-			if (res.status === 'fulfilled') return insertedRows.add(batch[j].row);
 			const p = batch[j];
+			if (res.status === 'fulfilled') {
+				if (res.value) insertedRows.add(p.row);
+				return;
+			}
 			p.warnings.push(`Lỗi khi lưu: ${res.reason?.message || res.reason}`);
-			warnings.push(
-				`Dòng ${p.row} (${p.matched_user_name || p.full_name_raw || p.staff_number}): lỗi khi lưu — chưa được nhập.`,
-			);
+			warnings.push(`${label(p)}: lỗi khi lưu — chưa được nhập.`);
 		});
 	}
 	const inserted = insertedRows.size;
+	if (inserted) broadcast('update', { entity: 'cme_record' });
 
 	// Dòng không nhập được — trả lại đủ dữ liệu để giao diện "Thêm NV" rồi nhập tiếp
-	// đúng các dòng này (không phải nhập lại cả file → không trùng dòng đã nhập).
+	// đúng các dòng này (không phải nhập lại cả file → không trùng dòng đã nhập). Dòng
+	// Mã NV lệch Họ tên không tính là "thiếu nhân viên" (thêm NV theo Mã NV sẽ gộp nhầm người).
 	const skipped_rows = preview
 		.filter((p) => !insertedRows.has(p.row))
-		.map(({ warnings: w, ...p }) => ({ ...p, missing_user: !p.user_id, warnings: w }));
+		.map(({ warnings: w, ...p }) => ({
+			...p,
+			missing_user: !p.user_id && !p.name_conflict,
+			warnings: w,
+		}));
 
+	// Chỉ báo tài khoản đã thực sự tạo (giao dịch có ít nhất 1 hoạt động đã commit)
 	await notifyCreatedStaff(created_staff, actorId);
 
 	return { dry_run: false, inserted, created_staff, skipped_rows, warnings };

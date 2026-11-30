@@ -23,9 +23,16 @@
  *             properties:
  *               file: { type: string, format: binary }
  *               dry_run: { type: string, example: "1" }
+ *               expected:
+ *                 type: string
+ *                 description: >-
+ *                   Khi xác nhận (dry_run=0): JSON mảng `rows[].changes[].token` lấy từ lần xem trước.
+ *                   Có thì chỉ ghi các thay đổi y như lúc xem trước; trường trong hệ thống đã bị sửa
+ *                   sau đó được giữ nguyên (báo trong warnings).
+ *                 example: '["Qm9vZ2xlLXRva2Vu"]'
  *     responses:
  *       200:
- *         description: "dry_run: { summary, rows[], skipped[], warnings[] }; commit: { summary, written, skipped[], warnings[] }"
+ *         description: "dry_run: { summary, rows[{ …, changes[{ field, old, new, token }] }], skipped[], warnings[] }; commit: { summary, written, skipped[], warnings[] }"
  */
 
 /**

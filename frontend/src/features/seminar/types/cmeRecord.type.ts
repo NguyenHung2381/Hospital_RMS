@@ -93,6 +93,8 @@ export interface CmeRecordImportRow {
 		/** Không tìm được họ tên — phải nhập ở bước xem trước, chưa nhập thì không tạo tài khoản */
 		missing_name: boolean;
 	} | null;
+	/** Mã NV và Họ tên lệch nhau (Mã NV của người khác tên) — bỏ qua, không gợi ý "Thêm NV" */
+	name_conflict?: boolean;
 	full_name_raw: string | null;
 	staff_number: number | null;
 	category_id: string | null;

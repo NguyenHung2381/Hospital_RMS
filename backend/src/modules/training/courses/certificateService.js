@@ -1,17 +1,21 @@
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
+const { withTransaction } = require('../../../config/db');
 // Gọi qua `repo.xxx` / `cme.xxx` (không destructure) để test thay được từng hàm.
 const repo = require('./certificateRepository');
 const cme = require('./courseCmeService');
 
 // Khóa thực hành GPHN (và khóa rolling) không có bảng điểm LT/TH — hoàn thành theo tiến
-// độ luân khoa — nên không áp điều kiện "đã khóa điểm + Đạt" cho loại khóa này.
+// độ thực hành / luân khoa (certificateRepository PRACTICE_DONE_SQL, xét trong câu INSERT) —
+// nên không áp điều kiện "đã khóa điểm + Đạt" cho loại khóa này.
 const GPHN_TYPE = 'TRNTP-GPHN';
 
-// CME đi kèm giấy chứng nhận (courseCmeService). Lỗi ghi CME không làm hỏng việc
-// cấp / thu hồi giấy — vẫn ghi log, đồng thời trả chuỗi lỗi ngắn (null nếu ổn) để giao
-// diện báo cán bộ bấm "Ghi lại CME" ở tab Kết quả chạy lại.
+// CME đi kèm giấy chứng nhận (courseCmeService). Lỗi ghi CME khi CẤP giấy không làm hỏng
+// việc cấp — vẫn ghi log, đồng thời trả chuỗi lỗi ngắn (null nếu ổn) để giao diện báo cán bộ
+// bấm "Ghi lại CME" ở tab Kết quả chạy lại (syncTrainees ghi lại mọi giấy còn hiệu lực).
+// Thu hồi / xóa giấy thì khác: CME đi chung giao dịch với giấy (revokeCertificate,
+// removeCertificate), lỗi là hỏng cả hai.
 const syncCme = (label, fn) =>
 	fn().then(
 		() => null,
@@ -32,6 +36,7 @@ const listCertificates = (courseId) => repo.listByCourse(courseId);
 const assertCompleted = async (enrollmentId) => {
 	const info = await repo.findEnrollmentCourse(enrollmentId);
 	if (!info) throw httpError(404, 'Không tìm thấy đăng ký.');
+	// Tiến độ thực hành: câu INSERT kiểm (lỗi nêu lý do ở blockedError)
 	if (info.training_type_id === GPHN_TYPE || info.is_rolling) return;
 	// require muộn — gradebookService require certificateService (tránh vòng require)
 	const outcome = await require('./gradebookService').enrollmentOutcome(
@@ -55,9 +60,25 @@ const assertCompleted = async (enrollmentId) => {
 	}
 };
 
-// Chỉ cấp chứng chỉ cho đăng ký đã duyệt ('approved') và đã hoàn thành khóa (assertCompleted),
-// mỗi đăng ký 1 chứng chỉ. `verified`: nơi gọi vừa kiểm đúng điều kiện hoàn thành (cấp hàng
-// loạt từ bảng điểm đã khóa) thì bỏ qua kiểm lại từng người.
+// Câu INSERT không thêm được dòng (repo.insert trả `blocked`) ⇒ lỗi 409 nêu đúng học viên.
+const blockedError = ({ blocked, trainee_name, practice }) => {
+	if (blocked === 'exists')
+		return httpError(409, 'Học viên này đã được cấp chứng chỉ cho khóa học này rồi.');
+	const who = trainee_name ? ` cho học viên ${trainee_name}` : '';
+	return httpError(
+		409,
+		practice
+			? `Chưa thể cấp giấy chứng nhận${who}: học viên chưa hoàn thành thực hành (tiến độ chưa "Hoàn thành", hoặc còn vòng luân khoa chưa đánh giá / chưa đạt).`
+			: `Chưa thể cấp giấy chứng nhận${who}: lúc cấp, điểm tổng của học viên chưa khóa hoặc kết quả không còn là Đạt. Tải lại bảng điểm để xem kết quả hiện tại.`,
+	);
+};
+
+// Chỉ cấp chứng chỉ cho đăng ký đã duyệt ('approved') và đã hoàn thành khóa, mỗi đăng ký 1
+// chứng chỉ. Điều kiện hoàn thành được xét lại NGAY TRONG câu INSERT (repo.insert —
+// ELIGIBLE_SQL: khóa GPHN / rolling theo tiến độ thực hành, khóa khác theo điểm tổng đã khóa
+// + Đạt), nên kết quả đổi giữa lúc đọc và lúc ghi (mở khóa, thi lại) không lọt; assertCompleted
+// trước đó chỉ để báo lý do chi tiết. `verified`: nơi gọi vừa kiểm bảng điểm (cấp hàng loạt
+// từ bảng điểm đã khóa) thì bỏ qua báo lý do chi tiết — câu INSERT vẫn kiểm.
 // Số chứng chỉ dạng CC<năm><số thứ tự 4 chữ số>, sinh tuần tự theo năm hiện tại.
 // Trả cert kèm cme_error (null nếu ghi CME ổn).
 const issueCertificate = async (enrollmentId, actorId, expiryDate, { verified = false } = {}) => {
@@ -73,7 +94,7 @@ const issueCertificate = async (enrollmentId, actorId, expiryDate, { verified = 
 		year: new Date().getFullYear(),
 		expiryDate,
 	});
-	if (!cert) throw httpError(409, 'Học viên này đã được cấp chứng chỉ cho khóa học này rồi.');
+	if (cert.blocked) throw blockedError(cert);
 	broadcast('update', { entity: 'certificate' });
 	const cme_error = cert.course_id
 		? await syncCme('cấp giấy', () => cme.syncTrainees(cert.course_id, actorId, { enrollmentId }))
@@ -83,31 +104,45 @@ const issueCertificate = async (enrollmentId, actorId, expiryDate, { verified = 
 
 // Xóa cứng — chỉ dùng khi cấp nhầm VÀ giấy đã thu hồi (không giữ lịch sử). Giấy còn hiệu
 // lực phải thu hồi trước (revokeCertificate) để còn dấu vết quản lý hồ sơ (TT 32 Điều 9.4).
+// Xóa dòng CME của giấy và xóa giấy trong CÙNG 1 giao dịch: bước CME lỗi thì giấy còn nguyên
+// (lỗi trả về nơi gọi) — xóa giấy trước thì không còn đường tìm lại lượt ghi danh để dọn CME.
+// Trả { cme_removed: số dòng CME đã xóa }.
 const removeCertificate = async (certId, actorId) => {
-	const status = await repo.findStatusById(certId);
-	if (!status) throw httpError(404, 'Không tìm thấy chứng chỉ.');
-	if (status !== 'revoked') {
-		throw httpError(409, 'Chứng chỉ còn hiệu lực, cần thu hồi trước khi xóa hẳn.');
-	}
-	const cme_error = await syncCme('xóa giấy', () =>
-		cme.withdrawForCertificate(certId, actorId, { remove: true }),
-	);
-	await repo.deleteById(certId);
+	const cme_removed = await withTransaction(async (tx) => {
+		const cert = await repo.lockById(certId, tx);
+		if (!cert) throw httpError(404, 'Không tìm thấy chứng chỉ.');
+		if (cert.status !== 'revoked') {
+			throw httpError(409, 'Chứng chỉ còn hiệu lực, cần thu hồi trước khi xóa hẳn.');
+		}
+		const n = await cme.withdrawForCertificate(certId, actorId, { remove: true, tx });
+		await repo.deleteById(certId, tx);
+		return n;
+	});
 	broadcast('update', { entity: 'certificate' });
-	return { cme_error };
+	if (cme_removed) broadcast('update', { entity: 'cme_record' });
+	return { cme_removed };
 };
 
-// Thu hồi mềm — giữ lại dòng dữ liệu (khác removeCertificate xóa cứng).
+// Thu hồi mềm — giữ lại dòng dữ liệu (khác removeCertificate xóa cứng). Thu hồi giấy và từ
+// chối dòng CME của giấy trong CÙNG 1 giao dịch: bước CME lỗi thì giấy vẫn còn hiệu lực, bấm
+// thu hồi lại được. Giấy đã thu hồi từ trước: không đổi giấy (giữ lý do, người thu hồi cũ)
+// nhưng vẫn chạy lại bước CME với lý do đã lưu — sửa dữ liệu cũ còn dòng CME chưa bị từ chối.
+// Trả { already_revoked, cme_withdrawn: số dòng CME bị từ chối }.
 const revokeCertificate = async (certId, reason, actorId) => {
-	const affected = await repo.revoke({ certId, reason, actorId });
-	if (!affected) {
-		throw httpError(404, 'Không tìm thấy chứng chỉ hoặc chứng chỉ đã bị thu hồi trước đó.');
-	}
-	broadcast('update', { entity: 'certificate' });
-	const cme_error = await syncCme('thu hồi giấy', () =>
-		cme.withdrawForCertificate(certId, actorId, { reason }),
-	);
-	return { cme_error };
+	const out = await withTransaction(async (tx) => {
+		const cert = await repo.lockById(certId, tx);
+		if (!cert) throw httpError(404, 'Không tìm thấy chứng chỉ.');
+		const already_revoked = cert.status === 'revoked';
+		if (!already_revoked) await repo.revoke({ certId, reason, actorId }, tx);
+		const cme_withdrawn = await cme.withdrawForCertificate(certId, actorId, {
+			reason: already_revoked ? cert.revoke_reason : reason,
+			tx,
+		});
+		return { already_revoked, cme_withdrawn };
+	});
+	if (!out.already_revoked) broadcast('update', { entity: 'certificate' });
+	if (out.cme_withdrawn) broadcast('update', { entity: 'cme_record' });
+	return out;
 };
 
 module.exports = {

@@ -8,7 +8,7 @@
  * status thật) — muốn dùng cho resource khác cần thêm nhánh tương tự, KHÔNG
  * tự suy diễn generic vì mỗi resource có luật đổi trạng thái riêng.
  */
-const { getPool, sql, updateReturning, nowSql } = require('../../config/db');
+const { getPool, sql, updateReturning, nowSql, withTransaction } = require('../../config/db');
 const { randomId } = require('../../utils/idGenerator');
 const { isMissingTable } = require('../../utils/dbErrors');
 const { broadcast } = require('../events/eventService');
@@ -87,9 +87,15 @@ const getDefinition = async (id) => {
 	return def;
 };
 
-const setSteps = async (definitionId, steps, actorId) => {
-	const pool = await getPool();
-	await pool
+// `tx`: ghi chung transaction của người gọi (tạo / sửa định nghĩa); không truyền thì tự mở 1 transaction
+// — xóa bước cũ rồi ghi bước mới không bao giờ để lại quy trình không có bước nào.
+const setSteps = async (definitionId, steps, actorId, tx = null) => {
+	if (!tx) {
+		await withTransaction((own) => setSteps(definitionId, steps, actorId, own));
+		broadcast('update', { entity: 'workflow_definition' });
+		return;
+	}
+	await tx
 		.request()
 		.input('definition_id', sql.VarChar(20), definitionId)
 		.query('DELETE FROM workflow_steps WHERE definition_id = @definition_id');
@@ -98,7 +104,7 @@ const setSteps = async (definitionId, steps, actorId) => {
 		if (!s || !s.name) continue;
 		order += 1;
 		const newId = randomId('WFS', 17);
-		await pool
+		await tx
 			.request()
 			.input('definition_id', sql.VarChar(20), definitionId)
 			.input('step_order', sql.Int, order)
@@ -111,35 +117,35 @@ const setSteps = async (definitionId, steps, actorId) => {
         VALUES (@new_id, @definition_id, @step_order, @name, @approver_role_id, @sla_days, @actor_id);
       `);
 	}
-	broadcast('update', { entity: 'workflow_definition' });
 };
 
 // CHỈ CHO PHÉP 1 định nghĩa active / resource tại 1 thời điểm — bật cái này
 // tự tắt các cái khác cùng resource, tránh xung đột 2 workflow chạy song song
 // trên cùng loại đối tượng.
 const createDefinition = async (data, actorId) => {
-	const pool = await getPool();
 	const newId = randomId('WFD', 17);
-	await pool
-		.request()
-		.input('resource', sql.VarChar(50), data.resource)
-		.input('name', sql.NVarChar(255), data.name)
-		.input('is_active', sql.Bit, data.is_active ? 1 : 0)
-		.input('actor_id', sql.VarChar(20), actorId)
-		.input('new_id', sql.VarChar(20), newId).query(`
+	// Định nghĩa + tắt định nghĩa cũ + các bước trong 1 transaction: ghi bước lỗi thì định nghĩa cũ
+	// vẫn còn bật (trước đây: cũ đã tắt mà mới chưa có bước nào ⇒ gián đoạn phê duyệt)
+	await withTransaction(async (tx) => {
+		await tx
+			.request()
+			.input('resource', sql.VarChar(50), data.resource)
+			.input('name', sql.NVarChar(255), data.name)
+			.input('is_active', sql.Bit, data.is_active ? 1 : 0)
+			.input('actor_id', sql.VarChar(20), actorId)
+			.input('new_id', sql.VarChar(20), newId).query(`
       INSERT INTO workflow_definitions (id, resource, name, is_active, created_by)
       VALUES (@new_id, @resource, @name, @is_active, @actor_id);
     `);
-	const id = newId;
-	if (data.is_active) await deactivateOthers(id, data.resource);
-	if (Array.isArray(data.steps)) await setSteps(id, data.steps, actorId);
+		if (data.is_active) await deactivateOthers(newId, data.resource, tx);
+		if (Array.isArray(data.steps)) await setSteps(newId, data.steps, actorId, tx);
+	});
 	broadcast('update', { entity: 'workflow_definition' });
-	return getDefinition(id);
+	return getDefinition(newId);
 };
 
-const deactivateOthers = async (keepId, resource) => {
-	const pool = await getPool();
-	await pool
+const deactivateOthers = async (keepId, resource, tx) => {
+	await tx
 		.request()
 		.input('keep_id', sql.VarChar(20), keepId)
 		.input('resource', sql.VarChar(50), resource)
@@ -149,25 +155,27 @@ const deactivateOthers = async (keepId, resource) => {
 };
 
 const updateDefinition = async (id, data, actorId) => {
-	const pool = await getPool();
 	const current = await getDefinition(id);
 	if (!current) return null;
-	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
-	const req = pool
-		.request()
-		.input('id', sql.VarChar(20), id)
-		.input('actor_id', sql.VarChar(20), actorId);
-	if (data.name !== undefined) {
-		sets.push('name = @name');
-		req.input('name', sql.NVarChar(255), data.name);
-	}
-	if (data.is_active !== undefined) {
-		sets.push('is_active = @is_active');
-		req.input('is_active', sql.Bit, data.is_active ? 1 : 0);
-	}
-	await req.query(`UPDATE workflow_definitions SET ${sets.join(', ')} WHERE id = @id`);
-	if (data.is_active) await deactivateOthers(id, current.resource);
-	if (Array.isArray(data.steps)) await setSteps(id, data.steps, actorId);
+	// Cùng lý do với createDefinition: bật + thay bước cùng thành / cùng hỏng
+	await withTransaction(async (tx) => {
+		const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
+		const req = tx
+			.request()
+			.input('id', sql.VarChar(20), id)
+			.input('actor_id', sql.VarChar(20), actorId);
+		if (data.name !== undefined) {
+			sets.push('name = @name');
+			req.input('name', sql.NVarChar(255), data.name);
+		}
+		if (data.is_active !== undefined) {
+			sets.push('is_active = @is_active');
+			req.input('is_active', sql.Bit, data.is_active ? 1 : 0);
+		}
+		await req.query(`UPDATE workflow_definitions SET ${sets.join(', ')} WHERE id = @id`);
+		if (data.is_active) await deactivateOthers(id, current.resource, tx);
+		if (Array.isArray(data.steps)) await setSteps(id, data.steps, actorId, tx);
+	});
 	broadcast('update', { entity: 'workflow_definition' });
 	return getDefinition(id);
 };
@@ -194,30 +202,29 @@ const getOrCreateInstance = async (definition, entityId, actorId) => {
 	if (existing.recordset[0]) return existing.recordset[0];
 
 	const firstStep = definition.steps[0];
-	const newId = randomId('WFI', 17);
-	await pool
-		.request()
-		.input('definition_id', sql.VarChar(20), definition.id)
-		.input('entity_id', sql.VarChar(20), entityId)
-		.input('actor_id', sql.VarChar(20), actorId || null)
-		.input('new_id', sql.VarChar(20), newId).query(`
+	const instanceId = randomId('WFI', 17);
+	// Instance + nhiệm vụ đầu trong 1 transaction: không để instance "đang chạy" mà không có việc chờ
+	await withTransaction(async (tx) => {
+		await tx
+			.request()
+			.input('definition_id', sql.VarChar(20), definition.id)
+			.input('entity_id', sql.VarChar(20), entityId)
+			.input('actor_id', sql.VarChar(20), actorId || null)
+			.input('new_id', sql.VarChar(20), instanceId).query(`
       INSERT INTO workflow_instances (id, definition_id, entity_id, created_by) VALUES (@new_id, @definition_id, @entity_id, @actor_id);
     `);
-	const instanceId = newId;
-
-	if (firstStep) {
-		const taskId = randomId('WFT', 17);
-		await pool
-			.request()
-			.input('instance_id', sql.VarChar(20), instanceId)
-			.input('step_id', sql.VarChar(20), firstStep.id)
-			.input('assignee_role_id', sql.VarChar(20), firstStep.approver_role_id || null)
-			.input('actor_id', sql.VarChar(20), actorId || null)
-			.input('new_id', sql.VarChar(20), taskId).query(`
+		if (firstStep)
+			await tx
+				.request()
+				.input('instance_id', sql.VarChar(20), instanceId)
+				.input('step_id', sql.VarChar(20), firstStep.id)
+				.input('assignee_role_id', sql.VarChar(20), firstStep.approver_role_id || null)
+				.input('actor_id', sql.VarChar(20), actorId || null)
+				.input('new_id', sql.VarChar(20), randomId('WFT', 17)).query(`
         INSERT INTO workflow_tasks (id, instance_id, step_id, assignee_role_id, created_by)
         VALUES (@new_id, @instance_id, @step_id, @assignee_role_id, @actor_id);
       `);
-	}
+	});
 
 	const instRes = await pool
 		.request()
@@ -319,7 +326,6 @@ const advance = async (resource, entityId, decision, actor, comment) => {
 		throw httpError(400, 'Chưa cấu hình quy trình duyệt hợp lệ cho loại đối tượng này.');
 	}
 
-	const pool = await getPool();
 	const instance = await getOrCreateInstance(definition, entityId, actor.id);
 	if (instance.status !== 'in_progress') {
 		return {
@@ -337,86 +343,72 @@ const advance = async (resource, entityId, decision, actor, comment) => {
 
 	assertAssigned(task.assignee_role_id, actor);
 
-	// Chỉ ghi quyết định khi bước vẫn đang chờ — 2 người bấm duyệt cùng lúc thì
-	// người sau nhận 409, không đẩy quy trình đi thêm 1 bước ngoài ý muốn.
-	// OUTPUT ... INTO: an toàn cả khi bảng có trigger.
-	const decided = await pool
-		.request()
-		.input('id', sql.VarChar(20), task.id)
-		.input('status', sql.VarChar(20), decision)
-		.input('decided_by', sql.VarChar(20), actor.id)
-		.input('comment', sql.NVarChar(sql.MAX), comment || null).query(`
+	// Ghi quyết định + chuyển trạng thái quy trình + tạo nhiệm vụ kế tiếp trong 1 transaction:
+	// lỗi giữa chừng thì quay lui hết — nhiệm vụ vẫn 'pending', bấm duyệt lại chạy lại đủ các bước
+	// (trước đây: đóng nhiệm vụ / đổi bước xong mà tạo nhiệm vụ mới lỗi ⇒ kẹt, không còn việc chờ).
+	// Kết quả cuối (duyệt / từ chối) ghi vào hồ sơ TRƯỚC khi commit: ghi hồ sơ lỗi ⇒ rollback, quy
+	// trình không bị đánh dấu xong khi hồ sơ chưa đổi (lần thử lại trước đây trả 'approved' và bỏ qua).
+	const result = await withTransaction(async (tx) => {
+		// Chỉ ghi quyết định khi bước vẫn đang chờ — 2 người bấm duyệt cùng lúc thì
+		// người sau nhận 409, không đẩy quy trình đi thêm 1 bước ngoài ý muốn.
+		const decided = await tx
+			.request()
+			.input('id', sql.VarChar(20), task.id)
+			.input('status', sql.VarChar(20), decision)
+			.input('decided_by', sql.VarChar(20), actor.id)
+			.input('comment', sql.NVarChar(sql.MAX), comment || null).query(`
 			${updateReturning(
 				`UPDATE workflow_tasks SET status = @status, decided_by = @decided_by, decided_at = ${nowSql},
 				comment = @comment, updated_at = ${nowSql}, updated_by = @decided_by`,
 				"id = @id AND status = 'pending'",
 				[['new.id', 'id', 'VARCHAR(20)']],
 			)}`);
-	if (decided.recordset.length !== 1) {
-		throw httpError(409, 'Bước duyệt này vừa được người khác xử lý, vui lòng tải lại.');
-	}
+		if (decided.recordset.length !== 1) {
+			throw httpError(409, 'Bước duyệt này vừa được người khác xử lý, vui lòng tải lại.');
+		}
 
-	if (decision === 'rejected') {
-		await pool
+		const nextStep =
+			decision === 'approved'
+				? definition.steps.find((s) => s.step_order === instance.current_step + 1)
+				: null;
+		if (!nextStep) {
+			// Kết thúc: từ chối, hoặc duyệt ở bước cuối
+			await tx
+				.request()
+				.input('id', sql.VarChar(20), instance.id)
+				.input('status', sql.VarChar(20), decision)
+				.input('actor_id', sql.VarChar(20), actor.id)
+				.query(
+					`UPDATE workflow_instances SET status = @status, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
+				);
+			await applyOutcomeToEntity(resource, entityId, decision, actor.id);
+			return { status: decision, current_step: instance.current_step };
+		}
+
+		await tx
 			.request()
 			.input('id', sql.VarChar(20), instance.id)
+			.input('step', sql.Int, nextStep.step_order)
 			.input('actor_id', sql.VarChar(20), actor.id)
 			.query(
-				`UPDATE workflow_instances SET status = 'rejected', updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
+				`UPDATE workflow_instances SET current_step = @step, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
 			);
-		await applyOutcomeToEntity(resource, entityId, 'rejected', actor.id);
-		broadcast('update', { entity: 'workflow_instance' });
-		return {
-			instance_id: instance.id,
-			status: 'rejected',
-			current_step: instance.current_step,
-			total_steps: definition.steps.length,
-		};
-	}
-
-	const nextStep = definition.steps.find((s) => s.step_order === instance.current_step + 1);
-	if (!nextStep) {
-		await pool
+		await tx
 			.request()
-			.input('id', sql.VarChar(20), instance.id)
+			.input('instance_id', sql.VarChar(20), instance.id)
+			.input('step_id', sql.VarChar(20), nextStep.id)
+			.input('assignee_role_id', sql.VarChar(20), nextStep.approver_role_id || null)
 			.input('actor_id', sql.VarChar(20), actor.id)
-			.query(
-				`UPDATE workflow_instances SET status = 'approved', updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
-			);
-		await applyOutcomeToEntity(resource, entityId, 'approved', actor.id);
-		broadcast('update', { entity: 'workflow_instance' });
-		return {
-			instance_id: instance.id,
-			status: 'approved',
-			current_step: instance.current_step,
-			total_steps: definition.steps.length,
-		};
-	}
-
-	await pool
-		.request()
-		.input('id', sql.VarChar(20), instance.id)
-		.input('step', sql.Int, nextStep.step_order)
-		.input('actor_id', sql.VarChar(20), actor.id)
-		.query(
-			`UPDATE workflow_instances SET current_step = @step, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
-		);
-	const taskId = randomId('WFT', 17);
-	await pool
-		.request()
-		.input('instance_id', sql.VarChar(20), instance.id)
-		.input('step_id', sql.VarChar(20), nextStep.id)
-		.input('assignee_role_id', sql.VarChar(20), nextStep.approver_role_id || null)
-		.input('actor_id', sql.VarChar(20), actor.id)
-		.input('new_id', sql.VarChar(20), taskId).query(`
-      INSERT INTO workflow_tasks (id, instance_id, step_id, assignee_role_id, created_by)
-      VALUES (@new_id, @instance_id, @step_id, @assignee_role_id, @actor_id);
-    `);
+			.input('new_id', sql.VarChar(20), randomId('WFT', 17)).query(`
+        INSERT INTO workflow_tasks (id, instance_id, step_id, assignee_role_id, created_by)
+        VALUES (@new_id, @instance_id, @step_id, @assignee_role_id, @actor_id);
+      `);
+		return { status: 'in_progress', current_step: nextStep.step_order };
+	});
 	broadcast('update', { entity: 'workflow_instance' });
 	return {
 		instance_id: instance.id,
-		status: 'in_progress',
-		current_step: nextStep.step_order,
+		...result,
 		total_steps: definition.steps.length,
 	};
 };

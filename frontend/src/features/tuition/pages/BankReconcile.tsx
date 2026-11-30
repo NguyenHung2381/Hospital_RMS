@@ -1,5 +1,5 @@
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -38,13 +38,20 @@ const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.messag
  * giao dịch có nội dung "HP <mã ghi danh>" hợp lệ; giao dịch còn lại nằm ở "Chờ xử lý" để
  * phòng Đào tạo gán cho đúng học viên hoặc bỏ qua.
  */
+const filterKeyOf = (status: BankTxnStatus | '', q: string) => `${status}\u0000${q}`;
+
 export default function BankReconcile() {
-	const [data, setData] = useState<BankTxnList | null>(null);
+	// Dữ liệu kèm bộ lọc đã dùng để tải — chỉ hiển thị / cho thao tác khi khớp bộ lọc đang chọn
+	const [loaded, setLoaded] = useState<{ key: string; data: BankTxnList } | null>(null);
 	const [conn, setConn] = useState<BankStatus | null>(null);
-	const [loading, setLoading] = useState(true);
+	// Bộ lọc mà lượt tải gần nhất bị lỗi — để phân biệt "đang tải" với "tải hỏng"
+	const [failedKey, setFailedKey] = useState<string | null>(null);
 	const [status, setStatus] = useState<BankTxnStatus | ''>('unmatched');
 	const [search, setSearch] = useState('');
 	const [query, setQuery] = useState('');
+	// Chỉ lượt tải mới nhất được ghi kết quả: đổi nhanh bộ lọc thì phản hồi của bộ lọc
+	// cũ về sau không đè bảng của bộ lọc mới
+	const reqSeq = useRef(0);
 
 	// Tìm trên server (nội dung, mã giao dịch, mã ghi danh, tên học viên) — chờ gõ xong
 	useEffect(() => {
@@ -53,11 +60,18 @@ export default function BankReconcile() {
 	}, [search]);
 
 	const load = useCallback(() => {
+		const seq = ++reqSeq.current;
+		const key = filterKeyOf(status, query);
 		bankReconcileApi
 			.list({ status, q: query })
-			.then(setData)
-			.catch((e) => notify.error(errText(e, 'Không tải được giao dịch ngân hàng')))
-			.finally(() => setLoading(false));
+			.then((d) => {
+				if (seq === reqSeq.current) setLoaded({ key, data: d });
+			})
+			.catch((e) => {
+				if (seq !== reqSeq.current) return;
+				setFailedKey(key);
+				notify.error(errText(e, 'Không tải được giao dịch ngân hàng'));
+			});
 		bankReconcileApi
 			.status()
 			.then(setConn)
@@ -66,9 +80,12 @@ export default function BankReconcile() {
 	useEffect(load, [load]);
 	useRealtimeUpdate(['tuition_bank', 'tuition'], load);
 
+	const fresh = loaded?.key === filterKeyOf(status, query);
+	const data = fresh ? loaded.data : null;
 	const rows = useMemo(() => data?.items ?? [], [data]);
 	const pg = useClientPaging(rows);
-	const counts = data?.counts;
+	// Số đếm trên bộ chọn chỉ để tham khảo — giữ số của lượt tải gần nhất cho khỏi nhấp nháy
+	const counts = loaded?.data.counts;
 
 	const assign = async (t: BankTxn) => {
 		await promptDialog({
@@ -149,10 +166,7 @@ export default function BankReconcile() {
 						<select
 							className={tbl.filterSelect}
 							value={status}
-							onChange={(e) => {
-								setLoading(true);
-								setStatus(e.target.value as BankTxnStatus | '');
-							}}
+							onChange={(e) => setStatus(e.target.value as BankTxnStatus | '')}
 							aria-label='Trạng thái'
 						>
 							{FILTERS.map((f) => (
@@ -180,7 +194,17 @@ export default function BankReconcile() {
 							</tr>
 						</thead>
 						<tbody>
-							{!loading && rows.length === 0 ? (
+							{!fresh ? (
+								// Chưa có dữ liệu của bộ lọc đang chọn: không để bảng của bộ lọc trước (kèm nút thao tác) nằm lại
+								<TableEmpty
+									colSpan={7}
+									title={
+										failedKey === filterKeyOf(status, query) && search === query
+											? 'Không tải được giao dịch'
+											: 'Đang tải giao dịch...'
+									}
+								/>
+							) : rows.length === 0 ? (
 								<TableEmpty
 									colSpan={7}
 									title={

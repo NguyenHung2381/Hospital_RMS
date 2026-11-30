@@ -20,8 +20,10 @@ install(async (text) => {
 	// Đã có trong CSDL: chương trình GPHN_BS_1, vòng TH_BS_HSCC (gắn vào GPHN_BS_1)
 	if (/SELECT id, code FROM training_programs WHERE code IS NOT NULL/.test(text))
 		return [{ id: 'P_EXIST', code: 'GPHN_BS_1' }];
-	if (/SELECT id, code FROM program_lessons/.test(text))
-		return [{ id: 'L_EXIST', code: 'TH_BS_HSCC' }];
+	if (/SELECT id, code, title, lesson_kind FROM program_lessons/.test(text))
+		return [
+			{ id: 'L_EXIST', code: 'TH_BS_HSCC', title: 'Hồi sức cấp cứu', lesson_kind: 'rotation' },
+		];
 	if (/SELECT id, lesson_id, program_id FROM lesson_programs/.test(text))
 		return [{ id: 'LP1', lesson_id: 'L_EXIST', program_id: 'P_EXIST' }];
 	return [];
@@ -43,10 +45,20 @@ const record =
 		calls.push({ name, args });
 		return ret;
 	};
-programService.update = record('update', {});
+// create / update chạy onWrite(tx, id) như bản thật: các vòng của chương trình ghi trong
+// transaction của chương trình đó.
+const recordWithOnWrite =
+	(name, ret, optsAt, idOf) =>
+	async (...args) => {
+		calls.push({ name, args });
+		await args[optsAt]?.onWrite?.({}, idOf(args));
+		return ret;
+	};
+// update(id, data, actorId, opts) · create(data, actorId, opts)
+programService.update = recordWithOnWrite('update', {}, 3, (args) => args[0]);
 programService.updateLesson = record('updateLesson', {});
 programService.updateLessonLink = record('updateLessonLink', {});
-programService.create = record('create', { id: 'P_NEW' });
+programService.create = recordWithOnWrite('create', { id: 'P_NEW' }, 2, () => 'P_NEW');
 programService.createLesson = record('createLesson', { id: 'L_NEW' });
 programService.linkLesson = record('linkLesson', { id: 'LP_NEW' });
 
@@ -165,7 +177,8 @@ test('vai trò có cả create và update: vẫn cập nhật bản ghi đã có
 	const updated = calls.filter((c) => c.name === 'update').map((c) => c.args[0]);
 	assert.deepEqual(updated, ['P_EXIST']);
 	assert.equal(calls.filter((c) => c.name === 'updateLesson').length, 1);
-	assert.equal(calls.filter((c) => c.name === 'updateLessonLink').length, 1);
+	// Vòng đã gắn giữ nguyên thứ tự cũ — không đánh lại display_order
+	assert.equal(calls.filter((c) => c.name === 'updateLessonLink').length, 0);
 	assert.equal(r.data.programs_updated, 1);
 	assert.equal(r.data.summary.programs_skipped, 0);
 	assert.equal(r.data.summary.lessons_skipped, 0);

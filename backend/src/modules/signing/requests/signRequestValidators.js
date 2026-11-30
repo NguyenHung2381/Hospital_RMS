@@ -42,6 +42,11 @@ const createData = z.object({
 		)
 		.max(400)
 		.optional(),
+	// Mã yêu cầu form sinh 1 lần (gửi lại cùng mã ⇒ trả hồ sơ đã tạo, không tạo hồ sơ thứ hai)
+	idempotency_key: z
+		.string()
+		.regex(/^[A-Za-z0-9_-]{16,64}$/, 'Mã yêu cầu không hợp lệ')
+		.nullish(),
 });
 const createBody = z.object({ data: z.string().min(2, 'Thiếu thông tin hồ sơ') });
 

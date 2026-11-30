@@ -1,6 +1,6 @@
 import { notify } from '../../../shared/utils/feedback';
 import { hasPermission, isSuperuser as isSuperuserUser } from '../../../shared/utils/permissions';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { getStoredUser, type StoredUser } from '../../../shared/utils/storage';
@@ -220,6 +220,12 @@ export function useMyTopics() {
 			return userSelectedId;
 		return filtered[0]?.id ?? null;
 	}, [userSelectedId, filtered]);
+	// Đề tài đang mở, cho lượt lưu / tải file về muộn đối chiếu: đã chuyển sang đề tài khác
+	// thì không ghi dữ liệu (hay xóa file đang chọn) của đề tài cũ lên màn đang mở
+	const selectedIdRef = useRef(selectedId);
+	useLayoutEffect(() => {
+		selectedIdRef.current = selectedId;
+	});
 
 	useEffect(() => {
 		let cancelled = false;
@@ -234,6 +240,9 @@ export function useMyTopics() {
 				setBatchNote('');
 				setUploadError('');
 				setEditError('');
+				// Lượt lưu / tải của đề tài cũ (nếu còn chạy) không khóa nút của đề tài mới
+				setEditLoading(false);
+				setUploadLoading(false);
 			}
 			setRoundDeadlines([]);
 			setMembers([]);
@@ -361,51 +370,70 @@ export function useMyTopics() {
 			setEditOpen(false);
 			return;
 		}
+		const topicId = detailTopic.id;
+		const topicTitle = detailTopic.title;
+		const stillOpen = () => selectedIdRef.current === topicId;
 		setEditLoading(true);
 		setEditError('');
 		try {
-			await updateTopic(detailTopic.id, payload);
+			await updateTopic(topicId, payload);
+			if (!stillOpen()) {
+				// Đã lưu xong nhưng người dùng đang xem đề tài khác — chỉ báo, không đụng màn đang mở
+				refreshData();
+				notify.success(`Đã lưu thay đổi đề tài "${topicTitle}"`);
+				return;
+			}
 			const [topic, files] = await Promise.all([
-				getApprovalTopicDetail(detailTopic.id),
-				getTopicFiles(detailTopic.id),
+				getApprovalTopicDetail(topicId),
+				getTopicFiles(topicId),
 			]);
-			setDetailTopic(topic);
-			setDetailFiles(files.data ?? []);
-			setEditOpen(false);
+			if (stillOpen()) {
+				setDetailTopic(topic);
+				setDetailFiles(files.data ?? []);
+				setEditOpen(false);
+			}
 			refreshData();
 			notify.success('Đã lưu thay đổi đề tài');
 		} catch {
-			setEditError('Có lỗi xảy ra khi lưu. Vui lòng thử lại.');
+			if (stillOpen()) setEditError('Có lỗi xảy ra khi lưu. Vui lòng thử lại.');
+			else notify.error(`Lưu thay đổi đề tài "${topicTitle}" thất bại. Mở lại đề tài để thử lại.`);
 		} finally {
-			setEditLoading(false);
+			if (stillOpen()) setEditLoading(false);
 		}
 	}
 
 	async function handleUpload() {
 		if (!detailTopic || pendingFiles.length === 0) return;
+		const topicId = detailTopic.id;
+		const topicTitle = detailTopic.title;
+		const count = pendingFiles.length;
+		// Đã chuyển đề tài thì không xóa file đang chọn / ghi danh sách file của đề tài cũ lên màn mới
+		const stillOpen = () => selectedIdRef.current === topicId;
 		setUploadLoading(true);
 		setUploadError('');
 		try {
-			await uploadTopicFiles(
-				detailTopic.id,
-				pendingFiles,
-				batchNote || undefined,
-			);
-			setPendingFiles([]);
-			setBatchNote('');
+			await uploadTopicFiles(topicId, pendingFiles, batchNote || undefined);
 		} catch (error) {
-			console.error('Tải lên file thất bại cho đề tài:', detailTopic.id, error);
-			setUploadError('Tải lên thất bại. Vui lòng thử lại.');
-			setUploadLoading(false);
+			console.error('Tải lên file thất bại cho đề tài:', topicId, error);
+			if (stillOpen()) {
+				setUploadError('Tải lên thất bại. Vui lòng thử lại.');
+				setUploadLoading(false);
+			} else notify.error(`Tải lên file cho đề tài "${topicTitle}" thất bại. Mở lại đề tài để thử lại.`);
 			return;
 		}
+		if (!stillOpen()) {
+			notify.success(`Đã tải lên ${count} file cho đề tài "${topicTitle}"`);
+			return;
+		}
+		setPendingFiles([]);
+		setBatchNote('');
 		try {
-			const files = await getTopicFiles(detailTopic.id);
-			setDetailFiles(files.data ?? []);
+			const files = await getTopicFiles(topicId);
+			if (stillOpen()) setDetailFiles(files.data ?? []);
 		} catch {
 			// upload succeeded — silently ignore list refresh failure
 		} finally {
-			setUploadLoading(false);
+			if (stillOpen()) setUploadLoading(false);
 		}
 	}
 

@@ -24,6 +24,7 @@ import type {
 	Topic,
 	TopicFile,
 } from '../../topics/types/topic.type';
+import { deleteTopicFilesSettled, describeFailedDeletes } from '../../topics/utils/deleteTopicFiles';
 import { getTopicPermissions } from '../services/topicDetailService';
 import { useTopicMembers } from './useTopicMembers';
 import {
@@ -239,7 +240,12 @@ export function useTopicDetail() {
 		);
 
 	const handleDeleteFile = async (fileId: string) => {
-		await deleteTopicFile(fileId);
+		try {
+			await deleteTopicFile(fileId);
+		} catch (e) {
+			notify.error(e instanceof Error && e.message ? e.message : 'Xóa file thất bại');
+			return;
+		}
 		setFiles((p) => p.filter((f) => f.id !== fileId));
 		notify.success('Đã xóa file');
 		setSelectedIds((p) => {
@@ -250,11 +256,19 @@ export function useTopicDetail() {
 	};
 
 	const handleBulkDelete = async () => {
-		const ids = Array.from(selectedIds);
-		await Promise.all(ids.map((fid) => deleteTopicFile(fid)));
-		setFiles((p) => p.filter((f) => !ids.includes(f.id)));
-		notify.success(`Đã xóa ${ids.length} file`);
-		setSelectedIds(new Set());
+		const { deletedIds, failed } = await deleteTopicFilesSettled(files.filter((f) => selectedIds.has(f.id)));
+		// Bỏ ngay các file đã xóa xong dù file khác lỗi; file lỗi vẫn được chọn để bấm Xóa thử lại
+		if (deletedIds.length) {
+			setFiles((p) => p.filter((f) => !deletedIds.includes(f.id)));
+			notify.success(`Đã xóa ${deletedIds.length} file`);
+		}
+		setSelectedIds(new Set(failed.map((f) => f.file.id)));
+		if (failed.length) notify.error(`${describeFailedDeletes(failed)}. Các file này vẫn được chọn — bấm Xóa để thử lại.`);
+		// Đồng bộ lại với server
+		if (id)
+			getTopicFiles(id)
+				.then((r) => setFiles(r.data))
+				.catch(() => {});
 	};
 
 	const handleBulkDownload = () =>

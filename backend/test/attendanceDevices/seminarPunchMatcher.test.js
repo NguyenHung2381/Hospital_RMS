@@ -13,6 +13,7 @@ const log = install(async (text) => {
 	if (text.includes('FROM seminar_participants p') && text.includes('JOIN seminars s'))
 		return S.cands;
 	if (text.includes('UPDATE seminar_participants')) return S.updated ? [{ id: 'P1' }] : [];
+	if (text.includes('UPDATE attendance_punches')) return S.claimed ? [{ id: 1 }] : [];
 	return [];
 });
 require('../../src/modules/settings/systemSettingService').getValue = async (k) => S.settings[k];
@@ -37,7 +38,7 @@ const seminar = (over = {}) => ({
 	...over,
 });
 const reset = (over = {}) => {
-	Object.assign(S, { cands: [seminar()], updated: true, settings: {}, ...over });
+	Object.assign(S, { cands: [seminar()], updated: true, claimed: true, settings: {}, ...over });
 	log.length = 0;
 };
 const punch = (over = {}) => ({
@@ -95,7 +96,12 @@ test('matchSeminarPunches: ghép người tham dự, ghi giờ chấm + method d
 	const q = log.find((l) => l.text.includes('JOIN seminars s'));
 	assert.equal(q.inputs.sn, 123);
 	assert.equal(q.inputs.tid, undefined, 'PIN 3 số không phải mã học viên');
-	const [p, ap] = writes();
+	const [ap, p] = writes();
+	assert.match(
+		ap.text,
+		/AND seminar_id IS NULL/,
+		'gắn lượt chấm trước, chỉ khi chưa thuộc hội nghị nào',
+	);
 	assert.match(p.text, /checkin_method = 'device'/);
 	assert.match(
 		p.text,
@@ -145,4 +151,10 @@ test('matchSeminarPunches: không khớp người / giờ ⇒ không ghi gì', a
 		0,
 	);
 	assert.equal(writes().length, 0);
+});
+
+test('matchSeminarPunches: lượt chấm đã bị hội nghị khác giành (nhập song song) ⇒ không ghi có mặt', async () => {
+	reset({ claimed: false });
+	assert.equal(await m.matchSeminarPunches([punch()]), 0);
+	assert.equal(log.filter((l) => /UPDATE seminar_participants/.test(l.text)).length, 0);
 });

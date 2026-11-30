@@ -53,8 +53,15 @@ export function CouncilImportModal({
 		if (file && rid) runDryRun(file, rid);
 	};
 
-	const importable =
-		preview?.councils?.filter((c) => !c.duplicate).length ?? 0;
+	// Hội đồng không còn đề tài nào thực sự gán thì bị bỏ qua khi nhập; bộ 5 người
+	// trùng hội đồng đã có thì bổ sung đề tài vào hội đồng đó thay vì tạo mới.
+	const willAssign = preview?.councils?.filter((c) => c.topics_to_assign > 0) ?? [];
+	const toCreate = willAssign.filter((c) => !c.duplicate).length;
+	const toExtend = willAssign.length - toCreate;
+	const commitLabel =
+		toCreate || !toExtend
+			? `Nhập ${toCreate} hội đồng${toExtend ? `, bổ sung ${toExtend} hội đồng có sẵn` : ''}`
+			: `Bổ sung ${toExtend} hội đồng có sẵn`;
 
 	const commit = async () => {
 		if (!file || !roundId) return;
@@ -89,10 +96,10 @@ export function CouncilImportModal({
 							type='button'
 							className={styles.btnConfirmApprove}
 							onClick={commit}
-							disabled={loading || !preview || importable === 0}
+							disabled={loading || !preview || willAssign.length === 0}
 						>
 							{loading ? <span className={styles.spinner} /> : <UploadSvg />}
-							Nhập {importable} hội đồng
+							{commitLabel}
 						</button>
 					)}
 				</>
@@ -154,7 +161,7 @@ export function CouncilImportModal({
 								<span>
 									Đọc được {preview.councils.length} hội đồng,{' '}
 									{preview.topics_matched}/{preview.topics_total} đề tài
-									match được với dữ liệu trong đợt.
+									sẽ được gán hoặc bổ sung vào hội đồng.
 								</span>
 							</div>
 							{preview.warnings.length > 0 && (
@@ -170,7 +177,13 @@ export function CouncilImportModal({
 										<div className={styles.createdCouncilHeader}>
 											<span className={styles.createdCouncilName}>
 												{c.name}
-												{c.duplicate ? ' — TRÙNG, sẽ bỏ qua' : ''}
+												{c.duplicate
+													? c.topics_to_assign > 0
+														? ` — TRÙNG hội đồng ${c.duplicate_of ?? ''}, sẽ bổ sung đề tài`
+														: ' — TRÙNG, sẽ bỏ qua'
+													: c.topics_to_assign > 0
+														? ''
+														: ' — không có đề tài để gán, sẽ bỏ qua'}
 											</span>
 											<span className={styles.createdCouncilGroup}>
 												{[c.specialty_group, c.location]
@@ -212,8 +225,8 @@ export function CouncilImportModal({
 											))}
 										</div>
 										<div className={styles.modalSub} style={{ marginTop: 6 }}>
-											{c.topics.filter((t) => t.matched && !t.skip_assign).length}
-											/{c.topics.length} đề tài sẽ được gán
+											{c.topics_to_assign}/{c.topics.length} đề tài sẽ được{' '}
+											{c.duplicate ? 'bổ sung' : 'gán'}
 											{c.topics.some((t) => t.session) &&
 												` (${c.topics.filter((t) => t.session === 'morning').length} ${SESSION_LABELS.morning.toLowerCase()}, ${c.topics.filter((t) => t.session === 'afternoon').length} ${SESSION_LABELS.afternoon.toLowerCase()})`}
 											{(() => {
@@ -237,8 +250,11 @@ export function CouncilImportModal({
 					<div className={styles.warnBox}>
 						<CheckSvg />
 						<span>
-							Đã nhập {result.councils_created} hội đồng, gán{' '}
-							{result.topics_assigned} đề tài.
+							Đã nhập {result.councils_created} hội đồng
+							{result.councils_extended
+								? `, bổ sung đề tài cho ${result.councils_extended} hội đồng có sẵn`
+								: ''}
+							, gán {result.topics_assigned} đề tài.
 						</span>
 					</div>
 					{result.warnings.length > 0 && (

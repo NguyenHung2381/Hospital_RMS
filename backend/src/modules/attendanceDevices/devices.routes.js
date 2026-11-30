@@ -5,6 +5,7 @@ const { body, param, query } = require('express-validator');
 const service = require('./deviceAdminService');
 const timesheet = require('./timesheetService');
 const pinLinks = require('./devicePinLinkService');
+const pinRelink = require('./devicePinRelinkService');
 const data = require('./deviceDataService');
 const { PURPOSES } = require('./devicePurpose');
 const { buildTimesheetWorkbook, fileNameOf } = require('./exports/timesheetWorkbook');
@@ -239,6 +240,24 @@ router.post(
 			r,
 			r.linked ? `Đã ghép ${r.linked} mã với học viên` : 'Các mã này đã được ghép',
 		);
+	}),
+);
+
+// Đổi học viên của mã đã ghép (ghép nhầm người). Body: { trainee_id }
+router.put(
+	'/:id/pins/:pin',
+	canManage,
+	[
+		idParam,
+		pinParam(param('pin')),
+		body('trainee_id').isString().trim().isLength({ min: 1, max: 20 }),
+	],
+	validate,
+	asyncHandler(async (req, res) => {
+		const r = await pinRelink.relinkPin(req.params.id, req.params.pin, req.body.trainee_id, {
+			actorId: req.user.id,
+		});
+		return success(res, r, `Đã chuyển mã ${req.params.pin} sang ${r.trainee_name}`);
 	}),
 );
 

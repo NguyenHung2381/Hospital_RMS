@@ -312,6 +312,24 @@ export function AutoAssignModal({
 							{result.topics_assigned} đề tài.
 						</span>
 					</div>
+					{result.failed?.length > 0 && (
+						<div
+							className={styles.fieldError}
+							role='alert'
+						>
+							<div>
+								{result.failed.length} hệ lỗi, chưa tạo hội đồng nào cho hệ đó (các
+								hệ khác vẫn đã lưu như trên). Chạy lại riêng các hệ này:
+							</div>
+							<ul>
+								{result.failed.map((f) => (
+									<li key={f.specialty_group}>
+										<strong>{f.specialty_group}</strong>: {f.message}
+									</li>
+								))}
+							</ul>
+						</div>
+					)}
 					{result.warnings.length > 0 && (
 						<ul className={styles.deleteDesc}>
 							{result.warnings.map((w, i) => (

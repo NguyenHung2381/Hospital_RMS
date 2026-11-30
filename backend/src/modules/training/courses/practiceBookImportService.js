@@ -361,9 +361,11 @@ const importBook = async (courseId, { buffer, dry_run }, actorId) => {
 	const allTraineePreview = traineeImport.buildPreview(traineeRows, traineeLookups);
 	const { items, warnings } = buildPreview(records, allTraineePreview, lookups);
 	const kept = items.filter((it) => !it.skip);
-	// Dòng bị bỏ vì CCCD không khớp chủ ghi danh thì cũng không ghi / sửa hồ sơ học viên của dòng đó
-	const mismatchRows = new Set(items.filter((it) => it.owner_mismatch).map((it) => it.row));
-	const traineePreview = allTraineePreview.filter((t) => !mismatchRows.has(t.row));
+	// MỌI dòng bị bỏ (CCCD không khớp chủ ghi danh, mã thực hành lặp trong file, mã thuộc khóa
+	// khác) thì cũng không ghi / sửa hồ sơ học viên của dòng đó — trước đây chỉ loại dòng sai chủ,
+	// dòng bỏ vì lý do khác vẫn ghi đè thông tin học viên khớp CCCD
+	const skippedRows = new Set(items.filter((it) => it.skip).map((it) => it.row));
+	const traineePreview = allTraineePreview.filter((t) => !skippedRows.has(t.row));
 
 	const programCounts = {};
 	for (const it of kept)
@@ -400,7 +402,13 @@ const importBook = async (courseId, { buffer, dry_run }, actorId) => {
 	if (dry_run) return { dry_run: true, summary, rows, warnings };
 
 	const pool = await getPool();
-	const { inserted, updated, idByRow } = await traineeImport.writeTrainees(traineePreview, actorId);
+	const {
+		inserted,
+		updated,
+		idByRow,
+		failed: traineeFailed,
+	} = await traineeImport.writeTrainees(traineePreview, actorId);
+	const traineeFailedRows = new Set(traineeFailed.map((f) => f.row));
 	// Gắn chương trình dùng trong sổ vào khóa (course_programs) nếu chưa có
 	const programIds = [...new Set(kept.map((it) => it.program_id).filter(Boolean))].filter(
 		(id) => !lookups.linkedPrograms.has(id),
@@ -422,6 +430,8 @@ const importBook = async (courseId, { buffer, dry_run }, actorId) => {
 	let written = 0;
 	const toArrange = [];
 	for (const it of kept) {
+		// Hồ sơ học viên của dòng chưa lưu được ⇒ không ghi hồ sơ thực hành (đã báo ở cảnh báo)
+		if (traineeFailedRows.has(it.row)) continue;
 		try {
 			const id = await writeRecord(pool, it, idByRow.get(it.row), courseId, actorId);
 			written++;
@@ -466,7 +476,7 @@ const importBook = async (courseId, { buffer, dry_run }, actorId) => {
 		programs_linked: programIds.length,
 		templates,
 		arranged,
-		warnings: [...failed, ...warnings],
+		warnings: [...traineeImport.failedWarnings(traineeFailed), ...failed, ...warnings],
 	};
 };
 

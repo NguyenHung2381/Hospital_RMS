@@ -4,15 +4,7 @@
  * Độc lập với nghiệp vụ NCKH. Danh sách người tham dự nằm ở
  * seminarParticipantService; ở đây chỉ CRUD sự kiện + số liệu tổng hợp.
  */
-const {
-	getPool,
-	sql,
-	withActorTransaction,
-	actorRequest,
-	queryAll,
-	nowSql,
-	ilike,
-} = require('../../config/db');
+const { getPool, sql, withActorTransaction, queryAll, nowSql, ilike } = require('../../config/db');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { randomId, randomHex32 } = require('../../utils/idGenerator');
 const { broadcast } = require('../events/eventService');
@@ -276,17 +268,24 @@ const FIELD_TYPES = {
 	...ht.TRAINING_FIELD_TYPES,
 };
 
-const update = async (id, input, actorId) => {
-	const data = ht.applyLessonCredits(input);
+const update = async (id, payload, actorId) => {
+	const data = ht.applyLessonCredits(payload);
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
-	const req = actorRequest(actorId)
-		.input('id', sql.VarChar(20), id)
-		.input('actor_id', sql.VarChar(20), actorId);
+	// Gom tham số trước (chuẩn hoá giờ có thể ném 400), rồi ghi thông tin + khoa bắt buộc
+	// trong CÙNG 1 giao dịch: trước đây 2 giao dịch riêng ⇒ lỗi ở bước khoa thì thông tin
+	// đã lưu, danh sách khoa vẫn cũ (lưu dở).
+	/** @type {[string, any, any][]} */
+	const params = [
+		['id', sql.VarChar(20), id],
+		['actor_id', sql.VarChar(20), actorId],
+	];
+	const input = (/** @type {string} */ name, /** @type {any} */ type, /** @type {any} */ value) =>
+		params.push([name, type, value]);
 
 	for (const [key, type] of Object.entries(FIELD_TYPES)) {
 		if (data[key] !== undefined) {
 			sets.push(`${key} = @${key}`);
-			req.input(key, type, data[key] === '' ? null : data[key]);
+			input(key, type, data[key] === '' ? null : data[key]);
 		}
 	}
 	const times = {};
@@ -294,35 +293,37 @@ const update = async (id, input, actorId) => {
 		times[key] = normalizeTime(data[key], label);
 		if (times[key] !== undefined) {
 			sets.push(`${key} = @${key}`);
-			req.input(key, sql.VarChar(5), times[key]);
+			input(key, sql.VarChar(5), times[key]);
 		}
 	}
 	if (data.agenda !== undefined) {
 		sets.push('agenda = @agenda');
-		req.input('agenda', sql.NVarChar(sql.MAX), normalizeAgenda(data.agenda));
+		input('agenda', sql.NVarChar(sql.MAX), normalizeAgenda(data.agenda));
 	}
 	if (data.event_type !== undefined) {
 		sets.push('event_type = @event_type');
-		req.input('event_type', sql.VarChar(30), normalizeType(data.event_type));
+		input('event_type', sql.VarChar(30), normalizeType(data.event_type));
 	}
 	if (data.scope !== undefined) {
 		sets.push('scope = @scope');
-		req.input('scope', sql.VarChar(20), normalizeScope(data.scope));
+		input('scope', sql.VarChar(20), normalizeScope(data.scope));
 	}
 	if (data.grants_cme !== undefined) {
 		sets.push('grants_cme = @grants_cme');
-		req.input('grants_cme', sql.Bit, data.grants_cme ? 1 : 0);
+		input('grants_cme', sql.Bit, data.grants_cme ? 1 : 0);
 	}
 	if (data.event_year !== undefined || data.start_date !== undefined) {
 		sets.push('event_year = @event_year');
-		req.input('event_year', sql.Int, yearOf(data));
+		input('event_year', sql.Int, yearOf(data));
 	}
 
-	await req.query(`UPDATE seminars SET ${sets.join(', ')} WHERE id = @id`);
-	if (Array.isArray(data.required_department_ids))
-		await withActorTransaction(actorId, (tx) =>
-			ht.setRequiredDepartments(tx, id, data.required_department_ids),
-		);
+	await withActorTransaction(actorId, async (tx) => {
+		const upd = tx.request();
+		for (const [name, type, value] of params) upd.input(name, type, value);
+		await upd.query(`UPDATE seminars SET ${sets.join(', ')} WHERE id = @id`);
+		if (Array.isArray(data.required_department_ids))
+			await ht.setRequiredDepartments(tx, id, data.required_department_ids);
+	});
 	broadcast('update', { entity: 'seminar' });
 	return getById(id);
 };

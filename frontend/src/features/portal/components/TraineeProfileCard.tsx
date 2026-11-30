@@ -1,26 +1,16 @@
-import { useEffect, useState } from 'react';
 import { ClipboardSvg } from '@/assets/icons';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { genderLabel } from '@/shared/utils/gender';
-import { traineeRecordApi, type TraineeSelfProfile } from '../../trainee/api/traineeRecordApi';
+import type { TraineeSelfProfile } from '../../trainee/api/traineeRecordApi';
 import styles from '../pages/Profile.module.css';
 
 type Field = [label: string, value: string | number | null | undefined];
 
 /**
  * Hồ sơ học viên của chính mình — chỉ đọc, cùng dữ liệu phòng Đào tạo đang lưu
- * (bảng trainees). Tài khoản không có hồ sơ học viên hoặc module Đào tạo tắt ⇒ không hiện.
+ * (bảng trainees). Trang Hồ sơ tự tải (traineeRecordApi.myProfile) để biết có hiện tab hay không.
  */
-export default function TraineeProfileCard() {
-	const [p, setP] = useState<TraineeSelfProfile | null>(null);
-	useEffect(() => {
-		traineeRecordApi
-			.myProfile()
-			.then(setP)
-			.catch(() => setP(null));
-	}, []);
-	if (!p) return null;
-
+export default function TraineeProfileCard({ p }: { p: TraineeSelfProfile }) {
 	const sections: { title: string; fields: Field[] }[] = [
 		{
 			title: 'Thông tin cá nhân',

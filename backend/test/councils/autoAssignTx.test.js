@@ -14,7 +14,7 @@ const TOPICS = Array.from({ length: 12 }, (_, i) => ({
 let memberInserts = 0;
 let failAtMember = 0; // 0 = không lỗi
 let userSeq = 0;
-const log = fakeDb.install(async (text) => {
+const log = fakeDb.install(async (text, inputs) => {
 	if (/FROM topics t\s+INNER JOIN departments d/.test(text)) return TOPICS;
 	if (/SELECT u.id, u.can_(sit|chair)_council AS has_flag/.test(text))
 		return [{ id: `U${++userSeq}`, has_flag: true }];
@@ -23,7 +23,12 @@ const log = fakeDb.install(async (text) => {
 		throw new Error('DB rớt');
 	if (/SELECT @new_id AS id/.test(text)) return [{ id: 'X' }];
 	if (/FROM councils c\s+LEFT JOIN research_rounds/.test(text)) return [{ id: 'X' }];
-	if (/^\s*UPDATE topics SET (council_id|session)/.test(text)) return [{}];
+	// Gán đề tài: mọi đề tài trong lô còn trống ⇒ số dòng cập nhật = số mã đề tài
+	if (/^\s*UPDATE topics SET council_id/.test(text))
+		return Object.keys(inputs)
+			.filter((k) => /^id\d+$/.test(k))
+			.map(() => ({}));
+	if (/^\s*UPDATE topics SET session/.test(text)) return [{}];
 	return [];
 });
 // roleCodes đọc mã vai trò từ CSDL / cache — trả cố định cho test
@@ -47,6 +52,34 @@ test('#7 lỗi ở ghế thứ 3 của hội đồng thứ 2 ⇒ ROLLBACK cả h
 	await assert.rejects(run(), /DB rớt/);
 	assert.equal(count('COMMIT'), 0, texts().join('\n---\n'));
 	assert.equal(count('ROLLBACK'), 1);
+});
+
+test('nhiều hệ, hệ sau lỗi ⇒ giữ và TRẢ VỀ kết quả hệ đã lưu, liệt kê hệ lỗi', async () => {
+	log.length = 0;
+	memberInserts = 0;
+	failAtMember = 13; // hệ 1 = 2 hội đồng × 5 ghế; lần chèn thứ 13 thuộc hệ 2
+	const r = await svc.autoAssign(
+		{ round_id: 'DOT20261', specialty_group: ['Nội', 'Ngoại'], min_size: 6, max_size: 6 },
+		'ADMIN',
+	);
+	assert.equal(r.councils_created, 2);
+	assert.equal(r.topics_assigned, 12);
+	assert.deepEqual(r.failed, [{ specialty_group: 'Ngoại', message: 'DB rớt' }]);
+	assert.equal(count('COMMIT'), 1);
+	assert.equal(count('ROLLBACK'), 1);
+});
+
+test('nhiều hệ, hệ đầu lỗi vẫn chạy tiếp hệ sau', async () => {
+	log.length = 0;
+	memberInserts = 0;
+	failAtMember = 1;
+	const r = await svc.autoAssign(
+		{ round_id: 'DOT20261', specialty_group: ['Nội', 'Ngoại'], min_size: 6, max_size: 6 },
+		'ADMIN',
+	);
+	assert.equal(r.councils_created, 2);
+	assert.equal(r.failed.length, 1);
+	assert.equal(r.failed[0].specialty_group, 'Nội');
 });
 
 test('#7 chạy trót lọt: 1 transaction có người thao tác cho cả hệ', async () => {

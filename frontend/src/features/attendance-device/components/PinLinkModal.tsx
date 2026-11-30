@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { InfoSvg, LinkSvg, RefreshSvg, SearchSvg, UserPlusSvg, XSvg } from '@/assets/icons';
+import { EditSvg, InfoSvg, LinkSvg, RefreshSvg, SearchSvg, UserPlusSvg, XSvg } from '@/assets/icons';
 import { Badge, Button, Modal, confirmDialog } from '@/shared/components';
 import type { BadgeTone } from '@/shared/components';
 import { Toggle } from '@/shared/components/Input/Toggle';
@@ -11,7 +11,13 @@ import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateTimeVN, formatDateVN, relativeTime } from '@/shared/utils/formatDate';
 import { attendanceDeviceApi } from '../api/attendanceDeviceApi';
-import type { AttendanceDevice, DevicePin, DevicePinList, TraineeCandidate } from '../types/attendanceDevice.type';
+import type {
+	AttendanceDevice,
+	DevicePin,
+	DevicePinList,
+	PinRelinkResult,
+	TraineeCandidate,
+} from '../types/attendanceDevice.type';
 import { deviceLabel } from '../utils/labels';
 import styles from '../pages/AttendanceDevices.module.css';
 import own from './PinLinkModal.module.css';
@@ -95,6 +101,52 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 		} finally {
 			setBusy(false);
 		}
+	};
+
+	/** Ghép nhầm người ⇒ chuyển mã (vân tay + lượt chấm) sang học viên đúng */
+	const relink = async (p: DevicePin, trainee: TraineeCandidate) => {
+		const from = p.trainee_name ?? p.trainee_id;
+		let r: PinRelinkResult | null = null;
+		const ok = await confirmDialog({
+			title: `Chuyển mã ${p.pin} sang ${trainee.full_name}?`,
+			message: (
+				<div className={own.confirm}>
+					<p>
+						Mã <b>{p.pin}</b> đang tính cho <b>{from}</b>. Sau khi chuyển:
+					</p>
+					<ul>
+						{p.fingers_received > 0 && (
+							<li>
+								Vân tay nhận từ mã này chuyển sang {trainee.full_name}. Máy nào đang giữ các ngón đó trên mã của {from}{' '}
+								sẽ xoá {from} rồi nạp lại với các ngón còn lại của họ.
+							</li>
+						)}
+						<li>
+							Điểm danh buổi học / hội nghị lấy từ lượt chấm của mã này bị bỏ khỏi {from} và ghép lại cho{' '}
+							{trainee.full_name}. Khóa đã chốt điểm thì giữ nguyên.
+						</li>
+					</ul>
+					<p className={own.confirmNote}>
+						Không tự sửa: điểm danh ca của {from}, và lượt chấm bằng chính mã học viên của {from} sau khi vân tay đã chép
+						sang — kiểm tra và chỉnh tay nếu cần.
+					</p>
+				</div>
+			),
+			confirmLabel: 'Chuyển mã',
+			errorFallback: 'Chuyển mã thất bại',
+			onConfirm: async () => {
+				r = await attendanceDeviceApi.relinkPin(device.id, p.pin, trainee.id);
+			},
+		});
+		if (!ok) return;
+		setEditing(null);
+		const res = r as PinRelinkResult | null;
+		const parts = [`Đã chuyển mã ${p.pin} sang ${trainee.full_name}`];
+		if (res?.punches) parts.push(`đang ghép lại ${res.punches} lượt chấm`);
+		if (res?.attendance_locked)
+			parts.push(`${res.attendance_locked} buổi của ${from} giữ nguyên vì khóa đã chốt điểm`);
+		showToast('success', parts.join(' — '));
+		load();
 	};
 
 	const unlink = async (p: DevicePin) => {
@@ -241,7 +293,21 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 											{p.last_punch_at && <div className={tbl.cellSub}>gần nhất {relativeTime(p.last_punch_at)}</div>}
 										</td>
 										<td className={base.td}>
-											{p.trainee_id && st ? (
+											{p.trainee_id && editing === p.pin ? (
+												<>
+													<div className={tbl.cellSub}>
+														Đang ghép: {p.trainee_name} · {p.trainee_id}
+													</div>
+													<TraineePicker
+														initialQuery=''
+														busy={busy}
+														excludeId={p.trainee_id}
+														actionLabel='Chuyển'
+														onPick={(t) => relink(p, t)}
+														onCancel={() => setEditing(null)}
+													/>
+												</>
+											) : p.trainee_id && st ? (
 												<>
 													<div className={base.itemName}>{p.trainee_name}</div>
 													<div className={tbl.cellSub}>{p.trainee_id}</div>
@@ -266,15 +332,25 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 										<td className={`${base.td} ${base.tdActions}`}>
 											<RowActions>
 												{p.trainee_id ? (
-													<RowAction
-														title='Gỡ ghép'
+													<>
+														<RowAction
+															title='Đổi học viên'
+															aria-label={`Đổi học viên của mã ${p.pin} (đang là ${p.trainee_name})`}
+															disabled={busy || data?.device_status !== 'active' || editing === p.pin}
+															onClick={() => setEditing(p.pin)}
+														>
+															<EditSvg />
+														</RowAction>
+														<RowAction
+															title='Gỡ ghép'
 														aria-label={`Gỡ ghép mã ${p.pin} khỏi ${p.trainee_name}`}
 														tone='warn'
 														disabled={busy}
 														onClick={() => unlink(p)}
 													>
 														<XSvg />
-													</RowAction>
+														</RowAction>
+													</>
 												) : (
 													<RowAction
 														title='Chọn học viên'
@@ -302,16 +378,23 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 function TraineePicker({
 	initialQuery,
 	busy,
+	excludeId,
+	actionLabel = 'Ghép',
 	onPick,
 	onCancel,
 }: {
 	initialQuery: string;
 	busy: boolean;
+	/** Học viên đang ghép — không hiện trong kết quả */
+	excludeId?: string;
+	actionLabel?: string;
 	onPick: (t: TraineeCandidate) => void;
 	onCancel: () => void;
 }) {
 	const [q, setQ] = useState(initialQuery);
-	const [results, setResults] = useState<TraineeCandidate[] | null>(null);
+	const [found, setResults] = useState<TraineeCandidate[] | null>(null);
+	// Học viên đang ghép không hiện trong kết quả
+	const results = found && excludeId ? found.filter((x) => x.id !== excludeId) : found;
 	const [loading, setLoading] = useState(false);
 	const inputRef = useRef<HTMLInputElement>(null);
 	// Bỏ kết quả của lượt tìm cũ về sau lượt mới
@@ -396,7 +479,7 @@ function TraineePicker({
 										{t.on_devices ? ' · đang học' : ''}
 									</span>
 									<span className={own.resultAction}>
-										<LinkSvg /> Ghép
+										<LinkSvg /> {actionLabel}
 									</span>
 								</button>
 							</li>

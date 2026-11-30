@@ -36,6 +36,16 @@ export const NOTIF_TYPE_MAP: Record<string, NotifCategory> = {
 	signing_account: 'system',
 };
 
+/**
+ * Điều kiện lọc phía server cho 1 danh mục. "Hệ thống" còn gồm mọi loại chưa khai báo
+ * (toNotif xếp chúng vào system), nên lọc bằng cách loại các loại thuộc danh mục khác.
+ */
+export function categoryTypeFilter(category: NotifCategory): { types?: string[]; exclude_types?: string[] } {
+	const entries = Object.entries(NOTIF_TYPE_MAP);
+	if (category === 'system') return { exclude_types: entries.filter(([, c]) => c !== 'system').map(([t]) => t) };
+	return { types: entries.filter(([, c]) => c === category).map(([t]) => t) };
+}
+
 export function toNotif(n: ApiNotif): Notif {
 	return {
 		id: n.id,

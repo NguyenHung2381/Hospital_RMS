@@ -7,9 +7,13 @@
 //     doc_type theo loại — nên phòng Đào tạo duyệt / từ chối từng file ở tab đó.
 const fs = require('fs');
 const path = require('path');
-const { getPool, sql, nowSql } = require('../../../config/db');
-const { UPLOADS_ROOT, moveUploadedFiles } = require('../../../utils/uploadPaths');
-const { badRequest } = require('../../../utils/httpError');
+const { getPool, sql, nowSql, withActorTransaction, lockResource } = require('../../../config/db');
+const {
+	UPLOADS_ROOT,
+	moveUploadedFiles,
+	removeUploadedFile,
+} = require('../../../utils/uploadPaths');
+const { badRequest, conflict } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
 const trainingFileService = require('../trainingFileService');
 const traineeService = require('../trainees/traineeService');
@@ -26,6 +30,7 @@ const {
 } = require('./registrationFileKinds');
 const docCheckService = require('./docCheck/docCheckService');
 const docCheckWorker = require('./docCheck/docCheckWorker');
+const { broadcast } = require('../../events/eventService');
 
 const FIELD_RE = /^files\[(.+)\]$/;
 
@@ -157,6 +162,12 @@ const dropTmp = (file) => (file?.path ? fs.promises.unlink(file.path).catch(() =
  * Nộp (hoặc thay) 1 file hồ sơ của 1 lượt đăng ký. file_id luôn trỏ training_files.
  * Thay file: nội viện — file cũ xóa mềm; ngoại viện — dòng trainee_documents cũ bị xóa nếu còn
  * 'pending', đã 'approved' / 'rejected' thì giữ nguyên (lịch sử duyệt), chỉ bỏ liên kết.
+ *
+ * Cả lượt nộp chạy trong 1 transaction, khóa theo cặp (lượt ghi danh, loại): 2 lượt nộp cùng
+ * loại chạy lần lượt — lượt sau thấy bản của lượt trước và thay nó, nên cuối cùng chỉ còn 1 bản
+ * chờ duyệt và đơn trỏ đúng bản đó. Bản cũ chỉ bị xóa khi vẫn 'pending' NGAY trong lệnh xóa
+ * (cán bộ duyệt xen giữa ⇒ giữ bản đã duyệt và file của nó). Lỗi ⇒ rollback + dọn file mới
+ * trên đĩa; file cũ chỉ xóa khỏi đĩa sau khi commit.
  * @param {{ enrollment_id: string, source: string, trainee_id?: string | null }} reg
  * @param {string} kind
  * @param {{ originalname: string, filename?: string, path?: string, size?: number, mimetype?: string }} file
@@ -173,76 +184,108 @@ const attach = async (reg, kind, file, actorId) => {
 		await dropTmp(file);
 		throw badRequest(ACCEPT_MESSAGE);
 	}
-	const pool = await getPool();
-	const prev = await pool
-		.request()
-		.input('id', sql.VarChar(20), reg.enrollment_id)
-		.input('kind', sql.VarChar(30), kind)
-		.query(
-			'SELECT file_id, trainee_document_id FROM course_registration_files WHERE enrollment_id = @id AND kind = @kind',
-		);
-	const old = prev.recordset[0] ?? null;
-
-	let fileId;
-	let docId = null;
-	if (reg.source === 'internal') {
-		const dir = path.join(UPLOADS_ROOT, 'training', DOSSIER_ENTITY, reg.enrollment_id);
-		const [moved] = file.path ? await moveUploadedFiles([file], dir) : [file];
-		const saved = await trainingFileService.saveUploadedFile(
-			DOSSIER_ENTITY,
-			reg.enrollment_id,
-			moved,
-			actorId,
-		);
-		fileId = saved.id;
-	} else {
-		const dir = path.join(UPLOADS_ROOT, 'training', 'trainee_document', reg.trainee_id);
-		const [moved] = file.path ? await moveUploadedFiles([file], dir) : [file];
-		const doc = await traineeService.addDocument(reg.trainee_id, moved, actorId, {
-			status: 'pending',
-			docType: def.doc_type,
-		});
-		fileId = doc.file_id;
-		docId = doc.id;
-	}
-
-	const up = await pool
-		.request()
-		.input('id', sql.VarChar(20), reg.enrollment_id)
-		.input('kind', sql.VarChar(30), kind)
-		.input('file_id', sql.VarChar(20), fileId)
-		.input('doc_id', sql.VarChar(20), docId)
-		.input('actor_id', sql.VarChar(20), actorId || null).query(`
-			INSERT INTO course_registration_files (enrollment_id, kind, file_id, trainee_document_id, uploaded_at, created_by)
-			VALUES (@id, @kind, @file_id, @doc_id, ${nowSql}, @actor_id)
-			ON CONFLICT (enrollment_id, kind) DO UPDATE
-			  SET file_id = EXCLUDED.file_id, trainee_document_id = EXCLUDED.trainee_document_id,
-			      uploaded_at = EXCLUDED.uploaded_at, updated_at = ${nowSql}, updated_by = @actor_id
-			RETURNING uploaded_at`);
-
-	// Xếp hàng tự kiểm tra loại file — lỗi ở đây không được làm hỏng việc nộp hồ sơ
+	/** @type {any} file đã chuyển vào thư mục đích — rollback thì xóa */
+	let moved = null;
+	/** @type {string[]} file cũ — xóa khỏi đĩa sau khi commit */
+	const oldUrls = [];
+	let result;
 	try {
-		if (await docCheckService.enqueue({ fileId, enrollmentId: reg.enrollment_id, kind }))
+		result = await withActorTransaction(actorId, async (tx) => {
+			if (!(await lockResource(tx, `registration_file:${reg.enrollment_id}:${kind}`, 10000)))
+				throw conflict('Đang có lượt nộp khác cho giấy tờ này — vui lòng thử lại sau giây lát.');
+			const prev = await tx
+				.request()
+				.input('id', sql.VarChar(20), reg.enrollment_id)
+				.input('kind', sql.VarChar(30), kind)
+				.query(
+					'SELECT file_id, trainee_document_id FROM course_registration_files WHERE enrollment_id = @id AND kind = @kind',
+				);
+			const old = prev.recordset[0] ?? null;
+
+			let fileId;
+			let docId = null;
+			if (reg.source === 'internal') {
+				const dir = path.join(UPLOADS_ROOT, 'training', DOSSIER_ENTITY, reg.enrollment_id);
+				[moved] = file.path ? await moveUploadedFiles([file], dir) : [file];
+				const saved = await trainingFileService.saveUploadedFile(
+					DOSSIER_ENTITY,
+					reg.enrollment_id,
+					moved,
+					actorId,
+					tx,
+				);
+				fileId = saved.id;
+			} else {
+				const dir = path.join(UPLOADS_ROOT, 'training', 'trainee_document', reg.trainee_id);
+				[moved] = file.path ? await moveUploadedFiles([file], dir) : [file];
+				const doc = await traineeService.addDocument(reg.trainee_id, moved, actorId, {
+					status: 'pending',
+					docType: def.doc_type,
+					tx,
+				});
+				fileId = doc.file_id;
+				docId = doc.id;
+			}
+
+			const up = await tx
+				.request()
+				.input('id', sql.VarChar(20), reg.enrollment_id)
+				.input('kind', sql.VarChar(30), kind)
+				.input('file_id', sql.VarChar(20), fileId)
+				.input('doc_id', sql.VarChar(20), docId)
+				.input('actor_id', sql.VarChar(20), actorId || null).query(`
+				INSERT INTO course_registration_files (enrollment_id, kind, file_id, trainee_document_id, uploaded_at, created_by)
+				VALUES (@id, @kind, @file_id, @doc_id, ${nowSql}, @actor_id)
+				ON CONFLICT (enrollment_id, kind) DO UPDATE
+				  SET file_id = EXCLUDED.file_id, trainee_document_id = EXCLUDED.trainee_document_id,
+				      uploaded_at = EXCLUDED.uploaded_at, updated_at = ${nowSql}, updated_by = @actor_id
+				RETURNING uploaded_at`);
+
+			if (old && old.file_id !== fileId) {
+				if (reg.source === 'internal') {
+					oldUrls.push(await trainingFileService.softDelete(old.file_id, actorId, tx));
+				} else if (old.trainee_document_id) {
+					const st = await tx
+						.request()
+						.input('id', sql.VarChar(20), old.trainee_document_id)
+						.query('SELECT status FROM trainee_documents WHERE id = @id');
+					if (st.recordset[0]?.status === 'pending') {
+						const { fileUrl } = await traineeService.removeDocumentTx(
+							tx,
+							old.trainee_document_id,
+							actorId,
+							{ onlyPending: true },
+						);
+						oldUrls.push(fileUrl);
+					}
+				}
+			}
+			return { fileId, uploaded_at: up.recordset[0]?.uploaded_at ?? null };
+		});
+	} catch (err) {
+		await dropTmp(moved ?? file);
+		throw err;
+	}
+	for (const url of oldUrls) if (typeof url === 'string') removeUploadedFile(url);
+	if (reg.source !== 'internal') broadcast('update', { entity: 'trainee_document' });
+
+	// Xếp hàng tự kiểm tra loại file (sau commit: hàng đợi trỏ tới file vừa lưu) — lỗi ở đây
+	// không được làm hỏng việc nộp hồ sơ
+	try {
+		if (
+			await docCheckService.enqueue({
+				fileId: result.fileId,
+				enrollmentId: reg.enrollment_id,
+				kind,
+			})
+		)
 			docCheckWorker.kick();
 	} catch (err) {
 		logger.warn(
-			`[doc_check] không xếp hàng được ${fileId}: ${err instanceof Error ? err.message : err}`,
+			`[doc_check] không xếp hàng được ${result.fileId}: ${err instanceof Error ? err.message : err}`,
 		);
 	}
-
-	if (old && old.file_id !== fileId) {
-		if (reg.source === 'internal') {
-			await trainingFileService.softDelete(old.file_id, actorId);
-		} else if (old.trainee_document_id) {
-			const st = await pool
-				.request()
-				.input('id', sql.VarChar(20), old.trainee_document_id)
-				.query('SELECT status FROM trainee_documents WHERE id = @id');
-			if (st.recordset[0]?.status === 'pending')
-				await traineeService.removeDocument(old.trainee_document_id, actorId);
-		}
-	}
-	return { kind, uploaded_at: up.recordset[0]?.uploaded_at ?? null };
+	return { kind, uploaded_at: result.uploaded_at };
 };
 
 /**
@@ -260,6 +303,34 @@ const attachAll = async (reg, byKind, actorId) => {
 	return out;
 };
 
+/**
+ * Như attachAll nhưng không dừng ở loại đầu tiên bị lỗi: gắn từng loại riêng, gom lại loại
+ * nào chưa gắn được. Dùng khi gửi đăng ký công khai — lúc này lượt ghi danh + bản khai đã lưu,
+ * nên lỗi một giấy tờ phải trả về mã đăng ký kèm danh sách giấy tờ cần nộp lại (qua Tra cứu
+ * đơn), không được làm cả lượt "thất bại" rồi để người đăng ký gửi lại thành đơn trùng.
+ * @param {{ enrollment_id: string, source: string, trainee_id?: string | null }} reg
+ * @param {Record<string, any>} byKind
+ * @param {string | null} actorId
+ * @returns {Promise<{ attached: { kind: string, uploaded_at: any }[], failed: { kind: string, label: string }[] }>}
+ */
+const attachEach = async (reg, byKind, actorId) => {
+	const attached = [];
+	const failed = [];
+	for (const def of kindsFor(reg.source)) {
+		const file = byKind?.[def.key];
+		if (!file) continue;
+		try {
+			attached.push(await attach(reg, def.key, file, actorId));
+		} catch (err) {
+			logger.warn(
+				`[registration_file] ${reg.enrollment_id}: chưa gắn được ${def.key} — ${err instanceof Error ? err.message : err}`,
+			);
+			failed.push({ kind: def.key, label: labelOf(def.key) });
+		}
+	}
+	return { attached, failed };
+};
+
 module.exports = {
 	collectByKind,
 	assertSubmission,
@@ -269,4 +340,5 @@ module.exports = {
 	describe,
 	attach,
 	attachAll,
+	attachEach,
 };

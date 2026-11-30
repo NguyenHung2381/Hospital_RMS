@@ -99,7 +99,6 @@ test('submitResponse: 1 dòng phản hồi + 1 dòng trả lời cho MỖI câu 
 		[
 			{ question_id: 'Q1', answer_options: ['A'] },
 			{ question_id: 'Q3', answer_text: 'Góp ý', answer_options: ['A'] },
-			{ question_id: 'Q_KHAC', answer_text: 'câu không thuộc khảo sát' },
 		],
 		actor,
 	);
@@ -113,7 +112,7 @@ test('submitResponse: 1 dòng phản hồi + 1 dòng trả lời cho MỖI câu 
 	assert.deepEqual(
 		ans.map((a) => a.inputs.question_id),
 		['Q1', 'Q2', 'Q3'],
-		'chỉ ghi câu thuộc khảo sát, bỏ question_id lạ',
+		'mỗi câu của khảo sát 1 dòng, câu không trả lời vẫn có dòng',
 	);
 	assert.ok(ans.every((a) => a.inputs.response_id === res.response_id));
 	const [q1, q2, q3] = ans.map((a) => a.inputs);
@@ -122,6 +121,23 @@ test('submitResponse: 1 dòng phản hồi + 1 dòng trả lời cho MỖI câu 
 	assert.equal(q2.answer_options, null, 'câu bỏ trống ⇒ null');
 	assert.equal(q3.answer_text, 'Góp ý');
 	assert.equal(q3.answer_options, null, 'câu tự luận không lưu answer_options');
+});
+
+test('submitResponse: câu trả lời mang mã câu hỏi không còn trong khảo sát (bộ câu hỏi vừa được sửa) ⇒ 409, không ghi gì', async () => {
+	reset();
+	await assert.rejects(
+		svc.submitResponse(
+			'KS1',
+			[
+				{ question_id: 'Q1', answer_options: ['A'] },
+				{ question_id: 'Q_CU', answer_text: 'trả lời theo mã câu hỏi cũ' },
+			],
+			actor,
+		),
+		(err) => err.statusCode === 409,
+	);
+	assert.equal(writes('INSERT INTO survey_responses').length, 0, 'không đánh dấu đã nộp');
+	assert.equal(writes('INSERT INTO survey_answers').length, 0);
 });
 
 test('submitResponse: trùng UNIQUE(survey_id, respondent) lúc ghi (nộp 2 lần cùng lúc) ⇒ 409', async () => {

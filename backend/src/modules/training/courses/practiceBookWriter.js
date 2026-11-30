@@ -1,10 +1,11 @@
 // Ghi 1 hồ sơ thực hành GPHN từ sổ đã đọc (practiceBookImportService): ghi danh + vòng thực hành,
 // bổ sung danh mục lĩnh vực / hình thức / đơn vị cử đi mới gặp.
-const { sql, withTransaction, nowSql, queryBatch } = require('../../../config/db');
+const { sql, withTransaction, nowSql } = require('../../../config/db');
 const { genCourseEnrollmentId, randomId } = require('../../../utils/idGenerator');
 const { broadcast } = require('../../events/eventService');
 const { invalidate } = require('../../../utils/cache');
 const { httpError } = require('../../../utils/httpError');
+const { norm } = require('../../../utils/vietnameseText');
 
 const ymd = (v) => (v ? String(v).slice(0, 10) : null);
 
@@ -41,6 +42,8 @@ const ROTATION_TYPES = {
 	mentor_phone: sql.NVarChar(30),
 	mentor_scope: sql.NVarChar(1000),
 };
+// Cập nhật hồ sơ cũ: ô trống / tệp không có cột ⇒ giữ giá trị đang lưu (sổ thiếu cột "Đơn vị
+// cử đi" / nhóm NHD chính không được xóa trắng dữ liệu đã có).
 const KEEP_IF_BLANK = new Set([
 	'practice_code',
 	'professional_field',
@@ -49,6 +52,11 @@ const KEEP_IF_BLANK = new Set([
 	'end_date',
 	'total_duration',
 	'practice_location',
+	'sending_unit',
+	'main_mentor_user_id',
+	// null = sổ không đánh dấu "Đã hoàn thành" / "Nghỉ học" ⇒ giữ trạng thái (không mở lại hồ
+	// sơ đã hoàn thành); hồ sơ mới thì 'in_progress' (xem câu INSERT)
+	'progress_status',
 ]);
 const cut = (v, n) => (v == null ? null : String(v).slice(0, n));
 
@@ -79,6 +87,59 @@ const addToCatalogs = async (pool, records, actorId) => {
 	}
 };
 
+// Vòng trong sổ → giá trị cột enrollment_rotations (đã cắt độ dài)
+const rotationRow = (rot) => ({
+	...rot,
+	mentor_user_id: rot.user_id ?? null,
+	start_date: ymd(rot.start_date),
+	end_date: ymd(rot.end_date),
+	mentor_dob: ymd(rot.mentor_dob),
+	mentor_license_date: ymd(rot.mentor_license_date),
+	round_title: cut(rot.round_title, 255),
+	department_name: cut(rot.department_name, 200),
+	duration_text: cut(rot.duration_text, 50),
+	mentor_name: cut(rot.mentor_name, 150),
+	mentor_salutation: cut(rot.mentor_salutation, 10),
+	mentor_staff_no: cut(rot.mentor_staff_no, 20),
+	mentor_qualification: cut(rot.mentor_qualification, 200),
+	mentor_license_no: cut(rot.mentor_license_no, 50),
+	mentor_phone: cut(rot.mentor_phone, 30),
+	mentor_scope: cut(rot.mentor_scope, 1000),
+});
+
+// Vòng đã có kết quả / nhận xét đánh giá — chỉ được ghép khi cùng khoa
+const evaluated = (e) =>
+	(e.result && e.result !== 'pending') || !!e.result_at || !!e.result_comment;
+// Cột DATE đọc từ DB là Date (00:00 UTC) — so với chuỗi YYYY-MM-DD của sổ
+const dayOf = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : ymd(v));
+const deptKey = (x) => x.department_id || norm(x.department_name ?? '') || null;
+
+/**
+ * Ghép vòng trong sổ (rows, theo thứ tự cột "Khoa thực hành n") với vòng đang lưu (existing,
+ * theo seq) ⇒ Map(chỉ số dòng → id vòng đang lưu). Mỗi vòng đang lưu ghép tối đa 1 lần:
+ *   1. cùng khoa + cùng ngày bắt đầu;  2. cùng khoa (vòng sớm nhất còn trống);
+ *   3. cùng vị trí (seq) với vòng CHƯA đánh giá — sổ sửa khoa / ngày thì cập nhật tại chỗ.
+ * Không ghép được ⇒ vòng mới. Vòng đang lưu không ghép giữ nguyên (không xóa).
+ */
+const matchRotations = (existing, rows) => {
+	const out = new Map();
+	const used = new Set();
+	const pass = (ok) =>
+		rows.forEach((row, i) => {
+			if (out.has(i)) return;
+			const e = existing.find((x) => !used.has(x.id) && ok(x, row));
+			if (e) {
+				out.set(i, e.id);
+				used.add(e.id);
+			}
+		});
+	const sameDept = (x, row) => !!deptKey(row) && deptKey(x) === deptKey(row);
+	pass((x, row) => sameDept(x, row) && !!row.start_date && dayOf(x.start_date) === row.start_date);
+	pass(sameDept);
+	pass((x, row) => !evaluated(x) && Number(x.seq) === Number(row.seq));
+	return out;
+};
+
 const writeRecord = async (pool, it, traineeId, courseId, actorId) => {
 	const rec = it.record;
 	const values = {
@@ -91,10 +152,10 @@ const writeRecord = async (pool, it, traineeId, courseId, actorId) => {
 		practice_location: cut(rec.practice_location, 500),
 		sending_unit: cut(rec.sending_unit, 200),
 		main_mentor_user_id: it.main_mentor?.user_id ?? null,
-		progress_status: rec.dropped ? 'dropped' : rec.completed ? 'completed' : 'in_progress',
+		progress_status: rec.dropped ? 'dropped' : rec.completed ? 'completed' : null,
 	};
 	// Đăng ký mới cần mã sinh trong transaction (khoá sinh mã giữ tới khi commit)
-	const enrollmentId = await withTransaction(async (tx) => {
+	const upsertEnrollment = async (tx) => {
 		const bind = (id) => {
 			const req = tx
 				.request()
@@ -138,52 +199,76 @@ const writeRecord = async (pool, it, traineeId, courseId, actorId) => {
         ${Object.keys(ENROLLMENT_FIELDS).join(', ')})
       VALUES (@id, @course_id, @trainee_id, @program_id, 'approved', @actor_id, ${nowSql}, @actor_id,
         ${Object.keys(ENROLLMENT_FIELDS)
-					.map((f) => `@${f}`)
+					.map((f) =>
+						f === 'progress_status' ? `COALESCE(@progress_status, 'in_progress')` : `@${f}`,
+					)
 					.join(', ')})`);
 		return newId;
-	});
+	};
 
-	if (it.rotations.length) {
-		const ins = pool
-			.request()
-			.input('enrollment_id', sql.VarChar(20), enrollmentId)
-			.input('actor_id', sql.VarChar(20), actorId);
-		const valuesSql = it.rotations.map((rot, i) => {
-			const row = {
-				...rot,
-				mentor_user_id: rot.user_id ?? null,
-				start_date: ymd(rot.start_date),
-				end_date: ymd(rot.end_date),
-				mentor_dob: ymd(rot.mentor_dob),
-				mentor_license_date: ymd(rot.mentor_license_date),
-				round_title: cut(rot.round_title, 255),
-				department_name: cut(rot.department_name, 200),
-				duration_text: cut(rot.duration_text, 50),
-				mentor_name: cut(rot.mentor_name, 150),
-				mentor_salutation: cut(rot.mentor_salutation, 10),
-				mentor_staff_no: cut(rot.mentor_staff_no, 20),
-				mentor_qualification: cut(rot.mentor_qualification, 200),
-				mentor_license_no: cut(rot.mentor_license_no, 50),
-				mentor_phone: cut(rot.mentor_phone, 30),
-				mentor_scope: cut(rot.mentor_scope, 1000),
-			};
+	// Gộp lịch luân khoa trong sổ vào các vòng đang có (matchRotations) thay vì xóa hết rồi tạo
+	// lại: vòng khớp giữ nguyên id, kết quả đạt / trượt, người & lúc đánh giá, ghi chú, lần học;
+	// vòng thêm tay không có trong sổ được giữ; vòng mới trong sổ thì thêm.
+	const writeRotations = async (tx, enrollmentId) => {
+		if (!it.rotations.length) return;
+		const existing = (
+			await tx.request().input('enrollment_id', sql.VarChar(20), enrollmentId).query(`
+        SELECT id, seq, department_id, department_name, start_date, result, result_at, result_comment
+        FROM enrollment_rotations WHERE enrollment_id = @enrollment_id ORDER BY seq, id`)
+		).recordset;
+		const rows = it.rotations.map(rotationRow);
+		const matchOf = matchRotations(existing, rows);
+		const base = () =>
+			tx
+				.request()
+				.input('enrollment_id', sql.VarChar(20), enrollmentId)
+				.input('actor_id', sql.VarChar(20), actorId);
+		const fields = Object.keys(ROTATION_TYPES).filter((f) => f !== 'seq');
+		const fresh = [];
+		for (const [i, row] of rows.entries()) {
+			const id = matchOf.get(i);
+			if (!id) {
+				fresh.push(row);
+				continue;
+			}
+			// Ô trống trong sổ ⇒ giữ giá trị đang lưu; giữ thứ tự (seq) đã sắp ở hồ sơ
+			const req = base().input('id', sql.VarChar(20), id);
+			for (const f of fields) req.input(f, ROTATION_TYPES[f], row[f] ?? null);
+			await req.query(`
+        UPDATE enrollment_rotations
+        SET ${fields.map((f) => `${f} = COALESCE(@${f}, ${f})`).join(', ')},
+            updated_at = ${nowSql}, updated_by = @actor_id
+        WHERE id = @id AND enrollment_id = @enrollment_id`);
+		}
+		if (!fresh.length) return;
+		// Vòng mới: đã có vòng thì xếp sau cùng (không chen vào thứ tự đang có)
+		let seq = existing.length ? Math.max(...existing.map((e) => Number(e.seq) || 0)) : 0;
+		const ins = base();
+		const valuesSql = fresh.map((row, i) => {
+			seq = existing.length ? seq + 10 : row.seq;
 			for (const [f, t] of Object.entries(ROTATION_TYPES))
-				ins.input(`${f}_${i}`, t, row[f] ?? null);
+				ins.input(`${f}_${i}`, t, f === 'seq' ? seq : (row[f] ?? null));
 			ins.input(`id_${i}`, sql.VarChar(20), randomId('VR', 18));
 			return `(@id_${i}, @enrollment_id, ${Object.keys(ROTATION_TYPES)
 				.map((f) => `@${f}_${i}`)
 				.join(', ')}, @actor_id)`;
 		});
-		await queryBatch(ins, [
-			`DELETE FROM enrollment_rotations WHERE enrollment_id = @enrollment_id`,
-			`INSERT INTO enrollment_rotations (id, enrollment_id, ${Object.keys(ROTATION_TYPES).join(', ')}, created_by)
-      VALUES ${valuesSql.join(',\n')}`,
-		]);
-	}
-	return enrollmentId;
+		await ins.query(`
+      INSERT INTO enrollment_rotations (id, enrollment_id, ${Object.keys(ROTATION_TYPES).join(', ')}, created_by)
+      VALUES ${valuesSql.join(',\n')}`);
+	};
+
+	// Ghi danh + thay lịch luân khoa trong 1 transaction: DELETE vòng cũ rồi INSERT vòng mới mà
+	// INSERT lỗi thì quay lui cả hai — không còn cảnh ghi danh đã đổi mà học viên mất lịch cũ
+	return withTransaction(async (tx) => {
+		const enrollmentId = await upsertEnrollment(tx);
+		await writeRotations(tx, enrollmentId);
+		return enrollmentId;
+	});
 };
 
 module.exports = {
 	addToCatalogs,
 	writeRecord,
+	matchRotations,
 };

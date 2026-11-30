@@ -9,6 +9,7 @@ const { courseModeSql, usesSessions } = require('../../../utils/attendanceMode')
 const attendanceMethods = require('../../../utils/attendanceMethods');
 const lessonProgressService = require('./lessonProgressService');
 const { TRAINEE_OF_USER_SQL } = require('../trainees/traineeOfUser');
+const logger = require('../../../config/logger');
 
 // require muộn — gradebookService kéo theo certificateService / courseCmeService
 const gradebook = () => require('./gradebookService');
@@ -29,7 +30,10 @@ const assertAttendanceEditable = async (sessionId, records) => {
        WHERE session_id = @session_id AND enrollment_id IN ${jsonValues('@ids')}`,
 		);
 	const cur = new Map(r.recordset.map((x) => [x.enrollment_id, x.status]));
-	if (records.some((x) => locked.has(x.enrollment_id) && cur.get(x.enrollment_id) !== x.status))
+	// Dòng if_missing mà đã có điểm danh thì sẽ không ghi (writeAttendance) ⇒ không tính là đổi
+	const changes = (x) =>
+		cur.has(x.enrollment_id) ? !x.if_missing && cur.get(x.enrollment_id) !== x.status : true;
+	if (records.some((x) => locked.has(x.enrollment_id) && changes(x)))
 		throw httpError(
 			409,
 			'Điểm của học viên đã khóa — cần mở khóa điểm (grades:unlock) trước khi sửa điểm danh.',
@@ -71,53 +75,94 @@ const listAttendance = async (sessionId) => {
 	return r.recordset;
 };
 
-// recompute=false khi lưu hàng loạt — bulkSetAttendance tính lại 1 lần sau cùng.
-// Đã có dòng điểm danh của lượt ghi danh này ở buổi này chưa
-const attendanceExists = async (tx, sessionId, enrollmentId) =>
+// Dòng điểm danh hiện có của lượt ghi danh ở buổi này (khóa dòng tới hết giao dịch) — null nếu chưa có
+const currentAttendance = async (tx, sessionId, enrollmentId) =>
 	(
 		await tx
 			.request()
 			.input('session_id', sql.VarChar(20), sessionId)
 			.input('enrollment_id', sql.VarChar(20), enrollmentId)
 			.query(
-				'SELECT 1 AS x FROM attendance WHERE session_id = @session_id AND enrollment_id = @enrollment_id',
+				`SELECT status, method, checked_in_at FROM attendance
+         WHERE session_id = @session_id AND enrollment_id = @enrollment_id FOR UPDATE`,
 			)
-	).recordset.length > 0;
+	).recordset[0] ?? null;
 
+const RECOMPUTE_WARNING =
+	'Đã lưu điểm danh nhưng chưa tính lại được tiến độ bài học — mở lại điểm danh buổi này và bấm Lưu để tính lại.';
+
+// Tính lại tiến độ bài học SAU KHI điểm danh đã lưu: bước này lỗi không làm hỏng lần lưu,
+// chỉ trả cảnh báo cho bên gọi.
+const recomputeProgress = async (sessionId) => {
+	try {
+		await lessonProgressService.recompute({ sessionId });
+		return {};
+	} catch (err) {
+		logger.warn(`[attendance] ${sessionId}: tính lại tiến độ bài học lỗi — ${err?.message ?? err}`);
+		return { warning: RECOMPUTE_WARNING };
+	}
+};
+
+// Ghi 1 dòng điểm danh tay trong giao dịch tx của bên gọi.
+//   - note không gửi (undefined) ⇒ giữ ghi chú cũ; null / chuỗi rỗng ⇒ xóa ghi chú.
+//   - đổi trạng thái (kể cả dòng QR / máy chấm công) ⇒ method = 'manual' để đồng bộ máy chấm
+//     công sau đó không ghi đè (recordDeviceCheckIn); giờ chấm cũ giữ lại để tra cứu.
+//   - ifMissing: chỉ tạo khi buổi này chưa có dòng của học viên — FE gửi trạng thái mặc định
+//     "Có mặt" của dòng chưa điểm danh mà giảng viên không chọn; đã có dòng thì không đụng.
+const writeAttendance = async (
+	tx,
+	sessionId,
+	{ enrollmentId, status, note, ifMissing = false },
+	actorId,
+) => {
+	const keepNote = note === undefined;
+	const req = () =>
+		tx
+			.request()
+			.input('session_id', sql.VarChar(20), sessionId)
+			.input('enrollment_id', sql.VarChar(20), enrollmentId)
+			.input('status', sql.VarChar(10), status)
+			.input('note', sql.NVarChar(255), note || null)
+			.input('actor_id', sql.VarChar(20), actorId);
+	const cur = await currentAttendance(tx, sessionId, enrollmentId);
+	if (!cur) {
+		await req().input('new_id', sql.VarChar(20), await genAttendanceId(tx)).query(`
+        INSERT INTO attendance (id, session_id, enrollment_id, status, note, method, created_by, updated_by, updated_at)
+        VALUES (@new_id, @session_id, @enrollment_id, @status, @note, 'manual', @actor_id, @actor_id, CURRENT_TIMESTAMP)`);
+		return;
+	}
+	if (ifMissing) return;
+	const statusChanged = cur.status !== status;
+	if (!statusChanged && keepNote) return;
+	const sets = ['status = @status'];
+	if (statusChanged) sets.push("method = 'manual'");
+	if (!keepNote) sets.push('note = @note');
+	await req().query(`
+      UPDATE attendance SET ${sets.join(', ')}, updated_at = CURRENT_TIMESTAMP, updated_by = @actor_id
+      WHERE session_id = @session_id AND enrollment_id = @enrollment_id`);
+};
+
+// Điểm danh tay 1 học viên. Trả { warning } khi đã lưu nhưng tính lại tiến độ lỗi.
 const setAttendance = async (
 	sessionId,
 	enrollmentId,
 	status,
 	note,
 	actorId,
-	{ recompute = true, lockChecked = false } = {},
+	{ recompute = true } = {},
 ) => {
-	if (!lockChecked)
-		await assertAttendanceEditable(sessionId, [{ enrollment_id: enrollmentId, status }]);
-	await withTransaction(async (tx) => {
-		const req = () =>
-			tx
-				.request()
-				.input('session_id', sql.VarChar(20), sessionId)
-				.input('enrollment_id', sql.VarChar(20), enrollmentId)
-				.input('status', sql.VarChar(10), status)
-				.input('note', sql.NVarChar(255), note || null)
-				.input('actor_id', sql.VarChar(20), actorId);
-		if (await attendanceExists(tx, sessionId, enrollmentId)) {
-			await req().query(`
-        UPDATE attendance SET status = @status, note = @note, updated_at = CURRENT_TIMESTAMP, updated_by = @actor_id
-        WHERE session_id = @session_id AND enrollment_id = @enrollment_id`);
-			return;
-		}
-		await req().input('new_id', sql.VarChar(20), await genAttendanceId(tx)).query(`
-        INSERT INTO attendance (id, session_id, enrollment_id, status, note, created_by, updated_by, updated_at)
-        VALUES (@new_id, @session_id, @enrollment_id, @status, @note, @actor_id, @actor_id, CURRENT_TIMESTAMP)`);
-	});
+	await assertAttendanceEditable(sessionId, [{ enrollment_id: enrollmentId, status }]);
+	await withTransaction((tx) =>
+		writeAttendance(tx, sessionId, { enrollmentId, status, note }, actorId),
+	);
 	broadcast('update', { entity: 'attendance' });
 	// Bài học "đã học" tính theo điểm danh (quyết định 13)
-	if (recompute) await lessonProgressService.recompute({ sessionId });
+	return recompute ? recomputeProgress(sessionId) : {};
 };
 
+// Lưu điểm danh tay cả lô trong 1 giao dịch — cùng thành hoặc cùng hỏng. FE chỉ gửi các dòng
+// giảng viên đã sửa (+ dòng chưa điểm danh kèm if_missing); dòng không gửi giữ nguyên.
+// Tiến độ bài học tính lại 1 lần sau khi giao dịch thành công; lỗi bước đó chỉ trả cảnh báo.
 const bulkSetAttendance = async (sessionId, records, actorId) => {
 	const pool = await getPool();
 	const roster = new Set(
@@ -133,13 +178,25 @@ const bulkSetAttendance = async (sessionId, records, actorId) => {
 	}
 	// Kiểm cả lô trước khi ghi dòng nào
 	await assertAttendanceEditable(sessionId, records);
-	for (const rec of records) {
-		await setAttendance(sessionId, rec.enrollment_id, rec.status, rec.note, actorId, {
-			recompute: false,
-			lockChecked: true,
+	if (records.length) {
+		await withTransaction(async (tx) => {
+			for (const rec of records) {
+				await writeAttendance(
+					tx,
+					sessionId,
+					{
+						enrollmentId: rec.enrollment_id,
+						status: rec.status,
+						note: rec.note,
+						ifMissing: rec.if_missing === true,
+					},
+					actorId,
+				);
+			}
 		});
+		broadcast('update', { entity: 'attendance' });
 	}
-	await lessonProgressService.recompute({ sessionId });
+	return recomputeProgress(sessionId);
 };
 
 // Phương thức điểm danh dùng được ở buổi học (utils/attendanceMethods) + kiểu chấm công của khóa
@@ -235,7 +292,7 @@ const checkInSelf = async (token, deviceId, actor) => {
 
 	// 1 thiết bị chỉ điểm danh cho 1 học viên mỗi buổi — chặn cầm máy đăng nhập
 	// lần lượt tài khoản người khác để điểm danh hộ. Chính học viên quét lại
-	// (kể cả từ máy khác) vẫn được, ghi đè mã thiết bị.
+	// (kể cả từ máy khác) vẫn được, ghi đè mã thiết bị (trạng thái / giờ quét đầu giữ nguyên).
 	for (const enrollment of enrollments) {
 		const deviceTaken = await withTransaction(async (tx) => {
 			const req = () =>
@@ -251,9 +308,13 @@ const checkInSelf = async (token, deviceId, actor) => {
         WHERE a.session_id = @session_id AND a.checkin_device_id = @device_id
           AND ae.trainee_id <> @trainee_id`);
 			if (taken.recordset.length) return true;
-			if (await attendanceExists(tx, decoded.session_id, enrollment.enrollment_id)) {
+			const cur = await currentAttendance(tx, decoded.session_id, enrollment.enrollment_id);
+			if (cur) {
+				// Giảng viên đã chốt tay ⇒ giữ nguyên. Dòng QR / máy chấm công: quét lại không đổi
+				// trạng thái, giữ giờ chấm đầu tiên — chỉ ghi nhận thiết bị vừa quét.
+				if (cur.method === 'manual') return false;
 				await req().query(`
-          UPDATE attendance SET status = 'present', method = 'qr', checked_in_at = ${utcNowSql},
+          UPDATE attendance SET checked_in_at = COALESCE(checked_in_at, ${utcNowSql}),
                  checkin_device_id = @device_id, updated_at = CURRENT_TIMESTAMP, updated_by = @actor_id
           WHERE session_id = @session_id AND enrollment_id = @enrollment_id`);
 			} else {

@@ -16,6 +16,8 @@ const {
 	utcNowSql,
 	dateDiff,
 } = require('../../config/db');
+// Gọi db.lockResource lúc chạy để test thay được
+const db = require('../../config/db');
 const { broadcast } = require('../events/eventService');
 const { lazyRequire } = require('../../utils/lazyRequire');
 /** @type {typeof import('qrcode')} */
@@ -39,7 +41,8 @@ const {
 	publicQuestions,
 	testOrder,
 } = require('../../utils/seminarTest');
-const { add } = require('./seminarParticipantService');
+const participantService = require('./seminarParticipantService');
+const personService = require('../persons/personService');
 const formCustomValueService = require('../forms/formCustomValueService');
 const { norm } = require('../../utils/vietnameseText');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
@@ -114,6 +117,13 @@ const lookupStaff = async (token, fullName, staffNumber) => {
 	};
 };
 
+// Nhân viên đã có trong danh sách do ban tổ chức thêm (theo khoa / nhập Excel / máy chấm công):
+// dòng không có vé QR — không cần đăng ký, điểm danh tại hội nghị (QR điểm danh, máy chấm công,
+// ban tổ chức điểm danh tay) và làm bài qua QR chung của đề. Dùng chung cho đăng ký và tra lại vé
+// để cùng một người không nhận hai hướng dẫn trái ngược.
+const LISTED_WITHOUT_TICKET =
+	'Nhân viên này đã có trong danh sách người tham dự do ban tổ chức thêm, không cần đăng ký và không có mã QR riêng. Vui lòng điểm danh tại hội nghị theo hướng dẫn của ban tổ chức.';
+
 // Mất / chưa lưu được ảnh QR: quét lại QR đăng ký, chọn nội viện / ngoại viện ⇒ trả lại mã vé.
 // - Nội viện: họ tên + mã NV (như lúc đăng ký — findStaff) ⇒ vé đứng tên nhân viên đó.
 // - Ngoại viện: họ tên + ngày sinh đã khai, CHỈ khớp đăng ký ngoại viện (nội viện phải tra
@@ -130,14 +140,16 @@ const lookupTicket = async (token, { source, full_name: fullName, staff_number, 
 			.request()
 			.input('sid', sql.VarChar(20), seminar.id)
 			.input('uid', sql.VarChar(20), u.id).query(`
-        SELECT ticket_code FROM seminar_participants
-        WHERE seminar_id = @sid AND user_id = @uid AND source = 'internal' AND ticket_code IS NOT NULL`);
-		if (!r.recordset[0])
-			throw httpError(
-				404,
-				'Nhân viên này chưa đăng ký hội nghị qua mã QR — vui lòng đăng ký hoặc liên hệ ban tổ chức.',
-			);
-		return { ticket_code: r.recordset[0].ticket_code };
+        SELECT ticket_code, source FROM seminar_participants
+        WHERE seminar_id = @sid AND user_id = @uid`);
+		const ticket = r.recordset.find((p) => p.ticket_code && p.source === 'internal');
+		if (ticket) return { ticket_code: ticket.ticket_code };
+		// Có trong danh sách nhưng không có vé (ban tổ chức thêm) ⇒ cùng hướng dẫn như khi đăng ký
+		if (r.recordset.length) throw httpError(404, LISTED_WITHOUT_TICKET);
+		throw httpError(
+			404,
+			'Nhân viên này chưa đăng ký hội nghị qua mã QR — vui lòng đăng ký hoặc liên hệ ban tổ chức.',
+		);
 	}
 	const r = await pool
 		.request()
@@ -174,9 +186,11 @@ const realEmail = (e) => (e && !/@member\.local$/i.test(e) ? e : null);
 const registerPublic = async (token, data, custom = null) => {
 	const seminar = await getPublicSeminar(token);
 	if (!seminar.registration_open) throw httpError(409, 'Hội nghị đã kết thúc, không nhận đăng ký.');
-	const pool = await getPool();
 
 	let person;
+	let lockKey;
+	/** @type {(tx: any) => Promise<void>} */
+	let assertNotRegistered;
 	if (data.source === 'internal') {
 		// Không tin dữ liệu form — lấy lại toàn bộ từ hồ sơ nhân sự
 		const u = await findStaff(data.full_name, data.staff_number);
@@ -193,16 +207,22 @@ const registerPublic = async (token, data, custom = null) => {
 			phone: u.phone_number,
 			email: realEmail(u.email),
 		};
-		const dup = await pool
-			.request()
-			.input('sid', sql.VarChar(20), seminar.id)
-			.input('uid', sql.VarChar(20), u.id)
-			.query('SELECT 1 FROM seminar_participants WHERE seminar_id = @sid AND user_id = @uid');
-		if (dup.recordset.length)
+		lockKey = `user:${u.id}`;
+		assertNotRegistered = async (tx) => {
+			const dup = await tx
+				.request()
+				.input('sid', sql.VarChar(20), seminar.id)
+				.input('uid', sql.VarChar(20), u.id)
+				.query(
+					'SELECT ticket_code FROM seminar_participants WHERE seminar_id = @sid AND user_id = @uid',
+				);
+			if (!dup.recordset.length) return;
+			if (!dup.recordset.some((p) => p.ticket_code)) throw httpError(409, LISTED_WITHOUT_TICKET);
 			throw httpError(
 				409,
 				'Nhân viên này đã đăng ký hội nghị. Mất mã QR: bấm "Xem lại mã QR đã đăng ký", chọn Nội viện và nhập họ tên + mã nhân viên.',
 			);
+		};
 	} else {
 		person = {
 			title_prefix: data.title_prefix,
@@ -215,26 +235,42 @@ const registerPublic = async (token, data, custom = null) => {
 			phone: data.phone,
 			email: data.email,
 		};
-		const dup = await pool
-			.request()
-			.input('sid', sql.VarChar(20), seminar.id)
-			.input('phone', sql.VarChar(20), data.phone)
-			.query('SELECT 1 FROM seminar_participants WHERE seminar_id = @sid AND phone = @phone');
-		if (dup.recordset.length)
-			throw httpError(
-				409,
-				'Số điện thoại này đã đăng ký hội nghị. Mất mã QR: bấm "Xem lại mã QR đã đăng ký", chọn Ngoại viện và nhập họ tên + ngày sinh.',
-			);
+		lockKey = `phone:${data.phone}`;
+		assertNotRegistered = async (tx) => {
+			const dup = await tx
+				.request()
+				.input('sid', sql.VarChar(20), seminar.id)
+				.input('phone', sql.VarChar(20), data.phone)
+				.query('SELECT 1 FROM seminar_participants WHERE seminar_id = @sid AND phone = @phone');
+			if (dup.recordset.length)
+				throw httpError(
+					409,
+					'Số điện thoại này đã đăng ký hội nghị. Mất mã QR: bấm "Xem lại mã QR đã đăng ký", chọn Ngoại viện và nhập họ tên + ngày sinh.',
+				);
+		};
 	}
 
+	// Kiểm trùng + ghi hồ sơ + trường tùy chỉnh trong 1 transaction, giữ khoá theo (hội nghị,
+	// SĐT / tài khoản): hai lần gửi sát nhau thì lần sau chờ lần đầu commit rồi mới kiểm ⇒ thấy
+	// "đã đăng ký" thay vì tạo hồ sơ + vé thứ hai (đăng ký ngoại viện không có user_id nên
+	// ux_sp_seminar_user không chặn được). Lưu trường tùy chỉnh lỗi thì rollback cả hồ sơ lẫn
+	// vé — người dùng gửi lại được, không kẹt ở "đã đăng ký" với vé chưa từng nhận.
 	const ticketCode = crypto.randomBytes(16).toString('hex');
-	const participant = await add(
-		seminar.id,
-		{ ...person, source: data.source, participation_type: 'attendee', ticket_code: ticketCode },
-		null,
-	);
-	if (participant?.id)
-		await formCustomValueService.save('seminar_participant', participant.id, custom);
+	const participantId = await withActorTransaction(null, async (tx) => {
+		if (!(await db.lockResource(tx, `seminar_register:${seminar.id}:${lockKey}`, 10000)))
+			throw httpError(503, 'Hệ thống đang bận, vui lòng gửi lại sau ít phút.');
+		await assertNotRegistered(tx);
+		const id = await participantService.insertInTx(
+			tx,
+			seminar.id,
+			{ ...person, source: data.source, participation_type: 'attendee', ticket_code: ticketCode },
+			null,
+		);
+		await formCustomValueService.save('seminar_participant', id, custom, null, tx);
+		return id;
+	});
+	await personService.syncPerson('seminar_participants', participantId, { actorId: null });
+	broadcast('update', { entity: 'seminar' });
 	// Không chờ SMTP — đăng ký đã ghi xong, email chậm/lỗi không chặn phản hồi.
 	// Chỉ gửi tới email của TÀI KHOẢN nhân viên (lấy từ hồ sơ, không phải form). Ngoại viện
 	// tự gõ email mà không chứng minh sở hữu ⇒ không gửi (tránh lạm dụng SMTP bệnh viện gửi

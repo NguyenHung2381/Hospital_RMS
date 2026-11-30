@@ -7,10 +7,12 @@ const assert = require('node:assert/strict');
 const db = require('../../src/config/db');
 const { install } = require('../auth/fakeDb');
 
-const state = { current: [], known: [], failInsert: null, tx: 0, seq: 0 };
+const state = { current: [], known: [], failInsert: null, missing: false, tx: 0, seq: 0 };
 const log = install(async (text, inputs) => {
 	log.at(-1).tx = state.tx;
 	if (/INSERT INTO courses \(/.test(text)) return [{ id: inputs.new_id }];
+	// fakeDb: rowsAffected = số dòng trả về ⇒ 1 dòng = UPDATE trúng khóa (state.missing: không có)
+	if (/UPDATE courses SET/.test(text)) return state.missing ? [] : [{}];
 	if (/SELECT id, program_id FROM course_programs/.test(text)) return state.current;
 	if (/SELECT id FROM training_programs/.test(text)) return state.known.map((id) => ({ id }));
 	if (/INSERT INTO course_programs/.test(text) && inputs.program_id === state.failInsert)
@@ -39,7 +41,7 @@ const courseService = require('../../src/modules/training/courses/courseService'
 
 const reset = (patch) => {
 	log.length = 0;
-	Object.assign(state, { current: [], known: [], failInsert: null }, patch);
+	Object.assign(state, { current: [], known: [], failInsert: null, missing: false }, patch);
 };
 // Các câu của setPrograms (câu SELECT của getById cũng nhắc course_programs nên lọc hẹp)
 const LINK_SQL =
@@ -138,4 +140,45 @@ test('create: INSERT courses + gắn chương trình chung 1 transaction; lỗi 
 	const [again] = find(/INSERT INTO courses \(/);
 	assert.equal(inTx(again.tx, 'COMMIT'), 0);
 	assert.equal(inTx(again.tx, 'ROLLBACK'), 1);
+});
+
+test('onWrite (trường tùy chỉnh): chạy trong transaction ghi khóa học; lỗi ⇒ rollback cả khóa', async () => {
+	reset({});
+	const seen = [];
+	await courseService.update('K1', { name: 'D' }, 'U1', {
+		onWrite: async (tx, id) => {
+			seen.push(id);
+			await tx.request().query('UPSERT custom');
+		},
+	});
+	const [upd] = find(/UPDATE courses SET/);
+	assert.deepEqual(seen, ['K1']);
+	assert.equal(find(/^UPSERT custom$/)[0].tx, upd.tx);
+	assert.equal(inTx(upd.tx, 'COMMIT'), 1);
+
+	reset({});
+	await assert.rejects(
+		courseService.create({ name: 'Khóa mới' }, 'U1', {
+			onWrite: async () => {
+				throw new Error('custom lỗi');
+			},
+		}),
+		/custom lỗi/,
+	);
+	const [ins] = find(/INSERT INTO courses \(/);
+	assert.equal(inTx(ins.tx, 'ROLLBACK'), 1);
+	assert.equal(inTx(ins.tx, 'COMMIT'), 0);
+});
+
+test('update khóa không có ⇒ null, không gọi onWrite, không đụng course_programs', async () => {
+	reset({ missing: true, known: ['P3'] });
+	let called = false;
+	const out = await courseService.update('K404', { name: 'E', program_ids: ['P3'] }, 'U1', {
+		onWrite: async () => {
+			called = true;
+		},
+	});
+	assert.equal(out, null);
+	assert.equal(called, false);
+	assert.equal(find(LINK_SQL).length, 0);
 });

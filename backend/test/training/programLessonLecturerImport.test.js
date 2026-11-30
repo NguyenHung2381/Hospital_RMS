@@ -49,6 +49,25 @@ const LOOKUPS = () => ({
 			lesson_kind: 'theory',
 			lecturers: [{ lecturer_id: 'GV2', role: 'main', full_name: 'Trần Thị B' }],
 		},
+		// Đang do "Lê Văn C" KHOA KHÁC (GV4) dạy — cùng tên GV3 thuộc khoa của chương trình
+		{
+			lesson_id: 'B5',
+			code: 'ĐTLT_1_05',
+			title: 'Bài năm',
+			lesson_kind: 'theory',
+			lecturers: [{ lecturer_id: 'GV4', role: 'main', full_name: 'Lê Văn C' }],
+		},
+		// Cả 2 người tên "Lê Văn C": GV4 dạy chính, GV3 dạy phụ
+		{
+			lesson_id: 'B6',
+			code: 'ĐTLT_1_06',
+			title: 'Bài sáu',
+			lesson_kind: 'theory',
+			lecturers: [
+				{ lecturer_id: 'GV4', role: 'main', full_name: 'Lê Văn C' },
+				{ lecturer_id: 'GV3', role: 'assistant', full_name: 'Lê Văn C' },
+			],
+		},
 	],
 	lecturers: [
 		{ id: 'GV1', user_id: 'U1', full_name: 'Nguyễn Văn A', is_active: true, department_id: 'D1' },
@@ -79,12 +98,14 @@ const LOOKUPS = () => ({
 	],
 });
 
-const row = (r, code, title, main, assistants = '') => ({
+// main / assistants = null: file không có cột đó
+const row = (r, code, title, main, assistants = '', lecturerIds = []) => ({
 	r,
 	code,
 	title,
-	main: splitNames(main),
-	assistants: splitNames(assistants),
+	main: main === null ? null : splitNames(main),
+	assistants: assistants === null ? null : splitNames(assistants),
+	lecturer_ids: lecturerIds,
 });
 const preview = (rows, options = { canCreateLecturer: true }) =>
 	buildPreview(rows, LOOKUPS(), options);
@@ -92,7 +113,7 @@ const itemOf = (p, lessonId) => p.items.find((i) => i.lesson_id === lessonId);
 
 test('khớp bài theo mã rồi theo tên; vòng thực hành và bài lạ bị bỏ qua', () => {
 	const p = preview([
-		row(5, 'ĐTLT_1_01', 'tên ghi khác', 'Nguyễn Văn A'),
+		row(5, 'ĐTLT_1_01', ' bài MỘT ', 'Nguyễn Văn A'),
 		row(6, '', 'BÀI BA', 'Trần Thị B'),
 		row(7, 'TH_V1', 'Vòng 1', 'Nguyễn Văn A'),
 		row(8, 'KHONG_CO', 'Bài lạ', 'Nguyễn Văn A'),
@@ -195,6 +216,121 @@ test('thiếu quyền thêm giảng viên: dòng có tên mới bị bỏ qua', 
 	assert.equal(itemOf(p, 'B3').status, 'set');
 	assert.equal(p.newPeople.length, 0);
 	assert.match(p.warnings.join('\n'), /cần quyền thêm giảng viên/);
+});
+
+test('mã bài của bài này đi cùng tên bài khác: bỏ qua dòng, báo mã và tên mâu thuẫn', () => {
+	const p = preview([
+		row(5, 'ĐTLT_1_01', 'Bài hai', 'Trần Thị B'),
+		// Chỉ khác hoa thường / dấu cách: vẫn là cùng tên
+		row(6, 'ĐTLT_1_04', '  BÀI   bốn ', 'Nguyễn Văn A'),
+	]);
+	// Không đụng bài của mã (B1) lẫn bài của tên (B2)
+	assert.equal(itemOf(p, 'B1'), undefined);
+	assert.equal(itemOf(p, 'B2'), undefined);
+	assert.match(
+		p.warnings.join('\n'),
+		/Dòng 5: mã "ĐTLT_1_01" là bài "Bài một" nhưng tên bài ghi "Bài hai" — mã và tên bài mâu thuẫn/,
+	);
+	assert.equal(itemOf(p, 'B4').status, 'set');
+});
+
+test('file chỉ có cột giảng viên chính: giữ nguyên giảng viên phụ đang gán', () => {
+	const p = preview([
+		row(5, 'ĐTLT_1_02', '', 'Lê Văn C', null),
+		// Giống hiện tại: không đổi (trước đây: gỡ mất giảng viên phụ GV2)
+		row(6, 'ĐTLT_1_04', '', 'Trần Thị B', null),
+	]);
+	const b2 = itemOf(p, 'B2');
+	assert.equal(b2.status, 'set');
+	assert.equal(b2.main.lecturer_id, 'GV3');
+	assert.deepEqual(
+		b2.assistants.map((a) => a.lecturer_id),
+		['GV2'],
+	);
+	assert.equal(itemOf(p, 'B4').status, 'unchanged');
+	assert.match(p.warnings.join('\n'), /không có cột "Giảng viên phụ" — giữ nguyên/);
+
+	// Ô giảng viên chính có mặt mà để trống thì vẫn gỡ người chính — phụ giữ nguyên
+	const cleared = itemOf(preview([row(5, 'ĐTLT_1_02', '', '', null)]), 'B2');
+	assert.equal(cleared.status, 'set');
+	assert.equal(cleared.main, null);
+	assert.deepEqual(
+		cleared.assistants.map((a) => a.lecturer_id),
+		['GV2'],
+	);
+});
+
+test('file chỉ có cột giảng viên phụ: giữ nguyên giảng viên chính đang gán', () => {
+	const p = preview([
+		row(5, 'ĐTLT_1_02', '', null, 'Lê Văn C'),
+		row(6, 'ĐTLT_1_04', '', null, ''),
+		row(7, 'ĐTLT_1_01', '', null, 'Nguyễn Văn A'),
+	]);
+	const b2 = itemOf(p, 'B2');
+	assert.equal(b2.status, 'set');
+	assert.equal(b2.main.lecturer_id, 'GV1');
+	assert.deepEqual(
+		b2.assistants.map((a) => a.lecturer_id),
+		['GV3'],
+	);
+	// Ô phụ trống + chính giữ nguyên: không gỡ ai (trước đây: gỡ giảng viên chính GV2)
+	assert.equal(itemOf(p, 'B4').status, 'unchanged');
+	assert.equal(itemOf(p, 'B4').main.lecturer_id, 'GV2');
+	// Bài chưa có ai: chỉ thêm giảng viên phụ
+	assert.equal(itemOf(p, 'B1').main, null);
+	assert.equal(itemOf(p, 'B1').status, 'set');
+	assert.match(p.warnings.join('\n'), /không có cột "Giảng viên" — giữ nguyên/);
+});
+
+test('trùng tên: ưu tiên người đang gán cho chính bài đó trước khi xét khoa', () => {
+	const p = preview([
+		// Nhập lại nguyên file mẫu (chỉ có họ tên): giữ GV4 khoa khác, không đổi sang GV3 cùng khoa
+		row(5, 'ĐTLT_1_05', '', 'Lê Văn C'),
+		// Cả 2 người cùng tên ở 1 bài: phân theo vai trò đang gán
+		row(6, 'ĐTLT_1_06', '', 'Lê Văn C', 'Lê Văn C'),
+		// Bài khác chưa ai dạy: vẫn theo khoa
+		row(7, 'ĐTLT_1_01', '', 'Lê Văn C'),
+	]);
+	assert.equal(itemOf(p, 'B5').main.lecturer_id, 'GV4');
+	assert.equal(itemOf(p, 'B5').status, 'unchanged');
+	const b6 = itemOf(p, 'B6');
+	assert.equal(b6.main.lecturer_id, 'GV4');
+	assert.deepEqual(
+		b6.assistants.map((a) => a.lecturer_id),
+		['GV3'],
+	);
+	assert.equal(b6.status, 'unchanged');
+	assert.equal(itemOf(p, 'B1').main.lecturer_id, 'GV3');
+});
+
+test('trùng tên: mã giảng viên ghi trong dòng chọn đúng người; mã khác họ tên thì bỏ qua mã', () => {
+	const p = preview([
+		row(5, 'ĐTLT_1_01', '', 'Lê Văn C', '', ['GV4']),
+		// Không ai cùng khoa — trước đây báo trùng tên, có mã thì xác định được
+		row(6, '', 'Bài ba', 'Phạm Thị D', '', ['GV6']),
+		// Đã sửa tên mà quên sửa mã (GV4 là "Lê Văn C"): mã bị bỏ qua, khớp theo tên
+		row(7, 'ĐTLT_1_05', '', 'Nguyễn Văn A', '', ['GV4']),
+	]);
+	assert.equal(itemOf(p, 'B1').main.lecturer_id, 'GV4');
+	assert.equal(itemOf(p, 'B3').main.lecturer_id, 'GV6');
+	assert.equal(itemOf(p, 'B5').main.lecturer_id, 'GV1');
+	assert.equal(itemOf(p, 'B5').status, 'set');
+});
+
+test('parseWorkbook: cột vắng trong file đọc là null, ô có cột mà trống là danh sách rỗng', async () => {
+	const wb = new ExcelJS.Workbook();
+	const ws = wb.addWorksheet('Giảng viên');
+	ws.addRow(['Mã bài học', 'Giảng viên', 'Mã giảng viên (phân biệt người trùng tên)']);
+	ws.addRow(['ĐTLT_1_01', 'Lê Văn C', ' gv4 ; GV6']);
+	ws.addRow(['ĐTLT_1_02', null, null]);
+	const rows = await parseWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));
+	assert.deepEqual(
+		rows.map((r) => [r.code, r.main.length, r.assistants, r.lecturer_ids]),
+		[
+			['ĐTLT_1_01', 1, null, ['GV4', 'GV6']],
+			['ĐTLT_1_02', 0, null, []],
+		],
+	);
 });
 
 test('parseWorkbook đọc file mẫu: dòng tiêu đề nằm dưới phần chú thích', async () => {

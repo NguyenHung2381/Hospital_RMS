@@ -158,3 +158,29 @@
 		width: auto;
 	}
 }
+
+/* ── Hộp xác nhận đổi học viên ─────────────────────── */
+.confirm {
+	display: grid;
+	gap: var(--space-2);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-600);
+	line-height: 1.6;
+}
+.confirm p {
+	margin: 0;
+}
+.confirm ul {
+	margin: 0;
+	padding-left: var(--space-5);
+	display: grid;
+	gap: var(--space-1);
+}
+.confirm b {
+	color: var(--color-gray-800, var(--color-gray-700));
+	font-weight: var(--font-weight-semibold);
+}
+.confirmNote {
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-500);
+}

@@ -190,7 +190,7 @@ const savePattern = async (id, { name, days, is_default }) => {
 			.input('name', sql.NVarChar(100), String(name).trim())
 			.input('days', sql.NVarChar(sql.MAX), JSON.stringify(norm))
 			.input('is_default', sql.Bit, !!is_default);
-		return id
+		const saved = id
 			? (
 					await req
 						.input('id', sql.Int, id)
@@ -211,8 +211,11 @@ const savePattern = async (id, { name, days, is_default }) => {
 						),
 					)
 				).recordset[0];
+		// Ném TRONG transaction: mẫu vừa bị người khác xóa thì rollback cả lệnh bỏ cờ mặc định
+		// của mẫu khác ở trên (trước đây 404 nhưng mẫu mặc định cũ đã mất cờ)
+		if (!saved) throw httpError(404, 'Không tìm thấy mẫu ca');
+		return saved;
 	});
-	if (!row) throw httpError(404, 'Không tìm thấy mẫu ca');
 	changed();
 	return parsePattern(row);
 };

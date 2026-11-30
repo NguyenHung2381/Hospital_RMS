@@ -123,12 +123,13 @@ jobs:
         #  - in lỗ hổng HIGH+ đã có bản vá;
         #  - CHẶN: lỗ hổng CRITICAL đã có bản vá; bí mật HIGH+ nằm trong image (khoá,
         #    token, mật khẩu lọt qua .dockerignore).
-        # Image Trivy ghim digest.
+        # Image Trivy ghim digest trong .github/ci-tools/Dockerfile (Dependabot nâng).
         env:
           APP: ${{ matrix.app }}
           IMAGE: ${{ steps.name.outputs.image }}
-          TRIVY: aquasec/trivy:0.57.1@sha256:5c59e08f980b5d4d503329773480fcea2c9bdad7e381d846fbf9f2ecb8050f6b
         run: |
+          TRIVY=$(awk '$1 == "FROM" && $4 == "trivy" { print $2 }' .github/ci-tools/Dockerfile)
+          : "${TRIVY:?thiếu image trivy trong .github/ci-tools/Dockerfile}"
           out="$RUNNER_TEMP/evidence"; mkdir -p "$out"
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache -v "$out:/out" \
             "$TRIVY" image --no-progress --quiet --scanners vuln,secret --format json --output "/out/trivy-$APP.json" "$IMAGE"

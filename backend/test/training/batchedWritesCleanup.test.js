@@ -124,8 +124,8 @@ test('transfer (danh sách chờ): 1 câu UPDATE cho hồ sơ còn chỗ, trong 
 	log.length = 0;
 	// Lớp còn 1 chỗ (class_max 2, đã duyệt 1) ⇒ chỉ hồ sơ đầu được chuyển
 	state.waitlisted = [
-		{ id: 'E7', program_id: 'CT1', trainee_name: 'A' },
-		{ id: 'E8', program_id: 'CT1', trainee_name: 'B' },
+		{ id: 'E7', trainee_id: 'T7', program_id: 'CT1', trainee_name: 'A' },
+		{ id: 'E8', trainee_id: 'T8', program_id: 'CT1', trainee_name: 'B' },
 	];
 	const res = await waitlistService.transfer('KH2', ['E7', 'E8'], 'U1');
 	assert.deepEqual(res, { moved: 1, skipped: 1, full: 1 });

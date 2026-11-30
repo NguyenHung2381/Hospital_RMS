@@ -24,6 +24,7 @@ import m from './SessionLecturerImportModal.module.css';
 const STATUS: Record<EnrollmentImportStatus, { label: string; tone: BadgeTone }> = {
 	enroll: { label: 'Ghi danh', tone: 'blue' },
 	new: { label: 'Tạo hồ sơ + ghi danh', tone: 'teal' },
+	approve: { label: 'Duyệt', tone: 'blue' },
 	exists: { label: 'Đã ghi danh', tone: 'gray' },
 	skipped: { label: 'Bỏ qua', tone: 'red' },
 	done: { label: 'Đã ghi danh', tone: 'green' },
@@ -142,7 +143,9 @@ export function EnrollmentImportModal({
 	};
 
 	const s = preview?.summary;
+	const toApprove = s?.approve ?? 0;
 	const toEnroll = s?.enroll ?? 0;
+	const toWrite = toEnroll + toApprove;
 	const warnings = shown?.warnings ?? [];
 	const resultParts = [
 		result?.approved && `${result.approved} đã duyệt`,
@@ -174,8 +177,14 @@ export function EnrollmentImportModal({
 						onCancel={onClose}
 						onConfirm={() => void commit()}
 						loading={loading}
-						disabled={!toEnroll}
-						confirmLabel={toEnroll ? `Ghi danh ${toEnroll} học viên` : 'Ghi danh'}
+						disabled={!toWrite}
+						confirmLabel={
+							toEnroll
+								? `Ghi danh ${toEnroll} học viên${toApprove ? `, duyệt ${toApprove}` : ''}`
+								: toApprove
+									? `Duyệt ${toApprove} học viên`
+									: 'Ghi danh'
+						}
 					/>
 				)
 			}
@@ -239,8 +248,8 @@ export function EnrollmentImportModal({
 
 			{shown && (
 				<>
-					<div className={`${styles.noticeBox} ${result || toEnroll ? styles.noticeOk : ''} ${m.summary}`}>
-						{result || toEnroll ? <CheckSvg /> : <InfoSvg />}
+					<div className={`${styles.noticeBox} ${result || toWrite ? styles.noticeOk : ''} ${m.summary}`}>
+						{result || toWrite ? <CheckSvg /> : <InfoSvg />}
 						<span>
 							{result ? (
 								<>
@@ -262,6 +271,11 @@ export function EnrollmentImportModal({
 								<>
 									<b>{s!.total}</b> dòng: <b>{s!.enroll}</b> sẽ ghi danh
 									{s!.new_trainees > 0 && <> (tạo {s!.new_trainees} hồ sơ học viên mới)</>}
+									{toApprove > 0 && (
+										<>
+											, <b>{toApprove}</b> đã ghi danh chờ duyệt sẽ được duyệt
+										</>
+									)}
 									{s!.exists > 0 && <>, {s!.exists} đã ghi danh</>}
 									{s!.skipped > 0 && (
 										<>

@@ -51,7 +51,7 @@ export function SignToggle({
 				<>
 					Bạn chưa khai báo chứng thư số —{' '}
 					<Link
-						to={`${profilePath}#chu-ky-so`}
+						to={`${profilePath}?tab=chu-ky-so`}
 						className={styles.link}
 					>
 						khai báo ở Hồ sơ cá nhân

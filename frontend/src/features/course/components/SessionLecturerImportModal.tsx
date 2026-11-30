@@ -164,6 +164,9 @@ export function SessionLecturerImportModal({
 
 	const s = preview?.summary;
 	const changes = s?.sessions ?? 0;
+	// Buổi đã đúng file nhưng phân công theo bài còn lệch (lần trước đồng bộ lỗi) ⇒ vẫn cho ghi
+	const resync = s?.resync ?? 0;
+	const canCommit = changes > 0 || resync > 0;
 	const shown = result ?? preview;
 	const warnings = shown?.warnings ?? [];
 	const failed = result?.rows.filter((r) => r.status === 'failed').length ?? 0;
@@ -189,8 +192,14 @@ export function SessionLecturerImportModal({
 						onCancel={onClose}
 						onConfirm={() => void commit()}
 						loading={loading}
-						disabled={!changes}
-						confirmLabel={changes ? `Cập nhật ${changes} buổi` : 'Cập nhật giảng viên'}
+						disabled={!canCommit}
+						confirmLabel={
+							changes
+								? `Cập nhật ${changes} buổi`
+								: resync
+									? 'Đồng bộ phân công theo bài'
+									: 'Cập nhật giảng viên'
+						}
 					/>
 				)
 			}
@@ -231,8 +240,8 @@ export function SessionLecturerImportModal({
 
 			{shown && (
 				<>
-					<div className={`${styles.noticeBox} ${result || changes ? styles.noticeOk : ''} ${m.summary}`}>
-						{result || changes ? <CheckSvg /> : <InfoSvg />}
+					<div className={`${styles.noticeBox} ${result || canCommit ? styles.noticeOk : ''} ${m.summary}`}>
+						{result || canCommit ? <CheckSvg /> : <InfoSvg />}
 						<span>
 							{result ? (
 								<>
@@ -247,6 +256,11 @@ export function SessionLecturerImportModal({
 									{s!.skipped > 0 && (
 										<>
 											, <b>{s!.skipped}</b> bỏ qua
+										</>
+									)}
+									{resync > 0 && (
+										<>
+											; <b>{resync}</b> bài sẽ đồng bộ lại phân công giảng viên theo bài
 										</>
 									)}
 									.

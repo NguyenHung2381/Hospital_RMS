@@ -1,11 +1,30 @@
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Table } from 'antd';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { CheckSvg, EyeSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { apiClient } from '@/shared/api/axios';
 import { formatDateOr } from '@/shared/utils/formatDate';
-import { Button, EmptyState } from '@/shared/components';
+import {
+	Button,
+	confirmDialog,
+	EmptyState,
+	RowAction,
+	RowActions,
+	SelectionCount,
+	TableEmpty,
+} from '@/shared/components';
+import { SkeletonTable } from '@/shared/components/Loading';
+import { Pagination } from '@/shared/components/Table/Pagination';
+import { BulkButton, SelectCheckbox } from '@/shared/components/Table/RowSelect';
+import sel from '@/shared/components/Table/RowSelect.module.css';
+import tbl from '@/shared/components/Table/Table.module.css';
+import { useClientPaging } from '@/shared/hooks/useClientPaging';
+import { usePermission } from '@/shared/hooks/usePermission';
+import { useRowSelection } from '@/shared/hooks/useRowSelection';
+import { showToast } from '@/shared/utils/feedback';
+import { decideEnrollment } from '../api/courseApi';
 
 interface PendingEnrollment {
 	id: string;
@@ -19,6 +38,8 @@ interface PendingEnrollment {
 	training_type_name: string | null;
 }
 
+type Decision = 'approved' | 'rejected';
+
 /** Mở đúng phạm vi người duyệt cần: chương trình của đơn (khóa nhiều chương trình), tab
  *  Học viên, nhóm Chờ duyệt. Khóa 1 chương trình bỏ qua ?program= nên link vẫn đúng. */
 const reviewLink = (row: PendingEnrollment) => {
@@ -26,6 +47,8 @@ const reviewLink = (row: PendingEnrollment) => {
 	if (row.program_id) q.set('program', row.program_id);
 	return `/admin/courses/${encodeURIComponent(row.course_id)}?${q.toString()}`;
 };
+
+const errMsg = (err: unknown) => (err instanceof Error ? err.message : 'Cập nhật thất bại');
 
 export default function PendingEnrollments() {
 	const { data, isLoading, isError, refetch } = useQuery({
@@ -36,6 +59,76 @@ export default function PendingEnrollments() {
 	useRealtimeUpdate('course_enrollment', () => {
 		void refetch();
 	});
+	const navigate = useNavigate();
+	const canApprove = usePermission().has('courses:approve');
+	const [busy, setBusy] = useState(false);
+
+	const rows = useMemo(() => data ?? [], [data]);
+	const pg = useClientPaging(rows);
+	const visibleIds = useMemo(() => pg.paged.map((r) => r.id), [pg.paged]);
+	const rowSel = useRowSelection(visibleIds);
+	const colCount = canApprove ? 7 : 6;
+
+	/** Gọi tuần tự để backend xét sĩ số lớp đúng thứ tự; lỗi một đơn không chặn đơn còn lại. */
+	const run = async (targets: PendingEnrollment[], status: Decision) => {
+		setBusy(true);
+		const failed: string[] = [];
+		const reasons: string[] = [];
+		let waitlisted = 0;
+		for (const r of targets) {
+			try {
+				const out = await decideEnrollment(r.id, status);
+				if (out.status === 'waitlisted') waitlisted++;
+			} catch (err) {
+				failed.push(r.id);
+				reasons.push(`${r.trainee_name}: ${errMsg(err)}`);
+			}
+		}
+		const done = targets.length - failed.length;
+		if (done) {
+			const verb = status === 'approved' ? 'Đã duyệt' : 'Đã từ chối';
+			const who = targets.length === 1 ? targets[0].trainee_name : `${done} đăng ký`;
+			const wait = waitlisted
+				? ` · ${waitlisted} người vào danh sách chờ vì lớp đã đủ sĩ số tối đa`
+				: '';
+			showToast(waitlisted ? 'info' : 'success', `${verb} ${who}${wait}`);
+		}
+		if (failed.length) {
+			const more = reasons.length > 3 ? ` · … và ${reasons.length - 3} đăng ký khác` : '';
+			showToast('error', `${reasons.slice(0, 3).join(' · ')}${more}`);
+		}
+		// Giữ lại các đơn lỗi trong lựa chọn để xử lý tiếp
+		rowSel.clearSelection();
+		failed.forEach(rowSel.toggleSelect);
+		setBusy(false);
+		void refetch();
+	};
+
+	const decideOne = async (row: PendingEnrollment, status: Decision) => {
+		if (
+			status === 'rejected' &&
+			!(await confirmDialog({
+				title: 'Từ chối đăng ký?',
+				message: `Từ chối đăng ký khóa "${row.course_name}" của ${row.trainee_name}? Học viên nhận email thông báo (nếu có email).`,
+				confirmLabel: 'Từ chối',
+				tone: 'danger',
+			}))
+		)
+			return;
+		await run([row], status);
+	};
+
+	const selected = rows.filter((r) => rowSel.selectedIds.has(r.id));
+	const decideSelected = async (status: Decision) => {
+		const verb = status === 'approved' ? 'Duyệt' : 'Từ chối';
+		const ok = await confirmDialog({
+			title: `${verb} ${selected.length} đăng ký đã chọn?`,
+			message: `${verb} ${selected.length} đăng ký đã chọn? Học viên nhận email thông báo (nếu có email).`,
+			confirmLabel: verb,
+			tone: status === 'rejected' ? 'danger' : 'default',
+		});
+		if (ok) await run(selected, status);
+	};
 
 	return (
 		<AdminLayout
@@ -61,41 +154,145 @@ export default function PendingEnrollments() {
 					}
 				/>
 			) : (
-				<Table<PendingEnrollment>
-					rowKey='id'
-					dataSource={data}
-					loading={isLoading}
-					pagination={{ pageSize: 20, hideOnSinglePage: true }}
-					locale={{ emptyText: 'Không có đăng ký chờ duyệt' }}
-					columns={[
-						{ title: 'Học viên', dataIndex: 'trainee_name' },
-						{
-							title: 'Khóa học',
-							render: (_, row) => (
-								<>
-									<Link to={reviewLink(row)}>{row.course_name}</Link>
-									{row.training_type_name && (
-										<div style={{ fontSize: 12, color: 'var(--color-gray-500)' }}>{row.training_type_name}</div>
+				<div className={tbl.tableCard}>
+					<div className={tbl.tableHeader}>
+						<div className={tbl.tableHeaderLeft}>
+							<span className={tbl.tableTitle}>Danh sách đăng ký</span>
+							<SelectionCount
+								rowSel={rowSel}
+								itemLabel='đăng ký'
+								loading={busy}
+								extraActions={
+									canApprove && (
+										<>
+											<BulkButton
+												tone='success'
+												disabled={busy}
+												onClick={() => void decideSelected('approved')}
+											>
+												<CheckSvg /> Duyệt đã chọn
+											</BulkButton>
+											<BulkButton
+												danger
+												disabled={busy}
+												onClick={() => void decideSelected('rejected')}
+											>
+												<XSvg /> Từ chối đã chọn
+											</BulkButton>
+										</>
+									)
+								}
+							>
+								{rows.length} đăng ký
+							</SelectionCount>
+						</div>
+					</div>
+					<div className={tbl.tableWrap}>
+						<table className={tbl.table}>
+							<thead>
+								<tr>
+									{canApprove && (
+										<th className={sel.checkCol}>
+											<SelectCheckbox
+												title='Chọn tất cả đăng ký đang hiển thị'
+												checked={rowSel.allPageSelected}
+												indeterminate={rowSel.somePageSelected}
+												onChange={rowSel.toggleSelectAll}
+											/>
+										</th>
 									)}
-								</>
-							),
-						},
-						{
-							title: 'Chương trình',
-							render: (_, row) =>
-								row.program_name
-									? row.program_code
-										? `${row.program_code} — ${row.program_name}`
-										: row.program_name
-									: 'Chưa chọn chương trình',
-						},
-						{
-							title: 'Ngày đăng ký',
-							width: 130,
-							render: (_, row) => formatDateOr(row.registered_at),
-						},
-					]}
-				/>
+									<th className={`${tbl.th} ${tbl.thIdx}`}>STT</th>
+									<th className={tbl.th}>Học viên</th>
+									<th className={tbl.th}>Khóa học</th>
+									<th className={tbl.th}>Chương trình</th>
+									<th className={tbl.th}>Ngày đăng ký</th>
+									<th className={`${tbl.th} ${tbl.thRight}`}>Thao tác</th>
+								</tr>
+							</thead>
+							<tbody>
+								{isLoading ? (
+									<SkeletonTable
+										rows={6}
+										cols={colCount}
+									/>
+								) : rows.length === 0 ? (
+									<TableEmpty
+										colSpan={colCount}
+										title='Không có đăng ký chờ duyệt'
+									/>
+								) : (
+									pg.paged.map((row, idx) => (
+										<tr
+											key={row.id}
+											className={`${tbl.tr} ${rowSel.isSelected(row.id) ? sel.rowSelected : ''}`}
+										>
+											{canApprove && (
+												<td className={sel.checkCol}>
+													<SelectCheckbox
+														title={`Chọn ${row.trainee_name}`}
+														checked={rowSel.isSelected(row.id)}
+														onChange={() => rowSel.toggleSelect(row.id)}
+													/>
+												</td>
+											)}
+											<td className={`${tbl.td} ${tbl.tdIdx}`}>{pg.offset + idx + 1}</td>
+											<td className={tbl.td}>{row.trainee_name}</td>
+											<td className={tbl.td}>
+												<Link to={reviewLink(row)}>{row.course_name}</Link>
+												{row.training_type_name && (
+													<div style={{ fontSize: 12, color: 'var(--color-gray-500)' }}>
+														{row.training_type_name}
+													</div>
+												)}
+											</td>
+											<td className={tbl.td}>
+												{row.program_name
+													? row.program_code
+														? `${row.program_code} — ${row.program_name}`
+														: row.program_name
+													: 'Chưa chọn chương trình'}
+											</td>
+											<td className={tbl.td}>{formatDateOr(row.registered_at)}</td>
+											<td className={`${tbl.td} ${tbl.tdActions}`}>
+												<RowActions>
+													{canApprove && (
+														<>
+															<RowAction
+																title='Duyệt'
+																disabled={busy}
+																onClick={() => void decideOne(row, 'approved')}
+															>
+																<CheckSvg />
+															</RowAction>
+															<RowAction
+																title='Từ chối'
+																danger
+																disabled={busy}
+																onClick={() => void decideOne(row, 'rejected')}
+															>
+																<XSvg />
+															</RowAction>
+														</>
+													)}
+													<RowAction
+														title='Xem hồ sơ trong khóa'
+														onClick={() => navigate(reviewLink(row))}
+													>
+														<EyeSvg />
+													</RowAction>
+												</RowActions>
+											</td>
+										</tr>
+									))
+								)}
+							</tbody>
+						</table>
+					</div>
+					<Pagination
+						{...pg.pagination}
+						itemLabel='đăng ký'
+					/>
+				</div>
 			)}
 		</AdminLayout>
 	);

@@ -56,3 +56,18 @@ updates:
       # 6/2026) trong khi CI vẫn test 24 — check-stable-versions.mjs nay chặn việc này.
       - dependency-name: 'node'
         update-types: ['version-update:semver-major']
+  # Image công cụ CI (semgrep, gitleaks, trivy, actionlint, zizmor, hadolint, shellcheck)
+  # — workflow đọc từ file này. Gộp 1 PR/tuần; công cụ mới báo thêm lỗi thì lộ ra trên
+  # chính PR đó (CI chạy đủ vì đổi .github/), không làm đỏ main.
+  - package-ecosystem: docker
+    directory: /.github/ci-tools
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    cooldown:
+      default-days: 7
+    groups:
+      ci-tools:
+        patterns: ['*']

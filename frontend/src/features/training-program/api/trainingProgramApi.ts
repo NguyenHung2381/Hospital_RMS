@@ -190,9 +190,11 @@ export const incrementProgramDocumentDownload = (docId: string) =>
 	apiClient.patch<{ download_count: number }>(`/training-programs/documents/${seg(docId)}/download`, {});
 
 // ─── Nhập danh mục chương trình + vòng thực hành từ Excel (mẫu 1.xlsx) ─────
+/** skipped = không ghi (mã vòng trùng trong file, thiếu quyền sửa… — xem cảnh báo) */
+export type CatalogImportStatus = 'new' | 'update' | 'skipped';
 export interface CatalogImportProgramRow {
 	row: number;
-	status: 'new' | 'update';
+	status: CatalogImportStatus;
 	code: string;
 	name: string;
 	training_type_id: string | null;
@@ -203,7 +205,7 @@ export interface CatalogImportProgramRow {
 }
 export interface CatalogImportLessonRow {
 	row: number;
-	status: 'new' | 'update';
+	status: CatalogImportStatus;
 	program_code: string;
 	code: string;
 	title: string;
@@ -213,7 +215,14 @@ export interface CatalogImportLessonRow {
 }
 export interface CatalogImportResult {
 	dry_run: boolean;
-	summary: { programs_total: number; programs_new: number; lessons_total: number; lessons_new: number };
+	summary: {
+		programs_total: number;
+		programs_new: number;
+		programs_skipped: number;
+		lessons_total: number;
+		lessons_new: number;
+		lessons_skipped: number;
+	};
 	programs?: CatalogImportProgramRow[];
 	lessons?: CatalogImportLessonRow[];
 	programs_created?: number;
@@ -265,6 +274,8 @@ export interface LessonLecturerImportResult {
 	};
 	lessons: LessonLecturerImportRow[];
 	lecturers_created?: number;
+	/** Bài chưa lưu được khi ghi (lỗi hệ thống / giảng viên mới chưa tạo được) — nhập lại để lưu tiếp */
+	failed?: { row: number; lesson_id: string; code: string | null; title: string; reason: string }[];
 	warnings: string[];
 }
 

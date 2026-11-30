@@ -1,0 +1,19 @@
+#!/bin/sh
+# Trước mỗi `git push`: chạy các kiểm tra của CI cho đúng phần sắp push
+# (scripts/ci/verify.mjs — lint, Prettier, kiểu, test backend, bí mật, migration...).
+# Bật: npm install ở thư mục gốc (hoặc npm run verify -- --install-hooks).
+# Bỏ qua 1 lần khi thật gấp: git push --no-verify   (CI vẫn chạy sau push)
+# Chỉ kiểm tra nhanh, bỏ test: VERIFY_QUICK=1 git push
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-push: không tìm thấy node — bỏ qua kiểm tra (CI vẫn chạy)." >&2
+  exit 0
+fi
+
+root=$(git rev-parse --show-toplevel) || exit 1
+[ -f "$root/scripts/ci/verify.mjs" ] || exit 0
+
+if [ "${VERIFY_QUICK:-}" = 1 ]; then
+  exec node "$root/scripts/ci/verify.mjs" --pre-push --quick
+fi
+exec node "$root/scripts/ci/verify.mjs" --pre-push

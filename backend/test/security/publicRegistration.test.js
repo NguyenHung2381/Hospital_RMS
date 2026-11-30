@@ -85,11 +85,11 @@ const docInserts = () => log.filter((q) => /INSERT INTO trainee_documents/i.test
 const regInserts = () => log.filter((q) => /INSERT INTO course_registrations/i.test(q.text));
 const crfInserts = () => log.filter((q) => /INSERT INTO course_registration_files/i.test(q.text));
 const base = (over) => ({ source: 'external', course_id: 'KH1', ...over });
-// Hình dạng phản hồi chung của mọi nhánh: đúng 3 khóa, không enrollment_id / mã học viên / lỗi 409
+// Hình dạng phản hồi chung của mọi nhánh: đúng 4 khóa (files_failed rỗng khi đủ giấy tờ), không enrollment_id / mã học viên / lỗi 409
 const assertAck = (r, name) => {
 	assert.deepEqual(
 		Object.keys(r).sort(),
-		['download_token', 'registration_code', 'submitted'],
+		['download_token', 'files_failed', 'registration_code', 'submitted'],
 		name,
 	);
 	assert.equal(r.submitted, true, name);

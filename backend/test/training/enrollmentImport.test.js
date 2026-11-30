@@ -34,7 +34,10 @@ const lookups = ({ programs = PROGRAMS, trainees = [], users = [], enrolled = []
 	return {
 		course: { id: 'KH1', name: 'Khóa 1', status: 'active' },
 		programs,
-		enrollmentByKey: new Map(enrolled.map((k) => [k, {}])),
+		// enrolled: 'HV|CT' (đã ghi danh, đã duyệt) hoặc { key, id, status }
+		enrollmentByKey: new Map(
+			enrolled.map((k) => (typeof k === 'string' ? [k, { status: 'approved' }] : [k.key, k])),
+		),
 		traineesByName: byName,
 		traineeByStaffUser: byStaffUser,
 		userByStaffNo: new Map(users.map((u) => [u.staff_number, u])),
@@ -189,4 +192,57 @@ test('đã ghi danh ⇒ exists; trùng dòng trong file ⇒ bỏ qua; nhiều h�
 	assert.match(items[2].note, /Trùng dòng 3/);
 	assert.equal(items[3].status, 'skipped');
 	assert.match(items[3].note, /nhiều hồ sơ/);
+});
+
+test('ngày sinh khớp hồ sơ A, SĐT khớp hồ sơ B (cùng tên) ⇒ bỏ qua, không chọn A', () => {
+	const trainees = [
+		{ id: 'HVA', full_name: 'Trần Thị B', dob: '1990-01-01', phone: '0911111111' },
+		{ id: 'HVB', full_name: 'Trần Thị B', dob: '1991-02-02', phone: '0922222222' },
+	];
+	const [conflict, agree] = buildPreview(
+		[
+			R(2, 'Trần Thị B', { dob: '1990-01-01', phone: '0922222222', program_raw: 'DTLT_01' }),
+			R(3, 'Trần Thị B', { dob: '1990-01-01', phone: '0911111111', program_raw: 'DTLT_02' }),
+		],
+		lookups({ trainees }),
+	);
+	assert.equal(conflict.status, 'skipped');
+	assert.equal(conflict.trainee_id, null);
+	assert.match(conflict.note, /HVA.*HVB/);
+	// Cả hai cùng chỉ 1 người ⇒ khớp bình thường
+	assert.equal(agree.status, 'enroll');
+	assert.equal(agree.trainee_id, 'HVA');
+	assert.equal(agree.match, 'name_dob');
+});
+
+test('dòng chỉ có họ tên: chưa có ai cùng tên ⇒ tạo mới; đã có (vd. tạo ở lần nhập trước) ⇒ bỏ qua', () => {
+	const [fresh] = buildPreview([R(2, 'Lê Văn C', { program_raw: 'DTLT_01' })], lookups());
+	assert.equal(fresh.status, 'new');
+	// Nhập lại cùng file: hồ sơ lần trước đã có ⇒ không tạo thêm hồ sơ + lượt ghi danh
+	const [again] = buildPreview(
+		[R(2, 'Lê Văn C', { program_raw: 'DTLT_01' })],
+		lookups({ trainees: [{ id: 'HVC', full_name: 'Lê Văn C' }], enrolled: ['HVC|CT1'] }),
+	);
+	assert.equal(again.status, 'skipped');
+	assert.match(again.note, /HVC/);
+});
+
+test('đã ghi danh còn chờ duyệt: người nhập có quyền duyệt ⇒ approve (duyệt nốt); không ⇒ exists', () => {
+	const opts = {
+		trainees: [{ id: 'HV1', full_name: 'Phạm D', national_id: '001200000001' }],
+		enrolled: [{ key: 'HV1|CT1', id: 'E1', status: 'pending' }],
+	};
+	const row = R(2, 'Phạm D', { national_id: '001200000001', program_raw: 'DTLT_01' });
+	const [withApprove] = buildPreview([row], lookups(opts), { approve: true });
+	assert.equal(withApprove.status, 'approve');
+	assert.equal(withApprove.enrollment_id, 'E1');
+	const [noApprove] = buildPreview([row], lookups(opts));
+	assert.equal(noApprove.status, 'exists');
+	// Đã duyệt rồi ⇒ exists dù có quyền duyệt
+	const [done] = buildPreview(
+		[row],
+		lookups({ ...opts, enrolled: [{ key: 'HV1|CT1', id: 'E1', status: 'approved' }] }),
+		{ approve: true },
+	);
+	assert.equal(done.status, 'exists');
 });

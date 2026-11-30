@@ -313,6 +313,16 @@ const submitResponse = async (surveyId, answers, actor) => {
 	// trước khi ghi — tránh race giữa lúc mở form và lúc bấm nộp.
 	const survey = await getForRespond(surveyId, actor);
 	if (!survey) throw httpError(404, 'Không tìm thấy khảo sát.');
+	// Câu trả lời phải ứng với ĐÚNG bộ câu hỏi hiện tại. Quản trị sửa câu hỏi (mã câu hỏi cấp
+	// mới) khi người dùng đang mở form thì câu trả lời mang mã cũ — không được ghi thành
+	// câu trả lời trống rồi đánh dấu "đã nộp" (UNIQUE sẽ chặn nộp lại).
+	const currentIds = new Set(survey.questions.map((q) => q.id));
+	if ((answers || []).some((a) => a && a.question_id && !currentIds.has(a.question_id))) {
+		throw httpError(
+			409,
+			'Câu hỏi của khảo sát vừa được cập nhật. Vui lòng tải lại khảo sát và trả lời theo câu hỏi mới.',
+		);
+	}
 	const responseId = randomId('PH', 18);
 	// Phản hồi + mọi câu trả lời trong 1 transaction có người thao tác: lỗi giữa
 	// chừng không để lại phản hồi thiếu câu trả lời (UNIQUE sẽ chặn nộp lại).

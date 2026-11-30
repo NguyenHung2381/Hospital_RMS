@@ -10,11 +10,13 @@ const decodeOriginalName = (name) => Buffer.from(name, 'latin1').toString('utf8'
 
 // Ghi 1 dòng training_files từ file multer đã lưu lên đĩa — dùng chung cho
 // hồ sơ học viên, tài liệu/bài kiểm tra khóa học, file chứng chỉ.
-const saveUploadedFile = async (entityType, entityId, file, actorId) => {
-	const pool = await getPool();
+// tx: ghi trong transaction của người gọi (cùng lúc với dòng tham chiếu file, vd
+// trainee_documents) — lỗi thì cả hai cùng rollback, người gọi tự dọn file trên đĩa.
+const saveUploadedFile = async (entityType, entityId, file, actorId, tx = null) => {
+	const runner = tx ?? (await getPool());
 	const relativeUrl = `/uploads/training/${entityType}/${entityId}/${file.filename}`;
 	const newId = randomId('TF', 18);
-	await pool
+	await runner
 		.request()
 		.input('entity_type', sql.VarChar(30), entityType)
 		.input('entity_id', sql.VarChar(20), entityId)
@@ -27,16 +29,16 @@ const saveUploadedFile = async (entityType, entityId, file, actorId) => {
       INSERT INTO training_files (id, entity_type, entity_id, file_name, file_url, mime_type, file_size, created_by)
       VALUES (@new_id, @entity_type, @entity_id, @file_name, @file_url, @mime_type, @file_size, @actor_id)
     `);
-	const r = await pool
+	const r = await runner
 		.request()
 		.input('id', sql.VarChar(20), newId)
 		.query('SELECT * FROM training_files WHERE id = @id');
 	return r.recordset[0];
 };
 
-const getById = async (fileId) => {
-	const pool = await getPool();
-	const r = await pool
+const getById = async (fileId, tx = null) => {
+	const runner = tx ?? (await getPool());
+	const r = await runner
 		.request()
 		.input('id', sql.VarChar(20), fileId)
 		.query("SELECT * FROM training_files WHERE id = @id AND is_deleted = 'false'");
@@ -44,18 +46,22 @@ const getById = async (fileId) => {
 };
 
 // Soft-delete trong DB + xóa file vật lý (bỏ qua lỗi nếu file không tồn tại).
-const softDelete = async (fileId, actorId) => {
-	const pool = await getPool();
-	const file = await getById(fileId);
-	if (!file) return;
-	await pool
+// Trả file_url của file vừa đánh dấu xóa (null: không có / đã xóa trước đó).
+// tx: chỉ đánh dấu xóa trong transaction đó, KHÔNG xóa file vật lý — người gọi gọi
+// removeUploadedFile(url) sau khi commit (rollback thì file vẫn còn nguyên).
+const softDelete = async (fileId, actorId, tx = null) => {
+	const runner = tx ?? (await getPool());
+	const file = await getById(fileId, tx);
+	if (!file) return null;
+	await runner
 		.request()
 		.input('id', sql.VarChar(20), fileId)
 		.input('actor_id', sql.VarChar(20), actorId || null)
 		.query(
 			`UPDATE training_files SET is_deleted = 'true', updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
 		);
-	removeUploadedFile(file.file_url);
+	if (!tx) removeUploadedFile(file.file_url);
+	return file.file_url;
 };
 
 module.exports = { saveUploadedFile, getById, softDelete, decodeOriginalName };

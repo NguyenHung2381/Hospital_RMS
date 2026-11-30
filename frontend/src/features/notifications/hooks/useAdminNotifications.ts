@@ -246,6 +246,11 @@ export function useAdminNotifications() {
 				target_type: effectiveTargetType,
 				target_ids,
 			});
+			// res.sent = số thông báo máy chủ đã lưu (chỉ tài khoản đang hoạt động), không phải số đã chọn
+			if (!res.sent) {
+				showToast('error', 'Chưa gửi được thông báo nào: không có người nhận nào đang hoạt động.');
+				return;
+			}
 			showToast('success', `Đã gửi thành công tới ${res.sent} người dùng`);
 			setForm(EMPTY_FORM);
 			setDeptSearch('');

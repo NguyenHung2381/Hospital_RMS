@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertSvg, CheckCircleSvg, EditSvg, SearchSvg, UploadSvg } from '@/assets/icons';
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
@@ -71,9 +71,14 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 	const [slotErrors, setSlotErrors] = useState<Partial<Record<RegistrationFileKind, string>>>({});
 	const [uploadedLabel, setUploadedLabel] = useState('');
 	// Sửa thông tin đã khai (chỉ khi còn chờ duyệt) + thông báo vừa lưu bản sửa
-	const [editing, setEditing] = useState(false);
+	// Lượt tra cứu lúc mở form sửa (null = không sửa) — lượt lưu chỉ áp kết quả khi vẫn đúng lượt đó
+	const [editingSeq, setEditingSeq] = useState<number | null>(null);
+	const editing = editingSeq !== null;
 	const [amended, setAmended] = useState<{ seq: number; hash: string } | null>(null);
 	const policy = useUploadPolicy();
+	// Mỗi lượt tra cứu tăng số lượt; lượt nộp file chỉ áp kết quả khi vẫn đúng lượt tra cứu
+	// lúc bắt đầu — tra hồ sơ B trong lúc A còn đang gửi thì phản hồi của A không đổ lên B
+	const lookupSeq = useRef(0);
 
 	const search = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -81,6 +86,8 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 		const id = nationalId.trim();
 		if (!c) return setError('Vui lòng nhập mã đăng ký');
 		if (!id) return setError('Vui lòng nhập số CCCD đã khai khi đăng ký');
+		lookupSeq.current++;
+		setUploading(null);
 		setLoading(true);
 		setError('');
 		setStatus(null);
@@ -88,7 +95,7 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 		setUploadedLabel('');
 		setSlotErrors({});
 		setPicked({});
-		setEditing(false);
+		setEditingSeq(null);
 		setAmended(null);
 		try {
 			const p = { national_id: id };
@@ -105,41 +112,48 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 		const kind = item.kind as RegistrationFileKind;
 		const file = picked[kind];
 		if (!status || !proof || !file) return setSlotErrors((e) => ({ ...e, [kind]: 'Vui lòng chọn file cần nộp' }));
+		const seq = lookupSeq.current;
+		const regCode = status.registration_code;
+		const current = () => seq === lookupSeq.current;
 		setUploading(kind);
 		setSlotErrors((e) => ({ ...e, [kind]: undefined }));
 		setUploadedLabel('');
 		try {
-			const res = await uploadRegistrationFile(status.registration_code, proof, kind, file);
+			const res = await uploadRegistrationFile(regCode, proof, kind, file);
+			if (!current()) return;
 			// Cập nhật tại chỗ từ phản hồi nộp file. Không gọi lại tra cứu: mỗi lượt tra cứu tốn 1 lượt
 			// giới hạn theo mã, hết lượt thì file đã lưu mà trang lại báo lỗi.
-			setStatus(
-				(s) =>
-					s && {
-						...s,
-						files_missing: res.files_missing,
-						files: s.files.map((it) =>
-							it.kind === res.kind
-								? {
-										...it,
-										uploaded_at: res.uploaded_at,
-										file_name: file.name,
-										mime_type: file.type || it.mime_type,
-										// File ngoại viện vừa nộp luôn chờ phòng Đào tạo duyệt
-										review_status: s.source === 'external' ? 'pending' : null,
-									}
-								: it,
-						),
-					},
+			setStatus((s) =>
+				!s || s.registration_code !== regCode
+					? s
+					: {
+							...s,
+							files_missing: res.files_missing,
+							files: s.files.map((it) =>
+								it.kind === res.kind
+									? {
+											...it,
+											uploaded_at: res.uploaded_at,
+											file_name: file.name,
+											mime_type: file.type || it.mime_type,
+											// File ngoại viện vừa nộp luôn chờ phòng Đào tạo duyệt
+											review_status: s.source === 'external' ? 'pending' : null,
+										}
+									: it,
+							),
+						},
 			);
 			setPicked((p) => ({ ...p, [kind]: undefined }));
 			setUploadedLabel(item.label);
 		} catch (err) {
+			if (!current()) return;
 			setSlotErrors((e) => ({
 				...e,
 				[kind]: err instanceof Error ? err.message : 'Gửi hồ sơ thất bại, vui lòng thử lại',
 			}));
 		} finally {
-			setUploading(null);
+			// Lượt tra cứu mới đã tự mở khóa các ô — không đụng trạng thái gửi của lượt đó
+			if (current()) setUploading(null);
 		}
 	};
 
@@ -346,13 +360,16 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 						<RegistrationAmend
 							code={status.registration_code}
 							proof={proof}
-							onCancel={() => setEditing(false)}
+							onCancel={() => setEditingSeq(null)}
 							onSaved={(res, nextProof) => {
+								// Lượt lưu của đơn đã mở trước khi tra cứu đơn khác: đơn đó đã lưu trên server, nhưng
+								// không đưa trạng thái / yếu tố xác thực của nó đè lên đơn đang xem
+								if (editingSeq !== lookupSeq.current) return;
 								setStatus(res.status);
 								setProof(nextProof);
 								if ('national_id' in nextProof) setNationalId(nextProof.national_id);
 								setAmended({ seq: res.seq, hash: res.consent_hash });
-								setEditing(false);
+								setEditingSeq(null);
 							}}
 						/>
 					) : status.can_upload ? (
@@ -366,7 +383,7 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 								className={s.ghostBtn}
 								onClick={() => {
 									setAmended(null);
-									setEditing(true);
+									setEditingSeq(lookupSeq.current);
 								}}
 							>
 								<EditSvg /> Sửa thông tin đã khai

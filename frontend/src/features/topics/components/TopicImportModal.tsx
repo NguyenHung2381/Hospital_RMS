@@ -239,6 +239,8 @@ export function TopicImportModal({
 								<CheckSvg />
 								<span>
 									Đọc được <b>{s.total}</b> đề tài · <b>{s.importable}</b> sẽ được nhập ({s.members} thành viên)
+									{(s.existing ?? 0) > 0 && <> · {s.existing} đã có (chỉ bổ sung thành viên còn thiếu)</>}
+									{(s.status_updates ?? 0) > 0 && <> · {s.status_updates} đã có sẽ được cập nhật trạng thái</>}
 									{s.duplicates > 0 && <> · {s.duplicates} trùng</>}
 									{s.invalid > 0 && <> · {s.invalid} có lỗi</>}
 								</span>
@@ -311,6 +313,8 @@ export function TopicImportModal({
 						<CheckSvg />
 						<span>
 							Đã nhập <b>{result.inserted}</b> đề tài
+							{(result.completed ?? 0) > 0 && <>, bổ sung thành viên cho {result.completed} đề tài đã có</>}
+							{(result.status_updated ?? 0) > 0 && <>, cập nhật trạng thái {result.status_updated} đề tài đã có</>}
 							{result.summary.duplicates > 0 && <>, bỏ qua {result.summary.duplicates} đề tài trùng</>}
 							{result.summary.invalid > 0 && <>, {result.summary.invalid} đề tài lỗi</>}.
 						</span>

@@ -88,6 +88,7 @@ export function useCourses(trainingTypeId = '') {
 				const created = await createCourse(data);
 				setModal(null);
 				showToast('success', `Đã thêm "${created.name}"`);
+				created.warnings?.forEach((w) => showToast('error', w));
 				refreshData();
 			} catch (err) {
 				showToast('error', err instanceof Error ? err.message : 'Thêm thất bại');

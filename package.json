@@ -8,7 +8,9 @@
 		"gen:jwt": "node backend/scripts/gen-jwt-secrets.js",
 		"rotate:jwt": "bash scripts/rotate-jwt-secrets.sh",
 		"migrate": "node scripts/migrate-dev.js",
-		"check:versions": "node scripts/ci/check-stable-versions.mjs"
+		"check:versions": "node scripts/ci/check-stable-versions.mjs",
+		"verify": "node scripts/ci/verify.mjs",
+		"prepare": "node scripts/ci/verify.mjs --install-hooks"
 	},
 	"devDependencies": {
 		"concurrently": "^10.0.7"

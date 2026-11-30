@@ -3,7 +3,13 @@
  *
  *  - Mẫu: ban tổ chức tải lên PDF thiết kế sẵn (có các dãy "....." để điền). Hệ
  *    thống làm sạch + dò vị trí ô 1 lần (certificate/certificateTemplate.js) rồi
- *    lưu: uploads/seminars/<id>/certificate/template.pdf + template.json.
+ *    lưu vào uploads/seminars/<id>/certificate/: template.json (cấu hình) trỏ tới
+ *    template-<hex>.pdf (bản in), base-<hex>.pdf (bản gốc), preview-<hex>.jpg.
+ *  - Lưu mẫu: mọi thao tác ghi giữ 1 khoá theo hội nghị (withTemplateLock). Tệp PDF mới
+ *    ghi dưới TÊN MỚI, rồi mới thay template.json (rename = điểm chốt) — bộ xuất đọc
+ *    template.json trước nên luôn được cặp cấu hình + PDF khớp nhau; tệp cũ xoá sau.
+ *    meta.rev tăng mỗi lần lưu: màn chỉnh mẫu gửi rev lúc tải, lệch = 409 (không ghi đè
+ *    thay đổi của người khác).
  *  - Xuất: mỗi người 1 file PDF, gói thành ZIP ghi thẳng ra response. Danh sách
  *    lấy từ người tham dự đã được cấp số CME, hoặc từ file Excel tải lên (mẫu
  *    "Danh sách cấp CME" — cùng bộ đọc với nhập người tham dự).
@@ -11,7 +17,7 @@
 const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
-const { getPool } = require('../../config/db');
+const { getPool, withTransaction, lockResource } = require('../../config/db');
 const { UPLOADS_ROOT, SAFE_ID } = require('../../utils/uploadPaths');
 const { httpError } = require('../../utils/httpError');
 const { norm } = require('../../utils/vietnameseText');
@@ -67,10 +73,15 @@ const certDir = (seminarId) => {
 	if (!SAFE_ID.test(seminarId || '')) throw httpError(400, 'Mã hội nghị không hợp lệ');
 	return path.join(UPLOADS_ROOT, 'seminars', seminarId, 'certificate');
 };
-const pdfPath = (id) => path.join(certDir(id), 'template.pdf');
-// Bản đã làm sạch CHƯA xoá dòng chữ nào — gốc để dựng lại template.pdf khi sửa chữ
-const basePath = (id) => path.join(certDir(id), 'template-base.pdf');
-const metaPath = (id) => path.join(certDir(id), 'template.json');
+const fileIn = (id, name) => path.join(certDir(id), name);
+const metaPath = (id) => fileIn(id, 'template.json');
+// PDF đang dùng để in — mẫu lưu trước khi có tên theo phiên bản: tên cố định cũ
+const pdfFileOf = (meta) => meta.pdf_file || 'template.pdf';
+// Bản đã làm sạch CHƯA xoá dòng chữ nào — gốc để dựng lại bản in khi sửa chữ
+const baseFileOf = (meta) => meta.base_file || 'template-base.pdf';
+// Tệp do hệ thống sinh trong thư mục mẫu (để dọn tệp không còn được trỏ tới)
+const OWNED_FILE =
+	/^(?:(?:template|base)-[a-f0-9]{16}\.pdf|preview-[a-f0-9]+\.jpg|template\.pdf|template-base\.pdf)$/;
 
 const readMeta = async (seminarId) => {
 	try {
@@ -125,6 +136,41 @@ const writeAtomic = async (file, data) => {
 	await fs.rename(tmp, file);
 };
 
+// PDF ghi dưới tên mới mỗi lần — không đè tệp mà template.json hiện tại đang trỏ tới
+const writeVersionedPdf = async (seminarId, kind, pdf) => {
+	const name = `${kind}-${crypto.randomBytes(8).toString('hex')}.pdf`;
+	await writeAtomic(fileIn(seminarId, name), pdf);
+	return name;
+};
+
+// Xoá tệp của các phiên bản cũ (và tệp dở của lượt lưu lỗi) — chỉ gọi trong khoá
+const pruneFiles = async (seminarId, meta) => {
+	const keep = new Set([pdfFileOf(meta), baseFileOf(meta), meta.preview_file]);
+	const names = await fs.readdir(certDir(seminarId)).catch(() => []);
+	for (const name of names) {
+		if (OWNED_FILE.test(name) && !keep.has(name))
+			await fs.rm(fileIn(seminarId, name), { force: true });
+	}
+};
+
+// Chốt 1 lần lưu: thay template.json (đã trỏ sẵn tới tệp mới) rồi dọn tệp cũ
+const commitMeta = async (seminarId, meta) => {
+	meta.rev = (meta.rev ?? 0) + 1;
+	await writeAtomic(metaPath(seminarId), JSON.stringify(meta));
+	await pruneFiles(seminarId, meta);
+};
+
+// Mọi thao tác GHI mẫu của 1 hội nghị chạy lần lượt (khoá CSDL — đúng cả khi chạy nhiều
+// tiến trình): không lượt nào đọc phải mẫu lưu dở, không ghi chồng lên nhau.
+const withTemplateLock = (seminarId, fn) => {
+	certDir(seminarId); // kiểm mã hội nghị trước khi dùng làm khoá
+	return withTransaction(async (tx) => {
+		if (!(await lockResource(tx, `seminar-cert-template:${seminarId}`, 30000)))
+			throw httpError(503, 'Mẫu giấy đang được lưu ở thao tác khác, vui lòng thử lại.');
+		return fn();
+	});
+};
+
 /**
  * @param {string} seminarId
  * @param {{ buffer: Buffer, originalname: string }} file
@@ -133,39 +179,39 @@ const writeAtomic = async (file, data) => {
 const saveTemplate = async (seminarId, file, actorId) => {
 	await participantService.ensureSeminar(await getPool(), seminarId);
 	const out = await prepareTemplate(file.buffer);
-	const dir = certDir(seminarId);
-	await fs.mkdir(dir, { recursive: true });
-	const old = await readMeta(seminarId);
-	const previewFile = await writePreview(seminarId, out.preview);
-	const meta = {
-		file_name: Buffer.from(file.originalname, 'latin1').toString('utf8'),
-		uploaded_at: new Date().toISOString(),
-		uploaded_by: actorId,
-		size: out.pdf.length,
-		page: out.page,
-		slots: out.slots,
-		// Bản dò tự động — để "Khôi phục vị trí tự dò" sau khi chỉnh tay
-		auto_slots: out.slots,
-		unknown: out.unknown,
-		preview_file: previewFile,
-		vector: !!out.vector,
-		// Dòng chữ in sẵn (tên hội nghị, ngày...) + bản sửa của người dùng
-		texts: out.texts,
-		text_overrides: {},
-		font_chars: await fontCharsets(out.pdf),
-	};
-	await writeAtomic(basePath(seminarId), out.pdf);
-	await writeAtomic(pdfPath(seminarId), out.pdf);
-	let tmpPreview = null;
-	if (meta.vector) {
-		// Mẫu nét vẽ: tự đặt các ô sau nhãn + xoá chữ mẫu dưới ô
-		applyVectorGuess(meta, { keepSlots: false });
-		if (eraseRects(meta).length) tmpPreview = await rebuildFromBase(seminarId, meta);
-	}
-	await writeAtomic(metaPath(seminarId), JSON.stringify(meta));
-	await removeOldPreview(seminarId, old?.preview_file);
-	await removeOldPreview(seminarId, tmpPreview);
-	return publicInfo(meta);
+	const fontChars = await fontCharsets(out.pdf);
+	await fs.mkdir(certDir(seminarId), { recursive: true });
+	return withTemplateLock(seminarId, async () => {
+		const old = await readMeta(seminarId);
+		const meta = {
+			file_name: Buffer.from(file.originalname, 'latin1').toString('utf8'),
+			uploaded_at: new Date().toISOString(),
+			uploaded_by: actorId,
+			size: out.pdf.length,
+			page: out.page,
+			slots: out.slots,
+			// Bản dò tự động — để "Khôi phục vị trí tự dò" sau khi chỉnh tay
+			auto_slots: out.slots,
+			unknown: out.unknown,
+			preview_file: await writePreview(seminarId, out.preview),
+			base_file: await writeVersionedPdf(seminarId, 'base', out.pdf),
+			pdf_file: await writeVersionedPdf(seminarId, 'template', out.pdf),
+			vector: !!out.vector,
+			// Dòng chữ in sẵn (tên hội nghị, ngày...) + bản sửa của người dùng
+			texts: out.texts,
+			text_overrides: {},
+			font_chars: fontChars,
+			// Tiếp số phiên bản của mẫu cũ: màn chỉnh đang mở mẫu cũ mà lưu sẽ bị 409
+			rev: old?.rev ?? 0,
+		};
+		if (meta.vector) {
+			// Mẫu nét vẽ: tự đặt các ô sau nhãn + xoá chữ mẫu dưới ô
+			applyVectorGuess(meta, { keepSlots: false });
+			if (eraseRects(meta).length) await rebuildFromBase(seminarId, meta);
+		}
+		await commitMeta(seminarId, meta);
+		return publicInfo(meta);
+	});
 };
 
 // Ảnh nền màn chỉnh vị trí: tên ngẫu nhiên mỗi lần (đổi mẫu thì trình duyệt không
@@ -173,18 +219,12 @@ const saveTemplate = async (seminarId, file, actorId) => {
 const writePreview = async (seminarId, jpeg) => {
 	const name = `preview-${crypto.randomBytes(8).toString('hex')}.jpg`;
 	await fs.mkdir(certDir(seminarId), { recursive: true });
-	await writeAtomic(path.join(certDir(seminarId), name), jpeg);
+	await writeAtomic(fileIn(seminarId, name), jpeg);
 	return name;
 };
-const removeOldPreview = async (seminarId, name) => {
-	if (name && /^preview-[a-f0-9]+\.jpg$/.test(name)) {
-		await fs.rm(path.join(certDir(seminarId), name), { force: true });
-	}
-};
 
-const deleteTemplate = async (seminarId) => {
-	await fs.rm(certDir(seminarId), { recursive: true, force: true });
-};
+const deleteTemplate = (seminarId) =>
+	withTemplateLock(seminarId, () => fs.rm(certDir(seminarId), { recursive: true, force: true }));
 
 // ─── Chỉnh vị trí các ô ─────────────────────────────────────────────────────
 
@@ -202,6 +242,8 @@ const imageUrlOf = (seminarId, meta) =>
 const layoutOf = (seminarId, meta) => {
 	const sample = fieldValues(SAMPLE_PERSON);
 	return {
+		// Phiên bản mẫu lúc đọc — gửi lại khi lưu để phát hiện người khác vừa lưu
+		rev: meta.rev ?? 0,
 		page: meta.page,
 		vector: !!meta.vector,
 		// Máy chủ có font có chân (Times...) để in chữ kiểu có chân
@@ -235,11 +277,11 @@ const backfill = async (seminarId, meta, pdf) => {
 	if (!meta.texts) {
 		meta.texts = await extractTexts(pdf);
 		meta.text_overrides = {};
-		await writeAtomic(basePath(seminarId), pdf);
+		meta.base_file = await writeVersionedPdf(seminarId, 'base', pdf);
 		changed = true;
 	} else if (meta.texts.length && !meta.texts.some((t) => 'outline' in t)) {
 		// Dòng chữ trích trước khi lưu font / lớp viền: trích lại từ bản gốc (cùng thứ tự → cùng id)
-		const fresh = await extractTexts(await fs.readFile(basePath(seminarId)));
+		const fresh = await extractTexts(await fs.readFile(fileIn(seminarId, baseFileOf(meta))));
 		const byId = new Map(fresh.map((t) => [t.id, t]));
 		for (const t of meta.texts) {
 			const f = byId.get(t.id);
@@ -248,7 +290,7 @@ const backfill = async (seminarId, meta, pdf) => {
 		changed = true;
 	}
 	if (!meta.font_chars) {
-		meta.font_chars = await fontCharsets(await fs.readFile(basePath(seminarId)));
+		meta.font_chars = await fontCharsets(await fs.readFile(fileIn(seminarId, baseFileOf(meta))));
 		changed = true;
 	}
 	if (!meta.auto_slots) {
@@ -258,23 +300,21 @@ const backfill = async (seminarId, meta, pdf) => {
 	if (meta.vector && meta.vector_guess !== VECTOR_GUESS_VERSION) {
 		// Mẫu nét vẽ lưu trước khi tự nhận chỗ sửa: dò lại dòng (cùng cách gom → cùng id,
 		// bản sửa dòng giữ nguyên). Ô người dùng đã đặt thì giữ, chưa có thì tự đặt.
-		meta.texts = await extractVectorTexts(await fs.readFile(basePath(seminarId)));
+		meta.texts = await extractVectorTexts(await fs.readFile(fileIn(seminarId, baseFileOf(meta))));
 		const keep = Object.keys(meta.slots || {}).length > 0;
 		applyVectorGuess(meta, { keepSlots: keep });
-		if (!keep && rectsSig(meta) !== (meta.patch_sig ?? '[]')) {
-			const old = await rebuildFromBase(seminarId, meta);
-			await writeAtomic(metaPath(seminarId), JSON.stringify(meta));
-			await removeOldPreview(seminarId, old);
-		}
+		if (!keep && rectsSig(meta) !== (meta.patch_sig ?? '[]'))
+			await rebuildFromBase(seminarId, meta);
 		changed = true;
 	}
 	return changed;
 };
 
-// Dựng lại template.pdf từ bản gốc, xoá các dòng chữ đang bị sửa (bản in viết dòng mới).
-// Mẫu nét vẽ: dán miếng vá nền lên các vùng cần xoá.
+// Dựng lại bản in từ bản gốc, xoá các dòng chữ đang bị sửa (bản in viết dòng mới).
+// Mẫu nét vẽ: dán miếng vá nền lên các vùng cần xoá. Ghi tệp MỚI và trỏ meta sang —
+// có hiệu lực khi commitMeta; tệp cũ được dọn lúc đó.
 const rebuildFromBase = async (seminarId, meta) => {
-	const base = await fs.readFile(basePath(seminarId));
+	const base = await fs.readFile(fileIn(seminarId, baseFileOf(meta)));
 	let out;
 	if (meta.vector) {
 		out = await patchRegions(base, eraseRects(meta));
@@ -285,20 +325,24 @@ const rebuildFromBase = async (seminarId, meta) => {
 			.filter(Boolean);
 		out = await removeTexts(base, boxes);
 	}
-	const oldPreview = meta.preview_file;
 	meta.preview_file = await writePreview(seminarId, out.preview);
 	meta.size = out.pdf.length;
-	await writeAtomic(pdfPath(seminarId), out.pdf);
-	return oldPreview;
+	meta.pdf_file = await writeVersionedPdf(seminarId, 'template', out.pdf);
+};
+
+// Đọc mẫu + tạo bù phần còn thiếu (mẫu cũ) — dùng trong khoá, trước khi sửa và chốt
+const loadForWrite = async (seminarId) => {
+	const { meta, pdf } = await loadTemplate(seminarId);
+	return { meta, changed: await backfill(seminarId, meta, pdf) };
 };
 
 const getLayout = async (seminarId) => {
 	await participantService.ensureSeminar(await getPool(), seminarId);
-	const { meta, pdf } = await loadTemplate(seminarId);
-	if (await backfill(seminarId, meta, pdf)) {
-		await writeAtomic(metaPath(seminarId), JSON.stringify(meta));
-	}
-	return layoutOf(seminarId, meta);
+	return withTemplateLock(seminarId, async () => {
+		const { meta, changed } = await loadForWrite(seminarId);
+		if (changed) await commitMeta(seminarId, meta);
+		return layoutOf(seminarId, meta);
+	});
 };
 
 const overrideIds = (o) =>
@@ -306,59 +350,62 @@ const overrideIds = (o) =>
 		.sort()
 		.join(',');
 
-/**
- * @param {string} seminarId
- * @param {{ slots?: Record<string, any>, texts?: Record<string, any> }} edits
- *   texts: TOÀN BỘ các dòng đang sửa (dòng không gửi lên = giữ chữ gốc)
- */
-const saveLayout = async (seminarId, { slots, texts } = {}) => {
-	await participantService.ensureSeminar(await getPool(), seminarId);
-	const { meta, pdf } = await loadTemplate(seminarId);
-	await backfill(seminarId, meta, pdf);
+// Áp bản sửa vị trí ô / dòng chữ lên meta (chưa chốt) — gọi trong khoá
+const applyLayout = async (seminarId, meta, { slots = undefined, texts = undefined }) => {
 	if (slots) meta.slots = applyEdits(meta, slots);
-	let oldPreview = null;
 	if (texts) {
 		const next = applyTextEdits(meta, texts);
 		const changedSet = overrideIds(next) !== overrideIds(meta.text_overrides);
 		meta.text_overrides = next;
 		// Chỉ dựng lại PDF khi tập dòng bị xoá thay đổi; sửa chữ/vị trí dòng đã sửa thì không cần
-		if (changedSet && !meta.vector) oldPreview = await rebuildFromBase(seminarId, meta);
+		if (changedSet && !meta.vector) await rebuildFromBase(seminarId, meta);
 	}
 	// Mẫu nét vẽ: vùng xoá đổi theo cả vị trí ô lẫn đoạn dòng đã sửa
 	if (meta.vector && rectsSig(meta) !== (meta.patch_sig ?? '[]')) {
-		oldPreview = await rebuildFromBase(seminarId, meta);
+		await rebuildFromBase(seminarId, meta);
 	}
-	await writeAtomic(metaPath(seminarId), JSON.stringify(meta));
-	if (oldPreview) await removeOldPreview(seminarId, oldPreview);
-	return layoutOf(seminarId, meta);
+};
+
+/**
+ * @param {string} seminarId
+ * @param {{ slots?: Record<string, any>, texts?: Record<string, any>, rev?: number }} edits
+ *   texts: TOÀN BỘ các dòng đang sửa (dòng không gửi lên = giữ chữ gốc).
+ *   rev: phiên bản mẫu lúc màn chỉnh tải (getLayout) — lệch thì 409, không ghi đè.
+ */
+const saveLayout = async (seminarId, { slots, texts, rev } = {}) => {
+	await participantService.ensureSeminar(await getPool(), seminarId);
+	return withTemplateLock(seminarId, async () => {
+		const { meta } = await loadForWrite(seminarId);
+		if (rev != null && Number(rev) !== (meta.rev ?? 0)) {
+			throw httpError(
+				409,
+				'Mẫu giấy vừa được người khác lưu. Hãy tải lại mẫu để xem bản mới rồi chỉnh tiếp.',
+			);
+		}
+		await applyLayout(seminarId, meta, { slots, texts });
+		await commitMeta(seminarId, meta);
+		return layoutOf(seminarId, meta);
+	});
 };
 
 const resetLayout = async (seminarId) => {
 	await participantService.ensureSeminar(await getPool(), seminarId);
-	const { meta, pdf } = await loadTemplate(seminarId);
-	await backfill(seminarId, meta, pdf);
-	meta.slots = meta.auto_slots;
-	let oldPreview = null;
-	if (meta.vector) {
-		meta.text_overrides = {};
-		if (rectsSig(meta) !== (meta.patch_sig ?? '[]'))
-			oldPreview = await rebuildFromBase(seminarId, meta);
-	} else if (Object.keys(meta.text_overrides || {}).length) {
-		meta.text_overrides = {};
-		oldPreview = await rebuildFromBase(seminarId, meta);
-	}
-	await writeAtomic(metaPath(seminarId), JSON.stringify(meta));
-	if (oldPreview) await removeOldPreview(seminarId, oldPreview);
-	return layoutOf(seminarId, meta);
+	return withTemplateLock(seminarId, async () => {
+		const { meta } = await loadForWrite(seminarId);
+		meta.slots = meta.auto_slots;
+		if (meta.vector) {
+			meta.text_overrides = {};
+			if (rectsSig(meta) !== (meta.patch_sig ?? '[]')) await rebuildFromBase(seminarId, meta);
+		} else if (Object.keys(meta.text_overrides || {}).length) {
+			meta.text_overrides = {};
+			await rebuildFromBase(seminarId, meta);
+		}
+		await commitMeta(seminarId, meta);
+		return layoutOf(seminarId, meta);
+	});
 };
 
 // ─── Thông tin hội nghị trên giấy (4 dòng hay đổi giữa các hội nghị) ──────────
-
-// Đọc lại mẫu sau khi lưu → thông tin trên giấy (kèm link ảnh nền mới)
-const infoAfterSave = async (seminarId) => {
-	const { meta } = await loadTemplate(seminarId);
-	return infoOf(meta, imageUrlOf(seminarId, meta));
-};
 
 const infoOf = (meta, imageUrl) => {
 	if (meta.vector) return vectorInfoOf(meta, imageUrl);
@@ -384,11 +431,11 @@ const infoOf = (meta, imageUrl) => {
 
 const getInfo = async (seminarId) => {
 	await participantService.ensureSeminar(await getPool(), seminarId);
-	const { meta, pdf } = await loadTemplate(seminarId);
-	if (await backfill(seminarId, meta, pdf)) {
-		await writeAtomic(metaPath(seminarId), JSON.stringify(meta));
-	}
-	return infoOf(meta, imageUrlOf(seminarId, meta));
+	return withTemplateLock(seminarId, async () => {
+		const { meta, changed } = await loadForWrite(seminarId);
+		if (changed) await commitMeta(seminarId, meta);
+		return infoOf(meta, imageUrlOf(seminarId, meta));
+	});
 };
 
 /**
@@ -399,8 +446,18 @@ const getInfo = async (seminarId) => {
  */
 const saveInfo = async (seminarId, values) => {
 	await participantService.ensureSeminar(await getPool(), seminarId);
-	const { meta, pdf } = await loadTemplate(seminarId);
-	await backfill(seminarId, meta, pdf);
+	// Đọc + sửa + ghi trong CÙNG 1 khoá: bản sửa dựa trên đúng phiên bản đang lưu, không
+	// đưa phần người khác vừa sửa về giá trị cũ
+	return withTemplateLock(seminarId, async () => {
+		const { meta } = await loadForWrite(seminarId);
+		await applyLayout(seminarId, meta, { texts: infoEdits(meta, values) });
+		await commitMeta(seminarId, meta);
+		return infoOf(meta, imageUrlOf(seminarId, meta));
+	});
+};
+
+// Bản sửa dòng chữ (toàn bộ, như saveLayout nhận) sau khi đổi các dòng thông tin
+const infoEdits = (meta, values) => {
 	const lines = findInfoLines(meta.texts);
 	// Giữ nguyên các dòng đang sửa khác (từ màn chỉnh mẫu)
 	const edits = Object.fromEntries(
@@ -408,8 +465,7 @@ const saveInfo = async (seminarId, values) => {
 	);
 	if (meta.vector) {
 		vectorInfoEdits(meta, values, edits);
-		await saveLayout(seminarId, { texts: edits });
-		return infoAfterSave(seminarId);
+		return edits;
 	}
 	for (const [key, raw] of Object.entries(values || {})) {
 		const line = lines[key];
@@ -425,16 +481,23 @@ const saveInfo = async (seminarId, values) => {
 		const g = textEditable(t, meta.text_overrides?.[t.id]);
 		edits[t.id] = { text, x0: g.x0, x1: g.x1, baseline: g.baseline, size: g.size, align: g.align };
 	}
-	await saveLayout(seminarId, { texts: edits });
-	return infoAfterSave(seminarId);
+	return edits;
 };
 
+// Cấu hình + PDF của CÙNG 1 phiên bản: đọc template.json trước rồi PDF nó trỏ tới. PDF đã
+// bị dọn (lượt lưu mới vừa chốt) thì đọc lại từ đầu.
 const loadTemplate = async (seminarId) => {
-	const meta = await readMeta(seminarId);
-	if (!meta) {
-		throw httpError(400, 'Hội nghị chưa có mẫu giấy chứng nhận. Hãy tải mẫu PDF lên trước.');
+	for (let attempt = 0; ; attempt++) {
+		const meta = await readMeta(seminarId);
+		if (!meta) {
+			throw httpError(400, 'Hội nghị chưa có mẫu giấy chứng nhận. Hãy tải mẫu PDF lên trước.');
+		}
+		try {
+			return { meta, pdf: await fs.readFile(fileIn(seminarId, pdfFileOf(meta))) };
+		} catch (err) {
+			if (err.code !== 'ENOENT' || attempt >= 2) throw err;
+		}
 	}
-	return { meta, pdf: await fs.readFile(pdfPath(seminarId)) };
 };
 
 // ─── Chuẩn hoá dữ liệu 1 người ──────────────────────────────────────────────
@@ -491,7 +554,7 @@ const peopleFromParticipants = async (seminarId, ids) => {
 const peopleFromExcel = async (seminarId, buffer) => {
 	const seminar = await participantService.ensureSeminar(await getPool(), seminarId);
 	const { rows } = await importService.parseWorkbook(buffer);
-	return rows.map((r) => {
+	const people = rows.map((r) => {
 		const fix = String(r.notes || '').match(/^\s*(?:họ\s*)?tên\s*[:：]\s*(.+)$/i);
 		return {
 			so: fmtSo(r.sqd_raw),
@@ -505,6 +568,44 @@ const peopleFromExcel = async (seminarId, buffer) => {
 			credits: r.cme_credits ?? seminar.cme_default_credits ?? null,
 		};
 	});
+	assertUniqueSo(people, rows);
+	return people;
+};
+
+// Khoá so trùng số giấy: "261" / "0261" / "00261" là một số
+const soKey = (so) => {
+	const s = String(so || '')
+		.replace(/\s+/g, '')
+		.toUpperCase();
+	return /^\d+$/.test(s) ? String(Number(s)) : s;
+};
+
+/**
+ * Hai dòng mang cùng số giấy ⇒ dừng, không xuất (2 người không được có giấy cùng số).
+ * @param {CertPerson[]} people
+ * @param {{ row?: number }[]} rows  dòng Excel tương ứng (cùng thứ tự)
+ */
+const assertUniqueSo = (people, rows) => {
+	const byKey = new Map();
+	people.forEach((p, i) => {
+		const key = soKey(p.so);
+		if (key) byKey.set(key, [...(byKey.get(key) ?? []), i]);
+	});
+	const dups = [...byKey.values()].filter((idx) => idx.length > 1);
+	if (!dups.length) return;
+	const desc = dups
+		.slice(0, 5)
+		.map(
+			(idx) =>
+				`số ${people[idx[0]].so}: ${idx
+					.map((i) => `dòng ${rows[i]?.row ?? i + 1} (${people[i].full_name})`)
+					.join(', ')}`,
+		)
+		.join('; ');
+	throw httpError(
+		400,
+		`File có ${dups.length} số giấy bị trùng — ${desc}${dups.length > 5 ? '; …' : ''}. Sửa file rồi xuất lại.`,
+	);
 };
 
 // Tên file trong ZIP: "0261 - Ngô Vi Tiến.pdf" (bỏ ký tự cấm trên Windows)
@@ -618,5 +719,5 @@ module.exports = {
 	peopleFromParticipants,
 	peopleFromExcel,
 	streamZip,
-	_test: { fmtDob, fileNameOf, eraseRects },
+	_test: { fmtDob, fileNameOf, eraseRects, assertUniqueSo },
 };

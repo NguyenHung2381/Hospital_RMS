@@ -189,13 +189,21 @@ Truy vấn đi qua adapter `config/db.js` (`db.pg.js`); tham số đặt tên `@
 
 Quy mô ~1.900 tài khoản: sau 5–10 năm bảng lớn nhất cỡ vài triệu dòng, 1 máy PostgreSQL xử lý tốt nếu index đúng và dọn dữ liệu cũ đúng hạn. Đã có: index cho khoá ngoại quan trọng, GIN `pg_trgm` cho cột tìm kiếm, partial index (`baseline/03_toi_uu.sql`), `security_events` partition theo tháng, các job dọn dữ liệu (bảng dưới). Bảng không xoá: `staff_attendance`, `exam_answers`, `survey_answers`, `attendance`, lịch sử/kiểm toán. Activity log ghi ra **file**, không vào DB.
 
+**Theo dõi định kỳ** — `npm run db:health` (`scripts/db-health.js`, chỉ đọc, chạy được bằng `rms_app`; Docker: `docker exec <container backend> npm run db:health`):
+
+- Phần 1, lỗi schema (thoát mã 1 nếu có): khoá ngoại thiếu index, index trùng (tiền tố của index khác), index hỏng, bảng không khoá chính. `test:pg` (`test-integration-pg/schemaHealth.test.js`) kiểm cùng các mục này trên schema CI dựng từ baseline + migration, nên **thêm khoá ngoại mới phải kèm index** — hoặc ghi lý do không cần vào `UNINDEXED_FK_OK` trong `scripts/lib/dbHealth.js` (bảng con nhỏ, dòng cha không xoá cứng...). Partial index `WHERE <cột> IS NOT NULL` được tính là index cho khoá ngoại.
+- Phần 2, số liệu: bảng lớn nhất (gộp partition), index phình > 4 lần heap (`REINDEX TABLE CONCURRENTLY`), index chưa dùng từ lần reset thống kê, partition `security_events` (partition DEFAULT có dòng = job tạo partition ngừng chạy), tỉ lệ trúng cache (production ≥ 99%), 15 truy vấn tốn thời gian nhất (`pg_stat_statements`).
+- Hằng tháng trên production: chạy lệnh, xem truy vấn chậm nhất và index `idx_scan = 0` (đã chạy ≥ 1 tháng mới bỏ). Số liệu trên DB dev chỉ để tham khảo.
+
+Bảng chủ yếu chèn thêm (`notifications`, `staff_attendance`, `attendance_punches`, `exam_answers`, `survey_answers`, `attendance`) đặt `autovacuum_vacuum_insert_scale_factor` 2–5% (migration `2027-02-04_…`) để visibility map luôn mới, index-only scan không phải đọc lại heap.
+
 Việc còn lại, làm khi số liệu thật cho thấy cần:
 
-- [ ] Tách `notifications` thành `notification_messages` (1 dòng/lượt gửi) + `notification_recipients` (1 dòng nhỏ/người nhận, partial index `WHERE NOT is_read`). Hiện mỗi người nhận 1 dòng chép nguyên tiêu đề + nội dung — gửi cả viện ≈ 1.900 dòng.
+- [ ] `notifications` vẫn chép tiêu đề + nội dung vào từng dòng người nhận (gửi cả viện ≈ 1.900 bản). Nội dung đã có ở `notification_batches` (1 dòng/lượt, từ `2027-01-19_…`), nên làm 2 bản phát hành: (1) `getForUser` đọc `title`/`message` qua `JOIN notification_batches`, vẫn ghi cột cũ; (2) bản sau: `DROP NOT NULL` + thôi ghi `title`/`message` ở `insertNotifications`, rồi `DROP COLUMN` (cần `-- ci:cho-phep-pha-huy`).
 - [ ] Phân trang keyset (`WHERE (created_at, id) < ($1, $2) ORDER BY created_at DESC, id DESC`) cho danh sách dài chỉ ghi thêm (thông báo, lịch sử chấm công); bỏ `COUNT(*)` toàn bảng ở trang thông báo.
 - [ ] `BRIN (work_date)` cho `staff_attendance` nếu báo cáo theo năm chậm; partition theo năm khi vượt ~10 triệu dòng.
 - [ ] Báo cáo nhiều năm chậm: bảng tổng hợp / materialized view làm mới bằng job đêm.
-- [ ] Hằng tháng rà `pg_stat_statements` (truy vấn chậm nhất) và `pg_stat_user_indexes` (`idx_scan = 0` sau 1 tháng là ứng viên bỏ). Tìm không dấu ("nguyen" khớp "Nguyễn") cần `unaccent` — chưa bật.
+- [ ] Tìm không dấu ("nguyen" khớp "Nguyễn") cần `unaccent` — chưa bật.
 
 ---
 

@@ -24,7 +24,7 @@ const TOPICS = [
 
 let memberInserts = 0;
 let failAtMember = 0; // 0 = không lỗi
-const log = fakeDb.install(async (text) => {
+const log = fakeDb.install(async (text, inputs) => {
 	if (/FROM research_rounds WHERE id = @id/.test(text)) return [{ id: 'DOT20261' }];
 	if (/FROM users u\s+LEFT JOIN departments/.test(text)) return USERS;
 	if (/FROM external_reviewers/.test(text)) return [];
@@ -33,7 +33,11 @@ const log = fakeDb.install(async (text) => {
 		throw new Error('DB rớt');
 	if (/SELECT @new_id AS id/.test(text)) return [{ id: 'X' }];
 	if (/FROM councils c\s+LEFT JOIN research_rounds/.test(text)) return [{ id: 'X' }];
-	if (/^\s*UPDATE topics SET council_id/.test(text)) return [{}];
+	// Gán đề tài: mọi đề tài trong lô còn trống ⇒ số dòng cập nhật = số mã đề tài
+	if (/^\s*UPDATE topics SET council_id/.test(text))
+		return Object.keys(inputs)
+			.filter((k) => /^id\d+$/.test(k))
+			.map(() => ({}));
 	return [];
 });
 require('../../src/modules/access/roleCodes').inputRoleId = async (req, name) =>

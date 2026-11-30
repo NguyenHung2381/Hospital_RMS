@@ -166,10 +166,12 @@ const readDownloadToken = (token) => {
 	}
 };
 
+// files_failed: giấy tờ chưa gắn được (đơn vẫn đã lưu) — nộp lại qua Tra cứu đơn; không lộ chi tiết lỗi
 const ackFor = (reg) => ({
 	submitted: true,
 	registration_code: reg.registration_code,
 	download_token: signDownloadToken(reg.enrollment_id, reg.registration_code),
+	files_failed: (reg.files_failed ?? []).map((f) => ({ kind: f.kind, label: f.label })),
 });
 
 // Honeypot: giá trị giả nhưng đúng định dạng thật; không ghi gì vào CSDL.
@@ -239,13 +241,13 @@ const enrollTrainee = async (ctx, traineeId) => {
 		null,
 	);
 	await formCustomValueService.save('course_registration', enrollment.id, custom);
-	// Bước CUỐI: lỗi 409 ở các bước trên vẫn chuyển sang queueUnverified với file chưa bị chuyển đi
-	await registrationFileService.attachAll(
+	// Bước CUỐI: lỗi 409 ở trên vẫn sang queueUnverified với file chưa bị chuyển đi; giấy tờ lỗi thì không (attachEach)
+	const { failed } = await registrationFileService.attachEach(
 		{ enrollment_id: enrollment.id, source: 'external', trainee_id: traineeId },
 		byKind,
 		null,
 	);
-	return { ...reg, verified_email: ctx.verifiedEmail };
+	return { ...reg, verified_email: ctx.verifiedEmail, files_failed: failed };
 };
 
 // Không chứng minh được là chủ hồ sơ đã có (CCCD trùng nhưng sai ngày sinh / sai họ tên /
@@ -369,13 +371,13 @@ const registerInternal = async (data, byKind, custom, { otpRequired, emailProof,
 		null,
 	);
 	await formCustomValueService.save('course_registration', enrollment.id, custom);
-	// Đơn đã ký + tờ trình đã duyệt — gắn sau cùng, vào đúng lượt ghi danh này
-	await registrationFileService.attachAll(
+	// Đơn đã ký + tờ trình đã duyệt — gắn sau cùng; giấy tờ lỗi không làm hỏng cả lượt (attachEach)
+	const { failed } = await registrationFileService.attachEach(
 		{ enrollment_id: enrollment.id, source: 'internal', trainee_id: enrollment.trainee_id ?? null },
 		byKind,
 		null,
 	);
-	return { ...reg, verified_email: verifiedEmail };
+	return { ...reg, verified_email: verifiedEmail, files_failed: failed };
 };
 
 // Khóa học phải tồn tại, mở đăng ký công khai và đang trong thời gian đăng ký

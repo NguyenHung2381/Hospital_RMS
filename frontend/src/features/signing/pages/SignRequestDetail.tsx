@@ -300,7 +300,7 @@ export default function SignRequestDetail() {
 							{!me?.account?.has_cert && (
 								<p className={styles.warn}>
 									Bạn chưa có chứng thư số sẵn sàng.{' '}
-									<Link to={isAdmin ? '/admin/profile#chu-ky-so' : '/user/profile#chu-ky-so'}>Khai báo ở Hồ sơ cá nhân</Link>.
+									<Link to={isAdmin ? '/admin/profile?tab=chu-ky-so' : '/user/profile?tab=chu-ky-so'}>Khai báo ở Hồ sơ cá nhân</Link>.
 								</p>
 							)}
 							<button

@@ -1,6 +1,6 @@
 // Gán đề tài vào hội đồng và ghế thay thế (councilAssignmentService) với CSDL giả:
-// chỉ gán đề tài cùng đợt, xoá ghế thay thế của hội đồng cũ, mọi câu ghi chạy
-// trong transaction có người thao tác, đề tài không thuộc hội đồng ⇒ 404.
+// chỉ gán đề tài cùng đợt và chưa có hội đồng (đã có ⇒ 409, không gán đè), mọi câu
+// ghi chạy trong transaction có người thao tác, đề tài không thuộc hội đồng ⇒ 404/409.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { install } = require('../auth/fakeDb');
@@ -34,29 +34,69 @@ test('assignTopics: danh sách rỗng ⇒ không truy vấn gì', async () => {
 	assert.equal(log.length, 0);
 });
 
-test('assignTopics: xoá ghế thay thế của hội đồng cũ trước, chỉ chuyển đề tài cùng đợt, mã đề tài qua tham số', async () => {
+test('assignTopics: chỉ nhận đề tài cùng đợt và chưa có hội đồng, đề tài mới vào thì xoá buổi cũ, mã đề tài qua tham số', async () => {
 	reset({ 'UPDATE topics SET council_id = @council_id': [{}, {}] });
-	const r = await svc.assignTopics('HD1', ['DT1', "DT2'; DROP TABLE topics; --"], 'ADMIN');
-	assert.deepEqual(r, { assigned: 2 });
+	const r = await svc.assignTopics('HD1', ['DT1', "DT2'; DROP TABLE topics; --", 'DT1'], 'ADMIN');
+	assert.deepEqual(r, { assigned: 2 }, 'mã trùng chỉ tính một lần');
 	const iActor = actorFirst();
 	const t = texts();
-	const iDel = t.findIndex((x) => x.includes('DELETE FROM council_seat_substitutes'));
 	const iUpd = t.findIndex((x) => x.includes('UPDATE topics SET council_id'));
-	assert.ok(iActor < iDel && iDel < iUpd && iUpd < t.indexOf('COMMIT'));
-	assert.match(t[iDel], /council_id <> @council_id/, 'chỉ xoá ghế thay của hội đồng KHÁC');
+	assert.ok(iActor < iUpd && iUpd < t.indexOf('COMMIT'));
 	assert.match(t[iUpd], /round_id = \(SELECT round_id FROM councils WHERE id = @council_id\)/);
+	assert.match(t[iUpd], /council_id IS NULL OR council_id = @council_id/, 'không gán đè');
+	assert.match(t[iUpd], /session = CASE WHEN council_id IS NULL THEN NULL ELSE session END/);
+	assert.ok(
+		!t.some((x) => x.includes('DELETE FROM council_seat_substitutes')),
+		'không còn chuyển đề tài ⇒ không xoá ghế thay của ai',
+	);
 	assert.ok(!t[iUpd].includes('DROP TABLE'));
 	assert.equal(log[iUpd].inputs.id1, "DT2'; DROP TABLE topics; --");
+	assert.equal(log[iUpd].inputs.id2, undefined);
 });
 
-test('unassignTopic: chỉ xoá ghế thay thế khi đề tài thực sự rời hội đồng', async () => {
-	reset();
-	await svc.unassignTopic('HD1', 'DT1', 'A');
-	assert.ok(!texts().some((x) => x.includes('DELETE FROM council_seat_substitutes')));
+test('assignTopics: có đề tài đã ở hội đồng khác (danh sách chọn đã cũ) ⇒ 409 nêu hội đồng đang giữ, rollback cả lô', async () => {
+	reset({
+		'UPDATE topics SET council_id = @council_id': [{}],
+		'AS council_name': [{ title: 'Đề tài X', council_name: 'Hội đồng A' }],
+	});
+	await assert.rejects(svc.assignTopics('HD2', ['DT1', 'DT2'], 'B'), (err) => {
+		assert.equal(err.statusCode, 409);
+		assert.match(err.message, /“Đề tài X” \(đang ở Hội đồng A\)/);
+		assert.match(err.message, /Chưa gán đề tài nào/);
+		return true;
+	});
+	assert.ok(texts().includes('ROLLBACK'));
+	assert.ok(!texts().includes('COMMIT'));
 
+	// Đề tài không còn cùng đợt (không thuộc hội đồng nào khác) — vẫn báo, không im lặng
+	reset({ 'UPDATE topics SET council_id = @council_id': [{}] });
+	await assert.rejects(svc.assignTopics('HD2', ['DT1', 'DT2'], 'B'), {
+		statusCode: 409,
+		message: /1 đề tài không còn thuộc đợt/,
+	});
+});
+
+test('assignTopics trong transaction người gọi: xung đột ném lỗi cho người gọi rollback', async () => {
+	reset({ 'UPDATE topics SET council_id = @council_id': [] });
+	const tx = new (require('../../src/config/db').sql.Transaction)();
+	await assert.rejects(svc.assignTopics('HD1', ['DT1'], 'A', { tx }), { statusCode: 409 });
+});
+
+test('unassignTopic: đề tài không còn ở hội đồng này ⇒ 409, không xoá ghế thay', async () => {
+	reset();
+	await assert.rejects(svc.unassignTopic('HD1', 'DT1', 'A'), {
+		statusCode: 409,
+		message: /không còn thuộc hội đồng này/,
+	});
+	assert.ok(!texts().some((x) => x.includes('DELETE FROM council_seat_substitutes')));
+});
+
+test('unassignTopic: bỏ gán xoá cả buổi bảo vệ và ghế thay thế', async () => {
 	reset({ 'SET council_id = NULL': [{}] });
 	await svc.unassignTopic('HD1', 'DT1', 'A');
 	actorFirst();
+	const upd = texts().find((x) => x.includes('SET council_id = NULL'));
+	assert.match(upd, /session = NULL/);
 	assert.ok(texts().some((x) => x.includes('DELETE FROM council_seat_substitutes')));
 });
 

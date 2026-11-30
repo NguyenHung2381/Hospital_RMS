@@ -14,7 +14,7 @@ const log = install(async (text, inputs) => {
 	if (/WHERE s.public_token = @token/.test(text)) return inputs.token === 'tok' ? [SEMINAR] : [];
 	if (/FROM users u/.test(text))
 		return inputs.sn === 1234 ? [{ id: 'U1', full_name: 'Lê Văn Cường', staff_number: 1234 }] : [];
-	if (/WHERE seminar_id = @sid AND user_id = @uid AND source = 'internal'/.test(text))
+	if (/WHERE seminar_id = @sid AND user_id = @uid/.test(text))
 		return inputs.sid === 'HN1' && inputs.uid === 'U1' ? staffTickets : [];
 	if (/WHERE seminar_id = @sid AND ticket_code IS NOT NULL AND CAST\(dob/.test(text))
 		return inputs.sid === 'HN1' && inputs.dob === '1990-05-17' ? people : [];
@@ -76,7 +76,7 @@ test('ngoại viện: chỉ khớp đăng ký ngoại viện — trùng tên + n
 });
 
 test('nội viện: họ tên + mã NV khớp hồ sơ → vé của nhân viên đó', async () => {
-	staffTickets = [{ ticket_code: 'd'.repeat(32) }];
+	staffTickets = [{ ticket_code: 'd'.repeat(32), source: 'internal' }];
 	assert.deepEqual(await lookupTicket('tok', internal('le van cuong', '1234')), {
 		ticket_code: 'd'.repeat(32),
 	});
@@ -92,6 +92,14 @@ test('nội viện: sai họ tên / mã NV → 404; khớp nhưng chưa đăng k
 	await assert.rejects(lookupTicket('tok', internal('Lê Văn Cường', '1234')), {
 		statusCode: 404,
 		message: /chưa đăng ký/,
+	});
+});
+
+test('nội viện: ban tổ chức đã thêm (không vé) → báo đã có trong danh sách, không bảo đăng ký', async () => {
+	staffTickets = [{ ticket_code: null, source: 'internal' }];
+	await assert.rejects(lookupTicket('tok', internal('Lê Văn Cường', '1234')), {
+		statusCode: 404,
+		message: /ban tổ chức thêm, không cần đăng ký/,
 	});
 });
 

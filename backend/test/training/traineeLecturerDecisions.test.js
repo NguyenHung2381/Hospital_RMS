@@ -10,6 +10,8 @@ const { install } = require('../auth/fakeDb');
 const state = { failUsage: false, used: false };
 const log = install(async (text, inputs) => {
 	if (/INSERT INTO trainees/.test(text)) return [{ id: inputs.new_id }];
+	// fakeDb: rowsAffected = số dòng trả về ⇒ 1 dòng = UPDATE trúng học viên
+	if (/UPDATE trainees SET/.test(text)) return inputs.id === 'NONE' ? [] : [{}];
 	if (/FROM trainees t/.test(text) && /WHERE t\.id = @id/.test(text))
 		return [{ id: inputs.id, full_name: 'Học viên A', national_id: '012345678901' }];
 	if (/FROM lecturer_assignments WHERE lecturer_id/.test(text)) {
@@ -75,14 +77,18 @@ test('D2 + D3: controller học viên — truyền người xem cho create / upd
 	const realUpdate = traineeService.update;
 	const realCreate = traineeService.create;
 	const seen = [];
-	traineeService.update = async (id, body, actorId, opts) => (
-		seen.push(['update', actorId, opts]),
-		id === 'NONE' ? null : { id, full_name: 'A' }
-	);
-	traineeService.create = async (body, actorId, opts) => (
-		seen.push(['create', actorId, opts]),
-		{ id: 'HVNEW' }
-	);
+	// Như service thật: onWrite (lưu trường tùy chỉnh) chỉ chạy khi bản ghi có thật
+	traineeService.update = async (id, body, actorId, opts) => {
+		seen.push(['update', actorId, opts.actor]);
+		if (id === 'NONE') return null;
+		await opts.onWrite('TX', id);
+		return { id, full_name: 'A' };
+	};
+	traineeService.create = async (body, actorId, opts) => {
+		seen.push(['create', actorId, opts.actor]);
+		await opts.onWrite('TX', 'HVNEW');
+		return { id: 'HVNEW' };
+	};
 	// Nạp lại controller để nó lấy service đã thay (createCustomFormCrud giữ tham chiếu module)
 	delete require.cache[require.resolve('../../src/modules/training/trainees/traineeController')];
 	const ctrl = require('../../src/modules/training/trainees/traineeController');
@@ -105,14 +111,25 @@ test('D2 + D3: controller học viên — truyền người xem cho create / upd
 		const c = await run(ctrl.createOne, { user: PLAIN, body: { full_name: 'C' } });
 		assert.equal(c.statusCode, 201);
 		assert.deepEqual(seen, [
-			['update', 'U1', { actor: SENSITIVE }],
-			['update', 'U1', { actor: SENSITIVE }],
-			['create', 'U2', { actor: PLAIN }],
+			['update', 'U1', SENSITIVE],
+			['update', 'U1', SENSITIVE],
+			['create', 'U2', PLAIN],
 		]);
 	} finally {
 		traineeService.update = realUpdate;
 		traineeService.create = realCreate;
 	}
+});
+
+test('update học viên: mã không có ⇒ null, không gọi onWrite; có ⇒ onWrite cùng transaction', async () => {
+	let called = 0;
+	const onWrite = async () => {
+		called += 1;
+	};
+	assert.equal(await traineeService.update('NONE', { full_name: 'A' }, 'U1', { onWrite }), null);
+	assert.equal(called, 0);
+	await traineeService.update('HV1', { full_name: 'A' }, 'U1', { onWrite });
+	assert.equal(called, 1);
 });
 
 test('D4: lỗi DB khi kiểm "đã được dùng" ⇒ ném ra, không DELETE cứng, không xóa custom', async () => {

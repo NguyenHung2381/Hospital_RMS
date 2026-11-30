@@ -7,10 +7,12 @@ const assert = require('node:assert/strict');
 const db = require('../../src/config/db');
 const { install } = require('../auth/fakeDb');
 
-const state = { fail: null, tx: 0, seq: 0 };
+const state = { fail: null, missing: false, tx: 0, seq: 0 };
 const log = install(async (text) => {
 	log.at(-1).tx = state.tx;
 	if (state.fail && state.fail.re.test(text)) throw state.fail.err;
+	// fakeDb: rowsAffected = số dòng trả về ⇒ 1 dòng = UPDATE trúng chương trình
+	if (/UPDATE training_programs SET/.test(text)) return state.missing ? [] : [{}];
 	return [];
 });
 // Đánh số từng transaction (thay TRƯỚC khi nạp service — chúng destructure withTransaction;
@@ -32,10 +34,11 @@ require('../../src/modules/events/eventService').broadcast = (...a) => broadcast
 const programService = require('../../src/modules/training/programs/trainingProgramService');
 const lessonService = require('../../src/modules/training/programs/programLessonService');
 
-const reset = (fail = null) => {
+const reset = (fail = null, missing = false) => {
 	log.length = 0;
 	broadcasts.length = 0;
 	state.fail = fail;
+	state.missing = missing;
 };
 const find = (re) => log.filter((l) => re.test(l.text));
 const inTx = (tx, text) => log.filter((l) => l.tx === tx && l.text === text).length;
@@ -160,5 +163,33 @@ test('setLessonPrograms: INSERT lỗi ⇒ ROLLBACK cả câu DELETE, không dọ
 	assert.equal(inTx(del.tx, 'ROLLBACK'), 1);
 	assert.equal(inTx(del.tx, 'COMMIT'), 0);
 	assert.equal(find(/program_lesson_lecturers/).length, 0);
+	assert.equal(broadcasts.length, 0);
+});
+
+test('update chương trình chỉ có trường tùy chỉnh: vẫn UPDATE (updated_at) rồi onWrite cùng transaction; không có ⇒ null', async () => {
+	reset();
+	const seen = [];
+	await programService.update('CT1', {}, 'U1', {
+		onWrite: async (tx, id) => {
+			seen.push(id);
+			await tx.request().query('UPSERT custom');
+		},
+	});
+	const [upd] = find(/UPDATE training_programs SET/);
+	assert.ok(upd.tx > 0);
+	assert.deepEqual(seen, ['CT1']);
+	assert.equal(find(/^UPSERT custom$/)[0].tx, upd.tx);
+	assert.equal(inTx(upd.tx, 'COMMIT'), 1);
+
+	reset(null, true);
+	let called = false;
+	const out = await programService.update('CT404', { trainee_type_ids: ['T1'] }, 'U1', {
+		onWrite: async () => {
+			called = true;
+		},
+	});
+	assert.equal(out, null);
+	assert.equal(called, false);
+	assert.equal(find(TYPES_SQL).length, 0);
 	assert.equal(broadcasts.length, 0);
 });

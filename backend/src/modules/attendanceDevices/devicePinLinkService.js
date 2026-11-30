@@ -492,5 +492,7 @@ module.exports = {
 	unlinkPin,
 	searchTrainees,
 	parseFingers,
+	getDevice,
 	PIN_LINK_ENTITY,
+	REMATCH_LIMIT,
 };

@@ -683,6 +683,13 @@
 	font-size: var(--font-size-2xs);
 	color: var(--color-gray-400);
 }
+/* Mục đã tạo đề tài nhưng còn phần chưa lưu (thành viên / tệp) */
+.pendingError {
+	margin-top: 2px;
+	font-size: var(--font-size-2xs);
+	color: var(--tone-red-fg);
+	white-space: normal;
+}
 
 .pendingFooter {
 	padding: var(--space-4) var(--space-6);

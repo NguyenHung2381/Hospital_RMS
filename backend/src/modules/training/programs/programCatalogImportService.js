@@ -9,13 +9,14 @@
  * program_lessons.code) nên nhập lại nhiều lần an toàn. Ô trống trong file
  * không xóa dữ liệu đang có. dry_run trả bản xem trước, không ghi DB.
  */
-const { getPool } = require('../../../config/db');
+const { getPool, withActorTransaction } = require('../../../config/db');
 const { norm } = require('../../../utils/vietnameseText');
 const { loadWorkbook, findHeader, cellText } = require('../../../utils/excelImport');
 const { parseDuration, formatDuration, toDays } = require('../../../utils/trainingDuration');
 const { createDepartmentMatcher } = require('../../../utils/departmentMatch');
 const { parseTraineeTypes } = require('../../../utils/traineeTypeMatch');
 const { badRequest } = require('../../../utils/httpError');
+const { broadcast } = require('../../events/eventService');
 const programService = require('./trainingProgramService');
 
 const PROGRAM_MATCHERS = [
@@ -127,11 +128,36 @@ const loadLookups = async () => {
 		pool.request().query('SELECT id, code FROM training_programs WHERE code IS NOT NULL'),
 		pool
 			.request()
-			.query("SELECT id, code FROM program_lessons WHERE code <> '' ORDER BY created_at"),
-		pool.request().query('SELECT id, lesson_id, program_id FROM lesson_programs'),
+			.query(
+				"SELECT id, code, title, lesson_kind FROM program_lessons WHERE code <> '' ORDER BY created_at",
+			),
+		pool.request().query('SELECT id, lesson_id, program_id, display_order FROM lesson_programs'),
 	]);
+	// Mã → bài (loại, tên, các chương trình đang dùng): mã vòng trong file có thể trùng mã một bài
+	// LÝ THUYẾT dùng chung ở chương trình khác — không được âm thầm ghi đè bài đó thành vòng.
+	const programCode = new Map(progs.recordset.map((p) => [p.id, p.code]));
+	const programsOf = new Map();
+	for (const l of links.recordset) {
+		const list = programsOf.get(l.lesson_id) ?? [];
+		list.push(programCode.get(l.program_id) ?? l.program_id);
+		programsOf.set(l.lesson_id, list);
+	}
+	// Thứ tự lớn nhất đang có của từng chương trình: vòng mới gắn nối tiếp sau đó
+	const maxOrderByProgram = new Map();
+	for (const l of links.recordset) {
+		const cur = maxOrderByProgram.get(l.program_id);
+		if (cur === undefined || l.display_order > cur)
+			maxOrderByProgram.set(l.program_id, l.display_order ?? 0);
+	}
 	const lessonByCode = new Map();
-	for (const l of lessons.recordset) if (!lessonByCode.has(l.code)) lessonByCode.set(l.code, l.id);
+	for (const l of lessons.recordset)
+		if (!lessonByCode.has(l.code))
+			lessonByCode.set(l.code, {
+				id: l.id,
+				title: l.title,
+				kind: l.lesson_kind,
+				programs: programsOf.get(l.id) ?? [],
+			});
 	return {
 		matchDept: createDepartmentMatcher(depts.recordset),
 		typeIds: new Set(types.recordset.map((t) => t.id)),
@@ -139,6 +165,7 @@ const loadLookups = async () => {
 		programByCode: new Map(progs.recordset.map((p) => [p.code, p.id])),
 		lessonByCode,
 		linkByPair: new Map(links.recordset.map((l) => [`${l.program_id}|${l.lesson_id}`, l.id])),
+		maxOrderByProgram,
 	};
 };
 
@@ -148,6 +175,76 @@ const matchDeptOrWarn = (raw, lookups, warn) => {
 	if (hit?.ambiguous) warn(`"${raw}" khớp nhiều khoa (${hit.ambiguous.join(', ')}) — chưa gán.`);
 	else warn(`Không khớp khoa "${raw}" trong danh mục khoa/phòng.`);
 	return null;
+};
+
+// Thêm 1 khoa (ô trong ngoặc ở tên vòng hoặc dòng khoa bên dưới) vào vòng; không nhận diện
+// được thì ghi lại vào departments_unresolved — vòng đó sẽ không bị thay danh sách khoa.
+const addLessonDept = (lesson, raw, lookups, warn) => {
+	const hit = matchDeptOrWarn(raw, lookups, warn);
+	if (!hit) lesson.departments_unresolved.push(raw);
+	else if (!lesson.departments.some((d) => d.id === hit.id)) lesson.departments.push(hit);
+};
+
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// Khác nhau giữa 2 dòng cùng mã vòng (tên / thời lượng / khoa / chia thời gian) — rỗng = giống hệt.
+const lessonDiffs = (a, b) => {
+	const depts = (l) => l.departments.map((d) => d.id).sort();
+	const unresolved = (l) => l.departments_unresolved.map(norm).sort();
+	const diffs = [];
+	if (a.title !== b.title) diffs.push('tên');
+	if (
+		a.duration_value !== b.duration_value ||
+		a.duration_unit !== b.duration_unit ||
+		a.duration !== b.duration
+	)
+		diffs.push('thời lượng');
+	if (!sameList(depts(a), depts(b)) || !sameList(unresolved(a), unresolved(b))) diffs.push('khoa');
+	return diffs;
+};
+
+// Mã vòng lặp lại trong file (vd. 2 chương trình mới cùng dùng TH_BS_HSCC). Lúc xem trước mã
+// chưa có trong hệ thống nên các dòng đều "mới" — không xử lý ở đây thì lúc ghi dòng đầu tạo
+// vòng, dòng sau tìm thấy vòng vừa tạo và ghi đè lên.
+//   - Khác dữ liệu ⇒ không biết dòng nào đúng: bỏ qua mọi dòng của mã đó.
+//   - Giống hệt ⇒ 1 vòng dùng chung cho các chương trình (dòng sau đánh dấu `shared`: lúc ghi
+//     chỉ gắn vào chương trình, không ghi lại vòng); lặp trong cùng chương trình thì bỏ dòng sau.
+const resolveDuplicateCodes = (lessonItems, warnings) => {
+	const byCode = new Map();
+	for (const l of lessonItems) {
+		const list = byCode.get(l.code) ?? [];
+		list.push(l);
+		byCode.set(l.code, list);
+	}
+	for (const [code, list] of byCode) {
+		if (list.length < 2) continue;
+		const [first, ...rest] = list;
+		const rows = list.map((l) => l.row).join(', ');
+		const diffs = [...new Set(rest.flatMap((l) => lessonDiffs(first, l)))];
+		if (diffs.length) {
+			for (const l of list) l.status = 'skipped';
+			warnings.push(
+				`Mã vòng "${code}" lặp lại ở các dòng ${rows} nhưng khác ${diffs.join(' / ')} — bỏ qua cả ${list.length} dòng; mỗi mã chỉ được ứng với 1 vòng, sửa mã hoặc nội dung trong file rồi nhập lại.`,
+			);
+			continue;
+		}
+		const programs = [first.program_code];
+		for (const l of rest) {
+			if (programs.includes(l.program_code)) {
+				l.status = 'skipped';
+				warnings.push(
+					`Vòng "${code}" lặp lại trong chương trình ${l.program_code} (dòng ${l.row}) — bỏ qua dòng này.`,
+				);
+				continue;
+			}
+			programs.push(l.program_code);
+			l.shared = true;
+		}
+		if (programs.length > 1)
+			warnings.push(
+				`Vòng "${code}" (dòng ${rows}) dùng chung cho các chương trình ${programs.join(', ')} — chỉ tạo / cập nhật 1 vòng; sửa tên / thời lượng / khoa sẽ áp dụng cho cả các chương trình đó.`,
+			);
+	}
 };
 
 const durationOf = (raw, warn) => {
@@ -234,21 +331,34 @@ const buildPreview = ({ programs, lines }, lookups) => {
 			// "Thực hành vòng chuyên khoa lẻ (RHM, TMH, Mắt…)": khoa liệt kê trong ngoặc,
 			// học viên chia thời gian vòng cho nhiều khoa.
 			const inParens = line.title.match(/\(([^)]+)\)/)?.[1];
-			const departments = [];
-			for (const raw of inParens ? inParens.split(/[,;]/) : []) {
-				const hit = matchDeptOrWarn(raw.trim(), lookups, warn);
-				if (hit && !departments.some((d) => d.id === hit.id)) departments.push(hit);
+			const existing = lookups.lessonByCode.get(line.code);
+			const usedBy = (existing?.programs ?? []).join(', ') || 'chưa gắn chương trình nào';
+			if (existing && existing.kind !== 'rotation') {
+				warn(
+					`Mã vòng "${line.code}" trùng bài lý thuyết "${existing.title}" (đang dùng ở: ${usedBy}) — không ghi đè bài đó; đổi mã vòng trong file.`,
+				);
+				lesson = null;
+				continue;
 			}
+			const others = (existing?.programs ?? []).filter((c) => c !== program);
+			if (others.length)
+				warn(
+					`Vòng "${line.code}" dùng chung với chương trình ${others.join(', ')} — sửa tên / thời lượng / khoa sẽ áp dụng cho cả các chương trình đó.`,
+				);
 			lesson = {
 				row: line.r,
 				program_code: program,
-				status: lookups.lessonByCode.has(line.code) ? 'update' : 'new',
+				status: existing ? 'update' : 'new',
 				code: line.code,
 				title: line.title,
 				allow_split: !!inParens,
-				departments,
+				departments: [],
+				// Khoa ghi trong file nhưng không nhận diện được (gõ sai / mơ hồ)
+				departments_unresolved: [],
 				...durationOf(line.duration_raw, warn),
 			};
+			for (const raw of inParens ? inParens.split(/[,;]/) : [])
+				addLessonDept(lesson, raw.trim(), lookups, warn);
 			lessonItems.push(lesson);
 			continue;
 		}
@@ -256,8 +366,20 @@ const buildPreview = ({ programs, lines }, lookups) => {
 			warn(`"${line.title}" không thuộc vòng nào — bỏ qua.`);
 			continue;
 		}
-		const hit = matchDeptOrWarn(line.title, lookups, warn);
-		if (hit && !lesson.departments.some((d) => d.id === hit.id)) lesson.departments.push(hit);
+		addLessonDept(lesson, line.title, lookups, warn);
+	}
+
+	resolveDuplicateCodes(lessonItems, warnings);
+	// Gửi danh sách thiếu khoa gõ sai thì lúc lưu sẽ gỡ mất khoa đang gắn đúng (lưu khoa = thay
+	// toàn bộ danh sách) — nên giữ nguyên khoa của vòng đó.
+	for (const l of lessonItems) {
+		if (l.status === 'skipped' || l.shared || !l.departments_unresolved.length) continue;
+		const names = l.departments_unresolved.map((x) => `"${x}"`).join(', ');
+		warnings.push(
+			l.status === 'update'
+				? `Vòng ${l.code}: không nhận diện được khoa ${names} — giữ nguyên danh sách khoa hiện có của vòng; sửa tên khoa trong file rồi nhập lại để cập nhật khoa.`
+				: `Vòng ${l.code}: không nhận diện được khoa ${names} — vòng mới chưa được gán khoa nào; sửa tên khoa trong file rồi nhập lại để gán khoa.`,
+		);
 	}
 
 	// Tổng thời lượng các vòng phải bằng thời lượng chương trình (BS_1: 3+1+2+2+2+2 = 12
@@ -312,6 +434,7 @@ const markCreateOnlySkips = (preview, lookups) => {
 		);
 	}
 	for (const l of preview.lessonItems) {
+		if (l.status === 'skipped') continue;
 		if (l.status === 'update') {
 			l.status = 'skipped';
 			preview.warnings.push(
@@ -326,6 +449,53 @@ const markCreateOnlySkips = (preview, lookups) => {
 	}
 };
 
+// Ghi các vòng của 1 chương trình trên transaction `tx` của chương trình đó (tạo / sửa vòng +
+// gắn vào chương trình) — một vòng lỗi thì cả chương trình quay lui, không để lại chương trình
+// lưu dở mà người chỉ có quyền tạo không bổ sung tiếp được.
+const writeLessons = async (tx, programId, items, ctx) => {
+	const { lookups, actorId, counts, written } = ctx;
+	for (const l of items) {
+		let lessonId = lookups.lessonByCode.get(l.code)?.id;
+		// Vòng dùng chung đã ghi ở chương trình trước trong lượt nhập này ⇒ chỉ gắn thêm
+		if (!written.has(l.code)) {
+			const data = {
+				...pickFilled(l, ['code', 'title', 'duration_value', 'duration_unit']),
+				lesson_kind: 'rotation',
+				// Tên không có ngoặc chỉ là "không ghi khoa trong tên" — không tắt allow_split đã đặt tay
+				...(l.allow_split || !lessonId ? { allow_split: l.allow_split } : {}),
+				// Có khoa không nhận diện được ⇒ giữ nguyên danh sách khoa (xem buildPreview)
+				...(l.departments.length && !l.departments_unresolved.length
+					? { department_ids: l.departments.map((d) => d.id) }
+					: {}),
+			};
+			if (lessonId) {
+				await programService.updateLesson(lessonId, data, actorId, tx);
+				counts.lessons_updated++;
+			} else {
+				lessonId = (await programService.createLesson(data, actorId, tx)).id;
+				lookups.lessonByCode.set(l.code, {
+					id: lessonId,
+					kind: 'rotation',
+					title: l.title,
+					programs: [],
+				});
+				counts.lessons_created++;
+			}
+			written.add(l.code);
+		}
+
+		// Vòng đã gắn giữ nguyên thứ tự (có thể đã sắp tay); vòng mới nối tiếp sau vòng cuối —
+		// file chỉ bổ sung vài vòng không làm đảo thứ tự đang hiển thị.
+		const key = `${programId}|${lessonId}`;
+		if (lookups.linkByPair.has(key)) continue;
+		const order = (lookups.maxOrderByProgram.get(programId) ?? -1) + 1;
+		const link = await programService.linkLesson(programId, lessonId, order, actorId, tx);
+		lookups.maxOrderByProgram.set(programId, order);
+		lookups.linkByPair.set(key, link.id);
+		counts.links_created++;
+	}
+};
+
 const commit = async ({ programItems, lessonItems }, lookups, actorId) => {
 	const counts = {
 		programs_created: 0,
@@ -334,53 +504,44 @@ const commit = async ({ programItems, lessonItems }, lookups, actorId) => {
 		lessons_updated: 0,
 		links_created: 0,
 	};
+	const ctx = { lookups, actorId, counts, written: new Set() };
 	const programIdByCode = new Map(lookups.programByCode);
+	const lessonsByProgram = new Map();
+	for (const l of lessonItems) {
+		if (l.status === 'skipped') continue;
+		const list = lessonsByProgram.get(l.program_code) ?? [];
+		list.push(l);
+		lessonsByProgram.set(l.program_code, list);
+	}
 
+	// Chương trình + các vòng của nó chung 1 transaction (onWrite của create / update)
 	for (const [order, p] of programItems.entries()) {
 		if (p.status === 'skipped') continue;
 		const data = pickFilled(p, PROGRAM_WRITE_FIELDS);
+		const items = lessonsByProgram.get(p.code) ?? [];
+		lessonsByProgram.delete(p.code);
 		const existingId = programIdByCode.get(p.code);
 		if (existingId) {
-			await programService.update(existingId, data, actorId);
+			const onWrite = items.length ? (tx, id) => writeLessons(tx, id, items, ctx) : undefined;
+			await programService.update(existingId, data, actorId, { onWrite });
 			counts.programs_updated++;
 		} else {
-			const created = await programService.create({ ...data, display_order: order + 1 }, actorId);
+			const created = await programService.create({ ...data, display_order: order + 1 }, actorId, {
+				onWrite: (tx, id) => writeLessons(tx, id, items, ctx),
+			});
 			programIdByCode.set(p.code, created.id);
 			counts.programs_created++;
 		}
 	}
 
-	const orderByProgram = new Map();
-	for (const l of lessonItems) {
-		if (l.status === 'skipped') continue;
-		const programId = programIdByCode.get(l.program_code);
-		if (!programId) continue;
-		const data = {
-			...pickFilled(l, ['code', 'title', 'duration_value', 'duration_unit']),
-			lesson_kind: 'rotation',
-			allow_split: l.allow_split,
-			...(l.departments.length ? { department_ids: l.departments.map((d) => d.id) } : {}),
-		};
-		let lessonId = lookups.lessonByCode.get(l.code);
-		if (lessonId) {
-			await programService.updateLesson(lessonId, data, actorId);
-			counts.lessons_updated++;
-		} else {
-			lessonId = (await programService.createLesson(data, actorId)).id;
-			lookups.lessonByCode.set(l.code, lessonId);
-			counts.lessons_created++;
-		}
-
-		const order = orderByProgram.get(programId) ?? 0;
-		orderByProgram.set(programId, order + 1);
-		const linkId = lookups.linkByPair.get(`${programId}|${lessonId}`);
-		if (linkId) await programService.updateLessonLink(linkId, { display_order: order }, actorId);
-		else {
-			const link = await programService.linkLesson(programId, lessonId, order, actorId);
-			lookups.linkByPair.set(`${programId}|${lessonId}`, link.id);
-			counts.links_created++;
-		}
+	// Vòng của chương trình đã có nhưng không nằm trong sheet chương trình: mỗi chương trình 1 transaction
+	for (const [code, items] of lessonsByProgram) {
+		const programId = programIdByCode.get(code);
+		if (programId)
+			await withActorTransaction(actorId, (tx) => writeLessons(tx, programId, items, ctx));
 	}
+	if (counts.lessons_created || counts.lessons_updated || counts.links_created)
+		broadcast('update', { entity: 'program_lesson' });
 	return counts;
 };
 
@@ -402,7 +563,9 @@ const importExcel = async ({ buffer, dry_run, canUpdate = false }, actorId) => {
 		programs_new: preview.programItems.filter((p) => p.status === 'new').length,
 		programs_skipped: preview.programItems.filter((p) => p.status === 'skipped').length,
 		lessons_total: preview.lessonItems.length,
-		lessons_new: preview.lessonItems.filter((l) => l.status === 'new').length,
+		// Vòng dùng chung giữa các chương trình trong file chỉ tạo 1 lần
+		lessons_new: new Set(preview.lessonItems.filter((l) => l.status === 'new').map((l) => l.code))
+			.size,
 		lessons_skipped: preview.lessonItems.filter((l) => l.status === 'skipped').length,
 	};
 	if (dry_run) {

@@ -16,6 +16,7 @@ const { parseDob, parseDateCell, readSheet } = require('../../../utils/excelImpo
 const { normalizeGender } = require('../../../utils/gender');
 const traineeService = require('./traineeService');
 const { httpError } = require('../../../utils/httpError');
+const logger = require('../../../config/logger');
 
 const COLUMN_MATCHERS = [
 	['stt', (h) => h === 'stt' || h === 'tt' || h === 'so tt'],
@@ -225,30 +226,52 @@ const filledFields = (p) =>
  * trong file → cùng 1 học viên. Trả idByRow (số dòng Excel → id học viên) để
  * nơi gọi gắn tiếp dữ liệu khác (vd sổ thực hành GPHN).
  */
+// Dòng lỗi không dừng cả lô: trước đây lỗi ở dòng giữa làm cả lượt "thất bại" trong khi các dòng
+// trước đã lưu — người dùng nhập lại cả file và dòng KHÔNG có CCCD (không nhận diện lại được) bị
+// tạo thêm lần nữa. Nay trả `failed` (số dòng Excel + lý do) để chỉ nhập lại đúng các dòng đó.
 const writeTrainees = async (preview, actorId) => {
 	let inserted = 0;
 	let updated = 0;
 	const idByNationalId = new Map();
 	const idByRow = new Map();
+	const failed = [];
 	for (const p of preview) {
 		const targetId = p.trainee_id ?? (p.national_id ? idByNationalId.get(p.national_id) : null);
-		if (targetId) {
-			await traineeService.update(targetId, filledFields(p), actorId);
-			idByRow.set(p.row, targetId);
-			updated += 1;
-			continue;
+		try {
+			if (targetId) {
+				await traineeService.update(targetId, filledFields(p), actorId);
+				idByRow.set(p.row, targetId);
+				updated += 1;
+				continue;
+			}
+			const created = await traineeService.create(
+				{ ...filledFields(p), is_employee: p.is_employee },
+				actorId,
+				{ fetch: false },
+			);
+			if (p.national_id) idByNationalId.set(p.national_id, created.id);
+			idByRow.set(p.row, created.id);
+			inserted += 1;
+		} catch (err) {
+			logger.warn(`[trainee_import] dòng ${p.row} lỗi — ${err?.message ?? err}`);
+			failed.push({
+				row: p.row,
+				full_name: p.full_name,
+				reason: err?.statusCode ? err.message : 'lỗi hệ thống',
+			});
 		}
-		const created = await traineeService.create(
-			{ ...filledFields(p), is_employee: p.is_employee },
-			actorId,
-			{ fetch: false },
-		);
-		if (p.national_id) idByNationalId.set(p.national_id, created.id);
-		idByRow.set(p.row, created.id);
-		inserted += 1;
 	}
-	return { inserted, updated, idByRow };
+	return { inserted, updated, idByRow, failed };
 };
+
+const failedWarnings = (failed) =>
+	failed.length
+		? [
+				`Chưa lưu được ${failed.length} dòng (đã lưu các dòng còn lại — KHÔNG nhập lại cả file, nhất là dòng không có CCCD sẽ bị tạo trùng; chỉ nhập lại các dòng này): ${failed
+					.map((f) => `dòng ${f.row} (${f.full_name}): ${f.reason}`)
+					.join('; ')}`,
+			]
+		: [];
 
 const importExcel = async ({ buffer, dry_run }, actorId) => {
 	const { rows: rawRows } = await parseWorkbook(buffer);
@@ -274,8 +297,14 @@ const importExcel = async ({ buffer, dry_run }, actorId) => {
 		return { dry_run: true, rows: preview, summary, warnings };
 	}
 
-	const { inserted, updated } = await writeTrainees(preview, actorId);
-	return { dry_run: false, inserted, updated, warnings };
+	const { inserted, updated, failed } = await writeTrainees(preview, actorId);
+	return {
+		dry_run: false,
+		inserted,
+		updated,
+		failed,
+		warnings: [...failedWarnings(failed), ...warnings],
+	};
 };
 
 module.exports = {
@@ -285,4 +314,5 @@ module.exports = {
 	buildPreview,
 	loadLookups,
 	writeTrainees,
+	failedWarnings,
 };

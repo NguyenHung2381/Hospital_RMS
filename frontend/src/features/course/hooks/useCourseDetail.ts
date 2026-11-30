@@ -507,8 +507,8 @@ export function useCourseDetail(courseId: string) {
 		async (certId: string) => {
 			setBusy(true);
 			try {
-				const r = await apiRemoveCertificate(certId);
-				if (r.cme_error) showToast('error', 'Đã xóa giấy chứng nhận nhưng chưa cập nhật được tín chỉ CME — bấm "Ghi lại CME".');
+				// Xóa giấy và CME cùng 1 giao dịch: lỗi thì giấy còn nguyên, bấm xóa lại
+				await apiRemoveCertificate(certId);
 				await load();
 			} catch (err) {
 				setError(err instanceof Error ? err.message : 'Xóa thất bại');
@@ -523,8 +523,8 @@ export function useCourseDetail(courseId: string) {
 		async (certId: string, reason?: string) => {
 			setBusy(true);
 			try {
-				const r = await apiRevokeCertificate(certId, reason);
-				if (r.cme_error) showToast('error', 'Đã thu hồi giấy chứng nhận nhưng chưa cập nhật được tín chỉ CME — bấm "Ghi lại CME".');
+				// Thu hồi giấy và từ chối CME cùng 1 giao dịch: lỗi thì giấy vẫn còn hiệu lực, bấm thu hồi lại
+				await apiRevokeCertificate(certId, reason);
 				await load();
 			} catch (err) {
 				setError(err instanceof Error ? err.message : 'Thu hồi thất bại');

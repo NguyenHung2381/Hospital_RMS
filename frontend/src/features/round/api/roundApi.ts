@@ -57,6 +57,24 @@ export interface DeadlinePayload {
 	supplement_fields?: SupplementField[] | null;
 }
 
+/**
+ * Lưu 1 mốc: 'create' = chỉ thêm (số mốc đã có ⇒ 409, không ghi đè mốc người khác vừa tạo);
+ * 'update' = chỉ sửa mốc đang có (không còn ⇒ 404).
+ */
+export type DeadlineSavePayload = DeadlinePayload & { mode: 'create' | 'update' };
+
+/**
+ * Số mốc cho lần "Thêm": nối sau mốc lớn nhất; đã dùng tới mốc 9 (giới hạn) thì lấp số trống
+ * nhỏ nhất (vd. đã xóa mốc 4). null = đủ 9 mốc.
+ */
+export const nextDeadlinePhase = (deadlines: { phase: number }[], max = 9): number | null => {
+	const used = new Set(deadlines.map((d) => d.phase));
+	const top = Math.max(0, ...used);
+	if (top < max) return top + 1;
+	for (let p = 1; p <= max; p++) if (!used.has(p)) return p;
+	return null;
+};
+
 // dd/mm/yyyy → yyyy-mm-dd
 function toApiDate(s: string): string {
 	if (!s) return '';
@@ -133,7 +151,7 @@ export const getDeadlines = (roundId: string) =>
 export const upsertDeadline = (
 	roundId: string,
 	phase: number,
-	payload: DeadlinePayload,
+	payload: DeadlineSavePayload,
 ) =>
 	apiClient.post<RoundDeadline>(
 		`/research-rounds/${seg(roundId)}/deadlines/${seg(phase)}`,

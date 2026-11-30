@@ -1,9 +1,12 @@
 # CI/CD — Hospital RMS
 
 ```
+git push ──► hook pre-push (máy dev, npm run verify): lint · Prettier · kiểu · kiến trúc · test backend · bí mật · gitleaks
+             · phiên bản · vệ sinh · migration · actionlint/zizmor/shellcheck/hadolint — chỉ phần sắp push, hỏng thì chặn push
 push / PR ──► CI (ci.yml, chỉ điều phối) ─┬─ Phụ thuộc   chỉ bản chính thức · nguồn gói · npm audit · chữ ký gói
                                           ├─ Bí mật      file nhạy cảm · chuỗi bí mật · gitleaks
                                           ├─ SAST        Semgrep
+                                          ├─ CodeQL      luồng dữ liệu xuyên file JS/TS + Actions → tab Security
                                           ├─ Hạ tầng     actionlint · zizmor · hadolint · shellcheck · compose
                                           ├─ Tuân thủ    giấy phép · migration · vệ sinh repo · vết duyệt (push main)
                                           ├─ Backend     lint/kiểu · kiến trúc · test theo nhóm · coverage · PostgreSQL · nâng cấp DB từ bản trước
@@ -27,8 +30,9 @@ PR ──► Tiêu đề PR (check-pr-title.yml, riêng): Conventional Commits
 |---|---|
 | `.github/workflows/ci.yml` | Điều phối: trigger, xác định phần đổi, gọi các workflow con, gom kết quả, build image, gọi deploy, báo lỗi. Không chứa logic kiểm tra |
 | `.github/workflows/check-dependencies.yml` | Chỉ bản chính thức (`scripts/ci/check-stable-versions.mjs`), `npm audit` (prod chặn high, dev chặn critical), `npm audit signatures` — mỗi thư mục 1 check |
-| `.github/workflows/check-secrets.yml` | Không commit `.env`/khoá/bản dump, chuỗi bí mật, gitleaks |
+| `.github/workflows/check-secrets.yml` | Không commit `.env`/khoá/bản dump, chuỗi bí mật (`scripts/ci/check-secret-files.mjs`, chung với hook pre-push), gitleaks |
 | `.github/workflows/check-sast.yml` | Semgrep |
+| `.github/workflows/check-codeql.yml` | CodeQL (bộ `security-extended`, cấu hình `.github/codeql/codeql-config.yml`) cho JS/TS + workflow Actions → tab Security → Code scanning + Summary. Mặc định chỉ cảnh báo; biến repo `CODEQL_BLOCKING=true` → alert high/critical **đang mở** làm CI đỏ |
 | `.github/workflows/check-infra.yml` | actionlint, zizmor (bảo mật workflow), hadolint (`.hadolint.yaml`), shellcheck, `docker compose config` |
 | `.github/workflows/check-governance.yml` | Giấy phép thư viện (`scripts/ci/check-licenses.mjs`), quy tắc migration (`scripts/ci/check-migrations.mjs`), vệ sinh repo (`scripts/ci/check-hygiene.mjs`), vết duyệt thay đổi vào main. Báo cáo giấy phép + vết duyệt lưu artifact (repo public: tối đa 90 ngày) |
 | `.github/workflows/check-backend.yml` | Lint · Prettier · tsc / kiến trúc + phân quyền route / test theo nhóm / coverage / PostgreSQL thật / nâng cấp DB từ schema bản trước + chạy lại migration mới lần 2 |
@@ -43,7 +47,9 @@ PR ──► Tiêu đề PR (check-pr-title.yml, riêng): Conventional Commits
 | `.github/prerelease-allowlist.json` | Gói **gián tiếp** là bản tiền phát hành tạm chấp nhận, kèm lý do. Phụ thuộc trực tiếp không bao giờ được vào đây |
 | `scripts/deploy.sh` | Logic deploy/backup/smoke test/rollback (bash). GitHub sự cố vẫn chạy tay được trên server |
 | `backend/scripts/migrate.js` | Chạy migration mới theo thứ tự, ghi bảng `schema_migrations` (xem `backend/README.md`, mục Cơ sở dữ liệu) |
-| `.github/dependabot.yml`, `.github/CODEOWNERS`, `.gitleaksignore` | Cập nhật thư viện, người review, báo nhầm của gitleaks |
+| `.github/ci-tools/Dockerfile` | Image công cụ (semgrep, gitleaks, trivy, actionlint, zizmor, hadolint, shellcheck) ghim `tag@sha256`, workflow + `verify.mjs` đọc theo tên stage. Không build — để Dependabot nâng hằng tuần |
+| `scripts/ci/verify.mjs`, `.githooks/pre-push` | Kiểm tra tại máy trước khi push (mục *Kiểm tra trước khi push* bên dưới) |
+| `.github/dependabot.yml`, `.github/CODEOWNERS`, `.gitleaksignore` | Cập nhật thư viện + image công cụ CI, người review, báo nhầm của gitleaks |
 
 ## Cài đặt 1 lần
 
@@ -81,6 +87,16 @@ PR ──► Tiêu đề PR (check-pr-title.yml, riêng): Conventional Commits
    - Đổi khoá (lộ khoá, người giữ nghỉ việc): tạo cặp mới, thay cả 3 giá trị, chạy lại CI của commit đang chạy production để ký bằng khoá mới.
    Chữ ký không đẩy lên log minh bạch công khai (Rekor): khoá tự quản nên Rekor không thêm bảo đảm đáng kể, và nếu repo chuyển private thì tên repo không lộ ra ngoài. Việc xác minh chỉ dựa vào khoá công khai ở trên.
 
+## Kiểm tra trước khi push (máy dev)
+
+Repo đang push thẳng vào `main`: CI chỉ báo lỗi **sau** khi code đã lên (main đỏ, thêm commit `fix(ci)`), và bí mật lỡ commit đã công khai trước khi CI kịp chặn. Hook `pre-push` chạy đúng các kiểm tra của CI cho phần sắp push, hỏng thì chặn push.
+
+- **Bật**: `npm install` ở thư mục gốc (script `prepare` đặt `git config core.hooksPath .githooks`), hoặc `npm run verify -- --install-hooks`. Cần `backend/node_modules`, `frontend/node_modules` (thiếu thì bỏ phần đó kèm cảnh báo). Docker bật thì chạy thêm gitleaks, actionlint, zizmor, shellcheck, hadolint (cùng image với CI).
+- **Chạy tay**: `npm run verify` (so với `origin/main`, gồm cả thay đổi chưa commit) · `-- --quick` bỏ test · `-- --full` thêm build frontend · `-- --all` mọi phần · `-- --fix` tự sửa Prettier/ESLint trên file đã đổi.
+- **Chọn phần như CI**: đổi `backend/` → lint, Prettier, tsc, phân quyền route, require, hướng phụ thuộc, test (~40s); đổi `frontend/` → tsc + ESLint (~35s); đổi workflow / `scripts/ci/` → tất cả. Bí mật, phiên bản, vệ sinh, migration, gitleaks luôn chạy (vài giây).
+- **Bỏ qua 1 lần** khi thật gấp: `git push --no-verify` (CI vẫn chạy sau push). Chỉ chạy nhanh: `VERIFY_QUICK=1 git push`.
+- Không thay CI: test PostgreSQL thật, nâng cấp DB, chạy thử image production, Semgrep, CodeQL, `npm audit` chỉ có trên CI.
+
 ## Vận hành
 
 - **Deploy production (bằng tay)**: Actions → *Deploy* → Run workflow → `production` + commit SHA (SHA lấy ở trang tóm tắt lần chạy CI, mục Image) + **lý do** (≥ 10 ký tự: số phiếu thay đổi / sự cố / nội dung — vào bản ghi kiểm toán và bản phát hành). Bật staging thì SHA phải đã deploy xanh ở staging trước.
@@ -106,7 +122,7 @@ Chạy local trước khi push: `npm run check:versions` (ở thư mục gốc, 
 - **package.json**: chỉ khoảng semver của bản chính thức (`^1.2.3`, `~6.0.3`). Cấm `1.0.0-beta.1`/`-rc`/`-alpha`/`-next`..., dist-tag (`latest`, `next`, `beta`), `*`, cài từ git/URL/thư mục. Áp dụng cả `overrides`.
 - **package-lock.json**: mọi gói (kể cả gián tiếp) phải là bản chính thức, tải từ `registry.npmjs.org`, có integrity `sha512`. Gói gián tiếp bị thư viện cha khoá cứng vào bản tiền phát hành: thử nâng thư viện cha hoặc ép bằng `overrides` trước; bất khả kháng mới thêm vào `.github/prerelease-allowlist.json` (tên, phiên bản, đi qua đâu, lý do + cách gỡ) — file này có Code Owner review.
 - **Docker image**: phải có tag phiên bản; cấm `latest` và tag `beta`/`rc`/`nightly`/`edge`/`dev`. Tag không có số (`alpine`, `stable`) chỉ cảnh báo.
-- **GitHub Actions**: action bên ngoài ghim theo commit SHA kèm chú thích bản chính thức (`@<sha> # v5.1.0`). Image công cụ chạy bằng `docker run` (gitleaks, semgrep, trivy, actionlint, zizmor, hadolint, shellcheck) ghim `tag@sha256:digest`. Dependabot cập nhật SHA cho action; image công cụ trong workflow thì nâng tay (lấy digest: `docker buildx imagetools inspect <image:tag>`).
+- **GitHub Actions**: action bên ngoài ghim theo commit SHA kèm chú thích bản chính thức (`@<sha> # v5.1.0`). Image công cụ chạy bằng `docker run` (gitleaks, semgrep, trivy, actionlint, zizmor, hadolint, shellcheck) ghim `tag@sha256:digest` trong `.github/ci-tools/Dockerfile` (bắt buộc có digest + `AS <tên>`). Dependabot cập nhật SHA cho action và tag + digest cho image công cụ; cosign nâng tay (lấy digest: `docker buildx imagetools inspect <image:tag>`).
 - **Dependabot** chỉ đề xuất bản đã phát hành ≥ 7 ngày (major ≥ 14 ngày) để tránh gói bị chiếm tài khoản vừa đẩy lên.
 - **Node.js**: image production dùng bản **LTS** (major chẵn) và đúng major với `NODE_VERSION` trong các workflow — CI test bản nào thì production chạy bản đó. Nâng major: sửa cả 2 Dockerfile + `NODE_VERSION` trong 1 PR (Dependabot không đề xuất major Node).
 
@@ -151,11 +167,13 @@ Cổng dùng: 55432, 5055, 13001, 18081, 19222 (đổi bằng `PG_PORT`, `REG_PO
 
 | Lỗi | Bắt ở đâu | Lúc nào |
 |---|---|---|
-| Lỗi cú pháp / kiểu, quên format | Backend · Frontend (ESLint, Prettier, tsc) | PR |
+| Lỗi cú pháp / kiểu, quên format, vòng phụ thuộc module | Hook pre-push (`npm run verify`) · Backend · Frontend (ESLint, Prettier, tsc, `check:deps`) | trước push · PR |
 | Sai nghiệp vụ, hỏng phân quyền route | Test theo nhóm, contract `routes.snapshot.txt`, `check:routes` | PR |
 | `require` sai đường dẫn (Windows không phân biệt hoa/thường) | `check:requires` trên Linux · vệ sinh repo (trùng tên khác hoa/thường) | PR |
 | Quên xoá `test.only`, còn dấu xung đột merge, JSON hỏng | Vệ sinh repo | PR |
-| Commit nhầm `.env`, khoá, bản dump, danh sách nhân sự | Bí mật (gitleaks, chặn file) · vệ sinh repo (file dữ liệu, file lớn) | PR |
+| Commit nhầm `.env`, khoá, bản dump, danh sách nhân sự | Hook pre-push (trước khi lên repo public) · Bí mật (gitleaks, chặn file) · vệ sinh repo (file dữ liệu, file lớn) | trước push · PR |
+| Dữ liệu người dùng chảy qua nhiều hàm tới SQL / đường dẫn file / HTML / lệnh hệ thống | CodeQL (luồng dữ liệu xuyên file) · Semgrep (mẫu từng file) | PR · main |
+| Công cụ quét cũ, thiếu luật mới (gitleaks, semgrep, trivy…) | Dependabot nâng `.github/ci-tools/Dockerfile` hằng tuần, PR chạy đủ CI | hằng tuần |
 | Thêm biến môi trường mà không khai báo → server thiếu biến | Vệ sinh repo (`.env.example`) · kiểm tra máy chủ trong deploy.sh (cảnh báo) | PR · deploy |
 | Thư viện beta/rc, nguồn lạ, có lỗ hổng, giấy phép cấm | Phụ thuộc · Tuân thủ (giấy phép) · Dependabot · Trivy | PR · hằng tuần |
 | Migration sửa file cũ, chen thứ tự, phá dữ liệu | Quy tắc migration | PR |
@@ -182,6 +200,8 @@ Cổng dùng: 55432, 5055, 13001, 18081, 19222 (đổi bằng `PG_PORT`, `REG_PO
 
 - Mỗi phần là 1 file `check-*.yml` (có `workflow_call` + `workflow_dispatch` → chạy tay riêng được ở tab Actions). Sửa 1 phần không đụng phần khác.
 - Thêm phần mới: tạo `check-<tên>.yml`, gọi trong `ci.yml` và thêm vào `needs` của job `result` (**CI · kết quả**). Không cần đổi branch protection.
+- Kiểm tra chạy được tại máy (script Node / lệnh npm / image Docker) thì thêm luôn vào `scripts/ci/verify.mjs`, để hook pre-push bắt trước CI.
+- Image công cụ mới: thêm dòng `FROM <image:tag@sha256:…> AS <tên>` vào `.github/ci-tools/Dockerfile`, workflow đọc bằng `awk '$1 == "FROM" && $4 == "<tên>" { print $2 }'`.
 - Workflow mới phải qua `check-infra.yml`: actionlint + zizmor (không `${{ }}` trong `run:` — đưa qua `env:`; `persist-credentials: false`; `permissions` tối thiểu).
 
 ## Trách nhiệm
@@ -199,7 +219,7 @@ Cổng dùng: 55432, 5055, 13001, 18081, 19222 (đổi bằng `PG_PORT`, `REG_PO
 | **1. Source & Trigger** | Push/PR vào `main` + lịch tuần · branch protection + CODEOWNERS (cài ở bước 1) · ESLint frontend, `tsc` cả hai phía · gitleaks + chặn file `.env`/khoá · PR huỷ lần chạy cũ, `main` không huỷ, deploy xếp hàng theo môi trường, deploy lại SHA cũ được |
 | **2. Build & Dependencies** | `npm ci` trên runner sạch, Node 24 = bản trong Dockerfile · lockfile + `npm audit` + `npm audit signatures` + Dependabot (cooldown 7 ngày) · chỉ bản chính thức, chỉ từ registry npm · build hỏng thì dừng · image tag = commit SHA · 1 image dùng cho mọi môi trường (`up --no-build`) |
 | **3. Testing & Quality Gate** | `node --test` theo nhóm, kết quả vào Summary · coverage tối thiểu 45% dòng (nâng dần) · Semgrep · nâng cấp DB từ bản trước · chạy thử bản production (compose + deploy.sh + rollback + Chrome) ngay trên PR · mọi kiểm tra phải xanh mới build/deploy. *Job `PostgreSQL` (check-backend.yml) chạy test tích hợp với PostgreSQL thật; smoke test sau deploy bù phần còn lại* |
-| **4. Security** | SAST Semgrep · SCA `npm audit` + chữ ký registry + Dependabot · gitleaks · Trivy quét image (chặn CRITICAL có bản vá + bí mật HIGH+ trong image) · action ghim SHA, image công cụ ghim digest · zizmor + actionlint cho workflow, hadolint, shellcheck · `permissions` tối thiểu từng job, secret theo environment, khoá ký chỉ ở environment `image-signing` (nhánh main), PR từ fork không có secret và không chạy trên runner · SBOM + provenance gắn vào image · **ký image cosign, deploy xác minh chữ ký** · Node production là bản LTS, cùng bản CI test |
+| **4. Security** | SAST Semgrep + CodeQL (luồng dữ liệu) · hook pre-push chặn bí mật trước khi lên repo public · SCA `npm audit` + chữ ký registry + Dependabot · gitleaks · Trivy quét image (chặn CRITICAL có bản vá + bí mật HIGH+ trong image) · action ghim SHA, image công cụ ghim digest · zizmor + actionlint cho workflow, hadolint, shellcheck · `permissions` tối thiểu từng job, secret theo environment, khoá ký chỉ ở environment `image-signing` (nhánh main), PR từ fork không có secret và không chạy trên runner · SBOM + provenance gắn vào image · **ký image cosign, deploy xác minh chữ ký** · Node production là bản LTS, cùng bản CI test |
 | **5. Deployment** | cổng: chỉ SHA trên main có CI push-main xanh · staging / production theo environment · duyệt (required reviewers hoặc chạy tay) · biến/secret theo environment + file `.env` riêng trên từng server · migration có theo dõi + backup · smoke test · *rolling/blue-green: chưa, 1 server nên có downtime vài giây lúc tạo lại container* |
 | **6. Rollback & Recovery** | Tự rollback + rollback tay theo SHA · image cũ còn trên GHCR · migration tương thích ngược + backup · `timeout-minutes` mọi job, pull có retry · bảng trách nhiệm ở trên |
 | **7. Monitoring & Audit** | Log Actions tự che secret · issue + email khi hỏng · lịch sử deploy (Environments + `deploy-history.log` + bản ghi kiểm toán JSON: artifact 90 ngày, bản lâu dài trên máy chủ) · truy vết SHA ↔ digest ↔ chữ ký ↔ lần chạy CI · vết duyệt từng commit vào main. *Error rate/latency sau deploy: chỉ có theo dõi restart 60s; dashboard cần Loki/Grafana ở prod (hiện chỉ có ở dev)* |
@@ -222,12 +242,13 @@ Các khung tham chiếu mà dự án lớn thường dùng để đánh giá CI/
 
 | Việc | Vì sao chưa |
 |---|---|
-| CodeQL (code scanning), artifact attestations | **Repo public dùng được miễn phí — nên làm tiếp.** CodeQL bổ sung cho Semgrep (phân tích luồng dữ liệu JS/TS xuyên file); `actions/attest-build-provenance` cho image + deploy xác minh bằng `gh attestation verify` → tiến gần SLSA L3. Chưa thêm vì cần chạy thử trên GitHub. Nếu repo chuyển private thì mất cả hai (cần GitHub Advanced Security / Enterprise) |
+| Artifact attestations | **Repo public dùng được miễn phí — nên làm tiếp.** `actions/attest-build-provenance` cho image + deploy xác minh bằng `gh attestation verify` → tiến gần SLSA L3. Chưa thêm vì cần chạy thử trên GitHub. Nếu repo chuyển private thì mất (cần Enterprise). CodeQL đã có (`check-codeql.yml`); repo private thì cần GitHub Advanced Security |
+| CodeQL chặn CI | Lần chạy đầu chưa biết có bao nhiêu phát hiện sẵn có. Xem tab Security → Code scanning, sửa / *Dismiss* báo nhầm, rồi đặt biến repo `CODEQL_BLOCKING=true`. Nếu từng bật *Default setup* của CodeQL thì chuyển sang *Advanced* (GitHub từ chối kết quả từ workflow khi default setup đang bật) |
 | Merge queue (`merge_group`) | Chỉ có ở repo thuộc tổ chức (organization), repo của tài khoản cá nhân không bật được dù public; hiện dùng `strict: true` (nhánh phải cập nhật với main). Chuyển sang tổ chức thì thêm trigger `merge_group` vào `ci.yml` |
 | Runner group giới hạn workflow | Chỉ có với tài khoản tổ chức. Đang thay bằng hook runner |
 | Lưu bằng chứng quá 90 ngày | Repo public: GitHub giữ artifact tối đa 90 ngày (workflow đặt 365 nhưng bị cắt). Bản ghi deploy đã có bản lâu dài trên máy chủ (`logs/deploy-audit.jsonl`); báo cáo Trivy / giấy phép / vết duyệt thì phải tải về định kỳ (`gh run download`) nếu quy định đòi giữ lâu hơn |
 | Test đơn vị frontend, E2E sau đăng nhập | Frontend chưa có bộ test (chưa có script `test`); E2E cần tài khoản thử trên môi trường thử. Khi thêm Vitest / Playwright: gọi trong `check-frontend.yml` |
-| Tự nâng image công cụ (Trivy, Semgrep, gitleaks…) | Dependabot không đọc image ghi trong `env:` của workflow. Đang nâng tay — xem lại mỗi quý, bản đang ghim đã khá cũ |
+| Tự nâng cosign, image registry / headless-shell của chạy thử production | cosign dùng để xác minh chữ ký lúc deploy → nâng tay có kiểm soát; 2 image của `smoke-prod.sh` giữ trong script để chạy được ngoài repo. Các công cụ quét còn lại đã sang `.github/ci-tools/Dockerfile` (Dependabot nâng) |
 | Khung giờ deploy / tạm khoá deploy | Chưa có quy định của bệnh viện; deploy production đang chạy tay nên người chạy tự chọn giờ ít người dùng |
 | Trang số liệu DORA | Dữ liệu đã đủ (Releases + bản ghi kiểm toán); làm khi cần báo cáo định kỳ |
 

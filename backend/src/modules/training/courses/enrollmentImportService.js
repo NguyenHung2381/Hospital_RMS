@@ -113,9 +113,11 @@ const matchProgram = (raw, programs) => {
 /**
  * Xem trước từng dòng: { row, full_name, dob, program_id, program_label, status, match,
  * trainee_id, user_id, note, warnings }. status: 'enroll' (học viên có sẵn) | 'new' (tạo hồ
- * sơ rồi ghi danh) | 'exists' (đã ghi danh — bỏ qua) | 'skipped' (dữ liệu chưa đủ).
+ * sơ rồi ghi danh) | 'approve' (đã ghi danh, còn chờ duyệt, người nhập có quyền duyệt ⇒ duyệt
+ * — nhập lại sau lần duyệt tự động bị lỗi) | 'exists' (đã ghi danh — bỏ qua) | 'skipped'
+ * (dữ liệu chưa đủ / mâu thuẫn).
  */
-const buildPreview = (rows, lookups, { programId = null } = {}) => {
+const buildPreview = (rows, lookups, { programId = null, approve = false } = {}) => {
 	const { programs } = lookups;
 	const fallbackProgram =
 		(programId && programs.find((p) => p.id === programId)) ||
@@ -137,6 +139,7 @@ const buildPreview = (rows, lookups, { programId = null } = {}) => {
 			match: null,
 			trainee_id: null,
 			user_id: null,
+			enrollment_id: null,
 			note: null,
 			warnings,
 			source: r,
@@ -180,21 +183,36 @@ const buildPreview = (rows, lookups, { programId = null } = {}) => {
 			const sameName = (lookups.traineesByName.get(norm(r.full_name)) ?? []).filter(
 				(t) => !r.national_id || !t.national_id,
 			);
-			let ambiguous = false;
-			const tryKey = (kind, val, pick) => {
-				if (trainee || !val) return;
-				const hits = sameName.filter((t) => pick(t) === val);
-				if (hits.length === 1) {
-					trainee = hits[0];
-					out.match = kind;
-				} else if (hits.length > 1) ambiguous = true;
-			};
-			tryKey('name_dob', r.dob, (t) => dateKey(t.dob));
-			tryKey('name_phone', phoneKey(r.phone), (t) => phoneKey(t.phone));
+			// Xét CẢ ngày sinh và SĐT rồi mới chọn: ngày sinh khớp hồ sơ A mà SĐT khớp hồ sơ B
+			// (khác người) là mâu thuẫn ⇒ không đoán (trước đây chọn A ngay khi khớp ngày sinh).
+			const hitsOf = (val, pick) => (val ? sameName.filter((t) => pick(t) === val) : []);
+			const byDob = hitsOf(dateKey(r.dob), (t) => dateKey(t.dob));
+			const byPhone = hitsOf(phoneKey(r.phone), (t) => phoneKey(t.phone));
+			if (byDob.length === 1 && byPhone.length === 1 && byDob[0].id !== byPhone[0].id)
+				return skip(
+					`Ngày sinh khớp hồ sơ ${byDob[0].id} nhưng SĐT khớp hồ sơ ${byPhone[0].id} — kiểm tra lại dòng này (thêm CCCD) hoặc gộp học viên trùng trước.`,
+				);
+			if (byDob.length === 1) {
+				trainee = byDob[0];
+				out.match = 'name_dob';
+			} else if (byPhone.length === 1) {
+				trainee = byPhone[0];
+				out.match = 'name_phone';
+			}
 			// Trùng nhiều hồ sơ mà không có gì để phân biệt ⇒ không đoán, không tạo thêm bản trùng
-			if (!trainee && ambiguous)
+			if (!trainee && (byDob.length > 1 || byPhone.length > 1))
 				return skip(
 					'Có nhiều hồ sơ học viên trùng họ tên (và ngày sinh / SĐT) — thêm CCCD hoặc gộp học viên trùng trước.',
+				);
+			// Dòng CHỈ có họ tên (không mã NV khớp, CCCD, ngày sinh, SĐT) mà đã có hồ sơ cùng tên:
+			// không đủ để biết là người đó hay người khác. Tạo mới thì mỗi lần nhập lại cùng file
+			// sinh thêm 1 hồ sơ + 1 lượt ghi danh ⇒ bỏ qua, yêu cầu thêm thông tin nhận diện.
+			const nameOnly = !r.national_id && !dateKey(r.dob) && !phoneKey(r.phone);
+			if (!trainee && nameOnly && sameName.length)
+				return skip(
+					sameName.length === 1
+						? `Đã có hồ sơ cùng họ tên (${sameName[0].id}) — thêm ngày sinh / SĐT / CCCD để xác định đúng người.`
+						: 'Có nhiều hồ sơ cùng họ tên — thêm ngày sinh / SĐT / CCCD để xác định đúng người.',
 				);
 		}
 		if (trainee) {
@@ -213,10 +231,17 @@ const buildPreview = (rows, lookups, { programId = null } = {}) => {
 		const key = `${who}|${out.program_id ?? ''}`;
 		if (seen.has(key)) return skip(`Trùng dòng ${seen.get(key)}.`);
 		seen.set(key, r.row);
-		if (
-			out.trainee_id &&
-			lookups.enrollmentByKey.has(`${out.trainee_id}|${out.program_id ?? ''}`)
-		) {
+		const existing = out.trainee_id
+			? lookups.enrollmentByKey.get(`${out.trainee_id}|${out.program_id ?? ''}`)
+			: null;
+		if (existing) {
+			// Lần nhập trước ghi danh được nhưng duyệt tự động lỗi ⇒ lần này duyệt nốt
+			if (approve && existing.status === 'pending') {
+				out.status = 'approve';
+				out.enrollment_id = existing.id;
+				out.note = 'Đã ghi danh, đang chờ duyệt — sẽ duyệt.';
+				return out;
+			}
 			out.status = 'exists';
 			out.note = program ? 'Đã ghi danh chương trình này trong khóa.' : 'Đã ghi danh khóa này.';
 			return out;
@@ -232,6 +257,7 @@ const publicRow = ({ source: _source, ...r }) => r;
 const summarize = (items) => ({
 	total: items.length,
 	enroll: items.filter((i) => i.status === 'enroll' || i.status === 'new').length,
+	approve: items.filter((i) => i.status === 'approve').length,
 	new_trainees: items.filter((i) => i.status === 'new' || (i.status === 'enroll' && !i.trainee_id))
 		.length,
 	exists: items.filter((i) => i.status === 'exists').length,
@@ -258,7 +284,7 @@ const importExcel = async (
 	const lookups = await loadLookups(courseId);
 	if (lookups.course.status === 'cancelled')
 		throw httpError(409, 'Khóa học đã hủy — không ghi danh thêm học viên.');
-	const items = buildPreview(rows, lookups, { programId: program_id });
+	const items = buildPreview(rows, lookups, { programId: program_id, approve });
 
 	// Dòng tạo hồ sơ mới: ánh xạ đối tượng / khoa phòng / đơn vị như mục Học viên → Nhập Excel
 	const newItems = items.filter((i) => i.status === 'new');
@@ -276,8 +302,32 @@ const importExcel = async (
 	const enrollmentService = require('./courseEnrollmentService');
 	const traineeImportSvc = traineeImport();
 	const result = { enrolled: 0, approved: 0, pending: 0, waitlisted: 0, trainees_created: 0 };
+	const STATUS_NOTE = { approved: 'Đã duyệt', waitlisted: 'Vào danh sách chờ' };
+	const countStatus = (status) =>
+		result[
+			status === 'approved' ? 'approved' : status === 'waitlisted' ? 'waitlisted' : 'pending'
+		]++;
 	for (const i of items) {
+		if (i.status === 'approve') {
+			// Đã ghi danh từ lần nhập trước, duyệt tự động lỗi ⇒ duyệt nốt
+			try {
+				const { status } = await enrollmentService.decideEnrollment(
+					i.enrollment_id,
+					'approved',
+					actorId,
+				);
+				countStatus(status);
+				i.status = 'done';
+				i.note = STATUS_NOTE[status] ?? 'Chờ duyệt';
+			} catch (err) {
+				i.status = 'failed';
+				i.note = `Đã ghi danh từ trước nhưng chưa duyệt được: ${err.message}`;
+			}
+			continue;
+		}
 		if (i.status !== 'enroll' && i.status !== 'new') continue;
+		// Hồ sơ vừa tạo ở dòng này: bước ghi danh sau đó lỗi thì hồ sơ vẫn còn — báo rõ
+		let createdTraineeId = null;
 		try {
 			const opts = { bypassWindow: true, programId: i.program_id };
 			let item;
@@ -288,28 +338,37 @@ const importExcel = async (
 				item = await enrollmentService.registerStaff(courseId, i.user_id, actorId, opts);
 				result.trainees_created++;
 			} else {
-				const { idByRow } = await traineeImportSvc.writeTrainees([mappedByRow.get(i.row)], actorId);
+				const { idByRow, failed } = await traineeImportSvc.writeTrainees(
+					[mappedByRow.get(i.row)],
+					actorId,
+				);
+				// writeTrainees không ném lỗi theo dòng nữa — giữ hành vi cũ: dòng này lỗi như trước
+				if (failed.length) throw new Error(`Chưa tạo được hồ sơ học viên: ${failed[0].reason}`);
 				i.trainee_id = idByRow.get(i.row);
+				createdTraineeId = i.trainee_id;
 				result.trainees_created++;
 				item = await enrollmentService.registerTrainee(courseId, i.trainee_id, actorId, opts);
 			}
 			result.enrolled++;
+			i.enrollment_id = item.id;
 			let status = 'pending';
 			if (approve) {
 				try {
 					status = (await enrollmentService.decideEnrollment(item.id, 'approved', actorId)).status;
 				} catch (err) {
-					i.warnings.push(`Đã ghi danh nhưng chưa duyệt được: ${err.message}`);
+					i.warnings.push(
+						`Đã ghi danh nhưng chưa duyệt được: ${err.message} — nhập lại file này để duyệt nốt.`,
+					);
 				}
 			}
-			result[
-				status === 'approved' ? 'approved' : status === 'waitlisted' ? 'waitlisted' : 'pending'
-			]++;
+			countStatus(status);
 			i.status = 'done';
-			i.note = { approved: 'Đã duyệt', waitlisted: 'Vào danh sách chờ' }[status] ?? 'Chờ duyệt';
+			i.note = STATUS_NOTE[status] ?? 'Chờ duyệt';
 		} catch (err) {
 			i.status = 'failed';
-			i.note = err.message;
+			i.note = createdTraineeId
+				? `Đã tạo hồ sơ học viên ${createdTraineeId} nhưng chưa ghi danh được: ${err.message} — ghi danh hồ sơ này, đừng tạo hồ sơ mới.`
+				: err.message;
 		}
 	}
 	broadcast('update', { entity: 'course_enrollment' });

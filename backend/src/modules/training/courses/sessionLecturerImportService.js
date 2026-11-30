@@ -18,8 +18,10 @@
  *  - 1 buổi chỉ thuộc 1 dòng: dòng sau trùng buổi với dòng trước ⇒ bỏ qua cả dòng sau.
  *  - Giảng viên: Mã NV ⇒ tìm nhân sự theo mã rồi đối chiếu họ tên; không mã ⇒ theo họ tên
  *    (sessionLecturerResolver). Lỗi ở bất kỳ người nào ⇒ bỏ qua cả dòng.
- * dry_run trả bản xem trước, không ghi DB. Ghi từng buổi qua classSessionService.updateSession
- * (kiểm học viên làm GV, tự tạo hồ sơ GV cho nhân viên có CCHN, đồng bộ phân công GV theo bài).
+ *  - Có mã bài thì mã quyết định; tên ghi kèm lệch bài của mã ⇒ bỏ qua dòng.
+ * dry_run trả bản xem trước, không ghi DB. Ghi mỗi dòng 1 transaction qua
+ * classSessionService.setSessionsLecturers (kiểm học viên làm GV, tự tạo hồ sơ GV cho nhân viên
+ * có CCHN), rồi đồng bộ phân công GV theo bài; bài đã lệch từ lần trước thì nhập lại sẽ đồng bộ.
  */
 const { getPool, sql } = require('../../../config/db');
 const { norm } = require('../../../utils/vietnameseText');
@@ -76,14 +78,24 @@ const parseKind = (raw) => {
 const ymdUtc = (d) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
 const DATE_RE = /(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/g;
 
+// Chữ mẫu chưa điền ("Từ ngày….. đến ngày…") chỉ gồm các từ này
+const PLACEHOLDER_WORDS = new Set(['tu', 'ngay', 'den']);
+
 /**
  * "Từ ngày 27/11/2026 đến ngày 05/12/2026" / "27/11/2026" / "25/11/2026 (07:30)" →
  * { from, to, start } (start = giờ bắt đầu 'hh:mm' hoặc null); trống / chỉ chữ mẫu
- * ("Từ ngày….. đến ngày…") ⇒ {} (mọi buổi); sai ⇒ { error }.
+ * ("Từ ngày….. đến ngày…") ⇒ {} (mọi buổi); sai ⇒ { error }. Chữ khác không có ngày
+ * ("sáng thứ hai", "tuần 3") là lỗi — coi như trống sẽ áp dòng cho MỌI buổi của phần đó.
  */
 const parseTimeText = (raw) => {
 	const t = tidy(raw);
-	if (!/\d/.test(t)) return {};
+	if (
+		!/\d/.test(t) &&
+		norm(t)
+			.split(' ')
+			.every((w) => !w || PLACEHOLDER_WORDS.has(w))
+	)
+		return {};
 	const dates = [...t.matchAll(DATE_RE)].map((m) => parseDateText(`${m[1]}/${m[2]}/${m[3]}`));
 	const times = [...t.replace(DATE_RE, ' ').matchAll(/(\d{1,2})\s*[:hH]\s*(\d{2})/g)].map(
 		(m) => `${pad2(+m[1])}:${m[2]}`,
@@ -98,13 +110,20 @@ const parseTimeText = (raw) => {
 	return { from, to, start: times[0] || null };
 };
 
-// Ô ngày thật của Excel (Date) ⇒ 1 ngày; còn lại đọc theo chữ
+// Ô ngày thật của Excel (Date) ⇒ 1 ngày; ô ngày–giờ (25/11/2026 07:30) ⇒ kèm giờ bắt đầu như
+// "25/11/2026 (07:30)". exceljs đọc giờ trên ô theo UTC; làm tròn phút (số thực của Excel lệch
+// vài ms). Còn lại đọc theo chữ.
 const parseTimeCell = (cell, text) => {
 	let v = cell?.value;
 	if (v && typeof v === 'object' && !(v instanceof Date) && 'result' in v) v = v.result;
 	if (v instanceof Date && !Number.isNaN(v.getTime())) {
-		const d = ymdUtc(v);
-		return { from: d, to: d, start: null };
+		const at = new Date(Math.round(v.getTime() / 60000) * 60000);
+		const d = ymdUtc(at);
+		// Định dạng ô có mã giờ (bỏ chữ trong ngoặc kép / ký tự thoát như "Thứ") ⇒ 00:00 cũng là giờ
+		const fmt = String(cell.numFmt || '').replace(/"[^"]*"|\\./g, '');
+		const hasTime = at.getUTCHours() || at.getUTCMinutes() || /h/i.test(fmt);
+		const start = hasTime ? `${pad2(at.getUTCHours())}:${pad2(at.getUTCMinutes())}` : null;
+		return { from: d, to: d, start };
 	}
 	return parseTimeText(text);
 };
@@ -233,8 +252,17 @@ const buildPreview = (rows, lookups) => {
 	const readRow = (row, base) => {
 		if (!PEOPLE.some((f) => row[f])) return null; // dòng chưa phân công ⇒ giữ nguyên
 		const label = [row.code, row.title].filter(Boolean).join(' · ');
-		let lesson = row.code ? byCode.get(row.code) : null;
-		if (!lesson && row.title) {
+		let lesson = null;
+		if (row.code) {
+			// Có mã thì mã quyết định: mã sai không tự chuyển sang tìm theo tên; tên ghi kèm phải
+			// đúng bài của mã — lệch nhau thì không biết dòng định ghi cho bài nào
+			lesson = byCode.get(row.code);
+			if (!lesson) return { note: `mã bài "${row.code}" không thuộc khóa.` };
+			if (row.title && norm(row.title) !== norm(lesson.title))
+				return {
+					note: `mã bài "${row.code}" là bài "${lesson.title}", khác tên "${row.title}" ghi trong file — sửa mã hoặc tên bài cho khớp.`,
+				};
+		} else if (row.title) {
 			const same = byTitle.get(norm(row.title)) || [];
 			if (same.length > 1)
 				return {
@@ -244,7 +272,7 @@ const buildPreview = (rows, lookups) => {
 		}
 		if (!lesson)
 			return { note: label ? `bài "${label}" không thuộc khóa.` : 'thiếu mã / tên bài.' };
-		Object.assign(base, { code: lesson.code || null, title: lesson.title });
+		Object.assign(base, { code: lesson.code || null, title: lesson.title, lesson_id: lesson.id });
 		if (!row.kind)
 			return {
 				note:
@@ -327,32 +355,84 @@ const summarize = (items) => ({
 	unchanged: items.filter((i) => i.status === 'unchanged').length,
 	skipped: items.filter((i) => i.status === 'skipped').length,
 	sessions: items.reduce((n, i) => n + (i.changed || 0), 0),
+	resync: items.filter((i) => i.resync).length,
 });
 
-// Bản gửi về giao diện: bỏ `changes` (mã giảng viên nội bộ để ghi)
-const publicItem = ({ changes: _changes, ...rest }) => rest;
+// Bản gửi về giao diện: bỏ `changes` (mã giảng viên nội bộ để ghi) và mã bài nội bộ
+const publicItem = ({ changes: _changes, lesson_id: _lessonId, ...rest }) => rest;
 
-const commit = async (items, actorId) => {
+const RESYNC_NOTE =
+	'Các buổi đã đúng file nhưng phân công giảng viên theo bài chưa khớp các buổi — sẽ đồng bộ lại.';
+
+/**
+ * Bài mà mọi dòng đều "không đổi" nhưng phân công theo bài lệch các buổi (lần ghi trước đồng bộ
+ * lỗi) ⇒ dòng đầu của bài chuyển thành 'update' (resync) để nhập lại sửa được. Bài có dòng
+ * 'update' thì lúc ghi đằng nào cũng đồng bộ.
+ */
+const markOutOfSync = async (courseId, items) => {
+	const updating = new Set(items.filter((i) => i.status === 'update').map((i) => i.lesson_id));
+	const idle = items.filter((i) => i.status === 'unchanged' && !updating.has(i.lesson_id));
+	if (!idle.length) return;
+	const stale = new Set(
+		await lecturerAssignmentService.lessonsOutOfSync(
+			courseId,
+			idle.map((i) => i.lesson_id),
+		),
+	);
+	for (const item of idle) {
+		if (!stale.delete(item.lesson_id)) continue; // mỗi bài chỉ đánh dấu 1 dòng
+		Object.assign(item, { status: 'update', resync: true, note: RESYNC_NOTE });
+	}
+};
+
+/**
+ * Ghi: mỗi dòng 1 transaction (mọi buổi của dòng — GV chính + trợ giảng — cùng thành / cùng hỏng),
+ * rồi đồng bộ phân công theo bài 1 lần cho các bài đã ghi. Đồng bộ lỗi ⇒ cảnh báo (các buổi đã lưu);
+ * nhập lại file sẽ thấy bài lệch và đồng bộ lại (markOutOfSync).
+ */
+const commit = async (courseId, items, actorId) => {
 	const warnings = [];
+	const lessonIds = new Set();
 	let updated = 0;
-	for (const item of items) {
-		for (const c of item.changes || []) {
+	try {
+		for (const item of items) {
+			if (item.status !== 'update') continue;
+			if (item.resync) {
+				lessonIds.add(item.lesson_id);
+				continue;
+			}
+			// Mọi buổi của 1 dòng cùng GV chính + trợ giảng (buildPreview)
+			const [{ lecturer_id, assistant_ids }] = item.changes;
 			try {
-				const out = await classSessionService.updateSession(
-					c.session_id,
-					{ lecturer_id: c.lecturer_id, assistant_ids: c.assistant_ids },
+				const out = await classSessionService.setSessionsLecturers(
+					courseId,
+					item.changes.map((c) => c.session_id),
+					{ lecturer_id, assistant_ids },
 					actorId,
 				);
-				updated += 1;
-				warnings.push(...(out.warnings || []));
+				updated += item.changes.length;
+				out.lessonIds.forEach((id) => lessonIds.add(id));
+				warnings.push(...out.warnings);
 			} catch (err) {
 				if (!err.statusCode) throw err;
 				item.status = 'failed';
 				item.note = err.message;
 				warnings.push(`Dòng ${item.row}: ${err.message}`);
-				break; // lỗi theo người (vd. đang là học viên của khóa) ⇒ buổi khác của dòng cũng lỗi
 			}
 		}
+	} finally {
+		// Cả khi dừng giữa chừng: các dòng đã ghi vẫn phải đồng bộ phân công theo bài
+		const { failed = [] } =
+			(await lecturerAssignmentService.syncLessonsFromSessions(
+				courseId,
+				[...lessonIds],
+				actorId,
+			)) ?? {};
+		const nameOf = new Map(items.map((i) => [i.lesson_id, i.code || i.title]));
+		for (const f of failed)
+			warnings.push(
+				`Bài "${nameOf.get(f.lessonId) || f.lessonId}": đã lưu giảng viên các buổi nhưng chưa cập nhật được phân công giảng viên theo bài (${f.message}) — xử lý xong thì nhập lại file để đồng bộ.`,
+			);
 	}
 	return { updated, warnings: [...new Set(warnings)] };
 };
@@ -362,6 +442,7 @@ const importExcel = async ({ courseId, buffer, dry_run }, actorId) => {
 	if (!rows.length) throw badRequest('File không có dòng bài học nào.');
 	const lookups = await loadLookups(courseId);
 	const preview = buildPreview(rows, lookups);
+	await markOutOfSync(courseId, preview.items);
 	if (dry_run)
 		return {
 			dry_run: true,
@@ -369,7 +450,7 @@ const importExcel = async ({ courseId, buffer, dry_run }, actorId) => {
 			rows: preview.items.map(publicItem),
 			warnings: preview.warnings,
 		};
-	const done = await commit(preview.items, actorId);
+	const done = await commit(courseId, preview.items, actorId);
 	return {
 		dry_run: false,
 		summary: { ...summarize(preview.items), updated_sessions: done.updated },
@@ -382,7 +463,10 @@ module.exports = {
 	importExcel,
 	parseWorkbook,
 	buildPreview,
+	markOutOfSync,
+	commit,
 	parseTimeText,
+	parseTimeCell,
 	parseKind,
 	loadLookups,
 	ymdOf,

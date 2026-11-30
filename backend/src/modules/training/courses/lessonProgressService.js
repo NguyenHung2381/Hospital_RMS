@@ -25,9 +25,14 @@ const SAME_LESSON = `WHERE n.enrollment_id = enrollment_lessons.enrollment_id
  *   courseId  — mọi bài, mọi học viên của khóa (vd. sau khi xóa / đổi bài của buổi);
  *   enrollmentId — mọi bài của 1 hồ sơ (vd. vừa chép bài khi ghi danh).
  * Trả về số dòng đổi trạng thái.
+ * opts.tx: chạy trong giao dịch đang mở của người gọi (vd. ghi danh: thấy được hồ sơ vừa
+ * thêm, lỗi thì rollback cùng).
  */
-const recompute = async ({ sessionId = null, courseId = null, enrollmentId = null }) => {
-	const pool = await getPool();
+const recompute = async (
+	{ sessionId = null, courseId = null, enrollmentId = null },
+	{ tx = null } = {},
+) => {
+	const pool = tx ?? (await getPool());
 	const filter = sessionId
 		? `e.course_id = (SELECT course_id FROM class_sessions WHERE id = @session_id)
        AND el.lesson_id = (SELECT subject_id FROM class_sessions WHERE id = @session_id)`

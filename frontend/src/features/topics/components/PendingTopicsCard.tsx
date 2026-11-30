@@ -55,16 +55,36 @@ export function PendingTopicsCard({
 									{t.title}
 								</div>
 								<div className={styles.pendingMeta}>
-									{roundName} · {t.members.length} thành viên
-									{t.attachments.length > 0 && ` · ${t.attachments.length} tệp`}
+									{t.createdId ? (
+										// Đề tài đã tạo — số liệu dưới đây là phần còn chờ lưu
+										<>
+											Đã tạo mã {t.createdId}
+											{t.members.length > 0 && ` · còn ${t.members.length} thành viên chưa lưu`}
+											{t.attachments.length > 0 && ` · còn ${t.attachments.length} tệp chưa tải`}
+										</>
+									) : (
+										<>
+											{roundName} · {t.members.length} thành viên
+											{t.attachments.length > 0 && ` · ${t.attachments.length} tệp`}
+										</>
+									)}
 								</div>
+								{t.lastError && (
+									<div className={styles.pendingError} role='alert'>
+										{t.lastError}
+									</div>
+								)}
 							</div>
 							<button
 								type='button'
 								className={styles.removeBtn}
 								onClick={() => removeTopicFromList(t.localId)}
-								title='Xóa'
-								aria-label={`Xóa đề tài ${t.title} khỏi danh sách`}
+								title={t.createdId ? 'Bỏ khỏi danh sách (đề tài đã tạo vẫn giữ)' : 'Xóa'}
+								aria-label={
+									t.createdId
+										? `Bỏ ${t.title} khỏi danh sách, không lưu tiếp phần còn thiếu — đề tài mã ${t.createdId} vẫn giữ`
+										: `Xóa đề tài ${t.title} khỏi danh sách`
+								}
 							>
 								<XSvg />
 							</button>

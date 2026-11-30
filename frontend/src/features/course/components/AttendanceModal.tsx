@@ -15,15 +15,6 @@ const METHOD_LABEL: Partial<Record<NonNullable<AttendanceRow['method']>, string>
 	device: 'Máy chấm công',
 };
 
-// Tải lại khi có học viên tự điểm danh: dòng QR / máy chấm công lấy theo server, dòng
-// khác giữ lựa chọn giảng viên đang sửa dở.
-const mergeRows = (prev: AttendanceRow[], fresh: AttendanceRow[]) =>
-	fresh.map((row) => {
-		const old = prev.find((p) => p.enrollment_id === row.enrollment_id);
-		if (row.method && METHOD_LABEL[row.method]) return { ...row, status: row.status ?? 'present' };
-		return { ...row, status: old?.status ?? row.status ?? 'present' };
-	});
-
 const ATT_OPTIONS: { value: AttendanceStatus; label: string; cls: string }[] = [
 	{ value: 'present', label: 'Có mặt', cls: 'attRadioActivePresent' },
 	{ value: 'late', label: 'Muộn', cls: 'attRadioActiveLate' },
@@ -31,7 +22,11 @@ const ATT_OPTIONS: { value: AttendanceStatus; label: string; cls: string }[] = [
 ];
 
 export function AttendanceModal({ session, onClose }: { session: ClassSession; onClose: () => void }) {
+	// rows = dữ liệu server (tải lại thì thay hết); edits = trạng thái giảng viên đã chọn tay ở
+	// modal này. Chỉ dòng trong edits được gửi khi lưu — 2 giảng viên sửa 2 học viên khác nhau
+	// không đè kết quả của nhau.
 	const [rows, setRows] = useState<AttendanceRow[]>([]);
+	const [edits, setEdits] = useState<Record<string, AttendanceStatus>>({});
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState('');
@@ -52,7 +47,7 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 	useEffect(() => {
 		let alive = true;
 		getAttendance(session.id)
-			.then((r) => alive && setRows(r.map((row) => ({ ...row, status: row.status ?? 'present' }))))
+			.then((r) => alive && setRows(r))
 			.catch((err) => alive && setError(err instanceof Error ? err.message : 'Không thể tải điểm danh'))
 			.finally(() => alive && setLoading(false));
 		return () => {
@@ -61,11 +56,16 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 	}, [session.id]);
 
 	const setStatus = (enrollmentId: string, status: AttendanceStatus) =>
-		setRows((prev) => prev.map((r) => (r.enrollment_id === enrollmentId ? { ...r, status } : r)));
+		setEdits((prev) => ({ ...prev, [enrollmentId]: status }));
 
+	// Trạng thái đang hiển thị: lựa chọn tay > server > mặc định "Có mặt" (chưa điểm danh)
+	const statusOf = (r: AttendanceRow): AttendanceStatus => edits[r.enrollment_id] ?? r.status ?? 'present';
+
+	// Tải lại khi có học viên tự điểm danh / giảng viên khác lưu: mọi dòng lấy theo server,
+	// dòng đã chọn tay vẫn hiện lựa chọn đó (edits phủ lên).
 	const refresh = () =>
 		getAttendance(session.id)
-			.then((r) => setRows((prev) => mergeRows(prev, r)))
+			.then(setRows)
 			.catch(() => {});
 
 	// Học viên quét QR / chấm vân tay ⇒ server phát sự kiện 'attendance' ⇒ cập nhật ngay
@@ -86,11 +86,18 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 		setSaving(true);
 		setError('');
 		try {
-			await saveAttendance(
-				session.id,
-				rows.map((r) => ({ enrollment_id: r.enrollment_id, status: r.status ?? 'present' })),
-			);
-			notify.success('Đã lưu điểm danh');
+			// Không gửi note ⇒ server giữ ghi chú cũ. Dòng chưa điểm danh mà không chọn tay vẫn lưu
+			// "Có mặt" mặc định, nhưng if_missing: ai đó vừa điểm danh dòng này thì giữ của họ.
+			const records = rows.flatMap<Parameters<typeof saveAttendance>[1][number]>((r) => {
+				const edited = edits[r.enrollment_id];
+				if (edited) return [{ enrollment_id: r.enrollment_id, status: edited }];
+				if (r.status == null)
+					return [{ enrollment_id: r.enrollment_id, status: 'present', if_missing: true }];
+				return [];
+			});
+			const res = await saveAttendance(session.id, records);
+			if (res?.warning) notify.info(res.warning);
+			else notify.success('Đã lưu điểm danh');
 			onClose();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Lưu điểm danh thất bại');
@@ -184,12 +191,12 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 								{ATT_OPTIONS.map((opt) => (
 									<label
 										key={opt.value}
-										className={`${styles.attRadio} ${r.status === opt.value ? styles[opt.cls as keyof typeof styles] : ''}`}
+										className={`${styles.attRadio} ${statusOf(r) === opt.value ? styles[opt.cls as keyof typeof styles] : ''}`}
 									>
 										<input
 											type='radio'
 											name={`att-${r.enrollment_id}`}
-											checked={r.status === opt.value}
+											checked={statusOf(r) === opt.value}
 											onChange={() => setStatus(r.enrollment_id, opt.value)}
 										/>
 										{opt.label}

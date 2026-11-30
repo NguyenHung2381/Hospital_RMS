@@ -9,7 +9,7 @@ import {
 	InfoSvg,
 	WarnSvg,
 } from '@/assets/icons';
-import { EmptyState, Pagination } from '@/shared/components';
+import { Button, EmptyState, Pagination } from '@/shared/components';
 import UserLayout from '../../../layouts/UserLayout';
 import { getStoredUser } from '../../../shared/utils/storage';
 import type { StoredUser } from '../../../shared/utils/storage';
@@ -21,7 +21,7 @@ import {
 import type { Notification } from '../api/notificationApi';
 import { NOTIF_TYPES } from '../types/notification.type';
 import type { NotifCategory } from '../types/notification.type';
-import { NOTIF_TYPE_MAP, toNotif } from '../utils/notifUtils';
+import { categoryTypeFilter, toNotif } from '../utils/notifUtils';
 import styles from './UserNotifications.module.css';
 
 const LIMIT = 15;
@@ -36,6 +36,8 @@ export default function UserNotifications() {
 	const [items, setItems] = useState<Notification[]>([]);
 	const [total, setTotal] = useState(0);
 	const [loading, setLoading] = useState(false);
+	const [loadError, setLoadError] = useState('');
+	const [reloadKey, setReloadKey] = useState(0);
 	const [markingAll, setMarkingAll] = useState(false);
 
 	useEffect(() => {
@@ -43,18 +45,27 @@ export default function UserNotifications() {
 		queueMicrotask(async () => {
 			if (cancelled) return;
 			setLoading(true);
+			setLoadError('');
 			try {
+				// Lọc danh mục ở server: lọc trên 15 mục của trang hiện tại thì mục thuộc
+				// danh mục nằm ở trang sau không hiện, còn số trang vẫn theo tổng chưa lọc
 				const res = await getNotifications({
 					page,
 					limit: LIMIT,
 					unread_only: tab === 'unread' ? true : undefined,
+					...(filterCategory ? categoryTypeFilter(filterCategory) : {}),
 				});
 				if (!cancelled) {
 					setItems(res.data);
 					setTotal(res.pagination.total);
 				}
-			} catch {
-				// ignore
+			} catch (err) {
+				// Bỏ danh sách cũ: để lại thì nó nằm dưới tab/trang/bộ lọc mới như thể là kết quả
+				if (!cancelled) {
+					setItems([]);
+					setTotal(0);
+					setLoadError(err instanceof Error && err.message ? err.message : 'Không tải được thông báo');
+				}
 			} finally {
 				if (!cancelled) setLoading(false);
 			}
@@ -62,7 +73,7 @@ export default function UserNotifications() {
 		return () => {
 			cancelled = true;
 		};
-	}, [page, tab]);
+	}, [page, tab, filterCategory, reloadKey]);
 
 	const handleMarkOne = async (id: string) => {
 		const item = items.find((n) => n.id === id);
@@ -90,10 +101,6 @@ export default function UserNotifications() {
 			setMarkingAll(false);
 		}
 	};
-
-	const displayed = filterCategory
-		? items.filter((n) => NOTIF_TYPE_MAP[n.type] === filterCategory)
-		: items;
 
 	const totalPages = Math.ceil(total / LIMIT);
 	const unreadCount = items.filter((n) => !n.is_read).length;
@@ -190,19 +197,28 @@ export default function UserNotifications() {
 						<div className={styles.loadingWrap}>
 							<span className={styles.spinnerDark} />
 						</div>
-					) : displayed.length === 0 ? (
+					) : loadError ? (
+						<EmptyState
+							icon={<WarnSvg />}
+							title='Không tải được thông báo'
+							desc={loadError}
+							action={<Button onClick={() => setReloadKey((k) => k + 1)}>Thử lại</Button>}
+						/>
+					) : items.length === 0 ? (
 						<EmptyState
 							icon={<BellSvg />}
 							title={
-								tab === 'unread'
-									? 'Không có thông báo chưa đọc'
-									: 'Chưa có thông báo nào'
+								filterCategory
+									? `Không có thông báo ${tab === 'unread' ? 'chưa đọc ' : ''}thuộc danh mục ${categoryLabel[filterCategory]}`
+									: tab === 'unread'
+										? 'Không có thông báo chưa đọc'
+										: 'Chưa có thông báo nào'
 							}
 							desc='Thông báo mới sẽ hiển thị tại đây'
 						/>
 					) : (
 						<ul className={styles.list}>
-							{displayed.map((n) => {
+							{items.map((n) => {
 								const notif = toNotif(n);
 								const cfg = iconMap[notif.type];
 								return (

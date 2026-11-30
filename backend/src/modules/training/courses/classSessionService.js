@@ -19,6 +19,7 @@ const { SESSION_IN_PROGRAM_SQL } = require('./sessionScope');
 const lessonProgressService = require('./lessonProgressService');
 const { TRAINEE_OF_USER_SQL } = require('../trainees/traineeOfUser');
 const lecturerAssignmentService = require('./lecturerAssignmentService');
+const logger = require('../../../config/logger');
 
 // Buổi o trùng lịch giảng viên với buổi s: cùng GV, cùng ngày, chồng giờ (thiếu
 // giờ = cả ngày), khóa chưa hủy. Chỉ cảnh báo, không chặn — GV có thể dạy ghép.
@@ -223,8 +224,10 @@ const currentAssistants = async (sessionId) => {
 };
 
 /** Ghi lại trợ giảng của 1 buổi đúng như `wanted` (đã qua resolveAssistants). */
-const writeAssistants = async (sessionId, wanted, actorId) => {
-	await withTransaction(async (tx) => {
+// `outerTx`: ghi chung transaction của người gọi (tạo buổi + trợ giảng cùng thành / cùng hỏng).
+const writeAssistants = async (sessionId, wanted, actorId, outerTx = null) => {
+	const run = (fn) => (outerTx ? fn(outerTx) : withTransaction(fn));
+	await run(async (tx) => {
 		await tx
 			.request()
 			.input('session_id', sql.VarChar(20), sessionId)
@@ -246,7 +249,9 @@ const writeAssistants = async (sessionId, wanted, actorId) => {
 const kindOf = (v) => (['theory', 'practice'].includes(v) ? v : null);
 
 // Giảng viên chỉ chọn ở buổi học — phân công GV theo bài tự cập nhật theo các buổi.
-const createSession = async (courseId, data, actorId) => {
+// opts.onWrite(tx, id): ghi thêm (trường tùy chỉnh) trong cùng transaction với buổi học.
+/** @param {any} courseId @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
+const createSession = async (courseId, data, actorId, { onWrite } = {}) => {
 	assertAssistantIds(data.assistant_ids);
 	// class_id: buổi riêng của 1 lớp (chương trình mở thêm lớp); không gửi = buổi chung.
 	await assertClassOpen(courseId, data.subject_id, data.class_id || null);
@@ -261,8 +266,10 @@ const createSession = async (courseId, data, actorId) => {
 		data.assistant_ids,
 		actorId,
 	);
-	const result = await withTransaction(async (tx) =>
-		queryBatch(
+	// Buổi học + trợ giảng trong 1 transaction: lỗi giữa chừng không để lại buổi "nửa vời"
+	// mà người dùng gửi lại thành buổi thứ hai trùng thông tin
+	const id = await withTransaction(async (tx) => {
+		const inserted = await queryBatch(
 			tx
 				.request()
 				.input('new_id', sql.VarChar(20), await genClassSessionId(tx))
@@ -281,15 +288,43 @@ const createSession = async (courseId, data, actorId) => {
       VALUES (@new_id, @course_id, @subject_id, @class_id, @lecturer_id, @session_date, @start_time, @end_time, @room, @session_kind, @actor_id)`,
 				`SELECT @new_id AS id`,
 			],
-		),
-	);
-	const id = result.recordset[0].id;
-	if (assistants.length) await writeAssistants(id, assistants, actorId);
+		);
+		const newId = inserted.recordset[0].id;
+		if (assistants.length) await writeAssistants(newId, assistants, actorId, tx);
+		if (onWrite) await onWrite(tx, newId);
+		return newId;
+	});
 	broadcast('update', { entity: 'class_session' });
-	await lecturerAssignmentService.syncLessonsFromSessions(courseId, [data.subject_id], actorId);
+	// Từ đây buổi học ĐÃ lưu. Các bước sau chỉ là dữ liệu suy ra (phân công theo bài, tiến độ
+	// bài, cảnh báo trùng lịch) — lỗi thì báo kèm trong warnings, không biến lượt tạo thành
+	// "thất bại" (gửi lại sẽ tạo buổi trùng).
+	const warnings = [];
+	const followUp = async (label, fn) => {
+		try {
+			return await fn();
+		} catch (err) {
+			logger.warn(`[class_session] ${id}: ${label} lỗi — ${err?.message ?? err}`);
+			warnings.push(
+				`Đã tạo buổi học nhưng chưa ${label} — đừng tạo lại buổi; mở buổi này bấm Lưu lại hoặc báo quản trị.`,
+			);
+			return null;
+		}
+	};
+	await followUp('cập nhật phân công giảng viên theo bài', async () => {
+		const { failed = [] } =
+			(await lecturerAssignmentService.syncLessonsFromSessions(
+				courseId,
+				[data.subject_id],
+				actorId,
+			)) ?? {};
+		if (failed.length) throw new Error(failed.map((f) => f.message).join('; '));
+	});
 	// Bài có thêm buổi ⇒ học viên đã "xong" bài phải có mặt cả buổi mới (quyết định 13)
-	await lessonProgressService.recompute({ sessionId: id });
-	return { id, warnings: await findLecturerClashes([id]) };
+	await followUp('tính lại tiến độ bài học của học viên', () =>
+		lessonProgressService.recompute({ sessionId: id }),
+	);
+	const clashes = await followUp('kiểm tra trùng lịch giảng viên', () => findLecturerClashes([id]));
+	return { id, warnings: [...(clashes ?? []), ...warnings] };
 };
 
 const updateSession = async (sessionId, data, actorId) => {
@@ -302,8 +337,9 @@ const updateSession = async (sessionId, data, actorId) => {
 			'SELECT course_id, subject_id, class_id, lecturer_id FROM class_sessions WHERE id = @id',
 		);
 	const row = cur.recordset[0];
+	if (!row) throw httpError(404, 'Không tìm thấy buổi học.');
 	// Chỉ kiểm tra GV khi đổi người — sửa giờ / phòng buổi cũ không vướng GV đã nghỉ
-	if (row && data.lecturer_id && data.lecturer_id !== row.lecturer_id) {
+	if (data.lecturer_id && data.lecturer_id !== row.lecturer_id) {
 		data = {
 			...data,
 			lecturer_id: await lecturerAssignmentService.resolveSessionLecturer(
@@ -315,7 +351,7 @@ const updateSession = async (sessionId, data, actorId) => {
 	}
 	// Trợ giảng: kiểm trước khi ghi buổi (lỗi thì buổi giữ nguyên)
 	let assistants = null;
-	if (row && data.assistant_ids !== undefined) {
+	if (data.assistant_ids !== undefined) {
 		const mainId = data.lecturer_id === undefined ? row.lecturer_id : data.lecturer_id || null;
 		assistants = await resolveAssistants(
 			row.course_id,
@@ -326,10 +362,10 @@ const updateSession = async (sessionId, data, actorId) => {
 		);
 	}
 	const subjectChanged =
-		data.subject_id !== undefined && (row?.subject_id ?? '') !== (data.subject_id ?? '');
+		data.subject_id !== undefined && (row.subject_id ?? '') !== (data.subject_id ?? '');
 	const classChanged =
-		data.class_id !== undefined && (row?.class_id ?? '') !== (data.class_id ?? '');
-	if (row && (subjectChanged || classChanged)) {
+		data.class_id !== undefined && (row.class_id ?? '') !== (data.class_id ?? '');
+	if (subjectChanged || classChanged) {
 		await assertClassOpen(
 			row.course_id,
 			data.subject_id === undefined ? row.subject_id : data.subject_id,
@@ -338,10 +374,10 @@ const updateSession = async (sessionId, data, actorId) => {
 		movedFromCourse = row.course_id;
 	}
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
-	const req = pool
-		.request()
-		.input('id', sql.VarChar(20), sessionId)
-		.input('actor_id', sql.VarChar(20), actorId);
+	const params = [
+		['id', sql.VarChar(20), sessionId],
+		['actor_id', sql.VarChar(20), actorId],
+	];
 
 	const fieldMap = {
 		subject_id: sql.VarChar(20),
@@ -356,35 +392,119 @@ const updateSession = async (sessionId, data, actorId) => {
 	for (const [field, type] of Object.entries(fieldMap)) {
 		if (data[field] !== undefined) {
 			sets.push(`${field} = @${field}`);
-			req.input(
+			params.push([
 				field,
 				type,
 				field === 'session_kind' ? kindOf(data[field]) : data[field] === '' ? null : data[field],
-			);
+			]);
 		}
 	}
-	await req.query(`UPDATE class_sessions SET ${sets.join(', ')} WHERE id = @id`);
-	if (assistants) {
-		await writeAssistants(sessionId, assistants, actorId);
-	} else if (data.lecturer_id) {
-		// Trợ giảng vừa được đổi thành GV chính ⇒ bỏ khỏi danh sách trợ giảng
-		await pool
-			.request()
-			.input('id', sql.VarChar(20), sessionId)
-			.input('lecturer_id', sql.VarChar(20), data.lecturer_id)
-			.query('DELETE FROM session_lecturers WHERE session_id = @id AND lecturer_id = @lecturer_id');
-	}
+	// Buổi + GV chính + trợ giảng trong 1 transaction: lỗi giữa chừng không để buổi mang GV chính
+	// mới với trợ giảng cũ. Buổi vừa bị xóa sau khi đọc ⇒ 404, không báo đã lưu.
+	await withTransaction(async (tx) => {
+		const req = tx.request();
+		for (const [name, type, value] of params) req.input(name, type, value);
+		const r = await req.query(`UPDATE class_sessions SET ${sets.join(', ')} WHERE id = @id`);
+		if (!r.rowsAffected?.[0]) throw httpError(404, 'Không tìm thấy buổi học (có thể vừa bị xóa).');
+		if (assistants) {
+			await writeAssistants(sessionId, assistants, actorId, tx);
+		} else if (data.lecturer_id) {
+			// Trợ giảng vừa được đổi thành GV chính ⇒ bỏ khỏi danh sách trợ giảng
+			await tx
+				.request()
+				.input('id', sql.VarChar(20), sessionId)
+				.input('lecturer_id', sql.VarChar(20), data.lecturer_id)
+				.query(
+					'DELETE FROM session_lecturers WHERE session_id = @id AND lecturer_id = @lecturer_id',
+				);
+		}
+	});
 	broadcast('update', { entity: 'class_session' });
 	// Bài cũ (nếu đổi bài) và bài mới đều tính lại GV chính / phụ
-	if (row) {
-		await lecturerAssignmentService.syncLessonsFromSessions(
-			row.course_id,
-			[row.subject_id, data.subject_id === undefined ? row.subject_id : data.subject_id],
-			actorId,
-		);
-	}
+	const syncWarnings = await syncLessonWarnings(
+		row.course_id,
+		[row.subject_id, data.subject_id === undefined ? row.subject_id : data.subject_id],
+		actorId,
+	);
 	if (movedFromCourse) await lessonProgressService.recompute({ courseId: movedFromCourse });
-	return { warnings: await findLecturerClashes([sessionId]) };
+	return { warnings: [...(await findLecturerClashes([sessionId])), ...syncWarnings] };
+};
+
+// Đồng bộ phân công GV theo bài sau khi buổi đã lưu: lỗi không làm hỏng lượt lưu nhưng phải báo —
+// phân công theo bài đang lệch buổi học. Lưu lại buổi (hoặc nhập lại kế hoạch) sẽ đồng bộ lại.
+const syncLessonWarnings = async (courseId, lessonIds, actorId) => {
+	const { failed = [] } =
+		(await lecturerAssignmentService.syncLessonsFromSessions(courseId, lessonIds, actorId)) ?? {};
+	return failed.length
+		? [
+				`Đã lưu buổi học nhưng chưa cập nhật được phân công giảng viên theo bài (${failed
+					.map((f) => f.message)
+					.join('; ')}) — mở buổi bấm Lưu lại hoặc báo quản trị.`,
+			]
+		: [];
+};
+
+/**
+ * Đặt GV chính + trợ giảng cho nhiều buổi của 1 khóa (nhập kế hoạch giảng dạy). Mọi buổi cùng
+ * thành / cùng hỏng trong 1 transaction; buổi không còn (vừa bị xóa / chuyển khóa) ⇒ 409, không
+ * buổi nào bị ghi. Kiểm người như updateSession: GV chính chỉ kiểm khi có buổi đổi người; trợ
+ * giảng chỉ kiểm người chưa là trợ giảng của mọi buổi. KHÔNG đồng bộ phân công theo bài — người
+ * gọi gom các bài rồi gọi syncLessonsFromSessions 1 lần. Trả { lessonIds, warnings (trùng lịch) }.
+ */
+const setSessionsLecturers = async (
+	courseId,
+	sessionIds,
+	{ lecturer_id, assistant_ids },
+	actorId,
+) => {
+	assertAssistantIds(assistant_ids);
+	const ids = [...new Set(sessionIds)];
+	if (!ids.length) return { lessonIds: [], warnings: [] };
+	const pool = await getPool();
+	const [cur, asst] = await queryAll(
+		pool
+			.request()
+			.input('course_id', sql.VarChar(20), courseId)
+			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids)),
+		[
+			`SELECT id, subject_id, lecturer_id FROM class_sessions
+       WHERE course_id = @course_id AND id IN ${jsonValues('@ids')}`,
+			`SELECT session_id, lecturer_id FROM session_lecturers WHERE session_id IN ${jsonValues('@ids')}`,
+		],
+	);
+	const gone = () =>
+		httpError(
+			409,
+			'Có buổi học vừa bị xóa hoặc chuyển khỏi khóa — chọn lại file để xem trước rồi nhập lại.',
+		);
+	if (cur.length !== ids.length) throw gone();
+	const mainId =
+		lecturer_id && cur.some((s) => s.lecturer_id !== lecturer_id)
+			? await lecturerAssignmentService.resolveSessionLecturer(courseId, lecturer_id, actorId)
+			: lecturer_id || null;
+	const inAll = [...new Set(asst.map((a) => a.lecturer_id))].filter((id) =>
+		cur.every((s) => asst.some((a) => a.session_id === s.id && a.lecturer_id === id)),
+	);
+	const assistants = await resolveAssistants(courseId, mainId, assistant_ids, actorId, inAll);
+	await withTransaction(async (tx) => {
+		for (const s of cur) {
+			const r = await tx
+				.request()
+				.input('id', sql.VarChar(20), s.id)
+				.input('course_id', sql.VarChar(20), courseId)
+				.input('lecturer_id', sql.VarChar(20), mainId)
+				.input('actor_id', sql.VarChar(20), actorId).query(`UPDATE class_sessions
+          SET lecturer_id = @lecturer_id, updated_at = ${nowSql}, updated_by = @actor_id
+          WHERE id = @id AND course_id = @course_id`);
+			if (!r.rowsAffected?.[0]) throw gone();
+			await writeAssistants(s.id, assistants, actorId, tx);
+		}
+	});
+	broadcast('update', { entity: 'class_session' });
+	return {
+		lessonIds: [...new Set(cur.map((s) => s.subject_id).filter(Boolean))],
+		warnings: await findLecturerClashes(ids),
+	};
 };
 
 const removeSession = async (sessionId, actorId) => {
@@ -410,7 +530,11 @@ const removeSession = async (sessionId, actorId) => {
 // weekdays: mảng số 0=CN..6=T7 (khớp Date.getUTCDay()). Bỏ qua ngày đã có buổi
 // học trùng course_id + session_date + start_time (DB không có UNIQUE constraint
 // chống trùng lịch — xem ghi chú trong migration).
-const createSessionsBulk = async (courseId, data, actorId) => {
+// opts.onWrite(tx, id): ghi thêm (trường tùy chỉnh) trong CÙNG transaction của từng buổi —
+// buổi nào đã có trong lịch thì đã đủ trường tùy chỉnh. Lần trước lỗi giữa chừng thì gửi
+// lại cùng lịch: buổi đã lưu bị bỏ qua (đã đủ dữ liệu), buổi chưa lưu được tạo mới.
+/** @param {any} courseId @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
+const createSessionsBulk = async (courseId, data, actorId, { onWrite } = {}) => {
 	await assertClassOpen(courseId, data.subject_id, data.class_id || null);
 	const { start_date, end_date, weekdays, start_time, end_time, room, subject_id } = data;
 	const classId = data.class_id || null;
@@ -460,13 +584,17 @@ const createSessionsBulk = async (courseId, data, actorId) => {
 			await req().query(`
           INSERT INTO class_sessions (id, course_id, subject_id, class_id, lecturer_id, session_date, start_time, end_time, room, session_kind, created_by)
           VALUES (@new_id, @course_id, @subject_id, @class_id, @lecturer_id, @session_date, @start_time, @end_time, @room, @session_kind, @actor_id)`);
+			if (onWrite) await onWrite(tx, newId);
 			return newId;
 		});
 		if (id) createdIds.push(id);
 		else skipped += 1;
 	}
 	broadcast('update', { entity: 'class_session' });
-	if (createdIds.length) {
+	// Chạy cả khi không có buổi MỚI (mọi ngày đều đã có buổi): mỗi buổi lưu trong giao dịch
+	// riêng, nên lần trước có thể đã lưu buổi rồi lỗi ở bước đồng bộ ⇒ gửi lại cùng lịch phải
+	// hoàn tất bước đó. Hai bước đều tính lại từ đầu theo dữ liệu hiện có (chạy lại vô hại).
+	if (dates.length) {
 		await lecturerAssignmentService.syncLessonsFromSessions(courseId, [subject_id], actorId);
 		await lessonProgressService.recompute({ courseId });
 	}
@@ -484,6 +612,7 @@ module.exports = {
 	listSessions,
 	createSession,
 	updateSession,
+	setSessionsLecturers,
 	removeSession,
 	createSessionsBulk,
 };

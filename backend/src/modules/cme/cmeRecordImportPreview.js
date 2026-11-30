@@ -3,6 +3,7 @@
 const { getPool, sql, jsonValues } = require('../../config/db');
 const { norm, normDept, stripQualification } = require('../../utils/vietnameseText');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
+const { duplicateKey } = require('./cmeRecordService');
 
 const loadLookups = async () => {
 	const pool = await getPool();
@@ -107,7 +108,8 @@ const matchDept = (raw, lookups) =>
 // chỉ có users:create trong khoa): khi đó khoa luôn là khoa của người nhập.
 // Không có họ tên → missing_name, dòng không hợp lệ (không tạo tài khoản); không có khoa →
 // để trống (bổ sung sau).
-// Cùng 1 Mã NV nhiều dòng → dùng chung kế hoạch của dòng đầu.
+// Cùng 1 Mã NV nhiều dòng → dùng chung kế hoạch của dòng đầu (dòng cùng Mã NV mà khác họ tên
+// đã bị loại ở buildPreview, không tới đây).
 // Trả { staff, note } hoặc { reason } (lý do không tạo được).
 const planNewStaff = (row, lookups, defaults, planned, fileNames) => {
 	if (row.staff_number == null)
@@ -220,9 +222,32 @@ const buildPreview = (rows, lookups, defaults = {}) => {
 			warnings.push(`${msg} — bỏ qua dòng này khi nhập.`);
 		};
 
-		const user = matchUser(row, lookups);
+		let user = matchUser(row, lookups);
+		const rowName = String(row.full_name || '').trim();
+		// Mã NV và Họ tên phải chỉ cùng một người — lệch nhau thì không biết tín chỉ là của ai
+		// (thường do gõ nhầm Mã NV) ⇒ không ghi cho ai cả:
+		//  - Mã NV đã thuộc nhân viên khác tên trong hệ thống;
+		//  - Mã NV chưa ai có nhưng dòng trước trong file đã dùng cho người khác tên (không gộp
+		//    hai người vào một tài khoản mới).
+		let nameConflict = null;
+		if (
+			user &&
+			rowName &&
+			row.staff_number != null &&
+			Number(user.staff_number) === row.staff_number &&
+			!sameName(rowName, user.full_name)
+		) {
+			nameConflict = `Họ tên trong file "${rowName}" khác hệ thống "${user.full_name}" (Mã NV ${row.staff_number}) — kiểm tra lại Mã NV hoặc Họ tên`;
+			user = null;
+		} else if (!user && rowName && row.staff_number != null) {
+			const first = fileNames.get(row.staff_number);
+			if (first && !sameName(rowName, first))
+				nameConflict = `Mã NV ${row.staff_number} đã dùng cho "${first}" ở dòng trước, Họ tên "${rowName}" khác — kiểm tra lại Mã NV hoặc Họ tên`;
+		}
 		let newStaff = null;
-		if (!user && defaults.create_missing) {
+		if (nameConflict) {
+			fail(nameConflict);
+		} else if (!user && defaults.create_missing) {
 			const plan = planNewStaff(row, lookups, defaults, planned, fileNames);
 			newStaff = plan.staff || null;
 			if (plan.note) warnings.push(plan.note);
@@ -234,18 +259,6 @@ const buildPreview = (rows, lookups, defaults = {}) => {
 					: defaults.can_create_staff
 						? 'Không khớp được nhân viên — bỏ qua dòng này khi nhập (bật "Tự tạo nhân viên mới" để thêm).'
 						: 'Không khớp được nhân viên — bỏ qua dòng này khi nhập.',
-			);
-		}
-		// Khớp theo Mã NV nhưng họ tên trong file khác hệ thống — có thể gõ nhầm Mã NV
-		if (
-			user &&
-			row.full_name &&
-			row.staff_number != null &&
-			Number(user.staff_number) === row.staff_number &&
-			!sameName(row.full_name, user.full_name)
-		) {
-			warnings.push(
-				`Họ tên trong file "${row.full_name}" khác hệ thống "${user.full_name}" (Mã NV ${row.staff_number}) — kiểm tra lại Mã NV.`,
 			);
 		}
 
@@ -326,6 +339,8 @@ const buildPreview = (rows, lookups, defaults = {}) => {
 			user_id: user?.id || null,
 			matched_user_name: user?.full_name || newStaff?.full_name || null,
 			new_staff: newStaff,
+			// Mã NV và Họ tên lệch nhau — không gợi ý "Thêm NV" / nhập tiếp cho Mã NV này
+			name_conflict: !!nameConflict,
 			full_name_raw: row.full_name,
 			staff_number: row.staff_number,
 			category_id: categoryId || null,
@@ -346,12 +361,10 @@ const buildPreview = (rows, lookups, defaults = {}) => {
 	});
 };
 
-// Đánh dấu dòng trùng: cùng nhân viên + năm + nội dung + Từ ngày + tín chỉ với ghi nhận đã có
-// trong hệ thống ('existing') hoặc với dòng trước trong file ('file'). Chỉ xét dòng hợp lệ.
-// Người nhập quyết định có nhập dòng trùng không (defaults.include_duplicates).
-const dupKey = (who, year, title, date, credits) =>
-	`${who}|${year}|${norm(title || '')}|${date || ''}|${Number(credits).toFixed(2)}`;
-
+// Đánh dấu dòng trùng (khóa duplicateKey: nhân viên, năm, danh mục, nội dung, vai trò, Từ – Đến
+// ngày, tín chỉ) với ghi nhận đã có trong hệ thống ('existing') hoặc với dòng trước trong file
+// ('file'). Chỉ xét dòng hợp lệ. Người nhập quyết định có nhập dòng trùng không
+// (defaults.include_duplicates); bước ghi kiểm tra lại cùng khóa trong giao dịch.
 const markDuplicates = async (preview) => {
 	const valid = preview.filter((p) => p.valid);
 	const userIds = [...new Set(valid.map((p) => p.user_id).filter(Boolean))];
@@ -362,21 +375,22 @@ const markDuplicates = async (preview) => {
 			.request()
 			.input('users', sql.NVarChar(sql.MAX), JSON.stringify(userIds))
 			.input('years', sql.NVarChar(sql.MAX), JSON.stringify([...new Set(valid.map((p) => p.year))]))
-			.query(`SELECT user_id, year, title, activity_date, credits FROM cme_records
+			.query(`SELECT user_id, year, category_id, title, role, activity_date, end_date, credits FROM cme_records
 			        WHERE user_id IN ${jsonValues('@users')}
 			          AND year IN ${jsonValues('@years', { type: 'INT' })}`);
-		for (const e of r.recordset) {
-			const date = e.activity_date ? new Date(e.activity_date).toISOString().slice(0, 10) : null;
-			existing.add(dupKey(e.user_id, e.year, e.title, date, e.credits));
-		}
+		for (const e of r.recordset) existing.add(duplicateKey(e));
 	}
 	const seen = new Map();
 	for (const p of valid) {
-		const who = p.user_id || `sn:${p.new_staff?.staff_number}`;
-		const key = dupKey(who, p.year, p.title, p.activity_date, p.credits);
+		const key = duplicateKey({
+			...p,
+			user_id: p.user_id || `sn:${p.new_staff?.staff_number}`,
+		});
 		if (p.user_id && existing.has(key)) {
 			p.duplicate = 'existing';
-			p.warnings.push('Trùng ghi nhận đã có trong hệ thống (cùng nội dung, ngày, tín chỉ).');
+			p.warnings.push(
+				'Trùng ghi nhận đã có trong hệ thống (cùng danh mục, nội dung, vai trò, ngày, tín chỉ).',
+			);
 		} else if (seen.has(key)) {
 			p.duplicate = 'file';
 			p.warnings.push(`Trùng dòng ${seen.get(key)} trong file.`);

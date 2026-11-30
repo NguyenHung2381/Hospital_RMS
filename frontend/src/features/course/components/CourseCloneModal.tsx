@@ -20,6 +20,7 @@ export function CourseCloneModal({ course, onClose }: { course: Course; onClose:
 		try {
 			const created = await createCourse(form);
 			showToast('success', `Đã nhân bản thành "${created.name}"`);
+			created.warnings?.forEach((w) => showToast('error', w));
 			onClose();
 			navigate(`/admin/courses/${created.id}`);
 		} catch (err) {

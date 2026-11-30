@@ -442,6 +442,8 @@ router.put(
 	[
 		body('slots').optional().isObject().withMessage('Dữ liệu vị trí các ô không hợp lệ'),
 		body('texts').optional().isObject().withMessage('Dữ liệu chữ trên mẫu không hợp lệ'),
+		// Phiên bản mẫu lúc màn chỉnh tải — lệch (người khác vừa lưu) thì 409
+		body('rev').optional().isInt({ min: 0 }).withMessage('Phiên bản mẫu không hợp lệ'),
 	],
 	validate,
 	asyncHandler(async (req, res) =>
@@ -450,6 +452,7 @@ router.put(
 			await certificateService.saveLayout(req.params.id, {
 				slots: req.body.slots,
 				texts: req.body.texts,
+				rev: req.body.rev,
 			}),
 			'Đã lưu vị trí các ô',
 		),

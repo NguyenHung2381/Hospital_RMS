@@ -64,6 +64,8 @@ export interface CreateSignRequest {
 	due_date?: string | null;
 	steps: { mode: 'all' | 'any'; signers: string[] }[];
 	fields?: (PdfRect & { doc: number; user_id: string })[];
+	/** Mã yêu cầu form sinh 1 lần: gửi lại cùng mã ⇒ máy chủ trả hồ sơ đã tạo, không tạo thêm */
+	idempotency_key?: string;
 }
 
 export interface UserOption {
@@ -93,7 +95,8 @@ export const signRequestApi = {
 		const form = new FormData();
 		files.forEach((f) => form.append('files', f));
 		form.append('data', JSON.stringify(data));
-		return apiClient.postForm<SignRequestDetail>('/sign-requests', form);
+		// Máy chủ chỉ trả mã hồ sơ (không đọc lại chi tiết) — duplicate: lần gửi trước đã tạo
+		return apiClient.postForm<{ id: number; duplicate: boolean }>('/sign-requests', form);
 	},
 	sign: (id: number, body: { placements?: (PdfRect & { document_id: number })[]; note?: string | null }) =>
 		apiClient.post<SignRequestDetail>(`/sign-requests/${id}/sign`, body),

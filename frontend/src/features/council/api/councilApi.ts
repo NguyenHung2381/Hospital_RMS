@@ -286,6 +286,8 @@ export interface AutoAssignResult {
 	councils_created: number;
 	topics_assigned: number;
 	warnings: string[];
+	// Hệ lỗi khi lưu (đã rollback, chưa tạo gì) — các hệ khác vẫn đã lưu
+	failed: { specialty_group: string; message: string }[];
 }
 
 export const autoAssignCouncils = (payload: AutoAssignPayload) =>
@@ -306,6 +308,8 @@ export interface ImportSeatPreview {
 	raw_dept: string;
 	matched?: ImportMatchedPerson | null;
 	error?: string;
+	// Đã chọn được người nhưng còn mơ hồ (vd trùng tên chuyên gia ngoài viện)
+	warning?: string;
 }
 
 export interface ImportTopicPreview {
@@ -324,6 +328,11 @@ export interface ImportCouncilPreview {
 	location: string | null;
 	specialty_group: string | null;
 	duplicate: boolean;
+	// Mã hội đồng đã có trong đợt với đúng bộ 5 người này (duplicate = true)
+	duplicate_of?: string | null;
+	// Số đề tài sẽ thực sự được gán (hội đồng mới) hoặc bổ sung (hội đồng đã có);
+	// 0 ⇒ hội đồng này bị bỏ qua khi nhập
+	topics_to_assign: number;
 	seats: ImportSeatPreview[];
 	topics: ImportTopicPreview[];
 }
@@ -334,6 +343,8 @@ export interface ImportExcelResult {
 	topics_total?: number;
 	topics_matched?: number;
 	councils_created?: number;
+	// Hội đồng đã có được bổ sung đề tài (bộ 5 người trùng)
+	councils_extended?: number;
 	topics_assigned?: number;
 	warnings: string[];
 }

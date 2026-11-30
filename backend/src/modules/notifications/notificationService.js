@@ -7,32 +7,44 @@ const mailService = require('./mailService');
 const mailQueue = require('./mailQueue');
 const logger = require('../../config/logger');
 
-const getForUser = async (userId, { page = 1, limit = 20, unread_only = false } = {}) => {
+// Trần số loại trong 1 bộ lọc — danh mục ở giao diện gom ~20 loại, chặn chuỗi query dài bất thường
+const MAX_TYPE_FILTER = 50;
+
+const getForUser = async (
+	userId,
+	{ page = 1, limit = 20, unread_only = false, types = [], exclude_types = [] } = {},
+) => {
 	const pool = await getPool();
 	const offset = (page - 1) * limit;
-	const filter = unread_only ? "AND is_read = 'false'" : '';
+	const req = pool
+		.request()
+		.input('user_id', sql.VarChar(20), userId)
+		.input('offset', sql.Int, offset)
+		.input('limit', sql.Int, limit);
 
-	const sets = await db.queryAll(
-		pool
-			.request()
-			.input('user_id', sql.VarChar(20), userId)
-			.input('offset', sql.Int, offset)
-			.input('limit', sql.Int, limit),
-		[
-			`
+	// Lọc theo loại ở server để phân trang và tổng số khớp với danh sách đã lọc
+	const clauses = [];
+	if (unread_only) clauses.push("is_read = 'false'");
+	const inc = inClause(req, 'type', 'ty', types.slice(0, MAX_TYPE_FILTER), sql.VarChar(50));
+	if (inc) clauses.push(inc);
+	const exc = inClause(req, 'type', 'xt', exclude_types.slice(0, MAX_TYPE_FILTER), sql.VarChar(50));
+	if (exc) clauses.push(`NOT (${exc})`);
+	const filter = clauses.map((c) => `AND ${c}`).join(' ');
+
+	const sets = await db.queryAll(req, [
+		`
       SELECT id, type, title, message, ref_id, ref_type, is_read, created_at
       FROM   notifications
       WHERE  user_id = @user_id ${filter}
       ORDER  BY created_at DESC
       OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
 		`,
-			`
+		`
       SELECT COUNT(*) AS total
       FROM   notifications
       WHERE  user_id = @user_id ${filter}
 		`,
-		],
-	);
+	]);
 
 	return {
 		data: sets[0],
@@ -168,6 +180,11 @@ const pushWithEmail = async (
 	{ message = null, refId = null, refType = null, mailEvent = undefined } = {},
 ) => {
 	await push(type, title, userIds, { message, refId, refType });
+	await queueEmails(title, message, userIds, mailEvent);
+};
+
+// Email kèm thông báo (nếu chức năng `mailEvent` bật gửi email) — chạy nền qua mailQueue
+const queueEmails = async (title, message, userIds, mailEvent) => {
 	if (!userIds?.length || !(await mailService.isEnabled(mailEvent))) return;
 
 	// Không chờ SMTP — gửi tuần tự ở nền: thông báo chung có thể tới hàng trăm
@@ -219,8 +236,15 @@ const getUsersByTarget = async (targetType, targetIds = []) => {
 const sendBroadcast = async ({ type, title, message, refId, refType, targetType, targetIds }) => {
 	const userIds = await getUsersByTarget(targetType, targetIds ?? []);
 	if (!userIds.length) return { sent: 0 };
-	await pushWithEmail(type, title, userIds, { message, refId, refType, mailEvent: 'BROADCAST' });
-	return { sent: userIds.length };
+	// Không qua push() (nuốt lỗi): gửi thủ công thì người gửi phải biết ghi thất bại; và trả
+	// đúng số thông báo ĐÃ lưu (chỉ tài khoản đang hoạt động), không phải số người được chọn
+	const sent = await insertNotifications(type, title, userIds, {
+		message: message ?? null,
+		refId: refId ?? null,
+		refType: refType ?? null,
+	});
+	await queueEmails(title, message ?? null, userIds, 'BROADCAST');
+	return { sent };
 };
 
 /**

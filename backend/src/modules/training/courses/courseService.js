@@ -17,6 +17,7 @@ const { todayVN } = require('../../../utils/vnDate');
 const { httpError } = require('../../../utils/httpError');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
 const programClassService = require('./programClassService');
+const logger = require('../../../config/logger');
 
 // Mỗi khóa học tự có cửa sổ đăng ký riêng (enrollment_start/end_date) và tự
 // quyết định có công khai trên cổng đăng ký không cần đăng nhập hay không
@@ -203,8 +204,10 @@ const getById = async (id, actor = null) => {
 };
 
 // Ghi khóa học và chương trình áp dụng chung 1 transaction (có người thao tác): gắn chương
-// trình lỗi thì không để lại khóa học thiếu chương trình.
-const create = async (data, actorId) => {
+// trình lỗi thì không để lại khóa học thiếu chương trình. opts.onWrite(tx, id): ghi thêm
+// (trường tùy chỉnh) trong cùng transaction.
+/** @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
+const create = async (data, actorId, { onWrite } = {}) => {
 	const id = await withActorTransaction(actorId, async (tx) => {
 		const result = await queryBatch(
 			tx
@@ -235,19 +238,37 @@ const create = async (data, actorId) => {
 		);
 		const newId = result.recordset[0].id;
 		if (Array.isArray(data.program_ids)) await setPrograms(tx, newId, data.program_ids, actorId);
+		if (onWrite) await onWrite(tx, newId);
 		return newId;
 	});
 	broadcast('update', { entity: 'course' });
 	const saved = await getById(id);
-	// Khóa ĐTLT / CTCV mới ⇒ nhận người trong danh sách chờ của chương trình.
-	await programClassService.refreshCourse(saved, actorId);
-	return programClassService.appliesTo(saved) ? getById(id) : saved;
+	// Khóa ĐTLT / CTCV mới ⇒ nhận người trong danh sách chờ của chương trình. Khóa ĐÃ lưu:
+	// bước này lỗi thì không được báo "tạo khóa thất bại" (gửi lại sẽ thành khóa thứ hai) —
+	// trả khóa kèm cảnh báo; lần sửa khóa sau (update) sẽ nhận người chờ lại.
+	if (!programClassService.appliesTo(saved)) return saved;
+	try {
+		await programClassService.refreshCourse(saved, actorId);
+	} catch (err) {
+		logger.warn(
+			`[course] ${id}: đã tạo nhưng chưa nhận được danh sách chờ — ${err?.message ?? err}`,
+		);
+		return {
+			...saved,
+			warnings: [
+				'Đã tạo khóa học nhưng chưa nhận được người trong danh sách chờ. Đừng tạo lại khóa — mở khóa này và bấm Lưu để thử lại.',
+			],
+		};
+	}
+	return getById(id);
 };
 
 // Sửa khóa học và đồng bộ chương trình áp dụng chung 1 transaction (có người thao tác cho
 // trigger audit của courses): gắn chương trình lỗi thì rollback cả câu UPDATE.
-const update = async (id, data, actorId) => {
-	await withActorTransaction(actorId, async (tx) => {
+// Không có khóa ⇒ null (không ghi gì). opts.onWrite như create.
+/** @param {any} id @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
+const update = async (id, data, actorId, { onWrite } = {}) => {
+	const found = await withActorTransaction(actorId, async (tx) => {
 		const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
 		const req = tx
 			.request()
@@ -284,9 +305,13 @@ const update = async (id, data, actorId) => {
 			req.input('objectives', sql.NVarChar(sql.MAX), JSON.stringify(data.objectives || []));
 		}
 
-		await req.query(`UPDATE courses SET ${sets.join(', ')} WHERE id = @id`);
+		const upd = await req.query(`UPDATE courses SET ${sets.join(', ')} WHERE id = @id`);
+		if (!upd.rowsAffected?.[0]) return false;
 		if (Array.isArray(data.program_ids)) await setPrograms(tx, id, data.program_ids, actorId);
+		if (onWrite) await onWrite(tx, id);
+		return true;
 	});
+	if (!found) return null;
 	broadcast('update', { entity: 'course' });
 	const saved = await getById(id);
 	// Khóa ĐTLT / CTCV: thêm chương trình / dời ngày ⇒ lớp còn chỗ nhận người chờ.

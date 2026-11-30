@@ -25,6 +25,10 @@ const STATUS: Record<DeviceImportRow['status'], { label: string; tone: 'green' |
 const ORDER: Record<DeviceImportRow['status'], number> = { new: 0, existing: 1, unmatched: 2 };
 
 const split = (local: string) => ({ date: local.slice(0, 10), time: local.slice(11, 16) });
+type When = { date: string; time: string };
+// Khóa so sánh bộ lọc (khoảng giờ + máy) — bản xem trước chỉ dùng để ghi khi khóa còn khớp
+const filterKey = (from: When, to: When, deviceIds: number[]) =>
+	`${from.date}T${from.time}|${to.date}T${to.time}|${[...deviceIds].sort((a, b) => a - b).join(',')}`;
 
 /**
  * Lấy danh sách người tham dự (cán bộ nội viện) từ lượt chấm ở máy chấm công dành cho hội nghị:
@@ -58,11 +62,18 @@ export function DeviceImportModal({
 		...(deviceIds.length ? { device_ids: deviceIds } : {}),
 	});
 
+	// Bộ lọc mà bản xem trước đang hiện được đọc theo
+	const [previewKey, setPreviewKey] = useState<string | null>(null);
+
 	const apply = (res: DeviceImportPreview) => {
+		const f = split(res.from);
+		const t = split(res.to);
+		const ids = res.devices.filter((d) => d.selected).map((d) => d.id);
 		setPreview(res);
-		setFrom(split(res.from));
-		setTo(split(res.to));
-		setDeviceIds(res.devices.filter((d) => d.selected).map((d) => d.id));
+		setFrom(f);
+		setTo(t);
+		setDeviceIds(ids);
+		setPreviewKey(filterKey(f, t, ids));
 		setSkipped(new Set());
 	};
 	const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'Không đọc được lượt chấm');
@@ -99,7 +110,10 @@ export function DeviceImportModal({
 	const newRows = rows.filter((r) => r.status === 'new');
 	const picked = newRows.filter((r) => !skipped.has(r.pin));
 	const existing = rows.filter((r) => r.status === 'existing').length;
-	const canCommit = !!preview?.method_enabled && (picked.length > 0 || existing > 0);
+	// Đổi khoảng giờ / máy sau khi đọc: danh sách đang thấy không còn ứng với bộ lọc sẽ gửi đi
+	// (máy chủ đọc lại lượt chấm theo bộ lọc gửi lên) — bắt đọc lại trước khi cho ghi
+	const filtersChanged = !!preview && previewKey !== filterKey(from, to, deviceIds);
+	const canCommit = !!preview?.method_enabled && !filtersChanged && (picked.length > 0 || existing > 0);
 
 	const toggle = (pin: string) =>
 		setSkipped((prev) => {
@@ -111,6 +125,7 @@ export function DeviceImportModal({
 	const toggleAll = () => setSkipped(picked.length ? new Set(newRows.map((r) => r.pin)) : new Set());
 
 	const commit = async () => {
+		if (filtersChanged) return;
 		setLoading(true);
 		setError('');
 		try {
@@ -241,6 +256,14 @@ export function DeviceImportModal({
 						</div>
 					)}
 					{error && <div className={styles.fieldError}>{error}</div>}
+					{filtersChanged && !loading && (
+						<div
+							className={styles.fieldError}
+							role='status'
+						>
+							Khoảng giờ hoặc máy đã đổi so với danh sách bên dưới — bấm "Đọc lại lượt chấm" trước khi ghi điểm danh.
+						</div>
+					)}
 
 					{preview && s && (
 						<>

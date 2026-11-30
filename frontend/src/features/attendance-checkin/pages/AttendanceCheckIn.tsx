@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckSvg, XSvg } from '@/assets/icons';
 import { QrScanner } from '@/shared/components/QrScanner';
 import UserLayout from '../../../layouts/UserLayout';
@@ -35,9 +35,14 @@ const SUCCESS: Record<Kind, string> = {
 export default function AttendanceCheckIn() {
 	const [processing, setProcessing] = useState(false);
 	const [result, setResult] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+	// Hẹn giờ ẩn thông báo của lượt quét trước — hủy khi quét lượt mới, kẻo nó xóa
+	// thông báo của lượt sau khi người dùng còn đang đọc
+	const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	useEffect(() => () => clearTimeout(hideTimer.current), []);
 
 	const handleScan = async (token: string) => {
 		if (processing) return;
+		clearTimeout(hideTimer.current);
 		setProcessing(true);
 		setResult(null);
 		try {
@@ -50,7 +55,8 @@ export default function AttendanceCheckIn() {
 			setResult({ type: 'error', msg: err instanceof Error ? err.message : 'Điểm danh thất bại' });
 		} finally {
 			setProcessing(false);
-			setTimeout(() => setResult(null), 4000);
+			clearTimeout(hideTimer.current);
+			hideTimer.current = setTimeout(() => setResult(null), 4000);
 		}
 	};
 

@@ -279,9 +279,20 @@ const listSessions = asyncHandler(async (req, res) => {
 	);
 });
 
+// Trường tùy chỉnh của buổi học lưu trong cùng transaction tạo buổi (lỗi thì không còn
+// buổi thiếu trường tùy chỉnh).
+const saveSessionCustom = (req) => ({
+	onWrite: (tx, id) =>
+		formCustomValueService.save('course_session', id, req.formCustom, req.user.id, tx),
+});
+
 const createSession = asyncHandler(async (req, res) => {
-	const out = await classSessionService.createSession(req.params.id, req.body, req.user.id);
-	await formCustomValueService.save('course_session', out.id, req.formCustom, req.user.id);
+	const out = await classSessionService.createSession(
+		req.params.id,
+		req.body,
+		req.user.id,
+		saveSessionCustom(req),
+	);
 	return created(res, out);
 });
 
@@ -303,9 +314,12 @@ const removeSession = asyncHandler(async (req, res) => {
 });
 
 const createSessionsBulk = asyncHandler(async (req, res) => {
-	const out = await classSessionService.createSessionsBulk(req.params.id, req.body, req.user.id);
-	for (const id of out.ids ?? [])
-		await formCustomValueService.save('course_session', id, req.formCustom, req.user.id);
+	const out = await classSessionService.createSessionsBulk(
+		req.params.id,
+		req.body,
+		req.user.id,
+		saveSessionCustom(req),
+	);
 	return created(res, out);
 });
 
@@ -315,12 +329,13 @@ const listAttendance = asyncHandler(async (req, res) => {
 });
 
 const setAttendance = asyncHandler(async (req, res) => {
-	await courseAttendanceService.bulkSetAttendance(
+	// { warning } khi đã lưu nhưng tính lại tiến độ bài học lỗi — FE báo cảnh báo, không báo lỗi
+	const out = await courseAttendanceService.bulkSetAttendance(
 		req.params.sessionId,
 		req.body.records || [],
 		req.user.id,
 	);
-	return success(res, null, 'Đã lưu điểm danh');
+	return success(res, out, out.warning ?? 'Đã lưu điểm danh');
 });
 
 const getAttendanceQrToken = asyncHandler(async (req, res) => {
@@ -469,7 +484,13 @@ const revokeCertificate = asyncHandler(async (req, res) => {
 		req.body.reason,
 		req.user.id,
 	);
-	return success(res, r, 'Đã thu hồi chứng chỉ');
+	return success(
+		res,
+		r,
+		r.already_revoked
+			? 'Chứng chỉ đã thu hồi từ trước — đã từ chối lại tín chỉ CME của giấy'
+			: 'Đã thu hồi chứng chỉ',
+	);
 });
 
 module.exports = {

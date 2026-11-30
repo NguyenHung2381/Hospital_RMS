@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckSvg, ChevLSvg, LayersSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
@@ -25,6 +25,7 @@ import styles from './Courses.module.css';
 import local from './PracticeRecords.module.css';
 
 type Tab = 'info' | 'registration' | 'rotations' | 'documents';
+const NO_LINKS: CourseProgramLink[] = [];
 const TABS: { key: Tab; label: string }[] = [
 	{ key: 'info', label: 'Thông tin hồ sơ' },
 	// Chỉ hiện khi lượt ghi danh tạo từ form /dang-ky-khoa-hoc (có bản khai + hồ sơ đính kèm)
@@ -39,30 +40,51 @@ export default function PracticeRecordDetail() {
 	const { enrollmentId = '' } = useParams();
 	const navigate = useNavigate();
 	const [params, setParams] = useSearchParams();
-	const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+	// Lượt ghi danh + khóa học + chương trình nạp cùng một lúc, kèm mã hồ sơ trên URL đã dùng
+	// để tải — không bao giờ ghép tên học viên của hồ sơ này với khóa học của hồ sơ khác
+	const [record, setRecord] = useState<{
+		key: string;
+		enrollment: Enrollment;
+		course: Course;
+		links: CourseProgramLink[];
+	} | null>(null);
+	// Lượt tải gần nhất lỗi (theo mã hồ sơ): KHÔNG kết luận "không tồn tại" — lỗi mạng ở bước tải
+	// khóa học / chương trình, hay lần làm mới tự động thất bại, không có nghĩa hồ sơ đã mất
+	const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null);
+	const current = record?.key === enrollmentId ? record : null;
+	const enrollment = current?.enrollment ?? null;
+	const course = current?.course ?? null;
+	const links = current?.links ?? NO_LINKS;
+	const failed = loadError?.key === enrollmentId ? loadError.message : null;
 	// Ghi danh hộ / nhập Excel không có bản khai ⇒ không có tab "Đơn đăng ký" (link ?tab=registration về tab đầu)
 	const tabs = TABS.filter((t) => t.key !== 'registration' || !!enrollment?.registration);
 	const tab: Tab = tabs.find((t) => t.key === params.get('tab'))?.key ?? 'info';
-	const [course, setCourse] = useState<Course | null>(null);
-	const [links, setLinks] = useState<CourseProgramLink[]>([]);
-	const [notFound, setNotFound] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const perm = usePermission();
 	const canEdit = perm.has('courses:update');
 	const canApprove = perm.has('courses:approve');
 
-	const load = useCallback(
-		() =>
-			getEnrollment(enrollmentId)
-				.then(async (e) => {
-					setEnrollment(e);
-					const [c, l] = await Promise.all([getCourse(e.course_id), getProgramLinks(e.course_id)]);
-					setCourse(c);
-					setLinks(l);
-				})
-				.catch(() => setNotFound(true)),
-		[enrollmentId],
-	);
+	// Chỉ lượt tải mới nhất được ghi: chuyển hồ sơ hoặc 2 lượt tải (realtime) về lệch thứ tự
+	// thì phản hồi cũ bị bỏ
+	const loadSeq = useRef(0);
+	const load = useCallback(() => {
+		const seq = ++loadSeq.current;
+		return getEnrollment(enrollmentId)
+			.then((e) =>
+				Promise.all([getCourse(e.course_id), getProgramLinks(e.course_id)]).then(([c, l]) => {
+					if (seq !== loadSeq.current) return;
+					setRecord({ key: enrollmentId, enrollment: e, course: c, links: l });
+					setLoadError(null);
+				}),
+			)
+			.catch((err) => {
+				if (seq === loadSeq.current)
+					setLoadError({
+						key: enrollmentId,
+						message: err instanceof Error && err.message ? err.message : 'Lỗi kết nối, vui lòng thử lại.',
+					});
+			});
+	}, [enrollmentId]);
 	useEffect(() => {
 		void load();
 	}, [load]);
@@ -71,7 +93,8 @@ export default function PracticeRecordDetail() {
 	const back = () => navigate('/admin/practice-records');
 	const goTab = (key: Tab) => setParams(key === 'info' ? {} : { tab: key }, { replace: true });
 	const onSaved = (patch?: EnrollmentUpdate) => {
-		if (patch) setEnrollment((e) => (e ? { ...e, ...patch } : e));
+		if (patch)
+			setRecord((r) => (r && r.key === enrollmentId ? { ...r, enrollment: { ...r.enrollment, ...patch } } : r));
 		void load();
 	};
 
@@ -96,9 +119,11 @@ export default function PracticeRecordDetail() {
 		}
 	};
 
-	if (notFound) {
+	// Chưa có dữ liệu nào của hồ sơ này mà tải lỗi: báo đúng lỗi máy chủ trả (không tìm thấy / không có
+	// quyền / lỗi kết nối) kèm nút thử lại
+	if (failed && !current) {
 		return (
-			<AdminLayout pageTitle='Không tìm thấy'>
+			<AdminLayout pageTitle='Không tải được hồ sơ'>
 				<button type='button'
 					className={styles.backLink}
 					onClick={back}
@@ -106,7 +131,14 @@ export default function PracticeRecordDetail() {
 					<ChevLSvg /> Hồ sơ thực hành GPHN
 				</button>
 				<div className={styles.emptyState}>
-					<div className={styles.emptyTitle}>Hồ sơ không tồn tại hoặc bạn không có quyền xem</div>
+					<div className={styles.emptyTitle}>Không tải được hồ sơ thực hành</div>
+					<p>{failed}</p>
+					<Button
+						variant='secondary'
+						onClick={() => void load()}
+					>
+						Thử lại
+					</Button>
 				</div>
 			</AdminLayout>
 		);
@@ -151,6 +183,22 @@ export default function PracticeRecordDetail() {
 				<InlineLoading />
 			) : (
 				<>
+					{failed && (
+						// Đang có dữ liệu mà lần làm mới lỗi: giữ nguyên nội dung, chỉ báo có thể chưa mới nhất
+						<div
+							className={styles.errorBanner}
+							role='status'
+						>
+							Không làm mới được hồ sơ ({failed}) — nội dung bên dưới có thể chưa phải mới nhất.{' '}
+							<button
+								type='button'
+								className={styles.btnGhost}
+								onClick={() => void load()}
+							>
+								Thử lại
+							</button>
+						</div>
+					)}
 					<div className={styles.summaryCard}>
 						<div className={styles.summaryChips}>
 							{status && (

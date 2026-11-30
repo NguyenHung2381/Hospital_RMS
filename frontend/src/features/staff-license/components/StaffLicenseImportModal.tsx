@@ -45,11 +45,13 @@ export function StaffLicenseImportModal({ onClose, onDone }: { onClose: () => vo
 	};
 
 	const commit = async () => {
-		if (!file) return;
+		if (!file || !preview) return;
 		setLoading(true);
 		setError('');
 		try {
-			setResult(await importStaffLicensesExcel(file, false));
+			// Gửi kèm đúng các thay đổi đang hiển thị: ai sửa hồ sơ sau lúc xem trước thì không bị file đè
+			const expected = (preview.rows ?? []).flatMap((r) => r.changes.map((c) => c.token));
+			setResult(await importStaffLicensesExcel(file, false, expected));
 			onDone();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Cập nhật thất bại');

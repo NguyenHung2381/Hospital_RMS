@@ -89,6 +89,7 @@ export function WaitlistCandidatesPanel({ courseId, onMoved }: { courseId: strin
 								<b>{k.program_code ? `${k.program_code} — ${k.program_name}` : k.program_name}</b>
 								<span className={k.room === 0 ? styles.full : styles.muted}>
 									{k.room == null ? 'Không giới hạn sĩ số' : k.room === 0 ? 'Lớp đã đủ sĩ số' : `Còn ${k.room} chỗ`}
+									{k.class_count > 1 && ` · ${k.class_count} lớp, xếp vào lớp còn chỗ trước`}
 									{k.started && ' · lớp đã khai giảng'}
 								</span>
 								{canMove && k.room !== 0 && (

@@ -11,10 +11,14 @@ const { httpError } = require('../../../utils/httpError');
 const { scopeOf } = require('../../../permissions/authz');
 const programClassService = require('./programClassService');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
+const logger = require('../../../config/logger');
 
 const { APPLIES_SQL, roomOf } = programClassService;
 
-/** Hồ sơ đang chờ ở khóa KHÁC, cùng chương trình với 1 lớp của khóa này. */
+/**
+ * Hồ sơ đang chờ ở một ĐỢT TRƯỚC (khóa tạo trước khóa này), cùng chương trình với khóa này.
+ * Chỉ chuyển xuôi: người chờ ở đợt mới hơn không bị kéo ngược về khóa cũ còn chỗ.
+ */
 const CANDIDATE_SQL = `
   SELECT e.id, e.trainee_id, e.program_id, e.decided_at, e.registered_at,
          e.course_id AS from_course_id, c.name AS from_course_name,
@@ -23,14 +27,35 @@ const CANDIDATE_SQL = `
   FROM course_enrollments e
   JOIN courses c ON c.id = e.course_id
   JOIN trainees t ON t.id = e.trainee_id
-  JOIN course_programs cp ON cp.course_id = @course_id AND cp.program_id = e.program_id AND cp.class_no = 1
+  JOIN courses tc ON tc.id = @course_id
+  JOIN course_programs cp ON cp.course_id = tc.id AND cp.program_id = e.program_id AND cp.class_no = 1
   WHERE e.status = 'waitlisted' AND e.course_id <> @course_id
+    AND (c.created_at, c.id) < (tc.created_at, tc.id)
     AND ${APPLIES_SQL('c')} AND c.status <> 'cancelled'
     -- Đã có hồ sơ cùng chương trình ở đợt này thì không gợi ý (tránh trùng)
     AND NOT EXISTS (SELECT 1 FROM course_enrollments d
                     WHERE d.course_id = @course_id AND d.trainee_id = e.trainee_id AND d.program_id = e.program_id)`;
 
-/** Lớp của khóa áp dụng sĩ số + người chờ ở đợt trước của từng lớp. */
+/**
+ * 1 học viên có thể đang chờ cùng chương trình ở nhiều đợt trước — chỉ giữ hồ sơ chờ lâu
+ * nhất (rows đã xếp theo thứ tự chờ). Chuyển cả 2 sẽ đụng uq_enroll_course_trainee_program
+ * và hỏng cả lượt.
+ */
+const oncePerTrainee = (rows) => {
+	const seen = new Set();
+	return rows.filter((r) => {
+		const key = `${r.trainee_id}|${r.program_id}`;
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+};
+
+/**
+ * Người chờ ở đợt trước, gộp theo CHƯƠNG TRÌNH (không theo lớp): danh sách chờ là của
+ * chương trình, máy chủ tự xếp vào lớp còn chỗ đầu tiên (lớp 1 trước). Gộp theo lớp thì
+ * chương trình có 2 lớp sẽ hiện cùng người chờ ở 2 nhóm.
+ */
 const listCandidates = async (courseId, actor = null) => {
 	const classes = (await programClassService.classesOf(courseId)).filter((k) => k.class_rule);
 	if (!classes.length) return [];
@@ -43,20 +68,26 @@ const listCandidates = async (courseId, actor = null) => {
 		scopeSql = ` AND ${ASSIGNED_EXISTS_SQL}`;
 		req.input('actor_id', sql.VarChar(20), actor.id);
 	}
-	const rows = (
-		await req.query(`${CANDIDATE_SQL}${scopeSql} ORDER BY e.decided_at, e.registered_at, e.id`)
-	).recordset;
-	return classes
-		.map((k) => {
-			const room = roomOf(k);
+	const rows = oncePerTrainee(
+		(await req.query(`${CANDIDATE_SQL}${scopeSql} ORDER BY e.decided_at, e.registered_at, e.id`))
+			.recordset,
+	);
+	const programs = new Map(); // program_id → các lớp (lớp 1 trước — classesOf đã xếp)
+	for (const k of classes) programs.set(k.program_id, [...(programs.get(k.program_id) ?? []), k]);
+	return [...programs.values()]
+		.map((ks) => {
+			const room = ks.reduce((n, k) => n + roomOf(k), 0);
+			// Lớp sẽ nhận người trước (còn chỗ đầu tiên) — để báo "đã khai giảng"
+			const next = ks.find((k) => roomOf(k) > 0) ?? ks[0];
 			return {
-				program_id: k.program_id,
-				program_code: k.program_code,
-				program_name: k.program_name,
-				started: !!k.started,
-				// null = không giới hạn
+				program_id: ks[0].program_id,
+				program_code: ks[0].program_code,
+				program_name: ks[0].program_name,
+				class_count: ks.length,
+				started: !!next.started,
+				// Tổng chỗ trống các lớp của chương trình — null = không giới hạn
 				room: Number.isFinite(room) ? room : null,
-				candidates: rows.filter((r) => r.program_id === k.program_id),
+				candidates: rows.filter((r) => r.program_id === ks[0].program_id),
 			};
 		})
 		.filter((k) => k.candidates.length);
@@ -64,7 +95,8 @@ const listCandidates = async (courseId, actor = null) => {
 
 /**
  * Chuyển các hồ sơ đã chọn sang khóa này. Kiểm lại từng hồ sơ trong giao dịch (vẫn đang
- * chờ, đúng chương trình của khóa, không trùng) và không vượt chỗ trống của lớp.
+ * chờ ở đợt trước, đúng chương trình của khóa, không trùng — kể cả 2 hồ sơ chờ của cùng
+ * 1 học viên) và không vượt chỗ trống của lớp.
  */
 const transfer = async (courseId, enrollmentIds, actorId) => {
 	const moved = [];
@@ -79,13 +111,15 @@ const transfer = async (courseId, enrollmentIds, actorId) => {
 		const classes = (await programClassService.classesOf(courseId, q))
 			.filter((k) => k.class_rule)
 			.map((k) => ({ ...k, room: roomOf(k) }));
-		const valid = (
-			await q()
-				.input('course_id', sql.VarChar(20), courseId)
-				.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(enrollmentIds))
-				.query(`${CANDIDATE_SQL} AND e.id IN ${jsonValues('@ids')}
+		const valid = oncePerTrainee(
+			(
+				await q()
+					.input('course_id', sql.VarChar(20), courseId)
+					.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(enrollmentIds))
+					.query(`${CANDIDATE_SQL} AND e.id IN ${jsonValues('@ids')}
                 ORDER BY e.decided_at, e.registered_at, e.id`)
-		).recordset;
+			).recordset,
+		);
 		for (const e of valid) {
 			const k = classes.find((x) => x.program_id === e.program_id && x.room > 0);
 			if (!k) {
@@ -126,8 +160,12 @@ const transfer = async (courseId, enrollmentIds, actorId) => {
 		(r) => `Bạn đã được xếp vào lớp ${r.program_name ?? ''} — ${r.course_name}`,
 		'Bạn được chuyển từ danh sách chờ vào đợt học mới. Lịch học sẽ được thông báo khi phòng Đào tạo xếp lịch.',
 	);
+	// Giao dịch đã xong — báo "lớp đủ sĩ số" lỗi thì chỉ ghi log, không để giao diện tưởng
+	// chuyển thất bại (bấm lại sẽ gặp "không còn hồ sơ chờ hợp lệ").
 	for (const [classId, [programId, n]] of added)
-		await programClassService.notifyIfReady(courseId, programId, n, classId);
+		await programClassService
+			.notifyIfReady(courseId, programId, n, classId)
+			.catch((err) => logger.error('[waitlist-transfer] notify failed:', err.message));
 	return { moved: moved.length, skipped: enrollmentIds.length - moved.length, full: full.length };
 };
 

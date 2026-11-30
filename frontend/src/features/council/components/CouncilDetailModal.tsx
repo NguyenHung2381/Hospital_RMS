@@ -120,12 +120,11 @@ export function CouncilDetailModal({
 		if (!council) return;
 		setBusy(true);
 		try {
+			// Lỗi (vd 409 đề tài vừa được gán nơi khác) để AssignTopicsModal báo và tải lại
 			await assignCouncilTopics(council.id, topicIds);
 			setAssignModal(false);
 			load();
 			onChanged();
-		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Gán đề tài thất bại');
 		} finally {
 			setBusy(false);
 		}
@@ -135,11 +134,12 @@ export function CouncilDetailModal({
 		if (!council) return;
 		try {
 			await unassignCouncilTopic(council.id, topicId);
-			load();
-			onChanged();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Bỏ gán thất bại');
 		}
+		// Kể cả khi lỗi (đề tài đã rời hội đồng này): tải lại để thấy tình trạng mới
+		load();
+		onChanged();
 	};
 
 	const subOf = (t: CouncilTopic, role: SeatRole) =>

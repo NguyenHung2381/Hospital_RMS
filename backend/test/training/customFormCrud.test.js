@@ -11,8 +11,8 @@ formCustom.attachResult = async (entity, result) => {
 	return { ...result, attached: entity };
 };
 formCustom.get = async (entity, id) => (calls.push(['get', entity, id]), { f1: 'x' });
-formCustom.save = async (entity, id, values) => (
-	calls.push(['save', entity, id]),
+formCustom.save = async (entity, id, values, _actor, tx) => (
+	calls.push(['save', entity, id, tx]),
 	values ? { ...values } : null
 );
 formCustom.remove = async (entity, id) => calls.push(['remove', entity, id]);
@@ -47,8 +47,17 @@ const makeService = () => {
 			seen.push(['getById', rest.length]),
 			id === 'X' ? null : { id }
 		),
-		create: async (body) => ({ id: 'NEW', ...body }),
-		update: async (id) => (id === 'X' ? null : { id, name: 'n' }),
+		// Như service thật: onWrite(tx, id) chạy trong transaction ghi bản ghi chính; bản ghi
+		// không có ⇒ không gọi onWrite, trả null
+		create: async (body, _actor, opts) => {
+			await opts?.onWrite?.('TX', 'NEW');
+			return { id: 'NEW', ...body };
+		},
+		update: async (id, _body, _actor, opts) => {
+			if (id === 'X') return null;
+			await opts?.onWrite?.('TX', id);
+			return { id, name: 'n' };
+		},
 		remove: async () => {},
 	};
 };
@@ -85,6 +94,8 @@ test('ghi: lưu req.formCustom, response kèm custom khi có; sửa bản ghi kh
 	const c = await run(crud.createOne, { body: { name: 'K' }, formCustom: { f1: 'v' } });
 	assert.equal(c.statusCode, 201);
 	assert.deepEqual(c.body.data, { id: 'NEW', name: 'K', custom: { f1: 'v' } });
+	// Lưu trường tùy chỉnh bằng transaction service đưa vào (cùng commit / rollback)
+	assert.deepEqual(calls, [['save', 'course', 'NEW', 'TX']]);
 	const u = await run(crud.updateOne, { params: { id: 'A' } });
 	assert.deepEqual(u.body.data, { id: 'A', name: 'n' });
 	assert.equal(u.body.message, 'Cập nhật thành công');
@@ -103,12 +114,12 @@ test('xóa: removeCustom quyết định có xóa giá trị trường tùy ch�
 	assert.deepEqual(calls, [['remove', 'course', 'A']]);
 });
 
-test('scoped: create / update nhận thêm { actor: req.user }; không scoped thì không truyền thêm', async () => {
+test('scoped: create / update nhận thêm actor: req.user; luôn có onWrite', async () => {
 	const args = [];
 	const svc = {
 		...makeService(),
-		create: async (...a) => (args.push(['create', a.slice(1)]), { id: 'NEW' }),
-		update: async (...a) => (args.push(['update', a.slice(2)]), { id: a[0] }),
+		create: async (...a) => (args.push(['create', a[1], a[2]]), { id: 'NEW' }),
+		update: async (...a) => (args.push(['update', a[2], a[3]]), { id: a[0] }),
 	};
 	const user = { id: 'U1' };
 	const scoped = createCustomFormCrud('trainee', svc, { scoped: true });
@@ -117,10 +128,12 @@ test('scoped: create / update nhận thêm { actor: req.user }; không scoped th
 	const plain = createCustomFormCrud('lecturer', svc);
 	await run(plain.createOne, { user });
 	await run(plain.updateOne, { user, params: { id: 'A' } });
-	assert.deepEqual(args, [
-		['create', ['U1', { actor: user }]],
-		['update', ['U1', { actor: user }]],
-		['create', ['U1']],
-		['update', ['U1']],
+	const shape = args.map(([op, actor, opts]) => [op, actor, opts.actor, typeof opts.onWrite]);
+	assert.deepEqual(shape, [
+		['create', 'U1', user, 'function'],
+		['update', 'U1', user, 'function'],
+		['create', 'U1', undefined, 'function'],
+		['update', 'U1', undefined, 'function'],
 	]);
+	assert.equal('actor' in args[2][2], false);
 });

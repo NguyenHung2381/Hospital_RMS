@@ -39,6 +39,7 @@ const cmeSyncMessage = (r: CourseCmeSyncResult) => {
 			? `giảng viên: ${r.lecturer_enabled ? 'điểm chưa khóa' : 'công tắc đang tắt'}`
 			: `${r.lecturers} giảng viên${r.lecturers_pending ? ' (chờ người quản lý CME duyệt)' : ''}`,
 	];
+	if (r.trainees_withdrawn) parts.push(`từ chối ${r.trainees_withdrawn} dòng CME của giấy đã thu hồi`);
 	return `Đã ghi lại CME — ${parts.join(', ')}`;
 };
 const SOURCE_LABEL: Record<GradeHistoryItem['source'], string> = {

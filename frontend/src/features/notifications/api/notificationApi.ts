@@ -63,8 +63,19 @@ export const getNotifications = (params?: {
 	page?: number;
 	limit?: number;
 	unread_only?: boolean;
+	/** Chỉ lấy các loại này (gửi dạng "a,b") */
+	types?: string[];
+	/** Bỏ các loại này */
+	exclude_types?: string[];
 }) => {
-	return apiClient.get<NotifListResponse>(`/notifications${toQS(params ?? {})}`);
+	const { types, exclude_types, ...rest } = params ?? {};
+	return apiClient.get<NotifListResponse>(
+		`/notifications${toQS({
+			...rest,
+			types: types?.length ? types.join(',') : undefined,
+			exclude_types: exclude_types?.length ? exclude_types.join(',') : undefined,
+		})}`,
+	);
 };
 
 export const markNotificationRead = (id: string) =>

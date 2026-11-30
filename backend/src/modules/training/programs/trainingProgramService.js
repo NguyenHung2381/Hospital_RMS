@@ -218,8 +218,10 @@ const rethrowDuplicateCode = (err) => {
 	throw err;
 };
 
-// Ghi chương trình và đối tượng chung 1 transaction có người thao tác.
-const create = async (data, actorId) => {
+// Ghi chương trình và đối tượng chung 1 transaction có người thao tác. opts.onWrite(tx, id):
+// ghi thêm (trường tùy chỉnh) trong cùng transaction.
+/** @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
+const create = async (data, actorId, { onWrite } = {}) => {
 	const typeIds = traineeTypeIdsOf(data);
 	const input = withDurationText(withTraineeType(data, typeIds));
 	const id = randomId('CT', 18);
@@ -244,6 +246,7 @@ const create = async (data, actorId) => {
 			)
 			.catch(rethrowDuplicateCode);
 		if (typeIds) await setProgramTraineeTypes(tx, id, typeIds);
+		if (onWrite) await onWrite(tx, id);
 	});
 	broadcast('update', { entity: 'training_program' });
 	return getById(id);
@@ -251,16 +254,19 @@ const create = async (data, actorId) => {
 
 // Sửa chương trình và gán lại đối tượng chung 1 transaction có người thao tác (trigger audit
 // của training_programs đọc người thao tác). Không có gì để ghi thì không mở transaction.
-const update = async (id, data, actorId) => {
+// opts.onWrite như create — có thì luôn chạy câu UPDATE (ít nhất updated_at) để biết chương
+// trình còn tồn tại trước khi ghi thêm. Không có chương trình ⇒ null.
+/** @param {any} id @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
+const update = async (id, data, actorId, { onWrite } = {}) => {
 	const typeIds = traineeTypeIdsOf(data);
 	const input = withDurationText(withTraineeType(data, typeIds));
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
 	const fields = Object.entries(PROGRAM_FIELDS).filter(([field]) => input[field] !== undefined);
 	for (const [field] of fields) sets.push(`${field} = @${field}`);
 
-	if (sets.length > 2 || typeIds)
-		await withActorTransaction(actorId, async (tx) => {
-			if (sets.length > 2) {
+	if (sets.length > 2 || typeIds || onWrite) {
+		const found = await withActorTransaction(actorId, async (tx) => {
+			if (sets.length > 2 || onWrite) {
 				const req = tx
 					.request()
 					.input('id', sql.VarChar(20), id)
@@ -269,12 +275,17 @@ const update = async (id, data, actorId) => {
 					const value = field === 'display_order' ? input[field] || 0 : emptyToNull(input[field]);
 					req.input(field, type, value);
 				}
-				await req
+				const upd = await req
 					.query(`UPDATE training_programs SET ${sets.join(', ')} WHERE id = @id`)
 					.catch(rethrowDuplicateCode);
+				if (!upd.rowsAffected?.[0]) return false;
 			}
 			if (typeIds) await setProgramTraineeTypes(tx, id, typeIds);
+			if (onWrite) await onWrite(tx, id);
+			return true;
 		});
+		if (!found) return null;
+	}
 	broadcast('update', { entity: 'training_program' });
 	return getById(id);
 };

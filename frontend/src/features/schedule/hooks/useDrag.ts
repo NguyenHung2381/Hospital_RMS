@@ -185,10 +185,12 @@ export function useDrag({ setRows, yearStart, yearMs, zoom }: UseDragProps) {
 					: (drag.deadline.start_date ?? null);
 				try {
 					const saved = await upsertDeadline(drag.round.id, drag.deadline.phase, {
+						mode:          'update',
 						name:          drag.deadline.name,
 						deadline_date: pctToApiDate(pct, ys, ym),
 						start_date:    newStartDate,
 						deadline_type: drag.deadline.deadline_type,
+						supplement_fields: drag.deadline.supplement_fields ?? null,
 					});
 					setRows((prev) => prev.map((r) =>
 						r.id === drag.round.id
@@ -217,10 +219,12 @@ export function useDrag({ setRows, yearStart, yearMs, zoom }: UseDragProps) {
 				const ym = yearMsRef.current;
 				try {
 					const saved = await upsertDeadline(drag.round.id, drag.deadline.phase, {
+						mode:          'update',
 						name:          drag.deadline.name,
 						deadline_date: pctToApiDate(l + w, ys, ym),
 						start_date:    pctToApiDate(l, ys, ym),
 						deadline_type: drag.deadline.deadline_type,
+						supplement_fields: drag.deadline.supplement_fields ?? null,
 					});
 					setRows((prev) => prev.map((r) =>
 						r.id === drag.round.id

@@ -360,14 +360,31 @@ export interface TopicImportRow {
 	errors: string[];
 	warnings: string[];
 	duplicate: boolean;
+	/** Đề tài đã có sẽ được đặt sang trạng thái này khi nhập */
+	status_update?: string | null;
 	valid: boolean;
 }
 
 export interface TopicImportResult {
 	dry_run: boolean;
-	summary: { total: number; importable: number; members: number; duplicates: number; invalid: number };
+	/** existing: đề tài đã có trong đợt — chỉ bổ sung thành viên còn thiếu (máy chủ cũ không gửi) */
+	/** status_updates: đề tài đã có còn ở trạng thái trước trạng thái chọn — nhập sẽ đặt tiếp */
+	summary: {
+		total: number;
+		importable: number;
+		members: number;
+		duplicates: number;
+		invalid: number;
+		existing?: number;
+		status_updates?: number;
+	};
 	rows?: TopicImportRow[];
 	inserted?: number;
+	/** Đề tài đã có được bổ sung thêm thành viên */
+	completed?: number;
+	/** Đề tài đã có được đặt tiếp trạng thái (lần nhập trước chưa đặt được) */
+	status_updated?: number;
+	members_added?: number;
 	failures?: string[];
 }
 

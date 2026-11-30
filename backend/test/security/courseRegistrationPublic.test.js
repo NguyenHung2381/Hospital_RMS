@@ -493,6 +493,7 @@ test('đăng ký: bật OTP (mặc định) ⇒ thiếu / sai / lệch email tok
 	assert.equal(ok.status, 201);
 	assert.deepEqual(Object.keys(ok.body.data).sort(), [
 		'download_token',
+		'files_failed',
 		'registration_code',
 		'submitted',
 	]);
@@ -612,7 +613,12 @@ test('nội viện: khoa / trình độ / mã NV lấy từ hồ sơ nhân sự,
 		otpRequired: true,
 		emailProof: emailOtp.readToken(tokenFor(STAFF.email, 'U1')),
 	});
-	assert.deepEqual(Object.keys(ack).sort(), ['download_token', 'registration_code', 'submitted']);
+	assert.deepEqual(Object.keys(ack).sort(), [
+		'download_token',
+		'files_failed',
+		'registration_code',
+		'submitted',
+	]);
 	assert.deepEqual(staffEnrolled, [
 		{ courseId: 'KH1', userId: 'U1', actorId: null, opts: { programId: null } },
 	]);
@@ -1013,7 +1019,11 @@ test('/files/:kind ngoại viện: thay file ⇒ xóa dòng giấy tờ cũ còn
 	};
 	const removed = [];
 	const traineeServiceMod = require('../../src/modules/training/trainees/traineeService');
-	traineeServiceMod.removeDocument = async (id) => removed.push(id);
+	// Xóa dòng cũ trong transaction của lượt nộp (chỉ khi còn 'pending' — điều kiện trong lệnh xóa)
+	traineeServiceMod.removeDocumentTx = async (_tx, id) => {
+		removed.push(id);
+		return { removed: true, fileUrl: null };
+	};
 	const png = fakeFile('cccd-moi.png', { mimetype: 'image/png' });
 	for (const [status, expectRemoved] of [
 		['pending', ['HS_OLD']],
@@ -1127,6 +1137,7 @@ test('đăng ký: honeypot không kèm file vẫn nhận phản hồi giả cùn
 	assert.equal(ok.status, 201);
 	assert.deepEqual(Object.keys(ok.body.data).sort(), [
 		'download_token',
+		'files_failed',
 		'registration_code',
 		'submitted',
 	]);

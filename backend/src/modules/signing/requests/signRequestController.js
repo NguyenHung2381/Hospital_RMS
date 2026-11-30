@@ -24,7 +24,11 @@ const create = asyncHandler(async (req, res) => {
 		return error(res, errors[0]?.msg || 'Dữ liệu đầu vào không hợp lệ', 400, errors);
 	}
 	const files = /** @type {any[]} */ (req.files || []);
-	return created(res, await service.create(req.user, files, parsed.data), 'Đã gửi hồ sơ trình ký');
+	const out = await service.create(req.user, files, parsed.data);
+	// Gửi lại cùng mã yêu cầu ⇒ hồ sơ đã có, không tạo mới (200 thay vì 201)
+	return out.duplicate
+		? success(res, out, 'Hồ sơ này đã được gửi trước đó')
+		: created(res, out, 'Đã gửi hồ sơ trình ký');
 });
 
 const list = asyncHandler(async (req, res) => {

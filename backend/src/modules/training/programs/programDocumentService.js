@@ -4,6 +4,7 @@ const { broadcast } = require('../../events/eventService');
 const trainingFileService = require('../trainingFileService');
 const { assertHttpUrl } = require('../../../utils/safeUrl');
 const { httpError } = require('../../../utils/httpError');
+const logger = require('../../../config/logger');
 
 // ─── Tài liệu của chương trình đào tạo (program_documents) ──────────────────
 // Tài liệu học tập gán 1 lần ở chương trình; mọi khóa học áp dụng chương trình
@@ -71,24 +72,38 @@ const addProgramDocument = async (programId, data, file, actorId) => {
 		fileId = savedFile.id;
 	}
 	const newId = randomId('PD', 18);
-	await pool
-		.request()
-		.input('new_id', sql.VarChar(20), newId)
-		.input('program_id', sql.VarChar(20), programId)
-		.input(
-			'title',
-			sql.NVarChar(255),
-			(data.title || '').trim() ||
-				(file ? trainingFileService.decodeOriginalName(file.originalname) : 'Liên kết'),
-		)
-		.input('source_type', sql.VarChar(10), sourceType)
-		.input('file_id', sql.VarChar(20), fileId)
-		.input('external_url', sql.NVarChar(500), externalUrl)
-		.input('is_public', sql.Bit, data.is_public === 'false' || data.is_public === false ? 0 : 1)
-		.input('actor_id', sql.VarChar(20), actorId).query(`
-      INSERT INTO program_documents (id, program_id, title, source_type, file_id, external_url, is_public, created_by)
-      VALUES (@new_id, @program_id, @title, @source_type, @file_id, @external_url, @is_public, @actor_id)
-    `);
+	// Tệp lưu trước, dòng tài liệu ghi sau: dòng tài liệu lỗi thì gỡ luôn tệp vừa lưu — không để
+	// bản ghi tệp mồ côi mà người dùng (chưa thấy tài liệu) tải lên lần nữa thành 2 bản
+	try {
+		await pool
+			.request()
+			.input('new_id', sql.VarChar(20), newId)
+			.input('program_id', sql.VarChar(20), programId)
+			.input(
+				'title',
+				sql.NVarChar(255),
+				(data.title || '').trim() ||
+					(file ? trainingFileService.decodeOriginalName(file.originalname) : 'Liên kết'),
+			)
+			.input('source_type', sql.VarChar(10), sourceType)
+			.input('file_id', sql.VarChar(20), fileId)
+			.input('external_url', sql.NVarChar(500), externalUrl)
+			.input('is_public', sql.Bit, data.is_public === 'false' || data.is_public === false ? 0 : 1)
+			.input('actor_id', sql.VarChar(20), actorId).query(`
+	      INSERT INTO program_documents (id, program_id, title, source_type, file_id, external_url, is_public, created_by)
+	      VALUES (@new_id, @program_id, @title, @source_type, @file_id, @external_url, @is_public, @actor_id)
+		`);
+	} catch (err) {
+		if (fileId)
+			await trainingFileService
+				.softDelete(fileId, actorId)
+				.catch((e) =>
+					logger.warn(
+						`[program_document] không gỡ được tệp ${fileId} sau lỗi ghi tài liệu — ${e?.message ?? e}`,
+					),
+				);
+		throw err;
+	}
 	broadcast('update', { entity: 'program_document' });
 	return { id: newId };
 };

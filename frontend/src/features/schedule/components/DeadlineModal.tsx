@@ -1,7 +1,7 @@
 import { notify } from '../../../shared/utils/feedback';
 import { useId, useState } from 'react';
 import { Modal, ModalCancelButton } from '@/shared/components';
-import { deleteDeadline, upsertDeadline } from '../../round/api/roundApi';
+import { deleteDeadline, nextDeadlinePhase, upsertDeadline } from '../../round/api/roundApi';
 import {
 	DEADLINE_TYPE_LABELS,
 	SUPPLEMENT_FIELDS,
@@ -50,9 +50,14 @@ export function DeadlineModal({ state, onClose, onSaved }: Props) {
 		setSaving(true);
 		setErr('');
 		try {
-			const phase =
-				deadline?.phase ?? Math.max(0, ...round.deadlines.map((d) => d.phase)) + 1;
+			const phase = deadline?.phase ?? nextDeadlinePhase(round.deadlines);
+			if (phase == null) {
+				setErr('Đợt đã đủ 9 mốc thời gian');
+				setSaving(false);
+				return;
+			}
 			const saved = await upsertDeadline(round.id, phase, {
+				mode:          isEdit ? 'update' : 'create',
 				name:          name.trim(),
 				deadline_date: deadlineDate,
 				start_date:    startDate || null,

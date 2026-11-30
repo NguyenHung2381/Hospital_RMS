@@ -5,6 +5,7 @@
 #   check-dependencies.yml  Phiên bản chính thức (cấm beta/rc), nguồn gói, npm audit, chữ ký gói
 #   check-secrets.yml       Không commit bí mật (file nhạy cảm, chuỗi bí mật, gitleaks)
 #   check-sast.yml          Quét lỗ hổng mã nguồn (Semgrep)
+#   check-codeql.yml        Phân tích luồng dữ liệu xuyên file (CodeQL JS/TS + Actions) → tab Security
 #   check-infra.yml         Lint workflow (actionlint, zizmor), Dockerfile (hadolint), shell (shellcheck)
 #   check-governance.yml    Tuân thủ: giấy phép thư viện, quy tắc migration, vết duyệt thay đổi vào main
 #   check-backend.yml       Lint/format/kiểu · kiến trúc · test theo nhóm · coverage · PostgreSQL
@@ -91,6 +92,14 @@ jobs:
     permissions:
       contents: read
 
+  codeql:
+    name: CodeQL
+    uses: ./.github/workflows/check-codeql.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
   infra:
     name: Hạ tầng
     uses: ./.github/workflows/check-infra.yml
@@ -132,7 +141,7 @@ jobs:
   # đụng tới) tính là đạt; hỏng hoặc bị huỷ thì đỏ.
   result:
     name: CI · kết quả
-    needs: [changes, dependencies, secrets, sast, infra, governance, backend, frontend, smoke]
+    needs: [changes, dependencies, secrets, sast, codeql, infra, governance, backend, frontend, smoke]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

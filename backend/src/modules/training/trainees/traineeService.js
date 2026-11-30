@@ -1,12 +1,7 @@
-const {
-	getPool,
-	sql,
-	withActorTransaction,
-	actorRequest,
-	nowSql,
-	queryBatch,
-} = require('../../../config/db');
+const { getPool, sql, withActorTransaction, nowSql, queryBatch } = require('../../../config/db');
+const fs = require('fs');
 const { genTraineeId, randomId } = require('../../../utils/idGenerator');
+const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const { broadcast } = require('../../events/eventService');
 const trainingFileService = require('../trainingFileService');
 const personService = require('../../persons/personService');
@@ -46,9 +41,11 @@ const getById = async (id, actor = null) => {
 // opts.fetch=false: bỏ query đọc lại bản ghi — dùng cho import hàng loạt.
 // opts.actor: người xem bản ghi trả về — có quyền 'trainees:read_sensitive' thì thấy đủ CCCD
 // như getById; không truyền (import, đăng ký công khai, ghi danh) ⇒ che như trước.
-const create = async (data, actorId, { fetch = true, actor = null } = {}) => {
-	const result = await withActorTransaction(actorId, async (tx) =>
-		queryBatch(
+// opts.onWrite(tx, id): ghi thêm (trường tùy chỉnh) trong cùng transaction.
+/** @param {any} data @param {any} actorId @param {{ fetch?: boolean, actor?: any, onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
+const create = async (data, actorId, { fetch = true, actor = null, onWrite } = {}) => {
+	const result = await withActorTransaction(actorId, async (tx) => {
+		const r = await queryBatch(
 			tx
 				.request()
 				.input('new_id', sql.VarChar(20), await genTraineeId(tx, undefined, actorId))
@@ -95,20 +92,27 @@ const create = async (data, actorId, { fetch = true, actor = null } = {}) => {
       )`,
 				`SELECT @new_id AS id`,
 			],
-		),
-	);
+		);
+		if (onWrite) await onWrite(tx, r.recordset[0].id);
+		return r;
+	});
 	const id = result.recordset[0].id;
 	await personService.syncPerson('trainees', id, { actorId });
 	broadcast('update', { entity: 'trainee' });
 	return fetch ? getById(id, actor) : { id };
 };
 
-// opts.actor: như create — không truyền ⇒ bản ghi trả về che CCCD.
-const update = async (id, data, actorId, { actor = null } = {}) => {
+// opts.actor: như create — không truyền ⇒ bản ghi trả về che CCCD. opts.onWrite như create.
+// Không có học viên ⇒ null (không ghi gì).
+/** @param {any} id @param {any} data @param {any} actorId @param {{ actor?: any, onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
+const update = async (id, data, actorId, { actor = null, onWrite } = {}) => {
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
-	const req = actorRequest(actorId)
-		.input('id', sql.VarChar(20), id)
-		.input('actor_id', sql.VarChar(20), actorId);
+	/** @type {any[][]} tham số của câu UPDATE, gắn vào request trong transaction */
+	const params = [
+		['id', sql.VarChar(20), id],
+		['actor_id', sql.VarChar(20), actorId],
+	];
+	const req = { input: (...a) => params.push(a) };
 
 	/** @type {Array<[string, any]>} [cột, kiểu SQL] */
 	const simpleFields = [
@@ -163,7 +167,15 @@ const update = async (id, data, actorId, { actor = null } = {}) => {
 		req.input('graduated_year', sql.SmallInt, data.graduated_year || null);
 	}
 
-	await req.query(`UPDATE trainees SET ${sets.join(', ')} WHERE id = @id`);
+	const found = await withActorTransaction(actorId, async (tx) => {
+		const r = tx.request();
+		for (const a of params) r.input(.../** @type {[string, any, any]} */ (a));
+		const upd = await r.query(`UPDATE trainees SET ${sets.join(', ')} WHERE id = @id`);
+		if (!upd.rowsAffected?.[0]) return false;
+		if (onWrite) await onWrite(tx, id);
+		return true;
+	});
+	if (!found) return null;
 	// Ngừng học viên ⇒ khóa luôn tài khoản. Bật lại KHÔNG tự mở khóa: tài khoản có
 	// thể đã bị khóa vì lý do khác — mở khóa thủ công tại hồ sơ học viên.
 	if (data.is_active !== undefined && !data.is_active) await lockAccountOf(id, actorId);
@@ -234,54 +246,83 @@ const listDocuments = async (traineeId) => {
 // 'pending' để chờ phòng Đào tạo duyệt.
 // docType: 'profile' (mặc định, chỉ PDF) hoặc 1 trong 4 giấy tờ đăng ký khóa đào tạo liên tục
 // (national_id / degree / license / decision — nhận PDF, JPG, PNG).
+// training_files + trainee_documents ghi trong CÙNG 1 transaction: lỗi giữa chừng thì không
+// còn dòng file mồ côi (không hiện trong danh sách hồ sơ, bấm thử lại lại sinh thêm).
+// opts.tx: ghi trong transaction của người gọi — người gọi tự broadcast sau commit và tự dọn
+// file trên đĩa nếu rollback. Không truyền tx: lỗi thì xóa luôn file đã tải lên.
 // Trả { id, file_id } của dòng giấy tờ vừa thêm.
 const DOC_STATUSES = ['approved', 'pending'];
 const addDocument = async (
 	traineeId,
 	file,
 	actorId,
-	{ status = 'approved', docType = PROFILE_DOC_TYPE } = {},
+	{ status = 'approved', docType = PROFILE_DOC_TYPE, tx = null } = {},
 ) => {
 	if (!DOC_STATUSES.includes(status)) throw new Error(`Trạng thái giấy tờ không hợp lệ: ${status}`);
 	if (![PROFILE_DOC_TYPE, ...REGISTRATION_DOC_TYPES].includes(docType))
 		throw new Error(`Loại giấy tờ không hợp lệ: ${docType}`);
 	if (docType === PROFILE_DOC_TYPE) await assertPdf(file);
 	else await assertPdfOrImage(file);
-	const pool = await getPool();
-	const savedFile = await trainingFileService.saveUploadedFile(
-		'trainee_document',
-		traineeId,
-		file,
-		actorId,
-	);
-	const newId = randomId('HS', 18);
-	await pool
-		.request()
-		.input('trainee_id', sql.VarChar(20), traineeId)
-		.input('doc_type', sql.VarChar(30), docType)
-		.input('file_id', sql.VarChar(20), savedFile.id)
-		.input('status', sql.VarChar(10), status)
-		.input('actor_id', sql.VarChar(20), actorId)
-		.input('new_id', sql.VarChar(20), newId).query(`
+	const write = async (t) => {
+		const savedFile = await trainingFileService.saveUploadedFile(
+			'trainee_document',
+			traineeId,
+			file,
+			actorId,
+			t,
+		);
+		const newId = randomId('HS', 18);
+		await t
+			.request()
+			.input('trainee_id', sql.VarChar(20), traineeId)
+			.input('doc_type', sql.VarChar(30), docType)
+			.input('file_id', sql.VarChar(20), savedFile.id)
+			.input('status', sql.VarChar(10), status)
+			.input('actor_id', sql.VarChar(20), actorId)
+			.input('new_id', sql.VarChar(20), newId).query(`
       INSERT INTO trainee_documents (id, trainee_id, doc_type, file_id, status, created_by)
       VALUES (@new_id, @trainee_id, @doc_type, @file_id, @status, @actor_id);
     `);
+		return { id: newId, file_id: savedFile.id };
+	};
+	if (tx) return write(tx);
+	let out;
+	try {
+		out = await withActorTransaction(actorId, write);
+	} catch (err) {
+		if (file?.path) await fs.promises.unlink(file.path).catch(() => {});
+		throw err;
+	}
 	broadcast('update', { entity: 'trainee_document' });
-	return { id: newId, file_id: savedFile.id };
+	return out;
+};
+
+// Xóa 1 dòng giấy tờ + đánh dấu xóa file của nó trong transaction tx (cùng commit / rollback:
+// lỗi giữa chừng thì dòng giấy tờ vẫn còn, bấm xóa lại dọn được). File vật lý KHÔNG xóa ở
+// đây — người gọi removeUploadedFile(fileUrl) sau khi commit.
+// onlyPending: điều kiện trạng thái nằm ngay trong lệnh xóa — cán bộ vừa duyệt / từ chối
+// xen giữa thì không xóa gì, giữ nguyên bản đã duyệt và file của nó.
+// Trả { removed, fileUrl } (fileUrl null: file đã bị xóa trước đó).
+const removeDocumentTx = async (tx, docId, actorId, { onlyPending = false } = {}) => {
+	const del = await tx
+		.request()
+		.input('id', sql.VarChar(20), docId)
+		.query(
+			`DELETE FROM trainee_documents WHERE id = @id${onlyPending ? " AND status = 'pending'" : ''}
+			 RETURNING file_id`,
+		);
+	const row = del.recordset[0];
+	if (!row) return { removed: false, fileUrl: null };
+	const fileUrl = await trainingFileService.softDelete(row.file_id, actorId, tx);
+	return { removed: true, fileUrl };
 };
 
 const removeDocument = async (docId, actorId) => {
-	const pool = await getPool();
-	const doc = await pool
-		.request()
-		.input('id', sql.VarChar(20), docId)
-		.query('SELECT file_id FROM trainee_documents WHERE id = @id');
-	if (!doc.recordset[0]) return;
-	await pool
-		.request()
-		.input('id', sql.VarChar(20), docId)
-		.query('DELETE FROM trainee_documents WHERE id = @id');
-	await trainingFileService.softDelete(doc.recordset[0].file_id, actorId);
+	const { removed, fileUrl } = await withActorTransaction(actorId, (tx) =>
+		removeDocumentTx(tx, docId, actorId),
+	);
+	if (!removed) return;
+	removeUploadedFile(fileUrl);
 	broadcast('update', { entity: 'trainee_document' });
 };
 
@@ -296,4 +337,5 @@ module.exports = {
 	listDocuments,
 	addDocument,
 	removeDocument,
+	removeDocumentTx,
 };

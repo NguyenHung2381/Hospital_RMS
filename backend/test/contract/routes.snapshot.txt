@@ -10,6 +10,7 @@ POST   /api/v1/attendance-devices/:id/people/delete  attendance_devices:manage
 POST   /api/v1/attendance-devices/:id/people/refresh  attendance_devices:manage
 POST   /api/v1/attendance-devices/:id/people/unblock  attendance_devices:manage
 GET    /api/v1/attendance-devices/:id/pins  attendance_devices:read | attendance_devices:manage
+PUT    /api/v1/attendance-devices/:id/pins/:pin  attendance_devices:manage
 DELETE /api/v1/attendance-devices/:id/pins/:pin  attendance_devices:manage
 POST   /api/v1/attendance-devices/:id/pins/link  attendance_devices:manage
 POST   /api/v1/attendance-devices/:id/pull-attlog  attendance_devices:manage

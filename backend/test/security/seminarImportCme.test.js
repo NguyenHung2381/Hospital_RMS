@@ -60,7 +60,8 @@ const cmeService = require('../../src/modules/seminars/seminarCmeService');
 const calls = [];
 participantService.bulkAdd = async (seminarId, rows) => {
 	calls.push({ name: 'bulkAdd', rows });
-	return { inserted: rows.length, ids: rows.map((_, i) => `SPT${i}`) };
+	const ids = rows.map((_, i) => `SPT${i}`);
+	return { inserted: rows.length, ids, rowIds: ids };
 };
 cmeService.issueCme = async (seminarId, ids, actorId, opts) => {
 	calls.push({ name: 'issueCme', ids, opts });

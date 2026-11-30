@@ -216,6 +216,7 @@ const applyCompleted = async (deviceId, done) => {
 	const pool = await getPool();
 	let copied = false;
 	let cleared = false;
+	let removed = false;
 	for (const c of done) {
 		if (c.status !== 'done') continue;
 		// Xoá lượt chấm / xoá sạch máy (deviceDataService)
@@ -253,6 +254,7 @@ const applyCompleted = async (deviceId, done) => {
 			await req().query(
 				'DELETE FROM attendance_device_users WHERE device_id = @device_id AND trainee_id = @trainee_id',
 			);
+			removed = true;
 		} else if (c.kind === 'fp_upsert') {
 			const fid = /\bFID=(\d+)/.exec(c.command)?.[1];
 			const tmp = /\bTMP=([^\t]+)/.exec(c.command)?.[1];
@@ -277,8 +279,9 @@ const applyCompleted = async (deviceId, done) => {
 	}
 	// Mã cũ đã ghép: chép đủ ngón xuống mã học viên ⇒ xoá mã cũ / xong
 	if (copied) await pinLinks.progress(deviceId);
-	// Máy vừa trống ⇒ đẩy lại học viên cần có (trừ học viên bị chặn trên máy này)
-	if (cleared) requestSync();
+	// Máy vừa trống ⇒ đẩy lại học viên cần có (trừ học viên bị chặn trên máy này). Xoá học viên
+	// vẫn cần có (đổi học viên của mã ghép — devicePinLinkService.relinkPin) ⇒ nạp lại ngay
+	if (cleared || removed) requestSync();
 	broadcast('update', { entity: 'attendance_device' });
 };
 

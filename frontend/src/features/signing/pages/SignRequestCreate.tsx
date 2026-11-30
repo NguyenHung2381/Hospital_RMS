@@ -5,7 +5,7 @@ import { Button, DatePicker, FileDropzone } from '@/shared/components';
 import { showToast } from '@/shared/utils/feedback';
 import { toIsoDate } from '@/shared/utils/formatDate';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { signRequestApi, type UserOption } from '../api/signRequestApi';
 import { PdfSignCanvas, type CanvasBox } from '../components/PdfSignCanvas';
@@ -49,8 +49,29 @@ export default function SignRequestCreate() {
 	const [docIdx, setDocIdx] = useState(0);
 	const [activeUser, setActiveUser] = useState<string | null>(null);
 	const [sending, setSending] = useState(false);
+	// Mã yêu cầu sinh 1 lần cho màn hình này: lần gửi trước đã lưu mà không nhận được phản hồi
+	// (mất mạng…) thì bấm Gửi lại nhận về đúng hồ sơ đó, không sinh hồ sơ thứ hai. Dùng
+	// getRandomValues (randomUUID cần HTTPS).
+	const [idempotencyKey] = useState(() =>
+		Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''),
+	);
 
-	useEffect(() => () => docs.forEach((d) => void d.doc.loadingTask.destroy()), [docs]);
+	// Chỉ đóng PDF đã bị gỡ khỏi hồ sơ (so với danh sách trước). Đóng cả danh sách cũ
+	// mỗi lần đổi thì văn bản vẫn còn trong hồ sơ cũng bị hủy — trang chưa vẽ không vẽ được nữa.
+	const liveDocs = useRef<Doc[]>([]);
+	useEffect(() => {
+		const prev = liveDocs.current;
+		liveDocs.current = docs;
+		prev.filter((d) => !docs.includes(d)).forEach((d) => void d.doc.loadingTask.destroy());
+	}, [docs]);
+	// Rời màn hình: đóng hết những gì còn mở
+	useEffect(
+		() => () => {
+			liveDocs.current.forEach((d) => void d.doc.loadingTask.destroy());
+			liveDocs.current = [];
+		},
+		[],
+	);
 
 	const signers = useMemo(() => steps.flatMap((s) => s.signers), [steps]);
 	const signerIds = useMemo(() => new Set(signers.map((u) => u.id)), [signers]);
@@ -165,9 +186,15 @@ export default function SignRequestCreate() {
 							const [d, uid] = k.split(':');
 							return { doc: Number(d), user_id: uid, ...toPdfRect(docs[Number(d)].pages[b.page - 1], b) };
 						}),
+					idempotency_key: idempotencyKey,
 				},
 			);
-			showToast('success', 'Đã gửi hồ sơ — người ký ở bước 1 đã nhận thông báo');
+			showToast(
+				'success',
+				out.duplicate
+					? 'Hồ sơ này đã được gửi ở lần trước — mở hồ sơ đã tạo'
+					: 'Đã gửi hồ sơ — người ký ở bước 1 đã nhận thông báo',
+			);
 			navigate(`${baseUrl}/${out.id}`);
 		} catch (e) {
 			showToast('error', e instanceof Error ? e.message : 'Gửi hồ sơ không thành công');

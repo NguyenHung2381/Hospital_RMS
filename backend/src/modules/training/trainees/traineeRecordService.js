@@ -1,13 +1,15 @@
-const { getPool, sql, queryAll, nowSql } = require('../../../config/db');
-const { randomId } = require('../../../utils/idGenerator');
+const { getPool, sql, queryAll, nowSql, withActorTransaction } = require('../../../config/db');
+const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const trainingFileService = require('../trainingFileService');
+const traineeService = require('./traineeService');
 const gradebookService = require('../courses/gradebookService');
 const { SESSION_IN_PROGRAM_SQL } = require('../courses/sessionScope');
 const { TRAINEE_OF_USER_SQL } = require('./traineeOfUser');
 const docCheckService = require('../registration/docCheck/docCheckService');
 const docCheckWorker = require('../registration/docCheck/docCheckWorker');
+const logger = require('../../../config/logger');
 
 // ─── Hồ sơ học viên đầy đủ (giai đoạn 3, docs/ke-hoach-nang-cap-dao-tao.md) ─────
 // Chỉ đọc: điểm danh, kết quả & điểm, hồ sơ PDF của học viên.
@@ -57,7 +59,11 @@ const documentChecklist = async (traineeId) => {
 	};
 };
 
-// Cán bộ duyệt / từ chối file học viên tự nộp
+const REVIEWED_LABEL = { approved: 'duyệt', rejected: 'từ chối' };
+
+// Cán bộ duyệt / từ chối file học viên tự nộp. Chỉ xử lý được file còn 'pending' — điều kiện
+// nằm ngay trong câu UPDATE: 2 cán bộ cùng mở màn hình thì người bấm sau (màn hình cũ) không
+// ghi đè được quyết định của người trước (409, không ghi gì).
 const reviewDocument = async (docId, status, note, actorId) => {
 	if (!['approved', 'rejected'].includes(status)) throw httpError(400, 'Trạng thái không hợp lệ.');
 	const pool = await getPool();
@@ -69,9 +75,24 @@ const reviewDocument = async (docId, status, note, actorId) => {
 		.input('actor_id', sql.VarChar(20), actorId)
 		.query(
 			`UPDATE trainee_documents SET status = @status, review_note = @note, reviewed_at = ${nowSql}, reviewed_by = @actor_id
-			 WHERE id = @id`,
+			 WHERE id = @id AND status = 'pending'`,
 		);
-	if (!r.rowsAffected[0]) throw httpError(404, 'Không tìm thấy hồ sơ.');
+	if (!r.rowsAffected[0]) {
+		const cur = (
+			await pool
+				.request()
+				.input('id', sql.VarChar(20), docId)
+				.query('SELECT status FROM trainee_documents WHERE id = @id')
+		).recordset[0];
+		if (!cur) throw httpError(404, 'Không tìm thấy hồ sơ.');
+		const done = REVIEWED_LABEL[cur.status];
+		throw httpError(
+			409,
+			done
+				? `Hồ sơ này đã được ${done} trước đó (có thể do cán bộ khác) — tải lại trang để xem kết quả mới nhất.`
+				: 'Hồ sơ này không còn ở trạng thái chờ duyệt — tải lại trang để xem kết quả mới nhất.',
+		);
+	}
 	broadcast('update', { entity: 'trainee_document' });
 };
 
@@ -136,27 +157,21 @@ const addMyDocument = async (userId, file) => {
 	await assertPdf(file);
 	const pool = await getPool();
 	const traineeId = await traineeOfUser(pool, userId);
-	const saved = await trainingFileService.saveUploadedFile(
-		'trainee_document',
-		traineeId,
-		file,
-		userId,
-	);
-	const newId = randomId('HS', 18);
-	await pool
-		.request()
-		.input('trainee_id', sql.VarChar(20), traineeId)
-		.input('doc_type', sql.VarChar(30), PROFILE_DOC_TYPE)
-		.input('file_id', sql.VarChar(20), saved.id)
-		.input('actor_id', sql.VarChar(20), userId)
-		.input('new_id', sql.VarChar(20), newId).query(`
-      INSERT INTO trainee_documents (id, trainee_id, doc_type, file_id, status, created_by)
-      VALUES (@new_id, @trainee_id, @doc_type, @file_id, 'pending', @actor_id);
-    `);
-	broadcast('update', { entity: 'trainee_document' });
-	// Tự kiểm chữ ký (docCheck/) — chỉ cảnh báo cán bộ duyệt, không chặn việc nộp
-	if (await docCheckService.enqueueTraineeDocument({ fileId: saved.id, traineeDocumentId: newId }))
-		docCheckWorker.kick();
+	// File + dòng giấy tờ ghi chung 1 transaction (lỗi thì dọn cả file đã tải lên)
+	const { id: newId, file_id: fileId } = await traineeService.addDocument(traineeId, file, userId, {
+		status: 'pending',
+	});
+	// Từ đây hồ sơ ĐÃ lưu: các bước phụ phía sau lỗi cũng không được biến lượt nộp thành
+	// "thất bại" — người nộp bấm thử lại sẽ tạo bản ghi trùng.
+	try {
+		// Tự kiểm chữ ký (docCheck/) — chỉ cảnh báo cán bộ duyệt, không chặn việc nộp
+		if (await docCheckService.enqueueTraineeDocument({ fileId, traineeDocumentId: newId }))
+			docCheckWorker.kick();
+	} catch (err) {
+		logger.warn(
+			`[trainee_document] ${newId}: đã lưu nhưng chưa xếp hàng kiểm chữ ký — ${err?.message ?? err}`,
+		);
+	}
 	return myChecklist(userId);
 };
 
@@ -174,11 +189,23 @@ const removeMyDocument = async (userId, docId) => {
 			)
 	).recordset[0];
 	if (!doc) throw httpError(404, 'Không tìm thấy hồ sơ đang chờ duyệt.');
-	await pool
-		.request()
-		.input('id', sql.VarChar(20), docId)
-		.query('DELETE FROM trainee_documents WHERE id = @id');
-	await trainingFileService.softDelete(doc.file_id, userId);
+	// Điều kiện trạng thái nằm ngay trong lệnh xóa: cán bộ duyệt xen giữa bước đọc ở trên
+	// và bước này thì không xóa gì (và không đụng tới file). Xóa dòng + đánh dấu xóa file chung
+	// 1 transaction (lỗi giữa chừng thì dòng vẫn còn, rút lại lần nữa được); file vật lý xóa
+	// sau khi commit.
+	const fileUrl = await withActorTransaction(userId, async (tx) => {
+		const del = await tx
+			.request()
+			.input('id', sql.VarChar(20), docId)
+			.input('trainee_id', sql.VarChar(20), traineeId)
+			.query(
+				"DELETE FROM trainee_documents WHERE id = @id AND trainee_id = @trainee_id AND status <> 'approved'",
+			);
+		if (!del.rowsAffected[0])
+			throw httpError(409, 'Hồ sơ vừa được duyệt nên không rút lại được nữa.');
+		return trainingFileService.softDelete(doc.file_id, userId, tx);
+	});
+	removeUploadedFile(fileUrl);
 	broadcast('update', { entity: 'trainee_document' });
 	return myChecklist(userId);
 };

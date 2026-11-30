@@ -1,0 +1,16 @@
+# Cấu hình CodeQL (check-codeql.yml). Bộ truy vấn security-extended: phân tích luồng
+# dữ liệu xuyên file (dữ liệu người dùng → SQL / đường dẫn file / HTML / lệnh hệ
+# thống / chuyển hướng) — phần Semgrep theo mẫu từng file không thấy được.
+name: Hospital RMS
+
+queries:
+  - uses: security-extended
+
+# Test cố tình dựng dữ liệu xấu (SQL injection, path traversal...) để kiểm tra lớp
+# chặn → báo nhầm hàng loạt. Script CI / công cụ dev không nhận dữ liệu người dùng.
+paths-ignore:
+  - backend/test
+  - backend/test-integration
+  - backend/test-integration-pg
+  - '**/dist'
+  - '**/coverage'

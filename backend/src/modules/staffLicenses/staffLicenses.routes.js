@@ -50,10 +50,23 @@ router.post(
 		if (!req.file)
 			return res.status(400).json({ success: false, message: 'Chưa chọn file Excel.' });
 		const dry_run = formFlag(req.body.dry_run);
+		// expected: JSON mảng mã thay đổi (rows[].changes[].token) đã thấy lúc xem trước
+		let expected;
+		if (!dry_run && req.body.expected !== undefined) {
+			try {
+				expected = JSON.parse(req.body.expected);
+			} catch {
+				expected = null;
+			}
+			if (!Array.isArray(expected) || !expected.every((t) => typeof t === 'string'))
+				return res
+					.status(400)
+					.json({ success: false, message: 'Danh sách thay đổi đã xem trước không hợp lệ.' });
+		}
 		return success(
 			res,
 			await staffLicenseImportService.importExcel(
-				{ buffer: req.file.buffer, dry_run },
+				{ buffer: req.file.buffer, dry_run, expected },
 				req.user.id,
 			),
 		);

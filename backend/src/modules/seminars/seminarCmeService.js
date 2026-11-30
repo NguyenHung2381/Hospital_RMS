@@ -61,7 +61,8 @@ const issueCme = async (seminarId, participantIds, actorId, { year } = {}) => {
 			'Chưa xác định được năm cấp CME. Hãy đặt "Năm sự kiện" cho hội nghị hoặc chọn năm khi cấp.',
 		);
 	}
-	const ids = (participantIds || []).filter(Boolean);
+	// Bỏ ID lặp (giữ lần đầu): cùng 1 người gửi 2 lần không được tiêu 2 số
+	const ids = [...new Set((participantIds || []).filter(Boolean).map(String))];
 	if (!ids.length) return { issued: 0, from: null, to: null, year: cmeYear, skipped: 0 };
 
 	const result = await withTransaction(async (tx) => {
@@ -70,6 +71,9 @@ const issueCme = async (seminarId, participantIds, actorId, { year } = {}) => {
 		// chỉ người chưa có số, giữ đúng thứ tự gửi lên. Người tự đăng ký (QR có
 		// ticket_code, hoặc tự đăng ký tập huấn trên cổng) phải điểm danh + nộp bài
 		// các đề kiểm tra tính điều kiện CME (nếu có) mới đủ điều kiện — còn lại bỏ qua, báo về `skipped`.
+		// FOR UPDATE: lượt cấp đồng thời cho cùng người phải chờ lượt này xong; khi được đi
+		// tiếp, PostgreSQL xét lại `cme_seq IS NULL` trên bản mới ⇒ người vừa có số bị loại.
+		// ORDER BY id để 2 lượt khoá các dòng cùng thứ tự (không deadlock).
 		const listReq = new sql.Request(tx).input('sid', sql.VarChar(20), seminarId);
 		const inParams = ids
 			.map((id, i) => {
@@ -80,7 +84,9 @@ const issueCme = async (seminarId, participantIds, actorId, { year } = {}) => {
 		const pending = await listReq.query(`
       SELECT p.id, ${CME_ELIGIBLE_SQL} AS eligible
       FROM seminar_participants p JOIN seminars s ON s.id = p.seminar_id
-      WHERE p.seminar_id = @sid AND p.cme_seq IS NULL AND p.id IN (${inParams});
+      WHERE p.seminar_id = @sid AND p.cme_seq IS NULL AND p.id IN (${inParams})
+      ORDER BY p.id
+      FOR UPDATE OF p;
     `);
 		const pendingSet = new Set(pending.recordset.filter((r) => r.eligible).map((r) => r.id));
 		const skipped = pending.recordset.length - pendingSet.size;
@@ -92,7 +98,7 @@ const issueCme = async (seminarId, participantIds, actorId, { year } = {}) => {
 			const seq = await genCmeNo(tx, cmeYear, actorId);
 			if (first === null) first = seq;
 			last = seq;
-			await new sql.Request(tx)
+			const upd = await new sql.Request(tx)
 				.input('pid', sql.VarChar(24), pid)
 				.input('year', sql.Int, cmeYear)
 				.input('seq', sql.Int, seq)
@@ -101,8 +107,15 @@ const issueCme = async (seminarId, participantIds, actorId, { year } = {}) => {
           SET cme_year = @year, cme_seq = @seq, cme_status = 'issued',
               cme_issued_date = COALESCE(cme_issued_date, CAST(${nowSql} AS DATE)),
               cme_credits = COALESCE(cme_credits, @credits)
-          WHERE id = @pid;
+          WHERE id = @pid AND cme_seq IS NULL;
         `);
+			// Chốt chặn cuối: không bao giờ thay số đã cấp — huỷ cả lượt (số vừa lấy cũng hoàn lại)
+			if (!upd.rowsAffected?.[0]) {
+				throw httpError(
+					409,
+					'Có người vừa được cấp số CME ở thao tác khác. Hãy tải lại rồi cấp lại.',
+				);
+			}
 		}
 		return { issued: ordered.length, from: first, to: last, year: cmeYear, skipped };
 	}, pool);

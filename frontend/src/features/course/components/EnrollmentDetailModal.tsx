@@ -19,7 +19,6 @@ import {
 	type EnrollmentLesson,
 	type EnrollmentFields,
 	type EnrollmentUpdate,
-	type ProgressStatus,
 } from '../types/course.type';
 import { PracticeDocumentsBar } from './PracticeDocumentsBar';
 import { RotationsPanel } from './RotationsPanel';
@@ -87,6 +86,8 @@ export function EnrollmentDetailModal({
 	const [error, setError] = useState('');
 	const [tab, setTab] = useState<Tab>(initialTab ?? 'info');
 	const [custom, setCustom] = useState<CustomValues>(enrollment.custom ?? {});
+	// Trường tùy chỉnh lúc mở — chỉ gửi khóa người dùng đã sửa so với bản này
+	const [initialCustom] = useState<CustomValues>(() => enrollment.custom ?? {});
 	const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
 	// "Tự động xếp" vòng điền mã, ngày, lĩnh vực, địa điểm… lên hồ sơ ngay khi modal đang mở —
@@ -96,6 +97,11 @@ export function EnrollmentDetailModal({
 	const view = Object.fromEntries(
 		(Object.keys(form) as (keyof Form)[]).map((k) => [k, form[k] !== initial[k] ? form[k] : latest[k]]),
 	) as Form;
+	// Trường tùy chỉnh: như ô thường — ô chưa sửa hiện theo bản mới nhất của hồ sơ
+	const latestCustom = enrollment.custom ?? {};
+	const viewCustom: CustomValues = { ...latestCustom };
+	for (const k of Object.keys(custom))
+		if (JSON.stringify(custom[k]) !== JSON.stringify(initialCustom[k])) viewCustom[k] = custom[k];
 
 	const program = programLinks.find((p) => p.program_id === view.program_id);
 	const isPractice = !!course?.is_rolling || program?.training_type_id === TRAINING_TYPE.GPHN;
@@ -145,21 +151,34 @@ export function EnrollmentDetailModal({
 			});
 			if (!ok) return;
 		}
-		const errs = cfg.validate({ ...view }, custom, { mode: 'edit' });
+		const errs = cfg.validate({ ...view }, viewCustom, { mode: 'edit' });
 		setFieldErrors(errs);
 		const firstErr = Object.values(errs).find(Boolean);
 		if (firstErr) {
 			setTab('info');
 			return setError(firstErr);
 		}
+		// Chỉ gửi ô người dùng ĐÃ sửa trong form này (máy chủ sửa từng phần). Gửi lại cả form thì
+		// giá trị cũ trên màn hình (chương trình, trường tùy chỉnh người khác vừa đổi) đè lên bản
+		// mới — vd chỉ sửa ghi chú mà chuyển học viên về chương trình cũ, đặt lại lớp, bài học.
+		const patch: Record<string, unknown> = {};
+		for (const k of Object.keys(form) as (keyof Form)[]) if (form[k] !== initial[k]) patch[k] = form[k];
+		if ('program_id' in patch) patch.program_id = form.program_id || null;
+		const customPatch = Object.fromEntries(
+			Object.keys(custom)
+				.filter((k) => JSON.stringify(custom[k]) !== JSON.stringify(initialCustom[k]))
+				.map((k) => [k, custom[k]]),
+		);
+		if (!Object.keys(patch).length && !Object.keys(customPatch).length) {
+			onClose();
+			return;
+		}
 		setSaving(true);
 		setError('');
 		try {
 			await updateEnrollment(enrollment.id, {
-				...view,
-				program_id: view.program_id || null,
-				progress_status: view.progress_status as ProgressStatus,
-				custom,
+				...patch,
+				...(Object.keys(customPatch).length ? { custom: customPatch } : {}),
 				form_variant: variant,
 			} as EnrollmentUpdate);
 			showToast('success', 'Đã lưu hồ sơ ghi danh');
@@ -183,12 +202,13 @@ export function EnrollmentDetailModal({
 		}
 	};
 
-	const programChanged = view.program_id !== (enrollment.program_id ?? '');
+	// Chỉ khi CHÍNH người dùng đổi ô chương trình (hồ sơ được người khác đổi thì form theo bản mới)
+	const programChanged = form.program_id !== initial.program_id && view.program_id !== (enrollment.program_id ?? '');
 	const done = lessons.filter((l) => l.status === 'done').length;
 	const full = { gridColumn: '1 / -1' };
 	const dirty =
 		(Object.keys(form) as (keyof Form)[]).some((k) => form[k] !== initial[k]) ||
-		JSON.stringify(custom) !== JSON.stringify(enrollment.custom ?? {});
+		JSON.stringify(custom) !== JSON.stringify(initialCustom);
 	const close = async () => {
 		if (
 			dirty &&
@@ -449,8 +469,17 @@ export function EnrollmentDetailModal({
 					</CfgField>
 					<CustomFields
 						cfg={cfg}
-						value={custom}
-						onChange={setCustom}
+						value={viewCustom}
+						// Chỉ ghi nhận ô vừa đổi so với giá trị đang hiện — không "giữ cứng" giá trị người
+						// khác vừa lưu (lần đổi sau của họ vẫn hiện / không bị gửi đè)
+						onChange={(next) =>
+							setCustom((prev) => {
+								const out = { ...prev };
+								for (const k of Object.keys(next))
+									if (JSON.stringify(next[k]) !== JSON.stringify(viewCustom[k])) out[k] = next[k];
+								return out;
+							})
+						}
 						errors={fieldErrors}
 						sectionClassName={m.formSectionTitle}
 						inputClassName={styles.formInput}

@@ -41,6 +41,7 @@ const world = {
 	waitlist: [
 		{
 			id: 'W2',
+			trainee_id: 'HV2',
 			course_id: 'KH2',
 			program_id: 'P1',
 			trainee_name: 'HV Hai',
@@ -49,6 +50,7 @@ const world = {
 		},
 		{
 			id: 'W3',
+			trainee_id: 'HV3',
 			course_id: 'KH3',
 			program_id: 'P1',
 			trainee_name: 'HV Ba',

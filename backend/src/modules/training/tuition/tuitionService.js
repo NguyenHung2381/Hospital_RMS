@@ -13,7 +13,8 @@
  */
 const fs = require('fs');
 const { getPool, sql, withActorTransaction, jsonValues, nowSql } = require('../../../config/db');
-const { badRequest, notFound, conflict } = require('../../../utils/httpError');
+const { badRequest, notFound, conflict, httpError } = require('../../../utils/httpError');
+const logger = require('../../../config/logger');
 const { genTuitionPaymentId, genTuitionReceiptNo } = require('../../../utils/idGenerator');
 const { broadcast } = require('../../events/eventService');
 const notificationService = require('../../notifications/notificationService');
@@ -27,46 +28,9 @@ const { courseScope, ASSIGNED_EXISTS_SQL } = require('../courses/coursePolicy');
 
 const changed = () => broadcast('update', { entity: 'tuition' });
 const money = (n) => `${Number(n).toLocaleString('vi-VN')} đ`;
-const num = (v) => (v === null || v === undefined || v === '' ? 0 : Number(v));
+const { num, transferContent, summarize } = require('./tuitionSummary');
 
-// ─── Tính toán thuần (không DB) ──────────────────────────────────────────────
-
-/** Nội dung chuyển khoản của 1 lượt ghi danh — ASCII, ngắn, đối chiếu sao kê được. */
-const transferContent = (enrollmentId) => `HP ${enrollmentId}`;
-
-/**
- * Tổng hợp 1 lượt ghi danh: số phải nộp, đã nộp, đang chờ, còn lại, trạng thái.
- * state: no_fee (chương trình không thu) | exempt (miễn toàn bộ) | paid | partial | unpaid.
- * @param {{ base_amount?: any, discount_amount?: any, tuition_fee?: any, has_fee_row?: any }} row
- * @param {{ amount: any, status: string }[]} payments
- */
-const summarize = (row, payments) => {
-	const snap = row.has_fee_row === true || row.has_fee_row === 1 || row.has_fee_row === '1';
-	const base = snap ? num(row.base_amount) : num(row.tuition_fee);
-	const discount = snap ? num(row.discount_amount) : 0;
-	const due = Math.max(base - discount, 0);
-	const sum = (st) =>
-		payments.filter((p) => p.status === st).reduce((t, p) => t + num(p.amount), 0);
-	const paid = sum('confirmed');
-	const pending = sum('pending');
-	const remaining = Math.max(due - paid, 0);
-	let state;
-	if (base === 0 && paid === 0) state = 'no_fee';
-	else if (due === 0 && paid === 0) state = 'exempt';
-	else if (paid >= due) state = 'paid';
-	else if (paid > 0) state = 'partial';
-	else state = 'unpaid';
-	return {
-		base,
-		discount,
-		due,
-		paid,
-		pending,
-		remaining,
-		overpaid: Math.max(paid - due, 0),
-		state,
-	};
-};
+// Tính toán thuần (không DB): tuitionSummary.js
 
 // ─── Truy vấn chung ──────────────────────────────────────────────────────────
 
@@ -215,6 +179,15 @@ const assertCanSubmit = async (userId, enrollmentId) => {
 	await assertOwnEnrollment(await getPool(), userId, enrollmentId);
 };
 
+// Bước phụ sau khi dữ liệu chính đã commit (thông báo...): lỗi chỉ ghi log, không ném ra
+const afterCommit = async (label, fn) => {
+	try {
+		await fn();
+	} catch (err) {
+		logger.warn(`[tuition] ${label} lỗi — ${err?.message ?? err}`);
+	}
+};
+
 const removeUpload = async (file) => {
 	if (file?.path) await fs.promises.unlink(file.path).catch(() => {});
 };
@@ -230,6 +203,9 @@ const submitMine = async (userId, enrollmentId, body, file) => {
 	const pool = await getPool();
 	/** @type {any} */
 	let saved = null;
+	// Đã ghi khoản nộp (transaction đã commit) thì chứng từ thuộc về khoản đó — lỗi ở bước
+	// sau không được xóa tệp, kẻo cán bộ thấy khoản chờ mà không có chứng từ đối chiếu
+	let committed = false;
 	try {
 		if (!file) throw badRequest('Vui lòng đính kèm ảnh hoặc file PDF chứng từ chuyển khoản.');
 		if (!isPdfOrImage(file)) throw badRequest('Chứng từ chỉ nhận file PDF, JPG hoặc PNG.');
@@ -270,19 +246,24 @@ const submitMine = async (userId, enrollmentId, body, file) => {
           VALUES (@id, @eid, @amount, 'transfer', 'pending', @paid_date, @ref, @note, @file_id, @actor)`);
 			return newId;
 		});
+		committed = true;
 		changed();
-		await notificationService.push(
-			'tuition_submitted',
-			`${row.trainee_name} báo đã chuyển khoản ${money(amount)} học phí khóa ${row.course_name}`,
-			await approvers(row.course_id),
-			{
-				message: `Nội dung chuyển khoản: ${transferContent(enrollmentId)}`,
-				refId: id,
-				refType: 'tuition_payment',
-			},
+		// Báo người duyệt là bước phụ: tra người duyệt / ghi thông báo lỗi không làm hỏng lượt nộp
+		await afterCommit(`tuition_payment ${id}: báo người duyệt`, async () =>
+			notificationService.push(
+				'tuition_submitted',
+				`${row.trainee_name} báo đã chuyển khoản ${money(amount)} học phí khóa ${row.course_name}`,
+				await approvers(row.course_id),
+				{
+					message: `Nội dung chuyển khoản: ${transferContent(enrollmentId)}`,
+					refId: id,
+					refType: 'tuition_payment',
+				},
+			),
 		);
 		return listMine(userId);
 	} catch (err) {
+		if (committed) throw err;
 		// Đã ghi file vào training_files thì xóa cả dòng lẫn file; chưa thì chỉ xóa file multer vừa ghi
 		if (saved) await trainingFileService.softDelete(saved.id, userId).catch(() => {});
 		else await removeUpload(file);
@@ -483,14 +464,28 @@ const recordPayment = async (courseId, enrollmentId, body, actorId) => {
 		return { id, receiptNo: await confirmInTx(tx, id, actorId) };
 	});
 	changed();
-	await notifyTrainee(
-		row,
-		'tuition_confirmed',
-		`Đã ghi nhận ${money(amount)} học phí khóa ${row.course_name}`,
-		`Biên lai số ${saved.receiptNo}`,
-		saved.id,
+	// Từ đây khoản thu + biên lai ĐÃ lưu: bước phụ lỗi không được để giao diện báo "thất bại"
+	// rồi cán bộ bấm lại — lần sau vẫn qua kiểm tra số dư và cấp thêm 1 biên lai cho cùng lần thu.
+	await afterCommit(`tuition_payment ${saved.id}: báo học viên`, () =>
+		notifyTrainee(
+			row,
+			'tuition_confirmed',
+			`Đã ghi nhận ${money(amount)} học phí khóa ${row.course_name}`,
+			`Biên lai số ${saved.receiptNo}`,
+			saved.id,
+		),
 	);
-	return (await summaryOf(pool, enrollmentId)).item;
+	try {
+		return (await summaryOf(pool, enrollmentId)).item;
+	} catch (err) {
+		logger.warn(
+			`[tuition] ${saved.id}: đã ghi nhận nhưng không đọc lại được — ${err?.message ?? err}`,
+		);
+		throw httpError(
+			503,
+			`Đã ghi nhận ${money(amount)}, biên lai số ${saved.receiptNo} — nhưng chưa tải lại được bảng học phí. Đừng ghi nhận lại; tải lại trang để xem.`,
+		);
+	}
 };
 
 const pendingInCourse = async (pool, courseId, paymentId) => {

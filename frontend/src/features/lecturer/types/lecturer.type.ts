@@ -27,6 +27,8 @@ export interface Lecturer {
 export interface LecturerFromStaffResult {
 	created: Lecturer[];
 	skipped: { user_id: string; full_name: string | null; reason: string }[];
+	/** Lỗi hệ thống (không phải lý do nghiệp vụ) — chưa thêm được, cần thử lại. Máy chủ cũ không gửi. */
+	failed?: { user_id: string; full_name: string | null; reason: string }[];
 }
 
 export interface LecturerFormData {

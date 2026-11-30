@@ -206,7 +206,7 @@ export const FORM_LAYOUTS: Record<string, Record<string, FormLayout>> = {
 	},
 	user_profile: {
 		profile: {
-			page: { path: '/user/profile', how: 'Họ tên ở đầu trang, trường tùy chỉnh ở thẻ "Thông tin bổ sung"' },
+			page: { path: '/user/profile', how: 'Tab "Thông tin": họ tên ở thẻ Thông tin tài khoản, trường tùy chỉnh ở thẻ "Thông tin bổ sung"' },
 			sections: [{ rows: [['full_name']] }, custom],
 		},
 	},

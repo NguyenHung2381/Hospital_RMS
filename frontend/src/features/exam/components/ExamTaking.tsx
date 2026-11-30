@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CheckSvg, ClockSvg } from '@/assets/icons';
 import { alertDialog, QuestionImageView, QuestionText } from '@/shared/components';
 import { examApi } from '../api/examApi';
@@ -31,6 +31,9 @@ export default function ExamTaking({
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState('');
 	const submittedRef = useRef(false);
+	// Bộ đếm chỉ tạo một lần nên không thấy state mới — đọc đáp án qua ref để tự nộp
+	// lúc hết giờ gửi đúng những gì đang hiển thị, không phải bản rỗng lúc mới mở
+	const answersRef = useRef(answers);
 	const uid = useId();
 
 	const doSubmit = async () => {
@@ -38,7 +41,7 @@ export default function ExamTaking({
 		submittedRef.current = true;
 		setSubmitting(true);
 		try {
-			const result = await examApi.submitAttempt(paperId, Object.values(answers));
+			const result = await examApi.submitAttempt(paperId, Object.values(answersRef.current));
 			// Server tính giờ theo đồng hồ của mình — nộp quá hạn (kể cả thời gian ân
 			// hạn) thì đóng bài nhưng không ghi nhận đáp án
 			if (result.late)
@@ -55,19 +58,33 @@ export default function ExamTaking({
 		}
 	};
 
+	// doSubmit mới nhất (paperId/onDone có thể đổi) — bộ đếm gọi qua ref
+	const doSubmitRef = useRef(doSubmit);
+	// Layout effect chạy trước mọi useEffect — lần tick đầu của bộ đếm đã thấy bản mới
+	useLayoutEffect(() => {
+		answersRef.current = answers;
+		doSubmitRef.current = doSubmit;
+	});
+
 	useEffect(() => {
+		// Khai báo trước tick: mở màn khi đã quá hạn thì lần tick đầu dừng bộ đếm
+		// ngay mà không chạm biến chưa khởi tạo
+		let interval: ReturnType<typeof setInterval> | undefined;
 		const tick = () => {
 			const left = deadline - Date.now();
 			setRemainingMs(left);
 			if (left <= 0) {
-				clearInterval(interval);
-				void doSubmit();
+				if (interval !== undefined) clearInterval(interval);
+				interval = undefined;
+				void doSubmitRef.current();
+				return true;
 			}
+			return false;
 		};
-		tick();
-		const interval = setInterval(tick, 1000);
-		return () => clearInterval(interval);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
+		if (!tick()) interval = setInterval(tick, 1000);
+		return () => {
+			if (interval !== undefined) clearInterval(interval);
+		};
 	}, [deadline]);
 
 	const setSingle = (q: AttemptQuestion, option: string) =>

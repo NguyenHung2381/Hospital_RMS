@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertSvg, CheckSmSvg, SendSvg } from '@/assets/icons';
 import type { CustomValues } from '@/shared/formConfig/types';
@@ -146,6 +146,12 @@ export default function CourseRegisterPublic() {
 	const [staff, setStaff] = useState<StaffMatch | null>(draft?.staff ?? null);
 	const [checkingStaff, setCheckingStaff] = useState(false);
 	const [staffError, setStaffError] = useState('');
+	// Form mới nhất cho kết quả "Kiểm tra" về muộn đối chiếu; số lượt để bỏ lượt kiểm tra cũ
+	const formRef = useRef(form);
+	useLayoutEffect(() => {
+		formRef.current = form;
+	});
+	const staffCheckSeq = useRef(0);
 	// Nhân viên đang đăng nhập: hồ sơ trong CSDL (hồ sơ học viên, bản khai gần nhất, tài khoản)
 	// để điền sẵn; gửi đăng ký xong thì cập nhật lại hồ sơ học viên theo thông tin vừa khai.
 	const [account, setAccount] = useState<MyRegistrationProfile | null>(null);
@@ -389,17 +395,27 @@ export default function CourseRegisterPublic() {
 		setCheckingStaff(true);
 		setStaffError('');
 		clearError('staff');
+		const seq = ++staffCheckSeq.current;
+		// Người dùng sửa mã NV / họ tên (hoặc bắt đầu lại) khi yêu cầu còn chạy thì kết quả này
+		// không còn ứng với ô đang nhập — bỏ, không ghi đè họ tên vừa sửa
+		const stillCurrent = () =>
+			seq === staffCheckSeq.current &&
+			formRef.current.source === 'internal' &&
+			formRef.current.staff_number.trim() === sn &&
+			formRef.current.full_name.trim() === name;
 		try {
 			const info = await checkRegistrationStaff(sn, name);
+			if (!stillCurrent()) return;
 			setStaff({ staff_number: sn, full_name: info.full_name, info });
 			setRevealed(new Set());
 			// Dùng đúng họ tên trong hồ sơ nhân sự cho các mục sau
 			setForm((f) => ({ ...f, full_name: info.full_name }));
 		} catch (err) {
+			if (!stillCurrent()) return;
 			setStaff(null);
 			setStaffError(err instanceof Error ? err.message : 'Không kiểm tra được, vui lòng thử lại');
 		} finally {
-			setCheckingStaff(false);
+			if (seq === staffCheckSeq.current) setCheckingStaff(false);
 		}
 	};
 
@@ -479,7 +495,9 @@ export default function CourseRegisterPublic() {
 				course: course.name,
 				program: program?.name ?? null,
 				start: course.start_date,
-				proposalAttached: !!attachments.proposal_approved,
+				proposalAttached:
+					!!attachments.proposal_approved && !res.files_failed?.some((f) => f.kind === 'proposal_approved'),
+				filesFailed: (res.files_failed ?? []).map((f) => f.label),
 				profileUpdate,
 			});
 			setForm(EMPTY_FORM);

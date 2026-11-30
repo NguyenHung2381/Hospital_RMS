@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircleSvg, CopySvg } from '@/assets/icons';
+import { AlertSvg, CheckCircleSvg, CopySvg } from '@/assets/icons';
 import { formatDateOr } from '../../../../shared/utils/formatDate';
 import type { RegistrationSource } from '../../api/publicApi';
 import { ApplicationActions } from '../ApplicationActions';
 import s from '../../pages/CourseRegisterPublic.module.css';
+import portal from '../../pages/PublicPortal.module.css';
 
 export interface RegisterDone {
 	code: string;
@@ -17,6 +18,8 @@ export interface RegisterDone {
 	start: string | null;
 	/** Nội viện: đã đính kèm tờ trình đã duyệt lúc gửi (chưa thì nộp bổ sung sau) */
 	proposalAttached?: boolean;
+	/** Giấy tờ máy chủ chưa gắn được vào đơn (đơn đã lưu) — cần nộp lại ở Tra cứu đơn */
+	filesFailed?: string[];
 	/** Nhân viên đã đăng nhập: kết quả cập nhật lại hồ sơ học viên theo thông tin vừa khai */
 	profileUpdate?: { ok: true; skipped: string[] } | { ok: false; message: string };
 }
@@ -26,6 +29,7 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 	const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
 	const headingRef = useRef<HTMLHeadingElement>(null);
 	const internal = done.source === 'internal';
+	const filesFailed = done.filesFailed ?? [];
 
 	useEffect(() => {
 		headingRef.current?.focus();
@@ -101,6 +105,21 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 				</>
 			)}
 
+			{filesFailed.length > 0 && (
+				<div
+					className={`${portal.alertBox} ${portal.alertWarn}`}
+					role='alert'
+				>
+					<AlertSvg />
+					<span>
+						Đơn đã lưu, nhưng hệ thống chưa nhận được {filesFailed.length} giấy tờ: {filesFailed.join(', ')}. Đừng gửi đăng ký
+						lại — vào{' '}
+						<Link to={`/tra-cuu-don-dang-ky?ma=${encodeURIComponent(done.code)}`}>Theo dõi đơn đăng ký</Link> bằng mã ở trên
+						để nộp lại các giấy tờ này.
+					</span>
+				</div>
+			)}
+
 			<section className={s.nextSteps}>
 				<h3 className={s.nextTitle}>Việc cần làm tiếp theo</h3>
 				{internal ? (
@@ -124,7 +143,11 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 					</ol>
 				) : (
 					<ol className={s.nextList}>
-						<li>Đã nộp kèm: căn cước công dân, bằng tốt nghiệp, chứng chỉ hành nghề, quyết định cử đi học.</li>
+						{filesFailed.length > 0 ? (
+							<li>Nộp lại giấy tờ còn thiếu ({filesFailed.join(', ')}) ở trang Theo dõi đơn đăng ký.</li>
+						) : (
+							<li>Đã nộp kèm: căn cước công dân, bằng tốt nghiệp, chứng chỉ hành nghề, quyết định cử đi học.</li>
+						)}
 						<li>Tải đơn, in ra, ký tên và mang đến nộp vào ngày khai giảng{done.start ? ` (${formatDateOr(done.start)})` : ''}.</li>
 						<li>
 							Theo dõi kết quả và thay file khi cần ở trang Theo dõi đơn đăng ký (mã đăng ký + số CCCD), khi đơn còn chờ
