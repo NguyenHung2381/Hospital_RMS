@@ -138,7 +138,7 @@ const updateLesson = asyncHandler(async (req, res) => {
 });
 
 const removeLesson = asyncHandler(async (req, res) => {
-	await trainingProgramService.removeLesson(req.params.lessonId, req.user.id);
+	await trainingProgramService.removeLesson(req.params.lessonId);
 	await formCustomValueService.remove('lesson', req.params.lessonId);
 	return success(res, null, 'Đã xóa bài học');
 });

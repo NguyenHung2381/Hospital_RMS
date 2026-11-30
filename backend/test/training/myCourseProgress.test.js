@@ -45,7 +45,9 @@ const route = (course) => (text) => {
 		return [course];
 	if (/-- Bài học:/.test(text)) return LESSONS;
 	if (/-- Tài liệu gán ở chương trình/.test(text))
-		return [{ id: 'PD1', program_id: 'CT1', program_name: 'HSCC', title: 'Slide', source_type: 'file' }];
+		return [
+			{ id: 'PD1', program_id: 'CT1', program_name: 'HSCC', title: 'Slide', source_type: 'file' },
+		];
 	if (/FROM course_documents d/.test(text))
 		return [{ id: 'TL1', doc_type: 'material', title: 'Lịch học', source_type: 'link' }];
 	if (/FROM enrollment_lessons el/.test(text))

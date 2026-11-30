@@ -38,6 +38,9 @@ const COLUMNS = [
 		onMissing: [
 			'DELETE FROM course_documents WHERE file_id = @id',
 			'DELETE FROM program_documents WHERE file_id = @id',
+			// Bảng cũ, giữ tới bản phát hành sau (2027-01-29_tai_lieu_theo_chuong_trinh.sql) —
+			// chỉ chạy khi bảng còn, nếu không khóa ngoại chặn xóa training_files
+			'DELETE FROM lesson_documents WHERE file_id = @id',
 			'DELETE FROM trainee_documents WHERE file_id = @id',
 			'UPDATE certificates SET file_id = NULL WHERE file_id = @id',
 			'UPDATE cme_records SET evidence_file_id = NULL WHERE evidence_file_id = @id',
@@ -48,8 +51,10 @@ const COLUMNS = [
 	{ table: 'trainees', column: 'avatar_url' },
 	{ table: 'lecturers', column: 'avatar_url' },
 ];
-const missingStatements = (c) =>
-	c.onMissing ?? [`UPDATE ${c.table} SET ${c.column} = NULL WHERE id = @id`];
+const missingStatements = (c, skip) =>
+	(c.onMissing ?? [`UPDATE ${c.table} SET ${c.column} = NULL WHERE id = @id`]).filter(
+		(s) => !skip.some((t) => s.includes(` ${t} `)),
+	);
 
 const apply = process.argv.includes('--apply');
 const deleteMissing = process.argv.includes('--delete-missing');
@@ -74,6 +79,10 @@ const listUploads = (dir) =>
 	console.log(`Thư mục: ${UPLOADS_ROOT} — ${onDisk.size} file.`);
 
 	const pool = await getPool();
+	// Bảng cũ đã bỏ (hoặc DB mới chưa từng có) → bỏ câu dọn của nó
+	const legacy = (await pool.request().query("SELECT to_regclass('public.lesson_documents') AS t"))
+		.recordset[0];
+	const skipTables = legacy?.t ? [] : ['lesson_documents'];
 	const referenced = new Set();
 	const changes = [];
 	const missing = [];
@@ -106,7 +115,7 @@ const listUploads = (dir) =>
 					ref,
 					url: r.url,
 					id: r.id,
-					statements: missingStatements(col),
+					statements: missingStatements(col, skipTables),
 					action: col.onMissing ? 'xóa dòng' : 'đặt NULL',
 				});
 		}

@@ -283,7 +283,12 @@ const getMyCourse = async (courseId, actor) => {
 		// 'course' = tài liệu riêng của khóa (/me/documents)
 		documents: approved
 			? [
-					...programDocs.map((d) => ({ ...d, kind: 'program', doc_type: 'material', exam_type: null })),
+					...programDocs.map((d) => ({
+						...d,
+						kind: 'program',
+						doc_type: 'material',
+						exam_type: null,
+					})),
 					...courseDocs.map((d) => ({ ...d, kind: 'course' })),
 				]
 			: [],

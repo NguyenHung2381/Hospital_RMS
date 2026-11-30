@@ -1,4 +1,20 @@
 /* ============================================================================
+ * 2027-01-29_tai_lieu_theo_chuong_trinh — FILE GỘP thay cho 2027-01-28_tai_lieu_theo_chuong_trinh.sql
+ * ----------------------------------------------------------------------------
+ *   Bản 2027-01-28 có DROP TABLE lesson_documents (phá tương thích ngược: rollback về bản
+ *   trước thì code cũ không còn bảng để đọc). Chưa production nào chạy bản đó, nên thay bằng
+ *   bản không bỏ bảng; DB nào đã chạy bản cũ (máy dev) thì coi như đã chạy file này, không
+ *   chạy lại gì.
+ *
+ *   Việc còn lại cho bản phát hành SAU (khi code đang chạy không còn đọc lesson_documents):
+ *   migration mới "DROP TABLE IF EXISTS lesson_documents" (tài liệu đã chuyển sang
+ *   program_documents; dòng nào là của bài học chưa gắn chương trình thì xử lý tay trước),
+ *   kèm dòng "-- ci:cho-phep-pha-huy: <lý do>", và bỏ dòng lesson_documents trong
+ *   scripts/sync-upload-paths.js.
+ * ==========================================================================*/
+
+-- @migration 2027-01-28_tai_lieu_theo_chuong_trinh.sql
+/* ============================================================================
  * 2027-01-28_tai_lieu_theo_chuong_trinh
  * ----------------------------------------------------------------------------
  *   Tài liệu học tập gán theo CHƯƠNG TRÌNH đào tạo thay vì theo từng bài học:
@@ -7,9 +23,8 @@
  *       (course_programs) — xem programDocumentService.js;
  *     - chuyển tài liệu bài học cũ sang mọi chương trình đang dùng bài học đó (1 bài học gắn
  *       N chương trình → N dòng cùng trỏ 1 file; xóa ở 1 chương trình chỉ xóa file khi không
- *       còn dòng nào khác trỏ tới), rồi bỏ bảng lesson_documents. Tài liệu của bài học chưa
- *       gắn chương trình nào thì không có chỗ chuyển — không có thì mới bỏ bảng, có thì giữ
- *       nguyên bảng để xử lý tay.
+ *       còn dòng nào khác trỏ tới). Bảng lesson_documents GIỮ NGUYÊN để bản trước (còn đọc
+ *       bảng này) vẫn chạy được khi rollback — bỏ bảng ở một migration của bản phát hành sau.
  *
  * Chạy trong 1 transaction. Idempotent.
  * ==========================================================================*/
@@ -66,13 +81,4 @@ BEGIN
 		  AND pd.title = d.title
 		  AND pd.file_id IS NOT DISTINCT FROM d.file_id
 		  AND pd.external_url IS NOT DISTINCT FROM d.external_url);
-
-	IF NOT EXISTS (
-		SELECT 1 FROM lesson_documents d
-		WHERE NOT EXISTS (SELECT 1 FROM lesson_programs lp WHERE lp.lesson_id = d.lesson_id)
-	) THEN
-		DROP TABLE lesson_documents;
-	ELSE
-		RAISE NOTICE 'lesson_documents còn tài liệu của bài học chưa gắn chương trình — giữ bảng';
-	END IF;
 END $$;

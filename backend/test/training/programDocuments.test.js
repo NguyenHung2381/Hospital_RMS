@@ -61,7 +61,12 @@ test('addProgramDocument: liên kết lưu theo chương trình; chương trình
 
 	handler = () => [];
 	await assert.rejects(
-		svc.addProgramDocument('XX', { source_type: 'link', external_url: 'https://e.test' }, null, 'U1'),
+		svc.addProgramDocument(
+			'XX',
+			{ source_type: 'link', external_url: 'https://e.test' },
+			null,
+			'U1',
+		),
 		{ statusCode: 404 },
 	);
 });

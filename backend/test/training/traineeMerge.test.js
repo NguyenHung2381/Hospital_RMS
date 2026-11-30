@@ -10,7 +10,6 @@ const log = install(async (text, inputs) => handler(text, inputs));
 
 const personService = require('../../src/modules/persons/personService');
 personService.syncPerson = async () => null;
-require('../../src/modules/attendanceDevices/deviceSyncService').requestSync = () => {};
 
 const {
 	groupPairs,
@@ -67,7 +66,13 @@ test('groupPairs: các cặp nối nhau thành 1 nhóm, gom lý do của cùng 1
 
 test('resolveFields: giữ giá trị hồ sơ giữ lại, trống thì lấy hồ sơ bị gộp; chọn tay thắng; ghép ghi chú', () => {
 	const keep = member({ id: 'K', phone: '0900000001', email: '', notes: 'Ghi chú 1' });
-	const src = member({ id: 'S', phone: '0900000002', email: 'a@x.vn', national_id: '012345678901', notes: 'Ghi chú 2' });
+	const src = member({
+		id: 'S',
+		phone: '0900000002',
+		email: 'a@x.vn',
+		national_id: '012345678901',
+		notes: 'Ghi chú 2',
+	});
 	const auto = resolveFields(keep, [src]);
 	assert.equal(auto.phone, '0900000001');
 	assert.equal(auto.email, 'a@x.vn');
@@ -96,7 +101,15 @@ test('chặn gộp khi 2 hồ sơ cùng có tài khoản đăng nhập — rollb
 test('chặn gộp khi 2 hồ sơ cùng ghi danh 1 khóa', async () => {
 	handler = mergeHandler(
 		[member({ id: 'HV20260001' }), member({ id: 'HV20260002' })],
-		[{ course_id: 'C1', program_id: null, course_name: 'ĐTLT đợt 1', program_name: null, trainee_ids: 'HV20260001,HV20260002' }],
+		[
+			{
+				course_id: 'C1',
+				program_id: null,
+				course_name: 'ĐTLT đợt 1',
+				program_name: null,
+				trainee_ids: 'HV20260001,HV20260002',
+			},
+		],
 	);
 	await assert.rejects(
 		merge({ keep_id: 'HV20260001', merge_ids: ['HV20260002'] }, 'ADMIN'),
@@ -116,7 +129,10 @@ test('gộp: chuyển dữ liệu, ẩn hồ sơ bị gộp (bỏ CCCD) TRƯỚC
 		}),
 	]);
 	const from = log.length;
-	const out = await merge({ keep_id: 'HV20260001', merge_ids: ['HV20260002', 'HV20260001'] }, 'ADMIN');
+	const out = await merge(
+		{ keep_id: 'HV20260001', merge_ids: ['HV20260002', 'HV20260001'] },
+		'ADMIN',
+	);
 	const tail = log.slice(from);
 	const idx = (re) => tail.findIndex((q) => re.test(q.text));
 
@@ -151,11 +167,17 @@ test('gộp: chuyển dữ liệu, ẩn hồ sơ bị gộp (bỏ CCCD) TRƯỚC
 
 test('gộp: fields chỉ nhận trường hợp lệ và mã thuộc các hồ sơ đang gộp', async () => {
 	await assert.rejects(
-		merge({ keep_id: 'HV20260001', merge_ids: ['HV20260002'], fields: { password: 'HV20260002' } }, 'A'),
+		merge(
+			{ keep_id: 'HV20260001', merge_ids: ['HV20260002'], fields: { password: 'HV20260002' } },
+			'A',
+		),
 		(e) => e.statusCode === 400,
 	);
 	await assert.rejects(
-		merge({ keep_id: 'HV20260001', merge_ids: ['HV20260002'], fields: { phone: 'HV20269999' } }, 'A'),
+		merge(
+			{ keep_id: 'HV20260001', merge_ids: ['HV20260002'], fields: { phone: 'HV20269999' } },
+			'A',
+		),
 		(e) => e.statusCode === 400,
 	);
 });

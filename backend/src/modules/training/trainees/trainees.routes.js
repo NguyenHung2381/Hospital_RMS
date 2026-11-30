@@ -18,9 +18,7 @@ router.get('/filter-options', authorizePermission(['trainees', 'read']), ctrl.ge
 
 // Gộp học viên trùng — hồ sơ bị gộp bị ẩn như khi xóa ⇒ quyền xóa
 const traineeIdsBody = (max) => [
-	body('trainee_ids')
-		.isArray({ min: 2, max })
-		.withMessage(`Chọn 2–${max} học viên`),
+	body('trainee_ids').isArray({ min: 2, max }).withMessage(`Chọn 2–${max} học viên`),
 	body('trainee_ids.*').isString().trim().notEmpty().withMessage('Mã học viên không hợp lệ'),
 ];
 router.get('/duplicates', authorizePermission(['trainees', 'read']), ctrl.listDuplicates);

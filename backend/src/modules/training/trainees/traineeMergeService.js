@@ -19,7 +19,13 @@
 //     ảnh chụp trước khi gộp + các dòng đã chuyển ghi vào trainee_merge_log.
 // Chặn: hai hồ sơ cùng có tài khoản đăng nhập (hoặc cùng gắn tài khoản nhân viên khác nhau),
 // hai hồ sơ cùng ghi danh 1 khóa / chương trình (UNIQUE ghi danh — xử lý tay trước).
-const { getPool, sql, withActorTransaction, nowSql, updateReturning } = require('../../../config/db');
+const {
+	getPool,
+	sql,
+	withActorTransaction,
+	nowSql,
+	updateReturning,
+} = require('../../../config/db');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const { normalizeGender } = require('../../../utils/gender');
@@ -27,8 +33,10 @@ const personService = require('../../persons/personService');
 const { canReadSensitive, maskSensitive } = require('./traineeListService');
 const { DOC_STATE_SQL } = require('./traineeDocumentSql');
 
-// require muộn — tránh vòng require qua module máy chấm công
-const deviceSync = () => require('../../attendanceDevices/deviceSyncService');
+// Báo đồng bộ máy chấm công qua sự kiện (deviceSyncService nghe bằng onUpdate) — không
+// require module attendanceDevices: nó đã phụ thuộc training, gọi thẳng là vòng 2 chiều.
+// Gộp cũng chuyển mã đã ghép trên máy nên dùng chung sự kiện của devicePinLinkService.
+const PIN_LINK_ENTITY = 'attendance_device_pin_link';
 
 const MAX_MERGE = 10;
 const REASONS = ['NAME_DOB', 'NAME_PHONE', 'NAME_EMAIL', 'PHONE_DOB'];
@@ -118,7 +126,8 @@ const groupPairs = (pairs) => {
 };
 
 const idsJson = (ids) => JSON.stringify(ids);
-const IN_IDS = (col) => `${col} IN (SELECT value FROM jsonb_array_elements_text(CAST(@ids AS jsonb)))`;
+const IN_IDS = (col) =>
+	`${col} IN (SELECT value FROM jsonb_array_elements_text(CAST(@ids AS jsonb)))`;
 
 // Hồ sơ kèm số dữ liệu đi theo (để chọn hồ sơ giữ lại)
 const MEMBER_SELECT = `
@@ -267,7 +276,8 @@ const checkMembers = (members, conflicts, ids) => {
 	if (distinct((m) => m.national_id).size > 1)
 		warnings.push('Các hồ sơ có số CCCD khác nhau — rất có thể là những người khác nhau.');
 	if (distinct((m) => dateKey(m.dob)).size > 1) warnings.push('Các hồ sơ có ngày sinh khác nhau.');
-	if (distinct((m) => nameKey(m.full_name)).size > 1) warnings.push('Các hồ sơ có họ tên khác nhau.');
+	if (distinct((m) => nameKey(m.full_name)).size > 1)
+		warnings.push('Các hồ sơ có họ tên khác nhau.');
 	return { blockers, warnings };
 };
 
@@ -277,7 +287,10 @@ const fieldChoices = (members) => {
 	for (const f of FIELD_NAMES) {
 		const vals = members
 			.filter((m) => !isBlank(m[f]))
-			.map((m) => ({ trainee_id: m.id, value: f.endsWith('_date') || f === 'dob' ? dateKey(m[f]) : m[f] }));
+			.map((m) => ({
+				trainee_id: m.id,
+				value: f.endsWith('_date') || f === 'dob' ? dateKey(m[f]) : m[f],
+			}));
 		const keyOf = (v) => (f === 'full_name' ? String(v.value).trim() : String(v.value));
 		if (new Set(vals.map(keyOf)).size > 1) out[f] = vals;
 	}
@@ -324,7 +337,9 @@ const resolveFields = (keep, others, fields = {}) => {
 		if (chosen) final[f] = isBlank(chosen[f]) ? null : chosen[f];
 		else if (f === 'notes') {
 			const notes = [
-				...new Set(all.map((m) => (isBlank(m.notes) ? null : String(m.notes).trim())).filter(Boolean)),
+				...new Set(
+					all.map((m) => (isBlank(m.notes) ? null : String(m.notes).trim())).filter(Boolean),
+				),
 			];
 			final.notes = notes.length ? notes.join('\n') : null;
 		} else final[f] = all.find((m) => !isBlank(m[f]))?.[f] ?? null;
@@ -346,10 +361,14 @@ const moveData = async (tx, k, s, actorId) => {
 			.input('actor', sql.VarChar(20), actorId || null);
 	const moved = {};
 	moved.enrollments = colOf(
-		await req().query(updateReturning('UPDATE course_enrollments SET trainee_id = @k', 'trainee_id = @s', 'id')),
+		await req().query(
+			updateReturning('UPDATE course_enrollments SET trainee_id = @k', 'trainee_id = @s', 'id'),
+		),
 	);
 	moved.documents = colOf(
-		await req().query(updateReturning('UPDATE trainee_documents SET trainee_id = @k', 'trainee_id = @s', 'id')),
+		await req().query(
+			updateReturning('UPDATE trainee_documents SET trainee_id = @k', 'trainee_id = @s', 'id'),
+		),
 	);
 	moved.files = colOf(
 		await req().query(
@@ -372,11 +391,17 @@ const moveData = async (tx, k, s, actorId) => {
 		'finger_index',
 	);
 	moved.punches = colOf(
-		await req().query(updateReturning('UPDATE attendance_punches SET trainee_id = @k', 'trainee_id = @s', 'id')),
+		await req().query(
+			updateReturning('UPDATE attendance_punches SET trainee_id = @k', 'trainee_id = @s', 'id'),
+		),
 	);
 	moved.pin_links = (
 		await req().query(
-			updateReturning('UPDATE attendance_device_pin_links SET trainee_id = @k', 'trainee_id = @s', 'device_id, pin'),
+			updateReturning(
+				'UPDATE attendance_device_pin_links SET trainee_id = @k',
+				'trainee_id = @s',
+				'device_id, pin',
+			),
 		)
 	).recordset;
 	// Mã HV cũ đang có trên máy → ghép sang hồ sơ giữ lại (lượt chấm trước khi máy xoá mã cũ)
@@ -388,15 +413,16 @@ const moveData = async (tx, k, s, actorId) => {
       ON CONFLICT (device_id, pin) DO NOTHING
       RETURNING device_id, pin`)
 	).recordset;
-	moved.manual = (
-		await req().query(`
+	moved.manual =
+		(
+			await req().query(`
       INSERT INTO attendance_device_manual AS tgt (trainee_id, until_date, created_by)
       SELECT @k, m.until_date, @actor FROM attendance_device_manual m WHERE m.trainee_id = @s
       ON CONFLICT (trainee_id) DO UPDATE SET
         until_date = GREATEST(tgt.until_date, EXCLUDED.until_date),
         updated_at = ${nowSql}, updated_by = @actor
       RETURNING until_date`)
-	).recordset.length > 0;
+		).recordset.length > 0;
 	if (moved.manual) await req().query('DELETE FROM attendance_device_manual WHERE trainee_id = @s');
 	// Trường tùy chỉnh: khóa nào hồ sơ giữ lại đã có thì giữ (jsonb ||: vế phải thắng)
 	moved.custom =
@@ -414,18 +440,21 @@ const moveData = async (tx, k, s, actorId) => {
 
 /**
  * Gộp merge_ids vào keep_id.
- * @param {{ keep_id: string, merge_ids: string[], fields?: Record<string, string> }} body
+ * @param {{ keep_id?: string, merge_ids?: string[], fields?: Record<string, string> }} [body]
+ * @param {string} [actorId]
  */
 const merge = async ({ keep_id: keepId, merge_ids: mergeIds, fields = {} } = {}, actorId) => {
 	const k = String(keepId ?? '').trim();
 	const sources = normalizeIds(mergeIds).filter((id) => id !== k);
 	if (!k) throw httpError(400, 'Chọn hồ sơ giữ lại.');
 	if (!sources.length) throw httpError(400, 'Chọn ít nhất 1 hồ sơ để gộp vào.');
-	if (sources.length + 1 > MAX_MERGE) throw httpError(400, `Gộp tối đa ${MAX_MERGE} học viên mỗi lần.`);
+	if (sources.length + 1 > MAX_MERGE)
+		throw httpError(400, `Gộp tối đa ${MAX_MERGE} học viên mỗi lần.`);
 	const all = [k, ...sources];
 	for (const [f, id] of Object.entries(fields || {})) {
 		if (!FIELD_NAMES.includes(f)) throw httpError(400, `Trường không hợp lệ: ${f}`);
-		if (id && !all.includes(String(id))) throw httpError(400, `Giá trị chọn cho ${f} không thuộc các hồ sơ đang gộp.`);
+		if (id && !all.includes(String(id)))
+			throw httpError(400, `Giá trị chọn cho ${f} không thuộc các hồ sơ đang gộp.`);
 	}
 
 	const result = await withActorTransaction(actorId, async (tx) => {
@@ -505,7 +534,7 @@ const merge = async ({ keep_id: keepId, merge_ids: mergeIds, fields = {} } = {},
 
 	await personService.syncPerson('trainees', k, { actorId });
 	// Máy chấm công: xoá mã cũ (hồ sơ đã tắt), đẩy hồ sơ giữ lại + vân tay vừa chuyển
-	deviceSync().requestSync();
+	broadcast('update', { entity: PIN_LINK_ENTITY });
 	broadcast('update', { entity: 'trainee' });
 	return result;
 };
