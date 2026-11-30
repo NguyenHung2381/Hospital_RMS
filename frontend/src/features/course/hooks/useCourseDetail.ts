@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../../../shared/api/axios';
 import { showToast } from '@/shared/utils/feedback';
-import type { DocumentSource, RegisterResult } from '../api/courseApi';
+import type { RegisterResult } from '../api/courseApi';
 import { academicLevel } from '../utils/academicLevel';
 import {
-	addDocument as apiAddDocument,
 	assignLecturer as apiAssignLecturer,
 	createSession as apiCreateSession,
 	createSessionsBulk as apiCreateSessionsBulk,
 	decideEnrollment as apiDecideEnrollment,
 	getAssignments,
 	getCourseLessons,
+	getCourseProgramDocuments,
 	getCertificates,
 	getDocuments,
 	getEnrollments,
@@ -36,8 +36,8 @@ import type {
 	ClassSession,
 	CourseDocument,
 	CourseLesson,
+	CourseProgramDocument,
 	CourseProgramLink,
-	DocType,
 	Enrollment,
 	EnrollmentStatus,
 	Grade,
@@ -170,6 +170,8 @@ export function useCourseDetail(courseId: string) {
 	const [assignments, setAssignments] = useState<LecturerAssignment[]>([]);
 	const [sessions, setSessions] = useState<ClassSession[]>([]);
 	const [documents, setDocuments] = useState<CourseDocument[]>([]);
+	// Tài liệu của các chương trình khóa áp dụng (gán ở Chương trình đào tạo)
+	const [programDocuments, setProgramDocuments] = useState<CourseProgramDocument[]>([]);
 	const [grades, setGrades] = useState<Grade[]>([]);
 	const [certificates, setCertificates] = useState<Certificate[]>([]);
 	const [trainees, setTrainees] = useState<EnrollCandidate[]>([]);
@@ -191,8 +193,9 @@ export function useCourseDetail(courseId: string) {
 			getGrades(courseId),
 			getCertificates(courseId),
 			getCourseLessons(courseId),
+			getCourseProgramDocuments(courseId),
 		])
-			.then(([links, e, a, s, doc, g, c, cl]) => {
+			.then(([links, e, a, s, doc, g, c, cl, pd]) => {
 				setProgramLinks(links);
 				setEnrollments(e);
 				setAssignments(a);
@@ -201,6 +204,7 @@ export function useCourseDetail(courseId: string) {
 				setGrades(g);
 				setCertificates(c);
 				setCourseLessons(cl);
+				setProgramDocuments(pd);
 			})
 			.catch((err) => {
 				setError(err instanceof Error ? err.message : 'Không thể tải chi tiết khóa học');
@@ -461,26 +465,6 @@ export function useCourseDetail(courseId: string) {
 		[courseId, load],
 	);
 
-	const addDocument = useCallback(
-		async (
-			source: DocumentSource,
-			data: { doc_type: DocType; title: string; is_public: boolean },
-		) => {
-			setBusy(true);
-			setError('');
-			try {
-				await apiAddDocument(courseId, source, data);
-				await load();
-				return true;
-			} catch (err) {
-				setError(err instanceof Error ? err.message : 'Tải lên thất bại');
-				return false;
-			} finally {
-				setBusy(false);
-			}
-		},
-		[courseId, load],
-	);
 
 	const removeDocument = useCallback(
 		async (docId: string) => {
@@ -561,6 +545,7 @@ export function useCourseDetail(courseId: string) {
 		assignments,
 		sessions,
 		documents,
+		programDocuments,
 		grades,
 		certificates,
 		trainees,
@@ -583,7 +568,6 @@ export function useCourseDetail(courseId: string) {
 		updateSession,
 		createSessionsBulk,
 		removeSession,
-		addDocument,
 		removeDocument,
 		incrementDocumentDownload,
 		issueCertificate,

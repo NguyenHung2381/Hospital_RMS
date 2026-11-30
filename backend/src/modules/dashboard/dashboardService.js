@@ -297,7 +297,7 @@ const getTrainingStats = async () =>
 			`,
 			`
     -- Top lớp đầy chỗ nhất (lớp = chương trình trong khóa, sĩ số tối đa của chương trình)
-    SELECT c.id, CONCAT(c.name, ' · ', COALESCE(tp.code, tp.name)) AS name, tp.max_capacity AS capacity, a.n AS approved_count
+    SELECT c.id, CONCAT(c.name, ' · ', tp.name) AS name, tp.max_capacity AS capacity, a.n AS approved_count
     FROM course_programs cp
     JOIN courses c ON c.id = cp.course_id AND c.status <> 'cancelled'
     JOIN training_programs tp ON tp.id = cp.program_id

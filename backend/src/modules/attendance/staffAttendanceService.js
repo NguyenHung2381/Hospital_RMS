@@ -81,6 +81,7 @@ const getMine = async (userId, ip) => {
 		attendanceMethods.systemTraining(),
 	]);
 	const { today, trainee, courseOn, assignments, shiftsById, records } = ctx;
+	const leaveCourses = trainee ? await leaveRequestService.courseWindows(userId, leave) : [];
 	// Lịch 7 ngày tới: course_id null = không học khóa nào; shifts null = không có lịch ca (điểm danh tự do)
 	const week = Array.from({ length: WEEK_AHEAD }, (_, i) => {
 		const date = shiftLogic.addDays(today, i);
@@ -125,6 +126,8 @@ const getMine = async (userId, ip) => {
 		radius_m: policy.radiusM,
 		// Giới hạn đơn xin phép (Cấu hình hệ thống) — form gửi đơn hiển thị / chặn ngày theo đây
 		leave: leavePolicy.publicPolicy(leave),
+		// Thời gian khóa học — chỉ được gửi đơn cho ngày nằm trong các khoảng này
+		leave_courses: leaveCourses,
 	};
 };
 

@@ -608,6 +608,11 @@
 	color: var(--color-gray-400);
 	font-size: var(--font-size-compact);
 }
+.programDocsNote {
+	margin: 0 0 var(--space-3);
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-600);
+}
 .dragHandle {
 	display: flex;
 	align-items: center;

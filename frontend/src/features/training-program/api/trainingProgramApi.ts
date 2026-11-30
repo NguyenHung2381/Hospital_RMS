@@ -1,7 +1,7 @@
 import { apiClient } from '../../../shared/api/axios';
 import type {
 	Lesson,
-	LessonDocument,
+	ProgramDocument,
 	LessonFormData,
 	ProgramLessonLink,
 	ProgramResultRow,
@@ -13,7 +13,7 @@ import type {
 } from '../types/trainingProgram.type';
 import { seg } from '../../../shared/api/path';
 
-export type LessonDocumentSource = { type: 'file'; file: File } | { type: 'link'; external_url: string };
+export type DocumentSource = { type: 'file'; file: File } | { type: 'link'; external_url: string };
 
 export const getTrainingPrograms = () =>
 	apiClient.get<TrainingProgramListResponse>('/training-programs?limit=0');
@@ -165,13 +165,13 @@ export const unlinkLesson = (linkId: string) =>
 export const deleteLesson = (lessonId: string) =>
 	apiClient.delete<null>(`/training-programs/lessons/${seg(lessonId)}`);
 
-// ─── Tài liệu bài học ────────────────────────────────────────────────────
-export const getLessonDocuments = (lessonId: string) =>
-	apiClient.get<LessonDocument[]>(`/training-programs/lessons/${seg(lessonId)}/documents`);
+// ─── Tài liệu của chương trình (khóa học áp dụng chương trình dùng lại) ─────
+export const getProgramDocuments = (programId: string) =>
+	apiClient.get<ProgramDocument[]>(`/training-programs/${seg(programId)}/documents`);
 
-export const addLessonDocument = (
-	lessonId: string,
-	source: LessonDocumentSource,
+export const addProgramDocument = (
+	programId: string,
+	source: DocumentSource,
 	data: { title: string; is_public: boolean },
 ) => {
 	const form = new FormData();
@@ -180,14 +180,14 @@ export const addLessonDocument = (
 	else form.append('external_url', source.external_url);
 	form.append('title', data.title);
 	form.append('is_public', String(data.is_public));
-	return apiClient.postForm<{ id: string }>(`/training-programs/lessons/${seg(lessonId)}/documents`, form);
+	return apiClient.postForm<{ id: string }>(`/training-programs/${seg(programId)}/documents`, form);
 };
 
-export const removeLessonDocument = (docId: string) =>
-	apiClient.delete<null>(`/training-programs/lesson-documents/${seg(docId)}`);
+export const removeProgramDocument = (docId: string) =>
+	apiClient.delete<null>(`/training-programs/documents/${seg(docId)}`);
 
-export const incrementLessonDocumentDownload = (docId: string) =>
-	apiClient.patch<{ download_count: number }>(`/training-programs/lesson-documents/${seg(docId)}/download`, {});
+export const incrementProgramDocumentDownload = (docId: string) =>
+	apiClient.patch<{ download_count: number }>(`/training-programs/documents/${seg(docId)}/download`, {});
 
 // ─── Nhập danh mục chương trình + vòng thực hành từ Excel (mẫu 1.xlsx) ─────
 export interface CatalogImportProgramRow {

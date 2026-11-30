@@ -1,5 +1,6 @@
 // Đơn xin nghỉ / xin đi muộn của học viên (attendance/leaveRequestService) với CSDL
-// giả: giới hạn ngày theo cấu hình, chỉ học viên đang học khóa, ca phải có trong lịch,
+// giả: giới hạn ngày theo cấu hình, chỉ học viên đang học khóa (mọi ngày của đơn trong
+// thời gian khóa học), ca phải có trong lịch,
 // chặn đơn trùng, thông báo đúng người duyệt (toàn viện + cùng khoa), duyệt theo
 // phạm vi khoa, không tự duyệt, đơn đã xử lý ⇒ 409.
 const test = require('node:test');
@@ -169,19 +170,55 @@ test('createMine: trùng đơn đang chờ / đã duyệt ⇒ 409, không ghi', 
 	assert.match(q.text, /from_date <= @to AND to_date >= @from/, 'so trùng theo khoảng giao nhau');
 });
 
-test('createMine: xin nghỉ nhiều ngày — khóa của ngày đầu có học, không lưu giờ có mặt', async () => {
+test('createMine: đơn có ngày nằm ngoài thời gian khóa học ⇒ 400 (dù có ngày khác đang học)', async () => {
+	reset();
+	await rejects400(absent({ from_date: day(1), to_date: day(3) }), /nằm ngoài thời gian khóa học/);
+	reset({ periods: [{ ...S.periods[0], end_date: day(3) }] });
+	await rejects400(absent({ from_date: day(2), to_date: day(4) }), /nằm ngoài thời gian khóa học/);
+});
+
+test('createMine: xin nghỉ nhiều ngày — khóa của ngày đầu, không lưu giờ có mặt', async () => {
 	reset();
 	const saved = await svc.createMine(
 		'HV1',
-		absent({ from_date: day(1), to_date: day(3), arrive_time: '09:00' }),
+		absent({ from_date: day(2), to_date: day(4), arrive_time: '09:00' }),
 	);
 	const ins = log.find((l) => l.text.includes('INSERT INTO attendance_leave_requests')).inputs;
 	assert.deepEqual(
 		[ins.type, ins.from, ins.to, ins.course_id, ins.arrive_time, ins.reason],
-		['absent', day(1), day(3), 'KH1', null, 'Ốm, có giấy khám'],
+		['absent', day(2), day(4), 'KH1', null, 'Ốm, có giấy khám'],
 	);
-	assert.equal(saved.from_date, day(1), 'ngày trả về dạng YYYY-MM-DD');
-	assert.equal(saved.to_date, day(3));
+	assert.equal(saved.from_date, day(2), 'ngày trả về dạng YYYY-MM-DD');
+	assert.equal(saved.to_date, day(4));
+});
+
+test('courseWindows: thời gian các khóa trong khoảng nộp bù → xin trước, bỏ trùng, sắp theo ngày bắt đầu', async () => {
+	reset();
+	let asked;
+	shiftService.traineePeriods = async (q) => {
+		asked = q;
+		return [
+			{
+				course_id: 'KH2',
+				course_name: 'Khóa 2',
+				start_date: day(10),
+				end_date: day(20),
+				trainee_id: 'x',
+			},
+			{ course_id: 'KH1', course_name: 'Khóa 1', start_date: day(2), end_date: null },
+			{ course_id: 'KH2', course_name: 'Khóa 2', start_date: day(10), end_date: day(20) },
+		];
+	};
+	try {
+		const rows = await svc.courseWindows('HV1', S.policy);
+		assert.deepEqual([asked.from, asked.to, asked.userId], [day(-3), day(90), 'HV1']);
+		assert.deepEqual(rows, [
+			{ course_id: 'KH1', course_name: 'Khóa 1', start_date: day(2), end_date: null },
+			{ course_id: 'KH2', course_name: 'Khóa 2', start_date: day(10), end_date: day(20) },
+		]);
+	} finally {
+		shiftService.traineePeriods = async () => S.periods;
+	}
 });
 
 test('createMine: xin đi muộn — chỉ 1 ngày (bỏ to_date), lưu giờ có mặt và tên ca', async () => {

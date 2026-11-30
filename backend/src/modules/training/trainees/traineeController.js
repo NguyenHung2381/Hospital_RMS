@@ -4,6 +4,7 @@ const traineeListService = require('./traineeListService');
 const traineeAccountService = require('./traineeAccountService');
 const traineeRecordService = require('./traineeRecordService');
 const traineeImportService = require('./traineeImportService');
+const traineeMergeService = require('./traineeMergeService');
 const traineeProgressService = require('./traineeProgressService');
 const docCheckService = require('../registration/docCheck/docCheckService');
 const classSessionService = require('../courses/classSessionService');
@@ -108,8 +109,26 @@ const importExcel = asyncHandler(async (req, res) => {
 	return success(res, out);
 });
 
+// Gộp học viên trùng (traineeMergeService)
+const listDuplicates = asyncHandler(async (req, res) =>
+	success(res, await traineeMergeService.listDuplicates(req.user)),
+);
+const dismissDuplicates = asyncHandler(async (req, res) =>
+	success(res, await traineeMergeService.dismissDuplicates(req.body.trainee_ids, req.user.id)),
+);
+const previewMerge = asyncHandler(async (req, res) =>
+	success(res, await traineeMergeService.preview(req.body.trainee_ids, req.user)),
+);
+const mergeTrainees = asyncHandler(async (req, res) =>
+	success(res, await traineeMergeService.merge(req.body, req.user.id), 'Đã gộp học viên'),
+);
+
 module.exports = {
 	getAll,
+	listDuplicates,
+	dismissDuplicates,
+	previewMerge,
+	mergeTrainees,
 	getFilterOptions,
 	getById,
 	createOne,

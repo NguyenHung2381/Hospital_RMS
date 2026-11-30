@@ -200,18 +200,10 @@ export interface MyCourseDocument {
 	file_name: string | null;
 	file_url: string | null;
 	file_size: number | null;
-}
-
-export interface MyLessonDocument {
-	id: string;
-	lesson_id: string;
-	title: string;
-	source_type: SourceType;
-	external_url: string | null;
-	created_at: string;
-	file_name: string | null;
-	file_url: string | null;
-	file_size: number | null;
+	/** 'program' = gán ở chương trình đào tạo (mọi khóa áp dụng chương trình dùng chung), 'course' = riêng của khóa. */
+	kind: 'program' | 'course';
+	/** Chỉ có ở tài liệu chương trình. */
+	program_name?: string;
 }
 
 export interface MyLesson {
@@ -232,7 +224,6 @@ export interface MyLesson {
 	/** Số buổi của bài trong lớp mình / số buổi đã có mặt (kể cả muộn). */
 	session_count: number;
 	attended_count: number;
-	documents: MyLessonDocument[];
 }
 
 export type LessonProgressStatus = 'not_started' | 'in_progress' | 'done';
@@ -303,8 +294,9 @@ export interface MyCourseDetail {
 }
 
 export const getMyCourse = (id: string) => apiClient.get<MyCourseDetail>(`/me/courses/${seg(id)}`);
-export const markDocumentOpened = (docId: string, kind: 'course' | 'lesson' = 'course') =>
-	apiClient.patch(`/me/${kind === 'lesson' ? 'lesson-documents' : 'documents'}/${seg(docId)}/download`, {});
+/** kind 'program' = tài liệu gán ở chương trình đào tạo, 'course' = tài liệu riêng của khóa. */
+export const markDocumentOpened = (docId: string, kind: MyCourseDocument['kind'] = 'course') =>
+	apiClient.patch(`/me/${kind === 'program' ? 'program-documents' : 'documents'}/${seg(docId)}/download`, {});
 export const getMyTraining = () => apiClient.get<MyTraining>('/me/training');
 export const registerMyCourse = (courseId: string, programId?: string) =>
 	apiClient.post(`/me/courses/${seg(courseId)}/register`, { program_id: programId || null });
@@ -511,6 +503,15 @@ export interface MyAttendance {
 	radius_m: number;
 	/** Giới hạn đơn xin phép — Cấu hình hệ thống → Điểm danh → Đơn xin phép. */
 	leave: LeavePolicy;
+	/** Thời gian khóa học trong khoảng được gửi đơn — chỉ xin phép được cho ngày nằm trong các khoảng này. */
+	leave_courses?: LeaveCourse[];
+}
+export interface LeaveCourse {
+	course_id: string;
+	course_name: string | null;
+	/** 'YYYY-MM-DD'; null = không giới hạn (khóa mở liên tục chưa nhập ngày). */
+	start_date: string | null;
+	end_date: string | null;
 }
 export interface LeavePolicy {
 	/** false = quản trị tắt gửi đơn mới. */

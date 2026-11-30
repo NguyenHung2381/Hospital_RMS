@@ -527,8 +527,14 @@ router.post(
 	ctrl.checkInSelf,
 );
 
-// ─── Documents (tài liệu & bài kiểm tra) ───────────────────────────────────
+// ─── Documents (tài liệu riêng của khóa — tài liệu chung gán ở chương trình) ───────────────────────────────────
 router.get('/:id/documents', authorizePermission(['courses', 'read']), ctrl.listDocuments);
+// Tài liệu của các chương trình khóa áp dụng — gán ở Chương trình đào tạo, khóa chỉ đọc
+router.get(
+	'/:id/program-documents',
+	authorizePermission(['courses', 'read']),
+	ctrl.listProgramDocuments,
+);
 router.post(
 	'/:id/documents',
 	authorizePermission(['courses', 'update']),

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DndContext, type DragEndEvent, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { DocSvg, EditSvg, LinkSvg, MoreVSvg, PlusSvg, TrashSvg, UploadSvg } from '@/assets/icons';
+import { EditSvg, LinkSvg, MoreVSvg, PlusSvg, TrashSvg, UploadSvg, WarnSvg } from '@/assets/icons';
 import { useRowSelection } from '@/shared/hooks/useRowSelection';
 import { BulkButton, SelectCheckbox } from '@/shared/components/Table/RowSelect';
 import { getAllLessons, getLessons, linkLessons, reorderLessons, unlinkLesson } from '../api/trainingProgramApi';
@@ -15,10 +15,11 @@ import {
 	type ProgramLessonLink,
 	type TrainingProgram,
 } from '../types/trainingProgram.type';
-import { LessonDocumentsModal } from './LessonDocumentsModal';
 import { LessonLecturerImportModal } from './LessonLecturerImportModal';
 import { LessonFormModal } from './LessonFormModal';
+import { getLessonIssues, LESSON_ISSUE_LABEL, lessonNumbers, type LessonIssue, parseObjectives } from '../utils/lessonReview';
 import styles from '../pages/TrainingPrograms.module.css';
+import css from './ProgramLessonsPanel.module.css';
 
 // "Giảng viên: A" / "GV phụ: B, C" — nhóm nào không có người thì bỏ
 const lecturerGroups = (lecturers: ProgramLessonLecturer[]) =>
@@ -56,16 +57,65 @@ const lecturerHourTotals = (links: ProgramLessonLink[]) => {
 	return [...totals.values()].sort((a, b) => b.hours - a.hours || a.name.localeCompare(b.name, 'vi'));
 };
 
+function LessonObjectives({ text }: { text: string }) {
+	const [open, setOpen] = useState(false);
+	const parsed = useMemo(() => parseObjectives(text), [text]);
+	const { intro, items } = parsed;
+	if (!intro && !items.length) return null;
+
+	// Danh sách dài: hiện 2 ý đầu; đoạn văn dài: kẹp 3 dòng
+	const COLLAPSED_ITEMS = 2;
+	const longList = items.length > COLLAPSED_ITEMS + 1;
+	const longText = !items.length && intro.length > 220;
+	const collapsible = longList || longText;
+	const shown = longList && !open ? items.slice(0, COLLAPSED_ITEMS) : items;
+
+	return (
+		<div className={css.objectives}>
+			{intro && <p className={`${css.objIntro} ${longText && !open ? css.objClamp : ''}`}>{intro}</p>}
+			{shown.length > 0 && (
+				<ol className={css.objList}>
+					{shown.map((it, i) => (
+						<li key={i}>
+							<span className={css.objNum}>{it.label}</span>
+							<span>{it.text}</span>
+						</li>
+					))}
+				</ol>
+			)}
+			{collapsible && (
+				<button
+					type='button'
+					className={css.more}
+					aria-expanded={open}
+					onClick={() => setOpen((v) => !v)}
+				>
+					{open ? 'Thu gọn' : longList ? `Xem thêm ${items.length - COLLAPSED_ITEMS} ý` : 'Xem thêm'}
+				</button>
+			)}
+		</div>
+	);
+}
+
+function Stat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
+	return (
+		<div className={`${css.stat} ${warn ? css.statWarn : value === 0 ? css.statZero : ''}`}>
+			<dt>{label}</dt>
+			<dd>{value.toLocaleString('vi-VN')}</dd>
+		</div>
+	);
+}
+
 function SortableLessonRow({
 	link,
 	busy,
-	onDocs,
+	creditsInUse,
 	onEdit,
 	onUnlink,
 }: {
 	link: ProgramLessonLink;
 	busy: boolean;
-	onDocs: () => void;
+	creditsInUse: boolean;
 	onEdit: () => void;
 	onUnlink: () => void;
 }) {
@@ -75,15 +125,19 @@ function SortableLessonRow({
 		transition,
 		opacity: isDragging ? 0.6 : 1,
 	};
+	const isRotation = link.lesson_kind === 'rotation';
+	const n = lessonNumbers(link);
+	const issues = getLessonIssues(link, { creditsInUse });
+	const has = (i: LessonIssue) => issues.includes(i);
 
 	return (
 		<div
 			ref={setNodeRef}
 			style={style}
-			className={styles.subRow}
+			className={`${css.row} ${issues.length ? css.rowWarn : ''}`}
 		>
 			<span
-				className={styles.dragHandle}
+				className={css.handle}
 				title='Kéo để sắp xếp'
 				aria-label={`Kéo để sắp xếp bài học ${link.title}`}
 				{...attributes}
@@ -91,72 +145,116 @@ function SortableLessonRow({
 			>
 				<MoreVSvg />
 			</span>
-			<div className={styles.subRowMain}>
-				<div className={styles.subRowName}>
-					{link.code ? `${link.code} · ` : ''}
-					{link.title}
-					{!link.is_active && (
+			<div className={css.main}>
+				<div className={css.titleLine}>
+					{link.code && <span className={css.code}>{link.code}</span>}
+					<span className={css.title}>{link.title}</span>
+					{!link.is_active && <span className={css.inactive}>Ngừng hoạt động</span>}
+				</div>
+
+				{isRotation ? (
+					<div className={css.metaText}>
+						{LESSON_KIND_LABEL.rotation}
+						{link.duration_value != null && ` · ${formatDuration(link.duration_value, link.duration_unit)}`}
+						{link.department_names &&
+							` · ${link.allow_split ? 'chia thời gian cho các khoa' : 'chọn 1 khoa'}: ${link.department_names}`}
+					</div>
+				) : (
+					<dl
+						className={css.stats}
+						aria-label='Số tiết và tín chỉ'
+					>
+						<Stat
+							label='LT'
+							value={n.theory}
+							warn={has('no_hours')}
+						/>
 						<span
-							className={styles.tagPill}
-							style={{ marginLeft: 6, background: 'var(--color-gray-100)', color: 'var(--color-gray-500)' }}
+							className={css.op}
+							aria-hidden
 						>
-							Ngừng hoạt động
+							+
 						</span>
-					)}
-				</div>
-				<div className={styles.subRowMeta}>
-					{link.lesson_kind === 'rotation' ? (
-						<>
-							{LESSON_KIND_LABEL.rotation}
-							{link.duration_value != null && ` · ${formatDuration(link.duration_value, link.duration_unit)}`}
-							{link.department_names &&
-								` · ${link.allow_split ? 'chia thời gian cho các khoa' : 'chọn 1 khoa'}: ${link.department_names}`}
-						</>
-					) : (
-						<>
-							{link.theory_hours} tiết LT · {link.practice_hours} tiết TH · {link.total_hours} tổng tiết · {link.credits} tín
-							chỉ
-						</>
-					)}
-					{link.description ? ` — ${link.description}` : ''}
-				</div>
-				{!!link.lecturers?.length && (
-					<div className={styles.subRowMeta}>
-						{lecturerGroups(link.lecturers).map((g) => (
+						<Stat
+							label='TH'
+							value={n.practice}
+							warn={has('no_hours')}
+						/>
+						<span
+							className={css.op}
+							aria-hidden
+						>
+							=
+						</span>
+						<Stat
+							label='Tổng tiết'
+							value={n.total}
+							warn={has('total_mismatch') || has('no_hours')}
+						/>
+						<span
+							className={css.statGap}
+							aria-hidden
+						/>
+						<Stat
+							label='Tín chỉ'
+							value={n.credits}
+							warn={has('no_credits')}
+						/>
+					</dl>
+				)}
+
+				{issues.length > 0 && (
+					<div
+						className={css.issues}
+						role='note'
+						aria-label='Cần xem lại'
+					>
+						{issues.map((i) => (
 							<span
-								key={g.label}
-								className={styles.lessonLecturers}
+								key={i}
+								className={css.issue}
 							>
+								<WarnSvg aria-hidden />
+								{LESSON_ISSUE_LABEL[i]}
+							</span>
+						))}
+					</div>
+				)}
+
+				{link.description && <LessonObjectives text={link.description} />}
+
+				{!!link.lecturers?.length && (
+					<div className={css.lecturers}>
+						{lecturerGroups(link.lecturers).map((g) => (
+							<span key={g.label}>
 								{g.label}: <b>{g.names}</b>
 							</span>
 						))}
 					</div>
 				)}
 			</div>
-			<button type='button'
-				className={styles.btnGhost}
-				onClick={onDocs}
-			>
-				<DocSvg /> Tài liệu
-			</button>
-			<button type='button'
-				className={styles.actionBtn}
-				title='Sửa'
-				aria-label={`Sửa bài học ${link.title}`}
-				disabled={busy}
-				onClick={onEdit}
-			>
-				<EditSvg />
-			</button>
-			<button type='button'
-				className={styles.actionBtn}
-				title='Gỡ khỏi chương trình này'
-				aria-label={`Gỡ bài học ${link.title} khỏi chương trình này`}
-				disabled={busy}
-				onClick={onUnlink}
-			>
-				<TrashSvg />
-			</button>
+			<div className={css.actions}>
+				<button
+					type='button'
+					className={styles.actionBtn}
+					title='Sửa'
+					aria-label={`Sửa bài học ${link.title}`}
+					disabled={busy}
+					onClick={onEdit}
+				>
+					<EditSvg />
+				</button>
+				<button
+					type='button'
+					className={styles.actionBtn}
+					title='Gỡ khỏi chương trình này'
+					aria-label={`Gỡ bài học ${link.title} khỏi chương trình này`}
+					disabled={busy}
+					onClick={onUnlink}
+				>
+					<TrashSvg />
+				</button>
+			</div>
 		</div>
 	);
 }
@@ -167,7 +265,6 @@ export function ProgramLessonsPanel({ program, programs }: { program: TrainingPr
 	const [loading, setLoading] = useState(true);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
-	const [docsLesson, setDocsLesson] = useState<{ id: string; title: string } | null>(null);
 	const [formModal, setFormModal] = useState<{ mode: 'add' | 'edit'; lesson?: ProgramLessonLink } | null>(null);
 	const [importingLecturers, setImportingLecturers] = useState(false);
 
@@ -191,6 +288,26 @@ export function ProgramLessonsPanel({ program, programs }: { program: TrainingPr
 	);
 	const pickSel = useRowSelection(attachableLessons.map((l) => l.id));
 	const hourTotals = useMemo(() => lecturerHourTotals(links), [links]);
+
+	// Cộng số liệu các bài (trừ vòng thực hành) để so với số tiết khai ở chương trình
+	const summary = useMemo(() => {
+		const hourLessons = links.filter((l) => l.lesson_kind !== 'rotation');
+		const sum = hourLessons.reduce(
+			(s, l) => {
+				const n = lessonNumbers(l);
+				return { theory: s.theory + n.theory, practice: s.practice + n.practice, credits: s.credits + n.credits };
+			},
+			{ theory: 0, practice: 0, credits: 0 },
+		);
+		const creditsInUse = sum.credits > 0;
+		const flagged = links.filter((l) => getLessonIssues(l, { creditsInUse }).length > 0).length;
+		return { count: hourLessons.length, ...sum, creditsInUse, flagged };
+	}, [links]);
+	const declaredTheory = Number(program.theory_hours) || 0;
+	const declaredPractice = Number(program.practice_hours) || 0;
+	const byRotation = links.some((l) => l.lesson_kind === 'rotation');
+	const theoryOff = declaredTheory > 0 && summary.theory !== declaredTheory;
+	const practiceOff = !byRotation && declaredPractice > 0 && summary.practice !== declaredPractice;
 
 	// Tổng thời lượng các vòng thực hành so với thời lượng chương trình (≈ ngày, tháng = 30).
 	const rotationCheck = useMemo(() => {
@@ -327,29 +444,65 @@ export function ProgramLessonsPanel({ program, programs }: { program: TrainingPr
 			) : links.length === 0 ? (
 				<div className={styles.subEmpty}>Chưa có bài học nào.</div>
 			) : (
-				<DndContext
-					sensors={sensors}
-					collisionDetection={closestCenter}
-					onDragEnd={handleDragEnd}
-				>
-					<SortableContext
-						items={links.map((l) => l.id)}
-						strategy={verticalListSortingStrategy}
-					>
-						<div className={styles.subList}>
-							{links.map((link) => (
-								<SortableLessonRow
-									key={link.id}
-									link={link}
-									busy={busy}
-									onDocs={() => setDocsLesson({ id: link.lesson_id, title: link.title })}
-									onEdit={() => setFormModal({ mode: 'edit', lesson: link })}
-									onUnlink={() => handleUnlink(link)}
-								/>
-							))}
+				<>
+					{summary.count > 0 && (
+						<div className={css.summary}>
+							<span>
+								{summary.count} bài · Cộng:{' '}
+								<span className={theoryOff ? css.summaryWarn : undefined}>
+									<b>{summary.theory}</b>
+									{declaredTheory > 0 && `/${declaredTheory}`} tiết LT
+								</span>
+								{' · '}
+								<span className={practiceOff ? css.summaryWarn : undefined}>
+									<b>{summary.practice}</b>
+									{!byRotation && declaredPractice > 0 && `/${declaredPractice}`} tiết TH
+								</span>
+								{' · '}
+								<b>{summary.theory + summary.practice}</b> tổng tiết · <b>{summary.credits}</b> tín chỉ
+							</span>
+							{(theoryOff || practiceOff) && (
+								<span className={css.summaryNote}>
+									<WarnSvg aria-hidden /> Tổng tiết các bài chưa khớp số khai ở chương trình
+								</span>
+							)}
+							{!summary.creditsInUse && summary.theory + summary.practice > 0 && (
+								<span className={css.summaryNote}>
+									<WarnSvg aria-hidden /> Chưa bài nào nhập tín chỉ
+								</span>
+							)}
+							{summary.flagged > 0 && (
+								<span className={css.summaryNote}>
+									<WarnSvg aria-hidden />
+									<b>{summary.flagged}</b> bài cần xem lại (viền vàng)
+								</span>
+							)}
 						</div>
-					</SortableContext>
-				</DndContext>
+					)}
+					<DndContext
+						sensors={sensors}
+						collisionDetection={closestCenter}
+						onDragEnd={handleDragEnd}
+					>
+						<SortableContext
+							items={links.map((l) => l.id)}
+							strategy={verticalListSortingStrategy}
+						>
+							<div className={styles.subList}>
+								{links.map((link) => (
+									<SortableLessonRow
+										key={link.id}
+										link={link}
+										busy={busy}
+										creditsInUse={summary.creditsInUse}
+										onEdit={() => setFormModal({ mode: 'edit', lesson: link })}
+										onUnlink={() => handleUnlink(link)}
+									/>
+								))}
+							</div>
+						</SortableContext>
+					</DndContext>
+				</>
 			)}
 
 			{!loading && hourTotals.length > 0 && (
@@ -382,13 +535,6 @@ export function ProgramLessonsPanel({ program, programs }: { program: TrainingPr
 					program={program}
 					onClose={() => setImportingLecturers(false)}
 					onImported={load}
-				/>
-			)}
-
-			{docsLesson && (
-				<LessonDocumentsModal
-					lesson={docsLesson}
-					onClose={() => setDocsLesson(null)}
 				/>
 			)}
 		</div>

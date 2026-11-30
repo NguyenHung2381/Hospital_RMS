@@ -82,6 +82,32 @@ const listMine = async (userId) => {
 	return formCustomValueService.attach('leave_request', rows.map(normalize));
 };
 
+// Thời gian các khóa học viên đang / sắp học trong khoảng được gửi đơn (nộp bù → xin trước)
+// → [{ course_id, course_name, start_date|null, end_date|null }] — null = không giới hạn (khóa mở liên tục).
+// Form gửi đơn chỉ cho chọn ngày trong các khoảng này; createMine kiểm tra lại.
+const courseWindows = async (userId, policy) => {
+	const today = todayKeyVN();
+	const periods = await shiftService.traineePeriods({
+		from: shiftLogic.addDays(today, -policy.backdateDays),
+		to: shiftLogic.addDays(today, policy.aheadDays),
+		userId,
+		modes: ATTENDING_MODES,
+	});
+	const seen = new Set();
+	return periods
+		.map((p) => ({
+			course_id: p.course_id,
+			course_name: p.course_name ?? null,
+			start_date: p.start_date ?? null,
+			end_date: p.end_date ?? null,
+		}))
+		.filter((p) => {
+			const k = `${p.course_id}|${p.start_date}|${p.end_date}`;
+			return !seen.has(k) && seen.add(k);
+		})
+		.sort((a, b) => (a.start_date ?? '').localeCompare(b.start_date ?? ''));
+};
+
 /**
  * @param {string} userId
  * @param {{ type: 'absent'|'late', from_date: string, to_date?: string, shift_id?: number|null,
@@ -129,10 +155,20 @@ const createMine = async (userId, body) => {
 	const me = trainee.recordset[0];
 	if (!me) throw badRequest('Đơn xin phép chỉ dành cho tài khoản học viên');
 	const courseOn = shiftService.courseResolver(periods, patterns);
-	// Khóa của ngày đầu tiên có học trong khoảng xin nghỉ (bản chụp)
+	// Chỉ xin phép trong thời gian khóa học: mọi ngày của đơn phải thuộc 1 khóa đang học.
+	// course = khóa của ngày đầu tiên (bản chụp), gap = ngày đầu tiên nằm ngoài thời gian khóa
 	let course = null;
-	for (let d = from; d <= to && !course; d = shiftLogic.addDays(d, 1)) course = courseOn(d);
+	let gap = null;
+	for (let d = from; d <= to; d = shiftLogic.addDays(d, 1)) {
+		const c = courseOn(d);
+		if (c) course ??= c;
+		else gap ??= d;
+	}
 	if (!course) throw badRequest('Khoảng ngày này bạn không có khóa học nào đang diễn ra');
+	if (gap)
+		throw badRequest(
+			`Ngày ${fmtDateVN(gap)} nằm ngoài thời gian khóa học — chỉ xin phép được trong thời gian khóa học`,
+		);
 
 	let shiftName = null;
 	if (shiftId != null) {
@@ -341,4 +377,4 @@ const coveringDate = async (date, dept) => {
 	return rows.map(normalize);
 };
 
-module.exports = { listMine, createMine, cancelMine, list, review, coveringDate };
+module.exports = { listMine, courseWindows, createMine, cancelMine, list, review, coveringDate };

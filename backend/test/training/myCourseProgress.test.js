@@ -44,6 +44,10 @@ const route = (course) => (text) => {
 	if (/FROM course_enrollments e\s+JOIN trainees t/.test(text) && /c\.is_rolling/.test(text))
 		return [course];
 	if (/-- Bài học:/.test(text)) return LESSONS;
+	if (/-- Tài liệu gán ở chương trình/.test(text))
+		return [{ id: 'PD1', program_id: 'CT1', program_name: 'HSCC', title: 'Slide', source_type: 'file' }];
+	if (/FROM course_documents d/.test(text))
+		return [{ id: 'TL1', doc_type: 'material', title: 'Lịch học', source_type: 'link' }];
 	if (/FROM enrollment_lessons el/.test(text))
 		return [
 			{
@@ -75,11 +79,32 @@ test('getMyCourse: bài kèm tiến độ của hồ sơ, bài chưa có trong h
 	assert.equal(q.inputs.eid, 'GD1');
 });
 
+test('getMyCourse: tài liệu = tài liệu chương trình (kind program) + tài liệu riêng của khóa', async () => {
+	handler = route(COURSE);
+	const from = log.length;
+	const r = await getMyCourse('KH1', { id: 'U1' });
+	assert.deepEqual(
+		r.documents.map((d) => [d.id, d.kind]),
+		[
+			['PD1', 'program'],
+			['TL1', 'course'],
+		],
+	);
+	assert.equal(r.documents[0].doc_type, 'material');
+	// Chỉ tài liệu công khai, của chương trình mình đã ghi danh trong khóa đã duyệt
+	const q = log.slice(from).find((x) => /-- Tài liệu gán ở chương trình/.test(x.text));
+	assert.match(q.text, /d\.is_public = 'true'/);
+	assert.match(q.text, /e\.program_id IS NULL OR e\.program_id = cp\.program_id/);
+	// Bài học không còn mang tài liệu riêng
+	assert.equal('documents' in r.lessons[0], false);
+});
+
 test('getMyCourse: đăng ký chưa duyệt ⇒ không truy vấn tiến độ / điểm', async () => {
 	handler = route({ ...COURSE, enrollment_status: 'pending' });
 	const from = log.length;
 	const r = await getMyCourse('KH1', { id: 'U1' });
 	assert.deepEqual(r.lessons, []);
+	assert.deepEqual(r.documents, []);
 	assert.equal(r.grade, null);
 	assert.equal(
 		log.slice(from).some((x) => /FROM enrollment_lessons el|FROM grades g/.test(x.text)),

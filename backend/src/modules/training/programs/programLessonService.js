@@ -7,13 +7,10 @@ const {
 	nowSql,
 	stringAgg,
 	withTransaction,
-	queryBatch,
 } = require('../../../config/db');
 const { randomId } = require('../../../utils/idGenerator');
 const { constraintName } = require('../../../utils/dbErrors');
 const { broadcast } = require('../../events/eventService');
-const trainingFileService = require('../trainingFileService');
-const { assertHttpUrl } = require('../../../utils/safeUrl');
 const { httpError } = require('../../../utils/httpError');
 const { UNITS } = require('../../../utils/trainingDuration');
 
@@ -426,15 +423,9 @@ const updateLesson = async (lessonId, data, actorId) => {
 	broadcast('update', { entity: 'program_lesson' });
 };
 
-// Xóa HẲN bài học (cascade xóa mọi lượt gắn ở mọi chương trình + tài liệu của
-// nó) — dùng khi unlinkLesson phát hiện không còn chương trình nào dùng nữa,
+// Xóa HẲN bài học (cascade xóa mọi lượt gắn ở mọi chương trình) — dùng khi unlinkLesson phát hiện không còn chương trình nào dùng nữa,
 // hoặc gọi trực tiếp để dọn dẹp cưỡng bức.
-const removeLesson = async (lessonId, actorId) => {
-	const pool = await getPool();
-	const docs = await pool
-		.request()
-		.input('lesson_id', sql.VarChar(20), lessonId)
-		.query('SELECT file_id FROM lesson_documents WHERE lesson_id = @lesson_id');
+const removeLesson = async (lessonId) => {
 	// Bài học thay cho "môn học" cũ: các cột subject_id trỏ tới bài học (FK không cascade) → gỡ trước khi xóa.
 	// Mỗi câu 1 lời gọi (PG không nhận lô nhiều câu có tham số), chạy lần lượt trong 1 transaction.
 	const statements = [
@@ -455,94 +446,7 @@ const removeLesson = async (lessonId, actorId) => {
 		for (const text of statements)
 			await tx.request().input('id', sql.VarChar(20), lessonId).query(text);
 	});
-	for (const d of docs.recordset) {
-		if (d.file_id) await trainingFileService.softDelete(d.file_id, actorId);
-	}
 	broadcast('update', { entity: 'program_lesson' });
-};
-
-// ─── Tài liệu riêng của bài học (lesson_documents) ──────────────────────────
-// Mirror course_documents (courseDocumentService.js) nhưng không có doc_type/exam_type
-// — bài học chỉ có tài liệu, không có khái niệm bài kiểm tra.
-const listLessonDocuments = async (lessonId) => {
-	const pool = await getPool();
-	const r = await pool.request().input('lesson_id', sql.VarChar(20), lessonId).query(`
-    SELECT d.id, d.title, d.is_public, d.download_count, d.created_at,
-           d.source_type, d.external_url,
-           f.file_name, f.file_url, f.mime_type, f.file_size
-    FROM lesson_documents d
-    LEFT JOIN training_files f ON f.id = d.file_id AND f.is_deleted = 'false'
-    WHERE d.lesson_id = @lesson_id
-    ORDER BY d.created_at DESC
-  `);
-	return r.recordset;
-};
-
-const addLessonDocument = async (lessonId, data, file, actorId) => {
-	const pool = await getPool();
-	const sourceType = data.source_type === 'link' ? 'link' : 'file';
-	let fileId = null;
-	if (sourceType === 'file') {
-		const savedFile = await trainingFileService.saveUploadedFile(
-			'lesson_document',
-			lessonId,
-			file,
-			actorId,
-		);
-		fileId = savedFile.id;
-	}
-	const newId = randomId('TB', 18);
-	await pool
-		.request()
-		.input('lesson_id', sql.VarChar(20), lessonId)
-		.input(
-			'title',
-			sql.NVarChar(255),
-			data.title || (file ? trainingFileService.decodeOriginalName(file.originalname) : 'Liên kết'),
-		)
-		.input('source_type', sql.VarChar(10), sourceType)
-		.input('file_id', sql.VarChar(20), fileId)
-		.input(
-			'external_url',
-			sql.NVarChar(500),
-			sourceType === 'link' ? assertHttpUrl(data.external_url, 'Liên kết') : null,
-		)
-		.input('is_public', sql.Bit, data.is_public === 'false' || data.is_public === false ? 0 : 1)
-		.input('actor_id', sql.VarChar(20), actorId)
-		.input('new_id', sql.VarChar(20), newId).query(`
-      INSERT INTO lesson_documents (id, lesson_id, title, source_type, file_id, external_url, is_public, created_by)
-      VALUES (@new_id, @lesson_id, @title, @source_type, @file_id, @external_url, @is_public, @actor_id);
-    `);
-	broadcast('update', { entity: 'lesson_document' });
-	return { id: newId };
-};
-
-const removeLessonDocument = async (docId, actorId) => {
-	const pool = await getPool();
-	const doc = await pool
-		.request()
-		.input('id', sql.VarChar(20), docId)
-		.query('SELECT file_id FROM lesson_documents WHERE id = @id');
-	if (!doc.recordset[0]) return;
-	await pool
-		.request()
-		.input('id', sql.VarChar(20), docId)
-		.query('DELETE FROM lesson_documents WHERE id = @id');
-	if (doc.recordset[0].file_id)
-		await trainingFileService.softDelete(doc.recordset[0].file_id, actorId);
-	broadcast('update', { entity: 'lesson_document' });
-};
-
-const incrementLessonDocumentDownload = async (docId) => {
-	const pool = await getPool();
-	const result = await queryBatch(pool.request().input('id', sql.VarChar(20), docId), [
-		`UPDATE lesson_documents SET download_count = download_count + 1 WHERE id = @id`,
-		`SELECT download_count FROM lesson_documents WHERE id = @id`,
-	]);
-	if (!result.recordset[0]) {
-		throw httpError(404, 'Không tìm thấy tài liệu.');
-	}
-	return { download_count: result.recordset[0].download_count };
 };
 
 module.exports = {
@@ -560,8 +464,4 @@ module.exports = {
 	unlinkLesson,
 	updateLesson,
 	removeLesson,
-	listLessonDocuments,
-	addLessonDocument,
-	removeLessonDocument,
-	incrementLessonDocumentDownload,
 };

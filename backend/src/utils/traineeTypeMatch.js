@@ -20,12 +20,12 @@ const ALL_STAFF = [
 // Khớp theo ĐẦU mỗi mục (phần sau là điều kiện: "Bác sĩ đã có CCHN" → Bác sĩ).
 /** @type {Array<[RegExp, string[]]>} */
 const RULES = [
-	[/^(bac si|bs)\b/, ['TRNTYPE-BS']],
+	[/^(bac si|bac sy|bs)\b/, ['TRNTYPE-BS']],
 	[/^(dieu duong|dd)\b/, ['TRNTYPE-DD']],
 	[/^(nu )?ho sinh\b/, ['TRNTYPE-NHS']],
 	[/^(ky thuat vien|ktv)\b/, ['TRNTYPE-KTV']],
 	[/^(y si|y sy|ys)\b/, ['TRNTYPE-YS']],
-	[/^duoc si\b/, ['TRNTYPE-DSI']],
+	[/^duoc (si|sy)\b/, ['TRNTYPE-DSI']],
 	[/^cu nhan\b/, ['TRNTYPE-CN']],
 	[/^(can bo )?quan ly\b/, ['TRNTYPE-QL']],
 	[/^sinh vien\b/, ['TRNTYPE-SV']],
@@ -36,7 +36,8 @@ const RULES = [
 const parseTraineeTypes = (text) => {
 	const ids = [];
 	const unknown = [];
-	for (const raw of String(text || '').split(/[,;+\n]/)) {
+	// Ngăn cách: dấu phẩy/chấm phẩy/+, xuống dòng, gạch "–" ("Điều dưỡng – Hộ sinh"), " và ".
+	for (const raw of String(text || '').split(/[,;+\n–]|\s+và\s+/)) {
 		const item = norm(raw);
 		if (!item) continue;
 		const rule = RULES.find(([re]) => re.test(item));

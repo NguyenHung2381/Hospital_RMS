@@ -16,6 +16,41 @@ router.use(authenticate);
 router.get('/', authorizePermission(['trainees', 'read']), ctrl.getAll);
 router.get('/filter-options', authorizePermission(['trainees', 'read']), ctrl.getFilterOptions);
 
+// Gộp học viên trùng — hồ sơ bị gộp bị ẩn như khi xóa ⇒ quyền xóa
+const traineeIdsBody = (max) => [
+	body('trainee_ids')
+		.isArray({ min: 2, max })
+		.withMessage(`Chọn 2–${max} học viên`),
+	body('trainee_ids.*').isString().trim().notEmpty().withMessage('Mã học viên không hợp lệ'),
+];
+router.get('/duplicates', authorizePermission(['trainees', 'read']), ctrl.listDuplicates);
+router.post(
+	'/duplicates/dismiss',
+	authorizePermission(['trainees', 'delete']),
+	traineeIdsBody(10),
+	validate,
+	ctrl.dismissDuplicates,
+);
+router.post(
+	'/merge/preview',
+	authorizePermission(['trainees', 'read']),
+	traineeIdsBody(10),
+	validate,
+	ctrl.previewMerge,
+);
+router.post(
+	'/merge',
+	authorizePermission(['trainees', 'delete']),
+	[
+		body('keep_id').isString().trim().notEmpty().withMessage('Chọn hồ sơ giữ lại'),
+		body('merge_ids').isArray({ min: 1, max: 9 }).withMessage('Chọn 1–9 hồ sơ để gộp vào'),
+		body('merge_ids.*').isString().trim().notEmpty().withMessage('Mã học viên không hợp lệ'),
+		body('fields').optional().isObject().withMessage('fields phải là object'),
+	],
+	validate,
+	ctrl.mergeTrainees,
+);
+
 router.post(
 	'/import-excel',
 	authorizePermission(['trainees', 'import']),

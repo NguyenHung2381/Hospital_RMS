@@ -25,12 +25,16 @@ const PARAM = {
 	hinhthuc: 'hinhthuc',
 	doituong: 'doituong',
 	khoa: 'khoa',
+	// Thời gian đẩy lên (thêm / nhập học viên vào hệ thống), 'YYYY-MM-DD'
+	daylentu: 'daylen_tu',
+	daylenden: 'daylen_den',
 } as const;
 export type TraineeFilterKey = keyof typeof PARAM;
 
 // Bộ lọc gắn với lượt ghi danh (trừ loại hình) và bộ lọc theo hồ sơ học viên
 const ENROLLMENT_KEYS: TraineeFilterKey[] = ['dot', 'nam', 'ghidanh', 'tiendo', 'hinhthuc'];
 const REFINE_KEYS: TraineeFilterKey[] = ['ghidanh', 'tiendo', 'hinhthuc', 'doituong', 'khoa'];
+const CREATED_KEYS: TraineeFilterKey[] = ['daylentu', 'daylenden'];
 
 const EMPTY_OPTIONS: TraineeFilterOptions = { courses: [], years: [], training_forms: [] };
 
@@ -82,13 +86,17 @@ export function useTraineeFilters(lockedTypeId = '') {
 			training_form_id: value('hinhthuc') || undefined,
 			trainee_type_id: value('doituong') || undefined,
 			department_id: value('khoa') || undefined,
+			created_from: value('daylentu') || undefined,
+			created_to: value('daylenden') || undefined,
 		}),
 		[typeId, value],
 	);
 
 	// Có lọc theo khóa ⇒ server trả kèm lượt ghi danh khớp bộ lọc (cột Khóa/đợt, Trạng thái)
 	const byEnrollment = !!typeId || ENROLLMENT_KEYS.some((k) => !!value(k));
-	const refineCount = REFINE_KEYS.filter((k) => !!value(k)).length;
+	// Khoảng thời gian đẩy lên tính là 1 bộ lọc dù chọn 1 hay 2 đầu
+	const refineCount =
+		REFINE_KEYS.filter((k) => !!value(k)).length + (CREATED_KEYS.some((k) => !!value(k)) ? 1 : 0);
 	const hasFilters = Object.keys(PARAM).some((k) => k !== 'loai' && !!value(k as TraineeFilterKey));
 
 	const [options, setOptions] = useState<TraineeFilterOptions>(EMPTY_OPTIONS);

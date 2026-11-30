@@ -8,6 +8,9 @@ import type {
 	TraineeListQuery,
 	TraineeListResponse,
 	TraineeProgress,
+	TraineeDuplicateList,
+	TraineeMergePreview,
+	TraineeMergeResult,
 } from '../types/trainee.type';
 import { seg } from '../../../shared/api/path';
 
@@ -104,3 +107,20 @@ export const importTraineesExcel = (file: File, dryRun: boolean) => {
 	form.append('file', file);
 	return apiClient.postForm<TraineeImportResult>('/trainees/import-excel', form);
 };
+
+// ─── Gộp học viên trùng ──────────────────────────────────────────────────────
+
+/** Nhóm học viên nghi trùng (cùng tên + ngày sinh / SĐT / email, hoặc cùng SĐT + ngày sinh). */
+export const getTraineeDuplicates = () => apiClient.get<TraineeDuplicateList>('/trainees/duplicates');
+
+/** Đánh dấu các học viên là những người khác nhau — không hiện lại trong danh sách nghi trùng. */
+export const dismissTraineeDuplicates = (traineeIds: string[]) =>
+	apiClient.post<{ dismissed: number }>('/trainees/duplicates/dismiss', { trainee_ids: traineeIds });
+
+/** Xem trước khi gộp: trường có giá trị khác nhau, lý do chặn / cảnh báo. */
+export const previewTraineeMerge = (traineeIds: string[]) =>
+	apiClient.post<TraineeMergePreview>('/trainees/merge/preview', { trainee_ids: traineeIds });
+
+/** Gộp mergeIds vào keepId. fields: { <trường>: <mã học viên lấy giá trị> }. */
+export const mergeTrainees = (keepId: string, mergeIds: string[], fields: Record<string, string>) =>
+	apiClient.post<TraineeMergeResult>('/trainees/merge', { keep_id: keepId, merge_ids: mergeIds, fields });

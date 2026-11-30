@@ -143,12 +143,12 @@ const removeLesson = asyncHandler(async (req, res) => {
 	return success(res, null, 'Đã xóa bài học');
 });
 
-// ─── Tài liệu bài học ────────────────────────────────────────────────────
-const listLessonDocuments = asyncHandler(async (req, res) => {
-	return success(res, await trainingProgramService.listLessonDocuments(req.params.id));
+// ─── Tài liệu của chương trình ──────────────────────────────────────────────
+const listProgramDocuments = asyncHandler(async (req, res) => {
+	return success(res, await trainingProgramService.listProgramDocuments(req.params.id));
 });
 
-const addLessonDocument = asyncHandler(async (req, res) => {
+const addProgramDocument = asyncHandler(async (req, res) => {
 	const sourceType = req.body.source_type === 'link' ? 'link' : 'file';
 	if (sourceType === 'file' && !req.file) {
 		return res.status(400).json({ success: false, message: 'Vui lòng chọn file để tải lên' });
@@ -158,19 +158,19 @@ const addLessonDocument = asyncHandler(async (req, res) => {
 	}
 	return created(
 		res,
-		await trainingProgramService.addLessonDocument(req.params.id, req.body, req.file, req.user.id),
+		await trainingProgramService.addProgramDocument(req.params.id, req.body, req.file, req.user.id),
 	);
 });
 
-const removeLessonDocument = asyncHandler(async (req, res) => {
-	await trainingProgramService.removeLessonDocument(req.params.docId, req.user.id);
+const removeProgramDocument = asyncHandler(async (req, res) => {
+	await trainingProgramService.removeProgramDocument(req.params.docId, req.user.id);
 	return success(res, null, 'Đã xóa tài liệu');
 });
 
-const incrementLessonDocumentDownload = asyncHandler(async (req, res) => {
+const incrementProgramDocumentDownload = asyncHandler(async (req, res) => {
 	return success(
 		res,
-		await trainingProgramService.incrementLessonDocumentDownload(req.params.docId),
+		await trainingProgramService.incrementProgramDocumentDownload(req.params.docId),
 	);
 });
 
@@ -199,9 +199,9 @@ module.exports = {
 	unlinkLesson,
 	updateLesson,
 	removeLesson,
-	listLessonDocuments,
-	addLessonDocument,
-	removeLessonDocument,
-	incrementLessonDocumentDownload,
+	listProgramDocuments,
+	addProgramDocument,
+	removeProgramDocument,
+	incrementProgramDocumentDownload,
 	listProgramResults,
 };

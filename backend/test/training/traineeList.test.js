@@ -128,3 +128,22 @@ test('filter-options: khóa có học viên, năm giảm dần (bỏ năm trốn
 	assert.match(courseQ.text, /c\.training_type_id = @training_type_id/);
 	assert.equal(courseQ.inputs.training_type_id, 'DTLT');
 });
+
+test('thời gian đẩy lên: lọc created_at trọn ngày, áp cho cả số đếm tab; bỏ qua ngày sai', async () => {
+	handler = () => [];
+	const from = log.length;
+	await getAll({ limit: 0, created_from: '2026-11-01', created_to: '2026-11-30' });
+	const q = listQuery(from);
+	assert.match(q.text, /t\.created_at >= @created_from/);
+	assert.match(q.text, /t\.created_at < @created_to_next/);
+	assert.equal(q.inputs.created_from, '2026-11-01');
+	// "Đến ngày" tính hết ngày 30/11 ⇒ so < 01/12
+	assert.equal(q.inputs.created_to_next, '2026-12-01');
+	assert.equal(hasEnrollmentExists(q.text), false, 'không phải bộ lọc theo khóa');
+	assert.match(typeCountQuery(from).text, /t\.created_at >= @created_from/);
+	assert.match(totalAllQuery(from).text, /t\.created_at < @created_to_next/);
+
+	const from2 = log.length;
+	await getAll({ limit: 0, created_from: '2026-02-30', created_to: "1' OR 1=1" });
+	assert.doesNotMatch(listQuery(from2).text, /created_at (>=|<) @/);
+});

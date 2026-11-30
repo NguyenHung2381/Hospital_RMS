@@ -1,9 +1,21 @@
 import { avatarColor, getInitials } from '@/shared/utils';
 import { SearchInput, RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpenSvg, FileTextSvg, FingerprintSvg, KeySvg, PlusSvg, TrashSvg, UploadSvg, UserPlusSvg } from '@/assets/icons';
-import { Badge, TableEmpty } from '@/shared/components';
+import {
+	BookOpenSvg,
+	FileTextSvg,
+	FingerprintSvg,
+	KeySvg,
+	LayersSvg,
+	PlusSvg,
+	TrashSvg,
+	UploadSvg,
+	UserPlusSvg,
+	UsersSvg,
+} from '@/assets/icons';
+import { Badge, Button, TableEmpty } from '@/shared/components';
+import { usePermission } from '@/shared/hooks/usePermission';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { SkeletonTable } from '../../../shared/components/Loading';
 import { Pagination } from '../../../shared/components/Table/Pagination';
@@ -15,6 +27,9 @@ import { TraineeDeleteModal } from '../components/TraineeDeleteModal';
 import { TraineeFormModal } from '../components/TraineeFormModal';
 import { TraineeImportModal } from '../components/TraineeImportModal';
 import { QuickAddExternalTraineeModal } from '../components/QuickAddExternalTraineeModal';
+import { TraineeDuplicatesModal } from '../components/TraineeDuplicatesModal';
+import { TraineeMergeModal } from '../components/TraineeMergeModal';
+import { getTraineeDuplicates } from '../api/traineeApi';
 import { TraineeDocStateBadge } from '../components/TraineeDocState';
 import { TraineeRefineFilters, TraineeScopeFilters, TraineeTypeTabs } from '../components/TraineeFilters';
 import { DOC_STATE_META } from '../utils/docState';
@@ -101,6 +116,27 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 	const refineCount = f.refineCount + (d.docFilter ? 1 : 0);
 	const showRefine = refineOpen || refineCount > 0;
 	const hasFilters = f.hasFilters || !!d.docFilter || !!d.search.trim();
+	// Gộp học viên trùng — hồ sơ bị gộp bị ẩn như khi xóa ⇒ cần quyền xóa
+	const canMerge = usePermission().has('trainees:delete') && !lockedTypeId;
+	const [dupOpen, setDupOpen] = useState(false);
+	const [dupCount, setDupCount] = useState(0);
+	const [dupRefresh, setDupRefresh] = useState(0);
+	const [mergeIds, setMergeIds] = useState<string[] | null>(null);
+	const canMergeSelected = canMerge && rowSel.selectedCount >= 2 && rowSel.selectedCount <= 10;
+	useEffect(() => {
+		// Hộp danh sách đang mở thì nó tự cập nhật số (onChanged)
+		if (!canMerge || dupOpen) return;
+		let stale = false;
+		getTraineeDuplicates()
+			.then((r) => {
+				if (!stale) setDupCount(r.total);
+			})
+			.catch(() => {});
+		return () => {
+			stale = true;
+		};
+	}, [canMerge, dupOpen, dupRefresh]);
+
 	const clearFilters = () => {
 		f.clearFilters();
 		d.setDocFilter('');
@@ -109,6 +145,17 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 
 	const headerActions = (
 		<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+			{canMerge && (
+				<Button
+					variant='secondary'
+					icon={<UsersSvg />}
+					onClick={() => setDupOpen(true)}
+					title='Hồ sơ cùng tên và cùng ngày sinh / điện thoại / email — gộp thành 1 hồ sơ'
+				>
+					Học viên trùng
+					{dupCount > 0 && <span className={styles.dupCount}>{dupCount}</span>}
+				</Button>
+			)}
 			<ExcelActions
 				fileName='hoc-vien'
 				itemLabel='học viên'
@@ -166,6 +213,11 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 								>
 									<KeySvg /> Cấp tài khoản
 								</BulkButton>
+								{canMergeSelected && (
+									<BulkButton onClick={() => setMergeIds([...rowSel.selectedIds])}>
+										<LayersSvg /> Gộp học viên
+									</BulkButton>
+								)}
 								{devices.canPush && (
 									<BulkButton
 										disabled={devices.pushing}
@@ -478,6 +530,28 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 					setConfirmBulkDelete(false);
 				}}
 			/>
+
+			{dupOpen && (
+				<TraineeDuplicatesModal
+					refreshKey={dupRefresh}
+					canMerge={canMerge}
+					onClose={() => setDupOpen(false)}
+					onMerge={setMergeIds}
+					onChanged={setDupCount}
+				/>
+			)}
+			{mergeIds && (
+				<TraineeMergeModal
+					traineeIds={mergeIds}
+					onClose={() => setMergeIds(null)}
+					onMerged={() => {
+						setMergeIds(null);
+						rowSel.clearSelection();
+						d.refreshData();
+						setDupRefresh((k) => k + 1);
+					}}
+				/>
+			)}
 
 			{showImport && (
 				<TraineeImportModal

@@ -70,6 +70,27 @@
 	max-width: 220px;
 	text-overflow: ellipsis;
 }
+.createdRange {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--color-gray-500);
+	font-size: var(--font-size-compact);
+}
+.createdRange > div {
+	width: 150px;
+}
+/* Cao bằng các ô chọn trong hàng lọc (36px) */
+.createdRange input {
+	height: 36px;
+}
+.createdRangeLabel {
+	font-weight: 600;
+	white-space: nowrap;
+}
+.createdRangeActive .createdRangeLabel {
+	color: var(--color-primary-dark);
+}
 .clearFiltersBtn {
 	composes: btn ghost sm from '../../../shared/components/Button/Button.module.css';
 }
@@ -78,6 +99,21 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		padding: var(--space-3) var(--space-4);
+	}
+	/* Chữ khổ mobile to hơn — 2 ô ngày cạnh nhau không đủ chỗ cho "Đến ngày",
+	   nên nhãn và mỗi ô một dòng */
+	.createdRange {
+		grid-column: 1 / -1;
+		flex-wrap: wrap;
+		row-gap: var(--space-2);
+	}
+	.createdRangeLabel,
+	.createdRange > div {
+		flex-basis: 100%;
+		width: auto;
+	}
+	.createdRange > span[aria-hidden] {
+		display: none;
 	}
 	.courseSelect,
 	.refineRow select {
@@ -165,6 +201,11 @@
 /* ── HEADER BUTTON ───────────────────────── */
 .btnAddHeader {
 	composes: btnAddHeader from '../../../shared/components/Modal/Modal.module.css';
+}
+/* Số nhóm học viên nghi trùng trên nút "Học viên trùng" */
+.dupCount {
+	composes: tabBadge from '../../../shared/components/Table/Table.module.css';
+	margin-left: var(--space-1);
 }
 
 /* ── MODAL ───────────────────────────────── */
@@ -343,6 +384,10 @@
 }
 .importPreview .table thead th { position: sticky; top: 0; z-index: 1; }
 .rowWarn { color: var(--tone-red-fg); font-size: var(--font-size-2xs); margin-top: 2px; }
+/* modalBody là flex dọc có overflow-y: auto — khối có overflow riêng (min-height 0)
+   sẽ bị co gần hết chiều cao, bảng xem trước chỉ còn một khe. Giữ nguyên kích thước,
+   để modalBody cuộn. */
+.noticeBox, .warnList, .importPreview { flex: none; }
 
 /* ── RESPONSIVE ──────────────────────────── */
 @media (max-width: 1024px) {

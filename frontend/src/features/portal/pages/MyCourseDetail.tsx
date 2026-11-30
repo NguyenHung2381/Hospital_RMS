@@ -17,7 +17,6 @@ import {
 	getMyCourse,
 	markDocumentOpened,
 	type MyCourseDetail as Data,
-	type MyLessonDocument,
 } from '../api/meApi';
 import { isTraineeAccount, isTraineePath, TRAINEE_HOME } from '../../../app/router/authHelpers';
 import { TraineeAttendanceTab } from '../../trainee/components/TraineeAttendanceTab';
@@ -35,9 +34,9 @@ const ATTEMPT_LABEL: Record<string, { label: string; tone: 'amber' | 'blue' | 'g
 // Xem ngay trong trang được: PDF, Word (.docx), ảnh. Còn lại (video, pptx, liên kết) mở tab mới.
 const VIEWABLE = /\.(pdf|docx|png|jpe?g|gif|webp)$/i;
 
-type OpenDoc = (doc: MyLessonDocument | Data['documents'][number], kind?: 'course' | 'lesson') => void;
+type Doc = Data['documents'][number];
 
-const docMeta = (doc: Pick<MyLessonDocument, 'source_type' | 'file_name' | 'file_size'>) =>
+const docMeta = (doc: Pick<Doc, 'source_type' | 'file_name' | 'file_size'>) =>
 	doc.source_type === 'link'
 		? 'Liên kết ngoài'
 		: `${doc.file_name ?? ''}${doc.file_size ? ` · ${formatFileSize(doc.file_size)}` : ''}`;
@@ -81,11 +80,12 @@ export default function MyCourseDetail() {
 			.catch((err) => setError(err instanceof Error ? err.message : 'Không thể tải khóa học'));
 	}, [id]);
 	useEffect(load, [load]);
-	useRealtimeUpdate(['course', 'course_enrollment', 'course_document', 'program_lesson', 'lesson_document'], load);
+	useRealtimeUpdate(['course', 'course_enrollment', 'course_document', 'program_lesson', 'program_document'], load);
 	const passed = data?.rotations.filter((r) => r.result === 'pass').length ?? 0;
 	const currentRound = data?.rotations.find((r) => r.phase === 'current');
 
-	const openDoc: OpenDoc = async (doc, kind = 'course') => {
+	const openDoc = async (doc: Doc) => {
+		const kind = doc.kind;
 		const name = doc.file_name ?? doc.title;
 		if (doc.source_type === 'file' && /\.xlsx?$/i.test(name)) {
 			try {
@@ -345,7 +345,6 @@ export default function MyCourseDetail() {
 									<CurriculumPanel
 										lessons={data.lessons}
 										grade={data.grade}
-										onOpen={openDoc}
 									/>
 								)}
 
@@ -371,6 +370,7 @@ export default function MyCourseDetail() {
 														</Badge>
 													</div>
 													<div className={styles.meta}>
+														{doc.program_name && <span>{doc.program_name}</span>}
 														<span>{docMeta(doc)}</span>
 														<span>Đăng ngày {formatDateVN(doc.created_at)}</span>
 													</div>

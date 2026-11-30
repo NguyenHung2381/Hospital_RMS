@@ -148,6 +148,9 @@ export default function CourseDetail() {
 
 	const scoped = statsOf(scope);
 	const { approved, pending, waiting, issued, lessons: lessonCount } = scoped;
+	// Tài liệu lấy từ chương trình (gán ở Chương trình đào tạo); đang chọn 1 chương trình thì chỉ của nó.
+	const programDocs = scope ? d.programDocuments.filter((x) => x.program_id === scope) : d.programDocuments;
+	const docCount = programDocs.length + d.documents.length;
 	const linkedIds = new Set(links.map((l) => l.program_id));
 	const unassigned = d.enrollments.filter((e) => !e.program_id || !linkedIds.has(e.program_id)).length;
 	// Khóa ĐTLT / CTCV: mỗi chương trình là 1 lớp — đếm lớp đã mở.
@@ -173,8 +176,13 @@ export default function CourseDetail() {
 			title: `${lessonCount} bài học · ${scoped.sessions} buổi · ${d.assignments.length} giảng viên`,
 		},
 		documents: {
-			count: String(d.documents.length),
-			title: `${d.documents.length} tài liệu${scope ? ' — dùng chung cho mọi chương trình của khóa' : ''}`,
+			count: String(docCount),
+			title: [
+				`${programDocs.length} tài liệu từ chương trình đào tạo`,
+				d.documents.length ? `${d.documents.length} tài liệu riêng của khóa` : null,
+			]
+				.filter(Boolean)
+				.join(' · '),
 		},
 		exams: { title: 'Đề thi trực tuyến' },
 		results: {
@@ -452,16 +460,29 @@ export default function CourseDetail() {
 								/>
 							) : tab === 'documents' ? (
 								<>
-									{scope && (
-										<div className={styles.programNote}>Tài liệu dùng chung cho mọi chương trình của khóa.</div>
-									)}
+									<div className={styles.programNote}>
+										Tài liệu lấy từ chương trình đào tạo của khóa — thêm, xóa ở Chương trình đào tạo › Tài liệu.
+									</div>
 									<CourseDocumentsTab
-										documents={d.documents}
-										busy={d.busy}
-										onAdd={d.addDocument}
-										onRemove={d.removeDocument}
-										onOpen={d.incrementDocumentDownload}
+										// Khóa 1 chương trình / đang chọn 1 chương trình thì không cần nhãn tên chương trình
+										documents={
+											scope || links.length <= 1
+												? programDocs.map((x) => ({ ...x, program_name: undefined }))
+												: programDocs
+										}
+										emptyText='Chương trình chưa có tài liệu nào.'
 									/>
+									{d.documents.length > 0 && (
+										<>
+											<h3 className={styles.docSectionTitle}>Tài liệu riêng của khóa (dùng chung cho mọi chương trình)</h3>
+											<CourseDocumentsTab
+												documents={d.documents}
+												busy={d.busy}
+												onRemove={d.removeDocument}
+												onOpen={d.incrementDocumentDownload}
+											/>
+										</>
+									)}
 								</>
 							) : tab === 'exams' ? (
 								<ExamsTab

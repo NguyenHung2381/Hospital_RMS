@@ -31,6 +31,8 @@
  *       - { in: query, name: training_form_id, schema: { type: string }, description: Hình thức học }
  *       - { in: query, name: enrollment_status, schema: { type: string, enum: [pending, approved, waitlisted] } }
  *       - { in: query, name: progress_status, schema: { type: string, enum: [in_progress, completed, dropped] } }
+ *       - { in: query, name: created_from, schema: { type: string, format: date }, description: "Đẩy lên (thêm / nhập vào hệ thống) từ ngày" }
+ *       - { in: query, name: created_to, schema: { type: string, format: date }, description: "Đẩy lên đến hết ngày" }
  *     responses:
  *       200:
  *         description: "{ data[], pagination, type_counts } — CCCD bị che nếu không có quyền trainees:read_sensitive; type_counts đếm theo loại hình với mọi bộ lọc trừ loại hình"
@@ -47,6 +49,61 @@
  *     responses:
  *       200:
  *         description: "{ courses[] (khóa có học viên, kèm trainee_count), years[], training_forms[] }"
+ */
+
+/**
+ * @swagger
+ * /trainees/duplicates:
+ *   get:
+ *     summary: Nhóm học viên nghi trùng
+ *     description: |
+ *       Hai hồ sơ đang hiện cùng tên (không dấu) + cùng ngày sinh / SĐT / email, hoặc cùng SĐT +
+ *       ngày sinh. Các cặp nối nhau thành nhóm; cặp đã đánh dấu "không phải cùng một người" bị bỏ.
+ *     tags: [Trainees]
+ *     responses:
+ *       200:
+ *         description: "{ groups[] { key, reasons[] (NAME_DOB | NAME_PHONE | NAME_EMAIL | PHONE_DOB), pairs[], members[], suggested_keep_id }, total }"
+ * /trainees/duplicates/dismiss:
+ *   post:
+ *     summary: Đánh dấu các học viên là những người khác nhau (không hiện lại trong danh sách nghi trùng)
+ *     tags: [Trainees]
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema: { type: object, required: [trainee_ids], properties: { trainee_ids: { type: array, items: { type: string }, minItems: 2, maxItems: 10 } } }
+ *     responses:
+ *       200: { description: "{ dismissed }" }
+ * /trainees/merge/preview:
+ *   post:
+ *     summary: Xem trước khi gộp — hồ sơ, trường có giá trị khác nhau, lý do chặn / cảnh báo
+ *     tags: [Trainees]
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema: { type: object, required: [trainee_ids], properties: { trainee_ids: { type: array, items: { type: string }, minItems: 2, maxItems: 10 } } }
+ *     responses:
+ *       200: { description: "{ members[], suggested_keep_id, field_choices { <trường>: [{ trainee_id, value }] }, blockers[], warnings[] }" }
+ * /trainees/merge:
+ *   post:
+ *     summary: Gộp học viên trùng vào 1 hồ sơ
+ *     description: |
+ *       Chuyển ghi danh, hồ sơ PDF, vân tay, lượt chấm, tài khoản... sang keep_id; hồ sơ bị gộp bị ẩn
+ *       (merged_into_id = keep_id), ghi trainee_merge_log. 409 khi có lý do chặn (2 tài khoản, cùng
+ *       ghi danh 1 khóa...). fields: { <trường>: <mã học viên lấy giá trị> } — không gửi thì giữ giá
+ *       trị của hồ sơ giữ lại, trống thì lấy của hồ sơ bị gộp.
+ *     tags: [Trainees]
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [keep_id, merge_ids]
+ *             properties:
+ *               keep_id: { type: string }
+ *               merge_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 9 }
+ *               fields: { type: object, additionalProperties: { type: string } }
+ *     responses:
+ *       200: { description: "{ kept_id, merged_ids[], moved { <mã>: { enrollments, documents, fingers, punches, account } } }" }
  */
 
 /**

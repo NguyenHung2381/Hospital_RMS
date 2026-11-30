@@ -23,7 +23,7 @@ router.use(
 		'/training',
 		'/courses',
 		'/documents',
-		'/lesson-documents',
+		'/program-documents',
 		'/course-registrations',
 		'/department-proposals',
 	],
@@ -126,9 +126,9 @@ router.patch(
 );
 
 router.patch(
-	'/lesson-documents/:docId/download',
+	'/program-documents/:docId/download',
 	asyncHandler(async (req, res) => {
-		return success(res, await portalService.openDocument(req.params.docId, req.user, 'lesson'));
+		return success(res, await portalService.openDocument(req.params.docId, req.user, 'program'));
 	}),
 );
 

@@ -115,3 +115,28 @@ test('CCCD đã có → cập nhật; CCCD lặp trong file → gộp vào cùng
 	);
 	assert.match(preview[2].warnings[0], /Trùng CCCD với dòng 3/);
 });
+
+test('khoa/phòng không có trong hệ thống → ghi nguyên tên vào Đơn vị công tác', () => {
+	const base = { row: 3, full_name: 'Học Viên C', trainee_type_raw: null };
+	const preview = buildPreview(
+		[
+			{ ...base, department_raw: 'Bệnh viện đa khoa Quang Thành' },
+			{ ...base, row: 4, department_raw: 'Khoa Nội' },
+			{ ...base, row: 5, department_raw: null },
+		],
+		{
+			typeByName: new Map(),
+			deptByName: new Map([['noi', 'KP1']]),
+			traineeByNationalId: new Map(),
+		},
+	);
+	assert.deepEqual(
+		preview.map((p) => [p.department_id, p.workplace]),
+		[
+			[null, 'Bệnh viện đa khoa Quang Thành'],
+			['KP1', null],
+			[null, null],
+		],
+	);
+	assert.match(preview[0].warnings[0], /ghi vào Đơn vị công tác/);
+});

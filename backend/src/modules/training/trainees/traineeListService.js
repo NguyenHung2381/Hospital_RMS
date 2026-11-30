@@ -46,6 +46,18 @@ const PROGRESS_STATUSES = ['in_progress', 'completed', 'dropped'];
 const enrollmentYearSql = (e = 'e', c = 'c') =>
 	datePart('YEAR', `COALESCE(${e}.start_date, ${c}.start_date, CAST(${e}.registered_at AS DATE))`);
 
+// Ngày 'YYYY-MM-DD' hợp lệ (bỏ qua giá trị rác trên URL thay vì báo lỗi)
+const toDateKey = (v) => {
+	if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+	const d = new Date(`${v}T00:00:00Z`);
+	return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? null : v;
+};
+const nextDateKey = (v) => {
+	const d = new Date(`${v}T00:00:00Z`);
+	d.setUTCDate(d.getUTCDate() + 1);
+	return d.toISOString().slice(0, 10);
+};
+
 const toYear = (v) => {
 	const y = Number(v);
 	return Number.isInteger(y) && y >= 1990 && y <= 2100 ? y : null;
@@ -96,6 +108,8 @@ const getAll = async (query = {}, actor = null) => {
 		training_type_id = undefined,
 		doc_state = undefined,
 		missing_docs = undefined,
+		created_from = undefined,
+		created_to = undefined,
 	} = query;
 	const pool = await getPool();
 	const pg = paging(page, limit, 100);
@@ -118,6 +132,18 @@ const getAll = async (query = {}, actor = null) => {
 	if (department_id) {
 		where.push('t.department_id = @department_id');
 		req.input('department_id', sql.VarChar(20), department_id);
+	}
+	// Thời gian đẩy lên (thêm / nhập học viên vào hệ thống) — created_at là giờ VN
+	// (LOCALTIMESTAMP), so trực tiếp với ngày; "đến ngày" tính trọn ngày đó.
+	const createdFrom = toDateKey(created_from);
+	const createdTo = toDateKey(created_to);
+	if (createdFrom) {
+		where.push('t.created_at >= @created_from');
+		req.input('created_from', sql.Date, createdFrom);
+	}
+	if (createdTo) {
+		where.push('t.created_at < @created_to_next');
+		req.input('created_to_next', sql.Date, nextDateKey(createdTo));
 	}
 	// Trạng thái hồ sơ PDF: done | pending | missing (missing_docs=1 — tham số cũ = missing)
 	const docState = missing_docs === '1' || missing_docs === true ? 'missing' : doc_state;

@@ -7,7 +7,7 @@ const { formConfigGuard, bodyVariant } = require('../../forms/formConfigGuard');
 const { createTrainingUpload } = require('../../../middlewares/uploadTraining');
 const uploadExcel = require('../../../middlewares/uploadExcel');
 
-const uploadLessonDoc = createTrainingUpload('lesson_document', {
+const uploadProgramDoc = createTrainingUpload('program_document', {
 	maxSizeMB: Number(process.env.TRAINING_MEDIA_MAX_MB || 300),
 	allowMedia: true,
 });
@@ -179,28 +179,28 @@ router.delete(
 	ctrl.removeLesson,
 );
 
-// ─── Tài liệu riêng của bài học (lesson_documents) — upload file/video hoặc
-// dán link ngoài, giống course_documents ─────────────────────────────────────
+// ─── Tài liệu của chương trình (program_documents) — upload file/video hoặc dán
+// link ngoài. Khóa học áp dụng chương trình dùng lại tài liệu này (không tải lại) ───
 router.get(
-	'/lessons/:id/documents',
+	'/:id/documents',
 	authorizePermission(['training_programs', 'read']),
-	ctrl.listLessonDocuments,
+	ctrl.listProgramDocuments,
 );
 router.post(
-	'/lessons/:id/documents',
+	'/:id/documents',
 	authorizePermission(['training_programs', 'update']),
-	uploadLessonDoc.single('file'),
-	ctrl.addLessonDocument,
+	uploadProgramDoc.single('file'),
+	ctrl.addProgramDocument,
 );
 router.delete(
-	'/lesson-documents/:docId',
+	'/documents/:docId',
 	authorizePermission(['training_programs', 'update']),
-	ctrl.removeLessonDocument,
+	ctrl.removeProgramDocument,
 );
 router.patch(
-	'/lesson-documents/:docId/download',
+	'/documents/:docId/download',
 	authorizePermission(['training_programs', 'read']),
-	ctrl.incrementLessonDocumentDownload,
+	ctrl.incrementProgramDocumentDownload,
 );
 
 // ─── Kết quả học tập theo chương trình (view chỉ-đọc, dữ liệu từ grades của

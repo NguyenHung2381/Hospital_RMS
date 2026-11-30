@@ -1614,14 +1614,14 @@ const run = async (t, db, { skip = [] } = {}) => {
 		);
 		assert.equal(Number((await docs.incrementDocumentDownload(doc.id)).download_count), 1);
 		assert.equal(Number((await docs.incrementDocumentDownload(doc.id)).download_count), 2);
-		const [ldoc] = await q(
-			'SELECT id, download_count AS d FROM lesson_documents ORDER BY id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
+		const [pdoc] = await q(
+			'SELECT id, download_count AS d FROM program_documents ORDER BY id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
 		);
-		if (ldoc) {
-			const lessons = require('../src/modules/training/programs/programLessonService');
+		if (pdoc) {
+			const programDocs = require('../src/modules/training/programs/programDocumentService');
 			assert.equal(
-				Number((await lessons.incrementLessonDocumentDownload(ldoc.id)).download_count),
-				Number(ldoc.d) + 1,
+				Number((await programDocs.incrementProgramDocumentDownload(pdoc.id)).download_count),
+				Number(pdoc.d) + 1,
 			);
 		}
 

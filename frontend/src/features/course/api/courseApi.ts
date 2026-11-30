@@ -9,6 +9,7 @@ import type {
 	ClassSession,
 	Course,
 	CourseDocument,
+	CourseProgramDocument,
 	CourseFormData,
 	CourseListResponse,
 	CourseProgramLink,
@@ -441,6 +442,10 @@ export const addDocument = (
 	form.append('is_public', String(data.is_public));
 	return apiClient.postForm<{ id: string }>(`/courses/${seg(courseId)}/documents`, form);
 };
+
+/** Tài liệu của các chương trình khóa áp dụng — gán ở Chương trình đào tạo, khóa chỉ đọc. */
+export const getCourseProgramDocuments = (courseId: string) =>
+	apiClient.get<CourseProgramDocument[]>(`/courses/${seg(courseId)}/program-documents`);
 
 export const removeDocument = (docId: string) => apiClient.delete<null>(`/courses/documents/${seg(docId)}`);
 export const incrementDocumentDownload = (docId: string) =>

@@ -48,7 +48,10 @@ const getMyTraining = async (actor) => {
            (SELECT COUNT(*) FROM class_sessions s WHERE s.course_id = c.id AND ${SESSION_IN_PROGRAM_SQL('s', 'e')}) AS session_count,
            (SELECT COUNT(*) FROM attendance a JOIN class_sessions s ON s.id = a.session_id
             WHERE a.enrollment_id = e.id AND a.status IN ('present', 'late') AND ${SESSION_IN_PROGRAM_SQL('s', 'e')}) AS attended_count,
-           (SELECT COUNT(*) FROM course_documents d WHERE d.course_id = c.id AND d.is_public = 'true') AS document_count
+           (SELECT COUNT(*) FROM course_documents d WHERE d.course_id = c.id AND d.is_public = 'true')
+           + (SELECT COUNT(*) FROM course_programs cp JOIN program_documents pd ON pd.program_id = cp.program_id
+              WHERE cp.course_id = c.id AND pd.is_public = 'true'
+                AND (e.program_id IS NULL OR cp.program_id = e.program_id)) AS document_count
     FROM course_enrollments e
     JOIN trainees t ON t.id = e.trainee_id AND ${TRAINEE_OF_USER_SQL('t')}
     JOIN courses c ON c.id = e.course_id
@@ -255,19 +258,19 @@ const getMyCourse = async (courseId, actor) => {
     ORDER BY tp.name, lp.display_order, pl.created_at
 		`,
 			`
-    SELECT d.id, d.lesson_id, d.title, d.source_type, d.external_url, d.created_at,
-           f.file_name, f.file_url, f.file_size
-    FROM lesson_documents d
+    -- Tài liệu gán ở chương trình đào tạo (program_documents) của chương trình mình đã ghi danh
+    SELECT d.id, d.program_id, tp.name AS program_name, d.title, d.source_type, d.external_url, d.created_at,
+           f.file_name, f.file_url, f.mime_type, f.file_size
+    FROM course_programs cp
+    JOIN training_programs tp ON tp.id = cp.program_id
+    JOIN program_documents d ON d.program_id = cp.program_id AND d.is_public = 'true'
     LEFT JOIN training_files f ON f.id = d.file_id AND f.is_deleted = 'false'
-    WHERE d.is_public = 'true' AND d.lesson_id IN (
-      SELECT lp.lesson_id FROM course_programs cp
-      JOIN lesson_programs lp ON lp.program_id = cp.program_id
-      WHERE cp.course_id = @id AND ${APPROVED_IN_COURSE('@id', 'cp.program_id')})
-    ORDER BY d.created_at
+    WHERE cp.course_id = @id AND ${APPROVED_IN_COURSE('@id', 'cp.program_id')}
+    ORDER BY tp.name, d.created_at DESC
 		`,
 		],
 	);
-	const [, , lessons, lessonDocs] = sets;
+	const [, courseDocs, lessons, programDocs] = sets;
 	const course = sets[0][0];
 	if (!course) throw httpError(404, 'Bạn không tham gia khóa học này.');
 	const approved = course.enrollment_status === 'approved';
@@ -276,13 +279,15 @@ const getMyCourse = async (courseId, actor) => {
 		: { progress: [], grade: null };
 	return {
 		...withStatus(course),
-		documents: approved ? sets[1] : [],
-		lessons: approved
-			? mergeLessonProgress(lessons, progress).map((l) => ({
-					...l,
-					documents: lessonDocs.filter((d) => d.lesson_id === l.id),
-				}))
+		// kind: 'program' = tài liệu của chương trình (mở qua /me/program-documents),
+		// 'course' = tài liệu riêng của khóa (/me/documents)
+		documents: approved
+			? [
+					...programDocs.map((d) => ({ ...d, kind: 'program', doc_type: 'material', exam_type: null })),
+					...courseDocs.map((d) => ({ ...d, kind: 'course' })),
+				]
 			: [],
+		lessons: approved ? mergeLessonProgress(lessons, progress) : [],
 		// Kết quả cả khóa (1 dòng grades / lượt ghi danh — gradebookService) — tab "Chương trình"
 		grade,
 		papers: approved
@@ -296,14 +301,13 @@ const getMyCourse = async (courseId, actor) => {
 };
 
 // Học viên mở tài liệu → tăng lượt tải (route quản trị cần courses:read /
-// training_programs:read, học viên không có). kind 'lesson' = tài liệu của bài học,
-// được xem khi bài học thuộc chương trình mình đã ghi danh trong khóa đã được duyệt.
+// training_programs:read, học viên không có). kind 'program' = tài liệu của chương trình,
+// được xem khi chương trình thuộc khóa mình đã được duyệt (và là chương trình mình ghi danh).
 const DOC_ACCESS_SQL = {
 	course: `SELECT 1 AS ok FROM course_documents d
     WHERE d.id = @id AND d.is_public = 'true' AND ${APPROVED_IN_COURSE('d.course_id')}`,
-	lesson: `SELECT 1 AS ok FROM lesson_documents d
-    JOIN lesson_programs lp ON lp.lesson_id = d.lesson_id
-    JOIN course_programs cp ON cp.program_id = lp.program_id
+	program: `SELECT 1 AS ok FROM program_documents d
+    JOIN course_programs cp ON cp.program_id = d.program_id
     WHERE d.id = @id AND d.is_public = 'true' AND ${APPROVED_IN_COURSE('cp.course_id', 'cp.program_id')}`,
 };
 
@@ -317,8 +321,8 @@ const openDocument = async (docId, actor, kind = 'course') => {
 			.query(DOC_ACCESS_SQL[kind])
 	).recordset[0];
 	if (!ok) throw httpError(404, 'Không tìm thấy tài liệu.');
-	return kind === 'lesson'
-		? trainingProgramService.incrementLessonDocumentDownload(docId)
+	return kind === 'program'
+		? trainingProgramService.incrementProgramDocumentDownload(docId)
 		: courseDocumentService.incrementDocumentDownload(docId);
 };
 

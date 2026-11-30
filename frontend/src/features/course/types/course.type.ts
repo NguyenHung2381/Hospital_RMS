@@ -555,6 +555,12 @@ export interface CourseDocument {
 	file_size: number | null;
 }
 
+/** Tài liệu gán ở chương trình đào tạo mà khóa áp dụng (chỉ đọc ở khóa). */
+export interface CourseProgramDocument extends Omit<CourseDocument, 'doc_type' | 'exam_type'> {
+	program_id: string;
+	program_name: string;
+}
+
 export interface Grade {
 	id: string;
 	enrollment_id: string;

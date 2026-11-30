@@ -1,4 +1,5 @@
-// Chương trình đào tạo. Bài học + tài liệu bài học ở programLessonService (export lại ở đây để nơi gọi giữ nguyên).
+// Chương trình đào tạo. Bài học ở programLessonService, tài liệu ở programDocumentService
+// (export lại ở đây để nơi gọi giữ nguyên).
 const {
 	getPool,
 	sql,
@@ -33,11 +34,8 @@ const {
 	unlinkLesson,
 	updateLesson,
 	removeLesson,
-	listLessonDocuments,
-	addLessonDocument,
-	removeLessonDocument,
-	incrementLessonDocumentDownload,
 } = require('./programLessonService');
+const programDocumentService = require('./programDocumentService');
 
 // Cột ghi được của training_programs (create + update dùng chung). duration
 // (văn bản) tự sinh từ duration_value/unit khi có — xem withDurationText.
@@ -301,6 +299,8 @@ const remove = async (id, actorId) => {
 			`Chương trình đang được dùng ở ${parts.join(' và ')} — không xóa được. Hãy đổi chương trình của các hồ sơ đó trước.`,
 		);
 	}
+	// Dòng tài liệu tự xóa theo FK (ON DELETE CASCADE); file thì dọn sau khi xóa xong.
+	const docFileIds = await programDocumentService.listProgramFileIds(id);
 	// Đã trong transaction (withActorTransaction) — mỗi câu 1 lời gọi (PG không nhận lô nhiều câu)
 	await withActorTransaction(actorId, async (tx) => {
 		for (const text of [
@@ -310,6 +310,7 @@ const remove = async (id, actorId) => {
 		])
 			await tx.request().input('id', sql.VarChar(20), id).query(text);
 	});
+	await programDocumentService.releaseFiles(docFileIds, actorId);
 	broadcast('update', { entity: 'training_program' });
 	broadcast('update', { entity: 'program_lesson' });
 };
@@ -363,9 +364,9 @@ module.exports = {
 	unlinkLesson,
 	updateLesson,
 	removeLesson,
-	listLessonDocuments,
-	addLessonDocument,
-	removeLessonDocument,
-	incrementLessonDocumentDownload,
+	listProgramDocuments: programDocumentService.listProgramDocuments,
+	addProgramDocument: programDocumentService.addProgramDocument,
+	removeProgramDocument: programDocumentService.removeProgramDocument,
+	incrementProgramDocumentDownload: programDocumentService.incrementProgramDocumentDownload,
 	listProgramResults,
 };

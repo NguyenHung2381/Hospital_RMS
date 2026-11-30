@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { ChevDSvg, FileSvg, LinkSvg } from '@/assets/icons';
+import { ChevDSvg } from '@/assets/icons';
 import { Badge, EmptyState } from '@/shared/components';
 import type { BadgeTone } from '@/shared/components/Badge/badgeTone';
 import { formatDateVN } from '@/shared/utils/formatDate';
-import { formatFileSize } from '../../topics/utils/topicHelpers';
-import type { LessonProgressStatus, MyCourseGrade, MyLesson, MyLessonDocument } from '../api/meApi';
+import type { LessonProgressStatus, MyCourseGrade, MyLesson } from '../api/meApi';
 import styles from './CurriculumPanel.module.css';
 
 const PROGRESS: Record<LessonProgressStatus, { label: string; tone: BadgeTone }> = {
@@ -20,11 +19,6 @@ const fmtScore = (v: number | string | null) =>
 
 const partScore = (score: number | string | null, flag: MyCourseGrade['theory_flag']) =>
 	flag ? FLAG_LABEL[flag] : (fmtScore(score) ?? '—');
-
-const docMeta = (doc: MyLessonDocument) =>
-	doc.source_type === 'link'
-		? 'Liên kết ngoài'
-		: `${doc.file_name ?? ''}${doc.file_size ? ` · ${formatFileSize(doc.file_size)}` : ''}`;
 
 /** Trạng thái 1 bài: hoàn thành / đang học (kèm số buổi) / chưa học; vòng thực hành không theo dõi ở đây. */
 function LessonStatus({ l }: { l: MyLesson }) {
@@ -45,15 +39,15 @@ function LessonStatus({ l }: { l: MyLesson }) {
 interface Props {
 	lessons: MyLesson[];
 	grade: MyCourseGrade | null;
-	onOpen: (doc: MyLessonDocument, kind: 'lesson') => void;
 }
 
 /**
  * Tab "Chương trình" của khóa đang học: khung bài theo chương trình đã ghi danh,
  * mỗi bài kèm tín chỉ, số tiết, trạng thái tính từ điểm danh; đầu tab là dải tổng
- * (bài xong, tín chỉ, tiết, kết quả cả khóa). Bấm 1 bài để xem mô tả + tài liệu.
+ * (bài xong, tín chỉ, tiết, kết quả cả khóa). Bấm 1 bài để xem mô tả. Tài liệu gán theo
+ * chương trình nên nằm ở tab "Tài liệu", không theo từng bài.
  */
-export function CurriculumPanel({ lessons, grade, onOpen }: Props) {
+export function CurriculumPanel({ lessons, grade }: Props) {
 	const [open, setOpen] = useState<string | null>(null);
 	if (lessons.length === 0) return <EmptyState title='Khóa học chưa có bài học nào' />;
 
@@ -138,7 +132,6 @@ export function CurriculumPanel({ lessons, grade, onOpen }: Props) {
 											<span className={styles.code}>{l.code || '—'}</span>
 											<span className={styles.title}>
 												{l.title}
-												{l.documents.length > 0 && <span className={styles.docCount}>{l.documents.length} tài liệu</span>}
 											</span>
 											<span className={`${styles.num} ${styles.tc}`}>
 												<span className={styles.mLabel}>TC </span>
@@ -157,20 +150,9 @@ export function CurriculumPanel({ lessons, grade, onOpen }: Props) {
 													<div className={styles.muted}>Hoàn thành ngày {formatDateVN(l.completed_at)}</div>
 												)}
 												{l.description && <p className={styles.desc}>{l.description}</p>}
-												{l.documents.length === 0
-													? !l.description && <div className={styles.muted}>Bài học chưa có tài liệu.</div>
-													: l.documents.map((doc) => (
-															<button
-																key={doc.id}
-																type='button'
-																className={styles.docLink}
-																onClick={() => onOpen(doc, 'lesson')}
-															>
-																{doc.source_type === 'link' ? <LinkSvg /> : <FileSvg />}
-																<span>{doc.title}</span>
-																<span className={styles.muted}>{docMeta(doc)}</span>
-															</button>
-														))}
+												{!l.description && !(l.progress_status === 'done' && l.completed_at) && (
+													<div className={styles.muted}>Bài học chưa có mô tả.</div>
+												)}
 											</div>
 										)}
 									</div>

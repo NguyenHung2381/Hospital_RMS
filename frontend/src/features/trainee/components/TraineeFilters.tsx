@@ -1,4 +1,5 @@
 import { FilterSvg } from '@/assets/icons';
+import { DatePicker } from '@/shared/components';
 import tbl from '@/shared/components/Table/Table.module.css';
 import type { TraineeDocState } from '../api/traineeRecordApi';
 import type { SimpleItem } from '../hooks/useTrainees';
@@ -131,7 +132,7 @@ export function TraineeScopeFilters({
 	);
 }
 
-/** Tầng 2: trạng thái ghi danh, tiến độ, hình thức học, đối tượng, khoa, hồ sơ PDF. */
+/** Tầng 2: trạng thái ghi danh, tiến độ, hình thức học, đối tượng, khoa, hồ sơ PDF, thời gian đẩy lên. */
 export function TraineeRefineFilters({
 	f,
 	traineeTypes,
@@ -170,6 +171,8 @@ export function TraineeRefineFilters({
 		</select>
 	);
 	const toOpts = (items: SimpleItem[]) => items.map((x) => ({ value: x.id, label: x.name }));
+	const createdFrom = f.value('daylentu');
+	const createdTo = f.value('daylenden');
 	return (
 		<div
 			id='trainee-refine-filters'
@@ -197,6 +200,30 @@ export function TraineeRefineFilters({
 					</option>
 				))}
 			</select>
+			<div
+				className={`${styles.createdRange} ${createdFrom || createdTo ? styles.createdRangeActive : ''}`}
+				role='group'
+				aria-label='Lọc theo thời gian đẩy lên'
+				title='Ngày học viên được thêm / nhập vào hệ thống'
+			>
+				<span className={styles.createdRangeLabel}>Đẩy lên</span>
+				<DatePicker
+					value={createdFrom}
+					max={createdTo || undefined}
+					onChange={(v) => f.setFilter('daylentu', v)}
+					placeholder='Từ ngày'
+					aria-label='Đẩy lên từ ngày'
+				/>
+				<span aria-hidden='true'>–</span>
+				<DatePicker
+					value={createdTo}
+					min={createdFrom || undefined}
+					onChange={(v) => f.setFilter('daylenden', v)}
+					placeholder='Đến ngày'
+					aria-label='Đẩy lên đến ngày'
+					align='right'
+				/>
+			</div>
 			<button
 				type='button'
 				className={styles.clearFiltersBtn}

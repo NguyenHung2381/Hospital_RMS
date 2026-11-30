@@ -1,7 +1,6 @@
 import { Modal, TableEmpty } from '@/shared/components';
-import { SearchInput, SelectionCount, RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { useState } from 'react';
-import { DocSvg, PlusSvg, TrashSvg } from '@/assets/icons';
+import { SearchInput, SelectionCount, RowActions } from '@/shared/components/Table/TableToolbar';
+import { PlusSvg, TrashSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { isYes, matchLabel, nameMap, numText } from '@/shared/components/Excel/excelHelpers';
@@ -17,7 +16,6 @@ import { Pagination } from '../../../shared/components/Table/Pagination';
 import sel from '../../../shared/components/Table/RowSelect.module.css';
 import { SelectCheckbox } from '../../../shared/components/Table/RowSelect';
 import { useRowSelection } from '../../../shared/hooks/useRowSelection';
-import { LessonDocumentsModal } from '../components/LessonDocumentsModal';
 import { LessonFormModal } from '../components/LessonFormModal';
 import { useLessons } from '../hooks/useLessons';
 import styles from './TrainingPrograms.module.css';
@@ -28,7 +26,6 @@ export default function Lessons() {
 	const customCfg = useFormConfig('lesson', 'admin');
 	const d = useLessons();
 	const rowSel = useRowSelection(d.paged.map((x) => x.id));
-	const [docsLesson, setDocsLesson] = useState<{ id: string; title: string } | null>(null);
 
 	const programNames = nameMap(d.programs, (p) => p.name);
 	const excelCols: ExcelColumn<Lesson>[] = [
@@ -266,14 +263,7 @@ export default function Lessons() {
 												<RowActions
 													onEdit={() => d.setFormModal({ mode: 'edit', lesson: l })}
 													onDelete={() => d.setDeletingLesson(l)}
-												>
-													<RowAction
-														title='Tài liệu'
-														onClick={() => setDocsLesson({ id: l.id, title: l.title })}
-													>
-														<DocSvg />
-													</RowAction>
-												</RowActions>
+												/>
 											</td>
 										</tr>
 									);
@@ -344,13 +334,6 @@ export default function Lessons() {
 						hoàn tác.
 					</p>
 				</Modal>
-			)}
-
-			{docsLesson && (
-				<LessonDocumentsModal
-					lesson={docsLesson}
-					onClose={() => setDocsLesson(null)}
-				/>
 			)}
 
 		</AdminLayout>

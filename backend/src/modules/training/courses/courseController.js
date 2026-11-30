@@ -2,6 +2,7 @@ const certificateService = require('./certificateService');
 const classSessionService = require('./classSessionService');
 const courseAttendanceService = require('./courseAttendanceService');
 const courseDocumentService = require('./courseDocumentService');
+const programDocumentService = require('../programs/programDocumentService');
 const courseEnrollmentService = require('./courseEnrollmentService');
 const programClassService = require('./programClassService');
 const enrollmentProgramService = require('./enrollmentProgramService');
@@ -309,6 +310,16 @@ const listDocuments = asyncHandler(async (req, res) => {
 	return success(res, await courseDocumentService.listDocuments(req.params.id));
 });
 
+// Tài liệu lấy từ các chương trình khóa áp dụng (gán ở Chương trình đào tạo, chỉ đọc ở khóa).
+// ?program_id= : chỉ của 1 chương trình (đang chọn chương trình trong khóa).
+const listProgramDocuments = asyncHandler(async (req, res) => {
+	const programId = typeof req.query.program_id === 'string' ? req.query.program_id : null;
+	return success(
+		res,
+		await programDocumentService.listCourseProgramDocuments(req.params.id, programId),
+	);
+});
+
 const addDocument = asyncHandler(async (req, res) => {
 	const sourceType = req.body.source_type === 'link' ? 'link' : 'file';
 	if (sourceType === 'file' && !req.file) {
@@ -479,6 +490,7 @@ module.exports = {
 	getAttendanceMethods,
 	checkInSelf,
 	listDocuments,
+	listProgramDocuments,
 	addDocument,
 	incrementDocumentDownload,
 	removeDocument,

@@ -88,7 +88,7 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 						<span>
 							Cột nhận diện: <b>Họ và tên</b> (bắt buộc), CCCD (CMT/CCCD), Giới tính (Nam/Nữ hoặc ông/bà), Ngày/Nơi cấp, Hộ khẩu thường trú, Nơi sinh, Mã học viên, Ngày tốt nghiệp, Ngày cấp bằng, Ngày sinh, Giới tính, CCCD, SĐT, Email,
 							Địa chỉ, Đối tượng học viên, Khoa/phòng, Trình độ, Trường đào tạo, Năm tốt nghiệp,
-							Ghi chú. Đối tượng/khoa/phòng không khớp tên sẽ để trống.
+							Ghi chú. Đối tượng không khớp tên sẽ để trống; khoa/phòng không có trong hệ thống sẽ ghi nguyên tên vào Đơn vị công tác.
 						</span>
 					</div>
 

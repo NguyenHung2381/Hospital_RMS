@@ -231,9 +231,10 @@ export const EMPTY_LESSON_FORM: LessonFormData = {
 
 export type SourceType = 'file' | 'link';
 
-export interface LessonDocument {
+/** Tài liệu gán ở chương trình — mọi khóa học áp dụng chương trình dùng chung. */
+export interface ProgramDocument {
 	id: string;
-	lesson_id: string;
+	program_id: string;
 	title: string;
 	is_public: boolean;
 	download_count: number;

@@ -132,6 +132,10 @@ export interface TraineeListQuery {
 	progress_status?: string;
 	trainee_type_id?: string;
 	department_id?: string;
+	/** Đẩy lên (thêm / nhập vào hệ thống) từ ngày — 'YYYY-MM-DD' */
+	created_from?: string;
+	/** Đẩy lên đến hết ngày — 'YYYY-MM-DD' */
+	created_to?: string;
 }
 
 export interface TraineeFilterCourse {
@@ -324,4 +328,51 @@ export interface TraineeProgress {
 		/** Hồ sơ lệch chương trình hiện tại (bài/vòng mới thêm hoặc đã bỏ). */
 		out_of_sync: boolean;
 	};
+}
+
+// ─── Gộp học viên trùng (/trainees/duplicates, /trainees/merge) ─────────────
+
+/** Lý do nghi trùng: cùng tên + ngày sinh / SĐT / email, hoặc cùng SĐT + ngày sinh. */
+export type TraineeDuplicateReason = 'NAME_DOB' | 'NAME_PHONE' | 'NAME_EMAIL' | 'PHONE_DOB';
+
+/** Hồ sơ trong nhóm nghi trùng / hộp gộp — kèm số dữ liệu đi theo. */
+export interface TraineeMergeMember extends Trainee {
+	enrollment_count: number;
+	document_count: number;
+	fingerprint_count: number;
+	staff_user_id?: string | null;
+	hidden_at?: string | null;
+}
+
+export interface TraineeDuplicateGroup {
+	key: string;
+	reasons: TraineeDuplicateReason[];
+	pairs: { a_id: string; b_id: string; reasons: TraineeDuplicateReason[] }[];
+	members: TraineeMergeMember[];
+	suggested_keep_id: string | null;
+}
+
+export interface TraineeDuplicateList {
+	groups: TraineeDuplicateGroup[];
+	total: number;
+}
+
+export interface TraineeMergeChoice {
+	trainee_id: string;
+	value: string | number | null;
+}
+
+export interface TraineeMergePreview {
+	members: TraineeMergeMember[];
+	suggested_keep_id: string | null;
+	/** Trường mà các hồ sơ có giá trị khác nhau (bỏ giá trị trống) */
+	field_choices: Record<string, TraineeMergeChoice[]>;
+	blockers: string[];
+	warnings: string[];
+}
+
+export interface TraineeMergeResult {
+	kept_id: string;
+	merged_ids: string[];
+	moved: Record<string, { enrollments: number; documents: number; fingers: number; punches: number; account: boolean }>;
 }

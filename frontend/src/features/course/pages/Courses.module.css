@@ -415,6 +415,12 @@
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-500);
 }
+.docSectionTitle {
+	margin: var(--space-6) 0 var(--space-3);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-700);
+}
 @media (max-width: 640px) {
 	.programHead {
 		flex-basis: 100%;

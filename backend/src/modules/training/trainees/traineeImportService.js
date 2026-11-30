@@ -150,8 +150,13 @@ const buildPreview = (rows, lookups) => {
 		const departmentId = row.department_raw
 			? lookups.deptByName.get(normDept(row.department_raw))
 			: null;
-		if (row.department_raw && !departmentId) {
-			warnings.push(`Không khớp khoa/phòng "${row.department_raw}" — để trống.`);
+		// Không khớp khoa/phòng trong hệ thống — thường là đơn vị bên ngoài (vd "Bệnh viện
+		// đa khoa …") → giữ nguyên tên trong file ở "Đơn vị công tác" thay vì bỏ mất.
+		const workplace = row.department_raw && !departmentId ? row.department_raw.slice(0, 200) : null;
+		if (workplace) {
+			warnings.push(
+				`Không có khoa/phòng "${row.department_raw}" trong hệ thống — ghi vào Đơn vị công tác.`,
+			);
 		}
 		if (!row.dob && row.dob_text) {
 			warnings.push(`Ngày sinh "${row.dob_text}" không đủ dạng ngày — bỏ qua.`);
@@ -178,6 +183,7 @@ const buildPreview = (rows, lookups) => {
 			trainee_id: existing?.id ?? null,
 			trainee_type_id: traineeTypeId || null,
 			department_id: departmentId || null,
+			workplace,
 			warnings,
 		};
 	});
@@ -197,6 +203,7 @@ const WRITE_FIELDS = [
 	'birth_province',
 	'trainee_type_id',
 	'department_id',
+	'workplace',
 	'qualification',
 	'graduated_school',
 	'graduated_year',

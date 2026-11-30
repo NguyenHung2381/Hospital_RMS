@@ -206,8 +206,8 @@ module.exports = {
 			'Chi tiết khóa mình đang học — service chỉ trả khi có ghi danh; tài liệu/đề thi chỉ khi đã duyệt',
 		[`PATCH ${API}/me/documents/:docId/download`]:
 			'Tăng lượt tải tài liệu — service kiểm tra tài liệu công khai + ghi danh đã duyệt',
-		[`PATCH ${API}/me/lesson-documents/:docId/download`]:
-			'Tăng lượt tải tài liệu bài học — service kiểm tra tài liệu công khai + bài học thuộc khóa đã được duyệt',
+		[`PATCH ${API}/me/program-documents/:docId/download`]:
+			'Tăng lượt tải tài liệu chương trình — service kiểm tra tài liệu công khai + chương trình thuộc khóa mình đã được duyệt',
 		[`POST ${API}/me/courses/:id/register`]:
 			'Tự đăng ký khóa học — service chỉ nhận khóa bật đăng ký công khai, trong cửa sổ đăng ký, trạng thái chờ duyệt',
 		[`GET ${API}/me/course-registrations`]:

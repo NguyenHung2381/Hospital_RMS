@@ -9,20 +9,31 @@ import styles from './CourseDocumentsTab.module.css';
 const formatSize = (bytes: number) =>
 	bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
+/** Dòng tài liệu: của khóa (CourseDocument) hoặc của chương trình đào tạo (không có doc_type). */
+export type DocumentItem = Omit<CourseDocument, 'doc_type' | 'exam_type'> & {
+	doc_type?: DocType;
+	exam_type?: CourseDocument['exam_type'];
+	program_name?: string;
+};
+
 // Chỉ còn tài liệu học tập — kiểm tra/thi làm ở bước "Thi & kiểm tra" (đề online).
 // Đề/đáp án dạng file tải lên trước đây vẫn hiện trong danh sách, kèm nhãn.
+// Dùng chung cho tài liệu chương trình (Chương trình đào tạo › Tài liệu). Không truyền
+// onAdd ⇒ ẩn form tải lên, không truyền onRemove ⇒ ẩn nút xóa (danh sách chỉ xem).
 export function CourseDocumentsTab({
 	documents,
-	busy,
+	busy = false,
 	onAdd,
 	onRemove,
 	onOpen,
+	emptyText = 'Chưa có tài liệu nào.',
 }: {
-	documents: CourseDocument[];
-	busy: boolean;
-	onAdd: (source: DocumentSource, data: { doc_type: DocType; title: string; is_public: boolean }) => Promise<boolean>;
-	onRemove: (docId: string) => void;
-	onOpen: (docId: string) => void;
+	documents: DocumentItem[];
+	busy?: boolean;
+	onAdd?: (source: DocumentSource, data: { doc_type: DocType; title: string; is_public: boolean }) => Promise<boolean>;
+	onRemove?: (docId: string) => void;
+	onOpen?: (docId: string) => void;
+	emptyText?: string;
 }) {
 	// Tài liệu theo Cấu hình hệ thống + video/audio bài giảng (allowMedia ở backend)
 	const uploadPolicy = useUploadPolicy({ allowMedia: true });
@@ -47,6 +58,7 @@ export function CourseDocumentsTab({
 			if (!/^https?:\/\//i.test(url)) return setFormError('Đường dẫn phải bắt đầu bằng http:// hoặc https://');
 			source = { type: 'link', external_url: url };
 		}
+		if (!onAdd) return;
 		const ok = await onAdd(source, {
 			doc_type: 'material',
 			// Để trống → backend dùng tên file làm tiêu đề.
@@ -62,89 +74,91 @@ export function CourseDocumentsTab({
 
 	return (
 		<>
-			<div className={styles.uploadCard}>
-				<div className={styles.field}>
-					<div className={styles.labelRow}>
-						<span className={styles.label}>
-							Nguồn <span className={styles.req}>*</span>
-						</span>
-						<div className={styles.segmentSm}>
-							<button
-								type='button'
-								className={`${styles.segBtn} ${sourceType === 'file' ? styles.segBtnActive : ''}`}
-								aria-pressed={sourceType === 'file'}
-								onClick={() => setSourceType('file')}
-							>
-								<UploadSvg /> Tải file
-							</button>
-							<button
-								type='button'
-								className={`${styles.segBtn} ${sourceType === 'link' ? styles.segBtnActive : ''}`}
-								aria-pressed={sourceType === 'link'}
-								onClick={() => setSourceType('link')}
-							>
-								<LinkSvg /> Dán link
-							</button>
+			{onAdd && (
+				<div className={styles.uploadCard}>
+					<div className={styles.field}>
+						<div className={styles.labelRow}>
+							<span className={styles.label}>
+								Nguồn <span className={styles.req}>*</span>
+							</span>
+							<div className={styles.segmentSm}>
+								<button
+									type='button'
+									className={`${styles.segBtn} ${sourceType === 'file' ? styles.segBtnActive : ''}`}
+									aria-pressed={sourceType === 'file'}
+									onClick={() => setSourceType('file')}
+								>
+									<UploadSvg /> Tải file
+								</button>
+								<button
+									type='button'
+									className={`${styles.segBtn} ${sourceType === 'link' ? styles.segBtnActive : ''}`}
+									aria-pressed={sourceType === 'link'}
+									onClick={() => setSourceType('link')}
+								>
+									<LinkSvg /> Dán link
+								</button>
+							</div>
 						</div>
+						{sourceType === 'file' ? (
+							<FileDropzone
+								accept={uploadPolicy.accept}
+								value={file}
+								onChange={(f) => {
+									setFile(f);
+									setFormError('');
+								}}
+								disabled={busy}
+							/>
+						) : (
+							<input
+								className={styles.input}
+								aria-label='Đường dẫn tài liệu'
+								placeholder='https://...'
+								value={externalUrl}
+								onChange={(e) => {
+									setExternalUrl(e.target.value);
+									setFormError('');
+								}}
+							/>
+						)}
 					</div>
-					{sourceType === 'file' ? (
-						<FileDropzone
-							accept={uploadPolicy.accept}
-							value={file}
-							onChange={(f) => {
-								setFile(f);
-								setFormError('');
-							}}
-							disabled={busy}
-						/>
-					) : (
+
+					<div className={styles.field}>
+						<label className={styles.label} htmlFor={titleId}>Tiêu đề</label>
 						<input
+							id={titleId}
 							className={styles.input}
-							aria-label='Đường dẫn tài liệu'
-							placeholder='https://...'
-							value={externalUrl}
-							onChange={(e) => {
-								setExternalUrl(e.target.value);
-								setFormError('');
-							}}
+							placeholder={sourceType === 'file' ? 'Để trống sẽ dùng tên file' : 'VD: Bài giảng Hồi sức cơ bản'}
+							value={title}
+							onChange={(e) => setTitle(e.target.value)}
 						/>
-					)}
-				</div>
+					</div>
 
-				<div className={styles.field}>
-					<label className={styles.label} htmlFor={titleId}>Tiêu đề</label>
-					<input
-						id={titleId}
-						className={styles.input}
-						placeholder={sourceType === 'file' ? 'Để trống sẽ dùng tên file' : 'VD: Bài giảng Hồi sức cơ bản'}
-						value={title}
-						onChange={(e) => setTitle(e.target.value)}
-					/>
+					<div className={styles.footer}>
+						<label className={styles.check}>
+							<input
+								type='checkbox'
+								checked={isPublic}
+								onChange={(e) => setIsPublic(e.target.checked)}
+							/>
+							Công khai cho học viên
+						</label>
+						{formError && <span className={styles.formError}>{formError}</span>}
+						<button
+							type='button'
+							className={styles.submitBtn}
+							disabled={busy}
+							onClick={submit}
+						>
+							<UploadSvg /> {busy ? 'Đang tải lên...' : 'Tải lên'}
+						</button>
+					</div>
 				</div>
-
-				<div className={styles.footer}>
-					<label className={styles.check}>
-						<input
-							type='checkbox'
-							checked={isPublic}
-							onChange={(e) => setIsPublic(e.target.checked)}
-						/>
-						Công khai cho học viên
-					</label>
-					{formError && <span className={styles.formError}>{formError}</span>}
-					<button
-						type='button'
-						className={styles.submitBtn}
-						disabled={busy}
-						onClick={submit}
-					>
-						<UploadSvg /> {busy ? 'Đang tải lên...' : 'Tải lên'}
-					</button>
-				</div>
-			</div>
+			)}
 
 			{documents.length === 0 ? (
-				<div className={styles.empty}>Chưa có tài liệu nào.</div>
+				<div className={styles.empty}>{emptyText}</div>
 			) : (
 				<div className={styles.list}>
 					{documents.map((doc) => (
@@ -159,17 +173,18 @@ export function CourseDocumentsTab({
 									target='_blank'
 									rel='noreferrer'
 									className={styles.rowTitle}
-									onClick={() => onOpen(doc.id)}
+									onClick={() => onOpen?.(doc.id)}
 								>
 									{doc.title}
 								</a>
 								<div className={styles.rowMeta}>
-									{doc.doc_type !== 'material' && (
+									{doc.doc_type && doc.doc_type !== 'material' && (
 										<Badge tone='amber'>
 											{DOC_TYPE_CFG[doc.doc_type]}
 											{doc.exam_type ? ` · ${EXAM_TYPE_CFG[doc.exam_type]}` : ''}
 										</Badge>
 									)}
+									{doc.program_name && <Badge tone='blue'>{doc.program_name}</Badge>}
 									{!doc.is_public && <Badge tone='gray'>Chưa công khai</Badge>}
 									<span>
 										{doc.source_type === 'link'
@@ -181,15 +196,18 @@ export function CourseDocumentsTab({
 									</span>
 								</div>
 							</div>
-							<button type='button'
-								className={styles.iconBtn}
-								title='Xóa'
-								aria-label={`Xóa tài liệu ${doc.title}`}
-								disabled={busy}
-								onClick={() => onRemove(doc.id)}
-							>
-								<TrashSvg />
-							</button>
+							{onRemove && (
+								<button
+									type='button'
+									className={styles.iconBtn}
+									title='Xóa'
+									aria-label={`Xóa tài liệu ${doc.title}`}
+									disabled={busy}
+									onClick={() => onRemove(doc.id)}
+								>
+									<TrashSvg />
+								</button>
+							)}
 						</div>
 					))}
 				</div>

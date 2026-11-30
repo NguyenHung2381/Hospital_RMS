@@ -165,6 +165,35 @@
 	font-weight: 400;
 	color: var(--color-gray-500);
 }
+/* Thời gian khóa học trong form gửi đơn — chỉ xin phép được trong các khoảng này */
+.courseWindows {
+	margin: 0 0 12px;
+	padding: 10px 12px;
+	border: 1px solid var(--color-gray-200);
+	border-radius: 10px;
+	font-size: var(--font-size-sm);
+}
+.courseWindows b {
+	display: block;
+	margin-bottom: 4px;
+}
+.courseWindows ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 2px;
+}
+.courseWindows li {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 4px 12px;
+}
+.courseWindows li span:last-child {
+	color: var(--color-gray-500);
+	font-variant-numeric: tabular-nums;
+}
 @media (max-width: 640px) {
 	.typePicker {
 		grid-template-columns: minmax(0, 1fr);

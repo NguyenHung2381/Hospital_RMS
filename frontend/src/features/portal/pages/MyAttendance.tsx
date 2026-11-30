@@ -209,6 +209,8 @@ export default function MyAttendance() {
 						? 'Quản trị chưa cấu hình điểm danh. Vui lòng liên hệ phòng CNTT.'
 						: '';
 	const noCourseWeek = data?.week.every((d) => !d.course_id) ?? true;
+	// Chỉ gửi đơn được trong thời gian khóa học (khoảng nộp bù → xin trước)
+	const hasLeaveCourse = (data?.leave_courses?.length ?? 0) > 0;
 
 	return (
 		<UserLayout pageTitle='Điểm danh & xin phép' pageSubtitle='Điểm danh theo ca trong thời gian khóa học (cần mạng bệnh viện và ở trong khuôn viên); có việc đột xuất thì gửi đơn xin nghỉ / đi muộn'>
@@ -311,7 +313,8 @@ export default function MyAttendance() {
 							actions={
 								data.is_trainee &&
 								enabled &&
-								data.leave?.enabled !== false && (
+								data.leave?.enabled !== false &&
+								hasLeaveCourse && (
 									<Button size='sm' icon={<PlusSvg />} onClick={() => setLeaveOpen(true)}>
 										Tạo đơn xin phép
 									</Button>
@@ -319,6 +322,9 @@ export default function MyAttendance() {
 							}
 						/>
 						<Card.Body>
+							{data.is_trainee && enabled && data.leave?.enabled !== false && !hasLeaveCourse && (
+								<p className={own.note}>Chỉ gửi được đơn xin phép trong thời gian khóa học — hiện bạn không có khóa học nào trong khoảng được gửi đơn.</p>
+							)}
 							<LeaveList leaves={leaves} onCancel={cancelLeave} cancelling={cancelling} />
 						</Card.Body>
 					</Card>
@@ -420,7 +426,7 @@ export default function MyAttendance() {
 					</Card>
 				</div>
 			)}
-			{leaveOpen && data && <LeaveRequestModal week={data.week} policy={data.leave} onClose={() => setLeaveOpen(false)} onSaved={() => {
+			{leaveOpen && data && <LeaveRequestModal week={data.week} policy={data.leave} courses={data.leave_courses ?? []} onClose={() => setLeaveOpen(false)} onSaved={() => {
 				notify.success('Đã gửi đơn xin phép, vui lòng chờ duyệt');
 				loadLeaves();
 			}} />}

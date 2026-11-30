@@ -177,4 +177,18 @@ test('parseTraineeTypes: viết tắt, điều kiện kèm theo, nhân viên y t
 		unknown: ['Kế toán'],
 	});
 	assert.deepEqual(parseTraineeTypes(null), { ids: [], unknown: [] });
+	// "sỹ", gạch "–" và " và " làm dấu ngăn cách (file Tổng hợp chương trình)
+	assert.deepEqual(parseTraineeTypes('Bác sỹ hiện đang công tác tại khoa nội, dược sỹ').ids, [
+		'TRNTYPE-BS',
+		'TRNTYPE-DSI',
+	]);
+	assert.deepEqual(parseTraineeTypes('Điều dưỡng – Hộ sinh – Kỹ thuật viên trưởng khoa').ids, [
+		'TRNTYPE-DD',
+		'TRNTYPE-NHS',
+		'TRNTYPE-KTV',
+	]);
+	assert.deepEqual(parseTraineeTypes('Điều dưỡng và nữ hộ sinh').ids, [
+		'TRNTYPE-DD',
+		'TRNTYPE-NHS',
+	]);
 });

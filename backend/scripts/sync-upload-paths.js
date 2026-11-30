@@ -22,7 +22,7 @@ const { UPLOADS_ROOT } = require('../src/utils/uploadPaths');
 // hỏi (seminarService) — không quét, sẽ hiện ở danh sách "file không ai trỏ tới".
 // onMissing: các câu chạy (theo @id) khi file mất và có --delete-missing; không
 // khai thì đặt cột về NULL. training_files có 5 bảng trỏ khóa ngoại tới: dòng tài
-// liệu (khóa học, bài học, hồ sơ học viên) xóa theo; chứng chỉ / hồ sơ CME giữ
+// liệu (khóa học, chương trình, hồ sơ học viên) xóa theo; chứng chỉ / hồ sơ CME giữ
 // lại, chỉ bỏ liên kết file.
 const COLUMNS = [
 	{
@@ -37,7 +37,7 @@ const COLUMNS = [
 		where: "is_deleted = 'false'",
 		onMissing: [
 			'DELETE FROM course_documents WHERE file_id = @id',
-			'DELETE FROM lesson_documents WHERE file_id = @id',
+			'DELETE FROM program_documents WHERE file_id = @id',
 			'DELETE FROM trainee_documents WHERE file_id = @id',
 			'UPDATE certificates SET file_id = NULL WHERE file_id = @id',
 			'UPDATE cme_records SET evidence_file_id = NULL WHERE evidence_file_id = @id',
