@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { PlusSvg, UploadSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
 import { Can, ConfirmDeleteModal, Pagination, SearchableSelect, TableEmpty } from '@/shared/components';
@@ -37,6 +38,14 @@ export default function StaffLicenses() {
 
 	const headerActions = (
 		<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+			<Can permission='staff_licenses:update'>
+				<ToolButton
+					label='Cập nhật từ Excel'
+					hint='Cập nhật hồ sơ CCHN hàng loạt từ file Excel'
+					icon={<UploadSvg />}
+					onClick={() => setShowImport(true)}
+				/>
+			</Can>
 			<ExcelActions
 				fileName='chung-chi-hanh-nghe'
 				itemLabel='hồ sơ'
@@ -57,11 +66,6 @@ export default function StaffLicenses() {
 					}
 				}}
 			/>
-			<Can permission='staff_licenses:update'>
-				<button type='button' className={styles.btnAddHeader} onClick={() => setShowImport(true)}>
-					<UploadSvg /> Cập nhật từ Excel
-				</button>
-			</Can>
 			<Can permission='staff_licenses:create'>
 				<button type='button' className={styles.btnAddHeader} onClick={() => setEditing(null)}>
 					<PlusSvg /> Thêm CCHN
@@ -72,7 +76,7 @@ export default function StaffLicenses() {
 
 	return (
 		<AdminLayout
-			pageTitle='Chứng chỉ hành nghề'
+			pageTitle='Hồ sơ hành nghề cán bộ'
 			pageSubtitle='Hồ sơ CCHN & phạm vi hoạt động chuyên môn của nhân sự'
 			breadcrumbs={[{ label: 'Hành chính' }]}
 			headerActions={headerActions}

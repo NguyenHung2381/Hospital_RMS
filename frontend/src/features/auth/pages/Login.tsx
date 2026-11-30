@@ -569,8 +569,9 @@ export default function Login() {
 			{/* Cổng công khai — không cần tài khoản */}
 			<p className={styles.supportText} style={{ textAlign: 'center', marginTop: 12 }}>
 				Chưa có tài khoản?{' '}
-				<Link to='/dang-ky-khoa-hoc'>Đăng ký khóa học đào tạo</Link> ·{' '}
-				<Link to='/tra-cuu-ket-qua'>Tra cứu kết quả</Link>
+				<Link to='/dang-ky-khoa-hoc'>Đăng ký khóa học</Link> ·{' '}
+				<Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> ·{' '}
+				<Link to='/tra-cuu-ket-qua'>Tra cứu điểm và chứng chỉ</Link>
 			</p>
 
 			{councilPrompt &&

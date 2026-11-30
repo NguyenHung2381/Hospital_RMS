@@ -4,8 +4,11 @@ import { useBlocker } from 'react-router-dom';
 /** Chặn rời trang khi còn thay đổi chưa lưu:
  *  - đổi route trong app ⇒ trả về `blocker` (state 'blocked') để trang tự hiện hộp thoại xác nhận;
  *  - đóng tab / tải lại ⇒ hộp thoại mặc định của trình duyệt (beforeunload).
- *  `allowNextNavigation()` gọi ngay trước `navigate()` sau khi lưu xong (state `dirty` chưa kịp cập nhật). */
-export function useUnsavedChangesGuard(dirty: boolean) {
+ *  `includeSearch`: đổi query cũng chặn — dùng cho khối nằm trong tab của trang (?tab=, ?program=…),
+ *  vì đổi tab gỡ khối khỏi giao diện dù đường dẫn không đổi.
+ *  `allowNextNavigation()` gọi ngay trước `navigate()` sau khi lưu xong (state `dirty` chưa kịp cập nhật).
+ *  React Router chỉ cho 1 blocker hoạt động mỗi lúc — đừng gắn 2 khối dùng hook này trên cùng màn hình. */
+export function useUnsavedChangesGuard(dirty: boolean, { includeSearch = false }: { includeSearch?: boolean } = {}) {
 	const dirtyRef = useRef(dirty);
 	const bypassRef = useRef(false);
 	useEffect(() => {
@@ -15,7 +18,10 @@ export function useUnsavedChangesGuard(dirty: boolean) {
 
 	const blocker = useBlocker(
 		({ currentLocation, nextLocation }) =>
-			!bypassRef.current && dirtyRef.current && currentLocation.pathname !== nextLocation.pathname,
+			!bypassRef.current &&
+			dirtyRef.current &&
+			(currentLocation.pathname !== nextLocation.pathname ||
+				(includeSearch && currentLocation.search !== nextLocation.search)),
 	);
 
 	useEffect(() => {

@@ -1,10 +1,26 @@
-import { DndContext, type DragEndEvent, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
-import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import {
+	DndContext,
+	type Announcements,
+	type DragEndEvent,
+	KeyboardSensor,
+	PointerSensor,
+	closestCenter,
+	useSensor,
+	useSensors,
+} from '@dnd-kit/core';
+import {
+	SortableContext,
+	arrayMove,
+	sortableKeyboardCoordinates,
+	useSortable,
+	verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { EditSvg, EyeOffSvg, EyeSvg, InfoSvg, LockSvg, TrashSvg } from '../../../assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { Button, Card, ConfirmDeleteModal, SearchInput } from '../../../shared/components';
+import { Button, Card, ConfirmDeleteModal, Modal, SearchInput } from '../../../shared/components';
+import { useUnsavedChangesGuard } from '../../../shared/hooks/useUnsavedChangesGuard';
 import { resetFormConfig } from '../../../shared/formConfig/useFormConfig';
 import type { CustomFieldDef, FieldOverride, FormDefinition, FormOverride } from '../../../shared/formConfig/types';
 import { useModules, type ModuleKey } from '../../../shared/hooks/useModules';
@@ -71,8 +87,8 @@ function CustomRow({
 			<button
 				type='button'
 				className={s.dragHandle}
-				title='Kéo để đổi thứ tự'
-				aria-label='Kéo để đổi thứ tự'
+				title='Kéo, hoặc nhấn Space rồi dùng phím mũi tên để đổi thứ tự'
+				aria-label={`Đổi thứ tự trường ${f.label}`}
 				{...attributes}
 				{...listeners}
 			>
@@ -170,7 +186,11 @@ export default function FormConfigs() {
 	const [openField, setOpenField] = useState<string | null>(null);
 	const [hoverField, setHoverField] = useState<string | null>(null);
 	const modules = useModules();
-	const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+	// Kéo bằng chuột, hoặc bàn phím: focus nút ⋮⋮ → Space nhấc → ↑/↓ di chuyển → Space thả (Esc hủy)
+	const sensors = useSensors(
+		useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+	);
 
 	useEffect(() => {
 		formConfigApi
@@ -189,6 +209,9 @@ export default function FormConfigs() {
 	const saved = normalize(form?.override);
 	const dirty = !!form && !same(draft, saved);
 	const dirtyForms = forms.filter((f) => !same(drafts[f.key] ?? EMPTY, normalize(f.override)));
+	const otherDirty = dirtyForms.filter((f) => f.key !== active);
+	// Bản nháp chỉ nằm trong bộ nhớ trang: còn form nào chưa lưu thì hỏi lại trước khi rời màn hình
+	const { blocker } = useUnsavedChangesGuard(dirtyForms.length > 0);
 
 	const visibleForms = useMemo(() => {
 		const q = removeDiacritics(query.trim().toLowerCase());
@@ -249,6 +272,18 @@ export default function FormConfigs() {
 	};
 	const custom = draft.custom ?? [];
 	const setCustom = (next: CustomFieldDef[]) => setDraft({ ...draft, custom: next });
+
+	// Lời đọc cho trình đọc màn hình khi sắp xếp bằng bàn phím (mặc định của thư viện là tiếng Anh)
+	const labelOf = (id: string | number) => custom.find((c) => c.key === id)?.label ?? 'trường';
+	const posOf = (id: string | number) => custom.findIndex((c) => c.key === id) + 1;
+	const announcements: Announcements = {
+		onDragStart: ({ active: a }) => `Đã nhấc ${labelOf(a.id)}, vị trí ${posOf(a.id)}/${custom.length}.`,
+		onDragOver: ({ active: a, over }) =>
+			over ? `${labelOf(a.id)} sang vị trí ${posOf(over.id)}/${custom.length}.` : undefined,
+		onDragEnd: ({ active: a, over }) =>
+			over ? `Đã thả ${labelOf(a.id)} ở vị trí ${posOf(over.id)}/${custom.length}.` : `Đã thả ${labelOf(a.id)}.`,
+		onDragCancel: ({ active: a }) => `Đã hủy, ${labelOf(a.id)} giữ nguyên vị trí.`,
+	};
 
 	const onDragEnd = ({ active: a, over }: DragEndEvent) => {
 		if (!over || a.id === over.id) return;
@@ -505,6 +540,13 @@ export default function FormConfigs() {
 												sensors={sensors}
 												collisionDetection={closestCenter}
 												onDragEnd={onDragEnd}
+												accessibility={{
+													announcements,
+													screenReaderInstructions: {
+														draggable:
+															'Nhấn Space để nhấc trường, dùng phím mũi tên lên/xuống để di chuyển, nhấn Space lần nữa để thả hoặc Esc để hủy.',
+													},
+												}}
 											>
 												<SortableContext
 													items={custom.map((c) => c.key)}
@@ -558,9 +600,17 @@ export default function FormConfigs() {
 
 							<div className={cx(set.saveBar, dirty && set.saveBarDirty)}>
 								<div className={set.saveText}>
-									{dirty ? <b>Có thay đổi chưa lưu</b> : <span>Mọi thay đổi đã được lưu</span>}
-									{dirtyForms.length > 1 && (
-										<span className={set.saveList}>{dirtyForms.length} form có thay đổi chưa lưu</span>
+									{/* Trạng thái của form ĐANG XEM — form khác chưa lưu ghi riêng ở dòng dưới */}
+									{dirty ? <b>Form này có thay đổi chưa lưu</b> : <span>Form này đã lưu hết thay đổi</span>}
+									{otherDirty.length > 0 && (
+										<span
+											className={set.saveList}
+											title={otherDirty.map((f) => f.title).join(', ')}
+										>
+											<b>
+												Còn {otherDirty.length} form khác chưa lưu: {otherDirty.map((f) => f.title).join(', ')}
+											</b>
+										</span>
 									)}
 								</div>
 								{form.override && (
@@ -641,6 +691,31 @@ export default function FormConfigs() {
 					Bỏ mọi tùy chỉnh của form này, kể cả trường tùy chỉnh. Giá trị đã nhập vẫn được giữ trong hệ thống.
 				</ConfirmDeleteModal>
 			)}
+			<Modal
+				open={blocker.state === 'blocked'}
+				onClose={() => blocker.reset?.()}
+				title='Rời trang khi chưa lưu?'
+				size='sm'
+				footer={
+					<>
+						<Button
+							variant='secondary'
+							onClick={() => blocker.reset?.()}
+						>
+							Ở lại
+						</Button>
+						<Button
+							variant='danger'
+							onClick={() => blocker.proceed?.()}
+						>
+							Bỏ thay đổi & rời trang
+						</Button>
+					</>
+				}
+			>
+				{dirtyForms.length} form còn thay đổi chưa lưu ({dirtyForms.map((f) => f.title).join(', ')}). Rời trang bây giờ
+				sẽ mất các thay đổi này — mỗi form cần bấm «Lưu cấu hình» riêng.
+			</Modal>
 		</AdminLayout>
 	);
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Modal } from '@/shared/components';
+import { Modal, ModalCancelButton } from '@/shared/components';
 import { cx } from '@/shared/utils/cx';
 import type { SimpleItem } from '../api/topicApi';
 import type { PendingMember } from '../hooks/useTopicModal';
@@ -130,12 +130,12 @@ export function TopicModal({
 							<IcAlert /> {m.saveError}
 						</span>
 					)}
-					<button
+					<ModalCancelButton
 						className={styles.btnSecondary}
 						onClick={onClose}
 					>
 						Hủy
-					</button>
+					</ModalCancelButton>
 					<button
 						className={styles.btnPrimary}
 						onClick={m.handleSubmit}

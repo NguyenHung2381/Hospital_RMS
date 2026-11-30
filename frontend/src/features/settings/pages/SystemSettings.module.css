@@ -238,7 +238,9 @@ textarea.input { resize: vertical; min-height: 64px; }
 .resultHead:hover span { text-decoration: underline; }
 
 /* ── Thanh lưu dính đáy ── */
-.saveBar { position: sticky; bottom: var(--space-3); z-index: 7; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--tone-amber-bg); border: 1px solid var(--color-warning); border-radius: var(--radius-xl); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); animation: saveIn 0.18s ease-out; }
+.saveBar { position: sticky; bottom: var(--space-3); z-index: 7; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: #fff; border: 1px solid var(--color-gray-200); border-radius: var(--radius-xl); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); animation: saveIn 0.18s ease-out; }
+/* Còn thay đổi chưa lưu: nền + viền cảnh báo. Thiếu lớp này = đã lưu hết, thanh trung tính. */
+.saveBarDirty { background: var(--tone-amber-bg); border-color: var(--color-warning); }
 @keyframes saveIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .saveRow { display: flex; align-items: center; gap: var(--space-3); }
 .saveText { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--font-size-sm); color: var(--color-gray-600, var(--color-gray-700)); }

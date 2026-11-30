@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { EditSvg as IcEdit, PlusSvg as IcPlus, TrashSvg as IcTrash } from '@/assets/icons';
+import { ClipboardCheckSvg, PlusSvg as IcPlus } from '@/assets/icons';
 import { examApi } from '../../exam/api/examApi';
 import type {
 	AttemptStatus,
@@ -11,7 +11,7 @@ import type {
 	PaperType,
 } from '../../exam/types/exam.type';
 import { CODE_MODE_LABEL, EXAM_PART_LABEL, POOL_LABEL } from '../../exam/types/exam.type';
-import { Button, confirmDialog, QuestionImageView, QuestionText } from '../../../shared/components';
+import { Button, confirmDialog, QuestionImageView, QuestionText, RowAction, RowActions } from '../../../shared/components';
 import styles from '../pages/Courses.module.css';
 
 const STATUS_LABEL: Record<PaperStatus, string> = {
@@ -183,38 +183,30 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 									{p.attempt_count} lượt làm · Người chấm: {p.grader_names || 'GV được phân công bài học'}
 								</div>
 							</div>
-							<div style={{ display: 'flex', gap: 6 }}>
-								<button type='button'
-									className={styles.btnGhost}
+							<RowActions
+								itemName={`đề thi ${p.title}`}
+								editLabel='Sửa đề thi'
+								onEdit={() => openBuilder(p)}
+								deleteLabel='Xóa đề thi'
+								onDelete={async () => {
+									const ok = await confirmDialog({
+										title: 'Xóa đề thi?',
+										message: `Xóa đề thi "${p.title}"?`,
+										confirmLabel: 'Xóa',
+										tone: 'danger',
+										onConfirm: () => examApi.removePaper(p.id),
+									});
+									if (ok) loadPapers();
+								}}
+							>
+								<RowAction
+									title={`Bài làm (${p.attempt_count})`}
+									aria-label={`Bài làm của đề thi ${p.title}`}
 									onClick={() => openAttempts(p)}
 								>
-									Bài làm
-								</button>
-								<button type='button'
-									className={styles.btnGhost}
-									onClick={() => openBuilder(p)}
-								>
-									<IcEdit /> Sửa
-								</button>
-								<button
-									type='button'
-									className={styles.actionBtn}
-									title='Xóa đề thi'
-									aria-label={`Xóa đề thi ${p.title}`}
-									onClick={async () => {
-										const ok = await confirmDialog({
-											title: 'Xóa đề thi?',
-											message: `Xóa đề thi "${p.title}"?`,
-											confirmLabel: 'Xóa',
-											tone: 'danger',
-											onConfirm: () => examApi.removePaper(p.id),
-										});
-										if (ok) loadPapers();
-									}}
-								>
-									<IcTrash />
-								</button>
-							</div>
+									<ClipboardCheckSvg />
+								</RowAction>
+							</RowActions>
 						</div>
 					))}
 				</div>

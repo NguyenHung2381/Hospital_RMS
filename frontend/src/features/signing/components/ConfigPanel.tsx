@@ -100,7 +100,7 @@ export function ConfigPanel() {
 				<h3 className={styles.cfgTitle}>Chung</h3>
 				<Row
 					title='Bật ký số trên hệ thống'
-					desc='Tắt thì không có văn bản nào được ký số, mọi công tắc "Ký số" và mục menu Trình ký văn bản, Ký tài liệu đều ẩn. Tài khoản ký và nhật ký vẫn giữ nguyên.'
+					desc='Tắt thì không có văn bản nào được ký số, mọi công tắc "Ký số" và mục menu Hồ sơ trình ký, Ký trực tiếp file PDF đều ẩn. Tài khoản ký và nhật ký vẫn giữ nguyên.'
 					on={cfg.enabled}
 					disabled={saving}
 					onToggle={() => void save({ enabled: !cfg.enabled })}

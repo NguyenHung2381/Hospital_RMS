@@ -1,4 +1,5 @@
 import { RowActions } from '@/shared/components/Table/TableToolbar';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { Fragment } from 'react';
 import {
 	BellSvg,
@@ -111,15 +112,11 @@ export function NotificationHistoryTable({
 							</option>
 						))}
 					</select>
-					<button
-						type='button'
-						className={styles.btnRefresh}
+					<ToolButton
+						label='Làm mới'
+						icon={<RefreshSvg />}
 						onClick={onRefresh}
-						title='Làm mới'
-						aria-label='Làm mới danh sách thông báo'
-					>
-						<RefreshSvg style={{ width: 14, height: 14 }} />
-					</button>
+					/>
 				</div>
 			</div>
 

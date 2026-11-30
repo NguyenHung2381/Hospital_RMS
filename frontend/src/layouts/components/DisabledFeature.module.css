@@ -9,3 +9,10 @@
 .homeLink:hover {
 	color: var(--color-primary-darker);
 }
+
+.actions {
+	display: inline-flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--space-4);
+}

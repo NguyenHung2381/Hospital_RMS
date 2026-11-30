@@ -4,13 +4,28 @@ import { Link } from 'react-router-dom';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { apiClient } from '@/shared/api/axios';
+import { formatDateOr } from '@/shared/utils/formatDate';
+import { Button, EmptyState } from '@/shared/components';
 
 interface PendingEnrollment {
 	id: string;
 	course_id: string;
 	course_name: string;
 	trainee_name: string;
+	program_id: string | null;
+	program_code: string | null;
+	program_name: string | null;
+	registered_at: string | null;
+	training_type_name: string | null;
 }
+
+/** Mở đúng phạm vi người duyệt cần: chương trình của đơn (khóa nhiều chương trình), tab
+ *  Học viên, nhóm Chờ duyệt. Khóa 1 chương trình bỏ qua ?program= nên link vẫn đúng. */
+const reviewLink = (row: PendingEnrollment) => {
+	const q = new URLSearchParams({ tab: 'enrollments', list: 'pending' });
+	if (row.program_id) q.set('program', row.program_id);
+	return `/admin/courses/${encodeURIComponent(row.course_id)}?${q.toString()}`;
+};
 
 export default function PendingEnrollments() {
 	const { data, isLoading, isError, refetch } = useQuery({
@@ -18,12 +33,33 @@ export default function PendingEnrollments() {
 		queryFn: () => apiClient.get<PendingEnrollment[]>('/courses/pending-enrollments'),
 		refetchOnMount: 'always',
 	});
-	useRealtimeUpdate('course_enrollment', () => { void refetch(); });
+	useRealtimeUpdate('course_enrollment', () => {
+		void refetch();
+	});
 
 	return (
-		<AdminLayout pageTitle='Đăng ký khóa học chờ duyệt'>
+		<AdminLayout
+			pageTitle='Đăng ký chờ duyệt'
+			pageSubtitle={
+				data
+					? `${data.length} đơn đăng ký khóa học đang chờ duyệt ở mọi khóa · đơn cũ nhất lên đầu`
+					: 'Đơn đăng ký khóa học đang chờ duyệt ở mọi khóa'
+			}
+			breadcrumbs={[{ label: 'Đào tạo' }]}
+		>
 			{isError ? (
-				<p role='alert'>Không tải được danh sách. <button onClick={() => void refetch()}>Thử lại</button></p>
+				<EmptyState
+					title='Không tải được danh sách'
+					desc='Kiểm tra kết nối mạng rồi thử lại.'
+					action={
+						<Button
+							variant='secondary'
+							onClick={() => void refetch()}
+						>
+							Thử lại
+						</Button>
+					}
+				/>
 			) : (
 				<Table<PendingEnrollment>
 					rowKey='id'
@@ -36,10 +72,27 @@ export default function PendingEnrollments() {
 						{
 							title: 'Khóa học',
 							render: (_, row) => (
-								<Link to={`/admin/courses/${encodeURIComponent(row.course_id)}?tab=enrollments&list=pending`}>
-									{row.course_name}
-								</Link>
+								<>
+									<Link to={reviewLink(row)}>{row.course_name}</Link>
+									{row.training_type_name && (
+										<div style={{ fontSize: 12, color: 'var(--color-gray-500)' }}>{row.training_type_name}</div>
+									)}
+								</>
 							),
+						},
+						{
+							title: 'Chương trình',
+							render: (_, row) =>
+								row.program_name
+									? row.program_code
+										? `${row.program_code} — ${row.program_name}`
+										: row.program_name
+									: 'Chưa chọn chương trình',
+						},
+						{
+							title: 'Ngày đăng ký',
+							width: 130,
+							render: (_, row) => formatDateOr(row.registered_at),
 						},
 					]}
 				/>

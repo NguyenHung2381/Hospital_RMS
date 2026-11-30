@@ -1,4 +1,5 @@
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { useState } from 'react';
 import {
 	DocSvg,
@@ -71,23 +72,19 @@ export default function TopicPage() {
 		<>
 			{/* Thứ tự chung của trang danh sách: Nhập → Xuất → thao tác chính (cuối) */}
 			{canImport && (
-				<button
-					type='button'
-					className={styles.btnSecondary}
+				<ToolButton
+					label='Nhập Excel'
+					hint='Thêm đề tài hàng loạt từ file Excel'
+					icon={<UploadSvg />}
 					onClick={() => setShowImport(true)}
-				>
-					<UploadSvg style={{ width: 14, height: 14 }} />
-					Nhập Excel
-				</button>
+				/>
 			)}
-			<button
-				type='button'
-				className={styles.btnSecondary}
+			<ToolButton
+				label='Xuất Excel'
+				hint='Xuất danh sách đề tài ra file Excel'
+				icon={<DownloadSvg />}
 				onClick={() => d.setShowExport(true)}
-			>
-				<DownloadSvg style={{ width: 14, height: 14 }} />
-				Xuất Excel
-			</button>
+			/>
 			<button
 				type='button'
 				className={styles.btnPrimary}

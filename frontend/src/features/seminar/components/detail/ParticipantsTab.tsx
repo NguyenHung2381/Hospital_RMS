@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BadgeSvg, CheckSvg, ChevRSvg, FilePdfSvg, FingerprintSvg, PlusSvg, UploadSvg, UsersSvg } from '@/assets/icons';
-import { Badge } from '@/shared/components';
+import { Badge, TableTools } from '@/shared/components';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import { BulkBar, BulkButton, SelectCheckbox } from '@/shared/components/Table/RowSelect';
 import sel from '@/shared/components/Table/RowSelect.module.css';
@@ -115,43 +115,44 @@ export function ParticipantsTab({
 						</span>
 					</div>
 					<div className={sem.tableControls}>
-						{perms.canImport && (
-							<button
-								type='button'
-								className={sem.btnGhost}
-								onClick={actions.openImport}
-							>
-								<UploadSvg /> Nhập Excel
-							</button>
-						)}
-						{perms.canImport && sm.checkin_methods?.device !== false && (
-							<button
-								type='button'
-								className={sem.btnGhost}
-								onClick={actions.openDeviceImport}
-								title='Lấy cán bộ nội viện đã chấm vân tay ở máy dành cho hội nghị'
-							>
-								<FingerprintSvg /> Từ máy chấm công
-							</button>
-						)}
-						{perms.canUpdate && ht && (
-							<button
-								type='button'
-								className={sem.btnGhost}
-								onClick={actions.openStaff}
-							>
-								<UsersSvg /> Thêm theo khoa
-							</button>
-						)}
-						{perms.canUpdate && (
-							<button
-								type='button'
-								className={sem.btnPrimary}
-								onClick={actions.addParticipant}
-							>
-								<PlusSvg /> Thêm người
-							</button>
-						)}
+						<TableTools
+							items={[
+								perms.canImport && {
+									key: 'import',
+									label: 'Nhập Excel',
+									hint: 'Thêm người tham gia hàng loạt từ file Excel',
+									icon: <UploadSvg />,
+									onClick: actions.openImport,
+								},
+								perms.canImport &&
+									sm.checkin_methods?.device !== false && {
+										key: 'device',
+										label: 'Lấy từ máy chấm công',
+										hint: 'Lấy cán bộ nội viện đã chấm vân tay ở máy dành cho hội nghị',
+										icon: <FingerprintSvg />,
+										onClick: actions.openDeviceImport,
+									},
+								perms.canUpdate &&
+									ht && {
+										key: 'staff',
+										label: 'Thêm theo khoa',
+										hint: 'Chọn nhân viên nội viện theo khoa / phòng',
+										icon: <UsersSvg />,
+										onClick: actions.openStaff,
+									},
+							]}
+							primary={
+								perms.canUpdate && (
+									<button
+										type='button'
+										className={sem.btnPrimary}
+										onClick={actions.addParticipant}
+									>
+										<PlusSvg /> Thêm người
+									</button>
+								)
+							}
+						/>
 					</div>
 				</div>
 

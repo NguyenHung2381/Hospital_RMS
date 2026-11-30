@@ -1,6 +1,8 @@
 import { RowAction, RowActions, SearchInput } from '@/shared/components/Table/TableToolbar';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { formatDateVN } from '../../../shared/utils/formatDate';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
 	CheckSvg,
 	ChevLSvg,
@@ -1817,6 +1819,15 @@ function ImportModal({
 	);
 }
 
+type CmeTab = CmeRecord['approval_status'];
+// Việc cần xử lý đứng đầu; hồ sơ bị từ chối tách riêng để không lẫn với hồ sơ mới chờ duyệt.
+const CME_TABS: { key: CmeTab; label: string; empty: string }[] = [
+	{ key: 'pending', label: 'Chờ duyệt', empty: 'Không có hồ sơ nào chờ duyệt' },
+	{ key: 'rejected', label: 'Bị từ chối', empty: 'Không có hồ sơ nào bị từ chối' },
+	{ key: 'approved', label: 'Đã phê duyệt', empty: 'Chưa có ghi nhận CME nào được phê duyệt' },
+];
+const isCmeTab = (v: string | null): v is CmeTab => CME_TABS.some((t) => t.key === v);
+
 export default function CmeManualRecords() {
 	const uid = useId();
 	const fid = (n: string) => `${uid}-${n}`;
@@ -1833,8 +1844,17 @@ export default function CmeManualRecords() {
 	const [deptFilter, setDeptFilter] = useState('');
 	const [categoryFilter, setCategoryFilter] = useState('');
 	const [evidenceFilter, setEvidenceFilter] = useState<'' | 'yes' | 'no'>('');
-	const [statusFilter, setStatusFilter] = useState<'' | CmeRecord['approval_status']>('');
-	const [tab, setTab] = useState<'open' | 'approved'>('approved');
+	// Tab = trạng thái duyệt, nằm trên URL (?tab=) để link từ chỗ khác mở thẳng đúng nhóm.
+	const [params, setParams] = useSearchParams();
+	const tabParam = params.get('tab');
+	const setTab = (t: CmeTab) =>
+		setParams(
+			(p) => {
+				p.set('tab', t);
+				return p;
+			},
+			{ replace: true },
+		);
 	const [rejecting, setRejecting] = useState<CmeRecord | null>(null);
 	const [rejectReason, setRejectReason] = useState('');
 	// Duyệt 1 bản ghi kèm nhập tín chỉ (người dùng tự khai không nhập tín chỉ)
@@ -1872,25 +1892,36 @@ export default function CmeManualRecords() {
 		[records],
 	);
 
+	const counts = useMemo(() => {
+		const c: Record<CmeTab, number> = { pending: 0, rejected: 0, approved: 0 };
+		for (const r of records) c[r.approval_status]++;
+		return c;
+	}, [records]);
+	// Chưa chọn tab: người duyệt được mà còn hồ sơ chờ thì mở Chờ duyệt trước, còn lại xem Đã phê duyệt.
+	const tab: CmeTab = isCmeTab(tabParam)
+		? tabParam
+		: perms.canCme && counts.pending > 0
+			? 'pending'
+			: 'approved';
+
 	const filtered = useMemo(() => {
 		const q = search.trim().toLowerCase();
 		return records.filter((r) => {
-			if ((r.approval_status === 'approved') !== (tab === 'approved')) return false;
+			if (r.approval_status !== tab) return false;
 			if (q && !r.user_name.toLowerCase().includes(q) && !r.title.toLowerCase().includes(q)) return false;
 			if (deptFilter && r.department_name !== deptFilter) return false;
 			if (categoryFilter === NO_CATEGORY && r.category_id) return false;
 			if (categoryFilter && categoryFilter !== NO_CATEGORY && r.category_id !== categoryFilter) return false;
 			if (evidenceFilter === 'yes' && !r.evidence_file_url) return false;
 			if (evidenceFilter === 'no' && r.evidence_file_url) return false;
-			if (statusFilter && r.approval_status !== statusFilter) return false;
 			return true;
 		});
-	}, [records, tab, search, deptFilter, categoryFilter, evidenceFilter, statusFilter]);
+	}, [records, tab, search, deptFilter, categoryFilter, evidenceFilter]);
 
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 	// Đổi bộ lọc / năm thì quay về trang đầu (điều chỉnh khi render, không dùng effect)
-	const filterKey = `${search}|${deptFilter}|${categoryFilter}|${evidenceFilter}|${statusFilter}|${year}|${tab}`;
+	const filterKey = `${search}|${deptFilter}|${categoryFilter}|${evidenceFilter}|${year}|${tab}`;
 	const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
 	if (prevFilterKey !== filterKey) {
 		setPrevFilterKey(filterKey);
@@ -1901,15 +1932,12 @@ export default function CmeManualRecords() {
 	const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
 	const totalCredits = filtered.reduce((sum, r) => sum + (r.approval_status === 'approved' ? Number(r.credits || 0) : 0), 0);
-	const approvedCount = records.filter((r) => r.approval_status === 'approved').length;
-	const openCount = records.length - approvedCount;
-	const hasFilter = !!(search || deptFilter || categoryFilter || evidenceFilter || statusFilter);
+	const hasFilter = !!(search || deptFilter || categoryFilter || evidenceFilter);
 	const clearFilters = () => {
 		setSearch('');
 		setDeptFilter('');
 		setCategoryFilter('');
 		setEvidenceFilter('');
-		setStatusFilter('');
 	};
 
 	// Báo cáo tổng hợp theo nhân sự — chọn khoảng năm trong hộp thoại, lọc khoa/từ khóa theo trang
@@ -1917,8 +1945,13 @@ export default function CmeManualRecords() {
 
 	// Duyệt / từ chối đồng loạt: chọn theo id (giữ khi đổi trang), bỏ qua bản ghi
 	// đã ở trạng thái đích. Bản ghi lỗi được giữ lại trong lựa chọn để thử lại.
-	const rowSel = useRowSelection(useMemo(() => paged.map((r) => r.id), [paged]));
-	const selectedRecs = records.filter((r) => rowSel.selectedIds.has(r.id));
+	// Giữ lựa chọn khi đổi trang, bỏ chọn khi đổi bộ lọc / tab / năm (filterKey) — và chỉ lấy dòng
+	// thuộc bộ lọc hiện tại, để thao tác hàng loạt không chạm hồ sơ đang bị ẩn.
+	const rowSel = useRowSelection(
+		useMemo(() => paged.map((r) => r.id), [paged]),
+		filterKey,
+	);
+	const selectedRecs = filtered.filter((r) => rowSel.selectedIds.has(r.id));
 	const toApprove = selectedRecs.filter((r) => r.approval_status !== 'approved');
 	// Chưa có tín chỉ → phải duyệt từng bản ghi để nhập tín chỉ, không duyệt đồng loạt
 	const toApproveReady = toApprove.filter((r) => Number(r.credits) > 0);
@@ -2009,17 +2042,18 @@ export default function CmeManualRecords() {
 			headerActions={
 				perms.canCme ? (
 					<div style={{ display: 'flex', gap: 8 }}>
-						<button
-							type='button'
-							className={styles.btnGhost}
+						<ToolButton
+							label='Nhập từ Excel'
+							hint='Ghi nhận tín chỉ CME hàng loạt từ file Excel'
+							icon={<UploadSvg />}
+							onClick={() => setShowImport(true)}
+						/>
+						<ToolButton
+							label='Xuất báo cáo'
+							hint='Báo cáo tín chỉ CME theo nhân sự, chọn từ năm – đến năm: BC tổng + BC chi tiết theo hình thức (gồm cả hội thảo đã cấp CME)'
+							icon={<DownloadSvg />}
 							onClick={() => setShowExport(true)}
-							title='Báo cáo tín chỉ CME theo nhân sự, chọn từ năm – đến năm: BC tổng + BC chi tiết theo hình thức (gồm cả hội thảo đã cấp CME)'
-						>
-							<DownloadSvg /> Xuất báo cáo
-						</button>
-						<button type='button' className={styles.btnGhost} onClick={() => setShowImport(true)}>
-							<UploadSvg /> Nhập từ Excel
-						</button>
+						/>
 						<button type='button' className={styles.btnPrimary} onClick={() => setEditing('new')}>
 							<PlusSvg /> Ghi nhận mới
 						</button>
@@ -2028,23 +2062,15 @@ export default function CmeManualRecords() {
 			}
 		>
 				<div className={styles.tabs} role='group' aria-label='Trạng thái phê duyệt'>
-					{(
-						[
-							{ key: 'approved', label: `Đã phê duyệt (${approvedCount})` },
-							{ key: 'open', label: `Chưa phê duyệt (${openCount})` },
-						] as const
-					).map((t) => (
+					{CME_TABS.map((t) => (
 						<button
 							key={t.key}
 							type='button'
 							className={`${styles.tab} ${tab === t.key ? styles.tabActive : ''}`}
 							aria-pressed={tab === t.key}
-							onClick={() => {
-								setTab(t.key);
-								setStatusFilter('');
-							}}
+							onClick={() => setTab(t.key)}
 						>
-							{t.label}
+							{t.label} ({counts[t.key]})
 						</button>
 					))}
 				</div>
@@ -2101,18 +2127,6 @@ export default function CmeManualRecords() {
 							<option value='yes'>Có minh chứng</option>
 							<option value='no'>Chưa có minh chứng</option>
 						</select>
-							{tab === 'open' && (
-								<select
-									className={styles.filterSelect}
-									aria-label='Lọc theo trạng thái duyệt'
-									value={statusFilter}
-									onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-								>
-									<option value=''>Chờ duyệt + từ chối</option>
-									<option value='pending'>Chờ duyệt</option>
-									<option value='rejected'>Bị từ chối</option>
-								</select>
-							)}
 						<YearFilter value={year} onChange={setYear} />
 						{hasFilter && (
 							<button type='button' className={styles.clearSelectionBtn} onClick={clearFilters}>
@@ -2129,9 +2143,7 @@ export default function CmeManualRecords() {
 						<div className={styles.emptyTitle}>
 							{hasFilter
 								? 'Không có ghi nhận nào khớp bộ lọc'
-								: year === null
-									? 'Chưa có ghi nhận CME nào'
-									: `Chưa có ghi nhận CME nào trong năm ${year}`}
+								: `${CME_TABS.find((t) => t.key === tab)?.empty}${year === null ? '' : ` trong năm ${year}`}`}
 						</div>
 					</div>
 				) : (

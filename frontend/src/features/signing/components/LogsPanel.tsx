@@ -14,8 +14,8 @@ const DOC_TYPE_LABEL: Record<SigningDocType, string> = {
 	practice_document: 'Giấy tờ thực hành',
 	registration_document: 'Đơn / tờ trình đào tạo',
 	topic_approval: 'Phiếu phê duyệt đề tài',
-	user_document: 'Ký tài liệu',
-	sign_request: 'Trình ký văn bản',
+	user_document: 'Ký trực tiếp file PDF',
+	sign_request: 'Hồ sơ trình ký',
 	test: 'Ký thử',
 };
 

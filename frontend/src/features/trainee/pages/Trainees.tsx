@@ -14,7 +14,7 @@ import {
 	UserPlusSvg,
 	UsersSvg,
 } from '@/assets/icons';
-import { Badge, Button, TableEmpty } from '@/shared/components';
+import { Badge, TableEmpty, ToolButton } from '@/shared/components';
 import { usePermission } from '@/shared/hooks/usePermission';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { SkeletonTable } from '../../../shared/components/Loading';
@@ -146,15 +146,22 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 	const headerActions = (
 		<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
 			{canMerge && (
-				<Button
-					variant='secondary'
+				<ToolButton
+					label={dupCount > 0 ? `Học viên trùng (${dupCount} nhóm)` : 'Học viên trùng'}
+					hint='Hồ sơ cùng tên và cùng ngày sinh / điện thoại / email — gộp thành 1 hồ sơ'
 					icon={<UsersSvg />}
+					dot={dupCount > 0}
 					onClick={() => setDupOpen(true)}
-					title='Hồ sơ cùng tên và cùng ngày sinh / điện thoại / email — gộp thành 1 hồ sơ'
-				>
-					Học viên trùng
-					{dupCount > 0 && <span className={styles.dupCount}>{dupCount}</span>}
-				</Button>
+				/>
+			)}
+			{/* Thêm mới ở danh bạ chung — tab theo loại chỉ hiện người đã ghi danh nên thêm ở đó sẽ không thấy */}
+			{!lockedTypeId && (
+				<ToolButton
+					label='Nhập từ Excel'
+					hint='Thêm học viên hàng loạt từ file Excel'
+					icon={<UploadSvg />}
+					onClick={() => setShowImport(true)}
+				/>
 			)}
 			<ExcelActions
 				fileName='hoc-vien'
@@ -162,27 +169,20 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 				columns={byEnrollment ? [...EXCEL_COLS, ...ENROLLMENT_EXCEL_COLS] : EXCEL_COLS}
 				getRows={() => d.filtered}
 			/>
-			{/* Thêm mới ở danh bạ chung — tab theo loại chỉ hiện người đã ghi danh nên thêm ở đó sẽ không thấy */}
 			{!lockedTypeId && (
 				<>
-					<button type='button'
-						className={styles.btnAddHeader}
-						onClick={() => setShowImport(true)}
-					>
-						<UploadSvg /> Nhập từ Excel
-					</button>
-					<button type='button'
+					<ToolButton
+						label='Thêm nhanh ngoại viện'
+						hint='Nhập nhanh thông tin cơ bản của học viên ngoài bệnh viện'
+						icon={<UserPlusSvg />}
+						onClick={() => setShowQuickAdd(true)}
+					/>
+					<button
+						type='button'
 						className={styles.btnAddHeader}
 						onClick={() => d.setModal('add')}
 					>
 						<PlusSvg /> Thêm học viên
-					</button>
-					<button type='button'
-						className={styles.btnAddHeader}
-						onClick={() => setShowQuickAdd(true)}
-						title='Nhập nhanh thông tin cơ bản của học viên ngoài bệnh viện'
-					>
-						<UserPlusSvg /> Thêm nhanh ngoại viện
 					</button>
 				</>
 			)}

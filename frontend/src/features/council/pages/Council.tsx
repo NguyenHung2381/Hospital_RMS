@@ -1,4 +1,5 @@
 import { RowActions } from '@/shared/components/Table/TableToolbar';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { Fragment, useMemo, useState } from 'react';
 import {
 	CheckSvg,
@@ -6,6 +7,7 @@ import {
 	ClipboardCheckSvg,
 	DownloadSvg,
 	EditSvg,
+	PlusSvg,
 	RefreshSvg,
 	RoundSvg,
 	TopicSvg,
@@ -102,19 +104,18 @@ export default function Council() {
 			>
 				<RefreshSvg /> Tự động phân công
 			</button>
-			<button
-				type='button'
-				className={styles.btnCreateCouncil}
+			<ToolButton
+				label='Nhập Excel'
+				hint='File lịch bảo vệ chuẩn bệnh viện — mỗi dòng 1 đề tài kèm 5 ghế hội đồng'
+				icon={<UploadSvg />}
 				onClick={() => d.setModal('import')}
-			>
-				<UploadSvg /> Nhập Excel
-			</button>
+			/>
 			<button
 				type='button'
 				className={`${styles.btnCreateCouncil} ${styles.btnGreen}`}
 				onClick={() => d.setModal('add')}
 			>
-				<RefreshSvg /> Tạo hội đồng
+				<PlusSvg /> Tạo hội đồng
 			</button>
 		</div>
 	);

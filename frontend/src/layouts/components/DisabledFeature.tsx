@@ -1,22 +1,56 @@
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../shared/components';
+import type { ModuleKey } from '../../shared/hooks/useModules';
+import { usePermission } from '../../shared/hooks/usePermission';
 import styles from './DisabledFeature.module.css';
 
+/** Tên phân hệ — khớp nhãn ở Cấu hình hệ thống › Phân hệ chức năng. */
+const MODULE_LABEL: Record<ModuleKey, string> = {
+	research: 'Nghiên cứu khoa học',
+	training: 'Đào tạo',
+	seminar: 'Hội nghị & tín chỉ CME',
+	survey: 'Khảo sát',
+	attendance: 'Điểm danh học viên',
+	tuition: 'Thu học phí',
+};
+
+/** Vì sao trang không mở được: cả phân hệ bị tắt, hay riêng mục này bị ẩn ở "Ẩn/hiện chức năng". */
+export type DisabledReason = { kind: 'module'; module: ModuleKey } | { kind: 'menu' };
+
 /**
- * Thay cho nội dung trang khi mục đó bị quản trị viên tắt (module hoặc
- * "Menu hiển thị"). `homePath` là trang chủ của từng cổng.
+ * Thay cho nội dung trang khi mục đó bị quản trị viên tắt. Nói rõ lý do để người dùng
+ * không nhầm với thiếu quyền; người cấu hình được hệ thống thấy thêm lối bật lại.
+ * `homePath` là trang chủ của từng cổng.
  */
-export function DisabledFeature({ homePath }: { homePath: string }) {
+export function DisabledFeature({ homePath, reason = { kind: 'menu' } }: { homePath: string; reason?: DisabledReason }) {
+	const { has } = usePermission();
+	const canConfigure = has('system_settings:manage');
+	const isModule = reason.kind === 'module';
 	return (
 		<EmptyState
-			title='Chức năng này đã được quản trị viên tắt.'
+			title={isModule ? `Phân hệ ${MODULE_LABEL[reason.module]} đang tắt` : 'Chức năng này đang bị ẩn'}
+			desc={
+				isModule
+					? 'Quản trị viên đã tắt cả phân hệ ở Cấu hình hệ thống › Phân hệ chức năng. Dữ liệu vẫn được giữ nguyên, bật lại là dùng tiếp.'
+					: 'Quản trị viên đã ẩn mục này ở Cấu hình hệ thống › Ẩn/hiện chức năng, nên trang không mở được kể cả bằng đường dẫn trực tiếp. Quyền tài khoản của bạn không thay đổi.'
+			}
 			action={
-				<Link
-					to={homePath}
-					className={styles.homeLink}
-				>
-					Về trang chủ
-				</Link>
+				<span className={styles.actions}>
+					{canConfigure && (
+						<Link
+							to={`/admin/settings?tab=${isModule ? 'modules' : 'menus'}`}
+							className={styles.homeLink}
+						>
+							Bật lại ở Cấu hình hệ thống
+						</Link>
+					)}
+					<Link
+						to={homePath}
+						className={styles.homeLink}
+					>
+						Về trang chủ
+					</Link>
+				</span>
 			}
 		/>
 	);

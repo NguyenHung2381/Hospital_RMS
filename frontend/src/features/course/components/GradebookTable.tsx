@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { numText } from '@/shared/components/Excel/excelHelpers';
 import { showToast } from '@/shared/utils/feedback';
+import { Button, Modal } from '@/shared/components';
+import { useUnsavedChangesGuard } from '@/shared/hooks/useUnsavedChangesGuard';
 import {
 	GRADE_FLAG_LABEL,
 	type GradeBulkRow,
@@ -98,12 +100,9 @@ export function GradebookTable({ book, onSave, fileName, toolbar, rowActions, tr
 	}, [drafts, rows]);
 	const hasChanges = dirty.rows.length > 0 || dirty.invalid > 0;
 
-	useEffect(() => {
-		if (!hasChanges) return;
-		const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-		window.addEventListener('beforeunload', warn);
-		return () => window.removeEventListener('beforeunload', warn);
-	}, [hasChanges]);
+	// Điểm chưa lưu: chặn cả đổi tab / chương trình trong chi tiết khóa (chỉ đổi query nhưng gỡ
+	// bảng điểm khỏi giao diện), đổi trang, tải lại và đóng tab — giống màn soạn đề thi.
+	const { blocker } = useUnsavedChangesGuard(hasChanges, { includeSearch: true });
 
 	const setCell = (enrollmentId: string, key: GradePart | 'note', value: string) =>
 		setDrafts((m) => ({ ...m, [enrollmentId]: { ...m[enrollmentId], [key]: value } }));
@@ -414,6 +413,31 @@ export function GradebookTable({ book, onSave, fileName, toolbar, rowActions, tr
 					</tbody>
 				</table>
 			</div>
+			<Modal
+				open={blocker.state === 'blocked'}
+				onClose={() => blocker.reset?.()}
+				title='Rời bảng điểm khi chưa lưu?'
+				size='sm'
+				footer={
+					<>
+						<Button
+							variant='secondary'
+							onClick={() => blocker.reset?.()}
+						>
+							Ở lại nhập tiếp
+						</Button>
+						<Button
+							variant='danger'
+							onClick={() => blocker.proceed?.()}
+						>
+							Bỏ điểm chưa lưu
+						</Button>
+					</>
+				}
+			>
+				Bảng điểm còn thay đổi chưa lưu{dirty.rows.length ? ` (${dirty.rows.length} học viên)` : ''}. Rời bảng điểm bây
+				giờ sẽ mất các thay đổi này — bấm «Ở lại nhập tiếp» rồi «Lưu điểm» để giữ lại.
+			</Modal>
 		</div>
 	);
 }

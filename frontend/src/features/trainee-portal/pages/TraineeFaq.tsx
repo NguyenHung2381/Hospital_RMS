@@ -105,10 +105,10 @@ const GROUPS: { title: string; items: Faq[] }[] = [
 			},
 			{
 				q: 'Điểm danh bằng mã QR thế nào?',
-				text: 'Đến lớp, mở Điểm danh QR và quét mã giảng viên chiếu trên màn hình. Kết quả hiện ngay trong tab Điểm danh của khóa.',
+				text: 'Đến lớp, mở Quét QR buổi học/hội thảo và quét mã giảng viên chiếu trên màn hình. Kết quả hiện ngay trong tab Điểm danh của khóa.',
 				a: (
 					<p>
-						Đến lớp, mở <Link to={`${base}/diem-danh`}>Điểm danh QR</Link> và quét mã giảng viên chiếu trên màn hình. Kết
+						Đến lớp, mở <Link to={`${base}/diem-danh`}>Quét QR buổi học/hội thảo</Link> và quét mã giảng viên chiếu trên màn hình. Kết
 						quả hiện trong tab <b>Điểm danh</b> của khóa học.
 					</p>
 				),

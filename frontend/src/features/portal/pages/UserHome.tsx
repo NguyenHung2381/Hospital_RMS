@@ -19,6 +19,7 @@ import {
 } from '@/assets/icons';
 import UserLayout from '../../../layouts/UserLayout';
 import { InlineLoading } from '@/shared/components';
+import { HomeTasksCard } from '../components/HomeTasksCard';
 import {
 	ROLE_LABELS,
 	STATUS_LABELS,
@@ -81,7 +82,10 @@ export default function UserHome() {
 							)}
 				</PortalHomeHeader>
 
-				{/* ── 2. STATS ROW ── */}
+				{/* ── 1b. VIỆC ĐANG CHỜ BẠN — đứng trên số liệu, ẩn khi không có việc ── */}
+				<HomeTasksCard />
+
+				{/* ── 2. STATS ROW — mỗi thẻ mở đúng danh sách đã lọc theo nhãn của thẻ ── */}
 				<section
 					className={styles.statsGrid}
 					aria-label='Thống kê tổng quan'
@@ -112,7 +116,7 @@ export default function UserHome() {
 					<button
 						type='button'
 						className={`${styles.statCard}`}
-						onClick={() => d.navigate('/user/my-topics')}
+						onClick={() => d.navigate('/user/my-topics?tab=submitted')}
 					>
 						<div className={styles.statTopRow}>
 							<div className={`${styles.statIconBox} ${styles.iconAmber}`}>
@@ -134,7 +138,7 @@ export default function UserHome() {
 					<button
 						type='button'
 						className={`${styles.statCard}`}
-						onClick={() => d.navigate('/user/my-topics')}
+						onClick={() => d.navigate('/user/my-topics?tab=approved')}
 					>
 						<div className={styles.statTopRow}>
 							<div className={`${styles.statIconBox} ${styles.iconBlue}`}>

@@ -1,6 +1,6 @@
 import { useId, type Dispatch, type SetStateAction } from 'react';
 import { SendSvg } from '@/assets/icons';
-import { FormField, Modal } from '@/shared/components';
+import { FormField, Modal, ModalCancelButton } from '@/shared/components';
 import type { Department } from '../../department/types/department.type';
 import type { Topic } from '../../topics/types/topic.type';
 import type { User } from '../../user/types/user.type';
@@ -108,14 +108,13 @@ export function NotificationSendForm({
 			bodyClassName={styles.sendBody}
 			footer={
 				<>
-					<button
-						type='button'
+					<ModalCancelButton
 						className={styles.btnCancel}
 						onClick={onClose}
 						disabled={sending}
 					>
 						Hủy
-					</button>
+					</ModalCancelButton>
 					<button
 						type='button'
 						className={styles.btnSend}

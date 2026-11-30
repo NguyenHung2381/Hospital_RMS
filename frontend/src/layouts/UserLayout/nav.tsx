@@ -83,7 +83,7 @@ export const NAV_GROUPS: NavGroup[] = [
 			{ key: 'home', label: 'Trang chủ', icon: <DashboardSvg className={styles.navIcon} /> },
 			{ key: 'myTasks', label: 'Việc của tôi', icon: <ClipboardCheckSvg className={styles.navIcon} /> },
 			// Điểm danh chỉ dành cho học viên (cổng học viên /hoc-vien/diem-danh-ca), không áp dụng cho nhân viên
-			{ key: 'attendanceCheckIn', label: 'Điểm danh QR', icon: <QrSvg className={styles.navIcon} /> },
+			{ key: 'attendanceCheckIn', label: 'Quét QR buổi học/hội thảo', icon: <QrSvg className={styles.navIcon} /> },
 			{ key: 'surveys', label: 'Khảo sát', icon: <ClipboardSvg className={styles.navIcon} />, module: 'survey' },
 		],
 	},
@@ -151,8 +151,8 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const ACCOUNT_NAV: NavItem[] = [
 	{ key: 'profile', label: 'Hồ sơ cá nhân', icon: <UserSvg className={styles.navIcon} /> },
-	{ key: 'signRequests', label: 'Trình ký văn bản', icon: <SendSvg className={styles.navIcon} /> },
-	{ key: 'signDocument', label: 'Ký tài liệu', icon: <KeySvg className={styles.navIcon} /> },
+	{ key: 'signRequests', label: 'Hồ sơ trình ký', icon: <SendSvg className={styles.navIcon} /> },
+	{ key: 'signDocument', label: 'Ký trực tiếp file PDF', icon: <KeySvg className={styles.navIcon} /> },
 	{ key: 'notifications', label: 'Thông báo', icon: <BellSvg className={styles.navIcon} /> },
 ];
 

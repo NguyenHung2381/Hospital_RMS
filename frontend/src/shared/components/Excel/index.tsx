@@ -7,6 +7,7 @@ import { FileDropzone } from '@/shared/components/Input/FileDropzone';
 import { InlineLoading } from '@/shared/components/Loading';
 import { Modal } from '@/shared/components/Modal';
 import { Pagination } from '@/shared/components/Table/Pagination';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { showToast } from '@/shared/utils/feedback';
@@ -68,14 +69,21 @@ export function ExcelActions<T>({ fileName, itemLabel, columns, getRows, importR
 	return (
 		<div className={styles.actions}>
 			{importRow && (
-				<button type='button' className={styles.btn} onClick={() => setShowImport(true)}>
-					<UploadSvg /> Nhập Excel
-				</button>
+				<ToolButton
+					label='Nhập Excel'
+					hint={`Thêm ${itemLabel} hàng loạt từ file Excel (có file mẫu)`}
+					icon={<UploadSvg />}
+					onClick={() => setShowImport(true)}
+				/>
 			)}
 			{getRows && exportCols.length > 0 && (
-				<button type='button' className={styles.btn} onClick={doExport} disabled={exporting}>
-					<DownloadSvg /> {exporting ? 'Đang xuất…' : 'Xuất Excel'}
-				</button>
+				<ToolButton
+					label={exporting ? 'Đang xuất…' : 'Xuất Excel'}
+					hint={`Tải danh sách ${itemLabel} đang hiển thị ra file Excel`}
+					icon={<DownloadSvg />}
+					loading={exporting}
+					onClick={doExport}
+				/>
 			)}
 			{showImport && importRow && (
 				<ImportModal

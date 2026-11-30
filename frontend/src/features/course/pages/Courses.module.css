@@ -1145,6 +1145,60 @@
 	margin-left: var(--space-3);
 	vertical-align: middle;
 }
+
+/* Chương trình mở thêm lớp: thanh tab lớp ngay trên bảng học viên (EnrollmentsTab) */
+.classTabs {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding-right: var(--space-6);
+	border-bottom: 1px solid var(--color-gray-100);
+}
+/* Tabs dùng chung có sẵn đường kẻ dưới — để hàng ngoài kẻ 1 lần cho cả nút "Mở thêm lớp" */
+.classTabs > [role='tablist'] {
+	flex: 1;
+	min-width: 0;
+	border-bottom: none;
+}
+.classTabDot {
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	margin-left: var(--space-2);
+	border-radius: 50%;
+	background: var(--color-gray-300);
+	vertical-align: middle;
+}
+.classTabDotOpen {
+	background: var(--color-primary);
+}
+.classTabDotReady {
+	background: var(--tone-amber-fg);
+}
+.classAddBtn {
+	composes: btn sm secondary from '../../../shared/components/Button/Button.module.css';
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+.classPanel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3) var(--space-6);
+}
+.classNoteInfo {
+	border-color: var(--color-gray-200);
+	background: var(--color-gray-50);
+	color: var(--color-gray-700);
+}
+@media (max-width: 640px) {
+	.classTabs {
+		padding-right: var(--space-4);
+	}
+	.classPanel {
+		padding: var(--space-3) var(--space-4);
+	}
+}
 @media (max-width: 640px) {
 	.enrFilters {
 		padding: var(--space-3) var(--space-4);

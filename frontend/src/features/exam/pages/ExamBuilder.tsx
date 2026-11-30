@@ -24,7 +24,7 @@ import { BankPickerModal } from '../components/BankPickerModal';
 import { ExamPreviewModal } from '../components/ExamPreviewModal';
 import { ImportQuestionsModal, type ImportedQuestion } from '../components/ImportQuestionsModal';
 import { QuestionFormModal } from '../components/QuestionFormModal';
-import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
+import { useUnsavedChangesGuard } from '@/shared/hooks/useUnsavedChangesGuard';
 import {
 	CODE_MODE_LABEL,
 	PAPER_QUESTION_TYPE,

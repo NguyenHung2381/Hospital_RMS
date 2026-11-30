@@ -8,7 +8,7 @@ export default function RegistrationLookupPage() {
 	const [params] = useSearchParams();
 	return (
 		<PublicLayout
-			title='Tra cứu đơn đăng ký khóa học'
+			title='Theo dõi đơn đăng ký'
 			subtitle='Nhập mã đăng ký và số CCCD để xem tiến độ xử lý, tải lại đơn đăng ký và nộp hồ sơ bổ sung.'
 		>
 			<RegistrationLookup initialCode={params.get('ma') ?? ''} />

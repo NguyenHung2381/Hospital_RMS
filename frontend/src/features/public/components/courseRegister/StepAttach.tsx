@@ -54,7 +54,7 @@ export function StepAttach({ source, rules, files, onFile, errors, draft }: Prop
 			{/* Giới hạn định dạng / dung lượng đã hiện trong từng ô — ở đây chỉ nói cách nộp */}
 			<p className={s.attachNote}>
 				{internal
-					? 'Nộp bổ sung tờ trình sau ở trang Tra cứu đơn đăng ký hoặc mục "Đơn đăng ký của tôi" ở cổng nhân viên.'
+					? 'Nộp bổ sung tờ trình sau ở trang Theo dõi đơn đăng ký hoặc mục "Đơn đăng ký của tôi" ở cổng nhân viên.'
 					: 'Thiếu giấy tờ bắt buộc thì chưa gửi được đăng ký.'}
 			</p>
 		</>

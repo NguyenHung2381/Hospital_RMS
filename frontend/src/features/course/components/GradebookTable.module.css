@@ -119,8 +119,8 @@
 	flex-wrap: wrap;
 }
 .btnPrimary {
-	composes: btn primary sm from '@/shared/components/Button/Button.module.css';
+	composes: btn primary from '@/shared/components/Button/Button.module.css';
 }
 .btnGhost {
-	composes: btn secondary sm from '@/shared/components/Button/Button.module.css';
+	composes: btn secondary from '@/shared/components/Button/Button.module.css';
 }

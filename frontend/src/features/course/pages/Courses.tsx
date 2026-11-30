@@ -1,4 +1,5 @@
 import { SearchInput, SelectionCount, RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { apiClient } from '@/shared/api/axios';
@@ -10,7 +11,7 @@ import { EMPTY_FORM, TRAINING_TYPE, type Course } from '../types/course.type';
 import { CopySvg, EyeSvg, LayersSvg, ListSvg, PlusSvg, QrSvg } from '@/assets/icons';
 import { CourseCloneModal } from '../components/CourseCloneModal';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { Badge, Button, InlineLoading, TableEmpty } from '@/shared/components';
+import { Badge, InlineLoading, TableEmpty } from '@/shared/components';
 import { CourseRegisterLinkModal } from '../components/CourseRegisterLinkModal';
 import { SkeletonTable } from '../../../shared/components/Loading';
 import { Pagination } from '../../../shared/components/Table/Pagination';
@@ -140,14 +141,12 @@ export default function Courses({ typeId }: { typeId: string }) {
 				}}
 				onImported={d.refreshData}
 			/>
-			<Button
-				variant='secondary'
+			<ToolButton
+				label='Link đăng ký'
+				hint='Link & mã QR trang đăng ký cho học viên'
 				icon={<QrSvg />}
 				onClick={() => setShareLink('all')}
-				title='Link & mã QR trang đăng ký cho học viên'
-			>
-				Link đăng ký
-			</Button>
+			/>
 			<button type='button'
 				className={styles.btnAddHeader}
 				onClick={() => d.setModal('add')}

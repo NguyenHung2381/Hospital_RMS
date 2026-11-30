@@ -883,7 +883,7 @@ export default function SystemSettings() {
 					)}
 
 					{hasDirty && (
-						<div className={styles.saveBar} role='status'>
+						<div className={cx(styles.saveBar, styles.saveBarDirty)} role='status'>
 							{reviewOpen && (
 								<ul className={styles.review} aria-label='Các thay đổi chưa lưu'>
 									{dirty.map((f) => {

@@ -117,7 +117,7 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 						<li>Chờ Phòng Đào tạo xét duyệt; kết quả báo qua email / điện thoại.</li>
 						{done.proposalAttached && (
 							<li>
-								Cần thay file (ảnh mờ, nhầm file)? Khi đơn còn chờ duyệt, vào trang Tra cứu đơn đăng ký hoặc mục "Đơn
+								Cần thay file (ảnh mờ, nhầm file)? Khi đơn còn chờ duyệt, vào trang Theo dõi đơn đăng ký hoặc mục "Đơn
 								đăng ký của tôi" ở cổng nhân viên.
 							</li>
 						)}
@@ -127,13 +127,13 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 						<li>Đã nộp kèm: căn cước công dân, bằng tốt nghiệp, chứng chỉ hành nghề, quyết định cử đi học.</li>
 						<li>Tải đơn, in ra, ký tên và mang đến nộp vào ngày khai giảng{done.start ? ` (${formatDateOr(done.start)})` : ''}.</li>
 						<li>
-							Theo dõi kết quả và thay file khi cần ở trang Tra cứu đơn đăng ký (mã đăng ký + số CCCD), khi đơn còn chờ
+							Theo dõi kết quả và thay file khi cần ở trang Theo dõi đơn đăng ký (mã đăng ký + số CCCD), khi đơn còn chờ
 							duyệt.
 						</li>
 					</ol>
 				)}
 				<p className={s.hint}>
-					Phát hiện khai sai sau khi gửi? Khi đơn còn chờ duyệt, vào trang Tra cứu đơn đăng ký (mã đăng ký + số CCCD) và chọn
+					Phát hiện khai sai sau khi gửi? Khi đơn còn chờ duyệt, vào trang Theo dõi đơn đăng ký (mã đăng ký + số CCCD) và chọn
 					"Sửa thông tin đã khai".
 				</p>
 			</section>
@@ -189,7 +189,7 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 					to={`/tra-cuu-don-dang-ky?ma=${encodeURIComponent(done.code)}`}
 					className={s.ghostBtn}
 				>
-					Tra cứu đơn đăng ký
+					Theo dõi đơn đăng ký
 				</Link>
 			</div>
 		</div>

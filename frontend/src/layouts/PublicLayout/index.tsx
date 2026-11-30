@@ -7,14 +7,15 @@ import styles from './PublicLayout.module.css';
 export type PublicSection = 'training' | 'research';
 
 // Mỗi mảng một menu riêng: học viên đăng ký khóa học không thấy mục nghiên cứu
-// khoa học và ngược lại.
+// khoa học và ngược lại. Ba nhãn đào tạo dùng y hệt ở màn đăng nhập và tiêu đề trang
+// (Đăng ký khóa học · Theo dõi đơn đăng ký · Tra cứu điểm và chứng chỉ).
 const SECTIONS: Record<PublicSection, { sub: string; nav: readonly (readonly [string, string])[] }> = {
 	training: {
 		sub: 'Cổng thông tin đào tạo',
 		nav: [
 			['/dang-ky-khoa-hoc', 'Đăng ký khóa học'],
-			['/tra-cuu-don-dang-ky', 'Tra cứu đơn đăng ký'],
-			['/tra-cuu-ket-qua', 'Kết quả học tập, chứng chỉ'],
+			['/tra-cuu-don-dang-ky', 'Theo dõi đơn đăng ký'],
+			['/tra-cuu-ket-qua', 'Tra cứu điểm và chứng chỉ'],
 		],
 	},
 	research: {

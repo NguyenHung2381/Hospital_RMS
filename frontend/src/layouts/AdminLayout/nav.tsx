@@ -29,6 +29,7 @@ import {
 	TopicSvg,
 	TrendUpSvg,
 	UserCheckSvg,
+	UserPlusSvg,
 	UsersSvg,
 	WalletSvg,
 } from '@/assets/icons';
@@ -67,6 +68,7 @@ export const KEY_TO_PATH: Record<string, string> = {
 	dtlt: '/admin/dtlt',
 	gphn: '/admin/practice-records',
 	ctcv: '/admin/ctcv',
+	pendingEnrollments: '/admin/courses/pending-enrollments',
 	trainingPrograms: '/admin/training-programs',
 	myTasks: '/admin/viec-cua-toi',
 	lecturers: '/admin/lecturers',
@@ -161,8 +163,8 @@ export const SECTION_TABS: Record<string, SectionTab[]> = {
 	],
 	// ── Mục gộp từ nhiều mục menu cũ: mỗi tab giữ key cũ để cấu hình ẩn/hiện đã lưu vẫn đúng.
 	sign: [
-		{ to: '/admin/trinh-ky', label: 'Trình ký văn bản', key: 'signRequests' },
-		{ to: '/admin/ky-tai-lieu', label: 'Ký tài liệu', key: 'signDocument' },
+		{ to: '/admin/trinh-ky', label: 'Hồ sơ trình ký', key: 'signRequests' },
+		{ to: '/admin/ky-tai-lieu', label: 'Ký trực tiếp file PDF', key: 'signDocument' },
 	],
 	rounds: [
 		{ to: '/admin/rounds', label: 'Đợt nghiên cứu', perm: 'rounds:read', key: 'rounds' },
@@ -273,8 +275,10 @@ const navItem = (
 //   Bảng công + Máy chấm công, 4 trang tín chỉ CME, Người dùng + Vai trò…
 // - 4 dashboard (chung / NCKH / Đào tạo / Hội nghị & CME) là 1 trang có tab
 //   (DashboardTabs) nên chỉ có 1 mục menu; tab của module bị tắt tự ẩn.
-// - Đào tạo chia theo loại: Đào tạo liên tục / Giấy phép hành nghề / Cầm tay chỉ
-//   việc, mỗi loại 1 mục; ca, điểm danh và chấm công nằm chung nhóm Đào tạo.
+// - Đào tạo chia theo loại: Đào tạo liên tục / Thực hành cấp GPHN / Cầm tay chỉ
+//   việc, mỗi loại 1 mục; đơn đăng ký chờ duyệt của mọi khóa có mục riêng.
+// - Điểm danh ca và bảng công là nhóm riêng: tên mục nói rõ việc (ca + xin phép,
+//   bảng công + máy) để không lẫn với điểm danh buổi học trong từng khóa.
 // - Trang có tab riêng (Danh mục NCKH, Danh mục đào tạo) chỉ có 1 mục menu.
 export const NAV_GROUPS: NavGroup[] = [
 	{
@@ -282,8 +286,9 @@ export const NAV_GROUPS: NavGroup[] = [
 		items: [
 			navItem('dashboard', 'Bảng điều khiển', DashboardSvg),
 			navItem('myTasks', 'Việc của tôi', CheckCircleSvg),
-			// Tab: Trình ký văn bản / Ký tài liệu (mỗi tab tắt riêng theo cấu hình Ký số).
-			navItem('sign', 'Trình ký & ký tài liệu', SendSvg),
+			// Tab: Hồ sơ trình ký (nhiều người ký, cả hồ sơ chờ tôi ký) / Ký trực tiếp file PDF (tự ký 1 file).
+			// Mỗi tab tắt riêng theo cấu hình Ký số.
+			navItem('sign', 'Ký văn bản', SendSvg),
 			navItem('reports', 'Báo cáo & xuất dữ liệu', DownloadSvg, 'reports:read'),
 		],
 	},
@@ -304,14 +309,21 @@ export const NAV_GROUPS: NavGroup[] = [
 		section: 'Đào tạo',
 		items: [
 			navItem('dtlt', 'Đào tạo liên tục', TrendUpSvg),
-			navItem('gphn', 'Giấy phép hành nghề', DocSvg),
+			navItem('gphn', 'Thực hành cấp GPHN', DocSvg),
 			navItem('ctcv', 'Cầm tay chỉ việc', ActivitySvg),
+			// Đơn đăng ký chờ duyệt ở mọi khóa (badge magenta = việc chờ người duyệt)
+			navItem('pendingEnrollments', 'Đăng ký chờ duyệt', UserPlusSvg, 'courses:read'),
 			navItem('trainees', 'Tất cả học viên', UsersSvg, 'trainees:read'),
-			// Ca, phân ca, điểm danh, đơn xin phép — mỗi việc 1 tab (theo quyền).
-			navItem('staffAttendance', 'Ca & điểm danh', ClockSvg),
-			navItem('attendanceTimesheet', 'Chấm công', FingerprintSvg),
 			// Tiền học phí ngân hàng báo về — khoản chưa tự khớp chờ phòng Đào tạo xử lý
 			navItem('tuitionBank', 'Đối soát ngân hàng', WalletSvg, 'courses:approve'),
+		],
+	},
+	{
+		section: 'Điểm danh & chấm công',
+		items: [
+			// Ca, phân ca, điểm danh vào/ra, đơn xin phép — mỗi việc 1 tab (theo quyền).
+			navItem('staffAttendance', 'Điểm danh ca & xin phép', ClockSvg),
+			navItem('attendanceTimesheet', 'Bảng công & máy chấm công', FingerprintSvg),
 		],
 	},
 	{
@@ -352,7 +364,7 @@ export const NAV_GROUPS: NavGroup[] = [
 		items: [
 			navItem(
 				'staffLicenses',
-				'Chứng chỉ hành nghề',
+				'Hồ sơ hành nghề cán bộ',
 				ShieldSvg,
 				'staff_licenses:read',
 			),
@@ -368,7 +380,7 @@ export const NAV_GROUPS: NavGroup[] = [
 			navItem('organization', 'Khoa phòng & địa điểm', DeptSvg),
 			navItem('personMerge', 'Duyệt trùng danh tính', CopySvg, 'persons:read'),
 			navItem('workflows', 'Quy trình & biểu mẫu', LinkSvg),
-			navItem('signing', 'Ký số', EditSvg, 'signing:manage'),
+			navItem('signing', 'Quản trị ký số', EditSvg, 'signing:manage'),
 			navItem(
 				'settings',
 				'Cấu hình hệ thống',
@@ -394,9 +406,10 @@ const MODULE_BY_SECTION: Record<string, ModuleKey> = {
 };
 const MODULE_BY_KEY: Record<string, ModuleKey> = {
 	surveys: 'survey',
-	// Ca & điểm danh là phân hệ riêng; Chấm công (máy chấm công, bảng công) theo
-	// phân hệ Đào tạo (điểm danh buổi học) của nhóm nên không cần ghi đè.
+	// Điểm danh ca là phân hệ riêng; Bảng công (máy chấm công) theo phân hệ Đào tạo.
 	staffAttendance: 'attendance',
+	// Máy chấm công / bảng công chấm điểm danh buổi học → theo phân hệ Đào tạo
+	attendanceTimesheet: 'training',
 	tuitionBank: 'tuition',
 };
 export const moduleOf = (section: string, key: string) =>

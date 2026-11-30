@@ -90,7 +90,7 @@ export default function SignRequests() {
 	const COLS = tab === 'todo' ? 5 : 4;
 	return (
 		<Layout
-			pageTitle='Trình ký văn bản'
+			pageTitle='Hồ sơ trình ký'
 			pageSubtitle='Gửi văn bản cho nhiều người ký số theo thứ tự, ký song song, ký hàng loạt'
 			headerActions={
 				featureOn ? (

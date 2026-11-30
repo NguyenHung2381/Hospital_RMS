@@ -11,7 +11,7 @@ export default function TraineeSchedule() {
 	const tab = params.get('tab') === 'diem-danh' ? 'attendance' : 'schedule';
 	return (
 		<TraineeLayout
-			pageTitle='Lịch học & điểm danh'
+			pageTitle='Lịch học & điểm danh buổi học'
 			pageSubtitle='Các buổi học của lớp bạn đã được duyệt và tình hình chuyên cần'
 		>
 			<div

@@ -1,0 +1,126 @@
+/* Thanh công cụ của bảng / đầu trang: nút icon vuông (có tooltip + nhãn ẩn) và
+   menu "…" gom thao tác ít dùng. Màu/viền lấy từ Button (secondary) — chỉ đổi cỡ. */
+
+.tools {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	flex-wrap: wrap;
+}
+
+/* Vuông 38px = nút chữ cỡ md đứng cạnh. Class `secondary` để thanh nút đầu trang
+   trên điện thoại (global.css [data-page-actions]) nhận ra là nút phụ. */
+.tool {
+	composes: btn secondary from '@/shared/components/Button/Button.module.css';
+	position: relative;
+	width: 38px;
+	min-height: 38px;
+	padding: 0;
+	color: var(--color-gray-600);
+	text-decoration: none;
+}
+.tool.tool svg {
+	width: 17px;
+	height: 17px;
+}
+.tool:hover:not(:disabled):not([aria-disabled='true']) {
+	color: var(--color-gray-800);
+}
+.tool[aria-disabled='true'] {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+/* Nút bật/tắt (vd Dạng bảng / Dạng thẻ) đang bật */
+.tool[aria-pressed='true'] {
+	background: var(--tone-green-bg);
+	border-color: var(--tone-green-border);
+	color: var(--tone-green-fg);
+}
+.toolDanger:hover:not(:disabled):not([aria-disabled='true']) {
+	background: var(--tone-red-bg);
+	border-color: var(--tone-red-border);
+	color: var(--tone-red-fg);
+}
+/* Chấm nhỏ báo "có việc" (vd còn hồ sơ chờ xếp lịch) — không dùng magenta trang trí */
+.dot {
+	position: absolute;
+	top: 5px;
+	right: 5px;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--color-warning);
+	box-shadow: 0 0 0 2px var(--color-white);
+}
+
+/* Nhãn chữ: ẩn khỏi mắt (đã có tooltip + aria-label), hiện trên điện thoại.
+   Tên class chứa "iconOnlyLabel" → luật thanh nút đầu trang ở global.css bật lên. */
+.iconOnlyLabel {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.spinner {
+	width: 15px;
+	height: 15px;
+	border: 2px solid currentColor;
+	border-top-color: transparent;
+	border-radius: 50%;
+	animation: toolSpin 0.7s linear infinite;
+}
+@keyframes toolSpin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.spinner {
+		animation-duration: 2s;
+	}
+}
+
+.tipTitle {
+	display: block;
+	font-weight: var(--font-weight-semibold);
+}
+.tipHint {
+	display: block;
+	margin-top: 2px;
+	font-size: var(--font-size-xs);
+	line-height: 1.45;
+	opacity: 0.85;
+}
+
+/* Màn chạm: vùng bấm 40px */
+@media (pointer: coarse) {
+	.tool {
+		width: 42px;
+		min-height: 42px;
+	}
+}
+
+/* Điện thoại: không rê chuột được → nút hiện cả chữ cạnh icon */
+@media (max-width: 640px) {
+	.tool.tool {
+		width: auto;
+		padding: 0 var(--space-3);
+		gap: 6px;
+	}
+	.iconOnlyLabel {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip-path: none;
+		/* Ô gọn ở thanh nút đầu trang hẹp (max 108px): nhãn dài xuống dòng, không tràn */
+		white-space: normal;
+		text-align: center;
+		line-height: 1.25;
+		font-size: var(--font-size-compact);
+		font-weight: var(--font-weight-medium);
+	}
+}

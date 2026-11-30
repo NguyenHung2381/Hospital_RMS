@@ -56,7 +56,7 @@ export default function AttendanceCheckIn() {
 
 	return (
 		<UserLayout
-			pageTitle='Điểm danh QR'
+			pageTitle='Quét QR buổi học/hội thảo'
 			pageSubtitle='Quét mã QR trên màn hình lớp học hoặc hội trường — hệ thống tự nhận biết buổi học hay hội thảo'
 		>
 			<div className={styles.page}>

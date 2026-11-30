@@ -73,7 +73,7 @@ export default function TraineeLayout({
 	const bottomTabs = BOTTOM_TABS.map((k) => nav.find((i) => i.key === k)).filter((i): i is NavItem => !!i);
 	// Vào thẳng URL của mục đã tắt ở "Menu hiển thị" hoặc thuộc chức năng đã tắt (kể cả trang con) thì chặn.
 	const { pathname } = useLocation();
-	const pageOff = NAV.some(
+	const offItem = NAV.find(
 		(i) =>
 			(hiddenMenus.has(i.key) || (i.module && !modules[i.module])) &&
 			matchPath({ path: i.to, end: !!i.end }, pathname),
@@ -100,6 +100,8 @@ export default function TraineeLayout({
 	const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 	// Cùng mốc với @media (max-width: 1024px) trong CSS
 	const isNarrow = useMediaQuery(maxWidth('lg'));
+	// Kéo cửa sổ rộng quá mốc lg khi ngăn kéo đang mở: đóng luôn để lớp phủ không còn che trang
+	if (!isNarrow && drawerOpen) setDrawerOpen(false);
 	const drawerActive = isNarrow && drawerOpen;
 	const drawerTriggerRef = useRef<HTMLButtonElement>(null);
 	const drawerCloseRef = useRef<HTMLButtonElement>(null);
@@ -230,7 +232,7 @@ export default function TraineeLayout({
 				</div>
 			</aside>
 
-			{drawerOpen && (
+			{drawerActive && (
 				<div
 					className={styles.backdrop}
 					onClick={closeDrawer}
@@ -356,7 +358,18 @@ export default function TraineeLayout({
 					className={`${styles.content} ${hasHeader ? styles.contentWithBand : ''}`}
 				>
 					<TwoFactorReminder />
-					{pageOff ? <DisabledFeature homePath={TRAINEE_BASE} /> : children}
+					{offItem ? (
+						<DisabledFeature
+							homePath={TRAINEE_BASE}
+							reason={
+								offItem.module && !modules[offItem.module]
+									? { kind: 'module', module: offItem.module }
+									: { kind: 'menu' }
+							}
+						/>
+					) : (
+						children
+					)}
 				</main>
 
 				<footer className={styles.footer}>

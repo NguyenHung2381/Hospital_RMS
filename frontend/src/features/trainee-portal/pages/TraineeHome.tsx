@@ -68,7 +68,7 @@ export default function TraineeHome() {
 						to={`${TRAINEE_HOME}/diem-danh`}
 						className={styles.heroBtn}
 					>
-						<QrSvg /> Điểm danh QR
+						<QrSvg /> Quét QR điểm danh
 					</Link>
 					<Link
 						to={`${TRAINEE_HOME}/lich-hoc`}

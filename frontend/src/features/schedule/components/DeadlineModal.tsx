@@ -1,6 +1,6 @@
 import { notify } from '../../../shared/utils/feedback';
 import { useId, useState } from 'react';
-import { Modal } from '@/shared/components';
+import { Modal, ModalCancelButton } from '@/shared/components';
 import { deleteDeadline, upsertDeadline } from '../../round/api/roundApi';
 import {
 	DEADLINE_TYPE_LABELS,
@@ -104,7 +104,7 @@ export function DeadlineModal({ state, onClose, onSaved }: Props) {
 						</button>
 					)}
 					<div className={styles.modalFootRight}>
-						<button type='button' className={styles.btnSecondary} onClick={onClose}>Hủy</button>
+						<ModalCancelButton className={styles.btnSecondary} onClick={onClose}>Hủy</ModalCancelButton>
 						<button type='button' className={styles.btnPrimary} onClick={save} disabled={saving}>
 							{saving ? 'Đang lưu...' : isEdit ? 'Cập nhật' : 'Thêm mốc'}
 						</button>

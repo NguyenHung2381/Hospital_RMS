@@ -1,4 +1,5 @@
 import { RowAction, RowActions, RowMenu, SearchInput } from '@/shared/components/Table/TableToolbar';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { showToast } from '@/shared/utils/feedback';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -139,20 +140,22 @@ export default function Seminars({ hospitalTraining = false }: { hospitalTrainin
 	const headerActions = (
 		<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
 			{perms.canImport && !ht && (
-				<button type='button' className={styles.btnGhost} onClick={() => setImportOpen(true)}>
-					<UploadSvg /> Nhập Excel
-				</button>
+				<ToolButton
+					label='Nhập Excel'
+					hint='Thêm hội thảo hàng loạt từ file Excel'
+					icon={<UploadSvg />}
+					onClick={() => setImportOpen(true)}
+				/>
 			)}
 			{perms.canExport && (
-				<button
-					type='button'
-					className={styles.btnGhost}
+				<ToolButton
+					label={exporting ? 'Đang xuất…' : 'Xuất Excel'}
+					hint={s.total === 0 ? 'Không có sự kiện nào để xuất' : 'Xuất các sự kiện đang lọc'}
+					icon={<DownloadSvg />}
+					loading={exporting}
+					disabled={s.total === 0}
 					onClick={handleExport}
-					disabled={exporting || s.total === 0}
-					title={s.total === 0 ? 'Không có sự kiện nào để xuất' : 'Xuất các sự kiện đang lọc'}
-				>
-					{exporting ? <span className={styles.spinner} /> : <DownloadSvg />} Xuất Excel
-				</button>
+				/>
 			)}
 			<button type='button' className={styles.btnAddHeader} onClick={() => s.setModal('add')}>
 				<PlusSvg /> {ht ? 'Thêm buổi tập huấn' : 'Thêm hội thảo'}

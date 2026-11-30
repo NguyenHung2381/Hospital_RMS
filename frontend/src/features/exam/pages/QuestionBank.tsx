@@ -1,7 +1,8 @@
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { EditSvg, PlusSvg, SearchSvg, TrashSvg, UploadSvg } from '@/assets/icons';
+import { EditSvg, FileTextSvg, PlusSvg, SearchSvg, TrashSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import {
 	Badge,
@@ -259,14 +260,17 @@ export default function QuestionBank() {
 						}
 						onImported={() => void load()}
 					/>
-					<Button
-						variant='secondary'
-						icon={<UploadSvg />}
+					<ToolButton
+						label='Nhập từ Word/PDF'
+						hint={
+							unassigned || !programId
+								? 'Chọn một chương trình trước khi nhập câu hỏi'
+								: 'Nhập câu hỏi từ file đề Word / PDF'
+						}
+						icon={<FileTextSvg />}
 						onClick={() => setImporting(true)}
 						disabled={unassigned || !programId}
-					>
-						Nhập từ Word/PDF
-					</Button>
+					/>
 					<Button
 						icon={<PlusSvg />}
 						onClick={() => setEditing('new')}

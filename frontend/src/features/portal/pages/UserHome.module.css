@@ -749,3 +749,77 @@
 		display: none;
 	}
 }
+
+/* ── VIỆC CẦN BẠN XỬ LÝ (đầu trang) — viền hồng = đang chờ chính bạn ── */
+.tasksCard {
+	border-color: var(--tone-pink-border);
+}
+.tasksCount {
+	composes: badgeCount;
+	background: var(--tone-pink-bg);
+	color: var(--tone-pink-fg);
+}
+.tasksList {
+	list-style: none;
+	margin: 0;
+	padding: 6px 12px;
+	display: flex;
+	flex-direction: column;
+}
+.taskRow {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 12px;
+	border-radius: var(--radius-lg, 12px);
+	color: inherit;
+	text-decoration: none;
+}
+.taskRow:hover,
+.taskRow:focus-visible {
+	background: var(--color-gray-50);
+}
+.taskIcon {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-md, 8px);
+	background: var(--tone-pink-bg);
+	color: var(--tone-pink-fg);
+}
+.taskIcon svg {
+	width: 16px;
+	height: 16px;
+}
+.taskText {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.taskKind {
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+.taskTitle {
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold, 600);
+	color: var(--color-gray-800);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.taskArrow {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--color-gray-400);
+}
+.tasksMore {
+	padding: 0 24px 14px;
+	font-size: var(--font-size-compact);
+}

@@ -173,7 +173,7 @@ export function LecturerFormModal({
 							<div className={styles.descText}>Tài khoản liên kết chưa có hồ sơ CCHN.</div>
 						)}
 						<div className={styles.descText}>
-							Chỉ đọc — sửa ở màn Chứng chỉ hành nghề hoặc nhập lại file "Danh sách người hành nghề".
+							Chỉ đọc — sửa ở màn Hồ sơ hành nghề cán bộ hoặc nhập lại file "Danh sách người hành nghề".
 						</div>
 					</div>
 				)}

@@ -209,7 +209,7 @@ export default function SignDocument() {
 
 	return (
 		<Layout
-			pageTitle='Ký tài liệu'
+			pageTitle='Ký trực tiếp file PDF'
 			pageSubtitle='Ký số file PDF bằng chứng thư của bạn — đặt chữ ký đúng chỗ trên văn bản'
 		>
 			{!pages.length ? (

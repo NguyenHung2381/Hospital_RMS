@@ -201,6 +201,8 @@ function PortalLayout({
 	const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
 	// Màn hẹp (≤1024px): sidebar là ngăn kéo. Cùng mốc với @media trong CSS.
 	const isMobile = useMediaQuery(maxWidth('lg'));
+	// Kéo cửa sổ rộng quá mốc lg khi ngăn kéo đang mở: đóng luôn để lớp phủ không còn che trang
+	if (!isMobile && mobileNavOpen) setMobileNavOpen(false);
 	const drawerActive = showNav && isMobile && mobileNavOpen;
 	const mobileTriggerRef = useRef<HTMLButtonElement>(null);
 	const drawerCloseRef = useRef<HTMLButtonElement>(null);
@@ -364,7 +366,7 @@ function PortalLayout({
 				</aside>
 			)}
 
-			{showNav && mobileNavOpen && (
+			{drawerActive && (
 				<div
 					className={styles.mobileBackdrop}
 					onClick={closeMobileNav}

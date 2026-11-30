@@ -14,7 +14,7 @@ import {
 	UsersSvg,
 	XSvg,
 } from '@/assets/icons';
-import { Badge, Button, DatePicker, EmptyState, TimePicker } from '@/shared/components';
+import { Badge, Button, DatePicker, EmptyState, TableTools, TimePicker } from '@/shared/components';
 import type { BadgeTone } from '@/shared/components/Badge/badgeTone';
 import { FormField } from '@/shared/components/Input/FormField';
 import { Modal, ModalActions } from '@/shared/components/Modal';
@@ -776,31 +776,33 @@ export function SessionsTab({
 						{programFilter === null && pastSessions > 0 && ` (${pastSessions} buổi đã diễn ra)`}
 					</span>
 				</div>
-				<div className={ss.actions}>
-					<Button
-						variant='secondary'
-						size='sm'
-						icon={<UploadSvg />}
-						onClick={() => setImporting(true)}
-					>
-						Nhập giảng viên (Excel)
-					</Button>
-					<Button
-						variant='secondary'
-						size='sm'
-						icon={<CalendarSvg />}
-						onClick={() => setForm({ mode: 'bulk' })}
-					>
-						Tạo lịch lặp theo tuần
-					</Button>
-					<Button
-						size='sm'
-						icon={<PlusSvg />}
-						onClick={() => setForm({ mode: 'one' })}
-					>
-						Thêm buổi học
-					</Button>
-				</div>
+				<TableTools
+					className={ss.actions}
+					items={[
+						{
+							key: 'import',
+							label: 'Nhập giảng viên (Excel)',
+							hint: 'Phân công giảng viên cho các bài từ file Excel',
+							icon: <UploadSvg />,
+							onClick: () => setImporting(true),
+						},
+						{
+							key: 'bulk',
+							label: 'Tạo lịch lặp theo tuần',
+							hint: 'Sinh nhiều buổi học theo thứ trong tuần, bỏ qua buổi trùng lịch',
+							icon: <CalendarSvg />,
+							onClick: () => setForm({ mode: 'bulk' }),
+						},
+					]}
+					primary={
+						<Button
+							icon={<PlusSvg />}
+							onClick={() => setForm({ mode: 'one' })}
+						>
+							Thêm buổi học
+						</Button>
+					}
+				/>
 			</div>
 
 			{bulkResult && (

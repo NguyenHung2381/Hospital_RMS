@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TraineeDocStateBadge } from "../../trainee/components/TraineeDocState";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CalendarSvg, CheckSvg, PlusSvg, UserCheckSvg, XSvg } from "@/assets/icons";
+import {
+  BookOpenSvg,
+  CalendarSvg,
+  CheckSvg,
+  DownloadSvg,
+  FileTextSvg,
+  FingerprintSvg,
+  PlusSvg,
+  UploadSvg,
+  UserCheckSvg,
+  XSvg,
+} from "@/assets/icons";
 import {
   RowAction,
   RowActions,
@@ -31,7 +42,8 @@ import {
 import { EnrollmentDetailModal } from "./EnrollmentDetailModal";
 import { CourseProposalsModal } from "./CourseProposalsModal";
 import { EnrollmentExportModal } from "./EnrollmentExportModal";
-import { Badge, confirmDialog } from "@/shared/components";
+import { Badge, TableTools, confirmDialog } from "@/shared/components";
+import { Tabs } from "@/shared/components/Tabs";
 import { AddEnrollmentPanel, type RecentAdd } from "./AddEnrollmentPanel";
 import { PracticeBookImportModal } from "./PracticeBookImportModal";
 import { EnrollmentImportModal } from "./EnrollmentImportModal";
@@ -408,8 +420,7 @@ export function EnrollmentsTab({
     !!search.trim() ||
     programFiltered ||
     originFilter !== null ||
-    regFilter !== null ||
-    classFilter !== null;
+    regFilter !== null;
   const onlyProgramFilter =
     programFiltered && !search.trim() && originFilter === null;
   // Nhóm chỉ có 1 trạng thái thì cột Trạng thái thừa — chỉ giữ ở "Danh sách chờ" (vị trí chờ) và "Tất cả".
@@ -425,9 +436,6 @@ export function EnrollmentsTab({
       : programLinks.find((l) => l.program_id === programFilter);
   const focusClasses = focusLink?.class_rule ? classesOf(focusLink) : [];
   const manyClasses = focusClasses.length > 1;
-  // Số học viên khớp các lọc khác, theo từng lớp của chương trình đang xem
-  const classCount = (no: number | null) =>
-    matches.filter((e) => programKey(e) === focusLink?.program_id && matchClass(e, no)).length;
   // Mọi lớp đã đầy ⇒ được "Mở thêm lớp"
   const allFull = !!focusLink && canAddClass(focusLink);
   const perm = usePermission();
@@ -760,6 +768,83 @@ export function EnrollmentsTab({
     }
   };
 
+  /** Dòng trạng thái + thao tác của 1 lớp (Mở lớp / ngày học / Hủy mở / Xóa lớp mở thêm). */
+  const renderClassNote = (l: CourseProgramLink, k: ProgramClass) => {
+    const st = classState(l, k, manyClasses);
+    return (
+      <div
+        key={k.id}
+        className={`${styles.classNote} ${st.open ? styles.classNoteOpen : ""}`}
+      >
+        {st.text}
+        {k.class_start &&
+          ` · Học ${formatDateOr(k.class_start)} → ${formatDateOr(k.class_end, "?")}`}
+        {st.ready && canOpenClass && (
+          <button
+            type="button"
+            className={styles.classOpenBtn}
+            onClick={() => setClassModal({ mode: "open", cls: k })}
+          >
+            Mở lớp{manyClasses ? ` ${k.class_no}` : ""}
+          </button>
+        )}
+        {st.open && canOpenClass && (
+          <button
+            type="button"
+            className={styles.linkBtn}
+            onClick={() => setClassModal({ mode: "dates", cls: k })}
+          >
+            {k.class_start ? "Sửa ngày học" : "Đặt ngày học"}
+          </button>
+        )}
+        {st.open && canOpenClass && (
+          <button
+            type="button"
+            className={`${styles.linkBtn} ${styles.linkBtnDanger}`}
+            disabled={cancellingClass}
+            onClick={() => cancelClass(k)}
+          >
+            {cancellingClass ? "Đang hủy…" : "Hủy mở lớp"}
+          </button>
+        )}
+        {!st.open && k.class_no > 1 && canOpenClass && (
+          <button
+            type="button"
+            className={`${styles.linkBtn} ${styles.linkBtnDanger}`}
+            disabled={classBusy}
+            onClick={() => removeExtraClass(k)}
+          >
+            Xóa lớp
+          </button>
+        )}
+      </div>
+    );
+  };
+  /** Người chờ của khóa / lớp đã đầy. withAdd: kèm nút "Mở thêm lớp" (chương trình 1 lớp —
+   *  nhiều lớp thì nút nằm cuối thanh tab lớp). */
+  const renderWaitingNote = (l: CourseProgramLink, withAdd: boolean) => (
+    <div className={styles.classNote}>
+      {l.class_course_waiting > 0
+        ? `${l.class_course_waiting} người của khóa đang trong danh sách chờ`
+        : "Đã đủ sĩ số tối đa"}
+      {l.class_waiting > l.class_course_waiting &&
+        ` (${l.class_waiting} người chờ chương trình này ở mọi khóa)`}
+      {allFull
+        ? " — có thể mở thêm lớp cho đợt này."
+        : " — lớp còn chỗ sẽ tự gọi người chờ vào."}
+      {withAdd && allFull && canOpenClass && (
+        <button
+          type="button"
+          className={styles.classOpenBtn}
+          disabled={classBusy}
+          onClick={addExtraClass}
+        >
+          <PlusSvg /> Mở thêm lớp
+        </button>
+      )}
+    </div>
+  );
+
   const exportBook = async () => {
     if (!course) return;
     setExporting(true);
@@ -812,7 +897,8 @@ export function EnrollmentsTab({
             {en.trainee_name}
           </button>
           {(() => {
-            const k = classTagOf(en);
+            // Đang xem 1 tab lớp thì nhãn lớp từng dòng là thừa
+            const k = classFilter === null ? classTagOf(en) : null;
             return k ? (
               <span className={styles.originTag} title="Lớp của học viên trong chương trình">
                 Lớp {k.class_no}
@@ -1091,94 +1177,94 @@ export function EnrollmentsTab({
             </SelectionCount>
           </div>
           <div className={tbl.tableControls}>
-            {course?.is_rolling && (
-              <>
-                <button
-                  type="button"
-                  className={styles.btnGhost}
-                  disabled={busy}
-                  onClick={() => setBookOpen(true)}
-                  title="Nhập sổ thực hành (Excel). Dòng mới chỉ cần thông tin học viên + ngày bắt đầu — hệ thống tự xếp vòng, khoa, người hướng dẫn"
-                >
-                  Nhập sổ Excel
-                </button>
-                <button
-                  type="button"
-                  className={styles.btnGhost}
-                  disabled={busy || exporting || enrollments.length === 0}
-                  onClick={exportBook}
-                  title="Xuất đúng bố cục sổ cũ (gồm cột Ngày/Tháng/Năm, TH1–TH11) để trộn thư như trước"
-                >
-                  {exporting ? "Đang xuất…" : "Xuất sổ Excel"}
-                </button>
-                <button
-                  type="button"
-                  className={styles.btnGhost}
-                  disabled={busy || arranging || unscheduled === 0}
-                  onClick={autoArrange}
-                  title="Mọi hồ sơ đã duyệt, đang học mà chưa có vòng: sinh vòng, xếp lịch so le, chọn khoa và người hướng dẫn đang kèm ít người nhất, sinh mã thực hành"
-                >
-                  {arranging
-                    ? "Đang xếp…"
+            {/* Thao tác phụ là nút icon (tooltip có giải thích), ít dùng thì vào menu "…" */}
+            <TableTools
+              items={[
+                course?.is_rolling && {
+                  key: "arrange",
+                  label: arranging
+                    ? "Đang xếp lịch…"
                     : unscheduled
                       ? `Xếp lịch ${unscheduled} hồ sơ đã duyệt`
-                      : "Không có hồ sơ chờ xếp lịch"}
+                      : "Xếp lịch (không có hồ sơ chờ)",
+                  hint: "Mọi hồ sơ đã duyệt, đang học mà chưa có vòng: sinh vòng, xếp lịch so le, chọn khoa và người hướng dẫn đang kèm ít người nhất, sinh mã thực hành",
+                  icon: <CalendarSvg />,
+                  dot: unscheduled > 0,
+                  loading: arranging,
+                  disabled: busy || unscheduled === 0,
+                  menu: unscheduled === 0,
+                  onClick: autoArrange,
+                },
+                canImportList &&
+                  course &&
+                  course.status !== "cancelled" && {
+                    key: "import",
+                    label: "Nhập danh sách Excel",
+                    hint: "Ghi danh hàng loạt từ file Excel: khớp học viên có sẵn theo CCCD / mã NV / họ tên, chưa có thì tạo hồ sơ",
+                    icon: <UploadSvg />,
+                    disabled: busy,
+                    onClick: () => setImportOpen(true),
+                  },
+                course && {
+                  key: "export",
+                  label: "Xuất danh sách",
+                  hint: "Xuất danh sách học viên ra Excel (toàn khóa hoặc theo từng chương trình)",
+                  icon: <DownloadSvg />,
+                  disabled: busy,
+                  onClick: () => setExportOpen(true),
+                },
+                canSyncDevices &&
+                  course && {
+                    key: "sync",
+                    label: syncingDevices ? "Đang đồng bộ…" : "Đồng bộ máy chấm công",
+                    hint: "Gửi học viên đã duyệt của các khóa đang học xuống máy chấm công vân tay (hệ thống cũng tự làm 5 phút/lần)",
+                    icon: <FingerprintSvg />,
+                    loading: syncingDevices,
+                    disabled: busy,
+                    onClick: syncDevices,
+                  },
+                course?.is_rolling && {
+                  key: "book-import",
+                  label: "Nhập sổ thực hành (Excel)",
+                  hint: "Dòng mới chỉ cần thông tin học viên + ngày bắt đầu — hệ thống tự xếp vòng, khoa, người hướng dẫn",
+                  icon: <BookOpenSvg />,
+                  disabled: busy,
+                  menu: true,
+                  onClick: () => setBookOpen(true),
+                },
+                course?.is_rolling && {
+                  key: "book-export",
+                  label: exporting ? "Đang xuất sổ…" : "Xuất sổ thực hành (Excel)",
+                  hint: "Đúng bố cục sổ cũ (gồm cột Ngày/Tháng/Năm, TH1–TH11) để trộn thư như trước",
+                  icon: <DownloadSvg />,
+                  loading: exporting,
+                  disabled: busy || enrollments.length === 0,
+                  menu: true,
+                  onClick: exportBook,
+                },
+                hasInternalRegistrations &&
+                  course && {
+                    key: "proposals",
+                    label: "Tờ trình theo khoa",
+                    hint: "Nhân viên nội viện đăng ký qua form, gom theo khoa — tải Tờ trình của từng khoa",
+                    icon: <FileTextSvg />,
+                    menu: true,
+                    onClick: () => setProposalsOpen(true),
+                  },
+              ]}
+              primary={
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  onClick={() => {
+                    if (adding) setRecent([]);
+                    setAdding((v) => !v);
+                  }}
+                >
+                  <PlusSvg /> {adding ? "Đóng khung thêm" : "Thêm học viên"}
                 </button>
-              </>
-            )}
-            {canImportList && course && course.status !== "cancelled" && (
-              <button
-                type="button"
-                className={styles.btnGhost}
-                disabled={busy}
-                onClick={() => setImportOpen(true)}
-                title="Ghi danh hàng loạt từ file Excel: khớp học viên có sẵn theo CCCD / mã NV / họ tên, chưa có thì tạo hồ sơ"
-              >
-                Nhập danh sách Excel
-              </button>
-            )}
-            {course && (
-              <button
-                type="button"
-                className={styles.btnGhost}
-                disabled={busy}
-                onClick={() => setExportOpen(true)}
-                title="Xuất danh sách học viên ra Excel (toàn khóa hoặc theo từng chương trình)"
-              >
-                Xuất danh sách
-              </button>
-            )}
-            {canSyncDevices && course && (
-              <button
-                type="button"
-                className={styles.btnGhost}
-                disabled={busy || syncingDevices}
-                onClick={syncDevices}
-                title="Gửi học viên đã duyệt của các khóa đang học xuống máy chấm công vân tay (hệ thống cũng tự làm 5 phút/lần)"
-              >
-                {syncingDevices ? "Đang đồng bộ…" : "Đồng bộ máy chấm công"}
-              </button>
-            )}
-            {hasInternalRegistrations && course && (
-              <button
-                type="button"
-                className={styles.btnGhost}
-                onClick={() => setProposalsOpen(true)}
-                title="Nhân viên nội viện đăng ký qua form, gom theo khoa — tải Tờ trình của từng khoa"
-              >
-                Tờ trình theo khoa
-              </button>
-            )}
-            <button
-              type="button"
-              className={styles.btnPrimary}
-              onClick={() => {
-                if (adding) setRecent([]);
-                setAdding((v) => !v);
-              }}
-            >
-              <PlusSvg /> {adding ? "Đóng khung thêm" : "Thêm học viên"}
-            </button>
+              }
+            />
           </div>
         </div>
 
@@ -1249,27 +1335,6 @@ export function EnrollmentsTab({
                 }))}
               />
             )}
-            {/* Chương trình đang xem có nhiều lớp (mở thêm lớp): lọc học viên theo lớp */}
-            {manyClasses && (
-              <select
-                className={`${tbl.filterSelect} ${classFilter !== null ? tbl.filterActive : ""}`}
-                data-active={classFilter !== null ? "true" : undefined}
-                aria-label="Lọc theo lớp"
-                value={classFilter ?? "*"}
-                onChange={(e) => {
-                  setUrlParam("class", e.target.value === "*" ? null : e.target.value);
-                  rowSel.clearSelection();
-                  resetPage();
-                }}
-              >
-                <option value="*">Tất cả lớp ({classCount(null)})</option>
-                {focusClasses.map((k) => (
-                  <option key={k.id} value={k.class_no}>
-                    Lớp {k.class_no} ({classCount(k.class_no)})
-                  </option>
-                ))}
-              </select>
-            )}
             {filterActive && (
               <button
                 type="button"
@@ -1281,7 +1346,6 @@ export function EnrollmentsTab({
                     (p) => {
                       if (!scopeProgramId) p.delete("program");
                       p.delete("origin");
-                      p.delete("class");
                       return p;
                     },
                     { replace: true },
@@ -1309,72 +1373,52 @@ export function EnrollmentsTab({
                 </button>
               </div>
             )}
-          {focusLink &&
-            focusClasses.map((k) => {
-              const st = classState(focusLink, k, manyClasses);
-              return (
-                <div
-                  key={k.id}
-                  className={`${styles.classNote} ${st.open ? styles.classNoteOpen : ""}`}
-                >
-                  {st.text}
-                  {k.class_start &&
-                    ` · Học ${formatDateOr(k.class_start)} → ${formatDateOr(k.class_end, "?")}`}
-                  {st.ready && canOpenClass && (
-                    <button
-                      type="button"
-                      className={styles.classOpenBtn}
-                      onClick={() => setClassModal({ mode: "open", cls: k })}
-                    >
-                      Mở lớp{manyClasses ? ` ${k.class_no}` : ""}
-                    </button>
-                  )}
-                  {st.open && canOpenClass && (
-                    <button
-                      type="button"
-                      className={styles.linkBtn}
-                      onClick={() => setClassModal({ mode: "dates", cls: k })}
-                    >
-                      {k.class_start ? "Sửa ngày học" : "Đặt ngày học"}
-                    </button>
-                  )}
-                  {st.open && canOpenClass && (
-                    <button
-                      type="button"
-                      className={`${styles.linkBtn} ${styles.linkBtnDanger}`}
-                      disabled={cancellingClass}
-                      onClick={() => cancelClass(k)}
-                    >
-                      {cancellingClass ? "Đang hủy…" : "Hủy mở lớp"}
-                    </button>
-                  )}
-                  {!st.open && k.class_no > 1 && canOpenClass && (
-                    <button
-                      type="button"
-                      className={`${styles.linkBtn} ${styles.linkBtnDanger}`}
-                      disabled={classBusy}
-                      onClick={() => removeExtraClass(k)}
-                    >
-                      Xóa lớp
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          {focusLink && focusClasses.length > 0 && (allFull || focusLink.class_course_waiting > 0) && (
-            <div className={styles.classNote}>
-              {focusLink.class_course_waiting > 0
-                ? `${focusLink.class_course_waiting} người của khóa đang trong danh sách chờ`
-                : "Đã đủ sĩ số tối đa"}
-              {focusLink.class_waiting > focusLink.class_course_waiting &&
-                ` (${focusLink.class_waiting} người chờ chương trình này ở mọi khóa)`}
-              {allFull
-                ? " — có thể mở thêm lớp cho đợt này."
-                : " — lớp còn chỗ sẽ tự gọi người chờ vào."}
+          {/* Chương trình 1 lớp: dòng trạng thái lớp ngay dưới bộ lọc (như trước) */}
+          {focusLink && !manyClasses && focusClasses.map((k) => renderClassNote(focusLink, k))}
+          {focusLink && !manyClasses && focusClasses.length > 0 && (allFull || focusLink.class_course_waiting > 0) &&
+            renderWaitingNote(focusLink, true)}
+        </div>
+
+        {/* Chương trình có nhiều lớp (mở thêm lớp): mỗi lớp 1 tab — bảng chỉ còn học viên của lớp đang chọn */}
+        {focusLink && manyClasses && (
+          <>
+            <div className={styles.classTabs}>
+              <Tabs
+                aria-label="Các lớp của chương trình"
+                value={classFilter === null ? "all" : String(classFilter)}
+                onChange={(id) => {
+                  setUrlParam("class", id === "all" ? null : id);
+                  rowSel.clearSelection();
+                  resetPage();
+                }}
+                items={[
+                  {
+                    id: "all",
+                    label: "Tất cả lớp",
+                    badge: focusClasses.reduce((n, k) => n + k.class_approved, 0),
+                  },
+                  ...focusClasses.map((k) => {
+                    const st = classState(focusLink, k, true);
+                    return {
+                      id: String(k.class_no),
+                      label: (
+                        <>
+                          Lớp {k.class_no}
+                          <span
+                            className={`${styles.classTabDot} ${st.open ? styles.classTabDotOpen : st.ready ? styles.classTabDotReady : ""}`}
+                            aria-label={st.open ? "đã mở" : st.ready ? "đủ sĩ số, chờ mở" : "chưa đủ sĩ số"}
+                          />
+                        </>
+                      ),
+                      badge: `${k.class_approved}/${focusLink.class_max ?? "∞"}`,
+                    };
+                  }),
+                ]}
+              />
               {allFull && canOpenClass && (
                 <button
                   type="button"
-                  className={styles.classOpenBtn}
+                  className={styles.classAddBtn}
                   disabled={classBusy}
                   onClick={addExtraClass}
                 >
@@ -1382,8 +1426,23 @@ export function EnrollmentsTab({
                 </button>
               )}
             </div>
-          )}
-        </div>
+            <div className={styles.classPanel}>
+              {classFilter === null ? (
+                <div className={`${styles.classNote} ${styles.classNoteInfo}`}>
+                  {focusClasses.length} lớp · {focusClasses.filter((k) => k.class_opened_at).length} đã mở ·{" "}
+                  {focusClasses.reduce((n, k) => n + k.class_approved, 0)} học viên
+                  {focusLink.class_max != null && `, tối đa ${focusLink.class_max}/lớp`}. Chọn tab một lớp
+                  để mở lớp, đặt ngày học hoặc xóa lớp.
+                </div>
+              ) : (
+                focusClasses
+                  .filter((k) => k.class_no === classFilter)
+                  .map((k) => renderClassNote(focusLink, k))
+              )}
+              {focusLink.class_course_waiting > 0 && renderWaitingNote(focusLink, false)}
+            </div>
+          </>
+        )}
 
         <div className={tbl.tableWrap}>
           <table className={tbl.table}>

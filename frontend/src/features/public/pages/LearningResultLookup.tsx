@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { AlertSvg, SearchSvg } from '@/assets/icons';
 import PublicLayout from '../../../layouts/PublicLayout';
 import { ENROLLMENT_STATUS_CFG, type EnrollmentStatus } from '../../course/types/course.type';
@@ -12,7 +12,7 @@ import { Pagination } from '@/shared/components/Table/Pagination';
 import { DatePicker } from '@/shared/components';
 
 // Tra cứu kết quả học tập & chứng chỉ theo họ tên + CCCD + ngày sinh.
-// Tra cứu đơn đăng ký (mã đăng ký + CCCD) là trang riêng /tra-cuu-don-dang-ky.
+// Theo dõi đơn đăng ký (mã đăng ký + CCCD) là trang riêng /tra-cuu-don-dang-ky.
 export default function LearningResultLookup() {
 	const [params] = useSearchParams();
 	const [fullName, setFullName] = useState('');
@@ -52,8 +52,8 @@ export default function LearningResultLookup() {
 
 	return (
 		<PublicLayout
-			title='Tra cứu kết quả học tập & chứng chỉ'
-			subtitle='Nhập họ tên, số CCCD/CMND và ngày sinh đã dùng khi đăng ký để tra cứu tình trạng đăng ký, kết quả học tập và chứng chỉ.'
+			title='Tra cứu điểm và chứng chỉ'
+			subtitle='Nhập họ tên, số CCCD/CMND và ngày sinh đã dùng khi đăng ký để xem điểm, kết quả học tập và chứng chỉ của các khóa đã học.'
 		>
 			{error && (
 				<div
@@ -109,6 +109,9 @@ export default function LearningResultLookup() {
 			</form>
 			<p className={styles.searchHint}>
 				Nhập họ tên, số CCCD/CMND và ngày sinh (ngày/tháng/năm) trùng với thông tin đã khai khi đăng ký khóa học. Họ tên không phân biệt chữ hoa/thường.
+				<br />
+				Vừa nộp đơn và muốn biết đơn đang ở bước nào, nộp bổ sung hồ sơ? Dùng{' '}
+				<Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> (mã đăng ký + số CCCD).
 			</p>
 
 			{results && (

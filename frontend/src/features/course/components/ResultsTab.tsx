@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BadgeSvg, TrashSvg } from '@/assets/icons';
+import { BadgeSvg, HistorySvg, KeySvg, LockSvg, RefreshSvg, TrashSvg } from '@/assets/icons';
 import { Modal } from '@/shared/components/Modal';
-import { confirmDialog, DatePicker, ErrorState, promptDialog } from '@/shared/components';
+import { confirmDialog, DatePicker, ErrorState, promptDialog, RowAction, ToolButton } from '@/shared/components';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
@@ -116,10 +116,11 @@ export function ResultsTab({
 	const toolbar = (
 		<>
 			{!book.locked ? (
-				<button type='button'
-					className={styles.btnGhost}
+				<ToolButton
+					label='Khóa điểm'
+					hint='Khóa điểm cả khóa — sau khi khóa không ai sửa được, trừ người có quyền mở khóa'
+					icon={<LockSvg />}
 					disabled={busy || !book.rows.length}
-					title='Khóa điểm cả khóa — sau khi khóa không ai sửa được, trừ người có quyền mở khóa'
 					onClick={async () => {
 						const missing = book.rows.filter((r) => r.computed.result == null).length;
 						const msg = missing
@@ -128,13 +129,13 @@ export function ResultsTab({
 						const ok = await confirmDialog({ title: 'Khóa điểm cả khóa?', message: msg, confirmLabel: 'Khóa điểm' });
 						if (ok) void run(() => lockGrades(courseId), 'Đã khóa điểm');
 					}}
-				>
-					Khóa điểm
-				</button>
+				/>
 			) : (
 				has('grades:unlock') && (
-					<button type='button'
-						className={styles.btnGhost}
+					<ToolButton
+						label='Mở khóa điểm'
+						hint='Điểm đang khóa — mở để sửa (cần ghi lý do)'
+						icon={<KeySvg />}
 						disabled={busy}
 						onClick={async () => {
 							const reason = await promptDialog({
@@ -145,10 +146,23 @@ export function ResultsTab({
 							});
 							if (reason !== null) void run(() => unlockGrades(courseId, reason), 'Đã mở khóa điểm');
 						}}
-					>
-						Mở khóa điểm
-					</button>
+					/>
 				)
+			)}
+			{book.locked && has('courses:approve') && (
+				<ToolButton
+					label='Ghi lại CME'
+					hint='Tự cộng tín chỉ CME: học viên nội viện đã có giấy chứng nhận + giảng viên theo số tiết (Cài đặt hệ thống → Đào tạo)'
+					icon={<RefreshSvg />}
+					disabled={busy}
+					onClick={() => {
+						setBusy(true);
+						syncCourseCme(courseId)
+							.then((r) => showToast('success', cmeSyncMessage(r)))
+							.catch((err) => showToast('error', err instanceof Error ? err.message : 'Ghi CME thất bại'))
+							.finally(() => setBusy(false));
+					}}
+				/>
 			)}
 			{book.locked && has('courses:approve') && toIssue > 0 && (
 				<>
@@ -180,22 +194,6 @@ export function ResultsTab({
 					</button>
 				</>
 			)}
-			{book.locked && has('courses:approve') && (
-				<button type='button'
-					className={styles.btnGhost}
-					disabled={busy}
-					title='Tự cộng tín chỉ CME: học viên nội viện đã có giấy chứng nhận + giảng viên theo số tiết (Cài đặt hệ thống → Đào tạo)'
-					onClick={() => {
-						setBusy(true);
-						syncCourseCme(courseId)
-							.then((r) => showToast('success', cmeSyncMessage(r)))
-							.catch((err) => showToast('error', err instanceof Error ? err.message : 'Ghi CME thất bại'))
-							.finally(() => setBusy(false));
-					}}
-				>
-					Ghi lại CME
-				</button>
-			)}
 		</>
 	);
 
@@ -209,11 +207,12 @@ export function ResultsTab({
 					row[`${p}_attempt`] < 1 + book.rules.maxRetakes,
 			)
 			.map((p) => (
-				<button type='button'
+				<RowAction
 					key={p}
-					className={styles.btnSmall}
+					title={`Thi lại ${PART_LABEL[p]}`}
+					aria-label={`Mở lượt thi lại phần ${PART_LABEL[p]} cho ${row.trainee_name} (điểm cũ lưu ở lịch sử)`}
+					tone='warn'
 					disabled={busy}
-					title={`Mở lượt thi lại phần ${PART_LABEL[p]} (điểm cũ lưu ở lịch sử)`}
 					onClick={async () => {
 						const ok = await confirmDialog({
 							title: 'Mở lượt thi lại?',
@@ -223,18 +222,19 @@ export function ResultsTab({
 						if (ok) void run(() => retakeGrade(row.enrollment_id, p), 'Đã mở lượt thi lại');
 					}}
 				>
-					Thi lại {PART_LABEL[p]}
-				</button>
+					<RefreshSvg />
+				</RowAction>
 			));
 		return (
 			<>
 				{retakeBtns}
-				<button type='button'
-					className={styles.btnSmall}
+				<RowAction
+					title='Lịch sử điểm'
+					aria-label={`Lịch sử điểm của ${row.trainee_name}`}
 					onClick={() => setHistoryOf(row)}
 				>
-					Lịch sử
-				</button>
+					<HistorySvg />
+				</RowAction>
 				{cert && (
 					<>
 						<span

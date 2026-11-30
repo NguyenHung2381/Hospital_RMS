@@ -219,8 +219,8 @@ export const adminRoutes: RouteObject[] = [
 		element: admin('Tổng quan hội nghị & tín chỉ CME', <SeminarDashboard />),
 	},
 	{ path: '/admin/profile', element: admin('Hồ sơ cá nhân', <UserProfile />) },
-	{ path: '/admin/ky-tai-lieu', element: admin('Ký tài liệu', <SignDocument />) },
-	{ path: '/admin/trinh-ky', element: admin('Trình ký văn bản', <SignRequests />) },
+	{ path: '/admin/ky-tai-lieu', element: admin('Ký trực tiếp file PDF', <SignDocument />) },
+	{ path: '/admin/trinh-ky', element: admin('Hồ sơ trình ký', <SignRequests />) },
 	{ path: '/admin/trinh-ky/tao-moi', element: admin('Tạo hồ sơ trình ký', <SignRequestCreate />) },
 	{ path: '/admin/trinh-ky/:id', element: admin('Hồ sơ trình ký', <SignRequestDetail />) },
 	{
@@ -303,7 +303,7 @@ export const adminRoutes: RouteObject[] = [
 		path: '/admin/ky-so',
 		element: (
 			<RequirePermission perm='signing:manage'>
-				{admin('Ký số', <SigningAdmin />)}
+				{admin('Quản trị ký số', <SigningAdmin />)}
 			</RequirePermission>
 		),
 	},
@@ -455,7 +455,7 @@ export const adminRoutes: RouteObject[] = [
 		path: '/admin/staff-licenses',
 		element: (
 			<RequirePermission perm='staff_licenses:read'>
-				{admin('Chứng chỉ hành nghề', <StaffLicenses />)}
+				{admin('Hồ sơ hành nghề cán bộ', <StaffLicenses />)}
 			</RequirePermission>
 		),
 	},
@@ -609,8 +609,8 @@ export const userRoutes: RouteObject[] = [
 		element: user('Đánh giá tiến độ đề tài', <UserCouncilProgress />),
 	},
 	{ path: '/user/profile', element: user('Hồ sơ cá nhân', <UserProfile />) },
-	{ path: '/user/ky-tai-lieu', element: user('Ký tài liệu', <SignDocument />) },
-	{ path: '/user/trinh-ky', element: user('Trình ký văn bản', <SignRequests />) },
+	{ path: '/user/ky-tai-lieu', element: user('Ký trực tiếp file PDF', <SignDocument />) },
+	{ path: '/user/trinh-ky', element: user('Hồ sơ trình ký', <SignRequests />) },
 	{ path: '/user/trinh-ky/tao-moi', element: user('Tạo hồ sơ trình ký', <SignRequestCreate />) },
 	{ path: '/user/trinh-ky/:id', element: user('Hồ sơ trình ký', <SignRequestDetail />) },
 	{
@@ -635,7 +635,7 @@ export const userRoutes: RouteObject[] = [
 	},
 	{
 		path: '/user/diem-danh',
-		element: user('Điểm danh QR', <AttendanceCheckIn />),
+		element: user('Quét QR buổi học/hội thảo', <AttendanceCheckIn />),
 	},
 	{
 		path: '/user/khoa-hoc',
@@ -689,12 +689,12 @@ export const traineeRoutes: RouteObject[] = [
 	{ path: '/hoc-vien', element: user('Tổng quan học viên', <TraineeHome />) },
 	{ path: '/hoc-vien/khoa-hoc', element: user('Khóa học của tôi', <TraineeCourses />) },
 	{ path: '/hoc-vien/khoa-hoc/:id', element: user('Chi tiết khóa học', <UserMyCourseDetail />) },
-	{ path: '/hoc-vien/lich-hoc', element: user('Lịch học & điểm danh', <TraineeSchedule />) },
+	{ path: '/hoc-vien/lich-hoc', element: user('Lịch học & điểm danh buổi học', <TraineeSchedule />) },
 	{ path: '/hoc-vien/ket-qua', element: user('Kết quả & chứng chỉ', <TraineeResults />) },
 	{ path: '/hoc-vien/hoc-phi', element: user('Học phí', <TraineeTuition />) },
 	{ path: '/hoc-vien/giay-to', element: user('Giấy tờ hồ sơ', <TraineeDocuments />) },
-	{ path: '/hoc-vien/diem-danh', element: user('Điểm danh QR', <AttendanceCheckIn />) },
-	{ path: '/hoc-vien/diem-danh-ca', element: user('Điểm danh & xin phép', <UserMyAttendance />) },
+	{ path: '/hoc-vien/diem-danh', element: user('Quét QR buổi học/hội thảo', <AttendanceCheckIn />) },
+	{ path: '/hoc-vien/diem-danh-ca', element: user('Điểm danh ca & xin phép', <UserMyAttendance />) },
 	{ path: '/hoc-vien/khao-sat', element: user('Khảo sát', <UserSurveys />) },
 	{ path: '/hoc-vien/khao-sat/:id', element: user('Trả lời khảo sát', <UserSurveys />) },
 	{ path: '/hoc-vien/thong-bao', element: user('Thông báo', <UserNotifications />) },

@@ -432,12 +432,16 @@ async function listPendingEnrollments(actor) {
 	const assigned = scopeOf(actor, 'courses') === 'assigned';
 	if (assigned) request.input('actor_id', sql.VarChar(20), actor.id);
 	const result = await request.query(`
-		SELECT e.id, c.id AS course_id, c.name AS course_name, t.full_name AS trainee_name
+		SELECT e.id, c.id AS course_id, c.name AS course_name, t.full_name AS trainee_name,
+		       e.program_id, tp.code AS program_code, tp.name AS program_name, e.registered_at,
+		       tt.name AS training_type_name
 		FROM course_enrollments e
 		JOIN courses c ON c.id = e.course_id
 		JOIN trainees t ON t.id = e.trainee_id
+		LEFT JOIN training_programs tp ON tp.id = e.program_id
+		LEFT JOIN training_types tt ON tt.id = c.training_type_id
 		WHERE e.status = 'pending' ${assigned ? 'AND ' + ASSIGNED_EXISTS_SQL : ''}
-		ORDER BY c.name, t.full_name, e.id
+		ORDER BY e.registered_at, c.name, t.full_name, e.id
 	`);
 	return result.recordset;
 }

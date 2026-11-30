@@ -83,6 +83,12 @@ export function RequiredAbsenteesCard({
 					<span className={styles.tableCount}>{rows.length} người</span>
 				</div>
 				<div className={styles.tableControls}>
+					<ExcelActions
+						fileName='chua-tham-du-tap-huan'
+						itemLabel='người chưa tham dự'
+						columns={EXCEL_COLS}
+						getRows={() => rows}
+					/>
 					{canAdd && notListed > 0 && (
 						<button
 							type='button'
@@ -94,12 +100,6 @@ export function RequiredAbsenteesCard({
 							{adding ? 'Đang thêm…' : `Thêm ${notListed} người chưa có trong danh sách`}
 						</button>
 					)}
-					<ExcelActions
-						fileName='chua-tham-du-tap-huan'
-						itemLabel='người chưa tham dự'
-						columns={EXCEL_COLS}
-						getRows={() => rows}
-					/>
 				</div>
 			</div>
 			{loading ? (

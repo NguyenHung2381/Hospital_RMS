@@ -1,5 +1,5 @@
 import { CheckSvg, TrashSvg, XSvg } from '@/assets/icons';
-import React, { useId, useRef, useState } from 'react';
+import React, { createContext, useContext, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DIALOG_LAYER_SELECTOR, useFocusTrap } from '../../hooks/useFocusTrap';
 import { cx } from '../../utils/cx';
@@ -9,6 +9,9 @@ import styles from './Modal.module.css';
 const MODAL_LAYER_SELECTOR = `${DIALOG_LAYER_SELECTOR}, .${styles.modalBackdrop}`;
 
 type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
+
+/** Modal cấp cho footer: chạy `close` sau khi đã hỏi bỏ thay đổi (nếu form `dirty`). */
+const ModalCloseGuard = createContext<((close: () => void) => void) | null>(null);
 
 interface ModalProps {
 	open: boolean;
@@ -24,8 +27,8 @@ interface ModalProps {
 	footer?: React.ReactNode;
 	size?: ModalSize;
 	closeOnBackdrop?: boolean;
-	/** Form đang có thay đổi chưa lưu: Esc / bấm nền / nút X hỏi lại trước khi đóng
-	 *  thay vì đóng ngay (nút "Hủy" ở footer vẫn đóng thẳng — đó là chủ ý rõ ràng). */
+	/** Form đang có thay đổi chưa lưu: Esc / bấm nền / nút X / nút "Hủy" ở footer
+	 *  (`ModalActions`, `ModalCancelButton`) đều hỏi lại trước khi đóng thay vì đóng ngay. */
 	dirty?: boolean;
 	/** Lớp thêm cho khung hộp thoại (vd giữ max-width riêng của feature). */
 	className?: string;
@@ -53,12 +56,15 @@ export function Modal({
 }: ModalProps) {
 	const dialogRef = useRef<HTMLDivElement>(null);
 	const titleId = useId();
-	const [confirmDiscard, setConfirmDiscard] = useState(false);
+	// Hành động đóng đang chờ người dùng xác nhận bỏ thay đổi (null = không hỏi gì).
+	const [pendingClose, setPendingClose] = useState<(() => void) | null>(null);
+	const confirmDiscard = pendingClose !== null;
 
-	// Đóng "mềm" (Esc, bấm nền, nút X): còn thay đổi chưa lưu thì hỏi lại trước.
-	const requestClose = () => {
-		if (dirty) setConfirmDiscard(true);
-		else onClose();
+	// Mọi lối đóng (Esc, bấm nền, nút X, nút Hủy ở footer): còn thay đổi chưa lưu
+	// thì hỏi lại trước. Nút Hủy truyền onCancel riêng của nó để giữ đúng việc nó làm.
+	const requestClose = (close: () => void = onClose) => {
+		if (dirty) setPendingClose(() => close);
+		else close();
 	};
 
 	// Focus: đưa vào hộp thoại khi mở (chính khung dialog — trình đọc màn hình đọc
@@ -67,7 +73,7 @@ export function Modal({
 	// modal tự viết trong feature `composes: modalBackdrop`): chỉ lớp trên cùng xử lý phím.
 	useFocusTrap(dialogRef, {
 		active: open,
-		onEscape: requestClose,
+		onEscape: () => requestClose(),
 		layerSelector: MODAL_LAYER_SELECTOR,
 	});
 
@@ -110,7 +116,7 @@ export function Modal({
 						</div>
 						<button
 							className={styles.modalClose}
-							onClick={requestClose}
+							onClick={() => requestClose()}
 							type='button'
 							aria-label='Đóng'
 						>
@@ -130,7 +136,7 @@ export function Modal({
 							<button
 								type='button'
 								className={styles.btnCancel}
-								onClick={() => setConfirmDiscard(false)}
+								onClick={() => setPendingClose(null)}
 								autoFocus
 							>
 								Tiếp tục sửa
@@ -139,8 +145,8 @@ export function Modal({
 								type='button'
 								className={styles.btnDanger}
 								onClick={() => {
-									setConfirmDiscard(false);
-									onClose();
+									setPendingClose(null);
+									pendingClose?.();
 								}}
 							>
 								Bỏ thay đổi
@@ -148,11 +154,33 @@ export function Modal({
 						</div>
 					</div>
 				) : (
-					footer && <div className={`${styles.modalFooter} ${styles.footerEnd}`}>{footer}</div>
+					footer && (
+						<div className={`${styles.modalFooter} ${styles.footerEnd}`}>
+							<ModalCloseGuard.Provider value={requestClose}>{footer}</ModalCloseGuard.Provider>
+						</div>
+					)
 				)}
 			</div>
 		</div>,
 		document.body,
+	);
+}
+
+/** Nút "Hủy" ở footer Modal: form `dirty` thì hỏi bỏ thay đổi trước khi gọi `onClick`,
+ *  giống nút X / Esc. Dùng ngoài Modal thì gọi `onClick` thẳng. */
+export function ModalCancelButton({
+	onClick,
+	className = styles.btnCancel,
+	...rest
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & { onClick: () => void }) {
+	const guard = useContext(ModalCloseGuard);
+	return (
+		<button
+			type='button'
+			className={className}
+			onClick={() => (guard ? guard(onClick) : onClick())}
+			{...rest}
+		/>
 	);
 }
 
@@ -177,14 +205,12 @@ export function ModalActions({
 }) {
 	return (
 		<>
-			<button
-				type='button'
-				className={styles.btnCancel}
+			<ModalCancelButton
 				onClick={onCancel}
 				disabled={loading}
 			>
 				{cancelLabel}
-			</button>
+			</ModalCancelButton>
 			<button
 				type='button'
 				className={styles.btnConfirm}

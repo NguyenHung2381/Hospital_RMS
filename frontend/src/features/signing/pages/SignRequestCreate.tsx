@@ -182,7 +182,7 @@ export default function SignRequestCreate() {
 		<Layout
 			pageTitle='Tạo hồ sơ trình ký'
 			pageSubtitle='Văn bản PDF sẽ được gửi lần lượt cho từng bước người ký'
-			breadcrumbs={isAdmin ? undefined : [{ label: 'Trình ký văn bản', to: baseUrl }, { label: 'Tạo hồ sơ' }]}
+			breadcrumbs={isAdmin ? undefined : [{ label: 'Hồ sơ trình ký', to: baseUrl }, { label: 'Tạo hồ sơ' }]}
 		>
 			<div className={styles.layout}>
 				{/* ── 1. Thông tin ── */}

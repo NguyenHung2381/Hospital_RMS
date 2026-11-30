@@ -230,7 +230,7 @@ export default function SignRequestDetail() {
 			pageTitle={d.title}
 			pageSubtitle={`Gửi bởi ${d.creator_name} · ${formatStamp(d.created_at)}`}
 			// Cổng quản trị tự thêm tên mục menu vào breadcrumb; cổng người dùng cần đường về danh sách
-			breadcrumbs={isAdmin ? undefined : [{ label: 'Trình ký văn bản', to: baseUrl }, { label: d.title }]}
+			breadcrumbs={isAdmin ? undefined : [{ label: 'Hồ sơ trình ký', to: baseUrl }, { label: d.title }]}
 		>
 			<div className={styles.workspace}>
 				<div className={styles.main}>

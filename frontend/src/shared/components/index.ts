@@ -12,7 +12,7 @@ export type { TabItem, TabsProps } from './Tabs';
 export { Card } from './Card';
 
 export { Button } from './Button';
-export { Modal, ModalActions, ConfirmDeleteModal } from './Modal';
+export { Modal, ModalActions, ModalCancelButton, ConfirmDeleteModal } from './Modal';
 export { Drawer, DrawerSection, DrawerFields } from './Drawer';
 export {
 	ConfirmDialog,
@@ -58,6 +58,8 @@ export {
 } from './Table/RowSelect';
 export type { RowSelectionLike } from './Table/RowSelect';
 export { SearchInput, SelectionCount, RowAction, RowActions } from './Table/TableToolbar';
+export { ToolButton, TableTools, ToolMenu } from './Table/TableTools';
+export type { ToolItem, ToolButtonProps } from './Table/TableTools';
 
 export {
 	Skeleton,

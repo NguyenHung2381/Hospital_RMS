@@ -281,7 +281,7 @@ export const SECTIONS: Section[] = [
 					[
 						['TOPIC_RESULT', 'Kết quả duyệt đề tài', 'Phê duyệt / từ chối / yêu cầu bổ sung — gửi chủ nhiệm và thành viên.', true],
 						['TOPIC_SUBMITTED', 'Có đề tài mới cần duyệt', 'Gửi người có quyền duyệt khi đề tài được nộp.', false],
-						['SIGN_REQUEST', 'Trình ký văn bản', 'Báo người ký khi tới lượt; báo người gửi khi bị từ chối hoặc đã ký xong.', true],
+						['SIGN_REQUEST', 'Hồ sơ trình ký', 'Báo người ký khi tới lượt; báo người gửi khi bị từ chối hoặc đã ký xong.', true],
 						['ACCOUNT_GRANTED', 'Cấp tài khoản thành viên đề tài', 'Báo thành viên mới, khoa và chủ nhiệm (không kèm mật khẩu).', false],
 						['DEADLINE_REMINDER', 'Nhắc hạn nộp đợt NCKH', 'Trước hạn và khi quá hạn các mốc của đợt.', true],
 						['COURSE_ENROLLMENT', 'Đăng ký khóa học', 'Gửi học viên: xác nhận nhận đơn, báo sửa bản khai, kết quả duyệt. Mã OTP xác minh email luôn gửi.', true],
@@ -326,11 +326,11 @@ export const SECTIONS: Section[] = [
 	{
 		id: 'menus',
 		cat: 'Phân hệ & giao diện',
-		title: 'Menu hiển thị',
-		sub: 'Bật/tắt từng mục menu',
+		title: 'Ẩn/hiện chức năng',
+		sub: 'Tắt từng mục menu và trang của nó',
 		icon: MenuSvg,
 		subtabs: true,
-		note: 'Mục tắt sẽ biến mất khỏi menu và vào thẳng URL thì báo "đã tắt". Đây chỉ là ẩn giao diện — quyền dữ liệu vẫn theo Vai trò & quyền.',
+		note: 'Tắt một mục: mục biến mất khỏi menu VÀ trang của mục đó (kể cả trang con, kể cả mở bằng đường dẫn trực tiếp hay link cũ) hiện thông báo "Chức năng này đang bị ẩn". Không đổi quyền: vai trò vẫn theo Vai trò & quyền, API không bị chặn — muốn chặn cả dữ liệu thì tắt ở Phân hệ chức năng.',
 		groups: (
 			[
 				['MENU_HIDDEN_ADMIN', 'Trang quản trị', 'Sidebar /admin.', ADMIN_MENU],
@@ -827,7 +827,7 @@ export const SECTIONS: Section[] = [
 			{
 				title: 'Đăng ký khóa ĐTLT từ cổng công khai',
 				desc: 'Form /dang-ky-khoa-hoc. Phòng Đào tạo cũng bật/tắt được 2 công tắc này ở hộp "Link đăng ký" của trang Đào tạo liên tục.',
-				more: 'Người đăng ký ký xác nhận điện tử, tự sửa bản khai khi đơn còn chờ duyệt (trang Tra cứu đơn đăng ký), hồ sơ đính kèm được tự kiểm tra loại file.',
+				more: 'Người đăng ký ký xác nhận điện tử, tự sửa bản khai khi đơn còn chờ duyệt (trang Theo dõi đơn đăng ký), hồ sơ đính kèm được tự kiểm tra loại file.',
 				layout: 'tiles',
 				tool: 'doc-check',
 				fields: [

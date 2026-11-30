@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarSvg, CheckSvg, EyeSvg, PlusSvg, UploadSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
@@ -210,15 +211,13 @@ export default function PracticeRecords() {
 	const headerActions = (
 		<div className={local.headerActions}>
 			{canEdit && (
-				<Button
-					variant='secondary'
+				<ToolButton
+					label='Nhập sổ Excel'
+					hint={importCourseId ? 'Nhập sổ thực hành (Excel mẫu 3) vào đợt đang chọn' : 'Chọn đợt ở bộ lọc trước khi nhập sổ'}
 					icon={<UploadSvg />}
 					disabled={!importCourseId}
 					onClick={() => setImporting(true)}
-					title={importCourseId ? 'Nhập sổ thực hành (Excel mẫu 3) vào đợt đang chọn' : 'Chọn đợt ở bộ lọc trước khi nhập sổ'}
-				>
-					Nhập sổ Excel
-				</Button>
+				/>
 			)}
 			{canCreate && (
 				<Button

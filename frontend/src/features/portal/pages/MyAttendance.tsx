@@ -213,7 +213,7 @@ export default function MyAttendance() {
 	const hasLeaveCourse = (data?.leave_courses?.length ?? 0) > 0;
 
 	return (
-		<UserLayout pageTitle='Điểm danh & xin phép' pageSubtitle='Điểm danh theo ca trong thời gian khóa học (cần mạng bệnh viện và ở trong khuôn viên); có việc đột xuất thì gửi đơn xin nghỉ / đi muộn'>
+		<UserLayout pageTitle='Điểm danh ca & xin phép' pageSubtitle='Điểm danh theo ca trong thời gian khóa học (cần mạng bệnh viện và ở trong khuôn viên); có việc đột xuất thì gửi đơn xin nghỉ / đi muộn'>
 			{loadError && <EmptyState title='Không thể tải dữ liệu' desc={loadError} />}
 			{!data && !loadError && <InlineLoading />}
 

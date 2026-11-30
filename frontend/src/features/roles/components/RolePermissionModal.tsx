@@ -20,7 +20,7 @@ import type {
 	Role,
 	RoleGrant,
 } from '../types/role.type';
-import { InlineLoading, Modal } from '@/shared/components';
+import { InlineLoading, Modal, ModalCancelButton } from '@/shared/components';
 import styles from '../pages/Roles.module.css';
 
 const RESOURCE_ICON: Record<string, React.ReactNode> = {
@@ -326,14 +326,24 @@ export function RolePermissionModal({
 							{changes.count ? `${changes.count} thay đổi chưa lưu` : 'Chưa có thay đổi'}
 						</span>
 					)}
-					<button
-						type='button'
-						className={styles.btnCancel}
-						onClick={confirming ? () => setConfirming(false) : onClose}
-						disabled={saving}
-					>
-						{confirming ? 'Quay lại' : 'Hủy'}
-					</button>
+					{confirming ? (
+						<button
+							type='button'
+							className={styles.btnCancel}
+							onClick={() => setConfirming(false)}
+							disabled={saving}
+						>
+							Quay lại
+						</button>
+					) : (
+						<ModalCancelButton
+							className={styles.btnCancel}
+							onClick={onClose}
+							disabled={saving}
+						>
+							Hủy
+						</ModalCancelButton>
+					)}
 					<button
 						type='button'
 						className={styles.btnSave}

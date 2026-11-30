@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { avatarColor, getInitials } from '@/shared/utils';
 import { SearchInput, SelectionCount, RowActions } from '@/shared/components/Table/TableToolbar';
 import { PlusSvg, UserCheckSvg } from '@/assets/icons';
@@ -55,12 +56,12 @@ export default function Lecturers() {
 				}
 				onImported={d.refreshData}
 			/>
-			<button type='button'
-				className={styles.btnAddHeader}
+			<ToolButton
+				label='Thêm từ nhân sự có CCHN'
+				hint='Chọn nhân viên nội viện đã có chứng chỉ hành nghề làm giảng viên'
+				icon={<UserCheckSvg />}
 				onClick={() => setFromStaffOpen(true)}
-			>
-				<UserCheckSvg /> Thêm từ nhân sự có CCHN
-			</button>
+			/>
 			<button type='button'
 				className={styles.btnAddHeader}
 				onClick={() => d.setModal('add')}

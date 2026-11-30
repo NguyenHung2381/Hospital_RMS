@@ -121,7 +121,7 @@ export const publicRoutes: RouteObject[] = [
 	{
 		path: '/tra-cuu-ket-qua',
 		element: (
-			<LazyRoute title='Kết quả học tập, chứng chỉ'>
+			<LazyRoute title='Tra cứu điểm và chứng chỉ'>
 				<LearningResultLookup />
 			</LazyRoute>
 		),
@@ -130,7 +130,7 @@ export const publicRoutes: RouteObject[] = [
 		// Trang riêng tra cứu đơn đăng ký (link trong thư xác nhận / màn đăng ký thành công)
 		path: '/tra-cuu-don-dang-ky',
 		element: (
-			<LazyRoute title='Tra cứu đơn đăng ký'>
+			<LazyRoute title='Theo dõi đơn đăng ký'>
 				<RegistrationLookupPage />
 			</LazyRoute>
 		),

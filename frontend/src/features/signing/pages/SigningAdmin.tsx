@@ -48,7 +48,7 @@ export default function SigningAdmin() {
 
 	return (
 		<AdminLayout
-			pageTitle='Ký số'
+			pageTitle='Quản trị ký số'
 			pageSubtitle='Ký số từ xa qua VIN-HSM — giấy chứng nhận CME, văn bản đào tạo, phiếu phê duyệt đề tài'
 			breadcrumbs={[{ label: 'Quản trị hệ thống' }]}
 			headerActions={

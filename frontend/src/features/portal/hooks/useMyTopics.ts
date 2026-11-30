@@ -1,6 +1,7 @@
 import { notify } from '../../../shared/utils/feedback';
 import { hasPermission, isSuperuser as isSuperuserUser } from '../../../shared/utils/permissions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { getStoredUser, type StoredUser } from '../../../shared/utils/storage';
 import {
@@ -35,6 +36,7 @@ import { useFormConfig } from '@/shared/formConfig/useFormConfig';
 import {
 	type CategoryTab,
 	type FilterTab,
+	TABS,
 	canSeeDeptTopics,
 } from '../utils/myTopicsHelpers';
 
@@ -67,7 +69,12 @@ export function useMyTopics() {
 	// Mặc định 'Đề tài tôi tham gia': người vừa đăng ký phải thấy ngay đề tài của mình,
 	// không phải danh sách khoa (có thể đang rỗng).
 	const [category, setCategory] = useState<CategoryTab>('mine');
-	const [_activeTab, setActiveTab] = useState<FilterTab | null>(null);
+	// Thẻ số liệu ở trang chủ mở sẵn đúng tab (?tab=submitted…); không có thì tự chọn tab đầu còn đề tài.
+	const [searchParams] = useSearchParams();
+	const [_activeTab, setActiveTab] = useState<FilterTab | null>(() => {
+		const t = searchParams.get('tab');
+		return TABS.some((x) => x.key === t) ? (t as FilterTab) : null;
+	});
 	const [userSelectedId, setSelectedId] = useState<string | null>(null);
 	const [detailLoading, setDetailLoading] = useState(false);
 	const [detailTopic, setDetailTopic] = useState<TopicApprovalDetail | null>(

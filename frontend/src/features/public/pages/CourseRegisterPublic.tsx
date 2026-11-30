@@ -554,10 +554,7 @@ export default function CourseRegisterPublic() {
 
 	if (done) {
 		return (
-			<PublicLayout
-				bare
-				title='Đăng ký khóa học đào tạo'
-			>
+			<PublicLayout title='Đăng ký khóa học'>
 				<RegisterSuccess
 					done={done}
 					onRestart={restart}
@@ -601,8 +598,7 @@ export default function CourseRegisterPublic() {
 
 	return (
 		<PublicLayout
-			bare
-			title='Đăng ký khóa học đào tạo'
+			title='Đăng ký khóa học'
 			subtitle='Điền các mục trên cùng một trang rồi bấm "Gửi đăng ký". Thông tin bạn nhập được giữ lại nếu lỡ tải lại trang.'
 		>
 			<div className={s.layout}>

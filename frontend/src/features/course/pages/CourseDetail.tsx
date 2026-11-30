@@ -200,16 +200,37 @@ export default function CourseDetail() {
 		ctcv: '/admin/ctcv',
 		dtlt: '/admin/dtlt',
 	}[menuKey];
-	// Đổi tab giữ chương trình đang chọn / đang lọc (?program=).
-	const goStep = (key: Step) => {
-		const program = params.get('program');
-		setParams({ tab: key, ...(program ? { program } : {}) }, { replace: true });
-	};
-	// Vào / đổi chương trình: giữ tab đang mở (nếu có). Lưu lịch sử để nút Back của trình duyệt quay về danh sách.
-	const openProgram = (programId: string) => setParams({ program: programId, ...(tabParam ? { tab: tabParam } : {}) });
+	// Đổi tab chỉ thay ?tab=: giữ chương trình đang chọn (?program=) và bộ lọc của
+	// từng tab (vd ?list=pending của Học viên) để quay lại tab cũ vẫn đúng nhóm đang xem.
+	const goStep = (key: Step) =>
+		setParams(
+			(p) => {
+				p.set('tab', key);
+				return p;
+			},
+			{ replace: true },
+		);
+	// Vào / đổi chương trình: giữ tab và bộ lọc đang mở. Lưu lịch sử để nút Back của trình duyệt quay về danh sách.
+	const openProgram = (programId: string) =>
+		setParams((p) => {
+			p.set('program', programId);
+			return p;
+		});
 	const openWholeCourse = (program?: string) =>
-		setParams({ tab: program ? 'enrollments' : (tabParam ?? 'enrollments'), ...(program ? { program } : {}) });
-	const backToPrograms = () => setParams({});
+		setParams((p) => {
+			if (program) p.set('program', program);
+			else p.delete('program');
+			p.set('tab', program ? 'enrollments' : (tabParam ?? 'enrollments'));
+			return p;
+		});
+	// Về danh sách chương trình (cần bỏ ?tab=); vẫn giữ nhóm học viên đang xem.
+	const backToPrograms = () =>
+		setParams((p) => {
+			const next = new URLSearchParams();
+			const list = p.get('list');
+			if (list) next.set('list', list);
+			return next;
+		});
 	const stepLabel = (s: { key: Step; label: string }) =>
 		s.key === 'enrollments' && practice ? 'Học viên & hồ sơ thực hành' : s.label;
 	const selectedClass = selected ? programClassStatus(selected) : null;

@@ -1,4 +1,5 @@
 import { Modal } from '@/shared/components';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
 import { showToast } from '@/shared/utils/feedback';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -177,13 +178,12 @@ export default function CmeCreditCatalog() {
 			headerActions={
 				canCreate && (
 					<div className={styles.headerActions}>
-						<button
-							type='button'
-							className={styles.btnOutline}
+						<ToolButton
+							label='Thêm nhóm hoạt động'
+							hint='Nhóm để gom các loại hình CME'
+							icon={<LayersSvg />}
 							onClick={() => setEditingGroup('new')}
-						>
-							<LayersSvg /> Thêm nhóm
-						</button>
+						/>
 						<button
 							type='button'
 							className={base.btnAddHeader}

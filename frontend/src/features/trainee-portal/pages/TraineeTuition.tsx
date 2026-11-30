@@ -62,7 +62,24 @@ export default function TraineeTuition() {
 					desc='Bệnh viện hiện không thu học phí qua hệ thống. Liên hệ phòng Đào tạo nếu cần thông tin về khoản đã nộp.'
 				/>
 			)}
-			{tuitionOn && error && <EmptyState title='Không tải được học phí' desc={error} />}
+			{tuitionOn && error && (
+				<EmptyState
+					title='Không tải được học phí'
+					desc={error}
+					action={
+						<Button
+							variant='secondary'
+							onClick={() => {
+								// Xóa lỗi để hiện lại vòng tải trong lúc thử lại
+								setError('');
+								load();
+							}}
+						>
+							Thử lại
+						</Button>
+					}
+				/>
+			)}
 			{tuitionOn && !data && !error && <InlineLoading />}
 			{data && data.items.length === 0 && (
 				<EmptyState

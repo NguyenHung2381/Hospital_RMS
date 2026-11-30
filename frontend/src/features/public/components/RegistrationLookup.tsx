@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertSvg, CheckCircleSvg, EditSvg, SearchSvg, UploadSvg } from '@/assets/icons';
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
 import { ENROLLMENT_STATUS_CFG, type EnrollmentStatus } from '../../course/types/course.type';
@@ -210,6 +211,8 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 			<p className={styles.searchHint}>
 				Mã đăng ký có ở màn hình sau khi gửi đăng ký, trên đơn đăng ký và trong thư xác nhận. Thông tin được gửi kín,
 				không hiện trên đường dẫn.
+				<br />
+				Đã học xong và cần xem điểm, tải chứng chỉ? Dùng <Link to='/tra-cuu-ket-qua'>Tra cứu điểm và chứng chỉ</Link>.
 			</p>
 
 			{status && (

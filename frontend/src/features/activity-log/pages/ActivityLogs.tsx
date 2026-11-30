@@ -1,7 +1,7 @@
 import { DownloadSvg, ListSvg, RefreshSvg } from '@/assets/icons';
 import { useState } from 'react';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { ErrorState, InlineLoading, Pagination } from '../../../shared/components';
+import { ErrorState, InlineLoading, Pagination, ToolButton } from '../../../shared/components';
 import type { ActivityLog, ActivitySession } from '../api/activityLogApi';
 import { ActivityDetailModal } from '../components/ActivityDetailModal';
 import { SessionsPanel } from '../components/SessionsPanel';
@@ -170,24 +170,18 @@ export default function ActivityLogs() {
 					</div>
 					<div className={styles.tableControls}>
 						{tab === 'logs' && rows.length > 0 && (
-							<button
-								type='button'
-								className={styles.btnGhost}
+							<ToolButton
+								label='Xuất CSV'
+								hint='Xuất các dòng của trang hiện tại ra file CSV (mở bằng Excel)'
+								icon={<DownloadSvg />}
 								onClick={() => exportCsv(rows)}
-								title='Xuất các dòng của trang hiện tại ra file CSV (mở bằng Excel)'
-							>
-								<DownloadSvg style={{ width: 13, height: 13 }} /> Xuất CSV
-							</button>
+							/>
 						)}
-						<button
-							type='button'
-							className={styles.btnRefresh}
+						<ToolButton
+							label='Làm mới'
+							icon={<RefreshSvg />}
 							onClick={refresh}
-							title='Làm mới'
-							aria-label='Làm mới nhật ký'
-						>
-							<RefreshSvg style={{ width: 14, height: 14 }} />
-						</button>
+						/>
 					</div>
 				</div>
 

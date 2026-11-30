@@ -1,4 +1,5 @@
 import { RowAction, RowActions, SelectionCount } from '@/shared/components/Table/TableToolbar';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { Badge } from '@/shared/components';
 import AdminLayout from '../../../layouts/AdminLayout';
 import {
@@ -46,13 +47,19 @@ export default function Roles() {
 	const headerActions = (
 		<div className={styles.headerBtns}>
 			{has('users:read') && (
-				<button type='button' className={styles.btnSecondaryHeader} onClick={() => r.setModal('userPermissions')}>
-					<UserCheckSvg /> Tra cứu quyền người dùng
-				</button>
+				<ToolButton
+					label='Tra cứu quyền người dùng'
+					hint='Xem quyền thực tế của một người dùng'
+					icon={<UserCheckSvg />}
+					onClick={() => r.setModal('userPermissions')}
+				/>
 			)}
-			<button type='button' className={styles.btnSecondaryHeader} onClick={() => r.setModal('compare')}>
-				<LayersSvg /> So sánh vai trò
-			</button>
+			<ToolButton
+				label='So sánh vai trò'
+				hint='Đặt các vai trò cạnh nhau để so quyền'
+				icon={<LayersSvg />}
+				onClick={() => r.setModal('compare')}
+			/>
 			<button
 				type='button'
 				className={styles.btnAddHeader}

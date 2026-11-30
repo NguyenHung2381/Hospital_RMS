@@ -14,7 +14,9 @@ import React, {
 	useRef,
 	useState,
 } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { apiClient } from '@/shared/api/axios';
 import Logo from '../../assets/logo.png';
 import { logout, type LoginUser } from '../../features/auth/api/authApi';
 import { DASHBOARD_TABS } from '../../features/dashboard/constants/dashboardTabs';
@@ -26,7 +28,7 @@ import { getTopics } from '../../features/topics/api/topicApi';
 import TwoFactorReminder from '../../shared/components/TwoFactorReminder';
 import { useHiddenMenus } from '../../shared/hooks/useMenuConfig';
 import { useMediaQuery } from '../../shared/hooks/useMediaQuery';
-import { useModules } from '../../shared/hooks/useModules';
+import { useModules, type ModuleKey } from '../../shared/hooks/useModules';
 import { usePermission } from '../../shared/hooks/usePermission';
 import { maxWidth } from '../../shared/utils/breakpoints';
 import { getInitials } from '../../shared/utils/helper';
@@ -56,7 +58,7 @@ const NAV_SCROLL_KEY = 'rms_sidebar_scroll';
 const NAV_GROUPS_KEY = 'rms_sidebar_closed_groups';
 
 // Badge nav nào là "việc đang chờ bạn" (magenta). Các badge khác chỉ là số đếm.
-const PENDING_BADGE_KEYS = new Set(['myTasks', 'notifications']);
+const PENDING_BADGE_KEYS = new Set(['myTasks', 'notifications', 'pendingEnrollments']);
 
 // ─── PROPS ────────────────────────────────
 export interface AdminLayoutProps {
@@ -105,22 +107,27 @@ export default function AdminLayout({
 				(tabsAreSwitches(it.key) || !hiddenMenus.has(it.key)),
 		),
 	})).filter((g) => g.items.length > 0);
-	const moduleOff = [
-		...NAV_GROUPS.flatMap((g) =>
-			g.items
-				.filter((it) => modules[moduleOf(g.section, it.key)] === false)
-				.flatMap((it) => [
-					KEY_TO_PATH[it.key],
-					...(SECTION_TABS[it.key] ?? []).map((t) => t.to),
-				]),
-		),
-		...DASHBOARD_TABS.filter(
-			(t) => t.module && modules[t.module] === false,
-		).map((t) => t.to),
-	].some(
-		(p) =>
+	// Phân hệ đã tắt mà trang đang đứng thuộc về (để báo đúng lý do), undefined = không.
+	const moduleOff = (
+		[
+			...NAV_GROUPS.flatMap((g) => {
+				const mod = (key: string) => moduleOf(g.section, key);
+				return g.items
+					.filter((it) => modules[mod(it.key)] === false)
+					.flatMap((it) =>
+						[KEY_TO_PATH[it.key], ...(SECTION_TABS[it.key] ?? []).map((t) => t.to)].map(
+							(p) => [p, mod(it.key)] as const,
+						),
+					);
+			}),
+			...DASHBOARD_TABS.filter(
+				(t) => t.module && modules[t.module] === false,
+			).map((t) => [t.to, t.module] as const),
+		] as (readonly [string | undefined, ModuleKey | undefined])[]
+	).find(
+		([p]) =>
 			p && (location.pathname === p || location.pathname.startsWith(`${p}/`)),
-	);
+	)?.[1];
 
 	// Tự detect activePage từ URL hiện tại
 	// Trang chi tiết (/admin/courses/:id, /admin/seminars/:id…) → mục của trang cha
@@ -133,7 +140,7 @@ export default function AdminLayout({
 	// Mục có tab mang key: chặn theo tab đang đứng.
 	const currentTab = switchTabOf(activePage, location.pathname);
 	const pageOff =
-		moduleOff ||
+		!!moduleOff ||
 		(tabsAreSwitches(activePage)
 			? !!currentTab?.key && hiddenMenus.has(currentTab.key)
 			: hiddenMenus.has(activePage));
@@ -158,6 +165,9 @@ export default function AdminLayout({
 
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
 	const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
+	// Kéo cửa sổ rộng quá mốc lg khi drawer đang mở: đóng luôn, để lớp phủ
+	// không còn che trang và lần sau thu hẹp lại không tự bật drawer.
+	if (!isMobile && mobileNavOpen) setMobileNavOpen(false);
 	// Drawer mobile thật sự đang hiện: màn hẹp và đang mở
 	const drawerActive = isMobile && mobileNavOpen;
 	const mobileTriggerRef = useRef<HTMLButtonElement>(null);
@@ -233,6 +243,19 @@ export default function AdminLayout({
 
 	useRealtimeUpdate('topic', fetchBadges);
 
+	// Đơn đăng ký khóa học chờ duyệt (mọi khóa) — chỉ là "việc chờ bạn" với người duyệt được.
+	// Dùng chung cache với trang Đăng ký chờ duyệt.
+	const canApproveEnrollments = has('courses:approve') && modules.training !== false;
+	const { data: pendingEnrollments, refetch: refetchPendingEnrollments } = useQuery({
+		queryKey: ['courses', 'pending-enrollments'],
+		queryFn: () => apiClient.get<unknown[]>('/courses/pending-enrollments'),
+		enabled: canApproveEnrollments,
+		staleTime: 30_000,
+	});
+	useRealtimeUpdate('course_enrollment', () => {
+		if (canApproveEnrollments) void refetchPendingEnrollments();
+	});
+
 	// ── Notification state ───────────────────
 	const [notifOpen, setNotifOpen] = useState(false);
 	const {
@@ -246,6 +269,7 @@ export default function AdminLayout({
 	const badges = {
 		...navBadges,
 		notifications: unreadCount > 0 ? unreadCount : undefined,
+		pendingEnrollments: pendingEnrollments?.length || undefined,
 	};
 
 	// ── User menu state ──────────────────────
@@ -299,7 +323,7 @@ export default function AdminLayout({
 		<div className={styles.adminWrapper}>
 			<SkipLink />
 			{/* Mobile Backdrop Overlay */}
-			{mobileNavOpen && (
+			{drawerActive && (
 				<div
 					className={styles.mobileBackdrop}
 					onClick={closeMobileNav}
@@ -627,7 +651,10 @@ export default function AdminLayout({
 
 					<TwoFactorReminder />
 					{pageOff ? (
-						<DisabledFeature homePath='/admin' />
+						<DisabledFeature
+							homePath='/admin'
+							reason={moduleOff ? { kind: 'module', module: moduleOff } : { kind: 'menu' }}
+						/>
 					) : (
 						children
 					)}

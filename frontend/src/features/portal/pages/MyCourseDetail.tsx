@@ -433,7 +433,7 @@ export default function MyCourseDetail() {
 												icon={<QrSvg />}
 												onClick={() => navigate(checkInPath)}
 											>
-												Điểm danh QR
+												Quét QR điểm danh
 											</Button>
 										</div>
 										<TraineeAttendanceTab courseId={data.id} />
