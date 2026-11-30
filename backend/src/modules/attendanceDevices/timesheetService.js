@@ -1,9 +1,16 @@
 // Bảng công từ lượt chấm vân tay: mỗi người (PIN) mỗi ngày một dòng — giờ vào (lượt đầu),
-// giờ ra (lượt cuối), số lượt, kèm điểm danh theo ca (vào / ra / muộn / sớm của từng ca). Xem trên trang Máy chấm công (tab Bảng công) và xuất Excel.
+// giờ ra (lượt cuối), số lượt, kèm điểm danh theo ca (vào / ra / muộn / sớm của từng ca;
+// khóa chấm công theo buổi học thì mỗi buổi học là 1 ca — attachSessionShifts). Xem trên trang Máy chấm công (tab Bảng công) và xuất Excel.
 // punched_at lưu UTC ⇒ đổi sang giờ VN ngay trong SQL và trả chuỗi, tránh lệch múi giờ ở JS.
 const { getPool, sql, jsonValues } = require('../../config/db');
 const { httpError } = require('../../utils/httpError');
 const { trainingDeviceSql } = require('./devicePurpose');
+const { getDeviceSettings } = require('./deviceSettings');
+const { sessionShifts } = require('./sessionShifts');
+const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
+const { modeInSql } = require('../../utils/attendanceMode');
+const attendanceMethods = require('../../utils/attendanceMethods');
+const { VN_OFFSET_MS, todayKeyVN } = require('../../utils/vnDate');
 
 const MAX_DAYS = 93;
 const MAX_DAY_ROWS = 5000;
@@ -83,6 +90,7 @@ const getTimesheet = async (q) => {
 	const truncated = rows.length > MAX_DAY_ROWS;
 	if (truncated) rows.length = MAX_DAY_ROWS;
 	await attachShifts(pool, q, rows);
+	await attachSessionShifts(pool, q, rows);
 	return { rows, truncated, summary: summarize(rows) };
 };
 
@@ -122,6 +130,56 @@ const attachShifts = async (pool, q, rows) => {
 			early_min: shift.early_min ?? null,
 			missing_out: shift.missing_out === true || shift.missing_out === 'true',
 		});
+	}
+};
+
+// Khóa chấm công theo buổi học (vd. Đào tạo liên tục): mỗi buổi học của học viên trong ngày
+// thành 1 ca trên bảng công, giờ vào / ra tính từ lượt chấm của dòng (sessionShifts.js).
+// Chỉ kiểu 'session' — kiểu 'both' đã có ca thật (attachShifts), thêm nữa là trùng.
+const attachSessionShifts = async (pool, q, rows) => {
+	const ids = [...new Set(rows.map((r) => r.trainee_id).filter(Boolean))];
+	if (!ids.length) return;
+	const list = (
+		await pool
+			.request()
+			.input('from', sql.Date, q.from)
+			.input('to', sql.Date, q.to)
+			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids)).query(`
+      SELECT DISTINCT to_char(sess.session_date, 'YYYY-MM-DD') AS work_date, e.trainee_id,
+             sess.id AS session_id, sess.start_time, sess.end_time,
+             pl.title AS name
+      FROM class_sessions sess
+      JOIN course_enrollments e ON e.course_id = sess.course_id AND e.status = 'approved'
+      JOIN courses c ON c.id = sess.course_id
+      LEFT JOIN program_lessons pl ON pl.id = sess.subject_id
+      WHERE sess.session_date BETWEEN @from AND @to
+        AND e.trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
+        AND ${SESSION_IN_PROGRAM_SQL('sess', 'e')}
+        AND ${modeInSql('c', ['session'])}
+        AND ${attendanceMethods.courseAllowsSql('c', 'device')}`)
+	).recordset;
+	if (!list.length) return;
+	const byKey = new Map();
+	for (const s of list) {
+		const key = `${s.work_date}|${s.trainee_id}`;
+		if (!byKey.has(key)) byKey.set(key, []);
+		byKey.get(key).push(s);
+	}
+	const { earlyMin, lateAfterMin } = await getDeviceSettings();
+	const today = todayKeyVN();
+	const now = new Date(Date.now() + VN_OFFSET_MS);
+	const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+	for (const r of rows) {
+		const sessions = byKey.get(`${r.work_date}|${r.trainee_id}`);
+		if (!sessions || r.work_date > today) continue;
+		const times = String(r.times || '').split(' · ').filter(Boolean);
+		r.shifts.push(
+			...sessionShifts(sessions, times, {
+				earlyMin,
+				lateAfterMin,
+				nowMin: r.work_date === today ? nowMin : null,
+			}),
+		);
 	}
 };
 

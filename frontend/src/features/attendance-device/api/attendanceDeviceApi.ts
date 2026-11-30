@@ -4,6 +4,7 @@ import type {
 	CommandStatus,
 	DeviceCommand,
 	DeviceFormData,
+	DevicePeopleList,
 	DevicePinList,
 	DevicePunch,
 	DeviceStatus,
@@ -79,6 +80,36 @@ export const attendanceDeviceApi = {
 
 	unlinkPin: (id: number, pin: string) =>
 		apiClient.delete<null>(`/attendance-devices/${id}/pins/${encodeURIComponent(pin)}`),
+
+	/** Toàn bộ người dùng trên máy + số liệu máy */
+	people: (id: number) => apiClient.get<DevicePeopleList>(`/attendance-devices/${id}/people`),
+
+	/** Máy gửi lại toàn bộ người dùng + vân tay */
+	refreshPeople: (id: number) =>
+		apiClient.post<{ queued: boolean }>(`/attendance-devices/${id}/people/refresh`, {}),
+
+	/** Xoá người dùng khỏi máy (học viên ⇒ ngưng đồng bộ trên máy này) */
+	deletePeople: (id: number, pins: string[]) =>
+		apiClient.post<{ queued: number; blocked: number; skipped: number }>(
+			`/attendance-devices/${id}/people/delete`,
+			{ pins },
+		),
+
+	/** Bỏ chặn ⇒ hệ thống đẩy lại học viên xuống máy */
+	unblockPeople: (id: number, traineeIds: string[]) =>
+		apiClient.post<{ unblocked: number; queued: number }>(`/attendance-devices/${id}/people/unblock`, {
+			trainee_ids: traineeIds,
+		}),
+
+	/** Xoá lượt chấm trong bộ nhớ máy (lượt đã về hệ thống giữ nguyên) */
+	clearLog: (id: number) => apiClient.post<{ queued: number }>(`/attendance-devices/${id}/clear-log`, {}),
+
+	/** Xoá sạch máy — confirm = tên máy */
+	clearData: (id: number, confirm: string, blockTrainees: boolean) =>
+		apiClient.post<{ queued: number; blocked: number }>(`/attendance-devices/${id}/clear-data`, {
+			confirm,
+			block_trainees: blockTrainees,
+		}),
 
 	/** Tìm học viên để ghép (tên / mã / số điện thoại, ≥ 2 ký tự) */
 	traineeCandidates: (q: string) =>

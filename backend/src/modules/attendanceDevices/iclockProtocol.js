@@ -89,7 +89,7 @@ const TMP_RE = /^[A-Za-z0-9+/=]{16,20000}$/;
 
 /**
  * OPERLOG / BIODATA / USERINFO / FINGERTMP → { users, fingers, other }
- *   users:   { pin, name }
+ *   users:   { pin, name, privilege } — privilege (Pri): 0 = người dùng, 14 = quản trị máy
  *   fingers: { pin, fingerIndex, size, valid, template, majorVer }
  */
 const parseOperlog = (body) => {
@@ -102,7 +102,7 @@ const parseOperlog = (body) => {
 		const kv = parseKv(sp > 0 ? line.slice(sp + 1) : '');
 		const pin = String(pick(kv, 'pin') || '').trim();
 		if (head === 'USER' && pin) {
-			users.push({ pin, name: pick(kv, 'name') ?? null });
+			users.push({ pin, name: pick(kv, 'name') ?? null, privilege: toInt(pick(kv, 'pri')) });
 		} else if ((head === 'FP' || head === 'FINGERTMP' || head === 'BIODATA') && pin) {
 			// BIODATA: Type=1 là vân tay; chỉ số ngón ở Index (FP dùng FID)
 			const type = toInt(pick(kv, 'type'));
@@ -226,6 +226,12 @@ const formatFingerUpsert = ({ pin, fingerIndex, size, valid = 1, template, pushV
 	return isModernPush(pushVersion) ? `DATA UPDATE FINGERTMP ${fields}` : `DATA FP ${fields}`;
 };
 
+// Xoá dữ liệu trên máy (deviceDataService) — lệnh chuẩn của giao thức PUSH:
+//   CLEAR LOG   xoá lượt chấm trong bộ nhớ máy (người dùng, vân tay giữ nguyên)
+//   CLEAR DATA  xoá sạch: người dùng, vân tay, lượt chấm
+const CLEAR_LOG_COMMAND = 'CLEAR LOG';
+const CLEAR_DATA_COMMAND = 'CLEAR DATA';
+
 const formatQueryAttlog = (from, to) =>
 	`DATA QUERY ATTLOG StartTime=${formatDeviceTime(from)}\tEndTime=${formatDeviceTime(to)}`;
 
@@ -256,6 +262,8 @@ module.exports = {
 	formatQueryAttlog,
 	formatCommands,
 	CHECK_COMMAND,
+	CLEAR_LOG_COMMAND,
+	CLEAR_DATA_COMMAND,
 	traineeIdFromPin,
 	pinFromTraineeId,
 };

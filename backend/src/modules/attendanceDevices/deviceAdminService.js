@@ -17,7 +17,7 @@ const listDevices = async () => {
 	return (
 		await pool.request().query(`
       SELECT d.id, d.serial_no, d.name, d.location, d.status, d.purpose, d.name_ascii, d.push_version,
-             d.firmware, d.fp_algorithm, d.last_seen_at, d.last_ip, d.user_count, d.fp_count,
+             d.firmware, d.fp_algorithm, d.last_seen_at, d.last_ip, d.user_count, d.fp_count, d.att_count,
              d.created_at, d.suspended_at, d.suspend_reason,
              (SELECT COUNT(*) FROM attendance_device_users u WHERE u.device_id = d.id) AS synced_users,
              (SELECT COUNT(*) FROM attendance_device_commands c
@@ -340,6 +340,13 @@ const pushTrainees = async (traineeIds, actorId) => {
 	if (valid.length) {
 		const { cleanupDays } = await getDeviceSettings();
 		await keepOnDevices(pool, valid, Math.max(cleanupDays, 1), actorId);
+		// Đẩy tay = muốn có trên máy ⇒ bỏ chặn ở máy nào từng xoá tay học viên này (deviceDataService)
+		await pool
+			.request()
+			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(valid))
+			.query(
+				`DELETE FROM attendance_device_blocks WHERE trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`,
+			);
 	}
 	const { queued } = valid.length ? await sync.reconcile({ actorId }) : { queued: 0 };
 	return { pushed: valid.length, skipped, queued };

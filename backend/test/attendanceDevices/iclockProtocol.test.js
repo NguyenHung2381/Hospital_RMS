@@ -43,7 +43,7 @@ test('parseOperlog: USER, FP, BIODATA (vân tay / khuôn mặt), OPLOG', () => {
 		'FP PIN=20270001\tFID=12\tTMP=abc',
 	].join('\n');
 	const r = p.parseOperlog(body);
-	assert.deepEqual(r.users, [{ pin: '20270001', name: 'Nguyễn Văn A' }]);
+	assert.deepEqual(r.users, [{ pin: '20270001', name: 'Nguyễn Văn A', privilege: 0 }]);
 	assert.equal(r.fingers.length, 2);
 	assert.deepEqual(
 		{ pin: r.fingers[0].pin, fid: r.fingers[0].fingerIndex, size: r.fingers[0].size },

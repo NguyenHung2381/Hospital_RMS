@@ -237,12 +237,38 @@
 	padding: 0;
 	list-style: none;
 }
+/* Nhiều ca / buổi trong 1 ngày: ngăn bằng 1 vạch mảnh */
+.shiftItem + .shiftItem {
+	padding-top: var(--space-2);
+	border-top: 1px solid var(--color-gray-100);
+}
 .shiftHead {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
 	column-gap: 6px;
-	margin-bottom: 3px;
+	margin-bottom: 4px;
+}
+/* Giờ vào → ra của riêng ca / buổi này + trạng thái */
+.shiftBody {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+}
+.shiftPunch {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 4px;
+	white-space: nowrap;
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-medium, 500);
+	color: var(--color-gray-700);
+	font-variant-numeric: tabular-nums;
+}
+.shiftArrow,
+.shiftNoOut {
+	color: var(--color-gray-400);
 }
 .shiftName {
 	font-weight: var(--font-weight-semibold);
@@ -324,6 +350,92 @@
 
 .courseCell {
 	min-width: 180px;
+}
+/* ── Bảng công trên điện thoại ───────────────────────────────────────────────
+   Bảng thành thẻ (global.css table[data-cards]) nhưng bố cục nhãn-trái/giá-trị-phải
+   làm thẻ rất dài. Thẻ riêng: đầu = học viên + Vào / Ra bên phải; ca / buổi trải hết
+   bề ngang; chân = lượt chấm, khóa học · máy chữ nhỏ. */
+@media (max-width: 640px) {
+	.timesheetTable[data-cards] tbody tr:not(.dayRow) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		grid-template-areas:
+			'person in out'
+			'shift shift shift'
+			'punch punch punch'
+			'course course course';
+		column-gap: var(--space-4);
+		row-gap: 0;
+		align-items: start;
+	}
+	/* Chạm trên điện thoại để lại hover: không tô nền thẻ (nhãn xanh "Đúng giờ" mất nền) */
+	.timesheetTable[data-cards] tbody tr:not(.dayRow):hover {
+		background: var(--color-white) !important;
+	}
+	.timesheetTable[data-cards] td.personCell {
+		grid-area: person;
+		padding: 0 !important;
+	}
+	.timesheetTable[data-cards] td.inCell,
+	.timesheetTable[data-cards] td.outCell {
+		padding: 0 !important;
+		text-align: right !important;
+		white-space: nowrap !important;
+	}
+	.timesheetTable[data-cards] td.inCell {
+		grid-area: in;
+	}
+	.timesheetTable[data-cards] td.outCell {
+		grid-area: out;
+	}
+	/* Nhãn "Vào" / "Ra" nhỏ ngay trên giờ, thay cho cột nhãn bên trái */
+	.timesheetTable[data-cards] td.inCell::before,
+	.timesheetTable[data-cards] td.outCell::before {
+		position: static;
+		display: block;
+		width: auto;
+		line-height: 1.4;
+	}
+	.timesheetTable[data-cards] td.shiftCell,
+	.timesheetTable[data-cards] td.punchCell,
+	.timesheetTable[data-cards] td.courseCell {
+		margin-top: var(--space-3);
+		padding: var(--space-3) 0 0 !important;
+		border-top: 1px solid var(--color-gray-100) !important;
+	}
+	.timesheetTable[data-cards] td.shiftCell {
+		grid-area: shift;
+	}
+	.timesheetTable[data-cards] td.punchCell {
+		grid-area: punch;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 8px;
+	}
+	.timesheetTable[data-cards] td.punchCell .chips {
+		margin-top: 0;
+	}
+	.timesheetTable[data-cards] td.courseCell {
+		grid-area: course;
+		margin-top: var(--space-2);
+		padding-top: 0 !important;
+		border-top: none !important;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 6px;
+		font-size: var(--font-size-compact);
+		color: var(--color-gray-500);
+	}
+	.timesheetTable[data-cards] td.courseCell > * + *::before {
+		content: '·';
+		margin-right: 6px;
+	}
+	.timesheetTable[data-cards] td.shiftCell::before,
+	.timesheetTable[data-cards] td.punchCell::before,
+	.timesheetTable[data-cards] td.courseCell::before {
+		display: none;
+	}
 }
 
 /* ── Modal ─────────────────────────────── */

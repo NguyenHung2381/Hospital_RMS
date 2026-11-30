@@ -4,6 +4,8 @@
 //             và chưa quá DEVICE_CLEANUP_DAYS ngày sau khi kết thúc
 //   đang có = attendance_device_users (những gì server đã gửi xuống từng máy)
 // Máy chỉ dành cho hội nghị (purpose = 'seminar', devicePurpose.js) "cần có" = rỗng.
+// Học viên quản trị đã xoá tay khỏi 1 máy (attendance_device_blocks — deviceDataService) không
+// thuộc "cần có" của máy đó tới khi bấm "Đẩy lại".
 // Chỉ xóa khỏi máy học viên do server gửi xuống — người dùng khác trên máy (nhân viên
 // do phần mềm khác thêm) không bao giờ bị đụng tới.
 const { getPool, sql, withTransaction, lockResource } = require('../../config/db');
@@ -16,6 +18,7 @@ const { getDeviceSettings } = require('./deviceSettings');
 const { desiredTrainees } = require('./desiredTrainees');
 const { isTrainingPurpose } = require('./devicePurpose');
 const pinLinks = require('./devicePinLinkService');
+const people = require('./devicePeopleService');
 
 // Lệnh hỏng trong 24 giờ qua ⇒ không tự xếp lại (tránh vòng lặp với lỗi cố định)
 const FAILED_COOLDOWN_HOURS = 24;
@@ -162,13 +165,21 @@ const reconcile = async ({ deviceId, actorId = null } = {}) => {
 					desired.map((d) => d.trainee_id),
 				)
 			: new Map();
+		// Học viên quản trị đã xoá tay khỏi 1 máy (deviceDataService) ⇒ không đẩy lại xuống máy đó
+		const blocked = new Set(
+			(
+				await tx.request().query('SELECT device_id, trainee_id FROM attendance_device_blocks')
+			).recordset.map((b) => `${b.device_id}|${b.trainee_id}`),
+		);
 		let queued = 0;
 		// Máy chỉ dành cho hội nghị không cần học viên nào ⇒ học viên server đã gửi xuống bị gỡ
 		for (const device of devices)
 			queued += await syncDevice(
 				tx,
 				device,
-				isTrainingPurpose(device.purpose) ? desired : [],
+				isTrainingPurpose(device.purpose)
+					? desired.filter((d) => !blocked.has(`${device.id}|${d.trainee_id}`))
+					: [],
 				meta,
 				settings,
 				actorId,
@@ -204,9 +215,21 @@ const requestSync = () => {
 const applyCompleted = async (deviceId, done) => {
 	const pool = await getPool();
 	let copied = false;
+	let cleared = false;
 	for (const c of done) {
 		if (c.status !== 'done') continue;
-		// Xoá mã cũ đã ghép với học viên (devicePinLinkService) — lệnh không gắn học viên
+		// Xoá lượt chấm / xoá sạch máy (deviceDataService)
+		if (c.kind === 'clear_log' || c.kind === 'clear_data') {
+			await applyClear(pool, deviceId, c.kind);
+			cleared ||= c.kind === 'clear_data';
+			continue;
+		}
+		// Người không còn trên máy — bỏ khỏi danh sách người dùng trên máy
+		if (c.kind === 'user_delete') {
+			const delPin = /\bPIN=([^\t\s]+)/.exec(c.command)?.[1];
+			if (delPin) await people.forget(deviceId, [delPin]);
+		}
+		// Xoá mã cũ đã ghép với học viên (devicePinLinkService) / mã bị xoá tay — lệnh không gắn học viên
 		if (c.kind === 'user_delete' && !c.trainee_id) {
 			const oldPin = /\bPIN=([^\t\s]+)/.exec(c.command)?.[1];
 			if (oldPin) await pinLinks.onPinDeleted(deviceId, oldPin);
@@ -254,7 +277,28 @@ const applyCompleted = async (deviceId, done) => {
 	}
 	// Mã cũ đã ghép: chép đủ ngón xuống mã học viên ⇒ xoá mã cũ / xong
 	if (copied) await pinLinks.progress(deviceId);
+	// Máy vừa trống ⇒ đẩy lại học viên cần có (trừ học viên bị chặn trên máy này)
+	if (cleared) requestSync();
 	broadcast('update', { entity: 'attendance_device' });
+};
+
+/**
+ * Máy báo đã xoá lượt chấm (CLEAR LOG) / xoá sạch (CLEAR DATA).
+ * Xoá sạch ⇒ máy không còn ai: bỏ "đang có" (attendance_device_users) và danh sách người dùng
+ * máy gửi lên; lượt chấm đã nhận về hệ thống giữ nguyên.
+ */
+const applyClear = async (pool, deviceId, kind) => {
+	const req = () => pool.request().input('device_id', sql.Int, deviceId);
+	if (kind === 'clear_data') {
+		await req().query('DELETE FROM attendance_device_users WHERE device_id = @device_id');
+		await req().query('DELETE FROM attendance_device_people WHERE device_id = @device_id');
+	}
+	await req().query(`
+    UPDATE attendance_devices SET
+      att_count = 0,
+      log_cleared_at = (now() AT TIME ZONE 'UTC')
+      ${kind === 'clear_data' ? ", user_count = 0, fp_count = 0, data_cleared_at = (now() AT TIME ZONE 'UTC')" : ''}
+    WHERE id = @device_id`);
 };
 
 /** Gửi lại toàn bộ cho 1 máy (máy bị xóa dữ liệu / thay máy) */

@@ -21,6 +21,8 @@ export interface AttendanceDevice {
 	/** Số người dùng / vân tay máy tự báo */
 	user_count: number | null;
 	fp_count: number | null;
+	/** Số lượt chấm máy đang giữ trong bộ nhớ */
+	att_count: number | null;
 	created_at: string;
 	/** Số học viên server đã gửi xuống máy */
 	synced_users: number;
@@ -138,6 +140,11 @@ export interface TimesheetShift {
 	early_min: number | null;
 	/** Hết ca mà chưa có giờ ra */
 	missing_out: boolean;
+	/** 'session' = buổi học của khóa chấm công theo buổi học (vd. ĐTLT) — giờ ca là giờ buổi */
+	source?: 'session';
+	session_id?: string;
+	/** Buổi học đã qua mà không có lượt chấm nào */
+	absent?: boolean;
 }
 
 export interface Timesheet {
@@ -183,6 +190,68 @@ export interface DevicePinList {
 	/** Đang chờ máy gửi lại danh sách người dùng + vân tay */
 	check_pending: boolean;
 	pins: DevicePin[];
+}
+
+/** deleting: lệnh xoá đang chờ máy · blocked: đã xoá, ngưng đồng bộ · pushing: đang đẩy xuống · stale: lần lấy gần nhất máy không gửi mã này */
+export type DevicePersonState = 'deleting' | 'blocked' | 'pushing' | 'stale' | 'ok';
+
+/** 1 người dùng trên máy chấm công (màn Người dùng trên máy) */
+export interface DevicePerson {
+	pin: string;
+	/** Tên gõ trên máy */
+	device_name: string | null;
+	/** Quyền quản trị máy (vào được menu của máy) */
+	is_admin: boolean;
+	/** Số ngón có vân tay đã ghi nhận */
+	fingers: number;
+	/** Máy đã gửi mã này lên (lệnh lấy danh sách / máy tự gửi) */
+	on_device: boolean;
+	/** UTC ISO */
+	reported_at: string | null;
+	/** Hệ thống đã đẩy học viên này xuống máy */
+	managed: boolean;
+	synced_at: string | null;
+	trainee_id: string | null;
+	trainee_name: string | null;
+	/** trainee: mã học viên · linked: mã cũ đã ghép với học viên */
+	match: 'trainee' | 'linked' | null;
+	/** Mã trùng mã nhân viên của tài khoản này */
+	staff_name: string | null;
+	/** Đã xoá tay khỏi máy — hệ thống không đẩy lại tới khi bấm Đẩy lại */
+	blocked: boolean;
+	blocked_at: string | null;
+	/** Học viên đang học — xoá thì bị ngưng đồng bộ trên máy này */
+	wanted: boolean;
+	deleting: boolean;
+	pushing: boolean;
+	stale: boolean;
+	last_punch_at: string | null;
+	state: DevicePersonState;
+}
+
+export interface DevicePeopleList {
+	device: {
+		id: number;
+		status: DeviceStatus;
+		/** Liên lạc trong 10 phút gần nhất — mất kết nối thì không cho xoá */
+		online: boolean;
+		last_seen_at: string | null;
+		/** Máy tự báo */
+		user_count: number | null;
+		fp_count: number | null;
+		att_count: number | null;
+		log_cleared_at: string | null;
+		data_cleared_at: string | null;
+	};
+	people_updated_at: string | null;
+	check_pending: boolean;
+	clear_log_pending: boolean;
+	clear_data_pending: boolean;
+	attlog_query_pending: boolean;
+	/** Số lượt chấm hệ thống đã nhận từ máy này */
+	received_punches: number;
+	last_received_at: string | null;
+	people: DevicePerson[];
 }
 
 export interface TraineeCandidate {

@@ -5,6 +5,7 @@ const { body, param, query } = require('express-validator');
 const service = require('./deviceAdminService');
 const timesheet = require('./timesheetService');
 const pinLinks = require('./devicePinLinkService');
+const data = require('./deviceDataService');
 const { PURPOSES } = require('./devicePurpose');
 const { buildTimesheetWorkbook, fileNameOf } = require('./exports/timesheetWorkbook');
 const { authenticate, authorizePermission } = require('../../middlewares/auth');
@@ -249,6 +250,94 @@ router.delete(
 	asyncHandler(async (req, res) => {
 		await pinLinks.unlinkPin(req.params.id, req.params.pin);
 		return success(res, null, 'Đã gỡ ghép mã');
+	}),
+);
+
+// ── Dữ liệu đang có trên máy (deviceDataService) ─────────────────────────────
+// Toàn bộ người dùng trên máy + số liệu máy
+router.get(
+	'/:id/people',
+	canRead,
+	[idParam],
+	validate,
+	asyncHandler(async (req, res) => success(res, await data.listPeople(req.params.id))),
+);
+
+// Máy gửi lại toàn bộ người dùng + vân tay (lệnh CHECK)
+router.post(
+	'/:id/people/refresh',
+	canManage,
+	[idParam],
+	validate,
+	asyncHandler(async (req, res) => {
+		const queued = await data.refreshPeople(req.params.id, req.user.id);
+		return success(
+			res,
+			{ queued },
+			queued
+				? 'Đã gửi lệnh, máy sẽ gửi lại danh sách người dùng trong ít phút'
+				: 'Lệnh lấy danh sách đang chờ máy nhận',
+		);
+	}),
+);
+
+// Xoá người dùng khỏi máy. Body: { pins: string[] }
+router.post(
+	'/:id/people/delete',
+	canManage,
+	[idParam, body('pins').isArray({ min: 1, max: 500 }), pinParam(body('pins.*'))],
+	validate,
+	asyncHandler(async (req, res) => {
+		const r = await data.deletePeople(req.params.id, req.body.pins, req.user.id);
+		return success(res, r, `Đã gửi lệnh xoá ${r.queued} người khỏi máy`);
+	}),
+);
+
+// Bỏ chặn ⇒ đẩy lại học viên xuống máy. Body: { trainee_ids: string[] }
+router.post(
+	'/:id/people/unblock',
+	canManage,
+	[
+		idParam,
+		body('trainee_ids').isArray({ min: 1, max: 500 }),
+		body('trainee_ids.*').isString().trim().isLength({ min: 1, max: 20 }),
+	],
+	validate,
+	asyncHandler(async (req, res) => {
+		const r = await data.unblock(req.params.id, req.body.trainee_ids, req.user.id);
+		return success(res, r, `Đã bỏ chặn ${r.unblocked} học viên — hệ thống sẽ đẩy lại xuống máy`);
+	}),
+);
+
+// Xoá lượt chấm trong bộ nhớ máy (lượt đã về hệ thống giữ nguyên)
+router.post(
+	'/:id/clear-log',
+	canManage,
+	[idParam],
+	validate,
+	asyncHandler(async (req, res) => {
+		const r = await data.clearLog(req.params.id, req.user.id);
+		return success(res, r, 'Đã gửi lệnh xoá lượt chấm trong máy');
+	}),
+);
+
+// Xoá sạch máy. Body: { confirm: '<tên máy>', block_trainees?: boolean }
+router.post(
+	'/:id/clear-data',
+	canManage,
+	[
+		idParam,
+		body('confirm').isString().trim().isLength({ min: 1, max: 150 }),
+		body('block_trainees').optional().isBoolean().toBoolean(),
+	],
+	validate,
+	asyncHandler(async (req, res) => {
+		const r = await data.clearData(
+			req.params.id,
+			{ confirm: req.body.confirm, blockTrainees: req.body.block_trainees === true },
+			req.user.id,
+		);
+		return success(res, r, 'Đã gửi lệnh xoá sạch máy');
 	}),
 );
 

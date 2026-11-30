@@ -59,22 +59,26 @@ const groupTimes = (times: string) => {
 	return out;
 };
 
-type Issue = 'late' | 'early' | 'no_out' | 'unknown';
+type Issue = 'late' | 'early' | 'no_out' | 'absent' | 'unknown';
 const ISSUES: { key: Issue; label: string }[] = [
 	{ key: 'late', label: 'Đi muộn' },
 	{ key: 'early', label: 'Về sớm' },
 	{ key: 'no_out', label: 'Chưa chấm ra' },
+	{ key: 'absent', label: 'Bỏ buổi học' },
 	{ key: 'unknown', label: 'Mã không khớp học viên' },
 ];
 const hasIssue = (r: TimesheetRow, k: Issue, today: string) => {
 	if (k === 'unknown') return !r.trainee_id;
 	if (k === 'late') return r.shifts.some((s) => !!s.late_min);
 	if (k === 'early') return r.shifts.some((s) => !!s.early_min);
+	if (k === 'absent') return r.shifts.some((s) => !!s.absent);
 	// Có ca: hết ca chưa chấm ra. Không có ca: ngày đã qua mà chỉ chấm 1 lần / chấm lặp
 	return r.shifts.length ? r.shifts.some((s) => s.missing_out) : !!r.trainee_id && !hasOut(r) && r.work_date < today;
 };
 
 function ShiftStatus({ s }: { s: TimesheetShift }) {
+	if (s.absent) return <Badge tone='red'>Không chấm</Badge>;
+	if (!s.check_in) return <Badge tone='gray'>Chưa tới giờ</Badge>;
 	if (s.late_min || s.early_min || s.missing_out)
 		return (
 			<span className={styles.badgeRow}>
@@ -83,8 +87,8 @@ function ShiftStatus({ s }: { s: TimesheetShift }) {
 				{s.missing_out && <Badge tone='red'>Chưa chấm ra</Badge>}
 			</span>
 		);
-	if (!s.check_out) return <Badge tone='gray'>Đang trong ca</Badge>;
-	return <Badge tone='green'>{s.shift_id != null ? 'Đúng giờ' : 'Đủ vào, ra'}</Badge>;
+	if (!s.check_out) return <Badge tone='gray'>{s.source === 'session' ? 'Đang học' : 'Đang trong ca'}</Badge>;
+	return <Badge tone='green'>{s.shift_id != null || s.source === 'session' ? 'Đúng giờ' : 'Đủ vào, ra'}</Badge>;
 }
 
 type Preset = 'today' | 'week' | 'month';
@@ -147,7 +151,7 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 
 	const all = useMemo(() => (sheet?.rows ?? []).map((r) => ({ ...r, shifts: r.shifts ?? [] })), [sheet]);
 	// Không bọc useMemo: phụ thuộc `today` (tính mỗi lần render) — React Compiler tự ghi nhớ
-	const issueCounts: Record<Issue, number> = { late: 0, early: 0, no_out: 0, unknown: 0 };
+	const issueCounts: Record<Issue, number> = { late: 0, early: 0, no_out: 0, absent: 0, unknown: 0 };
 	for (const r of all) for (const i of ISSUES) if (hasIssue(r, i.key, today)) issueCounts[i.key] += 1;
 	const q = norm(search.trim());
 	const rows = all.filter(
@@ -224,7 +228,10 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 						{r.shifts.length ? (
 							<ul className={styles.shiftList}>
 								{r.shifts.map((sh) => (
-									<li key={`${sh.shift_id ?? 'free'}`}>
+									<li
+										key={sh.session_id ?? `${sh.shift_id ?? 'free'}`}
+										className={styles.shiftItem}
+									>
 										<div className={styles.shiftHead}>
 											<span className={styles.shiftName}>{sh.shift_name ?? 'Tự do'}</span>
 											{sh.shift_start && (
@@ -233,7 +240,24 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 												</span>
 											)}
 										</div>
-										<ShiftStatus s={sh} />
+										<div className={styles.shiftBody}>
+											{sh.check_in && (
+												<span
+													className={styles.shiftPunch}
+													aria-label={`Vào ${sh.check_in}${sh.check_out ? `, ra ${sh.check_out}` : ', chưa ra'}`}
+												>
+													{sh.check_in}
+													<span
+														className={styles.shiftArrow}
+														aria-hidden
+													>
+														→
+													</span>
+													{sh.check_out ?? <span className={styles.shiftNoOut}>—</span>}
+												</span>
+											)}
+											<ShiftStatus s={sh} />
+										</div>
 									</li>
 								))}
 							</ul>
@@ -242,10 +266,10 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 						)}
 					</td>
 				)}
-				<td className={`${base.td} ${styles.timeCell}`}>
+				<td className={`${base.td} ${styles.timeCell} ${styles.inCell}`}>
 					<span className={styles.timeBig}>{r.first_time.slice(0, 5)}</span>
 				</td>
-				<td className={`${base.td} ${styles.timeCell}`}>
+				<td className={`${base.td} ${styles.timeCell} ${styles.outCell}`}>
 					{out ? (
 						<>
 							<span className={styles.timeBig}>{r.last_time.slice(0, 5)}</span>

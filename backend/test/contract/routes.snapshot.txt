@@ -3,6 +3,12 @@ GET    /api/v1/activity-logs/stats  activity_logs:read
 GET    /api/v1/attendance-devices/  attendance_devices:read | attendance_devices:manage
 PATCH  /api/v1/attendance-devices/:id  attendance_devices:manage
 DELETE /api/v1/attendance-devices/:id  attendance_devices:manage
+POST   /api/v1/attendance-devices/:id/clear-data  attendance_devices:manage
+POST   /api/v1/attendance-devices/:id/clear-log  attendance_devices:manage
+GET    /api/v1/attendance-devices/:id/people  attendance_devices:read | attendance_devices:manage
+POST   /api/v1/attendance-devices/:id/people/delete  attendance_devices:manage
+POST   /api/v1/attendance-devices/:id/people/refresh  attendance_devices:manage
+POST   /api/v1/attendance-devices/:id/people/unblock  attendance_devices:manage
 GET    /api/v1/attendance-devices/:id/pins  attendance_devices:read | attendance_devices:manage
 DELETE /api/v1/attendance-devices/:id/pins/:pin  attendance_devices:manage
 POST   /api/v1/attendance-devices/:id/pins/link  attendance_devices:manage

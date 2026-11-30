@@ -7,6 +7,7 @@ import {
 	LinkSvg,
 	RefreshSvg,
 	TrashSvg,
+	UsersSvg,
 	XCircleSvg,
 } from '@/assets/icons';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
@@ -23,6 +24,7 @@ import { attendanceDeviceApi } from '../api/attendanceDeviceApi';
 import type { AttendanceDevice, DeviceFormData } from '../types/attendanceDevice.type';
 import { DEVICE_PURPOSE, DEVICE_STATUS, deviceLabel, isOnline, timesheetHref } from '../utils/labels';
 import { DeviceFormModal } from './DeviceFormModal';
+import { DevicePeopleModal } from './DevicePeopleModal';
 import { PinLinkModal } from './PinLinkModal';
 import styles from '../pages/AttendanceDevices.module.css';
 
@@ -43,6 +45,7 @@ export function DevicesPanel({
 	const [deleting, setDeleting] = useState<AttendanceDevice | null>(null);
 	const [pulling, setPulling] = useState<AttendanceDevice | null>(null);
 	const [linking, setLinking] = useState<AttendanceDevice | null>(null);
+	const [peopleOf, setPeopleOf] = useState<AttendanceDevice | null>(null);
 	const today = toIsoDate(new Date());
 	const [range, setRange] = useState({ from: today, to: today });
 	const [busy, setBusy] = useState(false);
@@ -189,6 +192,7 @@ export function DevicesPanel({
 											{d.user_count !== null && (
 												<div className={tbl.cellSub}>
 													máy báo {d.user_count} người · {d.fp_count ?? 0} vân tay
+													{d.att_count !== null ? ` · ${d.att_count} lượt chấm` : ''}
 												</div>
 											)}
 										</td>
@@ -223,6 +227,13 @@ export function DevicesPanel({
 														deleteLabel='Xóa máy'
 														onDelete={() => setDeleting(d)}
 													>
+														<RowAction
+															title='Người dùng trên máy'
+															aria-label={`Xem, xoá người dùng và dữ liệu trên máy ${deviceLabel(d)}`}
+															onClick={() => setPeopleOf(d)}
+														>
+															<UsersSvg />
+														</RowAction>
 														<RowAction
 															title='Sửa'
 															aria-label={`Sửa tên, vị trí, mục đích của máy ${deviceLabel(d)}`}
@@ -307,6 +318,17 @@ export function DevicesPanel({
 					loading={busy}
 					onClose={() => setEditing(null)}
 					onSave={save}
+				/>
+			)}
+
+			{peopleOf && (
+				<DevicePeopleModal
+					device={peopleOf}
+					canManage={canManage}
+					onClose={() => {
+						setPeopleOf(null);
+						onChanged();
+					}}
 				/>
 			)}
 

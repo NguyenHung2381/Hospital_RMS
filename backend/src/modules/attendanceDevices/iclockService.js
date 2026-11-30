@@ -109,6 +109,7 @@ const resolveDevice = async (sn, { ip: rawIp = null, pushVersion = null, info = 
 		.input('fw', sql.VarChar(100), info?.firmware ?? null)
 		.input('users', sql.Int, info?.userCount ?? null)
 		.input('fps', sql.Int, info?.fpCount ?? null)
+		.input('atts', sql.Int, info?.attCount ?? null)
 		.input('algo', sql.VarChar(20), info?.fpAlgorithm ?? null).query(`
       UPDATE attendance_devices SET
         last_seen_at = (now() AT TIME ZONE 'UTC'),
@@ -119,6 +120,7 @@ const resolveDevice = async (sn, { ip: rawIp = null, pushVersion = null, info = 
         firmware = COALESCE(@fw, firmware),
         user_count = COALESCE(@users, user_count),
         fp_count = COALESCE(@fps, fp_count),
+        att_count = COALESCE(@atts, att_count),
         fp_algorithm = COALESCE(@algo, fp_algorithm)
       WHERE id = @id
       RETURNING *`);
@@ -194,11 +196,13 @@ const receive = async (sn, query, body, ip) => {
 	if (['OPERLOG', 'BIODATA', 'USERINFO', 'FINGERTMP'].includes(table)) {
 		const parsed = protocol.parseOperlog(body);
 		await fingerprints().saveFromDevice(device, parsed.fingers);
-		// Tên người dùng trên máy — chỉ để hiển thị mã không khớp; lỗi không chặn phần còn lại
+		// Tên / quyền / các ngón có vân tay của người dùng trên máy — chỉ để hiển thị (màn Người
+		// dùng trên máy, mã không khớp); lỗi không chặn phần còn lại
 		await people()
 			.saveFromDevice(device.id, parsed.users)
+			.then(() => people().saveFingers(device.id, parsed.fingers))
 			.catch((e) =>
-				logger.warn(`[iclock] ${device.serial_no}: lưu tên người dùng lỗi: ${e.message}`),
+				logger.warn(`[iclock] ${device.serial_no}: lưu người dùng trên máy lỗi: ${e.message}`),
 			);
 		if (parsed.fingers.length) sync().requestSync();
 		if (table === 'OPERLOG')

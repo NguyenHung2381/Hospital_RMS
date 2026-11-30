@@ -49,6 +49,7 @@ const shiftText = (s) => {
 	const name = s.shift_name
 		? `${s.shift_name}${s.shift_start ? ` ${s.shift_start}–${s.shift_end}` : ''}`
 		: 'Tự do';
+	if (s.absent) return `${name}: không chấm`;
 	const notes = [
 		s.late_min ? `muộn ${s.late_min} phút` : '',
 		s.early_min ? `về sớm ${s.early_min} phút` : '',
