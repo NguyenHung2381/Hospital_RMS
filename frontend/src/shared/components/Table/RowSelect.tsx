@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { EditSvg, TrashSvg } from '@/assets/icons';
 import { Modal } from '../Modal';
 import { Button } from '../Button';
+import { cx } from '@/shared/utils/cx';
 import styles from './RowSelect.module.css';
 
 interface SelectCheckboxProps {
@@ -72,20 +73,27 @@ interface BulkButtonProps {
 	onClick: () => void;
 	children: ReactNode;
 	danger?: boolean;
+	/** Màu nhấn cho thao tác mang nghĩa tích cực (Duyệt). */
+	tone?: 'success';
 	disabled?: boolean;
 }
 
-/** Nút bấm dùng trong `SelectionBar.actions`. */
+/** Nút bấm dùng trong `SelectionBar.actions` / `SelectionCount.extraActions`. */
 export function BulkButton({
 	onClick,
 	children,
 	danger,
+	tone,
 	disabled,
 }: BulkButtonProps) {
 	return (
 		<button
 			type='button'
-			className={`${styles.bulkBtn} ${danger ? styles.bulkBtnDanger : ''}`}
+			className={cx(
+				styles.bulkBtn,
+				danger && styles.bulkBtnDanger,
+				tone === 'success' && styles.bulkBtnSuccess,
+			)}
 			onClick={onClick}
 			disabled={disabled}
 		>

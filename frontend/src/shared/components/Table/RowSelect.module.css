@@ -118,8 +118,27 @@ thead th.checkCol {
 	composes: btn secondary sm from '@/shared/components/Button/Button.module.css';
 }
 
-.bulkBtnDanger {
-	composes: btn danger from '@/shared/components/Button/Button.module.css';
+/* Nền trắng + chữ màu: nhiều nút đứng cạnh nhau vẫn nhẹ mắt, màu chỉ đậm lên khi
+   rê/nhấn. Nhân đôi class để thắng luật của .secondary (nạp trước, cùng độ ưu tiên). */
+.bulkBtn.bulkBtnDanger {
+	color: var(--tone-red-fg);
+}
+.bulkBtn.bulkBtnDanger:hover:not(:disabled) {
+	background: var(--tone-red-bg);
+	border-color: var(--tone-red-border);
+}
+.bulkBtn.bulkBtnDanger:active:not(:disabled) {
+	background: var(--tone-red-border);
+}
+.bulkBtn.bulkBtnSuccess {
+	color: var(--tone-green-fg);
+}
+.bulkBtn.bulkBtnSuccess:hover:not(:disabled) {
+	background: var(--tone-green-bg);
+	border-color: var(--tone-green-border);
+}
+.bulkBtn.bulkBtnSuccess:active:not(:disabled) {
+	background: var(--tone-green-border);
 }
 
 .deleteText {

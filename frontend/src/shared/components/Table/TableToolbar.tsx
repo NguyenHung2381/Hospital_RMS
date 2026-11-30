@@ -79,11 +79,27 @@ export function SelectionCount({
 	const [confirmOpen, setConfirmOpen] = useState(false);
 	if (rowSel.selectedCount === 0) return <span className={styles.count}>{children}</span>;
 	return (
-		<span className={styles.count}>
-			Đã chọn {rowSel.selectedCount}
+		<div
+			className={styles.selection}
+			role='group'
+			aria-label='Thao tác với các dòng đã chọn'
+		>
+			<span
+				className={styles.selectedCount}
+				aria-live='polite'
+			>
+				Đã chọn <strong>{rowSel.selectedCount}</strong>
+			</span>
 			{extraActions}
 			{onBulkDelete && (
 				<>
+					{/* Tách nút xóa (không hoàn tác) khỏi các thao tác khác */}
+					{extraActions && (
+						<span
+							className={styles.selectionDivider}
+							aria-hidden='true'
+						/>
+					)}
 					<BulkButton
 						danger
 						onClick={() => setConfirmOpen(true)}
@@ -106,12 +122,12 @@ export function SelectionCount({
 			)}
 			<button
 				type='button'
-				className={styles.clearBtn}
+				className={styles.clearSelection}
 				onClick={rowSel.clearSelection}
 			>
-				Bỏ chọn
+				<XSvg /> Bỏ chọn
 			</button>
-		</span>
+		</div>
 	);
 }
 

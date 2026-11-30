@@ -3,8 +3,49 @@
 .count {
 	composes: tableCount from './Table.module.css';
 }
-.clearBtn {
-	composes: clearSelectionBtn from './Table.module.css';
+/* ── Đang chọn dòng: nhãn đếm + nút hàng loạt thành một hàng thao tác ── */
+.selection {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.selectedCount {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 32px;
+	padding: 0 var(--space-3);
+	border: 1px solid var(--tone-green-border);
+	border-radius: var(--radius-full);
+	background: var(--tone-green-bg);
+	color: var(--tone-green-fg);
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-medium);
+	white-space: nowrap;
+}
+.selectedCount strong {
+	font-weight: var(--font-weight-bold);
+	font-variant-numeric: tabular-nums;
+}
+.selectionDivider {
+	width: 1px;
+	height: 20px;
+	background: var(--color-gray-200);
+}
+.clearSelection {
+	composes: btn ghost sm from '@/shared/components/Button/Button.module.css';
+}
+
+@media (max-width: 640px) {
+	/* Thẻ điện thoại: hàng thao tác chiếm trọn bề ngang dưới tiêu đề */
+	.selection {
+		flex-basis: 100%;
+	}
+	.selectionDivider {
+		display: none;
+	}
 }
 
 /* ── Ô tìm kiếm ─────────────────────────── */
