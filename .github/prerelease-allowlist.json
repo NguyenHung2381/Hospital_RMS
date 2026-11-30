@@ -12,6 +12,18 @@
       "version": "1.0.0-beta.2",
       "via": "frontend (dev): eslint-plugin-react-hooks → @babel/core",
       "reason": "gensync chưa từng có bản 1.0.0 chính thức; @babel/core 7.x phụ thuộc bản này. Chỉ dùng lúc lint, không vào bundle."
+    },
+    {
+      "name": "@babel/plugin-proposal-private-property-in-object",
+      "version": "7.21.0-placeholder-for-preset-env.2",
+      "via": "frontend (dev): @vitejs/plugin-legacy → @babel/preset-env",
+      "reason": "Gói RỖNG do nhóm Babel phát hành làm chỗ giữ; @babel/preset-env 7.x (bản mới nhất) khoá cứng đúng bản này để khỏi kéo plugin proposal đã ngừng hỗ trợ (7.21.11, deprecated). Chỉ dùng lúc build để dò polyfill, không vào bundle. Gỡ khi preset-env bỏ phụ thuộc này (Babel 8)."
+    },
+    {
+      "name": "@babel/preset-modules",
+      "version": "0.1.6-no-external-plugins",
+      "via": "frontend (dev): @vitejs/plugin-legacy → @babel/preset-env",
+      "reason": "Bản chính thức của nhóm Babel đã bỏ các plugin proposal cũ; @babel/preset-env 7.x (bản mới nhất) khoá cứng bản này. Ép sang 0.1.6 sẽ kéo lại plugin deprecated. Chỉ dùng lúc build, không vào bundle. Gỡ khi preset-env đổi phụ thuộc (Babel 8)."
     }
   ]
 }
