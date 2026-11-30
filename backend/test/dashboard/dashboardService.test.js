@@ -159,9 +159,10 @@ test('getStats: cache theo từng năm — gọi lại cùng năm không truy v�
 });
 
 test('getTrainingStats: tỷ lệ lấp đầy làm tròn 1 chữ số, sĩ số 0 ⇒ 0', async () => {
+	// Thứ tự câu SQL: KPI, top lớp đầy, theo đối tượng, xu hướng tháng, theo trạng thái,
+	// khóa đang diễn ra / mở đăng ký / sắp khai giảng (thẻ "Khóa học", thay lịch học 7 ngày)
 	next = [
 		[{ open_courses: 2 }],
-		[{ id: 'S1' }],
 		[
 			{ id: 'K1', name: 'A', capacity: 3, approved_count: 2 },
 			{ id: 'K2', name: 'B', capacity: 0, approved_count: 5 },
@@ -170,6 +171,7 @@ test('getTrainingStats: tỷ lệ lấp đầy làm tròn 1 chữ số, sĩ số
 		[{ name: 'Điều dưỡng', cnt: 4 }],
 		[{ month: '2026-10', cnt: 7 }],
 		[{ status: 'enrolling', cnt: 1 }],
+		[{ id: 'K9', name: 'Khóa đang mở', status: 'enrolling', approved_count: 3, pending_count: 1 }],
 	];
 	const s = await svc.getTrainingStats();
 	assert.deepEqual(
@@ -177,8 +179,13 @@ test('getTrainingStats: tỷ lệ lấp đầy làm tròn 1 chữ số, sĩ số
 		[66.7, 0, 125],
 	);
 	assert.deepEqual(s.kpi, { open_courses: 2 });
+	assert.deepEqual(s.trainees_by_type, [{ name: 'Điều dưỡng', cnt: 4 }]);
 	assert.deepEqual(s.courses_by_status, [{ status: 'enrolling', cnt: 1 }]);
-	assert.deepEqual(s.upcoming_sessions, [{ id: 'S1' }]);
+	assert.deepEqual(
+		s.active_courses.map((c) => c.id),
+		['K9'],
+	);
+	assert.equal(s.upcoming_sessions, undefined, 'đã bỏ lịch học 7 ngày');
 	assert.deepEqual(s.enrollment_trend, [{ month: '2026-10', cnt: 7 }]);
 });
 
