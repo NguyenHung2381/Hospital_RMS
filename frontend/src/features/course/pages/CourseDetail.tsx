@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Dropdown } from 'antd';
+import { ActionMenu } from '@/shared/components/ActionMenu';
 import { CalendarSvg, ChevDSvg, ChevLSvg, CopySvg, EditSvg, MoreVSvg, QrSvg } from '@/assets/icons';
 import { CourseCloneModal } from '../components/CourseCloneModal';
 import AdminLayout from '../../../layouts/AdminLayout';
@@ -239,28 +239,25 @@ export default function CourseDetail() {
 					)}
 					{/* Thao tác ít dùng gom vào menu "…" cho thanh tiêu đề gọn */}
 					{course && (
-						<Dropdown
-							trigger={['click']}
-							placement='bottomRight'
-							menu={{
-								items: [
-									...(course.is_public_registration
-										? [
-												{
-													key: 'share',
-													icon: <QrSvg width={14} />,
-													label: 'Link & QR đăng ký',
-												},
-											]
-										: []),
-									{
-										key: 'clone',
-										icon: <CopySvg width={14} />,
-										label: practice ? 'Nhân bản đợt' : 'Nhân bản khóa học',
-									},
-								],
-								onClick: ({ key }) => (key === 'share' ? setSharing(true) : setCloning(true)),
-							}}
+						<ActionMenu
+							label='Thao tác khác'
+							items={[
+								...(course.is_public_registration
+									? [
+											{
+												key: 'share',
+												icon: <QrSvg width={14} />,
+												label: 'Link & QR đăng ký',
+											},
+										]
+									: []),
+								{
+									key: 'clone',
+									icon: <CopySvg width={14} />,
+									label: practice ? 'Nhân bản đợt' : 'Nhân bản khóa học',
+								},
+							]}
+							onSelect={(key) => (key === 'share' ? setSharing(true) : setCloning(true))}
 						>
 							<Button
 								variant='secondary'
@@ -268,7 +265,7 @@ export default function CourseDetail() {
 								title='Thao tác khác'
 								icon={<MoreVSvg />}
 							/>
-						</Dropdown>
+						</ActionMenu>
 					)}
 				</div>
 			}
@@ -372,22 +369,18 @@ export default function CourseDetail() {
 											<span className={styles.programName}>Toàn khóa · {links.length} chương trình</span>
 										)}
 									</div>
-									<Dropdown
-										trigger={['click']}
-										placement='bottomRight'
-										menu={{
-											selectable: true,
-											selectedKeys: [scope ?? '_all'],
-											items: [
-												...links.map((l) => ({
-													key: l.program_id,
-													label: l.program_code ? `${l.program_code} — ${l.program_name}` : l.program_name,
-												})),
-												{ type: 'divider' as const },
-												{ key: '_all', label: 'Toàn khóa (mọi chương trình)' },
-											],
-											onClick: ({ key }) => (key === '_all' ? openWholeCourse() : openProgram(key)),
-										}}
+									<ActionMenu
+										label='Đổi chương trình'
+										selectedKey={scope ?? '_all'}
+										items={[
+											...links.map((l) => ({
+												key: l.program_id,
+												label: l.program_code ? `${l.program_code} — ${l.program_name}` : l.program_name,
+											})),
+											{ type: 'divider' as const },
+											{ key: '_all', label: 'Toàn khóa (mọi chương trình)' },
+										]}
+										onSelect={(key) => (key === '_all' ? openWholeCourse() : openProgram(key))}
 									>
 										<Button
 											variant='secondary'
@@ -396,7 +389,7 @@ export default function CourseDetail() {
 										>
 											Đổi chương trình
 										</Button>
-									</Dropdown>
+									</ActionMenu>
 								</div>
 							)}
 							<nav

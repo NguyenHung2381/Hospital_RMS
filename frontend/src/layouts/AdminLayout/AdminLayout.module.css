@@ -82,20 +82,7 @@
 	background: rgba(255, 255, 255, 0.95);
 	padding: 4px;
 	flex-shrink: 0;
-	transition:
-		transform 280ms ease,
-		opacity 200ms ease;
-}
-
-@media (hover: hover) {
-	.logoToggleWrap:hover .sidebarLogo {
-		opacity: 0;
-	}
-
-	.logoToggleWrap:hover .collapseBtn {
-		opacity: 1;
-		pointer-events: auto;
-	}
+	transition: transform 280ms ease;
 }
 
 .sidebarLogo img {
@@ -141,34 +128,48 @@
 	margin-top: 1px;
 }
 
-/* Nút toggle thu gọn — phủ toàn bộ logo, ẩn mặc định */
+/* Nút thu gọn / mở rộng menu — nút tròn nhỏ LUÔN HIỆN ở góc dưới phải logo.
+   Trước đây nút phủ lên logo, trong suốt + pointer-events: none, chỉ bật khi
+   :hover trong @media (hover: hover) → máy có màn cảm ứng / trình duyệt báo
+   hover: none (nhiều máy Chromium cũ trên Windows có touch) không bấm được.
+   Không phụ thuộc hover nữa để máy nào cũng thấy và bấm được. */
 .collapseBtn {
 	position: absolute;
-	inset: 0;
+	right: -4px;
+	bottom: -4px;
+	width: 22px;
+	height: 22px;
+	padding: 0;
 	border-radius: 50%;
-	border: 2px solid rgba(255, 255, 255, 0.6);
-	background: rgba(0, 0, 0, 0.3);
+	border: 2px solid var(--color-white);
+	background: var(--color-primary-darker);
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	cursor: pointer;
 	color: var(--color-white);
-	opacity: 0;
-	pointer-events: none;
 	transition:
-		opacity var(--transition-fast),
-		background var(--transition-fast);
-	backdrop-filter: blur(4px);
+		background var(--transition-fast),
+		color var(--transition-fast);
+}
+
+/* Nới vùng bấm ra ~34px (nút vẽ 22px) cho dễ chạm */
+.collapseBtn::before {
+	content: '';
+	position: absolute;
+	inset: -6px;
+	border-radius: 50%;
 }
 
 .collapseBtn:hover {
-	background: rgba(0, 0, 0, 0.4);
-	border-color: rgba(255, 255, 255, 0.8);
+	background: var(--color-white);
+	color: var(--color-primary-dark);
+	border-color: var(--color-primary-darker);
 }
 
 .collapseBtn svg {
-	width: 14px;
-	height: 14px;
+	width: 12px;
+	height: 12px;
 	transition: transform 280ms ease;
 	flex-shrink: 0;
 }

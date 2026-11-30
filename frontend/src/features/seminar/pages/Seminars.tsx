@@ -2,7 +2,7 @@ import { RowAction, RowActions, RowMenu, SearchInput } from '@/shared/components
 import { showToast } from '@/shared/utils/feedback';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { MenuProps } from 'antd';
+import type { ActionMenuItem } from '@/shared/components/ActionMenu';
 import {
 	DownloadSvg,
 	EditSvg,
@@ -97,7 +97,7 @@ export default function Seminars({ hospitalTraining = false }: { hospitalTrainin
 	const [presenting, setPresenting] = useState<Seminar | null>(null);
 
 	// Menu "…" của từng dòng: QR đăng ký (sự kiện BV tổ chức) · Sửa · Xóa
-	const rowMenu = (row: Seminar): MenuProps['items'] => [
+	const rowMenu = (row: Seminar): ActionMenuItem[] => [
 		...(row.scope === 'hosted' && row.public_token
 			? [{ key: 'qr', icon: <QrSvg width={14} />, label: 'Mã QR đăng ký (tải / trình chiếu)' }]
 			: []),
@@ -390,13 +390,8 @@ export default function Seminars({ hospitalTraining = false }: { hospitalTrainin
 														<UsersSvg />
 													</RowAction>
 													<RowMenu
-														menu={{
-															items: rowMenu(row),
-															onClick: ({ key, domEvent }) => {
-																domEvent.stopPropagation();
-																onRowMenu(row, key);
-															},
-														}}
+														items={rowMenu(row)}
+														onSelect={(key) => onRowMenu(row, key)}
 													/>
 												</RowActions>
 											</td>

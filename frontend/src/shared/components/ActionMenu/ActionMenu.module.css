@@ -1,0 +1,100 @@
+/* Menu thả xuống của ActionMenu (nút "⋮" / "Thao tác khác"). Lớp nổi → được dùng bóng.
+   Portal vào body nên z-index phải nằm trên modal (1000): menu mở từ trong modal vẫn thấy. */
+.menu {
+	position: fixed;
+	z-index: 1050; /* = --z-modal + 50; số cứng vì calc() trong z-index không chắc chạy ở Chromium cũ */
+	min-width: 180px;
+	max-width: calc(100vw - 16px);
+	padding: 4px;
+	overflow-y: auto;
+	background: var(--color-white);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-lg);
+	box-shadow: var(--shadow-lg);
+	font-family: var(--font-body);
+}
+
+.item {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	width: 100%;
+	min-height: 36px;
+	padding: 6px 12px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: none;
+	font: inherit;
+	font-size: var(--font-size-sm);
+	line-height: 1.4;
+	color: var(--color-gray-700);
+	text-align: left;
+	cursor: pointer;
+	transition: background var(--transition-fast);
+}
+
+.item:hover,
+.item:focus {
+	background: var(--color-gray-100);
+	outline: none;
+}
+
+.item:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: -2px;
+}
+
+.item:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+	background: none;
+}
+
+.danger {
+	color: var(--tone-red-fg);
+}
+
+.danger:hover,
+.danger:focus {
+	background: var(--tone-red-bg);
+}
+
+.selected {
+	font-weight: 600;
+	color: var(--color-primary-dark);
+}
+
+.icon {
+	display: inline-flex;
+	flex-shrink: 0;
+	color: inherit;
+}
+
+.icon svg {
+	width: 15px;
+	height: 15px;
+}
+
+.label {
+	flex: 1;
+	min-width: 0;
+}
+
+.check {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+}
+
+.divider {
+	height: 1px;
+	margin: 4px 0;
+	background: var(--color-gray-200);
+}
+
+/* Màn cảm ứng: mục cao 44px cho dễ chạm */
+@media (pointer: coarse) {
+	.item {
+		min-height: 44px;
+	}
+}

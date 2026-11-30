@@ -100,15 +100,6 @@
 }
 
 /* Icon trong menu "…" cùng cỡ với icon trên dòng */
-.menuIcon {
-	display: inline-flex;
-	color: inherit;
-}
-.menuIcon svg {
-	width: 15px;
-	height: 15px;
-}
-
 /* Thẻ điện thoại: nút thành icon + chữ, thao tác nguy hiểm đỏ sẵn để nhận ra
    mà không cần rê chuột. */
 @media (max-width: 640px) {

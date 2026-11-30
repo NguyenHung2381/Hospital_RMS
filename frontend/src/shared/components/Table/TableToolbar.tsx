@@ -8,8 +8,9 @@ import {
 	type ReactNode,
 } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Dropdown, Tooltip, type MenuProps } from 'antd';
+import { Tooltip } from 'antd';
 import { EditSvg, MoreVSvg, SearchSvg, TrashSvg, XSvg } from '@/assets/icons';
+import { ActionMenu, type ActionMenuItem } from '@/shared/components/ActionMenu';
 import { useMediaQuery } from '@/shared/hooks/useMediaQuery';
 import { maxWidth } from '@/shared/utils/breakpoints';
 import { cx } from '@/shared/utils/cx';
@@ -230,51 +231,51 @@ function RowActionsMenu({ items }: { items: ReactElement<RowActionProps>[] }) {
 	const byKey = new Map(items.map((el, i) => [String(i), el.props]));
 	return (
 		<RowMenu
-			menu={{
-				items: items.map((el, i) => ({
-					key: String(i),
-					label: el.props.title,
-					icon: <span className={styles.menuIcon}>{el.props.children}</span>,
-					danger: el.props.danger,
-					disabled: el.props.disabled,
-				})),
-				onClick: ({ key, domEvent }) => {
-					domEvent.stopPropagation();
-					const p = byKey.get(key);
-					if (!p || p.disabled) return;
-					if (p.to) navigate(p.to);
-					else p.onClick?.();
-				},
+			items={items.map((el, i) => ({
+				key: String(i),
+				label: el.props.title,
+				icon: el.props.children,
+				danger: el.props.danger,
+				disabled: el.props.disabled,
+			}))}
+			onSelect={(key) => {
+				const p = byKey.get(key);
+				if (!p || p.disabled) return;
+				if (p.to) navigate(p.to);
+				else p.onClick?.();
 			}}
 		/>
 	);
 }
 
 /**
- * Nút "…" (Thao tác khác) mở menu antd — dùng trong `RowActions` khi bảng tự
- * dựng danh sách mục menu (icon + chữ cho từng mục).
+ * Nút "…" (Thao tác khác) mở menu — dùng trong `RowActions` khi bảng tự dựng danh
+ * sách mục menu (icon + chữ cho từng mục).
  *
- * KHÔNG bọc Tooltip bên trong Dropdown: hai popup cùng bám một nút (tooltip mở theo
- * hover/focus, menu theo click) giành nhau căn vị trí → trên một số trình duyệt / máy
- * menu giật qua lại, không bấm được. Nút "…" ai cũng hiểu, tên đã có ở aria-label và
- * `title` gốc (trình duyệt tự hiện khi rê chuột, không tạo popup thứ hai).
+ * Menu là `ActionMenu` tự viết, KHÔNG dùng Dropdown của antd: trên một số máy (Chromium
+ * cũ, màn cảm ứng) menu antd không hiện / giật / bấm không ăn — xem chú thích ở
+ * ActionMenu. Không gắn Tooltip: tên đã có ở aria-label và `title` gốc.
  */
-export function RowMenu({ menu, label = 'Thao tác khác' }: { menu: MenuProps; label?: string }) {
-	const [menuOpen, setMenuOpen] = useState(false);
+export function RowMenu({
+	items,
+	onSelect,
+	label = 'Thao tác khác',
+}: {
+	items: ActionMenuItem[];
+	onSelect: (key: string) => void;
+	label?: string;
+}) {
 	return (
-		<Dropdown
-			trigger={['click']}
-			placement='bottomRight'
-			menu={menu}
-			onOpenChange={setMenuOpen}
+		<ActionMenu
+			items={items}
+			onSelect={onSelect}
+			label={label}
 		>
 			<button
 				type='button'
 				className={styles.action}
 				aria-label={label}
-				title={menuOpen ? undefined : label}
-				aria-haspopup='menu'
-				aria-expanded={menuOpen}
+				title={label}
 			>
 				<span
 					className={styles.actionIcon}
@@ -289,7 +290,7 @@ export function RowMenu({ menu, label = 'Thao tác khác' }: { menu: MenuProps; 
 					Thêm
 				</span>
 			</button>
-		</Dropdown>
+		</ActionMenu>
 	);
 }
 
