@@ -261,6 +261,9 @@ const getStats = async (year = null) =>
 const COURSES_OPEN_SQL = `(SELECT COUNT(*) FROM courses c
       WHERE ${COURSE_DISPLAY_STATUS} IN ('enrolling', 'in_progress'))`;
 
+// Số khóa tối đa mỗi tab trong thẻ "Khóa học" của dashboard Đào tạo.
+const COURSES_PER_STATUS = 8;
+
 // Dashboard riêng cho Đào tạo (course/trainee/lecturer/class_sessions) — tách
 // khỏi getStats() vì đó chỉ phục vụ NCKH (topics/councils).
 const getTrainingStats = async () =>
@@ -283,17 +286,6 @@ const getTrainingStats = async () =>
       (SELECT COUNT(*) FROM class_sessions
          WHERE session_date >= CAST(${nowSql} AS DATE)
            AND session_date <= ${dateAdd('DAY', 7, `CAST(${nowSql} AS DATE)`)}) AS sessions_next_7_days
-			`,
-			`
-    -- Lịch học 7 ngày tới
-    SELECT sess.id, sess.session_date, sess.start_time, sess.end_time, sess.room,
-           c.name AS course_name, s.title AS subject_name, l.full_name AS lecturer_name
-    FROM class_sessions sess
-    JOIN courses c ON c.id = sess.course_id
-    LEFT JOIN program_lessons s ON s.id = sess.subject_id
-    LEFT JOIN lecturers l ON l.id = sess.lecturer_id
-    WHERE sess.session_date >= CAST(${nowSql} AS DATE) AND sess.session_date <= ${dateAdd('DAY', 7, `CAST(${nowSql} AS DATE)`)}
-    ORDER BY sess.session_date, sess.start_time OFFSET 0 ROWS FETCH NEXT 20 ROWS ONLY
 			`,
 			`
     -- Top lớp đầy chỗ nhất (lớp = chương trình trong khóa, sĩ số tối đa của chương trình)
@@ -334,18 +326,49 @@ const getTrainingStats = async () =>
     GROUP BY status
     ORDER BY cnt DESC
 			`,
+			`
+    -- Khóa đang diễn ra / đang mở đăng ký / sắp khai giảng: mỗi trạng thái tối đa
+    -- ${COURSES_PER_STATUS} khóa, sắp theo mốc gần nhất (sắp kết thúc / sắp hết hạn
+    -- đăng ký / sắp khai giảng). Ngày trống xếp cuối (SQL Server mặc định xếp NULL đầu).
+    SELECT id, name, status, start_date, end_date, enrollment_end_date, is_rolling,
+           training_type_name, approved_count, pending_count
+    FROM (
+      SELECT c.id, c.name, c.status, c.start_date, c.end_date, c.enrollment_end_date, c.is_rolling,
+             tt.name AS training_type_name,
+             (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'approved') AS approved_count,
+             (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'pending') AS pending_count,
+             ROW_NUMBER() OVER (
+               PARTITION BY c.status
+               ORDER BY
+                 CASE WHEN (CASE c.status WHEN 'in_progress' THEN c.end_date
+                                          WHEN 'enrolling' THEN c.enrollment_end_date
+                                          ELSE c.start_date END) IS NULL THEN 1 ELSE 0 END,
+                 CASE c.status WHEN 'in_progress' THEN c.end_date
+                               WHEN 'enrolling' THEN c.enrollment_end_date
+                               ELSE c.start_date END,
+                 c.name
+             ) AS rn
+      FROM (SELECT c.id, c.name, c.start_date, c.end_date, c.enrollment_end_date, c.is_rolling,
+                   c.training_type_id, ${COURSE_DISPLAY_STATUS} AS status
+            FROM courses c) c
+      LEFT JOIN training_types tt ON tt.id = c.training_type_id
+      WHERE c.status IN ('in_progress', 'enrolling', 'upcoming')
+    ) x
+    WHERE rn <= ${COURSES_PER_STATUS}
+    ORDER BY status, rn
+			`,
 		]);
 
 		return {
 			kpi: sets[0][0],
-			courses_by_status: sets[5],
-			upcoming_sessions: sets[1],
-			top_full_courses: sets[2].map((c) => ({
+			courses_by_status: sets[4],
+			active_courses: sets[5],
+			top_full_courses: sets[1].map((c) => ({
 				...c,
 				fill_rate: c.capacity > 0 ? Math.round((c.approved_count / c.capacity) * 1000) / 10 : 0,
 			})),
-			trainees_by_type: sets[3],
-			enrollment_trend: sets[4],
+			trainees_by_type: sets[2],
+			enrollment_trend: sets[3],
 		};
 	});
 

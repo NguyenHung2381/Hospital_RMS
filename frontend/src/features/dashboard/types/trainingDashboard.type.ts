@@ -10,17 +10,6 @@ export interface TrainingKpi {
 	sessions_next_7_days: number;
 }
 
-export interface UpcomingSession {
-	id: string;
-	session_date: string;
-	start_time: string | null;
-	end_time: string | null;
-	room: string | null;
-	course_name: string;
-	subject_name: string | null;
-	lecturer_name: string | null;
-}
-
 export interface TopFullCourse {
 	id: string;
 	name: string;
@@ -29,9 +18,25 @@ export interface TopFullCourse {
 	fill_rate: number;
 }
 
+export type ActiveCourseStatus = 'in_progress' | 'enrolling' | 'upcoming';
+
+export interface ActiveCourse {
+	id: string;
+	name: string;
+	status: ActiveCourseStatus;
+	start_date: string | null;
+	end_date: string | null;
+	enrollment_end_date: string | null;
+	is_rolling: boolean;
+	training_type_name: string | null;
+	approved_count: number;
+	pending_count: number;
+}
+
 export interface TrainingStats {
 	kpi: TrainingKpi;
-	upcoming_sessions: UpcomingSession[];
+	/** Tối đa 8 khóa mỗi trạng thái — tổng số thật nằm ở courses_by_status. */
+	active_courses?: ActiveCourse[];
 	top_full_courses: TopFullCourse[];
 	trainees_by_type: { name: string; cnt: number }[];
 	enrollment_trend: { month: string; cnt: number }[];

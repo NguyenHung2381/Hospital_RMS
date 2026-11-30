@@ -1552,3 +1552,25 @@ th.rankSorted .sortIcon {
 		flex-shrink: 0;
 	}
 }
+
+/* Thẻ "Khóa học" (dashboard Đào tạo): tab trạng thái nằm sát mép thân thẻ */
+.courseTabs.courseTabs {
+	padding: 0;
+	margin-top: calc(var(--space-2) * -1);
+}
+
+.courseTabPanel {
+	padding-top: var(--space-4);
+}
+
+/* Số đăng ký chờ duyệt — magenta chỉ dành cho việc đang chờ xử lý */
+.pendingText {
+	color: var(--tone-pink-fg);
+	font-weight: var(--font-weight-medium);
+}
+
+.listMore {
+	margin: var(--space-3) 0 0;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}

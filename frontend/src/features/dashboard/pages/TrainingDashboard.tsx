@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Tabs } from '@/shared/components/Tabs';
 import { BadgeSvg, BookOpenSvg, UserCheckSvg, UsersSvg } from '@/assets/icons';
 import { DISPLAY_STATUS_CFG } from '@/features/course/types/course.type';
 import { formatDateVN } from '../../../shared/utils/formatDate';
@@ -16,7 +17,7 @@ import {
 	ShortList,
 } from '../components/DashKit';
 import { dk, fmt, last12Months, monthLabel, panelState } from '../components/dashKitHelpers';
-import type { TrainingStats, UpcomingSession } from '../types/trainingDashboard.type';
+import type { ActiveCourse, ActiveCourseStatus, TrainingStats } from '../types/trainingDashboard.type';
 import { CHART_COLORS } from '../utils/dashboardHelpers';
 
 // Trạng thái hiển thị suy ra từ ngày tháng — cùng nhãn với màn Khóa học (DISPLAY_STATUS_CFG).
@@ -28,22 +29,24 @@ const COURSE_STATUS: Record<string, { label: string; color: string }> = {
 	cancelled: { label: DISPLAY_STATUS_CFG.cancelled.label, color: '#E24B4A' },
 };
 
-const isoDay = (d: Date) =>
-	`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const COURSE_TABS: { id: ActiveCourseStatus; empty: string }[] = [
+	{ id: 'in_progress', empty: 'Không có khóa nào đang diễn ra' },
+	{ id: 'enrolling', empty: 'Không có khóa nào đang mở đăng ký' },
+	{ id: 'upcoming', empty: 'Không có khóa nào sắp khai giảng' },
+];
 
-/** Gom buổi học theo ngày, nhãn "Hôm nay"/"Ngày mai" cho 2 ngày đầu. */
-function groupByDay(sessions: UpcomingSession[]) {
-	const today = new Date();
-	const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-	const groups = new Map<string, UpcomingSession[]>();
-	for (const s of sessions) {
-		const k = s.session_date.slice(0, 10);
-		groups.set(k, [...(groups.get(k) ?? []), s]);
+/** Mốc ngày đáng quan tâm nhất của khóa theo trạng thái. */
+function courseMilestone(c: ActiveCourse): string | null {
+	if (c.status === 'in_progress') {
+		if (c.is_rolling) return 'Mở liên tục';
+		if (c.end_date) return `Kết thúc ${formatDateVN(c.end_date)}`;
+		return c.start_date ? `Bắt đầu ${formatDateVN(c.start_date)}` : null;
 	}
-	return [...groups.entries()].map(([day, items]) => {
-		const rel = day === isoDay(today) ? 'Hôm nay' : day === isoDay(tomorrow) ? 'Ngày mai' : null;
-		return { day, isToday: rel === 'Hôm nay', label: rel ? `${rel} · ${formatDateVN(day)}` : formatDateVN(day), items };
-	});
+	if (c.status === 'enrolling') {
+		if (c.enrollment_end_date) return `Hạn đăng ký ${formatDateVN(c.enrollment_end_date)}`;
+		return c.start_date ? `Khai giảng ${formatDateVN(c.start_date)}` : null;
+	}
+	return c.start_date ? `Khai giảng ${formatDateVN(c.start_date)}` : null;
 }
 
 export default function TrainingDashboard() {
@@ -51,6 +54,7 @@ export default function TrainingDashboard() {
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(false);
 	const [refreshKey, setRefreshKey] = useState(0);
+	const [courseTab, setCourseTab] = useState<ActiveCourseStatus | null>(null);
 	useRealtimeUpdate(['course', 'trainee', 'course_enrollment', 'certificate'], () =>
 		setRefreshKey((k) => k + 1),
 	);
@@ -103,12 +107,19 @@ export default function TrainingDashboard() {
 		color: COURSE_STATUS[c.status]?.color ?? '#94A3B8',
 	}));
 
-	const days = groupByDay(stats?.upcoming_sessions ?? []);
+	// Thẻ "Khóa học": tab theo trạng thái, số trên tab là tổng thật (courses_by_status),
+	// danh sách chỉ hiện tối đa 8 khóa gần mốc nhất của mỗi trạng thái.
+	const statusCount = new Map((stats?.courses_by_status ?? []).map((c) => [c.status, c.cnt]));
+	const activeCourses = stats?.active_courses ?? [];
+	const tab = courseTab ?? COURSE_TABS.find((t) => (statusCount.get(t.id) ?? 0) > 0)?.id ?? 'in_progress';
+	const tabCourses = activeCourses.filter((c) => c.status === tab);
+	const tabTotal = statusCount.get(tab) ?? 0;
+	const noActiveCourse = COURSE_TABS.every((t) => !statusCount.get(t.id));
 
 	return (
 		<AdminLayout
 			pageTitle='Tổng quan đào tạo'
-			pageSubtitle='Đăng ký chờ duyệt, lịch học sắp tới, sĩ số lớp và xu hướng đăng ký'
+			pageSubtitle='Đăng ký chờ duyệt, khóa học theo trạng thái, sĩ số lớp và xu hướng đăng ký'
 		>
 			<DashboardTabs />
 
@@ -176,27 +187,49 @@ export default function TrainingDashboard() {
 
 			<div className={dk.grid2}>
 				<Panel
-					title='Lịch học 7 ngày tới'
-					action={{ label: 'Lịch học', to: '/admin/dtlt/lich-hoc' }}
+					title='Khóa học'
+					subtitle='Đang diễn ra, đang mở đăng ký và sắp khai giảng'
+					action={{ label: 'Khóa học', to: '/admin/dtlt' }}
 				>
-					{panelState(loading, error, days.length === 0, 'Không có buổi học nào trong 7 ngày tới', 200) ??
-						days.map((g) => (
-							<div
-								key={g.day}
-								className={dk.dayGroup}
-							>
-								<h3 className={`${dk.dayLabel} ${g.isToday ? dk.dayLabelToday : ''}`}>{g.label}</h3>
-								<ShortList
-									items={g.items.map((s) => ({
-										id: s.id,
-										title: s.course_name,
-										meta: [s.subject_name, s.lecturer_name].filter(Boolean).join(' · ') || undefined,
-										side: s.start_time ? `${s.start_time}–${s.end_time ?? ''}` : undefined,
-										sideSub: s.room ?? undefined,
-									}))}
-								/>
-							</div>
-						))}
+					{panelState(loading, error, noActiveCourse, 'Không có khóa nào đang diễn ra hay sắp mở', 200) ?? (
+						<Tabs
+							aria-label='Trạng thái khóa học'
+							value={tab}
+							onChange={(id) => setCourseTab(id as ActiveCourseStatus)}
+							items={COURSE_TABS.map((t) => ({
+								id: t.id,
+								label: DISPLAY_STATUS_CFG[t.id].label,
+								badge: fmt(statusCount.get(t.id) ?? 0),
+							}))}
+							className={dk.courseTabs}
+							panelClassName={dk.courseTabPanel}
+						>
+							{tabCourses.length === 0 ? (
+								<div className={dk.note}>{COURSE_TABS.find((t) => t.id === tab)?.empty}</div>
+							) : (
+								<>
+									<ShortList
+										items={tabCourses.map((c) => ({
+											id: c.id,
+											title: c.name,
+											meta: [c.training_type_name, courseMilestone(c)].filter(Boolean).join(' · ') || undefined,
+											side: `${fmt(c.approved_count)} học viên`,
+											sideSub:
+												c.pending_count > 0 ? (
+													<span className={dk.pendingText}>{fmt(c.pending_count)} chờ duyệt</span>
+												) : undefined,
+											to: `/admin/courses/${c.id}`,
+										}))}
+									/>
+									{tabTotal > tabCourses.length && (
+										<p className={dk.listMore}>
+											Đang hiện {tabCourses.length}/{fmt(tabTotal)} khóa gần mốc nhất
+										</p>
+									)}
+								</>
+							)}
+						</Tabs>
+					)}
 				</Panel>
 
 				<Panel
