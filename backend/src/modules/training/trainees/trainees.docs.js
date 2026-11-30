@@ -104,6 +104,38 @@
  *               fields: { type: object, additionalProperties: { type: string } }
  *     responses:
  *       200: { description: "{ kept_id, merged_ids[], moved { <mã>: { enrollments, documents, fingers, punches, account } } }" }
+ * /trainees/merges:
+ *   get:
+ *     summary: Lịch sử gộp học viên (mới nhất trước) — mỗi lần gộp 1 dòng
+ *     tags: [Trainees]
+ *     parameters:
+ *       - { in: query, name: trainee_id, schema: { type: string }, description: "Chỉ các lần gộp có học viên này (giữ lại hoặc bị gộp)" }
+ *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+ *     responses:
+ *       200: { description: "[{ id, kept_id, kept_name, merged [{ id, full_name }], merged_at, merged_by_name, undone_at, undone_by_name }]" }
+ * /trainees/merges/{id}/undo:
+ *   get:
+ *     summary: Xem trước hoàn tác lần gộp chứa dòng nhật ký id
+ *     tags: [Trainees]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     responses:
+ *       200: { description: "{ id, merged_at, kept { id, full_name }, merged [{ id, full_name, restore { enrollments, documents, fingers, punches, account } }], field_changes [{ field, from, to }], kept_fields[] (đã sửa sau khi gộp — giữ nguyên), blockers[], warnings[] }" }
+ *   post:
+ *     summary: Hoàn tác lần gộp — mở lại hồ sơ bị gộp, chuyển ngược dữ liệu, trả hồ sơ giữ lại về trước khi gộp
+ *     description: |
+ *       409 khi có lý do chặn (đã hoàn tác, hồ sơ giữ lại đã gộp tiếp / còn lần gộp sau chưa hoàn tác,
+ *       CCCD / tài khoản của hồ sơ bị gộp nay thuộc hồ sơ khác). dismiss = true: đánh dấu các hồ sơ
+ *       là những người khác nhau (không hiện lại trong danh sách nghi trùng).
+ *     tags: [Trainees]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema: { type: object, properties: { dismiss: { type: boolean } } }
+ *     responses:
+ *       200: { description: "{ kept_id, restored_ids[], kept_fields[] }" }
  */
 
 /**

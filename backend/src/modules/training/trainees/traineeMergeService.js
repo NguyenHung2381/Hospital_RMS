@@ -16,7 +16,9 @@
 //   - thông tin cá nhân: chọn từng trường (fields), mặc định giữ của hồ sơ giữ lại, trống thì
 //     lấy của hồ sơ bị gộp tạo sớm nhất; ghi chú ghép nối;
 //   - hồ sơ bị gộp: ẩn (hidden_at), is_active = false, bỏ CCCD (nhường UNIQUE), merged_into_id;
-//     ảnh chụp trước khi gộp + các dòng đã chuyển ghi vào trainee_merge_log.
+//     ảnh chụp trước khi gộp + các dòng đã chuyển + hồ sơ giữ lại sau khi gộp, hạn đẩy tay và
+//     trường tùy chỉnh trước khi gộp ghi vào trainee_merge_log — hoàn tác ở
+//     traineeMergeUndoService.js.
 // Chặn: hai hồ sơ cùng có tài khoản đăng nhập (hoặc cùng gắn tài khoản nhân viên khác nhau),
 // hai hồ sơ cùng ghi danh 1 khóa / chương trình (UNIQUE ghi danh — xử lý tay trước).
 const {
@@ -350,6 +352,18 @@ const resolveFields = (keep, others, fields = {}) => {
 };
 
 const colOf = (rs, col = 'id') => rs.recordset.map((r) => r[col]);
+/** Cột json/jsonb đọc ra là chuỗi nguyên văn (pgParams) — mock test có thể trả sẵn object. */
+const parseJson = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
+
+/** Cột trên trainees mà gộp ghi đè ở hồ sơ giữ lại (ngoài MERGE_FIELDS). */
+const KEEP_ACCOUNT_FIELDS = [
+	['user_id', sql.VarChar(20)],
+	['account_granted', sql.Bit],
+	['account_granted_at', sql.DateTime2],
+	['staff_user_id', sql.VarChar(20)],
+	['is_employee', sql.Bit],
+	['is_active', sql.Bit],
+];
 
 /** Chuyển dữ liệu của 1 hồ sơ bị gộp (s) sang hồ sơ giữ lại (k). Trả các dòng đã chuyển. */
 const moveData = async (tx, k, s, actorId) => {
@@ -413,6 +427,20 @@ const moveData = async (tx, k, s, actorId) => {
       ON CONFLICT (device_id, pin) DO NOTHING
       RETURNING device_id, pin`)
 	).recordset;
+	// Hạn đẩy tay + trường tùy chỉnh trước khi gộp — để hoàn tác trả lại đúng (traineeMergeUndoService)
+	const manualRows = (
+		await req().query(
+			'SELECT trainee_id, until_date FROM attendance_device_manual WHERE trainee_id IN (@k, @s)',
+		)
+	).recordset;
+	const untilOf = (id) => dateKey(manualRows.find((r) => r.trainee_id === id)?.until_date);
+	moved.manual_before = { kept: untilOf(k), merged: untilOf(s) };
+	const customRow = (
+		await req().query(
+			"SELECT data FROM form_custom_values WHERE form_key = 'trainee' AND record_id = @k",
+		)
+	).recordset[0];
+	moved.custom_before = { kept: customRow ? parseJson(customRow.data) : null };
 	moved.manual =
 		(
 			await req().query(`
@@ -473,11 +501,22 @@ const merge = async ({ keep_id: keepId, merge_ids: mergeIds, fields = {} } = {},
 		const staffUser = [keep, ...others].find((m) => m.staff_user_id)?.staff_user_id ?? null;
 		const isEmployee = [keep, ...others].some((m) => m.is_employee);
 		const isActive = [keep, ...others].some((m) => m.is_active);
+		// Hồ sơ giữ lại sau khi gộp — hoàn tác chỉ trả lại trường chưa bị sửa tiếp sau đó
+		const keepAfter = {
+			...final,
+			user_id: account?.user_id ?? null,
+			account_granted: !!account?.account_granted,
+			account_granted_at: account?.account_granted_at ?? null,
+			staff_user_id: staffUser,
+			is_employee: isEmployee,
+			is_active: isActive,
+		};
 
 		const movedAll = {};
 		for (const src of others) {
 			const moved = await moveData(tx, k, src.id, actorId);
 			moved.account = !!src.user_id;
+			moved.keep_after = keepAfter;
 			// Hồ sơ bị gộp: ẩn, tắt, bỏ CCCD / tài khoản (đã chuyển), trỏ sang hồ sơ giữ lại
 			await tx
 				.request()
@@ -516,17 +555,10 @@ const merge = async ({ keep_id: keepId, merge_ids: mergeIds, fields = {} } = {},
 		const upd = tx
 			.request()
 			.input('k', sql.VarChar(20), k)
-			.input('actor', sql.VarChar(20), actorId || null)
-			.input('user_id', sql.VarChar(20), account?.user_id ?? null)
-			.input('account_granted', sql.Bit, !!account?.account_granted)
-			.input('account_granted_at', sql.DateTime2, account?.account_granted_at ?? null)
-			.input('staff_user_id', sql.VarChar(20), staffUser)
-			.input('is_employee', sql.Bit, isEmployee)
-			.input('is_active', sql.Bit, isActive);
-		for (const [f, type] of MERGE_FIELDS) upd.input(f, type, final[f] ?? null);
-		await upd.query(`UPDATE trainees SET ${FIELD_NAMES.map((f) => `${f} = @${f}`).join(', ')},
-		                        user_id = @user_id, account_granted = @account_granted, account_granted_at = @account_granted_at,
-		                        staff_user_id = @staff_user_id, is_employee = @is_employee, is_active = @is_active,
+			.input('actor', sql.VarChar(20), actorId || null);
+		const setCols = [...MERGE_FIELDS, ...KEEP_ACCOUNT_FIELDS];
+		for (const [f, type] of setCols) upd.input(f, type, keepAfter[f] ?? null);
+		await upd.query(`UPDATE trainees SET ${setCols.map(([f]) => `${f} = @${f}`).join(', ')},
 		                        updated_at = ${nowSql}, updated_by = @actor
 		                 WHERE id = @k`);
 		return { kept_id: k, merged_ids: sources, moved: movedAll };
@@ -548,4 +580,11 @@ module.exports = {
 	resolveFields,
 	REASONS,
 	MAX_MERGE,
+	// dùng chung với traineeMergeUndoService
+	MERGE_FIELDS,
+	KEEP_ACCOUNT_FIELDS,
+	PIN_LINK_ENTITY,
+	dateKey,
+	parseJson,
+	isBlank,
 };

@@ -538,6 +538,10 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 					onClose={() => setDupOpen(false)}
 					onMerge={setMergeIds}
 					onChanged={setDupCount}
+					onUndone={() => {
+						d.refreshData();
+						setDupRefresh((k) => k + 1);
+					}}
 				/>
 			)}
 			{mergeIds && (

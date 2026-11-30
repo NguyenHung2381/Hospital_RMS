@@ -11,6 +11,9 @@ import type {
 	TraineeDuplicateList,
 	TraineeMergePreview,
 	TraineeMergeResult,
+	TraineeMergeLog,
+	TraineeMergeUndoPreview,
+	TraineeMergeUndoResult,
 } from '../types/trainee.type';
 import { seg } from '../../../shared/api/path';
 
@@ -124,3 +127,17 @@ export const previewTraineeMerge = (traineeIds: string[]) =>
 /** Gộp mergeIds vào keepId. fields: { <trường>: <mã học viên lấy giá trị> }. */
 export const mergeTrainees = (keepId: string, mergeIds: string[], fields: Record<string, string>) =>
 	apiClient.post<TraineeMergeResult>('/trainees/merge', { keep_id: keepId, merge_ids: mergeIds, fields });
+
+/** Lịch sử gộp (mới nhất trước); traineeId: chỉ các lần có học viên này. */
+export const getTraineeMerges = (traineeId?: string) =>
+	apiClient.get<TraineeMergeLog[]>(
+		`/trainees/merges${traineeId ? `?trainee_id=${encodeURIComponent(traineeId)}` : ''}`,
+	);
+
+/** Xem trước hoàn tác lần gộp: lý do chặn, cảnh báo, dữ liệu trả về. */
+export const previewUndoTraineeMerge = (logId: number) =>
+	apiClient.get<TraineeMergeUndoPreview>(`/trainees/merges/${logId}/undo`);
+
+/** Hoàn tác lần gộp. dismiss: đánh dấu các hồ sơ là những người khác nhau. */
+export const undoTraineeMerge = (logId: number, dismiss: boolean) =>
+	apiClient.post<TraineeMergeUndoResult>(`/trainees/merges/${logId}/undo`, { dismiss });

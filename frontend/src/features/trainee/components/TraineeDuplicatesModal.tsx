@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LayersSvg, UsersSvg } from '@/assets/icons';
-import { Badge, Button, Modal, confirmDialog } from '@/shared/components';
+import { Badge, Button, Modal, Tabs, confirmDialog } from '@/shared/components';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { dismissTraineeDuplicates, getTraineeDuplicates } from '../api/traineeApi';
 import type { TraineeDuplicateGroup, TraineeDuplicateReason } from '../types/trainee.type';
 import { MemberData } from './TraineeMergeModal';
+import { TraineeMergeHistory } from './TraineeMergeHistory';
 import styles from './TraineeMerge.module.css';
 
 const DUPLICATE_REASON_LABEL: Record<TraineeDuplicateReason, string> = {
@@ -20,7 +21,8 @@ const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message
 
 /**
  * Danh sách nhóm học viên nghi trùng (GET /trainees/duplicates): mở hộp gộp cho từng nhóm hoặc
- * đánh dấu "không phải cùng một người". refreshKey đổi ⇒ tải lại (sau khi gộp).
+ * đánh dấu "không phải cùng một người". Tab "Đã gộp": lịch sử gộp + hoàn tác.
+ * refreshKey đổi ⇒ tải lại (sau khi gộp / hoàn tác).
  */
 export function TraineeDuplicatesModal({
 	refreshKey,
@@ -28,6 +30,7 @@ export function TraineeDuplicatesModal({
 	onClose,
 	onMerge,
 	onChanged,
+	onUndone,
 }: {
 	refreshKey: number;
 	canMerge: boolean;
@@ -35,7 +38,10 @@ export function TraineeDuplicatesModal({
 	onMerge: (traineeIds: string[]) => void;
 	/** Số nhóm còn lại sau khi tải / bỏ qua */
 	onChanged: (total: number) => void;
+	/** Vừa hoàn tác 1 lần gộp — trang tải lại danh sách học viên */
+	onUndone: () => void;
 }) {
+	const [tab, setTab] = useState<'duplicates' | 'merged'>('duplicates');
 	const [groups, setGroups] = useState<TraineeDuplicateGroup[] | null>(null);
 	const [error, setError] = useState('');
 	const [busyKey, setBusyKey] = useState('');
@@ -88,7 +94,23 @@ export function TraineeDuplicatesModal({
 			title='Học viên trùng'
 			subtitle='Hồ sơ cùng tên và cùng ngày sinh / điện thoại / email, hoặc cùng điện thoại và ngày sinh'
 		>
-			{error ? (
+			<Tabs
+				aria-label='Học viên trùng'
+				className={styles.tabs}
+				value={tab}
+				onChange={(id) => setTab(id as 'duplicates' | 'merged')}
+				items={[
+					{ id: 'duplicates', label: 'Nghi trùng', badge: groups?.length || undefined },
+					{ id: 'merged', label: 'Đã gộp' },
+				]}
+			/>
+			{tab === 'merged' ? (
+				<TraineeMergeHistory
+					refreshKey={refreshKey}
+					canUndo={canMerge}
+					onUndone={onUndone}
+				/>
+			) : error ? (
 				<div className={styles.blocker}>{error}</div>
 			) : !groups ? (
 				<div className={styles.loading}>Đang tìm học viên trùng…</div>

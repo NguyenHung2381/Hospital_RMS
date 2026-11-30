@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const { body, query } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const ctrl = require('./traineeController');
 const cmeCtrl = require('../../cme/cmeRecordController');
 const cmePersonalExport = require('../../cme/cmePersonalExportController');
@@ -47,6 +47,32 @@ router.post(
 	],
 	validate,
 	ctrl.mergeTrainees,
+);
+// Lịch sử gộp + hoàn tác — :id là 1 dòng trainee_merge_log, hoàn tác cả lần gộp chứa nó
+const mergeLogId = [param('id').isInt({ min: 1 }).withMessage('Mã lần gộp không hợp lệ')];
+router.get(
+	'/merges',
+	authorizePermission(['trainees', 'read']),
+	[
+		query('limit').optional().isInt({ min: 1, max: 200 }),
+		query('trainee_id').optional().isString().trim(),
+	],
+	validate,
+	ctrl.listMerges,
+);
+router.get(
+	'/merges/:id/undo',
+	authorizePermission(['trainees', 'read']),
+	mergeLogId,
+	validate,
+	ctrl.previewUndoMerge,
+);
+router.post(
+	'/merges/:id/undo',
+	authorizePermission(['trainees', 'delete']),
+	[...mergeLogId, body('dismiss').optional().isBoolean().withMessage('dismiss phải là true/false')],
+	validate,
+	ctrl.undoMerge,
 );
 
 router.post(

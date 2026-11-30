@@ -162,6 +162,12 @@ test('gộp: chuyển dữ liệu, ẩn hồ sơ bị gộp (bỏ CCCD) TRƯỚC
 	assert.equal(keepUpd.inputs.national_id, '012345678901');
 	assert.equal(keepUpd.inputs.user_id, 'U2');
 	assert.equal(keepUpd.inputs.account_granted, true);
+	// Nhật ký đủ để hoàn tác: hồ sơ giữ lại sau khi gộp, hạn trên máy + trường tùy chỉnh trước đó
+	const logged = JSON.parse(tail[idx(/INSERT INTO trainee_merge_log/)].inputs.moved);
+	assert.equal(logged.keep_after.national_id, '012345678901');
+	assert.equal(logged.keep_after.user_id, 'U2');
+	assert.deepEqual(logged.manual_before, { kept: null, merged: null });
+	assert.deepEqual(logged.custom_before, { kept: null });
 	assert.equal(tail.at(-1).text, 'COMMIT');
 });
 

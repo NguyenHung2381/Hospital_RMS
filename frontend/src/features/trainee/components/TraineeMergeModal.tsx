@@ -6,34 +6,9 @@ import { formatDateVN } from '@/shared/utils/formatDate';
 import { genderLabel } from '@/shared/utils/gender';
 import { mergeTrainees, previewTraineeMerge } from '../api/traineeApi';
 import type { TraineeMergeChoice, TraineeMergeMember, TraineeMergePreview, TraineeMergeResult } from '../types/trainee.type';
+import { DATE_FIELDS, FIELD_LABEL } from '../utils/mergeFields';
 import styles from './TraineeMerge.module.css';
 
-const FIELD_LABEL: Record<string, string> = {
-	full_name: 'Họ và tên',
-	dob: 'Ngày sinh',
-	gender: 'Giới tính',
-	national_id: 'CCCD',
-	national_id_issued_date: 'Ngày cấp CCCD',
-	national_id_issued_place: 'Nơi cấp CCCD',
-	phone: 'Điện thoại',
-	email: 'Email',
-	address: 'Địa chỉ',
-	permanent_address: 'Hộ khẩu thường trú',
-	birth_province: 'Nơi sinh',
-	trainee_type_id: 'Đối tượng',
-	department_id: 'Khoa / phòng',
-	workplace: 'Nơi công tác',
-	position: 'Chức vụ',
-	qualification: 'Trình độ',
-	graduated_school: 'Trường đào tạo',
-	graduated_year: 'Năm tốt nghiệp',
-	graduated_date: 'Ngày tốt nghiệp',
-	degree_issued_date: 'Ngày cấp bằng',
-	avatar_url: 'Ảnh đại diện',
-	legacy_code: 'Mã sổ thực hành cũ',
-	notes: 'Ghi chú',
-};
-const DATE_FIELDS = new Set(['dob', 'national_id_issued_date', 'graduated_date', 'degree_issued_date']);
 /** Ghi chú: mặc định ghép ghi chú của mọi hồ sơ (không gửi lựa chọn) */
 const JOIN_NOTES = '__join__';
 
@@ -344,8 +319,8 @@ export function TraineeMergeModal({
 									<>Các hồ sơ gộp vào chưa có ghi danh, hồ sơ PDF hay tài khoản. </>
 								)}
 								{others.length === 1 ? 'Hồ sơ' : `${others.length} hồ sơ`}{' '}
-								{others.map((m) => m.id).join(', ')} sẽ bị ẩn khỏi danh sách và tắt trên máy chấm công. Không hoàn
-								tác được trên giao diện.
+								{others.map((m) => m.id).join(', ')} sẽ bị ẩn khỏi danh sách và tắt trên máy chấm công. Gộp nhầm thì
+								hoàn tác ở Học viên trùng → Đã gộp.
 							</div>
 						</div>
 					)}

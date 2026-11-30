@@ -578,6 +578,9 @@ POST   /api/v1/trainees/grant-accounts  trainees:manage
 POST   /api/v1/trainees/import-excel  trainees:import
 POST   /api/v1/trainees/merge  trainees:delete
 POST   /api/v1/trainees/merge/preview  trainees:read
+GET    /api/v1/trainees/merges  trainees:read
+POST   /api/v1/trainees/merges/:id/undo  trainees:delete
+GET    /api/v1/trainees/merges/:id/undo  trainees:read
 GET    /api/v1/training-forms  authOnly
 POST   /api/v1/training-forms  training_catalog:create
 GET    /api/v1/training-forms/:id  authOnly

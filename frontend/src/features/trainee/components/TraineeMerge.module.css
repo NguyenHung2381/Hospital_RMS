@@ -1,4 +1,4 @@
-/* Gộp học viên trùng — TraineeMergeModal, TraineeDuplicatesModal */
+/* Gộp học viên trùng — TraineeMergeModal, TraineeDuplicatesModal, TraineeMergeHistory, TraineeMergeUndoModal */
 
 .body {
 	display: flex;
@@ -272,9 +272,51 @@
 	color: var(--color-gray-500);
 }
 
+/* ── Lịch sử gộp + hoàn tác ─────────────── */
+.tabs {
+	margin-bottom: var(--space-4);
+}
+.mergedName {
+	color: var(--color-gray-500);
+}
+.undoRow {
+	display: grid;
+	grid-template-columns: minmax(160px, 1fr) 2fr;
+	align-items: baseline;
+	gap: var(--space-1) var(--space-4);
+	padding: var(--space-3) var(--space-4);
+	border-top: 1px solid var(--color-gray-100);
+}
+.undoRow:first-child {
+	border-top: 0;
+}
+.undoRow .fieldLabel {
+	float: none;
+	padding: 0;
+}
+.undoFrom {
+	color: var(--color-gray-500);
+}
+.undoCheck {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-700);
+	cursor: pointer;
+}
+.undoCheck input {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 2px;
+	accent-color: var(--color-primary-dark);
+}
+
 @media (max-width: 640px) {
 	.fieldRow,
-	.groupMember {
+	.groupMember,
+	.undoRow {
 		grid-template-columns: 1fr;
 	}
 	.fieldLabel {

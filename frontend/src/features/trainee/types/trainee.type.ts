@@ -376,3 +376,45 @@ export interface TraineeMergeResult {
 	merged_ids: string[];
 	moved: Record<string, { enrollments: number; documents: number; fingers: number; punches: number; account: boolean }>;
 }
+
+/** 1 lần gộp trong lịch sử (GET /trainees/merges) — id = dòng nhật ký đầu tiên của lần gộp. */
+export interface TraineeMergeLog {
+	id: number;
+	kept_id: string;
+	kept_name: string | null;
+	merged: { id: string; full_name: string | null }[];
+	/** Giờ VN gắn nhãn Z — hiển thị bằng formatStamp */
+	merged_at: string;
+	merged_by_name: string | null;
+	undone_at: string | null;
+	undone_by_name: string | null;
+}
+
+export interface TraineeMergeRestoreCounts {
+	enrollments: number;
+	documents: number;
+	fingers: number;
+	punches: number;
+	account: boolean;
+}
+
+/** Xem trước hoàn tác (GET /trainees/merges/:id/undo). */
+export interface TraineeMergeUndoPreview {
+	id: number;
+	merged_at: string;
+	kept: { id: string; full_name: string | null };
+	merged: { id: string; full_name: string | null; restore: TraineeMergeRestoreCounts }[];
+	/** Trường của hồ sơ giữ lại sẽ trở về giá trị trước khi gộp */
+	field_changes: { field: string; from: string | number | boolean | null; to: string | number | boolean | null }[];
+	/** Trường đã sửa sau khi gộp — giữ nguyên giá trị hiện tại */
+	kept_fields: string[];
+	blockers: string[];
+	warnings: string[];
+}
+
+export interface TraineeMergeUndoResult {
+	kept_id: string;
+	restored_ids: string[];
+	/** Trường đã sửa sau khi gộp — giữ nguyên */
+	kept_fields: string[];
+}

@@ -5,6 +5,7 @@ const traineeAccountService = require('./traineeAccountService');
 const traineeRecordService = require('./traineeRecordService');
 const traineeImportService = require('./traineeImportService');
 const traineeMergeService = require('./traineeMergeService');
+const traineeMergeUndoService = require('./traineeMergeUndoService');
 const traineeProgressService = require('./traineeProgressService');
 const docCheckService = require('../registration/docCheck/docCheckService');
 const classSessionService = require('../courses/classSessionService');
@@ -122,6 +123,30 @@ const previewMerge = asyncHandler(async (req, res) =>
 const mergeTrainees = asyncHandler(async (req, res) =>
 	success(res, await traineeMergeService.merge(req.body, req.user.id), 'Đã gộp học viên'),
 );
+// Lịch sử gộp + hoàn tác (traineeMergeUndoService). Express 5: req.query / params vẫn là chuỗi
+const listMerges = asyncHandler(async (req, res) =>
+	success(
+		res,
+		await traineeMergeUndoService.listMerges({
+			trainee_id: req.query.trainee_id ? String(req.query.trainee_id) : undefined,
+			limit: Number(req.query.limit) || undefined,
+		}),
+	),
+);
+const previewUndoMerge = asyncHandler(async (req, res) =>
+	success(res, await traineeMergeUndoService.previewUndo(Number(req.params.id))),
+);
+const undoMerge = asyncHandler(async (req, res) =>
+	success(
+		res,
+		await traineeMergeUndoService.undoMerge(
+			Number(req.params.id),
+			{ dismiss: req.body?.dismiss === true },
+			req.user.id,
+		),
+		'Đã hoàn tác gộp học viên',
+	),
+);
 
 module.exports = {
 	getAll,
@@ -129,6 +154,9 @@ module.exports = {
 	dismissDuplicates,
 	previewMerge,
 	mergeTrainees,
+	listMerges,
+	previewUndoMerge,
+	undoMerge,
 	getFilterOptions,
 	getById,
 	createOne,
