@@ -30,6 +30,7 @@
     "pg:transfer": "node scripts/pg-transfer/index.js",
     "import:staff": "node scripts/import-staff.js",
     "import:lecturers": "node scripts/import-lecturers.js",
+    "import:dossiers": "node scripts/import-trainee-dossiers.js",
     "test:pg": "node --test --test-force-exit --test-concurrency=1 \"test-integration-pg/**/*.test.js\""
   },
   "dependencies": {
