@@ -16,6 +16,8 @@
 //   2. CCCD trùng với đúng 1 học viên đang hiện → học viên đó; họ tên phải khớp
 //      (bỏ dấu), khác họ tên thì bỏ qua để kiểm tra tay.
 //   3. Không có CCCD trong hệ thống → họ tên (bỏ dấu) + ngày sinh khớp đúng 1 học viên.
+//   4. Vẫn chưa ra → CHỈ họ tên: đúng 1 học viên cùng tên, không mâu thuẫn ngày sinh/CCCD
+//      (bên nào trống thì bỏ qua). Luôn in riêng các dòng này (⚠) để kiểm tra.
 //   Không khớp / khớp nhiều người → bỏ qua, in ra. Điền "Mã học viên" rồi chạy lại.
 //
 // Bỏ qua file:
@@ -29,10 +31,13 @@
 //   npm run import:dossiers -- <thư mục PDF> <danh-sach.xlsx> --apply       # thực hiện
 //   Tùy chọn: --verbose (in cả dòng hợp lệ), --allow-existing
 //
-// Máy chủ (Docker): chép thư mục lên server rồi chạy trong container backend, mount chỉ đọc:
-//   docker compose -f docker-compose.prod.yml run --rm --no-deps -T \
-//     -v /duong-dan/ho-so:/import:ro backend \
-//     node scripts/import-trainee-dossiers.js /import /import/danh-sach.xlsx [--apply]
+// Máy chủ (Docker): chép thư mục vào container backend đang chạy, chuyển quyền cho node, chạy
+// bằng user node (file lưu ra phải thuộc node như file app tự ghi):
+//   BE=$(docker ps -q --filter label=com.docker.compose.project=hospital_rms \
+//        --filter label=com.docker.compose.service=backend)
+//   docker cp ~/ho-so "$BE":/tmp/ho-so && docker exec -u 0 "$BE" chown -R node:node /tmp/ho-so
+//   docker exec -u node -w /app "$BE" node scripts/import-trainee-dossiers.js \
+//     /tmp/ho-so /tmp/ho-so/danh-sach.xlsx [--apply]
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../.env'), quiet: true });
 
@@ -133,17 +138,37 @@ const matchTrainee = (item, trainees) => {
 		if (byId.length)
 			return { error: `CCCD chỉ trùng học viên đã ẩn (${byId.map((t) => t.id).join(', ')})` };
 	}
-	if (!item.dob)
+	const sameName = visible.filter((t) => norm(t.full_name) === name);
+	const ids = (list) => list.map((t) => t.id).join(', ');
+	if (item.dob) {
+		const exact = sameName.filter((t) => t.dob === item.dob);
+		if (exact.length === 1) return { trainee: exact[0], by: 'họ tên + ngày sinh' };
+		if (exact.length > 1)
+			return { error: `trùng họ tên + ngày sinh với ${exact.length} học viên (${ids(exact)})` };
+	}
+	// Chỉ theo họ tên: chấp nhận khi đúng 1 học viên cùng tên và không mâu thuẫn ngày sinh /
+	// CCCD (bên nào để trống thì không tính là mâu thuẫn). CCCD khác nhau = chắc chắn khác người.
+	const compatible = sameName.filter(
+		(t) =>
+			(!item.dob || !t.dob || t.dob === item.dob) &&
+			(!item.national_id || !t.national_id || t.national_id === item.national_id),
+	);
+	if (compatible.length === 1) {
+		const t = compatible[0];
+		const why = !t.dob ? 'HV chưa có ngày sinh' : 'file thiếu/sai ngày sinh';
+		return { trainee: t, by: `CHỈ họ tên — ${why}`, weak: true };
+	}
+	if (compatible.length > 1)
+		return { error: `trùng họ tên với ${compatible.length} học viên (${ids(compatible)})` };
+	if (sameName.length)
 		return {
-			error: item.dob_text
-				? `không có CCCD khớp, ngày sinh "${item.dob_text}" không đọc được để ghép theo tên`
-				: 'không có CCCD khớp, thiếu ngày sinh để ghép theo tên',
-		};
-	const byName = visible.filter((t) => norm(t.full_name) === name && t.dob === item.dob);
-	if (byName.length === 1) return { trainee: byName[0], by: 'họ tên + ngày sinh' };
-	if (byName.length > 1)
-		return {
-			error: `trùng họ tên + ngày sinh với ${byName.length} học viên (${byName.map((t) => t.id).join(', ')})`,
+			error: `cùng họ tên với ${ids(sameName)} nhưng khác ${sameName
+				.map((t) =>
+					item.national_id && t.national_id && t.national_id !== item.national_id
+						? `CCCD (${t.national_id})`
+						: `ngày sinh (${t.dob})`,
+				)
+				.join(', ')} — điền "Mã học viên" nếu đúng người`,
 		};
 	return { error: 'không có trong hệ thống' };
 };
@@ -253,17 +278,29 @@ const main = async () => {
 			skip(`${t.id} đã có ${existing.length} file hồ sơ khác (thêm --allow-existing để vẫn gắn)`);
 			continue;
 		}
-		ok.push({ label, item, trainee: t, by: m.by, filePath });
+		ok.push({ label, item, trainee: t, by: m.by, weak: !!m.weak, filePath });
 	}
 
 	console.log(
 		`\nDanh sách: ${items.length} dòng · ${apply ? 'THỰC HIỆN' : 'XEM TRƯỚC (thêm --apply để ghi)'}\n`,
 	);
+	const weak = ok.filter((o) => o.weak);
 	if (verbose || apply) {
-		for (const o of ok)
+		for (const o of ok.filter((x) => !x.weak))
 			console.log(
 				`  ✓ ${o.label} → ${o.trainee.id} (${o.by}, ClamAV: ${o.item.scan}) · ${o.item.file}`,
 			);
+	}
+	// Ghép chỉ theo họ tên luôn in ra để kiểm tra, kể cả không --verbose
+	if (weak.length) {
+		console.log(`\nGhép chỉ theo họ tên ${weak.length} — kiểm tra đúng người trước khi --apply:`);
+		for (const o of weak) {
+			const t = o.trainee;
+			console.log(
+				`  ⚠ ${o.label} (sinh ${o.item.dob_text || '—'}, CCCD ${o.item.national_id || '—'})` +
+					`\n      → ${t.id} ${t.full_name} (sinh ${t.dob || '—'}, CCCD ${t.national_id || '—'}) · ${o.by}`,
+			);
+		}
 	}
 	if (skipped.length) {
 		console.log(`\nBỏ qua ${skipped.length}:`);
