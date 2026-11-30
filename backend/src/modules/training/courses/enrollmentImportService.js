@@ -335,6 +335,7 @@ const buildTemplate = async (courseId) => {
 	const wb = new ExcelJS.Workbook();
 	const ws = wb.addWorksheet('Danh sách học viên');
 	const multi = lookups.programs.length > 1;
+	/** @type {Array<[string, number]>} */
 	const cols = [
 		['STT', 6],
 		['Họ và tên', 28],
@@ -347,7 +348,7 @@ const buildTemplate = async (courseId) => {
 		['Khoa/phòng', 24],
 		['Đối tượng học viên', 20],
 		['Trình độ chuyên môn', 22],
-		...(multi ? [['Chương trình', 18]] : []),
+		.../** @type {Array<[string, number]>} */ (multi ? [['Chương trình', 18]] : []),
 		['Ghi chú', 24],
 	];
 	ws.columns = cols.map(([header, width]) => ({ header, width }));
@@ -366,7 +367,8 @@ const buildTemplate = async (courseId) => {
 		ps.getRow(1).font = { bold: true };
 		lookups.programs.forEach((p) => ps.addRow([p.code || p.name, p.name]));
 		const col = String.fromCharCode(64 + cols.findIndex(([x]) => x === 'Chương trình') + 1);
-		ws.dataValidations.add(`${col}2:${col}2000`, {
+		// Kiểu ExcelJS chưa khai báo Worksheet.dataValidations (có ở runtime — xem utils/excelTemplate)
+		/** @type {any} */ (ws).dataValidations.add(`${col}2:${col}2000`, {
 			type: 'list',
 			allowBlank: true,
 			formulae: [`'Chương trình'!$A$2:$A$${lookups.programs.length + 1}`],

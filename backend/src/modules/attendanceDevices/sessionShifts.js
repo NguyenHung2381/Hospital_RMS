@@ -21,7 +21,8 @@ const toMin = (s) => {
 	return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
 // Buổi không gắn bài học: gọi theo giờ bắt đầu (tên khóa đã có ở cột Khóa học)
-const partOfDay = (min) => (min < 12 * 60 ? 'Buổi sáng' : min < 18 * 60 ? 'Buổi chiều' : 'Buổi tối');
+const partOfDay = (min) =>
+	min < 12 * 60 ? 'Buổi sáng' : min < 18 * 60 ? 'Buổi chiều' : 'Buổi tối';
 const hhmm = (min) =>
 	`${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 

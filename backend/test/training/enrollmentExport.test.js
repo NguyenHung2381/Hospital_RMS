@@ -238,7 +238,9 @@ test('chương trình mở thêm lớp: có cột Lớp, sắp theo lớp rồi 
 		row({ full_name: 'Lê Thị Cúc', program_id: 'P1', class_no: 1 }),
 		row({ full_name: 'Phạm Văn Dũng', program_id: 'P1', class_no: 1 }),
 	];
-	const out = await reload(buildCourseEnrollmentWorkbook({ mode: 'program', course, programs, rows }));
+	const out = await reload(
+		buildCourseEnrollmentWorkbook({ mode: 'program', course, programs, rows }),
+	);
 	const p1 = out.getWorksheet('Chương trình 1');
 	const col = headers(p1).indexOf('Lớp') + 1;
 	assert.ok(col > 0);

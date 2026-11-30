@@ -533,7 +533,8 @@ const checkInSelf = async (token, deviceId, actor) => {
 // Đường sửa sai nên luôn được phép, không phụ thuộc phương thức bật / tắt
 // (utils/attendanceMethods). Người đã điểm danh thì giữ giờ cũ, báo `already`.
 // checked_in_at lưu giờ UTC (utcNowSql) như các đường điểm danh khác.
-const PARTICIPANT_CHECKIN_COLS = 'id, seminar_id, full_name, checked_in_at, checkin_method, cme_seq';
+const PARTICIPANT_CHECKIN_COLS =
+	'id, seminar_id, full_name, checked_in_at, checkin_method, cme_seq';
 const readParticipant = async (q, seminarId, pid) =>
 	(
 		await q
@@ -550,10 +551,8 @@ const checkInManual = async (seminarId, pid, actorId) => {
 		const before = await readParticipant(tx, seminarId, pid);
 		if (!before) throw httpError(404, 'Người tham dự không tồn tại.');
 		if (before.checked_in_at) return { ...before, already: true };
-		await tx
-			.request()
-			.input('sid', sql.VarChar(20), seminarId)
-			.input('pid', sql.VarChar(24), pid).query(`
+		await tx.request().input('sid', sql.VarChar(20), seminarId).input('pid', sql.VarChar(24), pid)
+			.query(`
         UPDATE seminar_participants SET checked_in_at = ${utcNowSql}, checkin_method = 'manual'
         WHERE seminar_id = @sid AND id = @pid AND checked_in_at IS NULL`);
 		return { ...(await readParticipant(tx, seminarId, pid)), already: false };
@@ -573,10 +572,8 @@ const undoCheckInManual = async (seminarId, pid, actorId) => {
 			throw httpError(409, 'Chỉ huỷ được điểm danh do ban tổ chức bấm tay.');
 		if (before.cme_seq != null)
 			throw httpError(409, `${before.full_name} đã được cấp số CME — không huỷ điểm danh được.`);
-		await tx
-			.request()
-			.input('sid', sql.VarChar(20), seminarId)
-			.input('pid', sql.VarChar(24), pid).query(`
+		await tx.request().input('sid', sql.VarChar(20), seminarId).input('pid', sql.VarChar(24), pid)
+			.query(`
         UPDATE seminar_participants SET checked_in_at = NULL, checkin_method = NULL
         WHERE seminar_id = @sid AND id = @pid AND checkin_method = 'manual' AND cme_seq IS NULL`);
 		return readParticipant(tx, seminarId, pid);

@@ -71,6 +71,10 @@ test('huỷ điểm danh: chỉ điểm danh tay, chưa cấp CME', async () => 
 	state.row = person({ checked_in_at: '2026-11-30T01:00:00Z', checkin_method: 'device' });
 	await assert.rejects(svc.undoCheckInManual('HN1', 'P1', 'U-admin'), (e) => e.statusCode === 409);
 
-	state.row = person({ checked_in_at: '2026-11-30T01:00:00Z', checkin_method: 'manual', cme_seq: 7 });
+	state.row = person({
+		checked_in_at: '2026-11-30T01:00:00Z',
+		checkin_method: 'manual',
+		cme_seq: 7,
+	});
 	await assert.rejects(svc.undoCheckInManual('HN1', 'P1', 'U-admin'), (e) => e.statusCode === 409);
 });

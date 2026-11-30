@@ -3,7 +3,12 @@ const assert = require('node:assert/strict');
 const { sessionShifts } = require('../../src/modules/attendanceDevices/sessionShifts');
 
 const OPTS = { earlyMin: 30, lateAfterMin: 15 };
-const MORNING = { session_id: 'S1', start_time: '07:30', end_time: '11:30', name: 'Hồi sức cơ bản' };
+const MORNING = {
+	session_id: 'S1',
+	start_time: '07:30',
+	end_time: '11:30',
+	name: 'Hồi sức cơ bản',
+};
 const AFTERNOON = { session_id: 'S2', start_time: '13:30', end_time: '17:00', name: null };
 
 test('buổi học thành ca: giờ vào / ra, đúng giờ', () => {
@@ -54,20 +59,31 @@ test('chỉ chấm 1 lần / chấm lặp ⇒ chưa chấm ra khi buổi đã qu
 
 test('hôm nay: đang trong buổi thì chưa tính chưa chấm ra / vắng', () => {
 	const now = 9 * 60;
-	const [inSession, later] = sessionShifts([MORNING, AFTERNOON], ['07:30'], { ...OPTS, nowMin: now });
+	const [inSession, later] = sessionShifts([MORNING, AFTERNOON], ['07:30'], {
+		...OPTS,
+		nowMin: now,
+	});
 	assert.equal(inSession.missing_out, false);
 	assert.equal(later.absent, false);
 	assert.equal(later.check_in, null);
 });
 
 test('chấm sau giờ kết thúc mà chưa vào thì không nhận; buổi không có giờ bị bỏ qua', () => {
-	const list = sessionShifts([MORNING, { session_id: 'S3', start_time: null, end_time: null }], ['12:00'], OPTS);
+	const list = sessionShifts(
+		[MORNING, { session_id: 'S3', start_time: null, end_time: null }],
+		['12:00'],
+		OPTS,
+	);
 	assert.equal(list.length, 1);
 	assert.equal(list[0].absent, true);
 });
 
 test('buổi không ghi giờ kết thúc: coi như 4 tiếng', () => {
-	const [s] = sessionShifts([{ session_id: 'S4', start_time: '08:00', end_time: null }], ['08:00', '12:00'], OPTS);
+	const [s] = sessionShifts(
+		[{ session_id: 'S4', start_time: '08:00', end_time: null }],
+		['08:00', '12:00'],
+		OPTS,
+	);
 	assert.equal(s.shift_end, '12:00');
 	assert.equal(s.early_min, null);
 });

@@ -172,7 +172,9 @@ const attachSessionShifts = async (pool, q, rows) => {
 	for (const r of rows) {
 		const sessions = byKey.get(`${r.work_date}|${r.trainee_id}`);
 		if (!sessions || r.work_date > today) continue;
-		const times = String(r.times || '').split(' · ').filter(Boolean);
+		const times = String(r.times || '')
+			.split(' · ')
+			.filter(Boolean);
 		r.shifts.push(
 			...sessionShifts(sessions, times, {
 				earlyMin,

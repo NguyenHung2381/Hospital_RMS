@@ -127,7 +127,8 @@ const GUEST_NOTE = 'Tự thêm khi làm bài kiểm tra qua mã QR chung';
 const findInternal = (people, u) =>
 	people.find((p) => p.user_id === u.id) ||
 	people.find(
-		(p) => !p.user_id && p.staff_number != null && Number(p.staff_number) === Number(u.staff_number),
+		(p) =>
+			!p.user_id && p.staff_number != null && Number(p.staff_number) === Number(u.staff_number),
 	) ||
 	people.find(
 		(p) =>
@@ -197,7 +198,8 @@ const enter = async (token, data) => {
 
 	if (data.source === 'internal') {
 		const staffNumber = String(data.staff_number ?? '').trim();
-		if (!/^\d{1,9}$/.test(staffNumber)) throw httpError(400, 'Vui lòng nhập mã nhân viên (chỉ gồm số).');
+		if (!/^\d{1,9}$/.test(staffNumber))
+			throw httpError(400, 'Vui lòng nhập mã nhân viên (chỉ gồm số).');
 		const u = await pub.findStaff(fullName, staffNumber);
 		const mine = findInternal(await loadPeople(seminar.id), u);
 		if (mine) return done(mine);

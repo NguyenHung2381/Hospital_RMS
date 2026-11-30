@@ -375,8 +375,7 @@ const listProgramLinks = async (courseId) => {
 			class_end: k.class_end,
 			class_approved: k.class_approved,
 		})),
-		class_full:
-			l.class_max != null && l.classes.every((k) => k.class_approved >= l.class_max),
+		class_full: l.class_max != null && l.classes.every((k) => k.class_approved >= l.class_max),
 	}));
 };
 

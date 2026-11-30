@@ -13,13 +13,21 @@ const S = {
 };
 const log = install(async (text) => {
 	if (text.includes('FROM attendance_devices WHERE id = @id')) return S.device ? [S.device] : [];
-	if (text.includes("status IN ('pending', 'sent')") && text.includes('SELECT kind')) return S.pending;
+	if (text.includes("status IN ('pending', 'sent')") && text.includes('SELECT kind'))
+		return S.pending;
 	if (text.includes('LEFT JOIN attendance_device_users u ON u.device_id = @id AND u.pin = j.value'))
 		return S.pinRows;
 	if (text.includes('FROM trainees t') && text.includes('is_active')) return S.desired;
 	if (text.includes('WITH pins AS')) return S.peopleRows;
 	if (text.includes('AS people_updated_at'))
-		return [{ people_updated_at: null, last_check_sent_at: null, received_punches: 0, last_received_at: null }];
+		return [
+			{
+				people_updated_at: null,
+				last_check_sent_at: null,
+				received_punches: 0,
+				last_received_at: null,
+			},
+		];
 	if (text.includes('INSERT INTO attendance_device_blocks') && text.includes('RETURNING'))
 		return S.desired.map((d) => ({ trainee_id: d.trainee_id }));
 	return [];
@@ -72,7 +80,14 @@ test('listPeople: khớp học viên / mã cũ đã ghép / cán bộ, gộp ng�
 	];
 	S.desired = [{ trainee_id: 'HV20260042', full_name: 'A' }];
 	S.peopleRows = [
-		{ pin: '1', device_name: 'ADMIN', privilege: 14, finger_indexes: [0], on_device: true, staff_name: 'Cán bộ' },
+		{
+			pin: '1',
+			device_name: 'ADMIN',
+			privilege: 14,
+			finger_indexes: [0],
+			on_device: true,
+			staff_name: 'Cán bộ',
+		},
 		{
 			pin: '20260042',
 			device_name: 'A',
@@ -84,9 +99,27 @@ test('listPeople: khớp học viên / mã cũ đã ghép / cán bộ, gộp ng�
 			trainee_id: 'HV20260042',
 			trainee_name: 'A',
 		},
-		{ pin: '20260044', on_device: false, trainee_id: 'HV20260044', trainee_name: 'B', finger_indexes: [] },
-		{ pin: '555', on_device: true, linked_trainee_id: 'HV20260042', trainee_id: 'HV20260042', finger_indexes: [] },
-		{ pin: '20260001', on_device: false, trainee_id: 'HV20260001', blocked_at: '2026-11-30', finger_indexes: [] },
+		{
+			pin: '20260044',
+			on_device: false,
+			trainee_id: 'HV20260044',
+			trainee_name: 'B',
+			finger_indexes: [],
+		},
+		{
+			pin: '555',
+			on_device: true,
+			linked_trainee_id: 'HV20260042',
+			trainee_id: 'HV20260042',
+			finger_indexes: [],
+		},
+		{
+			pin: '20260001',
+			on_device: false,
+			trainee_id: 'HV20260001',
+			blocked_at: '2026-11-30',
+			finger_indexes: [],
+		},
 		{ pin: '777', on_device: true, finger_indexes: [1, 2] },
 	];
 	const r = await svc.listPeople(3);
@@ -190,11 +223,19 @@ test('clearData: phải gõ đúng tên máy; huỷ lệnh người dùng còn c
 		[['clear_data', 'CLEAR DATA']],
 	);
 	const cancel = log.find((q) => q.text.includes("SET status = 'cancelled'"));
-	assert.deepEqual(JSON.parse(cancel.inputs.kinds), ['user_upsert', 'fp_upsert', 'user_delete', 'clear_log']);
+	assert.deepEqual(JSON.parse(cancel.inputs.kinds), [
+		'user_upsert',
+		'fp_upsert',
+		'user_delete',
+		'clear_log',
+	]);
 	assert.ok(!ran(/INSERT INTO attendance_device_blocks/));
 
 	reset({ name: null });
-	S.desired = [{ trainee_id: 'HV20260001', full_name: 'A' }, { trainee_id: 'HV20260002', full_name: 'B' }];
+	S.desired = [
+		{ trainee_id: 'HV20260001', full_name: 'A' },
+		{ trainee_id: 'HV20260002', full_name: 'B' },
+	];
 	const r2 = await svc.clearData(3, { confirm: 'ABC123', blockTrainees: true }, 'NV1');
 	assert.deepEqual(r2, { queued: 1, blocked: 2 });
 	const block = log.find((q) => q.text.includes('INSERT INTO attendance_device_blocks'));

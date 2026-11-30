@@ -115,8 +115,10 @@ const listPeople = async (deviceId) => {
       ORDER BY x.pin`),
 		pendingCommands(pool, deviceId),
 		desiredTrainees(pool, settings.cleanupDays),
-		pool.request().input('id', sql.Int, deviceId).input('cmd', sql.VarChar(20), protocol.CHECK_COMMAND)
-			.query(`
+		pool
+			.request()
+			.input('id', sql.Int, deviceId)
+			.input('cmd', sql.VarChar(20), protocol.CHECK_COMMAND).query(`
         SELECT (SELECT MAX(updated_at) FROM attendance_device_people WHERE device_id = @id) AS people_updated_at,
                (SELECT MAX(sent_at) FROM attendance_device_commands
                  WHERE device_id = @id AND command = @cmd AND status = 'done') AS last_check_sent_at,
@@ -127,14 +129,10 @@ const listPeople = async (deviceId) => {
 	const deleting = new Set(
 		pending.filter((c) => c.kind === 'user_delete').map((c) => pinOfCommand(c.command)),
 	);
-	const pushing = new Set(
-		pending.filter((c) => c.kind === 'user_upsert').map((c) => c.trainee_id),
-	);
+	const pushing = new Set(pending.filter((c) => c.kind === 'user_upsert').map((c) => c.trainee_id));
 	const kinds = new Set(pending.map((c) => c.kind));
 	const checkPending = pending.some((c) => c.command === protocol.CHECK_COMMAND);
-	const wanted = new Set(
-		isTrainingPurpose(device.purpose) ? desired.map((d) => d.trainee_id) : [],
-	);
+	const wanted = new Set(isTrainingPurpose(device.purpose) ? desired.map((d) => d.trainee_id) : []);
 	const lastCheck = m.last_check_sent_at ? new Date(m.last_check_sent_at).getTime() : null;
 	const people = rows.recordset.map((r) => {
 		const fingers = new Set((r.finger_indexes || []).map(Number));
@@ -349,7 +347,11 @@ const clearData = async (deviceId, { confirm, blockTrainees = false }, actorId) 
 		if (kinds.has('query_attlog'))
 			throw httpError(409, 'Máy đang gửi lại lượt chấm cũ — đợi lệnh kéo lượt chấm xong rồi xoá');
 		// Lệnh thêm / xoá người, chép vân tay còn chờ: máy sắp trống, làm cũng bằng thừa
-		await commands.cancelPending(deviceId, ['user_upsert', 'fp_upsert', 'user_delete', 'clear_log'], tx);
+		await commands.cancelPending(
+			deviceId,
+			['user_upsert', 'fp_upsert', 'user_delete', 'clear_log'],
+			tx,
+		);
 		let blocked = 0;
 		if (blockTrainees && isTrainingPurpose(device.purpose)) {
 			const ids = (await desiredTrainees(tx, settings.cleanupDays)).map((d) => d.trainee_id);

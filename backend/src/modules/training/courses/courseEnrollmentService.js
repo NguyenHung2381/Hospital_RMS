@@ -337,11 +337,7 @@ const decideEnrollment = async (enrollmentId, decision, actorId, note) => {
 			prev = cur.status;
 			// Hồ sơ đã duyệt (đang chiếm chỗ) thì giữ nguyên, kể cả lớp.
 			if (prev !== 'approved') {
-				const p = await programClassService.placeOnApprove(
-					course,
-					row.program_id,
-					row.trainee_id,
-				);
+				const p = await programClassService.placeOnApprove(course, row.program_id, row.trainee_id);
 				next = p?.status ?? decision;
 				placed = p?.classId ?? null;
 			} else setClass = false;

@@ -298,7 +298,9 @@ const updateSession = async (sessionId, data, actorId) => {
 	const cur = await pool
 		.request()
 		.input('id', sql.VarChar(20), sessionId)
-		.query('SELECT course_id, subject_id, class_id, lecturer_id FROM class_sessions WHERE id = @id');
+		.query(
+			'SELECT course_id, subject_id, class_id, lecturer_id FROM class_sessions WHERE id = @id',
+		);
 	const row = cur.recordset[0];
 	// Chỉ kiểm tra GV khi đổi người — sửa giờ / phòng buổi cũ không vướng GV đã nghỉ
 	if (row && data.lecturer_id && data.lecturer_id !== row.lecturer_id) {

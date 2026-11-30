@@ -28,7 +28,8 @@ const saveFromDevice = async (deviceId, users) => {
 	const byPin = new Map();
 	for (const u of users || []) {
 		const pin = String(u.pin ?? '').trim();
-		if (PIN_RE.test(pin)) byPin.set(pin, { name: cleanName(u.name), pri: cleanPrivilege(u.privilege) });
+		if (PIN_RE.test(pin))
+			byPin.set(pin, { name: cleanName(u.name), pri: cleanPrivilege(u.privilege) });
 	}
 	if (!byPin.size) return 0;
 	const rows = [...byPin].map(([pin, v]) => ({ pin, ...v }));

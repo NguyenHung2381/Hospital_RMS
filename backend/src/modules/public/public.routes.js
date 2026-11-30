@@ -539,7 +539,10 @@ router.post(
 	[
 		testQrToken,
 		body('full_name').trim().notEmpty().withMessage('Vui lòng nhập họ tên').isLength({ max: 255 }),
-		body('source').optional().isIn(['internal', 'external']).withMessage('Chọn nội viện hoặc ngoại viện'),
+		body('source')
+			.optional()
+			.isIn(['internal', 'external'])
+			.withMessage('Chọn nội viện hoặc ngoại viện'),
 		body('staff_number')
 			.if(body('source').equals('internal'))
 			.trim()

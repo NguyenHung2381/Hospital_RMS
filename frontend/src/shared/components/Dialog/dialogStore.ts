@@ -24,6 +24,8 @@ interface DialogBaseOptions {
 	confirmLabel?: ReactNode;
 	cancelLabel?: ReactNode;
 	icon?: ReactNode;
+	/** Câu báo khi tác vụ `onConfirm` lỗi mà không có thông điệp riêng. */
+	errorFallback?: string;
 }
 
 export interface ConfirmDialogOptions extends DialogBaseOptions {

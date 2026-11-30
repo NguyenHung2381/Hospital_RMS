@@ -227,16 +227,11 @@ const notifyIfReady = async (courseId, programId, added = 1, classId = null) => 
 	const k = await classOf(courseId, programId, classId);
 	if (!k?.class_rule || k.class_opened_at || !k.created_by) return;
 	if (!(k.class_approved >= k.class_min && k.class_approved - added < k.class_min)) return;
-	await notificationService.push(
-		'course_class',
-		`Lớp ${classLabel(k)} đủ sĩ số`,
-		[k.created_by],
-		{
-			message: `${k.course_name}: ${k.class_count > 1 ? `lớp ${k.class_no} của ` : ''}chương trình ${k.program_name} đã đủ ${k.class_min} học viên tối thiểu — vào tab Học viên bấm "Mở lớp".`,
-			refId: courseId,
-			refType: 'course',
-		},
-	);
+	await notificationService.push('course_class', `Lớp ${classLabel(k)} đủ sĩ số`, [k.created_by], {
+		message: `${k.course_name}: ${k.class_count > 1 ? `lớp ${k.class_no} của ` : ''}chương trình ${k.program_name} đã đủ ${k.class_min} học viên tối thiểu — vào tab Học viên bấm "Mở lớp".`,
+		refId: courseId,
+		refType: 'course',
+	});
 };
 
 // Khóa chung cho mọi thao tác kéo người chờ vào lớp (fillFromWaitlist, waitlistTransferService.transfer),
