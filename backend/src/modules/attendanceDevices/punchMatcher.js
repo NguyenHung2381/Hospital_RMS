@@ -1,5 +1,6 @@
 // Ghép lượt chấm vân tay vào điểm danh buổi học.
-//   PIN 8 số ⇔ học viên HV + 8 số. Buổi học: cùng ngày (giờ VN), thuộc khóa học viên đã
+//   PIN 8 số ⇔ học viên HV + 8 số, hoặc mã đã ghép với học viên ở máy đó (devicePinLinkService —
+//   linked_trainee_id). Buổi học: cùng ngày (giờ VN), thuộc khóa học viên đã
 //   được duyệt, đúng lớp/chương trình (SESSION_IN_PROGRAM_SQL — như điểm danh QR).
 //   Hợp lệ khi chấm trong [bắt đầu − EARLY, kết thúc]; ≤ bắt đầu + LATE ⇒ có mặt, sau đó ⇒ muộn.
 //   Nhiều buổi cùng khớp ⇒ buổi có giờ bắt đầu gần lượt chấm nhất.
@@ -120,7 +121,7 @@ const recordWithRetry = async (args) => {
 const RESULT_RANK = { matched: 0, kept_manual: 1, locked: 2 };
 
 const matchOne = async (pool, punch, settings) => {
-	const traineeId = traineeIdFromPin(punch.pin);
+	const traineeId = punch.linked_trainee_id || traineeIdFromPin(punch.pin);
 	const known = !!traineeId && (await traineeExists(pool, traineeId));
 	// Máy chỉ dành cho hội nghị / phương thức máy chấm công đang tắt: giữ lượt chấm để xem,
 	// không tính vào buổi học / ca (bật lại thì rematchRecent ghép lại lượt gần đây)
@@ -155,8 +156,10 @@ const matchPunches = async (punchIds) => {
 	const pool = await getPool();
 	const punches = (
 		await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(punchIds)).query(`
-      SELECT p.id, p.pin, p.punched_at, p.seminar_id, d.serial_no, d.purpose
+      SELECT p.id, p.pin, p.punched_at, p.seminar_id, d.serial_no, d.purpose,
+             l.trainee_id AS linked_trainee_id
       FROM attendance_punches p JOIN attendance_devices d ON d.id = p.device_id
+      LEFT JOIN attendance_device_pin_links l ON l.device_id = p.device_id AND l.pin = p.pin
       WHERE p.id IN ${jsonValues('@ids', { type: 'BIGINT' })}
       ORDER BY p.punched_at`)
 	).recordset;

@@ -4,10 +4,12 @@ import type {
 	CommandStatus,
 	DeviceCommand,
 	DeviceFormData,
+	DevicePinList,
 	DevicePunch,
 	DeviceStatus,
 	PunchFilter,
 	Timesheet,
+	TraineeCandidate,
 } from '../types/attendanceDevice.type';
 
 const qs = (params: Record<string, string | number | undefined | null>) => {
@@ -64,6 +66,23 @@ export const attendanceDeviceApi = {
 			to: q.to,
 			...(q.device_id ? { device_id: q.device_id } : {}),
 		}),
+
+	/** Mã trên máy không tự khớp học viên + mã đã ghép */
+	pins: (id: number) => apiClient.get<DevicePinList>(`/attendance-devices/${id}/pins`),
+
+	/** Ghép mã trên máy với học viên (lượt chấm + chép vân tay sang mã học viên) */
+	linkPins: (id: number, links: { pin: string; trainee_id: string }[], deleteOld: boolean) =>
+		apiClient.post<{ linked: number; rematching: number; check_queued: boolean }>(
+			`/attendance-devices/${id}/pins/link`,
+			{ links, delete_old: deleteOld },
+		),
+
+	unlinkPin: (id: number, pin: string) =>
+		apiClient.delete<null>(`/attendance-devices/${id}/pins/${encodeURIComponent(pin)}`),
+
+	/** Tìm học viên để ghép (tên / mã / số điện thoại, ≥ 2 ký tự) */
+	traineeCandidates: (q: string) =>
+		apiClient.get<TraineeCandidate[]>(`/attendance-devices/trainee-candidates${qs({ q })}`),
 
 	commands: (q: { device_id?: number | ''; status?: CommandStatus | '' }) =>
 		apiClient.get<DeviceCommand[]>(`/attendance-devices/commands${qs(q)}`),

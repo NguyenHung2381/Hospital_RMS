@@ -2,7 +2,7 @@
 //   - ghi danh 'approved' của khóa chưa hủy, đã/sắp bắt đầu (≤ UPCOMING_DAYS ngày) và chưa
 //     quá cleanupDays ngày sau khi kết thúc;
 //   - được đẩy tay ở trang Tất cả học viên (attendance_device_manual) và chưa quá until_date.
-const { sql, vnTodaySql: VN_TODAY } = require('../../config/db');
+const { sql, vnTodaySql: VN_TODAY, jsonValues } = require('../../config/db');
 
 const UPCOMING_DAYS = 7;
 
@@ -39,4 +39,26 @@ const desiredTrainees = async (runner, cleanupDays, traineeId) => {
 	).recordset;
 };
 
-module.exports = { desiredTrainees, UPCOMING_DAYS };
+/**
+ * Đẩy tay học viên xuống máy: giữ trên máy tới hôm nay + days (không rút ngắn hạn đang có).
+ * @param {any} runner pool hoặc transaction
+ * @param {string[]} traineeIds
+ * @param {number} days
+ * @param {string|null} actorId
+ */
+const keepOnDevices = async (runner, traineeIds, days, actorId) => {
+	if (!traineeIds.length) return;
+	await runner
+		.request()
+		.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(traineeIds))
+		.input('days', sql.Int, days)
+		.input('actor_id', sql.VarChar(20), actorId).query(`
+      INSERT INTO attendance_device_manual AS tgt (trainee_id, until_date, created_by)
+      SELECT j.value, ${VN_TODAY} + @days, @actor_id
+      FROM ${jsonValues('@ids', { type: 'VARCHAR(20)' })} j
+      ON CONFLICT (trainee_id) DO UPDATE SET
+        until_date = GREATEST(tgt.until_date, EXCLUDED.until_date),
+        updated_at = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh'), updated_by = @actor_id`);
+};
+
+module.exports = { desiredTrainees, keepOnDevices, UPCOMING_DAYS };

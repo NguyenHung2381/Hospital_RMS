@@ -8,6 +8,9 @@ const { traineeIdFromPin } = require('./iclockProtocol');
 const { getDeviceSettings } = require('./deviceSettings');
 const { desiredTrainees } = require('./desiredTrainees');
 
+// require muộn — devicePinLinkService require ngược file này
+const pinLinks = () => require('./devicePinLinkService');
+
 const templateHash = (template) => keyedHash(`fp:${template}`);
 
 const parseHashes = (s) => {
@@ -22,6 +25,8 @@ const parseHashes = (s) => {
 /**
  * Lưu mẫu vân tay máy gửi lên (OPERLOG FP / BIODATA). Ghi nhận máy nguồn đã có mẫu này
  * (attendance_device_users.fp_hashes) để không gửi ngược lại. Trả số mẫu mới/đổi.
+ * Mã cũ đã ghép với học viên (devicePinLinkService) ⇒ lưu thành vân tay của học viên đó nhưng
+ * KHÔNG ghi là máy nguồn đã có (mã học viên trên máy chưa có ngón này ⇒ đồng bộ chép xuống).
  * @param {{ id: number, fp_algorithm: string|null }} device
  * @param {{ pin: string, fingerIndex: number, size: number|null, valid: number, template: string, majorVer: string|null }[]} fingers
  */
@@ -34,9 +39,12 @@ const saveFromDevice = async (device, fingers) => {
 	const wanted = new Set(
 		(await desiredTrainees(pool, settings.cleanupDays)).map((d) => d.trainee_id),
 	);
+	const links = await pinLinks().copyingLinks(pool, device.id);
+	const fromLinks = new Map(); // pin → { ngón: hash }
 	let changed = 0;
 	for (const f of fingers) {
-		const traineeId = traineeIdFromPin(f.pin);
+		const link = links.get(f.pin);
+		const traineeId = link ? link.trainee_id : traineeIdFromPin(f.pin);
 		if (!traineeId || !wanted.has(traineeId)) continue;
 		const hash = templateHash(f.template);
 		const req = () =>
@@ -62,6 +70,11 @@ const saveFromDevice = async (device, fingers) => {
         WHERE tgt.template_hash <> EXCLUDED.template_hash
         RETURNING trainee_id`);
 		if (r.recordset.length) changed += 1;
+		if (link) {
+			if (!fromLinks.has(f.pin)) fromLinks.set(f.pin, {});
+			fromLinks.get(f.pin)[f.fingerIndex] = hash;
+			continue;
+		}
 		// Máy nguồn đã có mẫu này
 		const cur = (
 			await pool
@@ -81,9 +94,12 @@ const saveFromDevice = async (device, fingers) => {
         VALUES (@device_id, @trainee_id, @pin, @hashes)
         ON CONFLICT (device_id, trainee_id) DO UPDATE SET fp_hashes = EXCLUDED.fp_hashes`);
 	}
+	for (const [pin, got] of fromLinks) await pinLinks().recordFingers(pool, device.id, pin, got);
+	// Mã học viên trên máy có thể đã có đủ các ngón này (đã chép từ trước) ⇒ xong luôn
+	if (fromLinks.size) await pinLinks().progress(device.id);
 	if (changed)
 		logger.info(`[attendanceDevices] Nhận ${changed} mẫu vân tay mới từ máy #${device.id}`);
-	return changed;
+	return changed + fromLinks.size;
 };
 
 /** Thông tin mẫu vân tay (không giải mã) của các học viên: Map trainee_id → [{ fingerIndex, hash, algo }] */

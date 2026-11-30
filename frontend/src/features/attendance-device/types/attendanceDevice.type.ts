@@ -145,3 +145,50 @@ export interface Timesheet {
 	truncated: boolean;
 	summary: { punches: number; people: number; days: number; unknown_pins: number };
 }
+
+/** waiting: chờ máy gửi vân tay của mã cũ · copying: đang chép xuống mã học viên · deleting: đang xoá mã cũ · done: xong */
+export type PinLinkStatus = 'waiting' | 'copying' | 'deleting' | 'done';
+
+/** Mã người dùng trên máy không tự khớp học viên, hoặc đã ghép với học viên */
+export interface DevicePin {
+	pin: string;
+	/** Tên gõ trên máy (máy gửi lên) */
+	device_name: string | null;
+	/** Mã trùng mã nhân viên của tài khoản này */
+	staff_name: string | null;
+	/** Lượt chấm của mã chưa nhận ra được người */
+	unmatched_punches: number;
+	/** UTC ISO */
+	last_punch_at: string | null;
+	trainee_id: string | null;
+	trainee_name: string | null;
+	status: PinLinkStatus | null;
+	/** Có chép vân tay sang mã học viên không (false = chỉ ghép lượt chấm) */
+	copy_fp: boolean | null;
+	delete_old: boolean | null;
+	/** UTC ISO */
+	linked_at: string | null;
+	old_deleted_at: string | null;
+	fingers_received: number;
+	fingers_copied: number;
+}
+
+export interface DevicePinList {
+	device_status: DeviceStatus;
+	/** Máy đào tạo + bật đồng bộ vân tay ⇒ ghép thì chép vân tay */
+	can_copy: boolean;
+	fp_sync: boolean;
+	/** UTC ISO — lần cuối máy gửi danh sách người dùng */
+	people_updated_at: string | null;
+	/** Đang chờ máy gửi lại danh sách người dùng + vân tay */
+	check_pending: boolean;
+	pins: DevicePin[];
+}
+
+export interface TraineeCandidate {
+	id: string;
+	full_name: string;
+	dob: string | null;
+	/** Đang thuộc khóa đang học (đã / sẽ có trên máy) */
+	on_devices: boolean;
+}

@@ -15,6 +15,7 @@ const fingerprints = require('./fingerprintService');
 const { getDeviceSettings } = require('./deviceSettings');
 const { desiredTrainees } = require('./desiredTrainees');
 const { isTrainingPurpose } = require('./devicePurpose');
+const pinLinks = require('./devicePinLinkService');
 
 // Lệnh hỏng trong 24 giờ qua ⇒ không tự xếp lại (tránh vòng lặp với lỗi cố định)
 const FAILED_COOLDOWN_HOURS = 24;
@@ -202,8 +203,16 @@ const requestSync = () => {
  */
 const applyCompleted = async (deviceId, done) => {
 	const pool = await getPool();
+	let copied = false;
 	for (const c of done) {
-		if (c.status !== 'done' || !c.trainee_id) continue;
+		if (c.status !== 'done') continue;
+		// Xoá mã cũ đã ghép với học viên (devicePinLinkService) — lệnh không gắn học viên
+		if (c.kind === 'user_delete' && !c.trainee_id) {
+			const oldPin = /\bPIN=([^\t\s]+)/.exec(c.command)?.[1];
+			if (oldPin) await pinLinks.onPinDeleted(deviceId, oldPin);
+			continue;
+		}
+		if (!c.trainee_id) continue;
 		const req = () =>
 			pool
 				.request()
@@ -240,8 +249,11 @@ const applyCompleted = async (deviceId, done) => {
 				.query(
 					'UPDATE attendance_device_users SET fp_hashes = @hashes WHERE device_id = @device_id AND trainee_id = @trainee_id',
 				);
+			copied = true;
 		}
 	}
+	// Mã cũ đã ghép: chép đủ ngón xuống mã học viên ⇒ xoá mã cũ / xong
+	if (copied) await pinLinks.progress(deviceId);
 	broadcast('update', { entity: 'attendance_device' });
 };
 
@@ -263,5 +275,7 @@ const resyncDevice = async (deviceId, actorId) => {
 // công thay vì chờ job 5 phút. Nghe qua eventService để module training không phụ thuộc
 // ngược vào module này (scripts/check-deps.js).
 onUpdate('course_enrollment', requestSync);
+// Vừa ghép mã trên máy với học viên (devicePinLinkService — không require ngược file này)
+onUpdate(pinLinks.PIN_LINK_ENTITY, requestSync);
 
 module.exports = { reconcile, requestSync, applyCompleted, resyncDevice, planDeviceSync };

@@ -4,6 +4,7 @@ import {
 	DownloadSvg,
 	EditSvg,
 	FingerprintSvg,
+	LinkSvg,
 	RefreshSvg,
 	TrashSvg,
 	XCircleSvg,
@@ -22,6 +23,7 @@ import { attendanceDeviceApi } from '../api/attendanceDeviceApi';
 import type { AttendanceDevice, DeviceFormData } from '../types/attendanceDevice.type';
 import { DEVICE_PURPOSE, DEVICE_STATUS, deviceLabel, isOnline, timesheetHref } from '../utils/labels';
 import { DeviceFormModal } from './DeviceFormModal';
+import { PinLinkModal } from './PinLinkModal';
 import styles from '../pages/AttendanceDevices.module.css';
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
@@ -40,6 +42,7 @@ export function DevicesPanel({
 	const [editing, setEditing] = useState<AttendanceDevice | null>(null);
 	const [deleting, setDeleting] = useState<AttendanceDevice | null>(null);
 	const [pulling, setPulling] = useState<AttendanceDevice | null>(null);
+	const [linking, setLinking] = useState<AttendanceDevice | null>(null);
 	const today = toIsoDate(new Date());
 	const [range, setRange] = useState({ from: today, to: today });
 	const [busy, setBusy] = useState(false);
@@ -252,6 +255,13 @@ export function DevicesPanel({
 																>
 																	<FingerprintSvg />
 																</RowAction>
+																<RowAction
+																	title='Ghép mã trên máy'
+																	aria-label='Ghép mã người dùng có sẵn trên máy (vân tay đăng ký từ trước) với học viên trên hệ thống'
+																	onClick={() => setLinking(d)}
+																>
+																	<LinkSvg />
+																</RowAction>
 															</>
 														)}
 														{d.status === 'active' ? (
@@ -297,6 +307,13 @@ export function DevicesPanel({
 					loading={busy}
 					onClose={() => setEditing(null)}
 					onSave={save}
+				/>
+			)}
+
+			{linking && (
+				<PinLinkModal
+					device={linking}
+					onClose={() => setLinking(null)}
 				/>
 			)}
 

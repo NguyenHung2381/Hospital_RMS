@@ -2,6 +2,7 @@
 // server trả các lệnh 'pending' (đánh dấu 'sent'); máy làm xong báo /iclock/devicecmd.
 const { getPool, sql, jsonValues } = require('../../config/db');
 const { broadcast } = require('../events/eventService');
+const { CHECK_COMMAND } = require('./iclockProtocol');
 
 const BATCH = 20; // lệnh mỗi lần máy hỏi — lệnh vân tay khá dài
 const MAX_ATTEMPTS = 3;
@@ -33,6 +34,23 @@ const enqueue = async (deviceId, cmds, actorId = null, runner = null) => {
       FROM jsonb_to_recordset(CAST(@rows AS jsonb)) AS j(kind varchar(20), trainee_id varchar(20), command text)`);
 	broadcast('update', { entity: 'attendance_device' });
 	return cmds.length;
+};
+
+/** Xếp lệnh CHECK (máy gửi lại toàn bộ người dùng + vân tay) nếu chưa có lệnh đang chờ */
+const queueCheck = async (deviceId, actorId = null) => {
+	const pool = await getPool();
+	const busy = (
+		await pool
+			.request()
+			.input('id', sql.Int, deviceId)
+			.input('cmd', sql.VarChar(20), CHECK_COMMAND)
+			.query(
+				"SELECT 1 AS x FROM attendance_device_commands WHERE device_id = @id AND command = @cmd AND status IN ('pending', 'sent')",
+			)
+	).recordset.length;
+	if (busy) return false;
+	await enqueue(deviceId, [{ kind: 'other', command: CHECK_COMMAND }], actorId);
+	return true;
 };
 
 /** Lấy lệnh chờ của máy (cũ trước) và đánh dấu đã gửi */
@@ -106,4 +124,13 @@ const purgeOld = async () => {
       AND created_at < (now() AT TIME ZONE 'UTC') - interval '90 days'`);
 };
 
-module.exports = { enqueue, takePending, complete, requeueStale, cancelPending, purgeOld, BATCH };
+module.exports = {
+	enqueue,
+	queueCheck,
+	takePending,
+	complete,
+	requeueStale,
+	cancelPending,
+	purgeOld,
+	BATCH,
+};

@@ -3,6 +3,7 @@
 //   tham dự của hội nghị diễn ra hôm đó (giờ VN):
 //     PIN = mã nhân viên  ⇒ seminar_participants.staff_number, hoặc tài khoản (users.staff_number)
 //     PIN = mã học viên   ⇒ HV + 8 số ⇒ trainees.user_id = seminar_participants.user_id
+//     mã đã ghép với học viên ở máy đó (devicePinLinkService) ⇒ như mã học viên
 //   Không tự thêm người vào danh sách (như điểm danh QR) — người lạ chấm thì không ghép.
 //   Hội nghị nhận lượt chấm khi: ngày chấm trong [ngày bắt đầu, ngày kết thúc]; ngày đầu có giờ
 //   bắt đầu thì không sớm hơn giờ đó − DEVICE_CHECKIN_EARLY_MIN; ngày cuối có giờ kết thúc thì
@@ -76,9 +77,9 @@ const vnParts = (d) => {
 	};
 };
 
-const candidatesFor = async (pool, pin, date) => {
+const candidatesFor = async (pool, pin, date, linkedTraineeId = null) => {
 	const sn = staffNumberFromPin(pin);
-	const tid = traineeIdFromPin(pin);
+	const tid = linkedTraineeId || traineeIdFromPin(pin);
 	if (!sn && !tid) return [];
 	const who = [];
 	if (sn)
@@ -108,7 +109,7 @@ const candidatesFor = async (pool, pin, date) => {
 /**
  * Ghép các lượt chấm (đã đọc kèm serial_no, purpose của máy) vào điểm danh hội nghị.
  * Lượt ở máy không dành cho hội nghị / đã ghép rồi thì bỏ qua.
- * @param {{ id: number, pin: string, punched_at: Date, serial_no: string, purpose: string, seminar_id?: string|null }[]} punches
+ * @param {{ id: number, pin: string, punched_at: Date, serial_no: string, purpose: string, seminar_id?: string|null, linked_trainee_id?: string|null }[]} punches
  * @returns {Promise<number>} số lượt ghép được
  */
 const matchSeminarPunches = async (punches) => {
@@ -129,7 +130,7 @@ const matchSeminarPunches = async (punches) => {
 		try {
 			const { date, minute } = vnParts(punch.punched_at);
 			const cands = [];
-			for (const c of await candidatesFor(pool, punch.pin, date))
+			for (const c of await candidatesFor(pool, punch.pin, date, punch.linked_trainee_id))
 				if (await deviceAllowed(c.event_type)) cands.push(c);
 			const pick = pickSeminar(cands, date, minute, { earlyMin });
 			if (!pick) continue;
@@ -168,8 +169,10 @@ const loadPunches = async (pool, where, input) => {
 	input(req);
 	return (
 		await req.query(`
-      SELECT p.id, p.pin, p.punched_at, p.seminar_id, d.serial_no, d.purpose
+      SELECT p.id, p.pin, p.punched_at, p.seminar_id, d.serial_no, d.purpose,
+             l.trainee_id AS linked_trainee_id
       FROM attendance_punches p JOIN attendance_devices d ON d.id = p.device_id
+      LEFT JOIN attendance_device_pin_links l ON l.device_id = p.device_id AND l.pin = p.pin
       WHERE ${seminarDeviceSql('d')} AND p.seminar_id IS NULL AND ${where}
       ORDER BY p.punched_at LIMIT 5000`)
 	).recordset;

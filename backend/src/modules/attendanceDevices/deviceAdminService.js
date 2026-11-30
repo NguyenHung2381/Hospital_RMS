@@ -10,6 +10,7 @@ const matcher = require('./punchMatcher');
 const seminarMatcher = require('./seminarPunchMatcher');
 const { getDeviceSettings } = require('./deviceSettings');
 const { PURPOSES, isTrainingPurpose, trainingDeviceSql } = require('./devicePurpose');
+const { keepOnDevices } = require('./desiredTrainees');
 
 const listDevices = async () => {
 	const pool = await getPool();
@@ -45,23 +46,6 @@ const getDevice = async (id) => {
 	).recordset[0];
 	if (!d) throw httpError(404, 'Không tìm thấy máy chấm công');
 	return d;
-};
-
-/** Xếp lệnh CHECK (máy gửi lại toàn bộ người dùng + vân tay) nếu chưa có lệnh đang chờ */
-const queuePullFingerprints = async (id, actorId) => {
-	const pool = await getPool();
-	const busy = (
-		await pool
-			.request()
-			.input('id', sql.Int, id)
-			.input('cmd', sql.VarChar(20), protocol.CHECK_COMMAND)
-			.query(
-				"SELECT 1 AS x FROM attendance_device_commands WHERE device_id = @id AND command = @cmd AND status IN ('pending', 'sent')",
-			)
-	).recordset.length;
-	if (busy) return false;
-	await commands.enqueue(id, [{ kind: 'other', command: protocol.CHECK_COMMAND }], actorId);
-	return true;
 };
 
 /** @param {{ name?: string|null, location?: string|null, status?: string, purpose?: string, name_ascii?: boolean }} data */
@@ -110,7 +94,7 @@ const updateDevice = async (id, data, actorId) => {
 			isTrainingPurpose(purpose) &&
 			(await getDeviceSettings()).fpSync
 		)
-			await queuePullFingerprints(id, actorId);
+			await commands.queueCheck(id, actorId);
 	} else if (data.name_ascii !== undefined || purposeChanged) sync.requestSync();
 	// Máy quay lại dùng cho đào tạo / bắt đầu dùng cho hội nghị ⇒ ghép lại lượt chấm gần đây đã
 	// bị bỏ qua vì mục đích máy (chạy nền — có thể tới vài nghìn lượt)
@@ -315,7 +299,7 @@ const pullAttlog = async (id, from, to, actorId) => {
 /** Nút "Lấy vân tay có sẵn trên máy" */
 const pullFingerprints = async (id, actorId) => {
 	await requireActive(id);
-	return queuePullFingerprints(id, actorId);
+	return commands.queueCheck(id, actorId);
 };
 
 /**
@@ -355,17 +339,7 @@ const pushTrainees = async (traineeIds, actorId) => {
 	}
 	if (valid.length) {
 		const { cleanupDays } = await getDeviceSettings();
-		await pool
-			.request()
-			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(valid))
-			.input('days', sql.Int, Math.max(cleanupDays, 1))
-			.input('actor_id', sql.VarChar(20), actorId).query(`
-        INSERT INTO attendance_device_manual AS tgt (trainee_id, until_date, created_by)
-        SELECT j.value, CAST(now() AT TIME ZONE 'Asia/Ho_Chi_Minh' AS DATE) + @days, @actor_id
-        FROM ${jsonValues('@ids', { type: 'VARCHAR(20)' })} j
-        ON CONFLICT (trainee_id) DO UPDATE SET
-          until_date = GREATEST(tgt.until_date, EXCLUDED.until_date),
-          updated_at = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh'), updated_by = @actor_id`);
+		await keepOnDevices(pool, valid, Math.max(cleanupDays, 1), actorId);
 	}
 	const { queued } = valid.length ? await sync.reconcile({ actorId }) : { queued: 0 };
 	return { pushed: valid.length, skipped, queued };

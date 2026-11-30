@@ -4,6 +4,7 @@ const router = require('express').Router();
 const { body, param, query } = require('express-validator');
 const service = require('./deviceAdminService');
 const timesheet = require('./timesheetService');
+const pinLinks = require('./devicePinLinkService');
 const { PURPOSES } = require('./devicePurpose');
 const { buildTimesheetWorkbook, fileNameOf } = require('./exports/timesheetWorkbook');
 const { authenticate, authorizePermission } = require('../../middlewares/auth');
@@ -130,6 +131,15 @@ router.post(
 	}),
 );
 
+// Tìm học viên để ghép với mã trên máy. GET /trainee-candidates?q=
+router.get(
+	'/trainee-candidates',
+	canManage,
+	[query('q').optional().isString().trim().isLength({ max: 100 })],
+	validate,
+	asyncHandler(async (req, res) => success(res, await pinLinks.searchTrainees(req.query.q))),
+);
+
 // Body: { name?, location?, status?: 'active'|'disabled'|'pending', purpose?: 'training'|'seminar'|'both', name_ascii? }
 router.patch(
 	'/:id',
@@ -188,6 +198,57 @@ router.post(
 				? 'Đã gửi lệnh, máy sẽ gửi lại vân tay trong ít phút'
 				: 'Lệnh lấy vân tay đang chờ máy nhận',
 		);
+	}),
+);
+
+// Mã người dùng trên máy không tự khớp học viên (tên khai trên máy, lượt chấm chưa nhận ra)
+// + mã đã ghép với học viên (devicePinLinkService)
+router.get(
+	'/:id/pins',
+	canRead,
+	[idParam],
+	validate,
+	asyncHandler(async (req, res) => success(res, await pinLinks.listPins(req.params.id))),
+);
+
+// Ghép mã trên máy với học viên. Body: { links: [{ pin, trainee_id }], delete_old?: boolean }
+const pinParam = (src) =>
+	src
+		.isString()
+		.trim()
+		.matches(/^[0-9A-Za-z]{1,24}$/);
+router.post(
+	'/:id/pins/link',
+	canManage,
+	[
+		idParam,
+		body('links').isArray({ min: 1, max: 200 }),
+		pinParam(body('links.*.pin')),
+		body('links.*.trainee_id').isString().trim().isLength({ min: 1, max: 20 }),
+		body('delete_old').optional().isBoolean().toBoolean(),
+	],
+	validate,
+	asyncHandler(async (req, res) => {
+		const r = await pinLinks.linkPins(req.params.id, req.body.links, {
+			deleteOld: req.body.delete_old !== false,
+			actorId: req.user.id,
+		});
+		return success(
+			res,
+			r,
+			r.linked ? `Đã ghép ${r.linked} mã với học viên` : 'Các mã này đã được ghép',
+		);
+	}),
+);
+
+router.delete(
+	'/:id/pins/:pin',
+	canManage,
+	[idParam, pinParam(param('pin'))],
+	validate,
+	asyncHandler(async (req, res) => {
+		await pinLinks.unlinkPin(req.params.id, req.params.pin);
+		return success(res, null, 'Đã gỡ ghép mã');
 	}),
 );
 

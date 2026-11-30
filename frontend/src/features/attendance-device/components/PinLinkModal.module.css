@@ -1,0 +1,160 @@
+/* Hộp "Ghép mã trên máy với học viên" — bảng / nút dùng CrudPage.module.css, file này chỉ phần riêng. */
+
+.notice {
+	display: flex;
+	gap: var(--space-2);
+	margin-bottom: var(--space-3);
+	padding: var(--space-3);
+	border: 1px solid var(--tone-amber-border);
+	border-radius: var(--radius-lg);
+	background: var(--tone-amber-bg);
+	color: var(--tone-amber-fg);
+	font-size: var(--font-size-compact);
+	line-height: 1.5;
+}
+.notice svg {
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+	margin-top: 2px;
+}
+
+.toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-3);
+	margin-bottom: var(--space-2);
+}
+.source {
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-500);
+	font-variant-numeric: tabular-nums;
+}
+
+.error {
+	margin: var(--space-2) 0;
+	font-size: var(--font-size-compact);
+	color: var(--tone-red-fg);
+}
+
+.tableWrap {
+	margin-top: var(--space-3);
+}
+.thTrainee {
+	width: 46%;
+}
+.empty {
+	text-align: center;
+	color: var(--color-gray-500);
+	font-size: var(--font-size-compact);
+	padding: var(--space-6) var(--space-4);
+}
+
+/* ── Ô tìm học viên trong dòng ─────────────────────── */
+.picker {
+	display: grid;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.searchRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.search {
+	composes: searchWrap from '@/shared/components/Table/Table.module.css';
+	flex: 1;
+	min-width: 0;
+}
+.search svg {
+	position: absolute;
+	left: var(--space-3);
+	width: 14px;
+	height: 14px;
+	color: var(--color-gray-400);
+	pointer-events: none;
+}
+.searchInput {
+	composes: searchInput from '@/shared/components/Table/Table.module.css';
+}
+/* Lớp gốc có width: 240px và có thể nạp sau file này ⇒ tăng độ ưu tiên để giãn hết ô */
+.search > .searchInput {
+	width: 100%;
+}
+.hint {
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-500);
+}
+
+.results {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	max-height: 260px;
+	overflow-y: auto;
+}
+.results li + li {
+	border-top: 1px solid var(--color-gray-100);
+}
+.result {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0 var(--space-3);
+	width: 100%;
+	padding: var(--space-2) var(--space-3);
+	border: none;
+	background: var(--color-white, #fff);
+	font-family: var(--font-body);
+	text-align: left;
+	cursor: pointer;
+}
+.result:hover:not(:disabled),
+.result:focus-visible {
+	background: var(--color-gray-50);
+	outline: none;
+}
+.result:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+.result:disabled {
+	cursor: wait;
+	opacity: 0.6;
+}
+.resultName {
+	grid-column: 1;
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800, var(--color-gray-700));
+}
+.resultSub {
+	grid-column: 1;
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-500);
+	font-variant-numeric: tabular-nums;
+}
+.resultAction {
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-primary-dark);
+}
+.resultAction svg {
+	width: 14px;
+	height: 14px;
+}
+
+@media (max-width: 640px) {
+	.thTrainee {
+		width: auto;
+	}
+}
