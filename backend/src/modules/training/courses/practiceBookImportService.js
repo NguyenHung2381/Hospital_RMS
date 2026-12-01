@@ -241,7 +241,11 @@ const collector = () => {
 	};
 };
 
-const buildPreview = (records, traineePreview, lookups) => {
+// maskOwner (xem trước của người không có trainees:read_sensitive): không báo CCCD của dòng có
+// khớp chủ ghi danh của mã thực hành hay không — nếu không, xem trước thành công cụ thử CCCD đoán
+// được (4 số cuối + ngày sinh ở danh sách) của một học viên cụ thể. Dòng có CCCD và mã thực hành
+// đã có trong khóa nhận cùng một cảnh báo trung tính; lúc nhập thật vẫn kiểm và bỏ qua dòng sai chủ.
+const buildPreview = (records, traineePreview, lookups, { maskOwner = false } = {}) => {
 	const warn = collector();
 	const traineeByRow = new Map(traineePreview.map((t) => [t.row, t]));
 	const seenCodes = new Set();
@@ -260,11 +264,16 @@ const buildPreview = (records, traineePreview, lookups) => {
 			warn.add('Mã thực hành đã thuộc khóa khác — bỏ qua hồ sơ', rec.row);
 		// Mã thực hành của ghi danh đã có chủ: CCCD của dòng phải trỏ đúng học viên đó, nếu không
 		// import sẽ chuyển ghi danh (kèm chứng chỉ, điểm) sang người khác ⇒ bỏ qua hồ sơ
+		const sameCourse = !!existing && existing.course_id === lookups.course.id;
+		const ownerHidden = maskOwner && sameCourse && !!t?.national_id;
 		const ownerMismatch =
-			!!existing &&
-			existing.course_id === lookups.course.id &&
-			(!t?.trainee_id || t.trainee_id !== existing.trainee_id);
-		if (ownerMismatch)
+			!ownerHidden && sameCourse && (!t?.trainee_id || t.trainee_id !== existing.trainee_id);
+		if (ownerHidden)
+			warn.add(
+				'Mã thực hành đã có hồ sơ trong khóa — chỉ cập nhật khi CCCD trùng chủ hồ sơ, không thì bỏ qua lúc nhập',
+				rec.row,
+			);
+		else if (ownerMismatch)
 			warn.add('Mã thực hành thuộc học viên khác (CCCD không khớp) — bỏ qua hồ sơ', rec.row);
 		if (rec.practice_code && seenCodes.has(rec.practice_code))
 			warn.add('Mã thực hành lặp lại trong file — bỏ qua dòng sau', rec.row);
@@ -371,7 +380,10 @@ const importBook = async (
 			'Sổ thực hành chỉ nhập vào khóa GPHN mở liên tục (sửa khóa: bật "Mở liên tục").',
 		);
 	const allTraineePreview = traineeImport.buildPreview(traineeRows, traineeLookups);
-	const { items, warnings } = buildPreview(records, allTraineePreview, lookups);
+	// Chỉ che ở xem trước: lúc ghi thật phải biết đúng dòng sai chủ để bỏ qua (M-08)
+	const { items, warnings } = buildPreview(records, allTraineePreview, lookups, {
+		maskOwner: dry_run && !sensitive,
+	});
 	const kept = items.filter((it) => !it.skip);
 	// MỌI dòng bị bỏ (CCCD không khớp chủ ghi danh, mã thực hành lặp trong file, mã thuộc khóa
 	// khác) thì cũng không ghi / sửa hồ sơ học viên của dòng đó — trước đây chỉ loại dòng sai chủ,

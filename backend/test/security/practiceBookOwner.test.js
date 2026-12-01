@@ -58,7 +58,7 @@ test('M-08: import có CCCD của học viên khác với mã thực hành đã 
 	touched.length = 0;
 	const r = await importBook(
 		'C1',
-		{ buffer: await book([['100.BS', 'Trainee B', CCCD_B, '']]), dry_run: true },
+		{ buffer: await book([['100.BS', 'Trainee B', CCCD_B, '']]), dry_run: true, sensitive: true },
 		'U_ACTOR',
 	);
 	assert.equal(r.summary.records_update, 0);

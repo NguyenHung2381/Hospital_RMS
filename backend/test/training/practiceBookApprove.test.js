@@ -18,6 +18,9 @@ const log = install(async (text) => {
 		return [{ id: 'C1', name: 'GPHN', is_rolling: true }];
 	if (/SELECT id, name, status FROM courses WHERE id = @course_id/.test(text))
 		return [{ id: 'KH1', name: 'Khóa 1', status: 'active' }];
+	// Mã thực hành 100.BS của khóa C1 thuộc học viên T_OLD
+	if (/FROM course_enrollments WHERE practice_code IS NOT NULL/.test(text))
+		return [{ id: 'E1', course_id: 'C1', trainee_id: 'T_OLD', practice_code: '100.BS' }];
 	if (/FROM trainees WHERE national_id IS NOT NULL/.test(text))
 		return [{ id: 'T_OLD', national_id: CCCD_OLD, hidden_at: '2026-01-01' }];
 	if (
@@ -173,6 +176,24 @@ test('C16: xem trước sổ thực hành không có trainees:read_sensitive ⇒
 	const shown = await importBook(actor('trainees:read_sensitive'), true, buf);
 	assert.equal(shown.body.data.rows[0].trainee_action, 'update');
 	assert.equal(shown.body.data.summary.trainees_update, 1);
+});
+
+test('C16: xem trước không có trainees:read_sensitive ⇒ không lộ CCCD có khớp chủ mã thực hành hay không', async () => {
+	const bookWith = (cccd) =>
+		xlsx(
+			['Mã thực hành', 'Họ và tên', 'CCCD', 'Khoa thực hành 1'],
+			[['100.BS', 'Ai Đó', cccd, '']],
+		);
+	const owner = await importBook(actor(), true, await bookWith(CCCD_OLD)); // đúng chủ (T_OLD)
+	const other = await importBook(actor(), true, await bookWith(CCCD_NEW)); // sai chủ
+	assert.equal(owner.status, 200, owner.err);
+	assert.deepEqual(other.body.data, owner.body.data, 'đoán đúng hay sai CCCD đều ra cùng kết quả');
+	assert.ok(!other.body.data.warnings.some((w) => /CCCD không khớp/.test(w)));
+	assert.equal(other.body.data.summary.skipped, 0);
+	// đối chứng: có quyền xem CCCD thì báo dòng sai chủ bị bỏ qua
+	const shown = await importBook(actor('trainees:read_sensitive'), true, await bookWith(CCCD_NEW));
+	assert.ok(shown.body.data.warnings.some((w) => /CCCD không khớp/.test(w)));
+	assert.equal(shown.body.data.summary.skipped, 1);
 });
 
 // Nhập danh sách học viên vào khóa (enrollmentImportService) — dòng 1 khớp CCCD hồ sơ T_OLD (đã
