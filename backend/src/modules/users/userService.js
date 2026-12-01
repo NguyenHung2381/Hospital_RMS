@@ -97,18 +97,26 @@ const getGlobalStats = async (pool) => {
 	return _statsCache.data;
 };
 
-/** @param {{ page?: number|string, limit?: number|string, search?: string, department_id?: string, role_id?: string, is_active?: any, meta?: string|number|boolean }} filters */
-const getAll = async ({
-	page = 1,
-	limit = 20,
-	search,
-	department_id,
-	role_id,
-	is_active,
-	// meta=0 -> chỉ trả danh sách + tổng số (phục vụ chuyển trang/đổi sort);
-	// bỏ qua global_stats + facet counts. Mặc định bật để tương thích client cũ.
-	meta = '1',
-}) => {
+/**
+ * @param {{ page?: number|string, limit?: number|string, search?: string, department_id?: string, role_id?: string, is_active?: any, meta?: string|number|boolean }} filters
+ * @param {{ limitDepartment?: string|null }} [opts] limitDepartment: khoa mà người gọi
+ *   bị giới hạn (quyền users:read phạm vi khoa). Khác bộ lọc department_id: áp cho
+ *   cả danh sách lẫn mọi facet, và bỏ global_stats (số liệu toàn viện).
+ */
+const getAll = async (
+	{
+		page = 1,
+		limit = 20,
+		search,
+		department_id,
+		role_id,
+		is_active,
+		// meta=0 -> chỉ trả danh sách + tổng số (phục vụ chuyển trang/đổi sort);
+		// bỏ qua global_stats + facet counts. Mặc định bật để tương thích client cũ.
+		meta = '1',
+	},
+	{ limitDepartment = null } = {},
+) => {
 	const pool = await getPool();
 	const pg = paging(page, limit);
 	const deptIds = splitList(department_id);
@@ -148,6 +156,13 @@ const getAll = async ({
 	if (is_active !== undefined) {
 		baseClauses.push('u.is_active = @is_active');
 		req.input('is_active', sql.Bit, is_active);
+	}
+	// Giới hạn khoa bắt buộc nằm trong baseClauses để MỌI câu (danh sách, tổng,
+	// facet vai trò, facet khoa) đều giao với nó. Nếu chỉ dựa vào deptClause thì
+	// facet khoa (cố ý bỏ deptClause) lộ số người khoa khác khớp search/vai trò.
+	if (limitDepartment) {
+		baseClauses.push('u.department_id = @limit_dept');
+		req.input('limit_dept', sql.VarChar(20), limitDepartment);
 	}
 
 	const deptClause = inClause(req, 'u.department_id', 'dept', deptIds, sql.VarChar(20));
@@ -213,7 +228,8 @@ const getAll = async ({
 
 	if (withMeta) {
 		const [roleCountRows, deptCountRows] = rest;
-		out.global_stats = await getGlobalStats(pool);
+		// global_stats là số liệu toàn viện ⇒ không trả cho người bị giới hạn theo khoa.
+		if (!limitDepartment) out.global_stats = await getGlobalStats(pool);
 		out.role_counts = Object.fromEntries(
 			roleCountRows.filter((r) => r.role_id).map((r) => [r.role_id, r.count]),
 		);

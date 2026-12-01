@@ -1,4 +1,4 @@
-import { BASE_URL } from '../../../shared/api/axios';
+import { BASE_URL, invalidateApiCache } from '../../../shared/api/axios';
 import { readJson, safeFetch } from '../../../shared/api/http';
 import { broadcastLogout, clearAuth, getDeviceToken, saveDeviceToken } from '../../../shared/utils/storage';
 import { type LoginChallenge, solveChallenge } from '../utils/solveChallenge';
@@ -218,6 +218,9 @@ export async function logout(): Promise<void> {
 	} catch {
 		// bỏ qua — vẫn xóa phiên phía trình duyệt bên dưới
 	}
+	// Cache GET của apiClient chứa dữ liệu riêng của tài khoản này (việc cần làm,
+	// thông báo…) — không để người đăng nhập tiếp theo trong cùng tab đọc được.
+	invalidateApiCache();
 	clearAuth();
 	broadcastLogout();
 }

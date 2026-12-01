@@ -30,7 +30,9 @@ const getAll = asyncHandler(async (req, res) => {
 	if (limit === false) return success(res, EMPTY_PAGE);
 	const query = { ...req.query };
 	if (limit) query.department_id = limit;
-	const result = await userService.getAll(query);
+	// Giới hạn khoa truyền riêng: service áp nó cho cả danh sách lẫn mọi facet
+	// (bộ lọc department_id người dùng chọn thì facet khoa được phép bỏ qua).
+	const result = await userService.getAll(query, { limitDepartment: limit || null });
 	return success(res, result);
 });
 
@@ -194,14 +196,17 @@ const exportExcel = asyncHandler(async (req, res) => {
 	if (limit === false)
 		return sendWorkbook(res, buildUserListWorkbook([]), 'danh-sach-nguoi-dung.xlsx');
 	const { search, department_id, role_id } = req.body || {};
-	const { data } = await userService.getAll({
-		search,
-		department_id: limit ?? department_id,
-		role_id,
-		page: 1,
-		limit: 0,
-		meta: '0',
-	});
+	const { data } = await userService.getAll(
+		{
+			search,
+			department_id: limit ?? department_id,
+			role_id,
+			page: 1,
+			limit: 0,
+			meta: '0',
+		},
+		{ limitDepartment: limit || null },
+	);
 
 	const wb = buildUserListWorkbook(data);
 	return sendWorkbook(res, wb, 'danh-sach-nguoi-dung.xlsx');
