@@ -3,8 +3,7 @@
 // (chạy đủ chốt chặn khóa đã hủy / học viên là giảng viên của khóa), không gửi mail.
 // C16: sổ thực hành khớp học viên / chủ mã thực hành theo CCCD — kết quả (xem trước lẫn nhập thật)
 // lộ CCCD nào có hồ sơ / thuộc ai ⇒ nhập sổ đòi thêm trainees:read_sensitive (như xuất sổ). Nhập
-// danh sách học viên vào khóa thì che kết quả khớp CCCD ở xem trước (match 'cccd', trainee_id,
-// cảnh báo hồ sơ ẩn, trạng thái đã ghi danh) với người không có quyền đó.
+// danh sách học viên vào khóa: file có CCCD cũng đòi quyền đó (file không có CCCD thì vẫn nhập được).
 process.env.JWT_SECRET = 'test-secret';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -175,45 +174,51 @@ test('C16: không có trainees:read_sensitive ⇒ nhập sổ thực hành (xem 
 	}
 });
 
-// Nhập danh sách học viên vào khóa (enrollmentImportService) — dòng 1 khớp CCCD hồ sơ T_OLD (đã
-// ghi danh, đang ẩn), dòng 2 CCCD chưa có.
-const enrollmentFile = () =>
+// Nhập danh sách học viên vào khóa (enrollmentImportService): dòng khớp CCCD hồ sơ T_OLD (đã ghi
+// danh, đang ẩn) + dòng CCCD chưa có. Khớp theo CCCD lộ CCCD nào có hồ sơ ⇒ file có CCCD chỉ người
+// được xem CCCD mới nhập được; không có CCCD thì vẫn nhập theo họ tên + ngày sinh / mã NV.
+const enrollmentFile = (withCccd = true) =>
 	xlsx(
 		['STT', 'Họ và tên', 'Ngày sinh', 'CCCD'],
 		[
-			[1, 'Ai Đó', '', CCCD_OLD],
-			[2, 'Người Khác', '', CCCD_NEW],
+			[1, 'Ai Đó', '01/01/1990', withCccd ? CCCD_OLD : ''],
+			[2, 'Người Khác', '02/02/1990', withCccd ? CCCD_NEW : ''],
 		],
 		[['DANH SÁCH HỌC VIÊN']],
 	);
-const importEnrollments = async (user) =>
+const importEnrollments = async (user, { dryRun = true, withCccd = true } = {}) =>
 	run(sessionImportCtrl.importEnrollments, {
 		user,
 		params: { id: 'KH1' },
-		body: { dry_run: '1' },
-		file: { buffer: await enrollmentFile() },
+		body: { dry_run: dryRun ? '1' : '0' },
+		file: { buffer: await enrollmentFile(withCccd) },
 	});
 
-test('C16: xem trước nhập danh sách học viên không có trainees:read_sensitive ⇒ dòng khớp CCCD trình bày như dòng không khớp', async () => {
-	const r = await importEnrollments(actor());
-	assert.equal(r.status, 200, r.err);
-	const [hit, miss] = r.body.data.rows;
-	const shape = ({ row: _r, full_name: _f, ...rest }) => rest;
-	assert.equal(hit.match, null);
-	assert.equal(hit.trainee_id, null);
-	assert.equal(hit.status, 'new');
-	assert.deepEqual(shape(hit), shape(miss), 'dòng khớp CCCD không khác gì dòng không khớp');
-	assert.ok(!r.body.data.warnings.some((w) => /ẩn/.test(w)), 'không lộ hồ sơ đang ẩn');
-	assert.equal(r.body.data.summary.exists, 0);
-	assert.equal(r.body.data.summary.new_trainees, 2);
+test('C16: nhập danh sách học viên có CCCD mà không có trainees:read_sensitive ⇒ 403 (xem trước lẫn nhập thật), không đọc hồ sơ nào', async () => {
+	for (const dryRun of [true, false]) {
+		const n = log.length;
+		const r = await importEnrollments(actor('courses:approve'), { dryRun });
+		assert.equal(r.status, 403);
+		assert.match(r.err, /CCCD/);
+		assert.ok(
+			!log.slice(n).some((e) => /FROM trainees|INSERT|UPDATE/.test(e.text)),
+			'không tra / ghi hồ sơ học viên',
+		);
+	}
 });
 
-test('C16 đối chứng: có trainees:read_sensitive ⇒ thấy khớp CCCD như cũ', async () => {
+test('C16 đối chứng: không có quyền xem CCCD nhưng file không có CCCD ⇒ vẫn nhập được', async () => {
+	const r = await importEnrollments(actor(), { withCccd: false });
+	assert.equal(r.status, 200, r.err);
+	assert.equal(r.body.data.rows.length, 2);
+	assert.ok(r.body.data.rows.every((row) => row.match !== 'cccd'));
+});
+
+test('C16 đối chứng: có trainees:read_sensitive ⇒ file có CCCD nhập được, khớp CCCD như cũ', async () => {
 	const r = await importEnrollments(actor('trainees:read_sensitive'));
 	assert.equal(r.status, 200, r.err);
 	const [hit] = r.body.data.rows;
 	assert.equal(hit.match, 'cccd');
 	assert.equal(hit.trainee_id, 'T_OLD');
 	assert.equal(hit.status, 'exists');
-	assert.ok(r.body.data.warnings.some((w) => /ẩn/.test(w)));
 });

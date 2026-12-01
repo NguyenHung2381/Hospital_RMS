@@ -8,6 +8,7 @@ import { InlineLoading } from '@/shared/components/Loading';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
+import { usePermission } from '@/shared/hooks/usePermission';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { fileTitle, saveBlob } from '@/shared/utils/saveBlob';
 import {
@@ -89,6 +90,8 @@ export function EnrollmentImportModal({
 	onImported: () => void;
 }) {
 	const multi = programLinks.length > 1;
+	// Khớp theo CCCD lộ CCCD nào có hồ sơ ⇒ backend chỉ nhận file có CCCD từ người được xem CCCD
+	const canUseCccd = usePermission().has('trainees:read_sensitive');
 	const [program, setProgram] = useState(multi ? (programId ?? '') : '');
 	const [file, setFile] = useState<File | null>(null);
 	const [loading, setLoading] = useState(false);
@@ -194,8 +197,18 @@ export function EnrollmentImportModal({
 					<div className={`${styles.noticeBox} ${m.templateRow}`}>
 						<InfoSvg />
 						<span>
-							Cột bắt buộc: <b>Họ và tên</b>. Nên có <b>CCCD</b> (hoặc <b>Mã NV</b> với nhân viên nội viện) để khớp đúng
-							người; không có thì khớp theo họ tên + ngày sinh / SĐT. Không tìm thấy thì <b>tạo hồ sơ học viên mới</b>{' '}
+							{canUseCccd ? (
+								<>
+									Cột bắt buộc: <b>Họ và tên</b>. Nên có <b>CCCD</b> (hoặc <b>Mã NV</b> với nhân viên nội viện) để khớp
+									đúng người; không có thì khớp theo họ tên + ngày sinh / SĐT.
+								</>
+							) : (
+								<>
+									Cột bắt buộc: <b>Họ và tên</b>. Để trống cột <b>CCCD</b> — nhập file có CCCD cần quyền xem dữ liệu nhạy
+									cảm của học viên. Khớp người theo <b>Mã NV</b> (nhân viên nội viện) hoặc họ tên + ngày sinh / SĐT.
+								</>
+							)}{' '}
+							Không tìm thấy thì <b>tạo hồ sơ học viên mới</b>{' '}
 							từ các cột Ngày sinh, Giới tính, SĐT, Email, Khoa/phòng, Đối tượng, Trình độ…
 							{multi && (
 								<>
