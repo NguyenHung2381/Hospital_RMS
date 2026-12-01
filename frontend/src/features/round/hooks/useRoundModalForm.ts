@@ -29,10 +29,16 @@ export function useRoundModalForm({
 	onSubmitInvalid,
 }: UseRoundModalFormProps) {
 	const currentYear = new Date().getFullYear();
+	// Tạo mới: gợi ý số đợt kế tiếp chưa dùng trong năm, thay vì luôn là 1 (vừa mở
+	// form đã báo "Đợt 1 năm … đã tồn tại").
+	const nextRoundNumber = (year: number) =>
+		Math.max(0, ...rounds.filter((r) => r.year === year).map((r) => r.round_number)) + 1;
+	// Người dùng tự sửa số đợt thì đổi năm không ghi đè nữa.
+	const numberTouched = useRef(!!round);
 	const [form, setForm] = useState<RoundForm>({
 		name: round?.name ?? '',
 		year: round?.year ?? currentYear,
-		round_number: round?.round_number ?? 1,
+		round_number: round?.round_number ?? nextRoundNumber(currentYear),
 		round_type_id: round?.round_type_id ?? '',
 		start_date: round?.start_date ?? '',
 		end_date: round?.end_date ?? '',
@@ -63,8 +69,11 @@ export function useRoundModalForm({
 
 	const set = <K extends keyof RoundForm>(field: K, val: RoundForm[K]) => {
 		if (field === 'level_ids') levelsTouched.current = true;
+		if (field === 'round_number') numberTouched.current = true;
 		setForm((p) => {
 			const next = { ...p, [field]: val };
+			if (field === 'year' && !numberTouched.current)
+				next.round_number = nextRoundNumber(next.year);
 			if (
 				!round &&
 				(field === 'year' ||
