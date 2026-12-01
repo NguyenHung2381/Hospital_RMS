@@ -56,6 +56,25 @@ updates:
       # 6/2026) trong khi CI vẫn test 24 — check-stable-versions.mjs nay chặn việc này.
       - dependency-name: 'node'
         update-types: ['version-update:semver-major']
+  # Image chạy kèm trong docker-compose*.yml (redis, clamav; dev thêm loki, promtail). Bản prod
+  # ghim theo digest (rà bảo mật H001) — không có mục này thì digest không bao giờ được nâng,
+  # ClamAV / Redis kẹt ở bản cũ không có bản vá. Dependabot nâng cả tag lẫn digest.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    cooldown:
+      default-days: 7
+    groups:
+      compose-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Major (vd redis 7 → 8) nâng bằng tay — đổi định dạng dữ liệu / cấu hình, cần thử trước
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   # Image công cụ CI (semgrep, gitleaks, trivy, actionlint, zizmor, hadolint, shellcheck)
   # — workflow đọc từ file này. Gộp 1 PR/tuần; công cụ mới báo thêm lỗi thì lộ ra trên
   # chính PR đó (CI chạy đủ vì đổi .github/), không làm đỏ main.
