@@ -32,6 +32,9 @@
 }
 
 .card {
+	/* Không co theo .list (cao tối đa 320px): co thì thẻ bị cắt mất dòng mật khẩu / ghi chú
+	   (overflow: hidden) thay vì để danh sách cuộn */
+	flex-shrink: 0;
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-lg);
 	overflow: hidden;
