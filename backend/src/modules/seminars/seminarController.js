@@ -43,7 +43,12 @@ const updateCmeRegister = asyncHandler(async (req, res) => {
 
 // ─── Người tham dự ───────────────────────────────────────────────────────────
 const listParticipants = asyncHandler(async (req, res) => {
-	return success(res, await seminarParticipantService.listBySeminar(req.params.id));
+	return success(
+		res,
+		await seminarParticipantService.listBySeminar(req.params.id, {
+			withTicketCode: hasPermission(req.user, 'seminars', 'update'),
+		}),
+	);
 });
 
 const addParticipant = asyncHandler(async (req, res) => {

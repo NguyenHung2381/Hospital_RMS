@@ -9,9 +9,11 @@ const { install } = require('../auth/fakeDb');
 require('../../src/modules/events/eventService').broadcast = () => {};
 
 const S = {};
-const log = install(async (text) => {
+const log = install(async (text, inputs) => {
 	if (text.includes('FROM seminar_participants p') && text.includes('JOIN seminars s'))
 		return S.cands;
+	if (/SELECT id FROM trainees WHERE id = @tid/.test(text))
+		return S.trainees.includes(inputs.tid) ? [{ id: inputs.tid }] : [];
 	if (text.includes('UPDATE seminar_participants')) return S.updated ? [{ id: 'P1' }] : [];
 	if (text.includes('UPDATE attendance_punches')) return S.claimed ? [{ id: 1 }] : [];
 	return [];
@@ -38,7 +40,14 @@ const seminar = (over = {}) => ({
 	...over,
 });
 const reset = (over = {}) => {
-	Object.assign(S, { cands: [seminar()], updated: true, claimed: true, settings: {}, ...over });
+	Object.assign(S, {
+		cands: [seminar()],
+		updated: true,
+		claimed: true,
+		settings: {},
+		trainees: [],
+		...over,
+	});
 	log.length = 0;
 };
 const punch = (over = {}) => ({
@@ -113,12 +122,50 @@ test('matchSeminarPunches: ghép người tham dự, ghi giờ chấm + method d
 	assert.deepEqual([ap.inputs.sid, ap.inputs.pid], ['HT1', 'P1']);
 });
 
-test('matchSeminarPunches: PIN học viên 8 số ⇒ tra cả mã học viên lẫn mã nhân viên', async () => {
-	reset();
+// H030: trước đây 1 PIN 8 số được hiểu CẢ là học viên lẫn cán bộ mã 42 (OR) ⇒ lượt chấm của
+// học viên có thể ghi có mặt cho cán bộ.
+test('matchSeminarPunches: PIN là mã học viên có thật ⇒ CHỈ tra theo học viên', async () => {
+	reset({ trainees: ['HV00000042'] });
 	await m.matchSeminarPunches([punch({ pin: '00000042' })]);
 	const q = log.find((l) => l.text.includes('JOIN seminars s'));
 	assert.equal(q.inputs.tid, 'HV00000042');
+	assert.equal(q.inputs.sn, undefined);
+	assert.doesNotMatch(q.text, /staff_number/);
+});
+
+test('matchSeminarPunches: PIN 8 số không phải học viên ⇒ hiểu là mã nhân viên', async () => {
+	reset();
+	await m.matchSeminarPunches([punch({ pin: '00000042' })]);
+	const q = log.find((l) => l.text.includes('JOIN seminars s'));
+	assert.equal(q.inputs.tid, undefined);
 	assert.equal(q.inputs.sn, 42);
+});
+
+test('matchSeminarPunches: PIN đã ghép với học viên ⇒ chỉ học viên đó, không tra mã nhân viên', async () => {
+	reset();
+	await m.matchSeminarPunches([punch({ pin: '42', linked_trainee_id: 'HV00000007' })]);
+	const q = log.find((l) => l.text.includes('JOIN seminars s'));
+	assert.equal(q.inputs.tid, 'HV00000007');
+	assert.equal(q.inputs.sn, undefined);
+});
+
+test('matchSeminarPunches: mã nhân viên chỉ khớp tài khoản đang làm việc hoặc dòng chưa gắn tài khoản', async () => {
+	reset();
+	await m.matchSeminarPunches([punch()]);
+	const q = log.find((l) => l.text.includes('JOIN seminars s'));
+	// Dòng đã gắn tài khoản KHÁC mang cùng mã NV không được khớp
+	assert.match(q.text, /p\.user_id IS NULL AND p\.staff_number = @sn/);
+	assert.doesNotMatch(q.text, /\(p\.staff_number = @sn\s*OR|^\s*p\.staff_number = @sn/m);
+	assert.match(q.text, /u\.is_active = 'true'/);
+	assert.match(q.text, /NV%0000/, 'bỏ tài khoản dùng chung của khoa');
+});
+
+// H027
+test('matchSeminarPunches: phân hệ Hội nghị tắt ⇒ không ghép, không truy vấn người tham dự', async () => {
+	reset({ settings: { MODULE_SEMINAR: 'false' } });
+	assert.equal(await m.matchSeminarPunches([punch()]), 0);
+	assert.ok(!log.some((l) => l.text.includes('JOIN seminars s')));
+	assert.equal(writes().length, 0);
 });
 
 test('matchSeminarPunches: máy chỉ dành cho đào tạo / lượt đã ghép ⇒ bỏ qua, không truy vấn', async () => {

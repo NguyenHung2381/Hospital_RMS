@@ -44,8 +44,11 @@ const testCleared = (p: SeminarParticipant, t: SeminarTest) => {
  * cổng (created_by = user_id). Khớp SELF_CREATED_SQL ở backend seminarParticipantService.
  * Dòng ban tổ chức thêm / nhập Excel thì không (BTC chịu trách nhiệm, không cần điểm danh).
  */
+/** Tự đăng ký qua QR (có vé) — mã vé có thể bị ẩn với người chỉ có quyền đọc */
+export const hasTicket = (p: SeminarParticipant) => !!p.has_ticket || !!p.ticket_code;
+
 export const selfCreated = (p: SeminarParticipant) =>
-	!!p.ticket_code || (!!p.user_id && !!p.created_by && p.created_by === p.user_id);
+	hasTicket(p) || (!!p.user_id && !!p.created_by && p.created_by === p.user_id);
 
 /** Khách (tự thêm khi làm bài qua QR chung) chưa được ban tổ chức duyệt — chưa được cấp CME */
 export const guestPending = (p: SeminarParticipant) => !!p.joined_via_test && !p.guest_approved_at;
@@ -71,7 +74,7 @@ export const cmeBlockReason = (p: SeminarParticipant, s: Seminar): string | null
 	if (!p.checked_in_at)
 		return p.joined_via_test
 			? `Khách (tự thêm khi làm bài qua QR chung) chưa điểm danh${guestPending(p) ? ', chưa được duyệt' : ''}`
-			: p.ticket_code
+			: hasTicket(p)
 				? 'Tự đăng ký qua QR nhưng chưa điểm danh'
 				: 'Tự đăng ký trên cổng nhưng chưa điểm danh';
 	if (guestPending(p)) return 'Khách (tự thêm khi làm bài qua QR chung) chưa được ban tổ chức duyệt';
@@ -171,7 +174,7 @@ export const computeCounts = (s: Seminar, list: SeminarParticipant[]): DetailCou
 	const tests = activeTests(s);
 	for (const p of list) {
 		// Người hệ thống tự thêm khi làm bài qua QR chung cũng có vé nhưng KHÔNG phải đã đăng ký
-		if (p.ticket_code && !p.joined_via_test) c.registered++;
+		if (hasTicket(p) && !p.joined_via_test) c.registered++;
 		if (p.joined_via_test) c.notRegistered++;
 		if (guestPending(p)) c.guestPending++;
 		if (p.checked_in_at) c.checkedIn++;

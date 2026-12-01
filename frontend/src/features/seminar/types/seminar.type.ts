@@ -81,8 +81,13 @@ export interface SeminarParticipant {
 	notes: string | null;
 	phone: string | null;
 	email: string | null;
-	/** Có = tự đăng ký qua QR (phải điểm danh + làm bài kiểm tra mới được cấp CME) */
+	/**
+	 * Mã vé tự đăng ký qua QR — chỉ trả cho người có quyền seminars:update; người chỉ đọc
+	 * nhận null, dùng has_ticket (xem detailUtils.hasTicket)
+	 */
 	ticket_code: string | null;
+	/** Có = tự đăng ký qua QR (phải điểm danh + làm bài kiểm tra mới được cấp CME) */
+	has_ticket?: boolean;
 	/**
 	 * Tài khoản tạo dòng. Trùng user_id = tự đăng ký tập huấn trên cổng (/me/hospital-trainings):
 	 * như vé QR, phải điểm danh mới được cấp CME (xem detailUtils.selfCreated)

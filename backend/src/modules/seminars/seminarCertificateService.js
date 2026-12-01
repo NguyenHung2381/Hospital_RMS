@@ -17,7 +17,7 @@
 const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
-const { getPool, withTransaction, lockResource } = require('../../config/db');
+const { getPool, sql, withTransaction, lockResource } = require('../../config/db');
 const { UPLOADS_ROOT, SAFE_ID } = require('../../utils/uploadPaths');
 const { httpError } = require('../../utils/httpError');
 const { norm } = require('../../utils/vietnameseText');
@@ -59,6 +59,8 @@ const {
 const participantService = require('./seminarParticipantService');
 const importService = require('./seminarImportService');
 const signingService = require('../signing/signingService');
+const signingRepo = require('../signing/signingRepository');
+const logger = require('../../config/logger');
 const { hasPermission } = require('../../permissions/authz');
 
 const ROLE_LABELS = {
@@ -569,7 +571,39 @@ const peopleFromExcel = async (seminarId, buffer) => {
 		};
 	});
 	assertUniqueSo(people, rows);
-	return people;
+	return Object.assign(people, {
+		unregistered: await unregisteredNumbers(seminarId, people),
+	});
+};
+
+/**
+ * Số giấy trong file Excel không khớp số CME đã cấp (còn hiệu lực) của hội nghị — giấy vẫn
+ * xuất (phòng đào tạo có thể in bù cho sổ cũ) nhưng phải để lại dấu vết đối soát (H045).
+ * @param {string} seminarId
+ * @param {CertPerson[]} people
+ * @returns {Promise<string[]>}
+ */
+const unregisteredNumbers = async (seminarId, people) => {
+	const r = await (
+		await getPool()
+	)
+		.request()
+		.input('sid', sql.VarChar(20), seminarId)
+		.query(
+			`SELECT cme_certificate_no FROM seminar_participants
+       WHERE seminar_id = @sid AND cme_seq IS NOT NULL`,
+		);
+	const issued = new Set(r.recordset.map((x) => soKey(x.cme_certificate_no)));
+	const out = people.map((p) => p.so || '').filter((so) => !issued.has(soKey(so)));
+	if (out.length) {
+		logger.warn(
+			`[seminar-cert] ${seminarId}: xuất giấy từ Excel với ${out.length} số không có trong sổ CME của hội nghị: ${out
+				.slice(0, 50)
+				.map((so) => so || '(trống)')
+				.join(', ')}${out.length > 50 ? ', …' : ''}`,
+		);
+	}
+	return out;
 };
 
 // Khoá so trùng số giấy: "261" / "0261" / "00261" là một số
@@ -639,12 +673,41 @@ const signerFor = async (seminarId, user, wanted) => {
 	if (!hasPermission(user, 'signing', 'sign')) {
 		throw httpError(403, 'Cần quyền "Ký bằng chứng thư bệnh viện" để xuất giấy có chữ ký số.');
 	}
-	return signingService.certificateSigner({
-		docType: 'seminar_certificate',
-		docRef: seminarId,
-		actorId: user.id,
-	});
+	const meta = { docType: 'seminar_certificate', docRef: seminarId, actorId: user.id };
+	const sign = await signingService.certificateSigner(meta);
+	// streamZip ghi hash mẫu vào signing_logs trước khi ký giấy đầu tiên (H071)
+	return Object.assign((pdf, ref) => sign(pdf, ref), { meta });
 };
+
+/**
+ * Nhật ký ký số: 1 dòng "certificate/template" cho mỗi lượt xuất có ký — input_sha256 là
+ * hash tệp PDF mẫu đang dùng, để đối chiếu nội dung được ký bằng chứng thư bệnh viện với
+ * mẫu ban tổ chức tải lên. Ghi lỗi không chặn việc ký (như callLogged).
+ * @param {{ docType: string, docRef: string, actorId: string }} meta
+ * @param {Buffer} pdf
+ * @param {string[]} [unregistered]
+ */
+const logTemplateUse = (meta, pdf, unregistered = []) =>
+	signingRepo
+		.insertLog({
+			accountId: null,
+			actorId: meta.actorId,
+			docType: meta.docType,
+			docRef: meta.docRef,
+			endpoint: 'certificate/template',
+			inputSha256: crypto.createHash('sha256').update(pdf).digest('hex'),
+			outputSha256: null,
+			certSerial: null,
+			status: 'ok',
+			errorCode: null,
+			errorMessage: unregistered.length
+				? `Số giấy không có trong sổ CME: ${unregistered.map((so) => so || '(trống)').join(', ')}`
+				: null,
+			durationMs: 0,
+		})
+		.catch((err) =>
+			logger.error(`[seminar-cert] không ghi được hash mẫu vào signing_logs: ${err.message}`),
+		);
 
 // Số giấy gửi ký số cùng lúc (mỗi giấy 1 request tới VIN-HSM)
 const SIGN_BATCH = 4;
@@ -664,6 +727,9 @@ const streamZip = async (res, seminarId, people, zipName, { signer = null } = {}
 	if (!people.length) throw httpError(400, 'Không có người nào để xuất giấy chứng nhận.');
 	const { meta, pdf } = await loadTemplate(seminarId);
 	const render = await createRenderer(pdf, meta);
+	const unregistered = /** @type {any} */ (people).unregistered ?? [];
+	// @ts-ignore — signerFor gắn meta vào hàm ký
+	if (signer?.meta) await logTemplateUse(signer.meta, pdf, unregistered);
 	/** @type {(pdf: Buffer, ref?: string) => Promise<Buffer>} */
 	const finish = signer ?? (async (b) => b);
 	// Nhật ký ký số ghi "<mã hội nghị>:<số giấy>"
@@ -678,6 +744,7 @@ const streamZip = async (res, seminarId, people, zipName, { signer = null } = {}
 	);
 	res.setHeader('X-Certificate-Count', String(people.length));
 	if (signer) res.setHeader('X-Certificate-Signed', '1');
+	if (unregistered.length) res.setHeader('X-Certificate-Unregistered', String(unregistered.length));
 	const zip = new ZipStoreWriter(res);
 	try {
 		await zip.add(fileNameOf(people[0], 0, used), first);
@@ -719,5 +786,5 @@ module.exports = {
 	peopleFromParticipants,
 	peopleFromExcel,
 	streamZip,
-	_test: { fmtDob, fileNameOf, eraseRects, assertUniqueSo },
+	_test: { fmtDob, fileNameOf, eraseRects, assertUniqueSo, unregisteredNumbers },
 };
