@@ -70,6 +70,10 @@ listeners.push((method, p) => {
   if (method === 'Log.entryAdded' && p.entry.level === 'error') {
     const { source, text, url } = p.entry;
     if (source === 'network' && expectedApi(url, text)) return;
+    // frontend/nginx.conf cố ý gửi Permissions-Policy sai cú pháp để vô hiệu header
+    // camera=() của reverse proxy production — Chrome báo lỗi parse, là dự kiến
+    if (source === 'security' && text.startsWith('Error with Permissions-Policy header: Parse of permissions policy failed'))
+      return;
     problems.push(`${source}: ${text}${url ? ` (${url})` : ''}`.slice(0, 400));
   }
   if (method === 'Network.requestWillBeSent') urls.set(p.requestId, p.request.url);
