@@ -272,7 +272,7 @@ const warningsOf = (items) =>
 
 /**
  * @param {string} courseId
- * @param {{ buffer: Buffer, dry_run: boolean, program_id?: string|null, approve?: boolean }} opts
+ * @param {{ buffer: Buffer, dry_run: boolean, program_id?: string|null, approve?: boolean, sensitive?: boolean }} opts
  *   approve: người nhập có quyền duyệt ⇒ ghi danh xong duyệt luôn (như "Thêm học viên")
  *   sensitive: người nhập có trainees:read_sensitive — không có thì file không được có CCCD
  */

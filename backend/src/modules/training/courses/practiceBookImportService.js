@@ -348,9 +348,11 @@ const needsArrange = (it) => !it.practice_code && !it.rotations.length && !!it.p
 /**
  * Kết quả (xem trước lẫn nhập thật) lộ CCCD nào có hồ sơ / thuộc chủ ghi danh nào ⇒ controller
  * chỉ cho người có trainees:read_sensitive gọi (practiceController.importPracticeBook).
+ * @param {number | string} courseId
  * @param {{ buffer: Buffer, dry_run: boolean, approve?: boolean }} opts
  *   approve: người nhập có courses:approve ⇒ ghi danh MỚI được duyệt luôn qua decideEnrollment
  *            (sau khi ghi xong); không thì để chờ duyệt.
+ * @param {string} actorId
  */
 const importBook = async (courseId, { buffer, dry_run, approve = false }, actorId) => {
 	// require muộn — traineeImportService kéo theo traineeService (tránh vòng require qua module courses)
