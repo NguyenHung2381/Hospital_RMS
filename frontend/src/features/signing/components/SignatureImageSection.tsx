@@ -64,6 +64,8 @@ export function SignatureImageSection({ account, onChanged }: { account: Signing
 	}, [justSaved]);
 
 	const fallbackName = account.user_name ?? '';
+	// Cờ của backend tính trên tên ĐÃ LƯU — đang sửa dở thì chưa biết, không hiện
+	const nameMismatch = !!account.display_name_mismatch && form.displayName === saved.displayName;
 	const previewName = form.displayName.trim() || fallbackName;
 	const previewCaption = form.caption.trim();
 	const profilePosition = account.profile_position?.trim() || '';
@@ -267,8 +269,25 @@ export function SignatureImageSection({ account, onChanged }: { account: Signing
 							placeholder={fallbackName || 'VD: TS.BS. Nguyễn Văn A'}
 							maxLength={150}
 							autoComplete='off'
+							aria-describedby={`${uid}-name-help`}
 						/>
-						<span className={styles.help}>Ghi kèm học hàm, học vị. Để trống sẽ dùng họ tên tài khoản.</span>
+						{nameMismatch ? (
+							<span
+								id={`${uid}-name-help`}
+								className={styles.nameWarn}
+								role='note'
+							>
+								Lưu ý: tên này khác họ tên tài khoản và tên trong chứng thư số. Người xem văn bản thấy tên in trên khung
+								chữ ký, còn người ký thật theo chứng thư vẫn là bạn.
+							</span>
+						) : (
+							<span
+								id={`${uid}-name-help`}
+								className={styles.help}
+							>
+								Ghi kèm học hàm, học vị. Để trống sẽ dùng họ tên tài khoản.
+							</span>
+						)}
 					</div>
 					<div className={styles.field}>
 						<label
