@@ -382,8 +382,14 @@ test('6 quy trình active, có workflows:manage ⇒ đặt được trạng thá
 	assert.deepEqual(out.failures, []);
 	assert.equal(out.status_updated, 1);
 	assert.equal(statusWrites()[0].inputs.status, 'cancelled');
-	const closed = fake.written(/UPDATE workflow_instances SET status = @status/);
+	const closed = fake.written(/UPDATE workflow_instances SET status = @wf_status/);
 	assert.equal(closed.length, 1);
-	assert.equal(closed[0].inputs.entity_id, 'DT_2026_001');
-	assert.equal(closed[0].inputs.status, 'rejected'); // instance không có 'cancelled'
+	assert.equal(closed[0].inputs.wf_entity_id, 'DT_2026_001');
+	assert.equal(closed[0].inputs.wf_status, 'rejected'); // instance không có 'cancelled'
+	// đóng quy trình cùng transaction với câu đổi trạng thái đề tài
+	const scopeOf = (re) => fake.log.find((l) => re.test(l.text))?.scope;
+	assert.equal(
+		scopeOf(/UPDATE workflow_instances SET status = @wf_status/),
+		scopeOf(/UPDATE topics SET[\s\S]*status = @status/),
+	);
 });

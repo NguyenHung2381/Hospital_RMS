@@ -82,11 +82,11 @@ const log = install(async (text, inputs) => {
 		t.status = inputs.status;
 		return [{ id: t.id }];
 	}
-	if (/UPDATE workflow_tasks SET status = @status, decided_at/.test(text)) {
+	if (/UPDATE workflow_tasks SET status = @wf_status, decided_at/.test(text)) {
 		wf.closed.push({ table: 'tasks', ...inputs });
 		return [{}];
 	}
-	if (/UPDATE workflow_instances SET status = @status[\s\S]*WHERE id IN \(SELECT/.test(text)) {
+	if (/UPDATE workflow_instances SET status = @wf_status/.test(text)) {
 		wf.closed.push({ table: 'instances', ...inputs });
 		return [{}];
 	}
@@ -341,13 +341,13 @@ test('quyết định cuối ngoài engine (job quá hạn bổ sung từ chối
 	await svc.approve('DT1', 'rejected', 'Quá hạn', 'U_REQ', { from: ['supplement'] });
 	assert.equal(topicStatus, 'rejected');
 	assert.deepEqual(
-		wf.closed.map((c) => [c.table, c.status, c.entity_id, c.resource]),
+		wf.closed.map((c) => [c.table, c.wf_status, c.wf_entity_id, c.wf_resource]),
 		[
 			['tasks', 'rejected', 'DT1', 'topics'],
 			['instances', 'rejected', 'DT1', 'topics'],
 		],
 	);
-	const close = idx(from, /UPDATE workflow_instances SET status = @status/);
+	const close = idx(from, /UPDATE workflow_instances SET status = @wf_status/);
 	const commit = log.findIndex((l, i) => i > from && l.text === 'COMMIT');
 	assert.ok(close > 0 && close < commit, 'đóng quy trình trước COMMIT của quyết định');
 });

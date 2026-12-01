@@ -334,38 +334,62 @@ const applyOutcomeToEntity = async (tx, resource, entityId, outcome, actorId) =>
 	for (const s of syncSql) await run(s);
 };
 
+// Trạng thái cuối của hồ sơ ⇒ quy trình đang chạy phải đóng ('supplement' / 'submitted' thì không)
+const CLOSING_OUTCOMES = ['approved', 'rejected', 'cancelled'];
+
 // Đề tài được quyết định / đóng NGOÀI engine (đường duyệt cũ, job tự từ chối quá hạn bổ
-// sung, nhập Excel trạng thái cuối) ⇒ đóng quy trình đang chạy của đề tài: không để lại
-// nhiệm vụ "chờ duyệt" mồ côi mà người được phân công còn bấm được, và lần quyết định sau
-// không tạo / đi tiếp trên quy trình cũ. Instance chỉ có approved | rejected | in_progress
-// ⇒ 'cancelled' đóng thành 'rejected'.
-// `tx`: transaction của người gọi (đóng cùng lúc với quyết định); null ⇒ tự mở 1 transaction.
+// sung, PUT /topics/:id của người có workflows:manage, nhập Excel trạng thái cuối) ⇒ đóng
+// quy trình đang chạy của đề tài: không để lại nhiệm vụ "chờ duyệt" mồ côi mà người được
+// phân công còn bấm được, và lần quyết định sau không tạo / đi tiếp trên quy trình cũ.
+// Instance chỉ có approved | rejected | in_progress ⇒ 'cancelled' đóng thành 'rejected'.
+//
+// Dựng câu kiểu approvalRecord.withApprovalSync: thêm tham số vào `req` (cần sẵn @actor_id;
+// tham số riêng mang tiền tố wf_ để không đụng @id / @status của câu ghi hồ sơ đi kèm), trả
+// danh sách câu — người gọi chạy lần lượt trong CÙNG transaction với câu đổi trạng thái.
+// `outcome` không phải trạng thái cuối ⇒ [] (không đóng gì).
+const closeOpenInstancesSql = (req, resource, entityId, outcome) => {
+	if (!CLOSING_OUTCOMES.includes(outcome)) return [];
+	req
+		.input('wf_resource', sql.VarChar(50), resource)
+		.input('wf_entity_id', sql.VarChar(20), entityId)
+		.input('wf_status', sql.VarChar(20), outcome === 'approved' ? 'approved' : 'rejected')
+		.input(
+			'wf_comment',
+			sql.NVarChar(sql.MAX),
+			'Đóng tự động: hồ sơ đã được quyết định ngoài quy trình duyệt.',
+		);
+	const openInstances = `SELECT i.id FROM workflow_instances i
+	       JOIN workflow_definitions d ON d.id = i.definition_id
+	       WHERE d.resource = @wf_resource AND i.entity_id = @wf_entity_id AND i.status = 'in_progress'`;
+	return [
+		`UPDATE workflow_tasks SET status = @wf_status, decided_at = ${nowSql}, comment = @wf_comment,
+        updated_at = ${nowSql}, updated_by = @actor_id
+      WHERE status = 'pending' AND instance_id IN (${openInstances})`,
+		`UPDATE workflow_instances SET status = @wf_status, updated_at = ${nowSql}, updated_by = @actor_id
+      WHERE id IN (${openInstances})`,
+	];
+};
+
+// Như trên, chạy luôn. `tx`: transaction của người gọi (đóng cùng lúc với quyết định);
+// null ⇒ tự mở 1 transaction.
 const closeOpenInstances = async (tx, resource, entityId, outcome, actorId) => {
 	if (!tx) {
 		return withTransaction((own) => closeOpenInstances(own, resource, entityId, outcome, actorId));
 	}
-	const status = outcome === 'approved' ? 'approved' : 'rejected';
-	const req = () =>
-		tx
-			.request()
-			.input('resource', sql.VarChar(50), resource)
-			.input('entity_id', sql.VarChar(20), entityId)
-			.input('status', sql.VarChar(20), status)
-			.input('actor_id', sql.VarChar(20), actorId || null);
-	const openInstances = `SELECT i.id FROM workflow_instances i
-	       JOIN workflow_definitions d ON d.id = i.definition_id
-	       WHERE d.resource = @resource AND i.entity_id = @entity_id AND i.status = 'in_progress'`;
-	await req().input(
-		'comment',
-		sql.NVarChar(sql.MAX),
-		'Đóng tự động: hồ sơ đã được quyết định ngoài quy trình duyệt.',
-	).query(`
-      UPDATE workflow_tasks SET status = @status, decided_at = ${nowSql}, comment = @comment,
-        updated_at = ${nowSql}, updated_by = @actor_id
-      WHERE status = 'pending' AND instance_id IN (${openInstances})`);
-	await req().query(`
-      UPDATE workflow_instances SET status = @status, updated_at = ${nowSql}, updated_by = @actor_id
-      WHERE id IN (${openInstances})`);
+	/** @type {any[][]} */
+	const inputs = [];
+	const params = {
+		input(/** @type {any[]} */ ...args) {
+			inputs.push(args);
+			return params;
+		},
+	};
+	params.input('actor_id', sql.VarChar(20), actorId || null);
+	for (const text of closeOpenInstancesSql(params, resource, entityId, outcome)) {
+		const r = tx.request();
+		for (const a of inputs) r.input(...a);
+		await r.query(text);
+	}
 };
 
 // Người gọi được quyết định bước đang chờ khi: giữ workflows:manage, bước không
@@ -579,5 +603,6 @@ module.exports = {
 	assertActorMayDecide,
 	guardDirectStatusWrite,
 	closeOpenInstances,
+	closeOpenInstancesSql,
 	getStatusForEntity,
 };
