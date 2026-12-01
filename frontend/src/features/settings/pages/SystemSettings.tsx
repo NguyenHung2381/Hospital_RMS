@@ -10,6 +10,8 @@ import { DownloadSvg, EyeOffSvg, EyeSvg, InfoSvg, RefreshSvg, UploadSvg, WarnSvg
 import { resetMenuConfig } from '../../../shared/hooks/useMenuConfig';
 import { resetModules } from '../../../shared/hooks/useModules';
 import { resetUploadPolicy } from '../../../shared/hooks/useUploadPolicy';
+import { isSuperuser } from '../../../shared/utils/permissions';
+import { getStoredUser, type StoredUser } from '../../../shared/utils/storage';
 import { settingsApi } from '../api/settingsApi';
 import styles from './SystemSettings.module.css';
 import DocCheckPanel from '../components/DocCheckPanel';
@@ -48,6 +50,9 @@ export default function SystemSettings() {
 	const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
 	const [reviewOpen, setReviewOpen] = useState(false); // danh sách thay đổi ở thanh lưu
 	const importRef = useRef<HTMLInputElement>(null);
+	// Ô máy chủ thư + công tắc email tổng chỉ superuser được đổi (máy chủ cũng chặn — 403)
+	const superuser = useMemo(() => isSuperuser(getStoredUser<StoredUser>()), []);
+	const locked = (f: Field) => !!f.superuserOnly && !superuser;
 
 	// Tab nằm trên URL (?tab=mail) để F5 / gửi link vẫn mở đúng chỗ
 	const tab = SECTIONS.some((s) => s.id === params.get('tab')) ? params.get('tab')! : SECTIONS[0].id;
@@ -176,14 +181,22 @@ export default function SystemSettings() {
 		if (!file) return;
 		try {
 			const { values, skipped } = parseBackup(await file.text());
-			const changed = Object.entries(values).filter(([k, v]) => v !== form[k]);
-			if (!changed.length) return notify.success('File không có gì khác cấu hình hiện tại');
+			const lockedKeys = new Set(FIELDS.filter(locked).map((f) => f.key));
+			const diff = Object.entries(values).filter(([k, v]) => v !== form[k]);
+			const changed = diff.filter(([k]) => !lockedKeys.has(k));
+			const nLocked = diff.length - changed.length;
+			if (!changed.length)
+				return notify.success(
+					nLocked
+						? `File chỉ khác ở ${nLocked} mục máy chủ email — chỉ superuser được đổi, đã bỏ qua`
+						: 'File không có gì khác cấu hình hiện tại',
+				);
 			setForm((p) => ({ ...p, ...Object.fromEntries(changed) }));
 			setServerErrors({});
 			setQuery('');
 			setReviewOpen(true);
 			notify.success(
-				`Đã nạp ${changed.length} thay đổi từ file — xem lại rồi bấm Lưu${skipped.length ? ` (bỏ qua ${skipped.length} mục không dùng được)` : ''}`,
+				`Đã nạp ${changed.length} thay đổi từ file — xem lại rồi bấm Lưu${skipped.length ? ` (bỏ qua ${skipped.length} mục không dùng được)` : ''}${nLocked ? ` (bỏ qua ${nLocked} mục máy chủ email — chỉ superuser được đổi)` : ''}`,
 			);
 		} catch (e) {
 			notify.error(e instanceof Error ? e.message : 'Không đọc được file');
@@ -232,7 +245,7 @@ export default function SystemSettings() {
 		return (
 			<label className={styles.switch}>
 				<span className={cx(styles.switchText, checked && styles.switchTextOn)}>{checked ? f.onText ?? 'Bật' : f.offText ?? 'Tắt'}</span>
-				<input id={f.key} type='checkbox' role='switch' checked={checked} onChange={(e) => set(f.key, String(e.target.checked))} />
+				<input id={f.key} type='checkbox' role='switch' checked={checked} disabled={locked(f)} onChange={(e) => set(f.key, String(e.target.checked))} />
 				<span className={styles.track} />
 			</label>
 		);
@@ -370,7 +383,7 @@ export default function SystemSettings() {
 	const renderInput = (f: Field) => {
 		if (f.type === 'select') {
 			return (
-				<select id={f.key} className={styles.input} value={form[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)}>
+				<select id={f.key} className={styles.input} value={form[f.key] ?? ''} disabled={locked(f)} onChange={(e) => set(f.key, e.target.value)}>
 					{f.options!.map(([v, l]) => (
 						<option key={v} value={v}>
 							{l}
@@ -395,7 +408,7 @@ export default function SystemSettings() {
 		}
 		if (f.type === 'number') {
 			return (
-				<div className={cx(styles.numWrap, errorOf(f) && styles.invalid)}>
+				<div className={cx(styles.numWrap, errorOf(f) && styles.invalid, locked(f) && styles.numLocked)}>
 					<input
 						id={f.key}
 						aria-invalid={errorOf(f) ? true : undefined}
@@ -405,6 +418,7 @@ export default function SystemSettings() {
 						inputMode='decimal'
 						min={f.min}
 						max={f.max}
+						disabled={locked(f)}
 						placeholder={env[f.key] ?? f.placeholder}
 						value={form[f.key] ?? ''}
 						onChange={(e) => set(f.key, e.target.value)}
@@ -423,6 +437,7 @@ export default function SystemSettings() {
 					className={styles.input}
 					type={isPass && !showPass ? 'password' : 'text'}
 					autoComplete='off'
+					disabled={locked(f)}
 					placeholder={isPass ? (hasSecret[f.key] ? 'Đã đặt — nhập để thay đổi' : 'Chưa đặt') : (env[f.key] ?? f.placeholder)}
 					value={form[f.key] ?? ''}
 					onChange={(e) => set(f.key, e.target.value)}
@@ -484,6 +499,7 @@ export default function SystemSettings() {
 				{renderRevert(f)}
 			</div>
 			{f.hint && <p className={styles.hint}>{f.hint}</p>}
+			{locked(f) && <p className={styles.lockNote}>Chỉ superuser được đổi (máy chủ này nhận cả mã OTP đặt lại mật khẩu)</p>}
 			{f.more && (
 				<details className={styles.more}>
 					<summary>Xem thêm</summary>

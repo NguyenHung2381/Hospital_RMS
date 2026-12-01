@@ -102,6 +102,10 @@ textarea.input { resize: vertical; min-height: 64px; }
 /* Ô số có đơn vị dính liền */
 .numWrap { display: inline-flex; align-items: stretch; width: 180px; max-width: 100%; border: 1px solid var(--color-gray-300); border-radius: var(--radius-lg); background: #fff; overflow: hidden; }
 .numWrap:focus-within { outline: 2px solid rgba(0, 135, 70, 0.25); border-color: var(--color-primary); }
+/* Ô chỉ superuser được đổi (Field.superuserOnly) */
+.input:disabled, .numInput:disabled { color: var(--color-gray-500); cursor: not-allowed; }
+.input:disabled, .numLocked { background: var(--color-gray-50); }
+.lockNote { margin: 2px 0 0; font-size: var(--font-size-xs); color: var(--color-gray-500); }
 .numInput { flex: 1; min-width: 0; padding: 9px 12px; border: 0; font: inherit; font-size: var(--font-size-sm); background: transparent; color: var(--color-gray-800); }
 .numInput:focus { outline: none; }
 .unit { display: flex; align-items: center; padding: 0 12px; background: var(--color-gray-50); border-left: 1px solid var(--color-gray-200); font-size: var(--font-size-xs); color: var(--color-gray-500); white-space: nowrap; }
