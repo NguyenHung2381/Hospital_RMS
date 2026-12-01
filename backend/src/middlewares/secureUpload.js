@@ -11,7 +11,7 @@ const logger = require('../config/logger');
 //   1. Hạn mức dung lượng/ngày của tài khoản (utils/uploadQuota.js) — kiểm tra
 //      theo Content-Length TRƯỚC khi nhận file, cộng dồn sau khi nhận xong.
 //   2. Nội dung file khớp phần mở rộng (utils/fileSignature.js).
-//   3. Quét virus bằng ClamAV nếu đã bật (utils/clamav.js).
+//   3. Quét virus bằng ClamAV nếu đã bật (utils/clamav.js); upload công khai quá cỡ quét bị từ chối.
 // Không qua thì xóa ngay file vừa ghi, trả lỗi. Dùng như multer:
 //   secureUpload(multer({...})).single('file') → mảng middleware (Express tự trải).
 
@@ -82,6 +82,19 @@ const verify = (opts) => async (req, _res, next) => {
 				httpError(503, 'Hệ thống quét virus tạm thời không hoạt động, vui lòng thử lại sau.'),
 			);
 		}
+		// File lớn hơn CLAMAV_MAX_MB thì clamd không quét (clamav.scanFile trả skipped:
+		// 'too_large' và đã ghi log cảnh báo). Upload công khai (không có tài khoản) KHÔNG được
+		// lưu file chưa quét — từ chối (rà bảo mật H058). Upload nội bộ vẫn nhận (video bài
+		// giảng...), chỉ ghi log ở clamav.js.
+		if (result.skipped === 'too_large' && (opts.rejectUnscanned || !req.user)) {
+			await removeFiles(files);
+			return next(
+				httpError(
+					413,
+					`File "${displayName(file)}" vượt dung lượng tối đa mà hệ thống quét virus kiểm tra được (${result.maxMb}MB). Vui lòng gửi file nhỏ hơn.`,
+				),
+			);
+		}
 		if (result.clean === false) {
 			await removeFiles(files);
 			await securityEvents
@@ -107,8 +120,13 @@ const verify = (opts) => async (req, _res, next) => {
 	next();
 };
 
-const secureUpload = (multerInstance, { quota: withQuota = true } = {}) => {
-	const opts = { quota: withQuota };
+// rejectUnscanned: từ chối file quá cỡ quét ClamAV kể cả khi có req.user (route công khai
+// luôn bật; route không có req.user thì tự coi là công khai).
+const secureUpload = (
+	multerInstance,
+	{ quota: withQuota = true, rejectUnscanned = false } = {},
+) => {
+	const opts = { quota: withQuota, rejectUnscanned };
 	const wrap = (mw) => [quotaPrecheck(opts), mw, verify(opts)];
 	return {
 		single: (name) => wrap(multerInstance.single(name)),

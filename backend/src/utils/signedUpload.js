@@ -13,6 +13,21 @@ const crypto = require('crypto');
 const { keyFor } = require('./keys');
 
 const TTL_SEC = Number(process.env.UPLOAD_URL_TTL_SEC) || 4 * 60 * 60;
+// Link ký là bearer token, không gắn người xem — sau khi bị thu quyền vẫn mở được tới 2×TTL.
+// Thư mục chứa giấy tờ cá nhân (hồ sơ đăng ký khóa học, hồ sơ học viên, chứng từ học phí) dùng
+// TTL ngắn hơn (rà bảo mật H010): mặc định 1 giờ ⇒ link sống 1–2 giờ, vẫn đủ cho một phiên xem
+// hồ sơ; tải lại danh sách là nhận link mới. Không rút xuống vài phút vì trang danh sách mở lâu
+// rồi mới bấm file sẽ gặp 403. Không vượt TTL thường.
+const SENSITIVE_TTL_SEC = Math.min(
+	Number(process.env.UPLOAD_URL_SENSITIVE_TTL_SEC) || 60 * 60,
+	TTL_SEC,
+);
+const SENSITIVE_PREFIX =
+	/^\/uploads\/training\/(course_registration|trainee_document|tuition_payment)\//;
+// Văn bản trình ký KHÔNG bao giờ phục vụ qua /uploads (signRequestStorage.js chỉ cho tải qua API
+// có kiểm quyền hồ sơ) — không ký, và từ chối nếu ai đó dựng được link.
+const NEVER_SERVED = /^\/uploads\/sign-requests(\/|$)/;
+const ttlFor = (pathname) => (SENSITIVE_PREFIX.test(pathname) ? SENSITIVE_TTL_SEC : TTL_SEC);
 
 // Không đặt UPLOAD_URL_SECRET thì dùng khóa dẫn xuất riêng (utils/keys.js), không
 // dùng thẳng JWT_SECRET — chữ ký link file không được trùng khóa với token khác.
@@ -23,8 +38,10 @@ const hmac = (pathname, exp) =>
 
 // pathname dạng "/uploads/topics/<id>/<file>" (đã bỏ query cũ nếu có).
 const signPath = (pathname) => {
+	if (NEVER_SERVED.test(pathname)) return pathname;
+	const ttl = ttlFor(pathname);
 	const now = Math.floor(Date.now() / 1000);
-	const exp = (Math.floor(now / TTL_SEC) + 2) * TTL_SEC;
+	const exp = (Math.floor(now / ttl) + 2) * ttl;
 	return `${pathname}?exp=${exp}&sig=${hmac(pathname, exp)}`;
 };
 
@@ -44,7 +61,21 @@ const IN_HTML = /(["'])(\/uploads\/[^?#\s"'<>]+)(\?[^#\s"'<>]*)?\1/g;
 const FILE_KEYS = new Set(['file_url', 'evidence_file_url', 'image_url']);
 // Trường HTML/JSON nhúng ảnh: nhận xét hội đồng, câu hỏi test hội nghị (chuỗi JSON).
 // Chỉ ký ảnh nằm trong thư mục ảnh nhúng, không bao giờ ký tài liệu đề tài/khóa học.
-const EMBED_KEYS = new Set(['comment', 'general_comment', 'test_questions']);
+// Tên `comment` quá chung (ý kiến duyệt đề tài, ghi chú... ở module khác cũng tên này) ⇒ chỉ ký
+// trong response của đúng nhóm route trả nhận xét hội đồng / đề kiểm tra hội nghị (rà bảo mật
+// H009). Đường dẫn so với req.path của middleware gắn ở /api/v1. Thêm route trả các trường này
+// (vd nhận xét hội đồng xuất hiện ở module khác) ⇒ thêm vào đây.
+const EMBED_ROUTES = [
+	// /councils/my-progress (+ /my-tasks gọi lại getMyProgress): comment, general_comment
+	{ path: /^\/(councils|my-tasks)(\/|$)/, keys: ['comment', 'general_comment'] },
+	// /seminars/:id/tests...: chuỗi JSON test_questions (đề công khai tự ký qua signUploadPath)
+	{ path: /^\/seminars(\/|$)/, keys: ['test_questions'] },
+];
+const NO_EMBED = new Set();
+const embedKeysFor = (reqPath) => {
+	const route = EMBED_ROUTES.find((r) => r.path.test(String(reqPath ?? '')));
+	return route ? new Set(route.keys) : NO_EMBED;
+};
 const EMBED_PATH =
 	/^\/uploads\/(topics\/[A-Za-z0-9_-]+\/comments|seminars\/[A-Za-z0-9_-]+\/test)\/[^/]+$/;
 
@@ -53,25 +84,27 @@ const EMBED_PATH =
 // rồi đọc lại là nhận link hợp lệ tới file bất kỳ (L-07). Thêm cột JSON tự do ⇒ thêm vào đây.
 const USER_JSON_KEYS = new Set(['prerequisites', 'objectives']);
 
-const signString = (s, key) => {
+const signString = (s, key, embedKeys) => {
 	if (FILE_KEYS.has(key)) {
 		const m = WHOLE.exec(s);
 		return m ? signPath(m[1]) : s;
 	}
-	if (EMBED_KEYS.has(key) && s.includes('/uploads/')) {
+	if (embedKeys.has(key) && s.includes('/uploads/')) {
 		return s.replace(IN_HTML, (all, q, p) => (EMBED_PATH.test(p) ? `${q}${signPath(p)}${q}` : all));
 	}
 	return s;
 };
 
 // Phần tử mảng mang tên trường của mảng cha (vd images: ['/uploads/...']).
-const signDeep = (value, key) => {
+// embedKeys: các trường HTML/JSON nhúng ảnh được ký ở response này (embedKeysFor(req.path));
+// mặc định không ký trường nhúng nào.
+const signDeep = (value, key = undefined, embedKeys = NO_EMBED) => {
 	if (USER_JSON_KEYS.has(key)) return value;
-	if (typeof value === 'string') return signString(value, key);
-	if (Array.isArray(value)) return value.map((v) => signDeep(v, key));
+	if (typeof value === 'string') return signString(value, key, embedKeys);
+	if (Array.isArray(value)) return value.map((v) => signDeep(v, key, embedKeys));
 	if (value && typeof value === 'object' && !(value instanceof Date) && !Buffer.isBuffer(value)) {
 		const out = {};
-		for (const k of Object.keys(value)) out[k] = signDeep(value[k], k);
+		for (const k of Object.keys(value)) out[k] = signDeep(value[k], k, embedKeys);
 		return out;
 	}
 	return value;
@@ -82,11 +115,12 @@ const signDeep = (value, key) => {
 // "/uploads/" thì gửi luôn chuỗi đó — khỏi sao chép sâu cả cây dữ liệu (danh sách
 // hàng nghìn dòng) chỉ để không đổi gì. JSON.stringify không escape "/" nên kiểm
 // tra chuỗi con là đủ, kể cả src="/uploads/..." nằm trong HTML.
-const signUploadUrlsInJson = (_req, res, next) => {
+const signUploadUrlsInJson = (req, res, next) => {
 	const json = res.json.bind(res);
 	res.json = (body) => {
 		const raw = JSON.stringify(body);
-		if (raw !== undefined && raw.includes('/uploads/')) return json(signDeep(body));
+		if (raw !== undefined && raw.includes('/uploads/'))
+			return json(signDeep(body, undefined, embedKeysFor(req.path)));
 		// Giống res.json của Express (app không đặt json replacer/spaces/escape)
 		if (!res.get('Content-Type')) res.set('Content-Type', 'application/json');
 		return res.send(raw);
@@ -99,17 +133,23 @@ const verifyUploadSignature = (req, res, next) => {
 	const exp = Number(req.query.exp);
 	const sig = typeof req.query.sig === 'string' ? req.query.sig : '';
 	const now = Math.floor(Date.now() / 1000);
-	if (!Number.isInteger(exp) || exp < now || exp > now + 2 * TTL_SEC || !sig) {
-		return res
-			.status(403)
-			.json({ success: false, message: 'Link tải file không hợp lệ hoặc đã hết hạn' });
-	}
 	// Ký trên đường dẫn đúng như lưu trong DB; trình duyệt có thể percent-encode.
 	let pathname;
 	try {
 		pathname = `/uploads${decodeURIComponent(req.path)}`;
 	} catch {
 		return res.status(400).end();
+	}
+	if (
+		!Number.isInteger(exp) ||
+		exp < now ||
+		exp > now + 2 * ttlFor(pathname) ||
+		!sig ||
+		NEVER_SERVED.test(pathname)
+	) {
+		return res
+			.status(403)
+			.json({ success: false, message: 'Link tải file không hợp lệ hoặc đã hết hạn' });
 	}
 	const expected = Buffer.from(hmac(pathname, exp));
 	const given = Buffer.from(sig);

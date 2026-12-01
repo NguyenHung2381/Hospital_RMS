@@ -13,7 +13,8 @@ const logger = require('../config/logger');
 // CLAMAV_FAIL_OPEN=true nếu muốn vẫn nhận file khi ClamAV tạm hỏng.
 //
 // clamd mặc định chỉ nhận luồng tối đa 25MB (StreamMaxLength) — file lớn hơn
-// CLAMAV_MAX_MB (mặc định 25) không quét, ghi log (thường là video bài giảng).
+// CLAMAV_MAX_MB (mặc định 25) không quét, ghi log (thường là video bài giảng). Upload CÔNG KHAI
+// quá cỡ này bị secureUpload từ chối hẳn — không lưu file chưa quét của người lạ (H058).
 const CHUNK = 64 * 1024;
 const MAX_MB_CEILING = 4095; // StreamMaxLength của clamd tối đa 4GB
 
@@ -77,7 +78,7 @@ const scanFile = async (file) => {
 		logger.warn(
 			`[clamav] Bỏ qua quét ${file.originalname} (${Math.round(size / 1048576)}MB > CLAMAV_MAX_MB)`,
 		);
-		return { skipped: 'too_large' };
+		return { skipped: 'too_large', maxMb: cfg.maxBytes / 1048576 };
 	}
 	try {
 		const source = file.buffer ? [file.buffer] : fs.createReadStream(file.path);
