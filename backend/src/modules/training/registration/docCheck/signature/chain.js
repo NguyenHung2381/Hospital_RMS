@@ -93,11 +93,11 @@ function certUsage(x) {
 	try {
 		for (const ext of cms.toPki(x).extensions ?? []) {
 			if (ext.extnID === '2.5.29.15') {
-				const bits = cms.parseDer(cms.octets(ext.extnValue));
+				const bits = /** @type {any} */ (cms.parseDer(cms.octets(ext.extnValue)));
 				const b0 = Buffer.from(bits.valueBlock.valueHexView)[0] ?? 0;
 				out.keyUsage = { digitalSignature: !!(b0 & 0x80), nonRepudiation: !!(b0 & 0x40) };
 			} else if (ext.extnID === '2.5.29.37') {
-				const seq = cms.parseDer(cms.octets(ext.extnValue));
+				const seq = /** @type {any} */ (cms.parseDer(cms.octets(ext.extnValue)));
 				out.eku = (seq.valueBlock.value ?? []).map((/** @type {any} */ o) =>
 					o.valueBlock.toString(),
 				);

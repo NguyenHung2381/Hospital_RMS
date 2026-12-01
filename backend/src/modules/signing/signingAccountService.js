@@ -133,15 +133,15 @@ const checkAccount = async (id) => {
 	return getAccount(id);
 };
 
+// secret_enc gắn với id tài khoản (secretBox AAD — hardening H075): chép secret của tài
+// khoản này (vd tài khoản cá nhân người A) sang dòng khác trong DB thì không giải mã được.
+const secretBoxOf = (id) => ({ purpose: secretBox.BOX_PURPOSE.SIGNING_SECRET, id });
+
 /**
  * @param {{ label?: string, kind?: string, user_id?: string|null, region?: string, api_key?: string,
  *   secret?: string, use_for_certificates?: boolean, is_active?: boolean }} data
  * @param {string} actorId
  */
-// secret_enc gắn với id tài khoản (secretBox AAD — hardening H075): chép secret của tài
-// khoản này (vd tài khoản cá nhân người A) sang dòng khác trong DB thì không giải mã được.
-const secretBoxOf = (id) => ({ purpose: secretBox.BOX_PURPOSE.SIGNING_SECRET, id });
-
 const createAccount = async (data, actorId) => {
 	const kind = str(data.kind) || 'organization';
 	if (!KINDS.includes(kind)) throw httpError(400, 'Loại tài khoản ký không hợp lệ.');
