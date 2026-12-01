@@ -159,15 +159,32 @@ test('S-01 lớp 1 (đối chứng): máy trong mạng 192.168.x vẫn gửi đ�
 	}
 });
 
-test('S-01 lớp 3: giới hạn số lượt gọi theo số serial (dù đổi IP)', async () => {
+test('S-01 lớp 3: giới hạn số lượt gọi theo số serial (dù đổi IP) — trần tổng = 4× trần SN+IP', async () => {
 	service.handshake = async () => 'OK';
 	try {
 		await withServer(async (call) => {
 			const codes = [];
-			for (let i = 0; i < 7; i += 1)
+			for (let i = 0; i < 22; i += 1)
 				codes.push((await call('/cdata?SN=SNRATE', `192.168.110.${i + 1}`)).status);
-			assert.deepEqual(codes.slice(0, 5), [200, 200, 200, 200, 200]);
-			assert.equal(codes[6], 429);
+			assert.ok(codes.slice(0, 20).every((c) => c === 200));
+			assert.equal(codes[21], 429);
+		});
+	} finally {
+		service.handshake = realHandshake;
+	}
+});
+
+// H109: snLimiter chỉ khóa theo SN thì 1 máy khác trong dải cho phép (mạo SN) dội 240 lượt là
+// máy thật hết ngân sách. Khóa theo SN + IP: IP dội bị chặn, máy thật ở IP khác vẫn qua.
+test('H109: dội lượt bằng SN của máy thật từ IP khác không làm máy thật bị chặn', async () => {
+	service.handshake = async () => 'OK';
+	try {
+		await withServer(async (call) => {
+			const codes = [];
+			for (let i = 0; i < 6; i += 1)
+				codes.push((await call('/cdata?SN=SNVICTIM', '192.168.120.66')).status);
+			assert.deepEqual(codes, [200, 200, 200, 200, 200, 429]);
+			assert.equal((await call('/cdata?SN=SNVICTIM', '192.168.103.10')).status, 200);
 		});
 	} finally {
 		service.handshake = realHandshake;

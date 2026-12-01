@@ -3,6 +3,7 @@
 // (iclockService), giới hạn tốc độ theo IP và theo SN, chỉ nhận text. Mount ở app.js
 // TRƯỚC các parser json/urlencoded dùng chung, ngoài /api/v1 (đường dẫn do firmware cố định). nginx: location /iclock/ (frontend/nginx.conf).
 const express = require('express');
+const { ipKeyGenerator } = require('express-rate-limit');
 const rateLimit = require('../../utils/rateLimit');
 const logger = require('../../config/logger');
 const { requireModule } = require('../../middlewares/moduleGuard');
@@ -26,12 +27,25 @@ const limiter = rateLimit({
 	message: 'ERROR: too many requests',
 });
 
-// Theo SN (dù đổi IP): máy thật ≈ 6–10 yêu cầu/phút, gửi lại vân tay sau lệnh CHECK
-// thêm vài chục lượt — vượt xa thì là máy giả dội lệnh để giành lệnh của máy thật.
+// Theo SN + IP: máy thật ≈ 6–10 yêu cầu/phút, gửi lại vân tay sau lệnh CHECK thêm vài chục
+// lượt — vượt xa thì là máy giả dội lệnh để giành lệnh của máy thật. Khóa gồm cả IP: 1 máy
+// khác trong dải cho phép mạo SN không tiêu hết ngân sách của máy thật (đang ở IP khác).
+const snLimit = Number(process.env.ICLOCK_SN_RATE_LIMIT) || 240;
 const snLimiter = rateLimit({
+	name: 'iclockSnIp',
+	windowMs: 60 * 1000,
+	limit: snLimit,
+	standardHeaders: false,
+	legacyHeaders: false,
+	keyGenerator: (req) => `sn:${sn(req).slice(0, 40)}:${ipKeyGenerator(req.ip || '')}`,
+	message: 'ERROR: too many requests',
+});
+// Trần rộng hơn theo riêng SN (dù đổi IP liên tục): chặn máy giả xoay vòng nhiều IP. Máy giả
+// đổi IP xen kẽ còn bị iclockService phát hiện và tạm khóa (lớp 2).
+const snTotalLimiter = rateLimit({
 	name: 'iclockSn',
 	windowMs: 60 * 1000,
-	limit: Number(process.env.ICLOCK_SN_RATE_LIMIT) || 240,
+	limit: Number(process.env.ICLOCK_SN_TOTAL_RATE_LIMIT) || snLimit * 4,
 	standardHeaders: false,
 	legacyHeaders: false,
 	keyGenerator: (req) => `sn:${sn(req).slice(0, 40)}`,
@@ -41,6 +55,7 @@ const snLimiter = rateLimit({
 router.use(ipGate); // trước mọi xử lý SN và trước khi đọc body (tới 10 MB)
 router.use(limiter);
 router.use(snLimiter);
+router.use(snTotalLimiter);
 router.use(requireModule('TRAINING'));
 // Máy gửi lại toàn bộ vân tay sau lệnh CHECK: ~1–2 KB/ngón × vài nghìn ngón
 router.use(express.text({ type: () => true, limit: '10mb' }));
