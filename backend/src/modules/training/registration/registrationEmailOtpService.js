@@ -190,7 +190,8 @@ const readToken = (token) => {
  * sơ (không dùng lại cho nhiều bản đăng ký trong 30 phút). Gọi ngay trước bước ghi,
  * SAU khi đã đối chiếu email (tokenMatchesEmail) và kiểm tra dữ liệu — lỗi nhập liệu
  * không làm mất token. Đọc thử thông tin (điền sẵn hồ sơ nội viện) thì KHÔNG gọi.
- * @param {{ jti?: string | null } | null | undefined} proof kết quả readToken
+ * @param {{ eh?: string, sid?: string | null, jti?: string | null } | null | undefined} proof
+ *   kết quả readToken
  * @returns {Promise<boolean>} false = token thiếu jti hoặc đã được dùng
  */
 const consumeToken = async (proof) =>

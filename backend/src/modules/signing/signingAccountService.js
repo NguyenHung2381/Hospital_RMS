@@ -135,6 +135,7 @@ const checkAccount = async (id) => {
 
 // secret_enc gắn với id tài khoản (secretBox AAD — hardening H075): chép secret của tài
 // khoản này (vd tài khoản cá nhân người A) sang dòng khác trong DB thì không giải mã được.
+/** @param {number | string} id */
 const secretBoxOf = (id) => ({ purpose: secretBox.BOX_PURPOSE.SIGNING_SECRET, id });
 
 /**

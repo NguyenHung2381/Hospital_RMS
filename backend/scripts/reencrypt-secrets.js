@@ -77,8 +77,8 @@ const run = async (pool, { apply = false, log = console.log } = {}) => {
 		for (const row of rows) {
 			let plain;
 			try {
-				// v1 / bản rõ: đọc ở chế độ chuyển tiếp (lệnh chạy trực tiếp đã gỡ SECRETBOX_REQUIRE_AAD)
-				plain = secretBox.decrypt(row.val, t.ctx(row));
+				// v1 / bản rõ: đọc được kể cả khi đã bật SECRETBOX_REQUIRE_AAD
+				plain = secretBox.decrypt(row.val, t.ctx(row), { allowLegacy: true });
 			} catch (err) {
 				r.failed += 1;
 				log(`  ! ${t.label} [${row.k1}${row.k2 != null ? `/${row.k2}` : ''}]: ${err.message}`);
@@ -106,8 +106,6 @@ module.exports = { run, TARGETS };
 
 if (require.main === module) {
 	const apply = process.argv.includes('--apply');
-	// Script phải đọc được bản cũ dù môi trường đã bật chế độ nghiêm ngặt
-	delete process.env.SECRETBOX_REQUIRE_AAD;
 	(async () => {
 		const report = await run(await getPool(), { apply });
 		const failed = Object.values(report).reduce((n, r) => n + r.failed, 0);
