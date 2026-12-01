@@ -12,6 +12,14 @@
 # Image gắn lại giữ nguyên SBOM + provenance + GIT_SHA của lần build gốc (cùng mã
 # nguồn app). scripts/deploy.sh so /health với GIT_SHA trong image nên vẫn đúng.
 #
+# Toàn vẹn image bám theo DIGEST, không theo tag (tag trên GHCR đổi được):
+#   - chỉ gắn lại image của commit trước khi digest của tag :<commit trước> có chữ ký
+#     pipeline kèm annotation git_sha=<commit trước>; không có (image cũ chưa ký kèm
+#     annotation, hoặc ai đó đẩy đè tag) → build lại;
+#   - job build / retag xuất digest đã đẩy / đã xác minh; job sign chỉ ký đúng các
+#     digest đó (không đọc lại từ tag), kèm annotation git_sha + workflow → deploy.yml
+#     đòi git_sha khớp commit sẽ deploy.
+#
 # Bằng chứng (artifact 365 ngày): báo cáo Trivy JSON mỗi app. SBOM + provenance gắn
 # vào image trên GHCR. Cuối cùng ký image bằng cosign (job sign) — deploy.yml xác minh.
 name: Build image
@@ -37,6 +45,8 @@ jobs:
     outputs:
       build: ${{ steps.plan.outputs.build }}
       retag: ${{ steps.plan.outputs.retag }}
+      # {"<app>": "sha256:..."} — digest image commit trước đã xác minh; job retag gắn đúng digest này
+      retag_digests: ${{ steps.plan.outputs.retag_digests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,18 +60,42 @@ jobs:
       - id: plan
         env:
           BEFORE: ${{ github.event.before }}
+          COSIGN: ghcr.io/sigstore/cosign/cosign:v2.6.5@sha256:ad281047f85c5e1fc6ffbc30c2b55be3b07b4032bef715a12122ce5829619aca
+          COSIGN_PUBLIC_KEY: ${{ vars.COSIGN_PUBLIC_KEY }}
+          TOKEN: ${{ github.token }}
         run: |
           registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
-          build=() retag=()
+          build=() retag=() digests='{}'
+          if [ -n "$COSIGN_PUBLIC_KEY" ]; then
+            # Cấu hình đăng nhập riêng cho container cosign (không dùng credential helper của máy)
+            dc="$RUNNER_TEMP/cosign-docker"
+            (umask 077; mkdir -p "$dc"
+             printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$(printf '%s:%s' "$GITHUB_ACTOR" "$TOKEN" | base64 -w0)" > "$dc/config.json")
+            trap 'rm -rf "$dc"' EXIT
+          fi
+          # Digest có chữ ký pipeline dành cho commit trước (annotation git_sha) không.
+          # Lỗi mạng cũng ra "không" → build lại: chậm hơn nhưng an toàn.
+          signed_for_before() {
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOCKER_CONFIG=/dc -v "$dc:/dc:ro" \
+              -e COSIGN_PUBLIC_KEY "$COSIGN" verify --key env://COSIGN_PUBLIC_KEY --insecure-ignore-tlog=true \
+              -a "git_sha=$BEFORE" "$1" >/dev/null 2>&1
+          }
           for app in backend frontend; do
-            reason=""
+            reason="" digest=""
+            repo="$registry/hospital_rms-$app"
             if ! [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] || [[ "$BEFORE" =~ ^0+$ ]]; then
               reason="không có commit trước"
             elif ! git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA" 2>/dev/null; then
               reason="push đè lịch sử"
             elif ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- "$app/" .github/workflows/build-image.yml; then
               reason="mã nguồn đổi"
-            elif ! info=$(docker buildx imagetools inspect "$registry/hospital_rms-$app:$BEFORE" --format '{{json .Image}}' 2>/dev/null); then
+            # Chốt digest của tag 1 lần; xác minh, đọc ngày build và gắn tag đều dùng digest này
+            elif ! digest=$(docker buildx imagetools inspect "$repo:$BEFORE" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest) ||
+              ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              reason="commit trước không có image"
+            elif [ -n "$COSIGN_PUBLIC_KEY" ] && ! signed_for_before "$repo@$digest"; then
+              reason="image của ${BEFORE::7} không có chữ ký pipeline kèm git_sha=${BEFORE::7}"
+            elif ! info=$(docker buildx imagetools inspect "$repo@$digest" --format '{{json .Image}}' 2>/dev/null); then
               reason="commit trước không có image"
             else
               created=$(jq -r 'if has("created") then .created else ([.[]][0].created // empty) end' <<<"$info")
@@ -73,12 +107,16 @@ jobs:
             if [ -n "$reason" ]; then
               build+=("$app"); echo "$app: BUILD ($reason)"
             else
-              retag+=("$app"); echo "$app: gắn tag từ ${BEFORE::7} (không đổi)"
+              retag+=("$app"); echo "$app: gắn tag từ ${BEFORE::7} (không đổi) — $repo@$digest"
+              digests=$(jq -c --arg a "$app" --arg d "$digest" '. + {($a): $d}' <<<"$digests")
             fi
           done
           to_json() { if [ "$#" -eq 0 ]; then echo '[]'; else printf '%s\n' "$@" | jq -R . | jq -sc .; fi; }
-          echo "build=$(to_json "${build[@]}")" >> "$GITHUB_OUTPUT"
-          echo "retag=$(to_json "${retag[@]}")" >> "$GITHUB_OUTPUT"
+          {
+            echo "build=$(to_json "${build[@]}")"
+            echo "retag=$(to_json "${retag[@]}")"
+            echo "retag_digests=$digests"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.app }}
@@ -86,6 +124,10 @@ jobs:
     if: needs.plan.outputs.build != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Mỗi nhánh matrix chỉ ghi output của app mình (tên khác nhau) → job sign nhận đủ cả hai
+    outputs:
+      backend: ${{ steps.digest.outputs.backend }}
+      frontend: ${{ steps.digest.outputs.frontend }}
     strategy:
       matrix:
         app: ${{ fromJson(needs.plan.outputs.build) }}
@@ -160,6 +202,7 @@ jobs:
           retention-days: 365
           if-no-files-found: ignore
       - name: Push (kèm SBOM + provenance)
+        id: push
         # Cùng tham số với bước Build → dùng lại cache, không build khác đi
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -175,11 +218,16 @@ jobs:
           sbom: true
           provenance: mode=max
           cache-from: type=gha,scope=${{ matrix.app }}
-      - name: Tóm tắt
+      - name: Digest vừa đẩy (job sign chỉ ký digest này)
+        id: digest
         env:
+          APP: ${{ matrix.app }}
           IMAGE: ${{ steps.name.outputs.image }}
+          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
-          echo "- Build mới: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::$APP: không đọc được digest từ bước Push ('$DIGEST')"; exit 1; }
+          echo "$APP=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "- Build mới: $IMAGE ($DIGEST)" >> "$GITHUB_STEP_SUMMARY"
 
   retag:
     name: Gắn tag ${{ matrix.app }} (không đổi)
@@ -187,6 +235,9 @@ jobs:
     if: needs.plan.outputs.retag != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.retag.outputs.backend }}
+      frontend: ${{ steps.retag.outputs.frontend }}
     strategy:
       matrix:
         app: ${{ fromJson(needs.plan.outputs.retag) }}
@@ -198,15 +249,44 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - name: Gắn tag SHA mới cho image commit trước
-        # Sao chép manifest ngay trên registry (cùng digest, giữ SBOM + provenance)
+        id: retag
+        # Sao chép manifest ngay trên registry (cùng digest, giữ SBOM + provenance).
+        # Nguồn là DIGEST job plan đã chốt (không phải tag :BEFORE — tag đổi được);
+        # xác minh lại chữ ký git_sha=BEFORE của đúng digest đó trước khi gắn.
         env:
           APP: ${{ matrix.app }}
           BEFORE: ${{ github.event.before }}
+          SOURCE_DIGEST: ${{ fromJson(needs.plan.outputs.retag_digests)[matrix.app] }}
+          COSIGN: ghcr.io/sigstore/cosign/cosign:v2.6.5@sha256:ad281047f85c5e1fc6ffbc30c2b55be3b07b4032bef715a12122ce5829619aca
+          COSIGN_PUBLIC_KEY: ${{ vars.COSIGN_PUBLIC_KEY }}
+          TOKEN: ${{ github.token }}
         run: |
+          [[ "$SOURCE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::$APP: job plan không chốt được digest nguồn ('$SOURCE_DIGEST')"; exit 1; }
           repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hospital_rms-$APP"
-          docker buildx imagetools create --tag "$repo:$GITHUB_SHA" "$repo:$BEFORE"
-          digest=$(docker buildx imagetools inspect "$repo:$GITHUB_SHA" --format '{{json .Manifest}}' | jq -r .digest)
-          echo "- Gắn tag: $repo:$GITHUB_SHA ← ${BEFORE::7} ($digest)" >> "$GITHUB_STEP_SUMMARY"
+          src="$repo@$SOURCE_DIGEST"
+          if [ -n "$COSIGN_PUBLIC_KEY" ]; then
+            dc="$RUNNER_TEMP/cosign-docker"
+            (umask 077; mkdir -p "$dc"
+             printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$(printf '%s:%s' "$GITHUB_ACTOR" "$TOKEN" | base64 -w0)" > "$dc/config.json")
+            trap 'rm -rf "$dc"' EXIT
+            if ! docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOCKER_CONFIG=/dc -v "$dc:/dc:ro" \
+              -e COSIGN_PUBLIC_KEY "$COSIGN" verify --key env://COSIGN_PUBLIC_KEY --insecure-ignore-tlog=true \
+              -a "git_sha=$BEFORE" "$src" >/dev/null; then
+              echo "::error::$APP: $src không có chữ ký pipeline kèm git_sha=$BEFORE — không gắn tag"
+              exit 1
+            fi
+            verified="đã xác minh chữ ký git_sha=${BEFORE::7}"
+          else
+            verified="chưa bật ký — không xác minh"
+          fi
+          docker buildx imagetools create --tag "$repo:$GITHUB_SHA" "$src"
+          now=$(docker buildx imagetools inspect "$repo:$GITHUB_SHA" --format '{{json .Manifest}}' | jq -r .digest)
+          if [ "$now" != "$SOURCE_DIGEST" ]; then
+            echo "::error::$APP: tag $repo:$GITHUB_SHA trỏ tới $now, khác digest vừa gắn $SOURCE_DIGEST"
+            exit 1
+          fi
+          echo "$APP=$SOURCE_DIGEST" >> "$GITHUB_OUTPUT"
+          echo "- Gắn tag: $repo:$GITHUB_SHA ← ${BEFORE::7} ($SOURCE_DIGEST, $verified)" >> "$GITHUB_STEP_SUMMARY"
 
   # Ký image của commit này bằng cosign (khoá riêng của bệnh viện, KHÔNG đẩy lên log
   # minh bạch công khai Rekor — khoá tự quản nên Rekor không thêm bảo đảm, và repo có chuyển
@@ -215,11 +295,14 @@ jobs:
   # pipeline này build/ký thì không lên được server.
   # Khoá riêng nằm ở environment "image-signing" (chỉ nhánh main) — PR, kể cả PR
   # sửa workflow, không đọc được. Job này không checkout / không chạy mã của repo.
-  # Image gắn lại tag (cùng digest) đã ký từ lần build gốc thì bỏ qua.
+  # Chỉ ký digest mà job build / retag CỦA LẦN CHẠY NÀY xuất ra (không tra lại tag
+  # :<sha> — tag đổi được), kèm annotation git_sha=<commit này> và workflow=<ref>;
+  # deploy.yml đòi git_sha khớp commit sẽ deploy. Image gắn lại tag (cùng digest)
+  # được thêm 1 chữ ký cho commit này (chữ ký git_sha của commit gốc vẫn giữ).
   sign:
     name: Ký image (cosign)
-    needs: [build, retag]
-    if: always() && !cancelled() && !contains(needs.*.result, 'failure')
+    needs: [plan, build, retag]
+    if: always() && !cancelled() && needs.plan.result == 'success' && !contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: image-signing
@@ -239,7 +322,28 @@ jobs:
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
           COSIGN_PUBLIC_KEY: ${{ vars.COSIGN_PUBLIC_KEY }}
           TOKEN: ${{ github.token }}
+          BUILD_BACKEND: ${{ needs.build.outputs.backend }}
+          BUILD_FRONTEND: ${{ needs.build.outputs.frontend }}
+          RETAG_BACKEND: ${{ needs.retag.outputs.backend }}
+          RETAG_FRONTEND: ${{ needs.retag.outputs.frontend }}
         run: |
+          # Digest cần ký của từng app: đúng 1 nguồn (build HOẶC retag của lần chạy này)
+          declare -A want
+          for app in backend frontend; do
+            case "$app" in
+              backend) b="$BUILD_BACKEND" r="$RETAG_BACKEND" ;;
+              frontend) b="$BUILD_FRONTEND" r="$RETAG_FRONTEND" ;;
+            esac
+            if [ -n "$b" ] && [ -n "$r" ]; then
+              echo "::error::$app: có digest từ cả job build lẫn retag — không rõ ký cái nào"
+              exit 1
+            fi
+            want[$app]="${b:-$r}"
+            if ! [[ "${want[$app]}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::$app: job build/retag của lần chạy này không xuất digest — không ký theo tag"
+              exit 1
+            fi
+          done
           if [ -z "$COSIGN_PRIVATE_KEY" ]; then
             # Đã đặt khoá công khai = dự án đã bật ký → deploy sẽ từ chối image này. Báo
             # lỗi ngay ở bước ký (đúng chỗ hỏng) thay vì để lộ ra lúc deploy.
@@ -257,21 +361,23 @@ jobs:
            printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$(printf '%s:%s' "$GITHUB_ACTOR" "$TOKEN" | base64 -w0)" > "$dc/config.json")
           cosign() { docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOCKER_CONFIG=/dc -v "$dc:/dc:ro" \
             -e COSIGN_PRIVATE_KEY -e COSIGN_PASSWORD -e COSIGN_PUBLIC_KEY "$COSIGN" "$@"; }
-          verify() { cosign verify --key env://COSIGN_PUBLIC_KEY --insecure-ignore-tlog=true "$1" >/dev/null 2>&1; }
+          verify() {
+            cosign verify --key env://COSIGN_PUBLIC_KEY --insecure-ignore-tlog=true -a "git_sha=$GITHUB_SHA" "$1" >/dev/null 2>&1
+          }
           for app in backend frontend; do
             repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hospital_rms-$app"
-            digest=$(docker buildx imagetools inspect "$repo:$GITHUB_SHA" --format '{{json .Manifest}}' | jq -r .digest)
-            ref="$repo@$digest"
+            ref="$repo@${want[$app]}"
             if [ -n "$COSIGN_PUBLIC_KEY" ] && verify "$ref"; then
-              echo "- Đã ký từ trước: $ref" >> "$GITHUB_STEP_SUMMARY"
+              echo "- Đã ký từ trước (git_sha=${GITHUB_SHA::7}): $ref" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
-            cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false "$ref"
+            cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false \
+              -a "git_sha=$GITHUB_SHA" -a "workflow=$GITHUB_WORKFLOW_REF" "$ref"
             # Khoá công khai đặt sai cặp → deploy sẽ hỏng; báo ngay ở đây
             if [ -n "$COSIGN_PUBLIC_KEY" ] && ! verify "$ref"; then
               echo "::error::Ký xong nhưng COSIGN_PUBLIC_KEY không xác minh được — khoá công khai không cùng cặp với COSIGN_PRIVATE_KEY"
               exit 1
             fi
-            echo "- Đã ký: $ref" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Đã ký (git_sha=${GITHUB_SHA::7}): $ref" >> "$GITHUB_STEP_SUMMARY"
           done
           rm -rf "$dc"
