@@ -346,7 +346,7 @@ const buildPreview = (records, traineePreview, lookups) => {
 const needsArrange = (it) => !it.practice_code && !it.rotations.length && !!it.program_id;
 
 /**
- * @param {number | string} courseId
+ * @param {string} courseId
  * @param {{ buffer: Buffer, dry_run: boolean, approve?: boolean, sensitive?: boolean }} opts
  *   approve: người nhập có courses:approve ⇒ ghi danh MỚI được duyệt luôn qua decideEnrollment
  *            (sau khi ghi xong); không thì để chờ duyệt.

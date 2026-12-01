@@ -93,14 +93,16 @@ function certUsage(x) {
 	try {
 		for (const ext of cms.toPki(x).extensions ?? []) {
 			if (ext.extnID === '2.5.29.15') {
-				const bits = /** @type {any} */ (cms.parseDer(cms.octets(ext.extnValue)));
-				const b0 = Buffer.from(bits.valueBlock.valueHexView)[0] ?? 0;
+				// BIT STRING — valueBlock là kiểu hợp của asn1js, chỉ BIT STRING có valueHexView
+				/** @type {any} */
+				const bits = cms.parseDer(cms.octets(ext.extnValue)).valueBlock;
+				const b0 = Buffer.from(bits.valueHexView)[0] ?? 0;
 				out.keyUsage = { digitalSignature: !!(b0 & 0x80), nonRepudiation: !!(b0 & 0x40) };
 			} else if (ext.extnID === '2.5.29.37') {
-				const seq = /** @type {any} */ (cms.parseDer(cms.octets(ext.extnValue)));
-				out.eku = (seq.valueBlock.value ?? []).map((/** @type {any} */ o) =>
-					o.valueBlock.toString(),
-				);
+				// SEQUENCE OF OID — chỉ khối dựng sẵn (constructed) mới có value
+				/** @type {any} */
+				const seq = cms.parseDer(cms.octets(ext.extnValue)).valueBlock;
+				out.eku = (seq.value ?? []).map((/** @type {any} */ o) => o.valueBlock.toString());
 			}
 		}
 	} catch {
