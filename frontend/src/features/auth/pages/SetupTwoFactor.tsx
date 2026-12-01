@@ -1,11 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { QRCode } from 'antd';
 import { defaultPath } from '../../../app/router/authHelpers';
 import AuthLayout from '../../../layouts/AuthLayout';
 import { apiClient } from '../../../shared/api/axios';
-import { getStoredUser, updateStoredUser, type StoredUser } from '../../../shared/utils/storage';
-import { logout, type TwoFaSetup } from '../api/authApi';
+import {
+	getStoredUser,
+	replaceAccessToken,
+	updateStoredUser,
+	type StoredUser,
+} from '../../../shared/utils/storage';
+import { logout, type TwoFaEnabled, type TwoFaSetup } from '../api/authApi';
+import { AuthPasswordInput } from '../components/AuthPasswordInput';
 import { userMessage } from '../../../shared/api/http';
 import styles from './Login.module.css';
 import { AlertSvg, KeySvg } from '@/assets/icons';
@@ -14,29 +20,37 @@ import { AlertSvg, KeySvg } from '@/assets/icons';
 //   - còn trong hạn chuyển tiếp: được bấm "Để sau";
 //   - quá hạn: server chặn mọi API khác nên chỉ còn màn này (hoặc đăng xuất).
 // Dùng apiClient (tự làm mới access token khi hết hạn).
+// Server bắt nhập lại mật khẩu ở cả 2 bước (khởi tạo + xác nhận): bước đầu hỏi mật
+// khẩu, giữ trong state tới khi xác nhận xong. Bật 2FA thu hồi mọi phiên cũ — server
+// trả access token mới cho phiên này.
 export default function SetupTwoFactor() {
 	const navigate = useNavigate();
 	const user = getStoredUser<StoredUser>();
 	const required = user?.twofa_state === 'required';
 	const deadline = user?.twofa_deadline ? new Date(user.twofa_deadline) : null;
 
+	const [password, setPassword] = useState('');
 	const [setup, setSetup] = useState<TwoFaSetup | null>(null);
 	const [code, setCode] = useState('');
 	const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
 
-	// Mỗi lần gọi /2fa/setup sinh secret MỚI trên server — StrictMode (dev) chạy
-	// effect 2 lần sẽ làm QR hiển thị lệch secret đã lưu. Chỉ gọi đúng 1 lần.
-	const started = useRef(false);
-	useEffect(() => {
-		if (started.current) return;
-		started.current = true;
-		apiClient
-			.post<TwoFaSetup>('/auth/2fa/setup', {})
-			.then(setSetup)
-			.catch((err: unknown) => setError(userMessage(err, 'Không khởi tạo được 2FA')));
-	}, []);
+	// Mỗi lần gọi /2fa/setup sinh secret MỚI trên server — gọi theo thao tác người dùng
+	// (nút "Tiếp tục"), không gọi trong effect (StrictMode chạy effect 2 lần ⇒ QR lệch).
+	const handleStart = async (e: React.FormEvent) => {
+		e.preventDefault();
+		if (!password) return setError('Vui lòng nhập mật khẩu hiện tại.');
+		setSaving(true);
+		setError(null);
+		try {
+			setSetup(await apiClient.post<TwoFaSetup>('/auth/2fa/setup', { password }));
+		} catch (err) {
+			setError(userMessage(err, 'Không khởi tạo được 2FA'));
+		} finally {
+			setSaving(false);
+		}
+	};
 
 	const handleConfirm = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -44,7 +58,10 @@ export default function SetupTwoFactor() {
 		setSaving(true);
 		setError(null);
 		try {
-			const data = await apiClient.post<{ backup_codes: string[] }>('/auth/2fa/verify-setup', { code });
+			const data = await apiClient.post<TwoFaEnabled>('/auth/2fa/verify-setup', { code, password });
+			// Server thu hồi mọi phiên (kể cả token đang dùng) rồi cấp token mới cho phiên này
+			if (data.access_token) replaceAccessToken(data.access_token);
+			setPassword('');
 			setBackupCodes(data.backup_codes ?? []);
 			updateStoredUser({ twofa_state: null, twofa_deadline: null });
 		} catch (err) {
@@ -109,6 +126,49 @@ export default function SetupTwoFactor() {
 							Tôi đã lưu mã, tiếp tục
 						</button>
 					</div>
+				) : !setup ? (
+					<form onSubmit={handleStart} className={styles.loginForm} noValidate>
+						<p className={styles.loginSubtitle} style={{ margin: 0 }}>
+							Nhập lại mật khẩu để bắt đầu. Sau khi bật, các thiết bị khác đang đăng nhập sẽ bị đăng
+							xuất.
+						</p>
+						<div className={styles.inputGroup}>
+							<label htmlFor='current-password' className={styles.inputLabel}>
+								Mật khẩu hiện tại <span className={styles.inputRequired}>*</span>
+							</label>
+							<div className={styles.inputWrapper}>
+								<AuthPasswordInput
+									id='current-password'
+									autoComplete='current-password'
+									autoFocus
+									value={password}
+									onChange={(e) => {
+										setPassword(e.target.value);
+										if (error) setError(null);
+									}}
+									disabled={saving}
+								/>
+							</div>
+						</div>
+						<button type='submit' className={styles.submitBtn} disabled={saving || !password}>
+							{saving ? (
+								<>
+									<span className={styles.btnSpinner} />
+									Đang xử lý...
+								</>
+							) : (
+								'Tiếp tục'
+							)}
+						</button>
+						<button
+							type='button'
+							className={styles.forgotLink}
+							onClick={required ? () => void handleLogout() : handleLater}
+							style={{ background: 'none', border: 'none', cursor: 'pointer', alignSelf: 'center' }}
+						>
+							{required ? 'Đăng xuất' : 'Để sau'}
+						</button>
+					</form>
 				) : (
 					<form onSubmit={handleConfirm} className={styles.loginForm} noValidate>
 						<p className={styles.loginSubtitle} style={{ margin: 0 }}>

@@ -19,7 +19,8 @@ const {
 	userAttemptKey,
 	withAttemptGuard,
 } = require('./credentialService');
-const { issueTokens } = require('./sessionTokenService');
+const { issueTokens, signSession } = require('./sessionTokenService');
+const { bumpTokenVersion } = require('./sessionVersion');
 
 // Token trung gian giữa bước 1 (mật khẩu đúng) và bước 2 (mã OTP) của tài
 // khoản đã bật 2FA — KHÔNG phải access token thật, không mang quyền, chỉ xác
@@ -35,13 +36,18 @@ const verifyTotp = (secret, token) =>
 	);
 
 // ─── 2FA: dùng chung ────────────────────────────────────────────────────────
-// Secret TOTP lưu mã hóa (utils/secretBox.js). Giá trị cũ chưa mã hóa vẫn đọc
-// được; lần dùng thành công kế tiếp sẽ mã hóa lại (reencryptIfLegacy).
+// Secret TOTP lưu mã hóa (utils/secretBox.js), gắn với id tài khoản (AAD): chép
+// totp_secret của tài khoản này sang tài khoản khác trong DB thì không giải mã được.
+// Giá trị cũ (chưa mã hóa / v1 không AAD) vẫn đọc được trong giai đoạn chuyển tiếp;
+// lần dùng thành công kế tiếp sẽ mã hóa lại (reencryptIfLegacy).
 // Giải mã lỗi = khóa (TOTP_ENC_KEY / secrets/totp.key) đã đổi so với lúc lưu
-// secret: không sinh được mã nữa, người dùng phải được quản trị đặt lại 2FA.
-const readSecret = (stored) => {
+// secret, hoặc bản mã không thuộc tài khoản này: không sinh được mã nữa, người
+// dùng phải được quản trị đặt lại 2FA.
+const totpBox = (userId) => ({ purpose: secretBox.BOX_PURPOSE.TOTP, id: userId });
+
+const readSecret = (stored, userId) => {
 	try {
-		return secretBox.decrypt(stored);
+		return secretBox.decrypt(stored, totpBox(userId));
 	} catch (err) {
 		logger.error('❌ Không giải mã được secret 2FA — khóa mã hóa không khớp:', err.message);
 		throw httpError(
@@ -51,13 +57,16 @@ const readSecret = (stored) => {
 	}
 };
 
+// Chỉ ghi khi cột vẫn là giá trị vừa đọc — không đè secret mới hơn (thiết lập lại 2FA chạy đua).
 const reencryptIfLegacy = async (pool, userId, stored) => {
-	if (!stored || secretBox.isEncrypted(stored)) return;
+	if (!stored || secretBox.isCurrent(stored)) return;
+	const box = totpBox(userId);
 	await pool
 		.request()
 		.input('id', sql.VarChar(20), userId)
-		.input('secret', sql.NVarChar(255), secretBox.encrypt(stored))
-		.query('UPDATE users SET totp_secret = @secret WHERE id = @id');
+		.input('old', sql.NVarChar(255), stored)
+		.input('secret', sql.NVarChar(255), secretBox.encrypt(secretBox.decrypt(stored, box), box))
+		.query('UPDATE users SET totp_secret = @secret WHERE id = @id AND totp_secret = @old');
 };
 
 // Ghi nhận bước thời gian của mã vừa dùng — nguyên tử: chỉ thành công khi bước
@@ -79,7 +88,7 @@ const claimTotpStep = async (pool, userId, step) => {
 // Mã 6 số từ ứng dụng xác thực: đúng + chưa từng dùng.
 const checkTotp = async (pool, user, code) => {
 	if (!/^\d{6}$/.test(code)) return false;
-	const { valid, timeStep } = await verifyTotp(readSecret(user.totp_secret), code);
+	const { valid, timeStep } = await verifyTotp(readSecret(user.totp_secret, user.id), code);
 	return valid && (await claimTotpStep(pool, user.id, timeStep));
 };
 
@@ -231,10 +240,16 @@ const verify2FALogin = async (
 };
 
 // ─── 2FA: thiết lập / xác nhận / tắt (Hồ sơ cá nhân) ────────────────────────
+// Cả 2 bước thiết lập đều yêu cầu nhập lại mật khẩu (như tắt 2FA / tạo lại mã khôi
+// phục): chỉ access token thì ai chiếm được phiên (XSS, máy dùng chung) của tài khoản
+// CHƯA bật 2FA gắn được ứng dụng xác thực của chính họ — chủ tài khoản bị khóa ngoài
+// (không có route quản trị đặt lại 2FA). Sai mật khẩu tính vào bộ đếm khóa tài khoản.
+//
 // Sinh secret mới + lưu NGAY (mã hóa, totp_enabled vẫn = 0 — "đang chờ xác
 // nhận"), tránh phải giữ secret ở phía client giữa 2 bước setup/verify-setup.
-const setup2FA = async (userId) => {
+const setup2FA = async (userId, password, ip = null) => {
 	const pool = await getPool();
+	await assertPassword(pool, userId, password, { ip });
 	const userRes = await pool
 		.request()
 		.input('id', sql.VarChar(20), userId)
@@ -255,7 +270,7 @@ const setup2FA = async (userId) => {
 	await pool
 		.request()
 		.input('id', sql.VarChar(20), userId)
-		.input('secret', sql.NVarChar(255), secretBox.encrypt(secret))
+		.input('secret', sql.NVarChar(255), secretBox.encrypt(secret, totpBox(userId)))
 		.query(`UPDATE users SET totp_secret = @secret, totp_enabled = 'false', totp_verified_at = NULL,
 		          totp_last_step = NULL WHERE id = @id`);
 
@@ -269,9 +284,22 @@ const setup2FA = async (userId) => {
 };
 
 // Xác nhận mã OTP đầu tiên sau setup2FA() → chính thức bật 2FA cho tài khoản.
-// Trả về bộ mã khôi phục (chỉ hiển thị 1 lần này).
-const confirm2FASetup = async (userId, code) => {
+// Trả về bộ mã khôi phục (chỉ hiển thị 1 lần này) + cặp token MỚI cho phiên hiện tại.
+//
+// Bật 2FA thì thu hồi mọi phiên đang mở (refresh token + token_version), như đổi mật
+// khẩu: 2FA kiểm theo tài khoản lúc đăng nhập, không theo phiên — phiên mở bằng mật
+// khẩu trước khi bật (có thể chính là phiên của kẻ đã biết mật khẩu, lý do người dùng
+// bật 2FA) sẽ giữ nguyên quyền tới 30 ngày. Phiên đang bật được cấp lại ngay
+// (đã qua mật khẩu + mã OTP vừa rồi) để người dùng không bị đá ra.
+// opts.remember: giữ lựa chọn "ghi nhớ đăng nhập" của phiên hiện tại.
+const confirm2FASetup = async (
+	userId,
+	code,
+	password,
+	{ ip = null, userAgent = null, remember = false } = {},
+) => {
 	const pool = await getPool();
+	await assertPassword(pool, userId, password, { ip });
 	const userRes = await pool
 		.request()
 		.input('id', sql.VarChar(20), userId)
@@ -293,13 +321,36 @@ const confirm2FASetup = async (userId, code) => {
 	userStatusCache.clear(userId);
 	const backupCodes = await replaceBackupCodes(pool, userId);
 
+	// Thu hồi mọi phiên cũ (DELETE trước, tăng version sau — cùng thứ tự với đổi mật
+	// khẩu, xem sessionTokenService: lần làm mới chạy đua bị tv chặn lại).
+	await pool
+		.request()
+		.input('user_id', sql.VarChar(20), userId)
+		.query('DELETE FROM refresh_tokens WHERE user_id = @user_id');
+	await bumpTokenVersion(userId, pool);
+
 	await securityEvents.log({
 		eventType: '2fa_enabled',
 		actorId: userId,
 		targetType: 'user',
 		targetId: userId,
+		ip,
+		detail: 'Bật xác thực 2 lớp — thu hồi mọi phiên đăng nhập khác',
 	});
-	return { backup_codes: backupCodes };
+
+	const fresh = (
+		await pool
+			.request()
+			.input('id', sql.VarChar(20), userId)
+			.query('SELECT * FROM users WHERE id = @id')
+	).recordset[0];
+	const { accessToken, refreshToken } = await signSession(pool, fresh, ip, userAgent, { remember });
+	return {
+		backup_codes: backupCodes,
+		access_token: accessToken,
+		refresh_token: refreshToken,
+		remember: !!remember,
+	};
 };
 
 // Mật khẩu + 1 mã xác thực hiện tại (OTP hoặc mã khôi phục chưa dùng) — dùng chung cho

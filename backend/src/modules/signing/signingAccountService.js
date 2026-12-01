@@ -109,6 +109,10 @@ const checkAccount = async (id) => {
  *   secret?: string, use_for_certificates?: boolean, is_active?: boolean }} data
  * @param {string} actorId
  */
+// secret_enc gắn với id tài khoản (secretBox AAD — hardening H075): chép secret của tài
+// khoản này (vd tài khoản cá nhân người A) sang dòng khác trong DB thì không giải mã được.
+const secretBoxOf = (id) => ({ purpose: secretBox.BOX_PURPOSE.SIGNING_SECRET, id });
+
 const createAccount = async (data, actorId) => {
 	const kind = str(data.kind) || 'organization';
 	if (!KINDS.includes(kind)) throw httpError(400, 'Loại tài khoản ký không hợp lệ.');
@@ -129,11 +133,14 @@ const createAccount = async (data, actorId) => {
 		userId,
 		region: validateRegion(data.region),
 		apiKey,
-		secretEnc: secretBox.encrypt(secret),
+		// id chưa có trước khi INSERT: ghi tạm bản mã gắn 'pending' (không giải mã được ở
+		// dòng thật), rồi thay ngay bằng bản gắn id vừa cấp.
+		secretEnc: secretBox.encrypt(secret, secretBoxOf('pending')),
 		useForCertificates: false,
 		isActive: data.is_active !== false,
 		actorId,
 	});
+	await repo.updateSecretEnc(id, secretBox.encrypt(secret, secretBoxOf(id)));
 	if (useCert) await setCertificateDefault(id, actorId);
 	// Quản trị cấp chứng thư cho cán bộ ⇒ báo người đó (không gửi secret)
 	if (kind === 'personal' && userId !== actorId) {
@@ -170,7 +177,7 @@ const updateAccount = async (id, data, actorId) => {
 	// Ô API key hiển thị bản che (abcd…wxyz) — gửi lại nguyên bản che nghĩa là không đổi
 	const apiKey = str(data.api_key);
 	if (apiKey && !apiKey.includes('…') && apiKey !== cur.api_key) patch.apiKey = apiKey;
-	if (str(data.secret)) patch.secretEnc = secretBox.encrypt(str(data.secret));
+	if (str(data.secret)) patch.secretEnc = secretBox.encrypt(str(data.secret), secretBoxOf(id));
 	if (data.is_active !== undefined) patch.isActive = !!data.is_active;
 	const wantCert = data.use_for_certificates;
 	if (wantCert !== undefined && cur.kind === 'organization' && !wantCert) {
@@ -207,12 +214,18 @@ const credentialOf = async (id, { allowInactive = false } = {}) => {
 	if (!row.is_active && !allowInactive) throw httpError(409, 'Tài khoản ký số đang tạm ngưng.');
 	let secret;
 	try {
-		secret = secretBox.decrypt(row.secret_enc);
+		secret = secretBox.decrypt(row.secret_enc, secretBoxOf(row.id));
 	} catch {
 		throw httpError(
 			500,
-			'Không giải mã được secret của tài khoản ký số (khóa mã hóa trên máy chủ đã đổi?) — nhập lại secret.',
+			'Không giải mã được secret của tài khoản ký số (khóa mã hóa trên máy chủ đã đổi, hoặc secret không thuộc tài khoản này?) — nhập lại secret.',
 		);
+	}
+	// Bản mã cũ không gắn id (v1) ⇒ mã hóa lại (chỉ khi cột chưa bị đổi trong lúc đó)
+	if (!secretBox.isCurrent(row.secret_enc)) {
+		await repo
+			.updateSecretEnc(row.id, secretBox.encrypt(secret, secretBoxOf(row.id)), row.secret_enc)
+			.catch(() => {});
 	}
 	return {
 		id: row.id,

@@ -278,6 +278,7 @@ npm run sync:permissions -- --dry-run     # xem trước đồng bộ catalog �
   - **Khoá riêng theo mục đích** (`utils/keys.js`): access token, pre-auth 2FA, vé SSE, captcha, QR điểm danh, link `/uploads` ký bằng khoá dẫn xuất (HKDF) khác nhau từ `JWT_SECRET`, kèm `iss`/`aud` — loại này không dùng thay loại kia được.
 - **2FA TOTP** (tuỳ chọn từng người):
   - Secret lưu **mã hoá AES-256-GCM** (`utils/secretBox.js`), khoá ngoài DB: `TOTP_ENC_KEY` hoặc file `secrets/totp.key` tự sinh, **không** đổi khi xoay JWT secret.
+  - Bản mã (`v2:`) gắn mục đích + dòng sở hữu bằng AAD — secret TOTP theo user, secret ký số theo id tài khoản, mẫu vân tay theo số ngón: chép bản mã sang dòng khác trong DB thì không giải mã được. Bản cũ (`v1:` / TOTP chưa mã hoá) vẫn đọc được và tự mã hoá lại ở lần dùng kế tiếp; `npm run reencrypt:secrets -- --apply` chuyển hết 1 lần, sau đó đặt `SECRETBOX_REQUIRE_AAD=true` để từ chối bản cũ.
   - Chống dùng lại mã (`users.totp_last_step`); 10 **mã khôi phục** dùng 1 lần (`user_backup_codes`, lưu HMAC); pre-auth token chỉ đổi được 1 phiên.
   - **Bắt buộc với tài khoản quản trị** (`permissions/twoFactorPolicy.js`: superuser hoặc vai trò có quyền `critical`). Thuộc diện lần đầu có 14 ngày (`TWOFA_GRACE_DAYS`); quá hạn thì API trả `403 TWO_FACTOR_REQUIRED`, giao diện chuyển `/bat-2fa`. Tắt: `REQUIRE_2FA_FOR_ADMINS=false`.
 - **Chống dò mật khẩu**: rate-limit đăng nhập đếm trên Redis (Redis lỗi thì đếm trong bộ nhớ — `utils/rateLimit.js`), tạm khoá tài khoản sau nhiều lần sai, ghi sự kiện bảo mật (`/security-events`).

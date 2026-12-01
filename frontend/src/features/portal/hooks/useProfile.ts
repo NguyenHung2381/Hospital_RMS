@@ -159,6 +159,10 @@ export function useProfile() {
 	const [twoFaCode, setTwoFaCode] = useState('');
 	const [twoFaSaving, setTwoFaSaving] = useState(false);
 	const [twoFaError, setTwoFaError] = useState('');
+	// Bật 2FA phải nhập lại mật khẩu: bước 0 hỏi mật khẩu, giữ tới bước xác nhận mã
+	// (server kiểm lại ở cả 2 bước) rồi xóa ngay.
+	const [showTwoFaPwd, setShowTwoFaPwd] = useState(false);
+	const [twoFaPwd, setTwoFaPwd] = useState('');
 	const [disablePwd, setDisablePwd] = useState('');
 	const [disableCode, setDisableCode] = useState('');
 	const [showDisable2Fa, setShowDisable2Fa] = useState(false);
@@ -180,17 +184,23 @@ export function useProfile() {
 			.catch(() => setTwoFaEnabled(false));
 	}, []);
 
-	async function handleStart2FASetup() {
+	// Mở bước nhập lại mật khẩu
+	function handleStart2FASetup() {
+		setTwoFaError('');
+		setTwoFaPwd('');
+		setShowTwoFaPwd(true);
+	}
+
+	async function handleBegin2FASetup() {
 		const token = getToken();
-		if (!token) return;
+		if (!token || !twoFaPwd) return;
 		setTwoFaError('');
 		setTwoFaSaving(true);
 		try {
-			setTwoFaSetup(await setup2FAApi(token));
+			setTwoFaSetup(await setup2FAApi(token, twoFaPwd));
+			setShowTwoFaPwd(false);
 		} catch (e: unknown) {
-			// Lỗi ở bước NÀY xảy ra trước khi panel setup (có ô hiện twoFaError)
-			// kịp mở — dùng toast chung thay vì twoFaError để người dùng thấy được.
-			showToast('error', e instanceof Error ? e.message : 'Không thể khởi tạo 2FA');
+			setTwoFaError(e instanceof Error ? e.message : 'Không thể khởi tạo 2FA');
 		} finally {
 			setTwoFaSaving(false);
 		}
@@ -200,6 +210,8 @@ export function useProfile() {
 		setTwoFaSetup(null);
 		setTwoFaCode('');
 		setTwoFaError('');
+		setTwoFaPwd('');
+		setShowTwoFaPwd(false);
 	}
 
 	async function handleConfirm2FASetup() {
@@ -208,7 +220,13 @@ export function useProfile() {
 		setTwoFaError('');
 		setTwoFaSaving(true);
 		try {
-			const codes = await verifySetup2FAApi(token, twoFaCode.trim());
+			const { backup_codes: codes, access_token } = await verifySetup2FAApi(
+				token,
+				twoFaCode.trim(),
+				twoFaPwd,
+			);
+			// Server thu hồi mọi phiên (kể cả token đang dùng) rồi cấp token mới cho phiên này
+			if (access_token) replaceAccessToken(access_token);
 			setBackupCodes(codes);
 			setBackupRemaining(codes.length);
 			setTwoFaEnabled(true);
@@ -216,7 +234,8 @@ export function useProfile() {
 			updateStoredUser({ twofa_state: null, twofa_deadline: null });
 			setTwoFaSetup(null);
 			setTwoFaCode('');
-			showToast('success', 'Đã bật xác thực 2 lớp!');
+			setTwoFaPwd('');
+			showToast('success', 'Đã bật xác thực 2 lớp! Các thiết bị khác đã bị đăng xuất.');
 		} catch (e: unknown) {
 			setTwoFaError(e instanceof Error ? e.message : 'Mã xác thực không đúng');
 		} finally {
@@ -313,7 +332,11 @@ export function useProfile() {
 		setDisablePwd,
 		setDisableCode,
 		setShowDisable2Fa,
+		showTwoFaPwd,
+		twoFaPwd,
+		setTwoFaPwd,
 		handleStart2FASetup,
+		handleBegin2FASetup,
 		handleCancel2FASetup,
 		handleConfirm2FASetup,
 		handleDisable2FA,
