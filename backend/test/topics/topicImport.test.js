@@ -5,6 +5,9 @@
 //   3. cộng sự không MNV lặp trong khối chỉ ghi 1 lần
 //   4. đề tài + thành viên cùng 1 transaction: 1 người lỗi ⇒ không còn gì, không đổi trạng thái
 //   5. nhập lại đặt tiếp trạng thái cho đề tài còn ở mức trước (chỉ tiến, không lùi)
+//   6. có quy trình duyệt nhiều bước active: trạng thái đặt bằng người nhập THẬT (không còn
+//      topicService.update(..., true) bỏ qua chốt chặn quy trình) ⇒ không có workflows:manage
+//      thì không đổi được; có thì đổi được và đóng quy trình đang chạy của đề tài đã có
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ExcelJS = require('exceljs');
@@ -18,6 +21,7 @@ const state = {
 	/** @type {any[]} */ topics: [],
 	/** @type {Record<string, any[]>} */ members: {},
 	/** @type {string | null} */ failMember: null,
+	workflowActive: false,
 };
 
 const fake = install((text, inputs) => {
@@ -46,10 +50,26 @@ const fake = install((text, inputs) => {
 	if (/INSERT INTO topic_members/.test(text) && inputs.ho_ten === state.failMember)
 		throw new Error('vi phạm ràng buộc giả lập');
 	if (/SELECT @new_id AS id/.test(text)) return [{ id: inputs.new_id }];
+	if (/SELECT 1 AS x WHERE EXISTS \(SELECT 1 FROM workflow_definitions/.test(text))
+		return state.workflowActive ? [{ x: 1 }] : [];
 	return undefined;
 });
 
 const svc = require('../../src/modules/topics/topicImportService');
+
+// Người nhập: quản lý toàn viện có quyền phê duyệt (như vai trò admin mẫu) — trạng thái đặt
+// qua topicService.update với đúng người này, không còn chế độ bỏ qua kiểm tra.
+const ADMIN = {
+	id: 'ADMIN',
+	role_id: 'VT09',
+	permissions: new Set(['topics:read', 'topics:create', 'topics:update', 'topics:approve']),
+	permissionScopes: new Map([
+		['topics:read', 'all'],
+		['topics:create', 'all'],
+		['topics:update', 'all'],
+		['topics:approve', 'all'],
+	]),
+};
 
 const HEADER = [
 	'STT',
@@ -70,14 +90,14 @@ const xlsx = async (rows) => {
 	return Buffer.from(await wb.xlsx.writeBuffer());
 };
 
-const run = async (rows, { dry_run = false, status = 'submitted' } = {}) =>
+const run = async (rows, { dry_run = false, status = 'submitted', actor = ADMIN } = {}) =>
 	svc.importExcel(
 		{
 			buffer: await xlsx(rows),
 			dry_run,
 			defaults: { round_id: 'R1', article_type: 'de_tai', status },
 		},
-		'ADMIN',
+		actor,
 	);
 
 const reset = () => {
@@ -86,6 +106,7 @@ const reset = () => {
 	state.topics = [];
 	state.members = {};
 	state.failMember = null;
+	state.workflowActive = false;
 };
 
 const memberInserts = () => fake.written(/INSERT INTO topic_members/).map((w) => w.inputs);
@@ -313,4 +334,56 @@ test('5 không lùi / đổi ngang trạng thái đã có người xử lý', as
 		await run(rows, { status: wanted });
 		assert.equal(statusWrites().length, 0, `${current} → ${wanted}`);
 	}
+});
+
+// ── 6. Quy trình duyệt nhiều bước active ─────────────────────────────────────────
+test('6 quy trình active, người nhập không có workflows:manage ⇒ không đặt được trạng thái (đề tài mới lẫn đã có)', async () => {
+	reset();
+	state.workflowActive = true;
+	state.topics = [twin('DT_2026_001', 'D1')];
+	state.members.DT_2026_001 = [{ ho_ten: 'Nguyễn Văn A', staff_number: null }];
+	const out = await run(
+		[
+			[1, 'Khoa Nội', 'Đề tài A', 'Đề tài cơ sở', '', 'Nguyễn Văn A', '', ''],
+			[2, 'Khoa Nội', 'Đề tài mới', 'Đề tài cơ sở', '', 'Lê Văn C', '', ''],
+		],
+		{ status: 'approved' },
+	);
+	assert.equal(statusWrites().length, 0);
+	assert.equal(out.status_updated, 0);
+	assert.equal(out.failures.length, 2);
+	for (const f of out.failures)
+		assert.match(f, /chưa đặt được trạng thái — Đề tài đang áp dụng quy trình duyệt nhiều bước/);
+	assert.equal(fake.written(/UPDATE workflow_/).length, 0);
+});
+
+test('6 người nhập là người thật: thiếu actor (chỉ truyền mã) ⇒ lỗi lập trình, không ghi gì', async () => {
+	reset();
+	await assert.rejects(
+		svc.importExcel({ buffer: await xlsx([]), dry_run: true, defaults: {} }, 'ADMIN'),
+		/cần actor/,
+	);
+});
+
+test('6 quy trình active, có workflows:manage ⇒ đặt được trạng thái, đóng quy trình đang chạy của đề tài đã có', async () => {
+	reset();
+	state.workflowActive = true;
+	state.topics = [twin('DT_2026_001', 'D1')];
+	state.members.DT_2026_001 = [{ ho_ten: 'Nguyễn Văn A', staff_number: null }];
+	const manager = {
+		...ADMIN,
+		id: 'SUPER',
+		permissions: new Set([...ADMIN.permissions, 'workflows:manage']),
+	};
+	const out = await run([[1, 'Khoa Nội', 'Đề tài A', 'Đề tài cơ sở', '', 'Nguyễn Văn A', '', '']], {
+		status: 'cancelled',
+		actor: manager,
+	});
+	assert.deepEqual(out.failures, []);
+	assert.equal(out.status_updated, 1);
+	assert.equal(statusWrites()[0].inputs.status, 'cancelled');
+	const closed = fake.written(/UPDATE workflow_instances SET status = @status/);
+	assert.equal(closed.length, 1);
+	assert.equal(closed[0].inputs.entity_id, 'DT_2026_001');
+	assert.equal(closed[0].inputs.status, 'rejected'); // instance không có 'cancelled'
 });

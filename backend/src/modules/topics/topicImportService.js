@@ -17,6 +17,7 @@ const { parseStaffNumber, readSheet } = require('../../utils/excelImport');
 const xl = require('../../utils/excelTemplate');
 const topicService = require('./topicService');
 const topicMemberService = require('./topicMemberService');
+const workflowEngineService = require('./workflowEngineService');
 const { httpError } = require('../../utils/httpError');
 
 const SHEET_COLUMNS = [
@@ -355,7 +356,13 @@ const buildPreview = (topics, lk, defaults = {}) => {
 	});
 };
 
-const importExcel = async ({ buffer, dry_run, defaults }, actorId) => {
+// actor: người gọi (req.user) — trạng thái đặt qua topicService.update với ĐÚNG người này
+// (không còn chế độ bỏ qua kiểm tra `true`): quyền phê duyệt, phạm vi và chốt chặn quy trình
+// duyệt nhiều bước (workflowEngineService.guardDirectStatusWrite) đều có hiệu lực.
+const importExcel = async ({ buffer, dry_run, defaults }, actor) => {
+	if (!actor || typeof actor !== 'object' || !actor.id)
+		throw new Error('importExcel(): cần actor là người dùng đã xác thực (req.user)');
+	const actorId = actor.id;
 	const topics = await parseWorkbook(buffer);
 	const rows = buildPreview(topics, await loadLookups(), defaults);
 	const importable = rows.filter((r) => r.valid);
@@ -442,12 +449,24 @@ const importExcel = async ({ buffer, dry_run, defaults }, actorId) => {
 		const status = isNew ? wanted : r.status_update;
 		if (!status) continue;
 		try {
-			await topicService.update(topicId, { status }, actorId, true);
+			await topicService.update(topicId, { status }, actorId, actor);
 			if (!isNew) statusUpdated += 1;
 		} catch (e) {
 			failures.push(
 				`${label}: ${isNew ? 'đã tạo' : 'đã có'} đề tài ${topicId} nhưng chưa đặt được trạng thái — ${e.message} — nhập lại file để đặt tiếp`,
 			);
+			continue;
+		}
+		// Đề tài đã có có thể đang chạy quy trình duyệt nhiều bước (người có workflows:manage
+		// nhập, hoặc quy trình cũ đã tắt) ⇒ trạng thái cuối đặt ngoài engine thì đóng quy trình
+		if (!isNew) {
+			try {
+				await workflowEngineService.closeOpenInstances(null, 'topics', topicId, status, actorId);
+			} catch (e) {
+				failures.push(
+					`${label}: đã đặt trạng thái đề tài ${topicId} nhưng chưa đóng được quy trình duyệt đang chạy — ${e.message}`,
+				);
+			}
 		}
 	}
 	return {

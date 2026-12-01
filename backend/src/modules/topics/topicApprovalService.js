@@ -89,6 +89,13 @@ const approve = async (topicId, status, comment, actorId, { from = ['submitted']
 			.input('note_status', sql.NVarChar(255), PROGRESS_TEXT[status]).query(`
         INSERT INTO topic_progress (id, topic_id, status, note, created_by)
         VALUES (@id, @topic_id, @note_status, @comment, @actor_id)`);
+		// Quyết định cuối (duyệt / từ chối) ngoài engine — đường cũ, job tự từ chối quá hạn
+		// bổ sung — đóng luôn quy trình nhiều bước đang chạy của đề tài, không để lại nhiệm vụ
+		// chờ duyệt mồ côi. 'supplement' không phải quyết định cuối: quy trình chờ nộp lại.
+		if (status !== 'supplement') {
+			const wf = require('./workflowEngineService'); // trong hàm: tránh vòng lặp require
+			await wf.closeOpenInstances(tx, 'topics', topicId, status, actorId);
+		}
 	});
 	const pool = await getPool();
 
@@ -205,5 +212,6 @@ module.exports = {
 	submit,
 	approve,
 	assertDecidable,
+	notDecidable,
 	getApprovals,
 };

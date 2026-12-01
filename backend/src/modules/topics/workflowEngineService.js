@@ -4,11 +4,19 @@
  * KHÔNG ảnh hưởng gì tới hành vi hiện tại — chỉ kích hoạt khi admin chủ động
  * tạo + bật 1 định nghĩa cho đúng resource (xem 2026-10-06_workflow_engine.sql).
  *
- * v1 chỉ hỗ trợ resource 'topics' ở bước cuối (gọi topicService.update để đổi
- * status thật) — muốn dùng cho resource khác cần thêm nhánh tương tự, KHÔNG
- * tự suy diễn generic vì mỗi resource có luật đổi trạng thái riêng.
+ * v1 chỉ hỗ trợ resource 'topics' ở bước cuối (applyOutcomeToEntity đổi status
+ * thật, có điều kiện 'submitted', trong cùng transaction) — muốn dùng cho resource
+ * khác cần thêm nhánh tương tự, KHÔNG tự suy diễn generic vì mỗi resource có luật
+ * đổi trạng thái riêng.
  */
-const { getPool, sql, updateReturning, nowSql, withTransaction } = require('../../config/db');
+const {
+	getPool,
+	sql,
+	updateReturning,
+	nowSql,
+	withTransaction,
+	withActor,
+} = require('../../config/db');
 const { randomId } = require('../../utils/idGenerator');
 const { isMissingTable } = require('../../utils/dbErrors');
 const { broadcast } = require('../events/eventService');
@@ -202,17 +210,24 @@ const getOrCreateInstance = async (definition, entityId, actorId) => {
 	if (existing.recordset[0]) return existing.recordset[0];
 
 	const firstStep = definition.steps[0];
-	const instanceId = randomId('WFI', 17);
-	// Instance + nhiệm vụ đầu trong 1 transaction: không để instance "đang chạy" mà không có việc chờ
+	let instanceId = randomId('WFI', 17);
+	// Instance + nhiệm vụ đầu trong 1 transaction: không để instance "đang chạy" mà không có việc chờ.
+	// 2 người bấm duyệt lần đầu cùng lúc: UNIQUE (definition_id, entity_id) (migration
+	// 2027-02-07) + ON CONFLICT DO NOTHING ⇒ người sau không tạo quy trình thứ 2, dùng lại cái có sẵn.
 	await withTransaction(async (tx) => {
-		await tx
+		const ins = await tx
 			.request()
 			.input('definition_id', sql.VarChar(20), definition.id)
 			.input('entity_id', sql.VarChar(20), entityId)
 			.input('actor_id', sql.VarChar(20), actorId || null)
 			.input('new_id', sql.VarChar(20), instanceId).query(`
-      INSERT INTO workflow_instances (id, definition_id, entity_id, created_by) VALUES (@new_id, @definition_id, @entity_id, @actor_id);
+      INSERT INTO workflow_instances (id, definition_id, entity_id, created_by) VALUES (@new_id, @definition_id, @entity_id, @actor_id)
+      ON CONFLICT DO NOTHING RETURNING id;
     `);
+		if (!ins.recordset.length) {
+			instanceId = null; // người khác vừa tạo — đọc lại bên dưới
+			return;
+		}
 		if (firstStep)
 			await tx
 				.request()
@@ -226,6 +241,18 @@ const getOrCreateInstance = async (definition, entityId, actorId) => {
       `);
 	});
 
+	if (!instanceId) {
+		const again = await pool
+			.request()
+			.input('definition_id', sql.VarChar(20), definition.id)
+			.input('entity_id', sql.VarChar(20), entityId)
+			.query(
+				'SELECT * FROM workflow_instances WHERE definition_id = @definition_id AND entity_id = @entity_id ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
+			);
+		if (!again.recordset[0])
+			throw httpError(409, 'Quy trình duyệt vừa thay đổi, vui lòng thử lại.');
+		return again.recordset[0];
+	}
 	const instRes = await pool
 		.request()
 		.input('id', sql.VarChar(20), instanceId)
@@ -244,14 +271,101 @@ const getCurrentTask = async (instanceId) => {
 	return r.recordset[0] || null;
 };
 
-// Chỉ resource 'topics' được nối vào topicService ở v1 — resource khác nếu
-// dùng workflow sẽ dừng lại ở trạng thái instance (approved/rejected) mà
-// KHÔNG tự đổi status của đối tượng gốc (chưa có nhánh xử lý).
-const applyOutcomeToEntity = async (resource, entityId, outcome, actorId) => {
+// Trạng thái đề tài được ra quyết định qua engine — cùng luật với đường duyệt cũ
+// (topicApprovalService: chỉ đề tài đang chờ duyệt). Trước đây engine không đọc status
+// đề tài: đề tài đã từ chối / đã huỷ / nháp / đang bổ sung / đã duyệt vẫn bị đổi qua
+// /approve khi có quy trình active (kể cả đề tài job quá hạn bổ sung vừa tự từ chối).
+const TOPIC_DECIDABLE = 'submitted';
+
+// Khoá dòng đề tài trong transaction của engine rồi kiểm còn chờ duyệt: người duyệt
+// đường cũ / job / quyết định khác đổi status cùng lúc thì phải chờ, thấy status mới.
+const lockDecidableTopic = async (tx, entityId) => {
+	const r = await tx
+		.request()
+		.input('id', sql.VarChar(15), entityId)
+		.query('SELECT status FROM topics WHERE id = @id FOR UPDATE');
+	const row = r.recordset[0];
+	if (!row) throw httpError(404, 'Không tìm thấy đề tài');
+	if (row.status !== TOPIC_DECIDABLE) {
+		const { notDecidable } = require('./topicApprovalService');
+		throw notDecidable(row.status);
+	}
+};
+
+// Chỉ resource 'topics' được nối vào hồ sơ gốc ở v1 — resource khác nếu dùng workflow sẽ
+// dừng lại ở trạng thái instance (approved/rejected) mà KHÔNG tự đổi status của đối tượng
+// gốc (chưa có nhánh xử lý).
+// Ghi trong transaction của engine, có điều kiện status = 'submitted' (không còn gọi
+// topicService.update(..., true) — chế độ bỏ qua mọi kiểm tra, chạy transaction riêng):
+// không dòng nào đổi ⇒ 409, cả quyết định của bước bị hoàn tác.
+const applyOutcomeToEntity = async (tx, resource, entityId, outcome, actorId) => {
 	if (resource !== 'topics') return;
-	// require trong hàm để tránh vòng lặp require ở đầu file (topicService không cần biết workflow engine)
-	const topicService = require('./topicService');
-	await topicService.update(entityId, { status: outcome }, actorId, true);
+	// require trong hàm để tránh vòng lặp require ở đầu file
+	const { withApprovalSync } = require('./approvalRecord');
+	/** @type {any[][]} */
+	const inputs = [];
+	const params = {
+		input(/** @type {any[]} */ ...args) {
+			inputs.push(args);
+			return params;
+		},
+	};
+	params
+		.input('id', sql.VarChar(15), entityId)
+		.input('status', sql.VarChar(15), outcome)
+		.input('actor_id', sql.VarChar(20), actorId);
+	// Đồng bộ phiếu duyệt (approvals) như đường sửa chung — cùng transaction
+	const [updateSql, ...syncSql] = withApprovalSync(
+		params,
+		`UPDATE topics SET status = @status, updated_at = ${nowSql}, updated_by = @actor_id
+		 WHERE id = @id AND status = '${TOPIC_DECIDABLE}'`,
+		entityId,
+		outcome,
+	);
+	const run = (/** @type {string} */ text) => {
+		const r = tx.request();
+		for (const a of inputs) r.input(...a);
+		return r.query(text);
+	};
+	const moved = await run(updateSql);
+	if (!moved.rowsAffected[0]) {
+		throw httpError(409, 'Đề tài không còn ở trạng thái chờ duyệt — quyết định không được ghi.');
+	}
+	for (const s of syncSql) await run(s);
+};
+
+// Đề tài được quyết định / đóng NGOÀI engine (đường duyệt cũ, job tự từ chối quá hạn bổ
+// sung, nhập Excel trạng thái cuối) ⇒ đóng quy trình đang chạy của đề tài: không để lại
+// nhiệm vụ "chờ duyệt" mồ côi mà người được phân công còn bấm được, và lần quyết định sau
+// không tạo / đi tiếp trên quy trình cũ. Instance chỉ có approved | rejected | in_progress
+// ⇒ 'cancelled' đóng thành 'rejected'.
+// `tx`: transaction của người gọi (đóng cùng lúc với quyết định); null ⇒ tự mở 1 transaction.
+const closeOpenInstances = async (tx, resource, entityId, outcome, actorId) => {
+	if (!tx) {
+		return withTransaction((own) => closeOpenInstances(own, resource, entityId, outcome, actorId));
+	}
+	const status = outcome === 'approved' ? 'approved' : 'rejected';
+	const req = () =>
+		tx
+			.request()
+			.input('resource', sql.VarChar(50), resource)
+			.input('entity_id', sql.VarChar(20), entityId)
+			.input('status', sql.VarChar(20), status)
+			.input('actor_id', sql.VarChar(20), actorId || null);
+	const openInstances = `SELECT i.id FROM workflow_instances i
+	       JOIN workflow_definitions d ON d.id = i.definition_id
+	       WHERE d.resource = @resource AND i.entity_id = @entity_id AND i.status = 'in_progress'`;
+	await req().input(
+		'comment',
+		sql.NVarChar(sql.MAX),
+		'Đóng tự động: hồ sơ đã được quyết định ngoài quy trình duyệt.',
+	).query(`
+      UPDATE workflow_tasks SET status = @status, decided_at = ${nowSql}, comment = @comment,
+        updated_at = ${nowSql}, updated_by = @actor_id
+      WHERE status = 'pending' AND instance_id IN (${openInstances})`);
+	await req().query(`
+      UPDATE workflow_instances SET status = @status, updated_at = ${nowSql}, updated_by = @actor_id
+      WHERE id IN (${openInstances})`);
 };
 
 // Người gọi được quyết định bước đang chờ khi: giữ workflows:manage, bước không
@@ -302,7 +416,7 @@ const assertActorMayDecide = async (resource, entityId, actor) => {
 
 // Đổi status đề tài bằng PUT /topics/:id (topicService.update) khi đang có quy trình
 // duyệt active sẽ bỏ qua bước/người được phân công. Chỉ người có workflows:manage (sửa
-// dữ liệu) được đổi thẳng; engine tự gọi update(..., true) nên không qua đây.
+// dữ liệu) được đổi thẳng; engine tự ghi status trong transaction riêng của nó nên không qua đây.
 // Trả true nếu status gửi lên trùng status hiện tại (form sửa luôn gửi kèm ⇒ bỏ qua
 // trường này), false nếu không cần chặn; ném 409 nếu là thay đổi thật bị cấm.
 const guardDirectStatusWrite = async (actor, newStatus, currentStatus) => {
@@ -324,6 +438,12 @@ const advance = async (resource, entityId, decision, actor, comment) => {
 	const definition = await getActiveDefinition(resource);
 	if (!definition || !definition.steps.length) {
 		throw httpError(400, 'Chưa cấu hình quy trình duyệt hợp lệ cho loại đối tượng này.');
+	}
+	// Đề tài không còn chờ duyệt thì báo ngay — không tạo quy trình / nhiệm vụ mới cho nó.
+	// Kiểm lại có khoá trong transaction bên dưới.
+	if (resource === 'topics') {
+		const { assertDecidable } = require('./topicApprovalService');
+		await assertDecidable(entityId, [TOPIC_DECIDABLE]);
 	}
 
 	const instance = await getOrCreateInstance(definition, entityId, actor.id);
@@ -349,6 +469,9 @@ const advance = async (resource, entityId, decision, actor, comment) => {
 	// Kết quả cuối (duyệt / từ chối) ghi vào hồ sơ TRƯỚC khi commit: ghi hồ sơ lỗi ⇒ rollback, quy
 	// trình không bị đánh dấu xong khi hồ sơ chưa đổi (lần thử lại trước đây trả 'approved' và bỏ qua).
 	const result = await withTransaction(async (tx) => {
+		// Người thao tác cho trigger audit (approvals.updated_by...)
+		await withActor(tx, actor.id);
+		if (resource === 'topics') await lockDecidableTopic(tx, entityId);
 		// Chỉ ghi quyết định khi bước vẫn đang chờ — 2 người bấm duyệt cùng lúc thì
 		// người sau nhận 409, không đẩy quy trình đi thêm 1 bước ngoài ý muốn.
 		const decided = await tx
@@ -381,7 +504,7 @@ const advance = async (resource, entityId, decision, actor, comment) => {
 				.query(
 					`UPDATE workflow_instances SET status = @status, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
 				);
-			await applyOutcomeToEntity(resource, entityId, decision, actor.id);
+			await applyOutcomeToEntity(tx, resource, entityId, decision, actor.id);
 			return { status: decision, current_step: instance.current_step };
 		}
 
@@ -455,5 +578,6 @@ module.exports = {
 	advance,
 	assertActorMayDecide,
 	guardDirectStatusWrite,
+	closeOpenInstances,
 	getStatusForEntity,
 };
