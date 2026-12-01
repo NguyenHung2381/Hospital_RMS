@@ -14,6 +14,7 @@ import {
 } from '../api/publicApi';
 import { SeminarTestSection } from '../components/SeminarTestSection';
 import { SourcePicker, type Source } from '../components/SourcePicker';
+import { useCaptcha } from '../hooks/useCaptcha';
 import { seminarWhen, testWindowText } from '../utils/seminarWhen';
 import styles from './PublicPortal.module.css';
 
@@ -216,6 +217,10 @@ function EnterForm({
 	const [choices, setChoices] = useState<SeminarTestQrChoice[] | null>(null);
 	// Ngoại viện nhưng họ tên chỉ trùng người nội viện
 	const [internalMatch, setInternalMatch] = useState(false);
+	// Họ tên trùng người ngoại viện đã đăng ký và có vé QR riêng — phải làm bài trên vé
+	const [ticketHolder, setTicketHolder] = useState(false);
+	// Nội viện (họ tên + mã NV) phải qua bước xác nhận — chặn dò mã nhân viên
+	const captcha = useCaptcha();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
 
@@ -223,28 +228,33 @@ function EnterForm({
 		setSource(v);
 		setChoices(null);
 		setInternalMatch(false);
+		setTicketHolder(false);
 		setError('');
 	};
 
 	const send = async (extra: { participant_id?: string; as_guest?: boolean } = {}) => {
 		if (!source) return;
+		const internal = source === 'internal';
+		if (internal && !captcha.payload) return setError('Vui lòng hoàn tất bước xác nhận');
 		setBusy(true);
 		try {
 			const r = await enterSeminarTestQr(token, {
 				source,
 				full_name: fullName.trim(),
-				...(source === 'internal'
-					? { staff_number: staffNumber.trim() }
+				...(internal
+					? { staff_number: staffNumber.trim(), ...captcha.payload }
 					: { organization: organization.trim() || undefined }),
 				...extra,
 			});
 			setError('');
 			if ('attempt_code' in r) onEntered(r.attempt_code);
 			else if ('choices' in r) setChoices(r.choices);
+			else if ('ticket_holder' in r) setTicketHolder(true);
 			else setInternalMatch(true);
 		} catch (e) {
 			setError(errText(e, 'Không vào được bài kiểm tra'));
 		} finally {
+			if (internal) captcha.reload(); // mã xác nhận chỉ dùng 1 lần
 			setBusy(false);
 		}
 	};
@@ -276,6 +286,35 @@ function EnterForm({
 		</div>
 	);
 	const cardBtn = { textAlign: 'left', background: 'none', font: 'inherit' } as const;
+
+	if (ticketHolder)
+		return (
+			<section className={styles.section}>
+				<header className={styles.sectionHead}>
+					<h2 className={styles.sectionHeading}>Bạn đã có mã QR riêng?</h2>
+				</header>
+				<div className={styles.sectionBody}>
+					<p className={styles.sectionDesc}>
+						Họ tên "{fullName.trim()}" đã đăng ký và có mã QR riêng. Nếu là bạn, hãy mở vé của mình (ảnh QR đã lưu
+						hoặc link trong email) để làm bài. Mất vé thì quét lại QR đăng ký hội nghị, chọn "Xem lại mã QR đã đăng
+						ký".
+					</p>
+					{errorBox}
+					<div className={styles.courseList}>
+						<button
+							type='button'
+							className={styles.courseCard}
+							style={cardBtn}
+							disabled={busy}
+							onClick={() => void send({ as_guest: true })}
+						>
+							<span className={styles.courseName}>Không phải tôi</span>
+							<span className={styles.courseMeta}>Làm bài với tư cách khách ngoại viện</span>
+						</button>
+					</div>
+				</div>
+			</section>
+		);
 
 	if (internalMatch)
 		return (
@@ -461,6 +500,7 @@ function EnterForm({
 							)}
 						</div>
 						<div className={styles.formFooter}>
+							{source === 'internal' && captcha.field}
 							<button
 								type='submit'
 								className={styles.submitBtn}

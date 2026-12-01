@@ -30,7 +30,9 @@ const getAll = asyncHandler(async (req, res) => {
 	if (limit === false) return success(res, EMPTY_PAGE);
 	const query = { ...req.query };
 	if (limit) query.department_id = limit;
-	const result = await userService.getAll(query);
+	// Giới hạn khoa truyền riêng: service áp nó cho cả danh sách lẫn mọi facet
+	// (bộ lọc department_id người dùng chọn thì facet khoa được phép bỏ qua).
+	const result = await userService.getAll(query, { limitDepartment: limit || null });
 	return success(res, result);
 });
 
@@ -80,11 +82,11 @@ const TRAINEE_ACCOUNT_MSG =
 	'Tài khoản học viên được quản lý tại hồ sơ học viên (Đào tạo → Học viên → Tài khoản).';
 
 // Nạp tài khoản đích + kiểm tra actor được phép làm `action` ('update' | 'delete') trên nó.
-const loadManageableTarget = async (actor, id, action) => {
+const loadManageableTarget = async (actor, id, action, opts = {}) => {
 	const target = await userService.getById(id);
 	if (!target) return null;
 	if (target.role_code === ROLE.TRAINEE) throw httpError(403, TRAINEE_ACCOUNT_MSG);
-	await assertCanManageUser(actor, target, action);
+	await assertCanManageUser(actor, target, action, opts);
 	return target;
 };
 
@@ -123,7 +125,9 @@ const removeOne = asyncHandler(async (req, res) => {
 });
 
 const resetPassword = asyncHandler(async (req, res) => {
-	const target = await loadManageableTarget(req.user, req.params.id, 'update');
+	const target = await loadManageableTarget(req.user, req.params.id, 'update', {
+		resetPassword: true,
+	});
 	if (!target) return notFound(res);
 	const data = await userService.resetPassword(
 		req.params.id,
@@ -194,14 +198,17 @@ const exportExcel = asyncHandler(async (req, res) => {
 	if (limit === false)
 		return sendWorkbook(res, buildUserListWorkbook([]), 'danh-sach-nguoi-dung.xlsx');
 	const { search, department_id, role_id } = req.body || {};
-	const { data } = await userService.getAll({
-		search,
-		department_id: limit ?? department_id,
-		role_id,
-		page: 1,
-		limit: 0,
-		meta: '0',
-	});
+	const { data } = await userService.getAll(
+		{
+			search,
+			department_id: limit ?? department_id,
+			role_id,
+			page: 1,
+			limit: 0,
+			meta: '0',
+		},
+		{ limitDepartment: limit || null },
+	);
 
 	const wb = buildUserListWorkbook(data);
 	return sendWorkbook(res, wb, 'danh-sach-nguoi-dung.xlsx');

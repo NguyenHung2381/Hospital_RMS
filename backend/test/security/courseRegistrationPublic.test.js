@@ -461,7 +461,12 @@ test('OTP nội viện: gửi tới email hồ sơ nhân sự nếu có email th
 const tokenFor = (email, sid) =>
 	signToken(
 		'registration-email',
-		{ eh: emailOtp.hashEmail(email), ...(sid ? { sid } : {}) },
+		// jti như token thật (verify) — mỗi token chỉ dùng được 1 lần (hardening H050)
+		{
+			eh: emailOtp.hashEmail(email),
+			jti: require('crypto').randomUUID(),
+			...(sid ? { sid } : {}),
+		},
 		'30m',
 	);
 
@@ -1408,4 +1413,39 @@ test('L-01: bộ đếm lần thử theo mã NV dùng mã đã chuẩn hóa — 
 			429,
 			sn,
 		);
+});
+
+// ─── Hardening H050: email_token dùng đúng 1 lần ────────────────────────────
+test('H050: 1 email_token chỉ dùng cho 1 bản đăng ký (ngoại viện, qua controller)', async () => {
+	reset();
+	const email_token = tokenFor('HOA@example.com');
+	const first = await call(controller.register, {
+		...VALID_EXTERNAL,
+		national_id: '040301009991',
+		email_token,
+	});
+	assert.equal(first.status, 201);
+	const inserted = regInserts().length;
+	const again = await call(controller.register, {
+		...VALID_EXTERNAL,
+		national_id: '040301009992',
+		email_token,
+	});
+	assert.equal(again.status, 400);
+	assert.equal(again.body.message, emailOtp.ALREADY_USED);
+	assert.equal(regInserts().length, inserted, 'lần dùng lại không được ghi bản đăng ký');
+	await mailQueue.drain();
+});
+
+test('H050: 1 email_token chỉ dùng cho 1 bản đăng ký (nội viện)', async () => {
+	reset();
+	const emailProof = emailOtp.readToken(tokenFor(STAFF.email, 'U1'));
+	await reg.register(INTERNAL, {}, null, { otpRequired: true, emailProof });
+	reset();
+	await assert.rejects(reg.register(INTERNAL, {}, null, { otpRequired: true, emailProof }), {
+		statusCode: 400,
+		message: emailOtp.ALREADY_USED,
+	});
+	assert.equal(staffEnrolled.length, 0, 'không ghi danh lần 2');
+	await mailQueue.drain();
 });

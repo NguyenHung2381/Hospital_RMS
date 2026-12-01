@@ -547,7 +547,7 @@ GET    /api/v1/topics/:id/members  topics:read
 POST   /api/v1/topics/:id/members  topics:update
 PUT    /api/v1/topics/:id/members/:member_id  topics:update
 DELETE /api/v1/topics/:id/members/:member_id  topics:update
-POST   /api/v1/topics/:id/members/grant-accounts  topics:update
+POST   /api/v1/topics/:id/members/grant-accounts  topics:update | users:create
 POST   /api/v1/topics/:id/submit  topics:update
 POST   /api/v1/topics/:topic_id/files  files:create
 GET    /api/v1/topics/:topic_id/files  files:read

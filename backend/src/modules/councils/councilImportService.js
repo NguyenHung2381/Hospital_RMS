@@ -15,7 +15,12 @@ const councilAssignmentService = require('./councilAssignmentService');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { norm, normDept, stripQualification } = require('../../utils/vietnameseText');
 const { httpError } = require('../../utils/httpError');
-const { loadWorkbook } = require('../../utils/excelImport');
+const {
+	loadWorkbook,
+	charBudget,
+	MAX_CELL_CHARS,
+	MAX_EXTRACTED_CHARS,
+} = require('../../utils/excelImport');
 const { matchPerson, matchTopic } = require('./councilImportMatcher');
 
 const SEAT_ORDER = ['chairman', 'secretary', 'reviewer1', 'reviewer2', 'member'];
@@ -29,14 +34,20 @@ const ROLE_BY_NORM = {
 };
 
 // ─── Đọc file Excel ──────────────────────────────────────────────────────────
+// Bản riêng (không dùng excelImport.cellText): giữ xuống dòng cho ô "Hội đồng" nhiều
+// dòng. Vẫn áp cùng trần độ dài ô như bản chung (chống ô khổng lồ / shared string nhân bản).
 const cellText = (cell) => {
 	if (!cell) return '';
+	let raw;
 	// cell.text xử lý sẵn richText/formula-result; formula lỗi thì trả ''
 	try {
-		return String(cell.text ?? '').trim();
+		raw = String(cell.text ?? '');
 	} catch {
 		return '';
 	}
+	if (raw.length > MAX_CELL_CHARS)
+		throw httpError(400, `Có ô dài quá ${MAX_CELL_CHARS} ký tự — file không hợp lệ.`);
+	return raw.trim();
 };
 
 const splitLines = (s) =>
@@ -117,23 +128,28 @@ const parseWorkbook = async (buffer) => {
 	const { ws, headerRow, councilCol, titleCol, sessionCol, locationCol, roleCols } = header;
 
 	const rows = [];
+	// Một shared string được hàng nghìn ô tham chiếu ⇒ mỗi ô một bản sao; đếm tổng ký tự
+	// đọc ra. Mỗi ô chỉ đọc một lần nên dùng đúng trần của /excel/parse — file lịch bảo
+	// vệ thật chỉ vài trăm dòng (~vài trăm nghìn ký tự).
+	const take = charBudget(MAX_EXTRACTED_CHARS);
+	const text = (cell) => take(cellText(cell));
 	let emptyStreak = 0;
 	// dims file thật có thể "ảo" tới cả triệu dòng — dừng khi gặp 30 dòng trống liên tiếp
 	for (let r = headerRow + 1; r <= ws.rowCount && emptyStreak < 30; r++) {
 		const row = ws.getRow(r);
-		const title = cellText(row.getCell(titleCol)).replace(/\s+/g, ' ').trim();
+		const title = text(row.getCell(titleCol)).replace(/\s+/g, ' ').trim();
 		let seats;
 		if (roleCols) {
 			// Layout 2: mỗi ghế một cột, mỗi ô 1 tên (không có khoa ghế)
 			seats = SEAT_ORDER.map((role) => ({
 				role,
-				raw_name: cellText(row.getCell(roleCols[role])).replace(/\s+/g, ' ').trim(),
+				raw_name: text(row.getCell(roleCols[role])).replace(/\s+/g, ' ').trim(),
 				raw_dept: '',
 			})).filter((s) => s.raw_name);
 		} else {
-			const names = splitLines(cellText(row.getCell(councilCol)));
-			const depts = splitLines(cellText(row.getCell(councilCol + 1)));
-			const roleLabels = splitLines(cellText(row.getCell(councilCol + 2)));
+			const names = splitLines(text(row.getCell(councilCol)));
+			const depts = splitLines(text(row.getCell(councilCol + 1)));
+			const roleLabels = splitLines(text(row.getCell(councilCol + 2)));
 			seats = names.slice(0, 5).map((rawName, i) => ({
 				role: ROLE_BY_NORM[norm(roleLabels[i])] || SEAT_ORDER[i],
 				raw_name: rawName,
@@ -150,8 +166,8 @@ const parseWorkbook = async (buffer) => {
 		rows.push({
 			row: r,
 			raw_title: title,
-			session: sessionCol ? parseSession(cellText(row.getCell(sessionCol))) : null,
-			location: locationCol ? cellText(row.getCell(locationCol)) : '',
+			session: sessionCol ? parseSession(text(row.getCell(sessionCol))) : null,
+			location: locationCol ? text(row.getCell(locationCol)) : '',
 			seats,
 		});
 	}

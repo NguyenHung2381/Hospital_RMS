@@ -9,7 +9,13 @@ const ExcelJS = lazyRequire('exceljs');
 const { authenticate } = require('../../middlewares/auth');
 const uploadExcel = require('../../middlewares/uploadExcel');
 const { success } = require('../../utils/response');
-const { badRequest, cellText, loadWorkbook, parseDateCell } = require('../../utils/excelImport');
+const {
+	badRequest,
+	cellText,
+	charBudget,
+	loadWorkbook,
+	parseDateCell,
+} = require('../../utils/excelImport');
 const { asyncHandler } = require('../../utils/asyncHandler');
 
 const MAX_COLS = 60;
@@ -112,6 +118,8 @@ router.post(
 		const ws = wb.worksheets[0];
 		if (!ws) throw badRequest('File không có trang tính nào');
 		const rows = [];
+		// Chặn shared string bị nhân ra hàng nghìn ô (xem MAX_EXTRACTED_CHARS)
+		const take = charBudget();
 		const maxRow = Math.min(ws.rowCount || 0, MAX_ROWS + 30);
 		const maxCol = Math.min(ws.columnCount || 0, MAX_COLS);
 		for (let r = 1; r <= maxRow; r++) {
@@ -120,7 +128,7 @@ router.post(
 			for (let c = 1; c <= maxCol; c++) {
 				const cell = row.getCell(c);
 				const iso = cell.value instanceof Date ? parseDateCell(cell) : null;
-				vals.push(iso ? iso.split('-').reverse().join('/') : cellText(cell));
+				vals.push(take(iso ? iso.split('-').reverse().join('/') : cellText(cell)));
 			}
 			rows.push(vals);
 		}

@@ -104,6 +104,8 @@ const importExcel = asyncHandler(async (req, res) => {
 		{
 			buffer: req.file.buffer,
 			dry_run: req.body.dry_run === '1' || req.body.dry_run === 'true',
+			// Không có read_sensitive → dry-run không cho biết CCCD nào khớp học viên (traineeImportService)
+			sensitive: traineeListService.canReadSensitive(req.user),
 		},
 		req.user.id,
 	);
@@ -134,7 +136,7 @@ const listMerges = asyncHandler(async (req, res) =>
 	),
 );
 const previewUndoMerge = asyncHandler(async (req, res) =>
-	success(res, await traineeMergeUndoService.previewUndo(Number(req.params.id))),
+	success(res, await traineeMergeUndoService.previewUndo(Number(req.params.id), req.user)),
 );
 const undoMerge = asyncHandler(async (req, res) =>
 	success(

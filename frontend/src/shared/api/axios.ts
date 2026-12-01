@@ -1,5 +1,5 @@
 import { beginUpload, trackRequest } from '../utils/feedback';
-import { clearAuth, getToken, updateStoredUser } from '../utils/storage';
+import { clearAuth, getStoredUser, getToken, updateStoredUser } from '../utils/storage';
 import { BASE_URL } from './endpoints';
 import { apiErrorFrom, postFormWithProgress, readJson, safeFetch } from './http';
 import { handle401, refreshQueued } from './interceptors';
@@ -185,6 +185,11 @@ const CACHED_PATHS = new Set(['/topics?limit=1']);
 const inflight = new Map<string, Promise<unknown>>();
 const lookupCache = new Map<string, { at: number; data: unknown }>();
 let cacheEpoch = 0;
+// Tài khoản đã điền cache. Cache chứa dữ liệu riêng từng người (my-tasks,
+// notifications…) mà khoá chỉ là đường dẫn ⇒ đổi tài khoản trong cùng tab
+// (đăng xuất rồi đăng nhập bằng điều hướng SPA, không tải lại trang) phải bỏ
+// sạch, kể cả request đang bay của tài khoản trước.
+let cacheOwner: string | null = null;
 
 const isLookup = (path: string) =>
 	LOOKUP_RESOURCES.has(path.split(/[/?]/)[1] ?? '') || CACHED_PATHS.has(path);
@@ -200,6 +205,11 @@ export function invalidateApiCache() {
 }
 
 function cachedGet<T>(path: string): Promise<T> {
+	const owner = getStoredUser<{ id?: string }>()?.id ?? null;
+	if (owner !== cacheOwner) {
+		invalidateApiCache();
+		cacheOwner = owner;
+	}
 	const hit = lookupCache.get(path);
 	if (hit && Date.now() - hit.at < LOOKUP_TTL_MS) return Promise.resolve(share(hit.data as T));
 

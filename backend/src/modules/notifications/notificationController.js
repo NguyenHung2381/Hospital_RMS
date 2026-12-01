@@ -4,11 +4,22 @@ const { asyncHandler } = require('../../utils/asyncHandler');
 const { httpError } = require('../../utils/httpError');
 const { splitList } = require('../../utils/sqlFilters');
 
+// Query string là chuỗi tuỳ ý: rác / âm / 0 ⇒ giá trị mặc định (tránh NaN lọt xuống OFFSET/FETCH).
+const MAX_LIMIT = 100;
+const clampPage = (v) => {
+	const n = parseInt(v, 10);
+	return Number.isFinite(n) && n >= 1 ? n : 1;
+};
+const clampLimit = (v, def = 20) => {
+	const n = parseInt(v, 10);
+	return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_LIMIT) : def;
+};
+
 const getAll = asyncHandler(async (req, res) => {
 	const { page = 1, limit = 20, unread_only, types, exclude_types } = req.query;
 	const result = await svc.getForUser(req.user.id, {
-		page: parseInt(page),
-		limit: Math.min(parseInt(limit), 100),
+		page: clampPage(page),
+		limit: clampLimit(limit),
 		unread_only: unread_only === 'true',
 		types: splitList(types),
 		exclude_types: splitList(exclude_types),
@@ -52,8 +63,8 @@ const send = asyncHandler(async (req, res) => {
 const adminList = asyncHandler(async (req, res) => {
 	const { page = 1, limit = 20, type, search } = req.query;
 	const result = await svc.adminGetAll({
-		page: parseInt(page),
-		limit: Math.min(parseInt(limit), 100),
+		page: clampPage(page),
+		limit: clampLimit(limit),
 		type: type || undefined,
 		search: search || undefined,
 	});
@@ -78,6 +89,8 @@ const deleteBatch = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+	_clampPage: clampPage,
+	_clampLimit: clampLimit,
 	getAll,
 	getCount,
 	markOne,

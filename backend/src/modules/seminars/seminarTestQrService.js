@@ -139,11 +139,19 @@ const findInternal = (people, u) =>
 			norm(p.full_name) === norm(u.full_name),
 	);
 
+// Người đã tự đăng ký và giữ vé QR cá nhân (mã 128-bit). QR chung chỉ hỏi họ tên (+ mã NV) —
+// ai biết tên cũng nhập được ⇒ không cho kênh này gắn vào dòng của người có vé, kẻo bài nộp
+// qua QR (via = 'qr') chiếm mất lượt làm bài duy nhất của họ trên vé. Dòng "tự thêm khi làm
+// bài" (joined_via_test) cũng có mã vé nhưng chính là người dùng QR chung ⇒ không tính.
+const holdsTicket = (p) => !!p.ticket_code && !p.joined_via_test;
+const USE_YOUR_TICKET =
+	'Bạn đã đăng ký và có mã QR riêng — vui lòng mở vé của mình để làm bài (mất vé thì quét lại QR đăng ký → "Xem lại mã QR đã đăng ký").';
+
 const loadPeople = async (seminarId) => {
 	const pool = await getPool();
 	return (
 		await pool.request().input('sid', sql.VarChar(20), seminarId).query(`
-      SELECT id, user_id, staff_number, source, full_name, organization, department_raw,
+      SELECT id, user_id, staff_number, source, full_name, organization, department_raw, ticket_code,
              joined_via_test
       FROM seminar_participants WHERE seminar_id = @sid`)
 	).recordset;
@@ -171,13 +179,16 @@ const addFromTest = (seminarId, person) =>
  *   - external: họ tên (+ đơn vị) ⇒ chỉ so với người NGOẠI VIỆN trong danh sách: trùng tên
  *     thì hỏi "là tôi"; không trùng ai mà tên trùng người nội viện ⇒ `internal_match` để trang
  *     gợi ý chọn Nội viện (vẫn làm khách được bằng as_guest); còn lại thêm khách ngoại viện.
+ *   - người đã đăng ký có vé QR riêng (holdsTicket) không làm qua QR chung: nội viện ⇒ 409;
+ *     ngoại viện không hiện trong `choices`, chỉ trùng tên họ ⇒ `ticket_holder` để trang nhắc
+ *     mở vé (người khác trùng tên vẫn làm khách được bằng as_guest).
  * Kết quả kèm `registered`: lượt làm bài khớp người đã có trong danh sách đăng ký hay không.
  * @param {string} token qr_token của đề
  * @param {{ source?: 'internal'|'external', full_name: string, staff_number?: string|number,
  *   organization?: string, participant_id?: string, as_guest?: boolean }} data
  * @returns {Promise<{ attempt_code: string, registered: boolean }
  *   | { choices: { id: string, full_name: string, organization: string|null, department: string|null, guest: boolean }[] }
- *   | { internal_match: true }>}
+ *   | { internal_match: true } | { ticket_holder: true }>}
  */
 const enter = async (token, data) => {
 	const seminar = await loadQrTest(token);
@@ -203,6 +214,7 @@ const enter = async (token, data) => {
 			throw httpError(400, 'Vui lòng nhập mã nhân viên (chỉ gồm số).');
 		const u = await pub.findStaff(fullName, staffNumber);
 		const mine = findInternal(await loadPeople(seminar.id), u);
+		if (mine && holdsTicket(mine)) throw httpError(409, USE_YOUR_TICKET);
 		if (mine) return done(mine);
 		try {
 			return done(
@@ -224,6 +236,7 @@ const enter = async (token, data) => {
 		} catch (err) {
 			// 2 lần bấm song song: lần sau vướng ràng buộc 1 tài khoản / hội nghị → dùng dòng vừa thêm
 			const again = err.statusCode === 409 && findInternal(await loadPeople(seminar.id), u);
+			if (again && holdsTicket(again)) throw httpError(409, USE_YOUR_TICKET);
 			if (again) return done(again);
 			throw err;
 		}
@@ -231,7 +244,9 @@ const enter = async (token, data) => {
 
 	const people = await loadPeople(seminar.id);
 	const sameName = people.filter((p) => norm(p.full_name) === key);
-	const matches = sameName.filter((p) => p.source !== 'internal');
+	const external = sameName.filter((p) => p.source !== 'internal');
+	// Người ngoại viện có vé riêng không bao giờ hiện để chọn "là tôi"
+	const matches = external.filter((p) => !holdsTicket(p));
 
 	if (data.participant_id) {
 		// Chỉ được chọn trong số người ngoại viện trùng đúng họ tên vừa nhập
@@ -250,6 +265,8 @@ const enter = async (token, data) => {
 					guest: !!p.joined_via_test,
 				})),
 			};
+		// Trùng tên người ngoại viện đã có vé: báo dùng vé (vẫn làm khách được bằng as_guest)
+		if (external.length) return { ticket_holder: true };
 		if (sameName.length) return { internal_match: true };
 	}
 	return done(
@@ -298,15 +315,23 @@ const getAttempt = async (code) => {
 	};
 };
 
+// Mã lượt cấp trước khi có chặn người có vé (hoặc người đó đăng ký sau khi đã vào QR chung)
+// vẫn không được bắt đầu tính giờ / nộp bài thay vé
+const assertNoTicket = (row) => {
+	if (holdsTicket(row)) throw httpError(409, USE_YOUR_TICKET);
+};
+
 const startAttempt = async (code) => {
-	const { t } = await loadAttempt(code);
+	const { row, t } = await loadAttempt(code);
+	assertNoTicket(row);
 	assertQrOpen(t);
 	await pub.beginAttempt(t, QR_OPTS);
 	return getAttempt(code);
 };
 
 const submitAttempt = async (code, answers) => {
-	const { t } = await loadAttempt(code);
+	const { row, t } = await loadAttempt(code);
+	assertNoTicket(row);
 	assertQrOpen(t);
 	return pub.finishAttempt(t, answers, QR_OPTS);
 };

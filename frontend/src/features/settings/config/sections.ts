@@ -59,6 +59,11 @@ export type Field = {
 	unit?: string;
 	min?: number;
 	max?: number;
+	/**
+	 * Chỉ superuser (system:manage) được đổi — máy chủ cũng chặn (systemSettingService.SUPERUSER_KEYS).
+	 * Người khác thấy ô bị khóa.
+	 */
+	superuserOnly?: boolean;
 };
 
 export type Group = {
@@ -237,30 +242,32 @@ export const SECTIONS: Section[] = [
 						type: 'bool',
 						onText: 'Đang bật',
 						offText: 'Đang tắt',
+						superuserOnly: true,
 					},
 				],
 			},
 			{
 				title: 'Máy chủ & tài khoản gửi',
 				fields: [
-					{ key: 'SMTP_HOST', label: 'SMTP host', placeholder: 'smtp.gmail.com' },
-					{ key: 'SMTP_PORT', label: 'SMTP port', type: 'number', placeholder: '587', min: 1, max: 65535 },
+					{ key: 'SMTP_HOST', label: 'SMTP host', placeholder: 'smtp.gmail.com', superuserOnly: true },
+					{ key: 'SMTP_PORT', label: 'SMTP port', type: 'number', placeholder: '587', min: 1, max: 65535, superuserOnly: true },
 					{
 						key: 'SMTP_SECURE',
 						label: 'Kiểu kết nối',
 						type: 'select',
+						superuserOnly: true,
 						options: [
 							['', 'STARTTLS (thường port 587)'],
 							['ssl', 'SSL/TLS (thường port 465)'],
 						],
 					},
-					{ key: 'SMTP_USER', label: 'Tài khoản', placeholder: 'no-reply@benhvien.vn' },
-					{ key: 'SMTP_PASS', label: 'Mật khẩu / App password', hint: 'Được che sau khi lưu. Để nguyên nếu không đổi. Đổi SMTP host thì mật khẩu bị xóa — nhập lại.', type: 'password' },
+					{ key: 'SMTP_USER', label: 'Tài khoản', placeholder: 'no-reply@benhvien.vn', superuserOnly: true },
+					{ key: 'SMTP_PASS', label: 'Mật khẩu / App password', hint: 'Được che sau khi lưu. Để nguyên nếu không đổi. Đổi máy chủ, cổng hoặc kiểu kết nối SMTP thì mật khẩu bị xóa — nhập lại.', type: 'password' },
 					{ key: 'SMTP_FROM_NAME', label: 'Tên người gửi', placeholder: 'Hệ thống Quản lý NCKH – Đào tạo – CME' },
 					{
 						key: 'PUBLIC_BASE_URL',
 						label: 'URL gốc hệ thống',
-						hint: 'Dùng tạo link tra cứu trong email.',
+						hint: 'Địa chỉ hệ thống nhìn từ bên ngoài — dùng hiện địa chỉ webhook để khai với ngân hàng (đối soát học phí). Để trống thì lấy địa chỉ đang mở trang. Link trong email lấy theo APP_URL của máy chủ, không theo ô này.',
 						placeholder: 'https://rms.benhvien.vn',
 					},
 				],

@@ -201,16 +201,27 @@ const grantAccounts = async (traineeIds, actorId) => {
 
 // Tài khoản học viên quản lý tại đây (không qua trang Quản lý người dùng).
 // Trả user_id của tài khoản học viên, 404 nếu học viên chưa được cấp tài khoản.
+//
+// Tài khoản liên kết PHẢI mang vai trò học viên: quyền ở đây (trainees:*) hẹp hơn
+// users:update và không qua privilegeGuard. Hiện chỉ grantAccounts / gộp / hoàn tác
+// gộp ghi trainees.user_id, nhưng dòng sửa tay hoặc lỗi gộp trỏ sang tài khoản nhân
+// viên / quản trị thì "đặt lại mật khẩu học viên" thành đặt lại mật khẩu tài khoản đó
+// (và lấy được mật khẩu tạm) ⇒ từ chối, không dựa vào việc ghi cột luôn đúng.
+const NOT_TRAINEE_ACCOUNT =
+	'Tài khoản liên kết với hồ sơ này không phải tài khoản học viên — quản lý tại trang Quản lý người dùng';
+
 const accountOf = async (traineeId) => {
 	const pool = await getPool();
 	const row = (
 		await pool.request().input('id', sql.VarChar(20), traineeId).query(`
-      SELECT t.user_id, t.is_active AS trainee_active, t.hidden_at FROM trainees t
+      SELECT t.user_id, t.is_active AS trainee_active, t.hidden_at, r.code AS role_code FROM trainees t
       JOIN users u ON u.id = t.user_id
+      LEFT JOIN roles r ON r.id = u.role_id
       WHERE t.id = @id
     `)
 	).recordset[0];
 	if (!row) throw httpError(404, 'Học viên chưa được cấp tài khoản');
+	if (row.role_code !== ROLE.TRAINEE) throw httpError(409, NOT_TRAINEE_ACCOUNT);
 	return row;
 };
 
@@ -231,7 +242,13 @@ const lockAccountOf = async (traineeId, actorId) => {
 			await tx
 				.request()
 				.input('id', sql.VarChar(20), traineeId)
-				.query('SELECT user_id FROM trainees WHERE id = @id')
+				// Chỉ khóa tài khoản vai trò học viên (xem accountOf) — liên kết lệch sang
+				// tài khoản nhân viên thì không khóa nhầm người đó khi xóa hồ sơ học viên.
+				.input('role', sql.VarChar(50), ROLE.TRAINEE).query(`
+          SELECT t.user_id FROM trainees t
+          JOIN users u ON u.id = t.user_id
+          JOIN roles r ON r.id = u.role_id AND r.code = @role
+          WHERE t.id = @id`)
 		).recordset[0]?.user_id;
 		if (uid) {
 			await tx

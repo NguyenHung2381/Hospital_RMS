@@ -266,7 +266,10 @@ test('registrationFileService.summarize: check.signature theo công tắc', () =
 	];
 	const on = fileSvc.summarize('external', rows).find((x) => x.kind === 'decision');
 	assert.equal(on?.check?.signature?.verdict, 'ok');
-	assert.equal(on?.check?.signature?.message, 'Có dấu đỏ và chữ ký tay.');
+	assert.equal(
+		on?.check?.signature?.message,
+		'Thấy hình giống dấu đỏ và chữ ký tay (dò ảnh tự động, chỉ là gợi ý — không chứng minh dấu / chữ ký là thật).',
+	);
 	const off = fileSvc
 		.summarize('external', rows, { withSignature: false })
 		.find((x) => x.kind === 'decision');
@@ -305,7 +308,10 @@ test('withTraineeDocumentChecks: gắn check cho từng file hồ sơ học viê
 		const [a, b, c] = out.documents;
 		assert.equal(a.check?.level, 'info');
 		assert.equal(a.check?.verdict, null);
-		assert.equal(a.check?.signature?.message, 'Dấu đỏ ở trang 3; chữ ký tay ở trang 3.');
+		assert.equal(
+			a.check?.signature?.message,
+			'Hình giống dấu đỏ ở trang 3; hình giống chữ ký tay ở trang 3 (dò ảnh tự động, chỉ là gợi ý — không chứng minh dấu / chữ ký là thật).',
+		);
 		assert.deepEqual(a.check?.signature?.marks.pages, [
 			{ page: 1, seal: false, hand_signature: false },
 			{ page: 3, seal: true, hand_signature: true },

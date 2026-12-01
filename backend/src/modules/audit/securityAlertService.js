@@ -59,6 +59,12 @@ const BURST = {
 	},
 };
 
+// Sự kiện BURST đã cảnh báo (ở tiến trình này hoặc instance khác — consumeOnce trả false) ⇒
+// trong THROTTLE_SEC không đếm lại cửa sổ nữa (rà bảo mật NV03): trước đây mỗi sự kiện chạy
+// COUNT(*) trên security_events rồi mới thấy đang bị chặn spam ⇒ dội sự kiện (vd /iclock từ
+// nhiều IP) thành K lần đếm, mỗi lần quét K dòng.
+const burstQuietUntil = new Map(); // eventType → hết hạn (ms)
+
 const escapeHtml = (s) =>
 	String(s ?? '').replace(
 		/[&<>"']/g,
@@ -126,6 +132,7 @@ const notify = async (event) => {
 
 		if (!title && BURST[eventType]) {
 			const rule = BURST[eventType];
+			if ((burstQuietUntil.get(eventType) ?? 0) > Date.now()) return;
 			const n = await countRecent(eventType, rule.windowMin);
 			if (n < rule.threshold) return;
 			title = rule.title;
@@ -133,7 +140,9 @@ const notify = async (event) => {
 			extra = [['Số lần trong ' + rule.windowMin + ' phút', n]];
 		}
 		if (!title) return;
-		if (!(await consumeOnce('security-alert', throttleKey, THROTTLE_SEC))) return;
+		const first = await consumeOnce('security-alert', throttleKey, THROTTLE_SEC);
+		if (BURST[eventType]) burstQuietUntil.set(eventType, Date.now() + THROTTLE_SEC * 1000);
+		if (!first) return;
 
 		const to = await recipients();
 		if (!to.length) {

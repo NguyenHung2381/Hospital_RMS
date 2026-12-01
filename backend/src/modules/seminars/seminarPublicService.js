@@ -106,8 +106,11 @@ const findStaff = async (fullName, staffNumber) => {
 
 // Thông tin hiện lên form để người đăng ký xác nhận — không trả SĐT/email/ngày sinh
 // ra cổng công khai, các trường đó backend tự điền lúc đăng ký.
+// Chỉ dùng khi hội nghị còn nhận đăng ký: link QR của hội nghị đã qua không thành chỗ dò
+// cặp họ tên ↔ mã NV (route còn chặn bằng captcha + giới hạn lượt tra sai / theo mã NV).
 const lookupStaff = async (token, fullName, staffNumber) => {
-	await getPublicSeminar(token);
+	const seminar = await getPublicSeminar(token);
+	if (!seminar.registration_open) throw httpError(409, 'Hội nghị đã kết thúc, không nhận đăng ký.');
 	const u = await findStaff(fullName, staffNumber);
 	return {
 		full_name: u.full_name,
@@ -382,6 +385,25 @@ const withHolder = (t, p) => ({
 	checked_in_at: p.checked_in_at,
 });
 
+// Bài làm qua QR chung (via = 'qr') không ràng buộc kênh vé: QR chung chỉ hỏi họ tên nên có thể
+// do người khác làm thay — CME_ELIGIBLE_SQL cũng không tin nó. Nhìn từ vé, dòng đó coi như chưa
+// bắt đầu / chưa nộp ⇒ người giữ vé vẫn làm được bài của mình; bắt đầu / nộp trên vé ghi đè dòng
+// 'qr' (beginAttempt / finishAttempt, điều kiện x.via = 'qr').
+const ticketView = (t) =>
+	t.via === 'qr'
+		? {
+				...t,
+				test_started_at: null,
+				test_elapsed_sec: null,
+				test_submitted_at: null,
+				test_correct: null,
+				test_total: null,
+				test_score: null,
+				test_max_score: null,
+				via: null,
+			}
+		: t;
+
 // Vé của 1 người + mọi đề kiểm tra của hội nghị kèm bài làm của người đó.
 const loadTicket = async (code) => {
 	const pool = await getPool();
@@ -394,7 +416,7 @@ const loadTicket = async (code) => {
 	const row = r.recordset[0];
 	if (!row) throw httpError(404, 'Mã vé không tồn tại.');
 	row.tests = (await loadParticipantTests(row.id, row.participant_id)).map((t) =>
-		withHolder(t, row),
+		withHolder(ticketView(t), row),
 	);
 	return row;
 };
@@ -557,14 +579,20 @@ const beginAttempt = async (t, { via = 'ticket', requireCheckIn = true } = {}) =
 	if (a.state === 'closed') throw httpError(409, 'Đã hết thời gian nhận bài kiểm tra.');
 	if (t.test_duration_minutes && !t.test_started_at) {
 		const pool = await getPool();
+		// Đã có dòng thì giữ nguyên giờ bắt đầu cũ — trừ khi bắt đầu trên vé mà dòng cũ là của QR
+		// chung (ticketView): vé bắt đầu lại từ đầu, xoá bài làm 'qr' (nếu đã nộp).
 		await pool
 			.request()
 			.input('tid', sql.VarChar(20), t.id)
 			.input('pid', sql.VarChar(24), t.participant_id)
 			.input('via', sql.VarChar(10), via).query(`
-        INSERT INTO seminar_test_submissions (test_id, participant_id, test_started_at, via)
+        INSERT INTO seminar_test_submissions AS x (test_id, participant_id, test_started_at, via)
         VALUES (@tid, @pid, ${nowSql}, @via)
-        ON CONFLICT (test_id, participant_id) DO NOTHING`);
+        ON CONFLICT (test_id, participant_id) DO UPDATE
+        SET test_started_at = EXCLUDED.test_started_at, via = EXCLUDED.via,
+            test_answers = NULL, test_correct = NULL, test_total = NULL, test_score = NULL,
+            test_max_score = NULL, test_submitted_at = NULL
+        WHERE x.via = 'qr' AND EXCLUDED.via = 'ticket'`);
 		broadcast('update', { entity: 'seminar' });
 	}
 };
@@ -585,7 +613,8 @@ const finishAttempt = async (t, answers, { via = 'ticket', requireCheckIn = true
 	const g = gradeTest(a.questions, a.order, answers);
 
 	// Đề không giới hạn giờ chưa có dòng bài làm → INSERT; đã bấm bắt đầu → cập nhật dòng đó.
-	// WHERE test_submitted_at IS NULL: 2 lần bấm nộp song song chỉ ghi 1 lần
+	// WHERE test_submitted_at IS NULL: 2 lần bấm nộp song song chỉ ghi 1 lần. Nộp trên vé được
+	// ghi đè bài đã nộp qua QR chung (ticketView) — lần nộp vé thứ 2 thấy via = 'ticket' ⇒ 409.
 	const pool = await getPool();
 	const u = await pool
 		.request()
@@ -605,7 +634,7 @@ const finishAttempt = async (t, answers, { via = 'ticket', requireCheckIn = true
           test_total = EXCLUDED.test_total, test_score = EXCLUDED.test_score,
           test_max_score = EXCLUDED.test_max_score, test_submitted_at = EXCLUDED.test_submitted_at,
           via = EXCLUDED.via
-      WHERE x.test_submitted_at IS NULL
+      WHERE x.test_submitted_at IS NULL OR (x.via = 'qr' AND EXCLUDED.via = 'ticket')
     `);
 	if (!u.rowsAffected[0]) throw httpError(409, `Bạn đã nộp bài "${t.title}" rồi.`);
 	broadcast('update', { entity: 'seminar' });

@@ -53,7 +53,9 @@
 	color: var(--color-gray-800);
 }
 
+/* Thời điểm ký do người ký tự khai: không phải bằng chứng — phải thấy rõ */
 .claimed {
 	font-size: inherit;
-	color: var(--color-gray-500);
+	font-weight: 600;
+	color: var(--tone-amber-fg);
 }

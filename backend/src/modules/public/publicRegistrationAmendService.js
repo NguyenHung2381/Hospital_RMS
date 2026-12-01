@@ -138,20 +138,28 @@ const getEditable = async (reg) => {
 /**
  * @param {Record<string, any>} reg
  * @param {Record<string, any>} data
- * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null } | null }} opts
+ * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null, jti?: string | null } | null }} opts
  */
+// email_token dùng đúng 1 lần (hardening H050): tiêu thụ jti sau khi đối chiếu email
+// khớp — hàm này chạy SAU khi bản sửa đã qua mọi kiểm tra dữ liệu (amend), ngay trước
+// bước ghi, nên sửa sai dữ liệu rồi gửi lại không làm mất token.
 const verifiedEmailFor = async (reg, data, { otpRequired, emailProof }) => {
 	if (!otpRequired) return reg.verified_email ?? null;
+	let email;
 	if (reg.source === 'internal') {
 		const staffEmail = await loadStaffEmail(reg.staff_user_id);
 		const ok = staffEmail
 			? emailProof?.sid === reg.staff_user_id && emailOtp.tokenMatchesEmail(emailProof, staffEmail)
 			: emailOtp.tokenMatchesEmail(emailProof, data.email);
 		if (!ok) throw httpError(400, EMAIL_NOT_VERIFIED);
-		return staffEmail || clean(data.email);
+		email = staffEmail || clean(data.email);
+	} else {
+		if (!emailOtp.tokenMatchesEmail(emailProof, data.email))
+			throw httpError(400, EMAIL_NOT_VERIFIED);
+		email = clean(data.email);
 	}
-	if (!emailOtp.tokenMatchesEmail(emailProof, data.email)) throw httpError(400, EMAIL_NOT_VERIFIED);
-	return clean(data.email);
+	if (!(await emailOtp.consumeToken(emailProof))) throw httpError(400, emailOtp.ALREADY_USED);
+	return email;
 };
 
 /**
@@ -159,7 +167,7 @@ const verifiedEmailFor = async (reg, data, { otpRequired, emailProof }) => {
  * @param {Record<string, any>} reg dòng courseRegistrationService.getByCode (đã qua yếu tố thứ hai)
  * @param {Record<string, any>} data body đã qua validators.amendment
  * @param {Record<string, unknown> | null} custom req.formCustom (formConfigGuard)
- * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null } | null,
+ * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null, jti?: string | null } | null,
  *   client?: { ip?: string | null, userAgent?: string | null } }} opts
  * @returns {Promise<{ seq: number, consent_hash: string, fields: string[], identity_changed: boolean }>}
  */

@@ -173,7 +173,29 @@ const getSeminar = asyncHandler(async (req, res) => {
 	success(res, s);
 });
 
+// Tra nhân viên khi đăng ký hội nghị: họ tên + mã NV ⇒ khoa / chức danh. Mã NV là nửa "bí
+// mật" của cặp định danh nội viện (dùng lại ở tra vé, QR chung của đề) ⇒ chặn dò như tra vé:
+// captcha + giới hạn lượt tra SAI theo IP ở route, thêm giới hạn theo từng mã NV (đổi IP liên
+// tục vẫn không dò được họ tên của 1 mã) — giống staff-check của đăng ký khóa học.
+const SEMINAR_STAFF_PER_STAFF_MAX = 10;
+
 const lookupSeminarStaff = asyncHandler(async (req, res) => {
+	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))) {
+		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
+	}
+	if (
+		!(await attempts.hit(
+			'seminar-staff-lookup',
+			courseRegistration.staffAttemptKey(req.body.staff_number),
+			SEMINAR_STAFF_PER_STAFF_MAX,
+			60 * 60,
+		))
+	)
+		return error(
+			res,
+			'Mã nhân viên này đã được tra quá nhiều lần. Vui lòng thử lại sau 1 giờ.',
+			429,
+		);
 	success(
 		res,
 		await seminarPublicService.lookupStaff(
@@ -263,7 +285,14 @@ const getSeminarTestQr = asyncHandler(async (req, res) => {
 	success(res, await seminarTestQrService.getQrTest(req.params.token));
 });
 
+// Nội viện (họ tên + mã NV) bắt captcha: không có thì đây là chỗ dò mã NV thay cho staff-lookup.
+// Ngoại viện chỉ nhập họ tên, cả hội trường cùng quét ⇒ không bắt.
 const enterSeminarTestQr = asyncHandler(async (req, res) => {
+	if (
+		req.body.source === 'internal' &&
+		!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))
+	)
+		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
 	success(res, await seminarTestQrService.enter(req.params.token, req.body));
 });
 

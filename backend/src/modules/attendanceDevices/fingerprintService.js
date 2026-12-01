@@ -2,16 +2,23 @@
 // DEVICE_FP_SYNC, mã hóa AES-GCM (utils/secretBox, khóa ngoài DB), không API nào trả ra,
 // xóa khi học viên được dọn khỏi mọi máy (deviceSyncService.reconcile).
 const { getPool, sql } = require('../../config/db');
-const { encrypt, decrypt, keyedHash } = require('../../utils/secretBox');
+const { encrypt, decrypt, isCurrent, keyedHash, BOX_PURPOSE } = require('../../utils/secretBox');
 const logger = require('../../config/logger');
 const { traineeIdFromPin } = require('./iclockProtocol');
 const { getDeviceSettings } = require('./deviceSettings');
 const { desiredTrainees } = require('./desiredTrainees');
+const { isTrainingPurpose } = require('./devicePurpose');
 
 // require muộn — devicePinLinkService require ngược file này
 const pinLinks = () => require('./devicePinLinkService');
 
 const templateHash = (template) => keyedHash(`fp:${template}`);
+
+// Bản mã mẫu vân tay gắn mục đích + số ngón (secretBox AAD — hardening H075): không dùng
+// lại được làm secret TOTP / ký số hay sang ngón khác. KHÔNG gắn trainee_id: gộp hồ sơ
+// học viên (traineeMergeService) và ghép lại mã máy (devicePinRelinkService) chuyển dòng
+// sang học viên khác bằng SQL (UPDATE / INSERT … SELECT template_enc) mà không giải mã.
+const fpBox = (fingerIndex) => ({ purpose: BOX_PURPOSE.FINGERPRINT, id: fingerIndex });
 
 const parseHashes = (s) => {
 	try {
@@ -27,12 +34,17 @@ const parseHashes = (s) => {
  * (attendance_device_users.fp_hashes) để không gửi ngược lại. Trả số mẫu mới/đổi.
  * Mã cũ đã ghép với học viên (devicePinLinkService) ⇒ lưu thành vân tay của học viên đó nhưng
  * KHÔNG ghi là máy nguồn đã có (mã học viên trên máy chưa có ngón này ⇒ đồng bộ chép xuống).
- * @param {{ id: number, fp_algorithm: string|null }} device
+ * @param {{ id: number, fp_algorithm: string|null, purpose?: string }} device
  * @param {{ pin: string, fingerIndex: number, size: number|null, valid: number, template: string, majorVer: string|null }[]} fingers
  */
 const saveFromDevice = async (device, fingers) => {
+	// Máy chỉ dùng cho hội nghị không nhận học viên từ máy chủ (reconcile, devicePinLinkService.
+	// canCopy cùng chốt isTrainingPurpose) ⇒ mẫu vân tay mang mã học viên ở đó là đăng ký tại
+	// chỗ, không được đè mẫu thật của học viên rồi bị đồng bộ xuống mọi máy đào tạo (rà bảo
+	// mật NV01). Vân tay vẫn ở trên máy hội nghị để chấm vào hội nghị.
+	if (!fingers.length || !isTrainingPurpose(device.purpose)) return 0;
 	const settings = await getDeviceSettings();
-	if (!fingers.length || !settings.fpSync) return 0;
+	if (!settings.fpSync) return 0;
 	const pool = await getPool();
 	// Chỉ giữ vân tay của học viên đang cần có trên máy — không lưu của người khác trên máy
 	// (máy gửi lại toàn bộ sau lệnh CHECK: cả nhân viên, học viên cũ)
@@ -54,7 +66,7 @@ const saveFromDevice = async (device, fingers) => {
 				.input('finger', sql.SmallInt, f.fingerIndex)
 				.input('hash', sql.VarChar(64), hash);
 		const r = await req()
-			.input('enc', sql.NVarChar(sql.MAX), encrypt(f.template))
+			.input('enc', sql.NVarChar(sql.MAX), encrypt(f.template, fpBox(f.fingerIndex)))
 			.input('size', sql.Int, f.size)
 			.input('valid', sql.SmallInt, f.valid)
 			.input('algo', sql.VarChar(20), f.majorVer || device.fp_algorithm || null)
@@ -134,12 +146,34 @@ const loadTemplate = async (runner, traineeId, fingerIndex) => {
 			)
 	).recordset[0];
 	if (!row) return null;
+	let template;
 	try {
-		return { template: decrypt(row.template_enc), size: row.size, valid: row.valid };
+		template = decrypt(row.template_enc, fpBox(fingerIndex));
 	} catch {
-		// Mất / đổi khóa mã hóa ⇒ bỏ qua (học viên quét lại vân tay)
+		// Mất / đổi khóa mã hóa, hoặc bản mã không thuộc ngón này ⇒ bỏ qua (học viên quét lại vân tay)
 		return null;
 	}
+	// Bản mã cũ không AAD (v1) ⇒ mã hóa lại (chỉ khi cột chưa bị đổi trong lúc đó). Chạy trên
+	// pool, KHÔNG trên `runner`: nơi gọi có thể đang trong transaction (deviceSyncService) —
+	// câu lỗi ở đó làm hỏng cả transaction dù đã bắt lỗi ở JS.
+	if (!isCurrent(row.template_enc)) {
+		try {
+			const pool = await getPool();
+			await pool
+				.request()
+				.input('trainee_id', sql.VarChar(20), traineeId)
+				.input('finger', sql.SmallInt, fingerIndex)
+				.input('old', sql.NVarChar(sql.MAX), row.template_enc)
+				.input('enc', sql.NVarChar(sql.MAX), encrypt(template, fpBox(fingerIndex)))
+				.query(
+					`UPDATE trainee_fingerprints SET template_enc = @enc
+					 WHERE trainee_id = @trainee_id AND finger_index = @finger AND template_enc = @old`,
+				);
+		} catch (err) {
+			logger.warn(`[attendanceDevices] Không mã hóa lại được mẫu vân tay: ${err.message}`);
+		}
+	}
+	return { template, size: row.size, valid: row.valid };
 };
 
 module.exports = { saveFromDevice, fingerMeta, loadTemplate, templateHash, parseHashes };

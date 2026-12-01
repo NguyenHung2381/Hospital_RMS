@@ -124,41 +124,251 @@ function readField(buf, s, br, at) {
 	};
 }
 
+// ─── Phân loại bản cập nhật nối sau chữ ký ────────────────────────────────────
+// Trình đọc PDF (mupdf, Acrobat...) tìm đối tượng qua bảng xref ở `startxref` cuối file; pdf-lib
+// quét tuần tự cả file và lấy bản xuất hiện sau cùng. Bản cập nhật chỉ được coi là "chỉ thêm /DSS"
+// khi hai cách đọc ra CÙNG một tập đối tượng và tập đó khác bản đã ký đúng ở /DSS (/Extensions)
+// của catalog. Không chắc ⇒ 'other' (fail closed).
+const MAX_XREF_SECTIONS = 32;
+const MAX_XREF_ENTRIES = 100_000;
+const MAX_REF_WALK = 500_000;
+const WS = '[\\0\\t\\n\\f\\r ]';
+const DELIM = '[\\0\\t\\n\\f\\r ()<>\\[\\]{}/%]';
+
+/** Giải mã #xx trong tên PDF (vd /P#61ge ⇒ /Page) — chỉ để dò từ khóa. */
+const decodeNames = (/** @type {string} */ s) =>
+	s.replace(/#([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+
+/** Giá trị `startxref` cuối cùng trong chuỗi (trình đọc PDF dò ngược từ cuối file). */
+const lastStartxref = (/** @type {string} */ s) => {
+	const all = [...s.matchAll(new RegExp(`startxref${WS}+(\\d+)`, 'g'))];
+	return all.length ? Number(all[all.length - 1][1]) : null;
+};
+
+/**
+ * Đọc bảng xref cổ điển bắt đầu ở `at` (từ khóa `xref`). Mỗi mục đúng 20 byte như đặc tả —
+ * khác dạng ⇒ null (trình đọc có thể hiểu khác bộ kiểm này).
+ * @param {string} s cả file ở dạng latin1
+ * @param {number} at
+ * @returns {{ entries: Array<{ num: number, gen: number, off: number, used: boolean }>,
+ *   trailerAt: number } | null}
+ */
+function readXrefTable(s, at) {
+	const head = new RegExp(`${WS}*xref${WS}*?(?:\\r\\n|\\r|\\n)`, 'y');
+	head.lastIndex = at;
+	if (!head.exec(s)) return null;
+	let i = head.lastIndex;
+	const sub = /[\0\t\f ]*(\d+) (\d+)[\0\t\f ]*(?:\r\n|\r|\n)/y;
+	const entry = /(\d{10}) (\d{5}) ([nf])(?: \r| \n|\r\n)/y;
+	const trailer = new RegExp(`${WS}*trailer`, 'y');
+	/** @type {Array<{ num: number, gen: number, off: number, used: boolean }>} */
+	const entries = [];
+	for (;;) {
+		trailer.lastIndex = i;
+		if (trailer.exec(s)) return { entries, trailerAt: trailer.lastIndex };
+		sub.lastIndex = i;
+		const m = sub.exec(s);
+		if (!m) return null;
+		i = sub.lastIndex;
+		const first = Number(m[1]);
+		const count = Number(m[2]);
+		if (count > MAX_XREF_ENTRIES - entries.length) return null;
+		for (let k = 0; k < count; k++) {
+			entry.lastIndex = i;
+			const e = entry.exec(s);
+			if (!e) return null;
+			i = entry.lastIndex;
+			entries.push({ num: first + k, gen: Number(e[2]), off: Number(e[1]), used: e[3] === 'n' });
+		}
+	}
+}
+
+/**
+ * Mọi tham chiếu gián tiếp (chuỗi "N G R") nằm trong các đối tượng cho trước.
+ * @param {Iterable<any>} objects
+ * @returns {Set<string> | null} null = quá nhiều để duyệt
+ */
+function collectRefs(objects) {
+	const { PDFRef, PDFDict, PDFArray, PDFStream } = require('pdf-lib');
+	/** @type {Set<string>} */
+	const refs = new Set();
+	const stack = [...objects];
+	let steps = 0;
+	while (stack.length) {
+		if (++steps > MAX_REF_WALK) return null;
+		const o = stack.pop();
+		if (o instanceof PDFRef) refs.add(String(o));
+		else if (o instanceof PDFStream) stack.push(o.dict);
+		else if (o instanceof PDFDict) for (const [, v] of o.entries()) stack.push(v);
+		else if (o instanceof PDFArray) stack.push(...o.asArray());
+	}
+	return refs;
+}
+
+/**
+ * Kiểm bản cập nhật theo cấu trúc. true = chỉ thêm /DSS (/Extensions) vào catalog cùng các đối
+ * tượng mới mà chỉ chúng trỏ tới; mọi đối tượng của bản đã ký giữ nguyên với CẢ cách đọc theo
+ * xref lẫn cách quét tuần tự.
+ * @param {Buffer} buf
+ * @param {number} signedEnd
+ * @param {string} t phần nối thêm (latin1)
+ * @returns {Promise<boolean>}
+ */
+async function isDssOnlyUpdate(buf, signedEnd, t) {
+	// 1. Chặn nhanh theo chữ (tên đã giải #xx): xref stream / object stream (đối tượng nén chỉ đọc
+	//    được qua xref stream — bộ kiểm này chỉ hỗ trợ bảng xref cổ điển), và "N G obj" giấu trong
+	//    thân stream (đích để trỏ xref vào giữa một đối tượng khác).
+	const named = decodeNames(t);
+	if (!/\/DSS\b/.test(named)) return false;
+	if (/\/Type\s*\/(XRef|ObjStm)\b/.test(named) || /\/XRefStm\b/.test(named)) return false;
+	for (const m of t.matchAll(/\bstream\r?\n([\s\S]*?)endstream/g))
+		if (/(?:^|[^0-9])\d+\s+\d+\s+obj\b/.test(m[1])) return false;
+
+	const {
+		PDFDocument,
+		PDFName,
+		PDFDict,
+		PDFRef,
+		PDFNumber,
+		PDFRawStream,
+		PDFContext,
+		PDFObjectParser,
+	} = require('pdf-lib');
+	const load = (/** @type {Uint8Array} */ b) =>
+		PDFDocument.load(b, {
+			ignoreEncryption: true,
+			updateMetadata: false,
+			throwOnInvalidObject: true,
+		});
+	const before = await load(buf.subarray(0, signedEnd));
+	const after = await load(buf);
+	const parseAt = (/** @type {number} */ pos, context) =>
+		PDFObjectParser.forBytes(buf.subarray(pos), context).parseObject();
+
+	// 2. Chuỗi xref mà trình đọc PDF đi theo: startxref cuối ⇒ bảng xref cổ điển trong phần nối
+	//    thêm ⇒ /Prev ... ⇒ đúng startxref của bản đã ký.
+	const s = buf.toString('latin1');
+	const signedXref = lastStartxref(s.slice(0, signedEnd));
+	let at = lastStartxref(t);
+	if (signedXref === null || at === null) return false;
+	/** @type {Array<{ num: number, gen: number, off: number, used: boolean }>} */
+	const entries = [];
+	/** @type {any} */
+	let lastTrailer = null;
+	const visited = new Set();
+	for (;;) {
+		if (at < signedEnd || visited.has(at) || visited.size >= MAX_XREF_SECTIONS) return false;
+		visited.add(at);
+		const sec = readXrefTable(s, at);
+		if (!sec) return false;
+		const trailer = parseAt(sec.trailerAt, PDFContext.create());
+		if (!(trailer instanceof PDFDict) || trailer.has(PDFName.of('XRefStm'))) return false;
+		lastTrailer ??= trailer;
+		for (const e of sec.entries) entries.push(e);
+		if (entries.length > MAX_XREF_ENTRIES) return false;
+		const prev = trailer.get(PDFName.of('Prev'));
+		if (!(prev instanceof PDFNumber)) return false;
+		if (prev.asNumber() < signedEnd) {
+			if (prev.asNumber() !== signedXref) return false;
+			break;
+		}
+		at = prev.asNumber();
+	}
+
+	// 3. Trailer mà trình đọc dùng và trailer pdf-lib thấy: cùng /Root, /Encrypt với bản đã ký
+	const rootRef = String(before.context.trailerInfo.Root);
+	if (String(lastTrailer.get(PDFName.of('Root'))) !== rootRef) return false;
+	if (String(after.context.trailerInfo.Root) !== rootRef) return false;
+	const enc = (/** @type {any} */ v) => (v === undefined ? '' : String(v));
+	if (enc(lastTrailer.get(PDFName.of('Encrypt'))) !== enc(before.context.trailerInfo.Encrypt))
+		return false;
+	if (enc(after.context.trailerInfo.Encrypt) !== enc(before.context.trailerInfo.Encrypt))
+		return false;
+
+	// 4. Mỗi mục xref trong phần nối thêm trỏ đúng đầu đối tượng cùng số hiệu, và đối tượng đọc ở đó
+	//    trùng với đối tượng pdf-lib thấy cho số hiệu ấy. Không xóa (mục 'f') đối tượng đã ký,
+	//    không đổi số thế hệ, không trỏ ngược vào vùng đã ký.
+	/** @type {Map<number, number>} */
+	const signedGen = new Map();
+	for (const [ref] of before.context.enumerateIndirectObjects())
+		signedGen.set(ref.objectNumber, ref.generationNumber);
+	const header = new RegExp(`${WS}*(\\d+)${WS}+(\\d+)${WS}+obj(?=${DELIM}|$)`, 'y');
+	for (const e of entries) {
+		if (!e.used) {
+			if (e.num !== 0 && signedGen.has(e.num)) return false;
+			continue;
+		}
+		if (e.off < signedEnd || e.off >= buf.length) return false;
+		if (signedGen.has(e.num) && signedGen.get(e.num) !== e.gen) return false;
+		header.lastIndex = e.off;
+		const h = header.exec(s);
+		if (!h || Number(h[1]) !== e.num || Number(h[2]) !== e.gen) return false;
+		const obj = parseAt(header.lastIndex, after.context);
+		const seen = after.context.lookup(PDFRef.of(e.num, e.gen));
+		if (!seen) return false;
+		// /Length phải đúng độ dài thân stream pdf-lib đọc được — lệch thì trình đọc theo /Length
+		// sẽ lấy thêm / bớt byte so với pdf-lib
+		for (const o of [obj, seen]) {
+			if (!(o instanceof PDFRawStream)) continue;
+			const len = o.dict.lookup(PDFName.of('Length'));
+			if (!(len instanceof PDFNumber) || len.asNumber() !== o.contents.length) return false;
+		}
+		if (obj.toString() !== seen.toString()) return false;
+	}
+
+	// 5. Catalog: chỉ khác ở /DSS, /Extensions; phải có /DSS
+	if (!after.catalog.get(PDFName.of('DSS'))) return false;
+	const ALLOWED = new Set(['/DSS', '/Extensions']);
+	const keys = (/** @type {any} */ d) =>
+		d
+			.keys()
+			.map(String)
+			.filter((/** @type {string} */ k) => !ALLOWED.has(k))
+			.sort();
+	const bk = keys(before.catalog);
+	if (bk.join(' ') !== keys(after.catalog).join(' ')) return false;
+	for (const k of bk) {
+		const n = PDFName.of(k.slice(1));
+		if (String(before.catalog.get(n)) !== String(after.catalog.get(n))) return false;
+	}
+
+	// 6. Mọi đối tượng khác của bản đã ký giữ nguyên
+	const beforeObjs = before.context.enumerateIndirectObjects();
+	const known = new Set();
+	for (const [ref, obj] of beforeObjs) {
+		known.add(String(ref));
+		if (String(ref) === rootRef) continue;
+		const now = after.context.lookup(ref);
+		if (!now || now.toString() !== obj.toString()) return false;
+	}
+
+	// 7. Đối tượng mới không được là đích của tham chiếu có sẵn trong bản đã ký (tham chiếu treo
+	//    lúc ký ⇒ thêm sau là đổi nội dung)
+	const signedRefs = collectRefs(beforeObjs.map(([, o]) => o));
+	if (!signedRefs) return false;
+	for (const [ref] of after.context.enumerateIndirectObjects()) {
+		const r = String(ref);
+		if (!known.has(r) && signedRefs.has(r)) return false;
+	}
+	return true;
+}
+
 /**
  * Phân loại phần nối thêm sau vùng đã ký (bản cập nhật tăng dần).
- * 'none' = không có; 'ltv' = trông như chỉ thêm /DSS (dữ liệu kiểm chứng dài hạn, không đổi nội
- * dung); 'other' = có thay đổi khác. Heuristic thận trọng: không chắc thì trả 'other'.
+ * 'none' = không có; 'ltv' = chỉ thêm /DSS (dữ liệu kiểm chứng dài hạn, không đổi nội dung) —
+ * kiểm theo cấu trúc (isDssOnlyUpdate); 'other' = có thay đổi khác hoặc không chắc.
  * @param {Buffer} buf
  * @param {number} signedEnd byte cuối cùng được ký (c + d lớn nhất)
- * @returns {'none' | 'ltv' | 'other'}
+ * @returns {Promise<'none' | 'ltv' | 'other'>}
  */
-function classifyAppendedUpdate(buf, signedEnd) {
+async function classifyAppendedUpdate(buf, signedEnd) {
 	const t = buf.subarray(signedEnd).toString('latin1');
 	if (/^[\s\0]*$/.test(t)) return 'none';
-	if (!/\/DSS\b/.test(t)) return 'other';
-	if (/\/Type\s*\/(ObjStm|Page|Annot|XObject|Font|Action)\b/.test(t)) return 'other';
-	if (/\/Subtype\s*\/(Widget|Image|Form|JavaScript)\b/.test(t)) return 'other';
-	if (/\/(OpenAction|AA|JavaScript|JS|Names)\b/.test(t)) return 'other';
-	const head = buf.subarray(0, signedEnd).toString('latin1');
-	const refOf = (/** @type {string} */ text, key) =>
-		[...text.matchAll(new RegExp(`/${key}\\s+(\\d+\\s+\\d+)\\s+R`, 'g'))].map((m) =>
-			m[1].replace(/\s+/g, ' '),
-		);
-	const oldCatalogs = [...head.matchAll(/\/Type\s*\/Catalog\b/g)].length;
-	for (const m of t.matchAll(/(?:^|[^0-9])(\d+)\s+(\d+)\s+obj\b/g)) {
-		const [, n, g] = m;
-		if (!new RegExp(`(?:^|[^0-9])${n}\\s+${g}\\s+obj\\b`).test(head)) continue; // đối tượng mới
-		// Ghi đè đối tượng cũ: chỉ cho phép Catalog, giữ nguyên /Pages và /AcroForm của bản đã ký
-		const endAt = t.indexOf('endobj', m.index);
-		const body = t.slice(m.index, endAt < 0 ? undefined : endAt);
-		if (!/\/Type\s*\/Catalog\b/.test(body) || !oldCatalogs) return 'other';
-		for (const key of ['Pages', 'AcroForm']) {
-			const now = refOf(body, key);
-			if (now.length && !now.every((r) => refOf(head, key).includes(r))) return 'other';
-		}
-		if (!refOf(body, 'Pages').length) return 'other';
+	try {
+		return (await isDssOnlyUpdate(buf, signedEnd, t)) ? 'ltv' : 'other';
+	} catch {
+		return 'other'; // pdf-lib không đọc được ⇒ không chắc
 	}
-	return 'ltv';
 }
 
 /**

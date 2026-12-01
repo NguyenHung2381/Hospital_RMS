@@ -82,3 +82,14 @@ test('thoát ; , \\ xuống dòng; gập dòng ≤ 75 byte; UID không lộ mã 
 		),
 	);
 });
+
+// H021: CR đứng riêng trong tên người đăng ký không được mở dòng nội dung mới
+test('thoát CR đứng riêng (không chỉ CRLF / LF)', () => {
+	const ics = buildSeminarIcs(
+		{ title: 'Hội nghị\rATTENDEE:mailto:x@evil', start_date: '2026-12-05' },
+		{ ...opts, holder: 'A\rB\r\nC\nD' },
+	);
+	assert.ok(!/\r(?!\n)/.test(ics), 'không còn CR đứng riêng');
+	assert.ok(!lines(ics).some((l) => l.startsWith('ATTENDEE:')));
+	assert.ok(ics.includes('Hội nghị\\nATTENDEE:mailto:x@evil'));
+});

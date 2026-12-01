@@ -22,7 +22,7 @@ import {
 } from '../../types/seminar.type';
 import s from './Detail.module.css';
 import { CmeStatusBadge } from './ParticipantDrawer';
-import { activeTests, cmeEligible, fullName, resultOf, testMax, testPassed, testScore, unitOf } from './detailUtils';
+import { activeTests, cmeEligible, fullName, hasTicket, resultOf, testMax, testPassed, testScore, unitOf } from './detailUtils';
 import type { TabProps } from './types';
 import { SEMINAR_CHECKIN_LABEL } from '@/shared/utils/attendanceMethods';
 
@@ -377,7 +377,7 @@ export function CheckinCell({ p }: { p: SeminarParticipant }) {
 				</Badge>
 			</span>
 		);
-	if (p.ticket_code)
+	if (hasTicket(p))
 		return (
 			<Badge
 				tone='blue'

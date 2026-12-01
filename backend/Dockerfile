@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-FROM node:24-alpine AS base
+# Base image ghim theo digest (rà bảo mật H001): tag có thể bị đẩy sang nội dung khác, digest thì
+# không. Dependabot (ecosystem docker) mở PR nâng cả tag lẫn digest hằng tuần.
+FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS base
 WORKDIR /app
 # Tesseract OCR + gói tiếng Việt (~15MB): tự kiểm tra loại file hồ sơ đăng ký khóa học
 # (src/modules/training/registration/docCheck/). Ở stage chung để cả dev lẫn prod đều có.

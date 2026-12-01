@@ -10,6 +10,8 @@
  * Bản tải gần nhất lưu ở system_settings, khóa nội bộ HOLIDAY_SYNC_KEY (không nằm trong whitelist
  * nên không sửa được qua PUT, không hiện ở GET /system-settings).
  */
+const dns = require('dns');
+const net = require('net');
 const systemSettingService = require('./systemSettingService');
 const { holidayCalendar } = require('../../utils/classDates');
 const { todayKeyVN } = require('../../utils/vnDate');
@@ -19,6 +21,7 @@ const DEFAULT_ICS_URL =
 const HOLIDAY_SYNC_KEY = 'TRAINING_HOLIDAYS_SYNC_DATA';
 const MAX_BYTES = 2 * 1024 * 1024;
 const TIMEOUT_MS = 15000;
+const MAX_REDIRECTS = 3;
 
 const icsUrl = async () =>
 	(await systemSettingService.getValue('TRAINING_HOLIDAYS_ICS_URL'))?.trim() || DEFAULT_ICS_URL;
@@ -62,15 +65,100 @@ const parseIcs = (text) => {
 };
 
 // ── Tải ──
-const fetchIcs = async (url) => {
+// URL lịch do admin cấu hình nên máy chủ sẽ GET tới đó: chặn dùng tính năng này để dò mạng nội bộ
+// (SSRF mù — mã lỗi HTTP hiện lại trên trang cấu hình). Mỗi bước (kể cả sau redirect) phải là
+// https:// và tên miền KHÔNG phân giải ra địa chỉ nội bộ / loopback / link-local. Redirect tự xử lý
+// (redirect:'manual'), tối đa MAX_REDIRECTS lần. Còn lại khe DNS rebinding giữa lúc kiểm và lúc
+// fetch tự phân giải lại — chấp nhận được với một tính năng chỉ admin cấu hình.
+/** @type {Array<[string, number]>} [địa chỉ mạng, số bit tiền tố] */
+const V4_BLOCKED = [
+	['0.0.0.0', 8],
+	['10.0.0.0', 8],
+	['100.64.0.0', 10], // CGNAT
+	['127.0.0.0', 8],
+	['169.254.0.0', 16], // link-local, metadata cloud
+	['172.16.0.0', 12],
+	['192.0.0.0', 24],
+	['192.168.0.0', 16],
+	['198.18.0.0', 15],
+	['224.0.0.0', 4], // multicast
+	['240.0.0.0', 4], // dự trữ + broadcast
+];
+const v4ToInt = (ip) => ip.split('.').reduce((n, x) => n * 256 + Number(x), 0);
+const inV4 = (ip, [base, bits]) =>
+	Math.floor(v4ToInt(ip) / 2 ** (32 - bits)) === Math.floor(v4ToInt(base) / 2 ** (32 - bits));
+/** IPv6 (đã qua net.isIP) → 8 số 16-bit; hỗ trợ '::' và đuôi a.b.c.d. */
+const v6Hextets = (ip) => {
+	let s = ip.toLowerCase().split('%')[0];
+	const tail = s.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+	if (tail) {
+		const [a, b, c, d] = tail.slice(1).map(Number);
+		s = `${s.slice(0, tail.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+	}
+	const [left, right] = s.split('::');
+	const l = left ? left.split(':') : [];
+	const r = right !== undefined && right ? right.split(':') : [];
+	const fill = right === undefined ? [] : Array(8 - l.length - r.length).fill('0');
+	return [...l, ...fill, ...r].map((x) => parseInt(x, 16) || 0);
+};
+/** Địa chỉ IP không được phép là đích tải lịch (nội bộ, loopback, link-local, multicast…). */
+const isBlockedAddress = (ip) => {
+	const v = net.isIP(ip);
+	if (v === 4) return V4_BLOCKED.some((r) => inV4(ip, r));
+	if (v !== 6) return true; // không phải IP ⇒ coi như chặn
+	const h = v6Hextets(ip);
+	const v4 = `${h[6] >> 8}.${h[6] & 255}.${h[7] >> 8}.${h[7] & 255}`;
+	const zero5 = h.slice(0, 5).every((n) => n === 0);
+	if (zero5 && h[5] === 0xffff) return isBlockedAddress(v4); // ::ffff:a.b.c.d (IPv4-mapped)
+	if (zero5 && h[5] === 0) return true; // ::, ::1, ::a.b.c.d (IPv4-compatible, đã bỏ)
+	if (h[0] === 0x64 && h[1] === 0xff9b && h.slice(2, 6).every((n) => n === 0))
+		return isBlockedAddress(v4); // 64:ff9b::/96 NAT64
+	return (
+		(h[0] & 0xfe00) === 0xfc00 || // fc00::/7 unique-local
+		(h[0] & 0xffc0) === 0xfe80 || // fe80::/10 link-local
+		(h[0] & 0xff00) === 0xff00 // multicast
+	);
+};
+
+const checkTarget = async (u, lookup) => {
+	if (u.protocol !== 'https:') throw new Error('Địa chỉ lịch phải là https://');
+	if (u.username || u.password) throw new Error('Địa chỉ lịch không được chứa tài khoản');
+	const host = u.hostname.replace(/^\[|\]$/g, '');
+	let addrs;
+	if (net.isIP(host)) addrs = [host];
+	else {
+		try {
+			addrs = (await lookup(host, { all: true })).map((a) => a.address);
+		} catch {
+			throw new Error('Không phân giải được tên máy chủ lịch');
+		}
+	}
+	if (!addrs.length || addrs.some(isBlockedAddress))
+		throw new Error('Địa chỉ lịch trỏ vào mạng nội bộ — không được phép');
+};
+
+const fetchIcs = async (url, { fetchImpl = fetch, lookup = dns.promises.lookup } = {}) => {
 	let u;
 	try {
 		u = new URL(url);
 	} catch {
 		throw new Error('Địa chỉ lịch không hợp lệ');
 	}
-	if (u.protocol !== 'https:') throw new Error('Địa chỉ lịch phải là https://');
-	const res = await fetch(u, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'follow' });
+	const signal = AbortSignal.timeout(TIMEOUT_MS);
+	let res;
+	for (let hop = 0; ; hop++) {
+		await checkTarget(u, lookup);
+		res = await fetchImpl(u, { signal, redirect: 'manual' });
+		if (![301, 302, 303, 307, 308].includes(res.status)) break;
+		const loc = res.headers.get('location');
+		if (!loc) throw new Error('Máy chủ lịch chuyển hướng không có địa chỉ đích');
+		if (hop >= MAX_REDIRECTS) throw new Error('Máy chủ lịch chuyển hướng quá nhiều lần');
+		try {
+			u = new URL(loc, u);
+		} catch {
+			throw new Error('Máy chủ lịch chuyển hướng tới địa chỉ không hợp lệ');
+		}
+	}
 	if (!res.ok) throw new Error(`Máy chủ lịch trả lỗi ${res.status}`);
 	if (Number(res.headers.get('content-length')) > MAX_BYTES) throw new Error('File lịch quá lớn');
 	const text = await res.text();
@@ -199,4 +287,7 @@ module.exports = {
 	effectiveHolidays,
 	currentSettings,
 	validateSetting,
+	// test
+	_fetchIcs: fetchIcs,
+	_isBlockedAddress: isBlockedAddress,
 };

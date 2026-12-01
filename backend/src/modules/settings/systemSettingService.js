@@ -208,6 +208,42 @@ const validateSetting = (key, value) => {
 };
 const MASK = '••••••';
 
+// CHÍNH SÁCH (rà bảo mật NV05, 2027-02): máy chủ chuyển thư và công tắc email tổng chỉ
+// superuser (system:manage) được ĐỔI. Mã OTP quên mật khẩu (luồng ẩn danh) đi qua máy chủ
+// SMTP này — ai trỏ được SMTP_HOST về máy mình rồi bật MAIL_ENABLED thì đọc được OTP của mọi
+// tài khoản, kể cả superuser ⇒ quyền system_settings:manage (giao được cho vai trò thường)
+// không được mang quyền đó. Giữ nguyên giá trị (lưu lại cả trang, nhập file cấu hình) thì vẫn
+// cho; chỉ chặn khi giá trị khác giá trị đang lưu.
+const SUPERUSER_KEYS = new Set([
+	'SMTP_HOST',
+	'SMTP_PORT',
+	'SMTP_USER',
+	'SMTP_SECURE',
+	'MAIL_ENABLED',
+]);
+const sameValue = (a, b) =>
+	(a === null || a === undefined || a === '' ? null : String(a)) ===
+	(b === null || b === undefined || b === '' ? null : String(b));
+/**
+ * Các khóa chỉ-superuser trong `values` sẽ bị ĐỔI so với DB (đọc thẳng DB, không qua cache 15s).
+ * @param {Record<string, string|null>} values
+ * @returns {Promise<string[]>}
+ */
+const superuserKeysChanged = async (values) => {
+	const keys = Object.keys(values).filter((k) => SUPERUSER_KEYS.has(k));
+	if (!keys.length) return [];
+	const pool = await getPool();
+	const rows = (
+		await pool
+			.request()
+			.query(
+				`SELECT setting_key, value FROM system_settings WHERE setting_key IN (${[...SUPERUSER_KEYS].map((k) => `'${k}'`).join(', ')})`,
+			)
+	).recordset;
+	const current = new Map(rows.map((r) => [r.setting_key, r.value]));
+	return keys.filter((k) => !sameValue(current.get(k), values[k]));
+};
+
 // Không bao giờ trả plaintext secret ra ngoài — chỉ báo "đã đặt" hay chưa.
 const maskRow = (row) => {
 	if (!row) return row;
@@ -252,11 +288,12 @@ const getAll = async () =>
 
 const getById = async (key) => maskRow(await getRaw(key));
 
-// Mật khẩu SMTP gắn với máy chủ của nó: đổi SMTP_HOST sang máy lạ rồi "Gửi thử"
-// không được làm server đăng nhập máy đó bằng mật khẩu thật (mật khẩu bị che trên
-// UI nhưng vẫn lộ theo đường này).
-//   Mật khẩu lưu ở DB: update() xóa khi máy chủ SMTP đang áp dụng đổi.
-//   Mật khẩu ở .env: chỉ dùng khi máy chủ đang áp dụng = SMTP_HOST của .env.
+// Mật khẩu SMTP gắn với ĐIỂM KẾT NỐI của nó (host + port + kiểu mã hoá): đổi SMTP_HOST sang
+// máy lạ rồi "Gửi thử" không được làm server đăng nhập máy đó bằng mật khẩu thật (mật khẩu bị
+// che trên UI nhưng vẫn lộ theo đường này); đổi port / SMTP_SECURE sang cổng không mã hoá cũng
+// không được tiếp tục gửi mật khẩu cũ qua kết nối mới (H029).
+//   Mật khẩu lưu ở DB: update() xóa khi host, port hoặc secure đang áp dụng đổi.
+//   Mật khẩu ở .env: chỉ dùng khi host, port, secure đang áp dụng = giá trị trong .env.
 // Cấu hình SMTP lấy từ MỘT snapshot cache duy nhất (một lần loadRows — Map không bị sửa
 // tại chỗ, chỉ bị thay nguyên khối) → host/port/user/mật khẩu luôn thuộc cùng một trạng
 // thái. Đọc host và mật khẩu bằng các lần getValue riêng thì có thể ghép host mới với
@@ -268,12 +305,18 @@ const smtpConfig = async () => {
 		return v !== null && v !== undefined && v !== '' ? v : process.env[key];
 	};
 	const host = val('SMTP_HOST');
+	const port = val('SMTP_PORT');
+	const secure = val('SMTP_SECURE');
 	const dbPass = rows.get('SMTP_PASS')?.value;
-	const pass = dbPass || (host === process.env.SMTP_HOST ? process.env.SMTP_PASS : undefined);
+	const envEndpoint =
+		host === process.env.SMTP_HOST &&
+		port === process.env.SMTP_PORT &&
+		secure === process.env.SMTP_SECURE;
+	const pass = dbPass || (envEndpoint ? process.env.SMTP_PASS : undefined);
 	return {
 		host,
-		port: val('SMTP_PORT'),
-		secure: val('SMTP_SECURE'),
+		port,
+		secure,
 		user: val('SMTP_USER'),
 		pass,
 	};
@@ -293,11 +336,12 @@ const UPSERT_SETTING_SQL = upsert({
 	update: { value: '@value', updated_at: nowSql, updated_by: '@actor_id' },
 });
 
-// Đổi SMTP_HOST: ghi host và xóa mật khẩu DB trong CÙNG transaction (hostBefore đọc từ DB
-// dưới khóa, không đọc cache có thể cũ) → không reader nào, ở worker nào, thấy host mới đi
-// kèm mật khẩu của host cũ; ghi mật khẩu xóa lỗi thì host cũng rollback.
-const effectiveHost = (v) =>
-	v !== null && v !== undefined && v !== '' ? v : process.env.SMTP_HOST;
+// Đổi SMTP_HOST / SMTP_PORT / SMTP_SECURE: ghi khóa và xóa mật khẩu DB trong CÙNG transaction
+// (giá trị trước đọc từ DB dưới khóa, không đọc cache có thể cũ) → không reader nào, ở worker
+// nào, thấy điểm kết nối mới đi kèm mật khẩu của điểm cũ; xóa mật khẩu lỗi thì khóa cũng rollback.
+const SMTP_ENDPOINT_KEYS = new Set(['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE']);
+const effectiveEnv = (key, v) =>
+	v !== null && v !== undefined && v !== '' ? String(v) : process.env[key];
 const writeSetting = (runner, key, value, actorId) =>
 	runner
 		.request()
@@ -305,17 +349,22 @@ const writeSetting = (runner, key, value, actorId) =>
 		.input('value', sql.NVarChar(sql.MAX), value === '' ? null : value)
 		.input('actor_id', sql.VarChar(20), actorId)
 		.query(UPSERT_SETTING_SQL);
-// Ghi SMTP_HOST trong tx đang mở; trả true nếu máy chủ đang áp dụng đổi (mật khẩu DB đã bị xóa)
-const writeSmtpHost = async (tx, value, actorId) => {
-	// Tuần tự hóa các lần đổi host đồng thời để hostBefore luôn đúng
+// Ghi một khóa điểm kết nối SMTP trong tx đang mở; trả true nếu giá trị đang áp dụng đổi
+// (mật khẩu DB đã bị xóa)
+const writeSmtpEndpoint = async (tx, key, value, actorId) => {
+	if (!SMTP_ENDPOINT_KEYS.has(key)) throw new Error(`writeSmtpEndpoint: khóa không hợp lệ ${key}`);
+	// Tuần tự hóa các lần đổi đồng thời để giá trị "trước" luôn đúng
 	if (!(await lockResource(tx, 'system_settings:SMTP_HOST')))
 		throw httpError(409, 'Đang có thay đổi máy chủ SMTP khác, vui lòng thử lại');
 	const before = (
-		await tx.request().query(`SELECT value FROM system_settings WHERE setting_key = 'SMTP_HOST'`)
+		await tx
+			.request()
+			// key luôn thuộc SMTP_ENDPOINT_KEYS (hằng cố định) ⇒ nhúng literal an toàn
+			.query(`SELECT value FROM system_settings WHERE setting_key = '${key}'`)
 	).recordset[0]?.value;
 	const next = value === '' ? null : value;
-	await writeSetting(tx, 'SMTP_HOST', next, actorId);
-	if (effectiveHost(before) === effectiveHost(next)) return false;
+	await writeSetting(tx, key, next, actorId);
+	if (effectiveEnv(key, before) === effectiveEnv(key, next)) return false;
 	await tx
 		.request()
 		.input('actor_id', sql.VarChar(20), actorId)
@@ -324,14 +373,14 @@ const writeSmtpHost = async (tx, value, actorId) => {
 		);
 	return true;
 };
-const updateSmtpHost = (value, actorId) =>
-	withTransaction((tx) => writeSmtpHost(tx, value, actorId));
+const updateSmtpEndpoint = (key, value, actorId) =>
+	withTransaction((tx) => writeSmtpEndpoint(tx, key, value, actorId));
 
 const update = async (key, value, actorId) => {
 	// UI gửi lại MASK khi admin không đổi secret → giữ nguyên giá trị cũ.
 	if (SECRET_KEYS.has(key) && value === MASK) return getById(key);
-	if (key === 'SMTP_HOST') {
-		await updateSmtpHost(value, actorId);
+	if (SMTP_ENDPOINT_KEYS.has(key)) {
+		await updateSmtpEndpoint(key, value, actorId);
 	} else {
 		await writeSetting(await getPool(), key, value, actorId);
 	}
@@ -352,18 +401,19 @@ const setInternal = async (key, value) => {
 // Lưu nhiều cấu hình một lần (trang Cấu hình hệ thống bấm "Lưu"): tất cả hoặc không gì cả —
 // không còn cảnh lưu được nửa chừng rồi lỗi ở khóa thứ 5. Giá trị đã được kiểm (settingRules)
 // trước khi gọi. Secret gửi lại MASK = không đổi, bỏ qua.
-//   SMTP_HOST ghi TRƯỚC SMTP_PASS: đổi máy chủ kèm nhập mật khẩu mới trong cùng lần lưu thì
-//   mật khẩu cũ bị xóa rồi mật khẩu mới được ghi — không mất mật khẩu vừa nhập.
+//   SMTP_HOST/PORT/SECURE ghi TRƯỚC SMTP_PASS: đổi điểm kết nối kèm nhập mật khẩu mới trong cùng
+//   lần lưu thì mật khẩu cũ bị xóa rồi mật khẩu mới được ghi — không mất mật khẩu vừa nhập.
 // Trả số khóa đã ghi.
 const updateMany = async (values, actorId) => {
 	const entries = Object.entries(values).filter(
 		([key, v]) => !(SECRET_KEYS.has(key) && v === MASK),
 	);
 	if (!entries.length) return 0;
-	entries.sort(([a], [b]) => (a === 'SMTP_HOST' ? -1 : b === 'SMTP_HOST' ? 1 : 0));
+	const rank = (k) => (SMTP_ENDPOINT_KEYS.has(k) ? 0 : 1);
+	entries.sort(([a], [b]) => rank(a) - rank(b));
 	await withTransaction(async (tx) => {
 		for (const [key, value] of entries) {
-			if (key === 'SMTP_HOST') await writeSmtpHost(tx, value, actorId);
+			if (SMTP_ENDPOINT_KEYS.has(key)) await writeSmtpEndpoint(tx, key, value, actorId);
 			else await writeSetting(tx, key, value, actorId);
 		}
 	});
@@ -383,4 +433,6 @@ module.exports = {
 	setInternal,
 	isKey,
 	validateSetting,
+	SUPERUSER_KEYS,
+	superuserKeysChanged,
 };

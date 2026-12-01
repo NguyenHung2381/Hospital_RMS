@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { FORCE_PASSWORD_PATH, TWO_FACTOR_SETUP_PATH } from '../../../app/router/authHelpers';
+import { invalidateApiCache } from '../../../shared/api/axios';
 import { ServiceUnavailableError, userMessage } from '../../../shared/api/http';
 import { useFocusTrap } from '../../../shared/hooks/useFocusTrap';
 import { canAccessAdminPanel } from '../../../shared/utils/permissions';
@@ -28,6 +30,21 @@ import {
 	UserSvg,
 	WarnSvg,
 } from '@/assets/icons';
+
+/**
+ * `from` (trang định vào trước khi bị đẩy về /login) chỉ được là đường dẫn NỘI BỘ: bắt đầu bằng
+ * đúng một '/', không phải '//' hay '/\' (trình duyệt hiểu là URL khác origin), không chứa '\'
+ * hay ký tự điều khiển (tab / xuống dòng bị trình duyệt bỏ đi ⇒ '/\t/evil' thành '//evil').
+ * Không trông vào react-router tự chặn — hạ phiên bản router cũng không mở lại open redirect.
+ */
+const internalPath = (p: string | null): string | null => {
+	if (!p || !p.startsWith('/') || p[1] === '/' || p[1] === '\\') return null;
+	for (const ch of p) {
+		const c = ch.charCodeAt(0);
+		if (ch === '\\' || c < 0x20 || c === 0x7f) return null;
+	}
+	return p;
+};
 
 // === ICONS ===
 const Icon = {
@@ -112,6 +129,7 @@ function ServiceNotice({ formId, busy }: { formId: string; busy: boolean }) {
 // === COMPONENT ===
 export default function Login() {
 	const navigate = useNavigate();
+	const queryClient = useQueryClient();
 	const [searchParams] = useSearchParams();
 	const [form, setForm] = useState<LoginForm>({
 		username: '',
@@ -200,6 +218,10 @@ export default function Login() {
 	// Dùng chung cho cả 2 đường: đăng nhập thường (không 2FA) và sau khi xác
 	// minh mã OTP thành công (bước 2 của tài khoản đã bật 2FA).
 	const completeLogin = async (data: LoginResponse) => {
+		// Bỏ mọi dữ liệu đã cache của tài khoản trước (cache GET của apiClient và
+		// cache TanStack Query) — đổi tài khoản trong cùng tab không tải lại trang.
+		invalidateApiCache();
+		queryClient.clear();
 		saveAuth(data, form.remember);
 		// Mật khẩu tạm do quản trị / khoa cấp: đổi trước, mọi API khác đang bị chặn
 		if (data.user.must_change_password) {
@@ -211,7 +233,7 @@ export default function Login() {
 			navigate(TWO_FACTOR_SETUP_PATH, { replace: true });
 			return;
 		}
-		const from = searchParams.get('from');
+		const from = internalPath(searchParams.get('from'));
 		const dest = from || (canAccessAdminPanel(data.user) ? '/admin' : '/user');
 
 		// Chỉ hỏi khi vào thẳng cổng người dùng (không phải deep-link cụ thể)

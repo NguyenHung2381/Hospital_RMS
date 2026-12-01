@@ -36,6 +36,7 @@ async function makeCert({
 	notBefore = new Date(Date.now() - 365 * day),
 	notAfter = new Date(Date.now() + 365 * day),
 	eku = null,
+	keyUsage = null,
 }) {
 	const keys = await crypto.subtle.generateKey(
 		{
@@ -68,6 +69,24 @@ async function makeCert({
 				extnValue: bc.toSchema().toBER(false),
 				parsedValue: bc,
 			}),
+		);
+	}
+	if (keyUsage) {
+		// keyUsage: danh sách tên bit (RFC 5280 §4.2.1.3), vd ['digitalSignature', 'nonRepudiation']
+		const BIT = {
+			digitalSignature: 0,
+			nonRepudiation: 1,
+			keyEncipherment: 2,
+			dataEncipherment: 3,
+			keyAgreement: 4,
+			keyCertSign: 5,
+			cRLSign: 6,
+		};
+		let byte = 0;
+		for (const k of keyUsage) byte |= 0x80 >> BIT[k];
+		const bs = new asn1js.BitString({ valueHex: new Uint8Array([byte]).buffer, unusedBits: 0 });
+		cert.extensions.push(
+			new pkijs.Extension({ extnID: '2.5.29.15', critical: true, extnValue: bs.toBER(false) }),
 		);
 	}
 	if (eku) {
@@ -332,8 +351,23 @@ const appendUpdate = (/** @type {Buffer} */ pdf, /** @type {string} */ body) => 
 	return Buffer.concat([pdf, Buffer.from(tail, 'latin1')]);
 };
 
+/**
+ * Bản cập nhật tăng dần thêm một ô chữ ký mới (placeholder) — ký tiếp bằng signPdf. `body` = các
+ * đối tượng khác nối kèm (vd ghi đè nội dung trang).
+ */
+const appendSignatureField = (/** @type {Buffer} */ pdf, body = '', objNo = 190) =>
+	appendUpdate(
+		pdf,
+		`${body}${objNo} 0 obj
+<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached ` +
+			`${BR_PLACEHOLDER} /Contents <${'0'.repeat(SIG_PLACEHOLDER_BYTES * 2)}> >>
+endobj
+`,
+	);
+
 module.exports = {
 	makeCert,
+	appendSignatureField,
 	makeUnsignedPdf,
 	signPdf,
 	timestampPdf,

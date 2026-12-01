@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
 const { getPool, sql, nowSql, dateAdd } = require('../../config/db');
+const redis = require('../../config/redis');
 const securityEvents = require('../audit/securityEventService');
 const logger = require('../../config/logger');
 
@@ -36,8 +37,47 @@ const deviceKey = () => {
 const passwordStamp = (user) =>
 	user.password_changed_at ? new Date(user.password_changed_at).getTime() : 0;
 
-const failedCounts = new Map(); // did → số lần sai liên tiếp (bộ nhớ)
-const revokedCache = new Set(); // did đã thu hồi (cache của security_events)
+// Bộ đếm sai của thiết bị quen nằm trên Redis (dùng chung mọi worker / instance):
+// trước đây mỗi worker đếm riêng trong bộ nhớ nên với N worker thiết bị được sai
+// tới N × ngưỡng trước khi bị thu hồi. Redis lỗi thì đếm trong bộ nhớ tiến trình
+// (như utils/loginShield.js) — không bao giờ bỏ đếm vì mất Redis.
+// Hết hạn sau FAILURE_TTL_SEC kể từ lần sai gần nhất; đăng nhập đúng thì xóa.
+const FAILURE_TTL_SEC = 30 * 24 * 60 * 60;
+const failureKey = (did) => `td:fail:${did}`;
+
+// Bộ nhớ dự phòng: Map giữ thứ tự chèn ⇒ chạm lại thì đưa xuống cuối, đầy thì bỏ
+// mục ít được chạm nhất. Trước đây đầy là clear() toàn bộ — mọi bộ đếm đang dở
+// (kể cả thiết bị sắp chạm ngưỡng) về 0 cùng lúc.
+const lruSet = (map, key, value) => {
+	map.delete(key);
+	map.set(key, value);
+	while (map.size > MAX_TRACKED_DEVICES) map.delete(map.keys().next().value);
+};
+
+const failedCounts = new Map(); // did → số lần sai liên tiếp (dự phòng khi Redis lỗi)
+const revokedCache = new Map(); // did → true: đã thu hồi (cache của security_events)
+
+const incrFailure = async (did) => {
+	try {
+		const key = failureKey(did);
+		const [[err, n]] = await redis.multi().incr(key).expire(key, FAILURE_TTL_SEC).exec();
+		if (err) throw err;
+		return Number(n);
+	} catch {
+		const n = (failedCounts.get(did) || 0) + 1;
+		lruSet(failedCounts, did, n);
+		return n;
+	}
+};
+
+const clearFailures = (did) => {
+	failedCounts.delete(did);
+	Promise.resolve()
+		.then(() => redis.del(failureKey(did)))
+		.catch(() => {
+			/* Redis lỗi: đã xóa bản dự phòng ở trên */
+		});
+};
 
 const isRevoked = async (did) => {
 	if (revokedCache.has(did)) return true;
@@ -51,8 +91,7 @@ const isRevoked = async (did) => {
 				AND target_id = @did AND created_at > ${dateAdd('DAY', '-@days', nowSql)})
 		`);
 	if (!result.recordset.length) return false;
-	if (revokedCache.size >= MAX_TRACKED_DEVICES) revokedCache.clear();
-	revokedCache.add(did);
+	lruSet(revokedCache, did, true);
 	return true;
 };
 
@@ -86,7 +125,7 @@ const verifyDeviceToken = async (token, user) => {
 // Cấp (hoặc gia hạn, giữ nguyên did) device token sau khi đăng nhập thành công.
 const issueDeviceToken = (user, device = null) => {
 	const did = device?.did || uuidv4();
-	failedCounts.delete(did);
+	if (device?.did) clearFailures(did);
 	return jwt.sign(
 		{ sub: String(user.id), did, pcs: passwordStamp(user), purpose: DEVICE_TOKEN_PURPOSE },
 		deviceKey(),
@@ -97,15 +136,11 @@ const issueDeviceToken = (user, device = null) => {
 // Sai mật khẩu / mã 2FA trên thiết bị quen: tăng bộ đếm của riêng thiết bị,
 // đủ ngưỡng thì thu hồi (không khóa tài khoản).
 const recordDeviceFailure = async (device, user, ip, reason) => {
-	const count = (failedCounts.get(device.did) || 0) + 1;
-	if (count < MAX_DEVICE_FAILED_ATTEMPTS) {
-		if (!failedCounts.has(device.did) && failedCounts.size >= MAX_TRACKED_DEVICES)
-			failedCounts.clear();
-		failedCounts.set(device.did, count);
-		return;
-	}
-	failedCounts.delete(device.did);
-	revokedCache.add(device.did);
+	const count = await incrFailure(device.did);
+	if (count < MAX_DEVICE_FAILED_ATTEMPTS) return;
+	lruSet(revokedCache, device.did, true);
+	// Nhiều request sai cùng lúc vượt ngưỡng: chỉ lượt chạm đúng ngưỡng ghi sự kiện
+	if (count > MAX_DEVICE_FAILED_ATTEMPTS) return;
 	await securityEvents.log({
 		eventType: 'device_untrusted',
 		actorId: user.id,
@@ -118,6 +153,7 @@ const recordDeviceFailure = async (device, user, ip, reason) => {
 
 module.exports = {
 	MAX_DEVICE_FAILED_ATTEMPTS,
+	MAX_TRACKED_DEVICES,
 	verifyDeviceToken,
 	issueDeviceToken,
 	recordDeviceFailure,

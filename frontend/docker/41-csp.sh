@@ -18,7 +18,17 @@ mkdir -p "$(dirname "$OUT")"
 case "${CSP_REPORT_ONLY:-false}" in
 	true | 1 | yes)
 		header=Content-Security-Policy-Report-Only
-		echo "41-csp: CẢNH BÁO — CSP_REPORT_ONLY=true, CSP chỉ báo cáo, KHÔNG chặn." >&2
+		# Image này chỉ dùng cho production (target prod) ⇒ report-only ở đây là production đang
+		# tắt lớp chặn XSS thứ hai (javascript: URL, handler inline, script lạ) — chỉ còn React +
+		# DOMPurify. Cảnh báo to, ghi rõ cách tắt; rà bảo mật H112.
+		{
+			echo "41-csp: ================================================================"
+			echo "41-csp: CẢNH BÁO BẢO MẬT — CSP_REPORT_ONLY=${CSP_REPORT_ONLY} ở PRODUCTION:"
+			echo "41-csp:   Content-Security-Policy chỉ BÁO CÁO, KHÔNG CHẶN script / frame / kết nối lạ."
+			echo "41-csp:   Chỉ để gỡ tạm khi CSP chặn nhầm. Xong thì xoá CSP_REPORT_ONLY khỏi .env cạnh"
+			echo "41-csp:   docker-compose.prod.yml rồi: docker compose -f docker-compose.prod.yml up -d frontend"
+			echo "41-csp: ================================================================"
+		} >&2
 		;;
 	false | 0 | no | '')
 		header=Content-Security-Policy

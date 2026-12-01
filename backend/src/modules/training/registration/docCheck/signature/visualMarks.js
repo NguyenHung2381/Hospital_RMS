@@ -4,6 +4,9 @@
 //
 // Nguyên tắc như cả docCheck: chỉ CẢNH BÁO cho người duyệt, không tự từ chối; không trả chữ
 // OCR. Thiếu bằng chứng (ảnh đen trắng, không có OCR...) ⇒ 'unclear', KHÔNG kết luận thiếu.
+// "Có" ở đây chỉ là GỢI Ý: dò theo điểm ảnh trên trang do người nộp dựng — vẽ một vòng tròn đỏ
+// cũng qua được. Không bao giờ trình bày kết quả này như bằng chứng dấu / chữ ký là thật
+// (câu chữ cho người duyệt ở signatureRules.presentSignature).
 //
 // Thuật toán (bộ nhớ O(số điểm ảnh), 1 lượt quét toàn ảnh + vài lượt trong vùng nhỏ):
 //   1. Phân loại từng điểm ảnh: đỏ (mực dấu) / xanh (mực bút bi) / tối (mực bất kỳ) + đếm điểm

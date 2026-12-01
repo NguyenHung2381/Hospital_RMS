@@ -216,9 +216,12 @@ router.delete(
 	ctrl.deleteMember,
 );
 
+// Cấp tài khoản = tạo / mở lại tài khoản người khác và trả mật khẩu tạm ⇒ đòi thêm
+// users:create (cả hai guard đều phải qua); controller chặn tiếp phạm vi 'own'.
 router.post(
 	'/:id/members/grant-accounts',
 	authorizePermission(['topics', 'update']),
+	authorizePermission(['users', 'create']),
 	ctrl.grantAccounts,
 );
 

@@ -12,11 +12,12 @@ const { dateKey, vnDateTime } = require('./seminarSchedule');
 
 const HOUR_MS = 3600 * 1000;
 
-// TEXT trong iCalendar: thoát \ ; , và xuống dòng
+// TEXT trong iCalendar: thoát \ ; , và xuống dòng — cả CR đứng riêng: trình đọc coi CR là
+// xuống dòng thì tên có CR mở được dòng nội dung mới trong ICS (H021)
 const text = (s) =>
 	String(s ?? '')
 		.replace(/\\/g, '\\\\')
-		.replace(/\r?\n/g, '\\n')
+		.replace(/\r\n|\r|\n/g, '\\n')
 		.replace(/[;,]/g, (c) => `\\${c}`);
 
 // Gập dòng dài quá 75 byte UTF-8; dòng nối bắt đầu bằng 1 dấu cách (tính vào 75 byte)

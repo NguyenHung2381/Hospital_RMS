@@ -136,6 +136,10 @@ const deleteMember = asyncHandler(async (req, res) => {
 });
 
 const grantAccounts = asyncHandler(async (req, res) => {
+	// Cấp tài khoản trả mật khẩu tạm của thành viên cho người gọi ⇒ chỉ quản trị / quản lý
+	// NCKH (route đã đòi users:create; phạm vi 'own' của chủ nhiệm đề tài bị chặn ở đây)
+	if (!topicPolicy.canGrantAccounts(req.user))
+		throw httpError(403, 'Chỉ quản trị / quản lý NCKH được cấp tài khoản thành viên.');
 	// Đề tài nhập bổ sung: hạn tài khoản theo ngày kết thúc đợt cũ (đã qua) — không cấp
 	const topic = await topicService.getById(req.params.id);
 	if (topic?.is_legacy)
@@ -164,12 +168,11 @@ const approve = asyncHandler(async (req, res) => {
 	// được phân công trước, khỏi ký phiếu cho quyết định sẽ bị từ chối.
 	let signed = null;
 	if (signingService.wantsSign(req.body.sign)) {
-		if (useWorkflow) {
+		if (useWorkflow)
 			await workflowEngineService.assertActorMayDecide('topics', req.params.id, req.user);
-		} else {
-			// Đề tài không còn chờ duyệt thì báo ngay, không ký phiếu rồi mới bị chặn
-			await topicApprovalService.assertDecidable(req.params.id);
-		}
+		// Đề tài không còn chờ duyệt thì báo ngay, không ký phiếu rồi mới bị chặn — cả khi có
+		// quy trình nhiều bước (engine cũng chỉ quyết định đề tài đang chờ duyệt)
+		await topicApprovalService.assertDecidable(req.params.id);
 		signed = await topicApprovalSignService.signDecision(
 			req.params.id,
 			req.body.status,
@@ -292,6 +295,20 @@ const importExcel = asyncHandler(async (req, res) => {
 			message: 'Cần quyền phê duyệt đề tài để nhập với trạng thái khác "Chờ duyệt".',
 		});
 	}
+	// Có quy trình duyệt nhiều bước active: trạng thái đề tài chỉ đổi qua engine (như PUT
+	// /topics/:id và /approve). Trước đây nhập Excel đặt thẳng Đã duyệt / Từ chối / Đã hủy cho
+	// đề tài đang chờ duyệt, bỏ qua người được phân công từng bước. Báo ngay từ bước xem trước.
+	if (
+		status !== 'submitted' &&
+		!hasPermission(req.user, 'workflows', 'manage') &&
+		(await workflowEngineService.hasActiveDefinition('topics'))
+	) {
+		return res.status(409).json({
+			success: false,
+			message:
+				'Đề tài đang áp dụng quy trình duyệt nhiều bước — chỉ nhập được với trạng thái "Chờ duyệt", rồi duyệt theo quy trình.',
+		});
+	}
 	const out = await topicImportService.importExcel(
 		{
 			buffer: req.file.buffer,
@@ -303,7 +320,7 @@ const importExcel = asyncHandler(async (req, res) => {
 				status,
 			},
 		},
-		req.user.id,
+		req.user,
 	);
 	return success(
 		res,

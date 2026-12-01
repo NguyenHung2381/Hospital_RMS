@@ -652,10 +652,14 @@ export interface SeminarStaff {
 	department_name: string | null;
 	qualification: string | null;
 }
-export const lookupSeminarStaff = (token: string, full_name: string, staff_number: string) =>
+/** Họ tên + mã NV ⇒ thông tin nhân viên (có captcha: mã NV là nửa định danh nội viện) */
+export const lookupSeminarStaff = (
+	token: string,
+	data: { full_name: string; staff_number: string; captcha_token: string; captcha_answer: string },
+) =>
 	request<SeminarStaff>(`/seminars/${encodeURIComponent(token)}/staff-lookup`, {
 		method: 'POST',
-		body: JSON.stringify({ full_name, staff_number }),
+		body: JSON.stringify(data),
 	});
 /** Mất mã QR ⇒ mã vé. Nội viện: họ tên + mã NV; ngoại viện: họ tên + ngày sinh (YYYY-MM-DD) đã khai */
 export const lookupSeminarTicket = (
@@ -720,7 +724,9 @@ export type SeminarTestQrEnter =
 	| { attempt_code: string; registered: boolean }
 	| { choices: SeminarTestQrChoice[] }
 	/** Ngoại viện nhưng họ tên chỉ trùng người nội viện — gợi ý chọn Nội viện */
-	| { internal_match: true };
+	| { internal_match: true }
+	/** Ngoại viện, họ tên trùng người đã đăng ký có vé QR riêng — người đó phải làm bài trên vé */
+	| { ticket_holder: true };
 /** Lượt làm bài qua QR chung */
 export interface SeminarTestAttempt {
 	title_prefix: string | null;
@@ -748,6 +754,9 @@ export const enterSeminarTestQr = (
 		organization?: string;
 		participant_id?: string;
 		as_guest?: boolean;
+		/** Bắt buộc với nội viện (họ tên + mã NV) */
+		captcha_token?: string;
+		captcha_answer?: string;
 	},
 ) =>
 	request<SeminarTestQrEnter>(`/seminar-test-qr/${encodeURIComponent(token)}/enter`, {

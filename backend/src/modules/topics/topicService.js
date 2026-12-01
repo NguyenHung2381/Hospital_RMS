@@ -434,7 +434,15 @@ const update = async (id, data, actorId, actor = null) => {
 
 	// Đổi trạng thái ⇒ đồng bộ phiếu duyệt trong cùng transaction (approvalRecord.withApprovalSync)
 	const updateSql = `UPDATE topics SET ${sets.join(', ')} WHERE id = @id`;
-	await req.query(withApprovalSync(req, updateSql, id, data.status));
+	const stmts = withApprovalSync(req, updateSql, id, data.status);
+	// Đổi sang trạng thái cuối (duyệt / từ chối / hủy) ngoài engine — người có workflows:manage
+	// sửa dữ liệu, nhập Excel — thì đóng luôn quy trình duyệt nhiều bước đang chạy của đề tài,
+	// cùng transaction: không để lại nhiệm vụ "chờ duyệt" mồ côi.
+	if (data.status !== undefined && data.status !== current.status) {
+		const engine = require('./workflowEngineService'); // trong hàm: như chốt chặn status ở trên
+		stmts.push(...engine.closeOpenInstancesSql(req, 'topics', id, data.status));
+	}
+	await req.query(stmts);
 	const topic = await getById(id);
 	broadcast('update', { entity: 'topic' });
 	return topic;

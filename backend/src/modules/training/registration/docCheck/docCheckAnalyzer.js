@@ -42,6 +42,13 @@ const SIG_DIM = 1600; // cạnh dài khi dò dấu / chữ ký tay
 // docCheckRunner dừng luồng sau 3 phút ⇒ phần chữ ký chỉ OCR khi còn đủ thời gian trước mốc này
 const DEADLINE_MS = 150_000;
 const SIG_OCR_MIN_LEFT_MS = 45_000;
+// Trần điểm ảnh khi giải nén (không phụ thuộc dung lượng file): PNG vài trăm KB có thể là ảnh
+// 12000×12000 — mupdf giải nén cả ảnh trong bộ nhớ WASM trước khi thu nhỏ. Vượt trần ⇒ bỏ qua.
+const MAX_IMAGE_PIXELS = 40_000_000;
+// Ảnh dựng ra từ 1 trang (kích thước trang × tỉ lệ) — scaleFor giữ cạnh dài ≤ OCR_DIM nên bình
+// thường ≤ 4 triệu; chặn thêm khi kích thước trang bất thường (NaN / vô hạn)
+const MAX_RENDER_PIXELS = 3 * OCR_DIM * OCR_DIM;
+const MAX_PDF_OBJECTS = 100_000; // PDF nhiều đối tượng hơn ⇒ không duyệt ảnh nhúng, bỏ qua
 
 /** @type {Promise<boolean> | undefined} */
 let tessP;
@@ -138,6 +145,107 @@ const magicOf = (filePath, mime) => {
 			.toLowerCase()
 			.match(/\.[a-z0-9]+$/)?.[0] ?? '';
 	return MAGIC[ext] || mime || 'application/pdf';
+};
+
+// ─── Giới hạn bộ nhớ khi giải nén ─────────────────────────────────────────────
+/**
+ * Kích thước ảnh đọc thẳng từ header, KHÔNG giải nén: PNG (IHDR), JPEG (SOFn), GIF, BMP. Dò theo
+ * nội dung chứ không theo đuôi file (mupdf cũng nhận dạng theo nội dung).
+ * @param {Buffer} buf
+ * @returns {{ w: number, h: number } | null} null = không nhận ra / không đọc được
+ */
+const imageHeaderSize = (buf) => {
+	const ok = (w, h) => (w > 0 && h > 0 ? { w, h } : null);
+	if (buf.length >= 24 && buf.readUInt32BE(0) === 0x89504e47 && buf.readUInt32BE(4) === 0x0d0a1a0a)
+		return buf.toString('latin1', 12, 16) === 'IHDR'
+			? ok(buf.readUInt32BE(16), buf.readUInt32BE(20))
+			: null;
+	if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+		let i = 2;
+		while (i + 9 <= buf.length) {
+			if (buf[i] !== 0xff) return null;
+			const marker = buf[i + 1];
+			if (marker === 0xff) {
+				i++; // byte đệm
+				continue;
+			}
+			if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+				i += 2; // marker không có độ dài
+				continue;
+			}
+			if (marker === 0xd9 || marker === 0xda) return null; // hết ảnh / dữ liệu quét trước SOF
+			// SOF0–SOF15 (trừ DHT C4, JPG C8, DAC CC): cao ở +5, rộng ở +7
+			if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+				return ok(buf.readUInt16BE(i + 7), buf.readUInt16BE(i + 5));
+			i += 2 + buf.readUInt16BE(i + 2);
+		}
+		return null;
+	}
+	if (buf.length >= 10 && /^GIF8[79]a/.test(buf.toString('latin1', 0, 6)))
+		return ok(buf.readUInt16LE(6), buf.readUInt16LE(8));
+	if (buf.length >= 26 && buf[0] === 0x42 && buf[1] === 0x4d) {
+		const dib = buf.readUInt32LE(14);
+		if (dib === 12) return ok(buf.readUInt16LE(18), buf.readUInt16LE(20));
+		if (dib >= 40) return ok(Math.abs(buf.readInt32LE(18)), Math.abs(buf.readInt32LE(22)));
+	}
+	return null;
+};
+
+/**
+ * Kích thước ảnh: header trước; định dạng khác mà đuôi file là ảnh ⇒ hỏi mupdf (chỉ đọc header,
+ * điểm ảnh giải nén lười). null = không phải ảnh / không đọc được.
+ * @returns {{ w: number, h: number } | null}
+ */
+const imageSize = (mupdf, buf, magic) => {
+	const head = imageHeaderSize(buf);
+	if (head || !magic.startsWith('image/')) return head;
+	try {
+		const img = new mupdf.Image(buf);
+		try {
+			return { w: img.getWidth(), h: img.getHeight() };
+		} finally {
+			img.destroy();
+		}
+	} catch {
+		return null; // openDocument sẽ báo không đọc được
+	}
+};
+
+/**
+ * Tài liệu đã mở có vượt ngân sách giải nén không: trang sẽ dựng (kích thước trang × tỉ lệ) và
+ * mọi ảnh nhúng (XObject /Image) của PDF.
+ * @returns {'page_too_large' | 'image_too_large' | 'pdf_too_large' | null}
+ */
+const documentOverBudget = (doc) => {
+	const total = doc.countPages();
+	const maxDim = Math.max(QR_DIM, OCR_DIM, SIG_DIM);
+	for (const i of new Set([0, 1, total - 1])) {
+		if (i < 0 || i >= total) continue;
+		const page = doc.loadPage(i);
+		try {
+			const [x0, y0, x1, y1] = page.getBounds();
+			const s = scaleFor(page, maxDim);
+			const px = (x1 - x0) * s * ((y1 - y0) * s);
+			if (!Number.isFinite(px) || !Number.isFinite(s) || px > MAX_RENDER_PIXELS)
+				return 'page_too_large';
+		} finally {
+			page.destroy();
+		}
+	}
+	const pdf = doc.isPDF?.() ? doc.asPDF() : null;
+	if (!pdf) return null;
+	const n = pdf.countObjects();
+	if (n > MAX_PDF_OBJECTS) return 'pdf_too_large';
+	for (let i = 1; i < n; i++) {
+		const obj = pdf.newIndirect(i, 0);
+		if (!obj.isStream()) continue;
+		const sub = obj.get('Subtype');
+		if (!sub.isName() || sub.asName() !== 'Image') continue;
+		const w = obj.get('Width').asNumber();
+		const h = obj.get('Height').asNumber();
+		if (w * h > MAX_IMAGE_PIXELS || !Number.isFinite(w * h)) return 'image_too_large';
+	}
+	return null;
 };
 
 // ─── Dựng ảnh ──────────────────────────────────────────────────────────────────
@@ -489,6 +597,11 @@ const analyze = async (input, { trust } = {}) => {
 	if (source === 'trainee_document' && !wantSig)
 		return { status: 'skipped', reason: 'signature_disabled', sha256 };
 
+	// Chặn ảnh quá lớn TRƯỚC khi mupdf giải nén (bộ nhớ WASM tăng rồi không trả lại)
+	const size = imageSize(mupdf, buf, magic);
+	if (size && size.w * size.h > MAX_IMAGE_PIXELS)
+		return { status: 'skipped', reason: 'image_too_large', sha256 };
+
 	let doc;
 	try {
 		doc = mupdf.Document.openDocument(buf, magic);
@@ -515,16 +628,11 @@ const analyze = async (input, { trust } = {}) => {
 	}
 
 	try {
-		let lowResImage = false;
-		if (magic.startsWith('image/')) {
-			try {
-				const img = new mupdf.Image(buf);
-				lowResImage = Math.min(img.getWidth(), img.getHeight()) < MIN_IMAGE_SIDE;
-				img.destroy();
-			} catch {
-				/* không đọc được kích thước ⇒ bỏ qua cảnh báo */
-			}
-		}
+		const over = documentOverBudget(doc);
+		if (over) return { status: 'skipped', reason: over, sha256 };
+		// Không đọc được kích thước ⇒ bỏ qua cảnh báo độ phân giải thấp
+		const lowResImage =
+			magic.startsWith('image/') && !!size && Math.min(size.w, size.h) < MIN_IMAGE_SIDE;
 		/** @type {Record<string, any>} */
 		const res =
 			source === 'trainee_document'
