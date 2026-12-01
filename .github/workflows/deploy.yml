@@ -9,8 +9,8 @@
 #   gate    commit SHA hợp lệ, NẰM TRÊN main, có lần chạy CI (push vào main) với
 #           "CI · kết quả" xanh — chặn deploy mã chưa review / chưa qua kiểm tra,
 #           kể cả khi chạy tay.
-#   deploy  xác minh chữ ký cosign của cả 2 image → image không do pipeline ký thì
-#           không chạy. Production bắt buộc COSIGN_PUBLIC_KEY (thiếu = dừng); staging
+#   deploy  xác minh chữ ký cosign của cả 2 image, kèm annotation git_sha = SHA sẽ
+#           deploy → image không do pipeline ký cho đúng commit này thì không chạy. Production bắt buộc COSIGN_PUBLIC_KEY (thiếu = dừng); staging
 #           thiếu khoá thì chỉ cảnh báo.
 #   promote (production, khi bật staging) bản này phải đã deploy xanh ở staging,
 #           hoặc đã từng chạy production (rollback) — build 1 lần rồi thăng cấp
@@ -128,7 +128,11 @@ jobs:
           # xanh ở staging, hoặc bản đã từng chạy production (rollback). Bằng chứng là
           # lần chạy, không dùng tab Environments (ghi sai SHA khi chạy tay bản cũ):
           #   - lần CI push main của SHA này có job "Deploy <env> / Deploy <env>" xanh;
-          #   - lần chạy tay Deploy xanh tên "Deploy <env> · <SHA>" (run-name ở đầu file).
+          #   - lần chạy tay Deploy xanh tên "Deploy <env> · <SHA>" (run-name ở đầu file),
+          #     chạy từ nhánh main với đúng file .github/workflows/deploy.yml, VÀ có job
+          #     "Deploy <env>" xanh. Tên lần chạy lấy từ run-name của file ở nhánh được
+          #     chạy → một bản sao deploy.yml trên nhánh khác đặt tên giả được, nên không
+          #     tin tên lần chạy một mình.
           deployed_ok() {
             local env="$1" id ok
             for id in $(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$TAG&event=push&branch=main&per_page=20" --jq '.workflow_runs[].id'); do
@@ -136,9 +140,13 @@ jobs:
                 --jq ".jobs[] | select(.name == \"Deploy $env / Deploy $env\" and .conclusion == \"success\") | .id")
               if [ -n "$ok" ]; then echo "$GITHUB_SERVER_URL/$repo/actions/runs/$id"; return 0; fi
             done
-            id=$(gh api "repos/$repo/actions/workflows/deploy.yml/runs?event=workflow_dispatch&status=success&per_page=100" \
-              --jq "[.workflow_runs[] | select(.display_title == \"Deploy $env · $TAG\")][0].id // empty")
-            if [ -n "$id" ]; then echo "$GITHUB_SERVER_URL/$repo/actions/runs/$id"; return 0; fi
+            for id in $(gh api "repos/$repo/actions/workflows/deploy.yml/runs?event=workflow_dispatch&branch=main&status=success&per_page=100" \
+              --jq ".workflow_runs[] | select(.display_title == \"Deploy $env · $TAG\" and .head_branch == \"main\"
+                and .path == \".github/workflows/deploy.yml\") | .id"); do
+              ok=$(gh api --paginate "repos/$repo/actions/runs/$id/jobs?filter=all" \
+                --jq ".jobs[] | select(.name == \"Deploy $env\" and .conclusion == \"success\") | .id")
+              if [ -n "$ok" ]; then echo "$GITHUB_SERVER_URL/$repo/actions/runs/$id"; return 0; fi
+            done
             return 1
           }
           if [ "$ENVIRONMENT" = production ] && [ "$ENABLE_STAGING" = true ]; then
@@ -231,11 +239,13 @@ jobs:
             local app="$1" repo out digest signed t0=$SECONDS
             repo="$registry/hospital_rms-$app"
             if [ -n "$COSIGN_PUBLIC_KEY" ]; then
+              # -a git_sha=$TAG: chữ ký phải do job ký của chính commit này tạo — image
+              # có chữ ký của commit khác (tag bị trỏ sang image cũ / image lạ) bị từ chối
               if ! out=$(docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOCKER_CONFIG=/dc -v "$dc:/dc:ro" \
                 -e COSIGN_PUBLIC_KEY "$COSIGN" verify --key env://COSIGN_PUBLIC_KEY --insecure-ignore-tlog=true \
-                -o json "$repo:$TAG" 2>"$RUNNER_TEMP/cosign-$app.err"); then
+                -a "git_sha=$TAG" -o json "$repo:$TAG" 2>"$RUNNER_TEMP/cosign-$app.err"); then
                 cat "$RUNNER_TEMP/cosign-$app.err"
-                echo "::error::$app: image $repo:$TAG KHÔNG có chữ ký hợp lệ của pipeline — dừng deploy"
+                echo "::error::$app: image $repo:$TAG KHÔNG có chữ ký hợp lệ của pipeline kèm git_sha=$TAG — dừng deploy. Image ký trước khi có annotation: chạy lại CI của commit này (xem .github/CICD.md, mục Ký image)"
                 return 1
               fi
               digest=$(printf '%s' "$out" | grep -o '"docker-manifest-digest":"sha256:[0-9a-f]\{64\}"' | head -n 1 | grep -o 'sha256:[0-9a-f]*' || true)
