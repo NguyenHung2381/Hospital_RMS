@@ -59,7 +59,7 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 					icon={<WarnSvg />}
 					label='Chưa đủ điều kiện'
 					value={counts.cmeBlocked}
-					sub='tự đăng ký nhưng chưa điểm danh / chưa đạt bài kiểm tra'
+					sub='chưa điểm danh / chưa đạt bài kiểm tra / khách chưa được duyệt'
 				/>
 			</div>
 

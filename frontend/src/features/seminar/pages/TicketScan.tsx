@@ -7,6 +7,7 @@ import { seminarWhen } from '../../public/utils/seminarWhen';
 import { checkInTicket, getSeminars, type TicketCheckIn } from '../api/seminarApi';
 import { useSeminarDetail } from '../hooks/useSeminarDetail';
 import { TicketCamera } from '../components/ticket-scan/TicketCamera';
+import { useHardwareScanner } from '../components/ticket-scan/useHardwareScanner';
 import {
 	beep,
 	primeAudio,
@@ -24,8 +25,19 @@ import styles from './TicketScan.module.css';
 type Result = { ok: true; row: TicketCheckIn } | { ok: false; msg: string };
 type Entry = Result & { key: number; at: Date };
 
+type Source = 'camera' | 'device';
+
 // Vé QR chứa link .../hoi-nghi/ve/<32 hex> — lấy mã ở cuối link.
 const codeOf = (text: string) => text.trim().match(/([a-f0-9]{32})\/?$/i)?.[1]?.toLowerCase() ?? null;
+
+// Máy quét gõ phím như bàn phím → bộ gõ Telex đang bật biến "aa", "ee", "dd" trong mã hex
+// thành â, ê, đ. Đổi ngược lại; mã hỏng kiểu khác (VNI, "aaa"…) sẽ thiếu ký tự → báo tắt bộ gõ.
+const undoTelex = (text: string) =>
+	text.replace(/[âÂ]/g, 'aa').replace(/[êÊ]/g, 'ee').replace(/[đĐ]/g, 'dd');
+const hasNonAscii = (text: string) => /[^\x20-\x7e]/.test(text);
+
+// Máy quét đọc 2 lần khi bấm đúp / chế độ tự quét — bỏ qua cùng mã trong khoảng này.
+const DEVICE_REPEAT_MS = 1500;
 
 const holderOf = (r: { title_prefix: string | null; full_name: string }) =>
 	`${r.title_prefix ? `${r.title_prefix} ` : ''}${r.full_name}`;
@@ -153,6 +165,15 @@ function SoundSvg({ on }: { on: boolean }) {
 	);
 }
 
+function ScannerSvg() {
+	return (
+		<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'>
+			<path d='M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2' />
+			<path d='M7 8v8M10.5 8v8M14 8v8M17 8v8' />
+		</svg>
+	);
+}
+
 function ResultCard({ entry }: { entry: Entry | undefined }) {
 	if (!entry)
 		return (
@@ -160,7 +181,9 @@ function ResultCard({ entry }: { entry: Entry | undefined }) {
 				<QrSvg className={styles.resultIcon} />
 				<div className={styles.resultBody}>
 					<div className={styles.resultStatus}>Chưa quét vé nào</div>
-					<div className={styles.resultMeta}>Kết quả từng lượt quét sẽ hiện ở đây.</div>
+					<div className={styles.resultMeta}>
+						Quét bằng camera, hoặc cắm máy quét mã cầm tay (USB/Bluetooth) vào là quét được ngay.
+					</div>
 				</div>
 			</div>
 		);
@@ -204,9 +227,10 @@ function Scanner({ id }: { id: string }) {
 	const { seminar, notFound, participants, refresh } = useSeminarDetail(id);
 	const [busy, setBusy] = useState(false);
 	const [results, setResults] = useState<Entry[]>([]);
-	const [lastCode, setLastCode] = useState('');
 	const [sound, setSound] = useState(readSoundPref);
 	const seqRef = useRef(0);
+	const inflightRef = useRef(0);
+	const lastRef = useRef<{ key: string; at: number } | null>(null);
 
 	const total = participants.length;
 	const checked = participants.filter((p) => p.checked_in_at).length;
@@ -219,15 +243,27 @@ function Scanner({ id }: { id: string }) {
 		setResults((prev) => [{ ...r, key: ++seqRef.current, at: new Date() }, ...prev].slice(0, 20));
 	};
 
-	const handleScan = async (text: string) => {
-		const code = codeOf(text);
-		// Camera đọc liên tục cùng 1 mã — bỏ qua mã vừa quét
-		if (busy || (code && code === lastCode)) return;
-		setLastCode(code ?? text);
+	const handleScan = async (text: string, src: Source) => {
+		// Camera tạm dừng khi đang kiểm tra vé; máy quét thì người cầm chủ động bấm
+		// từng lượt — không được bỏ rơi lượt nào.
+		if (src === 'camera' && inflightRef.current) return;
+		const code = codeOf(undoTelex(text));
+		const key = code ?? text.trim();
+		const prev = lastRef.current;
+		// Camera đọc liên tục cùng 1 mã → bỏ qua mã vừa quét; máy quét chỉ chặn đọc đúp ngay sau đó
+		if (prev?.key === key && (src === 'camera' || Date.now() - prev.at < DEVICE_REPEAT_MS)) return;
+		lastRef.current = { key, at: Date.now() };
 		if (!code) {
-			push({ ok: false, msg: 'Mã QR không phải vé hội nghị.' });
+			push({
+				ok: false,
+				msg:
+					src === 'device' && hasNonAscii(text)
+						? 'Máy quét gõ ra chữ có dấu. Tắt bộ gõ tiếng Việt (Unikey/EVKey → chế độ E) rồi quét lại.'
+						: 'Mã QR không phải vé hội nghị.',
+			});
 			return;
 		}
+		inflightRef.current++;
 		setBusy(true);
 		try {
 			const row = await checkInTicket(id, code);
@@ -236,9 +272,15 @@ function Scanner({ id }: { id: string }) {
 		} catch (e) {
 			push({ ok: false, msg: e instanceof Error ? e.message : 'Điểm danh thất bại' });
 		} finally {
-			setBusy(false);
+			if (--inflightRef.current === 0) setBusy(false);
 		}
 	};
+
+	const device = useHardwareScanner((text) => {
+		// Đang trong sự kiện phím (thao tác người dùng) → mở khoá âm báo kịp cho kết quả
+		if (sound) primeAudio();
+		void handleScan(text, 'device');
+	});
 
 	const toggleSound = () => {
 		const next = !sound;
@@ -273,6 +315,20 @@ function Scanner({ id }: { id: string }) {
 						<div className={styles.title}>{seminar?.title ?? 'Đang tải…'}</div>
 						{seminar && <div className={styles.sub}>{seminarWhen(seminar)}</div>}
 					</div>
+					{device.seen && (
+						<span
+							className={`${styles.device} ${device.focused ? '' : styles.deviceOff}`}
+							role='status'
+							title={
+								device.focused
+									? 'Máy quét mã cầm tay: sẵn sàng nhận mã'
+									: 'Cửa sổ này đang không được chọn — máy quét sẽ gõ vào ứng dụng khác. Bấm vào trang để nhận lại.'
+							}
+						>
+							<ScannerSvg />
+							<span className={styles.deviceText}>{device.focused ? 'Máy quét' : 'Bấm vào trang'}</span>
+						</span>
+					)}
 					<button
 						type='button'
 						className={styles.iconBtn}
@@ -307,7 +363,7 @@ function Scanner({ id }: { id: string }) {
 
 				<div className={styles.camera}>
 					<TicketCamera
-						onScan={(t) => void handleScan(t)}
+						onScan={(t) => void handleScan(t, 'camera')}
 						paused={busy}
 						flash={latest ? { id: latest.key, tone: toneOf(latest) } : null}
 					/>

@@ -26,7 +26,7 @@ import {
 	type SeminarParticipant,
 } from '../../types/seminar.type';
 import { SEMINAR_CHECKIN_LABEL } from '@/shared/utils/attendanceMethods';
-import { CheckinAction } from './CheckinAction';
+import { CheckinAction, GuestApproveAction } from './CheckinAction';
 import s from './Detail.module.css';
 import { activeTests, cmeBlockReason, cmeEligible, fmtDate, fullName, resultOf, testMax, testPassed, testScore } from './detailUtils';
 import type { DetailActions, SeminarPerms } from './types';
@@ -186,7 +186,7 @@ export function ParticipantDrawer({
 							}
 							note={
 								p.joined_via_test
-									? 'Hệ thống tự thêm khi người này làm bài kiểm tra qua mã QR chung — phải điểm danh mới được cấp CME'
+									? 'Hệ thống tự thêm khi người này làm bài kiểm tra qua mã QR chung — phải điểm danh và được ban tổ chức duyệt mới được cấp CME'
 									: p.ticket_code
 										? `Mã vé ${p.ticket_code}`
 										: 'Không cần điểm danh để được cấp CME'
@@ -203,6 +203,26 @@ export function ParticipantDrawer({
 									: undefined
 							}
 						/>
+						{p.joined_via_test && (
+							<Step
+								done={!!p.guest_approved_at}
+								title={p.guest_approved_at ? 'Ban tổ chức đã duyệt' : 'Chờ ban tổ chức duyệt'}
+								note={
+									p.guest_approved_at
+										? formatDateTimeVN(p.guest_approved_at)
+										: 'Khách chưa được duyệt thì chưa được cấp CME'
+								}
+								action={
+									perms.canUpdate && (
+										<GuestApproveAction
+											p={p}
+											actions={actions}
+											canUpdate
+										/>
+									)
+								}
+							/>
+						)}
 					</ol>
 				</DrawerSection>
 			)}
@@ -331,13 +351,27 @@ export function ParticipantDrawer({
 	);
 }
 
-function Step({ done, fail, title, note }: { done: boolean; fail?: boolean; title: string; note?: ReactNode }) {
+function Step({
+	done,
+	fail,
+	title,
+	note,
+	action,
+}: {
+	done: boolean;
+	fail?: boolean;
+	title: string;
+	note?: ReactNode;
+	/** Nút thao tác của bước (vd Duyệt khách) — nằm dưới ghi chú */
+	action?: ReactNode;
+}) {
 	return (
 		<li className={cx(s.step, done && s.stepDone, fail && s.stepFail)}>
 			<span className={s.stepDot}>{done ? <CheckSvg /> : fail ? <XSvg /> : null}</span>
 			<span className={s.stepText}>
 				{title}
 				{note && <small>{note}</small>}
+				{action && <span className={s.stepAction}>{action}</span>}
 			</span>
 		</li>
 	);

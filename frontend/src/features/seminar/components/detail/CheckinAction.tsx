@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { UserCheckSvg } from '@/assets/icons';
+import { CheckSvg, UserCheckSvg } from '@/assets/icons';
 import { Badge } from '@/shared/components';
 import { SEMINAR_CHECKIN_LABEL } from '@/shared/utils/attendanceMethods';
 import { formatDateTimeVN } from '@/shared/utils/formatDate';
@@ -84,6 +84,68 @@ export function CheckinAction({
 			}}
 		>
 			<UserCheckSvg /> {busy ? 'Đang ghi...' : 'Điểm danh'}
+		</button>
+	);
+}
+
+/**
+ * Duyệt khách (tự thêm khi làm bài qua QR chung — joined_via_test): đã duyệt → nhãn (còn bỏ
+ * duyệt được khi chưa cấp số CME); chưa → nút "Duyệt" cho người có quyền sửa hội nghị. Khách
+ * chưa được duyệt thì chưa đủ điều kiện cấp CME.
+ */
+export function GuestApproveAction({
+	p,
+	actions,
+	canUpdate,
+}: {
+	p: SeminarParticipant;
+	actions: Pick<DetailActions, 'approveGuest' | 'unapproveGuest'>;
+	canUpdate: boolean;
+}) {
+	const [busy, setBusy] = useState(false);
+	if (!p.joined_via_test) return null;
+	if (p.guest_approved_at)
+		return (
+			<span className={s.statusGroup}>
+				<span title={`Ban tổ chức duyệt lúc ${formatDateTimeVN(p.guest_approved_at)}`}>
+					<Badge
+						tone='green'
+						dot
+					>
+						Đã duyệt
+					</Badge>
+				</span>
+				{canUpdate && p.cme_seq == null && (
+					<button
+						type='button'
+						className={s.btnUndo}
+						onClick={() => actions.unapproveGuest(p)}
+						aria-label={`Bỏ duyệt ${fullName(p)}`}
+						title='Bỏ duyệt khách'
+					>
+						Bỏ duyệt
+					</button>
+				)}
+			</span>
+		);
+	if (!canUpdate) return <span className={sem.muted}>Chưa duyệt</span>;
+	return (
+		<button
+			type='button'
+			className={s.btnCheckin}
+			disabled={busy}
+			aria-label={`Duyệt ${fullName(p)}`}
+			title='Xác nhận người này đúng là người dự hội nghị — chưa duyệt thì chưa được cấp CME'
+			onClick={async () => {
+				setBusy(true);
+				try {
+					await actions.approveGuest(p);
+				} finally {
+					setBusy(false);
+				}
+			}}
+		>
+			<CheckSvg /> {busy ? 'Đang ghi...' : 'Duyệt'}
 		</button>
 	);
 }

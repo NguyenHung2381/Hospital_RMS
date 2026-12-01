@@ -6,8 +6,9 @@
  *   - nội viện: họ tên + mã nhân viên ⇒ dòng của nhân viên đó trong danh sách;
  *   - ngoại viện: họ tên ⇒ trùng (bỏ dấu / hoa thường) người ngoại viện trong danh sách → hiện
  *     danh sách để xác nhận "là tôi" (kèm đơn vị) hoặc làm với tư cách khách;
- *   - không có trong danh sách → thêm người tham dự mới (joined_via_test = "chưa đăng ký", có
- *     mã vé như người tự đăng ký ⇒ muốn cấp CME vẫn phải được điểm danh, xem SELF_CREATED_SQL).
+ *   - không có trong danh sách → thêm người tham dự mới (joined_via_test = "chưa đăng ký" /
+ *     khách, có mã vé như người tự đăng ký ⇒ muốn cấp CME phải được điểm danh và được ban tổ
+ *     chức duyệt — guest_approved_at, xem CME_ELIGIBLE_SQL).
  * Xong được 1 mã lượt (seminar_test_qr_sessions.code) — trình duyệt giữ mã này để làm tiếp
  * bài; KHÔNG trả vé cá nhân của người khớp tên (vé là QR điểm danh + xem CME).
  *
@@ -266,7 +267,8 @@ const loadAttempt = async (code) => {
 	const row = (
 		await pool.request().input('code', sql.VarChar(32), code).query(`
       SELECT q.test_id, p.id AS participant_id, p.ticket_code, p.checked_in_at, p.title_prefix,
-             p.full_name, p.organization, p.source, p.joined_via_test, ${pub.SEMINAR_PUBLIC_COLS}
+             p.full_name, p.organization, p.source, p.joined_via_test, p.guest_approved_at,
+             ${pub.SEMINAR_PUBLIC_COLS}
       FROM seminar_test_qr_sessions q
       JOIN seminar_participants p ON p.id = q.participant_id
       JOIN seminars s ON s.id = p.seminar_id
@@ -287,6 +289,8 @@ const getAttempt = async (code) => {
 		// Khớp người đã có trong danh sách đăng ký (false = hệ thống tự thêm khi vào làm bài)
 		registered: !row.joined_via_test,
 		checked_in: !!row.checked_in_at,
+		// Khách (tự thêm) đã được ban tổ chức duyệt — chưa duyệt thì chưa được cấp CME
+		approved: !row.joined_via_test || !!row.guest_approved_at,
 		seminar: seminarInfo(row),
 		qr_enabled: !!t.qr_enabled,
 		counts_for_cme: cmeCounted(t),

@@ -552,6 +552,11 @@ function AttemptView({
 						: attempt.seminar.grants_cme
 							? 'chưa điểm danh (cần điểm danh để được cấp CME — báo ban tổ chức)'
 							: 'chưa điểm danh'}
+					{!attempt.registered &&
+						attempt.seminar.grants_cme &&
+						(attempt.approved
+							? ' · ban tổ chức đã duyệt'
+							: ' · cần ban tổ chức duyệt mới được cấp CME')}
 				</span>
 			</div>
 

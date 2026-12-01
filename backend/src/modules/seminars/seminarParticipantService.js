@@ -665,8 +665,66 @@ const undoCheckInManual = async (seminarId, pid, actorId) => {
 	return out;
 };
 
+// ─── Duyệt khách (dòng tự thêm khi làm bài qua QR chung — joined_via_test) ────
+// Khách chưa được duyệt thì chưa đủ điều kiện cấp CME (seminarCmeService.CME_ELIGIBLE_SQL).
+// Duyệt lại người đã duyệt thì giữ giờ cũ, báo `already`; đã cấp số CME thì không bỏ duyệt.
+const GUEST_COLS = 'id, seminar_id, full_name, joined_via_test, guest_approved_at, cme_seq';
+const readGuest = async (q, seminarId, pid) => {
+	const row = (
+		await q
+			.request()
+			.input('sid', sql.VarChar(20), seminarId)
+			.input('pid', sql.VarChar(24), pid)
+			.query(`SELECT ${GUEST_COLS} FROM seminar_participants WHERE seminar_id = @sid AND id = @pid`)
+	).recordset[0];
+	if (!row) throw httpError(404, 'Người tham dự không tồn tại.');
+	return row;
+};
+
+const approveGuest = async (seminarId, pid, actorId) => {
+	const out = await withActorTransaction(actorId, async (tx) => {
+		const before = await readGuest(tx, seminarId, pid);
+		if (!before.joined_via_test)
+			throw httpError(409, `${before.full_name} có trong danh sách đăng ký — không cần duyệt.`);
+		if (before.guest_approved_at) return { ...before, already: true };
+		await tx
+			.request()
+			.input('sid', sql.VarChar(20), seminarId)
+			.input('pid', sql.VarChar(24), pid)
+			.input('actor_id', sql.VarChar(20), actorId).query(`
+        UPDATE seminar_participants SET guest_approved_at = ${utcNowSql}, guest_approved_by = @actor_id
+        WHERE seminar_id = @sid AND id = @pid AND joined_via_test AND guest_approved_at IS NULL`);
+		return { ...(await readGuest(tx, seminarId, pid)), already: false };
+	});
+	if (!out.already) broadcast('update', { entity: 'seminar' });
+	return out;
+};
+
+const unapproveGuest = async (seminarId, pid, actorId) => {
+	const out = await withActorTransaction(actorId, async (tx) => {
+		const before = await readGuest(tx, seminarId, pid);
+		if (!before.guest_approved_at) return before;
+		if (before.cme_seq != null)
+			throw httpError(409, `${before.full_name} đã được cấp số CME — không bỏ duyệt được.`);
+		const r = await tx
+			.request()
+			.input('sid', sql.VarChar(20), seminarId)
+			.input('pid', sql.VarChar(24), pid).query(`
+        UPDATE seminar_participants SET guest_approved_at = NULL, guest_approved_by = NULL
+        WHERE seminar_id = @sid AND id = @pid AND cme_seq IS NULL`);
+		// Số CME vừa được cấp ở lượt khác (issueCme khoá dòng FOR UPDATE)
+		if (!r.rowsAffected?.[0])
+			throw httpError(409, `${before.full_name} vừa được cấp số CME — không bỏ duyệt được.`);
+		return readGuest(tx, seminarId, pid);
+	});
+	broadcast('update', { entity: 'seminar' });
+	return out;
+};
+
 module.exports = {
 	listBySeminar,
+	approveGuest,
+	unapproveGuest,
 	add,
 	insertInTx,
 	bulkAdd,

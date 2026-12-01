@@ -96,6 +96,9 @@ export interface SeminarParticipant {
 	checkin_method?: SeminarCheckinMethod | null;
 	/** Hệ thống tự thêm khi làm bài kiểm tra qua QR chung — không có trong danh sách đăng ký */
 	joined_via_test?: boolean;
+	/** Ban tổ chức đã duyệt khách (joined_via_test) — chưa duyệt thì chưa được cấp CME */
+	guest_approved_at?: string | null;
+	guest_approved_by?: string | null;
 	/** Bài làm theo từng đề kiểm tra (chỉ đề đã bắt đầu / đã nộp) */
 	test_results?: SeminarTestResult[];
 	user_full_name?: string | null;

@@ -108,12 +108,15 @@ function Stat({ label, value, warn }: { label: string; value: number; warn?: boo
 
 function SortableLessonRow({
 	link,
+	position,
 	busy,
 	creditsInUse,
 	onEdit,
 	onUnlink,
 }: {
 	link: ProgramLessonLink;
+	/** Thứ tự hiện tại trong chương trình, đếm từ 1 */
+	position: number;
 	busy: boolean;
 	creditsInUse: boolean;
 	onEdit: () => void;
@@ -144,6 +147,13 @@ function SortableLessonRow({
 				{...listeners}
 			>
 				<MoreVSvg />
+			</span>
+			<span
+				className={css.position}
+				title={`Bài thứ ${position}`}
+				aria-label={`Bài thứ ${position}`}
+			>
+				{position}
 			</span>
 			<div className={css.main}>
 				<div className={css.titleLine}>
@@ -489,10 +499,11 @@ export function ProgramLessonsPanel({ program, programs }: { program: TrainingPr
 							strategy={verticalListSortingStrategy}
 						>
 							<div className={styles.subList}>
-								{links.map((link) => (
+								{links.map((link, i) => (
 									<SortableLessonRow
 										key={link.id}
 										link={link}
+										position={i + 1}
 										busy={busy}
 										creditsInUse={summary.creditsInUse}
 										onEdit={() => setFormModal({ mode: 'edit', lesson: link })}

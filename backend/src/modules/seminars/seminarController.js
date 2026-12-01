@@ -97,6 +97,29 @@ const revokeCme = asyncHandler(async (req, res) => {
 	return success(res, null, 'Đã thu hồi số CME');
 });
 
+// Duyệt / bỏ duyệt khách (tự thêm khi làm bài qua QR chung) — chưa duyệt thì chưa được cấp CME
+const approveGuest = asyncHandler(async (req, res) => {
+	const row = await seminarParticipantService.approveGuest(
+		req.params.id,
+		req.params.pid,
+		req.user.id,
+	);
+	return success(
+		res,
+		row,
+		row.already ? `${row.full_name} đã được duyệt trước đó` : `Đã duyệt ${row.full_name}`,
+	);
+});
+
+const unapproveGuest = asyncHandler(async (req, res) => {
+	const row = await seminarParticipantService.unapproveGuest(
+		req.params.id,
+		req.params.pid,
+		req.user.id,
+	);
+	return success(res, row, `Đã bỏ duyệt ${row.full_name}`);
+});
+
 const bulkCmeStatus = asyncHandler(async (req, res) => {
 	const out = await seminarCmeService.setCmeStatus(
 		req.params.id,
@@ -245,6 +268,8 @@ module.exports = {
 	removeParticipant,
 	issueCme,
 	revokeCme,
+	approveGuest,
+	unapproveGuest,
 	bulkCmeStatus,
 	importParticipants,
 	getCheckInQrToken,

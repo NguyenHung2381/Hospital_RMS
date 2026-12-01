@@ -730,6 +730,8 @@ export interface SeminarTestAttempt {
 	/** Khớp người đã có trong danh sách đăng ký (false = hệ thống tự thêm khi vào làm bài) */
 	registered: boolean;
 	checked_in: boolean;
+	/** Khách (tự thêm khi vào làm bài) đã được ban tổ chức duyệt — chưa duyệt thì chưa được cấp CME */
+	approved: boolean;
 	seminar: SeminarTicket['seminar'];
 	qr_enabled: boolean;
 	counts_for_cme: boolean;

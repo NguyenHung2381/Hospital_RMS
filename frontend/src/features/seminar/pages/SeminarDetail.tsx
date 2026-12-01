@@ -49,9 +49,11 @@ import {
 } from '../types/seminar.type';
 import { parseAgenda } from '../utils/agenda';
 import {
+	approveGuest,
 	checkInParticipant,
 	deleteSeminarTest,
 	exportSeminarDetailExcel,
+	unapproveGuest,
 	undoCheckInParticipant,
 } from '../api/seminarApi';
 import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
@@ -234,6 +236,30 @@ export default function SeminarDetail() {
 					d.refresh();
 				})
 				.catch((e) => showToast('error', e instanceof Error ? e.message : 'Huỷ điểm danh thất bại'));
+		},
+		approveGuest: async (p) => {
+			if (!sem) return;
+			try {
+				const r = await approveGuest(sem.id, p.id);
+				d.refresh();
+				if (r.already) showToast('info', `${fullName(p)} đã được duyệt trước đó`);
+				else
+					showToast('success', `Đã duyệt ${fullName(p)}`, {
+						label: 'Hoàn tác',
+						onClick: () => actions.unapproveGuest(p),
+					});
+			} catch (e) {
+				showToast('error', e instanceof Error ? e.message : 'Duyệt thất bại');
+			}
+		},
+		unapproveGuest: (p) => {
+			if (!sem) return;
+			unapproveGuest(sem.id, p.id)
+				.then(() => {
+					showToast('success', `Đã bỏ duyệt ${fullName(p)}`);
+					d.refresh();
+				})
+				.catch((e) => showToast('error', e instanceof Error ? e.message : 'Bỏ duyệt thất bại'));
 		},
 	};
 

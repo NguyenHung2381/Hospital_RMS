@@ -23,6 +23,22 @@
 .handle:active {
 	cursor: grabbing;
 }
+/* Số thứ tự của bài trong chương trình — cập nhật ngay khi kéo đổi chỗ */
+.position {
+	flex: none;
+	min-width: 24px;
+	height: 24px;
+	padding: 0 4px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--radius-full);
+	background: var(--color-gray-100);
+	color: var(--color-gray-700);
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+	font-variant-numeric: tabular-nums;
+}
 .main {
 	flex: 1;
 	min-width: 0;
@@ -240,7 +256,7 @@
 		gap: var(--space-2) var(--space-3);
 	}
 	.main {
-		flex-basis: calc(100% - 40px);
+		flex-basis: calc(100% - 76px);
 	}
 	/* Thao tác xuống hàng riêng, căn phải, để phần nội dung đủ rộng */
 	.actions {

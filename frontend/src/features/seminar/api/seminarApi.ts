@@ -139,6 +139,18 @@ export const checkInParticipant = (seminarId: string, pid: string) =>
 export const undoCheckInParticipant = (seminarId: string, pid: string) =>
 	apiClient.delete<ManualCheckIn>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/checkin`);
 
+/** Ban tổ chức duyệt / bỏ duyệt khách (tự thêm khi làm bài qua QR chung) — chưa duyệt thì chưa được cấp CME */
+export interface GuestApproval {
+	id: string;
+	full_name: string;
+	guest_approved_at: string | null;
+	already?: boolean;
+}
+export const approveGuest = (seminarId: string, pid: string) =>
+	apiClient.post<GuestApproval>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/approve-guest`, {});
+export const unapproveGuest = (seminarId: string, pid: string) =>
+	apiClient.delete<GuestApproval>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/approve-guest`);
+
 // ─── Lấy người tham dự nội viện từ máy chấm công (backend seminarDeviceImportService) ───
 export interface DeviceImportRow {
 	/** Mã trên máy */

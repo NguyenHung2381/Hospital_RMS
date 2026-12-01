@@ -717,6 +717,53 @@
 .testSettingControl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .testSettingInputs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: 36px; }
 .testSettingInputs .checkFilter { gap: 6px; }
+.testSettingInputs input[type='checkbox'],
+.testSettingInputs input[type='radio'] { accent-color: var(--color-primary-dark); }
+/* Cách làm bài: 2 thẻ radio (không dùng :has — trình duyệt người dùng là Chromium ~89) */
+.testChoices {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	gap: var(--space-2);
+	width: 100%;
+}
+.testChoice {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: var(--color-white);
+	cursor: pointer;
+}
+.testChoice:hover { border-color: var(--color-gray-300); }
+.testChoice input { margin: 3px 0 0; flex: none; }
+.testChoice > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.testChoice b { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-gray-800); }
+.testChoice small { font-size: var(--font-size-xs); color: var(--color-gray-500); }
+.testChoiceOn,
+.testChoiceOn:hover { border-color: var(--color-primary); background: var(--color-primary-pale); }
+.testSubPanel {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2);
+	width: 100%;
+	padding: var(--space-3);
+	border-radius: var(--radius-md);
+	background: var(--color-gray-50);
+}
+.testSteps {
+	margin: 0;
+	padding-left: var(--space-5);
+	list-style: decimal;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-600);
+}
+.testWarnText { font-size: var(--font-size-xs); color: var(--tone-amber-fg); }
 .testDate { width: 170px; }
 .testTime { width: 130px; flex: none; }
 .testNum { width: 90px; }

@@ -37,6 +37,10 @@ export interface DetailActions {
 	checkIn: (p: SeminarParticipant) => Promise<void>;
 	/** Huỷ điểm danh tay (chỉ dòng checkin_method = manual, chưa cấp số CME) */
 	undoCheckIn: (p: SeminarParticipant) => void;
+	/** Duyệt khách (tự thêm khi làm bài qua QR chung) — chưa duyệt thì chưa được cấp CME */
+	approveGuest: (p: SeminarParticipant) => Promise<void>;
+	/** Bỏ duyệt khách (chưa cấp số CME) */
+	unapproveGuest: (p: SeminarParticipant) => void;
 }
 
 export interface TabProps {

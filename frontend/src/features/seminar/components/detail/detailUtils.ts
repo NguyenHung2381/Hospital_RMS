@@ -47,27 +47,34 @@ const testCleared = (p: SeminarParticipant, t: SeminarTest) => {
 export const selfCreated = (p: SeminarParticipant) =>
 	!!p.ticket_code || (!!p.user_id && !!p.created_by && p.created_by === p.user_id);
 
+/** Khách (tự thêm khi làm bài qua QR chung) chưa được ban tổ chức duyệt — chưa được cấp CME */
+export const guestPending = (p: SeminarParticipant) => !!p.joined_via_test && !p.guest_approved_at;
+
 /** Bài nộp qua QR chung của đề mà đề không cho tính CME với kiểu nộp này */
 const qrNotCounted = (p: SeminarParticipant, t: SeminarTest) =>
 	resultOf(p, t)?.via === 'qr' && !t.qr_counts_for_cme;
 
 // Người tự đăng ký phải điểm danh + nộp (và đạt điểm đạt nếu đặt) mọi đề kiểm tra tính
-// điều kiện CME mới được cấp CME — khớp CME_ELIGIBLE_SQL ở backend seminarCmeService
-// (bài nộp qua QR chung chỉ tính khi đề bật qr_counts_for_cme).
+// điều kiện CME mới được cấp CME; khách còn phải được ban tổ chức duyệt — khớp
+// CME_ELIGIBLE_SQL ở backend seminarCmeService (bài nộp qua QR chung chỉ tính khi đề bật
+// qr_counts_for_cme).
 const cmeCleared = (p: SeminarParticipant, t: SeminarTest) => testCleared(p, t) && !qrNotCounted(p, t);
 export const cmeEligible = (p: SeminarParticipant, s: Seminar) =>
 	!selfCreated(p) ||
-	(!!p.checked_in_at && activeTests(s).every((t) => !t.counts_for_cme || cmeCleared(p, t)));
+	(!!p.checked_in_at &&
+		!guestPending(p) &&
+		activeTests(s).every((t) => !t.counts_for_cme || cmeCleared(p, t)));
 
 /** Lý do chưa đủ điều kiện cấp CME (null = đủ / không áp dụng) — hiện trong drawer người tham dự. */
 export const cmeBlockReason = (p: SeminarParticipant, s: Seminar): string | null => {
 	if (!selfCreated(p) || cmeEligible(p, s)) return null;
 	if (!p.checked_in_at)
 		return p.joined_via_test
-			? 'Chưa đăng ký (tự thêm khi làm bài qua QR chung) và chưa điểm danh'
+			? `Khách (tự thêm khi làm bài qua QR chung) chưa điểm danh${guestPending(p) ? ', chưa được duyệt' : ''}`
 			: p.ticket_code
 				? 'Tự đăng ký qua QR nhưng chưa điểm danh'
 				: 'Tự đăng ký trên cổng nhưng chưa điểm danh';
+	if (guestPending(p)) return 'Khách (tự thêm khi làm bài qua QR chung) chưa được ban tổ chức duyệt';
 	const t = activeTests(s).find((x) => x.counts_for_cme && !cmeCleared(p, x));
 	if (!t) return null;
 	if (testCleared(p, t)) return `"${t.title}" nộp qua QR chung — đề không tính CME cho kiểu nộp này`;
@@ -135,6 +142,8 @@ export interface DetailCounts {
 	registered: number;
 	/** Tự thêm khi làm bài kiểm tra qua QR chung — không có trong danh sách đăng ký */
 	notRegistered: number;
+	/** Khách (notRegistered) chưa được ban tổ chức duyệt */
+	guestPending: number;
 	checkedIn: number;
 	/** Đã nộp đủ mọi đề kiểm tra (đã soạn câu hỏi) */
 	submitted: number;
@@ -151,6 +160,7 @@ export const computeCounts = (s: Seminar, list: SeminarParticipant[]): DetailCou
 		total: list.length,
 		registered: 0,
 		notRegistered: 0,
+		guestPending: 0,
 		checkedIn: 0,
 		submitted: 0,
 		cmeIssued: 0,
@@ -163,6 +173,7 @@ export const computeCounts = (s: Seminar, list: SeminarParticipant[]): DetailCou
 		// Người hệ thống tự thêm khi làm bài qua QR chung cũng có vé nhưng KHÔNG phải đã đăng ký
 		if (p.ticket_code && !p.joined_via_test) c.registered++;
 		if (p.joined_via_test) c.notRegistered++;
+		if (guestPending(p)) c.guestPending++;
 		if (p.checked_in_at) c.checkedIn++;
 		if (tests.length && tests.every((t) => !!resultOf(p, t)?.test_submitted_at)) c.submitted++;
 		if (p.cme_seq != null) {

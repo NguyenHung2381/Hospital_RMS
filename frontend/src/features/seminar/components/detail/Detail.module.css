@@ -246,6 +246,11 @@ button.kpi:focus-visible {
 	color: var(--color-primary-dark);
 	box-shadow: var(--shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.06));
 }
+/* Bộ lọc nằm thẳng trong .card (cột flex) — không kéo giãn hết chiều ngang */
+.cardSegment {
+	composes: segment;
+	align-self: flex-start;
+}
 .segment small {
 	font-size: var(--font-size-2xs);
 	color: var(--color-gray-400);
@@ -323,8 +328,27 @@ button.kpi:focus-visible {
 .miniItem:last-child {
 	border-bottom: 0;
 }
+/* Màn hẹp: tên giữ tối thiểu 160px, thao tác bên phải tự xuống hàng thay vì ép tên */
+.miniItem {
+	flex-wrap: wrap;
+}
 .miniItem > :first-child {
-	flex: 1;
+	flex: 1 1 160px;
+	min-width: 0;
+}
+.miniNumbered {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-3);
+}
+.miniNo {
+	flex: none;
+	min-width: 2.5ch;
+	text-align: right;
+	color: var(--color-gray-500);
+	font-variant-numeric: tabular-nums;
+}
+.miniName {
 	min-width: 0;
 }
 .miniMore {
@@ -444,6 +468,10 @@ button.kpi:focus-visible {
 .stepText small {
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
+}
+.stepAction {
+	display: flex;
+	margin-top: var(--space-1);
 }
 .btnDangerGhost {
 	composes: btn secondary from '@/shared/components/Button/Button.module.css';

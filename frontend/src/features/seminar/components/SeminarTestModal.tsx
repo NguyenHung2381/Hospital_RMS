@@ -22,6 +22,12 @@ const pointsOf = (q: SeminarTestQuestion) => (q.points && q.points > 0 ? q.point
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
 
+// Cách làm bài: chỉ trên vé QR cá nhân, hoặc thêm QR chung của đề (chiếu lên màn hình)
+const QR_CHOICES = [
+	{ value: false, label: 'Chỉ trên vé QR cá nhân', hint: 'Người dự phải đăng ký và điểm danh' },
+	{ value: true, label: 'Vé cá nhân + QR chung', hint: 'Chiếu 1 mã QR lên màn hình, quét là làm bài' },
+] as const;
+
 // Soạn 1 đề kiểm tra trắc nghiệm của hội nghị (một hội nghị có nhiều đề) + cấu hình (giờ mở /
 // dừng tiếp nhận, thời gian làm bài, điểm từng câu, điểm đạt, trộn đề). Người tự đăng ký
 // qua QR phải điểm danh + nộp (và đạt điểm đạt nếu có) mọi đề "tính điều kiện CME" mới
@@ -67,6 +73,7 @@ export function SeminarTestModal({
 	const [error, setError] = useState('');
 	const [importing, setImporting] = useState(false);
 	const titleId = useId();
+	const uid = useId();
 
 	const filled = questions.filter((q) => !isBlank(q));
 	const totalPoints = round2(filled.reduce((s, q) => s + pointsOf(q), 0));
@@ -321,41 +328,72 @@ export function SeminarTestModal({
 							Tính vào điều kiện cấp CME
 						</label>
 					</SettingRow>
-					<SettingRow
-						label='QR chung'
-						hint={
-							qrEnabled
-								? 'Chiếu mã QR của đề lên màn hình: người dự quét → nhập họ tên → làm bài, không cần vé cá nhân. Trùng tên người đã đăng ký thì họ tự xác nhận; không trùng ai thì được thêm vào danh sách là khách.'
-								: 'Chỉ làm bài trên vé QR cá nhân (phải đăng ký + điểm danh).'
-						}
-					>
-						<label className={styles.checkFilter}>
-							<input
-								type='checkbox'
-								checked={qrEnabled}
-								onChange={(e) => setQrEnabled(e.target.checked)}
-							/>
-							Cho làm bài bằng QR chung (nhập họ tên)
-						</label>
-						{qrEnabled && countsForCme && (
-							<label className={styles.checkFilter}>
-								<input
-									type='checkbox'
-									checked={qrCountsForCme}
-									onChange={(e) => setQrCountsForCme(e.target.checked)}
-								/>
-								Tính bài nộp qua QR chung vào điều kiện CME
-							</label>
+					<SettingRow label='Cách làm bài'>
+						<div
+							className={styles.testChoices}
+							role='radiogroup'
+							aria-label='Cách làm bài'
+						>
+							{QR_CHOICES.map((c) => (
+								<label
+									key={String(c.value)}
+									className={`${styles.testChoice} ${qrEnabled === c.value ? styles.testChoiceOn : ''}`}
+								>
+									<input
+										type='radio'
+										name={`${uid}-qr`}
+										checked={qrEnabled === c.value}
+										onChange={() => setQrEnabled(c.value)}
+									/>
+									<span>
+										<b>{c.label}</b>
+										<small>{c.hint}</small>
+									</span>
+								</label>
+							))}
+						</div>
+						{qrEnabled && (
+							<div className={styles.testSubPanel}>
+								<ol className={styles.testSteps}>
+									<li>Chiếu mã QR của đề lên màn hình (nút QR ở tab Bài kiểm tra).</li>
+									<li>Người dự quét → nhập họ tên (nội viện thêm mã nhân viên) → làm bài.</li>
+									<li>Không khớp ai trong danh sách đăng ký → được thêm vào là khách, phải được duyệt mới được cấp CME.</li>
+								</ol>
+								{countsForCme && (
+									<>
+										<label className={styles.checkFilter}>
+											<input
+												type='checkbox'
+												checked={qrCountsForCme}
+												onChange={(e) => setQrCountsForCme(e.target.checked)}
+											/>
+											Tính bài nộp qua QR chung vào điều kiện CME
+										</label>
+										<span className={qrCountsForCme ? styles.testWarnText : styles.hint}>
+											{qrCountsForCme
+												? 'QR chung chỉ hỏi họ tên nên người khác có thể làm thay — nên kiểm tra kỹ trước khi duyệt và cấp CME.'
+												: 'Bài nộp qua QR chung vẫn lưu điểm nhưng không tính CME — muốn được cấp, người dự làm bài trên vé cá nhân.'}
+										</span>
+									</>
+								)}
+							</div>
 						)}
 					</SettingRow>
-					<SettingRow label='Trộn đề'>
+					<SettingRow
+						label='Trộn đề'
+						hint={
+							shuffleQuestions || shuffleOptions
+								? 'Mỗi người một thứ tự riêng, giữ nguyên khi vào làm lại.'
+								: 'Mọi người thấy cùng thứ tự như khi soạn.'
+						}
+					>
 						<label className={styles.checkFilter}>
 							<input
 								type='checkbox'
 								checked={shuffleQuestions}
 								onChange={(e) => setShuffleQuestions(e.target.checked)}
 							/>
-							Câu hỏi
+							Đảo thứ tự câu hỏi
 						</label>
 						<label className={styles.checkFilter}>
 							<input
@@ -363,7 +401,7 @@ export function SeminarTestModal({
 								checked={shuffleOptions}
 								onChange={(e) => setShuffleOptions(e.target.checked)}
 							/>
-							Phương án
+							Đảo thứ tự phương án
 						</label>
 					</SettingRow>
 				</div>

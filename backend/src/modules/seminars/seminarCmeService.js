@@ -34,7 +34,10 @@ const { SCALED_SCORE_SQL } = require('../../utils/seminarTest');
 // — so điểm ĐÃ quy về thang điểm của đề (xem utils/seminarTest.SCALED_SCORE_SQL); bài nộp
 // trước khi có điểm theo trọng số (test_score NULL) tính mỗi câu đúng 1 điểm. Bài nộp qua
 // QR chung của đề (via = 'qr', chỉ nhập họ tên) chỉ tính khi đề bật qr_counts_for_cme.
+// Khách — dòng hệ thống tự thêm khi làm bài qua QR chung (joined_via_test, luôn có vé nên
+// thuộc SELF_CREATED_SQL) — còn phải được ban tổ chức duyệt (guest_approved_at).
 const CME_ELIGIBLE_SQL = `${boolExpr(`NOT ${SELF_CREATED_SQL} OR (p.checked_in_at IS NOT NULL
+  AND (NOT p.joined_via_test OR p.guest_approved_at IS NOT NULL)
   AND NOT EXISTS (
     SELECT 1 FROM seminar_tests t
     WHERE t.seminar_id = p.seminar_id AND t.test_questions IS NOT NULL AND t.counts_for_cme

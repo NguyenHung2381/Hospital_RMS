@@ -1,13 +1,16 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ClipboardCheckSvg, QrSvg, UserCheckSvg, UsersSvg } from '@/assets/icons';
+import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { formatDateTimeVN } from '@/shared/utils/formatDate';
+import { removeDiacritics } from '@/shared/utils/helper';
+import type { SeminarParticipant } from '../../types/seminar.type';
 import sem from '../../pages/Seminar.module.css';
 import s from './Detail.module.css';
 import { Kpi } from './OverviewTab';
-import { CheckinAction, RegMatchBadge } from './CheckinAction';
+import { CheckinAction, GuestApproveAction } from './CheckinAction';
 import { PersonList } from './PersonList';
-import { selfCreated } from './detailUtils';
-import type { TabProps } from './types';
+import { fullName, guestPending, selfCreated, unitOf } from './detailUtils';
+import type { DetailActions, TabProps } from './types';
 
 /** Tab "Đăng ký & điểm danh" (hội nghị BV tổ chức): QR đăng ký, quét vé, ai chưa điểm danh. */
 export function CheckinTab({ seminar, participants, counts, perms, actions }: TabProps) {
@@ -16,6 +19,8 @@ export function CheckinTab({ seminar, participants, counts, perms, actions }: Ta
 	// Tự đăng ký (QR có vé / cổng tập huấn / tự thêm khi làm bài QR chung) mà chưa điểm danh —
 	// chưa đủ điều kiện CME
 	const waiting = useMemo(() => participants.filter((p) => selfCreated(p) && !p.checked_in_at), [participants]);
+	// Khách tự thêm khi làm bài qua QR chung, chưa được ban tổ chức duyệt — chưa được cấp CME
+	const guests = useMemo(() => participants.filter(guestPending), [participants]);
 	const recent = useMemo(
 		() =>
 			participants
@@ -49,7 +54,13 @@ export function CheckinTab({ seminar, participants, counts, perms, actions }: Ta
 					icon={<UserCheckSvg />}
 					label='Chờ điểm danh'
 					value={waiting.length}
-					sub={counts.notRegistered ? `${counts.notRegistered} người chưa đăng ký (làm bài QR)` : undefined}
+					sub={
+						counts.notRegistered
+							? `${counts.notRegistered} khách chưa đăng ký (làm bài QR)${
+									counts.guestPending ? `, ${counts.guestPending} chờ duyệt` : ''
+								}`
+							: undefined
+					}
 				/>
 			</div>
 
@@ -88,30 +99,12 @@ export function CheckinTab({ seminar, participants, counts, perms, actions }: Ta
 				</section>
 			)}
 
-			<section className={s.card}>
-				<div className={s.cardTitle}>Chờ điểm danh ({waiting.length})</div>
-				<div className={s.cardSub}>
-					Người tự đăng ký (và người làm bài qua QR chung mà chưa có trong danh sách đăng ký) phải được điểm danh
-					mới đủ điều kiện cấp CME.
-					{perms.canUpdate && ' Bấm "Điểm danh" khi người đó có mặt mà không quét được vé.'}
-				</div>
-				<PersonList
-					items={waiting}
-					onOpen={actions.openParticipant}
-					limit={30}
-					empty='Không có ai đang chờ điểm danh.'
-					right={(p) => (
-						<span className={s.statusGroup}>
-							{p.joined_via_test && <RegMatchBadge p={p} />}
-							<CheckinAction
-								p={p}
-								actions={actions}
-								canUpdate={perms.canUpdate}
-							/>
-						</span>
-					)}
-				/>
-			</section>
+			<PendingCard
+				waiting={waiting}
+				guests={guests}
+				canUpdate={perms.canUpdate}
+				actions={actions}
+			/>
 
 			<section className={s.card}>
 				<div className={s.cardTitle}>Điểm danh gần đây</div>
@@ -124,5 +117,110 @@ export function CheckinTab({ seminar, participants, counts, perms, actions }: Ta
 				/>
 			</section>
 		</div>
+	);
+}
+
+type PendingFilter = 'all' | 'checkin' | 'approve';
+const fold = (v: string) => removeDiacritics(v).toLowerCase();
+
+/** Khách: ghi rõ nguồn trước khoa/đơn vị (khách thường chưa có đơn vị) */
+const pendingSub = (p: SeminarParticipant) =>
+	p.joined_via_test ? ['Khách · làm bài qua QR chung', unitOf(p)].filter(Boolean).join(' · ') : unitOf(p);
+
+/**
+ * Người còn thiếu bước trước khi đủ điều kiện cấp CME: tự đăng ký chưa điểm danh, và khách
+ * (tự thêm khi làm bài qua QR chung) chưa được duyệt — mỗi dòng hiện đúng các nút còn thiếu.
+ */
+function PendingCard({
+	waiting,
+	guests,
+	canUpdate,
+	actions,
+}: {
+	waiting: SeminarParticipant[];
+	guests: SeminarParticipant[];
+	canUpdate: boolean;
+	actions: DetailActions;
+}) {
+	const [filter, setFilter] = useState<PendingFilter>('all');
+	const [q, setQ] = useState('');
+	// Khách chờ duyệt lên đầu; người vừa chưa điểm danh vừa chưa duyệt chỉ hiện 1 lần
+	const all = useMemo(() => {
+		const ids = new Set(guests.map((p) => p.id));
+		return [...guests, ...waiting.filter((p) => !ids.has(p.id))];
+	}, [waiting, guests]);
+	const tabs: { key: PendingFilter; label: string; count: number }[] = [
+		{ key: 'all', label: 'Tất cả', count: all.length },
+		{ key: 'checkin', label: 'Chưa điểm danh', count: waiting.length },
+		{ key: 'approve', label: 'Khách chờ duyệt', count: guests.length },
+	];
+	const items = useMemo(() => {
+		const base = filter === 'checkin' ? waiting : filter === 'approve' ? guests : all;
+		const needle = fold(q.trim());
+		return needle ? base.filter((p) => fold(`${fullName(p)} ${unitOf(p)}`).includes(needle)) : base;
+	}, [filter, q, all, waiting, guests]);
+
+	return (
+		<section className={s.card}>
+			<div className={s.cardHead}>
+				<div>
+					<div className={s.cardTitle}>Cần xử lý ({all.length})</div>
+					<div className={s.cardSub}>
+						Người tự đăng ký phải được điểm danh; khách còn phải được duyệt — xong mới đủ điều kiện cấp CME.
+					</div>
+				</div>
+				{all.length > 8 && (
+					<SearchInput
+						value={q}
+						onChange={setQ}
+						placeholder='Tìm tên, khoa, đơn vị…'
+					/>
+				)}
+			</div>
+			{guests.length > 0 && (
+				<div
+					className={s.cardSegment}
+					role='group'
+					aria-label='Lọc việc cần xử lý'
+				>
+					{tabs.map((t) => (
+						<button
+							key={t.key}
+							type='button'
+							aria-pressed={filter === t.key}
+							className={filter === t.key ? s.segActive : undefined}
+							onClick={() => setFilter(t.key)}
+						>
+							{t.label}
+							<small>{t.count}</small>
+						</button>
+					))}
+				</div>
+			)}
+			<PersonList
+				items={items}
+				onOpen={actions.openParticipant}
+				sub={pendingSub}
+				numbered
+				limit={50}
+				empty={q.trim() ? 'Không tìm thấy ai.' : 'Không còn ai cần điểm danh hay duyệt.'}
+				right={(p) => (
+					<span className={s.statusGroup}>
+						{guestPending(p) && (
+							<GuestApproveAction
+								p={p}
+								actions={actions}
+								canUpdate={canUpdate}
+							/>
+						)}
+						<CheckinAction
+							p={p}
+							actions={actions}
+							canUpdate={canUpdate}
+						/>
+					</span>
+				)}
+			/>
+		</section>
 	);
 }

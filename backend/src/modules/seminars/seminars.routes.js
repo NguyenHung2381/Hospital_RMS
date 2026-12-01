@@ -376,6 +376,10 @@ router.delete(
 	}),
 );
 
+// Duyệt / bỏ duyệt khách (tự thêm khi làm bài qua QR chung) — chưa duyệt thì chưa được cấp CME
+router.post('/:id/participants/:pid/approve-guest', authenticate, canUpdate, ctrl.approveGuest);
+router.delete('/:id/participants/:pid/approve-guest', authenticate, canUpdate, ctrl.unapproveGuest);
+
 // ─── Cấp CME ─────────────────────────────────────────────────────────────────
 
 router.post(

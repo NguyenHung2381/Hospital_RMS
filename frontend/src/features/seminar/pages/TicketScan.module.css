@@ -82,6 +82,44 @@
 	opacity: 0.88;
 }
 
+/* Trạng thái máy quét mã cầm tay (chỉ hiện khi đã từng dùng máy quét trên trình duyệt này).
+   Vàng = cửa sổ mất chọn, máy quét sẽ gõ vào ứng dụng khác. */
+.device {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 6px;
+	height: 32px;
+	padding: 0 10px;
+	border-radius: 999px;
+	background: rgba(0, 0, 0, 0.18);
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.device svg {
+	width: 18px;
+	height: 18px;
+}
+.deviceOff {
+	border: 1px solid var(--tone-amber-border);
+	background: var(--tone-amber-bg);
+	color: var(--tone-amber-fg);
+}
+@media (max-width: 480px) {
+	.device:not(.deviceOff) .deviceText {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	.device:not(.deviceOff) {
+		padding: 0 7px;
+	}
+}
+
 /* ---- Trang quét: bố cục 1 cột (mặc định = điện thoại dọc) ---- */
 .scanMain {
 	display: flex;
