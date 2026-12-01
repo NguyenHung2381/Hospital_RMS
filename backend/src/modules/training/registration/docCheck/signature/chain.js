@@ -1,5 +1,7 @@
 // Dựng chuỗi chứng thư từ chứng thư người ký tới một gốc tin cậy. File thuần, không gọi mạng:
 // chỉ dùng chứng thư nhúng trong chữ ký / DSS của PDF và bộ CA (trustStore).
+const cms = require('./cms');
+
 const MAX_DEPTH = 8;
 
 /** @typedef {import('crypto').X509Certificate} X509Certificate */
@@ -57,4 +59,72 @@ function buildChain(leaf, pool, trust) {
 const validAt = (/** @type {X509Certificate} */ c, /** @type {Date} */ t) =>
 	new Date(c.validFrom).getTime() <= t.getTime() && t.getTime() <= new Date(c.validTo).getTime();
 
-module.exports = { buildChain, validAt, issuedBy, uniq };
+// ─── Mục đích dùng khóa (keyUsage / extKeyUsage) ────────────────────────────────
+const EKU = {
+	any: '2.5.29.37.0',
+	clientAuth: '1.3.6.1.5.5.7.3.2',
+	emailProtection: '1.3.6.1.5.5.7.3.4',
+	timeStamping: '1.3.6.1.5.5.7.3.8',
+	documentSigning: '1.3.6.1.5.5.7.3.36',
+	adobeAuthenticDocuments: '1.2.840.113583.1.1.5',
+	msDocumentSigning: '1.3.6.1.4.1.311.10.3.12',
+};
+// EKU chấp nhận cho chứng thư ký văn bản. clientAuth: chứng thư cá nhân trên token của các CA Việt
+// Nam (VNPT-CA, Viettel-CA...) thường chỉ ghi clientAuth + emailProtection mà vẫn dùng ký PDF.
+const DOCUMENT_EKUS = new Set([
+	EKU.any,
+	EKU.clientAuth,
+	EKU.emailProtection,
+	EKU.documentSigning,
+	EKU.adobeAuthenticDocuments,
+	EKU.msDocumentSigning,
+]);
+
+/**
+ * Đọc keyUsage / extKeyUsage của chứng thư. null = chứng thư không có phần mở rộng đó (không giới
+ * hạn). Phần mở rộng hỏng ⇒ `malformed` (coi như không phù hợp).
+ * @param {X509Certificate} x
+ * @returns {{ keyUsage: { digitalSignature: boolean, nonRepudiation: boolean } | null,
+ *   eku: string[] | null, malformed: boolean }}
+ */
+function certUsage(x) {
+	/** @type {{ keyUsage: { digitalSignature: boolean, nonRepudiation: boolean } | null, eku: string[] | null, malformed: boolean }} */
+	const out = { keyUsage: null, eku: null, malformed: false };
+	try {
+		for (const ext of cms.toPki(x).extensions ?? []) {
+			if (ext.extnID === '2.5.29.15') {
+				const bits = cms.parseDer(cms.octets(ext.extnValue));
+				const b0 = Buffer.from(bits.valueBlock.valueHexView)[0] ?? 0;
+				out.keyUsage = { digitalSignature: !!(b0 & 0x80), nonRepudiation: !!(b0 & 0x40) };
+			} else if (ext.extnID === '2.5.29.37') {
+				const seq = cms.parseDer(cms.octets(ext.extnValue));
+				out.eku = (seq.valueBlock.value ?? []).map((/** @type {any} */ o) =>
+					o.valueBlock.toString(),
+				);
+			}
+		}
+	} catch {
+		out.malformed = true;
+	}
+	return out;
+}
+
+/**
+ * Chứng thư có được dùng cho mục đích này không.
+ *   document  ký văn bản: keyUsage (nếu có) phải có digitalSignature hoặc nonRepudiation; EKU (nếu
+ *             có) phải có một mục hợp với ký văn bản (DOCUMENT_EKUS).
+ *   timestamp ký dấu thời gian RFC 3161: BẮT BUỘC có EKU id-kp-timeStamping (RFC 3161 §2.3);
+ *             keyUsage (nếu có) như trên.
+ * @param {X509Certificate} x
+ * @param {'document' | 'timestamp'} purpose
+ * @returns {boolean}
+ */
+function usableFor(x, purpose) {
+	const u = certUsage(x);
+	if (u.malformed) return false;
+	if (u.keyUsage && !u.keyUsage.digitalSignature && !u.keyUsage.nonRepudiation) return false;
+	if (purpose === 'timestamp') return !!u.eku?.includes(EKU.timeStamping);
+	return !u.eku || u.eku.some((o) => DOCUMENT_EKUS.has(o));
+}
+
+module.exports = { buildChain, validAt, issuedBy, uniq, certUsage, usableFor, EKU };

@@ -10,6 +10,9 @@ export type SignatureWarningCode =
 	| 'digital_modified'
 	| 'digital_untrusted'
 	| 'chain_incomplete'
+	| 'cert_not_for_signing'
+	| 'updated_after_signing_ltv'
+	| 'updated_after_earlier_signature'
 	| 'signer_org_mismatch'
 	| 'seal_image_no_digital'
 	| 'seal_missing'
@@ -37,6 +40,16 @@ export interface DocSignatureCheck {
 		/** tsa = dấu thời gian của đơn vị cấp; claimed = thời điểm do người ký tự khai */
 		time_source: 'tsa' | 'claimed' | null;
 	};
+	/** Chỉ có khi file có từ 2 chữ ký: từng chữ ký phủ phiên bản nào của file, sau nó có gì thêm */
+	signers?: {
+		cn: string | null;
+		o: string | null;
+		/** chữ ký phủ phiên bản 1..revision trên tổng `revisions` */
+		revision: number | null;
+		revisions: number | null;
+		/** none = không thêm gì; ltv = chỉ thêm dữ liệu kiểm chứng; other = có nội dung thêm sau chữ ký này */
+		updated_after: 'none' | 'ltv' | 'other' | null;
+	}[];
 	marks: {
 		seal: Tri;
 		hand_signature: Tri;

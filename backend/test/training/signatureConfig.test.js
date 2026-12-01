@@ -200,7 +200,7 @@ test('presentSignature: áp cấu hình hiện tại lúc hiển thị', () => {
 	// Tắt dò dấu ⇒ đạt ngay, không cần kiểm lại
 	const p = presentSignature('missing', json, { config: cfg({ decision: { seal: false } }) });
 	assert.equal(p?.verdict, 'ok');
-	assert.equal(p?.message, 'Có chữ ký tay.');
+	assert.equal(p?.message, 'Thấy hình giống chữ ký tay (dò ảnh tự động, chỉ là gợi ý — không chứng minh dấu / chữ ký là thật).');
 	assert.equal(p?.marks.seal, null);
 	// Thiếu thì chỉ ghi chú ⇒ mức info; chữ ký số hỏng thì vẫn cảnh báo
 	const info = cfg({ decision: { on_missing: 'info' } });

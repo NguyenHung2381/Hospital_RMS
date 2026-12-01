@@ -75,6 +75,9 @@ test('signDocxDownload: ký bằng chứng thư của chính người tải, đ�
 	assert.equal(out.mime, 'x');
 	assert.deepEqual(usedCred, {
 		id: 7,
+		kind: 'personal',
+		userId: 'U1',
+		isActive: true,
 		provider: 'vin_hsm',
 		apiKey: 'APIKEY123456',
 		secret: 's3cret',

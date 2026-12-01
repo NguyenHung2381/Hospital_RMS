@@ -275,6 +275,12 @@
 	line-height: 1.45;
 	color: var(--color-gray-500);
 }
+/* Tên hiển thị khác họ tên / chứng thư: chỉ lưu ý, không chặn */
+.nameWarn {
+	font-size: var(--font-size-compact);
+	line-height: 1.45;
+	color: var(--tone-amber-fg);
+}
 .suggest {
 	align-self: flex-start;
 	padding: 0;

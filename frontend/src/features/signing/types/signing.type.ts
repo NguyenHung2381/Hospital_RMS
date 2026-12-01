@@ -29,6 +29,8 @@ export interface SigningAccount {
 	signature_caption?: string | null;
 	/** Họ tên in dưới khung chữ ký (null = họ tên tài khoản) */
 	signature_display_name?: string | null;
+	/** Tên hiển thị đã lưu khác cả họ tên lẫn CN chứng thư (bỏ dấu, hoa thường) — chỉ cảnh báo */
+	display_name_mismatch?: boolean;
 	/** Chức vụ trong hồ sơ người dùng — mặc định khi chưa nhập */
 	profile_position?: string | null;
 	created_at: string;
