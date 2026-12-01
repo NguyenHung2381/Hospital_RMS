@@ -3,46 +3,13 @@ const router = express.Router();
 const { getPool } = require('../../config/db');
 const logger = require('../../config/logger');
 
-// ─── Helper: format bytes ─────────────────────────────────────────────────────
-const formatBytes = (bytes) => {
-	if (bytes === 0) return '0 B';
-	const k = 1024;
-	const sizes = ['B', 'KB', 'MB', 'GB'];
-	const i = Math.floor(Math.log(bytes) / Math.log(k));
-	return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
-};
-
-// ─── Helper: format uptime ────────────────────────────────────────────────────
-const formatUptime = (seconds) => {
-	const d = Math.floor(seconds / 86400);
-	const h = Math.floor((seconds % 86400) / 3600);
-	const m = Math.floor((seconds % 3600) / 60);
-	const s = Math.floor(seconds % 60);
-	return `${d}d ${h}h ${m}m ${s}s`;
-};
-
 // ─── GET /health ──────────────────────────────────────────────────────────────
-// Trả về thông tin tổng quan về server (uptime, memory, env)
+// Route công khai (healthcheck Docker, deploy.sh, wait-server) ⇒ chỉ trả status + version.
+// KHÔNG trả phiên bản Node, bộ nhớ, uptime, NODE_ENV: lộ ra khi backend bị bind ra ngoài
+// (BACKEND_BIND=0.0.0.0) là thông tin dò phiên bản cho kẻ tấn công.
 router.get('/', (req, res) => {
-	const mem = process.memoryUsage();
-
 	res.json({
-		success: true,
 		status: 'ok',
-		service: 'RMS Hospital API',
-		timestamp: new Date(),
-		environment: process.env.NODE_ENV || 'development',
-		uptime: {
-			seconds: Math.floor(process.uptime()),
-			formatted: formatUptime(process.uptime()),
-		},
-		memory: {
-			rss: formatBytes(mem.rss),
-			heapTotal: formatBytes(mem.heapTotal),
-			heapUsed: formatBytes(mem.heapUsed),
-			external: formatBytes(mem.external),
-		},
-		node: process.version,
 		// Commit SHA của image (build-arg GIT_SHA) — pipeline deploy so khớp để chắc bản mới đã chạy
 		version: process.env.GIT_SHA || null,
 	});

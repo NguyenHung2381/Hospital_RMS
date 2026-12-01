@@ -22,6 +22,7 @@ const notificationService = require('../notifications/notificationService');
 const xl = require('../../utils/excelTemplate');
 const { httpError } = require('../../utils/httpError');
 const { constraintName } = require('../../utils/dbErrors');
+const { importErrorMessage } = require('../../utils/importErrorMessage');
 const { loadLookups, buildPreview, markDuplicates } = require('./cmeRecordImportPreview');
 
 // Cột file mẫu nhập — header khớp COLUMN_MATCHERS. Năm (cho dòng không có Từ ngày), Nhóm/Loại
@@ -292,9 +293,8 @@ const importExcel = async ({ buffer, dry_run, defaults }, actorId) => {
 					? 'không có hoạt động nào ghi được'
 					: constraintName(err) === 'uq_users_staff_number'
 						? 'Mã NV vừa được dùng cho tài khoản khác'
-						: err.message;
-			if (err !== nothingSaved)
-				for (const p of rows) p.warnings.push(`Lỗi khi lưu: ${err.message || err}`);
+						: importErrorMessage(err, 'cme-import');
+			if (err !== nothingSaved) for (const p of rows) p.warnings.push(`Lỗi khi lưu: ${reason}`);
 			warnings.push(
 				`Không tạo được nhân viên ${st.full_name} (Mã NV ${st.staff_number}): ${reason} — bỏ qua các dòng của người này.`,
 			);
@@ -322,7 +322,7 @@ const importExcel = async ({ buffer, dry_run, defaults }, actorId) => {
 				if (res.value) insertedRows.add(p.row);
 				return;
 			}
-			p.warnings.push(`Lỗi khi lưu: ${res.reason?.message || res.reason}`);
+			p.warnings.push(`Lỗi khi lưu: ${importErrorMessage(res.reason, `cme-import dòng ${p.row}`)}`);
 			warnings.push(`${label(p)}: lỗi khi lưu — chưa được nhập.`);
 		});
 	}
