@@ -24,6 +24,12 @@ const { TRAINEE_OF_USER_SQL } = require('../trainees/traineeOfUser');
 const { todayKeyVN } = require('../../../utils/vnDate');
 const { getBankInfo } = require('./tuitionSettings');
 const { lockFee, approvers } = require('./tuitionGuards');
+
+// Học phí "của tôi" (cổng học viên): hồ sơ học viên gắn với tài khoản VÀ chưa bị xóa (ẩn).
+// Xóa hồ sơ chỉ khóa tài khoản học viên riêng (trainees.user_id) — nhân viên nội viện gắn qua
+// staff_user_id vẫn đăng nhập bằng tài khoản nhân viên, nên trước đây vẫn xem học phí, tải phiếu
+// thu, báo / hủy khoản nộp của hồ sơ đã xóa. Phía phòng Đào tạo vẫn thấy đủ (lưu vết tài chính).
+const MINE_SQL = (t) => `${TRAINEE_OF_USER_SQL(t)} AND ${t}.hidden_at IS NULL`;
 const { courseScope, ASSIGNED_EXISTS_SQL } = require('../courses/coursePolicy');
 
 const changed = () => broadcast('update', { entity: 'tuition' });
@@ -147,7 +153,7 @@ const listMine = async (userId) => {
 	const pool = await getPool();
 	const rows = (
 		await pool.request().input('uid', sql.VarChar(20), userId).query(`${FEE_SELECT}
-      WHERE e.status = 'approved' AND c.status <> 'cancelled' AND ${TRAINEE_OF_USER_SQL('t')}
+      WHERE e.status = 'approved' AND c.status <> 'cancelled' AND ${MINE_SQL('t')}
       ORDER BY c.start_date DESC, e.registered_at DESC`)
 	).recordset;
 	const items = withSummary(
@@ -167,7 +173,7 @@ const assertOwnEnrollment = async (pool, userId, enrollmentId) => {
 			.request()
 			.input('uid', sql.VarChar(20), userId)
 			.input('eid', sql.VarChar(20), enrollmentId)
-			.query(`${FEE_SELECT} WHERE e.id = @eid AND ${TRAINEE_OF_USER_SQL('t')}`)
+			.query(`${FEE_SELECT} WHERE e.id = @eid AND ${MINE_SQL('t')}`)
 	).recordset[0];
 	if (!row) throw notFound('Không tìm thấy khóa học của bạn.');
 	if (row.enrollment_status !== 'approved') throw badRequest('Đăng ký khóa học chưa được duyệt.');
@@ -282,7 +288,7 @@ const cancelMine = async (userId, paymentId) => {
         SELECT p.id, p.proof_file_id FROM tuition_payments p
         JOIN course_enrollments e ON e.id = p.enrollment_id
         JOIN trainees t ON t.id = e.trainee_id
-        WHERE p.id = @id AND p.status <> 'confirmed' AND ${TRAINEE_OF_USER_SQL('t')}`)
+        WHERE p.id = @id AND p.status <> 'confirmed' AND ${MINE_SQL('t')}`)
 	).recordset[0];
 	if (!p) throw notFound('Không tìm thấy khoản nộp chưa xác nhận của bạn.');
 	// Điều kiện trạng thái phải nằm ngay trong câu DELETE: phòng Đào tạo xác nhận (cấp biên
@@ -307,7 +313,7 @@ const receiptData = async (paymentId, { userId = null, courseId = null } = {}) =
 	let scope = '';
 	if (userId) {
 		req.input('uid', sql.VarChar(20), userId);
-		scope = ` AND ${TRAINEE_OF_USER_SQL('t')}`;
+		scope = ` AND ${MINE_SQL('t')}`;
 	}
 	if (courseId) {
 		req.input('course_id', sql.VarChar(20), courseId);
