@@ -35,15 +35,11 @@ db.queryAll = async (req, statements) => {
 	return out;
 };
 
-const { TRAINEE_OF_USER_SQL } = require('../../src/modules/training/trainees/traineeOfUser');
+// Kiểm riêng TRAINEE_OF_USER_SQL ở traineeOfUserHidden.test.js (H8 — H019); file này kiểm qua
+// màn cổng thật và luồng ghi danh lại nhân viên.
 const portalService = require('../../src/modules/portal/portalService');
 const traineeService = require('../../src/modules/training/trainees/traineeService');
 const enrollmentService = require('../../src/modules/training/courses/courseEnrollmentService');
-
-test('TRAINEE_OF_USER_SQL: chỉ hồ sơ chưa bị xóa', () => {
-	assert.match(TRAINEE_OF_USER_SQL('t'), /t\.hidden_at IS NULL/);
-	assert.match(TRAINEE_OF_USER_SQL('x', '@user_id'), /x\.staff_user_id = @user_id/);
-});
 
 test('cổng cá nhân: khóa học của hồ sơ đã xóa không còn hiện', async () => {
 	const r = await portalService.getMyTraining({ id: 'NV1' });
