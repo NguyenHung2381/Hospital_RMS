@@ -104,7 +104,7 @@ const importExcel = asyncHandler(async (req, res) => {
 		{
 			buffer: req.file.buffer,
 			dry_run: req.body.dry_run === '1' || req.body.dry_run === 'true',
-			// Không có read_sensitive → dry-run không cho biết CCCD nào khớp học viên (traineeImportService)
+			// Không có read_sensitive → file có CCCD bị từ chối (dò CCCD qua khớp hồ sơ, traineeImportService)
 			sensitive: traineeListService.canReadSensitive(req.user),
 		},
 		req.user.id,
