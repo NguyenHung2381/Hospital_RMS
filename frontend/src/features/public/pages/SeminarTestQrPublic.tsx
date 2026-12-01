@@ -14,6 +14,7 @@ import {
 } from '../api/publicApi';
 import { SeminarTestSection } from '../components/SeminarTestSection';
 import { SourcePicker, type Source } from '../components/SourcePicker';
+import { useCaptcha } from '../hooks/useCaptcha';
 import { seminarWhen, testWindowText } from '../utils/seminarWhen';
 import styles from './PublicPortal.module.css';
 
@@ -218,6 +219,8 @@ function EnterForm({
 	const [internalMatch, setInternalMatch] = useState(false);
 	// Họ tên trùng người ngoại viện đã đăng ký và có vé QR riêng — phải làm bài trên vé
 	const [ticketHolder, setTicketHolder] = useState(false);
+	// Nội viện (họ tên + mã NV) phải qua bước xác nhận — chặn dò mã nhân viên
+	const captcha = useCaptcha();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
 
@@ -231,13 +234,15 @@ function EnterForm({
 
 	const send = async (extra: { participant_id?: string; as_guest?: boolean } = {}) => {
 		if (!source) return;
+		const internal = source === 'internal';
+		if (internal && !captcha.payload) return setError('Vui lòng hoàn tất bước xác nhận');
 		setBusy(true);
 		try {
 			const r = await enterSeminarTestQr(token, {
 				source,
 				full_name: fullName.trim(),
-				...(source === 'internal'
-					? { staff_number: staffNumber.trim() }
+				...(internal
+					? { staff_number: staffNumber.trim(), ...captcha.payload }
 					: { organization: organization.trim() || undefined }),
 				...extra,
 			});
@@ -249,6 +254,7 @@ function EnterForm({
 		} catch (e) {
 			setError(errText(e, 'Không vào được bài kiểm tra'));
 		} finally {
+			if (internal) captcha.reload(); // mã xác nhận chỉ dùng 1 lần
 			setBusy(false);
 		}
 	};
@@ -494,6 +500,7 @@ function EnterForm({
 							)}
 						</div>
 						<div className={styles.formFooter}>
+							{source === 'internal' && captcha.field}
 							<button
 								type='submit'
 								className={styles.submitBtn}

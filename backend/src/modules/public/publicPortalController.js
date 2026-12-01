@@ -285,7 +285,14 @@ const getSeminarTestQr = asyncHandler(async (req, res) => {
 	success(res, await seminarTestQrService.getQrTest(req.params.token));
 });
 
+// Nội viện (họ tên + mã NV) bắt captcha: không có thì đây là chỗ dò mã NV thay cho staff-lookup.
+// Ngoại viện chỉ nhập họ tên, cả hội trường cùng quét ⇒ không bắt.
 const enterSeminarTestQr = asyncHandler(async (req, res) => {
+	if (
+		req.body.source === 'internal' &&
+		!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))
+	)
+		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
 	success(res, await seminarTestQrService.enter(req.params.token, req.body));
 });
 

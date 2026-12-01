@@ -754,6 +754,9 @@ export const enterSeminarTestQr = (
 		organization?: string;
 		participant_id?: string;
 		as_guest?: boolean;
+		/** Bắt buộc với nội viện (họ tên + mã NV) */
+		captcha_token?: string;
+		captcha_answer?: string;
 	},
 ) =>
 	request<SeminarTestQrEnter>(`/seminar-test-qr/${encodeURIComponent(token)}/enter`, {

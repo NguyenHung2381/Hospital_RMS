@@ -90,3 +90,20 @@ test('dò mã NV từ 1 IP: chặn sau 20 lượt tra sai', async () => {
 	// Bị chặn thì kể cả cặp đúng cũng không tra được nữa
 	assert.equal((await lookup({ staff_number: 777, captcha_token: 'ok' })).status, 429);
 });
+
+// QR chung của đề: nhánh nội viện (họ tên + mã NV) cũng là chỗ dò mã NV ⇒ bắt captcha;
+// ngoại viện (chỉ họ tên) thì không. Đề giả không tồn tại ⇒ qua được chốt chặn thì service 404.
+test('QR chung: nội viện phải có captcha, ngoại viện không cần', async () => {
+	const enter = async (body) => {
+		const res = await fetch(base.replace(/seminars\/.*$/, `seminar-test-qr/${TOKEN}/enter`), {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ full_name: 'nguyen van an', ...body }),
+		});
+		return res.status;
+	};
+	assert.equal(await enter({ source: 'internal', staff_number: '777' }), 400);
+	assert.equal(await enter({ source: 'internal', staff_number: '777', captcha_token: 'bad' }), 400);
+	assert.equal(await enter({ source: 'internal', staff_number: '777', captcha_token: 'ok' }), 404);
+	assert.equal(await enter({ source: 'external' }), 404);
+});

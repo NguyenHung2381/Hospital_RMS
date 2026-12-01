@@ -561,6 +561,11 @@ router.post(
 			.trim()
 			.matches(/^\d{1,9}$/)
 			.withMessage('Vui lòng nhập mã nhân viên (chỉ gồm số)'),
+		// Nội viện: họ tên + mã NV khớp hồ sơ nhân sự ⇒ cũng là chỗ dò mã NV như staff-lookup
+		body('captcha_token')
+			.if(body('source').equals('internal'))
+			.notEmpty()
+			.withMessage('Thiếu mã xác nhận'),
 		body('organization').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
 		body('participant_id')
 			.optional({ nullable: true, checkFalsy: true })
