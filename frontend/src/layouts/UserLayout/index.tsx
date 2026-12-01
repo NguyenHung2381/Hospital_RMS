@@ -8,9 +8,7 @@ import { useRegistrationOpen } from '../../features/round/hooks/useRegistrationO
 import { NotificationPanel } from '../../features/notifications/components/NotificationPanel';
 import { useNotifications } from '../../features/notifications/hooks/useNotifications';
 import { toNotif } from '../../features/notifications/utils/notifUtils';
-import { useHiddenMenus } from '../../shared/hooks/useMenuConfig';
 import { useMediaQuery } from '../../shared/hooks/useMediaQuery';
-import { useModules } from '../../shared/hooks/useModules';
 import { usePermission } from '../../shared/hooks/usePermission';
 import { maxWidth } from '../../shared/utils/breakpoints';
 import { scopeOf } from '../../shared/utils/permissions';
@@ -26,13 +24,12 @@ import { useMobileDrawer } from '../hooks/useMobileDrawer';
 import { useRealtimeUpdate } from '../hooks/useRealtime';
 import TraineeLayout from '../TraineeLayout';
 import styles from './UserLayout.module.css';
+import { useUserPageGate } from './usePageGate';
 import {
 	ACCOUNT_NAV,
 	ALL_NAV,
 	KEY_TO_PATH,
 	NAV_GROUPS,
-	PATH_TO_KEY,
-	USER_MENU,
 	type NavItem,
 } from './nav';
 import {
@@ -93,12 +90,9 @@ function PortalLayout({
 	userRole ??= stored?.role_name ?? stored?.role ?? 'Thành viên';
 
 	// Trang con (/user/khoa-hoc/:id, /user/my-topics/:id) sáng mục cha.
-	const activePage =
-		PATH_TO_KEY[location.pathname] ??
-		Object.keys(KEY_TO_PATH).find(
-			(k) => KEY_TO_PATH[k] !== '/user' && location.pathname.startsWith(`${KEY_TO_PATH[k]}/`),
-		) ??
-		'home';
+	const { modules, hiddenMenus, activePage, moduleOff, pageOff } = useUserPageGate();
+	// Trang đã tắt thì nút thao tác của trang cũng ẩn theo.
+	if (pageOff) headerActions = undefined;
 	const isSubPage = location.pathname !== KEY_TO_PATH[activePage];
 
 	const { has, user } = usePermission();
@@ -161,8 +155,6 @@ function PortalLayout({
 	}, [fetchMentor]);
 	useRealtimeUpdate('course_enrollment', fetchMentor);
 
-	const modules = useModules();
-	const hiddenMenus = useHiddenMenus('user', USER_MENU);
 	const keep = (item: NavItem) => {
 		if (item.module && !modules[item.module]) return false;
 		if (hiddenMenus.has(item.key)) return false;
@@ -552,9 +544,12 @@ function PortalLayout({
 						)}
 
 						<TwoFactorReminder />
-						{/* Vào thẳng URL của mục đã tắt ở "Menu hiển thị" (kể cả trang con) */}
-						{hiddenMenus.has(activePage) ? (
-							<DisabledFeature homePath={homePath} />
+						{/* Vào thẳng URL của mục đã tắt / thuộc phân hệ tắt (kể cả trang con) */}
+						{pageOff ? (
+							<DisabledFeature
+								homePath={homePath}
+								reason={moduleOff ? { kind: 'module', module: moduleOff } : { kind: 'menu' }}
+							/>
 						) : (
 							children
 						)}

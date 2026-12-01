@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import Logo from '../../assets/logo.png';
 import { ChevLSvg, LogoutSvg, MenuSvg, XSvg } from '@/assets/icons';
 import { NotificationPanel } from '../../features/notifications/components/NotificationPanel';
@@ -8,9 +8,7 @@ import { toNotif } from '../../features/notifications/utils/notifUtils';
 import { logout } from '../../features/auth/api/authApi';
 import { TRAINEE_HOME } from '../../app/router/authHelpers';
 import TwoFactorReminder from '../../shared/components/TwoFactorReminder';
-import { useHiddenMenus } from '../../shared/hooks/useMenuConfig';
 import { useMediaQuery } from '../../shared/hooks/useMediaQuery';
-import { useModules } from '../../shared/hooks/useModules';
 import { maxWidth } from '../../shared/utils/breakpoints';
 import { getInitials } from '../../shared/utils/helper';
 import { getStoredUser, type StoredUser } from '../../shared/utils/storage';
@@ -19,7 +17,8 @@ import { MAIN_ID, SkipLink } from '../components/SkipLink';
 import { useAccountMenu } from '../hooks/useAccountMenu';
 import { useMobileDrawer } from '../hooks/useMobileDrawer';
 import styles from './TraineeLayout.module.css';
-import { ACCOUNT_NAV, BOTTOM_TABS, NAV, TRAINEE_MENU, type NavItem } from './nav';
+import { ACCOUNT_NAV, BOTTOM_TABS, NAV, type NavItem } from './nav';
+import { useTraineePageGate } from './usePageGate';
 
 const TRAINEE_BASE = TRAINEE_HOME;
 // Riêng với cổng nhân viên / quản trị — mỗi cổng nhớ trạng thái thu gọn của mình.
@@ -66,18 +65,13 @@ export default function TraineeLayout({
 	const navigate = useNavigate();
 	const stored = getStoredUser<StoredUser>();
 	const name = userName ?? stored?.full_name ?? stored?.username ?? 'Học viên';
-	const modules = useModules();
-	const hiddenMenus = useHiddenMenus('trainee', TRAINEE_MENU);
+	// Vào thẳng URL của mục đã tắt ở "Menu hiển thị" hoặc thuộc chức năng đã tắt (kể cả trang con) thì chặn.
+	const { modules, hiddenMenus, pageOff, moduleOff } = useTraineePageGate();
+	// Trang đã tắt thì nút thao tác của trang cũng ẩn theo.
+	if (pageOff) headerActions = undefined;
 	const nav = NAV.filter((i) => (!i.module || modules[i.module]) && !hiddenMenus.has(i.key));
 	const navGroups = groupNav([...nav, ...ACCOUNT_NAV]);
 	const bottomTabs = BOTTOM_TABS.map((k) => nav.find((i) => i.key === k)).filter((i): i is NavItem => !!i);
-	// Vào thẳng URL của mục đã tắt ở "Menu hiển thị" hoặc thuộc chức năng đã tắt (kể cả trang con) thì chặn.
-	const { pathname } = useLocation();
-	const offItem = NAV.find(
-		(i) =>
-			(hiddenMenus.has(i.key) || (i.module && !modules[i.module])) &&
-			matchPath({ path: i.to, end: !!i.end }, pathname),
-	);
 
 	// ── Menu bên trái: thu gọn (máy tính) / ngăn kéo (màn hẹp) ──
 	const [collapsed, setCollapsed] = useState(() => {
@@ -358,14 +352,10 @@ export default function TraineeLayout({
 					className={`${styles.content} ${hasHeader ? styles.contentWithBand : ''}`}
 				>
 					<TwoFactorReminder />
-					{offItem ? (
+					{pageOff ? (
 						<DisabledFeature
 							homePath={TRAINEE_BASE}
-							reason={
-								offItem.module && !modules[offItem.module]
-									? { kind: 'module', module: offItem.module }
-									: { kind: 'menu' }
-							}
+							reason={moduleOff ? { kind: 'module', module: moduleOff } : { kind: 'menu' }}
 						/>
 					) : (
 						children

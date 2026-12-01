@@ -16,9 +16,15 @@ const fetchModules = () =>
 		.catch(() => ALL_ON) // lỗi mạng: không ẩn gì, server vẫn chặn API của module tắt
 		.finally(() => (inflight = null)));
 
-/** Gọi sau khi lưu Cấu hình hệ thống để lần render sau tải lại. */
+// Hook đang mount — tải lại khi cấu hình đổi. Cần cho bộ chặn trang ở route
+// (AdminPageGate, PortalPageGate): React giữ nguyên instance của nó khi chuyển giữa
+// các route cùng cấu trúc, nên không tự tải lại như layout (mount lại mỗi trang).
+const listeners = new Set<() => void>();
+
+/** Gọi sau khi lưu Cấu hình hệ thống: xoá cache và cho mọi nơi đang dùng tải lại. */
 export const resetModules = () => {
 	cache = null;
+	listeners.forEach((reload) => reload());
 };
 
 /**
@@ -31,9 +37,12 @@ export function useModulesState(): [Modules, boolean] {
 	);
 	useEffect(() => {
 		let alive = true;
-		fetchModules().then((m) => alive && setState([m, true]));
+		const load = () => void fetchModules().then((m) => alive && setState([m, true]));
+		load();
+		listeners.add(load);
 		return () => {
 			alive = false;
+			listeners.delete(load);
 		};
 	}, []);
 	return state;

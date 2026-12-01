@@ -202,12 +202,17 @@ function TraineesOrLegacy() {
 	);
 }
 
+// Trang /user, /hoc-vien thuộc phân hệ tắt / mục bị ẩn: PortalPageGate không mount trang.
+const PortalPageGate = lazy(() => import('../../layouts/UserLayout/PageGate'));
+
 const user = (
 	title: string,
 	element: React.ReactNode,
 ): RouteObject['element'] => (
 	<RequireAuth>
-		<LazyRoute title={title}>{element}</LazyRoute>
+		<LazyRoute title={title}>
+			<PortalPageGate>{element}</PortalPageGate>
+		</LazyRoute>
 	</RequireAuth>
 );
 

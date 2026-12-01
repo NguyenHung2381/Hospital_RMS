@@ -30,9 +30,13 @@ const fetchMenus = () =>
 		.catch(() => NONE) // lỗi mạng: không ẩn gì
 		.finally(() => (inflight = null)));
 
-/** Gọi sau khi lưu Cấu hình hệ thống để lần render sau tải lại. */
+// Hook đang mount — tải lại khi cấu hình đổi (xem lý do ở useModules.ts).
+const listeners = new Set<() => void>();
+
+/** Gọi sau khi lưu Cấu hình hệ thống: xoá cache và cho mọi nơi đang dùng tải lại. */
 export const resetMenuConfig = () => {
 	cache = null;
+	listeners.forEach((reload) => reload());
 };
 
 /** Như useHiddenMenus, kèm cờ đã tải xong (cache có sẵn hoặc request đã về, kể cả lỗi mạng). */
@@ -42,9 +46,12 @@ export function useHiddenMenusState(layout: MenuLayout, catalog: MenuCatalog): [
 	);
 	useEffect(() => {
 		let alive = true;
-		fetchMenus().then((m) => alive && setState([m, true]));
+		const load = () => void fetchMenus().then((m) => alive && setState([m, true]));
+		load();
+		listeners.add(load);
 		return () => {
 			alive = false;
+			listeners.delete(load);
 		};
 	}, []);
 	const locked = new Set(catalog.flatMap((g) => g.items.filter((i) => i.locked).map((i) => i.key)));
