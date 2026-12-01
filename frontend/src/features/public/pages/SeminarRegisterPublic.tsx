@@ -53,6 +53,9 @@ export default function SeminarRegisterPublic() {
 	const { token = '' } = useParams();
 	const navigate = useNavigate();
 	const captcha = useCaptcha();
+	// Tra nhân viên (họ tên + mã NV) cũng phải qua bước xác nhận — mã chỉ dùng 1 lần nên tách riêng
+	// với mã của nút Đăng ký
+	const staffCaptcha = useCaptcha();
 	const [seminar, setSeminar] = useState<PublicSeminar | null>(null);
 	const [loadError, setLoadError] = useState('');
 	const [form, setForm] = useState(EMPTY_FORM);
@@ -104,18 +107,32 @@ export default function SeminarRegisterPublic() {
 
 	// Đổi họ tên / mã NV thì kết quả tra cũ không còn đúng
 	const setStaffField = (field: 'full_name' | 'staff_number') => (e: React.ChangeEvent<HTMLInputElement>) => {
+		// Đã tra xong (mã xác nhận đã dùng) mà sửa lại ⇒ lấy mã mới cho lần tra sau
+		if (staff) staffCaptcha.reload();
 		setStaff(null);
 		set(field)(e);
 	};
 
-	const lookup = async () => {
+	// fromButton: bấm "Lấy thông tin" (rời ô nhập thì chỉ tra khi đã xác nhận xong, không báo lỗi)
+	const lookup = async (fromButton = false) => {
 		if (!form.full_name.trim() || !form.staff_number.trim() || staff || lookingUp) return;
+		if (!staffCaptcha.payload) {
+			if (fromButton) setError('Vui lòng hoàn tất bước xác nhận trước khi lấy thông tin');
+			return;
+		}
 		setError('');
 		setLookingUp(true);
 		try {
-			setStaff(await lookupSeminarStaff(token, form.full_name.trim(), form.staff_number.trim()));
+			setStaff(
+				await lookupSeminarStaff(token, {
+					full_name: form.full_name.trim(),
+					staff_number: form.staff_number.trim(),
+					...staffCaptcha.payload,
+				}),
+			);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Không tra cứu được thông tin nhân viên');
+			staffCaptcha.reload(); // mã xác nhận chỉ dùng 1 lần
 		} finally {
 			setLookingUp(false);
 		}
@@ -441,7 +458,7 @@ export default function SeminarRegisterPublic() {
 											className={styles.input}
 											value={form.full_name}
 											onChange={setStaffField('full_name')}
-											onBlur={lookup}
+											onBlur={() => void lookup()}
 											placeholder='VD: Nguyễn Văn An'
 											autoComplete='name'
 											required
@@ -463,14 +480,14 @@ export default function SeminarRegisterPublic() {
 												inputMode='numeric'
 												value={form.staff_number}
 												onChange={setStaffField('staff_number')}
-												onBlur={lookup}
+												onBlur={() => void lookup()}
 												placeholder='VD: 1234'
 												required
 											/>
 											<button
 												type='button'
 												className={styles.searchBtn}
-												onClick={lookup}
+												onClick={() => void lookup(true)}
 												disabled={lookingUp || !!staff}
 											>
 												{lookingUp ? 'Đang tìm...' : 'Lấy thông tin'}
@@ -478,6 +495,7 @@ export default function SeminarRegisterPublic() {
 										</div>
 									</CfgField>
 								</div>
+								{!staff && staffCaptcha.field}
 								{staff && (
 									<div
 					className={`${styles.alertBox} ${styles.alertSuccess}`}

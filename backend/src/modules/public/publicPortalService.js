@@ -305,6 +305,9 @@ const getFeaturedTopics = async () => {
 // theo thứ tự (<LOẠI>_<năm>_001...) nên người ngoài dò được tiêu đề của mọi đề
 // tài, kể cả đề tài nháp / bị từ chối. Sai mã hay sai liên hệ đều trả null như
 // nhau (không lộ mã nào tồn tại).
+// Chỉ đề tài nộp qua cổng công khai (t.created_by NULL) và chỉ liên hệ do chính người nộp
+// khai (tm.created_by NULL): email / SĐT của thành viên trên đề tài nội bộ là thông tin
+// nhân viên (tự điền theo tài khoản), ai biết cũng tra được tiêu đề + trạng thái đề tài.
 const normalizeEmail = (v) =>
 	String(v ?? '')
 		.trim()
@@ -326,6 +329,8 @@ const getTopicStatus = async (topicId, contact) => {
     FROM topics t
     JOIN topic_members tm ON tm.topic_id = t.id
     WHERE t.id = @id
+      AND t.created_by IS NULL
+      AND tm.created_by IS NULL
   `);
 	const rows = result.recordset;
 	const matched = rows.some((r) =>

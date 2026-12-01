@@ -379,6 +379,17 @@ const seminarTicketLookupLimiter = rateLimit({
 	legacyHeaders: false,
 	message: { success: false, message: 'Tra cứu sai quá nhiều lần. Vui lòng thử lại sau ít phút.' },
 });
+// Tra nhân viên (họ tên + mã NV) khi đăng ký: cũng chỉ đếm lượt tra SAI — mã NV ít chữ số,
+// không được để giới hạn 2000 lượt của seminarLimiter (vốn tính cho mã 128-bit) thành chỗ dò.
+const seminarStaffLookupLimiter = rateLimit({
+	name: 'seminar-staff-lookup',
+	windowMs: 15 * 60 * 1000,
+	limit: 20,
+	skipSuccessfulRequests: true,
+	standardHeaders: true,
+	legacyHeaders: false,
+	message: { success: false, message: 'Tra cứu sai quá nhiều lần. Vui lòng thử lại sau ít phút.' },
+});
 const seminarToken = param('token')
 	.isString()
 	.matches(/^[a-f0-9]{32}$/)
@@ -397,10 +408,12 @@ router.post(
 	'/seminars/:token/staff-lookup',
 	seminar,
 	seminarLimiter,
+	seminarStaffLookupLimiter,
 	[
 		seminarToken,
 		body('full_name').trim().notEmpty().withMessage('Vui lòng nhập họ tên').isLength({ max: 255 }),
 		body('staff_number').isInt({ min: 1 }).withMessage('Mã nhân viên không hợp lệ'),
+		body('captcha_token').notEmpty().withMessage('Thiếu mã xác nhận'),
 	],
 	validate,
 	ctrl.lookupSeminarStaff,
@@ -548,6 +561,11 @@ router.post(
 			.trim()
 			.matches(/^\d{1,9}$/)
 			.withMessage('Vui lòng nhập mã nhân viên (chỉ gồm số)'),
+		// Nội viện: họ tên + mã NV khớp hồ sơ nhân sự ⇒ cũng là chỗ dò mã NV như staff-lookup
+		body('captcha_token')
+			.if(body('source').equals('internal'))
+			.notEmpty()
+			.withMessage('Thiếu mã xác nhận'),
 		body('organization').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
 		body('participant_id')
 			.optional({ nullable: true, checkFalsy: true })

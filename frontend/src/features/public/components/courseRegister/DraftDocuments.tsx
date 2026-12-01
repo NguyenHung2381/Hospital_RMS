@@ -38,7 +38,10 @@ export function DraftDocuments({ proposal }: Props) {
 				Tờ trình cử cán bộ đi học
 			</h3>
 			<ol className={s.draftSteps}>
-				<li>Tải tờ trình đã điền sẵn thông tin của bạn.</li>
+				<li>
+					Tải tờ trình đã điền sẵn thông tin bạn vừa nhập.
+					{!proposal.dob && ' Chưa nhập ngày sinh nên ô năm sinh để trống, vui lòng ghi tay.'}
+				</li>
 				<li>Nộp cho khoa/phòng để ghi Bảng phân tích nhu cầu đào tạo, ký và trình Ban giám đốc duyệt.</li>
 				<li>
 					Có bản đã duyệt thì scan hoặc chụp rõ nét rồi đính kèm bên dưới. Chưa có thì cứ gửi đăng ký trước, nộp bổ
