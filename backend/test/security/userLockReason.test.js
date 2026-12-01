@@ -10,7 +10,7 @@ const { install } = require('../auth/fakeDb');
 
 const log = install(async (text) => {
 	if (/FROM trainees t\s+JOIN users u/.test(text))
-		return [{ user_id: 'U_TR', trainee_active: true, hidden_at: null }];
+		return [{ user_id: 'U_TR', trainee_active: true, hidden_at: null, role_code: 'trainee' }];
 	return [];
 });
 // Phụ thuộc phụ — chặn trước khi nạp service (eventService bị destructure lúc require)

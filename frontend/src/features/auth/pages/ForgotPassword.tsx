@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AuthLayout from '../../../layouts/AuthLayout';
 import { checkPassword, PASSWORD_HINT } from '../../../shared/utils/password';
 import { forgotPasswordApi, resetPasswordApi } from '../api/authApi';
+import { useCaptcha } from '../../public/hooks/useCaptcha';
 import { userMessage } from '../../../shared/api/http';
 import styles from './Login.module.css';
 import { AuthPasswordInput } from '../components/AuthPasswordInput';
@@ -10,6 +11,8 @@ import { AlertSvg } from '@/assets/icons';
 
 // Bước 1: nhập tên đăng nhập hoặc email → server gửi OTP tới email của tài khoản.
 // Bước 2: nhập OTP + mật khẩu mới.
+// Cả 2 bước (và "Gửi lại mã") bắt buộc ô chống bot như cổng công khai — mỗi mã chỉ dùng
+// 1 lần nên lấy mã mới sau mỗi lần gửi (thành công hay lỗi).
 export default function ForgotPassword() {
 	const navigate = useNavigate();
 	// Link trong email (?u=tên đăng nhập) đi thẳng tới bước nhập OTP
@@ -22,6 +25,8 @@ export default function ForgotPassword() {
 	const [info, setInfo] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+	const captcha = useCaptcha();
+	const CAPTCHA_REQUIRED = 'Vui lòng tích ô xác nhận "Tôi không phải người máy" trước khi gửi.';
 
 	const run = async (fn: () => Promise<void>) => {
 		setError(null);
@@ -38,9 +43,15 @@ export default function ForgotPassword() {
 	const sendOtp = (e?: React.FormEvent) => {
 		e?.preventDefault();
 		if (!username.trim()) return setError('Vui lòng nhập tên đăng nhập hoặc email.');
+		const proof = captcha.payload;
+		if (!proof) return setError(CAPTCHA_REQUIRED);
 		void run(async () => {
-			setInfo(await forgotPasswordApi(username.trim()));
-			setStep(2);
+			try {
+				setInfo(await forgotPasswordApi(username.trim(), proof));
+				setStep(2);
+			} finally {
+				captcha.reload();
+			}
 		});
 	};
 
@@ -50,8 +61,15 @@ export default function ForgotPassword() {
 		const policyError = checkPassword(pwd, username.trim());
 		if (policyError) return setError(policyError);
 		if (pwd !== confirm) return setError('Mật khẩu xác nhận không khớp.');
+		const proof = captcha.payload;
+		if (!proof) return setError(CAPTCHA_REQUIRED);
 		void run(async () => {
-			await resetPasswordApi(username.trim(), code, pwd);
+			try {
+				await resetPasswordApi(username.trim(), code, pwd, proof);
+			} catch (err) {
+				captcha.reload();
+				throw err;
+			}
 			navigate('/login', { replace: true });
 		});
 	};
@@ -113,6 +131,7 @@ export default function ForgotPassword() {
 							<p className={styles.loginSubtitle} style={{ margin: 0 }}>{PASSWORD_HINT}; không chứa tên đăng nhập.</p>
 						</>
 					)}
+					{captcha.field}
 					<button type='submit' className={styles.submitBtn} disabled={busy}>
 						{busy ? 'Đang xử lý...' : step === 1 ? 'Gửi mã OTP' : 'Đặt lại mật khẩu'}
 					</button>

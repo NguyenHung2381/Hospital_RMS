@@ -6,13 +6,16 @@
 //   const r = await verifyPdfSignatures(buffer, { trust }); // bộ CA riêng (createTrustStore)
 //
 // Với mỗi chữ ký: toàn vẹn (băm vùng ByteRange khớp messageDigest + chữ ký CMS đúng), ByteRange có
-// phủ hết file không, chuỗi chứng thư tới gốc tin cậy, hiệu lực chứng thư tại thời điểm ký (ưu tiên
-// dấu thời gian RFC 3161, không có thì signingTime → 'claimed'), thu hồi (chỉ OCSP/CRL nhúng sẵn).
+// phủ hết file không, chuỗi chứng thư tới gốc tin cậy, mục đích dùng khóa của chứng thư (keyUsage /
+// extKeyUsage), hiệu lực chứng thư tại thời điểm ký (ưu tiên dấu thời gian RFC 3161 của chứng thư
+// có EKU timeStamping, không có thì signingTime → 'claimed' = người ký TỰ KHAI), thu hồi (chỉ
+// OCSP/CRL nhúng sẵn), và phiên bản (revision) của file mà chữ ký phủ: nội dung thêm sau một chữ
+// ký — kể cả khi một chữ ký sau phủ tới cuối file — đều được phân loại và báo.
 // Không bao giờ ném lỗi: file hỏng / có mật khẩu → verdict 'none' hoặc 'invalid' kèm cảnh báo.
 const crypto = require('crypto');
 const { normalize, fuzzyHas } = require('../docCheckRules');
 const { loadTrustStore } = require('./trustStore');
-const { buildChain, validAt } = require('./chain');
+const { buildChain, validAt, usableFor } = require('./chain');
 const { checkRevocation } = require('./revocation');
 const cms = require('./cms');
 const pdf = require('./pdfBytes');
@@ -32,11 +35,20 @@ const pdf = require('./pdfBytes');
  * @property {boolean} covers_whole_file
  * @property {boolean} integrity
  * @property {'trusted' | 'untrusted' | 'incomplete'} chain
+ * @property {boolean | null} key_usage_ok chứng thư có dùng được cho việc này (ký văn bản / ký dấu
+ *   thời gian) theo keyUsage / extKeyUsage; null = chưa kiểm (không có chứng thư)
  * @property {boolean | null} cert_valid_at_signing null = không biết thời điểm ký
- * @property {'tsa' | 'claimed' | null} time_source
+ * @property {'tsa' | 'claimed' | null} time_source claimed = thời điểm do người ký TỰ KHAI (không có
+ *   dấu thời gian tin cậy) — không phải bằng chứng về thời điểm ký
  * @property {'good' | 'revoked' | 'unknown'} revocation
  * @property {{ cn: string | null, o: string | null, serial: string, issuer_cn: string | null } | null} signer
  * @property {string | null} signed_at ISO 8601
+ * @property {number | null} revision phiên bản của file mà chữ ký này đóng (1 = bản đầu tiên); chữ
+ *   ký phủ các phiên bản 1..revision. null = ByteRange không đọc được
+ * @property {number} revisions tổng số phiên bản của file (kể cả bản cập nhật cuối không có chữ ký)
+ * @property {'none' | 'ltv' | 'other' | null} updated_after phần nối thêm sau vùng chữ ký này
+ *   phủ: none = không có; ltv = chỉ thêm /DSS; other = có thay đổi khác (chữ ký sau, sửa nội
+ *   dung...) mà chữ ký này không bảo đảm. null = không xác định
  * @property {string[]} warnings
  *
  * @typedef {object} PdfSignatureResult
@@ -47,7 +59,12 @@ const pdf = require('./pdfBytes');
 
 /** @param {SignatureResult} s */
 const statusOf = (s) => {
-	if (!s.integrity || s.revocation === 'revoked' || s.cert_valid_at_signing === false)
+	if (
+		!s.integrity ||
+		s.revocation === 'revoked' ||
+		s.cert_valid_at_signing === false ||
+		s.key_usage_ok === false
+	)
 		return 'invalid';
 	return s.chain === 'trusted' ? 'valid' : 'untrusted';
 };
@@ -68,10 +85,14 @@ const toX509 = (/** @type {Buffer} */ der) => {
  * @param {Date | null} at
  * @param {{ ocsps: Buffer[], crls: Buffer[] }} rev
  * @param {import('./trustStore').TrustStore} trust
+ * @param {'document' | 'timestamp'} purpose
  */
-function assessCert(sig, leaf, pool, at, rev, trust) {
+function assessCert(sig, leaf, pool, at, rev, trust, purpose) {
 	const w = sig.warnings;
 	sig.signer = cms.describeSigner(leaf);
+	sig.key_usage_ok = usableFor(leaf, purpose);
+	if (!sig.key_usage_ok)
+		w.push(purpose === 'timestamp' ? 'timestamp_signer_not_tsa' : 'cert_not_for_signing');
 	const chain = buildChain(leaf, pool, trust);
 	sig.chain = chain.status;
 	if (chain.status === 'incomplete') w.push('chain_incomplete');
@@ -86,6 +107,31 @@ function assessCert(sig, leaf, pool, at, rev, trust) {
 }
 
 /**
+ * Kết quả rỗng (chưa kiểm được gì) của một ô chữ ký.
+ * @param {import('./pdfBytes').SignatureField} f
+ * @param {'signature' | 'timestamp'} kind
+ * @param {string[]} warnings
+ * @returns {SignatureResult}
+ */
+const blankResult = (f, kind, warnings) => ({
+	kind,
+	sub_filter: f.subFilter,
+	covers_whole_file: f.coversToEnd,
+	integrity: false,
+	chain: 'incomplete',
+	key_usage_ok: null,
+	cert_valid_at_signing: null,
+	time_source: null,
+	revocation: 'unknown',
+	signer: null,
+	signed_at: null,
+	revision: null,
+	revisions: 0,
+	updated_after: null,
+	warnings,
+});
+
+/**
  * @param {import('./pdfBytes').SignatureField} f
  * @param {{ trust: import('./trustStore').TrustStore, dss: { certs: Buffer[], ocsps: Buffer[], crls: Buffer[] } | null, dssCerts: Array<{ pki: any, x509: crypto.X509Certificate }> }} ctx
  * @returns {SignatureResult}
@@ -94,20 +140,7 @@ function verifyField(f, { trust, dss, dssCerts }) {
 	/** @type {string[]} */
 	const w = [];
 	const timestamp = f.docTimeStamp || f.subFilter === 'ETSI.RFC3161';
-	/** @type {SignatureResult} */
-	const sig = {
-		kind: timestamp ? 'timestamp' : 'signature',
-		sub_filter: f.subFilter,
-		covers_whole_file: f.coversToEnd,
-		integrity: false,
-		chain: 'incomplete',
-		cert_valid_at_signing: null,
-		time_source: null,
-		revocation: 'unknown',
-		signer: null,
-		signed_at: null,
-		warnings: w,
-	};
+	const sig = blankResult(f, timestamp ? 'timestamp' : 'signature', w);
 	if (!f.signedData || !f.contents) {
 		w.push('signature_malformed');
 		return sig;
@@ -140,6 +173,7 @@ function verifyField(f, { trust, dss, dssCerts }) {
 				crls: [...(emb?.crls ?? []), ...dssRev.crls],
 			},
 			trust,
+			'timestamp',
 		);
 		return sig;
 	}
@@ -174,7 +208,8 @@ function verifyField(f, { trust, dss, dssCerts }) {
 	sig.integrity = v.ok;
 	if (!v.ok) w.push(v.reason);
 
-	// Thời điểm ký: dấu thời gian RFC 3161 của TSA tin cậy; không thì thời điểm người ký tự khai
+	// Thời điểm ký: dấu thời gian RFC 3161 của TSA tin cậy (chứng thư có EKU timeStamping); không
+	// thì thời điểm người ký tự khai ('claimed')
 	/** @type {Date | null} */
 	let at = null;
 	const pool = [...certs.map((c) => c.x509), ...dssX509];
@@ -185,6 +220,7 @@ function verifyField(f, { trust, dss, dssCerts }) {
 			...trust.intermediates,
 		]);
 		if (!ts.ok) w.push(ts.reason);
+		else if (!usableFor(ts.signerCert, 'timestamp')) w.push('timestamp_signer_not_tsa');
 		else if (
 			buildChain(ts.signerCert, [...ts.certs, ...pool], trust).status === 'trusted' &&
 			validAt(ts.signerCert, ts.genTime)
@@ -210,8 +246,68 @@ function verifyField(f, { trust, dss, dssCerts }) {
 			crls: [...emb.crls, ...dssRev.crls],
 		},
 		trust,
+		'document',
 	);
 	return sig;
+}
+
+/**
+ * Phiên bản (revision) mà từng chữ ký phủ, và phân loại phần nối thêm sau MỖI chữ ký — không bỏ
+ * qua chỉ vì có một chữ ký (sau) phủ tới cuối file: chữ ký sau (vd của chính người nộp, bằng
+ * chứng thư cá nhân dưới CA tin cậy) không bảo đảm cho chữ ký trước rằng phần thêm vào là vô hại.
+ * Ghi vào từng chữ ký revision / revisions / updated_after (+ cảnh báo 'updated_after_signing').
+ *   - sau chữ ký CUỐI: chỉ /DSS ⇒ 'updated_after_signing_ltv'; khác ⇒ 'modified_after_signing' và
+ *     trả true (verdict 'modified') — như trước;
+ *   - sau một chữ ký TRƯỚC có thay đổi khác /DSS (thêm chữ ký sau, có thể kèm sửa nội dung — bộ
+ *     phân loại không tách được hai việc này) ⇒ 'updated_after_earlier_signature'. Không đổi
+ *     verdict (văn bản ký nhiều người / ký + đóng dấu số là bình thường); signatureRules hiện
+ *     thành cảnh báo cho người duyệt.
+ * @param {Buffer} buf
+ * @param {import('./pdfBytes').SignatureField[]} fields
+ * @param {SignatureResult[]} signatures cùng thứ tự với fields
+ * @param {Set<string>} warnings
+ * @returns {Promise<boolean>} true = có nội dung thêm sau chữ ký cuối (không phải chỉ /DSS)
+ */
+async function classifyRevisions(buf, fields, signatures, warnings) {
+	const endOf = (/** @type {import('./pdfBytes').SignatureField} */ f) =>
+		f.signedData ? f.byteRange[2] + f.byteRange[3] : null;
+	const ends = [...new Set(fields.map(endOf).filter((e) => e !== null))].sort((a, b) => a - b);
+	const lastEnd = ends.length ? ends[ends.length - 1] : 0;
+	/** @type {Map<number, 'none' | 'ltv' | 'other'>} */
+	const kindAfter = new Map();
+	// Từ chữ ký sau cùng ngược về trước: phần nối sau chữ ký trước CHỨA phần nối sau chữ ký sau,
+	// nên khi đã 'other' thì mọi chữ ký trước đó cũng 'other' (khỏi nạp lại file)
+	let other = false;
+	for (const end of [...ends].reverse()) {
+		const k = other ? 'other' : await pdf.classifyAppendedUpdate(buf, end);
+		kindAfter.set(end, k);
+		if (k === 'other') other = true;
+	}
+	const lastKind = kindAfter.get(lastEnd) ?? (await pdf.classifyAppendedUpdate(buf, lastEnd));
+	const revisions = ends.length + (lastKind === 'none' ? 0 : 1);
+
+	let earlierChanged = false;
+	fields.forEach((f, i) => {
+		const s = signatures[i];
+		s.revisions = revisions;
+		const end = endOf(f);
+		if (end === null) return;
+		s.revision = ends.indexOf(end) + 1;
+		s.updated_after = kindAfter.get(end) ?? null;
+		if (s.updated_after === 'other' && end < lastEnd) {
+			s.warnings.push('updated_after_signing');
+			earlierChanged = true;
+		}
+	});
+	if (earlierChanged) warnings.add('updated_after_earlier_signature');
+
+	// Phần nối sau chữ ký cuối: chỉ bỏ qua khi trông như chỉ bổ sung dữ liệu kiểm chứng (/DSS)
+	if (lastKind === 'ltv') warnings.add('updated_after_signing_ltv');
+	else if (lastKind === 'other') {
+		warnings.add('modified_after_signing');
+		return true;
+	}
+	return false;
 }
 
 /**
@@ -260,36 +356,12 @@ async function run(buf, trust) {
 		try {
 			return verifyField(f, { trust, dss, dssCerts });
 		} catch {
-			return /** @type {SignatureResult} */ ({
-				kind: 'signature',
-				sub_filter: f.subFilter,
-				covers_whole_file: f.coversToEnd,
-				integrity: false,
-				chain: 'incomplete',
-				cert_valid_at_signing: null,
-				time_source: null,
-				revocation: 'unknown',
-				signer: null,
-				signed_at: null,
-				warnings: ['signature_malformed'],
-			});
+			return blankResult(f, 'signature', ['signature_malformed']);
 		}
 	});
 
-	// Nội dung thêm sau chữ ký cuối: chỉ bỏ qua khi trông như chỉ bổ sung dữ liệu kiểm chứng (/DSS)
 	let modified = signatures.some((s) => s.warnings.includes('byterange_not_from_start'));
-	if (!signatures.some((s) => s.covers_whole_file)) {
-		const signedEnd = Math.max(
-			...fields.filter((f) => f.signedData).map((f) => f.byteRange[2] + f.byteRange[3]),
-			0,
-		);
-		if ((await pdf.classifyAppendedUpdate(buf, signedEnd)) === 'ltv')
-			warnings.add('updated_after_signing_ltv');
-		else {
-			modified = true;
-			warnings.add('modified_after_signing');
-		}
-	}
+	if (await classifyRevisions(buf, fields, signatures, warnings)) modified = true;
 
 	const statuses = signatures.map(statusOf);
 	if (malformed || statuses.includes('invalid')) return done('invalid', signatures);

@@ -213,14 +213,17 @@ export function AccountsPanel({
 												>
 													<RefreshSvg />
 												</RowAction>
-												<RowAction
-													title='Ký thử'
-													aria-label='Ký thử 1 phiếu mẫu và tải về'
-													disabled={busy !== null}
-													onClick={() => testSign(a)}
-												>
-													<DownloadSvg />
-												</RowAction>
+												{/* Quản trị chỉ ký thử bằng tài khoản tổ chức — tài khoản cá nhân do chủ chứng thư tự ký thử */}
+												{a.kind === 'organization' && (
+													<RowAction
+														title='Ký thử'
+														aria-label='Ký thử 1 phiếu mẫu và tải về'
+														disabled={busy !== null}
+														onClick={() => testSign(a)}
+													>
+														<DownloadSvg />
+													</RowAction>
+												)}
 												{a.is_active ? (
 													<RowAction
 														title='Tạm ngưng'

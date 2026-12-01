@@ -269,3 +269,45 @@ test('xác nhận: lượt chấm đã bị hội nghị khác gắn (nhập son
 	);
 	assert.deepEqual(order.filter((x) => x !== 'other').slice(0, 2), ['link', 'check']);
 });
+
+// H032 — khoảng lấy lượt chấm bị giới hạn trong ngày diễn ra hội nghị (cộng giờ mở sớm):
+// trước đây nhận khoảng tuỳ ý ≤ 31 ngày và ghi điểm danh 'device' từ lượt chấm ngày khác.
+test('khoảng giờ: thu về trong ngày diễn ra hội nghị, có cảnh báo; ngoài hẳn ⇒ 400', async () => {
+	reset();
+	const r = await svc.importFromDevice(
+		{ seminar_id: 'HT1', dry_run: true, from: '2027-03-01T00:00', to: '2027-03-20T23:00' },
+		'U1',
+	);
+	assert.equal(r.from, '2027-03-10T00:00');
+	assert.equal(r.to, '2027-03-10T23:59');
+	assert.ok(r.warnings.some((w) => /ngày diễn ra hội nghị/.test(w)));
+	const q = log.find((l) => l.text.includes('GROUP BY p.pin'));
+	assert.equal(q.inputs.from, '2027-03-09 17:00:00');
+	assert.equal(q.inputs.to, '2027-03-10 16:59:59');
+	reset();
+	await assert.rejects(
+		svc.importFromDevice(
+			{ seminar_id: 'HT1', dry_run: true, from: '2027-03-12T08:00', to: '2027-03-12T10:00' },
+			'U1',
+		),
+		{ statusCode: 400, message: /ngoài ngày diễn ra/ },
+	);
+	// Khoảng trong ngày: giữ nguyên, không cảnh báo
+	reset();
+	const ok = await svc.importFromDevice(
+		{ seminar_id: 'HT1', dry_run: true, from: '2027-03-10T06:00', to: '2027-03-10T12:00' },
+		'U1',
+	);
+	assert.equal(ok.from, '2027-03-10T06:00');
+	assert.ok(!ok.warnings.some((w) => /ngày diễn ra hội nghị/.test(w)));
+});
+
+test('allowedWindow: giờ bắt đầu − sớm rơi vào hôm trước thì vẫn được tính', () => {
+	const w = svc.allowedWindow(
+		{ start_date: '2027-03-10', end_date: '2027-03-11', start_time: '00:10', end_time: null },
+		30,
+	);
+	assert.equal(svc.toLocal(w.from), '2027-03-09T23:40');
+	assert.equal(svc.toLocal(w.to), '2027-03-11T23:59');
+	assert.equal(svc.allowedWindow({ start_date: null }, 30), null);
+});

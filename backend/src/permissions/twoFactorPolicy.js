@@ -15,10 +15,29 @@ const systemSettingService = require('../modules/settings/systemSettingService')
 const CRITICAL_KEYS = new Set(ALL_PERMISSIONS.filter((p) => p.critical).map((p) => p.key));
 const SUPERUSER_KEY = 'system:manage';
 
+const GRACE_SETTING_KEY = 'TWOFA_GRACE_DAYS';
+const DEFAULT_GRACE_DAYS = 14;
+// Trần số ngày gia hạn: giá trị khổng lồ (vd 1e20) làm deadline thành Invalid Date,
+// mọi phép so sánh với NaN đều false ⇒ tài khoản nằm ở 'grace' mãi mãi.
+const MAX_GRACE_DAYS = 365;
+
 const envEnabled = () => process.env.REQUIRE_2FA_FOR_ADMINS !== 'false';
+// Giá trị lạ (âm, không phải số nguyên, vượt trần — lưu trước khi có validator,
+// hoặc sửa thẳng DB / .env) ⇒ dùng mặc định, không bao giờ để deadline vô hạn.
 const graceDays = (raw = process.env.TWOFA_GRACE_DAYS) => {
-	const n = raw === undefined || raw === '' ? NaN : Number(raw);
-	return Number.isFinite(n) && n >= 0 ? n : 14;
+	if (raw === undefined || raw === null || String(raw).trim() === '') return DEFAULT_GRACE_DAYS;
+	const n = Number(raw);
+	return Number.isInteger(n) && n >= 0 && n <= MAX_GRACE_DAYS ? n : DEFAULT_GRACE_DAYS;
+};
+
+// Kiểm tra giá trị nhập ở màn Cấu hình hệ thống (đăng ký ở settings/settingRules.js).
+const validateSetting = (key, value) => {
+	if (key !== GRACE_SETTING_KEY || value === null || value === undefined || value === '')
+		return null;
+	const n = Number(value);
+	return Number.isInteger(n) && n >= 0 && n <= MAX_GRACE_DAYS
+		? null
+		: `Số ngày gia hạn bật 2FA phải là số nguyên từ 0 đến ${MAX_GRACE_DAYS}`;
 };
 
 const requiresTwoFactor = (permissionKeys, enabled = envEnabled()) => {
@@ -36,7 +55,7 @@ const requiresTwoFactor = (permissionKeys, enabled = envEnabled()) => {
 const twoFactorState = async ({ userId, totpEnabled, requiredSince }, permissionKeys) => {
 	const [on, days] = await Promise.all([
 		systemSettingService.getValue('REQUIRE_2FA_FOR_ADMINS'),
-		systemSettingService.getValue('TWOFA_GRACE_DAYS'),
+		systemSettingService.getValue(GRACE_SETTING_KEY),
 	]);
 	if (totpEnabled || !requiresTwoFactor(permissionKeys, on !== 'false')) return { state: null };
 
@@ -55,4 +74,11 @@ const twoFactorState = async ({ userId, totpEnabled, requiredSince }, permission
 	return { state: Date.now() >= deadline.getTime() ? 'required' : 'grace', deadline };
 };
 
-module.exports = { requiresTwoFactor, twoFactorState, CRITICAL_KEYS };
+module.exports = {
+	requiresTwoFactor,
+	twoFactorState,
+	graceDays,
+	validateSetting,
+	MAX_GRACE_DAYS,
+	CRITICAL_KEYS,
+};

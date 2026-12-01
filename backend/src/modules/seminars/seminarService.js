@@ -329,27 +329,38 @@ const update = async (id, payload, actorId) => {
 };
 
 // Chặn xóa khi còn người đã được cấp số CME (tránh mất số trong sổ năm).
+// Kiểm tra và DELETE trong cùng giao dịch, khoá các dòng người tham dự trước (FOR UPDATE,
+// cùng thứ tự id với issueCme): lượt cấp số đang chạy phải xong rồi mới đếm, nên số vừa cấp
+// không bị ON DELETE CASCADE xoá mất cùng sự kiện (H042).
 const remove = async (id, actorId) => {
-	const pool = await getPool();
-	const check = await pool
-		.request()
-		.input('id', sql.VarChar(20), id)
-		.query(
-			`SELECT COUNT(*) AS n FROM seminar_participants WHERE seminar_id = @id AND cme_seq IS NOT NULL`,
-		);
-	if (check.recordset[0].n > 0) {
-		throw httpError(
-			409,
-			`Không thể xóa: đã có ${check.recordset[0].n} người được cấp số CME trong sự kiện này. Hãy thu hồi số CME trước.`,
-		);
-	}
-	await withActorTransaction(actorId, (tx) =>
-		tx
+	await withActorTransaction(actorId, async (tx) => {
+		await tx
+			.request()
+			.input('id', sql.VarChar(20), id)
+			.query(`SELECT id FROM seminar_participants WHERE seminar_id = @id ORDER BY id FOR UPDATE`);
+		const check = await tx
+			.request()
+			.input('id', sql.VarChar(20), id)
+			.query(
+				`SELECT COUNT(*) AS n FROM seminar_participants WHERE seminar_id = @id AND cme_seq IS NOT NULL`,
+			);
+		const n = Number(check.recordset[0].n);
+		if (n > 0) {
+			throw httpError(
+				409,
+				`Không thể xóa: đã có ${n} người được cấp số CME trong sự kiện này. Hãy thu hồi số CME trước.`,
+			);
+		}
+		await tx
 			.request()
 			.input('id', sql.VarChar(20), id)
 			.input('actor_id', sql.VarChar(20), actorId)
-			.query(`DELETE FROM seminars WHERE id = @id`),
-	);
+			.query(
+				`DELETE FROM seminars WHERE id = @id
+           AND NOT EXISTS (SELECT 1 FROM seminar_participants
+                           WHERE seminar_id = @id AND cme_seq IS NOT NULL)`,
+			);
+	});
 	// Ảnh bài test của sự kiện (uploads/seminars/<id>/)
 	if (SAFE_ID.test(id))
 		fs.rm(path.join(UPLOADS_ROOT, 'seminars', id), { recursive: true, force: true }, () => {});

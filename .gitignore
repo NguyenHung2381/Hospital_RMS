@@ -83,3 +83,13 @@ tai-khoan-moi*.xlsx
 # Impeccable: trạng thái cục bộ của máy
 .impeccable/config.local.json
 .impeccable/hook.cache.json
+
+# Khoá riêng / chứng thư kèm khoá (TLS, ký số, VIN-HSM…) — không bao giờ commit. CI còn chặn
+# bằng scripts/ci/check-secret-files.mjs; mấy dòng này chặn sớm hơn, ngay lúc `git add`.
+*.pem
+*.key
+*.p12
+*.pfx
+# Ngoại lệ: chứng thư CA CÔNG KHAI để xác minh chữ ký PDF (chỉ chứng thư, không khoá riêng).
+# Hiện các file ở đây là .crt; thêm CA dạng .pem thì để đúng thư mục này.
+!backend/src/assets/trust/**/*.pem

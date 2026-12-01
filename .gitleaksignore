@@ -18,3 +18,6 @@ dc961a62b12ea9054e39884e40ecd9765cf6d0b5:backend/test/signing/signingService.tes
 dc961a62b12ea9054e39884e40ecd9765cf6d0b5:backend/test/signing/signingService.test.js:generic-api-key:209
 dc961a62b12ea9054e39884e40ecd9765cf6d0b5:backend/test/signing/signingService.test.js:generic-api-key:235
 dc961a62b12ea9054e39884e40ecd9765cf6d0b5:backend/test/signing/vinHsmClient.test.js:generic-api-key:10
+# Khoá API giả trong test hardening H7 ký số ('APIKEY123456', 'ORGKEY123456'), không phải secret thật
+298bfa82ef521b33e1c5f2a8e748557b93fd0c26:backend/test/signing/signingHardeningH7.test.js:generic-api-key:36
+298bfa82ef521b33e1c5f2a8e748557b93fd0c26:backend/test/signing/signingHardeningH7.test.js:generic-api-key:49

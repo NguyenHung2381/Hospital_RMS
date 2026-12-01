@@ -135,34 +135,64 @@ export function updateStoredUser(patch: Partial<StoredUser>): boolean {
 // Device token "thiết bị quen" (backend: trustedDeviceService.js) — theo từng
 // tài khoản đã đăng nhập thành công trên trình duyệt này (máy dùng chung có
 // nhiều người). CỐ Ý không nằm trong KEYS: đăng xuất không xóa, để lần đăng
-// nhập sau máy này vẫn không bị khóa tạm tài khoản chặn.
+// nhập sau máy này vẫn không bị khóa tạm tài khoản chặn (kẻ khác cố tình gõ sai
+// mật khẩu để khóa tài khoản thì chủ tài khoản vẫn vào được từ máy quen).
+//
+// Rà bảo mật H114 (2027-02): danh sách này cũng cho người dùng sau trên máy dùng
+// chung biết những tài khoản nào đã đăng nhập ở đây. Quyết định: KHÔNG xóa khi đăng
+// xuất (mất tác dụng chống khóa tài khoản — đúng chỗ cần nhất là máy khoa dùng
+// chung), nhưng thu hẹp: tối đa 5 tài khoản gần nhất (trước 20) và bỏ mục không dùng
+// quá 90 ngày (token server còn hạn 180 ngày — máy lâu không dùng thì coi như máy lạ).
 const DEVICE_TOKENS_KEY = 'rms_device_tokens';
-const MAX_DEVICE_TOKENS = 20;
+const MAX_DEVICE_TOKENS = 5;
+const DEVICE_TOKEN_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
 
-function readDeviceTokens(): Record<string, string> {
+interface DeviceTokenEntry {
+	t: string;
+	/** Lần dùng gần nhất (ms) */
+	at: number;
+}
+
+function readDeviceTokens(): Record<string, DeviceTokenEntry> {
+	const out: Record<string, DeviceTokenEntry> = {};
 	try {
-		const parsed = JSON.parse(localStorage.getItem(DEVICE_TOKENS_KEY) ?? '{}');
-		return parsed && typeof parsed === 'object' ? parsed : {};
+		const parsed: unknown = JSON.parse(localStorage.getItem(DEVICE_TOKENS_KEY) ?? '{}');
+		if (!parsed || typeof parsed !== 'object') return out;
+		const now = Date.now();
+		for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+			// Bản cũ lưu thẳng chuỗi token — coi như vừa dùng
+			if (typeof v === 'string') out[k] = { t: v, at: now };
+			else if (v && typeof v === 'object') {
+				const e = v as Partial<DeviceTokenEntry>;
+				if (typeof e.t === 'string' && typeof e.at === 'number' && now - e.at < DEVICE_TOKEN_IDLE_MS)
+					out[k] = { t: e.t, at: e.at };
+			}
+		}
 	} catch {
-		return {};
+		// hỏng / storage bị chặn — coi như chưa có
 	}
+	return out;
 }
 
-export function getDeviceToken(username: string): string | null {
-	return readDeviceTokens()[username.trim().toLowerCase()] ?? null;
-}
-
-export function saveDeviceToken(username: string, token: string): void {
-	const key = username.trim().toLowerCase();
-	const tokens = readDeviceTokens();
-	delete tokens[key]; // đưa lên cuối = dùng gần nhất
-	tokens[key] = token;
+function writeDeviceTokens(tokens: Record<string, DeviceTokenEntry>): void {
 	const entries = Object.entries(tokens).slice(-MAX_DEVICE_TOKENS);
 	try {
 		localStorage.setItem(DEVICE_TOKENS_KEY, JSON.stringify(Object.fromEntries(entries)));
 	} catch {
 		// localStorage đầy/bị chặn — chỉ mất lợi ích "thiết bị quen"
 	}
+}
+
+export function getDeviceToken(username: string): string | null {
+	return readDeviceTokens()[username.trim().toLowerCase()]?.t ?? null;
+}
+
+export function saveDeviceToken(username: string, token: string): void {
+	const key = username.trim().toLowerCase();
+	const tokens = readDeviceTokens();
+	delete tokens[key]; // đưa lên cuối = dùng gần nhất
+	tokens[key] = { t: token, at: Date.now() };
+	writeDeviceTokens(tokens);
 }
 
 // Mã thiết bị cho điểm danh QR — backend chặn 1 thiết bị điểm danh cho nhiều

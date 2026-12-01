@@ -118,7 +118,7 @@ test('TK không bật 2FA: đúng mật khẩu thì xóa bộ đếm sai', async
 
 test('/2fa/setup bị từ chối khi 2FA đang bật (không ghi đè secret)', async () => {
 	const before = log.length;
-	await rejectsWith(twoFactorService.setup2FA('U3'), 409);
+	await rejectsWith(twoFactorService.setup2FA('U3', 'Dung#matkhau2026'), 409);
 	assert.ok(!log.slice(before).some((q) => /UPDATE users SET totp_secret/.test(q.text)));
 });
 

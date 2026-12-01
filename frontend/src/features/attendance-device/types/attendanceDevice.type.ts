@@ -195,6 +195,8 @@ export interface PinRelinkResult {
 	attendance_locked: number;
 	/** Điểm danh hội nghị của học viên cũ đã bỏ */
 	seminar_reset: number;
+	/** Điểm danh hội nghị của học viên cũ giữ lại vì đã được cấp số CME */
+	seminar_locked?: number;
 }
 
 export interface DevicePinList {
