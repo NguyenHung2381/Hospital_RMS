@@ -206,15 +206,20 @@ export interface TraineeImportRow {
 	graduated_year: number | null;
 	is_employee: boolean;
 	notes: string | null;
-	/** new: thêm mới · update: CCCD đã có, cập nhật · duplicate: CCCD lặp lại trong file. */
-	action: 'new' | 'update' | 'duplicate';
+	/** new: thêm mới · update: CCCD đã có, cập nhật · duplicate: CCCD lặp lại trong file.
+	 *  Không có khi kết quả bị che (masked). */
+	action?: 'new' | 'update' | 'duplicate';
 	warnings: string[];
 }
 
 export interface TraineeImportResult {
 	dry_run: boolean;
+	/** Xem trước bị che: người dùng không có quyền xem đầy đủ CCCD (trainees:read_sensitive) nên
+	 *  không biết dòng nào trùng học viên đã có — không có action, CCCD chỉ còn 4 số cuối,
+	 *  summary không có new / update. */
+	masked?: boolean;
 	rows?: TraineeImportRow[];
-	summary?: { total: number; new: number; update: number; matched_type: number; matched_department: number };
+	summary?: { total: number; new?: number; update?: number; matched_type: number; matched_department: number };
 	inserted?: number;
 	updated?: number;
 	warnings: string[];
