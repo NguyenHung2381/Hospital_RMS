@@ -72,7 +72,7 @@ const signSession = async (
 			remember ? '30d' : process.env.JWT_REFRESH_EXPIRES_IN || '7d'
 		),
 		issuer: ISSUER,
-		audience: 'refresh',
+		audience: REFRESH_AUDIENCE,
 	});
 
 	// Lưu refresh token (trước là sp_create_refresh_token): mã 'RT' + 32 ký tự hex
@@ -200,15 +200,39 @@ const isStaleTv = (rowTv, userTv) =>
 
 const invalidRefresh = () => httpError(401, 'Refresh token không hợp lệ hoặc đã hết hạn');
 
+// Refresh JWT phải mang iss = ISSUER và aud = 'refresh' (signSession ký 2 claim này) —
+// token ký bằng cùng secret cho mục đích khác (aud khác) không được nhận làm refresh
+// token. Bảo đảm chính vẫn là dòng hash trong DB; đây là lớp tách mục đích.
+// Chuyển tiếp: token phát hành trước khi có 2 claim (THIẾU CẢ HAI — không phải mang
+// giá trị khác) còn được nhận tới LEGACY_REFRESH_UNTIL. Token sống tối đa 30 ngày và
+// dòng refresh_tokens trước migration 2027-02-07 (tv = -1) đã bị từ chối ở dưới, nên
+// sau mốc này không còn token cũ hợp lệ nào — xóa nhánh chuyển tiếp khi dọn mã.
+const REFRESH_AUDIENCE = 'refresh';
+const LEGACY_REFRESH_UNTIL = Date.UTC(2027, 1, 28); // 28/02/2027
+
+const verifyRefreshJwt = (token) => {
+	const secret = process.env.JWT_REFRESH_SECRET;
+	try {
+		return jwt.verify(token, secret, {
+			algorithms: ['HS256'],
+			issuer: ISSUER,
+			audience: REFRESH_AUDIENCE,
+		});
+	} catch (err) {
+		if (Date.now() >= LEGACY_REFRESH_UNTIL) throw err;
+		// Chữ ký + hạn vẫn kiểm đầy đủ; chỉ bỏ qua iss/aud khi token không có claim nào
+		const legacy = jwt.verify(token, secret, { algorithms: ['HS256'] });
+		if (typeof legacy !== 'object' || legacy.iss !== undefined || legacy.aud !== undefined)
+			throw err;
+		return legacy;
+	}
+};
+
 const refreshAccessToken = async (refreshToken, ip = null, userAgent = null) => {
 	/** @type {import('jsonwebtoken').JwtPayload} payload luôn là object (token do API ký) */
 	let decoded;
 	try {
-		// Chưa bắt buộc iss/aud: refresh token phát hành trước bản này không có
-		// 2 claim đó (sống tới 30 ngày). Bảo đảm chính là dòng hash trong DB.
-		decoded = /** @type {import('jsonwebtoken').JwtPayload} */ (
-			jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET, { algorithms: ['HS256'] })
-		);
+		decoded = /** @type {import('jsonwebtoken').JwtPayload} */ (verifyRefreshJwt(refreshToken));
 	} catch {
 		throw invalidRefresh();
 	}

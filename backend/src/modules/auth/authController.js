@@ -146,14 +146,25 @@ const verify2FA = asyncHandler(async (req, res) => {
 });
 
 const setup2FA = asyncHandler(async (req, res) => {
-	const data = await twoFactorService.setup2FA(req.user.id);
+	const data = await twoFactorService.setup2FA(req.user.id, req.body.password, req.ip);
 	return success(res, data);
 });
 
 const verifySetup2FA = asyncHandler(async (req, res) => {
-	// Trả bộ mã khôi phục — chỉ hiển thị 1 lần này
-	const data = await twoFactorService.confirm2FASetup(req.user.id, req.body.code);
-	return success(res, data, 'Đã bật xác thực 2 lớp');
+	// Bật 2FA thu hồi mọi phiên cũ rồi cấp phiên mới cho chính thiết bị này (giữ lựa
+	// chọn "ghi nhớ đăng nhập"). Trả bộ mã khôi phục — chỉ hiển thị 1 lần này.
+	const remember = await sessionTokenService.isRememberedSession(refreshTokenOf(req));
+	const data = await twoFactorService.confirm2FASetup(
+		req.user.id,
+		req.body.code,
+		req.body.password,
+		{ ip: req.ip, userAgent: req.get('user-agent'), remember },
+	);
+	return success(
+		res,
+		withRefreshCookie(res, data),
+		'Đã bật xác thực 2 lớp. Các thiết bị khác đã bị đăng xuất.',
+	);
 });
 
 const regenerateBackupCodes = asyncHandler(async (req, res) => {
