@@ -38,10 +38,12 @@ const departmentSelect = `
 `;
 
 const getAll = async ({ page = 1, limit = 100, search = undefined } = {}) => {
-	const key = `${CACHE_PREFIX}all:${page}:${limit}:${search || ''}`;
+	// Key theo page/limit ĐÃ chuẩn hoá + search đã mã hoá: chuỗi thô nối bằng ':' thì các bộ
+	// tham số khác nhau có thể trùng key (vd page='1:100' với search chứa ':') — H022.
+	const pg = paging(page, limit, 100);
+	const key = `${CACHE_PREFIX}all:${pg.page}:${pg.limit}:${encodeURIComponent(search || '')}`;
 	return remember(key, 300, async () => {
 		const pool = await getPool();
-		const pg = paging(page, limit, 100);
 		let where = 'WHERE 1=1';
 		const req = pool
 			.request()

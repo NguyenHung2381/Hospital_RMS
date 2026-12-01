@@ -31,6 +31,21 @@ import {
 	WarnSvg,
 } from '@/assets/icons';
 
+/**
+ * `from` (trang định vào trước khi bị đẩy về /login) chỉ được là đường dẫn NỘI BỘ: bắt đầu bằng
+ * đúng một '/', không phải '//' hay '/\' (trình duyệt hiểu là URL khác origin), không chứa '\'
+ * hay ký tự điều khiển (tab / xuống dòng bị trình duyệt bỏ đi ⇒ '/\t/evil' thành '//evil').
+ * Không trông vào react-router tự chặn — hạ phiên bản router cũng không mở lại open redirect.
+ */
+const internalPath = (p: string | null): string | null => {
+	if (!p || !p.startsWith('/') || p[1] === '/' || p[1] === '\\') return null;
+	for (const ch of p) {
+		const c = ch.charCodeAt(0);
+		if (ch === '\\' || c < 0x20 || c === 0x7f) return null;
+	}
+	return p;
+};
+
 // === ICONS ===
 const Icon = {
 	User: () => (
@@ -218,7 +233,7 @@ export default function Login() {
 			navigate(TWO_FACTOR_SETUP_PATH, { replace: true });
 			return;
 		}
-		const from = searchParams.get('from');
+		const from = internalPath(searchParams.get('from'));
 		const dest = from || (canAccessAdminPanel(data.user) ? '/admin' : '/user');
 
 		// Chỉ hỏi khi vào thẳng cổng người dùng (không phải deep-link cụ thể)

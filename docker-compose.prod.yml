@@ -159,7 +159,9 @@ services:
   # Mật khẩu tự sinh 1 lần vào volume redis_secret (chỉ root đọc được), sau đó
   # chạy entrypoint gốc của image — entrypoint này tự hạ quyền xuống user redis.
   redis:
-    image: redis:7-alpine
+    # Ghim digest (rà bảo mật H001): image kéo về server không kiểm chữ ký — digest bảo đảm đúng
+    # bản đã kiểm. Nâng bản: đổi cả tag lẫn digest (docker image inspect … RepoDigests).
+    image: redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
     command:
       - sh
       - -c
@@ -195,7 +197,9 @@ services:
   # Máy không đủ RAM: đặt `CLAMAV_HOST=` (file .env cạnh compose) rồi
   #   docker compose -f docker-compose.prod.yml up -d --scale clamav=0
   clamav:
-    image: clamav/clamav:1.5 # ghim bản 1.5.x (vẫn nhận bản vá 1.5.*), không dùng tag trôi "stable"
+    # Ghim bản 1.5.x theo digest (rà bảo mật H001) — không tự nhận bản vá 1.5.* nữa: nâng bằng tay
+    # (đổi digest) khi ClamAV ra bản vá. CSDL virus vẫn tự cập nhật lúc chạy (freshclam).
+    image: clamav/clamav:1.5@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
     mem_limit: 2g
     # clamd quét song song tối đa 10 luồng (MaxThreads) và nạp lại CSDL virus
     # (~1 phút CPU) mỗi lần freshclam cập nhật — không chặn thì có lúc chiếm

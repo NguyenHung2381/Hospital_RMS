@@ -17,6 +17,7 @@ const seminarService = require('./seminarService');
 const xl = require('../../utils/excelTemplate');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { httpError } = require('../../utils/httpError');
+const { importErrorMessage } = require('../../utils/importErrorMessage');
 const { loadWorkbook, cellText, pad2, findHeader } = require('../../utils/excelImport');
 const { fmtDateUTC: fmtDate, fmtDateVN } = require('../../utils/vnDate');
 
@@ -492,7 +493,9 @@ const importExcel = async ({ buffer, dry_run }, actorId) => {
 			await seminarService.create(r, actorId);
 			inserted += 1;
 		} catch (e) {
-			failures.push(`Dòng ${r.row} (${r.title}): ${e.message}`);
+			failures.push(
+				`Dòng ${r.row} (${r.title}): ${importErrorMessage(e, `seminar-import dòng ${r.row}`)}`,
+			);
 		}
 	}
 	return { dry_run: false, summary, inserted, failures };

@@ -67,14 +67,11 @@ const excel = mount('/excel', require('../../src/modules/system/excel.routes'), 
 	express.json({ limit: '2mb' }),
 ]);
 
-test('GET /health: trạng thái ok, uptime dạng "Xd Xh Xm Xs", version theo GIT_SHA', async () => {
+test('GET /health: chỉ trả status + version (GIT_SHA), không lộ Node/bộ nhớ/môi trường (H116)', async () => {
 	process.env.GIT_SHA = 'abc1234';
 	await withServer(health, async (base) => {
 		const j = await (await fetch(`${base}/health`)).json();
-		assert.equal(j.status, 'ok');
-		assert.equal(j.version, 'abc1234');
-		assert.match(j.uptime.formatted, /^\d+d \d+h \d+m \d+s$/);
-		assert.match(j.memory.heapUsed, /^\d+(\.\d+)? (B|KB|MB|GB)$/);
+		assert.deepEqual(j, { status: 'ok', version: 'abc1234' });
 	});
 	delete process.env.GIT_SHA;
 });

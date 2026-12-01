@@ -1,5 +1,6 @@
 import { BASE_URL, invalidateApiCache } from '../../../shared/api/axios';
 import { readJson, safeFetch } from '../../../shared/api/http';
+import { notify, showToast } from '../../../shared/utils/feedback';
 import { broadcastLogout, clearAuth, getDeviceToken, saveDeviceToken } from '../../../shared/utils/storage';
 import { type LoginChallenge, solveChallenge } from '../utils/solveChallenge';
 
@@ -225,25 +226,61 @@ export async function disable2FAApi(
 	if (!res.ok || !json?.success) throw new Error(json?.message ?? 'Có lỗi xảy ra, vui lòng thử lại');
 }
 
-// Đăng xuất thật: server thu hồi phiên (refresh token trong cookie) và xóa
-// cookie; sau đó mới xóa dữ liệu phía trình duyệt. Lỗi mạng vẫn xóa dữ liệu
-// cục bộ — người dùng bấm đăng xuất thì luôn phải ra khỏi hệ thống.
-export async function logout(): Promise<void> {
-	try {
-		await fetch(`${BASE_URL}/api/v1/auth/logout`, {
-			method: 'POST',
-			credentials: 'same-origin',
-			headers: { 'Content-Type': 'application/json' },
-			body: '{}',
-		});
-	} catch {
-		// bỏ qua — vẫn xóa phiên phía trình duyệt bên dưới
+// Gọi server thu hồi phiên (refresh token nằm trong cookie HttpOnly — gọi lại được cả sau khi đã
+// xóa dữ liệu phía trình duyệt). Lỗi mạng / 5xx thử lại 1 lần. true = server đã thu hồi.
+async function revokeServerSession(): Promise<boolean> {
+	for (let attempt = 0; attempt < 2; attempt++) {
+		if (attempt) await new Promise((r) => setTimeout(r, 600));
+		try {
+			const res = await fetch(`${BASE_URL}/api/v1/auth/logout`, {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: { 'Content-Type': 'application/json' },
+				body: '{}',
+			});
+			if (res.ok) return true;
+			if (res.status < 500) return false; // 4xx: thử lại cũng vậy
+		} catch {
+			// lỗi mạng — thử lại
+		}
 	}
+	return false;
+}
+
+const LOGOUT_FAILED_MSG =
+	'Chưa đăng xuất được trên máy chủ (lỗi kết nối) — phiên đăng nhập có thể vẫn còn hiệu lực trên trình duyệt này. Bấm "Thử lại" khi có mạng; máy dùng chung thì đóng hẳn trình duyệt.';
+
+// Server chưa thu hồi được phiên: báo cho người dùng (toast lỗi không tự tắt) kèm nút "Thử lại",
+// và tự thử lại một lần khi trình duyệt có mạng trở lại.
+function reportLogoutFailure(): void {
+	let done = false;
+	const retry = async () => {
+		if (done) return;
+		if (await revokeServerSession()) {
+			done = true;
+			window.removeEventListener('online', onOnline);
+			notify.success('Đã đăng xuất khỏi máy chủ');
+		} else {
+			showToast('error', LOGOUT_FAILED_MSG, { label: 'Thử lại', onClick: () => void retry() });
+		}
+	};
+	const onOnline = () => void retry();
+	window.addEventListener('online', onOnline, { once: true });
+	showToast('error', LOGOUT_FAILED_MSG, { label: 'Thử lại', onClick: () => void retry() });
+}
+
+// Đăng xuất thật: server thu hồi phiên (refresh token trong cookie) và xóa
+// cookie; sau đó mới xóa dữ liệu phía trình duyệt. Server lỗi / mất mạng vẫn xóa
+// dữ liệu cục bộ — người dùng bấm đăng xuất thì luôn phải ra khỏi giao diện — nhưng
+// BÁO cho người dùng và cho thử lại, vì cookie refresh còn hiệu lực trên máy dùng chung.
+export async function logout(): Promise<void> {
+	const revoked = await revokeServerSession();
 	// Cache GET của apiClient chứa dữ liệu riêng của tài khoản này (việc cần làm,
 	// thông báo…) — không để người đăng nhập tiếp theo trong cùng tab đọc được.
 	invalidateApiCache();
 	clearAuth();
 	broadcastLogout();
+	if (!revoked) reportLogoutFailure();
 }
 
 export async function logoutAllApi(accessToken: string): Promise<void> {

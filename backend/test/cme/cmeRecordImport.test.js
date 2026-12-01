@@ -343,3 +343,46 @@ test('Tự tạo NV: mọi hoạt động lưu được ⇒ tài khoản + hoạ
 	assert.ok(inserts().every((w) => w.inputs.user_id === out.created_staff[0].id));
 	assert.deepEqual(notified, [[out.created_staff[0].id]]);
 });
+
+// ─── H120: lỗi CSDL khi lưu dòng không lộ tên ràng buộc / cột cho người nhập ──
+const pgError = (code, message, extra = {}) =>
+	Object.assign(new Error(message), { code, severity: 'ERROR', ...extra });
+
+test('Lưu dòng lỗi CSDL ⇒ cảnh báo thân thiện, không lộ tên ràng buộc / cột PostgreSQL', async () => {
+	fake.failOnce(
+		/INSERT INTO cme_records/,
+		pgError(
+			'23514',
+			'new row for relation "cme_records" violates check constraint "chk_cme_credits"',
+			{
+				constraint: 'chk_cme_credits',
+			},
+		),
+	);
+	const out = await run([[200, 'Trần Văn Bình', '', 'Hội nghị', '', 3]]);
+	assert.equal(out.inserted, 0);
+	const text = JSON.stringify(out);
+	assert.doesNotMatch(text, /chk_cme_credits|cme_records|violates/);
+	assert.match(
+		out.skipped_rows[0].warnings.join(' '),
+		/Lỗi khi lưu: Có giá trị nằm ngoài điều kiện cho phép/,
+	);
+});
+
+test('Tự tạo NV: lỗi CSDL khi lưu ⇒ lý do thân thiện, không lộ cột PostgreSQL', async () => {
+	fake.failOnce(
+		/INSERT INTO cme_records/,
+		pgError(
+			'23502',
+			'null value in column "category_id" of relation "cme_records" violates not-null constraint',
+			{
+				column: 'category_id',
+			},
+		),
+	);
+	const out = await run([[905, 'Lê Thị Kim', '', 'Hội nghị', '', 2]], { create_missing: true });
+	// chỉ xét các câu thông báo (row còn có khoá category_id của chính dữ liệu dòng)
+	const text = JSON.stringify([out.warnings, out.skipped_rows.map((r) => r.warnings)]);
+	assert.doesNotMatch(text, /category_id|cme_records|not-null/);
+	assert.ok(out.warnings.some((w) => /Thiếu thông tin bắt buộc/.test(w)));
+});

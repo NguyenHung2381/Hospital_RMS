@@ -26,6 +26,11 @@
 #   auto (mặc định) — bật khi đã khai TRUSTED_PROXIES (proxy ở máy khác);
 #                     TRUSTED_PROXIES trống thì không chặn (chưa biết proxy ở đâu).
 #   true / false    — luôn bật / luôn tắt (false: cho phép truy cập thẳng 8081).
+# Rà bảo mật H002 (2027-02): KHÔNG đổi auto thành luôn chặn — setup-server.sh có chế độ
+# ACCESS_MODE=ip (người dùng vào thẳng http://<IP>:8081) và chế độ proxy chưa biết IP proxy,
+# cả hai để TRUSTED_PROXIES trống; chặn mặc định sẽ trả 403 cho mọi người dùng ở đó. Thay vào
+# đó log cảnh báo rõ khi đang không chặn, kèm cách bật (TRUSTED_PROXIES / ONLY_TRUSTED_PROXIES=
+# true / FRONTEND_BIND=127.0.0.1:8081).
 set -eu
 
 ONLY_TRUSTED_PROXIES="${ONLY_TRUSTED_PROXIES:-auto}"
@@ -55,6 +60,11 @@ docker_gateway() {
 if [ -z "${TRUSTED_PROXIES:-}" ]; then
 	echo "40-trusted-proxies: CẢNH BÁO — TRUSTED_PROXIES trống, chỉ tin 127.0.0.1 + mạng Docker." >&2
 	echo "40-trusted-proxies: proxy HTTPS ở máy khác thì đặt TRUSTED_PROXIES=<IP proxy> trong .env cạnh compose." >&2
+	echo "40-trusted-proxies: proxy cùng máy thì đặt FRONTEND_BIND=127.0.0.1:8081 — kết nối đi qua docker-proxy (IPv6, hairpin) mang IP gateway Docker nên được tin X-Forwarded-For tự khai." >&2
+fi
+if [ "$only_proxies" = 0 ]; then
+	echo "40-trusted-proxies: CẢNH BÁO — KHÔNG chặn kết nối thẳng (ONLY_TRUSTED_PROXIES=$ONLY_TRUSTED_PROXIES): máy trong LAN gọi được http://<server>:8081, mật khẩu đi dạng chữ thường." >&2
+	echo "40-trusted-proxies: đã có proxy HTTPS thì khai TRUSTED_PROXIES=<IP proxy> hoặc đặt ONLY_TRUSTED_PROXIES=true trong .env cạnh compose." >&2
 fi
 TRUSTED_PROXIES="${TRUSTED_PROXIES:-127.0.0.1/32 172.17.0.0/16 172.18.0.0/15 172.20.0.0/14 172.24.0.0/13}"
 OUT=/etc/nginx/conf.d/00-trusted-proxies.conf

@@ -10,6 +10,25 @@ export interface DocumentViewFile {
 }
 
 /**
+ * URL đầy đủ của file + có được gửi Bearer token không: chỉ khi origin SAU KHI trình duyệt phân
+ * giải (đường dẫn '/\evil' hay '//evil' đều thành origin khác) trùng origin trang hoặc origin API
+ * (BASE_URL, khi API chạy ở cổng / tên miền riêng).
+ */
+const resolveFileUrl = (url: string): { href: string; trusted: boolean } => {
+	try {
+		const absolute = /^[a-z][a-z\d+.-]*:/i.test(url) || url.startsWith('//');
+		const u = new URL(absolute ? url : `${BASE_URL}${url}`, window.location.href);
+		const apiOrigin = new URL(BASE_URL || '/', window.location.href).origin;
+		return {
+			href: u.href,
+			trusted: (u.protocol === 'https:' || u.protocol === 'http:') && (u.origin === window.location.origin || u.origin === apiOrigin),
+		};
+	} catch {
+		return { href: url, trusted: false };
+	}
+};
+
+/**
  * Phần thân trình xem tài liệu (PDF / Word / ảnh) — lấp đầy khung cha (flex cột).
  * Dùng trong FileViewerModal và ở các khung đọc nhúng trong trang.
  */
@@ -30,9 +49,11 @@ export function DocumentView({ file }: { file: DocumentViewFile }) {
 		const render = async () => {
 			try {
 				const token = getToken();
-				const fetchUrl = file.url.startsWith('http') ? file.url : `${BASE_URL}${file.url}`;
-				const response = await fetch(fetchUrl, {
-					headers: token ? { Authorization: `Bearer ${token}` } : {},
+				const { href, trusted } = resolveFileUrl(file.url);
+				// Bearer token chỉ gửi tới chính ứng dụng / máy chủ API — URL ngoài (nếu có) tải
+				// không kèm token, không trông vào CSP connect-src để chặn.
+				const response = await fetch(href, {
+					headers: token && trusted ? { Authorization: `Bearer ${token}` } : {},
 				});
 				if (!response.ok) throw new Error(`${response.status}`);
 				const contentType = response.headers.get('content-type') ?? '';
