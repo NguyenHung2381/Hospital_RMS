@@ -346,20 +346,15 @@ const buildPreview = (records, traineePreview, lookups) => {
 const needsArrange = (it) => !it.practice_code && !it.rotations.length && !!it.program_id;
 
 /**
- * @param {string} courseId
- * @param {{ buffer: Buffer, dry_run: boolean, approve?: boolean, sensitive?: boolean }} opts
+ * Kết quả (xem trước lẫn nhập thật) lộ CCCD nào có hồ sơ / thuộc chủ ghi danh nào ⇒ controller
+ * chỉ cho người có trainees:read_sensitive gọi (practiceController.importPracticeBook).
+ * @param {number | string} courseId
+ * @param {{ buffer: Buffer, dry_run: boolean, approve?: boolean }} opts
  *   approve: người nhập có courses:approve ⇒ ghi danh MỚI được duyệt luôn qua decideEnrollment
  *            (sau khi ghi xong); không thì để chờ duyệt.
- *   sensitive: người nhập có trainees:read_sensitive ⇒ xem trước được biết dòng nào khớp CCCD với
- *            hồ sơ học viên có sẵn; không thì ẩn (không thành công cụ dò CCCD — như tìm kiếm ở
- *            danh sách học viên).
  * @param {string} actorId
  */
-const importBook = async (
-	courseId,
-	{ buffer, dry_run, approve = false, sensitive = false },
-	actorId,
-) => {
+const importBook = async (courseId, { buffer, dry_run, approve = false }, actorId) => {
 	// require muộn — traineeImportService kéo theo traineeService (tránh vòng require qua module courses)
 	const traineeImport = require('../trainees/traineeImportService');
 	const records = await parseBook(buffer);
@@ -390,9 +385,8 @@ const importBook = async (
 		records_new: kept.filter((it) => it.action === 'new').length,
 		records_update: kept.filter((it) => it.action === 'update').length,
 		skipped: items.length - kept.length,
-		// Số học viên mới / đã có (khớp CCCD) chỉ trả cho người được xem CCCD
-		trainees_new: sensitive ? traineePreview.filter((t) => t.action === 'new').length : null,
-		trainees_update: sensitive ? traineePreview.filter((t) => t.action !== 'new').length : null,
+		trainees_new: traineePreview.filter((t) => t.action === 'new').length,
+		trainees_update: traineePreview.filter((t) => t.action !== 'new').length,
 		rotations: kept.reduce((s, it) => s + it.rotations.length, 0),
 		mentors_linked: kept.reduce((s, it) => s + it.rotations.filter((r) => r.user_id).length, 0),
 		programs: programCounts,
@@ -404,7 +398,7 @@ const importBook = async (
 		practice_code: it.practice_code,
 		full_name: it.full_name,
 		action: it.action,
-		...(sensitive ? { trainee_action: it.trainee_action } : {}),
+		trainee_action: it.trainee_action,
 		program_code: it.program_code,
 		program_found: !!it.program_id,
 		rotations: it.rotations.length,

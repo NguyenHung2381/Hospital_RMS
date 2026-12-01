@@ -87,6 +87,8 @@ export default function PracticeRecords() {
 	const canEdit = perm.has('courses:update');
 	const canCreate = perm.has('courses:create');
 	const canApprove = perm.has('courses:approve');
+	// Nhập sổ: tạo hồ sơ học viên (trainees:import) + khớp theo CCCD (trainees:read_sensitive)
+	const canImportBook = canEdit && perm.has('trainees:import') && perm.has('trainees:read_sensitive');
 
 	const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 	useRealtimeUpdate(['course_enrollment', 'course'], refresh);
@@ -210,7 +212,7 @@ export default function PracticeRecords() {
 
 	const headerActions = (
 		<div className={local.headerActions}>
-			{canEdit && (
+			{canImportBook && (
 				<ToolButton
 					label='Nhập sổ Excel'
 					hint={importCourseId ? 'Nhập sổ thực hành (Excel mẫu 3) vào đợt đang chọn' : 'Chọn đợt ở bộ lọc trước khi nhập sổ'}

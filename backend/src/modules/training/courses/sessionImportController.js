@@ -54,7 +54,7 @@ const importEnrollments = asyncHandler(async (req, res) => {
 			program_id: programId || null,
 			// Như "Thêm học viên": có quyền duyệt thì duyệt luôn, không thì chờ duyệt
 			approve: hasPermission(req.user, 'courses', 'approve'),
-			// Xem trước không lộ dòng nào khớp CCCD với hồ sơ có sẵn khi thiếu quyền xem CCCD
+			// Không được xem CCCD ⇒ file không được có CCCD (khớp theo CCCD lộ CCCD nào có hồ sơ)
 			sensitive: hasPermission(req.user, 'trainees', 'read_sensitive'),
 		},
 		req.user.id,

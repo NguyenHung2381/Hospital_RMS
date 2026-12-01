@@ -243,6 +243,7 @@ export function EnrollmentsTab({
   // Nhập danh sách học viên từ Excel: dòng chưa có hồ sơ sẽ tạo hồ sơ ⇒ cần thêm quyền nhập học viên
   const perms = usePermission();
   const canImportList = perms.has("courses:update") && perms.has("trainees:import");
+  const canImportBook = canImportList && perms.has("trainees:read_sensitive");
   const [importOpen, setImportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   // Máy chấm công vân tay: gửi học viên đã duyệt xuống máy ngay (không chờ job 5 phút)
@@ -1293,7 +1294,9 @@ export function EnrollmentsTab({
                     disabled: busy,
                     onClick: syncDevices,
                   },
-                course?.is_rolling && {
+                // Sổ khớp học viên theo CCCD ⇒ backend đòi thêm quyền xem CCCD (như xuất sổ)
+                course?.is_rolling &&
+                  canImportBook && {
                   key: "book-import",
                   label: "Nhập sổ thực hành (Excel)",
                   hint: "Dòng mới chỉ cần thông tin học viên + ngày bắt đầu — hệ thống tự xếp vòng, khoa, người hướng dẫn",

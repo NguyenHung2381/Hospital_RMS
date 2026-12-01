@@ -88,6 +88,16 @@ const importPracticeBook = asyncHandler(async (req, res) => {
 			.status(403)
 			.json({ success: false, message: 'Nhập sổ thực hành cần quyền nhập Excel học viên.' });
 	}
+	// Sổ khớp học viên / chủ ghi danh theo CCCD: kết quả (xem trước, số học viên mới / cập nhật,
+	// dòng bị bỏ vì CCCD không khớp, ghi vào hồ sơ có sẵn) cho biết CCCD có tồn tại / thuộc ai ⇒
+	// như xuất sổ, chỉ người được xem CCCD đầy đủ mới nhập được (không thành công cụ dò CCCD).
+	if (!hasPermission(req.user, 'trainees', 'read_sensitive')) {
+		return res.status(403).json({
+			success: false,
+			message:
+				'Sổ thực hành khớp học viên theo số CCCD — cần quyền xem dữ liệu nhạy cảm của học viên.',
+		});
+	}
 	if (!req.file) return res.status(400).json({ success: false, message: 'Chưa chọn file Excel.' });
 	// Route đã gắn courseScoped('update'); kiểm lại để controller vẫn an toàn nếu bị gắn route khác
 	await coursePolicy.assertCourseInScope(req.params.id, req.user, 'update');
@@ -99,8 +109,6 @@ const importPracticeBook = asyncHandler(async (req, res) => {
 			// Như "Thêm học viên" / nhập danh sách học viên: ghi danh mới chỉ được duyệt luôn khi
 			// người nhập có quyền duyệt, không thì chờ duyệt.
 			approve: hasPermission(req.user, 'courses', 'approve'),
-			// Xem trước không lộ kết quả khớp CCCD với hồ sơ có sẵn khi thiếu quyền xem CCCD
-			sensitive: hasPermission(req.user, 'trainees', 'read_sensitive'),
 		},
 		req.user.id,
 	);

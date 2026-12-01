@@ -199,6 +199,12 @@ export function PracticeBookImportModal({
 							{result.trainees_updated} cập nhật
 							{result.programs_linked ? ` · gắn thêm ${result.programs_linked} chương trình vào khóa` : ''}
 							{result.arranged ? ` · tự xếp vòng cho ${result.arranged} hồ sơ` : ''}.
+							{!!result.pending && (
+								<>
+									<br />
+									<b>{result.pending}</b> hồ sơ mới đang chờ duyệt ghi danh — duyệt ở tab Học viên rồi bấm tự xếp vòng.
+								</>
+							)}
 							{!!result.templates?.length && (
 								<>
 									<br />

@@ -271,6 +271,8 @@ export interface PracticeBookImportResult {
 		departments: string;
 	}[];
 	written?: number;
+	/** Ghi danh mới còn chờ duyệt (người nhập không có quyền duyệt / duyệt lỗi). */
+	pending?: number;
 	trainees_inserted?: number;
 	trainees_updated?: number;
 	programs_linked?: number;
