@@ -7,6 +7,9 @@ process.env.JWT_SECRET = 'test-secret';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
 process.env.SECRETS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rms-2fa-'));
 delete process.env.TOTP_ENC_KEY;
+// Có test đọc secret cũ chưa mã hóa (chế độ chuyển tiếp): đặt rõ 'false' để backend/.env
+// của máy dev (SECRETBOX_REQUIRE_AAD=true) không làm đổi kết quả — dotenv không ghi đè.
+process.env.SECRETBOX_REQUIRE_AAD = 'false';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
