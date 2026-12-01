@@ -439,8 +439,10 @@ const update = async (id, data, actorId, actor = null) => {
 	// sửa dữ liệu, nhập Excel — thì đóng luôn quy trình duyệt nhiều bước đang chạy của đề tài,
 	// cùng transaction: không để lại nhiệm vụ "chờ duyệt" mồ côi.
 	if (data.status !== undefined && data.status !== current.status) {
-		const wf = require('./workflowEngineService'); // trong hàm: như chốt chặn status ở trên
-		stmts.push(...wf.closeOpenInstancesSql(req, 'topics', id, data.status));
+		// trong hàm: như chốt chặn status ở trên. Tên khác `wf` ở trên: tsc coi `const x = require()`
+		// là khai báo cấp module nên trùng tên báo Duplicate identifier
+		const engine = require('./workflowEngineService');
+		stmts.push(...engine.closeOpenInstancesSql(req, 'topics', id, data.status));
 	}
 	await req.query(stmts);
 	const topic = await getById(id);

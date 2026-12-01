@@ -346,12 +346,14 @@ const buildPreview = (records, traineePreview, lookups) => {
 const needsArrange = (it) => !it.practice_code && !it.rotations.length && !!it.program_id;
 
 /**
+ * @param {number | string} courseId
  * @param {{ buffer: Buffer, dry_run: boolean, approve?: boolean, sensitive?: boolean }} opts
  *   approve: người nhập có courses:approve ⇒ ghi danh MỚI được duyệt luôn qua decideEnrollment
  *            (sau khi ghi xong); không thì để chờ duyệt.
  *   sensitive: người nhập có trainees:read_sensitive ⇒ xem trước được biết dòng nào khớp CCCD với
  *            hồ sơ học viên có sẵn; không thì ẩn (không thành công cụ dò CCCD — như tìm kiếm ở
  *            danh sách học viên).
+ * @param {string} actorId
  */
 const importBook = async (
 	courseId,
