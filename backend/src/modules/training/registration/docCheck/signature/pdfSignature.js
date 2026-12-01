@@ -283,7 +283,7 @@ async function run(buf, trust) {
 			...fields.filter((f) => f.signedData).map((f) => f.byteRange[2] + f.byteRange[3]),
 			0,
 		);
-		if (pdf.classifyAppendedUpdate(buf, signedEnd) === 'ltv')
+		if ((await pdf.classifyAppendedUpdate(buf, signedEnd)) === 'ltv')
 			warnings.add('updated_after_signing_ltv');
 		else {
 			modified = true;
