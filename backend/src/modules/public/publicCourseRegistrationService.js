@@ -266,9 +266,19 @@ const queueUnverified = async (ctx) => {
 	return enrollTrainee(ctx, trainee.id);
 };
 
+// email_token chỉ chứng minh email cho ĐÚNG 1 lần đăng ký (hardening H050): tiêu thụ jti
+// ngay sau khi đối chiếu email khớp, trước mọi bước ghi. Lỗi nhập liệu (validator,
+// hồ sơ đính kèm, captcha) xảy ra trước đó ở controller nên không làm mất token.
+const consumeEmailProof = async (emailProof) => {
+	if (!(await emailOtp.consumeToken(emailProof))) throw httpError(400, emailOtp.ALREADY_USED);
+};
+
 const registerExternal = async (data, byKind, custom, { otpRequired, emailProof, consent }) => {
-	if (otpRequired && !emailOtp.tokenMatchesEmail(emailProof, data.email))
-		throw httpError(400, EMAIL_NOT_VERIFIED);
+	if (otpRequired) {
+		if (!emailOtp.tokenMatchesEmail(emailProof, data.email))
+			throw httpError(400, EMAIL_NOT_VERIFIED);
+		await consumeEmailProof(emailProof);
+	}
 	const snapshot = buildSnapshot(data, { internal: false });
 	const invoice = {};
 	for (const k of INVOICE_FIELDS) invoice[k] = clean(data[k]);
@@ -331,6 +341,7 @@ const registerInternal = async (data, byKind, custom, { otpRequired, emailProof,
 			? emailProof?.sid === u.id && emailOtp.tokenMatchesEmail(emailProof, staffEmail)
 			: emailOtp.tokenMatchesEmail(emailProof, data.email);
 		if (!ok) throw httpError(400, EMAIL_NOT_VERIFIED);
+		await consumeEmailProof(emailProof);
 	}
 
 	let enrollment;

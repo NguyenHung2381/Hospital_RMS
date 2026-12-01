@@ -216,7 +216,12 @@ test('OTP bật: email bản sửa phải khớp token; nội viện có email h
 		emailOtp.readToken(
 			signToken(
 				'registration-email',
-				{ eh: emailOtp.hashEmail(email), ...(sid ? { sid } : {}) },
+				// jti như token thật (verify) — mỗi token chỉ dùng được 1 lần (hardening H050)
+				{
+					eh: emailOtp.hashEmail(email),
+					jti: require('crypto').randomUUID(),
+					...(sid ? { sid } : {}),
+				},
 				'30m',
 			),
 		);
@@ -331,4 +336,35 @@ test('validator: phải có access (CCCD / download_token), lý do, cam kết, c
 		(await runChain(validators.amendment, { ...ok, gender: 'male' })).includes('national_id'),
 		'CCCD vẫn phải khớp giới tính / năm sinh',
 	);
+});
+
+test('H050: 1 email_token chỉ dùng cho 1 lần sửa bản khai; dữ liệu sai thì không mất token', async () => {
+	reset();
+	const proof = emailOtp.readToken(
+		signToken(
+			'registration-email',
+			{ eh: emailOtp.hashEmail('moi@example.com'), jti: require('crypto').randomUUID() },
+			'30m',
+		),
+	);
+	const opts = { otpRequired: true, emailProof: proof };
+	// Ký tên sai ⇒ lỗi dữ liệu trước bước dùng token — token vẫn còn dùng được
+	await assert.rejects(
+		svc.amend(
+			extReg(),
+			body({ email: 'moi@example.com', signature_name: 'Người khác' }),
+			null,
+			opts,
+		),
+		{ statusCode: 400 },
+	);
+	await svc.amend(extReg(), body({ email: 'moi@example.com' }), null, opts);
+	assert.equal(updated().verified_email, 'moi@example.com');
+	reset();
+	await assert.rejects(svc.amend(extReg(), body({ email: 'moi@example.com' }), null, opts), {
+		statusCode: 400,
+		message: emailOtp.ALREADY_USED,
+	});
+	assert.ok(!updated(), 'lần dùng lại không được ghi');
+	await mailQueue.drain();
 });
