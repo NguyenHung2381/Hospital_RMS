@@ -216,10 +216,10 @@ export interface TraineeImportResult {
 	dry_run: boolean;
 	/** Xem trước bị che: người dùng không có quyền xem đầy đủ CCCD (trainees:read_sensitive) nên
 	 *  không biết dòng nào trùng học viên đã có — không có action, CCCD chỉ còn 4 số cuối,
-	 *  summary không có new / update. */
+	 *  summary chỉ có total. */
 	masked?: boolean;
 	rows?: TraineeImportRow[];
-	summary?: { total: number; new?: number; update?: number; matched_type: number; matched_department: number };
+	summary?: { total: number; new?: number; update?: number; matched_type?: number; matched_department?: number };
 	inserted?: number;
 	updated?: number;
 	warnings: string[];

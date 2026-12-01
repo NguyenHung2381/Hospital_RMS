@@ -59,9 +59,7 @@ test('chỉ có trainees:import: dry-run không lộ CCCD nào khớp, không gh
 	// Hàng khớp và không khớp giống hệt nhau (trừ số dòng)
 	const strip = ({ row: _r, ...x }) => x;
 	assert.deepEqual(strip(out.rows[1]), strip(out.rows[0]));
-	assert.equal(out.summary.total, 3);
-	assert.equal('new' in out.summary, false);
-	assert.equal('update' in out.summary, false);
+	assert.deepEqual(out.summary, { total: 3 });
 	assert.deepEqual(out.warnings, []);
 	assert.ok(!JSON.stringify(out).includes(KNOWN));
 	assert.ok(!JSON.stringify(out).includes('HV_KNOWN'));

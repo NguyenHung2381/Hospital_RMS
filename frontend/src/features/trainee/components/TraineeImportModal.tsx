@@ -110,14 +110,16 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 							<div className={`${styles.noticeBox} ${styles.noticeOk}`} style={{ marginTop: 12 }}>
 								<CheckSvg />
 								<span>
-									Đọc được <b>{s.total}</b> dòng ·{' '}
-									{!masked && (
+									Đọc được <b>{s.total}</b> dòng
+									{masked ? (
+										'.'
+									) : (
 										<>
-											{s.new} học viên mới · {s.update} cập nhật (trùng CCCD) ·{' '}
+											{' '}
+											· {s.new} học viên mới · {s.update} cập nhật (trùng CCCD) · {s.matched_type} khớp đối tượng ·{' '}
+											{s.matched_department} khớp khoa/phòng.
 										</>
 									)}
-									{s.matched_type} khớp đối tượng ·{' '}
-									{s.matched_department} khớp khoa/phòng.
 								</span>
 							</div>
 

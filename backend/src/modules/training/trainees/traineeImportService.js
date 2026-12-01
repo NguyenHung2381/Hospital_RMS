@@ -199,8 +199,7 @@ const buildPreview = (rows, lookups) => {
 // Dry-run cho người không có trainees:read_sensitive (system:manage): không được lộ CCCD trong
 // file có khớp học viên nào không — nếu không, tải file thử nhiều CCCD là dò ra CCCD đầy đủ (cùng
 // lý do traineeListService chỉ cho tìm theo CCCD khi có read_sensitive). Bỏ action / trainee_id /
-// cảnh báo hồ sơ ẩn, che CCCD còn 4 số cuối, tổng kết chỉ còn số dòng + khớp đối tượng/khoa
-// (không liên quan CCCD). Cảnh báo "Trùng CCCD với dòng N" chỉ so trong file nên giữ.
+// cảnh báo hồ sơ ẩn, che CCCD còn 4 số cuối, tổng kết chỉ còn số dòng. Cảnh báo "Trùng CCCD với dòng N" chỉ so trong file nên giữ.
 const maskedDryRun = (preview) => {
 	const rows = preview.map(({ action: _a, trainee_id: _t, ...r }) => ({
 		...maskSensitive(r, false),
@@ -213,11 +212,7 @@ const maskedDryRun = (preview) => {
 		dry_run: true,
 		masked: true,
 		rows,
-		summary: {
-			total: rows.length,
-			matched_type: rows.filter((p) => p.trainee_type_id).length,
-			matched_department: rows.filter((p) => p.department_id).length,
-		},
+		summary: { total: rows.length },
 		warnings,
 	};
 };
