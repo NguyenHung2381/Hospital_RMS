@@ -27,11 +27,16 @@ test('S-10: khoá url / image (kể cả lồng trong object, mảng) không cò
 });
 
 test('S-10 (đối chứng): các trường file do server ghi vẫn được ký', () => {
-	const out = signDeep({
-		file_url: '/uploads/topics/DT1/a.pdf',
-		image_url: '/uploads/questions/q1.png',
-		test_questions: JSON.stringify([{ q: 'a', image: '/uploads/seminars/S1/test/x.png' }]),
-	});
+	const out = signDeep(
+		{
+			file_url: '/uploads/topics/DT1/a.pdf',
+			image_url: '/uploads/questions/q1.png',
+			test_questions: JSON.stringify([{ q: 'a', image: '/uploads/seminars/S1/test/x.png' }]),
+		},
+		undefined,
+		// Trường nhúng ảnh chỉ ký khi route cho phép (H009 — embedKeysFor(req.path) ở middleware)
+		new Set(['test_questions']),
+	);
 	assert.match(out.file_url, SIGNED);
 	assert.match(out.image_url, SIGNED);
 	assert.match(JSON.parse(out.test_questions)[0].image, SIGNED);

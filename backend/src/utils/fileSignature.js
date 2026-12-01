@@ -17,9 +17,19 @@ const ISO_BMFF = (b) =>
 	['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].some((t) => ascii(b, 4, t));
 // Văn bản thuần: không có byte NUL (file nhị phân gần như luôn có)
 const TEXT = (b) => !b.includes(0x00);
+// PDF: '%PDF-' phải ở ĐẦU file. Đặc tả cho phép trình đọc dò trong 1024 byte đầu, nhưng nhận
+// như vậy thì file HTML/PDF đa dạng (polyglot: '<html>…' rồi mới '%PDF-') lọt qua (rà bảo mật
+// H061). Chỉ nới cho BOM UTF-8 và vài byte khoảng trắng do công cụ xuất file chèn vào.
+const PDF_MAX_PREFIX = 16;
+const PDF = (b) => {
+	let i = bytes(b, 0, [0xef, 0xbb, 0xbf]) ? 3 : 0;
+	const limit = i + PDF_MAX_PREFIX;
+	while (i < limit && [0x20, 0x09, 0x0a, 0x0d, 0x0c].includes(b[i])) i += 1;
+	return ascii(b, i, '%PDF-');
+};
 
 const CHECKS = {
-	'.pdf': (b) => b.subarray(0, 1024).includes(Buffer.from('%PDF-')),
+	'.pdf': PDF,
 	'.doc': OLE,
 	'.xls': OLE,
 	'.ppt': OLE,

@@ -86,7 +86,7 @@ const createRegistrationUpload = ({ extensions, acceptMessage, formFields, maxFi
 	// tài khoản ⇒ không áp hạn mức dung lượng / ngày (đã có rate-limit theo IP ở route).
 	const registrationFormUpload = [
 		cleanupTmp,
-		...secureUpload(instance, { quota: false }).fields(
+		...secureUpload(instance, { quota: false, rejectUnscanned: true }).fields(
 			formFields.map((name) => ({ name, maxCount: 1 })),
 		),
 		parseDataField,

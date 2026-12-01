@@ -19,6 +19,7 @@
 const fs = require('fs');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { tesseractEnv } = require('./tesseractEnv');
 // jsqr: bản CommonJS export thẳng hàm (kèm .default) — typings chỉ khai báo default
 const jsQR = require('jsqr').default;
 const rules = require('./docCheckRules');
@@ -55,8 +56,11 @@ let tessP;
 /** Có Tesseract + gói tiếng Việt không (kiểm 1 lần / tiến trình). */
 const tesseractAvailable = () =>
 	(tessP ??= new Promise((resolve) => {
-		execFile(TESSERACT_BIN, ['--list-langs'], { timeout: 10_000 }, (err, stdout, stderr) =>
-			resolve(!err && /\bvie\b/.test(`${stdout}${stderr}`)),
+		execFile(
+			TESSERACT_BIN,
+			['--list-langs'],
+			{ timeout: 10_000, env: tesseractEnv() },
+			(err, stdout, stderr) => resolve(!err && /\bvie\b/.test(`${stdout}${stderr}`)),
 		);
 	}));
 
@@ -76,7 +80,7 @@ const runTesseract = (png, args) =>
 				timeout: OCR_TIMEOUT_MS,
 				maxBuffer: 4 * 1024 * 1024,
 				encoding: 'utf8',
-				env: { ...process.env, OMP_THREAD_LIMIT: '1' },
+				env: tesseractEnv(),
 			},
 			(err, stdout) => (err ? reject(err) : resolve(stdout)),
 		);
