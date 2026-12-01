@@ -142,13 +142,17 @@ const needsSignatureCheck = (kind, config = null) => {
 /** Lời nhắn cho người duyệt theo mã cảnh báo (sig_details.warnings). */
 const SIG_WARNING_MESSAGES = Object.freeze({
 	digital_invalid:
-		'Chữ ký số KHÔNG hợp lệ: nội dung bị sửa sau khi ký, chữ ký hỏng, hoặc chứng thư đã hết hạn / bị thu hồi lúc ký.',
+		'Chữ ký số KHÔNG hợp lệ: nội dung bị sửa sau khi ký, chữ ký hỏng, chứng thư không dành cho ký văn bản, hoặc chứng thư đã hết hạn / bị thu hồi lúc ký.',
 	digital_modified:
 		'File có thêm nội dung sau khi ký số — phần thêm vào không được chữ ký bảo đảm.',
 	digital_untrusted:
 		'Chữ ký số còn nguyên vẹn nhưng không xác minh được đơn vị cấp chứng thư (không thuộc danh sách CA tin cậy).',
 	updated_after_signing_ltv:
 		'File có bản cập nhật sau khi ký (chỉ thêm dữ liệu kiểm chứng dài hạn) — nên mở bản đã ký để đối chiếu.',
+	updated_after_earlier_signature:
+		'File có nhiều phiên bản: sau một chữ ký trước còn có nội dung được thêm vào (chữ ký sau, có thể kèm thay đổi khác). Mỗi chữ ký chỉ bảo đảm phiên bản nó đã ký — mở bảng chữ ký trong trình đọc PDF để xem từng phiên bản.',
+	cert_not_for_signing:
+		'Chứng thư dùng để ký không dành cho ký văn bản (mục đích dùng khóa keyUsage / extKeyUsage không phù hợp).',
 	chain_incomplete:
 		'File thiếu chứng thư CA trung gian nên chưa nối được tới CA gốc — có thể cần bổ sung CA trung gian vào bộ tin cậy của hệ thống.',
 	signer_org_mismatch:
@@ -198,6 +202,16 @@ const summarizeDigital = (digital, unit) => {
 		chain: last?.chain ?? null,
 		org_match: signer && unit ? matchSignerOrganization(signer, unit) : null,
 		warnings: [...(digital.warnings ?? [])],
+		// Từng chữ ký: phiên bản nó phủ và có gì thêm sau nó (chỉ tên trong chứng thư)
+		revisions: (digital.signatures ?? [])[0]?.revisions ?? null,
+		signers: sigs.map((s) => ({
+			cn: s.signer?.cn ?? null,
+			o: s.signer?.o ?? null,
+			revision: s.revision ?? null,
+			updated_after: s.updated_after ?? null,
+			signed_at: s.signed_at ?? null,
+			time_source: s.time_source ?? null,
+		})),
 	};
 };
 
@@ -308,6 +322,14 @@ const evaluateDetails = (d, config = null) => {
 			(dig?.chain === 'incomplete' || dig?.warnings?.includes('chain_incomplete'))
 		)
 			warn('chain_incomplete');
+		if (dv === 'invalid' && dig?.warnings?.includes('cert_not_for_signing'))
+			warn('cert_not_for_signing');
+	}
+	// Có nội dung thêm sau một chữ ký trước (kể cả khi chữ ký cuối phủ hết file): chữ ký trước không
+	// bảo đảm phần đó ⇒ cảnh báo, kể cả khi mọi chữ ký đều hợp lệ
+	if (dv !== 'none' && dig?.warnings?.includes('updated_after_earlier_signature')) {
+		warn('updated_after_earlier_signature');
+		digitalVerdict = worst(digitalVerdict, 'warn');
 	}
 	// Chữ ký hợp lệ nhưng file có bản cập nhật /DSS sau khi ký: báo người duyệt (giao diện chỉ hiện
 	// cảnh báo ở mức warn) để mở bản đã ký đối chiếu
@@ -455,6 +477,8 @@ const pageList = (pages, key) => pages.filter((p) => p[key] === true).map((p) =>
  *   digital: 'valid' | 'invalid' | 'modified' | 'untrusted' | 'none' | null,
  *   signer?: { cn: string | null, o: string | null, issuer_cn: string | null,
  *     signed_at: string | null, time_source: 'tsa' | 'claimed' | null },
+ *   signers?: Array<{ cn: string | null, o: string | null, revision: number | null,
+ *     revisions: number | null, updated_after: 'none' | 'ltv' | 'other' | null }>,
  *   marks: { seal: boolean | null, hand_signature: boolean | null,
  *     pages: Array<{ page: number, seal: boolean | null, hand_signature: boolean | null }> },
  *   warnings: Array<{ code: string, message: string }>,
@@ -462,6 +486,10 @@ const pageList = (pages, key) => pages.filter((p) => p[key] === true).map((p) =>
  */
 
 const MARK_LABEL = { seal: 'dấu đỏ', hand: 'chữ ký tay' };
+// Dấu / chữ ký tay chỉ dò theo điểm ảnh / OCR trên trang do người nộp dựng — vẽ một vòng tròn đỏ
+// cũng qua được. Mọi câu báo "có" phải nói rõ đây là gợi ý, không phải bằng chứng xác thực.
+const MARK_SEEN = { seal: 'hình giống dấu đỏ', hand: 'hình giống chữ ký tay' };
+const MARKS_ADVISORY = 'dò ảnh tự động, chỉ là gợi ý — không chứng minh dấu / chữ ký là thật';
 
 /**
  * Khối `signature` gửi FE (gắn trong `check` của từng file). null = chưa kiểm chữ ký / loại
@@ -519,10 +547,11 @@ const presentSignature = (verdict, detailsJson, { trainee = false, config = null
 		else if (dig?.signatures) parts.push(`Có ${dig.signatures} chữ ký số cần kiểm tra lại`);
 		const sealPages = pageList(pages, 'seal');
 		const handPages = pageList(pages, 'hand_signature');
-		if (sealPages.length) parts.push(`dấu đỏ ở trang ${sealPages.join(', ')}`);
-		if (handPages.length) parts.push(`chữ ký tay ở trang ${handPages.join(', ')}`);
+		if (sealPages.length) parts.push(`${MARK_SEEN.seal} ở trang ${sealPages.join(', ')}`);
+		if (handPages.length) parts.push(`${MARK_SEEN.hand} ở trang ${handPages.join(', ')}`);
+		const marksNote = sealPages.length || handPages.length ? ` (${MARKS_ADVISORY})` : '';
 		message = parts.length
-			? `${parts.join('; ')}.`.replace(/^./, (c) => c.toUpperCase())
+			? `${parts.join('; ')}${marksNote}.`.replace(/^./, (c) => c.toUpperCase())
 			: 'Không thấy chữ ký số hay dấu đỏ ở trang đầu / trang cuối.';
 	} else if (v === 'ok') {
 		// Thứ tự: loại cần chữ ký tay ⇒ chữ ký tay trước
@@ -532,7 +561,7 @@ const presentSignature = (verdict, detailsJson, { trainee = false, config = null
 			message = `Có chữ ký số hợp lệ${who ? ` của ${who}` : ''}.`;
 		else
 			message = have.length
-				? `Có ${have.map((m) => MARK_LABEL[m]).join(' và ')}.`
+				? `Thấy hình giống ${have.map((m) => MARK_LABEL[m]).join(' và ')} (${MARKS_ADVISORY}).`
 				: 'Đạt yêu cầu chữ ký.';
 	} else if (v === 'missing') {
 		const needed = ev?.needed ?? (d.rule === 'hand_signature' ? ['hand'] : ['seal', 'hand']);
@@ -547,12 +576,25 @@ const presentSignature = (verdict, detailsJson, { trainee = false, config = null
 		message = 'Không kiểm được chữ ký / dấu tự động.';
 	}
 
+	// Nhiều chữ ký: liệt kê từng chữ ký và phiên bản nó phủ (dòng cũ chưa lưu `signers` thì thôi)
+	const signers =
+		Array.isArray(dig?.signers) && dig.signers.length > 1
+			? dig.signers.map((s) => ({
+					cn: s.cn ?? null,
+					o: s.o ?? null,
+					revision: s.revision ?? null,
+					revisions: dig.revisions ?? null,
+					updated_after: s.updated_after ?? null,
+				}))
+			: null;
+
 	return {
 		level,
 		message,
 		verdict: v,
 		digital: dig?.verdict ?? null,
 		...(signer ? { signer } : {}),
+		...(signers ? { signers } : {}),
 		marks: {
 			seal,
 			hand_signature: hand,

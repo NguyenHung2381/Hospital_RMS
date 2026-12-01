@@ -299,7 +299,7 @@ test('presentSignature (hồ sơ học viên): chỉ báo trang có dấu / ch�
 	assert.equal(p?.level, 'info');
 	assert.equal(
 		p?.message,
-		'Có 1 chữ ký số hợp lệ (NGUYỄN VĂN AN – Bệnh viện Hữu nghị Đa khoa Nghệ An); dấu đỏ ở trang 4; chữ ký tay ở trang 4.',
+		'Có 1 chữ ký số hợp lệ (NGUYỄN VĂN AN – Bệnh viện Hữu nghị Đa khoa Nghệ An); hình giống dấu đỏ ở trang 4; hình giống chữ ký tay ở trang 4 (dò ảnh tự động, chỉ là gợi ý — không chứng minh dấu / chữ ký là thật).',
 	);
 	const none = combine('trainee_document', null, [page(1, { seal: false })]);
 	assert.match(

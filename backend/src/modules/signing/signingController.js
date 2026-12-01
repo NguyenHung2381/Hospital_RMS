@@ -102,24 +102,33 @@ const testSignMine = asyncHandler(async (req, res) => {
 			.status(404)
 			.json({ success: false, message: 'Bạn chưa khai báo tài khoản ký số cá nhân.' });
 	}
-	return sendPdf(res, await signingService.testSign(acc.id, req.user), 'ky-thu-chu-ky-so.pdf');
+	return sendPdf(
+		res,
+		await signingService.testSign(acc.id, req.user, { self: true }),
+		'ky-thu-chu-ky-so.pdf',
+	);
 });
 
 const getMySignatureImage = asyncHandler(async (req, res) =>
 	success(res, { image: await accountService.getMySignatureImage(req.user.id) }),
 );
 
-const saveMySignatureImage = asyncHandler(async (req, res) =>
-	success(
-		res,
-		await accountService.saveMySignatureImage(req.user.id, req.body),
+const saveMySignatureImage = asyncHandler(async (req, res) => {
+	const acc = await accountService.saveMySignatureImage(req.user.id, req.body);
+	const msg =
 		req.body.image === null
 			? 'Đã xóa ảnh chữ ký'
 			: req.body.image
 				? 'Đã lưu ảnh chữ ký'
-				: 'Đã lưu cách hiển thị chữ ký',
-	),
-);
+				: 'Đã lưu cách hiển thị chữ ký';
+	return success(
+		res,
+		acc,
+		acc?.display_name_mismatch
+			? `${msg}. Lưu ý: tên hiển thị trên chữ ký khác họ tên và tên trong chứng thư số của bạn.`
+			: msg,
+	);
+});
 
 // Ký 1 PDF tự tải lên tại vị trí đã chọn — trả file đã ký
 const signMyPdf = asyncHandler(async (req, res) => {

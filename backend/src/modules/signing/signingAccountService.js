@@ -16,6 +16,7 @@ const signatureImage = require('./signatureImage');
 const providers = require('./providers');
 const config = require('./signingConfig');
 const notifSvc = require('../notifications/notificationService');
+const logger = require('../../config/logger');
 
 const REGION_RE = /^[a-z0-9]{1,20}$/;
 const KINDS = ['organization', 'personal'];
@@ -53,6 +54,33 @@ const parseCertificate = (der) => {
 	};
 };
 
+// So tên: bỏ dấu, không phân biệt hoa thường / khoảng trắng
+const foldName = (s) =>
+	String(s ?? '')
+		.normalize('NFD')
+		.replace(/[̀-ͯ]/g, '')
+		.replace(/[đĐ]/g, 'd')
+		.toLowerCase()
+		.replace(/\s+/g, ' ')
+		.trim();
+
+/** CN trong chủ thể chứng thư dạng "CN=A, O=B" (cột cert_subject). */
+const subjectCn = (subject) =>
+	/(?:^|,\s*)CN=([^,]+)/.exec(String(subject ?? ''))?.[1]?.trim() ?? '';
+
+/**
+ * Tên hiển thị trên chữ ký (signature_display_name, in "Ký bởi: …" trong khung chữ ký) là chữ tự do
+ * — không buộc trùng chủ thể chứng thư (chính sách, chờ chủ dự án quyết). Chỉ CẢNH BÁO khi tên đã
+ * khai khác cả họ tên người dùng lẫn CN của chứng thư; không khai (dùng họ tên) ⇒ không cảnh báo.
+ * @param {{ signature_display_name?: string|null, user_name?: string|null, cert_subject?: string|null }} a
+ */
+const displayNameMismatch = (a) => {
+	const shown = foldName(a.signature_display_name);
+	if (!shown) return false;
+	const known = [a.user_name, subjectCn(a.cert_subject)].map(foldName).filter(Boolean);
+	return known.length > 0 && !known.includes(shown);
+};
+
 const decorate = (a) => {
 	if (!a) return a;
 	const now = Date.now() + VN_OFFSET_MS;
@@ -63,6 +91,7 @@ const decorate = (a) => {
 		api_key: a.api_key ? `${a.api_key.slice(0, 4)}…${a.api_key.slice(-4)}` : '',
 		cert_expired: validTo !== null && validTo < now,
 		has_cert: !!a.cert_serial,
+		display_name_mismatch: displayNameMismatch(a),
 	};
 };
 
@@ -197,7 +226,8 @@ const removeAccount = async (id) => {
  * Thông tin gọi VIN-HSM của 1 tài khoản (secret đã giải mã). Chỉ dùng trong backend.
  * @param {number} id
  * @param {{ allowInactive?: boolean }} [opts]
- * @returns {Promise<{ id: number, provider: string, apiKey: string, secret: string, region: string, certSerial: string|null,
+ * @returns {Promise<{ id: number, kind: string, userId: string|null, isActive: boolean,
+ *   provider: string, apiKey: string, secret: string, region: string, certSerial: string|null,
  *   signatureImage: string|null, signatureShowText: boolean, signatureCaption: string|null,
  *   signatureDisplayName: string|null }>}
  */
@@ -216,6 +246,9 @@ const credentialOf = async (id, { allowInactive = false } = {}) => {
 	}
 	return {
 		id: row.id,
+		kind: row.kind,
+		userId: row.user_id ?? null,
+		isActive: !!row.is_active,
 		provider: row.provider || 'vin_hsm',
 		apiKey: row.api_key,
 		secret,
@@ -300,7 +333,14 @@ const saveMySignatureImage = async (userId, data) => {
 		patch.image = await signatureImage.normalizeSignatureImage(data.image);
 	if (data.show_text !== undefined) patch.showText = !!data.show_text;
 	await repo.updateSignatureImage(cur.id, patch, userId);
-	return getMine(userId);
+	const saved = await getMine(userId);
+	// Tên in trên khung chữ ký khác họ tên / chứng thư: không chặn (chính sách), để lại dấu vết
+	if (patch.displayName && saved?.display_name_mismatch) {
+		logger.warn(
+			`[signing] tài khoản ký #${cur.id} (người dùng ${userId}) đặt tên hiển thị trên chữ ký khác họ tên và chủ thể chứng thư`,
+		);
+	}
+	return saved;
 };
 
 /** Ảnh chữ ký của chính mình dạng data URL (null nếu chưa có). @param {string} userId */
@@ -315,6 +355,13 @@ const removeMine = async (userId) => {
 	await config.assertSelfManage();
 	const cur = await repo.findPersonalByUser(userId);
 	if (!cur) throw httpError(404, 'Bạn chưa khai báo tài khoản ký số cá nhân.');
+	// Tài khoản bị quản trị tạm ngưng: không cho tự xoá rồi khai lại để có tài khoản mới đang bật
+	if (!cur.is_active) {
+		throw httpError(
+			409,
+			'Tài khoản ký số của bạn đang bị tạm ngưng — liên hệ quản trị ký số để mở lại hoặc xoá.',
+		);
+	}
 	await repo.deleteAccount(cur.id);
 };
 
@@ -333,4 +380,5 @@ module.exports = {
 	removeMine,
 	saveMySignatureImage,
 	getMySignatureImage,
+	displayNameMismatch,
 };

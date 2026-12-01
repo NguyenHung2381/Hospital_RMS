@@ -63,6 +63,7 @@ function SignatureNote({ sig }: { sig: DocSignatureCheck }) {
 						))}
 					</ul>
 				)}
+				<SignerRevisions signers={sig.signers} />
 				<span className={styles.hint}>{HINT}</span>
 			</div>
 		);
@@ -75,11 +76,11 @@ function SignatureNote({ sig }: { sig: DocSignatureCheck }) {
 			</span>
 		);
 
-	// Mức ok
+	// Mức ok. Dấu / chữ ký tay chỉ dò bằng ảnh — nhãn nói "hình", không nói "có dấu"
 	const digital = sig.digital === 'valid' && !!sig.signer;
 	return (
 		<span className={styles.line} title={HINT}>
-			<Badge tone='green'>{digital ? 'Chữ ký số hợp lệ' : 'Có dấu / chữ ký tay'}</Badge>
+			<Badge tone='green'>{digital ? 'Chữ ký số hợp lệ' : 'Thấy hình dấu / chữ ký tay'}</Badge>
 			{digital ? <SignerDetail signer={sig.signer!} withName /> : <span className={styles.detail}>{sig.message}</span>}
 		</span>
 	);
@@ -95,9 +96,37 @@ function SignerDetail({ signer, withName }: { signer: NonNullable<DocSignatureCh
 			{at && (
 				<span>
 					Ký lúc {at}
-					{signer.time_source === 'claimed' && <small className={styles.claimed}> (thời điểm do người ký khai)</small>}
+					{signer.time_source === 'claimed' && (
+						<strong className={styles.claimed}> — thời điểm do người ký tự khai, không có dấu thời gian xác thực</strong>
+					)}
 				</span>
 			)}
 		</span>
+	);
+}
+
+/** Nhiều chữ ký: mỗi chữ ký chỉ bảo đảm phiên bản nó đã ký */
+function SignerRevisions({ signers }: { signers: DocSignatureCheck['signers'] }) {
+	if (!signers || signers.length < 2) return null;
+	return (
+		<ul className={styles.list}>
+			{signers.map((s, i) => {
+				const who = [s.cn, s.o].filter(Boolean).join(' – ') || 'Không rõ người ký';
+				const rev = s.revision && s.revisions ? ` — ký phiên bản ${s.revision}/${s.revisions}` : '';
+				const after =
+					s.updated_after === 'other'
+						? '; sau chữ ký này còn nội dung được thêm vào'
+						: s.updated_after === 'ltv'
+							? '; sau đó chỉ thêm dữ liệu kiểm chứng'
+							: '';
+				return (
+					<li key={i}>
+						Chữ ký {i + 1}: {who}
+						{rev}
+						{after}
+					</li>
+				);
+			})}
+		</ul>
 	);
 }

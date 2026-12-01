@@ -260,11 +260,24 @@ const signDocxDownload = async (user, out, meta) => {
 /**
  * Ký thử 1 phiếu mẫu bằng tài khoản `accountId` — kiểm tra cấu hình trước khi dùng thật.
  * Trả PDF đã ký để mở bằng trình đọc PDF xem chữ ký.
+ *  - self (Hồ sơ cá nhân → Chữ ký số): tài khoản cá nhân của chính `actor`, phải đang bật — tài
+ *    khoản bị quản trị tạm ngưng không ký được gì, kể cả phiếu thử;
+ *  - quản trị (signing:manage): CHỈ tài khoản tổ chức (được ký thử cả khi đang tạm ngưng, để kiểm
+ *    cấu hình trước khi bật). Không ký bằng chứng thư cá nhân của người khác.
  * @param {number} accountId
  * @param {{ id: string, full_name?: string }} actor
+ * @param {{ self?: boolean }} [opts]
  */
-const testSign = async (accountId, actor) => {
-	const cred = await accounts.credentialOf(accountId, { allowInactive: true });
+const testSign = async (accountId, actor, { self = false } = {}) => {
+	const cred = await accounts.credentialOf(accountId, { allowInactive: !self });
+	if (self ? cred.kind !== 'personal' || cred.userId !== actor.id : cred.kind !== 'organization') {
+		throw httpError(
+			403,
+			self
+				? 'Chỉ ký thử được bằng tài khoản ký số cá nhân của chính bạn.'
+				: 'Chỉ ký thử được bằng tài khoản tổ chức — tài khoản cá nhân do chủ chứng thư tự ký thử ở Hồ sơ cá nhân → Chữ ký số.',
+		);
+	}
 	const now = new Date();
 	const { pdf, box } = await signingPdf.renderSheet({
 		title: 'Phiếu ký thử chữ ký số',
