@@ -136,22 +136,44 @@
  * @swagger
  * /auth/2fa/setup:
  *   post:
- *     summary: Khởi tạo thiết lập 2FA — sinh secret + otpauth URI để quét QR
+ *     summary: Khởi tạo thiết lập 2FA — sinh secret + otpauth URI để quét QR (yêu cầu nhập lại mật khẩu)
  *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [password]
+ *             properties:
+ *               password: { type: string }
  *     responses:
  *       200:
  *         description: Trả về secret và otpauth_uri (chưa bật, chờ xác nhận mã đầu tiên)
+ *       400:
+ *         description: Sai mật khẩu (tính vào bộ đếm khóa tài khoản)
  */
 
 /**
  * @swagger
  * /auth/2fa/verify-setup:
  *   post:
- *     summary: Xác nhận mã đầu tiên sau khi quét QR — chính thức bật 2FA
+ *     summary: Xác nhận mã đầu tiên sau khi quét QR — chính thức bật 2FA (yêu cầu nhập lại mật khẩu)
+ *     description: Bật 2FA thu hồi mọi phiên đăng nhập khác (refresh token + access token đang lưu hành); phiên hiện tại được cấp cặp token mới (refresh token trong cookie).
  *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [password, code]
+ *             properties:
+ *               password: { type: string }
+ *               code: { type: string, description: 'Mã 6 số đang hiện trong ứng dụng xác thực' }
  *     responses:
  *       200:
- *         description: "Đã bật xác thực 2 lớp — trả { backup_codes: string[] } (chỉ hiển thị 1 lần)"
+ *         description: "Đã bật xác thực 2 lớp — trả { backup_codes: string[], access_token } (mã khôi phục chỉ hiển thị 1 lần)"
  */
 
 /**
@@ -212,8 +234,25 @@
  * /auth/forgot-password:
  *   post:
  *     summary: Gửi OTP đặt lại mật khẩu tới email của tài khoản (luôn trả thành công)
+ *     description: Bắt buộc mã chống bot (captcha_token + captcha_answer lấy từ GET /public/captcha — proof-of-work, Turnstile hoặc reCAPTCHA tùy cấu hình).
  *     tags: [Auth]
  *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [username, captcha_token]
+ *             properties:
+ *               username: { type: string, description: 'Tên đăng nhập hoặc email' }
+ *               captcha_token: { type: string }
+ *               captcha_answer: { type: string, description: 'Nonce proof-of-work (Turnstile / reCAPTCHA để trống)' }
+ *     responses:
+ *       200:
+ *         description: Luôn thành công (không lộ tài khoản có tồn tại hay không)
+ *       400:
+ *         description: Thiếu / sai mã chống bot
  */
 
 /**
@@ -221,6 +260,25 @@
  * /auth/reset-password:
  *   post:
  *     summary: Đặt mật khẩu mới bằng OTP nhận qua email
+ *     description: Bắt buộc mã chống bot như forgot-password — mỗi lần đoán OTP phải trả phí giải mã (chặn rải đoán OTP trên nhiều tài khoản).
  *     tags: [Auth]
  *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [username, code, new_password, captcha_token]
+ *             properties:
+ *               username: { type: string }
+ *               code: { type: string, description: 'OTP 6 số' }
+ *               new_password: { type: string }
+ *               captcha_token: { type: string }
+ *               captcha_answer: { type: string }
+ *     responses:
+ *       200:
+ *         description: Đặt lại thành công
+ *       400:
+ *         description: OTP sai / hết hạn, mật khẩu không đạt chính sách, hoặc thiếu / sai mã chống bot
  */

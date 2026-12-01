@@ -158,13 +158,24 @@ router.post(
 	authController.verify2FA,
 );
 
-router.post('/2fa/setup', twoFaManageLimiter, authenticate, authController.setup2FA);
+// Thiết lập 2FA: nhập lại mật khẩu ở cả 2 bước (twoFactorService.setup2FA)
+router.post(
+	'/2fa/setup',
+	twoFaManageLimiter,
+	authenticate,
+	[body('password').isString().notEmpty().isLength({ max: 128 })],
+	validate,
+	authController.setup2FA,
+);
 
 router.post(
 	'/2fa/verify-setup',
 	twoFaManageLimiter,
 	authenticate,
-	[body('code').notEmpty()],
+	[
+		body('password').isString().notEmpty().isLength({ max: 128 }),
+		body('code').isString().notEmpty().isLength({ max: 20 }),
+	],
 	validate,
 	authController.verifySetup2FA,
 );
@@ -191,10 +202,21 @@ router.post(
 
 router.get('/2fa/status', authenticate, authController.status2FA);
 
+// Mã chống bot (passwordResetController): token từ GET /public/captcha; answer =
+// nonce proof-of-work (Turnstile / reCAPTCHA để trống) — utils/captcha.js tự kiểm tra.
+const captchaFields = [
+	body('captcha_token')
+		.isString()
+		.notEmpty()
+		.isLength({ max: 4096 })
+		.withMessage('Thiếu mã xác nhận'),
+	body('captcha_answer').optional({ values: 'null' }).isString().isLength({ max: 64 }),
+];
+
 router.post(
 	'/forgot-password',
 	forgotLimiter,
-	[body('username').isString().notEmpty().isLength({ max: 100 })],
+	[body('username').isString().notEmpty().isLength({ max: 100 }), ...captchaFields],
 	validate,
 	passwordResetController.forgot,
 );
@@ -213,6 +235,7 @@ router.post(
 			if (msg) throw new Error(msg);
 			return true;
 		}),
+		...captchaFields,
 	],
 	validate,
 	passwordResetController.reset,

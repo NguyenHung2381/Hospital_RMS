@@ -158,7 +158,7 @@ export default function ProfileSecurityTab({ d }: { d: ProfileState }) {
 			{/* Xác thực 2 lớp (TOTP) */}
 			<div className={styles.detailCard}>
 				<div
-					className={`${styles.detailCardHeader} ${d.twoFaEnabled === false && !d.twoFaSetup ? styles.headerOnly : ''}`}
+					className={`${styles.detailCardHeader} ${d.twoFaEnabled === false && !d.twoFaSetup && !d.showTwoFaPwd ? styles.headerOnly : ''}`}
 				>
 					<div
 						className={styles.detailCardIcon}
@@ -188,20 +188,67 @@ export default function ProfileSecurityTab({ d }: { d: ProfileState }) {
 								: 'Bảo vệ tài khoản bằng mã OTP từ Google Authenticator hoặc ứng dụng tương tự'}
 						</div>
 					</div>
-					{d.twoFaEnabled === false && !d.twoFaSetup && (
+					{d.twoFaEnabled === false && !d.twoFaSetup && !d.showTwoFaPwd && (
 						<button
 							type='button'
 							className={`${styles.btnPrimary} ${styles.headerAction}`}
-							onClick={() => void d.handleStart2FASetup()}
+							onClick={d.handleStart2FASetup}
 							disabled={d.twoFaSaving}
 						>
-							{d.twoFaSaving ? SPINNER : <KeySvg />}
+							<KeySvg />
 							Bật xác thực 2 lớp
 						</button>
 					)}
 				</div>
 
-				{d.twoFaEnabled === null ? null : d.twoFaSetup ? (
+				{d.twoFaEnabled === null ? null : d.showTwoFaPwd && !d.twoFaSetup ? (
+					<form
+						className={styles.pwdForm}
+						onSubmit={(e) => {
+							e.preventDefault();
+							void d.handleBegin2FASetup();
+						}}
+					>
+						<div className={styles.formGroup}>
+							<label htmlFor={`${uid}-f2fa`} className={styles.formLabel}>
+								Nhập mật khẩu để bắt đầu bật xác thực 2 lớp
+							</label>
+							<PasswordInput
+								id={`${uid}-f2fa`}
+								className={styles.formInput}
+								placeholder='Mật khẩu hiện tại...'
+								autoComplete='current-password'
+								value={d.twoFaPwd}
+								onChange={d.setTwoFaPwd}
+							/>
+						</div>
+
+						{d.twoFaError && (
+							<div className={styles.errorMsg}>
+								<AlertSvg /> {d.twoFaError}
+							</div>
+						)}
+
+						<div className={styles.pwdFooter}>
+							<button
+								type='button'
+								className={styles.btnSecondary}
+								onClick={d.handleCancel2FASetup}
+								disabled={d.twoFaSaving}
+							>
+								Hủy
+							</button>
+							<button
+								type='submit'
+								className={styles.btnPrimary}
+								disabled={d.twoFaSaving || !d.twoFaPwd}
+							>
+								{d.twoFaSaving ? SPINNER : <KeySvg />}
+								Tiếp tục
+							</button>
+						</div>
+					</form>
+				) : d.twoFaSetup ? (
 					<div className={styles.pwdForm}>
 						<div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
 							<QRCode value={d.twoFaSetup.otpauth_uri} />

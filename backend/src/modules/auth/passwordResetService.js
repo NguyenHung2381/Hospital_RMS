@@ -30,6 +30,22 @@ const MAX_ATTEMPTS = 5; // mỗi mã
 const MAX_DAILY_FAILURES = 10;
 const FAILURE_EVENT = 'password_reset_failed';
 
+// Mã băm bằng khóa HMAC riêng của OTP quên mật khẩu (secretBox.HASH_PURPOSE) — trước
+// đây dùng chung khóa với mã khôi phục 2FA ('backup-codes'). Chuyển tiếp: mã cấp
+// trước bản này lưu theo khóa cũ; mã sống OTP_TTL_MIN phút nên chỉ nhận dạng cũ
+// trong 2 × TTL kể từ lúc tiến trình khởi động.
+const hashCode = (code) =>
+	secretBox.keyedHash(String(code), secretBox.HASH_PURPOSE.PASSWORD_RESET_OTP);
+const LEGACY_HASH_UNTIL = Date.now() + 2 * OTP_TTL_MIN * 60 * 1000;
+const sameHash = (a, b) => {
+	const x = Buffer.from(a);
+	const y = Buffer.from(String(b));
+	return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+const codeMatches = (storedHash, code) =>
+	sameHash(hashCode(code), storedHash) ||
+	(Date.now() < LEGACY_HASH_UNTIL && sameHash(secretBox.keyedHash(String(code)), storedHash));
+
 const recentFailures = async (pool, userId) =>
 	(
 		await pool
@@ -89,7 +105,7 @@ const requestOtp = async (login) => {
 		pool
 			.request()
 			.input('id', sql.VarChar(20), user.id)
-			.input('hash', sql.Char(64), secretBox.keyedHash(code))
+			.input('hash', sql.Char(64), hashCode(code))
 			.input('min', sql.Int, OTP_TTL_MIN),
 		[
 			`DELETE FROM password_reset_otps WHERE user_id = @id`,
@@ -148,9 +164,7 @@ const resetPassword = async (login, code, newPassword, ip = null) => {
 	).recordset[0];
 	if (!row) throw invalidOtp();
 
-	const given = Buffer.from(secretBox.keyedHash(String(code)));
-	const stored = Buffer.from(row.code_hash);
-	if (!crypto.timingSafeEqual(given, stored)) {
+	if (!codeMatches(row.code_hash, code)) {
 		await securityEvents.log({
 			eventType: FAILURE_EVENT,
 			targetType: 'user',
