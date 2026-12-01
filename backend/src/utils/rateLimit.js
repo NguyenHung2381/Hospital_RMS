@@ -54,6 +54,10 @@ if c > 0 then return redis.call('DECR', KEYS[1]) end
 return 0`;
 
 class RedisWithMemoryFallbackStore {
+	/**
+	 * @param {string} name
+	 * @param {{ strictFallback?: boolean, workers?: number }} [opts]
+	 */
 	constructor(name, { strictFallback = STRICT_FALLBACK.has(name), workers } = {}) {
 		this.name = name;
 		this.prefix = `rl:${name}:`;
@@ -119,6 +123,7 @@ class RedisWithMemoryFallbackStore {
 // Dùng thay cho require('express-rate-limit'): cùng tùy chọn, thêm `name`
 // (bắt buộc, duy nhất) làm tiền tố key trên Redis, và `strictFallback` (mặc
 // định theo STRICT_FALLBACK) — xem chú thích đầu file.
+/** @param {{ name: string, strictFallback?: boolean, [option: string]: any }} opts */
 const rateLimit = ({ name, strictFallback, ...options }) => {
 	if (!name) throw new Error('[rateLimit] thiếu name');
 	return expressRateLimit.rateLimit({

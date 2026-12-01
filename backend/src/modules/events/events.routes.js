@@ -132,5 +132,4 @@ router.get('/', async (req, res, next) => {
 	});
 });
 
-module.exports = router;
-module.exports.hasValidSseTicket = hasValidSseTicket;
+module.exports = Object.assign(router, { hasValidSseTicket });
