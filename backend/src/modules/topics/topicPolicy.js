@@ -128,18 +128,48 @@ const narrowMemberAccounts = (members, actor) => {
 // route thật sự kiểm tra (vd 'submit' không đòi phải là leader/secretary vì
 // backend /submit cũng không kiểm tra điều đó) — allowedActions không được
 // lỏng/chặt hơn quyền thật ở route.
+// Route ghi xét phạm vi HIỆU LỰC của đúng quyền (topicScoped — H079/H080) ⇒ ở đây cũng vậy:
+// vai trò xem 'all' nhưng duyệt 'department' / sửa 'own' không được mời duyệt / nộp / cấp
+// tài khoản cho đề tài ngoài phạm vi (trước đây "Việc của tôi" liệt kê cả đề tài khoa khác
+// là "chờ bạn duyệt", bấm vào thì route trả 403).
+// Phạm vi 'own' cần biết actor có là thành viên không: `topic.is_member` (danh sách —
+// topicService.getAll) hoặc `topic.members[].user_id` (chi tiết). Không có ⇒ coi là không (fail closed).
+const isTopicMember = (topic, actor) => {
+	if (topic.is_member != null) return Number(topic.is_member) === 1 || topic.is_member === true;
+	return Array.isArray(topic.members) && topic.members.some((m) => m.user_id === actor.id);
+};
+const actionInScope = (topic, actor, action) => {
+	const scope = topicScope(actor, action);
+	if (scope === 'all') return true;
+	if (scope === 'department') return inDepartmentScope(topic.department_id, actor);
+	return isTopicMember(topic, actor);
+};
+
 const computeAllowedActions = (topic, actor) => {
 	if (!actor) return [];
 	const actions = [];
-	if (topic.status === 'submitted' && hasPermission(actor, 'topics', 'approve')) {
+	if (
+		topic.status === 'submitted' &&
+		hasPermission(actor, 'topics', 'approve') &&
+		actionInScope(topic, actor, 'approve')
+	) {
 		actions.push('approve', 'reject', 'request_supplement');
 	}
-	if (topic.status === 'supplement' && hasPermission(actor, 'topics', 'update')) {
+	if (
+		topic.status === 'supplement' &&
+		hasPermission(actor, 'topics', 'update') &&
+		actionInScope(topic, actor, 'update')
+	) {
 		actions.push('submit');
 	}
 	// Đề tài nhập bổ sung: đợt cũ đã hết hạn — cấp tài khoản sẽ đặt hạn tài khoản
 	// thành viên theo ngày kết thúc đợt (đã qua) nên không cho cấp.
-	if (topic.status === 'approved' && !topic.is_legacy && canGrantAccounts(actor)) {
+	if (
+		topic.status === 'approved' &&
+		!topic.is_legacy &&
+		canGrantAccounts(actor) &&
+		actionInScope(topic, actor, 'update')
+	) {
 		actions.push('grant_accounts');
 	}
 	return actions;

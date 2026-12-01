@@ -32,6 +32,13 @@ const getAll = async (filters, actor = null) => {
 	const pg = paging(page, limit);
 
 	const req = pool.request().input('offset', sql.Int, pg.offset).input('limit', sql.Int, pg.limit);
+	// actor có là thành viên đề tài không — computeAllowedActions xét phạm vi 'own' của
+	// quyền duyệt / sửa (không trả ra ngoài, xoá sau khi tính)
+	const memberCol = actor
+		? `CASE WHEN EXISTS (SELECT 1 FROM topic_members tmm WHERE tmm.topic_id = t.id AND tmm.user_id = @me_id)
+             THEN 1 ELSE 0 END`
+		: '0';
+	if (actor) req.input('me_id', sql.VarChar(20), actor.id);
 
 	// Giới hạn theo phạm vi vai trò — áp cho cả số liệu tổng quan (không phụ thuộc bộ lọc UI):
 	// 'department' chỉ thấy khoa mình, 'own' chỉ thấy đề tài tham gia, 'all' không giới hạn.
@@ -106,6 +113,7 @@ const getAll = async (filters, actor = null) => {
            t.article_type, t.journal_name, t.doi, t.publish_date, t.is_featured,
            t.is_legacy, t.acceptance_rating, t.acceptance_score, t.acceptance_date,
            (SELECT COUNT(*) FROM topic_members tm WHERE tm.topic_id = t.id) AS member_count,
+           ${memberCol} AS is_member,
            0 AS progress
     FROM topics t
     LEFT JOIN research_rounds r ON r.id = t.round_id
@@ -140,6 +148,7 @@ const getAll = async (filters, actor = null) => {
 	);
 	rows.forEach((row) => {
 		row.allowed_actions = computeAllowedActions(row, actor);
+		delete row.is_member;
 		row.custom = custom.get(row.id) ?? {};
 	});
 
