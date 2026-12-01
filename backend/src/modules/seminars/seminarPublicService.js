@@ -134,6 +134,11 @@ const LISTED_WITHOUT_TICKET =
 //   thì không trả vé nào — tránh đưa nhầm vé người khác.
 // Đánh đổi (quyết định nghiệp vụ): ai biết các thông tin đó của người đã đăng ký cũng xem
 // được vé; route chặn dò bằng captcha + giới hạn lượt tra sai theo IP.
+// Vé người đó thật sự nhận (tự đăng ký) — không phải mã vé của dòng QR chung tự thêm
+const isOwnTicket = (p) => !!p.ticket_code && !p.joined_via_test;
+const JOINED_VIA_QR =
+	'Nhân viên này chỉ có trong danh sách do đã làm bài qua mã QR chung, không có mã QR riêng. Vui lòng liên hệ ban tổ chức.';
+
 const lookupTicket = async (token, { source, full_name: fullName, staff_number, dob }) => {
 	const seminar = await getPublicSeminar(token);
 	const pool = await getPool();
@@ -143,10 +148,14 @@ const lookupTicket = async (token, { source, full_name: fullName, staff_number, 
 			.request()
 			.input('sid', sql.VarChar(20), seminar.id)
 			.input('uid', sql.VarChar(20), u.id).query(`
-        SELECT ticket_code, source FROM seminar_participants
+        SELECT ticket_code, source, joined_via_test FROM seminar_participants
         WHERE seminar_id = @sid AND user_id = @uid`);
-		const ticket = r.recordset.find((p) => p.ticket_code && p.source === 'internal');
+		const ticket = r.recordset.find((p) => isOwnTicket(p) && p.source === 'internal');
 		if (ticket) return { ticket_code: ticket.ticket_code };
+		// Dòng hệ thống tự thêm khi vào QR chung của đề: có mã vé (đánh dấu "tự tạo" cho điều kiện
+		// CME) nhưng người đó chưa từng nhận vé ⇒ không trả qua đây (QR chung chỉ hỏi họ tên + mã
+		// NV, không biến thành đường lấy vé — kể cả sau khi đã hết hạn đăng ký)
+		if (r.recordset.some((p) => p.joined_via_test)) throw httpError(404, JOINED_VIA_QR);
 		// Có trong danh sách nhưng không có vé (ban tổ chức thêm) ⇒ cùng hướng dẫn như khi đăng ký
 		if (r.recordset.length) throw httpError(404, LISTED_WITHOUT_TICKET);
 		throw httpError(
@@ -158,10 +167,10 @@ const lookupTicket = async (token, { source, full_name: fullName, staff_number, 
 		.request()
 		.input('sid', sql.VarChar(20), seminar.id)
 		.input('dob', sql.Date, String(dob).slice(0, 10)).query(`
-      SELECT full_name, source, ticket_code FROM seminar_participants
+      SELECT full_name, source, ticket_code, joined_via_test FROM seminar_participants
       WHERE seminar_id = @sid AND ticket_code IS NOT NULL AND CAST(dob AS DATE) = @dob`);
 	const key = norm(fullName);
-	const matched = r.recordset.filter((p) => norm(p.full_name) === key);
+	const matched = r.recordset.filter((p) => isOwnTicket(p) && norm(p.full_name) === key);
 	const found = matched.filter((p) => p.source === 'external');
 	// Khớp tên + ngày sinh nhưng là đăng ký nội viện ⇒ chỉ đường sang tra bằng mã NV (không trả vé)
 	if (!found.length && matched.length)
@@ -217,9 +226,11 @@ const registerPublic = async (token, data, custom = null) => {
 				.input('sid', sql.VarChar(20), seminar.id)
 				.input('uid', sql.VarChar(20), u.id)
 				.query(
-					'SELECT ticket_code FROM seminar_participants WHERE seminar_id = @sid AND user_id = @uid',
+					'SELECT ticket_code, joined_via_test FROM seminar_participants WHERE seminar_id = @sid AND user_id = @uid',
 				);
 			if (!dup.recordset.length) return;
+			// Dòng QR chung tự thêm: tra lại vé không trả vé của dòng này ⇒ không chỉ đường sang đó
+			if (dup.recordset.some((p) => p.joined_via_test)) throw httpError(409, JOINED_VIA_QR);
 			if (!dup.recordset.some((p) => p.ticket_code)) throw httpError(409, LISTED_WITHOUT_TICKET);
 			throw httpError(
 				409,

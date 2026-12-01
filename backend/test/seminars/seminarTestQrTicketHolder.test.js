@@ -58,7 +58,7 @@ install(async (text, inputs) => {
 	if (/FROM seminar_tests t\s+LEFT JOIN seminar_test_submissions x/.test(text)) return [testRow()];
 	if (/joined_via_test\s+FROM seminar_participants WHERE seminar_id = @sid/.test(text))
 		return state.people;
-	if (/SELECT code FROM seminar_test_qr_sessions/.test(text)) return [{ code: `c-${inputs.pid}` }];
+	if (/INSERT INTO seminar_test_qr_sessions/.test(text)) return [{ code: `c-${inputs.pid}` }];
 	if (/FROM seminar_test_qr_sessions q/.test(text))
 		return inputs.code === 'c-P1'
 			? [

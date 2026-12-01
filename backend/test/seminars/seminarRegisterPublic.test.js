@@ -110,3 +110,20 @@ test('nội viện đã được ban tổ chức thêm (không vé) ⇒ không b
 		{ statusCode: 409, message: /Xem lại mã QR/ },
 	);
 });
+
+// H064: tra vé không trả vé của dòng QR chung ⇒ đăng ký không được chỉ đường sang "Xem lại mã QR"
+test('H064: nội viện chỉ có dòng tạo từ QR chung ⇒ 409 hướng dẫn liên hệ BTC, không bảo xem lại mã QR', async () => {
+	reset();
+	S.rows = [{ user_id: 'U9', ticket_code: 'q'.repeat(32), joined_via_test: true }];
+	await assert.rejects(
+		svc.registerPublic('tok', {
+			source: 'internal',
+			full_name: 'Nguyễn Văn Bình',
+			staff_number: '123',
+		}),
+		(err) =>
+			err.statusCode === 409 &&
+			/mã QR chung/.test(err.message) &&
+			!/Xem lại mã QR/.test(err.message),
+	);
+});

@@ -52,7 +52,7 @@ const log = install(async (text, inputs) => {
 	if (/FROM seminar_tests t\s+LEFT JOIN seminar_test_submissions x/.test(text)) return [testRow()];
 	if (/joined_via_test\s+FROM seminar_participants WHERE seminar_id = @sid/.test(text))
 		return state.people;
-	if (/SELECT code FROM seminar_test_qr_sessions/.test(text)) return [{ code: `c-${inputs.pid}` }];
+	if (/INSERT INTO seminar_test_qr_sessions/.test(text)) return [{ code: `c-${inputs.pid}` }];
 	if (/FROM seminar_test_qr_sessions q/.test(text))
 		return inputs.code === 'c-P1'
 			? [
@@ -264,4 +264,54 @@ test('nộp bài qua QR chung ghi via = qr; tắt QR thì không nộp được'
 
 test('điều kiện CME: bài via = qr chỉ tính khi đề bật qr_counts_for_cme', () => {
 	assert.match(CME_ELIGIBLE_SQL, /r\.via <> 'qr' OR t\.qr_counts_for_cme/);
+});
+
+// ─── Hardening H063 / H066 ──────────────────────────────────────────────────
+test('H063: danh sách trùng tên chỉ có gợi ý đơn vị đã che, không có khoa', async () => {
+	reset();
+	state.people = [
+		{
+			id: 'P1',
+			source: 'external',
+			full_name: 'Trần Thị An',
+			organization: 'Bệnh viện tỉnh Hà Tĩnh',
+			department_raw: 'Khoa Hồi sức',
+		},
+	];
+	const r = await qr.enter('tok', { source: 'external', full_name: 'tran thi an' });
+	assert.equal(r.choices.length, 1);
+	assert.equal(r.choices[0].organization, 'B••• v••• t••• H• T•••');
+	assert.equal('department' in r.choices[0], false);
+	assert.ok(!JSON.stringify(r).includes('Hồi sức'));
+	assert.ok(!JSON.stringify(r).includes('Hà Tĩnh'));
+	assert.equal(qr.maskHint(null), null);
+	assert.equal(qr.maskHint('  '), null);
+});
+
+test('H066: mỗi lần vào cấp mã lượt MỚI (thay mã cũ); đã nộp bài thì không cấp mã nào', async () => {
+	reset();
+	state.people = [{ id: 'P1', source: 'internal', user_id: 'U1', full_name: 'Trần Thị An' }];
+	const enterAn = () =>
+		qr.enter('tok', { source: 'internal', full_name: 'Trần Thị An', staff_number: '123' });
+	await enterAn();
+	const q = log.filter((x) => /INSERT INTO seminar_test_qr_sessions/.test(x.text)).at(-1);
+	// Ghi đè mã của (đề, người) — không SELECT lại mã cũ để trả cho người nhập trùng danh tính
+	assert.match(
+		q.text,
+		/ON CONFLICT \(test_id, participant_id\) DO UPDATE SET code = EXCLUDED\.code/,
+	);
+	assert.match(q.inputs.code, /^[0-9a-f]{32}$/);
+	assert.ok(!log.some((x) => /SELECT code FROM seminar_test_qr_sessions/.test(x.text)));
+
+	// Người đó đã nộp bài ⇒ 409, không có mã lượt (không xem được bài làm / điểm của họ)
+	state.test = { test_submitted_at: new Date() };
+	const before = log.filter((x) => /INSERT INTO seminar_test_qr_sessions/.test(x.text)).length;
+	await assert.rejects(
+		enterAn(),
+		(e) => e.statusCode === 409 && e.message === qr.ALREADY_SUBMITTED,
+	);
+	assert.equal(
+		log.filter((x) => /INSERT INTO seminar_test_qr_sessions/.test(x.text)).length,
+		before,
+	);
 });

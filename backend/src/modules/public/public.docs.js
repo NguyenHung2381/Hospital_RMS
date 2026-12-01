@@ -136,8 +136,11 @@
  *       mỗi file tối đa UPLOAD_MAX_MB). Nội viện: files[proposal_approved] (Tờ trình đã duyệt) — không
  *       bắt buộc lúc gửi, nộp bổ sung sau được. Ngoại viện: files[national_id], files[degree],
  *       files[license], files[decision]. Thiếu loại bắt buộc, gửi loại của đối tượng kia hoặc request
- *       không phải multipart ⇒ 400 trước khi kiểm captcha / giới hạn / ghi dữ liệu (honeypot vẫn đứng
- *       đầu). Danh sách loại lấy từ GET /public/course-registration/rules (attachments.kinds).
+ *       không phải multipart ⇒ 400 trước khi kiểm giới hạn / ghi dữ liệu (honeypot vẫn đứng đầu).
+ *       Captcha đi trong header X-Captcha-Token / X-Captcha-Answer và được kiểm TRƯỚC khi nhận file
+ *       (thiếu / sai ⇒ 400, không ghi file nào xuống đĩa). Giới hạn theo CCCD / mã NV / họ tên chỉ trừ
+ *       lượt không khớp và được kiểm trước khi máy chủ tra hồ sơ nhân sự (429).
+ *       Danh sách loại lấy từ GET /public/course-registration/rules (attachments.kinds).
  *       Khi Cấu hình hệ thống TRAINING_REGISTRATION_EMAIL_OTP bật (mặc định) thì bắt buộc
  *       email_token (xem email-otp/verify). Mọi nhánh — kể cả bot bị chặn bằng honeypot —
  *       đều trả cùng hình dạng phản hồi và cùng thông điệp.
@@ -151,11 +154,11 @@
  *         multipart/form-data:
  *           schema:
  *             type: object
- *             required: [data, captcha_token]
+ *             required: [data]
  *             properties:
  *               data:
  *                 type: string
- *                 description: "Chuỗi JSON gồm các trường bên dưới (bắt buộc khi gửi multipart)"
+ *                 description: "Chuỗi JSON gồm các trường bên dưới (bắt buộc khi gửi multipart; captcha ở header)"
  *               "files[proposal_approved]": { type: string, format: binary, description: 'Nội viện — Tờ trình đã duyệt (không bắt buộc, nộp bổ sung sau được)' }
  *               "files[national_id]": { type: string, format: binary, description: 'Ngoại viện — Căn cước công dân' }
  *               "files[degree]": { type: string, format: binary, description: 'Ngoại viện — Bằng tốt nghiệp' }
@@ -300,14 +303,19 @@
  *     tags: [Public]
  *     security: []
  *     description: >
- *       Multipart: field `data` là chuỗi JSON chứa yếu tố thứ hai (national_id hoặc download_token; email
- *       không được nhận ở đây — trả 404 như sai yếu tố),
- *       field `file` là đúng một file PDF, JPG hoặc PNG. Yếu tố thứ hai đọc từ field `data`, không đọc từ
- *       body ngoài multipart. Chỉ nhận khi đơn còn chờ duyệt hoặc trong danh sách chờ; đơn đã được xử lý thì
+ *       Yếu tố thứ hai đi trong header X-Registration-Proof = encodeURIComponent(JSON) với national_id
+ *       hoặc download_token (email không được nhận ở đây) và được kiểm TRƯỚC khi nhận file: thiếu ⇒ 400,
+ *       sai ⇒ 404, không file nào được ghi xuống đĩa. Multipart: field `file` là đúng một file PDF, JPG
+ *       hoặc PNG. Chỉ nhận khi đơn còn chờ duyệt hoặc trong danh sách chờ; đơn đã được xử lý thì
  *       không cho thay qua cổng công khai (409). Nội viện: file cũ cùng loại bị xóa; ngoại viện: file vào
  *       hồ sơ học viên (chờ duyệt), dòng hồ sơ cũ còn chờ duyệt bị thay, đã duyệt / từ chối được giữ lại.
  *     parameters:
  *       - { in: path, name: code, required: true, schema: { type: string, minLength: 1, maxLength: 32 }, description: Mã đăng ký }
+ *       - in: header
+ *         name: X-Registration-Proof
+ *         required: true
+ *         schema: { type: string, maxLength: 4000 }
+ *         description: 'encodeURIComponent của {"national_id":"..."} hoặc {"download_token":"..."}'
  *       - in: path
  *         name: kind
  *         required: true
@@ -319,11 +327,8 @@
  *         multipart/form-data:
  *           schema:
  *             type: object
- *             required: [data, file]
+ *             required: [file]
  *             properties:
- *               data:
- *                 type: string
- *                 description: 'Chuỗi JSON, ví dụ {"national_id":"..."} hoặc {"download_token":"..."}'
  *               file: { type: string, format: binary, description: Đúng một file PDF / JPG / PNG }
  *     responses:
  *       200:

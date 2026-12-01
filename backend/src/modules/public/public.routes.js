@@ -190,11 +190,15 @@ router.post(
 	validate,
 	regCtrl.verifyEmailOtp,
 );
+// Thứ tự: captcha (header, trước multer — H059) → nhận file → ngân sách lượt sai theo CCCD /
+// mã NV / họ tên (chỉ đọc, trước fillFromStaffProfile vốn tốn 3 truy vấn — H057) → điền từ hồ sơ
 router.post(
 	'/course-registration',
 	training,
 	registerLimiter,
+	ctrl.captchaBeforeUpload,
 	registrationFormUpload,
+	ctrl.registerGate,
 	fillFromStaffProfile(),
 	regValidators.registration,
 	validate,
@@ -206,6 +210,7 @@ router.post(
 	'/course-registration/draft/application',
 	training,
 	regDraftLimiter,
+	regCtrl.draftGate,
 	fillFromStaffProfile({ draft: 'application' }),
 	regValidators.draftApplication,
 	validate,
@@ -215,6 +220,7 @@ router.post(
 	'/course-registration/draft/proposal',
 	training,
 	regDraftLimiter,
+	regCtrl.draftGate,
 	fillFromStaffProfile({ draft: 'proposal' }),
 	regValidators.draftProposal,
 	validate,
@@ -253,15 +259,16 @@ router.post(
 	formConfigGuard('course_registration', { variant: 'public', mode: 'create' }),
 	regCtrl.amend,
 );
+// Yếu tố thứ hai (CCCD / download_token) đi trong header X-Registration-Proof và được kiểm
+// TRƯỚC multer (H059): chưa chứng minh quyền với đơn thì không ghi file xuống đĩa
 router.post(
 	'/course-registration/:code/files/:kind',
 	training,
 	regCodeLimiter,
 	[registrationCode, registrationFileKind],
 	validate,
+	regCtrl.registrationAccessGate,
 	registrationFileUpload,
-	regValidators.secondFactor,
-	validate,
 	regCtrl.uploadFile,
 );
 
@@ -285,6 +292,8 @@ router.post(
 	'/topic-registration',
 	research,
 	registerLimiter,
+	// Kèm file (multipart): captcha trong header, kiểm trước multer (H059)
+	ctrl.captchaBeforeUpload,
 	publicUpload,
 	[
 		// Chủ nhiệm (người đăng ký) + từng thư ký/thành viên: cùng bộ trường bắt
@@ -303,7 +312,11 @@ router.post(
 		body('department_id').trim().notEmpty().withMessage('Vui lòng chọn khoa/phòng'),
 		// Mã đề tài sinh theo ký hiệu danh mục (genTopicId) ⇒ bắt buộc
 		body('category_id').trim().notEmpty().withMessage('Vui lòng chọn danh mục đề tài'),
-		body('captcha_token').notEmpty().withMessage('Thiếu mã xác nhận'),
+		// Multipart: captcha đã kiểm ở header (captchaBeforeUpload) — body không còn mang token
+		body('captcha_token')
+			.if((_v, { req }) => !req.captchaVerified)
+			.notEmpty()
+			.withMessage('Thiếu mã xác nhận'),
 		// captcha_answer = nonce proof-of-work (Turnstile không có) — utils/captcha.js tự kiểm tra
 		body('email').optional({ checkFalsy: true }).isEmail().withMessage('Email không hợp lệ'),
 		// Thư ký / thành viên ngoài chủ nhiệm (người đăng ký) — tùy chọn

@@ -18,19 +18,24 @@ import { useCaptcha } from '../hooks/useCaptcha';
 import { seminarWhen, testWindowText } from '../utils/seminarWhen';
 import styles from './PublicPortal.module.css';
 
-// Mã lượt làm bài giữ trong máy: tải lại trang / quét lại QR thì làm tiếp, khỏi nhập lại tên
+// Mã lượt làm bài giữ trong THẺ trình duyệt này (sessionStorage): tải lại trang thì làm tiếp, khỏi
+// nhập lại tên. Không dùng localStorage — máy dùng chung (kiosk hội trường) thì người sau mở lại
+// link sẽ vào thẳng bài làm / kết quả của người trước. Đóng thẻ là mất mã; quét lại QR và nhập
+// lại tên thì máy chủ cấp mã mới (mã cũ hết hiệu lực).
 const attemptKey = (token: string) => `seminar-test-qr:${token}`;
 const readAttempt = (token: string) => {
 	try {
-		return localStorage.getItem(attemptKey(token)) || '';
+		return sessionStorage.getItem(attemptKey(token)) || '';
 	} catch {
 		return '';
 	}
 };
 const writeAttempt = (token: string, code: string | null) => {
 	try {
-		if (code) localStorage.setItem(attemptKey(token), code);
-		else localStorage.removeItem(attemptKey(token));
+		if (code) sessionStorage.setItem(attemptKey(token), code);
+		else sessionStorage.removeItem(attemptKey(token));
+		// Bản cũ lưu ở localStorage — dọn đi
+		localStorage.removeItem(attemptKey(token));
 	} catch {
 		/* chế độ ẩn danh / bị chặn lưu trữ — vẫn làm bài trong phiên này */
 	}
@@ -378,7 +383,7 @@ function EnterForm({
 							>
 								<span className={styles.courseName}>Tôi là {c.full_name}</span>
 								<span className={styles.courseMeta}>
-									{[c.department, c.organization].filter(Boolean).join(' · ') ||
+									{c.organization ||
 										(c.guest ? 'Khách đã vào làm bài trước đó' : 'Chưa ghi đơn vị')}
 								</span>
 							</button>

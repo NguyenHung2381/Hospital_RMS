@@ -156,7 +156,11 @@ const registration = [
 	fullNameRule,
 	courseIdRule,
 	programIdRule,
-	body('captcha_token').notEmpty().withMessage('Thiếu mã xác nhận'),
+	// Multipart: captcha đã kiểm ở header trước multer (captchaBeforeUpload, req.captchaVerified)
+	body('captcha_token')
+		.if((_v, { req }) => !req.captchaVerified)
+		.notEmpty()
+		.withMessage('Thiếu mã xác nhận'),
 	// captcha_answer = nonce proof-of-work (Turnstile không có) — utils/captcha.js tự kiểm tra
 	body('rules_accepted').custom(isTrue).withMessage('Vui lòng cam kết thực hiện nội quy lớp học'),
 	...commitmentRules(),

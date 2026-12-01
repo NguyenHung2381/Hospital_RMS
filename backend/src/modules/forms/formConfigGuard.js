@@ -3,6 +3,9 @@ const { validateValues } = require('./fieldRules');
 const { error } = require('../../utils/response');
 const logger = require('../../config/logger');
 
+// Variant của form công khai — guard fail-closed (xem catch bên dưới)
+const PUBLIC_VARIANTS = new Set(['public']);
+
 // Kiểm body theo cấu hình form (bắt buộc / ràng buộc / trường tùy chỉnh) — đặt
 // SAU express-validator `validate` ở route tạo/sửa. express-validator giữ phần
 // cứng (kiểu dữ liệu, khóa ngoại); bắt buộc của trường KHÔNG khóa chuyển sang
@@ -12,10 +15,12 @@ const logger = require('../../config/logger');
 // Kết quả: req.formCustom = giá trị tùy chỉnh đã chuẩn hóa (null = không gửi,
 // không ghi đè) — controller lưu bằng formCustomValueService.save().
 const formConfigGuard =
-	(formKey, { variant, mode = 'create', includeEditOnly = false }) =>
+	(formKey, { variant, mode = 'create', includeEditOnly = false, failClosed = false }) =>
 	async (req, res, next) => {
+		let resolvedVariant = null;
 		try {
 			const v = typeof variant === 'function' ? variant(req) : variant;
+			resolvedVariant = v;
 			// null = request không thuộc form nào đã nối cấu hình (vd cùng route nhưng gọi
 			// từ màn hình khác) ⇒ bỏ qua, chỉ express-validator kiểm
 			if (!v) {
@@ -51,9 +56,18 @@ const formConfigGuard =
 			if (req.body) delete req.body.custom;
 			return next();
 		} catch (err) {
-			// Lỗi đọc cấu hình (DB chưa migrate...) không được chặn nghiệp vụ chính:
-			// ghi log rồi cho qua — express-validator vẫn giữ phần kiểm cứng.
 			logger.error(`formConfigGuard(${formKey}) lỗi đọc cấu hình: ${err.message}`);
+			// Form công khai (không đăng nhập): fail-closed — không đọc được cấu hình thì không
+			// biết trường nào admin đặt bắt buộc / ràng buộc ⇒ không nhận bản khai thiếu kiểm.
+			if (failClosed || PUBLIC_VARIANTS.has(resolvedVariant)) {
+				return error(
+					res,
+					'Hệ thống tạm thời không kiểm tra được biểu mẫu, vui lòng thử lại sau ít phút.',
+					503,
+				);
+			}
+			// Form nội bộ: lỗi đọc cấu hình (DB chưa migrate...) không được chặn nghiệp vụ
+			// chính — ghi log rồi cho qua, express-validator vẫn giữ phần kiểm cứng.
 			req.formCustom = null;
 			return next();
 		}

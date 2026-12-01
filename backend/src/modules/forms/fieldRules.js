@@ -124,6 +124,14 @@ const resolveCustom = (cf, variant) => {
 	};
 };
 
+// Variant của form công khai (formRegistry: key 'public')
+const PUBLIC_VARIANTS = new Set(['public']);
+const labelInScope = (cf, variant) =>
+	!PUBLIC_VARIANTS.has(variant) ||
+	!Array.isArray(cf.variants) ||
+	!cf.variants.length ||
+	cf.variants.includes(variant);
+
 const resolve = (form, override, variant) => {
 	const ov = override || {};
 	const fields = {};
@@ -133,13 +141,17 @@ const resolve = (form, override, variant) => {
 	}
 	const custom = (ov.custom || []).map((cf) => resolveCustom(cf, variant)).filter(Boolean);
 	// Nhãn của MỌI trường tùy chỉnh (kể cả chỉ nhập ở form khác) — để trang chi
-	// tiết hiển thị đủ giá trị đã lưu
-	const labels = (ov.custom || []).map((cf) => ({
-		key: cf.key,
-		label: cf.label,
-		type: cf.type,
-		options: cf.options || null,
-	}));
+	// tiết nội bộ hiển thị đủ giá trị đã lưu. Variant công khai (GET /form-configs/:formKey
+	// không đăng nhập; trang công khai chỉ hiện giá trị của chính form đó) chỉ nhận nhãn của
+	// trường thuộc variant đó — không lộ trường admin / nội bộ đặt thêm.
+	const labels = (ov.custom || [])
+		.filter((cf) => labelInScope(cf, variant))
+		.map((cf) => ({
+			key: cf.key,
+			label: cf.label,
+			type: cf.type,
+			options: cf.options || null,
+		}));
 	return { formKey: form.key, variant, fields, custom, labels };
 };
 

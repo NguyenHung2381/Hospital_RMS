@@ -9,7 +9,7 @@
  *   - không có trong danh sách → thêm người tham dự mới (joined_via_test = "chưa đăng ký" /
  *     khách, có mã vé như người tự đăng ký ⇒ muốn cấp CME phải được điểm danh và được ban tổ
  *     chức duyệt — guest_approved_at, xem CME_ELIGIBLE_SQL).
- * Xong được 1 mã lượt (seminar_test_qr_sessions.code) — trình duyệt giữ mã này để làm tiếp
+ * Xong được 1 mã lượt MỚI (seminar_test_qr_sessions.code, mỗi lần vào thay mã cũ) — trình duyệt giữ mã để làm tiếp
  * bài; KHÔNG trả vé cá nhân của người khớp tên (vé là QR điểm danh + xem CME).
  *
  * Không cần điểm danh mới làm được bài (người đang ngồi ở hội trường quét QR trên màn hình),
@@ -94,31 +94,44 @@ const getQrTest = async (token) => {
 	};
 };
 
-// Mã lượt của (đề, người): đã có thì dùng lại (vào lại trên máy khác vẫn làm tiếp được)
+// Mã lượt của (đề, người). QR chung chỉ hỏi họ tên (+ mã NV): ai nhập trùng danh tính của người
+// khác cũng tới được đây ⇒ KHÔNG trả lại mã lượt cũ (mở ra bài làm + kết quả của người kia).
+// Mỗi lần vào cấp mã MỚI và thay mã cũ trong cùng 1 câu lệnh (ràng buộc (test_id,
+// participant_id) giữ 1 dòng): thiết bị trước mất quyền ngay — người thật thấy bị "đá ra" thì
+// biết có người dùng tên mình — còn người thật đổi máy vẫn vào lại làm tiếp được. Đã nộp bài
+// thì enter() không cấp nữa, nên mã mới không thành đường xem điểm của người khác.
 const sessionFor = async (testId, participantId) => {
 	const pool = await getPool();
-	const find = async () =>
-		(
-			await pool
-				.request()
-				.input('tid', sql.VarChar(20), testId)
-				.input('pid', sql.VarChar(24), participantId)
-				.query(
-					'SELECT code FROM seminar_test_qr_sessions WHERE test_id = @tid AND participant_id = @pid',
-				)
-		).recordset[0]?.code;
-	const existing = await find();
-	if (existing) return existing;
-	// 2 lần bấm song song: ràng buộc (test_id, participant_id) giữ 1 dòng, đọc lại dòng thắng
-	await pool
+	const r = await pool
 		.request()
 		.input('code', sql.VarChar(32), crypto.randomBytes(16).toString('hex'))
 		.input('tid', sql.VarChar(20), testId)
 		.input('pid', sql.VarChar(24), participantId).query(`
       INSERT INTO seminar_test_qr_sessions (code, test_id, participant_id)
       VALUES (@code, @tid, @pid)
-      ON CONFLICT (test_id, participant_id) DO NOTHING`);
-	return find();
+      ON CONFLICT (test_id, participant_id) DO UPDATE SET code = EXCLUDED.code
+      RETURNING code`);
+	return r.recordset[0]?.code;
+};
+
+const ALREADY_SUBMITTED =
+	'Người này đã nộp bài kiểm tra qua mã QR chung. Cần xem lại kết quả, vui lòng liên hệ ban tổ chức.';
+
+// Gợi ý đơn vị trong danh sách người trùng tên: chỉ chữ cái đầu mỗi từ + "•" (vd "Bệnh viện
+// tỉnh" → "B•••• v•••• t••••") — đủ để người thật nhận ra mình, không đưa nguyên tên đơn vị /
+// khoa của người đã đăng ký cho bất kỳ ai đoán được họ tên.
+const maskHint = (s) => {
+	const words = String(s ?? '')
+		.trim()
+		.split(/\s+/)
+		.filter(Boolean);
+	if (!words.length) return null;
+	return words
+		.map((w) => {
+			const chars = [...w];
+			return chars[0] + '•'.repeat(Math.min(chars.length - 1, 4));
+		})
+		.join(' ');
 };
 
 const GUEST_NOTE = 'Tự thêm khi làm bài kiểm tra qua mã QR chung';
@@ -183,11 +196,13 @@ const addFromTest = (seminarId, person) =>
  *     ngoại viện không hiện trong `choices`, chỉ trùng tên họ ⇒ `ticket_holder` để trang nhắc
  *     mở vé (người khác trùng tên vẫn làm khách được bằng as_guest).
  * Kết quả kèm `registered`: lượt làm bài khớp người đã có trong danh sách đăng ký hay không.
+ * `choices[].organization` là gợi ý đơn vị đã che (maskHint), không có khoa.
+ * Người đó đã nộp bài qua QR chung ⇒ 409 (không cấp mã lượt — không xem được điểm của họ).
  * @param {string} token qr_token của đề
  * @param {{ source?: 'internal'|'external', full_name: string, staff_number?: string|number,
  *   organization?: string, participant_id?: string, as_guest?: boolean }} data
  * @returns {Promise<{ attempt_code: string, registered: boolean }
- *   | { choices: { id: string, full_name: string, organization: string|null, department: string|null, guest: boolean }[] }
+ *   | { choices: { id: string, full_name: string, organization: string|null, guest: boolean }[] }
  *   | { internal_match: true } | { ticket_holder: true }>}
  */
 const enter = async (token, data) => {
@@ -203,10 +218,11 @@ const enter = async (token, data) => {
 		.replace(/\s+/g, ' ');
 	const key = norm(fullName);
 	if (!key) throw httpError(400, 'Vui lòng nhập họ tên.');
-	const done = async (p) => ({
-		attempt_code: await sessionFor(t.id, p.id),
-		registered: !p.joined_via_test,
-	});
+	const done = async (p) => {
+		const mine = await loadTestRow(seminar, t.id, { participant_id: p.id });
+		if (mine.test_submitted_at) throw httpError(409, ALREADY_SUBMITTED);
+		return { attempt_code: await sessionFor(t.id, p.id), registered: !p.joined_via_test };
+	};
 
 	if (data.source === 'internal') {
 		const staffNumber = String(data.staff_number ?? '').trim();
@@ -260,8 +276,7 @@ const enter = async (token, data) => {
 				choices: matches.map((p) => ({
 					id: p.id,
 					full_name: p.full_name,
-					organization: p.organization,
-					department: p.department_raw,
+					organization: maskHint(p.organization),
 					guest: !!p.joined_via_test,
 				})),
 			};
@@ -336,4 +351,13 @@ const submitAttempt = async (code, answers) => {
 	return pub.finishAttempt(t, answers, QR_OPTS);
 };
 
-module.exports = { getQrTest, enter, getAttempt, startAttempt, submitAttempt, GUEST_NOTE };
+module.exports = {
+	getQrTest,
+	enter,
+	getAttempt,
+	startAttempt,
+	submitAttempt,
+	maskHint,
+	GUEST_NOTE,
+	ALREADY_SUBMITTED,
+};
