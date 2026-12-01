@@ -2,7 +2,8 @@
 # Stage cài deps dùng chung cho dev và build (cả 2 cần đủ devDependencies):
 # trước đây mỗi stage tự `npm ci` → build cả 2 target là cài 2 lần và giữ 2
 # layer node_modules (~vài trăm MB) trong build cache.
-FROM node:24-alpine AS deps
+# Base image ghim theo digest (rà bảo mật H001) — Dependabot (docker) nâng cả tag lẫn digest.
+FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS deps
 WORKDIR /app
 COPY package*.json ./
 # Cache mount giữ ~/.npm giữa các lần build → build lỗi/retry không phải tải lại
@@ -32,6 +33,9 @@ RUN npm run build \
 # Ghim nhánh mainline 1.31 (trước là tag trôi nginx:alpine): build tái lập được
 # và Dependabot (docker) mở PR khi lên 1.32. Bản vá 1.31.x tự lấy khi CI build lại
 # image quá MAX_AGE_DAYS (build-image.yml).
+# TODO(H001): ghim digest nginx:1.31-alpine — máy làm hardening chưa có image này (không pull
+# mới); lấy bằng `docker image inspect --format '{{index .RepoDigests 0}}' nginx:1.31-alpine`
+# trên máy build rồi đổi thành nginx:1.31-alpine@sha256:<digest>.
 FROM nginx:1.31-alpine AS prod
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf

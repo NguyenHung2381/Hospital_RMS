@@ -29,12 +29,18 @@ const swaggerAuth = (req, res, next) => {
 	}
 
 	const base64 = authHeader.slice(6); // bỏ "Basic "
-	const [user, pass] = Buffer.from(base64, 'base64').toString().split(':');
+	// Tách theo dấu ':' ĐẦU TIÊN (RFC 7617): user không chứa ':', còn mật khẩu thì có thể.
+	const decoded = Buffer.from(base64, 'base64').toString();
+	const sep = decoded.indexOf(':');
+	const user = sep < 0 ? '' : decoded.slice(0, sep);
+	const pass = sep < 0 ? '' : decoded.slice(sep + 1);
 
 	const validUser = process.env.SWAGGER_USER;
 	const validPass = process.env.SWAGGER_PASS;
 
 	if (
+		validUser &&
+		validPass &&
 		user &&
 		pass &&
 		timingSafeStringEqual(user, validUser) &&

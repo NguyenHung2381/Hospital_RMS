@@ -19,6 +19,11 @@ const seen = new Set();
 require('../../src/jobs/dedupe').markOnce = async (job, key) =>
 	seen.has(key) ? false : (seen.add(key), true);
 
+// Không phân giải DNS thật trong test: mọi tên miền trỏ về một IP công khai, trừ tên *.noibo.test
+const dnsMap = { 'lich.noibo.test': '10.0.0.5', 'meta.noibo.test': '169.254.169.254' };
+require('dns').promises.lookup = async (host) => [
+	{ address: dnsMap[host] ?? '142.250.66.78', family: 4 },
+];
 const hs = require('../../src/modules/settings/holidaySync');
 const { runJob } = require('../../src/jobs/holidaySyncJob');
 
@@ -153,4 +158,76 @@ test('job: công tắc tắt ⇒ không tải; bật ⇒ báo quản trị đún
 	assert.match(opts.message, /Thêm 15\/06/);
 	assert.match(opts.message, /Thêm 16\/06/);
 	assert.match(opts.message, /Cấu hình hệ thống → Đào tạo → Ngày nghỉ lễ/);
+});
+
+// ── H025: chống SSRF — redirect tự xử lý, kiểm lại scheme + địa chỉ ở mỗi bước ──
+const redirect = (location, status = 302) =>
+	new Response(null, { status, headers: location ? { location } : {} });
+
+test('fetchIcs: theo redirect https công khai tới đích, tối đa vài lần', async () => {
+	const seen = [];
+	const fetchImpl = async (u, opts) => {
+		seen.push(String(u));
+		assert.equal(opts.redirect, 'manual');
+		return seen.length === 1 ? redirect('/lich/vn.ics', 301) : new Response(ICS);
+	};
+	assert.match(await hs._fetchIcs('https://lich.example/a.ics', { fetchImpl }), /BEGIN:VCALENDAR/);
+	assert.deepEqual(seen, ['https://lich.example/a.ics', 'https://lich.example/lich/vn.ics']);
+
+	const loop = async () => redirect('https://lich.example/x.ics');
+	await assert.rejects(
+		hs._fetchIcs('https://lich.example/a.ics', { fetchImpl: loop }),
+		/quá nhiều/,
+	);
+});
+
+test('fetchIcs: redirect sang http:// hoặc mạng nội bộ bị chặn, không gọi tới đích', async () => {
+	for (const loc of [
+		'http://lich.example/vn.ics',
+		'https://127.0.0.1/vn.ics',
+		'https://[::1]/vn.ics',
+		'https://lich.noibo.test/vn.ics',
+		'https://meta.noibo.test/latest/meta-data',
+		'https://[::ffff:192.168.1.1]/x',
+	]) {
+		const calls = [];
+		const fetchImpl = async (u) => (calls.push(String(u)), redirect(loc));
+		await assert.rejects(
+			hs._fetchIcs('https://lich.example/a.ics', { fetchImpl }),
+			/https|nội bộ/,
+			loc,
+		);
+		assert.equal(calls.length, 1, loc);
+	}
+});
+
+test('fetchIcs: URL ban đầu trỏ vào IP nội bộ bị chặn trước khi gọi', async () => {
+	let called = false;
+	const fetchImpl = async () => ((called = true), new Response(ICS));
+	await assert.rejects(hs._fetchIcs('https://10.1.2.3/vn.ics', { fetchImpl }), /nội bộ/);
+	await assert.rejects(hs._fetchIcs('https://lich.noibo.test/vn.ics', { fetchImpl }), /nội bộ/);
+	assert.equal(called, false);
+});
+
+test('isBlockedAddress: dải nội bộ / loopback / link-local; IP công khai được phép', () => {
+	for (const ip of [
+		'127.0.0.1',
+		'10.9.9.9',
+		'172.20.0.1',
+		'192.168.0.10',
+		'169.254.169.254',
+		'100.64.0.1',
+		'0.0.0.0',
+		'::1',
+		'::',
+		'fd00::1',
+		'fe80::1',
+		'::ffff:10.0.0.1',
+		'::ffff:c0a8:101',
+		'64:ff9b::a00:1',
+		'ff02::1',
+	])
+		assert.equal(hs._isBlockedAddress(ip), true, ip);
+	for (const ip of ['142.250.66.78', '8.8.8.8', '172.32.0.1', '2001:4860:4860::8888'])
+		assert.equal(hs._isBlockedAddress(ip), false, ip);
 });
