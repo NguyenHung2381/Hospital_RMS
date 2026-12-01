@@ -250,9 +250,8 @@ export interface PracticeBookImportResult {
 		records_new: number;
 		records_update: number;
 		skipped: number;
-		/** null: người nhập không có quyền xem CCCD — không biết dòng nào khớp hồ sơ có sẵn. */
-		trainees_new: number | null;
-		trainees_update: number | null;
+		trainees_new: number;
+		trainees_update: number;
 		rotations: number;
 		mentors_linked: number;
 		programs: Record<string, number>;
@@ -264,8 +263,7 @@ export interface PracticeBookImportResult {
 		practice_code: string;
 		full_name: string;
 		action: 'new' | 'update';
-		/** Không có khi người nhập không có quyền xem CCCD. */
-		trainee_action?: 'new' | 'update' | 'duplicate';
+		trainee_action: 'new' | 'update' | 'duplicate';
 		program_code: string | null;
 		program_found: boolean;
 		rotations: number;

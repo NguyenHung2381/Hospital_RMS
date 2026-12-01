@@ -241,11 +241,7 @@ const collector = () => {
 	};
 };
 
-// maskOwner (xem trước của người không có trainees:read_sensitive): không báo CCCD của dòng có
-// khớp chủ ghi danh của mã thực hành hay không — nếu không, xem trước thành công cụ thử CCCD đoán
-// được (4 số cuối + ngày sinh ở danh sách) của một học viên cụ thể. Dòng có CCCD và mã thực hành
-// đã có trong khóa nhận cùng một cảnh báo trung tính; lúc nhập thật vẫn kiểm và bỏ qua dòng sai chủ.
-const buildPreview = (records, traineePreview, lookups, { maskOwner = false } = {}) => {
+const buildPreview = (records, traineePreview, lookups) => {
 	const warn = collector();
 	const traineeByRow = new Map(traineePreview.map((t) => [t.row, t]));
 	const seenCodes = new Set();
@@ -264,16 +260,11 @@ const buildPreview = (records, traineePreview, lookups, { maskOwner = false } = 
 			warn.add('Mã thực hành đã thuộc khóa khác — bỏ qua hồ sơ', rec.row);
 		// Mã thực hành của ghi danh đã có chủ: CCCD của dòng phải trỏ đúng học viên đó, nếu không
 		// import sẽ chuyển ghi danh (kèm chứng chỉ, điểm) sang người khác ⇒ bỏ qua hồ sơ
-		const sameCourse = !!existing && existing.course_id === lookups.course.id;
-		const ownerHidden = maskOwner && sameCourse && !!t?.national_id;
 		const ownerMismatch =
-			!ownerHidden && sameCourse && (!t?.trainee_id || t.trainee_id !== existing.trainee_id);
-		if (ownerHidden)
-			warn.add(
-				'Mã thực hành đã có hồ sơ trong khóa — chỉ cập nhật khi CCCD trùng chủ hồ sơ, không thì bỏ qua lúc nhập',
-				rec.row,
-			);
-		else if (ownerMismatch)
+			!!existing &&
+			existing.course_id === lookups.course.id &&
+			(!t?.trainee_id || t.trainee_id !== existing.trainee_id);
+		if (ownerMismatch)
 			warn.add('Mã thực hành thuộc học viên khác (CCCD không khớp) — bỏ qua hồ sơ', rec.row);
 		if (rec.practice_code && seenCodes.has(rec.practice_code))
 			warn.add('Mã thực hành lặp lại trong file — bỏ qua dòng sau', rec.row);
@@ -355,18 +346,13 @@ const buildPreview = (records, traineePreview, lookups, { maskOwner = false } = 
 const needsArrange = (it) => !it.practice_code && !it.rotations.length && !!it.program_id;
 
 /**
- * @param {{ buffer: Buffer, dry_run: boolean, approve?: boolean, sensitive?: boolean }} opts
+ * Kết quả (xem trước lẫn nhập thật) lộ CCCD nào có hồ sơ / thuộc chủ ghi danh nào ⇒ controller
+ * chỉ cho người có trainees:read_sensitive gọi (practiceController.importPracticeBook).
+ * @param {{ buffer: Buffer, dry_run: boolean, approve?: boolean }} opts
  *   approve: người nhập có courses:approve ⇒ ghi danh MỚI được duyệt luôn qua decideEnrollment
  *            (sau khi ghi xong); không thì để chờ duyệt.
- *   sensitive: người nhập có trainees:read_sensitive ⇒ xem trước được biết dòng nào khớp CCCD với
- *            hồ sơ học viên có sẵn; không thì ẩn (không thành công cụ dò CCCD — như tìm kiếm ở
- *            danh sách học viên).
  */
-const importBook = async (
-	courseId,
-	{ buffer, dry_run, approve = false, sensitive = false },
-	actorId,
-) => {
+const importBook = async (courseId, { buffer, dry_run, approve = false }, actorId) => {
 	// require muộn — traineeImportService kéo theo traineeService (tránh vòng require qua module courses)
 	const traineeImport = require('../trainees/traineeImportService');
 	const records = await parseBook(buffer);
@@ -380,10 +366,7 @@ const importBook = async (
 			'Sổ thực hành chỉ nhập vào khóa GPHN mở liên tục (sửa khóa: bật "Mở liên tục").',
 		);
 	const allTraineePreview = traineeImport.buildPreview(traineeRows, traineeLookups);
-	// Chỉ che ở xem trước: lúc ghi thật phải biết đúng dòng sai chủ để bỏ qua (M-08)
-	const { items, warnings } = buildPreview(records, allTraineePreview, lookups, {
-		maskOwner: dry_run && !sensitive,
-	});
+	const { items, warnings } = buildPreview(records, allTraineePreview, lookups);
 	const kept = items.filter((it) => !it.skip);
 	// MỌI dòng bị bỏ (CCCD không khớp chủ ghi danh, mã thực hành lặp trong file, mã thuộc khóa
 	// khác) thì cũng không ghi / sửa hồ sơ học viên của dòng đó — trước đây chỉ loại dòng sai chủ,
@@ -400,9 +383,8 @@ const importBook = async (
 		records_new: kept.filter((it) => it.action === 'new').length,
 		records_update: kept.filter((it) => it.action === 'update').length,
 		skipped: items.length - kept.length,
-		// Số học viên mới / đã có (khớp CCCD) chỉ trả cho người được xem CCCD
-		trainees_new: sensitive ? traineePreview.filter((t) => t.action === 'new').length : null,
-		trainees_update: sensitive ? traineePreview.filter((t) => t.action !== 'new').length : null,
+		trainees_new: traineePreview.filter((t) => t.action === 'new').length,
+		trainees_update: traineePreview.filter((t) => t.action !== 'new').length,
 		rotations: kept.reduce((s, it) => s + it.rotations.length, 0),
 		mentors_linked: kept.reduce((s, it) => s + it.rotations.filter((r) => r.user_id).length, 0),
 		programs: programCounts,
@@ -414,7 +396,7 @@ const importBook = async (
 		practice_code: it.practice_code,
 		full_name: it.full_name,
 		action: it.action,
-		...(sensitive ? { trainee_action: it.trainee_action } : {}),
+		trainee_action: it.trainee_action,
 		program_code: it.program_code,
 		program_found: !!it.program_id,
 		rotations: it.rotations.length,

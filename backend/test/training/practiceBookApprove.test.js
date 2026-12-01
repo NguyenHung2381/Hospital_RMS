@@ -1,9 +1,10 @@
 // C15: nhập sổ thực hành GPHN không được tự tạo ghi danh 'approved' cho người nhập KHÔNG có
 // courses:approve — ghi danh mới luôn 'pending'; có quyền duyệt thì duyệt qua decideEnrollment
 // (chạy đủ chốt chặn khóa đã hủy / học viên là giảng viên của khóa), không gửi mail.
-// C16 (phần xem trước): người nhập không có trainees:read_sensitive không thấy dòng nào khớp CCCD
-// với hồ sơ có sẵn — ở sổ thực hành (trainee_action, số học viên mới / đã có) và ở nhập danh sách
-// học viên vào khóa (match 'cccd', trainee_id, cảnh báo hồ sơ ẩn, trạng thái đã ghi danh).
+// C16: sổ thực hành khớp học viên / chủ mã thực hành theo CCCD — kết quả (xem trước lẫn nhập thật)
+// lộ CCCD nào có hồ sơ / thuộc ai ⇒ nhập sổ đòi thêm trainees:read_sensitive (như xuất sổ). Nhập
+// danh sách học viên vào khóa thì che kết quả khớp CCCD ở xem trước (match 'cccd', trainee_id,
+// cảnh báo hồ sơ ẩn, trạng thái đã ghi danh) với người không có quyền đó.
 process.env.JWT_SECRET = 'test-secret';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,9 +19,6 @@ const log = install(async (text) => {
 		return [{ id: 'C1', name: 'GPHN', is_rolling: true }];
 	if (/SELECT id, name, status FROM courses WHERE id = @course_id/.test(text))
 		return [{ id: 'KH1', name: 'Khóa 1', status: 'active' }];
-	// Mã thực hành 100.BS của khóa C1 thuộc học viên T_OLD
-	if (/FROM course_enrollments WHERE practice_code IS NOT NULL/.test(text))
-		return [{ id: 'E1', course_id: 'C1', trainee_id: 'T_OLD', practice_code: '100.BS' }];
 	if (/FROM trainees WHERE national_id IS NOT NULL/.test(text))
 		return [{ id: 'T_OLD', national_id: CCCD_OLD, hidden_at: '2026-01-01' }];
 	if (
@@ -71,6 +69,9 @@ const actor = (...extra) => {
 	};
 };
 
+// Người nhập sổ hợp lệ: thêm quyền xem CCCD (bắt buộc để nhập sổ thực hành)
+const importer = (...extra) => actor('trainees:read_sensitive', ...extra);
+
 const xlsx = async (header, rows, before = []) => {
 	const wb = new ExcelJS.Workbook();
 	const ws = wb.addWorksheet('Sheet1');
@@ -111,7 +112,7 @@ const enrollmentInserts = (n) =>
 test('C15: nhập sổ thực hành KHÔNG có courses:approve ⇒ ghi danh mới ở trạng thái pending, không duyệt', async () => {
 	const n = log.length;
 	decideCalls.length = 0;
-	const r = await importBook(actor(), false);
+	const r = await importBook(importer(), false);
 	assert.equal(r.status, 200, r.err);
 	assert.equal(r.body.data.written, 1);
 	assert.equal(r.body.data.pending, 1);
@@ -123,7 +124,7 @@ test('C15: nhập sổ thực hành KHÔNG có courses:approve ⇒ ghi danh mớ
 });
 
 test('C15: xem trước khi không có quyền duyệt ⇒ báo trước hồ sơ mới sẽ chờ duyệt', async () => {
-	const r = await importBook(actor(), true);
+	const r = await importBook(importer(), true);
 	assert.equal(r.status, 200, r.err);
 	assert.ok(r.body.data.warnings.some((w) => /chờ duyệt/.test(w)));
 });
@@ -131,7 +132,7 @@ test('C15: xem trước khi không có quyền duyệt ⇒ báo trước hồ s�
 test('C15: có courses:approve ⇒ tạo pending rồi duyệt qua decideEnrollment (không gửi mail)', async () => {
 	const n = log.length;
 	decideCalls.length = 0;
-	const r = await importBook(actor('courses:approve'), false);
+	const r = await importBook(importer('courses:approve'), false);
 	assert.equal(r.status, 200, r.err);
 	assert.equal(r.body.data.pending, 0);
 	const ins = enrollmentInserts(n);
@@ -154,7 +155,7 @@ test('C15: duyệt lỗi (vd. học viên là giảng viên của khóa) ⇒ h�
 		throw Object.assign(new Error('Học viên đang là giảng viên của khóa'), { statusCode: 409 });
 	};
 	try {
-		const r = await importBook(actor('courses:approve'), false);
+		const r = await importBook(importer('courses:approve'), false);
 		assert.equal(r.status, 200, r.err);
 		assert.equal(r.body.data.written, 1);
 		assert.equal(r.body.data.pending, 1);
@@ -164,36 +165,14 @@ test('C15: duyệt lỗi (vd. học viên là giảng viên của khóa) ⇒ h�
 	}
 });
 
-test('C16: xem trước sổ thực hành không có trainees:read_sensitive ⇒ không lộ dòng nào khớp CCCD', async () => {
-	const buf = await book(CCCD_OLD);
-	const hidden = await importBook(actor(), true, buf);
-	assert.equal(hidden.status, 200, hidden.err);
-	assert.equal(hidden.body.data.rows.length, 1);
-	assert.equal('trainee_action' in hidden.body.data.rows[0], false);
-	assert.equal(hidden.body.data.summary.trainees_new, null);
-	assert.equal(hidden.body.data.summary.trainees_update, null);
-	// đối chứng: có quyền xem CCCD thì thấy khớp hồ sơ có sẵn
-	const shown = await importBook(actor('trainees:read_sensitive'), true, buf);
-	assert.equal(shown.body.data.rows[0].trainee_action, 'update');
-	assert.equal(shown.body.data.summary.trainees_update, 1);
-});
-
-test('C16: xem trước không có trainees:read_sensitive ⇒ không lộ CCCD có khớp chủ mã thực hành hay không', async () => {
-	const bookWith = (cccd) =>
-		xlsx(
-			['Mã thực hành', 'Họ và tên', 'CCCD', 'Khoa thực hành 1'],
-			[['100.BS', 'Ai Đó', cccd, '']],
-		);
-	const owner = await importBook(actor(), true, await bookWith(CCCD_OLD)); // đúng chủ (T_OLD)
-	const other = await importBook(actor(), true, await bookWith(CCCD_NEW)); // sai chủ
-	assert.equal(owner.status, 200, owner.err);
-	assert.deepEqual(other.body.data, owner.body.data, 'đoán đúng hay sai CCCD đều ra cùng kết quả');
-	assert.ok(!other.body.data.warnings.some((w) => /CCCD không khớp/.test(w)));
-	assert.equal(other.body.data.summary.skipped, 0);
-	// đối chứng: có quyền xem CCCD thì báo dòng sai chủ bị bỏ qua
-	const shown = await importBook(actor('trainees:read_sensitive'), true, await bookWith(CCCD_NEW));
-	assert.ok(shown.body.data.warnings.some((w) => /CCCD không khớp/.test(w)));
-	assert.equal(shown.body.data.summary.skipped, 1);
+test('C16: không có trainees:read_sensitive ⇒ nhập sổ thực hành (xem trước lẫn nhập thật) bị 403, không đọc / ghi gì', async () => {
+	for (const dryRun of [true, false]) {
+		const n = log.length;
+		const r = await importBook(actor('courses:approve'), dryRun, await book(CCCD_OLD));
+		assert.equal(r.status, 403);
+		assert.match(r.body.message, /CCCD/);
+		assert.equal(log.length, n, 'không tra CCCD, không ghi');
+	}
 });
 
 // Nhập danh sách học viên vào khóa (enrollmentImportService) — dòng 1 khớp CCCD hồ sơ T_OLD (đã

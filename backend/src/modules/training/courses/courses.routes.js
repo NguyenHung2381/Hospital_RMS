@@ -293,8 +293,8 @@ router.put(
 );
 
 // ─── Sổ thực hành GPHN (Excel mẫu 3.xlsx) — nhập vào khóa / xuất đúng bố cục sổ.
-// Nhập ghi cả hồ sơ học viên ⇒ controller đòi thêm trainees:import; xuất có CCCD
-// ⇒ đòi thêm trainees:read_sensitive.
+// Nhập ghi cả hồ sơ học viên và khớp theo CCCD ⇒ controller đòi thêm trainees:import +
+// trainees:read_sensitive; xuất có CCCD ⇒ đòi thêm trainees:read_sensitive.
 router.post(
 	'/:id/practice-book/import',
 	authorizePermission(['courses', 'update']),
