@@ -15,6 +15,7 @@ const personService = require('../../persons/personService');
 const { normalizeGender } = require('../../../utils/gender');
 const { ROLE, roleIdOf } = require('../../access/roleCodes');
 const { httpError } = require('../../../utils/httpError');
+const { hasPermission, scopeOf } = require('../../../permissions/authz');
 const logger = require('../../../config/logger');
 const formCustomValueService = require('../../forms/formCustomValueService');
 
@@ -42,6 +43,60 @@ const assertNotTraineeAccount = async (pool, userId) => {
 	if (roleId && roleId === (await roleIdOf(ROLE.TRAINEE))) {
 		throw httpError(400, 'Không thể dùng tài khoản học viên làm giảng viên.');
 	}
+};
+
+// lecturers.user_id là THỨ TRAO QUYỀN dạy / chấm: cổng /me/teaching (gradebookAccess.teachingAccess,
+// PAPER_GRADER_SQL, examGradingService.assertGrader) và phạm vi khóa 'assigned' (coursePolicy) đều
+// suy từ lecturer_assignments / exam_paper_graders JOIN lecturers ON user_id = người gọi. Nên đổi
+// tài khoản liên kết của GV đang có phân công / được giao chấm bài = chuyển quyền chấm điểm các khóa
+// đó sang tài khoản mới → chỉ người có quyền sửa MỌI khóa (courses:update phạm vi all) + quản lý thi
+// (exams:manage) được làm, và tài khoản mới phải qua lại kiểm tra như lúc phân công
+// (lecturerAssignmentService.assertAssignable — không export, và module đó require file này, nên
+// viết truy vấn tương đương ở đây): không là học viên đang học (duyệt / chờ) khóa nào trong số đó.
+// Gỡ liên kết (user_id rỗng) chỉ bớt quyền nên không chặn. Chạy trong transaction ghi, khoá dòng GV.
+const assertRelinkAllowed = async (tx, id, newUserId, actor) => {
+	if (!newUserId) return;
+	const r = await tx.request().input('id', sql.VarChar(20), id).query(`
+      SELECT l.user_id,
+             (SELECT COUNT(*) FROM lecturer_assignments la WHERE la.lecturer_id = l.id) AS assignments,
+             (SELECT COUNT(*) FROM exam_paper_graders g WHERE g.lecturer_id = l.id) AS graders
+      FROM lecturers l WHERE l.id = @id
+      FOR UPDATE`);
+	const lec = r.recordset[0];
+	if (!lec || (lec.user_id ?? null) === newUserId) return;
+	if (!Number(lec.assignments) && !Number(lec.graders)) return;
+	const allowed =
+		hasPermission(actor, 'courses', 'update') &&
+		scopeOf(actor, 'courses', 'update') === 'all' &&
+		hasPermission(actor, 'exams', 'manage');
+	if (!allowed)
+		throw httpError(
+			403,
+			'Giảng viên đang được phân công giảng dạy / chấm bài — đổi tài khoản liên kết cần quyền sửa mọi khóa học và quản lý thi.',
+		);
+	const e = await tx
+		.request()
+		.input('id', sql.VarChar(20), id)
+		.input('uid', sql.VarChar(20), newUserId).query(`
+      SELECT DISTINCT e.course_id
+      FROM course_enrollments e
+      JOIN trainees t ON t.id = e.trainee_id
+      WHERE e.status IN ('approved', 'waitlisted')
+        AND e.course_id IN (
+              SELECT la.course_id FROM lecturer_assignments la WHERE la.lecturer_id = @id
+              UNION
+              SELECT p.course_id FROM exam_paper_graders g JOIN exam_papers p ON p.id = g.paper_id
+              WHERE g.lecturer_id = @id)
+        AND (t.staff_user_id = @uid OR t.user_id = @uid
+             OR EXISTS (SELECT 1 FROM users u WHERE u.id = @uid
+                        AND u.person_id IS NOT NULL AND u.person_id = t.person_id)
+             OR EXISTS (SELECT 1 FROM lecturers l WHERE l.id = @id
+                        AND l.person_id IS NOT NULL AND l.person_id = t.person_id))`);
+	if (e.recordset.length)
+		throw httpError(
+			400,
+			`Tài khoản này đang là học viên của khóa ${e.recordset.map((x) => x.course_id).join(', ')} mà giảng viên được phân công — không thể liên kết.`,
+		);
 };
 
 const getAll = async ({
@@ -127,9 +182,10 @@ const create = async (data, actorId, { onWrite, tx } = {}) => {
 	return getById(id);
 };
 
-// Không có giảng viên ⇒ null (không ghi gì). opts.onWrite như create.
-/** @param {any} id @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
-const update = async (id, data, actorId, { onWrite } = {}) => {
+// Không có giảng viên ⇒ null (không ghi gì). opts.onWrite như create. opts.actor (req.user):
+// cần khi đổi user_id của GV đang có phân công / chấm bài (assertRelinkAllowed) — thiếu thì từ chối.
+/** @param {any} id @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any>, actor?: any }} [opts] */
+const update = async (id, data, actorId, { onWrite, actor } = {}) => {
 	const pool = await getPool();
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
 	/** @type {any[][]} tham số của câu UPDATE, gắn vào request trong transaction */
@@ -190,6 +246,7 @@ const update = async (id, data, actorId, { onWrite } = {}) => {
 	}
 
 	const found = await withActorTransaction(actorId, async (tx) => {
+		if (data.user_id !== undefined) await assertRelinkAllowed(tx, id, data.user_id || null, actor);
 		const r = tx.request();
 		for (const a of params) r.input(.../** @type {[string, any, any]} */ (a));
 		const upd = await r.query(`UPDATE lecturers SET ${sets.join(', ')} WHERE id = @id`);

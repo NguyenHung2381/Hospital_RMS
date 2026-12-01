@@ -57,6 +57,7 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 	const rows = preview?.rows ?? [];
 	const pg = useClientPaging(rows);
 	const s = preview?.summary;
+	const masked = !!preview?.masked;
 
 	return (
 		<Modal
@@ -109,10 +110,27 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 							<div className={`${styles.noticeBox} ${styles.noticeOk}`} style={{ marginTop: 12 }}>
 								<CheckSvg />
 								<span>
-									Đọc được <b>{s.total}</b> dòng · {s.new} học viên mới · {s.update} cập nhật (trùng CCCD) · {s.matched_type} khớp đối tượng ·{' '}
-									{s.matched_department} khớp khoa/phòng.
+									Đọc được <b>{s.total}</b> dòng
+									{masked ? (
+										'.'
+									) : (
+										<>
+											{' '}
+											· {s.new} học viên mới · {s.update} cập nhật (trùng CCCD) · {s.matched_type} khớp đối tượng ·{' '}
+											{s.matched_department} khớp khoa/phòng.
+										</>
+									)}
 								</span>
 							</div>
+
+							{masked && (
+								<div className={styles.noticeBox} style={{ marginTop: 8 }}>
+									<InfoSvg />
+									<span>
+										Bạn không có quyền xem đầy đủ CCCD nên bản xem trước không cho biết dòng nào trùng học viên đã có. Khi nhập, dòng có CCCD đã có sẽ cập nhật học viên đó, còn lại thêm mới.
+									</span>
+								</div>
+							)}
 
 							{preview!.warnings.length > 0 && (
 								<ul className={styles.warnList}>
@@ -131,7 +149,7 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 										<tr>
 											<th className={tbl.thIdx}>STT</th>
 											<th>Họ tên</th>
-											<th>Thao tác</th>
+											{!masked && <th>Thao tác</th>}
 <th>Đối tượng</th>
 											<th>Khoa/phòng</th>
 											<th>SĐT</th>
@@ -150,7 +168,9 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 														</div>
 													))}
 												</td>
-												<td>{r.action === 'new' ? 'Thêm mới' : r.action === 'update' ? 'Cập nhật' : 'Trùng dòng trên'}</td>
+												{!masked && (
+													<td>{r.action === 'new' ? 'Thêm mới' : r.action === 'update' ? 'Cập nhật' : 'Trùng dòng trên'}</td>
+												)}
 <td>{r.trainee_type_raw || '—'}</td>
 												<td>{r.department_raw || '—'}</td>
 												<td>{r.phone || '—'}</td>
