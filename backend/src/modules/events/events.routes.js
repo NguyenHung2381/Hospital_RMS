@@ -41,6 +41,17 @@ router.post('/ticket', authenticate, (req, res) => {
 	res.json({ success: true, data: { ticket } });
 });
 
+// Chỉ kiểm chữ ký + hạn của vé (không đánh dấu đã dùng) — app.js dùng để quyết định
+// có bỏ qua giới hạn 'api' cho GET /events hay không: vé rác vẫn bị đếm.
+const hasValidSseTicket = (req) => {
+	try {
+		verifyToken('sse-ticket', String(req.query.ticket || ''));
+		return true;
+	} catch {
+		return false;
+	}
+};
+
 router.get('/', async (req, res, next) => {
 	let claims;
 	try {
@@ -121,4 +132,4 @@ router.get('/', async (req, res, next) => {
 	});
 });
 
-module.exports = router;
+module.exports = Object.assign(router, { hasValidSseTicket });

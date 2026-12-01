@@ -18,6 +18,7 @@ const swaggerUi = require('swagger-ui-express');
 const swaggerAuth = require('./middlewares/swaggerAuth');
 const activityLogger = require('./middlewares/activityLogger');
 const { signUploadUrlsInJson, verifyUploadSignature } = require('./utils/signedUpload');
+const { hasValidSseTicket } = require('./modules/events/events.routes');
 
 const app = express();
 
@@ -53,6 +54,39 @@ app.use('/iclock', require('./modules/attendanceDevices/iclock.routes'));
 // Ngân hàng báo giao dịch học phí: xác thực bằng chữ ký trên body THÔ ⇒ cũng mount TRƯỚC
 // parser json dùng chung (router tự giới hạn tốc độ, kiểm công tắc phân hệ).
 app.use('/api/v1/bank-webhooks', require('./modules/training/tuition/bank/bankWebhook.routes'));
+
+const API = '/api/v1';
+
+app.use(API, (req, res, next) => {
+	res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+	res.set('Pragma', 'no-cache');
+	res.set('Expires', '0');
+	next();
+});
+
+// Giới hạn tổng theo IP cho mọi API — lưới an toàn phía sau limit_req của
+// nginx (frontend/nginx.conf), chặn cả request gọi thẳng 127.0.0.1:3001 bỏ qua
+// nginx. Đủ rộng cho người dùng thật (1200/phút = 20 req/s kéo dài); nhiều máy
+// đi chung 1 IP NAT thì nâng API_RATE_LIMIT.
+// Đặt TRƯỚC body parser: client đã bị chặn không còn bắt server parse JSON tới 10 MB.
+// Kết nối SSE /events sống lâu, đã có giới hạn riêng theo user
+// (modules/events/events.routes.js) nên không tính — nhưng CHỈ khi vé hợp lệ (kiểm chữ
+// ký, rẻ): vé rác vẫn bị đếm như mọi request khác. Báo cáo CSP có giới hạn riêng.
+app.use(
+	API,
+	rateLimit({
+		name: 'api',
+		windowMs: 60 * 1000,
+		limit: config.API_RATE_LIMIT,
+		standardHeaders: true,
+		legacyHeaders: false,
+		skip: (req) =>
+			req.path.startsWith('/csp-report') ||
+			(req.method === 'GET' && req.path === '/events' && hasValidSseTicket(req)),
+		message: { success: false, message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.' },
+	}),
+);
+
 // Parser nhỏ cho /excel đặt TRƯỚC parser toàn cục: body-parser bỏ qua body đã parse nên
 // giới hạn 2 MB này thắng 10 MB (chặn dựng workbook cỡ lớn làm hết heap worker).
 app.use('/api/v1/excel', express.json({ limit: '2mb' }));
@@ -154,14 +188,6 @@ if (swaggerEnabled) {
 }
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
-const API = '/api/v1';
-
-app.use(API, (req, res, next) => {
-	res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-	res.set('Pragma', 'no-cache');
-	res.set('Expires', '0');
-	next();
-});
 
 // Production chạy sau reverse proxy HTTPS: request tới API mà không được báo là
 // https (X-Forwarded-Proto qua nginx + TRUST_PROXY) nghĩa là chuỗi proxy cấu
@@ -183,24 +209,6 @@ if (isProduction) {
 // Báo cáo CSP từ trình duyệt — đặt trước activityLogger để không ghi vào nhật
 // ký tác động của người dùng.
 app.use(`${API}/csp-report`, require('./modules/system/cspReport.routes'));
-
-// Giới hạn tổng theo IP cho mọi API — lưới an toàn phía sau limit_req của
-// nginx (frontend/nginx.conf), chặn cả request gọi thẳng 127.0.0.1:3001 bỏ qua
-// nginx. Đủ rộng cho người dùng thật (1200/phút = 20 req/s kéo dài); nhiều máy
-// đi chung 1 IP NAT thì nâng API_RATE_LIMIT. Kết nối SSE /events sống lâu,
-// đã có giới hạn riêng theo user (modules/events/events.routes.js) nên không tính ở đây.
-app.use(
-	API,
-	rateLimit({
-		name: 'api',
-		windowMs: 60 * 1000,
-		limit: config.API_RATE_LIMIT,
-		standardHeaders: true,
-		legacyHeaders: false,
-		skip: (req) => req.method === 'GET' && req.path === '/events',
-		message: { success: false, message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.' },
-	}),
-);
 
 // Ký link /uploads trước activityLogger để nhật ký không lưu chữ ký.
 app.use(API, signUploadUrlsInJson);

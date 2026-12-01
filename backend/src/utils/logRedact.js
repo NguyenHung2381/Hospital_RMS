@@ -129,6 +129,24 @@ const isRegCodeValue = (raw) => {
 	return REG_CODE.test(v.replace(/\s/g, ''));
 };
 
+// Query string của route nội bộ: từ khóa tìm kiếm là chữ người dùng gõ tự do — hay chính là
+// số CCCD, SĐT, họ tên người bệnh/học viên đang tìm. Che giá trị của tham số tìm kiếm, và mọi
+// giá trị là dãy 9–12 chữ số (CCCD/CMND/SĐT) dù tên tham số là gì. ID, trang, năm... giữ nguyên.
+const SEARCH_KEY = /^(q|search|keyword|keywords|kw|term|query|s)$|_search$|^search_/i;
+const ID_NUMBER_VALUE = /^\+?\d{9,12}$/;
+const decodeValue = (raw) => {
+	try {
+		return decodeURIComponent(raw.replace(/\+/g, ' ')).trim();
+	} catch {
+		return raw;
+	}
+};
+const isSensitiveQuery = (key, rawValue) =>
+	isSensitiveKey(key) ||
+	SEARCH_KEY.test(key) ||
+	isRegCodeValue(rawValue) ||
+	ID_NUMBER_VALUE.test(decodeValue(rawValue).replace(/[\s.-]/g, ''));
+
 const redactQuery = (query, hideAll) => {
 	if (!query) return '';
 	const parts = query.split('&').map((pair) => {
@@ -142,9 +160,7 @@ const redactQuery = (query, hideAll) => {
 			// giữ nguyên tên trường hỏng mã hóa
 		}
 		if (eq < 0) return pair;
-		return hideAll || isSensitiveKey(key) || isRegCodeValue(pair.slice(eq + 1))
-			? `${rawKey}=${HIDDEN}`
-			: pair;
+		return hideAll || isSensitiveQuery(key, pair.slice(eq + 1)) ? `${rawKey}=${HIDDEN}` : pair;
 	});
 	return `?${parts.join('&')}`;
 };

@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const redis = require('../config/redis');
 const { signToken, verifyToken } = require('./keys');
 const { consumeOnce } = require('./oneTimeToken');
+const { makeRoom, warnFallback } = require('./memoryFallback');
 
 // ─── Lá chắn đăng nhập: thử thách proof-of-work tự thích ứng ─────────────────
 // Mỗi lượt đăng nhập sai tốn server ~200ms CPU (bcrypt). Rate-limit theo IP
@@ -53,19 +54,26 @@ const memGet = (k) => {
 	}
 	return e.count;
 };
+// Đầy trần: bỏ mục hết hạn rồi mục cũ nhất — KHÔNG clear() cả Map (rải đủ
+// khóa là xóa sạch bộ đếm sai của mọi IP/username khác trong lúc Redis chết).
 const memIncr = (k, ttlSec) => {
-	if (memory.size >= MAX_MEMORY_KEYS) memory.clear();
 	const now = Date.now();
 	const e = memory.get(k);
-	if (!e || e.expiresAt <= now) memory.set(k, { count: 1, expiresAt: now + ttlSec * 1000 });
-	else e.count += 1;
+	if (e && e.expiresAt > now) {
+		e.count += 1;
+		return;
+	}
+	memory.delete(k);
+	makeRoom(memory, MAX_MEMORY_KEYS, (v) => v.expiresAt, now);
+	memory.set(k, { count: 1, expiresAt: now + ttlSec * 1000 });
 };
 
 const readCounts = async (keys) => {
 	try {
 		const values = await redis.mget(...keys);
 		return values.map((v) => Number(v) || 0);
-	} catch {
+	} catch (err) {
+		warnFallback('loginShield', err);
 		return keys.map(memGet);
 	}
 };
@@ -75,7 +83,8 @@ const incr = async (k, ttlSec) => {
 		const [[err, n]] = await redis.multi().incr(k).expire(k, ttlSec).exec();
 		if (err) throw err;
 		return n;
-	} catch {
+	} catch (err) {
+		warnFallback('loginShield', err);
 		memIncr(k, ttlSec);
 		return memGet(k);
 	}
@@ -214,4 +223,5 @@ module.exports = {
 	recordSuccess,
 	leadingZeroBits,
 	_memory: memory,
+	MAX_MEMORY_KEYS,
 };

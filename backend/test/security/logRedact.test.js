@@ -66,9 +66,10 @@ test('query string: che tham số nhạy cảm; cổng công khai che hết giá
 		'/api/v1/public/topics/T1/status?contact=[hidden]',
 	);
 	assert.equal(redactUrl('/api/v1/events?ticket=abc.def'), '/api/v1/events?ticket=[hidden]');
+	// H020: từ khóa tìm kiếm (hay là CCCD / tên người) cũng che; tham số lọc thường giữ nguyên
 	assert.equal(
 		redactUrl('/api/v1/topics?search=tim&page=2&status=draft'),
-		'/api/v1/topics?search=tim&page=2&status=draft',
+		'/api/v1/topics?search=[hidden]&page=2&status=draft',
 	);
 	assert.equal(redactUrl(undefined), undefined);
 });

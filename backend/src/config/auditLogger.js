@@ -9,7 +9,11 @@ const pino = require('pino');
 //   LOG_DIR      -> mặc định <server>/logs (neo theo mã nguồn, KHÔNG phụ thuộc
 //                   thư mục chạy). Đặt LOG_DIR để đổi; đường dẫn tương đối tính
 //                   theo cwd. activityLogService.js dùng đúng logic này để đọc lại.
-//   LOG_RETENTION_FILES=90  -> giữ tối đa 90 file (≈ 90 ngày)
+//   LOG_RETENTION_FILES=90  -> giữ tối đa 90 file (≈ 90 ngày khi lưu lượng bình thường)
+//   LOG_MAX_FILE_SIZE=100m   -> 1 file vượt cỡ này thì sang file mới trong ngày (xoay theo cả
+//                               ngày lẫn kích thước). Tổng dung lượng log ≤ số file × cỡ file
+//                               (mặc định ≈ 9 GB) dù bị dội request — trước đây chỉ xoay theo
+//                               ngày nên 1 ngày bị dội có thể ghi hàng chục GB.
 //   LOG_STDOUT=1             -> ghi thẳng stdout thay vì file
 
 const LOG_DIR = process.env.LOG_DIR
@@ -17,6 +21,10 @@ const LOG_DIR = process.env.LOG_DIR
 	: path.join(__dirname, '..', '..', 'logs');
 const LOG_STDOUT = process.env.LOG_STDOUT === '1';
 const RETENTION_FILES = Math.max(1, parseInt(process.env.LOG_RETENTION_FILES, 10) || 90);
+// Định dạng của pino-roll: số + đơn vị k / m / g
+const MAX_FILE_SIZE = /^\d+[kmg]$/i.test(process.env.LOG_MAX_FILE_SIZE || '')
+	? process.env.LOG_MAX_FILE_SIZE.toLowerCase()
+	: '100m';
 
 // Field cố định — giúp lọc/nhận diện dòng log audit giữa các nguồn khác.
 const base = {
@@ -41,6 +49,7 @@ const transport = LOG_STDOUT
 				file: path.join(LOG_DIR, 'audit'),
 				extension: '.log',
 				frequency: 'daily',
+				size: MAX_FILE_SIZE,
 				dateFormat: 'yyyy-MM-dd',
 				mkdir: true,
 				// Giữ tối đa RETENTION_FILES file gần nhất, xóa dần file cũ hơn.

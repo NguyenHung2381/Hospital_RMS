@@ -32,7 +32,11 @@ install(async () => {
 
 const logger = require('../../src/config/logger');
 const logs = [];
-logger.warn = (...a) => logs.push(['warn', a.join(' ')]);
+// Cảnh báo "đang đếm bằng bộ nhớ dự phòng" (Redis không chạy khi test) không tính
+logger.warn = (...a) => {
+	const msg = a.join(' ');
+	if (!msg.includes('bộ nhớ dự phòng')) logs.push(['warn', msg]);
+};
 logger.error = (...a) => logs.push(['error', a.join(' ')]);
 
 const settings = require('../../src/modules/settings/systemSettingService');

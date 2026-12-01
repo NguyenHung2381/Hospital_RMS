@@ -6,6 +6,26 @@ const { redactBody, redactUrl, redactParams } = require('../utils/logRedact');
 const MAX_BODY_LEN = 4000;
 const MAX_UA_LEN = 300;
 const MAX_PATH_LEN = 500;
+// Mọi trường lấy từ request đều có trần — 1 dòng log tối đa ~8 KB dù client gửi
+// referer / X-Forwarded-For / tên file / tham số dài cỡ nào (giới hạn header của
+// nginx là vài chục KB/request, nhân lên thành hàng chục GB log/ngày).
+const MAX_REFERER_LEN = 500;
+const MAX_FWD_LEN = 300;
+const MAX_NAME_LEN = 200;
+const MAX_PARAM_LEN = 200;
+const MAX_USERNAME_LEN = 100;
+
+const cap = (v, max) => {
+	if (v == null) return v;
+	const s = String(v);
+	return s.length > max ? `${s.slice(0, max)}…` : s;
+};
+const capParams = (params) => {
+	const out = {};
+	for (const [k, v] of Object.entries(params).slice(0, 20))
+		out[cap(k, 50)] = typeof v === 'string' ? cap(v, MAX_PARAM_LEN) : v;
+	return out;
+};
 
 // Mặc định: ghi lại MỌI request tới /api/v1 (GET, POST, PUT, PATCH, DELETE...).
 // Muốn thu hẹp lại thì đặt AUDIT_LOG_METHODS, ví dụ:
@@ -32,9 +52,9 @@ const uploadedFiles = (req) => {
 		for (const arr of Object.values(req.files)) if (Array.isArray(arr)) list.push(...arr);
 	if (!list.length) return undefined;
 	return list.slice(0, 20).map((f) => ({
-		name: f.originalname,
+		name: cap(f.originalname, MAX_NAME_LEN),
 		size: f.size,
-		type: f.mimetype,
+		type: cap(f.mimetype, 100),
 	}));
 };
 
@@ -83,16 +103,18 @@ const activityLogger = (req, res, next) => {
 			const aborted = !res.writableFinished;
 			const len = Number(res.getHeader('content-length'));
 			const params =
-				req.params && Object.keys(req.params).length ? redactParams(req.params) : undefined;
+				req.params && Object.keys(req.params).length
+					? capParams(redactParams(req.params))
+					: undefined;
 
 			auditLogger.info(
 				{
 					actor_id: req.user?.id ?? null,
-					actor_username: req.user?.username ?? req.body?.username ?? null,
+					actor_username: cap(req.user?.username ?? req.body?.username ?? null, MAX_USERNAME_LEN),
 					actor_name: req.user?.full_name ?? null,
 					role_id: req.user?.role_id ?? null,
 					method: req.method,
-					path: redactUrl(req.originalUrl).slice(0, MAX_PATH_LEN),
+					path: cap(redactUrl(req.originalUrl.slice(0, MAX_PATH_LEN * 4)), MAX_PATH_LEN),
 					route: routePattern(req),
 					params,
 					status_code: aborted ? 499 : res.statusCode,
@@ -101,13 +123,26 @@ const activityLogger = (req, res, next) => {
 					response_bytes: Number.isFinite(len) ? len : undefined,
 					ip: normalizeIp(req.ip),
 					forwarded_for: req.headers['x-forwarded-for']
-						? String(req.headers['x-forwarded-for'])
-								.split(',')
-								.map((s) => normalizeIp(s))
-								.join(', ')
+						? cap(
+								String(req.headers['x-forwarded-for'])
+									.slice(0, MAX_FWD_LEN * 2)
+									.split(',')
+									.map((s) => normalizeIp(s))
+									.join(', '),
+								MAX_FWD_LEN,
+							)
 						: undefined,
 					user_agent: (req.headers['user-agent'] || '').slice(0, MAX_UA_LEN) || undefined,
-					referer: redactUrl(req.headers['referer']) || undefined,
+					// Cắt TRƯỚC khi che (không xử lý chuỗi khổng lồ) rồi cắt lại sau khi che
+					referer:
+						cap(
+							redactUrl(
+								typeof req.headers['referer'] === 'string'
+									? req.headers['referer'].slice(0, MAX_REFERER_LEN * 2)
+									: undefined,
+							),
+							MAX_REFERER_LEN,
+						) || undefined,
 					body: sanitizeBody(req.body, req.originalUrl),
 					files: uploadedFiles(req),
 					error: errorMessage,
