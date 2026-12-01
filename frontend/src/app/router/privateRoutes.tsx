@@ -153,12 +153,19 @@ const UserNotifications = lazy(
 	() => import('../../features/notifications/pages/UserNotifications'),
 );
 
+// Trang thuộc phân hệ tắt / mục bị ẩn: AdminPageGate không mount trang (không gọi API, không lộ nút).
+const AdminPageGate = lazy(() => import('../../layouts/AdminLayout/PageGate'));
+
+// `moduleOnly`: trang tự chọn mục menu (AdminLayout activeKey) — xem AdminPageGate.
 const admin = (
 	title: string,
 	element: React.ReactNode,
+	{ moduleOnly = false }: { moduleOnly?: boolean } = {},
 ): RouteObject['element'] => (
 	<RequireAdmin>
-		<LazyRoute title={title}>{element}</LazyRoute>
+		<LazyRoute title={title}>
+			<AdminPageGate moduleOnly={moduleOnly}>{element}</AdminPageGate>
+		</LazyRoute>
 	</RequireAdmin>
 );
 
@@ -513,7 +520,7 @@ export const adminRoutes: RouteObject[] = [
 	},
 	{
 		path: '/admin/courses/:id',
-		element: admin('Chi tiết khóa học', <CourseDetail />),
+		element: admin('Chi tiết khóa học', <CourseDetail />, { moduleOnly: true }),
 	},
 	{
 		path: '/admin/doi-soat-ngan-hang',
@@ -524,7 +531,9 @@ export const adminRoutes: RouteObject[] = [
 		path,
 		element: (
 			<RequirePermission perm='exams:manage'>
-				{admin(path.endsWith('/new') ? 'Tạo đề thi' : 'Sửa đề thi', <ExamBuilder />)}
+				{admin(path.endsWith('/new') ? 'Tạo đề thi' : 'Sửa đề thi', <ExamBuilder />, {
+					moduleOnly: true,
+				})}
 			</RequirePermission>
 		),
 	})),

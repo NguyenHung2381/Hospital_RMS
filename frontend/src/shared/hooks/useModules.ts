@@ -21,15 +21,25 @@ export const resetModules = () => {
 	cache = null;
 };
 
-/** Module nghiệp vụ nào đang bật (Cấu hình hệ thống). Mặc định bật hết tới khi tải xong. */
-export function useModules(): Modules {
-	const [modules, setModules] = useState<Modules>(cache ?? ALL_ON);
+/**
+ * Như useModules, kèm cờ đã tải xong (cache có sẵn hoặc request đã về, kể cả lỗi mạng)
+ * — cho nơi cần chờ cấu hình thật trước khi quyết định, vd chặn trang của module tắt.
+ */
+export function useModulesState(): [Modules, boolean] {
+	const [state, setState] = useState<[Modules, boolean]>(() =>
+		cache ? [cache, true] : [ALL_ON, false],
+	);
 	useEffect(() => {
 		let alive = true;
-		fetchModules().then((m) => alive && setModules(m));
+		fetchModules().then((m) => alive && setState([m, true]));
 		return () => {
 			alive = false;
 		};
 	}, []);
-	return modules;
+	return state;
+}
+
+/** Module nghiệp vụ nào đang bật (Cấu hình hệ thống). Mặc định bật hết tới khi tải xong. */
+export function useModules(): Modules {
+	return useModulesState()[0];
 }

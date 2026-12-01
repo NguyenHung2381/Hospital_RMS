@@ -19,16 +19,13 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { apiClient } from '@/shared/api/axios';
 import Logo from '../../assets/logo.png';
 import { logout, type LoginUser } from '../../features/auth/api/authApi';
-import { DASHBOARD_TABS } from '../../features/dashboard/constants/dashboardTabs';
 import { getMyTasks } from '../../features/my-tasks/api/myTasksApi';
 import { NotificationPanel } from '../../features/notifications/components/NotificationPanel';
 import { useNotifications } from '../../features/notifications/hooks/useNotifications';
 import { toNotif } from '../../features/notifications/utils/notifUtils';
 import { getTopics } from '../../features/topics/api/topicApi';
 import TwoFactorReminder from '../../shared/components/TwoFactorReminder';
-import { useHiddenMenus } from '../../shared/hooks/useMenuConfig';
 import { useMediaQuery } from '../../shared/hooks/useMediaQuery';
-import { useModules, type ModuleKey } from '../../shared/hooks/useModules';
 import { usePermission } from '../../shared/hooks/usePermission';
 import { maxWidth } from '../../shared/utils/breakpoints';
 import { getInitials } from '../../shared/utils/helper';
@@ -40,17 +37,13 @@ import { useMobileDrawer } from '../hooks/useMobileDrawer';
 import { useRealtimeUpdate } from '../hooks/useRealtime';
 import styles from './AdminLayout.module.css';
 import {
-	ADMIN_MENU,
 	KEY_TO_PATH,
 	NAV_GROUPS,
-	PATH_TO_KEY,
-	SECTION_TABS,
-	type SectionTab,
 	moduleOf,
 	sectionTabsOf,
-	switchTabOf,
 	tabsAreSwitches,
 } from './nav';
+import { useAdminPageGate } from './usePageGate';
 
 // ─── STORAGE KEY ──────────────────────────
 const SIDEBAR_KEY = 'rms_sidebar_collapsed';
@@ -77,7 +70,7 @@ export default function AdminLayout({
 	pageTitle,
 	pageSubtitle,
 	breadcrumbs,
-	headerActions,
+	headerActions: pageActions,
 	activeKey,
 }: AdminLayoutProps) {
 	const storedUser = getStoredUser<LoginUser>();
@@ -89,14 +82,10 @@ export default function AdminLayout({
 	// Lọc menu theo quyền của vai trò, module bật và mục quản trị tắt ở tab
 	// "Menu hiển thị" (giữ nhóm nếu còn ít nhất 1 mục).
 	const { has } = usePermission();
-	const modules = useModules();
-	const hiddenMenus = useHiddenMenus('admin', ADMIN_MENU);
-	// Mục gộp nhiều tab: hiện khi còn ít nhất 1 tab có quyền và không bị tắt.
-	// Tab mang key (trang trước đây là mục menu riêng) tắt riêng từng tab.
-	const tabVisible = (t: SectionTab) =>
-		has(t.perm) && !(t.key && hiddenMenus.has(t.key));
-	const allowedTabs = (key: string) =>
-		SECTION_TABS[key]?.filter(tabVisible) ?? null;
+	const { modules, hiddenMenus, tabVisible, allowedTabs, moduleOff, activePage, pageOff } =
+		useAdminPageGate(activeKey);
+	// Trang đã tắt thì nút thao tác của trang (Thêm, Xuất Excel…) cũng ẩn theo.
+	const headerActions = pageOff ? undefined : pageActions;
 	const navGroups = NAV_GROUPS.map((g) => ({
 		...g,
 		items: g.items.filter(
@@ -107,43 +96,6 @@ export default function AdminLayout({
 				(tabsAreSwitches(it.key) || !hiddenMenus.has(it.key)),
 		),
 	})).filter((g) => g.items.length > 0);
-	// Phân hệ đã tắt mà trang đang đứng thuộc về (để báo đúng lý do), undefined = không.
-	const moduleOff = (
-		[
-			...NAV_GROUPS.flatMap((g) => {
-				const mod = (key: string) => moduleOf(g.section, key);
-				return g.items
-					.filter((it) => modules[mod(it.key)] === false)
-					.flatMap((it) =>
-						[KEY_TO_PATH[it.key], ...(SECTION_TABS[it.key] ?? []).map((t) => t.to)].map(
-							(p) => [p, mod(it.key)] as const,
-						),
-					);
-			}),
-			...DASHBOARD_TABS.filter(
-				(t) => t.module && modules[t.module] === false,
-			).map((t) => [t.to, t.module] as const),
-		] as (readonly [string | undefined, ModuleKey | undefined])[]
-	).find(
-		([p]) =>
-			p && (location.pathname === p || location.pathname.startsWith(`${p}/`)),
-	)?.[1];
-
-	// Tự detect activePage từ URL hiện tại
-	// Trang chi tiết (/admin/courses/:id, /admin/seminars/:id…) → mục của trang cha
-	const activePage =
-		activeKey ??
-		PATH_TO_KEY[location.pathname] ??
-		PATH_TO_KEY[location.pathname.replace(/\/[^/]+$/, '')] ??
-		'dashboard';
-	// Vào thẳng URL của mục đã tắt (kể cả trang con) cũng chặn như module tắt.
-	// Mục có tab mang key: chặn theo tab đang đứng.
-	const currentTab = switchTabOf(activePage, location.pathname);
-	const pageOff =
-		!!moduleOff ||
-		(tabsAreSwitches(activePage)
-			? !!currentTab?.key && hiddenMenus.has(currentTab.key)
-			: hiddenMenus.has(activePage));
 
 	// ── Ngày hôm nay (topbar) ──
 	const todayLabel = new Date().toLocaleDateString('vi-VN', {

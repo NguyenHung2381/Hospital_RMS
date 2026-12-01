@@ -35,16 +35,23 @@ export const resetMenuConfig = () => {
 	cache = null;
 };
 
-/** Key các mục menu quản trị đã tắt ở cổng `layout`, bỏ qua mục bị khóa. */
-export function useHiddenMenus(layout: MenuLayout, catalog: MenuCatalog): Set<string> {
-	const [menus, setMenus] = useState<HiddenMenus>(cache ?? NONE);
+/** Như useHiddenMenus, kèm cờ đã tải xong (cache có sẵn hoặc request đã về, kể cả lỗi mạng). */
+export function useHiddenMenusState(layout: MenuLayout, catalog: MenuCatalog): [Set<string>, boolean] {
+	const [[menus, ready], setState] = useState<[HiddenMenus, boolean]>(() =>
+		cache ? [cache, true] : [NONE, false],
+	);
 	useEffect(() => {
 		let alive = true;
-		fetchMenus().then((m) => alive && setMenus(m));
+		fetchMenus().then((m) => alive && setState([m, true]));
 		return () => {
 			alive = false;
 		};
 	}, []);
 	const locked = new Set(catalog.flatMap((g) => g.items.filter((i) => i.locked).map((i) => i.key)));
-	return new Set(menus[layout].filter((k) => !locked.has(k)));
+	return [new Set(menus[layout].filter((k) => !locked.has(k))), ready];
+}
+
+/** Key các mục menu quản trị đã tắt ở cổng `layout`, bỏ qua mục bị khóa. */
+export function useHiddenMenus(layout: MenuLayout, catalog: MenuCatalog): Set<string> {
+	return useHiddenMenusState(layout, catalog)[0];
 }
