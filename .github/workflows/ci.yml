@@ -165,6 +165,11 @@ jobs:
     permissions:
       contents: read
       packages: write
+    # Bắt buộc: thiếu dòng này thì job ký (environment image-signing) đọc COSIGN_PRIVATE_KEY
+    # rỗng dù secret đã đặt ở environment — GitHub chỉ đưa environment secret vào reusable
+    # workflow khi caller inherit (actions/runner#4453). build-image.yml cùng repo, cùng
+    # mức tin cậy; khoá ký vẫn chỉ đọc được từ nhánh main nhờ branch policy của environment.
+    secrets: inherit # zizmor: ignore[secrets-inherit] — xem chú thích ngay trên
 
   # Staging tuỳ chọn: bật bằng biến repo ENABLE_STAGING=true khi đã có runner rms-staging
   deploy-staging:
