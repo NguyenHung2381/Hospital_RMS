@@ -137,7 +137,7 @@ services:
   loki:
     profiles: ["logs"]
     mem_limit: 256m
-    image: grafana/loki:3.5.1
+    image: grafana/loki:3.7.10
     command: ["-config.file=/etc/loki/config.yaml"]
     ports:
       - "3100:3100"
@@ -149,7 +149,7 @@ services:
   promtail:
     profiles: ["logs"]
     mem_limit: 96m
-    image: grafana/promtail:3.5.1
+    image: grafana/promtail:3.6.8
     command: ["-config.file=/etc/promtail/config.yaml"]
     volumes:
       - ./infra/promtail-config.yaml:/etc/promtail/config.yaml:ro
