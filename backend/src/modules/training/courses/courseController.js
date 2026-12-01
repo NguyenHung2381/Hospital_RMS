@@ -175,7 +175,7 @@ const bulkDecideEnrollments = asyncHandler(async (req, res) => {
 	// Danh sách mã do client gửi — mọi đăng ký phải thuộc khóa học trong phạm
 	// vi người duyệt (router.param không áp cho body)
 	for (const id of Array.isArray(req.body.ids) ? req.body.ids : []) {
-		await coursePolicy.assertCourseChildInScope('enrollmentId', id, req.user);
+		await coursePolicy.assertCourseChildInScope('enrollmentId', id, req.user, 'approve');
 	}
 	const results = await courseEnrollmentService.bulkDecideEnrollments(
 		req.body.ids,
@@ -462,7 +462,12 @@ const listCertificates = asyncHandler(async (req, res) => {
 
 const issueCertificate = asyncHandler(async (req, res) => {
 	// router.param không áp cho mã trong body — kiểm phạm vi khóa của đăng ký ('assigned')
-	await coursePolicy.assertCourseChildInScope('enrollmentId', req.body.enrollment_id, req.user);
+	await coursePolicy.assertCourseChildInScope(
+		'enrollmentId',
+		req.body.enrollment_id,
+		req.user,
+		'approve',
+	);
 	return created(
 		res,
 		await certificateService.issueCertificate(

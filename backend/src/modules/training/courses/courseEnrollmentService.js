@@ -320,7 +320,9 @@ const registerStaff = async (
 
 // Duyệt/từ chối đăng ký. Khóa ĐTLT / CTCV: lớp (chương trình) đầy ⇒ nội viện vào
 // danh sách chờ đợt sau, ngoại viện bị chặn 409 (programClassService.statusOnApprove).
-const decideEnrollment = async (enrollmentId, decision, actorId, note) => {
+// notify = false: không gửi email báo học viên — nhập sổ thực hành GPHN ghi lại hồ sơ đã có
+// trên giấy, không phải lượt duyệt đăng ký mới (trước đây nhập sổ tạo thẳng 'approved', không mail).
+const decideEnrollment = async (enrollmentId, decision, actorId, note, { notify = true } = {}) => {
 	const pool = await getPool();
 	const current = await pool
 		.request()
@@ -411,7 +413,7 @@ const decideEnrollment = async (enrollmentId, decision, actorId, note) => {
 		.input('trainee_id', sql.VarChar(20), row.trainee_id)
 		.query('SELECT full_name, email FROM trainees WHERE id = @trainee_id');
 	const traineeEmail = trainee.recordset[0]?.email;
-	if (traineeEmail) {
+	if (traineeEmail && notify) {
 		const title =
 			finalStatus === 'approved'
 				? 'Đăng ký khóa học đã được duyệt'

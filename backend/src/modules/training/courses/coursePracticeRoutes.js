@@ -5,6 +5,7 @@
 const { body } = require('express-validator');
 const ctrl = require('./courseController');
 const { authorizePermission } = require('../../../middlewares/auth');
+const { courseScoped } = require('./coursePolicy');
 const { validate } = require('../../../middlewares/errorHandler');
 
 /** @param {import('express').Router} router */
@@ -18,6 +19,7 @@ module.exports = (router) => {
 	router.post(
 		'/enrollments/:enrollmentId/rotations/auto',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		[
 			body('start_date')
 				.optional({ nullable: true, checkFalsy: true })
@@ -31,6 +33,7 @@ module.exports = (router) => {
 	router.post(
 		'/enrollments/:enrollmentId/rotations/schedule',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		[body('start_date').isISO8601().withMessage('Cần ngày bắt đầu')],
 		validate,
 		ctrl.scheduleRotations,
@@ -38,6 +41,7 @@ module.exports = (router) => {
 	router.post(
 		'/enrollments/:enrollmentId/rotations/segment',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		[body('lesson_id').notEmpty().withMessage('Thiếu lesson_id')],
 		validate,
 		ctrl.addRotationSegment,
@@ -45,6 +49,7 @@ module.exports = (router) => {
 	router.put(
 		'/rotations/:rotationId',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		[
 			body(['start_date', 'end_date'])
 				.optional({ nullable: true, checkFalsy: true })
@@ -58,16 +63,19 @@ module.exports = (router) => {
 	router.post(
 		'/rotations/:rotationId/refresh-mentor',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		ctrl.refreshRotationMentor,
 	);
 	router.post(
 		'/rotations/:rotationId/retake',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		ctrl.retakeRotation,
 	);
 	router.post(
 		'/rotations/:rotationId/move',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		[body('direction').isIn(['up', 'down']).withMessage('Hướng không hợp lệ')],
 		validate,
 		ctrl.moveRotation,
@@ -83,6 +91,7 @@ module.exports = (router) => {
 	router.post(
 		'/enrollments/:enrollmentId/documents',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		[
 			body('type')
 				.isIn(['don-de-nghi', 'hop-dong', 'phieu-nhan-xet'])
@@ -95,6 +104,7 @@ module.exports = (router) => {
 	router.delete(
 		'/rotations/:rotationId',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		ctrl.removeRotation,
 	);
 };

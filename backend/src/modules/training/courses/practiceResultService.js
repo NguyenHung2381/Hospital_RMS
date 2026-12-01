@@ -170,7 +170,7 @@ const saveBulk = async (actor, rows) => {
 	for (const row of rows) {
 		try {
 			assertResult(row.result);
-			await assertCourseChildInScope('rotationId', row.id, actor);
+			await assertCourseChildInScope('rotationId', row.id, actor, 'update');
 			await rotationService.update(
 				row.id,
 				{

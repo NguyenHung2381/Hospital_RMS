@@ -110,6 +110,8 @@ const matchProgram = (raw, programs) => {
 	);
 };
 
+const HIDDEN_WARNING = 'Học viên này đang bị ẩn khỏi danh sách.';
+
 /**
  * Xem trước từng dòng: { row, full_name, dob, program_id, program_label, status, match,
  * trainee_id, user_id, note, warnings }. status: 'enroll' (học viên có sẵn) | 'new' (tạo hồ
@@ -217,7 +219,7 @@ const buildPreview = (rows, lookups, { programId = null, approve = false } = {})
 		}
 		if (trainee) {
 			out.trainee_id = trainee.id;
-			if (trainee.hidden_at) warnings.push('Học viên này đang bị ẩn khỏi danh sách.');
+			if (trainee.hidden_at) warnings.push(HIDDEN_WARNING);
 		}
 
 		// ─ Trùng trong file / đã ghi danh
@@ -254,6 +256,24 @@ const buildPreview = (rows, lookups, { programId = null, approve = false } = {})
 // Bản ghi trả cho giao diện — không kèm CCCD / dữ liệu gốc của dòng
 const publicRow = ({ source: _source, ...r }) => r;
 
+// Người nhập KHÔNG có trainees:read_sensitive: dòng khớp hồ sơ có sẵn QUA CCCD không được lộ
+// kết quả khớp (mã học viên, "khớp CCCD", hồ sơ đang ẩn, đã ghi danh / chờ duyệt) — nếu không,
+// xem trước thành công cụ dò CCCD có tồn tại / thuộc ai, trái chính sách che CCCD và chặn tìm
+// theo CCCD ở danh sách học viên (traineeListService). Xem trước trình bày dòng đó như dòng
+// không khớp (tạo hồ sơ mới); lúc ghi thật vẫn ghi danh đúng hồ sơ có sẵn.
+const maskCccdMatch = (i, { preview }) => {
+	if (i.match !== 'cccd') return i;
+	const out = {
+		...i,
+		match: null,
+		trainee_id: null,
+		enrollment_id: preview ? null : i.enrollment_id,
+		warnings: i.warnings.filter((w) => w !== HIDDEN_WARNING),
+	};
+	if (preview && out.status !== 'skipped') Object.assign(out, { status: 'new', note: null });
+	return out;
+};
+
 const summarize = (items) => ({
 	total: items.length,
 	enroll: items.filter((i) => i.status === 'enroll' || i.status === 'new').length,
@@ -272,12 +292,13 @@ const warningsOf = (items) =>
 
 /**
  * @param {string} courseId
- * @param {{ buffer: Buffer, dry_run: boolean, program_id?: string|null, approve?: boolean }} opts
+ * @param {{ buffer: Buffer, dry_run: boolean, program_id?: string|null, approve?: boolean, sensitive?: boolean }} opts
  *   approve: người nhập có quyền duyệt ⇒ ghi danh xong duyệt luôn (như "Thêm học viên")
+ *   sensitive: người nhập có trainees:read_sensitive ⇒ thấy kết quả khớp CCCD (maskCccdMatch)
  */
 const importExcel = async (
 	courseId,
-	{ buffer, dry_run, program_id = null, approve = false },
+	{ buffer, dry_run, program_id = null, approve = false, sensitive = false },
 	actorId,
 ) => {
 	const { rows } = await parseWorkbook(buffer);
@@ -295,9 +316,12 @@ const importExcel = async (
 	const mappedByRow = new Map(mapped.map((m) => [m.row, m]));
 	for (const i of newItems) i.warnings.push(...(mappedByRow.get(i.row)?.warnings ?? []));
 
-	const summary = summarize(items);
-	if (dry_run)
-		return { dry_run: true, summary, rows: items.map(publicRow), warnings: warningsOf(items) };
+	const shown = (preview) => (sensitive ? items : items.map((i) => maskCccdMatch(i, { preview })));
+	const summary = summarize(shown(true));
+	if (dry_run) {
+		const view = shown(true);
+		return { dry_run: true, summary, rows: view.map(publicRow), warnings: warningsOf(view) };
+	}
 
 	const enrollmentService = require('./courseEnrollmentService');
 	const traineeImportSvc = traineeImport();
@@ -377,12 +401,12 @@ const importExcel = async (
 		summary,
 		...result,
 		failed: items.filter((i) => i.status === 'failed').length,
-		rows: items.map(publicRow),
+		rows: shown(false).map(publicRow),
 		warnings: [
 			...items
 				.filter((i) => i.status === 'failed')
 				.map((i) => `Dòng ${i.row} (${i.full_name}): ${i.note}`),
-			...warningsOf(items),
+			...warningsOf(shown(false)),
 		],
 	};
 };

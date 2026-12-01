@@ -5,6 +5,7 @@
 const ctrl = require('./sessionImportController');
 const uploadExcel = require('../../../middlewares/uploadExcel');
 const { authorizePermission } = require('../../../middlewares/auth');
+const { courseScoped } = require('./coursePolicy');
 
 /** @param {import('express').Router} router */
 module.exports = (router) => {
@@ -16,6 +17,7 @@ module.exports = (router) => {
 	router.post(
 		'/:id/sessions/lecturers/import',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		uploadExcel.single('file'),
 		ctrl.importSessionLecturers,
 	);
@@ -28,6 +30,7 @@ module.exports = (router) => {
 	router.post(
 		'/:id/enrollments/import-excel',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		uploadExcel.single('file'),
 		ctrl.importEnrollments,
 	);
