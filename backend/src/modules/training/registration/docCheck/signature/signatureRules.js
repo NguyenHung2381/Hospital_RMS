@@ -147,6 +147,8 @@ const SIG_WARNING_MESSAGES = Object.freeze({
 		'File có thêm nội dung sau khi ký số — phần thêm vào không được chữ ký bảo đảm.',
 	digital_untrusted:
 		'Chữ ký số còn nguyên vẹn nhưng không xác minh được đơn vị cấp chứng thư (không thuộc danh sách CA tin cậy).',
+	updated_after_signing_ltv:
+		'File có bản cập nhật sau khi ký (chỉ thêm dữ liệu kiểm chứng dài hạn) — nên mở bản đã ký để đối chiếu.',
 	chain_incomplete:
 		'File thiếu chứng thư CA trung gian nên chưa nối được tới CA gốc — có thể cần bổ sung CA trung gian vào bộ tin cậy của hệ thống.',
 	signer_org_mismatch:
@@ -306,6 +308,12 @@ const evaluateDetails = (d, config = null) => {
 			(dig?.chain === 'incomplete' || dig?.warnings?.includes('chain_incomplete'))
 		)
 			warn('chain_incomplete');
+	}
+	// Chữ ký hợp lệ nhưng file có bản cập nhật /DSS sau khi ký: báo người duyệt (giao diện chỉ hiện
+	// cảnh báo ở mức warn) để mở bản đã ký đối chiếu
+	if (dv === 'valid' && dig?.warnings?.includes('updated_after_signing_ltv')) {
+		warn('updated_after_signing_ltv');
+		digitalVerdict = worst(digitalVerdict, 'warn');
 	}
 	if (opt.org_match && dig?.org_match === false && dv !== 'none') {
 		warn('signer_org_mismatch');
