@@ -70,6 +70,8 @@ const takePending = async (deviceId) => {
 /**
  * Máy báo kết quả. Return = 0 là thành công (âm là lỗi). Trả các lệnh vừa xong để bên gọi
  * cập nhật trạng thái đồng bộ (attendance_device_users).
+ * Chỉ nhận lệnh đã giao ('sent' — takePending): lệnh còn 'pending' chưa tới máy nào, kết quả
+ * báo cho nó là giả (rà bảo mật C05).
  * @param {number} deviceId
  * @param {{ id: number, returnCode: number }[]} results
  */
@@ -88,7 +90,7 @@ const complete = async (deviceId, results) => {
       SET status = CASE WHEN j.rc >= 0 THEN 'done' ELSE 'failed' END,
           return_code = j.rc, done_at = (now() AT TIME ZONE 'UTC')
       FROM jsonb_to_recordset(CAST(@rows AS jsonb)) AS j(id bigint, rc integer)
-      WHERE c.id = j.id AND c.device_id = @device_id AND c.status IN ('sent', 'pending')
+      WHERE c.id = j.id AND c.device_id = @device_id AND c.status = 'sent'
       RETURNING c.id, c.kind, c.trainee_id, c.command, c.status`);
 	broadcast('update', { entity: 'attendance_device' });
 	return r.recordset;

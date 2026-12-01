@@ -15,6 +15,7 @@
  *          học viên): nếu đó là máy giả, máy thật gọi lại trong lúc giữ ⇒ lớp 2 khoá trước.
  * Biến đọc lúc chạy (như ICLOCK_DEBUG_RAW) — xem backend/.env.example, infra/may-cham-cong.md.
  */
+const net = require('net');
 const logger = require('../../config/logger');
 const securityEvents = require('../audit/securityEventService');
 const oneTimeToken = require('../../utils/oneTimeToken');
@@ -23,6 +24,10 @@ const { ipAllowed, parseCidr, splitList } = require('../../utils/attendancePolic
 
 const DEFAULT_ALLOWED = '192.168.0.0/16';
 const BLOCK_LOG_SEC = 600; // mỗi IP bị chặn ghi security_events tối đa 1 lần / 10 phút
+// Trần chung cho MỌI IP (rà bảo mật NV03): ipGate chạy trước bộ giới hạn tốc độ, nên kẻ đổi IP
+// liên tục (cả dải IPv6) sẽ ghi 1 dòng security_events + 1 lần đếm cảnh báo cho mỗi IP mới.
+// Quá trần trong cửa sổ BLOCK_LOG_SEC ⇒ chỉ còn trả 403, không ghi DB (1 dòng log máy chủ).
+const BLOCK_LOG_MAX = () => minutes('ICLOCK_BLOCK_LOG_MAX', 30);
 
 const minutes = (name, fallback) => {
 	const n = Number(process.env[name]);
@@ -48,9 +53,51 @@ const policy = () => {
 	return cache;
 };
 
+/**
+ * Khóa chống ghi trùng: IPv6 gộp theo prefix /56 (một khách hàng / một mạng thường được cấp
+ * nguyên /56 hoặc /64 — đổi địa chỉ trong dải không tạo sự kiện mới); IPv4 giữ nguyên địa chỉ.
+ * @param {string|null} ip
+ */
+const blockKey = (ip) => {
+	if (!ip) return 'unknown';
+	const addr = String(ip).split('%')[0].toLowerCase();
+	if (net.isIP(addr) !== 6) return addr;
+	let text = addr;
+	const v4 = text.match(/(d{1,3}).(d{1,3}).(d{1,3}).(d{1,3})$/);
+	if (v4) {
+		const [a, b, c, d] = v4.slice(1).map(Number);
+		text =
+			text.slice(0, v4.index) + `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+	}
+	const [head, tail] = text.split('::');
+	const h = head ? head.split(':') : [];
+	const t = tail === undefined ? [] : tail ? tail.split(':') : [];
+	const groups = tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t];
+	const g = groups.map((x) => parseInt(x || '0', 16));
+	return `${g[0].toString(16)}:${g[1].toString(16)}:${g[2].toString(16)}:${(g[3] & 0xff00).toString(16)}::/56`;
+};
+
+// Đếm số sự kiện đã ghi trong cửa sổ hiện tại (theo tiến trình — đủ để chặn trên số dòng DB)
+let blockWindow = { start: 0, logged: 0, capped: false };
+const underGlobalCap = () => {
+	const now = Date.now();
+	if (now - blockWindow.start >= BLOCK_LOG_SEC * 1000)
+		blockWindow = { start: now, logged: 0, capped: false };
+	if (blockWindow.logged < BLOCK_LOG_MAX()) return true;
+	if (!blockWindow.capped) {
+		blockWindow.capped = true;
+		logger.warn(
+			`[iclock] Đã ghi ${blockWindow.logged} lần chặn IP trong ${BLOCK_LOG_SEC / 60} phút — tạm ngừng ghi security_events (vẫn chặn)`,
+		);
+	}
+	return false;
+};
+
 const logBlocked = async (ip, sn, reason) => {
-	if (!(await oneTimeToken.consumeOnce('iclock-ip-blocked', ip || 'unknown', BLOCK_LOG_SEC)))
-		return;
+	if (!underGlobalCap()) return;
+	if (!(await oneTimeToken.consumeOnce('iclock-ip-blocked', blockKey(ip), BLOCK_LOG_SEC))) return;
+	if (!underGlobalCap()) return; // các request song song cùng qua lượt kiểm đầu
+	blockWindow.logged += 1;
 	const proxy = reason === 'proxy';
 	const msg = proxy
 		? `Request /iclock mang IP của proxy (${ip}) — backend chưa nhận được IP thật của máy chấm công. Khai IP proxy vào TRUSTED_PROXIES (nginx)`
@@ -89,4 +136,4 @@ const ipChange = (device, ip) => {
 	return { changed: true, conflict: !!device.ip_change_recent && addr === device.prev_ip };
 };
 
-module.exports = { ipGate, ipChange, flipMinutes, holdMinutes };
+module.exports = { ipGate, ipChange, flipMinutes, holdMinutes, blockKey, logBlocked };

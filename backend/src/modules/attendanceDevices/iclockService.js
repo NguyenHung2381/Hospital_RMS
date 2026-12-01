@@ -245,6 +245,12 @@ const getRequest = async (sn, query, ip) => {
 const deviceCmd = async (sn, body, ip) => {
 	const device = await resolveDevice(sn, { ip });
 	logRaw(sn, 'devicecmd', body);
+	// Cùng chốt với receive/getRequest (rà bảo mật C05): máy tạm khoá / chưa duyệt không được
+	// báo kết quả; máy vừa đổi IP (lớp 3) chưa được giao lệnh nào nên kết quả báo về lúc này
+	// không thuộc lần giao nào — bỏ qua. Lệnh 'sent' trước khi đổi IP sẽ được requeueStale
+	// gửi lại, máy giả không "tiêu" được hàng đợi của máy thật.
+	requireActive(device);
+	if (device.ip_hold) return 'OK';
 	const results = protocol.parseDeviceCmdResult(body);
 	const done = await commands.complete(device.id, results);
 	const failed = done.filter((c) => c.status === 'failed');

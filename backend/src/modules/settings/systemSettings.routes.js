@@ -11,6 +11,7 @@ const { holidayCalendar } = require('../../utils/classDates');
 const holidaySync = require('./holidaySync');
 const { success, notFound, error } = require('../../utils/response');
 const { asyncHandler } = require('../../utils/asyncHandler');
+const logger = require('../../config/logger');
 
 // Chỉ 1 quyền 'manage' cho toàn bộ resource — đây là bảng key-value cấu hình
 // nhạy cảm (chứa SMTP_PASS), không cần tách read/create/update/delete như danh
@@ -86,13 +87,29 @@ router.post(
 	}),
 );
 
-// Gửi thử bằng cấu hình SMTP hiện tại (đã lưu) — báo lỗi thật thay vì nuốt như send().
-router.post('/test-mail', [body('to').isEmail()], validate, async (req, res, next) => {
+// Nút kiểm tra kết nối chỉ báo LOẠI lỗi chung (rà bảo mật C11): không trả nguyên văn lỗi của
+// nodemailer / socket — trong đó có dòng chào của dịch vụ ở xa ("Invalid greeting. response=…")
+// hoặc "ECONNREFUSED host:port", biến nút thành công cụ dò cổng + đọc banner dịch vụ nội bộ.
+// Chi tiết ghi log phía máy chủ.
+const mailTestFailure = (err) => {
+	if (err?.code === 'EAUTH')
+		return 'Máy chủ SMTP từ chối đăng nhập — kiểm tra tài khoản / mật khẩu SMTP';
+	if (err?.code === 'EENVELOPE') return 'Máy chủ SMTP từ chối địa chỉ người gửi hoặc người nhận';
+	// Không kết nối được, cổng không phải SMTP, lỗi TLS, quá thời gian… gộp chung một loại để
+	// không phân biệt được cổng đóng / cổng mở của dịch vụ khác
+	return 'Không gửi được qua máy chủ SMTP đã cấu hình (không kết nối được hoặc máy chủ không phản hồi đúng giao thức SMTP)';
+};
+
+// Gửi thử bằng cấu hình SMTP hiện tại (đã lưu) — báo lỗi thay vì nuốt như send().
+router.post('/test-mail', [body('to').isEmail()], validate, async (req, res) => {
 	try {
 		await mailService.sendTest(req.body.to);
 		return success(res, null, `Đã gửi email thử tới ${req.body.to}`);
 	} catch (err) {
-		return error(res, `Gửi thử thất bại: ${err.message}`, 400);
+		logger.warn(
+			`[settings] Gửi email thử thất bại (${err?.code || 'lỗi'}): ${String(err?.message).slice(0, 500)}`,
+		);
+		return error(res, `Gửi thử thất bại: ${mailTestFailure(err)}. Chi tiết xem log máy chủ.`, 400);
 	}
 });
 
@@ -106,7 +123,10 @@ router.post('/test-clamav', async (req, res) => {
 			`ClamAV ${r.host}:${r.port} hoạt động bình thường${r.version ? ` — ${r.version}` : ''}`,
 		);
 	} catch (err) {
-		return error(res, `Kiểm tra thất bại: ${err.message}`, 400);
+		// clamav.testConnection tự ghi log chi tiết; chỉ thông báo đánh dấu `public` mới trả ra
+		if (!err?.public) logger.warn(`[settings] Kiểm tra ClamAV lỗi: ${err?.message}`);
+		const msg = err?.public ? err.message : 'Không kiểm tra được máy chủ ClamAV';
+		return error(res, `Kiểm tra thất bại: ${msg}`, 400);
 	}
 });
 
@@ -119,6 +139,15 @@ router.get(
 		return success(res, item);
 	}),
 );
+
+// Khóa máy chủ thư + công tắc email tổng: chỉ superuser được đổi (chính sách NV05 —
+// systemSettingService.SUPERUSER_KEYS). Trả danh sách khóa bị chặn (rỗng = cho ghi).
+const SUPERUSER_ONLY_MSG =
+	'Chỉ quản trị cấp cao nhất (superuser) được đổi máy chủ SMTP và công tắc email';
+const blockedForNonSuperuser = async (req, values) =>
+	req.user?.permissions?.has('system:manage')
+		? []
+		: systemSettingService.superuserKeysChanged(values);
 
 // Lưu nhiều cấu hình một lần: { values: { KEY: "giá trị" | null } }. Kiểm cả lô trước, có
 // ô sai thì không lưu gì và trả errors theo từng khóa để trang cấu hình tô đỏ đúng ô.
@@ -134,6 +163,14 @@ router.put(
 		const { values, errors } = settingRules.checkMany(input);
 		const bad = Object.keys(errors).length;
 		if (bad) return error(res, `${bad} giá trị chưa hợp lệ — chưa lưu gì`, 400, errors);
+		const blocked = await blockedForNonSuperuser(req, values);
+		if (blocked.length)
+			return error(
+				res,
+				`${SUPERUSER_ONLY_MSG} — chưa lưu gì`,
+				403,
+				Object.fromEntries(blocked.map((k) => [k, SUPERUSER_ONLY_MSG])),
+			);
 		const saved = await systemSettingService.updateMany(values, req.user.id);
 		return success(res, { saved }, `Đã lưu ${saved} thay đổi`);
 	}),
@@ -148,6 +185,8 @@ router.put(
 		const value = settingRules.normalize(req.params.key, req.body.value);
 		const invalid = settingRules.validate(req.params.key, value);
 		if (invalid) return error(res, invalid, 400);
+		if ((await blockedForNonSuperuser(req, { [req.params.key]: value })).length)
+			return error(res, SUPERUSER_ONLY_MSG, 403);
 		const item = await systemSettingService.update(req.params.key, value, req.user.id);
 		return success(res, item, 'Đã cập nhật cấu hình');
 	}),
