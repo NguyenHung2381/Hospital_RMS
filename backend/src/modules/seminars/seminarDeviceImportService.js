@@ -202,12 +202,39 @@ const publicRow = ({ ids: _ids, first_serial: _serial, user, ...r }) => ({
 	user: user && { ...user, date_of_birth: undefined },
 });
 
+/**
+ * Giới hạn khoảng lấy lượt chấm của hội nghị có ngày (H032): từ 00:00 ngày đầu (hoặc giờ bắt đầu
+ * − DEVICE_CHECKIN_EARLY_MIN nếu sớm hơn) tới hết ngày cuối. Khoảng ngoài các ngày đó không
+ * phải lượt chấm dự hội nghị — trước đây import-device (quyền seminars:import) nhận khoảng tuỳ ý
+ * ≤ 31 ngày và ghi điểm danh 'device'. null = hội nghị chưa có ngày (giữ giới hạn 31 ngày).
+ */
+const allowedWindow = (seminar, earlyMin) => {
+	const def = defaultWindow(seminar, earlyMin);
+	if (!def) return null;
+	const start = dateKey(seminar.start_date);
+	const end = dateKey(seminar.end_date) ?? start;
+	const dayStart = fromLocal(`${start}T00:00`);
+	const dayEnd = fromLocal(`${end}T23:59`);
+	dayEnd.setTime(dayEnd.getTime() + 59999);
+	return {
+		from: new Date(Math.min(Number(def.from), Number(dayStart))),
+		to: new Date(Math.max(Number(def.to), Number(dayEnd))),
+	};
+};
+
 const resolveWindow = (seminar, earlyMin, input) => {
 	const def = defaultWindow(seminar, earlyMin);
-	const from = input.from ? fromLocal(input.from) : def?.from;
-	const to = input.to ? fromLocal(input.to) : def?.to;
+	let from = input.from ? fromLocal(input.from) : def?.from;
+	let to = input.to ? fromLocal(input.to) : def?.to;
 	if (input.from && !from) throw httpError(400, 'Thời gian bắt đầu không hợp lệ.');
 	if (input.to && !to) throw httpError(400, 'Thời gian kết thúc không hợp lệ.');
+	const allowed = allowedWindow(seminar, earlyMin);
+	let clamped = false;
+	if (allowed && from && to) {
+		if (from < allowed.from) [from, clamped] = [allowed.from, true];
+		if (to > allowed.to) [to, clamped] = [allowed.to, true];
+		if (to <= from) throw httpError(400, 'Khoảng thời gian nằm ngoài ngày diễn ra hội nghị.');
+	}
 	if (!from || !to)
 		throw httpError(
 			400,
@@ -216,7 +243,7 @@ const resolveWindow = (seminar, earlyMin, input) => {
 	if (to <= from) throw httpError(400, 'Thời gian kết thúc phải sau thời gian bắt đầu.');
 	if (Number(to) - Number(from) > MAX_WINDOW_DAYS * 86400000)
 		throw httpError(400, `Khoảng thời gian tối đa ${MAX_WINDOW_DAYS} ngày.`);
-	return { from, to };
+	return { from, to, clamped };
 };
 
 /**
@@ -255,6 +282,10 @@ const importFromDevice = async (input, actorId) => {
 	for (const r of rows) r.device_name = deviceNames.get(r.pin) ?? null;
 
 	const warnings = [];
+	if (window.clamped)
+		warnings.push(
+			'Chỉ lấy lượt chấm trong ngày diễn ra hội nghị — khoảng thời gian đã được thu lại.',
+		);
 	if (!devices.length)
 		warnings.push(
 			'Chưa có máy chấm công nào dùng cho hội nghị (trang Máy chấm công → mục đích "Hội nghị").',
@@ -353,4 +384,12 @@ const importFromDevice = async (input, actorId) => {
 	return { dry_run: false, inserted, checked_in: checkedIn, linked_punches: linked, warnings };
 };
 
-module.exports = { importFromDevice, classify, defaultWindow, fromLocal, toLocal };
+module.exports = {
+	importFromDevice,
+	classify,
+	defaultWindow,
+	allowedWindow,
+	resolveWindow,
+	fromLocal,
+	toLocal,
+};

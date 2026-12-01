@@ -52,7 +52,10 @@ const SOURCES = ['internal', 'external'];
 // Sinh id trong SQL: 'SPT' + 21 hex = 24 ký tự
 const newParticipantId = () => randomId('SPT', 21);
 
-const listBySeminar = async (seminarId) => {
+// Mã vé là giá trị "cầm là dùng" của chính người đăng ký (xem cmeUserService): chỉ người có
+// quyền seminars:update (mở lại vé khi người tham dự mất vé) mới thấy. Người chỉ đọc nhận
+// `has_ticket` để biết dòng tự đăng ký qua QR mà không lộ mã (H044).
+const listBySeminar = async (seminarId, { withTicketCode = false } = {}) => {
 	const pool = await getPool();
 	const r = await pool.request().input('id', sql.VarChar(20), seminarId).query(`
       SELECT p.*, u.full_name AS user_full_name, u.staff_number AS user_staff_number,
@@ -71,7 +74,12 @@ const listBySeminar = async (seminarId) => {
 		'seminar_participant',
 		r.recordset.map((p) => p.id),
 	);
-	return r.recordset.map((p) => ({ ...p, custom: custom.get(p.id) || {} }));
+	return r.recordset.map((p) => ({
+		...p,
+		has_ticket: !!p.ticket_code,
+		ticket_code: withTicketCode ? p.ticket_code : null,
+		custom: custom.get(p.id) || {},
+	}));
 };
 
 const ensureSeminar = async (pool, seminarId) => {

@@ -152,7 +152,16 @@ const hasDuplicate = async (tx, data) => {
 // opts.fetch=false: bỏ query đọc lại bản ghi — dùng cho import hàng loạt.
 // opts.tx: ghi trong giao dịch của người gọi (không broadcast — người gọi báo sau khi commit).
 // opts.skipDuplicate (cần tx): đã có ghi nhận trùng khóa thì không chèn, trả { id: null, duplicate: true }.
-const create = async (data, actorId, { fetch = true, tx = null, skipDuplicate = false } = {}) => {
+// approvalStatus: ghi thẳng vào INSERT — tự khai (createMine) là 'pending' ngay từ câu lệnh
+// tạo, không dựa vào DEFAULT 'approved' rồi UPDATE sau (H017/H041).
+const APPROVAL_STATUSES = ['approved', 'pending'];
+const create = async (
+	data,
+	actorId,
+	{ fetch = true, tx = null, skipDuplicate = false, approvalStatus = 'approved' } = {},
+) => {
+	if (!APPROVAL_STATUSES.includes(approvalStatus))
+		throw new Error(`create(): approvalStatus không hợp lệ: ${approvalStatus}`);
 	if (skipDuplicate && !tx) throw new Error('create({ skipDuplicate }) phải chạy trong giao dịch');
 	const year = Number(data.year) || new Date(data.activity_date).getUTCFullYear();
 	if (skipDuplicate && (await hasDuplicate(tx, { ...data, year })))
@@ -171,9 +180,10 @@ const create = async (data, actorId, { fetch = true, tx = null, skipDuplicate = 
 		.input('quantity', sql.Decimal(8, 2), data.quantity ?? null)
 		.input('end_date', sql.Date, data.end_date || null)
 		.input('year', sql.Int, year)
+		.input('approval_status', sql.VarChar(20), approvalStatus)
 		.input('new_id', sql.VarChar(20), newId).query(`
-      INSERT INTO cme_records (id, user_id, category_id, title, activity_date, end_date, year, role, quantity, credits, note, created_by)
-      VALUES (@new_id, @user_id, @category_id, @title, @activity_date, @end_date, @year, @role, @quantity, @credits, @note, @actor_id);
+      INSERT INTO cme_records (id, user_id, category_id, title, activity_date, end_date, year, role, quantity, credits, note, created_by, approval_status)
+      VALUES (@new_id, @user_id, @category_id, @title, @activity_date, @end_date, @year, @role, @quantity, @credits, @note, @actor_id, @approval_status);
     `);
 	const id = newId;
 	if (tx) return { id };
@@ -391,19 +401,10 @@ const assertEditableMine = async (id, userId) => {
 // quản lý xem / sửa số này khi duyệt (review).
 const selfCredits = (v) => (Number(v) > 0 && Number(v) < 10000 ? Number(v) : 0);
 
-const createMine = async (data, userId) => {
-	const rec = await create(
-		{ ...data, user_id: userId, credits: selfCredits(data.credits) },
-		userId,
-	);
-	// create() luôn để mặc định 'approved' → chuyển về chờ duyệt
-	const pool = await getPool();
-	await pool
-		.request()
-		.input('id', sql.VarChar(20), rec.id)
-		.query("UPDATE cme_records SET approval_status = 'pending' WHERE id = @id");
-	return getById(rec.id);
-};
+const createMine = async (data, userId) =>
+	create({ ...data, user_id: userId, credits: selfCredits(data.credits) }, userId, {
+		approvalStatus: 'pending',
+	});
 
 // Sửa xong → quay lại 'pending' (kể cả bản đã bị từ chối = nộp lại)
 const updateMine = async (id, data, userId) => {

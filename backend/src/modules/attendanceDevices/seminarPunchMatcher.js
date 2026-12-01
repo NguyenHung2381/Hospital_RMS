@@ -1,9 +1,12 @@
 // Ghép lượt chấm vân tay vào điểm danh hội nghị (2027-01-24_cham_van_tay_hoi_nghi.sql).
 //   Chỉ máy dành cho hội nghị (purpose seminar / both — devicePurpose.js). Lượt chấm tìm người
 //   tham dự của hội nghị diễn ra hôm đó (giờ VN):
-//     PIN = mã nhân viên  ⇒ seminar_participants.staff_number, hoặc tài khoản (users.staff_number)
-//     PIN = mã học viên   ⇒ HV + 8 số ⇒ trainees.user_id = seminar_participants.user_id
-//     mã đã ghép với học viên ở máy đó (devicePinLinkService) ⇒ như mã học viên
+//     mã đã ghép với học viên ở máy đó (devicePinLinkService) ⇒ CHỈ hiểu là học viên đó
+//     PIN = mã học viên   ⇒ HV + 8 số có trong trainees ⇒ CHỈ hiểu là học viên
+//       (trainees.user_id = seminar_participants.user_id) — không hiểu thêm là mã nhân viên
+//     còn lại: PIN = mã nhân viên ⇒ tài khoản cán bộ đang làm việc (users.staff_number, bỏ tài
+//       khoản khoa), hoặc dòng CHƯA gắn tài khoản mang mã đó (seminar_participants.staff_number);
+//       dòng đã gắn tài khoản khác thì không khớp (mã NV có thể đã đổi chủ) — H030
 //   Không tự thêm người vào danh sách (như điểm danh QR) — người lạ chấm thì không ghép.
 //   Hội nghị nhận lượt chấm khi: ngày chấm trong [ngày bắt đầu, ngày kết thúc]; ngày đầu có giờ
 //   bắt đầu thì không sớm hơn giờ đó − DEVICE_CHECKIN_EARLY_MIN; ngày cuối có giờ kết thúc thì
@@ -18,6 +21,13 @@ const { broadcast } = require('../events/eventService');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { traineeIdFromPin } = require('./iclockProtocol');
 const { getDeviceSettings } = require('./deviceSettings');
+const systemSettingService = require('../settings/systemSettingService');
+const { deptAccountJoinSql, isDeptAccountJoinedSql } = require('../../utils/deptAccount');
+
+// Phân hệ Hội nghị tắt (MODULE_SEMINAR = 'false', như middlewares/moduleGuard) ⇒ không tạo
+// điểm danh hội nghị từ máy chấm công (H027)
+const seminarModuleOn = async () =>
+	(await systemSettingService.getValue('MODULE_SEMINAR')) !== 'false';
 
 const SEMINAR_PURPOSES = ['seminar', 'both'];
 const isSeminarPurpose = (purpose) => SEMINAR_PURPOSES.includes(purpose);
@@ -77,20 +87,34 @@ const vnParts = (d) => {
 	};
 };
 
+/**
+ * Cách hiểu PIN (H030): mã đã ghép với học viên, hoặc mã học viên (HV + 8 số) CÓ trong trainees,
+ * thì chỉ tra theo học viên; còn lại mới hiểu là mã nhân viên. Tránh 1 lượt chấm của học viên
+ * HV00000042 được ghi có mặt cho cán bộ mã 42.
+ * @returns {Promise<{ tid: string|null, sn: number|null }>}
+ */
+const interpretPin = async (pool, pin, linkedTraineeId = null) => {
+	if (linkedTraineeId) return { tid: linkedTraineeId, sn: null };
+	const tid = traineeIdFromPin(pin);
+	if (tid) {
+		const t = await pool
+			.request()
+			.input('tid', sql.VarChar(20), tid)
+			.query('SELECT id FROM trainees WHERE id = @tid');
+		if (t.recordset.length) return { tid, sn: null };
+	}
+	return { tid: null, sn: staffNumberFromPin(pin) };
+};
+
 const candidatesFor = async (pool, pin, date, linkedTraineeId = null) => {
-	const sn = staffNumberFromPin(pin);
-	const tid = linkedTraineeId || traineeIdFromPin(pin);
+	const { sn, tid } = await interpretPin(pool, pin, linkedTraineeId);
 	if (!sn && !tid) return [];
-	const who = [];
-	if (sn)
-		who.push(
-			'p.staff_number = @sn',
-			'p.user_id IN (SELECT u.id FROM users u WHERE u.staff_number = @sn)',
-		);
-	if (tid)
-		who.push(
-			'p.user_id IN (SELECT t.user_id FROM trainees t WHERE t.id = @tid AND t.user_id IS NOT NULL)',
-		);
+	const who = tid
+		? 'p.user_id IN (SELECT t.user_id FROM trainees t WHERE t.id = @tid AND t.user_id IS NOT NULL)'
+		: `(p.user_id IN (SELECT u.id FROM users u ${deptAccountJoinSql('u')}
+                         WHERE u.staff_number = @sn AND u.is_active = 'true'
+                           AND NOT ${isDeptAccountJoinedSql('u')})
+            OR (p.user_id IS NULL AND p.staff_number = @sn))`;
 	const req = pool.request().input('d', sql.Date, date);
 	if (sn) req.input('sn', sql.Int, sn);
 	if (tid) req.input('tid', sql.VarChar(20), tid);
@@ -102,7 +126,7 @@ const candidatesFor = async (pool, pin, date, linkedTraineeId = null) => {
       JOIN seminars s ON s.id = p.seminar_id
       WHERE s.start_date IS NOT NULL
         AND @d BETWEEN s.start_date AND COALESCE(s.end_date, s.start_date)
-        AND (${who.join(' OR ')})`)
+        AND ${who}`)
 	).recordset;
 };
 
@@ -115,6 +139,7 @@ const candidatesFor = async (pool, pin, date, linkedTraineeId = null) => {
 const matchSeminarPunches = async (punches) => {
 	const todo = punches.filter((p) => isSeminarPurpose(p.purpose) && !p.seminar_id);
 	if (!todo.length) return 0;
+	if (!(await seminarModuleOn())) return 0;
 	const pool = await getPool();
 	const { earlyMin } = await getDeviceSettings();
 	// Phương thức theo loại hội nghị — đọc 1 lần / loại trong lô
@@ -216,4 +241,5 @@ module.exports = {
 	staffNumberFromPin,
 	isSeminarPurpose,
 	seminarDeviceSql,
+	interpretPin,
 };

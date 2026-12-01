@@ -28,7 +28,7 @@ import {
 import { SEMINAR_CHECKIN_LABEL } from '@/shared/utils/attendanceMethods';
 import { CheckinAction, GuestApproveAction } from './CheckinAction';
 import s from './Detail.module.css';
-import { activeTests, cmeBlockReason, cmeEligible, fmtDate, fullName, resultOf, testMax, testPassed, testScore } from './detailUtils';
+import { activeTests, cmeBlockReason, cmeEligible, fmtDate, fullName, hasTicket, resultOf, testMax, testPassed, testScore } from './detailUtils';
 import type { DetailActions, SeminarPerms } from './types';
 
 export function CmeStatusBadge({ p }: { p: SeminarParticipant }) {
@@ -180,15 +180,17 @@ export function ParticipantDrawer({
 							title={
 								p.joined_via_test
 									? 'Chưa có trong danh sách đăng ký'
-									: p.ticket_code
+									: hasTicket(p)
 										? 'Tự đăng ký qua QR'
 										: 'Ban tổ chức thêm vào danh sách'
 							}
 							note={
 								p.joined_via_test
 									? 'Hệ thống tự thêm khi người này làm bài kiểm tra qua mã QR chung — phải điểm danh và được ban tổ chức duyệt mới được cấp CME'
-									: p.ticket_code
-										? `Mã vé ${p.ticket_code}`
+									: hasTicket(p)
+										? p.ticket_code
+											? `Mã vé ${p.ticket_code}`
+											: 'Mã vé chỉ hiện với người có quyền cập nhật hội nghị'
 										: 'Không cần điểm danh để được cấp CME'
 							}
 						/>

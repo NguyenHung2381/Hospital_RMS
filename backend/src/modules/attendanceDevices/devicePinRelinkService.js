@@ -43,7 +43,7 @@ const relinkStatus = (link) =>
  *     thì giữ của họ); máy nào đang giữ các ngón đó trên mã học viên cũ thì xoá học viên cũ
  *     khỏi máy, đồng bộ nạp lại với các ngón còn lại của họ (giao thức không xoá được từng ngón);
  *   - lượt chấm của mã ở máy này đang tính cho người cũ: bỏ điểm danh buổi học / hội nghị lấy
- *     giờ từ chính lượt đó (khóa đã chốt điểm thì giữ), rồi ghép lại cho người mới; lượt khác
+ *     giờ từ chính lượt đó (khóa đã chốt điểm / người đã có số CME thì giữ), rồi ghép lại cho người mới; lượt khác
  *     của người cũ ở các buổi / hội nghị đó ghép lại để giữ đúng điểm danh của họ.
  *   Không gỡ được: điểm danh ca của người cũ (deviceShiftService chỉ thêm, không xoá) và lượt
  *   chấm bằng mã học viên cũ sau khi vân tay đã chép sang (không biết lượt nào do ai chấm).
@@ -178,7 +178,21 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null } = {}) => {
 				.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(removable.map((a) => a.id)))
 				.query(`DELETE FROM attendance WHERE id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`);
 
-		// ── Điểm danh hội nghị lấy giờ từ lượt chấm của mã này
+		// ── Điểm danh hội nghị lấy giờ từ lượt chấm của mã này. Người đã được cấp số CME thì giữ
+		// (như khóa đã chốt điểm ở trên): bỏ điểm danh sau khi đã có số + giấy chứng nhận làm hồ
+		// sơ lệch nhau (H033) — ban tổ chức thu hồi số CME trước nếu thật sự cấp nhầm.
+		const seminarLocked = Number(
+			(
+				await run2().query(`
+        SELECT COUNT(DISTINCT sp.id) AS n
+        FROM attendance_punches p
+        JOIN attendance_devices d ON d.id = p.device_id
+        JOIN seminar_participants sp ON sp.id = p.seminar_participant_id
+        WHERE p.device_id = @id AND p.pin = @pin AND p.trainee_id = @old
+          AND sp.checkin_method = 'device' AND sp.cme_seq IS NOT NULL
+          AND sp.checked_in_at = p.punched_at AND sp.checkin_device_id = 'zk:' || d.serial_no`)
+			).recordset[0]?.n ?? 0,
+		);
 		const seminarReset = (
 			await run2().query(`
         UPDATE seminar_participants sp
@@ -187,6 +201,7 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null } = {}) => {
         WHERE p.device_id = @id AND p.pin = @pin AND p.trainee_id = @old
           AND sp.id = p.seminar_participant_id AND sp.checkin_method = 'device'
           AND sp.checked_in_at = p.punched_at AND sp.checkin_device_id = 'zk:' || d.serial_no
+          AND sp.cme_seq IS NULL
         RETURNING sp.id`)
 		).recordset.map((r) => r.id);
 
@@ -246,6 +261,7 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null } = {}) => {
 			attendance_removed: removable.length,
 			attendance_locked: att.length - removable.length,
 			seminar_reset: seminarReset.length,
+			seminar_locked: seminarLocked,
 			rematchIds: [...new Set([...moved, ...unmatched, ...others])].slice(0, links.REMATCH_LIMIT),
 			sessions,
 			copy: link.copy_fp,
