@@ -89,20 +89,23 @@ const setSecret = async (stored) => {
 	user.totp_last_step = null;
 };
 
+// Ngữ cảnh bản mã (AAD) của secret TOTP tài khoản U1
+const BOX = { purpose: secretBox.BOX_PURPOSE.TOTP, id: 'U1' };
+
 test('secretBox: mã hóa/giải mã, phát hiện dữ liệu bị sửa, đọc được giá trị cũ chưa mã hóa', () => {
-	const enc = secretBox.encrypt('JBSWY3DPEHPK3PXP');
+	const enc = secretBox.encrypt('JBSWY3DPEHPK3PXP', BOX);
 	assert.ok(secretBox.isEncrypted(enc));
-	assert.notEqual(enc, secretBox.encrypt('JBSWY3DPEHPK3PXP')); // IV ngẫu nhiên
-	assert.equal(secretBox.decrypt(enc), 'JBSWY3DPEHPK3PXP');
+	assert.notEqual(enc, secretBox.encrypt('JBSWY3DPEHPK3PXP', BOX)); // IV ngẫu nhiên
+	assert.equal(secretBox.decrypt(enc, BOX), 'JBSWY3DPEHPK3PXP');
 	const tampered = enc.slice(0, -4) + (enc.slice(-4) === 'AAAA' ? 'BBBB' : 'AAAA');
-	assert.throws(() => secretBox.decrypt(tampered));
-	assert.equal(secretBox.decrypt('PLAINLEGACY'), 'PLAINLEGACY');
+	assert.throws(() => secretBox.decrypt(tampered, BOX));
+	assert.equal(secretBox.decrypt('PLAINLEGACY', BOX), 'PLAINLEGACY');
 	assert.ok(fs.existsSync(path.join(process.env.SECRETS_DIR, 'totp.key')));
 });
 
 test('mã TOTP đúng đăng nhập được; dùng lại đúng mã đó (phiên mới) bị từ chối', async () => {
 	const secret = await otplib.generateSecret();
-	await setSecret(secretBox.encrypt(secret));
+	await setSecret(secretBox.encrypt(secret, BOX));
 	const code = await otplib.generate({ secret, type: 'totp' });
 	const r = await twoFactorService.verify2FALogin(preAuth(), code);
 	assert.ok(r.access_token);
@@ -116,13 +119,13 @@ test('secret cũ chưa mã hóa: đăng nhập thành công thì được mã h�
 	const secret = await otplib.generateSecret();
 	await setSecret(secret);
 	await twoFactorService.verify2FALogin(preAuth(), await otplib.generate({ secret, type: 'totp' }));
-	assert.ok(secretBox.isEncrypted(user.totp_secret));
-	assert.equal(secretBox.decrypt(user.totp_secret), secret);
+	assert.ok(secretBox.isCurrent(user.totp_secret));
+	assert.equal(secretBox.decrypt(user.totp_secret, BOX), secret);
 });
 
 test('bật 2FA trả 10 mã khôi phục; mỗi mã dùng được đúng 1 lần', async () => {
 	const secret = await otplib.generateSecret();
-	await setSecret(secretBox.encrypt(secret));
+	await setSecret(secretBox.encrypt(secret, BOX));
 	user.totp_enabled = 0;
 	const { backup_codes } = await twoFactorService.confirm2FASetup(
 		'U1',
@@ -144,7 +147,7 @@ test('bật 2FA trả 10 mã khôi phục; mỗi mã dùng được đúng 1 l�
 
 test('pre-auth token chỉ đổi được 1 phiên đăng nhập', async () => {
 	const secret = await otplib.generateSecret();
-	await setSecret(secretBox.encrypt(secret));
+	await setSecret(secretBox.encrypt(secret, BOX));
 	user.totp_enabled = 0;
 	const codes = (
 		await twoFactorService.confirm2FASetup(
@@ -173,7 +176,7 @@ test('mã sai định dạng / sai giá trị bị từ chối', async () => {
 
 test('tắt 2FA: đúng mật khẩu nhưng thiếu / sai mã xác thực thì không tắt; đủ cả 2 thì tắt', async () => {
 	const secret = await otplib.generateSecret();
-	await setSecret(secretBox.encrypt(secret));
+	await setSecret(secretBox.encrypt(secret, BOX));
 	user.totp_enabled = 1;
 	for (const code of [undefined, '', '000000', 'zzzz-zzzz']) {
 		await assert.rejects(
@@ -203,7 +206,7 @@ test('tắt 2FA: đúng mật khẩu nhưng thiếu / sai mã xác thực thì k
 // M-01 (run-5): chỉ mật khẩu không được tự cấp bộ mã khôi phục mới (rồi dùng nó tắt 2FA).
 test('tạo lại mã khôi phục: đúng mật khẩu nhưng thiếu / sai mã thì 400, bộ mã đã lưu giữ nguyên', async () => {
 	const secret = await otplib.generateSecret();
-	await setSecret(secretBox.encrypt(secret));
+	await setSecret(secretBox.encrypt(secret, BOX));
 	user.totp_enabled = 0;
 	const codes = (
 		await twoFactorService.confirm2FASetup(
@@ -262,7 +265,7 @@ test('route tạo lại mã khôi phục bắt buộc trường code', () => {
 
 test('khóa mã hóa đã đổi: báo lỗi rõ ràng (409), không phải 500', async () => {
 	const secret = await otplib.generateSecret();
-	await setSecret(secretBox.encrypt(secret));
+	await setSecret(secretBox.encrypt(secret, BOX));
 	process.env.TOTP_ENC_KEY = crypto.randomBytes(32).toString('hex');
 	secretBox.reset();
 	try {

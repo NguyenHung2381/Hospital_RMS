@@ -36,13 +36,18 @@ const verifyTotp = (secret, token) =>
 	);
 
 // ─── 2FA: dùng chung ────────────────────────────────────────────────────────
-// Secret TOTP lưu mã hóa (utils/secretBox.js). Giá trị cũ chưa mã hóa vẫn đọc
-// được; lần dùng thành công kế tiếp sẽ mã hóa lại (reencryptIfLegacy).
+// Secret TOTP lưu mã hóa (utils/secretBox.js), gắn với id tài khoản (AAD): chép
+// totp_secret của tài khoản này sang tài khoản khác trong DB thì không giải mã được.
+// Giá trị cũ (chưa mã hóa / v1 không AAD) vẫn đọc được trong giai đoạn chuyển tiếp;
+// lần dùng thành công kế tiếp sẽ mã hóa lại (reencryptIfLegacy).
 // Giải mã lỗi = khóa (TOTP_ENC_KEY / secrets/totp.key) đã đổi so với lúc lưu
-// secret: không sinh được mã nữa, người dùng phải được quản trị đặt lại 2FA.
-const readSecret = (stored) => {
+// secret, hoặc bản mã không thuộc tài khoản này: không sinh được mã nữa, người
+// dùng phải được quản trị đặt lại 2FA.
+const totpBox = (userId) => ({ purpose: secretBox.BOX_PURPOSE.TOTP, id: userId });
+
+const readSecret = (stored, userId) => {
 	try {
-		return secretBox.decrypt(stored);
+		return secretBox.decrypt(stored, totpBox(userId));
 	} catch (err) {
 		logger.error('❌ Không giải mã được secret 2FA — khóa mã hóa không khớp:', err.message);
 		throw httpError(
@@ -52,13 +57,16 @@ const readSecret = (stored) => {
 	}
 };
 
+// Chỉ ghi khi cột vẫn là giá trị vừa đọc — không đè secret mới hơn (thiết lập lại 2FA chạy đua).
 const reencryptIfLegacy = async (pool, userId, stored) => {
-	if (!stored || secretBox.isEncrypted(stored)) return;
+	if (!stored || secretBox.isCurrent(stored)) return;
+	const box = totpBox(userId);
 	await pool
 		.request()
 		.input('id', sql.VarChar(20), userId)
-		.input('secret', sql.NVarChar(255), secretBox.encrypt(stored))
-		.query('UPDATE users SET totp_secret = @secret WHERE id = @id');
+		.input('old', sql.NVarChar(255), stored)
+		.input('secret', sql.NVarChar(255), secretBox.encrypt(secretBox.decrypt(stored, box), box))
+		.query('UPDATE users SET totp_secret = @secret WHERE id = @id AND totp_secret = @old');
 };
 
 // Ghi nhận bước thời gian của mã vừa dùng — nguyên tử: chỉ thành công khi bước
@@ -80,7 +88,7 @@ const claimTotpStep = async (pool, userId, step) => {
 // Mã 6 số từ ứng dụng xác thực: đúng + chưa từng dùng.
 const checkTotp = async (pool, user, code) => {
 	if (!/^\d{6}$/.test(code)) return false;
-	const { valid, timeStep } = await verifyTotp(readSecret(user.totp_secret), code);
+	const { valid, timeStep } = await verifyTotp(readSecret(user.totp_secret, user.id), code);
 	return valid && (await claimTotpStep(pool, user.id, timeStep));
 };
 
@@ -262,7 +270,7 @@ const setup2FA = async (userId, password, ip = null) => {
 	await pool
 		.request()
 		.input('id', sql.VarChar(20), userId)
-		.input('secret', sql.NVarChar(255), secretBox.encrypt(secret))
+		.input('secret', sql.NVarChar(255), secretBox.encrypt(secret, totpBox(userId)))
 		.query(`UPDATE users SET totp_secret = @secret, totp_enabled = 'false', totp_verified_at = NULL,
 		          totp_last_step = NULL WHERE id = @id`);
 

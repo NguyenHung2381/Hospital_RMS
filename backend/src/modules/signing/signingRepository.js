@@ -94,6 +94,29 @@ const insertAccount = async (d) => {
 };
 
 /**
+ * Thay riêng bản mã secret (mã hóa lại sang định dạng gắn id — secretBox v2), KHÔNG coi là
+ * đổi thông tin đăng nhập (không xóa thông tin chứng thư như updateAccount).
+ * @param {number} id
+ * @param {string} secretEnc
+ * @param {string} [expected] chỉ ghi khi cột vẫn đang là giá trị này (mã hóa lại khi đọc)
+ * @returns {Promise<number>} số dòng đã ghi
+ */
+const updateSecretEnc = async (id, secretEnc, expected) => {
+	const pool = await getPool();
+	const req = pool
+		.request()
+		.input('id', sql.Int, id)
+		.input('secret_enc', sql.NVarChar(sql.MAX), secretEnc);
+	if (expected !== undefined) req.input('expected', sql.NVarChar(sql.MAX), expected);
+	const r = await req.query(
+		`UPDATE signing_accounts SET secret_enc = @secret_enc WHERE id = @id${
+			expected !== undefined ? ' AND secret_enc = @expected' : ''
+		}`,
+	);
+	return r.rowsAffected[0] ?? 0;
+};
+
+/**
  * Chỉ sửa trường có gửi (undefined = giữ nguyên).
  * @param {number} id
  * @param {{ label?: string, region?: string, apiKey?: string, secretEnc?: string,
@@ -301,6 +324,7 @@ module.exports = {
 	findCredential,
 	insertAccount,
 	updateAccount,
+	updateSecretEnc,
 	clearCertificateDefault,
 	saveCheckResult,
 	deleteAccount,
