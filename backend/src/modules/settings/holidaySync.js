@@ -70,6 +70,7 @@ const parseIcs = (text) => {
 // https:// và tên miền KHÔNG phân giải ra địa chỉ nội bộ / loopback / link-local. Redirect tự xử lý
 // (redirect:'manual'), tối đa MAX_REDIRECTS lần. Còn lại khe DNS rebinding giữa lúc kiểm và lúc
 // fetch tự phân giải lại — chấp nhận được với một tính năng chỉ admin cấu hình.
+/** @type {Array<[string, number]>} [địa chỉ mạng, số bit tiền tố] */
 const V4_BLOCKED = [
 	['0.0.0.0', 8],
 	['10.0.0.0', 8],
