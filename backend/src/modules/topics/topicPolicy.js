@@ -47,6 +47,28 @@ const assertTopicInScope = async (topicId, actor, action = 'read') => {
 	}
 };
 
+// Middleware gắn NGAY SAU authorizePermission(['topics', action]) trên từng route ghi có mã
+// đề tài (:id / :topic_id): kiểm đề tài theo phạm vi HIỆU LỰC của đúng quyền route đòi
+// (update / delete / approve), không suy ra từ HTTP verb (H079/H080, cùng cách sửa C07 bên
+// khóa học). Trước đây router.param chọn action theo verb: POST ⇒ 'read' nên vai trò xem
+// 'all' nhưng sửa / duyệt 'own' hoặc 'department' vẫn thêm thành viên, nộp, duyệt, cấp tài
+// khoản ở đề tài ngoài phạm vi; DELETE thành viên (quyền topics:update) lại bị xét theo
+// topics:delete. router.param giờ chỉ kiểm phạm vi XEM.
+// `topicScopeAction` để test đối chiếu với quyền của route.
+const topicScoped = (action) => {
+	const middleware = async (req, _res, next) => {
+		try {
+			const topicId = req.params.id ?? req.params.topic_id;
+			if (topicId != null) await assertTopicInScope(topicId, req.user, action);
+			next();
+		} catch (err) {
+			next(err);
+		}
+	};
+	middleware.topicScopeAction = action;
+	return middleware;
+};
+
 // Lọc danh sách mã đề tài (xuất dữ liệu theo lô) — chỉ giữ đề tài trong phạm vi.
 const idsInScope = async (ids, actor) => {
 	const list = [...new Set((Array.isArray(ids) ? ids : []).map(String))].slice(0, 2000);
@@ -74,6 +96,31 @@ const canGrantAccounts = (actor) =>
 	hasPermission(actor, 'users', 'create') &&
 	topicScope(actor, 'update') !== 'own';
 
+// Thông tin tài khoản liên kết của thành viên đề tài (username, trạng thái, hạn dùng, cờ
+// "đã có tài khoản" / "khác họ tên") chỉ dành cho người quản lý tài khoản: người xem được
+// danh bạ tài khoản (users:read) hoặc người cấp được tài khoản thành viên. Thành viên đề tài
+// khác (chủ nhiệm, thư ký...) chỉ thấy account_granted — trước đây GET /topics/:id/members
+// trả cho mọi thành viên cả username, trạng thái khóa, hạn dùng của tài khoản đồng nghiệp
+// và cờ "mã NV này đã có tài khoản" (dò được mã NV nào đã có tài khoản) — H083.
+const MEMBER_ACCOUNT_FIELDS = [
+	'username',
+	'account_is_active',
+	'account_expires_at',
+	'has_existing_account',
+	'existing_account_match',
+	'existing_account_name_mismatch',
+];
+const canSeeMemberAccounts = (actor) =>
+	hasPermission(actor, 'users', 'read') || canGrantAccounts(actor);
+const narrowMemberAccounts = (members, actor) => {
+	if (canSeeMemberAccounts(actor)) return members;
+	return members.map((m) => {
+		const out = { ...m };
+		for (const k of MEMBER_ACCOUNT_FIELDS) delete out[k];
+		return out;
+	});
+};
+
 // Danh sách hành động hợp lệ cho đề tài theo status + quyền của actor — nguồn
 // chân lý duy nhất để frontend ẩn/hiện nút phê duyệt/từ chối/bổ sung/nộp lại/
 // cấp tài khoản, thay vì tự suy luận theo topic.status rải rác ở nhiều nơi
@@ -100,7 +147,10 @@ const computeAllowedActions = (topic, actor) => {
 
 module.exports = {
 	assertTopicInScope,
+	topicScoped,
 	canGrantAccounts,
+	canSeeMemberAccounts,
+	narrowMemberAccounts,
 	idsInScope,
 	topicScope,
 	inDepartmentScope,

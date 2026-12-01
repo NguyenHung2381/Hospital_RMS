@@ -16,6 +16,7 @@ const { paging } = require('../../utils/paging');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { fmtDateVN: fmtDate } = require('../../utils/vnDate');
 const { addSets } = require('../../utils/sqlUpdate');
+const { assertSeatUser } = require('./councilSeatGuard');
 
 const normalize = (c) => ({
 	...c,
@@ -249,8 +250,9 @@ const getMemberById = async (memberId) => {
 // (ngoài viện) — ràng buộc bởi CK_council_members_seat_owner ở DB.
 // opts.tx: như create — trong transaction của người gọi chỉ trả { id }.
 const addMember = async (councilId, data, actorId, { tx = null } = {}) => {
-	const write = async (tx) =>
-		queryBatch(
+	const write = async (tx) => {
+		await assertSeatUser(tx, data.user_id); // H047
+		return queryBatch(
 			tx
 				.request()
 				.input('new_id', sql.VarChar(25), await genCouncilMemberId(tx, councilId))
@@ -265,6 +267,7 @@ const addMember = async (councilId, data, actorId, { tx = null } = {}) => {
 				`SELECT @new_id AS id`,
 			],
 		);
+	};
 	if (tx) return { id: (await write(tx)).recordset[0].id };
 	const result = await withActorTransaction(actorId, write);
 	broadcast('update', { entity: 'council' });
@@ -286,6 +289,8 @@ const updateMember = async (councilId, memberId, data, actorId) => {
 		role: sql.VarChar(15),
 	});
 	if (!sets.length) return getMemberById(memberId);
+	// Đổi người ngồi ghế ⇒ kiểm như lúc thêm ghế (H047)
+	if (data.user_id) await assertSeatUser(await getPool(), data.user_id);
 
 	await req.query(
 		`UPDATE council_members SET ${sets.join(', ')}, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id AND council_id = @council_id`,

@@ -1,6 +1,7 @@
 const { getPool, sql, withActorTransaction, nowSql } = require('../../config/db');
 const { broadcast } = require('../events/eventService');
 const { httpError } = require('../../utils/httpError');
+const { assertSeatUser } = require('./councilSeatGuard');
 
 // ─── Topic assignment (many topics -> one council per round) ─────────────────
 
@@ -154,6 +155,7 @@ const setSeatSubstitute = async (councilId, topicId, role, userId, actorId, { tx
 			.input('council_id', sql.VarChar(15), councilId)
 			.query('SELECT 1 AS x FROM topics WHERE id = @topic_id AND council_id = @council_id');
 		if (!found.recordset.length) return false;
+		await assertSeatUser(tx, userId); // H047: chỉ tài khoản cá nhân đang hoạt động
 		// Có ghế thay rồi thì sửa, chưa có thì thêm (cùng transaction).
 		const upd = await req().query(`
         UPDATE council_seat_substitutes

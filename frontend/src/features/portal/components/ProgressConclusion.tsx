@@ -33,17 +33,24 @@ export function ProgressConclusion({
 	const uid = useId();
 	const saving = savingResultId === t.id;
 	const decided = t.result?.conclusion ? t.result : null;
+	// Hội đồng đã chốt (finalized) ⇒ server khoá kết luận: chủ tịch cũng chỉ xem
+	const finalized = t.council_status === 'finalized';
+	const canEdit = isChairman && !finalized;
 
 	return (
 		<section className={styles.panel}>
 			<header className={styles.panelHead}>
 				<h3 className={styles.panelTitle}>Kết luận của hội đồng</h3>
 				<span className={styles.panelHint}>
-					{isChairman ? 'Bạn là Chủ tịch — kết luận do bạn chốt' : 'Do Chủ tịch hội đồng chốt'}
+					{finalized
+						? 'Hội đồng đã chốt — kết luận đã khoá'
+						: isChairman
+							? 'Bạn là Chủ tịch — kết luận do bạn chốt'
+							: 'Do Chủ tịch hội đồng chốt'}
 				</span>
 			</header>
 
-			{isChairman ? (
+			{canEdit ? (
 				<>
 					<fieldset className={styles.field}>
 						<legend className={styles.fieldLabel}>Kết luận cuối cùng</legend>

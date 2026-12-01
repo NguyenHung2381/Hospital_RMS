@@ -15,6 +15,9 @@ let memberInserts = 0;
 let failAtMember = 0; // 0 = không lỗi
 let userSeq = 0;
 const log = fakeDb.install(async (text, inputs) => {
+	// H047: kiểm ghế hội đồng — tài khoản cá nhân đang hoạt động
+	if (/FROM users WHERE id = @seat_user_id/.test(text))
+		return [{ full_name: 'Người ngồi ghế', is_active: true, is_shared: 0 }];
 	if (/FROM topics t\s+INNER JOIN departments d/.test(text)) return TOPICS;
 	if (/SELECT u.id, u.can_(sit|chair)_council AS has_flag/.test(text))
 		return [{ id: `U${++userSeq}`, has_flag: true }];

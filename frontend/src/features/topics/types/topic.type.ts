@@ -89,6 +89,10 @@ export interface TopicMember {
 	username: string | null;
 	account_expires_at: string | null;
 	has_existing_account: boolean;
+	/** Tài khoản có sẵn khớp theo gì (chỉ trả cho người quản lý tài khoản) */
+	existing_account_match?: 'member' | 'staff_number' | 'email' | null;
+	/** Tài khoản khớp theo mã NV / email nhưng khác họ tên ⇒ cấp tài khoản sẽ không liên kết */
+	existing_account_name_mismatch?: boolean;
 	/** Trường tùy chỉnh (Cấu hình form 'topic_member') */
 	custom?: CustomValues;
 }

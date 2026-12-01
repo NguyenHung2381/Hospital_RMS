@@ -10,6 +10,9 @@ require('../../src/modules/events/eventService').broadcast = () => {};
 const state = { rows: {} };
 // state.rows[đoạn SQL] = recordset; rowsAffected giả = độ dài recordset
 const log = install(async (text) => {
+	// H047: kiểm ghế hội đồng — tài khoản cá nhân đang hoạt động
+	if (/FROM users WHERE id = @seat_user_id/.test(text))
+		return [{ full_name: 'Người ngồi ghế', is_active: true, is_shared: 0 }];
 	for (const [needle, rows] of Object.entries(state.rows)) if (text.includes(needle)) return rows;
 	return [];
 });

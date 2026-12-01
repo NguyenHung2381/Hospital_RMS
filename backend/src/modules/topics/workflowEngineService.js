@@ -21,6 +21,7 @@ const { randomId } = require('../../utils/idGenerator');
 const { isMissingTable } = require('../../utils/dbErrors');
 const { broadcast } = require('../events/eventService');
 const { httpError } = require('../../utils/httpError');
+const logger = require('../../config/logger');
 
 // GỌI Ở ĐẦU MỌI LUỒNG DUYỆT (topicController.approve) — phải fail-safe tuyệt
 // đối về "không có workflow" nếu bảng chưa tồn tại (migration
@@ -162,9 +163,44 @@ const deactivateOthers = async (keepId, resource, tx) => {
 		);
 };
 
+// Định nghĩa đã có hồ sơ chạy theo (workflow_instances) ⇒ các bước của nó đã được tham chiếu
+// bởi nhiệm vụ (fk_wftask_step, không cascade) và nhiệm vụ đang chờ giữ bản chụp vai trò duyệt.
+const countInstances = async (executor, definitionId) =>
+	Number(
+		(
+			await executor
+				.request()
+				.input('definition_id', sql.VarChar(20), definitionId)
+				.query('SELECT COUNT(*) AS n FROM workflow_instances WHERE definition_id = @definition_id')
+		).recordset[0]?.n ?? 0,
+	);
+
+// Các bước gửi lên có khác các bước đang lưu không (so tên, vai trò duyệt, số ngày xử lý theo
+// đúng thứ tự; bỏ bước không tên như setSteps). Form sửa luôn gửi kèm `steps` — chỉ đổi tên
+// hoặc bật/tắt thì các bước giữ nguyên, không được coi là sửa bước.
+const sameSteps = (current, next) => {
+	const key = (list) =>
+		JSON.stringify(
+			(list || [])
+				.filter((s) => s && s.name)
+				.map((s) => [String(s.name), s.approver_role_id || null, Number(s.sla_days) || null]),
+		);
+	return key(current) === key(next);
+};
+
+const definitionInUse = (n, what) =>
+	httpError(409, `Quy trình đã được dùng cho ${n} hồ sơ — ${what}`, {
+		code: 'WORKFLOW_DEFINITION_IN_USE',
+	});
+
 const updateDefinition = async (id, data, actorId) => {
 	const current = await getDefinition(id);
 	if (!current) return null;
+	// H087: trước đây setSteps xóa rồi ghi lại các bước kể cả khi đã có hồ sơ chạy theo ⇒ lỗi
+	// khóa ngoại thô từ CSDL (fk_wftask_step), hoặc — nếu chưa nhiệm vụ nào tham chiếu bước bị
+	// xóa — hồ sơ đang chạy nhảy sang bộ bước mới giữa chừng. Giờ: bước giữ nguyên thì bỏ qua;
+	// đổi bước trên định nghĩa đã dùng ⇒ 409 rõ ràng, quản trị tạo định nghĩa (phiên bản) mới.
+	const stepsChanged = Array.isArray(data.steps) && !sameSteps(current.steps, data.steps);
 	// Cùng lý do với createDefinition: bật + thay bước cùng thành / cùng hỏng
 	await withTransaction(async (tx) => {
 		const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
@@ -182,7 +218,20 @@ const updateDefinition = async (id, data, actorId) => {
 		}
 		await req.query(`UPDATE workflow_definitions SET ${sets.join(', ')} WHERE id = @id`);
 		if (data.is_active) await deactivateOthers(id, current.resource, tx);
-		if (Array.isArray(data.steps)) await setSteps(id, data.steps, actorId, tx);
+		if (stepsChanged) {
+			// Khóa dòng định nghĩa rồi mới đếm: hồ sơ không kịp bắt đầu chạy giữa lúc đếm và lúc ghi bước
+			await tx
+				.request()
+				.input('id', sql.VarChar(20), id)
+				.query('SELECT id FROM workflow_definitions WHERE id = @id FOR UPDATE');
+			const used = await countInstances(tx, id);
+			if (used > 0)
+				throw definitionInUse(
+					used,
+					'không sửa được các bước (hồ sơ đang chạy giữ theo các bước cũ). Tạo quy trình mới với các bước mong muốn rồi bật nó (quy trình này sẽ tự tắt).',
+				);
+			await setSteps(id, data.steps, actorId, tx);
+		}
 	});
 	broadcast('update', { entity: 'workflow_definition' });
 	return getDefinition(id);
@@ -190,6 +239,10 @@ const updateDefinition = async (id, data, actorId) => {
 
 const removeDefinition = async (id) => {
 	const pool = await getPool();
+	// Hồ sơ đã chạy theo định nghĩa (fk_wfinst_definition, không cascade) ⇒ 409 rõ ràng thay
+	// cho lỗi khóa ngoại thô; muốn ngừng dùng thì tắt định nghĩa.
+	const used = await countInstances(pool, id);
+	if (used > 0) throw definitionInUse(used, 'không xóa được, chỉ tắt được.');
 	await pool
 		.request()
 		.input('id', sql.VarChar(20), id)
@@ -260,14 +313,30 @@ const getOrCreateInstance = async (definition, entityId, actorId) => {
 	return instRes.recordset[0];
 };
 
+// Nhiệm vụ đang chờ của quy trình. Bất biến: mỗi quy trình có TỐI ĐA 1 nhiệm vụ 'pending'
+// (advance đóng nhiệm vụ cũ rồi mới tạo nhiệm vụ bước kế, cùng transaction). Trước đây lấy
+// dòng đầu theo `ORDER BY id DESC` — id là chuỗi ngẫu nhiên nên nếu bất biến bị vỡ (đọc
+// current_step cũ khi duyệt đồng thời, sửa tay CSDL) thì nhiệm vụ được chọn là tùy ý, có thể
+// là bước sau ⇒ người của bước sau duyệt thay. Giờ: sắp theo thứ tự bước rồi thời điểm tạo,
+// và có hơn 1 nhiệm vụ chờ thì dừng hẳn (409) — không đoán, chờ quản trị xử lý (H086).
 const getCurrentTask = async (instanceId) => {
 	const pool = await getPool();
-	const r = await pool
-		.request()
-		.input('instance_id', sql.VarChar(20), instanceId)
-		.query(
-			"SELECT * FROM workflow_tasks WHERE instance_id = @instance_id AND status = 'pending' ORDER BY id DESC",
+	const r = await pool.request().input('instance_id', sql.VarChar(20), instanceId).query(`
+      SELECT t.*, s.step_order
+      FROM workflow_tasks t
+      LEFT JOIN workflow_steps s ON s.id = t.step_id
+      WHERE t.instance_id = @instance_id AND t.status = 'pending'
+      ORDER BY s.step_order ASC, t.created_at ASC, t.id ASC`);
+	if (r.recordset.length > 1) {
+		logger.error(
+			`workflow: quy trình ${instanceId} có ${r.recordset.length} nhiệm vụ đang chờ (${r.recordset.map((t) => t.id).join(', ')}) — cần xử lý tay`,
 		);
+		throw httpError(
+			409,
+			'Quy trình duyệt của hồ sơ đang có nhiều bước cùng chờ duyệt — liên hệ quản trị để kiểm tra trước khi duyệt tiếp.',
+			{ code: 'WORKFLOW_MULTIPLE_PENDING' },
+		);
+	}
 	return r.recordset[0] || null;
 };
 

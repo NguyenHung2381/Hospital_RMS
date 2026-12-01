@@ -89,7 +89,7 @@ export function isDraftDirty(d: Draft | undefined, mine: ProgressReview | undefi
 	return a !== b;
 }
 
-export type ReviewWindow = 'open' | 'before' | 'after' | 'unscheduled';
+export type ReviewWindow = 'open' | 'before' | 'after' | 'unscheduled' | 'concluded' | 'finalized';
 
 /** Phiếu chấm chỉ mở trong ngày họp hội đồng. */
 export function reviewWindow(defenseDate: string | null, now = new Date()): ReviewWindow {
@@ -98,6 +98,16 @@ export function reviewWindow(defenseDate: string | null, now = new Date()): Revi
 	const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 	if (d.getTime() === today.getTime()) return 'open';
 	return d.getTime() > today.getTime() ? 'before' : 'after';
+}
+
+/**
+ * Phiếu chấm của một đề tài còn sửa được không: server khoá khi chủ tịch đã chốt kết luận
+ * hoặc hội đồng đã chốt (finalized) — ưu tiên trước cửa sổ ngày họp.
+ */
+export function reviewState(t: ProgressTopic, now = new Date()): ReviewWindow {
+	if (t.council_status === 'finalized') return 'finalized';
+	if (t.result?.conclusion) return 'concluded';
+	return reviewWindow(t.defense_date, now);
 }
 
 export type ViewKind = 'pdf' | 'word' | 'image' | 'other';

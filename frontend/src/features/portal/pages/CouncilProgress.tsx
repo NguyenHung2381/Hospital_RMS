@@ -14,7 +14,7 @@ import {
 	findMyReview,
 	flattenInOrder,
 	isDraftDirty,
-	reviewWindow,
+	reviewState,
 	SESSION_LABELS,
 } from '../utils/councilProgressHelpers';
 import { InlineLoading } from '@/shared/components';
@@ -185,7 +185,7 @@ export default function CouncilProgress() {
 							savingId={savingId}
 							savedId={savedId}
 							onSave={handleSave}
-							window={reviewWindow(t.defense_date)}
+							window={reviewState(t)}
 							mine={mine}
 							dirty={dirtyIds.has(t.id)}
 						/>

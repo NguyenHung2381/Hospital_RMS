@@ -46,9 +46,10 @@ const log = install(async (text, inputs) => {
 	if (/SELECT id, status FROM topics/.test(text)) return [{ id: 'DT1', status: 'approved' }];
 	if (/FROM topic_members tm/.test(text)) return members;
 	if (/SELECT d\.code/.test(text)) return [{ code: 'K1' }];
-	if (/WHERE u\.topic_member_id = @member_id/.test(text)) {
+	if (/WHERE \(u\.topic_member_id = @member_id/.test(text)) {
 		const u = EXISTING[inputs.staff_number];
-		return u ? [u] : [];
+		// H076: khớp theo mã NV, cùng họ tên với thành viên ⇒ được liên kết
+		return u ? [{ ...u, full_name: 'Nguyễn Văn B', match_kind: 'staff_number' }] : [];
 	}
 	// idGenerator.genUserId: MAX(id) của dải NVK1 ⇒ mã kế tiếp NVK10999
 	if (/SELECT MAX\(id\) AS v FROM users WHERE id LIKE @pattern/.test(text))

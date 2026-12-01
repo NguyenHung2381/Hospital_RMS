@@ -9,6 +9,7 @@ import {
 	grantTopicMemberAccounts,
 	searchUsers,
 	uploadTopicFiles,
+	type GrantAccountsResult,
 	type GrantedAccount,
 	type UserSuggestion,
 } from '../api/topicApi';
@@ -19,6 +20,13 @@ import type {
 	TopicMember,
 } from '../types/topic.type';
 import { deleteTopicFilesSettled, describeFailedDeletes } from '../utils/deleteTopicFiles';
+
+// Thành viên không cấp được (vd khớp tài khoản có sẵn khác họ tên) — server trả trong
+// `skipped`, cần báo người cấp để sửa họ tên / mã NV / email rồi cấp lại.
+const skippedMessage = (skipped: GrantAccountsResult['skipped']) =>
+	skipped.length
+		? `Chưa cấp ${skipped.length} thành viên: ${skipped.map((x) => `${x.ho_ten} — ${x.reason}`).join('; ')}`
+		: '';
 
 export interface NewMemberForm {
 	ho_ten: string;
@@ -128,6 +136,7 @@ export function useTopicDrawer(topic: Topic) {
 			const refreshed = await getTopicMembers(topic.id);
 			setMembers(refreshed);
 			if (result.credentials.length > 0) setGrantedAccounts(result.credentials);
+			setGrantError(skippedMessage(result.skipped));
 		} catch (err) {
 			setGrantError(err instanceof Error ? err.message : 'Lỗi cấp tài khoản');
 		} finally {
@@ -149,6 +158,7 @@ export function useTopicDrawer(topic: Topic) {
 			const refreshed = await getTopicMembers(topic.id);
 			setMembers(refreshed);
 			if (result.credentials.length > 0) setGrantedAccounts(result.credentials);
+			setGrantError(skippedMessage(result.skipped));
 		} catch (err) {
 			setGrantError(err instanceof Error ? err.message : 'Lỗi cấp tài khoản');
 		} finally {

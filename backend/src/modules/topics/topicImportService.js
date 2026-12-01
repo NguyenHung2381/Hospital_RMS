@@ -11,7 +11,7 @@
 const { lazyRequire } = require('../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
-const { getPool, withActorTransaction } = require('../../config/db');
+const { getPool, sql, withActorTransaction } = require('../../config/db');
 const { norm, normDept, stripQualification } = require('../../utils/vietnameseText');
 const { parseStaffNumber, readSheet } = require('../../utils/excelImport');
 const xl = require('../../utils/excelTemplate');
@@ -235,6 +235,10 @@ const statusLabel = (s) => STATUS_LABELS[s] || s;
 const statusBehind = (current, target) =>
 	!!target && target !== 'submitted' && current === 'submitted';
 
+// H092: chỉ đề tài còn đang xét (chờ duyệt / yêu cầu bổ sung) mới được nhập Excel bổ sung
+// thành viên — đề tài đã duyệt / từ chối / hủy giữ nguyên danh sách (sửa tay nếu cần).
+const MEMBER_EDITABLE = ['submitted', 'supplement'];
+
 const matchDept = (raw, lk) =>
 	raw ? lk.deptByKey.get(norm(raw)) || lk.deptByKey.get(normDept(raw)) || null : null;
 
@@ -319,6 +323,10 @@ const buildPreview = (topics, lk, defaults = {}) => {
 		else if (candidates.length && !existing)
 			errors.push(
 				`Đã có đề tài cùng tên trong đợt nhưng khác khoa/thể loại (${candidates.map((c) => c.id).join(', ')}) — bỏ qua dòng, kiểm tra lại khoa/thể loại trong file`,
+			);
+		else if (existing && !MEMBER_EDITABLE.includes(existing.status))
+			errors.push(
+				`Đã có đề tài cùng tên trong đợt (${existing.id}) đang "${statusLabel(existing.status)}" — nhập Excel chỉ bổ sung thành viên cho đề tài "Chờ phê duyệt" / "Yêu cầu bổ sung"; bỏ qua dòng, không ghi gì`,
 			);
 		else if (existing) {
 			warnings.push(
@@ -430,7 +438,21 @@ const importExcel = async ({ buffer, dry_run, defaults }, actor) => {
 				};
 				topicId = (await topicService.create(r, actorId, { inTx })).id;
 			} else if (todo.length)
-				memberIds = await withActorTransaction(actorId, (tx) => addAll(tx, topicId));
+				memberIds = await withActorTransaction(actorId, async (tx) => {
+					// Kiểm lại có khoá trong transaction: trạng thái đọc lúc xem trước có thể đã đổi
+					// (vừa được duyệt) — không thêm thành viên vào đề tài đã quyết định (H092)
+					const cur = (
+						await tx
+							.request()
+							.input('id', sql.VarChar(15), topicId)
+							.query('SELECT status FROM topics WHERE id = @id FOR UPDATE')
+					).recordset[0];
+					if (!cur || !MEMBER_EDITABLE.includes(cur.status))
+						throw new Error(
+							`đề tài ${cur ? `đang "${statusLabel(cur.status)}"` : 'không còn tồn tại'} — chỉ bổ sung thành viên cho đề tài "Chờ phê duyệt" / "Yêu cầu bổ sung"`,
+						);
+					return addAll(tx, topicId);
+				});
 		} catch (e) {
 			failures.push(
 				`${label}: ${e.message} — ${isNew ? 'chưa tạo đề tài' : `chưa bổ sung thành viên nào cho đề tài ${topicId}`}, sửa rồi nhập lại file`,

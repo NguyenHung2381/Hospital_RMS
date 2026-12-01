@@ -7,6 +7,7 @@ const {
 	utcNowSql,
 	nowSql,
 	queryBatch,
+	outerApply,
 } = require('../../config/db');
 const { genUserId, genMemberId } = require('../../utils/idGenerator');
 const bcrypt = require('bcrypt');
@@ -21,6 +22,30 @@ const logger = require('../../config/logger');
 const { httpError, publicMessage } = require('../../utils/httpError');
 const { isMaskedEmail } = require('./memberEmailMask');
 const { addSets } = require('../../utils/sqlUpdate');
+const { sameName } = require('./memberIdentity');
+
+// Tài khoản có sẵn mà grant-accounts SẼ khớp cho một thành viên — CÙNG thứ tự ưu tiên với
+// truy vấn trong grantAccountsNoEmail: đã gắn với chính dòng thành viên (topic_member_id),
+// rồi mã NV, rồi email. `match_kind` cho biết khớp theo gì.
+const MATCH_KIND_SQL = (u, memberId, staffNumber) => `CASE
+          WHEN ${u}.topic_member_id = ${memberId} THEN 'member'
+          WHEN ${staffNumber} IS NOT NULL AND ${u}.staff_number = ${staffNumber} THEN 'staff_number'
+          ELSE 'email' END`;
+const MATCH_WHERE_SQL = (u, memberId, staffNumber, email) => `(${u}.topic_member_id = ${memberId}
+             OR (${staffNumber} IS NOT NULL AND ${u}.staff_number = ${staffNumber})
+             OR (${email} IS NOT NULL AND ${u}.email = ${email}))`;
+const MATCH_ORDER_SQL = (
+	u,
+	memberId,
+	staffNumber,
+) => `CASE WHEN ${u}.topic_member_id = ${memberId} THEN 0
+                    WHEN ${staffNumber} IS NOT NULL AND ${u}.staff_number = ${staffNumber} THEN 1
+                    ELSE 2 END, ${u}.id`;
+
+// Khớp theo mã NV / email (người thêm thành viên tự nhập) mà họ tên tài khoản khác họ tên
+// thành viên ⇒ KHÔNG phải cùng người: grant-accounts không liên kết (H076/H084).
+const isNameMismatch = (memberName, matchKind, accountName) =>
+	matchKind !== 'member' && !sameName(memberName, accountName);
 
 const getMembers = async (topicId) => {
 	const pool = await getPool();
@@ -38,18 +63,34 @@ const getMembers = async (topicId) => {
         u.username,
         u.is_active      AS account_is_active,
         u.account_expires_at,
-        CASE
-          WHEN u.id IS NOT NULL THEN 0
-          WHEN tm.staff_number IS NOT NULL AND EXISTS (
-            SELECT 1 FROM users ux WHERE ux.staff_number = tm.staff_number
-          ) THEN 1
-          ELSE 0
-        END AS has_existing_account
+        ex.full_name     AS existing_full_name,
+        ex.match_kind    AS existing_match_kind
       FROM topic_members tm
       LEFT JOIN users u ON u.id = tm.user_id
+      -- Chưa liên kết: tài khoản có sẵn mà cấp tài khoản sẽ khớp (mã NV HOẶC email — H078)
+      ${outerApply(
+				`SELECT ux.full_name,
+               ${MATCH_KIND_SQL('ux', 'tm.id', 'tm.staff_number')} AS match_kind
+        FROM users ux
+        WHERE tm.user_id IS NULL
+          AND ${MATCH_WHERE_SQL('ux', 'tm.id', 'tm.staff_number', 'tm.email')}
+        ORDER BY ${MATCH_ORDER_SQL('ux', 'tm.id', 'tm.staff_number')}
+        OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`,
+				'ex',
+			)}
       WHERE tm.topic_id = @topic_id
     `);
-	return result.recordset;
+	return result.recordset.map(({ existing_full_name, existing_match_kind, ...m }) => {
+		const hasExisting = !m.user_id && !!existing_match_kind;
+		return {
+			...m,
+			has_existing_account: hasExisting ? 1 : 0,
+			// Cách khớp + cờ "khác họ tên" cho người cấp biết TRƯỚC khi bấm cấp (H076/H078)
+			existing_account_match: hasExisting ? existing_match_kind : null,
+			existing_account_name_mismatch:
+				hasExisting && isNameMismatch(m.ho_ten, existing_match_kind, existing_full_name),
+		};
+	});
 };
 
 // Thêm 1 thành viên trên transaction có sẵn (đã ghi người thao tác). Người gọi tự đồng bộ
@@ -226,18 +267,33 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 				.input('member_id', sql.VarChar(22), member.id)
 				.input('staff_number', sql.Int, staffNumber)
 				.input('email', sql.VarChar(255), member.email || null).query(`
-					SELECT u.id, u.username, u.role_id, u.is_active, u.account_expires_at,
-					       u.deactivated_reason, r.code AS role_code
+					SELECT u.id, u.username, u.full_name, u.role_id, u.is_active, u.account_expires_at,
+					       u.deactivated_reason, r.code AS role_code,
+					       ${MATCH_KIND_SQL('u', '@member_id', '@staff_number')} AS match_kind
 					FROM users u
 					LEFT JOIN roles r ON r.id = u.role_id
-					WHERE u.topic_member_id = @member_id
-					   OR u.staff_number = @staff_number
-					   OR (@email IS NOT NULL AND u.email = @email)
-					ORDER BY CASE WHEN u.topic_member_id = @member_id THEN 0 ELSE 1 END,
-					         CASE WHEN u.staff_number = @staff_number THEN 0 ELSE 1 END,
-					         CASE WHEN @email IS NOT NULL AND u.email = @email THEN 0 ELSE 1 END OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
+					WHERE ${MATCH_WHERE_SQL('u', '@member_id', '@staff_number', '@email')}
+					ORDER BY ${MATCH_ORDER_SQL('u', '@member_id', '@staff_number')}
+					OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
 				`);
 			const existingUser = existingUserResult.recordset[0];
+
+			// Mã NV / email do người thêm thành viên tự nhập ⇒ chỉ liên kết khi họ tên tài khoản khớp
+			// họ tên thành viên (bỏ dấu, bỏ học vị). Khác tên: không liên kết, không tạo tài khoản mới
+			// trùng mã NV / email — báo người cấp kiểm tra lại (H076/H084). Trước đây khớp mã NV hay
+			// email là liên kết luôn: người khai thành viên gắn được tài khoản của bất kỳ ai vào đề
+			// tài, rồi lần cấp nâng quyền / gia hạn / mở lại tài khoản đó.
+			if (
+				existingUser &&
+				isNameMismatch(member.ho_ten, existingUser.match_kind, existingUser.full_name)
+			) {
+				const by = existingUser.match_kind === 'email' ? 'email' : 'mã NV';
+				throw httpError(
+					409,
+					`Họ tên "${member.ho_ten}" không khớp tài khoản ${existingUser.username} (${existingUser.full_name}) có cùng ${by} — chưa liên kết. Kiểm tra lại họ tên / ${by} của thành viên rồi cấp lại.`,
+					{ code: 'ACCOUNT_NAME_MISMATCH' },
+				);
+			}
 
 			let userId = existingUser?.id;
 			let username = existingUser?.username;
@@ -251,10 +307,18 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 					throw httpError(500, 'Không sinh được mã tài khoản mới');
 				}
 				username = await ensureUniqueUsername(tx, baseUsername, userId);
-				const storedEmail =
-					member.email && String(member.email).trim()
-						? String(member.email).trim()
-						: `${String(userId).toLowerCase()}@member.local`;
+				// H040: email trên dòng thành viên do NGƯỜI KHÁC nhập (chủ nhiệm / người đăng ký),
+				// chưa ai xác minh. users.email là kênh nhận mã OTP đặt lại mật khẩu (passwordResetService
+				// tra tài khoản theo email) ⇒ ghi email đó vào tài khoản mới thì ai gõ email của mình vào
+				// dòng thành viên người khác sẽ đặt lại được mật khẩu và chiếm tài khoản vừa cấp.
+				// Cơ chế gọn nhất: tài khoản mới luôn nhận email giả `<mã>@member.local` (như thành viên
+				// không có email — địa chỉ .local không nhận được thư nên không thành kênh nhận OTP). Email
+				// thật chỉ gắn khi quản trị cập nhật trong Quản lý người dùng sau khi xác nhận với chính
+				// người dùng (lúc giao mật khẩu tạm) — đó là bước xác minh. Email vẫn lưu ở dòng thành viên.
+				const storedEmail = `${String(userId).toLowerCase()}@member.local`;
+				if (member.email && String(member.email).trim())
+					note =
+						'Email thành viên chưa được xác minh nên chưa gắn vào tài khoản (chưa dùng được để đặt lại mật khẩu) — xác nhận với người dùng rồi cập nhật email trong Quản lý người dùng.';
 
 				// Mật khẩu tạm ngẫu nhiên — trả cho người cấp (password_plain), bắt đổi ở lần đăng nhập đầu.
 				tempPassword = generateTempPassword(username);
@@ -302,12 +366,21 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 					!!existingUser.account_expires_at &&
 					new Date(existingUser.account_expires_at) < new Date();
 				const reopenable = expired && existingUser.deactivated_reason === 'expired';
+				// H077: chỉ khớp qua EMAIL (mã NV không khớp / thành viên không có mã NV) ⇒ không
+				// điền mã NV, SĐT, chức vụ do người khai nhập vào các ô đang trống của tài khoản —
+				// mã NV là yếu tố định danh ở cổng hội nghị / khóa học. Khớp theo mã NV hoặc tài
+				// khoản đã gắn với chính dòng này (và họ tên đã khớp ở trên) thì điền như cũ.
+				const fillIdentity = existingUser.match_kind !== 'email';
 				const req = new sql.Request(tx)
 					.input('uid', sql.VarChar(20), userId)
 					.input('topic_member_id', sql.VarChar(22), member.id)
-					.input('staff_number', sql.Int, staffNumber)
-					.input('phone_number', sql.VarChar(10), member.phone_number || null)
-					.input('position_detail', sql.NVarChar(255), member.position || null)
+					.input('staff_number', sql.Int, fillIdentity ? staffNumber : null)
+					.input('phone_number', sql.VarChar(10), fillIdentity ? member.phone_number || null : null)
+					.input(
+						'position_detail',
+						sql.NVarChar(255),
+						fillIdentity ? member.position || null : null,
+					)
 					.input('actor_id', sql.VarChar(20), actorId);
 
 				if (isTopicAccount) {
@@ -394,14 +467,18 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 				ho_ten: member.ho_ten,
 				// Lỗi CSDL / lỗi code không trả nguyên văn (đã ghi log đầy đủ ở trên)
 				reason: publicMessage(err),
+				// ACCOUNT_NAME_MISMATCH: khớp tài khoản khác họ tên — người cấp cần sửa dữ liệu thành viên
+				...(err.code === 'ACCOUNT_NAME_MISMATCH' && { code: err.code }),
 			});
 		}
 	}
 
 	if (credentials.length === 0) {
 		if (skipped.length > 0) {
+			// Mọi thành viên đều bị từ chối vì khớp tài khoản khác tên ⇒ lỗi dữ liệu (409), không phải lỗi hệ thống
+			const allMismatch = skipped.every((x) => x.code === 'ACCOUNT_NAME_MISMATCH');
 			throw httpError(
-				500,
+				allMismatch ? 409 : 500,
 				skipped.length === 1
 					? skipped[0].reason
 					: `Không cấp được tài khoản cho ${skipped.length} thành viên`,

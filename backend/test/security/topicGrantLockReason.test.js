@@ -15,6 +15,9 @@ const PAST = new Date('2020-01-01');
 const mk = (id, role_code, reason) => ({
 	id,
 	username: id,
+	// H076: khớp theo mã NV, cùng họ tên với thành viên ⇒ được liên kết
+	full_name: 'Nguyễn Văn B',
+	match_kind: 'staff_number',
 	role_id: role_code === 'member' ? 'VT06' : 'VT05',
 	role_code,
 	is_active: 0,
@@ -35,7 +38,7 @@ const log = install(async (text, inputs) => {
 	if (/SELECT id, status FROM topics/.test(text)) return [{ id: 'DT1', status: 'approved' }];
 	if (/FROM topic_members tm/.test(text)) return members;
 	if (/SELECT d\.code/.test(text)) return [{ code: 'K1' }];
-	if (/WHERE u\.topic_member_id = @member_id/.test(text)) {
+	if (/WHERE \(u\.topic_member_id = @member_id/.test(text)) {
 		const u = EXISTING[inputs.staff_number];
 		return u ? [u] : [];
 	}
