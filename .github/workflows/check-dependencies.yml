@@ -57,9 +57,20 @@ jobs:
         working-directory: ${{ steps.dir.outputs.path }}
         run: npm ci --ignore-scripts --no-fund --no-audit
       - name: Chữ ký registry
-        # Xác minh gói tải về đúng là gói registry npm đã ký (chống giả mạo / mirror độc)
+        # Xác minh gói tải về đúng là gói registry npm đã ký (chống giả mạo / mirror độc).
+        # Bình thường 5–10s, nhưng registry thỉnh thoảng treo tới hết timeout của job (10 phút)
+        # → giới hạn 120s/lần, thử lại tối đa 3 lần. CHỈ thử lại khi treo (mã 124 của timeout):
+        # chữ ký sai / lỗi khác thì dừng ngay, không thử lại cho tới khi "qua".
         working-directory: ${{ steps.dir.outputs.path }}
-        run: npm audit signatures
+        run: |
+          for i in 1 2 3; do
+            timeout -k 10 120 npm audit signatures && exit 0
+            code=$?
+            [ "$code" -eq 124 ] || exit "$code"
+            echo "::warning::npm audit signatures treo quá 120s (lần $i/3), thử lại"
+          done
+          echo "::error::npm audit signatures treo cả 3 lần — registry npm có thể đang sự cố"
+          exit 1
       - name: Lỗ hổng — thư viện chạy production (chặn từ high)
         working-directory: ${{ steps.dir.outputs.path }}
         run: npm audit --omit=dev --audit-level=high
