@@ -2,13 +2,42 @@ import type { Html5Qrcode } from 'html5-qrcode';
 
 // Tiện ích dùng chung cho các màn hình quét QR (QrScanner, trang quét vé hội thảo).
 
-/** Trình duyệt chỉ cho getUserMedia trên HTTPS hoặc localhost. Truy cập qua IP LAN
- * (http://192.168.x.x) thì camera trực tiếp bị chặn — khi đó vẫn quét được bằng
- * cách chụp ảnh / chọn ảnh (input file không cần secure context). */
-export const canUseLiveCamera =
-	typeof window !== 'undefined' &&
-	window.isSecureContext &&
-	!!navigator.mediaDevices?.getUserMedia;
+/** Header Permissions-Policy cấm camera cho trang (vd reverse proxy HTTPS đứng trước gắn
+ * thêm `camera=()` — trình duyệt gộp 2 header, khoá trùng thì giá trị sau thắng). Chrome
+ * (Android) khi đó từ chối getUserMedia ngay, không hỏi quyền, và người dùng không mở được
+ * trong cài đặt trang; Safari bỏ qua header này nên iPhone vẫn quét bình thường. */
+function blockedByPermissionsPolicy(): boolean {
+	if (typeof document === 'undefined') return false;
+	const doc = document as Document & {
+		featurePolicy?: { allowsFeature(feature: string): boolean };
+	};
+	try {
+		return doc.featurePolicy ? !doc.featurePolicy.allowsFeature('camera') : false;
+	} catch {
+		return false;
+	}
+}
+
+/** Lý do không quét trực tiếp bằng camera được (null = được):
+ *  - insecure: trình duyệt chỉ cho getUserMedia trên HTTPS hoặc localhost; truy cập qua
+ *    IP LAN (http://192.168.x.x) thì camera trực tiếp bị chặn.
+ *  - policy: máy chủ gửi Permissions-Policy cấm camera.
+ * Cả hai trường hợp vẫn quét được bằng cách chụp ảnh / chọn ảnh (input file không chịu
+ * ràng buộc này). */
+export const liveCameraBlockReason: 'insecure' | 'policy' | null =
+	typeof window === 'undefined' || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia
+		? 'insecure'
+		: blockedByPermissionsPolicy()
+			? 'policy'
+			: null;
+
+export const canUseLiveCamera = liveCameraBlockReason === null;
+
+/** Câu giải thích (1 đoạn, không có phần "vẫn chụp ảnh được") cho người dùng. */
+export const LIVE_CAMERA_BLOCK_TEXT: Record<'insecure' | 'policy', string> = {
+	insecure: 'Kết nối hiện tại chưa bảo mật (không phải HTTPS) nên trình duyệt chặn quét trực tiếp bằng camera.',
+	policy: 'Cấu hình máy chủ đang chặn camera cho trang này nên trình duyệt không cho quét trực tiếp (hãy báo quản trị hệ thống).',
+};
 
 function loadImage(file: File): Promise<HTMLImageElement> {
 	return new Promise((resolve, reject) => {

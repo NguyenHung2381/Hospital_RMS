@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { CameraSvg, ImageSvg, QrSvg, WarnSvg } from '@/assets/icons';
-import { canUseLiveCamera, decodeImageFile } from './qrImage';
+import { canUseLiveCamera, decodeImageFile, LIVE_CAMERA_BLOCK_TEXT, liveCameraBlockReason } from './qrImage';
 import styles from './QrScanner.module.css';
 
 /** html5-qrcode yêu cầu mỗi #id chỉ được dùng bởi 1 instance tại 1 thời điểm —
@@ -132,12 +132,12 @@ export function QrScanner({ onScan, paused }: QrScannerProps) {
 				</div>
 			)}
 
-			{!canUseLiveCamera && (
+			{liveCameraBlockReason && (
 				<div className={styles.notice}>
 					<WarnSvg className={styles.noticeIcon} />
 					<span>
-						Kết nối hiện tại chưa bảo mật (không phải HTTPS) nên trình duyệt không cho quét trực tiếp
-						bằng camera. Bạn vẫn điểm danh được bằng cách <b>chụp ảnh mã QR</b>.
+						{LIVE_CAMERA_BLOCK_TEXT[liveCameraBlockReason]} Bạn vẫn điểm danh được bằng cách{' '}
+						<b>chụp ảnh mã QR</b>.
 					</span>
 				</div>
 			)}
@@ -180,7 +180,7 @@ export function QrScanner({ onScan, paused }: QrScannerProps) {
 					ref={fileInputRef}
 					type='file'
 					accept='image/*'
-					// Không secure context → mở thẳng camera của máy để chụp.
+					// Không quét trực tiếp được (không HTTPS / bị chặn) → mở thẳng camera của máy để chụp.
 					capture={canUseLiveCamera ? undefined : 'environment'}
 					className={styles.fileInput}
 					onChange={handleFile}

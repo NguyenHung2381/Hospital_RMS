@@ -1097,7 +1097,8 @@ HTTPS kết thúc ở reverse proxy đứng trước cổng `8081`; container ch
 
 - Đặt `TRUSTED_PROXIES=<IP proxy>` trong `.env` (11.3): nginx tự trả 403 cho mọi máy khác. Chặn thêm bằng `scripts/firewall-ports.sh apply --allow "8081@<IP proxy>"` (13.2).
 - IIS ARR mặc định **không** gửi `X-Forwarded-Proto`: thêm server variable `HTTP_X_FORWARDED_PROTO` = `https` trong rule URL Rewrite. Thiếu thì backend log cảnh báo `Request ... tới qua http, không phải https` và trình duyệt không nhận HSTS.
-- Kiểm tra: từ 1 máy trong LAN `curl -I http://<IP-VM>:8081` phải trả `403`; `curl -sI https://nckh.bvnghean.vn/ | grep -i strict-transport` phải có HSTS; `docker compose -f docker-compose.prod.yml logs frontend | tail` — cột đầu là IP thật người dùng, không phải IP proxy.
+- Proxy **không** được tự gắn thêm header bảo mật cho trang (`Permissions-Policy`, `X-Frame-Options`, `Referrer-Policy`, CSP…): container đã gửi sẵn (13.4). Trình duyệt gộp 2 header `Permissions-Policy`, khoá trùng thì giá trị sau thắng, nên mẫu "hardening" phổ biến `Permissions-Policy: camera=(), geolocation=() …` của proxy sẽ đè `camera=(self)`: Chrome/Android không mở được camera quét QR (không hỏi quyền) và không lấy được vị trí khi điểm danh; iPhone vẫn chạy vì Safari bỏ qua header này. Proxy nginx thì xoá dòng `add_header Permissions-Policy …` (hoặc `proxy_hide_header` rồi tự đặt lại `camera=(self), geolocation=(self)`); IIS thì xoá Custom Header tương ứng.
+- Kiểm tra: từ 1 máy trong LAN `curl -I http://<IP-VM>:8081` phải trả `403`; `curl -sI https://nckh.bvnghean.vn/ | grep -i permissions-policy` chỉ được ra **1** dòng; `curl -sI https://nckh.bvnghean.vn/ | grep -i strict-transport` phải có HSTS; `docker compose -f docker-compose.prod.yml logs frontend | tail` — cột đầu là IP thật người dùng, không phải IP proxy.
 
 **b) Tự dựng HTTPS trên máy ảo** (domain đã trỏ về máy, nhận được kết nối 80/443 từ Internet để Let's Encrypt xác thực):
 
@@ -1438,6 +1439,7 @@ Script ghi secret mới vào đúng nơi đang giữ: `backend/.env.production`,
 | Compose báo lỗi ở `env_file` | Compose cũ hơn 2.24: cài Docker theo bước 8, không dùng gói `docker.io` / snap. |
 | Backend cảnh báo `DB_TRUST_SERVER_CERT` / lỗi `ERR_TLS_CERT_ALTNAME_INVALID` | Chưa bật kiểm tra chứng chỉ PostgreSQL / tên kết nối không có trong chứng chỉ (6.7). |
 | Log backend: `tới qua http, không phải https` | Reverse proxy không gửi `X-Forwarded-Proto: https`, hoặc IP proxy không nằm trong `TRUSTED_PROXIES` (13.3). |
+| Android không bật được camera quét QR / không lấy được vị trí điểm danh, iPhone vẫn được | Reverse proxy gắn thêm `Permissions-Policy: camera=() …` đè header của container (13.3). Kiểm tra `curl -sI https://<domain>/ \| grep -i permissions-policy`. |
 | Mọi người dùng bị khoá đăng nhập theo IP cùng lúc | Nginx thấy mọi request đến từ IP proxy: proxy không gửi `X-Forwarded-For`, hoặc không nằm trong `TRUSTED_PROXIES`. |
 | Log backend: `không đọc được /run/redis-secret/pass` | Container `redis` chưa sinh kịp mật khẩu. Chạy lại `up -d`; app vẫn chạy, chỉ tạm không có cache. |
 | Backend báo `EACCES` khi ghi upload / log | Quyền volume chưa chuyển cho user `node` (lần đầu nâng cấp từ bản chạy root, entrypoint tự chuyển, có thể mất vài phút): `docker compose -f docker-compose.prod.yml up -d --force-recreate backend`. |

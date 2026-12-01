@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { CameraSvg, ImageSvg, LockSvg, QrSvg, RefreshSvg, WarnSvg, XSvg } from '@/assets/icons';
-import { canUseLiveCamera, decodeImageFile } from '@/shared/components/QrScanner/qrImage';
+import {
+	canUseLiveCamera,
+	decodeImageFile,
+	LIVE_CAMERA_BLOCK_TEXT,
+	liveCameraBlockReason,
+} from '@/shared/components/QrScanner/qrImage';
 import { primeAudio, type ScanTone } from './feedback';
 import styles from './TicketCamera.module.css';
 
@@ -299,15 +304,15 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 
 			{!live && (
 				<div className={styles.panel}>
-					{!canUseLiveCamera ? (
+					{liveCameraBlockReason ? (
 						<>
 							<span className={`${styles.panelIcon} ${styles.iconWarn}`}>
 								<LockSvg />
 							</span>
 							<h2 className={styles.panelTitle}>Không quét trực tiếp được</h2>
 							<p className={styles.panelText}>
-								Kết nối hiện tại chưa bảo mật (không phải HTTPS) nên trình duyệt chặn camera trực tiếp. Bạn vẫn
-								điểm danh được bằng cách <b>chụp ảnh mã QR</b>.
+								{LIVE_CAMERA_BLOCK_TEXT[liveCameraBlockReason]} Bạn vẫn quét được bằng cách{' '}
+								<b>chụp ảnh mã QR</b>.
 							</p>
 							<div className={styles.panelActions}>
 								<button type='button' className={styles.btnPrimary} onClick={pickFile} disabled={fileBusy || paused}>
