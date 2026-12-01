@@ -15,11 +15,8 @@ const { norm, normDept } = require('../../../utils/vietnameseText');
 const { parseDob, parseDateCell, readSheet } = require('../../../utils/excelImport');
 const { normalizeGender } = require('../../../utils/gender');
 const traineeService = require('./traineeService');
-const { maskSensitive } = require('./traineeListService');
 const { httpError } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
-
-const HIDDEN_WARNING = 'Học viên này đang bị ẩn khỏi danh sách.';
 
 const COLUMN_MATCHERS = [
 	['stt', (h) => h === 'stt' || h === 'tt' || h === 'so tt'],
@@ -182,7 +179,7 @@ const buildPreview = (rows, lookups) => {
 			action = 'duplicate';
 			warnings.push(`Trùng CCCD với dòng ${firstRow} — cập nhật chung 1 học viên.`);
 		} else if (row.national_id) seenNationalIds.set(row.national_id, row.row);
-		if (existing?.hidden_at) warnings.push(HIDDEN_WARNING);
+		if (existing?.hidden_at) warnings.push('Học viên này đang bị ẩn khỏi danh sách.');
 
 		return {
 			...row,
@@ -194,27 +191,6 @@ const buildPreview = (rows, lookups) => {
 			warnings,
 		};
 	});
-};
-
-// Dry-run cho người không có trainees:read_sensitive (system:manage): không được lộ CCCD trong
-// file có khớp học viên nào không — nếu không, tải file thử nhiều CCCD là dò ra CCCD đầy đủ (cùng
-// lý do traineeListService chỉ cho tìm theo CCCD khi có read_sensitive). Bỏ action / trainee_id /
-// cảnh báo hồ sơ ẩn, che CCCD còn 4 số cuối, tổng kết chỉ còn số dòng. Cảnh báo "Trùng CCCD với dòng N" chỉ so trong file nên giữ.
-const maskedDryRun = (preview) => {
-	const rows = preview.map(({ action: _a, trainee_id: _t, ...r }) => ({
-		...maskSensitive(r, false),
-		warnings: r.warnings.filter((w) => w !== HIDDEN_WARNING),
-	}));
-	const warnings = [];
-	for (const p of rows)
-		for (const w of p.warnings) warnings.push(`Dòng ${p.row} (${p.full_name}): ${w}`);
-	return {
-		dry_run: true,
-		masked: true,
-		rows,
-		summary: { total: rows.length },
-		warnings,
-	};
 };
 
 const WRITE_FIELDS = [
@@ -297,12 +273,22 @@ const failedWarnings = (failed) =>
 			]
 		: [];
 
-/** sensitive: người gọi có trainees:read_sensitive (hoặc system:manage) — mặc định false (che). */
+// Học viên có sẵn chỉ khớp theo CCCD: xem trước (action / trainee_id / cảnh báo hồ sơ ẩn) lẫn nhập
+// thật (inserted / updated, ghi đè hồ sơ có sẵn) đều cho biết CCCD nào đã có hồ sơ — tải file thử
+// nhiều CCCD là dò ra CCCD đầy đủ, điều mà danh sách học viên chỉ cho người có read_sensitive. Nên
+// file có CCCD chỉ nhận từ người có trainees:read_sensitive (hoặc system:manage), chặn TRƯỚC khi
+// đọc hồ sơ học viên nào; file không có CCCD vẫn nhập được (mọi dòng là thêm mới). Như nhập danh
+// sách vào khóa (enrollmentImportService) và nhập sổ thực hành.
+/** sensitive: người gọi có trainees:read_sensitive (hoặc system:manage). */
 const importExcel = async ({ buffer, dry_run, sensitive = false }, actorId) => {
 	const { rows: rawRows } = await parseWorkbook(buffer);
+	if (!sensitive && rawRows.some((r) => r.national_id))
+		throw httpError(
+			403,
+			'File có cột CCCD — cần quyền xem dữ liệu nhạy cảm của học viên. Để trống cột CCCD hoặc nhờ người có quyền nhập.',
+		);
 	const lookups = await loadLookups();
 	const preview = buildPreview(rawRows, lookups);
-	if (dry_run && !sensitive) return maskedDryRun(preview);
 
 	const warnings = [];
 	for (const p of preview) {

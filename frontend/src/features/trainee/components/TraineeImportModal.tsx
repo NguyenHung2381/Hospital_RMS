@@ -8,12 +8,15 @@ import type { TraineeImportResult } from '../types/trainee.type';
 import styles from '../pages/Trainees.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
+import { usePermission } from '@/shared/hooks/usePermission';
 import { Pagination } from '@/shared/components/Table/Pagination';
 
 // Nhập học viên hàng loạt từ Excel: chọn file → dry-run xem trước từng dòng
 // (khớp đối tượng học viên/khoa/phòng) → xác nhận nhập. Mirror
 // ParticipantImportModal.tsx (seminar) — cùng cơ chế dry_run/commit ở backend.
 export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+	// Khớp theo CCCD lộ CCCD nào có hồ sơ ⇒ backend chỉ nhận file có CCCD từ người được xem CCCD
+	const canUseCccd = usePermission().has('trainees:read_sensitive');
 	const [file, setFile] = useState<File | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState('');
@@ -57,7 +60,6 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 	const rows = preview?.rows ?? [];
 	const pg = useClientPaging(rows);
 	const s = preview?.summary;
-	const masked = !!preview?.masked;
 
 	return (
 		<Modal
@@ -90,6 +92,13 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 							Cột nhận diện: <b>Họ và tên</b> (bắt buộc), CCCD (CMT/CCCD), Giới tính (Nam/Nữ hoặc ông/bà), Ngày/Nơi cấp, Hộ khẩu thường trú, Nơi sinh, Mã học viên, Ngày tốt nghiệp, Ngày cấp bằng, Ngày sinh, Giới tính, CCCD, SĐT, Email,
 							Địa chỉ, Đối tượng học viên, Khoa/phòng, Trình độ, Trường đào tạo, Năm tốt nghiệp,
 							Ghi chú. Đối tượng không khớp tên sẽ để trống; khoa/phòng không có trong hệ thống sẽ ghi nguyên tên vào Đơn vị công tác.
+							{!canUseCccd && (
+								<>
+									{' '}
+									Để trống cột <b>CCCD</b> — nhập file có CCCD cần quyền xem dữ liệu nhạy cảm của học viên; mọi dòng sẽ
+									được thêm mới.
+								</>
+							)}
 						</span>
 					</div>
 
@@ -110,27 +119,10 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 							<div className={`${styles.noticeBox} ${styles.noticeOk}`} style={{ marginTop: 12 }}>
 								<CheckSvg />
 								<span>
-									Đọc được <b>{s.total}</b> dòng
-									{masked ? (
-										'.'
-									) : (
-										<>
-											{' '}
-											· {s.new} học viên mới · {s.update} cập nhật (trùng CCCD) · {s.matched_type} khớp đối tượng ·{' '}
-											{s.matched_department} khớp khoa/phòng.
-										</>
-									)}
+									Đọc được <b>{s.total}</b> dòng · {s.new} học viên mới · {s.update} cập nhật (trùng CCCD) · {s.matched_type} khớp đối tượng ·{' '}
+									{s.matched_department} khớp khoa/phòng.
 								</span>
 							</div>
-
-							{masked && (
-								<div className={styles.noticeBox} style={{ marginTop: 8 }}>
-									<InfoSvg />
-									<span>
-										Bạn không có quyền xem đầy đủ CCCD nên bản xem trước không cho biết dòng nào trùng học viên đã có. Khi nhập, dòng có CCCD đã có sẽ cập nhật học viên đó, còn lại thêm mới.
-									</span>
-								</div>
-							)}
 
 							{preview!.warnings.length > 0 && (
 								<ul className={styles.warnList}>
@@ -149,7 +141,7 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 										<tr>
 											<th className={tbl.thIdx}>STT</th>
 											<th>Họ tên</th>
-											{!masked && <th>Thao tác</th>}
+											<th>Thao tác</th>
 <th>Đối tượng</th>
 											<th>Khoa/phòng</th>
 											<th>SĐT</th>
@@ -168,9 +160,7 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 														</div>
 													))}
 												</td>
-												{!masked && (
-													<td>{r.action === 'new' ? 'Thêm mới' : r.action === 'update' ? 'Cập nhật' : 'Trùng dòng trên'}</td>
-												)}
+												<td>{r.action === 'new' ? 'Thêm mới' : r.action === 'update' ? 'Cập nhật' : 'Trùng dòng trên'}</td>
 <td>{r.trainee_type_raw || '—'}</td>
 												<td>{r.department_raw || '—'}</td>
 												<td>{r.phone || '—'}</td>
