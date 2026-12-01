@@ -56,6 +56,19 @@ const buildBody = (data: object, files?: File[]): BodyInit => {
 	return form;
 };
 
+// Gửi kèm file (multipart): captcha đi trong header để máy chủ kiểm TRƯỚC khi nhận file
+// (backend publicPortalController.captchaBeforeUpload) — bot không qua captcha không ghi được
+// byte nào xuống đĩa. Header chỉ nhận ký tự Latin-1: token captcha là ASCII.
+type CaptchaFields = { captcha_token?: string; captcha_answer?: string };
+const captchaHeaders = (data: CaptchaFields): Record<string, string> => ({
+	'X-Captcha-Token': data.captcha_token ?? '',
+	'X-Captcha-Answer': data.captcha_answer ?? '',
+});
+const withoutCaptcha = <T extends CaptchaFields>(data: T) =>
+	Object.fromEntries(
+		Object.entries(data).filter(([k]) => k !== 'captcha_token' && k !== 'captcha_answer'),
+	) as Omit<T, 'captcha_token' | 'captcha_answer'>;
+
 /** Số file đính kèm tối đa trên cổng công khai — khớp MAX_FILES ở backend (định dạng/dung lượng: useUploadPolicy) */
 export const PUBLIC_UPLOAD_MAX_FILES = 10;
 
@@ -269,11 +282,11 @@ export interface RegistrationFileUploadResult {
 /** Gửi đăng ký: luôn multipart — `data` = JSON form, mỗi loại hồ sơ 1 phần `files[<kind>]` */
 export const registerCourse = (data: RegisterPayload, files: Partial<Record<RegistrationFileKind, File>>) => {
 	const form = new FormData();
-	form.append('data', JSON.stringify(data));
+	form.append('data', JSON.stringify(withoutCaptcha(data)));
 	(Object.entries(files) as [RegistrationFileKind, File | undefined][]).forEach(([kind, file]) => {
 		if (file) form.append(`files[${kind}]`, file);
 	});
-	return request<RegisterResult>('/course-registration', { method: 'POST', body: form });
+	return request<RegisterResult>('/course-registration', { method: 'POST', body: form, headers: captchaHeaders(data) });
 };
 
 export interface CourseRegistrationRules {
@@ -424,11 +437,12 @@ export const uploadRegistrationFile = (
 	file: File,
 ) => {
 	const form = new FormData();
-	form.append('data', JSON.stringify(proof));
 	form.append('file', file);
+	// Yếu tố thứ hai đi trong header để máy chủ kiểm TRƯỚC khi nhận file (không nhận email ở bước này)
 	return request<RegistrationFileUploadResult>(`/course-registration/${encodeURIComponent(code)}/files/${seg(kind)}`, {
 		method: 'POST',
 		body: form,
+		headers: { 'X-Registration-Proof': encodeURIComponent(JSON.stringify(proof)) },
 	});
 };
 
@@ -528,7 +542,10 @@ export interface TopicRegisterPayload {
 export const registerTopic = (data: TopicRegisterPayload, files?: File[]) =>
 	request<{ topic_id: string | null }>('/topic-registration', {
 		method: 'POST',
-		body: buildBody(data, files),
+		// Kèm file ⇒ multipart, captcha chuyển sang header; không file ⇒ JSON như cũ
+		...(files?.length
+			? { body: buildBody(withoutCaptcha(data), files), headers: captchaHeaders(data) }
+			: { body: buildBody(data) }),
 	});
 
 // ─── Tra cứu hồ sơ đề tài theo mã ────────────────────────────────────────────
@@ -714,8 +731,8 @@ export interface SeminarTestQrInfo {
 export interface SeminarTestQrChoice {
 	id: string;
 	full_name: string;
+	/** Gợi ý đơn vị đã che bớt (chữ cái đầu mỗi từ) — đủ để nhận ra mình */
 	organization: string | null;
-	department: string | null;
 	/** Khách đã tự thêm qua QR chung trước đó */
 	guest: boolean;
 }

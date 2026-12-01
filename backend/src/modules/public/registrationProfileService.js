@@ -18,6 +18,7 @@ const { httpError } = require('../../utils/httpError');
 const { normalizeGender } = require('../../utils/gender');
 const { maskEmail } = require('../../utils/maskEmail');
 const { checkNationalId } = require('../../utils/nationalId');
+const attempts = require('../../utils/attemptLimiter');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const courseRegistrationService = require('../training/registration/courseRegistrationService');
 const traineeService = require('../training/trainees/traineeService');
@@ -268,12 +269,18 @@ const TRAINEE_WRITABLE = [
 /**
  * Cập nhật hồ sơ học viên của nhân viên đang đăng nhập bằng thông tin vừa khai ở form đăng ký.
  * Ô trống thì giữ dữ liệu cũ. Họ tên / khoa / trình độ đồng bộ theo hồ sơ nhân sự.
- * CCCD đang thuộc hồ sơ học viên khác ⇒ bỏ qua trường đó (báo trong `skipped`), phòng Đào tạo
- * đối chiếu — không gộp / không ghi đè hồ sơ của người khác.
+ * CCCD đang thuộc hồ sơ học viên khác (hoặc đã đổi CCCD quá nhiều lần trong ngày) ⇒ bỏ qua
+ * trường đó (báo trong `skipped` bằng câu chung NID_NOT_SAVED), phòng Đào tạo đối chiếu — không
+ * gộp / không ghi đè hồ sơ của người khác.
  * @param {{ id: string }} user
  * @param {Record<string, any>} data body đã qua validator
  * @returns {Promise<{ updated: string[], skipped: Array<{ key: string, reason: string }> }>}
  */
+const NID_CHANGE_PER_DAY = 5;
+const DAY = 24 * 60 * 60;
+const NID_NOT_SAVED =
+	'Chưa cập nhật được số CCCD vào hồ sơ — Trung tâm Đào tạo sẽ đối chiếu và cập nhật giúp bạn.';
+
 const updateMine = async (user, data) => {
 	const account = await loadStaffAccount(user.id);
 	const pool = await getPool();
@@ -310,22 +317,30 @@ const updateMine = async (user, data) => {
 		fields[key] = v;
 	}
 
-	if (fields.national_id) {
-		const dup = await pool
-			.request()
-			.input('nid', sql.VarChar(20), fields.national_id)
-			.input('tid', sql.VarChar(20), trainee.id)
-			.query(
-				'SELECT 1 AS x FROM trainees WHERE national_id = @nid AND id <> @tid OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
-			);
-		if (dup.recordset.length) {
+	// Đổi CCCD: số đang thuộc hồ sơ học viên khác thì không ghi. Phản hồi KHÔNG nói lý do (câu
+	// chung, không nhắc "hồ sơ khác") và mỗi tài khoản chỉ thử được NID_CHANGE_PER_DAY số CCCD
+	// mới / ngày — quá ngưỡng thì mọi số mới đều bị giữ lại với cùng câu đó ⇒ nhân viên đăng
+	// nhập không dùng form này dò được số CCCD nào đã có trong hệ thống.
+	if (fields.national_id && fields.national_id !== clean(trainee.national_id)) {
+		const allowed = await attempts.hit('profile-national-id', user.id, NID_CHANGE_PER_DAY, DAY);
+		const dup =
+			allowed &&
+			(
+				await pool
+					.request()
+					.input('nid', sql.VarChar(20), fields.national_id)
+					.input('tid', sql.VarChar(20), trainee.id)
+					.query(
+						'SELECT 1 AS x FROM trainees WHERE national_id = @nid AND id <> @tid OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
+					)
+			).recordset.length;
+		if (!allowed || dup) {
 			delete fields.national_id;
-			skipped.push({
-				key: 'national_id',
-				reason:
-					'Số CCCD này đang gắn với một hồ sơ học viên khác — Trung tâm Đào tạo sẽ đối chiếu.',
-			});
+			skipped.push({ key: 'national_id', reason: NID_NOT_SAVED });
 		}
+	} else if (fields.national_id) {
+		// Không đổi ⇒ khỏi ghi lại
+		delete fields.national_id;
 	}
 	if (fields.trainee_type_id) {
 		const t = await pool

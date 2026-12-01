@@ -239,7 +239,7 @@ const asMulter = (byKind) =>
 
 // Chạy controller như express (asyncHandler gọi next(err) khi lỗi). files: không truyền ⇒ đủ hồ sơ
 // theo body.source; null ⇒ request không kèm file (không phải multipart)
-const call = (handler, body, files) =>
+const call = (handler, body, files, ip = '127.0.0.1') =>
 	new Promise((resolve) => {
 		const out = { status: 200, headers: {} };
 		const res = {
@@ -261,7 +261,7 @@ const call = (handler, body, files) =>
 			},
 		};
 		const reqFiles = files === undefined ? asMulter(filesFor(body.source)) : (files ?? undefined);
-		handler({ body, files: reqFiles, params: {}, ip: '127.0.0.1' }, res, (err) =>
+		handler({ body, files: reqFiles, params: {}, ip }, res, (err) =>
 			resolve({ status: err.statusCode || 500, body: { message: err.message } }),
 		);
 	});
@@ -1152,7 +1152,8 @@ test('đăng ký: gửi đủ hồ sơ ⇒ captcha + giới hạn theo CCCD ch�
 	const r = await call(controller.register, { ...VALID_EXTERNAL, national_id: '040301009012' });
 	assert.equal(r.status, 201, JSON.stringify(r.body));
 	assert.equal(captchaCalls, 1);
-	assert.deepEqual(attemptNames, ['course-registration']);
+	// H053: đăng ký khớp không trừ ngân sách theo CCCD (chỉ lượt sai bị trừ)
+	assert.deepEqual(attemptNames, []);
 	assert.equal(docsAdded.length, 4);
 });
 
@@ -1235,7 +1236,8 @@ test('đơn nháp: khớp lại nhân viên, lấy khoa / trình độ từ hồ
 	assert.equal(d.snapshot.phone, '0912345678');
 	assert.equal(d.snapshot.foo, undefined);
 	assert.equal(captchaCalls, 0, 'không dùng captcha');
-	assert.deepEqual(attemptNames, ['course-reg-draft']);
+	// H053: khớp nhân viên ⇒ không trừ ngân sách theo mã NV
+	assert.deepEqual(attemptNames, []);
 	assert.ok(!log.some((q) => /INSERT INTO|UPDATE /.test(q.text)), 'không ghi CSDL');
 });
 
@@ -1252,9 +1254,9 @@ test('đơn / tờ trình nháp: sai mã NV hoặc họ tên ⇒ 404 chung, khô
 	assert.equal(proposals.length, 0);
 });
 
-test('đơn / tờ trình nháp: quá 20 lượt / mã NV / giờ (dùng chung 2 loại) ⇒ 429', async () => {
+test('đơn / tờ trình nháp: quá 20 lượt SAI / mã NV / giờ (dùng chung 2 loại) ⇒ 429', async () => {
 	reset();
-	const body = { ...DRAFT_BASE, staff_number: '555' };
+	const body = { ...DRAFT_BASE, staff_number: '555', full_name: 'Người Dò Nháp' };
 	for (let i = 0; i < 20; i++) {
 		const handler = i % 2 ? regController.draftProposal : regController.draftApplication;
 		assert.equal((await call(handler, body)).status, 404, `lượt ${i + 1}`);
@@ -1317,7 +1319,7 @@ test('tờ trình nháp: đúng 1 người (chính người đăng ký), bảng 
 		},
 	]);
 	assert.equal(p.analysis, undefined);
-	assert.equal(attemptNames[0], 'course-reg-draft');
+	assert.deepEqual(attemptNames, []);
 });
 
 // ─── Router thật ───────────────────────────────────────────────────────────
@@ -1364,48 +1366,136 @@ test('router thật: /draft/application không bị /:code/application bắt; /:
 // L-01: '0123', '000123'... cùng là nhân viên 123 (findStaff dùng Number) ⇒ phải chung 1 bộ đếm
 test('L-01: bộ đếm lần thử theo mã NV dùng mã đã chuẩn hóa — số 0 đứng đầu không tạo bộ đếm mới', async () => {
 	reset();
+	settings.TRAINING_REGISTRATION_EMAIL_OTP = 'false';
+	// Khóa không gộp IP (bộ đếm tổng ":all") của mọi lần kiểm (peek) / trừ (hit)
 	const keys = [];
-	const wrapped = attemptLimiter.hit;
+	const wrappedHit = attemptLimiter.hit;
+	const wrappedPeek = attemptLimiter.peek;
 	attemptLimiter.hit = (name, key, ...rest) => {
 		keys.push([name, key]);
-		return wrapped(name, key, ...rest);
+		return wrappedHit(name, key, ...rest);
+	};
+	attemptLimiter.peek = (name, key, ...rest) => {
+		keys.push([name, key]);
+		return wrappedPeek(name, key, ...rest);
 	};
 	try {
+		// Họ tên sai ⇒ lượt sai ⇒ có trừ
 		await call(regController.staffCheck, { staff_number: ' 000123 ', full_name: 'x' });
 		await call(regController.requestEmailOtp, {
 			source: 'internal',
 			staff_number: '0123',
 			email: 'l01@example.com',
 		});
-		await call(regController.draftApplication, { ...DRAFT_BASE, staff_number: '00123' });
+		await call(regController.draftApplication, {
+			...DRAFT_BASE,
+			staff_number: '00123',
+			full_name: 'x',
+		});
 		await call(controller.register, {
 			...INTERNAL,
 			national_id: 'L01-CCCD-RIENG',
 			staff_number: '000000123',
 		});
 	} finally {
-		attemptLimiter.hit = wrapped;
+		attemptLimiter.hit = wrappedHit;
+		attemptLimiter.peek = wrappedPeek;
 	}
 	const staffKeys = Object.fromEntries(
-		keys.filter(([n]) => /staff|draft/.test(n)).map(([n, k]) => [n, k]),
+		keys.filter(([n]) => /^course-.*(staff|draft).*:all$/.test(n)).map(([n, k]) => [n, k]),
 	);
 	assert.deepEqual(staffKeys, {
-		'course-reg-staff-check': '123',
-		'course-reg-otp-staff': '123',
-		'course-reg-draft': '123',
-		'course-registration-staff': '123',
+		'course-reg-staff-check:all': '123',
+		'course-reg-otp-staff:all': '123',
+		'course-reg-draft:all': '123',
+		'course-registration-staff:all': '123',
 	});
 
-	// Hành vi: hết 10 lượt tra với '777' thì '0777', '000000777' cũng bị chặn (429)
+	// Hành vi: hết 10 lượt tra SAI với '777' thì '0777', '000000777' cũng bị chặn (429)
 	for (let i = 0; i < 10; i++)
 		assert.equal(
-			(await call(regController.staffCheck, { staff_number: '777', full_name: 'x' })).status,
+			(await call(regController.staffCheck, { staff_number: '777', full_name: 'y' })).status,
 			404,
 		);
 	for (const sn of ['0777', '000000777'])
 		assert.equal(
-			(await call(regController.staffCheck, { staff_number: sn, full_name: 'x' })).status,
+			(await call(regController.staffCheck, { staff_number: sn, full_name: 'y' })).status,
 			429,
 			sn,
 		);
+});
+
+// H053 / H067: chỉ lượt SAI bị trừ, theo (mã NV + IP) — chính chủ không bị kẻ lạ khóa
+test('H053: staff-check khớp không trừ lượt; lượt sai từ IP khác không khóa chính chủ', async () => {
+	reset();
+	// Chính chủ tra đúng 15 lần (quá ngưỡng 10 cũ) vẫn được
+	for (let i = 0; i < 15; i++)
+		assert.equal(
+			(await call(regController.staffCheck, { staff_number: '123', full_name: 'lê văn bình' }))
+				.status,
+			200,
+			`lượt ${i + 1}`,
+		);
+	// Kẻ lạ ở IP khác gõ sai 10 lần cho mã 123 ⇒ chỉ (123 + IP đó) bị chặn
+	for (let i = 0; i < 10; i++)
+		assert.equal(
+			(
+				await call(
+					regController.staffCheck,
+					{ staff_number: '123', full_name: `sai ${i}` },
+					undefined,
+					'10.9.9.9',
+				)
+			).status,
+			404,
+		);
+	assert.equal(
+		(
+			await call(
+				regController.staffCheck,
+				{ staff_number: '123', full_name: 'lê văn bình' },
+				undefined,
+				'10.9.9.9',
+			)
+		).status,
+		429,
+	);
+	assert.equal(
+		(await call(regController.staffCheck, { staff_number: '123', full_name: 'lê văn bình' }))
+			.status,
+		200,
+	);
+});
+
+// H057: ngân sách theo mã NV / họ tên của đăng ký và nháp được kiểm TRƯỚC fillFromStaffProfile
+test('H057: route đặt chốt ngân sách trước fillFromStaffProfile; captcha / yếu tố thứ hai trước multer', () => {
+	const router = require('../../src/modules/public/public.routes');
+	const portal = require('../../src/modules/public/publicPortalController');
+	const stackOf = (path) =>
+		router.stack
+			.find((l) => l.route?.path === path && l.route.methods.post)
+			.route.stack.map((l) => l.handle);
+	const names = (path) => stackOf(path).map((h) => h.name || '(anon)');
+	// Đăng ký: captcha (header) → multer → registerGate → fill
+	const reg = stackOf('/course-registration');
+	const iCaptcha = reg.indexOf(portal.captchaBeforeUpload);
+	const iGate = reg.indexOf(portal.registerGate);
+	assert.ok(iCaptcha > 0 && iGate > iCaptcha, names('/course-registration').join(','));
+	const fillIdx = reg.findIndex((h) => String(h).includes('fillMissing'));
+	assert.ok(fillIdx > iGate, 'registerGate phải đứng trước fillFromStaffProfile');
+	for (const p of [
+		'/course-registration/draft/application',
+		'/course-registration/draft/proposal',
+	]) {
+		const st = stackOf(p);
+		assert.ok(st.indexOf(regController.draftGate) > 0, p);
+	}
+	// Nộp file theo mã: yếu tố thứ hai kiểm trước multer
+	const files = stackOf('/course-registration/:code/files/:kind');
+	assert.ok(files.indexOf(regController.registrationAccessGate) > 0);
+	assert.ok(
+		files.indexOf(regController.registrationAccessGate) < files.indexOf(regController.uploadFile),
+	);
+	// Đề tài công khai: captcha trước multer
+	assert.ok(stackOf('/topic-registration').indexOf(portal.captchaBeforeUpload) > 0);
 });

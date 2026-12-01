@@ -649,5 +649,6 @@ module.exports = {
 	uploadFile,
 	staffAttemptKey,
 	EMAIL_NOT_VERIFIED,
+	STAFF_NOT_FOUND,
 	NOT_FOUND,
 };

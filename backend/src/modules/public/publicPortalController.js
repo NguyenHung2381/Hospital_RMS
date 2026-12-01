@@ -1,13 +1,14 @@
 const service = require('./publicPortalService');
 const { clientOf } = require('../training/registration/registrationConsent');
 const courseRegistration = require('./publicCourseRegistrationService');
+const regCtrl = require('./publicCourseRegistrationController');
 const emailOtp = require('../training/registration/registrationEmailOtpService');
 const registrationFileService = require('../training/registration/registrationFileService');
 const seminarPublicService = require('../seminars/seminarPublicService');
 const seminarTestQrService = require('../seminars/seminarTestQrService');
 const { generateCaptcha, verifyCaptcha } = require('../../utils/captcha');
 const { success, created, error } = require('../../utils/response');
-const attempts = require('../../utils/attemptLimiter');
+const { failureBudget, guarded, staffNameCheck } = require('./publicAttemptBudget');
 const { asyncHandler } = require('../../utils/asyncHandler');
 const { isModuleEnabled } = require('../../middlewares/moduleGuard');
 
@@ -34,20 +35,28 @@ const getTraineeTypes = asyncHandler(async (req, res) => {
 
 // Tra cứu kết quả học tập: phải khớp CẢ số CCCD, ngày sinh lẫn họ tên — chỉ có CCCD
 // (12 số, có cấu trúc: mã tỉnh, giới tính, năm sinh) thì dò quét được họ tên,
-// điểm, số chứng chỉ của người khác. Ngoài giới hạn theo IP ở route, mỗi số
-// CCCD chỉ được tra LOOKUP_PER_ID_MAX lần/giờ dù đổi IP.
+// điểm, số chứng chỉ của người khác. Ngoài giới hạn theo IP ở route, mỗi số CCCD
+// chỉ được tra SAI (không ra kết quả) LOOKUP_PER_ID_MAX lần/giờ từ 1 IP, và gấp
+// GLOBAL_FACTOR lần đó từ mọi IP (publicAttemptBudget) — tra đúng không bị trừ, nên kẻ
+// lạ gõ bừa CCCD của người khác không khóa được chính chủ.
 const LOOKUP_PER_ID_MAX = 5;
+const lookupBudget = failureBudget('public-lookup', LOOKUP_PER_ID_MAX);
 
 const lookup = asyncHandler(async (req, res) => {
 	const nationalId = String(req.body.national_id).trim();
-	if (!(await attempts.hit('public-lookup', nationalId, LOOKUP_PER_ID_MAX, 60 * 60))) {
-		return error(
-			res,
-			'Số CCCD/CMND này đã được tra cứu quá nhiều lần. Vui lòng thử lại sau 1 giờ.',
-			429,
-		);
-	}
-	success(res, await service.lookupResults(nationalId, req.body.dob, req.body.full_name));
+	const rows = await guarded(
+		[
+			{
+				budget: lookupBudget,
+				key: nationalId,
+				message: 'Số CCCD/CMND này đã được tra cứu quá nhiều lần. Vui lòng thử lại sau 1 giờ.',
+			},
+		],
+		req.ip,
+		() => service.lookupResults(nationalId, req.body.dob, req.body.full_name),
+		(r) => !r.length,
+	);
+	success(res, rows);
 });
 
 // Honeypot 'website': người dùng thật không thấy field này (ẩn bằng CSS) nên
@@ -61,9 +70,34 @@ const lookup = asyncHandler(async (req, res) => {
 // Hồ sơ bắt buộc (files[<kind>]) kiểm TRƯỚC captcha và trước mọi ghi CSDL: thiếu file không đốt
 // lượt captcha / giới hạn theo CCCD, và thông báo không phụ thuộc dữ liệu đã có (không lộ gì).
 // Honeypot vẫn đứng đầu ⇒ bot không kèm file vẫn nhận phản hồi giả.
+// Gửi kèm file (multipart): captcha đi trong header và đã được kiểm TRƯỚC multer
+// (captchaBeforeUpload, req.captchaVerified) — chưa qua captcha thì không byte nào xuống đĩa.
+// Giới hạn theo CCCD / mã NV (+ họ tên với nội viện) chỉ trừ lượt KHÔNG khớp (service báo 404),
+// theo (đối tượng + IP) và tổng; middleware registerGate kiểm (chỉ đọc) trước fillFromStaffProfile.
 const REGISTER_PER_ID_MAX = 5;
 const REGISTER_MESSAGE = 'Đã nhận đăng ký khóa học, vui lòng chờ duyệt.';
 const DAY = 24 * 60 * 60;
+const registerIdBudget = failureBudget('course-registration', REGISTER_PER_ID_MAX, DAY);
+const registerStaffBudget = failureBudget('course-registration-staff', REGISTER_PER_ID_MAX, DAY);
+const registerChecks = (body) => [
+	{
+		budget: registerIdBudget,
+		key: String(body?.national_id ?? '').trim(),
+		message: 'Số CCCD/CMND này đã đăng ký quá nhiều lần hôm nay. Vui lòng thử lại vào ngày mai.',
+	},
+	...(body?.source === 'internal'
+		? [
+				{
+					budget: registerStaffBudget,
+					// Mã NV đã chuẩn hóa: '0123' và '123' dùng chung 1 bộ đếm
+					key: courseRegistration.staffAttemptKey(body?.staff_number),
+					message:
+						'Mã nhân viên này đã đăng ký quá nhiều lần hôm nay. Vui lòng thử lại vào ngày mai.',
+				},
+				staffNameCheck(body?.full_name),
+			]
+		: []),
+];
 
 const register = asyncHandler(async (req, res) => {
 	if (req.body.website) {
@@ -71,44 +105,62 @@ const register = asyncHandler(async (req, res) => {
 	}
 	const byKind = registrationFileService.collectByKind(req.files);
 	registrationFileService.assertSubmission(req.body.source, byKind);
-	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))) {
+	if (
+		!req.captchaVerified &&
+		!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))
+	) {
 		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
-	}
-	const nationalId = String(req.body.national_id ?? '').trim();
-	if (
-		nationalId &&
-		!(await attempts.hit('course-registration', nationalId, REGISTER_PER_ID_MAX, DAY))
-	) {
-		return error(
-			res,
-			'Số CCCD/CMND này đã đăng ký quá nhiều lần hôm nay. Vui lòng thử lại vào ngày mai.',
-			429,
-		);
-	}
-	// Mã NV đã chuẩn hóa: '0123' và '123' dùng chung 1 bộ đếm
-	const staffNumber = courseRegistration.staffAttemptKey(req.body.staff_number);
-	if (
-		req.body.source === 'internal' &&
-		!(await attempts.hit('course-registration-staff', staffNumber, REGISTER_PER_ID_MAX, DAY))
-	) {
-		return error(
-			res,
-			'Mã nhân viên này đã đăng ký quá nhiều lần hôm nay. Vui lòng thử lại vào ngày mai.',
-			429,
-		);
 	}
 	// OTP email (mặc định bật): bản khai phải mang email_token còn hạn — đối chiếu email
 	// của token với email đăng ký (nội viện: email trong hồ sơ nhân sự) ở service.
 	const otpRequired = await emailOtp.isRequired();
 	const emailProof = otpRequired ? emailOtp.readToken(req.body.email_token) : null;
 	if (otpRequired && !emailProof) return error(res, courseRegistration.EMAIL_NOT_VERIFIED, 400);
-	const ack = await service.register(req.body, byKind, req.formCustom, {
-		otpRequired,
-		emailProof,
-		client: clientOf(req),
-	});
+	const ack = await guarded(
+		registerChecks(req.body),
+		req.ip,
+		() =>
+			service.register(req.body, byKind, req.formCustom, {
+				otpRequired,
+				emailProof,
+				client: clientOf(req),
+			}),
+		undefined,
+		// Chỉ 'sai mã NV / họ tên' là lượt sai (khóa học đóng, lớp đầy... không tính)
+		regCtrl.staffMiss,
+	);
 	created(res, ack, REGISTER_MESSAGE);
 });
+
+// Kiểm ngân sách (chỉ đọc) của register TRƯỚC fillFromStaffProfile (H057)
+const registerGate = async (req, res, next) => {
+	try {
+		for (const c of registerChecks(req.body).filter((x) => x.key)) {
+			if (!(await c.budget.allowed(c.key, req.ip))) return error(res, c.message, 429);
+		}
+		return next();
+	} catch (err) {
+		return next(err);
+	}
+};
+
+// Form công khai gửi kèm file (multipart): captcha nằm trong header X-Captcha-Token /
+// X-Captcha-Answer và được kiểm TRƯỚC multer — bot không qua captcha không ghi được file nào
+// xuống đĩa / không tốn lượt quét ClamAV. Request JSON (không file) đi tiếp, controller kiểm
+// captcha trong body như cũ.
+const captchaBeforeUpload = async (req, res, next) => {
+	try {
+		if (!req.is('multipart/form-data')) return next();
+		const token = req.get('x-captcha-token');
+		if (!token) return error(res, 'Thiếu mã xác nhận', 400);
+		if (!(await verifyCaptcha(token, req.get('x-captcha-answer') ?? '', req.ip)))
+			return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
+		req.captchaVerified = true;
+		return next();
+	} catch (err) {
+		return next(err);
+	}
+};
 
 const getOpenTopicRounds = asyncHandler(async (req, res) => {
 	success(res, await service.getOpenTopicRounds());
@@ -138,7 +190,10 @@ const registerTopic = asyncHandler(async (req, res) => {
 	if (req.body.website) {
 		return success(res, { topic_id: null }, 'Đăng ký thành công', 201);
 	}
-	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))) {
+	if (
+		!req.captchaVerified &&
+		!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))
+	) {
 		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
 	}
 	const result = await service.registerTopic(req.body, req.files, req.formCustom);
@@ -149,19 +204,24 @@ const getFeaturedTopics = asyncHandler(async (req, res) => {
 	success(res, await service.getFeaturedTopics());
 });
 
-// Giới hạn theo từng MÃ hồ sơ (ngoài rate-limit theo IP ở route): chặn đoán
-// email/SĐT của 1 hồ sơ bằng cách đổi IP liên tục.
+// Giới hạn lượt tra SAI theo từng MÃ hồ sơ (ngoài rate-limit theo IP ở route): chặn đoán
+// email/SĐT của 1 hồ sơ bằng cách đổi IP liên tục; tra đúng không bị trừ.
 const TOPIC_STATUS_PER_ID_MAX = 10;
+const topicStatusBudget = failureBudget('topic-status', TOPIC_STATUS_PER_ID_MAX);
 
 const getTopicStatus = asyncHandler(async (req, res) => {
-	if (!(await attempts.hit('topic-status', req.params.id, TOPIC_STATUS_PER_ID_MAX, 60 * 60))) {
-		return error(
-			res,
-			'Mã hồ sơ này đã được tra cứu quá nhiều lần. Vui lòng thử lại sau 1 giờ.',
-			429,
-		);
-	}
-	const topic = await service.getTopicStatus(req.params.id, req.query.contact);
+	const topic = await guarded(
+		[
+			{
+				budget: topicStatusBudget,
+				key: String(req.params.id),
+				message: 'Mã hồ sơ này đã được tra cứu quá nhiều lần. Vui lòng thử lại sau 1 giờ.',
+			},
+		],
+		req.ip,
+		() => service.getTopicStatus(req.params.id, req.query.contact),
+		(t) => !t,
+	);
 	if (!topic)
 		return error(res, 'Không tìm thấy hồ sơ khớp với mã và thông tin liên hệ đã nhập.', 404);
 	success(res, topic);
@@ -177,34 +237,34 @@ const getSeminar = asyncHandler(async (req, res) => {
 // mật" của cặp định danh nội viện (dùng lại ở tra vé, QR chung của đề) ⇒ chặn dò như tra vé:
 // captcha + giới hạn lượt tra SAI theo IP ở route, thêm giới hạn theo từng mã NV (đổi IP liên
 // tục vẫn không dò được họ tên của 1 mã) — giống staff-check của đăng ký khóa học.
+// Chỉ lượt tra SAI bị trừ (theo mã NV + IP, tổng mọi IP, và theo họ tên — H054).
 const SEMINAR_STAFF_PER_STAFF_MAX = 10;
+const seminarStaffBudget = failureBudget('seminar-staff-lookup', SEMINAR_STAFF_PER_STAFF_MAX);
+const STAFF_TOO_MANY = 'Mã nhân viên này đã được tra quá nhiều lần. Vui lòng thử lại sau 1 giờ.';
+const seminarStaffChecks = (body) => [
+	{
+		budget: seminarStaffBudget,
+		key: courseRegistration.staffAttemptKey(body?.staff_number),
+		message: STAFF_TOO_MANY,
+	},
+	staffNameCheck(body?.full_name),
+];
 
 const lookupSeminarStaff = asyncHandler(async (req, res) => {
 	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))) {
 		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
 	}
-	if (
-		!(await attempts.hit(
-			'seminar-staff-lookup',
-			courseRegistration.staffAttemptKey(req.body.staff_number),
-			SEMINAR_STAFF_PER_STAFF_MAX,
-			60 * 60,
-		))
-	)
-		return error(
-			res,
-			'Mã nhân viên này đã được tra quá nhiều lần. Vui lòng thử lại sau 1 giờ.',
-			429,
-		);
 	success(
 		res,
-		await seminarPublicService.lookupStaff(
-			req.params.token,
-			req.body.full_name,
-			req.body.staff_number,
+		await guarded(seminarStaffChecks(req.body), req.ip, () =>
+			seminarPublicService.lookupStaff(req.params.token, req.body.full_name, req.body.staff_number),
 		),
 	);
 });
+
+// Tra vé / QR chung nội viện cũng khớp cặp họ tên + mã NV ⇒ dùng chung ngân sách lượt sai theo
+// mã NV + họ tên với tra nhân viên (dò ở chỗ nào cũng cạn chung 1 ngân sách)
+const internalChecks = (body) => (body?.source === 'internal' ? seminarStaffChecks(body) : []);
 
 const lookupSeminarTicket = asyncHandler(async (req, res) => {
 	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))) {
@@ -212,12 +272,14 @@ const lookupSeminarTicket = asyncHandler(async (req, res) => {
 	}
 	success(
 		res,
-		await seminarPublicService.lookupTicket(req.params.token, {
-			source: req.body.source,
-			full_name: req.body.full_name,
-			staff_number: req.body.staff_number,
-			dob: req.body.dob,
-		}),
+		await guarded(internalChecks(req.body), req.ip, () =>
+			seminarPublicService.lookupTicket(req.params.token, {
+				source: req.body.source,
+				full_name: req.body.full_name,
+				staff_number: req.body.staff_number,
+				dob: req.body.dob,
+			}),
+		),
 	);
 });
 
@@ -293,7 +355,12 @@ const enterSeminarTestQr = asyncHandler(async (req, res) => {
 		!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))
 	)
 		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
-	success(res, await seminarTestQrService.enter(req.params.token, req.body));
+	success(
+		res,
+		await guarded(internalChecks(req.body), req.ip, () =>
+			seminarTestQrService.enter(req.params.token, req.body),
+		),
+	);
 });
 
 const getSeminarTestAttempt = asyncHandler(async (req, res) => {
@@ -332,6 +399,8 @@ module.exports = {
 	getTraineeTypes,
 	lookup,
 	register,
+	registerGate,
+	captchaBeforeUpload,
 	getOpenTopicRounds,
 	getTopicRoundByToken,
 	getPublicCategories,

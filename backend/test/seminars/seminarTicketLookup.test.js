@@ -108,3 +108,29 @@ test('link đăng ký sai → 404', async () => {
 		statusCode: 404,
 	});
 });
+
+// H064: dòng hệ thống tự thêm khi vào QR chung của đề (joined_via_test) có mã vé để đánh dấu
+// "tự tạo" cho điều kiện CME, nhưng người đó chưa từng nhận vé ⇒ tra vé không trả mã đó
+test('H064: nội viện chỉ có dòng tạo từ QR chung → 404, không trả vé của dòng đó', async () => {
+	staffTickets = [{ ticket_code: 'q'.repeat(32), source: 'internal', joined_via_test: true }];
+	await assert.rejects(lookupTicket('tok', internal('Lê Văn Cường', '1234')), (e) => {
+		assert.equal(e.statusCode, 404);
+		assert.match(e.message, /mã QR chung/);
+		assert.ok(!e.message.includes('q'.repeat(32)));
+		return true;
+	});
+});
+
+test('H064: ngoại viện — dòng tạo từ QR chung không được trả vé dù khớp họ tên + ngày sinh', async () => {
+	people = [
+		{
+			full_name: 'Nguyễn Văn An',
+			source: 'external',
+			ticket_code: 'q'.repeat(32),
+			joined_via_test: true,
+		},
+	];
+	await assert.rejects(lookupTicket('tok', external('Nguyễn Văn An', '1990-05-17')), {
+		statusCode: 404,
+	});
+});
