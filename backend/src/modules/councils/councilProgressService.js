@@ -96,6 +96,7 @@ const getMyProgress = async (userId) => {
              t.title, t.session, t.status,
              d.name AS department_name, cat.name AS category_name,
              c.id AS council_id, c.name AS council_name, c.location,
+             c.status AS council_status,
              ${formatDate('c.defense_date', 'DD/MM/YYYY')} AS defense_date,
              r.name AS round_name, r.year AS round_year
       FROM (${SEAT_CTE}) s
@@ -180,10 +181,50 @@ const getMyProgress = async (userId) => {
 	}));
 };
 
+// ─── Khóa sau khi chốt (H046) ────────────────────────────────────────────────
+// Đánh giá tiến độ của từng ghế là căn cứ cho kết luận: khi chủ tịch đã chốt kết luận
+// (council_topic_results.conclusion khác NULL) hoặc hội đồng đã 'finalized' thì không ai
+// sửa đánh giá được nữa — trước đây ghế vẫn viết lại đánh giá sau khi đã có kết luận (lịch
+// sử không còn khớp kết luận), và chủ tịch viết lại kết luận cả khi hội đồng đã chốt.
+// Kết luận: chủ tịch còn sửa được (chữa chọn nhầm) tới khi hội đồng 'finalized'; bỏ chọn kết
+// luận (về NULL) thì đánh giá mở lại. Đọc trong transaction ghi, khóa dòng đề tài để chủ
+// tịch chốt và ghế lưu đánh giá cùng lúc không lọt qua nhau.
+const lockState = async (tx, topicId) =>
+	(
+		await tx.request().input('topic_id', sql.VarChar(15), topicId).query(`
+      SELECT c.status AS council_status,
+             (SELECT tr.conclusion FROM council_topic_results tr WHERE tr.topic_id = t.id) AS conclusion
+      FROM topics t
+      LEFT JOIN councils c ON c.id = t.council_id
+      WHERE t.id = @topic_id
+      FOR UPDATE OF t`)
+	).recordset[0] || {};
+
+const FINALIZED_MSG = 'Hội đồng đã chốt (hoàn tất) — không sửa được đánh giá / kết luận nữa.';
+
+const assertReviewEditable = async (tx, topicId) => {
+	const st = await lockState(tx, topicId);
+	if (st.council_status === 'finalized')
+		throw httpError(409, FINALIZED_MSG, { code: 'COUNCIL_FINALIZED' });
+	if (st.conclusion)
+		throw httpError(
+			409,
+			'Chủ tịch hội đồng đã chốt kết luận cho đề tài này — không sửa được đánh giá tiến độ nữa.',
+			{ code: 'COUNCIL_CONCLUDED' },
+		);
+};
+
+const assertResultEditable = async (tx, topicId) => {
+	const st = await lockState(tx, topicId);
+	if (st.council_status === 'finalized')
+		throw httpError(409, FINALIZED_MSG, { code: 'COUNCIL_FINALIZED' });
+};
+
 // Sửa dòng đã có, chưa có thì thêm, trong 1 transaction. makeReq(tx) dựng
-// request kèm đủ tham số cho cả 2 câu.
-const upsertRow = (makeReq, updateSql, insertSql) =>
+// request kèm đủ tham số cho cả 2 câu. `guard(tx)` chạy trước trong cùng transaction.
+const upsertRow = (makeReq, updateSql, insertSql, guard) =>
 	withTransaction(async (tx) => {
+		if (guard) await guard(tx);
 		const r = await makeReq(tx).query(updateSql);
 		if (!r.rowsAffected[0]) await makeReq(tx).query(insertSql);
 	});
@@ -216,6 +257,7 @@ const upsertReview = async (topicId, userId, { progress_percent, rating, comment
 		`INSERT INTO council_progress_reviews
         (topic_id, user_id, role, progress_percent, rating, comment, created_by)
       VALUES (@topic_id, @user_id, @role, @progress_percent, @rating, @comment, @user_id)`,
+		(tx) => assertReviewEditable(tx, topicId),
 	);
 };
 
@@ -258,6 +300,7 @@ const upsertResult = async (topicId, userId, { conclusion, general_comment }) =>
 		`INSERT INTO council_topic_results
         (topic_id, conclusion, general_comment, decided_by, updated_at, created_by, updated_by)
       VALUES (@topic_id, @conclusion, @general_comment, @user_id, ${nowSql}, @user_id, @user_id)`,
+		(tx) => assertResultEditable(tx, topicId),
 	);
 };
 

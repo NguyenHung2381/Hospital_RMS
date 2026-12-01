@@ -38,16 +38,15 @@ router.use(authenticate);
 // authorizePermission chỉ kiểm tra "có quyền topics:xxx", không kiểm tra đề tài
 // cụ thể — trước đây phạm vi khoa thao tác được thành viên / file / tác giả /
 // nộp / xóa đề tài của khoa khác.
+// router.param chỉ kiểm phạm vi XEM. Route ghi gắn thêm topicScoped(<quyền topics của
+// route>) ngay sau authorizePermission (H079/H080) — route ghi mới có mã đề tài PHẢI gắn,
+// test/topics/topicWriteScope.test.js duyệt toàn bộ router.stack. Tải file lên
+// (files:create) giữ phạm vi xem: vai trò mẫu member / director / dept_head có files:create
+// mà không có topics:update.
+const { topicScoped } = topicPolicy;
 const topicScopeParam = async (req, _res, next, topicId) => {
 	try {
-		// Phạm vi theo đúng quyền của hành động: DELETE ⇒ topics:delete, PUT/PATCH ⇒ topics:update
-		const action =
-			req.method === 'DELETE'
-				? 'delete'
-				: ['PUT', 'PATCH'].includes(req.method)
-					? 'update'
-					: 'read';
-		await topicPolicy.assertTopicInScope(topicId, req.user, action);
+		await topicPolicy.assertTopicInScope(topicId, req.user, 'read');
 		next();
 	} catch (err) {
 		next(err);
@@ -156,6 +155,7 @@ router.post(
 router.put(
 	'/:id',
 	authorizePermission(['topics', 'update']),
+	topicScoped('update'),
 	[
 		body('title').optional().notEmpty(),
 		body('status')
@@ -177,13 +177,19 @@ router.put(
 	ctrl.updateOne,
 );
 
-router.delete('/:id', authorizePermission(['topics', 'delete']), ctrl.removeOne);
+router.delete(
+	'/:id',
+	authorizePermission(['topics', 'delete']),
+	topicScoped('delete'),
+	ctrl.removeOne,
+);
 
 router.get('/:id/members', authorizePermission(['topics', 'read']), ctrl.getMembers);
 
 router.post(
 	'/:id/members',
 	authorizePermission(['topics', 'update']),
+	topicScoped('update'),
 	[
 		body('ho_ten').notEmpty(),
 		body('email').optional({ checkFalsy: true }).isEmail(),
@@ -199,6 +205,7 @@ router.post(
 router.put(
 	'/:id/members/:member_id',
 	authorizePermission(['topics', 'update']),
+	topicScoped('update'),
 	[
 		body('ho_ten').optional().notEmpty(),
 		body('email').optional().isEmail(),
@@ -213,6 +220,7 @@ router.put(
 router.delete(
 	'/:id/members/:member_id',
 	authorizePermission(['topics', 'update']),
+	topicScoped('update'),
 	ctrl.deleteMember,
 );
 
@@ -222,16 +230,23 @@ router.post(
 	'/:id/members/grant-accounts',
 	authorizePermission(['topics', 'update']),
 	authorizePermission(['users', 'create']),
+	topicScoped('update'),
 	ctrl.grantAccounts,
 );
 
-router.post('/:id/submit', authorizePermission(['topics', 'update']), ctrl.submit);
+router.post(
+	'/:id/submit',
+	authorizePermission(['topics', 'update']),
+	topicScoped('update'),
+	ctrl.submit,
+);
 
 router.get('/:id/approvals', authorizePermission(['topics', 'read']), ctrl.getApprovals);
 
 router.post(
 	'/:id/approve',
 	authorizePermission(['topics', 'approve']),
+	topicScoped('approve'),
 	[
 		body('status').isIn(['approved', 'rejected', 'supplement']),
 		body('sign').optional().isBoolean(),
@@ -257,6 +272,7 @@ router.get('/:id/authors', authorizePermission(['topics', 'read']), ctrl.getAuth
 router.put(
 	'/:id/authors',
 	authorizePermission(['topics', 'update']),
+	topicScoped('update'),
 	[body('authors').isArray().withMessage('authors phải là mảng')],
 	validate,
 	ctrl.setAuthors,

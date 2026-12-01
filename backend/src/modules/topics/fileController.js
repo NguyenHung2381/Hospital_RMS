@@ -16,10 +16,13 @@ const checkUploadWindow = asyncHandler(async (req, res, next) => {
 // Middleware xóa file: chỉ cho phép trong cửa sổ "Sửa" hoặc "Bổ sung" (có mục Tài liệu).
 // Mọi vai trò: file phải thuộc đề tài trong phạm vi của người xóa (chống IDOR —
 // trước đây phạm vi khoa xóa được file của đề tài khoa khác theo file_id).
+// Xóa tài liệu là SỬA nội dung đề tài ⇒ xét phạm vi hiệu lực của topics:update, không phải
+// phạm vi xem (H080): vai trò xem 'all' nhưng sửa 'department' không xóa được file đề tài
+// khoa khác. Vai trò mẫu có files:delete (admin, research_manager) đều sửa đề tài 'all'.
 const checkDeleteWindow = asyncHandler(async (req, res, next) => {
 	const topicId = await fileService.findTopicId(req.params.file_id);
 	if (!topicId) return res.status(404).json({ success: false, message: 'Không tìm thấy file' });
-	await topicPolicy.assertTopicInScope(topicId, req.user);
+	await topicPolicy.assertTopicInScope(topicId, req.user, 'update');
 	if (!isDeadlineBound(req.user)) return next();
 	await assertTopicActionWindow(topicId, req.user.id, 'delete-files');
 	next();

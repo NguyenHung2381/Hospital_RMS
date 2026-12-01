@@ -135,6 +135,19 @@ export function MemberListSection({
 												</span>
 											)}
 										</div>
+									) : m.existing_account_name_mismatch ? (
+										<div className={styles.memberAccountInfo}>
+											<span
+												style={{
+													fontSize: 11,
+													color: 'var(--status-danger-fg)',
+													fontWeight: 600,
+												}}
+												title={`Tài khoản có cùng ${m.existing_account_match === 'email' ? 'email' : 'mã NV'} nhưng khác họ tên — cấp tài khoản sẽ không liên kết. Kiểm tra lại họ tên / ${m.existing_account_match === 'email' ? 'email' : 'mã NV'} của thành viên.`}
+											>
+												TK trùng {m.existing_account_match === 'email' ? 'email' : 'MNV'}, khác họ tên
+											</span>
+										</div>
 									) : m.has_existing_account ? (
 										<div className={styles.memberAccountInfo}>
 											<span

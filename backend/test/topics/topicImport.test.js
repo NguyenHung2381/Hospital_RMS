@@ -45,6 +45,12 @@ const fake = install((text, inputs) => {
 		const t = state.topics.find((x) => x.id === inputs.id);
 		return [{ id: inputs.id, status: t?.status ?? 'submitted', round_id: 'R1' }];
 	}
+	// H092: bổ sung thành viên vào đề tài có sẵn — đọc lại trạng thái có khoá trong transaction
+	if (/SELECT status FROM topics WHERE id = @id FOR UPDATE/.test(text)) {
+		const t = state.topics.find((x) => x.id === inputs.id);
+		// lockStatus: trạng thái đổi giữa lúc đọc danh sách và lúc ghi (vd vừa được duyệt)
+		return t ? [{ status: state.lockStatus?.[t.id] ?? t.status }] : [];
+	}
 	if (/FROM topic_members tm\s+LEFT JOIN users/.test(text))
 		return state.members[inputs.topic_id] ?? [];
 	if (/INSERT INTO topic_members/.test(text) && inputs.ho_ten === state.failMember)
@@ -107,6 +113,7 @@ const reset = () => {
 	state.members = {};
 	state.failMember = null;
 	state.workflowActive = false;
+	state.lockStatus = {};
 };
 
 const memberInserts = () => fake.written(/INSERT INTO topic_members/).map((w) => w.inputs);
@@ -392,4 +399,40 @@ test('6 quy trình active, có workflows:manage ⇒ đặt được trạng thá
 		scopeOf(/UPDATE workflow_instances SET status = @wf_status/),
 		scopeOf(/UPDATE topics SET[\s\S]*status = @status/),
 	);
+});
+
+// ── H092: chỉ bổ sung thành viên cho đề tài còn đang xét ─────────────────────────
+for (const status of ['approved', 'rejected', 'cancelled']) {
+	test(`H092: đề tài có sẵn đang "${status}" ⇒ dòng bị loại, không thêm thành viên`, async () => {
+		reset();
+		state.topics = [{ ...twin('DT_2026_001', 'D1'), status }];
+		const rows = [[1, 'Khoa Nội', 'Đề tài A', 'Đề tài cơ sở', '', 'Lê Văn C', '', '']];
+		const preview = await run(rows, { dry_run: true });
+		assert.equal(preview.rows[0].valid, false);
+		assert.match(preview.rows[0].errors.join(' '), /chỉ bổ sung thành viên cho đề tài/);
+		const out = await run(rows);
+		assert.equal(out.completed, 0);
+		assert.deepEqual(memberInserts(), []);
+	});
+}
+
+test('H092 (đối chứng): đề tài có sẵn đang "supplement" ⇒ vẫn bổ sung thành viên', async () => {
+	reset();
+	state.topics = [{ ...twin('DT_2026_001', 'D1'), status: 'supplement' }];
+	const out = await run([[1, 'Khoa Nội', 'Đề tài A', 'Đề tài cơ sở', '', 'Lê Văn C', '', '']]);
+	assert.deepEqual(out.failures, []);
+	assert.deepEqual(
+		memberInserts().map((m) => m.topic_id),
+		['DT_2026_001'],
+	);
+});
+
+test('H092: đề tài vừa được duyệt sau lúc đọc danh sách ⇒ kiểm lại có khoá, không thêm thành viên', async () => {
+	reset();
+	state.topics = [twin('DT_2026_001', 'D1')];
+	state.lockStatus = { DT_2026_001: 'approved' };
+	const out = await run([[1, 'Khoa Nội', 'Đề tài A', 'Đề tài cơ sở', '', 'Lê Văn C', '', '']]);
+	assert.equal(out.failures.length, 1);
+	assert.match(out.failures[0], /Đã phê duyệt/);
+	assert.deepEqual(memberInserts(), []);
 });

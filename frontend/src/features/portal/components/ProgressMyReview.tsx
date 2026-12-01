@@ -30,6 +30,8 @@ interface ProgressMyReviewProps {
 const RATINGS = Object.keys(PROGRESS_RATING_LABELS) as ProgressRating[];
 
 function lockedText(w: ReviewWindow, date: string | null) {
+	if (w === 'finalized') return 'Hội đồng đã chốt — phiếu chấm đã khoá.';
+	if (w === 'concluded') return 'Chủ tịch hội đồng đã chốt kết luận — phiếu chấm đã khoá.';
 	if (w === 'before') return `Phiếu chấm mở vào ngày họp ${formatDateVN(date)}.`;
 	if (w === 'after') return `Ngày họp ${formatDateVN(date)} đã qua — phiếu chấm đã khoá.`;
 	return 'Hội đồng chưa có ngày họp — phiếu chấm mở vào ngày họp.';

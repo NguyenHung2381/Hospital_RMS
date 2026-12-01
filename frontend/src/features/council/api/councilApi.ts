@@ -208,6 +208,8 @@ export interface ProgressTopic {
 	council_name: string;
 	location: string | null;
 	defense_date: string | null;
+	/** 'finalized' ⇒ hội đồng đã chốt: server khoá đánh giá và kết luận */
+	council_status?: string | null;
 	round_name: string | null;
 	round_year: number | null;
 	reviews: ProgressReview[];

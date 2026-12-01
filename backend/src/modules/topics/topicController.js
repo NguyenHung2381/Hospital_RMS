@@ -10,7 +10,7 @@ const { success, created, notFound, sendWorkbook } = require('../../utils/respon
 const { createCrudController } = require('../../shared/crudController');
 const { httpError } = require('../../utils/httpError');
 const { assertTopicActionWindow, assertRegistrationOpen } = require('./deadlineGuard');
-const { isDeadlineBound, scopeOf, hasPermission } = require('../../permissions/authz');
+const { isDeadlineBound, hasPermission } = require('../../permissions/authz');
 const { effectiveScope } = require('../../permissions/actionScope');
 const topicImportService = require('./topicImportService');
 const topicLegacyService = require('./topicLegacyService');
@@ -83,7 +83,10 @@ const getMembers = asyncHandler(async (req, res) => {
 	return success(
 		res,
 		maskMembers(
-			members.map((m) => ({ ...m, custom: custom.get(m.id) || {} })),
+			topicPolicy.narrowMemberAccounts(
+				members.map((m) => ({ ...m, custom: custom.get(m.id) || {} })),
+				req.user,
+			),
 			req.user,
 		),
 	);
@@ -261,7 +264,8 @@ const getAuthors = asyncHandler(async (req, res) => {
 // chỉ sửa khi đề tài đang chờ duyệt / bổ sung (như topicService.update).
 const setAuthors = asyncHandler(async (req, res) => {
 	await guardMemberEdit(req);
-	if (scopeOf(req.user, 'topics') === 'department') {
+	// Phạm vi của quyền SỬA (không phải phạm vi xem) — H079
+	if (topicPolicy.topicScope(req.user, 'update') === 'department') {
 		const topic = await topicService.getById(req.params.id, req.user);
 		if (!topic) return notFound(res);
 		if (topic.status !== 'submitted' && topic.status !== 'supplement')

@@ -199,7 +199,8 @@ export interface GrantedAccount {
 
 export interface GrantAccountsResult {
 	credentials: GrantedAccount[];
-	skipped: { member_id: string; ho_ten: string; reason: string }[];
+	/** code ACCOUNT_NAME_MISMATCH: khớp tài khoản khác họ tên — không liên kết */
+	skipped: { member_id: string; ho_ten: string; reason: string; code?: string }[];
 }
 
 export const grantTopicMemberAccounts = (

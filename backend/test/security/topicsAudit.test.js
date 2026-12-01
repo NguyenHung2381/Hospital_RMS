@@ -152,7 +152,7 @@ const log = install(async (text, inputs) => {
 	if (/SELECT \* FROM workflow_instances WHERE definition_id/.test(text))
 		return [{ id: 'WFI1', status: 'in_progress', current_step: 1 }];
 	if (
-		/SELECT \* FROM workflow_tasks WHERE instance_id = @instance_id AND status = 'pending'/.test(
+		/FROM workflow_tasks t[\s\S]*WHERE t\.instance_id = @instance_id AND t\.status = 'pending'/.test(
 			text,
 		)
 	)
