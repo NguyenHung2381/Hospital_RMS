@@ -34,6 +34,8 @@ const setup = () => {
 				user_id: inputs.user_id,
 				token: inputs.token,
 				remember_me: inputs.remember_me,
+				// Cột tv có DEFAULT -1 (migration 2027-02-07) khi INSERT không ghi
+				tv: inputs.tv ?? -1,
 				family_id: null,
 				revoked_at: null,
 				expires_at: new Date(Date.now() + days * 86400000),

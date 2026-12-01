@@ -42,19 +42,25 @@ const signAccessToken = (user, tv) =>
 		ACCESS_TOKEN_TTL(),
 	);
 
-// Ký cặp access + refresh token và lưu refresh token (hash). Access token mang
-// `tv` = users.token_version hiện tại (xem sessionVersion.js).
+// Ký cặp access + refresh token và lưu refresh token (hash). Access token và dòng
+// refresh_tokens mang CÙNG một `tv` (users.token_version — xem sessionVersion.js).
 //   familyId: "họ" token — mọi refresh token sinh ra từ cùng 1 lần đăng nhập
 //     (qua các lần xoay) cùng họ; phát hiện dùng lại thì thu hồi cả họ.
 //     Không truyền = phiên mới (họ mới).
+//   tv: phiên bản phiên đã được kiểm (refreshAccessToken truyền vào). Không
+//     truyền = phiên mới (đăng nhập, đổi mật khẩu) ⇒ đọc token_version 1 lần.
+//     Lúc xoay token TUYỆT ĐỐI KHÔNG đọc lại: nếu thu hồi (DELETE + tăng version)
+//     chen vào giữa bước kiểm và bước đọc lại, dòng mới sẽ mang version MỚI và
+//     sống sót qua lần thu hồi đó.
 const signSession = async (
 	pool,
 	user,
 	ip,
 	userAgent,
-	{ remember = false, familyId = null } = {},
+	{ remember = false, familyId = null, tv = undefined } = {},
 ) => {
-	const accessToken = signAccessToken(user, await currentTokenVersion(user.id, pool));
+	const sessionTv = tv ?? (await currentTokenVersion(user.id, pool));
+	const accessToken = signAccessToken(user, sessionTv);
 
 	// jti ngẫu nhiên: payload chỉ có {id} + JWT iat chỉ chính xác tới giây, nên
 	// 2 lần sign trong cùng 1 giây (không hiếm với round-trip DB nhanh) cho ra
@@ -79,9 +85,10 @@ const signSession = async (
 		.input('user_id', sql.VarChar(20), user.id)
 		.input('token', sql.VarChar(64), hashToken(refreshToken))
 		.input('expires_at', sql.DateTime2, new Date(Date.now() + VN_OFFSET_MS + days * 86400000))
-		.input('remember_me', sql.Bit, remember ? 1 : 0).query(`
-      INSERT INTO refresh_tokens (id, user_id, token, expires_at, remember_me)
-      VALUES (@id, @user_id, @token, @expires_at, @remember_me)`);
+		.input('remember_me', sql.Bit, remember ? 1 : 0)
+		.input('tv', sql.Int, sessionTv).query(`
+      INSERT INTO refresh_tokens (id, user_id, token, expires_at, remember_me, tv)
+      VALUES (@id, @user_id, @token, @expires_at, @remember_me, @tv)`);
 
 	await tagRefreshTokenSession(pool, hashToken(refreshToken), ip, userAgent, familyId || tokenId);
 	return { accessToken, refreshToken, remember: !!remember };
@@ -175,7 +182,21 @@ const loadPermissions = async (roleId) => {
 //     tài khoản đang dùng bản cũ. Thu hồi cả họ token + mọi access token đang
 //     lưu hành (token_version); thiết bị khác của người dùng (họ token khác)
 //     tự làm mới lại được, còn kẻ tấn công mất phiên.
+//
+// Gắn phiên bản phiên (refresh_tokens.tv): mọi nhánh thu hồi (đăng xuất mọi thiết
+// bị, đổi / đặt lại mật khẩu, admin đặt lại, revokeFamily) đều DELETE rồi mới tăng
+// users.token_version, mỗi câu tự commit. Một lần làm mới chạy dở (đã nhận token,
+// chưa INSERT) có thể chèn dòng mới SAU câu DELETE. Vì vậy dòng mang tv lúc phát
+// hành và chỉ được dùng khi tv đó còn bằng users.token_version:
+//   - đọc users SAU khi thu hồi xong   ⇒ tv lệch ngay ⇒ từ chối;
+//   - đọc users TRƯỚC khi version tăng ⇒ dòng mới mang tv cũ (giá trị đã kiểm,
+//     không đọc lại) ⇒ access token đi kèm bị verifySession từ chối, và lần làm
+//     mới sau với dòng đó bị từ chối ở đây.
+// Dòng cũ (tv NULL / -1 — trước migration 2027-02-07) luôn bị coi là lệch.
 const REFRESH_RACE_GRACE_MS = 30 * 1000;
+
+const isStaleTv = (rowTv, userTv) =>
+	rowTv == null || Number(rowTv) < 0 || Number(rowTv) !== Number(userTv ?? 0);
 
 const invalidRefresh = () => httpError(401, 'Refresh token không hợp lệ hoặc đã hết hạn');
 
@@ -202,7 +223,7 @@ const refreshAccessToken = async (refreshToken, ip = null, userAgent = null) => 
 				updateReturning(
 					`UPDATE refresh_tokens SET revoked_at = ${utcNowSql}`,
 					`token = @token AND revoked_at IS NULL AND expires_at > ${nowSql}`,
-					'new.id, new.user_id, new.family_id, new.remember_me',
+					'new.id, new.user_id, new.family_id, new.remember_me, new.tv',
 				),
 			)
 	).recordset[0];
@@ -235,6 +256,31 @@ const refreshAccessToken = async (refreshToken, ip = null, userAgent = null) => 
 	const user = userResult.recordset[0];
 	if (!user || user.id !== decoded.id) throw invalidRefresh();
 
+	// Phiên đã bị thu hồi sau khi dòng này được phát hành (hoặc dòng trước
+	// migration): bỏ cả họ token. KHÔNG tăng token_version như revokeFamily —
+	// access token của họ này đã mang tv cũ nên vốn bị từ chối; tăng nữa sẽ đăng
+	// xuất luôn phiên mới hợp lệ người dùng vừa đăng nhập lại (vd thiết bị thứ 2
+	// còn dòng cũ làm mới sau khi thiết bị thứ nhất đã đăng nhập lại).
+	const familyId = claimed.family_id || claimed.id;
+	const verifiedTv = Number(user.token_version ?? 0);
+	if (isStaleTv(claimed.tv, verifiedTv)) {
+		await deleteFamily(pool, familyId);
+		// Dòng cũ trước migration (tv NULL / -1) là chuyện bình thường một lần
+		// sau triển khai ⇒ không ghi sự kiện; còn lại là dấu vết đáng xem (một
+		// lần làm mới chạy đua với lần thu hồi phiên).
+		if (claimed.tv != null && Number(claimed.tv) >= 0) {
+			await securityEvents.log({
+				eventType: 'refresh_token_stale',
+				actorId: user.id,
+				targetType: 'user',
+				targetId: user.id,
+				ip,
+				detail: `Refresh token thuộc phiên đã thu hồi (tv ${claimed.tv} ≠ ${verifiedTv}) — từ chối và xoá cả họ token`,
+			});
+		}
+		throw invalidRefresh();
+	}
+
 	// Cùng điều kiện với login(): tài khoản bị vô hiệu hóa / hết hạn không được
 	// làm mới phiên — token vừa bị thu hồi ở bước trên nên không thử lại được.
 	const accountExpiresAt = user.account_expires_at
@@ -261,19 +307,24 @@ const refreshAccessToken = async (refreshToken, ip = null, userAgent = null) => 
 		{
 			remember,
 			// Dòng tạo trước khi có cột family_id: lấy id của chính nó làm họ
-			familyId: claimed.family_id || claimed.id,
+			familyId,
+			// Đúng giá trị vừa kiểm ở trên — không để signSession đọc lại version
+			tv: verifiedTv,
 		},
 	);
 
 	return { access_token: accessToken, refresh_token: newRefreshToken, remember };
 };
 
-// Refresh token bị dùng lại sau khi đã xoay ⇒ coi như bị đánh cắp.
-const revokeFamily = async (pool, familyId, userId, ip) => {
-	await pool
+const deleteFamily = (pool, familyId) =>
+	pool
 		.request()
 		.input('family', sql.VarChar(60), familyId)
 		.query('DELETE FROM refresh_tokens WHERE family_id = @family OR id = @family');
+
+// Refresh token bị dùng lại sau khi đã xoay ⇒ coi như bị đánh cắp.
+const revokeFamily = async (pool, familyId, userId, ip) => {
+	await deleteFamily(pool, familyId);
 	await bumpTokenVersion(userId, pool);
 	await securityEvents.log({
 		eventType: 'refresh_token_reuse',
