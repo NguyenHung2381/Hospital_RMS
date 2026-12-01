@@ -18,6 +18,8 @@ const traineeService = require('./traineeService');
 const { maskSensitive } = require('./traineeListService');
 const { httpError } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
+const formConfigService = require('../../forms/formConfigService');
+const { validateValues } = require('../../forms/fieldRules');
 
 const HIDDEN_WARNING = 'Học viên này đang bị ẩn khỏi danh sách.';
 
@@ -245,6 +247,28 @@ const WRITE_FIELDS = [
 const filledFields = (p) =>
 	Object.fromEntries(WRITE_FIELDS.filter((f) => p[f] != null && p[f] !== '').map((f) => [f, p[f]]));
 
+// H090: PUT /trainees/:id kiểm body theo Cấu hình form 'trainee' (formConfigGuard, mode update —
+// ràng buộc admin đặt: độ dài, mẫu regex, khoảng ngày / số...). Nhập Excel ghi qua
+// traineeService.update / create nên phải kiểm như vậy, nếu không file nhập vượt được ràng buộc
+// mà form sửa đã chặn. Dùng mode 'update' cho cả dòng mới: chỉ kiểm ô có giá trị, không bắt
+// buộc thêm cột mà file không có (như sửa từng phần). Lỗi đọc cấu hình (chưa migrate…) thì bỏ
+// qua như formConfigGuard — không chặn nghiệp vụ chính.
+const loadTraineeFormConfig = async () => {
+	try {
+		return await formConfigService.getResolved('trainee', 'admin');
+	} catch (err) {
+		logger.error(`[trainee_import] lỗi đọc cấu hình form trainee: ${err?.message ?? err}`);
+		return null;
+	}
+};
+/** Lỗi theo Cấu hình form của 1 dòng (chuỗi gộp) hoặc null. */
+const formRuleError = (resolved, p) => {
+	if (!resolved) return null;
+	const { errors } = validateValues(resolved, filledFields(p), { mode: 'update' });
+	const msgs = Object.values(errors);
+	return msgs.length ? msgs.join('; ') : null;
+};
+
 /**
  * Ghi các dòng đã xem trước: CCCD đã có → cập nhật, chưa có → thêm mới; CCCD lặp
  * trong file → cùng 1 học viên. Trả idByRow (số dòng Excel → id học viên) để
@@ -259,8 +283,14 @@ const writeTrainees = async (preview, actorId) => {
 	const idByNationalId = new Map();
 	const idByRow = new Map();
 	const failed = [];
+	const formConfig = await loadTraineeFormConfig();
 	for (const p of preview) {
 		const targetId = p.trainee_id ?? (p.national_id ? idByNationalId.get(p.national_id) : null);
+		const ruleError = formRuleError(formConfig, p);
+		if (ruleError) {
+			failed.push({ row: p.row, full_name: p.full_name, reason: ruleError });
+			continue;
+		}
 		try {
 			if (targetId) {
 				await traineeService.update(targetId, filledFields(p), actorId);
@@ -305,6 +335,14 @@ const importExcel = async ({ buffer, dry_run, sensitive = false }, actorId) => {
 	if (dry_run && !sensitive) return maskedDryRun(preview);
 
 	const warnings = [];
+	// Báo trước ở bản xem trước dòng sẽ bị từ chối khi nhập vì không đạt Cấu hình form (H090)
+	if (dry_run) {
+		const formConfig = await loadTraineeFormConfig();
+		for (const p of preview) {
+			const ruleError = formRuleError(formConfig, p);
+			if (ruleError) p.warnings.push(`Không đạt cấu hình form học viên — sẽ bỏ qua: ${ruleError}`);
+		}
+	}
 	for (const p of preview) {
 		for (const w of p.warnings) {
 			warnings.push(`Dòng ${p.row} (${p.full_name}): ${w}`);

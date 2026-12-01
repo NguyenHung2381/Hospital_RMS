@@ -279,7 +279,8 @@ const buildPreview = (records, traineePreview, lookups) => {
 				warn.add(`Không thấy nhân sự MNV ${g.mentor_staff_no} — chỉ lưu tên NHD`, rec.row);
 			else if (user && norm(user.full_name) !== norm(g.mentor_name))
 				warn.add(
-					`MNV ${staffNo} là "${user.full_name}" nhưng sổ ghi "${g.mentor_name}" — không gắn tài khoản`,
+					// Không in lại họ tên của MNV (H091) — xem trước không thành công cụ tra MNV → tên
+					`MNV ${staffNo} không khớp tên NHD "${g.mentor_name}" ghi trong sổ — không gắn tài khoản`,
 					rec.row,
 				);
 			else if (user) userId = user.id;

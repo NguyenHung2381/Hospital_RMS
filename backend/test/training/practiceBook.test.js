@@ -196,7 +196,9 @@ test('đọc sổ: nhóm vòng theo vị trí (kể cả tiêu đề gõ nhầm 
 		],
 	);
 	assert.equal(ia.rotations[2].mentor_name, 'Sai Tên'); // vẫn giữ tên NHD như sổ
-	assert.ok(warnings.some((w) => w.startsWith('MNV 763 là "Tên Khác"')));
+	// H091: báo không khớp nhưng không in lại họ tên của nhân sự mang MNV đó
+	assert.ok(warnings.some((w) => w.startsWith('MNV 763 không khớp tên NHD')));
+	assert.ok(!warnings.some((w) => w.includes('Tên Khác')));
 	assert.ok(warnings.some((w) => w.startsWith('Không thấy nhân sự MNV 999')));
 	assert.ok(warnings.some((w) => w.startsWith('Vòng có ngày kết thúc trước')));
 	assert.ok(warnings.some((w) => w.startsWith('Chỉ có địa điểm chung')));

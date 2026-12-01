@@ -123,7 +123,10 @@ const applyTo = async (txn, found, actorId) => {
 
 /** Dò + quyết định cho giao dịch vừa ghi (đường tự động). */
 const autoProcess = async (txn, cfg) => {
-	if (cfg.accountNo && txn.account_no && txn.account_no !== cfg.accountNo) {
+	// Đã cấu hình số tài khoản nhận học phí ⇒ giao dịch PHẢI ghi đúng số đó; không có account_no
+	// cũng coi như sai tài khoản (H094) — không tự khớp tiền từ tài khoản khác chỉ nhờ nội dung
+	// chuyển khoản. Cán bộ vẫn khớp tay được nếu đúng là học phí.
+	if (cfg.accountNo && txn.account_no !== cfg.accountNo) {
 		await (
 			await getPool()
 		)

@@ -6,6 +6,10 @@ const { httpError } = require('../../../utils/httpError');
 const { theoryScore } = require('./examGen');
 const { parseOptions, attemptQuestionIds, loadQuestions } = require('./examShared');
 
+// Người chấm không chấm được bài của chính mình (SELF_ENROLLMENT_SQL) — áp cho cả cổng /me
+// lẫn đường quản lý exams:manage (H048).
+const { PAPER_GRADER_SQL, SELF_ENROLLMENT_SQL } = gradebookService;
+
 // ─── Chấm bài (tự luận) ──────────────────────────────────────────────────────
 const listAttempts = async (paperId) => {
 	const pool = await getPool();
@@ -48,7 +52,8 @@ const getAttemptForGrading = async (attemptId) => {
 	return attempt;
 };
 
-// Cấp điểm 1 câu tự luận — nếu đây là câu NULL cuối cùng của lượt làm bài,
+// Cấp điểm 1 câu tự luận — không ai (kể cả cán bộ phạm vi toàn viện) chấm bài của chính
+// mình (H048): người chấm là học viên của lượt thi thì 403. Nếu đây là câu NULL cuối cùng của lượt làm bài,
 // tự tính tổng điểm + đóng lượt (status='graded') + đổ vào bảng điểm (pushExamScore).
 const gradeEssayAnswer = async (attemptId, questionId, score, actorId) => {
 	const pool = await getPool();
@@ -58,14 +63,17 @@ const gradeEssayAnswer = async (attemptId, questionId, score, actorId) => {
 		await pool
 			.request()
 			.input('attempt_id', sql.VarChar(20), attemptId)
-			.input('question_id', sql.VarChar(20), questionId).query(`
-        SELECT q.question_type, q.points, a.status
+			.input('question_id', sql.VarChar(20), questionId)
+			.input('uid', sql.VarChar(20), actorId || null).query(`
+        SELECT q.question_type, q.points, a.status,
+               CASE WHEN ${SELF_ENROLLMENT_SQL('a.enrollment_id')} THEN 1 ELSE 0 END AS own
         FROM exam_answers ans
         JOIN question_bank q ON q.id = ans.question_id
         JOIN exam_attempts a ON a.id = ans.attempt_id
         WHERE ans.attempt_id = @attempt_id AND ans.question_id = @question_id`)
 	).recordset[0];
 	if (!target) throw httpError(404, 'Không tìm thấy câu trả lời trong lượt làm bài này.');
+	if (Number(target.own) === 1) throw httpError(403, 'Không được chấm bài thi của chính mình.');
 	if (target.question_type !== 'essay') throw httpError(400, 'Chỉ chấm tay câu tự luận.');
 	if (!['submitted', 'graded'].includes(target.status))
 		throw httpError(409, 'Lượt làm bài chưa nộp — chưa chấm được.');
@@ -153,8 +161,6 @@ const pushExamScore = async (attemptId, actorId) => {
 };
 
 // ─── GV chấm bài được phân (cổng /me, không cần quyền exams:manage) ──────────
-// Người chấm không chấm được bài của chính mình (SELF_ENROLLMENT_SQL).
-const { PAPER_GRADER_SQL, SELF_ENROLLMENT_SQL } = gradebookService;
 
 // Bài tự luận còn câu chưa chấm, thuộc đề mình là người chấm.
 const listPendingForGrader = async (userId) => {

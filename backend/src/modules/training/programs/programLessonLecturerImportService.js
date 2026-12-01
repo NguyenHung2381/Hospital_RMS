@@ -213,7 +213,14 @@ const createPersonResolver = ({ program, lecturers, users }, canCreateLecturer) 
 		if (sameName.length)
 			return { ...person, status: 'error', note: 'giảng viên đã ngừng hoạt động' };
 
-		// Chưa có trong danh mục Giảng viên → tìm nhân sự cùng họ tên để gắn tài khoản
+		// Chưa có trong danh mục Giảng viên → tìm nhân sự cùng họ tên để gắn tài khoản.
+		// LƯU Ý BẢO MẬT (H098): khớp theo HỌ TÊN không phải xác minh danh tính — trùng tên là
+		// gắn nhầm tài khoản. Hiện vô hại vì program_lesson_lecturers chỉ là giảng viên DỰ KIẾN
+		// của bài, không trao quyền dạy / chấm (quyền đến từ lecturer_assignments và
+		// exam_paper_graders JOIN lecturers.user_id). Nếu sau này chép program_lesson_lecturers
+		// sang lecturer_assignments (hoặc dùng user_id ở đây để cấp quyền), việc khớp tên này thành
+		// quyết định phân quyền: khi đó phải bỏ tự gắn tài khoản, hoặc bắt cán bộ xác nhận từng
+		// người như lecturerService.update (assertRelinkAllowed).
 		const candidates = usersByName.get(key) || [];
 		const pickActive = (list) => (list.length > 1 ? list.filter((u) => u.is_active) : list);
 		const inDept = pickActive(candidates.filter(inProgramDept));

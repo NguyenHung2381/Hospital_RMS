@@ -18,6 +18,7 @@ const { httpError } = require('../../../utils/httpError');
 const { hasPermission, scopeOf } = require('../../../permissions/authz');
 const logger = require('../../../config/logger');
 const formCustomValueService = require('../../forms/formCustomValueService');
+const { isUniqueViolation, constraintName } = require('../../../utils/dbErrors');
 
 // license_*: hồ sơ CCHN của tài khoản liên kết (chỉ đọc trên form giảng viên —
 // sửa ở màn Chứng chỉ hành nghề hoặc nhập lại file "Danh sách người hành nghề").
@@ -54,6 +55,57 @@ const assertNotTraineeAccount = async (pool, userId) => {
 // (lecturerAssignmentService.assertAssignable — không export, và module đó require file này, nên
 // viết truy vấn tương đương ở đây): không là học viên đang học (duyệt / chờ) khóa nào trong số đó.
 // Gỡ liên kết (user_id rỗng) chỉ bớt quyền nên không chặn. Chạy trong transaction ghi, khoá dòng GV.
+// Người được trao lại quyền dạy / chấm của một GV: sửa được MỌI khóa + quản lý thi.
+const holdsCourseAuthority = (actor) =>
+	hasPermission(actor, 'courses', 'update') &&
+	scopeOf(actor, 'courses', 'update') === 'all' &&
+	hasPermission(actor, 'exams', 'manage');
+
+// H096: một tài khoản chỉ gắn 1 hồ sơ giảng viên (uq_lecturers_user_id) — nhiều hồ sơ cùng
+// user_id thì teachingAccess / PAPER_GRADER_SQL gộp phân công của tất cả. Kiểm trước để báo
+// rõ; UNIQUE index chặn nốt trường hợp hai yêu cầu cùng lúc (mapUniqueUser).
+const assertUserNotLinked = async (db, userId, exceptId = null) => {
+	if (!userId) return;
+	const r = await db
+		.request()
+		.input('uid', sql.VarChar(20), userId)
+		.input('except_id', sql.VarChar(20), exceptId)
+		.query(
+			'SELECT id FROM lecturers WHERE user_id = @uid AND (@except_id IS NULL OR id <> @except_id)',
+		);
+	if (r.recordset.length)
+		throw httpError(
+			409,
+			`Tài khoản này đã liên kết với giảng viên ${r.recordset[0].id} — mỗi tài khoản chỉ gắn 1 hồ sơ giảng viên.`,
+		);
+};
+const mapUniqueUser = (err) => {
+	if (isUniqueViolation(err) && constraintName(err) === 'uq_lecturers_user_id')
+		return httpError(409, 'Tài khoản này đã liên kết với giảng viên khác.');
+	return err;
+};
+
+// H097: bật lại GV đã xóa mềm / ngừng hoạt động khôi phục MỌI phân công và quyền chấm cũ
+// (lecturer_assignments, exam_paper_graders chỉ bị vô hiệu bởi is_active) — nên như đổi tài
+// khoản liên kết, nếu GV còn phân công / chấm bài thì chỉ người có quyền sửa mọi khóa + quản
+// lý thi được bật lại. GV không còn phân công nào thì lecturers:update là đủ.
+const assertReactivateAllowed = async (tx, id, actor) => {
+	const r = await tx.request().input('id', sql.VarChar(20), id).query(`
+      SELECT l.is_active,
+             (SELECT COUNT(*) FROM lecturer_assignments la WHERE la.lecturer_id = l.id) AS assignments,
+             (SELECT COUNT(*) FROM exam_paper_graders g WHERE g.lecturer_id = l.id) AS graders
+      FROM lecturers l WHERE l.id = @id
+      FOR UPDATE`);
+	const lec = r.recordset[0];
+	if (!lec || lec.is_active === true || lec.is_active === 'true') return;
+	if (!Number(lec.assignments) && !Number(lec.graders)) return;
+	if (!holdsCourseAuthority(actor))
+		throw httpError(
+			403,
+			'Giảng viên còn phân công giảng dạy / chấm bài cũ — bật lại cần quyền sửa mọi khóa học và quản lý thi.',
+		);
+};
+
 const assertRelinkAllowed = async (tx, id, newUserId, actor) => {
 	if (!newUserId) return;
 	const r = await tx.request().input('id', sql.VarChar(20), id).query(`
@@ -65,11 +117,7 @@ const assertRelinkAllowed = async (tx, id, newUserId, actor) => {
 	const lec = r.recordset[0];
 	if (!lec || (lec.user_id ?? null) === newUserId) return;
 	if (!Number(lec.assignments) && !Number(lec.graders)) return;
-	const allowed =
-		hasPermission(actor, 'courses', 'update') &&
-		scopeOf(actor, 'courses', 'update') === 'all' &&
-		hasPermission(actor, 'exams', 'manage');
-	if (!allowed)
+	if (!holdsCourseAuthority(actor))
 		throw httpError(
 			403,
 			'Giảng viên đang được phân công giảng dạy / chấm bài — đổi tài khoản liên kết cần quyền sửa mọi khóa học và quản lý thi.',
@@ -148,7 +196,9 @@ const getById = async (id) => {
 // syncPerson / broadcast vì chưa commit; người gọi tự làm sau commit (vd. personService.syncPersons).
 /** @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any>, tx?: any }} [opts] */
 const create = async (data, actorId, { onWrite, tx } = {}) => {
-	await assertNotTraineeAccount(tx ?? (await getPool()), data.user_id);
+	const db = tx ?? (await getPool());
+	await assertNotTraineeAccount(db, data.user_id);
+	await assertUserNotLinked(db, data.user_id);
 	const newId = randomId('GV', 18);
 	const write = async (/** @type {any} */ t) => {
 		await t
@@ -171,11 +221,15 @@ const create = async (data, actorId, { onWrite, tx } = {}) => {
     `);
 		if (onWrite) await onWrite(t, newId);
 	};
-	if (tx) {
-		await write(tx);
-		return { id: newId };
+	try {
+		if (tx) {
+			await write(tx);
+			return { id: newId };
+		}
+		await withActorTransaction(actorId, write);
+	} catch (err) {
+		throw mapUniqueUser(err);
 	}
-	await withActorTransaction(actorId, write);
 	const id = newId;
 	await personService.syncPerson('lecturers', id, { actorId });
 	broadcast('update', { entity: 'lecturer' });
@@ -246,13 +300,20 @@ const update = async (id, data, actorId, { onWrite, actor } = {}) => {
 	}
 
 	const found = await withActorTransaction(actorId, async (tx) => {
-		if (data.user_id !== undefined) await assertRelinkAllowed(tx, id, data.user_id || null, actor);
+		if (data.user_id !== undefined) {
+			await assertUserNotLinked(tx, data.user_id || null, id);
+			await assertRelinkAllowed(tx, id, data.user_id || null, actor);
+		}
+		if (data.is_active !== undefined && !!data.is_active)
+			await assertReactivateAllowed(tx, id, actor);
 		const r = tx.request();
 		for (const a of params) r.input(.../** @type {[string, any, any]} */ (a));
 		const upd = await r.query(`UPDATE lecturers SET ${sets.join(', ')} WHERE id = @id`);
 		if (!upd.rowsAffected?.[0]) return false;
 		if (onWrite) await onWrite(tx, id);
 		return true;
+	}).catch((err) => {
+		throw mapUniqueUser(err);
 	});
 	if (!found) return null;
 	await personService.syncPerson('lecturers', id, { actorId });
