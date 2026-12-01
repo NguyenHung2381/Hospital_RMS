@@ -228,20 +228,22 @@ const listStaffCandidates = async () => {
     LEFT JOIN departments d ON d.id = u.department_id
     WHERE u.is_active = 'true'
       AND COALESCE(u.role_id, '') <> @trainee_role
-      AND NOT EXISTS (SELECT 1 FROM trainees t WHERE t.staff_user_id = u.id)
+      AND NOT EXISTS (SELECT 1 FROM trainees t WHERE t.staff_user_id = u.id AND t.hidden_at IS NULL)
     ORDER BY u.full_name
   `);
 	return result.recordset;
 };
 
-// Hồ sơ học viên tạo từ nhân viên này (mới nhất), không có ⇒ undefined. conn: pool hoặc tx.
+// Hồ sơ học viên tạo từ nhân viên này (mới nhất, chưa bị xóa), không có ⇒ undefined. Hồ sơ đã xóa
+// thì ghi danh lại tạo hồ sơ mới — ghi vào hồ sơ đã xóa thì cổng cá nhân không thấy (traineeOfUser).
+// conn: pool hoặc tx.
 const findStaffTrainee = async (conn, userId) =>
 	(
 		await conn
 			.request()
 			.input('uid', sql.VarChar(20), userId)
 			.query(
-				'SELECT id FROM trainees WHERE staff_user_id = @uid ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
+				'SELECT id FROM trainees WHERE staff_user_id = @uid AND hidden_at IS NULL ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
 			)
 	).recordset[0]?.id;
 

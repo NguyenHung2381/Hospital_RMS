@@ -103,7 +103,7 @@ const traineeOfUser = async (pool, userId) => {
 			.request()
 			.input('uid', sql.VarChar(20), userId)
 			.query(
-				'SELECT id FROM trainees WHERE user_id = @uid ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
+				'SELECT id FROM trainees WHERE user_id = @uid AND hidden_at IS NULL ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
 			)
 	).recordset[0];
 	if (!t) throw httpError(404, 'Tài khoản của bạn chưa gắn với hồ sơ học viên.');
