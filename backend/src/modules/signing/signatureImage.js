@@ -39,8 +39,76 @@ const isJpeg = (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] ===
 const isWebp = (b) =>
 	b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP';
 
+// Mã SOFn của JPEG (C0–CF trừ C4 DHT, C8 JPG, CC DAC) — đoạn chứa kích thước ảnh
+const isSof = (m) => m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc;
+
+/**
+ * Đọc kích thước khai trong header ảnh, KHÔNG giải mã điểm ảnh. loadImage của Skia
+ * giải mã cả bitmap (≈ 1 byte/điểm ảnh, bộ nhớ native) trước khi trả về, nên PNG 1-bit
+ * 24KB khai 14000×14000 đã ngốn ~190MB — phải chặn theo header trước.
+ * @param {Buffer} b
+ * @returns {{ width: number, height: number } | null}  null = header hỏng/không đọc được
+ */
+const headerSize = (b) => {
+	try {
+		if (isPng(b)) {
+			// Chunk đầu tiên bắt buộc là IHDR: độ dài(4) 'IHDR'(4) rộng(4) cao(4)
+			if (b.toString('ascii', 12, 16) !== 'IHDR') return null;
+			return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+		}
+		if (isJpeg(b)) {
+			let p = 2;
+			while (p + 4 <= b.length) {
+				if (b[p] !== 0xff) return null;
+				const m = b[p + 1];
+				if (m === 0xff) {
+					p++; // byte đệm 0xFF
+					continue;
+				}
+				// Marker không có độ dài: TEM, RSTn
+				if (m === 0x01 || (m >= 0xd0 && m <= 0xd7)) {
+					p += 2;
+					continue;
+				}
+				if (m === 0xd9 || m === 0xda) return null; // hết ảnh / bắt đầu dữ liệu mà chưa có SOF
+				const len = b.readUInt16BE(p + 2);
+				if (len < 2) return null;
+				if (isSof(m)) {
+					if (p + 9 > b.length) return null;
+					return { width: b.readUInt16BE(p + 7), height: b.readUInt16BE(p + 5) };
+				}
+				p += 2 + len; // bỏ qua APPn/DQT/DHT… (kể cả ảnh thu nhỏ EXIF bên trong)
+			}
+			return null;
+		}
+		if (isWebp(b)) {
+			const kind = b.toString('ascii', 12, 16);
+			if (kind === 'VP8 ') {
+				// Khung khóa: 3 byte frame tag, mã bắt đầu 9D 01 2A, rồi rộng/cao 14 bit
+				if (b[23] !== 0x9d || b[24] !== 0x01 || b[25] !== 0x2a) return null;
+				return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+			}
+			if (kind === 'VP8L') {
+				if (b[20] !== 0x2f) return null;
+				const bits = b.readUInt32LE(21);
+				return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+			}
+			if (kind === 'VP8X') {
+				// Khung canvas: (rộng − 1), (cao − 1) dạng 24 bit LE
+				return { width: b.readUIntLE(24, 3) + 1, height: b.readUIntLE(27, 3) + 1 };
+			}
+		}
+	} catch {
+		// đọc lố cuối buffer (RangeError) ⇒ header cụt
+	}
+	return null;
+};
+
+const TOO_BIG = `Ảnh chữ ký phải nhỏ hơn ${MAX_SOURCE_SIDE}×${MAX_SOURCE_SIDE} điểm ảnh.`;
+
 /**
  * Chuỗi "data:image/png;base64,..." hoặc base64 trần → Buffer ảnh.
+ * Kiểm kích thước khai trong header trước khi trả về, để loadImage không phải giải mã ảnh khổng lồ.
  * @param {string} input
  */
 const decodeInput = (input) => {
@@ -53,6 +121,10 @@ const decodeInput = (input) => {
 	if (!isPng(buf) && !isJpeg(buf) && !isWebp(buf)) {
 		throw httpError(400, 'Chỉ nhận ảnh PNG, JPG hoặc WEBP.');
 	}
+	const size = headerSize(buf);
+	if (!size) throw httpError(400, 'Không đọc được ảnh chữ ký.');
+	if (!size.width || !size.height || size.width > MAX_SOURCE_SIDE || size.height > MAX_SOURCE_SIDE)
+		throw httpError(400, TOO_BIG);
 	return buf;
 };
 
@@ -69,8 +141,9 @@ const normalizeSignatureImage = async (input) => {
 	} catch {
 		throw httpError(400, 'Không đọc được ảnh chữ ký.');
 	}
+	// Chốt lại sau giải mã (phòng header và dữ liệu thật lệch nhau)
 	if (!img.width || !img.height || img.width > MAX_SOURCE_SIDE || img.height > MAX_SOURCE_SIDE) {
-		throw httpError(400, `Ảnh chữ ký phải nhỏ hơn ${MAX_SOURCE_SIDE}×${MAX_SOURCE_SIDE} điểm ảnh.`);
+		throw httpError(400, TOO_BIG);
 	}
 	// Ảnh rất lớn: thu về ≤ 1600 cạnh dài trước khi xử lý từng điểm ảnh
 	const pre = Math.min(1, 1600 / Math.max(img.width, img.height));
@@ -214,4 +287,4 @@ const fitSignatureImage = async (b64, { width, height, caption = null }) => {
 	return (await c.encode('png')).toString('base64');
 };
 
-module.exports = { normalizeSignatureImage, fitSignatureImage, decodeInput };
+module.exports = { normalizeSignatureImage, fitSignatureImage, decodeInput, headerSize };

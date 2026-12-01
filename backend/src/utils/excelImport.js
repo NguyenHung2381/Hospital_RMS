@@ -9,16 +9,41 @@ const { norm } = require('./vietnameseText');
 const zlib = require('zlib');
 const { badRequest } = require('./httpError');
 
+// Excel không cho một ô chứa quá 32.767 ký tự — file vượt mức đó là file dựng tay.
+const MAX_CELL_CHARS = 32767;
+// Ngân sách tổng số ký tự trích ra từ một file. Trần giải nén (MAX_UNZIPPED_BYTES)
+// chỉ chặn kích thước XML: nhiều ô cùng trỏ tới MỘT shared string thì mỗi lần đọc
+// lại sinh một bản sao đầy đủ — file 2,6KB đã ra 7,7MB JSON. Đếm tổng ký tự đã
+// trích để chặn trước khi cấp phát lớn. 5 triệu ký tự ≈ 50.000 dòng × 7 cột × 15 ký tự.
+const MAX_EXTRACTED_CHARS = 5 * 1024 * 1024;
+
 // Text hiển thị của ô (cell.text xử lý sẵn richText/formula); gộp khoảng trắng.
 const cellText = (cell) => {
 	if (!cell) return '';
+	let raw;
 	try {
-		return String(cell.text ?? '')
-			.replace(/\s+/g, ' ')
-			.trim();
+		raw = String(cell.text ?? '');
 	} catch {
 		return '';
 	}
+	// Đo độ dài TRƯỚC khi replace — replace mới là chỗ tạo bản sao.
+	if (raw.length > MAX_CELL_CHARS)
+		throw badRequest(`Có ô dài quá ${MAX_CELL_CHARS} ký tự — file không hợp lệ.`);
+	return raw.replace(/\s+/g, ' ').trim();
+};
+
+/**
+ * Bộ đếm ký tự đã trích: gọi `take(s)` với mỗi chuỗi đọc ra, vượt `max` thì báo 400.
+ * @param {number} [max]
+ */
+const charBudget = (max = MAX_EXTRACTED_CHARS) => {
+	let used = 0;
+	return (s) => {
+		used += s.length;
+		if (used > max)
+			throw badRequest('Dữ liệu trong file Excel quá lớn — hãy chia nhỏ file hoặc bớt cột.');
+		return s;
+	};
 };
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -189,14 +214,21 @@ const findHeader = (workbook, matchers, isValid) => {
 /**
  * Mở file + tìm header + duyệt từng dòng dữ liệu. `isEmpty(get, row)` đánh dấu
  * dòng trống; dừng sau 25 dòng trống liên tiếp, hoặc tại dòng `isStop(row)` trả true (vd.
- * khối tổng ghi dưới bảng). Trả { ws, cols, rows: [{ r, row, get }] }.
+ * khối tổng ghi dưới bảng). Tổng ký tự get() trả ra vượt `maxChars` ⇒ 400.
+ * Trả { ws, cols, rows: [{ r, row, get }] }.
  */
-const readSheet = async (buffer, { matchers, isValid, headerError, isEmpty, isStop = null }) => {
+const readSheet = async (
+	buffer,
+	{ matchers, isValid, headerError, isEmpty, isStop = null, maxChars = MAX_EXTRACTED_CHARS * 4 },
+) => {
 	const workbook = await loadWorkbook(buffer);
 	const header = findHeader(workbook, matchers, isValid);
 	if (!header) throw badRequest(headerError);
 	const { ws, headerRow, cols } = header;
-	const get = (row, field) => (cols[field] ? cellText(row.getCell(cols[field])) : '');
+	// Service gọi get() nhiều lần cho cùng một ô (isEmpty rồi đọc thật) nên ngân sách
+	// gấp 4 lần /excel/parse; vẫn chặn được kiểu một shared string nhân ra hàng nghìn ô.
+	const take = charBudget(maxChars);
+	const get = (row, field) => (cols[field] ? take(cellText(row.getCell(cols[field]))) : '');
 	const rows = [];
 	let emptyStreak = 0;
 	// rowCount = số thứ tự dòng cuối (actualRowCount chỉ đếm dòng có dữ liệu, sẽ hụt nếu có dòng trống xen giữa)
@@ -218,6 +250,9 @@ module.exports = {
 	badRequest,
 	pad2,
 	cellText,
+	charBudget,
+	MAX_CELL_CHARS,
+	MAX_EXTRACTED_CHARS,
 	excelSerialToYmd,
 	parseDateText,
 	parseDateCell,
