@@ -120,8 +120,12 @@ export function PracticeBookImportModal({
 								<CheckSvg />
 								<span>
 									<b>{s.records}</b> hồ sơ ({s.records_new} mới, {s.records_update} cập nhật
-									{s.skipped ? `, bỏ qua ${s.skipped}` : ''}) · học viên: {s.trainees_new} mới, {s.trainees_update}{' '}
-									đã có (trùng CCCD) · <b>{s.rotations}</b> vòng khoa, {s.mentors_linked} vòng gắn được tài khoản
+									{s.skipped ? `, bỏ qua ${s.skipped}` : ''}) ·{' '}
+									{/* null: không có quyền xem CCCD ⇒ server không báo dòng nào khớp hồ sơ có sẵn */}
+									{s.trainees_new != null && s.trainees_update != null
+										? `học viên: ${s.trainees_new} mới, ${s.trainees_update} đã có (trùng CCCD) · `
+										: ''}
+									<b>{s.rotations}</b> vòng khoa, {s.mentors_linked} vòng gắn được tài khoản
 									người hướng dẫn.
 									<br />
 									Chương trình:{' '}
@@ -168,9 +172,11 @@ export function PracticeBookImportModal({
 												<td>{r.practice_code || <span className={styles.hint}>tự sinh</span>}</td>
 												<td>
 													{r.full_name}
-													<div className={styles.subRowMeta}>
-														{r.trainee_action === 'new' ? 'Học viên mới' : 'Học viên đã có'}
-													</div>
+													{r.trainee_action && (
+														<div className={styles.subRowMeta}>
+															{r.trainee_action === 'new' ? 'Học viên mới' : 'Học viên đã có'}
+														</div>
+													)}
 												</td>
 												<td style={{ color: r.program_code && !r.program_found ? 'var(--tone-red-fg)' : undefined }}>
 													{r.program_code ?? '—'}
@@ -199,6 +205,12 @@ export function PracticeBookImportModal({
 							{result.trainees_updated} cập nhật
 							{result.programs_linked ? ` · gắn thêm ${result.programs_linked} chương trình vào khóa` : ''}
 							{result.arranged ? ` · tự xếp vòng cho ${result.arranged} hồ sơ` : ''}.
+							{!!result.pending && (
+								<>
+									<br />
+									<b>{result.pending}</b> hồ sơ mới đang chờ duyệt ghi danh — duyệt ở tab Học viên rồi bấm tự xếp vòng.
+								</>
+							)}
 							{!!result.templates?.length && (
 								<>
 									<br />
