@@ -30,13 +30,12 @@ RUN npm run build \
     && find dist -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.html' \
         -o -name '*.svg' -o -name '*.json' -o -name '*.txt' \) -exec gzip -9 -k {} +
 
-# Ghim nhánh mainline 1.31 (trước là tag trôi nginx:alpine): build tái lập được
-# và Dependabot (docker) mở PR khi lên 1.32. Bản vá 1.31.x tự lấy khi CI build lại
-# image quá MAX_AGE_DAYS (build-image.yml).
-# TODO(H001): ghim digest nginx:1.31-alpine — máy làm hardening chưa có image này (không pull
-# mới); lấy bằng `docker image inspect --format '{{index .RepoDigests 0}}' nginx:1.31-alpine`
-# trên máy build rồi đổi thành nginx:1.31-alpine@sha256:<digest>.
-FROM nginx:1.31-alpine AS prod
+# Ghim nhánh mainline 1.31 theo digest (rà bảo mật H001; digest của image index đa nền tảng,
+# lấy bằng `docker buildx imagetools inspect nginx:1.31-alpine`): build tái lập được, tag bị đẩy
+# sang nội dung khác cũng không ảnh hưởng. Bản vá nginx 1.31.x / lên 1.32 đến qua PR Dependabot
+# (docker) nâng cả tag lẫn digest; CI build lại image quá MAX_AGE_DAYS (build-image.yml) chỉ còn
+# lấy bản vá gói hệ thống qua `apk upgrade` bên dưới.
+FROM nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS prod
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Script chạy lúc khởi động (entrypoint của image nginx tự chạy mọi file
