@@ -35,6 +35,7 @@ const BOX_PURPOSE = Object.freeze({
 	SIGNING_SECRET: 'signing-secret', // signing_accounts.secret_enc — id = id tài khoản
 	FINGERPRINT: 'fingerprint', // trainee_fingerprints.template_enc — id = finger_index
 });
+/** @type {Set<string>} */
 const BOX_PURPOSES = new Set(Object.values(BOX_PURPOSE));
 
 /** @param {{ purpose: string, id: string | number }} ctx */
@@ -112,11 +113,13 @@ const open = (body, aad) => {
  * nơi gọi mã hóa lại sang v2 ở lần dùng thành công kế tiếp (isCurrent).
  * @param {string} value
  * @param {{ purpose: string, id: string | number }} ctx
+ * @param {{ allowLegacy?: boolean }} [opts] allowLegacy: đọc bản cũ bất kể
+ *   SECRETBOX_REQUIRE_AAD — CHỈ cho công cụ mã hóa lại (scripts/reencrypt-secrets.js)
  */
-const decrypt = (value, ctx) => {
+const decrypt = (value, ctx, { allowLegacy = false } = {}) => {
 	const aad = aadOf(ctx);
 	if (isCurrent(value)) return open(value.slice(PREFIX_V2.length), aad);
-	if (requireAad())
+	if (requireAad() && !allowLegacy)
 		throw new Error('secretBox: bản mã không gắn ngữ cảnh (v1 / chưa mã hóa) bị từ chối');
 	if (typeof value === 'string' && value.startsWith(PREFIX))
 		return open(value.slice(PREFIX.length));
@@ -135,8 +138,13 @@ const HASH_PURPOSE = Object.freeze({
 	PASSWORD_RESET_OTP: 'password-reset-otp',
 	REGISTRATION_EMAIL_OTP: 'registration-email-otp',
 });
+/** @type {Set<string>} */
 const PURPOSES = new Set(Object.values(HASH_PURPOSE));
 const _hashKeys = new Map();
+/**
+ * @param {string} value
+ * @param {string} [purpose] một giá trị của HASH_PURPOSE (mặc định 'backup-codes')
+ */
 const keyedHash = (value, purpose = HASH_PURPOSE.BACKUP_CODES) => {
 	if (!PURPOSES.has(purpose)) throw new Error(`keyedHash: mục đích không hợp lệ "${purpose}"`);
 	let key = _hashKeys.get(purpose);

@@ -11,7 +11,9 @@ process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
 process.env.SECRETS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rms-h075-'));
 process.env.LOG_LEVEL = 'silent';
 delete process.env.TOTP_ENC_KEY;
-delete process.env.SECRETBOX_REQUIRE_AAD;
+// Chế độ chuyển tiếp — đặt rõ 'false' (không xoá): dotenv không ghi đè biến đã có, nên
+// backend/.env của máy dev có SECRETBOX_REQUIRE_AAD=true không làm đổi kết quả test.
+process.env.SECRETBOX_REQUIRE_AAD = 'false';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -93,7 +95,7 @@ const withStrict = async (fn) => {
 	try {
 		return await fn();
 	} finally {
-		delete process.env.SECRETBOX_REQUIRE_AAD;
+		process.env.SECRETBOX_REQUIRE_AAD = 'false';
 	}
 };
 
@@ -215,7 +217,8 @@ test('H075: scripts/reencrypt-secrets — chỉ xem thì không ghi; --apply chu
 	assert.equal(writes.length, 0);
 	assert.equal(report['trainee_fingerprints.template_enc'].failed, 1);
 
-	report = await run(pool, { apply: true, log: quiet });
+	// Công cụ vẫn đọc được bản cũ khi môi trường đã bật chế độ nghiêm ngặt
+	report = await withStrict(() => run(pool, { apply: true, log: quiet }));
 	assert.equal(report['signing_accounts.secret_enc'].done, 1);
 	assert.equal(writes.length, 3);
 	const byOld = Object.fromEntries(writes.map((w) => [w.old, w]));

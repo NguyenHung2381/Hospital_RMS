@@ -138,7 +138,7 @@ const getEditable = async (reg) => {
 /**
  * @param {Record<string, any>} reg
  * @param {Record<string, any>} data
- * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null } | null }} opts
+ * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null, jti?: string | null } | null }} opts
  */
 // email_token dùng đúng 1 lần (hardening H050): tiêu thụ jti sau khi đối chiếu email
 // khớp — hàm này chạy SAU khi bản sửa đã qua mọi kiểm tra dữ liệu (amend), ngay trước
@@ -167,7 +167,7 @@ const verifiedEmailFor = async (reg, data, { otpRequired, emailProof }) => {
  * @param {Record<string, any>} reg dòng courseRegistrationService.getByCode (đã qua yếu tố thứ hai)
  * @param {Record<string, any>} data body đã qua validators.amendment
  * @param {Record<string, unknown> | null} custom req.formCustom (formConfigGuard)
- * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null } | null,
+ * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null, jti?: string | null } | null,
  *   client?: { ip?: string | null, userAgent?: string | null } }} opts
  * @returns {Promise<{ seq: number, consent_hash: string, fields: string[], identity_changed: boolean }>}
  */
