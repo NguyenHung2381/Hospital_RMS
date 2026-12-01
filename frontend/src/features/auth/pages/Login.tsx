@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { FORCE_PASSWORD_PATH, TWO_FACTOR_SETUP_PATH } from '../../../app/router/authHelpers';
+import { invalidateApiCache } from '../../../shared/api/axios';
 import { ServiceUnavailableError, userMessage } from '../../../shared/api/http';
 import { useFocusTrap } from '../../../shared/hooks/useFocusTrap';
 import { canAccessAdminPanel } from '../../../shared/utils/permissions';
@@ -112,6 +114,7 @@ function ServiceNotice({ formId, busy }: { formId: string; busy: boolean }) {
 // === COMPONENT ===
 export default function Login() {
 	const navigate = useNavigate();
+	const queryClient = useQueryClient();
 	const [searchParams] = useSearchParams();
 	const [form, setForm] = useState<LoginForm>({
 		username: '',
@@ -200,6 +203,10 @@ export default function Login() {
 	// Dùng chung cho cả 2 đường: đăng nhập thường (không 2FA) và sau khi xác
 	// minh mã OTP thành công (bước 2 của tài khoản đã bật 2FA).
 	const completeLogin = async (data: LoginResponse) => {
+		// Bỏ mọi dữ liệu đã cache của tài khoản trước (cache GET của apiClient và
+		// cache TanStack Query) — đổi tài khoản trong cùng tab không tải lại trang.
+		invalidateApiCache();
+		queryClient.clear();
 		saveAuth(data, form.remember);
 		// Mật khẩu tạm do quản trị / khoa cấp: đổi trước, mọi API khác đang bị chặn
 		if (data.user.must_change_password) {
