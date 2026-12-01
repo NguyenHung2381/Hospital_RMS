@@ -9,8 +9,9 @@
 #   gate    commit SHA hợp lệ, NẰM TRÊN main, có lần chạy CI (push vào main) với
 #           "CI · kết quả" xanh — chặn deploy mã chưa review / chưa qua kiểm tra,
 #           kể cả khi chạy tay.
-#   deploy  xác minh chữ ký cosign của cả 2 image (khi đã đặt COSIGN_PUBLIC_KEY)
-#           → image không do pipeline ký thì không chạy.
+#   deploy  xác minh chữ ký cosign của cả 2 image → image không do pipeline ký thì
+#           không chạy. Production bắt buộc COSIGN_PUBLIC_KEY (thiếu = dừng); staging
+#           thiếu khoá thì chỉ cảnh báo.
 #   promote (production, khi bật staging) bản này phải đã deploy xanh ở staging,
 #           hoặc đã từng chạy production (rollback) — build 1 lần rồi thăng cấp
 #           qua từng môi trường, không đưa thẳng bản chưa thử lên production.
@@ -193,9 +194,13 @@ jobs:
       - name: Xác minh image (chữ ký cosign + digest)
         id: verify
         # Có COSIGN_PUBLIC_KEY: cosign xác minh chữ ký trên registry, lấy digest đã
-        # xác minh, kéo đúng digest đó và gắn tag SHA cho nó trên máy. Chưa có: chỉ
-        # kéo image và ghi digest (cảnh báo). Không dùng jq — máy chủ có thể không cài.
+        # xác minh, kéo đúng digest đó và gắn tag SHA cho nó trên máy. Chưa có:
+        # production DỪNG ở đây (trước khi đụng container) — không chạy image chưa xác
+        # minh chỉ vì quên cấu hình; staging chỉ kéo image, ghi digest và cảnh báo.
+        # Backend và frontend xác minh + kéo song song; 1 bên lỗi là dừng cả bước.
+        # Không dùng jq — máy chủ có thể không cài.
         env:
+          ENVIRONMENT: ${{ inputs.environment }}
           TAG: ${{ inputs.tag }}
           REGISTRY: ghcr.io/${{ github.repository_owner }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -213,33 +218,66 @@ jobs:
              printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$(printf '%s:%s' "$GITHUB_ACTOR" "$TOKEN" | base64 -w0)" > "$dc/config.json")
             trap 'rm -rf "$dc"' EXIT
             pull "$COSIGN" || { echo "::error::Không kéo được image cosign"; exit 1; }
+          elif [ "$ENVIRONMENT" = production ]; then
+            echo "::error::Chưa đặt biến repo COSIGN_PUBLIC_KEY — production chỉ chạy image đã xác minh chữ ký, dừng trước khi đổi container (xem .github/CICD.md, mục Ký image)"
+            echo "- ❌ Production: thiếu COSIGN_PUBLIC_KEY, không deploy image chưa xác minh" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           else
-            echo "::warning::Chưa đặt biến COSIGN_PUBLIC_KEY — KHÔNG xác minh chữ ký image (xem .github/CICD.md, mục Ký image)"
+            echo "::warning::Chưa đặt biến COSIGN_PUBLIC_KEY — KHÔNG xác minh chữ ký image ở $ENVIRONMENT (production sẽ từ chối; xem .github/CICD.md, mục Ký image)"
           fi
-          echo "### Image" >> "$GITHUB_STEP_SUMMARY"
-          for app in backend frontend; do
+          # Xác minh + kéo 1 image. Chạy nền cho backend và frontend cùng lúc (mỗi bên 1
+          # file log, 1 file kết quả); chỉ khi CẢ HAI xong mới ghi output và sang bước deploy.
+          verify_pull() {
+            local app="$1" repo out digest signed t0=$SECONDS
             repo="$registry/hospital_rms-$app"
             if [ -n "$COSIGN_PUBLIC_KEY" ]; then
               if ! out=$(docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOCKER_CONFIG=/dc -v "$dc:/dc:ro" \
                 -e COSIGN_PUBLIC_KEY "$COSIGN" verify --key env://COSIGN_PUBLIC_KEY --insecure-ignore-tlog=true \
-                -o json "$repo:$TAG" 2>"$RUNNER_TEMP/cosign.err"); then
-                cat "$RUNNER_TEMP/cosign.err"
+                -o json "$repo:$TAG" 2>"$RUNNER_TEMP/cosign-$app.err"); then
+                cat "$RUNNER_TEMP/cosign-$app.err"
                 echo "::error::$app: image $repo:$TAG KHÔNG có chữ ký hợp lệ của pipeline — dừng deploy"
-                exit 1
+                return 1
               fi
               digest=$(printf '%s' "$out" | grep -o '"docker-manifest-digest":"sha256:[0-9a-f]\{64\}"' | head -n 1 | grep -o 'sha256:[0-9a-f]*' || true)
-              [ -n "$digest" ] || { echo "::error::$app: không đọc được digest từ kết quả cosign"; exit 1; }
-              pull "$repo@$digest" || { echo "::error::$app: không kéo được $repo@$digest"; exit 1; }
-              docker tag "$repo@$digest" "$repo:$TAG"
+              [ -n "$digest" ] || { echo "::error::$app: không đọc được digest từ kết quả cosign"; return 1; }
+              pull "$repo@$digest" || { echo "::error::$app: không kéo được $repo@$digest"; return 1; }
+              docker tag "$repo@$digest" "$repo:$TAG" || { echo "::error::$app: không gắn được tag $repo:$TAG"; return 1; }
               signed="đã xác minh chữ ký"
             else
-              pull "$repo:$TAG" || { echo "::error::$app: không kéo được $repo:$TAG"; exit 1; }
+              pull "$repo:$TAG" || { echo "::error::$app: không kéo được $repo:$TAG"; return 1; }
               digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:$TAG" | { grep "^$repo@" || true; } | head -n 1 | sed 's/.*@//')
               signed="chưa xác minh chữ ký"
             fi
-            echo "$app=$digest" >> "$GITHUB_OUTPUT"
-            echo "- $app: \`$repo@$digest\` — $signed" >> "$GITHUB_STEP_SUMMARY"
+            echo "$app: xong sau $((SECONDS - t0)) giây"
+            printf '%s\n%s\n%s\n' "$digest" "$signed" "$((SECONDS - t0))" > "$RUNNER_TEMP/verify-$app.res"
+          }
+          started=$SECONDS
+          declare -A pid
+          for app in backend frontend; do
+            rm -f "$RUNNER_TEMP/verify-$app.res" "$RUNNER_TEMP/verify-$app.log"
+            verify_pull "$app" > "$RUNNER_TEMP/verify-$app.log" 2>&1 &
+            pid[$app]=$!
           done
+          failed=false
+          for app in backend frontend; do
+            # Bên lỗi in log mở sẵn (không gói vào group) để thấy ngay lý do
+            if wait "${pid[$app]}"; then
+              echo "::group::$app"; cat "$RUNNER_TEMP/verify-$app.log"; echo "::endgroup::"
+            else
+              failed=true
+              cat "$RUNNER_TEMP/verify-$app.log"
+            fi
+          done
+          # Ghi digest của bên đã xong kể cả khi bên kia lỗi (bản ghi kiểm toán dùng), rồi mới dừng
+          echo "### Image" >> "$GITHUB_STEP_SUMMARY"
+          for app in backend frontend; do
+            [ -f "$RUNNER_TEMP/verify-$app.res" ] || { echo "- $app: ❌ lỗi" >> "$GITHUB_STEP_SUMMARY"; continue; }
+            { read -r digest; read -r signed; read -r took; } < "$RUNNER_TEMP/verify-$app.res"
+            echo "$app=$digest" >> "$GITHUB_OUTPUT"
+            echo "- $app: \`$registry/hospital_rms-$app@$digest\` — $signed (${took}s)" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "- Xác minh + kéo song song: $((SECONDS - started))s" >> "$GITHUB_STEP_SUMMARY"
+          [ "$failed" = false ] || exit 1
           echo "signed=$([ -n "$COSIGN_PUBLIC_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Triển khai + smoke test (tự rollback khi hỏng)
         id: deploy

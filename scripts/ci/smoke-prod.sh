@@ -13,10 +13,15 @@
 #     không resolve được upstream backend);
 #   - migration không chạy được bằng image prod + role rms_migrate qua SSL;
 #   - scripts/deploy.sh hỏng ở đường chính VÀ đường tự rollback (deploy 1 bản cố
-#     tình hỏng, phải quay lại bản trước và vẫn phục vụ được);
+#     tình hỏng, phải quay lại bản trước và vẫn phục vụ được; compose up lỗi giữa
+#     chừng sau khi đã thay 1 service cũng phải quay lại; bản cũ cũng hỏng thì lịch
+#     sử ghi ROLLBACK-FAILED chứ không phải ROLLED-BACK);
 #   - nginx: trang SPA, file JS/CSS thật (không trả index.html thay cho JS thiếu →
 #     trang trắng), link sâu, proxy /api, header bảo mật (CSP, nosniff, X-Frame-Options);
 #   - trình duyệt thật: các trang công khai render được, không lỗi JS / CSP / thiếu chunk;
+#     đăng nhập qua form thật bằng tài khoản thử (chỉ có trong DB smoke, mật khẩu sinh lúc
+#     chạy) rồi màn Đề tài trong /admin phải hiện bản ghi chèn sẵn — bắt màn sau đăng
+#     nhập render trắng / lỗi API mà trang công khai không lộ ra;
 #   - API: route cần đăng nhập trả 401, không lộ X-Powered-By / Swagger, tiến trình
 #     chạy bằng user node (không phải root).
 #
@@ -36,6 +41,7 @@ PG="rms-smoke-pg"
 REG_CT="rms-smoke-registry"
 REGISTRY="localhost:$REG_PORT/rms-smoke"
 BAD_SHA="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+UPFAIL_SHA="badc0ffeebadc0ffeebadc0ffeebadc0ffeebadc"
 BACKEND_URL="http://127.0.0.1:$BACKEND_PORT"
 FRONTEND_URL="http://127.0.0.1:$FRONTEND_PORT"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -54,6 +60,13 @@ step() { printf '\n── %s\n' "$*"; }
 fail() { errors+=("$*"); echo "LỖI: $*" >&2; }
 summary() { [ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf '%s\n' "$*" >>"$GITHUB_STEP_SUMMARY" || true; }
 compose() { docker compose -p "$PROJECT" --project-directory "$DEPLOY_DIR" -f "$REPO_DIR/docker-compose.prod.yml" "$@"; }
+# Trạng thái (cột 3) của dòng cuối logs/deploy-history.log do deploy.sh ghi
+last_status() { tail -n 1 "$DEPLOY_DIR/logs/deploy-history.log" 2>/dev/null | cut -f 3; }
+running_frontend() {
+	local id
+	id="$(compose ps -q frontend 2>/dev/null | head -n 1)"
+	[ -n "$id" ] && docker inspect --format '{{.Config.Image}}' "$id" || true
+}
 
 cleanup() {
 	local code=$?
@@ -82,7 +95,12 @@ docker tag "$FRONTEND_SRC_IMAGE" "$REGISTRY/hospital_rms-frontend:$SHA"
 printf 'FROM %s\nCMD ["node", "-e", "console.error(\\"smoke: ban hong co chu dich\\"); process.exit(1)"]\n' \
 	"$BACKEND_SRC_IMAGE" | docker build -q -t "$REGISTRY/hospital_rms-backend:$BAD_SHA" - >/dev/null
 docker tag "$FRONTEND_SRC_IMAGE" "$REGISTRY/hospital_rms-frontend:$BAD_SHA"
-for tag in "$SHA" "$BAD_SHA"; do
+# Bản làm compose up lỗi giữa chừng: backend tốt (được thay trước), frontend không chạy nổi
+# tiến trình chính → docker compose up thoát khác 0 SAU khi backend đã bị thay
+docker tag "$BACKEND_SRC_IMAGE" "$REGISTRY/hospital_rms-backend:$UPFAIL_SHA"
+printf 'FROM %s\nENTRYPOINT ["/smoke-khong-ton-tai"]\n' "$FRONTEND_SRC_IMAGE" |
+	docker build -q -t "$REGISTRY/hospital_rms-frontend:$UPFAIL_SHA" - >/dev/null
+for tag in "$SHA" "$BAD_SHA" "$UPFAIL_SHA"; do
 	for app in backend frontend; do docker push -q "$REGISTRY/hospital_rms-$app:$tag" >/dev/null; done
 done
 
@@ -198,15 +216,67 @@ for a in "${assets[@]}"; do
 	[ "$(status "$FRONTEND_URL$a.map")" != 200 ] || fail "lộ source map $a.map"
 done
 
-step "Trình duyệt thật (Chrome headless): trang trắng, lỗi JS, CSP chặn, thiếu chunk"
+step "Tài khoản thử cho luồng sau đăng nhập (chỉ trong DB smoke, mật khẩu sinh lúc chạy)"
+# Vai trò hệ thống bằng init-system.js — đúng đường setup-server.sh dựng server mới. Nó
+# tạo kèm tài khoản superadmin + in mật khẩu tạm: DB dùng 1 lần, vẫn bỏ dòng đó khỏi log.
+# Tài khoản thử dùng vai trò Giám đốc: vào được /admin, xem mọi đề tài, KHÔNG có quyền
+# critical → không thuộc diện bắt 2FA; mật khẩu tự đặt (không phải mật khẩu tạm) → không
+# bị bắt đổi. Đăng nhập không có captcha/OTP; lá chắn chống dò chỉ bật khi có dấu hiệu dò
+# (sai nhiều lần) và form tự giải → không cần tắt / nới gì, production giữ nguyên.
+SMOKE_LOGIN_USER="smoke_giamdoc"
+SMOKE_LOGIN_PASSWORD="$(rand)"
+r="$(rand)"
+SMOKE_TOPIC_TITLE="Đề tài smoke ${r::10}"
+seeded=false
+if ! docker run --rm --network "$NET" --add-host host.docker.internal:host-gateway \
+	-e DB_SERVER=host.docker.internal -e DB_PORT="$PG_PORT" -e DB_USER=rms_migrate -e DB_PASSWORD="$MIG_PW" \
+	-e DB_ENCRYPT=true "$REGISTRY/hospital_rms-backend:$SHA" node scripts/init-system.js --no-admin-account 2>&1 |
+	sed '/Mật khẩu tạm/d'; then
+	fail "scripts/init-system.js (tạo vai trò hệ thống cho server mới) lỗi"
+# Băm bằng bcrypt của chính image backend; mật khẩu qua biến môi trường, không qua argv
+elif ! pw_hash="$(PW="$SMOKE_LOGIN_PASSWORD" docker run --rm -e PW --entrypoint node "$BACKEND_SRC_IMAGE" \
+	-e 'require("bcrypt").hash(process.env.PW, 10).then((h) => console.log(h))')" || [ -z "$pw_hash" ]; then
+	fail "không băm được mật khẩu tài khoản thử bằng bcrypt của image backend"
+elif ! docker exec -i -e PGPASSWORD="$SU_PW" "$PG" psql -h 127.0.0.1 -U postgres -d rms_hospital -q -v ON_ERROR_STOP=1 \
+	-v login="$SMOKE_LOGIN_USER" -v pw_hash="$pw_hash" -v topic_title="$SMOKE_TOPIC_TITLE" -f - <<'SQL'; then
+DO $$ BEGIN
+	IF NOT EXISTS (SELECT 1 FROM roles WHERE code = 'director') THEN
+		RAISE EXCEPTION 'thiếu vai trò director — init-system.js không tạo vai trò hệ thống?';
+	END IF;
+END $$;
+BEGIN;
+INSERT INTO users (id, username, password, full_name, role_id, password_changed_at)
+SELECT 'NVSMOKE01', :'login', :'pw_hash', 'Tài khoản smoke', id, LOCALTIMESTAMP FROM roles WHERE code = 'director';
+INSERT INTO round_types (id, name) VALUES ('RT99', 'Smoke') ON CONFLICT (id) DO NOTHING;
+INSERT INTO research_rounds (id, name, year, round_number, start_date, end_date, status, public_token, created_by, round_type_id)
+VALUES ('DOT99001', 'Đợt smoke', extract(year FROM CURRENT_DATE)::int, 1, CURRENT_DATE, CURRENT_DATE + 30, 'open',
+	md5(random()::text), 'NVSMOKE01', 'RT99');
+INSERT INTO topics (id, title, round_id, status, created_by)
+VALUES ('DTSMOKE0001', :'topic_title', 'DOT99001', 'approved', 'NVSMOKE01');
+COMMIT;
+SQL
+	fail "không chèn được tài khoản thử / đề tài mẫu vào DB smoke"
+else
+	seeded=true
+fi
+
+step "Trình duyệt thật (Chrome headless): trang trắng, lỗi JS, CSP chặn, thiếu chunk, màn sau đăng nhập"
 # Chrome + script dùng mạng host để tới 127.0.0.1:$FRONTEND_PORT; script chạy bằng
-# node của image backend (đọc từ stdin — không cần bind mount, không cài gói npm)
+# node của image backend (đọc từ stdin — không cần bind mount, không cài gói npm).
+# Luồng đăng nhập chỉ chạy khi đã chèn được dữ liệu (lỗi chèn đã ghi ở trên)
+login_env=()
+if [ "$seeded" = true ]; then
+	export SMOKE_LOGIN_USER SMOKE_LOGIN_PASSWORD SMOKE_LOGIN_EXPECT="$SMOKE_TOPIC_TITLE" SMOKE_LOGIN_PATH=/admin/topics
+	login_env=(-e SMOKE_LOGIN_USER -e SMOKE_LOGIN_PASSWORD -e SMOKE_LOGIN_EXPECT -e SMOKE_LOGIN_PATH)
+fi
 docker rm -f "$CHROME" >/dev/null 2>&1 || true
 docker run -d --name "$CHROME" --network host --shm-size 256m "$CHROME_IMAGE" \
 	--remote-debugging-address=127.0.0.1 --remote-debugging-port="$CDP_PORT" >/dev/null
-if ! docker run --rm -i --network host --entrypoint node "$BACKEND_SRC_IMAGE" --input-type=module - \
+if ! docker run --rm -i --network host "${login_env[@]}" --entrypoint node "$BACKEND_SRC_IMAGE" --input-type=module - \
 	"http://127.0.0.1:$CDP_PORT" "$FRONTEND_URL" "${BROWSER_PATHS[@]}" <"$REPO_DIR/scripts/ci/browser-smoke.mjs"; then
-	fail "trình duyệt gặp lỗi khi mở trang (chi tiết ở trên)"
+	fail "trình duyệt gặp lỗi khi mở trang / đăng nhập (chi tiết ở trên)"
+elif [ "$seeded" = true ]; then
+	summary "- ✅ Đăng nhập qua form thật (tài khoản thử chỉ có trong DB smoke), màn Đề tài hiện bản ghi chèn sẵn"
 fi
 docker rm -f "$CHROME" >/dev/null 2>&1 || true
 
@@ -226,6 +296,37 @@ else
 		fail "sau khi deploy bản hỏng, /health trả version '$version' — rollback không về được $SHA"
 	fi
 	tail -n 2 "$DEPLOY_DIR/logs/deploy-history.log" || true
+fi
+[ "$(last_status)" = ROLLED-BACK ] || fail "deploy bản hỏng: lịch sử ghi '$(last_status)', cần ROLLED-BACK"
+
+step "Tự rollback khi docker compose up lỗi giữa chừng ($UPFAIL_SHA: backend thay được, frontend không khởi động)"
+set +e
+SMOKE_TIMEOUT=45 "$REPO_DIR/scripts/deploy.sh" "$UPFAIL_SHA" "$REGISTRY" 2>&1 | sed 's/::error::/(lỗi mong đợi) /'
+upfail_exit="${PIPESTATUS[0]}"
+set -e
+if [ "$upfail_exit" -eq 0 ]; then
+	fail "deploy.sh báo thành công khi frontend không khởi động được"
+elif [ "$(last_status)" != ROLLED-BACK ]; then
+	fail "compose up lỗi: lịch sử ghi '$(last_status)', cần ROLLED-BACK (set -e thoát trước nhánh phục hồi?)"
+elif [ "$(running_frontend)" != "$REGISTRY/hospital_rms-frontend:$SHA" ] || ! curl -fsS --max-time 5 -o /dev/null "$FRONTEND_URL/"; then
+	fail "compose up lỗi: frontend không về lại bản $SHA (đang chạy '$(running_frontend)')"
+else
+	summary "- ✅ Tự rollback khi \`docker compose up\` lỗi giữa chừng (1 service đã bị thay)"
+fi
+
+step "Bản cũ cũng không khoẻ → ROLLBACK-FAILED, không ghi ROLLED-BACK"
+# Trỏ smoke test vào cổng chết: bản mới lẫn bản cũ đều "hỏng" trong mắt deploy.sh
+set +e
+BACKEND_URL="http://127.0.0.1:9" SMOKE_TIMEOUT=10 "$REPO_DIR/scripts/deploy.sh" "$SHA" "$REGISTRY" 2>&1 |
+	sed 's/::error::/(lỗi mong đợi) /'
+rbfail_exit="${PIPESTATUS[0]}"
+set -e
+if [ "$rbfail_exit" -eq 0 ]; then
+	fail "deploy.sh báo thành công khi smoke test không tới được backend"
+elif [ "$(last_status)" != ROLLBACK-FAILED ]; then
+	fail "bản cũ không khoẻ: lịch sử ghi '$(last_status)', cần ROLLBACK-FAILED"
+else
+	summary "- ✅ Bản cũ cũng hỏng → ghi ROLLBACK-FAILED"
 fi
 
 if [ "${#errors[@]}" -gt 0 ]; then

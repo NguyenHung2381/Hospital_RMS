@@ -241,7 +241,13 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           if [ -z "$COSIGN_PRIVATE_KEY" ]; then
-            echo "::warning::Chưa cấu hình khoá ký image (secret COSIGN_PRIVATE_KEY ở environment image-signing) — xem .github/CICD.md"
+            # Đã đặt khoá công khai = dự án đã bật ký → deploy sẽ từ chối image này. Báo
+            # lỗi ngay ở bước ký (đúng chỗ hỏng) thay vì để lộ ra lúc deploy.
+            if [ -n "$COSIGN_PUBLIC_KEY" ]; then
+              echo "::error::Đã đặt COSIGN_PUBLIC_KEY nhưng job ký không đọc được secret COSIGN_PRIVATE_KEY (environment image-signing) — image sẽ không deploy được; xem .github/CICD.md, mục Ký image"
+              exit 1
+            fi
+            echo "::warning::Chưa cấu hình khoá ký image (secret COSIGN_PRIVATE_KEY ở environment image-signing) — deploy production sẽ từ chối image chưa ký; xem .github/CICD.md"
             echo "- Ký image: **chưa bật**" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

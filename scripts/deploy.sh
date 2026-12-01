@@ -15,9 +15,12 @@
 #      máy này). Chạy migration bằng image MỚI (backend/scripts/migrate.js). Lỗi →
 #      dừng, bản cũ vẫn chạy.
 #   4. docker compose up -d --no-build.
-#   5. Smoke test: /health trả đúng version (GIT_SHA trong image), /health/db, trang chủ; theo dõi thêm
-#      SOAK_SECONDS giây xem container có bị restart không.
-#   6. Hỏng → quay lại image cũ. Migration KHÔNG tự hoàn tác: chỉ viết migration
+#   5. Smoke test: /health trả đúng version (GIT_SHA trong image), /health/db, trang chủ —
+#      kiểm tra ngay, chưa đạt thì 5 giây/lần; khoẻ rồi theo dõi thêm SOAK_SECONDS giây
+#      xem container có bị restart không. Thành công thì in bảng thời gian từng giai đoạn.
+#   6. Hỏng (compose up lỗi hoặc smoke test hỏng) → quay lại image cũ. Lịch sử ghi
+#      ROLLED-BACK chỉ khi bản cũ khởi động lại và qua smoke test; không thì
+#      ROLLBACK-FAILED (hệ thống đang hỏng, cần người). Migration KHÔNG tự hoàn tác: chỉ viết migration
 #      tương thích ngược (thêm cột/bảng, không xoá/đổi tên ngay); cần thì
 #      pg_restore từ file backup ở bước 3.
 # Lịch sử triển khai ghi vào $DEPLOY_DIR/logs/deploy-history.log.
@@ -63,6 +66,30 @@ COMPOSE_FILE="$REPO_DIR/docker-compose.prod.yml"
 
 compose() { docker compose -p "$PROJECT" --project-directory "$DEPLOY_DIR" -f "$COMPOSE_FILE" "$@"; }
 
+HEALTHY_AT_FILE="$(mktemp)"
+trap 'rm -f "$HEALTHY_AT_FILE"' EXIT
+
+# Bảng thời gian từng giai đoạn (giây) khi deploy thành công — biết bản mới tới người
+# dùng sau bao lâu (lúc khoẻ) và job còn chờ thêm bao lâu (theo dõi restart)
+report_timing() {
+	local healthy_at rows
+	healthy_at="$(cat "$HEALTHY_AT_FILE" 2>/dev/null || true)"
+	healthy_at="${healthy_at:-$SECONDS}"
+	rows="$(printf '| %s | %ss |\n' \
+		"Kiểm tra máy chủ" "$t_preflight" \
+		"Kéo image$([ "${SKIP_PULL:-}" = true ] && echo ' (đã kéo ở bước trước)')" "$((t_pulled - t_preflight))" \
+		"Migration (status + backup + chạy)" "$((t_migrated - t_pulled))" \
+		"compose up" "$((t_up - t_migrated))" \
+		"compose up xong → khoẻ" "$((healthy_at - t_up))" \
+		"Khoẻ → xong theo dõi restart" "$((SECONDS - healthy_at))" \
+		"Tổng (bắt đầu script → bản mới khoẻ)" "$healthy_at" \
+		"Tổng script" "$SECONDS")"
+	printf '── Thời gian (giây)\n%s\n' "$rows"
+	if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+		printf '### Thời gian deploy\n| Giai đoạn | Thời gian |\n|---|---|\n%s\n\n' "$rows" >>"$GITHUB_STEP_SUMMARY"
+	fi
+}
+
 container_id() { compose ps -q "$1" 2>/dev/null | head -n 1; }
 
 running_image() {
@@ -104,18 +131,21 @@ health_error() {
 	}
 }
 
-# In mô tả lỗi nếu hỏng sau timeout; khoẻ thì không in gì
+# In mô tả lỗi nếu hỏng sau timeout; khoẻ thì không in gì. Kiểm tra ngay lần đầu, chỉ
+# chờ 5 giây giữa các lần chưa đạt. Thời điểm khoẻ ($SECONDS) ghi vào $HEALTHY_AT_FILE
+# (hàm chạy trong $(...) nên không đặt được biến của script).
 wait_healthy() {
 	local expect="$1" timeout="${2:-${SMOKE_TIMEOUT:-180}}" deadline err before after
 	deadline=$((SECONDS + timeout))
-	while :; do
-		sleep 5
-		if err="$(health_error "$expect")"; then break; fi
+	while ! err="$(health_error "$expect")"; do
 		if [ "$SECONDS" -ge "$deadline" ]; then
 			echo "Smoke test hỏng sau $timeout giây: $err"
 			return 1
 		fi
+		sleep 5
 	done
+	echo "$SECONDS" >"$HEALTHY_AT_FILE"
+	echo "Khoẻ — theo dõi thêm $SOAK_SECONDS giây xem container có restart không" >&2
 	# Khởi động được nhưng crash-loop (vd lỗi lúc chạy job nền) → bắt ở đây
 	before="$(restart_counts)"
 	sleep "$SOAK_SECONDS"
@@ -243,6 +273,7 @@ if ! preflight; then
 	write_history FAILED-PREFLIGHT "$(running_image backend)"
 	exit 1
 fi
+t_preflight=$SECONDS
 
 prev_backend="$(running_image backend)"
 prev_frontend="$(running_image frontend)"
@@ -283,6 +314,7 @@ else
 		exit 1
 	fi
 fi
+t_pulled=$SECONDS
 
 # Version /health phải trả = GIT_SHA nhúng trong image backend. Thường bằng $TAG;
 # khác khi backend không đổi ở commit này và CI chỉ gắn thêm tag cho image của
@@ -310,31 +342,50 @@ if printf '%s' "$status" | grep -q '^Chờ chạy:'; then
 	fi
 fi
 unset DB_USER DB_PASSWORD
+t_migrated=$SECONDS
 
+# Từ đây mọi lỗi (compose up hỏng giữa chừng — có thể đã thay xong 1 service —
+# hoặc smoke test hỏng) đều đi vào nhánh phục hồi bên dưới; không để set -e thoát
+# ngang khi container đã bị đụng.
 echo "── Khởi động bản mới"
-compose up -d --no-build backend frontend
-if err="$(wait_healthy "$expect_version")"; then
-	pin_default_tags
-	write_history OK "${prev_backend:-}"
-	echo "Triển khai thành công $TAG"
-	exit 0
+if compose up -d --no-build backend frontend; then
+	t_up=$SECONDS
+	if err="$(wait_healthy "$expect_version")"; then
+		pin_default_tags
+		write_history OK "${prev_backend:-}"
+		report_timing
+		echo "Triển khai thành công $TAG"
+		exit 0
+	fi
+else
+	err="docker compose up bản mới lỗi (exit $?) — có thể đã thay 1 trong 2 service"
 fi
 
 echo "::error::$err"
 compose logs --tail 100 backend || true
 if [ -z "$prev_backend" ] || [ -z "$prev_frontend" ]; then
-	write_history FAILED 'không có bản cũ để quay lại'
+	write_history FAILED "không có bản cũ để quay lại — $err"
 	exit 1
 fi
+
+# Chỉ ghi ROLLED-BACK khi bản cũ đã khởi động lại VÀ qua smoke test (đúng version
+# của image cũ nếu đọc được). Không thì ROLLBACK-FAILED: hệ thống đang hỏng, cần người.
 echo "── Quay lại bản cũ: $prev_backend"
 export BACKEND_IMAGE="$prev_backend" FRONTEND_IMAGE="$prev_frontend"
-compose up -d --no-build backend frontend
-note="$prev_backend"
-if ! rollback_err="$(wait_healthy "")"; then
-	note+=" — bản cũ cũng lỗi: $rollback_err"
-else
-	pin_default_tags
+prev_version="$(docker image inspect "$prev_backend" \
+	--format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^GIT_SHA=//p' || true)"
+if ! compose up -d --no-build backend frontend; then
+	write_history ROLLBACK-FAILED "$prev_backend — docker compose up bản cũ lỗi; bản mới: $err"
+	echo "::error::Bản $TAG hỏng và KHÔNG khởi động lại được bản cũ $prev_backend — hệ thống có thể đang ngừng, cần xử lý tay" >&2
+	exit 1
 fi
-write_history ROLLED-BACK "$note"
+if ! rollback_err="$(wait_healthy "$prev_version")"; then
+	compose logs --tail 50 backend || true
+	write_history ROLLBACK-FAILED "$prev_backend — bản cũ cũng lỗi: $rollback_err"
+	echo "::error::Bản $TAG hỏng, đã chạy lại bản cũ $prev_backend nhưng bản cũ cũng không khoẻ: $rollback_err — cần xử lý tay" >&2
+	exit 1
+fi
+pin_default_tags
+write_history ROLLED-BACK "$prev_backend"
 echo "Bản $TAG hỏng, đã quay lại $prev_backend. Lỗi: $err" >&2
 exit 1
