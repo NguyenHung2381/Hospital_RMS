@@ -167,7 +167,7 @@ docker run --rm --network host -v /var/run/docker.sock:/var/run/docker.sock -v "
   -e BACKEND_SRC_IMAGE=rms-smoke-backend:local -e FRONTEND_SRC_IMAGE=rms-smoke-frontend:local -e SHA=$SHA \
   docker:cli sh -c 'apk add -q bash curl && bash scripts/ci/smoke-prod.sh'
 ```
-Cổng dùng: 55432, 5055, 13001, 18081, 19222 (đổi bằng `PG_PORT`, `REG_PORT`, `BACKEND_PORT`, `FRONTEND_PORT`, `CDP_PORT`). Tự dọn container + volume khi xong.
+Cổng dùng: 25432, 5055, 13001, 18081, 19222 (đổi bằng `PG_PORT`, `REG_PORT`, `BACKEND_PORT`, `FRONTEND_PORT`, `CDP_PORT`). Tự dọn container + volume khi xong.
 
 ## Lỗi thường gặp → nơi bắt
 

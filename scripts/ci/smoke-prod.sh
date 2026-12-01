@@ -25,14 +25,17 @@
 #   - API: route cần đăng nhập trả 401, không lộ X-Powered-By / Swagger, tiến trình
 #     chạy bằng user node (không phải root).
 #
-# Cổng (đổi khi máy đã dùng cổng mặc định): PG_PORT=55432 REG_PORT=5055
+# Cổng (đổi khi máy đã dùng cổng mặc định): PG_PORT=25432 REG_PORT=5055
 # BACKEND_PORT=13001 FRONTEND_PORT=18081 CDP_PORT=19222. Cần: docker (+ compose), curl.
+# Mọi cổng mặc định phải DƯỚI 32768: từ đó trở lên là dải cổng tạm (ephemeral) của Linux
+# (Windows: từ 49152) — kết nối ra ngoài lúc pull image có thể đang giữ đúng cổng đó →
+# "failed to bind host port ... address already in use" ngẫu nhiên trên runner.
 set -euo pipefail
 
 : "${BACKEND_SRC_IMAGE:?thiếu BACKEND_SRC_IMAGE}" "${FRONTEND_SRC_IMAGE:?thiếu FRONTEND_SRC_IMAGE}"
 [[ "${SHA:-}" =~ ^[0-9a-f]{40}$ ]] || { echo "SHA phải là commit SHA 40 ký tự" >&2; exit 2; }
 
-PG_PORT="${PG_PORT:-55432}"
+PG_PORT="${PG_PORT:-25432}"
 REG_PORT="${REG_PORT:-5055}"
 BACKEND_PORT="${BACKEND_PORT:-13001}"
 FRONTEND_PORT="${FRONTEND_PORT:-18081}"
