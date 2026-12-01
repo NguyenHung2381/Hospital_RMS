@@ -16,7 +16,7 @@ const sessionLecturerTemplate = asyncHandler(async (req, res) => {
 
 const importSessionLecturers = asyncHandler(async (req, res) => {
 	if (!req.file) return res.status(400).json({ success: false, message: 'Chưa chọn file Excel.' });
-	// router.param chỉ kiểm phạm vi ĐỌC cho POST — nhập là ghi buổi học ⇒ kiểm phạm vi sửa khóa
+	// Route đã gắn courseScoped('update'); kiểm lại ở đây để controller vẫn an toàn nếu bị gắn route khác
 	await coursePolicy.assertCourseInScope(req.params.id, req.user, 'update');
 	const out = await sessionLecturerImportService.importExcel(
 		{
@@ -54,6 +54,8 @@ const importEnrollments = asyncHandler(async (req, res) => {
 			program_id: programId || null,
 			// Như "Thêm học viên": có quyền duyệt thì duyệt luôn, không thì chờ duyệt
 			approve: hasPermission(req.user, 'courses', 'approve'),
+			// Xem trước không lộ dòng nào khớp CCCD với hồ sơ có sẵn khi thiếu quyền xem CCCD
+			sensitive: hasPermission(req.user, 'trainees', 'read_sensitive'),
 		},
 		req.user.id,
 	);

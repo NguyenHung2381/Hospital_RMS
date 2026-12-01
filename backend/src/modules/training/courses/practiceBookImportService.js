@@ -345,7 +345,19 @@ const buildPreview = (records, traineePreview, lookups) => {
 // Chỉ dòng MỚI (chưa có mã thực hành) mới tự xếp — hồ sơ cũ chỉ ghi địa điểm chung giữ nguyên, không bịa lịch.
 const needsArrange = (it) => !it.practice_code && !it.rotations.length && !!it.program_id;
 
-const importBook = async (courseId, { buffer, dry_run }, actorId) => {
+/**
+ * @param {{ buffer: Buffer, dry_run: boolean, approve?: boolean, sensitive?: boolean }} opts
+ *   approve: người nhập có courses:approve ⇒ ghi danh MỚI được duyệt luôn qua decideEnrollment
+ *            (sau khi ghi xong); không thì để chờ duyệt.
+ *   sensitive: người nhập có trainees:read_sensitive ⇒ xem trước được biết dòng nào khớp CCCD với
+ *            hồ sơ học viên có sẵn; không thì ẩn (không thành công cụ dò CCCD — như tìm kiếm ở
+ *            danh sách học viên).
+ */
+const importBook = async (
+	courseId,
+	{ buffer, dry_run, approve = false, sensitive = false },
+	actorId,
+) => {
 	// require muộn — traineeImportService kéo theo traineeService (tránh vòng require qua module courses)
 	const traineeImport = require('../trainees/traineeImportService');
 	const records = await parseBook(buffer);
@@ -376,8 +388,9 @@ const importBook = async (courseId, { buffer, dry_run }, actorId) => {
 		records_new: kept.filter((it) => it.action === 'new').length,
 		records_update: kept.filter((it) => it.action === 'update').length,
 		skipped: items.length - kept.length,
-		trainees_new: traineePreview.filter((t) => t.action === 'new').length,
-		trainees_update: traineePreview.filter((t) => t.action !== 'new').length,
+		// Số học viên mới / đã có (khớp CCCD) chỉ trả cho người được xem CCCD
+		trainees_new: sensitive ? traineePreview.filter((t) => t.action === 'new').length : null,
+		trainees_update: sensitive ? traineePreview.filter((t) => t.action !== 'new').length : null,
 		rotations: kept.reduce((s, it) => s + it.rotations.length, 0),
 		mentors_linked: kept.reduce((s, it) => s + it.rotations.filter((r) => r.user_id).length, 0),
 		programs: programCounts,
@@ -389,7 +402,7 @@ const importBook = async (courseId, { buffer, dry_run }, actorId) => {
 		practice_code: it.practice_code,
 		full_name: it.full_name,
 		action: it.action,
-		trainee_action: it.trainee_action,
+		...(sensitive ? { trainee_action: it.trainee_action } : {}),
 		program_code: it.program_code,
 		program_found: !!it.program_id,
 		rotations: it.rotations.length,
@@ -399,7 +412,16 @@ const importBook = async (courseId, { buffer, dry_run }, actorId) => {
 			.filter(Boolean)
 			.join(', '),
 	}));
-	if (dry_run) return { dry_run: true, summary, rows, warnings };
+	if (dry_run) {
+		const newCount = summary.records_new;
+		const notes =
+			!approve && newCount
+				? [
+						`Bạn chưa có quyền duyệt ghi danh — ${newCount} hồ sơ mới sẽ ở trạng thái chờ duyệt (chưa tự xếp vòng cho tới khi được duyệt).`,
+					]
+				: [];
+		return { dry_run: true, summary, rows, warnings: [...notes, ...warnings] };
+	}
 
 	const pool = await getPool();
 	const {
@@ -428,14 +450,33 @@ const importBook = async (courseId, { buffer, dry_run }, actorId) => {
 
 	const failed = [];
 	let written = 0;
+	let pending = 0;
 	const toArrange = [];
+	const enrollmentService = require('./courseEnrollmentService');
 	for (const it of kept) {
 		// Hồ sơ học viên của dòng chưa lưu được ⇒ không ghi hồ sơ thực hành (đã báo ở cảnh báo)
 		if (traineeFailedRows.has(it.row)) continue;
 		try {
-			const id = await writeRecord(pool, it, idByRow.get(it.row), courseId, actorId);
+			const { id, created } = await writeRecord(pool, it, idByRow.get(it.row), courseId, actorId);
 			written++;
-			if (needsArrange(it)) toArrange.push({ id, it });
+			// Ghi danh mới tạo ở 'pending'; duyệt (nếu được) sau khi đã commit, qua decideEnrollment
+			// để chạy đủ chốt chặn (khóa đã hủy, học viên là giảng viên của khóa).
+			let approved = !created;
+			if (created && approve) {
+				try {
+					const r = await enrollmentService.decideEnrollment(id, 'approved', actorId, null, {
+						notify: false,
+					});
+					approved = r.status === 'approved';
+				} catch (err) {
+					failed.push(
+						`Dòng ${it.row} (${it.full_name}): đã ghi hồ sơ nhưng chưa duyệt được — ${err.message}`,
+					);
+				}
+			}
+			if (!approved) pending++;
+			// Chỉ hồ sơ đã duyệt mới tự xếp được (practiceAutoService chặn hồ sơ chưa duyệt)
+			if (approved && needsArrange(it)) toArrange.push({ id, it });
 		} catch (err) {
 			const dup = isUniqueViolation(err);
 			failed.push(
@@ -471,6 +512,8 @@ const importBook = async (courseId, { buffer, dry_run }, actorId) => {
 		dry_run: false,
 		summary,
 		written,
+		// Ghi danh mới còn chờ duyệt (người nhập không có quyền duyệt / duyệt lỗi)
+		pending,
 		trainees_inserted: inserted,
 		trainees_updated: updated,
 		programs_linked: programIds.length,

@@ -6,6 +6,7 @@ const { body } = require('express-validator');
 const ctrl = require('./courseController');
 const cmeCtrl = require('./courseCmeController');
 const { authorizePermission } = require('../../../middlewares/auth');
+const { courseScoped } = require('./coursePolicy');
 const { validate } = require('../../../middlewares/errorHandler');
 
 /** @param {import('express').Router} router */
@@ -18,15 +19,22 @@ module.exports = (router) => {
 	router.put(
 		'/:id/grades/bulk',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		[body('rows').isArray({ min: 1, max: 2000 }).withMessage('Danh sách điểm không hợp lệ')],
 		validate,
 		ctrl.saveGradesBulk,
 	);
-	router.post('/:id/grades/lock', authorizePermission(['courses', 'update']), ctrl.lockGrades);
+	router.post(
+		'/:id/grades/lock',
+		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
+		ctrl.lockGrades,
+	);
 	router.post('/:id/grades/unlock', authorizePermission(['grades', 'unlock']), ctrl.unlockGrades);
 	router.post(
 		'/enrollments/:enrollmentId/grades/retake',
 		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
 		[body('part').isIn(['theory', 'practice']).withMessage('Phần thi không hợp lệ')],
 		validate,
 		ctrl.retakeGrade,
@@ -36,7 +44,12 @@ module.exports = (router) => {
 		authorizePermission(['courses', 'read']),
 		ctrl.gradeHistory,
 	);
-	router.delete('/grades/:gradeId', authorizePermission(['courses', 'update']), ctrl.removeGrade);
+	router.delete(
+		'/grades/:gradeId',
+		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
+		ctrl.removeGrade,
+	);
 
 	// ─── Certificates ───────────────────────────────────────────────────────────
 	router.get('/:id/certificates', authorizePermission(['courses', 'read']), ctrl.listCertificates);
@@ -50,11 +63,13 @@ module.exports = (router) => {
 	router.delete(
 		'/certificates/:certId',
 		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
 		ctrl.removeCertificate,
 	);
 	router.post(
 		'/:id/certificates/bulk',
 		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
 		[
 			body('expiry_date')
 				.optional({ values: 'falsy' })
@@ -67,8 +82,14 @@ module.exports = (router) => {
 	router.patch(
 		'/certificates/:certId/revoke',
 		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
 		ctrl.revokeCertificate,
 	);
 	// Tự cộng CME (courseCmeService): ghi lại cho học viên đã có giấy + giảng viên khi điểm đã khóa.
-	router.post('/:id/cme-sync', authorizePermission(['courses', 'approve']), cmeCtrl.sync);
+	router.post(
+		'/:id/cme-sync',
+		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
+		cmeCtrl.sync,
+	);
 };

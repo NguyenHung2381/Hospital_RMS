@@ -193,11 +193,15 @@ const writeRecord = async (pool, it, traineeId, courseId, actorId) => {
 				throw httpError(409, 'Mã thực hành thuộc học viên khác (CCCD không khớp) — bỏ qua hồ sơ');
 			return found;
 		}
+		// Ghi danh mới luôn 'pending': duyệt là việc của courses:approve và phải qua
+		// courseEnrollmentService.decideEnrollment (chặn khóa đã hủy, học viên là giảng viên của
+		// khóa) — importBook gọi sau khi transaction này commit nếu người nhập có quyền duyệt.
 		const newId = await genCourseEnrollmentId(tx);
+		created = true;
 		await bind(newId).query(`
-      INSERT INTO course_enrollments (id, course_id, trainee_id, program_id, status, decided_by, decided_at, created_by,
+      INSERT INTO course_enrollments (id, course_id, trainee_id, program_id, status, created_by,
         ${Object.keys(ENROLLMENT_FIELDS).join(', ')})
-      VALUES (@id, @course_id, @trainee_id, @program_id, 'approved', @actor_id, ${nowSql}, @actor_id,
+      VALUES (@id, @course_id, @trainee_id, @program_id, 'pending', @actor_id,
         ${Object.keys(ENROLLMENT_FIELDS)
 					.map((f) =>
 						f === 'progress_status' ? `COALESCE(@progress_status, 'in_progress')` : `@${f}`,
@@ -260,11 +264,15 @@ const writeRecord = async (pool, it, traineeId, courseId, actorId) => {
 
 	// Ghi danh + thay lịch luân khoa trong 1 transaction: DELETE vòng cũ rồi INSERT vòng mới mà
 	// INSERT lỗi thì quay lui cả hai — không còn cảnh ghi danh đã đổi mà học viên mất lịch cũ
-	return withTransaction(async (tx) => {
+	// created: ghi danh vừa tạo (đang 'pending') — importBook quyết định có duyệt luôn hay không.
+	let created = false;
+	const id = await withTransaction(async (tx) => {
+		created = false; // withTransaction có thể chạy lại khi xung đột
 		const enrollmentId = await upsertEnrollment(tx);
 		await writeRotations(tx, enrollmentId);
 		return enrollmentId;
 	});
+	return { id, created };
 };
 
 module.exports = {

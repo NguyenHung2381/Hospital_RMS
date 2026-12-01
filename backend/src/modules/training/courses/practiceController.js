@@ -6,6 +6,7 @@ const practiceBookImportService = require('./practiceBookImportService');
 const practiceBookExportService = require('./practiceBookExportService');
 const practiceAutoService = require('./practiceAutoService');
 const signingService = require('../../signing/signingService');
+const coursePolicy = require('./coursePolicy');
 const { success } = require('../../../utils/response');
 const { hasPermission } = require('../../../permissions/authz');
 const { asyncHandler } = require('../../../utils/asyncHandler');
@@ -88,9 +89,19 @@ const importPracticeBook = asyncHandler(async (req, res) => {
 			.json({ success: false, message: 'Nhập sổ thực hành cần quyền nhập Excel học viên.' });
 	}
 	if (!req.file) return res.status(400).json({ success: false, message: 'Chưa chọn file Excel.' });
+	// Route đã gắn courseScoped('update'); kiểm lại để controller vẫn an toàn nếu bị gắn route khác
+	await coursePolicy.assertCourseInScope(req.params.id, req.user, 'update');
 	const out = await practiceBookImportService.importBook(
 		req.params.id,
-		{ buffer: req.file.buffer, dry_run: req.body.dry_run === '1' || req.body.dry_run === 'true' },
+		{
+			buffer: req.file.buffer,
+			dry_run: req.body.dry_run === '1' || req.body.dry_run === 'true',
+			// Như "Thêm học viên" / nhập danh sách học viên: ghi danh mới chỉ được duyệt luôn khi
+			// người nhập có quyền duyệt, không thì chờ duyệt.
+			approve: hasPermission(req.user, 'courses', 'approve'),
+			// Xem trước không lộ kết quả khớp CCCD với hồ sơ có sẵn khi thiếu quyền xem CCCD
+			sensitive: hasPermission(req.user, 'trainees', 'read_sensitive'),
+		},
 		req.user.id,
 	);
 	return success(res, out);

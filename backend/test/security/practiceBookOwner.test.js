@@ -126,7 +126,7 @@ test('M-08: writeRecord (kiểm tra lại trong transaction) từ chối khi ch�
 		'không thay vòng luân khoa',
 	);
 	// đúng chủ → ghi được
-	assert.equal(await writeRecord({}, it, 'T_A', 'C1', 'U_ACTOR'), 'E1');
+	assert.deepEqual(await writeRecord({}, it, 'T_A', 'C1', 'U_ACTOR'), { id: 'E1', created: false });
 });
 
 test('M-08: buildPreview — chủ ghi danh khớp thì giữ, lệch / học viên mới thì bỏ qua', () => {

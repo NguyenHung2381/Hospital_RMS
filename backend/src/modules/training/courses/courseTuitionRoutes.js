@@ -1,6 +1,7 @@
 const { body } = require('express-validator');
 const tuitionCtrl = require('../tuition/tuitionController');
 const { authorizePermission } = require('../../../middlewares/auth');
+const { courseScoped } = require('./coursePolicy');
 const { requireModule } = require('../../../middlewares/moduleGuard');
 const { validate } = require('../../../middlewares/errorHandler');
 
@@ -14,6 +15,7 @@ module.exports = (router) => {
 	router.put(
 		'/:id/tuition/enrollments/:enrollmentId/fee',
 		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
 		[
 			body('base_amount')
 				.optional({ values: 'null' })
@@ -28,6 +30,7 @@ module.exports = (router) => {
 	router.post(
 		'/:id/tuition/enrollments/:enrollmentId/payments',
 		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
 		[
 			body('amount').isInt({ min: 1 }).withMessage('Số tiền phải là số nguyên dương'),
 			body('method').isIn(['transfer', 'cash']).withMessage('Hình thức nộp không hợp lệ'),
@@ -41,11 +44,13 @@ module.exports = (router) => {
 	router.patch(
 		'/:id/tuition/payments/:paymentId/confirm',
 		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
 		tuitionCtrl.confirmPayment,
 	);
 	router.patch(
 		'/:id/tuition/payments/:paymentId/reject',
 		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
 		[
 			body('review_note')
 				.isString()

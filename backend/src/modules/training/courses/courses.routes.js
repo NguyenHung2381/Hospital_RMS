@@ -38,32 +38,28 @@ router.use(authenticate);
 // trong phạm vi người gọi — giảng viên phạm vi 'assigned' chỉ khóa mình được
 // phân công (modules/training/courses/coursePolicy.js). Route mới dùng đúng tên tham số dưới
 // đây là tự được kiểm tra.
-// L-03: kiểm phạm vi theo đúng quyền của hành động ghi (courses:update/delete), không
-// dùng phạm vi của quyền đọc — vai trò xem 'all' nhưng sửa/xóa 'assigned' vẫn bị giới hạn.
-const writeAction = (req, isCourseId) =>
-	req.method === 'DELETE' && isCourseId
-		? 'delete'
-		: ['PUT', 'PATCH', 'DELETE'].includes(req.method)
-			? 'update'
-			: 'read';
-const inScope =
-	(check, isCourseId = false) =>
-	async (req, _res, next, value) => {
-		try {
-			await check(value, req.user, writeAction(req, isCourseId));
-			next();
-		} catch (err) {
-			next(err);
-		}
-	};
+// router.param chỉ kiểm phạm vi XEM. L-03: route ghi gắn thêm courseScoped(action) ngay
+// sau authorizePermission(['courses', action]) — kiểm theo đúng quyền route đòi (update /
+// approve / create / delete), không theo HTTP verb: vai trò xem 'all' nhưng sửa / duyệt
+// 'assigned' vẫn chỉ ghi được khóa mình được phân công. Route ghi mới phải gắn courseScoped
+// (test/permissions/writeScope.test.js kiểm mọi route của router này).
+const { courseScoped } = coursePolicy;
+const inScope = (check) => async (req, _res, next, value) => {
+	try {
+		await check(value, req.user);
+		next();
+	} catch (err) {
+		next(err);
+	}
+};
 router.param(
 	'id',
-	inScope((id, user, action) => coursePolicy.assertCourseInScope(id, user, action), true),
+	inScope((id, user) => coursePolicy.assertCourseInScope(id, user, 'read')),
 );
 for (const name of Object.keys(coursePolicy.CHILD_COURSE_SQL)) {
 	router.param(
 		name,
-		inScope((id, user, action) => coursePolicy.assertCourseChildInScope(name, id, user, action)),
+		inScope((id, user) => coursePolicy.assertCourseChildInScope(name, id, user, 'read')),
 	);
 }
 
@@ -175,6 +171,7 @@ router.post(
 router.put(
 	'/:id',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	[
 		body('name').optional().trim().notEmpty(),
 		body('batch_no')
@@ -195,7 +192,12 @@ router.put(
 	ctrl.updateOne,
 );
 
-router.delete('/:id', authorizePermission(['courses', 'delete']), ctrl.removeOne);
+router.delete(
+	'/:id',
+	authorizePermission(['courses', 'delete']),
+	courseScoped('delete'),
+	ctrl.removeOne,
+);
 
 // ─── Chương trình đào tạo áp dụng (N:N) ────────────────────────────────────
 // Gán/gỡ qua program_ids khi tạo/sửa khóa học
@@ -215,6 +217,7 @@ const classDateRules = [
 router.post(
 	'/:id/programs/open',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	classDateRules,
 	validate,
 	ctrl.openClass,
@@ -223,6 +226,7 @@ router.post(
 router.post(
 	'/:id/classes',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	[body('program_id').notEmpty().withMessage('Vui lòng chọn chương trình')],
 	validate,
 	ctrl.addClass,
@@ -231,6 +235,7 @@ router.post(
 router.post(
 	'/:id/classes/remove',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	[body('class_id').notEmpty().withMessage('Vui lòng chọn lớp')],
 	validate,
 	ctrl.removeClass,
@@ -239,6 +244,7 @@ router.post(
 router.post(
 	'/:id/classes/move',
 	authorizePermission(['courses', 'approve']),
+	courseScoped('approve'),
 	[
 		body('class_id').notEmpty().withMessage('Vui lòng chọn lớp'),
 		body('enrollment_ids').isArray({ min: 1, max: 500 }).withMessage('Chưa chọn học viên'),
@@ -255,6 +261,7 @@ router.get(
 router.post(
 	'/:id/waitlist-transfer',
 	authorizePermission(['courses', 'approve']),
+	courseScoped('approve'),
 	[body('enrollment_ids').isArray({ min: 1, max: 500 }).withMessage('Chưa chọn học viên')],
 	validate,
 	waitlistCtrl.transfer,
@@ -263,6 +270,7 @@ router.post(
 router.post(
 	'/:id/programs/cancel-open',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	[body('program_id').notEmpty().withMessage('Vui lòng chọn chương trình')],
 	validate,
 	ctrl.cancelOpenClass,
@@ -278,6 +286,7 @@ router.get(
 router.put(
 	'/:id/programs/dates',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	classDateRules,
 	validate,
 	ctrl.setClassDates,
@@ -289,6 +298,7 @@ router.put(
 router.post(
 	'/:id/practice-book/import',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	uploadExcel.single('file'),
 	ctrl.importPracticeBook,
 );
@@ -301,6 +311,7 @@ router.post(
 router.post(
 	'/:id/practice/auto-arrange',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	ctrl.autoArrangeCourse,
 );
 
@@ -332,6 +343,7 @@ router.post(
 router.post(
 	'/:id/enrollments',
 	authorizePermission(['courses', 'create']),
+	courseScoped('create'),
 	// trainee_id: học viên có sẵn; user_id: nhân viên nội viện (tự tạo/gắn hồ sơ học viên).
 	[
 		body('trainee_id')
@@ -353,6 +365,7 @@ router.get(
 router.put(
 	'/enrollments/:enrollmentId/decide',
 	authorizePermission(['courses', 'approve']),
+	courseScoped('approve'),
 	[body('status').isIn(['approved', 'rejected'])],
 	validate,
 	ctrl.decideEnrollment,
@@ -367,6 +380,7 @@ router.post(
 router.delete(
 	'/enrollments/:enrollmentId',
 	authorizePermission(['courses', 'delete']),
+	courseScoped('delete'),
 	ctrl.removeEnrollment,
 );
 // ─── Bản khai đăng ký (form /dang-ky-khoa-hoc) — xem trước khi duyệt ─────
@@ -417,6 +431,7 @@ router.get(
 router.put(
 	'/enrollments/:enrollmentId',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	[
 		body('progress_status').optional().isIn(['in_progress', 'completed', 'dropped']),
 		body(['start_date', 'end_date', 'progress_date'])
@@ -437,6 +452,7 @@ router.get(
 router.post(
 	'/enrollments/:enrollmentId/lessons/sync',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	ctrl.syncEnrollmentLessons,
 );
 
@@ -458,6 +474,7 @@ router.get(
 router.post(
 	'/:id/lecturer-assignments',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	[body('lecturer_id').notEmpty().withMessage('Vui lòng chọn giảng viên')],
 	validate,
 	ctrl.assignLecturer,
@@ -465,6 +482,7 @@ router.post(
 router.delete(
 	'/lecturer-assignments/:assignmentId',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	ctrl.removeAssignment,
 );
 // Bảng Bài học × Giảng viên: bài học của các chương trình trong khóa + đặt GV chính/phụ từng bài
@@ -474,6 +492,7 @@ router.get('/:id/lessons', authorizePermission(['courses', 'read']), ctrl.listCo
 router.put(
 	'/:id/lesson-lecturers',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	[
 		body('lesson_id').notEmpty().withMessage('Thiếu bài học'),
 		body('assistants').optional().isArray().withMessage('Danh sách giảng viên phụ không hợp lệ'),
@@ -487,6 +506,7 @@ router.get('/:id/sessions', authorizePermission(['courses', 'read']), ctrl.listS
 router.post(
 	'/:id/sessions',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	[body('session_date').notEmpty().withMessage('Vui lòng chọn ngày học')],
 	validate,
 	formConfigGuard('course_session', { variant: bodyVariant('admin'), mode: 'create' }),
@@ -495,17 +515,20 @@ router.post(
 router.put(
 	'/sessions/:sessionId',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	formConfigGuard('course_session', { variant: bodyVariant('admin'), mode: 'update' }),
 	ctrl.updateSession,
 );
 router.delete(
 	'/sessions/:sessionId',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	ctrl.removeSession,
 );
 router.post(
 	'/:id/sessions/bulk',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	[
 		body('start_date').notEmpty().withMessage('Vui lòng chọn ngày bắt đầu'),
 		body('end_date').notEmpty().withMessage('Vui lòng chọn ngày kết thúc'),
@@ -528,6 +551,7 @@ router.get(
 router.put(
 	'/sessions/:sessionId/attendance',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	[body('records').isArray()],
 	validate,
 	ctrl.setAttendance,
@@ -539,6 +563,7 @@ router.put(
 router.get(
 	'/sessions/:sessionId/attendance-qr',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	ctrl.getAttendanceQrToken,
 );
 // Phương thức điểm danh khóa đang dùng (QR / ứng dụng / máy chấm công) — utils/attendanceMethods
@@ -565,10 +590,16 @@ router.get(
 router.post(
 	'/:id/documents',
 	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
 	uploadCourseDoc.single('file'),
 	ctrl.addDocument,
 );
-router.delete('/documents/:docId', authorizePermission(['courses', 'update']), ctrl.removeDocument);
+router.delete(
+	'/documents/:docId',
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	ctrl.removeDocument,
+);
 router.patch(
 	'/documents/:docId/download',
 	authorizePermission(['courses', 'read']),

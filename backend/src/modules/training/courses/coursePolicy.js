@@ -67,10 +67,36 @@ const assertCourseChildInScope = async (paramName, childId, actor, action = 'rea
 	await assertCourseInScope(row.course_id, actor, action);
 };
 
+// Middleware gắn NGAY SAU authorizePermission(['courses', action]) trên từng route ghi:
+// kiểm khóa học của :id và mọi mã bản ghi con trên đường dẫn theo phạm vi hiệu lực của
+// đúng quyền route đòi (update / approve / create / delete) — không suy ra từ HTTP verb.
+// Trước đây router.param chọn action theo verb (POST ⇒ 'read', PATCH ⇒ 'update'), nên vai
+// trò xem 'all' nhưng sửa / duyệt 'assigned' vẫn ghi nhận học phí, khóa điểm, cấp chứng
+// chỉ... ở khóa không được phân công. router.param giờ chỉ kiểm phạm vi xem.
+// `courseScopeAction` cho test/permissions đối chiếu với quyền của route.
+const courseScoped = (action) => {
+	const middleware = async (req, _res, next) => {
+		try {
+			if (req.params.id) await assertCourseInScope(req.params.id, req.user, action);
+			for (const name of Object.keys(CHILD_COURSE_SQL)) {
+				if (req.params[name]) {
+					await assertCourseChildInScope(name, req.params[name], req.user, action);
+				}
+			}
+			next();
+		} catch (err) {
+			next(err);
+		}
+	};
+	middleware.courseScopeAction = action;
+	return middleware;
+};
+
 module.exports = {
 	ASSIGNED_EXISTS_SQL,
 	assertCourseInScope,
 	courseScope,
 	CHILD_COURSE_SQL,
 	assertCourseChildInScope,
+	courseScoped,
 };
