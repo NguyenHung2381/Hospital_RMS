@@ -63,6 +63,17 @@ const idsInScope = async (ids, actor) => {
 	return allowed;
 };
 
+// Cấp tài khoản thành viên (topicMemberService.grantAccounts) tạo / mở lại / nâng quyền
+// tài khoản người khác và TRẢ MẬT KHẨU TẠM cho người gọi ⇒ là thao tác quản trị tài
+// khoản (quản trị / quản lý NCKH), không phải sửa nội dung đề tài. Trước đây chỉ đòi
+// topics:update nên chủ nhiệm đề tài (topics:update phạm vi 'own') — kể cả khi chỉ là
+// thành viên thường của đề tài — nhận được mật khẩu tạm của đồng nghiệp.
+// Điều kiện: có users:create VÀ topics:update với phạm vi hiệu lực khác 'own'.
+const canGrantAccounts = (actor) =>
+	hasPermission(actor, 'topics', 'update') &&
+	hasPermission(actor, 'users', 'create') &&
+	topicScope(actor, 'update') !== 'own';
+
 // Danh sách hành động hợp lệ cho đề tài theo status + quyền của actor — nguồn
 // chân lý duy nhất để frontend ẩn/hiện nút phê duyệt/từ chối/bổ sung/nộp lại/
 // cấp tài khoản, thay vì tự suy luận theo topic.status rải rác ở nhiều nơi
@@ -81,7 +92,7 @@ const computeAllowedActions = (topic, actor) => {
 	}
 	// Đề tài nhập bổ sung: đợt cũ đã hết hạn — cấp tài khoản sẽ đặt hạn tài khoản
 	// thành viên theo ngày kết thúc đợt (đã qua) nên không cho cấp.
-	if (topic.status === 'approved' && !topic.is_legacy && hasPermission(actor, 'topics', 'update')) {
+	if (topic.status === 'approved' && !topic.is_legacy && canGrantAccounts(actor)) {
 		actions.push('grant_accounts');
 	}
 	return actions;
@@ -89,6 +100,7 @@ const computeAllowedActions = (topic, actor) => {
 
 module.exports = {
 	assertTopicInScope,
+	canGrantAccounts,
 	idsInScope,
 	topicScope,
 	inDepartmentScope,

@@ -355,7 +355,13 @@ const buildPreview = (topics, lk, defaults = {}) => {
 	});
 };
 
-const importExcel = async ({ buffer, dry_run, defaults }, actorId) => {
+// actor: người gọi (req.user) — trạng thái đặt qua topicService.update với ĐÚNG người này
+// (không còn chế độ bỏ qua kiểm tra `true`): quyền phê duyệt, phạm vi và chốt chặn quy trình
+// duyệt nhiều bước (workflowEngineService.guardDirectStatusWrite) đều có hiệu lực.
+const importExcel = async ({ buffer, dry_run, defaults }, actor) => {
+	if (!actor || typeof actor !== 'object' || !actor.id)
+		throw new Error('importExcel(): cần actor là người dùng đã xác thực (req.user)');
+	const actorId = actor.id;
 	const topics = await parseWorkbook(buffer);
 	const rows = buildPreview(topics, await loadLookups(), defaults);
 	const importable = rows.filter((r) => r.valid);
@@ -441,8 +447,9 @@ const importExcel = async ({ buffer, dry_run, defaults }, actorId) => {
 		const wanted = defaults.status && defaults.status !== 'submitted' ? defaults.status : null;
 		const status = isNew ? wanted : r.status_update;
 		if (!status) continue;
+		// update() cũng đóng quy trình duyệt đang chạy của đề tài (cùng transaction) khi đặt trạng thái cuối
 		try {
-			await topicService.update(topicId, { status }, actorId, true);
+			await topicService.update(topicId, { status }, actorId, actor);
 			if (!isNew) statusUpdated += 1;
 		} catch (e) {
 			failures.push(
