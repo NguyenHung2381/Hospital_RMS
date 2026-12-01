@@ -161,29 +161,50 @@ export async function regenerateBackupCodesApi(
 	return json.data.backup_codes as string[];
 }
 
-export async function setup2FAApi(accessToken: string): Promise<TwoFaSetup> {
+// Thiết lập 2FA phải nhập lại mật khẩu (cả bước khởi tạo lẫn bước xác nhận).
+export async function setup2FAApi(accessToken: string, password: string): Promise<TwoFaSetup> {
 	const res = await safeFetch(`${BASE_URL}/api/v1/auth/2fa/setup`, {
 		method: 'POST',
-		headers: { Authorization: `Bearer ${accessToken}` },
+		headers: {
+			'Content-Type': 'application/json',
+			Authorization: `Bearer ${accessToken}`,
+		},
+		body: JSON.stringify({ password }),
 	});
 	const json = await readJson(res);
 	if (!res.ok || !json?.success) throw new Error(json?.message ?? 'Có lỗi xảy ra, vui lòng thử lại');
 	return json.data as TwoFaSetup;
 }
 
-// Bật 2FA — trả bộ mã khôi phục (server chỉ trả đúng 1 lần này).
-export async function verifySetup2FAApi(accessToken: string, code: string): Promise<string[]> {
+export interface TwoFaEnabled {
+	/** Bộ mã khôi phục — server chỉ trả đúng 1 lần này */
+	backup_codes: string[];
+	/** Bật 2FA thu hồi mọi phiên cũ (kể cả access token đang dùng) và cấp token mới cho
+	 * phiên này (refresh token đi trong cookie) — phải lưu lại, nếu không request sau bị 401. */
+	access_token?: string;
+}
+
+// Bật 2FA — mã 6 số đầu tiên + mật khẩu.
+export async function verifySetup2FAApi(
+	accessToken: string,
+	code: string,
+	password: string,
+): Promise<TwoFaEnabled> {
 	const res = await safeFetch(`${BASE_URL}/api/v1/auth/2fa/verify-setup`, {
 		method: 'POST',
+		credentials: 'same-origin',
 		headers: {
 			'Content-Type': 'application/json',
 			Authorization: `Bearer ${accessToken}`,
 		},
-		body: JSON.stringify({ code }),
+		body: JSON.stringify({ code, password }),
 	});
 	const json = await readJson(res);
 	if (!res.ok || !json?.success) throw new Error(json?.message ?? 'Mã xác thực không đúng');
-	return (json.data?.backup_codes as string[]) ?? [];
+	return {
+		backup_codes: (json.data?.backup_codes as string[]) ?? [],
+		access_token: json.data?.access_token as string | undefined,
+	};
 }
 
 // code: mã 6 số từ ứng dụng xác thực hoặc 1 mã khôi phục
@@ -253,7 +274,18 @@ async function postPublic(path: string, body: object): Promise<string> {
 	return json?.message as string;
 }
 
-export const forgotPasswordApi = (username: string) => postPublic('forgot-password', { username });
+// Mã chống bot (useCaptcha — proof-of-work / Turnstile / reCAPTCHA) bắt buộc cho cả 2 bước.
+export interface CaptchaFields {
+	captcha_token: string;
+	captcha_answer: string;
+}
 
-export const resetPasswordApi = (username: string, code: string, newPassword: string) =>
-	postPublic('reset-password', { username, code, new_password: newPassword });
+export const forgotPasswordApi = (username: string, captcha: CaptchaFields) =>
+	postPublic('forgot-password', { username, ...captcha });
+
+export const resetPasswordApi = (
+	username: string,
+	code: string,
+	newPassword: string,
+	captcha: CaptchaFields,
+) => postPublic('reset-password', { username, code, new_password: newPassword, ...captcha });

@@ -72,6 +72,11 @@ install(async (text, inputs) => {
 	if (/old\.failed_login_count/.test(text)) return [{ prev_count: 0, locked_until: null }];
 	if (/SELECT token_version FROM users/.test(text)) return [{ token_version: 0 }];
 	if (/INSERT INTO refresh_tokens/.test(text)) return [];
+	if (/SELECT \* FROM users WHERE id = @id/.test(text)) return [user];
+	if (/UPDATE users SET token_version = token_version \+ 1/.test(text)) {
+		user.token_version += 1;
+		return [{ token_version: user.token_version }];
+	}
 	return [];
 });
 require('../../src/modules/audit/securityEventService').log = async () => {};
@@ -122,6 +127,7 @@ test('bật 2FA trả 10 mã khôi phục; mỗi mã dùng được đúng 1 l�
 	const { backup_codes } = await twoFactorService.confirm2FASetup(
 		'U1',
 		await otplib.generate({ secret, type: 'totp' }),
+		'Dung#matkhau2026',
 	);
 	assert.equal(backup_codes.length, 10);
 	assert.equal(new Set(backup_codes).size, 10);
@@ -141,7 +147,11 @@ test('pre-auth token chỉ đổi được 1 phiên đăng nhập', async () => 
 	await setSecret(secretBox.encrypt(secret));
 	user.totp_enabled = 0;
 	const codes = (
-		await twoFactorService.confirm2FASetup('U1', await otplib.generate({ secret, type: 'totp' }))
+		await twoFactorService.confirm2FASetup(
+			'U1',
+			await otplib.generate({ secret, type: 'totp' }),
+			'Dung#matkhau2026',
+		)
 	).backup_codes;
 	const token = preAuth();
 	await twoFactorService.verify2FALogin(token, codes[0]);
@@ -196,7 +206,11 @@ test('tạo lại mã khôi phục: đúng mật khẩu nhưng thiếu / sai mã
 	await setSecret(secretBox.encrypt(secret));
 	user.totp_enabled = 0;
 	const codes = (
-		await twoFactorService.confirm2FASetup('U1', await otplib.generate({ secret, type: 'totp' }))
+		await twoFactorService.confirm2FASetup(
+			'U1',
+			await otplib.generate({ secret, type: 'totp' }),
+			'Dung#matkhau2026',
+		)
 	).backup_codes;
 	const snapshot = JSON.stringify(backup);
 	for (const code of [undefined, '', '000000', 'zzzz-zzzz']) {

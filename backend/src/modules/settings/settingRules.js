@@ -12,6 +12,7 @@ const attendanceMethods = require('../../utils/attendanceMethods');
 const leavePolicy = require('../../utils/leavePolicy');
 const captcha = require('../../utils/captcha');
 const tempPasswordPolicy = require('../../permissions/tempPasswordPolicy');
+const twoFactorPolicy = require('../../permissions/twoFactorPolicy');
 const classDates = require('../../utils/classDates');
 const holidaySync = require('./holidaySync');
 
@@ -25,6 +26,7 @@ const VALIDATORS = [
 	leavePolicy,
 	captcha,
 	tempPasswordPolicy,
+	twoFactorPolicy, // TWOFA_GRACE_DAYS
 	classDates, // TRAINING_HOLIDAYS
 	holidaySync, // TRAINING_HOLIDAYS_ICS_URL
 ];

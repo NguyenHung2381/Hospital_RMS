@@ -66,18 +66,34 @@ const decrypt = (value) => {
 	return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8');
 };
 
-// Băm có khóa (HMAC) cho mã khôi phục 2FA: mã chỉ ~40 bit nên băm thường
+// Băm có khóa (HMAC) cho mã ngắn (mã khôi phục 2FA ~40 bit, OTP 6 số): băm thường
 // (sha256) để lộ DB là dò ngược được; có khóa bí mật ngoài DB thì không.
-let _hashKey = null;
-const keyedHash = (value) => {
-	_hashKey ??= Buffer.from(crypto.hkdfSync('sha256', loadKey(), 'rms', 'backup-codes', 32));
-	return crypto.createHmac('sha256', _hashKey).update(value).digest('hex');
+//
+// Mỗi mục đích một khóa HMAC riêng (HKDF info = tên mục đích) — tách miền: băm
+// của mục đích này không bao giờ khớp được ở bảng của mục đích khác. Mặc định
+// 'backup-codes' (khóa duy nhất trước đây — mã khôi phục 2FA, vân tay chấm công
+// đang lưu theo khóa này nên KHÔNG đổi).
+const HASH_PURPOSE = Object.freeze({
+	BACKUP_CODES: 'backup-codes',
+	PASSWORD_RESET_OTP: 'password-reset-otp',
+	REGISTRATION_EMAIL_OTP: 'registration-email-otp',
+});
+const PURPOSES = new Set(Object.values(HASH_PURPOSE));
+const _hashKeys = new Map();
+const keyedHash = (value, purpose = HASH_PURPOSE.BACKUP_CODES) => {
+	if (!PURPOSES.has(purpose)) throw new Error(`keyedHash: mục đích không hợp lệ "${purpose}"`);
+	let key = _hashKeys.get(purpose);
+	if (!key) {
+		key = Buffer.from(crypto.hkdfSync('sha256', loadKey(), 'rms', purpose, 32));
+		_hashKeys.set(purpose, key);
+	}
+	return crypto.createHmac('sha256', key).update(value).digest('hex');
 };
 
 // Cho test
 const reset = () => {
 	_key = null;
-	_hashKey = null;
+	_hashKeys.clear();
 };
 
-module.exports = { encrypt, decrypt, isEncrypted, keyedHash, reset };
+module.exports = { encrypt, decrypt, isEncrypted, keyedHash, HASH_PURPOSE, reset };

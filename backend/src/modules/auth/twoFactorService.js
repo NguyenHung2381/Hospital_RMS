@@ -19,7 +19,8 @@ const {
 	userAttemptKey,
 	withAttemptGuard,
 } = require('./credentialService');
-const { issueTokens } = require('./sessionTokenService');
+const { issueTokens, signSession } = require('./sessionTokenService');
+const { bumpTokenVersion } = require('./sessionVersion');
 
 // Token trung gian giữa bước 1 (mật khẩu đúng) và bước 2 (mã OTP) của tài
 // khoản đã bật 2FA — KHÔNG phải access token thật, không mang quyền, chỉ xác
@@ -231,10 +232,16 @@ const verify2FALogin = async (
 };
 
 // ─── 2FA: thiết lập / xác nhận / tắt (Hồ sơ cá nhân) ────────────────────────
+// Cả 2 bước thiết lập đều yêu cầu nhập lại mật khẩu (như tắt 2FA / tạo lại mã khôi
+// phục): chỉ access token thì ai chiếm được phiên (XSS, máy dùng chung) của tài khoản
+// CHƯA bật 2FA gắn được ứng dụng xác thực của chính họ — chủ tài khoản bị khóa ngoài
+// (không có route quản trị đặt lại 2FA). Sai mật khẩu tính vào bộ đếm khóa tài khoản.
+//
 // Sinh secret mới + lưu NGAY (mã hóa, totp_enabled vẫn = 0 — "đang chờ xác
 // nhận"), tránh phải giữ secret ở phía client giữa 2 bước setup/verify-setup.
-const setup2FA = async (userId) => {
+const setup2FA = async (userId, password, ip = null) => {
 	const pool = await getPool();
+	await assertPassword(pool, userId, password, { ip });
 	const userRes = await pool
 		.request()
 		.input('id', sql.VarChar(20), userId)
@@ -269,9 +276,22 @@ const setup2FA = async (userId) => {
 };
 
 // Xác nhận mã OTP đầu tiên sau setup2FA() → chính thức bật 2FA cho tài khoản.
-// Trả về bộ mã khôi phục (chỉ hiển thị 1 lần này).
-const confirm2FASetup = async (userId, code) => {
+// Trả về bộ mã khôi phục (chỉ hiển thị 1 lần này) + cặp token MỚI cho phiên hiện tại.
+//
+// Bật 2FA thì thu hồi mọi phiên đang mở (refresh token + token_version), như đổi mật
+// khẩu: 2FA kiểm theo tài khoản lúc đăng nhập, không theo phiên — phiên mở bằng mật
+// khẩu trước khi bật (có thể chính là phiên của kẻ đã biết mật khẩu, lý do người dùng
+// bật 2FA) sẽ giữ nguyên quyền tới 30 ngày. Phiên đang bật được cấp lại ngay
+// (đã qua mật khẩu + mã OTP vừa rồi) để người dùng không bị đá ra.
+// opts.remember: giữ lựa chọn "ghi nhớ đăng nhập" của phiên hiện tại.
+const confirm2FASetup = async (
+	userId,
+	code,
+	password,
+	{ ip = null, userAgent = null, remember = false } = {},
+) => {
 	const pool = await getPool();
+	await assertPassword(pool, userId, password, { ip });
 	const userRes = await pool
 		.request()
 		.input('id', sql.VarChar(20), userId)
@@ -293,13 +313,36 @@ const confirm2FASetup = async (userId, code) => {
 	userStatusCache.clear(userId);
 	const backupCodes = await replaceBackupCodes(pool, userId);
 
+	// Thu hồi mọi phiên cũ (DELETE trước, tăng version sau — cùng thứ tự với đổi mật
+	// khẩu, xem sessionTokenService: lần làm mới chạy đua bị tv chặn lại).
+	await pool
+		.request()
+		.input('user_id', sql.VarChar(20), userId)
+		.query('DELETE FROM refresh_tokens WHERE user_id = @user_id');
+	await bumpTokenVersion(userId, pool);
+
 	await securityEvents.log({
 		eventType: '2fa_enabled',
 		actorId: userId,
 		targetType: 'user',
 		targetId: userId,
+		ip,
+		detail: 'Bật xác thực 2 lớp — thu hồi mọi phiên đăng nhập khác',
 	});
-	return { backup_codes: backupCodes };
+
+	const fresh = (
+		await pool
+			.request()
+			.input('id', sql.VarChar(20), userId)
+			.query('SELECT * FROM users WHERE id = @id')
+	).recordset[0];
+	const { accessToken, refreshToken } = await signSession(pool, fresh, ip, userAgent, { remember });
+	return {
+		backup_codes: backupCodes,
+		access_token: accessToken,
+		refresh_token: refreshToken,
+		remember: !!remember,
+	};
 };
 
 // Mật khẩu + 1 mã xác thực hiện tại (OTP hoặc mã khôi phục chưa dùng) — dùng chung cho
