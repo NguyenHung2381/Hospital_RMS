@@ -62,7 +62,15 @@ const useRows = (...list) => {
 	repo.findCertificateDefault = async () => null;
 	repo.findCredential = async (id) => {
 		const a = rows.find((r) => r.id === id);
-		return a ? { ...a, secret_enc: secretBox.encrypt('s3cret') } : null;
+		return a
+			? {
+					...a,
+					secret_enc: secretBox.encrypt('s3cret', {
+						purpose: secretBox.BOX_PURPOSE.SIGNING_SECRET,
+						id: a.id,
+					}),
+				}
+			: null;
 	};
 };
 
