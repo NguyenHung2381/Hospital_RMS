@@ -28,6 +28,7 @@ const {
 	parseJson,
 	isBlank,
 } = require('./traineeMergeService');
+const { canReadSensitive, maskSensitive } = require('./traineeListService');
 
 const RESTORE_FIELDS = [...MERGE_FIELDS, ...KEEP_ACCOUNT_FIELDS];
 const BOOL_FIELDS = new Set(['account_granted', 'is_employee', 'is_active']);
@@ -216,8 +217,13 @@ const countsOf = (m) => ({
 	account: !!m.account,
 });
 
-/** Xem trước hoàn tác: lý do chặn, cảnh báo, trường của hồ sơ giữ lại sẽ đổi, dữ liệu trả về. */
-const previewUndo = async (logId) => {
+/** Xem trước hoàn tác: lý do chặn, cảnh báo, trường của hồ sơ giữ lại sẽ đổi, dữ liệu trả về.
+ *  CCCD trong field_changes (cả from lẫn to) bị che như traineeMergeService.preview khi actor
+ *  không có trainees:read_sensitive — actor=null cũng bị che. */
+const previewUndo = async (logId, actor = null) => {
+	const canSee = canReadSensitive(actor);
+	const shown = (field, v) =>
+		field === 'national_id' ? maskSensitive({ national_id: v }, canSee).national_id : v;
 	const pool = await getPool();
 	const p = await buildPlan(pool, logId);
 	const head = p.rows[0];
@@ -232,8 +238,8 @@ const previewUndo = async (logId) => {
 		})),
 		field_changes: Object.entries(p.keepPlan.set).map(([field, to]) => ({
 			field,
-			from: p.keep?.[field] ?? null,
-			to,
+			from: shown(field, p.keep?.[field] ?? null),
+			to: shown(field, to),
 		})),
 		kept_fields: p.keepPlan.kept,
 		blockers: p.blockers,
