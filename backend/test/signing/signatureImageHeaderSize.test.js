@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('zlib');
-const { createCanvas } = require('@napi-rs/canvas');
+const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const {
 	normalizeSignatureImage,
 	decodeInput,
@@ -153,4 +153,75 @@ test('header cụt / hỏng ⇒ 400 "Không đọc được"', () => {
 	);
 	const jpgNoSof = Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x02, 0xff, 0xd9]);
 	assert.equal(headerSize(jpgNoSof), null);
+});
+
+// Skia luôn bọc WEBP trong VP8X (vì gắn ICC profile), nhưng luồng VP8 / VP8L bên trong
+// là dữ liệu libwebp thật. Tách ra thành WEBP dạng đơn giản (RIFF + một chunk) — đúng
+// bố cục cwebp xuất — để thử headerSize trên file thật thay vì header tự dựng.
+const innerChunk = (b, fourcc) => {
+	let p = 12;
+	while (p + 8 <= b.length) {
+		const len = b.readUInt32LE(p + 4);
+		const end = p + 8 + len + (len & 1);
+		if (b.toString('ascii', p, p + 4) === fourcc) return b.subarray(p, end);
+		p = end;
+	}
+	return null;
+};
+const simpleWebp = (ch) => {
+	const riff = Buffer.alloc(4);
+	riff.writeUInt32LE(4 + ch.length);
+	return Buffer.concat([Buffer.from('RIFF'), riff, Buffer.from('WEBP'), ch]);
+};
+const realWebps = async (w, h) => {
+	const c = createCanvas(w, h);
+	const g = c.getContext('2d');
+	g.fillStyle = '#fbfbf8';
+	g.fillRect(0, 0, w, h);
+	g.strokeStyle = '#1a2a6c';
+	g.lineWidth = Math.max(1, Math.min(w, h) / 10);
+	g.beginPath();
+	g.moveTo(w * 0.2, h * 0.6);
+	g.lineTo(w * 0.8, h * 0.4);
+	g.stroke();
+	const out = {};
+	for (const [q, kind] of [
+		[80, 'VP8 '],
+		[100, 'VP8L'],
+	]) {
+		const wrapped = await c.encode('webp', q);
+		const ch = innerChunk(wrapped, kind);
+		assert.ok(ch, `Skia không xuất chunk ${kind}`);
+		out[kind] = { wrapped, simple: simpleWebp(ch) };
+	}
+	return out;
+};
+
+test('WEBP thật (VP8 lossy, VP8L lossless): header khớp Skia, sát ngưỡng 5000/5001', async () => {
+	for (const [w, h, accept] of [
+		[321, 123, true],
+		[4999, 7, true],
+		[5001, 3, false],
+		[3, 5001, false],
+	]) {
+		const files = await realWebps(w, h);
+		for (const [kind, { wrapped, simple }] of Object.entries(files)) {
+			const label = `${kind} ${w}×${h}`;
+			const img = await loadImage(simple); // file tách ra là WEBP hợp lệ
+			assert.deepEqual([img.width, img.height], [w, h], label);
+			assert.deepEqual(headerSize(simple), { width: w, height: h }, label);
+			assert.deepEqual(headerSize(wrapped), { width: w, height: h }, `${label} (VP8X)`);
+			const url = dataUrl('image/webp', simple);
+			if (accept) assert.ok(decodeInput(url), label);
+			else assert.throws(() => decodeInput(url), isTooBig, label);
+		}
+	}
+});
+
+test('ảnh chữ ký WEBP thật dạng đơn giản đi trọn normalizeSignatureImage', async () => {
+	const files = await realWebps(600, 300);
+	for (const kind of ['VP8 ', 'VP8L']) {
+		const b64 = await normalizeSignatureImage(dataUrl('image/webp', files[kind].simple));
+		assert.equal(Buffer.from(b64, 'base64').readUInt32BE(0), 0x89504e47, kind);
+	}
 });
