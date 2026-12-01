@@ -42,7 +42,15 @@ const useAccounts = ({ personal = null, certDefault = null, secret = 's3cret' } 
 	repo.findCertificateDefault = async () => certDefault;
 	repo.findCredential = async (id) => {
 		const a = [personal, certDefault].find((x) => x && x.id === id);
-		return a ? { ...a, secret_enc: secretBox.encrypt(secret) } : null;
+		return a
+			? {
+					...a,
+					secret_enc: secretBox.encrypt(secret, {
+						purpose: secretBox.BOX_PURPOSE.SIGNING_SECRET,
+						id: a.id,
+					}),
+				}
+			: null;
 	};
 };
 
@@ -189,8 +197,14 @@ test('tạo tài khoản: secret mã hóa trước khi lưu, API key trả bản
 	let inserted = null;
 	repo.findPersonalByUser = async () => null;
 	repo.insertAccount = async (d) => {
-		inserted = d;
+		inserted = { ...d };
 		return 11;
+	};
+	// Bản mã gắn id tài khoản được ghi ngay sau INSERT (id chưa có trước đó)
+	repo.updateSecretEnc = async (id, enc) => {
+		assert.equal(id, 11);
+		inserted.secretEnc = enc;
+		return 1;
 	};
 	repo.findCredential = async () => ({
 		id: 11,
@@ -216,8 +230,10 @@ test('tạo tài khoản: secret mã hóa trước khi lưu, API key trả bản
 	);
 	assert.equal(inserted.region, 'hn10');
 	assert.notEqual(inserted.secretEnc, 'plain-secret');
-	assert.ok(secretBox.isEncrypted(inserted.secretEnc));
-	assert.equal(secretBox.decrypt(inserted.secretEnc), 'plain-secret');
+	assert.ok(secretBox.isCurrent(inserted.secretEnc));
+	const box = (id) => ({ purpose: secretBox.BOX_PURPOSE.SIGNING_SECRET, id });
+	assert.equal(secretBox.decrypt(inserted.secretEnc, box(11)), 'plain-secret');
+	assert.throws(() => secretBox.decrypt(inserted.secretEnc, box(12)), 'không thuộc tài khoản khác');
 	assert.equal(acc.api_key, 'KEY-…7890');
 	assert.equal('secret_enc' in acc, false);
 });

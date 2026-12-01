@@ -57,9 +57,14 @@ db.queryAll = async (req, statements) => {
 	return out;
 };
 
-// Vai trò của tài khoản đích: chỉ topics:read — mọi actor dưới đây đều "có" quyền đó
+// Vai trò của tài khoản đích: chỉ topics:read@own — mọi actor dưới đây đều "có" quyền đó.
+// Có scope như dữ liệu thật (seed luôn ghi scope cho resource có phạm vi): lượt cấp
+// thiếu scope bị privilegeGuard coi là phạm vi rộng nhất (hardening H014).
 const permCache = require('../../src/permissions/permissionCache');
-permCache.load = async () => ({ keys: new Set(['topics:read']), scopes: new Map() });
+permCache.load = async () => ({
+	keys: new Set(['topics:read']),
+	scopes: new Map([['topics:read', 'own']]),
+});
 
 const userService = require('../../src/modules/users/userService');
 const TARGETS = {
@@ -95,7 +100,10 @@ const actor = (grants, department_id = 'K1', extra = []) => ({
 	role_id: 'R_ACTOR',
 	department_id,
 	permissions: new Set([...Object.keys(grants), 'topics:read', ...extra]),
-	permissionScopes: new Map(Object.entries(grants).filter(([, s]) => s)),
+	permissionScopes: new Map([
+		['topics:read', 'own'],
+		...Object.entries(grants).filter(([, s]) => s),
+	]),
 });
 const MIXED = actor({
 	'users:read': 'all',

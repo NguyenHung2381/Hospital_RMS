@@ -1,6 +1,7 @@
 const permCache = require('../../permissions/permissionCache');
 const { hasPermission } = require('../../permissions/authz');
-const { isScoped, scopeRank } = require('../../permissions/scopes');
+const { isScoped, scopeRank, RESOURCE_SCOPES } = require('../../permissions/scopes');
+const { ALL_PERMISSIONS } = require('../../permissions/catalog');
 const { effectiveScope, withinDepartment } = require('../../permissions/actionScope');
 const { httpError } = require('../../utils/httpError');
 
@@ -30,12 +31,25 @@ const describe = ({ key, scope }) => (scope ? `${key}@${scope}` : key);
 // chỉ lượt cấp của riêng action — nếu không, actor topics:read@department +
 // topics:update@all cấp được vai trò [topics:update@all] (không có read) mà
 // runtime coi là toàn viện, rộng hơn chính actor.
+//
+// Phạm vi của lượt cấp ĐÍCH mà NULL hoặc không hợp lệ trên resource có phạm vi
+// (dòng cũ / sửa tay — seed không có) ⇒ coi là RỘNG NHẤT: lúc chạy, permissionCache
+// bỏ qua scope rỗng và authz.scopeOf rơi về phạm vi rộng nhất của các lượt cấp
+// cùng resource, tức là có thể thành 'all'. Trước đây scopeRank = -1 nên ai có
+// quyền đó (dù chỉ trong khoa) cũng "giữ" được ⇒ nhân bản (cloneRole) / gán vai
+// trò mang dòng đó là mở rộng phạm vi vượt chính mình.
+// Phạm vi của ACTOR thì ngược lại: không hợp lệ (-1) là hẹp nhất (fail-closed).
+const targetScopeRank = (resource, scope) => {
+	const rank = scopeRank(resource, scope);
+	return rank >= 0 ? rank : RESOURCE_SCOPES[resource].length - 1;
+};
+
 const holds = (actor, { key, scope }) => {
 	const [resource, action] = key.split(':');
 	if (!hasPermission(actor, resource, action)) return false;
 	if (!isScoped(resource) || isSuperuser(actor)) return true;
 	const own = effectiveScope(actor, resource, action);
-	return scopeRank(resource, own) >= scopeRank(resource, scope);
+	return scopeRank(resource, own) >= targetScopeRank(resource, scope);
 };
 
 const grantsOf = (perms) =>
@@ -62,12 +76,39 @@ const assertCanAssignRole = async (actor, roleId) => {
 	}
 };
 
+// Quyền "quản trị" (catalog đánh dấu critical: quản lý tài khoản, phân quyền,
+// cấu hình hệ thống...) — cùng tập permissions/twoFactorPolicy dùng để bắt buộc 2FA.
+const CRITICAL_KEYS = new Set(ALL_PERMISSIONS.filter((p) => p.critical).map((p) => p.key));
+const holdsCritical = (perms) =>
+	[...perms.keys].some((key) => key === SUPERUSER || CRITICAL_KEYS.has(key));
+
+// actor có quyền RỘNG HƠN HẲN tập quyền `perms`: (đã biết actor giữ mọi lượt cấp
+// của perms) và có ít nhất 1 lượt cấp — hoặc phạm vi — mà perms không có.
+const strictlyBroader = (actor, perms) => {
+	const asActor = { permissions: perms.keys, permissionScopes: perms.scopes };
+	const scopes = actor.permissionScopes;
+	return [...(actor.permissions ?? [])].some(
+		(key) => !holds(asActor, { key, scope: scopes?.get(key) ?? null }),
+	);
+};
+
 // Sửa / xóa / reset mật khẩu một tài khoản: phải cùng khoa (nếu actor bị giới
 // hạn theo khoa) và tài khoản đích không được mang quyền cao hơn actor.
 // `action` = thao tác đang làm ('update' cho sửa / reset mật khẩu, 'delete'):
 // giới hạn khoa lấy theo lượt cấp users:<action>, KHÔNG theo users:read — vai trò
 // users:read@all + users:update@department chỉ sửa được tài khoản trong khoa.
-const assertCanManageUser = async (actor, target, action = 'update') => {
+//
+// `resetPassword`: đặt lại mật khẩu = đăng nhập được bằng tài khoản đích, dùng
+// được tài sản riêng của người đó (ký số cá nhân, ghế hội đồng...). Với tài khoản
+// mang quyền quản trị (critical), "ngang quyền" là không đủ — quản trị viên được
+// ủy quyền không được chiếm tài khoản của quản trị viên cùng cấp (kể cả cùng vai
+// trò): phải rộng hơn hẳn, hoặc là superuser.
+const assertCanManageUser = async (
+	actor,
+	target,
+	action = 'update',
+	{ resetPassword = false } = {},
+) => {
 	if (isSuperuser(actor)) return;
 	// Giới hạn theo khoa mà actor chưa có khoa ⇒ từ chối (NULL === NULL không phải "cùng khoa")
 	if (!withinDepartment(actor, 'users', action, target.department_id)) {
@@ -78,6 +119,13 @@ const assertCanManageUser = async (actor, target, action = 'update') => {
 	} catch (err) {
 		if (err.statusCode !== 403) throw err;
 		throw forbiddenError('Không thể thao tác trên tài khoản có quyền cao hơn quyền của bạn');
+	}
+	if (!resetPassword || !target.role_id) return;
+	const perms = await permCache.load(target.role_id);
+	if (holdsCritical(perms) && !strictlyBroader(actor, perms)) {
+		throw forbiddenError(
+			'Đặt lại mật khẩu tài khoản có quyền quản trị cần quyền rộng hơn hẳn tài khoản đó (hoặc quản trị hệ thống)',
+		);
 	}
 };
 
