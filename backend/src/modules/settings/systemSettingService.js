@@ -208,6 +208,42 @@ const validateSetting = (key, value) => {
 };
 const MASK = '••••••';
 
+// CHÍNH SÁCH (rà bảo mật NV05, 2027-02): máy chủ chuyển thư và công tắc email tổng chỉ
+// superuser (system:manage) được ĐỔI. Mã OTP quên mật khẩu (luồng ẩn danh) đi qua máy chủ
+// SMTP này — ai trỏ được SMTP_HOST về máy mình rồi bật MAIL_ENABLED thì đọc được OTP của mọi
+// tài khoản, kể cả superuser ⇒ quyền system_settings:manage (giao được cho vai trò thường)
+// không được mang quyền đó. Giữ nguyên giá trị (lưu lại cả trang, nhập file cấu hình) thì vẫn
+// cho; chỉ chặn khi giá trị khác giá trị đang lưu.
+const SUPERUSER_KEYS = new Set([
+	'SMTP_HOST',
+	'SMTP_PORT',
+	'SMTP_USER',
+	'SMTP_SECURE',
+	'MAIL_ENABLED',
+]);
+const sameValue = (a, b) =>
+	(a === null || a === undefined || a === '' ? null : String(a)) ===
+	(b === null || b === undefined || b === '' ? null : String(b));
+/**
+ * Các khóa chỉ-superuser trong `values` sẽ bị ĐỔI so với DB (đọc thẳng DB, không qua cache 15s).
+ * @param {Record<string, string|null>} values
+ * @returns {Promise<string[]>}
+ */
+const superuserKeysChanged = async (values) => {
+	const keys = Object.keys(values).filter((k) => SUPERUSER_KEYS.has(k));
+	if (!keys.length) return [];
+	const pool = await getPool();
+	const rows = (
+		await pool
+			.request()
+			.query(
+				`SELECT setting_key, value FROM system_settings WHERE setting_key IN (${[...SUPERUSER_KEYS].map((k) => `'${k}'`).join(', ')})`,
+			)
+	).recordset;
+	const current = new Map(rows.map((r) => [r.setting_key, r.value]));
+	return keys.filter((k) => !sameValue(current.get(k), values[k]));
+};
+
 // Không bao giờ trả plaintext secret ra ngoài — chỉ báo "đã đặt" hay chưa.
 const maskRow = (row) => {
 	if (!row) return row;
@@ -383,4 +419,6 @@ module.exports = {
 	setInternal,
 	isKey,
 	validateSetting,
+	SUPERUSER_KEYS,
+	superuserKeysChanged,
 };

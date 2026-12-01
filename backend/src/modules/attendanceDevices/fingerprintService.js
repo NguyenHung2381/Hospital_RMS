@@ -7,6 +7,7 @@ const logger = require('../../config/logger');
 const { traineeIdFromPin } = require('./iclockProtocol');
 const { getDeviceSettings } = require('./deviceSettings');
 const { desiredTrainees } = require('./desiredTrainees');
+const { isTrainingPurpose } = require('./devicePurpose');
 
 // require muộn — devicePinLinkService require ngược file này
 const pinLinks = () => require('./devicePinLinkService');
@@ -27,12 +28,17 @@ const parseHashes = (s) => {
  * (attendance_device_users.fp_hashes) để không gửi ngược lại. Trả số mẫu mới/đổi.
  * Mã cũ đã ghép với học viên (devicePinLinkService) ⇒ lưu thành vân tay của học viên đó nhưng
  * KHÔNG ghi là máy nguồn đã có (mã học viên trên máy chưa có ngón này ⇒ đồng bộ chép xuống).
- * @param {{ id: number, fp_algorithm: string|null }} device
+ * @param {{ id: number, fp_algorithm: string|null, purpose?: string }} device
  * @param {{ pin: string, fingerIndex: number, size: number|null, valid: number, template: string, majorVer: string|null }[]} fingers
  */
 const saveFromDevice = async (device, fingers) => {
+	// Máy chỉ dùng cho hội nghị không nhận học viên từ máy chủ (reconcile, devicePinLinkService.
+	// canCopy cùng chốt isTrainingPurpose) ⇒ mẫu vân tay mang mã học viên ở đó là đăng ký tại
+	// chỗ, không được đè mẫu thật của học viên rồi bị đồng bộ xuống mọi máy đào tạo (rà bảo
+	// mật NV01). Vân tay vẫn ở trên máy hội nghị để chấm vào hội nghị.
+	if (!fingers.length || !isTrainingPurpose(device.purpose)) return 0;
 	const settings = await getDeviceSettings();
-	if (!fingers.length || !settings.fpSync) return 0;
+	if (!settings.fpSync) return 0;
 	const pool = await getPool();
 	// Chỉ giữ vân tay của học viên đang cần có trên máy — không lưu của người khác trên máy
 	// (máy gửi lại toàn bộ sau lệnh CHECK: cả nhân viên, học viên cũ)

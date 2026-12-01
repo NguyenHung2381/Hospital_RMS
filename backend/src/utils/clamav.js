@@ -99,22 +99,34 @@ const scanFile = async (file) => {
 };
 
 // Nút "Kiểm tra kết nối" ở Cấu hình hệ thống: PING + VERSION + quét thử 1 đoạn
-// dữ liệu sạch. Không trả nguyên văn phản hồi lạ — tránh biến nút này thành
-// công cụ dò cổng dịch vụ nội bộ (chỉ nhận phản hồi đúng kiểu clamd).
+// dữ liệu sạch. Không để nút này thành công cụ dò cổng dịch vụ nội bộ (rà bảo mật C11):
+// "cổng đóng" và "cổng mở nhưng không phải clamd" trả CÙNG một thông báo, không kèm mã lỗi
+// socket hay phản hồi lạ — chi tiết chỉ ghi log phía máy chủ cho quản trị hệ thống xem.
+const NOT_REACHABLE = 'Không kết nối được máy chủ ClamAV (clamd) đã cấu hình';
+// Lỗi có thông báo an toàn để trả nguyên văn cho người bấm nút (route đọc cờ `public`)
+const publicError = (message, cause = undefined) =>
+	Object.assign(new Error(message, { cause }), { public: true });
 const testConnection = async () => {
 	const cfg = { ...(await config()), timeoutMs: 10_000 };
-	if (!cfg.host) throw new Error('Chưa cấu hình máy chủ ClamAV');
+	if (!cfg.host) throw publicError('Chưa cấu hình máy chủ ClamAV');
 	const where = `${cfg.host}:${cfg.port}`;
 	let pong;
 	try {
 		pong = await command('PING', cfg);
 	} catch (err) {
-		throw new Error(`Không kết nối được ${where} (${err.code || err.message})`, { cause: err });
+		logger.warn(`[clamav] Kiểm tra kết nối ${where} lỗi: ${err.code || err.message}`);
+		throw publicError(NOT_REACHABLE, err);
 	}
-	if (pong !== 'PONG') throw new Error(`${where} không phải máy chủ ClamAV (clamd)`);
+	if (pong !== 'PONG') {
+		logger.warn(`[clamav] Kiểm tra kết nối ${where}: phản hồi PING không phải clamd`);
+		throw publicError(NOT_REACHABLE);
+	}
 	const version = await command('VERSION', cfg).catch(() => '');
-	const scan = await command('INSTREAM', cfg, [Buffer.from('rms-clamav-test')]);
-	if (!/\bOK$/.test(scan)) throw new Error('ClamAV trả lời nhưng quét thử không thành công');
+	const scan = await command('INSTREAM', cfg, [Buffer.from('rms-clamav-test')]).catch((err) => {
+		logger.warn(`[clamav] Quét thử qua ${where} lỗi: ${err.code || err.message}`);
+		return '';
+	});
+	if (!/\bOK$/.test(scan)) throw publicError('ClamAV trả lời nhưng quét thử không thành công');
 	return { host: cfg.host, port: cfg.port, version: /^ClamAV /.test(version) ? version : null };
 };
 
