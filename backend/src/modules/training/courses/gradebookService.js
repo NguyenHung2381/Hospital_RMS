@@ -260,20 +260,20 @@ const saveBulk = async (
 	if (!Array.isArray(rows) || !rows.length) return { saved: 0 };
 	const current = new Map((await loadRows(courseId)).map((r) => [r.enrollment_id, r]));
 	const changed = [];
-	// GV (access ≠ FULL_ACCESS, từ teachingAccess) không được sửa điểm của chính mình.
+	// Không ai sửa được điểm của chính mình — GV ở /me/teaching lẫn cán bộ có courses:update ở
+	// PUT /courses/:id/grades/bulk, kể cả phạm vi 'all' (H093): điểm của người nhập do người khác
+	// nhập, như chấm bài thi (H048). Dòng của chính mình không đổi gì thì vẫn bỏ qua như cũ.
 	const ownEnrollments = new Set();
-	if (access !== FULL_ACCESS) {
-		const own = await (
-			await getPool()
-		)
-			.request()
-			.input('course_id', sql.VarChar(20), courseId)
-			.input('uid', sql.VarChar(20), actorId)
-			.query(
-				`SELECT e.id FROM course_enrollments e WHERE e.course_id = @course_id AND ${SELF_ENROLLMENT_SQL('e.id')}`,
-			);
-		for (const o of own.recordset) ownEnrollments.add(o.id);
-	}
+	const own = await (
+		await getPool()
+	)
+		.request()
+		.input('course_id', sql.VarChar(20), courseId)
+		.input('uid', sql.VarChar(20), actorId)
+		.query(
+			`SELECT e.id FROM course_enrollments e WHERE e.course_id = @course_id AND ${SELF_ENROLLMENT_SQL('e.id')}`,
+		);
+	for (const o of own.recordset) ownEnrollments.add(o.id);
 
 	await withTransaction(async (tx) => {
 		for (const input of rows) {

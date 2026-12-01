@@ -24,6 +24,7 @@ const { TRAINEE_OF_USER_SQL } = require('../trainees/traineeOfUser');
 const { todayKeyVN } = require('../../../utils/vnDate');
 const { getBankInfo } = require('./tuitionSettings');
 const { lockFee, approvers } = require('./tuitionGuards');
+const { withdrawMine } = require('./tuitionWithdraw');
 const { courseScope, ASSIGNED_EXISTS_SQL } = require('../courses/coursePolicy');
 
 const changed = () => broadcast('update', { entity: 'tuition' });
@@ -50,7 +51,7 @@ const FEE_SELECT = `
 
 const PAYMENT_SELECT = `
   SELECT p.id, p.enrollment_id, p.amount, p.method, p.status, p.paid_date, p.transfer_ref,
-         p.note, p.review_note, p.reviewed_at, p.receipt_no, p.created_at, p.created_by,
+         p.note, p.review_note, p.reviewed_at, p.receipt_no, p.created_at, p.created_by, p.hidden_at,
          rv.full_name AS reviewer_name,
          -- Chứng từ: tên cột file_url để signUploadUrlsInJson ký link tải (utils/signedUpload.js)
          tf.file_name, tf.file_url, tf.mime_type AS proof_mime
@@ -150,13 +151,17 @@ const listMine = async (userId) => {
       WHERE e.status = 'approved' AND c.status <> 'cancelled' AND ${TRAINEE_OF_USER_SQL('t')}
       ORDER BY c.start_date DESC, e.registered_at DESC`)
 	).recordset;
-	const items = withSummary(
-		rows,
+	// Khoản bị từ chối mà học viên đã gỡ (hidden_at — cancelMine) không hiện ở cổng học viên;
+	// phòng Đào tạo vẫn thấy (lịch sử duyệt). Khoản bị từ chối không tính vào số đã / đang nộp.
+	const payments = (
 		await loadPayments(
 			pool,
 			rows.map((r) => r.enrollment_id),
-		),
-	).filter((i) => i.state !== 'no_fee' || i.payments.length);
+		)
+	).filter((p) => !p.hidden_at);
+	const items = withSummary(rows, payments).filter(
+		(i) => i.state !== 'no_fee' || i.payments.length,
+	);
 	return { bank: await getBankInfo(), items };
 };
 
@@ -271,31 +276,9 @@ const submitMine = async (userId, enrollmentId, body, file) => {
 	}
 };
 
-/** Rút lại khoản mình báo khi chưa được xác nhận (đang chờ hoặc bị từ chối). */
+/** Rút lại khoản mình báo khi chưa được xác nhận (đang chờ: xóa; bị từ chối: ẩn — tuitionWithdraw). */
 const cancelMine = async (userId, paymentId) => {
-	const pool = await getPool();
-	const p = (
-		await pool
-			.request()
-			.input('id', sql.VarChar(20), paymentId)
-			.input('uid', sql.VarChar(20), userId).query(`
-        SELECT p.id, p.proof_file_id FROM tuition_payments p
-        JOIN course_enrollments e ON e.id = p.enrollment_id
-        JOIN trainees t ON t.id = e.trainee_id
-        WHERE p.id = @id AND p.status <> 'confirmed' AND ${TRAINEE_OF_USER_SQL('t')}`)
-	).recordset[0];
-	if (!p) throw notFound('Không tìm thấy khoản nộp chưa xác nhận của bạn.');
-	// Điều kiện trạng thái phải nằm ngay trong câu DELETE: phòng Đào tạo xác nhận (cấp biên
-	// lai) xen giữa SELECT ở trên và câu này thì 0 dòng ⇒ 409, khoản đã xác nhận không bị xóa.
-	const del = await withActorTransaction(userId, (tx) =>
-		tx
-			.request()
-			.input('id', sql.VarChar(20), paymentId)
-			.query("DELETE FROM tuition_payments WHERE id = @id AND status <> 'confirmed'"),
-	);
-	if (!del.rowsAffected?.[0])
-		throw conflict('Khoản nộp này vừa được xác nhận, không rút lại được.');
-	if (p.proof_file_id) await trainingFileService.softDelete(p.proof_file_id, userId);
+	await withdrawMine(userId, paymentId);
 	changed();
 	return listMine(userId);
 };

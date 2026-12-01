@@ -201,8 +201,15 @@ install(async (text, inputs) => {
 		const own = ownTrainee(inputs.uid, world.trainees[world.enrollments[enr].trainee_id]);
 		return excludesSelf && own ? [] : [{ blind_grading: false }];
 	}
-	if (/SELECT q\.question_type, q\.points, a\.status/.test(text))
-		return [{ question_type: 'essay', points: 5, status: 'submitted' }];
+	if (/SELECT q\.question_type, q\.points, a\.status/.test(text)) {
+		// H048: chỉ báo "bài của chính mình" khi câu SQL thật sự có SELF_ENROLLMENT_SQL
+		const enr = world.attempts[inputs.attempt_id];
+		const own =
+			/SELECT 1 FROM course_enrollments oe/.test(text) &&
+			enr &&
+			ownTrainee(inputs.uid, world.trainees[world.enrollments[enr].trainee_id]);
+		return [{ question_type: 'essay', points: 5, status: 'submitted', own: own ? 1 : 0 }];
+	}
 	if (/SUM\(CASE WHEN score_awarded IS NULL/.test(text)) return [{ pending: 1, total: 0 }];
 	return [];
 });
@@ -380,13 +387,46 @@ test('M-02 đối chứng: GV vẫn nhập điểm cho học viên khác; cán b
 		{ access },
 	);
 	assert.deepEqual(r, { saved: 1 });
-	// Đường quản lý (courseController.saveGradesBulk) không truyền access ⇒ không kiểm hồ sơ của chính mình
+	// Đường quản lý (courseController.saveGradesBulk, FULL_ACCESS) với dòng của người khác vẫn được
 	const mgr = await gradebookService.saveBulk(
 		'KH1',
 		[{ enrollment_id: 'E_OWN', practice_score: 7 }],
 		'QL1',
 	);
 	assert.deepEqual(mgr, { saved: 1 });
+});
+
+test('H093: cán bộ (FULL_ACCESS, PUT /courses/:id/grades/bulk) không nhập điểm cho chính mình', async () => {
+	const before = sqlLog.length;
+	await denied(
+		gradebookService.saveBulk('KH1', [{ enrollment_id: 'E_OWN', theory_score: 10 }], 'U1'),
+	);
+	assert.ok(!sqlLog.slice(before).some((l) => /UPDATE grades SET theory_score/.test(l.text)));
+	// dòng của người khác trong cùng lượt vẫn lưu được khi không kèm dòng của mình
+	const r = await gradebookService.saveBulk(
+		'KH1',
+		[{ enrollment_id: 'E_OTHER', theory_score: 8 }],
+		'U1',
+	);
+	assert.deepEqual(r, { saved: 1 });
+});
+
+test('H048: đường exams:manage (gradeEssayAnswer) không chấm bài của chính mình', async () => {
+	await denied(examService.gradeEssayAnswer('EA_OWN', 'Q1', 5, 'U1'));
+	assert.ok(
+		!sqlLog.some(
+			(l) =>
+				/UPDATE exam_answers SET score_awarded/.test(l.text) && l.inputs.attempt_id === 'EA_OWN',
+		),
+	);
+	await examService.gradeEssayAnswer('EA_OWN', 'Q1', 5, 'QL1');
+	assert.ok(
+		sqlLog.some(
+			(l) =>
+				/UPDATE exam_answers SET score_awarded/.test(l.text) && l.inputs.attempt_id === 'EA_OWN',
+		),
+	);
+	sqlLog.length = 0;
 });
 
 test('M-02: người chấm không chấm được bài thi của chính mình; bài của người khác thì được', async () => {

@@ -82,11 +82,13 @@ test('S-03: rút khoản nộp bị xác nhận xen giữa → 409, không xóa 
 	softDeleted.length = 0;
 	handler = (text) => {
 		// Lúc SELECT: khoản còn 'pending' (khớp điều kiện chưa xác nhận)
-		if (/SELECT p\.id, p\.proof_file_id FROM tuition_payments/.test(text))
-			return [{ id: 'NP202611260001', proof_file_id: 'TF1' }];
+		if (/SELECT p\.id, p\.proof_file_id(, p\.status)? FROM tuition_payments/.test(text))
+			return [{ id: 'NP202611260001', proof_file_id: 'TF1', status: 'pending' }];
 		// Lúc DELETE: phòng Đào tạo vừa xác nhận ⇒ câu DELETE có điều kiện trạng thái khớp 0 dòng
 		if (/DELETE FROM tuition_payments/.test(text))
-			return /status\s*<>\s*'confirmed'/.test(text) ? [] : [{ id: 'NP202611260001' }];
+			return /status\s*(<>\s*'confirmed'|=\s*'pending')/.test(text)
+				? []
+				: [{ id: 'NP202611260001' }];
 		return [];
 	};
 	await assert.rejects(tuitionService.cancelMine('U_HV', 'NP202611260001'), (err) => {
