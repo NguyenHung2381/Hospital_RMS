@@ -63,12 +63,20 @@ function labelCards(table: HTMLTableElement, rawLabels: string[]) {
 }
 
 /** Phần tử cuộn ngang gần nhất chứa bảng (có thể là chính bảng). */
-function scrollParent(table: HTMLElement): HTMLElement | null {
+function findScrollParent(table: HTMLElement): HTMLElement | null {
 	for (let el: HTMLElement | null = table; el && el !== document.body; el = el.parentElement) {
 		const ox = getComputedStyle(el).overflowX;
 		if (ox === 'auto' || ox === 'scroll') return el;
 	}
 	return null;
+}
+// Nhớ khung cuộn của từng bảng: dò getComputedStyle cả chuỗi cha mỗi lần đo là đọc style
+// đồng bộ — trước đây chạy ở mọi khung hình có thay đổi DOM nên trang khựng khi rê chuột,
+// mở menu, gõ phím. Xóa khi đổi breakpoint (overflow có thể đổi theo media query).
+const scrollBoxes = new WeakMap<HTMLTableElement, HTMLElement | null>();
+function scrollParent(table: HTMLTableElement): HTMLElement | null {
+	if (!scrollBoxes.has(table)) scrollBoxes.set(table, findScrollParent(table));
+	return scrollBoxes.get(table) ?? null;
 }
 
 function measureScroll(table: HTMLTableElement) {
@@ -110,19 +118,52 @@ function enhance(table: HTMLTableElement) {
 	measureScroll(table);
 }
 
+// Chỉ xử lý lại các bảng THỰC SỰ đổi (dirty) thay vì mọi bảng ở mỗi thay đổi DOM: tooltip,
+// menu, toast, chữ gõ trong ô nhập… nằm ngoài bảng thì không kích quét nào.
+const dirty = new Set<HTMLTableElement>();
+let scanAll = false;
 let queued = false;
 function scan() {
 	queued = false;
-	document.querySelectorAll('table').forEach(enhance);
+	const list = scanAll ? Array.from(document.querySelectorAll('table')) : Array.from(dirty);
+	scanAll = false;
+	dirty.clear();
+	for (const t of list) if (t.isConnected) enhance(t);
 }
-function schedule() {
+function schedule(table?: HTMLTableElement) {
+	if (table) dirty.add(table);
+	else scanAll = true;
 	if (queued) return;
 	queued = true;
 	requestAnimationFrame(scan);
 }
 
+// Bảng bị ảnh hưởng bởi 1 thay đổi DOM: bảng mới gắn vào trang, dòng / ô trong bảng thêm
+// bớt (dữ liệu nạp xong, đổi trang), hoặc chữ tiêu đề cột đổi. Chữ trong ô dữ liệu đổi thì
+// không cần gắn nhãn lại; cỡ bảng đổi thì ResizeObserver đã đo.
+function onMutations(records: MutationRecord[]) {
+	for (const r of records) {
+		if (r.type === 'characterData') {
+			const t = r.target.parentElement?.closest('thead')?.closest('table');
+			if (t) schedule(t as HTMLTableElement);
+			continue;
+		}
+		const inTable = (r.target as Element).closest?.('table');
+		if (inTable) schedule(inTable as HTMLTableElement);
+		r.addedNodes.forEach((n) => {
+			if (n.nodeType !== 1) return;
+			const el = n as Element;
+			if (el.tagName === 'TABLE') schedule(el as HTMLTableElement);
+			else if (el.firstElementChild) el.querySelectorAll('table').forEach((t) => schedule(t));
+		});
+	}
+}
+
 export function initMobileTableCards() {
-	new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, characterData: true });
-	MQ.addEventListener('change', schedule);
+	new MutationObserver(onMutations).observe(document.body, { childList: true, subtree: true, characterData: true });
+	MQ.addEventListener('change', () => {
+		document.querySelectorAll('table').forEach((t) => scrollBoxes.delete(t));
+		schedule();
+	});
 	schedule();
 }

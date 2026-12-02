@@ -344,8 +344,7 @@
 .drawerBackdrop {
 	position: fixed;
 	inset: 0;
-	background: rgba(26, 40, 53, 0.35);
-	backdrop-filter: blur(2px);
+	background: rgba(26, 40, 53, 0.4);
 	z-index: 400;
 	display: flex;
 	align-items: center;

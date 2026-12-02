@@ -43,27 +43,52 @@ function fit(select: HTMLSelectElement) {
 	select.style.setProperty('--select-fit', `${px}px`);
 }
 
+// Chỉ đo lại các select THỰC SỰ đổi (thêm vào trang, đổi danh sách mục, data-active) —
+// trước đây mọi thay đổi DOM (tooltip, menu, gõ phím) đều đọc getComputedStyle mọi select.
+const dirty = new Set<HTMLSelectElement>();
+let scanAll = false;
 let queued = false;
 function scan() {
 	queued = false;
-	document.querySelectorAll('select').forEach(fit);
+	const list = scanAll ? Array.from(document.querySelectorAll('select')) : Array.from(dirty);
+	scanAll = false;
+	dirty.clear();
+	for (const s of list) if (s.isConnected) fit(s);
 }
-function schedule() {
+function schedule(select?: HTMLSelectElement) {
+	if (select) dirty.add(select);
+	else scanAll = true;
 	if (queued) return;
 	queued = true;
 	requestAnimationFrame(scan);
 }
 
+function onMutations(records: MutationRecord[]) {
+	for (const r of records) {
+		const target = (r.type === 'characterData' ? r.target.parentElement : r.target) as Element | null;
+		const own = target?.closest?.('select');
+		if (own) schedule(own as HTMLSelectElement);
+		r.addedNodes.forEach((n) => {
+			if (n.nodeType !== 1) return;
+			const el = n as Element;
+			if (el.tagName === 'SELECT') schedule(el as HTMLSelectElement);
+			else if (el.firstElementChild) el.querySelectorAll('select').forEach((s) => schedule(s));
+		});
+		// data-active trên phần tử bọc (thanh lọc) đổi kiểu chữ của select bên trong
+		if (r.type === 'attributes' && target && !own) target.querySelectorAll('select').forEach((s) => schedule(s));
+	}
+}
+
 export function initSelectAutoWidth() {
 	if (!SUPPORTED) return;
-	new MutationObserver(schedule).observe(document.body, {
+	new MutationObserver(onMutations).observe(document.body, {
 		childList: true,
 		subtree: true,
 		characterData: true,
 		attributes: true,
 		attributeFilter: ['data-active'],
 	});
-	MQ.addEventListener('change', schedule);
+	MQ.addEventListener('change', () => schedule());
 	// Font Inter nạp sau (swap) → đo lại
 	document.fonts?.ready.then(() => {
 		document.querySelectorAll('select').forEach((s) => signatures.delete(s));
