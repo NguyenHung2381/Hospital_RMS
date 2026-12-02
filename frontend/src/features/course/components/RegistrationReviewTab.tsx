@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DocSvg } from '@/assets/icons';
+import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { Badge, FileCheckNote, InlineLoading } from '@/shared/components';
 import { FileViewerModal } from '@/shared/components/FileViewerModal';
 import { usePermission } from '@/shared/hooks/usePermission';
@@ -113,6 +114,10 @@ export function RegistrationReviewTab({
 	useEffect(() => {
 		void load();
 	}, [load]);
+	// Học viên nộp / thay file (trainee_document: ngoại viện) ⇒ hiện file mới; tự kiểm tra chạy nền
+	// ngay sau khi nộp, kiểm xong (doc_check) ⇒ hiện kết quả. Không lọc theo "đang chờ kiểm": file
+	// nội viện nộp không phát sự kiện nào trước đó, màn vẫn đang hiện file cũ đã kiểm xong.
+	useRealtimeUpdate(['trainee_document', 'doc_check'], load);
 
 	if (loadError) return <div className={cs.errorBanner}>{loadError}</div>;
 	if (!data) return <InlineLoading />;

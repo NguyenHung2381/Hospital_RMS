@@ -335,7 +335,7 @@ const evaluate = ({ kind, pages, identity = {}, method = null }) => {
 	}
 	if (
 		result.verdict === 'ok' &&
-		['national_id', 'degree', 'license'].includes(kind) &&
+		NAME_CHECKED_KINDS.includes(kind) &&
 		isReadable(words) &&
 		signals.name_found === false
 	)
@@ -343,6 +343,19 @@ const evaluate = ({ kind, pages, identity = {}, method = null }) => {
 
 	return { ...result, warnings, signals };
 };
+
+/** Loại giấy tờ có đối chiếu họ tên người đăng ký (evaluate → cảnh báo name_not_found). */
+const NAME_CHECKED_KINDS = ['national_id', 'degree', 'license'];
+
+/**
+ * Kết luận đúng loại từ CHỈ phần đầu trang (OCR tiêu đề) vẫn cần đọc cả trang không: loại có đối
+ * chiếu họ tên mà chưa thấy họ tên. Họ tên thường nằm dưới tiêu đề (bằng tốt nghiệp khổ ngang: giữa
+ * trang) — dừng ở phần đầu trang thì bằng của chính người đăng ký cũng bị báo "không thấy họ tên".
+ * @param {string} kind
+ * @param {Record<string, any> | undefined} signals evaluate().signals
+ */
+const needsFullText = (kind, signals) =>
+	NAME_CHECKED_KINDS.includes(kind) && signals?.name_found === false;
 
 // ─── Lời nhắn cho người xem ─────────────────────────────────────────────────────
 const WARNING_MESSAGES = {
@@ -362,6 +375,7 @@ module.exports = {
 	isReadable,
 	decide,
 	evaluate,
+	needsFullText,
 	CHECKABLE_KINDS,
 	WARNING_MESSAGES,
 };

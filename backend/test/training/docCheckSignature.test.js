@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createCanvas } = require('@napi-rs/canvas');
+const { FONT } = require('./testFont');
 const { PDFDocument, StandardFonts } = require('pdf-lib');
 const { install } = require('../auth/fakeDb');
 const fx = require('./pdfSignFixtures');
@@ -398,7 +399,7 @@ const drawPage = ({ seal = false, signature = true } = {}) => {
 	ctx.fillStyle = '#faf5e8';
 	ctx.fillRect(0, 0, W, H);
 	ctx.fillStyle = '#111';
-	ctx.font = 'bold 28px Arial, "DejaVu Sans", sans-serif';
+	ctx.font = `bold 28px ${FONT}`;
 	ctx.fillText('KT. GIAM DOC', 800, 1050);
 	for (let i = 0; i < 12; i++) ctx.fillText('Noi dung van ban dong ' + (i + 1), 120, 300 + i * 40);
 	if (signature) {
@@ -424,7 +425,7 @@ const drawPage = ({ seal = false, signature = true } = {}) => {
 		ctx.beginPath();
 		ctx.arc(780, 1180, 80, 0, Math.PI * 2);
 		ctx.stroke();
-		ctx.font = 'bold 16px Arial, "DejaVu Sans", sans-serif';
+		ctx.font = `bold 16px ${FONT}`;
 		const label = 'BENH VIEN DA KHOA TINH * SO Y TE * ';
 		for (let i = 0; i < label.length; i++) {
 			const a = (i / label.length) * Math.PI * 2;

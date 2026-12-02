@@ -50,7 +50,8 @@ export function TraineeDocumentsTab({ traineeId, canEdit }: { traineeId: string;
 	useEffect(() => {
 		void load();
 	}, [load]);
-	useRealtimeUpdate('trainee_document', load);
+	// Nộp / duyệt file (trainee_document) + tự kiểm tra chạy nền vừa có kết quả (doc_check)
+	useRealtimeUpdate(['trainee_document', 'doc_check'], load);
 
 	const run = async (fn: () => Promise<unknown>, ok: string) => {
 		setBusy(true);

@@ -116,6 +116,30 @@ Hình thức đào tạo Chính quy Số hiệu: A123456 Số vào sổ cấp b�
 	assert.deepEqual(r.warnings, ['name_not_found']);
 });
 
+test('needsFullText: đúng loại từ phần đầu trang nhưng chưa thấy họ tên ⇒ phải đọc cả trang', () => {
+	// Bằng khổ ngang: phần đầu trang chỉ có tiêu đề, họ tên ở giữa trang
+	const header = rules.evaluate({
+		kind: 'degree',
+		pages: [
+			{
+				text: `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM Độc lập Tự do Hạnh phúc
+HIỆU TRƯỞNG TRƯỜNG ĐẠI HỌC Y KHOA VINH cấp BẰNG CỬ NHÂN ĐIỀU DƯỠNG`,
+			},
+		],
+		identity: ID,
+		method: 'ocr_header',
+	});
+	assert.equal(header.verdict, 'ok');
+	assert.equal(header.signals.name_found, false);
+	assert.equal(rules.needsFullText('degree', header.signals), true);
+	assert.equal(rules.needsFullText('license', { name_found: false }), true);
+	// Đã thấy họ tên / không có họ tên để so / loại không đối chiếu họ tên ⇒ dừng được
+	assert.equal(rules.needsFullText('degree', { name_found: true }), false);
+	assert.equal(rules.needsFullText('degree', { name_found: null }), false);
+	assert.equal(rules.needsFullText('decision', { name_found: false }), false);
+	assert.equal(rules.needsFullText('proposal_approved', { name_found: false }), false);
+});
+
 test('Trang trắng ⇒ cảnh báo blank', () => {
 	const r = rules.evaluate({ kind: 'license', pages: [{ text: '', blank: true }], identity: ID });
 	assert.equal(r.verdict, 'unclear');

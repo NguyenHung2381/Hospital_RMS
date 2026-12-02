@@ -8,7 +8,8 @@
 //      quyền — tránh N worker cùng làm một lúc),
 //   2. fork WEB_CONCURRENCY worker — các worker dùng chung 1 port, cluster chia
 //      kết nối vòng tròn (round-robin),
-//   3. chỉ giao cron job (jobs/index.js) cho worker đầu tiên,
+//   3. chỉ giao cron job (jobs/index.js) cho worker đầu tiên; worker khác báo có việc nền
+//      (utils/jobsIpc.js) thì chuyển tiếp cho worker đó,
 //   4. worker chết thì tạo lại (có chặn vòng lặp crash liên tục).
 //
 // Trạng thái dùng chung giữa các worker đã nằm trên Redis: rate-limit
@@ -21,6 +22,7 @@ const cluster = /** @type {import('node:cluster').Cluster} */ (
 );
 const os = require('node:os');
 const logger = require('./config/logger');
+const { relayJobsWorkerMessages } = require('./utils/jobsIpc');
 
 const WORKERS = Math.max(
 	1,
@@ -86,6 +88,9 @@ const main = async () => {
 		}
 		fork(slot);
 	});
+
+	// Worker khác báo có việc nền (vd file hồ sơ vừa nộp cần kiểm tra) ⇒ chuyển cho slot 0
+	if (!jobsDisabled) relayJobsWorkerMessages(cluster, () => slots.get(0));
 
 	for (let slot = 0; slot < WORKERS; slot++) fork(slot);
 

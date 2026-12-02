@@ -1,6 +1,9 @@
 // Dò dấu đỏ + chữ ký tay (docCheck/signature/visualMarks.js) trên trang vẽ bằng @napi-rs/canvas.
 // Danh sách từ OCR được giả lập từ chính chỗ vẽ chữ (toạ độ + độ tin cậy) nên phần lớn test
 // không cần Tesseract; test OCR thật bỏ qua khi máy không có Tesseract + gói tiếng Việt.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createCanvas } = require('@napi-rs/canvas');
@@ -8,10 +11,10 @@ const {
 	detectMarks,
 } = require('../../src/modules/training/registration/docCheck/signature/visualMarks');
 const analyzer = require('../../src/modules/training/registration/docCheck/docCheckAnalyzer');
+const { FONT } = require('./testFont');
 
 const A4_W = 1240; // A4 ở 150 dpi
 const A4_H = 1754;
-const FONT = 'Arial, "DejaVu Sans", sans-serif';
 
 /**
  * Vẽ 1 trang Quyết định giả lập.
@@ -321,4 +324,51 @@ test('OCR thật (Tesseract) + detectMarks', async (t) => {
 	assert.equal(r.seal.found, true);
 	assert.equal(r.hand_signature.found, true);
 	assert.equal(r.verdict, 'marks_ok');
+});
+
+/** Bằng tốt nghiệp khổ ngang: tiêu đề ở phần đầu trang, họ tên ở giữa trang. */
+const drawDegree = (name) => {
+	const canvas = createCanvas(1754, 1240);
+	const ctx = canvas.getContext('2d');
+	ctx.fillStyle = '#f6f0dc';
+	ctx.fillRect(0, 0, 1754, 1240);
+	ctx.fillStyle = '#151515';
+	ctx.textAlign = 'center';
+	const line = (s, y, size, bold = false) => {
+		ctx.font = `${bold ? 'bold ' : ''}${size}px ${FONT}`;
+		ctx.fillText(s, 877, y);
+	};
+	line('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 110, 30, true);
+	line('Độc lập - Tự do - Hạnh phúc', 150, 28, true);
+	line('HIỆU TRƯỞNG TRƯỜNG ĐẠI HỌC Y KHOA VINH', 260, 34, true);
+	line('BẰNG CỬ NHÂN', 380, 60, true);
+	ctx.textAlign = 'left';
+	ctx.font = `30px ${FONT}`;
+	ctx.fillText(`Cho: ${name}`, 420, 570); // 46% chiều cao — ngoài phần đầu trang (35%)
+	ctx.fillText('Ngày sinh: 12/05/1990', 420, 620);
+	ctx.fillText('Xếp loại tốt nghiệp: Khá', 420, 670);
+	ctx.fillText('Hình thức đào tạo: Chính quy', 420, 720);
+	return canvas.toBuffer('image/png');
+};
+
+test('OCR thật: bằng có họ tên dưới tiêu đề ⇒ đọc cả trang, không báo nhầm "không thấy họ tên"', async (t) => {
+	if (!(await analyzer.tesseractAvailable())) return t.skip('máy không có Tesseract + gói vie');
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doccheck-degree-'));
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	const identity = { full_name: 'Nguyễn Thị Minh Hương' };
+
+	const own = path.join(dir, 'own.png');
+	fs.writeFileSync(own, drawDegree('Nguyễn Thị Minh Hương'));
+	const r = await analyzer.analyze({ filePath: own, kind: 'degree', identity });
+	assert.equal(r.verdict, 'ok');
+	assert.equal(r.signals?.method, 'ocr_page');
+	assert.equal(r.signals?.name_found, true);
+	assert.deepEqual(r.warnings, []);
+
+	const other = path.join(dir, 'other.png');
+	fs.writeFileSync(other, drawDegree('Lê Hoàng Nam'));
+	const r2 = await analyzer.analyze({ filePath: other, kind: 'degree', identity });
+	assert.equal(r2.verdict, 'ok');
+	assert.equal(r2.signals?.name_found, false);
+	assert.deepEqual(r2.warnings, ['name_not_found']);
 });

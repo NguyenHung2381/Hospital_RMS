@@ -447,7 +447,7 @@ const checkKind = async (mupdf, doc, { kind, identity, sha256, started, lowResIm
 			const t = await ocr(withPix(renderHeader(mupdf, pageObjs[0], OCR_DIM), (p) => p.asPNG()));
 			setOcr(0, t);
 			res = done('ocr_header');
-			if (res.verdict === 'ok') return finish(res);
+			if (res.verdict === 'ok' && !rules.needsFullText(kind, res.signals)) return finish(res);
 		}
 
 		for (let i = 0; i < pageCount; i++) {
