@@ -189,14 +189,15 @@ jobs:
       tag: ${{ github.sha }}
 
   # Chỉ tự deploy khi AUTO_DEPLOY_PRODUCTION=true VÀ environment production đã có
-  # người duyệt (required reviewers). Mặc định: deploy production bằng tay qua
-  # workflow Deploy — xem .github/CICD.md.
+  # người duyệt (required reviewers) VÀ cùng lần chạy đã deploy staging xanh.
+  # Staging tắt (ENABLE_STAGING khác 'true') hay đỏ thì job này bị skip: production
+  # chỉ deploy bằng tay qua workflow Deploy — xem .github/CICD.md.
   deploy-production:
     name: Deploy production
     needs: [image, deploy-staging]
     if: >-
-      always() && vars.AUTO_DEPLOY_PRODUCTION == 'true' && needs.image.result == 'success' &&
-      (needs.deploy-staging.result == 'success' || needs.deploy-staging.result == 'skipped')
+      vars.AUTO_DEPLOY_PRODUCTION == 'true' && needs.image.result == 'success' &&
+      needs.deploy-staging.result == 'success'
     uses: ./.github/workflows/deploy.yml
     permissions:
       actions: read # cổng deploy đọc kết quả CI của commit

@@ -16,7 +16,7 @@ push / PR ──► CI (ci.yml, chỉ điều phối) ─┬─ Phụ thuộc   
                                           CI · kết quả  (check bắt buộc duy nhất)
    (main, xanh) ──► Image: app đổi → build + Trivy (lỗ hổng + bí mật) + SBOM/provenance; app không đổi → gắn tag SHA mới
                         cho image cũ → GHCR ──► ký cosign (khoá riêng, environment image-signing)
-                ──► Deploy staging (nếu bật) ──► Deploy production (duyệt / chạy tay)
+                ──► Deploy staging (nếu bật) ──► Deploy production (tự động chỉ khi staging xanh + duyệt; còn lại chạy tay)
 Deploy (deploy.yml):
    cổng: SHA nằm trên main + có lần CI push-main xanh + lý do (chạy tay) + đã xanh ở staging (production, khi bật staging)  (GitHub-hosted)
    ──► runner tại server [hook trước job: chỉ nhận ci.yml/deploy.yml trên main]: xác minh chữ ký cosign → kéo đúng digest → scripts/deploy.sh:
@@ -68,7 +68,7 @@ PR ──► Tiêu đề PR (check-pr-title.yml, riêng): Conventional Commits
    **Bắt buộc cài hook trước job** (`infra/runner/job-started.sh`, cách cài ở đầu file và `infra/cai-dat-may-ao-ubuntu.md` mục 15.1): nhãn `rms-production` chỉ là quy ước — ai có quyền ghi repo cũng đẩy được 1 nhánh có workflow `runs-on: [self-hosted, rms-production]` và chạy lệnh tuỳ ý trên máy chủ, không qua review / environment / cổng deploy (OWASP CICD-SEC-4). Hook nằm trên máy chủ, từ chối mọi job không phải `ci.yml`/`deploy.yml` trên `main` (sự kiện push / workflow_dispatch) và ghi `auth.warning` vào syslog (`journalctl -t rms-runner-hook`). Tài khoản tổ chức có *runner group* giới hạn workflow thì dùng thêm.
 3. **Environments** (Settings → Environments) `production` (và `staging` nếu dùng):
    - *Deployment branches*: chỉ `main`.
-   - *Required reviewers* (chỉ `production`): bật, thêm người duyệt. Làm một mình thì **không** tick *Prevent self-review*. Có người duyệt rồi mới đặt biến repo `AUTO_DEPLOY_PRODUCTION=true` — mỗi lần push lên main, job Deploy production dừng ở *Waiting* chờ **Review deployments → Approve and deploy**.
+   - *Required reviewers* (chỉ `production`): bật, thêm người duyệt. Làm một mình thì **không** tick *Prevent self-review*. Có người duyệt rồi mới đặt biến repo `AUTO_DEPLOY_PRODUCTION=true` — mỗi lần push lên main, job Deploy production dừng ở *Waiting* chờ **Review deployments → Approve and deploy**. Tự deploy production còn đòi **staging đã deploy xanh trong cùng lần chạy CI**: chưa bật `ENABLE_STAGING` hoặc staging đỏ thì job Deploy production bị skip, production chỉ deploy bằng tay.
      Repo public có sẵn tính năng này; nếu chuyển sang private thì cần gói Enterprise — khi đó bỏ `AUTO_DEPLOY_PRODUCTION`, production luôn deploy **bằng tay** (bước "Deploy production" bên dưới) và đó là bước duyệt.
    - Biến (*Variables*): `DEPLOY_DIR` (thư mục source trên server, chứa `backend/.env*` và `.env`), `APP_URL`, `MIGRATION_BACKUP_DIR` (thư mục trên server để `pg_dump` trước migration; user runner phải ghi được, máy cần `pg_dump` — cài cùng PostgreSQL).
      Staging cùng máy thì thêm `COMPOSE_PROJECT=hospital_rms_staging`, `BACKEND_URL`/`FRONTEND_URL` với cổng khác, và đặt `BACKEND_BIND`/`FRONTEND_BIND` + `DB_DATABASE` riêng trong `.env`/`backend/.env.production` của thư mục staging.
