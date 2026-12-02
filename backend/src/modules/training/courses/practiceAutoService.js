@@ -403,11 +403,14 @@ const arrangeCourse = async (courseId, actorId) => {
 // rồi báo học viên + tổng hợp cho phòng Đào tạo (practiceCompletionService).
 const completeFinished = async () => {
 	const pool = await getPool();
-	const r = await pool.request().input('today', sql.Date, todayVN()).query(
-		updateReturning(
-			`UPDATE course_enrollments
+	const r = await pool
+		.request()
+		.input('today', sql.Date, todayVN())
+		.query(
+			updateReturning(
+				`UPDATE course_enrollments
     SET progress_status = 'completed', progress_date = end_date, updated_at = ${nowSql}`,
-			`status = 'approved' AND COALESCE(progress_status, 'in_progress') = 'in_progress'
+				`status = 'approved' AND COALESCE(progress_status, 'in_progress') = 'in_progress'
       AND end_date < @today
       AND EXISTS (SELECT 1 FROM enrollment_rotations r WHERE r.enrollment_id = course_enrollments.id)
       AND NOT EXISTS (SELECT 1 FROM enrollment_rotations p
@@ -418,9 +421,9 @@ const completeFinished = async () => {
           AND NOT EXISTS (SELECT 1 FROM enrollment_rotations x
                           WHERE x.enrollment_id = f.enrollment_id AND x.lesson_id = f.lesson_id
                             AND x.attempt_no > f.attempt_no))`,
-			'id',
-		),
-	);
+				'id',
+			),
+		);
 	const ids = r.recordset.map((x) => x.id);
 	if (ids.length) {
 		logger.info(`[job:practice_complete] ${ids.length} hồ sơ thực hành chuyển "Hoàn thành".`);

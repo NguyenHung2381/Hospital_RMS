@@ -104,7 +104,11 @@ const log = install(async (text, inputs) => {
 		return [{ id: 'E_LOCKED' }, { id: 'E_OPEN' }];
 	if (/SELECT 1 AS x FROM attendance WHERE session_id/.test(text)) return [{ x: 1 }];
 	// enrollmentProgramService.updateEnrollment
-	if (/SELECT id, course_id, program_id, progress_status FROM course_enrollments WHERE id = @id/.test(text))
+	if (
+		/SELECT id, course_id, program_id, progress_status FROM course_enrollments WHERE id = @id/.test(
+			text,
+		)
+	)
 		return GRADES[inputs.id] ? [{ id: inputs.id, course_id: 'KH1', program_id: 'P1' }] : [];
 	if (/SELECT 1 AS ok FROM course_programs/.test(text)) return [{ ok: 1 }];
 	// gradebookService.loadRows
