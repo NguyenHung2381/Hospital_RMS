@@ -3,6 +3,7 @@
 const { lazyRequire } = require('../../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
+const { addLetterhead, applyPrintSetup } = require('../../../utils/excelLetterhead');
 const { fnt, al, sf, bAll, bNoBot, bNoTop, bSides } = require('../../../utils/excelStyle');
 
 const ROLE_LABELS = {
@@ -15,79 +16,20 @@ function buildSheet(ws, data, { customTitle, customSubtitle, refNumber, refDate 
 	ws.views = [{ state: 'frozen', xSplit: 0, ySplit: 8 }];
 	ws.properties.defaultRowHeight = 20;
 
-	// ── Rows 1–3: letterhead ─────────────────────────────────────────────────
-	/** @type {any[][]} */
-	const hdr = [
-		[
-			1,
-			'A1:D1',
-			'SỞ Y TẾ NGHỆ AN',
-			fnt({ size: 11 }),
-			'F1:J1',
-			'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM',
-			fnt({ bold: true, size: 11 }),
-			18,
-		],
-		[
-			2,
-			'A2:D2',
-			'BỆNH VIỆN HNĐK NGHỆ AN',
-			fnt({ bold: true, size: 11 }),
-			'F2:J2',
-			'Độc lập - Tự do - Hạnh phúc',
-			fnt({ italic: true, size: 11 }),
-			18,
-		],
-		[
-			3,
-			'A3:D3',
-			refNumber ? `Số: ${refNumber}/TB-BV` : '',
-			fnt({ size: 10 }),
-			'F3:J3',
-			refDate ? `Nghệ An, ngày ${refDate}` : '',
-			fnt({ italic: true, size: 10 }),
-			16,
-		],
-	];
-	for (const [row, lRange, lVal, lFont, rRange, rVal, rFont, h] of hdr) {
-		ws.mergeCells(lRange);
-		Object.assign(ws.getCell(lRange.split(':')[0]), {
-			value: lVal,
-			font: lFont,
-			alignment: al('center', false),
-		});
-		ws.mergeCells(rRange);
-		Object.assign(ws.getCell(rRange.split(':')[0]), {
-			value: rVal,
-			font: rFont,
-			alignment: al('center', false),
-		});
-		ws.getRow(row).height = h;
-	}
-
-	// ── Row 4: spacer ────────────────────────────────────────────────────────
-	ws.getRow(4).height = 8;
-
-	// ── Row 5: main title ────────────────────────────────────────────────────
-	ws.mergeCells('A5:J5');
-	Object.assign(ws.getCell('A5'), {
-		value: customTitle,
-		font: fnt({ bold: true, size: 13 }),
-		alignment: al('center', true),
+	// ── Dòng 1–5: đầu trang bệnh viện (số văn bản / ngày ở dòng 3) + tiêu đề + mô tả ──
+	// Độ rộng cột khai trước để excelLetterhead tính vùng gộp ô.
+	[4.5, 13, 34, 6.5, 8.5, 13, 22, 15, 10.5, 10.5].forEach((w, i) => {
+		ws.getColumn(i + 1).width = w;
 	});
-	ws.getRow(5).height = 36;
-
-	// ── Row 6: subtitle ──────────────────────────────────────────────────────
-	ws.mergeCells('A6:J6');
-	Object.assign(ws.getCell('A6'), {
-		value: customSubtitle,
-		font: fnt({ italic: true, size: 11 }),
-		alignment: al('center', true),
+	addLetterhead(ws, {
+		colCount: 10,
+		title: customTitle,
+		subtitle: customSubtitle,
+		refLeft: refNumber ? `Số: ${refNumber}/TB-BV` : undefined,
+		refRight: refDate ? `Nghệ An, ngày ${refDate}` : undefined,
 	});
-	ws.getRow(6).height = 24;
-
-	// ── Row 7: spacer ────────────────────────────────────────────────────────
-	ws.getRow(7).height = 8;
+	ws.getRow(6).height = 4;
+	ws.getRow(7).height = 6;
 
 	// ── Row 8: column headers ────────────────────────────────────────────────
 	const COLS = [
@@ -171,18 +113,7 @@ function buildSheet(ws, data, { customTitle, customSubtitle, refNumber, refDate 
 		curRow += rowCount;
 	});
 
-	// ── Column widths ────────────────────────────────────────────────────────
-	[4.5, 13, 34, 6.5, 8.5, 13, 22, 15, 10.5, 10.5].forEach((w, i) => {
-		ws.getColumn(i + 1).width = w;
-	});
-
-	ws.pageSetup = {
-		orientation: 'landscape',
-		paperSize: 9,
-		fitToPage: true,
-		fitToWidth: 1,
-		printTitlesRow: '1:8',
-	};
+	applyPrintSetup(ws, { headRow: 8, colCount: 10, orientation: 'landscape' });
 }
 
 // data: kết quả topicService.getForExport.

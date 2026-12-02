@@ -66,7 +66,6 @@ const templateWorkbook = async () => {
 		columns: SHEET_COLUMNS,
 		letterhead: true,
 	});
-	ws.getRow(5).height = 30;
 	// Dựng sẵn khối đề tài: cột thông tin đề tài gộp 3 dòng, cột thành viên để trống từng dòng
 	const slots = SLOT_LABELS.length;
 	const topicCols = TOPIC_KEYS.map((k) => SHEET_COLUMNS.findIndex((c) => c.key === k) + 1);

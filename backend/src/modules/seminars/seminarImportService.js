@@ -534,7 +534,6 @@ const templateWorkbook = () => {
 			'Bắt buộc: Họ và tên. Cán bộ nội viện nên ghi MNV để tự khớp. Ngày sinh dd/mm/yyyy (hoặc chỉ năm). Số tín chỉ để trống sẽ lấy mặc định theo vai trò chọn khi nhập. Quốc tịch để trống = Việt Nam. Xóa 2 dòng ví dụ trước khi nhập.',
 		columns: TEMPLATE_COLUMNS,
 	});
-	ws.getRow(2).height = 30;
 	const note = 'Dòng ví dụ — xóa trước khi nhập';
 	ws.addRow({
 		stt: 1,

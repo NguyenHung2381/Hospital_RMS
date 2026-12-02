@@ -12,6 +12,7 @@ const { lazyRequire } = require('../../utils/lazyRequire');
 const ExcelJS = lazyRequire('exceljs');
 const seminarService = require('./seminarService');
 const xl = require('../../utils/excelTemplate');
+const { addLetterhead, applyPrintSetup, FONT } = require('../../utils/excelLetterhead');
 const { parseAgenda, testWindow } = require('../../utils/seminarSchedule');
 const { isPassed, maxScore, participantScore, scaleMax } = require('../../utils/seminarTest');
 const { VN_OFFSET_MS, fmtDateUTC: fmtDate, fmtDateVN } = require('../../utils/vnDate');
@@ -101,11 +102,12 @@ const testCells = (t, r) => {
 const addInfoSheet = (wb, s, agendaCount) => {
 	const ws = wb.addWorksheet('Thông tin');
 	ws.columns = [{ width: 28 }, { width: 70 }];
-	ws.mergeCells(1, 1, 1, 2);
-	ws.getCell(1, 1).value = s.title;
-	ws.getCell(1, 1).font = { bold: true, size: 14 };
-	ws.getCell(1, 1).alignment = { wrapText: true };
-	ws.getRow(1).height = 36;
+	addLetterhead(ws, {
+		colCount: 2,
+		title: 'THÔNG TIN HỘI THẢO, HỘI NGHỊ',
+		subtitle: s.title,
+	});
+	applyPrintSetup(ws, { colCount: 2, orientation: 'portrait' });
 
 	const participants = s.participants || [];
 	const tests = testsWithQuestions(s);
@@ -141,7 +143,8 @@ const addInfoSheet = (wb, s, agendaCount) => {
 	];
 	rows.forEach(([k, v]) => {
 		const row = ws.addRow([k, v]);
-		row.getCell(1).font = { bold: true };
+		row.getCell(1).font = { name: FONT, size: 11, bold: true };
+		row.getCell(2).font = { name: FONT, size: 11 };
 		row.eachCell((c) => {
 			c.border = xl.border;
 			c.alignment = { vertical: 'top', wrapText: true, horizontal: 'left' };

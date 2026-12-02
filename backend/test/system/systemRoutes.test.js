@@ -255,8 +255,11 @@ test('POST /excel/build: tên file / sheet an toàn, số giữ kiểu số, ô 
 		await wb.xlsx.load(Buffer.from(await res.arrayBuffer()));
 		const ws = wb.worksheets[0];
 		assert.ok(ws.name.length <= 31 && !/[:\\/?*[\]]/.test(ws.name), ws.name);
-		assert.deepEqual(ws.getRow(1).values.slice(1), ['Mã', 'Tên', 'Điểm']);
-		const r2 = ws.getRow(2);
+		// Đầu trang bệnh viện (logo, tên BV, tiêu đề) dòng 1–5, header dòng 6
+		assert.equal(ws.getImages().length, 1, 'file nhỏ dựng trong bộ nhớ ⇒ có logo');
+		assert.match(String(ws.getCell('A2').value), /BỆNH VIỆN HỮU NGHỊ ĐA KHOA NGHỆ AN/);
+		assert.deepEqual(ws.getRow(6).values.slice(1), ['Mã', 'Tên', 'Điểm']);
+		const r2 = ws.getRow(7);
 		assert.equal(r2.getCell(3).value, 9.5);
 		assert.equal(r2.getCell(4).value, null, 'cột thừa bị cắt');
 		assert.equal(
@@ -264,8 +267,8 @@ test('POST /excel/build: tên file / sheet an toàn, số giữ kiểu số, ô 
 			'=HYPERLINK("http://evil")',
 			'chuỗi "=..." là chữ, không thành công thức',
 		);
-		assert.equal(ws.getRow(3).getCell(2).value ?? '', '', 'null ⇒ ô trống');
-		assert.equal(ws.getRow(3).getCell(3).value, 0);
+		assert.equal(ws.getRow(8).getCell(2).value ?? '', '', 'null ⇒ ô trống');
+		assert.equal(ws.getRow(8).getCell(3).value, 0);
 		const all = [];
 		ws.eachRow((r) => r.eachCell((c) => all.push(c.value)));
 		assert.ok(!all.includes('không phải mảng'), 'dòng không phải mảng ⇒ dòng trống');

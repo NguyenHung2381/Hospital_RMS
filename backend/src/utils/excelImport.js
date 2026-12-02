@@ -201,7 +201,8 @@ const loadWorkbook = async (buffer) => {
  */
 const findHeader = (workbook, matchers, isValid) => {
 	for (const ws of workbook.worksheets) {
-		const scanMax = Math.min(ws.actualRowCount || ws.rowCount || 0, 30);
+		// rowCount, không phải actualRowCount: dòng trống trong khối đầu trang làm actualRowCount hụt
+		const scanMax = Math.min(ws.rowCount || 0, 30);
 		for (let r = 1; r <= scanMax; r++) {
 			const cols = {};
 			ws.getRow(r).eachCell({ includeEmpty: false }, (cell, col) => {

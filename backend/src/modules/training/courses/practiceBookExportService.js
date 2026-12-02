@@ -24,6 +24,12 @@ const parts = (v) => {
 	const d = toDate(v);
 	return d ? [d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear()] : ['', '', ''];
 };
+const THIN = /** @type {import('exceljs').Border} */ ({
+	style: 'thin',
+	color: { argb: 'FF9CA3AF' },
+});
+const BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
+const BODY_FONT = { name: 'Times New Roman', size: 11 };
 const salutation = (g) => (g === 'male' ? 'ông' : g === 'female' ? 'bà' : '');
 
 const HEAD = [
@@ -121,9 +127,16 @@ const buildWorkbook = ({ enrollments, byEnrollment }) => {
 	];
 	const wb = new ExcelJS.Workbook();
 	const ws = wb.addWorksheet('Sheet1');
+	// Giữ tên cột ở DÒNG 1 (không thêm đầu trang bệnh viện): Word trộn thư đọc dòng 1 làm tên trường.
 	ws.addRow(header);
-	ws.getRow(1).font = { bold: true };
-	ws.getRow(1).alignment = { wrapText: true, vertical: 'middle' };
+	const head = ws.getRow(1);
+	head.height = 45;
+	head.eachCell((cell) => {
+		cell.font = { name: 'Times New Roman', bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
+		cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B7A3E' } };
+		cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+		cell.border = BOX;
+	});
 
 	enrollments.forEach((e, idx) => {
 		const rots = byEnrollment.get(e.id) ?? [];
@@ -175,10 +188,18 @@ const buildWorkbook = ({ enrollments, byEnrollment }) => {
 				rots[i] ? practiceFieldLabel(rots[i].department_name) : 'Khác',
 			),
 		];
-		ws.addRow(row);
+		const added = ws.addRow(row);
+		added.eachCell({ includeEmpty: true }, (cell) => {
+			cell.font = BODY_FONT;
+			cell.border = BOX;
+			cell.alignment = { vertical: 'middle', wrapText: true };
+		});
 	});
 	ws.views = [{ state: 'frozen', xSplit: 4, ySplit: 1 }];
 	ws.columns.forEach((c) => (c.width = 16));
+	ws.getColumn(1).width = 5; // TT
+	ws.getColumn(4).width = 24; // Họ và tên
+	ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: header.length } };
 	return wb;
 };
 

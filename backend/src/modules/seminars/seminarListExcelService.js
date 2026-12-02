@@ -265,7 +265,6 @@ const templateWorkbook = async () => {
 		'MẪU NHẬP DANH SÁCH HỘI THẢO, HỘI NGHỊ',
 		'Bắt buộc: Tên hội thảo/hội nghị. Hình thức: Hội nghị / Hội thảo khoa học / Hội thảo quốc tế / Hội nghị khoa học / Tập huấn / Khác. Phạm vi: Bệnh viện tổ chức / Đơn vị ngoài tổ chức. Ngày dạng dd/mm/yyyy. Cấp CME: Có / Không. Chủ trì / Báo cáo viên: chọn cán bộ trong viện hoặc gõ tên người ngoài viện (nhiều người cách nhau bằng dấu ;). Xóa dòng ví dụ trước khi nhập.',
 	);
-	ws.getRow(2).height = 30;
 	ws.addRow({
 		stt: 1,
 		title: 'Hội nghị khoa học thường niên (ví dụ)',
@@ -283,7 +282,12 @@ const templateWorkbook = async () => {
 		notes: '',
 	});
 	xl.styleBody(ws);
-	ws.getRow(4).font = { italic: true, color: { argb: 'FF6B7280' } };
+	ws.getRow(ws.headRow + 1).font = {
+		name: 'Times New Roman',
+		size: 11,
+		italic: true,
+		color: { argb: 'FF6B7280' },
+	};
 	await applyDropdowns(wb, ws);
 	return wb;
 };
@@ -370,7 +374,8 @@ const parseRows = async (buffer) => {
 	const text = (row, key) => cellText(cell(row, key));
 
 	const rows = [];
-	const last = ws.actualRowCount || ws.rowCount || 0;
+	// rowCount = số thứ tự dòng cuối (actualRowCount chỉ đếm dòng có dữ liệu, hụt khi có dòng trống)
+	const last = ws.rowCount || 0;
 	for (let r = headerRow + 1; r <= last; r++) {
 		const row = ws.getRow(r);
 		const title = text(row, 'title');

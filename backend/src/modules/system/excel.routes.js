@@ -23,8 +23,16 @@ const MAX_ROWS = 50000;
 // Ngân sách tổng số ô cho /build: dựng bằng WorkbookWriter (stream) + style dùng chung
 // nên bộ nhớ gần như không đổi theo số ô; 200k ô ≈ 2 MB JSON khớp giới hạn body ở app.js.
 const MAX_CELLS = 200_000;
+// Tới ngưỡng này dựng workbook trong bộ nhớ để nhúng được logo (WorkbookWriter không nhúng
+// ảnh); lớn hơn thì stream như cũ — vẫn có đầu trang chữ, chỉ thiếu logo.
+const IN_MEMORY_CELLS = 50_000;
 
 const { fnt, sf, al, bAll, TABLE } = require('../../utils/excelStyle');
+const { addLetterhead, applyPrintSetup } = require('../../utils/excelLetterhead');
+const { fmtDateVN } = require('../../utils/vnDate');
+
+const LETTERHEAD_ROWS = 5; // dòng 1–3 đầu trang, 4 tiêu đề, 5 mô tả → header ở dòng 6
+const clip = (v, n) => (v == null ? '' : String(v).replace(/\s+/g, ' ').trim().slice(0, n));
 // Style dựng sẵn ở module scope — không cấp phát object style mới cho từng ô
 /** @typedef {Partial<import('exceljs').Style>} CellStyle */
 const STYLE_HEADER = /** @type {CellStyle} */ ({
@@ -51,7 +59,7 @@ router.use(authenticate);
 router.post(
 	'/build',
 	asyncHandler(async (req, res) => {
-		const { fileName, sheetName, headers, rows = [] } = req.body || {};
+		const { fileName, sheetName, headers, rows = [], title, subtitle } = req.body || {};
 		if (!Array.isArray(headers) || !headers.length || headers.length > MAX_COLS)
 			throw badRequest('Danh sách cột không hợp lệ');
 		if (!Array.isArray(rows) || rows.length > MAX_ROWS) throw badRequest(`Tối đa ${MAX_ROWS} dòng`);
@@ -70,13 +78,17 @@ router.post(
 			`attachment; filename*=UTF-8''${encodeURIComponent(`${safeName}.xlsx`)}`,
 		);
 
-		const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true });
+		const inMemory = (rows.length + 1) * headers.length <= IN_MEMORY_CELLS;
+		const wb = inMemory
+			? new ExcelJS.Workbook()
+			: new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true });
+		const headRow = LETTERHEAD_ROWS + 1;
 		// Tên sheet Excel: ≤31 ký tự, không chứa : \ / ? * [ ]
-		const ws = wb.addWorksheet(
-			String(sheetName || 'Dữ liệu')
-				.replace(/[:\\/?*[\]]/g, ' ')
-				.slice(0, 31),
-			{ views: [{ state: 'frozen', ySplit: 1 }] },
+		const sheetLabel = String(sheetName || 'Dữ liệu')
+			.replace(/[:\\/?*[\]]/g, ' ')
+			.slice(0, 31);
+		const ws = /** @type {import('exceljs').Worksheet} */ (
+			wb.addWorksheet(sheetLabel, { views: [{ state: 'frozen', ySplit: headRow }] })
 		);
 		// Độ rộng cột phải khai trước khi ghi dòng đầu (stream không sửa lại được)
 		ws.columns = headers.map((h, i) => {
@@ -86,8 +98,24 @@ router.post(
 			);
 			return { width: Math.min(Math.max(longest + 2, 10), 60) };
 		});
-		const hdr = ws.addRow(headers.map(String));
-		hdr.height = 22;
+		// Mẫu nhập (không có dòng) và file xuất đều có đầu trang bệnh viện; client không gửi
+		// tiêu đề thì lấy theo tên sheet.
+		const label = clip(sheetName || 'dữ liệu', 80).toLocaleUpperCase('vi');
+		addLetterhead(ws, {
+			colCount: headers.length,
+			title:
+				clip(title, 200) || (rows.length ? `DANH SÁCH ${label}` : `MẪU NHẬP DANH SÁCH ${label}`),
+			subtitle:
+				clip(subtitle, 500) ||
+				(rows.length
+					? `Xuất ngày ${fmtDateVN(new Date())} · ${rows.length} dòng`
+					: 'Các cột có dấu * là bắt buộc. Điền dữ liệu từ dòng ngay dưới tiêu đề cột.'),
+		});
+		applyPrintSetup(ws, { headRow, colCount: headers.length });
+		for (let r = 1; r <= LETTERHEAD_ROWS; r++) ws.getRow(r).commit();
+		const hdr = ws.getRow(headRow);
+		hdr.values = headers.map(String);
+		hdr.height = 26;
 		hdr.eachCell((c) => {
 			c.style = STYLE_HEADER;
 		});
@@ -97,14 +125,19 @@ router.post(
 				.slice(0, headers.length)
 				.map((v) => (typeof v === 'number' ? v : v == null ? '' : String(v)));
 			const row = ws.addRow(vals);
-			const set = i % 2 === 0 ? STYLES.A : STYLES.B; // dòng 2 (i=0) là rowA như dataRow cũ
+			const set = i % 2 === 0 ? STYLES.A : STYLES.B; // dòng dữ liệu đầu là rowA như dataRow cũ
 			row.eachCell((c) => {
 				c.style = typeof c.value === 'number' ? set.center : set.left;
 			});
 			row.commit();
 		});
+		if (inMemory) {
+			await /** @type {import('exceljs').Workbook} */ (wb).xlsx.write(res);
+			res.end();
+			return;
+		}
 		ws.commit();
-		await wb.commit();
+		await /** @type {import('exceljs').stream.xlsx.WorkbookWriter} */ (wb).commit();
 	}),
 );
 

@@ -79,8 +79,10 @@ test('build: trong ngân sách vẫn trả xlsx đọc lại được', async ()
 		await wb.xlsx.load(Buffer.from(await r.arrayBuffer()));
 		const ws = wb.worksheets[0];
 		assert.equal(ws.name, 'S 1');
-		assert.equal(ws.getCell('A1').value, 'Tên');
-		assert.equal(ws.getCell('B3').value, 2);
-		assert.equal(ws.getCell('A4').value, 'C');
+		// Dòng 1–5 đầu trang bệnh viện + tiêu đề, header dòng 6
+		assert.equal(ws.getCell('A4').value, 'DANH SÁCH S/1');
+		assert.equal(ws.getCell('A6').value, 'Tên');
+		assert.equal(ws.getCell('B8').value, 2);
+		assert.equal(ws.getCell('A9').value, 'C');
 	});
 });

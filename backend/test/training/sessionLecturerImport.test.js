@@ -338,26 +338,27 @@ test('file mẫu đọc lại được: khối bài gộp ô, nhiều dòng TH, 
 		cme: { factor: 1.5 },
 	});
 	const ws = wb.worksheets[0];
-	assert.equal(ws.getCell('C3').value, 'Nội dung bài giảng');
-	assert.equal(ws.getCell('G3').value, 'Giảng viên');
-	assert.ok(ws.getCell('C5').isMerged);
-	// Khối tổng: dòng 8 trống (cuối vùng tham chiếu), 9 tiêu đề, 10 tiêu đề cột, từ 11 mỗi người 1 dòng
+	assert.equal(ws.getCell('C6').value, 'Nội dung bài giảng');
+	assert.equal(ws.getCell('G6').value, 'Giảng viên');
+	assert.ok(ws.getCell('C8').isMerged);
+	// Đầu trang dòng 1–5, header dòng 6, bảng 7–10. Khối tổng: dòng 11 trống (cuối vùng tham chiếu),
+	// 12 tiêu đề, 13 tiêu đề cột, từ 14 mỗi người 1 dòng
 	assert.match(
-		String(ws.getCell('A9').value),
+		String(ws.getCell('A12').value),
 		/^Tổng số tiết theo giảng viên — tự tính theo bảng trên/,
 	);
-	assert.equal(ws.getCell('F10').value, 'Giờ tín chỉ CME dự kiến');
+	assert.equal(ws.getCell('F13').value, 'Giờ tín chỉ CME dự kiến');
 	const block = (r) => ['B', 'D', 'F'].map((c) => ws.getCell(`${c}${r}`).value.result ?? '');
 	// Tên gom theo thứ tự xuất hiện; tính riêng: Thái 4 + 12, Lê 12 + 4, B 12; CME chia đều người
-	// dạy dòng (dòng 5 có 3 người ⇒ mỗi người 4) × 1,5
-	assert.deepEqual(block(11), ['Phạm Hồng Thái', 16, 12]);
-	assert.deepEqual(block(12), ['Lê Văn C', 16, 12]);
-	assert.deepEqual(block(13), ['Trần Thị B', 12, 6]);
-	assert.deepEqual(block(14), ['', '', '']);
-	// Công thức tham chiếu bảng tới dòng trống 8 — chèn dòng trong bảng thì Excel tự nới vùng
-	const ref = "'Kế hoạch giảng dạy'!$G$4:$G$8";
-	assert.ok(ws.getCell('D11').value.formula.includes(ref));
-	assert.ok(ws.getCell('F11').value.formula.includes('*1.5,2)'));
+	// dạy dòng (dòng 8 có 3 người ⇒ mỗi người 4) × 1,5
+	assert.deepEqual(block(14), ['Phạm Hồng Thái', 16, 12]);
+	assert.deepEqual(block(15), ['Lê Văn C', 16, 12]);
+	assert.deepEqual(block(16), ['Trần Thị B', 12, 6]);
+	assert.deepEqual(block(17), ['', '', '']);
+	// Công thức tham chiếu bảng tới dòng trống 11 — chèn dòng trong bảng thì Excel tự nới vùng
+	const ref = "'Kế hoạch giảng dạy'!$G$7:$G$11";
+	assert.ok(ws.getCell('D14').value.formula.includes(ref));
+	assert.ok(ws.getCell('F14').value.formula.includes('*1.5,2)'));
 	const helper = wb.getWorksheet('TinhTiet');
 	assert.equal(helper.state, 'hidden');
 	assert.equal(helper.getCell('A2').value.result, 'Phạm Hồng Thái');
@@ -370,10 +371,10 @@ test('file mẫu đọc lại được: khối bài gộp ô, nhiều dòng TH, 
 	assert.deepEqual(
 		rows.map((r) => [r.r, r.code, r.kind, r.main_code, r.main, r.asst_code, r.asst]),
 		[
-			[4, 'DTLT_23_01', 'theory', '1001', 'Phạm Hồng Thái', '', ''],
-			[5, 'DTLT_23_01', 'practice', '1003', 'Lê Văn C', '1001; -', 'Phạm Hồng Thái; Trần Thị B'],
-			[6, 'DTLT_23_01', 'practice', '', 'Lê Văn C', '', ''],
-			[7, 'DTLT_23_02', 'theory', '', '', '', ''],
+			[7, 'DTLT_23_01', 'theory', '1001', 'Phạm Hồng Thái', '', ''],
+			[8, 'DTLT_23_01', 'practice', '1003', 'Lê Văn C', '1001; -', 'Phạm Hồng Thái; Trần Thị B'],
+			[9, 'DTLT_23_01', 'practice', '', 'Lê Văn C', '', ''],
+			[10, 'DTLT_23_02', 'theory', '', '', '', ''],
 		],
 	);
 	assert.deepEqual(rows[1].time, { from: '2026-11-20', to: '2026-11-21', start: null });
@@ -382,9 +383,9 @@ test('file mẫu đọc lại được: khối bài gộp ô, nhiều dòng TH, 
 	assert.deepEqual(
 		items.map((i) => [i.row, i.status]),
 		[
-			[4, 'unchanged'],
-			[5, 'update'],
-			[6, 'update'],
+			[7, 'unchanged'],
+			[8, 'update'],
+			[9, 'update'],
 		],
 	);
 });
@@ -403,8 +404,8 @@ test('khóa không tự cộng CME: khối tổng không có cột giờ tín ch
 		lessons: [{ code: 'X1', title: 'Bài', rows: [{ kind: 'theory', hours: 4, main: 'An' }] }],
 	});
 	const ws = wb.worksheets[0];
-	assert.match(String(ws.getCell('A6').value), /không thuộc loại tự cộng CME/);
-	assert.equal(ws.getCell('F7').value, null);
-	assert.equal(ws.getCell('D8').value.result, 4);
-	assert.equal(ws.getCell('F8').value, null);
+	assert.match(String(ws.getCell('A9').value), /không thuộc loại tự cộng CME/);
+	assert.equal(ws.getCell('F10').value, null);
+	assert.equal(ws.getCell('D11').value.result, 4);
+	assert.equal(ws.getCell('F11').value, null);
 });

@@ -24,34 +24,16 @@ const { lazyRequire } = require('../../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
 const { fnt, al, sf, bAll } = require('../../../utils/excelStyle');
-const {
-	C,
-	STATUS_LABELS,
-	ROLE_LABELS,
-	writeLetterhead,
-	writeTitleBlock,
-} = require('./topicReportLayout');
+const { C, STATUS_LABELS, ROLE_LABELS, writeLetterhead } = require('./topicReportLayout');
+const { applyPrintSetup } = require('../../../utils/excelLetterhead');
 const { buildOverviewSheet, buildTopicListSheet } = require('./topicReportSheets');
 
 // ════════════════════════════════════════════════════════════════════════════════
 // SHEET 3 — THÀNH VIÊN (flat list)
 // ════════════════════════════════════════════════════════════════════════════════
 function buildMembersSheet(ws, topics, opts) {
-	ws.views = [{ state: 'frozen', xSplit: 0, ySplit: 9 }];
+	ws.views = [{ state: 'frozen', xSplit: 0, ySplit: 8 }];
 	ws.properties.defaultRowHeight = 20;
-	const lastCol = 'L';
-
-	writeLetterhead(ws, {
-		refNumber: opts.refNumber,
-		refDate: opts.refDate,
-		lastCol,
-	});
-	writeTitleBlock(ws, {
-		title: 'DANH SÁCH THÀNH VIÊN THAM GIA NGHIÊN CỨU KHOA HỌC',
-		subtitle: opts.subtitle,
-		lastCol,
-		titleRow: 5,
-	});
 
 	const MCOLS = [
 		{ label: 'STT', w: 5 },
@@ -67,6 +49,14 @@ function buildMembersSheet(ws, topics, opts) {
 		{ label: 'Phân loại', w: 18 },
 		{ label: 'Trạng thái', w: 14 },
 	];
+
+	writeLetterhead(ws, {
+		refNumber: opts.refNumber,
+		refDate: opts.refDate,
+		title: 'DANH SÁCH THÀNH VIÊN THAM GIA NGHIÊN CỨU KHOA HỌC',
+		subtitle: opts.subtitle,
+		widths: MCOLS.map((c) => c.w),
+	});
 
 	MCOLS.forEach((c, i) => {
 		Object.assign(ws.getCell(8, i + 1), {
@@ -153,16 +143,7 @@ function buildMembersSheet(ws, topics, opts) {
 	});
 	ws.getRow(curRow).height = 22;
 
-	MCOLS.forEach((c, i) => {
-		ws.getColumn(i + 1).width = c.w;
-	});
-	ws.pageSetup = {
-		orientation: 'landscape',
-		paperSize: 9,
-		fitToPage: true,
-		fitToWidth: 1,
-		printTitlesRow: '1:8',
-	};
+	applyPrintSetup(ws, { headRow: 8, colCount: MCOLS.length, orientation: 'landscape' });
 }
 
 // ════════════════════════════════════════════════════════════════════════════════

@@ -10,6 +10,7 @@
 const { lazyRequire } = require('../../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
+const { addLetterhead } = require('../../../utils/excelLetterhead');
 
 const HD_ROLES = [
 	['chairman', 'Chủ tịch'],
@@ -69,60 +70,35 @@ const buildCouncilScheduleWorkbook = (
 			paperSize: 9,
 			fitToPage: true,
 			fitToWidth: 1,
-			printTitlesRow: '1:6',
+			printTitlesRow: '6:6',
+			horizontalCentered: true,
+			margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 },
 		},
 		views: [{ state: 'frozen', xSplit: 0, ySplit: 6 }],
 	});
 	COLS.forEach((c, i) => (ws.getColumn(i + 1).width = c.w));
 
-	// Letterhead
-	/** @type {Array<[string, string, any]>} [vùng ô, nội dung, font] */
-	const head = [
-		['A1:D1', 'SỞ Y TẾ', fnt({ bold: true, size: 11 })],
-		['F1:L1', 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', fnt({ bold: true, size: 11 })],
-		['A2:D2', 'BỆNH VIỆN HNĐK NGHỆ AN', fnt({ bold: true, size: 11 })],
-		['F2:L2', 'Độc lập - Tự do - Hạnh phúc', fnt({ bold: true, size: 11, underline: true })],
-	];
-	for (const [range, value, font] of head) {
-		ws.mergeCells(range);
-		Object.assign(ws.getCell(range.split(':')[0]), {
-			value,
-			font,
-			alignment: al('center'),
-		});
-	}
-	ws.getRow(1).height = 18;
-	ws.getRow(2).height = 18;
-	ws.getRow(3).height = 8;
-
-	ws.mergeCells('A4:L4');
-	Object.assign(ws.getCell('A4'), {
-		value:
+	addLetterhead(ws, {
+		colCount: COLS.length,
+		title:
 			title ||
 			`LỊCH BẢO VỆ ĐỀ CƯƠNG SÁNG KIẾN, ĐỀ TÀI NGHIÊN CỨU KHOA HỌC CẤP CƠ SỞ NĂM ${round.year}`,
-		font: fnt({ bold: true, size: 13 }),
-		alignment: al('center'),
+		subtitle,
 	});
-	ws.getRow(4).height = 24;
-
-	ws.mergeCells('A5:L5');
-	Object.assign(ws.getCell('A5'), {
-		value: subtitle,
-		font: fnt({ italic: true, size: 11 }),
-		alignment: al('center'),
-	});
-	ws.getRow(5).height = subtitle ? 20 : 8;
 
 	// Column headers (row 6)
 	COLS.forEach((c, i) => {
 		Object.assign(ws.getCell(6, i + 1), {
 			value: c.h,
 			font: fnt({ bold: true }),
+			fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2EFDA' } },
 			alignment: al('center'),
 			border: bAll,
 		});
 	});
 	ws.getRow(6).height = 30;
+	ws.headerFooter.oddFooter =
+		'&L&"Times New Roman,Italic"&8BỆNH VIỆN HỮU NGHỊ ĐA KHOA NGHỆ AN&R&"Times New Roman,Regular"&8Trang &P/&N';
 
 	// Data rows — one row per topic, multi-line cells
 	topics.forEach((t, idx) => {

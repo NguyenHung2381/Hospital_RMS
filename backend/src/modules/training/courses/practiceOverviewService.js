@@ -261,7 +261,7 @@ const reportWorkbook = (rep) => {
 		);
 	const totalRow = sum.addRow({ name: 'Tổng cộng', ...rep.total });
 	xl.styleBody(sum);
-	totalRow.font = { bold: true };
+	totalRow.font = { name: 'Times New Roman', size: 11, bold: true };
 
 	const ws = xl.buildSheet(wb, {
 		sheetName: 'Danh sách',

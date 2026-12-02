@@ -12,7 +12,7 @@ const svc = require('../../src/modules/seminars/seminarListExcelService');
 // File mẫu có sẵn 1 dòng ví dụ hợp lệ — đổi tên (bỏ hậu tố "(ví dụ)" bị bỏ qua) rồi dùng làm file nhập
 const buffer = async () => {
 	const wb = await svc.templateWorkbook();
-	wb.worksheets[0].getRow(4).getCell('title').value = 'Hội nghị khoa học thường niên';
+	wb.worksheets[0].getRow(7).getCell('title').value = 'Hội nghị khoa học thường niên';
 	return Buffer.from(await wb.xlsx.writeBuffer());
 };
 

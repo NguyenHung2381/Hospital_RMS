@@ -1,5 +1,6 @@
 // Định dạng ô / bố cục sheet + tổng hợp số liệu dùng chung cho các sheet báo cáo CME (cmeReportWorkbook.js).
 const xl = require('../../../utils/excelTemplate');
+const { applyPrintSetup } = require('../../../utils/excelLetterhead');
 const { NO_DEPT, round2 } = require('../cmeReportService');
 const { fmtDateUTC: fmtDate } = require('../../../utils/vnDate');
 
@@ -161,17 +162,11 @@ const subtotal = (idx, first, last, result) => {
 
 /** In A4, vừa 1 trang ngang, lặp lại hàng tiêu đề cột ở mỗi trang. */
 const setupPrint = (ws, landscape = false) => {
-	ws.pageSetup = {
-		paperSize: 9,
+	applyPrintSetup(ws, {
+		headRow: ws.headRow,
+		colCount: ws.columns?.length,
 		orientation: landscape ? 'landscape' : 'portrait',
-		fitToPage: true,
-		fitToWidth: 1,
-		fitToHeight: 0,
-		horizontalCentered: true,
-		margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
-		printTitlesRow: `${ws.headRow}:${ws.headRow}`,
-	};
-	ws.headerFooter = { oddFooter: '&C&9Trang &P / &N' };
+	});
 };
 
 /** Hàng tiêu đề cho bảng phụ trong cùng sheet (cùng kiểu với xl.buildSheet). */

@@ -12,7 +12,8 @@
 const { lazyRequire } = require('../../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
-const { fnt, al, headerRow, dataRow } = require('../../../utils/excelStyle');
+const { headerRow, dataRow } = require('../../../utils/excelStyle');
+const { addLetterhead, applyPrintSetup } = require('../../../utils/excelLetterhead');
 
 const C = {
 	hdrBlue: 'FF1F4E79',
@@ -42,66 +43,14 @@ const STATUS_BG = {
 	cancelled: C.gray,
 };
 
-// Quốc hiệu + tiêu ngữ — giống mẫu văn bản hành chính dùng ở export-report.
-function writeLetterhead(ws, lastCol) {
-	/** @type {any[][]} */
-	const rows = [
-		[
-			1,
-			'A1:D1',
-			'SỞ Y TẾ NGHỆ AN',
-			fnt({ size: 11 }),
-			`F1:${lastCol}1`,
-			'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM',
-			fnt({ bold: true, size: 11 }),
-			18,
-		],
-		[
-			2,
-			'A2:D2',
-			'BỆNH VIỆN HNĐK NGHỆ AN',
-			fnt({ bold: true, size: 11 }),
-			`F2:${lastCol}2`,
-			'Độc lập - Tự do - Hạnh phúc',
-			fnt({ italic: true, size: 11 }),
-			18,
-		],
-	];
-	for (const [rowNum, lr, lv, lf, rr, rv, rf, h] of rows) {
-		ws.mergeCells(lr);
-		Object.assign(ws.getCell(lr.split(':')[0]), {
-			value: lv,
-			font: lf,
-			alignment: al('center', false),
-		});
-		ws.mergeCells(rr);
-		Object.assign(ws.getCell(rr.split(':')[0]), {
-			value: rv,
-			font: rf,
-			alignment: al('center', false),
-		});
-		ws.getRow(rowNum).height = h;
-	}
-	ws.getRow(3).height = 6; // spacer
-}
-
-// Nội dung mỗi sheet bắt đầu từ dòng 6 (sau letterhead + tiêu đề).
+// Nội dung mỗi sheet bắt đầu từ dòng 6 (sau đầu trang bệnh viện dòng 1–3 + tiêu đề dòng 4).
 const CONTENT_START = 6;
 
-// Quốc hiệu luôn chiếm tối thiểu tới cột F (khối bên phải "F..lastCol"),
-// bất kể sheet có ít cột dữ liệu hơn — tránh merge range đảo ngược (vd F1:B1).
-const LETTERHEAD_MIN_COL = 'F';
-
-function sheetTitle(ws, title, lastCol) {
-	writeLetterhead(ws, lastCol >= LETTERHEAD_MIN_COL ? lastCol : LETTERHEAD_MIN_COL);
-	ws.mergeCells(`A4:${lastCol}4`);
-	Object.assign(ws.getCell('A4'), {
-		value: title,
-		font: fnt({ bold: true, size: 13 }),
-		alignment: al('center', true),
-	});
-	ws.getRow(4).height = 30;
-	ws.getRow(5).height = 6;
+// Độ rộng cột khai trước để khối đầu trang (excelLetterhead) tính vùng gộp ô.
+function sheetTitle(ws, title, widths) {
+	widths.forEach((w, i) => (ws.getColumn(i + 1).width = w));
+	addLetterhead(ws, { colCount: widths.length, title });
+	applyPrintSetup(ws, { colCount: widths.length, orientation: 'portrait' });
 }
 
 // ── Sheet: Tổng quan ─────────────────────────────────────────────────────────
@@ -110,7 +59,7 @@ function buildOverviewSheet(ws, stats, year) {
 	const deTai = by_article_type.find((a) => a.type === 'de_tai')?.count ?? 0;
 	const baiBao = by_article_type.find((a) => a.type === 'bai_bao')?.count ?? 0;
 
-	sheetTitle(ws, `THỐNG KÊ TỔNG QUAN ĐỀ TÀI NGHIÊN CỨU KHOA HỌC NĂM ${year}`, 'B');
+	sheetTitle(ws, `THỐNG KÊ TỔNG QUAN ĐỀ TÀI NGHIÊN CỨU KHOA HỌC NĂM ${year}`, [28, 14]);
 
 	let cur = CONTENT_START;
 	headerRow(ws, cur, ['Phân hệ', 'Số lượng']);
@@ -133,14 +82,11 @@ function buildOverviewSheet(ws, stats, year) {
 		});
 		cur++;
 	}
-
-	ws.getColumn(1).width = 28;
-	ws.getColumn(2).width = 14;
 }
 
 // ── Sheet: Theo hệ chuyên môn ────────────────────────────────────────────────
 function buildByHeSheet(ws, stats) {
-	sheetTitle(ws, 'THỐNG KÊ THEO HỆ CHUYÊN MÔN', 'F');
+	sheetTitle(ws, 'THỐNG KÊ THEO HỆ CHUYÊN MÔN', [32, 14, 12, 10, 12, 14]);
 
 	const byHe = new Map();
 	for (const d of stats.by_department) {
@@ -180,15 +126,15 @@ function buildByHeSheet(ws, stats) {
 			]);
 			cur++;
 		});
-
-	[32, 14, 12, 10, 12, 14].forEach((w, i) => {
-		ws.getColumn(i + 1).width = w;
-	});
 }
 
 // ── Sheet: Theo khoa-phòng-TT (bảng tổng hợp) ───────────────────────────────
 function buildDeptTableSheet(ws, stats) {
-	sheetTitle(ws, 'THỐNG KÊ THEO KHOA / PHÒNG / TRUNG TÂM', 'L');
+	sheetTitle(
+		ws,
+		'THỐNG KÊ THEO KHOA / PHÒNG / TRUNG TÂM',
+		[5, 32, 22, 12, 10, 8, 10, 10, 10, 10, 8, 14],
+	);
 
 	let cur = CONTENT_START;
 	headerRow(ws, cur, [
@@ -223,15 +169,11 @@ function buildDeptTableSheet(ws, stats) {
 		]);
 		cur++;
 	});
-
-	[5, 32, 22, 12, 10, 8, 10, 10, 10, 10, 8, 14].forEach((w, i) => {
-		ws.getColumn(i + 1).width = w;
-	});
 }
 
 // ── Sheet: chi tiết 1 khoa ───────────────────────────────────────────────────
 function buildDeptDetailSheet(ws, d) {
-	sheetTitle(ws, d.name, 'B');
+	sheetTitle(ws, d.name, [30, 14]);
 
 	let cur = CONTENT_START;
 	dataRow(ws, cur, ['Hệ chuyên môn', d.specialty_group], { bg: C.totalBg, boldFirst: true });
@@ -276,9 +218,6 @@ function buildDeptDetailSheet(ws, d) {
 			cur++;
 		}
 	}
-
-	ws.getColumn(1).width = 30;
-	ws.getColumn(2).width = 14;
 }
 
 function sheetNameFor(raw, used) {

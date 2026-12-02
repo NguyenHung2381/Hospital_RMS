@@ -64,8 +64,11 @@ const reload = async (wb) => {
 	await out.xlsx.load(await wb.xlsx.writeBuffer());
 	return out;
 };
-const headers = (ws) => ws.getRow(ws.headRow || 3).values.slice(1);
-const cell = (ws, r, c) => ws.getRow(r).getCell(c).value;
+// Dòng 1–3 là đầu trang bệnh viện (logo, đơn vị, quốc hiệu) ⇒ dòng bảng trong test (1 tiêu đề,
+// 2 mô tả, 3 header, 4… dữ liệu) nằm lùi xuống LETTERHEAD dòng trong file.
+const LETTERHEAD = 3;
+const headers = (ws) => ws.getRow(LETTERHEAD + 3).values.slice(1);
+const cell = (ws, r, c) => ws.getRow(LETTERHEAD + r).getCell(c).value;
 
 test('fmtDate: đọc theo getter UTC, không lệch ngày', () => {
 	assert.equal(fmtDate(new Date(Date.UTC(2026, 10, 20, 23, 30))), '20/11/2026');
@@ -243,9 +246,9 @@ test('chế độ theo chương trình: mỗi chương trình 1 sheet, sheet r�
 		['Nguyễn Văn An', 'Lê Thị Cúc'],
 	);
 	const empty = out.getWorksheet('Chương trình hai không mã');
-	assert.equal(empty.rowCount, 3);
+	assert.equal(empty.rowCount, LETTERHEAD + 3);
 	assert.match(String(cell(empty, 2, 1)), /0 học viên$/);
-	assert.equal(out.getWorksheet(UNASSIGNED_SHEET).rowCount, 4);
+	assert.equal(out.getWorksheet(UNASSIGNED_SHEET).rowCount, LETTERHEAD + 4);
 });
 
 test('chương trình mở thêm lớp: có cột Lớp, sắp theo lớp rồi theo tên; không ai có lớp ⇒ không có cột', async () => {

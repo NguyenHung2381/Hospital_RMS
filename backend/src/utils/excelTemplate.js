@@ -1,12 +1,17 @@
 /**
  * excelTemplate.js — Tiện ích dựng file Excel mẫu / file xuất dạng bảng:
- * tiêu đề + dòng mô tả + hàng header màu, viền ô, và danh sách chọn (dropdown).
+ * đầu trang bệnh viện + tiêu đề + dòng mô tả + hàng header màu, viền ô, và danh sách chọn (dropdown).
  * Dùng chung cho các mẫu nhập của module Hội thảo & CME.
  */
 
-const thin = { style: 'thin', color: { argb: 'FFB0B7C3' } };
+const { addLetterhead, applyPrintSetup, FONT } = require('./excelLetterhead');
+
+const thin = { style: 'thin', color: { argb: 'FF9CA3AF' } };
 const border = { top: thin, bottom: thin, left: thin, right: thin };
-const HEADER_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0A9B4A' } };
+const headLine = { style: 'thin', color: { argb: 'FF0B5E33' } };
+const headBorder = { top: headLine, bottom: headLine, left: headLine, right: headLine };
+// Xanh lá đậm theo màu logo bệnh viện — chữ trắng đủ tương phản khi in/chiếu.
+const HEADER_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B7A3E' } };
 
 // Số dòng trống bên dưới dữ liệu vẫn có dropdown — để người dùng thêm dòng mới
 const DROPDOWN_EXTRA_ROWS = 1000;
@@ -18,11 +23,12 @@ const colLetter = (n) => {
 };
 
 /**
- * Tạo sheet: dòng 1 tiêu đề, dòng 2 mô tả, dòng 3 header. Dữ liệu bắt đầu từ dòng 4.
+ * Tạo sheet có khối đầu trang chuẩn (logo, tên bệnh viện, quốc hiệu — xem excelLetterhead):
+ * dòng 1–3 đầu trang, dòng 4 tiêu đề, dòng 5 mô tả, dòng 6 header; dữ liệu từ dòng 7.
+ * `letterhead: false` → bảng trơn: dòng 1 tiêu đề, dòng 2 mô tả, dòng 3 header.
  * columns: [{ key, header, width }]
  */
-const buildSheet = (wb, { sheetName, title, subtitle, columns, letterhead = false }) => {
-	// letterhead: thêm 3 dòng đầu (tên bệnh viện + quốc hiệu) — dòng tiêu đề/header/dữ liệu dịch xuống
+const buildSheet = (wb, { sheetName, title, subtitle, columns, letterhead = true }) => {
 	const top = letterhead ? 3 : 0;
 	const headRow = top + 3;
 	const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', ySplit: headRow }] });
@@ -30,57 +36,29 @@ const buildSheet = (wb, { sheetName, title, subtitle, columns, letterhead = fals
 	ws.columns = columns.map((c) => ({ key: c.key, width: c.width }));
 
 	if (letterhead) {
-		// Đơn vị chủ quản căn giữa bên trái; quốc hiệu ở khoảng giữa-phải bảng.
-		// Bảng hẹp (< 8 cột) không đủ chỗ cho quốc hiệu → chỉ in tên đơn vị.
-		const n = columns.length;
-		const block = (c1, c2, row, text, font) => {
-			if (c2 > c1) ws.mergeCells(row, c1, row, c2);
-			const cell = ws.getCell(row, c1);
-			cell.value = text;
-			cell.font = font;
-			cell.alignment = { horizontal: 'center', vertical: 'middle' };
-		};
-		const lEnd = n >= 8 ? 4 : Math.max(1, n - 1);
-		block(1, lEnd, 1, 'SỞ Y TẾ NGHỆ AN', { size: 11 });
-		block(1, lEnd, 2, 'BỆNH VIỆN HỮU NGHỊ ĐA KHOA NGHỆ AN', { bold: true, size: 11 });
-		if (n >= 8) {
-			const rEnd = n >= 10 ? n - 4 : n;
-			const rStart = n >= 10 ? Math.max(6, rEnd - 3) : 5;
-			block(rStart, rEnd, 1, 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', { bold: true, size: 11 });
-			block(rStart, rEnd, 2, 'Độc lập - Tự do - Hạnh phúc', {
-				bold: true,
-				size: 11,
-				underline: true,
-			});
-		}
-		[1, 2, 3].forEach((r) => (ws.getRow(r).height = 22));
+		addLetterhead(ws, { colCount: columns.length, title, subtitle });
+	} else {
+		ws.mergeCells(1, 1, 1, columns.length);
+		Object.assign(ws.getCell(1, 1), { value: title, font: { name: FONT, bold: true, size: 14 } });
+		ws.mergeCells(2, 1, 2, columns.length);
+		Object.assign(ws.getCell(2, 1), {
+			value: subtitle,
+			font: { name: FONT, italic: true, size: 10, color: { argb: 'FF6B7280' } },
+			alignment: { wrapText: true, vertical: 'top' },
+		});
 	}
-
-	ws.mergeCells(top + 1, 1, top + 1, columns.length);
-	ws.getCell(top + 1, 1).value = title;
-	ws.getCell(top + 1, 1).font = { bold: true, size: 14 };
-	ws.getCell(top + 1, 1).alignment = letterhead
-		? { horizontal: 'center', vertical: 'middle' }
-		: undefined;
-	ws.mergeCells(top + 2, 1, top + 2, columns.length);
-	ws.getCell(top + 2, 1).value = subtitle;
-	ws.getCell(top + 2, 1).font = { italic: true, size: 10, color: { argb: 'FF6B7280' } };
-	ws.getCell(top + 2, 1).alignment = {
-		wrapText: true,
-		vertical: 'top',
-		...(letterhead && { horizontal: 'center' }),
-	};
 
 	const head = ws.getRow(headRow);
 	columns.forEach((c, i) => {
 		const cell = head.getCell(i + 1);
 		cell.value = c.header;
-		cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+		cell.font = { name: FONT, bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
 		cell.fill = HEADER_FILL;
 		cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-		cell.border = border;
+		cell.border = headBorder;
 	});
 	head.height = 32;
+	applyPrintSetup(ws, { headRow, colCount: columns.length });
 	return ws;
 };
 
@@ -88,7 +66,10 @@ const styleBody = (ws, fromRow = (ws.headRow || 3) + 1) => {
 	for (let r = fromRow; r <= ws.rowCount; r++) {
 		ws.getRow(r).eachCell({ includeEmpty: true }, (cell) => {
 			cell.border = border;
-			cell.alignment = { vertical: 'top', wrapText: true };
+			// Ô số (STT, mã NV, số lượng) căn giữa nếu nơi gọi chưa chỉ định căn ngang
+			const num = typeof cell.value === 'number' ? { horizontal: 'center' } : {};
+			cell.alignment = { vertical: 'top', wrapText: true, ...num, ...cell.alignment };
+			cell.font = { name: FONT, size: 11, ...cell.font };
 		});
 	}
 };

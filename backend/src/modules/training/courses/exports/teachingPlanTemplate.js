@@ -8,6 +8,7 @@ const { lazyRequire } = require('../../../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
 const { addLecturerTotals } = require('../../../../utils/excelLecturerTotals');
+const { addLetterhead, applyPrintSetup, FONT } = require('../../../../utils/excelLetterhead');
 
 // Cột người đứng lớp ghi "Giảng viên"; file cũ ghi "Giảng viên chính" vẫn đọc được
 const HEADERS = [
@@ -42,6 +43,12 @@ const GUIDE = [
 const thin = { style: 'thin', color: { argb: 'FF000000' } };
 /** @type {Partial<import('exceljs').Borders>} */
 const box = { top: thin, left: thin, bottom: thin, right: thin };
+const HEAD_FILL = /** @type {import('exceljs').Fill} */ ({
+	type: 'pattern',
+	pattern: 'solid',
+	fgColor: { argb: 'FF0B7A3E' },
+});
+const HEAD_ROW = 6;
 
 /**
  * @param {{ title: string, period: string,
@@ -58,29 +65,22 @@ const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null }) => {
 	ws.columns = WIDTHS.map((width) => ({ width }));
 	const last = String.fromCharCode(64 + HEADERS.length);
 
-	ws.getCell('A1').value = title;
-	ws.getCell('A1').font = { bold: true, size: 13 };
-	ws.getCell('A2').value = period;
-	ws.getCell('A2').font = { italic: true, size: 12 };
-	for (const r of [1, 2]) {
-		ws.mergeCells(`A${r}:${last}${r}`);
-		ws.getCell(`A${r}`).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-		ws.getCell(`A${r}`).border = box;
-		ws.getRow(r).height = 22;
-	}
-	const header = ws.getRow(3);
+	// Dòng 1–5: đầu trang bệnh viện + tên lớp (tiêu đề) + thời gian (mô tả); header ở HEAD_ROW
+	addLetterhead(ws, { colCount: HEADERS.length, title, subtitle: period });
+	const header = ws.getRow(HEAD_ROW);
 	header.values = HEADERS;
-	ws.mergeCells('D3:E3');
+	ws.mergeCells(`D${HEAD_ROW}:E${HEAD_ROW}`);
 	header.height = 32;
 	header.eachCell({ includeEmpty: true }, (cell) => {
-		cell.font = { bold: true };
+		cell.font = { name: FONT, bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
+		cell.fill = HEAD_FILL;
 		cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
 		cell.border = box;
 	});
 	// Mã NV để dạng chữ (giữ số 0 đầu); mã NV tô xám nhạt cho dễ phân biệt cột
 	for (const col of [6, 8]) ws.getColumn(col).numFmt = '@';
 
-	let r = 4;
+	let r = HEAD_ROW + 1;
 	lessons.forEach((lesson, i) => {
 		const first = r;
 		for (const x of lesson.rows) {
@@ -101,6 +101,7 @@ const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null }) => {
 			row.eachCell({ includeEmpty: true }, (cell, col) => {
 				if (col > HEADERS.length) return;
 				cell.border = box;
+				cell.font = { name: FONT, size: 11 };
 				cell.alignment = { vertical: 'middle', wrapText: true };
 			});
 			r++;
@@ -114,9 +115,10 @@ const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null }) => {
 				wrapText: true,
 			};
 		}
-		ws.getCell(`B${first}`).font = { color: { argb: 'FF6B7B88' } };
+		ws.getCell(`B${first}`).font = { name: FONT, size: 11, color: { argb: 'FF6B7B88' } };
 	});
-	ws.views = [{ state: 'frozen', ySplit: 3 }];
+	ws.views = [{ state: 'frozen', ySplit: HEAD_ROW }];
+	applyPrintSetup(ws, { headRow: HEAD_ROW, colCount: HEADERS.length, orientation: 'landscape' });
 
 	const guide = wb.addWorksheet('Hướng dẫn');
 	guide.getColumn(1).width = 120;
@@ -127,7 +129,7 @@ const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null }) => {
 	}
 
 	addLecturerTotals(wb, ws, {
-		firstRow: 4,
+		firstRow: HEAD_ROW + 1,
 		cols: { hours: 'E', main: 'G', assistants: 'I' },
 		lastCol: last,
 		block: { name: ['B', 'C'], hours: ['D', 'E'], credits: 'F' },

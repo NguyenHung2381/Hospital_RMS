@@ -7,8 +7,8 @@ const {
 	ROLE_LABELS,
 	fmtDate,
 	writeLetterhead,
-	writeTitleBlock,
 } = require('./topicReportLayout');
+const { applyPrintSetup } = require('../../../utils/excelLetterhead');
 
 // ════════════════════════════════════════════════════════════════════════════════
 // SHEET 1 — TỔNG QUAN
@@ -17,8 +17,7 @@ function buildOverviewSheet(ws, topics, opts) {
 	const { refNumber, refDate, title, subtitle } = opts;
 	ws.views = [{ state: 'frozen', xSplit: 0, ySplit: 8 }];
 
-	writeLetterhead(ws, { refNumber, refDate, lastCol: 'H' });
-	writeTitleBlock(ws, { title, subtitle, lastCol: 'H', titleRow: 5 });
+	writeLetterhead(ws, { refNumber, refDate, title, subtitle, widths: [5, 20, 8, 8, 8, 12, 5, 12] });
 
 	// Section header utility
 	let cur = 8;
@@ -131,17 +130,7 @@ function buildOverviewSheet(ws, topics, opts) {
 		alignment: al('right', false),
 	});
 
-	// Column widths
-	[5, 20, 8, 8, 8, 12, 5, 12].forEach((w, i) => {
-		ws.getColumn(i + 1).width = w;
-	});
-	ws.pageSetup = {
-		orientation: 'portrait',
-		paperSize: 9,
-		fitToPage: true,
-		fitToWidth: 1,
-		printTitlesRow: '1:7',
-	};
+	applyPrintSetup(ws, { colCount: 8, orientation: 'portrait' });
 }
 
 // ════════════════════════════════════════════════════════════════════════════════
@@ -164,20 +153,15 @@ const TOPIC_COLS = [
 ];
 
 function buildTopicListSheet(ws, topics, opts, sectionTitle) {
-	ws.views = [{ state: 'frozen', xSplit: 0, ySplit: 9 }];
+	ws.views = [{ state: 'frozen', xSplit: 0, ySplit: 8 }];
 	ws.properties.defaultRowHeight = 20;
-	const lastCol = 'M';
 
 	writeLetterhead(ws, {
 		refNumber: opts.refNumber,
 		refDate: opts.refDate,
-		lastCol,
-	});
-	writeTitleBlock(ws, {
 		title: sectionTitle || opts.title,
 		subtitle: opts.subtitle,
-		lastCol,
-		titleRow: 5,
+		widths: TOPIC_COLS.map((c) => c.w),
 	});
 
 	// Col headers (row 8)
@@ -300,16 +284,7 @@ function buildTopicListSheet(ws, topics, opts, sectionTitle) {
 	});
 	ws.getRow(curRow).height = 22;
 
-	TOPIC_COLS.forEach((c, i) => {
-		ws.getColumn(i + 1).width = c.w;
-	});
-	ws.pageSetup = {
-		orientation: 'landscape',
-		paperSize: 9,
-		fitToPage: true,
-		fitToWidth: 1,
-		printTitlesRow: '1:8',
-	};
+	applyPrintSetup(ws, { headRow: 8, colCount: TOPIC_COLS.length, orientation: 'landscape' });
 }
 
 module.exports = {

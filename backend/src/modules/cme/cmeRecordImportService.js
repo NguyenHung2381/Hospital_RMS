@@ -43,7 +43,7 @@ const SHEET_COLUMNS = [
 
 const templateWorkbook = async () => {
 	const wb = new ExcelJS.Workbook();
-	const ws = xl.buildSheet(wb, {
+	xl.buildSheet(wb, {
 		sheetName: 'Ghi nhận CME',
 		title: 'MẪU NHẬP GHI NHẬN CME ĐỘC LẬP',
 		subtitle:
@@ -51,7 +51,6 @@ const templateWorkbook = async () => {
 		columns: SHEET_COLUMNS,
 		letterhead: true,
 	});
-	ws.getRow(5).height = 30;
 	return wb;
 };
 

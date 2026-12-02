@@ -103,15 +103,16 @@ test('buildTimesheetWorkbook: 3 sheet, dòng 1 lượt không có giờ ra', () 
 		['Tổng hợp', 'Bảng công', 'Lượt chấm'],
 	);
 	const ws = wb.getWorksheet('Bảng công');
-	assert.match(String(ws.getCell(2, 1).value), /Từ 25\/11\/2026 đến 26\/11\/2026 · Tất cả máy/);
-	// Dữ liệu từ dòng 4, cũ → mới: 25/11 (1 lượt) trước
-	const first = ws.getRow(4);
+	assert.equal(ws.getCell(4, 1).value, 'BẢNG CÔNG MÁY CHẤM CÔNG');
+	assert.match(String(ws.getCell(5, 1).value), /Từ 25\/11\/2026 đến 26\/11\/2026 · Tất cả máy/);
+	// Đầu trang dòng 1–5, header dòng 6 ⇒ dữ liệu từ dòng 7, cũ → mới: 25/11 (1 lượt) trước
+	const first = ws.getRow(7);
 	assert.equal(first.getCell(2).value, '25/11/2026');
 	assert.equal(first.getCell(6).value, '07:31');
 	assert.equal(first.getCell(7).value, '');
-	assert.equal(ws.getRow(5).getCell(7).value, '16:45');
-	assert.equal(ws.getRow(6).getCell(4).value, 'Không khớp học viên');
-	const punch = wb.getWorksheet('Lượt chấm').getRow(4);
+	assert.equal(ws.getRow(8).getCell(7).value, '16:45');
+	assert.equal(ws.getRow(9).getCell(4).value, 'Không khớp học viên');
+	const punch = wb.getWorksheet('Lượt chấm').getRow(7);
 	assert.equal(punch.getCell(9).value, 'Đã ghép buổi học');
 	assert.equal(punch.getCell(10).value, 'Hồi sức cơ bản · 26/11/2026 07:30');
 });
