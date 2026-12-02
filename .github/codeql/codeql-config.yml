@@ -6,6 +6,17 @@ name: Hospital RMS
 queries:
   - uses: security-extended
 
+# js/missing-rate-limiting: CodeQL chỉ nhận ra lời gọi thẳng express-rate-limit, không
+# thấy hàm bọc backend/src/utils/rateLimit.js (đếm trên Redis) mà MỌI limiter trong dự
+# án đều dùng — kể cả giới hạn chung theo IP cho toàn bộ /api ở app.js. Kết quả: báo
+# nhầm cả route đã có limiter riêng (/auth/2fa/verify có twoFaVerifyLimiter...). ~170
+# cảnh báo đã đóng "false positive" (2026-11-30) lại mở thành cảnh báo mới mỗi khi dòng
+# code xê dịch. Route mới vẫn nằm dưới giới hạn chung /api; route nhạy cảm (đăng nhập,
+# mã, OTP, form công khai) phải tự gắn limiter riêng — xem lại khi review.
+query-filters:
+  - exclude:
+      id: js/missing-rate-limiting
+
 # Test cố tình dựng dữ liệu xấu (SQL injection, path traversal...) để kiểm tra lớp
 # chặn → báo nhầm hàng loạt. Script CI / công cụ dev không nhận dữ liệu người dùng.
 paths-ignore:
