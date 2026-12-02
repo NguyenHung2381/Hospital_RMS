@@ -81,8 +81,8 @@ const loadPrograms = async (pool) => {
 /**
  * Đếm hồ sơ theo chương trình. Chương trình có hồ sơ mà không thuộc danh mục GPHN (hồ sơ cũ)
  * vẫn hiện; hồ sơ chưa chọn chương trình gom vào NO_PROGRAM.
- * @param {object[]} rows   practiceRecordService.list
- * @param {object[]} programs loadPrograms
+ * @param {any[]} rows   practiceRecordService.list
+ * @param {any[]} programs loadPrograms
  */
 const summarize = (rows, programs) => {
 	const out = new Map(programs.map((p) => [p.id, { ...p, counts: emptyCounts() }]));

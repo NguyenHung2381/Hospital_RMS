@@ -37,7 +37,9 @@ const NO_PROGRAM = 'none';
 
 /**
  * Điều kiện lọc chung (danh sách hồ sơ + các vòng của chúng) — bind tham số vào `req`.
- * @param {{ programId?: string|null }} opts
+ * @param {any} req
+ * @param {any} actor
+ * @param {{ programId?: string|null }} [opts]
  */
 const scopeWhere = (req, actor, { programId = null } = {}) => {
 	req.input('gphn', sql.VarChar(20), GPHN_TYPE);
