@@ -126,7 +126,9 @@ const updateEnrollment = async (enrollmentId, data, actorId) => {
 		await pool
 			.request()
 			.input('id', sql.VarChar(20), enrollmentId)
-			.query('SELECT id, course_id, program_id FROM course_enrollments WHERE id = @id')
+			.query(
+				'SELECT id, course_id, program_id, progress_status FROM course_enrollments WHERE id = @id',
+			)
 	).recordset[0];
 	if (!cur) throw httpError(404, 'Không tìm thấy đăng ký.');
 	if (data.progress_status !== undefined && !PROGRESS.includes(data.progress_status))
@@ -179,6 +181,11 @@ const updateEnrollment = async (enrollmentId, data, actorId) => {
 		throw err;
 	});
 	broadcast('update', { entity: 'course_enrollment' });
+	// Cán bộ đánh dấu "Hoàn thành" hồ sơ thực hành GPHN ⇒ báo học viên (không ném lỗi;
+	// hồ sơ không thuộc khóa thực hành thì bỏ qua). require muộn: tránh vòng phụ thuộc
+	// practiceAutoService ↔ enrollmentProgramService.
+	if (data.progress_status === 'completed' && cur.progress_status !== 'completed')
+		await require('./practiceCompletionService').notifyCompleted([enrollmentId]);
 };
 
 module.exports = {

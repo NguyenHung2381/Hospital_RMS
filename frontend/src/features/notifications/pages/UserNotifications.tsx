@@ -122,7 +122,7 @@ export default function UserNotifications() {
 
 	const typeLabel = (t: string) =>
 		NOTIF_TYPES.find((x) => x.value === t)?.label ?? t;
-	// Nhắc chuyển khoa thực hành GPHN: phòng Đào tạo mở thẳng hồ sơ / danh sách "Sắp chuyển khoa";
+	// Thực hành GPHN (nhắc chuyển khoa, hoàn thành): phòng Đào tạo mở thẳng hồ sơ / danh sách lọc sẵn;
 	// người không có quyền xem khóa học (khoa, NHD, học viên) chỉ đọc nội dung
 	const canOpenPractice = usePermission().has('courses:read');
 	const practiceLink = (n: Notification) =>
@@ -132,7 +132,9 @@ export default function UserNotifications() {
 				? { to: `/admin/practice-records/${encodeURIComponent(n.ref_id)}`, label: 'Mở hồ sơ thực hành' }
 				: n.ref_type === 'practice_board'
 					? { to: '/admin/practice-records?phase=switch', label: 'Xem học viên sắp chuyển khoa' }
-					: null;
+					: n.ref_type === 'practice_completed'
+						? { to: '/admin/practice-records?stage=completed', label: 'Xem học viên đã hoàn thành' }
+						: null;
 
 	return (
 		<UserLayout

@@ -20,6 +20,7 @@ export const NOTIF_TYPE_MAP: Record<string, NotifCategory> = {
 	supplement_closed: 'approval',
 	deadline_reminder: 'warning',
 	practice_rotation: 'warning',
+	practice_completed: 'system',
 	warning: 'warning',
 	member_added: 'topic',
 	account_granted: 'system',

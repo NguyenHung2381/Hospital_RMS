@@ -10,7 +10,7 @@ const fake = install((text, _inputs, f) => {
 	// Chương trình hiện tại = CT2 nếu lần đổi trước đã commit, không thì CT1
 	const current = () =>
 		f.written(/UPDATE course_enrollments SET[^]*program_id/).length ? 'CT2' : 'CT1';
-	if (/SELECT id, course_id, program_id FROM course_enrollments/.test(text))
+	if (/SELECT id, course_id, program_id, progress_status FROM course_enrollments/.test(text))
 		return [{ id: 'DK1', course_id: 'KH1', program_id: current() }];
 	if (/SELECT 1 AS ok FROM course_programs/.test(text)) return [{ ok: 1 }];
 	// syncLessons đọc qua chính giao dịch ⇒ thấy chương trình mới

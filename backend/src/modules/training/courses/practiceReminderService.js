@@ -183,4 +183,4 @@ const run = async () => {
 	return lines.length;
 };
 
-module.exports = { run, findDue, deptLabel, JOB };
+module.exports = { run, findDue, deptLabel, trainingStaff, JOB };
