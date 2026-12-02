@@ -291,6 +291,7 @@ export const SECTIONS: Section[] = [
 						['SIGN_REQUEST', 'Hồ sơ trình ký', 'Báo người ký khi tới lượt; báo người gửi khi bị từ chối hoặc đã ký xong.', true],
 						['ACCOUNT_GRANTED', 'Cấp tài khoản thành viên đề tài', 'Báo thành viên mới, khoa và chủ nhiệm (không kèm mật khẩu).', false],
 						['DEADLINE_REMINDER', 'Nhắc hạn nộp đợt NCKH', 'Trước hạn và khi quá hạn các mốc của đợt.', true],
+						['PRACTICE_ROTATION', 'Nhắc chuyển khoa thực hành GPHN', 'Trước khi học viên chuyển khoa / kết thúc khóa: gửi khoa mới, người hướng dẫn, học viên và phòng Đào tạo.', false],
 						['COURSE_ENROLLMENT', 'Đăng ký khóa học', 'Gửi học viên: xác nhận nhận đơn, báo sửa bản khai, kết quả duyệt. Mã OTP xác minh email luôn gửi.', true],
 						['SEMINAR_BADGE', 'Thẻ đại biểu hội nghị', 'Gửi kèm QR điểm danh sau khi đăng ký hội nghị công khai.', true],
 						['PASSWORD_EXPIRY', 'Nhắc đổi mật khẩu', 'Khi mật khẩu lâu chưa đổi.', true],
@@ -685,17 +686,41 @@ export const SECTIONS: Section[] = [
 		icon: BookOpenSvg,
 		groups: [
 			{
-				title: 'Lớp học ĐTLT / CTCV',
+				title: 'Thực hành GPHN',
 				fields: [
 					{
 						key: 'PRACTICE_MENTOR_MAX_TRAINEES',
 						label: 'Học viên tối đa / người hướng dẫn',
-						hint: 'Hồ sơ thực hành GPHN cảnh báo (không chặn) khi vượt.',
+						hint: 'Số học viên một người hướng dẫn kèm cùng lúc. Hồ sơ thực hành GPHN không cho chọn người đã kèm đủ; đổi ngày vòng hoặc nhập sổ cũ thì chỉ cảnh báo.',
 						type: 'number',
 						placeholder: '5',
 						unit: 'người',
 						min: 1,
 					},
+					{
+						key: 'PRACTICE_MENTOR_ELIGIBLE_ONLY',
+						label: 'Chỉ chọn người hướng dẫn đủ điều kiện',
+						hint: 'Bật: vòng thực hành GPHN chỉ chọn được nhân sự có trong danh sách người hướng dẫn đủ điều kiện (đánh dấu ở Hồ sơ hành nghề, hoặc nhập Phụ lục 1).',
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Chỉ trong danh sách',
+						offText: 'Mọi nhân sự',
+					},
+					{
+						key: 'PRACTICE_ROTATION_NOTICE_DAYS',
+						label: 'Báo trước khi chuyển khoa',
+						hint: 'Số ngày làm việc (bỏ thứ Bảy, Chủ nhật) trước ngày kết thúc vòng: hồ sơ hiện "Sắp chuyển khoa" và hệ thống gửi thông báo cho khoa mới, người hướng dẫn, học viên, phòng Đào tạo.',
+						type: 'number',
+						placeholder: '3',
+						unit: 'ngày',
+						min: 0,
+						max: 30,
+					},
+				],
+			},
+			{
+				title: 'Lớp học ĐTLT / CTCV',
+				fields: [
 					{
 						key: 'TRAINING_ALLOW_MULTI_PROGRAM',
 						label: 'Cho học nhiều chương trình cùng lúc',

@@ -7,8 +7,7 @@
 	z-index: 900;
 	display: flex;
 	justify-content: flex-end;
-	background: rgba(26, 40, 53, 0.35);
-	backdrop-filter: blur(2px);
+	background: rgba(26, 40, 53, 0.4);
 	animation: drawerFade 180ms ease both;
 }
 

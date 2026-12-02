@@ -87,3 +87,31 @@ test('getAll: has_license lọc đúng, giá trị lạ bị bỏ qua', async ()
 		assert.equal(log[0].text.includes(needle), !absent, `has_license=${v}`);
 	}
 });
+
+test('mentor_eligible / experience_years: false thay vì NULL, số năm phải là số nguyên 0–80', async () => {
+	log.length = 0;
+	await svc.create({ user_id: 'NV1', license_no: 'X' }, 'A');
+	const ins = write('INSERT INTO staff_practice_licenses');
+	assert.equal(ins.inputs.mentor_eligible, false, 'cột NOT NULL — không gửi thì false');
+	assert.equal(ins.inputs.experience_years, null);
+
+	log.length = 0;
+	await svc.update('LIC1', { mentor_eligible: true, experience_years: '12' }, 'A');
+	const upd = write('UPDATE staff_practice_licenses');
+	assert.equal(upd.inputs.mentor_eligible, true);
+	assert.equal(upd.inputs.experience_years, 12);
+
+	await assert.rejects(svc.update('LIC1', { experience_years: 'mười' }, 'A'), { statusCode: 400 });
+	await assert.rejects(svc.update('LIC1', { experience_years: 120 }, 'A'), { statusCode: 400 });
+});
+
+test('getMentors / getAll: lọc danh sách NHD đủ điều kiện', async () => {
+	log.length = 0;
+	await svc.getMentors({ eligible_only: '1' });
+	assert.match(log.at(-1).text, /sl\.mentor_eligible = 'true'/);
+	assert.match(log.at(-1).text, /ORDER BY CASE WHEN sl\.mentor_eligible = 'true' THEN 0/);
+	log.length = 0;
+	// queryAll giả chỉ trả 1 tập kết quả (thiếu total) ⇒ chỉ xét câu SQL
+	await svc.getAll({ mentor_eligible: '0' }).catch(() => {});
+	assert.match(log[0].text, /sl\.mentor_eligible = 'false'/);
+});

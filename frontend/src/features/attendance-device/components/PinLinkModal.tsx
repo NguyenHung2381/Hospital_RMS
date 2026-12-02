@@ -24,6 +24,9 @@ import own from './PinLinkModal.module.css';
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
+/** Khoá dòng: 1 mã có thể có lần ghép đang dùng / chưa ghép + các lần ghép đã xoá mã cũ */
+const rowKey = (p: DevicePin) => (p.link_id ? `link:${p.link_id}` : `pin:${p.pin}`);
+
 /** Trạng thái của mã đã ghép */
 const linkStatus = (p: DevicePin): { label: string; tone: BadgeTone } => {
 	switch (p.status) {
@@ -135,7 +138,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 			confirmLabel: 'Chuyển mã',
 			errorFallback: 'Chuyển mã thất bại',
 			onConfirm: async () => {
-				r = await attendanceDeviceApi.relinkPin(device.id, p.pin, trainee.id);
+				r = await attendanceDeviceApi.relinkPin(device.id, p.pin, trainee.id, p.link_id);
 			},
 		});
 		if (!ok) return;
@@ -160,7 +163,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 					: ''),
 			tone: 'danger',
 			confirmLabel: 'Gỡ ghép',
-			onConfirm: () => attendanceDeviceApi.unlinkPin(device.id, p.pin),
+			onConfirm: () => attendanceDeviceApi.unlinkPin(device.id, p.pin, p.link_id),
 		});
 		if (!ok) return;
 		showToast('success', `Đã gỡ ghép mã ${p.pin}`);
@@ -169,6 +172,8 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 
 	const pins = data?.pins ?? [];
 	const unlinkedCount = pins.filter((p) => !p.trainee_id).length;
+	// Mã đã cấp lại cho người mới: có dòng chưa ghép cùng mã với lần ghép đã xoá
+	const reusedPins = new Set(pins.filter((p) => !p.trainee_id).map((p) => p.pin));
 
 	return (
 		<Modal
@@ -272,16 +277,22 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 						) : (
 							pins.map((p) => {
 								const st = p.trainee_id ? linkStatus(p) : null;
+								const key = rowKey(p);
 								return (
 									<tr
-										key={p.pin}
+										key={key}
 										className={base.tr}
 									>
 										<td className={base.td}>
-											<div className={`${base.itemName} ${styles.mono}`}>{p.pin}</div>
+											{/* Đã chép vân tay sang mã học viên rồi xoá mã cũ ⇒ người này giờ dùng mã học viên */}
+											<div className={`${base.itemName} ${styles.mono}`}>{p.moved_to_pin ?? p.pin}</div>
 											<div className={tbl.cellSub}>
 												{p.old_deleted_at
-													? `Đã xoá khỏi máy lúc ${formatDateTimeVN(p.old_deleted_at)}`
+													? (p.moved_to_pin
+															? `Trước là mã ${p.pin} · đã xoá lúc ${formatDateTimeVN(p.old_deleted_at)}`
+															: `Đã xoá khỏi máy lúc ${formatDateTimeVN(p.old_deleted_at)}` +
+																(p.copy_fp ? ' · chưa chép vân tay sang mã học viên' : '')) +
+														(reusedPins.has(p.pin) ? ` — máy đã cấp lại mã ${p.pin} cho người khác` : '')
 													: p.device_name
 														? `Tên trên máy: ${p.device_name}`
 														: 'Máy chưa gửi tên'}
@@ -293,7 +304,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 											{p.last_punch_at && <div className={tbl.cellSub}>gần nhất {relativeTime(p.last_punch_at)}</div>}
 										</td>
 										<td className={base.td}>
-											{p.trainee_id && editing === p.pin ? (
+											{p.trainee_id && editing === key ? (
 												<>
 													<div className={tbl.cellSub}>
 														Đang ghép: {p.trainee_name} · {p.trainee_id}
@@ -318,7 +329,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 														{st.label}
 													</Badge>
 												</>
-											) : editing === p.pin ? (
+											) : editing === key ? (
 												<TraineePicker
 													initialQuery={p.device_name ?? ''}
 													busy={busy}
@@ -336,8 +347,8 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 														<RowAction
 															title='Đổi học viên'
 															aria-label={`Đổi học viên của mã ${p.pin} (đang là ${p.trainee_name})`}
-															disabled={busy || data?.device_status !== 'active' || editing === p.pin}
-															onClick={() => setEditing(p.pin)}
+															disabled={busy || data?.device_status !== 'active' || editing === key}
+															onClick={() => setEditing(key)}
 														>
 															<EditSvg />
 														</RowAction>
@@ -355,8 +366,8 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 													<RowAction
 														title='Chọn học viên'
 														aria-label={`Chọn học viên cho mã ${p.pin}`}
-														disabled={busy || data?.device_status !== 'active' || editing === p.pin}
-														onClick={() => setEditing(p.pin)}
+														disabled={busy || data?.device_status !== 'active' || editing === key}
+														onClick={() => setEditing(key)}
 													>
 														<UserPlusSvg />
 													</RowAction>

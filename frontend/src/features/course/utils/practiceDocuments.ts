@@ -1,6 +1,11 @@
 import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
 import { showToast } from '@/shared/utils/feedback';
-import { downloadPracticeDocument, exportPracticeBook, type PracticeDocumentType } from '../api/courseApi';
+import {
+	downloadPracticeDocument,
+	exportPracticeBook,
+	PER_ROTATION_DOCUMENTS,
+	type PracticeDocumentType,
+} from '../api/courseApi';
 
 /** Xuất sổ thực hành GPHN của khóa ra Excel (bố cục sổ cũ). */
 export const savePracticeBook = async (courseId: string, courseName: string) => {
@@ -20,8 +25,8 @@ export const savePracticeDocument = async (
 	sign = false,
 ) => {
 	try {
-		const zip = type === 'phieu-nhan-xet' && !rotation;
-		// Gói .zip nhiều phiếu không ký được — tải bản thường
+		const zip = PER_ROTATION_DOCUMENTS.includes(type) && !rotation;
+		// Gói .zip nhiều tờ không ký được — tải bản thường
 		const signNow = sign && !zip;
 		const blob = await downloadPracticeDocument(enrollmentId, type, rotation?.id, signNow);
 		const suffix = rotation ? `_${fileSlug(rotation.label)}` : '';

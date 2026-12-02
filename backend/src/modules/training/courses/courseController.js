@@ -19,6 +19,7 @@ const { hasPermission } = require('../../../permissions/authz');
 const { asyncHandler } = require('../../../utils/asyncHandler');
 const {
 	listRotations,
+	rotationMentorOptions,
 	autoArrangeRotations,
 	autoArrangeCourse,
 	scheduleRotations,
@@ -525,6 +526,7 @@ module.exports = {
 	listEnrollmentLessons,
 	syncEnrollmentLessons,
 	listRotations,
+	rotationMentorOptions,
 	autoArrangeRotations,
 	autoArrangeCourse,
 	scheduleRotations,

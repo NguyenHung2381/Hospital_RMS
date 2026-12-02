@@ -17,6 +17,7 @@ const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
 const { traineeIdFromPin } = require('./iclockProtocol');
 const { getDeviceSettings } = require('./deviceSettings');
 const { isTrainingPurpose, trainingDeviceSql } = require('./devicePurpose');
+const { coveringLinkId } = require('./pinLinkSql');
 const { SESSION_MODES, modeInSql } = require('../../utils/attendanceMode');
 const attendanceMethods = require('../../utils/attendanceMethods');
 
@@ -159,7 +160,7 @@ const matchPunches = async (punchIds) => {
       SELECT p.id, p.pin, p.punched_at, p.seminar_id, d.serial_no, d.purpose,
              l.trainee_id AS linked_trainee_id
       FROM attendance_punches p JOIN attendance_devices d ON d.id = p.device_id
-      LEFT JOIN attendance_device_pin_links l ON l.device_id = p.device_id AND l.pin = p.pin
+      LEFT JOIN attendance_device_pin_links l ON l.id = ${coveringLinkId('p')}
       WHERE p.id IN ${jsonValues('@ids', { type: 'BIGINT' })}
       ORDER BY p.punched_at`)
 	).recordset;

@@ -19,6 +19,7 @@ const commands = require('./deviceCommandService');
 const { getDeviceSettings } = require('./deviceSettings');
 const { desiredTrainees, keepOnDevices } = require('./desiredTrainees');
 const { isTrainingPurpose } = require('./devicePurpose');
+const { ACTIVE } = require('./pinLinkSql');
 
 // require muộn — punchMatcher kéo theo courseAttendanceService / gradebook...
 // (không require deviceSyncService / fingerprintService: 2 file đó require file này — đồng bộ
@@ -74,7 +75,7 @@ const recordFingers = async (runner, deviceId, pin, received) => {
         fingers = CAST(COALESCE(CAST(fingers AS jsonb), '{}'::jsonb) || CAST(@fingers AS jsonb) AS text),
         status = CASE WHEN status = 'deleting' THEN status ELSE 'copying' END,
         updated_at = (now() AT TIME ZONE 'UTC')
-      WHERE device_id = @device_id AND pin = @pin`);
+      WHERE device_id = @device_id AND pin = @pin AND ${ACTIVE}`);
 };
 
 /**
@@ -104,7 +105,7 @@ const progress = async (deviceId) => {
       FROM attendance_device_pin_links l
       JOIN attendance_devices d ON d.id = l.device_id
       LEFT JOIN attendance_device_users u ON u.device_id = l.device_id AND u.trainee_id = l.trainee_id
-      WHERE l.device_id = @device_id AND l.status = 'copying'`)
+      WHERE l.device_id = @device_id AND l.status = 'copying' AND l.${ACTIVE}`)
 	).recordset;
 	if (!links.length) return 0;
 	const valid = (
@@ -146,7 +147,7 @@ const progress = async (deviceId) => {
 			.input('status', sql.VarChar(10), deleting ? 'deleting' : 'done')
 			.query(
 				`UPDATE attendance_device_pin_links SET status = @status, updated_at = (now() AT TIME ZONE 'UTC')
-         WHERE device_id = @device_id AND pin = @pin AND status = 'copying'`,
+         WHERE device_id = @device_id AND pin = @pin AND status = 'copying' AND ${ACTIVE}`,
 			);
 		changed += 1;
 	}
@@ -154,7 +155,11 @@ const progress = async (deviceId) => {
 	return changed;
 };
 
-/** Máy báo đã xoá 1 mã không phải học viên ⇒ mã ghép nào đang chờ xoá thì xong */
+/**
+ * Máy báo đã xoá 1 mã không phải học viên (xoá mã cũ sau khi chép vân tay, hoặc xoá ở màn Người
+ * dùng trên máy) ⇒ lần ghép đang dùng của mã xong hẳn: chỉ còn tính lượt chấm trước lúc này.
+ * Máy có thể cấp lại mã cho người đăng ký mới — người đó là mã chưa ghép, ghép lần mới được.
+ */
 const onPinDeleted = async (deviceId, pin) => {
 	const pool = await getPool();
 	const r = await pool
@@ -163,7 +168,7 @@ const onPinDeleted = async (deviceId, pin) => {
 		.input('pin', sql.VarChar(24), pin).query(`
       UPDATE attendance_device_pin_links SET status = 'done',
         old_deleted_at = (now() AT TIME ZONE 'UTC'), updated_at = (now() AT TIME ZONE 'UTC')
-      WHERE device_id = @device_id AND pin = @pin AND status = 'deleting'
+      WHERE device_id = @device_id AND pin = @pin AND ${ACTIVE}
       RETURNING pin`);
 	if (!r.recordset.length) return false;
 	// Người không còn trên máy — bỏ khỏi danh sách tên máy gửi lên
@@ -186,12 +191,39 @@ const getDevice = async (runner, id) => {
 	return d;
 };
 
+/**
+ * Lần ghép của 1 mã: theo linkId (lần đã xoá mã cũ — màn ghép gửi kèm), không có thì lần đang
+ * dùng. Không thấy ⇒ 404.
+ * @param {any} runner pool hoặc transaction
+ * @param {number} deviceId
+ * @param {string} pin
+ * @param {number|null} [linkId]
+ * @param {{ lock?: boolean }} [opts] lock: FOR UPDATE (trong transaction)
+ */
+const findLink = async (runner, deviceId, pin, linkId = null, { lock = false } = {}) => {
+	const r = runner
+		.request()
+		.input('device_id', sql.Int, deviceId)
+		.input('pin', sql.VarChar(24), pin);
+	if (linkId) r.input('link_id', sql.BigInt, linkId);
+	const link = (
+		await r.query(`
+      SELECT id, trainee_id, status, copy_fp, delete_old, fingers, old_deleted_at
+      FROM attendance_device_pin_links
+      WHERE device_id = @device_id AND pin = @pin AND ${linkId ? 'id = @link_id' : ACTIVE}
+      ${lock ? 'FOR UPDATE' : ''}`)
+	).recordset[0];
+	if (!link) throw httpError(404, 'Mã này chưa được ghép');
+	return { ...link, id: Number(link.id) };
+};
+
 /** Có chép vân tay cho mã ghép ở máy này không (máy đào tạo + bật đồng bộ vân tay) */
 const canCopy = (device, settings) => settings.fpSync && isTrainingPurpose(device.purpose);
 
 /**
  * Danh sách mã trên máy KHÔNG tự khớp học viên (tên khai trên máy, lượt chấm chưa nhận ra)
- * + các mã đã ghép.
+ * + các mã đang ghép + các lần ghép đã xoá mã cũ khỏi máy (retired — dòng riêng: máy có thể
+ * đã cấp lại mã cho người mới, người đó hiện là mã chưa ghép).
  * @param {number} deviceId
  */
 const listPins = async (deviceId) => {
@@ -202,32 +234,43 @@ const listPins = async (deviceId) => {
 		await pool.request().input('id', sql.Int, deviceId).query(`
       WITH pins AS (
         SELECT pin FROM attendance_device_people WHERE device_id = @id
-        UNION SELECT pin FROM attendance_device_pin_links WHERE device_id = @id
+        UNION SELECT pin FROM attendance_device_pin_links WHERE device_id = @id AND ${ACTIVE}
         UNION SELECT DISTINCT pin FROM attendance_punches
           WHERE device_id = @id AND trainee_id IS NULL AND seminar_id IS NULL
+      ), rows AS (
+        -- Mã đang có trên máy / đang ghép: 1 dòng mỗi mã, kèm lần ghép đang dùng
+        SELECT x.pin, l.id AS link_id FROM pins x
+        LEFT JOIN attendance_device_pin_links l ON l.device_id = @id AND l.pin = x.pin AND l.${ACTIVE}
+        -- Lần ghép đã xoá mã cũ khỏi máy: dòng riêng (mã có thể đã cấp cho người khác)
+        UNION ALL
+        SELECT r.pin, r.id FROM attendance_device_pin_links r
+        WHERE r.device_id = @id AND r.old_deleted_at IS NOT NULL
       )
-      SELECT x.pin, pp.name AS device_name,
+      SELECT x.pin, l.id AS link_id, (l.old_deleted_at IS NOT NULL) AS retired,
+             CASE WHEN l.old_deleted_at IS NULL THEN pp.name END AS device_name,
              l.trainee_id, t.full_name AS trainee_name, l.status, l.copy_fp, l.delete_old,
              l.fingers, l.created_at AS linked_at, l.old_deleted_at, u.fp_hashes,
              COALESCE(pc.n, 0) AS unmatched_punches, pc.last_at AS last_punch_at,
-             st.full_name AS staff_name
-      FROM pins x
+             CASE WHEN l.old_deleted_at IS NULL THEN st.full_name END AS staff_name
+      FROM rows x
+      LEFT JOIN attendance_device_pin_links l ON l.id = x.link_id
       LEFT JOIN attendance_device_people pp ON pp.device_id = @id AND pp.pin = x.pin
-      LEFT JOIN attendance_device_pin_links l ON l.device_id = @id AND l.pin = x.pin
       LEFT JOIN trainees t ON t.id = l.trainee_id
       LEFT JOIN attendance_device_users u ON u.device_id = @id AND u.trainee_id = l.trainee_id
       LEFT JOIN LATERAL (
         SELECT COUNT(*) AS n, MAX(p.punched_at) AS last_at FROM attendance_punches p
-        WHERE p.device_id = @id AND p.pin = x.pin AND p.trainee_id IS NULL AND p.seminar_id IS NULL
+        WHERE l.old_deleted_at IS NULL
+          AND p.device_id = @id AND p.pin = x.pin AND p.trainee_id IS NULL AND p.seminar_id IS NULL
       ) pc ON TRUE
       LEFT JOIN LATERAL (
         SELECT us.full_name FROM users us
         WHERE us.staff_number = CASE WHEN x.pin ~ '^[0-9]{1,9}$' THEN CAST(x.pin AS integer) END
         LIMIT 1
       ) st ON TRUE
-      WHERE l.pin IS NOT NULL
+      WHERE l.id IS NOT NULL
          OR NOT EXISTS (SELECT 1 FROM trainees tt WHERE x.pin ~ '^[0-9]{8}$' AND tt.id = 'HV' || x.pin)
-      ORDER BY (l.pin IS NOT NULL), pc.last_at DESC NULLS LAST, x.pin`)
+      ORDER BY (l.id IS NOT NULL), (l.old_deleted_at IS NOT NULL), pc.last_at DESC NULLS LAST,
+               x.pin, l.old_deleted_at DESC`)
 	).recordset;
 	const meta = (
 		await pool
@@ -247,11 +290,18 @@ const listPins = async (deviceId) => {
 		pins: rows.map(({ fingers, fp_hashes, ...r }) => {
 			const got = Object.keys(parseFingers(fingers));
 			const onDevice = parseFingers(fp_hashes);
+			const retired = r.retired === true || r.retired === 'true';
+			const copied = got.filter((i) => onDevice[i] !== undefined).length;
 			return {
 				...r,
+				link_id: r.link_id === null || r.link_id === undefined ? null : Number(r.link_id),
+				retired,
 				unmatched_punches: Number(r.unmatched_punches),
 				fingers_received: got.length,
-				fingers_copied: got.filter((i) => onDevice[i] !== undefined).length,
+				fingers_copied: copied,
+				// Mã cũ đã xoá, vân tay đã sang mã học viên ⇒ người này giờ dùng mã học viên trên máy.
+				// Xoá mã cũ trước khi chép xong (màn Người dùng trên máy) ⇒ null: chưa có mã mới.
+				moved_to_pin: retired && copied > 0 ? protocol.pinFromTraineeId(r.trainee_id) : null,
 			};
 		}),
 	};
@@ -301,7 +351,8 @@ const linkPins = async (deviceId, items, { deleteOld = true, actorId = null } = 
 				.query(
 					`SELECT l.pin, l.trainee_id, t.full_name FROM attendance_device_pin_links l
            JOIN trainees t ON t.id = l.trainee_id
-           WHERE l.device_id = @id AND l.pin IN ${jsonValues('@pins', { type: 'VARCHAR(24)' })}`,
+           WHERE l.device_id = @id AND l.${ACTIVE}
+             AND l.pin IN ${jsonValues('@pins', { type: 'VARCHAR(24)' })}`,
 				)
 		).recordset.map((l) => [l.pin, l]),
 	);
@@ -408,20 +459,15 @@ const rematchPins = async (deviceId, pins) => {
 /**
  * Gỡ ghép: lượt chấm mới của mã không còn tính cho học viên (lượt đã ghép giữ nguyên), bỏ
  * mẫu vân tay nhận từ mã này (nếu chưa bị thay), huỷ lệnh xoá mã cũ còn chờ.
+ * @param {number} deviceId
+ * @param {string} pin
+ * @param {number|null} [linkId] lần ghép đã xoá mã cũ (không có ⇒ lần đang dùng)
  */
-const unlinkPin = async (deviceId, pin) => {
+const unlinkPin = async (deviceId, pin, linkId = null) => {
 	const pool = await getPool();
 	await getDevice(pool, deviceId);
-	const link = (
-		await pool
-			.request()
-			.input('id', sql.Int, deviceId)
-			.input('pin', sql.VarChar(24), pin)
-			.query(
-				'SELECT trainee_id, fingers FROM attendance_device_pin_links WHERE device_id = @id AND pin = @pin',
-			)
-	).recordset[0];
-	if (!link) throw httpError(404, 'Mã này chưa được ghép');
+	const link = await findLink(pool, deviceId, pin, linkId);
+	const active = !link.old_deleted_at;
 	const fingers = Object.entries(parseFingers(link.fingers)).map(([i, h]) => ({
 		finger: Number(i),
 		hash: h,
@@ -429,9 +475,8 @@ const unlinkPin = async (deviceId, pin) => {
 	await withTransaction(async (tx) => {
 		await tx
 			.request()
-			.input('id', sql.Int, deviceId)
-			.input('pin', sql.VarChar(24), pin)
-			.query('DELETE FROM attendance_device_pin_links WHERE device_id = @id AND pin = @pin');
+			.input('link_id', sql.BigInt, link.id)
+			.query('DELETE FROM attendance_device_pin_links WHERE id = @link_id');
 		if (fingers.length)
 			await tx
 				.request()
@@ -440,11 +485,13 @@ const unlinkPin = async (deviceId, pin) => {
           DELETE FROM trainee_fingerprints f
           USING jsonb_to_recordset(CAST(@rows AS jsonb)) AS j(finger smallint, hash varchar(64))
           WHERE f.trainee_id = @trainee_id AND f.finger_index = j.finger AND f.template_hash = j.hash`);
-		// PIN chỉ gồm chữ / số (PIN_RE) ⇒ ghép thẳng vào regex an toàn
-		await tx
-			.request()
-			.input('id', sql.Int, deviceId)
-			.input('re', sql.VarChar(80), `(^|\\s)PIN=${pin}(\\s|$)`).query(`
+		// Lệnh xoá mã cũ còn chờ (chỉ lần ghép đang dùng — mã của lần đã xoá có thể đã thuộc
+		// người khác). PIN chỉ gồm chữ / số (PIN_RE) ⇒ ghép thẳng vào regex an toàn
+		if (active)
+			await tx
+				.request()
+				.input('id', sql.Int, deviceId)
+				.input('re', sql.VarChar(80), `(^|\\s)PIN=${pin}(\\s|$)`).query(`
         UPDATE attendance_device_commands SET status = 'cancelled'
         WHERE device_id = @id AND status = 'pending' AND kind = 'user_delete'
           AND trainee_id IS NULL AND command ~ @re`);
@@ -493,6 +540,7 @@ module.exports = {
 	searchTrainees,
 	parseFingers,
 	getDevice,
+	findLink,
 	PIN_LINK_ENTITY,
 	REMATCH_LIMIT,
 };

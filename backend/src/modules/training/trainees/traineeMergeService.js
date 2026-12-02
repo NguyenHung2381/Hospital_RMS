@@ -424,7 +424,7 @@ const moveData = async (tx, k, s, actorId) => {
       INSERT INTO attendance_device_pin_links (device_id, pin, trainee_id, copy_fp, delete_old, status, created_by)
       SELECT u.device_id, u.pin, @k, false, false, 'done', @actor
       FROM attendance_device_users u WHERE u.trainee_id = @s
-      ON CONFLICT (device_id, pin) DO NOTHING
+      ON CONFLICT (device_id, pin) WHERE old_deleted_at IS NULL DO NOTHING
       RETURNING device_id, pin`)
 	).recordset;
 	// Hạn đẩy tay + trường tùy chỉnh trước khi gộp — để hoàn tác trả lại đúng (traineeMergeUndoService)

@@ -102,7 +102,7 @@ const listPeople = async (deviceId) => {
       FROM pins x
       LEFT JOIN attendance_device_people pp ON pp.device_id = @id AND pp.pin = x.pin
       LEFT JOIN attendance_device_users u ON u.device_id = @id AND u.pin = x.pin
-      LEFT JOIN attendance_device_pin_links l ON l.device_id = @id AND l.pin = x.pin
+      LEFT JOIN attendance_device_pin_links l ON l.device_id = @id AND l.pin = x.pin AND l.old_deleted_at IS NULL
       LEFT JOIN trainees t ON t.id = COALESCE(u.trainee_id, l.trainee_id,
                                               CASE WHEN x.pin ~ '^[0-9]{8}$' THEN 'HV' || x.pin END)
       LEFT JOIN attendance_device_blocks b ON b.device_id = @id AND b.trainee_id = t.id
@@ -244,7 +244,7 @@ const deletePeople = async (deviceId, pins, actorId) => {
           SELECT j.value AS pin, u.trainee_id AS managed, l.trainee_id AS linked, t.id AS hv
           FROM ${jsonValues('@pins', { type: 'VARCHAR(24)' })} j
           LEFT JOIN attendance_device_users u ON u.device_id = @id AND u.pin = j.value
-          LEFT JOIN attendance_device_pin_links l ON l.device_id = @id AND l.pin = j.value
+          LEFT JOIN attendance_device_pin_links l ON l.device_id = @id AND l.pin = j.value AND l.old_deleted_at IS NULL
           LEFT JOIN trainees t ON j.value ~ '^[0-9]{8}$' AND t.id = 'HV' || j.value`)
 		).recordset;
 		const cmds = [];

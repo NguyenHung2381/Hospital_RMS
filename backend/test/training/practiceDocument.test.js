@@ -4,6 +4,7 @@ const PizZip = require('pizzip');
 const { DOMParser } = require('@xmldom/xmldom');
 const {
 	TEMPLATES,
+	loopTags,
 	buildFields,
 	render,
 	templateTags,
@@ -86,8 +87,10 @@ for (const type of Object.keys(TEMPLATES)) {
 		const text = docText(render(type, fields));
 		assert.doesNotMatch(text, /\{[a-z0-9_]+\}/);
 		assert.match(text, /Học Viên Thử/);
-		assert.match(text, /999\.BS/);
-		assert.match(text, /040199000001/);
+		// Mẫu có mã thực hành in "999.BS"; Quyết định / Giấy giới thiệu in số "999"
+		const tags = templateTags(type);
+		assert.match(text, tags.includes('ma_thuc_hanh') ? /999\.BS/ : /999/);
+		if (tags.includes('cmtcccd')) assert.match(text, /040199000001/);
 	});
 
 	test(`mẫu ${type}: document.xml sinh ra là XML hợp lệ (Word mở được)`, () => {
@@ -145,4 +148,54 @@ test('chuyển mẫu trộn thư: fldSimple và trường phức thành 1 run {b
 			'<w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">{ho_va_ten}</w:t></w:r>' +
 			'<w:r><w:t xml:space="preserve">{ma_thuc_hanh}</w:t></w:r></w:p>',
 	);
+});
+
+test('quyết định phân công NHD: bảng lặp 1 dòng / vòng (bỏ vòng không đạt), số + nhóm theo mã thực hành', () => {
+	const rec = {
+		...REC,
+		rotations: [
+			...REC.rotations,
+			{ id: 'R3', seq: 30, department_name: 'Khoa Nhi', result: 'fail' },
+		],
+	};
+	const f = buildFields(rec);
+	assert.equal(f.so_ma_thuc_hanh, '999');
+	assert.equal(f.nhom_ma_ngoac, ' (BS)');
+	assert.deepEqual([f.qd_ngay, f.qd_thang, f.qd_nam], ['16', '06', '2025']);
+	assert.equal(f.nhd.length, 2);
+	assert.deepEqual(f.nhd[0], {
+		stt: '1',
+		nhd_ho_ten: 'Người Hướng Dẫn A',
+		nhd_tdcm: 'Bác sĩ chuyên khoa II',
+		nhd_so_cchn: '000001/NA-CCHN',
+		nhd_pvhn: 'Khám chữa bệnh Hồi sức cấp cứu',
+		nhd_khoa: 'Cấp Cứu',
+		nhd_tu_ngay: '16/06/2025',
+		nhd_den_ngay: '15/09/2025',
+	});
+	assert.deepEqual(Object.keys(loopTags('quyet-dinh')), ['nhd']);
+	const text = docText(render('quyet-dinh', f));
+	assert.match(text, /Số: 999\/QĐ-BV/);
+	assert.match(text, /THỰC HÀNH \(BS\)/);
+	assert.match(text, /1Người Hướng Dẫn A.*16\/06\/2025-15\/09\/2025/);
+	assert.match(text, /2Người Hướng Dẫn B/);
+	assert.doesNotMatch(text, /Khoa Nhi|Nhi16/);
+	// NHD B chưa có CCHN ⇒ ô in dòng chấm
+	assert.ok(text.includes(BLANK));
+});
+
+test('giấy giới thiệu chuyển khoa: kính gửi khoa của vòng, thời gian của vòng', () => {
+	const f = buildFields(REC, REC.rotations[1]);
+	assert.equal(f.noi_den_1, 'Khoa Nội Tim Mạch 2');
+	assert.equal(
+		buildFields(REC, { ...REC.rotations[1], department_name: 'Cấp cứu' }).noi_den_1,
+		'Khoa Cấp cứu',
+	);
+	assert.equal(
+		buildFields(REC, { ...REC.rotations[1], department_name: 'Trung tâm Đột quỵ' }).noi_den_1,
+		'Trung tâm Đột quỵ',
+	);
+	const text = docText(render('giay-gioi-thieu', f));
+	assert.match(text, /Kính gửi: Khoa Nội Tim Mạch 2 - Bệnh viện HNĐK Nghệ An/);
+	assert.match(text, /01 tháng kể từ ngày 16\/09\/2025 đến hết ngày 15\/10\/2025/);
 });

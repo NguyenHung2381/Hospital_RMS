@@ -263,3 +263,35 @@ test('practiceLocation: ghi như cột "Địa điểm thực hành" của sổ'
 	);
 	assert.equal(practiceLocation([]), null);
 });
+
+test('peakLoad: đếm học viên khác nhau CÙNG LÚC (đỉnh), không cộng dồn các vòng nối tiếp', () => {
+	const { peakLoad } = require('../../src/modules/training/courses/rotationPlanner');
+	// 3 học viên nối tiếp nhau trong vòng Cấp cứu 3 tháng ⇒ mỗi lúc chỉ 1 người
+	const seq = [
+		{ enrollment_id: 'E1', start_date: '2026-01-01', end_date: '2026-01-31' },
+		{ enrollment_id: 'E2', start_date: '2026-02-01', end_date: '2026-02-28' },
+		{ enrollment_id: 'E3', start_date: '2026-03-01', end_date: '2026-03-31' },
+	];
+	assert.equal(peakLoad(seq, '2026-01-01', '2026-03-31'), 1);
+	// Chồng nhau ở 1 đoạn ⇒ đỉnh 2; cùng học viên 2 dòng tính 1
+	const overlap = [
+		...seq,
+		{ enrollment_id: 'E4', start_date: '2026-02-15', end_date: '2026-04-15' },
+		{ enrollment_id: 'E4', start_date: '2026-02-20', end_date: '2026-02-25' },
+	];
+	assert.equal(peakLoad(overlap, '2026-01-01', '2026-03-31'), 2);
+	assert.equal(peakLoad(overlap, '2026-01-01', '2026-01-31'), 1);
+	assert.equal(peakLoad(overlap, '2026-05-01', '2026-05-31'), 0);
+});
+
+test('pickMentor: bỏ NHD đã kèm đủ maxLoad học viên cùng lúc; ai cũng đủ thì để trống', () => {
+	const busy = [
+		{ mentor_user_id: 'U1', enrollment_id: 'E1', start_date: '2026-07-01', end_date: '2026-07-31' },
+		{ mentor_user_id: 'U1', enrollment_id: 'E2', start_date: '2026-07-01', end_date: '2026-07-31' },
+		{ mentor_user_id: 'U2', enrollment_id: 'E3', start_date: '2026-07-01', end_date: '2026-07-31' },
+		{ mentor_user_id: 'U2', enrollment_id: 'E4', start_date: '2026-07-01', end_date: '2026-07-31' },
+	];
+	assert.equal(pickMentor(['U1', 'U2'], busy, '2026-07-05', '2026-07-20', 2), null);
+	assert.equal(pickMentor(['U1', 'U2', 'U3'], busy, '2026-07-05', '2026-07-20', 2), 'U3');
+	assert.equal(pickMentor(['U1', 'U2'], busy, '2026-07-05', '2026-07-20', 3), 'U1');
+});

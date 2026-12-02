@@ -9,6 +9,9 @@
  *   - carryOver: công nhận vòng đã Đạt ở hồ sơ khác của cùng học viên.
  * Vòng đã có kết quả (Đạt / Không đạt) là lịch sử: sinh lại / xếp lại không xóa, không đổi ngày.
  * Danh sách trả kèm cảnh báo từng dòng (không chặn).
+ * Chọn NHD (update / mentorOptions — rotationMentorService) thì CHẶN: NHD ngoài danh sách đủ điều kiện (cấu hình
+ * PRACTICE_MENTOR_ELIGIBLE_ONLY, mặc định bật) và NHD đã kèm đủ PRACTICE_MENTOR_MAX_TRAINEES
+ * học viên cùng lúc trong khoảng ngày của vòng. Đổi ngày / nhập sổ cũ vẫn chỉ cảnh báo.
  */
 const {
 	getPool,
@@ -25,22 +28,23 @@ const {
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const { formatDuration } = require('../../../utils/trainingDuration');
-const systemSettingService = require('../../settings/systemSettingService');
-const { planSchedule, describeSpan, findWarnings } = require('./rotationPlanner');
+const { todayKeyVN } = require('../../../utils/vnDate');
+const { noticeDays, noticeDate, rotationPhase } = require('./practiceTimeline');
+const { planSchedule, describeSpan, findWarnings, dayStr } = require('./rotationPlanner');
+const {
+	maxMentorLoad,
+	mentorEligibleOnly,
+	mentorBusy,
+	loadOf,
+	assertMentorAllowed,
+	mentorOptions,
+} = require('./rotationMentorService');
 
 const SEQ_STEP = 10;
 const RESULTS = ['pending', 'pass', 'fail'];
 const newId = newIdSql('VR', 18);
 
 const notify = () => broadcast('update', { entity: 'course_enrollment' });
-
-const maxMentorLoad = async () => {
-	const n = parseInt(
-		String(await systemSettingService.getValue('PRACTICE_MENTOR_MAX_TRAINEES', '5')),
-		10,
-	);
-	return Number.isFinite(n) && n > 0 ? n : 5;
-};
 
 const getEnrollment = async (pool, enrollmentId) => {
 	const r = await pool
@@ -71,7 +75,7 @@ const loadRounds = async (pool, programId) => {
 const list = async (enrollmentId) => {
 	const pool = await getPool();
 	const enrollment = await getEnrollment(pool, enrollmentId);
-	const [rows, loads, rounds, maxLoad] = await Promise.all([
+	const [rows, rounds, maxLoad, notice] = await Promise.all([
 		pool.request().input('id', sql.VarChar(20), enrollmentId).query(`
       SELECT r.*, pl.code AS round_code, pl.allow_split, pl.duration_value AS round_duration_value,
              pl.duration_unit AS round_duration_unit, d.name AS current_department_name,
@@ -83,28 +87,32 @@ const list = async (enrollmentId) => {
       WHERE r.enrollment_id = @id
       ORDER BY r.seq, r.created_at
     `),
-		// Số học viên KHÁC mà NHD đang kèm trùng thời gian với từng vòng
-		pool.request().input('id', sql.VarChar(20), enrollmentId).query(`
-      SELECT r.id, COUNT(DISTINCT o.enrollment_id) AS load
-      FROM enrollment_rotations r
-      JOIN enrollment_rotations o
-        ON o.mentor_user_id = r.mentor_user_id AND o.enrollment_id <> r.enrollment_id
-       AND o.result = 'pending' AND o.start_date <= r.end_date AND o.end_date >= r.start_date
-      WHERE r.enrollment_id = @id AND r.mentor_user_id IS NOT NULL
-      GROUP BY r.id
-    `),
 		loadRounds(pool, enrollment.program_id),
 		maxMentorLoad(),
+		noticeDays(),
 	]);
+	const today = todayKeyVN();
 	const previous = await pool
 		.request()
 		.input('id', sql.VarChar(20), enrollmentId)
 		.query(`SELECT COUNT(*) AS n ${CARRY_FROM}`);
 	const allowedDepartments = new Map(rounds.map((x) => [x.id, x.department_ids]));
+	// Số học viên KHÁC mà NHD kèm cùng lúc (đỉnh) trong khoảng ngày của từng vòng
+	const withMentor = rows.recordset.filter((r) => r.mentor_user_id && r.start_date && r.end_date);
+	const days = withMentor.flatMap((r) => [dayStr(r.start_date), dayStr(r.end_date)]).sort();
+	const busy = await mentorBusy(
+		pool,
+		withMentor.map((r) => r.mentor_user_id),
+		days[0],
+		days.at(-1),
+		enrollmentId,
+	);
 	const warnings = findWarnings(rows.recordset, {
 		enrollment,
 		allowedDepartments,
-		mentorLoad: new Map(loads.recordset.map((x) => [x.id, x.load])),
+		mentorLoad: new Map(
+			withMentor.map((r) => [r.id, loadOf(busy, r.mentor_user_id, r.start_date, r.end_date)]),
+		),
 		maxLoad,
 	});
 	return {
@@ -112,9 +120,13 @@ const list = async (enrollmentId) => {
 			...r,
 			allowed_department_ids: allowedDepartments.get(r.lesson_id) ?? [],
 			warnings: warnings.get(r.id) ?? [],
+			// Trạng thái hôm nay + ngày bắt đầu báo "sắp chuyển khoa" (practiceTimeline)
+			phase: rotationPhase(r, today, notice),
+			notice_date: noticeDate(r.end_date, notice),
 		})),
 		rounds,
 		max_mentor_load: maxLoad,
+		notice_days: notice,
 		previous_passed: previous.recordset[0].n,
 	};
 };
@@ -316,6 +328,7 @@ const update = async (rotationId, data, actorId, { source = 'staff' } = {}) => {
 		sets.push('department_name = (SELECT name FROM departments WHERE id = @department_id)');
 		req.input('department_id', sql.VarChar(20), data.department_id || null);
 	}
+	if (changingMentor && data.mentor_user_id) await assertMentorAllowed(pool, rotationId, data);
 	if (changingMentor) {
 		sets.push('mentor_user_id = @mentor_user_id');
 		req.input('mentor_user_id', sql.VarChar(20), data.mentor_user_id || null);
@@ -516,6 +529,9 @@ module.exports = {
 	mentorSnapshot,
 	SNAPSHOT_TYPES,
 	maxMentorLoad,
+	mentorEligibleOnly,
+	mentorBusy,
+	mentorOptions,
 	generate,
 	addSegment,
 	update,

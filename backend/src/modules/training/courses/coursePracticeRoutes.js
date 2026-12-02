@@ -7,6 +7,7 @@ const ctrl = require('./courseController');
 const { authorizePermission } = require('../../../middlewares/auth');
 const { courseScoped } = require('./coursePolicy');
 const { validate } = require('../../../middlewares/errorHandler');
+const { TYPES: DOCUMENT_TYPES } = require('./practiceDocumentService');
 
 /** @param {import('express').Router} router */
 module.exports = (router) => {
@@ -60,6 +61,12 @@ module.exports = (router) => {
 		validate,
 		ctrl.updateRotation,
 	);
+	router.get(
+		'/rotations/:rotationId/mentor-options',
+		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
+		ctrl.rotationMentorOptions,
+	);
 	router.post(
 		'/rotations/:rotationId/refresh-mentor',
 		authorizePermission(['courses', 'update']),
@@ -80,7 +87,8 @@ module.exports = (router) => {
 		validate,
 		ctrl.moveRotation,
 	);
-	// ─── Giấy tờ thực hành GPHN (Đơn đề nghị, Hợp đồng, Phiếu nhận xét) ─────────
+	// ─── Giấy tờ thực hành GPHN (Đơn đề nghị, Hợp đồng, Quyết định phân công NHD,
+	//     Phiếu nhận xét, Giấy giới thiệu chuyển khoa) ─────────────────────────
 	router.get(
 		'/enrollments/:enrollmentId/documents',
 		authorizePermission(['courses', 'read']),
@@ -93,9 +101,7 @@ module.exports = (router) => {
 		authorizePermission(['courses', 'update']),
 		courseScoped('update'),
 		[
-			body('type')
-				.isIn(['don-de-nghi', 'hop-dong', 'phieu-nhan-xet'])
-				.withMessage('Loại giấy tờ không hợp lệ'),
+			body('type').isIn(DOCUMENT_TYPES).withMessage('Loại giấy tờ không hợp lệ'),
 			body('sign').optional().isBoolean(),
 		],
 		validate,

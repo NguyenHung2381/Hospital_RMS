@@ -185,6 +185,7 @@ PUT    /api/v1/courses/registration-settings  courses:approve
 GET    /api/v1/courses/registration-settings  courses:read
 PUT    /api/v1/courses/rotations/:rotationId  courses:update
 DELETE /api/v1/courses/rotations/:rotationId  courses:update
+GET    /api/v1/courses/rotations/:rotationId/mentor-options  courses:update
 POST   /api/v1/courses/rotations/:rotationId/move  courses:update
 POST   /api/v1/courses/rotations/:rotationId/refresh-mentor  courses:update
 POST   /api/v1/courses/rotations/:rotationId/retake  courses:update

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BadgeSvg } from '@/assets/icons';
-import { DatePicker, Modal, ModalActions, SearchableSelect } from '@/shared/components';
+import { DatePicker, Modal, ModalActions, SearchableSelect, Toggle } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { apiClient } from '@/shared/api/axios';
 import { toIsoDate } from '@/shared/utils/formatDate';
@@ -31,13 +31,15 @@ const FORM_ORDER: LicenseField[] = [
 	'scope_decision_no',
 	'scope_adjusted_date',
 	'adjusted_scope',
+	'experience_years',
 	'notes',
 ];
 
 const toForm = (l?: StaffLicense): StaffLicenseFormData => ({
 	user_id: l?.user_id ?? '',
+	mentor_eligible: !!l?.mentor_eligible,
 	...(Object.fromEntries(
-		LICENSE_FIELDS.map((f) => [f, DATE_FIELDS.has(f) ? toIsoDate(l?.[f]) : (l?.[f] ?? '')]),
+		LICENSE_FIELDS.map((f) => [f, DATE_FIELDS.has(f) ? toIsoDate(l?.[f] as string | null) : String(l?.[f] ?? '')]),
 	) as Record<LicenseField, string>),
 });
 
@@ -112,6 +114,17 @@ export function StaffLicenseFormModal({
 						/>
 					</FormField>
 				)}
+				<FormField
+					label='Người hướng dẫn thực hành'
+					hint='Bật khi nhân sự có trong danh sách người hướng dẫn đủ điều kiện (Phụ lục 1). Vòng thực hành GPHN chỉ chọn được người đã bật.'
+					style={{ gridColumn: '1 / -1' }}
+				>
+					<Toggle
+						on={form.mentor_eligible}
+						onChange={() => setForm((x) => ({ ...x, mentor_eligible: !x.mentor_eligible }))}
+						label='Có trong danh sách người hướng dẫn đủ điều kiện'
+					/>
+				</FormField>
 				{FORM_ORDER.map((f) =>
 					DATE_FIELDS.has(f) ? (
 						<FormField key={f} label={FIELD_LABELS[f]} style={WIDE_FIELDS.has(f) ? { gridColumn: '1 / -1' } : undefined}>
@@ -119,7 +132,12 @@ export function StaffLicenseFormModal({
 						</FormField>
 					) : (
 						<FormField key={f} label={FIELD_LABELS[f]} style={WIDE_FIELDS.has(f) ? { gridColumn: '1 / -1' } : undefined}>
-							<input className={styles.formInput} value={form[f]} onChange={(e) => set(f, e.target.value)} />
+							<input
+								className={styles.formInput}
+								value={form[f]}
+								inputMode={f === 'experience_years' ? 'numeric' : undefined}
+								onChange={(e) => set(f, e.target.value)}
+							/>
 						</FormField>
 					),
 				)}

@@ -10,8 +10,9 @@ import styles from '../pages/Courses.module.css';
 import { SignToggle } from '../../signing/components/SignToggle';
 import { useSignPreference } from '../../signing/hooks/useSignPreference';
 
-// Khối "In giấy tờ" của hồ sơ thực hành GPHN: Đơn đề nghị, Hợp đồng, Phiếu nhận xét
-// (tất cả vòng, .zip). Giấy tờ lấy theo dữ liệu ĐÃ LƯU; ô còn thiếu in thành dòng chấm.
+// Khối "In giấy tờ" của hồ sơ thực hành GPHN: Đơn đề nghị, Hợp đồng, Quyết định phân công
+// người hướng dẫn, Phiếu nhận xét và Giấy giới thiệu chuyển khoa (tất cả vòng, .zip — tải từng
+// tờ ở dòng vòng). Giấy tờ lấy theo dữ liệu ĐÃ LƯU; ô còn thiếu in thành dòng chấm.
 export function PracticeDocumentsBar({
 	enrollmentId,
 	who,
@@ -41,6 +42,7 @@ export function PracticeDocumentsBar({
 		setBusy(null);
 	};
 	const missingRotations = info.rotations.filter((r) => r.missing.length);
+	const missingIntro = info.rotations.filter((r) => r.missing_by_type?.['giay-gioi-thieu']?.length);
 
 	return (
 		<div>
@@ -53,7 +55,7 @@ export function PracticeDocumentsBar({
 						disabled={!!busy || (d.per_rotation && info.rotations.length === 0)}
 						title={
 							d.per_rotation
-								? 'Phiếu nhận xét của mọi vòng (trừ vòng không đạt), gộp 1 file .zip — tải từng phiếu ở dòng vòng bên dưới'
+								? `${d.label} của mọi vòng (trừ vòng không đạt), gộp 1 file .zip — tải từng tờ ở dòng vòng bên dưới`
 								: d.missing.length
 									? `Còn thiếu: ${d.missing.join(', ')} (in thành dòng chấm)`
 									: undefined
@@ -80,6 +82,12 @@ export function PracticeDocumentsBar({
 					{missingRotations.map((r) => `${r.label} (${r.missing.join(', ')})`).join('; ')}.
 				</div>
 			)}
+			{missingIntro.length > 0 && (
+				<div className={styles.hint}>
+					Giấy giới thiệu còn thiếu:{' '}
+					{missingIntro.map((r) => `${r.label} (${r.missing_by_type?.['giay-gioi-thieu']?.join(', ')})`).join('; ')}.
+				</div>
+			)}
 			<div className={styles.hint}>Giấy tờ lấy theo dữ liệu đã lưu — lưu hồ sơ trước khi in.</div>
 			<div style={{ marginTop: 'var(--space-2)', maxWidth: 520 }}>
 				<SignToggle
@@ -91,8 +99,8 @@ export function PracticeDocumentsBar({
 				/>
 				{sign && (
 					<div className={styles.hint}>
-						File Word tải về sẽ có chữ ký số của bạn. Phiếu nhận xét "tất cả vòng" (.zip) không ký được — tải từng
-						phiếu ở dòng vòng.
+						File Word tải về sẽ có chữ ký số của bạn. Gói "tất cả vòng" (.zip) không ký được — tải từng tờ ở dòng
+						vòng.
 					</div>
 				)}
 			</div>

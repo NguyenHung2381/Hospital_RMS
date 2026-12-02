@@ -10,6 +10,7 @@ import {
 	WarnSvg,
 } from '@/assets/icons';
 import { Button, EmptyState, Pagination } from '@/shared/components';
+import { usePermission } from '@/shared/hooks/usePermission';
 import UserLayout from '../../../layouts/UserLayout';
 import { getStoredUser } from '../../../shared/utils/storage';
 import type { StoredUser } from '../../../shared/utils/storage';
@@ -121,6 +122,19 @@ export default function UserNotifications() {
 
 	const typeLabel = (t: string) =>
 		NOTIF_TYPES.find((x) => x.value === t)?.label ?? t;
+	// Thực hành GPHN (nhắc chuyển khoa, hoàn thành): phòng Đào tạo mở thẳng hồ sơ / danh sách lọc sẵn;
+	// người không có quyền xem khóa học (khoa, NHD, học viên) chỉ đọc nội dung
+	const canOpenPractice = usePermission().has('courses:read');
+	const practiceLink = (n: Notification) =>
+		!canOpenPractice
+			? null
+			: n.ref_type === 'practice_record' && n.ref_id
+				? { to: `/admin/practice-records/${encodeURIComponent(n.ref_id)}`, label: 'Mở hồ sơ thực hành' }
+				: n.ref_type === 'practice_board'
+					? { to: '/admin/practice-records?phase=switch', label: 'Xem học viên sắp chuyển khoa' }
+					: n.ref_type === 'practice_completed'
+						? { to: '/admin/practice-records?stage=completed', label: 'Xem học viên đã hoàn thành' }
+						: null;
 
 	return (
 		<UserLayout
@@ -267,6 +281,14 @@ export default function UserNotifications() {
 														onClick={(e) => e.stopPropagation()}
 													>
 														Mở hồ sơ trình ký
+													</Link>
+												) : practiceLink(n) ? (
+													<Link
+														className={styles.itemRef}
+														to={practiceLink(n)?.to ?? '#'}
+														onClick={(e) => e.stopPropagation()}
+													>
+														{practiceLink(n)?.label}
 													</Link>
 												) : (
 													n.ref_type &&

@@ -18,7 +18,7 @@ import type {
 	EnrollmentLesson,
 	EnrollmentStatus,
 	EnrollmentUpdate,
-	MentorOption,
+	MentorOptionList,
 	PracticeBoard,
 	PracticeRecordRow,
 	PracticeResultList,
@@ -290,16 +290,25 @@ export const importPracticeBook = (courseId: string, file: File, dryRun: boolean
 export const exportPracticeBook = (courseId: string) =>
 	apiClient.postBlob(`/courses/${seg(courseId)}/practice-book/export`, {});
 
-// ─── Giấy tờ thực hành (Đơn đề nghị, Hợp đồng, Phiếu nhận xét) ────────────
-export type PracticeDocumentType = 'don-de-nghi' | 'hop-dong' | 'phieu-nhan-xet';
+// ─── Giấy tờ thực hành (Đơn đề nghị, Hợp đồng, Quyết định phân công NHD, Phiếu nhận xét,
+//     Giấy giới thiệu chuyển khoa) ───────────────────────────────────────────
+export type PracticeDocumentType = 'don-de-nghi' | 'hop-dong' | 'quyet-dinh' | 'phieu-nhan-xet' | 'giay-gioi-thieu';
+/** Giấy tờ "mỗi vòng 1 tờ" — tải không chọn vòng thì được .zip gồm tờ của mọi vòng. */
+export const PER_ROTATION_DOCUMENTS: PracticeDocumentType[] = ['phieu-nhan-xet', 'giay-gioi-thieu'];
 export interface PracticeDocumentInfo {
 	documents: { type: PracticeDocumentType; label: string; per_rotation: boolean; missing: string[] }[];
-	rotations: { id: string; label: string; missing: string[] }[];
+	rotations: {
+		id: string;
+		label: string;
+		missing: string[];
+		/** Ô thiếu theo từng mẫu "mỗi vòng 1 tờ". */
+		missing_by_type?: Partial<Record<PracticeDocumentType, string[]>>;
+	}[];
 }
 export const getPracticeDocuments = (enrollmentId: string) =>
 	apiClient.get<PracticeDocumentInfo>(`/courses/enrollments/${seg(enrollmentId)}/documents`);
-/** .docx; phiếu nhận xét không chọn vòng ⇒ .zip gồm phiếu mọi vòng. */
-/** sign: ký file Word bằng chứng thư cá nhân của người tải (không áp dụng gói .zip nhiều phiếu) */
+/** .docx; giấy tờ "mỗi vòng 1 tờ" không chọn vòng ⇒ .zip gồm tờ của mọi vòng. */
+/** sign: ký file Word bằng chứng thư cá nhân của người tải (không áp dụng gói .zip nhiều tờ) */
 export const downloadPracticeDocument = (
 	enrollmentId: string,
 	type: PracticeDocumentType,
@@ -312,11 +321,11 @@ export const downloadPracticeDocument = (
 		...(sign ? { sign: true } : {}),
 	});
 
-export const searchMentors = (search: string, departmentId?: string) => {
-	const qs = new URLSearchParams({ search, limit: '15' });
-	if (departmentId) qs.set('department_id', departmentId);
-	return apiClient.get<MentorOption[]>(`/staff-licenses/mentors?${qs}`);
-};
+/** Gợi ý người hướng dẫn cho 1 vòng — kèm số học viên đang kèm cùng lúc + lý do không chọn được. */
+export const getRotationMentorOptions = (rotationId: string, search: string) =>
+	apiClient.get<MentorOptionList>(
+		`/courses/rotations/${seg(rotationId)}/mentor-options?${new URLSearchParams({ search })}`,
+	);
 
 export const decideEnrollment = (enrollmentId: string, status: EnrollmentStatus, note?: string) =>
 	apiClient.put<RegisterResult>(`/courses/enrollments/${seg(enrollmentId)}/decide`, { status, note });

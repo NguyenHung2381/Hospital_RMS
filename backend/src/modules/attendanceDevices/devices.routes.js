@@ -243,7 +243,8 @@ router.post(
 	}),
 );
 
-// Đổi học viên của mã đã ghép (ghép nhầm người). Body: { trainee_id }
+// Đổi học viên của mã đã ghép (ghép nhầm người). Body: { trainee_id, link_id? } — link_id: lần
+// ghép đã xoá mã cũ khỏi máy (mã có thể đã cấp cho người khác); không có ⇒ lần đang dùng
 router.put(
 	'/:id/pins/:pin',
 	canManage,
@@ -251,23 +252,28 @@ router.put(
 		idParam,
 		pinParam(param('pin')),
 		body('trainee_id').isString().trim().isLength({ min: 1, max: 20 }),
+		body('link_id').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
 	],
 	validate,
 	asyncHandler(async (req, res) => {
 		const r = await pinRelink.relinkPin(req.params.id, req.params.pin, req.body.trainee_id, {
 			actorId: req.user.id,
+			linkId: req.body.link_id ?? null,
 		});
 		return success(res, r, `Đã chuyển mã ${req.params.pin} sang ${r.trainee_name}`);
 	}),
 );
 
+// Gỡ ghép. Query ?link_id= — như PUT ở trên
 router.delete(
 	'/:id/pins/:pin',
 	canManage,
-	[idParam, pinParam(param('pin'))],
+	[idParam, pinParam(param('pin')), query('link_id').optional().isInt({ min: 1 })],
 	validate,
 	asyncHandler(async (req, res) => {
-		await pinLinks.unlinkPin(req.params.id, req.params.pin);
+		// Express 5: req.query vẫn là chuỗi (toInt không có tác dụng)
+		const linkId = req.query.link_id ? Number(req.query.link_id) : null;
+		await pinLinks.unlinkPin(req.params.id, req.params.pin, linkId);
 		return success(res, null, 'Đã gỡ ghép mã');
 	}),
 );

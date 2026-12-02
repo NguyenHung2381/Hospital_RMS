@@ -25,6 +25,7 @@ const EVENT_DEFAULTS = {
 	ACCOUNT_GRANTED: false, // cấp tài khoản thành viên đề tài
 	BROADCAST: false, // thông báo chung do quản trị gửi
 	SIGN_REQUEST: true, // trình ký văn bản: tới lượt ký, bị từ chối, hoàn tất
+	PRACTICE_ROTATION: false, // nhắc chuyển khoa / kết thúc khóa thực hành GPHN
 };
 
 // Không truyền event = chỉ xét công tắc tổng (OTP quên mật khẩu đã có công tắc riêng).

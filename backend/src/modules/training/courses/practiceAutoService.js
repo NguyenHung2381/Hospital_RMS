@@ -4,7 +4,8 @@
  *   - buildTemplates: chương trình GPHN chưa có vòng ⇒ rút mẫu vòng (nhóm khoa, thời
  *     lượng, khoa được đi) từ các hồ sơ đã nhập của sổ cũ — rotationPlanner.deriveTemplate.
  *   - arrange: 1 hồ sơ ⇒ mã thực hành, lĩnh vực / hình thức / tổng thời gian, sinh vòng,
- *     xếp lịch SO LE (thứ tự vòng + khoa ít học viên nhất), NHD đang kèm ít nhất,
+ *     xếp lịch SO LE (thứ tự vòng + khoa ít học viên nhất), NHD đang kèm ít nhất (chỉ NHD
+ *     đủ điều kiện khi PRACTICE_MENTOR_ELIGIBLE_ONLY bật; bỏ NHD đã đủ học viên cùng lúc),
  *     địa điểm thực hành. Chỉ xếp hồ sơ ĐÃ DUYỆT — duyệt là bước riêng của phòng Đào
  *     tạo, duyệt xong mới xếp lịch. Vòng đã có kết quả (Đạt / Không
  *     đạt, kể cả vòng công nhận từ hồ sơ trước) giữ nguyên, chỉ xếp phần còn lại từ sau
@@ -23,6 +24,7 @@ const {
 	tryCastInt,
 	queryBatch,
 	withActorTransaction,
+	updateReturning,
 } = require('../../../config/db');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
@@ -32,6 +34,7 @@ const { todayVN } = require('../../../utils/vnDate');
 const logger = require('../../../config/logger');
 const rotationService = require('./enrollmentRotationService');
 const { fillPracticeDefaults } = require('./enrollmentProgramService');
+const { notifyCompleted } = require('./practiceCompletionService');
 const trainingProgramService = require('../programs/trainingProgramService');
 const {
 	deriveTemplate,
@@ -140,7 +143,11 @@ const practiceCodeFor = async (pool, e) => {
 
 // NHD ứng viên cho từng khoa: người từng kèm khoa đó cho học viên cùng nhóm (bác sĩ /
 // không phải bác sĩ), kèm nhiều xếp trước; rồi nhân sự của khoa có CCHN cùng nhóm.
-const loadMentorCandidates = async (pool, doctor) => {
+// eligibleOnly: chỉ lấy người trong danh sách NHD đủ điều kiện (mentor_eligible).
+const loadMentorCandidates = async (pool, doctor, eligibleOnly = false) => {
+	const onlyEligible = eligibleOnly
+		? `AND EXISTS (SELECT 1 FROM staff_practice_licenses el WHERE el.user_id = u.id AND el.mentor_eligible = 'true')`
+		: '';
 	const sets = await queryAll(pool.request(), [
 		`
     SELECT r.department_id, r.mentor_user_id AS user_id, COUNT(*) AS n,
@@ -149,7 +156,7 @@ const loadMentorCandidates = async (pool, doctor) => {
     JOIN course_enrollments e ON e.id = r.enrollment_id
     JOIN training_programs tp ON tp.id = e.program_id
     JOIN users u ON u.id = r.mentor_user_id AND u.is_active = 'true'
-    WHERE r.department_id IS NOT NULL
+    WHERE r.department_id IS NOT NULL ${onlyEligible}
     GROUP BY r.department_id, r.mentor_user_id
     ORDER BY n DESC
 		`,
@@ -158,7 +165,7 @@ const loadMentorCandidates = async (pool, doctor) => {
     FROM users u
     JOIN staff_practice_licenses sl ON sl.user_id = u.id AND sl.license_no IS NOT NULL
     LEFT JOIN qualifications q ON q.id = u.qualification_id
-    WHERE u.is_active = 'true' AND u.department_id IS NOT NULL
+    WHERE u.is_active = 'true' AND u.department_id IS NOT NULL ${onlyEligible}
 		`,
 	]);
 	const byDept = new Map();
@@ -213,6 +220,10 @@ const arrangeOne = async (
 	const afterKept = keptEnd && new Date(Date.parse(keptEnd) + 86400000).toISOString().slice(0, 10);
 	const start = day(startDate) || afterKept || day(e.start_date) || day(todayVN());
 
+	const [eligibleOnly, maxLoad] = await Promise.all([
+		rotationService.mentorEligibleOnly(),
+		rotationService.maxMentorLoad(),
+	]);
 	const [rows, rounds, busyRes, mentors] = await Promise.all([
 		pool
 			.request()
@@ -224,12 +235,12 @@ const arrangeOne = async (
 		// Vòng của học viên khác còn đang / sẽ học từ ngày bắt đầu trở đi
 		pool.request().input('id', sql.VarChar(20), enrollmentId).input('start', sql.Date, start)
 			.query(`
-        SELECT r.department_id, r.mentor_user_id, r.start_date, r.end_date
+        SELECT r.enrollment_id, r.department_id, r.mentor_user_id, r.start_date, r.end_date
         FROM enrollment_rotations r
         JOIN course_enrollments e ON e.id = r.enrollment_id
         WHERE r.enrollment_id <> @id AND r.start_date IS NOT NULL AND r.end_date >= @start
           AND r.result <> 'fail' AND COALESCE(e.progress_status, 'in_progress') <> 'dropped'`),
-		loadMentorCandidates(pool, isDoctorProgram(e.program_code)),
+		loadMentorCandidates(pool, isDoctorProgram(e.program_code), eligibleOnly),
 	]);
 	const busy = busyRes.recordset.map((b) => ({
 		...b,
@@ -265,14 +276,14 @@ const arrangeOne = async (
 	// Ghi lịch + mã thực hành + hồ sơ trong 1 transaction: câu nào lỗi thì không để
 	// lại hồ sơ ghi dở (vd. đã có mã thực hành mà học viên chưa ghi legacy_code).
 	await withActorTransaction(actorId, (tx) =>
-		writeSchedule(tx, { e, kept, keptEnd, plan, start, busy, mentors, usual, actorId }),
+		writeSchedule(tx, { e, kept, keptEnd, plan, start, busy, mentors, maxLoad, usual, actorId }),
 	);
 	return { rotations: plan.length };
 };
 
 const writeSchedule = async (
 	tx,
-	{ e, kept, keptEnd, plan, start, busy, mentors, usual, actorId },
+	{ e, kept, keptEnd, plan, start, busy, mentors, maxLoad, usual, actorId },
 ) => {
 	const enrollmentId = e.id;
 	// Vòng đã học đứng trước theo ngày, vòng mới xếp nối sau
@@ -285,7 +296,7 @@ const writeSchedule = async (
 	for (const [j, p] of plan.entries()) {
 		const i = kept.length + j;
 		const mentorId = p.department_id
-			? pickMentor(mentors.get(p.department_id) ?? [], busy, p.start_date, p.end_date)
+			? pickMentor(mentors.get(p.department_id) ?? [], busy, p.start_date, p.end_date, maxLoad)
 			: null;
 		const snap = mentorId ? await rotationService.mentorSnapshot(tx, mentorId) : {};
 		const req = tx
@@ -388,13 +399,18 @@ const arrangeCourse = async (courseId, actorId) => {
 };
 
 // Job: hồ sơ đã qua ngày kết thúc, có vòng, mọi vòng đã có kết quả (người hướng dẫn
-// chưa đánh giá thì chưa coi là xong) và không còn vòng trượt chưa học lại ⇒ hoàn thành.
+// chưa đánh giá thì chưa coi là xong) và không còn vòng trượt chưa học lại ⇒ hoàn thành,
+// rồi báo học viên + tổng hợp cho phòng Đào tạo (practiceCompletionService).
 const completeFinished = async () => {
 	const pool = await getPool();
-	const r = await pool.request().input('today', sql.Date, todayVN()).query(`
-    UPDATE course_enrollments
-    SET progress_status = 'completed', progress_date = end_date, updated_at = ${nowSql}
-    WHERE status = 'approved' AND COALESCE(progress_status, 'in_progress') = 'in_progress'
+	const r = await pool
+		.request()
+		.input('today', sql.Date, todayVN())
+		.query(
+			updateReturning(
+				`UPDATE course_enrollments
+    SET progress_status = 'completed', progress_date = end_date, updated_at = ${nowSql}`,
+				`status = 'approved' AND COALESCE(progress_status, 'in_progress') = 'in_progress'
       AND end_date < @today
       AND EXISTS (SELECT 1 FROM enrollment_rotations r WHERE r.enrollment_id = course_enrollments.id)
       AND NOT EXISTS (SELECT 1 FROM enrollment_rotations p
@@ -404,13 +420,17 @@ const completeFinished = async () => {
         WHERE f.enrollment_id = course_enrollments.id AND f.result = 'fail'
           AND NOT EXISTS (SELECT 1 FROM enrollment_rotations x
                           WHERE x.enrollment_id = f.enrollment_id AND x.lesson_id = f.lesson_id
-                            AND x.attempt_no > f.attempt_no))`);
-	const n = r.rowsAffected[0] ?? 0;
-	if (n) {
-		logger.info(`[job:practice_complete] ${n} hồ sơ thực hành chuyển "Hoàn thành".`);
+                            AND x.attempt_no > f.attempt_no))`,
+				'id',
+			),
+		);
+	const ids = r.recordset.map((x) => x.id);
+	if (ids.length) {
+		logger.info(`[job:practice_complete] ${ids.length} hồ sơ thực hành chuyển "Hoàn thành".`);
 		notify();
+		await notifyCompleted(ids, { summary: true });
 	}
-	return n;
+	return ids.length;
 };
 
 module.exports = {
