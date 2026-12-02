@@ -5,7 +5,14 @@ import { useRealtimeUpdate } from '../../layouts/hooks/useRealtime';
 
 type MeResponse = Pick<
 	StoredUser,
-	'permissions' | 'permission_scopes' | 'role_id' | 'department_id' | 'twofa_state' | 'twofa_deadline'
+	| 'permissions'
+	| 'permission_scopes'
+	| 'role_id'
+	| 'role_name'
+	| 'role_code'
+	| 'department_id'
+	| 'twofa_state'
+	| 'twofa_deadline'
 >;
 
 // Quyền (và trạng thái 2FA bắt buộc) lưu trong storage chỉ được ghi lúc đăng nhập — admin đổi vai trò /
@@ -26,6 +33,13 @@ export function PermissionSync({ children }: { children: ReactNode }) {
 					permissions: me.permissions ?? [],
 					permission_scopes: me.permission_scopes ?? {},
 					role_id: me.role_id ?? null,
+					// Tên / mã vai trò cũng phải theo, không thì chip tài khoản, trang chủ,
+					// hồ sơ vẫn hiện vai trò cũ và khung học viên/nhân viên chọn theo mã cũ.
+					// Ghi vào `role` (field đăng nhập lưu, nơi hiển thị đọc `role_name ?? role`)
+					// chứ không thêm `role_name`: phiên mới đăng nhập chưa có field đó, thêm
+					// vào là "có thay đổi" ⇒ dựng lại cả cây giao diện ngay sau đăng nhập.
+					role: me.role_name ?? undefined,
+					role_code: me.role_code ?? null,
 					department_id: me.department_id ?? null,
 					twofa_state: me.twofa_state ?? null,
 					twofa_deadline: me.twofa_deadline ?? null,
