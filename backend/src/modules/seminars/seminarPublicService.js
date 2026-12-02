@@ -192,7 +192,6 @@ const lookupTicket = async (token, { source, full_name: fullName, staff_number, 
 	return { ticket_code: found[0].ticket_code };
 };
 
-
 // custom = trường tùy chỉnh (Cấu hình form 'seminar_participant') đã kiểm ở route
 const registerPublic = async (token, data, custom = null) => {
 	const seminar = await getPublicSeminar(token);

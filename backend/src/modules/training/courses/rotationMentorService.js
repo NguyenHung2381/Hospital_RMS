@@ -60,7 +60,6 @@ const loadOf = (busy, mentorId, s, e) =>
 		dayStr(e),
 	);
 
-
 /**
  * Chặn chọn NHD (đổi sang người KHÁC người đang gán — "Làm mới" bản chụp không bị chặn):
  *  - cấu hình chỉ cho NHD đủ điều kiện mà người này chưa có trong danh sách ⇒ 409;

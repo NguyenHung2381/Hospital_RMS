@@ -387,6 +387,7 @@ module.exports = {
 	importFromDevice,
 	classify,
 	defaultWindow,
-	allowedWindow,
+	allowedWindow,
+
 	toLocal,
 };

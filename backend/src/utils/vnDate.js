@@ -29,7 +29,8 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}/;
 // chữ số, Date đọc bằng getter UTC); rỗng/không hợp lệ → ''.
 const fmtDateUTC = (d) => {
 	if (!d) return '';
-	if (typeof d === 'string' && ISO_DAY.test(d)) return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+	if (typeof d === 'string' && ISO_DAY.test(d))
+		return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 	const dt = d instanceof Date ? d : new Date(d);
 	if (isNaN(dt.getTime())) return '';
 	return `${pad2(dt.getUTCDate())}/${pad2(dt.getUTCMonth() + 1)}/${dt.getUTCFullYear()}`;

@@ -16,7 +16,6 @@ const shiftService = require('./shiftService');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { dateKey } = require('../../utils/vnDate');
 
-
 // Lần ca dài nhất 24h + ra muộn tối đa 12h ⇒ lượt chấm thuộc lần ca bắt đầu tối đa 2 ngày trước
 const BACK_DAYS = 2;
 

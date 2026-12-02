@@ -26,7 +26,6 @@ const traineeService = require('../training/trainees/traineeService');
 const NOT_STAFF =
 	'Tài khoản này không phải tài khoản nhân viên nội viện, không có hồ sơ để điền sẵn.';
 
-
 const clean = (v) => {
 	if (v === undefined || v === null) return null;
 	if (v instanceof Date) return v;
@@ -370,6 +369,7 @@ module.exports = {
 	usableProfile,
 	storedProfileOf,
 	fillMissing,
-	knownFields,
+	knownFields,
+
 	SENSITIVE,
 };

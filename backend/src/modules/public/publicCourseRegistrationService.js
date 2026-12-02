@@ -92,7 +92,6 @@ const findStaff = async (fullName, staffNumber) => {
 	return u;
 };
 
-
 // Hiện lên form để người đăng ký xác nhận — như tra nhân viên khi đăng ký hội nghị,
 // không trả SĐT / ngày sinh / email đầy đủ. known_fields = các trường hồ sơ trong CSDL đã có
 // (chỉ TÊN trường, không có giá trị): form ẩn các ô đó, chỉ hỏi phần còn thiếu; lúc gửi máy
