@@ -56,34 +56,53 @@ const ROTATION_COLUMNS = [
 	['mentor_qualification', (b) => b === 'tdcm ng huong dan'],
 	['mentor_license_no', (b) => b === 'so cchn'],
 	['mentor_license_date', (b) => b === 'ngay cap cchn'],
-	['mentor_phone', (b) => b === 'dien thoai'],
+	['mentor_phone', (b) => b === 'dien thoai' || b === 'sdt'],
 	[
 		'mentor_scope',
 		(b) =>
-			b === 'pvhdcm cua nhd th' || b.startsWith('pham vi hoat dong chuyen mon cua nguoi huong dan'),
+			b === 'pvhdcm cua nhd th' ||
+			b === 'pvhd cm nguoi huong dan' ||
+			b.startsWith('pham vi hoat dong chuyen mon cua nguoi huong dan'),
 	],
 ];
+// Cột sổ tự tính trong nhóm vòng (sổ 2026: "Ngày cảnh báo n", "Trạng thái n") — bỏ qua, không
+// coi là hết nhóm (trước đây gặp cột lạ là đóng nhóm ⇒ mất NHD, thời lượng của mọi vòng)
+const COMPUTED_IN_GROUP = /^(ngay canh bao|trang thai)$/;
 const DATE_FIELDS = new Set(['start_date', 'end_date', 'mentor_dob', 'mentor_license_date']);
 
-/** Dò nhóm cột vòng trên dòng tiêu đề: [{ key: 1..n | 'main', cols: { field: colNo } }] */
+/**
+ * Dò nhóm cột vòng trên dòng tiêu đề: [{ key: 1..n | 'main', cols: { field: colNo } }].
+ * Sau nhóm NHD chính, hoặc gặp lại số vòng đã có, thì không nhận nhóm mới: sổ 2026 có thêm
+ * khối cột dựng Giấy giới thiệu ("Khoa thực hành 11/22", "Từ ngày 11"…) ở cuối, không phải vòng.
+ */
 const findRotationGroups = (headerRow) => {
 	const groups = [];
 	let current = null;
+	let closed = false;
 	headerRow.eachCell({ includeEmpty: false }, (cell, col) => {
+		if (closed && !current) return;
 		const h = norm(cellText(cell));
 		const start = h.match(/^khoa thuc hanh (\d+)$/);
 		if (start) {
-			current = { key: Number(start[1]), cols: { department: col } };
+			const key = Number(start[1]);
+			if (closed || groups.some((g) => g.key === key)) {
+				closed = true;
+				current = null;
+				return;
+			}
+			current = { key, cols: { department: col } };
 			groups.push(current);
 			return;
 		}
 		if (h.startsWith('nguoi huong dan chinh')) {
 			current = { key: 'main', cols: { mentor_name: col } };
 			groups.push(current);
+			closed = true;
 			return;
 		}
 		if (!current) return;
 		const base = h.replace(/\s+(\d+|chinh)$/, '');
+		if (COMPUTED_IN_GROUP.test(base)) return;
 		const hit = ROTATION_COLUMNS.find(([, test]) => test(base));
 		if (hit && current.cols[hit[0]] == null) current.cols[hit[0]] = col;
 		else if (!hit && !/^(th\d+|ghi chu|da hoan thanh|nghi hoc)$/.test(h)) current = null; // hết nhóm
@@ -131,6 +150,27 @@ const inferProgramCode = ({
 
 const isYes = (v) => !!norm(v) && !['khong', '0', 'k', 'no'].includes(norm(v));
 
+/**
+ * Tiến độ từ cột "đã hoàn thành" (+ "nghỉ học" nếu có). Sổ cũ đánh "x"; sổ 2026 ghi chữ tự do:
+ *  - "Xong", "Thực hành xong rồi nhưng chưa ký GXN" ⇒ hoàn thành;
+ *  - "Nghỉ", "Nghỉ học 25/3", "HĐ BV đã nghỉ việc…", "K làm GXN", "K cấp GXN…", "Không xác nhận…"
+ *    ⇒ nghỉ (không cấp giấy xác nhận), lý do = nguyên văn ô;
+ *  - còn lại ("Chuyển cổng ngày …", "Bảo lưu đang học tiếp", "Đang đợi làm hồ sơ") ⇒ không đánh
+ *    dấu (hồ sơ mới: đang học; hồ sơ cũ: giữ trạng thái).
+ * @returns {{ completed: boolean, dropped: boolean, reason: string | null }}
+ */
+const parseProgress = (completedText, droppedText) => {
+	const c = norm(completedText);
+	if (isYes(droppedText))
+		return { completed: false, dropped: true, reason: c && !isYes(c) ? completedText : null };
+	if (!c) return { completed: false, dropped: false, reason: null };
+	if (/\bnghi\b/.test(c) || /^(k|khong)\b.*\b(gxn|xac nhan|giay)\b/.test(c))
+		return { completed: false, dropped: true, reason: completedText };
+	if (['x', 'co', '1', 'yes', 'ok', 'roi'].includes(c) || /\b(xong|hoan thanh)\b/.test(c))
+		return { completed: true, dropped: false, reason: null };
+	return { completed: false, dropped: false, reason: null };
+};
+
 const parseBook = async (buffer) => {
 	const workbook = await loadWorkbook(buffer);
 	const header = findHeader(workbook, RECORD_MATCHERS, (c) => !!(c.practice_code && c.full_name));
@@ -175,8 +215,11 @@ const parseBook = async (buffer) => {
 			end_date: cols.end_date ? parseDateCell(row.getCell(cols.end_date)) : null,
 			practice_location: text(row, cols.practice_location) || null,
 			sending_unit: text(row, cols.sending_unit) || null,
-			completed: isYes(text(row, cols.completed)),
-			dropped: isYes(text(row, cols.dropped)),
+			...(({ completed, dropped, reason }) => ({
+				completed,
+				dropped,
+				progress_reason: reason,
+			}))(parseProgress(text(row, cols.completed), text(row, cols.dropped))),
 			rotations,
 			main_mentor: main ? readGroup(main) : null,
 		});
@@ -245,6 +288,8 @@ const buildPreview = (records, traineePreview, lookups) => {
 	const warn = collector();
 	const traineeByRow = new Map(traineePreview.map((t) => [t.row, t]));
 	const seenCodes = new Set();
+	/** @type {Map<string, { row: number, code: string }>} */
+	const seenPersonProgram = new Map();
 	const items = records.map((rec) => {
 		const t = traineeByRow.get(rec.row);
 		const code = inferProgramCode(rec);
@@ -269,6 +314,20 @@ const buildPreview = (records, traineePreview, lookups) => {
 		if (rec.practice_code && seenCodes.has(rec.practice_code))
 			warn.add('Mã thực hành lặp lại trong file — bỏ qua dòng sau', rec.row);
 		if (rec.practice_code) seenCodes.add(rec.practice_code);
+		// 1 khóa chỉ có 1 hồ sơ / học viên / chương trình: 2 dòng cùng CCCD + chương trình (thực
+		// hành lại, nhập trùng với mã khác) ⇒ dòng sau ghi đè mã, ngày, tiến độ của hồ sơ dòng trước
+		// và vòng của 2 dòng gộp chung — báo để kiểm tra tay
+		const personKey = t?.national_id || t?.trainee_id;
+		if (personKey && program) {
+			const key = `${personKey}|${program.id}`;
+			const first = seenPersonProgram.get(key);
+			if (first)
+				warn.add(
+					`Cùng học viên, cùng chương trình với dòng ${first.row} (${first.code || 'chưa có mã'}) — dòng sau ghi đè hồ sơ của dòng trước, kiểm tra lại`,
+					rec.row,
+				);
+			else seenPersonProgram.set(key, { row: rec.row, code: rec.practice_code });
+		}
 
 		const mentorOf = (g) => {
 			if (!g?.mentor_name) return null;
@@ -520,4 +579,4 @@ const importBook = async (courseId, { buffer, dry_run, approve = false }, actorI
 	};
 };
 
-module.exports = { importBook, parseBook, buildPreview, inferProgramCode };
+module.exports = { importBook, parseBook, buildPreview, inferProgramCode, parseProgress };

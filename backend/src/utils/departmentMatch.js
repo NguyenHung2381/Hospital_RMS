@@ -31,6 +31,8 @@ const ALIASES = {
 	'phau thuat tim mach long nguc': 'phau thuat tm long nguc',
 	vs: 'vi sinh',
 	gmhs: 'gay me hoi suc',
+	// Sổ thực hành 2026
+	'ngoai bong': 'bong',
 };
 
 const wordsIn = (hay, needle) => ` ${hay} `.includes(` ${needle} `);
@@ -42,7 +44,8 @@ const createDepartmentMatcher = (departments) => {
 	for (const d of list) if (!byKey.has(d.key)) byKey.set(d.key, d);
 
 	return (raw) => {
-		let key = normDept(raw);
+		// "Nội tim mạch 01" = "Nội Tim Mạch 1"
+		let key = normDept(raw).replace(/\b0+(\d)/g, '$1');
 		if (!key) return null;
 		key = ALIASES[key] ?? key;
 		const exact = byKey.get(key);

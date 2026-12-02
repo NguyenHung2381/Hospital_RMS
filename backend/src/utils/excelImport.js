@@ -18,10 +18,18 @@ const MAX_CELL_CHARS = 32767;
 const MAX_EXTRACTED_CHARS = 5 * 1024 * 1024;
 
 // Text hiển thị của ô (cell.text xử lý sẵn richText/formula); gộp khoảng trắng.
+// Ô lỗi (#N/A, #VALUE!… — gõ thẳng hoặc là kết quả công thức VLOOKUP hỏng) coi như ô trống:
+// cell.text của ô công thức lỗi ra "[object Object]".
+const isErrorValue = (v) =>
+	!!v &&
+	typeof v === 'object' &&
+	('error' in v || (!!v.result && typeof v.result === 'object' && 'error' in v.result));
+
 const cellText = (cell) => {
 	if (!cell) return '';
 	let raw;
 	try {
+		if (isErrorValue(cell.value)) return '';
 		raw = String(cell.text ?? '');
 	} catch {
 		return '';
@@ -77,6 +85,7 @@ const parseDateText = (s) => {
 const parseDateCell = (cell) => {
 	if (!cell) return null;
 	let v = cell.value;
+	if (isErrorValue(v)) return null;
 	// Ô công thức: lấy kết quả đã tính
 	if (v && typeof v === 'object' && !(v instanceof Date) && 'result' in v) v = v.result;
 	if (v instanceof Date && !Number.isNaN(v.getTime())) return ymdUtc(v);
