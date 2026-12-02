@@ -1,4 +1,4 @@
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
@@ -10,6 +10,8 @@ import {
 } from '../api/lecturerApi';
 import { EMPTY_FORM, type Lecturer, type LecturerFormData, type ModalType } from '../types/lecturer.type';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
+
+const LOAD_ERROR = 'Không thể tải danh sách giảng viên';
 
 export function useLecturers() {
 	// Chỉ chứa các dòng của TRANG hiện tại — server lo tìm kiếm & phân trang
@@ -48,12 +50,13 @@ export function useLecturers() {
 				});
 				if (controller.signal.aborted) return;
 				setLecturers(res.data);
+				clearErrorToast(LOAD_ERROR);
 				setTotal(res.pagination.total);
 				// Trang hiện tại vượt quá số trang thực tế (vd. vừa xóa/đổi tìm kiếm) — về trang 1
 				const lastPage = pageSize === 0 ? 1 : Math.max(1, Math.ceil(res.pagination.total / pageSize));
 				if (page > lastPage) setPage(1);
 			} catch {
-				if (!controller.signal.aborted) showToast('error', 'Không thể tải danh sách giảng viên');
+				if (!controller.signal.aborted) showToast('error', LOAD_ERROR);
 			} finally {
 				if (!controller.signal.aborted) setIsLoadingData(false);
 			}

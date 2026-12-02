@@ -1,10 +1,12 @@
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
 import { cloneRole, createRole, deleteRole, getRoles, updateRole } from '../api/roleApi';
 import type { ModalType, Role, RoleFormData, RoleStats } from '../types/role.type';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
+
+const LOAD_ERROR = 'Không thể tải danh sách vai trò';
 
 const EMPTY_STATS: RoleStats = { total: 0, withUsers: 0, totalUsers: 0 };
 
@@ -49,12 +51,13 @@ export function useRoles() {
 				const res = await getRoles({ page, limit: pageSize, search: debouncedSearch || undefined });
 				if (controller.signal.aborted) return;
 				setRoles(res.data);
+				clearErrorToast(LOAD_ERROR);
 				setTotal(res.pagination.total);
 				setStats(res.stats);
 				const lastPage = pageSize === 0 ? 1 : Math.max(1, Math.ceil(res.pagination.total / pageSize));
 				if (page > lastPage) setPage(1);
 			} catch {
-				if (!controller.signal.aborted) showToast('error', 'Không thể tải danh sách vai trò');
+				if (!controller.signal.aborted) showToast('error', LOAD_ERROR);
 			} finally {
 				if (!controller.signal.aborted) setIsLoadingData(false);
 			}

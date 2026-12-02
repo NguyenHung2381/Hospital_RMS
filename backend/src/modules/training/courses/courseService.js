@@ -17,6 +17,8 @@ const { todayVN } = require('../../../utils/vnDate');
 const { httpError } = require('../../../utils/httpError');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
 const programClassService = require('./programClassService');
+const classZaloGroupService = require('./classZaloGroupService');
+const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const logger = require('../../../config/logger');
 
 // Mỗi khóa học tự có cửa sổ đăng ký riêng (enrollment_start/end_date) và tự
@@ -332,6 +334,7 @@ const HAS_CME_SQL = `EXISTS (SELECT 1 FROM cme_records WHERE source_type IS NOT 
 const HAS_TUITION_SQL = `EXISTS (SELECT 1 FROM tuition_payments p JOIN course_enrollments e ON e.id = p.enrollment_id
                          WHERE e.course_id = @id AND p.status = 'confirmed')`;
 const remove = async (id, actorId) => {
+	let qrUrls = [];
 	await withActorTransaction(actorId, async (tx) => {
 		const run = (text) =>
 			tx
@@ -339,6 +342,14 @@ const remove = async (id, actorId) => {
 				.input('id', sql.VarChar(20), id)
 				.input('actor_id', sql.VarChar(20), actorId)
 				.query(text);
+		// Ảnh QR nhóm Zalo của các lớp (course_programs xóa theo CASCADE) — khóa không xóa được
+		// thì rollback cả việc đánh dấu này
+		const classIds = (
+			await run(
+				'SELECT id FROM course_programs WHERE course_id = @id AND zalo_qr_file_id IS NOT NULL',
+			)
+		).recordset.map((r) => r.id);
+		qrUrls = await classZaloGroupService.releaseClassQrFiles(tx, classIds, actorId);
 		const del = await run(
 			`DELETE FROM courses WHERE id = @id AND NOT ${HAS_CERT_SQL} AND NOT ${HAS_CME_SQL} AND NOT ${HAS_TUITION_SQL}`,
 		);
@@ -364,6 +375,7 @@ const remove = async (id, actorId) => {
 				'Khóa học đã có khoản học phí được xác nhận (đã cấp biên lai), không thể xóa. Hãy đóng khóa thay vì xóa.',
 			);
 	});
+	qrUrls.forEach(removeUploadedFile);
 	broadcast('update', { entity: 'course' });
 };
 
@@ -373,10 +385,12 @@ const listProgramLinks = async (courseId) => {
 	const r = await pool.request().input('course_id', sql.VarChar(20), courseId).query(`
     SELECT cp.id, cp.course_id, cp.program_id, tp.name AS program_name, tp.code AS program_code,
            tp.training_type_id, tp.duration AS program_duration,
-           ${programClassService.CLASS_COLUMNS}
+           ${programClassService.CLASS_COLUMNS},
+           cp.zalo_group_url, zq.file_url AS zalo_qr_file_url, zq.file_name AS zalo_qr_file_name
     FROM course_programs cp
     JOIN training_programs tp ON tp.id = cp.program_id
     JOIN courses c ON c.id = cp.course_id
+    LEFT JOIN training_files zq ON zq.id = cp.zalo_qr_file_id AND zq.is_deleted = 'false'
     WHERE cp.course_id = @course_id
     ORDER BY cp.class_no, cp.created_at
   `);
@@ -399,6 +413,11 @@ const listProgramLinks = async (courseId) => {
 			class_start: k.class_start,
 			class_end: k.class_end,
 			class_approved: k.class_approved,
+			// Nhóm lớp Zalo của lớp (classZaloGroupService); ảnh trả dạng { file_url } để được ký link
+			zalo_group_url: k.zalo_group_url ?? null,
+			zalo_qr: k.zalo_qr_file_url
+				? { file_url: k.zalo_qr_file_url, file_name: k.zalo_qr_file_name }
+				: null,
 		})),
 		class_full: l.class_max != null && l.classes.every((k) => k.class_approved >= l.class_max),
 	}));
@@ -416,6 +435,9 @@ const setPrograms = async (tx, courseId, programIds, actorId) => {
 			.query('SELECT id, program_id FROM course_programs WHERE course_id = @course_id')
 	).recordset;
 	const dropIds = current.filter((l) => !wanted.has(l.program_id)).map((l) => l.id);
+	// Ảnh QR nhóm Zalo của lớp bị gỡ: đánh dấu xóa cùng transaction (file trên đĩa còn lại tới
+	// lần dọn sync-upload-paths — transaction là của người gọi, chưa commit ở đây)
+	if (dropIds.length) await classZaloGroupService.releaseClassQrFiles(tx, dropIds, actorId);
 	if (dropIds.length)
 		await tx
 			.request()

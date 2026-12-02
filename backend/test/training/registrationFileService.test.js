@@ -125,12 +125,15 @@ test('assertSubmission: thiếu ⇒ 400 liệt kê nhãn đúng thứ tự khai 
 	assert.throws(() => svc.assertSubmission('external', {}), {
 		statusCode: 400,
 		message:
-			'Vui lòng đính kèm đủ hồ sơ bắt buộc: Căn cước công dân, Bằng tốt nghiệp, Chứng chỉ hành nghề, Quyết định cử đi học.',
+			'Vui lòng đính kèm đủ hồ sơ bắt buộc: Căn cước công dân, Bằng tốt nghiệp, Chứng chỉ hành nghề.',
 	});
 	const { degree: _d, decision: _x, ...two } = EXT;
 	assert.throws(() => svc.assertSubmission('external', two), {
-		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Bằng tốt nghiệp, Quyết định cử đi học.',
+		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Bằng tốt nghiệp.',
 	});
+	// Quyết định cử đi học không bắt buộc
+	const { decision: _q, ...noDecision } = EXT;
+	assert.doesNotThrow(() => svc.assertSubmission('external', noDecision));
 });
 
 test('assertSubmission: file không phải PDF / JPG / PNG ⇒ 400', () => {
@@ -167,7 +170,7 @@ test('summarize: luôn đủ dòng theo đối tượng + loại đã thôi yêu
 			['national_id', true, false, null, null, null],
 			['degree', true, false, null, null, null],
 			['license', true, false, null, null, null],
-			['decision', true, false, null, null, null],
+			['decision', false, false, null, null, null],
 		],
 	);
 	const rows = [row('application_signed'), row('dossier')];
@@ -214,7 +217,7 @@ test('rejected tính là thiếu (presentKinds / describe) nhưng dòng vẫn hi
 	];
 	assert.deepEqual(svc.presentKinds(listed), ['degree', 'license']);
 	const d = await svc.describe({ enrollment_id: 'E1', source: 'external' });
-	assert.deepEqual(d.files_missing, ['national_id', 'decision']);
+	assert.deepEqual(d.files_missing, ['national_id']);
 	assert.deepEqual(
 		d.files.map((x) => [x.kind, x.review_status]),
 		[

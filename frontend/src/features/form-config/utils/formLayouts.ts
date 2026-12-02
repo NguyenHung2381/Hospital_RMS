@@ -164,7 +164,7 @@ export const FORM_LAYOUTS: Record<string, Record<string, FormLayout>> = {
 						['degree_number', 'degree_registry_number'],
 					],
 				},
-				{ title: 'Công tác', rows: [['workplace'], ['work_specialty', 'work_seniority']] },
+				{ title: 'Công tác', rows: [['workplace']] },
 				{ title: 'Thông tin bổ sung', rows: [[CUSTOM_SLOT]] },
 				{
 					title: 'Thông tin xuất hóa đơn',

@@ -1,10 +1,12 @@
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
 import { deleteLesson, getAllLessons, getTrainingPrograms } from '../api/trainingProgramApi';
 import type { Lesson, TrainingProgram } from '../types/trainingProgram.type';
+
+const LOAD_ERROR = 'Không thể tải danh sách bài học';
 
 export function useLessons() {
 	const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -24,8 +26,11 @@ export function useLessons() {
 
 	const load = useCallback(() => {
 		return getAllLessons()
-			.then(setLessons)
-			.catch(() => showToast('error', 'Không thể tải danh sách bài học'))
+			.then((data) => {
+				setLessons(data);
+				clearErrorToast(LOAD_ERROR);
+			})
+			.catch(() => showToast('error', LOAD_ERROR))
 			.finally(() => setIsLoadingData(false));
 	}, []);
 

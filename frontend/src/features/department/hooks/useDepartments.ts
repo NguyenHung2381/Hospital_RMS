@@ -1,4 +1,4 @@
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
@@ -15,6 +15,8 @@ import {
 	type ModalType,
 } from '../types/department.type';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
+
+const LOAD_ERROR = 'Không thể tải danh sách khoa/phòng';
 
 export function useDepartments() {
 	// Chỉ chứa các dòng của TRANG hiện tại — server lo tìm kiếm & phân trang
@@ -48,11 +50,12 @@ export function useDepartments() {
 				const res = await getDepartments({ page, limit: pageSize, search: debouncedSearch || undefined });
 				if (controller.signal.aborted) return;
 				setDepts(res.data);
+				clearErrorToast(LOAD_ERROR);
 				setTotal(res.pagination.total);
 				const lastPage = pageSize === 0 ? 1 : Math.max(1, Math.ceil(res.pagination.total / pageSize));
 				if (page > lastPage) setPage(1);
 			} catch {
-				if (!controller.signal.aborted) showToast('error', 'Không thể tải danh sách khoa/phòng');
+				if (!controller.signal.aborted) showToast('error', LOAD_ERROR);
 			} finally {
 				if (!controller.signal.aborted) setIsLoadingData(false);
 			}

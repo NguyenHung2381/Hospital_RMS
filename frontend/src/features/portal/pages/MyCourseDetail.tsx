@@ -23,6 +23,7 @@ import { TraineeAttendanceTab } from '../../trainee/components/TraineeAttendance
 import { CurriculumPanel } from '../components/CurriculumPanel';
 import { MyPracticePanel } from '../components/MyPracticePanel';
 import { MyTraineeDocumentsCard } from '../components/MyTraineeDocumentsCard';
+import { MyZaloGroupsCard } from '../components/MyZaloGroupsCard';
 import styles from './SelfService.module.css';
 
 const ATTEMPT_LABEL: Record<string, { label: string; tone: 'amber' | 'blue' | 'green' }> = {
@@ -80,7 +81,10 @@ export default function MyCourseDetail() {
 			.catch((err) => setError(err instanceof Error ? err.message : 'Không thể tải khóa học'));
 	}, [id]);
 	useEffect(load, [load]);
-	useRealtimeUpdate(['course', 'course_enrollment', 'course_document', 'program_lesson', 'program_document'], load);
+	useRealtimeUpdate(
+		['course', 'course_enrollment', 'course_document', 'program_lesson', 'program_document', 'training_program'],
+		load,
+	);
 	const passed = data?.rotations.filter((r) => r.result === 'pass').length ?? 0;
 	const currentRound = data?.rotations.find((r) => r.phase === 'current');
 
@@ -308,6 +312,8 @@ export default function MyCourseDetail() {
 							</div>
 						</Card.Body>
 					</Card>
+
+					{approved && <MyZaloGroupsCard groups={data.zalo_groups ?? []} />}
 
 					{!approved ? (
 						<EmptyState

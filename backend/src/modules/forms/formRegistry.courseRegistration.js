@@ -113,18 +113,8 @@ const COURSE_REGISTRATION_FORM = {
 			base: { maxLength: 50 },
 		},
 		{ key: 'workplace', label: 'Đơn vị công tác', type: 'text', base: { maxLength: 200 } },
-		{
-			key: 'work_specialty',
-			label: 'Chuyên ngành đang công tác',
-			type: 'text',
-			base: { maxLength: 200 },
-		},
-		{
-			key: 'work_seniority',
-			label: 'Thâm niên công tác',
-			type: 'text',
-			base: { maxLength: 100 },
-		},
+		// Chuyên ngành / thâm niên công tác đã bỏ khỏi form; validator + snapshot vẫn nhận để
+		// bản khai cũ có hai trường này còn in ra Đơn đăng ký
 		{ key: 'trainee_type_id', label: 'Đối tượng học viên', type: 'select', dynamic: true },
 		// Nội viện: mã NV + họ tên để khớp hồ sơ nhân sự; khoa / trình độ server lấy từ hồ sơ đó
 		{

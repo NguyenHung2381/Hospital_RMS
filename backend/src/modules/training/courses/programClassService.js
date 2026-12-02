@@ -19,6 +19,8 @@ const systemSettingService = require('../../settings/systemSettingService');
 const { suggestClassDates } = require('../../../utils/classDates');
 const { genCourseProgramId } = require('../../../utils/idGenerator');
 const { constraintName } = require('../../../utils/dbErrors');
+const { removeUploadedFile } = require('../../../utils/uploadPaths');
+const classZaloGroupService = require('./classZaloGroupService');
 
 // Khóa ĐTLT / CTCV: mỗi chương trình của khóa là 1 LỚP (dòng course_programs) —
 // xem migration 2026-11-26_course_classes.
@@ -645,6 +647,7 @@ const removeClass = async (courseId, classId, actorId) => {
 			`Lớp có ${sessions} buổi học riêng trong lịch — xóa các buổi đó ở tab Lịch học trước.`,
 		);
 	let back = 0;
+	let qrUrls = [];
 	await withTransaction(async (tx) => {
 		await lockWaitlist(tx);
 		const q = () =>
@@ -657,10 +660,13 @@ const removeClass = async (courseId, classId, actorId) => {
       WHERE class_id = @class_id AND status = 'approved'`);
 		back = r.rowsAffected[0] ?? 0;
 		await q().query('UPDATE course_enrollments SET class_id = NULL WHERE class_id = @class_id');
+		// Ảnh QR nhóm Zalo của lớp đi theo lớp
+		qrUrls = await classZaloGroupService.releaseClassQrFiles(tx, [classId], actorId);
 		await q().query('DELETE FROM course_programs WHERE id = @class_id');
 		// Ngày khóa lấy theo các lớp ⇒ bỏ lớp thì tính lại (không giữ ngày của lớp vừa xóa)
 		await syncCourseDates(new sql.Request(tx).input('course_id', sql.VarChar(20), courseId));
 	});
+	qrUrls.forEach(removeUploadedFile);
 	broadcast('update', { entity: 'course' });
 	broadcast('update', { entity: 'course_enrollment' });
 	const moved = back ? await fillFromWaitlist(courseId, actorId, { programId: k.program_id }) : [];

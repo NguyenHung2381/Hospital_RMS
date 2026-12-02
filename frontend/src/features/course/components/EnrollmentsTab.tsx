@@ -10,6 +10,7 @@ import {
   FileTextSvg,
   FingerprintSvg,
   LayersSvg,
+  LinkSvg,
   PlusSvg,
   UploadSvg,
   TrashSvg,
@@ -63,6 +64,7 @@ import {
 import { canAddClass, classesOf, classLabel, classOfEnrollment } from "../utils/programClass";
 import { REGISTRATION_FILE_LABELS } from "../api/registrationApi";
 import { ClassDatesModal } from "./ClassDatesModal";
+import { ClassZaloGroupModal } from "./ClassZaloGroupModal";
 import { MoveClassModal } from "./MoveClassModal";
 import { WaitlistCandidatesPanel } from "./WaitlistCandidatesPanel";
 import { ProgramFilter } from "./ProgramFilter";
@@ -442,7 +444,7 @@ export function EnrollmentsTab({
   const showStatusCol = view === "waitlisted" || view === "all";
   // Đang lọc 1 chương trình (hoặc khóa chỉ 1 chương trình) thì bỏ cột Chương trình — tiến độ dời xuống dưới tên.
   const showProgramCol = chips.length > 1 && programFilter === null;
-  const colCount = 6 + (showProgramCol ? 1 : 0) + (showStatusCol ? 1 : 0);
+  const colCount = 8 + (showProgramCol ? 1 : 0) + (showStatusCol ? 1 : 0);
   const classRule = programLinks.some((l) => l.class_rule);
   // Lớp đang xem: đang lọc 1 chương trình, hoặc khóa chỉ có 1 chương trình.
   const focusLink =
@@ -461,12 +463,38 @@ export function EnrollmentsTab({
     mode: "open" | "dates";
     cls: ProgramClass;
   } | null>(null);
+  // Hộp thoại nhóm Zalo của 1 lớp đang xem
+  const [zaloClass, setZaloClass] = useState<ProgramClass | null>(null);
   /** Lớp của học viên — chỉ ghi khi chương trình có nhiều lớp ("Lớp 2"). */
   const classTagOf = (en: Enrollment) => {
     if (en.status !== "approved" || !en.program_id) return null;
     const l = programLinks.find((x) => x.program_id === en.program_id);
     if (!l?.class_rule || classesOf(l).length < 2) return null;
     return classOfEnrollment(l, en.class_id);
+  };
+  /** Thời gian học của 1 học viên: ngày riêng của hồ sơ (GPHN) → ngày học của lớp → ngày khóa.
+   *  Chương trình xét lớp mà lớp chưa đặt ngày / chưa biết lớp nào ⇒ chưa có (không mượn ngày khóa). */
+  const studyPeriodOf = (
+    en: Enrollment,
+  ): { start: string | null; end: string | null; source: string | null } => {
+    if (en.start_date || en.end_date)
+      return { start: en.start_date, end: en.end_date, source: "Lịch riêng của hồ sơ" };
+    const none = { start: null, end: null, source: null };
+    if (course?.is_rolling) return none;
+    const l = en.program_id ? programLinks.find((x) => x.program_id === en.program_id) : undefined;
+    if (l) {
+      // Nhiều lớp mà chưa duyệt thì chưa vào lớp nào
+      const known = en.status === "approved" || classesOf(l).length < 2;
+      const k = known ? classOfEnrollment(l, en.class_id) : null;
+      if (k && (k.class_start || k.class_end))
+        return {
+          start: k.class_start,
+          end: k.class_end,
+          source: classesOf(l).length > 1 ? `Ngày học của lớp ${k.class_no}` : "Ngày học của lớp",
+        };
+      if (l.class_rule) return none;
+    }
+    return { start: course?.start_date ?? null, end: course?.end_date ?? null, source: "Ngày của khóa" };
   };
   /** Chương trình của học viên khi đổi lớp được: đã duyệt, chương trình có từ 2 lớp. */
   const moveLinkOf = (en: Enrollment) => {
@@ -805,8 +833,9 @@ export function EnrollmentsTab({
         : !st.open && !st.ready
           ? "Chưa đủ sĩ số tối thiểu nên chưa xếp lịch học được."
           : null;
-    const hasActions =
-      canOpenClass && (st.ready || st.open || (!st.open && k.class_no > 1));
+    // Nhóm Zalo đặt được ở mọi trạng thái lớp ⇒ cán bộ sửa được khóa là luôn có thao tác
+    const hasActions = canOpenClass;
+    const hasZalo = !!(k.zalo_group_url || k.zalo_qr);
     return (
       <div key={k.id} className={styles.classBar}>
         <div className={styles.classBarMain}>
@@ -825,6 +854,12 @@ export function EnrollmentsTab({
                 <CalendarSvg aria-hidden />
                 {/* formatDateRange có thể trả "Từ …"/"Đến …" — hạ chữ đầu khi ghép sau "Học" */}
                 {dates ? `Học ${dates.replace(/^(Từ|Đến) /, (m) => m.toLowerCase())}` : "Chưa đặt ngày học"}
+              </span>
+            )}
+            {hasZalo && (
+              <span className={styles.classFact}>
+                <LinkSvg aria-hidden />
+                Có nhóm Zalo
               </span>
             )}
           </div>
@@ -862,6 +897,14 @@ export function EnrollmentsTab({
                 {cancellingClass ? "Đang hủy…" : "Hủy mở lớp"}
               </button>
             )}
+            <button
+              type="button"
+              className={styles.classActBtn}
+              onClick={() => setZaloClass(k)}
+            >
+              {hasZalo ? <EditSvg aria-hidden /> : <PlusSvg aria-hidden />}
+              {hasZalo ? "Sửa nhóm Zalo" : "Thêm nhóm Zalo"}
+            </button>
             {!st.open && k.class_no > 1 && (
               <button
                 type="button"
@@ -1058,6 +1101,20 @@ export function EnrollmentsTab({
             </div>
           )}
         </td>
+        {(() => {
+          const p = studyPeriodOf(en);
+          const title = p.source ?? (course?.is_rolling ? "Chưa xếp lịch" : "Lớp chưa đặt ngày học");
+          return (
+            <>
+              <td className={tbl.td} style={{ whiteSpace: "nowrap" }} title={title}>
+                {formatDateOr(p.start)}
+              </td>
+              <td className={tbl.td} style={{ whiteSpace: "nowrap" }} title={title}>
+                {formatDateOr(p.end)}
+              </td>
+            </>
+          );
+        })()}
         {showStatusCol && (
           <td className={tbl.td}>
             <span
@@ -1534,6 +1591,8 @@ export function EnrollmentsTab({
                 {showProgramCol && <th className={tbl.th}>Chương trình</th>}
                 <th className={tbl.th}>Liên hệ</th>
                 <th className={tbl.th}>Ngày đăng ký</th>
+                <th className={tbl.th}>Bắt đầu học</th>
+                <th className={tbl.th}>Kết thúc học</th>
                 {showStatusCol && <th className={tbl.th}>Trạng thái</th>}
                 <th className={`${tbl.th} ${tbl.thRight}`}>Thao tác</th>
               </tr>
@@ -1605,6 +1664,15 @@ export function EnrollmentsTab({
           cls={classModal.cls}
           mode={classModal.mode}
           onClose={() => setClassModal(null)}
+          onSaved={onSaved}
+        />
+      )}
+      {zaloClass && course && focusLink && (
+        <ClassZaloGroupModal
+          courseId={course.id}
+          link={focusLink}
+          cls={zaloClass}
+          onClose={() => setZaloClass(null)}
           onSaved={onSaved}
         />
       )}

@@ -101,6 +101,7 @@ export function FileSlot({
 				</span>
 				{required && <span className={s.srOnly}>(bắt buộc)</span>}
 				{!required && later && <span className={s.optionalTag}>Có thể nộp sau</span>}
+				{!required && !later && <span className={s.optionalTag}>Không bắt buộc</span>}
 			</div>
 			{hint && (
 				<p

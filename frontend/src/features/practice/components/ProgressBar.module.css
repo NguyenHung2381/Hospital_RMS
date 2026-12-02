@@ -1,0 +1,224 @@
+/* Thanh tiến độ vòng khoa — màu theo trạng thái vòng (practiceTimeline.rotationPhase). */
+.wrap {
+	min-width: 0;
+}
+.bar {
+	position: relative;
+	height: 22px;
+	border-radius: var(--radius-sm);
+	background: var(--color-gray-50);
+}
+.lg .bar {
+	height: 34px;
+}
+.seg {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	display: flex;
+	align-items: center;
+	min-width: 3px;
+	padding: 0 6px;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	font: inherit;
+	font-size: var(--font-size-xs);
+	line-height: 1;
+	white-space: nowrap;
+	overflow: hidden;
+	text-align: left;
+}
+.seg > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.lg .seg {
+	font-size: var(--font-size-sm);
+	padding: 0 8px;
+}
+button.seg {
+	cursor: pointer;
+}
+button.seg:hover {
+	filter: brightness(0.96);
+}
+button.seg:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: 1px;
+	z-index: 2;
+}
+
+/* 3 nhóm theo MÀU dễ nhớ + HÌNH (không chỉ dựa vào màu):
+ *   ĐÃ HỌC   — xanh lá: ✓ đạt (nền xanh đậm hơn, viền liền) / ? chờ đánh giá (nền xanh nhạt,
+ *              viền gạch) / ✗ không đạt (đỏ);
+ *   ĐANG HỌC — xanh dương đậm, chữ trắng, cao hơn thanh (sắp chuyển khoa: thêm viền cam);
+ *   CHƯA HỌC — xám, viền chấm.
+ * Cam chỉ dùng báo "sắp chuyển khoa", không dùng cho vòng đã học. */
+.passed {
+	background: var(--tone-green-border);
+	color: var(--tone-green-fg);
+	border-color: var(--color-primary);
+}
+.awaiting {
+	background: var(--tone-green-bg);
+	color: var(--tone-green-fg);
+	border: 1px dashed var(--color-primary);
+}
+.failed {
+	background: var(--tone-red-bg);
+	color: var(--tone-red-fg);
+	border-color: var(--tone-red-fg);
+}
+.active,
+.ending {
+	background: var(--tone-blue-solid);
+	color: var(--color-white);
+	border-color: var(--tone-blue-solid);
+	font-weight: var(--font-weight-semibold);
+}
+.seg.active,
+.seg.ending {
+	top: -4px;
+	bottom: -4px;
+	z-index: 1;
+}
+.ending {
+	box-shadow: inset 0 0 0 2px var(--color-warning);
+}
+.upcoming {
+	background: var(--color-gray-100);
+	color: var(--color-gray-500);
+	border: 1px dotted var(--color-gray-400);
+}
+.unscheduled {
+	background: var(--color-white);
+	color: var(--color-gray-500);
+	border: 1px dashed var(--color-gray-300);
+	font-style: italic;
+}
+.mark {
+	flex: none;
+	margin-right: 3px;
+	font-weight: var(--font-weight-semibold);
+}
+
+.today {
+	position: absolute;
+	top: -4px;
+	bottom: -4px;
+	width: 2px;
+	margin-left: -1px;
+	background: var(--tone-red-fg);
+	border-radius: 1px;
+	z-index: 2;
+	pointer-events: none;
+}
+
+.empty {
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-500);
+}
+
+/* Danh sách dọc — chỉ trên điện thoại */
+.list {
+	display: none;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--font-size-sm);
+}
+.list li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	padding: 3px 0;
+}
+.listBtn {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+.listMeta {
+	color: var(--color-gray-500);
+	font-size: var(--font-size-xs);
+}
+.dot {
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	/* Chỉ độ dày + kiểu viền — màu viền lấy từ lớp trạng thái (đặt trước) */
+	border-width: 1px;
+	border-style: solid;
+	border-radius: 3px;
+	flex: none;
+}
+
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+.legend > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.legendGroup {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+}
+.legendTitle {
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-700);
+}
+/* Mẫu nhỏ giống hệt 1 đoạn trên thanh */
+.swatch {
+	display: inline-flex;
+	align-items: center;
+	height: 16px;
+	padding: 0 6px;
+	border-width: 1px;
+	border-style: solid;
+	border-radius: 4px;
+	font-size: 11px;
+	line-height: 1;
+}
+/* .dot / .swatch đặt sau lớp trạng thái nên phải tự đặt lại kiểu viền của "chưa học" */
+.dot.upcoming,
+.swatch.upcoming {
+	border-style: dotted;
+}
+.dot.awaiting,
+.swatch.awaiting {
+	border-style: dashed;
+}
+.dot.unscheduled,
+.swatch.unscheduled {
+	border-style: dashed;
+}
+.todayKey {
+	display: inline-block;
+	width: 2px;
+	height: 12px;
+	background: var(--tone-red-fg);
+}
+
+@media (max-width: 640px) {
+	.bar {
+		display: none;
+	}
+	.list {
+		display: block;
+	}
+}

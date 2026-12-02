@@ -1,29 +1,46 @@
 import { useId, useEffect, useMemo, useState } from 'react';
 import { UserPlusSvg } from '@/assets/icons';
-import { Modal, ModalActions, SearchableSelect } from '@/shared/components';
+import { DatePicker, Modal, ModalActions, SearchableSelect, Toggle } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { showToast } from '@/shared/utils/feedback';
-import { getProgramLinks } from '../api/courseApi';
+import { formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
+import type { PracticeProgram } from '@/features/practice/types/practice.type';
+import { planPreview } from '@/features/practice/utils/programText';
+import { autoArrangeRotations, getProgramLinks } from '../api/courseApi';
 import { fetchEnrollCandidates, registerCandidate, type SimpleItem } from '../hooks/useCourseDetail';
 import type { Course, CourseProgramLink } from '../types/course.type';
 import styles from '../pages/Courses.module.css';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
 
+// Vòng nhiều khoa được chọn (Nội khoa: 12 khoa) ⇒ chỉ ghi số khoa, rê chuột xem đủ
+const deptSummary = (names: string) => {
+	const list = names.split(', ').filter(Boolean);
+	return list.length <= 3 ? list.join(', ') : `chọn 1 trong ${list.length} khoa`;
+};
+
 const programLabel = (p: CourseProgramLink) => (p.program_code ? `${p.program_code} — ${p.program_name}` : p.program_name);
 
 /**
- * Thêm 1 hồ sơ thực hành GPHN: chọn đợt (khóa GPHN), chương trình, học viên.
- * Ghi danh hộ được duyệt luôn — xếp lịch vòng là bước sau (ở trang hồ sơ).
+ * Thêm 1 hồ sơ thực hành GPHN: chọn sổ (khóa GPHN), chương trình, học viên, ngày bắt đầu.
+ * Ghi danh hộ được duyệt luôn; có ngày bắt đầu + bật "Tự xếp" thì xếp luôn khoa · ngày · người
+ * hướng dẫn (như nút "Tự động xếp" ở hồ sơ). Có danh mục chương trình (`programs`) thì xem trước
+ * lịch dự kiến theo mẫu vòng.
  */
 export function AddPracticeRecordModal({
 	courses,
 	defaultCourseId,
+	defaultProgramId,
+	programs,
 	onClose,
 	onAdded,
 }: {
 	courses: Course[];
 	defaultCourseId?: string;
+	/** Chọn sẵn chương trình (đang xem ở màn Thực hành GPHN) nếu sổ có chương trình đó. */
+	defaultProgramId?: string;
+	/** Chương trình GPHN kèm mẫu vòng — để xem trước lịch. */
+	programs?: PracticeProgram[];
 	onClose: () => void;
 	/** id hồ sơ vừa tạo. */
 	onAdded: (enrollmentId: string) => void;
@@ -37,6 +54,8 @@ export function AddPracticeRecordModal({
 	const [programId, setProgramId] = useState('');
 	const [candidates, setCandidates] = useState<SimpleItem[]>([]);
 	const [candidateId, setCandidateId] = useState('');
+	const [startDate, setStartDate] = useState(() => toIsoDate(new Date()));
+	const [arrangeNow, setArrangeNow] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState('');
 	// Nhãn / bắt buộc / trường tùy chỉnh theo Cấu hình form (hồ sơ thực hành GPHN)
@@ -57,16 +76,26 @@ export function AddPracticeRecordModal({
 			.then((r) => {
 				if (cancelled) return;
 				setLinks(r);
-				setProgramId(r.length === 1 ? r[0].program_id : '');
+				setProgramId(
+					defaultProgramId && r.some((l) => l.program_id === defaultProgramId)
+						? defaultProgramId
+						: r.length === 1
+							? r[0].program_id
+							: '',
+				);
 			})
 			.catch(() => !cancelled && setLinks([]));
 		return () => {
 			cancelled = true;
 		};
-	}, [courseId]);
+	}, [courseId, defaultProgramId]);
 
 	const courseOptions = useMemo(() => courses.map((c) => ({ id: c.id, name: c.name })), [courses]);
 	const needProgram = links.length > 0 && !programId;
+	const preview = useMemo(() => {
+		const rounds = programs?.find((p) => p.id === programId)?.rounds ?? [];
+		return startDate && rounds.length ? planPreview(rounds, startDate) : [];
+	}, [programs, programId, startDate]);
 
 	const save = async () => {
 		const errs = cfg.validate({ program_id: programId }, custom, { mode: 'edit' });
@@ -79,7 +108,17 @@ export function AddPracticeRecordModal({
 				custom,
 				form_variant: 'practice',
 			});
-			showToast('success', 'Đã thêm hồ sơ — bước tiếp: xếp lịch thực hành');
+			if (arrangeNow && startDate && programId) {
+				try {
+					await autoArrangeRotations(out.id, startDate);
+					showToast('success', 'Đã thêm hồ sơ và xếp lịch các vòng khoa');
+				} catch (err) {
+					showToast(
+						'info',
+						`Đã thêm hồ sơ, chưa tự xếp lịch được: ${err instanceof Error ? err.message : 'lỗi'} — xếp ở trang hồ sơ`,
+					);
+				}
+			} else showToast('success', 'Đã thêm hồ sơ — bước tiếp: xếp lịch thực hành');
 			onAdded(out.id);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Thêm hồ sơ thất bại');
@@ -93,29 +132,29 @@ export function AddPracticeRecordModal({
 			open
 			onClose={onClose}
 			icon={<UserPlusSvg />}
-			title='Thêm hồ sơ thực hành GPHN'
-			subtitle='Hồ sơ được duyệt luôn, xếp lịch vòng ở bước sau'
+			title='Thêm học viên thực hành GPHN'
+			subtitle='Hồ sơ được duyệt luôn; có ngày bắt đầu thì tự xếp khoa · ngày · người hướng dẫn'
 			footer={
 				<ModalActions
 					onCancel={onClose}
 					onConfirm={save}
 					loading={saving}
 					disabled={!courseId || !candidateId || needProgram}
-					confirmLabel='Thêm hồ sơ'
+					confirmLabel='Thêm học viên'
 				/>
 			}
 		>
 			{error && <div className={styles.errorBanner}>{error}</div>}
 			<div className={styles.formGrid2}>
 				<FormField
-					label='Đợt thực hành'
+					label='Sổ thực hành'
 					style={{ gridColumn: '1 / -1' }}
 				>
 					<SearchableSelect
 						options={courseOptions}
 						value={courseId}
 						onChange={setCourseId}
-						placeholder='Chọn đợt (khóa GPHN)'
+						placeholder='Chọn sổ (khóa GPHN)'
 					/>
 				</FormField>
 				<CfgField
@@ -156,6 +195,43 @@ export function AddPracticeRecordModal({
 						placeholder='Gõ tên để tìm học viên / nhân viên nội viện'
 					/>
 				</FormField>
+				<FormField label='Ngày bắt đầu thực hành'>
+					<DatePicker
+						value={startDate}
+						onChange={setStartDate}
+					/>
+				</FormField>
+				<FormField label='Tự xếp khoa · ngày · NHD ngay'>
+					<Toggle
+						on={arrangeNow}
+						onChange={() => setArrangeNow((v) => !v)}
+					/>
+				</FormField>
+				{preview.length > 0 && (
+					<div style={{ gridColumn: '1 / -1' }}>
+						<div className={m.formSectionTitle}>Lịch dự kiến theo mẫu vòng</div>
+						<ol style={{ margin: 0, paddingLeft: 'var(--space-5)', fontSize: 'var(--font-size-sm)', lineHeight: 1.7 }}>
+							{preview.map((p) => (
+								<li key={p.round.id}>
+									<b>{p.round.title}</b> · {formatDateVN(p.start)} – {formatDateVN(p.end)}
+									{p.round.departments && (
+										<span
+											className={styles.descText}
+											title={p.round.departments}
+										>
+											{' '}
+											({deptSummary(p.round.departments)})
+										</span>
+									)}
+								</li>
+							))}
+						</ol>
+						<div className={styles.hint}>
+							Kết thúc dự kiến {formatDateVN(preview[preview.length - 1].end)}. Khi xếp, hệ thống có thể đảo thứ tự vòng
+							và chọn khoa / người hướng dẫn còn chỗ (tối đa học viên mỗi NHD).
+						</div>
+					</div>
+				)}
 				<CustomFields
 					cfg={cfg}
 					value={custom}

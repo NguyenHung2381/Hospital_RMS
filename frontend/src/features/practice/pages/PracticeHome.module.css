@@ -1,0 +1,200 @@
+/* Thực hành cấp GPHN — 1 bảng chung mọi học viên + 1 hàng bộ lọc ngay trên bảng. */
+.error {
+	margin-bottom: var(--space-4);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--tone-red-border);
+	border-radius: var(--radius-lg);
+	background: var(--tone-red-bg);
+	color: var(--tone-red-fg);
+}
+
+.card {
+	border: 1px solid var(--color-gray-100);
+	border-radius: var(--radius-xl);
+	background: var(--color-white);
+	overflow: hidden;
+}
+
+/* ─── Hàng bộ lọc ─── */
+.filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+	padding: var(--space-3) var(--space-4);
+	border-bottom: 1px solid var(--color-gray-100);
+}
+.filter {
+	min-height: 38px;
+	max-width: 240px;
+	padding: 6px 34px 6px 12px;
+	font-size: var(--font-size-sm);
+	text-overflow: ellipsis;
+}
+.filterWide {
+	max-width: 320px;
+}
+/* Bộ lọc đang áp dụng: chữ đậm (viền + nền xanh nhạt do select.css theo data-active) */
+.filterOn {
+	font-weight: var(--font-weight-semibold);
+}
+.search {
+	width: 280px;
+	margin-left: auto;
+}
+.linkBtn {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--font-size-sm);
+	color: var(--color-primary-dark);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+.linkBtn:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: 2px;
+}
+/* Mẫu vòng của chương trình đang lọc */
+.programInfo {
+	padding: var(--space-2) var(--space-4);
+	border-bottom: 1px solid var(--color-gray-100);
+	background: var(--color-gray-50);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-700);
+}
+.rounds {
+	display: block;
+	margin-top: 2px;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+
+/* ─── Bảng: dùng kiểu bảng chung (Table.module.css), ở đây chỉ phần riêng ─── */
+.tableScroll {
+	overflow-x: auto;
+}
+.table {
+	/* Cột cố định ⇒ mỗi học viên đúng 1 hàng, chữ dài cắt "…" (rê chuột xem đủ) */
+	table-layout: fixed;
+	min-width: 1040px;
+}
+/* Hàng thấp hơn bảng chung (13px) ⇒ thấy nhiều học viên hơn trên 1 màn hình */
+.table tbody {
+	--table-cell-py: 6px;
+}
+.table th:first-child {
+	width: 52px;
+}
+.colWho {
+	width: 210px;
+}
+.colProgram {
+	width: 170px;
+}
+.colTime {
+	width: 160px;
+}
+.colBar {
+	width: auto;
+}
+.colStatus {
+	width: 190px;
+}
+.table th:last-child {
+	width: 92px;
+}
+/* Ô 1 dòng: cắt "…" khi dài */
+.one {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.nowrap {
+	white-space: nowrap;
+}
+.code {
+	margin-left: 6px;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+.muted {
+	color: var(--color-gray-500);
+}
+.barLine {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.barGrow {
+	flex: 1;
+	min-width: 0;
+}
+.barCount {
+	flex: none;
+	min-width: 30px;
+	text-align: right;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+	font-variant-numeric: tabular-nums;
+}
+
+.status {
+	font-size: var(--font-size-sm);
+}
+.st_pink {
+	color: var(--tone-pink-fg);
+	font-weight: var(--font-weight-semibold);
+}
+.st_amber {
+	color: var(--tone-amber-fg);
+	font-weight: var(--font-weight-semibold);
+}
+.st_red {
+	color: var(--tone-red-fg);
+	font-weight: var(--font-weight-semibold);
+}
+.st_green {
+	color: var(--tone-green-fg);
+}
+.st_muted {
+	color: var(--color-gray-500);
+}
+.st_plain {
+	color: var(--color-gray-700);
+}
+
+.empty {
+	padding: var(--space-6) var(--space-4);
+	text-align: center;
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-500);
+}
+.legendWrap {
+	margin-top: var(--space-3);
+}
+
+@media (max-width: 1024px) {
+	.search {
+		width: 100%;
+		margin-left: 0;
+	}
+}
+/* Điện thoại: bộ lọc mỗi ô 1 dòng; bảng thành thẻ (mobileTableCards) */
+@media (max-width: 640px) {
+	.filter,
+	.filterWide {
+		width: 100%;
+		max-width: none;
+		min-height: 44px;
+	}
+	.table {
+		min-width: 0;
+		table-layout: auto;
+	}
+	.one {
+		white-space: normal;
+	}
+}

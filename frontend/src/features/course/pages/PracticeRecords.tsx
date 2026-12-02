@@ -450,7 +450,7 @@ export default function PracticeRecords() {
 						{filterSelect('department', 'Khoa hiện tại', opts.department)}
 						{filterSelect('mentor', 'Người hướng dẫn', opts.mentor)}
 						{filterSelect('unit', 'Đơn vị cử đi', opts.unit)}
-						{filterSelect('course', 'Đợt', opts.course)}
+						{filterSelect('course', 'Sổ', opts.course)}
 						{filterActive && (
 							<button
 								type='button'
@@ -476,7 +476,7 @@ export default function PracticeRecords() {
 								<tr>
 									<th className={`${styles.th} ${styles.tdIdx}`}>STT</th>
 									<th className={styles.th}>Học viên</th>
-									<th className={styles.th}>Chương trình · đợt</th>
+									<th className={styles.th}>Chương trình · sổ</th>
 									<th className={styles.th}>Đang ở khoa</th>
 									<th className={styles.th}>Người hướng dẫn</th>
 									<th className={styles.th}>Thời gian</th>

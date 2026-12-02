@@ -8,16 +8,55 @@ const formCustomValueService = require('../../forms/formCustomValueService');
 const practiceRecordService = require('./practiceRecordService');
 const practiceResultService = require('./practiceResultService');
 const courseEnrollmentService = require('./courseEnrollmentService');
+const practiceOverviewService = require('./practiceOverviewService');
+const { todayKeyVN } = require('../../../utils/vnDate');
 
+// ?program_id= (hoặc 'none') chỉ lấy 1 chương trình; ?segments=1 kèm các vòng cho thanh tiến độ.
+// Express 5: req.query là chuỗi (không qua sanitizer) ⇒ tự đọc.
 const listPracticeRecords = asyncHandler(async (req, res) =>
 	success(
 		res,
 		await formCustomValueService.attachResult(
 			'enrollment',
-			await practiceRecordService.list(req.user),
+			await practiceRecordService.list(req.user, {
+				programId: typeof req.query.program_id === 'string' ? req.query.program_id || null : null,
+				withSegments: req.query.segments === '1' || req.query.segments === 'true',
+			}),
 		),
 	),
 );
+
+// Chương trình GPHN + mẫu vòng + số hồ sơ theo giai đoạn / mốc — màn "Thực hành GPHN".
+const listPracticePrograms = asyncHandler(async (req, res) =>
+	success(res, await practiceOverviewService.programs(req.user)),
+);
+
+// Năm báo cáo 01/10 năm trước → 30/09 năm chọn; mặc định năm báo cáo đang chạy.
+const reportYear = (v) => {
+	const n = Number(v);
+	return Number.isInteger(n) && n >= 2000 && n <= 2100
+		? n
+		: practiceOverviewService.currentReportYear(todayKeyVN());
+};
+
+const getPracticeReport = asyncHandler(async (req, res) =>
+	success(res, await practiceOverviewService.report(req.user, reportYear(req.query.year))),
+);
+
+const exportPracticeReport = asyncHandler(async (req, res) => {
+	const rep = await practiceOverviewService.report(req.user, reportYear(req.body?.year));
+	const wb = practiceOverviewService.reportWorkbook(rep);
+	res.setHeader(
+		'Content-Type',
+		'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+	);
+	res.setHeader(
+		'Content-Disposition',
+		`attachment; filename*=UTF-8''${encodeURIComponent(`bao-cao-thuc-hanh-gphn_${rep.year}.xlsx`)}`,
+	);
+	await wb.xlsx.write(res);
+	res.end();
+});
 
 const getEnrollment = asyncHandler(async (req, res) =>
 	success(
@@ -38,4 +77,12 @@ const saveResultsBulk = asyncHandler(async (req, res) => {
 	return success(res, r, `Đã lưu kết quả ${r.saved} vòng`);
 });
 
-module.exports = { listPracticeRecords, getEnrollment, listAwaitingResults, saveResultsBulk };
+module.exports = {
+	listPracticeRecords,
+	listPracticePrograms,
+	getPracticeReport,
+	exportPracticeReport,
+	getEnrollment,
+	listAwaitingResults,
+	saveResultsBulk,
+};

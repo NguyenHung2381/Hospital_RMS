@@ -1,0 +1,66 @@
+/* Hộp thoại nhóm Zalo của 1 lớp (tab Học viên của khóa) */
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.linkRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	flex-wrap: wrap;
+	margin-top: calc(-1 * var(--space-2));
+}
+.link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--color-primary-dark);
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-semibold);
+	text-decoration: none;
+}
+.link:hover {
+	text-decoration: underline;
+}
+.link svg {
+	width: 14px;
+	height: 14px;
+}
+
+.qrRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-4);
+	flex-wrap: wrap;
+}
+.qrThumb {
+	width: 120px;
+	height: 120px;
+	object-fit: contain;
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-lg);
+	background: var(--color-white);
+}
+.qrActions {
+	display: flex;
+	gap: var(--space-2);
+	flex-wrap: wrap;
+}
+
+.note {
+	margin: var(--space-2) 0 0;
+	font-size: var(--font-size-2xs);
+	color: var(--color-gray-600);
+}
+.undo {
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--color-primary-dark);
+	font: inherit;
+	font-weight: var(--font-weight-semibold);
+	text-decoration: underline;
+	cursor: pointer;
+}

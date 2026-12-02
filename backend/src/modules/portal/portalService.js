@@ -273,9 +273,24 @@ const getMyCourse = async (courseId, actor) => {
     WHERE cp.course_id = @id AND cp.class_no = 1 AND ${APPROVED_IN_COURSE('@id', 'cp.program_id')}
     ORDER BY tp.name, d.created_at DESC
 		`,
+			`
+    -- Nhóm lớp Zalo của LỚP mình (course_programs của hồ sơ đã duyệt — CLASS_JOIN_SQL). Hồ sơ cũ
+    -- chưa có chương trình thì xem nhóm lớp 1 của mọi chương trình trong khóa (như tài liệu).
+    SELECT DISTINCT tp.id AS program_id, tp.name AS program_name, cpx.class_no, cpx.zalo_group_url,
+           f.file_url, f.file_name
+    FROM course_enrollments e
+    JOIN trainees t ON t.id = e.trainee_id AND ${TRAINEE_OF_USER_SQL('t')}
+    JOIN course_programs cpx ON (e.program_id IS NOT NULL AND ${programClassService.CLASS_JOIN_SQL('cpx', 'e')})
+                             OR (e.program_id IS NULL AND cpx.course_id = e.course_id AND cpx.class_no = 1)
+    JOIN training_programs tp ON tp.id = cpx.program_id
+    LEFT JOIN training_files f ON f.id = cpx.zalo_qr_file_id AND f.is_deleted = 'false'
+    WHERE e.course_id = @id AND e.status = 'approved'
+      AND (cpx.zalo_group_url IS NOT NULL OR f.id IS NOT NULL)
+    ORDER BY program_name, class_no
+		`,
 		],
 	);
-	const [, courseDocs, lessons, programDocs] = sets;
+	const [, courseDocs, lessons, programDocs, zaloRows] = sets;
 	const course = sets[0][0];
 	if (!course) throw httpError(404, 'Bạn không tham gia khóa học này.');
 	const approved = course.enrollment_status === 'approved';
@@ -298,6 +313,16 @@ const getMyCourse = async (courseId, actor) => {
 				]
 			: [],
 		lessons: approved ? mergeLessonProgress(lessons, progress) : [],
+		// Nhóm lớp Zalo của lớp mình (classZaloGroupService) — chỉ học viên đã được duyệt
+		zalo_groups: approved
+			? zaloRows.map((z) => ({
+					program_id: z.program_id,
+					program_name: z.program_name,
+					class_no: z.class_no,
+					url: z.zalo_group_url ?? null,
+					qr: z.file_url ? { file_url: z.file_url, file_name: z.file_name } : null,
+				}))
+			: [],
 		// Kết quả cả khóa (1 dòng grades / lượt ghi danh — gradebookService) — tab "Chương trình"
 		grade,
 		papers: approved

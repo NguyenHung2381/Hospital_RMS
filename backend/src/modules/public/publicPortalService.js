@@ -28,6 +28,9 @@ const getOpenCourses = async () => {
 	const pool = await getPool();
 	const result = await pool.request().query(`
     SELECT c.id, c.name, c.description, c.start_date, c.end_date, c.enrollment_start_date, c.enrollment_end_date,
+           -- Đợt GPHN mở liên tục: luôn nhận đăng ký dù ngày mở/đóng đã qua — thiếu cột này thì
+           -- isEnrollmentOpenRow lọc mất đợt, link/QR ?khoa= của đợt rơi về danh sách khóa khác.
+           c.is_rolling,
            (SELECT STRING_AGG(tp.name, ', ') FROM course_programs cp JOIN training_programs tp ON tp.id = cp.program_id WHERE cp.course_id = c.id AND cp.class_no = 1) AS program_name,
            ${jsonArray(
 							`SELECT tp.id, tp.code, tp.name, tp.description, tp.duration, tp.target_audience,
@@ -65,8 +68,9 @@ const getOpenCourses = async () => {
 	// programs: người đăng ký chọn 1 trong các chương trình của khóa
 	return result.recordset
 		.filter((row) => courseService.isEnrollmentOpenRow(row))
-		.map(({ enrollment_start_date, programs, ...publicRow }) => {
+		.map(({ enrollment_start_date, is_rolling, programs, ...publicRow }) => {
 			void enrollment_start_date;
+			void is_rolling;
 			// enrollment_end_date giữ lại để hiện "hạn đăng ký" trên thẻ khóa
 			const list = programs ? JSON.parse(programs) : [];
 			return {

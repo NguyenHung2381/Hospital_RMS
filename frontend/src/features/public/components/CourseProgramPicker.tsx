@@ -115,9 +115,17 @@ export function CourseProgramPicker({
 			<div className={styles.head}>
 				<h3 className={styles.title}>{course.name}</h3>
 				<div className={styles.meta}>
-					<span>
-						Thời gian: <b>{time}</b>
-					</span>
+					{/* Đợt chưa có ngày học chung (vd đợt đăng ký thực hành GPHN — mỗi người lịch riêng) mà có
+					    hạn nhận đăng ký ⇒ báo hạn thay cho "Chưa xếp lịch" */}
+					{!course.start_date && !course.end_date && course.enrollment_end_date ? (
+						<span>
+							Nhận đăng ký đến: <b>{formatDateOr(course.enrollment_end_date, '…')}</b>
+						</span>
+					) : (
+						<span>
+							Thời gian: <b>{time}</b>
+						</span>
+					)}
 				</div>
 				{course.description && <p className={styles.desc}>{course.description}</p>}
 			</div>

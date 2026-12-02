@@ -66,7 +66,7 @@ export const KEY_TO_PATH: Record<string, string> = {
 	categories: '/admin/categories',
 	trainees: '/admin/trainees',
 	dtlt: '/admin/dtlt',
-	gphn: '/admin/practice-records',
+	gphn: '/admin/gphn',
 	ctcv: '/admin/ctcv',
 	pendingEnrollments: '/admin/courses/pending-enrollments',
 	trainingPrograms: '/admin/training-programs',
@@ -137,13 +137,16 @@ export const SECTION_TABS: Record<string, SectionTab[]> = {
 		{ to: '/admin/dtlt/lich-hoc', label: 'Lịch học', perm: 'courses:read' },
 		{ to: '/admin/dtlt/hoc-vien', label: 'Học viên', perm: 'trainees:read' },
 	],
-	// Theo luồng việc: mở đợt → hồ sơ từng người → theo dõi hằng ngày → nhập kết quả vòng.
-	// Đợt thực hành đứng đầu như "Khóa học" của DTLT/CTCV.
+	// Màn chính 1 bảng mọi học viên → đợt đăng ký (chương trình mở + QR) → theo dõi hằng ngày →
+	// nhập kết quả vòng → báo cáo năm. Đợt đăng ký = khóa GPHN (trang khóa cũ /admin/practice-batches
+	// vẫn mở được bằng link, không còn tab).
 	gphn: [
-		{ to: '/admin/practice-batches', label: 'Đợt thực hành', perm: 'courses:read' },
-		{ to: '/admin/practice-records', label: 'Hồ sơ thực hành', perm: 'courses:read' },
+		{ to: '/admin/gphn', label: 'Thực hành', perm: 'courses:read' },
+		{ to: '/admin/gphn/dot-dang-ky', label: 'Đợt đăng ký', perm: 'courses:read' },
 		{ to: '/admin/practice-board', label: 'Theo ngày', perm: 'courses:read' },
 		{ to: '/admin/practice-results', label: 'Nhập kết quả vòng', perm: 'courses:update' },
+		{ to: '/admin/gphn/bao-cao', label: 'Báo cáo năm', perm: 'courses:read' },
+		{ to: '/admin/practice-records', label: 'Tất cả hồ sơ', perm: 'courses:read' },
 		{ to: '/admin/gphn/hoc-vien', label: 'Học viên', perm: 'trainees:read' },
 	],
 	ctcv: [

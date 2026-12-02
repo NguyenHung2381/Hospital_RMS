@@ -1,7 +1,7 @@
 import { Modal } from '@/shared/components';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { EditSvg, LayersSvg, PlusSvg, SearchSvg, TrashSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
@@ -24,6 +24,8 @@ import styles from './CmeCreditCatalog.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { Pagination } from '@/shared/components/Table/Pagination';
+
+const LOAD_ERROR = 'Không thể tải danh mục quy đổi CME';
 
 const UNGROUPED = '__none__';
 
@@ -63,8 +65,9 @@ export default function CmeCreditCatalog() {
 			.then(([g, c]) => {
 				setGroups(g.data);
 				setCategories(c.data);
+				clearErrorToast(LOAD_ERROR);
 			})
-			.catch(() => showToast('error', 'Không thể tải danh mục quy đổi CME'))
+			.catch(() => showToast('error', LOAD_ERROR))
 			.finally(() => setIsLoadingData(false));
 	}, [refreshKey]);
 

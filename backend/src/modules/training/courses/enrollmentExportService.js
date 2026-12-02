@@ -1,7 +1,19 @@
 // enrollmentExportService.js — đọc dữ liệu cho xuất danh sách học viên của khóa ra Excel.
 const { getPool, sql, boolExpr } = require('../../../config/db');
 const { STATUSES } = require('./exports/courseEnrollmentWorkbook');
-const { CLASS_NO_SQL } = require('./programClassService');
+const { APPLIES_SQL, CLASS_JOIN_SQL, CLASS_NO_SQL } = require('./programClassService');
+
+// Thời gian học của hồ sơ `e` (giống cột Bắt đầu / Kết thúc học ở tab Học viên của khóa):
+// lịch riêng của hồ sơ (GPHN) → ngày học của lớp → ngày khóa. Khóa mở liên tục chưa xếp lịch,
+// hoặc chương trình xét lớp mà lớp chưa đặt ngày / chưa biết lớp nào ⇒ NULL (không mượn ngày khóa).
+// `cp` = lớp của hồ sơ, chỉ JOIN khi biết lớp: đã duyệt, hoặc chương trình chỉ có 1 lớp.
+const STUDY_DATE_SQL = (col) => `CASE
+      WHEN e.start_date IS NOT NULL OR e.end_date IS NOT NULL THEN e.${col}
+      WHEN c.is_rolling = 'true' THEN NULL
+      WHEN cp.start_date IS NOT NULL OR cp.end_date IS NOT NULL THEN cp.${col}
+      WHEN ${APPLIES_SQL('c')} AND EXISTS (SELECT 1 FROM course_programs cp_l
+             WHERE cp_l.course_id = e.course_id AND cp_l.program_id = e.program_id) THEN NULL
+      ELSE c.${col} END`;
 
 const DEFAULT_STATUSES = ['approved'];
 
@@ -56,11 +68,17 @@ const loadRows = async (courseId) => {
            t.workplace, t.qualification, d.name AS department_name,
            ${boolExpr('t.staff_user_id IS NOT NULL')} AS is_internal,
            tp.code AS program_code, tp.name AS program_name,
-           ${CLASS_NO_SQL('e')} AS class_no
+           ${CLASS_NO_SQL('e')} AS class_no,
+           ${STUDY_DATE_SQL('start_date')} AS study_start,
+           ${STUDY_DATE_SQL('end_date')} AS study_end
     FROM course_enrollments e
+    JOIN courses c ON c.id = e.course_id
     JOIN trainees t ON t.id = e.trainee_id
     LEFT JOIN departments d ON d.id = t.department_id
     LEFT JOIN training_programs tp ON tp.id = e.program_id
+    LEFT JOIN course_programs cp ON ${CLASS_JOIN_SQL('cp', 'e')}
+         AND (e.status = 'approved' OR NOT EXISTS (SELECT 1 FROM course_programs cp_m
+              WHERE cp_m.course_id = e.course_id AND cp_m.program_id = e.program_id AND cp_m.class_no > 1))
     WHERE e.course_id = @course_id`);
 	return r.recordset.map((x) => ({ ...x, is_internal: !!x.is_internal }));
 };

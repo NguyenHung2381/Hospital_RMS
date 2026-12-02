@@ -1,11 +1,13 @@
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { publicUrl } from '../../../shared/utils/publicUrl';
 import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
 import { surveyApi, type SimpleRole } from '../api/surveyApi';
 import type { ModalType, Survey, SurveyFormData, SurveyResults } from '../types/survey.type';
+
+const LOAD_ERROR = 'Không thể tải danh sách khảo sát';
 
 export const EMPTY_FORM: SurveyFormData = {
 	title: '',
@@ -39,8 +41,11 @@ export function useSurvey() {
 	useEffect(() => {
 		surveyApi
 			.list()
-			.then((res) => setItems(res.data))
-			.catch(() => showToast('error', 'Không thể tải danh sách khảo sát'))
+			.then((res) => {
+				setItems(res.data);
+				clearErrorToast(LOAD_ERROR);
+			})
+			.catch(() => showToast('error', LOAD_ERROR))
 			.finally(() => setIsLoadingData(false));
 	}, [refreshKey]);
 

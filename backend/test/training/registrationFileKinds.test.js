@@ -20,22 +20,29 @@ test('missingKinds: tờ trình nội viện nộp bổ sung sau — lúc gửi 
 	assert.deepEqual(kinds.missingKinds('internal', ['national_id', 'degree']), [
 		'proposal_approved',
 	]);
-	// Ngoại viện: lúc gửi vẫn bắt buộc đủ 4 loại
+	// Ngoại viện: lúc gửi bắt buộc 3 loại; quyết định cử đi học không bắt buộc
 	assert.deepEqual(kinds.missingKinds('external', ['degree'], { atSubmit: true }), [
 		'national_id',
 		'license',
-		'decision',
 	]);
 });
 
-test('missingKinds: ngoại viện đủ khi có cả 4 loại; file gộp cũ (dossier) không thay được', () => {
+test('missingKinds: ngoại viện đủ khi có 3 loại bắt buộc; file gộp cũ (dossier) không thay được', () => {
 	const all = ['national_id', 'degree', 'license', 'decision'];
 	assert.deepEqual(kinds.missingKinds('external', all), []);
 	assert.deepEqual(kinds.missingKinds('external', new Set(all)), [], 'nhận cả Set');
-	assert.deepEqual(kinds.missingKinds('external', ['dossier']), all);
-	assert.deepEqual(kinds.missingKinds('external', ['national_id', 'license']), [
+	assert.deepEqual(
+		kinds.missingKinds('external', ['national_id', 'degree', 'license']),
+		[],
+		'không cần quyết định cử đi học',
+	);
+	assert.deepEqual(kinds.missingKinds('external', ['dossier']), [
+		'national_id',
 		'degree',
-		'decision',
+		'license',
+	]);
+	assert.deepEqual(kinds.missingKinds('external', ['national_id', 'license', 'decision']), [
+		'degree',
 	]);
 	assert.deepEqual(kinds.missingKinds('lạ', []), [], 'đối tượng lạ ⇒ không đòi gì');
 });
@@ -104,7 +111,7 @@ test('publicKinds: gửi FE đủ key / label / hint / required (+ later), bỏ 
 	assert.equal(pub.internal[0].later, true);
 	for (const k of pub.external) {
 		assert.deepEqual(Object.keys(k).sort(), ['hint', 'key', 'label', 'required']);
-		assert.equal(k.required, true);
+		assert.equal(k.required, k.key !== 'decision', 'chỉ quyết định cử đi học không bắt buộc');
 	}
 	for (const k of [...pub.internal, ...pub.external]) assert.ok(k.hint.length > 0);
 	assert.deepEqual(kinds.REGISTRATION_FILE_EXTENSIONS, ['.pdf', '.jpg', '.jpeg', '.png']);

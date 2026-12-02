@@ -1,4 +1,4 @@
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
@@ -10,6 +10,8 @@ import {
 } from '../api/staffLicenseApi';
 import type { StaffLicense, StaffLicenseFormData } from '../types/staffLicense.type';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
+
+const LOAD_ERROR = 'Không thể tải danh sách chứng chỉ hành nghề';
 
 type Option = { id: string; name: string };
 
@@ -56,10 +58,11 @@ export function useStaffLicenses() {
 				});
 				if (controller.signal.aborted) return;
 				setItems(res.data);
+				clearErrorToast(LOAD_ERROR);
 				setTotal(res.pagination.total);
 				if (page > Math.max(1, Math.ceil(res.pagination.total / pageSize))) setPage(1);
 			} catch {
-				if (!controller.signal.aborted) showToast('error', 'Không thể tải danh sách chứng chỉ hành nghề');
+				if (!controller.signal.aborted) showToast('error', LOAD_ERROR);
 			} finally {
 				if (!controller.signal.aborted) setIsLoadingData(false);
 			}

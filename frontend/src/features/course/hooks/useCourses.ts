@@ -1,10 +1,12 @@
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
 import { createCourse, deleteCourse, getCourses, updateCourse } from '../api/courseApi';
 import { EMPTY_FORM, TRAINING_TYPE, type Course, type CourseFormData, type ModalType } from '../types/course.type';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
+
+const LOAD_ERROR = 'Không thể tải danh sách khóa học';
 
 /** Lọc theo tab loại khóa; tab "Tất cả" ('') bỏ đợt GPHN — đợt GPHN ở mục Thực hành GPHN (tab Đợt thực hành). */
 export const courseTypeFilter = (trainingTypeId: string) =>
@@ -51,11 +53,12 @@ export function useCourses(trainingTypeId = '') {
 				});
 				if (controller.signal.aborted) return;
 				setCourses(res.data);
+				clearErrorToast(LOAD_ERROR);
 				setTotal(res.pagination.total);
 				const lastPage = pageSize === 0 ? 1 : Math.max(1, Math.ceil(res.pagination.total / pageSize));
 				if (page > lastPage) setPage(1);
 			} catch {
-				if (!controller.signal.aborted) showToast('error', 'Không thể tải danh sách khóa học');
+				if (!controller.signal.aborted) showToast('error', LOAD_ERROR);
 			} finally {
 				if (!controller.signal.aborted) setIsLoadingData(false);
 			}
