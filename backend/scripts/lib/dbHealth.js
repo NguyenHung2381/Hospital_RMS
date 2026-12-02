@@ -31,6 +31,7 @@ const UNINDEXED_FK_OK = {
 	'signing_accounts.user_id':
 		"vài dòng (tài khoản ký số); đã có uq_signacc_personal_user (user_id) WHERE kind = 'personal'",
 	'course_programs.lecturer_id': 'course_programs nhỏ (lớp × chương trình × khoá)',
+	'course_programs.zalo_qr_file_id': `${FILES_SOFT_DELETE}; course_programs nhỏ`,
 	'cme_credit_categories.group_id': SMALL_CATALOG,
 	'cme_requirements.department_id': SMALL_CATALOG,
 	'courses.training_form_id': SMALL_CATALOG,

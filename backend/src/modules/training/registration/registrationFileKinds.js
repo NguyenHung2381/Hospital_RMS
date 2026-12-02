@@ -47,7 +47,8 @@ const REGISTRATION_FILE_KINDS = {
 		{
 			key: 'decision',
 			label: 'Quyết định cử đi học',
-			required: true,
+			// Không bắt buộc: người tự đi học (không có đơn vị cử) không có quyết định này
+			required: false,
 			doc_type: 'decision',
 			hint: 'Quyết định hoặc công văn của đơn vị cử bạn tham gia khóa học.',
 		},

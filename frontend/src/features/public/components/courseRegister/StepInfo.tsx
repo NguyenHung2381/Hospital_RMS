@@ -237,21 +237,14 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 				</SubGroup>
 			)}
 
-			{showGroup([...ext('workplace'), 'work_specialty', 'work_seniority']) && (
+			{showGroup(ext('workplace')) && (
 				<SubGroup title='Công tác'>
 					<div className={styles.formGrid}>
-						{!internal && (
-							<TextField
-								name='workplace'
-								full
-								autoComplete='organization'
-								placeholder='Tên cơ quan, đơn vị đang công tác'
-							/>
-						)}
-						<TextField name='work_specialty' />
 						<TextField
-							name='work_seniority'
-							placeholder='VD: 8 năm'
+							name='workplace'
+							full
+							autoComplete='organization'
+							placeholder='Tên cơ quan, đơn vị đang công tác'
 						/>
 					</div>
 				</SubGroup>

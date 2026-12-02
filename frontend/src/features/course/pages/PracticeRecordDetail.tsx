@@ -8,7 +8,8 @@ import crud from '@/shared/components/Table/CrudPage.module.css';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
-import { decideEnrollment, getCourse, getEnrollment, getProgramLinks } from '../api/courseApi';
+import { ProgressBar, ProgressLegend } from '@/features/practice/components/ProgressBar';
+import { decideEnrollment, getCourse, getEnrollment, getProgramLinks, getRotations } from '../api/courseApi';
 import { PracticeDocumentsBar } from '../components/PracticeDocumentsBar';
 import { PracticeRecordInfo } from '../components/PracticeRecordInfo';
 import { RegistrationReviewTab } from '../components/RegistrationReviewTab';
@@ -19,23 +20,23 @@ import {
 	type Course,
 	type CourseProgramLink,
 	type Enrollment,
+	type EnrollmentRotation,
 	type EnrollmentUpdate,
 } from '../types/course.type';
 import styles from './Courses.module.css';
 import local from './PracticeRecords.module.css';
 
-type Tab = 'info' | 'registration' | 'rotations' | 'documents';
+type Tab = 'info' | 'registration' | 'rotations';
 const NO_LINKS: CourseProgramLink[] = [];
 const TABS: { key: Tab; label: string }[] = [
 	{ key: 'info', label: 'Thông tin hồ sơ' },
 	// Chỉ hiện khi lượt ghi danh tạo từ form /dang-ky-khoa-hoc (có bản khai + hồ sơ đính kèm)
 	{ key: 'registration', label: 'Đơn đăng ký' },
-	{ key: 'rotations', label: 'Vòng thực hành' },
-	{ key: 'documents', label: 'In giấy tờ' },
+	{ key: 'rotations', label: 'Vòng khoa & giấy tờ' },
 ];
 
-/** Trang 1 hồ sơ thực hành GPHN (thay modal): thông tin hồ sơ tự lưu · đơn đăng ký (nếu có) ·
- *  vòng thực hành · in giấy tờ. */
+/** Trang 1 hồ sơ thực hành GPHN (thay modal): thanh tiến độ các vòng khoa ở đầu trang · thông tin
+ *  hồ sơ tự lưu · đơn đăng ký (nếu có) · vòng khoa kèm giấy tờ (link cũ ?tab=documents về đây). */
 export default function PracticeRecordDetail() {
 	const { enrollmentId = '' } = useParams();
 	const navigate = useNavigate();
@@ -58,7 +59,8 @@ export default function PracticeRecordDetail() {
 	const failed = loadError?.key === enrollmentId ? loadError.message : null;
 	// Ghi danh hộ / nhập Excel không có bản khai ⇒ không có tab "Đơn đăng ký" (link ?tab=registration về tab đầu)
 	const tabs = TABS.filter((t) => t.key !== 'registration' || !!enrollment?.registration);
-	const tab: Tab = tabs.find((t) => t.key === params.get('tab'))?.key ?? 'info';
+	const tabParam = params.get('tab') === 'documents' ? 'rotations' : params.get('tab');
+	const tab: Tab = tabs.find((t) => t.key === tabParam)?.key ?? 'info';
 	const [busy, setBusy] = useState(false);
 	const perm = usePermission();
 	const canEdit = perm.has('courses:update');
@@ -90,7 +92,23 @@ export default function PracticeRecordDetail() {
 	}, [load]);
 	useRealtimeUpdate(['course_enrollment', 'course'], load);
 
-	const back = () => navigate('/admin/practice-records');
+	// Vòng khoa cho thanh tiến độ — nạp lại mỗi khi hồ sơ đổi (sửa vòng ⇒ onSaved ⇒ load)
+	const [bar, setBar] = useState<{ key: string; rows: EnrollmentRotation[] } | null>(null);
+	useEffect(() => {
+		if (!enrollment || enrollment.status !== 'approved') return;
+		let cancelled = false;
+		getRotations(enrollment.id)
+			.then((r) => !cancelled && setBar({ key: enrollment.id, rows: r.rows }))
+			.catch(() => !cancelled && setBar(null));
+		return () => {
+			cancelled = true;
+		};
+	}, [enrollment]);
+	const barRows = bar?.key === enrollmentId ? bar.rows : null;
+
+	// Về màn Thực hành GPHN, đúng chương trình của hồ sơ
+	const back = () =>
+		navigate(enrollment?.program_id ? `/admin/gphn?program=${encodeURIComponent(enrollment.program_id)}` : '/admin/gphn');
 	const goTab = (key: Tab) => setParams(key === 'info' ? {} : { tab: key }, { replace: true });
 	const onSaved = (patch?: EnrollmentUpdate) => {
 		if (patch)
@@ -128,7 +146,7 @@ export default function PracticeRecordDetail() {
 					className={styles.backLink}
 					onClick={back}
 				>
-					<ChevLSvg /> Hồ sơ thực hành GPHN
+					<ChevLSvg /> Thực hành GPHN
 				</button>
 				<div className={styles.emptyState}>
 					<div className={styles.emptyTitle}>Không tải được hồ sơ thực hành</div>
@@ -171,9 +189,9 @@ export default function PracticeRecordDetail() {
 							variant='secondary'
 							icon={<LayersSvg />}
 							onClick={() => navigate(`/admin/courses/${course.id}`)}
-							title='Mở đợt thực hành (khóa GPHN) của hồ sơ'
+							title='Mở sổ thực hành (khóa GPHN) chứa hồ sơ'
 						>
-							Mở đợt
+							Mở sổ
 						</Button>
 					)}
 				</div>
@@ -250,6 +268,22 @@ export default function PracticeRecordDetail() {
 						)}
 					</div>
 
+					{approved && barRows && barRows.length > 0 && (
+						<div className={local.panel}>
+							<ProgressBar
+								size='lg'
+								segments={barRows}
+								from={enrollment.start_date}
+								to={enrollment.end_date}
+								ariaLabel='Các vòng khoa'
+								onSelect={() => goTab('rotations')}
+							/>
+							<div style={{ marginTop: 'var(--space-3)' }}>
+								<ProgressLegend />
+							</div>
+						</div>
+					)}
+
 					<div
 						className={crud.tabs}
 						role='tablist'
@@ -290,6 +324,14 @@ export default function PracticeRecordDetail() {
 					)}
 					{tab === 'rotations' && (
 						<div className={local.panel}>
+							<div className={local.docsBlock}>
+								<div className={local.sectionTitle}>Giấy tờ chung của hồ sơ</div>
+								<PracticeDocumentsBar
+									enrollmentId={enrollment.id}
+									who={who}
+									refreshKey={enrollment}
+								/>
+							</div>
 							<RotationsPanel
 								enrollmentId={enrollment.id}
 								who={who}
@@ -297,15 +339,6 @@ export default function PracticeRecordDetail() {
 								approved={approved}
 								enrollmentStart={enrollment.start_date ? enrollment.start_date.slice(0, 10) : null}
 								onChanged={() => onSaved()}
-							/>
-						</div>
-					)}
-					{tab === 'documents' && (
-						<div className={local.panel}>
-							<PracticeDocumentsBar
-								enrollmentId={enrollment.id}
-								who={who}
-								refreshKey={enrollment}
 							/>
 						</div>
 					)}

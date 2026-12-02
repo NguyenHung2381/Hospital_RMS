@@ -1,4 +1,4 @@
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { getRounds } from '../../round/api/roundApi';
@@ -19,6 +19,8 @@ import type {
 	CouncilStatus,
 	ModalType,
 } from '../types/council.type';
+
+const LOAD_ERROR = 'Không thể tải danh sách hội đồng';
 
 const EMPTY_STATS: CouncilStats = { total: 0, draft: 0, finalized: 0, topicSum: 0 };
 
@@ -50,8 +52,9 @@ export function useCouncils() {
 			.then((res) => {
 				setCouncils(res.data);
 				setStats(res.stats);
+				clearErrorToast(LOAD_ERROR);
 			})
-			.catch(() => showToast('error', 'Không thể tải danh sách hội đồng'))
+			.catch(() => showToast('error', LOAD_ERROR))
 			.finally(() => setIsLoadingData(false));
 	}, [refreshKey]);
 

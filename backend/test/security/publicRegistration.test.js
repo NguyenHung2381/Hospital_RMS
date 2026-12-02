@@ -208,10 +208,10 @@ test('Đuôi ngoài PDF / JPG / PNG, thiếu hoặc thừa loại hồ sơ bị 
 		statusCode: 400,
 		message: 'Hồ sơ chỉ nhận file PDF, JPG hoặc PNG.',
 	});
-	const { decision: _d, ...missing } = FILE;
+	const { license: _l, ...missing } = FILE;
 	await assert.rejects(portal.register(form, missing, null), {
 		statusCode: 400,
-		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Quyết định cử đi học.',
+		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Chứng chỉ hành nghề.',
 	});
 	await assert.rejects(portal.register(form, { ...FILE, dossier: fakeFile('x.pdf') }, null), {
 		statusCode: 400,

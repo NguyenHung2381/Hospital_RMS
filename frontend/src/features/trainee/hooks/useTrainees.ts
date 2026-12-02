@@ -1,4 +1,4 @@
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../../../shared/api/axios';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
@@ -21,6 +21,8 @@ import {
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
 import type { TraineeDocState } from '../api/traineeRecordApi';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
+
+const LOAD_ERROR = 'Không thể tải danh sách học viên';
 
 export interface SimpleItem {
 	id: string;
@@ -72,8 +74,9 @@ export function useTrainees(query: TraineeListQuery = {}) {
 				if (stale) return;
 				setTrainees(res.data);
 				setTypeCounts(res.type_counts ?? {});
+				clearErrorToast(LOAD_ERROR);
 			} catch {
-				if (!stale) showToast('error', 'Không thể tải danh sách học viên');
+				if (!stale) showToast('error', LOAD_ERROR);
 			} finally {
 				if (!stale) setIsLoadingData(false);
 			}

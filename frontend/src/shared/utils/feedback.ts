@@ -135,6 +135,16 @@ export function dismissToast(id: number) {
 	setState({ toasts: state.toasts.filter((t) => t.id !== id) });
 }
 
+/**
+ * Gỡ toast lỗi có đúng nội dung `msg` — gọi khi lần tải lại sau đã thành công, để lỗi
+ * "Không thể tải …" của lần trước (vd một lượt làm mới realtime bị hỏng) không nằm lì
+ * trên màn hình trong khi dữ liệu đã hiện đúng.
+ */
+export function clearErrorToast(msg: string) {
+	if (!state.toasts.some((t) => t.type === 'error' && t.msg === msg)) return;
+	setState({ toasts: state.toasts.filter((t) => !(t.type === 'error' && t.msg === msg)) });
+}
+
 export const notify = {
 	success: (msg: string) => push('success', msg),
 	error: (msg: string) => push('error', msg),

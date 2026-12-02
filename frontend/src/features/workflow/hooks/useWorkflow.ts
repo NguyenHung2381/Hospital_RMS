@@ -1,8 +1,10 @@
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { workflowApi, type SimpleRole } from '../api/workflowApi';
 import type { ModalType, WorkflowDefinition, WorkflowFormData } from '../types/workflow.type';
+
+const LOAD_ERROR = 'Không thể tải danh sách quy trình duyệt';
 
 export const EMPTY_FORM: WorkflowFormData = {
 	resource: 'topics',
@@ -27,8 +29,11 @@ export function useWorkflow() {
 	useEffect(() => {
 		workflowApi
 			.list()
-			.then(setItems)
-			.catch(() => showToast('error', 'Không thể tải danh sách quy trình duyệt'))
+			.then((data) => {
+				setItems(data);
+				clearErrorToast(LOAD_ERROR);
+			})
+			.catch(() => showToast('error', LOAD_ERROR))
 			.finally(() => setIsLoadingData(false));
 	}, [refreshKey]);
 

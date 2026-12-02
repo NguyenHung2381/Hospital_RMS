@@ -33,6 +33,7 @@ import type {
 	GradePart,
 	LecturerAssignment,
 	CourseLesson,
+	ClassZaloGroup,
 } from '../types/course.type';
 import { CLASS_TYPES } from '../types/course.type';
 import { seg } from '../../../shared/api/path';
@@ -126,6 +127,19 @@ export const removeClass = (courseId: string, classId: string) =>
 		`/courses/${seg(courseId)}/classes/remove`,
 		{ class_id: classId },
 	);
+/** Nhóm lớp Zalo của 1 lớp. url: undefined = giữ, '' = bỏ link; qr: ảnh mới; removeQr: bỏ ảnh. */
+export const saveClassZaloGroup = (
+	courseId: string,
+	classId: string,
+	data: { url?: string; qr?: File | null; removeQr?: boolean },
+) => {
+	const form = new FormData();
+	form.append('class_id', classId);
+	if (data.url !== undefined) form.append('zalo_group_url', data.url.trim());
+	if (data.qr) form.append('qr', data.qr);
+	else if (data.removeQr) form.append('remove_qr', 'true');
+	return apiClient.postForm<ClassZaloGroup>(`/courses/${seg(courseId)}/classes/zalo-group`, form);
+};
 /** Chuyển học viên đã duyệt sang lớp khác cùng chương trình. */
 export const moveToClass = (courseId: string, classId: string, enrollmentIds: string[]) =>
 	apiClient.post<{ moved: number; class_no: number }>(`/courses/${seg(courseId)}/classes/move`, {

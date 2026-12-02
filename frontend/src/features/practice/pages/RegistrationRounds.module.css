@@ -1,0 +1,72 @@
+/* Đợt đăng ký thực hành GPHN */
+.error {
+	margin-bottom: var(--space-4);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--tone-red-border);
+	border-radius: var(--radius-lg);
+	background: var(--tone-red-bg);
+	color: var(--tone-red-fg);
+}
+.empty {
+	padding: var(--space-8, 48px) var(--space-4);
+	border: 1px dashed var(--color-gray-300);
+	border-radius: var(--radius-xl);
+	background: var(--color-white);
+	text-align: center;
+	color: var(--color-gray-700);
+}
+.empty p {
+	margin: var(--space-2) 0 0;
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-500);
+}
+.card {
+	border: 1px solid var(--color-gray-100);
+	border-radius: var(--radius-xl);
+	background: var(--color-white);
+	overflow: hidden;
+}
+.tableScroll {
+	overflow-x: auto;
+}
+.table {
+	min-width: 760px;
+}
+.colName {
+	width: 240px;
+}
+.colState {
+	width: 150px;
+}
+.colCount {
+	width: 110px;
+}
+.colPrograms {
+	min-width: 240px;
+}
+.period {
+	display: block;
+	margin-top: 2px;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+.name {
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+}
+.nowrap {
+	white-space: nowrap;
+}
+/* Chờ duyệt = việc chờ bạn ⇒ hồng */
+.pending {
+	display: block;
+	font-size: var(--font-size-xs);
+	color: var(--tone-pink-fg);
+	font-weight: var(--font-weight-semibold);
+}
+
+@media (max-width: 640px) {
+	.table {
+		min-width: 0;
+	}
+}

@@ -1,5 +1,5 @@
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../../../shared/api/axios';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
@@ -22,6 +22,8 @@ import {
 	type TrainingProgramFormData,
 } from '../types/trainingProgram.type';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
+
+const LOAD_ERROR = 'Không thể tải danh sách chương trình đào tạo';
 
 export interface SimpleItem {
 	id: string;
@@ -54,8 +56,11 @@ export function useTrainingPrograms() {
 
 	useEffect(() => {
 		getTrainingPrograms()
-			.then((res) => setPrograms(res.data))
-			.catch(() => showToast('error', 'Không thể tải danh sách chương trình đào tạo'))
+			.then((res) => {
+				setPrograms(res.data);
+				clearErrorToast(LOAD_ERROR);
+			})
+			.catch(() => showToast('error', LOAD_ERROR))
 			.finally(() => setIsLoadingData(false));
 	}, [refreshKey]);
 

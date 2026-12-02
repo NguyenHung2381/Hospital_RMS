@@ -58,6 +58,7 @@ const SNAPSHOT_FIELDS = [
 	'degree_number',
 	'degree_registry_number',
 	'workplace',
+	// RETIRED_FIELDS — form không còn hỏi, giữ để đọc / in bản khai cũ
 	'work_specialty',
 	'work_seniority',
 	'trainee_type_id',
@@ -90,6 +91,9 @@ const TRAINEE_FIELDS = [
 	'department_id',
 ];
 
+// Trường đã bỏ khỏi form đăng ký: bản khai mới không có; sửa bản khai cũ thì giữ nguyên giá trị cũ
+const RETIRED_FIELDS = ['work_specialty', 'work_seniority'];
+
 const INVOICE_FIELDS = [
 	'invoice_org_name',
 	'invoice_org_address',
@@ -118,4 +122,5 @@ module.exports = {
 	SNAPSHOT_FIELDS,
 	TRAINEE_FIELDS,
 	INVOICE_FIELDS,
+	RETIRED_FIELDS,
 };

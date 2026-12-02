@@ -248,8 +248,8 @@ test('danh sách bản khai chỉ lấy theo tài khoản đang đăng nhập; �
 	assert.deepEqual(mine.files_missing, ['proposal_approved']);
 	assert.deepEqual(mine.todo, ['Chưa nộp Tờ trình đã duyệt']);
 	const ext = data.find((r) => r.enrollment_id === 'E_A2');
-	assert.deepEqual(ext.files_missing, ['national_id', 'degree', 'license', 'decision']);
-	assert.equal(ext.todo.length, 4);
+	assert.deepEqual(ext.files_missing, ['national_id', 'degree', 'license']);
+	assert.equal(ext.todo.length, 3);
 	assert.equal(ext.todo[0], 'Chưa nộp Căn cước công dân');
 });
 

@@ -1098,7 +1098,7 @@ test('đăng ký: thiếu hồ sơ ⇒ 400 liệt kê nhãn đúng thứ tự, t
 		assert.equal(r.status, 400);
 		assert.equal(
 			r.body.message,
-			'Vui lòng đính kèm đủ hồ sơ bắt buộc: Căn cước công dân, Bằng tốt nghiệp, Chứng chỉ hành nghề, Quyết định cử đi học.',
+			'Vui lòng đính kèm đủ hồ sơ bắt buộc: Căn cước công dân, Bằng tốt nghiệp, Chứng chỉ hành nghề.',
 		);
 		assertNothingHappened('ngoại viện không file');
 	}

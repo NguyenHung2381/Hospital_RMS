@@ -1,0 +1,130 @@
+/* Ô "Chương trình mở" của bảng đợt đăng ký — mặc định thu gọn.
+ * Không dùng :has() / container query: máy người dùng chạy Chromium ~89. */
+.warn {
+	font-size: var(--font-size-sm);
+	color: var(--tone-amber-fg);
+	font-weight: var(--font-weight-semibold);
+}
+
+.wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+.total {
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-700);
+}
+.total b {
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+	font-variant-numeric: tabular-nums;
+}
+.toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	font: inherit;
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-primary-dark);
+	cursor: pointer;
+}
+.toggle:hover {
+	background: var(--tone-green-bg);
+}
+.toggle:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: 1px;
+}
+.toggle svg {
+	width: 14px;
+	height: 14px;
+	transition: transform 0.15s var(--ease-out, ease-out);
+}
+.toggleOpen svg {
+	transform: rotate(180deg);
+}
+
+/* Nhãn: tên chương trình (≤4) hoặc nhóm ngành nghề + số */
+.pills {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+.pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	padding: 0 10px;
+	border: 1px solid var(--color-gray-200);
+	border-radius: 999px;
+	background: var(--color-white);
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-700);
+	white-space: nowrap;
+}
+/* Nhãn nhóm có ô số ở cuối ⇒ lề phải hẹp lại cho ô số sát mép */
+.pillCount {
+	padding-right: 3px;
+}
+.count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: var(--tone-green-bg);
+	color: var(--tone-green-fg);
+	font-size: 11px;
+	font-weight: var(--font-weight-semibold);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Khung chi tiết theo nhóm */
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--color-gray-100);
+	border-radius: var(--radius-lg);
+	background: var(--color-gray-50);
+}
+.groupRow + .groupRow {
+	padding-top: 8px;
+	border-top: 1px solid var(--color-gray-100);
+}
+.groupTitle {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 3px;
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-500);
+}
+.names {
+	font-size: var(--font-size-sm);
+	line-height: 1.55;
+	color: var(--color-gray-800);
+}
+/* Chữ chạy liền "Y khoa · Hồi sức cấp cứu · …": dấu "·" đi sau tên trước, xuống dòng thì nằm cuối
+ * dòng trên (không thụt đầu dòng như khi đặt trước tên) */
+.name:not(:last-child)::after {
+	content: ' · ';
+	color: var(--color-gray-300);
+}

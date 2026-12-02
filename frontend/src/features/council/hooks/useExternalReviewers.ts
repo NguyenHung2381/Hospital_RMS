@@ -1,4 +1,4 @@
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
@@ -15,6 +15,8 @@ import {
 	type ExternalReviewer,
 	type ExternalReviewerForm,
 } from '../types/council.type';
+
+const LOAD_ERROR = 'Không thể tải danh sách chuyên gia ngoài viện';
 
 type ModalType = 'add' | 'edit' | 'delete' | null;
 
@@ -33,8 +35,11 @@ export function useExternalReviewers() {
 
 	useEffect(() => {
 		getExternalReviewers({ active_only: false })
-			.then(setReviewers)
-			.catch(() => showToast('error', 'Không thể tải danh sách chuyên gia ngoài viện'))
+			.then((data) => {
+				setReviewers(data);
+				clearErrorToast(LOAD_ERROR);
+			})
+			.catch(() => showToast('error', LOAD_ERROR))
 			.finally(() => setIsLoadingData(false));
 	}, [refreshKey]);
 

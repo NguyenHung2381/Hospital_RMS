@@ -1,0 +1,76 @@
+/* Thẻ "Nhóm lớp Zalo" ở trang khóa học của học viên */
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.group {
+	display: flex;
+	align-items: center;
+	gap: var(--space-5);
+	flex-wrap: wrap;
+}
+.group + .group {
+	padding-top: var(--space-4);
+	border-top: 1px solid var(--color-gray-100);
+}
+
+.qrBtn {
+	padding: var(--space-2);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-lg);
+	background: var(--color-white);
+	cursor: zoom-in;
+	flex-shrink: 0;
+}
+.qr {
+	display: block;
+	width: 148px;
+	height: 148px;
+	object-fit: contain;
+}
+
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	flex: 1 1 240px;
+	min-width: 0;
+}
+.program {
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+}
+.hint {
+	margin: 0;
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-600);
+}
+.actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	flex-wrap: wrap;
+}
+.join {
+	composes: btn primary from '@/shared/components/Button/Button.module.css';
+	text-decoration: none;
+}
+
+/* Điện thoại: mã QR không tự quét được trên chính máy ⇒ nút vào nhóm lên trước, rộng hết */
+@media (max-width: 640px) {
+	.group {
+		flex-direction: column-reverse;
+		align-items: stretch;
+	}
+	/* flex-basis 240px của hàng ngang sẽ thành chiều cao khi xếp dọc */
+	.body {
+		flex: none;
+	}
+	.qrBtn {
+		align-self: center;
+	}
+	.join {
+		width: 100%;
+	}
+}

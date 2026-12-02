@@ -298,6 +298,19 @@ export interface MyCourseDetail {
 	practice_end: string | null;
 	progress_status: ProgressStatus | null;
 	rotations: MyRotation[];
+	/** Nhóm lớp Zalo của lớp mình (chỉ khi đã được duyệt) */
+	zalo_groups: MyZaloGroup[];
+}
+
+export interface MyZaloGroup {
+	program_id: string;
+	program_name: string;
+	/** Lớp của mình trong chương trình (mỗi lớp 1 nhóm Zalo) */
+	class_no: number;
+	/** Link vào nhóm; null = chỉ có mã QR */
+	url: string | null;
+	/** Ảnh QR (link đã ký); null = chỉ có link */
+	qr: { file_url: string; file_name: string | null } | null;
 }
 
 export const getMyCourse = (id: string) => apiClient.get<MyCourseDetail>(`/me/courses/${seg(id)}`);

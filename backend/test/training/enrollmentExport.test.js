@@ -44,6 +44,8 @@ const row = (over) => ({
 	status: 'approved',
 	// timestamp lưu giờ VN, đọc ra như UTC: 23:30 vẫn phải là ngày 20
 	registered_at: new Date(Date.UTC(2026, 10, 20, 23, 30)),
+	study_start: new Date(Date.UTC(2026, 11, 1)),
+	study_end: new Date(Date.UTC(2026, 11, 15)),
 	...over,
 });
 
@@ -124,7 +126,14 @@ test('chế độ toàn khóa: 1 sheet, có cột Chương trình, sắp theo ch
 			}),
 			row({ full_name: 'Lê Thị Cúc', program_id: 'P1' }),
 			row({ full_name: 'Nguyễn Văn An', program_id: 'P1' }),
-			row({ full_name: 'Phạm Văn Dũng', program_id: null, program_code: null, program_name: null }),
+			row({
+				full_name: 'Phạm Văn Dũng',
+				program_id: null,
+				program_code: null,
+				program_name: null,
+				study_start: null,
+				study_end: null,
+			}),
 		],
 	});
 	const out = await reload(wb);
@@ -149,6 +158,8 @@ test('chế độ toàn khóa: 1 sheet, có cột Chương trình, sắp theo ch
 		'Chương trình',
 		'Trạng thái',
 		'Ngày đăng ký',
+		'Bắt đầu học',
+		'Kết thúc học',
 	]);
 	const names = [4, 5, 6, 7].map((r) => cell(ws, r, 2));
 	assert.deepEqual(names, ['Nguyễn Văn An', 'Lê Thị Cúc', 'Trần Văn Bình', 'Phạm Văn Dũng']);
@@ -164,6 +175,11 @@ test('chế độ toàn khóa: 1 sheet, có cột Chương trình, sắp theo ch
 	assert.equal(cell(ws, 7, 11), '');
 	assert.equal(cell(ws, 4, 12), 'Đã duyệt');
 	assert.equal(cell(ws, 4, 13), '20/11/2026');
+	// Thời gian học: ngày đã tính sẵn (DATE đọc bằng getter UTC), chưa có ⇒ ô trống
+	assert.equal(cell(ws, 4, 14), '01/12/2026');
+	assert.equal(cell(ws, 4, 15), '15/12/2026');
+	assert.equal(cell(ws, 7, 14), '');
+	assert.equal(cell(ws, 7, 15), '');
 });
 
 test('không có quyền nhạy cảm: bỏ hẳn cột Số CCCD', async () => {

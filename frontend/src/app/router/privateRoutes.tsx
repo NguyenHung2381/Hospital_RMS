@@ -105,6 +105,9 @@ const PendingEnrollments = lazy(() => import('../../features/course/pages/Pendin
 const CourseDetail = lazy(() => import('../../features/course/pages/CourseDetail'));
 const BankReconcile = lazy(() => import('../../features/tuition/pages/BankReconcile'));
 const PracticeBoard = lazy(() => import('../../features/course/pages/PracticeBoard'));
+const PracticeHome = lazy(() => import('../../features/practice/pages/PracticeHome'));
+const PracticeReport = lazy(() => import('../../features/practice/pages/PracticeReport'));
+const RegistrationRounds = lazy(() => import('../../features/practice/pages/RegistrationRounds'));
 const PracticeRecords = lazy(() => import('../../features/course/pages/PracticeRecords'));
 const PracticeResults = lazy(() => import('../../features/course/pages/PracticeResults'));
 const PracticeRecordDetail = lazy(() => import('../../features/course/pages/PracticeRecordDetail'));
@@ -479,6 +482,29 @@ export const adminRoutes: RouteObject[] = [
 		path: '/admin/courses',
 		element: <LegacyCourses />,
 	},
+	// Thực hành cấp GPHN — màn chính theo chương trình + báo cáo năm
+	{
+		path: '/admin/gphn',
+		element: (
+			<RequirePermission perm='courses:read'>{admin('Thực hành cấp GPHN', <PracticeHome />)}</RequirePermission>
+		),
+	},
+	{
+		path: '/admin/gphn/dot-dang-ky',
+		element: (
+			<RequirePermission perm='courses:read'>
+				{admin('Đợt đăng ký thực hành GPHN', <RegistrationRounds />)}
+			</RequirePermission>
+		),
+	},
+	{
+		path: '/admin/gphn/bao-cao',
+		element: (
+			<RequirePermission perm='courses:read'>
+				{admin('Báo cáo năm thực hành GPHN', <PracticeReport />)}
+			</RequirePermission>
+		),
+	},
 	{
 		path: '/admin/practice-records',
 		element: (
@@ -491,7 +517,7 @@ export const adminRoutes: RouteObject[] = [
 		path: '/admin/practice-batches',
 		element: (
 			<RequirePermission perm='courses:read'>
-				{admin('Đợt thực hành GPHN', <Courses typeId={TRAINING_TYPE.GPHN} />)}
+				{admin('Sổ thực hành GPHN', <Courses typeId={TRAINING_TYPE.GPHN} />)}
 			</RequirePermission>
 		),
 	},

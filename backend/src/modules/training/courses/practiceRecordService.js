@@ -32,24 +32,76 @@ const STAGE_SQL = `CASE
     WHEN rc.total = 0 THEN 'unscheduled'
     ELSE 'practicing' END`;
 
-const list = async (actor = null) => {
-	const pool = await getPool();
-	const today = todayKeyVN();
-	const notice = await noticeDays();
-	const req = pool
-		.request()
-		.input('today', sql.Date, today)
-		.input('gphn', sql.VarChar(20), GPHN_TYPE);
+// Mã lọc "chưa chọn chương trình" (program_id rỗng)
+const NO_PROGRAM = 'none';
+
+/**
+ * Điều kiện lọc chung (danh sách hồ sơ + các vòng của chúng) — bind tham số vào `req`.
+ * @param {any} req
+ * @param {any} actor
+ * @param {{ programId?: string|null }} [opts]
+ */
+const scopeWhere = (req, actor, { programId = null } = {}) => {
+	req.input('gphn', sql.VarChar(20), GPHN_TYPE);
 	const where = ["(c.is_rolling = 'true' OR c.training_type_id = @gphn)"];
 	if (actor && scopeOf(actor, 'courses') === 'assigned') {
 		where.push(ASSIGNED_EXISTS_SQL);
 		req.input('actor_id', sql.VarChar(20), actor.id);
 	}
+	if (programId === NO_PROGRAM) where.push('e.program_id IS NULL');
+	else if (programId) {
+		where.push('e.program_id = @program_id');
+		req.input('program_id', sql.VarChar(20), programId);
+	}
+	return where.join(' AND ');
+};
+
+/**
+ * Các vòng của mọi hồ sơ trong phạm vi — để vẽ thanh tiến độ (mỗi đoạn 1 khoa).
+ * @returns {Promise<Map<string, object[]>>} enrollment_id → vòng theo thứ tự
+ */
+const loadSegments = async (pool, actor, opts, today, notice) => {
+	const req = pool.request();
+	const where = scopeWhere(req, actor, opts);
 	const r = await req.query(`
+    SELECT x.enrollment_id, x.id, x.seq, x.round_title, x.department_id,
+           COALESCE(d.name, x.department_name) AS department_name, x.start_date, x.end_date,
+           x.duration_text, x.result, x.attempt_no, x.mentor_user_id, x.mentor_name, x.mentor_phone
+    FROM enrollment_rotations x
+    JOIN course_enrollments e ON e.id = x.enrollment_id
+    JOIN courses c ON c.id = e.course_id
+    LEFT JOIN departments d ON d.id = x.department_id
+    WHERE ${where}
+    ORDER BY x.enrollment_id, x.seq, x.start_date, x.created_at`);
+	const map = new Map();
+	for (const x of r.recordset) {
+		const { enrollment_id: eid, ...seg } = x;
+		seg.phase = rotationPhase(seg, today, notice);
+		seg.notice_date = seg.end_date ? noticeDate(seg.end_date, notice) : null;
+		if (!map.has(eid)) map.set(eid, []);
+		map.get(eid).push(seg);
+	}
+	return map;
+};
+
+/**
+ * @param {object|null} actor
+ * @param {{ programId?: string|null, withSegments?: boolean }} [opts]
+ *   programId: chỉ hồ sơ của 1 chương trình ('none' = chưa chọn chương trình);
+ *   withSegments: kèm `segments` (các vòng) cho thanh tiến độ.
+ */
+const list = async (actor = null, opts = {}) => {
+	const pool = await getPool();
+	const today = todayKeyVN();
+	const notice = await noticeDays();
+	const req = pool.request().input('today', sql.Date, today);
+	const where = scopeWhere(req, actor, opts);
+	const rowsP = req.query(`
     SELECT e.id, e.course_id, c.name AS course_name, e.trainee_id, t.full_name AS trainee_name,
-           t.phone AS trainee_phone, ${boolExpr(`t.staff_user_id IS NOT NULL`)} AS is_internal,
+           t.phone AS trainee_phone, t.dob AS trainee_dob, t.qualification AS trainee_qualification,
+           ${boolExpr(`t.staff_user_id IS NOT NULL`)} AS is_internal,
            e.status, e.progress_status, e.practice_code, e.program_id, tp.code AS program_code, tp.name AS program_name,
-           e.start_date, e.end_date, e.sending_unit, e.registered_at,
+           e.start_date, e.end_date, e.sending_unit, e.registered_at, e.progress_date,
            ${STAGE_SQL} AS stage,
            rc.total AS rotation_total, rc.passed AS rotation_passed, rc.failed AS rotation_failed,
            rc.awaiting AS rotation_awaiting,
@@ -91,8 +143,12 @@ const list = async (actor = null) => {
 			'nx',
 		)}
     LEFT JOIN departments nd ON nd.id = nx.department_id
-    WHERE ${where.join(' AND ')}
+    WHERE ${where}
     ORDER BY e.registered_at DESC`);
+	const [r, segments] = await Promise.all([
+		rowsP,
+		opts.withSegments ? loadSegments(pool, actor, opts, today, notice) : null,
+	]);
 	return r.recordset.map((row) => {
 		const practicing = row.stage === 'practicing';
 		const currentPhase =
@@ -112,8 +168,9 @@ const list = async (actor = null) => {
 			current_phase: currentPhase,
 			current_notice_date: row.current_end_date ? noticeDate(row.current_end_date, notice) : null,
 			switch_soon: currentPhase === 'ending' && !!row.next_start_date,
+			...(segments && { segments: segments.get(row.id) ?? [] }),
 		};
 	});
 };
 
-module.exports = { list, GPHN_TYPE };
+module.exports = { list, GPHN_TYPE, NO_PROGRAM };

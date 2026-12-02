@@ -525,6 +525,21 @@ export interface ProgramClass {
 	class_start: string | null;
 	class_end: string | null;
 	class_approved: number;
+	/** Link nhóm lớp Zalo của lớp; null = chưa có nhóm */
+	zalo_group_url?: string | null;
+	/** Ảnh QR nhóm Zalo (link đã ký); null = chưa tải ảnh */
+	zalo_qr?: ZaloQrImage | null;
+}
+
+export interface ZaloQrImage {
+	file_url: string;
+	file_name: string | null;
+}
+
+/** Nhóm lớp Zalo của 1 lớp — kết quả POST /courses/:id/classes/zalo-group. */
+export interface ClassZaloGroup {
+	zalo_group_url: string | null;
+	zalo_qr: ZaloQrImage | null;
 }
 
 export type LecturerRole = 'main' | 'assistant';

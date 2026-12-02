@@ -1,6 +1,6 @@
 import { Modal, TableEmpty } from '@/shared/components';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { showToast } from '@/shared/utils/feedback';
+import { clearErrorToast, showToast } from '@/shared/utils/feedback';
 import { useEffect, useMemo, useState } from 'react';
 import { BuildingSvg, EditSvg, PlusSvg, SearchSvg, TrashSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
@@ -19,6 +19,8 @@ import { SCOPE_LABEL } from '../utils/venueScope';
 import styles from './Venues.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
+
+const LOAD_ERROR = 'Không thể tải danh sách địa điểm';
 
 const SCOPE_TEXT = Object.fromEntries(
 	Object.entries(SCOPE_LABEL).map(([k, v]) => [k, v.label]),
@@ -55,8 +57,11 @@ export default function Venues() {
 	useEffect(() => {
 		venueApi
 			.list()
-			.then((res) => setItems(res.data))
-			.catch(() => showToast('error', 'Không thể tải danh sách địa điểm'))
+			.then((res) => {
+				setItems(res.data);
+				clearErrorToast(LOAD_ERROR);
+			})
+			.catch(() => showToast('error', LOAD_ERROR))
 			.finally(() => setIsLoadingData(false));
 	}, [refreshKey]);
 

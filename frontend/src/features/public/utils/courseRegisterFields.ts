@@ -33,8 +33,6 @@ export const INFO_KEYS = [
 	'degree_number',
 	'degree_registry_number',
 	'workplace',
-	'work_specialty',
-	'work_seniority',
 	'trainee_type_id',
 ] as const;
 export const INVOICE_KEYS = [
@@ -113,8 +111,6 @@ export const FIELD_DEFS: Record<InfoKey | InvoiceKey, FieldDef> = {
 	degree_number: { label: 'Số hiệu văn bằng', required: true, type: 'text', rules: { maxLength: 50 } },
 	degree_registry_number: { label: 'Số vào sổ cấp bằng', required: true, type: 'text', rules: { maxLength: 50 } },
 	workplace: { label: 'Đơn vị công tác', required: false, type: 'text', rules: { maxLength: 200 }, externalOnly: true },
-	work_specialty: { label: 'Chuyên ngành đang công tác', required: false, type: 'text', rules: { maxLength: 200 } },
-	work_seniority: { label: 'Thâm niên công tác', required: false, type: 'text', rules: { maxLength: 100 } },
 	trainee_type_id: { label: 'Đối tượng học viên', required: false, type: 'select', dynamic: true },
 	invoice_org_name: { label: 'Tên đơn vị', required: false, type: 'text', rules: { maxLength: 255 } },
 	invoice_org_address: { label: 'Địa chỉ đơn vị', required: false, type: 'text', rules: { maxLength: 255 } },

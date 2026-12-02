@@ -5,6 +5,7 @@ const courseDocumentService = require('./courseDocumentService');
 const programDocumentService = require('../programs/programDocumentService');
 const courseEnrollmentService = require('./courseEnrollmentService');
 const programClassService = require('./programClassService');
+const classZaloGroupService = require('./classZaloGroupService');
 const enrollmentProgramService = require('./enrollmentProgramService');
 const practiceBoardService = require('./practiceBoardService');
 const coursePolicy = require('./coursePolicy');
@@ -115,6 +116,17 @@ const addClass = asyncHandler(async (req, res) => {
 		r,
 		`Đã mở thêm lớp ${r.class_no}${r.moved ? ` — chuyển ${r.moved} người chờ vào lớp` : ''}`,
 	);
+});
+
+const setClassZaloGroup = asyncHandler(async (req, res) => {
+	const r = await classZaloGroupService.setZaloGroup(
+		req.params.id,
+		req.body.class_id,
+		req.body,
+		req.file ?? null,
+		req.user.id,
+	);
+	return success(res, r, 'Đã lưu nhóm Zalo của lớp');
 });
 
 const removeClass = asyncHandler(async (req, res) => {
@@ -515,6 +527,7 @@ module.exports = {
 	cancelOpenClass,
 	addClass,
 	removeClass,
+	setClassZaloGroup,
 	moveToClass,
 	suggestClassDates,
 	setClassDates,

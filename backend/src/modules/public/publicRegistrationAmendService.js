@@ -28,6 +28,7 @@ const {
 	IDENTITY_FIELDS,
 	SNAPSHOT_FIELDS,
 	INVOICE_FIELDS,
+	RETIRED_FIELDS,
 } = require('../training/registration/registrationConstants');
 const { maskEmail } = require('../../utils/maskEmail');
 const { httpError, badRequest } = require('../../utils/httpError');
@@ -180,11 +181,11 @@ const amend = async (reg, data, custom, opts = {}) => {
 
 	const before = reg.snapshot ?? {};
 	const after = buildSnapshot(data, { internal });
-	if (internal)
-		for (const k of LOCKED_INTERNAL) {
-			if (before[k] === undefined) delete after[k];
-			else after[k] = before[k];
-		}
+	// Trường form không còn hỏi: giữ giá trị của bản khai cũ (form sửa không gửi lên)
+	for (const k of [...(internal ? LOCKED_INTERNAL : []), ...RETIRED_FIELDS]) {
+		if (before[k] === undefined) delete after[k];
+		else after[k] = before[k];
+	}
 	const fullName = after.full_name ?? before.full_name ?? '';
 	if (!signatureMatches(data.signature_name, fullName))
 		throw badRequest('Họ tên ký xác nhận phải trùng với họ tên trên bản đăng ký');

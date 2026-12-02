@@ -44,6 +44,7 @@ const COLUMNS = [
 			'DELETE FROM trainee_documents WHERE file_id = @id',
 			'UPDATE certificates SET file_id = NULL WHERE file_id = @id',
 			'UPDATE cme_records SET evidence_file_id = NULL WHERE evidence_file_id = @id',
+			'UPDATE course_programs SET zalo_qr_file_id = NULL WHERE zalo_qr_file_id = @id',
 			'DELETE FROM training_files WHERE id = @id',
 		],
 	},

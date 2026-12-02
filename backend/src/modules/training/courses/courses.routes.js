@@ -30,6 +30,11 @@ const uploadCourseDoc = createTrainingUpload('course_document', {
 	maxSizeMB: Number(process.env.TRAINING_MEDIA_MAX_MB || 300),
 	allowMedia: true,
 });
+// Ảnh QR nhóm Zalo của lớp: chỉ ảnh, nhỏ (thư mục training/class_zalo_qr/<mã khóa>)
+const uploadClassZaloQr = createTrainingUpload(require('./classZaloGroupService').FILE_ENTITY, {
+	maxSizeMB: 5,
+	extensions: ['.png', '.jpg', '.jpeg', '.webp'],
+});
 
 router.use(authenticate);
 
@@ -108,7 +113,32 @@ router.get(
 router.get(
 	'/practice-records',
 	authorizePermission(['courses', 'read']),
+	[
+		query('program_id').optional({ checkFalsy: true }).isString().isLength({ max: 20 }),
+		query('segments').optional().isIn(['0', '1', 'true', 'false']),
+	],
+	validate,
 	practiceCtrl.listPracticeRecords,
+);
+// Thực hành GPHN theo chương trình + báo cáo năm (01/10 → 30/09) — trước '/:id'.
+router.get(
+	'/practice-programs',
+	authorizePermission(['courses', 'read']),
+	practiceCtrl.listPracticePrograms,
+);
+router.get(
+	'/practice-report',
+	authorizePermission(['courses', 'read']),
+	[query('year').optional({ checkFalsy: true }).isInt({ min: 2000, max: 2100 })],
+	validate,
+	practiceCtrl.getPracticeReport,
+);
+router.post(
+	'/practice-report/export',
+	authorizePermission(['courses', 'read']),
+	[body('year').optional({ nullable: true }).isInt({ min: 2000, max: 2100 })],
+	validate,
+	practiceCtrl.exportPracticeReport,
 );
 // Nhập kết quả vòng hàng loạt (phiếu giấy của NHD) — vòng đã kết thúc chưa đánh giá.
 router.get(
@@ -239,6 +269,22 @@ router.post(
 	[body('class_id').notEmpty().withMessage('Vui lòng chọn lớp')],
 	validate,
 	ctrl.removeClass,
+);
+// Nhóm lớp Zalo của 1 lớp (course_programs): link nhóm + ảnh QR (nếu có). Học viên đã được
+// duyệt thấy nhóm của lớp mình ở trang khóa học. multipart: class_id, zalo_group_url ('' = bỏ
+// link), qr (ảnh mới), remove_qr=true (bỏ ảnh).
+router.post(
+	'/:id/classes/zalo-group',
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	uploadClassZaloQr.single('qr'),
+	[
+		body('class_id').isString().notEmpty().withMessage('Vui lòng chọn lớp'),
+		body('zalo_group_url').optional({ nullable: true }).isString().trim().isLength({ max: 500 }),
+		body('remove_qr').optional().isIn(['true', 'false', true, false]),
+	],
+	validate,
+	ctrl.setClassZaloGroup,
 );
 // Chuyển học viên đã duyệt sang lớp khác cùng chương trình.
 router.post(
