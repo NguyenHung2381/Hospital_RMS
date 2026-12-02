@@ -386,11 +386,20 @@ jobs:
   # hành, liệt kê commit bị gỡ. Deploy lại đúng bản đang chạy thì không tạo.
   # Chạy trên runner GitHub (không phải máy chủ), chỉ gọi API, không checkout.
   # Lỗi ở đây không làm đỏ lần deploy đã xong (production đã chạy bản mới).
+  #
+  # Tag prod-* tạo bằng RELEASE_TOKEN (fine-grained PAT: Contents + Workflows write,
+  # chỉ repo này), secret của environment `release` (chỉ nhánh main, không cần duyệt).
+  # GITHUB_TOKEN không có quyền `workflows` nên GitHub từ chối tạo tag trỏ vào commit
+  # mà .github/workflows khác main (HTTP 403 "Resource not accessible by integration")
+  # — đúng ca rollback về bản cũ sau khi đã sửa workflow. Thiếu secret thì dùng
+  # GITHUB_TOKEN như cũ: deploy bản mới nhất vẫn có bản phát hành, rollback thì không.
+  # Gọi từ ci.yml phải kèm `secrets: inherit` thì secret environment mới tới đây.
   release:
     name: Bản phát hành production
     needs: [gate, deploy]
     if: inputs.environment == 'production' && needs.deploy.result == 'success'
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 5
     continue-on-error: true
     permissions:
@@ -399,6 +408,7 @@ jobs:
       - name: Tạo bản phát hành
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           TAG: ${{ inputs.tag }}
           REASON_JSON: ${{ needs.gate.outputs.reason || '""' }}
           CI_RUN: ${{ needs.gate.outputs.ci_run }}
@@ -466,5 +476,16 @@ jobs:
             echo ""
             echo "$changes"
           } > "$f"
-          gh release create "$new" --repo "$repo" --target "$TAG" --title "$title" --notes-file "$f" --latest
+          # Chỉ bước ghi (tạo tag + release) dùng PAT; các bước đọc ở trên dùng GITHUB_TOKEN
+          if ! GH_TOKEN="${RELEASE_TOKEN:-$GH_TOKEN}" \
+            gh release create "$new" --repo "$repo" --target "$TAG" --title "$title" --notes-file "$f" --latest; then
+            if [ -z "$RELEASE_TOKEN" ]; then
+              msg="Không tạo được bản phát hành $new bằng GITHUB_TOKEN — thường do .github/workflows ở ${TAG::7} khác main (rollback về bản cũ). Đặt secret RELEASE_TOKEN ở environment release (xem .github/CICD.md)."
+            else
+              msg="Không tạo được bản phát hành $new bằng RELEASE_TOKEN — kiểm tra PAT còn hạn, đủ quyền Contents + Workflows (write) trên repo này."
+            fi
+            echo "::error::$msg"
+            echo "- ❌ $msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           echo "- Bản phát hành: [$new]($url/releases/tag/$new)" >> "$GITHUB_STEP_SUMMARY"

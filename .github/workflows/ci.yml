@@ -187,6 +187,8 @@ jobs:
     with:
       environment: staging
       tag: ${{ github.sha }}
+    # Secret environment staging (MIGRATION_DB_*) — xem chú thích ở deploy-production
+    secrets: inherit # zizmor: ignore[secrets-inherit] — xem chú thích ở deploy-production
 
   # Chỉ tự deploy khi AUTO_DEPLOY_PRODUCTION=true VÀ environment production đã có
   # người duyệt (required reviewers) VÀ cùng lần chạy đã deploy staging xanh.
@@ -206,3 +208,7 @@ jobs:
     with:
       environment: production
       tag: ${{ github.sha }}
+    # Như job image: thiếu dòng này thì secret của environment production (MIGRATION_DB_*)
+    # và release (RELEASE_TOKEN) tới deploy.yml rỗng (actions/runner#4453) — deploy tự
+    # động phải lấy mật khẩu migration từ ~/.pgpass, rollback không có bản phát hành.
+    secrets: inherit # zizmor: ignore[secrets-inherit] — xem chú thích ngay trên

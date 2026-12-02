@@ -92,6 +92,12 @@ PR ──► Tiêu đề PR (check-pr-title.yml, riêng): Conventional Commits
      - Kiểm tra 1 image đã có annotation chưa: lệnh *Tự xác minh 1 image* ở mục Vận hành, thêm `-a git_sha=<sha>`.
    - Đổi khoá (lộ khoá, người giữ nghỉ việc): tạo cặp mới, thay cả 3 giá trị, chạy lại toàn bộ CI của commit đang chạy production (như mục chuyển tiếp ở trên: build lại và ký bằng khoá mới).
    Chữ ký không đẩy lên log minh bạch công khai (Rekor): khoá tự quản nên Rekor không thêm bảo đảm đáng kể, và nếu repo chuyển private thì tên repo không lộ ra ngoài. Việc xác minh chỉ dựa vào khoá công khai ở trên.
+7. **Token bản phát hành (`RELEASE_TOKEN`)** — để rollback cũng có bản phát hành `prod-*`:
+   - Vì sao: tag `prod-*` trỏ vào commit được deploy. Rollback về commit mà `.github/workflows` khác `main` (đã sửa workflow sau đó) thì GitHub coi tạo tag đó là đưa workflow vào repo, đòi quyền `workflows` — `GITHUB_TOKEN` không bao giờ có quyền này → job *Bản phát hành production* lỗi `HTTP 403: Resource not accessible by integration` (deploy vẫn xanh, chỉ thiếu bản phát hành).
+   - GitHub → Settings (tài khoản) → Developer settings → **Fine-grained personal access tokens** → *Generate new token*: *Repository access* = **Only select repositories** → repo này; *Permissions* → Repository: **Contents: Read and write**, **Workflows: Read and write** (Metadata: read tự thêm). Không cấp gì khác. Hạn tối đa cho phép; ghi lịch đổi trước ngày hết hạn.
+   - Repo → Settings → Environments → **New environment** `release`: *Deployment branches* = chỉ `main`, **không** bật *Required reviewers* (job chạy sau khi production đã được duyệt). Secret: `RELEASE_TOKEN` = PAT vừa tạo. Không đặt ở mức repo: secret repo đọc được từ workflow ở mọi nhánh.
+   - PAT chỉ dùng cho lệnh tạo tag + release; các bước đọc vẫn dùng `GITHUB_TOKEN`. Bản phát hành sẽ đứng tên chủ PAT. Chưa đặt secret thì job quay về `GITHUB_TOKEN`: deploy bản mới nhất vẫn có bản phát hành, rollback qua lần sửa workflow thì lỗi kèm hướng dẫn trong Summary.
+   - PAT hết hạn / bị thu hồi: job báo lỗi *kiểm tra PAT còn hạn* — tạo PAT mới, thay secret. Bù bản phát hành thiếu bằng tay: tab Releases → *Draft a new release*, tag `prod-YYYY.MM.DD.N` mới, *Target* = SHA đã deploy (bằng tài khoản của bạn thì không vướng 403).
 
 ## Kiểm tra trước khi push (máy dev)
 
