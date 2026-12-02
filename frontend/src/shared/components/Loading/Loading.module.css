@@ -139,6 +139,16 @@
 	}
 }
 
+/* Cùng pha với đồng hồ chung (xem index.tsx): delay âm = bắt đầu giữa chừng, đúng
+   góc mà lần vẽ trước đang quay dở. Đặt sau shorthand `animation` (shorthand đưa
+   delay về 0) và độ ưu tiên cao hơn; áp được cả khi giảm chuyển động đổi thời lượng. */
+.wrapper .ringOuter,
+.wrapper .ringInner,
+.wrapper .logoCircle,
+.wrapper .progressIndeterminate {
+	animation-delay: calc(var(--loading-elapsed, 0) * -1ms);
+}
+
 /* Chữ chỉ dành cho trình đọc màn hình */
 .srOnly {
 	position: absolute;
