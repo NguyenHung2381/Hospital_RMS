@@ -1,7 +1,8 @@
 /**
  * practiceDocumentService.js — sinh giấy tờ thực hành GPHN (.docx) từ hồ sơ ghi
- * danh: Đơn đề nghị thực hành, Hợp đồng thực hành, Phiếu nhận xét quá trình thực
- * hành (1 phiếu / vòng). Mẫu ở backend/templates/training/, chuyển từ mẫu trộn thư
+ * danh: Đơn đề nghị thực hành, Hợp đồng thực hành, Quyết định phân công người hướng dẫn
+ * (bảng lặp {#nhd}…{/nhd} mọi vòng), Phiếu nhận xét quá trình thực hành và Giấy giới thiệu
+ * chuyển khoa (1 tờ / vòng). Mẫu ở backend/templates/training/, chuyển từ mẫu trộn thư
  * của phòng Đào tạo bằng scripts/convert-mergefield-template.js — tên biến là tên
  * cột sổ thực hành bỏ dấu ({ho_va_ten}, {khoa_thuc_hanh_1}…).
  * Thêm mẫu mới: chép file đã chuyển vào templates/training + khai báo 1 dòng TEMPLATES.
@@ -27,12 +28,23 @@ const TEMPLATES = {
 		perRotation: false,
 	},
 	'hop-dong': { file: 'hop-dong-thuc-hanh.docx', label: 'Hợp đồng thực hành', perRotation: false },
+	'quyet-dinh': {
+		file: 'quyet-dinh-phan-cong-nhd.docx',
+		label: 'Quyết định phân công người hướng dẫn',
+		perRotation: false,
+	},
 	'phieu-nhan-xet': {
 		file: 'phieu-nhan-xet-thuc-hanh.docx',
 		label: 'Phiếu nhận xét quá trình thực hành',
 		perRotation: true,
 	},
+	'giay-gioi-thieu': {
+		file: 'giay-gioi-thieu-chuyen-khoa.docx',
+		label: 'Giấy giới thiệu chuyển khoa',
+		perRotation: true,
+	},
 };
+const TYPES = Object.keys(TEMPLATES);
 
 // Ô thiếu dữ liệu in thành dòng chấm để điền tay
 const BLANK = '……………';
@@ -47,6 +59,19 @@ const dmy = (v) => {
 const salutation = (gender) => (gender === 'male' ? 'ông' : gender === 'female' ? 'bà' : '');
 // Mẫu viết "tại khoa «Khoa_thực_hành_1»" ⇒ bỏ chữ "Khoa" đầu tên trong danh mục.
 const shortDept = (name) => String(name ?? '').replace(/^\s*khoa\s+/i, '');
+// Giấy giới thiệu "Kính gửi: Khoa Phụ Sản" — tên danh mục đã có Khoa / Trung tâm… thì giữ nguyên
+const placeName = (name) => {
+	const n = String(name ?? '').trim();
+	if (!n) return '';
+	return /^(khoa|trung tâm|phòng|đơn vị)(\s|$)/i.test(n) ? n : `Khoa ${n}`;
+};
+// "424.BS" ⇒ số "424" (số quyết định / giấy giới thiệu) và nhóm "BS" (tiêu đề danh sách NHD)
+const codeNumber = (code) => /^\s*(\d+)/.exec(code ?? '')?.[1] ?? '';
+const codeGroup = (code) => /^\s*\d+\.([A-Za-zĐđ]+)/.exec(code ?? '')?.[1] ?? '';
+const dateParts = (v) => {
+	const s = dmy(v);
+	return s ? s.split('/') : ['', '', ''];
+};
 
 const rotationFields = (r, n) =>
 	r
@@ -63,6 +88,7 @@ const rotationFields = (r, n) =>
 				[`tdcm_ng_huong_dan_${n}`]: r.mentor_qualification ?? '',
 				[`so_cchn_${n}`]: r.mentor_license_no ?? '',
 				[`ngay_cap_cchn_${n}`]: dmy(r.mentor_license_date),
+				[`noi_den_${n}`]: placeName(r.department_name),
 				[`dien_thoai_${n}`]: r.mentor_phone ?? '',
 				[`pvhdcm_cua_nhd_th_${n}`]: r.mentor_scope ?? '',
 			}
@@ -100,6 +126,23 @@ const buildFields = ({ enrollment: e, trainee: t, rotations }, rotation = null) 
 		ngay_ket_thuc: dmy(e.end_date),
 		dia_diem_thuc_hanh: location,
 		don_vi_cu_di: e.sending_unit ?? '',
+		// Quyết định phân công NHD: số theo mã thực hành, ngày ký = ngày bắt đầu thực hành
+		so_ma_thuc_hanh: codeNumber(e.practice_code),
+		nhom_ma_ngoac: codeGroup(e.practice_code) ? ` (${codeGroup(e.practice_code)})` : ' ',
+		qd_ngay: dateParts(e.start_date)[0],
+		qd_thang: dateParts(e.start_date)[1],
+		qd_nam: dateParts(e.start_date)[2],
+		// Bảng danh sách NHD của Quyết định — mỗi vòng (trừ vòng không đạt) 1 dòng
+		nhd: active.map((r, i) => ({
+			stt: String(i + 1),
+			nhd_ho_ten: r.mentor_name ?? '',
+			nhd_tdcm: r.mentor_qualification ?? '',
+			nhd_so_cchn: r.mentor_license_no ?? '',
+			nhd_pvhn: r.mentor_scope ?? '',
+			nhd_khoa: shortDept(r.department_name),
+			nhd_tu_ngay: dmy(r.start_date),
+			nhd_den_ngay: dmy(r.end_date),
+		})),
 	};
 	active.forEach((r, i) => Object.assign(fields, rotationFields(r, i + 1)));
 	if (rotation) Object.assign(fields, rotationFields(rotation, 1));
@@ -112,14 +155,30 @@ const loadTemplate = (type) => {
 	return { ...tpl, buffer: fs.readFileSync(path.join(TEMPLATE_DIR, tpl.file)) };
 };
 
-// Biến có trong mẫu (để báo trước ô nào còn thiếu dữ liệu).
+// Biến có trong mẫu (để báo trước ô nào còn thiếu dữ liệu). Biến trong khối lặp {#x}…{/x}
+// là trường của từng dòng — không tính ở đây (loopTags).
 const tagsCache = new Map();
+const LOOP_RE = /\{#([a-z0-9_]+)\}[\s\S]*?\{\/\1\}/g;
+const templateXml = (type) =>
+	new PizZip(loadTemplate(type).buffer).file('word/document.xml').asText();
 const templateTags = (type) => {
 	if (!tagsCache.has(type)) {
-		const xml = new PizZip(loadTemplate(type).buffer).file('word/document.xml').asText();
+		const xml = templateXml(type).replace(LOOP_RE, '');
 		tagsCache.set(type, [...new Set([...xml.matchAll(/\{([a-z0-9_]+)\}/g)].map((m) => m[1]))]);
 	}
 	return tagsCache.get(type);
+};
+/** Khối lặp của mẫu: { tên khối: [biến của từng dòng] }. */
+const loopCache = new Map();
+const loopTags = (type) => {
+	if (!loopCache.has(type)) {
+		/** @type {Record<string, string[]>} */
+		const out = {};
+		for (const m of templateXml(type).matchAll(LOOP_RE))
+			out[m[1]] = [...new Set([...m[0].matchAll(/\{([a-z0-9_]+)\}/g)].map((x) => x[1]))];
+		loopCache.set(type, out);
+	}
+	return loopCache.get(type);
 };
 
 const render = (type, fields) => {
@@ -128,8 +187,15 @@ const render = (type, fields) => {
 		linebreaks: true,
 		nullGetter: () => BLANK,
 	});
+	const cell = (v) => (v === '' || v == null ? BLANK : String(v));
+	// Mảng (bảng lặp) giữ dạng mảng, từng ô trống in dòng chấm như ô thường
 	const data = Object.fromEntries(
-		Object.entries(fields).map(([k, v]) => [k, v === '' || v == null ? BLANK : String(v)]),
+		Object.entries(fields).map(([k, v]) => [
+			k,
+			Array.isArray(v)
+				? v.map((row) => Object.fromEntries(Object.entries(row).map(([c, x]) => [c, cell(x)])))
+				: cell(v),
+		]),
 	);
 	doc.render(data);
 	return doc.getZip().generate({ type: 'nodebuffer', compression: 'DEFLATE' });
@@ -153,10 +219,16 @@ const loadRecord = async (enrollmentId) => {
 	return { enrollment, trainee, rotations };
 };
 
-const missingOf = (type, fields) =>
-	templateTags(type).filter(
-		(tag) => fields[tag] === undefined || fields[tag] === '' || fields[tag] === null,
-	);
+const missingOf = (type, fields) => {
+	const empty = (v) => v === undefined || v === '' || v === null;
+	const out = templateTags(type).filter((tag) => empty(fields[tag]));
+	// Bảng lặp: chưa có dòng nào, hoặc có dòng thiếu ô (VD vòng chưa phân công NHD)
+	for (const [loop, cols] of Object.entries(loopTags(type))) {
+		const rows = Array.isArray(fields[loop]) ? fields[loop] : [];
+		if (!rows.length || rows.some((r) => cols.some((c) => empty(r[c])))) out.push(loop);
+	}
+	return [...new Set(out)];
+};
 
 const LABELS = {
 	ma_thuc_hanh: 'mã thực hành',
@@ -185,6 +257,12 @@ const LABELS = {
 	thoi_gian_bat_dau_khoa_1: 'ngày bắt đầu vòng',
 	thoi_gian_ket_thuc_khoa_1: 'ngày kết thúc vòng',
 	tong_thoi_gian_khoa_1: 'thời gian vòng',
+	noi_den_1: 'khoa đến',
+	so_ma_thuc_hanh: 'số (theo mã thực hành)',
+	qd_ngay: 'ngày bắt đầu',
+	qd_thang: 'ngày bắt đầu',
+	qd_nam: 'ngày bắt đầu',
+	nhd: 'người hướng dẫn của các vòng',
 };
 const label = (tag) => LABELS[tag] ?? tag;
 
@@ -203,6 +281,13 @@ const describe = async (enrollmentId) => {
 			id: r.id,
 			label: `${r.round_title ?? 'Vòng'}${r.department_name ? ` — ${r.department_name}` : ''}`,
 			missing: missingOf('phieu-nhan-xet', buildFields(rec, r)).map(label),
+			// Ô thiếu theo từng mẫu "mỗi vòng 1 tờ" (phiếu nhận xét, giấy giới thiệu)
+			missing_by_type: Object.fromEntries(
+				TYPES.filter((t) => TEMPLATES[t].perRotation).map((t) => [
+					t,
+					missingOf(t, buildFields(rec, r)).map(label),
+				]),
+			),
 		})),
 	};
 };
@@ -253,6 +338,8 @@ const generate = async (enrollmentId, type, rotationId = null) => {
 
 module.exports = {
 	TEMPLATES,
+	TYPES,
+	loopTags,
 	DOCX_MIME,
 	buildFields,
 	describe,

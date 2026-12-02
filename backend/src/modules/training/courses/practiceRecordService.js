@@ -5,12 +5,16 @@
  * Mỗi dòng kèm giai đoạn (stage), vòng đang diễn ra hôm nay (khoa / NHD), vòng
  * kế tiếp và số vòng đã qua mà chưa đánh giá. Lọc / tìm / phân trang ở giao diện
  * (vài trăm – vài nghìn hồ sơ).
+ * Kèm mốc thời gian (practiceTimeline): phase = trạng thái toàn khóa (đang thực hành / sắp
+ * kết thúc / đã hết thời gian…), current_phase = trạng thái vòng đang học, switch_soon = vòng
+ * đang học đã tới ngày báo trước và còn vòng kế tiếp (sắp chuyển khoa).
  * Phạm vi 'assigned' (giảng viên) chỉ thấy khóa mình được phân công.
  */
 const { getPool, sql, boolExpr, outerApply } = require('../../../config/db');
 const { scopeOf } = require('../../../permissions/authz');
 const { todayKeyVN } = require('../../../utils/vnDate');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
+const { noticeDays, noticeDate, coursePhase, rotationPhase } = require('./practiceTimeline');
 
 const GPHN_TYPE = 'TRNTP-GPHN';
 
@@ -30,9 +34,11 @@ const STAGE_SQL = `CASE
 
 const list = async (actor = null) => {
 	const pool = await getPool();
+	const today = todayKeyVN();
+	const notice = await noticeDays();
 	const req = pool
 		.request()
-		.input('today', sql.Date, todayKeyVN())
+		.input('today', sql.Date, today)
 		.input('gphn', sql.VarChar(20), GPHN_TYPE);
 	const where = ["(c.is_rolling = 'true' OR c.training_type_id = @gphn)"];
 	if (actor && scopeOf(actor, 'courses') === 'assigned') {
@@ -49,7 +55,7 @@ const list = async (actor = null) => {
            rc.awaiting AS rotation_awaiting,
            cur.round_title AS current_round, cur.department_id AS current_department_id,
            COALESCE(cd.name, cur.department_name) AS current_department, cur.mentor_user_id AS current_mentor_user_id,
-           cur.mentor_name AS current_mentor, cur.end_date AS current_end_date,
+           cur.mentor_name AS current_mentor, cur.start_date AS current_start_date, cur.end_date AS current_end_date,
            nx.round_title AS next_round, COALESCE(nd.name, nx.department_name) AS next_department, nx.start_date AS next_start_date
     FROM course_enrollments e
     JOIN courses c ON c.id = e.course_id
@@ -68,7 +74,7 @@ const list = async (actor = null) => {
     -- Vòng đang diễn ra hôm nay
     ${outerApply(
 			`
-      SELECT x.round_title, x.department_id, x.department_name, x.mentor_user_id, x.mentor_name, x.end_date
+      SELECT x.round_title, x.department_id, x.department_name, x.mentor_user_id, x.mentor_name, x.start_date, x.end_date
       FROM enrollment_rotations x
       WHERE x.enrollment_id = e.id AND x.start_date <= @today AND x.end_date >= @today AND x.result <> 'fail'
       ORDER BY x.seq OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`,
@@ -87,7 +93,27 @@ const list = async (actor = null) => {
     LEFT JOIN departments nd ON nd.id = nx.department_id
     WHERE ${where.join(' AND ')}
     ORDER BY e.registered_at DESC`);
-	return r.recordset;
+	return r.recordset.map((row) => {
+		const practicing = row.stage === 'practicing';
+		const currentPhase =
+			practicing && row.current_end_date
+				? rotationPhase(
+						{ start_date: row.current_start_date, end_date: row.current_end_date },
+						today,
+						notice,
+					)
+				: null;
+		return {
+			...row,
+			phase:
+				practicing || row.stage === 'completed' || row.stage === 'dropped'
+					? coursePhase(row, today, notice)
+					: null,
+			current_phase: currentPhase,
+			current_notice_date: row.current_end_date ? noticeDate(row.current_end_date, notice) : null,
+			switch_soon: currentPhase === 'ending' && !!row.next_start_date,
+		};
+	});
 };
 
 module.exports = { list, GPHN_TYPE };

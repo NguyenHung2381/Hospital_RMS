@@ -282,7 +282,34 @@ export interface EnrollmentRotation {
 	/** Khoa được chọn của vòng (rỗng = không giới hạn). */
 	allowed_department_ids: string[];
 	warnings: string[];
+	/** Trạng thái hôm nay (backend practiceTimeline). */
+	phase: RotationPhase;
+	/** Ngày bắt đầu báo "sắp chuyển khoa" (ngày kết thúc lùi N ngày làm việc). */
+	notice_date: string | null;
 }
+
+export type RotationPhase = 'unscheduled' | 'upcoming' | 'active' | 'ending' | 'awaiting' | 'passed' | 'failed';
+export const ROTATION_PHASE_LABEL: Record<RotationPhase, string> = {
+	unscheduled: 'Chưa có ngày',
+	upcoming: 'Chưa đến',
+	active: 'Đang thực hành',
+	ending: 'Sắp chuyển khoa',
+	awaiting: 'Chờ đánh giá',
+	passed: 'Đạt',
+	failed: 'Không đạt',
+};
+
+/** Trạng thái toàn khóa của hồ sơ thực hành theo ngày kết thúc toàn khóa. */
+export type CoursePhase = 'unscheduled' | 'not_started' | 'active' | 'ending' | 'overdue' | 'completed' | 'dropped';
+export const COURSE_PHASE_LABEL: Record<CoursePhase, string> = {
+	unscheduled: 'Chưa có ngày',
+	not_started: 'Chưa bắt đầu',
+	active: 'Đang thực hành',
+	ending: 'Sắp kết thúc khóa',
+	overdue: 'Đã hết thời gian',
+	completed: 'Đã kết thúc',
+	dropped: 'Nghỉ học',
+};
 
 export interface RotationRound {
 	id: string;
@@ -298,6 +325,8 @@ export interface RotationList {
 	rows: EnrollmentRotation[];
 	rounds: RotationRound[];
 	max_mentor_load: number;
+	/** Số ngày làm việc báo trước khi chuyển khoa (cấu hình PRACTICE_ROTATION_NOTICE_DAYS). */
+	notice_days: number;
 	/** Số vòng Đạt ở hồ sơ khác của cùng học viên có thể công nhận sang hồ sơ này. */
 	previous_passed: number;
 }
@@ -357,6 +386,13 @@ export interface PracticeRecordRow {
 	next_round: string | null;
 	next_department: string | null;
 	next_start_date: string | null;
+	/** Trạng thái toàn khóa (null khi chưa duyệt / chưa xếp lịch). */
+	phase: CoursePhase | null;
+	/** Trạng thái vòng đang học hôm nay. */
+	current_phase: RotationPhase | null;
+	current_notice_date: string | null;
+	/** Vòng đang học đã tới ngày báo trước và còn vòng kế tiếp. */
+	switch_soon: boolean;
 }
 
 // ─── Tổng hợp thực hành GPHN theo ngày (GET /courses/practice-board) ───────
@@ -421,7 +457,7 @@ export interface PracticeBoard {
 	};
 }
 
-/** Người hướng dẫn tìm được (GET /staff-licenses/mentors). */
+/** Người hướng dẫn gợi ý cho 1 vòng (GET /courses/rotations/:id/mentor-options). */
 export interface MentorOption {
 	user_id: string;
 	staff_number: number | null;
@@ -430,6 +466,21 @@ export interface MentorOption {
 	license_no: string | null;
 	practice_scope: string | null;
 	department_name: string | null;
+	/** Có trong danh sách người hướng dẫn đủ điều kiện. */
+	mentor_eligible: boolean;
+	experience_years: number | null;
+	/** Số học viên khác đang kèm cùng lúc (đỉnh) trong khoảng ngày của vòng; null khi vòng chưa có ngày. */
+	load: number | null;
+	/** Lý do không chọn được (ngoài danh sách đủ điều kiện / đã kèm đủ học viên); null = chọn được. */
+	blocked: string | null;
+}
+export interface MentorOptionList {
+	rows: MentorOption[];
+	max_mentor_load: number;
+	/** Cấu hình chỉ cho chọn NHD trong danh sách đủ điều kiện. */
+	eligible_only: boolean;
+	/** Số nhân sự đang trong danh sách đủ điều kiện (null khi eligible_only tắt). */
+	eligible_total: number | null;
 }
 
 /** Chương trình đào tạo áp dụng cho khóa (chọn trong form khóa học). */

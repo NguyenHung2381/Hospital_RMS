@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import { PlusSvg, UploadSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
-import { Can, ConfirmDeleteModal, Pagination, SearchableSelect, TableEmpty } from '@/shared/components';
+import { Badge, Can, ConfirmDeleteModal, Pagination, SearchableSelect, TableEmpty } from '@/shared/components';
 import { SkeletonTable } from '@/shared/components/Loading';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { RowActions, SearchInput } from '@/shared/components/Table/TableToolbar';
@@ -22,9 +22,10 @@ const EXCEL_COLS: ExcelColumn<StaffLicense>[] = [
 	{ header: 'Mã nhân viên', value: (x) => x.staff_number },
 	{ header: 'Họ và tên', value: (x) => x.user_full_name },
 	{ header: 'Khoa/phòng', value: (x) => x.department_name },
+	{ header: 'NHD đủ điều kiện', value: (x) => (x.mentor_eligible ? 'Có' : '') },
 	...LICENSE_FIELDS.map((f) => ({
 		header: FIELD_LABELS[f],
-		value: (x: StaffLicense) => (DATE_FIELDS.has(f) ? formatDateVN(x[f]) : x[f]),
+		value: (x: StaffLicense) => (DATE_FIELDS.has(f) ? formatDateVN(x[f] as string | null) : x[f]),
 	})),
 ];
 
@@ -60,6 +61,7 @@ export default function StaffLicenses() {
 							search: d.search,
 							department_id: d.departmentId,
 							has_license: d.hasLicense,
+							mentor_eligible: d.mentorEligible,
 						});
 						all.push(...res.data);
 						if (all.length >= res.pagination.total || !res.data.length) return all;
@@ -109,6 +111,16 @@ export default function StaffLicenses() {
 							<option value='1'>Đã có số CCHN</option>
 							<option value='0'>Chưa có số CCHN</option>
 						</select>
+						<select
+							className={styles.filterSelect}
+							aria-label='Lọc theo danh sách người hướng dẫn thực hành'
+							value={d.mentorEligible}
+							onChange={(e) => d.setMentorEligible(e.target.value)}
+						>
+							<option value=''>Người hướng dẫn: tất cả</option>
+							<option value='1'>Trong danh sách NHD đủ điều kiện</option>
+							<option value='0'>Không trong danh sách NHD</option>
+						</select>
 					</div>
 				</div>
 
@@ -142,7 +154,16 @@ export default function StaffLicenses() {
 											<div className={tbl.cellSub}>
 												{l.staff_number ? `MNV ${l.staff_number}` : 'Chưa có MNV'}
 												{l.department_name ? ` · ${l.department_name}` : ''}
+												{l.experience_years != null ? ` · ${l.experience_years} năm kinh nghiệm` : ''}
 											</div>
+											{l.mentor_eligible && (
+												<Badge
+													tone='teal'
+													title='Có trong danh sách người hướng dẫn thực hành đủ điều kiện (Phụ lục 1)'
+												>
+													NHD đủ điều kiện
+												</Badge>
+											)}
 										</td>
 										<td className={styles.td}>
 											{l.license_no ? (

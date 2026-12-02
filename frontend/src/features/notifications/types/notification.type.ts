@@ -4,6 +4,7 @@ export const NOTIF_TYPES: { value: string; label: string; category: NotifCategor
 	{ value: 'broadcast', label: 'Thông báo chung', category: 'system' },
 	{ value: 'warning', label: 'Cảnh báo', category: 'warning' },
 	{ value: 'deadline_reminder', label: 'Nhắc hạn nộp', category: 'warning' },
+	{ value: 'practice_rotation', label: 'Nhắc chuyển khoa thực hành', category: 'warning' },
 	{ value: 'topic_approved', label: 'Duyệt đề tài', category: 'approval' },
 	{ value: 'topic_rejected', label: 'Từ chối đề tài', category: 'approval' },
 	{ value: 'topic_submitted', label: 'Nộp đề tài', category: 'approval' },

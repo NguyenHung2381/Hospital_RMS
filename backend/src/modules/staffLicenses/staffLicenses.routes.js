@@ -66,7 +66,7 @@ router.post(
 		return success(
 			res,
 			await staffLicenseImportService.importExcel(
-				{ buffer: req.file.buffer, dry_run, expected },
+				{ buffer: req.file.buffer, dry_run, expected, mark_mentor: formFlag(req.body.mark_mentor) },
 				req.user.id,
 			),
 		);

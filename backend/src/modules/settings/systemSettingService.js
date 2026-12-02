@@ -83,8 +83,13 @@ const KEYS = [
 	'RECAPTCHA_HOSTNAMES',
 	'RECAPTCHA_PROJECT_ID',
 	'RECAPTCHA_API_KEY',
-	// Thực hành GPHN — cảnh báo khi 1 người hướng dẫn kèm quá N học viên cùng lúc
+	// Thực hành GPHN — chặn chọn người hướng dẫn đã kèm đủ N học viên cùng lúc
 	'PRACTICE_MENTOR_MAX_TRAINEES',
+	// 'false' ⇒ chọn được NHD ngoài danh sách đủ điều kiện (mặc định chỉ trong danh sách) —
+	// training/courses/enrollmentRotationService.js
+	'PRACTICE_MENTOR_ELIGIBLE_ONLY',
+	// Số ngày làm việc báo trước khi chuyển khoa / kết thúc khóa — training/courses/practiceTimeline.js
+	'PRACTICE_ROTATION_NOTICE_DAYS',
 	// Lớp ĐTLT / CTCV — training/courses/programClassService.js, utils/classDates.js
 	'TRAINING_CLASS_PREP_DAYS',
 	'TRAINING_HOLIDAYS',
@@ -139,6 +144,7 @@ const KEYS = [
 	'MAIL_EVENT_ACCOUNT_GRANTED',
 	'MAIL_EVENT_BROADCAST',
 	'MAIL_EVENT_SIGN_REQUEST',
+	'MAIL_EVENT_PRACTICE_ROTATION',
 	// JSON: bật/tắt ký số tổng / theo nơi dùng / theo nhà cung cấp — signing/signingConfig.js
 	'SIGNING_CONFIG',
 ];
@@ -160,6 +166,7 @@ const BOOLEAN_KEYS = new Set([
 	'MODULE_TUITION',
 	'TUITION_BANK_AUTO_CONFIRM',
 	'TRAINING_ALLOW_MULTI_PROGRAM',
+	'PRACTICE_MENTOR_ELIGIBLE_ONLY',
 	'TRAINING_HOLIDAYS_AUTO',
 	'TRAINING_HOLIDAYS_SYNC',
 	...KEYS.filter((k) => k.startsWith('MAIL_EVENT_')),

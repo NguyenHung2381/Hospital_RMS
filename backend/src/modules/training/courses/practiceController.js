@@ -16,6 +16,16 @@ const listRotations = asyncHandler(async (req, res) => {
 	return success(res, await enrollmentRotationService.list(req.params.enrollmentId));
 });
 
+// Gợi ý người hướng dẫn cho 1 vòng: kèm số học viên đang kèm cùng lúc + lý do không chọn được
+const rotationMentorOptions = asyncHandler(async (req, res) => {
+	return success(
+		res,
+		await enrollmentRotationService.mentorOptions(req.params.rotationId, {
+			search: typeof req.query.search === 'string' ? req.query.search.slice(0, 100) : '',
+		}),
+	);
+});
+
 // Tự động: sinh vòng + xếp lịch so le + khoa / NHD ít người nhất + điền hồ sơ
 const autoArrangeRotations = asyncHandler(async (req, res) => {
 	await practiceAutoService.arrange(
@@ -154,11 +164,11 @@ const downloadPracticeDocument = asyncHandler(async (req, res) => {
 	);
 	// sign = true: ký bằng chứng thư cá nhân của người tải (signingService)
 	if (signingService.wantsSign(req.body.sign)) {
-		// Phiếu nhận xét mọi vòng là file .zip — ký từng phiếu ở dòng vòng
+		// Giấy tờ "mỗi vòng 1 tờ" tải cho mọi vòng là file .zip — ký từng tờ ở dòng vòng
 		if (out.mime !== practiceDocumentService.DOCX_MIME) {
 			return res.status(400).json({
 				success: false,
-				message: 'Gói nhiều phiếu (.zip) không ký số được — tải và ký từng phiếu ở dòng vòng.',
+				message: 'Gói nhiều tờ (.zip) không ký số được — tải và ký từng tờ ở dòng vòng.',
 			});
 		}
 		out = await signingService.signDocxDownload(req.user, out, {
@@ -182,6 +192,7 @@ const removeRotation = asyncHandler(async (req, res) => {
 
 module.exports = {
 	listRotations,
+	rotationMentorOptions,
 	autoArrangeRotations,
 	autoArrangeCourse,
 	scheduleRotations,

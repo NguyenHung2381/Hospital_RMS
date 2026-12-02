@@ -198,3 +198,100 @@ test('ghi: cập nhật CCHN + users.date_of_birth, không ghi CCCD, không đ�
 	const all = JSON.stringify(log);
 	assert.ok(!all.includes(CCCD_1) && !all.includes(CCCD_2), 'không ghi CCCD');
 });
+
+// Phụ lục 1 "Danh sách người hướng dẫn thực hành": tiêu đề 2 dòng (ô gộp), có Số năm kinh nghiệm
+async function buildMentorList() {
+	const wb = new ExcelJS.Workbook();
+	const ws = wb.addWorksheet('PL1');
+	ws.addRow(['PHỤ LỤC 1']);
+	ws.addRow([
+		'STT',
+		'MNV',
+		'Khoa/phòng/TT',
+		'Họ và tên',
+		'Phạm vi hoạt động chuyên môn',
+		'',
+		'',
+		'',
+		'',
+		'',
+		'',
+		'Số năm kinh nghiệm',
+	]);
+	ws.addRow([
+		'',
+		'',
+		'',
+		'',
+		'Văn bằng chuyên môn',
+		'Phạm vi hành nghề',
+		'Số CCHN ',
+		'Nơi cấp',
+		'Ngày cấp chứng chỉ hành nghề',
+		'Điều chỉnh phạm vi HĐCM trong CCHN',
+		'Ngày điều chỉnh phạm vi',
+		'',
+	]);
+	for (const c of [1, 2, 3, 4, 12]) ws.mergeCells(2, c, 3, c);
+	ws.mergeCells(2, 5, 2, 11);
+	ws.addRow([
+		1,
+		1001,
+		'Nội hô hấp',
+		'Nguyễn Văn An',
+		'Bác sĩ',
+		'Khám bệnh, chữa bệnh nội khoa',
+		'000111/NA-CCHN',
+		'SYT Nghệ An',
+		'15/03/2015',
+		'',
+		'',
+		31,
+	]);
+	ws.addRow([
+		2,
+		1002,
+		'Khoa Ngoại',
+		'Trần Thị Bình',
+		'Điều dưỡng',
+		'Điều dưỡng',
+		'000222/NA-CCHN',
+		'SYT Nghệ An',
+		'02/11/2018',
+		'',
+		'',
+		'năm',
+	]);
+	return wb.xlsx.writeBuffer();
+}
+
+test('Phụ lục 1: tiêu đề 2 dòng, mark_mentor đánh dấu NHD đủ điều kiện + số năm kinh nghiệm', async () => {
+	const buffer = await buildMentorList();
+	const wb = await loadWorkbook(buffer);
+	const { cols } = findHeader(wb, COLUMN_MATCHERS, (c) => !!(c.staff_no && c.license_no));
+	assert.equal(cols.staff_no, 2);
+	assert.equal(cols.department_hint, 3, '"Khoa/phòng/TT" là cột khoa để cảnh báo');
+	assert.equal(cols.license_no, 7);
+	assert.equal(cols.experience_years, 12);
+
+	const plain = await importExcel({ buffer, dry_run: true }, 'ADMIN');
+	assert.ok(
+		!plain.rows.some((r) => r.changes.some((c) => c.field === 'mentor_eligible')),
+		'không bật thì không đánh dấu',
+	);
+
+	const res = await importExcel({ buffer, dry_run: true, mark_mentor: true }, 'ADMIN');
+	const [a, b] = res.rows;
+	assert.equal(a.values.mentor_eligible, true);
+	assert.equal(a.values.experience_years, 31);
+	assert.equal(b.values.mentor_eligible, true);
+	assert.equal(b.values.experience_years, undefined);
+	assert.ok(b.warnings.some((w) => /Số năm kinh nghiệm "năm" không hợp lệ/.test(w)));
+	assert.deepEqual(res.columns.sort(), ['experience_years', 'mentor_eligible']);
+	// Cột CCHN của Phụ lục 1 (ghi tắt "SYT Nghệ An") không ghi đè hồ sơ CCHN
+	assert.ok(
+		res.rows.every((r) =>
+			r.changes.every((c) => ['mentor_eligible', 'experience_years'].includes(c.field)),
+		),
+	);
+});

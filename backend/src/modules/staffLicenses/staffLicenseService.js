@@ -28,6 +28,7 @@ const getAll = async ({
 	search = undefined,
 	department_id = undefined,
 	has_license = undefined,
+	mentor_eligible = undefined,
 } = {}) => {
 	const pool = await getPool();
 	const pg = paging(page, limit, 100);
@@ -47,6 +48,8 @@ const getAll = async ({
 	}
 	if (has_license === '1') where.push('sl.license_no IS NOT NULL');
 	if (has_license === '0') where.push('sl.license_no IS NULL');
+	if (mentor_eligible === '1') where.push("sl.mentor_eligible = 'true'");
+	if (mentor_eligible === '0') where.push("sl.mentor_eligible = 'false'");
 	const whereSql = `WHERE ${where.join(' AND ')}`;
 
 	const sets = await queryAll(req, [
@@ -97,18 +100,39 @@ const fieldDefs = [
 	['adjusted_scope', sql.NVarChar(500)],
 	['scope_adjusted_date', sql.Date],
 	['scope_code', sql.NVarChar(50)], // mã hóa phạm vi theo QĐ 2148 (BHXH)
+	// Danh sách người hướng dẫn thực hành đủ điều kiện (Phụ lục 1) — 2027-02-09
+	['experience_years', sql.Int],
+	['mentor_eligible', sql.Bit],
 ];
+
+/**
+ * Giá trị ghi DB của 1 trường: mentor_eligible là cột NOT NULL (false thay vì NULL),
+ * experience_years là số nguyên 0–80; trường chữ rỗng ⇒ NULL như cũ.
+ */
+const dbValue = (field, v) => {
+	if (field === 'mentor_eligible') return v === true || v === 'true' || v === 1 || v === '1';
+	if (field === 'experience_years') {
+		if (v === '' || v == null) return null;
+		const n = Number(v);
+		if (!Number.isInteger(n) || n < 0 || n > 80)
+			throw httpError(400, 'Số năm kinh nghiệm phải là số nguyên từ 0 đến 80');
+		return n;
+	}
+	return v || null;
+};
 
 /**
  * Tìm người hướng dẫn thực hành (NHD) — nhân sự (có MNV) đang hoạt động, gõ MNV
  * / tên / số CCHN. Trả đủ trường để chụp lại thông tin NHD trên hồ sơ thực hành
  * (Phiếu nhận xét: ông/bà, ngày sinh, trình độ, số CCHN, ngày cấp, phạm vi).
- * Người có CCHN xếp trước; licensed_only=1 thì chỉ lấy người có CCHN.
+ * Người có CCHN xếp trước; licensed_only=1 thì chỉ lấy người có CCHN; eligible_only=1 thì
+ * chỉ lấy người trong danh sách NHD đủ điều kiện (mentor_eligible).
  */
 const getMentors = async ({
 	search = undefined,
 	department_id = undefined,
 	licensed_only = undefined,
+	eligible_only = undefined,
 	limit = 20,
 } = {}) => {
 	const pool = await getPool();
@@ -129,18 +153,21 @@ const getMentors = async ({
 		req.input('department_id', sql.VarChar(20), department_id);
 	}
 	if (licensed_only === '1' || licensed_only === true) where.push('sl.license_no IS NOT NULL');
+	if (eligible_only === '1' || eligible_only === true) where.push("sl.mentor_eligible = 'true'");
 
 	const result = await req.query(`
     SELECT u.id AS user_id, u.staff_number, u.full_name,
            COALESCE(sl.qualification, q.name) AS qualification,
            sl.license_no, sl.issued_date, sl.issuing_authority, sl.practice_scope, sl.scope_code,
+           COALESCE(sl.mentor_eligible, 'false') AS mentor_eligible, sl.experience_years,
            u.department_id, d.name AS department_name
     FROM users u
     LEFT JOIN staff_practice_licenses sl ON sl.user_id = u.id
     LEFT JOIN departments d ON d.id = u.department_id
     LEFT JOIN qualifications q ON q.id = u.qualification_id
     WHERE ${where.join(' AND ')}
-    ORDER BY CASE WHEN sl.license_no IS NULL THEN 1 ELSE 0 END, u.full_name OFFSET 0 ROWS FETCH NEXT @limit ROWS ONLY`);
+    ORDER BY CASE WHEN sl.mentor_eligible = 'true' THEN 0 ELSE 1 END,
+             CASE WHEN sl.license_no IS NULL THEN 1 ELSE 0 END, u.full_name OFFSET 0 ROWS FETCH NEXT @limit ROWS ONLY`);
 	return result.recordset;
 };
 
@@ -151,7 +178,7 @@ const create = async (data, actorId) => {
 	const req = actorRequest(actorId)
 		.input('actor_id', sql.VarChar(20), actorId)
 		.input('user_id', sql.VarChar(20), data.user_id);
-	for (const [field, type] of fieldDefs) req.input(field, type, data[field] || null);
+	for (const [field, type] of fieldDefs) req.input(field, type, dbValue(field, data[field]));
 
 	const cols = ['id', 'user_id', ...fieldDefs.map(([f]) => f), 'created_by'];
 	const vals = ['@new_id', '@user_id', ...fieldDefs.map(([f]) => `@${f}`), '@actor_id'];
@@ -175,7 +202,7 @@ const update = async (id, data, actorId) => {
 	for (const [field, type] of fieldDefs) {
 		if (data[field] !== undefined) {
 			sets.push(`${field} = @${field}`);
-			req.input(field, type, data[field] || null);
+			req.input(field, type, dbValue(field, data[field]));
 		}
 	}
 

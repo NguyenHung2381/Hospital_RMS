@@ -322,12 +322,44 @@ const arrangeRotations = (rows, lessons, startDate, busy, firstLessonId = null) 
 	return best?.out ?? [];
 };
 
-/** NHD đang kèm ít học viên nhất trong [s, e]; hòa thì theo thứ tự `candidates`. */
-const pickMentor = (candidates, busy, s, e) => {
+/**
+ * Số học viên KHÁC NHAU cao nhất cùng thực hành trong 1 ngày bất kỳ của [s, e] —
+ * "cùng một thời gian không hướng dẫn quá N học viên". Đếm theo đỉnh chứ không theo
+ * mọi vòng giao [s, e]: vòng Cấp cứu 3 tháng nối tiếp 3 học viên 1 tháng là 1 người/lúc.
+ * busy: [{ enrollment_id?, start_date, end_date }] (đã lọc theo 1 NHD, ngày 'YYYY-MM-DD');
+ * thiếu enrollment_id thì mỗi dòng tính 1 học viên. Đỉnh luôn rơi vào ngày bắt đầu của
+ * 1 dòng (hoặc s) nên chỉ cần xét các mốc đó.
+ */
+const peakLoad = (busy, s, e) => {
+	const items = busy.filter(
+		(b) => b.start_date && b.end_date && b.start_date <= e && b.end_date >= s,
+	);
+	let peak = 0;
+	for (const p of items) {
+		const d = p.start_date > s ? p.start_date : s;
+		const ids = new Set(
+			items.filter((b) => b.start_date <= d && b.end_date >= d).map((b) => b.enrollment_id ?? b),
+		);
+		if (ids.size > peak) peak = ids.size;
+	}
+	return peak;
+};
+
+/**
+ * NHD đang kèm ít học viên nhất (đỉnh cùng lúc) trong [s, e]; hòa thì theo thứ tự
+ * `candidates`. NHD đã kèm đủ maxLoad học viên cùng lúc thì bỏ qua — không ai còn chỗ
+ * thì để trống (phòng Đào tạo chọn tay).
+ */
+const pickMentor = (candidates, busy, s, e, maxLoad = Infinity) => {
 	let pick = null;
 	let load = Infinity;
 	for (const id of candidates) {
-		const n = overlapCount(busy, id, 'mentor_user_id', s, e);
+		const n = peakLoad(
+			busy.filter((b) => b.mentor_user_id === id),
+			s,
+			e,
+		);
+		if (n + 1 > maxLoad) continue;
 		if (n < load) [pick, load] = [id, n];
 	}
 	return pick;
@@ -356,6 +388,7 @@ module.exports = {
 	practiceFieldLabel,
 	deriveTemplate,
 	arrangeRotations,
+	peakLoad,
 	pickMentor,
 	practiceLocation,
 };

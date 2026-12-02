@@ -7,6 +7,7 @@ const notificationCleanupJob = require('./notificationCleanupJob');
 const dataRetentionJob = require('./dataRetentionJob');
 const attendanceDeviceJob = require('./attendanceDeviceJob');
 const practiceAutoService = require('../modules/training/courses/practiceAutoService');
+const practiceReminderService = require('../modules/training/courses/practiceReminderService');
 const docCheckWorker = require('../modules/training/registration/docCheck/docCheckWorker');
 const holidaySyncJob = require('./holidaySyncJob');
 const tmpUploadCleanupJob = require('./tmpUploadCleanupJob');
@@ -44,6 +45,12 @@ const start = () => {
 			timezone: TZ,
 		},
 	);
+
+	// 06:30 sáng: báo trước học viên thực hành GPHN sắp chuyển khoa / kết thúc khóa (khoa mới,
+	// người hướng dẫn, học viên, phòng Đào tạo) — trước giờ làm để khoa kịp liên hệ
+	cron.schedule('30 6 * * *', runSafely('practice_rotation_notice', practiceReminderService.run), {
+		timezone: TZ,
+	});
 
 	// 01:00 sáng: bảo trì tài khoản (vô hiệu hóa TK hết hạn, cảnh báo mật khẩu cũ)
 	cron.schedule('0 1 * * *', runSafely('account_maintenance', accountMaintenanceJob.run), {

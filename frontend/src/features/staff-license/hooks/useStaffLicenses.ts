@@ -21,6 +21,7 @@ export function useStaffLicenses() {
 	const [debouncedSearch, setDebouncedSearch] = useState('');
 	const [departmentId, setDepartmentId] = useState('');
 	const [hasLicense, setHasLicense] = useState('');
+	const [mentorEligible, setMentorEligible] = useState('');
 	const [departments, setDepartments] = useState<Option[]>([]);
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
@@ -51,6 +52,7 @@ export function useStaffLicenses() {
 					search: debouncedSearch,
 					department_id: departmentId,
 					has_license: hasLicense,
+					mentor_eligible: mentorEligible,
 				});
 				if (controller.signal.aborted) return;
 				setItems(res.data);
@@ -63,7 +65,7 @@ export function useStaffLicenses() {
 			}
 		})();
 		return () => controller.abort();
-	}, [page, pageSize, debouncedSearch, departmentId, hasLicense, refreshKey]);
+	}, [page, pageSize, debouncedSearch, departmentId, hasLicense, mentorEligible, refreshKey]);
 
 	// Đổi bộ lọc → về trang 1
 	const withReset =
@@ -108,6 +110,7 @@ export function useStaffLicenses() {
 		search,
 		departmentId,
 		hasLicense,
+		mentorEligible,
 		departments,
 		page,
 		pageSize,
@@ -116,6 +119,7 @@ export function useStaffLicenses() {
 		setSearch: withReset(setSearch),
 		setDepartmentId: withReset(setDepartmentId),
 		setHasLicense: withReset(setHasLicense),
+		setMentorEligible: withReset(setMentorEligible),
 		setPageSize: withReset(setPageSize),
 		refreshData,
 		save,

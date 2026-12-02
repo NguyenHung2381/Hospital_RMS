@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckSvg, InfoSvg, UploadSvg } from '@/assets/icons';
-import { Badge, FileDropzone, Modal } from '@/shared/components';
+import { Badge, FileDropzone, Modal, Toggle } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { InlineLoading } from '@/shared/components/Loading';
 import { Pagination } from '@/shared/components/Table/Pagination';
@@ -12,12 +12,17 @@ import { IMPORT_FIELD_LABELS, type LicenseImportResult } from '../types/staffLic
 import styles from '../pages/StaffLicenses.module.css';
 
 const GENDER_LABELS: Record<string, string> = { male: 'Nam', female: 'Nữ', other: 'Khác' };
-const fmt = (field: string, v: string | null) =>
-	field.endsWith('_date') || field === 'date_of_birth'
-		? formatDateOr(v)
-		: field === 'gender'
-			? (GENDER_LABELS[v ?? ''] ?? v ?? '—')
-			: (v ?? '—');
+// Giá trị cũ / mới: chuỗi, số (số năm kinh nghiệm) hoặc true/false (NHD đủ điều kiện)
+const fmt = (field: string, v: string | number | boolean | null) =>
+	field === 'mentor_eligible'
+		? v
+			? 'Có'
+			: 'Không'
+		: field.endsWith('_date') || field === 'date_of_birth'
+			? formatDateOr(v as string | null)
+			: field === 'gender'
+				? (GENDER_LABELS[String(v ?? '')] ?? v ?? '—')
+				: String(v ?? '—');
 
 // Cập nhật CCHN từ file "Danh sách người hành nghề": chọn file → dry-run liệt kê
 // các dòng mới/thay đổi so với hệ thống → xác nhận ghi.
@@ -27,8 +32,10 @@ export function StaffLicenseImportModal({ onClose, onDone }: { onClose: () => vo
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<LicenseImportResult | null>(null);
 	const [result, setResult] = useState<LicenseImportResult | null>(null);
+	// File là Phụ lục 1 "Danh sách người hướng dẫn thực hành" ⇒ đánh dấu NHD đủ điều kiện
+	const [markMentor, setMarkMentor] = useState(false);
 
-	const onPickFile = async (f: File | null) => {
+	const onPickFile = async (f: File | null, mark = markMentor) => {
 		setFile(f);
 		setResult(null);
 		setPreview(null);
@@ -36,7 +43,7 @@ export function StaffLicenseImportModal({ onClose, onDone }: { onClose: () => vo
 		if (!f) return;
 		setLoading(true);
 		try {
-			setPreview(await importStaffLicensesExcel(f, true));
+			setPreview(await importStaffLicensesExcel(f, true, undefined, mark));
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
 		} finally {
@@ -51,7 +58,7 @@ export function StaffLicenseImportModal({ onClose, onDone }: { onClose: () => vo
 		try {
 			// Gửi kèm đúng các thay đổi đang hiển thị: ai sửa hồ sơ sau lúc xem trước thì không bị file đè
 			const expected = (preview.rows ?? []).flatMap((r) => r.changes.map((c) => c.token));
-			setResult(await importStaffLicensesExcel(file, false, expected));
+			setResult(await importStaffLicensesExcel(file, false, expected, markMentor));
 			onDone();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Cập nhật thất bại');
@@ -121,8 +128,24 @@ export function StaffLicenseImportModal({ onClose, onDone }: { onClose: () => vo
 						</span>
 					</div>
 
+					<FormField
+						label='Danh sách người hướng dẫn thực hành (Phụ lục 1)'
+						hint='Bật khi file là danh sách người hướng dẫn đủ điều kiện: nhân sự khớp MNV và họ tên được đánh dấu "NHD đủ điều kiện" kèm Số năm kinh nghiệm; các cột CCHN của file này không ghi đè hồ sơ. Người không có trong file giữ nguyên — bỏ đánh dấu ở form sửa CCHN.'
+					>
+						<Toggle
+							on={markMentor}
+							disabled={loading}
+							onChange={() => {
+								const next = !markMentor;
+								setMarkMentor(next);
+								if (file) void onPickFile(file, next);
+							}}
+							label='File là danh sách người hướng dẫn thực hành đủ điều kiện'
+						/>
+					</FormField>
+
 					<FormField label='File Excel (.xlsx)'>
-						<FileDropzone value={file} onChange={onPickFile} accept='.xlsx' disabled={loading} />
+						<FileDropzone value={file} onChange={(f) => onPickFile(f)} accept='.xlsx' disabled={loading} />
 					</FormField>
 
 					{loading && <InlineLoading label='Đang đọc file…' />}

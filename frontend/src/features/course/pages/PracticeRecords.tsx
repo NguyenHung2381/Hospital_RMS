@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarSvg, CheckSvg, EyeSvg, PlusSvg, UploadSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { Button, confirmDialog, Pagination, RowAction, RowActions, SearchInput, SkeletonTable, TableEmpty } from '@/shared/components';
+import { Badge, Button, confirmDialog, Pagination, RowAction, RowActions, SearchInput, SkeletonTable, TableEmpty } from '@/shared/components';
 import crud from '@/shared/components/Table/CrudPage.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
@@ -16,6 +16,7 @@ import { autoArrangeCourse, decideEnrollment, getCourses, getPracticeRecords } f
 import { AddPracticeRecordModal } from '../components/AddPracticeRecordModal';
 import { PracticeBookImportModal } from '../components/PracticeBookImportModal';
 import {
+	COURSE_PHASE_LABEL,
 	PRACTICE_STAGE_LABEL,
 	TRAINING_TYPE,
 	type Course,
@@ -63,6 +64,19 @@ interface Filters {
 }
 const NO_FILTERS: Filters = { program: '', department: '', mentor: '', course: '', unit: '' };
 
+// Bộ lọc "Mốc thời gian" (giữ trên URL ?phase= — thông báo nhắc chuyển khoa mở thẳng vào đây):
+// switch = vòng đang học đã tới ngày báo trước và còn vòng kế; còn lại theo trạng thái toàn khóa.
+type PhaseFilter = '' | 'switch' | 'ending' | 'active' | 'not_started' | 'overdue';
+const PHASE_FILTERS: [Exclude<PhaseFilter, ''>, string][] = [
+	['switch', 'Sắp chuyển khoa'],
+	['ending', COURSE_PHASE_LABEL.ending],
+	['active', COURSE_PHASE_LABEL.active],
+	['not_started', COURSE_PHASE_LABEL.not_started],
+	['overdue', COURSE_PHASE_LABEL.overdue],
+];
+const isPhaseFilter = (v: string | null): v is Exclude<PhaseFilter, ''> => PHASE_FILTERS.some(([k]) => k === v);
+const matchPhase = (r: PracticeRecordRow, f: PhaseFilter) => !f || (f === 'switch' ? r.switch_soon : r.phase === f);
+
 /**
  * Hồ sơ thực hành GPHN — Phòng Đào tạo làm việc theo hồ sơ trên mọi đợt:
  * duyệt → xếp lịch (khoa · ngày · người hướng dẫn) → theo dõi vòng → kết thúc.
@@ -74,6 +88,8 @@ export default function PracticeRecords() {
 	const [params, setParams] = useSearchParams();
 	const stageParam = params.get('stage');
 	const stage: StageTab = isStageTab(stageParam) ? stageParam : 'all';
+	const phaseParam = params.get('phase');
+	const phase: PhaseFilter = isPhaseFilter(phaseParam) ? phaseParam : '';
 	const [rows, setRows] = useState<PracticeRecordRow[] | null>(null);
 	const [courses, setCourses] = useState<Course[]>([]);
 	const [error, setError] = useState('');
@@ -125,10 +141,17 @@ export default function PracticeRecords() {
 					(!filters.department || r.current_department_id === filters.department) &&
 					(!filters.mentor || r.current_mentor_user_id === filters.mentor) &&
 					(!filters.course || r.course_id === filters.course) &&
-					(!filters.unit || (r.sending_unit ?? '') === filters.unit),
+					(!filters.unit || (r.sending_unit ?? '') === filters.unit) &&
+					matchPhase(r, phase),
 			),
-		[all, q, filters],
+		[all, q, filters, phase],
 	);
+	// Số hồ sơ theo từng mốc — hiện trong bộ lọc để thấy ngay có bao nhiêu người sắp chuyển khoa
+	const phaseCounts = useMemo(() => {
+		const c: Record<string, number> = {};
+		all.forEach((r) => PHASE_FILTERS.forEach(([k]) => matchPhase(r, k) && (c[k] = (c[k] ?? 0) + 1)));
+		return c;
+	}, [all]);
 	const counts = useMemo(() => {
 		const c: Record<string, number> = { all: scoped.length };
 		scoped.forEach((r) => (c[r.stage] = (c[r.stage] ?? 0) + 1));
@@ -151,14 +174,34 @@ export default function PracticeRecords() {
 	);
 
 	const changeStage = (k: StageTab) => {
-		setParams(k === 'all' ? {} : { stage: k }, { replace: true });
+		setParams(
+			(p) => {
+				const next = new URLSearchParams(p);
+				if (k === 'all') next.delete('stage');
+				else next.set('stage', k);
+				return next;
+			},
+			{ replace: true },
+		);
+		pg.setPage(1);
+	};
+	const changePhase = (v: string) => {
+		setParams(
+			(p) => {
+				const next = new URLSearchParams(p);
+				if (isPhaseFilter(v)) next.set('phase', v);
+				else next.delete('phase');
+				return next;
+			},
+			{ replace: true },
+		);
 		pg.setPage(1);
 	};
 	const setFilter = (k: keyof Filters) => (e: React.ChangeEvent<HTMLSelectElement>) => {
 		setFilters((f) => ({ ...f, [k]: e.target.value }));
 		pg.setPage(1);
 	};
-	const filterActive = !!search.trim() || Object.values(filters).some(Boolean);
+	const filterActive = !!search.trim() || Object.values(filters).some(Boolean) || !!phase;
 
 	const open = (r: PracticeRecordRow, tab?: string) =>
 		navigate(`/admin/practice-records/${r.id}${tab ? `?tab=${tab}` : ''}`);
@@ -240,6 +283,16 @@ export default function PracticeRecords() {
 				<>
 					{r.current_department || <span className={local.muted}>Chưa chọn khoa</span>}
 					{r.current_round && <div className={styles.descText}>{r.current_round}</div>}
+					{r.switch_soon && (
+						<div className={styles.descText}>
+							<Badge
+								tone='amber'
+								title={`Kết thúc vòng ${formatDateVN(r.current_end_date)}`}
+							>
+								Sắp chuyển: {r.next_department || r.next_round || 'vòng kế'} từ {formatDateVN(r.next_start_date)}
+							</Badge>
+						</div>
+					)}
 				</>
 			);
 		if (r.next_start_date)
@@ -260,6 +313,11 @@ export default function PracticeRecords() {
 				{formatDateVN(r.start_date) || '…'} – {formatDateVN(r.end_date) || '…'}
 				{left != null && (
 					<div className={styles.descText}>{left >= 0 ? `còn ${left} ngày` : `quá hạn ${-left} ngày`}</div>
+				)}
+				{(r.phase === 'ending' || r.phase === 'overdue') && (
+					<div className={styles.descText}>
+						<Badge tone={r.phase === 'ending' ? 'amber' : 'red'}>{COURSE_PHASE_LABEL[r.phase]}</Badge>
+					</div>
 				)}
 			</>
 		);
@@ -372,6 +430,22 @@ export default function PracticeRecords() {
 						</div>
 					</div>
 					<div className={styles.enrFilterRow}>
+						<select
+							className={`${tbl.filterSelect} ${local.filter} ${phase ? tbl.filterActive : ''}`}
+							aria-label='Mốc thời gian'
+							value={phase}
+							onChange={(e) => changePhase(e.target.value)}
+						>
+							<option value=''>Mốc thời gian: tất cả</option>
+							{PHASE_FILTERS.map(([k, label]) => (
+								<option
+									key={k}
+									value={k}
+								>
+									{label} ({phaseCounts[k] ?? 0})
+								</option>
+							))}
+						</select>
 						{filterSelect('program', 'Chương trình', opts.program)}
 						{filterSelect('department', 'Khoa hiện tại', opts.department)}
 						{filterSelect('mentor', 'Người hướng dẫn', opts.mentor)}
@@ -384,7 +458,7 @@ export default function PracticeRecords() {
 								onClick={() => {
 									setSearch('');
 									setFilters(NO_FILTERS);
-									pg.setPage(1);
+									changePhase('');
 								}}
 							>
 								Xóa bộ lọc

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { confirmDialog, DatePicker, SearchableSelect } from '@/shared/components';
+import { Badge, confirmDialog, DatePicker, SearchableSelect, type BadgeTone } from '@/shared/components';
 import { ChevDSvg, PlusSvg, TrashSvg } from '@/assets/icons';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
@@ -15,9 +15,11 @@ import {
 	updateRotation,
 } from '../api/courseApi';
 import {
+	ROTATION_PHASE_LABEL,
 	ROTATION_RESULT_LABEL,
 	type EnrollmentRotation,
 	type RotationList,
+	type RotationPhase,
 	type RotationResult,
 	type RotationUpdate,
 } from '../types/course.type';
@@ -34,6 +36,17 @@ interface Department {
 }
 
 const day = (v: string | null) => (v ? v.slice(0, 10) : '');
+
+// Màu nhãn trạng thái vòng hôm nay — "sắp chuyển khoa" / "chờ đánh giá" là việc cần làm (vàng)
+const PHASE_TONE: Record<RotationPhase, BadgeTone> = {
+	unscheduled: 'gray',
+	upcoming: 'gray',
+	active: 'blue',
+	ending: 'amber',
+	awaiting: 'amber',
+	passed: 'green',
+	failed: 'red',
+};
 
 /** Nút "Xếp lịch ▾": menu các cách xếp, mỗi mục kèm 1 dòng giải thích. Bấm ra ngoài / Esc thì đóng. */
 function ArrangeMenu({
@@ -100,7 +113,8 @@ function ArrangeMenu({
 // Vòng thực hành GPHN của 1 hồ sơ: "Tự động xếp" sinh vòng theo chương trình,
 // xếp lịch so le, chọn khoa / người hướng dẫn đang ít người nhất; sau đó sửa tay
 // từng vòng (khoa / ngày / NHD / kết quả) — mỗi thay đổi lưu ngay; cảnh báo (đỏ)
-// chỉ để lưu ý, không chặn.
+// chỉ để lưu ý, không chặn (riêng chọn NHD ngoài danh sách / đã đủ học viên bị chặn).
+// Mỗi vòng có nhãn trạng thái hôm nay và nút tải Phiếu nhận xét / Giấy giới thiệu.
 export function RotationsPanel({
 	enrollmentId,
 	who,
@@ -314,6 +328,17 @@ export function RotationsPanel({
 									{i + 1}. {r.round_title ?? 'Vòng'}
 									{r.attempt_no > 1 && <span className={styles.hint}> · học lại lần {r.attempt_no}</span>}
 									{r.note?.startsWith('Công nhận') && <span className={styles.hint}> · {r.note}</span>}
+									<Badge
+										tone={PHASE_TONE[r.phase]}
+										style={{ marginLeft: 8 }}
+										title={
+											r.phase === 'ending' && r.notice_date
+												? `Báo trước ${data.notice_days} ngày làm việc — từ ${formatDateVN(r.notice_date)}`
+												: undefined
+										}
+									>
+										{ROTATION_PHASE_LABEL[r.phase]}
+									</Badge>
 								</div>
 								<div className={styles.rotTools}>
 									<button
@@ -370,6 +395,30 @@ export function RotationsPanel({
 										}
 									>
 										Phiếu nhận xét
+									</button>
+									<button
+										type='button'
+										className={styles.btnSmall}
+										disabled={busy}
+										title={
+											signDocs
+												? 'Tải giấy giới thiệu học viên tới khoa của vòng này (.docx) có chữ ký số của bạn'
+												: 'Tải giấy giới thiệu học viên tới khoa của vòng này (.docx)'
+										}
+										onClick={() =>
+											savePracticeDocument(
+												enrollmentId,
+												'giay-gioi-thieu',
+												who,
+												{
+													id: r.id,
+													label: r.department_name || r.round_title || `vong-${i + 1}`,
+												},
+												signDocs,
+											)
+										}
+									>
+										Giấy giới thiệu
 									</button>
 									<button
 										type='button'
@@ -497,7 +546,8 @@ export function RotationsPanel({
 			</div>
 			{rows.length > 0 && (
 				<div className={styles.hint}>
-					Cảnh báo người hướng dẫn kèm quá {data.max_mentor_load} học viên cùng lúc — đổi ngưỡng ở Cài đặt hệ thống.
+					Mỗi người hướng dẫn kèm tối đa {data.max_mentor_load} học viên cùng lúc (người đã đủ không chọn được); vòng hiện
+					"Sắp chuyển khoa" từ {data.notice_days} ngày làm việc trước ngày kết thúc — đổi ở Cài đặt hệ thống › Đào tạo.
 				</div>
 			)}
 		</div>
