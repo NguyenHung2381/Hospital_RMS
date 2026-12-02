@@ -30,6 +30,18 @@
 }
 
 /* === Ô chọn === */
+
+/* Lưới an toàn khi module chỉ đặt chiều cao mà quên padding/độ đậm. Độ ưu tiên
+   (0,0,1): thắng reset `* { padding: 0 }` ở global.css (nằm sau file này, nên
+   :where() độ ưu tiên 0 sẽ thua), còn mọi class module (kể cả `.x > select`) vẫn thắng.
+   - base-select (Chrome 135+) gần như không có padding trái ⇒ chữ dính sát viền.
+   - base-select kế thừa font của cha ⇒ select nằm trong <label> in đậm cũng đậm theo. */
+select:where(:not([multiple])) {
+	padding-block: 6px;
+	padding-left: 12px;
+	font-weight: var(--font-weight-normal);
+}
+
 select:not([multiple]) {
 	appearance: none;
 	-webkit-appearance: none;

@@ -14,8 +14,13 @@
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-700);
 }
+/* Cùng cỡ với bộ lọc ở PracticeHome (.filter). Nhãn bọc ngoài in đậm — ô chọn
+   giữ chữ thường, không thì base-select (Chrome 135+) kế thừa độ đậm của nhãn. */
 .year {
-	min-height: 40px;
+	min-height: 38px;
+	padding: 6px 34px 6px 12px;
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-normal);
 }
 .period {
 	font-size: var(--font-size-sm);
