@@ -56,7 +56,6 @@ const run = async (conn, label, text) => {
 module.exports = {
 	TABLE,
 	BASELINE_DIR,
-	BASELINE_FILES,
 	template,
 	open: async () => {
 		const { Client } = require('pg');

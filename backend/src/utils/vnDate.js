@@ -15,10 +15,21 @@ const todayVN = () => {
 // Hôm nay theo giờ VN dạng 'YYYY-MM-DD'.
 const todayKeyVN = () => todayVN().toISOString().slice(0, 10);
 
-// Date | chuỗi ngày → 'dd/mm/yyyy' đọc bằng getter UTC (cột DATE / giờ VN lưu
-// không múi giờ — driver trả Date "gắn nhãn UTC"); rỗng/không hợp lệ → ''.
+// 'YYYY-MM-DD' của cột DATE / giờ VN lưu không múi giờ: Date đọc theo UTC (driver trả Date
+// "gắn nhãn UTC"), chuỗi lấy 10 ký tự đầu; rỗng / Date hỏng ⇒ null.
+const dateKey = (v) => {
+	if (v === null || v === undefined || v === '') return null;
+	if (v instanceof Date) return isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
+	return String(v).slice(0, 10);
+};
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}/;
+
+// Date | chuỗi ngày → 'dd/mm/yyyy' theo cùng quy ước với dateKey (chuỗi 'YYYY-MM-DD…' lấy nguyên
+// chữ số, Date đọc bằng getter UTC); rỗng/không hợp lệ → ''.
 const fmtDateUTC = (d) => {
 	if (!d) return '';
+	if (typeof d === 'string' && ISO_DAY.test(d)) return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 	const dt = d instanceof Date ? d : new Date(d);
 	if (isNaN(dt.getTime())) return '';
 	return `${pad2(dt.getUTCDate())}/${pad2(dt.getUTCMonth() + 1)}/${dt.getUTCFullYear()}`;
@@ -31,4 +42,4 @@ const fmtDateVN = (d) => {
 	return isNaN(t) ? '' : fmtDateUTC(new Date(t + VN_OFFSET_MS));
 };
 
-module.exports = { VN_OFFSET_MS, todayVN, todayKeyVN, fmtDateVN, fmtDateUTC };
+module.exports = { VN_OFFSET_MS, todayVN, todayKeyVN, dateKey, fmtDateVN, fmtDateUTC };

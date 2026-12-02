@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { AlertSvg, BookOpenSvg, ChevRSvg } from '@/assets/icons';
 import { SearchInput } from '@/shared/components';
-import { removeDiacritics } from '@/shared/utils/helper';
+import { foldText } from '@/shared/utils/helper';
 import { formatDateOr } from '../../../../shared/utils/formatDate';
 import type { PublicCourse } from '../../api/publicApi';
 import { CourseProgramPicker } from '../CourseProgramPicker';
@@ -10,7 +10,6 @@ import s from '../../pages/CourseRegisterPublic.module.css';
 
 // Nhiều khóa thì mới cần ô tìm
 const SEARCH_FROM = 6;
-const searchKey = (v: string) => removeDiacritics(v).toLowerCase();
 
 // Số ngày còn lại tới hạn đăng ký (null = không giới hạn)
 function daysLeft(date: string | null) {
@@ -64,10 +63,10 @@ export function StepCourse({
 	error,
 }: Props) {
 	const visibleCourses = useMemo(() => {
-		const q = searchKey(query.trim());
+		const q = foldText(query.trim());
 		if (!q) return courses;
 		return courses.filter((c) =>
-			searchKey(`${c.name} ${c.program_name ?? ''} ${c.programs.map((p) => p.name).join(' ')}`).includes(q),
+			foldText(`${c.name} ${c.program_name ?? ''} ${c.programs.map((p) => p.name).join(' ')}`).includes(q),
 		);
 	}, [courses, query]);
 

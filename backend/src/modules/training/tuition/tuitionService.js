@@ -28,8 +28,7 @@ const { withdrawMine } = require('./tuitionWithdraw');
 const { courseScope, ASSIGNED_EXISTS_SQL } = require('../courses/coursePolicy');
 
 const changed = () => broadcast('update', { entity: 'tuition' });
-const money = (n) => `${Number(n).toLocaleString('vi-VN')} đ`;
-const { num, transferContent, summarize } = require('./tuitionSummary');
+const { num, money, clip, transferContent, summarize } = require('./tuitionSummary');
 
 // Tính toán thuần (không DB): tuitionSummary.js
 
@@ -130,10 +129,6 @@ const parseDate = (v) => {
 		throw badRequest('Ngày nộp không hợp lệ.');
 	if (s > todayKeyVN()) throw badRequest('Ngày nộp không được sau hôm nay.');
 	return s;
-};
-const clip = (v, n) => {
-	const s = String(v ?? '').trim();
-	return s ? s.slice(0, n) : null;
 };
 
 // Người nhận thông báo phía phòng Đào tạo: tuitionGuards.approvers (theo phạm vi khóa học)

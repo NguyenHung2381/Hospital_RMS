@@ -16,7 +16,7 @@
 const { getPool, sql } = require('../../config/db');
 const { httpError } = require('../../utils/httpError');
 const { normalizeGender } = require('../../utils/gender');
-const { maskEmail } = require('../../utils/maskEmail');
+const { maskEmail, realEmail } = require('../../utils/maskEmail');
 const { checkNationalId } = require('../../utils/nationalId');
 const attempts = require('../../utils/attemptLimiter');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
@@ -26,8 +26,6 @@ const traineeService = require('../training/trainees/traineeService');
 const NOT_STAFF =
 	'Tài khoản này không phải tài khoản nhân viên nội viện, không có hồ sơ để điền sẵn.';
 
-// Email tài khoản tự sinh (`...@member.local`) không nhận được thư
-const realEmail = (e) => (e && !/@member\.local$/i.test(e) ? e : null);
 
 const clean = (v) => {
 	if (v === undefined || v === null) return null;
@@ -372,9 +370,6 @@ module.exports = {
 	usableProfile,
 	storedProfileOf,
 	fillMissing,
-	knownFields,
-	PROFILE_KEYS,
-	PUBLIC_FILLABLE,
+	knownFields,
 	SENSITIVE,
-	NOT_STAFF,
 };

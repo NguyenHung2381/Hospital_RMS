@@ -14,4 +14,7 @@ const maskEmail = (email) => {
 	return `${local.slice(0, keep)}***@${domain}`;
 };
 
-module.exports = { maskEmail };
+// Email tài khoản tự sinh (`<mã>@member.local`) không nhận được thư ⇒ null.
+const realEmail = (e) => (e && !/@member\.local$/i.test(e) ? e : null);
+
+module.exports = { maskEmail, realEmail };

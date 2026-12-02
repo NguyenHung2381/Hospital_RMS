@@ -582,6 +582,5 @@ module.exports = {
 	guessVectorFields,
 	extractVectorTextsCore,
 	applyPatches,
-	backgroundDevice,
 	_test: { groupGlyphLines, readGlyphContours },
 };

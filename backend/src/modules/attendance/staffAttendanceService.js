@@ -6,7 +6,7 @@ const shiftLogic = require('../../utils/attendanceShift');
 const shiftService = require('./shiftService');
 const leaveRequestService = require('./leaveRequestService');
 const { normalizeIp } = require('../../utils/activityDescribe');
-const { todayKeyVN } = require('../../utils/vnDate');
+const { todayKeyVN, dateKey } = require('../../utils/vnDate');
 const { badRequest } = require('../../utils/httpError');
 const attendanceMethods = require('../../utils/attendanceMethods');
 
@@ -19,7 +19,6 @@ const attendanceMethods = require('../../utils/attendanceMethods');
 // Ca nào đang được bấm: utils/attendanceShift.js. Không có lịch ca → 1 dòng/ngày (shift_id NULL).
 // Điều kiện vị trí ở utils/attendancePolicy.js (IP bệnh viện VÀ GPS trong bán kính).
 
-const dateKey = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
 const WEEK_AHEAD = 7;
 
 // Ca để hiển thị / gửi về client (bỏ trường nội bộ)

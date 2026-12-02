@@ -10,7 +10,7 @@
  *
  * Cột test_* của seminar_tests giữ tên cột cũ của seminars nên utils/seminarSchedule
  * (testWindow, testState) và utils/seminarTest dùng thẳng với dòng đề — kèm start_date /
- * end_date của hội nghị (ngày mở mặc định), xem withSeminarDates().
+ * end_date của hội nghị (ngày mở mặc định).
  */
 const { getPool, sql, withActorTransaction, nowSql } = require('../../config/db');
 const { randomId, randomHex32 } = require('../../utils/idGenerator');
@@ -29,13 +29,6 @@ const TEST_COLS = `t.id, t.seminar_id, t.title, t.sort_order, t.counts_for_cme, 
 const SUBMISSION_COLS = `r.test_id, r.participant_id, r.test_correct, r.test_total, r.test_score,
   r.test_max_score, r.test_started_at, r.test_submitted_at, r.via`;
 const ORDER = 'ORDER BY t.sort_order, t.created_at, t.id';
-
-/** Dòng đề + ngày hội nghị: testWindow() lấy ngày kết thúc / bắt đầu làm ngày mở mặc định */
-const withSeminarDates = (test, seminar) => ({
-	...test,
-	start_date: seminar?.start_date ?? null,
-	end_date: seminar?.end_date ?? null,
-});
 
 // ─── Chuẩn hóa payload ───────────────────────────────────────────────────────
 
@@ -295,7 +288,6 @@ module.exports = {
 	TEST_COLS,
 	SUBMISSION_COLS,
 	ORDER,
-	withSeminarDates,
 	listBySeminar,
 	create,
 	update,

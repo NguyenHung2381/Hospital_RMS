@@ -23,6 +23,7 @@ const { getDeviceSettings } = require('../attendanceDevices/deviceSettings');
 const { staffNumberFromPin } = require('../attendanceDevices/seminarPunchMatcher');
 const devicePeople = require('../attendanceDevices/devicePeopleService');
 const { norm } = require('../../utils/vietnameseText');
+const { dateKey } = require('../../utils/vnDate');
 const seminarParticipantService = require('./seminarParticipantService');
 
 const MAX_WINDOW_DAYS = 31;
@@ -38,8 +39,6 @@ const fromLocal = (s) => {
 const toLocal = (d) => new Date(d.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 16);
 // Date → chuỗi giờ UTC cho cột timestamp (không múi giờ) lưu giờ UTC
 const utcText = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
-const dateKey = (d) =>
-	d instanceof Date ? d.toISOString().slice(0, 10) : d ? String(d).slice(0, 10) : null;
 const hhmm = (s) =>
 	/^\d{1,2}:\d{2}/.test(String(s || '')) ? String(s).slice(0, 5).padStart(5, '0') : null;
 
@@ -388,8 +387,6 @@ module.exports = {
 	importFromDevice,
 	classify,
 	defaultWindow,
-	allowedWindow,
-	resolveWindow,
-	fromLocal,
+	allowedWindow,
 	toLocal,
 };

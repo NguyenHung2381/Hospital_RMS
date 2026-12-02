@@ -87,16 +87,6 @@ const findEnrollmentCourse = async (enrollmentId) => {
 	return r.recordset[0] ?? null;
 };
 
-// Trạng thái giấy ('active' | 'revoked'); null nếu không có giấy này.
-const findStatusById = async (certId, tx) => {
-	const r = await (
-		await requestOf(tx)
-	)
-		.input('id', sql.VarChar(20), certId)
-		.query('SELECT status FROM certificates WHERE id = @id');
-	return r.recordset[0]?.status ?? null;
-};
-
 // Giấy kèm lý do thu hồi, KHÓA DÒNG tới hết giao dịch `tx` (thu hồi / xóa song song phải chờ).
 // { status, revoke_reason }; null nếu không có giấy này.
 const lockById = async (certId, tx) => {
@@ -194,7 +184,6 @@ module.exports = {
 	listByCourse,
 	findEnrollmentStatus,
 	findEnrollmentCourse,
-	findStatusById,
 	lockById,
 	insert,
 	deleteById,

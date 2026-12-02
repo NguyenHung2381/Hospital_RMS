@@ -191,6 +191,3 @@ export const myTraineeDocumentsApi = {
 	remove: (docId: string) => apiClient.delete<DocumentChecklist>(`/me/trainee-documents/${seg(docId)}`),
 };
 
-/** "Mã — Tên chương trình" của lượt ghi danh (rỗng nếu chưa gán) */
-export const programLabel = (c: { program_code: string | null; program_name: string | null }) =>
-	c.program_name ? `${c.program_code ? `${c.program_code} — ` : ''}${c.program_name}` : '';

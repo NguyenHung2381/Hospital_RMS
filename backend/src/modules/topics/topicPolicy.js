@@ -179,7 +179,6 @@ module.exports = {
 	assertTopicInScope,
 	topicScoped,
 	canGrantAccounts,
-	canSeeMemberAccounts,
 	narrowMemberAccounts,
 	idsInScope,
 	topicScope,

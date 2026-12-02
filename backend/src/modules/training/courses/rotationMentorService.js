@@ -11,6 +11,7 @@ const { getPool, sql, jsonRows } = require('../../../config/db');
 const { httpError } = require('../../../utils/httpError');
 const systemSettingService = require('../../settings/systemSettingService');
 const staffLicenseService = require('../../staffLicenses/staffLicenseService');
+const { fmtDateUTC: fmtDay } = require('../../../utils/vnDate');
 const { peakLoad, dayStr } = require('./rotationPlanner');
 
 const maxMentorLoad = async () => {
@@ -59,10 +60,6 @@ const loadOf = (busy, mentorId, s, e) =>
 		dayStr(e),
 	);
 
-const fmtDay = (v) => {
-	const d = dayStr(v);
-	return d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
-};
 
 /**
  * Chặn chọn NHD (đổi sang người KHÁC người đang gán — "Làm mới" bản chụp không bị chặn):

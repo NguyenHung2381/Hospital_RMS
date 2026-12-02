@@ -5,12 +5,6 @@ import type { PracticeProgram, PracticeRecordWithSegments, PracticeReport } from
 /** Chương trình GPHN + mẫu vòng + số hồ sơ theo giai đoạn / mốc. */
 export const getPracticePrograms = () => apiClient.get<PracticeProgram[]>('/courses/practice-programs');
 
-/** Hồ sơ của 1 chương trình (hoặc NO_PROGRAM), kèm các vòng để vẽ thanh tiến độ. */
-export const getProgramRecords = (programId: string) =>
-	apiClient.get<PracticeRecordWithSegments[]>(
-		`/courses/practice-records?${new URLSearchParams({ program_id: programId, segments: '1' }).toString()}`,
-	);
-
 /** Báo cáo năm báo cáo `year` (01/10 năm trước → 30/09); bỏ trống = năm đang chạy. */
 export const getPracticeReport = (year?: number) =>
 	apiClient.get<PracticeReport>(`/courses/practice-report${year ? `?year=${year}` : ''}`);

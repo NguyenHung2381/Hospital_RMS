@@ -16,7 +16,7 @@ const LEVELS: [RegExp, number][] = [
 	[/^CĐ$/, 10],
 	[/^TC$/, 11],
 ];
-export const UNKNOWN_LEVEL = 99;
+const UNKNOWN_LEVEL = 99;
 
 const TITLE_TOKEN = /^(GS|PGS|TS|THS|BS|BSNT|BSĐK|BSDK|DS|ĐD|CN|KS|CĐ|TC|CKI|CKII)$/;
 

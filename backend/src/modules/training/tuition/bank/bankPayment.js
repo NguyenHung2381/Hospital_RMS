@@ -7,13 +7,8 @@ const { getPool, sql } = require('../../../../config/db');
 const { genTuitionPaymentId } = require('../../../../utils/idGenerator');
 const { broadcast } = require('../../../events/eventService');
 const tuition = require('../tuitionService');
+const { num, money, clip } = require('../tuitionSummary');
 
-const num = (v) => (v === null || v === undefined || v === '' ? 0 : Number(v));
-const money = (n) => `${Number(n).toLocaleString('vi-VN')} đ`;
-const clip = (v, n) => {
-	const s = String(v ?? '').trim();
-	return s ? s.slice(0, n) : null;
-};
 
 /** Lượt ghi danh + tổng hợp học phí; không có ⇒ null (summaryOf ném 404). */
 const findSummary = async (enrollmentId) => {

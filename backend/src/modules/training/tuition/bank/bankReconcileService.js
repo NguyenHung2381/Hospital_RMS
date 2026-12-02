@@ -26,9 +26,9 @@ const { courseScope } = require('../../courses/coursePolicy');
 const bankPayment = require('./bankPayment');
 const { extractCodes, normalizeTxn, decide, REASONS } = require('./bankMatch');
 const { getConfig } = require('./bankSettings');
+const { money } = require('../tuitionSummary');
 
 const changed = () => broadcast('update', { entity: 'tuition_bank' });
-const money = (n) => `${Number(n).toLocaleString('vi-VN')} đ`;
 
 // Giờ VN dạng "YYYY-MM-DD HH:mm:ss.SSS" — cột timestamp lưu giờ VN (như LOCALTIMESTAMP)
 const vnWall = (d) =>

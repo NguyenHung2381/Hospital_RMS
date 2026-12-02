@@ -20,6 +20,17 @@ export function removeDiacritics(str: string): string {
 		.replace(/Đ/g, 'D');
 }
 
+/** Khóa so khớp khi tìm kiếm: bỏ dấu + chữ thường ("Đinh Văn" → "dinh van") */
+export function foldText(str: string): string {
+	return removeDiacritics(str).toLowerCase();
+}
+
+/** "Mã — Tên chương trình" (chỉ tên nếu không có mã; rỗng nếu chưa gán chương trình) */
+export function programLabel(p: { program_code?: string | null; program_name?: string | null }): string {
+	if (!p.program_name) return '';
+	return p.program_code ? `${p.program_code} — ${p.program_name}` : p.program_name;
+}
+
 /** Chuyển số sang chữ số La Mã (VD: 3 → "III") */
 export function toRoman(n: number): string {
 	const vals = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];

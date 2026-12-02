@@ -17,8 +17,8 @@ import {
 } from '../api/seminarApi';
 import styles from '../pages/Seminar.module.css';
 import css from './CertificateLayoutEditor.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 // Số đo font Inter (em): chân chữ cách đỉnh dòng ASCENT, cả dòng ASCENT + DESCENT
@@ -98,7 +98,7 @@ export function CertificateLayoutEditor({
 				setSel(first ? { kind: 'slot', id: first.key } : null);
 			})
 			.catch((e) => {
-				showToast('error', errMsg(e, 'Không tải được mẫu'));
+				showToast('error', errorMessage(e, 'Không tải được mẫu'));
 				onClose();
 			});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -250,7 +250,7 @@ export function CertificateLayoutEditor({
 					tone: 'danger',
 				});
 				if (reload) apply(fresh);
-			} else showToast('error', errMsg(e, 'Lưu thất bại'));
+			} else showToast('error', errorMessage(e, 'Lưu thất bại'));
 		} finally {
 			setBusy(null);
 		}
@@ -270,7 +270,7 @@ export function CertificateLayoutEditor({
 			showToast('success', 'Đã khôi phục mẫu gốc');
 			onSaved();
 		} catch (e) {
-			showToast('error', errMsg(e, 'Khôi phục thất bại'));
+			showToast('error', errorMessage(e, 'Khôi phục thất bại'));
 		} finally {
 			setBusy(null);
 		}

@@ -263,5 +263,4 @@ module.exports = {
 	evict,
 	touchIndex,
 	clearIndex,
-	CACHE_MAX_LINES,
 };

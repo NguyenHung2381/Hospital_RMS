@@ -9,7 +9,7 @@ import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { useRowSelection } from '@/shared/hooks/useRowSelection';
 import { formatDateTimeVN } from '@/shared/utils/formatDate';
-import { removeDiacritics } from '@/shared/utils/helper';
+import { foldText } from '@/shared/utils/helper';
 import { cx } from '@/shared/utils/cx';
 import { RequiredAbsenteesCard } from '../RequiredAbsenteesCard';
 import sem from '../../pages/Seminar.module.css';
@@ -33,7 +33,6 @@ const ROLES: { key: 'all' | ParticipationType; label: string }[] = [
 	{ key: 'trainee', label: 'Học viên' },
 ];
 
-const fold = (v: string) => removeDiacritics(v).toLowerCase();
 
 /**
  * Tab "Người tham gia": bảng gọn (họ tên + khoa/phòng, điểm danh, bài kiểm tra, CME);
@@ -68,7 +67,7 @@ export function ParticipantsTab({
 	}, [participants]);
 
 	const filtered = useMemo(() => {
-		const needle = fold(q.trim());
+		const needle = foldText(q.trim());
 		return participants.filter((p) => {
 			if (role !== 'all' && p.participation_type !== role) return false;
 			if (!needle) return true;
@@ -85,7 +84,7 @@ export function ParticipantsTab({
 			]
 				.filter((x) => x != null && x !== '')
 				.join(' ');
-			return fold(hay).includes(needle);
+			return foldText(hay).includes(needle);
 		});
 	}, [participants, role, q]);
 
@@ -349,7 +348,7 @@ export function ParticipantsTab({
 }
 
 /** Trạng thái đăng ký / điểm danh trên 1 ô */
-export function CheckinCell({ p }: { p: SeminarParticipant }) {
+function CheckinCell({ p }: { p: SeminarParticipant }) {
 	if (p.checked_in_at)
 		return (
 			<span
@@ -423,7 +422,7 @@ export function TestResultCell({ t, r }: { t: SeminarTest; r: SeminarTestResult 
 }
 
 /** Ô "Bài kiểm tra": mỗi đề một dòng (nhiều đề thì kèm tên đề) */
-export function TestCell({ tests, p }: { tests: SeminarTest[]; p: SeminarParticipant }) {
+function TestCell({ tests, p }: { tests: SeminarTest[]; p: SeminarParticipant }) {
 	if (tests.length === 1) return <TestResultCell t={tests[0]} r={resultOf(p, tests[0])} />;
 	return (
 		<div style={{ display: 'grid', gap: 2 }}>

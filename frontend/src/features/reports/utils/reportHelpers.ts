@@ -85,7 +85,7 @@ export const defaultScheduleOpts = (year: number): ScheduleOpts => ({
 	refDate: '',
 });
 
-export const BASE_CSS = `
+const BASE_CSS = `
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Times New Roman',Times,serif;font-size:11pt;color:#000}
 h1{font-size:13pt;text-align:center;text-transform:uppercase;font-weight:bold;margin-bottom:4pt}
@@ -109,11 +109,11 @@ export function esc(s: string | null | undefined): string {
 }
 
 
-export function getLeader(t: ExportTopic): string {
+function getLeader(t: ExportTopic): string {
 	return t.members.find((m) => m.role === 'leader')?.ho_ten ?? '';
 }
 
-export function cellVal(t: ExportTopic, key: SummaryColKey): string {
+function cellVal(t: ExportTopic, key: SummaryColKey): string {
 	switch (key) {
 		case 'id':
 			return t.id;

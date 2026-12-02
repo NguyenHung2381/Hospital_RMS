@@ -86,7 +86,7 @@ interface FieldDef {
 
 // Nhãn + mặc định bắt buộc + giới hạn theo hợp đồng. Dùng khi cấu hình form chưa tải
 // xong hoặc chưa có khóa (registry máy chủ có thể chậm hơn giao diện).
-export const FIELD_DEFS: Record<InfoKey | InvoiceKey, FieldDef> = {
+const FIELD_DEFS: Record<InfoKey | InvoiceKey, FieldDef> = {
 	full_name: { label: 'Họ và tên', required: true, type: 'text', rules: { maxLength: 150 } },
 	dob: { label: 'Ngày sinh', required: true, type: 'date' },
 	gender: { label: 'Giới tính', required: true, type: 'select' },
@@ -190,7 +190,7 @@ export function prefillFromAccount(
 	return next;
 }
 
-export const infoKeysFor = (source: RegForm['source']) =>
+const infoKeysFor = (source: RegForm['source']) =>
 	INFO_KEYS.filter((k) => source === 'external' || !FIELD_DEFS[k].externalOnly);
 
 /** Nội viện: ô trống mà hồ sơ nhân viên trong CSDL đã có — không bắt nhập, máy chủ tự điền khi gửi */

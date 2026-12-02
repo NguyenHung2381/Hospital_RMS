@@ -34,6 +34,7 @@ const { normalizeGender } = require('../../../utils/gender');
 const personService = require('../../persons/personService');
 const { canReadSensitive, maskSensitive } = require('./traineeListService');
 const { DOC_STATE_SQL } = require('./traineeDocumentSql');
+const { dateKey } = require('../../../utils/vnDate');
 
 // Báo đồng bộ máy chấm công qua sự kiện (deviceSyncService nghe bằng onUpdate) — không
 // require module attendanceDevices: nó đã phụ thuộc training, gọi thẳng là vòng 2 chiều.
@@ -230,11 +231,6 @@ const nameKey = (s) =>
 		.replace(/\s+/g, ' ')
 		.trim()
 		.toLowerCase();
-const dateKey = (v) => {
-	if (v == null) return null;
-	if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
-	return String(v).slice(0, 10);
-};
 
 /** Khóa / chương trình mà ≥ 2 hồ sơ cùng ghi danh — UNIQUE ghi danh chặn gộp. */
 const enrollmentConflicts = async (runner, ids) =>
@@ -579,7 +575,6 @@ module.exports = {
 	groupPairs,
 	resolveFields,
 	REASONS,
-	MAX_MERGE,
 	// dùng chung với traineeMergeUndoService
 	MERGE_FIELDS,
 	KEEP_ACCOUNT_FIELDS,

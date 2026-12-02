@@ -97,7 +97,7 @@ export type Section = {
 };
 
 // Hiện ở cả tab "Phân hệ chức năng" lẫn tab "Điểm danh" (cùng 1 key)
-export const ATTENDANCE_TOGGLE: Field = {
+const ATTENDANCE_TOGGLE: Field = {
 	key: 'MODULE_ATTENDANCE',
 	label: 'Điểm danh học viên',
 	hint: 'Hiện mục Điểm danh ở cổng học viên (điểm danh vào/ra theo ca trong thời gian khóa học) và mục Ca & điểm danh cho quản trị.',
@@ -109,7 +109,7 @@ export const ATTENDANCE_TOGGLE: Field = {
 };
 
 // Hiện ở cả tab "Phân hệ chức năng" lẫn nhóm Học phí của tab Đào tạo (cùng 1 key)
-export const TUITION_TOGGLE: Field = {
+const TUITION_TOGGLE: Field = {
 	key: 'MODULE_TUITION',
 	label: 'Thu học phí',
 	hint: 'Tab Học phí ở chi tiết khóa học, mục Học phí ở cổng học viên (mã QR chuyển khoản, báo đã nộp, phiếu thu).',
@@ -982,13 +982,6 @@ export const sectionFields = (s: Section) => [...new Set(s.groups.flatMap((g) =>
 export type Values = Record<string, string>;
 
 /** Bỏ dấu để tìm "bao mat" ra "Bảo mật". */
-export const fold = (s: string) =>
-	s
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/đ/gi, 'd')
-		.toLowerCase();
-
 export const splitList = (v: string | undefined) => (v ?? '').split(',').filter(Boolean);
 
 /** Tab chứa ô này (ô dùng chung nhiều tab thì lấy tab đầu). */
@@ -1044,8 +1037,8 @@ export const displayValue = (f: Field, v: string | undefined): string => {
 
 // ── Sao lưu / chuyển cấu hình sang máy khác (file JSON) ──
 // Không gồm mật khẩu / khóa bí mật (ô 'password'); nhập vào chỉ ĐIỀN form, người dùng xem lại rồi bấm Lưu.
-export const BACKUP_KIND = 'hospital-rms/system-settings';
-export const exportableFields = FIELDS.filter((f) => f.type !== 'password');
+const BACKUP_KIND = 'hospital-rms/system-settings';
+const exportableFields = FIELDS.filter((f) => f.type !== 'password');
 
 export const buildBackup = (values: Values) => ({
 	kind: BACKUP_KIND,

@@ -9,6 +9,7 @@ import type { TraineeDuplicateGroup, TraineeDuplicateReason } from '../types/tra
 import { MemberData } from './TraineeMergeModal';
 import { TraineeMergeHistory } from './TraineeMergeHistory';
 import styles from './TraineeMerge.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
 const DUPLICATE_REASON_LABEL: Record<TraineeDuplicateReason, string> = {
 	NAME_DOB: 'Cùng tên + ngày sinh',
@@ -17,7 +18,6 @@ const DUPLICATE_REASON_LABEL: Record<TraineeDuplicateReason, string> = {
 	PHONE_DOB: 'Cùng điện thoại + ngày sinh',
 };
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /**
  * Danh sách nhóm học viên nghi trùng (GET /trainees/duplicates): mở hộp gộp cho từng nhóm hoặc
@@ -56,7 +56,7 @@ export function TraineeDuplicatesModal({
 				onChanged(r.total);
 			})
 			.catch((e) => {
-				if (!stale) setError(errMsg(e, 'Không tải được danh sách học viên trùng'));
+				if (!stale) setError(errorMessage(e, 'Không tải được danh sách học viên trùng'));
 			});
 		return () => {
 			stale = true;
@@ -79,7 +79,7 @@ export function TraineeDuplicatesModal({
 			setGroups(rest);
 			onChanged(rest.length);
 		} catch (e) {
-			showToast('error', errMsg(e, 'Không lưu được'));
+			showToast('error', errorMessage(e, 'Không lưu được'));
 		} finally {
 			setBusyKey('');
 		}

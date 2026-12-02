@@ -5,6 +5,7 @@ import { EmptyState } from '@/shared/components';
 import TraineeLayout from '../../../layouts/TraineeLayout';
 import { TRAINEE_HOME } from '../../../app/router/authHelpers';
 import styles from './TraineeFaq.module.css';
+import { foldText } from '@/shared/utils/helper';
 
 interface Faq {
 	q: string;
@@ -153,20 +154,14 @@ const GROUPS: { title: string; items: Faq[] }[] = [
 	},
 ];
 
-const norm = (s: string) =>
-	s
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/đ/gi, 'd')
-		.toLowerCase();
 
 /** Câu hỏi thường gặp của cổng học viên — nhóm theo chủ đề, tìm theo từ khóa (không dấu cũng được). */
 export default function TraineeFaq() {
 	const [kw, setKw] = useState('');
 	const groups = useMemo(() => {
-		const k = norm(kw.trim());
+		const k = foldText(kw.trim());
 		if (!k) return GROUPS;
-		return GROUPS.map((g) => ({ ...g, items: g.items.filter((f) => norm(`${f.q} ${f.text}`).includes(k)) })).filter(
+		return GROUPS.map((g) => ({ ...g, items: g.items.filter((f) => foldText(`${f.q} ${f.text}`).includes(k)) })).filter(
 			(g) => g.items.length > 0,
 		);
 	}, [kw]);

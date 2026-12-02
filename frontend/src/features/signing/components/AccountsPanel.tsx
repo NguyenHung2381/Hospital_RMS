@@ -13,8 +13,8 @@ import { signingApi } from '../api/signingApi';
 import type { SigningAccount, SigningAccountForm } from '../types/signing.type';
 import { AccountFormModal } from './AccountFormModal';
 import styles from '../pages/SigningAdmin.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 type Tone = 'green' | 'red' | 'amber' | 'gray';
 const stateOf = (a: SigningAccount): { tone: Tone; label: string } => {
@@ -62,7 +62,7 @@ export function AccountsPanel({
 			onCloseCreate();
 			onChanged();
 		} catch (e) {
-			showToast('error', errMsg(e, 'Lưu thất bại'));
+			showToast('error', errorMessage(e, 'Lưu thất bại'));
 		} finally {
 			setBusy(null);
 		}
@@ -75,7 +75,7 @@ export function AccountsPanel({
 			if (ok) showToast('success', ok);
 			onChanged();
 		} catch (e) {
-			showToast('error', errMsg(e, fail));
+			showToast('error', errorMessage(e, fail));
 		} finally {
 			setBusy(null);
 		}

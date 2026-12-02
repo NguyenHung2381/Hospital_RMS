@@ -9,8 +9,8 @@ import { settingsApi, type HolidayPreview as HolidayPreviewData, type HolidaySug
 import { cx } from '../../../shared/utils/cx';
 import RadiusMap from './RadiusMap';
 import styles from '../pages/SystemSettings.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
-const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /** Gửi thư thử bằng cấu hình SMTP ĐÃ LƯU. */
 export function MailTestTool({ dirty }: { dirty: boolean }) {
@@ -22,7 +22,7 @@ export function MailTestTool({ dirty }: { dirty: boolean }) {
 			await settingsApi.testMail(to.trim());
 			notify.success(`Đã gửi email thử tới ${to.trim()}`);
 		} catch (e) {
-			notify.error(errText(e, 'Gửi thử thất bại'));
+			notify.error(errorMessage(e, 'Gửi thử thất bại'));
 		} finally {
 			setSending(false);
 		}
@@ -55,7 +55,7 @@ export function ClamavTestTool({ host, dirty }: { host: string; dirty: boolean }
 			await settingsApi.testClamav();
 			notify.success('Kết nối ClamAV thành công — đang quét file tải lên');
 		} catch (e) {
-			notify.error(errText(e, 'Kiểm tra thất bại'));
+			notify.error(errorMessage(e, 'Kiểm tra thất bại'));
 		} finally {
 			setTesting(false);
 		}
@@ -227,7 +227,7 @@ export function HolidayPreview({ auto, text, onTextChange }: HolidayPreviewProps
 			settingsApi
 				.previewHolidays(year, auto, text)
 				.then((r) => id === seq.current && (setData(r), setError(null)))
-				.catch((e) => id === seq.current && setError(errText(e, 'Không tải được danh sách ngày nghỉ')));
+				.catch((e) => id === seq.current && setError(errorMessage(e, 'Không tải được danh sách ngày nghỉ')));
 		}, 350); // gõ liên tục trong ô thì chờ dừng tay mới tính lại
 		return () => window.clearTimeout(t);
 	}, [year, auto, text, reload]);
@@ -240,7 +240,7 @@ export function HolidayPreview({ auto, text, onTextChange }: HolidayPreviewProps
 			else notify.success(`Đã tải ${r.count} ngày nghỉ từ lịch nguồn`);
 			setReload((n) => n + 1);
 		} catch (e) {
-			notify.error(errText(e, 'Đồng bộ thất bại'));
+			notify.error(errorMessage(e, 'Đồng bộ thất bại'));
 		} finally {
 			setSyncing(false);
 		}

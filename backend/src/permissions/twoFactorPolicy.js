@@ -75,10 +75,8 @@ const twoFactorState = async ({ userId, totpEnabled, requiredSince }, permission
 };
 
 module.exports = {
-	requiresTwoFactor,
 	twoFactorState,
 	graceDays,
 	validateSetting,
-	MAX_GRACE_DAYS,
 	CRITICAL_KEYS,
 };

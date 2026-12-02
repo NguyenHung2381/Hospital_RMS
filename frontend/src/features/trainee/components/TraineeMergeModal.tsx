@@ -8,11 +8,11 @@ import { mergeTrainees, previewTraineeMerge } from '../api/traineeApi';
 import type { TraineeMergeChoice, TraineeMergeMember, TraineeMergePreview, TraineeMergeResult } from '../types/trainee.type';
 import { DATE_FIELDS, FIELD_LABEL } from '../utils/mergeFields';
 import styles from './TraineeMerge.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
 /** Ghi chú: mặc định ghép ghi chú của mọi hồ sơ (không gửi lựa chọn) */
 const JOIN_NOTES = '__join__';
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /** Giá trị hiển thị của 1 lựa chọn (tên đối tượng / khoa lấy từ hồ sơ có giá trị đó). */
 function choiceText(field: string, c: TraineeMergeChoice, members: TraineeMergeMember[]) {
@@ -94,7 +94,7 @@ export function TraineeMergeModal({
 				setKeepId(r.suggested_keep_id ?? r.members[0]?.id ?? '');
 			})
 			.catch((e) => {
-				if (!stale) setError(errMsg(e, 'Không tải được thông tin học viên'));
+				if (!stale) setError(errorMessage(e, 'Không tải được thông tin học viên'));
 			});
 		return () => {
 			stale = true;
@@ -141,7 +141,7 @@ export function TraineeMergeModal({
 			showToast('success', `Đã gộp ${r.merged_ids.length} hồ sơ vào ${keep.full_name} (${keep.id})`);
 			onMerged(r);
 		} catch (e) {
-			showToast('error', errMsg(e, 'Gộp học viên thất bại'));
+			showToast('error', errorMessage(e, 'Gộp học viên thất bại'));
 		} finally {
 			setSaving(false);
 		}

@@ -92,7 +92,7 @@ export function isDraftDirty(d: Draft | undefined, mine: ProgressReview | undefi
 export type ReviewWindow = 'open' | 'before' | 'after' | 'unscheduled' | 'concluded' | 'finalized';
 
 /** Phiếu chấm chỉ mở trong ngày họp hội đồng. */
-export function reviewWindow(defenseDate: string | null, now = new Date()): ReviewWindow {
+function reviewWindow(defenseDate: string | null, now = new Date()): ReviewWindow {
 	const d = parseDate(defenseDate);
 	if (!d) return 'unscheduled';
 	const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());

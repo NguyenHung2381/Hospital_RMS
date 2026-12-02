@@ -123,17 +123,6 @@ const forTypeValue = (system, typeValue) => ({
 	manual: true,
 });
 
-const typeMethodsOfCourse = async (courseId) =>
-	(
-		await (await getPool()).request().input('id', sql.VarChar(20), courseId).query(`
-      SELECT tt.attendance_methods FROM courses c
-      LEFT JOIN training_types tt ON tt.id = c.training_type_id WHERE c.id = @id`)
-	).recordset[0]?.attendance_methods ?? null;
-
-/** Phương thức đang dùng được của 1 khóa học */
-const forCourse = async (courseId) =>
-	forTypeValue(await systemTraining(), await typeMethodsOfCourse(courseId));
-
 /** Phương thức đang dùng được của khóa có buổi học sessionId (null nếu không có buổi) */
 const forSession = async (sessionId) => {
 	const row = (
@@ -231,22 +220,15 @@ const validateSetting = (key, value) => {
 };
 
 module.exports = {
-	TRAINING_METHODS,
-	SEMINAR_METHODS,
-	TRAINING_KEYS,
-	SEMINAR_KEYS,
-	SEMINAR_BY_TYPE_KEY,
 	parseList,
 	toColumn,
 	invalidList,
 	systemTraining,
 	forTypeValue,
-	forCourse,
 	forSession,
 	courseAllowsSql,
 	assertTraining,
 	forSeminarType,
-	forSeminar,
 	assertSeminar,
 	publicSeminar,
 	validateSetting,

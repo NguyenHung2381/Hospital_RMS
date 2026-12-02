@@ -12,7 +12,7 @@ import { SPECIALTY_GROUPS } from '../../department/types/department.type';
 const cleanSpecialtyString = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Tên hội đồng dạng "Hội đồng <chuyên khoa> #n" — dùng khi không có sẵn field specialty_group riêng.
-export function getSpecialtyFromCouncilName(fullName: string): string {
+function getSpecialtyFromCouncilName(fullName: string): string {
 	let name = fullName.replace(/^Hội\s+đồng\s+/i, '');
 	name = name.replace(/\s*#\d+$/, '');
 	return name.trim();

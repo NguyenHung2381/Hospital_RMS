@@ -7,8 +7,8 @@ import { getTraineeMerges } from '../api/traineeApi';
 import type { TraineeMergeLog } from '../types/trainee.type';
 import { TraineeMergeUndoModal } from './TraineeMergeUndoModal';
 import styles from './TraineeMerge.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /**
  * Các lần gộp học viên gần đây (GET /trainees/merges), mới nhất trước; nút Hoàn tác mở
@@ -37,7 +37,7 @@ export function TraineeMergeHistory({
 				setError('');
 			})
 			.catch((e) => {
-				if (!stale) setError(errMsg(e, 'Không tải được lịch sử gộp'));
+				if (!stale) setError(errorMessage(e, 'Không tải được lịch sử gộp'));
 			});
 		return () => {
 			stale = true;

@@ -20,7 +20,7 @@ export const STATUS_CFG: Record<ApvStatus, { label: string; tone: BadgeTone }> =
 	info_requested: { label: 'Yêu cầu bổ sung', tone: 'blue' },
 };
 
-export const LEVEL_CFG: Record<TopicLevel, { label: string; tone: BadgeTone }> = {
+const LEVEL_CFG: Record<TopicLevel, { label: string; tone: BadgeTone }> = {
 	'LV-BV': { label: 'Cấp bệnh viện', tone: 'teal' },
 	'LV-BO': { label: 'Cấp bộ', tone: 'purple' },
 	'LV-NN': { label: 'Nhà nước', tone: 'amber' },
@@ -41,7 +41,7 @@ const FALLBACK_LEVEL_LABEL: Record<string, string> = {
 	'LV-CS': 'Co so',
 };
 
-export function toApvStatus(status: string): ApvStatus {
+function toApvStatus(status: string): ApvStatus {
 	if (status === 'approved' || status === 'rejected') return status;
 	if (status === 'supplement') return 'info_requested';
 	return 'pending';
@@ -56,7 +56,7 @@ export function getLevelStyle(level: string) {
 	);
 }
 
-export function getMemberRoleLabel(role?: string | null) {
+function getMemberRoleLabel(role?: string | null) {
 	switch (role) {
 		case 'leader':
 			return 'Chủ nhiệm';
@@ -69,14 +69,14 @@ export function getMemberRoleLabel(role?: string | null) {
 	}
 }
 
-export function isUrgentTopic(createdAt?: string, status?: ApvStatus) {
+function isUrgentTopic(createdAt?: string, status?: ApvStatus) {
 	if (!createdAt || status !== 'pending') return false;
 	const created = new Date(createdAt);
 	if (Number.isNaN(created.getTime())) return false;
 	return Date.now() - created.getTime() > 3 * 24 * 60 * 60 * 1000;
 }
 
-export function mapHistoryItem(item: ApprovalHistory): ApvHistoryItem {
+function mapHistoryItem(item: ApprovalHistory): ApvHistoryItem {
 	return {
 		action: toApvStatus(item.status),
 		comment: item.comment,

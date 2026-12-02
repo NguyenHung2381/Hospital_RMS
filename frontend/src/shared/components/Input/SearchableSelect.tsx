@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { removeDiacritics } from '@/shared/utils/helper';
+import { foldText } from '@/shared/utils/helper';
 import styles from './SearchableSelect.module.css';
 import { markFieldControl, type FieldControlProps } from './fieldControl';
 
@@ -27,7 +27,6 @@ interface SearchableSelectProps extends FieldControlProps {
 }
 
 /** Tìm không phân biệt hoa thường / dấu: "nguyen" khớp "Nguyễn". */
-const fold = (s: string) => removeDiacritics(s).toLowerCase();
 
 const MENU_GAP = 4;
 const MENU_MAX_H = 320;
@@ -103,9 +102,9 @@ export function SearchableSelect({
 
 	const selected = options.find((o) => o.id === value);
 	const filtered = useMemo(() => {
-		const q = fold(query.trim());
+		const q = foldText(query.trim());
 		// Khớp cả tên nhóm: gõ tên khoa ra cả khoa đó
-		return q ? options.filter((o) => fold(o.name).includes(q) || (!!o.group && fold(o.group).includes(q))) : options;
+		return q ? options.filter((o) => foldText(o.name).includes(q) || (!!o.group && foldText(o.group).includes(q))) : options;
 	}, [options, query]);
 
 	// Mở menu ⇒ tô sẵn lựa chọn hiện tại; gõ từ khóa ⇒ tô dòng đầu kết quả.

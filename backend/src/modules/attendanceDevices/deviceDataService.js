@@ -386,5 +386,4 @@ module.exports = {
 	clearLog,
 	clearData,
 	personState,
-	ONLINE_MIN,
 };

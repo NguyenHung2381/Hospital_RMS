@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatDate } from '../../../shared/utils/formatDate';
-import { programLabel, traineeRecordApi, type TraineeAttendanceCourse, type TraineeRotation } from '../api/traineeRecordApi';
+import { programLabel } from '@/shared/utils/helper';
+import { traineeRecordApi, type TraineeAttendanceCourse, type TraineeRotation } from '../api/traineeRecordApi';
 import styles from '../pages/Trainees.module.css';
 import ds from '../pages/TraineeDetail.module.css';
 import { ErrorState } from '@/shared/components';

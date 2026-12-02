@@ -18,7 +18,7 @@ const {
 } = require('../../utils/attendanceShift');
 const { httpError } = require('../../utils/httpError');
 const { scopeOf } = require('../../permissions/authz');
-const { todayKeyVN } = require('../../utils/vnDate');
+const { todayKeyVN, dateKey } = require('../../utils/vnDate');
 const {
 	SHIFT_MODES,
 	usesShifts,
@@ -35,7 +35,6 @@ const attendanceMethods = require('../../utils/attendanceMethods');
 
 const changed = () => broadcast('update', { entity: 'work_shifts' });
 
-const dateKey = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
 const parsePattern = (row) => row && { ...row, days: normalizePatternDays(JSON.parse(row.days)) };
 
 // Phạm vi khoa của lượt cấp staff_attendance:<action> (permissions/scopes.js):

@@ -72,7 +72,7 @@ export const COMMAND_STATUS: Record<CommandStatus, Label> = {
 };
 
 /** Máy hỏi lệnh ~10–30 giây/lần: quá 2 phút không thấy là mất kết nối */
-export const ONLINE_MS = 2 * 60 * 1000;
+const ONLINE_MS = 2 * 60 * 1000;
 export const isOnline = (d: AttendanceDevice) =>
 	!!d.last_seen_at && Date.now() - new Date(d.last_seen_at).getTime() < ONLINE_MS;
 

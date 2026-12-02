@@ -181,9 +181,6 @@ const budgetGate = (checksOf) => async (req, res, next) => {
 	}
 };
 const draftGate = budgetGate(draftChecks);
-const staffCheckGate = budgetGate((req) =>
-	staffChecks(req.body, staffCheckBudget, STAFF_CHECK_TOO_MANY),
-);
 
 // Nộp file theo mã: yếu tố thứ hai đi trong header X-Registration-Proof (JSON đã
 // encodeURIComponent: { national_id } hoặc { download_token }) và được kiểm TRƯỚC multer — người
@@ -263,10 +260,7 @@ module.exports = {
 	draftProposal,
 	uploadFile,
 	draftGate,
-	staffCheckGate,
 	registrationAccessGate,
-	budgetGate,
 	staffChecks,
-	PROOF_HEADER,
 	staffMiss,
 };

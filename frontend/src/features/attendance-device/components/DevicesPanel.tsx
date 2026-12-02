@@ -27,8 +27,8 @@ import { DeviceFormModal } from './DeviceFormModal';
 import { DevicePeopleModal } from './DevicePeopleModal';
 import { PinLinkModal } from './PinLinkModal';
 import styles from '../pages/AttendanceDevices.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 export function DevicesPanel({
 	devices,
@@ -59,7 +59,7 @@ export function DevicesPanel({
 			onChanged();
 			return true;
 		} catch (e) {
-			showToast('error', errMsg(e, fail));
+			showToast('error', errorMessage(e, fail));
 			return false;
 		} finally {
 			setBusy(false);
@@ -367,7 +367,7 @@ export function DevicesPanel({
 										onClick: () => navigate(timesheetHref(range.from, range.to, target.id)),
 									});
 								} catch (e) {
-									showToast('error', errMsg(e, 'Không gửi được lệnh'));
+									showToast('error', errorMessage(e, 'Không gửi được lệnh'));
 								} finally {
 									setBusy(false);
 								}

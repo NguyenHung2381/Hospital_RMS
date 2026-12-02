@@ -5,13 +5,10 @@
  */
 const { parseDuration, formatDuration, toDays } = require('../../../utils/trainingDuration');
 const { norm } = require('../../../utils/vietnameseText');
+// Ngày 'YYYY-MM-DD' từ chuỗi hoặc Date (cột DATE là Date UTC).
+const { dateKey: dayStr } = require('../../../utils/vnDate');
 
 const DAY_MS = 86400000;
-// Ngày 'YYYY-MM-DD' từ chuỗi hoặc Date (driver mssql trả cột DATE thành Date UTC).
-const dayStr = (v) => {
-	if (!v) return null;
-	return v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10);
-};
 const toDate = (v) => new Date(`${dayStr(v)}T00:00:00Z`);
 const ymd = (d) => d.toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(d.getTime() + n * DAY_MS);

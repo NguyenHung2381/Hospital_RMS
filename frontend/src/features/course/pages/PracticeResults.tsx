@@ -9,7 +9,7 @@ import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
-import { removeDiacritics } from '@/shared/utils/helper';
+import { foldText } from '@/shared/utils/helper';
 import { getPracticeResults, savePracticeResults } from '../api/courseApi';
 import type { PracticeResultList, PracticeResultOption, PracticeResultRow } from '../types/course.type';
 import styles from './Courses.module.css';
@@ -21,7 +21,6 @@ interface Draft {
 	comment?: string;
 }
 
-const fold = (s: string) => removeDiacritics(s).toLowerCase();
 const NO_MENTOR = '-';
 
 /**
@@ -66,13 +65,13 @@ export default function PracticeResults() {
 	useRealtimeUpdate('course_enrollment', load);
 
 	const filtered = useMemo(() => {
-		const q = fold(search.trim());
+		const q = foldText(search.trim());
 		return (data?.rows ?? []).filter(
 			(r) =>
 				(!mentor || (r.mentor_user_id ?? NO_MENTOR) === mentor) &&
 				(!department || r.department_id === department) &&
 				(!q ||
-					fold([r.trainee_name, r.practice_code, r.trainee_phone, r.round_title, r.course_name].filter(Boolean).join(' ')).includes(q)),
+					foldText([r.trainee_name, r.practice_code, r.trainee_phone, r.round_title, r.course_name].filter(Boolean).join(' ')).includes(q)),
 		);
 	}, [data, mentor, department, search]);
 	const pg = useClientPaging(filtered);

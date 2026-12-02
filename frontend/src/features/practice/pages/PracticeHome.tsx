@@ -21,7 +21,7 @@ import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
-import { removeDiacritics } from '@/shared/utils/helper';
+import { foldText } from '@/shared/utils/helper';
 import { getAllPracticeRecords, getPracticePrograms } from '../api/practiceApi';
 import { ProgressBar, ProgressLegend } from '../components/ProgressBar';
 import { SegmentDrawer } from '../components/SegmentDrawer';
@@ -69,7 +69,6 @@ const isShow = (v: string | null): v is Show => SHOWS.some((x) => x.key === v);
 const legacyShow = (p: URLSearchParams): string | null => p.get('show') ?? p.get('view') ?? p.get('scope');
 
 const programOf = (r: PracticeRecordWithSegments) => r.program_id || NO_PROGRAM;
-const fold = (v: string) => removeDiacritics(v).toLowerCase();
 const DAY_MS = 86_400_000;
 const daysUntil = (iso: string | null) =>
 	iso
@@ -224,7 +223,7 @@ export default function PracticeHome() {
 	}, [byShow]);
 	const monthOk = month && months.some(([k]) => k === month) ? month : '';
 
-	const q = fold(search.trim());
+	const q = foldText(search.trim());
 	// Thứ tự: theo ngày bắt đầu (sắp xong lên đầu); xem hồ sơ đã kết thúc ⇒ mới trước
 	const listed = useMemo(() => {
 		const list = byShow
@@ -232,7 +231,7 @@ export default function PracticeHome() {
 				(r) =>
 					(!monthOk || monthKey(r.start_date) === monthOk) &&
 					(!q ||
-						fold(
+						foldText(
 							[r.trainee_name, r.practice_code, r.trainee_phone, r.program_code, r.current_department, r.current_mentor]
 								.filter(Boolean)
 								.join(' '),

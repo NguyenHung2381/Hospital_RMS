@@ -98,7 +98,6 @@ module.exports = {
 	MODULES,
 	ALL_PERMISSIONS: ALL,
 	BY_KEY,
-	BY_ID,
 	impliesOf,
 	isKnownKey,
 };

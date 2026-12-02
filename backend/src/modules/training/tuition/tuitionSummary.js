@@ -1,5 +1,12 @@
 // Tổng hợp học phí của 1 lượt ghi danh — tính toán thuần, không đụng DB (tách khỏi tuitionService).
 const num = (v) => (v === null || v === undefined || v === '' ? 0 : Number(v));
+/** Số tiền hiển thị: 1.500.000 đ */
+const money = (n) => `${Number(n).toLocaleString('vi-VN')} đ`;
+/** Chuỗi đã trim cắt còn tối đa n ký tự; rỗng ⇒ null (ghi cột NVARCHAR có giới hạn). */
+const clip = (v, n) => {
+	const s = String(v ?? '').trim();
+	return s ? s.slice(0, n) : null;
+};
 
 /** Nội dung chuyển khoản của 1 lượt ghi danh — ASCII, ngắn, đối chiếu sao kê được. */
 const transferContent = (enrollmentId) => `HP ${enrollmentId}`;
@@ -38,4 +45,4 @@ const summarize = (row, payments) => {
 	};
 };
 
-module.exports = { num, transferContent, summarize };
+module.exports = { num, money, clip, transferContent, summarize };

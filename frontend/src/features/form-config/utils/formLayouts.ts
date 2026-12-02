@@ -31,7 +31,7 @@ export const isFixed = (item: string) => item.startsWith('~');
 
 const custom: LayoutSection = { title: 'Thông tin bổ sung', rows: [[CUSTOM_SLOT]] };
 
-export const FORM_LAYOUTS: Record<string, Record<string, FormLayout>> = {
+const FORM_LAYOUTS: Record<string, Record<string, FormLayout>> = {
 	topic: {
 		admin: {
 			page: { path: '/admin/topics', how: 'Bấm "Thêm đề tài" hoặc sửa một đề tài' },

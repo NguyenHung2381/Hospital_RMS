@@ -36,17 +36,6 @@ const noticeDate = (end, n) => {
 	return d.toISOString().slice(0, 10);
 };
 
-/** Nhãn trạng thái vòng — dùng chung cho thông báo / giấy tờ. */
-const ROTATION_PHASE_LABEL = {
-	unscheduled: 'Chưa có ngày',
-	upcoming: 'Chưa đến',
-	active: 'Đang thực hành',
-	ending: 'Sắp chuyển khoa',
-	awaiting: 'Chờ đánh giá',
-	passed: 'Đạt',
-	failed: 'Không đạt',
-};
-
 /**
  * Trạng thái 1 vòng hôm nay. Vòng đã có kết quả theo kết quả; vòng đang diễn ra từ ngày
  * báo trước trở đi là "sắp chuyển khoa"; qua ngày kết thúc mà chưa có kết quả là "chờ đánh giá".
@@ -63,17 +52,6 @@ const rotationPhase = (r, today, n) => {
 	if (today < s) return 'upcoming';
 	if (today > e) return 'awaiting';
 	return today >= noticeDate(e, n) ? 'ending' : 'active';
-};
-
-/** Nhãn trạng thái toàn khóa. */
-const COURSE_PHASE_LABEL = {
-	unscheduled: 'Chưa có ngày',
-	not_started: 'Chưa bắt đầu',
-	active: 'Đang thực hành',
-	ending: 'Sắp kết thúc khóa',
-	overdue: 'Đã hết thời gian',
-	completed: 'Đã kết thúc',
-	dropped: 'Nghỉ học',
 };
 
 /**
@@ -107,12 +85,9 @@ settingRules.registerValidator({ validateSetting });
 
 module.exports = {
 	NOTICE_KEY,
-	DEFAULT_NOTICE_DAYS,
 	noticeDays,
 	noticeDate,
 	rotationPhase,
 	coursePhase,
-	ROTATION_PHASE_LABEL,
-	COURSE_PHASE_LABEL,
 	validateSetting,
 };

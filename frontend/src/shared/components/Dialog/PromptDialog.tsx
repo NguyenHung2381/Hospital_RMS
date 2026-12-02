@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } 
 import { FormField } from '../Input/FormField';
 import { Modal } from '../Modal';
 import styles from '../Modal/Modal.module.css';
-import { errorMessage } from './errorMessage';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
 export interface PromptDialogProps {
 	open: boolean;

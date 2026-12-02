@@ -21,6 +21,7 @@ import {
 	type BankTxnStatus,
 } from '../types/bankReconcile.type';
 import s from './BankReconcile.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
 const ENROLLMENT_CODE = /^DK\d{12}$/;
 
@@ -31,7 +32,6 @@ const FILTERS: { value: BankTxnStatus | ''; label: string }[] = [
 	{ value: '', label: 'Tất cả' },
 ];
 
-const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /**
  * Giao dịch tiền vào tài khoản học phí do ngân hàng báo về (webhook). Hệ thống tự ghi nhận
@@ -70,7 +70,7 @@ export default function BankReconcile() {
 			.catch((e) => {
 				if (seq !== reqSeq.current) return;
 				setFailedKey(key);
-				notify.error(errText(e, 'Không tải được giao dịch ngân hàng'));
+				notify.error(errorMessage(e, 'Không tải được giao dịch ngân hàng'));
 			});
 		bankReconcileApi
 			.status()

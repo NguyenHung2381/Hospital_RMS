@@ -74,7 +74,7 @@ export const getApprovalTopics = (params?: {
 export const getApprovalTopicDetail = (topicId: string) =>
 	apiClient.get<TopicApprovalDetail>(`/topics/${topicId}`);
 
-export const updateTopicApproval = (
+const updateTopicApproval = (
 	topicId: string,
 	payload: ApprovalPayload,
 ) => apiClient.post<Approval>(`/topics/${topicId}/approve`, payload);

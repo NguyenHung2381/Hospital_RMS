@@ -12,9 +12,9 @@ import { SIGNING_STATUS_KEY, useSigningStatus } from '../hooks/useSigningStatus'
 import type { SigningAccount } from '../types/signing.type';
 import styles from './MySignatureCard.module.css';
 import { SignatureImageSection } from './SignatureImageSection';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
 const MY_KEY = ['signing', 'me'] as const;
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /** Tình trạng chứng thư: còn hiệu lực / lỗi / hết hạn / chưa kiểm tra */
 function certState(a: SigningAccount): { label: string; bg: string; fg: string } {
@@ -61,7 +61,7 @@ export default function MySignatureCard() {
 		try {
 			await fn();
 		} catch (e) {
-			setError(errMsg(e, 'Thao tác không thành công'));
+			setError(errorMessage(e, 'Thao tác không thành công'));
 		} finally {
 			setBusy('');
 		}

@@ -36,7 +36,7 @@ const fold = (line: string) => {
 const ymd = (date: string) => date.slice(0, 10).replace(/-/g, '');
 
 /** "2026-12-01" + "07:30" (giờ VN) ⇒ "20261201T003000Z" */
-export const vnTimeToUtc = (date: string, time: string) => {
+const vnTimeToUtc = (date: string, time: string) => {
 	const [y, m, d] = date.slice(0, 10).split('-').map(Number);
 	const [hh, mm] = time.split(':').map(Number);
 	const t = new Date(Date.UTC(y, m - 1, d, hh - VN_OFFSET_HOURS, mm));

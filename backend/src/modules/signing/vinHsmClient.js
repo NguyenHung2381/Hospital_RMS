@@ -281,36 +281,6 @@ const signPdf = async (cred, pdf, opt = {}) => {
 };
 
 /**
- * Ký PDF, khung chữ ký đặt cạnh dòng chữ tìm được (/api/v2/pdf/sign/signbytext).
- * page: -1 mọi trang, 0 trang cuối, >0 trang chỉ định.
- * @param {{ apiKey: string, secret: string, region: string }} cred
- * @param {Buffer} pdf
- * @param {{ textSign: string, page?: number, offsetX?: number, offsetY?: number, width?: number,
- *   height?: number, text?: string, signer?: string, position?: string, stampBase64?: string,
- *   handSignBase64?: string, signatureName?: string, hashAlg?: string }} opt
- */
-const signPdfByText = async (cred, pdf, opt) => {
-	const r = await call(cred, 'POST', '/api/v2/pdf/sign/signbytext', {
-		base64pdf: pdf.toString('base64'),
-		hashalg: opt.hashAlg || 'SHA256',
-		textsign: opt.textSign,
-		pagesign: opt.page ?? 0,
-		signaturename: opt.signatureName || `sig-${crypto.randomUUID()}`,
-		textout: opt.text || '',
-		typesignature: PDF_SIGNATURE_TYPE.IMAGE_TEXT,
-		width: Math.round(opt.width ?? 180),
-		height: Math.round(opt.height ?? 60),
-		imgabsolutepositionx: Math.round(opt.offsetX ?? 0),
-		imgabsolutepositiony: Math.round(opt.offsetY ?? 0),
-		nguoiky: opt.signer || '',
-		chucvu: opt.position || '',
-		condau: opt.stampBase64 || '',
-		chukytuoi: opt.handSignBase64 || '',
-	});
-	return objBuffer(r, 'file PDF');
-};
-
-/**
  * Ký file Office OpenXML (docx/xlsx/pptx) (/api/v2/office/sign/originaldata).
  * @param {{ apiKey: string, secret: string, region: string }} cred
  * @param {Buffer} file
@@ -346,11 +316,9 @@ const getCertificate = async (cred) => {
 module.exports = {
 	VinHsmError,
 	PDF_SIGNATURE_TYPE,
-	ERROR_MESSAGES,
 	signRequest,
 	call,
 	signPdf,
-	signPdfByText,
 	signOffice,
 	getCertificate,
 };

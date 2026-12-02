@@ -9,6 +9,7 @@ import { previewUndoTraineeMerge, undoTraineeMerge } from '../api/traineeApi';
 import type { TraineeMergeRestoreCounts, TraineeMergeUndoPreview, TraineeMergeUndoResult } from '../types/trainee.type';
 import { DATE_FIELDS, FIELD_LABEL } from '../utils/mergeFields';
 import styles from './TraineeMerge.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
 const ACCOUNT_LABEL: Record<string, string> = {
 	user_id: 'Tài khoản đăng nhập',
@@ -20,7 +21,6 @@ const ACCOUNT_LABEL: Record<string, string> = {
 };
 const fieldLabel = (f: string) => FIELD_LABEL[f] ?? ACCOUNT_LABEL[f] ?? f;
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 function valueText(field: string, v: string | number | boolean | null) {
 	if (v == null || v === '') return 'Trống';
@@ -68,7 +68,7 @@ export function TraineeMergeUndoModal({
 				if (!stale) setData(r);
 			})
 			.catch((e) => {
-				if (!stale) setError(errMsg(e, 'Không tải được thông tin lần gộp'));
+				if (!stale) setError(errorMessage(e, 'Không tải được thông tin lần gộp'));
 			});
 		return () => {
 			stale = true;
@@ -88,7 +88,7 @@ export function TraineeMergeUndoModal({
 			);
 			onUndone(r);
 		} catch (e) {
-			showToast('error', errMsg(e, 'Hoàn tác gộp thất bại'));
+			showToast('error', errorMessage(e, 'Hoàn tác gộp thất bại'));
 		} finally {
 			setSaving(false);
 		}

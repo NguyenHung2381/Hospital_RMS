@@ -380,7 +380,6 @@ const removeMine = async (userId) => {
 };
 
 module.exports = {
-	parseCertificate,
 	listAccounts,
 	getAccount,
 	checkAccount,

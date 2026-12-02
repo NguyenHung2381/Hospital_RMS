@@ -14,6 +14,7 @@ import styles from '../pages/Courses.module.css';
 import local from '../pages/PracticeRecords.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
+import { programLabel } from '@/shared/utils/helper';
 
 type Field = keyof Required<EnrollmentFields>;
 type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; at: string } | { kind: 'error'; message: string };
@@ -25,7 +26,6 @@ const current = (e: Enrollment, k: Field): string => {
 	if (k === 'progress_status') return (v as string | null) || 'in_progress';
 	return (v as string | null) ?? '';
 };
-const programLabel = (p: CourseProgramLink) => (p.program_code ? `${p.program_code} — ${p.program_name}` : p.program_name);
 const nowLabel = () => new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
 /**

@@ -25,6 +25,7 @@ import { usePermission } from '@/shared/hooks/usePermission';
 import { useRowSelection } from '@/shared/hooks/useRowSelection';
 import { showToast } from '@/shared/utils/feedback';
 import { decideEnrollment } from '../api/courseApi';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
 interface PendingEnrollment {
 	id: string;
@@ -48,7 +49,6 @@ const reviewLink = (row: PendingEnrollment) => {
 	return `/admin/courses/${encodeURIComponent(row.course_id)}?${q.toString()}`;
 };
 
-const errMsg = (err: unknown) => (err instanceof Error ? err.message : 'Cập nhật thất bại');
 
 export default function PendingEnrollments() {
 	const { data, isLoading, isError, refetch } = useQuery({
@@ -81,7 +81,7 @@ export default function PendingEnrollments() {
 				if (out.status === 'waitlisted') waitlisted++;
 			} catch (err) {
 				failed.push(r.id);
-				reasons.push(`${r.trainee_name}: ${errMsg(err)}`);
+				reasons.push(`${r.trainee_name}: ${errorMessage(err, 'Cập nhật thất bại')}`);
 			}
 		}
 		const done = targets.length - failed.length;

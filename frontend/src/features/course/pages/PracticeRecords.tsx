@@ -11,7 +11,7 @@ import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
-import { removeDiacritics } from '@/shared/utils/helper';
+import { foldText } from '@/shared/utils/helper';
 import { autoArrangeCourse, decideEnrollment, getCourses, getPracticeRecords } from '../api/courseApi';
 import { AddPracticeRecordModal } from '../components/AddPracticeRecordModal';
 import { PracticeBookImportModal } from '../components/PracticeBookImportModal';
@@ -40,7 +40,6 @@ const STAGE_TABS: { key: StageTab; /** Ẩn tab khi không có hồ sơ nào. */
 const isStageTab = (v: string | null): v is StageTab => STAGE_TABS.some((t) => t.key === v);
 const stageLabel = (k: StageTab) => (k === 'all' ? 'Tất cả' : PRACTICE_STAGE_LABEL[k]);
 
-const fold = (s: string) => removeDiacritics(s).toLowerCase();
 const DAY_MS = 86_400_000;
 const daysUntil = (iso: string | null) =>
 	iso ? Math.round((new Date(`${iso.slice(0, 10)}T00:00:00`).getTime() - new Date(`${toIsoDate(new Date())}T00:00:00`).getTime()) / DAY_MS) : null;
@@ -125,14 +124,14 @@ export default function PracticeRecords() {
 	}, [refreshKey]);
 
 	const all = useMemo(() => rows ?? [], [rows]);
-	const q = fold(search.trim());
+	const q = foldText(search.trim());
 	// Lọc theo từ khóa + bộ lọc (chưa theo giai đoạn) — để đếm số hồ sơ trên mỗi tab
 	const scoped = useMemo(
 		() =>
 			all.filter(
 				(r) =>
 					(!q ||
-						fold(
+						foldText(
 							[r.trainee_name, r.practice_code, r.trainee_phone, r.program_code, r.program_name, r.current_mentor]
 								.filter(Boolean)
 								.join(' '),

@@ -13,8 +13,8 @@ import styles from '../pages/Seminar.module.css';
 import { LineThumb } from './CertificateLayoutEditor';
 import { BASE_URL } from '@/shared/api/endpoints';
 import css from './CertificateModal.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 // 'YYYY-MM-DD…' → [năm, tháng, ngày]; sai định dạng → null
@@ -63,7 +63,7 @@ export function CertificateInfoForm({
 	useEffect(() => {
 		getCertificateInfo(seminarId)
 			.then(apply)
-			.catch((e) => showToast('error', errMsg(e, 'Không đọc được thông tin trên mẫu')));
+			.catch((e) => showToast('error', errorMessage(e, 'Không đọc được thông tin trên mẫu')));
 	}, [seminarId]);
 
 	if (!fields) return <InlineLoading />;
@@ -98,7 +98,7 @@ export function CertificateInfoForm({
 			showToast('success', 'Đã lưu thông tin trên giấy');
 			onSaved();
 		} catch (e) {
-			showToast('error', errMsg(e, 'Lưu thông tin thất bại'));
+			showToast('error', errorMessage(e, 'Lưu thông tin thất bại'));
 		} finally {
 			setSaving(false);
 		}

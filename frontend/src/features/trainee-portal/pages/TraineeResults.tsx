@@ -3,7 +3,8 @@ import { BadgeSvg, LayersSvg } from '@/assets/icons';
 import { Badge, Card } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import TraineeLayout from '../../../layouts/TraineeLayout';
-import { programLabel, traineeRecordApi, type TraineeCourseResult } from '../../trainee/api/traineeRecordApi';
+import { programLabel } from '@/shared/utils/helper';
+import { traineeRecordApi, type TraineeCourseResult } from '../../trainee/api/traineeRecordApi';
 import { TraineeResultsTab } from '../../trainee/components/TraineeResultsTab';
 import styles from './TraineePortal.module.css';
 

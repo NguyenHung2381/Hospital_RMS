@@ -30,6 +30,7 @@ import crud from '@/shared/components/Table/CrudPage.module.css';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { CfgField, CustomFields, CustomFieldsView, useFormConfig, type CustomValues } from '@/shared/formConfig';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
+import { programLabel } from '@/shared/utils/helper';
 
 // Trạng thái bài tự tính theo điểm danh (lessonProgressService) — chỉ hiển thị
 const LESSON_STATUS_TONE = { not_started: 'gray', in_progress: 'blue', done: 'green' } as const;
@@ -56,7 +57,6 @@ const toForm = (e: Enrollment): Form => ({
 	note: e.note ?? '',
 });
 
-const programLabel = (p: CourseProgramLink) => (p.program_code ? `${p.program_code} — ${p.program_name}` : p.program_name);
 
 // Hồ sơ 1 lượt ghi danh: chương trình đã chọn, tiến độ, hồ sơ thực hành GPHN
 // (các cột đăng ký của sổ thực hành) và bài học tự gắn theo chương trình (ĐTLT).

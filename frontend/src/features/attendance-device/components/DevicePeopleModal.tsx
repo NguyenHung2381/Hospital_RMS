@@ -18,8 +18,9 @@ import type { AttendanceDevice, DevicePeopleList, DevicePerson } from '../types/
 import { deviceLabel } from '../utils/labels';
 import styles from '../pages/AttendanceDevices.module.css';
 import own from './DevicePeopleModal.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
+import { foldText } from '@/shared/utils/helper';
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 /** Nội dung hộp xác nhận: mỗi chuỗi 1 đoạn */
 const paras = (lines: string[]) => (
 	<>
@@ -35,12 +36,6 @@ const paras = (lines: string[]) => (
 );
 const num = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n.toLocaleString('vi-VN'));
 
-const norm = (s: string) =>
-	s
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/đ/gi, 'd')
-		.toLowerCase();
 
 type Filter = '' | 'trainee' | 'staff' | 'unknown' | 'blocked' | 'admin';
 const FILTERS: { key: Filter; label: string; test: (p: DevicePerson) => boolean }[] = [
@@ -85,7 +80,7 @@ export function DevicePeopleModal({
 				setData(r);
 				setError('');
 			})
-			.catch((e: unknown) => setError(errMsg(e, 'Không đọc được danh sách người dùng trên máy')));
+			.catch((e: unknown) => setError(errorMessage(e, 'Không đọc được danh sách người dùng trên máy')));
 	}, [device.id, refreshKey]);
 	// Máy gửi danh sách / báo xong lệnh xoá ⇒ cập nhật
 	useRealtimeUpdate(['attendance_device', 'attendance_punch'], load);
@@ -93,12 +88,12 @@ export function DevicePeopleModal({
 	const people = useMemo(() => data?.people ?? [], [data]);
 	const rows = useMemo(() => {
 		const f = FILTERS.find((x) => x.key === filter) ?? FILTERS[0];
-		const term = norm(q.trim());
+		const term = foldText(q.trim());
 		return people.filter(
 			(p) =>
 				f.test(p) &&
 				(!term ||
-					norm(`${p.pin} ${p.device_name ?? ''} ${p.trainee_name ?? ''} ${p.trainee_id ?? ''} ${p.staff_name ?? ''}`).includes(
+					foldText(`${p.pin} ${p.device_name ?? ''} ${p.trainee_name ?? ''} ${p.trainee_id ?? ''} ${p.staff_name ?? ''}`).includes(
 						term,
 					)),
 		);
@@ -140,7 +135,7 @@ export function DevicePeopleModal({
 			showToast('success', 'Đã gửi lệnh — máy sẽ gửi lại danh sách người dùng trong ít phút');
 			load();
 		} catch (e) {
-			showToast('error', errMsg(e, 'Không gửi được lệnh'));
+			showToast('error', errorMessage(e, 'Không gửi được lệnh'));
 		} finally {
 			setBusy(false);
 		}
@@ -201,7 +196,7 @@ export function DevicePeopleModal({
 			);
 			load();
 		} catch (e) {
-			showToast('error', errMsg(e, 'Không bỏ chặn được'));
+			showToast('error', errorMessage(e, 'Không bỏ chặn được'));
 		} finally {
 			setBusy(false);
 		}
@@ -635,7 +630,7 @@ function ClearDataModal({
 			);
 			onDone();
 		} catch (e) {
-			showToast('error', errMsg(e, 'Không gửi được lệnh'));
+			showToast('error', errorMessage(e, 'Không gửi được lệnh'));
 		} finally {
 			setBusy(false);
 		}

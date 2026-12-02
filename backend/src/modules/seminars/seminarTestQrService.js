@@ -358,6 +358,5 @@ module.exports = {
 	startAttempt,
 	submitAttempt,
 	maskHint,
-	GUEST_NOTE,
 	ALREADY_SUBMITTED,
 };

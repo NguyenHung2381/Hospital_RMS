@@ -60,7 +60,6 @@ const validateSetting = (key, value) => {
 
 module.exports = {
 	SETTING_KEY,
-	DEFAULT_TTL_DAYS,
 	EXPIRED_MESSAGE,
 	parseTtlDays,
 	ttlDays,

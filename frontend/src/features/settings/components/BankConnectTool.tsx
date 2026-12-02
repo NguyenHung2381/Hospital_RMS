@@ -10,8 +10,8 @@ import { bankReconcileApi } from '../../tuition/api/tuitionApi';
 import type { BankPreview, BankStatus } from '../../tuition/types/bankReconcile.type';
 import { formatVnd } from '../../tuition/types/tuition.type';
 import styles from '../pages/SystemSettings.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
-const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 type Props = {
 	/** Bộ kết nối ĐÃ LƯU (rỗng = đang tắt) */
@@ -57,7 +57,7 @@ export function BankConnectTool({ provider, baseUrl, dirty }: Props) {
 		try {
 			setResult(await bankReconcileApi.preview(content, n));
 		} catch (e) {
-			notify.error(errText(e, 'Thử đối soát thất bại'));
+			notify.error(errorMessage(e, 'Thử đối soát thất bại'));
 		} finally {
 			setChecking(false);
 		}

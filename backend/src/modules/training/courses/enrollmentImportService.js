@@ -19,6 +19,7 @@ const ExcelJS = lazyRequire('exceljs');
 const { norm } = require('../../../utils/vietnameseText');
 const { parseStaffNumber } = require('../../../utils/excelImport');
 const { httpError } = require('../../../utils/httpError');
+const { dateKey } = require('../../../utils/vnDate');
 const { broadcast } = require('../../events/eventService');
 
 const EXTRA_MATCHERS = [
@@ -37,11 +38,6 @@ const EXTRA_MATCHERS = [
 	],
 ];
 
-const dateKey = (v) => {
-	if (v == null) return null;
-	if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
-	return String(v).slice(0, 10) || null;
-};
 const phoneKey = (s) => {
 	const d = String(s ?? '').replace(/\D+/g, '');
 	if (!d) return null;

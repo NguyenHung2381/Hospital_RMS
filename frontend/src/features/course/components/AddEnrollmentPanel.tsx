@@ -10,6 +10,7 @@ import {
 import styles from './AddEnrollmentPanel.module.css';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { QuickAddExternalTraineeModal } from '../../trainee/components/QuickAddExternalTraineeModal';
+import { programLabel } from '@/shared/utils/helper';
 
 /** Bỏ dấu + chữ thường để tìm "nguyen van" khớp "Nguyễn Văn". */
 const normalize = (s: string) =>
@@ -23,8 +24,6 @@ const normalize = (s: string) =>
 /** Số dòng tối đa trong danh sách kết quả — gõ thêm để thu hẹp. */
 const MAX_RESULTS = 40;
 
-const programLabel = (p: CourseProgramLink) =>
-	p.program_code ? `${p.program_code} — ${p.program_name}` : p.program_name;
 
 /** Trạng thái lớp ngắn gọn (khóa ĐTLT / CTCV) kèm tông màu cho nhãn; khóa không theo sĩ số ⇒ null. */
 const classBadge = (l: CourseProgramLink): { text: string; tone: 'open' | 'ready' | 'full' | 'wait' } | null => {

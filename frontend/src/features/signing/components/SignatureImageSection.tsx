@@ -6,10 +6,10 @@ import { signingApi } from '../api/signingApi';
 import type { SigningAccount } from '../types/signing.type';
 import { SignaturePadModal } from './SignaturePadModal';
 import styles from './SignatureImage.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
 const IMAGE_KEY = ['signing', 'my-signature-image'] as const;
 const MAX_BYTES = 3 * 1024 * 1024;
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 const readAsDataUrl = (file: File) =>
 	new Promise<string>((resolve, reject) => {
@@ -82,7 +82,7 @@ export function SignatureImageSection({ account, onChanged }: { account: Signing
 			if (ok) showToast('success', ok);
 			return true;
 		} catch (e) {
-			showToast('error', errMsg(e, 'Không lưu được chữ ký'));
+			showToast('error', errorMessage(e, 'Không lưu được chữ ký'));
 			return false;
 		} finally {
 			setBusy(false);

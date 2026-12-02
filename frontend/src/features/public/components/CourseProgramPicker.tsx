@@ -2,13 +2,12 @@ import { useState } from 'react';
 import { ChevDSvg } from '@/assets/icons';
 import { SearchInput } from '@/shared/components';
 import { formatDateOr } from '@/shared/utils/formatDate';
-import { removeDiacritics } from '@/shared/utils/helper';
+import { foldText } from '@/shared/utils/helper';
 import type { PublicCourse, PublicProgram } from '../api/publicApi';
 import styles from './CourseProgramPicker.module.css';
 
 const SEARCH_FROM = 6; // ít chương trình thì không cần ô tìm
 
-const key = (s: string) => removeDiacritics(s).toLowerCase();
 
 const hours = (lt?: number | null, th?: number | null) =>
 	[lt ? `${lt} giờ lý thuyết` : null, th ? `${th} giờ thực hành` : null].filter(Boolean).join(' · ');
@@ -95,7 +94,7 @@ export function CourseProgramPicker({
 			return n;
 		});
 	const programs = course.programs.filter(
-		(p) => !q.trim() || key(`${p.name} ${p.code ?? ''}`).includes(key(q.trim())),
+		(p) => !q.trim() || foldText(`${p.name} ${p.code ?? ''}`).includes(foldText(q.trim())),
 	);
 	const time =
 		course.start_date || course.end_date

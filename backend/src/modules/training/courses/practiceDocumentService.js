@@ -16,6 +16,7 @@ const PizZip = lazyRequire('pizzip');
 const Docxtemplater = lazyRequire('docxtemplater');
 const { getPool, sql, queryAll } = require('../../../config/db');
 const { httpError } = require('../../../utils/httpError');
+const { fmtDateUTC: dmy } = require('../../../utils/vnDate');
 const { describeSpan } = require('./rotationPlanner');
 
 const TEMPLATE_DIR = path.join(__dirname, '../../../../templates/training');
@@ -50,12 +51,6 @@ const TYPES = Object.keys(TEMPLATES);
 const BLANK = '……………';
 
 const pad2 = (n) => String(n).padStart(2, '0');
-const dmy = (v) => {
-	if (!v) return '';
-	const d = v instanceof Date ? v : new Date(`${String(v).slice(0, 10)}T00:00:00Z`);
-	if (Number.isNaN(d.getTime())) return '';
-	return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
-};
 const salutation = (gender) => (gender === 'male' ? 'ông' : gender === 'female' ? 'bà' : '');
 // Mẫu viết "tại khoa «Khoa_thực_hành_1»" ⇒ bỏ chữ "Khoa" đầu tên trong danh mục.
 const shortDept = (name) => String(name ?? '').replace(/^\s*khoa\s+/i, '');

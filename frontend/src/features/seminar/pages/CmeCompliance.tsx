@@ -28,6 +28,7 @@ import styles from './Seminar.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
+import { foldText } from '@/shared/utils/helper';
 
 interface SimpleItem {
 	id: string;
@@ -42,12 +43,6 @@ type ViewMode = 'cycle' | 'year';
 
 const EMPTY_FORM = { department_id: '', required_credits: '', note: '' };
 
-const norm = (s: string | null | undefined) =>
-	(s ?? '')
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/đ/gi, 'd')
-		.toLowerCase();
 
 /** Lọc theo từ khóa + cắt trang phía client (API trả về toàn bộ danh sách theo năm). */
 function usePagedList<T>(
@@ -61,9 +56,9 @@ function usePagedList<T>(
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
 	const filtered = useMemo(() => {
-		const q = norm(search.trim());
+		const q = foldText(search.trim());
 		return items.filter(
-			(i) => (!extraFilter || extraFilter(i)) && (!q || norm(getText(i)).includes(q)),
+			(i) => (!extraFilter || extraFilter(i)) && (!q || foldText(getText(i)).includes(q)),
 		);
 	}, [items, search, getText, extraFilter]);
 

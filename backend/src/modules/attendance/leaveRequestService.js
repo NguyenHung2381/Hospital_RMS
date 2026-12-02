@@ -13,7 +13,7 @@ const { hasPermission, scopeOf } = require('../../permissions/authz');
 const shiftLogic = require('../../utils/attendanceShift');
 const leavePolicy = require('../../utils/leavePolicy');
 const shiftService = require('./shiftService');
-const { todayKeyVN, fmtDateVN } = require('../../utils/vnDate');
+const { todayKeyVN, fmtDateVN, dateKey } = require('../../utils/vnDate');
 const { ATTENDING_MODES } = require('../../utils/attendanceMode');
 const { badRequest, conflict, notFound } = require('../../utils/httpError');
 const formCustomValueService = require('../forms/formCustomValueService');
@@ -27,7 +27,6 @@ const formCustomValueService = require('../forms/formCustomValueService');
 const TYPE_TEXT = { absent: 'xin nghỉ', late: 'xin đi muộn' };
 
 const changed = () => broadcast('update', { entity: 'attendance_leave' });
-const dateKey = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
 const normalize = (r) => ({ ...r, from_date: dateKey(r.from_date), to_date: dateKey(r.to_date) });
 const daysBetween = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
 

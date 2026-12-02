@@ -45,6 +45,7 @@ const participantService = require('./seminarParticipantService');
 const personService = require('../persons/personService');
 const formCustomValueService = require('../forms/formCustomValueService');
 const { norm } = require('../../utils/vietnameseText');
+const { realEmail } = require('../../utils/maskEmail');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 
 // ─── Đăng ký công khai qua QR → vé QR → điểm danh → bài test ─────────────────
@@ -191,8 +192,6 @@ const lookupTicket = async (token, { source, full_name: fullName, staff_number, 
 	return { ticket_code: found[0].ticket_code };
 };
 
-// Email tài khoản tự sinh (`...@member.local`) không nhận được thư
-const realEmail = (e) => (e && !/@member\.local$/i.test(e) ? e : null);
 
 // custom = trường tùy chỉnh (Cấu hình form 'seminar_participant') đã kiểm ở route
 const registerPublic = async (token, data, custom = null) => {

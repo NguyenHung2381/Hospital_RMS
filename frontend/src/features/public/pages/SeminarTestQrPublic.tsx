@@ -17,6 +17,7 @@ import { SourcePicker, type Source } from '../components/SourcePicker';
 import { useCaptcha } from '../hooks/useCaptcha';
 import { seminarWhen, testWindowText } from '../utils/seminarWhen';
 import styles from './PublicPortal.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
 // Mã lượt làm bài giữ trong THẺ trình duyệt này (sessionStorage): tải lại trang thì làm tiếp, khỏi
 // nhập lại tên. Không dùng localStorage — máy dùng chung (kiosk hội trường) thì người sau mở lại
@@ -41,7 +42,6 @@ const writeAttempt = (token: string, code: string | null) => {
 	}
 };
 
-const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 const cmeNote = (grantsCme: boolean, counts: boolean) =>
 	!grantsCme
@@ -69,7 +69,7 @@ export default function SeminarTestQrPublic() {
 	useEffect(() => {
 		getSeminarTestQr(token)
 			.then(setInfo)
-			.catch((e) => setLoadError(errText(e, 'Không tải được bài kiểm tra')));
+			.catch((e) => setLoadError(errorMessage(e, 'Không tải được bài kiểm tra')));
 	}, [token]);
 
 	const applyAttempt = useCallback((a: SeminarTestAttempt) => {
@@ -92,7 +92,7 @@ export default function SeminarTestQrPublic() {
 							if (e instanceof Error && /không tồn tại/i.test(e.message)) {
 								writeAttempt(token, null);
 								setCode('');
-							} else setError(errText(e, 'Không tải được bài làm'));
+							} else setError(errorMessage(e, 'Không tải được bài làm'));
 						})
 				: Promise.resolve(),
 		[code, token, applyAttempt],
@@ -257,7 +257,7 @@ function EnterForm({
 			else if ('ticket_holder' in r) setTicketHolder(true);
 			else setInternalMatch(true);
 		} catch (e) {
-			setError(errText(e, 'Không vào được bài kiểm tra'));
+			setError(errorMessage(e, 'Không vào được bài kiểm tra'));
 		} finally {
 			if (internal) captcha.reload(); // mã xác nhận chỉ dùng 1 lần
 			setBusy(false);

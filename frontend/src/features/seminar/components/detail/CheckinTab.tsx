@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ClipboardCheckSvg, QrSvg, UserCheckSvg, UsersSvg } from '@/assets/icons';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { formatDateTimeVN } from '@/shared/utils/formatDate';
-import { removeDiacritics } from '@/shared/utils/helper';
+import { foldText } from '@/shared/utils/helper';
 import type { SeminarParticipant } from '../../types/seminar.type';
 import sem from '../../pages/Seminar.module.css';
 import s from './Detail.module.css';
@@ -121,7 +121,6 @@ export function CheckinTab({ seminar, participants, counts, perms, actions }: Ta
 }
 
 type PendingFilter = 'all' | 'checkin' | 'approve';
-const fold = (v: string) => removeDiacritics(v).toLowerCase();
 
 /** Khách: ghi rõ nguồn trước khoa/đơn vị (khách thường chưa có đơn vị) */
 const pendingSub = (p: SeminarParticipant) =>
@@ -156,8 +155,8 @@ function PendingCard({
 	];
 	const items = useMemo(() => {
 		const base = filter === 'checkin' ? waiting : filter === 'approve' ? guests : all;
-		const needle = fold(q.trim());
-		return needle ? base.filter((p) => fold(`${fullName(p)} ${unitOf(p)}`).includes(needle)) : base;
+		const needle = foldText(q.trim());
+		return needle ? base.filter((p) => foldText(`${fullName(p)} ${unitOf(p)}`).includes(needle)) : base;
 	}, [filter, q, all, waiting, guests]);
 
 	return (

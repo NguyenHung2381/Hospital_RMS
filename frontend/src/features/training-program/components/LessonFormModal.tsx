@@ -7,7 +7,7 @@ import { notify } from '../../../shared/utils/feedback';
 import { useId, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevDSvg, ListSvg, XSvg } from '@/assets/icons';
-import { removeDiacritics } from '@/shared/utils/helper';
+import { foldText } from '@/shared/utils/helper';
 import {
 	createLesson,
 	getLessonPrograms,
@@ -32,7 +32,6 @@ interface Department {
 }
 
 /** Tìm không phân biệt hoa thường / dấu: "dieu duong" khớp "Điều dưỡng". */
-const fold = (s: string) => removeDiacritics(s).toLowerCase();
 
 const MENU_GAP = 4;
 const MENU_MAX_H = 280;
@@ -84,10 +83,10 @@ export function TagPicker<T extends { id: string }>({
 
 	const selected = selectedIds.map((id) => items.find((x) => x.id === id)).filter((x): x is T => !!x);
 	const suggestions = useMemo(() => {
-		const q = fold(query.trim());
+		const q = foldText(query.trim());
 		const rest = items.filter((x) => !selectedIds.includes(x.id));
 		// Chưa gõ gì → hiện toàn bộ để chọn như select (menu có cuộn)
-		return q ? rest.filter((x) => fold(`${code?.(x) ?? ''} ${label(x)}`).includes(q)) : rest;
+		return q ? rest.filter((x) => foldText(`${code?.(x) ?? ''} ${label(x)}`).includes(q)) : rest;
 	}, [query, items, selectedIds, label, code]);
 	const activeIdx = Math.min(active, suggestions.length - 1);
 

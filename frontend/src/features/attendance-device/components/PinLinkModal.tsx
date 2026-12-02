@@ -21,8 +21,8 @@ import type {
 import { deviceLabel } from '../utils/labels';
 import styles from '../pages/AttendanceDevices.module.css';
 import own from './PinLinkModal.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /** Khoá dòng: 1 mã có thể có lần ghép đang dùng / chưa ghép + các lần ghép đã xoá mã cũ */
 const rowKey = (p: DevicePin) => (p.link_id ? `link:${p.link_id}` : `pin:${p.pin}`);
@@ -67,7 +67,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 				setData(r);
 				setError('');
 			})
-			.catch((e: unknown) => setError(errMsg(e, 'Không đọc được danh sách mã trên máy')));
+			.catch((e: unknown) => setError(errorMessage(e, 'Không đọc được danh sách mã trên máy')));
 	}, [device.id, refreshKey]);
 	// Máy gửi vân tay / báo xong lệnh ⇒ trạng thái chép thay đổi
 	useRealtimeUpdate(['attendance_device', 'attendance_punch'], load);
@@ -79,7 +79,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 			showToast('success', 'Đã gửi lệnh — máy sẽ gửi lại danh sách người dùng trong ít phút');
 			load();
 		} catch (e) {
-			showToast('error', errMsg(e, 'Không gửi được lệnh'));
+			showToast('error', errorMessage(e, 'Không gửi được lệnh'));
 		} finally {
 			setBusy(false);
 		}
@@ -100,7 +100,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 			setEditing(null);
 			load();
 		} catch (e) {
-			showToast('error', errMsg(e, 'Ghép thất bại'));
+			showToast('error', errorMessage(e, 'Ghép thất bại'));
 		} finally {
 			setBusy(false);
 		}

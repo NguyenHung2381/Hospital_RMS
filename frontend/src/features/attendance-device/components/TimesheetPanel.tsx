@@ -15,6 +15,7 @@ import { attendanceDeviceApi } from '../api/attendanceDeviceApi';
 import type { AttendanceDevice, Timesheet, TimesheetRow, TimesheetShift } from '../types/attendanceDevice.type';
 import { deviceLabel } from '../utils/labels';
 import styles from '../pages/AttendanceDevices.module.css';
+import { foldText } from '@/shared/utils/helper';
 
 const MAX_DAYS = 93;
 const DAY_MS = 24 * 3600 * 1000;
@@ -39,12 +40,6 @@ const spanText = (min: number) => {
 	return h ? `${h} giờ ${String(m).padStart(2, '0')} phút` : `${m} phút`;
 };
 
-const norm = (s: string) =>
-	s
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/đ/gi, 'd')
-		.toLowerCase();
 
 const hasOut = (r: TimesheetRow) => r.span_minutes >= REPEAT_PUNCH_MIN;
 
@@ -153,11 +148,11 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 	// Không bọc useMemo: phụ thuộc `today` (tính mỗi lần render) — React Compiler tự ghi nhớ
 	const issueCounts: Record<Issue, number> = { late: 0, early: 0, no_out: 0, absent: 0, unknown: 0 };
 	for (const r of all) for (const i of ISSUES) if (hasIssue(r, i.key, today)) issueCounts[i.key] += 1;
-	const q = norm(search.trim());
+	const q = foldText(search.trim());
 	const rows = all.filter(
 		(r) =>
 			(!issue || hasIssue(r, issue, today)) &&
-			(!q || norm(`${r.trainee_name ?? ''} ${r.trainee_id ?? ''} ${r.pin}`).includes(q)),
+			(!q || foldText(`${r.trainee_name ?? ''} ${r.trainee_id ?? ''} ${r.pin}`).includes(q)),
 	);
 	// Số người / lượt của từng ngày (theo bộ lọc) cho dòng tiêu đề ngày
 	const dayTotals = new Map<string, { people: number; punches: number }>();

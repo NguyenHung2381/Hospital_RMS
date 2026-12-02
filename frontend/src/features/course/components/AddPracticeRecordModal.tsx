@@ -12,6 +12,7 @@ import type { Course, CourseProgramLink } from '../types/course.type';
 import styles from '../pages/Courses.module.css';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
+import { programLabel } from '@/shared/utils/helper';
 
 // Vòng nhiều khoa được chọn (Nội khoa: 12 khoa) ⇒ chỉ ghi số khoa, rê chuột xem đủ
 const deptSummary = (names: string) => {
@@ -19,7 +20,6 @@ const deptSummary = (names: string) => {
 	return list.length <= 3 ? list.join(', ') : `chọn 1 trong ${list.length} khoa`;
 };
 
-const programLabel = (p: CourseProgramLink) => (p.program_code ? `${p.program_code} — ${p.program_name}` : p.program_name);
 
 /**
  * Thêm 1 hồ sơ thực hành GPHN: chọn sổ (khóa GPHN), chương trình, học viên, ngày bắt đầu.

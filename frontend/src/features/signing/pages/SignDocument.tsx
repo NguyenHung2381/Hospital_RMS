@@ -13,6 +13,7 @@ import { PdfSignCanvas } from '../components/PdfSignCanvas';
 import { clampBox, type SignBox } from '../utils/signBox';
 import { findSignAnchors, type SignAnchor } from '../utils/signAnchors';
 import styles from './SignDocument.module.css';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
 const MAX_PAGES = 200;
 // Cỡ khung (pt) — cùng tỉ lệ ~22:7 với khung chữ ký trên phiếu của hệ thống
@@ -21,7 +22,6 @@ const SIZES = [
 	{ key: 'm', label: 'Vừa', width: 190, height: 60 },
 	{ key: 'l', label: 'Lớn', width: 240, height: 76 },
 ] as const;
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 const loadPdf = async (file: File): Promise<PDFDocumentProxy> => {
 	const pdfjs = await import('pdfjs-dist');
@@ -117,7 +117,7 @@ export default function SignDocument() {
 			}
 		} catch (e) {
 			const pwd = e instanceof Error && e.name === 'PasswordException';
-			showToast('error', pwd ? 'File PDF có mật khẩu — bỏ mật khẩu rồi tải lại.' : errMsg(e, 'Không mở được file PDF'));
+			showToast('error', pwd ? 'File PDF có mật khẩu — bỏ mật khẩu rồi tải lại.' : errorMessage(e, 'Không mở được file PDF'));
 			reset();
 		} finally {
 			setLoading(false);
@@ -171,7 +171,7 @@ export default function SignDocument() {
 			setSigned({ blob, name });
 			showToast('success', 'Đã ký số và tải file về');
 		} catch (e) {
-			showToast('error', errMsg(e, 'Ký số không thành công'));
+			showToast('error', errorMessage(e, 'Ký số không thành công'));
 		} finally {
 			setSigning(false);
 		}

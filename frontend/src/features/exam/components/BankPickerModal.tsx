@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
 import { RefreshSvg, SearchSvg } from '@/assets/icons';
 import { Button, Modal, QuestionText } from '../../../shared/components';
-import { removeDiacritics } from '../../../shared/utils/helper';
 import type { ExamQuestion, QuestionType } from '../types/exam.type';
 import { QUESTION_TYPE_SHORT, fmtPoints, sample } from '../utils/examBuilder';
 import styles from '../pages/ExamBuilder.module.css';
+import { foldText } from '@/shared/utils/helper';
 
-const norm = (s: string) => removeDiacritics(s).toLowerCase();
 
 /** Chọn câu từ ngân hàng của lớp: lọc (nội dung không dấu, loại câu, chưa dùng), chọn nhiều,
  *  hoặc bốc ngẫu nhiên N câu trong danh sách đang lọc. */
@@ -38,12 +37,12 @@ export function BankPickerModal({
 		[bank, excludeIds, allowedType],
 	);
 	const filtered = useMemo(() => {
-		const k = norm(search.trim());
+		const k = foldText(search.trim());
 		return candidates.filter(
 			(q) =>
 				(!type || q.question_type === type) &&
 				(!onlyUnused || !q.used_count) &&
-				(!k || norm(q.question_text).includes(k)),
+				(!k || foldText(q.question_text).includes(k)),
 		);
 	}, [candidates, search, type, onlyUnused]);
 

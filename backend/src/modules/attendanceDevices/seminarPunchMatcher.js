@@ -15,7 +15,7 @@
 //   Ghi giờ điểm danh = lần chấm SỚM nhất; người đã điểm danh bằng QR / quét vé thì giữ nguyên.
 // Kết quả ghép lưu ở attendance_punches.seminar_id / seminar_participant_id — độc lập với
 // match_status (kết quả ghép buổi học, punchMatcher.js) vì máy dùng chung làm cả hai.
-const { getPool, sql, jsonValues } = require('../../config/db');
+const { getPool, sql } = require('../../config/db');
 const logger = require('../../config/logger');
 const { broadcast } = require('../events/eventService');
 const attendanceMethods = require('../../utils/attendanceMethods');
@@ -24,6 +24,7 @@ const { getDeviceSettings } = require('./deviceSettings');
 const { coveringLinkId } = require('./pinLinkSql');
 const systemSettingService = require('../settings/systemSettingService');
 const { deptAccountJoinSql, isDeptAccountJoinedSql } = require('../../utils/deptAccount');
+const { dateKey } = require('../../utils/vnDate');
 
 // Phân hệ Hội nghị tắt (MODULE_SEMINAR = 'false', như middlewares/moduleGuard) ⇒ không tạo
 // điểm danh hội nghị từ máy chấm công (H027)
@@ -38,8 +39,6 @@ const hhmmToMin = (s) => {
 	const m = /^(\d{1,2}):(\d{2})/.exec(String(s || ''));
 	return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
-const dateKey = (d) =>
-	d instanceof Date ? d.toISOString().slice(0, 10) : d ? String(d).slice(0, 10) : null;
 
 /** PIN trên máy → mã nhân viên (số nguyên dương) | null */
 const staffNumberFromPin = (pin) => {
@@ -208,18 +207,6 @@ const loadPunches = async (pool, where, input) => {
 	).recordset;
 };
 
-/** @param {number[]} punchIds */
-const matchPunchIds = async (punchIds) => {
-	if (!punchIds.length) return 0;
-	const pool = await getPool();
-	const punches = await loadPunches(
-		pool,
-		`p.id IN ${jsonValues('@ids', { type: 'BIGINT' })}`,
-		(r) => r.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(punchIds)),
-	);
-	return matchSeminarPunches(punches);
-};
-
 /**
  * Ghép lại lượt chưa ghép N ngày gần nhất — người tham dự / giờ hội nghị có thể được thêm,
  * sửa sau khi đã chấm, hoặc phương thức vừa được bật lại.
@@ -236,11 +223,9 @@ const rematchRecent = async (days = 7) => {
 
 module.exports = {
 	matchSeminarPunches,
-	matchPunchIds,
 	rematchRecent,
 	pickSeminar,
 	staffNumberFromPin,
 	isSeminarPurpose,
 	seminarDeviceSql,
-	interpretPin,
 };

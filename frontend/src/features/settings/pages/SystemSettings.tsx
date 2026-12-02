@@ -24,7 +24,6 @@ import {
 	SECTIONS,
 	buildBackup,
 	displayValue,
-	fold,
 	parseBackup,
 	parseMatrix,
 	sectionFields,
@@ -35,6 +34,7 @@ import {
 	type Group,
 	type Values,
 } from '../config/sections';
+import { foldText } from '@/shared/utils/helper';
 
 export default function SystemSettings() {
 	const [saved, setSaved] = useState<Values>({});
@@ -684,7 +684,7 @@ export default function SystemSettings() {
 
 	// Tìm trên mọi tab: khớp tên, mô tả, tên nhóm hoặc mã cấu hình
 	const results = useMemo(() => {
-		const q = fold(query.trim());
+		const q = foldText(query.trim());
 		if (!q) return null;
 		const seen = new Set<string>();
 		return SECTIONS.map((s) => ({
@@ -694,7 +694,7 @@ export default function SystemSettings() {
 					group: g,
 					fields: g.fields.filter((f) => {
 						if (seen.has(f.key)) return false;
-						const hit = fold([s.title, g.title, f.label, f.hint, f.more, f.key].filter(Boolean).join(' ')).includes(q);
+						const hit = foldText([s.title, g.title, f.label, f.hint, f.more, f.key].filter(Boolean).join(' ')).includes(q);
 						if (hit) seen.add(f.key);
 						return hit;
 					}),

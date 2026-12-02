@@ -75,6 +75,7 @@ import { CustomValuesInline, useFormConfig } from "@/shared/formConfig";
 import { useClientPaging } from "@/shared/hooks/useClientPaging";
 import { Pagination } from "@/shared/components/Table/Pagination";
 import { attendanceDeviceApi } from "@/features/attendance-device/api/attendanceDeviceApi";
+import { programLabel } from "@/shared/utils/helper";
 
 /** Bỏ dấu + chữ thường để tìm "nguyen van" khớp "Nguyễn Văn". */
 const normalize = (s: string) =>
@@ -84,9 +85,6 @@ const normalize = (s: string) =>
     .replace(/đ/g, "d")
     .replace(/Đ/g, "D")
     .toLowerCase();
-
-const programLabel = (p: CourseProgramLink) =>
-  p.program_code ? `${p.program_code} — ${p.program_name}` : p.program_name;
 
 /** 1 lựa chọn lọc theo chương trình; key "" = ghi danh chưa chọn / chương trình đã gỡ khỏi khóa. */
 type ProgramChip = {

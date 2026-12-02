@@ -41,7 +41,7 @@ const mailService = require('../notifications/mailService');
 const mailQueue = require('../notifications/mailQueue');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { norm } = require('../../utils/vietnameseText');
-const { maskEmail } = require('../../utils/maskEmail');
+const { maskEmail, realEmail } = require('../../utils/maskEmail');
 const { signToken, verifyToken } = require('../../utils/keys');
 const { httpError, badRequest } = require('../../utils/httpError');
 const {
@@ -92,8 +92,6 @@ const findStaff = async (fullName, staffNumber) => {
 	return u;
 };
 
-// Email tài khoản tự sinh (`...@member.local`) không nhận được thư
-const realEmail = (e) => (e && !/@member\.local$/i.test(e) ? e : null);
 
 // Hiện lên form để người đăng ký xác nhận — như tra nhân viên khi đăng ký hội nghị,
 // không trả SĐT / ngày sinh / email đầy đủ. known_fields = các trường hồ sơ trong CSDL đã có

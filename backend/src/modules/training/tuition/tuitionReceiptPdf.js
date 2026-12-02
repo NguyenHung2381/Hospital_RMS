@@ -6,6 +6,8 @@
 const fs = require('fs');
 const path = require('path');
 const { lazyRequire } = require('../../../utils/lazyRequire');
+// Cột date / timestamp không múi giờ: đọc theo thành phần UTC như các nơi khác
+const { fmtDateUTC: dmy } = require('../../../utils/vnDate');
 
 /** @type {typeof import('pdf-lib')} */
 const PDFLib = lazyRequire('pdf-lib');
@@ -73,12 +75,6 @@ const vndInWords = (amount) => {
 const fmtMoney = (n) => `${Number(n).toLocaleString('vi-VN')} đồng`;
 const pad2 = (n) => String(n).padStart(2, '0');
 const toDate = (v) => (v instanceof Date ? v : v ? new Date(v) : null);
-const dmy = (v) => {
-	const d = toDate(v);
-	if (!d || Number.isNaN(d.getTime())) return '';
-	// Cột date / timestamp không múi giờ: đọc theo thành phần UTC như các nơi khác
-	return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
-};
 
 /**
  * @param {Record<string, any>} r  tuitionService.receiptData

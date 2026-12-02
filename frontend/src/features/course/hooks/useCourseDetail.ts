@@ -99,7 +99,7 @@ interface StaffCandidate {
 
 /** Tiền tố id cho nhân viên nội viện chưa có hồ sơ học viên trong danh sách chọn —
  * registerTrainee nhận ra để gửi `user_id` thay vì `trainee_id`. */
-export const STAFF_OPTION_PREFIX = 'user:';
+const STAFF_OPTION_PREFIX = 'user:';
 
 /** Ứng viên ghi danh: hồ sơ học viên (nội + ngoại viện) + nhân viên nội viện chưa có hồ sơ học viên. */
 export const fetchEnrollCandidates = async (): Promise<EnrollCandidate[]> => {

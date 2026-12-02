@@ -6,7 +6,7 @@ import {
 } from '../api/publicApi';
 
 // Chờ ngần này giây giữa 2 lần gửi mã (máy chủ cũng giới hạn, đây chỉ để người dùng khỏi bấm dồn)
-export const OTP_RESEND_SEC = 60;
+const OTP_RESEND_SEC = 60;
 // email_token sống 30 phút ở máy chủ — coi như hết hạn sớm 1 phút để khỏi gửi form rồi mới bị từ chối
 const TOKEN_TTL_MS = 29 * 60_000;
 

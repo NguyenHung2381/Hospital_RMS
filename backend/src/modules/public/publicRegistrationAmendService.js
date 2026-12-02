@@ -30,7 +30,7 @@ const {
 	INVOICE_FIELDS,
 	RETIRED_FIELDS,
 } = require('../training/registration/registrationConstants');
-const { maskEmail } = require('../../utils/maskEmail');
+const { maskEmail, realEmail } = require('../../utils/maskEmail');
 const { httpError, badRequest } = require('../../utils/httpError');
 const { clean, buildSnapshot } = require('./publicRegistrationSnapshot');
 
@@ -47,7 +47,6 @@ const EMAIL_NOT_VERIFIED =
 	'Email chưa được xác minh hoặc mã xác minh đã hết hạn. Vui lòng xác minh lại email trước khi gửi bản sửa.';
 const CONFLICT = 'Bản đăng ký vừa được sửa ở nơi khác. Vui lòng tra cứu lại rồi sửa.';
 
-const realEmail = (e) => (e && !/@member\.local$/i.test(e) ? e : null);
 const canEdit = (reg) =>
 	AMEND_STATUSES.includes(reg.enrollment_status) && (reg.amendment_count ?? 0) < MAX_AMENDMENTS;
 

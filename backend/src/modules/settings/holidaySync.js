@@ -279,7 +279,6 @@ const validateSetting = (key, value) => {
 
 module.exports = {
 	DEFAULT_ICS_URL,
-	HOLIDAY_SYNC_KEY,
 	parseIcs,
 	getSynced,
 	sync,

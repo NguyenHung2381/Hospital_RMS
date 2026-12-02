@@ -34,8 +34,8 @@ import { CertificateLayoutEditor } from './CertificateLayoutEditor';
 import { CertificateInfoForm } from './CertificateInfoForm';
 import { SignToggle } from '../../signing/components/SignToggle';
 import { usePermission } from '@/shared/hooks/usePermission';
+import { errorMessage } from '@/shared/utils/errorMessage';
 
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 const fmtMB = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
 
 type Busy = 'upload' | 'delete' | 'preview' | 'export' | null;
@@ -83,7 +83,7 @@ export function CertificateModal({
 		let alive = true;
 		getCertificateTemplate(seminarId)
 			.then((t) => alive && setTpl(t))
-			.catch((e) => showToast('error', errMsg(e, 'Không tải được mẫu giấy chứng nhận')))
+			.catch((e) => showToast('error', errorMessage(e, 'Không tải được mẫu giấy chứng nhận')))
 			.finally(() => alive && setLoadingTpl(false));
 		return () => {
 			alive = false;
@@ -115,7 +115,7 @@ export function CertificateModal({
 						: 'Đã lưu mẫu giấy chứng nhận',
 			);
 		} catch (e) {
-			showToast('error', errMsg(e, 'Tải mẫu lên thất bại'));
+			showToast('error', errorMessage(e, 'Tải mẫu lên thất bại'));
 		} finally {
 			setBusy(null);
 		}
@@ -135,7 +135,7 @@ export function CertificateModal({
 			setTpl(null);
 			setReplacing(false);
 		} catch (e) {
-			showToast('error', errMsg(e, 'Xóa mẫu thất bại'));
+			showToast('error', errorMessage(e, 'Xóa mẫu thất bại'));
 		} finally {
 			setBusy(null);
 		}
@@ -152,7 +152,7 @@ export function CertificateModal({
 			setTimeout(() => URL.revokeObjectURL(url), 60_000);
 		} catch (e) {
 			win?.close();
-			showToast('error', errMsg(e, 'Không tạo được bản xem thử'));
+			showToast('error', errorMessage(e, 'Không tạo được bản xem thử'));
 		} finally {
 			setBusy(null);
 		}
@@ -172,7 +172,7 @@ export function CertificateModal({
 			);
 			showToast('success', signNow ? 'Đã xuất giấy chứng nhận có chữ ký số' : 'Đã xuất giấy chứng nhận');
 		} catch (e) {
-			showToast('error', errMsg(e, 'Xuất giấy chứng nhận thất bại'));
+			showToast('error', errorMessage(e, 'Xuất giấy chứng nhận thất bại'));
 		} finally {
 			setBusy(null);
 		}

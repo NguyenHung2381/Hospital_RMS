@@ -63,10 +63,10 @@ const GROUPS: { key: string; label: string; test: RegExp }[] = [
 	{ key: 'ktv', label: 'Kỹ thuật y', test: /^GPHN_KTV/i },
 	{ key: 'dinh', label: 'Dinh dưỡng', test: /^GPHN_DD_/i },
 ];
-export const OTHER_GROUP = { key: 'other', label: 'Khác' };
+const OTHER_GROUP = { key: 'other', label: 'Khác' };
 
 /** Nhóm ngành nghề của 1 chương trình (theo mã). */
-export const programGroup = (code: string | null) => GROUPS.find((g) => code && g.test.test(code)) ?? OTHER_GROUP;
+const programGroup = (code: string | null) => GROUPS.find((g) => code && g.test.test(code)) ?? OTHER_GROUP;
 
 /** Gom chương trình theo nhóm ngành nghề, giữ thứ tự nhóm cố định. */
 export const groupPrograms = <T extends { code: string | null }>(list: T[]) => {

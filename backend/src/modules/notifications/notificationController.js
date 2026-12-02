@@ -89,8 +89,6 @@ const deleteBatch = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-	_clampPage: clampPage,
-	_clampLimit: clampLimit,
 	getAll,
 	getCount,
 	markOne,

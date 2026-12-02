@@ -17,7 +17,7 @@ const notificationService = require('../../notifications/notificationService');
 const { findActiveUserIdsWhere } = require('../../access/permissionService');
 const { hasPermission } = require('../../../permissions/authz');
 const { markOnce } = require('../../../jobs/dedupe');
-const { todayKeyVN } = require('../../../utils/vnDate');
+const { todayKeyVN, fmtDateUTC: dmy } = require('../../../utils/vnDate');
 const logger = require('../../../config/logger');
 const { courseScope } = require('./coursePolicy');
 const { dayStr, shortDept } = require('./rotationPlanner');
@@ -28,11 +28,6 @@ const TYPE = 'practice_rotation';
 const MAIL_EVENT = 'PRACTICE_ROTATION';
 // Số dòng tối đa liệt kê trong thông báo tổng hợp gửi phòng Đào tạo
 const SUMMARY_LINES = 15;
-
-const dmy = (v) => {
-	const d = dayStr(v);
-	return d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
-};
 const addDays = (ymd, n) => {
 	const d = new Date(`${ymd}T00:00:00Z`);
 	d.setUTCDate(d.getUTCDate() + n);
