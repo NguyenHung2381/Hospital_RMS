@@ -223,6 +223,73 @@ test('M-11 đối chứng: vai trò @all (admin seed) vẫn quản lý tài kho�
 	assert.deepEqual(lastCall(), ['create', 'K2']);
 });
 
+// Đổi vai trò khi sửa tài khoản: trước đây role_id bị bỏ ngầm với mọi người không phải
+// superuser mà API vẫn trả 200 ⇒ "đổi vai trò không ăn". Giờ kiểm như lúc tạo.
+test('Đổi vai trò khi sửa: vai trò trong quyền mình thì đổi được, cao hơn thì 403 rõ ràng', async () => {
+	const original = permCache.load;
+	permCache.load = async (id) =>
+		id === 'R_HIGH' ? { keys: new Set(['roles:manage']), scopes: new Map() } : original(id);
+	try {
+		calls.length = 0;
+		const ok = await call(userCtrl.updateOne, {
+			user: ADMIN,
+			params: { id: 'U_K2' },
+			body: { role_id: 'R_OTHER' },
+		});
+		assert.equal(ok.code, 200);
+		assert.equal(ok.body.data.role_id, 'R_OTHER', 'role_id không còn bị bỏ ngầm');
+
+		const high = await call(userCtrl.updateOne, {
+			user: ADMIN,
+			params: { id: 'U_K2' },
+			body: { role_id: 'R_HIGH' },
+		});
+		assert.equal(high.code, 403);
+
+		// Form sửa gửi kèm role_id hiện tại — không đổi thì không kiểm
+		const same = await call(userCtrl.updateOne, {
+			user: ADMIN,
+			params: { id: 'U_K2' },
+			body: { role_id: 'R_MEMBER', email: 'x@example.test' },
+		});
+		assert.equal(same.code, 200);
+
+		// Cờ ghế hội đồng vẫn chỉ superuser đổi được
+		const council = await call(userCtrl.updateOne, {
+			user: ADMIN,
+			params: { id: 'U_K2' },
+			body: { can_chair_council: true },
+		});
+		assert.equal(council.code, 200);
+		assert.equal(council.body.data.can_chair_council, undefined);
+		assert.deepEqual(calls, [
+			['update', 'U_K2'],
+			['update', 'U_K2'],
+			['update', 'U_K2'],
+		]);
+	} finally {
+		permCache.load = original;
+	}
+});
+
+test('Đổi vai trò khi sửa: không tự đổi vai trò của chính mình (trừ superuser)', async () => {
+	const original = userService.getById;
+	userService.getById = async (id) =>
+		id === 'A1' ? { id: 'A1', department_id: 'K1', role_id: 'R_ACTOR' } : original(id);
+	try {
+		calls.length = 0;
+		const r = await call(userCtrl.updateOne, {
+			user: ADMIN,
+			params: { id: 'A1' },
+			body: { role_id: 'R_MEMBER' },
+		});
+		assert.equal(r.code, 403);
+		assert.deepEqual(calls, []);
+	} finally {
+		userService.getById = original;
+	}
+});
+
 test('M-11: phạm vi xem hẹp hơn lượt ghi vẫn giới hạn thao tác ghi (không nới so với trước)', async () => {
 	const narrowRead = actor({ 'users:read': 'department', 'users:update': 'all' });
 	const r = await call(userCtrl.resetPassword, { user: narrowRead, params: { id: 'U_K2' } });

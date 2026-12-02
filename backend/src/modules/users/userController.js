@@ -36,9 +36,10 @@ const getAll = asyncHandler(async (req, res) => {
 	return success(res, result);
 });
 
-// Các field liên quan đến phân quyền — chỉ superuser mới được đổi, để tránh
-// một vai trò có quyền users:update tự nâng quyền qua endpoint này.
-const PRIVILEGED_FIELDS = ['role_id', 'can_sit_council', 'can_chair_council'];
+// Cờ ghế hội đồng — chỉ superuser mới được đổi. Vai trò (role_id) thì người có
+// users:update được đổi, nhưng chỉ sang vai trò nằm trong quyền của chính mình
+// (assertCanAssignRole, như lúc tạo tài khoản) — xem updateOne.
+const PRIVILEGED_FIELDS = ['can_sit_council', 'can_chair_council'];
 
 // Xem 1 tài khoản: chính mình luôn được; người khác cần users:read và (nếu bị
 // giới hạn theo khoa) phải cùng khoa.
@@ -97,6 +98,16 @@ const updateOne = asyncHandler(async (req, res) => {
 	const data = { ...req.body };
 	if (!isSuperuser(actor)) {
 		for (const field of PRIVILEGED_FIELDS) delete data[field];
+	}
+	// Đổi vai trò: trước đây role_id bị bỏ ngầm với người không phải superuser mà
+	// API vẫn báo "Cập nhật thành công" ⇒ người dùng tưởng đã đổi. Giờ kiểm tra
+	// như lúc tạo và báo lỗi rõ khi không đủ quyền. Form sửa luôn gửi kèm role_id
+	// hiện tại — chỉ kiểm khi thật sự đổi.
+	if (data.role_id !== undefined && data.role_id !== target.role_id) {
+		if (!isSuperuser(actor) && req.params.id === actor.id) {
+			return forbidden(res, 'Không được tự đổi vai trò của chính mình');
+		}
+		await assertCanAssignRole(actor, data.role_id);
 	}
 	// Phạm vi khoa không được chuyển tài khoản sang khoa khác: tài khoản có
 	// phạm vi dữ liệu theo khoa sẽ nhìn thấy dữ liệu của khoa mới — tức là
