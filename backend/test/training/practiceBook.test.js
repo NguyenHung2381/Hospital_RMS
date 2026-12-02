@@ -29,6 +29,7 @@ test('khớp khoa theo cách viết của sổ thực hành', () => {
 	assert.equal(m('Ngoại Tổng hợp 1').id, 'D_NGTH');
 	assert.equal(m('Ngoại Tổng hợp 2').id, 'D_NGTH2');
 	assert.equal(m('Xquang').id, 'D_XQ');
+	assert.equal(m('Nội tim mạch 02').id, 'D_NTM2'); // sổ 2026 ghi số có 0 đầu
 	assert.equal(m('bà'), null);
 });
 
@@ -255,4 +256,112 @@ test('xuất sổ: đúng tiêu đề, ngày tách Ngày/Tháng/Năm, TH n theo 
 	assert.equal(at('đã hoàn thành'), 'x');
 	assert.equal(at('TH1'), 'về Hồi sức cấp cứu');
 	assert.equal(at('TH2'), 'Khác');
+});
+
+// Sổ 2026 ("Danh sách người thực hành 02.12.2026"): mỗi nhóm vòng có thêm "Ngày cảnh báo n",
+// "Trạng thái n" (công thức) sau ngày kết thúc; ô #N/A từ VLOOKUP; "đã hoàn thành" ghi chữ
+// tự do; cuối sổ có khối cột Giấy giới thiệu "Khoa thực hành 11/22" không phải vòng.
+test('đọc sổ 2026: cột tự tính trong nhóm, ô #N/A, khối Giấy giới thiệu, tiến độ chữ tự do', async () => {
+	const head2026 = (n) => {
+		const h = rotHead(n);
+		return [...h.slice(0, 3), `Ngày cảnh báo ${n}`, `Trạng thái ${n}`, ...h.slice(3)];
+	};
+	const wb = new ExcelJS.Workbook();
+	const ws = wb.addWorksheet('Sheet1');
+	ws.addRow([
+		'TT', 'Mã học viên', 'Mã thực hành', 'Họ và tên', 'Trình độ chuyên môn', 'Lĩnh vực chuyên môn',
+		'Hình thức hành nghề', 'Tổng Thời gian thực hành', 'Ngày bắt đầu', 'Ngày kết thúc',
+		'Ngày cảnh báo tổng', 'Trạng thái tổng', 'Địa điểm thực hành',
+		...head2026(1), ...head2026(2), 'Ghi chú', 'đã hoàn thành', 'về Địa điểm thực hành', 'TH1', 'TH2',
+		'Người hướng dẫn chính', 'ông/bà chính', 'MNV chính', 'SĐT', 'PVHĐ CM người hướng dẫn chính',
+		'Khoa thực hành 11', 'Nội dung thực hành chuyên khoa hoặc cấp cứu 11', 'Thời lượng 11',
+		'Khoa thực hành 22',
+	]); // prettier-ignore
+	const na = { formula: 'VLOOKUP(A1,B:C,2,0)', result: { error: '#N/A' } };
+	const rot = (dept, s, e, dur, mentor, mnv) => [
+		dept, s, e, '', 'Quá hạn', dur, mentor, 'bà', mnv, '01/01/1980', 'CNĐD', '0001/NA-CCHN',
+		'15/09/2017', '0900000000', 'Điều dưỡng đại học',
+	]; // prettier-ignore
+	const base = (code, name, status) => [
+		1, code.split('.')[0], code, name, 'Cử nhân điều dưỡng', 'Cử nhân điều dưỡng',
+		'Thực hiện kỹ thuật chuyên môn Cử nhân điều dưỡng', '06 tháng', '28/07/2025', '28/01/2026', '',
+		'Quá hạn', 'Tại các khoa: Cấp cứu, Nội tim mạch 2',
+		...rot('Cấp cứu', '28/07/2025', '27/08/2025', '01 tháng', 'NHD Một', 1227),
+		...rot('Nội tim mạch 2', '28/08/2025', '28/01/2026', '05 tháng', 'NHD Hai', 668),
+		'BV HNĐK NA', status, '', '', '',
+	]; // prettier-ignore
+	ws.addRow([...base('255.DTH', 'Học Viên A', 'Xong'), 'NHD Chính', 'bà', 329, '0911', 'Điều dưỡng', 'Cấp cứu', 'về HSCC', '01 tháng', 'Cấp cứu']); // prettier-ignore
+	const rowB = ws.addRow([...base('256.DTH', 'Học Viên B', 'Nghỉ học 25/3')]);
+	rowB.getCell(14).value = na; // Khoa thực hành 1 = #N/A
+	ws.addRow(base('257.DTH', 'Học Viên C', 'Chuyển cổng ngày 02/12/2026'));
+	ws.addRow(base('258.DTH', 'Học Viên D', 'K làm GXN'));
+
+	const [a, b, c, d] = await parseBook(await wb.xlsx.writeBuffer());
+	assert.equal(a.rotations.length, 2); // khối "Khoa thực hành 11/22" sau NHD chính không thành vòng
+	assert.deepEqual(
+		[a.rotations[1].department, a.rotations[1].duration_text, a.rotations[1].mentor_name],
+		['Nội tim mạch 2', '05 tháng', 'NHD Hai'],
+	);
+	assert.equal(a.rotations[0].mentor_staff_no, '1227');
+	assert.equal(a.rotations[0].mentor_scope, 'Điều dưỡng đại học');
+	assert.equal(a.main_mentor.mentor_staff_no, '329');
+	assert.equal(a.main_mentor.mentor_phone, '0911');
+	assert.equal(a.main_mentor.mentor_scope, 'Điều dưỡng');
+	assert.equal(b.rotations[0].department, null); // #N/A ⇒ ô trống, không phải "[object Object]"
+	assert.deepEqual([a.completed, a.dropped], [true, false]);
+	assert.deepEqual([b.completed, b.dropped, b.progress_reason], [false, true, 'Nghỉ học 25/3']);
+	assert.deepEqual([c.completed, c.dropped], [false, false]);
+	assert.deepEqual([d.completed, d.dropped, d.progress_reason], [false, true, 'K làm GXN']);
+});
+
+test('tiến độ từ cột "đã hoàn thành" / "nghỉ học"', () => {
+	const { parseProgress } = require('../../src/modules/training/courses/practiceBookImportService');
+	const p = (a, b) => {
+		const r = parseProgress(a, b);
+		return r.completed ? 'completed' : r.dropped ? 'dropped' : null;
+	};
+	assert.equal(p('x', ''), 'completed');
+	assert.equal(p('xong', ''), 'completed');
+	assert.equal(p('Thực hành xong rồi nhưng chưa ký GXN', ''), 'completed');
+	assert.equal(p('', 'x'), 'dropped');
+	assert.equal(p('Nghỉ 19/3', ''), 'dropped');
+	assert.equal(p('HĐ BV đã nghỉ việc k xác nhận TH', ''), 'dropped');
+	assert.equal(p('K cấp giấy xác nhận thực hành do khoa KSNK', ''), 'dropped');
+	assert.equal(p('Không xác nhận hành nghề để chuyển đổi nữa', ''), 'dropped');
+	assert.equal(p('Bảo lưu đang học tiếp', ''), null);
+	assert.equal(p('Đang đợi làm hồ sơ', ''), null);
+	assert.equal(p('', ''), null);
+});
+
+test('2 dòng cùng CCCD + cùng chương trình ⇒ cảnh báo dòng sau ghi đè hồ sơ dòng trước', () => {
+	const rec = (row, code) => ({
+		row,
+		practice_code: code,
+		full_name: 'Học Viên',
+		qualification: 'Cử nhân điều dưỡng',
+		practice_form: 'Thực hiện kỹ thuật chuyên môn Cử nhân điều dưỡng',
+		rotations: [],
+		main_mentor: null,
+	});
+	const lookups = {
+		course: { id: 'KH1', is_rolling: true },
+		matchDept: createDepartmentMatcher(DEPTS),
+		programByCode: new Map([['GPHN_DTH_1', { id: 'CT_DTH1', code: 'GPHN_DTH_1' }]]),
+		linkedPrograms: new Set(),
+		userByStaffNo: new Map(),
+		enrollmentByCode: new Map(),
+		roundByProgramDept: new Map(),
+	};
+	const trainees = [
+		{ row: 2, national_id: '040088018183', action: 'new' },
+		{ row: 9, national_id: '040088018183', action: 'duplicate' },
+	];
+	const { warnings } = buildPreview([rec(2, '266.DTH'), rec(9, '626.DTH')], trainees, lookups);
+	assert.ok(
+		warnings.some(
+			(w) =>
+				w.startsWith('Cùng học viên, cùng chương trình với dòng 2 (266.DTH)') &&
+				w.includes('dòng 9'),
+		),
+	);
 });

@@ -20,6 +20,7 @@ const ENROLLMENT_FIELDS = {
 	sending_unit: sql.NVarChar(200),
 	main_mentor_user_id: sql.VarChar(20),
 	progress_status: sql.VarChar(15),
+	progress_reason: sql.NVarChar(500),
 };
 
 const ROTATION_TYPES = {
@@ -57,6 +58,7 @@ const KEEP_IF_BLANK = new Set([
 	// null = sổ không đánh dấu "Đã hoàn thành" / "Nghỉ học" ⇒ giữ trạng thái (không mở lại hồ
 	// sơ đã hoàn thành); hồ sơ mới thì 'in_progress' (xem câu INSERT)
 	'progress_status',
+	'progress_reason',
 ]);
 const cut = (v, n) => (v == null ? null : String(v).slice(0, n));
 
@@ -153,6 +155,8 @@ const writeRecord = async (pool, it, traineeId, courseId, actorId) => {
 		sending_unit: cut(rec.sending_unit, 200),
 		main_mentor_user_id: it.main_mentor?.user_id ?? null,
 		progress_status: rec.dropped ? 'dropped' : rec.completed ? 'completed' : null,
+		// Lý do nghỉ = nguyên văn ô "đã hoàn thành" của sổ 2026 ("Nghỉ học 25/3", "K làm GXN"…)
+		progress_reason: rec.dropped ? cut(rec.progress_reason, 500) : null,
 	};
 	// Đăng ký mới cần mã sinh trong transaction (khoá sinh mã giữ tới khi commit)
 	const upsertEnrollment = async (tx) => {

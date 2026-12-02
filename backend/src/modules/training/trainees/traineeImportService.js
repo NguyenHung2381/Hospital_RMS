@@ -42,7 +42,7 @@ const COLUMN_MATCHERS = [
 	['national_id_issued_date', (h) => h === 'ngay cap' || h === 'ngay cap cccd'],
 	['national_id_issued_place', (h) => h === 'noi cap' || h === 'noi cap cccd'],
 	['phone', (h) => h === 'so dien thoai' || h === 'dien thoai' || h === 'sdt'],
-	['email', (h) => h === 'email' || h === 'thu dien tu'],
+	['email', (h) => h === 'email' || h === 'gmail' || h === 'thu dien tu'],
 	['address', (h) => h === 'dia chi'],
 	['permanent_address', (h) => h.includes('dia chi thuong tru') || h === 'ho khau thuong tru'],
 	['birth_province', (h) => h.startsWith('noi sinh')],
