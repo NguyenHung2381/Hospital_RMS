@@ -205,9 +205,17 @@ html :where(a[href], button, summary, [role='button'], [role='tab'], [role='menu
 }
 
 /* === GIẢM CHUYỂN ĐỘNG ===
-   Người dùng bật "giảm chuyển động" trong hệ điều hành: tắt animation,
-   transition và cuộn mượt. Giữ 0.01ms (không phải 0) để sự kiện
-   animationend/transitionend vẫn bắn — vài component chờ sự kiện này. */
+   Người dùng bật "giảm chuyển động" trong hệ điều hành (Windows: tắt "Hiệu ứng
+   hoạt hình"): tắt animation, transition và cuộn mượt. Animation giữ 0.01ms (không
+   phải 0) để animationend vẫn bắn; phần tử không có animation thì animation-name
+   là none nên luật này không đụng tới.
+   Transition thì TẮT HẲN, không dùng `transition-duration: 0.01ms`: transition-property
+   mặc định là `all`, nên ép thời lượng lên MỌI phần tử là bật transition cho cả
+   những phần tử vốn không có — JS đặt left/top rồi đo ngay sẽ đọc phải vị trí cũ.
+   Popup antd (rc-trigger) dính đúng lỗi này: đo popup khi còn ở -1000vw → đặt
+   tooltip ra left ≈ 20000px → trang tràn, thanh cuộn bật/tắt liên tục, cả trang
+   giật mỗi lần rê chuột vào nút có tooltip mà tooltip không bao giờ hiện.
+   Hiệu ứng của antd tắt riêng qua token `motion` (app/providers/AntdProvider). */
 @media (prefers-reduced-motion: reduce) {
 	html {
 		scroll-behavior: auto;
@@ -218,7 +226,7 @@ html :where(a[href], button, summary, [role='button'], [role='tab'], [role='menu
 	*::after {
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
+		transition: none !important;
 		scroll-behavior: auto !important;
 	}
 

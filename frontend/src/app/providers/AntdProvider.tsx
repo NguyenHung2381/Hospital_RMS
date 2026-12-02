@@ -1,6 +1,7 @@
 import { ConfigProvider } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import { useMemo, type ReactNode } from 'react';
+import { useMediaQuery } from '@/shared/hooks/useMediaQuery';
 
 // Theme tokens của antd đọc TRỰC TIẾP từ biến CSS trong styles/variables.css lúc
 // chạy — variables.css là nguồn duy nhất, đổi giá trị ở đó thì antd tự theo.
@@ -76,7 +77,14 @@ function buildTheme() {
 
 export function AntdProvider({ children }: { children: ReactNode }) {
 	// Tính một lần khi mount: lúc này variables.css đã được nạp (import ở điểm vào).
-	const theme = useMemo(() => buildTheme(), []);
+	const base = useMemo(() => buildTheme(), []);
+	// "Giảm chuyển động" của hệ điều hành → tắt hiệu ứng antd (component bỏ qua
+	// motion, không chờ transitionend). global.css tắt hẳn transition ở chế độ này.
+	const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+	const theme = useMemo(
+		() => ({ ...base, token: { ...base.token, motion: !reduceMotion } }),
+		[base, reduceMotion],
+	);
 	return (
 		<ConfigProvider theme={theme} locale={viVN}>
 			{children}
