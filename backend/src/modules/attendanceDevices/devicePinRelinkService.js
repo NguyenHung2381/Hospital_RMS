@@ -10,6 +10,7 @@ const commands = require('./deviceCommandService');
 const { getDeviceSettings } = require('./deviceSettings');
 const { desiredTrainees, keepOnDevices } = require('./desiredTrainees');
 const links = require('./devicePinLinkService');
+const { coveringLinkId } = require('./pinLinkSql');
 
 // require muộn — punchMatcher / gradebook kéo theo courseAttendanceService, certificate...
 const matcher = () => require('./punchMatcher');
@@ -50,9 +51,10 @@ const relinkStatus = (link) =>
  * @param {number} deviceId
  * @param {string} pin
  * @param {string} traineeId học viên đúng
- * @param {{ actorId?: string|null }} opts
+ * @param {{ actorId?: string|null, linkId?: number|null }} opts linkId: lần ghép đã xoá mã cũ
+ *   (màn ghép gửi kèm); không có ⇒ lần đang dùng
  */
-const relinkPin = async (deviceId, pin, traineeId, { actorId = null } = {}) => {
+const relinkPin = async (deviceId, pin, traineeId, { actorId = null, linkId = null } = {}) => {
 	const pool = await getPool();
 	const device = await links.getDevice(pool, deviceId);
 	if (device.status !== 'active') throw httpError(409, 'Máy chưa được duyệt hoặc đang tắt');
@@ -68,14 +70,15 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null } = {}) => {
 	const settings = await getDeviceSettings();
 
 	const out = await withTransaction(async (tx) => {
+		const link = await links.findLink(tx, deviceId, pin, linkId, { lock: true });
+		// Chỉ đụng lượt chấm của chính lần ghép này (mã đã xoá rồi cấp lại cho người khác thì
+		// lượt sau lúc xoá thuộc lần ghép khác — pinLinkSql)
 		const run = () =>
-			tx.request().input('id', sql.Int, deviceId).input('pin', sql.VarChar(24), pin);
-		const link = (
-			await run().query(`
-        SELECT trainee_id, status, copy_fp, old_deleted_at, fingers FROM attendance_device_pin_links
-        WHERE device_id = @id AND pin = @pin FOR UPDATE`)
-		).recordset[0];
-		if (!link) throw httpError(404, 'Mã này chưa được ghép');
+			tx
+				.request()
+				.input('id', sql.Int, deviceId)
+				.input('pin', sql.VarChar(24), pin)
+				.input('link_id', sql.BigInt, link.id);
 		if (link.trainee_id === t.id)
 			throw httpError(409, `Mã ${pin} đang ghép với chính ${t.full_name}`);
 		if (link.copy_fp && !protocol.pinFromTraineeId(t.id))
@@ -147,7 +150,7 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null } = {}) => {
 			.input('status', sql.VarChar(10), relinkStatus({ ...link, fingers })).query(`
         UPDATE attendance_device_pin_links SET trainee_id = @new, status = @status,
                updated_at = (now() AT TIME ZONE 'UTC')
-        WHERE device_id = @id AND pin = @pin`);
+        WHERE id = @link_id`);
 		if (link.copy_fp) {
 			const wanted = new Set(
 				(await desiredTrainees(tx, settings.cleanupDays)).map((d) => d.trainee_id),
@@ -166,7 +169,8 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null } = {}) => {
         JOIN attendance a ON a.session_id = p.session_id AND a.method = 'device'
           AND a.checked_in_at = p.punched_at AND a.checkin_device_id = 'zk:' || d.serial_no
         JOIN course_enrollments e ON e.id = a.enrollment_id AND e.trainee_id = @old
-        WHERE p.device_id = @id AND p.pin = @pin AND p.trainee_id = @old`)
+        WHERE p.device_id = @id AND p.pin = @pin AND p.trainee_id = @old
+          AND ${coveringLinkId('p')} = @link_id`)
 		).recordset;
 		const locked = att.length
 			? await gradebook().lockedEnrollmentIds([...new Set(att.map((a) => a.enrollment_id))])
@@ -189,6 +193,7 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null } = {}) => {
         JOIN attendance_devices d ON d.id = p.device_id
         JOIN seminar_participants sp ON sp.id = p.seminar_participant_id
         WHERE p.device_id = @id AND p.pin = @pin AND p.trainee_id = @old
+          AND ${coveringLinkId('p')} = @link_id
           AND sp.checkin_method = 'device' AND sp.cme_seq IS NOT NULL
           AND sp.checked_in_at = p.punched_at AND sp.checkin_device_id = 'zk:' || d.serial_no`)
 			).recordset[0]?.n ?? 0,
@@ -199,6 +204,7 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null } = {}) => {
         SET checked_in_at = NULL, checkin_method = NULL, checkin_device_id = NULL
         FROM attendance_punches p JOIN attendance_devices d ON d.id = p.device_id
         WHERE p.device_id = @id AND p.pin = @pin AND p.trainee_id = @old
+          AND ${coveringLinkId('p')} = @link_id
           AND sp.id = p.seminar_participant_id AND sp.checkin_method = 'device'
           AND sp.checked_in_at = p.punched_at AND sp.checkin_device_id = 'zk:' || d.serial_no
           AND sp.cme_seq IS NULL
@@ -211,13 +217,15 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null } = {}) => {
         UPDATE attendance_punches SET trainee_id = NULL, session_id = NULL, match_status = 'pending',
                matched_at = NULL, seminar_id = NULL, seminar_participant_id = NULL
         WHERE device_id = @id AND pin = @pin AND trainee_id = @old
+          AND ${coveringLinkId('attendance_punches')} = @link_id
         RETURNING id`)
 		).recordset.map((r) => r.id);
 		// Lượt chưa nhận ra của mã (vd chấm lúc người cũ không có buổi nào) cũng ghép lại
 		const unmatched = (
 			await run().query(`
         SELECT id FROM attendance_punches
-        WHERE device_id = @id AND pin = @pin AND trainee_id IS NULL AND seminar_id IS NULL`)
+        WHERE device_id = @id AND pin = @pin AND trainee_id IS NULL AND seminar_id IS NULL
+          AND ${coveringLinkId('attendance_punches')} = @link_id`)
 		).recordset.map((r) => r.id);
 
 		// Lượt khác của người cũ ở các buổi / hội nghị vừa bỏ điểm danh ⇒ ghép lại giữ đúng giờ của họ

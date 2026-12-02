@@ -159,6 +159,10 @@ export type PinLinkStatus = 'waiting' | 'copying' | 'deleting' | 'done';
 /** Mã người dùng trên máy không tự khớp học viên, hoặc đã ghép với học viên */
 export interface DevicePin {
 	pin: string;
+	/** Lần ghép của dòng này (null = mã chưa ghép) — 1 mã có thể có nhiều lần ghép */
+	link_id: number | null;
+	/** Lần ghép đã xoá mã cũ khỏi máy: chỉ còn là lịch sử, mã có thể đã cấp cho người khác */
+	retired: boolean;
 	/** Tên gõ trên máy (máy gửi lên) */
 	device_name: string | null;
 	/** Mã trùng mã nhân viên của tài khoản này */
@@ -178,6 +182,8 @@ export interface DevicePin {
 	old_deleted_at: string | null;
 	fingers_received: number;
 	fingers_copied: number;
+	/** Mã học viên trên máy đang giữ vân tay của mã cũ (lần ghép đã xoá mã cũ, đã chép vân tay) */
+	moved_to_pin: string | null;
 }
 
 /** Kết quả đổi học viên của mã đã ghép */

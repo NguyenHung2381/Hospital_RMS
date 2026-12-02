@@ -21,6 +21,7 @@ const { broadcast } = require('../events/eventService');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { traineeIdFromPin } = require('./iclockProtocol');
 const { getDeviceSettings } = require('./deviceSettings');
+const { coveringLinkId } = require('./pinLinkSql');
 const systemSettingService = require('../settings/systemSettingService');
 const { deptAccountJoinSql, isDeptAccountJoinedSql } = require('../../utils/deptAccount');
 
@@ -201,7 +202,7 @@ const loadPunches = async (pool, where, input) => {
       SELECT p.id, p.pin, p.punched_at, p.seminar_id, d.serial_no, d.purpose,
              l.trainee_id AS linked_trainee_id
       FROM attendance_punches p JOIN attendance_devices d ON d.id = p.device_id
-      LEFT JOIN attendance_device_pin_links l ON l.device_id = p.device_id AND l.pin = p.pin
+      LEFT JOIN attendance_device_pin_links l ON l.id = ${coveringLinkId('p')}
       WHERE ${seminarDeviceSql('d')} AND p.seminar_id IS NULL AND ${where}
       ORDER BY p.punched_at LIMIT 5000`)
 	).recordset;

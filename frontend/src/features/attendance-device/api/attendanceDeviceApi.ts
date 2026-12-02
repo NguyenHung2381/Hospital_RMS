@@ -80,13 +80,17 @@ export const attendanceDeviceApi = {
 		),
 
 	/** Đổi học viên của mã đã ghép (ghép nhầm người) — chuyển vân tay + lượt chấm sang người đúng */
-	relinkPin: (id: number, pin: string, traineeId: string) =>
+	relinkPin: (id: number, pin: string, traineeId: string, linkId: number | null) =>
 		apiClient.put<PinRelinkResult>(`/attendance-devices/${id}/pins/${encodeURIComponent(pin)}`, {
 			trainee_id: traineeId,
+			link_id: linkId,
 		}),
 
-	unlinkPin: (id: number, pin: string) =>
-		apiClient.delete<null>(`/attendance-devices/${id}/pins/${encodeURIComponent(pin)}`),
+	/** linkId: lần ghép cần gỡ (lần đã xoá mã cũ); null = lần đang dùng */
+	unlinkPin: (id: number, pin: string, linkId: number | null) =>
+		apiClient.delete<null>(
+			`/attendance-devices/${id}/pins/${encodeURIComponent(pin)}${linkId ? `?link_id=${linkId}` : ''}`,
+		),
 
 	/** Toàn bộ người dùng trên máy + số liệu máy */
 	people: (id: number) => apiClient.get<DevicePeopleList>(`/attendance-devices/${id}/people`),
