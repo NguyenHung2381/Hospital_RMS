@@ -26,6 +26,7 @@ const EVENT_TYPE_LABELS = {
 	sci_seminar: 'Hội thảo khoa học',
 	intl_seminar: 'Hội thảo quốc tế',
 	sci_conference: 'Hội nghị khoa học',
+	sci_activity: 'Sinh hoạt khoa học',
 	training: 'Tập huấn',
 	other: 'Khác',
 };
@@ -323,6 +324,7 @@ const parseEventType = (s) => {
 		return { event_type: 'training', event_type_raw: s };
 	if (n.includes('hoi nghi') && n.includes('khoa hoc'))
 		return { event_type: 'sci_conference', event_type_raw: s };
+	if (n.includes('sinh hoat')) return { event_type: 'sci_activity', event_type_raw: s };
 	if (n.includes('hoi thao')) return { event_type: 'sci_seminar', event_type_raw: s };
 	if (n.includes('hoi nghi')) return { event_type: 'conference', event_type_raw: s };
 	return { event_type: 'other', event_type_raw: s };

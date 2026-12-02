@@ -21,6 +21,7 @@ const EVENT_TYPE_LABELS = {
 	sci_seminar: 'Hội thảo khoa học',
 	intl_seminar: 'Hội thảo quốc tế',
 	sci_conference: 'Hội nghị khoa học',
+	sci_activity: 'Sinh hoạt khoa học',
 	training: 'Tập huấn',
 	other: 'Khác',
 };

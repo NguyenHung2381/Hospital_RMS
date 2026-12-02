@@ -30,6 +30,7 @@ const EVENT_TYPES = [
 	'sci_seminar',
 	'intl_seminar',
 	'sci_conference',
+	'sci_activity',
 	'training',
 	'other',
 ];

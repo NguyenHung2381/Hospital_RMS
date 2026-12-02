@@ -9,6 +9,7 @@ export type SeminarEventType =
 	| 'sci_seminar'
 	| 'intl_seminar'
 	| 'sci_conference'
+	| 'sci_activity'
 	| 'training'
 	| 'other';
 export type ParticipationType =
@@ -30,6 +31,7 @@ export const EVENT_TYPE_LABELS: Record<SeminarEventType, string> = {
 	sci_seminar: 'Hội thảo khoa học',
 	intl_seminar: 'Hội thảo quốc tế',
 	sci_conference: 'Hội nghị khoa học',
+	sci_activity: 'Sinh hoạt khoa học',
 	training: 'Tập huấn',
 	other: 'Khác',
 };

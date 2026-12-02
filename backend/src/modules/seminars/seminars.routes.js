@@ -79,7 +79,15 @@ router.post(
 		body('scope').optional().isIn(['external', 'hosted']),
 		body('event_type')
 			.optional()
-			.isIn(['conference', 'sci_seminar', 'intl_seminar', 'sci_conference', 'training', 'other']),
+			.isIn([
+				'conference',
+				'sci_seminar',
+				'intl_seminar',
+				'sci_conference',
+				'sci_activity',
+				'training',
+				'other',
+			]),
 		...countFields,
 		...trainingFields,
 	],
