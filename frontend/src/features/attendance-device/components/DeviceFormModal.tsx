@@ -70,7 +70,7 @@ export function DeviceFormModal({
 					className={base.formInput}
 					value={form.location}
 					onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
-					placeholder='VD: Cửa phòng đào tạo, tầng 2 nhà B'
+					placeholder='VD: Cửa phòng Đào tạo, tầng 2 nhà B'
 					maxLength={255}
 				/>
 			</FormField>
@@ -78,7 +78,7 @@ export function DeviceFormModal({
 				<legend className={styles.purposeLegend}>Dùng máy để chấm công</legend>
 				<div className={styles.purposeList}>
 					{PURPOSE_ORDER.map((p) => (
-						<label key={p} className={styles.purposeCard}>
+						<label key={p} className={styles.purposeCard} data-checked={form.purpose === p || undefined}>
 							<input
 								type='radio'
 								name='device-purpose'

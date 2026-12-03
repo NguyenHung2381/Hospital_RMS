@@ -6,13 +6,14 @@ export { badgeTone } from './Badge/badgeTone';
 export type { BadgeTone } from './Badge/badgeTone';
 
 export { EmptyState, TableEmpty } from './EmptyState';
-export { ErrorState } from './ErrorState';
+export { ErrorState, TableError } from './ErrorState';
 export { Tabs } from './Tabs';
 export type { TabItem, TabsProps } from './Tabs';
 export { Card } from './Card';
 
 export { Button } from './Button';
 export { Modal, ModalActions, ModalCancelButton, ConfirmDeleteModal } from './Modal';
+export { UnsavedChangesModal } from './Modal/UnsavedChangesModal';
 export { Drawer, DrawerSection, DrawerFields } from './Drawer';
 export {
 	ConfirmDialog,
@@ -70,4 +71,5 @@ export {
 export { default as PageLoading } from './Loading';
 
 export { FileCheckNote } from './FileCheckNote';
+export { FILE_CHECK_DISCLAIMER } from './FileCheckNote/fileCheck.constants';
 export type { DocCheckLevel, DocFileCheck, DocSignatureCheck, SignatureWarningCode } from './FileCheckNote';

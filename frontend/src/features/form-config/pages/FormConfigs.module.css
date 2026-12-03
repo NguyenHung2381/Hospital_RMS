@@ -80,27 +80,17 @@
 	background: var(--tone-pink-bg);
 }
 
-/* Màn ≤1024: thanh bên thành dải cuộn ngang (theo SystemSettings) — nhóm nằm ngang, ngăn bằng vạch */
+/* Màn ≤1024: thanh bên của SystemSettings (set.tabs) thành lưới ô tự xuống dòng — bỏ lớp nhóm để
+   mỗi form là một ô của lưới (nhóm giữ nguyên thì cả nhóm chen vào 1 ô và tràn đè ô bên cạnh) */
 @media (max-width: 1024px) {
 	.navGroup {
-		flex: none;
-		flex-direction: row;
-		align-items: center;
-		gap: 4px;
-	}
-	.navGroup + .navGroup {
-		margin-top: 0;
-		padding-left: 8px;
-		border-left: 1px solid var(--color-gray-200);
+		display: contents;
 	}
 	.navGroupTitle {
 		display: none;
 	}
 	.navTab {
-		flex: none;
-	}
-	.navTab span {
-		white-space: nowrap;
+		padding: 6px 10px;
 	}
 }
 
@@ -151,11 +141,11 @@
 }
 .swatchCustom {
 	background: var(--color-primary-pale);
-	box-shadow: inset 3px 0 0 var(--color-primary);
+	border: 1px solid var(--color-primary);
 }
 .swatchUnsaved {
 	background: var(--tone-amber-bg);
-	box-shadow: inset 3px 0 0 var(--color-warning);
+	border: 1px solid var(--color-warning);
 }
 
 .filterBar {
@@ -193,7 +183,7 @@
 }
 .segBtnOn,
 .segBtnOn:hover {
-	background: #fff;
+	background: var(--color-white);
 	color: var(--tone-green-fg);
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
@@ -255,15 +245,6 @@
 .tRow:last-child {
 	border-bottom: 0;
 }
-.tRow::before {
-	content: '';
-	position: absolute;
-	left: 0;
-	top: 0;
-	bottom: 0;
-	width: 3px;
-	background: transparent;
-}
 .tRow:hover,
 .tRowActive {
 	background: var(--color-gray-50);
@@ -271,15 +252,9 @@
 .tRowCustom {
 	background: var(--color-primary-pale);
 }
-.tRowCustom::before {
-	background: var(--color-primary);
-}
 .tRowUnsaved,
 .tRowUnsaved:hover {
 	background: var(--tone-amber-bg);
-}
-.tRowUnsaved::before {
-	background: var(--color-warning);
 }
 .tRowHidden .fieldLabelBtn {
 	color: var(--color-gray-400);
@@ -395,7 +370,7 @@
 }
 .pillOff {
 	color: var(--color-gray-500);
-	background: #fff;
+	background: var(--color-white);
 	border-color: var(--color-gray-300);
 	border-style: dashed;
 }
@@ -441,7 +416,7 @@
 	border-radius: var(--radius-md, 6px);
 	font: inherit;
 	font-size: var(--font-size-xs);
-	background: #fff;
+	background: var(--color-white);
 }
 
 .detailBtn {
@@ -451,7 +426,7 @@
 	padding: 5px 8px 5px 12px;
 	border: 1px solid var(--color-gray-300);
 	border-radius: var(--radius-md, 6px);
-	background: #fff;
+	background: var(--color-white);
 	font: inherit;
 	font-size: var(--font-size-xs);
 	font-weight: 600;
@@ -485,7 +460,7 @@
 	padding: 5px 12px;
 	border: 1px solid var(--color-gray-300);
 	border-radius: var(--radius-md, 6px);
-	background: #fff;
+	background: var(--color-white);
 	font: inherit;
 	font-size: var(--font-size-xs);
 	font-weight: 600;
@@ -522,7 +497,7 @@
 	padding: 3px 10px;
 	border: 1px solid var(--color-gray-300);
 	border-radius: 999px;
-	background: #fff;
+	background: var(--color-white);
 	font: inherit;
 	font-size: 11px;
 	font-weight: 600;
@@ -556,7 +531,7 @@
 	padding: 8px 10px;
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-lg);
-	background: #fff;
+	background: var(--color-white);
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
@@ -585,6 +560,10 @@
 	font-size: 13px;
 	font-weight: 700;
 	color: var(--color-gray-600);
+}
+.typeIcon svg {
+	width: 16px;
+	height: 16px;
 }
 .typeCardOn .typeIcon {
 	background: var(--color-primary-dark);
@@ -619,7 +598,7 @@
 .fieldStage > :first-child {
 	padding: var(--space-3);
 	border-radius: var(--radius-md, 6px);
-	background: #fff;
+	background: var(--color-white);
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 .stageFoot {
@@ -710,7 +689,7 @@
 	padding: 10px;
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-lg);
-	background: #fff;
+	background: var(--color-white);
 	font: inherit;
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
@@ -740,7 +719,7 @@
 	padding: 5px 8px;
 	border: 1px solid var(--color-gray-300);
 	border-radius: var(--radius-md, 6px);
-	background: #fff;
+	background: var(--color-white);
 	font-size: 11px;
 	color: var(--color-gray-600);
 }
@@ -779,7 +758,7 @@
 	font: inherit;
 	font-size: var(--font-size-sm);
 	font-weight: 400;
-	background: #fff;
+	background: var(--color-white);
 	color: var(--color-gray-800);
 	box-sizing: border-box;
 }
@@ -809,7 +788,7 @@
 	padding: 4px 10px;
 	border: 1px solid var(--color-gray-300);
 	border-radius: 999px;
-	background: #fff;
+	background: var(--color-white);
 	font: inherit;
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-400);
@@ -835,15 +814,7 @@
 	gap: var(--space-3);
 	padding: var(--space-3) var(--space-5);
 	border-bottom: 1px solid var(--color-gray-100);
-	background: #fff;
-}
-.customRow::before {
-	content: '';
-	position: absolute;
-	left: 0;
-	top: 0;
-	bottom: 0;
-	width: 3px;
+	background: var(--color-white);
 }
 .customRow:last-child {
 	border-bottom: 0;
@@ -892,7 +863,7 @@
 	justify-content: center;
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-md, 6px);
-	background: #fff;
+	background: var(--color-white);
 	color: var(--color-gray-500);
 	cursor: pointer;
 }
@@ -1016,7 +987,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	background: repeating-linear-gradient(-45deg, var(--color-gray-50), var(--color-gray-50) 6px, #fff 6px, #fff 12px);
+	background: repeating-linear-gradient(-45deg, var(--color-gray-50), var(--color-gray-50) 6px, var(--color-white) 6px, var(--color-white) 12px);
 	border: 1px solid var(--color-gray-100);
 }
 .previewFixed > span:first-child {
@@ -1105,7 +1076,35 @@
 		margin-left: auto;
 	}
 }
-@media (max-width: 900px) {
+/* Chromium 88–89 không có container query: xấp xỉ theo bề rộng màn hình (điện thoại / máy tính bảng) */
+@supports not (container-type: inline-size) {
+	@media (max-width: 768px) {
+		.tHead {
+			display: none;
+		}
+		.tRow {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--space-2) var(--space-4);
+		}
+		.tCellField {
+			flex: 1 1 100%;
+		}
+		.tCell[data-label]::before {
+			content: attr(data-label);
+			margin-right: 6px;
+			font-size: 11px;
+			font-weight: 600;
+			color: var(--color-gray-500);
+			white-space: nowrap;
+		}
+		.tCellEnd {
+			margin-left: auto;
+		}
+	}
+}
+@media (max-width: 1024px) {
 	.legend,
 	.filterBar,
 	.tRow {

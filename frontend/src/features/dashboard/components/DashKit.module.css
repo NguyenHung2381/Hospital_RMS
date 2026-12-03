@@ -14,7 +14,8 @@
 	/* Khối tĩnh: viền 1px, không bóng. Bóng chỉ hiện khi rê chuột lên thẻ bấm được (-hover). */
 	--dk-card-shadow: none;
 	--dk-card-shadow-hover: 0 2px 4px rgba(13, 24, 32, 0.05), 0 8px 20px -6px rgba(13, 24, 32, 0.12);
-	--dk-bar: #6fcf97;
+	/* Cột biểu đồ là đồ họa mang thông tin: ≥ 3:1 với nền trắng (primary 3.6:1; #6fcf97 cũ chỉ 1.9:1) */
+	--dk-bar: var(--color-primary);
 	--dk-bar-now: var(--color-primary-dark);
 }
 
@@ -33,7 +34,7 @@
 	align-items: stretch;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1024px) {
 	.grid2,
 	.grid2even {
 		grid-template-columns: minmax(0, 1fr);
@@ -238,6 +239,33 @@
 	background: var(--color-gray-50);
 	border: 1px dashed var(--color-gray-200);
 	border-radius: var(--radius-md);
+}
+
+.retryBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-height: 32px;
+	margin-left: var(--space-2);
+	padding: 0 var(--space-3);
+	font: inherit;
+	font-weight: 600;
+	color: var(--color-primary-dark);
+	background: var(--color-white);
+	border: 1px solid var(--color-gray-300);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+}
+.retryBtn:hover {
+	border-color: var(--color-primary);
+}
+.retryBtn:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: 2px;
+}
+.retryBtn svg {
+	width: 14px;
+	height: 14px;
 }
 
 .skeleton {
@@ -485,13 +513,13 @@
 	color: var(--color-gray-700);
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1024px) {
 	.attentionGrid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
 
-@media (max-width: 520px) {
+@media (max-width: 480px) {
 	.attentionGrid {
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
@@ -640,7 +668,7 @@
 	line-height: 1.45;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1024px) {
 	.kpiGrid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
@@ -948,6 +976,25 @@
 	}
 	.colBar {
 		width: min(70%, 28px);
+	}
+}
+/* Chromium 88–89 không có container query: xấp xỉ theo màn hình điện thoại (thẻ biểu đồ ≈ hết bề ngang).
+   Không có :has() nên chỉ ẩn được nhãn ngay sau kỳ hiện tại. */
+@supports not (container-type: inline-size) {
+	@media (max-width: 640px) {
+		.xAxis span:last-child:not(:only-child) {
+			justify-self: end;
+		}
+		.xAxis span:nth-last-child(even),
+		.xAxis .xNow + span {
+			visibility: hidden;
+		}
+		.xAxis span.xNow {
+			visibility: visible;
+		}
+		.colBar {
+			width: min(70%, 28px);
+		}
 	}
 }
 
@@ -1322,6 +1369,17 @@ th.rankSorted .sortIcon {
 		align-self: center;
 	}
 }
+@supports not (container-type: inline-size) {
+	@media (max-width: 480px) {
+		.donutWrap {
+			gap: var(--space-4);
+		}
+		.donut {
+			width: 124px;
+			height: 124px;
+		}
+	}
+}
 
 /* ─── Xếp hạng bằng thanh ngang ─── */
 .rankBars {
@@ -1534,7 +1592,7 @@ th.rankSorted .sortIcon {
 	white-space: normal;
 }
 
-@media (max-width: 620px) {
+@media (max-width: 640px) {
 	.tabs {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));

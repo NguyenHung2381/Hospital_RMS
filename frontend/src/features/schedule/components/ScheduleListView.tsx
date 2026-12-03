@@ -1,5 +1,5 @@
 import React from 'react';
-import { PlusSvg } from '@/assets/icons';
+import { PlusSvg, ClockSvg } from '@/assets/icons';
 import { DEADLINE_TYPE_LABELS, type RoundDeadline } from '../../round/types/round.type';
 import { DEADLINE_COLORS, STATUS_CFG, type RoundRow } from '../types/schedule.type';
 import { formatDateVN } from '../../../shared/utils/formatDate';
@@ -85,7 +85,7 @@ export function ScheduleListView({
 						{/* Vertical Timeline for Deadlines */}
 						<div className={styles.timelineSection}>
 							<div className={styles.sectionTitle}>
-								📌 Danh sách mốc & Hạn nộp chi tiết ({round.deadlines.length})
+								<span className='icon-label'><ClockSvg aria-hidden='true' />Danh sách mốc & Hạn nộp chi tiết ({round.deadlines.length})</span>
 							</div>
 							{round.deadlines.length === 0 ? (
 								<div className={styles.emptyDeadlines}>Chưa có mốc thời gian nào được thêm.</div>

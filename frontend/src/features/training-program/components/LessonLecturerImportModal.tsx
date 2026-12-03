@@ -15,6 +15,7 @@ import type { TrainingProgram } from '../types/trainingProgram.type';
 import styles from '../pages/TrainingPrograms.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import m from './LessonLecturerImportModal.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const STATUS: Record<LessonLecturerImportRow['status'], { label: string; className: string }> = {
 	set: { label: 'Cập nhật', className: m.tagSet },
@@ -76,7 +77,7 @@ export function LessonLecturerImportModal({
 	onImported: () => void;
 }) {
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [downloading, setDownloading] = useState(false);
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<LessonLecturerImportResult | null>(null);
@@ -102,28 +103,18 @@ export function LessonLecturerImportModal({
 		setPreview(null);
 		setError('');
 		if (!f) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			setPreview(await importLessonLecturers(program.id, f, true));
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Đọc file thất bại', setError);
 	};
 
 	const commit = async () => {
 		if (!file) return;
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			setResult(await importLessonLecturers(program.id, file, false));
 			onImported();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập giảng viên thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập giảng viên thất bại', setError);
 	};
 
 	const s = preview?.summary;
@@ -167,10 +158,8 @@ export function LessonLecturerImportModal({
 					<div className={`${styles.noticeBox} ${m.templateRow}`}>
 						<InfoSvg />
 						<span>
-							Mỗi dòng 1 bài học: <b>Mã bài học</b> (hoặc <b>Tên bài học</b>), <b>Giảng viên</b>,{' '}
-							<b>Giảng viên phụ</b> — nhiều người cách nhau bằng dấu chấm phẩy. Giảng viên của bài được đặt lại đúng
-							như trong file (ô trống = gỡ); bài không có trong file giữ nguyên. Tên chưa có trong danh mục Giảng viên
-							sẽ được tạo mới.
+							Mỗi dòng 1 bài học: ghi <b>Giảng viên</b>, Giảng viên phụ (nhiều người cách nhau dấu ;). Giảng viên
+							của bài được thay đúng như trong file — ô để trống là gỡ giảng viên.
 						</span>
 						<button
 							type='button'

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BookOpenSvg, CalendarSvg, ChevLSvg, ClipboardSvg, ClockSvg, DeptSvg, FileSvg, FileTextSvg, LinkSvg, QrSvg } from '@/assets/icons';
-import { Badge, Button, Card, EmptyState, InlineLoading } from '@/shared/components';
+import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
 import { FileViewerModal } from '@/shared/components/FileViewerModal';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { notify } from '@/shared/utils/feedback';
@@ -134,8 +134,13 @@ export default function MyCourseDetail() {
 	const trainee = isTraineeAccount() || isTraineePath(pathname);
 	const listPath = trainee ? `${TRAINEE_HOME}/khoa-hoc` : '/user/khoa-hoc';
 	const checkInPath = trainee ? `${TRAINEE_HOME}/diem-danh` : '/user/diem-danh';
+	// Cổng học viên: mục cuối có path = nút "‹ Khóa học của tôi". Cổng cá nhân: UserLayout lấy
+	// nhãn cuối làm trang con (sau mục "Khóa học của tôi" của menu) ⇒ nhãn cuối là tên khóa,
+	// không lặp "Khóa học của tôi › Khóa học của tôi".
 	const layout = {
-		breadcrumbs: [{ label: 'Khóa học của tôi', path: listPath }],
+		breadcrumbs: trainee
+			? [{ label: 'Khóa học của tôi', path: listPath }]
+			: [{ label: 'Khóa học của tôi', path: listPath }, { label: data?.name ?? 'Chi tiết khóa học' }],
 		pageTitle: data?.name ?? 'Chi tiết khóa học',
 	};
 
@@ -224,10 +229,14 @@ export default function MyCourseDetail() {
 				</Button>
 			}
 		>
-			{error && (
-				<EmptyState
+			{error && !data && (
+				<ErrorState
 					title='Không thể tải khóa học'
 					desc={error}
+					onRetry={() => {
+						setError('');
+						load();
+					}}
 				/>
 			)}
 			{!data && !error && <InlineLoading />}
@@ -300,7 +309,7 @@ export default function MyCourseDetail() {
 											<button
 												key={s.key}
 												type='button'
-												className={`${styles.stat} ${s.key === 'exams' && openExams > 0 ? styles.statAlert : ''}`}
+												className={`${styles.stat} ${s.key === 'exams' && openExams > 0 ? styles.statPending : ''}`}
 												onClick={() => setTab(s.key)}
 											>
 												<strong>{s.value}</strong>
@@ -338,7 +347,7 @@ export default function MyCourseDetail() {
 										{t.icon}
 										{t.label}
 										{t.count !== '' && (
-											<span className={`${styles.tabCount} ${t.alert ? styles.tabCountAlert : ''}`}>{t.count}</span>
+											<span className={`${styles.tabCount} ${t.alert ? styles.tabCountPending : ''}`}>{t.count}</span>
 										)}
 									</button>
 								))}
@@ -373,7 +382,7 @@ export default function MyCourseDetail() {
 														<div className={styles.itemTitle}>
 															{doc.source_type === 'link' ? <LinkSvg /> : <FileSvg />} {doc.title}
 														</div>
-														<Badge tone={doc.doc_type === 'material' ? 'blue' : 'purple'}>
+														<Badge tone={doc.doc_type === 'material' ? 'blue' : 'teal'}>
 															{DOC_TYPE_CFG[doc.doc_type]}
 															{doc.exam_type ? ` · ${EXAM_TYPE_CFG[doc.exam_type]}` : ''}
 														</Badge>

@@ -17,7 +17,7 @@ export const CONVERSION_METHOD: Record<
 	},
 	per_year: {
 		label: 'Theo năm',
-		tone: 'purple',
+		tone: 'teal',
 		hint: 'Cộng số giờ quy đổi cho mỗi năm tham gia',
 	},
 };

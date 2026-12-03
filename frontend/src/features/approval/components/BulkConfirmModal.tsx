@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef } from 'react';
 import { useFocusTrap } from '@/shared/hooks/useFocusTrap';
+import { confirmDialog } from '@/shared/components';
 import { CheckCircleSvg, XCircleSvg } from '@/assets/icons';
+import { SignToggle } from '../../signing/components/SignToggle';
+import { useSignPreference } from '../../signing/hooks/useSignPreference';
 import styles from '../pages/Approval.module.css';
 
 interface BulkConfirmModalProps {
@@ -27,11 +30,30 @@ export function BulkConfirmModal({
 	const titleId = useId();
 	const descId = useId();
 	// Giữ focus trong hộp thoại, Esc để đóng, trả focus về nút đã mở khi đóng
-	useFocusTrap(dialogRef, { active: true, onEscape: onClose });
+	// Đang gửi thì không đóng; đã gõ nội dung thì hỏi trước khi bỏ (trước đây Esc / bấm nền
+	// đóng ngay, kể cả lúc đang gửi, và mất lý do vừa gõ)
+	const requestClose = async () => {
+		if (loading) return;
+		if (
+			comment.trim() &&
+			!(await confirmDialog({
+				title: 'Bỏ nội dung đã nhập?',
+				message: 'Nội dung bạn vừa nhập sẽ mất khi đóng hộp thoại.',
+				confirmLabel: 'Bỏ nội dung',
+				cancelLabel: 'Tiếp tục nhập',
+				tone: 'danger',
+			}))
+		)
+			return;
+		onClose();
+	};
+	useFocusTrap(dialogRef, { active: true, onEscape: () => void requestClose() });
 	useEffect(() => {
 		commentRef.current?.focus();
 	}, []);
 
+	// Cùng khóa với duyệt từng đề tài (ConfirmModal) và useApproval.handleBulkAction
+	const [sign, setSign] = useSignPreference('topic-approval');
 	const isApprove = action === 'approve';
 	const canSubmit = isApprove || comment.trim().length > 0;
 
@@ -39,7 +61,8 @@ export function BulkConfirmModal({
 		<div
 			className={styles.modalBackdrop}
 			onClick={(e) => {
-				if (e.target === e.currentTarget) onClose();
+				// Bấm nền: chỉ đóng khi chưa gõ gì và không đang gửi
+				if (e.target === e.currentTarget && !loading && !comment.trim()) onClose();
 			}}
 		>
 			<div
@@ -82,12 +105,27 @@ export function BulkConfirmModal({
 						rows={3}
 						maxLength={500}
 					/>
+					<SignToggle
+						feature='topic_approval'
+						source='personal'
+						checked={sign}
+						onChange={setSign}
+						disabled={loading}
+						style={{ marginTop: 'var(--space-3)', textAlign: 'left' }}
+					/>
+					{sign && (
+						<p className={styles.modalDesc} style={{ marginTop: 'var(--space-2)', marginBottom: 0 }}>
+							Mỗi đề tài có một phiếu phê duyệt PDF ký bằng chứng thư của bạn, lưu vào tài liệu đề tài. Đề tài ký
+							không được thì quyết định chưa được ghi và vẫn được chọn để thử lại.
+						</p>
+					)}
 				</div>
 				<div className={styles.modalFooter}>
 					<button
 						type='button'
 						className={styles.btnCancel}
-						onClick={onClose}
+						onClick={() => void requestClose()}
+						disabled={loading}
 					>
 						Hủy
 					</button>

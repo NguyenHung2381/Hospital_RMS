@@ -1,4 +1,4 @@
-/** suspended: hệ thống tạm khoá vì 1 số serial gửi từ 2 nơi (nghi máy giả) — quản trị mở lại */
+/** suspended: hệ thống tạm khóa vì 1 số serial gửi từ 2 nơi (nghi máy giả) — quản trị mở lại */
 export type DeviceStatus = 'pending' | 'active' | 'disabled' | 'suspended';
 
 /** training = chấm công học viên, seminar = hội nghị (không nhận học viên, ghép người tham dự hội nghị — không ghép buổi học / ca), both = cả hai */
@@ -29,7 +29,7 @@ export interface AttendanceDevice {
 	pending_commands: number;
 	failed_commands: number;
 	last_punch_at: string | null;
-	/** UTC ISO — lúc bị tạm khoá */
+	/** UTC ISO — lúc bị tạm khóa */
 	suspended_at: string | null;
 	suspend_reason: string | null;
 }
@@ -153,7 +153,7 @@ export interface Timesheet {
 	summary: { punches: number; people: number; days: number; unknown_pins: number };
 }
 
-/** waiting: chờ máy gửi vân tay của mã cũ · copying: đang chép xuống mã học viên · deleting: đang xoá mã cũ · done: xong */
+/** waiting: chờ máy gửi vân tay của mã cũ · copying: đang chép xuống mã học viên · deleting: đang xóa mã cũ · done: xong */
 export type PinLinkStatus = 'waiting' | 'copying' | 'deleting' | 'done';
 
 /** Mã người dùng trên máy không tự khớp học viên, hoặc đã ghép với học viên */
@@ -161,7 +161,7 @@ export interface DevicePin {
 	pin: string;
 	/** Lần ghép của dòng này (null = mã chưa ghép) — 1 mã có thể có nhiều lần ghép */
 	link_id: number | null;
-	/** Lần ghép đã xoá mã cũ khỏi máy: chỉ còn là lịch sử, mã có thể đã cấp cho người khác */
+	/** Lần ghép đã xóa mã cũ khỏi máy: chỉ còn là lịch sử, mã có thể đã cấp cho người khác */
 	retired: boolean;
 	/** Tên gõ trên máy (máy gửi lên) */
 	device_name: string | null;
@@ -182,7 +182,7 @@ export interface DevicePin {
 	old_deleted_at: string | null;
 	fingers_received: number;
 	fingers_copied: number;
-	/** Mã học viên trên máy đang giữ vân tay của mã cũ (lần ghép đã xoá mã cũ, đã chép vân tay) */
+	/** Mã học viên trên máy đang giữ vân tay của mã cũ (lần ghép đã xóa mã cũ, đã chép vân tay) */
 	moved_to_pin: string | null;
 }
 
@@ -192,7 +192,7 @@ export interface PinRelinkResult {
 	trainee_name: string;
 	/** Số ngón vân tay chuyển sang học viên mới (ngón họ đã có thì giữ của họ) */
 	moved_fingers: number;
-	/** Số máy xoá rồi nạp lại học viên cũ (đang giữ ngón của người mới trên mã người cũ) */
+	/** Số máy xóa rồi nạp lại học viên cũ (đang giữ ngón của người mới trên mã người cũ) */
 	reloading_devices: number;
 	/** Số lượt chấm của mã chuyển khỏi học viên cũ (đang ghép lại cho người mới) */
 	punches: number;
@@ -217,7 +217,7 @@ export interface DevicePinList {
 	pins: DevicePin[];
 }
 
-/** deleting: lệnh xoá đang chờ máy · blocked: đã xoá, ngưng đồng bộ · pushing: đang đẩy xuống · stale: lần lấy gần nhất máy không gửi mã này */
+/** deleting: lệnh xóa đang chờ máy · blocked: đã xóa, ngưng đồng bộ · pushing: đang đẩy xuống · stale: lần lấy gần nhất máy không gửi mã này */
 export type DevicePersonState = 'deleting' | 'blocked' | 'pushing' | 'stale' | 'ok';
 
 /** 1 người dùng trên máy chấm công (màn Người dùng trên máy) */
@@ -242,10 +242,10 @@ export interface DevicePerson {
 	match: 'trainee' | 'linked' | null;
 	/** Mã trùng mã nhân viên của tài khoản này */
 	staff_name: string | null;
-	/** Đã xoá tay khỏi máy — hệ thống không đẩy lại tới khi bấm Đẩy lại */
+	/** Đã xóa tay khỏi máy — hệ thống không đẩy lại tới khi bấm Đẩy lại */
 	blocked: boolean;
 	blocked_at: string | null;
-	/** Học viên đang học — xoá thì bị ngưng đồng bộ trên máy này */
+	/** Học viên đang học — xóa thì bị ngưng đồng bộ trên máy này */
 	wanted: boolean;
 	deleting: boolean;
 	pushing: boolean;
@@ -258,7 +258,7 @@ export interface DevicePeopleList {
 	device: {
 		id: number;
 		status: DeviceStatus;
-		/** Liên lạc trong 10 phút gần nhất — mất kết nối thì không cho xoá */
+		/** Liên lạc trong 10 phút gần nhất — mất kết nối thì không cho xóa */
 		online: boolean;
 		last_seen_at: string | null;
 		/** Máy tự báo */

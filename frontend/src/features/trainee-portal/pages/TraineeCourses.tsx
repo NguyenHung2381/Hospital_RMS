@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpenSvg, DocPlusSvg } from '@/assets/icons';
-import { EmptyState, InlineLoading } from '@/shared/components';
+import { EmptyState, ErrorState, InlineLoading } from '@/shared/components';
 import TraineeLayout from '../../../layouts/TraineeLayout';
 import type { OpenCourse } from '../../portal/api/meApi';
 import { OpenCourseCard, OpenCourseDetail } from '../../portal/pages/MyTraining';
@@ -77,10 +77,10 @@ export default function TraineeCourses() {
 				))}
 			</div>
 
-			{error && (
-				<EmptyState
-					title='Không thể tải dữ liệu'
+			{error && !data && (
+				<ErrorState
 					desc={error}
+					onRetry={reload}
 				/>
 			)}
 			{!data && !error && <InlineLoading />}

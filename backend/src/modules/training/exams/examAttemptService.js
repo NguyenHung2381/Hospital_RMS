@@ -170,9 +170,21 @@ const startAttempt = async (paperId, actor) => {
 		'q.id, q.question_type, q.question_text, q.options, q.points, q.image_url',
 	);
 	const { question_ids: _ids, ...attemptOut } = attempt;
+	// Số giây còn lại tính theo giờ DB: started_at là giờ VN mà driver gắn nhãn UTC, trình
+	// duyệt cộng thời lượng vào đó sẽ lệch 7 giờ. Hai mốc cùng một khung nên trừ nhau là đúng.
+	const dbNow = (await pool.request().query(`SELECT ${nowSql} AS db_now`)).recordset[0]?.db_now;
+	const elapsedMs =
+		dbNow && attempt.started_at
+			? new Date(dbNow).getTime() - new Date(attempt.started_at).getTime()
+			: 0;
+	const remainingSeconds = Math.max(
+		0,
+		Math.round(((Number(info.duration_minutes) || 0) * 60_000 - Math.max(0, elapsedMs)) / 1000),
+	);
 	return {
 		attempt: attemptOut,
 		duration_minutes: info.duration_minutes,
+		remaining_seconds: remainingSeconds,
 		questions: questions.map((q) => {
 			const row = parseOptions(q);
 			return info.code_mode && row.options?.length

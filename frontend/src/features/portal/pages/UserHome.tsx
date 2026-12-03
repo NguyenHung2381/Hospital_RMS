@@ -11,15 +11,15 @@ import {
 	DocPlusSvg,
 	DocSvg,
 	MailSvg,
-	PhoneSvg,
 	PlusSvg,
 	ProgressSvg,
 	UserSvg,
 	UsersSvg,
 } from '@/assets/icons';
 import UserLayout from '../../../layouts/UserLayout';
-import { InlineLoading } from '@/shared/components';
+import { ErrorState, InlineLoading } from '@/shared/components';
 import { HomeTasksCard } from '../components/HomeTasksCard';
+import { useModules } from '@/shared/hooks/useModules';
 import {
 	ROLE_LABELS,
 	STATUS_LABELS,
@@ -44,6 +44,8 @@ function formatDate(dateStr?: string): string {
 
 export default function UserHome() {
 	const d = useUserHome();
+	// Phân hệ tắt ở Cấu hình hệ thống ⇒ ẩn thẻ / thao tác dẫn vào phân hệ đó
+	const mods = useModules();
 
 	return (
 		<UserLayout
@@ -53,7 +55,7 @@ export default function UserHome() {
 			userInitials={d.initials}
 		>
 			<div className={styles.homeContainer}>
-				<PortalHomeHeader label='Cổng người dùng' title={d.fullName || 'Trang cá nhân'} detail={[d.dept, d.roleName].filter(Boolean).join(' · ')}>
+				<PortalHomeHeader label='Cổng nhân viên' title={d.fullName || 'Trang cá nhân'} detail={[d.dept, d.roleName].filter(Boolean).join(' · ')}>
 					<p>Đăng ký nghiên cứu khoa học</p>
 					<h2>{d.activeRound?.name ?? (d.loading ? 'Đang tải đợt đăng ký…' : 'Chưa có đợt mở đăng ký')}</h2>
 					{d.deadline && (
@@ -90,6 +92,7 @@ export default function UserHome() {
 					className={styles.statsGrid}
 					aria-label='Thống kê tổng quan'
 				>
+					{mods.research && (<>
 					{/* Card 1: Đề tài tham gia */}
 					<button
 						type='button'
@@ -156,6 +159,7 @@ export default function UserHome() {
 						</div>
 					</button>
 
+					</>)}
 					{/* Card 4: Thông báo chưa đọc — hồng chỉ khi có thông báo đang chờ bạn */}
 					<button
 						type='button'
@@ -183,6 +187,8 @@ export default function UserHome() {
 				{/* ── 3. CONTENT GRID (2 COLUMNS) ── */}
 				<div className={styles.contentGrid}>
 					{/* LEFT COLUMN: Đề tài của tôi */}
+					{/* Phân hệ NCKH tắt: bỏ cả cột đề tài / quy trình NCKH */}
+					{mods.research && (
 					<div className={styles.leftColumn}>
 						<div className={styles.card}>
 							<div className={styles.cardHeader}>
@@ -212,16 +218,10 @@ export default function UserHome() {
 									<InlineLoading label='Đang tải danh sách đề tài…' />
 								</div>
 							) : d.error ? (
-								<div
-									style={{
-										padding: '36px 24px',
-										textAlign: 'center',
-										color: 'var(--tone-red-fg)',
-										fontSize: '0.875rem',
-									}}
-								>
-									{d.error}
-								</div>
+								<ErrorState
+									desc={d.error}
+									onRetry={d.refreshData}
+								/>
 							) : d.recentTopics.length === 0 ? (
 								<div className={styles.emptyStateCard}>
 									<div className={styles.emptyIconCircle}>
@@ -257,14 +257,8 @@ export default function UserHome() {
 										const role = t.my_role
 											? ROLE_LABELS[t.my_role]
 											: null;
-										const progress =
-											typeof t.progress === 'number'
-												? t.progress
-												: t.status === 'approved'
-													? 50
-													: t.status === 'submitted'
-														? 15
-														: 0;
+										// Chỉ hiện tiến độ khi có số thật — trước đây tự bịa 50% / 15% theo trạng thái
+										const progress = typeof t.progress === 'number' ? t.progress : null;
 
 										return (
 											<div
@@ -345,6 +339,7 @@ export default function UserHome() {
 													)}
 												</div>
 
+												{progress != null && (
 												<div className={styles.topicProgressSection}>
 													<div className={styles.progressHeader}>
 														<span className={styles.progressLabel}>
@@ -361,6 +356,7 @@ export default function UserHome() {
 														/>
 													</div>
 												</div>
+												)}
 											</div>
 										);
 									})}
@@ -406,10 +402,7 @@ export default function UserHome() {
 										Ban QL Khoa học & Đào tạo
 									</div>
 									<div className={styles.contactDetails}>
-										<div className={styles.contactItem}>
-											<PhoneSvg />
-											<span>Điện thoại: 0238.3844.xxx (ML: 115)</span>
-										</div>
+										{/* Số điện thoại hỗ trợ: bản cũ là số giữ chỗ "0238.3844.xxx" — ẩn tới khi có số thật */}
 										<div className={styles.contactItem}>
 											<MailSvg />
 											<span>Email: nckh@bvdanghean.vn</span>
@@ -419,6 +412,7 @@ export default function UserHome() {
 							</div>
 						</div>
 					</div>
+					)}
 
 					{/* RIGHT COLUMN: Thao tác nhanh */}
 					<div className={styles.rightColumn}>
@@ -432,6 +426,7 @@ export default function UserHome() {
 							</div>
 
 							<div className={styles.actionList}>
+								{mods.research && (
 								<button
 									type='button'
 									className={styles.actionBtn}
@@ -453,7 +448,9 @@ export default function UserHome() {
 									</div>
 									<ChevRSvg className={styles.actionArrow} />
 								</button>
+								)}
 
+								{mods.training && (
 								<button
 									type='button'
 									className={styles.actionBtn}
@@ -473,7 +470,9 @@ export default function UserHome() {
 									</div>
 									<ChevRSvg className={styles.actionArrow} />
 								</button>
+								)}
 
+								{mods.seminar && (
 								<button
 									type='button'
 									className={styles.actionBtn}
@@ -493,6 +492,7 @@ export default function UserHome() {
 									</div>
 									<ChevRSvg className={styles.actionArrow} />
 								</button>
+								)}
 
 								<button
 									type='button'

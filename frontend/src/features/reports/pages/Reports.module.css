@@ -139,7 +139,7 @@
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-700);
 }
-.checkItem:has(input:checked) {
+.checkItem[data-checked] {
 	border-color: var(--color-primary);
 	background: var(--color-gray-50);
 }

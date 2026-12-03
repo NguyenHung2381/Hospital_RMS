@@ -435,8 +435,7 @@ export function FilterPanel({ filters, patch, reset, moduleOptions }: Props) {
 						className={styles.clearAll}
 						onClick={reset}
 					>
-						Xóa tất cả
-					</button>
+						<span className='icon-label'><XSvg aria-hidden='true' />Xóa tất cả</span></button>
 				</div>
 			)}
 		</div>

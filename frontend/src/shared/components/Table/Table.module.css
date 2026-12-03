@@ -139,9 +139,10 @@
 /* Bảng rộng hơn khung (tablet/laptop nhỏ) tự co cột theo nội dung → cột tên chính
    bị ép còn 1-2 từ/dòng. Giữ bề rộng tối thiểu cho ô chứa tên; bảng cuộn ngang thay vì
    vỡ chữ. Không áp ở chế độ thẻ (≤640px, xem global.css table[data-cards]).
-   Tính cả tên lồng trong khối avatar + tên (tối đa 3 lớp, như ô Người dùng). */
+   Tính cả tên lồng trong khối avatar + tên (tối đa 3 lớp, như ô Người dùng).
+   data-title-cell do shared/utils/mobileTableCards.ts gắn — thay :has() (Chromium 88–89). */
 @media (min-width: 641px) {
-	td:has(> .cellTitle, > * > .cellTitle, > * > * > .cellTitle) {
+	td[data-title-cell] {
 		min-width: 180px;
 	}
 }
@@ -272,7 +273,7 @@
 	box-sizing: border-box;
 	height: 36px;
 	padding: 0 var(--space-3) 0 calc(var(--space-3) + 14px + var(--space-2));
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -306,7 +307,7 @@
 	box-sizing: border-box;
 	height: 36px;
 	padding: 0 var(--space-3);
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -330,10 +331,15 @@
 }
 
 /* ── Tabs trạng thái ──────────────────────────────────────────────────────── */
+/* Phải thấy được ngay là tab: chữ gray-700 (không phải 500), tab đang chọn có nền xanh
+   nhạt + gạch chân xanh 3px + số đếm đặc. Cùng kiểu với tab nội dung CrudPage .tabBtn.
+   Đường kẻ chân vẽ bằng inset box-shadow: overflow (cuộn ngang) cắt mất phần tab tràn
+   đè lên border của chính hàng, gạch chân tab sẽ bị hụt 1px. */
 .tabsRow {
 	display: flex;
-	border-bottom: 1px solid var(--color-gray-100);
-	padding: 0 var(--space-6);
+	gap: var(--space-1);
+	padding: var(--space-2) var(--space-6) 0;
+	box-shadow: inset 0 -1px 0 var(--color-gray-300);
 	overflow-x: auto;
 	overflow-y: hidden;
 	scrollbar-width: thin;
@@ -347,24 +353,26 @@
 
 .tabsRow::-webkit-scrollbar-thumb {
 	background: var(--color-gray-300);
-	border-radius: var(--radius-full, 9999px);
+	border-radius: var(--radius-full);
 }
 
 .tab {
 	/* dùng được cho cả <button> (khuyến nghị — bấm bằng bàn phím được) */
 	background: none;
-	border-top: none;
-	border-left: none;
-	border-right: none;
+	border: none;
+	border-bottom: 3px solid transparent;
+	border-radius: var(--radius-md) var(--radius-md) 0 0;
 	font-family: inherit;
-	padding: var(--space-3) var(--space-4);
+	padding: var(--space-2) var(--space-4);
+	min-height: 42px;
 	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-medium);
-	color: var(--color-gray-500);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-700);
 	cursor: pointer;
-	border-bottom: 2px solid transparent;
-	margin-bottom: -1px;
-	transition: all var(--transition-fast);
+	transition:
+		color var(--transition-fast),
+		background-color var(--transition-fast),
+		border-color var(--transition-fast);
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
@@ -373,29 +381,42 @@
 }
 
 .tab:hover {
-	color: var(--color-gray-800);
+	color: var(--color-gray-900);
+	background: var(--color-gray-100);
+	border-bottom-color: var(--color-gray-300);
 }
 
-.tabActive {
-	color: var(--color-primary-dark, var(--tone-green-fg));
-	border-bottom: 2.5px solid var(--color-primary);
-	font-weight: var(--font-weight-semibold);
+.tab:focus-visible {
+	outline: var(--focus-ring-width) solid var(--focus-ring-color);
+	outline-offset: -2px;
+}
+
+.tabActive,
+.tabActive:hover {
+	color: var(--color-primary-dark);
+	background: var(--color-primary-pale);
+	border-bottom-color: var(--color-primary-dark);
 }
 
 .tabBadge {
-	font-size: var(--font-size-2xs);
-	background: var(--color-gray-100);
-	color: var(--color-gray-600, var(--color-gray-700));
-	padding: 2px 8px;
-	border-radius: var(--radius-full, 9999px);
+	min-width: 22px;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	background: var(--color-gray-200);
+	color: var(--color-gray-700);
+	font-size: var(--font-size-xs);
 	font-weight: var(--font-weight-bold);
-	transition: all 0.15s ease;
+	line-height: 1.5;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+	transition:
+		color 0.15s ease,
+		background-color 0.15s ease;
 }
 
 .tabActive .tabBadge {
-	background: var(--tone-green-bg);
-	color: var(--tone-green-fg);
-	border: 1px solid var(--tone-green-border);
+	background: var(--color-primary-dark);
+	color: var(--color-white);
 }
 
 /* ── Nút icon thao tác trong hàng ─────────────────────────────────────────── */

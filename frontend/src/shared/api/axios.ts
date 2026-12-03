@@ -42,7 +42,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 	checkPasswordChangeRequired(res.status, json);
 
 	if (!res.ok || !json?.success) {
-		throw apiErrorFrom(json);
+		throw apiErrorFrom(json, res.status);
 	}
 
 	return json.data as T;
@@ -186,7 +186,7 @@ const inflight = new Map<string, Promise<unknown>>();
 const lookupCache = new Map<string, { at: number; data: unknown }>();
 let cacheEpoch = 0;
 // Tài khoản đã điền cache. Cache chứa dữ liệu riêng từng người (my-tasks,
-// notifications…) mà khoá chỉ là đường dẫn ⇒ đổi tài khoản trong cùng tab
+// notifications…) mà khóa chỉ là đường dẫn ⇒ đổi tài khoản trong cùng tab
 // (đăng xuất rồi đăng nhập bằng điều hướng SPA, không tải lại trang) phải bỏ
 // sạch, kể cả request đang bay của tài khoản trước.
 let cacheOwner: string | null = null;

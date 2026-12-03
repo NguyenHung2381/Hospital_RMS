@@ -79,10 +79,6 @@
 	composes: btn secondary from '@/shared/components/Button/Button.module.css';
 }
 
-.btnAmber {
-	composes: btn secondary from '@/shared/components/Button/Button.module.css';
-}
-
 .btnGreen {
 	composes: btn primary from '@/shared/components/Button/Button.module.css';
 }
@@ -117,7 +113,7 @@
 	height: 18px;
 	border: 2px solid var(--color-gray-300);
 	border-radius: 4px;
-	background: #ffffff;
+	background: var(--color-white);
 	cursor: pointer;
 	position: relative;
 	display: inline-flex;
@@ -143,7 +139,7 @@
 	content: '';
 	width: 5px;
 	height: 9px;
-	border: solid #ffffff;
+	border: solid var(--color-white);
 	border-width: 0 2.5px 2.5px 0;
 	transform: rotate(45deg) scale(0);
 	position: absolute;
@@ -343,6 +339,14 @@
 	letter-spacing: inherit;
 	white-space: nowrap;
 	cursor: pointer;
+}
+/* Điện thoại: tên đợt dài xuống dòng trong thẻ (giữ một dòng thì đẩy bảng cuộn ngang, chữ bị cắt) */
+@media (max-width: 640px) {
+	.groupCell,
+	.groupToggle {
+		white-space: normal;
+		text-align: left;
+	}
 }
 
 .councilNameBtn {
@@ -777,7 +781,7 @@ select.formInput:focus {
 	width: 16px;
 	height: 16px;
 	border: 2px solid rgba(255, 255, 255, 0.35);
-	border-top-color: #ffffff;
+	border-top-color: var(--color-white);
 	border-radius: 50%;
 	animation: spin 0.65s linear infinite;
 	flex-shrink: 0;
@@ -801,7 +805,7 @@ select.formInput:focus {
 }
 
 .seatCard {
-	border: 2px dashed var(--color-gray-200); /* Empty seat default */
+	border: 1.5px dashed var(--color-gray-300); /* Ghế trống */
 	border-radius: var(--radius-lg);
 	padding: var(--space-4);
 	display: flex;
@@ -809,52 +813,31 @@ select.formInput:focus {
 	justify-content: space-between;
 	gap: var(--space-3);
 	background: var(--color-gray-50);
-	transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+	transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-/* Hover dynamic effect for empty seat card slot */
 .seatCard:not(.seatCardFilled):hover {
 	border-color: var(--color-primary-light);
 	background-color: var(--color-primary-pale);
-	transform: scale(1.02);
 }
 
-.seatCard:not(.seatCardFilled):hover .seatBtn {
-	background: var(--color-primary-dark);
-	color: #ffffff;
-	border-color: var(--color-primary-dark);
-}
-
+/* Ghế đã có người: viền mảnh đều 4 cạnh, không sọc trái / đổ bóng / nhấc lên.
+   Vai trò (Chủ tịch / Thư ký) phân biệt bằng màu chữ dòng vai trò. */
 .seatCardFilled {
 	background: var(--color-white);
-	border: 1.5px solid var(--color-gray-200);
-	border-left: 4.5px solid var(--color-primary);
-	box-shadow: var(--shadow-sm);
+	border: 1px solid var(--color-gray-200);
 }
 
 .seatCardFilled:hover {
-	border-top-color: var(--color-gray-300);
-	border-right-color: var(--color-gray-300);
-	border-bottom-color: var(--color-gray-300);
-	box-shadow: var(--shadow-md);
-	transform: translateY(-2px);
-}
-
-/* Specific left color identifiers for committee roles */
-.seatCard.chairman {
-	border-left-color: var(--color-warning);
-}
-.seatCard.secretary {
-	border-left-color: var(--tone-blue-solid);
+	border-color: var(--color-gray-300);
 }
 
 .seatRole {
 	font-size: var(--font-size-xs);
 	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-400);
+	color: var(--color-gray-500);
 }
 
-/* Make role headers colored on filled cards */
 .seatCardFilled.chairman .seatRole {
 	color: var(--tone-amber-fg);
 }
@@ -864,7 +847,7 @@ select.formInput:focus {
 
 .seatName {
 	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-extrabold);
+	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-800);
 	margin-top: 4px;
 }
@@ -879,8 +862,7 @@ select.formInput:focus {
 
 .seatEmpty {
 	font-size: var(--font-size-sm);
-	color: var(--color-gray-400);
-	font-style: italic;
+	color: var(--color-gray-500);
 	margin-top: 4px;
 }
 
@@ -891,25 +873,23 @@ select.formInput:focus {
 }
 
 .seatBtn {
-	width: 32px;
-	height: 32px;
+	width: 36px;
+	height: 36px;
 	border-radius: var(--radius-full);
-	border: 1px solid var(--color-gray-200);
+	border: 1px solid var(--outline, var(--color-gray-300));
 	background: var(--color-white);
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	cursor: pointer;
-	color: var(--color-gray-500);
-	transition: all 0.2s ease;
-	box-shadow: var(--shadow-sm);
+	color: var(--color-gray-600);
+	transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .seatBtn:hover {
 	background: var(--color-primary-pale);
 	color: var(--color-primary-dark);
 	border-color: var(--color-primary-light);
-	transform: scale(1.05);
 }
 
 .seatBtn svg {
@@ -938,7 +918,7 @@ select.formInput:focus {
 	border-radius: var(--radius-lg);
 	font-size: var(--font-size-sm);
 	transition: all 0.2s ease;
-	background: #ffffff;
+	background: var(--color-white);
 }
 
 .topicRow:hover {
@@ -1012,7 +992,7 @@ select.formInput:focus {
 	border-radius: var(--radius-md);
 	cursor: pointer;
 	font-size: var(--font-size-sm);
-	background: #ffffff;
+	background: var(--color-white);
 	border: 1px solid var(--color-gray-100);
 	transition: all 0.2s ease;
 }

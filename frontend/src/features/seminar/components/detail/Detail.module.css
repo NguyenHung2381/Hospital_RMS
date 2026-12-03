@@ -32,60 +32,32 @@
 	gap: var(--space-1);
 	overflow-x: auto;
 	scrollbar-width: none;
-	border-bottom: 1px solid var(--color-gray-200);
+	/* Đường kẻ bằng inset shadow: overflow-x cắt mất phần gạch chân tab đè lên border */
+	box-shadow: inset 0 -1px 0 var(--color-gray-300);
 	margin-bottom: var(--space-4);
 }
 .tabBar::-webkit-scrollbar {
 	display: none;
 }
+/* Kiểu tab chung (Table.module.css): chữ gray-700, tab chọn nền xanh nhạt + gạch chân 3px */
 .tabBtn {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	flex-shrink: 0;
-	padding: var(--space-3) var(--space-4);
-	margin-bottom: -1px;
-	background: none;
-	border: none;
-	border-bottom: 2px solid transparent;
-	color: var(--color-gray-500);
-	font-family: var(--font-body);
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-medium);
-	white-space: nowrap;
-	cursor: pointer;
-	transition: color var(--transition-fast), border-color var(--transition-fast);
+	composes: tab from '@/shared/components/Table/Table.module.css';
 }
 .tabBtn svg {
 	width: 16px;
 	height: 16px;
 }
-.tabBtn:hover {
-	color: var(--color-gray-800);
-}
-.tabBtn:focus-visible {
-	outline: 2px solid var(--color-primary);
-	outline-offset: -2px;
-	border-radius: var(--radius-md) var(--radius-md) 0 0;
-}
 .tabActive {
-	color: var(--color-primary-dark);
-	border-bottom-color: var(--color-primary);
+	composes: tabActive from '@/shared/components/Table/Table.module.css';
 }
 .tabCount {
-	min-width: 20px;
-	padding: 0 6px;
-	border-radius: 999px;
-	background: var(--color-gray-100);
-	color: var(--color-gray-600);
-	font-size: var(--font-size-2xs);
-	font-weight: var(--font-weight-semibold);
-	line-height: 18px;
-	text-align: center;
+	composes: tabBadge from '@/shared/components/Table/Table.module.css';
 }
-.tabActive .tabCount {
-	background: var(--color-primary-pale);
-	color: var(--color-primary-dark);
+/* Số việc đang chờ bạn (khách chờ duyệt) — magenta theo quy ước, kể cả khi tab đang chọn */
+.tabCountPending,
+.tabActive .tabCountPending {
+	background: var(--color-accent);
+	color: var(--color-white);
 }
 
 /* ── Khung nội dung tab ── */

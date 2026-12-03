@@ -149,5 +149,7 @@ export interface AttemptQuestion {
 export interface StartAttemptResult {
 	attempt: { id: string; started_at: string; status: AttemptStatus };
 	duration_minutes: number;
+	/** Số giây còn lại, server tính theo giờ DB (bản backend cũ có thể chưa trả). */
+	remaining_seconds?: number;
 	questions: AttemptQuestion[];
 }

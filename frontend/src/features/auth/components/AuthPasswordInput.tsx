@@ -21,7 +21,7 @@ export function AuthPasswordInput({
 				className={styles.passwordToggle}
 				onClick={() => setShow((v) => !v)}
 				aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-				tabIndex={-1}
+				aria-pressed={show}
 			>
 				{show ? <EyeOffSvg width={18} height={18} /> : <EyeSvg width={18} height={18} />}
 			</button>

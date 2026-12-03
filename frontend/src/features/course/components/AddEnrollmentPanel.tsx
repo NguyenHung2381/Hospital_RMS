@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { CheckSvg, SearchSvg, UserPlusSvg, XSvg } from '@/assets/icons';
+import { CheckSvg, SearchSvg, UserPlusSvg, XSvg, EyeSvg } from '@/assets/icons';
 import type { EnrollCandidate } from '../hooks/useCourseDetail';
 import {
 	ENROLLMENT_STATUS_CFG,
@@ -509,7 +509,7 @@ export function AddEnrollmentPanel({
 											{r.error
 												? r.error
 												: r.status === 'waitlisted'
-													? `Danh sách chờ${r.waitlistPosition ? ` (vị trí ${r.waitlistPosition})` : ''}`
+													? `Chờ xếp lớp — lớp đã đầy${r.waitlistPosition ? ` (vị trí ${r.waitlistPosition})` : ''}`
 													: r.status
 														? ENROLLMENT_STATUS_CFG[r.status].label
 														: ''}
@@ -517,8 +517,7 @@ export function AddEnrollmentPanel({
 									</div>
 									{r.enrollmentId && (
 										<button type='button' className={styles.recentView} onClick={() => onReveal(r.enrollmentId!)}>
-											Xem
-										</button>
+											<span className='icon-label'><EyeSvg aria-hidden='true' />Xem</span></button>
 									)}
 								</li>
 							))}

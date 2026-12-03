@@ -15,7 +15,7 @@ export const DEVICE_STATUS: Record<DeviceStatus, Label> = {
 	pending: { label: 'Chờ duyệt', tone: 'pink' },
 	disabled: { label: 'Đã tắt', tone: 'gray' },
 	// Nghi giả số serial — quản trị phải kiểm tra rồi mở lại (magenta = chờ bạn xử lý)
-	suspended: { label: 'Tạm khoá', tone: 'pink' },
+	suspended: { label: 'Tạm khóa', tone: 'pink' },
 };
 
 export const PUNCH_STATUS: Record<PunchMatchStatus, Label & { hint?: string }> = {

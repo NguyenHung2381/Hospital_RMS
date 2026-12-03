@@ -383,6 +383,21 @@ export function ApprovalDetailPanel({
 									</div>
 								</div>
 							</div>
+						) : selected.status === 'info_requested' ? (
+							<div className={styles.processedNotice}>
+								<MessageSvg />
+								<div>
+									<div style={{ fontWeight: 700, fontSize: 13 }}>
+										Đang chờ chủ nhiệm bổ sung hồ sơ
+									</div>
+									<div style={{ fontSize: 12, marginTop: 2 }}>
+										Yêu cầu bổ sung đã gửi
+										{selected.updated_by ? ` bởi ${selected.updated_by}` : ''}
+										{selected.updated_at ? ` · ${selected.updated_at}` : ''}. Hồ sơ quay lại tab Chờ duyệt khi chủ
+										nhiệm nộp lại.
+									</div>
+								</div>
+							</div>
 						) : (
 							<div className={styles.processedNotice}>
 								<WarnSvg />

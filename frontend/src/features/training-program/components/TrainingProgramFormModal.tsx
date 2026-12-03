@@ -27,6 +27,7 @@ import m from '@/shared/components/Modal/Modal.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
 import { useModules } from '@/shared/hooks/useModules';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const str = (v: number | null | undefined) => (v != null ? String(v) : '');
 
@@ -94,6 +95,8 @@ export function TrainingProgramFormModal({
 	const cfg = useFormConfig('training_program', 'admin');
 	const tuitionOn = useModules().tuition;
 	const [custom, setCustom] = useState<CustomValues>(program?.custom ?? {});
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form, custom);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	const [rotationErrors, setRotationErrors] = useState<Record<number, string>>({});
 	const catalogs = usePracticeCatalogs();
@@ -186,6 +189,7 @@ export function TrainingProgramFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<LayersSvg />}
 			title={mode === 'add' ? 'Thêm chương trình đào tạo' : 'Chỉnh sửa chương trình đào tạo'}

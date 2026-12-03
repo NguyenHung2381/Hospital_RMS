@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from 'react';
+import { formatDateOr } from '@/shared/utils/formatDate';
+import { useEffect, useId, useState, useRef } from 'react';
 import { SearchableSelect } from '@/shared/components';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertSvg, CheckSvg, TrashSvg } from '@/assets/icons';
+import { AlertSvg, CheckSvg, TrashSvg, CopySvg } from '@/assets/icons';
 import PublicLayout from '../../../layouts/PublicLayout';
 import {
 	getOpenTopicRounds,
@@ -35,6 +36,8 @@ const EMPTY_FORM = {
 const MAX_MEMBERS = 20;
 // people[0] = chủ nhiệm (người đăng ký), sau đó là thư ký / thành viên
 const INITIAL_PEOPLE: TopicPerson[] = [{ ...EMPTY_PERSON, role: 'leader' }];
+
+const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 export default function TopicRegisterPublic() {
 	const uid = useId();
@@ -70,8 +73,15 @@ export default function TopicRegisterPublic() {
 	};
 
 	// Form dài, thông báo nằm trên đầu ⇒ cuộn lên để người dùng thấy kết quả gửi
+	// (Lỗi của một ô thì focus thẳng ô đó — fail bên dưới — không cuộn lên đầu)
+	const focusedFieldRef = useRef(false);
 	useEffect(() => {
-		if (error || success) window.scrollTo({ top: 0, behavior: 'smooth' });
+		if (!error && !success) return;
+		if (focusedFieldRef.current) {
+			focusedFieldRef.current = false;
+			return;
+		}
+		window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 	}, [error, success]);
 
 	// Link kèm ?token= (tab "Nâng cao" của đợt) ⇒ khóa form vào đúng đợt đó;
@@ -146,6 +156,18 @@ export default function TopicRegisterPublic() {
 		[cfg.hint(k) ? `${fid(k)}-hint` : '', fieldErrors[k] ? `${fid(k)}-error` : ''].filter(Boolean).join(' ') ||
 		undefined;
 
+	/** Báo lỗi tại ô: tô đỏ + focus ô (trường tùy chỉnh id cf-<khóa>), giữ dòng tóm tắt ở đầu form. */
+	const fail = (key: string, msg: string) => {
+		setFieldErrors((errs) => ({ ...errs, [key]: msg }));
+		const el = document.getElementById(fid(key)) ?? document.getElementById(`cf-${key}`);
+		if (el) {
+			focusedFieldRef.current = true;
+			el.focus({ preventScroll: true });
+			el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+		}
+		setError(msg);
+	};
+
 	const setPerson = (idx: number) => (field: PersonField, value: string) => {
 		setPeople((list) => list.map((p, i) => (i === idx ? { ...p, [field]: value } : p)));
 		setPersonErrors((errs) => errs.map((e, i) => (i === idx ? { ...e, [field]: '' } : e)));
@@ -173,17 +195,17 @@ export default function TopicRegisterPublic() {
 		});
 		setPersonErrors(errs);
 		// Tô đỏ mọi trường người tham gia còn thiếu ngay, rồi báo lỗi theo thứ tự trên form
-		if (!form.title.trim()) return setError('Vui lòng nhập tiêu đề đề tài');
-		if (!form.round_id) return setError('Vui lòng chọn đợt đăng ký đề tài');
-		if (!form.category_id) return setError('Vui lòng chọn danh mục đề tài');
-		if (!form.department_id) return setError('Vui lòng chọn khoa/phòng');
+		if (!form.title.trim()) return fail('title', 'Vui lòng nhập tiêu đề đề tài');
+		if (!form.round_id) return fail('round_id', 'Vui lòng chọn đợt đăng ký đề tài');
+		if (!form.category_id) return fail('category_id', 'Vui lòng chọn danh mục đề tài');
+		if (!form.department_id) return fail('department_id', 'Vui lòng chọn khoa/phòng');
 		const { title, description, round_id, category_id, department_id } = form;
 		const cfgErrs = cfg.validate({ title, description, round_id, category_id, department_id }, custom, {
 			mode: 'create',
 		});
 		setFieldErrors(cfgErrs);
-		const firstCfgErr = Object.values(cfgErrs)[0];
-		if (firstCfgErr) return setError(firstCfgErr);
+		const firstCfgKey = Object.keys(cfgErrs).find((k) => cfgErrs[k]);
+		if (firstCfgKey) return fail(firstCfgKey, cfgErrs[firstCfgKey]);
 
 		const badIdx = errs.findIndex((e) => Object.keys(e).length);
 		if (badIdx >= 0) {
@@ -269,11 +291,14 @@ export default function TopicRegisterPublic() {
 									type='button'
 									className={styles.captchaRefresh}
 									onClick={() => {
-										void navigator.clipboard.writeText(registeredId);
-										setCopied(true);
+										// clipboard không có trên http / trình duyệt cũ hoặc bị từ chối — chỉ báo "Đã sao chép" khi chép được
+										navigator.clipboard
+											?.writeText(registeredId)
+											.then(() => setCopied(true))
+											.catch(() => {});
 									}}
 								>
-									{copied ? 'Đã sao chép' : 'Sao chép mã'}
+									<span className='icon-label'>{copied ? <CheckSvg aria-hidden='true' /> : <CopySvg aria-hidden='true' />}{copied ? 'Đã sao chép' : 'Sao chép mã'}</span>
 								</button>
 								<div style={{ marginTop: 4, fontSize: 'var(--font-size-sm)' }}>
 									Lưu lại mã này để <Link to={`/tra-cuu-ho-so/${registeredId}`}>tra cứu trạng thái hồ sơ</Link> sau này.
@@ -340,7 +365,7 @@ export default function TopicRegisterPublic() {
 									</div>
 									<div className={styles.courseMeta}>
 										{r.round_type_name ?? 'Chưa xác định loại đợt'}
-										{r.registration_end ? ` · Hạn đăng ký ${r.registration_end}` : ''}
+										{r.registration_end ? ` · Hạn đăng ký ${formatDateOr(r.registration_end)}` : ''}
 									</div>
 								</div>
 							))}

@@ -160,6 +160,19 @@ const regDraftLimiter = rateLimit({
 		message: 'Quá nhiều lượt tạo giấy tờ. Vui lòng thử lại sau ít phút.',
 	},
 });
+// Kiểm trước file vừa chọn trên form (OCR — tốn CPU): mỗi đơn ≤ 4 file, cho đổi file vài lần.
+// Số lượt chạy CÙNG LÚC toàn hệ thống còn bị chặn riêng (docCheckPrecheck.SLOTS).
+const regPrecheckLimiter = rateLimit({
+	name: 'courseRegPrecheck',
+	windowMs: 15 * 60 * 1000,
+	limit: 40,
+	standardHeaders: true,
+	legacyHeaders: false,
+	message: {
+		success: false,
+		message: 'Quá nhiều lượt kiểm tra file. Vui lòng thử lại sau ít phút.',
+	},
+});
 const registrationCode = param('code').isString().isLength({ min: 1, max: 32 });
 const registrationFileKind = param('kind')
 	.isIn(UPLOADABLE_KINDS)
@@ -258,6 +271,17 @@ router.post(
 	validate,
 	formConfigGuard('course_registration', { variant: 'public', mode: 'create' }),
 	regCtrl.amend,
+);
+// Kiểm trước 1 file vừa chọn (chưa gửi đơn): không lưu file, không cần mã đăng ký — chỉ trả kết
+// luận "đúng loại / có vẻ nhầm". File vẫn qua secureUpload (nội dung khớp đuôi + ClamAV).
+router.post(
+	'/course-registration/precheck/:kind',
+	training,
+	regPrecheckLimiter,
+	[registrationFileKind],
+	validate,
+	registrationFileUpload,
+	regCtrl.precheckFile,
 );
 // Yếu tố thứ hai (CCCD / download_token) đi trong header X-Registration-Proof và được kiểm
 // TRƯỚC multer (H059): chưa chứng minh quyền với đơn thì không ghi file xuống đĩa

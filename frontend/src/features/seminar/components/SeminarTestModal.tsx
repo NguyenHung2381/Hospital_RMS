@@ -6,6 +6,7 @@ import { ImportQuestionsModal, type ImportedQuestion } from '@/features/exam/com
 import { createSeminarTest, updateSeminarTest, uploadSeminarTestImage } from '../api/seminarApi';
 import type { Seminar, SeminarTest, SeminarTestInput, SeminarTestQuestion } from '../types/seminar.type';
 import styles from '../pages/Seminar.module.css';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const parse = (json: string | null): SeminarTestQuestion[] => {
 	try {
@@ -65,6 +66,8 @@ export function SeminarTestModal({
 	// Thang điểm tối đa (vd 10, 100) — trống = thang là tổng điểm các câu
 	const [scale, setScale] = useState(test?.test_score_scale?.toString() ?? '');
 	const [shuffleQuestions, setShuffleQuestions] = useState(!!test?.test_shuffle_questions);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(title, countsForCme, qrEnabled, qrCountsForCme, questions, open, testDate, startTime, endDate, endTime, duration, passScore, scale, shuffleQuestions);
 	const [shuffleOptions, setShuffleOptions] = useState(!!test?.test_shuffle_options);
 	// Ngày mở bài mặc định khi để trống — khớp testWindow() ở backend
 	const defaultDate = (seminar.end_date || seminar.start_date || '').slice(0, 10);
@@ -160,6 +163,7 @@ export function SeminarTestModal({
 		<>
 			<Modal
 				open
+				dirty={dirty}
 				// Esc khi đang mở modal nhập file chỉ đóng modal đó
 				onClose={importing ? () => {} : onClose}
 				title={test ? `Sửa đề — ${test.title}` : 'Thêm đề kiểm tra'}

@@ -28,7 +28,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * Tab "Thông tin cá nhân": toàn bộ trường của hồ sơ, nhóm Định danh / Liên hệ / Văn bằng / Hành nghề / Đơn vị cử.
+ * Tab "Thông tin cá nhân": toàn bộ trường của hồ sơ, nhóm Định danh / Liên hệ / Văn bằng / Đối tượng và chức vụ / Đơn vị cử.
  * Nút "Chỉnh sửa thông tin" nằm trên header trang.
  */
 export function TraineeInfoTab({
@@ -53,7 +53,7 @@ export function TraineeInfoTab({
 				<InfoItem label='Số CCCD/CMND' value={trainee.national_id} />
 				<InfoItem label='Ngày cấp' value={date(trainee.national_id_issued_date)} />
 				<InfoItem label='Nơi cấp' value={trainee.national_id_issued_place} />
-				<InfoItem label='Trạng thái' value={trainee.is_active ? 'Hoạt động' : 'Ngừng hoạt động'} />
+				<InfoItem label='Trạng thái hồ sơ' value={trainee.is_active ? 'Hoạt động' : 'Ngừng hoạt động'} />
 			</Section>
 			<Section title='Liên hệ'>
 				<InfoItem label='Điện thoại' value={trainee.phone} />
@@ -68,7 +68,8 @@ export function TraineeInfoTab({
 				<InfoItem label='Ngày tốt nghiệp' value={date(trainee.graduated_date)} />
 				<InfoItem label='Ngày cấp bằng' value={date(trainee.degree_issued_date)} />
 			</Section>
-			<Section title='Hành nghề'>
+			{/* Chỉ có đối tượng + chức vụ — mã / tiến độ thực hành GPHN xem ở tab Khóa học (lối tắt "Xem hồ sơ thực hành") */}
+			<Section title='Đối tượng và chức vụ'>
 				<InfoItem label='Đối tượng học viên' value={trainee.trainee_type_name} />
 				<InfoItem label='Chức vụ' value={trainee.position} />
 			</Section>

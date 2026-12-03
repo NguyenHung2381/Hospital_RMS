@@ -10,6 +10,7 @@ import { MemberData } from './TraineeMergeModal';
 import { TraineeMergeHistory } from './TraineeMergeHistory';
 import styles from './TraineeMerge.module.css';
 import { errorMessage } from '@/shared/utils/errorMessage';
+import { traineeDetailState } from '../utils/detailNav';
 
 const DUPLICATE_REASON_LABEL: Record<TraineeDuplicateReason, string> = {
 	NAME_DOB: 'Cùng tên + ngày sinh',
@@ -165,6 +166,7 @@ export function TraineeDuplicatesModal({
 									<div className={styles.groupMemberMain}>
 										<Link
 											to={`/admin/trainees/${m.id}?tab=info`}
+											state={traineeDetailState('Về danh bạ học viên')}
 											className={styles.groupMemberName}
 										>
 											{m.full_name}

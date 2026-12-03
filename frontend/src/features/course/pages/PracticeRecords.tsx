@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarSvg, CheckSvg, EyeSvg, PlusSvg, UploadSvg, XSvg } from '@/assets/icons';
+import { CalendarSvg, CheckSvg, EyeSvg, FilterSvg, PlusSvg, UploadSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { Badge, Button, confirmDialog, Pagination, RowAction, RowActions, SearchInput, SkeletonTable, TableEmpty } from '@/shared/components';
@@ -10,9 +10,9 @@ import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
+import { formatDateVN, toIsoDate, todayVN } from '@/shared/utils/formatDate';
 import { foldText } from '@/shared/utils/helper';
-import { autoArrangeCourse, decideEnrollment, getCourses, getPracticeRecords } from '../api/courseApi';
+import { autoArrangeRotations, decideEnrollment, getCourses, getPracticeRecords } from '../api/courseApi';
 import { AddPracticeRecordModal } from '../components/AddPracticeRecordModal';
 import { PracticeBookImportModal } from '../components/PracticeBookImportModal';
 import {
@@ -201,6 +201,10 @@ export default function PracticeRecords() {
 		pg.setPage(1);
 	};
 	const filterActive = !!search.trim() || Object.values(filters).some(Boolean) || !!phase;
+	const [refineOpen, setRefineOpen] = useState(false);
+	const refineCount = (['department', 'mentor', 'unit', 'course'] as const).filter((k) => filters[k]).length;
+	const hasRefineOpts = opts.department.length + opts.mentor.length + opts.unit.length + opts.course.length > 0;
+	const showRefine = hasRefineOpts && (refineOpen || refineCount > 0);
 
 	const open = (r: PracticeRecordRow, tab?: string) =>
 		navigate(`/admin/practice-records/${r.id}${tab ? `?tab=${tab}` : ''}`);
@@ -224,25 +228,43 @@ export default function PracticeRecords() {
 		}
 	};
 
-	// Xếp lịch mọi hồ sơ đã duyệt chưa có vòng (đang hiện sau bộ lọc) — gọi theo từng đợt
-	const unscheduled = scoped.filter((r) => r.stage === 'unscheduled' && r.program_id);
+	// Xếp lịch đúng các hồ sơ đã duyệt chưa có vòng ĐANG HIỆN sau bộ lọc (trước đây gọi xếp
+	// theo cả đợt nên lọc theo khoa / NHD / tìm kiếm vẫn xếp luôn hồ sơ bị ẩn). Cùng điều kiện
+	// với xếp theo đợt ở backend: còn đang học, chưa quá ngày kết thúc.
+	const today = todayVN();
+	const unscheduled = scoped
+		.filter(
+			(r) =>
+				r.stage === 'unscheduled' &&
+				r.program_id &&
+				(r.progress_status ?? 'in_progress') === 'in_progress' &&
+				(!r.end_date || r.end_date.slice(0, 10) >= today),
+		)
+		.sort((a, b) => (a.start_date ?? '').localeCompare(b.start_date ?? ''));
 	const arrangeAll = async () => {
-		const courseIds = [...new Set(unscheduled.map((r) => r.course_id))];
+		const targets = unscheduled;
+		const ok = await confirmDialog({
+			title: `Xếp lịch ${targets.length} hồ sơ?`,
+			message: `Tự xếp khoa · lịch · người hướng dẫn cho ${targets.length} hồ sơ đã duyệt chưa có vòng đang hiện theo bộ lọc. Hồ sơ bị ẩn bởi bộ lọc không bị đụng tới.`,
+			confirmLabel: 'Xếp lịch',
+		});
+		if (!ok) return;
 		setBusy(true);
 		let arranged = 0;
 		const failed: string[] = [];
 		try {
-			for (const id of courseIds) {
-				const out = await autoArrangeCourse(id);
-				arranged += out.arranged;
-				failed.push(...out.failed);
+			for (const r of targets) {
+				try {
+					await autoArrangeRotations(r.id, r.start_date ? r.start_date.slice(0, 10) : null);
+					arranged++;
+				} catch (e) {
+					failed.push(`${r.practice_code || r.trainee_name}: ${(e as Error).message || 'lỗi'}`);
+				}
 			}
 			showToast(
-				failed.length ? 'info' : 'success',
+				failed.length ? (arranged ? 'info' : 'error') : 'success',
 				`Đã xếp lịch ${arranged} hồ sơ${failed.length ? ` · ${failed.length} hồ sơ không xếp được: ${failed[0]}` : ''}`,
 			);
-		} catch (e) {
-			showToast('error', (e as Error).message || 'Xếp lịch thất bại');
 		} finally {
 			setBusy(false);
 			refresh();
@@ -257,7 +279,7 @@ export default function PracticeRecords() {
 			{canImportBook && (
 				<ToolButton
 					label='Nhập sổ Excel'
-					hint={importCourseId ? 'Nhập sổ thực hành (Excel mẫu 3) vào đợt đang chọn' : 'Chọn đợt ở bộ lọc trước khi nhập sổ'}
+					hint={importCourseId ? 'Nhập sổ thực hành từ Excel vào đợt đang chọn' : 'Chọn đợt ở bộ lọc trước khi nhập sổ'}
 					icon={<UploadSvg />}
 					disabled={!importCourseId}
 					onClick={() => setImporting(true)}
@@ -391,7 +413,7 @@ export default function PracticeRecords() {
 						onClick={() => changeStage(t.key)}
 					>
 						{stageLabel(t.key)}
-						<span>({counts[t.key] ?? 0})</span>
+						<span className={crud.tabCount}>{counts[t.key] ?? 0}</span>
 					</button>
 				))}
 			</div>
@@ -407,8 +429,8 @@ export default function PracticeRecords() {
 							size='sm'
 							icon={<CalendarSvg />}
 							loading={busy}
-							onClick={arrangeAll}
-							title='Tự xếp khoa · lịch · người hướng dẫn cho mọi hồ sơ đã duyệt chưa có vòng (theo bộ lọc đang chọn)'
+							onClick={() => void arrangeAll()}
+							title='Tự xếp khoa · lịch · người hướng dẫn cho các hồ sơ đã duyệt chưa có vòng đang hiện theo bộ lọc'
 						>
 							Xếp lịch {unscheduled.length} hồ sơ đã duyệt
 						</Button>
@@ -446,10 +468,19 @@ export default function PracticeRecords() {
 							))}
 						</select>
 						{filterSelect('program', 'Chương trình', opts.program)}
-						{filterSelect('department', 'Khoa hiện tại', opts.department)}
-						{filterSelect('mentor', 'Người hướng dẫn', opts.mentor)}
-						{filterSelect('unit', 'Đơn vị cử đi', opts.unit)}
-						{filterSelect('course', 'Sổ', opts.course)}
+						{/* Ô lọc ít dùng gom sau "Bộ lọc khác" (như trang Học viên); đang lọc thì luôn hiện */}
+						{hasRefineOpts && (
+							<Button
+								variant='secondary'
+								size='sm'
+								icon={<FilterSvg />}
+								aria-expanded={showRefine}
+								aria-controls='practice-refine-filters'
+								onClick={() => setRefineOpen((v) => !v)}
+							>
+								Bộ lọc khác{refineCount > 0 ? ` (${refineCount})` : ''}
+							</Button>
+						)}
 						{filterActive && (
 							<button
 								type='button'
@@ -460,10 +491,20 @@ export default function PracticeRecords() {
 									changePhase('');
 								}}
 							>
-								Xóa bộ lọc
-							</button>
+								<span className='icon-label'><XSvg aria-hidden='true' />Xóa bộ lọc</span></button>
 						)}
 					</div>
+					{showRefine && (
+						<div
+							id='practice-refine-filters'
+							className={styles.enrFilterRow}
+						>
+							{filterSelect('department', 'Khoa hiện tại', opts.department)}
+							{filterSelect('mentor', 'Người hướng dẫn', opts.mentor)}
+							{filterSelect('unit', 'Đơn vị cử đi', opts.unit)}
+							{filterSelect('course', 'Sổ', opts.course)}
+						</div>
+					)}
 				</div>
 
 				{error ? (

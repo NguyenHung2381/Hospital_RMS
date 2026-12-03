@@ -26,7 +26,7 @@ import type { CustomFieldDef, FieldOverride, FormDefinition, FormOverride } from
 import { useModules, type ModuleKey } from '../../../shared/hooks/useModules';
 import { cx } from '../../../shared/utils/cx';
 import { notify } from '../../../shared/utils/feedback';
-import { formatDateTimeVN } from '../../../shared/utils/formatDate';
+import { formatStamp } from '../../../shared/utils/formatDate';
 import { removeDiacritics } from '../../../shared/utils/helper';
 import set from '../../settings/pages/SystemSettings.module.css';
 import { formConfigApi } from '../api/formConfigApi';
@@ -420,7 +420,7 @@ export default function FormConfigs() {
 									<p className={set.sectionSub}>
 										{form.description}
 										{form.updated_at &&
-											` · Sửa lần cuối ${formatDateTimeVN(form.updated_at)}${form.updated_by ? ` (${form.updated_by})` : ''}`}
+											` · Sửa lần cuối ${formatStamp(form.updated_at)}${form.updated_by ? ` (${form.updated_by})` : ''}`}
 									</p>
 									<div className={s.usedIn}>
 										<span>Dùng ở:</span>

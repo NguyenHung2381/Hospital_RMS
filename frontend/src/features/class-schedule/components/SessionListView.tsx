@@ -4,6 +4,7 @@ import a11y from './ClassSchedule.module.css';
 import { formatDateVN, parseDate } from '../../../shared/utils/formatDate';
 import type { CalendarCourse, CalendarSession } from '../types/classSchedule.type';
 import { courseColor, sessionTime, sessionTitle } from '../utils/classCalendar';
+import { CalendarSvg } from '@/assets/icons';
 
 const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
@@ -59,7 +60,7 @@ export function SessionListView({ sessions, courses, year, onOpenCourse }: Sessi
 								</div>
 							</div>
 							<button type='button' className={styles.addBtn} onClick={() => onOpenCourse(g.id)}>
-								📋 Lịch học & điểm danh
+								<span className='icon-label'><CalendarSvg aria-hidden='true' />Lịch học & điểm danh</span>
 							</button>
 						</div>
 

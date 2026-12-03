@@ -1,4 +1,5 @@
 import { showToast } from '@/shared/utils/feedback';
+import { useServerList } from '@/shared/hooks/useServerList';
 import { useCallback, useEffect, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import {
@@ -25,7 +26,6 @@ export interface UserListState {
 	search: string;
 	roleFilters: string[];
 	deptFilters: string[];
-	isDeptDropdownOpen: boolean;
 	pageSize: number;
 	currentPage: number;
 	showCreate: boolean;
@@ -46,7 +46,6 @@ export interface UserListState {
 	setSearch: (v: string) => void;
 	setRoleFilters: React.Dispatch<React.SetStateAction<string[]>>;
 	setDeptFilters: React.Dispatch<React.SetStateAction<string[]>>;
-	setIsDeptDropdownOpen: (v: boolean) => void;
 	setPageSize: (v: number) => void;
 	setCurrentPage: (v: number) => void;
 	setShowCreate: (v: boolean) => void;
@@ -66,23 +65,12 @@ export interface UserListState {
 }
 
 import type React from 'react';
-import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
 
 export function useUserList(): UserListState {
-	const [users, setUsers] = useState<User[]>([]);
 	const [departments, setDepartments] = useState<SimpleItem[]>([]);
 	const [roles, setRoles] = useState<SimpleItem[]>([]);
-	const [isLoadingData, setIsLoadingData] = useState(true);
-	const [loadError, setLoadError] = useState<string | null>(null);
-	const [search, setSearchRaw] = useState('');
-	// Debounce chuỗi tìm kiếm gửi lên server — tránh gọi API mỗi phím gõ
-	const [debouncedSearch, setDebouncedSearch] = useState('');
 	const [roleFilters, setRoleFilters] = useState<string[]>([]);
 	const [deptFilters, setDeptFilters] = useState<string[]>([]);
-	const [isDeptDropdownOpen, setIsDeptDropdownOpen] = useState(false);
-	const [pageSize, setPageSizeRaw] = useState<number>(DEFAULT_PAGE_SIZE);
-	const [currentPage, setCurrentPageRaw] = useState(1);
-	const [refreshKey, setRefreshKey] = useState(0);
 	const [showCreate, setShowCreate] = useState(false);
 	const [editUser, setEditUser] = useState<User | null>(null);
 	const [deleteUser, setDeleteUser] = useState<User | null>(null);
@@ -93,30 +81,32 @@ export function useUserList(): UserListState {
 		inactive: 0,
 		pwdWarn: 0,
 	});
-	const [totalCount, setTotalCount] = useState(0);
 	const [roleCounts, setRoleCounts] = useState<Record<string, number>>({});
 	const [deptCounts, setDeptCounts] = useState<Record<string, number>>({});
 
-	const setSearch = useCallback((v: string) => {
-		setSearchRaw(v);
-	}, []);
-	const setPageSize = useCallback((v: number) => {
-		setPageSizeRaw(v);
-		setCurrentPageRaw(1);
-	}, []);
-	const setCurrentPage = setCurrentPageRaw;
-
-	const refreshData = useCallback(() => setRefreshKey((k) => k + 1), []);
+	// Bảng danh sách — meta=0: server bỏ qua thống kê + facet (tải riêng ở effect bên dưới) nên
+	// chuyển trang chỉ chạy đúng 1 câu SELECT. Lỗi hiện ngay trong bảng (loadError), không toast.
+	const list = useServerList<User>({
+		load: (q) =>
+			getUsers({
+				...q,
+				department_id: deptFilters.join(',') || undefined,
+				role_id: roleFilters.join(',') || undefined,
+				meta: 0,
+			}),
+		loadError: 'Có lỗi xảy ra',
+		filters: [roleFilters, deptFilters],
+		silentError: true,
+	});
+	const { rows: users, setRows: setUsers, debouncedSearch } = list;
+	// Tải lại cả bảng lẫn thống kê (realtime / sau khi ghi)
+	const [statsKey, setStatsKey] = useState(0);
+	const reloadList = list.refreshData;
+	const refreshData = useCallback(() => {
+		reloadList();
+		setStatsKey((k) => k + 1);
+	}, [reloadList]);
 	useRealtimeUpdate('user', refreshData);
-
-	// Debounce tìm kiếm 300ms rồi mới gọi API, đồng thời quay về trang 1
-	useEffect(() => {
-		const t = setTimeout(() => {
-			setDebouncedSearch(search);
-			setCurrentPageRaw(1);
-		}, 300);
-		return () => clearTimeout(t);
-	}, [search]);
 
 	// Danh mục khoa/phòng + vai trò — tải một lần
 	useEffect(() => {
@@ -137,39 +127,6 @@ export function useUserList(): UserListState {
 			}
 		})();
 	}, []);
-
-	// Bảng danh sách — phụ thuộc trang/kích thước trang/lọc. meta=0: server bỏ
-	// qua thống kê + facet (đã tách sang effect riêng bên dưới) nên chuyển trang
-	// chỉ chạy đúng 1 câu SELECT.
-	useEffect(() => {
-		const controller = new AbortController();
-		void (async () => {
-			setIsLoadingData(true);
-			setLoadError(null);
-			try {
-				const res = await getUsers({
-					page: currentPage,
-					limit: pageSize,
-					search: debouncedSearch || undefined,
-					department_id: deptFilters.join(',') || undefined,
-					role_id: roleFilters.join(',') || undefined,
-					meta: 0,
-				});
-				if (controller.signal.aborted) return;
-				setUsers(res.data);
-				setTotalCount(res.pagination.total);
-				// Trang hiện tại vượt quá số trang thực tế (vd. đổi bộ lọc) — quay về trang 1
-				const lastPage = Math.max(1, Math.ceil(res.pagination.total / pageSize));
-				if (currentPage > lastPage) setCurrentPageRaw(1);
-			} catch (err) {
-				if (controller.signal.aborted) return;
-				setLoadError(err instanceof Error ? err.message : 'Có lỗi xảy ra');
-			} finally {
-				if (!controller.signal.aborted) setIsLoadingData(false);
-			}
-		})();
-		return () => controller.abort();
-	}, [currentPage, pageSize, debouncedSearch, roleFilters, deptFilters, refreshKey]);
 
 	// Thống kê tổng + facet counts — KHÔNG phụ thuộc trang. Chỉ tải lại khi đổi
 	// tìm kiếm/bộ lọc hoặc có realtime update; chuyển trang không kích hoạt lại.
@@ -201,9 +158,7 @@ export function useUserList(): UserListState {
 			}
 		})();
 		return () => controller.abort();
-	}, [debouncedSearch, roleFilters, deptFilters, refreshKey]);
-
-	const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+	}, [debouncedSearch, roleFilters, deptFilters, statsKey]);
 
 	const getRoleName = useCallback(
 		(id: string) => roles.find((r) => r.id === id)?.name ?? '—',
@@ -299,7 +254,7 @@ export function useUserList(): UserListState {
 				showToast('error', 'Không thể cập nhật trạng thái');
 			}
 		},
-		[users, refreshData],
+		[users, setUsers, refreshData],
 	);
 
 	const handleBulkDelete = useCallback(
@@ -329,29 +284,27 @@ export function useUserList(): UserListState {
 		refreshData,
 		departments,
 		roles,
-		isLoadingData,
-		loadError,
-		search,
+		isLoadingData: list.isLoadingData,
+		loadError: list.error,
+		search: list.search,
 		roleFilters,
 		deptFilters,
-		isDeptDropdownOpen,
-		pageSize,
-		currentPage,
+		pageSize: list.pageSize,
+		currentPage: list.page,
 		showCreate,
 		editUser,
 		deleteUser,
 		resetUser,
 		globalStats,
-		totalCount,
+		totalCount: list.total,
 		roleCounts,
 		deptCounts,
-		totalPages,
-		setSearch,
+		totalPages: list.totalPages,
+		setSearch: list.handleSearch,
 		setRoleFilters,
 		setDeptFilters,
-		setIsDeptDropdownOpen,
-		setPageSize,
-		setCurrentPage,
+		setPageSize: list.handlePageSize,
+		setCurrentPage: list.setPage,
 		setShowCreate,
 		setEditUser,
 		setDeleteUser,

@@ -1,20 +1,8 @@
 import { useId, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Tooltip } from 'antd';
-import {
-	CalendarSvg,
-	CheckSvg,
-	DeptSvg,
-	EditSvg,
-	PlusSvg,
-	TrashSvg,
-	UploadSvg,
-	UserCheckSvg,
-	UserSvg,
-	UsersSvg,
-	XSvg,
-} from '@/assets/icons';
-import { Badge, Button, DatePicker, EmptyState, TableTools, TimePicker } from '@/shared/components';
+import { CalendarSvg, CheckSvg, DeptSvg, EditSvg, PlusSvg, TrashSvg, UploadSvg, UserCheckSvg, UserSvg, UsersSvg, XSvg } from '@/assets/icons';
+import { Badge, Button, confirmDialog, DatePicker, EmptyState, TableTools, TimePicker } from '@/shared/components';
 import type { BadgeTone } from '@/shared/components/Badge/badgeTone';
 import { FormField } from '@/shared/components/Input/FormField';
 import { Modal, ModalActions } from '@/shared/components/Modal';
@@ -22,6 +10,7 @@ import m from '@/shared/components/Modal/Modal.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { VenueSelect } from '../../venue/components/VenueSelect';
 import type { LecturerItem, useCourseDetail } from '../hooks/useCourseDetail';
@@ -209,6 +198,17 @@ const monthOf = (iso: string) => {
 	return `Tháng ${Number(mo)}/${y}`;
 };
 
+/** Xóa buổi học kéo theo điểm danh của buổi đó — hỏi lại trước, không hoàn tác được. */
+async function askRemoveSession(s: ClassSession, remove: (id: string) => unknown) {
+	const ok = await confirmDialog({
+		title: 'Xóa buổi học?',
+		message: `Xóa buổi ${s.subject_name ? `"${s.subject_name}" ` : ''}ngày ${formatDateVN(s.session_date)}? Điểm danh của buổi này cũng bị xóa và không khôi phục được.`,
+		confirmLabel: 'Xóa buổi học',
+		tone: 'danger',
+	});
+	if (ok) await remove(s.id);
+}
+
 /** yyyy-mm-dd theo giờ máy (so với session_date). */
 const localIso = (dt: Date) =>
 	`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -330,7 +330,7 @@ function SessionDay({
 									className={`${styles.actionBtn} ${styles.danger}`}
 									aria-label='Xóa buổi học'
 									disabled={d.busy}
-									onClick={() => d.removeSession(s.id)}
+									onClick={() => void askRemoveSession(s, d.removeSession)}
 								>
 									<TrashSvg />
 								</button>
@@ -398,6 +398,7 @@ function SessionFormModal({
 	const assistantName = (id: string) =>
 		sessionLecturers.find((l) => l.id === id)?.name ?? editing?.assistants?.find((a) => a.id === id)?.name ?? id;
 	const [errors, setErrors] = useState<Record<string, string>>({});
+	const dirty = useFormDirty(one, many, custom, assistants);
 	// Phần chung 2 chế độ (giờ, phòng, bài, LT/TH, GV) đọc/ghi qua 1 bộ hàm
 	const f = bulk ? many : one;
 	const set = (patch: Partial<SessionForm & BulkForm>) => {
@@ -481,6 +482,7 @@ function SessionFormModal({
 		<Modal
 			open
 			onClose={() => onClose()}
+			dirty={dirty}
 			title={bulk ? 'Tạo lịch lặp theo tuần' : editing ? 'Sửa buổi học' : 'Thêm buổi học'}
 			subtitle={bulk ? 'Tạo các buổi vào những thứ đã chọn trong khoảng ngày — bỏ qua buổi trùng lịch' : undefined}
 			icon={<CalendarSvg />}
@@ -969,7 +971,7 @@ export function SessionsTab({
 													<Button
 														size='sm'
 														variant='secondary'
-														onClick={() => setForm({ mode: 'one', session: s })}
+														onClick={() => setForm({ mode: 'one', session: s })} icon={<EditSvg />}
 													>
 														Sửa
 													</Button>
@@ -986,7 +988,7 @@ export function SessionsTab({
 														title='Xóa buổi học'
 														aria-label={`Xóa buổi học ${s.subject_name ?? ''} ngày ${formatDateVN(s.session_date)}`}
 														disabled={d.busy}
-														onClick={() => d.removeSession(s.id)}
+														onClick={() => void askRemoveSession(s, d.removeSession)}
 													>
 														<TrashSvg />
 													</button>

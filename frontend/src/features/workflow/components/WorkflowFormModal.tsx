@@ -1,16 +1,15 @@
 import { FormField } from '@/shared/components/Input/FormField';
 import { Modal, ModalActions } from '@/shared/components';
 import { useState } from 'react';
-import { PlusSvg, TrashSvg } from '@/assets/icons';
+import { PlusSvg, TrashSvg, ChevDSvg } from '@/assets/icons';
 import type { SimpleRole } from '../api/workflowApi';
 import type { StepFormData, WorkflowDefinition, WorkflowFormData } from '../types/workflow.type';
 import { EMPTY_FORM } from '../hooks/useWorkflow';
 import styles from '../pages/Workflow.module.css';
+import { nextTempId } from '@/shared/utils/helper';
 
 const RESOURCE_OPTIONS = [{ value: 'topics', label: 'Đề tài NCKH (Phê duyệt)' }];
 
-let tempSeq = 0;
-const nextTempId = () => `new-${Date.now()}-${tempSeq++}`;
 
 function toForm(item?: WorkflowDefinition): WorkflowFormData {
 	if (!item) return EMPTY_FORM;
@@ -45,7 +44,8 @@ export function WorkflowFormModal({
 	const [form, setForm] = useState<WorkflowFormData>(toForm(item));
 	// Ảnh chụp ban đầu để biết còn thay đổi chưa lưu khi đóng (Esc, bấm nền, nút X).
 	const [initialForm] = useState(form);
-	const [errors, setErrors] = useState<Partial<Record<'name', string>>>({});
+	const [errors, setErrors] = useState<Partial<Record<'name' | 'steps', string>>>({});
+	const [stepErrors, setStepErrors] = useState<Set<string>>(new Set());
 
 	const setField = <K extends keyof WorkflowFormData>(k: K, val: WorkflowFormData[K]) => {
 		setForm((f) => ({ ...f, [k]: val }));
@@ -73,9 +73,14 @@ export function WorkflowFormModal({
 		});
 
 	const validate = () => {
-		const err: Partial<Record<'name', string>> = {};
+		const err: Partial<Record<'name' | 'steps', string>> = {};
 		if (!form.name.trim()) err.name = 'Vui lòng nhập tên quy trình';
+		// Quy trình đang bật phải có ít nhất 1 bước; mọi bước phải có tên
+		const blank = new Set(form.steps.filter((s) => !s.name.trim()).map((s) => s.tempId));
+		if (form.is_active && form.steps.length === 0) err.steps = 'Quy trình đang bật cần ít nhất 1 bước duyệt';
+		else if (blank.size) err.steps = 'Nhập tên cho mọi bước duyệt';
 		setErrors(err);
+		setStepErrors(blank);
 		return Object.keys(err).length === 0;
 	};
 
@@ -158,6 +163,14 @@ export function WorkflowFormModal({
 					<div className={styles.formLabel}>Các bước duyệt (theo thứ tự)</div>
 				</div>
 				{form.steps.length === 0 && <div className={styles.emptyItems}>Chưa có bước nào</div>}
+				{errors.steps && (
+					<div
+						className={styles.fieldError}
+						role='alert'
+					>
+						{errors.steps}
+					</div>
+				)}
 				{form.steps.map((s, i) => (
 					<div
 						key={s.tempId}
@@ -165,8 +178,9 @@ export function WorkflowFormModal({
 					>
 						<div className={styles.questionHeadRow}>
 							<input
-								className={styles.formInput}
+								className={`${styles.formInput} ${stepErrors.has(s.tempId) && !s.name.trim() ? styles.inputError : ''}`}
 								aria-label={`Tên bước ${i + 1}`}
+								aria-invalid={stepErrors.has(s.tempId) && !s.name.trim() ? true : undefined}
 								placeholder={`Bước ${i + 1}: tên bước`}
 								value={s.name}
 								onChange={(e) => updateStep(s.tempId, { name: e.target.value })}
@@ -196,7 +210,7 @@ export function WorkflowFormModal({
 									title='Lên'
 									aria-label={`Chuyển bước ${i + 1} lên trên`}
 								>
-									↑
+									<ChevDSvg className='icon-glyph' aria-hidden='true' style={{ transform: 'rotate(180deg)' }} />
 								</button>
 								<button
 									type='button'
@@ -206,7 +220,7 @@ export function WorkflowFormModal({
 									title='Xuống'
 									aria-label={`Chuyển bước ${i + 1} xuống dưới`}
 								>
-									↓
+									<ChevDSvg className='icon-glyph' aria-hidden='true' />
 								</button>
 								<button
 									type='button'

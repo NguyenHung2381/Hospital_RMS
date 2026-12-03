@@ -210,6 +210,8 @@ const listEnrollments = async (traineeId) => {
            e.program_id, ep.code AS program_code, ep.name AS program_name,
            e.practice_code, e.progress_status, e.start_date AS practice_start_date, e.end_date AS practice_end_date,
            c.name AS course_name, c.start_date, c.end_date, tt.name AS training_type_name,
+           -- Khóa thực hành GPHN ⇒ lượt ghi danh có trang "Hồ sơ thực hành cấp GPHN" riêng
+           (COALESCE(c.training_type_id, '') = 'TRNTP-GPHN' OR c.is_rolling = 'true') AS is_practice,
            (SELECT STRING_AGG(tp.name, ', ') FROM course_programs cp
             JOIN training_programs tp ON tp.id = cp.program_id
             WHERE cp.course_id = c.id AND cp.class_no = 1) AS program_names

@@ -384,6 +384,13 @@ button.userNode {
 	outline: 2px solid var(--color-primary);
 	outline-offset: 1px;
 }
+/* Chromium 88–89 không có :has() — dự phòng bằng :focus-within */
+@supports not selector(:has(*)) {
+	.userNode:focus-within {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 1px;
+	}
+}
 .userNode:hover {
 	background: var(--color-gray-50);
 }

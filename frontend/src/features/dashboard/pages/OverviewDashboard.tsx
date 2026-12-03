@@ -13,6 +13,7 @@ import {
 } from '../components/DashKit';
 import { fmt, last12Months, monthLabel, panelState } from '../components/dashKitHelpers';
 import styles from './OverviewDashboard.module.css';
+import { usePermission } from '@/shared/hooks/usePermission';
 import type { OverviewStats } from '../types/overviewDashboard.type';
 
 type DeptRow = OverviewStats['top_departments'][number];
@@ -68,6 +69,10 @@ export default function OverviewDashboard() {
 
 	const depts = stats?.top_departments ?? [];
 
+	const { has } = usePermission();
+	const canApproveTopics = has('topics:approve');
+	const canApproveEnroll = has('courses:approve');
+
 	return (
 		<AdminLayout
 			pageTitle='Tổng quan hệ thống'
@@ -78,16 +83,21 @@ export default function OverviewDashboard() {
 				compactWhenEmpty
 				loading={loading}
 				error={error}
+				onRetry={() => {
+					setLoading(true);
+					setRefreshKey((k) => k + 1);
+				}}
 				items={[
+					// Magenta ("đang chờ bạn") chỉ khi người xem duyệt được; không thì là thông tin
 					{
-						kind: 'pending',
+						kind: canApproveTopics ? 'pending' : 'info',
 						count: kpi?.topics_pending ?? 0,
 						label: 'đề tài chờ thẩm định',
 						action: 'Xem đề tài',
 						to: '/admin/approvals',
 					},
 					{
-						kind: 'pending',
+						kind: canApproveEnroll ? 'pending' : 'info',
 						count: kpi?.enrollments_pending ?? 0,
 						label: 'đăng ký khóa học chờ duyệt',
 						action: 'Xem đăng ký',

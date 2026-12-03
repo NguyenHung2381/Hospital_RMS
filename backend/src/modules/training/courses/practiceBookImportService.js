@@ -26,6 +26,10 @@ const { createDepartmentMatcher } = require('../../../utils/departmentMatch');
 const { badRequest, httpError } = require('../../../utils/httpError');
 const { parseDuration, toDays } = require('../../../utils/trainingDuration');
 const { addToCatalogs, writeRecord } = require('./practiceBookWriter');
+const { lazyRequire } = require('../../../utils/lazyRequire');
+/** @type {typeof import('exceljs')} */
+const ExcelJS = lazyRequire('exceljs');
+const xl = require('../../../utils/excelTemplate');
 
 const RECORD_MATCHERS = [
 	['practice_code', (h) => h === 'ma thuc hanh'],
@@ -579,4 +583,86 @@ const importBook = async (courseId, { buffer, dry_run, approve = false }, actorI
 	};
 };
 
-module.exports = { importBook, parseBook, buildPreview, inferProgramCode, parseProgress };
+// ─── File mẫu ────────────────────────────────────────────────────────────────
+// Bản rút gọn của sổ (sổ đầy đủ: nút Xuất sổ): cột học viên + 1 nhóm "Khoa thực hành 1" (parseBook
+// cần ít nhất 1 nhóm). Tên cột khớp RECORD_MATCHERS / ROTATION_COLUMNS và cột của traineeImportService.
+const TEMPLATE_COLUMNS = [
+	{ key: 'stt', header: 'TT', width: 5 },
+	{ key: 'practice_code', header: 'Mã thực hành', width: 16 },
+	{ key: 'full_name', header: 'Họ và tên', width: 24 },
+	{ key: 'gender', header: 'Giới tính', width: 9 },
+	{ key: 'dob', header: 'Ngày sinh', width: 12 },
+	{ key: 'national_id', header: 'CMT/CCCD', width: 15 },
+	{ key: 'id_date', header: 'Ngày cấp', width: 12 },
+	{ key: 'id_place', header: 'Nơi cấp', width: 16 },
+	{ key: 'phone', header: 'Điện thoại', width: 13 },
+	{ key: 'permanent_address', header: 'Hộ khẩu thường trú', width: 26 },
+	{ key: 'birth_province', header: 'Nơi sinh', width: 14 },
+	{ key: 'qualification', header: 'Trình độ chuyên môn', width: 20 },
+	{ key: 'school', header: 'Trường đào tạo', width: 24 },
+	{ key: 'graduated_year', header: 'Năm tốt nghiệp', width: 10 },
+	{ key: 'degree_date', header: 'Ngày cấp bằng', width: 12 },
+	{ key: 'professional_field', header: 'Lĩnh vực chuyên môn', width: 22 },
+	{ key: 'practice_form', header: 'Hình thức hành nghề', width: 26 },
+	{ key: 'total_duration', header: 'Tổng thời gian thực hành', width: 12 },
+	{ key: 'start_date', header: 'Ngày bắt đầu', width: 12 },
+	{ key: 'end_date', header: 'Ngày kết thúc', width: 12 },
+	{ key: 'location', header: 'Địa điểm thực hành', width: 20 },
+	{ key: 'dept1', header: 'Khoa thực hành 1', width: 22 },
+	{ key: 'dept1_start', header: 'Thời gian bắt đầu khoa 1', width: 12 },
+	{ key: 'dept1_end', header: 'Thời gian kết thúc khoa 1', width: 12 },
+	{ key: 'mentor1', header: 'Người hướng dẫn 1', width: 22 },
+	{ key: 'mentor1_no', header: 'MNV 1', width: 9 },
+];
+const TEXT_COLUMNS = [
+	'national_id',
+	'phone',
+	'dob',
+	'id_date',
+	'degree_date',
+	'start_date',
+	'end_date',
+];
+
+const templateWorkbook = async () => {
+	const pool = await getPool();
+	const names = (table) =>
+		pool
+			.request()
+			.query(`SELECT name FROM ${table} ORDER BY name`)
+			.then((r) => r.recordset.map((x) => x.name));
+	const [fields, forms, depts] = await Promise.all([
+		names('professional_fields'),
+		names('practice_forms'),
+		names('departments'),
+	]);
+	const wb = new ExcelJS.Workbook();
+	const ws = xl.buildSheet(wb, {
+		sheetName: 'Sổ thực hành',
+		title: 'MẪU NHẬP SỔ THỰC HÀNH',
+		subtitle:
+			'Học viên mới: điền thông tin cá nhân và Ngày bắt đầu, để trống Mã thực hành và các cột khoa — hệ thống tự sinh mã, xếp khoa và người hướng dẫn. Ngày ghi dd/mm/yyyy.',
+		columns: TEMPLATE_COLUMNS,
+	});
+	for (const key of TEXT_COLUMNS) ws.getColumn(key).numFmt = '@';
+	const range = (sheet, header, values) => {
+		const r = xl.addLookupSheet(wb, sheet, header, values);
+		return r && { range: r, freeText: true };
+	};
+	xl.addDropdowns(ws, TEMPLATE_COLUMNS, {
+		gender: ['Nam', 'Nữ'],
+		professional_field: range('DM_LinhVuc', 'Lĩnh vực chuyên môn', fields),
+		practice_form: range('DM_HinhThuc', 'Hình thức hành nghề', forms),
+		dept1: range('DM_Khoa', 'Khoa/phòng', depts),
+	});
+	return wb;
+};
+
+module.exports = {
+	importBook,
+	templateWorkbook,
+	parseBook,
+	buildPreview,
+	inferProgramCode,
+	parseProgress,
+};

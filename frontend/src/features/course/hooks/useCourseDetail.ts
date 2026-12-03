@@ -184,30 +184,35 @@ export function useCourseDetail(courseId: string) {
 	const [attendanceSessionId, setAttendanceSessionId] = useState<string | null>(null);
 
 	const load = useCallback(() => {
-		return Promise.all([
-			getProgramLinks(courseId),
-			getEnrollments(courseId),
-			getAssignments(courseId),
-			getSessions(courseId),
-			getDocuments(courseId),
-			getGrades(courseId),
-			getCertificates(courseId),
-			getCourseLessons(courseId),
-			getCourseProgramDocuments(courseId),
-		])
-			.then(([links, e, a, s, doc, g, c, cl, pd]) => {
-				setProgramLinks(links);
-				setEnrollments(e);
-				setAssignments(a);
-				setSessions(s);
-				setDocuments(doc);
-				setGrades(g);
-				setCertificates(c);
-				setCourseLessons(cl);
-				setProgramDocuments(pd);
-			})
-			.catch((err) => {
-				setError(err instanceof Error ? err.message : 'Không thể tải chi tiết khóa học');
+		// allSettled: một API lỗi không làm mọi tab rỗng như "chưa có dữ liệu" — phần tải được vẫn hiện,
+		// phần lỗi được nêu tên trong thông báo
+		const parts: [string, Promise<unknown>, (v: never) => void][] = [
+			['chương trình', getProgramLinks(courseId), setProgramLinks],
+			['ghi danh', getEnrollments(courseId), setEnrollments],
+			['phân công', getAssignments(courseId), setAssignments],
+			['buổi học', getSessions(courseId), setSessions],
+			['tài liệu', getDocuments(courseId), setDocuments],
+			['điểm', getGrades(courseId), setGrades],
+			['chứng nhận', getCertificates(courseId), setCertificates],
+			['bài học', getCourseLessons(courseId), setCourseLessons],
+			['tài liệu chương trình', getCourseProgramDocuments(courseId), setProgramDocuments],
+		];
+		return Promise.allSettled(parts.map((p) => p[1]))
+			.then((results) => {
+				const failed: string[] = [];
+				let firstMsg = '';
+				results.forEach((res, i) => {
+					if (res.status === 'fulfilled') parts[i][2](res.value as never);
+					else {
+						failed.push(parts[i][0]);
+						if (!firstMsg && res.reason instanceof Error) firstMsg = res.reason.message;
+					}
+				});
+				setError(
+					failed.length
+						? `Không tải được ${failed.join(', ')}${firstMsg ? ` — ${firstMsg}` : ''}. Thử lại sau ít phút.`
+						: '',
+				);
 			})
 			.finally(() => setLoading(false));
 	}, [courseId]);
@@ -279,15 +284,21 @@ export function useCourseDetail(courseId: string) {
 			setBusy(true);
 			setError('');
 			try {
+				const before = enrollments.find((e) => e.id === enrollmentId);
 				const out = await apiDecideEnrollment(enrollmentId, status, note);
+				const who = before?.trainee_name ? ` ${before.trainee_name}` : '';
 				if (out.status === 'waitlisted')
 					showToast('info', `Lớp đã đủ sĩ số tối đa — vào danh sách chờ khóa sau (vị trí ${out.waitlist_position ?? '?'})`);
+				else if (status === 'approved') showToast('success', `Đã duyệt${who}`);
+				else if (status === 'rejected')
+					showToast('success', before?.status === 'approved' ? `Đã hủy duyệt${who}` : `Đã từ chối${who}`);
 				await load();
 			} catch (err) {
+				// Toast (không chỉ banner đầu tab — bấm ở dòng cuối bảng thì banner nằm ngoài màn hình).
 				// Kèm tên học viên — lỗi duyệt (vd lớp đã đủ sĩ số) đọc được ngay
 				const name = enrollments.find((e) => e.id === enrollmentId)?.trainee_name;
 				const msg = err instanceof Error ? err.message : 'Cập nhật thất bại';
-				setError(name ? `${name}: ${msg}` : msg);
+				showToast('error', name ? `${name}: ${msg}` : msg);
 			} finally {
 				setBusy(false);
 			}
@@ -315,7 +326,10 @@ export function useCourseDetail(courseId: string) {
 			if (failed.length) {
 				const more = reasons.length > 3 ? ` · … và ${reasons.length - 3} đăng ký khác` : '';
 				setError(`${failed.length}/${enrollmentIds.length} đăng ký không cập nhật được — ${reasons.slice(0, 3).join(' · ')}${more}`);
+				showToast('error', `${failed.length}/${enrollmentIds.length} đăng ký không cập nhật được — xem chi tiết đầu tab`);
 			}
+			const done = enrollmentIds.length - failed.length;
+			if (done > 0) showToast('success', `Đã ${status === 'approved' ? 'duyệt' : 'từ chối / hủy duyệt'} ${done} đăng ký`);
 			try {
 				await load();
 			} finally {

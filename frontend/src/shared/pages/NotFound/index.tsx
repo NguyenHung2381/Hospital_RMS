@@ -34,7 +34,9 @@ export default function NotFound() {
 				<div className={styles.actions}>
 					<Button
 						variant='secondary'
-						onClick={() => navigate(-1)}
+						// Mở link trực tiếp (chưa có trang trước trong ứng dụng) thì "Quay lại" về trang chủ,
+						// không thoát khỏi ứng dụng
+						onClick={() => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate(home))}
 					>
 						Quay lại
 					</Button>

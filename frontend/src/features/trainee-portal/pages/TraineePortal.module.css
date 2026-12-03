@@ -88,18 +88,19 @@
 	color: var(--color-gray-500);
 }
 
+/* Ô thống kê có việc đang chờ học viên (bài kiểm tra đang mở) — magenta theo quy ước */
 .statAlert {
-	border-color: var(--tone-red-border);
+	border-color: var(--tone-pink-border);
 	background: var(--color-gray-50);
 }
 
 .statAlert .statIcon {
-	background: var(--tone-red-bg);
-	color: var(--tone-red-fg);
+	background: var(--tone-pink-bg);
+	color: var(--tone-pink-fg);
 }
 
 .statAlert .statText strong {
-	color: var(--tone-red-fg);
+	color: var(--tone-pink-fg);
 }
 
 /* ── Việc cần chú ý ─────────────────────── */
@@ -137,12 +138,12 @@
 	opacity: 0.6;
 }
 
-.todoRed {
-	background: var(--tone-red-bg);
+.todoPending {
+	background: var(--tone-pink-bg);
 }
 
-.todoRed > svg:first-child {
-	color: var(--tone-red-fg);
+.todoPending > svg:first-child {
+	color: var(--tone-pink-fg);
 }
 
 .todoAmber {
@@ -260,7 +261,7 @@
 	padding: var(--space-4);
 	border-radius: var(--radius-xl);
 	border: 1px solid var(--tone-green-border);
-	background: linear-gradient(135deg, var(--color-gray-50), #fff);
+	background: var(--color-gray-50);
 }
 
 .certRevoked {
@@ -325,20 +326,17 @@
 	}
 }
 
-@media (max-width: 639px) {
+@media (max-width: 640px) {
 
-	.heroActions,
-	.heroBtn {
+	.heroActions {
 		width: 100%;
 	}
 
+	/* Hai nút chia đôi hàng; không đủ chỗ (màn 360px, chữ to) thì xuống dòng, mỗi nút một hàng
+	   — trước đây nowrap nên nút thứ hai tràn ra ngoài banner */
 	.heroBtn {
 		justify-content: center;
-		flex: 1;
-	}
-
-	.heroActions {
-		flex-wrap: nowrap;
+		flex: 1 1 auto;
 	}
 
 	.stat {

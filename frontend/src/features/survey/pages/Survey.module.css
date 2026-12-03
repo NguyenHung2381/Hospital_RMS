@@ -379,7 +379,7 @@
 	border-color: var(--color-primary-light);
 	background: var(--color-gray-50);
 }
-.optionChoice:has(input:checked) {
+.optionChoice[data-checked] {
 	border-color: var(--color-primary);
 	background: var(--color-primary-pale);
 	color: var(--color-gray-900);
@@ -388,6 +388,13 @@
 .optionChoice:has(input:focus-visible) {
 	outline: 2px solid var(--color-primary);
 	outline-offset: 2px;
+}
+/* Chromium 88–89 không có :has() — dự phòng bằng :focus-within */
+@supports not selector(:has(*)) {
+	.optionChoice:focus-within {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
 }
 .optionChoice input {
 	flex-shrink: 0;

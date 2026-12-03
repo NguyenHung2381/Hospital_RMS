@@ -3,7 +3,7 @@ import FilesTab from '../components/FilesTab';
 import InfoTab from '../components/InfoTab';
 import MembersTab from '../components/MembersTab';
 import { ChevLSvg } from '@/assets/icons';
-import { InlineLoading } from '@/shared/components';
+import { ErrorState, InlineLoading } from '@/shared/components';
 import { useTopicDetail } from '../hooks/useTopicDetail';
 import styles from './TopicDetail.module.css';
 
@@ -26,12 +26,14 @@ export default function TopicDetail() {
 	if (d.error || !d.topic)
 		return (
 			<UserLayout {...layoutProps}>
-				<div
-					className={styles.stateBox}
-					style={{ color: 'var(--tone-red-fg)' }}
-				>
-					{d.error || 'Không tìm thấy đề tài.'}
-				</div>
+				{d.error ? (
+					<ErrorState
+						desc={d.error}
+						onRetry={d.refreshData}
+					/>
+				) : (
+					<div className={styles.stateBox}>Không tìm thấy đề tài.</div>
+				)}
 			</UserLayout>
 		);
 

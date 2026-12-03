@@ -43,6 +43,8 @@ export const deleteStaffLicense = (id: string) => apiClient.delete<null>(`/staff
 // đúng những thay đổi này, trường bị người khác sửa sau lúc xem trước được giữ nguyên.
 // markMentor: file là danh sách người hướng dẫn thực hành đủ điều kiện (Phụ lục 1) ⇒ đánh dấu
 // mọi nhân sự khớp là NHD đủ điều kiện.
+export const downloadStaffLicenseTemplate = () => apiClient.postBlob('/staff-licenses/import-template', {});
+
 export const importStaffLicensesExcel = (file: File, dryRun: boolean, expected?: string[], markMentor = false) => {
 	const form = new FormData();
 	form.append('dry_run', dryRun ? '1' : '0');

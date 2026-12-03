@@ -47,12 +47,12 @@ const FILTERS: { key: Filter; label: string; test: (p: DevicePerson) => boolean 
 	{ key: 'admin', label: 'Quản trị máy', test: (p) => p.is_admin },
 ];
 
-/** Còn trên máy (chọn để xoá được) */
+/** Còn trên máy (chọn để xóa được) */
 const deletable = (p: DevicePerson) => !p.deleting && (p.on_device || p.managed);
 
 /**
- * Toàn bộ người dùng đang có trên 1 máy chấm công: lấy lại danh sách từ máy, xoá người dùng,
- * xoá lượt chấm trong bộ nhớ máy, xoá sạch máy — backend deviceDataService.
+ * Toàn bộ người dùng đang có trên 1 máy chấm công: lấy lại danh sách từ máy, xóa người dùng,
+ * xóa lượt chấm trong bộ nhớ máy, xóa sạch máy — backend deviceDataService.
  */
 export function DevicePeopleModal({
 	device,
@@ -82,7 +82,7 @@ export function DevicePeopleModal({
 			})
 			.catch((e: unknown) => setError(errorMessage(e, 'Không đọc được danh sách người dùng trên máy')));
 	}, [device.id, refreshKey]);
-	// Máy gửi danh sách / báo xong lệnh xoá ⇒ cập nhật
+	// Máy gửi danh sách / báo xong lệnh xóa ⇒ cập nhật
 	useRealtimeUpdate(['attendance_device', 'attendance_punch'], load);
 
 	const people = useMemo(() => data?.people ?? [], [data]);
@@ -100,7 +100,7 @@ export function DevicePeopleModal({
 	}, [people, filter, q]);
 	const pg = useClientPaging(rows, 50);
 
-	// Chỉ tính mã còn xoá được (mã đã biến mất / đang chờ xoá sau khi tải lại thì thôi)
+	// Chỉ tính mã còn xóa được (mã đã biến mất / đang chờ xóa sau khi tải lại thì thôi)
 	const selected = useMemo(() => {
 		const ok = new Set(people.filter(deletable).map((p) => p.pin));
 		return new Set([...picked].filter((pin) => ok.has(pin)));
@@ -150,23 +150,23 @@ export function DevicePeopleModal({
 		const single = list.length === 1;
 		const who = single ? `${list[0].trainee_name ?? list[0].device_name ?? 'mã'} (${list[0].pin})` : `${list.length} người`;
 		const notes = [
-			`Mã và vân tay của ${who} bị xoá khỏi ${deviceLabel(device)}. Lượt chấm đã nhận về hệ thống giữ nguyên.`,
+			`Mã và vân tay của ${who} bị xóa khỏi ${deviceLabel(device)}. Lượt chấm đã nhận về hệ thống giữ nguyên.`,
 			trainees
 				? `${single ? 'Đây là học viên' : trainees === list.length ? 'Đây đều là học viên' : `${trainees} người là học viên`}${
 						wanted ? (single || wanted === trainees ? ' đang học' : ` (${wanted} người đang học)`) : ''
 					}: hệ thống sẽ không đẩy lại xuống máy này cho tới khi bấm "Đẩy lại".`
 				: '',
 			admins
-				? `${admins === 1 && list.length === 1 ? 'Người này' : `${admins} người`} là quản trị máy — xoá hết quản trị thì ai cũng vào được menu cài đặt của máy.`
+				? `${admins === 1 && list.length === 1 ? 'Người này' : `${admins} người`} là quản trị máy — xóa hết quản trị thì ai cũng vào được menu cài đặt của máy.`
 				: '',
 		].filter(Boolean);
 		const ok = await confirmDialog({
-			title: list.length === 1 ? `Xoá ${list[0].pin} khỏi máy?` : `Xoá ${list.length} người khỏi máy?`,
+			title: list.length === 1 ? `Xóa ${list[0].pin} khỏi máy?` : `Xóa ${list.length} người khỏi máy?`,
 			message: paras(notes),
 			tone: 'danger',
 			icon: <TrashSvg />,
-			confirmLabel: 'Xoá khỏi máy',
-			errorFallback: 'Không gửi được lệnh xoá',
+			confirmLabel: 'Xóa khỏi máy',
+			errorFallback: 'Không gửi được lệnh xóa',
 			onConfirm: async () => {
 				const r = await attendanceDeviceApi.deletePeople(
 					device.id,
@@ -174,7 +174,7 @@ export function DevicePeopleModal({
 				);
 				showToast(
 					'success',
-					`Đã gửi lệnh xoá ${r.queued} người — máy làm trong ít phút${r.skipped ? ` (${r.skipped} người đang chờ xoá sẵn)` : ''}`,
+					`Đã gửi lệnh xóa ${r.queued} người — máy làm trong ít phút${r.skipped ? ` (${r.skipped} người đang chờ xóa sẵn)` : ''}`,
 				);
 			},
 		});
@@ -205,30 +205,30 @@ export function DevicePeopleModal({
 	const clearLog = async () => {
 		if (!data) return;
 		const ok = await confirmDialog({
-			title: 'Xoá lượt chấm trong máy?',
+			title: 'Xóa lượt chấm trong máy?',
 			message: paras([
 				`Máy đang giữ ${num(data.device.att_count)} lượt chấm. Hệ thống đã nhận ${num(data.received_punches)} lượt từ máy này${
 					data.last_received_at ? `, lượt mới nhất nhận lúc ${formatDateTimeVN(data.last_received_at)}` : ''
 				}.`,
-				'Lệnh xoá lượt chấm trong bộ nhớ máy để giải phóng chỗ. Lượt đã về hệ thống, bảng công và điểm danh giữ nguyên. Người dùng và vân tay trên máy không bị xoá.',
-				'Nghi máy còn lượt chưa gửi lên (máy từng mất mạng lâu) thì "Kéo lượt chấm cũ" trước rồi mới xoá — lượt chưa gửi sẽ mất hẳn.',
+				'Lệnh xóa lượt chấm trong bộ nhớ máy để giải phóng chỗ. Lượt đã về hệ thống, bảng công và điểm danh giữ nguyên. Người dùng và vân tay trên máy không bị xóa.',
+				'Nghi máy còn lượt chưa gửi lên (máy từng mất mạng lâu) thì "Kéo lượt chấm cũ" trước rồi mới xóa — lượt chưa gửi sẽ mất hẳn.',
 			]),
 			tone: 'danger',
 			icon: <TrashSvg />,
-			confirmLabel: 'Xoá lượt chấm trong máy',
+			confirmLabel: 'Xóa lượt chấm trong máy',
 			errorFallback: 'Không gửi được lệnh',
 			onConfirm: () => attendanceDeviceApi.clearLog(device.id),
 		});
 		if (!ok) return;
-		showToast('success', 'Đã gửi lệnh — máy sẽ xoá lượt chấm trong ít phút');
+		showToast('success', 'Đã gửi lệnh — máy sẽ xóa lượt chấm trong ít phút');
 		load();
 	};
 
 	const fingersTotal = people.reduce((s, p) => s + p.fingers, 0);
 	const pendingNote = data?.clear_data_pending
-		? 'Đang chờ máy xoá sạch dữ liệu…'
+		? 'Đang chờ máy xóa sạch dữ liệu…'
 		: data?.clear_log_pending
-			? 'Đang chờ máy xoá lượt chấm…'
+			? 'Đang chờ máy xóa lượt chấm…'
 			: null;
 	const colCount = canManage ? 6 : 5;
 
@@ -274,7 +274,7 @@ export function DevicePeopleModal({
 						<span>
 							{dev.status !== 'active'
 								? 'Máy chưa được duyệt hoặc đang tắt — chỉ xem được, không gửi lệnh được.'
-								: `Máy đang mất kết nối${dev.last_seen_at ? ` (liên lạc lần cuối ${relativeTime(dev.last_seen_at)})` : ''} — chưa xoá được vì lệnh không tới máy.`}
+								: `Máy đang mất kết nối${dev.last_seen_at ? ` (liên lạc lần cuối ${relativeTime(dev.last_seen_at)})` : ''} — chưa xóa được vì lệnh không tới máy.`}
 						</span>
 					</div>
 				)}
@@ -348,7 +348,7 @@ export function DevicePeopleModal({
 								disabled={!usable}
 								onClick={() => remove(people.filter((p) => selected.has(p.pin)))}
 							>
-								<TrashSvg /> Xoá khỏi máy
+								<TrashSvg /> Xóa khỏi máy
 							</BulkButton>
 						}
 					/>
@@ -443,8 +443,8 @@ export function DevicePeopleModal({
 													) : null}
 													{deletable(p) ? (
 														<RowAction
-															title='Xoá khỏi máy'
-															aria-label={`Xoá ${p.pin} khỏi máy`}
+															title='Xóa khỏi máy'
+															aria-label={`Xóa ${p.pin} khỏi máy`}
 															danger
 															disabled={!usable}
 															onClick={() => remove([p])}
@@ -477,13 +477,13 @@ export function DevicePeopleModal({
 							id='device-danger-title'
 							className={own.dangerTitle}
 						>
-							Xoá dữ liệu trên máy
+							Xóa dữ liệu trên máy
 						</h3>
 						<div className={own.dangerRow}>
 							<div>
-								<div className={own.dangerName}>Xoá lượt chấm trong máy</div>
+								<div className={own.dangerName}>Xóa lượt chấm trong máy</div>
 								<div className={own.dangerDesc}>
-									Giải phóng bộ nhớ máy. Lượt đã về hệ thống giữ nguyên; người dùng, vân tay không bị xoá.
+									Giải phóng bộ nhớ máy. Lượt đã về hệ thống giữ nguyên; người dùng, vân tay không bị xóa.
 									{dev?.log_cleared_at && ` Lần gần nhất: ${formatDateTimeVN(dev.log_cleared_at)}.`}
 								</div>
 							</div>
@@ -494,14 +494,14 @@ export function DevicePeopleModal({
 								disabled={!usable || busy || !!data?.clear_log_pending || !!data?.clear_data_pending}
 								onClick={clearLog}
 							>
-								Xoá lượt chấm
+								Xóa lượt chấm
 							</Button>
 						</div>
 						<div className={own.dangerRow}>
 							<div>
-								<div className={own.dangerName}>Xoá sạch máy</div>
+								<div className={own.dangerName}>Xóa sạch máy</div>
 								<div className={own.dangerDesc}>
-									Xoá hết người dùng, vân tay, lượt chấm trên máy — kể cả người do phần mềm khác thêm.
+									Xóa hết người dùng, vân tay, lượt chấm trên máy — kể cả người do phần mềm khác thêm.
 									{dev?.data_cleared_at && ` Lần gần nhất: ${formatDateTimeVN(dev.data_cleared_at)}.`}
 								</div>
 							</div>
@@ -512,7 +512,7 @@ export function DevicePeopleModal({
 								disabled={!usable || busy || !!data?.clear_data_pending}
 								onClick={() => setClearing(true)}
 							>
-								Xoá sạch máy
+								Xóa sạch máy
 							</Button>
 						</div>
 					</section>
@@ -566,8 +566,8 @@ function Who({ p }: { p: DevicePerson }) {
 /** Cột "Tình trạng" */
 function Status({ p }: { p: DevicePerson }) {
 	const badges: { label: string; tone: 'blue' | 'gray' | 'amber' | 'red' | 'green' }[] = [];
-	if (p.deleting) badges.push({ label: 'Đang xoá khỏi máy', tone: 'blue' });
-	else if (p.state === 'blocked') badges.push({ label: 'Đã xoá · ngưng đồng bộ', tone: 'red' });
+	if (p.deleting) badges.push({ label: 'Đang xóa khỏi máy', tone: 'blue' });
+	else if (p.state === 'blocked') badges.push({ label: 'Đã xóa · ngưng đồng bộ', tone: 'red' });
 	else if (p.blocked) badges.push({ label: 'Ngưng đồng bộ', tone: 'red' });
 	if (p.pushing) badges.push({ label: 'Đang đẩy xuống máy', tone: 'blue' });
 	if (p.is_admin) badges.push({ label: 'Quản trị máy', tone: 'amber' });
@@ -599,7 +599,7 @@ function Status({ p }: { p: DevicePerson }) {
 	);
 }
 
-/** Xoá sạch máy — phải gõ đúng tên máy */
+/** Xóa sạch máy — phải gõ đúng tên máy */
 function ClearDataModal({
 	device,
 	wantedCount,
@@ -625,8 +625,8 @@ function ClearDataModal({
 			showToast(
 				'success',
 				r.blocked
-					? `Đã gửi lệnh xoá sạch máy — ngưng đồng bộ ${r.blocked} học viên trên máy này`
-					: 'Đã gửi lệnh xoá sạch máy — xoá xong hệ thống tự đẩy lại học viên đang học',
+					? `Đã gửi lệnh xóa sạch máy — ngưng đồng bộ ${r.blocked} học viên trên máy này`
+					: 'Đã gửi lệnh xóa sạch máy — xóa xong hệ thống tự đẩy lại học viên đang học',
 			);
 			onDone();
 		} catch (e) {
@@ -642,7 +642,7 @@ function ClearDataModal({
 			onClose={onClose}
 			tone='danger'
 			icon={<TrashSvg />}
-			title='Xoá sạch máy chấm công'
+			title='Xóa sạch máy chấm công'
 			subtitle={deviceLabel(device)}
 			className={`${base.modal} ${base.modalSm}`}
 			bodyClassName={base.modalBody}
@@ -660,13 +660,13 @@ function ClearDataModal({
 						disabled={busy || !match}
 						onClick={submit}
 					>
-						<TrashSvg /> Xoá sạch máy
+						<TrashSvg /> Xóa sạch máy
 					</button>
 				</>
 			}
 		>
 			<p className={base.deleteDesc}>
-				Máy sẽ xoá <strong>toàn bộ người dùng, vân tay và lượt chấm</strong> đang giữ — kể cả người do phần mềm khác thêm
+				Máy sẽ xóa <strong>toàn bộ người dùng, vân tay và lượt chấm</strong> đang giữ — kể cả người do phần mềm khác thêm
 				(vd chấm công nhân viên). Không hoàn tác được trên máy. Lượt chấm đã về hệ thống, bảng công và điểm danh giữ
 				nguyên.
 			</p>
@@ -676,7 +676,7 @@ function ClearDataModal({
 					<div className={styles.toggleDesc}>
 						{block
 							? `Máy để trống hẳn: học viên đang học${wantedCount ? ` (${wantedCount} người)` : ''} bị ngưng đồng bộ trên máy này — bấm "Đẩy lại" từng người ở màn Người dùng trên máy.`
-							: `Tắt: xoá xong hệ thống tự đẩy lại học viên đang học${wantedCount ? ` (${wantedCount} người)` : ''} kèm vân tay đã lưu xuống máy.`}
+							: `Tắt: xóa xong hệ thống tự đẩy lại học viên đang học${wantedCount ? ` (${wantedCount} người)` : ''} kèm vân tay đã lưu xuống máy.`}
 					</div>
 				</div>
 				<Toggle

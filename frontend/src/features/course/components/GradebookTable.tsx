@@ -59,9 +59,19 @@ interface Props {
 	rowActions?: (row: GradebookRow) => ReactNode;
 	/** Có thì tên học viên thành link sang hồ sơ (trang quản trị; cổng giảng viên không truyền) */
 	traineeHref?: (row: GradebookRow) => string;
+	/** state kèm link hồ sơ (nhãn nút quay lại ở trang hồ sơ) */
+	traineeLinkState?: unknown;
 }
 
-export function GradebookTable({ book, onSave, fileName, toolbar, rowActions, traineeHref }: Props) {
+export function GradebookTable({
+	book,
+	onSave,
+	fileName,
+	toolbar,
+	rowActions,
+	traineeHref,
+	traineeLinkState,
+}: Props) {
 	const [drafts, setDrafts] = useState<Record<string, Draft>>({});
 	const [saving, setSaving] = useState(false);
 	const tableRef = useRef<HTMLTableElement>(null);
@@ -355,6 +365,7 @@ export function GradebookTable({ book, onSave, fileName, toolbar, rowActions, tr
 										<Link
 											className={styles.nameLink}
 											to={traineeHref(row)}
+											state={traineeLinkState}
 											title='Mở hồ sơ học viên'
 										>
 											{row.trainee_name}

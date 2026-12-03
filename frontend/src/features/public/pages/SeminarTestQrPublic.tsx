@@ -88,7 +88,7 @@ export default function SeminarTestQrPublic() {
 							setError('');
 						})
 						.catch((e) => {
-							// Mã lượt cũ không còn (đề bị xoá...) → quay về nhập tên
+							// Mã lượt cũ không còn (đề bị xóa...) → quay về nhập tên
 							if (e instanceof Error && /không tồn tại/i.test(e.message)) {
 								writeAttempt(token, null);
 								setCode('');

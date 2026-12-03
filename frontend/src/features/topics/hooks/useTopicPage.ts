@@ -18,6 +18,7 @@ import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
 import { notify } from '../../../shared/utils/feedback';
 import type { UpdateTopicPayload } from '../api/topicApi';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
+import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 
 export type TopicBulkPatch = Pick<
 	UpdateTopicPayload,
@@ -42,7 +43,6 @@ export function useTopicPage() {
 	const [topics, setTopics] = useState<Topic[]>([]);
 	const [total, setTotal] = useState(0);
 	const [stats, setStats] = useState<typeof EMPTY_STATS>(EMPTY_STATS);
-	const [debouncedSearch, setDebouncedSearch] = useState('');
 	const [categories, setCategories] = useState<SimpleItem[]>([]);
 	const [levels, setLevels] = useState<SimpleItem[]>([]);
 	const [rounds, setRounds] = useState<SimpleItem[]>([]);
@@ -95,11 +95,8 @@ export function useTopicPage() {
 			});
 	}, []);
 
-	// Debounce ô tìm kiếm 300ms rồi mới gọi API
-	useEffect(() => {
-		const t = setTimeout(() => setDebouncedSearch(search), 300);
-		return () => clearTimeout(t);
-	}, [search]);
+	// Gõ xong 300ms mới gọi API
+	const debouncedSearch = useDebouncedValue(search);
 
 	// Tham số lọc gửi lên server (Set → "a,b,c")
 	const listParams = useMemo(

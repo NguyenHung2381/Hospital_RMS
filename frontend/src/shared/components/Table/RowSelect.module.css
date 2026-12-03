@@ -34,7 +34,12 @@ thead th.checkCol {
 	flex: none;
 }
 
-.checkbox:hover {
+.checkbox:disabled {
+	cursor: not-allowed;
+	opacity: 0.45;
+}
+
+.checkbox:hover:not(:disabled) {
 	border-color: var(--color-primary);
 	background: var(--tone-green-bg);
 }

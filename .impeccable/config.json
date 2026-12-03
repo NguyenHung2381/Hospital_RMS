@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-11-27T03:38:27.676Z",
         "reason": "Claude: khung xem trước phải khớp font Inter mà backend dùng để in chứng nhận (backend/src/assets/fonts/Inter-*.ttf, certificateRender.js)"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "frontend/src/shared/components/Table/Table.module.css"
+        ],
+        "createdAt": "2026-12-02T14:52:05.829Z",
+        "reason": "Claude: .tab underline is border-bottom 3px with radius only on the top corners (bottom corners 0), so the accent never meets a rounded corner; standard underline tab"
       }
     ]
   }

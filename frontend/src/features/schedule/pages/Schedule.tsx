@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarSvg } from '@/assets/icons';
+import { CalendarSvg, BarChartSvg, ListSvg, ChevLSvg, ChevRSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { CalendarView } from '../components/CalendarView';
 import { ColorPickerPopup } from '../components/ColorPickerPopup';
@@ -220,22 +220,25 @@ export default function Schedule() {
 							type='button'
 							className={`${styles.viewBtn}${viewMode === 'gantt' ? ` ${styles.viewBtnActive}` : ''}`}
 							onClick={() => setViewMode('gantt')}
+							aria-pressed={viewMode === 'gantt'}
 						>
-							📊 Biểu đồ Gantt
+							<span className='icon-label'><BarChartSvg aria-hidden='true' />Biểu đồ Gantt</span>
 						</button>
 						<button
 							type='button'
 							className={`${styles.viewBtn}${viewMode === 'list' ? ` ${styles.viewBtnActive}` : ''}`}
 							onClick={() => setViewMode('list')}
+							aria-pressed={viewMode === 'list'}
 						>
-							📋 Danh sách mốc
+							<span className='icon-label'><ListSvg aria-hidden='true' />Danh sách mốc</span>
 						</button>
 						<button
 							type='button'
 							className={`${styles.viewBtn}${viewMode === 'calendar' ? ` ${styles.viewBtnActive}` : ''}`}
 							onClick={() => setViewMode('calendar')}
+							aria-pressed={viewMode === 'calendar'}
 						>
-							🗓 Lịch
+							<span className='icon-label'><CalendarSvg aria-hidden='true' />Lịch</span>
 						</button>
 					</div>
 					<YearPicker
@@ -366,7 +369,7 @@ export default function Schedule() {
 								className={`${styles.scrollArrow} ${styles.scrollArrowLeft}`}
 								onClick={() => scrollGantt(-300)}
 								aria-label='Cuộn sang trái'
-							>‹</button>
+							><ChevLSvg className='icon-glyph' aria-hidden='true' /></button>
 
 							<div className={styles.gantt} ref={ganttRef}>
 								{/* Header */}
@@ -425,8 +428,8 @@ export default function Schedule() {
 								type='button'
 								className={`${styles.scrollArrow} ${styles.scrollArrowRight}`}
 								onClick={() => scrollGantt(300)}
-								aria-label='Cuộn sang trái'
-							>›</button>
+								aria-label='Cuộn sang phải'
+							><ChevRSvg className='icon-glyph' aria-hidden='true' /></button>
 						</div>
 
 						<p className={styles.hint}>

@@ -12,10 +12,11 @@ import {
 import type { AdminNotification, NotificationRecipient } from '../api/notificationApi';
 import { NOTIF_TYPES } from '../types/notification.type';
 import { NOTIF_TYPE_MAP } from '../utils/notifUtils';
-import { relativeTime } from '../../../shared/utils/formatDate';
+import { relativeStamp } from '../../../shared/utils/formatDate';
 import {
 	BulkBar,
 	EmptyState,
+	ErrorState,
 	Pagination,
 	SelectCheckbox,
 } from '@/shared/components';
@@ -37,6 +38,8 @@ interface NotificationHistoryTableProps {
 	filterType: string;
 	setFilterType: (v: string) => void;
 	loading: boolean;
+	/** Lỗi tải trang lịch sử — hiện khối lỗi + Thử lại thay vì "Chưa có thông báo nào". */
+	loadError?: string;
 	expandedBatch: string | null;
 	recipientsByBatch: Record<string, NotificationRecipient[]>;
 	loadingRecipients: string | null;
@@ -60,6 +63,7 @@ export function NotificationHistoryTable({
 	filterType,
 	setFilterType,
 	loading,
+	loadError,
 	expandedBatch,
 	recipientsByBatch,
 	loadingRecipients,
@@ -124,10 +128,15 @@ export function NotificationHistoryTable({
 				<div className={styles.loadingWrap}>
 					<span className={styles.spinnerDark} />
 				</div>
+			) : loadError && rows.length === 0 ? (
+				<ErrorState
+					desc={loadError}
+					onRetry={onRefresh}
+				/>
 			) : rows.length === 0 ? (
 				<EmptyState
 					icon={<BellSvg />}
-					title='Chưa có thông báo nào'
+					title={search.trim() || filterType ? 'Không có thông báo phù hợp bộ lọc' : 'Chưa có thông báo nào'}
 				/>
 			) : (
 				<div className={styles.tableWrap}>
@@ -229,7 +238,7 @@ export function NotificationHistoryTable({
 												)}
 											</td>
 											<td className={styles.td}>
-												<div className={styles.timeText}>{relativeTime(row.created_at)}</div>
+												<div className={styles.timeText}>{relativeStamp(row.created_at)}</div>
 											</td>
 											<td className={styles.td}>
 												<RowActions

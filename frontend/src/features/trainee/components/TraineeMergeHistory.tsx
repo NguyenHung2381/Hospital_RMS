@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HistorySvg } from '@/assets/icons';
 import { Badge, Button } from '@/shared/components';
-import { formatStamp } from '@/features/signing/utils/formatStamp';
 import { getTraineeMerges } from '../api/traineeApi';
 import type { TraineeMergeLog } from '../types/trainee.type';
 import { TraineeMergeUndoModal } from './TraineeMergeUndoModal';
 import styles from './TraineeMerge.module.css';
 import { errorMessage } from '@/shared/utils/errorMessage';
+import { formatStamp } from '@/shared/utils/formatDate';
+import { traineeDetailState } from '../utils/detailNav';
 
 
 /**
@@ -63,6 +64,7 @@ export function TraineeMergeHistory({
 									Gộp vào{' '}
 									<Link
 										to={`/admin/trainees/${l.kept_id}?tab=info`}
+										state={traineeDetailState('Về danh bạ học viên')}
 										className={styles.groupMemberName}
 									>
 										{l.kept_name ?? l.kept_id}

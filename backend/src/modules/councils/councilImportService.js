@@ -22,6 +22,10 @@ const {
 	MAX_EXTRACTED_CHARS,
 } = require('../../utils/excelImport');
 const { matchPerson, matchTopic } = require('./councilImportMatcher');
+const { lazyRequire } = require('../../utils/lazyRequire');
+/** @type {typeof import('exceljs')} */
+const ExcelJS = lazyRequire('exceljs');
+const xl = require('../../utils/excelTemplate');
 
 const SEAT_ORDER = ['chairman', 'secretary', 'reviewer1', 'reviewer2', 'member'];
 const ROLE_BY_NORM = {
@@ -492,5 +496,42 @@ const importExcel = async ({ buffer, round_id, dry_run }, actorId) => {
 	};
 };
 
-module.exports = { importExcel };
+// ─── File mẫu ────────────────────────────────────────────────────────────────
+// Bố cục 2 của findHeader (mỗi ghế một cột) — dễ điền hơn ô "Hội đồng" nhiều dòng.
+// Điền sẵn đề tài của đợt chưa có hội đồng: người dùng chỉ cần ghi tên 5 người.
+const TEMPLATE_COLUMNS = [
+	{ key: 'stt', header: 'STT', width: 6 },
+	{ key: 'title', header: 'Tên đề tài', width: 50 },
+	{ key: 'session', header: 'Phiên', width: 10 },
+	{ key: 'location', header: 'Địa điểm', width: 18 },
+	{ key: 'chairman', header: 'Chủ tịch', width: 22 },
+	{ key: 'secretary', header: 'Thư ký', width: 22 },
+	{ key: 'reviewer1', header: 'Phản biện 1', width: 22 },
+	{ key: 'reviewer2', header: 'Phản biện 2', width: 22 },
+	{ key: 'member', header: 'Thành viên', width: 22 },
+];
+
+const templateWorkbook = async (roundId) => {
+	const pool = await getPool();
+	const { recordset: topics } = await pool
+		.request()
+		.input('round_id', sql.VarChar(10), roundId)
+		.query(
+			'SELECT title FROM topics WHERE round_id = @round_id AND council_id IS NULL ORDER BY title',
+		);
+	const wb = new ExcelJS.Workbook();
+	const ws = xl.buildSheet(wb, {
+		sheetName: 'Hội đồng',
+		title: 'MẪU NHẬP HỘI ĐỒNG',
+		subtitle:
+			'Mỗi dòng 1 đề tài. Ghi họ tên 5 người của hội đồng. Các đề tài có cùng 5 người sẽ được gom vào 1 hội đồng.',
+		columns: TEMPLATE_COLUMNS,
+	});
+	topics.forEach((t, i) => ws.addRow({ stt: i + 1, title: t.title }));
+	xl.styleBody(ws);
+	xl.addDropdowns(ws, TEMPLATE_COLUMNS, { session: ['Sáng', 'Chiều'] });
+	return wb;
+};
+
+module.exports = { importExcel, templateWorkbook };
 // ponytail: xuất nội bộ chỉ để test parse offline (test/importParse.test.js)

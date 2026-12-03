@@ -1,6 +1,6 @@
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
 import { DownloadSvg, TrashSvg, UploadSvg } from '@/assets/icons';
-import { formatDateTimeVN } from '../../../shared/utils/formatDate';
+import { formatStamp } from '../../../shared/utils/formatDate';
 import type { ProgressTopic } from '../../council/api/councilApi';
 import { BASE_URL } from '../../../shared/api/axios';
 import { fileExt, fmtSize } from '../utils/councilProgressHelpers';
@@ -110,7 +110,7 @@ function FileGroup({
 									{f.file_name}
 								</button>
 								<span className={styles.fileMeta}>
-									{[fmtSize(f.file_size), f.uploaded_by_name, formatDateTimeVN(f.created_at)]
+									{[fmtSize(f.file_size), f.uploaded_by_name, formatStamp(f.created_at)]
 										.filter(Boolean)
 										.join(' · ')}
 								</span>

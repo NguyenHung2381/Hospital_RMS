@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarSvg, CheckSvg, DeptSvg, PhoneSvg, XSvg } from '@/assets/icons';
-import { Badge, Button, Card, EmptyState, InlineLoading } from '@/shared/components';
+import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { showToast } from '@/shared/utils/feedback';
 import UserLayout from '../../../layouts/UserLayout';
@@ -44,7 +44,12 @@ export default function MyMentoring() {
 
 	return (
 		<UserLayout pageTitle='Hướng dẫn thực hành' pageSubtitle='Học viên thực hành GPHN bạn được phân công hướng dẫn'>
-			{error && <EmptyState title='Không tải được dữ liệu' desc={error} />}
+			{error && (
+				<ErrorState
+					desc={error}
+					onRetry={() => void load()}
+				/>
+			)}
 			{!rows && !error && <InlineLoading />}
 			{rows && rows.length === 0 && (
 				<EmptyState

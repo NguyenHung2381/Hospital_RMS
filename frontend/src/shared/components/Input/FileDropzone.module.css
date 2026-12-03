@@ -40,7 +40,12 @@
 	border-color: var(--color-primary);
 	border-style: solid;
 	background: var(--color-primary-pale);
-	box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
+	box-shadow: 0 0 0 3px var(--color-primary);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.dragOver {
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
+	}
 }
 
 .uploadIcon {

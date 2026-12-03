@@ -14,6 +14,7 @@ import type {
 	CatalogTab,
 	ModalType,
 } from '../types/catalog.type';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 export const EMPTY_FORM: CatalogFormData = { name: '', description: '' };
 
@@ -132,7 +133,7 @@ export function useCatalog(group: CatalogGroup) {
 	const [modal, setModal] = useState<ModalType>(null);
 	const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
 	const [deletingItem, setDeletingItem] = useState<CatalogItem | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [refreshKey, setRefreshKey] = useState(0);
 
 	const cfg = TAB_CONFIG[tab];
@@ -189,31 +190,22 @@ export function useCatalog(group: CatalogGroup) {
 
 	const handleAdd = useCallback(
 		async (data: CatalogFormData) => {
-			setLoading(true);
-			try {
+			await run(async () => {
 				const created = await catalogApi.create(tab, data);
 				if (tab === 'round-types' && data.level_ids?.length)
 					await catalogApi.setRoundTypeLevels(created.id, data.level_ids);
 				setItems((prev) => [created, ...prev]);
 				setModal(null);
 				showToast('success', `Đã thêm "${created.name}"`);
-			} catch (err) {
-				showToast(
-					'error',
-					err instanceof Error ? err.message : 'Thêm thất bại',
-				);
-			} finally {
-				setLoading(false);
-			}
+			}, 'Thêm thất bại');
 		},
-		[tab],
+		[run, tab],
 	);
 
 	const handleEdit = useCallback(
 		async (data: CatalogFormData) => {
 			if (!editingItem) return;
-			setLoading(true);
-			try {
+			await run(async () => {
 				const updated = await catalogApi.update(tab, editingItem.id, data);
 				if (tab === 'round-types')
 					await catalogApi.setRoundTypeLevels(
@@ -226,39 +218,26 @@ export function useCatalog(group: CatalogGroup) {
 				setModal(null);
 				setEditingItem(null);
 				showToast('success', `Đã cập nhật "${updated.name}"`);
-			} catch (err) {
-				showToast(
-					'error',
-					err instanceof Error ? err.message : 'Cập nhật thất bại',
-				);
-			} finally {
-				setLoading(false);
-			}
+			}, 'Cập nhật thất bại');
 		},
-		[tab, editingItem],
+		[run, tab, editingItem],
 	);
 
 	const handleDelete = useCallback(async () => {
 		if (!deletingItem) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			await catalogApi.remove(tab, deletingItem.id);
 			setItems((prev) => prev.filter((d) => d.id !== deletingItem.id));
 			setModal(null);
 			setDeletingItem(null);
 			showToast('success', `Đã xóa "${deletingItem.name}"`);
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Xóa thất bại');
-		} finally {
-			setLoading(false);
-		}
-	}, [tab, deletingItem]);
+		}, 'Xóa thất bại');
+	}, [run, tab, deletingItem]);
 
 	const handleBulkDelete = useCallback(
 		async (ids: string[]) => {
 			if (!ids.length) return;
-			setLoading(true);
-			try {
+			await run(async () => {
 				const { okIds, failedCount } = await runBulk(ids, (id) =>
 					catalogApi.remove(tab, id),
 				);
@@ -268,11 +247,9 @@ export function useCatalog(group: CatalogGroup) {
 					failedCount ? 'error' : 'success',
 					bulkToast('xóa', okIds.size, failedCount, cfg.label.toLowerCase()),
 				);
-			} finally {
-				setLoading(false);
-			}
+			}, 'Xóa thất bại');
 		},
-		[tab, cfg.label],
+		[run, tab, cfg.label],
 	);
 
 	return {

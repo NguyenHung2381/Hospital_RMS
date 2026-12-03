@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { AlertSvg as IcAlert, CheckSvg as IcCheck, PlusSvg as IcPlus, TrashSvg as IcTrash } from '@/assets/icons';
+import { AlertSvg as IcAlert, CheckSvg as IcCheck, PlusSvg as IcPlus, TrashSvg as IcTrash, ChevDSvg } from '@/assets/icons';
 import { getTopicAuthors, setTopicAuthors } from '../api/topicApi';
 import styles from '../pages/Topic.module.css';
+import { nextTempId } from '@/shared/utils/helper';
 
 interface AuthorDraft {
 	tempId: string;
@@ -10,8 +11,6 @@ interface AuthorDraft {
 	is_corresponding: boolean;
 }
 
-let tempSeq = 0;
-const nextTempId = () => `new-${Date.now()}-${tempSeq++}`;
 
 export function DrawerAuthorsTab({ topicId }: { topicId: string }) {
 	const [authors, setAuthors] = useState<AuthorDraft[]>([]);
@@ -127,7 +126,7 @@ export function DrawerAuthorsTab({ topicId }: { topicId: string }) {
 								aria-label={`Chuyển tác giả ${i + 1} lên trên`}
 								style={{ width: 22, height: 22 }}
 							>
-								↑
+								<ChevDSvg className='icon-glyph' aria-hidden='true' style={{ transform: 'rotate(180deg)' }} />
 							</button>
 							<button
 								type='button'
@@ -138,7 +137,7 @@ export function DrawerAuthorsTab({ topicId }: { topicId: string }) {
 								aria-label={`Chuyển tác giả ${i + 1} xuống dưới`}
 								style={{ width: 22, height: 22 }}
 							>
-								↓
+								<ChevDSvg className='icon-glyph' aria-hidden='true' />
 							</button>
 						</div>
 

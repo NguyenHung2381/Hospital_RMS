@@ -2,12 +2,12 @@ import { Badge, Pagination, TableEmpty } from '@/shared/components';
 import { SkeletonTable } from '@/shared/components/Loading';
 import base from '@/shared/components/Table/CrudPage.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
-import { formatStamp } from '../utils/formatStamp';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { signingApi } from '../api/signingApi';
 import type { SigningAccount, SigningDocType } from '../types/signing.type';
 import styles from '../pages/SigningAdmin.module.css';
+import { formatStamp } from '@/shared/utils/formatDate';
 
 const DOC_TYPE_LABEL: Record<SigningDocType, string> = {
 	seminar_certificate: 'Giấy chứng nhận CME',

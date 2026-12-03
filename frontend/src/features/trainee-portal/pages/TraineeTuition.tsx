@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DownloadSvg, WalletSvg } from '@/assets/icons';
+import { DownloadSvg, WalletSvg, RefreshSvg } from '@/assets/icons';
 import { Badge, Button, EmptyState, InlineLoading, confirmDialog } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { notify } from '@/shared/utils/feedback';
@@ -73,7 +73,7 @@ export default function TraineeTuition() {
 								// Xóa lỗi để hiện lại vòng tải trong lúc thử lại
 								setError('');
 								load();
-							}}
+							}} icon={<RefreshSvg />}
 						>
 							Thử lại
 						</Button>

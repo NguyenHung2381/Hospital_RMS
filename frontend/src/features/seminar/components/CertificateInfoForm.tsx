@@ -165,7 +165,7 @@ export function CertificateInfoForm({
 							</span>
 						) : null;
 					})()}
-					{/* Mẫu nét vẽ: chữ gốc không đọc được (original rỗng) — "Gốc" = xoá ô, giữ như mẫu */}
+					{/* Mẫu nét vẽ: chữ gốc không đọc được (original rỗng) — "Gốc" = xóa ô, giữ như mẫu */}
 					{values[f.key] !== f.original && (
 						<button
 							type='button'

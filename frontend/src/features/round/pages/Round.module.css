@@ -73,12 +73,6 @@
 	cursor: default;
 }
 
-.roundCard:hover {
-	border-color: var(--color-primary-light);
-	box-shadow: var(--shadow-md);
-	transform: translateY(-2px);
-}
-
 /* Active round highlight */
 .roundCard.isActive {
 	border-color: var(--color-primary);

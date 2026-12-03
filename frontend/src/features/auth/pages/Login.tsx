@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { FORCE_PASSWORD_PATH, TWO_FACTOR_SETUP_PATH } from '../../../app/router/authHelpers';
 import { invalidateApiCache } from '../../../shared/api/axios';
 import { ServiceUnavailableError, userMessage } from '../../../shared/api/http';
@@ -18,18 +18,7 @@ import {
 } from '../api/authApi';
 import type { FormErrors, LoginForm } from '../types/auth.type';
 import styles from './Login.module.css';
-import {
-	AlertSvg,
-	ClipboardCheckSvg,
-	EyeOffSvg,
-	EyeSvg,
-	LockSvg,
-	MessageSvg,
-	RefreshSvg,
-	ShieldSvg,
-	UserSvg,
-	WarnSvg,
-} from '@/assets/icons';
+import { AlertSvg, ChevLSvg, ClipboardCheckSvg, EyeOffSvg, EyeSvg, LockSvg, MessageSvg, RefreshSvg, ShieldSvg, UserSvg, WarnSvg } from '@/assets/icons';
 
 /**
  * `from` (trang định vào trước khi bị đẩy về /login) chỉ được là đường dẫn NỘI BỘ: bắt đầu bằng
@@ -131,6 +120,8 @@ export default function Login() {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const [searchParams] = useSearchParams();
+	// Thông báo mang theo khi chuyển về đây (vd vừa đặt lại mật khẩu xong)
+	const notice = (useLocation().state as { notice?: string } | null)?.notice;
 	const [form, setForm] = useState<LoginForm>({
 		username: '',
 		password: '',
@@ -397,7 +388,7 @@ export default function Login() {
 							}}
 							disabled={isLoading}
 						>
-							← Quay lại đăng nhập
+							<ChevLSvg aria-hidden='true' /> Quay lại đăng nhập
 						</button>
 					</form>
 				</div>
@@ -423,6 +414,15 @@ export default function Login() {
 					/>
 				)}
 
+				{notice && !apiError && (
+					<div
+						className={`${styles.alertBox} ${styles.alertSuccess}`}
+						role='status'
+					>
+						<span>{notice}</span>
+					</div>
+				)}
+
 				{/* Thông báo lỗi API */}
 				{apiError && (
 					<div
@@ -433,10 +433,12 @@ export default function Login() {
 						<span>
 							{apiError}
 							{isLocked && (
-								<>
+								// aria-hidden: số giây đổi mỗi giây trong role=alert khiến trình đọc màn hình đọc
+								// lại cả thông báo liên tục — câu lỗi phía trước đã nói đang bị khóa
+								<span aria-hidden='true'>
 									{' '}
 									Còn lại <strong>{countdown}</strong>.
-								</>
+								</span>
 							)}
 						</span>
 					</div>

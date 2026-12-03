@@ -28,6 +28,7 @@ const dtltName = (batch: string) => `ĐTLT Đợt ${batch}/${new Date().getFullY
 import styles from '../pages/Courses.module.css';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 
 function ListEditor({
@@ -139,6 +140,8 @@ export function CourseFormModal({
 	// Nhãn / bắt buộc / giới hạn / trường tùy chỉnh theo Cấu hình form
 	const cfg = useFormConfig('course', 'admin');
 	const [custom, setCustom] = useState<CustomValues>(course?.custom ?? initial?.custom ?? {});
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form, custom);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 
 	// Chỉ cho chọn chương trình cùng loại với khóa; chương trình chưa gán loại thì luôn hiện,
@@ -204,6 +207,7 @@ export function CourseFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<LayersSvg />}
 			title={cloneOf ? `Nhân bản ${noun}` : mode === 'add' ? `Thêm ${noun}` : `Chỉnh sửa ${noun}`}

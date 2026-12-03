@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useContainerFlags, type ContainerFlag } from '@/shared/hooks/useContainerFlags';
+
+// Dự phòng @container (max-width: 400px) của .slot cho Chromium 88–89
+const SLOT_FLAGS: Record<string, ContainerFlag> = { narrow: { max: 400 } };
 import { EyeSvg, FileSvg, UploadSvg } from '@/assets/icons';
 import { checkRegistrationFile, formatFileSize, isImageFile } from '../../utils/registrationFiles';
 import { LocalFilePreview } from './LocalFilePreview';
@@ -20,6 +24,8 @@ interface Props {
 	maxSizeMB: number;
 	/** Dòng trạng thái do máy chủ báo (dùng ở trang tra cứu) */
 	status?: ReactNode;
+	/** Kết quả máy đọc file đang chọn (PrecheckNote) — hiện ngay dưới dòng tên file */
+	check?: ReactNode;
 	disabled?: boolean;
 	/** Nút thao tác dưới cùng (vd "Nộp" ở trang tra cứu) */
 	actions?: ReactNode;
@@ -39,11 +45,14 @@ export function FileSlot({
 	extensions,
 	maxSizeMB,
 	status,
+	check,
 	disabled,
 	actions,
 }: Props) {
 	const uid = useId();
 	const inputRef = useRef<HTMLInputElement>(null);
+	const slotRef = useRef<HTMLDivElement>(null);
+	useContainerFlags(slotRef, SLOT_FLAGS);
 	const [dragging, setDragging] = useState(false);
 	const [pickError, setPickError] = useState('');
 	const labelId = `${uid}-label`;
@@ -80,6 +89,7 @@ export function FileSlot({
 
 	return (
 		<div
+			ref={slotRef}
 			id={`f-file_${kind}`}
 			className={`${s.slot} ${shownError ? s.slotError : ''}`}
 		>
@@ -213,6 +223,7 @@ export function FileSlot({
 					<span className={s.slotDropText}>hoặc kéo thả file vào đây</span>
 				</div>
 			)}
+			{file && check}
 			<input
 				ref={inputRef}
 				type='file'

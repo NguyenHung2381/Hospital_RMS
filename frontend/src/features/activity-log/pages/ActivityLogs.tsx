@@ -145,9 +145,25 @@ export default function ActivityLogs() {
 
 				{/* ── Tabs ── */}
 				<div className={styles.tabBar}>
-					<div className={styles.tabs}>
+					<div
+						className={styles.tabs}
+						role='tablist'
+						aria-label='Nhật ký hoạt động'
+						// ←/→ chuyển tab như thanh tab chuẩn
+						onKeyDown={(e) => {
+							if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+							const order = ['logs', 'sessions', 'stats'] as const;
+							const next = order[(order.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length];
+							setTab(next);
+							(e.currentTarget.querySelector(`[data-tab='${next}']`) as HTMLElement | null)?.focus();
+						}}
+					>
 						<button
 							type='button'
+							role='tab'
+							data-tab='logs'
+							aria-selected={tab === 'logs'}
+							tabIndex={tab === 'logs' ? 0 : -1}
 							className={`${styles.tab} ${tab === 'logs' ? styles.tabActive : ''}`}
 							onClick={() => setTab('logs')}
 						>
@@ -155,6 +171,10 @@ export default function ActivityLogs() {
 						</button>
 						<button
 							type='button'
+							role='tab'
+							data-tab='sessions'
+							aria-selected={tab === 'sessions'}
+							tabIndex={tab === 'sessions' ? 0 : -1}
 							className={`${styles.tab} ${tab === 'sessions' ? styles.tabActive : ''}`}
 							onClick={() => setTab('sessions')}
 						>
@@ -162,6 +182,10 @@ export default function ActivityLogs() {
 						</button>
 						<button
 							type='button'
+							role='tab'
+							data-tab='stats'
+							aria-selected={tab === 'stats'}
+							tabIndex={tab === 'stats' ? 0 : -1}
 							className={`${styles.tab} ${tab === 'stats' ? styles.tabActive : ''}`}
 							onClick={() => setTab('stats')}
 						>

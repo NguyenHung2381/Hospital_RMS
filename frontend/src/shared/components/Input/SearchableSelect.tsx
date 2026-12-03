@@ -85,15 +85,20 @@ export function SearchableSelect({
 			if (ref.current?.contains(t) || menuRef.current?.contains(t)) return;
 			setOpen(false);
 		};
-		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== 'Escape') return;
+			e.preventDefault();
+			setOpen(false);
+		};
 		document.addEventListener('mousedown', handler);
-		document.addEventListener('keydown', onKey);
+		// Pha capture + preventDefault: chạy trước bẫy focus của Modal (cũng nghe ở document) để Esc chỉ đóng ô chọn, không đóng luôn Modal chứa nó
+		document.addEventListener('keydown', onKey, true);
 		window.addEventListener('scroll', place, true);
 		window.addEventListener('resize', place);
 		setTimeout(() => searchRef.current?.focus(), 0);
 		return () => {
 			document.removeEventListener('mousedown', handler);
-			document.removeEventListener('keydown', onKey);
+			document.removeEventListener('keydown', onKey, true);
 			window.removeEventListener('scroll', place, true);
 			window.removeEventListener('resize', place);
 			setQuery('');

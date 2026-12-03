@@ -24,7 +24,7 @@ export function CourseCard({ c }: { c: MyEnrolledCourse }) {
 		>
 			<div className={styles.courseTop}>
 				{approved ? cfgBadge(DISPLAY_STATUS_CFG[c.display_status]) : cfgBadge(ENROLLMENT_STATUS_CFG[c.enrollment_status])}
-				{c.open_exam_count > 0 && <Badge tone='red'>{c.open_exam_count} bài kiểm tra cần làm</Badge>}
+				{c.open_exam_count > 0 && <Badge tone='pink'>{c.open_exam_count} bài kiểm tra cần làm</Badge>}
 				{c.waitlist_position != null && <Badge tone='amber'>Chờ lớp · vị trí {c.waitlist_position}</Badge>}
 			</div>
 			<div className={styles.courseName}>{c.name}</div>

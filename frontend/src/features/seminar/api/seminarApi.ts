@@ -18,6 +18,7 @@ import type {
 	SeminarTestInput,
 } from '../types/seminar.type';
 import { seg } from '../../../shared/api/path';
+import { queryString } from '@/shared/api/path';
 
 export interface SeminarListParams {
 	page?: number;
@@ -30,13 +31,6 @@ export interface SeminarListParams {
 	/** '1' = chỉ tập huấn bệnh viện, '0' = loại trừ (trang Hội thảo) */
 	hospital_training?: '0' | '1';
 }
-
-const qs = (params?: Record<string, unknown>) => {
-	const entries = Object.entries(params ?? {})
-		.filter(([, v]) => v !== undefined && v !== '' && v !== null)
-		.map(([k, v]) => [k, String(v)] as [string, string]);
-	return entries.length ? '?' + new URLSearchParams(entries).toString() : '';
-};
 
 const numOrNull = (v: string) => {
 	if (v == null || String(v).trim() === '') return null;
@@ -94,7 +88,7 @@ const participantPayload = (f: ParticipantForm) => ({
 
 // ─── Seminars ────────────────────────────────────────────────────────────────
 export const getSeminars = (params?: SeminarListParams) =>
-	apiClient.get<SeminarListResponse>(`/seminars${qs(params as Record<string, unknown>)}`);
+	apiClient.get<SeminarListResponse>(`/seminars${queryString(params as Record<string, unknown>)}`);
 
 export const getSeminar = (id: string) =>
 	apiClient.get<Seminar>(`/seminars/${seg(id)}`);
@@ -378,7 +372,7 @@ export interface CertificateText {
 	info_label?: string;
 	/** Vị trí / cỡ của dòng gốc (trước khi sửa) */
 	base: Pick<CertificateText, 'x0' | 'x1' | 'baseline' | 'size' | 'align'>;
-	/** Đã sửa (dòng gốc đã bị xoá khỏi ảnh nền) */
+	/** Đã sửa (dòng gốc đã bị xóa khỏi ảnh nền) */
 	edited: boolean;
 	/** Ký tự font của mẫu in được; null = in được mọi ký tự (có font đầy đủ) */
 	charset: string | null;
@@ -391,7 +385,7 @@ export interface CertificateLayout {
 	/** Phiên bản mẫu lúc tải — gửi lại khi lưu; người khác vừa lưu thì máy chủ trả 409 */
 	rev: number;
 	page: { width: number; height: number };
-	/** Mẫu chữ nét vẽ: ô / dòng sửa xoá chữ cũ đúng vùng của nó */
+	/** Mẫu chữ nét vẽ: ô / dòng sửa xóa chữ cũ đúng vùng của nó */
 	vector: boolean;
 	/** Máy chủ có font có chân (Times...) để in kiểu có chân */
 	serif_font: boolean;

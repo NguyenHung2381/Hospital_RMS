@@ -129,6 +129,9 @@ export interface SectionTab {
 	 *  "Menu hiển thị" và theo cấu hình Ký số. Quy ước: tab của 1 mục hoặc đều có
 	 *  key, hoặc đều không — có key thì công tắc là từng tab, không phải cả mục. */
 	key?: string;
+	/** Trang phụ không có tab riêng (mở từ nút trong trang của tab): đứng ở đó thì tab này
+	 *  sáng và sidebar vẫn đúng mục. */
+	also?: string[];
 }
 export const SECTION_TABS: Record<string, SectionTab[]> = {
 	// Mỗi loại đào tạo 1 mục: khóa của loại đó, lịch học, học viên đã ghi danh.
@@ -137,16 +140,19 @@ export const SECTION_TABS: Record<string, SectionTab[]> = {
 		{ to: '/admin/dtlt/lich-hoc', label: 'Lịch học', perm: 'courses:read' },
 		{ to: '/admin/dtlt/hoc-vien', label: 'Học viên', perm: 'trainees:read' },
 	],
-	// Màn chính 1 bảng mọi học viên → đợt đăng ký (chương trình mở + QR) → theo dõi hằng ngày →
-	// nhập kết quả vòng → báo cáo năm. Đợt đăng ký = khóa GPHN (trang khóa cũ /admin/practice-batches
+	// Màn chính 1 bảng mọi học viên → đợt đăng ký (chương trình mở + QR) → theo dõi hằng ngày.
+	// Tất cả hồ sơ / Nhập kết quả vòng / Báo cáo năm trùng việc với màn chính nên không còn tab —
+	// mở bằng nút trên màn Thực hành. Đợt đăng ký = khóa GPHN (trang khóa cũ /admin/practice-batches
 	// vẫn mở được bằng link, không còn tab).
 	gphn: [
-		{ to: '/admin/gphn', label: 'Thực hành', perm: 'courses:read' },
+		{
+			to: '/admin/gphn',
+			label: 'Thực hành',
+			perm: 'courses:read',
+			also: ['/admin/practice-records', '/admin/practice-results', '/admin/gphn/bao-cao'],
+		},
 		{ to: '/admin/gphn/dot-dang-ky', label: 'Đợt đăng ký', perm: 'courses:read' },
 		{ to: '/admin/practice-board', label: 'Theo ngày', perm: 'courses:read' },
-		{ to: '/admin/practice-results', label: 'Nhập kết quả vòng', perm: 'courses:update' },
-		{ to: '/admin/gphn/bao-cao', label: 'Báo cáo năm', perm: 'courses:read' },
-		{ to: '/admin/practice-records', label: 'Tất cả hồ sơ', perm: 'courses:read' },
 		{ to: '/admin/gphn/hoc-vien', label: 'Học viên', perm: 'trainees:read' },
 	],
 	ctcv: [
@@ -231,9 +237,14 @@ export const SECTION_TABS: Record<string, SectionTab[]> = {
 };
 Object.entries(SECTION_TABS).forEach(([key, tabs]) =>
 	tabs.forEach((t) => {
-		PATH_TO_KEY[t.to] = key;
+		[t.to, ...(t.also ?? [])].forEach((p) => {
+			PATH_TO_KEY[p] = key;
+		});
 	}),
 );
+/** Tab đang đứng: đúng đường dẫn của tab hoặc 1 trang phụ của nó (also). */
+export const isTabActive = (t: SectionTab, pathname: string) =>
+	pathname === t.to || !!t.also?.includes(pathname);
 // Chi tiết khóa (/admin/courses/:id) khi chưa tải xong khóa: tạm tô sáng Đào tạo liên tục.
 PATH_TO_KEY['/admin/courses'] = 'dtlt';
 /** Tab của mục menu đang chứa đúng đường dẫn này (null = trang không thuộc nhóm tab). */

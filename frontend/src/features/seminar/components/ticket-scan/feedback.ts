@@ -17,7 +17,7 @@ function audio(): AudioContext | null {
 }
 
 /** iOS/Safari chỉ cho phát âm sau một thao tác chạm — gọi trong onClick (bật camera,
- * bật âm báo) để "mở khoá" AudioContext. */
+ * bật âm báo) để "mở khóa" AudioContext. */
 export function primeAudio() {
 	try {
 		const c = audio();

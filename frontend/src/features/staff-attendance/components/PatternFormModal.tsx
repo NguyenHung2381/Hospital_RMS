@@ -6,6 +6,7 @@ import m from '@/shared/components/Modal/Modal.module.css';
 import { cx } from '@/shared/utils/cx';
 import { WEEKDAYS, type PatternDays, type PatternInput, type ShiftPattern, type Weekday, type WorkShift } from '../api/shiftApi';
 import styles from '../pages/Shifts.module.css';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const emptyDays = (): PatternDays => ({ 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] });
 
@@ -24,6 +25,8 @@ export function PatternFormModal({
 	const [name, setName] = useState(pattern?.name ?? '');
 	const [isDefault, setIsDefault] = useState(pattern?.is_default ?? false);
 	const [days, setDays] = useState<PatternDays>(pattern?.days ?? emptyDays());
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(name, isDefault, days);
 	const [error, setError] = useState('');
 	const [saving, setSaving] = useState(false);
 	// Ca ngừng dùng chỉ hiện nếu mẫu đang có (để bỏ ra)
@@ -50,6 +53,7 @@ export function PatternFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<CalendarSvg />}
 			title={pattern ? 'Sửa mẫu ca tuần' : 'Thêm mẫu ca tuần'}

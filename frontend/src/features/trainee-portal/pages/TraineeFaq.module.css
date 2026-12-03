@@ -12,7 +12,12 @@
 
 .search:focus-within {
 	border-color: var(--color-primary-dark);
-	outline: 2px solid color-mix(in srgb, var(--color-primary-dark) 25%, transparent);
+	outline: 2px solid var(--color-primary-dark);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.search:focus-within {
+		outline: 2px solid color-mix(in srgb, var(--color-primary-dark) 25%, transparent);
+	}
 }
 
 .search svg {

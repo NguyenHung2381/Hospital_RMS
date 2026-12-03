@@ -13,25 +13,27 @@ export const STATUS_CONFIG: Record<string, { label: string; tone: BadgeTone }> =
 };
 
 export const STATUS_COLORS: Record<string, string> = {
-	draft: '#9CA3AF',
-	submitted: '#EF9F27',
+	draft: '#6B7280',
+	submitted: '#B45309',
 	approved: '#0A9B4A',
 	rejected: '#E24B4A',
 	supplement: '#378ADD',
 	completed: '#0B7285', // teal — giao diện không dùng tím; hồng dành cho "đang chờ bạn"
-	cancelled: '#9CA3AF',
+	cancelled: '#6B7280',
 };
 
+/** Màu lát biểu đồ: mỗi màu ≥ 3:1 với nền trắng (đồ họa mang thông tin — WCAG 1.4.11);
+ *  không tím, không magenta (dành cho "đang chờ bạn"). */
 export const CHART_COLORS = [
 	'#0A9B4A',
-	'#378ADD',
-	'#EF9F27',
+	'#1A6ABD',
+	'#B45309',
 	'#0B7285',
 	'#64748B',
-	'#06B6D4',
-	'#F97316',
-	'#84CC16',
-	'#A16207',
+	'#0E7490',
+	'#C2410C',
+	'#4D7C0F',
+	'#8A6D00',
 	'#1E3A8A',
 ];
 

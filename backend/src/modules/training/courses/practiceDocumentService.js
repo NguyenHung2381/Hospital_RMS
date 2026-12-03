@@ -17,7 +17,7 @@ const Docxtemplater = lazyRequire('docxtemplater');
 const { getPool, sql, queryAll } = require('../../../config/db');
 const { httpError } = require('../../../utils/httpError');
 const { fmtDateUTC: dmy } = require('../../../utils/vnDate');
-const { describeSpan } = require('./rotationPlanner');
+const { describeSpan, shortDept } = require('./rotationPlanner');
 
 const TEMPLATE_DIR = path.join(__dirname, '../../../../templates/training');
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -52,8 +52,6 @@ const BLANK = '……………';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const salutation = (gender) => (gender === 'male' ? 'ông' : gender === 'female' ? 'bà' : '');
-// Mẫu viết "tại khoa «Khoa_thực_hành_1»" ⇒ bỏ chữ "Khoa" đầu tên trong danh mục.
-const shortDept = (name) => String(name ?? '').replace(/^\s*khoa\s+/i, '');
 // Giấy giới thiệu "Kính gửi: Khoa Phụ Sản" — tên danh mục đã có Khoa / Trung tâm… thì giữ nguyên
 const placeName = (name) => {
 	const n = String(name ?? '').trim();

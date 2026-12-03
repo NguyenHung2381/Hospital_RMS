@@ -156,12 +156,13 @@ export function useTopicDetail() {
 
 	useEffect(() => {
 		if (!id) return;
+		// Lỗi tải thành viên / tệp: báo rõ thay vì hiện danh sách trống như thể chưa có
 		getTopicMembers(id)
 			.then(setMembers)
-			.catch(() => setMembers([]));
+			.catch((e) => notify.error(e instanceof Error ? e.message : 'Không tải được thành viên đề tài'));
 		getTopicFiles(id)
 			.then((r) => setFiles(r.data))
-			.catch(() => setFiles([]));
+			.catch((e) => notify.error(e instanceof Error ? e.message : 'Không tải được tệp của đề tài'));
 	}, [id, refreshKey, setMembers]);
 
 	// ── Handlers ──
@@ -287,6 +288,7 @@ export function useTopicDetail() {
 			);
 
 	return {
+		refreshData,
 		id,
 		navigate,
 		fullName,

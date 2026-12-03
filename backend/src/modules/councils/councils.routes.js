@@ -29,6 +29,13 @@ router.post(
 	uploadExcel.single('file'),
 	ctrl.importExcel,
 );
+router.post(
+	'/import-template',
+	authorizePermission(['councils', 'create']),
+	[body('round_id').notEmpty().withMessage('Đợt nghiên cứu không được để trống')],
+	validate,
+	ctrl.importTemplate,
+);
 
 // ─── Cổng đánh giá tiến độ của thành viên hội đồng ────────────────────────────
 // Quyền theo ghế hội đồng của chính người đăng nhập (kiểm tra trong service),

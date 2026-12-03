@@ -446,6 +446,29 @@ export const uploadRegistrationFile = (
 	});
 };
 
+/**
+ * Kiểm trước 1 file vừa chọn (backend docCheck/docCheckPrecheck.js) — chỉ gợi ý, không chặn gửi.
+ * done = đã đọc file (level: ok đúng loại / warn có vẻ nhầm hoặc có lỗi rõ / info chưa đọc được);
+ * busy / skipped / disabled / error = không có kết luận (sau khi gửi đơn vẫn được kiểm).
+ */
+export interface RegistrationPrecheck {
+	status: 'done' | 'busy' | 'skipped' | 'disabled' | 'error';
+	level?: 'ok' | 'warn' | 'info';
+	verdict?: 'ok' | 'mismatch' | 'unclear' | null;
+	/** Loại giấy tờ máy đoán khi nộp nhầm ô */
+	detected_label?: string | null;
+	message?: string;
+	warnings?: { code: string; message: string }[];
+}
+
+/** nationalId: số CCCD đang khai (nếu có) — để so với mã QR trên thẻ */
+export const precheckRegistrationFile = (kind: RegistrationFileKind, file: File, nationalId?: string) => {
+	const form = new FormData();
+	form.append('file', file);
+	if (nationalId) form.append('data', JSON.stringify({ national_id: nationalId }));
+	return request<RegistrationPrecheck>(`/course-registration/precheck/${seg(kind)}`, { method: 'POST', body: form });
+};
+
 export interface DraftProposalPayload {
 	course_id: string;
 	program_id?: string;

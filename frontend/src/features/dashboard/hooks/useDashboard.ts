@@ -7,6 +7,8 @@ export interface DashboardState {
 	stats: DashboardStats | null;
 	statsLoading: boolean;
 	statsError: boolean;
+	/** Tải lại số liệu (nút Thử lại khi lỗi). */
+	reload: () => void;
 }
 
 // Số liệu dashboard NCKH (GET /dashboard/stats), tự tải lại khi có thay đổi realtime.
@@ -40,5 +42,10 @@ export function useDashboard(): DashboardState {
 		load();
 	});
 
-	return { stats, statsLoading, statsError };
+	const reload = useCallback(() => {
+		setStatsLoading(true);
+		load();
+	}, [load]);
+
+	return { stats, statsLoading, statsError, reload };
 }

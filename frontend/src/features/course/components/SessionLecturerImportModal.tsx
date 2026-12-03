@@ -17,6 +17,7 @@ import {
 } from '../api/courseApi';
 import styles from '../pages/Courses.module.css';
 import m from './SessionLecturerImportModal.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const STATUS: Record<SessionImportStatus, { label: string; tone: BadgeTone }> = {
 	update: { label: 'Cập nhật', tone: 'blue' },
@@ -111,7 +112,7 @@ export function SessionLecturerImportModal({
 	onImported: () => void;
 }) {
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [downloading, setDownloading] = useState(false);
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<SessionImportResult | null>(null);
@@ -138,28 +139,18 @@ export function SessionLecturerImportModal({
 		setResult(null);
 		setError('');
 		if (!f) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			setPreview(await importSessionLecturers(courseId, f, true));
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Đọc file thất bại', setError);
 	};
 
 	const commit = async () => {
 		if (!file) return;
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			setResult(await importSessionLecturers(courseId, file, false));
 			onImported();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập kế hoạch giảng dạy thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập kế hoạch giảng dạy thất bại', setError);
 	};
 
 	const s = preview?.summary;
@@ -209,11 +200,8 @@ export function SessionLecturerImportModal({
 					<div className={`${styles.noticeBox} ${m.templateRow}`}>
 						<InfoSvg />
 						<span>
-							Mỗi bài 1 khối dòng, mỗi dòng 1 phần <b>LT</b> hoặc <b>TH</b>: <b>Giảng viên</b>,{' '}
-							<b>Trợ giảng</b> (cùng dạy buổi đó; nhiều người cách nhau dấu ;) — ghi <b>Mã NV</b> để đối chiếu,
-							chuyên gia ngoài viện chỉ ghi họ tên — và <b>Thời gian giảng</b>. Hệ thống gán cho các buổi đã xếp
-							của phần đó trong khoảng ngày, <b>không tự tạo buổi</b>. Một phần nhiều người dạy ở các đợt khác
-							nhau thì thêm dòng LT/TH, mỗi dòng 1 khoảng ngày. Xem sheet “Hướng dẫn” trong file mẫu.
+							Mỗi dòng 1 phần <b>LT</b> hoặc <b>TH</b> của bài: ghi <b>Giảng viên</b>, Trợ giảng (kèm Mã NV; nhiều
+							người cách nhau dấu ;) và Thời gian giảng. Chỉ gán cho buổi đã có lịch, không tự tạo buổi.
 						</span>
 						<button
 							type='button'

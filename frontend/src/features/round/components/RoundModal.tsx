@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 import { CheckSvg, PlusSvg } from '@/assets/icons';
 import { Modal } from '@/shared/components';
 import type { ResearchRound, RoundForm, RoundType } from '../types/round.type';
@@ -33,11 +34,13 @@ export function RoundModal({
 			onSave,
 			onSubmitInvalid: () => setActiveTab('info'),
 		});
+	const dirty = useFormDirty(form);
 
 	return (
 		<Modal
 			open
 			onClose={onClose}
+			dirty={dirty}
 			title={mode === 'create' ? 'Tạo đợt nghiên cứu mới' : 'Chỉnh sửa đợt nghiên cứu'}
 			subtitle={
 				mode === 'create'

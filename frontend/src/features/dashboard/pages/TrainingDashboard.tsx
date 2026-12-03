@@ -18,14 +18,15 @@ import {
 } from '../components/DashKit';
 import { dk, fmt, last12Months, monthLabel, panelState } from '../components/dashKitHelpers';
 import type { ActiveCourse, ActiveCourseStatus, TrainingStats } from '../types/trainingDashboard.type';
+import { usePermission } from '@/shared/hooks/usePermission';
 import { CHART_COLORS } from '../utils/dashboardHelpers';
 
 // Trạng thái hiển thị suy ra từ ngày tháng — cùng nhãn với màn Khóa học (DISPLAY_STATUS_CFG).
 const COURSE_STATUS: Record<string, { label: string; color: string }> = {
 	enrolling: { label: DISPLAY_STATUS_CFG.enrolling.label, color: '#0A9B4A' },
-	in_progress: { label: DISPLAY_STATUS_CFG.in_progress.label, color: '#378ADD' },
-	upcoming: { label: DISPLAY_STATUS_CFG.upcoming.label, color: '#EF9F27' },
-	completed: { label: DISPLAY_STATUS_CFG.completed.label, color: '#64748B' },
+	in_progress: { label: DISPLAY_STATUS_CFG.in_progress.label, color: '#0B7285' },
+	upcoming: { label: DISPLAY_STATUS_CFG.upcoming.label, color: '#B45309' },
+	completed: { label: DISPLAY_STATUS_CFG.completed.label, color: '#1A6ABD' },
 	cancelled: { label: DISPLAY_STATUS_CFG.cancelled.label, color: '#E24B4A' },
 };
 
@@ -104,7 +105,7 @@ export default function TrainingDashboard() {
 		key: c.status,
 		name: COURSE_STATUS[c.status]?.label ?? c.status,
 		value: c.cnt,
-		color: COURSE_STATUS[c.status]?.color ?? '#94A3B8',
+		color: COURSE_STATUS[c.status]?.color ?? '#7A8996',
 	}));
 
 	// Thẻ "Khóa học": tab theo trạng thái, số trên tab là tổng thật (courses_by_status),
@@ -116,6 +117,8 @@ export default function TrainingDashboard() {
 	const tabTotal = statusCount.get(tab) ?? 0;
 	const noActiveCourse = COURSE_TABS.every((t) => !statusCount.get(t.id));
 
+	const canApproveEnroll = usePermission().has('courses:approve');
+
 	return (
 		<AdminLayout
 			pageTitle='Tổng quan đào tạo'
@@ -126,12 +129,17 @@ export default function TrainingDashboard() {
 			<AttentionStrip
 				loading={loading}
 				error={error}
+				onRetry={() => {
+					setLoading(true);
+					setRefreshKey((k) => k + 1);
+				}}
 				items={[
 					{
-						kind: 'pending',
+						// Cùng đích với dashboard Tổng quan; magenta chỉ khi người xem duyệt được
+						kind: canApproveEnroll ? 'pending' : 'info',
 						count: kpi?.pending_enrollments ?? 0,
 						label: 'đăng ký khóa học chờ duyệt',
-						to: '/admin/dtlt',
+						to: '/admin/courses/pending-enrollments',
 					},
 					{
 						kind: 'warn',

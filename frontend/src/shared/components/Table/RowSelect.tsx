@@ -11,6 +11,7 @@ interface SelectCheckboxProps {
 	title?: string;
 	/** Đánh dấu ô header khi mới chọn một phần (không phải tất cả). */
 	indeterminate?: boolean;
+	disabled?: boolean;
 }
 
 export function SelectCheckbox({
@@ -18,6 +19,7 @@ export function SelectCheckbox({
 	onChange,
 	title,
 	indeterminate,
+	disabled,
 }: SelectCheckboxProps) {
 	return (
 		<input
@@ -26,6 +28,7 @@ export function SelectCheckbox({
 			title={title}
 			aria-label={title}
 			checked={checked}
+			disabled={disabled}
 			ref={(el) => {
 				if (el) el.indeterminate = !checked && !!indeterminate;
 			}}

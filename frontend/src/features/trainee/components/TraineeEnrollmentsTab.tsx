@@ -6,6 +6,7 @@ import type { EnrollmentStatus, TraineeEnrollment, TraineeProgress } from '../ty
 import { TraineeProgressPanel } from './TraineeProgressPanel';
 import styles from '../pages/Trainees.module.css';
 import { ErrorState } from '@/shared/components';
+import { usePermission } from '@/shared/hooks/usePermission';
 
 const ENROLLMENT_STATUS_CFG: Record<EnrollmentStatus, { label: string; color: string; bg: string }> = {
 	pending: { label: 'Chờ duyệt', color: 'var(--tone-amber-fg)', bg: 'var(--tone-amber-bg)' },
@@ -20,6 +21,8 @@ export function TraineeEnrollmentsTab({ traineeId }: { traineeId: string }) {
 	const [progress, setProgress] = useState<Record<string, TraineeProgress>>({});
 	const [error, setError] = useState('');
 	const [retry, setRetry] = useState(0);
+	// Trang hồ sơ thực hành GPHN cần quyền xem khóa học
+	const canOpenRecord = usePermission().has('courses:read');
 
 	useEffect(() => {
 		Promise.all([getTraineeEnrollments(traineeId), getTraineeProgress(traineeId)])
@@ -61,6 +64,17 @@ export function TraineeEnrollmentsTab({ traineeId }: { traineeId: string }) {
 									{en.course_name}
 								</Link>
 								{en.practice_code ? ` · Mã thực hành ${en.practice_code}` : ''}
+								{en.is_practice && canOpenRecord && (
+									<>
+										{' · '}
+										<Link
+											className={styles.docLink}
+											to={`/admin/practice-records/${en.id}`}
+										>
+											Xem hồ sơ thực hành cấp GPHN
+										</Link>
+									</>
+								)}
 							</div>
 							<div className={styles.subRowMeta}>
 								{en.program_name

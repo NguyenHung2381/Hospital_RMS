@@ -24,6 +24,7 @@ import styles from './CmeCreditCatalog.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { Pagination } from '@/shared/components/Table/Pagination';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const LOAD_ERROR = 'Không thể tải danh mục quy đổi CME';
 
@@ -55,7 +56,7 @@ export default function CmeCreditCatalog() {
 		CmeCreditCategoryItem | { newIn: string } | null
 	>(null);
 	const [deleting, setDeleting] = useState<Deleting | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [refreshKey, setRefreshKey] = useState(0);
 
 	useRealtimeUpdate(['cme_credit_group', 'cme_credit_category'], () => setRefreshKey((k) => k + 1));
@@ -110,8 +111,7 @@ export default function CmeCreditCatalog() {
 	const shownCount = sections.reduce((n, s) => n + s.items.length, 0);
 
 	const handleSaveGroup = async (form: CmeGroupFormData) => {
-		setLoading(true);
-		try {
+		await run(async () => {
 			if (editingGroup && editingGroup !== 'new') {
 				const updated = await cmeCatalogApi.updateGroup(editingGroup.id, form);
 				setGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
@@ -122,16 +122,11 @@ export default function CmeCreditCatalog() {
 				showToast('success', `Đã thêm nhóm "${created.name}"`);
 			}
 			setEditingGroup(null);
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Lưu thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Lưu thất bại');
 	};
 
 	const handleSaveCategory = async (form: CmeCategoryFormData) => {
-		setLoading(true);
-		try {
+		await run(async () => {
 			if (editingCategory && 'id' in editingCategory) {
 				const updated = await cmeCatalogApi.updateCategory(editingCategory.id, form);
 				setCategories((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
@@ -142,17 +137,12 @@ export default function CmeCreditCatalog() {
 				showToast('success', `Đã thêm "${created.name}"`);
 			}
 			setEditingCategory(null);
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Lưu thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Lưu thất bại');
 	};
 
 	const handleDelete = async () => {
 		if (!deleting) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			if (deleting.kind === 'group') {
 				await cmeCatalogApi.removeGroup(deleting.item.id);
 				setGroups((prev) => prev.filter((g) => g.id !== deleting.item.id));
@@ -162,11 +152,7 @@ export default function CmeCreditCatalog() {
 			}
 			showToast('success', `Đã xóa "${deleting.item.name}"`);
 			setDeleting(null);
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Xóa thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Xóa thất bại');
 	};
 
 	const showActions = canUpdate || canDelete;

@@ -78,11 +78,23 @@ export const getNotifications = (params?: {
 	);
 };
 
-export const markNotificationRead = (id: string) =>
-	apiClient.put<null>(`/notifications/${seg(id)}/read`, {});
+/** Phát sau khi đánh dấu đã đọc ở bất kỳ đâu (trang Thông báo, chuông) — chuông của layout
+ *  (useNotifications) nghe để cập nhật chấm đỏ / số chưa đọc. */
+export const NOTIFICATIONS_CHANGED_EVENT = 'rms:notifications-changed';
+const announceChanged = <T,>(p: Promise<T>) =>
+	p.then((r) => {
+		window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+		return r;
+	});
 
-export const markAllNotificationsRead = () =>
-	apiClient.put<null>('/notifications/read-all', {});
+export const markNotificationRead = (id: string) =>
+	announceChanged(apiClient.put<null>(`/notifications/${seg(id)}/read`, {}));
+
+export const markAllNotificationsRead = () => announceChanged(apiClient.put<null>('/notifications/read-all', {}));
+
+/** Số thông báo chưa đọc thật (đếm ở server, không giới hạn 50 bản như danh sách). */
+export const getUnreadNotificationCount = () =>
+	apiClient.get<{ count: number }>('/notifications/unread-count').then((r) => Number(r.count) || 0);
 
 export const sendNotification = (payload: SendNotificationPayload) =>
 	apiClient.post<{ sent: number }>('/notifications/send', payload);

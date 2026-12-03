@@ -84,6 +84,8 @@ export interface ApprovalState {
 
 // React import needed for Dispatch type
 import type React from 'react';
+import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 export function useApproval(): ApprovalState {
 	const [records, setRecords] = useState<ApprovalRecord[]>([]);
@@ -96,7 +98,6 @@ export function useApproval(): ApprovalState {
 	});
 	const [activeTab, setActiveTab] = useState<TabKey>('pending');
 	const [search, setSearch] = useState('');
-	const [debouncedSearch, setDebouncedSearch] = useState('');
 	// ?topic=<id> (mở từ "Việc của tôi") → chọn sẵn đúng đề tài đó.
 	const [searchParams] = useSearchParams();
 	const [selectedId, setSelectedId] = useState<string | null>(
@@ -108,7 +109,7 @@ export function useApproval(): ApprovalState {
 	// Tăng sau khi lưu phiếu ký số ⇒ tải lại danh sách tài liệu của đề tài
 	const [filesVersion, setFilesVersion] = useState(0);
 	const [modal, setModal] = useState<ModalType>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [listLoading, setListLoading] = useState(true);
 	const [detailLoading, setDetailLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -136,11 +137,8 @@ export function useApproval(): ApprovalState {
 		[selectedId, records],
 	);
 
-	// Debounce ô tìm kiếm 300ms rồi mới gọi API
-	useEffect(() => {
-		const t = setTimeout(() => setDebouncedSearch(search), 300);
-		return () => clearTimeout(t);
-	}, [search]);
+	// Gõ xong 300ms mới gọi API
+	const debouncedSearch = useDebouncedValue(search);
 
 	// Chỉ tải đúng tab đang xem (server lọc theo status), thay vì lấy hết 4
 	// trạng thái rồi tự lọc ở client. Số đếm trên tab vẫn đủ nhờ global_stats.
@@ -294,8 +292,7 @@ export function useApproval(): ApprovalState {
 	const handleAction = useCallback(async () => {
 		if (!selected || !modal) return;
 		if ((modal === 'reject' || modal === 'request') && !comment.trim()) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			if (modal === 'approve')
 				await approveTopic(selected.id, comment.trim() || undefined, sign);
 			else if (modal === 'request')
@@ -333,17 +330,9 @@ export function useApproval(): ApprovalState {
 			if (sign) setFilesVersion((v) => v + 1);
 			setModal(null);
 			setComment('');
-			setActiveTab(newStatus);
-		} catch (err) {
-			notify.error(
-				err instanceof Error
-					? err.message
-					: 'Có lỗi xảy ra, vui lòng thử lại sau.',
-			);
-		} finally {
-			setLoading(false);
-		}
-	}, [selected, modal, comment, sign]);
+			// Ở lại tab đang xem (đề tài vừa xử lý rời khỏi danh sách) để duyệt tiếp đề tài kế
+		}, 'Có lỗi xảy ra, vui lòng thử lại sau.');
+	}, [run, selected, modal, comment, sign]);
 
 	const handleBulkAction = useCallback(async () => {
 		if (!bulkModal) return;
@@ -353,42 +342,53 @@ export function useApproval(): ApprovalState {
 			.filter((r) => checkedIds.has(r.id))
 			.map((r) => r.id);
 		if (!targetIds.length) return;
-		setLoading(true);
-		const results = await Promise.allSettled(
-			targetIds.map((id) =>
+		await run(async () => {
+			const decide = (id: string) =>
 				action === 'approve'
-					? approveTopic(id, bulkComment.trim() || undefined)
-					: rejectTopic(id, bulkComment.trim()),
-			),
-		);
-		const okIds = new Set(
-			targetIds.filter((_, i) => results[i].status === 'fulfilled'),
-		);
-		const failedCount = targetIds.length - okIds.size;
-		const newStatus: ApvStatus = action === 'approve' ? 'approved' : 'rejected';
-		setRecords((prev) =>
-			prev.map((r) =>
-				okIds.has(r.id) ? { ...r, status: newStatus, is_urgent: false } : r,
-			),
-		);
-		// Chỉ bỏ tick các đề tài đã xử lý thành công — các đề tài lỗi vẫn được
-		// chọn để user thử lại mà không cần tick lại từ đầu.
-		setCheckedIds((prev) => {
-			const next = new Set(prev);
-			okIds.forEach((id) => next.delete(id));
-			return next;
-		});
-		setBulkModal(null);
-		setBulkComment('');
-		if (okIds.size > 0) setActiveTab(newStatus);
-		const verb = action === 'approve' ? 'phê duyệt' : 'từ chối';
-		if (failedCount)
-			notify.error(
-				`Đã ${verb} ${okIds.size} đề tài, ${failedCount} đề tài lỗi`,
+					? approveTopic(id, bulkComment.trim() || undefined, sign)
+					: rejectTopic(id, bulkComment.trim(), sign);
+			// Có ký số: gọi lần lượt (mỗi phiếu một lần ký qua HSM, không dồn cùng lúc);
+			// không ký: gửi song song như trước
+			let results: PromiseSettledResult<unknown>[];
+			if (sign) {
+				results = [];
+				for (const id of targetIds) {
+					try {
+						results.push({ status: 'fulfilled', value: await decide(id) });
+					} catch (reason) {
+						results.push({ status: 'rejected', reason });
+					}
+				}
+			} else results = await Promise.allSettled(targetIds.map(decide));
+			const okIds = new Set(
+				targetIds.filter((_, i) => results[i].status === 'fulfilled'),
 			);
-		else notify.success(`Đã ${verb} ${okIds.size} đề tài`);
-		setLoading(false);
-	}, [bulkModal, bulkComment, filtered, checkedIds]);
+			const failedCount = targetIds.length - okIds.size;
+			const newStatus: ApvStatus = action === 'approve' ? 'approved' : 'rejected';
+			setRecords((prev) =>
+				prev.map((r) =>
+					okIds.has(r.id) ? { ...r, status: newStatus, is_urgent: false } : r,
+				),
+			);
+			// Chỉ bỏ tick các đề tài đã xử lý thành công — các đề tài lỗi vẫn được
+			// chọn để user thử lại mà không cần tick lại từ đầu.
+			setCheckedIds((prev) => {
+				const next = new Set(prev);
+				okIds.forEach((id) => next.delete(id));
+				return next;
+			});
+			setBulkModal(null);
+			setBulkComment('');
+			if (sign && okIds.size > 0) setFilesVersion((v) => v + 1);
+			const verb = action === 'approve' ? 'phê duyệt' : 'từ chối';
+			const signed = sign && okIds.size > 0 ? ' — phiếu có chữ ký số đã lưu vào tài liệu đề tài' : '';
+			if (failedCount)
+				notify.error(
+					`Đã ${verb} ${okIds.size} đề tài${signed}, ${failedCount} đề tài lỗi`,
+				);
+			else notify.success(`Đã ${verb} ${okIds.size} đề tài${signed}`);
+		}, 'Xử lý thất bại');
+	}, [run, bulkModal, bulkComment, filtered, checkedIds, sign]);
 
 	return {
 		records,

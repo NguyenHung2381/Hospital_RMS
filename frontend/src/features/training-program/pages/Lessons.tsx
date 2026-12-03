@@ -1,6 +1,6 @@
 import { Modal, TableEmpty } from '@/shared/components';
 import { SearchInput, SelectionCount, RowActions } from '@/shared/components/Table/TableToolbar';
-import { PlusSvg, TrashSvg } from '@/assets/icons';
+import { PlusSvg, TrashSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { isYes, matchLabel, nameMap, numText } from '@/shared/components/Excel/excelHelpers';
@@ -153,8 +153,7 @@ export default function Lessons() {
 								className={styles.clearSelectionBtn}
 								onClick={d.clearFilters}
 							>
-								Xóa lọc
-							</button>
+								<span className='icon-label'><XSvg aria-hidden='true' />Xóa lọc</span></button>
 						)}
 					</div>
 				</div>

@@ -9,6 +9,7 @@ import {
 import { formatDateVN } from '../../../shared/utils/formatDate';
 import { AlertSvg as IcAlert, WarnSvg as IcWarn } from '@/assets/icons';
 import { Modal } from '@/shared/components';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 export function ConfirmDeleteFileModal({
 	files,
@@ -19,21 +20,17 @@ export function ConfirmDeleteFileModal({
 	onClose: () => void;
 	onConfirm: () => Promise<void>;
 }) {
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 
 	const totalSize = files.reduce((s, f) => s + f.file_size, 0);
 	const isBulk = files.length > 1;
 
 	const go = async () => {
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			await onConfirm();
-		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Lỗi xóa file');
-			setLoading(false);
-		}
+		}, 'Lỗi xóa file', setError);
 	};
 
 	// Đang xóa thì không cho đóng (Esc, bấm nền, nút X) để tránh bỏ dở giữa chừng.

@@ -26,6 +26,7 @@ import { toNotif } from '../../features/notifications/utils/notifUtils';
 import { getTopics } from '../../features/topics/api/topicApi';
 import TwoFactorReminder from '../../shared/components/TwoFactorReminder';
 import { useMediaQuery } from '../../shared/hooks/useMediaQuery';
+import { usePageActionsMarks } from '../../shared/hooks/usePageActionsMarks';
 import { usePermission } from '../../shared/hooks/usePermission';
 import { maxWidth } from '../../shared/utils/breakpoints';
 import { getInitials } from '../../shared/utils/helper';
@@ -41,6 +42,7 @@ import {
 	NAV_GROUPS,
 	moduleOf,
 	sectionTabsOf,
+	isTabActive,
 	tabsAreSwitches,
 } from './nav';
 import { useAdminPageGate } from './usePageGate';
@@ -112,6 +114,7 @@ export default function AdminLayout({
 	});
 
 	const isMobile = useMediaQuery(maxWidth('lg'));
+	const pageActionsRef = usePageActionsMarks();
 
 	const effectiveCollapsed = isMobile ? false : collapsed;
 
@@ -124,11 +127,13 @@ export default function AdminLayout({
 	const drawerActive = isMobile && mobileNavOpen;
 	const mobileTriggerRef = useRef<HTMLButtonElement>(null);
 	const drawerCloseRef = useRef<HTMLButtonElement>(null);
+	const drawerRef = useRef<HTMLElement>(null);
 	useMobileDrawer({
 		active: drawerActive,
 		onClose: closeMobileNav,
 		initialFocusRef: drawerCloseRef,
 		triggerRef: mobileTriggerRef,
+		containerRef: drawerRef,
 	});
 
 	// ── Nhóm menu thu gọn (persist) ──────────
@@ -284,6 +289,7 @@ export default function AdminLayout({
 
 			{/* ══ SIDEBAR ════════════════════════════ */}
 			<aside
+				ref={drawerRef}
 				id='admin-sidebar'
 				className={`${styles.sidebar} ${effectiveCollapsed ? styles.collapsed : ''} ${mobileNavOpen ? styles.mobileDrawerOpen : ''}`}
 				// Drawer mobile đang đóng nằm ngoài màn hình: không cho Tab / trình đọc màn hình đi vào
@@ -387,7 +393,13 @@ export default function AdminLayout({
 													`${r.top + r.height / 2}px`,
 												);
 											}}
-											title={collapsed ? item.label : undefined}
+											title={
+												collapsed
+													? PENDING_BADGE_KEYS.has(item.key) && (badges[item.key as keyof typeof badges] ?? 0) > 0
+														? `${item.label} (${badges[item.key as keyof typeof badges]} đang chờ)`
+														: item.label
+													: undefined
+											}
 										>
 											{item.icon}
 											<span className={styles.navLabel}>{item.label}</span>
@@ -579,7 +591,7 @@ export default function AdminLayout({
 									to={t.to}
 									end
 									className={({ isActive }) =>
-										`${styles.sectionTab} ${isActive ? styles.sectionTabActive : ''}`
+										`${styles.sectionTab} ${isActive || isTabActive(t, location.pathname) ? styles.sectionTabActive : ''}`
 									}
 								>
 									{t.label}
@@ -596,7 +608,7 @@ export default function AdminLayout({
 								)}
 							</div>
 							{headerActions && (
-								<div className={styles.pageHeaderRight} data-page-actions=''>{headerActions}</div>
+								<div className={styles.pageHeaderRight} ref={pageActionsRef} data-page-actions=''>{headerActions}</div>
 							)}
 						</div>
 					)}

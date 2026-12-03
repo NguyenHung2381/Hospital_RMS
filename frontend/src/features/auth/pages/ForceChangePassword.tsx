@@ -14,7 +14,7 @@ import { logout } from '../api/authApi';
 import { userMessage } from '../../../shared/api/http';
 import styles from './Login.module.css';
 import { AuthPasswordInput } from '../components/AuthPasswordInput';
-import { AlertSvg, LockSvg } from '@/assets/icons';
+import { AlertSvg, LockSvg, LogoutSvg } from '@/assets/icons';
 
 type Field = 'oldPwd' | 'newPwd' | 'confirmPwd';
 
@@ -129,8 +129,7 @@ export default function ForceChangePassword() {
 						onClick={handleLogout}
 						style={{ background: 'none', border: 'none', cursor: 'pointer', alignSelf: 'center' }}
 					>
-						Đăng xuất
-					</button>
+						<span className='icon-label'><LogoutSvg aria-hidden='true' />Đăng xuất</span></button>
 				</form>
 			</div>
 		</AuthLayout>

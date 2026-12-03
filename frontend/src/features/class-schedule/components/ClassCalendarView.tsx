@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CalMode } from '../../schedule/types/calendarView.type';
 import { MONTHS_LONG } from '../../schedule/types/schedule.type';
 import {
@@ -23,6 +23,7 @@ import {
 	sessionTitle,
 	type ClassMonthData,
 } from '../utils/classCalendar';
+import { BookOpenSvg, BuildingSvg, CalendarSvg, ChevLSvg, ChevRSvg, ClockSvg, LayersSvg, SearchSvg, UserSvg, XSvg } from '@/assets/icons';
 
 interface ClassCalendarViewProps {
 	sessions:       CalendarSession[];
@@ -56,21 +57,24 @@ export function ClassCalendarView({
 	const containerRef = useRef<HTMLDivElement>(null);
 	const lastScrollTimeRef = useRef(0);
 
-	// Lăn chuột chuyển kỳ CHỈ ở chế độ tuần / tháng — chế độ năm giữ cuộn trang tự nhiên
+	// Vuốt ngang (touchpad) hoặc Shift + lăn chuột chuyển kỳ ở chế độ tuần / tháng. Lăn dọc
+	// thường để nguyên cho trình duyệt cuộn trang — không chặn, kẻo đặt chuột lên lịch là kẹt.
 	useEffect(() => {
 		const el = containerRef.current;
 		if (!el || !isSingle) return;
 		const handleWheel = (e: WheelEvent) => {
+			const delta = e.shiftKey ? e.deltaY || e.deltaX : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0;
+			if (!delta) return;
 			e.preventDefault();
 			const now = Date.now();
 			if (now - lastScrollTimeRef.current < 350) return;
-			if (e.deltaY > 0 || e.deltaX > 0) onNext();
-			else if (e.deltaY < 0 || e.deltaX < 0) onPrev();
+			if (delta > 0 && canNext) onNext();
+			else if (delta < 0 && canPrev) onPrev();
 			lastScrollTimeRef.current = now;
 		};
 		el.addEventListener('wheel', handleWheel, { passive: false });
 		return () => el.removeEventListener('wheel', handleWheel);
-	}, [isSingle, onPrev, onNext]);
+	}, [isSingle, onPrev, onNext, canPrev, canNext]);
 
 	// Ngày nghỉ lễ của mọi năm đang hiện trên lưới (tuần vắt qua năm mới, ô tháng 1 / 12 lấn sang năm bên cạnh)
 	const holidayYears = isWeek
@@ -126,7 +130,7 @@ export function ClassCalendarView({
 					title='Nhấp để phóng to tháng này'
 					onClick={() => onSelectMonth(month)}
 				>
-					<span className={styles.zoomHint}>🔍 Xem tháng</span>
+					<span className={`${styles.zoomHint} icon-label`}><SearchSvg aria-hidden='true' />Xem tháng</span>
 				</button>
 			</div>
 
@@ -199,9 +203,9 @@ export function ClassCalendarView({
 		<div ref={containerRef} className={styles.wrapper} data-view={isSingle ? 1 : 12} data-mode={mode}>
 			{isSingle && (
 				<div className={styles.navBar}>
-					<button type='button' className={styles.navBtn} onClick={onPrev} disabled={!canPrev} aria-label={prevLabel} title={prevLabel}>‹</button>
+					<button type='button' className={styles.navBtn} onClick={onPrev} disabled={!canPrev} aria-label={prevLabel} title={prevLabel}><ChevLSvg className='icon-glyph' aria-hidden='true' /></button>
 					<span className={styles.navLabel}>{isWeek && <span className={styles.navKicker}>Tuần</span>}{navLabel}</span>
-					<button type='button' className={styles.navBtn} onClick={onNext} disabled={!canNext} aria-label={nextLabel} title={nextLabel}>›</button>
+					<button type='button' className={styles.navBtn} onClick={onNext} disabled={!canNext} aria-label={nextLabel} title={nextLabel}><ChevRSvg className='icon-glyph' aria-hidden='true' /></button>
 				</div>
 			)}
 
@@ -240,13 +244,13 @@ function DetailModal({
 	const courseId = session.course_id;
 	const color = courseColor(courseId);
 
-	const rows: [string, string][] = [
-		['📅 Ngày học:', formatDateVN(session.session_date)],
-		['🕐 Giờ học:', sessionTime(session) || 'Chưa xếp giờ'],
-		['🎓 Khóa học:', session.course_name],
-		['📚 Bài học:', session.subject_name || '—'],
-		['👨‍🏫 Giảng viên:', session.lecturer_name || '—'],
-		['📍 Phòng học:', session.room || '—'],
+	const rows: [ReactNode, string, string][] = [
+		[<CalendarSvg />, 'Ngày học:', formatDateVN(session.session_date)],
+		[<ClockSvg />, 'Giờ học:', sessionTime(session) || 'Chưa xếp giờ'],
+		[<LayersSvg />, 'Khóa học:', session.course_name],
+		[<BookOpenSvg />, 'Bài học:', session.subject_name || '—'],
+		[<UserSvg />, 'Giảng viên:', session.lecturer_name || '—'],
+		[<BuildingSvg />, 'Phòng học:', session.room || '—'],
 	];
 
 	// Hộp chi tiết tự dựng: gắn ngữ nghĩa hộp thoại + bẫy focus, Esc để đóng
@@ -274,13 +278,16 @@ function DetailModal({
 							{sessionTitle(session)}
 						</h3>
 					</div>
-					<button type='button' className={styles.popoverClose} onClick={onClose} aria-label='Đóng chi tiết buổi học'>✕</button>
+					<button type='button' className={styles.popoverClose} onClick={onClose} aria-label='Đóng chi tiết buổi học'><XSvg className='icon-glyph' aria-hidden='true' /></button>
 				</div>
 
 				<div className={styles.detailBody}>
-					{rows.map(([label, val]) => (
+					{rows.map(([icon, label, val]) => (
 						<div key={label} className={styles.detailRow}>
-							<span className={styles.detailLabel}>{label}</span>
+							<span className={`${styles.detailLabel} icon-label`}>
+								{icon}
+								{label}
+							</span>
 							<span className={styles.detailVal}>{val}</span>
 						</div>
 					))}
@@ -288,7 +295,7 @@ function DetailModal({
 
 				<div className={styles.detailFoot}>
 					<button type='button' className={styles.detailEditBtn} onClick={() => onOpenCourse(courseId)}>
-						📋 Mở lịch học & điểm danh của khóa
+						<span className='icon-label'><CalendarSvg aria-hidden='true' />Mở lịch học & điểm danh của khóa</span>
 					</button>
 				</div>
 			</div>

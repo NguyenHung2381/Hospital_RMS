@@ -16,6 +16,7 @@ import { dk, fmt, panelState } from '../components/dashKitHelpers';
 import { useDashboard } from '../hooks/useDashboard';
 import { useUpcomingCouncils } from '../hooks/useUpcomingCouncils';
 import type { DeptStat } from '../types/dashboard.type';
+import { usePermission } from '@/shared/hooks/usePermission';
 import {
 	APPROVAL_CONFIG,
 	STATUS_COLORS,
@@ -26,7 +27,7 @@ import {
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 export default function ResearchDashboard() {
-	const { stats, statsLoading: loading, statsError: error } = useDashboard();
+	const { stats, statsLoading: loading, statsError: error, reload } = useDashboard();
 	const { upcomingCouncils, councilsLoading, councilsError } = useUpcomingCouncils();
 
 	const year = new Date().getFullYear();
@@ -71,6 +72,8 @@ export default function ResearchDashboard() {
 	const depts = stats?.by_department ?? [];
 	const approvals = stats?.recent_approvals ?? [];
 
+	const canApproveTopics = usePermission().has('topics:approve');
+
 	return (
 		<AdminLayout
 			pageTitle='Tổng quan nghiên cứu khoa học'
@@ -81,9 +84,10 @@ export default function ResearchDashboard() {
 			<AttentionStrip
 				loading={loading}
 				error={error}
+				onRetry={reload}
 				items={[
 					{
-						kind: 'pending',
+						kind: canApproveTopics ? 'pending' : 'info',
 						count: st?.submitted ?? 0,
 						label: 'đề tài chờ thẩm định',
 						to: '/admin/approvals',

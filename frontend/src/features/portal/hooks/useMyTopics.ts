@@ -438,6 +438,7 @@ export function useMyTopics() {
 	}
 
 	return {
+		refreshData,
 		// user info
 		fullName,
 		userRole,

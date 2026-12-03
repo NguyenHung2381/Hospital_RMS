@@ -10,6 +10,7 @@ import type {
 	CmeCreditGroup,
 } from '../types/cmeCatalog.type';
 import { CONVERSION_METHOD, UNIT_SUGGESTIONS } from '../utils/cmeConversion';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const CODE_RE = /^[A-Za-z0-9_]{1,20}$/;
 
@@ -52,6 +53,8 @@ export function CmeCategoryFormModal({
 					description: '',
 				},
 	);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form);
 	const unitId = useId();
 	const [errors, setErrors] = useState<Partial<Record<keyof CmeCategoryFormData, string>>>({});
 
@@ -95,6 +98,7 @@ export function CmeCategoryFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			title={item ? 'Chỉnh sửa loại hình quy đổi' : 'Thêm loại hình quy đổi'}
 			subtitle={item ? `Cập nhật — ${item.name}` : 'Loại hoạt động và công thức quy đổi ra giờ CME'}

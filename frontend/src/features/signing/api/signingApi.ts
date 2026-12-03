@@ -6,13 +6,7 @@ import type {
 	SigningLogPage,
 	SigningStatus,
 } from '../types/signing.type';
-
-const qs = (params: Record<string, string | number | undefined | null>) => {
-	const sp = new URLSearchParams();
-	for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
-	const s = sp.toString();
-	return s ? `?${s}` : '';
-};
+import { queryString } from '@/shared/api/path';
 
 export const signingApi = {
 	// ─── Quản trị (signing:manage) ────────────────────────────────────────
@@ -26,7 +20,7 @@ export const signingApi = {
 	/** Ký thử phiếu mẫu — trả file PDF đã ký */
 	testSignAccount: (id: number) => apiClient.postBlob(`/signing/accounts/${id}/test-sign`, {}),
 	logs: (q: { page?: number; limit?: number; status?: string; doc_type?: string; account_id?: number | '' }) =>
-		apiClient.get<SigningLogPage>(`/signing/logs${qs(q)}`),
+		apiClient.get<SigningLogPage>(`/signing/logs${queryString(q)}`),
 	getConfig: () => apiClient.get<SigningConfig>('/signing/config'),
 	saveConfig: (data: Pick<SigningConfig, 'enabled' | 'self_manage' | 'features' | 'providers'>) =>
 		apiClient.put<SigningConfig>('/signing/config', data),

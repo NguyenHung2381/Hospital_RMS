@@ -87,6 +87,7 @@ DELETE /api/v1/councils/:id/topics/:topic_id/substitute/:role  councils:update
 POST   /api/v1/councils/auto-assign  councils:create
 POST   /api/v1/councils/export-excel  councils:read
 POST   /api/v1/councils/import-excel  councils:create
+POST   /api/v1/councils/import-template  councils:create
 GET    /api/v1/councils/my-progress  authOnly
 GET    /api/v1/councils/my-progress/count  authOnly
 POST   /api/v1/councils/progress/:topic_id/comment-image  authOnly
@@ -128,6 +129,7 @@ PUT    /api/v1/courses/:id/lesson-lecturers  courses:update
 GET    /api/v1/courses/:id/lessons  courses:read
 POST   /api/v1/courses/:id/practice-book/export  courses:read
 POST   /api/v1/courses/:id/practice-book/import  courses:update
+POST   /api/v1/courses/:id/practice-book/template  courses:update
 POST   /api/v1/courses/:id/practice/auto-arrange  courses:update
 GET    /api/v1/courses/:id/program-documents  courses:read
 GET    /api/v1/courses/:id/programs  courses:read
@@ -355,6 +357,7 @@ POST   /api/v1/public/course-registration/draft/application  public
 POST   /api/v1/public/course-registration/draft/proposal  public
 POST   /api/v1/public/course-registration/email-otp  public
 POST   /api/v1/public/course-registration/email-otp/verify  public
+POST   /api/v1/public/course-registration/precheck/:kind  public
 GET    /api/v1/public/course-registration/rules  public
 POST   /api/v1/public/course-registration/staff-check  public
 GET    /api/v1/public/courses  public
@@ -518,6 +521,7 @@ GET    /api/v1/staff-licenses/:id  staff_licenses:read
 PUT    /api/v1/staff-licenses/:id  staff_licenses:update
 GET    /api/v1/staff-licenses/by-user/:userId  staff_licenses:read
 POST   /api/v1/staff-licenses/import-excel  staff_licenses:update
+POST   /api/v1/staff-licenses/import-template  staff_licenses:update
 GET    /api/v1/staff-licenses/mentors  staff_licenses:read | lecturers:read | courses:update
 GET    /api/v1/surveys/  surveys:manage
 POST   /api/v1/surveys/  surveys:manage
@@ -597,6 +601,7 @@ POST   /api/v1/trainees/duplicates/dismiss  trainees:delete
 GET    /api/v1/trainees/filter-options  trainees:read
 POST   /api/v1/trainees/grant-accounts  trainees:manage
 POST   /api/v1/trainees/import-excel  trainees:import
+POST   /api/v1/trainees/import-template  trainees:import
 POST   /api/v1/trainees/merge  trainees:delete
 POST   /api/v1/trainees/merge/preview  trainees:read
 GET    /api/v1/trainees/merges  trainees:read
@@ -624,6 +629,7 @@ GET    /api/v1/training-programs/:id/results  courses:read
 DELETE /api/v1/training-programs/documents/:docId  training_programs:update
 PATCH  /api/v1/training-programs/documents/:docId/download  training_programs:read
 POST   /api/v1/training-programs/import-catalog  training_programs:create
+POST   /api/v1/training-programs/import-catalog-template  training_programs:create
 PUT    /api/v1/training-programs/lesson-links/:linkId  training_programs:update
 DELETE /api/v1/training-programs/lesson-links/:linkId  training_programs:update
 POST   /api/v1/training-programs/lessons  training_programs:update

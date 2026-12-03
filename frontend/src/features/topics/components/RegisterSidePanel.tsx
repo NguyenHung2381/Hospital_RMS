@@ -4,11 +4,11 @@ import { Badge } from '@/shared/components';
 import type { MyTopic } from '../types/topicregister.type';
 import {
 	BADGE_TONE,
-	fmtDate,
 	GUIDE_STEPS,
 	STATUS_CFG,
 } from '../utils/topicRegisterHelpers';
 import styles from '../pages/TopicRegister.module.css';
+import { formatDateVN } from '@/shared/utils/formatDate';
 
 interface RegisterSidePanelProps {
 	myTopics: MyTopic[];
@@ -96,7 +96,7 @@ export function RegisterSidePanel({
 							>
 								<div className={styles.myTopicTitle}>{t.title}</div>
 								<div className={styles.myTopicMeta}>
-									<span>{fmtDate(t.created_at)}</span>
+									<span>{formatDateVN(t.created_at)}</span>
 									<Badge
 										tone={BADGE_TONE[t.status]}
 										dot

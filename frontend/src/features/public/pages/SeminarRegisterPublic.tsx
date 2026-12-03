@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertSvg } from '@/assets/icons';
+import { AlertSvg, ChevLSvg } from '@/assets/icons';
 import { DatePicker } from '@/shared/components';
 import PublicLayout from '../../../layouts/PublicLayout';
 import { GENDER_OPTIONS } from '../../../shared/utils/gender';
@@ -49,6 +49,8 @@ const EMPTY_FORM = {
 // nghị, gắn vào văn bản). Đăng ký xong chuyển sang trang vé — trang vé tự lưu ảnh QR cá
 // nhân về máy. Mất / chưa lưu được ảnh QR thì quét lại QR này → "Xem lại mã QR đã đăng
 // ký" → họ tên + ngày sinh ⇒ mở lại trang vé (backend seminarPublicService.lookupTicket).
+const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
 export default function SeminarRegisterPublic() {
 	const { token = '' } = useParams();
 	const navigate = useNavigate();
@@ -91,9 +93,35 @@ export default function SeminarRegisterPublic() {
 			.catch((e) => setLoadError(e instanceof Error ? e.message : 'Không tải được thông tin hội nghị'));
 	}, [token]);
 
+	// Lỗi không gắn được vào ô nào (gửi thất bại, chống bot…) thì cuộn lên đầu để thấy thông báo;
+	// lỗi của một ô thì focus thẳng ô đó (fail bên dưới) nên không cuộn lên
+	const focusedFieldRef = useRef(false);
 	useEffect(() => {
-		if (error) window.scrollTo({ top: 0, behavior: 'smooth' });
+		if (!error) return;
+		if (focusedFieldRef.current) {
+			focusedFieldRef.current = false;
+			return;
+		}
+		window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 	}, [error]);
+
+	/** Báo lỗi tại ô: tô đỏ + focus ô, đồng thời giữ dòng tóm tắt ở đầu form. */
+	const fail = (key: string, msg: string) => {
+		setFieldErrors((errs) => ({ ...errs, [key]: msg }));
+		const id =
+			key === 'full_name' && form.source === 'internal'
+				? 's-staff-name'
+				: key === 'staff_number'
+					? 's-staff-number'
+					: `s-${key}`;
+		const el = document.getElementById(id);
+		if (el) {
+			focusedFieldRef.current = true;
+			el.focus({ preventScroll: true });
+			el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+		}
+		setError(msg);
+	};
 
 	const set = (field: keyof typeof EMPTY_FORM) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
 		setForm((f) => ({ ...f, [field]: e.target.value }));
@@ -142,10 +170,10 @@ export default function SeminarRegisterPublic() {
 		e.preventDefault();
 		setError('');
 		if (!form.source) return setError('Vui lòng chọn nội viện / ngoại viện');
-		if (!form.full_name.trim()) return setError('Vui lòng nhập họ tên');
+		if (!form.full_name.trim()) return fail('full_name', 'Vui lòng nhập họ tên');
 		if (form.source === 'internal') {
-			if (!form.staff_number.trim()) return setError('Vui lòng nhập mã nhân viên');
-			if (!staff) return setError('Vui lòng bấm "Lấy thông tin" để xác nhận nhân viên');
+			if (!form.staff_number.trim()) return fail('staff_number', 'Vui lòng nhập mã nhân viên');
+			if (!staff) return fail('staff_number', 'Vui lòng bấm "Lấy thông tin" để xác nhận nhân viên');
 		}
 		// Bắt buộc / ràng buộc theo Cấu hình form — nội viện chỉ có họ tên + mã NV
 		const values: Record<string, string> =
@@ -154,8 +182,8 @@ export default function SeminarRegisterPublic() {
 				: Object.fromEntries(Object.entries(form).filter(([k]) => k !== 'website' && k !== 'staff_number'));
 		const cfgErrs = cfg.validate(values, custom, { mode: 'create' });
 		setFieldErrors(cfgErrs);
-		const firstCfgErr = Object.values(cfgErrs)[0];
-		if (firstCfgErr) return setError(firstCfgErr);
+		const firstCfgKey = Object.keys(cfgErrs).find((k) => cfgErrs[k]);
+		if (firstCfgKey) return fail(firstCfgKey, cfgErrs[firstCfgKey]);
 		if (!captcha.payload) return setError('Vui lòng hoàn tất bước xác nhận');
 
 		setSubmitting(true);
@@ -191,7 +219,7 @@ export default function SeminarRegisterPublic() {
 				full_name: f.full_name || form.full_name,
 				staff_number: f.staff_number || form.staff_number,
 			}));
-		window.scrollTo({ top: 0, behavior: 'smooth' });
+		window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 	};
 
 	const handleLookup = async (e: React.FormEvent) => {
@@ -387,7 +415,10 @@ export default function SeminarRegisterPublic() {
 						className={styles.ticketLookupBack}
 						onClick={() => switchMode('register')}
 					>
-						← Quay lại đăng ký
+						<span className='icon-label'>
+							<ChevLSvg aria-hidden='true' />
+							Quay lại đăng ký
+						</span>
 					</button>
 				</>
 			) : !seminar.registration_open ? (

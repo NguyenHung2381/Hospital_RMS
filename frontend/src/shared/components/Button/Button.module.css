@@ -97,7 +97,12 @@
 	background: var(--tone-amber-border);
 }
 .warning:active:not(:disabled) {
-	background: color-mix(in srgb, var(--tone-amber-border) 85%, var(--tone-amber-fg));
+	background: var(--tone-amber-border);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.warning:active:not(:disabled) {
+		background: color-mix(in srgb, var(--tone-amber-border) 85%, var(--tone-amber-fg));
+	}
 }
 
 .danger {
@@ -110,8 +115,13 @@
 	border-color: var(--color-error);
 }
 .danger:active:not(:disabled) {
-	background: color-mix(in srgb, var(--tone-red-border) 85%, var(--tone-red-fg));
+	background: var(--tone-red-border);
 	border-color: var(--color-error);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.danger:active:not(:disabled) {
+		background: color-mix(in srgb, var(--tone-red-border) 85%, var(--tone-red-fg));
+	}
 }
 
 .primary {
@@ -124,8 +134,14 @@
 	border-color: var(--color-primary-darker);
 }
 .primary:active:not(:disabled) {
-	background: color-mix(in srgb, var(--color-primary-darker) 85%, #000);
-	border-color: color-mix(in srgb, var(--color-primary-darker) 85%, #000);
+	background: var(--color-primary-darker);
+	border-color: var(--color-primary-darker);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.primary:active:not(:disabled) {
+		background: color-mix(in srgb, var(--color-primary-darker) 85%, #000);
+		border-color: color-mix(in srgb, var(--color-primary-darker) 85%, #000);
+	}
 }
 
 /* Spinner (keyframes cục bộ trong module này) */

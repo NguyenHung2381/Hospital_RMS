@@ -87,7 +87,7 @@
 .modeCard:hover {
   border-color: var(--color-primary-light);
 }
-.modeCard:has(input:checked) {
+.modeCard[data-checked] {
   border-color: var(--color-primary);
   background: var(--color-primary-pale);
 }
@@ -151,7 +151,7 @@
 .checkItem:hover {
   background: var(--color-white);
 }
-.checkItem:has(input:checked) {
+.checkItem[data-checked] {
   color: var(--color-gray-900);
 }
 .checkItem input {
@@ -175,7 +175,7 @@
   color: var(--color-gray-600);
   white-space: nowrap;
 }
-.checkItem:has(input:checked) .code {
+.checkItem[data-checked] .code {
   background: var(--color-primary-pale);
   color: var(--color-primary-dark);
 }
@@ -203,7 +203,7 @@
 .chip:hover {
   border-color: var(--color-primary);
 }
-.chip:has(input:checked) {
+.chip[data-checked] {
   border-color: var(--color-primary);
   background: var(--color-primary-pale);
   color: var(--color-primary-dark);

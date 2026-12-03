@@ -190,6 +190,7 @@ export function useUserHome() {
 	})();
 
 	return {
+		refreshData,
 		navigate,
 		fullName,
 		roleName,

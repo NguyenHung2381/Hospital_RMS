@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { Button, Card, SearchInput } from '../../../shared/components';
+import { Button, Card, SearchInput, UnsavedChangesModal } from '../../../shared/components';
+import { useUnsavedChangesGuard } from '../../../shared/hooks/useUnsavedChangesGuard';
 import { notify } from '../../../shared/utils/feedback';
 import { cx } from '../../../shared/utils/cx';
 import { saveBlob } from '../../../shared/utils/saveBlob';
 import { ApiError } from '../../../shared/api/http';
-import { DownloadSvg, EyeOffSvg, EyeSvg, InfoSvg, RefreshSvg, UploadSvg, WarnSvg } from '../../../assets/icons';
+import { ArrowRSvg, DownloadSvg, EyeOffSvg, EyeSvg, InfoSvg, RefreshSvg, UploadSvg, WarnSvg } from '../../../assets/icons';
 import { resetMenuConfig } from '../../../shared/hooks/useMenuConfig';
 import { resetModules } from '../../../shared/hooks/useModules';
 import { resetUploadPolicy } from '../../../shared/hooks/useUploadPolicy';
@@ -221,12 +222,8 @@ export default function SystemSettings() {
 		return () => window.removeEventListener('keydown', onKey);
 	}, []);
 	const hasDirty = dirty.length > 0;
-	useEffect(() => {
-		if (!hasDirty) return;
-		const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-		window.addEventListener('beforeunload', warn);
-		return () => window.removeEventListener('beforeunload', warn);
-	}, [hasDirty]);
+	// Chặn cả đóng tab lẫn chuyển trang trong ứng dụng (bấm mục khác trên menu) khi còn thay đổi chưa lưu
+	const { blocker } = useUnsavedChangesGuard(hasDirty);
 
 	const modules = SECTIONS.find((s) => s.id === 'modules')!.groups[0].fields;
 	const smtp = saved.SMTP_HOST || env.SMTP_HOST;
@@ -311,7 +308,7 @@ export default function SystemSettings() {
 							{g.items.map((it) => {
 								const visible = it.locked || !hidden.has(it.key);
 								return (
-									<label key={it.key} className={cx(styles.menuItem, !visible && styles.menuItemOff)}>
+									<label key={it.key} className={cx(styles.menuItem, !visible && styles.menuItemOff)} data-disabled={it.locked || undefined}>
 										<span className={styles.menuLabel}>{it.label}</span>
 										{it.locked && <span className={styles.tag}>Luôn hiện</span>}
 										{!it.locked && moduleOff(it.module) && (
@@ -825,7 +822,7 @@ export default function SystemSettings() {
 							{results.map(({ section: s, groups }) => (
 								<div key={s.id} className={styles.resultSection}>
 									<button type='button' className={styles.resultHead} onClick={() => setTab(s.id)}>
-										<s.icon /> {s.title} <span>Mở tab →</span>
+										<s.icon /> {s.title} <span className='icon-label'>Mở tab <ArrowRSvg aria-hidden='true' /></span>
 									</button>
 									{groups.map(({ group, fields }, i) => renderGroup(group, `${s.id}-${i}`, fields))}
 								</div>
@@ -960,6 +957,9 @@ export default function SystemSettings() {
 					)}
 				</div>
 			</div>
+			<UnsavedChangesModal blocker={blocker}>
+				Còn {dirty.length} thiết lập chưa lưu. Rời trang bây giờ sẽ mất các thay đổi này — bấm «Lưu» trước nếu muốn giữ.
+			</UnsavedChangesModal>
 		</AdminLayout>
 	);
 }

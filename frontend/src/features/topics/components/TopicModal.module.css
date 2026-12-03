@@ -252,7 +252,12 @@
 	border-color: var(--tone);
 	background: var(--tone-bg);
 	color: var(--tone-fg);
-	box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 15%, transparent);
+	box-shadow: 0 0 0 3px var(--tone);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.statusChipActive {
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 15%, transparent);
+	}
 }
 
 .tone_amber {

@@ -1,9 +1,6 @@
 import { notify } from '@/shared/utils/feedback';
 import { saveBlob } from '@/shared/utils/saveBlob';
 
-/** Hôm nay theo giờ Việt Nam, dạng YYYY-MM-DD (mặc định / giới hạn ô ngày nộp). */
-export const todayVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-
 /** "1.500.000" / "1 500 000" ⇒ 1500000 */
 export const parseVndInput = (v: string) => Number(v.replace(/[.\s,]/g, ''));
 

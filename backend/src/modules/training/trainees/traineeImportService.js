@@ -19,6 +19,10 @@ const { httpError } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
 const formConfigService = require('../../forms/formConfigService');
 const { validateValues } = require('../../forms/fieldRules');
+const { lazyRequire } = require('../../../utils/lazyRequire');
+/** @type {typeof import('exceljs')} */
+const ExcelJS = lazyRequire('exceljs');
+const xl = require('../../../utils/excelTemplate');
 
 const COLUMN_MATCHERS = [
 	['stt', (h) => h === 'stt' || h === 'tt' || h === 'so tt'],
@@ -357,7 +361,62 @@ const importExcel = async ({ buffer, dry_run, sensitive = false }, actorId) => {
 	};
 };
 
+// File mẫu: tên cột khớp COLUMN_MATCHERS; Đối tượng / Khoa chọn từ danh mục (khoa gõ tự do được).
+const TEMPLATE_COLUMNS = [
+	{ key: 'stt', header: 'STT', width: 6 },
+	{ key: 'full_name', header: 'Họ và tên', width: 26 },
+	{ key: 'dob', header: 'Ngày sinh', width: 13 },
+	{ key: 'gender', header: 'Giới tính', width: 10 },
+	{ key: 'national_id', header: 'CCCD', width: 16 },
+	{ key: 'phone', header: 'Số điện thoại', width: 14 },
+	{ key: 'email', header: 'Email', width: 26 },
+	{ key: 'address', header: 'Địa chỉ', width: 30 },
+	{ key: 'trainee_type', header: 'Đối tượng học viên', width: 20 },
+	{ key: 'department', header: 'Khoa/phòng', width: 26 },
+	{ key: 'qualification', header: 'Trình độ chuyên môn', width: 20 },
+	{ key: 'school', header: 'Trường đào tạo', width: 26 },
+	{ key: 'graduated_year', header: 'Năm tốt nghiệp', width: 12 },
+	{ key: 'notes', header: 'Ghi chú', width: 24 },
+];
+
+const templateWorkbook = async () => {
+	const pool = await getPool();
+	const [types, depts] = await Promise.all([
+		pool.request().query('SELECT name FROM trainee_types ORDER BY name'),
+		pool.request().query('SELECT name FROM departments ORDER BY name'),
+	]);
+	const wb = new ExcelJS.Workbook();
+	const ws = xl.buildSheet(wb, {
+		sheetName: 'Học viên',
+		title: 'MẪU NHẬP HỌC VIÊN',
+		subtitle:
+			'Bắt buộc: Họ và tên. Ngày ghi dd/mm/yyyy. Học viên đã có (trùng CCCD) sẽ được cập nhật, không tạo mới.',
+		columns: TEMPLATE_COLUMNS,
+	});
+	// CCCD / SĐT / ngày sinh dạng chữ: không mất số 0 đầu, không bị Excel đổi kiểu ngày
+	for (const key of ['dob', 'national_id', 'phone']) ws.getColumn(key).numFmt = '@';
+	const typeRange = xl.addLookupSheet(
+		wb,
+		'DM_DoiTuong',
+		'Đối tượng học viên',
+		types.recordset.map((t) => t.name),
+	);
+	const deptRange = xl.addLookupSheet(
+		wb,
+		'DM_Khoa',
+		'Khoa/phòng',
+		depts.recordset.map((d) => d.name),
+	);
+	xl.addDropdowns(ws, TEMPLATE_COLUMNS, {
+		gender: ['Nam', 'Nữ'],
+		trainee_type: typeRange && { range: typeRange },
+		department: deptRange && { range: deptRange, freeText: true },
+	});
+	return wb;
+};
+
 module.exports = {
+	templateWorkbook,
 	importExcel,
 	COLUMN_MATCHERS,
 	parseWorkbook,

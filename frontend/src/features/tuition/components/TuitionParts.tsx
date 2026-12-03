@@ -3,7 +3,7 @@ import { QRCode } from 'antd';
 import { Badge, FileDropzone, FormField, Modal, ModalActions } from '@/shared/components';
 import { DatePicker } from '@/shared/components/Input/DatePicker';
 import m from '@/shared/components/Modal/Modal.module.css';
-import { formatDateVN } from '@/shared/utils/formatDate';
+import { formatDateVN, todayVN } from '@/shared/utils/formatDate';
 import { notify } from '@/shared/utils/feedback';
 import {
 	PAYMENT_METHOD,
@@ -14,8 +14,9 @@ import {
 	type TuitionPayment,
 } from '../types/tuition.type';
 import { buildVietQr } from '../utils/vietqr';
-import { parseVndInput, todayVN } from '../utils/tuitionHelpers';
+import { parseVndInput } from '../utils/tuitionHelpers';
 import s from './Tuition.module.css';
+import { CopySvg } from '@/assets/icons';
 
 
 /** Học phí · miễn giảm · đã nộp · còn lại (số chính) */
@@ -63,8 +64,7 @@ function CopyField({ label, value, mono }: { label: string; value: string; mono?
 				onClick={copy}
 				aria-label={`Chép ${label.toLowerCase()}`}
 			>
-				Chép
-			</button>
+				<span className='icon-label'><CopySvg aria-hidden='true' />Chép</span></button>
 		</div>
 	);
 }

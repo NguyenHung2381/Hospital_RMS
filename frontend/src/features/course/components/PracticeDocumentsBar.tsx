@@ -51,7 +51,7 @@ export function PracticeDocumentsBar({
 					<button
 						key={d.type}
 						type='button'
-						className={styles.btnGhost}
+						className={styles.docBtn}
 						disabled={!!busy || (d.per_rotation && info.rotations.length === 0)}
 						title={
 							d.per_rotation
@@ -62,7 +62,7 @@ export function PracticeDocumentsBar({
 						}
 						onClick={() => run(d.type, d.type)}
 					>
-						<DocSvg /> {busy === d.type ? 'Đang tạo…' : d.per_rotation ? `${d.label} (tất cả vòng)` : d.label}
+						<DocSvg /> <span>{busy === d.type ? 'Đang tạo…' : d.per_rotation ? `${d.label} (tất cả vòng)` : d.label}</span>
 					</button>
 				))}
 			</div>

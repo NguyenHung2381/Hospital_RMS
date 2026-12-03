@@ -2,7 +2,7 @@ import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRSvg, BookOpenSvg, CalendarSvg, ClipboardCheckSvg, ClockSvg, DocPlusSvg, LayersSvg, UsersSvg } from '@/assets/icons';
-import { Badge, Button, Card, EmptyState, InlineLoading } from '@/shared/components';
+import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { notify } from '@/shared/utils/feedback';
 import UserLayout from '../../../layouts/UserLayout';
@@ -96,13 +96,18 @@ function EnrolledItem({ c }: { c: MyEnrolledCourse }) {
 			className={`${styles.item} ${styles.clickable}`}
 			role='link'
 			tabIndex={0}
-			onClick={() => navigate(`/user/khoa-hoc/${c.id}`)}
-			onKeyDown={(e) => e.key === 'Enter' && navigate(`/user/khoa-hoc/${c.id}`)}
+			// Bỏ qua cú bấm / phím từ nút bên trong thẻ (phân trang bảng điểm…) — trước đây bấm
+			// đổi trang cũng nhảy sang chi tiết khóa
+			onClick={(e) => {
+				if ((e.target as HTMLElement).closest('button, a, input, select, textarea, [role="button"]')) return;
+				navigate(`/user/khoa-hoc/${c.id}`);
+			}}
+			onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && navigate(`/user/khoa-hoc/${c.id}`)}
 		>
 			<div className={styles.itemHead}>
 				<div className={styles.itemTitle}>{c.name}</div>
 				<div className={styles.badges}>
-					{c.open_exam_count > 0 && <Badge tone='red'>{c.open_exam_count} bài kiểm tra đang mở</Badge>}
+					{c.open_exam_count > 0 && <Badge tone='pink'>{c.open_exam_count} bài kiểm tra đang mở</Badge>}
 					{c.enrollment_status !== 'approved' && cfgBadge(ENROLLMENT_STATUS_CFG[c.enrollment_status])}
 					{c.waitlist_position != null && <Badge tone='amber'>Chờ khóa sau · vị trí {c.waitlist_position}</Badge>}
 					{cfgBadge(DISPLAY_STATUS_CFG[c.display_status])}
@@ -454,7 +459,7 @@ function PendingGradingCard({ onCount }: { onCount?: (n: number) => void }) {
 						key={attempt.id}
 						attempt={attempt}
 						gradeAnswer={teachingApi.gradeAnswer}
-						backLabel='← Đóng'
+						backLabel='Đóng'
 						onBack={closeAttempt}
 						onGraded={(updated) => setAttempt((prev) => (prev && prev.id === updated.id ? updated : prev))}
 					/>
@@ -515,10 +520,13 @@ export default function MyTraining() {
 			pageTitle='Khóa học của tôi'
 			pageSubtitle='Lịch học, kết quả học tập, chứng chỉ và các khóa bạn giảng dạy'
 		>
-			{error && (
-				<EmptyState
-					title='Không thể tải dữ liệu'
+			{error && !data && (
+				<ErrorState
 					desc={error}
+					onRetry={() => {
+						setError('');
+						load();
+					}}
 				/>
 			)}
 			{!data && !error && <InlineLoading />}
@@ -609,7 +617,7 @@ export default function MyTraining() {
 									>
 										{t.icon}
 										{t.label}
-										<span className={`${styles.tabCount} ${t.alert ? styles.tabCountAlert : ''}`}>{t.count}</span>
+										<span className={`${styles.tabCount} ${t.alert ? styles.tabCountPending : ''}`}>{t.count}</span>
 									</button>
 								))}
 							</div>

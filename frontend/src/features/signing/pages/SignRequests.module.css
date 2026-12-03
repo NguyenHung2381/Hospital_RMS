@@ -18,6 +18,20 @@
 .row {
 	cursor: pointer;
 }
+.rowLink {
+	display: block;
+	color: inherit;
+	text-decoration: none;
+}
+.rowLink:hover {
+	color: var(--color-primary-dark);
+	text-decoration: underline;
+}
+.rowNote {
+	margin-top: 2px;
+	font-size: var(--font-size-xs, 12px);
+	color: var(--tone-amber-fg);
+}
 .checkCol {
 	width: 44px;
 }

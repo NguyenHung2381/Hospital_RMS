@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { useFocusTrap } from '@/shared/hooks/useFocusTrap';
+import { confirmDialog } from '@/shared/components';
 import { CheckCircleSvg, MessageSvg, XCircleSvg } from '@/assets/icons';
 import styles from '../pages/Approval.module.css';
 import { SignToggle } from '../../signing/components/SignToggle';
@@ -58,7 +59,24 @@ export function ConfirmModal({
 	const titleId = useId();
 	const descId = useId();
 	// Giữ focus trong hộp thoại, Esc để đóng, trả focus về nút đã mở khi đóng
-	useFocusTrap(dialogRef, { active: true, onEscape: onClose });
+	// Đang gửi thì không đóng; đã gõ nội dung thì hỏi trước khi bỏ (trước đây Esc / bấm nền
+	// đóng ngay, kể cả lúc đang gửi, và mất lý do vừa gõ)
+	const requestClose = async () => {
+		if (loading) return;
+		if (
+			comment.trim() &&
+			!(await confirmDialog({
+				title: 'Bỏ nội dung đã nhập?',
+				message: 'Nội dung bạn vừa nhập sẽ mất khi đóng hộp thoại.',
+				confirmLabel: 'Bỏ nội dung',
+				cancelLabel: 'Tiếp tục nhập',
+				tone: 'danger',
+			}))
+		)
+			return;
+		onClose();
+	};
+	useFocusTrap(dialogRef, { active: true, onEscape: () => void requestClose() });
 	useEffect(() => {
 		commentRef.current?.focus();
 	}, []);
@@ -80,7 +98,8 @@ export function ConfirmModal({
 		<div
 			className={styles.modalBackdrop}
 			onClick={(e) => {
-				if (e.target === e.currentTarget) onClose();
+				// Bấm nền: chỉ đóng khi chưa gõ gì và không đang gửi
+				if (e.target === e.currentTarget && !loading && !comment.trim()) onClose();
 			}}
 		>
 			<div
@@ -138,7 +157,8 @@ export function ConfirmModal({
 					<button
 						type='button'
 						className={styles.btnCancel}
-						onClick={onClose}
+						onClick={() => void requestClose()}
+						disabled={loading}
 					>
 						Hủy
 					</button>

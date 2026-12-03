@@ -2,7 +2,8 @@
 	position: fixed;
 	inset: 0;
 	background: rgba(0, 0, 0, 0.65);
-	z-index: 600;
+	/* Trên Drawer / Modal (mở từ trong chúng; portal nằm cuối body nên cùng tầng vẫn đè lên) */
+	z-index: var(--z-modal);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -41,6 +42,58 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+/* Tên tệp + dòng phụ; co lại trước, nút xử lý bên phải giữ nguyên */
+.viewerHeading {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+}
+
+.viewerHeading .viewerTitle {
+	min-width: 0;
+}
+
+.viewerMeta {
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+	overflow-wrap: anywhere;
+}
+
+.viewerActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.viewerNotice {
+	padding: var(--space-2) 20px;
+	border-bottom: 1px solid var(--color-gray-100);
+	flex-shrink: 0;
+	max-height: 30%;
+	overflow-y: auto;
+}
+
+/* Màn hẹp: nút xử lý xuống dòng riêng dưới tên tệp, nút đóng vẫn ở góc phải */
+@media (max-width: 640px) {
+	.viewerHeader {
+		flex-wrap: wrap;
+		padding: 12px 14px;
+	}
+	.viewerHeading {
+		flex-basis: calc(100% - 40px);
+	}
+	.viewerActions {
+		order: 3;
+		width: 100%;
+	}
+	.viewerNotice {
+		padding: var(--space-2) 14px;
+	}
 }
 
 .viewerClose {
@@ -147,4 +200,7 @@
 		opacity: 1;
 		transform: translateY(0) scale(1);
 	}
+}
+.viewerModal:focus {
+	outline: none;
 }

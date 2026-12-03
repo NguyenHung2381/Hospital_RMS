@@ -757,6 +757,13 @@
 	outline: 2px solid var(--color-primary);
 	outline-offset: 2px;
 }
+/* Chromium 88–89 không có :has() — dự phòng bằng :focus-within */
+@supports not selector(:has(*)) {
+	.permOpt:focus-within {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+}
 .permOptOn,
 .permOptOn:hover {
 	border-color: var(--color-primary);

@@ -3,7 +3,7 @@ import { Badge } from '../../../shared/components/Badge';
 import { Button } from '../../../shared/components/Button';
 import { InlineLoading } from '../../../shared/components/Loading/Skeleton';
 import { Modal } from '../../../shared/components/Modal';
-import { formatDateTimeVN, formatDateVN } from '../../../shared/utils/formatDate';
+import { formatDateVN, formatStamp } from '../../../shared/utils/formatDate';
 import { genderLabel } from '../../../shared/utils/gender';
 import { getMergeCandidate } from '../api/personMergeApi';
 import {
@@ -18,6 +18,7 @@ import {
 	SOURCE_LABEL,
 } from '../types/personMerge.type';
 import styles from './MergeCompareModal.module.css';
+import { CheckSvg } from '@/assets/icons';
 
 interface Props {
 	id: number;
@@ -65,7 +66,7 @@ const INFO_ROWS: [string, (p: PersonSummary) => string][] = [
 	['Tài khoản đăng nhập', (p) => (p.has_account ? 'Có' : 'Không')],
 	['Đã xác thực', (p) => (p.is_verified ? 'Có' : 'Chưa')],
 	['Tạo từ', (p) => (p.origin_table ? (SOURCE_LABEL[p.origin_table] ?? p.origin_table) : 'Nhập từ ứng dụng')],
-	['Ngày tạo', (p) => formatDateTimeVN(p.created_at)],
+	['Ngày tạo', (p) => formatStamp(p.created_at)],
 ];
 
 export function MergeCompareModal({ id, busy, onClose, onMerge, onReject, onReopen }: Props) {
@@ -134,7 +135,10 @@ export function MergeCompareModal({ id, busy, onClose, onMerge, onReject, onReop
 							setConfirming(false);
 						}}
 					>
-						{isKeep ? '✓ Giữ lại làm hồ sơ gốc' : 'Chọn làm hồ sơ gốc'}
+						<span className='icon-label'>
+							{isKeep && <CheckSvg aria-hidden='true' />}
+							{isKeep ? 'Giữ lại làm hồ sơ gốc' : 'Chọn làm hồ sơ gốc'}
+						</span>
 					</button>
 				)}
 			</div>
@@ -210,7 +214,7 @@ export function MergeCompareModal({ id, busy, onClose, onMerge, onReject, onReop
 							<span className={styles.metaText}>
 								{cand.status === 'MERGED' ? 'Đã gộp' : 'Đã bỏ qua'}
 								{cand.reviewed_by_name ? ` bởi ${cand.reviewed_by_name}` : ''}
-								{cand.reviewed_at ? ` lúc ${formatDateTimeVN(cand.reviewed_at)}` : ''}
+								{cand.reviewed_at ? ` lúc ${formatStamp(cand.reviewed_at)}` : ''}
 							</span>
 						)}
 						{cand.note && <span className={styles.metaText}>Ghi chú: {cand.note}</span>}

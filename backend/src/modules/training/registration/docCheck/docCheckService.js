@@ -381,12 +381,12 @@ const present = (row, { duplicateOf = [], withSignature = true, sigConfig = null
 	let message = SUMMARY[status] ?? '';
 	if (verdict === 'ok') {
 		level = warnings.length ? 'warn' : 'ok';
-		message = `Nhận diện đúng loại "${labelOf(row.kind)}".`;
+		message = `Nhận diện đúng loại “${labelOf(row.kind)}”.`;
 	} else if (verdict === 'mismatch') {
 		level = 'warn';
 		message = detected
-			? `File có vẻ là "${labelOf(detected)}", không phải "${labelOf(row.kind)}".`
-			: `Không thấy dấu hiệu của "${labelOf(row.kind)}" trong file.`;
+			? `File có vẻ là “${labelOf(detected)}”, không phải “${labelOf(row.kind)}”.`
+			: `Không thấy dấu hiệu của “${labelOf(row.kind)}” trong file.`;
 	} else if (verdict === 'unclear') {
 		message = 'Không đọc được nội dung file để kiểm tra tự động.';
 		if (warnings.length) level = 'warn';

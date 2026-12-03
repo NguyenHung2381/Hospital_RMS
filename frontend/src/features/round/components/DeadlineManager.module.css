@@ -84,7 +84,7 @@
 }
 
 .timelineCard {
-	background: #ffffff;
+	background: var(--color-white);
 	border: 1px solid var(--color-gray-200);
 	border-radius: 12px;
 	padding: 14px 18px;
@@ -204,7 +204,7 @@
 
 /* ── FORM CARD (NEW / EDIT MILESTONE) ── */
 .timelineFormCard {
-	background: #ffffff;
+	background: var(--color-white);
 	border: 1px solid var(--tone-green-border);
 	border-radius: 14px;
 	padding: 20px 22px;
@@ -313,7 +313,7 @@
 	font-family: inherit;
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-800);
-	background: #ffffff;
+	background: var(--color-white);
 	transition: all 0.18s ease;
 	outline: none;
 	width: 100%;
@@ -325,7 +325,7 @@
 
 .formInput:focus {
 	border-color: var(--color-primary);
-	background: #ffffff;
+	background: var(--color-white);
 	box-shadow: var(--focus-ring-input);
 }
 
@@ -337,7 +337,7 @@
 	font-family: inherit;
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-800);
-	background-color: #ffffff;
+	background-color: var(--color-white);
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236b7280'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
 	background-repeat: no-repeat;
 	background-position: right 12px center;
@@ -351,12 +351,12 @@
 
 .formSelect:hover {
 	border-color: var(--color-gray-400);
-	background-color: #ffffff;
+	background-color: var(--color-white);
 }
 
 .formSelect:focus {
 	border-color: var(--color-primary);
-	background-color: #ffffff;
+	background-color: var(--color-white);
 	box-shadow: var(--focus-ring-input);
 }
 
@@ -384,7 +384,7 @@
 	padding: 7px 14px;
 	border-radius: 8px;
 	border: 1.5px solid var(--color-gray-200);
-	background: #ffffff;
+	background: var(--color-white);
 	font-size: var(--font-size-xs);
 	font-weight: 500;
 	color: var(--color-gray-700);
@@ -414,7 +414,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	background: #fff;
+	background: var(--color-white);
 	transition: all 0.15s ease;
 	flex-shrink: 0;
 }
@@ -422,7 +422,7 @@
 .chipLabelActive .customCheckbox {
 	background: var(--color-primary-dark);
 	border-color: var(--color-primary-dark);
-	color: #fff;
+	color: var(--color-white);
 }
 
 /* Hidden original checkbox */
@@ -490,7 +490,7 @@
 	font-size: var(--font-size-compact);
 	font-weight: 600;
 	color: var(--color-primary-dark);
-	background: #ffffff;
+	background: var(--color-white);
 	border: 1.5px dashed var(--color-primary-light);
 	padding: 8px 18px;
 	border-radius: 10px;

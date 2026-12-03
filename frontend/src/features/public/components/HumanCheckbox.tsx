@@ -1,4 +1,5 @@
 import styles from './HumanCheckbox.module.css';
+import { RefreshSvg } from '@/assets/icons';
 
 export type HumanCheckState = 'idle' | 'verifying' | 'verified' | 'error';
 
@@ -62,8 +63,7 @@ export default function HumanCheckbox({
 						className={styles.retry}
 						onClick={onRetry}
 					>
-						Thử lại
-					</button>
+						<span className='icon-label'><RefreshSvg aria-hidden='true' />Thử lại</span></button>
 				)}
 			</div>
 			<div className={styles.brand}>

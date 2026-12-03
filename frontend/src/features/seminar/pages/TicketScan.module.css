@@ -414,7 +414,7 @@
 }
 
 /* ---- 2 cột: máy tính, máy tính bảng ngang ---- */
-@media (min-width: 900px) {
+@media (min-width: 1024px) {
 	.scanPage {
 		height: 100dvh;
 		overflow: hidden;
@@ -659,7 +659,7 @@
 	background: var(--tone-gray-bg);
 	color: var(--tone-gray-fg);
 }
-@media (min-width: 900px) {
+@media (min-width: 1024px) {
 	.pickerMain {
 		max-width: 1040px;
 		padding-top: 24px;

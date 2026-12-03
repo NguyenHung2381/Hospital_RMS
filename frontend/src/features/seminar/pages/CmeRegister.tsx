@@ -34,17 +34,11 @@ import {
 import styles from './Seminar.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
+import { fmtDate } from '../components/detail/detailUtils';
+import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 
 const THIS_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: 8 }, (_, i) => THIS_YEAR + 1 - i);
-
-const fmtDate = (s: string | null) => {
-	if (!s) return '';
-	const d = new Date(s);
-	return Number.isNaN(d.getTime())
-		? s
-		: d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-};
 
 export default function CmeRegister() {
 	const perms = useSeminarPerms();
@@ -66,7 +60,6 @@ export default function CmeRegister() {
 	const [refreshKey, setRefreshKey] = useState(0);
 
 	const [search, setSearch] = useState('');
-	const [debouncedSearch, setDebouncedSearch] = useState('');
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
@@ -78,11 +71,8 @@ export default function CmeRegister() {
 	const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 	useRealtimeUpdate('seminar', refresh);
 
-	// Debounce ô tìm kiếm 300ms rồi mới gọi API
-	useEffect(() => {
-		const t = setTimeout(() => setDebouncedSearch(search), 300);
-		return () => clearTimeout(t);
-	}, [search]);
+	// Gõ xong 300ms mới gọi API
+	const debouncedSearch = useDebouncedValue(search);
 
 	// Năm mà dữ liệu đang hiển thị thuộc về. Chỉ hiện skeleton khi tải lần đầu
 	// hoặc khi đổi năm — các lần refetch nền (thu hồi / lưu số / realtime) giữ

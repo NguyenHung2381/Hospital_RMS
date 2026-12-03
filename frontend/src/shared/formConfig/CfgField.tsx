@@ -65,6 +65,7 @@ export function FieldShell({
 	label,
 	required,
 	hint,
+	status,
 	error,
 	htmlFor,
 	className,
@@ -75,6 +76,8 @@ export function FieldShell({
 	label: ReactNode;
 	required?: boolean;
 	hint?: ReactNode;
+	/** Trạng thái riêng của ô (form tự lưu) — xem FormField. */
+	status?: ReactNode;
 	error?: ReactNode;
 	htmlFor?: string;
 	className?: string;
@@ -90,6 +93,7 @@ export function FieldShell({
 				required={required}
 				error={error}
 				hint={hint}
+				status={status}
 				className={className}
 				style={style}
 			>
@@ -104,6 +108,14 @@ export function FieldShell({
 		invalid: !!error,
 		required,
 	});
+	const statusLine = status !== undefined && (
+		<span
+			className={classes.hint}
+			aria-live='polite'
+		>
+			{status}
+		</span>
+	);
 	// Nhãn bọc ô nhập ⇒ không cần htmlFor (id lạ còn làm mất liên kết với ô bên trong)
 	if (classes.labelWraps)
 		return (
@@ -124,6 +136,7 @@ export function FieldShell({
 						{hint}
 					</span>
 				)}
+				{statusLine}
 				{error && (
 					<span
 						id={errorId}
@@ -156,6 +169,7 @@ export function FieldShell({
 					{hint}
 				</span>
 			)}
+			{statusLine}
 			{error && (
 				<span
 					id={errorId}
@@ -181,6 +195,7 @@ export function CfgField({
 	required,
 	forceRequired,
 	hint,
+	status,
 	error,
 	htmlFor,
 	className,
@@ -196,6 +211,8 @@ export function CfgField({
 	forceRequired?: boolean;
 	/** Ghi chú mặc định — admin đặt ghi chú thì thay */
 	hint?: ReactNode;
+	/** Trạng thái riêng của ô (form tự lưu: "Đang lưu…" / "Đã lưu") — xem FormField. */
+	status?: ReactNode;
 	error?: ReactNode;
 	htmlFor?: string;
 	className?: string;
@@ -235,6 +252,7 @@ export function CfgField({
 			label={f?.labelSet ? f.label : label}
 			required={(f ? f.required : required) || forceRequired}
 			hint={f?.hint || hint}
+			status={status}
 			error={error}
 			className={className}
 			style={style}

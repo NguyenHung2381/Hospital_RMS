@@ -5,6 +5,7 @@ import { updateSeminarAgenda } from '../api/seminarApi';
 import type { Seminar, SeminarAgendaItem } from '../types/seminar.type';
 import { parseAgenda } from '../utils/agenda';
 import styles from '../pages/Seminar.module.css';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const blank = (): SeminarAgendaItem => ({ title: '' });
 const isBlank = (a: SeminarAgendaItem) =>
@@ -25,6 +26,8 @@ export function SeminarAgendaModal({
 		const list = parseAgenda(seminar.agenda);
 		return list.length ? list : [blank()];
 	});
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(items);
 	const uid = useId();
 	const fid = (n: string, i: number) => `${uid}-${n}-${i}`;
 	const [saving, setSaving] = useState(false);
@@ -56,6 +59,7 @@ export function SeminarAgendaModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<BookOpenSvg />}
 			title='Chương trình — Bài học'

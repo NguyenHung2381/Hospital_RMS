@@ -10,6 +10,7 @@ import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import { DatePicker } from '@/shared/components';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 // Tra cứu kết quả học tập & chứng chỉ theo họ tên + CCCD + ngày sinh.
 // Theo dõi đơn đăng ký (mã đăng ký + CCCD) là trang riêng /tra-cuu-don-dang-ky.
@@ -20,7 +21,7 @@ export default function LearningResultLookup() {
 	const [dob, setDob] = useState('');
 	const [results, setResults] = useState<LookupResult[] | null>(null);
 	const pg = useClientPaging(results ?? []);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 
 	const handleSearch = async (e: React.FormEvent) => {
@@ -28,16 +29,11 @@ export default function LearningResultLookup() {
 		if (!fullName.trim()) return setError('Vui lòng nhập họ và tên');
 		if (!nationalId.trim()) return setError('Vui lòng nhập số CCCD/CMND');
 		if (!dob) return setError('Vui lòng nhập ngày sinh');
-		setLoading(true);
 		setError('');
 		setResults(null);
-		try {
+		await run(async () => {
 			setResults(await lookupByNationalId(nationalId.trim(), dob, fullName.trim()));
-		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Tra cứu thất bại, vui lòng thử lại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Tra cứu thất bại, vui lòng thử lại', setError);
 	};
 
 	// Link cũ /tra-cuu-ket-qua?ma=… hoặc ?tab=don (trước khi tách trang) → chuyển sang trang tra cứu đơn

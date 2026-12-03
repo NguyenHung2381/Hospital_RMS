@@ -41,6 +41,15 @@ body {
 	min-height: 100dvh;
 }
 
+/* Chrome/Cốc Cốc < 90 không có overflow-x: clip (khung layout dùng clip để chặn tràn ngang).
+   overflow-x: hidden ở body được đẩy lên viewport (html để visible) nên không tạo vùng cuộn
+   riêng — position: sticky trong trang vẫn dính, khác với đặt hidden ở khung trang. */
+@supports not (overflow-x: clip) {
+	body {
+		overflow-x: hidden;
+	}
+}
+
 /* === TYPOGRAPHY === */
 h1,
 h2,
@@ -273,6 +282,27 @@ table {
 	scrollbar-width: thin;
 }
 
+/* Icon SVG + nhãn trong nút / dòng chữ tự viết (không qua <Button>): icon cỡ theo chữ,
+   cùng nét với bộ icon chung. Dùng thay emoji / ký tự (✓ ⚠ 📅 ✕ ‹ ›…) — emoji hiển thị
+   khác nhau theo máy và không ăn màu chữ. Nút chỉ có icon: <svg className='icon-glyph' />. */
+.icon-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4em;
+	vertical-align: middle;
+}
+.icon-label > svg {
+	width: 1.1em;
+	height: 1.1em;
+	flex-shrink: 0;
+}
+/* Nút chỉ có icon: cỡ cố định (nút cũ đặt font-size to cho ký tự ‹ › ✕) */
+.icon-glyph {
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+}
+
 /* === VÙNG CHẠM TRÊN MÀN CẢM ỨNG === */
 /* Vùng chạm: điều kiện theo LOẠI CON TRỎ (màn cảm ứng, kể cả máy tính bảng
    rộng hơn 768px), không theo bề rộng cửa sổ — cửa sổ trình duyệt desktop thu
@@ -389,7 +419,7 @@ table {
 		border-radius: var(--radius-lg);
 		box-shadow: none !important;
 	}
-	table[data-cards] tr:has(> td > input[type='checkbox']) {
+	table[data-cards] tr[data-has-check] {
 		padding-right: 44px;
 	}
 	/* Nhãn neo cột trái 34%, nội dung chảy tự do bên phải (ô nhiều phần tử
@@ -457,7 +487,7 @@ table {
 		width: auto;
 	}
 	/* Ô chọn → góc phải trên; cột STT bỏ cho gọn */
-	table[data-cards] td:has(> input[type='checkbox']:only-child) {
+	table[data-cards] td[data-check-cell] {
 		position: absolute !important;
 		top: var(--space-3);
 		right: var(--space-3);
@@ -485,8 +515,9 @@ table {
 		gap: var(--space-2);
 		width: 100%;
 	}
-	/* !important: nhiều trang bọc nút bằng <div style={{ display: 'flex' }}> */
-	[data-page-actions] div:has(> button, > a) {
+	/* !important: nhiều trang bọc nút bằng <div style={{ display: 'flex' }}>.
+	   data-pa-* do usePageActionsMarks gắn từ JS — thay cho :has() (Chromium 88–89 không hiểu) */
+	[data-page-actions] [data-pa-wrap] {
 		display: contents !important;
 	}
 	/* height:auto + stretch: các nút cùng hàng cao bằng nhau (Button đặt height: fit-content) */
@@ -496,7 +527,7 @@ table {
 		align-self: stretch;
 		height: auto;
 	}
-	[data-page-actions]:has([class*='_primary_']) :is(button, a):is([class*='_secondary_'], :has(~ button, ~ a)) {
+	[data-page-actions][data-pa-primary] [data-pa-compact] {
 		flex: 0 1 auto;
 		flex-direction: column;
 		gap: 3px;
@@ -510,12 +541,11 @@ table {
 		text-align: center;
 		white-space: normal;
 	}
-	[data-page-actions]:has([class*='_primary_']) :is(button, a):is([class*='_secondary_'], :has(~ button, ~ a)) svg {
+	[data-page-actions][data-pa-primary] [data-pa-compact] svg {
 		width: 18px;
 		height: 18px;
 	}
-	[data-page-actions]:has([class*='_primary_'])
-		:is(button, a):not([class*='_secondary_']):not(:has(~ button, ~ a)) {
+	[data-page-actions][data-pa-primary] [data-pa-main] {
 		flex: 1 1 120px;
 		min-height: 52px;
 	}

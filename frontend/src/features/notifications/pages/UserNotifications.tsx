@@ -1,14 +1,6 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
-import {
-	ApproveSvg,
-	BellSvg,
-	CheckCircleSvg,
-	DocSvg,
-	FilterSvg,
-	InfoSvg,
-	WarnSvg,
-} from '@/assets/icons';
+import { ApproveSvg, BellSvg, CheckCircleSvg, DocSvg, FilterSvg, InfoSvg, WarnSvg, RefreshSvg } from '@/assets/icons';
 import { Button, EmptyState, Pagination } from '@/shared/components';
 import { usePermission } from '@/shared/hooks/usePermission';
 import UserLayout from '../../../layouts/UserLayout';
@@ -125,6 +117,7 @@ export default function UserNotifications() {
 	// Thực hành GPHN (nhắc chuyển khoa, hoàn thành): phòng Đào tạo mở thẳng hồ sơ / danh sách lọc sẵn;
 	// người không có quyền xem khóa học (khoa, NHD, học viên) chỉ đọc nội dung
 	const canOpenPractice = usePermission().has('courses:read');
+	const { pathname } = useLocation();
 	const practiceLink = (n: Notification) =>
 		!canOpenPractice
 			? null
@@ -135,6 +128,18 @@ export default function UserNotifications() {
 					: n.ref_type === 'practice_completed'
 						? { to: '/admin/practice-records?stage=completed', label: 'Xem học viên đã hoàn thành' }
 						: null;
+
+	// Đề tài / khóa học: mở thẳng trang của người nhận. Loại khác không có trang ở cổng này
+	// thì không hiện gì (trước đây hiện mã thô kiểu "topic: 123").
+	const inTraineePortal = pathname.startsWith('/hoc-vien');
+	const refLink = (n: Notification) =>
+		!n.ref_id
+			? null
+			: n.ref_type === 'topic' && !inTraineePortal
+				? { to: `/user/my-topics/${encodeURIComponent(n.ref_id)}`, label: 'Mở đề tài' }
+				: n.ref_type === 'course'
+					? { to: `${inTraineePortal ? '/hoc-vien' : '/user'}/khoa-hoc/${encodeURIComponent(n.ref_id)}`, label: 'Mở khóa học' }
+					: null;
 
 	return (
 		<UserLayout
@@ -216,7 +221,7 @@ export default function UserNotifications() {
 							icon={<WarnSvg />}
 							title='Không tải được thông báo'
 							desc={loadError}
-							action={<Button onClick={() => setReloadKey((k) => k + 1)}>Thử lại</Button>}
+							action={<Button onClick={() => setReloadKey((k) => k + 1)} icon={<RefreshSvg />}>Thử lại</Button>}
 						/>
 					) : items.length === 0 ? (
 						<EmptyState
@@ -290,14 +295,15 @@ export default function UserNotifications() {
 													>
 														{practiceLink(n)?.label}
 													</Link>
-												) : (
-													n.ref_type &&
-													n.ref_id && (
-														<span className={styles.itemRef}>
-															{n.ref_type}: {n.ref_id}
-														</span>
-													)
-												)}
+												) : refLink(n) ? (
+													<Link
+														className={styles.itemRef}
+														to={refLink(n)?.to ?? '#'}
+														onClick={(e) => e.stopPropagation()}
+													>
+														{refLink(n)?.label}
+													</Link>
+												) : null}
 											</div>
 										</div>
 									</li>

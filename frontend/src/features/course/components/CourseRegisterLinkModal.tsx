@@ -21,7 +21,16 @@ const courseRegisterUrl = (courseId?: string) =>
  * chung (học viên chọn trong các khóa đang mở). Ảnh QR tải về có header bệnh
  * viện + tên khóa để in dán thông báo hoặc gửi qua Zalo.
  */
-export function CourseRegisterLinkModal({ course, onClose }: { course?: LinkCourse | null; onClose: () => void }) {
+export function CourseRegisterLinkModal({
+	course,
+	noun = 'khóa',
+	onClose,
+}: {
+	course?: LinkCourse | null;
+	/** Cách gọi 1 khóa trên nhãn: 'khóa' hoặc 'đợt' (GPHN) */
+	noun?: string;
+	onClose: () => void;
+}) {
 	const [copied, setCopied] = useState(false);
 	const url = courseRegisterUrl(course?.id);
 	const start = course?.start_date ? `Khai giảng ${formatDateOr(course.start_date)}` : null;
@@ -60,8 +69,12 @@ export function CourseRegisterLinkModal({ course, onClose }: { course?: LinkCour
 			<Modal
 				open
 				onClose={onClose}
-				title={course ? 'Link & mã QR đăng ký' : 'Link đăng ký khóa học'}
-				subtitle={course?.name ?? 'Trang chung: học viên chọn 1 trong các khóa đang mở đăng ký'}
+				title={course ? `Chia sẻ ${noun} này` : 'Trang đăng ký chung'}
+				subtitle={
+					course
+						? `Link & mã QR để học viên đăng ký thẳng vào ${noun} này`
+						: 'Link & mã QR trang chung — học viên tự chọn 1 trong các khóa đang mở đăng ký'
+				}
 				size='sm'
 				footer={
 					<>
@@ -70,7 +83,7 @@ export function CourseRegisterLinkModal({ course, onClose }: { course?: LinkCour
 							icon={copied ? <CheckSvg /> : <CopySvg />}
 							onClick={copy}
 						>
-							{copied ? 'Đã sao chép' : 'Sao chép link'}
+							{copied ? 'Đã sao chép' : 'Sao chép liên kết'}
 						</Button>
 						<Button
 							icon={<DownloadSvg />}
@@ -98,6 +111,20 @@ export function CourseRegisterLinkModal({ course, onClose }: { course?: LinkCour
 						/>
 					</div>
 					<span className={styles.hint}>Học viên quét mã → điền một trang đăng ký → gửi</span>
+					{/* Ghi rõ link dẫn tới đâu, ngay trên link + nút sao chép, để kiểm tra trước khi gửi */}
+					<div className={styles.target}>
+						{course ? (
+							<>
+								<span className={styles.targetLabel}>Link này mở thẳng {noun}</span>
+								<strong className={styles.targetName}>{course.name}</strong>
+							</>
+						) : (
+							<>
+								<span className={styles.targetLabel}>Link này mở trang đăng ký chung</span>
+								<strong className={styles.targetName}>Học viên tự chọn khóa</strong>
+							</>
+						)}
+					</div>
 					<div className={styles.linkRow}>
 						<LinkSvg />
 						<a
@@ -112,8 +139,8 @@ export function CourseRegisterLinkModal({ course, onClose }: { course?: LinkCour
 							type='button'
 							className={styles.copyBtn}
 							onClick={copy}
-							title='Sao chép link'
-							aria-label='Sao chép link'
+							title='Sao chép liên kết'
+							aria-label='Sao chép liên kết'
 						>
 							{copied ? <CheckSvg /> : <CopySvg />}
 						</button>

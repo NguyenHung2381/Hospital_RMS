@@ -93,7 +93,7 @@ export function RoleCompareModal({ initialRoleId, onClose }: RoleCompareModalPro
 				.filter((r) => r.id !== other)
 				.map((r) => (
 					<option key={r.id} value={r.id}>
-						{r.name} ({r.id})
+						{r.name}
 					</option>
 				))}
 		</select>

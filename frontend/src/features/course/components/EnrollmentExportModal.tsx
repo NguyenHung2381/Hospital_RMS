@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertSvg, DownloadSvg } from "@/assets/icons";
+import { AlertSvg } from "@/assets/icons";
 import { Modal, ModalActions } from "@/shared/components";
 import { SearchInput } from "@/shared/components/Table/TableToolbar";
 import { showToast } from "@/shared/utils/feedback";
@@ -139,7 +139,6 @@ export function EnrollmentExportModal({
           onConfirm={() => void submit()}
           loading={busy}
           disabled={!!blockReason}
-          confirmIcon={<DownloadSvg />}
           confirmLabel={busy ? "Đang xuất…" : "Xuất Excel"}
         />
       }
@@ -150,7 +149,7 @@ export function EnrollmentExportModal({
             <legend className={styles.label}>Cách xuất</legend>
             <div className={styles.modeGrid}>
               {MODE_OPTIONS.map((o) => (
-                <label key={o.value} className={styles.modeCard}>
+                <label key={o.value} className={styles.modeCard} data-checked={mode === o.value || undefined}>
                   <input
                     type="radio"
                     name="enrollment-export-mode"
@@ -209,7 +208,7 @@ export function EnrollmentExportModal({
                 </div>
               )}
               {shownPrograms.map((p) => (
-                <label key={p.id} className={styles.checkItem}>
+                <label key={p.id} className={styles.checkItem} data-checked={programIds.includes(p.id) || undefined}>
                   <input
                     type="checkbox"
                     checked={programIds.includes(p.id)}
@@ -229,7 +228,7 @@ export function EnrollmentExportModal({
           <legend className={styles.label}>Trạng thái ghi danh</legend>
           <div className={styles.chips}>
             {STATUS_ORDER.map((s) => (
-              <label key={s} className={styles.chip}>
+              <label key={s} className={styles.chip} data-checked={statuses.includes(s) || undefined}>
                 <input
                   type="checkbox"
                   checked={statuses.includes(s)}

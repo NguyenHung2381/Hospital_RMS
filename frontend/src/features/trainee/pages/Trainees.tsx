@@ -1,10 +1,8 @@
 import { avatarColor, getInitials } from '@/shared/utils';
 import { SearchInput, RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-	BookOpenSvg,
-	FileTextSvg,
 	FingerprintSvg,
 	KeySvg,
 	LayersSvg,
@@ -14,7 +12,7 @@ import {
 	UserPlusSvg,
 	UsersSvg,
 } from '@/assets/icons';
-import { Badge, TableEmpty, ToolButton } from '@/shared/components';
+import { Badge, confirmDialog, TableEmpty, ToolButton } from '@/shared/components';
 import { usePermission } from '@/shared/hooks/usePermission';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { SkeletonTable } from '../../../shared/components/Loading';
@@ -33,8 +31,10 @@ import { getTraineeDuplicates } from '../api/traineeApi';
 import { TraineeDocStateBadge } from '../components/TraineeDocState';
 import { TraineeRefineFilters, TraineeScopeFilters, TraineeTypeTabs } from '../components/TraineeFilters';
 import { DOC_STATE_META } from '../utils/docState';
-import { enrollmentStatusOf } from '../utils/enrollmentStatus';
-import { useTrainees } from '../hooks/useTrainees';
+import { enrollmentStatusOf, statusOfEnrollment } from '../utils/enrollmentStatus';
+import { useTrainees, type TraineeListView } from '../hooks/useTrainees';
+import { traineeDetailState } from '../utils/detailNav';
+import { useRememberListView, useSavedListView } from '@/shared/hooks/useListViewMemory';
 import { useTraineeFilters } from '../hooks/useTraineeFilters';
 import { formatDate } from '../../../shared/utils/formatDate';
 import styles from './Trainees.module.css';
@@ -84,6 +84,13 @@ function EnrollmentStatusBadge({ t }: { t: Trainee }) {
 	return s ? <Badge tone={s.tone}>{s.label}</Badge> : <>—</>;
 }
 
+// Khớp tên mục menu "Học viên …" của từng loại đào tạo
+const LIST_SUFFIX: Record<string, string> = {
+	[TRAINING_TYPE.DTLT]: 'đào tạo liên tục',
+	[TRAINING_TYPE.GPHN]: 'GPHN',
+	[TRAINING_TYPE.CTCV]: 'cầm tay chỉ việc',
+};
+
 const TYPE_NAME: Record<string, string> = {
 	[TRAINING_TYPE.DTLT]: 'khóa đào tạo liên tục',
 	[TRAINING_TYPE.GPHN]: 'đợt thực hành GPHN',
@@ -99,13 +106,53 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 	const customCfg = useFormConfig('trainee', 'admin');
 	const f = useTraineeFilters(lockedTypeId);
 	const typeId = f.typeId;
-	const d = useTrainees(f.query);
+	// Quay lại từ hồ sơ học viên: hiện lại đúng ô tìm, lọc hồ sơ, trang và vị trí cuộn
+	const savedView = useSavedListView<TraineeListView>('trainees');
+	const d = useTrainees(f.query, savedView?.view);
+	useRememberListView<TraineeListView>(
+		'trainees',
+		{ search: d.search, docFilter: d.docFilter, page: d.page, pageSize: d.pageSize },
+		savedView,
+		!d.isLoadingData,
+	);
 	const navigate = useNavigate();
-	const openDetail = (t: Trainee, tab = 'info') => navigate(`/admin/trainees/${t.id}?tab=${tab}`);
+	// Nhãn nút quay lại ở trang hồ sơ — gọi đúng tên trang danh sách đang mở
+	const detailState = traineeDetailState(
+		lockedTypeId ? `Về danh sách học viên ${LIST_SUFFIX[lockedTypeId] ?? ''}`.trim() : 'Về danh bạ học viên',
+	);
+	const openDetail = (t: Trainee, tab = 'info') =>
+		navigate(`/admin/trainees/${t.id}?tab=${tab}`, { state: detailState });
 	const isGphn = typeId === TRAINING_TYPE.GPHN;
 	// Lọc theo khóa: thay cột Liên hệ / Đối tượng / Khoa bằng lượt ghi danh khớp bộ lọc.
 	const byEnrollment = f.byEnrollment;
-	const colCount = 9;
+	// Chọn · STT · Học viên · 3 cột theo chế độ (lọc theo khóa: 2) · Hồ sơ PDF · Thao tác
+	const colCount = 6 + (byEnrollment && !isGphn ? 2 : 3);
+	// Người có nhiều lượt ghi danh khớp bộ lọc: dòng phụ liệt kê từng khóa + trạng thái
+	const [openEnr, setOpenEnr] = useState<ReadonlySet<string>>(new Set());
+	const toggleEnr = (id: string) =>
+		setOpenEnr((prev) => {
+			const next = new Set(prev);
+			if (!next.delete(id)) next.add(id);
+			return next;
+		});
+	/** Nút "Xem cả N lượt ghi danh" — chỉ khi khớp từ 2 lượt (1 lượt thì ô khóa + trạng thái đã đủ). */
+	const moreEnrollments = (t: Trainee) => {
+		const n = t.matched_enrollment_count ?? 0;
+		if (n < 2) return null;
+		const list = !!t.matched_enrollments?.length;
+		const open = list && openEnr.has(t.id);
+		return (
+			<button
+				type='button'
+				className={styles.moreLink}
+				aria-expanded={list ? open : undefined}
+				aria-controls={open ? `enr-${t.id}` : undefined}
+				onClick={() => (list ? toggleEnr(t.id) : openDetail(t, 'courses'))}
+			>
+				{open ? 'Thu gọn' : `Xem cả ${n} lượt ghi danh`}
+			</button>
+		);
+	};
 	const rowSel = useRowSelection(d.paged.map((x) => x.id));
 	// Đẩy tay học viên xuống máy chấm công vân tay
 	const devices = usePushToDevices();
@@ -147,8 +194,12 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 		<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
 			{canMerge && (
 				<ToolButton
-					label={dupCount > 0 ? `Học viên trùng (${dupCount} nhóm)` : 'Học viên trùng'}
-					hint='Hồ sơ cùng tên và cùng ngày sinh / điện thoại / email — gộp thành 1 hồ sơ'
+					label={
+						dupCount > 0
+							? `Rà soát hồ sơ nghi trùng — ${dupCount} nhóm cần đối chiếu`
+							: 'Rà soát hồ sơ nghi trùng'
+					}
+					hint='Hồ sơ cùng tên và cùng ngày sinh / điện thoại / email — đối chiếu từng nhóm rồi mới quyết định gộp'
 					icon={<UsersSvg />}
 					dot={dupCount > 0}
 					onClick={() => setDupOpen(true)}
@@ -209,7 +260,16 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 								Đã chọn {rowSel.selectedCount}
 								<BulkButton
 									disabled={d.granting}
-									onClick={() => d.handleGrantAccounts([...rowSel.selectedIds])}
+									onClick={async () => {
+										const ids = [...rowSel.selectedIds];
+										const ok = await confirmDialog({
+											title: `Cấp tài khoản cho ${ids.length} học viên?`,
+											message:
+												'Học viên chưa có tài khoản sẽ được tạo tài khoản đăng nhập kèm mật khẩu tạm (chỉ hiện một lần sau khi cấp). Người đã có tài khoản được bỏ qua.',
+											confirmLabel: 'Cấp tài khoản',
+										});
+										if (ok) void d.handleGrantAccounts(ids);
+									}}
 								>
 									<KeySvg /> Cấp tài khoản
 								</BulkButton>
@@ -300,7 +360,6 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 							</th>
 							<th className={`${styles.th} ${tbl.thIdx}`}>STT</th>
 							<th className={styles.th}>Học viên</th>
-							<th className={styles.th}>CCCD/CMND</th>
 							{isGphn ? (
 								<>
 									<th className={styles.th}>Mã thực hành</th>
@@ -311,12 +370,6 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 								<>
 									<th className={styles.th}>Khóa / đợt</th>
 									<th className={styles.th}>Trạng thái</th>
-									<th
-										className={styles.th}
-										title='Số lượt ghi danh của học viên khớp bộ lọc'
-									>
-										Số khóa
-									</th>
 								</>
 							) : (
 								<>
@@ -325,7 +378,12 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 									<th className={styles.th}>Khoa / Phòng</th>
 								</>
 							)}
-							<th className={styles.th}>Hồ sơ PDF</th>
+							<th
+								className={styles.th}
+								title='Bấm trạng thái để xem giấy tờ của học viên'
+							>
+								Hồ sơ PDF
+							</th>
 							<th className={`${styles.th} ${styles.thRight}`}>Thao tác</th>
 						</tr>
 					</thead>
@@ -345,9 +403,13 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 							d.paged.map((t, i) => {
 								const c = avatarColor(t.id);
 								const rowNum = (d.safePage - 1) * (d.pageSize || d.filtered.length) + i + 1;
+								// 4 số cuối CCCD dưới tên để phân biệt người trùng tên; số đầy đủ ở trang chi tiết
+								const nid = t.national_id ? `CCCD …${t.national_id.slice(-4)}` : null;
+								const sub = [t.dob && formatDate(t.dob), nid].filter(Boolean).join(' · ');
+								const enrOpen = openEnr.has(t.id) && !!t.matched_enrollments?.length;
 								return (
+									<Fragment key={t.id}>
 									<tr
-										key={t.id}
 										className={`${styles.tr} ${rowSel.isSelected(t.id) ? sel.rowSelected : ''}`}
 									>
 										<td className={sel.checkCol}>
@@ -377,6 +439,7 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 													>
 														<Link
 															to={`/admin/trainees/${t.id}?tab=info`}
+															state={detailState}
 															className={styles.rowLink}
 														>
 															{t.full_name}
@@ -390,11 +453,7 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 															</Badge>
 														)}
 													</div>
-													{t.dob && (
-														<div className={styles.personSub}>
-															{formatDate(t.dob)}
-														</div>
-													)}
+													{sub && <div className={styles.personSub}>{sub}</div>}
 													<CustomValuesInline
 														cfg={customCfg}
 														data={t.custom}
@@ -402,11 +461,6 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 													/>
 												</div>
 											</div>
-										</td>
-										<td className={styles.td}>
-											<span className={`${styles.descText} ${styles.mono}`}>
-												{t.national_id ?? '—'}
-											</span>
 										</td>
 										{isGphn ? (
 											<>
@@ -423,6 +477,7 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 															{formatDate(t.enrollment_start_date) ?? '—'} — {formatDate(t.enrollment_end_date) ?? '—'}
 														</div>
 													)}
+													{moreEnrollments(t)}
 												</td>
 												<td className={styles.td}>
 													<span className={styles.descText}>{t.current_department ?? '—'}</span>
@@ -433,12 +488,13 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 												<td className={styles.td}>
 													<div className={styles.descText}>{t.course_name ?? '—'}</div>
 													{t.program_name && <div className={styles.personSub}>{t.program_name}</div>}
+													{moreEnrollments(t)}
 												</td>
 												<td className={styles.td}>
 													<EnrollmentStatusBadge t={t} />
-												</td>
-												<td className={styles.td}>
-													<span className={styles.descText}>{t.matched_enrollment_count ?? 0}</span>
+													{(t.matched_enrollment_count ?? 0) > 1 && (
+														<div className={styles.personSub}>Của lượt mới nhất</div>
+													)}
 												</td>
 											</>
 										) : (
@@ -475,19 +531,6 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 													d.setModal('delete');
 												}}
 											>
-												<RowAction
-													title='Hồ sơ đính kèm'
-													onClick={() => openDetail(t, 'documents')}
-												>
-													<FileTextSvg />
-												</RowAction>
-												<RowAction
-													title='Khóa đã đăng ký'
-													aria-label='Chương trình đào tạo đã đăng ký'
-													onClick={() => openDetail(t, 'courses')}
-												>
-													<BookOpenSvg />
-												</RowAction>
 												{devices.canPush && (
 													<RowAction
 														title='Đẩy xuống máy chấm công'
@@ -500,6 +543,47 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 											</RowActions>
 										</td>
 									</tr>
+									{enrOpen && (
+										<tr
+											id={`enr-${t.id}`}
+											className={styles.enrRow}
+										>
+											<td colSpan={colCount}>
+												<div className={styles.enrPanel}>
+													<div className={styles.enrHead}>
+														{t.matched_enrollments!.length} lượt ghi danh khớp bộ lọc của {t.full_name}
+													</div>
+													<ul className={styles.enrList}>
+														{t.matched_enrollments!.map((e) => {
+															const st = statusOfEnrollment(e.status, e.progress_status);
+															return (
+																<li
+																	key={e.id}
+																	className={styles.enrItem}
+																>
+																	<span className={styles.enrCourse}>
+																		{e.course_name}
+																		{e.program_name && (
+																			<span className={styles.enrProgram}> · {e.program_name}</span>
+																		)}
+																	</span>
+																	<Badge tone={st.tone}>{st.label}</Badge>
+																</li>
+															);
+														})}
+													</ul>
+													<button
+														type='button'
+														className={styles.moreLink}
+														onClick={() => openDetail(t, 'courses')}
+													>
+														Mở mọi khóa đã đăng ký của học viên
+													</button>
+												</div>
+											</td>
+										</tr>
+									)}
+									</Fragment>
 								);
 							})
 						)}

@@ -12,12 +12,8 @@ import styles from '../pages/Seminar.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { Pagination } from '@/shared/components/Table/Pagination';
-
-const fmtDate = (s: string | null) => {
-	if (!s) return '';
-	const [y, m, d] = s.split('-');
-	return d ? `${d}/${m}/${y}` : s;
-};
+import { fmtDate } from './detail/detailUtils';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const fmtTime = (r: SeminarListImportRow) => {
 	if (r.start_date) {
@@ -38,7 +34,7 @@ export function SeminarListImportModal({
 	onDone: () => void;
 }) {
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<SeminarListImportResult | null>(null);
 	const [result, setResult] = useState<SeminarListImportResult | null>(null);
@@ -50,28 +46,18 @@ export function SeminarListImportModal({
 		setPreview(null);
 		setError('');
 		if (!f) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			setPreview(await importSeminarsExcel(f, true));
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Đọc file thất bại', setError);
 	};
 
 	const commit = async () => {
 		if (!file) return;
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			setResult(await importSeminarsExcel(file, false));
 			onDone();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập danh sách thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập danh sách thất bại', setError);
 	};
 
 	const downloadTemplate = async () => {
@@ -95,7 +81,7 @@ export function SeminarListImportModal({
 			onClose={onClose}
 			icon={<UploadSvg />}
 			title='Nhập hội thảo / hội nghị từ Excel'
-			subtitle='Dùng file mẫu hoặc file "Xuất Excel" của hệ thống — tự dò tiêu đề cột'
+			subtitle='Dùng file mẫu hoặc file "Xuất Excel" của hệ thống'
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -127,10 +113,7 @@ export function SeminarListImportModal({
 					<div className={styles.noticeBox}>
 						<InfoSvg />
 						<span>
-							Cột bắt buộc: <b>Tên hội thảo/hội nghị</b>. Các cột khác: Hình thức, Phạm vi,
-							Ngày bắt đầu/kết thúc (dd/mm/yyyy), Năm, Địa điểm, Chủ trì, Báo cáo viên, Cấp
-							CME (Có/Không), Số tín chỉ, số người dự… Dòng <b>trùng tên + năm</b> với dữ liệu
-							đã có hoặc <b>có lỗi</b> sẽ bị bỏ qua.
+							Bắt buộc: <b>Tên hội thảo/hội nghị</b>. Dòng trùng tên và năm với dữ liệu đã có sẽ bị bỏ qua.
 						</span>
 					</div>
 

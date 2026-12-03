@@ -5,30 +5,67 @@
 
 .muted {
 	font-size: var(--font-size-xs);
-	color: var(--color-gray-500);
+	color: var(--color-gray-600);
 }
 
-/* Chiếm trọn 1 dòng trong .fileRow (flex-wrap) */
-.warn {
+/* Cảnh báo: chiếm trọn 1 dòng trong hàng file (flex-wrap). Không khung, không nền — chữ hổ phách
+   + icon là đủ nổi giữa danh sách; khung nền dồn dập trên mọi file làm cảnh báo thật chìm đi */
+.flag {
 	flex-basis: 100%;
-	padding: 6px 10px;
-	border: 1px solid var(--tone-amber-border);
-	border-radius: var(--radius-lg);
-	background: var(--tone-amber-bg);
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	min-width: 0;
 	color: var(--tone-amber-fg);
 	font-size: var(--font-size-xs);
 	line-height: 1.5;
 }
 
+.flag > svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 1px;
+}
+
+.flagBody {
+	min-width: 0;
+}
+
+.flagLine {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.flagLabel {
+	font-weight: 600;
+}
+
+.flagLabel::after {
+	content: ':';
+	margin-right: 0.35em;
+}
+
+/* Các ý nối bằng "·" — dấu phân cách màu trung tính để không đọc thành 1 câu dài */
+.item + .item::before {
+	content: '·';
+	margin: 0 0.5em;
+	color: var(--color-gray-400);
+}
+
+/* Câu kết luận nộp nhầm loại — điều người duyệt cần thấy đầu tiên */
+.main {
+	font-weight: 600;
+}
+
+.sub {
+	margin: 0;
+	color: var(--color-gray-600);
+}
+
 .list {
 	margin: 2px 0 0;
 	padding-left: 18px;
-}
-
-.hint {
-	display: block;
-	margin-top: 2px;
-	opacity: 0.8;
 }
 
 /* Dòng chữ ký: tách riêng 1 dòng khỏi phần "đúng loại" */

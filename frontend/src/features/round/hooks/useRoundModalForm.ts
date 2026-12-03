@@ -6,6 +6,7 @@ import type {
 	RoundForm,
 	RoundType,
 } from '../types/round.type';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 interface UseRoundModalFormProps {
 	round?: ResearchRound;
@@ -47,7 +48,7 @@ export function useRoundModalForm({
 		deadlines: [],
 	});
 	const [errors, setErrors] = useState<FormErrors>({});
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [saveError, setSaveError] = useState('');
 
 	// Tạo mới: chọn loại đợt ⇒ gợi ý sẵn cấp độ khi loại đợt đó chỉ cấu hình 1
@@ -136,15 +137,10 @@ export function useRoundModalForm({
 			onSubmitInvalid();
 			return;
 		}
-		setLoading(true);
 		setSaveError('');
-		try {
+		await run(async () => {
 			await onSave(form);
-		} catch (err) {
-			setSaveError(err instanceof Error ? err.message : 'Lưu thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Lưu thất bại', setSaveError);
 	};
 
 	const years = Array.from({ length: 6 }, (_, i) => currentYear + 1 - i);

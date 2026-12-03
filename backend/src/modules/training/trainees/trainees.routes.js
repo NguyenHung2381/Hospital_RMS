@@ -75,6 +75,7 @@ router.post(
 	ctrl.undoMerge,
 );
 
+router.post('/import-template', authorizePermission(['trainees', 'import']), ctrl.importTemplate);
 router.post(
 	'/import-excel',
 	authorizePermission(['trainees', 'import']),

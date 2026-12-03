@@ -15,9 +15,12 @@ import local from '../pages/PracticeRecords.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
 import { programLabel } from '@/shared/utils/helper';
+import { CheckSvg, RefreshSvg } from '@/assets/icons';
 
 type Field = keyof Required<EnrollmentFields>;
-type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; at: string } | { kind: 'error'; message: string };
+/** Trạng thái lưu của 1 ô (hoặc cả nhóm trường tùy chỉnh). `retry` = lỗi máy chủ / mạng, thử lại được;
+ *  lỗi kiểm tra dữ liệu thì phải sửa giá trị. */
+type SaveState = { kind: 'saving' } | { kind: 'saved'; at: string } | { kind: 'error'; message: string; retry: boolean };
 
 const day = (v: string | null) => (v ? v.slice(0, 10) : '');
 const current = (e: Enrollment, k: Field): string => {
@@ -30,8 +33,9 @@ const nowLabel = () => new Date().toLocaleTimeString('vi-VN', { hour: '2-digit',
 
 /**
  * Tab "Thông tin hồ sơ" của trang hồ sơ thực hành GPHN — TỰ LƯU từng trường:
- * ô chọn / ngày lưu khi đổi, ô chữ lưu khi rời ô (hoặc Enter). Không còn nút "Lưu hồ sơ",
- * cùng cách lưu với tab Vòng thực hành.
+ * ô chọn / ngày lưu khi đổi, ô chữ lưu khi rời ô (hoặc Enter), trường tùy chỉnh lưu sau khi ngừng gõ.
+ * Mỗi ô tự báo "Đang lưu… / Đã lưu HH:MM / lỗi + Thử lại" ngay dưới ô — sửa liên tiếp nhiều ô vẫn
+ * biết ô nào đã được ghi nhận, ô nào lỗi.
  */
 export function PracticeRecordInfo({
 	enrollment,
@@ -50,7 +54,17 @@ export function PracticeRecordInfo({
 	const fid = (name: string) => `${fieldUid}-${name}`;
 
 	const [draft, setDraft] = useState<Partial<Record<Field, string>>>({});
-	const [state, setState] = useState<SaveState>({ kind: 'idle' });
+	const [fieldState, setFieldState] = useState<Partial<Record<Field, SaveState>>>({});
+	const setState = (k: Field, s: SaveState | null) =>
+		setFieldState((m) => {
+			const next = { ...m };
+			if (s) next[k] = s;
+			else delete next[k];
+			return next;
+		});
+	// Trạng thái lưu chung của nhóm trường tùy chỉnh (lưu cả bộ một lần) + nút thử lại
+	const [customState, setCustomState] = useState<SaveState | null>(null);
+	const [customRetry, setCustomRetry] = useState(0);
 	const catalogs = usePracticeCatalogs();
 	// Nhãn / bắt buộc / giới hạn / trường tùy chỉnh theo Cấu hình form (hồ sơ thực hành GPHN)
 	const cfg = useFormConfig('enrollment', 'practice');
@@ -68,7 +82,11 @@ export function PracticeRecordInfo({
 				delete rest[k];
 				return rest;
 			});
-		if (next === current(enrollment, k)) return clear();
+		if (next === current(enrollment, k)) {
+			// Trả về đúng giá trị đã lưu ⇒ lỗi cũ của ô không còn ý nghĩa
+			if (fieldState[k]?.kind === 'error') setState(k, null);
+			return clear();
+		}
 		if (
 			k === 'program_id' &&
 			enrollment.rotation_total > 0 &&
@@ -82,18 +100,51 @@ export function PracticeRecordInfo({
 			return clear();
 		setDraft((d) => ({ ...d, [k]: next }));
 		const invalid = cfg.validate({ [k]: next }, undefined, { mode: 'edit' })[k];
-		if (invalid) return setState({ kind: 'error', message: invalid });
-		setState({ kind: 'saving' });
+		if (invalid) return setState(k, { kind: 'error', message: invalid, retry: false });
+		setState(k, { kind: 'saving' });
 		const patch = { [k]: next === '' ? null : next } as EnrollmentUpdate;
 		try {
 			await updateEnrollment(enrollment.id, { ...patch, form_variant: 'practice' });
 			onSaved(patch);
 			clear();
-			setState({ kind: 'saved', at: nowLabel() });
+			setState(k, { kind: 'saved', at: nowLabel() });
 		} catch (err) {
-			setState({ kind: 'error', message: err instanceof Error ? err.message : 'Lưu thất bại' });
+			// Giữ bản nháp trong ô để "Thử lại" gửi lại đúng giá trị vừa nhập
+			setState(k, { kind: 'error', message: err instanceof Error ? err.message : 'Lưu thất bại', retry: true });
 		}
 	};
+
+	/** Dòng trạng thái + lỗi riêng của 1 ô — rải vào CfgField / FormField. */
+	const saveLine = (s: SaveState | null | undefined, retry: () => void) => ({
+		// Người chỉ xem: không có vùng trạng thái
+		status: !canEdit ? undefined : s?.kind === 'saving' ? (
+			<span className={local.muted}>Đang lưu…</span>
+		) : s?.kind === 'saved' ? (
+			<span className={`${local.ok} icon-label`}>
+				<CheckSvg aria-hidden='true' />
+				Đã lưu {s.at}
+			</span>
+		) : null,
+		error:
+			s?.kind === 'error' ? (
+				<span className={local.fieldError}>
+					{s.message}
+					{s.retry && (
+						<button
+							type='button'
+							className={local.retryBtn}
+							onClick={retry}
+						>
+							<span className='icon-label'>
+								<RefreshSvg aria-hidden='true' />
+								Thử lại
+							</span>
+						</button>
+					)}
+				</span>
+			) : undefined,
+	});
+	const save = (k: Field) => saveLine(fieldState[k], () => void commit(k));
 
 	// Ô chữ: gõ vào bản nháp, rời ô / Enter thì lưu
 	const text = (k: Field, placeholder?: string) => (
@@ -142,26 +193,33 @@ export function PracticeRecordInfo({
 			disabled={!canEdit}
 		/>
 	);
-	// Trường tùy chỉnh: tự lưu cả bộ giá trị sau khi ngừng nhập 0,8 giây (server kiểm bắt buộc / ràng buộc)
+	// Trường tùy chỉnh: tự lưu cả bộ giá trị sau khi ngừng nhập 0,8 giây (server kiểm bắt buộc / ràng buộc).
+	// Lỗi kiểm tra hiện dưới đúng ô (customErrors); lỗi máy chủ hiện ở tiêu đề nhóm kèm "Thử lại"
+	// (customRetry đổi ⇒ chạy lại effect, gửi lại cả bộ)
 	const savedCustom = JSON.stringify(enrollment.custom ?? {});
 	useEffect(() => {
 		if (!canEdit || JSON.stringify(custom) === savedCustom) return;
 		const t = setTimeout(async () => {
 			const errs = cfg.validate({}, custom, { mode: 'edit' });
 			setCustomErrors(errs);
-			const first = Object.values(errs).find(Boolean);
-			if (first) return setState({ kind: 'error', message: first });
-			setState({ kind: 'saving' });
+			if (Object.values(errs).some(Boolean)) return setCustomState(null);
+			setCustomState({ kind: 'saving' });
 			try {
 				await updateEnrollment(enrollment.id, { custom, form_variant: 'practice' });
 				onSaved({ custom });
-				setState({ kind: 'saved', at: nowLabel() });
+				setCustomState({ kind: 'saved', at: nowLabel() });
 			} catch (err) {
-				setState({ kind: 'error', message: err instanceof Error ? err.message : 'Lưu thất bại' });
+				setCustomState({ kind: 'error', message: err instanceof Error ? err.message : 'Lưu thất bại', retry: true });
 			}
 		}, 800);
 		return () => clearTimeout(t);
-	}, [custom, savedCustom, canEdit, cfg, enrollment.id, onSaved]);
+	}, [custom, savedCustom, canEdit, cfg, enrollment.id, onSaved, customRetry]);
+	const customLine = saveLine(customState, () => setCustomRetry((n) => n + 1));
+	// Số ô đang lỗi — nhắc ở dòng đầu để người vừa sửa nhiều ô biết còn chỗ chưa lưu
+	const failedCount =
+		Object.values(fieldState).filter((s) => s?.kind === 'error').length +
+		(customState?.kind === 'error' ? 1 : 0) +
+		Object.values(customErrors).filter(Boolean).length;
 
 	const full = { gridColumn: '1 / -1' };
 	const progress = value('progress_status');
@@ -169,12 +227,16 @@ export function PracticeRecordInfo({
 	return (
 		<div className={local.infoWrap}>
 			<div className={local.saveState}>
-				{state.kind === 'saving' && <span className={local.muted}>Đang lưu…</span>}
-				{state.kind === 'saved' && <span className={local.ok}>✓ Đã lưu lúc {state.at}</span>}
-				{state.kind === 'error' && <span className={local.danger}>{state.message}</span>}
-				{state.kind === 'idle' && (
+				{!canEdit ? (
+					<span className={local.muted}>Bạn chỉ có quyền xem hồ sơ</span>
+				) : failedCount > 0 ? (
+					<span className={local.danger}>
+						{failedCount} ô chưa lưu được — xem dòng báo đỏ dưới ô đó để sửa hoặc thử lại.
+					</span>
+				) : (
 					<span className={local.muted}>
-						{canEdit ? 'Thay đổi được lưu tự động khi rời ô nhập' : 'Bạn chỉ có quyền xem hồ sơ'}
+						Tự lưu từng ô: ô chọn và ngày lưu ngay khi đổi, ô chữ lưu khi rời ô hoặc nhấn Enter. Trạng thái lưu hiện
+						ngay dưới ô vừa sửa.
 					</span>
 				)}
 			</div>
@@ -184,7 +246,7 @@ export function PracticeRecordInfo({
 				<div className={styles.formGrid2}>
 					<CfgField
 						cfg={cfg}
-						name='program_id' htmlFor={fid('program_id')}
+						name='program_id' {...save('program_id')} htmlFor={fid('program_id')}
 						label='Chương trình thực hành'
 						style={full}
 					>
@@ -205,7 +267,7 @@ export function PracticeRecordInfo({
 							))}
 						</select>
 					</CfgField>
-					<CfgField cfg={cfg} name='progress_status' htmlFor={fid('progress_status')} label='Tiến độ'>
+					<CfgField cfg={cfg} name='progress_status' {...save('progress_status')} htmlFor={fid('progress_status')} label='Tiến độ'>
 						<select id={fid('progress_status')}
 							className={styles.formInput}
 							value={progress}
@@ -227,7 +289,7 @@ export function PracticeRecordInfo({
 						</select>
 					</CfgField>
 					{progress !== 'in_progress' ? (
-						<FormField label={progress === 'completed' ? 'Ngày hoàn thành' : 'Ngày nghỉ học'}>
+						<FormField label={progress === 'completed' ? 'Ngày hoàn thành' : 'Ngày nghỉ học'} {...save('progress_date')}>
 							{date('progress_date')}
 						</FormField>
 					) : (
@@ -236,7 +298,7 @@ export function PracticeRecordInfo({
 					{progress === 'dropped' && (
 						<CfgField
 							cfg={cfg}
-							name='progress_reason' htmlFor={fid('progress_reason')}
+							name='progress_reason' {...save('progress_reason')} htmlFor={fid('progress_reason')}
 							label='Lý do nghỉ học'
 							style={full}
 						>
@@ -249,12 +311,12 @@ export function PracticeRecordInfo({
 			<section className={local.section}>
 				<h3 className={local.sectionTitle}>Thời gian &amp; địa điểm thực hành</h3>
 				<div className={styles.formGrid2}>
-					<CfgField cfg={cfg} name='start_date' htmlFor={fid('start_date')} label='Bắt đầu thực hành'>{date('start_date', { max: value('end_date') })}</CfgField>
-					<CfgField cfg={cfg} name='end_date' htmlFor={fid('end_date')} label='Kết thúc thực hành'>{date('end_date', { min: value('start_date') })}</CfgField>
-					<CfgField cfg={cfg} name='total_duration' htmlFor={fid('total_duration')} label='Tổng thời gian thực hành'>
+					<CfgField cfg={cfg} name='start_date' {...save('start_date')} htmlFor={fid('start_date')} label='Bắt đầu thực hành'>{date('start_date', { max: value('end_date') })}</CfgField>
+					<CfgField cfg={cfg} name='end_date' {...save('end_date')} htmlFor={fid('end_date')} label='Kết thúc thực hành'>{date('end_date', { min: value('start_date') })}</CfgField>
+					<CfgField cfg={cfg} name='total_duration' {...save('total_duration')} htmlFor={fid('total_duration')} label='Tổng thời gian thực hành'>
 						{text('total_duration', program?.program_duration ?? 'VD: 12 tháng')}
 					</CfgField>
-					<CfgField cfg={cfg} name='practice_location' htmlFor={fid('practice_location')} label='Địa điểm thực hành'>
+					<CfgField cfg={cfg} name='practice_location' {...save('practice_location')} htmlFor={fid('practice_location')} label='Địa điểm thực hành'>
 						{text('practice_location', 'VD: Tại các khoa: Cấp cứu, Nội tim mạch 2…')}
 					</CfgField>
 				</div>
@@ -263,12 +325,12 @@ export function PracticeRecordInfo({
 			<section className={local.section}>
 				<h3 className={local.sectionTitle}>Thông tin in trên giấy tờ (đơn đề nghị, hợp đồng)</h3>
 				<div className={styles.formGrid2}>
-					<CfgField cfg={cfg} name='practice_code' htmlFor={fid('practice_code')} label='Mã thực hành'>{text('practice_code', '226.BS')}</CfgField>
-					<CfgField cfg={cfg} name='sending_unit' htmlFor={fid('sending_unit')} label='Đơn vị cử đi'>{pick('sending_unit', catalogs.units, '-- Chọn đơn vị cử đi --')}</CfgField>
-					<CfgField cfg={cfg} name='professional_field' htmlFor={fid('professional_field')} label='Lĩnh vực chuyên môn'>
+					<CfgField cfg={cfg} name='practice_code' {...save('practice_code')} htmlFor={fid('practice_code')} label='Mã thực hành'>{text('practice_code', '226.BS')}</CfgField>
+					<CfgField cfg={cfg} name='sending_unit' {...save('sending_unit')} htmlFor={fid('sending_unit')} label='Đơn vị cử đi'>{pick('sending_unit', catalogs.units, '-- Chọn đơn vị cử đi --')}</CfgField>
+					<CfgField cfg={cfg} name='professional_field' {...save('professional_field')} htmlFor={fid('professional_field')} label='Lĩnh vực chuyên môn'>
 						{pick('professional_field', catalogs.fields, '-- Chọn lĩnh vực --')}
 					</CfgField>
-					<CfgField cfg={cfg} name='practice_form' htmlFor={fid('practice_form')} label='Hình thức hành nghề'>
+					<CfgField cfg={cfg} name='practice_form' {...save('practice_form')} htmlFor={fid('practice_form')} label='Hình thức hành nghề'>
 						{pick('practice_form', catalogs.forms, '-- Chọn hình thức --')}
 					</CfgField>
 					<div
@@ -280,7 +342,7 @@ export function PracticeRecordInfo({
 					</div>
 					<CfgField
 						cfg={cfg}
-						name='note' htmlFor={fid('note')}
+						name='note' {...save('note')} htmlFor={fid('note')}
 						label='Ghi chú'
 						style={full}
 					>
@@ -292,6 +354,17 @@ export function PracticeRecordInfo({
 			{cfg.custom.length > 0 && (
 				<section className={local.section}>
 					<h3 className={local.sectionTitle}>Thông tin bổ sung</h3>
+					{/* Nhóm này lưu cả bộ một lần ⇒ báo trạng thái chung ngay dưới tiêu đề nhóm */}
+					{canEdit && (
+						<div
+							className={local.groupStatus}
+							aria-live='polite'
+						>
+							{customLine.error ?? customLine.status ?? (
+								<span className={local.muted}>Lưu tự động sau khi ngừng gõ khoảng 1 giây</span>
+							)}
+						</div>
+					)}
 					<fieldset
 						disabled={!canEdit}
 						className={styles.formGrid2}

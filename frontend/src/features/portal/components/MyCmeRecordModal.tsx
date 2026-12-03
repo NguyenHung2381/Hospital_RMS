@@ -14,6 +14,7 @@ import { SELF_FIELD } from '../utils/selfField';
 import { CfgField, CfgVisible } from '@/shared/formConfig/CfgField';
 import { CustomFields } from '@/shared/formConfig/CustomFields';
 import { useFormConfig } from '@/shared/formConfig/useFormConfig';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 interface Props {
 	record: MyCmeRecord | null;
@@ -55,6 +56,8 @@ export default function MyCmeRecordModal({ record, categories, defaultYear, onCl
 	const NO_GROUP = '__none__';
 	const groupOf = (id: string) => categories.find((x) => x.id === id)?.group_name ?? NO_GROUP;
 	const [group, setGroup] = useState(() => (record?.category_id ? groupOf(record.category_id) : ''));
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form, group);
 	const groups = Array.from(new Set(categories.map((c) => c.group_name ?? NO_GROUP)));
 	const inGroup = categories.filter((c) => (c.group_name ?? NO_GROUP) === group);
 
@@ -89,6 +92,7 @@ export default function MyCmeRecordModal({ record, categories, defaultYear, onCl
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			title={record ? 'Sửa và gửi lại CME' : 'Khai báo CME'}
 			size='md'

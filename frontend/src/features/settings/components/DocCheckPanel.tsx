@@ -7,6 +7,7 @@ import { settingsApi, type DocCheckStatus } from '../api/settingsApi';
 import styles from '../pages/SystemSettings.module.css';
 import ps from './DocCheckPanel.module.css';
 import SignatureRulesEditor from './SignatureRulesEditor';
+import { RefreshSvg } from '@/assets/icons';
 
 const SIG_KEY = 'TRAINING_DOC_SIGNATURE_CHECK';
 
@@ -87,7 +88,7 @@ export default function DocCheckPanel() {
 		return (
 			<div className={styles.toolRow}>
 				<span className={styles.toolHint}>Không tải được trạng thái tự kiểm tra file hồ sơ.</span>
-				<Button variant='secondary' size='sm' loading={loading} onClick={load}>
+				<Button variant='secondary' size='sm' loading={loading} onClick={load} icon={<RefreshSvg />}>
 					Thử lại
 				</Button>
 			</div>
@@ -177,7 +178,7 @@ export default function DocCheckPanel() {
 				</div>
 			))}
 			<div className={styles.toolRow}>
-				<Button variant='secondary' size='sm' loading={loading} onClick={load}>
+				<Button variant='secondary' size='sm' loading={loading} onClick={load} icon={<RefreshSvg />}>
 					Làm mới
 				</Button>
 				{q.error > 0 && (

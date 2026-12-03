@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { UserSvg } from '@/assets/icons';
+import { UserSvg, EditSvg } from '@/assets/icons';
 import { apiClient } from '@/shared/api/axios';
 import { CustomFields } from '@/shared/formConfig/CustomFields';
 import { CustomFieldsView } from '@/shared/formConfig/CustomFieldsView';
@@ -66,8 +66,7 @@ export default function ProfileExtraCard({ cfg, initial }: { cfg: FormConfig; in
 							setDraft(saved);
 						}}
 					>
-						Sửa
-					</button>
+						<span className='icon-label'><EditSvg aria-hidden='true' />Sửa</span></button>
 				)}
 			</div>
 

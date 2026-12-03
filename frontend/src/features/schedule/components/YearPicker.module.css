@@ -55,7 +55,12 @@
 }
 .trigger:hover,
 .triggerOpen {
-	box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 22%, transparent), 0 1px 3px rgba(0, 0, 0, 0.1);
+	box-shadow: 0 0 0 2px var(--color-primary), 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.trigger:hover, .triggerOpen {
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 22%, transparent), 0 1px 3px rgba(0, 0, 0, 0.1);
+	}
 }
 .calIcon {
 	display: block;
@@ -161,24 +166,39 @@
 	transition: background 0.12s ease, color 0.12s ease;
 }
 .cell:hover:not(:disabled):not(.cellActive) {
-	background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+	background: var(--color-primary-pale);
 	color: var(--color-primary-dark);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.cell:hover:not(:disabled):not(.cellActive) {
+		background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+	}
 }
 .cell:disabled {
 	color: var(--color-gray-300);
 	cursor: not-allowed;
 }
 .cellCurrent {
-	border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
+	border-color: var(--color-primary);
 	color: var(--color-primary-dark);
 	font-weight: var(--font-weight-semibold);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.cellCurrent {
+		border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
+	}
 }
 .cellActive {
 	background: var(--color-primary-dark);
 	border-color: var(--color-primary-dark);
 	color: var(--color-white);
 	font-weight: var(--font-weight-semibold);
-	box-shadow: 0 2px 6px color-mix(in srgb, var(--color-primary) 30%, transparent);
+	box-shadow: 0 2px 6px transparent;
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.cellActive {
+		box-shadow: 0 2px 6px color-mix(in srgb, var(--color-primary) 30%, transparent);
+	}
 }
 
 .todayBtn {
@@ -196,6 +216,12 @@
 	transition: background 0.12s ease, border-color 0.12s ease;
 }
 .todayBtn:hover {
-	background: color-mix(in srgb, var(--color-primary) 6%, transparent);
-	border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
+	background: var(--color-primary-pale);
+	border-color: var(--color-primary);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.todayBtn:hover {
+		background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+		border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
+	}
 }

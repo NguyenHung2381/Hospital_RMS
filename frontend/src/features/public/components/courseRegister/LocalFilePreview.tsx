@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import viewer from '@/shared/components/FileViewerModal/FileViewerModal.module.css';
 import s from '../../pages/CourseRegisterPublic.module.css';
 import { isImageFile, isPdfFile } from '../../utils/registrationFiles';
+import { XSvg } from '@/assets/icons';
 
 interface Props {
 	file: File;
@@ -65,7 +66,7 @@ export function LocalFilePreview({ file, url, onClose }: Props) {
 							onClick={onClose}
 							aria-label='Đóng'
 						>
-							✕
+							<XSvg className='icon-glyph' aria-hidden='true' />
 						</button>
 					</div>
 				</div>

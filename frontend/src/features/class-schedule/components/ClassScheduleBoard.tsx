@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { CalendarSvg, DownloadSvg } from '@/assets/icons';
+import { CalendarSvg, DownloadSvg, ListSvg } from '@/assets/icons';
 import { Button, InlineLoading } from '@/shared/components';
 import { fileTitle, saveBlob } from '@/shared/utils/saveBlob';
 import { buildSessionsIcs } from '../utils/sessionIcs';
@@ -81,14 +81,14 @@ export function ClassScheduleBoard({
 							aria-pressed={viewMode === 'calendar'}
 							onClick={() => setViewMode('calendar')}
 						>
-							🗓 Lịch
+							<span className='icon-label'><CalendarSvg aria-hidden='true' />Lịch</span>
 						</button>
 						<button type='button'
 							className={`${styles.viewBtn}${viewMode === 'list' ? ` ${styles.viewBtnActive}` : ''}`}
 							aria-pressed={viewMode === 'list'}
 							onClick={() => setViewMode('list')}
 						>
-							📋 Danh sách buổi học
+							<span className='icon-label'><ListSvg aria-hidden='true' />Danh sách buổi học</span>
 						</button>
 					</div>
 					<YearPicker
@@ -182,7 +182,7 @@ export function ClassScheduleBoard({
 
 				{viewMode === 'calendar' && !loading && !error && (
 					<p className={styles.hint}>
-						Mỗi khóa học một màu · Ô đỏ nhạt là ngày nghỉ lễ · Nhấp vào buổi học để xem chi tiết · Lăn chuột để chuyển tuần/tháng
+						Mỗi khóa học một màu · Ô đỏ nhạt là ngày nghỉ lễ · Nhấp vào buổi học để xem chi tiết · Shift + lăn chuột (hoặc vuốt ngang) để chuyển tuần/tháng
 					</p>
 				)}
 			</div>

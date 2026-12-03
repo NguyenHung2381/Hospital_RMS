@@ -6,12 +6,11 @@ import {
 	FingerprintSvg,
 	LinkSvg,
 	RefreshSvg,
-	TrashSvg,
 	UsersSvg,
 	XCircleSvg,
 } from '@/assets/icons';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { Badge, DatePicker, Modal, ModalActions, TableEmpty } from '@/shared/components';
+import { Badge, ConfirmDeleteModal, confirmDialog, DatePicker, Modal, ModalActions, TableEmpty } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { SkeletonTable } from '@/shared/components/Loading';
 import base from '@/shared/components/Table/CrudPage.module.css';
@@ -77,16 +76,28 @@ export function DevicesPanel({
 		if (done) setEditing(null);
 	};
 
-	const toggleActive = (d: AttendanceDevice) =>
-		run(
+	const toggleActive = async (d: AttendanceDevice) => {
+		// Tắt máy: server bỏ qua dữ liệu máy gửi lên trong lúc tắt — hỏi lại trước
+		if (
+			d.status === 'active' &&
+			!(await confirmDialog({
+				title: `Tắt "${deviceLabel(d)}"?`,
+				message: 'Server sẽ ngừng nhận dữ liệu của máy này cho tới khi bật lại; lượt chấm trong lúc tắt có thể không được ghi nhận.',
+				confirmLabel: 'Tắt máy',
+				tone: 'danger',
+			}))
+		)
+			return;
+		return run(
 			() => attendanceDeviceApi.update(d.id, { status: d.status === 'active' ? 'disabled' : 'active' }),
 			d.status === 'active'
 				? 'Đã tắt máy — server ngừng nhận dữ liệu của máy này'
 				: d.status === 'suspended'
-					? 'Đã mở khoá máy — máy sẽ gửi lại lượt chấm đang giữ trong ít phút'
+					? 'Đã mở khóa máy — máy sẽ gửi lại lượt chấm đang giữ trong ít phút'
 					: 'Đã bật lại máy',
 			'Không đổi được trạng thái',
 		);
+	};
 
 	const resync = (d: AttendanceDevice) =>
 		run(
@@ -229,7 +240,7 @@ export function DevicesPanel({
 													>
 														<RowAction
 															title='Người dùng trên máy'
-															aria-label={`Xem, xoá người dùng và dữ liệu trên máy ${deviceLabel(d)}`}
+															aria-label={`Xem, xóa người dùng và dữ liệu trên máy ${deviceLabel(d)}`}
 															onClick={() => setPeopleOf(d)}
 														>
 															<UsersSvg />
@@ -280,21 +291,21 @@ export function DevicesPanel({
 																title='Tắt máy'
 																tone='warn'
 																disabled={busy}
-																onClick={() => toggleActive(d)}
+																onClick={() => void toggleActive(d)}
 															>
 																<XCircleSvg />
 															</RowAction>
 														) : (
 															<RowAction
-																title={d.status === 'suspended' ? 'Mở khoá' : 'Bật máy'}
+																title={d.status === 'suspended' ? 'Mở khóa' : 'Bật máy'}
 																aria-label={
 																	d.status === 'suspended'
-																		? 'Mở khoá — kiểm tra máy thật vẫn ở đúng chỗ rồi mở khoá. Máy giả còn gửi thì sẽ bị khoá lại.'
+																		? 'Mở khóa — kiểm tra máy thật vẫn ở đúng chỗ rồi mở khóa. Máy giả còn gửi thì sẽ bị khóa lại.'
 																		: undefined
 																}
 																tone='success'
 																disabled={busy}
-																onClick={() => toggleActive(d)}
+																onClick={() => void toggleActive(d)}
 															>
 																<CheckCircleSvg />
 															</RowAction>
@@ -401,47 +412,24 @@ export function DevicesPanel({
 			)}
 
 			{deleting && (
-				<Modal
-					open
-					onClose={() => setDeleting(null)}
-					icon={<TrashSvg />}
-					tone='danger'
+				<ConfirmDeleteModal
 					title='Xóa máy chấm công'
 					subtitle={deviceLabel(deleting)}
-					className={`${base.modal} ${base.modalSm}`}
-					bodyClassName={base.modalBody}
-					footer={
-						<>
-							<button
-								className={base.btnCancel}
-								onClick={() => setDeleting(null)}
-								disabled={busy}
-							>
-								Hủy
-							</button>
-							<button
-								className={base.btnDanger}
-								disabled={busy}
-								onClick={async () => {
-									const ok = await run(
-										() => attendanceDeviceApi.remove(deleting.id),
-										'Đã xóa máy chấm công',
-										'Xóa thất bại',
-									);
-									if (ok) setDeleting(null);
-								}}
-							>
-								<TrashSvg /> Xác nhận xóa
-							</button>
-						</>
-					}
+					onClose={() => setDeleting(null)}
+					loading={busy}
+					onConfirm={async () => {
+						const ok = await run(
+							() => attendanceDeviceApi.remove(deleting.id),
+							'Đã xóa máy chấm công',
+							'Xóa thất bại',
+						);
+						if (ok) setDeleting(null);
+					}}
 				>
-					<p className={base.deleteDesc}>
-						Xóa <strong>{deviceLabel(deleting)}</strong> sẽ xóa luôn lượt chấm thô và lịch sử lệnh của
-						máy; điểm danh đã ghi vào buổi học vẫn giữ nguyên. Nếu máy còn kết nối, nó sẽ hiện lại ở
-						trạng thái <strong>Chờ duyệt</strong>. Chỉ tạm ngừng thì dùng <strong>Tắt</strong>.
-					</p>
-				</Modal>
+					Xóa <strong>{deviceLabel(deleting)}</strong> sẽ xóa luôn lượt chấm thô và lịch sử lệnh của máy;
+					điểm danh đã ghi vào buổi học vẫn giữ nguyên. Nếu máy còn kết nối, nó sẽ hiện lại ở trạng thái{' '}
+					<strong>Chờ duyệt</strong>. Chỉ tạm ngừng thì dùng <strong>Tắt</strong>.
+				</ConfirmDeleteModal>
 			)}
 		</>
 	);

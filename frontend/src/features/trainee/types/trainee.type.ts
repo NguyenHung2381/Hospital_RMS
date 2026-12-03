@@ -55,6 +55,8 @@ export interface Trainee {
 	current_department?: string | null;
 	/** Số lượt ghi danh của học viên khớp bộ lọc. */
 	matched_enrollment_count?: number;
+	/** Có khi khớp từ 2 lượt trở lên: mọi lượt khớp bộ lọc (mới nhất trước) — khóa + trạng thái từng lượt. */
+	matched_enrollments?: TraineeMatchedEnrollment[] | null;
 	/** Hồ sơ PDF: đã nộp (đã duyệt) / chờ duyệt / chưa nộp */
 	doc_state?: TraineeDocState;
 	/** Chỉ có ở GET /trainees/:id — số lượt ghi danh (trừ bị từ chối). */
@@ -94,6 +96,16 @@ export interface TraineeFormData {
 
 export type EnrollmentStatus = 'pending' | 'approved' | 'rejected' | 'waitlisted';
 
+/** 1 lượt ghi danh khớp bộ lọc trong danh sách học viên (key null bị bỏ khỏi JSON). */
+export interface TraineeMatchedEnrollment {
+	id: string;
+	course_id: string;
+	course_name: string;
+	program_name?: string;
+	status: EnrollmentStatus;
+	progress_status?: 'in_progress' | 'completed' | 'dropped';
+}
+
 export interface TraineeEnrollment {
 	id: string;
 	course_id: string;
@@ -113,6 +125,8 @@ export interface TraineeEnrollment {
 	progress_status: 'in_progress' | 'completed' | 'dropped';
 	practice_start_date: string | null;
 	practice_end_date: string | null;
+	/** Lượt ghi danh khóa thực hành GPHN — có trang hồ sơ thực hành riêng. */
+	is_practice: boolean;
 }
 
 export interface TraineeListResponse {

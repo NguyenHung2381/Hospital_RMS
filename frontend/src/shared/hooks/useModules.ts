@@ -21,7 +21,7 @@ const fetchModules = () =>
 // các route cùng cấu trúc, nên không tự tải lại như layout (mount lại mỗi trang).
 const listeners = new Set<() => void>();
 
-/** Gọi sau khi lưu Cấu hình hệ thống: xoá cache và cho mọi nơi đang dùng tải lại. */
+/** Gọi sau khi lưu Cấu hình hệ thống: xóa cache và cho mọi nơi đang dùng tải lại. */
 export const resetModules = () => {
 	cache = null;
 	listeners.forEach((reload) => reload());

@@ -1,4 +1,4 @@
-import { createLogger, defineConfig, type Plugin } from 'vite';
+import { createLogger, defineConfig, type Plugin, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import legacy from '@vitejs/plugin-legacy';
@@ -91,6 +91,32 @@ const hashOnlyFileNames = {
 	assetFileNames: 'assets/[hash][extname]',
 };
 
+// Backend chết giữa chừng (nodemon khởi động lại, container restart) thì proxy của Vite
+// KHÔNG đóng response phía trình duyệt: nó chỉ `proxyRes.pipe(res)`, mà pipe không kết
+// thúc đích khi nguồn bị cắt ngang (aborted/error). Request ngắn thì vô hại, nhưng luồng
+// SSE /api/v1/events treo vĩnh viễn — trình duyệt không thấy onerror nên không nối lại,
+// mỗi lần restart lại chiếm thêm 1 trong 6 kết nối HTTP/1.1 tới localhost:5173, tới khi
+// mọi API sau đó xếp hàng mãi (bảng đứng ở skeleton). Hủy luôn socket phía trình duyệt
+// để nó nhận lỗi mạng: EventSource báo onerror và useRealtime xin vé mới nối lại.
+// Chỉ ở dev server — production đi qua nginx, không dùng cấu hình này.
+const dropClientWhenUpstreamDies: NonNullable<ProxyOptions['configure']> = (proxy) => {
+	proxy.on('proxyRes', (proxyRes, _req, res) => {
+		const drop = () => {
+			if (!res.writableEnded) res.destroy();
+		};
+		proxyRes.on('error', drop);
+		// `complete` = đã nhận đủ body; đóng khi chưa đủ nghĩa là upstream bị cắt ngang.
+		proxyRes.on('close', () => {
+			if (!proxyRes.complete) drop();
+		});
+	});
+	// Lỗi xảy ra sau khi đã gửi header: handler mặc định của Vite chỉ trả 502 khi
+	// header CHƯA gửi, còn lại bỏ mặc response treo. (Với WebSocket `res` là Socket.)
+	proxy.on('error', (_err, _req, res) => {
+		if ('headersSent' in res && res.headersSent && !res.writableEnded) res.destroy();
+	});
+};
+
 const apiPort = getApiPort();
 // Host của backend — mặc định 'localhost' (chạy native cùng máy).
 // Trong Docker Compose, client và server là 2 container khác nhau nên cần
@@ -179,12 +205,14 @@ export default defineConfig({
 				secure: false,
 				// Gửi X-Forwarded-For để backend (TRUST_PROXY) lấy đúng IP máy khách.
 				xfwd: true,
+				configure: dropClientWhenUpstreamDies,
 			},
 			'/uploads': {
 				target: `http://${apiHost}:${apiPort}`,
 				changeOrigin: true,
 				secure: false,
 				xfwd: true,
+				configure: dropClientWhenUpstreamDies,
 			},
 		},
 	},

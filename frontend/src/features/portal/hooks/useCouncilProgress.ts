@@ -70,6 +70,7 @@ export function useCouncilProgress() {
 	const load = async () => {
 		try {
 			const data = await getMyProgress();
+			setError('');
 			setTopics(data);
 
 			if (data.length > 0) {
@@ -110,10 +111,18 @@ export function useCouncilProgress() {
 				return next;
 			});
 		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Không tải được dữ liệu');
+			const msg = e instanceof Error ? e.message : 'Không tải được dữ liệu';
+			// Đã có dữ liệu (tải lại sau khi lưu) → chỉ báo, giữ nguyên bàn chấm và phiếu đang nhập
+			if (topics.length > 0) notify.error(`Không làm mới được danh sách: ${msg}`);
+			else setError(msg);
 		} finally {
 			setLoading(false);
 		}
+	};
+	const reload = () => {
+		setError('');
+		setLoading(true);
+		void load();
 	};
 	useEffect(() => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
@@ -254,6 +263,7 @@ export function useCouncilProgress() {
 		user,
 		loading,
 		error,
+		reload,
 		stats,
 		councils,
 		selectedTopicId,

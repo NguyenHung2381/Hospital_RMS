@@ -25,6 +25,7 @@ import {
 } from '../types/trainingProgram.type';
 import styles from '../pages/TrainingPrograms.module.css';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 interface Department {
 	id: string;
@@ -333,6 +334,8 @@ export function LessonFormModal({
 	// Nhãn / bắt buộc / giới hạn / trường tùy chỉnh theo Cấu hình form
 	const cfg = useFormConfig('lesson', 'admin');
 	const [custom, setCustom] = useState<CustomValues>(lesson?.custom ?? {});
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty({ ...form, program_ids: null }, custom);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState('');
@@ -392,6 +395,7 @@ export function LessonFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<ListSvg />}
 			title={mode === 'add' ? 'Thêm bài học' : 'Sửa bài học'}

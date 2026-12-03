@@ -167,7 +167,7 @@ export function StepWho({ form, onSource, onField, staff, staffOk, fromAccount, 
 						>
 							<span>
 								{staffError || errors.staff}
-								{staffError && ' Hãy kiểm tra lại mã nhân viên và họ tên. Nếu vẫn không được, vui lòng liên hệ Phòng Đào tạo.'}
+								{staffError && ' Hãy kiểm tra lại mã nhân viên và họ tên. Nếu vẫn không được, vui lòng liên hệ phòng Đào tạo.'}
 							</span>
 						</div>
 					)}

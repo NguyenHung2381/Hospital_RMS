@@ -5,12 +5,13 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../shared/components';
 import { notify } from '../../../shared/utils/feedback';
-import { formatStamp } from '../../signing/utils/formatStamp';
 import { bankReconcileApi } from '../../tuition/api/tuitionApi';
 import type { BankPreview, BankStatus } from '../../tuition/types/bankReconcile.type';
 import { formatVnd } from '../../tuition/types/tuition.type';
 import styles from '../pages/SystemSettings.module.css';
 import { errorMessage } from '@/shared/utils/errorMessage';
+import { formatStamp } from '@/shared/utils/formatDate';
+import { CopySvg } from '@/assets/icons';
 
 
 type Props = {
@@ -68,7 +69,7 @@ export function BankConnectTool({ provider, baseUrl, dirty }: Props) {
 		<>
 			<div className={styles.toolRow}>
 				<input className={styles.input} readOnly value={url} aria-label='Đường dẫn webhook' onFocus={(ev) => ev.target.select()} />
-				<Button variant='secondary' onClick={copy} disabled={!provider}>
+				<Button variant='secondary' onClick={copy} disabled={!provider} icon={<CopySvg />}>
 					Chép
 				</Button>
 				<span className={dirty || !provider ? styles.toolHint : styles.toolNote}>

@@ -9,6 +9,7 @@ import { NotificationPanel } from '../../features/notifications/components/Notif
 import { useNotifications } from '../../features/notifications/hooks/useNotifications';
 import { toNotif } from '../../features/notifications/utils/notifUtils';
 import { useMediaQuery } from '../../shared/hooks/useMediaQuery';
+import { usePageActionsMarks } from '../../shared/hooks/usePageActionsMarks';
 import { usePermission } from '../../shared/hooks/usePermission';
 import { maxWidth } from '../../shared/utils/breakpoints';
 import { scopeOf } from '../../shared/utils/permissions';
@@ -193,16 +194,19 @@ function PortalLayout({
 	const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
 	// Màn hẹp (≤1024px): sidebar là ngăn kéo. Cùng mốc với @media trong CSS.
 	const isMobile = useMediaQuery(maxWidth('lg'));
+	const pageActionsRef = usePageActionsMarks();
 	// Kéo cửa sổ rộng quá mốc lg khi ngăn kéo đang mở: đóng luôn để lớp phủ không còn che trang
 	if (!isMobile && mobileNavOpen) setMobileNavOpen(false);
 	const drawerActive = showNav && isMobile && mobileNavOpen;
 	const mobileTriggerRef = useRef<HTMLButtonElement>(null);
 	const drawerCloseRef = useRef<HTMLButtonElement>(null);
+	const drawerRef = useRef<HTMLElement>(null);
 	useMobileDrawer({
 		active: drawerActive,
 		onClose: closeMobileNav,
 		initialFocusRef: drawerCloseRef,
 		triggerRef: mobileTriggerRef,
+		containerRef: drawerRef,
 	});
 
 	// Thu hồi phiên trên server (refresh token trong cookie) rồi mới rời trang
@@ -297,6 +301,7 @@ function PortalLayout({
 			{/* ══ SIDEBAR ════════════════════════════ */}
 			{showNav && (
 				<aside
+					ref={drawerRef}
 					id='user-sidebar'
 					className={`${styles.sidebar} ${mobileNavOpen ? styles.sidebarOpen : ''}`}
 					aria-label='Điều hướng cổng nhân viên'
@@ -538,7 +543,7 @@ function PortalLayout({
 									)}
 								</div>
 								{headerActions && (
-									<div className={styles.pageHeaderRight} data-page-actions=''>{headerActions}</div>
+									<div className={styles.pageHeaderRight} ref={pageActionsRef} data-page-actions=''>{headerActions}</div>
 								)}
 							</div>
 						)}

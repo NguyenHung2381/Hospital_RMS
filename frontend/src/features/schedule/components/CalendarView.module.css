@@ -90,9 +90,7 @@
 	cursor: pointer;
 }
 .card:hover {
-	box-shadow: var(--shadow-md);
 	border-color: var(--color-gray-300);
-	transform: translateY(-2px);
 }
 
 .cardHead {
@@ -117,13 +115,12 @@
 	cursor: pointer;
 	font-size: var(--font-size-2xs);
 	font-weight: 600;
-	color: var(--color-gray-400);
-	opacity: 0;
-	transition: opacity 0.15s ease, color 0.15s ease;
+	/* Luôn hiện (không chỉ khi rê chuột — màn cảm ứng / bàn phím không có hover) */
+	color: var(--color-gray-500);
+	transition: color 0.15s ease;
 }
 .card:hover .zoomHint,
 .zoomHint:focus-visible {
-	opacity: 1;
 	color: var(--color-primary-dark);
 }
 
@@ -229,7 +226,7 @@
 /* ─── Deadline Dots (Cho chế độ nhiều tháng) ──────────────────────────────── */
 .dotRow {
 	display: flex;
-	gap: 2px;
+	gap: 4px;
 	justify-content: center;
 	align-items: center;
 	margin-top: 1px;
@@ -244,7 +241,14 @@
 	padding: 0;
 	cursor: pointer;
 	flex-shrink: 0 !important;
+	position: relative;
 	transition: transform 0.1s ease;
+}
+/* Chấm 6px nhưng vùng bấm ~10×22px (lấn sang khe giữa các chấm, không chồng nhau) */
+.dot::after {
+	content: '';
+	position: absolute;
+	inset: -8px -2px;
 }
 .dot:hover { transform: scale(1.6); }
 .dotMore {
@@ -530,11 +534,16 @@
 	margin-right: 8px;
 	padding: 2px 8px;
 	border-radius: 999px;
-	background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+	background: var(--color-primary-pale);
 	color: var(--color-primary-dark);
 	font-size: var(--font-size-xs);
 	font-weight: var(--font-weight-semibold);
 	vertical-align: 2px;
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.navKicker {
+		background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+	}
 }
 
 

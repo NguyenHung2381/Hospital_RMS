@@ -6,6 +6,8 @@ import type { AnswerPayload } from '../api/examApi';
 import type { AttemptQuestion, StartAttemptResult } from '../types/exam.type';
 import styles from './ExamTaking.module.css';
 
+const VN_OFFSET_MS = 7 * 3600_000;
+
 function fmtClock(ms: number) {
 	const total = Math.max(0, Math.floor(ms / 1000));
 	const m = String(Math.floor(total / 60)).padStart(2, '0');
@@ -25,8 +27,14 @@ export default function ExamTaking({
 	onDone: () => void;
 	onCancel: () => void;
 }) {
-	const [deadline] = useState(() => new Date(data.attempt.started_at).getTime() + data.duration_minutes * 60_000);
-	const [remainingMs, setRemainingMs] = useState(data.duration_minutes * 60_000);
+	// Ưu tiên số giây còn lại do server tính theo giờ DB. started_at là giờ VN gắn nhãn Z
+	// (đọc thẳng sẽ dư 7 giờ, không bao giờ tự nộp) — dự phòng: trừ 7 giờ cho đúng mốc thật.
+	const [deadline] = useState(() =>
+		typeof data.remaining_seconds === 'number'
+			? Date.now() + data.remaining_seconds * 1000
+			: new Date(data.attempt.started_at).getTime() - VN_OFFSET_MS + data.duration_minutes * 60_000,
+	);
+	const [remainingMs, setRemainingMs] = useState(() => Math.max(0, deadline - Date.now()));
 	const [answers, setAnswers] = useState<Record<string, AnswerPayload>>({});
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState('');

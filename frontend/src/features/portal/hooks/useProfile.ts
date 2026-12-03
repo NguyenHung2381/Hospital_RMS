@@ -38,15 +38,6 @@ interface ProfileData {
 	custom?: CustomValues;
 }
 
-export function fmtDate(iso: string | null) {
-	if (!iso) return '—';
-	return new Date(iso).toLocaleDateString('vi-VN', {
-		day: '2-digit',
-		month: '2-digit',
-		year: 'numeric',
-	});
-}
-
 
 export function useProfile() {
 	const storedUser = useMemo(() => getStoredUser<Record<string, string>>(), []);

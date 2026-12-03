@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { TrashSvg } from '@/assets/icons';
+import { TrashSvg, PlusSvg } from '@/assets/icons';
 import { Button, Modal, QuestionImageField } from '../../../shared/components';
 import { examApi, type QuestionPayload } from '../api/examApi';
 import type { ExamQuestion, QuestionType } from '../types/exam.type';
 import styles from '../pages/QuestionBank.module.css';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 /** Form thêm / sửa 1 câu hỏi — dùng ở Ngân hàng câu hỏi và trang soạn đề.
  *  `onlyType`: khóa loại câu (đề trắc nghiệm / tự luận chỉ nhận câu cùng loại). */
@@ -31,6 +32,8 @@ export function QuestionFormModal({
 		question ? Math.max(0, question.options.indexOf(question.correct_option ?? '')) : 0,
 	);
 	const [image, setImage] = useState<string | null>(question?.image_url ?? null);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(type, text, points, options, correct, image);
 	const [error, setError] = useState('');
 
 	const submit = () => {
@@ -58,6 +61,7 @@ export function QuestionFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			title={title ?? (question ? 'Sửa câu hỏi' : 'Thêm câu hỏi')}
 			size='lg'
@@ -166,7 +170,7 @@ export function QuestionFormModal({
 							className={styles.linkBtn}
 							onClick={() => setOptions((prev) => [...prev, ''])}
 						>
-							+ Thêm phương án
+							<span className='icon-label'><PlusSvg aria-hidden='true' />Thêm phương án</span>
 						</button>
 					</div>
 				) : (

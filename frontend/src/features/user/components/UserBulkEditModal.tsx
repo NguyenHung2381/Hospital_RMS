@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { CheckSvg, ChevDSvg, EditSvg } from '@/assets/icons';
 import type { SimpleItem, UpdateUserPayload } from '../api/userApi';
 import styles from '../pages/UserList.module.css';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 export function UserBulkEditModal({
 	count,
@@ -23,6 +24,8 @@ export function UserBulkEditModal({
 	const [departmentId, setDepartmentId] = useState('');
 	const [roleId, setRoleId] = useState('');
 	const [activeState, setActiveState] = useState<'' | 'active' | 'locked'>('');
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(departmentId, roleId, activeState);
 
 	// Chỉ gửi trường được chọn — "Giữ nguyên" thì không đụng tới
 	const payload: UpdateUserPayload = {
@@ -35,6 +38,7 @@ export function UserBulkEditModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<EditSvg />}
 			title='Sửa đồng loạt'

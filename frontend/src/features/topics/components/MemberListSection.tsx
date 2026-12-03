@@ -1,4 +1,4 @@
-import { AlertSvg as IcAlert, InfoSvg as IcInfo, TrashSvg as IcTrash } from '@/assets/icons';
+import { AlertSvg as IcAlert, InfoSvg as IcInfo, TrashSvg as IcTrash, CheckSvg } from '@/assets/icons';
 import type { Topic, TopicMember } from '../types/topic.type';
 import { getInitials } from '../../../shared/utils/helper';
 import { genMemberUsername, MEMBER_ROLE_CFG } from '../utils/topicHelpers';
@@ -126,8 +126,9 @@ export function MemberListSection({
 									<Badge tone={rc.tone}>{rc.label}</Badge>
 									{m.account_granted ? (
 										<div className={styles.memberAccountInfo}>
-											<span className={styles.memberAccountGranted}>
-												✓ {m.username}
+											<span className={`${styles.memberAccountGranted} icon-label`}>
+												<CheckSvg aria-hidden='true' />
+												{m.username}
 											</span>
 											{expiryDate && (
 												<span className={styles.memberAccountExpiry}>

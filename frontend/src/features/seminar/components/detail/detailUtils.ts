@@ -1,4 +1,5 @@
 import type { Seminar, SeminarParticipant, SeminarTest, SeminarTestResult } from '../../types/seminar.type';
+import { formatDate } from '@/shared/utils/formatDate';
 
 // Làm tròn 2 chữ số kiểu thập phân (khớp ROUND của SQL và utils/seminarTest.scaledScore ở backend)
 const round2 = (n: number) => Number(`${Math.round(Number(`${n.toFixed(9)}e2`))}e-2`);
@@ -84,13 +85,7 @@ export const cmeBlockReason = (p: SeminarParticipant, s: Seminar): string | null
 	return resultOf(p, t)?.test_submitted_at ? `"${t.title}" chưa đạt điểm đạt` : `Chưa nộp "${t.title}"`;
 };
 
-export const fmtDate = (s: string | null | undefined) => {
-	if (!s) return '';
-	const d = new Date(s);
-	return Number.isNaN(d.getTime())
-		? s
-		: d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-};
+export const fmtDate = (s: string | null | undefined) => formatDate(s) ?? '';
 
 const withTime = (date: string | null, time: string | null) => [time, fmtDate(date)].filter(Boolean).join(' ');
 export const timeRange = (a?: string | null, b?: string | null) =>

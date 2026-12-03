@@ -10,6 +10,7 @@ import type {
 	Side,
 } from '../types/personMerge.type';
 import { seg } from '../../../shared/api/path';
+import { queryString } from '@/shared/api/path';
 
 export interface MergeListParams {
 	status: MergeStatus;
@@ -19,15 +20,8 @@ export interface MergeListParams {
 	limit?: number;
 }
 
-const qs = (params: Record<string, string | number | undefined>) =>
-	new URLSearchParams(
-		Object.entries(params)
-			.filter(([, v]) => v !== undefined && v !== '')
-			.map(([k, v]) => [k, String(v)] as [string, string]),
-	).toString();
-
 export const getMergeCandidates = (p: MergeListParams) =>
-	apiClient.get<MergeListResponse>(`/persons/merge-candidates?${qs({ ...p })}`);
+	apiClient.get<MergeListResponse>(`/persons/merge-candidates${queryString({ ...p })}`);
 
 export const getMergeStats = () => apiClient.get<MergeStats>('/persons/merge-candidates/stats');
 

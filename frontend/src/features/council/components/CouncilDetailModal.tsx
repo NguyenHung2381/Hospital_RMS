@@ -33,7 +33,7 @@ import {
 } from '../types/council.type';
 import { AssignTopicsModal } from './AssignTopicsModal';
 import { MemberSeatModal } from './MemberSeatModal';
-import { InlineLoading, Modal } from '@/shared/components';
+import { confirmDialog, ErrorState, InlineLoading, Modal } from '@/shared/components';
 import styles from '../pages/Council.module.css';
 
 export function CouncilDetailModal({
@@ -130,8 +130,16 @@ export function CouncilDetailModal({
 		}
 	};
 
-	const handleUnassignTopic = async (topicId: string) => {
+	const handleUnassignTopic = async (topic: CouncilTopic) => {
 		if (!council) return;
+		const ok = await confirmDialog({
+			title: 'Bỏ gán đề tài?',
+			message: `Đưa "${topic.title}" ra khỏi hội đồng? Buổi bảo vệ và các ghế thay riêng đã đặt cho đề tài này sẽ bị xóa.`,
+			confirmLabel: 'Bỏ gán',
+			tone: 'danger',
+		});
+		if (!ok) return;
+		const topicId = topic.id;
 		try {
 			await unassignCouncilTopic(council.id, topicId);
 		} catch (err) {
@@ -217,8 +225,18 @@ export function CouncilDetailModal({
 				size='lg'
 				bodyClassName={styles.modalBody}
 			>
-				{isLoading || !council ? (
+				{isLoading ? (
 					<InlineLoading label='Đang tải…' />
+				) : !council ? (
+					// Lần tải đầu lỗi: báo lỗi + thử lại thay vì quay mãi
+					<ErrorState
+						desc={error || 'Không thể tải chi tiết hội đồng'}
+						onRetry={() => {
+							setError('');
+							setIsLoading(true);
+							void load().finally(() => setIsLoading(false));
+						}}
+					/>
 				) : (
 					<>
 						{error && (
@@ -387,7 +405,7 @@ export function CouncilDetailModal({
 												className={styles.topicRemove}
 												title='Bỏ gán'
 												aria-label={`Bỏ gán đề tài ${t.title}`}
-												onClick={() => void handleUnassignTopic(t.id)}
+												onClick={() => void handleUnassignTopic(t)}
 											>
 												<XSvg />
 											</button>

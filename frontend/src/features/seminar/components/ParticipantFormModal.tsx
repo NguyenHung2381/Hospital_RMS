@@ -13,6 +13,7 @@ import {
 } from '../types/seminar.type';
 import { GENDER_OPTIONS } from '../../../shared/utils/gender';
 import styles from '../pages/Seminar.module.css';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 function toForm(p: SeminarParticipant): ParticipantForm {
 	return {
@@ -50,6 +51,8 @@ export function ParticipantFormModal({
 	const [form, setForm] = useState<ParticipantForm>(
 		participant ? toForm(participant) : EMPTY_PARTICIPANT_FORM,
 	);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form);
 	const [err, setErr] = useState('');
 	const uid = useId();
 	const fid = (n: string) => `${uid}-${n}`;
@@ -115,6 +118,7 @@ export function ParticipantFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<UsersSvg />}
 			title={mode === 'add' ? 'Thêm người tham dự' : 'Sửa người tham dự'}

@@ -14,10 +14,11 @@
 .backLink:hover {
 	color: var(--color-primary-dark);
 }
-/* Thẻ tóm tắt đầu trang: định danh bên trái, các chỉ số nhanh bên phải */
+/* Thẻ tóm tắt đầu trang — lưới 2 cột cố định (không flex-wrap: nút lối tắt không rơi xuống
+   dòng riêng rồi lệch phải). Trái: định danh + đơn vị / liên hệ; phải: cột lối tắt, có vạch ngăn. */
 .summaryCard {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(220px, 260px);
 	align-items: center;
 	gap: var(--space-4) var(--space-6);
 	background: var(--color-white);
@@ -28,7 +29,7 @@
 }
 .identity {
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	gap: var(--space-3);
 	min-width: 0;
 }
@@ -49,6 +50,7 @@
 	flex-direction: column;
 	gap: 6px;
 	min-width: 0;
+	flex: 1;
 }
 .code {
 	font-size: var(--font-size-compact);
@@ -61,31 +63,118 @@
 	flex-wrap: wrap;
 	gap: 6px;
 }
+/* Đơn vị + liên hệ: cặp nhãn / giá trị ngay dưới nhãn trạng thái, cùng lề trái với mã */
 .facts {
-	flex: 1;
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
-	gap: var(--space-2) var(--space-4);
-	min-width: min(100%, 260px);
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-8);
+	margin: var(--space-2) 0 0;
+	padding-top: var(--space-2);
+	border-top: 1px solid var(--color-gray-100);
 }
 .fact {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
 	min-width: 0;
-	padding: 6px 10px;
+}
+.fact dd {
+	margin: 0;
+}
+/* Lối tắt có tên hành động ("Xem 3 lượt ghi danh") — tách khỏi thông tin chỉ để đọc */
+.shortcuts {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: var(--space-2);
+	align-self: stretch;
+	padding-left: var(--space-6);
+	border-left: 1px solid var(--color-gray-100);
+}
+.shortcut {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 36px;
+	padding: 6px 12px;
+	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-lg);
-	border: 1px solid transparent;
-	background: var(--color-gray-50);
-	text-align: left;
+	background: var(--color-white);
+	color: var(--color-gray-800);
 	font-family: var(--font-body);
-}
-.factLink {
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-semibold);
+	text-align: left;
 	cursor: pointer;
-	border-color: var(--color-gray-100);
+	transition:
+		border-color var(--transition-fast),
+		background var(--transition-fast);
 }
-.factLink:hover {
+.shortcut svg {
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+	color: var(--color-gray-500);
+}
+.shortcut:hover {
 	border-color: var(--color-primary);
+}
+.shortcut:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: 2px;
+}
+.shortcutLabel {
+	flex: 1;
+}
+.shortcut .shortcutArrow {
+	width: 14px;
+	height: 14px;
+}
+/* Giấy tờ chờ chính người xem duyệt — màu "việc chờ bạn xử lý" */
+.shortcutAttention {
+	border-color: var(--tone-pink-border);
+	background: var(--tone-pink-bg);
+	color: var(--tone-pink-fg);
+}
+.shortcutAttention svg {
+	color: currentColor;
+}
+.shortcutAttention:hover {
+	border-color: var(--tone-pink-fg);
+}
+.shortcutNote {
+	padding: 6px 12px;
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-500);
+}
+/* Hẹp: lối tắt xuống dưới, 2 nút chia đều 1 hàng (điện thoại: xếp chồng) */
+@media (max-width: 768px) {
+	.summaryCard {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.shortcuts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+		padding-left: 0;
+		padding-top: var(--space-4);
+		border-left: none;
+		border-top: 1px solid var(--color-gray-100);
+	}
+}
+@media (max-width: 480px) {
+	.summaryCard {
+		padding: var(--space-4);
+	}
+	.identity .avatar {
+		width: 40px;
+		height: 40px;
+	}
+}
+.loadingCard {
+	background: var(--color-white);
+	border: 1px solid var(--color-gray-100);
+	border-radius: var(--radius-xl);
+	padding: var(--space-8) var(--space-5);
 }
 .factLabel {
 	font-size: var(--font-size-xs);
@@ -196,6 +285,23 @@
 	color: var(--color-gray-500);
 	background: var(--color-gray-100);
 }
+/* Trạng thái bình thường: không màu, chỉ viền — màu dành cho trạng thái cần xử lý */
+.chipPlain {
+	composes: chip;
+	color: var(--color-gray-700);
+	background: var(--color-white);
+	box-shadow: inset 0 0 0 1px var(--color-gray-200);
+}
+.chipWarn {
+	composes: chip;
+	color: var(--tone-amber-fg);
+	background: var(--tone-amber-bg);
+}
+/* Đối tượng của trạng thái ("Tài khoản đăng nhập:") nhạt hơn giá trị */
+.chipSubject {
+	font-weight: var(--font-weight-medium);
+	opacity: 0.8;
+}
 .summary {
 	display: flex;
 	flex-wrap: wrap;
@@ -219,6 +325,27 @@
 	font-size: var(--font-size-compact);
 	background: var(--color-white);
 	color: var(--color-gray-700);
+}
+/* Tab Giấy tờ: nhóm PDF tổng hợp / giấy tờ từ đơn đăng ký */
+.docGroup + .docGroup {
+	margin-top: var(--space-5);
+}
+.docGroupTitle {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0 0 var(--space-2);
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-bold);
+	color: var(--color-gray-800);
+}
+.docGroupCount {
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-500);
+	background: var(--color-gray-100);
+	border-radius: var(--radius-full);
+	padding: 0 7px;
 }
 .fileRow {
 	display: flex;

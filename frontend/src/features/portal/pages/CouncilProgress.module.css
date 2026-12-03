@@ -451,8 +451,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 32px;
-	height: 32px;
+	width: 36px;
+	height: 36px;
 	padding: 0;
 	background: var(--color-white);
 	border: 1px solid var(--color-gray-200);
@@ -545,6 +545,17 @@
 	}
 
 	.detailAside {
+		position: sticky;
+		top: var(--sticky-top);
+	}
+}
+/* Chromium 88–89 không có container query: data-cq-wide do useContainerFlags gắn */
+@supports not (container-type: inline-size) {
+	.detail[data-cq-wide] .detailBody {
+		grid-template-columns: minmax(0, 1fr) 300px;
+	}
+
+	.detail[data-cq-wide] .detailAside {
 		position: sticky;
 		top: var(--sticky-top);
 	}
@@ -644,6 +655,13 @@
 .choice:has(input:focus-visible) {
 	outline: var(--focus-ring-width) solid var(--focus-ring-color);
 	outline-offset: var(--focus-ring-offset);
+}
+/* Chromium 88–89 không có :has() — dự phòng bằng :focus-within */
+@supports not selector(:has(*)) {
+	.choice:focus-within {
+		outline: var(--focus-ring-width) solid var(--focus-ring-color);
+		outline-offset: var(--focus-ring-offset);
+	}
 }
 
 .choice_green,
@@ -1380,6 +1398,15 @@
 	}
 
 	.seatComment {
+		padding-left: 0;
+	}
+}
+@supports not (container-type: inline-size) {
+	.detail[data-cq-narrow] .choiceGroup {
+		grid-template-columns: 1fr;
+	}
+
+	.detail[data-cq-narrow] .seatComment {
 		padding-left: 0;
 	}
 }

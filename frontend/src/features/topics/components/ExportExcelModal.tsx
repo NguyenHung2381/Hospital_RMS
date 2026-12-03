@@ -4,6 +4,7 @@ import { exportTopicsExcel } from '../api/topicApi';
 import styles from '../pages/Topic.module.css';
 import { AlertSvg as IcAlert, DownloadSvg as IcDownload } from '@/assets/icons';
 import { Modal } from '@/shared/components';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 interface ExportExcelModalProps {
 	totalCount: number;
@@ -30,7 +31,7 @@ export function ExportExcelModal({
 	const [fileName, setFileName] = useState(`lich-bao-ve-de-tai-${year}`);
 	const [refNumber, setRefNumber] = useState('');
 	const [refDate, setRefDate] = useState('');
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [customTitle, setCustomTitle] = useState(
 		`LỊCH BẢO VỆ ĐỀ CƯƠNG SÁNG KIẾN, ĐỀ TÀI NGHIÊN CỨU KHOA HỌC CẤP CƠ SỞ NĂM ${year}`,
@@ -43,9 +44,8 @@ export function ExportExcelModal({
 	const exportCount = scope === 'all' ? totalCount : filteredCount;
 
 	const handleExport = async () => {
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			const ids = await fetchExportIds(scope);
 			const blob = await exportTopicsExcel({
 				ids,
@@ -64,10 +64,7 @@ export function ExportExcelModal({
 			document.body.removeChild(a);
 			URL.revokeObjectURL(url);
 			onClose();
-		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Lỗi xuất file Excel');
-			setLoading(false);
-		}
+		}, 'Lỗi xuất file Excel', setError);
 	};
 
 	// Đang xuất thì không cho đóng (Esc, bấm nền, nút X).

@@ -162,7 +162,6 @@ export function TraineeMergeModal({
 					onConfirm={submit}
 					loading={saving}
 					disabled={!data || blocked || !keep}
-					confirmIcon={<LayersSvg />}
 					confirmLabel='Gộp vào hồ sơ đã chọn'
 				/>
 			}

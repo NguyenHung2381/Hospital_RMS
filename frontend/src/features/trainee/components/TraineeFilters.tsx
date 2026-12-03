@@ -1,4 +1,4 @@
-import { FilterSvg } from '@/assets/icons';
+import { FilterSvg, XSvg } from '@/assets/icons';
 import { DatePicker } from '@/shared/components';
 import tbl from '@/shared/components/Table/Table.module.css';
 import type { TraineeDocState } from '../api/traineeRecordApi';
@@ -229,8 +229,7 @@ export function TraineeRefineFilters({
 				className={styles.clearFiltersBtn}
 				onClick={onClear}
 			>
-				Xóa bộ lọc
-			</button>
+				<span className='icon-label'><XSvg aria-hidden='true' />Xóa bộ lọc</span></button>
 		</div>
 	);
 }

@@ -194,8 +194,7 @@ export default function PracticeResults() {
 									setParams({}, { replace: true });
 								}}
 							>
-								Xóa bộ lọc
-							</button>
+								<span className='icon-label'><XSvg aria-hidden='true' />Xóa bộ lọc</span></button>
 						)}
 					</div>
 				</div>

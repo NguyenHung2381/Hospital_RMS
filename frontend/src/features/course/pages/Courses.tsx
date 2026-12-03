@@ -8,10 +8,10 @@ import { dateText, isYes, matchLabel, nameMap } from '@/shared/components/Excel/
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { createCourse, getCourses } from '../api/courseApi';
 import { EMPTY_FORM, TRAINING_TYPE, type Course } from '../types/course.type';
-import { CopySvg, EyeSvg, LayersSvg, ListSvg, PlusSvg, QrSvg } from '@/assets/icons';
+import { CopySvg, EditSvg, LayersSvg, ListSvg, PlusSvg, QrSvg, TrashSvg, XSvg } from '@/assets/icons';
 import { CourseCloneModal } from '../components/CourseCloneModal';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { Badge, InlineLoading, TableEmpty } from '@/shared/components';
+import { Badge, Button, EmptyState, InlineLoading, TableEmpty } from '@/shared/components';
 import { CourseRegisterLinkModal } from '../components/CourseRegisterLinkModal';
 import { SkeletonTable } from '../../../shared/components/Loading';
 import { Pagination } from '../../../shared/components/Table/Pagination';
@@ -24,6 +24,7 @@ import { CourseFormModal } from '../components/CourseFormModal';
 import ProgramTags from '../components/ProgramTags';
 import { CourseCards } from '../components/CourseCards';
 import { courseTypeFilter, useCourses } from '../hooks/useCourses';
+import { courseReviewLink } from '../utils/courseLinks';
 import { DISPLAY_STATUS_CFG } from '../types/course.type';
 import styles from './Courses.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
@@ -78,7 +79,40 @@ export default function Courses({ typeId }: { typeId: string }) {
 	// Khóa thêm mới mang sẵn loại của trang (GPHN mở liên tục).
 	const addInitial = { training_type_id: typeId, is_rolling: practice };
 	const openCourse = (id: string) => navigate(`/admin/courses/${id}`);
+	const noun = practice ? 'đợt' : 'khóa';
+	const addLabel = practice ? 'Thêm đợt' : 'Thêm khóa học';
 	const filtered = !!(d.search || d.statusFilter);
+	const clearFilters = () => {
+		d.handleSearch('');
+		d.handleStatusFilter('');
+	};
+	// Trống vì chưa tạo gì (→ Thêm) khác trống vì tìm/lọc không ra (→ Xóa bộ lọc). Dùng chung cho bảng và thẻ.
+	const emptyProps = filtered
+		? {
+				title: `Không có ${noun} phù hợp`,
+				desc: 'Thử đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái.',
+				action: (
+					<Button
+						variant='secondary'
+						icon={<XSvg />}
+						onClick={clearFilters}
+					>
+						Xóa bộ lọc
+					</Button>
+				),
+			}
+		: {
+				title: `Chưa có ${text.title.charAt(0).toLowerCase()}${text.title.slice(1)}`,
+				desc: practice ? 'Tạo đợt đầu tiên để mở đăng ký thực hành.' : 'Tạo khóa đầu tiên để mở đăng ký cho học viên.',
+				action: (
+					<Button
+						icon={<PlusSvg />}
+						onClick={() => d.setModal('add')}
+					>
+						{addLabel}
+					</Button>
+				),
+			};
 	const rowSel = useRowSelection(d.paged.map((x) => x.id));
 	// Link + QR đăng ký: null = đóng, 'all' = link chung, Course = link riêng 1 khóa
 	const [shareLink, setShareLink] = useState<Course | 'all' | null>(null);
@@ -142,8 +176,8 @@ export default function Courses({ typeId }: { typeId: string }) {
 				onImported={d.refreshData}
 			/>
 			<ToolButton
-				label='Link đăng ký'
-				hint='Link & mã QR trang đăng ký cho học viên'
+				label='Trang đăng ký chung'
+				hint='Link & QR trang chung — học viên tự chọn trong các khóa đang mở'
 				icon={<QrSvg />}
 				onClick={() => setShareLink('all')}
 			/>
@@ -151,7 +185,7 @@ export default function Courses({ typeId }: { typeId: string }) {
 				className={styles.btnAddHeader}
 				onClick={() => d.setModal('add')}
 			>
-				<PlusSvg /> {practice ? 'Thêm đợt' : 'Thêm khóa học'}
+				<PlusSvg /> {addLabel}
 			</button>
 		</div>
 	);
@@ -245,7 +279,8 @@ export default function Courses({ typeId }: { typeId: string }) {
 							}}
 							onShareLink={setShareLink}
 							onClone={setCloneFrom}
-							emptyDesc={filtered ? 'Thử đổi từ khóa hoặc bộ lọc trạng thái' : `Bấm "${practice ? 'Thêm đợt' : 'Thêm khóa học'}" để bắt đầu`}
+							practice={practice}
+							empty={<EmptyState {...emptyProps} />}
 						/>
 					)
 				) : (
@@ -280,8 +315,7 @@ export default function Courses({ typeId }: { typeId: string }) {
 						) : d.total === 0 ? (
 							<TableEmpty
 								colSpan={9}
-								title={`Không tìm thấy ${unit}`}
-								desc={filtered ? 'Thử đổi từ khóa hoặc bộ lọc trạng thái' : `Chưa có ${unit} nào`}
+								{...emptyProps}
 							/>
 						) : (
 							d.paged.map((c, i) => {
@@ -345,12 +379,13 @@ export default function Courses({ typeId }: { typeId: string }) {
 											</span>
 											{c.pending_count > 0 && (
 												<div>
-													<Badge
-														tone='amber'
-														title='Đăng ký đang chờ duyệt — mở khóa học để duyệt'
+													<Link
+														className={styles.pendingLink}
+														to={courseReviewLink(c.id)}
+														aria-label={`Duyệt ${c.pending_count} đăng ký của ${c.name}`}
 													>
-														{c.pending_count} chờ duyệt
-													</Badge>
+														<Badge tone='pink'>{c.pending_count} chờ duyệt</Badge>
+													</Link>
 												</div>
 											)}
 											{c.waitlisted_count > 0 && (
@@ -361,35 +396,47 @@ export default function Courses({ typeId }: { typeId: string }) {
 											<Badge tone={cfg.tone}>{cfg.label}</Badge>
 										</td>
 										<td className={`${styles.td} ${styles.tdActions}`}>
-											<RowActions
-												onEdit={() => {
-													d.setEditingCourse(c);
-													d.setModal('edit');
-												}}
-												onDelete={() => {
-													d.setDeletingCourse(c);
-													d.setModal('delete');
-												}}
-											>
-												<RowAction
-													title='Mở khóa học'
-													onClick={() => openCourse(c.id)}
-												>
-													<EyeSvg />
-												</RowAction>
+											{/* Mở khóa = bấm tên. Ngoài dòng chỉ để Chia sẻ (khóa công khai); Sửa / Nhân bản / Xóa vào "…" */}
+											<RowActions itemName={c.name}>
 												{c.is_public_registration && (
 													<RowAction
-														title='Link & QR đăng ký'
+														title={`Chia sẻ ${noun} này`}
+														aria-label={`Chia sẻ link đăng ký: ${c.name}`}
 														onClick={() => setShareLink(c)}
 													>
 														<QrSvg />
 													</RowAction>
 												)}
 												<RowAction
-													title='Nhân bản khóa học'
+													menu
+													title='Sửa thông tin'
+													aria-label={`Sửa thông tin: ${c.name}`}
+													onClick={() => {
+														d.setEditingCourse(c);
+														d.setModal('edit');
+													}}
+												>
+													<EditSvg />
+												</RowAction>
+												<RowAction
+													menu
+													title={`Nhân bản ${noun}`}
+													aria-label={`Nhân bản: ${c.name}`}
 													onClick={() => setCloneFrom(c)}
 												>
 													<CopySvg />
+												</RowAction>
+												<RowAction
+													menu
+													danger
+													title={`Xóa ${noun}`}
+													aria-label={`Xóa: ${c.name}`}
+													onClick={() => {
+														d.setDeletingCourse(c);
+														d.setModal('delete');
+													}}
+												>
+													<TrashSvg />
 												</RowAction>
 											</RowActions>
 										</td>
@@ -455,6 +502,7 @@ export default function Courses({ typeId }: { typeId: string }) {
 			{shareLink && (
 				<CourseRegisterLinkModal
 					course={shareLink === 'all' ? null : shareLink}
+					noun={noun}
 					onClose={() => setShareLink(null)}
 				/>
 			)}

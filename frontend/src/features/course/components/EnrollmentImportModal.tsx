@@ -21,6 +21,7 @@ import {
 import type { CourseProgramLink } from '../types/course.type';
 import styles from '../pages/Courses.module.css';
 import m from './SessionLecturerImportModal.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const STATUS: Record<EnrollmentImportStatus, { label: string; tone: BadgeTone }> = {
 	enroll: { label: 'Ghi danh', tone: 'blue' },
@@ -94,7 +95,7 @@ export function EnrollmentImportModal({
 	const canUseCccd = usePermission().has('trainees:read_sensitive');
 	const [program, setProgram] = useState(multi ? (programId ?? '') : '');
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [downloading, setDownloading] = useState(false);
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<EnrollmentImportResult | null>(null);
@@ -121,28 +122,18 @@ export function EnrollmentImportModal({
 		setResult(null);
 		setError('');
 		if (!f) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			setPreview(await importEnrollments(courseId, f, true, prog || null));
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Đọc file thất bại', setError);
 	};
 
 	const commit = async () => {
 		if (!file) return;
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			setResult(await importEnrollments(courseId, file, false, program || null));
 			onImported();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập danh sách học viên thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập danh sách học viên thất bại', setError);
 	};
 
 	const s = preview?.summary;
@@ -197,26 +188,17 @@ export function EnrollmentImportModal({
 					<div className={`${styles.noticeBox} ${m.templateRow}`}>
 						<InfoSvg />
 						<span>
+							Bắt buộc: <b>Họ và tên</b>.{' '}
 							{canUseCccd ? (
 								<>
-									Cột bắt buộc: <b>Họ và tên</b>. Nên có <b>CCCD</b> (hoặc <b>Mã NV</b> với nhân viên nội viện) để khớp
-									đúng người; không có thì khớp theo họ tên + ngày sinh / SĐT.
+									Nên ghi <b>CCCD</b> (hoặc <b>Mã NV</b> với nhân viên) để khớp đúng người.
 								</>
 							) : (
 								<>
-									Cột bắt buộc: <b>Họ và tên</b>. Để trống cột <b>CCCD</b> — nhập file có CCCD cần quyền xem dữ liệu nhạy
-									cảm của học viên. Khớp người theo <b>Mã NV</b> (nhân viên nội viện) hoặc họ tên + ngày sinh / SĐT.
+									Để trống cột <b>CCCD</b> (cần quyền xem dữ liệu nhạy cảm); nhân viên ghi <b>Mã NV</b>.
 								</>
 							)}{' '}
-							Không tìm thấy thì <b>tạo hồ sơ học viên mới</b>{' '}
-							từ các cột Ngày sinh, Giới tính, SĐT, Email, Khoa/phòng, Đối tượng, Trình độ…
-							{multi && (
-								<>
-									{' '}
-									Khóa nhiều chương trình: ghi cột <b>Chương trình</b> (mã) hoặc chọn bên dưới.
-								</>
-							)}{' '}
-							Học viên đã có giữ nguyên hồ sơ; người đã ghi danh thì bỏ qua.
+							Người chưa có hồ sơ sẽ được tạo mới; người đã ghi danh thì bỏ qua.
 						</span>
 						<button
 							type="button"

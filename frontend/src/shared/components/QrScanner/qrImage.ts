@@ -3,7 +3,7 @@ import type { Html5Qrcode } from 'html5-qrcode';
 // Tiện ích dùng chung cho các màn hình quét QR (QrScanner, trang quét vé hội thảo).
 
 /** Header Permissions-Policy cấm camera cho trang (vd reverse proxy HTTPS đứng trước gắn
- * thêm `camera=()` — trình duyệt gộp 2 header, khoá trùng thì giá trị sau thắng). Chrome
+ * thêm `camera=()` — trình duyệt gộp 2 header, khóa trùng thì giá trị sau thắng). Chrome
  * (Android) khi đó từ chối getUserMedia ngay, không hỏi quyền, và người dùng không mở được
  * trong cài đặt trang; Safari bỏ qua header này nên iPhone vẫn quét bình thường. */
 function blockedByPermissionsPolicy(): boolean {

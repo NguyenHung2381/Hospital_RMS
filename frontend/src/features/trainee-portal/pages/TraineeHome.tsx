@@ -2,7 +2,7 @@ import PortalHomeHeader from '@/shared/components/PortalHomeHeader';
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { AlertSvg, ArrowRSvg, BadgeSvg, BookOpenSvg, CalendarSvg, DocPlusSvg, FileTextSvg, QrSvg, WalletSvg } from '@/assets/icons';
-import { Card, EmptyState, InlineLoading } from '@/shared/components';
+import { Card, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { getStoredUser, type StoredUser } from '@/shared/utils/storage';
 import TraineeLayout from '../../../layouts/TraineeLayout';
@@ -17,7 +17,7 @@ import styles from './TraineePortal.module.css';
 
 /** Trang chủ cổng học viên: việc cần làm hôm nay + khóa đang học + lịch sắp tới. */
 export default function TraineeHome() {
-	const { data, error } = useMyTraining();
+	const { data, error, reload } = useMyTraining();
 	// Học phí còn phải nộp (chưa tính khoản đang chờ xác nhận) — nhắc ở "Việc cần chú ý"
 	const [unpaidRaw, setUnpaid] = useState<TuitionItem[]>([]);
 	// Thu học phí tắt ở Cấu hình hệ thống ⇒ không nhắc (API cũng trả 403)
@@ -79,10 +79,10 @@ export default function TraineeHome() {
 				</div>
 			</PortalHomeHeader>
 
-			{error && (
-				<EmptyState
-					title='Không thể tải dữ liệu'
+			{error && !data && (
+				<ErrorState
 					desc={error}
+					onRetry={reload}
 				/>
 			)}
 			{!data && !error && <InlineLoading />}
@@ -101,7 +101,7 @@ export default function TraineeHome() {
 									<Link
 										key={c.enrollment_id}
 										to={coursePath(c.id, 'exams')}
-										className={`${styles.todo} ${styles.todoRed}`}
+										className={`${styles.todo} ${styles.todoPending}`}
 									>
 										<FileTextSvg />
 										<span>

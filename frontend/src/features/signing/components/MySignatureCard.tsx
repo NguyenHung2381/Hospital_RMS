@@ -1,8 +1,7 @@
 import { AlertSvg, DownloadSvg, KeySvg, RefreshSvg, TrashSvg } from '@/assets/icons';
 import { PasswordInput } from '@/shared/components/Input/PasswordInput';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateVN } from '@/shared/utils/formatDate';
-import { formatStamp } from '../utils/formatStamp';
+import { formatDateVN, formatStamp } from '@/shared/utils/formatDate';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';

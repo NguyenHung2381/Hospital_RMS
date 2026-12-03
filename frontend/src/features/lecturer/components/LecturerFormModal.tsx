@@ -6,6 +6,7 @@ import { EMPTY_FORM, type Lecturer, type LecturerFormData } from '../types/lectu
 import styles from '../pages/Lecturers.module.css';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 export function LecturerFormModal({
 	mode,
@@ -34,6 +35,8 @@ export function LecturerFormModal({
 	// Nhãn / bắt buộc / giới hạn / trường tùy chỉnh theo Cấu hình form
 	const cfg = useFormConfig('lecturer', 'admin');
 	const [custom, setCustom] = useState<CustomValues>(lecturer?.custom ?? {});
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form, custom);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	// CfgField nối nhãn theo htmlFor nên mỗi ô cần id tương ứng
 	const uid = useId();
@@ -56,6 +59,7 @@ export function LecturerFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<UserCheckSvg />}
 			title={mode === 'add' ? 'Thêm giảng viên' : 'Chỉnh sửa giảng viên'}

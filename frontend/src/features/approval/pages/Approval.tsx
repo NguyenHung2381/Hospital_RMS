@@ -1,6 +1,3 @@
-import {
-	WarnSvg,
-} from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { ApprovalDetailPanel } from '../components/ApprovalDetailPanel';
 import { ApprovalListPanel } from '../components/ApprovalListPanel';
@@ -28,7 +25,6 @@ export default function Approval() {
 		bulkComment,
 		filesByTopic,
 		fileViewer,
-		stats,
 		filtered,
 		isSelectableTab,
 		checkedCount,
@@ -50,27 +46,14 @@ export default function Approval() {
 		handleBulkAction,
 	} = state;
 
-	// Tóm tắt hàng đợi ở header — chỉ hiện khi có hồ sơ chờ (màu hổ phách = cần chú ý)
-	const headerActions =
-		stats.pending > 0 ? (
-			<div
-				className={styles.pendingSummary}
-				role='status'
-			>
-				<WarnSvg />
-				<span className={styles.pendingSummaryCount}>{stats.pending}</span>
-				<span className={styles.pendingSummaryText}>đề tài chờ phê duyệt</span>
-			</div>
-		) : null;
 
 	return (
 		<AdminLayout
 			pageTitle='Phê duyệt đề tài'
 			pageSubtitle='Xem xét và quyết định hồ sơ đề tài nghiên cứu khoa học'
-			headerActions={headerActions}
 		>
-			{/* Không có hàng thẻ thống kê: 4 thẻ chính là 4 tab của danh sách (cùng số, cùng
-			    tác dụng lọc). Số chờ duyệt đã nằm ở header + badge tab "Chờ duyệt". */}
+			{/* Không có hàng thẻ thống kê / ô tóm tắt ở header: số chờ duyệt đã nằm ở badge tab
+			    "Chờ duyệt" (4 tab = 4 trạng thái, cùng số, cùng tác dụng lọc). */}
 			{/* Split layout */}
 			<div className={styles.splitLayout}>
 				<ApprovalListPanel

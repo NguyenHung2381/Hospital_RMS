@@ -1,6 +1,7 @@
 import { apiClient } from '../../../shared/api/axios';
 import { getBlob } from '../../course/api/registrationApi';
 import type { PdfRect } from '../utils/pdfDoc';
+import { queryString } from '@/shared/api/path';
 
 export type SignRequestStatus = 'in_progress' | 'completed' | 'rejected' | 'cancelled';
 export type SignerStatus = 'waiting' | 'pending' | 'signed' | 'rejected' | 'skipped';
@@ -75,17 +76,10 @@ export interface UserOption {
 	staff_number?: string | null;
 }
 
-const qs = (p: Record<string, string | number | undefined | null>) => {
-	const sp = new URLSearchParams();
-	for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
-	const s = sp.toString();
-	return s ? `?${s}` : '';
-};
-
 export const signRequestApi = {
 	list: (q: { box: SignRequestBox; status?: string; search?: string; page?: number; limit?: number }) =>
 		apiClient.get<{ items: SignRequestSummary[]; total: number; page: number; limit: number }>(
-			`/sign-requests${qs(q)}`,
+			`/sign-requests${queryString(q)}`,
 		),
 	todoCount: () => apiClient.get<{ count: number }>('/sign-requests/todo-count'),
 	detail: (id: number) => apiClient.get<SignRequestDetail>(`/sign-requests/${id}`),
@@ -108,7 +102,7 @@ export const signRequestApi = {
 	reject: (id: number, reason: string) => apiClient.post<SignRequestDetail>(`/sign-requests/${id}/reject`, { reason }),
 	cancel: (id: number, reason?: string) => apiClient.post<SignRequestDetail>(`/sign-requests/${id}/cancel`, { reason }),
 	searchUsers: async (q: string) => {
-		const r = await apiClient.get<{ data: UserOption[] }>(`/users/search${qs({ q, limit: 10 })}`);
+		const r = await apiClient.get<{ data: UserOption[] }>(`/users/search${queryString({ q, limit: 10 })}`);
 		return r.data ?? [];
 	},
 };

@@ -1,4 +1,4 @@
-import { CheckSmSvg } from '@/assets/icons';
+import { CheckSmSvg, XSvg } from '@/assets/icons';
 import { useEffect, useId, useRef, useState } from 'react';
 import styles from './MultiSelect.module.css';
 import { markFieldControl, type FieldControlProps } from './fieldControl';
@@ -115,7 +115,7 @@ export function MultiSelect({
 					title='Bỏ chọn tất cả'
 					aria-label={`Bỏ lọc ${placeholder}`}
 				>
-					<span aria-hidden='true'>✕</span>
+					<XSvg className='icon-glyph' aria-hidden='true' />
 				</button>
 			)}
 			{open && (

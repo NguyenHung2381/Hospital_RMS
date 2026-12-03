@@ -54,13 +54,20 @@
 .modeCard:hover {
 	border-color: var(--color-primary-light);
 }
-.modeCard:has(input:checked) {
+.modeCard[data-checked] {
 	border-color: var(--color-primary);
 	background: var(--color-primary-pale);
 }
 .modeCard:has(input:focus-visible) {
 	outline: 2px solid var(--color-primary);
 	outline-offset: 2px;
+}
+/* Chromium 88–89 không có :has() — dự phòng bằng :focus-within */
+@supports not selector(:has(*)) {
+	.modeCard:focus-within {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
 }
 .modeCard input {
 	width: 16px;
@@ -88,7 +95,7 @@
 
 /* Phương thức không áp dụng với kiểu chấm công đang chọn: vẫn tick được (giữ cấu hình khi đổi kiểu) */
 .modeCardOff,
-.modeCardOff:has(input:checked) {
+.modeCardOff[data-checked] {
 	background: var(--color-gray-50);
 	border-style: dashed;
 	border-color: var(--color-gray-300);

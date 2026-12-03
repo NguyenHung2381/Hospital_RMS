@@ -375,9 +375,24 @@
 	transition: opacity 200ms ease;
 }
 
-.sidebar.collapsed .navBadge,
 .sidebar.collapsed .navBadgeGray {
 	display: none;
+}
+
+/* Thu gọn: việc đang chờ bạn (magenta) vẫn phải thấy — thu thành chấm ở góc icon
+   (số đếm đọc qua tooltip / mở rộng menu); badge xám (chỉ là số đếm) thì ẩn. */
+.sidebar.collapsed .navBadge {
+	position: absolute;
+	top: 5px;
+	right: 5px;
+	width: 10px;
+	height: 10px;
+	min-width: 0;
+	padding: 0;
+	font-size: 0;
+	line-height: 0;
+	overflow: hidden;
+	box-shadow: 0 0 0 2px var(--color-primary-dark);
 }
 
 /* Khi thu gọn: căn giữa icon */
@@ -392,6 +407,7 @@
 	border-radius: var(--radius-md);
 	margin: 2px auto;
 	display: flex;
+	position: relative;
 	overflow: visible;
 }
 
@@ -750,14 +766,8 @@
 	max-width: 100%;
 	overflow-x: clip;
 }
-/* Trình duyệt cũ (Chrome/Cốc Cốc < 90, Safari < 16) bỏ qua `clip` → nội dung rộng làm cả trang
-   cuộn / trượt ngang. Dự phòng bằng `hidden` ở lớp trong cùng: chỉ mất position: sticky của
-   phần tử bên trong vùng trang ở các trình duyệt đó, đầu trang / thanh bên vẫn dính. */
-@supports not (overflow-x: clip) {
-	.pageArea {
-		overflow-x: hidden;
-	}
-}
+/* Trình duyệt cũ (Chrome < 90) không có overflow-x: clip: chặn tràn ngang ở body (global.css),
+   KHÔNG dùng overflow-x: hidden ở đây — biến vùng trang thành vùng cuộn riêng làm chết mọi position: sticky bên trong. */
 
 /* <main tabIndex={-1}> nhận focus từ liên kết "Bỏ qua tới nội dung" — không vẽ viền */
 .pageArea:focus {
@@ -779,11 +789,20 @@
 	min-width: min(100%, 280px);
 }
 
-/* Thanh tab của mục menu gộp nhiều trang (Khóa học, Thực hành GPHN, Ca & điểm danh…) */
+/* Thanh tab của mục menu gộp nhiều trang (Khóa học, Thực hành GPHN, Ca & điểm danh…).
+   Kiểu tab giấy (tab bìa hồ sơ): mỗi tab là miếng giấy hình thang, các tab gối mép lên
+   nhau. Tab đang mở cao hơn, nền xanh đậm chữ trắng, nằm trên cùng và liền xuống
+   đường kẻ xanh chân thanh như tờ giấy được rút ra.
+   - Hình thang vẽ ở ::before bằng perspective + rotateX quanh mép dưới (giữ được viền
+     và bo góc, clip-path thì mất viền).
+   - Đường kẻ chân thanh vẽ bằng inset box-shadow, không dùng border: thanh cuộn ngang
+     (overflow-x: auto) cắt mất phần con tràn đè lên border của chính nó. Tab chưa mở
+     chừa 2px đáy để đường kẻ lộ ra, tab đang mở phủ kín ⇒ liền một khối với đường kẻ. */
 .sectionTabs {
 	display: flex;
-	gap: var(--space-1);
-	border-bottom: 1px solid var(--color-gray-200);
+	align-items: flex-end;
+	padding: var(--space-1) var(--space-2) 0;
+	box-shadow: inset 0 -2px 0 var(--color-primary-dark);
 	margin-bottom: calc(-1 * var(--space-2));
 	overflow-x: auto;
 	scrollbar-width: none;
@@ -792,25 +811,60 @@
 	display: none;
 }
 .sectionTab {
+	position: relative;
+	z-index: 1;
 	flex-shrink: 0;
-	padding: var(--space-2) var(--space-4);
-	margin-bottom: -1px;
-	border-bottom: 2px solid transparent;
+	padding: var(--space-2) var(--space-8) calc(var(--space-2) + 2px);
+	margin-right: calc(-1 * var(--space-3));
 	font-size: var(--font-size-sm);
 	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-500);
+	color: var(--color-gray-600);
 	text-decoration: none;
 	white-space: nowrap;
-	transition:
-		color 0.15s,
-		border-color 0.15s;
+	transition: color 0.15s;
+}
+.sectionTab:last-child {
+	margin-right: 0;
+}
+.sectionTab::before {
+	content: '';
+	position: absolute;
+	inset: 0 0 2px;
+	z-index: -1;
+	background: var(--color-gray-100);
+	border: 1px solid var(--color-gray-300);
+	border-bottom: none;
+	border-radius: var(--radius-md) var(--radius-md) 0 0;
+	transform: perspective(12px) rotateX(1.6deg);
+	transform-origin: bottom;
+	transition: background-color 0.15s;
 }
 .sectionTab:hover {
+	z-index: 2;
 	color: var(--color-gray-800);
 }
-.sectionTabActive {
-	color: var(--color-primary-dark);
-	border-bottom-color: var(--color-primary);
+.sectionTab:hover::before {
+	background: var(--color-gray-200);
+}
+.sectionTab:focus-visible {
+	outline: none;
+}
+.sectionTab:focus-visible::before {
+	border-color: var(--color-primary);
+	box-shadow: 0 0 0 2px var(--color-primary-light);
+}
+/* Chữ trắng trên primary-dark (5.3:1), không dùng #0A9B4A (3.6:1) */
+.sectionTabActive,
+.sectionTabActive:hover {
+	z-index: 3;
+	padding-top: calc(var(--space-2) + 6px);
+	color: var(--color-white);
+}
+.sectionTabActive::before,
+.sectionTabActive:hover::before {
+	inset: 0;
+	background: var(--color-primary-dark);
+	border-color: var(--color-primary-dark);
 }
 
 .pageTitle {
@@ -953,13 +1007,20 @@
 		height: 100dvh;
 		z-index: 1000;
 		transform: translateX(-100%);
-		transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1);
+		/* inert (Chrome 102+) không có trên Chromium 88–89 của người dùng: ẩn hẳn ngăn kéo đóng để
+		   Tab / trình đọc màn hình không vào được; ẩn sau khi trượt ra xong (trễ bằng thời gian trượt). */
+		visibility: hidden;
+		transition:
+			transform 300ms cubic-bezier(0.4, 0, 0.2, 1),
+			visibility 0s linear 300ms;
 		box-shadow: none;
 	}
 
 	.sidebar.mobileDrawerOpen {
 		transform: translateX(0);
 		box-shadow: var(--shadow-md);
+		visibility: visible;
+		transition-delay: 0s;
 	}
 
 	.sidebarHeader {

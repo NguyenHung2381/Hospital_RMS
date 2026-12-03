@@ -4,12 +4,11 @@ import { Link } from 'react-router-dom';
 import { CheckSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
-import { Badge, Pagination, TableEmpty, promptDialog } from '@/shared/components';
+import { Badge, Pagination, SkeletonTable, TableEmpty, TableError, promptDialog } from '@/shared/components';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { notify } from '@/shared/utils/feedback';
-import { formatStamp } from '@/features/signing/utils/formatStamp';
 import { bankReconcileApi } from '../api/tuitionApi';
 import { formatVnd } from '../types/tuition.type';
 import {
@@ -22,6 +21,7 @@ import {
 } from '../types/bankReconcile.type';
 import s from './BankReconcile.module.css';
 import { errorMessage } from '@/shared/utils/errorMessage';
+import { formatStamp } from '@/shared/utils/formatDate';
 
 const ENROLLMENT_CODE = /^DK\d{12}$/;
 
@@ -196,14 +196,18 @@ export default function BankReconcile() {
 						<tbody>
 							{!fresh ? (
 								// Chưa có dữ liệu của bộ lọc đang chọn: không để bảng của bộ lọc trước (kèm nút thao tác) nằm lại
-								<TableEmpty
-									colSpan={7}
-									title={
-										failedKey === filterKeyOf(status, query) && search === query
-											? 'Không tải được giao dịch'
-											: 'Đang tải giao dịch...'
-									}
-								/>
+								failedKey === filterKeyOf(status, query) && search === query ? (
+									<TableError
+										colSpan={7}
+										title='Không tải được giao dịch'
+										onRetry={() => {
+											setFailedKey(null);
+											load();
+										}}
+									/>
+								) : (
+									<SkeletonTable cols={7} rows={4} />
+								)
 							) : rows.length === 0 ? (
 								<TableEmpty
 									colSpan={7}

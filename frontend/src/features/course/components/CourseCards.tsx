@@ -1,39 +1,42 @@
-import { ArrowRSvg, CalendarSvg, CopySvg, EditSvg, QrSvg, TrashSvg } from '@/assets/icons';
-import { EmptyState } from '@/shared/components';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRSvg, CalendarSvg, CopySvg, EditSvg, MoreVSvg, QrSvg, TrashSvg } from '@/assets/icons';
+import { ActionMenu } from '@/shared/components/ActionMenu';
 import { formatDateRange } from '@/shared/utils';
 import { DISPLAY_STATUS_CFG, type Course } from '../types/course.type';
+import { courseReviewLink } from '../utils/courseLinks';
 import ProgramTags from './ProgramTags';
 import styles from './CourseCards.module.css';
 
 const range = formatDateRange;
 
-/** Lưới thẻ khóa học — mỗi thẻ là 1 khóa, bấm để vào trang làm việc của khóa. */
+/** Lưới thẻ khóa học — mỗi thẻ là 1 khóa, bấm để vào trang làm việc của khóa.
+ *  Ngoài thẻ chỉ để Chia sẻ (khóa công khai); Sửa / Nhân bản / Xóa gom vào menu "…". */
 export function CourseCards({
 	items,
+	practice,
 	onOpen,
 	onEdit,
 	onDelete,
 	onShareLink,
 	onClone,
-	emptyDesc,
+	empty,
 }: {
-	/** Nhân bản khóa (mở form thêm mới điền sẵn) */
-	onClone?: (c: Course) => void;
 	items: Course[];
+	/** Đợt thực hành GPHN — nhãn thao tác gọi là "đợt" */
+	practice?: boolean;
 	onOpen: (c: Course) => void;
 	onEdit: (c: Course) => void;
 	onDelete: (c: Course) => void;
 	/** Mở link + QR đăng ký (chỉ khóa đăng ký công khai) */
 	onShareLink?: (c: Course) => void;
-	emptyDesc: string;
+	/** Nhân bản khóa (mở form thêm mới điền sẵn) */
+	onClone?: (c: Course) => void;
+	/** Hiện khi không có thẻ nào (chưa có dữ liệu / lọc không ra) */
+	empty: ReactNode;
 }) {
-	if (!items.length)
-		return (
-			<EmptyState
-				title='Không tìm thấy khóa học'
-				desc={emptyDesc}
-			/>
-		);
+	if (!items.length) return <>{empty}</>;
+	const noun = practice ? 'đợt' : 'khóa';
 	return (
 		<div className={styles.grid}>
 			{items.map((c) => {
@@ -48,7 +51,7 @@ export function CourseCards({
 							type='button'
 							className={styles.open}
 							onClick={() => onOpen(c)}
-							aria-label={`Mở khóa ${c.name}`}
+							aria-label={`Mở ${noun} ${c.name}`}
 						/>
 						<div className={styles.top}>
 							<span
@@ -61,40 +64,35 @@ export function CourseCards({
 								{onShareLink && c.is_public_registration && (
 									<button
 										type='button'
-										title='Link & QR đăng ký'
-										aria-label={`Link và QR đăng ký của khóa ${c.name}`}
+										title={`Chia sẻ ${noun} này`}
+										aria-label={`Chia sẻ link đăng ký ${noun} ${c.name}`}
 										onClick={() => onShareLink(c)}
 									>
 										<QrSvg />
 									</button>
 								)}
-								{onClone && (
+								<ActionMenu
+									label={`Thao tác với ${noun} ${c.name}`}
+									items={[
+										{ key: 'edit', icon: <EditSvg width={14} />, label: 'Sửa thông tin' },
+										...(onClone
+											? [{ key: 'clone', icon: <CopySvg width={14} />, label: `Nhân bản ${noun}` }]
+											: []),
+										{ type: 'divider' as const },
+										{ key: 'delete', icon: <TrashSvg width={14} />, label: `Xóa ${noun}`, danger: true },
+									]}
+									onSelect={(key) =>
+										key === 'edit' ? onEdit(c) : key === 'clone' ? onClone?.(c) : onDelete(c)
+									}
+								>
 									<button
 										type='button'
-										title='Nhân bản khóa học'
-										aria-label={`Nhân bản khóa ${c.name}`}
-										onClick={() => onClone(c)}
+										title='Thao tác khác'
+										aria-label={`Thao tác khác: ${c.name}`}
 									>
-										<CopySvg />
+										<MoreVSvg />
 									</button>
-								)}
-								<button
-									type='button'
-									title='Sửa thông tin'
-									aria-label={`Sửa thông tin khóa ${c.name}`}
-									onClick={() => onEdit(c)}
-								>
-									<EditSvg />
-								</button>
-								<button
-									type='button'
-									title='Xóa khóa học'
-									aria-label={`Xóa khóa ${c.name}`}
-									className={styles.danger}
-									onClick={() => onDelete(c)}
-								>
-									<TrashSvg />
-								</button>
+								</ActionMenu>
 							</span>
 						</div>
 						<h3 className={styles.name}>{c.name}</h3>
@@ -109,9 +107,19 @@ export function CourseCards({
 							<span>
 								<strong>{c.approved_count}</strong> học viên
 							</span>
-							<span className={c.pending_count ? styles.warn : undefined}>
-								<strong>{c.pending_count}</strong> chờ duyệt
-							</span>
+							{c.pending_count > 0 ? (
+								<Link
+									className={styles.pending}
+									to={courseReviewLink(c.id)}
+									aria-label={`Duyệt ${c.pending_count} đăng ký của ${c.name}`}
+								>
+									<strong>{c.pending_count}</strong> chờ duyệt
+								</Link>
+							) : (
+								<span>
+									<strong>0</strong> chờ duyệt
+								</span>
+							)}
 							{c.waitlisted_count > 0 && (
 								<span>
 									<strong>{c.waitlisted_count}</strong> danh sách chờ
@@ -124,7 +132,7 @@ export function CourseCards({
 								{c.is_public_registration ? ' · công khai' : ''}
 							</span>
 							<span className={styles.cta}>
-								Mở khóa học <ArrowRSvg />
+								Mở {noun} <ArrowRSvg />
 							</span>
 						</div>
 					</article>

@@ -4,7 +4,7 @@
 .backdrop {
 	position: fixed;
 	inset: 0;
-	z-index: 900;
+	z-index: var(--z-drawer);
 	display: flex;
 	justify-content: flex-end;
 	background: rgba(26, 40, 53, 0.4);
@@ -65,8 +65,8 @@
 	margin-top: var(--space-2);
 }
 .close {
-	width: 32px;
-	height: 32px;
+	width: 36px;
+	height: 36px;
 	flex-shrink: 0;
 	display: flex;
 	align-items: center;
@@ -86,7 +86,7 @@
 	width: 14px;
 	height: 14px;
 }
-/* Màn cảm ứng: vùng bấm 48×48 quanh nút đóng 32px */
+/* Màn cảm ứng: vùng bấm 52×52 quanh nút đóng 36px */
 @media (pointer: coarse) {
 	.close {
 		position: relative;

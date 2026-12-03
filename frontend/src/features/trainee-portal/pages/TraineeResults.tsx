@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BadgeSvg, LayersSvg } from '@/assets/icons';
 import { Badge, Card } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
+import { notify } from '@/shared/utils/feedback';
 import TraineeLayout from '../../../layouts/TraineeLayout';
 import { programLabel } from '@/shared/utils/helper';
 import { traineeRecordApi, type TraineeCourseResult } from '../../trainee/api/traineeRecordApi';
@@ -15,7 +16,8 @@ export default function TraineeResults() {
 		traineeRecordApi
 			.myGrades()
 			.then((rows) => setCerts(rows.filter((r) => r.cert_no)))
-			.catch(() => setCerts([]));
+			// Khối chứng chỉ là phần thêm (bảng điểm bên dưới tự báo lỗi riêng) — lỗi thì báo, không im lặng
+			.catch((e) => notify.error(e instanceof Error ? e.message : 'Không tải được giấy chứng nhận'));
 	}, []);
 
 	return (

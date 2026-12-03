@@ -5,6 +5,7 @@ import { DOW, DOW_SHORT, isSameDay } from '../utils/calendarViewHelpers';
 import { useMediaQuery } from '../../../shared/hooks/useMediaQuery';
 import { maxWidth } from '../../../shared/utils/breakpoints';
 import styles from './CalendarGrid.module.css';
+import { XSvg } from '@/assets/icons';
 
 /**
  * Lưới lịch kiểu Google Calendar dùng chung cho lịch NCKH và lịch học:
@@ -273,7 +274,7 @@ function DayPopover({ state, items, onClose, onAdd }: {
 				style={{ left, top: Math.max(8, top), width: W }}
 				onClick={(e) => e.stopPropagation()}
 			>
-				<button type='button' className={styles.popClose} onClick={onClose} aria-label='Đóng'>✕</button>
+				<button type='button' className={styles.popClose} onClick={onClose} aria-label='Đóng'><XSvg className='icon-glyph' aria-hidden='true' /></button>
 				<div className={styles.popHead} id={popTitleId}>
 					<span className={styles.popDow}>{DOW_SHORT[(day.date.getDay() + 6) % 7]}</span>
 					<span className={`${styles.popDayNum}${day.isToday ? ` ${styles.today}` : ''}`}>{day.dayNum}</span>

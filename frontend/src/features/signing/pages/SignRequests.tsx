@@ -2,19 +2,19 @@ import { KeySvg, PlusSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
 import UserLayout from '@/layouts/UserLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
-import { Badge, Button, SearchInput, SelectCheckbox, SelectionBar, TableEmpty } from '@/shared/components';
+import { Badge, Button, confirmDialog, SearchInput, SelectCheckbox, SelectionBar, TableEmpty, TableError } from '@/shared/components';
 import { SkeletonTable } from '@/shared/components/Loading';
 import base from '@/shared/components/Table/CrudPage.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { usePermission } from '@/shared/hooks/usePermission';
+import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateVN } from '@/shared/utils/formatDate';
+import { formatDateVN, formatStamp } from '@/shared/utils/formatDate';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { REQUEST_STATUS, signRequestApi, type SignRequestBox, type SignRequestSummary } from '../api/signRequestApi';
 import { useSigningStatus } from '../hooks/useSigningStatus';
-import { formatStamp } from '../utils/formatStamp';
 import { signRequestBase } from '../utils/signRequestPaths';
 import styles from './SignRequests.module.css';
 
@@ -49,9 +49,12 @@ export default function SignRequests() {
 	const [selected, setSelected] = useState<Set<number>>(new Set());
 	const [signing, setSigning] = useState(false);
 
-	const { data, isLoading } = useQuery({
-		queryKey: ['sign-requests', tab, search],
-		queryFn: () => signRequestApi.list({ box: tab, search: search.trim() || undefined, limit: 100 }),
+	// Gõ tìm kiếm: chờ ngừng gõ mới gọi API, giữ kết quả cũ trong lúc chờ (không chớp skeleton)
+	const q = useDebouncedValue(search.trim(), 300);
+	const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+		queryKey: ['sign-requests', tab, q],
+		queryFn: () => signRequestApi.list({ box: tab, search: q || undefined, limit: 100 }),
+		placeholderData: (prev) => prev,
 	});
 	const { data: todo } = useQuery({ queryKey: ['sign-requests', 'todo-count'], queryFn: signRequestApi.todoCount });
 	const refresh = () => void qc.invalidateQueries({ queryKey: ['sign-requests'] });
@@ -69,6 +72,16 @@ export default function SignRequests() {
 	const allOn = batchable.length > 0 && batchable.every((r) => selected.has(r.id));
 
 	const batchSign = async () => {
+		const n = selected.size;
+		if (!n) return;
+		// Chữ ký số có giá trị pháp lý và không thu hồi được — luôn hỏi lại trước khi ký hàng loạt
+		const ok = await confirmDialog({
+			title: `Ký số ${n} hồ sơ?`,
+			message: `Chữ ký số sẽ được đặt lên ${n} hồ sơ đã chọn bằng chứng thư của bạn. Chữ ký có giá trị pháp lý và không thu hồi được sau khi ký.`,
+			confirmLabel: `Ký ${n} hồ sơ`,
+			tone: 'danger',
+		});
+		if (!ok) return;
 		setSigning(true);
 		try {
 			const r = await signRequestApi.batchSign([...selected]);
@@ -185,6 +198,13 @@ export default function SignRequests() {
 									rows={3}
 									cols={COLS}
 								/>
+							) : isError && !data ? (
+								<TableError
+									colSpan={COLS}
+									desc={error instanceof Error ? error.message : undefined}
+									onRetry={() => void refetch()}
+									retrying={isFetching}
+								/>
 							) : !items.length ? (
 								<TableEmpty
 									colSpan={COLS}
@@ -209,24 +229,34 @@ export default function SignRequests() {
 												<td
 													className={`${base.td} ${styles.checkCol}`}
 													onClick={(e) => e.stopPropagation()}
-													title={
-														r.ready_for_batch
-															? undefined
-															: 'Có văn bản chưa đặt vị trí ký cho bạn — mở hồ sơ để đặt rồi ký'
-													}
 												>
 													<SelectCheckbox
 														checked={selected.has(r.id)}
-														onChange={() => r.ready_for_batch && toggle(r.id)}
-														title={r.ready_for_batch ? `Chọn "${r.title}"` : 'Cần mở hồ sơ để đặt vị trí ký'}
+														onChange={() => toggle(r.id)}
+														disabled={!r.ready_for_batch}
+														title={
+															r.ready_for_batch
+																? `Chọn "${r.title}"`
+																: `"${r.title}" — cần mở hồ sơ để đặt vị trí ký`
+														}
 													/>
 												</td>
 											)}
 											<td className={base.td}>
-												<div className={base.itemName}>{r.title}</div>
+												{/* Liên kết thật: mở được bằng bàn phím / giữ Ctrl mở tab mới; cả hàng vẫn bấm được */}
+												<Link
+													to={`${baseUrl}/${r.id}`}
+													className={`${base.itemName} ${styles.rowLink}`}
+													onClick={(e) => e.stopPropagation()}
+												>
+													{r.title}
+												</Link>
 												<div className={tbl.cellSub}>
 													{r.creator_name} · {formatStamp(r.created_at)} · {r.doc_count} văn bản
 												</div>
+												{tab === 'todo' && !r.ready_for_batch && (
+													<div className={styles.rowNote}>Mở hồ sơ để đặt vị trí ký — chưa ký hàng loạt được</div>
+												)}
 											</td>
 											<td className={base.td}>
 												<div className={styles.progress}>

@@ -1,5 +1,20 @@
+/** Thời gian tương đối cho cột lưu giờ UTC thật (máy chấm công, nhật ký hoạt động).
+ *  Cột LOCALTIMESTAMP (giờ VN gắn nhãn Z — thông báo…) dùng `relativeStamp`. */
 export function relativeTime(iso: string): string {
-	const diff = Date.now() - new Date(iso).getTime();
+	return relativeFromMs(new Date(iso).getTime(), iso);
+}
+
+const VN_OFFSET_MS = 7 * 3600e3;
+
+/** Như `relativeTime` nhưng cho cột lưu GIỜ VN mà driver gắn nhãn UTC (xem `formatStamp`):
+ *  trừ 7 giờ để ra mốc thật — không thì mọi bản ghi trong 7 giờ gần nhất đều là "Vừa xong". */
+export function relativeStamp(iso: string): string {
+	return relativeFromMs(parseStamp(iso).getTime() - VN_OFFSET_MS, iso);
+}
+
+function relativeFromMs(ms: number, iso: string): string {
+	if (Number.isNaN(ms)) return '';
+	const diff = Math.max(0, Date.now() - ms);
 	const m = Math.floor(diff / 60000);
 	if (m < 1) return 'Vừa xong';
 	if (m < 60) return `${m} phút trước`;
@@ -111,6 +126,44 @@ export function parseDate(s: string | null | undefined): Date | null {
 	return isNaN(dt.getTime()) ? null : dt;
 }
 
+
+// Cột timestamp lưu GIỜ VN, driver gắn nhãn UTC (backend/README.md, mục Giờ) ⇒ đọc theo múi UTC:
+// "dd/mm/yyyy HH:mm". formatDateTimeVN dành cho cột lưu giờ UTC thật — dùng cho created_at… sẽ cộng thêm 7 giờ.
+// Chuỗi "YYYY-MM-DD HH:MI" backend tự định dạng (không nhãn múi giờ) cũng là giờ VN — gắn Z
+// để đọc như nhau, không phụ thuộc múi giờ máy người xem.
+export function formatStamp(iso: string | null | undefined): string {
+	if (!iso) return '';
+	const d = parseStamp(iso);
+	if (Number.isNaN(d.getTime())) return '';
+	return d.toLocaleString('vi-VN', {
+		timeZone: 'UTC',
+		day: '2-digit',
+		month: '2-digit',
+		year: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit',
+		hour12: false,
+	});
+}
+
+function parseStamp(iso: string): Date {
+	const s = String(iso).trim();
+	return /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s) ? new Date(`${s.replace(' ', 'T')}Z`) : new Date(s);
+}
+
+/** Chỉ ngày "dd/mm/yyyy" của cột giờ VN gắn nhãn Z (vd. created_at): đọc theo UTC để bản ghi
+ *  tạo sau 17h không nhảy sang hôm sau. */
+export function formatStampDate(iso: string | null | undefined): string {
+	if (!iso) return '';
+	const d = parseStamp(iso);
+	if (Number.isNaN(d.getTime())) return '';
+	return d.toLocaleDateString('vi-VN', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+/** Hôm nay theo giờ Việt Nam, dạng 'YYYY-MM-DD' (đúng cả khi máy đặt múi giờ khác). */
+export function todayVN(): string {
+	return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+}
 
 // HH:mm theo giờ Việt Nam
 export function formatTimeVN(iso: string | null | undefined): string {

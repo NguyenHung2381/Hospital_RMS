@@ -1,15 +1,17 @@
 import { FormField } from '@/shared/components/Input/FormField';
 import { useState } from 'react';
-import { CheckSvg, InfoSvg, UploadSvg } from '@/assets/icons';
+import { CheckSvg, UploadSvg } from '@/assets/icons';
 import { FileDropzone, Modal } from '@/shared/components';
+import { ImportTemplateNote } from '@/shared/components/Excel/ImportTemplateNote';
 import { InlineLoading } from '@/shared/components/Loading';
-import { importTraineesExcel } from '../api/traineeApi';
+import { downloadTraineeImportTemplate, importTraineesExcel } from '../api/traineeApi';
 import type { TraineeImportResult } from '../types/trainee.type';
 import styles from '../pages/Trainees.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { Pagination } from '@/shared/components/Table/Pagination';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 // Nhập học viên hàng loạt từ Excel: chọn file → dry-run xem trước từng dòng
 // (khớp đối tượng học viên/khoa/phòng) → xác nhận nhập. Mirror
@@ -18,22 +20,17 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 	// Khớp theo CCCD lộ CCCD nào có hồ sơ ⇒ backend chỉ nhận file có CCCD từ người được xem CCCD
 	const canUseCccd = usePermission().has('trainees:read_sensitive');
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<TraineeImportResult | null>(null);
 	const [result, setResult] = useState<TraineeImportResult | null>(null);
 
 	const runDryRun = async (f: File) => {
-		setLoading(true);
 		setError('');
 		setPreview(null);
-		try {
+		await run(async () => {
 			setPreview(await importTraineesExcel(f, true));
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Đọc file thất bại', setError);
 	};
 
 	const onPickFile = (f: File | null) => {
@@ -44,17 +41,12 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 
 	const commit = async () => {
 		if (!file) return;
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			const res = await importTraineesExcel(file, false);
 			setResult(res);
 			onDone();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập danh sách thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập danh sách thất bại', setError);
 	};
 
 	const rows = preview?.rows ?? [];
@@ -65,9 +57,11 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 		<Modal
 			open
 			onClose={onClose}
+			// Đã có bản xem trước chưa ghi → đóng phải hỏi (mất kết quả đối chiếu)
+			dirty={!!preview && !result}
 			icon={<UploadSvg />}
 			title='Nhập học viên từ Excel'
-			subtitle='Tự dò tiêu đề cột'
+			subtitle='Xem trước từng dòng rồi mới nhập'
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -86,21 +80,20 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 		>
 			{!result && (
 				<>
-					<div className={styles.noticeBox}>
-						<InfoSvg />
-						<span>
-							Cột nhận diện: <b>Họ và tên</b> (bắt buộc), CCCD (CMT/CCCD), Giới tính (Nam/Nữ hoặc ông/bà), Ngày/Nơi cấp, Hộ khẩu thường trú, Nơi sinh, Mã học viên, Ngày tốt nghiệp, Ngày cấp bằng, Ngày sinh, Giới tính, CCCD, SĐT, Email,
-							Địa chỉ, Đối tượng học viên, Khoa/phòng, Trình độ, Trường đào tạo, Năm tốt nghiệp,
-							Ghi chú. Đối tượng không khớp tên sẽ để trống; khoa/phòng không có trong hệ thống sẽ ghi nguyên tên vào Đơn vị công tác.
-							{!canUseCccd && (
-								<>
-									{' '}
-									Để trống cột <b>CCCD</b> — nhập file có CCCD cần quyền xem dữ liệu nhạy cảm của học viên; mọi dòng sẽ
-									được thêm mới.
-								</>
-							)}
-						</span>
-					</div>
+					<ImportTemplateNote
+						download={downloadTraineeImportTemplate}
+						fileName='mau-nhap-hoc-vien.xlsx'
+						onError={setError}
+					>
+						Bắt buộc: <b>Họ và tên</b>.{' '}
+						{canUseCccd ? (
+							'Học viên trùng CCCD sẽ được cập nhật, còn lại thêm mới.'
+						) : (
+							<>
+								Để trống cột <b>CCCD</b> (cần quyền xem dữ liệu nhạy cảm) — mọi dòng sẽ được thêm mới.
+							</>
+						)}
+					</ImportTemplateNote>
 
 					<FormField label='File Excel (.xlsx)'>
 						<FileDropzone

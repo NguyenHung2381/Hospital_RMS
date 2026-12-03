@@ -1,10 +1,11 @@
 import { useId } from 'react';
 import { QRCode } from 'antd';
-import { AlertSvg, CheckSvg, KeySvg, LockSvg, LogoutSvg, ShieldSvg } from '@/assets/icons';
+import { AlertSvg, CheckSvg, KeySvg, LockSvg, LogoutSvg, ShieldSvg, XSvg } from '@/assets/icons';
 import { PasswordInput } from '@/shared/components/Input/PasswordInput';
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from '@/shared/utils/password';
-import { fmtDate, type useProfile } from '../hooks/useProfile';
+import type { useProfile } from '../hooks/useProfile';
 import styles from '../pages/Profile.module.css';
+import { formatDateOr } from '@/shared/utils/formatDate';
 
 type ProfileState = ReturnType<typeof useProfile>;
 
@@ -39,7 +40,7 @@ export default function ProfileSecurityTab({ d }: { d: ProfileState }) {
 					<div>
 						<div className={styles.detailCardTitle}>Đổi mật khẩu</div>
 						<div className={styles.detailCardSub}>
-							{changedAt ? `Đổi lần cuối ${fmtDate(changedAt)} · ` : ''}
+							{changedAt ? `Đổi lần cuối ${formatDateOr(changedAt)} · ` : ''}
 							{PASSWORD_HINT}; không chứa tên đăng nhập
 						</div>
 					</div>
@@ -131,7 +132,10 @@ export default function ProfileSecurityTab({ d }: { d: ProfileState }) {
 									color: d.confirmPwd === d.newPwd ? 'var(--color-primary-dark)' : 'var(--tone-red-fg)',
 								}}
 							>
-								{d.confirmPwd === d.newPwd ? '✓ Mật khẩu khớp' : '✗ Mật khẩu không khớp'}
+								<span className='icon-label'>
+									{d.confirmPwd === d.newPwd ? <CheckSvg aria-hidden='true' /> : <XSvg aria-hidden='true' />}
+									{d.confirmPwd === d.newPwd ? 'Mật khẩu khớp' : 'Mật khẩu không khớp'}
+								</span>
 							</div>
 						)}
 					</div>

@@ -101,7 +101,7 @@ function reviewWindow(defenseDate: string | null, now = new Date()): ReviewWindo
 }
 
 /**
- * Phiếu chấm của một đề tài còn sửa được không: server khoá khi chủ tịch đã chốt kết luận
+ * Phiếu chấm của một đề tài còn sửa được không: server khóa khi chủ tịch đã chốt kết luận
  * hoặc hội đồng đã chốt (finalized) — ưu tiên trước cửa sổ ngày họp.
  */
 export function reviewState(t: ProgressTopic, now = new Date()): ReviewWindow {

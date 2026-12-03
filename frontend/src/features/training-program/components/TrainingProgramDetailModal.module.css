@@ -30,7 +30,7 @@
 	/* Viền dưới vẽ bằng inset shadow: overflow cắt mất phần vẽ trên vùng border,
 	   nên gạch chân tab đang chọn phải nằm trong khung nội dung */
 	border-bottom: none;
-	box-shadow: inset 0 -2px 0 var(--color-gray-100);
+	box-shadow: inset 0 -1px 0 var(--color-gray-300);
 }
 .tabBtn {
 	composes: tabBtn from '@/shared/components/Table/CrudPage.module.css';
@@ -44,19 +44,7 @@
 	composes: tabBtnActive from '@/shared/components/Table/CrudPage.module.css';
 }
 .tabCount {
-	min-width: 20px;
-	padding: 0 6px;
-	border-radius: var(--radius-full);
-	background: var(--color-gray-100);
-	color: var(--color-gray-500);
-	font-size: var(--font-size-2xs);
-	font-weight: var(--font-weight-semibold);
-	line-height: 18px;
-	text-align: center;
-}
-.tabBtnActive .tabCount {
-	background: var(--tone-green-bg);
-	color: var(--tone-green-fg);
+	composes: tabCount from '@/shared/components/Table/CrudPage.module.css';
 }
 
 /* Tiêu đề phụ: mã + loại hình */

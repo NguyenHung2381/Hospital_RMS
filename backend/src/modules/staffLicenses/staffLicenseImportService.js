@@ -17,6 +17,10 @@ const { normalizeGender } = require('../../utils/gender');
 const { readSheet, parseDateCell, parseDateText } = require('../../utils/excelImport');
 const personService = require('../persons/personService');
 const { fieldDefs } = require('./staffLicenseService');
+const { lazyRequire } = require('../../utils/lazyRequire');
+/** @type {typeof import('exceljs')} */
+const ExcelJS = lazyRequire('exceljs');
+const xl = require('../../utils/excelTemplate');
 
 // Cột "Nơi cấp khác Nghệ An" để trống nghĩa là cấp tại Nghệ An
 const DEFAULT_AUTHORITY = 'Sở Y tế Nghệ An';
@@ -446,4 +450,35 @@ const importExcel = async ({ buffer, dry_run, expected, mark_mentor = false }, a
 	return { dry_run: false, summary: summarize(done), written: done.length, skipped, warnings };
 };
 
-module.exports = { importExcel, COLUMN_MATCHERS };
+// File mẫu: các cột hay dùng, tên cột khớp COLUMN_MATCHERS ở trên.
+const TEMPLATE_COLUMNS = [
+	{ key: 'stt', header: 'STT', width: 6 },
+	{ key: 'staff_no', header: 'MNV', width: 10 },
+	{ key: 'full_name', header: 'Họ và tên', width: 24 },
+	{ key: 'license_no', header: 'Số CCHN', width: 16 },
+	{ key: 'issued_date', header: 'Ngày cấp', width: 13 },
+	{ key: 'issuing_authority', header: 'Nơi cấp', width: 20 },
+	{ key: 'practice_scope', header: 'Phạm vi hành nghề', width: 34 },
+	{ key: 'primary_specialty', header: 'Chuyên khoa', width: 18 },
+	{ key: 'qualification', header: 'Văn bằng chuyên môn', width: 20 },
+	{ key: 'title', header: 'Chức danh', width: 16 },
+	{ key: 'dob', header: 'Ngày sinh', width: 13 },
+	{ key: 'gender', header: 'Giới tính', width: 10 },
+	{ key: 'experience_years', header: 'Số năm kinh nghiệm', width: 12 },
+];
+
+const templateWorkbook = () => {
+	const wb = new ExcelJS.Workbook();
+	const ws = xl.buildSheet(wb, {
+		sheetName: 'CCHN',
+		title: 'MẪU CẬP NHẬT CHỨNG CHỈ HÀNH NGHỀ',
+		subtitle:
+			'Bắt buộc: MNV và Số CCHN. Ngày ghi dd/mm/yyyy. Nơi cấp, ví dụ: Sở Y tế Nghệ An. Ô để trống giữ nguyên dữ liệu đang có.',
+		columns: TEMPLATE_COLUMNS,
+	});
+	for (const key of ['staff_no', 'issued_date', 'dob']) ws.getColumn(key).numFmt = '@';
+	xl.addDropdowns(ws, TEMPLATE_COLUMNS, { gender: ['Nam', 'Nữ'] });
+	return wb;
+};
+
+module.exports = { importExcel, templateWorkbook, COLUMN_MATCHERS };

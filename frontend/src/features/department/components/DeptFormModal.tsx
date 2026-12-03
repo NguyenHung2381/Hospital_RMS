@@ -9,6 +9,7 @@ import {
 	type DeptFormData,
 } from '../types/department.type';
 import styles from '../pages/Departments.module.css';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 export function DeptFormModal({
 	mode,
@@ -34,6 +35,8 @@ export function DeptFormModal({
 				}
 			: EMPTY_FORM,
 	);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form);
 	const [errors, setErrors] = useState<Partial<DeptFormData>>({});
 
 	const set =
@@ -79,6 +82,7 @@ export function DeptFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<BookOpenSvg />}
 			title={mode === 'add' ? 'Thêm khoa/phòng' : 'Chỉnh sửa khoa/phòng'}

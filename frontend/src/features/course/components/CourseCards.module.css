@@ -42,7 +42,7 @@
 	align-items: center;
 	gap: var(--space-2);
 	flex-wrap: wrap;
-	padding-right: 64px;
+	padding-right: 72px;
 }
 
 .status {
@@ -83,11 +83,6 @@
 .tools button:hover {
 	background: var(--color-gray-100);
 	color: var(--color-gray-800);
-}
-
-.tools .danger:hover {
-	background: var(--tone-red-bg);
-	color: var(--tone-red-fg);
 }
 
 .tools svg {
@@ -140,9 +135,30 @@
 	margin-right: 2px;
 }
 
-.warn,
-.warn strong {
-	color: var(--tone-amber-fg);
+/* "N chờ duyệt" — việc chờ người phụ trách xử lý (hồng), bấm mở thẳng nhóm Chờ duyệt.
+   Nằm trên nút phủ của thẻ. */
+.pending {
+	position: relative;
+	z-index: 1;
+	margin: -2px -6px;
+	padding: 2px 6px;
+	border-radius: var(--radius-md);
+	color: var(--tone-pink-fg);
+	text-decoration: none;
+}
+
+.pending strong {
+	color: var(--tone-pink-fg);
+}
+
+.pending:hover {
+	background: var(--tone-pink-bg);
+	text-decoration: underline;
+}
+
+.pending:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
 }
 
 .foot {

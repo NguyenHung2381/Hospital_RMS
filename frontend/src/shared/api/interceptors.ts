@@ -97,7 +97,7 @@ export async function handle401<T>(
 		});
 		const retryJson = await readJson(retryRes);
 		if (!retryRes.ok || !retryJson?.success) {
-			throw apiErrorFrom(retryJson);
+			throw apiErrorFrom(retryJson, retryRes.status);
 		}
 		return retryJson.data as T;
 	}

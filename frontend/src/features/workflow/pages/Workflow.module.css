@@ -71,6 +71,10 @@
 .formInput {
 	composes: formInput from '../../../shared/components/Modal/Modal.module.css';
 }
+.fieldError {
+	composes: fieldError from '../../../shared/components/Modal/Modal.module.css';
+}
+
 .inputError {
 	composes: inputError from '../../../shared/components/Modal/Modal.module.css';
 }

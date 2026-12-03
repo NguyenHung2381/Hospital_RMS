@@ -7,7 +7,7 @@ const practiceBookExportService = require('./practiceBookExportService');
 const practiceAutoService = require('./practiceAutoService');
 const signingService = require('../../signing/signingService');
 const coursePolicy = require('./coursePolicy');
-const { success } = require('../../../utils/response');
+const { success, sendWorkbook } = require('../../../utils/response');
 const { hasPermission } = require('../../../permissions/authz');
 const { asyncHandler } = require('../../../utils/asyncHandler');
 
@@ -125,6 +125,14 @@ const importPracticeBook = asyncHandler(async (req, res) => {
 	return success(res, out);
 });
 
+const practiceBookTemplate = asyncHandler(async (req, res) =>
+	sendWorkbook(
+		res,
+		await practiceBookImportService.templateWorkbook(),
+		'mau-nhap-so-thuc-hanh.xlsx',
+	),
+);
+
 const exportPracticeBook = asyncHandler(async (req, res) => {
 	if (!hasPermission(req.user, 'trainees', 'read_sensitive')) {
 		return res.status(403).json({
@@ -203,6 +211,7 @@ module.exports = {
 	moveRotation,
 	importPracticeBook,
 	exportPracticeBook,
+	practiceBookTemplate,
 	listPracticeDocuments,
 	downloadPracticeDocument,
 	removeRotation,
