@@ -58,6 +58,7 @@ const main = async () => {
 	const redundant = await h.redundantIndexes(q);
 	const invalid = await h.invalidIndexes(q);
 	const noPk = await h.tablesWithoutPrimaryKey(q);
+	const sessionTz = await h.sessionTimeZoneDependents(q);
 
 	console.log('### Phần 1 — lỗi schema');
 	section(
@@ -76,6 +77,10 @@ const main = async () => {
 	);
 	section('Index hỏng (DROP INDEX rồi tạo lại)', invalid);
 	section('Bảng không có khoá chính', noPk);
+	section(
+		"Giờ theo múi giờ phiên (LOCALTIMESTAMP, CURRENT_DATE...) — viết now() AT TIME ZONE '...' tường minh",
+		sessionTz,
+	);
 
 	console.log('\n### Phần 2 — số liệu');
 	section('Bảng lớn nhất', await h.largestTables(q));
@@ -103,7 +108,7 @@ const main = async () => {
 		);
 
 	await pool.close();
-	return newFks.length + redundant.length + invalid.length + noPk.length;
+	return newFks.length + redundant.length + invalid.length + noPk.length + sessionTz.length;
 };
 
 if (process.argv.includes('--setup-status')) {

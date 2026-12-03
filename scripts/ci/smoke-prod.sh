@@ -256,7 +256,7 @@ DO $$ BEGIN
 END $$;
 BEGIN;
 INSERT INTO users (id, username, password, full_name, role_id, password_changed_at)
-SELECT 'NVSMOKE01', :'login', :'pw_hash', 'Tài khoản smoke', id, LOCALTIMESTAMP FROM roles WHERE code = 'director';
+SELECT 'NVSMOKE01', :'login', :'pw_hash', 'Tài khoản smoke', id, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh') FROM roles WHERE code = 'director';
 INSERT INTO round_types (id, name) VALUES ('RT99', 'Smoke') ON CONFLICT (id) DO NOTHING;
 INSERT INTO research_rounds (id, name, year, round_number, start_date, end_date, status, public_token, created_by, round_type_id)
 VALUES ('DOT99001', 'Đợt smoke', extract(year FROM CURRENT_DATE)::int, 1, CURRENT_DATE, CURRENT_DATE + 30, 'open',

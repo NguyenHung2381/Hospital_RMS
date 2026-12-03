@@ -22,8 +22,9 @@ SELECT 'CREATE DATABASE rms_hospital OWNER rms_migrate TEMPLATE template0 ENCODI
 	|| 'LOCALE_PROVIDER builtin BUILTIN_LOCALE ''C.UTF-8'''
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'rms_hospital') \gexec
 
--- Giờ VN: LOCALTIMESTAMP trả giờ VN như GETDATE() của SQL Server (quy ước lưu
--- giờ VN không múi giờ — backend/README.md, mục Viết SQL).
+-- Múi giờ mặc định cho phiên psql / công cụ quản trị. Ứng dụng tự ghim TimeZone khi kết
+-- nối và schema/SQL dùng giờ tường minh (now() AT TIME ZONE ...) — không dựa vào dòng này
+-- (backend/README.md, mục Viết SQL).
 ALTER DATABASE rms_hospital SET timezone = 'Asia/Ho_Chi_Minh';
 -- Câu chạy quá lâu / phiên treo giữa transaction thì tự huỷ, không giữ khoá mãi.
 ALTER ROLE rms_app SET statement_timeout = '60s';

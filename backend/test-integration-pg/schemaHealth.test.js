@@ -56,3 +56,13 @@ test('không có index hỏng, mọi bảng có khoá chính', async () => {
 	assert.deepEqual(await h.invalidIndexes(q), []);
 	assert.deepEqual(await h.tablesWithoutPrimaryKey(q), []);
 });
+
+test('không có mặc định cột / hàm nào lấy giờ theo múi giờ phiên', async () => {
+	const rows = await h.sessionTimeZoneDependents(q);
+	assert.deepEqual(
+		rows.map((r) => (r.expr ? `${r.object} = ${r.expr}` : r.object)),
+		[],
+		"Dùng (now() AT TIME ZONE 'Asia/Ho_Chi_Minh') cho cột giờ VN, (now() AT TIME ZONE 'UTC') " +
+			'cho cột giờ UTC, thay LOCALTIMESTAMP / CURRENT_TIMESTAMP / CURRENT_DATE',
+	);
+});

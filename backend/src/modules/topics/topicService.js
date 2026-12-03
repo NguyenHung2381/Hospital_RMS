@@ -1,5 +1,5 @@
 const { getPool, sql, withActorTransaction, actorRequest, queryAll } = require('../../config/db');
-const { ilike } = require('../../config/db');
+const { ilike, nowSql } = require('../../config/db');
 const { genTopicId } = require('../../utils/idGenerator');
 const { ensureApproval, withApprovalSync } = require('./approvalRecord');
 const { broadcast } = require('../events/eventService');
@@ -439,7 +439,7 @@ const update = async (id, data, actorId, actor = null) => {
 		if (relatedChanged) broadcast('update', { entity: 'topic' });
 		return getById(id);
 	}
-	sets.push('updated_at = CURRENT_TIMESTAMP', 'updated_by = @actor_id');
+	sets.push(`updated_at = ${nowSql}`, 'updated_by = @actor_id');
 
 	// Đổi trạng thái ⇒ đồng bộ phiếu duyệt trong cùng transaction (approvalRecord.withApprovalSync)
 	const updateSql = `UPDATE topics SET ${sets.join(', ')} WHERE id = @id`;

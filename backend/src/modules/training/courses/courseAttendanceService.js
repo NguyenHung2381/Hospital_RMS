@@ -1,5 +1,12 @@
 const { signToken, verifyToken } = require('../../../utils/keys');
-const { getPool, sql, withTransaction, jsonValues, utcNowSql } = require('../../../config/db');
+const {
+	getPool,
+	sql,
+	withTransaction,
+	jsonValues,
+	nowSql,
+	utcNowSql,
+} = require('../../../config/db');
 const { genAttendanceId } = require('../../../utils/idGenerator');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
@@ -128,7 +135,7 @@ const writeAttendance = async (
 	if (!cur) {
 		await req().input('new_id', sql.VarChar(20), await genAttendanceId(tx)).query(`
         INSERT INTO attendance (id, session_id, enrollment_id, status, note, method, created_by, updated_by, updated_at)
-        VALUES (@new_id, @session_id, @enrollment_id, @status, @note, 'manual', @actor_id, @actor_id, CURRENT_TIMESTAMP)`);
+        VALUES (@new_id, @session_id, @enrollment_id, @status, @note, 'manual', @actor_id, @actor_id, ${nowSql})`);
 		return;
 	}
 	if (ifMissing) return;
@@ -138,7 +145,7 @@ const writeAttendance = async (
 	if (statusChanged) sets.push("method = 'manual'");
 	if (!keepNote) sets.push('note = @note');
 	await req().query(`
-      UPDATE attendance SET ${sets.join(', ')}, updated_at = CURRENT_TIMESTAMP, updated_by = @actor_id
+      UPDATE attendance SET ${sets.join(', ')}, updated_at = ${nowSql}, updated_by = @actor_id
       WHERE session_id = @session_id AND enrollment_id = @enrollment_id`);
 };
 
@@ -315,12 +322,12 @@ const checkInSelf = async (token, deviceId, actor) => {
 				if (cur.method === 'manual') return false;
 				await req().query(`
           UPDATE attendance SET checked_in_at = COALESCE(checked_in_at, ${utcNowSql}),
-                 checkin_device_id = @device_id, updated_at = CURRENT_TIMESTAMP, updated_by = @actor_id
+                 checkin_device_id = @device_id, updated_at = ${nowSql}, updated_by = @actor_id
           WHERE session_id = @session_id AND enrollment_id = @enrollment_id`);
 			} else {
 				await req().input('new_id', sql.VarChar(20), await genAttendanceId(tx)).query(`
           INSERT INTO attendance (id, session_id, enrollment_id, status, method, checked_in_at, checkin_device_id, created_by, updated_by, updated_at)
-          VALUES (@new_id, @session_id, @enrollment_id, 'present', 'qr', ${utcNowSql}, @device_id, @actor_id, @actor_id, CURRENT_TIMESTAMP)`);
+          VALUES (@new_id, @session_id, @enrollment_id, 'present', 'qr', ${utcNowSql}, @device_id, @actor_id, @actor_id, ${nowSql})`);
 			}
 			return false;
 		});
@@ -357,14 +364,14 @@ const recordDeviceCheckIn = async ({ sessionId, enrollmentId, status, checkedInA
 		if (!cur) {
 			await req().input('new_id', sql.VarChar(20), await genAttendanceId(tx)).query(`
         INSERT INTO attendance (id, session_id, enrollment_id, status, method, checked_in_at, checkin_device_id, updated_at)
-        VALUES (@new_id, @session_id, @enrollment_id, @status, 'device', @checked_in_at, @device_id, CURRENT_TIMESTAMP)`);
+        VALUES (@new_id, @session_id, @enrollment_id, @status, 'device', @checked_in_at, @device_id, ${nowSql})`);
 			return 'matched';
 		}
 		if (cur.method === 'manual') return 'kept_manual';
 		if (cur.checked_in_at && cur.checked_in_at.getTime() <= checkedInAt.getTime()) return 'matched';
 		await req().query(`
         UPDATE attendance SET status = @status, method = 'device', checked_in_at = @checked_in_at,
-               checkin_device_id = @device_id, updated_at = CURRENT_TIMESTAMP
+               checkin_device_id = @device_id, updated_at = ${nowSql}
         WHERE session_id = @session_id AND enrollment_id = @enrollment_id`);
 		return 'matched';
 	});

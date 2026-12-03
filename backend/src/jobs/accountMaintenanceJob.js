@@ -43,7 +43,7 @@ const deactivateExpired = async (tx) => {
 		await req().query(
 			// deactivated_reason = 'expired': chỉ khóa do hết hạn mới được mở lại khi cấp
 			// tài khoản đề tài (topicMemberService.grantAccounts); khóa tay của quản trị thì không.
-			`UPDATE users SET is_active = @off, deactivated_reason = 'expired', updated_at = CURRENT_TIMESTAMP WHERE ${cond}`,
+			`UPDATE users SET is_active = @off, deactivated_reason = 'expired', updated_at = ${nowSql} WHERE ${cond}`,
 		);
 	return n;
 };
