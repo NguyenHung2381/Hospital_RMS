@@ -11,6 +11,8 @@
  *   Hoàn tác KHÔNG mất dữ liệu: database/rollback/2027-02-25_cot_gio_timestamptz.sql (giờ VN không có giờ mùa
  *   hè nên giờ VN ↔ thời điểm là 1–1; cùng độ chính xác).
  *
+ * -- ci:cho-phep-pha-huy: đổi kiểu timestamp → timestamptz có file hoàn tác, deploy.sh tự chạy khi quay lại image cũ (bản 1/4)
+ *
  *   Ghi lại mọi bảng có cột thời gian + index trên cột đó, giữ khoá ACCESS EXCLUSIVE tới
  *   hết transaction ⇒ deploy giờ vắng. Từ lúc file này chạy tới khi container mới lên,
  *   bản cũ còn chạy: đọc/ghi cột giờ UTC lệch 7 giờ trong khoảng đó (cột giờ VN đúng nhờ
