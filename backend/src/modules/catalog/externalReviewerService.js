@@ -50,7 +50,7 @@ const getById = async (id) => {
 };
 
 const create = async (data, actorId) => {
-	const newId = await withActorTransaction(actorId, async (tx) => {
+	const { id: newId, personId } = await withActorTransaction(actorId, async (tx) => {
 		const id = await genExternalReviewerId(tx);
 		await tx
 			.request()
@@ -65,9 +65,12 @@ const create = async (data, actorId) => {
       INSERT INTO external_reviewers (id, full_name, organization, specialty_group, phone, email, note, created_by)
       VALUES (@id, @full_name, @organization, @specialty_group, @phone, @email, @note, @actor_id);
     `);
-		return id;
+		return {
+			id,
+			personId: await personService.syncPersonInTx(tx, 'external_reviewers', id, { actorId }),
+		};
 	});
-	await personService.syncPerson('external_reviewers', newId, { actorId });
+	await personService.syncPersonIfMissing('external_reviewers', newId, personId, { actorId });
 	const reviewer = await getById(newId);
 	broadcast('update', { entity: 'external_reviewer' });
 	return reviewer;

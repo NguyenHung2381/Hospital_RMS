@@ -93,11 +93,15 @@ const create = async (data, actorId, { fetch = true, actor = null, onWrite } = {
 				`SELECT @new_id AS id`,
 			],
 		);
-		if (onWrite) await onWrite(tx, r.recordset[0].id);
-		return r;
+		const newId = r.recordset[0].id;
+		if (onWrite) await onWrite(tx, newId);
+		return {
+			id: newId,
+			personId: await personService.syncPersonInTx(tx, 'trainees', newId, { actorId }),
+		};
 	});
-	const id = result.recordset[0].id;
-	await personService.syncPerson('trainees', id, { actorId });
+	const { id } = result;
+	await personService.syncPersonIfMissing('trainees', id, result.personId, { actorId });
 	broadcast('update', { entity: 'trainee' });
 	return fetch ? getById(id, actor) : { id };
 };

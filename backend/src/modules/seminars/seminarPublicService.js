@@ -268,7 +268,7 @@ const registerPublic = async (token, data, custom = null) => {
 	// ux_sp_seminar_user không chặn được). Lưu trường tùy chỉnh lỗi thì rollback cả hồ sơ lẫn
 	// vé — người dùng gửi lại được, không kẹt ở "đã đăng ký" với vé chưa từng nhận.
 	const ticketCode = crypto.randomBytes(16).toString('hex');
-	const participantId = await withActorTransaction(null, async (tx) => {
+	const { participantId, personId } = await withActorTransaction(null, async (tx) => {
 		if (!(await db.lockResource(tx, `seminar_register:${seminar.id}:${lockKey}`, 10000)))
 			throw httpError(503, 'Hệ thống đang bận, vui lòng gửi lại sau ít phút.');
 		await assertNotRegistered(tx);
@@ -279,9 +279,16 @@ const registerPublic = async (token, data, custom = null) => {
 			null,
 		);
 		await formCustomValueService.save('seminar_participant', id, custom, null, tx);
-		return id;
+		return {
+			participantId: id,
+			personId: await personService.syncPersonInTx(tx, 'seminar_participants', id, {
+				actorId: null,
+			}),
+		};
 	});
-	await personService.syncPerson('seminar_participants', participantId, { actorId: null });
+	await personService.syncPersonIfMissing('seminar_participants', participantId, personId, {
+		actorId: null,
+	});
 	broadcast('update', { entity: 'seminar' });
 	// Không chờ SMTP — đăng ký đã ghi xong, email chậm/lỗi không chặn phản hồi.
 	// Chỉ gửi tới email của TÀI KHOẢN nhân viên (lấy từ hồ sơ, không phải form). Ngoại viện

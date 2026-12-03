@@ -14,6 +14,7 @@ const { ROLE, requireRoleId } = require('../../access/roleCodes');
 const { generateTempPassword } = require('../../../utils/passwordPolicy');
 const { traineeUsernamePrefix, nextTraineeUsername } = require('./traineeUsername');
 const userService = require('../../users/userService');
+const personService = require('../../persons/personService');
 const { httpError, publicMessage } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
 const { nextId } = require('../../../utils/idGenerator');
@@ -168,7 +169,24 @@ const grantAccounts = async (traineeIds, actorId) => {
 			// Người khác vừa cấp cho cùng học viên (bấm 2 lần / 2 tab) ⇒ rollback tài khoản thừa
 			if (linked.rowsAffected[0] === 0) throw new Error('Học viên đã có tài khoản');
 
+			// Tài khoản mới là của chính người trong hồ sơ ⇒ cùng person với học viên. Bỏ qua khi
+			// person đó đã gắn với tài khoản khác (1 người 1 tài khoản, vd tài khoản nhân viên):
+			// khi đó tài khoản học viên để job đêm / syncPerson('users') tự khớp như trước.
+			const personId = await personService.syncPersonInTx(tx, 'trainees', trainee.id, { actorId });
+			const userLinked =
+				personId &&
+				(
+					await new sql.Request(tx)
+						.input('uid', sql.VarChar(20), userId)
+						.input('pid', sql.VarChar(20), personId).query(`
+            UPDATE users SET person_id = @pid
+            WHERE id = @uid AND person_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM users u2 WHERE u2.person_id = @pid AND u2.id <> @uid)
+          `)
+				).rowsAffected[0] > 0;
+
 			await tx.commit();
+			if (!userLinked) await personService.syncPerson('users', userId, { actorId });
 
 			credentials.push({
 				trainee_id: trainee.id,
