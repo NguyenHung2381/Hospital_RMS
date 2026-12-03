@@ -62,30 +62,19 @@ test('không có mặc định cột / hàm nào lấy giờ theo múi giờ phi
 	assert.deepEqual(
 		rows.map((r) => (r.expr ? `${r.object} = ${r.expr}` : r.object)),
 		[],
-		"Dùng (now() AT TIME ZONE 'Asia/Ho_Chi_Minh') cho cột giờ VN, (now() AT TIME ZONE 'UTC') " +
-			'cho cột giờ UTC, thay LOCALTIMESTAMP / CURRENT_TIMESTAMP / CURRENT_DATE',
+		"Cột timestamptz: now(); cột timestamp còn lại / date: (now() AT TIME ZONE 'Asia/Ho_Chi_Minh') " +
+			'— thay LOCALTIMESTAMP / CURRENT_TIMESTAMP / CURRENT_DATE',
 	);
 });
 
-test('mọi cột timestamp có trong sổ quy ước database/time-columns.json (vn | utc)', async () => {
+test('cột thời gian là timestamptz (trừ keepTimestamp trong database/time-columns.json)', async () => {
 	const book = require('../database/time-columns.json');
-	const inDb = (await h.timeColumns(q)).map((r) => `${r.table}.${r.column}`);
-	const inBook = Object.entries(book.columns).flatMap(([t, cols]) =>
-		Object.entries(cols).map(([c, conv]) => {
-			assert.ok(['vn', 'utc'].includes(conv), `${t}.${c}: "${conv}" phải là vn hoặc utc`);
-			return `${t}.${c}`;
-		}),
-	);
+	const plain = (await h.timeColumns(q))
+		.filter((r) => /^timestamp(\(\d\))? without time zone$/.test(r.type))
+		.map((r) => `${r.table}.${r.column}`);
 	assert.deepEqual(
-		inDb.filter((k) => !inBook.includes(k)),
-		[],
-		'Cột thời gian mới: khai báo trong database/time-columns.json (vn = ghi bằng nowSql, utc = utcNowSql / thời điểm thật)',
+		plain,
+		[...book.keepTimestamp].sort(),
+		'Cột thời gian mới dùng timestamptz (mặc định now()) — migration 2027-02-25_cot_gio_timestamptz',
 	);
-	assert.deepEqual(
-		inBook.filter((k) => !inDb.includes(k)),
-		[],
-		'Cột đã bỏ / đổi tên: xoá khỏi database/time-columns.json',
-	);
-	for (const k of book.keepTimestamp)
-		assert.ok(inBook.includes(k), `keepTimestamp: ${k} không có trong columns`);
 });

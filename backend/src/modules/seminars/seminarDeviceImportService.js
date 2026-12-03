@@ -38,8 +38,6 @@ const fromLocal = (s) => {
 	return Number.isNaN(d.getTime()) ? null : d;
 };
 const toLocal = (d) => vnIso(d, 16);
-// Date → chuỗi giờ UTC cho cột timestamp (không múi giờ) lưu giờ UTC
-const utcText = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
 const hhmm = (s) =>
 	/^\d{1,2}:\d{2}/.test(String(s || '')) ? String(s).slice(0, 5).padStart(5, '0') : null;
 
@@ -86,15 +84,15 @@ const loadPunchGroups = async (pool, deviceIds, from, to) =>
 		await pool
 			.request()
 			.input('devices', sql.NVarChar(sql.MAX), JSON.stringify(deviceIds))
-			.input('from', sql.VarChar(19), utcText(from))
-			.input('to', sql.VarChar(19), utcText(to)).query(`
+			.input('from', sql.DateTime2, from)
+			.input('to', sql.DateTime2, to).query(`
       SELECT p.pin, MIN(p.punched_at) AS first_at, MAX(p.punched_at) AS last_at,
              CAST(COUNT(*) AS int) AS punches, jsonb_agg(p.id ORDER BY p.punched_at) AS ids,
              (array_agg(d.serial_no ORDER BY p.punched_at))[1] AS first_serial
       FROM attendance_punches p
       JOIN attendance_devices d ON d.id = p.device_id
       WHERE p.device_id IN ${jsonValues('@devices', { type: 'INT' })}
-        AND p.punched_at >= CAST(@from AS timestamp) AND p.punched_at <= CAST(@to AS timestamp)
+        AND p.punched_at >= @from AND p.punched_at <= @to
       GROUP BY p.pin
       ORDER BY MIN(p.punched_at)`)
 	).recordset;

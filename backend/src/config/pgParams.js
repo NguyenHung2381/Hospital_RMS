@@ -6,6 +6,7 @@
 // Kiểu tham số. Code hiện nay viết cả `sql.Int` lẫn `sql.VarChar(50)`,
 // `sql.Decimal(5, 2)`, `sql.NVarChar(sql.MAX)` → mỗi kiểu là 1 hàm, gọi thì trả
 // { type: hàm đó, args }.
+const { parseVnWall } = require('../utils/dbTime');
 const TYPE_NAMES = [
 	'VarChar',
 	'NVarChar',
@@ -67,19 +68,19 @@ const CASTS = {
 	Float: 'float8',
 	Real: 'float4',
 	Date: 'date',
-	DateTime: 'timestamp',
-	DateTime2: 'timestamp',
-	SmallDateTime: 'timestamp',
+	DateTime: 'timestamptz',
+	DateTime2: 'timestamptz',
+	SmallDateTime: 'timestamptz',
 	DateTimeOffset: 'timestamptz',
 	Time: 'time',
 	UniqueIdentifier: 'uuid',
 };
 
-// mssql chạy với useUTC (mặc định): Date gửi xuống theo giờ UTC của đối tượng.
-// Quy ước của hệ thống: DB lưu giờ VN không múi giờ, JS giữ Date "gắn nhãn UTC"
-// (backend/README.md, mục Viết SQL) → định dạng theo UTC là đúng.
+// Tham số sql.Date: Date 00:00 UTC (cột date) → 'YYYY-MM-DD' theo UTC.
 const formatDate = (d) => d.toISOString().slice(0, 10);
-const formatTimestamp = (d) => d.toISOString().replace('T', ' ').replace('Z', '');
+// Date là thời điểm thật (cột timestamptz, migration 2027-02-25_cot_gio_timestamptz) ⇒ gửi
+// ISO có Z, ép ::timestamptz. Gán vào cột timestamp còn lại ⇒ giờ VN theo phiên.
+const formatTimestamp = (d) => d.toISOString();
 
 const truthy = (v) => v === true || v === 1 || v === '1' || v === 'true';
 
@@ -94,7 +95,7 @@ const nullCheckCast = (p) => {
 	const v = p.value;
 	if (typeof v === 'number') return Number.isInteger(v) ? 'bigint' : 'float8';
 	if (typeof v === 'boolean') return 'boolean';
-	if (v instanceof Date) return 'timestamp';
+	if (v instanceof Date) return 'timestamptz';
 	return 'text';
 };
 
@@ -197,10 +198,12 @@ const toPositional = (text, params) => {
 };
 
 // Kết quả đổi kiểu khi đọc (giống mssql trả về):
-//   timestamp → Date gắn nhãn UTC; date → Date 00:00 UTC; numeric → number;
+//   timestamptz / timestamp → Date thời điểm thật; date → Date 00:00 UTC; numeric → number;
 //   bigint (COUNT(*), SUM) → number khi an toàn, quá 2^53 thì giữ chuỗi;
 //   json/jsonb → chuỗi nguyên văn (code hiện tại tự JSON.parse).
-const parseTimestamp = (s) => new Date(`${s.replace(' ', 'T')}Z`);
+// timestamp (không múi giờ) còn lại — security_events, biểu thức AT TIME ZONE 'Asia/Ho_Chi_Minh',
+// date + interval — là giờ VN ⇒ đổi ra thời điểm thật như timestamptz (1184: parser mặc định của pg).
+const parseTimestamp = (s) => parseVnWall(s.slice(0, 10), s.slice(11));
 const parseDate = (s) => new Date(`${s}T00:00:00Z`);
 const parseInt8 = (s) => {
 	const v = Number(s);

@@ -3,6 +3,7 @@
  * Phiếu thu NỘI BỘ của hệ thống quản lý đào tạo — không thay hóa đơn điện tử.
  * Font Inter đóng kèm (src/assets/fonts) — đủ dấu tiếng Việt.
  */
+const { vnWall } = require('../../../utils/dbTime');
 const fs = require('fs');
 const path = require('path');
 const { lazyRequire } = require('../../../utils/lazyRequire');
@@ -137,7 +138,7 @@ const renderReceipt = async (r, org) => {
 	y -= 36;
 	center('PHIẾU THU HỌC PHÍ', y, { font: bold, size: 17 });
 	y -= 18;
-	const day = toDate(r.reviewed_at) ?? new Date();
+	const day = vnWall(toDate(r.reviewed_at) ?? new Date()); // ngày VN của thời điểm duyệt
 	center(
 		`Ngày ${pad2(day.getUTCDate())} tháng ${pad2(day.getUTCMonth() + 1)} năm ${day.getUTCFullYear()}`,
 		y,

@@ -174,7 +174,7 @@ const clearCertificateDefault = async (keepId) => {
 
 /**
  * Ghi kết quả kiểm tra chứng thư. cert = null ⇒ chỉ ghi lỗi.
- * Ngày giờ truyền vào đã quy về giờ VN dạng "UTC giả" (quy ước cột timestamp của hệ thống).
+ * Ngày giờ truyền vào đã qua instantToDbVn (utils/dbTime.js).
  * @param {number} id
  * @param {{ subject: string, issuer: string, serial: string, validFrom: Date, validTo: Date } | null} cert
  * @param {string|null} error

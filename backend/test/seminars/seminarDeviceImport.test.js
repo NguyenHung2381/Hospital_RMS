@@ -155,7 +155,7 @@ test('xem trước: mới / đã có / không khớp (mã học viên, mã lạ)
 	assert.equal(writes().length, 0);
 	// Khoảng giờ gửi xuống DB là giờ UTC
 	const q = log.find((l) => l.text.includes('GROUP BY p.pin'));
-	assert.equal(q.inputs.from, '2027-03-10 00:30:00');
+	assert.equal(q.inputs.from.toISOString(), '2027-03-10T00:30:00.000Z');
 });
 
 test('xác nhận: thêm người mới (nội viện, tín chỉ mặc định), điểm danh cả người đã có, gắn lượt chấm', async () => {
@@ -282,8 +282,8 @@ test('khoảng giờ: thu về trong ngày diễn ra hội nghị, có cảnh b�
 	assert.equal(r.to, '2027-03-10T23:59');
 	assert.ok(r.warnings.some((w) => /ngày diễn ra hội nghị/.test(w)));
 	const q = log.find((l) => l.text.includes('GROUP BY p.pin'));
-	assert.equal(q.inputs.from, '2027-03-09 17:00:00');
-	assert.equal(q.inputs.to, '2027-03-10 16:59:59');
+	assert.equal(q.inputs.from.toISOString(), '2027-03-09T17:00:00.000Z');
+	assert.equal(q.inputs.to.toISOString(), '2027-03-10T16:59:59.999Z');
 	reset();
 	await assert.rejects(
 		svc.importFromDevice(

@@ -2,6 +2,7 @@ const db = require('../config/db');
 const { getPool, sql } = db;
 const { markOnce } = require('./dedupe');
 const { todayVN, todayKeyVN } = require('../utils/vnDate');
+const { fromVnWall } = require('../utils/dbTime');
 const logger = require('../config/logger');
 
 // Dọn dữ liệu nhật ký cũ để bảng không phình mãi (backend/README.md,
@@ -53,10 +54,10 @@ const securityEventMonths = (raw = process.env.SECURITY_EVENTS_RETENTION_MONTHS)
 	return n;
 };
 
-// Mốc "00:00 hôm nay giờ VN, lùi `months` tháng / `days` ngày", dạng Date gắn
-// nhãn UTC — đúng quy ước cột DATETIME lưu giờ VN của driver mssql (useUTC).
+// Mốc "00:00 hôm nay giờ VN, lùi `months` tháng / `days` ngày" — thời điểm thật (so với cột
+// timestamptz, và với security_events.created_at giờ VN: PG đổi theo múi giờ phiên).
 const cutoffVN = ({ months = 0, days = 0 }, today = todayVN()) =>
-	new Date(
+	fromVnWall(
 		Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - months, today.getUTCDate() - days),
 	);
 

@@ -45,8 +45,8 @@ test('mức giữ tối thiểu dài hơn cửa sổ code đọc lại security_
 
 test('mốc xoá: 00:00 hôm nay giờ VN lùi theo tháng / ngày', () => {
 	const today = new Date(Date.UTC(2026, 10, 3)); // 03/11/2026
-	assert.equal(job.cutoffVN({ months: 24 }, today).toISOString(), '2024-11-03T00:00:00.000Z');
-	assert.equal(job.cutoffVN({ days: 180 }, today).toISOString(), '2026-05-07T00:00:00.000Z');
+	assert.equal(job.cutoffVN({ months: 24 }, today).toISOString(), '2024-11-02T17:00:00.000Z');
+	assert.equal(job.cutoffVN({ days: 180 }, today).toISOString(), '2026-05-06T17:00:00.000Z');
 });
 
 test('chỉ dọn job_execution_log của job có khoá theo ngày', () => {

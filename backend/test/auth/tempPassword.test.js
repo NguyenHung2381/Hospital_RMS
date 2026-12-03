@@ -159,10 +159,6 @@ test('quản trị đặt lại mật khẩu: tính hạn mật khẩu tạm l�
 	assert.ok(
 		log
 			.slice(before)
-			.some((q) =>
-				/must_change_password = 'true',\s*temp_password_issued_at=\(now\(\) AT TIME ZONE 'UTC'\)/.test(
-					q.text,
-				),
-			),
+			.some((q) => /must_change_password = 'true',\s*temp_password_issued_at=now\(\)/.test(q.text)),
 	);
 });

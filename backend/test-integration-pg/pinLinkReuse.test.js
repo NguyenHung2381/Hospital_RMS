@@ -68,7 +68,7 @@ test('mã dùng lại sau khi xoá mã cũ đã ghép (rollback)', async (t) => 
 		(
 			await q(
 				`INSERT INTO attendance_punches (device_id, pin, punched_at)
-         VALUES (@d, '2', (now() AT TIME ZONE 'UTC') + make_interval(mins => @m)) RETURNING id`,
+         VALUES (@d, '2', now() + make_interval(mins => @m)) RETURNING id`,
 				{ d: deviceId, m: at },
 			)
 		)[0].id;

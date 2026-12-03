@@ -75,12 +75,10 @@ module.exports = {
 			process.env.GIT_SHA || null,
 		]),
 	forget: (conn, names) => conn.query(`DELETE FROM ${TABLE} WHERE filename = ANY($1)`, [names]),
-	// DDL cố định của bảng theo dõi (sổ time-columns.json: applied_at là cột giờ UTC)
 	ensureTable: (conn) =>
-		// eslint-disable-next-line no-restricted-syntax -- DDL, không phải giá trị lúc chạy
 		conn.query(`CREATE TABLE IF NOT EXISTS ${TABLE} (
       filename   varchar(200) PRIMARY KEY,
-      applied_at timestamp(6) NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
+      applied_at timestamptz(6) NOT NULL DEFAULT now(),
       git_sha    varchar(40),
       checksum   char(64)
     )`),

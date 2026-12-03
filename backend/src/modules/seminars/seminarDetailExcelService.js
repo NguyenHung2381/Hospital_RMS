@@ -45,16 +45,15 @@ const CME_STATUS_LABELS = {
 };
 
 const pad2 = (n) => String(n).padStart(2, '0');
-// DATE từ mssql là 00:00 UTC → định dạng theo UTC; chuỗi 'YYYY-MM-DD' cũng parse thành UTC
-// Cột giờ ghi bằng nowSql (giờ VN, không múi giờ); driver đọc như UTC ⇒ getUTC* hiển thị đúng như lưu
+// Giờ VN dạng Date (vnWall) → 'HH:mm dd/mm/yyyy'
 const fmtDateTime = (d) => {
 	if (!d) return '';
 	const x = d instanceof Date ? d : new Date(d);
 	if (Number.isNaN(x.getTime())) return '';
 	return `${pad2(x.getUTCHours())}:${pad2(x.getUTCMinutes())} ${fmtDate(x)}`;
 };
-// DATETIME lưu giờ UTC (checked_in_at) → dịch sang giờ VN
-const fmtUtcDateTime = (d) => (d ? fmtDateTime(vnWall(new Date(d))) : '');
+// Cột thời gian (timestamptz: thời điểm thật) → giờ VN
+const fmtStamp = (d) => (d ? fmtDateTime(vnWall(new Date(d))) : '');
 const withTime = (date, time) => [time, fmtDate(date)].filter(Boolean).join(' ');
 const timeRange = (a, b) => (a && b ? `${a} – ${b}` : a ? `từ ${a}` : b ? `đến ${b}` : '');
 
@@ -94,7 +93,7 @@ const testCells = (t, r) => {
 		[`test_${t.id}_score`]: done ? `${score}/${scaleMax(t, r.test_max_score ?? r.test_total)}` : '',
 		[`test_${t.id}_correct`]: done ? `${r.test_correct}/${r.test_total}` : '',
 		[`test_${t.id}_passed`]: done ? (isPassed(t, score) ? 'Đạt' : 'Chưa đạt') : '',
-		[`test_${t.id}_submitted_at`]: done ? fmtDateTime(r.test_submitted_at) : '',
+		[`test_${t.id}_submitted_at`]: done ? fmtStamp(r.test_submitted_at) : '',
 	};
 };
 
@@ -226,7 +225,7 @@ const addParticipantSheet = (wb, s) => {
 			notes: p.notes ?? '',
 			phone: p.phone ?? '',
 			email: p.email ?? '',
-			checked_in_at: fmtUtcDateTime(p.checked_in_at),
+			checked_in_at: fmtStamp(p.checked_in_at),
 			...Object.assign({}, ...tests.map((t) => testCells(t, resultOf(p, t)))),
 			cme_certificate_no: p.cme_certificate_no ?? '',
 			cme_year: p.cme_year ?? '',

@@ -623,7 +623,7 @@ const checkInSelf = async (token, deviceId, actor) => {
 // ─── Điểm danh tay (ban tổ chức bấm "Điểm danh" trên màn quản lý) ─────────────
 // Đường sửa sai nên luôn được phép, không phụ thuộc phương thức bật / tắt
 // (utils/attendanceMethods). Người đã điểm danh thì giữ giờ cũ, báo `already`.
-// checked_in_at lưu giờ UTC (utcNowSql) như các đường điểm danh khác.
+// checked_in_at ghi bằng utcNowSql như các đường điểm danh khác.
 const PARTICIPANT_CHECKIN_COLS =
 	'id, seminar_id, full_name, checked_in_at, checkin_method, cme_seq';
 const readParticipant = async (q, seminarId, pid) =>

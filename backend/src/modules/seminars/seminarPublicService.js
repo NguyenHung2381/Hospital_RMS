@@ -678,8 +678,7 @@ const submitTest = async (code, testId, answers) => {
 
 // Ban tổ chức quét vé QR của người tham dự. Quét lại người đã điểm danh thì
 // giữ giờ cũ, báo `already` để màn quét hiện cảnh báo.
-// checked_in_at lưu giờ UTC (utcNowSql): driver (cả mssql và pg) đọc cột giờ không múi giờ
-// như UTC — lưu giờ VN (nowSql) thì FE hiển thị lệch +7 giờ.
+// checked_in_at là timestamptz, ghi bằng utcNowSql.
 const checkInTicket = async (seminarId, code, actorId) => {
 	// Loại hội nghị không điểm danh bằng quét vé (utils/attendanceMethods)
 	await attendanceMethods.assertSeminar(seminarId, 'ticket');

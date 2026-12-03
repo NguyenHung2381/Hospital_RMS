@@ -60,8 +60,7 @@ const lockMinutesFor = async (pool, userId) => {
 // sai này làm tài khoản bị khóa, ngược lại null.
 const recordFailedLogin = async (pool, user, ip, reason = 'sai mật khẩu') => {
 	const minutes = await lockMinutesFor(pool, user.id);
-	// locked_until lưu giờ UTC (driver mssql useUTC mặc định, JS so sánh theo UTC) —
-	// dùng utcNowSql, KHÔNG dùng nowSql (giờ VN).
+	// locked_until là timestamptz: JS đọc ra thời điểm thật, so với Date.now().
 	const result = await pool
 		.request()
 		.input('id', sql.VarChar(20), user.id)

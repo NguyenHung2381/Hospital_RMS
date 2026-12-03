@@ -3,21 +3,20 @@
  * mùa hè). Luật lint (eslint.config.mjs) cấm tự cộng / trừ 7 giờ, chuỗi '+07:00',
  * interval '7 hours', timeZone: 'UTC' ở file khác.
  *
- * Ba nhóm, khác nhau ở chỗ bản 4 (đổi cột sang timestamptz,
- * docs/ke-hoach-timestamptz-2026-12-03.md) có lật hay không:
+ * Từ bản 4 (migration 2027-02-25_cot_gio_timestamptz): cột thời gian là timestamptz, MỌI
+ * Date có giờ đọc từ DB là thời điểm thật (cả timestamp còn lại như security_events: driver
+ * hiểu là giờ VN — pgParams.js); cột date vẫn là Date 00:00 UTC. Ba nhóm:
  *
  * 1. Thời điểm thật ↔ giờ VN — KHÔNG đổi ở bản 4.
  *    "Giờ VN dạng Date" (wall) = Date có các trường UTC bằng giờ đồng hồ VN, đọc bằng
  *    getUTC* / toISOString(). Dùng cho: ngày hôm nay, giờ máy chấm công, mã theo ngày...
  *
- * 2. Cột giờ VN trong DB (sổ quy ước database/time-columns.json: "vn") — bản 4 LẬT.
- *    Hiện cột là timestamp lưu giờ VN, driver trả "giờ VN gắn nhãn Z" (pgParams.js), tham
- *    số Date gửi theo trường UTC. Bản 4: timestamptz, driver trả thời điểm thật.
- *    Cột giờ UTC ("utc") đã là thời điểm thật trong JS — không cần hàm nào.
+ * 2. Cột giờ VN trong DB (sổ quy ước database/time-columns.json: "vn"). Trước bản 4 cột lưu
+ *    giờ VN, driver trả "giờ VN gắn nhãn Z"; từ bản 4 là thời điểm thật nên các hàm nhóm này
+ *    chỉ còn giữ chỗ (dbVnWall = vnWall) — code đọc giá trị cột vẫn gọi chúng cho rõ ý.
  *
- * 3. SQL trên cột giờ UTC — bản 4 LẬT (cộng 7 giờ trên timestamptz là sai).
- *    SQL trên cột giờ VN không cần hàm: phiên ghim TimeZone=Asia/Ho_Chi_Minh (db.pg.js) nên
- *    CAST(cột AS date), to_char(cột, ...) cho ngày giờ VN cả trước và sau bản 4.
+ * 3. SQL. Phiên ghim TimeZone=Asia/Ho_Chi_Minh (db.pg.js) nên CAST(cột AS date),
+ *    to_char(cột, ...) trên timestamptz cho ngày giờ VN; các hàm dưới viết tường minh.
  */
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const VN_TZ = 'Asia/Ho_Chi_Minh';
@@ -64,36 +63,36 @@ const vnParts = (instant) => {
 // ── 2. Cột giờ VN trong DB (bản 4 lật) ─────────────────────────────────────────
 
 /** Giá trị đọc từ cột giờ VN → thời điểm thật. @param {Date} v */
-const dbVnToInstant = (v) => fromVnWall(v);
+const dbVnToInstant = (v) => new Date(ms(v));
 
 /** Thời điểm thật → tham số ghi / so sánh với cột giờ VN. @param {Date | number} instant */
-const instantToDbVn = (instant) => vnWall(instant);
+const instantToDbVn = (instant) => new Date(ms(instant));
 
 /** Giá trị đọc từ cột giờ VN → giờ VN dạng Date (đọc bằng getUTC*). @param {Date} v */
-const dbVnWall = (v) => v;
+const dbVnWall = (v) => vnWall(v);
 
 // ── 3. SQL (bản 4 lật) ─────────────────────────────────────────────────────────
 
 // Thời điểm hiện tại chèn thẳng vào SQL (db.pg.js export lại). now() là lúc bắt đầu
 // transaction — trong 1 transaction mọi dòng cùng 1 mốc.
-/** Bây giờ, cho cột giờ VN */
-const nowSql = "(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
-/** Bây giờ, cho cột giờ UTC */
-const utcNowSql = "(now() AT TIME ZONE 'UTC')";
+/** Bây giờ (timestamptz). Gán vào cột timestamp còn lại (security_events) ⇒ giờ VN theo phiên. */
+const nowSql = 'now()';
+/** Như nowSql — giữ tên cho các cột trước bản 4 lưu giờ UTC (registry "utc") */
+const utcNowSql = 'now()';
 /** Hôm nay theo giờ VN (date) — không đổi ở bản 4 */
 const vnTodaySql = "CAST(now() AT TIME ZONE 'Asia/Ho_Chi_Minh' AS DATE)";
 
-/** Biểu thức timestamptz (cột jsonb_to_recordset kiểu timestamptz...) → giá trị cho cột giờ UTC. @param {string} expr */
-const instantToUtcColSql = (expr) => `(${expr} AT TIME ZONE 'UTC')`;
+/** Biểu thức timestamptz (cột jsonb_to_recordset kiểu timestamptz...) → giá trị cho cột thời gian. @param {string} expr */
+const instantToUtcColSql = (expr) => `(${expr})`;
 
-/** Cột giờ UTC → biểu thức timestamp giờ VN (CAST AS date, to_char...). @param {string} col */
-const utcColVnWallSql = (col) => `(${col} + interval '7 hours')`;
+/** Cột thời gian → biểu thức timestamp giờ VN (CAST AS date, to_char...). @param {string} col */
+const utcColVnWallSql = (col) => `(${col} AT TIME ZONE 'Asia/Ho_Chi_Minh')`;
 
 /**
  * Biểu thức giờ VN (date / timestamp, như CAST(@from AS timestamp)) → giá trị so sánh
  * được với cột giờ UTC. @param {string} expr
  */
-const vnWallToUtcColSql = (expr) => `(CAST(${expr} AS timestamp) - interval '7 hours')`;
+const vnWallToUtcColSql = (expr) => `(CAST(${expr} AS timestamp) AT TIME ZONE 'Asia/Ho_Chi_Minh')`;
 
 /**
  * Điều kiện "cột giờ UTC rơi vào ngày VN từ @from tới hết ngày @to" (tham số kiểu Date).

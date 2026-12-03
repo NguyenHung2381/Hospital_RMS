@@ -26,18 +26,20 @@ test('parseVnWall: nhận HH:mm và HH:mm:ss, sai định dạng ⇒ Invalid Dat
 	assert.ok(Number.isNaN(t.parseVnWall('04/12/2026', '00:30').getTime()));
 });
 
-test('cột giờ VN (trước bản 4): giá trị DB là giờ VN gắn nhãn Z', () => {
-	const fromDb = new Date('2026-12-04T00:30:00.000Z');
-	assert.equal(t.dbVnToInstant(fromDb).getTime(), INSTANT.getTime());
-	assert.equal(t.instantToDbVn(INSTANT).getTime(), fromDb.getTime());
-	assert.equal(t.dbVnWall(fromDb).getTime(), fromDb.getTime());
+test('cột giờ VN (từ bản 4 là timestamptz): giá trị DB là thời điểm thật', () => {
+	assert.equal(t.dbVnToInstant(INSTANT).getTime(), INSTANT.getTime());
+	assert.equal(t.instantToDbVn(INSTANT).getTime(), INSTANT.getTime());
+	assert.equal(t.instantToDbVn(INSTANT.getTime()).getTime(), INSTANT.getTime());
+	assert.equal(t.dbVnWall(INSTANT).toISOString(), '2026-12-04T00:30:00.000Z');
 });
 
-test('SQL trên cột giờ UTC', () => {
-	assert.equal(t.utcColVnWallSql('p.punched_at'), "(p.punched_at + interval '7 hours')");
+test('SQL trên cột thời gian (timestamptz)', () => {
+	assert.equal(t.nowSql, 'now()');
+	assert.equal(t.utcNowSql, 'now()');
+	assert.equal(t.utcColVnWallSql('p.punched_at'), "(p.punched_at AT TIME ZONE 'Asia/Ho_Chi_Minh')");
 	assert.deepEqual(t.utcColInVnDaysSql('p.at', '@from', '@to'), [
-		"p.at >= (CAST(@from AS timestamp) - interval '7 hours')",
-		"p.at < (CAST(CAST(@to AS timestamp) + interval '1 day' AS timestamp) - interval '7 hours')",
+		"p.at >= (CAST(@from AS timestamp) AT TIME ZONE 'Asia/Ho_Chi_Minh')",
+		"p.at < (CAST(CAST(@to AS timestamp) + interval '1 day' AS timestamp) AT TIME ZONE 'Asia/Ho_Chi_Minh')",
 	]);
 	assert.deepEqual(t.utcColInVnDaysSql('p.at', null, '@to').length, 1);
 	assert.deepEqual(t.utcColInVnDaysSql('p.at', undefined, undefined), []);

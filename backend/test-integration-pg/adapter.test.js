@@ -70,11 +70,20 @@ test('tham số: số/ngày/boolean đi và về đúng kiểu, giờ VN không 
 	assert.equal(r.cnt, 2); // COUNT(*) là bigint ở PG → vẫn trả number như mssql
 });
 
-test('LOCALTIMESTAMP của DB = giờ VN, đọc về là Date gắn nhãn UTC', async () => {
+test('now() (timestamptz) và LOCALTIMESTAMP (giờ VN theo phiên) đều đọc về thời điểm thật; Date gửi đi giữ nguyên', async () => {
 	const pool = await getPool();
-	const { recordset } = await pool.request().query('SELECT LOCALTIMESTAMP AS now');
-	const vnNow = Date.now() + 7 * 3600 * 1000;
-	assert.ok(Math.abs(recordset[0].now.getTime() - vnNow) < 60 * 1000);
+	const at = new Date('2026-12-03T17:30:00.123Z');
+	const { recordset } = await pool
+		.request()
+		.input('at', sql.DateTime2, at)
+		.query(
+			"SELECT now() AS tz, LOCALTIMESTAMP AS local, @at AS echo, to_char(@at, 'YYYY-MM-DD HH24:MI') AS vn",
+		);
+	const r = recordset[0];
+	assert.ok(Math.abs(r.tz.getTime() - Date.now()) < 60 * 1000);
+	assert.ok(Math.abs(r.local.getTime() - Date.now()) < 60 * 1000);
+	assert.equal(r.echo.getTime(), at.getTime());
+	assert.equal(r.vn, '2026-12-04 00:30');
 });
 
 test('jsonb trả chuỗi nguyên văn', async () => {
