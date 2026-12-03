@@ -41,7 +41,10 @@ const close = async (courseId, actorId) => {
 		if (!c) throw httpError(404, 'Không tìm thấy khóa học');
 		if (c.closed_at) throw httpError(409, 'Khóa học đã chốt sổ');
 		if (!c.ended)
-			throw httpError(409, 'Chỉ chốt sổ được khóa học đã kết thúc (đã qua ngày kết thúc, không hủy)');
+			throw httpError(
+				409,
+				'Chỉ chốt sổ được khóa học đã kết thúc (đã qua ngày kết thúc, không hủy)',
+			);
 		await tx
 			.request()
 			.input('id', sql.VarChar(20), courseId)
