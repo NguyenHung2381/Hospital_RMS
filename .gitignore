@@ -59,6 +59,7 @@ desktop.ini
 # trong git để review và tái lập môi trường.
 !backend/database/baseline/*.sql
 !backend/database/migrations/*.sql
+!backend/database/rollback/*.sql
 !infra/postgresql/*.sql
 
 # Lock files (keep only one, remove if you prefer to commit these)
