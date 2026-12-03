@@ -28,6 +28,8 @@
  *
  *   Tương thích ngược: code cũ đọc MAX của mã đúng 4 số nên bỏ qua mã 6 số, không
  *   sinh trùng; CHECK nới rộng vẫn nhận mã cũ.
+ *
+ * -- ci:cho-phep-pha-huy: chỉ nới cme_certificate_no varchar(4) → varchar(10) (cột sinh), mã cũ giữ nguyên, code cũ vẫn đọc được chuỗi
  * ==========================================================================*/
 
 -- 1. Số CME ----------------------------------------------------------------
