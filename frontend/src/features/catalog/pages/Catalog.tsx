@@ -131,8 +131,8 @@ export default function Catalog({ group }: { group: CatalogGroup }) {
 							) : d.filtered.length === 0 ? (
 								<TableEmpty
 									colSpan={5}
-									title={<>Không tìm thấy {label}</>}
-									desc={d.search ? 'Thử thay đổi từ khóa tìm kiếm' : `Chưa có ${label} nào`}
+									title={d.search ? <>Không tìm thấy {label}</> : <>Chưa có {label} nào</>}
+									desc={d.search ? 'Thử thay đổi từ khóa tìm kiếm' : `Thêm ${label} hoặc nhập từ Excel để bắt đầu.`}
 								/>
 							) : (
 								d.paged.map((item, i) => {

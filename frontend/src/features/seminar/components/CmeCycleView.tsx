@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertSvg, CheckSvg } from '@/assets/icons';
+import { AlertSvg, CheckSvg, RefreshSvg } from '@/assets/icons';
 import { Badge, Button, Pagination, SearchInput, SkeletonTable, TableEmpty } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
@@ -118,7 +118,7 @@ export default function CmeCycleView({ departments, onCycleYears }: Props) {
 						size='sm'
 						variant='secondary'
 						className={styles.noticeRetry}
-						onClick={() => setRetry((n) => n + 1)}
+						onClick={() => setRetry((n) => n + 1)} icon={<RefreshSvg />}
 					>
 						Thử lại
 					</Button>

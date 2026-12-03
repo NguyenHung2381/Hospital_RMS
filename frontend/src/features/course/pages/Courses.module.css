@@ -104,6 +104,20 @@
 .nowrap {
 	white-space: nowrap;
 }
+/* Nhãn "N chờ duyệt" bấm được → mở tab Học viên lọc sẵn Chờ duyệt */
+.pendingLink {
+	display: inline-block;
+	margin-top: 4px;
+	border-radius: var(--radius-full);
+	text-decoration: none;
+}
+.pendingLink:hover > span {
+	text-decoration: underline;
+}
+.pendingLink:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
 
 /* ── ACTION BUTTONS ──────────────────────── */
 .actionBtn {
@@ -236,6 +250,17 @@
 .btnSmall {
 	composes: btn secondary sm from '@/shared/components/Button/Button.module.css';
 }
+/* Nút tải giấy tờ nhãn dài ("Phiếu nhận xét … (tất cả vòng)"): hẹp thì xuống dòng trong nút */
+.docBtn {
+	composes: btnGhost;
+	max-width: 100%;
+	text-align: left;
+	line-height: 1.3;
+}
+.docBtn > span {
+	min-width: 0;
+	white-space: normal;
+}
 
 /* ── TRANG CHI TIẾT KHÓA HỌC ─────────────── */
 .backLink {
@@ -367,6 +392,10 @@
 	padding-left: var(--space-3);
 	border-left: 1px solid var(--color-gray-200);
 }
+.programViewing {
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-500);
+}
 .programCode {
 	padding: 2px 8px;
 	border-radius: var(--radius-sm);
@@ -409,11 +438,6 @@
 .programMeta svg {
 	width: 12px;
 	height: 12px;
-}
-.programNote {
-	margin-bottom: var(--space-3);
-	font-size: var(--font-size-sm);
-	color: var(--color-gray-500);
 }
 .docSectionTitle {
 	margin: var(--space-6) 0 var(--space-3);
@@ -466,25 +490,18 @@
 	color: var(--color-primary-dark);
 	border-bottom-color: var(--color-primary);
 }
-.detailTabCount {
-	min-width: 22px;
-	padding: 1px 7px;
-	border-radius: var(--radius-full);
-	background: var(--color-gray-100);
-	color: var(--color-gray-600);
-	font-size: var(--font-size-xs);
-	text-align: center;
-}
-.detailTabActive .detailTabCount {
-	background: var(--color-primary-pale);
-	color: var(--color-primary-dark);
-}
 .detailTabAlert {
 	padding: 1px 8px;
 	border-radius: var(--radius-full);
-	background: var(--tone-amber-bg);
-	color: var(--tone-amber-fg);
+	background: var(--tone-pink-bg);
+	color: var(--tone-pink-fg);
 	font-size: var(--font-size-xs);
+}
+/* Dòng thống kê đủ đơn vị ở đầu nội dung tab (vd "8 bài học · 12 buổi học · 3 giảng viên") */
+.tabSummary {
+	margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-600);
 }
 
 /* Tiêu đề nhóm trong 1 bước (vd "Giảng viên phụ trách" / "Buổi học") */
@@ -750,6 +767,23 @@
 	border-color: var(--tone-red-border);
 	background: var(--tone-red-bg);
 }
+/* Vòng vừa bấm trên thanh tiến độ ở đầu hồ sơ — viền đậm, cuộn tới chừa khoảng trên */
+.rotFocus {
+	border-color: var(--color-primary);
+	box-shadow: 0 0 0 1px var(--color-primary);
+	scroll-margin-top: calc(64px + var(--space-4)); /* thanh đầu trang AdminLayout cao 64px */
+}
+.rotFocus:focus {
+	outline: none;
+}
+/* Ô "Bắt đầu thực hành" khi mở từ nút "Xếp vòng thực hành đầu tiên" */
+.scheduleFocus {
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--color-primary);
+	background: var(--tone-green-bg);
+	border-radius: var(--radius-lg);
+	scroll-margin-top: calc(64px + var(--space-4)); /* thanh đầu trang AdminLayout cao 64px */
+}
 .rotHead {
 	display: flex;
 	align-items: center;
@@ -761,6 +795,7 @@
 }
 .rotTools {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
 }
@@ -826,8 +861,9 @@
 }
 .mentorHead {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 10px;
+	gap: 6px 10px;
 	padding-bottom: 8px;
 	margin-bottom: 2px;
 	border-bottom: 1px dashed var(--color-gray-200);
@@ -846,8 +882,10 @@
 	padding: 2px 10px;
 	font-size: var(--font-size-xs);
 }
+/* Tên giữ tối thiểu 140px — hết chỗ thì nút Làm mới / Bỏ chọn xuống dòng (trước đây tên bị bóp còn
+   vài chục px, mỗi chữ một dòng trên điện thoại) */
 .mentorName {
-	flex: 1;
+	flex: 1 1 140px;
 	min-width: 0;
 	font-weight: var(--font-weight-semibold);
 	font-size: var(--font-size-compact);
@@ -1438,4 +1476,63 @@
 		opacity: 1;
 		transform: translateY(0) scale(1);
 	}
+}
+
+/* Tab Học viên: nút chữ "Xem đơn" — bản khai / hồ sơ của riêng khóa (bấm tên mở hồ sơ cá nhân) */
+.viewFormBtn {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-primary-dark);
+	font-family: inherit;
+	font-size: inherit;
+	font-weight: var(--font-weight-semibold);
+	cursor: pointer;
+}
+.viewFormBtn:hover {
+	text-decoration: underline;
+}
+.viewFormBtn:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+/* Cột Tình trạng hồ sơ (nhóm chờ duyệt / chờ xếp lớp) */
+.dossierCell {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	min-width: 180px;
+}
+.dossierBtn {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.dossierBtn:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+.dossierTags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+.dossierTags .regTagBtn {
+	margin-left: 0;
+}
+/* Cột Lớp · Thời gian học (nhóm đã phê duyệt) */
+.studyClass {
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+}
+.studyNone {
+	color: var(--color-gray-500);
 }

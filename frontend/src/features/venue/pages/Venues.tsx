@@ -1,8 +1,8 @@
-import { Modal, TableEmpty } from '@/shared/components';
-import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { clearErrorToast, showToast } from '@/shared/utils/feedback';
-import { useEffect, useMemo, useState } from 'react';
-import { BuildingSvg, EditSvg, PlusSvg, SearchSvg, TrashSvg, XSvg } from '@/assets/icons';
+import { ConfirmDeleteModal, TableEmpty, TableError } from '@/shared/components';
+import { RowAction, RowActions, SearchInput } from '@/shared/components/Table/TableToolbar';
+import { showToast } from '@/shared/utils/feedback';
+import { useMemo, useState } from 'react';
+import { BuildingSvg, EditSvg, PlusSvg, TrashSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { isYes, matchLabel, numText } from '@/shared/components/Excel/excelHelpers';
@@ -18,9 +18,9 @@ import type { Venue, VenueFormData, VenueScope } from '../types/venue.type';
 import { SCOPE_LABEL } from '../utils/venueScope';
 import styles from './Venues.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
-import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
-
-const LOAD_ERROR = 'Không thể tải danh sách địa điểm';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
+import { useClientPaging } from '@/shared/hooks/useClientPaging';
+import { useLoadedData } from '@/shared/hooks/useLoadedData';
 
 const SCOPE_TEXT = Object.fromEntries(
 	Object.entries(SCOPE_LABEL).map(([k, v]) => [k, v.label]),
@@ -41,29 +41,24 @@ export default function Venues() {
 	const canUpdate = has('venues:update');
 	const canDelete = has('venues:delete');
 
-	const [items, setItems] = useState<Venue[]>([]);
-	const [isLoadingData, setIsLoadingData] = useState(true);
 	const [search, setSearch] = useState('');
 	const [scopeFilter, setScopeFilter] = useState<VenueScope | ''>('');
-	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
-	const [page, setPage] = useState(1);
 	const [editing, setEditing] = useState<Venue | 'new' | null>(null);
 	const [deleting, setDeleting] = useState<Venue | null>(null);
-	const [loading, setLoading] = useState(false);
-	const [refreshKey, setRefreshKey] = useState(0);
+	const { loading, run } = useAsyncAction();
 
-	useRealtimeUpdate('venue', () => setRefreshKey((k) => k + 1));
-
-	useEffect(() => {
-		venueApi
-			.list()
-			.then((res) => {
-				setItems(res.data);
-				clearErrorToast(LOAD_ERROR);
-			})
-			.catch(() => showToast('error', LOAD_ERROR))
-			.finally(() => setIsLoadingData(false));
-	}, [refreshKey]);
+	const {
+		data: items,
+		setData: setItems,
+		isLoadingData,
+		loadFailed,
+		refreshData,
+	} = useLoadedData<Venue[]>({
+		load: async () => (await venueApi.list()).data,
+		initial: [],
+		loadError: 'Không thể tải danh sách địa điểm',
+	});
+	useRealtimeUpdate('venue', refreshData);
 
 	const filtered = useMemo(() => {
 		const q = search.trim().toLowerCase();
@@ -79,13 +74,10 @@ export default function Venues() {
 			.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
 	}, [items, search, scopeFilter]);
 
-	const totalPages = pageSize === 0 ? 1 : Math.max(1, Math.ceil(filtered.length / pageSize));
-	const safePage = Math.min(page, totalPages);
-	const paged = pageSize === 0 ? filtered : filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+	const { setPage, pageSize, handlePageSize, totalPages, safePage, paged } = useClientPaging(filtered);
 
-	const handleSave = async (form: VenueFormData) => {
-		setLoading(true);
-		try {
+	const handleSave = (form: VenueFormData) =>
+		run(async () => {
 			if (editing && editing !== 'new') {
 				const updated = await venueApi.update(editing.id, form);
 				setItems((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
@@ -96,27 +88,7 @@ export default function Venues() {
 				showToast('success', `Đã thêm "${created.name}"`);
 			}
 			setEditing(null);
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Lưu thất bại');
-		} finally {
-			setLoading(false);
-		}
-	};
-
-	const handleDelete = async () => {
-		if (!deleting) return;
-		setLoading(true);
-		try {
-			await venueApi.remove(deleting.id);
-			setItems((prev) => prev.filter((v) => v.id !== deleting.id));
-			showToast('success', `Đã xóa "${deleting.name}"`);
-			setDeleting(null);
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Xóa thất bại');
-		} finally {
-			setLoading(false);
-		}
-	};
+		}, 'Lưu thất bại');
 
 	const showActions = canUpdate || canDelete;
 	const colCount = showActions ? 7 : 6;
@@ -146,7 +118,7 @@ export default function Venues() {
 										})
 								: undefined
 						}
-						onImported={() => setRefreshKey((k) => k + 1)}
+						onImported={refreshData}
 					/>
 					{canCreate && (
 						<button
@@ -167,29 +139,15 @@ export default function Venues() {
 						<span className={base.tableCount}>{filtered.length} địa điểm</span>
 					</div>
 					<div className={base.tableControls}>
-						<div className={base.searchBox}>
-							<SearchSvg className={base.searchIcon} />
-							<input
-								className={base.searchInput}
-								aria-label='Tìm địa điểm'
-								placeholder='Tìm theo tên, vị trí...'
-								value={search}
-								onChange={(e) => {
-									setSearch(e.target.value);
-									setPage(1);
-								}}
-							/>
-							{search && (
-								<button
-									type='button'
-									className={base.searchClear}
-									aria-label='Xóa từ khóa tìm kiếm'
-									onClick={() => setSearch('')}
-								>
-									<XSvg />
-								</button>
-							)}
-						</div>
+						<SearchInput
+							aria-label='Tìm địa điểm'
+							placeholder='Tìm theo tên, vị trí...'
+							value={search}
+							onChange={(v) => {
+								setSearch(v);
+								setPage(1);
+							}}
+						/>
 						<select
 							className={base.pageSizeSelect}
 							aria-label='Lọc theo mục đích sử dụng'
@@ -231,11 +189,17 @@ export default function Venues() {
 									rows={pageSize || 8}
 									cols={colCount}
 								/>
+							) : loadFailed ? (
+								<TableError
+									colSpan={colCount}
+									desc='Không tải được danh sách địa điểm.'
+									onRetry={refreshData}
+								/>
 							) : filtered.length === 0 ? (
 								<TableEmpty
 									colSpan={colCount}
-									title='Không tìm thấy địa điểm'
-									desc={search || scopeFilter ? 'Thử thay đổi từ khóa hoặc bộ lọc' : 'Chưa có địa điểm nào'}
+									title={search || scopeFilter ? 'Không tìm thấy địa điểm' : 'Chưa có địa điểm nào'}
+									desc={search || scopeFilter ? 'Thử thay đổi từ khóa hoặc bộ lọc' : 'Thêm phòng họp, hội trường hoặc phòng học để dùng khi xếp lịch.'}
 								/>
 							) : (
 								paged.map((v, i) => (
@@ -312,10 +276,7 @@ export default function Venues() {
 					total={filtered.length}
 					rowsPerPage={pageSize}
 					onPageChange={setPage}
-					onRowsPerPageChange={(n) => {
-						setPageSize(n);
-						setPage(1);
-					}}
+					onRowsPerPageChange={handlePageSize}
 					itemLabel='địa điểm'
 				/>
 			</div>
@@ -330,43 +291,21 @@ export default function Venues() {
 			)}
 
 			{deleting && (
-				<Modal
-					open
-					onClose={() => setDeleting(null)}
-					icon={<TrashSvg />}
-					tone='danger'
+				<ConfirmDeleteModal
 					title='Xóa địa điểm'
 					subtitle={deleting.name}
-					className={`${base.modal} ${base.modalSm}`}
-					bodyClassName={base.modalBody}
-					footer={
-						<>
-							<button
-								type='button'
-								className={base.btnCancel}
-								onClick={() => setDeleting(null)}
-								disabled={loading}
-							>
-								Hủy
-							</button>
-							<button
-								type='button'
-								className={base.btnDanger}
-								onClick={handleDelete}
-								disabled={loading}
-							>
-								{loading ? <span className={`${base.spinner} ${base.spinnerDark}`} /> : <TrashSvg />}
-								Xác nhận xóa
-							</button>
-						</>
-					}
+					onClose={() => setDeleting(null)}
+					// Lỗi xóa hiện ngay trong hộp (không chỉ toast)
+					onConfirm={async () => {
+						await venueApi.remove(deleting.id);
+						setItems((prev) => prev.filter((v) => v.id !== deleting.id));
+						showToast('success', `Đã xóa "${deleting.name}"`);
+						setDeleting(null);
+					}}
 				>
-					<p className={base.deleteDesc}>
-						Xóa <strong>{deleting.name}</strong> khỏi danh mục? Hội đồng / buổi học đã xếp ở
-						địa điểm này vẫn giữ nguyên tên địa điểm. Nếu chỉ tạm không dùng, hãy chuyển
-						sang <strong>Ngừng sử dụng</strong> thay vì xóa.
-					</p>
-				</Modal>
+					Xóa <strong>{deleting.name}</strong> khỏi danh mục? Hội đồng / buổi học đã xếp ở địa điểm này vẫn giữ nguyên
+					tên địa điểm. Nếu chỉ tạm không dùng, hãy chuyển sang <strong>Ngừng sử dụng</strong> thay vì xóa.
+				</ConfirmDeleteModal>
 			)}
 
 		</AdminLayout>

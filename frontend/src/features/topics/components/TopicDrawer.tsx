@@ -11,7 +11,7 @@ import { DrawerAuthorsTab } from './DrawerAuthorsTab';
 import { DrawerFilesTab } from './DrawerFilesTab';
 import { DrawerMembersTab } from './DrawerMembersTab';
 import { GrantedAccountsModal } from '@/shared/components/GrantedAccountsModal';
-import { formatDateTimeVN } from '../../../shared/utils/formatDate';
+import { formatStamp } from '../../../shared/utils/formatDate';
 import { EditSvg as IcEdit, XSvg as IcX } from '@/assets/icons';
 import { CustomFieldsView } from '@/shared/formConfig/CustomFieldsView';
 import { useFormConfig } from '@/shared/formConfig/useFormConfig';
@@ -157,7 +157,7 @@ export function TopicDrawer({
 								<div className={styles.infoItem}>
 									<div className={styles.infoLabel}>Ngày đăng ký</div>
 									<div className={styles.infoValue}>
-										{formatDateTimeVN(topic.created_at)}
+										{formatStamp(topic.created_at)}
 									</div>
 								</div>
 								<div className={styles.infoItem}>

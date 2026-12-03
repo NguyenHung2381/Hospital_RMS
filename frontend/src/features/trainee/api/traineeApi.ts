@@ -104,6 +104,8 @@ export const resetTraineeAccountPassword = (traineeId: string) =>
 export const setTraineeAccountActive = (traineeId: string, isActive: boolean) =>
 	apiClient.patch<null>(`/trainees/${seg(traineeId)}/account`, { is_active: isActive });
 
+export const downloadTraineeImportTemplate = () => apiClient.postBlob('/trainees/import-template', {});
+
 export const importTraineesExcel = (file: File, dryRun: boolean) => {
 	const form = new FormData();
 	form.append('dry_run', dryRun ? '1' : '0');

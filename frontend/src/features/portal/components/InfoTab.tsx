@@ -4,9 +4,9 @@ import type { Topic } from '../../topics/types/topic.type';
 import { lookup } from '../../topics/utils/topicHelpers';
 import { Badge } from '@/shared/components';
 import styles from '../pages/TopicDetail.module.css';
-import { fmtDate } from '../services/topicDetailService';
 import type { InfoForm } from '../types/topicDetail.type';
 import { STATUS_CFG } from '../types/topicDetail.type';
+import { formatStamp } from '@/shared/utils/formatDate';
 
 type Meta = {
 	categories: SimpleItem[];
@@ -168,7 +168,7 @@ export default function InfoTab({
 					{department ? ` · ${department}` : ''}
 				</p>
 				<p className={styles.heroSub}>
-					Đăng ký ngày {fmtDate(topic.created_at)}
+					Đăng ký ngày {formatStamp(topic.created_at)}
 				</p>
 			</header>
 

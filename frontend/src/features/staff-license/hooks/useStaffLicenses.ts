@@ -10,6 +10,8 @@ import {
 } from '../api/staffLicenseApi';
 import type { StaffLicense, StaffLicenseFormData } from '../types/staffLicense.type';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
+import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const LOAD_ERROR = 'Không thể tải danh sách chứng chỉ hành nghề';
 
@@ -19,8 +21,8 @@ export function useStaffLicenses() {
 	const [items, setItems] = useState<StaffLicense[]>([]);
 	const [total, setTotal] = useState(0);
 	const [isLoadingData, setIsLoadingData] = useState(true);
+	const [loadFailed, setLoadFailed] = useState(false);
 	const [search, setSearch] = useState('');
-	const [debouncedSearch, setDebouncedSearch] = useState('');
 	const [departmentId, setDepartmentId] = useState('');
 	const [hasLicense, setHasLicense] = useState('');
 	const [mentorEligible, setMentorEligible] = useState('');
@@ -28,7 +30,7 @@ export function useStaffLicenses() {
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 	const [refreshKey, setRefreshKey] = useState(0);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 
 	const refreshData = useCallback(() => setRefreshKey((k) => k + 1), []);
 	useRealtimeUpdate('staff_license', refreshData);
@@ -38,10 +40,8 @@ export function useStaffLicenses() {
 			.catch(() => {});
 	}, []);
 
-	useEffect(() => {
-		const t = setTimeout(() => setDebouncedSearch(search), 300);
-		return () => clearTimeout(t);
-	}, [search]);
+	// Gõ xong 300ms mới gọi API
+	const debouncedSearch = useDebouncedValue(search);
 
 	useEffect(() => {
 		const controller = new AbortController();
@@ -58,11 +58,15 @@ export function useStaffLicenses() {
 				});
 				if (controller.signal.aborted) return;
 				setItems(res.data);
+				setLoadFailed(false);
 				clearErrorToast(LOAD_ERROR);
 				setTotal(res.pagination.total);
 				if (page > Math.max(1, Math.ceil(res.pagination.total / pageSize))) setPage(1);
 			} catch {
-				if (!controller.signal.aborted) showToast('error', LOAD_ERROR);
+				if (!controller.signal.aborted) {
+					setLoadFailed(true);
+					showToast('error', LOAD_ERROR);
+				}
 			} finally {
 				if (!controller.signal.aborted) setIsLoadingData(false);
 			}
@@ -79,21 +83,14 @@ export function useStaffLicenses() {
 		};
 
 	const save = useCallback(
-		async (form: StaffLicenseFormData, editing: StaffLicense | null) => {
-			setLoading(true);
-			try {
+		async (form: StaffLicenseFormData, editing: StaffLicense | null) =>
+			(await run(async () => {
 				const saved = editing ? await updateStaffLicense(editing.id, form) : await createStaffLicense(form);
 				showToast('success', `Đã lưu CCHN của "${saved.user_full_name}"`);
 				refreshData();
 				return true;
-			} catch (err) {
-				showToast('error', err instanceof Error ? err.message : 'Lưu thất bại');
-				return false;
-			} finally {
-				setLoading(false);
-			}
-		},
-		[refreshData],
+			}, 'Lưu thất bại')) ?? false,
+		[run, refreshData],
 	);
 
 	const remove = useCallback(
@@ -109,6 +106,7 @@ export function useStaffLicenses() {
 		items,
 		total,
 		isLoadingData,
+		loadFailed,
 		loading,
 		search,
 		departmentId,

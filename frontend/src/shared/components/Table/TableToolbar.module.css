@@ -146,15 +146,23 @@
 @media (max-width: 640px) {
 	/* Nhân đôi class: thắng bề rộng cố định 32/40px của .actionBtn (kể cả luật
 	   pointer: coarse trong Table.module.css, nạp sau file này). */
+	/* Nhãn dài (vd "Hủy duyệt (đăng ký nhưng không đi học)") xuống dòng trong nút thay vì
+	   đẩy cả hàng nút rộng hơn thẻ — hàng căn phải nên phần thừa sẽ thò ra mép trái. */
 	.action.action {
 		flex: 1 1 auto;
 		width: auto;
-		padding: 0 var(--space-3);
+		min-width: 0;
+		max-width: 100%;
+		height: auto;
+		min-height: 40px;
+		padding: 6px var(--space-3);
 	}
 	/* Hàng nút cuối thẻ: giãn đều hết bề ngang, hết chỗ thì xuống dòng */
 	.actions {
 		flex: 1 1 100%;
 		flex-wrap: wrap;
+		min-width: 0;
+		max-width: 100%;
 	}
 	.actionLabel {
 		position: static;
@@ -162,6 +170,8 @@
 		height: auto;
 		overflow: visible;
 		clip-path: none;
+		white-space: normal;
+		text-align: center;
 		font-size: var(--font-size-xs);
 		font-weight: var(--font-weight-medium);
 		color: var(--color-gray-700);

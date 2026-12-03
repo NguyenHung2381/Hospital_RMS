@@ -100,19 +100,23 @@ export async function readJson(res: Response): Promise<any> {
 /**
  * Lỗi API kèm `errors` của server (vd lỗi theo từng ô: { SMTP_PORT: "Lớn nhất là 65535" }).
  * Nơi không cần thì vẫn dùng như Error thường.
+ * `status`: mã HTTP — phân biệt "không tồn tại / không có quyền" (404 / 403) với lỗi tạm thời.
  */
 export class ApiError extends Error {
 	errors?: unknown;
-	constructor(message: string, errors?: unknown) {
+	status?: number;
+	constructor(message: string, errors?: unknown, status?: number) {
 		super(message);
 		this.name = 'ApiError';
 		if (errors != null) this.errors = errors;
+		if (status != null) this.status = status;
 	}
 }
 
 /** Dựng ApiError từ body lỗi `{ message, errors }` của backend. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const apiErrorFrom = (json: any) => new ApiError(json?.message ?? 'Có lỗi xảy ra, vui lòng thử lại', json?.errors);
+export const apiErrorFrom = (json: any, status?: number) =>
+	new ApiError(json?.message ?? 'Có lỗi xảy ra, vui lòng thử lại', json?.errors, status);
 
 /** Thông điệp an toàn để hiển thị cho người dùng từ một lỗi bất kỳ. */
 export function userMessage(err: unknown, fallback = 'Có lỗi xảy ra, vui lòng thử lại'): string {

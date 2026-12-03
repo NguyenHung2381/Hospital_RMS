@@ -15,7 +15,7 @@ import {
 import { Badge, Drawer, DrawerFields, DrawerSection } from '@/shared/components';
 import { CustomFieldsView, hasCustomValues, type FormConfig } from '@/shared/formConfig';
 import { cx } from '@/shared/utils/cx';
-import { formatDateTimeVN } from '@/shared/utils/formatDate';
+import { formatDateTimeVN, formatStamp } from '@/shared/utils/formatDate';
 import { genderLabel } from '@/shared/utils/gender';
 import sem from '../../pages/Seminar.module.css';
 import {
@@ -259,14 +259,14 @@ export function ParticipantDrawer({
 												</span>
 											),
 										],
-										['Bắt đầu làm', r.test_started_at ? formatDateTimeVN(r.test_started_at) : null],
-										['Nộp bài lúc', formatDateTimeVN(r.test_submitted_at)],
+										['Bắt đầu làm', r.test_started_at ? formatStamp(r.test_started_at) : null],
+										['Nộp bài lúc', formatStamp(r.test_submitted_at)],
 									]}
 								/>
 							) : (
 								<span className={sem.muted}>
 									{r?.test_started_at
-										? `Đang làm — bắt đầu ${formatDateTimeVN(r.test_started_at)}`
+										? `Đang làm — bắt đầu ${formatStamp(r.test_started_at)}`
 										: 'Chưa làm bài'}
 								</span>
 							)}

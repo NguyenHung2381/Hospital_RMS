@@ -34,6 +34,10 @@
 	flex-direction: column;
 	gap: var(--space-4);
 }
+/* Khung hướng dẫn: body đã có gap */
+.flush {
+	margin-bottom: 0;
+}
 
 .notice {
 	display: flex;

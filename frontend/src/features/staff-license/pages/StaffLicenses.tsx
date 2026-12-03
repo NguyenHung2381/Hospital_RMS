@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import { PlusSvg, UploadSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
-import { Badge, Can, ConfirmDeleteModal, Pagination, SearchableSelect, TableEmpty } from '@/shared/components';
+import { Badge, Can, ConfirmDeleteModal, Pagination, SearchableSelect, TableEmpty, TableError } from '@/shared/components';
 import { SkeletonTable } from '@/shared/components/Loading';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { RowActions, SearchInput } from '@/shared/components/Table/TableToolbar';
@@ -36,6 +36,8 @@ export default function StaffLicenses() {
 	const [editing, setEditing] = useState<StaffLicense | null | undefined>(undefined);
 	const [deleting, setDeleting] = useState<StaffLicense | null>(null);
 	const [showImport, setShowImport] = useState(false);
+
+	const hasFilter = !!(d.search || d.departmentId || d.hasLicense || d.mentorEligible);
 
 	const headerActions = (
 		<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -89,7 +91,7 @@ export default function StaffLicenses() {
 						<span className={styles.tableTitle}>Danh sách người hành nghề</span>
 						<span className={styles.tableCount}>{d.total} hồ sơ</span>
 					</div>
-					<div className={styles.tableControls}>
+					<div className={`${styles.tableControls} ${styles.controls}`}>
 						<SearchInput value={d.search} onChange={d.setSearch} placeholder='Tìm theo tên, MNV, số CCHN, phạm vi...' />
 						<div className={styles.deptFilter}>
 							<SearchableSelect
@@ -107,19 +109,20 @@ export default function StaffLicenses() {
 							value={d.hasLicense}
 							onChange={(e) => d.setHasLicense(e.target.value)}
 						>
-							<option value=''>Mọi tình trạng CCHN</option>
-							<option value='1'>Đã có số CCHN</option>
-							<option value='0'>Chưa có số CCHN</option>
+							{/* Cùng mẫu "Nhãn: giá trị" và độ dài gần nhau với ô NHD ⇒ 2 ô lọc cân nhau */}
+							<option value=''>Số CCHN: tất cả</option>
+							<option value='1'>Số CCHN: đã ghi nhận</option>
+							<option value='0'>Số CCHN: chưa ghi nhận</option>
 						</select>
 						<select
 							className={styles.filterSelect}
-							aria-label='Lọc theo danh sách người hướng dẫn thực hành'
+							aria-label='Lọc theo danh sách người hướng dẫn thực hành đủ điều kiện'
 							value={d.mentorEligible}
 							onChange={(e) => d.setMentorEligible(e.target.value)}
 						>
-							<option value=''>Người hướng dẫn: tất cả</option>
-							<option value='1'>Trong danh sách NHD đủ điều kiện</option>
-							<option value='0'>Không trong danh sách NHD</option>
+							<option value=''>NHD: tất cả</option>
+							<option value='1'>NHD: đủ điều kiện</option>
+							<option value='0'>NHD: ngoài danh sách</option>
 						</select>
 					</div>
 				</div>
@@ -139,11 +142,17 @@ export default function StaffLicenses() {
 						<tbody>
 							{d.isLoadingData ? (
 								<SkeletonTable rows={d.pageSize} cols={6} />
+							) : d.loadFailed && d.items.length === 0 ? (
+								<TableError
+									colSpan={6}
+									desc='Không tải được danh sách hồ sơ CCHN.'
+									onRetry={d.refreshData}
+								/>
 							) : d.total === 0 ? (
 								<TableEmpty
 									colSpan={6}
-									title='Không tìm thấy hồ sơ CCHN'
-									desc='Thử thay đổi từ khóa hoặc bộ lọc'
+									title={hasFilter ? 'Không tìm thấy hồ sơ CCHN' : 'Chưa có hồ sơ CCHN nào'}
+									desc={hasFilter ? 'Thử thay đổi từ khóa hoặc bộ lọc' : 'Thêm hồ sơ hoặc cập nhật hàng loạt từ Excel.'}
 								/>
 							) : (
 								d.items.map((l, i) => (
@@ -172,16 +181,31 @@ export default function StaffLicenses() {
 													<div className={`${tbl.cellSub} ${styles.nowrap}`}>Cấp ngày {formatDateOr(l.issued_date)}</div>
 												</>
 											) : (
-												<span className={tbl.cellSub}>Chưa có</span>
+												// Chỉ biết hồ sơ chưa có số để hiện — không có nghĩa nhân sự chưa được cấp CCHN
+												<span
+													className={tbl.cellSub}
+													title='Hồ sơ chưa nhập số CCHN — cần đối chiếu với giấy phép thực tế'
+												>
+													Chưa ghi nhận số
+												</span>
 											)}
 										</td>
 										<td className={`${styles.td} ${styles.scopeCell}`}>
-											<div>{l.practice_scope ?? '—'}</div>
-											{l.adjusted_scope && (
-												<div className={tbl.cellSub}>
-													Điều chỉnh: {l.adjusted_scope}
-													{l.scope_adjusted_date ? ` (${formatDateOr(l.scope_adjusted_date)})` : ''}
-												</div>
+											{l.adjusted_scope ? (
+												// Có điều chỉnh: phạm vi sau điều chỉnh là phạm vi hiện hành ⇒ hiện trước, phạm vi gốc xuống dòng phụ
+												<>
+													<div className={styles.scopeLabel}>
+														{l.scope_adjusted_date
+															? `Hiện hành · điều chỉnh ngày ${formatDateOr(l.scope_adjusted_date)}`
+															: 'Hiện hành · đã điều chỉnh'}
+													</div>
+													<div>{l.adjusted_scope}</div>
+													<div className={`${tbl.cellSub} ${styles.scopeOriginal}`}>
+														Phạm vi ban đầu: {l.practice_scope ?? '—'}
+													</div>
+												</>
+											) : (
+												<div>{l.practice_scope ?? '—'}</div>
 											)}
 										</td>
 										<td className={styles.td}>

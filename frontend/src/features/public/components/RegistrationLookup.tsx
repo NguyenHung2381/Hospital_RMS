@@ -15,10 +15,11 @@ import {
 import { REGISTRATION_FILE_EXTENSIONS } from '../utils/registrationFiles';
 import { ApplicationActions } from './ApplicationActions';
 import { RegistrationAmend } from './RegistrationAmend';
-import { FileSlot } from './courseRegister/FileSlot';
+import { CheckedFileSlot } from './courseRegister/CheckedFileSlot';
 import styles from '../pages/PublicPortal.module.css';
 import s from '../pages/CourseRegisterPublic.module.css';
 import r from './RegistrationLookup.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const REVIEW_LABEL = { pending: 'Chờ duyệt', approved: 'Đã duyệt' } as const;
 
@@ -60,7 +61,7 @@ function fileStatus(item: RegistrationFileItem): ReactNode {
 export function RegistrationLookup({ initialCode = '' }: { initialCode?: string }) {
 	const [code, setCode] = useState(initialCode);
 	const [nationalId, setNationalId] = useState('');
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [status, setStatus] = useState<RegistrationStatus | null>(null);
 	// Yếu tố đã dùng tra cứu thành công — dùng lại để tải đơn / nộp hồ sơ, chỉ nằm trong bộ nhớ
@@ -88,7 +89,6 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 		if (!id) return setError('Vui lòng nhập số CCCD đã khai khi đăng ký');
 		lookupSeq.current++;
 		setUploading(null);
-		setLoading(true);
 		setError('');
 		setStatus(null);
 		setProof(null);
@@ -97,15 +97,11 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 		setPicked({});
 		setEditingSeq(null);
 		setAmended(null);
-		try {
+		await run(async () => {
 			const p = { national_id: id };
 			setStatus(await getRegistrationStatus(c, p));
 			setProof(p);
-		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Tra cứu thất bại, vui lòng thử lại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Tra cứu thất bại, vui lòng thử lại', setError);
 	};
 
 	const upload = async (item: RegistrationFileItem) => {
@@ -306,9 +302,10 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 								);
 							const file = picked[kind] ?? null;
 							return (
-								<FileSlot
+								<CheckedFileSlot
 									key={item.kind}
 									kind={kind}
+									nationalId={proof && 'national_id' in proof ? proof.national_id : undefined}
 									label={item.label}
 									required={item.required}
 									later={item.later}

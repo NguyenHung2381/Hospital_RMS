@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { FileTextSvg, TrashSvg } from '@/assets/icons';
-import { Badge, Button, Card, FileDropzone } from '@/shared/components';
+import { Badge, Button, Card, confirmDialog, ErrorState, FileDropzone, InlineLoading } from '@/shared/components';
+import { ApiError } from '@/shared/api/http';
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
 import { notify } from '@/shared/utils/feedback';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
@@ -22,17 +23,35 @@ export function MyTraineeDocumentsCard({ empty = null }: { empty?: ReactNode } =
 	const [data, setData] = useState<DocumentChecklist | null | undefined>(undefined);
 	const [file, setFile] = useState<File | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [loadError, setLoadError] = useState('');
 
 	const load = useCallback(() => {
 		myTraineeDocumentsApi
 			.get()
-			.then(setData)
-			.catch(() => setData(null));
+			.then((d) => {
+				setData(d);
+				setLoadError('');
+			})
+			.catch((e) => {
+				// 404 = tài khoản không gắn hồ sơ học viên → ẩn thẻ; lỗi khác phải báo, không giả làm "không có"
+				if (e instanceof ApiError && e.status === 404) setData(null);
+				else setLoadError(e instanceof Error ? e.message : 'Không tải được hồ sơ học viên');
+			});
 	}, []);
 	useEffect(load, [load]);
 	useRealtimeUpdate('trainee_document', load);
 
-	if (data === undefined) return null;
+	if (loadError && data === undefined)
+		return (
+			<ErrorState
+				desc={loadError}
+				onRetry={() => {
+					setLoadError('');
+					load();
+				}}
+			/>
+		);
+	if (data === undefined) return <InlineLoading label='Đang tải hồ sơ học viên…' />;
 	if (!data) return <>{empty}</>;
 	const state = STATE[data.state];
 
@@ -50,10 +69,18 @@ export function MyTraineeDocumentsCard({ empty = null }: { empty?: ReactNode } =
 		}
 	};
 
-	const withdraw = async (docId: string) => {
+	const withdraw = async (docId: string, fileName: string) => {
+		const ok = await confirmDialog({
+			title: 'Rút lại hồ sơ đã nộp?',
+			message: `File "${fileName}" sẽ bị xóa khỏi hồ sơ; muốn nộp lại phải tải file lên từ đầu.`,
+			confirmLabel: 'Rút lại',
+			tone: 'danger',
+		});
+		if (!ok) return;
 		setBusy(true);
 		try {
 			setData(await myTraineeDocumentsApi.remove(docId));
+			notify.success('Đã rút lại file');
 		} catch (err) {
 			notify.error(err instanceof Error ? err.message : 'Rút lại thất bại');
 		} finally {
@@ -123,7 +150,7 @@ export function MyTraineeDocumentsCard({ empty = null }: { empty?: ReactNode } =
 										variant='secondary'
 										icon={<TrashSvg />}
 										disabled={busy}
-										onClick={() => void withdraw(d.id)}
+										onClick={() => void withdraw(d.id, d.file_name)}
 									>
 										Rút lại
 									</Button>

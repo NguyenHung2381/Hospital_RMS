@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarSvg, ClockSvg, FileTextSvg, PlusSvg } from '@/assets/icons';
-import { Badge, Button, Card, EmptyState, InlineLoading, confirmDialog, type BadgeTone } from '@/shared/components';
+import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading, confirmDialog, type BadgeTone } from '@/shared/components';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
@@ -88,7 +88,7 @@ function LeaveList({ leaves, onCancel, cancelling }: { leaves: LeaveRequest[]; o
 				{pg.paged.map((l) => (
 					<div key={l.id} className={own.leaveItem}>
 						<div className={own.leaveHead}>
-							<Badge tone={l.type === 'absent' ? 'blue' : 'purple'}>{LEAVE_TYPE_TEXT[l.type]}</Badge>
+							<Badge tone={l.type === 'absent' ? 'blue' : 'teal'}>{LEAVE_TYPE_TEXT[l.type]}</Badge>
 							<span className={tbl.cellTitle}>{leavePeriod(l)}</span>
 							<Badge tone={LEAVE_STATUS[l.status].tone} dot>
 								{LEAVE_STATUS[l.status].label}
@@ -129,6 +129,7 @@ export default function MyAttendance() {
 	const pg = useClientPaging(data?.history ?? []);
 	const enabled = useModules().attendance;
 	const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
+	const [leavesError, setLeavesError] = useState('');
 	const [leaveOpen, setLeaveOpen] = useState(false);
 	const [cancelling, setCancelling] = useState<number | null>(null);
 
@@ -146,8 +147,11 @@ export default function MyAttendance() {
 
 	const loadLeaves = useCallback(() => {
 		getMyLeaveRequests()
-			.then(setLeaves)
-			.catch(() => setLeaves([]));
+			.then((l) => {
+				setLeaves(l);
+				setLeavesError('');
+			})
+			.catch((e) => setLeavesError(e instanceof Error ? e.message : 'Không tải được đơn xin phép'));
 	}, []);
 	useEffect(loadLeaves, [loadLeaves]);
 	useRealtimeUpdate(['attendance_leave'], loadLeaves);
@@ -214,7 +218,15 @@ export default function MyAttendance() {
 
 	return (
 		<UserLayout pageTitle='Điểm danh ca & xin phép' pageSubtitle='Điểm danh theo ca trong thời gian khóa học (cần mạng bệnh viện và ở trong khuôn viên); có việc đột xuất thì gửi đơn xin nghỉ / đi muộn'>
-			{loadError && <EmptyState title='Không thể tải dữ liệu' desc={loadError} />}
+			{loadError && !data && (
+				<ErrorState
+					desc={loadError}
+					onRetry={() => {
+						setLoadError('');
+						load();
+					}}
+				/>
+			)}
 			{!data && !loadError && <InlineLoading />}
 
 			{data && (
@@ -325,7 +337,14 @@ export default function MyAttendance() {
 							{data.is_trainee && enabled && data.leave?.enabled !== false && !hasLeaveCourse && (
 								<p className={own.note}>Chỉ gửi được đơn xin phép trong thời gian khóa học — hiện bạn không có khóa học nào trong khoảng được gửi đơn.</p>
 							)}
-							<LeaveList leaves={leaves} onCancel={cancelLeave} cancelling={cancelling} />
+							{leavesError && !leaves.length ? (
+								<ErrorState
+									desc={leavesError}
+									onRetry={loadLeaves}
+								/>
+							) : (
+								<LeaveList leaves={leaves} onCancel={cancelLeave} cancelling={cancelling} />
+							)}
 						</Card.Body>
 					</Card>
 

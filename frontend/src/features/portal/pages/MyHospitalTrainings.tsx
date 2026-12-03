@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BadgeSvg, BuildingSvg, CalendarSvg, CheckSvg, ClockSvg, TagSvg, XSvg } from '@/assets/icons';
-import { Badge, Button, Card, EmptyState, InlineLoading, confirmDialog } from '@/shared/components';
+import { Badge, Button, Card, confirmDialog, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { showToast } from '@/shared/utils/feedback';
 import UserLayout from '../../../layouts/UserLayout';
@@ -48,7 +48,12 @@ export default function MyHospitalTrainings() {
 
 	return (
 		<UserLayout pageTitle='Tập huấn bệnh viện' pageSubtitle='Buổi tập huấn do bệnh viện tổ chức — đăng ký tham dự'>
-			{error && <EmptyState title='Không tải được dữ liệu' desc={error} />}
+			{error && (
+				<ErrorState
+					desc={error}
+					onRetry={() => void load()}
+				/>
+			)}
 			{!rows && !error && <InlineLoading />}
 			{rows && rows.length === 0 && (
 				<EmptyState title='Chưa có buổi tập huấn' desc='Hiện chưa có buổi tập huấn bệnh viện nào sắp diễn ra.' />

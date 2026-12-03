@@ -118,7 +118,7 @@ export const DISPLAY_STATUS_CFG: Record<
 > = {
 	upcoming: { label: 'Sắp khai giảng', color: 'var(--tone-amber-fg)', bg: 'var(--tone-amber-bg)', tone: 'amber' },
 	enrolling: { label: 'Đang mở đăng ký', color: 'var(--tone-green-fg)', bg: 'var(--tone-green-bg)', tone: 'green' },
-	in_progress: { label: 'Đang trong quá trình học', color: 'var(--tone-blue-fg)', bg: 'var(--tone-blue-bg)', tone: 'purple' },
+	in_progress: { label: 'Đang trong quá trình học', color: 'var(--tone-teal-fg)', bg: 'var(--tone-teal-bg)', tone: 'teal' },
 	completed: { label: 'Hoàn thành', color: 'var(--tone-blue-fg)', bg: 'var(--tone-blue-bg)', tone: 'blue' },
 	cancelled: { label: 'Đã hủy', color: 'var(--tone-red-fg)', bg: 'var(--tone-red-bg)', tone: 'red' },
 };
@@ -127,7 +127,7 @@ export const ENROLLMENT_STATUS_CFG: Record<EnrollmentStatus, { label: string; co
 	pending: { label: 'Chờ duyệt', color: 'var(--tone-amber-fg)', bg: 'var(--tone-amber-bg)' },
 	approved: { label: 'Đã duyệt', color: 'var(--tone-green-fg)', bg: 'var(--tone-green-bg)' },
 	rejected: { label: 'Từ chối', color: 'var(--tone-red-fg)', bg: 'var(--tone-red-bg)' },
-	waitlisted: { label: 'Danh sách chờ', color: 'var(--tone-blue-fg)', bg: 'var(--tone-blue-bg)' },
+	waitlisted: { label: 'Chờ xếp lớp', color: 'var(--tone-blue-fg)', bg: 'var(--tone-blue-bg)' },
 };
 
 export interface Enrollment {

@@ -6,7 +6,7 @@ const { authenticate, authorizePermission } = require('../../middlewares/auth');
 const { validate } = require('../../middlewares/errorHandler');
 const uploadExcel = require('../../middlewares/uploadExcel');
 const staffLicenseImportService = require('./staffLicenseImportService');
-const { success, notFound } = require('../../utils/response');
+const { success, notFound, sendWorkbook } = require('../../utils/response');
 const { asyncHandler } = require('../../utils/asyncHandler');
 const { formFlag } = require('../../utils/formFlag');
 
@@ -40,6 +40,14 @@ router.post(
 	[body('user_id').trim().notEmpty().withMessage('Thiếu user_id')],
 	validate,
 	ctrl.createOne,
+);
+
+router.post(
+	'/import-template',
+	authorizePermission(['staff_licenses', 'update']),
+	asyncHandler(async (req, res) =>
+		sendWorkbook(res, staffLicenseImportService.templateWorkbook(), 'mau-cap-nhat-cchn.xlsx'),
+	),
 );
 
 router.post(

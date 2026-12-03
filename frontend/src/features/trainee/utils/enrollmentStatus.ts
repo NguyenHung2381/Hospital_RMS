@@ -1,6 +1,11 @@
 import type { BadgeTone } from '@/shared/components/Badge/badgeTone';
 import { ENROLLMENT_STATUS_TONE } from '../../course/api/registrationApi';
-import { ENROLLMENT_STATUS_CFG, PROGRESS_LABEL, type ProgressStatus } from '../../course/types/course.type';
+import {
+	ENROLLMENT_STATUS_CFG,
+	PROGRESS_LABEL,
+	type EnrollmentStatus,
+	type ProgressStatus,
+} from '../../course/types/course.type';
 import type { Trainee } from '../types/trainee.type';
 
 const PROGRESS_TONE: Record<ProgressStatus, BadgeTone> = {
@@ -14,10 +19,16 @@ const PROGRESS_TONE: Record<ProgressStatus, BadgeTone> = {
  * (Chờ duyệt / Danh sách chờ), đã duyệt thì hiện tiến độ (Đang học / Đã hoàn thành / Nghỉ học).
  */
 export function enrollmentStatusOf(t: Trainee): { label: string; tone: BadgeTone } | null {
-	const s = t.enrollment_status;
-	if (!s) return null;
+	return t.enrollment_status ? statusOfEnrollment(t.enrollment_status, t.enrollment_progress_status) : null;
+}
+
+/** Như enrollmentStatusOf, cho 1 lượt bất kỳ (danh sách mọi lượt khớp bộ lọc). */
+export function statusOfEnrollment(
+	s: EnrollmentStatus,
+	progress: ProgressStatus | null | undefined,
+): { label: string; tone: BadgeTone } {
 	if (s !== 'approved') return { label: ENROLLMENT_STATUS_CFG[s].label, tone: ENROLLMENT_STATUS_TONE[s] };
-	const p = t.enrollment_progress_status ?? 'in_progress';
+	const p = progress ?? 'in_progress';
 	return { label: PROGRESS_LABEL[p], tone: PROGRESS_TONE[p] };
 }
 

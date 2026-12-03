@@ -10,7 +10,7 @@ import {
 	getMimeExtension,
 } from '../utils/topicHelpers';
 import { formatDateVN } from '../../../shared/utils/formatDate';
-import { DocSvg as IcDoc, DownloadSvg as IcDownload, PlusSvg as IcPlus, TrashSvg as IcTrash, XSvg as IcX } from '@/assets/icons';
+import { DocSvg as IcDoc, DownloadSvg as IcDownload, PlusSvg as IcPlus, TrashSvg as IcTrash, XSvg as IcX, XSvg } from '@/assets/icons';
 
 interface DrawerFilesTabProps {
 	files: TopicFile[];
@@ -127,8 +127,7 @@ export function DrawerFilesTab({
 							onClick={() => setPendingFiles([])}
 							disabled={uploading}
 						>
-							Xóa tất cả
-						</button>
+							<span className='icon-label'><XSvg aria-hidden='true' />Xóa tất cả</span></button>
 					</div>
 
 					<div className={styles.uploadPendingList}>

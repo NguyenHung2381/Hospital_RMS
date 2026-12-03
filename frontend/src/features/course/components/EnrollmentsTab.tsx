@@ -1,22 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, Fragment } from "react";
 import { TraineeDocStateBadge } from "../../trainee/components/TraineeDocState";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  BookOpenSvg,
-  CalendarSvg,
-  CheckSvg,
-  DownloadSvg,
-  EditSvg,
-  FileTextSvg,
-  FingerprintSvg,
-  LayersSvg,
-  LinkSvg,
-  PlusSvg,
-  UploadSvg,
-  TrashSvg,
-  UserCheckSvg,
-  UsersSvg,
-  XSvg,
+	ArrowRSvg,
+	BookOpenSvg,
+	CalendarSvg,
+	CheckSvg,
+	DownloadSvg,
+	EditSvg,
+	FileTextSvg,
+	FingerprintSvg,
+	LayersSvg,
+	LinkSvg,
+	PlusSvg,
+	TrashSvg,
+	UploadSvg,
+	UsersSvg,
+	XSvg,
 } from "@/assets/icons";
 import {
   RowAction,
@@ -76,6 +76,7 @@ import { useClientPaging } from "@/shared/hooks/useClientPaging";
 import { Pagination } from "@/shared/components/Table/Pagination";
 import { attendanceDeviceApi } from "@/features/attendance-device/api/attendanceDeviceApi";
 import { programLabel } from "@/shared/utils/helper";
+import { traineeDetailState } from "../../trainee/utils/detailNav";
 
 /** Bỏ dấu + chữ thường để tìm "nguyen van" khớp "Nguyễn Văn". */
 const normalize = (s: string) =>
@@ -101,7 +102,7 @@ type ListView = EnrollmentStatus | "all";
 const LIST_VIEWS: { key: ListView; label: string; /** Ẩn lựa chọn khi không có ai. */ optional?: boolean }[] = [
   { key: "pending", label: "Đăng ký chờ duyệt" },
   { key: "approved", label: "Đã phê duyệt" },
-  { key: "waitlisted", label: "Danh sách chờ", optional: true },
+  { key: "waitlisted", label: "Chờ xếp lớp (lớp đã đầy)", optional: true },
   { key: "rejected", label: "Từ chối / Hủy duyệt", optional: true },
   { key: "all", label: "Tất cả" },
 ];
@@ -117,12 +118,19 @@ const regMissing = (e: Enrollment): RegState | null => {
   const open = e.status === "pending" || e.status === "waitlisted";
   return r && open && !r.has_dossier ? "dossier" : null;
 };
-/** Chỉ đơn đang chờ duyệt mới đếm / lọc theo "thiếu hồ sơ" (còn nộp bổ sung được). */
-const regState = (e: Enrollment): RegState | null =>
-  e.status === "pending" ? regMissing(e) : null;
 const REG_STATE_TEXT: Record<RegState, string> = {
   dossier: "Thiếu hồ sơ",
 };
+/** Đăng ký chờ duyệt tách theo người phải làm tiếp: cán bộ duyệt, hay học viên còn phải nộp hồ sơ
+ *  (bản khai thiếu hồ sơ bắt buộc). null = không phải đăng ký chờ duyệt. */
+type PendingSplit = "staff" | "trainee";
+const pendingSplitOf = (e: Enrollment): PendingSplit | null =>
+  e.status !== "pending" ? null : regMissing(e) ? "trainee" : "staff";
+const PENDING_SPLITS: { key: PendingSplit | null; label: string }[] = [
+  { key: null, label: "Tất cả chờ duyệt" },
+  { key: "staff", label: "Cần cán bộ duyệt" },
+  { key: "trainee", label: "Chờ học viên nộp hồ sơ" },
+];
 
 /** Lọc nguồn học viên: nội viện (nhân viên bệnh viện) / ngoại viện. */
 type OriginFilter = "internal" | "external";
@@ -268,8 +276,8 @@ export function EnrollmentsTab({
   const [arranging, setArranging] = useState(false);
   const [proposalsOpen, setProposalsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  // Lọc nhanh đăng ký chờ duyệt theo tình trạng hồ sơ (bấm vào ô đếm phía trên bảng)
-  const [regFilter, setRegFilter] = useState<RegState | null>(null);
+  // Nhóm chờ duyệt: lọc theo người phải làm tiếp (cán bộ duyệt / học viên nộp hồ sơ)
+  const [regFilter, setRegFilter] = useState<PendingSplit | null>(null);
   const [adding, setAdding] = useState(enrollments.length === 0);
   const detail = enrollments.find((e) => e.id === detailId) ?? null;
   const [search, setSearch] = useState("");
@@ -366,22 +374,25 @@ export function EnrollmentsTab({
     return enrollments.filter(
       (en) =>
         (view === "all" || en.status === view) &&
-        (!regFilter || regState(en) === regFilter) &&
+        (!regFilter || pendingSplitOf(en) === regFilter) &&
         (!q ||
           normalize(
             `${en.trainee_name} ${en.trainee_id} ${en.practice_code ?? ""} ${en.trainee_phone ?? ""} ${en.trainee_email ?? ""}`,
           ).includes(q)),
     );
   }, [enrollments, search, view, regFilter]);
-  // Đếm đăng ký chờ duyệt theo tình trạng hồ sơ (toàn khóa / chương trình đang làm việc)
-  const regCounts = useMemo(() => {
-    const c: Record<RegState, number> = { dossier: 0 };
-    for (const en of enrollments) {
-      const st = regState(en);
-      if (st) c[st]++;
-    }
-    return c;
-  }, [enrollments]);
+  // Đếm đăng ký chờ duyệt theo người phải làm tiếp — cùng phạm vi chương trình / nguồn với số ở ô chọn nhóm
+  const splitCount = (k: PendingSplit | null) =>
+    k === null
+      ? scopedCount("pending")
+      : enrollments.filter(
+          (e) =>
+            pendingSplitOf(e) === k &&
+            (programFilter === null || programKey(e) === programFilter) &&
+            matchOrigin(e, originFilter),
+        ).length;
+  // Nhắc cạnh tiêu đề (đang xem nhóm khác): ưu tiên số đơn cán bộ phải duyệt
+  const staffPending = enrollments.filter((e) => pendingSplitOf(e) === "staff").length;
   const hasInternalRegistrations = enrollments.some(
     (e) => e.registration?.source === "internal",
   );
@@ -438,12 +449,25 @@ export function EnrollmentsTab({
     regFilter !== null;
   const onlyProgramFilter =
     programFiltered && !search.trim() && originFilter === null;
+  // Chỉ đang chọn 1 nhánh của nhóm chờ duyệt (không tìm / lọc nguồn) ⇒ báo nhánh đó trống
+  const onlySplitFilter = regFilter !== null && !search.trim() && originFilter === null;
   // Nhóm chỉ có 1 trạng thái thì cột Trạng thái thừa — chỉ giữ ở "Danh sách chờ" (vị trí chờ) và "Tất cả".
   const showStatusCol = view === "waitlisted" || view === "all";
   // Đang lọc 1 chương trình (hoặc khóa chỉ 1 chương trình) thì bỏ cột Chương trình — tiến độ dời xuống dưới tên.
   const showProgramCol = chips.length > 1 && programFilter === null;
-  const colCount = 8 + (showProgramCol ? 1 : 0) + (showStatusCol ? 1 : 0);
+  // Chờ duyệt / chờ xếp lớp: cần ngày đăng ký + tình trạng hồ sơ; đã phê duyệt: lớp + thời gian học.
+  const showRegDateCol = view !== "approved";
+  const showDocCol = view === "pending" || view === "waitlisted";
+  const showStudyCol = view === "approved" || view === "all";
+  const colCount =
+    5 +
+    (showProgramCol ? 1 : 0) +
+    (showRegDateCol ? 1 : 0) +
+    (showDocCol ? 1 : 0) +
+    (showStudyCol ? 1 : 0) +
+    (showStatusCol ? 1 : 0);
   const classRule = programLinks.some((l) => l.class_rule);
+  const anyManyClasses = programLinks.some((l) => l.class_rule && classesOf(l).length > 1);
   // Lớp đang xem: đang lọc 1 chương trình, hoặc khóa chỉ có 1 chương trình.
   const focusLink =
     programLinks.length === 1
@@ -512,7 +536,7 @@ export function EnrollmentsTab({
   const resetPage = () => pg.setPage(1);
   const changeView = (v: ListView) => {
     setUrlParam("list", v);
-    if (v !== "pending" && v !== "all") setRegFilter(null);
+    if (v !== "pending") setRegFilter(null);
     rowSel.clearSelection();
     resetPage();
   };
@@ -651,6 +675,28 @@ export function EnrollmentsTab({
       title: "Hủy duyệt học viên?",
       message: `Hủy duyệt ${en.trainee_name}? Học viên chuyển sang nhóm "Từ chối / Hủy duyệt" và nhận email thông báo (nếu có email).`,
       confirmLabel: "Hủy duyệt",
+      tone: "danger",
+    });
+    if (ok) onDecide(en.id, "rejected");
+  };
+
+  /** Xóa một ghi danh — kéo theo điểm danh/điểm của học viên trong khóa, không hoàn tác được. */
+  const confirmRemove = async (en: Enrollment) => {
+    const ok = await confirmDialog({
+      title: "Xóa ghi danh?",
+      message: `Xóa ${en.trainee_name} khỏi khóa học? Điểm danh và dữ liệu học tập của học viên trong khóa này cũng bị xóa, không khôi phục được.`,
+      confirmLabel: "Xóa ghi danh",
+      tone: "danger",
+    });
+    if (ok) onRemove(en.id);
+  };
+
+  /** Từ chối một đăng ký — học viên nhận email thông báo nên hỏi lại trước. */
+  const confirmReject = async (en: Enrollment) => {
+    const ok = await confirmDialog({
+      title: "Từ chối đăng ký?",
+      message: `Từ chối ${en.trainee_name}? Học viên nhận email thông báo (nếu có email).`,
+      confirmLabel: "Từ chối",
       tone: "danger",
     });
     if (ok) onDecide(en.id, "rejected");
@@ -953,6 +999,45 @@ export function EnrollmentsTab({
 
   // Trường tùy chỉnh của hồ sơ ghi danh (Cấu hình form 'enrollment')
   const customCfg = useFormConfig("enrollment", course?.is_rolling ? "practice" : "course");
+  /** Nhãn "Đã sửa n lần" của bản khai — bấm mở lịch sử sửa. */
+  const amendTag = (en: Enrollment) =>
+    en.registration?.amendments ? (
+      <button
+        type="button"
+        className={styles.regTagBtn}
+        title="Người đăng ký đã tự sửa bản khai — bấm để xem lịch sử sửa"
+        onClick={() => openDetail(en.id, "registration")}
+      >
+        <Badge tone="blue">Đã sửa {en.registration.amendments} lần</Badge>
+      </button>
+    ) : null;
+  /** Ô "Tình trạng hồ sơ" (nhóm chờ duyệt / chờ xếp lớp): bản khai còn thiếu gì + hồ sơ PDF của học viên. */
+  const dossierCell = (en: Enrollment) => {
+    const missing = regMissing(en) && en.registration
+      ? en.registration.files_missing.map((k) => REGISTRATION_FILE_LABELS[k] ?? k).join(", ")
+      : null;
+    return (
+      <div className={styles.dossierCell}>
+        {missing !== null ? (
+          <button
+            type="button"
+            className={styles.dossierBtn}
+            title="Bấm để mở đơn đăng ký"
+            onClick={() => openDetail(en.id, "registration")}
+          >
+            <Badge tone="amber">Chờ học viên nộp hồ sơ</Badge>
+            {missing && <span className={tbl.cellSub}>Còn thiếu: {missing}</span>}
+          </button>
+        ) : en.registration ? (
+          <span className={tbl.cellSub}>Đơn đã đủ hồ sơ</span>
+        ) : null}
+        <span className={styles.dossierTags}>
+          <TraineeDocStateBadge state={en.trainee_doc_state} withSubject />
+          {amendTag(en)}
+        </span>
+      </div>
+    );
+  };
   const renderRow = (en: Enrollment, stt: number, showProgram: boolean) => {
     const cfg = ENROLLMENT_STATUS_CFG[en.status];
     const decidedLabel =
@@ -990,14 +1075,24 @@ export function EnrollmentsTab({
           <button
             type="button"
             className={styles.nameBtn}
-            title="Mở hồ sơ ghi danh"
-            onClick={() => openDetail(en.id)}
+            title={
+              canViewTrainee
+                ? "Mở hồ sơ học viên (giấy tờ, điểm danh, kết quả các khóa)"
+                : "Mở hồ sơ ghi danh"
+            }
+            onClick={() =>
+              canViewTrainee
+                ? navigate(`/admin/trainees/${en.trainee_id}`, {
+                    state: traineeDetailState("Về danh sách học viên của khóa"),
+                  })
+                : openDetail(en.id)
+            }
           >
             {en.trainee_name}
           </button>
           {(() => {
-            // Đang xem 1 tab lớp thì nhãn lớp từng dòng là thừa
-            const k = classFilter === null ? classTagOf(en) : null;
+            // Đang xem 1 tab lớp (hoặc có cột Lớp · Thời gian học) thì nhãn lớp từng dòng là thừa
+            const k = classFilter === null && !showStudyCol ? classTagOf(en) : null;
             return k ? (
               <span className={styles.originTag} title="Lớp của học viên trong chương trình">
                 Lớp {k.class_no}
@@ -1014,7 +1109,7 @@ export function EnrollmentsTab({
           >
             {en.is_internal ? "Nội viện" : "Ngoại viện"}
           </span>
-          {(() => {
+          {!showDocCol && (() => {
             const st = regMissing(en);
             if (!st || !en.registration) return null;
             const missing = en.registration.files_missing
@@ -1033,25 +1128,30 @@ export function EnrollmentsTab({
               </button>
             );
           })()}
-          {!!en.registration?.amendments && (
-            <button
-              type="button"
-              className={styles.regTagBtn}
-              title="Người đăng ký đã tự sửa bản khai — bấm để xem lịch sử sửa"
-              onClick={() => openDetail(en.id, "registration")}
-            >
-              <Badge tone="blue">Đã sửa {en.registration.amendments} lần</Badge>
-            </button>
+          {!showDocCol && amendTag(en)}
+          {!showDocCol && (
+            <span className={styles.docStateTag}>
+              <TraineeDocStateBadge state={en.trainee_doc_state} withSubject />
+            </span>
           )}
-          <span className={styles.docStateTag}>
-            <TraineeDocStateBadge state={en.trainee_doc_state} withSubject />
-          </span>
           {en.practice_code && (
             <div className={tbl.cellSub}>Mã thực hành {en.practice_code}</div>
           )}
-          {en.registration && (
-            <div className={tbl.cellSub}>Mã đăng ký {en.registration.code}</div>
-          )}
+          <div className={tbl.cellSub}>
+            {en.registration && `Mã đăng ký ${en.registration.code} · `}
+            {/* Bản khai / hồ sơ của riêng khóa này — khác hồ sơ cá nhân (bấm tên) */}
+            <button
+              type="button"
+              className={styles.viewFormBtn}
+              onClick={() => openDetail(en.id, en.registration ? "registration" : undefined)}
+            >
+              {en.registration
+                ? "Xem đơn"
+                : course?.is_rolling
+                  ? "Xem hồ sơ thực hành"
+                  : "Xem hồ sơ ghi danh"}
+            </button>
+          </div>
           <CustomValuesInline
             cfg={customCfg}
             data={en.custom}
@@ -1080,6 +1180,7 @@ export function EnrollmentsTab({
             <div className={tbl.cellSub}>{en.trainee_email}</div>
           )}
         </td>
+        {showRegDateCol && (
         <td className={tbl.td}>
           {formatDateOr(en.registered_at)}
           {decidedLabel && en.decided_at && (
@@ -1099,20 +1200,34 @@ export function EnrollmentsTab({
             </div>
           )}
         </td>
-        {(() => {
-          const p = studyPeriodOf(en);
-          const title = p.source ?? (course?.is_rolling ? "Chưa xếp lịch" : "Lớp chưa đặt ngày học");
-          return (
-            <>
-              <td className={tbl.td} style={{ whiteSpace: "nowrap" }} title={title}>
-                {formatDateOr(p.start)}
+        )}
+        {showDocCol && <td className={tbl.td}>{dossierCell(en)}</td>}
+        {showStudyCol &&
+          (() => {
+            const p = studyPeriodOf(en);
+            const none = course?.is_rolling ? "Chưa xếp lịch" : "Lớp chưa đặt ngày học";
+            const range = formatDateRange(p.start, p.end);
+            const k = classFilter === null ? classTagOf(en) : null;
+            return (
+              <td className={tbl.td} title={p.source ?? none}>
+                {k && <div className={styles.studyClass}>Lớp {k.class_no}</div>}
+                {/* Xuống dòng (nếu chật, vd thẻ điện thoại) chỉ ở mũi tên — mỗi ngày giữ liền */}
+                <div>
+                  {range
+                    ? range.split(" → ").map((part, i, all) => (
+                        <Fragment key={i}>
+                          <span style={{ whiteSpace: "nowrap" }}>
+                            {part}
+                            {i < all.length - 1 ? " →" : ""}
+                          </span>
+                          {i < all.length - 1 ? " " : ""}
+                        </Fragment>
+                      ))
+                    : <span className={styles.studyNone}>{none}</span>}
+                </div>
               </td>
-              <td className={tbl.td} style={{ whiteSpace: "nowrap" }} title={title}>
-                {formatDateOr(p.end)}
-              </td>
-            </>
-          );
-        })()}
+            );
+          })()}
         {showStatusCol && (
           <td className={tbl.td}>
             <span
@@ -1137,7 +1252,7 @@ export function EnrollmentsTab({
         <td className={`${tbl.td} ${tbl.tdActions}`}>
           <RowActions
             onEdit={() => openDetail(en.id)}
-            onDelete={() => onRemove(en.id)}
+            onDelete={() => void confirmRemove(en)}
           >
             {needsSchedule(en) && (
               <RowAction
@@ -1145,14 +1260,6 @@ export function EnrollmentsTab({
                 onClick={() => openDetail(en.id, "rotations")}
               >
                 <CalendarSvg />
-              </RowAction>
-            )}
-            {canViewTrainee && (
-              <RowAction
-                title="Hồ sơ học viên (giấy tờ, điểm danh, kết quả các khóa)"
-                onClick={() => navigate(`/admin/trainees/${en.trainee_id}`)}
-              >
-                <UserCheckSvg />
               </RowAction>
             )}
             {(() => {
@@ -1182,7 +1289,7 @@ export function EnrollmentsTab({
                 title="Từ chối"
                 danger
                 disabled={busy}
-                onClick={() => onDecide(en.id, "rejected")}
+                onClick={() => void confirmReject(en)}
               >
                 <XSvg />
               </RowAction>
@@ -1248,7 +1355,12 @@ export function EnrollmentsTab({
                 className={styles.pendingAlert}
                 onClick={() => changeView("pending")}
               >
-                {counts.pending} đăng ký chờ duyệt →
+                <span className="icon-label">
+                  {staffPending
+                    ? `${staffPending} đăng ký cần cán bộ duyệt`
+                    : `${counts.pending} đăng ký chờ học viên nộp hồ sơ`}
+                  <ArrowRSvg aria-hidden="true" />
+                </span>
               </button>
             )}
             <SelectionCount
@@ -1481,26 +1593,32 @@ export function EnrollmentsTab({
                   resetPage();
                 }}
               >
-                Xóa lọc
-              </button>
+                <span className='icon-label'><XSvg aria-hidden='true' />Xóa lọc</span></button>
             )}
           </div>
-          {(view === "pending" || view === "all") &&
-            regCounts.dossier > 0 && (
-              <div className={styles.regSummary} aria-label="Tình trạng đơn đăng ký chờ duyệt">
+          {view === "pending" && !!counts.pending && (
+            <div
+              className={styles.regSummary}
+              role="group"
+              aria-label="Lọc đăng ký chờ duyệt theo việc cần làm tiếp"
+            >
+              {PENDING_SPLITS.map((o) => (
                 <button
+                  key={o.key ?? "all"}
                   type="button"
-                  aria-pressed={regFilter === "dossier"}
-                  className={`${styles.regPill} ${regFilter === "dossier" ? styles.regPillActive : ""}`}
+                  aria-pressed={regFilter === o.key}
+                  className={`${styles.regPill} ${regFilter === o.key ? styles.regPillActive : ""}`}
                   onClick={() => {
-                    setRegFilter((f) => (f === "dossier" ? null : "dossier"));
+                    setRegFilter(o.key);
+                    rowSel.clearSelection();
                     resetPage();
                   }}
                 >
-                  {regCounts.dossier} đơn chờ người đăng ký nộp hồ sơ
+                  {o.label} ({splitCount(o.key)})
                 </button>
-              </div>
-            )}
+              ))}
+            </div>
+          )}
           {/* Chương trình 1 lớp: dòng trạng thái lớp ngay dưới bộ lọc (như trước) */}
           {focusLink && !manyClasses && focusClasses.map((k) => renderClassNote(focusLink, k))}
           {focusLink && !manyClasses && focusClasses.length > 0 && (allFull || focusLink.class_course_waiting > 0) &&
@@ -1588,9 +1706,13 @@ export function EnrollmentsTab({
                 <th className={tbl.th}>Học viên</th>
                 {showProgramCol && <th className={tbl.th}>Chương trình</th>}
                 <th className={tbl.th}>Liên hệ</th>
-                <th className={tbl.th}>Ngày đăng ký</th>
-                <th className={tbl.th}>Bắt đầu học</th>
-                <th className={tbl.th}>Kết thúc học</th>
+                {showRegDateCol && <th className={tbl.th}>Ngày đăng ký</th>}
+                {showDocCol && <th className={tbl.th}>Tình trạng hồ sơ</th>}
+                {showStudyCol && (
+                  <th className={tbl.th}>
+                    {anyManyClasses && classFilter === null ? "Lớp · Thời gian học" : "Thời gian học"}
+                  </th>
+                )}
                 {showStatusCol && <th className={tbl.th}>Trạng thái</th>}
                 <th className={`${tbl.th} ${tbl.thRight}`}>Thao tác</th>
               </tr>
@@ -1602,6 +1724,10 @@ export function EnrollmentsTab({
                   title={
                     enrollments.length === 0
                       ? "Chưa có học viên"
+                      : onlySplitFilter
+                        ? regFilter === "trainee"
+                          ? "Không có đơn nào chờ học viên nộp hồ sơ"
+                          : "Không có đăng ký nào cần cán bộ duyệt"
                       : filterActive && !onlyProgramFilter
                         ? "Không tìm thấy học viên"
                         : view === "pending"
@@ -1615,6 +1741,8 @@ export function EnrollmentsTab({
                   desc={
                     enrollments.length === 0
                       ? `Bấm “Thêm học viên” để ghi danh học viên vào ${scopeProgramId ? "chương trình" : "khóa"}.`
+                      : onlySplitFilter
+                        ? undefined
                       : filterActive && !onlyProgramFilter
                         ? "Thử đổi từ khóa hoặc bộ lọc."
                         : view === "approved" && counts.pending

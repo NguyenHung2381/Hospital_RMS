@@ -51,12 +51,12 @@ export default function AttendanceCheckIn() {
 			if (kind === 'course') await checkInAttendance(token);
 			else await checkInSeminar(token);
 			setResult({ type: 'success', msg: SUCCESS[kind] });
+			// Chỉ tự ẩn thông báo thành công; lỗi giữ tới lượt quét sau để kịp đọc (role=alert)
+			hideTimer.current = setTimeout(() => setResult(null), 4000);
 		} catch (err) {
 			setResult({ type: 'error', msg: err instanceof Error ? err.message : 'Điểm danh thất bại' });
 		} finally {
 			setProcessing(false);
-			clearTimeout(hideTimer.current);
-			hideTimer.current = setTimeout(() => setResult(null), 4000);
 		}
 	};
 
@@ -69,7 +69,7 @@ export default function AttendanceCheckIn() {
 				{result && (
 					<div
 						className={`${styles.result} ${result.type === 'success' ? styles.resultSuccess : styles.resultError}`}
-						role='status'
+						role={result.type === 'error' ? 'alert' : 'status'}
 					>
 						{result.type === 'success' ? <CheckSvg /> : <XSvg />}
 						{result.msg}

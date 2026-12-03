@@ -61,3 +61,15 @@ export function ErrorState({
 		</div>
 	);
 }
+
+/** ErrorState đặt trong <tbody>: một hàng gộp hết cột — dùng thay `TableEmpty` khi tải lỗi
+ *  (trước đây lỗi tải hiện thành "Chưa có … nào"). */
+export function TableError({ colSpan, ...rest }: ErrorStateProps & { colSpan: number }) {
+	return (
+		<tr>
+			<td colSpan={colSpan}>
+				<ErrorState {...rest} />
+			</td>
+		</tr>
+	);
+}

@@ -112,6 +112,15 @@
 	color: var(--tone-red-fg);
 }
 
+.statPending {
+	background: var(--tone-pink-bg);
+	border-color: var(--tone-pink-border);
+}
+
+.statPending strong {
+	color: var(--tone-pink-fg);
+}
+
 .tabs {
 	display: flex;
 	gap: 4px;
@@ -165,6 +174,11 @@
 .tabCountAlert {
 	background: var(--tone-red-bg);
 	color: var(--tone-red-fg);
+}
+/* Việc đang chờ bạn (bài kiểm tra đang mở, bài chờ chấm) — magenta theo quy ước */
+.tabCountPending {
+	background: var(--tone-pink-bg);
+	color: var(--tone-pink-fg);
 }
 
 .tabToolbar {

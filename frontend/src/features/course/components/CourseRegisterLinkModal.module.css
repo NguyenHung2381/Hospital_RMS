@@ -15,6 +15,24 @@
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
 }
+.target {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 100%;
+	margin-bottom: calc(var(--space-2) * -1);
+	text-align: left;
+}
+.targetLabel {
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+.targetName {
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+	overflow-wrap: anywhere;
+}
 .linkRow {
 	display: flex;
 	align-items: center;

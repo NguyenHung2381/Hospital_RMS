@@ -1,7 +1,7 @@
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
 import { useId, useState } from 'react';
 import { DownloadSvg, FileSvg, LinkSvg, TrashSvg, UploadSvg } from '@/assets/icons';
-import { Badge, FileDropzone } from '@/shared/components';
+import { Badge, confirmDialog, FileDropzone } from '@/shared/components';
 import type { DocumentSource } from '../api/courseApi';
 import { DOC_TYPE_CFG, EXAM_TYPE_CFG, type CourseDocument, type DocType, type SourceType } from '../types/course.type';
 import styles from './CourseDocumentsTab.module.css';
@@ -203,7 +203,15 @@ export function CourseDocumentsTab({
 									title='Xóa'
 									aria-label={`Xóa tài liệu ${doc.title}`}
 									disabled={busy}
-									onClick={() => onRemove(doc.id)}
+									onClick={async () => {
+										const ok = await confirmDialog({
+											title: 'Xóa tài liệu?',
+											message: `Xóa "${doc.title}" khỏi khóa học? Học viên sẽ không xem/tải được nữa.`,
+											confirmLabel: 'Xóa tài liệu',
+											tone: 'danger',
+										});
+										if (ok) onRemove(doc.id);
+									}}
 								>
 									<TrashSvg />
 								</button>

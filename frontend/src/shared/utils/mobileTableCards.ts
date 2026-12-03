@@ -16,6 +16,8 @@ const ACTION_HEADER = /^(thao tác|hành động|tác vụ)$/i;
 const TITLE_HEADER = /^(tên|họ tên|họ và tên|người dùng|tài khoản|tiêu đề|đề tài|khóa học|hội thảo|học viên|nhân viên|giảng viên|cán bộ)\b/i;
 const TITLE_CELL = '[class*="_cellTitle_"], [class*="_cellLink_"], [class*="_itemName_"]';
 const ACTIONS_CELL = '[data-row-actions], [class*="_actionBtns_"]';
+// Ô chứa tên (tối đa 3 lớp lồng, như ô avatar + tên) — Table.module.css giữ bề rộng tối thiểu
+const TITLE_NEST = [':scope >', ':scope > * >', ':scope > * > * >'].map((p) => `${p} [class*="_cellTitle_"]`).join(', ');
 
 function headerLabels(table: HTMLTableElement): string[] | null {
 	const headRow = table.tHead?.rows[table.tHead.rows.length - 1];
@@ -98,7 +100,22 @@ const resizeObserver = new ResizeObserver((entries) => {
 });
 const observed = new WeakSet<Element>();
 
+// 3. Mọi bảng — thay cho :has() (Chromium 88–89 của người dùng không hiểu, cả luật bị bỏ):
+//    data-title-cell (ô chứa tên), data-check-cell (ô chỉ có ô chọn), data-has-check (dòng có ô chọn).
+function markCells(table: HTMLTableElement) {
+	for (const row of bodyRows(table)) {
+		let hasCheck = false;
+		for (const cell of Array.from(row.cells)) {
+			hasCheck ||= !!cell.querySelector(':scope > input[type="checkbox"]');
+			setAttr(cell, 'data-check-cell', !!cell.querySelector(':scope > input[type="checkbox"]:only-child'));
+			setAttr(cell, 'data-title-cell', !!cell.querySelector(TITLE_NEST));
+		}
+		setAttr(row, 'data-has-check', hasCheck);
+	}
+}
+
 function enhance(table: HTMLTableElement) {
+	markCells(table);
 	if (table.hasAttribute('data-mobile-table') || table.closest('[class*="modalBackdrop"]')) return;
 	const labels = headerLabels(table);
 	if (!labels) return;

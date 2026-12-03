@@ -124,58 +124,21 @@
 	composes: btn ghost sm from '../../../shared/components/Button/Button.module.css';
 }
 
-/* Tabs */
+/* Tabs — kiểu chung ở Table.module.css; ở đây chỉ thêm huy hiệu hồng "đang chờ" */
 .tabsRow {
-	display: flex;
-	border-bottom: 1px solid var(--color-gray-100);
-	padding: 0 var(--space-6);
-	overflow-x: auto;
-	overflow-y: hidden;
+	composes: tabsRow from '../../../shared/components/Table/Table.module.css';
 }
-
 .tabsRow::-webkit-scrollbar {
 	height: 0;
 }
-
 .tab {
-	/* <button role="tab"> — bỏ kiểu mặc định */
-	background: none;
-	border-top: none;
-	border-left: none;
-	border-right: none;
-	font-family: inherit;
-	padding: var(--space-3) var(--space-4);
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-medium);
-	color: var(--color-gray-500);
-	cursor: pointer;
-	border-bottom: 2px solid transparent;
-	margin-bottom: -1px;
-	transition: all var(--transition-fast);
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	white-space: nowrap;
+	composes: tab from '../../../shared/components/Table/Table.module.css';
 }
-
-.tab:hover {
-	color: var(--color-gray-800);
-}
-
 .tabActive {
-	color: var(--color-primary-dark, var(--tone-green-fg));
-	border-bottom: 2.5px solid var(--color-primary);
-	font-weight: var(--font-weight-semibold);
+	composes: tabActive from '../../../shared/components/Table/Table.module.css';
 }
-
 .tabBadge {
-	font-size: var(--font-size-2xs);
-	background: var(--color-gray-100);
-	color: var(--color-gray-600, var(--color-gray-700));
-	padding: 2px 8px;
-	border-radius: var(--radius-full, 9999px);
-	font-weight: var(--font-weight-bold);
-	transition: all 0.15s ease;
+	composes: tabBadge from '../../../shared/components/Table/Table.module.css';
 }
 
 /* "Chờ duyệt" có hồ sơ → việc đang chờ (hồng) */
@@ -183,13 +146,7 @@
 .tabActive .tabBadge.tabBadgeAttention {
 	background: var(--tone-pink-bg);
 	color: var(--tone-pink-fg);
-	border: 1px solid var(--tone-pink-border);
-}
-
-.tabActive .tabBadge {
-	background: var(--tone-green-bg);
-	color: var(--tone-green-fg);
-	border: 1px solid var(--tone-green-border);
+	box-shadow: inset 0 0 0 1px var(--tone-pink-border);
 }
 
 /* Table */

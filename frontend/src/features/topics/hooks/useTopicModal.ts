@@ -13,6 +13,7 @@ import type {
 import { isAddRoleAllowed, isEditRoleAllowed, nextAddRole } from '../utils/topicHelpers';
 import { useFormConfig } from '../../../shared/formConfig/useFormConfig';
 import type { CustomValues } from '../../../shared/formConfig/types';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 export interface PendingMember {
 	tempId: string;
@@ -79,7 +80,7 @@ export function useTopicModal({
 	const cfg = useFormConfig('topic', 'admin');
 	const [custom, setCustomState] = useState<CustomValues>(topic?.custom ?? {});
 
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [saveError, setSaveError] = useState('');
 
 	const [pendingMembers, setPendingMembers] = useState<PendingMember[]>([]);
@@ -279,14 +280,8 @@ export function useTopicModal({
 
 	const handleSubmit = async () => {
 		if (!validate()) return;
-		setLoading(true);
 		setSaveError('');
-		try {
-			await onSave({ ...form, custom }, pendingMembers);
-		} catch (err: unknown) {
-			setSaveError(err instanceof Error ? err.message : 'Lỗi lưu đề tài');
-			setLoading(false);
-		}
+		await run(() => onSave({ ...form, custom }, pendingMembers), 'Lỗi lưu đề tài', setSaveError);
 	};
 
 	return {

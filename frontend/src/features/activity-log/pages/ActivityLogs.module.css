@@ -158,8 +158,8 @@
 	justify-content: space-between;
 	align-items: center;
 	gap: var(--space-3);
-	padding: 0 var(--space-6);
-	border-bottom: 1px solid var(--color-gray-200);
+	padding: var(--space-2) var(--space-6) 0;
+	border-bottom: 1px solid var(--color-gray-300);
 	flex-wrap: wrap;
 }
 .tabs {
@@ -168,27 +168,12 @@
 	overflow-x: auto;
 	overflow-y: hidden;
 }
+/* Kiểu tab chung (Table.module.css): chữ gray-700, tab chọn nền xanh nhạt + gạch chân 3px */
 .tab {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 12px 14px;
-	border: none;
-	border-bottom: 2px solid transparent;
-	background: transparent;
-	font-family: var(--font-body);
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-500);
-	cursor: pointer;
-	white-space: nowrap;
-}
-.tab:hover {
-	color: var(--color-gray-800);
+	composes: tab from '@/shared/components/Table/Table.module.css';
 }
 .tabActive {
-	color: var(--color-primary-dark);
-	border-bottom-color: var(--color-primary);
+	composes: tabActive from '@/shared/components/Table/Table.module.css';
 }
 
 /* ── Bảng nhật ký ───────────────────────────────────────────────────────── */
@@ -296,7 +281,7 @@
 	font-weight: var(--font-weight-bold);
 }
 .dur_none {
-	color: var(--color-gray-300);
+	color: var(--color-gray-400); /* gray-300 chỉ ~1.5:1 trên nền trắng */
 }
 
 /* ── Phiên / thống kê ───────────────────────────────────────────────────── */

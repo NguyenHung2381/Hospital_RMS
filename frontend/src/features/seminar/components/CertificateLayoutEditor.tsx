@@ -19,6 +19,9 @@ import styles from '../pages/Seminar.module.css';
 import css from './CertificateLayoutEditor.module.css';
 import { errorMessage } from '@/shared/utils/errorMessage';
 
+// Chromium 88–89 (máy người dùng) chưa có đơn vị cqw — tính cỡ chữ theo bề rộng khung đo bằng JS
+const CQ_OK = typeof CSS !== 'undefined' && CSS.supports('width: 1cqw');
+
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 // Số đo font Inter (em): chân chữ cách đỉnh dòng ASCENT, cả dòng ASCENT + DESCENT
@@ -40,7 +43,7 @@ type Drag = {
 	start: Geo;
 };
 const SERIF_STACK = "'Times New Roman', Tinos, 'Liberation Serif', serif";
-// Vị trí ô / đoạn dòng đã lưu — mẫu nét vẽ chỉ xoá chữ cũ ở vùng ĐÃ LƯU
+// Vị trí ô / đoạn dòng đã lưu — mẫu nét vẽ chỉ xóa chữ cũ ở vùng ĐÃ LƯU
 const slotSig = (s: CertificateSlot) => `${s.x0},${s.x1},${s.baseline},${s.size},${s.hidden}`;
 const textSig = (t: CertificateText) => `${t.x0},${t.x1}`;
 
@@ -49,10 +52,10 @@ const textSig = (t: CertificateText) => `${t.x0},${t.x1}`;
  *  - Ô dữ liệu: kéo ô để di chuyển, kéo mép phải đổi độ rộng, phím mũi tên dịch
  *    1pt (Shift 5pt); cỡ chữ, căn lề, ẩn/hiện, thêm ô mẫu không có.
  *  - Chữ trên mẫu: sửa các dòng in sẵn (tên hội nghị, ngày tháng, người ký...) —
- *    khi lưu, dòng gốc bị xoá khỏi mẫu và bản in viết dòng mới (font Inter).
+ *    khi lưu, dòng gốc bị xóa khỏi mẫu và bản in viết dòng mới (font Inter).
  * Mẫu chữ nét vẽ (layout.vector — không có lớp chữ): dòng chữ là các khối dò theo
  * hình, không đọc được nội dung → kéo 2 mép chọn đoạn cần thay rồi gõ chữ mới; mỗi
- * ô dữ liệu cũng xoá chữ mẫu nằm dưới nó. Kiểu chữ (đậm, nghiêng, có chân, màu) chọn tay.
+ * ô dữ liệu cũng xóa chữ mẫu nằm dưới nó. Kiểu chữ (đậm, nghiêng, có chân, màu) chọn tay.
  * Chữ minh hoạ dùng Inter như bản in; "Xem thử" ở hộp thoại ngoài cho bản in thật.
  */
 export function CertificateLayoutEditor({
@@ -77,6 +80,20 @@ export function CertificateLayoutEditor({
 	const [imgLoaded, setImgLoaded] = useState(false);
 	const drag = useRef<Drag | null>(null);
 	const canvasRef = useRef<HTMLDivElement>(null);
+	// Dự phòng cqw: ghi bề rộng khung vào biến --canvas-w (px) cho cỡ chữ calc() bên dưới
+	const watchedCanvas = useRef<{ el: HTMLElement; ro: ResizeObserver } | null>(null);
+	useEffect(() => {
+		if (CQ_OK) return;
+		const el = canvasRef.current;
+		if (watchedCanvas.current?.el === el) return;
+		watchedCanvas.current?.ro.disconnect();
+		watchedCanvas.current = null;
+		if (!el || typeof ResizeObserver === 'undefined') return;
+		const ro = new ResizeObserver(([e]) => el.style.setProperty('--canvas-w', `${e.contentRect.width}px`));
+		ro.observe(el);
+		watchedCanvas.current = { el, ro };
+	});
+	useEffect(() => () => watchedCanvas.current?.ro.disconnect(), []);
 
 	const apply = (l: CertificateLayout) => {
 		setLayout((prev) => {
@@ -296,7 +313,9 @@ export function CertificateLayoutEditor({
 		top: `${((g.baseline - ASCENT * g.size) / page.height) * 100}%`,
 		height: `${((LINE * g.size) / page.height) * 100}%`,
 		// cqw: theo bề rộng khung trang → cỡ chữ co giãn cùng ảnh nền
-		fontSize: `${(g.size / page.width) * 100}cqw`,
+		fontSize: CQ_OK
+			? `${(g.size / page.width) * 100}cqw`
+			: `calc(var(--canvas-w, 600px) * ${g.size / page.width})`,
 		textAlign: g.align,
 	});
 
@@ -397,7 +416,7 @@ export function CertificateLayoutEditor({
 								// Dòng hội nghị nhận ra được: luôn hiện khung + nhãn để thấy chỗ sẽ thay
 								if (!interactive && !t.edited && !t.info_label) return null;
 								const active = interactive && isSel('text', t.id);
-								// Sửa nhưng chưa lưu (mẫu nét vẽ: hoặc đổi đoạn xoá): ảnh nền vẫn còn chữ gốc → che tạm
+								// Sửa nhưng chưa lưu (mẫu nét vẽ: hoặc đổi đoạn xóa): ảnh nền vẫn còn chữ gốc → che tạm
 								const cover = t.edited && removedInImage.get(t.id) !== (vector ? textSig(t) : '');
 								return (
 									<div
@@ -445,7 +464,7 @@ export function CertificateLayoutEditor({
 											interactive ? '' : css.fieldPassive,
 											active ? css.fieldActive : '',
 											s.hidden ? css.fieldHidden : '',
-											// Mẫu nét vẽ: ô mới / vừa dời chưa lưu → chữ mẫu bên dưới chưa bị xoá, che tạm
+											// Mẫu nét vẽ: ô mới / vừa dời chưa lưu → chữ mẫu bên dưới chưa bị xóa, che tạm
 											vector && !s.hidden && savedSlots.get(f.key) !== slotSig(s) ? css.lineCover : '',
 										].join(' ')}
 										style={{
@@ -540,7 +559,7 @@ export function CertificateLayoutEditor({
 							<>
 								<p className={css.note}>
 									{vector
-										? 'Mẫu này không có lớp chữ (chữ đã chuyển thành nét vẽ). Chọn một dòng, kéo 2 mép để khoanh đoạn cần thay, rồi gõ chữ mới — đoạn đó bị xoá khỏi mẫu khi lưu.'
+										? 'Mẫu này không có lớp chữ (chữ đã chuyển thành nét vẽ). Chọn một dòng, kéo 2 mép để khoanh đoạn cần thay, rồi gõ chữ mới — đoạn đó bị xóa khỏi mẫu khi lưu.'
 										: 'Bấm một dòng trên mẫu hoặc trong danh sách để sửa — vd tên hội nghị, ngày tháng, người ký.'}
 								</p>
 								<ul className={`${css.list} ${css.listScroll}`}>
@@ -592,7 +611,7 @@ export function CertificateLayoutEditor({
 											value={selText.text}
 											onChange={(e) => update(sel, { text: e.target.value })}
 											placeholder={
-												selText.vector ? 'Chữ mới thay cho đoạn đã khoanh — để trống để chỉ xoá' : 'Để trống để xoá dòng này'
+												selText.vector ? 'Chữ mới thay cho đoạn đã khoanh — để trống để chỉ xóa' : 'Để trống để xóa dòng này'
 											}
 										/>
 										{selText.edited && selText.original && selText.text !== selText.original && (
@@ -737,11 +756,11 @@ export function CertificateLayoutEditor({
 
 								<p className={css.note}>
 									{selText?.vector
-										? 'Chữ mẫu trong khung (từ mép trái tới mép phải) bị xoá khi lưu, chữ mới in từ mép trái. Bấm "Xem thử" sau khi lưu để kiểm tra bản in.'
+										? 'Chữ mẫu trong khung (từ mép trái tới mép phải) bị xóa khi lưu, chữ mới in từ mép trái. Bấm "Xem thử" sau khi lưu để kiểm tra bản in.'
 										: selText
 											? 'Dòng sửa dùng lại font, cỡ, màu của dòng gốc trên mẫu. Bấm "Xem thử" sau khi lưu để kiểm tra bản in.'
 											: vector
-												? 'Kéo ô đè lên chữ mẫu cần thay (vd tên người trên giấy mẫu) và kéo 2 mép phủ hết đoạn đó — chữ mẫu dưới ô bị xoá khi lưu.'
+												? 'Kéo ô đè lên chữ mẫu cần thay (vd tên người trên giấy mẫu) và kéo 2 mép phủ hết đoạn đó — chữ mẫu dưới ô bị xóa khi lưu.'
 												: `Đơn vị: điểm (pt) trên khổ ${Math.round(page.width)}×${Math.round(page.height)}. Bấm "Xem thử" sau khi lưu để kiểm tra bản in.`}
 								</p>
 							</div>

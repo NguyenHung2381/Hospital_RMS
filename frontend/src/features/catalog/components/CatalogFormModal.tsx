@@ -19,6 +19,7 @@ import {
 	parseMethodList,
 	type TrainingMethod,
 } from '@/shared/utils/attendanceMethods';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 export function CatalogFormModal({
 	mode,
@@ -81,6 +82,8 @@ export function CatalogFormModal({
 	const [methods, setMethods] = useState<TrainingMethod[]>(
 		parseMethodList(item?.attendance_methods) ?? TRAINING_METHOD_ORDER,
 	);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form, docCode, docOrder, requiredFor, attMode, patternId, methods);
 	const toggleMethod = (k: TrainingMethod) =>
 		setMethods((prev) =>
 			prev.includes(k) ? prev.filter((x) => x !== k) : TRAINING_METHOD_ORDER.filter((x) => x === k || prev.includes(x)),
@@ -153,6 +156,7 @@ export function CatalogFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<cfg.icon />}
 			title={mode === 'add' ? `Thêm ${label}` : `Chỉnh sửa ${label}`}
@@ -201,6 +205,7 @@ export function CatalogFormModal({
 									<label
 										key={k}
 										className={styles.modeCard}
+										data-checked={attMode === k || undefined}
 									>
 										<input
 											type='radio'
@@ -230,6 +235,7 @@ export function CatalogFormModal({
 											<label
 												key={k}
 												className={`${styles.modeCard} ${applies ? '' : styles.modeCardOff}`}
+												data-checked={methods.includes(k) || undefined}
 											>
 												<input
 													type='checkbox'

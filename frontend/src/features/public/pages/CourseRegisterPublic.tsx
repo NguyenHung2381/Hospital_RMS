@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertSvg, CheckSmSvg, SendSvg } from '@/assets/icons';
+import { AlertSvg, CheckSmSvg, SendSvg, RefreshSvg } from '@/assets/icons';
 import type { CustomValues } from '@/shared/formConfig/types';
 import { useFormConfig } from '@/shared/formConfig/useFormConfig';
 import PublicLayout from '../../../layouts/PublicLayout';
@@ -498,6 +498,13 @@ export default function CourseRegisterPublic() {
 				proposalAttached:
 					!!attachments.proposal_approved && !res.files_failed?.some((f) => f.kind === 'proposal_approved'),
 				filesFailed: (res.files_failed ?? []).map((f) => f.label),
+				// Danh sách thật theo cấu hình máy chủ + file đã chọn (không viết cứng "đủ 4 giấy tờ")
+				filesSent: (rules?.attachments.kinds[form.source as RegistrationSource] ?? [])
+					.filter((k) => attachments[k.key] && !res.files_failed?.some((f) => f.kind === k.key))
+					.map((k) => k.label),
+				filesLater: (rules?.attachments.kinds[form.source as RegistrationSource] ?? [])
+					.filter((k) => !k.required && !attachments[k.key])
+					.map((k) => k.label),
 				profileUpdate,
 			});
 			setForm(EMPTY_FORM);
@@ -763,8 +770,7 @@ export default function CourseRegisterPublic() {
 												className={s.linkBtn}
 												onClick={loadRules}
 											>
-												Thử lại
-											</button>
+												<span className='icon-label'><RefreshSvg aria-hidden='true' />Thử lại</span></button>
 										)}
 									</div>
 								) : (
@@ -788,6 +794,7 @@ export default function CourseRegisterPublic() {
 												clearError(`file_${kind}`);
 											}}
 											errors={errors}
+											nationalId={form.national_id}
 											draft={
 												staffOk && staff && courseReady
 													? {

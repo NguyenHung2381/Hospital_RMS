@@ -1,14 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import { EmptyState } from '@/shared/components/EmptyState';
-import {
-	CheckCircleSvg,
-	CheckSmSvg,
-	CheckSvg,
-	SearchSvg,
-	UsersSvg,
-	XCircleSvg,
-	XSvg,
-} from '@/assets/icons';
+import { CheckCircleSvg, CheckSmSvg, CheckSvg, SearchSvg, UsersSvg, XCircleSvg, XSvg, WarnSvg } from '@/assets/icons';
 import { Badge, ErrorState, InlineLoading } from '@/shared/components';
 import type { ApprovalRecord, TabKey } from '../types/approval.type';
 import { STATUS_CFG } from '../utils/approvalHelpers';
@@ -300,7 +292,7 @@ export function ApprovalListPanel({
 												fontWeight: 700,
 											}}
 										>
-											⚠ Khẩn
+											<span className='icon-label'><WarnSvg aria-hidden='true' />Khẩn</span>
 										</span>
 									)}
 								</div>

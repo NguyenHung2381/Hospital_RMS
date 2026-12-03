@@ -1,9 +1,9 @@
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
-import { clearErrorToast, showToast } from '@/shared/utils/feedback';
+import { useCrudActions } from '@/shared/hooks/useCrudActions';
+import { useLoadedData } from '@/shared/hooks/useLoadedData';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../../../shared/api/axios';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
 import {
 	createTrainingProgram,
 	deleteTrainingProgram,
@@ -23,7 +23,20 @@ import {
 } from '../types/trainingProgram.type';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
 
-const LOAD_ERROR = 'Không thể tải danh sách chương trình đào tạo';
+// Lưu chương trình kèm đồng bộ các vòng thực hành (gắn / gỡ / sửa bài học)
+const API = {
+	create: async (data: TrainingProgramFormData) => {
+		const created = await createTrainingProgram(data);
+		await syncProgramRotations(created.id, data.code, [], data.rotations);
+		return created;
+	},
+	update: async (id: string, data: TrainingProgramFormData, before: TrainingProgram) => {
+		const updated = await updateTrainingProgram(id, data);
+		await syncProgramRotations(id, data.code, before.rotations ?? [], data.rotations);
+		return updated;
+	},
+	remove: deleteTrainingProgram,
+};
 
 export interface SimpleItem {
 	id: string;
@@ -31,38 +44,32 @@ export interface SimpleItem {
 }
 
 export function useTrainingPrograms() {
-	const [programs, setPrograms] = useState<TrainingProgram[]>([]);
 	const [departments, setDepartments] = useState<SimpleItem[]>([]);
 	const [traineeTypes, setTraineeTypes] = useState<SimpleItem[]>([]);
 	const [trainingTypes, setTrainingTypes] = useState<SimpleItem[]>([]);
 	const [trainingTypeFilter, setTrainingTypeFilter] = useState('all');
-	const [isLoadingData, setIsLoadingData] = useState(true);
 	const [search, setSearch] = useState('');
 	const [departmentFilter, setDepartmentFilter] = useState('all');
 	const [traineeTypeFilter, setTraineeTypeFilter] = useState('all');
 	const [statusFilter, setStatusFilter] = useState<ProgramStatusFilter>('all');
 	const [lessonFilter, setLessonFilter] = useState<LessonStateFilter>('all');
-	const [modal, setModal] = useState<ModalType>(null);
-	const [editingProgram, setEditingProgram] = useState<TrainingProgram | null>(null);
-	const [deletingProgram, setDeletingProgram] = useState<TrainingProgram | null>(null);
 	const [detailProgram, setDetailProgram] = useState<TrainingProgram | null>(null);
 	const [detailTab, setDetailTab] = useState<DetailTab>('info');
-	const [loading, setLoading] = useState(false);
-	const [refreshKey, setRefreshKey] = useState(0);
 
-	const refreshData = useCallback(() => setRefreshKey((prev) => prev + 1), []);
+	const { data: programs, isLoadingData, refreshData } = useLoadedData<TrainingProgram[]>({
+		load: async () => (await getTrainingPrograms()).data,
+		initial: [],
+		loadError: 'Không thể tải danh sách chương trình đào tạo',
+	});
 	useRealtimeUpdate('training_program', refreshData);
 	useRealtimeUpdate('program_lesson', refreshData);
 
-	useEffect(() => {
-		getTrainingPrograms()
-			.then((res) => {
-				setPrograms(res.data);
-				clearErrorToast(LOAD_ERROR);
-			})
-			.catch(() => showToast('error', LOAD_ERROR))
-			.finally(() => setIsLoadingData(false));
-	}, [refreshKey]);
+	const crud = useCrudActions<TrainingProgram, TrainingProgramFormData, NonNullable<ModalType>>({
+		api: API,
+		nameOf: (p) => p.name,
+		noun: 'chương trình',
+		onChanged: refreshData,
+	});
 
 	useEffect(() => {
 		getDepartmentOptions<SimpleItem>().then(setDepartments).catch(() => {});
@@ -164,82 +171,6 @@ export function useTrainingPrograms() {
 		setPage(1);
 	}, [setPage]);
 
-
-	const handleAdd = useCallback(
-		async (data: TrainingProgramFormData) => {
-			setLoading(true);
-			try {
-				const created = await createTrainingProgram(data);
-				setPrograms((prev) => [created, ...prev]);
-				await syncProgramRotations(created.id, data.code, [], data.rotations);
-				refreshData();
-				setModal(null);
-				showToast('success', `Đã thêm "${created.name}"`);
-			} catch (err) {
-				showToast('error', err instanceof Error ? err.message : 'Thêm thất bại');
-			} finally {
-				setLoading(false);
-			}
-		},
-		[refreshData],
-	);
-
-	const handleEdit = useCallback(
-		async (data: TrainingProgramFormData) => {
-			if (!editingProgram) return;
-			setLoading(true);
-			try {
-				const updated = await updateTrainingProgram(editingProgram.id, data);
-				setPrograms((prev) => prev.map((p) => (p.id === editingProgram.id ? updated : p)));
-				await syncProgramRotations(editingProgram.id, data.code, editingProgram.rotations ?? [], data.rotations);
-				refreshData();
-				setModal(null);
-				setEditingProgram(null);
-				showToast('success', `Đã cập nhật "${updated.name}"`);
-			} catch (err) {
-				showToast('error', err instanceof Error ? err.message : 'Cập nhật thất bại');
-			} finally {
-				setLoading(false);
-			}
-		},
-		[editingProgram, refreshData],
-	);
-
-	const handleDelete = useCallback(async () => {
-		if (!deletingProgram) return;
-		setLoading(true);
-		try {
-			await deleteTrainingProgram(deletingProgram.id);
-			setPrograms((prev) => prev.filter((p) => p.id !== deletingProgram.id));
-			setModal(null);
-			setDeletingProgram(null);
-			showToast('success', `Đã xóa "${deletingProgram.name}"`);
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Xóa thất bại');
-		} finally {
-			setLoading(false);
-		}
-	}, [deletingProgram]);
-
-	const handleBulkDelete = useCallback(
-		async (ids: string[]) => {
-			if (!ids.length) return;
-			setLoading(true);
-			try {
-				const { okIds, failedCount } = await runBulk(ids, deleteTrainingProgram);
-				setPrograms((prev) => prev.filter((p) => !okIds.has(p.id)));
-				setModal(null);
-				showToast(
-					failedCount ? 'error' : 'success',
-					bulkToast('xóa', okIds.size, failedCount, 'chương trình'),
-				);
-			} finally {
-				setLoading(false);
-			}
-		},
-		[],
-	);
-
 	const openDetail = useCallback((program: TrainingProgram, tab: DetailTab = 'info') => {
 		setDetailProgram(program);
 		setDetailTab(tab);
@@ -260,12 +191,11 @@ export function useTrainingPrograms() {
 		lessonFilter,
 		departmentOptions,
 		hasActiveFilter,
-		modal,
-		editingProgram,
-		deletingProgram,
+		...crud,
+		editingProgram: crud.editing,
+		deletingProgram: crud.deleting,
 		detailProgram,
 		detailTab,
-		loading,
 		pageSize,
 		page,
 		filtered,
@@ -273,9 +203,8 @@ export function useTrainingPrograms() {
 		safePage,
 		paged,
 		EMPTY_FORM,
-		setModal,
-		setEditingProgram,
-		setDeletingProgram,
+		setEditingProgram: crud.setEditing,
+		setDeletingProgram: crud.setDeleting,
 		setDetailProgram,
 		setDetailTab,
 		openDetail,
@@ -288,9 +217,5 @@ export function useTrainingPrograms() {
 		handleTrainingTypeFilter,
 		clearFilters,
 		handlePageSize,
-		handleAdd,
-		handleEdit,
-		handleDelete,
-		handleBulkDelete,
 	};
 }

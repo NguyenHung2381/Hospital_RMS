@@ -64,7 +64,8 @@ export function useFocusTrap(
 			const box = ref.current;
 			if (!box || !isTopmost()) return;
 			if (e.key === 'Escape') {
-				if (!escapeRef.current) return;
+				// Ô chọn / menu bên trong đã xử lý Esc (đóng popover) — không đóng luôn hộp thoại
+				if (e.defaultPrevented || !escapeRef.current) return;
 				e.preventDefault();
 				escapeRef.current();
 				return;

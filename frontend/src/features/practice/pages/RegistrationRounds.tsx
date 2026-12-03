@@ -83,9 +83,16 @@ export default function RegistrationRounds() {
 	}, [records]);
 	const sorted = useMemo(
 		() =>
-			[...(rounds ?? [])].sort(
-				(a, b) => stateOf(a).order - stateOf(b).order || b.created_at.localeCompare(a.created_at),
-			),
+			[...(rounds ?? [])].sort((a, b) => {
+				const sa = stateOf(a);
+				const diff = sa.order - stateOf(b).order;
+				if (diff) return diff;
+				// Đợt theo tháng: sắp mở xếp tháng gần trước, còn lại xếp tháng mới trước
+				const da = a.enrollment_start_date?.slice(0, 10) ?? '';
+				const db = b.enrollment_start_date?.slice(0, 10) ?? '';
+				if (da !== db) return sa.order === 1 ? da.localeCompare(db) : db.localeCompare(da);
+				return b.created_at.localeCompare(a.created_at);
+			}),
 		[rounds],
 	);
 
@@ -112,7 +119,7 @@ export default function RegistrationRounds() {
 	return (
 		<AdminLayout
 			pageTitle='Đợt đăng ký thực hành GPHN'
-			pageSubtitle='Mỗi đợt mở một số chương trình trong một khoảng thời gian, có mã QR riêng để học viên đăng ký'
+			pageSubtitle='Mỗi đợt mở một số chương trình theo tháng hoặc một khoảng thời gian, có mã QR riêng để học viên đăng ký'
 			breadcrumbs={[{ label: 'Đào tạo' }]}
 			headerActions={
 				canCreate && (
@@ -180,7 +187,7 @@ export default function RegistrationRounds() {
 											<td className={`${tbl.td} ${tbl.tdActions}`}>
 												<RowActions>
 													<RowAction
-														title='Mã QR & link đăng ký'
+														title='Chia sẻ đợt này'
 														onClick={() => setQr(c)}
 													>
 														<QrSvg />
@@ -224,18 +231,20 @@ export default function RegistrationRounds() {
 					round={editing === 'new' ? null : editing}
 					programs={programs}
 					usedPrograms={editing === 'new' ? new Map() : (used.get(editing.id) ?? new Map())}
+					existing={rounds ?? []}
 					onClose={() => setEditing(null)}
 					onSaved={(saved, isNew) => {
 						setEditing(null);
 						refresh();
-						// Đợt mới ⇒ mở luôn mã QR để in / gửi
-						if (isNew) setQr(saved);
+						// 1 đợt mới ⇒ mở luôn mã QR để in / gửi (tạo nhiều tháng: mỗi đợt có QR riêng ở bảng)
+						if (isNew && saved.length === 1) setQr(saved[0]);
 					}}
 				/>
 			)}
 			{qr && (
 				<CourseRegisterLinkModal
 					course={qr}
+					noun='đợt'
 					onClose={() => setQr(null)}
 				/>
 			)}

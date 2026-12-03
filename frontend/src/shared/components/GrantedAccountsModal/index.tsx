@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckSvg, WarnSvg } from '@/assets/icons';
+import { CheckSvg, WarnSvg, CopySvg } from '@/assets/icons';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 import styles from './GrantedAccountsModal.module.css';
@@ -49,9 +49,10 @@ export function GrantedAccountsModal<T extends GrantedCredential>({
 			size='sm'
 			className={styles.copyBtn}
 			aria-label={label}
+			icon={copied === key ? <CheckSvg /> : <CopySvg />}
 			onClick={() => copy(text, key)}
 		>
-			{copied === key ? '✓ Đã chép' : 'Sao chép'}
+			{copied === key ? 'Đã chép' : 'Sao chép'}
 		</Button>
 	);
 

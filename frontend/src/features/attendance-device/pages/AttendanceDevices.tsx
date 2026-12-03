@@ -1,11 +1,11 @@
 import { FingerprintSvg, RefreshSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
-import { Button } from '@/shared/components';
+import { ErrorState, Tabs, ToolButton } from '@/shared/components';
 import base from '@/shared/components/Table/CrudPage.module.css';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { attendanceDeviceApi } from '../api/attendanceDeviceApi';
 import { CommandsPanel } from '../components/CommandsPanel';
@@ -74,6 +74,8 @@ export default function AttendanceDevices() {
 	const [loading, setLoading] = useState(true);
 	const [refreshKey, setRefreshKey] = useState(0);
 	const [syncing, setSyncing] = useState(false);
+	const [loadError, setLoadError] = useState('');
+	const hasDevicesRef = useRef(false);
 	const reload = () => setRefreshKey((k) => k + 1);
 
 	useRealtimeUpdate(['attendance_device', 'attendance_punch'], reload);
@@ -87,8 +89,18 @@ export default function AttendanceDevices() {
 	useEffect(() => {
 		attendanceDeviceApi
 			.list()
-			.then(setDevices)
-			.catch(() => showToast('error', 'Không tải được danh sách máy chấm công'))
+			.then((list) => {
+				hasDevicesRef.current = list.length > 0;
+				setDevices(list);
+				setLoadError('');
+			})
+			// Lần đầu lỗi → khối lỗi + Thử lại thay cho bảng rỗng (và không bật hướng dẫn lắp máy);
+			// đã có dữ liệu (tự làm mới mỗi phút) thì giữ bảng, chỉ báo
+			.catch((e) => {
+				const msg = e instanceof Error ? e.message : 'Không tải được danh sách máy chấm công';
+				if (hasDevicesRef.current) showToast('error', msg);
+				else setLoadError(msg);
+			})
 			.finally(() => setLoading(false));
 	}, [refreshKey]);
 
@@ -117,39 +129,53 @@ export default function AttendanceDevices() {
 			breadcrumbs={[{ label: 'Đào tạo' }]}
 			headerActions={
 				canManage && devices.some((d) => d.status === 'active') ? (
-					<Button
+					<ToolButton
+						label='Đồng bộ học viên'
+						hint='Gửi danh sách học viên xuống mọi máy chấm công đang hoạt động'
 						icon={<RefreshSvg />}
 						loading={syncing}
 						onClick={syncAll}
-					>
-						Đồng bộ học viên xuống máy
-					</Button>
+					/>
 				) : undefined
 			}
 		>
-			<div
-				className={base.tabs}
-				role='tablist'
+			{/* Tab chuẩn WAI-ARIA (mũi tên chuyển tab, tabpanel nối sẵn) */}
+			<Tabs
+				aria-label='Máy chấm công'
+				value={tab}
+				onChange={(k) => setParams(k === 'devices' ? {} : { tab: k }, { replace: true })}
+				items={TABS.map((t) => ({
+					id: t.key,
+					label:
+						t.key === 'devices' ? (
+							<span className='icon-label'>
+								<FingerprintSvg aria-hidden='true' />
+								{t.label}
+								{pendingCount > 0 && (
+									<span
+										className={styles.pendingBadge}
+										aria-label={`${pendingCount} máy chờ duyệt`}
+									>
+										{pendingCount}
+									</span>
+								)}
+							</span>
+						) : (
+							t.label
+						),
+				}))}
 			>
-				{TABS.map((t) => (
-					<button
-						key={t.key}
-						role='tab'
-						aria-selected={tab === t.key}
-						className={`${base.tabBtn} ${tab === t.key ? base.tabBtnActive : ''}`}
-						onClick={() => setParams(t.key === 'devices' ? {} : { tab: t.key }, { replace: true })}
-					>
-						{t.key === 'devices' && <FingerprintSvg />}
-						{t.label}
-						{t.key === 'devices' && pendingCount > 0 && (
-							<span className={styles.pendingBadge}>{pendingCount}</span>
-						)}
-					</button>
-				))}
-			</div>
-
 			<div className={base.tableCard}>
-				{tab === 'devices' && (
+				{tab === 'devices' && loadError ? (
+					<ErrorState
+						desc={loadError}
+						onRetry={() => {
+							setLoading(true);
+							reload();
+						}}
+						retrying={loading}
+					/>
+				) : tab === 'devices' && (
 					<DevicesPanel
 						devices={devices}
 						loading={loading}
@@ -165,8 +191,9 @@ export default function AttendanceDevices() {
 				)}
 				{tab === 'commands' && <CommandsPanel devices={devices} />}
 			</div>
+			</Tabs>
 
-			{tab === 'devices' && <SetupGuide open={!loading && devices.length === 0} />}
+			{tab === 'devices' && <SetupGuide open={!loading && !loadError && devices.length === 0} />}
 		</AdminLayout>
 	);
 }

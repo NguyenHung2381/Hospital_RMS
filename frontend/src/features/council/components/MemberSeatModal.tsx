@@ -1,6 +1,6 @@
 import { Modal } from '@/shared/components';
 import { useEffect, useId, useState } from 'react';
-import { CheckSvg, SearchSvg, UserCheckSvg, XSvg } from '@/assets/icons';
+import { CheckSvg, SearchSvg, UserCheckSvg, XSvg, WarnSvg } from '@/assets/icons';
 import { getEligibleUsers } from '../api/councilApi';
 import {
 	SEAT_ROLE_LABELS,
@@ -245,12 +245,12 @@ export function MemberSeatModal({
 											</div>
 											{conflictLabel(u) && (
 												<div style={{ fontSize: 11, color: 'var(--tone-red-fg)' }}>
-													⚠ {conflictLabel(u)}
+													<span className='icon-label'><WarnSvg aria-hidden='true' />{conflictLabel(u)}</span>
 												</div>
 											)}
 											{roleWarning(u, role) && (
 												<div style={{ fontSize: 11, color: 'var(--color-orange-500, #ea580c)' }}>
-													⚠ {roleWarning(u, role)}
+													<span className='icon-label'><WarnSvg aria-hidden='true' />{roleWarning(u, role)}</span>
 												</div>
 											)}
 										</div>

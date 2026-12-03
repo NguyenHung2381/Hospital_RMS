@@ -50,6 +50,7 @@ export default function AdminNotifications() {
 		filterType,
 		setFilterType,
 		loading,
+		loadError,
 		pendingDelete,
 		setPendingDelete,
 		deletingBatch,
@@ -97,6 +98,7 @@ export default function AdminNotifications() {
 					filterType={filterType}
 					setFilterType={setFilterType}
 					loading={loading}
+					loadError={loadError}
 					expandedBatch={expandedBatch}
 					recipientsByBatch={recipientsByBatch}
 					loadingRecipients={loadingRecipients}

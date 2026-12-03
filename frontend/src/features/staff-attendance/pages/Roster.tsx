@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
-import { Button, EmptyState, InlineLoading, Pagination } from '@/shared/components';
+import { Button, EmptyState, ErrorState, InlineLoading, Pagination } from '@/shared/components';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
@@ -24,8 +24,9 @@ import {
 import { RosterEditModal, type RosterCell } from '../components/RosterEditModal';
 import { ShiftBadge } from '../components/ShiftBadge';
 import styles from './Roster.module.css';
+import { todayVN } from '@/shared/utils/formatDate';
+import { ChevLSvg, ChevRSvg } from '@/assets/icons';
 
-const todayVN = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
 const monthDays = (month: string) => {
 	const first = `${month}-01`;
 	const n = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
@@ -63,14 +64,21 @@ export default function Roster() {
 		setAnchor(null);
 	};
 
+	// Lỗi lần tải đầu (chưa có dữ liệu) ⇒ hiện ErrorState + thử lại thay vì quay mãi
+	const [loadError, setLoadError] = useState('');
 	const load = useCallback(() => {
 		Promise.all([rosterApi.get(days[0], days[days.length - 1]), shiftApi.list(), patternApi.list()])
 			.then(([r, s, p]) => {
+				setLoadError('');
 				setData(r);
 				setShifts(s);
 				setPatterns(p);
 			})
-			.catch((e) => notify.error(e instanceof Error ? e.message : 'Không thể tải bảng phân ca'));
+			.catch((e) => {
+				const msg = e instanceof Error ? e.message : 'Không thể tải bảng phân ca';
+				setLoadError(msg);
+				notify.error(msg);
+			});
 	}, [days]);
 	useEffect(load, [load]);
 	useRealtimeUpdate(['shift_assignments', 'work_shifts'], load);
@@ -230,8 +238,7 @@ export default function Roster() {
 			<div className={tbl.tableCard}>
 				<div className={tbl.tableHeader}>
 					<div className={styles.controls}>
-						<Button variant='secondary' size='sm' onClick={() => changeMonth(shiftMonth(month, -1))} aria-label='Tháng trước'>
-							‹
+						<Button variant='secondary' size='sm' onClick={() => changeMonth(shiftMonth(month, -1))} aria-label='Tháng trước' icon={<ChevLSvg />}>
 						</Button>
 						<input
 							type='month'
@@ -240,8 +247,7 @@ export default function Roster() {
 							onChange={(e) => e.target.value && changeMonth(e.target.value)}
 							aria-label='Tháng'
 						/>
-						<Button variant='secondary' size='sm' onClick={() => changeMonth(shiftMonth(month, 1))} aria-label='Tháng sau'>
-							›
+						<Button variant='secondary' size='sm' onClick={() => changeMonth(shiftMonth(month, 1))} aria-label='Tháng sau' icon={<ChevRSvg />}>
 						</Button>
 					</div>
 					<div className={tbl.tableControls}>
@@ -335,7 +341,12 @@ export default function Roster() {
 						</Button>
 					</div>
 				)}
-				{!data ? (
+				{!data && loadError ? (
+					<ErrorState
+						desc={loadError}
+						onRetry={load}
+					/>
+				) : !data ? (
 					<InlineLoading />
 				) : filtered.length === 0 ? (
 					<EmptyState
@@ -344,7 +355,12 @@ export default function Roster() {
 					/>
 				) : (
 					<div className={styles.gridWrap}>
-						<table ref={gridRef} className={styles.grid}>
+						{/* Lưới ca × ngày: giữ dạng bảng cuộn ngang trên điện thoại (cột tên đã dính), không đổi thành thẻ */}
+						<table
+							ref={gridRef}
+							className={styles.grid}
+							data-mobile-table
+						>
 							<thead>
 								<tr>
 									<th className={styles.nameCell}>Học viên</th>

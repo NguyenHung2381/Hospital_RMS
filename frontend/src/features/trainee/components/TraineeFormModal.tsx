@@ -8,6 +8,7 @@ import styles from '../pages/Trainees.module.css';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 export function TraineeFormModal({
 	mode,
@@ -63,6 +64,8 @@ export function TraineeFormModal({
 	// Nhãn / bắt buộc / giới hạn / trường tùy chỉnh theo Cấu hình form
 	const cfg = useFormConfig('trainee', 'admin');
 	const [custom, setCustom] = useState<CustomValues>(trainee?.custom ?? {});
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form, custom);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 
 	const set =
@@ -85,6 +88,7 @@ export function TraineeFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<UserCheckSvg />}
 			title={mode === 'add' ? 'Thêm học viên' : 'Chỉnh sửa học viên'}

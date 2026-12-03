@@ -6,6 +6,7 @@ import type { SimpleItem } from '../api/topicApi';
 import type { TopicBulkPatch } from '../hooks/useTopicPage';
 import type { TopicStatus } from '../types/topic.type';
 import { STATUS_CFG } from '../utils/topicHelpers';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 export function TopicBulkEditModal({
 	count,
@@ -25,6 +26,8 @@ export function TopicBulkEditModal({
 	const [status, setStatus] = useState<TopicStatus | ''>('');
 	const [categoryId, setCategoryId] = useState('');
 	const [departmentId, setDepartmentId] = useState('');
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(status, categoryId, departmentId);
 
 	// Chỉ gửi trường được chọn — trường "Giữ nguyên" không đụng tới
 	const patch: TopicBulkPatch = {
@@ -37,6 +40,7 @@ export function TopicBulkEditModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			title='Sửa đồng loạt'
 			subtitle={<>{count} đề tài đã chọn</>}

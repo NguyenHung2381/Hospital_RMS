@@ -342,7 +342,7 @@ export function CertificateModal({
 											<p>
 												Mẫu này không có lớp chữ (chữ đã chuyển thành nét vẽ) nên không tự dò được ô. Bấm{' '}
 												<b>Chỉnh mẫu</b> → <b>Ô dữ liệu</b> → <b>Thêm</b> để đặt từng ô đè lên chỗ cần điền
-												(chữ mẫu dưới ô sẽ được xoá); thẻ <b>Chữ trên mẫu</b> để thay chủ đề, thời gian, ngày ký…
+												(chữ mẫu dưới ô sẽ được xóa); thẻ <b>Chữ trên mẫu</b> để thay chủ đề, thời gian, ngày ký…
 											</p>
 										) : (
 											<p>

@@ -1,15 +1,18 @@
 import { FormField } from '@/shared/components/Input/FormField';
 import { useState, type CSSProperties } from 'react';
-import { CheckSvg, InfoSvg, UploadSvg } from '@/assets/icons';
+import { CheckSvg, UploadSvg } from '@/assets/icons';
 import { FileDropzone, Modal } from '@/shared/components';
+import { ImportTemplateNote } from '@/shared/components/Excel/ImportTemplateNote';
 import { InlineLoading } from '@/shared/components/Loading';
 import {
+	downloadProgramCatalogTemplate,
 	importProgramCatalog,
 	type CatalogImportResult,
 	type CatalogImportStatus,
 } from '../api/trainingProgramApi';
 import styles from '../pages/TrainingPrograms.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const STATUS_TAG: Record<CatalogImportStatus, { label: string; style?: CSSProperties }> = {
 	new: { label: 'Mới', style: { background: 'var(--tone-green-bg)', color: 'var(--tone-green-fg)' } },
@@ -29,7 +32,7 @@ const StatusTag = ({ status }: { status: CatalogImportStatus }) => (
 // nhật theo mã nên nhập lại nhiều lần an toàn — xem programCatalogImportService.
 export function ProgramCatalogImportModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<CatalogImportResult | null>(null);
 	const [result, setResult] = useState<CatalogImportResult | null>(null);
@@ -40,28 +43,18 @@ export function ProgramCatalogImportModal({ onClose, onImported }: { onClose: ()
 		setPreview(null);
 		setError('');
 		if (!f) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			setPreview(await importProgramCatalog(f, true));
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Đọc file thất bại', setError);
 	};
 
 	const commit = async () => {
 		if (!file) return;
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			setResult(await importProgramCatalog(file, false));
 			onImported();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập danh mục thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập danh mục thất bại', setError);
 	};
 
 	const s = preview?.summary;
@@ -73,7 +66,7 @@ export function ProgramCatalogImportModal({ onClose, onImported }: { onClose: ()
 			onClose={onClose}
 			icon={<UploadSvg />}
 			title='Nhập danh mục chương trình'
-			subtitle='Chương trình (sheet "Mã CT") và vòng thực hành (sheet "Bài học")'
+			subtitle='Chương trình đào tạo và vòng thực hành GPHN'
 			size='xl'
 			bodyClassName={styles.modalBody}
 			footer={
@@ -100,15 +93,13 @@ export function ProgramCatalogImportModal({ onClose, onImported }: { onClose: ()
 		>
 			{!result && (
 				<>
-					<div className={styles.noticeBox}>
-						<InfoSvg />
-						<span>
-							Sheet chương trình cần cột <b>Mã Chương trình đào tạo</b> và <b>Tên Chương trình đào tạo</b>;
-							loại hình suy ra từ tiền tố mã (ĐTLT_, GPHN_, CTCV_, THBV_). Sheet vòng: dòng có mã GPHN_* mở
-							chương trình, dòng có mã khác là 1 vòng, dòng chỉ có nội dung là khoa của vòng ngay trên.
-							Trùng mã thì cập nhật; ô trống không xóa dữ liệu đang có.
-						</span>
-					</div>
+					<ImportTemplateNote
+						download={downloadProgramCatalogTemplate}
+						fileName='mau-nhap-danh-muc-chuong-trinh.xlsx'
+						onError={setError}
+					>
+						Bắt buộc: <b>Mã</b> và <b>Tên chương trình</b>. Trùng mã thì cập nhật; ô để trống giữ nguyên dữ liệu cũ.
+					</ImportTemplateNote>
 
 					<FormField label='File Excel (.xlsx)'>
 						<FileDropzone

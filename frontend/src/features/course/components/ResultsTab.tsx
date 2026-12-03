@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BadgeSvg, HistorySvg, KeySvg, LockSvg, RefreshSvg, TrashSvg } from '@/assets/icons';
 import { Modal } from '@/shared/components/Modal';
-import { confirmDialog, DatePicker, ErrorState, promptDialog, RowAction, ToolButton } from '@/shared/components';
+import { confirmDialog, DatePicker, ErrorState, InlineLoading, promptDialog, RowAction, ToolButton } from '@/shared/components';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateVN } from '@/shared/utils/formatDate';
+import { formatDateVN, formatStamp } from '@/shared/utils/formatDate';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import {
 	getGradeHistory,
@@ -27,6 +27,7 @@ import {
 } from '../types/course.type';
 import { GradebookTable } from './GradebookTable';
 import styles from '../pages/Courses.module.css';
+import { traineeDetailState } from '../../trainee/utils/detailNav';
 
 const PART_LABEL: Record<GradePart, string> = { theory: 'LT', practice: 'TH' };
 
@@ -106,7 +107,7 @@ export function ResultsTab({
 	}, [historyOf]);
 
 	if (error) return <ErrorState desc={error} onRetry={() => void load()} />;
-	if (!book) return <div className={styles.subEmpty}>Đang tải bảng điểm…</div>;
+	if (!book) return <InlineLoading label='Đang tải bảng điểm…' />;
 
 	// Khóa điểm / cấp GCN tính trên cả khóa; bảng + số liệu hiển thị theo chương trình đang chọn.
 	const toIssue = book.rows.filter((r) => r.computed.result === 'pass' && !r.certificate_id).length;
@@ -273,7 +274,15 @@ export function ResultsTab({
 									title='Xóa hẳn giấy chứng nhận'
 									aria-label={`Xóa hẳn giấy chứng nhận ${cert.cert_no}`}
 									disabled={busy}
-									onClick={() => void d.removeCertificate(cert.id).then(load)}
+									onClick={async () => {
+										const ok = await confirmDialog({
+											title: 'Xóa hẳn giấy chứng nhận?',
+											message: `Giấy chứng nhận số ${cert.cert_no} sẽ bị xóa vĩnh viễn (không chỉ thu hồi) và không khôi phục được.`,
+											confirmLabel: 'Xóa hẳn',
+											tone: 'danger',
+										});
+										if (ok) void d.removeCertificate(cert.id).then(load);
+									}}
 								>
 									<TrashSvg />
 								</button>
@@ -293,7 +302,7 @@ export function ResultsTab({
 				{shown.rows.length} học viên · Đạt {passed.length} · Chưa đạt{' '}
 				{shown.rows.filter((r) => r.computed.result === 'fail').length} · Chưa đủ điểm{' '}
 				{shown.rows.filter((r) => r.computed.result == null).length}. Điểm bài thi trên hệ thống tự điền vào cột LT/TH
-				(quy về thang 10). Giảng viên nhập phần mình được phân ở cổng cá nhân.
+				(quy về thang 10). Giảng viên nhập phần mình được phân ở cổng nhân viên.
 				{programId && ' Khóa điểm và cấp giấy chứng nhận áp dụng cho cả khóa (mọi chương trình).'}
 			</div>
 			<GradebookTable
@@ -302,6 +311,7 @@ export function ResultsTab({
 				toolbar={toolbar}
 				rowActions={rowActions}
 				traineeHref={has('trainees:read') ? (r) => `/admin/trainees/${r.trainee_id}?tab=results` : undefined}
+				traineeLinkState={traineeDetailState('Về kết quả của khóa')}
 				onSave={async (rows, source) => {
 					const r = await saveGradesBulk(courseId, rows, source);
 					showToast('success', `Đã lưu điểm ${r.saved} học viên`);
@@ -330,7 +340,7 @@ export function ResultsTab({
 									</div>
 									<div className={styles.subRowMeta}>
 										{SOURCE_LABEL[h.source] ?? h.source} · {h.changed_by_name ?? '—'} ·{' '}
-										{new Date(h.changed_at).toLocaleString('vi-VN')}
+										{formatStamp(h.changed_at)}
 										{h.note ? ` · ${h.note}` : ''}
 									</div>
 								</div>

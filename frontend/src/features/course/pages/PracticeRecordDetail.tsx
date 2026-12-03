@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CheckSvg, ChevLSvg, LayersSvg, XSvg } from '@/assets/icons';
+import { CalendarSvg, CheckSvg, ChevLSvg, LayersSvg, XSvg, RefreshSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { Button, confirmDialog, InlineLoading } from '@/shared/components';
@@ -110,6 +110,11 @@ export default function PracticeRecordDetail() {
 	const back = () =>
 		navigate(enrollment?.program_id ? `/admin/gphn?program=${encodeURIComponent(enrollment.program_id)}` : '/admin/gphn');
 	const goTab = (key: Tab) => setParams(key === 'info' ? {} : { tab: key }, { replace: true });
+	// Tab vòng khoa kèm điểm cần tới: 1 vòng cụ thể (bấm đoạn trên thanh tiến độ) hoặc ô xếp lịch
+	const goRotations = (target: { rot: string } | { focus: 'schedule' }) =>
+		setParams({ tab: 'rotations', ...target }, { replace: true });
+	const focusRotation = tab === 'rotations' ? params.get('rot') : null;
+	const focusSchedule = tab === 'rotations' && params.get('focus') === 'schedule';
 	const onSaved = (patch?: EnrollmentUpdate) => {
 		if (patch)
 			setRecord((r) => (r && r.key === enrollmentId ? { ...r, enrollment: { ...r.enrollment, ...patch } } : r));
@@ -129,7 +134,7 @@ export default function PracticeRecordDetail() {
 			await decideEnrollment(enrollment.id, status);
 			showToast('success', status === 'approved' ? 'Đã duyệt — bước tiếp: xếp lịch thực hành' : 'Đã từ chối hồ sơ');
 			await load();
-			if (status === 'approved') goTab('rotations');
+			if (status === 'approved') goRotations({ focus: 'schedule' });
 		} catch (e) {
 			showToast('error', (e as Error).message || 'Cập nhật thất bại');
 		} finally {
@@ -153,7 +158,7 @@ export default function PracticeRecordDetail() {
 					<p>{failed}</p>
 					<Button
 						variant='secondary'
-						onClick={() => void load()}
+						onClick={() => void load()} icon={<RefreshSvg />}
 					>
 						Thử lại
 					</Button>
@@ -213,11 +218,49 @@ export default function PracticeRecordDetail() {
 								className={styles.btnGhost}
 								onClick={() => void load()}
 							>
-								Thử lại
-							</button>
+								<span className='icon-label'><RefreshSvg aria-hidden='true' />Thử lại</span></button>
 						</div>
 					)}
+					{/* Đầu hồ sơ 2 dòng: (1) mã thực hành ở vị trí cố định · chương trình · đợt · thời gian;
+					    (2) trạng thái hồ sơ + việc tiếp theo (duyệt / xếp vòng đầu tiên) */}
 					<div className={styles.summaryCard}>
+						<div className={local.summaryTop}>
+							<span
+								className={enrollment.practice_code ? local.code : `${local.code} ${local.codeMissing}`}
+								title='Mã thực hành'
+							>
+								{enrollment.practice_code || 'Chưa có mã'}
+							</span>
+							<span className={local.summaryTitle}>
+								<span title={enrollment.program_code ? `Mã chương trình ${enrollment.program_code}` : undefined}>
+									{enrollment.program_name || enrollment.program_code || 'Chưa chọn chương trình'}
+								</span>
+								{course && (
+									<>
+										<span
+											className={local.sep}
+											aria-hidden='true'
+										>
+											·
+										</span>
+										<span className={local.summaryMeta}>{course.name}</span>
+									</>
+								)}
+								{(enrollment.start_date || enrollment.end_date) && (
+									<>
+										<span
+											className={local.sep}
+											aria-hidden='true'
+										>
+											·
+										</span>
+										<span className={`${local.summaryMeta} ${local.nowrap}`}>
+											{formatDateVN(enrollment.start_date) || '…'} – {formatDateVN(enrollment.end_date) || '…'}
+										</span>
+									</>
+								)}
+							</span>
+						</div>
 						<div className={styles.summaryChips}>
 							{status && (
 								<span
@@ -230,42 +273,57 @@ export default function PracticeRecordDetail() {
 							{approved && (
 								<span className={styles.summaryChip}>{PROGRESS_LABEL[enrollment.progress_status ?? 'in_progress']}</span>
 							)}
-							{enrollment.practice_code && <span className={styles.summaryChip}>Mã {enrollment.practice_code}</span>}
-							<span className={styles.summaryChip}>
-								{enrollment.program_code || enrollment.program_name || 'Chưa chọn chương trình'}
-							</span>
-							{course && <span className={styles.summaryChip}>{course.name}</span>}
-							{(enrollment.start_date || enrollment.end_date) && (
-								<span className={styles.summaryChip}>
-									{formatDateVN(enrollment.start_date) || '…'} – {formatDateVN(enrollment.end_date) || '…'}
-								</span>
-							)}
+							{enrollment.status === 'pending' &&
+								(canApprove ? (
+									<>
+										<span className={styles.hint}>Việc tiếp theo: duyệt hồ sơ rồi xếp lịch thực hành.</span>
+										<Button
+											size='sm'
+											icon={<CheckSvg />}
+											loading={busy}
+											onClick={() => void decide('approved')}
+										>
+											Duyệt hồ sơ
+										</Button>
+										<Button
+											size='sm'
+											variant='secondary'
+											icon={<XSvg />}
+											disabled={busy}
+											onClick={() => void decide('rejected')}
+										>
+											Từ chối
+										</Button>
+									</>
+								) : (
+									<span className={styles.hint}>Đang chờ duyệt — duyệt xong mới xếp lịch thực hành.</span>
+								))}
 							{approved && !enrollment.rotation_total && (
-								<span className={`${styles.summaryChip} ${local.warn}`}>Chưa xếp lịch</span>
+								<>
+									<span className={local.warn}>Chưa xếp lịch thực hành</span>
+									{/* Xếp lịch cần quyền sửa khóa học (courses:update) — người chỉ xem chỉ thấy cảnh báo */}
+									{canEdit &&
+										(enrollment.program_id ? (
+											<Button
+												size='sm'
+												icon={<CalendarSvg />}
+												onClick={() => goRotations({ focus: 'schedule' })}
+											>
+												Xếp vòng thực hành đầu tiên
+											</Button>
+										) : (
+											<Button
+												size='sm'
+												variant='secondary'
+												onClick={() => goTab('info')}
+												title='Các vòng khoa sinh theo chương trình — chọn chương trình trước'
+											>
+												Chọn chương trình để xếp lịch
+											</Button>
+										))}
+								</>
 							)}
 						</div>
-						{enrollment.status === 'pending' && canApprove && (
-							<div className={styles.summaryChips}>
-								<span className={styles.hint}>Hồ sơ đang chờ duyệt — duyệt xong mới xếp lịch thực hành.</span>
-								<Button
-									size='sm'
-									icon={<CheckSvg />}
-									loading={busy}
-									onClick={() => void decide('approved')}
-								>
-									Duyệt hồ sơ
-								</Button>
-								<Button
-									size='sm'
-									variant='secondary'
-									icon={<XSvg />}
-									disabled={busy}
-									onClick={() => void decide('rejected')}
-								>
-									Từ chối
-								</Button>
-							</div>
-						)}
 					</div>
 
 					{approved && barRows && barRows.length > 0 && (
@@ -276,7 +334,7 @@ export default function PracticeRecordDetail() {
 								from={enrollment.start_date}
 								to={enrollment.end_date}
 								ariaLabel='Các vòng khoa'
-								onSelect={() => goTab('rotations')}
+								onSelect={(seg) => goRotations({ rot: seg.id })}
 							/>
 							<div style={{ marginTop: 'var(--space-3)' }}>
 								<ProgressLegend />
@@ -298,7 +356,7 @@ export default function PracticeRecordDetail() {
 								onClick={() => goTab(t.key)}
 							>
 								{t.label}
-								{t.key === 'rotations' && <span>({enrollment.rotation_total})</span>}
+								{t.key === 'rotations' && <span className={crud.tabCount}>{enrollment.rotation_total}</span>}
 								{t.key === 'registration' && filesMissing && <span className={local.warn}>Thiếu hồ sơ</span>}
 							</button>
 						))}
@@ -338,6 +396,8 @@ export default function PracticeRecordDetail() {
 								hasProgram={!!enrollment.program_id}
 								approved={approved}
 								enrollmentStart={enrollment.start_date ? enrollment.start_date.slice(0, 10) : null}
+								focusRotationId={focusRotation}
+								focusSchedule={focusSchedule}
 								onChanged={() => onSaved()}
 							/>
 						</div>

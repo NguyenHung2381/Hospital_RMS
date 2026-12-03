@@ -17,12 +17,12 @@ import type {
 	MergeStatus,
 	Side,
 } from '../types/personMerge.type';
+import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 
 export function usePersonMerge() {
 	const [status, setStatus] = useState<MergeStatus>('PENDING');
 	const [reason, setReason] = useState<MergeReason | ''>('');
 	const [search, setSearch] = useState('');
-	const [debouncedSearch, setDebouncedSearch] = useState('');
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
@@ -38,10 +38,8 @@ export function usePersonMerge() {
 	const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 	useRealtimeUpdate('person_merge', refresh);
 
-	useEffect(() => {
-		const t = setTimeout(() => setDebouncedSearch(search), 300);
-		return () => clearTimeout(t);
-	}, [search]);
+	// Gõ xong 300ms mới gọi API
+	const debouncedSearch = useDebouncedValue(search);
 
 	useEffect(() => {
 		const controller = new AbortController();

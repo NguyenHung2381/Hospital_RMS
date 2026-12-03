@@ -1,8 +1,9 @@
-import { KeySvg } from '@/assets/icons';
+import { KeySvg, CheckSvg, CopySvg } from '@/assets/icons';
 import { useState } from 'react';
 import { Modal } from '@/shared/components';
 import styles from '../pages/UserList.module.css';
 import type { User } from '../types/user.type';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 interface ResetPasswordModalProps {
 	user: User;
@@ -16,21 +17,16 @@ export function ResetPasswordModal({
 	onClose,
 	onConfirm,
 }: ResetPasswordModalProps) {
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState<string | null>(null);
 	const [tempPassword, setTempPassword] = useState<string | null>(null);
 	const [copied, setCopied] = useState(false);
 
 	const handleConfirm = async () => {
-		setLoading(true);
 		setError(null);
-		try {
+		await run(async () => {
 			setTempPassword(await onConfirm());
-		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Có lỗi xảy ra');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Có lỗi xảy ra', setError);
 	};
 
 	const copy = async () => {
@@ -71,7 +67,7 @@ export function ResetPasswordModal({
 								className={styles.btnCancel}
 								onClick={() => void copy()}
 							>
-								{copied ? 'Đã sao chép' : 'Sao chép'}
+								<span className='icon-label'>{copied ? <CheckSvg aria-hidden='true' /> : <CopySvg aria-hidden='true' />}{copied ? 'Đã sao chép' : 'Sao chép'}</span>
 							</button>
 							<button
 								type='button'

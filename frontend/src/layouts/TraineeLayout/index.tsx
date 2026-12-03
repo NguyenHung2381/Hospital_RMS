@@ -9,6 +9,7 @@ import { logout } from '../../features/auth/api/authApi';
 import { TRAINEE_HOME } from '../../app/router/authHelpers';
 import TwoFactorReminder from '../../shared/components/TwoFactorReminder';
 import { useMediaQuery } from '../../shared/hooks/useMediaQuery';
+import { usePageActionsMarks } from '../../shared/hooks/usePageActionsMarks';
 import { maxWidth } from '../../shared/utils/breakpoints';
 import { getInitials } from '../../shared/utils/helper';
 import { getStoredUser, type StoredUser } from '../../shared/utils/storage';
@@ -94,16 +95,19 @@ export default function TraineeLayout({
 	const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 	// Cùng mốc với @media (max-width: 1024px) trong CSS
 	const isNarrow = useMediaQuery(maxWidth('lg'));
+	const pageActionsRef = usePageActionsMarks();
 	// Kéo cửa sổ rộng quá mốc lg khi ngăn kéo đang mở: đóng luôn để lớp phủ không còn che trang
 	if (!isNarrow && drawerOpen) setDrawerOpen(false);
 	const drawerActive = isNarrow && drawerOpen;
 	const drawerTriggerRef = useRef<HTMLButtonElement>(null);
 	const drawerCloseRef = useRef<HTMLButtonElement>(null);
+	const drawerRef = useRef<HTMLElement>(null);
 	useMobileDrawer({
 		active: drawerActive,
 		onClose: closeDrawer,
 		initialFocusRef: drawerCloseRef,
 		triggerRef: drawerTriggerRef,
+		containerRef: drawerRef,
 	});
 
 	const {
@@ -181,6 +185,7 @@ export default function TraineeLayout({
 
 			{/* ══ MENU BÊN TRÁI ══ */}
 			<aside
+				ref={drawerRef}
 				id='trainee-sidebar'
 				className={`${styles.sidebar} ${drawerOpen ? styles.sidebarOpen : ''}`}
 				aria-label='Điều hướng học viên'
@@ -340,7 +345,7 @@ export default function TraineeLayout({
 								{pageTitle && <h1 className={styles.pageTitle}>{pageTitle}</h1>}
 								{pageSubtitle && <p className={styles.pageSubtitle}>{pageSubtitle}</p>}
 							</div>
-							{headerActions && <div className={styles.pageActions} data-page-actions=''>{headerActions}</div>}
+							{headerActions && <div className={styles.pageActions} ref={pageActionsRef} data-page-actions=''>{headerActions}</div>}
 						</div>
 					</div>
 				)}

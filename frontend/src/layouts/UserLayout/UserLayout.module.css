@@ -669,12 +669,8 @@ a.trailItem:hover {
 	flex-direction: column;
 	min-width: 0;
 }
-/* Trình duyệt cũ không có overflow-x: clip (khung ngoài) → chặn tràn ngang ở đây. Xem AdminLayout. */
-@supports not (overflow-x: clip) {
-	.pageArea {
-		overflow-x: hidden;
-	}
-}
+/* Trình duyệt cũ (Chrome < 90) không có overflow-x: clip: chặn tràn ngang ở body (global.css),
+   KHÔNG dùng overflow-x: hidden ở đây — biến vùng trang thành vùng cuộn riêng làm chết mọi position: sticky bên trong. */
 
 /* <main tabIndex={-1}> nhận focus từ liên kết "Bỏ qua tới nội dung" — không vẽ viền */
 .pageArea:focus {
@@ -799,11 +795,20 @@ a.trailItem:hover {
 		width: min(288px, 86vw);
 		transform: translateX(-100%);
 		box-shadow: none;
+		/* inert (Chrome 102+) không có trên Chromium 88–89 của người dùng: ẩn hẳn ngăn kéo đóng để
+		   Tab / trình đọc màn hình không vào được; ẩn sau khi trượt ra xong (trễ bằng thời gian trượt). */
+		visibility: hidden;
+		transition:
+			width 220ms ease,
+			transform 260ms ease,
+			visibility 0s linear 260ms;
 	}
 
 	.sidebarOpen {
 		transform: translateX(0);
 		box-shadow: var(--shadow-md);
+		visibility: visible;
+		transition-delay: 0s;
 	}
 
 	.sidebarClose {

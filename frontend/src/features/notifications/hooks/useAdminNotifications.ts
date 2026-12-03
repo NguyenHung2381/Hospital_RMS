@@ -1,6 +1,7 @@
 import { showToast } from '@/shared/utils/feedback';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
 import { useEffect, useMemo, useState } from 'react';
+import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { getDepartments } from '../../department/api/departmentApi';
 import type { Department } from '../../department/types/department.type';
 import { getTopics } from '../../topics/api/topicApi';
@@ -149,6 +150,9 @@ export function useAdminNotifications() {
 	const [pendingDelete, setPendingDelete] = useState<AdminNotification | null>(null);
 	const [deletingBatch, setDeletingBatch] = useState(false);
 	const [refreshKey, setRefreshKey] = useState(0);
+	const [loadError, setLoadError] = useState('');
+	// Gõ tìm kiếm: chờ ngừng gõ mới gọi API (trước đây mỗi phím một lượt)
+	const debouncedSearch = useDebouncedValue(search.trim(), 300);
 
 	// ── Recipient drill-down (mở rộng 1 lượt gửi) ────
 	const [expandedBatch, setExpandedBatch] = useState<string | null>(null);
@@ -202,14 +206,15 @@ export function useAdminNotifications() {
 					page,
 					limit: pageSize,
 					type: filterType || undefined,
-					search: search || undefined,
+					search: debouncedSearch || undefined,
 				});
 				if (!cancelled) {
 					setRows(res.data);
 					setTotal(res.pagination.total);
+					setLoadError('');
 				}
-			} catch {
-				// ignore
+			} catch (e) {
+				if (!cancelled) setLoadError(e instanceof Error ? e.message : 'Không tải được lịch sử thông báo');
 			} finally {
 				if (!cancelled) setLoading(false);
 			}
@@ -217,7 +222,7 @@ export function useAdminNotifications() {
 		return () => {
 			cancelled = true;
 		};
-	}, [page, pageSize, filterType, search, refreshKey]);
+	}, [page, pageSize, filterType, debouncedSearch, refreshKey]);
 
 	const handleSend = async () => {
 		if (!form.title.trim()) {
@@ -315,6 +320,7 @@ export function useAdminNotifications() {
 	const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
 	return {
+		loadError,
 		form,
 		setForm,
 		depts,

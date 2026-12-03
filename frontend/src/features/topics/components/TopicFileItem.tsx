@@ -62,7 +62,9 @@ export function TopicFileItem({
 			<div className={styles.fileActions}>
 				{viewable && (
 					<button
+						type='button'
 						className={styles.btnFileView}
+						aria-label={`Xem ${file.file_name}`}
 						onClick={() => onView({ url: file.file_url, name: file.file_name, isWord: kind === 'word' })}
 					>
 						<EyeSvg /> Xem
@@ -74,8 +76,10 @@ export function TopicFileItem({
 					download={file.file_name}
 					target='_blank'
 					rel='noreferrer'
+					aria-label={`Tải ${file.file_name}`}
+					title='Tải xuống'
 				>
-					<DownloadSvg />
+					<DownloadSvg aria-hidden='true' />
 				</a>
 			</div>
 		</div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AuthLayout from '../../../layouts/AuthLayout';
 import { checkPassword, PASSWORD_HINT } from '../../../shared/utils/password';
@@ -25,6 +25,15 @@ export default function ForgotPassword() {
 	const [info, setInfo] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+	// "Gửi lại mã" chờ 60 giây như cổng công khai — bấm dồn sẽ dính giới hạn của máy chủ
+	const [resendAt, setResendAt] = useState(0);
+	const [now, setNow] = useState(() => Date.now());
+	const cooldown = Math.max(0, Math.ceil((resendAt - now) / 1000));
+	useEffect(() => {
+		if (resendAt <= Date.now()) return;
+		const t = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(t);
+	}, [resendAt]);
 	const captcha = useCaptcha();
 	const CAPTCHA_REQUIRED = 'Vui lòng tích ô xác nhận "Tôi không phải người máy" trước khi gửi.';
 
@@ -47,8 +56,11 @@ export default function ForgotPassword() {
 		if (!proof) return setError(CAPTCHA_REQUIRED);
 		void run(async () => {
 			try {
-				setInfo(await forgotPasswordApi(username.trim(), proof));
+				const msg = await forgotPasswordApi(username.trim(), proof);
+				setInfo(step === 2 ? `Đã gửi lại mã. ${msg}` : msg);
 				setStep(2);
+				setNow(Date.now());
+				setResendAt(Date.now() + 60_000);
 			} finally {
 				captcha.reload();
 			}
@@ -70,7 +82,10 @@ export default function ForgotPassword() {
 				captcha.reload();
 				throw err;
 			}
-			navigate('/login', { replace: true });
+			navigate('/login', {
+				replace: true,
+				state: { notice: 'Đã đặt lại mật khẩu. Đăng nhập bằng mật khẩu mới.' },
+			});
 		});
 	};
 
@@ -119,16 +134,48 @@ export default function ForgotPassword() {
 						<span>{error}</span>
 					</div>
 				)}
-				{step === 2 && info && <p className={styles.loginSubtitle}>{info}</p>}
+				{step === 2 && (
+					<p className={styles.loginSubtitle}>
+						Tài khoản: <strong>{username.trim()}</strong>{' '}
+						<button
+							type='button'
+							className={styles.linkButton}
+							disabled={busy}
+							onClick={() => {
+								setStep(1);
+								setCode('');
+								setInfo(null);
+								setError(null);
+								setResendAt(0);
+							}}
+						>
+							Đổi tài khoản
+						</button>
+					</p>
+				)}
+				{step === 2 && info && (
+					<p
+						className={styles.loginSubtitle}
+						role='status'
+					>
+						{info}
+					</p>
+				)}
 				<form onSubmit={step === 1 ? sendOtp : submitReset} className={styles.loginForm} noValidate>
 					{step === 1 ? (
 						input('username', 'Tên đăng nhập hoặc email', username, setUsername, { autoFocus: true, autoComplete: 'username', placeholder: 'Email hoặc tài khoản' })
 					) : (
 						<>
 							{input('otp', 'Mã OTP (6 số)', code, setCode, { inputMode: 'numeric', maxLength: 6, autoComplete: 'one-time-code', autoFocus: true })}
-							{input('pwd', 'Mật khẩu mới', pwd, setPwd, { password: true, autoComplete: 'new-password' })}
+							{input('pwd', 'Mật khẩu mới', pwd, setPwd, { password: true, autoComplete: 'new-password', 'aria-describedby': 'pwd-hint' })}
 							{input('confirm', 'Nhập lại mật khẩu mới', confirm, setConfirm, { password: true, autoComplete: 'new-password' })}
-							<p className={styles.loginSubtitle} style={{ margin: 0 }}>{PASSWORD_HINT}; không chứa tên đăng nhập.</p>
+							<p
+								id='pwd-hint'
+								className={styles.loginSubtitle}
+								style={{ margin: 0 }}
+							>
+								{PASSWORD_HINT}; không chứa tên đăng nhập.
+							</p>
 						</>
 					)}
 					{captcha.field}
@@ -136,9 +183,13 @@ export default function ForgotPassword() {
 						{busy ? 'Đang xử lý...' : step === 1 ? 'Gửi mã OTP' : 'Đặt lại mật khẩu'}
 					</button>
 					{step === 2 && (
-						<button type='button' className={styles.forgotLink} disabled={busy} onClick={() => sendOtp()}
-							style={{ background: 'none', border: 'none', cursor: 'pointer', alignSelf: 'center' }}>
-							Gửi lại mã
+						<button
+							type='button'
+							className={styles.linkButton}
+							disabled={busy || cooldown > 0}
+							onClick={() => sendOtp()}
+						>
+							{cooldown > 0 ? `Gửi lại mã sau ${cooldown} giây` : 'Gửi lại mã'}
 						</button>
 					)}
 					<Link to='/login' className={styles.forgotLink} style={{ alignSelf: 'center' }}>

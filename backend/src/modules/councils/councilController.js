@@ -2,7 +2,7 @@ const councilService = require('./councilService');
 const councilAssignmentService = require('./councilAssignmentService');
 const councilAutoAssignService = require('./councilAutoAssignService');
 const councilImportService = require('./councilImportService');
-const { success, created, notFound } = require('../../utils/response');
+const { success, created, notFound, sendWorkbook } = require('../../utils/response');
 const { createCrudController } = require('../../shared/crudController');
 const { asyncHandler } = require('../../utils/asyncHandler');
 const { formFlag } = require('../../utils/formFlag');
@@ -16,6 +16,14 @@ const autoAssign = asyncHandler(async (req, res) => {
 		: '';
 	return success(res, result, `Đã tạo ${result.councils_created} hội đồng nháp${failedNote}`);
 });
+
+const importTemplate = asyncHandler(async (req, res) =>
+	sendWorkbook(
+		res,
+		await councilImportService.templateWorkbook(req.body.round_id),
+		'mau-nhap-hoi-dong.xlsx',
+	),
+);
 
 const importExcel = asyncHandler(async (req, res) => {
 	if (!req.file) {
@@ -134,6 +142,7 @@ module.exports = {
 	...base,
 	autoAssign,
 	importExcel,
+	importTemplate,
 	getMembers,
 	addMember,
 	updateMember,

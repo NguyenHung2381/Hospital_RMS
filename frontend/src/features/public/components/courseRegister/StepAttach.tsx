@@ -4,8 +4,8 @@ import type {
 	RegistrationFileKind,
 	RegistrationSource,
 } from '../../api/publicApi';
+import { CheckedFileSlot } from './CheckedFileSlot';
 import { DraftDocuments } from './DraftDocuments';
-import { FileSlot } from './FileSlot';
 import s from '../../pages/CourseRegisterPublic.module.css';
 
 interface Props {
@@ -16,10 +16,12 @@ interface Props {
 	errors: Record<string, string | undefined>;
 	/** Chỉ nội viện (đã khớp hồ sơ nhân sự): dữ liệu để máy chủ điền sẵn tờ trình */
 	draft?: DraftProposalPayload;
+	/** Số CCCD đã khai ở bước trước — máy so với mã QR khi kiểm file CCCD */
+	nationalId?: string;
 }
 
 // Mục "Hồ sơ đính kèm": mỗi loại hồ sơ bắt buộc 1 ô file (danh sách lấy từ máy chủ — rules.attachments)
-export function StepAttach({ source, rules, files, onFile, errors, draft }: Props) {
+export function StepAttach({ source, rules, files, onFile, errors, draft, nationalId }: Props) {
 	const internal = source === 'internal';
 	return (
 		<>
@@ -30,13 +32,13 @@ export function StepAttach({ source, rules, files, onFile, errors, draft }: Prop
 				</>
 			) : (
 				<div className={s.note}>
-					Đính kèm đủ 4 giấy tờ bên dưới, mỗi ô 1 file (PDF, JPG hoặc PNG). Phòng Đào tạo dùng các file này để xét
-					duyệt; file cũng được lưu vào hồ sơ học viên của bạn.
+					Đính kèm các giấy tờ bên dưới, mỗi ô 1 file (PDF, JPG hoặc PNG); ô ghi «có thể nộp sau» được để trống và
+					bổ sung sau. Phòng Đào tạo dùng các file này để xét duyệt; file cũng được lưu vào hồ sơ học viên của bạn.
 				</div>
 			)}
 			<div className={s.slotGrid}>
 				{rules.kinds[source].map((k) => (
-					<FileSlot
+					<CheckedFileSlot
 						key={k.key}
 						kind={k.key}
 						label={k.label}
@@ -48,6 +50,7 @@ export function StepAttach({ source, rules, files, onFile, errors, draft }: Prop
 						error={errors[`file_${k.key}`]}
 						extensions={rules.extensions}
 						maxSizeMB={rules.max_size_mb}
+						nationalId={nationalId}
 					/>
 				))}
 			</div>

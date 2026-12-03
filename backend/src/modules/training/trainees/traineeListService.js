@@ -8,6 +8,7 @@ const {
 	queryAll,
 	nowSql,
 	outerApply,
+	jsonArray,
 	ilike,
 	likeCi,
 	datePart,
@@ -186,9 +187,23 @@ const getAll = async (query = {}, actor = null) => {
 			)
 		: '';
 
+	// Người có nhiều lượt khớp: kèm cả danh sách (khóa + trạng thái từng lượt) để bảng mở ra xem,
+	// tránh hiểu nhầm trạng thái của lượt gần nhất áp cho mọi lượt.
+	const matchedList = byEnrollment
+		? `, CASE WHEN le.matched_enrollment_count > 1 THEN ${jsonArray(
+				`SELECT e.id, e.course_id, c.name AS course_name, tp.name AS program_name,
+				        e.status, e.progress_status
+				 FROM course_enrollments e
+				 JOIN courses c ON c.id = e.course_id
+				 LEFT JOIN training_programs tp ON tp.id = e.program_id
+				 WHERE ${matchConds.join(' AND ')}`,
+				'e.created_at DESC',
+			)} END AS matched_enrollments`
+		: '';
+
 	const sets = await queryAll(req, [
 		`
-    ${traineeSelectWith(`, ${DOC_STATE_SQL('t')} AS doc_state${byEnrollment ? ', le.*' : ''}`, latestEnrollment)} ${whereSql}
+    ${traineeSelectWith(`, ${DOC_STATE_SQL('t')} AS doc_state${byEnrollment ? `, le.*${matchedList}` : ''}`, latestEnrollment)} ${whereSql}
     ORDER BY t.created_at DESC
     ${pg.fetchClause}
 		`,
@@ -210,7 +225,14 @@ const getAll = async (query = {}, actor = null) => {
 
 	const canSeeSensitive = canReadSensitive(actor);
 	return {
-		data: sets[0].map((r) => maskSensitive(r, canSeeSensitive)),
+		data: sets[0].map((r) =>
+			maskSensitive(
+				typeof r.matched_enrollments === 'string'
+					? { ...r, matched_enrollments: JSON.parse(r.matched_enrollments) }
+					: r,
+				canSeeSensitive,
+			),
+		),
 		pagination: { page: pg.page, limit: pg.limit, total: sets[1][0]?.total ?? 0 },
 		type_counts: {
 			'': sets[3][0]?.total ?? 0,

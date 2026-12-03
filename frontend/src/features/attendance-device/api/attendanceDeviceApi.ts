@@ -13,13 +13,7 @@ import type {
 	Timesheet,
 	TraineeCandidate,
 } from '../types/attendanceDevice.type';
-
-const qs = (params: Record<string, string | number | undefined | null>) => {
-	const sp = new URLSearchParams();
-	for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
-	const s = sp.toString();
-	return s ? `?${s}` : '';
-};
+import { queryString } from '@/shared/api/path';
 
 export const attendanceDeviceApi = {
 	list: () => apiClient.get<AttendanceDevice[]>('/attendance-devices'),
@@ -52,14 +46,14 @@ export const attendanceDeviceApi = {
 	syncAll: () => apiClient.post<{ queued: number }>('/attendance-devices/sync', {}),
 
 	punches: (q: { status?: PunchFilter; from?: string; to?: string; device_id?: number | '' }) =>
-		apiClient.get<DevicePunch[]>(`/attendance-devices/punches${qs(q)}`),
+		apiClient.get<DevicePunch[]>(`/attendance-devices/punches${queryString(q)}`),
 
 	rematch: (days = 7) =>
 		apiClient.post<{ matched: number; total: number }>('/attendance-devices/punches/rematch', { days }),
 
 	/** Bảng công trong khoảng ngày (tối đa 93 ngày) */
 	timesheet: (q: { from: string; to: string; device_id?: number | '' }) =>
-		apiClient.get<Timesheet>(`/attendance-devices/timesheet${qs(q)}`),
+		apiClient.get<Timesheet>(`/attendance-devices/timesheet${queryString(q)}`),
 
 	/** File Excel: Tổng hợp · Bảng công · Lượt chấm */
 	exportTimesheet: (q: { from: string; to: string; device_id?: number | '' }) =>
@@ -86,7 +80,7 @@ export const attendanceDeviceApi = {
 			link_id: linkId,
 		}),
 
-	/** linkId: lần ghép cần gỡ (lần đã xoá mã cũ); null = lần đang dùng */
+	/** linkId: lần ghép cần gỡ (lần đã xóa mã cũ); null = lần đang dùng */
 	unlinkPin: (id: number, pin: string, linkId: number | null) =>
 		apiClient.delete<null>(
 			`/attendance-devices/${id}/pins/${encodeURIComponent(pin)}${linkId ? `?link_id=${linkId}` : ''}`,
@@ -99,7 +93,7 @@ export const attendanceDeviceApi = {
 	refreshPeople: (id: number) =>
 		apiClient.post<{ queued: boolean }>(`/attendance-devices/${id}/people/refresh`, {}),
 
-	/** Xoá người dùng khỏi máy (học viên ⇒ ngưng đồng bộ trên máy này) */
+	/** Xóa người dùng khỏi máy (học viên ⇒ ngưng đồng bộ trên máy này) */
 	deletePeople: (id: number, pins: string[]) =>
 		apiClient.post<{ queued: number; blocked: number; skipped: number }>(
 			`/attendance-devices/${id}/people/delete`,
@@ -112,10 +106,10 @@ export const attendanceDeviceApi = {
 			trainee_ids: traineeIds,
 		}),
 
-	/** Xoá lượt chấm trong bộ nhớ máy (lượt đã về hệ thống giữ nguyên) */
+	/** Xóa lượt chấm trong bộ nhớ máy (lượt đã về hệ thống giữ nguyên) */
 	clearLog: (id: number) => apiClient.post<{ queued: number }>(`/attendance-devices/${id}/clear-log`, {}),
 
-	/** Xoá sạch máy — confirm = tên máy */
+	/** Xóa sạch máy — confirm = tên máy */
 	clearData: (id: number, confirm: string, blockTrainees: boolean) =>
 		apiClient.post<{ queued: number; blocked: number }>(`/attendance-devices/${id}/clear-data`, {
 			confirm,
@@ -124,8 +118,8 @@ export const attendanceDeviceApi = {
 
 	/** Tìm học viên để ghép (tên / mã / số điện thoại, ≥ 2 ký tự) */
 	traineeCandidates: (q: string) =>
-		apiClient.get<TraineeCandidate[]>(`/attendance-devices/trainee-candidates${qs({ q })}`),
+		apiClient.get<TraineeCandidate[]>(`/attendance-devices/trainee-candidates${queryString({ q })}`),
 
 	commands: (q: { device_id?: number | ''; status?: CommandStatus | '' }) =>
-		apiClient.get<DeviceCommand[]>(`/attendance-devices/commands${qs(q)}`),
+		apiClient.get<DeviceCommand[]>(`/attendance-devices/commands${queryString(q)}`),
 };

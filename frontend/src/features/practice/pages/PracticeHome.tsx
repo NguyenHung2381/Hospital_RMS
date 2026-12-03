@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChartSvg, CalendarSvg, CheckSvg, EyeSvg, ListSvg, PlusSvg, QrSvg, XSvg } from '@/assets/icons';
+import { BarChartSvg, CalendarSvg, CheckSvg, ClipboardCheckSvg, EyeSvg, ListSvg, PlusSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { autoArrangeRotations, decideEnrollment, getCourses } from '@/features/course/api/courseApi';
@@ -215,11 +215,11 @@ export default function PracticeHome() {
 		const m = SHOWS.find((x) => x.key === show)!.match;
 		return inProgram.filter(m);
 	}, [inProgram, show]);
-	// Tháng bắt đầu đang có (để chọn) kèm số người
+	// Tháng bắt đầu đang có (để chọn) kèm số người — đợt mới nhất lên đầu, chưa có ngày ở cuối
 	const months = useMemo(() => {
 		const m = new Map<string, number>();
 		byShow.forEach((r) => m.set(monthKey(r.start_date), (m.get(monthKey(r.start_date)) ?? 0) + 1));
-		return [...m.entries()].sort((a, b) => (a[0] || '9999').localeCompare(b[0] || '9999'));
+		return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]));
 	}, [byShow]);
 	const monthOk = month && months.some(([k]) => k === month) ? month : '';
 
@@ -324,12 +324,14 @@ export default function PracticeHome() {
 
 	const headerActions = (
 		<>
-			<ToolButton
-				label='Đợt đăng ký & QR'
-				hint='Mở đợt đăng ký, chọn chương trình mở, in mã QR cho học viên'
-				icon={<QrSvg />}
-				onClick={() => navigate('/admin/gphn/dot-dang-ky')}
-			/>
+			{canEdit && (
+				<ToolButton
+					label='Nhập kết quả vòng'
+					hint='Vòng đã kết thúc chưa có kết quả — nhập hộ hàng loạt từ phiếu của người hướng dẫn'
+					icon={<ClipboardCheckSvg />}
+					onClick={() => navigate('/admin/practice-results')}
+				/>
+			)}
 			<ToolButton
 				label='Báo cáo năm'
 				hint='Số thực hành / hoàn thành theo chương trình, 01/10 → 30/09, xuất Excel'
@@ -454,8 +456,7 @@ export default function PracticeHome() {
 								setParam({ program: null, round: null, show: null, month: null });
 							}}
 						>
-							Xóa bộ lọc
-						</button>
+							<span className='icon-label'><XSvg aria-hidden='true' />Xóa bộ lọc</span></button>
 					)}
 					{canEdit && unscheduledRows.length > 0 && (
 						<Button

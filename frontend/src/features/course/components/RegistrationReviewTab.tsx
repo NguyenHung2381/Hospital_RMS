@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DocSvg } from '@/assets/icons';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
-import { Badge, FileCheckNote, InlineLoading } from '@/shared/components';
+import { Badge, FILE_CHECK_DISCLAIMER, FileCheckNote, InlineLoading } from '@/shared/components';
 import { FileViewerModal } from '@/shared/components/FileViewerModal';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { formatDateVN } from '@/shared/utils/formatDate';
@@ -283,6 +283,9 @@ export function RegistrationReviewTab({
 						</li>
 					))}
 				</ul>
+				{data.files.some((f) => f.uploaded_at && f.check) && (
+					<p className={cx(cs.hint, styles.fileHint)}>{FILE_CHECK_DISCLAIMER}</p>
+				)}
 				{!canSensitive && data.files.some((f) => f.uploaded_at) && (
 					<p className={cx(cs.hint, styles.fileHint)}>Cần quyền xem dữ liệu nhạy cảm của học viên để xem file.</p>
 				)}

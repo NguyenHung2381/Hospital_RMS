@@ -18,6 +18,10 @@ const { parseTraineeTypes } = require('../../../utils/traineeTypeMatch');
 const { badRequest } = require('../../../utils/httpError');
 const { broadcast } = require('../../events/eventService');
 const programService = require('./trainingProgramService');
+const { lazyRequire } = require('../../../utils/lazyRequire');
+/** @type {typeof import('exceljs')} */
+const ExcelJS = lazyRequire('exceljs');
+const xl = require('../../../utils/excelTemplate');
 
 const PROGRAM_MATCHERS = [
 	['code', (h) => h.startsWith('ma chuong trinh') || h === 'ma ct'],
@@ -581,4 +585,55 @@ const importExcel = async ({ buffer, dry_run, canUpdate = false }, actorId) => {
 	return { dry_run: false, summary, ...counts, warnings: preview.warnings };
 };
 
-module.exports = { importExcel, parseWorkbook, buildPreview };
+// ─── File mẫu: 2 sheet, tên cột khớp PROGRAM_MATCHERS / LESSON_MATCHERS ─────────
+const PROGRAM_COLUMNS = [
+	{ key: 'code', header: 'Mã Chương trình đào tạo', width: 18 },
+	{ key: 'name', header: 'Tên Chương trình đào tạo', width: 44 },
+	{ key: 'theory', header: 'Lý thuyết', width: 10 },
+	{ key: 'practice', header: 'Thực hành', width: 10 },
+	{ key: 'credits', header: 'Số tín chỉ', width: 10 },
+	{ key: 'duration', header: 'Thời lượng', width: 12 },
+	{ key: 'audience', header: 'Đối tượng', width: 20 },
+	{ key: 'fee', header: 'Học phí', width: 14 },
+	{ key: 'department', header: 'Khoa phụ trách', width: 26 },
+];
+const LESSON_COLUMNS = [
+	{ key: 'code', header: 'Mã', width: 18 },
+	{ key: 'title', header: 'Nội dung', width: 50 },
+	{ key: 'duration', header: 'Thời gian', width: 12 },
+];
+
+const templateWorkbook = async () => {
+	const pool = await getPool();
+	const { recordset: depts } = await pool
+		.request()
+		.query('SELECT name FROM departments ORDER BY name');
+	const wb = new ExcelJS.Workbook();
+	const progs = xl.buildSheet(wb, {
+		sheetName: 'Mã CT',
+		title: 'MẪU NHẬP DANH MỤC CHƯƠNG TRÌNH ĐÀO TẠO',
+		subtitle:
+			'Bắt buộc: Mã và Tên chương trình. Mã bắt đầu bằng ĐTLT_, GPHN_, CTCV_ hoặc THBV_ để biết loại hình. Lý thuyết / Thực hành: số tiết. Thời lượng ghi như "12 tháng", "2 tuần". Mã đã có thì cập nhật.',
+		columns: PROGRAM_COLUMNS,
+	});
+	const lessons = xl.buildSheet(wb, {
+		sheetName: 'Bài học',
+		title: 'VÒNG THỰC HÀNH CỦA CHƯƠNG TRÌNH GPHN (không bắt buộc)',
+		subtitle:
+			'Ghi lần lượt: 1 dòng mã chương trình (VD GPHN_BS_1) → bên dưới mỗi vòng 1 dòng (Mã vòng, Nội dung, Thời gian) → dưới mỗi vòng, mỗi khoa 1 dòng (chỉ ghi tên khoa ở cột Nội dung).',
+		columns: LESSON_COLUMNS,
+	});
+	const deptRange = xl.addLookupSheet(
+		wb,
+		'DM_Khoa',
+		'Khoa/phòng',
+		depts.map((d) => d.name),
+	);
+	if (deptRange) {
+		xl.addDropdowns(progs, PROGRAM_COLUMNS, { department: { range: deptRange, freeText: true } });
+		xl.addDropdowns(lessons, LESSON_COLUMNS, { title: { range: deptRange, freeText: true } });
+	}
+	return wb;
+};
+
+module.exports = { importExcel, templateWorkbook, parseWorkbook, buildPreview };

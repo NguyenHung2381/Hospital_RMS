@@ -112,12 +112,18 @@ export function CheckListModal<K extends string>({
 		else next.delete(key);
 		onChange(next);
 	};
+	// Đóng bằng Esc / X / bấm nền khi chưa chọn mục nào: trả về chọn tất cả — không để thẻ
+	// báo cáo xuất ra file 0 cột / 0 phần
+	const close = () => {
+		if (value.size === 0) onChange(new Set(options.map((o) => o.key)));
+		onClose();
+	};
 	return (
 		<Modal
 			open={open}
-			onClose={onClose}
+			onClose={close}
 			title={title}
-			subtitle={value.size === 0 ? 'Chọn ít nhất 1 mục' : `Đã chọn ${value.size}/${options.length}`}
+			subtitle={value.size === 0 ? 'Chọn ít nhất 1 mục (đóng lại sẽ chọn tất cả)' : `Đã chọn ${value.size}/${options.length}`}
 			size='md'
 			footer={
 				<Button
@@ -133,6 +139,7 @@ export function CheckListModal<K extends string>({
 					<label
 						key={o.key}
 						className={styles.checkItem}
+						data-checked={value.has(o.key) || undefined}
 					>
 						<input
 							type='checkbox'

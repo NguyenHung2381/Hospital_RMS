@@ -2,10 +2,11 @@ import { CheckSvg, DownloadSvg, FilePdfSvg, KeySvg, XCircleSvg } from '@/assets/
 import AdminLayout from '@/layouts/AdminLayout';
 import UserLayout from '@/layouts/UserLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
-import { Badge, Button, Modal, ModalActions } from '@/shared/components';
+import { Badge, Button, ErrorState, Modal, ModalActions } from '@/shared/components';
+import { ApiError } from '@/shared/api/http';
 import { InlineLoading } from '@/shared/components/Loading';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateVN } from '@/shared/utils/formatDate';
+import { formatDateVN, formatStamp } from '@/shared/utils/formatDate';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PDFPageProxy } from 'pdfjs-dist';
@@ -14,7 +15,6 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { signingApi } from '../api/signingApi';
 import { REQUEST_STATUS, SIGNER_STATUS, signRequestApi, type SignRequestDetail as Detail } from '../api/signRequestApi';
 import { PdfSignCanvas, type CanvasBox } from '../components/PdfSignCanvas';
-import { formatStamp } from '../utils/formatStamp';
 import { DEFAULT_BOX, boxAtAnchor, defaultBox, fromPdfRect, openPdf, pdfErrorMessage, toPdfRect } from '../utils/pdfDoc';
 import { findSignAnchors } from '../utils/signAnchors';
 import type { SignBox } from '../utils/signBox';
@@ -110,6 +110,17 @@ export default function SignRequestDetail() {
 			</Layout>
 		);
 	}
+	// Lỗi mạng / máy chủ: báo lỗi + Thử lại (chỉ 404/403 mới là "không tìm thấy / không có quyền")
+	if (error && !(error instanceof ApiError && (error.status === 404 || error.status === 403))) {
+		return (
+			<Layout pageTitle='Hồ sơ trình ký'>
+				<ErrorState
+					desc={error instanceof Error ? error.message : undefined}
+					onRetry={() => void refetch()}
+				/>
+			</Layout>
+		);
+	}
 	if (error || !d) {
 		return (
 			<Layout pageTitle='Hồ sơ trình ký'>
@@ -165,6 +176,15 @@ export default function SignRequestDetail() {
 	const refreshAll = async () => {
 		await qc.invalidateQueries({ queryKey: ['sign-requests'] });
 	};
+
+	// Chỉ cho ký khi đã tải xong văn bản đang xem và mọi văn bản bạn phải tự đặt khung ký
+	// (đã có khung) — trước đó bấm Ký sẽ báo "Chưa đặt vị trí ký" hoặc ký khi chưa đọc văn bản
+	const docsReady =
+		(!activeDoc || loaded.has(verKey(activeDoc))) &&
+		d.missing_field_document_ids.every((docId2) => {
+			const doc = d.documents.find((x) => x.id === docId2);
+			return !!doc && loaded.has(verKey(doc)) && placements.has(docId2);
+		});
 
 	const sign = async () => {
 		setBusy('sign');
@@ -292,11 +312,16 @@ export default function SignRequestDetail() {
 								variant='primary'
 								icon={<KeySvg />}
 								loading={busy === 'sign'}
-								disabled={!!busy || !me?.account?.has_cert}
+								disabled={!!busy || !me?.account?.has_cert || !docsReady}
 								onClick={() => void sign()}
 							>
 								Ký số {d.documents.length > 1 ? `${d.documents.length} văn bản` : ''}
 							</Button>
+							{!docsReady && me?.account?.has_cert && (
+								<p className={styles.sub} role='status'>
+									Đang tải văn bản…
+								</p>
+							)}
 							{!me?.account?.has_cert && (
 								<p className={styles.warn}>
 									Bạn chưa có chứng thư số sẵn sàng.{' '}
@@ -420,6 +445,7 @@ export default function SignRequestDetail() {
 				<Modal
 					open
 					onClose={() => setRejectOpen(false)}
+					dirty={reason.trim() !== ''}
 					title='Từ chối ký'
 					subtitle='Hồ sơ dừng lại và trả về người gửi kèm lý do'
 					footer={
@@ -429,7 +455,7 @@ export default function SignRequestDetail() {
 							loading={busy === 'reject'}
 							disabled={!reason.trim()}
 							confirmLabel='Từ chối ký'
-							confirmIcon={<XCircleSvg />}
+							danger
 						/>
 					}
 				>
@@ -449,6 +475,7 @@ export default function SignRequestDetail() {
 				<Modal
 					open
 					onClose={() => setCancelOpen(false)}
+					dirty={reason.trim() !== ''}
 					title='Hủy hồ sơ trình ký?'
 					subtitle='Người đang chờ ký sẽ nhận thông báo; chữ ký đã có vẫn giữ trong lịch sử'
 					footer={
@@ -456,8 +483,9 @@ export default function SignRequestDetail() {
 							onCancel={() => setCancelOpen(false)}
 							onConfirm={() => void doCancel()}
 							loading={busy === 'cancel'}
+							cancelLabel='Giữ hồ sơ'
 							confirmLabel='Hủy hồ sơ'
-							confirmIcon={<XCircleSvg />}
+							danger
 						/>
 					}
 				>

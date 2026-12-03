@@ -21,6 +21,7 @@ import styles from './Lecturers.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
 import { TableEmpty } from '@/shared/components/EmptyState';
+import { TableError } from '@/shared/components';
 
 const EXCEL_COLS: ExcelColumn<Lecturer>[] = [
 	{ header: 'Họ và tên', key: 'full_name', required: true, value: (x) => x.full_name },
@@ -126,11 +127,17 @@ export default function Lecturers() {
 								rows={d.pageSize || 8}
 								cols={7}
 							/>
+						) : d.error && d.total === 0 ? (
+							<TableError
+								colSpan={7}
+								desc={d.error}
+								onRetry={d.refreshData}
+							/>
 						) : d.total === 0 ? (
 							<TableEmpty
 								colSpan={7}
-								title='Không tìm thấy giảng viên'
-								desc={d.search ? 'Thử thay đổi từ khóa tìm kiếm' : 'Chưa có giảng viên nào'}
+								title={d.search ? 'Không tìm thấy giảng viên' : 'Chưa có giảng viên nào'}
+								desc={d.search ? 'Thử thay đổi từ khóa tìm kiếm' : 'Thêm giảng viên hoặc nhập từ Excel để bắt đầu.'}
 							/>
 						) : (
 							d.paged.map((l, i) => {
@@ -174,9 +181,14 @@ export default function Lecturers() {
 											<span className={styles.descText}>{l.specialty ?? '—'}</span>
 										</td>
 										<td className={styles.td}>
-											<span className={styles.descText}>
-												{l.phone ?? l.email ?? '—'}
-											</span>
+											{l.phone || l.email ? (
+												<>
+													{l.phone && <div className={styles.descText}>{l.phone}</div>}
+													{l.email && <div className={styles.descText}>{l.email}</div>}
+												</>
+											) : (
+												<span className={styles.descText}>—</span>
+											)}
 										</td>
 										<td className={styles.td}>
 											<span

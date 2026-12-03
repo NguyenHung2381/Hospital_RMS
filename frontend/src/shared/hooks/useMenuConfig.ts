@@ -33,7 +33,7 @@ const fetchMenus = () =>
 // Hook đang mount — tải lại khi cấu hình đổi (xem lý do ở useModules.ts).
 const listeners = new Set<() => void>();
 
-/** Gọi sau khi lưu Cấu hình hệ thống: xoá cache và cho mọi nơi đang dùng tải lại. */
+/** Gọi sau khi lưu Cấu hình hệ thống: xóa cache và cho mọi nơi đang dùng tải lại. */
 export const resetMenuConfig = () => {
 	cache = null;
 	listeners.forEach((reload) => reload());

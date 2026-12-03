@@ -18,6 +18,7 @@ import {
 	type ExternalReviewer,
 } from '../types/council.type';
 import styles from '../pages/Council.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 export function AutoAssignModal({
 	rounds,
@@ -37,7 +38,7 @@ export function AutoAssignModal({
 	const [maxSize, setMaxSize] = useState(10);
 	const [externalReviewers, setExternalReviewers] = useState<ExternalReviewer[]>([]);
 	const [selectedExternalIds, setSelectedExternalIds] = useState<string[]>([]);
-	const [loading, setLoading] = useState(false);
+	const { loading, run: runAction } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [result, setResult] = useState<AutoAssignResult | null>(null);
 	const [createdCouncils, setCreatedCouncils] = useState<Council[]>([]);
@@ -74,9 +75,8 @@ export function AutoAssignModal({
 
 	const run = async () => {
 		if (!roundId || !specialtyGroups.length || invalidRange) return;
-		setLoading(true);
 		setError('');
-		try {
+		return await runAction(async () => {
 			const externalIds = selectedExternalIds.filter((id) =>
 				relevantExternalReviewers.some((r) => r.id === id),
 			);
@@ -107,11 +107,7 @@ export function AutoAssignModal({
 			setCreatedCouncils(fullNewCouncils);
 			setResult(res);
 			onDone();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Tự động phân công thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Tự động phân công thất bại', setError);
 	};
 
 	return (

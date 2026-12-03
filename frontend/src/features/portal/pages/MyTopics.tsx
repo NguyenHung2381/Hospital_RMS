@@ -6,7 +6,7 @@ import {
 	UserCheckSvg,
 } from '@/assets/icons';
 import UserLayout from '../../../layouts/UserLayout';
-import { InlineLoading } from '@/shared/components';
+import { ErrorState, InlineLoading } from '@/shared/components';
 import { EditTopicModal } from '../components/EditTopicModal';
 import MembersTab from '../components/MembersTab';
 import { FileViewerModal } from '@/shared/components/FileViewerModal';
@@ -58,12 +58,10 @@ export default function MyTopics() {
 			{d.loading ? (
 				<InlineLoading label='Đang tải…' />
 			) : d.error ? (
-				<div
-					className={styles.stateBox}
-					style={{ color: 'var(--tone-red-fg)' }}
-				>
-					{d.error}
-				</div>
+				<ErrorState
+					desc={d.error}
+					onRetry={d.refreshData}
+				/>
 			) : (
 				<>
 					{/* Phạm vi là BỘ LỌC, không phải điểm đến → điều khiển phân đoạn gọn.

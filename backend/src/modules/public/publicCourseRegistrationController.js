@@ -12,6 +12,7 @@ const service = require('./publicCourseRegistrationService');
 const amendService = require('./publicRegistrationAmendService');
 const { clientOf } = require('../training/registration/registrationConsent');
 const emailOtp = require('../training/registration/registrationEmailOtpService');
+const docPrecheck = require('../training/registration/docCheck/docCheckPrecheck');
 const { verifyCaptcha } = require('../../utils/captcha');
 const { success, error } = require('../../utils/response');
 const attempts = require('../../utils/attemptLimiter');
@@ -222,6 +223,22 @@ const uploadFile = asyncHandler(async (req, res) => {
 	success(res, await service.uploadFile(reg, req.params.kind, req.file), 'Đã nộp hồ sơ.');
 });
 
+// Kiểm trước 1 file vừa chọn trên form (chưa gửi đơn): đúng loại giấy tờ không — chỉ gợi ý, không
+// lưu file. data.national_id (tùy chọn) = số CCCD đang khai, để so với mã QR trên thẻ.
+const precheckFile = asyncHandler(async (req, res) => {
+	if (!req.file) return error(res, 'Vui lòng chọn file cần kiểm tra', 400);
+	const raw = typeof req.body?.national_id === 'string' ? req.body.national_id.trim() : '';
+	success(
+		res,
+		await docPrecheck.precheck({
+			filePath: req.file.path,
+			mime: req.file.mimetype,
+			kind: req.params.kind,
+			nationalId: /^\d{9,12}$/.test(raw) ? raw : null,
+		}),
+	);
+});
+
 // Bản khai đầy đủ để điền sẵn form sửa — có CCCD ⇒ chỉ nhận CCCD / download_token như tải đơn
 const getEditable = asyncHandler(async (req, res) => {
 	const reg = await withRegistration(req, res, { allowEmail: false });
@@ -259,6 +276,7 @@ module.exports = {
 	draftApplication,
 	draftProposal,
 	uploadFile,
+	precheckFile,
 	draftGate,
 	registrationAccessGate,
 	staffChecks,

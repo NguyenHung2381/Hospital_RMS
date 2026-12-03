@@ -39,9 +39,11 @@ export const DEADLINE_COLORS: Record<string, string> = {
 	council_defense:    '#e05298',
 };
 
+/** Màu khối lịch / thanh hạn (chữ trắng nằm trên): mọi màu đạt ≥ 4.5:1 với chữ trắng.
+ *  Không tím (ngoài bộ nhận diện), không magenta (dành riêng cho "chờ bạn xử lý"). */
 export const COLOR_PRESETS = [
-	'#e05252', '#e09d52', '#ef9f27', '#0a9b4a', '#378add',
-	'#7c52e0', '#52a9e0', '#e05298', '#64748b',
+	'#c0392b', '#b45309', '#8a6d00', '#08803d', '#1a6abd',
+	'#0b7285', '#4d7c0f', '#8b5a2b', '#5b6878',
 ];
 
 export const BAR_DEFAULT_COLORS = {

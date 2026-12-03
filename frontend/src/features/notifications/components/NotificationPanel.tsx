@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+	ArrowRSvg,
 	ApproveSvg,
 	BellSvg,
 	DocSvg,
@@ -242,7 +243,9 @@ export function NotificationPanel({
 								className={styles.viewAll}
 								onClick={handleViewAll}
 							>
-								Xem tất cả thông báo →
+								<span className='icon-label'>
+									Xem tất cả thông báo <ArrowRSvg aria-hidden='true' />
+								</span>
 							</button>
 						</div>
 					</div>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { CheckSvg, EyeSvg, XSvg } from '@/assets/icons';
+import { CheckSvg, EyeSvg, XSvg, RefreshSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { apiClient } from '@/shared/api/axios';
@@ -25,7 +25,10 @@ import { usePermission } from '@/shared/hooks/usePermission';
 import { useRowSelection } from '@/shared/hooks/useRowSelection';
 import { showToast } from '@/shared/utils/feedback';
 import { decideEnrollment } from '../api/courseApi';
+import { courseReviewLink } from '../utils/courseLinks';
 import { errorMessage } from '@/shared/utils/errorMessage';
+import { foldText } from '@/shared/utils/helper';
+import { SearchInput } from '@/shared/components/Table/TableToolbar';
 
 interface PendingEnrollment {
 	id: string;
@@ -41,13 +44,8 @@ interface PendingEnrollment {
 
 type Decision = 'approved' | 'rejected';
 
-/** Mở đúng phạm vi người duyệt cần: chương trình của đơn (khóa nhiều chương trình), tab
- *  Học viên, nhóm Chờ duyệt. Khóa 1 chương trình bỏ qua ?program= nên link vẫn đúng. */
-const reviewLink = (row: PendingEnrollment) => {
-	const q = new URLSearchParams({ tab: 'enrollments', list: 'pending' });
-	if (row.program_id) q.set('program', row.program_id);
-	return `/admin/courses/${encodeURIComponent(row.course_id)}?${q.toString()}`;
-};
+/** Mở đúng phạm vi người duyệt cần: chương trình của đơn, tab Học viên, nhóm Chờ duyệt. */
+const reviewLink = (row: PendingEnrollment) => courseReviewLink(row.course_id, row.program_id);
 
 
 export default function PendingEnrollments() {
@@ -63,7 +61,24 @@ export default function PendingEnrollments() {
 	const canApprove = usePermission().has('courses:approve');
 	const [busy, setBusy] = useState(false);
 
-	const rows = useMemo(() => data ?? [], [data]);
+	const all = useMemo(() => data ?? [], [data]);
+	// Tìm theo học viên / khóa / chương trình (không phân biệt dấu) + lọc theo khóa
+	const [search, setSearch] = useState('');
+	const [courseId, setCourseId] = useState('');
+	const courses = useMemo(() => {
+		const m = new Map<string, string>();
+		for (const r of all) m.set(r.course_id, r.course_name);
+		return [...m].sort((a, b) => a[1].localeCompare(b[1], 'vi'));
+	}, [all]);
+	const rows = useMemo(() => {
+		const q = foldText(search.trim());
+		return all.filter(
+			(r) =>
+				(!courseId || r.course_id === courseId) &&
+				(!q || foldText(`${r.trainee_name} ${r.course_name} ${r.program_code ?? ''} ${r.program_name ?? ''}`).includes(q)),
+		);
+	}, [all, search, courseId]);
+	const filtering = !!(search.trim() || courseId);
 	const pg = useClientPaging(rows);
 	const visibleIds = useMemo(() => pg.paged.map((r) => r.id), [pg.paged]);
 	const rowSel = useRowSelection(visibleIds);
@@ -147,7 +162,7 @@ export default function PendingEnrollments() {
 					action={
 						<Button
 							variant='secondary'
-							onClick={() => void refetch()}
+							onClick={() => void refetch()} icon={<RefreshSvg />}
 						>
 							Thử lại
 						</Button>
@@ -183,8 +198,37 @@ export default function PendingEnrollments() {
 									)
 								}
 							>
-								{rows.length} đăng ký
+								{filtering ? `${rows.length}/${all.length} đăng ký` : `${rows.length} đăng ký`}
 							</SelectionCount>
+						</div>
+						<div className={tbl.tableControls}>
+							<SearchInput
+								aria-label='Tìm đăng ký'
+								placeholder='Tìm học viên, khóa học, chương trình...'
+								value={search}
+								onChange={(v) => {
+									setSearch(v);
+									pg.setPage(1);
+								}}
+							/>
+							{courses.length > 1 && (
+								<select
+									className={tbl.filterSelect}
+									aria-label='Lọc theo khóa học'
+									value={courseId}
+									onChange={(e) => {
+										setCourseId(e.target.value);
+										pg.setPage(1);
+									}}
+								>
+									<option value=''>Tất cả khóa học</option>
+									{courses.map(([id, name]) => (
+										<option key={id} value={id}>
+											{name}
+										</option>
+									))}
+								</select>
+							)}
 						</div>
 					</div>
 					<div className={tbl.tableWrap}>
@@ -218,7 +262,8 @@ export default function PendingEnrollments() {
 								) : rows.length === 0 ? (
 									<TableEmpty
 										colSpan={colCount}
-										title='Không có đăng ký chờ duyệt'
+										title={filtering ? 'Không tìm thấy đăng ký phù hợp' : 'Không có đăng ký chờ duyệt'}
+										desc={filtering ? 'Thử đổi từ khóa hoặc chọn khóa học khác' : undefined}
 									/>
 								) : (
 									pg.paged.map((row, idx) => (

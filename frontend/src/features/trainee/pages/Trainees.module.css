@@ -304,6 +304,12 @@
 	color: var(--color-gray-400);
 	font-size: var(--font-size-compact);
 }
+/* Chú thích kết quả tự kiểm tra — 1 lần dưới danh sách file */
+.checkNote {
+	margin: var(--space-3) 0 0;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-600);
+}
 .docLink {
 	color: var(--color-primary-dark);
 	font-weight: var(--font-weight-semibold);
@@ -364,6 +370,7 @@
 }
 .noticeBox svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; }
 .noticeOk { background: var(--tone-green-bg); border-color: var(--tone-green-border); color: var(--tone-green-fg); }
+.noticeWarn { background: var(--tone-amber-bg); border-color: var(--tone-amber-border); color: var(--tone-amber-fg); }
 
 .warnList {
 	margin: 0 0 var(--space-3);
@@ -425,4 +432,65 @@
 	content: '';
 	position: absolute;
 	inset: 0;
+}
+
+/* Nút chữ trong ô: "Xem cả N lượt ghi danh" / mở tab khóa đã đăng ký */
+.moreLink {
+	display: inline-block;
+	margin-top: 4px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-primary-dark);
+	font-family: inherit;
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+	text-align: left;
+	cursor: pointer;
+}
+.moreLink:hover {
+	text-decoration: underline;
+}
+.moreLink:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+
+/* Dòng phụ: mọi lượt ghi danh khớp bộ lọc của 1 học viên */
+.enrRow > td {
+	padding: 0 var(--table-cell-px) var(--space-3);
+	border-top: 0;
+}
+.enrPanel {
+	padding: var(--space-3);
+	border: 1px solid var(--color-gray-100);
+	border-radius: var(--radius-lg);
+	background: var(--color-gray-50);
+}
+.enrHead {
+	composes: cellSub from '../../../shared/components/Table/Table.module.css';
+	margin-bottom: var(--space-2);
+}
+.enrList {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0 0 var(--space-2);
+	padding: 0;
+	list-style: none;
+}
+.enrItem {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	max-width: 640px;
+}
+.enrCourse {
+	min-width: 0;
+	color: var(--color-gray-800);
+	font-size: var(--font-size-sm);
+}
+.enrProgram {
+	color: var(--color-gray-500);
 }

@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { RowActions } from '@/shared/components/Table/TableToolbar';
 import { PlusSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { SkeletonTable } from '../../../shared/components/Loading';
 import { workflowApi } from '../api/workflowApi';
+import { showToast } from '@/shared/utils/feedback';
+import { Button } from '@/shared/components';
 import { WorkflowDeleteModal } from '../components/WorkflowDeleteModal';
 import { WorkflowFormModal } from '../components/WorkflowFormModal';
 import { useWorkflow } from '../hooks/useWorkflow';
@@ -11,10 +14,12 @@ import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import { TableEmpty } from '@/shared/components/EmptyState';
+import { TableError } from '@/shared/components';
 
 export default function Workflow() {
 	const d = useWorkflow();
 	const pg = useClientPaging(d.items);
+	const [openingId, setOpeningId] = useState<string | null>(null);
 
 	const headerActions = (
 		<button
@@ -58,11 +63,26 @@ export default function Workflow() {
 									rows={5}
 									cols={6}
 								/>
+							) : d.loadFailed ? (
+								<TableError
+									colSpan={6}
+									desc='Không tải được danh sách quy trình duyệt.'
+									onRetry={d.refreshData}
+								/>
 							) : d.items.length === 0 ? (
 								<TableEmpty
 									colSpan={6}
 									title='Chưa có quy trình duyệt nào'
 									desc='Đề tài đang duyệt theo quy trình mặc định 1 bước. Tạo quy trình duyệt để chuyển sang duyệt nhiều bước.'
+									action={
+										<Button
+											variant='primary'
+											icon={<PlusSvg />}
+											onClick={() => d.setModal('add')}
+										>
+											Tạo quy trình
+										</Button>
+									}
 								/>
 							) : (
 								pg.paged.map((w, i) => (
@@ -85,10 +105,20 @@ export default function Workflow() {
 										</td>
 										<td className={`${styles.td} ${styles.tdActions}`}>
 											<RowActions
+												editLabel={openingId === w.id ? 'Đang mở…' : 'Chỉnh sửa'}
 												onEdit={async () => {
-													const full = await workflowApi.getById(w.id);
-													d.setEditingItem(full);
-													d.setModal('edit');
+													// Tải chi tiết trước khi mở: nút đổi nhãn "Đang mở…", chặn bấm đúp, báo lỗi nếu hỏng
+													if (openingId) return;
+													setOpeningId(w.id);
+													try {
+														const full = await workflowApi.getById(w.id);
+														d.setEditingItem(full);
+														d.setModal('edit');
+													} catch (e) {
+														showToast('error', e instanceof Error ? e.message : 'Không mở được quy trình');
+													} finally {
+														setOpeningId(null);
+													}
 												}}
 												onDelete={() => {
 													d.setDeletingItem(w);

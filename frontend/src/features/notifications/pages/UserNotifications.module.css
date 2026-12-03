@@ -176,7 +176,8 @@
 	font-size: var(--font-size-sm);
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-800);
-	flex: 1;
+	/* Tối thiểu 160px: nhãn loại dài thì nhãn xuống dòng, tiêu đề không bị bóp còn một chữ mỗi dòng */
+	flex: 1 1 160px;
 	min-width: 0;
 }
 /* Tiêu đề của thông báo chưa đọc là nút thật: bỏ kiểu mặc định của button */

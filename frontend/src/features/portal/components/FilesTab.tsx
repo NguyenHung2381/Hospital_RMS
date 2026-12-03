@@ -130,8 +130,7 @@ export default function FilesTab({
 							onClick={() => setPendingFiles([])}
 							disabled={uploading}
 						>
-							Xóa tất cả
-						</button>
+							<span className='icon-label'><XSvg aria-hidden='true' />Xóa tất cả</span></button>
 					</div>
 					<div className={styles.pendingList}>
 						{pendingFiles.map((f, i) => {

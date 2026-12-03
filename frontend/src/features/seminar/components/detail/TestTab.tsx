@@ -204,8 +204,8 @@ function TestCard({
 									type='button'
 									className={s.btnDangerGhost}
 									onClick={onDelete}
-									aria-label={`Xoá đề ${t.title}`}
-									title='Xoá đề'
+									aria-label={`Xóa đề ${t.title}`}
+									title='Xóa đề'
 								>
 									<TrashSvg />
 								</button>

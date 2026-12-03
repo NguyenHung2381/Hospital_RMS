@@ -23,6 +23,40 @@
 .deptFilter {
 	width: 220px;
 }
+/* SearchableSelect cỡ sm chỉ cao 30px — kéo bằng ô tìm / ô chọn (36px) cho thẳng hàng */
+.deptFilter button[aria-haspopup] {
+	min-height: 36px;
+}
+/* Cụm lọc 4 ô (tìm · khoa · số CCHN · NHD): trước đây flex-wrap từng ô ⇒ ô cuối rớt dòng một mình,
+   lệch phải. Màn rộng: 1 hàng không gãy, ô tìm giãn lấp chỗ trống (hết chỗ cạnh tiêu đề thì cả cụm
+   xuống dòng riêng). Màn vừa: lưới 2×2. Điện thoại (≤640): theo luật chung của Table.module.css. */
+@media (min-width: 1280px) {
+	.tableControls.controls {
+		flex: 1 1 auto;
+		flex-wrap: nowrap;
+	}
+	.tableControls.controls > :first-child {
+		flex: 1 1 220px;
+		min-width: 180px;
+		max-width: 360px;
+	}
+	.tableControls.controls > :first-child input {
+		width: 100%;
+	}
+}
+@media (min-width: 641px) and (max-width: 1279px) {
+	.tableControls.controls {
+		flex: 1 1 100%;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.tableControls.controls > *,
+	.tableControls.controls > :first-child input,
+	.tableControls.controls select:not([multiple]) {
+		width: 100%;
+		min-width: 0 !important;
+	}
+}
 .tableWrap {
 	overflow-x: auto;
 }
@@ -58,6 +92,15 @@
 	max-width: 360px;
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-700);
+}
+/* Nhãn "Hiện hành · điều chỉnh ngày …" trên phạm vi sau điều chỉnh — màu hổ phách để không bị bỏ sót */
+.scopeLabel {
+	font-size: var(--font-size-2xs);
+	font-weight: var(--font-weight-semibold);
+	color: var(--tone-amber-fg);
+}
+.scopeOriginal {
+	margin-top: 2px;
 }
 
 /* ── NÚT + MODAL ─────────────────────────── */
@@ -103,6 +146,9 @@
 }
 .noticeOk {
 	composes: noticeOk from '@/features/trainee/pages/Trainees.module.css';
+}
+.noticeWarn {
+	composes: noticeWarn from '@/features/trainee/pages/Trainees.module.css';
 }
 .warnList {
 	composes: warnList from '@/features/trainee/pages/Trainees.module.css';

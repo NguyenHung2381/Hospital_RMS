@@ -2,7 +2,7 @@ import { formatDateVN } from '../../../shared/utils/formatDate';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApproveSvg, ClipboardCheckSvg, SendSvg } from '@/assets/icons';
-import { Badge, Card, EmptyState, InlineLoading } from '@/shared/components';
+import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
 import AdminLayout from '../../../layouts/AdminLayout';
 import UserLayout from '../../../layouts/UserLayout';
 import { canAccessAdminPanel } from '../../../shared/utils/permissions';
@@ -38,12 +38,16 @@ export default function MyTasks() {
 	const navigate = useNavigate();
 	const [data, setData] = useState<MyTasksData | null>(null);
 	const [error, setError] = useState('');
+	const [reloadKey, setReloadKey] = useState(0);
 
 	useEffect(() => {
 		getMyTasks()
-			.then(setData)
+			.then((d) => {
+				setData(d);
+				setError('');
+			})
 			.catch((err) => setError(err instanceof Error ? err.message : 'Không thể tải danh sách việc cần làm'));
-	}, []);
+	}, [reloadKey]);
 
 	const isAdmin = canAccessAdminPanel(getStoredUser());
 	// Trang dùng chung cho 2 cổng: vào từ /admin/... thì giữ layout admin,
@@ -60,10 +64,13 @@ export default function MyTasks() {
 			pageTitle='Việc của tôi'
 			pageSubtitle='Đề tài và văn bản đang chờ bạn xử lý'
 		>
-			{error && (
-				<EmptyState
-					title='Không thể tải dữ liệu'
+			{error && !data && (
+				<ErrorState
 					desc={error}
+					onRetry={() => {
+						setError('');
+						setReloadKey((k) => k + 1);
+					}}
 				/>
 			)}
 
@@ -175,20 +182,16 @@ export default function MyTasks() {
 						title='Đề tài chờ bạn chấm tiến độ'
 						sub={`${data.progress_reviews.length} đề tài`}
 						actions={
-							<button
-								type='button'
+							// Bàn chấm chỉ có ở cổng cá nhân (chế độ tập trung) — ghi rõ để người dùng
+							// từ cổng quản trị không bất ngờ khi giao diện đổi
+							<Button
+								variant='secondary'
+								size='sm'
 								onClick={() => navigate('/user/council-progress')}
-								style={{
-									background: 'transparent',
-									border: '1px solid var(--color-gray-200)',
-									borderRadius: 8,
-									padding: '6px 12px',
-									fontSize: 13,
-									cursor: 'pointer',
-								}}
+								title='Mở bàn chấm tiến độ ở cổng nhân viên'
 							>
-								Đi tới trang Đánh giá tiến độ
-							</button>
+								Mở bàn chấm tiến độ
+							</Button>
 						}
 					/>
 					<Card.Body>

@@ -88,7 +88,7 @@ export function useHardwareScanner(onScan: (text: string) => void): HardwareScan
 				buf = '';
 				return;
 			}
-			// Bộ gõ tiếng Việt (Unikey/EVKey) xoá ký tự trước rồi gõ lại chữ có dấu
+			// Bộ gõ tiếng Việt (Unikey/EVKey) xóa ký tự trước rồi gõ lại chữ có dấu
 			if (e.key === 'Backspace') {
 				buf = buf.slice(0, -1);
 				return;

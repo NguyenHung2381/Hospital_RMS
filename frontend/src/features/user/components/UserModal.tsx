@@ -10,6 +10,8 @@ import type { FormErrors, User, UserForm } from '../types/user.type';
 import { getInitials } from '../../../shared/utils/helper';
 import { suggestUsername } from '../utils/userHelpers';
 import { checkPassword, generateTempPassword } from '../../../shared/utils/password';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 function Avatar({
 	name,
@@ -62,8 +64,10 @@ export function UserModal({
 		// người dùng (bắt đổi ở lần đăng nhập đầu)
 		password: mode === 'create' ? generateTempPassword() : '',
 	});
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form);
 	const [errors, setErrors] = useState<FormErrors>({});
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [usernameTouched, setUsernameTouched] = useState(mode === 'edit');
 	const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -114,19 +118,16 @@ export function UserModal({
 
 	const handleSubmit = async () => {
 		if (!validate()) return;
-		setLoading(true);
 		setSaveError(null);
-		try {
+		await run(async () => {
 			await onSave(form);
-		} catch (err) {
-			setSaveError(err instanceof Error ? err.message : 'Có lỗi xảy ra');
-			setLoading(false);
-		}
+		}, 'Có lỗi xảy ra', setSaveError);
 	};
 
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={mode === 'create' ? <KeySvg /> : <EditSvg />}
 			iconStyle={
@@ -135,7 +136,7 @@ export function UserModal({
 					: { background: 'var(--tone-blue-bg)', color: 'var(--tone-blue-fg)' }
 			}
 			title={mode === 'create' ? 'Cấp tài khoản mới' : 'Chỉnh sửa tài khoản'}
-			subtitle={mode === 'create' ? 'Tạo tài khoản cho cán bộ / nhân viên' : `Cập nhật thông tin — ${user?.id}`}
+			subtitle={mode === 'create' ? 'Tạo tài khoản cho cán bộ / nhân viên' : `Cập nhật thông tin — ${user?.full_name ?? user?.username}`}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={

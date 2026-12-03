@@ -1,5 +1,6 @@
+import { SearchInput } from '@/shared/components';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { EyeSvg, InfoSvg, SearchSvg } from '@/assets/icons';
+import { EyeSvg, InfoSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { Badge } from '../../../shared/components/Badge';
 import { Tabs } from '../../../shared/components/Tabs';
@@ -89,6 +90,12 @@ export default function PersonMerge() {
 						<span className={styles.tableCount}>{d.total} cặp</span>
 					</div>
 					<div className={styles.tableControls}>
+						<SearchInput
+							aria-label='Tìm cặp hồ sơ theo tên, email hoặc số điện thoại'
+							placeholder='Tìm theo tên, email, SĐT…'
+							value={d.search}
+							onChange={d.changeSearch}
+						/>
 						<select
 							className={styles.filterSelect}
 							value={d.reason}
@@ -103,16 +110,6 @@ export default function PersonMerge() {
 								</option>
 							))}
 						</select>
-						<div className={styles.searchBox}>
-							<SearchSvg className={styles.searchIcon} />
-							<input
-								className={styles.searchInput}
-								aria-label='Tìm cặp hồ sơ theo tên, email hoặc số điện thoại'
-								placeholder='Tìm theo tên, email, SĐT…'
-								value={d.search}
-								onChange={(e) => d.changeSearch(e.target.value)}
-							/>
-						</div>
 					</div>
 				</div>
 

@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { UserSvg } from '@/assets/icons';
+import { UserSvg, EditSvg } from '@/assets/icons';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import AdminLayout from '../../../layouts/AdminLayout';
 import UserLayout from '../../../layouts/UserLayout';
 import { InlineLoading } from '@/shared/components';
 import { Tabs } from '@/shared/components/Tabs';
-import { fmtDate, useProfile } from '../hooks/useProfile';
+import { useProfile } from '../hooks/useProfile';
 import ProfileExtraCard from '../components/ProfileExtraCard';
 import ProfileSecurityTab from '../components/ProfileSecurityTab';
 import TraineeProfileCard from '../components/TraineeProfileCard';
@@ -13,6 +13,7 @@ import { traineeRecordApi, type TraineeSelfProfile } from '../../trainee/api/tra
 import { useFormConfig } from '@/shared/formConfig/useFormConfig';
 import MySignatureCard from '../../signing/components/MySignatureCard';
 import styles from './Profile.module.css';
+import { formatDateOr } from '@/shared/utils/formatDate';
 
 /** id tab = giá trị ?tab= trên URL (link cũ #chu-ky-so vẫn mở tab Chữ ký số) */
 type ProfileTab = 'thong-tin' | 'hoc-vien' | 'bao-mat' | 'chu-ky-so';
@@ -163,8 +164,7 @@ export default function Profile() {
 												className={styles.linkBtn}
 												onClick={() => d.setNameDraft(p.full_name)}
 											>
-												Sửa
-											</button>
+												<span className='icon-label'><EditSvg aria-hidden='true' />Sửa</span></button>
 										</div>
 									) : (
 										<form
@@ -218,7 +218,7 @@ export default function Profile() {
 								</div>
 								<div className={styles.detailItem}>
 									<div className={styles.detailLabel}>Ngày tạo tài khoản</div>
-									<div className={styles.detailValue}>{fmtDate(p.created_at)}</div>
+									<div className={styles.detailValue}>{formatDateOr(p.created_at)}</div>
 								</div>
 							</div>
 						</div>

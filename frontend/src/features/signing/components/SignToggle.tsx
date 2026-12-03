@@ -11,7 +11,7 @@ import styles from './SignToggle.module.css';
  * Công tắc "Ký số" đặt cạnh nút xuất / tải / duyệt.
  *  - source='personal': ký bằng chứng thư cá nhân của người đang đăng nhập;
  *  - source='certificate': ký bằng chứng thư bệnh viện dành cho giấy chứng nhận.
- * Chưa có chứng thư thì công tắc khoá và chỉ chỗ khai báo; nơi dùng bị tắt thì không hiện.
+ * Chưa có chứng thư thì công tắc khóa và chỉ chỗ khai báo; nơi dùng bị tắt thì không hiện.
  */
 export function SignToggle({
 	feature,

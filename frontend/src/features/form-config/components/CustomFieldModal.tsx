@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Modal } from '../../../shared/components';
 import { FormField } from '../../../shared/components/Input/FormField';
 import { Toggle } from '../../../shared/components/Input/Toggle';
@@ -18,6 +18,8 @@ import { removeDiacritics } from '../../../shared/utils/helper';
 import s from '../pages/FormConfigs.module.css';
 import { cleanRules, hasRules, TYPE_LABEL } from '../utils/formConfigHelpers';
 import { RulesEditor } from './RulesEditor';
+import { CalendarSvg, CheckSvg, ChevDSvg, FileTextSvg, ListSvg, MailSvg, PhoneSvg, XSvg } from '@/assets/icons';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const TYPES: CustomFieldType[] = [
 	'text',
@@ -32,16 +34,16 @@ const TYPES: CustomFieldType[] = [
 ];
 
 // Biểu tượng + ví dụ cho từng loại — để chọn bằng mắt thay vì đoán tên
-const TYPE_INFO: Record<CustomFieldType, { icon: string; ex: string }> = {
+const TYPE_INFO: Record<CustomFieldType, { icon: ReactNode; ex: string }> = {
 	text: { icon: 'Aa', ex: 'Mã ORCID, số quyết định' },
-	textarea: { icon: '¶', ex: 'Ghi chú, mô tả dài' },
+	textarea: { icon: <FileTextSvg />, ex: 'Ghi chú, mô tả dài' },
 	number: { icon: '123', ex: 'Số năm kinh nghiệm' },
-	date: { icon: '📅', ex: 'Ngày cấp chứng chỉ' },
-	select: { icon: '◉', ex: 'Học hàm: GS / PGS' },
-	multiselect: { icon: '☑', ex: 'Lĩnh vực quan tâm' },
-	checkbox: { icon: '✓', ex: 'Cam kết, đồng ý' },
-	email: { icon: '@', ex: 'Email liên hệ phụ' },
-	phone: { icon: '☎', ex: 'SĐT người thân' },
+	date: { icon: <CalendarSvg />, ex: 'Ngày cấp chứng chỉ' },
+	select: { icon: <ChevDSvg />, ex: 'Học hàm: GS / PGS' },
+	multiselect: { icon: <ListSvg />, ex: 'Lĩnh vực quan tâm' },
+	checkbox: { icon: <CheckSvg />, ex: 'Cam kết, đồng ý' },
+	email: { icon: <MailSvg />, ex: 'Email liên hệ phụ' },
+	phone: { icon: <PhoneSvg />, ex: 'SĐT người thân' },
 };
 
 const slug = (v: string) =>
@@ -81,6 +83,8 @@ export function CustomFieldModal({
 	onSave: (f: CustomFieldDef) => void;
 }) {
 	const [f, setF] = useState<CustomFieldDef>(initial ?? { key: '', label: '', type: 'text', required: false });
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(f);
 	const [error, setError] = useState('');
 	const [sample, setSample] = useState<CustomValues>({});
 	// Dựng form ảo chỉ có trường này để xem trước đúng như người dùng thấy
@@ -153,6 +157,7 @@ export function CustomFieldModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			title={initial ? 'Sửa trường tùy chỉnh' : 'Thêm trường tùy chỉnh'}
 			subtitle={form.title}
@@ -276,7 +281,7 @@ export function CustomFieldModal({
 									title='Xóa lựa chọn'
 									onClick={() => set({ options: options.filter((_, j) => j !== i) })}
 								>
-									✕
+									<XSvg className='icon-glyph' aria-hidden='true' />
 								</button>
 							</div>
 						))}

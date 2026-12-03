@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, confirmDialog, DatePicker, SearchableSelect, type BadgeTone } from '@/shared/components';
+import { Badge, confirmDialog, DatePicker, InlineLoading, SearchableSelect, type BadgeTone } from '@/shared/components';
 import { ChevDSvg, PlusSvg, TrashSvg } from '@/assets/icons';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
@@ -121,9 +121,15 @@ export function RotationsPanel({
 	hasProgram,
 	approved,
 	enrollmentStart,
+	focusRotationId = null,
+	focusSchedule = false,
 	onChanged,
 }: {
 	enrollmentId: string;
+	/** Vòng vừa bấm trên thanh tiến độ đầu hồ sơ — cuộn tới và làm nổi bật. */
+	focusRotationId?: string | null;
+	/** Mở từ nút "Xếp vòng thực hành đầu tiên" — cuộn tới ô ngày bắt đầu và đặt con trỏ vào đó. */
+	focusSchedule?: boolean;
 	/** Mã thực hành / tên học viên — đặt tên file phiếu nhận xét. */
 	who: string;
 	hasProgram: boolean;
@@ -177,9 +183,27 @@ export function RotationsPanel({
 		return new Set(m.values());
 	}, [rows]);
 
+	// Cuộn tới vòng được chọn / ô xếp lịch đúng 1 lần cho mỗi lần chọn (dữ liệu tải lại thì không cuộn nữa)
+	const toolbarRef = useRef<HTMLDivElement>(null);
+	const cardRefs = useRef(new Map<string, HTMLDivElement>());
+	const scrolledFor = useRef<string | null>(null);
+	useEffect(() => {
+		if (!data) return;
+		const key = focusRotationId ? `rot:${focusRotationId}` : focusSchedule ? 'schedule' : null;
+		if (!key || scrolledFor.current === key) return;
+		const el = focusRotationId ? cardRefs.current.get(focusRotationId) : toolbarRef.current;
+		if (!el) return;
+		scrolledFor.current = key;
+		const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: focusRotationId ? 'start' : 'center' });
+		// Đặt con trỏ: ô ngày bắt đầu (xếp lịch) hoặc chính thẻ vòng (đọc màn hình đọc được vòng nào)
+		const target = focusRotationId ? el : el.querySelector<HTMLElement>('input, button');
+		target?.focus({ preventScroll: true });
+	}, [data, focusRotationId, focusSchedule]);
+
 	if (!hasProgram)
 		return <div className={styles.subEmpty}>Chọn chương trình (và lưu hồ sơ) để sinh các vòng thực hành.</div>;
-	if (!data) return <div className={styles.subEmpty}>Đang tải vòng thực hành…</div>;
+	if (!data) return <InlineLoading label='Đang tải vòng thực hành…' />;
 	if (!approved && data.rows.length === 0)
 		return (
 			<div className={styles.subEmpty}>
@@ -236,7 +260,10 @@ export function RotationsPanel({
 
 	return (
 		<div>
-			<div className={styles.subToolbar}>
+			<div
+				ref={toolbarRef}
+				className={`${styles.subToolbar} ${focusSchedule && rows.length === 0 ? styles.scheduleFocus : ''}`}
+			>
 				<span className={styles.hint}>Bắt đầu thực hành</span>
 				<DatePicker
 					aria-label='Ngày bắt đầu thực hành'
@@ -308,6 +335,12 @@ export function RotationsPanel({
 					/>
 				)}
 			</div>
+			{focusSchedule && rows.length === 0 && data.rounds.length > 0 && (
+				<div className={styles.hint}>
+					Chọn ngày bắt đầu (và vòng đầu nếu cần) rồi bấm “Tự động xếp khoa · lịch · người hướng dẫn”; sau đó sửa từng
+					vòng ở danh sách bên dưới.
+				</div>
+			)}
 			{data.rounds.length === 0 && (
 				<div className={styles.hint}>
 					Chương trình chưa có vòng thực hành — nhập sổ thực hành cũ để hệ thống tự tạo mẫu vòng, hoặc thêm bài học loại
@@ -321,7 +354,13 @@ export function RotationsPanel({
 					return (
 						<div
 							key={r.id}
-							className={`${styles.rotCard} ${r.warnings.length ? styles.rotWarn : ''}`}
+							ref={(el) => {
+								if (el) cardRefs.current.set(r.id, el);
+								else cardRefs.current.delete(r.id);
+							}}
+							tabIndex={r.id === focusRotationId ? -1 : undefined}
+							aria-current={r.id === focusRotationId ? 'true' : undefined}
+							className={`${styles.rotCard} ${r.warnings.length ? styles.rotWarn : ''} ${r.id === focusRotationId ? styles.rotFocus : ''}`}
 						>
 							<div className={styles.rotHead}>
 								<div className={styles.subRowName}>
@@ -349,7 +388,7 @@ export function RotationsPanel({
 										title='Đưa vòng này lên trước — xong bấm "Tính lại ngày"'
 										onClick={() => run(() => moveRotation(r.id, 'up'))}
 									>
-										↑
+										<ChevDSvg className='icon-glyph' aria-hidden='true' style={{ transform: 'rotate(180deg)' }} />
 									</button>
 									<button
 										type='button'
@@ -359,7 +398,7 @@ export function RotationsPanel({
 										title='Đưa vòng này xuống sau — xong bấm "Tính lại ngày"'
 										onClick={() => run(() => moveRotation(r.id, 'down'))}
 									>
-										↓
+										<ChevDSvg className='icon-glyph' aria-hidden='true' />
 									</button>
 									{r.result === 'fail' && !rows.some((x) => x.lesson_id === r.lesson_id && x.attempt_no > r.attempt_no) && (
 										<button

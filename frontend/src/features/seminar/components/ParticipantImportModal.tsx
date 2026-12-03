@@ -13,6 +13,7 @@ import styles from '../pages/Seminar.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { Pagination } from '@/shared/components/Table/Pagination';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const fmtDob = (row: { dob: string | null; dob_text: string | null }) => {
 	if (row.dob) {
@@ -48,7 +49,7 @@ export function ParticipantImportModal({
 }) {
 	const [file, setFile] = useState<File | null>(null);
 	const [issueCme, setIssueCme] = useState(grantsCme);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<ParticipantImportResult | null>(null);
 	const [result, setResult] = useState<ParticipantImportResult | null>(null);
@@ -57,10 +58,9 @@ export function ParticipantImportModal({
 	const [roleCredits, setRoleCredits] = useState<Partial<Record<ParticipationType, string>>>({});
 
 	const runDryRun = async (f: File, issue: boolean) => {
-		setLoading(true);
 		setError('');
 		setPreview(null);
-		try {
+		return await run(async () => {
 			const res = await importParticipantsExcel(seminarId, f, true, issue);
 			setPreview(res);
 			// Điền sẵn tín chỉ mặc định của hội thảo cho vai trò mới xuất hiện (giữ số đã sửa)
@@ -73,11 +73,7 @@ export function ParticipantImportModal({
 				}
 				return next;
 			});
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Đọc file thất bại', setError);
 	};
 
 	const onPickFile = (f: File | null) => {
@@ -109,9 +105,8 @@ export function ParticipantImportModal({
 
 	const commit = async () => {
 		if (!file) return;
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			const res = await importParticipantsExcel(
 				seminarId,
 				file,
@@ -121,11 +116,7 @@ export function ParticipantImportModal({
 			);
 			setResult(res);
 			onDone();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập danh sách thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập danh sách thất bại', setError);
 	};
 
 	const rows = preview?.rows ?? [];
@@ -160,7 +151,7 @@ export function ParticipantImportModal({
 			onClose={onClose}
 			icon={<UploadSvg />}
 			title='Nhập người tham dự từ Excel'
-			subtitle='Tự dò tiêu đề cột — mẫu "Danh sách cấp CME nội/ngoại viện"'
+			subtitle='Dùng file mẫu hoặc danh sách cấp CME nội/ngoại viện'
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -192,12 +183,8 @@ export function ParticipantImportModal({
 					<div className={styles.noticeBox}>
 						<InfoSvg />
 						<span>
-							Cột nhận diện: <b>Họ và tên</b> (bắt buộc), SQĐ, Ông/Bà, Ngày
-							sinh, Giới tính, Đơn vị công tác, Khoa/phòng, MNV, TĐCM, Số tín
-							chỉ (chấp nhận "3,5"), Vai trò, Ghi chú. Cán bộ nội viện tự khớp
-							theo MNV rồi họ tên; không khớp được sẽ lưu dạng ngoại viện.
-							Mỗi người có thể có <b>số tín chỉ riêng</b> — ô để trống sẽ lấy
-							mặc định theo vai trò bên dưới.
+							Bắt buộc: <b>Họ và tên</b>. Cán bộ nội viện nên ghi <b>MNV</b> để khớp đúng người. Ô Số tín chỉ để
+							trống sẽ lấy mặc định theo vai trò bên dưới.
 						</span>
 					</div>
 

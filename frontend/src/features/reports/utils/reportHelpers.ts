@@ -138,16 +138,32 @@ function cellVal(t: ExportTopic, key: SummaryColKey): string {
 	}
 }
 
+/** Mở sẵn cửa sổ in NGAY trong cú bấm (trước mọi await): trình duyệt chặn window.open gọi
+ *  sau khi chờ tải dữ liệu. Truyền cửa sổ này cho `openPrint` khi dữ liệu về; lỗi thì `close()`. */
+export function reservePrintWindow(): Window | null {
+	const win = window.open('', '_blank', 'width=1000,height=700');
+	if (!win) {
+		notify.error('Trình duyệt đang chặn cửa sổ bật lên — cho phép popup để xuất PDF');
+		return null;
+	}
+	win.document.write('<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Đang chuẩn bị…</title></head><body style="font-family:sans-serif;padding:24px;color:#526574">Đang chuẩn bị bản in…</body></html>');
+	return win;
+}
+
 export function openPrint(
 	body: string,
 	orient: 'portrait' | 'landscape',
 	title: string,
+	reserved?: Window | null,
 ) {
-	const win = window.open('', '_blank', 'width=1000,height=700');
+	const win = reserved ?? window.open('', '_blank', 'width=1000,height=700');
 	if (!win) {
 		notify.error('Trình duyệt đang chặn cửa sổ bật lên — cho phép popup để xuất PDF');
 		return;
 	}
+	if (win.closed) return;
+	// Cửa sổ mở sẵn đã có trang "Đang chuẩn bị…" — mở lại tài liệu để ghi đè
+	if (reserved) win.document.open();
 	const now = new Date().toLocaleDateString('vi-VN', {
 		timeZone: 'Asia/Ho_Chi_Minh',
 	});

@@ -22,7 +22,7 @@ export const getDepartments = (params?: DeptListParams) => {
 };
 
 /** Toàn bộ khoa/phòng cho ô chọn. Mọi nơi gọi cùng một URL nên dùng chung cache danh mục
- *  của apiClient (gộp request trùng, giữ 60s, xoá khi có thao tác ghi / realtime). */
+ *  của apiClient (gộp request trùng, giữ 60s, xóa khi có thao tác ghi / realtime). */
 export const getDepartmentOptions = <T = Department>() =>
 	apiClient.get<{ data: T[] }>('/departments?limit=0').then((r) => r.data);
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EditSvg, TrashSvg } from '@/assets/icons';
+import { EditSvg, TrashSvg, PlusSvg, CheckSvg } from '@/assets/icons';
 import {
 	Badge,
 	Button,
@@ -9,7 +9,10 @@ import {
 	QuestionImageView,
 	QuestionText,
 } from '../../../shared/components';
+import { ImportTemplateNote } from '@/shared/components/Excel/ImportTemplateNote';
 import { notify } from '../../../shared/utils/feedback';
+// File Word mẫu (2 câu trắc nghiệm + 1 câu tự luận) — đọc được bằng chính parseQuestions
+import questionTemplateUrl from '../assets/mau-nhap-cau-hoi.docx?url';
 import { parseQuestions, type ParsedQuestion } from '../utils/parseQuestions';
 import { dataUrlToFile, readQuestionFile } from '../utils/readQuestionFile';
 import styles from '../pages/QuestionBank.module.css';
@@ -62,14 +65,6 @@ export interface ImportedQuestion {
 	points: number;
 	image: File | null;
 }
-
-const FORMAT_HINT = `Câu 1: Nội dung câu hỏi (2 điểm)
-[hình minh họa — chèn ngay dưới câu hỏi, tùy chọn]
-A. Phương án    B. Phương án
-C. Phương án    D. Phương án
-Đáp án: B
-
-Câu 2: Câu tự luận (không có A/B/C/D)`;
 
 /**
  * Đọc câu hỏi từ file Word/PDF ngay trên trình duyệt, cho xem lại / chọn đáp án,
@@ -178,28 +173,23 @@ export function ImportQuestionsModal({
 			}
 		>
 			<div className={styles.form}>
+				{!rows && (
+					<ImportTemplateNote
+						href={questionTemplateUrl}
+						fileName='mau-nhap-cau-hoi.docx'
+					>
+						Mỗi câu bắt đầu bằng <b>"Câu 1:"</b>, phương án <b>A. B. C. D.</b> mỗi dòng một phương án, dòng{' '}
+						<b>"Đáp án: B"</b> ghi đáp án đúng. Câu không có phương án là câu tự luận.
+						{onlyType && ` Chỉ nhận câu ${typeLabel(onlyType)}.`}
+					</ImportTemplateNote>
+				)}
 				<FileDropzone
 					value={file}
 					onChange={(f) => void pick(f)}
 					accept='.docx,.pdf'
-					hint='File .docx hoặc .pdf, tối đa 20MB — file được đọc ngay trên máy, chỉ hình minh họa được tải lên khi bấm Nhập'
+					hint='File Word (.docx) hoặc PDF, tối đa 20MB'
 					maxSizeMB={20}
 				/>
-				{!rows && !reading && (
-					<details>
-						<summary className={styles.hint}>Định dạng file được hỗ trợ</summary>
-						<pre className={styles.hint}>
-							{onlyType === 'single_choice' ? FORMAT_HINT.split('\n\nCâu 2')[0] : FORMAT_HINT}
-						</pre>
-						<div className={styles.hint}>
-							Đáp án đúng có thể ghi bằng dòng "Đáp án: B", dấu * trước phương án (*B.), bảng "ĐÁP ÁN" cuối file
-							(1-A 2-C ...), hoặc in đậm/gạch chân phương án đúng trong Word. Đánh số câu/phương án phải gõ tay (không
-							dùng numbering tự động của Word). Hình chèn trong Word (PNG/JPEG/GIF) được lấy làm hình minh họa của câu
-							chứa nó — PDF không lấy được hình. PDF dạng ảnh scan không đọc được.
-							{onlyType && ` Chỉ nhận câu ${typeLabel(onlyType)} — câu ${otherLabel} trong file sẽ bị bỏ qua.`}
-						</div>
-					</details>
-				)}
 				{reading && <div className={styles.hint}>Đang đọc file...</div>}
 
 				{rows && rows.length > 0 && (
@@ -254,7 +244,7 @@ export function ImportQuestionsModal({
 												aria-label='Chọn nhập câu này'
 											/>
 											<strong>Câu {r.number ?? i + 1}</strong>
-											<Badge tone={r.question_type === 'essay' ? 'purple' : 'blue'}>
+											<Badge tone={r.question_type === 'essay' ? 'teal' : 'blue'}>
 												{r.question_type === 'essay' ? 'Tự luận' : 'Trắc nghiệm'}
 											</Badge>
 											{withPoints && r.points != null && <span className={styles.muted}>{r.points} điểm</span>}
@@ -270,7 +260,7 @@ export function ImportQuestionsModal({
 													aria-label={`${r.editing ? 'Xong sửa' : 'Sửa'} câu ${r.number ?? i + 1}`}
 													onClick={() => update(i, { editing: !r.editing })}
 												>
-													{r.editing ? '✓' : <EditSvg />}
+													{r.editing ? <CheckSvg /> : <EditSvg />}
 												</button>
 												<button
 													type='button'
@@ -384,7 +374,7 @@ export function ImportQuestionsModal({
 															className={styles.linkBtn}
 															onClick={() => update(i, { options: [...r.options, ''] })}
 														>
-															+ Thêm phương án
+															<span className='icon-label'><PlusSvg aria-hidden='true' />Thêm phương án</span>
 														</button>
 													</div>
 												)}

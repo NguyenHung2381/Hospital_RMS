@@ -49,14 +49,6 @@ export const BADGE_TONE: Record<TopicStatus, BadgeTone> = {
 	cancelled: 'gray',
 };
 
-export function fmtDate(iso: string): string {
-	return new Date(iso).toLocaleDateString('vi-VN', {
-		day: '2-digit',
-		month: '2-digit',
-		year: 'numeric',
-	});
-}
-
 export const GUIDE_STEPS = [
 	{
 		title: 'Điền thông tin đề tài',

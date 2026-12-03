@@ -174,7 +174,7 @@ export function UserTable({
 											/>
 											<div>
 												<div className={styles.memberName}>{u.full_name}</div>
-												<div className={styles.memberId}>{u.id}</div>
+												<div className={styles.memberId}>{u.username}</div>
 											</div>
 										</div>
 									</td>

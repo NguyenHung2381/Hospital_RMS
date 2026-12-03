@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { CheckSvg, HelpSvg, XSvg } from '@/assets/icons';
 import { ROTATION_PHASE_LABEL, type RotationPhase } from '@/features/course/types/course.type';
 import { formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
 import { segmentLabel, segmentName, type BarSegment } from '../utils/segment';
@@ -5,7 +7,12 @@ import s from './ProgressBar.module.css';
 
 const DAY_MS = 86_400_000;
 // Dấu kèm tên khoa ở vòng đã học — nhìn là biết kết quả, không cần phân biệt màu
-const MARK: Partial<Record<RotationPhase, string>> = { passed: '✓', failed: '✗', awaiting: '?' };
+// Icon SVG (không dùng ký tự ✓ ✗ — hiển thị khác nhau theo máy, không ăn màu chữ)
+const MARK: Partial<Record<RotationPhase, ReactNode>> = {
+	passed: <CheckSvg aria-hidden='true' />,
+	failed: <XSvg aria-hidden='true' />,
+	awaiting: <HelpSvg aria-hidden='true' />,
+};
 const day = (v: string | null) => (v ? Date.parse(`${v.slice(0, 10)}T00:00:00Z`) : NaN);
 
 /**

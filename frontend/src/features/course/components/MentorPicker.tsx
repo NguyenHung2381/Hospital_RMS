@@ -4,6 +4,7 @@ import { getRotationMentorOptions } from '../api/courseApi';
 import type { EnrollmentRotation, MentorOption, MentorOptionList } from '../types/course.type';
 import { formatDateVi } from '../utils/rotationDates';
 import styles from '../pages/Courses.module.css';
+import { RefreshSvg } from '@/assets/icons';
 
 // Chọn người hướng dẫn (NHD): gõ tên / MNV / số CCHN → danh sách nhân sự (chưa gõ thì gợi ý
 // nhân sự của khoa vòng), kèm số học viên đang kèm cùng lúc trong khoảng ngày của vòng. Người
@@ -80,8 +81,7 @@ export function MentorPicker({
 							onClick={onRefresh}
 							title='Lấy lại thông tin mới nhất của người hướng dẫn (sau khi CCHN được cập nhật)'
 						>
-							Làm mới
-						</button>
+							<span className='icon-label'><RefreshSvg aria-hidden='true' />Làm mới</span></button>
 						<button
 							type='button'
 							className={styles.linkBtn}

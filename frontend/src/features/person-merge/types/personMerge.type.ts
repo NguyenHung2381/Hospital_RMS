@@ -82,11 +82,11 @@ export const REASON_LABEL: Record<MergeReason, string> = {
 	SAME_NAME: 'Trùng tên',
 };
 
-export const REASON_TONE: Record<MergeReason, 'red' | 'amber' | 'blue' | 'gray' | 'purple'> = {
+export const REASON_TONE: Record<MergeReason, 'red' | 'amber' | 'blue' | 'gray' | 'teal'> = {
 	SAME_NAME_DOB: 'red',
 	SAME_STAFF_NUMBER: 'amber',
 	SAME_EMAIL: 'blue',
-	SAME_PHONE: 'purple',
+	SAME_PHONE: 'teal',
 	SAME_NAME: 'gray',
 };
 

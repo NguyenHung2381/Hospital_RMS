@@ -6,6 +6,7 @@ import m from '@/shared/components/Modal/Modal.module.css';
 import { cx } from '@/shared/utils/cx';
 import { SHIFT_COLORS, type ShiftInput, type WorkShift } from '../api/shiftApi';
 import styles from '../pages/Shifts.module.css';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const EMPTY: ShiftInput = {
 	name: '',
@@ -39,6 +40,8 @@ export function ShiftFormModal({
 	onSave: (data: ShiftInput) => Promise<void>;
 }) {
 	const [f, setF] = useState<ShiftInput>(shift ? { ...shift } : EMPTY);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(f);
 	const [error, setError] = useState('');
 	const [saving, setSaving] = useState(false);
 	const set = <K extends keyof ShiftInput>(k: K, v: ShiftInput[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -71,6 +74,7 @@ export function ShiftFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<ClockSvg />}
 			title={shift ? 'Sửa ca' : 'Thêm ca'}

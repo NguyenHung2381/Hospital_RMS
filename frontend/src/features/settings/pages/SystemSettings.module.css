@@ -74,7 +74,8 @@
 .row { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(240px, 440px); gap: var(--space-5); align-items: start; padding: var(--space-4) 0; border-bottom: 1px solid var(--color-gray-100); position: relative; }
 .row:last-child { border-bottom: 0; }
 .rowSwitch { grid-template-columns: 1fr auto; align-items: center; }
-.dirty::before { content: ''; position: absolute; left: calc(-1 * var(--space-5)); top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--color-warning); }
+/* Ô đã sửa chưa lưu: chấm vàng trước nhãn (cạnh nút Hoàn tác) — không dùng sọc trái */
+.dirty .labelLine::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--color-warning); flex: none; }
 
 .labelCol { min-width: 0; }
 .labelLine { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
@@ -141,7 +142,6 @@ textarea.input { resize: vertical; min-height: 64px; }
 .tileHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px dashed var(--color-gray-200); }
 .tileHead .switch { gap: var(--space-2); }
 .tile.dirty { border-color: var(--color-warning); box-shadow: 0 0 0 1px var(--color-warning) inset; }
-.tile.dirty::before { display: none; }
 .tileBody { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 /* Thẻ cùng hàng dùng chung 2 hàng lưới (tiêu đề / nội dung): tiêu đề xuống 2 dòng ở một thẻ thì
    đường gạch dưới tiêu đề của các thẻ khác vẫn thẳng hàng */
@@ -157,7 +157,6 @@ textarea.input { resize: vertical; min-height: 64px; }
 	.cell { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 6px; }
 }
 .cell .numWrap { width: 100%; max-width: 280px; }
-.cell.dirty::before { left: -10px; top: 0; bottom: 0; border-radius: 3px; }
 
 /* ── Chọn định dạng file dạng chip ── */
 .multi { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -217,14 +216,14 @@ textarea.input { resize: vertical; min-height: 64px; }
 
 /* ── Tab "Menu hiển thị" — công tắc từng mục menu, chia theo nhóm của sidebar ── */
 .menuBlock { position: relative; padding: var(--space-4) 0; }
-.dirtyBlock::before { content: ''; position: absolute; left: calc(-1 * var(--space-5)); top: var(--space-4); bottom: var(--space-4); width: 3px; border-radius: 0 3px 3px 0; background: var(--color-warning); }
+.dirtyBlock .blockRevert::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2); border-radius: 50%; background: var(--color-warning); vertical-align: middle; }
 .blockRevert { margin-bottom: var(--space-3); }
 .menuSections { display: flex; flex-direction: column; gap: var(--space-4); }
 .menuSectionTitle { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-gray-500); margin-bottom: 8px; }
 .menuGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
 .menuItem { display: flex; align-items: center; gap: var(--space-2); padding: 8px 12px; border: 1px solid var(--color-gray-200); border-radius: var(--radius-lg); background: #fff; cursor: pointer; font-size: var(--font-size-sm); color: var(--color-gray-700); transition: background 0.12s; }
 .menuItem:hover { background: var(--color-gray-50); }
-.menuItem:has(input:disabled) { cursor: not-allowed; opacity: 0.75; }
+.menuItem[data-disabled] { cursor: not-allowed; opacity: 0.75; }
 .menuItemOff { background: var(--color-gray-50); border-style: dashed; }
 .menuItemOff .menuLabel { color: var(--color-gray-400, var(--color-gray-500)); text-decoration: line-through; }
 .menuLabel { flex: 1; min-width: 0; }

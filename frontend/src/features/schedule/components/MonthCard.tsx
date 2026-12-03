@@ -3,6 +3,7 @@ import type { DayEventItem, MonthData } from '../types/calendarView.type';
 import type { RoundRow } from '../types/schedule.type';
 import { DOW_SHORT } from '../utils/calendarViewHelpers';
 import styles from './CalendarView.module.css';
+import { SearchSvg } from '@/assets/icons';
 
 /** Thẻ 1 tháng nhỏ trong chế độ Năm (chấm màu + danh sách mốc). Tuần/tháng dùng CalendarGrid. */
 interface MonthCardProps {
@@ -36,7 +37,7 @@ export function MonthCard({
 						onSelectMonth?.(month);
 					}}
 				>
-					🔍 Xem tháng
+					<span className='icon-label'><SearchSvg aria-hidden='true' />Xem tháng</span>
 				</button>
 			</div>
 

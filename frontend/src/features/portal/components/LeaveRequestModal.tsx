@@ -10,6 +10,7 @@ import { CfgField } from '@/shared/formConfig/CfgField';
 import { CustomFields } from '@/shared/formConfig/CustomFields';
 import type { CustomValues } from '@/shared/formConfig/types';
 import { useFormConfig } from '@/shared/formConfig/useFormConfig';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 interface Props {
 	/** Lịch ca 7 ngày tới — để chọn ca khi xin phép trong 1 ngày. */
@@ -91,6 +92,8 @@ export default function LeaveRequestModal({ week, policy = DEFAULT_POLICY, cours
 	const [shiftId, setShiftId] = useState('');
 	const [arriveTime, setArriveTime] = useState('');
 	const [reason, setReason] = useState('');
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(custom, pickedType, fromDate, toDate, shiftId, arriveTime, reason);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
 
@@ -156,6 +159,7 @@ export default function LeaveRequestModal({ week, policy = DEFAULT_POLICY, cours
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			title='Đơn xin phép'
 			subtitle='Gửi khi có việc đột xuất không thể tham gia hoặc phải đến muộn — đơn được duyệt sẽ ghi nhận có phép'

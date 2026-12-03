@@ -3,6 +3,7 @@ import styles from '../pages/Topic.module.css';
 import { formatFileSize, getFileTypeColor } from '../utils/topicHelpers';
 import { AlertSvg as IcAlert, DownloadSvg as IcDownload } from '@/assets/icons';
 import { Modal } from '@/shared/components';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 export function ConfirmUploadModal({
 	files,
@@ -15,18 +16,14 @@ export function ConfirmUploadModal({
 	onClose: () => void;
 	onConfirm: () => Promise<void>;
 }) {
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 
 	const go = async () => {
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			await onConfirm();
-		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Lỗi tải lên file');
-			setLoading(false);
-		}
+		}, 'Lỗi tải lên file', setError);
 	};
 
 	const totalSize = files.reduce((s, f) => s + f.size, 0);

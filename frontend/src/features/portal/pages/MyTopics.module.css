@@ -11,12 +11,6 @@
 }
 .statCard:hover {
 	border-color: var(--color-gray-300);
-	box-shadow: var(--shadow-sm);
-	transform: translateY(-2px);
-}
-.statCard:active {
-	transform: translateY(0);
-	box-shadow: none;
 }
 .statActive {
 	composes: statActive from '../../../shared/components/Card/StatCard.module.css';
@@ -561,7 +555,6 @@
 .memberCard:hover {
 	background: #ffffff;
 	border-color: rgba(16, 185, 129, 0.35);
-	box-shadow: 0 4px 12px rgba(16, 185, 129, 0.08);
 }
 
 .memberAvatar {
@@ -908,7 +901,6 @@
 	background: var(--color-white);
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-xl);
-	box-shadow: var(--shadow-sm);
 }
 
 .uploadDropzone {
@@ -941,10 +933,15 @@
 	left: 0;
 	right: 0;
 	bottom: 0;
-	background: color-mix(in srgb, var(--color-primary) 3%, transparent);
+	background: var(--color-primary-pale);
 	opacity: 0;
 	transition: opacity var(--transition-base);
 	pointer-events: none;
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.uploadDropzone::before {
+		background: color-mix(in srgb, var(--color-primary) 3%, transparent);
+	}
 }
 
 .uploadDropzone:hover::before {
@@ -954,7 +951,6 @@
 .uploadDropzone:hover {
 	border-color: var(--color-primary);
 	background: var(--color-primary-pale);
-	box-shadow: var(--shadow-sm);
 	color: var(--color-primary-dark);
 }
 
@@ -965,8 +961,6 @@
 	transition: transform 0.3s var(--ease-out);
 }
 
-.uploadDropzone:hover svg {
-}
 
 .pendingList {
 	display: flex;
@@ -1000,7 +994,6 @@
 .pendingItem:hover {
 	background: var(--color-white);
 	border-color: var(--color-gray-300);
-	box-shadow: var(--shadow-md);
 }
 
 .pendingItem > svg {

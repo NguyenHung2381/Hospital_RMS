@@ -8,6 +8,8 @@ import type { FormErrors, User } from '../../user/types/user.type';
 import type { EditForm } from '../utils/deptAccountsHelpers';
 import { checkPassword } from '../../../shared/utils/password';
 import styles from '../pages/DepartmentAccounts.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 interface DeptAccountsEditModalProps {
 	user: User;
@@ -29,8 +31,10 @@ export function DeptAccountsEditModal({
 		is_active: user.is_active,
 		password: '',
 	});
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form);
 	const [errors, setErrors] = useState<FormErrors>({});
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [saveError, setSaveError] = useState<string | null>(null);
 
 	const set = (field: keyof EditForm, value: unknown) => {
@@ -59,19 +63,16 @@ export function DeptAccountsEditModal({
 
 	const handleSubmit = async () => {
 		if (!validate()) return;
-		setLoading(true);
 		setSaveError(null);
-		try {
+		await run(async () => {
 			await onSave(form);
-		} catch (err) {
-			setSaveError(err instanceof Error ? err.message : 'Có lỗi xảy ra');
-			setLoading(false);
-		}
+		}, 'Có lỗi xảy ra', setSaveError);
 	};
 
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<EditSvg />}
 			iconStyle={{ background: 'var(--tone-blue-bg)', color: 'var(--tone-blue-fg)' }}

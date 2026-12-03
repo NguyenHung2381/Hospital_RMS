@@ -19,6 +19,7 @@ import { useDepartments } from '../hooks/useDepartments';
 import styles from './Departments.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { TableEmpty } from '@/shared/components/EmptyState';
+import { TableError } from '@/shared/components';
 
 const DEPT_COLORS = [
 	{ bg: 'var(--tone-green-bg)', color: 'var(--tone-green-fg)' },
@@ -136,11 +137,17 @@ export default function Departments() {
 									rows={d.pageSize || 8}
 									cols={7}
 								/>
+							) : d.error && d.total === 0 ? (
+								<TableError
+									colSpan={7}
+									desc={d.error}
+									onRetry={d.refreshData}
+								/>
 							) : d.total === 0 ? (
 								<TableEmpty
 									colSpan={7}
-									title='Không tìm thấy khoa/phòng'
-									desc='Thử thay đổi từ khóa tìm kiếm'
+									title={d.search ? 'Không tìm thấy khoa/phòng' : 'Chưa có khoa/phòng nào'}
+									desc={d.search ? 'Thử thay đổi từ khóa tìm kiếm' : 'Thêm khoa/phòng hoặc nhập từ Excel để bắt đầu.'}
 								/>
 							) : (
 								d.paged.map((dept, i) => {

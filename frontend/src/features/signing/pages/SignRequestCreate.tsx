@@ -1,7 +1,8 @@
 import { FilePdfSvg, PlusSvg, TrashSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
 import UserLayout from '@/layouts/UserLayout';
-import { Button, DatePicker, FileDropzone } from '@/shared/components';
+import { Button, DatePicker, FileDropzone, UnsavedChangesModal } from '@/shared/components';
+import { useUnsavedChangesGuard } from '@/shared/hooks/useUnsavedChangesGuard';
 import { showToast } from '@/shared/utils/feedback';
 import { toIsoDate } from '@/shared/utils/formatDate';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
@@ -52,6 +53,10 @@ export default function SignRequestCreate() {
 	// Mã yêu cầu sinh 1 lần cho màn hình này: lần gửi trước đã lưu mà không nhận được phản hồi
 	// (mất mạng…) thì bấm Gửi lại nhận về đúng hồ sơ đó, không sinh hồ sơ thứ hai. Dùng
 	// getRandomValues (randomUUID cần HTTPS).
+	// Đã thêm văn bản / người ký / nhập nội dung → Hủy hoặc rời trang phải hỏi trước
+	const hasInput =
+		docs.length > 0 || title.trim() !== '' || message.trim() !== '' || steps.some((st) => st.signers.length > 0);
+	const { blocker, allowNextNavigation } = useUnsavedChangesGuard(hasInput);
 	const [idempotencyKey] = useState(() =>
 		Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''),
 	);
@@ -195,6 +200,7 @@ export default function SignRequestCreate() {
 					? 'Hồ sơ này đã được gửi ở lần trước — mở hồ sơ đã tạo'
 					: 'Đã gửi hồ sơ — người ký ở bước 1 đã nhận thông báo',
 			);
+			allowNextNavigation();
 			navigate(`${baseUrl}/${out.id}`);
 		} catch (e) {
 			showToast('error', e instanceof Error ? e.message : 'Gửi hồ sơ không thành công');
@@ -477,6 +483,9 @@ export default function SignRequestCreate() {
 					</Button>
 				</div>
 			</div>
+			<UnsavedChangesModal blocker={blocker}>
+				Hồ sơ trình ký chưa gửi — văn bản, người ký và vị trí ký đã đặt sẽ bị bỏ.
+			</UnsavedChangesModal>
 		</Layout>
 	);
 }

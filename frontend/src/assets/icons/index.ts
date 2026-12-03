@@ -37,6 +37,7 @@ export { default as KeySvg } from '../svg/key.svg?react';
 export { default as LayersSvg } from '../svg/layers.svg?react';
 export { default as LinkSvg } from '../svg/link.svg?react';
 export { default as ListSvg } from '../svg/list.svg?react';
+export { default as ListChecksSvg } from '../svg/list-checks.svg?react';
 export { default as LockSvg } from '../svg/lock.svg?react';
 export { default as LogoutSvg } from '../svg/logout.svg?react';
 export { default as MailSvg } from '../svg/mail.svg?react';

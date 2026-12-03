@@ -4,6 +4,7 @@ import type { RoundDeadline } from '../../round/types/round.type';
 import type { EventDetailData } from '../types/calendarView.type';
 import type { RoundRow } from '../types/schedule.type';
 import styles from './CalendarView.module.css';
+import { CalendarSvg, EditSvg, PlusSvg, RoundSvg, XSvg } from '@/assets/icons';
 
 interface EventDetailModalProps {
 	detail: EventDetailData;
@@ -36,18 +37,18 @@ export function EventDetailModal({ detail, onClose, onEditDeadline, onAddDeadlin
 						</span>
 						<h3 id={titleId} className={styles.detailTitle}>{detail.title}</h3>
 					</div>
-					<button type='button' className={styles.popoverClose} onClick={onClose} aria-label='Đóng'>✕</button>
+					<button type='button' className={styles.popoverClose} onClick={onClose} aria-label='Đóng'><XSvg className='icon-glyph' aria-hidden='true' /></button>
 				</div>
 
 				<div className={styles.detailBody}>
 					<div className={styles.detailRow}>
-						<span className={styles.detailLabel}>📅 Thời gian:</span>
+						<span className={`${styles.detailLabel} icon-label`}><CalendarSvg aria-hidden='true' />Thời gian:</span>
 						<span className={styles.detailVal}>
 							{detail.endDateStr ? `${detail.startDateStr} — ${detail.endDateStr}` : detail.startDateStr}
 						</span>
 					</div>
 					<div className={styles.detailRow}>
-						<span className={styles.detailLabel}>🏥 Đợt nghiên cứu:</span>
+						<span className={`${styles.detailLabel} icon-label`}><RoundSvg aria-hidden='true' />Đợt nghiên cứu:</span>
 						<span className={styles.detailVal}>
 							<strong>{detail.round.id}</strong> — {detail.round.name}
 						</span>
@@ -66,7 +67,7 @@ export function EventDetailModal({ detail, onClose, onEditDeadline, onAddDeadlin
 								}
 							}}
 						>
-							✏️ Chỉnh sửa mốc thời gian
+							<span className='icon-label'><EditSvg aria-hidden='true' />Chỉnh sửa mốc thời gian</span>
 						</button>
 					) : (
 						<button
@@ -77,7 +78,7 @@ export function EventDetailModal({ detail, onClose, onEditDeadline, onAddDeadlin
 								onAddDeadline(detail.round);
 							}}
 						>
-							+ Thêm mốc cho đợt này
+							<span className='icon-label'><PlusSvg aria-hidden='true' />Thêm mốc cho đợt này</span>
 						</button>
 					)}
 				</div>

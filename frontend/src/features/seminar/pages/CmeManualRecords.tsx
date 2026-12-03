@@ -3,20 +3,7 @@ import { ToolButton } from '@/shared/components/Table/TableTools';
 import { formatDateVN } from '../../../shared/utils/formatDate';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-	CheckSvg,
-	ChevLSvg,
-	ChevRSvg,
-	DownloadSvg,
-	EditSvg,
-	InfoSvg,
-	FileTextSvg,
-	PaperclipSvg,
-	PlusSvg,
-	TrashSvg,
-	UploadSvg,
-	XSvg,
-} from '@/assets/icons';
+import { CheckSvg, ChevLSvg, ChevRSvg, DownloadSvg, EditSvg, InfoSvg, FileTextSvg, PaperclipSvg, PlusSvg, TrashSvg, UploadSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { Badge, DatePicker, FileDropzone, Modal, Pagination, SearchableSelect, confirmDialog } from '@/shared/components';
@@ -65,6 +52,7 @@ import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const THIS_YEAR = new Date().getFullYear();
 const MIN_YEAR = 2000;
@@ -1031,7 +1019,7 @@ function ImportModal({
 	const uid = useId();
 	const fid = (n: string) => `${uid}-${n}`;
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, setLoading, run: runAction } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<CmeRecordImportResult | null>(null);
 	const [result, setResult] = useState<CmeRecordImportResult | null>(null);
@@ -1148,7 +1136,7 @@ function ImportModal({
 			stale = true;
 			clearTimeout(t);
 		};
-	}, [file, yearOk, defaults, previewKey]);
+	}, [setLoading, file, yearOk, defaults, previewKey]);
 
 	const duplicates = preview?.summary?.duplicates ?? 0;
 	const validCount = preview?.summary?.valid ?? 0;
@@ -1162,19 +1150,14 @@ function ImportModal({
 	const commit = async (includeDuplicates: boolean) => {
 		if (!file || !yearOk || !quantityOk || !creditsOk) return;
 		setConfirmDup(false);
-		setLoading(true);
 		setError('');
-		try {
+		await runAction(async () => {
 			const res = await importCmeRecordsExcel(file, false, { ...defaults, include_duplicates: includeDuplicates });
 			setResult(res);
 			onDone();
 			// File thiếu họ tên / khoa → mở luôn hộp thoại bổ sung
 			if (canUpdateStaff && res.created_staff?.some((u) => u.missing_name || u.missing_department)) setCompleting(true);
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập thất bại', setError);
 	};
 
 	// Dòng đã bỏ qua vì chưa có nhân viên, gom theo Mã NV (màn kết quả)
@@ -1304,9 +1287,8 @@ function ImportModal({
 						<div className={styles.noticeBox}>
 							<InfoSvg />
 							<span>
-								Nhân viên khớp theo <b>Mã NV</b>. Năm lấy theo <b>Từ ngày</b>; dòng không có ngày lấy Năm chọn dưới
-								đây. Nhóm/Loại hình thức chọn dưới đây áp cho cả file. Số lượng và Tên hoạt động mặc định dùng cho
-								dòng để trống cột tương ứng.
+								Bắt buộc: <b>Mã NV</b>. Các lựa chọn bên dưới áp cho cả file — ô nào trong file để trống sẽ lấy giá
+								trị đã chọn.
 							</span>
 						</div>
 						<div className={styles.importDefaults}>
@@ -2130,8 +2112,7 @@ export default function CmeManualRecords() {
 						<YearFilter value={year} onChange={setYear} />
 						{hasFilter && (
 							<button type='button' className={styles.clearSelectionBtn} onClick={clearFilters}>
-								Xóa lọc
-							</button>
+								<span className='icon-label'><XSvg aria-hidden='true' />Xóa lọc</span></button>
 						)}
 					</div>
 				</div>

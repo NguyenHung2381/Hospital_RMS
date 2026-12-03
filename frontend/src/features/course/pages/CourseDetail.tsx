@@ -4,7 +4,8 @@ import { ActionMenu } from '@/shared/components/ActionMenu';
 import { CalendarSvg, ChevDSvg, ChevLSvg, CopySvg, EditSvg, MoreVSvg, QrSvg } from '@/assets/icons';
 import { CourseCloneModal } from '../components/CourseCloneModal';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { Button, InlineLoading } from '@/shared/components';
+import { Button, ErrorState, InlineLoading } from '@/shared/components';
+import { ApiError } from '@/shared/api/http';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateRange } from '@/shared/utils';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
@@ -57,6 +58,15 @@ export default function CourseDetail() {
 
 	const [course, setCourse] = useState<Course | null>(null);
 	const [notFound, setNotFound] = useState(false);
+	const [loadError, setLoadError] = useState('');
+	// Đổi khóa (vd Nhân bản → mở khóa mới): bỏ dữ liệu khóa cũ ngay, không hiện tạm tên / học viên khóa trước
+	const [shownId, setShownId] = useState(id);
+	if (shownId !== id) {
+		setShownId(id);
+		setCourse(null);
+		setNotFound(false);
+		setLoadError('');
+	}
 	// Trường tùy chỉnh (Cấu hình form 'course')
 	const customCfg = useFormConfig('course', 'admin');
 	const [editing, setEditing] = useState(false);
@@ -72,8 +82,15 @@ export default function CourseDetail() {
 	const loadCourse = useCallback(
 		() =>
 			getCourse(id)
-				.then(setCourse)
-				.catch(() => setNotFound(true)),
+				.then((c) => {
+					setCourse(c);
+					setLoadError('');
+				})
+				// Chỉ 404/403 mới là "không tồn tại / không có quyền"; mất mạng, lỗi máy chủ → báo lỗi + Thử lại
+				.catch((e) => {
+					if (e instanceof ApiError && (e.status === 404 || e.status === 403)) setNotFound(true);
+					else setLoadError(e instanceof Error ? e.message : 'Không tải được khóa học');
+				}),
 		[id],
 	);
 	useEffect(() => {
@@ -94,6 +111,27 @@ export default function CourseDetail() {
 			setSaving(false);
 		}
 	};
+
+	if (loadError && !course) {
+		return (
+			<AdminLayout pageTitle='Chi tiết khóa học'>
+				<button
+					type='button'
+					className={styles.backLink}
+					onClick={() => navigate(-1)}
+				>
+					<ChevLSvg /> Quay lại
+				</button>
+				<ErrorState
+					desc={loadError}
+					onRetry={() => {
+						setLoadError('');
+						void loadCourse();
+					}}
+				/>
+			</AdminLayout>
+		);
+	}
 
 	if (notFound) {
 		return (
@@ -150,44 +188,56 @@ export default function CourseDetail() {
 	const { approved, pending, waiting, issued, lessons: lessonCount } = scoped;
 	// Tài liệu lấy từ chương trình (gán ở Chương trình đào tạo); đang chọn 1 chương trình thì chỉ của nó.
 	const programDocs = scope ? d.programDocuments.filter((x) => x.program_id === scope) : d.programDocuments;
-	const docCount = programDocs.length + d.documents.length;
 	const linkedIds = new Set(links.map((l) => l.program_id));
 	const unassigned = d.enrollments.filter((e) => !e.program_id || !linkedIds.has(e.program_id)).length;
 	// Khóa ĐTLT / CTCV: mỗi chương trình là 1 lớp (hoặc nhiều lớp khi mở thêm) — đếm lớp đã mở.
 	const classes = (selected ? [selected] : links).filter((l) => l.class_rule).flatMap(classesOf);
 	const opened = classes.filter((k) => k.class_opened_at).length;
-	// Số đếm trên tab + chú thích khi rê chuột; alert = việc đang chờ xử lý (đăng ký chờ duyệt).
-	const tabInfo: Record<Step, { count?: string; title: string; alert?: number }> = {
+	// Giảng viên khác nhau được phân công (đang chọn 1 chương trình: bài của chương trình đó + phân công cả khóa).
+	const scopedLessonIds = new Set(
+		(scope ? d.courseLessons.filter((l) => programsOf(l.program_ids).includes(scope)) : d.courseLessons).map((l) => l.id),
+	);
+	const lecturerCount = new Set(
+		d.assignments
+			.filter((a) => !scope || !a.subject_id || scopedLessonIds.has(a.subject_id))
+			.map((a) => a.lecturer_id),
+	).size;
+	// Trên thanh tab chỉ giữ tín hiệu có việc cần làm (alert = đăng ký chờ duyệt). Thống kê đủ đơn vị
+	// nằm ở dòng tóm tắt đầu nội dung tab (summary); title = chú thích khi rê chuột lên tab.
+	const tabInfo: Record<Step, { title: string; alert?: number; summary?: string }> = {
 		enrollments: {
-			count: String(approved),
 			alert: pending,
 			title: [
 				`${approved} đã duyệt`,
 				pending ? `${pending} chờ duyệt` : null,
-				classes.length > 1 ? `${opened}/${classes.length} lớp đã mở` : null,
 				waiting ? `${waiting} chờ khóa sau` : null,
 			]
 				.filter(Boolean)
 				.join(' · '),
+			// Số học viên theo nhóm đã có ở bộ chọn nhóm trong tab — ở đây chỉ thêm tình trạng mở lớp.
+			summary: classes.length > 1 ? `Đã mở ${opened}/${classes.length} lớp` : undefined,
 		},
 		tuition: { title: 'Học phí: phải thu, đã thu, xác nhận khoản học viên báo đã chuyển khoản' },
 		sessions: {
-			count: String(lessonCount),
-			title: `${lessonCount} bài học · ${scoped.sessions} buổi · ${d.assignments.length} giảng viên`,
+			title: 'Bài học, buổi học và giảng viên phụ trách',
+			summary: `${lessonCount} bài học · ${scoped.sessions} buổi học · ${lecturerCount} giảng viên được phân công`,
 		},
 		documents: {
-			count: String(docCount),
-			title: [
+			title: 'Tài liệu học tập của khóa',
+			summary: [
 				`${programDocs.length} tài liệu từ chương trình đào tạo`,
 				d.documents.length ? `${d.documents.length} tài liệu riêng của khóa` : null,
 			]
 				.filter(Boolean)
-				.join(' · '),
+				.join(' · ')
+				.concat(' — thêm, xóa tài liệu chương trình ở Chương trình đào tạo › Tài liệu.'),
 		},
 		exams: { title: 'Đề thi trực tuyến' },
 		results: {
-			count: `${issued}/${approved}`,
-			title: `${issued}/${approved} chứng chỉ đã cấp`,
+			title: 'Bảng điểm, kết quả và chứng chỉ',
+			summary: approved
+				? `Đã cấp chứng chỉ cho ${issued}/${approved} học viên đã duyệt`
+				: 'Chưa có học viên đã duyệt',
 		},
 	};
 	const attendanceSession = d.sessions.find((s) => s.id === d.attendanceSessionId);
@@ -268,7 +318,7 @@ export default function CourseDetail() {
 											{
 												key: 'share',
 												icon: <QrSvg width={14} />,
-												label: 'Link & QR đăng ký',
+												label: practice ? 'Chia sẻ đợt này' : 'Chia sẻ khóa này',
 											},
 										]
 									: []),
@@ -367,9 +417,10 @@ export default function CourseDetail() {
 										className={styles.programBack}
 										onClick={backToPrograms}
 									>
-										<ChevLSvg /> Tất cả chương trình
+										<ChevLSvg /> Về danh sách chương trình
 									</button>
 									<div className={styles.programHead}>
+										<span className={styles.programViewing}>Đang xem:</span>
 										{selected ? (
 											<>
 												{selected.program_code && <span className={styles.programCode}>{selected.program_code}</span>}
@@ -429,7 +480,6 @@ export default function CourseDetail() {
 											onClick={() => goStep(s.key)}
 										>
 											{stepLabel(s)}
-											{info.count !== undefined && <span className={styles.detailTabCount}>{info.count}</span>}
 											{!!info.alert && (
 												<span
 													className={styles.detailTabAlert}
@@ -442,6 +492,7 @@ export default function CourseDetail() {
 									);
 								})}
 							</nav>
+							{tabInfo[tab].summary && <p className={styles.tabSummary}>{tabInfo[tab].summary}</p>}
 							{d.error && <div className={styles.errorBanner}>{d.error}</div>}
 							{/* key theo chương trình: đổi chương trình thì tab dựng lại (trang, bộ lọc nội bộ về mặc định) */}
 							{tab === 'enrollments' ? (
@@ -474,9 +525,6 @@ export default function CourseDetail() {
 								/>
 							) : tab === 'documents' ? (
 								<>
-									<div className={styles.programNote}>
-										Tài liệu lấy từ chương trình đào tạo của khóa — thêm, xóa ở Chương trình đào tạo › Tài liệu.
-									</div>
 									<CourseDocumentsTab
 										// Khóa 1 chương trình / đang chọn 1 chương trình thì không cần nhãn tên chương trình
 										documents={
@@ -543,6 +591,7 @@ export default function CourseDetail() {
 			{sharing && course && (
 				<CourseRegisterLinkModal
 					course={course}
+					noun={practice ? 'đợt' : 'khóa'}
 					onClose={() => setSharing(false)}
 				/>
 			)}

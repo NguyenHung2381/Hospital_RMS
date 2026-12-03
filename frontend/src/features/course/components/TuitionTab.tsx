@@ -1,24 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevDSvg, DownloadSvg, WalletSvg } from '@/assets/icons';
-import {
-	Badge,
-	Button,
-	DatePicker,
-	EmptyState,
-	FormField,
-	InlineLoading,
-	Modal,
-	ModalActions,
-	confirmDialog,
-	promptDialog,
-} from '@/shared/components';
+import { Badge, Button, confirmDialog, DatePicker, EmptyState, ErrorState, FormField, InlineLoading, Modal, ModalActions, promptDialog } from '@/shared/components';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { notify } from '@/shared/utils/feedback';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { courseTuitionApi } from '../../tuition/api/tuitionApi';
 import { PaymentList, TuitionAmounts } from '../../tuition/components/TuitionParts';
-import { downloadReceipt, parseVndInput, todayVN } from '../../tuition/utils/tuitionHelpers';
+import { downloadReceipt, parseVndInput } from '../../tuition/utils/tuitionHelpers';
 import s from '../../tuition/components/Tuition.module.css';
 import {
 	TUITION_STATE,
@@ -27,6 +16,7 @@ import {
 	type TuitionItem,
 	type TuitionState,
 } from '../../tuition/types/tuition.type';
+import { todayVN } from '@/shared/utils/formatDate';
 
 
 type Filter = 'all' | 'pending' | TuitionState;
@@ -196,7 +186,17 @@ export function TuitionTab({ courseId, programId }: { courseId: string; programI
 		[items],
 	);
 
-	if (error) return <EmptyState title='Không tải được học phí' desc={error} />;
+	if (error && !items)
+		return (
+			<ErrorState
+				title='Không tải được học phí'
+				desc={error}
+				onRetry={() => {
+					setError('');
+					load();
+				}}
+			/>
+		);
 	if (!items) return <InlineLoading />;
 	if (!items.length)
 		return <EmptyState icon={<WalletSvg />} title='Chưa có học viên được duyệt' desc='Học phí tính cho học viên đã được duyệt vào khóa.' />;

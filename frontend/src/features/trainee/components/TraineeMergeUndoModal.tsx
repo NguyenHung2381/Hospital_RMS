@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react';
 import { AlertSvg, HistorySvg, InfoSvg } from '@/assets/icons';
 import { Modal, ModalActions } from '@/shared/components';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateVN } from '@/shared/utils/formatDate';
+import { formatDateVN, formatStamp } from '@/shared/utils/formatDate';
 import { genderLabel } from '@/shared/utils/gender';
-import { formatStamp } from '@/features/signing/utils/formatStamp';
 import { previewUndoTraineeMerge, undoTraineeMerge } from '../api/traineeApi';
 import type { TraineeMergeRestoreCounts, TraineeMergeUndoPreview, TraineeMergeUndoResult } from '../types/trainee.type';
 import { DATE_FIELDS, FIELD_LABEL } from '../utils/mergeFields';
@@ -109,7 +108,6 @@ export function TraineeMergeUndoModal({
 					onConfirm={submit}
 					loading={saving}
 					disabled={!data || blocked}
-					confirmIcon={<HistorySvg />}
 					confirmLabel='Hoàn tác gộp'
 				/>
 			}

@@ -31,7 +31,11 @@ export function SearchInput({
 	'aria-label'?: string;
 }) {
 	return (
-		<div className={styles.searchBox}>
+		<div
+			className={styles.searchBox}
+			// Gõ tìm kiếm không phải "sửa form" — Modal không tính là có thay đổi chưa lưu
+			data-dirty-ignore=''
+		>
 			<SearchSvg className={styles.searchIcon} />
 			<input
 				className={styles.searchInput}
@@ -145,6 +149,9 @@ export interface RowActionProps {
 	/** Màu nhấn cho thao tác mang nghĩa (Duyệt = success, cảnh báo = warn). */
 	tone?: 'success' | 'warn';
 	disabled?: boolean;
+	/** Luôn nằm trong menu "…" của `RowActions` (thao tác ít dùng / nguy hiểm như Sửa,
+	 *  Nhân bản, Xóa) dù dòng còn chỗ. Trên thẻ điện thoại vẫn hiện thành nút có chữ. */
+	menu?: boolean;
 	/** Icon (svg). */
 	children: ReactNode;
 }
@@ -362,7 +369,12 @@ export function RowActions({
 
 	let inline = all;
 	let overflow: ReactElement<RowActionProps>[] = [];
-	if (!cardMode && all.length > max) {
+	const pinnedToMenu = (el: ReactElement) => isRowAction(el) && !!el.props.menu;
+	if (!cardMode && all.some(pinnedToMenu)) {
+		// Có nút đánh dấu `menu` ⇒ các nút đó vào "…" (giữ thứ tự), phần còn lại ở trên dòng.
+		inline = all.filter((el) => !pinnedToMenu(el));
+		overflow = all.filter(pinnedToMenu) as ReactElement<RowActionProps>[];
+	} else if (!cardMode && all.length > max) {
 		// Chỉ RowAction mới gom được vào menu (đọc được nhãn/icon); phần tử khác giữ trên dòng.
 		const keep = Math.max(1, max - 1);
 		inline = [];

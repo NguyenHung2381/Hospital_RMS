@@ -13,6 +13,14 @@ const { getAll, getById, createOne, updateOne, removeOne } = createCustomFormCru
 	{ removeCustom: true },
 );
 
+const importCatalogTemplate = asyncHandler(async (req, res) =>
+	sendWorkbook(
+		res,
+		await programCatalogImportService.templateWorkbook(),
+		'mau-nhap-danh-muc-chuong-trinh.xlsx',
+	),
+);
+
 const importCatalog = asyncHandler(async (req, res) => {
 	if (!req.file) {
 		return res.status(400).json({ success: false, message: 'Chưa chọn file Excel.' });
@@ -185,6 +193,7 @@ module.exports = {
 	updateOne,
 	removeOne,
 	importCatalog,
+	importCatalogTemplate,
 	lessonLecturerTemplate,
 	importLessonLecturers,
 	listLessons,

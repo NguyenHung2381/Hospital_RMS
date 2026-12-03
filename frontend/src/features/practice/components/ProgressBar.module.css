@@ -98,8 +98,13 @@ button.seg:focus-visible {
 }
 .mark {
 	flex: none;
+	display: inline-flex;
 	margin-right: 3px;
 	font-weight: var(--font-weight-semibold);
+}
+.mark svg {
+	width: 1em;
+	height: 1em;
 }
 
 .today {

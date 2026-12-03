@@ -1,20 +1,9 @@
+import { SearchInput } from '@/shared/components';
 import { RowAction, RowActions, SelectionCount } from '@/shared/components/Table/TableToolbar';
 import { ToolButton } from '@/shared/components/Table/TableTools';
-import { Badge } from '@/shared/components';
+import { Badge, TableError } from '@/shared/components';
 import AdminLayout from '../../../layouts/AdminLayout';
-import {
-	CopySvg,
-	EditSvg,
-	KeySvg,
-	LayersSvg,
-	PlusSvg,
-	SearchSvg,
-	ShieldSvg,
-	TrashSvg,
-	UserCheckSvg,
-	UsersSvg,
-	XSvg,
-} from '@/assets/icons';
+import { CopySvg, EditSvg, KeySvg, LayersSvg, PlusSvg, ShieldSvg, TrashSvg, UserCheckSvg, UsersSvg } from '@/assets/icons';
 import { usePermission } from '../../../shared/hooks/usePermission';
 import { SkeletonTable } from '../../../shared/components/Loading';
 import { Pagination } from '../../../shared/components/Table/Pagination';
@@ -122,32 +111,15 @@ export default function Roles() {
 						</SelectionCount>
 					</div>
 					<div className={styles.tableControls}>
-						<div className={styles.searchBox}>
-							<SearchSvg className={styles.searchIcon} />
-							<input
-								className={styles.searchInput}
-								aria-label='Tìm vai trò theo tên hoặc mô tả'
-								placeholder='Tìm theo tên, mô tả...'
-								value={r.search}
-								onChange={(e) => {
-									r.setSearch(e.target.value);
-									r.setPage(1);
-								}}
-							/>
-							{r.search && (
-								<button
-									type='button'
-									aria-label='Xóa tìm kiếm'
-									className={styles.searchClear}
-									onClick={() => {
-										r.setSearch('');
-										r.setPage(1);
-									}}
-								>
-									<XSvg />
-								</button>
-							)}
-						</div>
+						<SearchInput
+							aria-label='Tìm vai trò theo tên hoặc mô tả'
+							placeholder='Tìm theo tên, mô tả...'
+							value={r.search}
+							onChange={(v) => {
+								r.setSearch(v);
+								r.setPage(1);
+							}}
+						/>
 					</div>
 				</div>
 
@@ -177,6 +149,12 @@ export default function Roles() {
 							<SkeletonTable
 								rows={r.pageSize || 8}
 								cols={8}
+							/>
+						) : r.error && r.total === 0 ? (
+							<TableError
+								colSpan={8}
+								desc={r.error}
+								onRetry={r.refreshData}
 							/>
 						) : r.total === 0 ? (
 							<tr>
@@ -234,17 +212,14 @@ export default function Roles() {
 															</Badge>
 														)}
 													</div>
-													<div className={styles.roleId}>
-														{role.id}
-														{role.code ? ` · ${role.code}` : ''}
-													</div>
+													{role.code && <div className={styles.roleId}>{role.code}</div>}
 												</div>
 											</div>
 										</td>
 										<td className={styles.td}>
 											<span className={styles.descText}>
 												{role.description ?? (
-													<span style={{ color: 'var(--color-gray-300)' }}>
+													<span style={{ color: 'var(--color-gray-400)' }}>
 														—
 													</span>
 												)}
@@ -290,7 +265,7 @@ export default function Roles() {
 												<span
 													style={{
 														fontSize: 12,
-														color: 'var(--color-gray-300)',
+														color: 'var(--color-gray-500)',
 													}}
 												>
 													Chưa xem

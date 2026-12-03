@@ -23,19 +23,28 @@ export function SourcePicker({
 			role='radiogroup'
 			aria-label='Nội viện / Ngoại viện'
 		>
-			{SOURCES.map(([v, label, defaultHint]) => (
+			{SOURCES.map(([v, label, defaultHint], idx) => (
 				<div
 					key={v}
 					className={`${styles.courseCard} ${value === v ? styles.courseCardActive : ''}`}
 					role='radio'
 					aria-checked={value === v}
-					tabIndex={0}
+					// Nhóm radio: chỉ 1 ô nằm trong thứ tự Tab, mũi tên chuyển lựa chọn (như radio thật)
+					tabIndex={value === v || (!value && idx === 0) ? 0 : -1}
 					onClick={() => onChange(v)}
 					onKeyDown={(e) => {
 						if (e.key === 'Enter' || e.key === ' ') {
 							e.preventDefault();
 							onChange(v);
+							return;
 						}
+						const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+						if (!step) return;
+						e.preventDefault();
+						const next = (idx + step + SOURCES.length) % SOURCES.length;
+						onChange(SOURCES[next][0]);
+						const sib = e.currentTarget.parentElement?.children[next] as HTMLElement | undefined;
+						sib?.focus();
 					}}
 				>
 					<div className={styles.courseName}>{label}</div>

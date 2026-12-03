@@ -20,6 +20,7 @@ import { FieldTags } from './BuiltinFieldRow';
 import { ChoicesEditor } from './ChoicesEditor';
 import { RequiredControl, VisibilityButton } from './FieldControls';
 import { RulesEditor } from './RulesEditor';
+import { CheckSvg } from '@/assets/icons';
 
 /** Một ô sửa chữ có lời giải thích ngắn bên dưới. */
 function TextSetting({
@@ -152,7 +153,7 @@ export function FieldDetailDrawer({
 							</CfgField>
 							<div className={s.stageFoot}>
 								{check === null ? (
-									<span className={s.previewOk}>✓ Giá trị hợp lệ</span>
+									<span className={`${s.previewOk} icon-label`}><CheckSvg aria-hidden='true' />Giá trị hợp lệ</span>
 								) : (
 									<span>Gõ thử giá trị rồi bấm kiểm tra để xem thông báo lỗi.</span>
 								)}

@@ -24,7 +24,7 @@ import own from './PinLinkModal.module.css';
 import { errorMessage } from '@/shared/utils/errorMessage';
 
 
-/** Khoá dòng: 1 mã có thể có lần ghép đang dùng / chưa ghép + các lần ghép đã xoá mã cũ */
+/** Khóa dòng: 1 mã có thể có lần ghép đang dùng / chưa ghép + các lần ghép đã xóa mã cũ */
 const rowKey = (p: DevicePin) => (p.link_id ? `link:${p.link_id}` : `pin:${p.pin}`);
 
 /** Trạng thái của mã đã ghép */
@@ -38,10 +38,10 @@ const linkStatus = (p: DevicePin): { label: string; tone: BadgeTone } => {
 				tone: 'blue',
 			};
 		case 'deleting':
-			return { label: 'Đang xoá mã cũ khỏi máy', tone: 'blue' };
+			return { label: 'Đang xóa mã cũ khỏi máy', tone: 'blue' };
 		default:
 			if (!p.copy_fp) return { label: 'Đã ghép lượt chấm', tone: 'green' };
-			return { label: p.old_deleted_at ? 'Xong · đã xoá mã cũ' : 'Xong', tone: 'green' };
+			return { label: p.old_deleted_at ? 'Xong · đã xóa mã cũ' : 'Xong', tone: 'green' };
 	}
 };
 
@@ -121,7 +121,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 						{p.fingers_received > 0 && (
 							<li>
 								Vân tay nhận từ mã này chuyển sang {trainee.full_name}. Máy nào đang giữ các ngón đó trên mã của {from}{' '}
-								sẽ xoá {from} rồi nạp lại với các ngón còn lại của họ.
+								sẽ xóa {from} rồi nạp lại với các ngón còn lại của họ.
 							</li>
 						)}
 						<li>
@@ -159,7 +159,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 			message:
 				`Lượt chấm mới của mã ${p.pin} sẽ không còn tính cho ${p.trainee_name}; lượt đã ghép vào điểm danh giữ nguyên.` +
 				(p.fingers_received > 0
-					? ' Vân tay nhận từ mã này bị xoá khỏi hệ thống, nhưng bản đã chép xuống máy không tự gỡ.'
+					? ' Vân tay nhận từ mã này bị xóa khỏi hệ thống, nhưng bản đã chép xuống máy không tự gỡ.'
 					: ''),
 			tone: 'danger',
 			confirmLabel: 'Gỡ ghép',
@@ -172,7 +172,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 
 	const pins = data?.pins ?? [];
 	const unlinkedCount = pins.filter((p) => !p.trainee_id).length;
-	// Mã đã cấp lại cho người mới: có dòng chưa ghép cùng mã với lần ghép đã xoá
+	// Mã đã cấp lại cho người mới: có dòng chưa ghép cùng mã với lần ghép đã xóa
 	const reusedPins = new Set(pins.filter((p) => !p.trainee_id).map((p) => p.pin));
 
 	return (
@@ -232,7 +232,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 			{data?.can_copy && unlinkedCount > 0 && (
 				<div className={styles.toggleRow}>
 					<div>
-						<div className={styles.toggleTitle}>Xoá mã cũ khỏi máy sau khi chép xong vân tay</div>
+						<div className={styles.toggleTitle}>Xóa mã cũ khỏi máy sau khi chép xong vân tay</div>
 						<div className={styles.toggleDesc}>
 							Tránh một ngón tay nằm ở hai người trên cùng máy. Tắt nếu mã cũ còn dùng cho việc khác (vd chấm công nhân
 							viên bằng phần mềm khác).
@@ -241,7 +241,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 					<Toggle
 						on={deleteOld}
 						onChange={() => setDeleteOld((v) => !v)}
-						title='Xoá mã cũ khỏi máy sau khi chép xong vân tay'
+						title='Xóa mã cũ khỏi máy sau khi chép xong vân tay'
 					/>
 				</div>
 			)}
@@ -284,13 +284,13 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 										className={base.tr}
 									>
 										<td className={base.td}>
-											{/* Đã chép vân tay sang mã học viên rồi xoá mã cũ ⇒ người này giờ dùng mã học viên */}
+											{/* Đã chép vân tay sang mã học viên rồi xóa mã cũ ⇒ người này giờ dùng mã học viên */}
 											<div className={`${base.itemName} ${styles.mono}`}>{p.moved_to_pin ?? p.pin}</div>
 											<div className={tbl.cellSub}>
 												{p.old_deleted_at
 													? (p.moved_to_pin
-															? `Trước là mã ${p.pin} · đã xoá lúc ${formatDateTimeVN(p.old_deleted_at)}`
-															: `Đã xoá khỏi máy lúc ${formatDateTimeVN(p.old_deleted_at)}` +
+															? `Trước là mã ${p.pin} · đã xóa lúc ${formatDateTimeVN(p.old_deleted_at)}`
+															: `Đã xóa khỏi máy lúc ${formatDateTimeVN(p.old_deleted_at)}` +
 																(p.copy_fp ? ' · chưa chép vân tay sang mã học viên' : '')) +
 														(reusedPins.has(p.pin) ? ` — máy đã cấp lại mã ${p.pin} cho người khác` : '')
 													: p.device_name

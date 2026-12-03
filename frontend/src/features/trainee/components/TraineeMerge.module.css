@@ -95,6 +95,13 @@
 	outline: 2px solid var(--color-primary);
 	outline-offset: 2px;
 }
+/* Chromium 88–89 không có :has() — dự phòng bằng :focus-within */
+@supports not selector(:has(*)) {
+	.memberCard:focus-within {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+}
 .memberHead {
 	display: flex;
 	align-items: flex-start;
@@ -193,6 +200,13 @@
 .choice:has(.radio:focus-visible) {
 	outline: 2px solid var(--color-primary);
 	outline-offset: 2px;
+}
+/* Chromium 88–89 không có :has() — dự phòng bằng :focus-within */
+@supports not selector(:has(*)) {
+	.choice:focus-within {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
 }
 .choiceValue {
 	overflow-wrap: anywhere;

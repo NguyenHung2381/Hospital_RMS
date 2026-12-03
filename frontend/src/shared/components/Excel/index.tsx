@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { AlertSvg, CheckSvg, DownloadSvg, FileTextSvg, InfoSvg, UploadSvg } from '@/assets/icons';
+import { AlertSvg, CheckSvg, DownloadSvg, UploadSvg } from '@/assets/icons';
+import { ImportTemplateNote } from './ImportTemplateNote';
 import { apiClient } from '@/shared/api/axios';
 import { buildExcel, norm, type ExcelColumn, type ExcelRecord } from './excelHelpers';
 import { FormField } from '@/shared/components/Input/FormField';
@@ -14,6 +15,7 @@ import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import styles from './Excel.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 /**
  * Nhập/xuất Excel dùng chung cho trang danh sách chưa có endpoint riêng.
@@ -124,7 +126,7 @@ function ImportModal<T>({
 	onImported?: () => void;
 }) {
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [parsed, setParsed] = useState<ParsedRow[] | null>(null);
 	const [progress, setProgress] = useState<number | null>(null);
@@ -132,29 +134,22 @@ function ImportModal<T>({
 	const pg = useClientPaging(parsed ?? []);
 	const valid = useMemo(() => (parsed ?? []).filter((r) => !r.missing.length), [parsed]);
 
-	const downloadTemplate = async () => {
-		try {
-			const blob = await buildExcel(
-				`mau-nhap-${fileName}`,
-				itemLabel,
-				columns.map((c) => (c.required ? `${c.header} *` : c.header)),
-				[],
-			);
-			saveBlob(blob, `mau-nhap-${fileName}.xlsx`);
-		} catch (e) {
-			showToast('error', e instanceof Error ? e.message : 'Tải file mẫu thất bại');
-		}
-	};
+	const required = columns.filter((c) => c.required);
+	const downloadTemplate = () =>
+		buildExcel(
+			`mau-nhap-${fileName}`,
+			itemLabel,
+			columns.map((c) => (c.required ? `${c.header} *` : c.header)),
+			[],
+		);
 
 	const parse = async (f: File) => {
-		setLoading(true);
 		setError('');
 		setParsed(null);
-		try {
+		return await run(async () => {
 			const form = new FormData();
 			form.append('file', f);
 			const { rows } = await apiClient.postForm<{ rows: string[][] }>('/excel/parse', form);
-			const required = columns.filter((c) => c.required);
 			// Dò dòng tiêu đề trong 20 dòng đầu: đủ cột bắt buộc và khớp ít nhất 1 cột.
 			let headerIdx = -1;
 			let colIdx: (number | undefined)[] = [];
@@ -187,33 +182,29 @@ function ImportModal<T>({
 			}
 			if (!out.length) throw new Error('File không có dòng dữ liệu nào dưới tiêu đề.');
 			setParsed(out);
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Đọc file thất bại', setError);
 	};
 
 	const commit = async () => {
-		setLoading(true);
-		const errors: string[] = (parsed ?? [])
-			.filter((r) => r.missing.length)
-			.map((r) => `Dòng ${r.line}: thiếu ${r.missing.join(', ')}`);
-		let ok = 0;
-		// Tuần tự để không dội hàng trăm request cùng lúc vào rate-limit.
-		for (let i = 0; i < valid.length; i++) {
-			setProgress(i + 1);
-			try {
-				await importRow(valid[i].rec);
-				ok++;
-			} catch (e) {
-				errors.push(`Dòng ${valid[i].line}: ${e instanceof Error ? e.message : 'lỗi không xác định'}`);
+		await run(async () => {
+			const errors: string[] = (parsed ?? [])
+				.filter((r) => r.missing.length)
+				.map((r) => `Dòng ${r.line}: thiếu ${r.missing.join(', ')}`);
+			let ok = 0;
+			// Tuần tự để không dội hàng trăm request cùng lúc vào rate-limit.
+			for (let i = 0; i < valid.length; i++) {
+				setProgress(i + 1);
+				try {
+					await importRow(valid[i].rec);
+					ok++;
+				} catch (e) {
+					errors.push(`Dòng ${valid[i].line}: ${e instanceof Error ? e.message : 'lỗi không xác định'}`);
+				}
 			}
-		}
-		setProgress(null);
-		setLoading(false);
-		setResult({ ok, errors });
-		if (ok) onImported?.();
+			setProgress(null);
+			setResult({ ok, errors });
+			if (ok) onImported?.();
+		}, 'Nhập thất bại');
 	};
 
 	return (
@@ -269,22 +260,26 @@ function ImportModal<T>({
 				</>
 			) : (
 				<>
-					<div className={styles.notice}>
-						<InfoSvg />
-						<span>
-							Cột nhận diện:{' '}
-							{columns.map((c, i) => (
-								<span key={c.header}>
-									{i > 0 && ', '}
-									{c.required ? <b>{c.header}</b> : c.header}
-								</span>
-							))}
-							. Cột in đậm là bắt buộc. {hint}
-						</span>
-					</div>
-					<button type='button' className={styles.btnSm} onClick={downloadTemplate} disabled={loading}>
-						<FileTextSvg /> Tải file mẫu
-					</button>
+					<ImportTemplateNote
+						download={downloadTemplate}
+						fileName={`mau-nhap-${fileName}.xlsx`}
+						onError={(m) => showToast('error', m)}
+						className={styles.flush}
+					>
+						{required.length > 0 && (
+							<>
+								Bắt buộc:{' '}
+								{required.map((c, i) => (
+									<span key={c.header}>
+										{i > 0 && ', '}
+										<b>{c.header}</b>
+									</span>
+								))}
+								.{' '}
+							</>
+						)}
+						{hint}
+					</ImportTemplateNote>
 					<FormField label='File Excel (.xlsx)'>
 						<FileDropzone
 							value={file}

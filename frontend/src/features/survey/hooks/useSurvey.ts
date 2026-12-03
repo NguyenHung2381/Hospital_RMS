@@ -1,13 +1,13 @@
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
-import { clearErrorToast, showToast } from '@/shared/utils/feedback';
+import { useCrudActions } from '@/shared/hooks/useCrudActions';
+import { useLoadedData } from '@/shared/hooks/useLoadedData';
+import { errorMessage } from '@/shared/utils/errorMessage';
+import { showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { publicUrl } from '../../../shared/utils/publicUrl';
-import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
 import { surveyApi, type SimpleRole } from '../api/surveyApi';
 import type { ModalType, Survey, SurveyFormData, SurveyResults } from '../types/survey.type';
-
-const LOAD_ERROR = 'Không thể tải danh sách khảo sát';
 
 export const EMPTY_FORM: SurveyFormData = {
 	title: '',
@@ -23,31 +23,37 @@ const STATUS_LABEL: Record<string, string> = {
 	closed: 'Đã đóng',
 };
 
+const toPayload = (data: SurveyFormData) => ({
+	title: data.title.trim(),
+	description: data.description.trim() || null,
+	status: data.status,
+	target_role: data.target_role || null,
+	questions: data.questions
+		.filter((q) => q.question_text.trim())
+		.map((q) => ({
+			question_text: q.question_text.trim(),
+			question_type: q.question_type,
+			options: q.question_type === 'text' ? [] : q.options.filter((o) => o.trim()),
+		})),
+});
+
+const API = {
+	create: (data: SurveyFormData) => surveyApi.create(toPayload(data)),
+	update: (id: string, data: SurveyFormData) => surveyApi.update(id, toPayload(data)),
+	remove: (id: string) => surveyApi.remove(id),
+};
+
 export function useSurvey() {
-	const [items, setItems] = useState<Survey[]>([]);
 	const [roles, setRoles] = useState<SimpleRole[]>([]);
-	const [isLoadingData, setIsLoadingData] = useState(true);
 	const [search, setSearch] = useState('');
-	const [modal, setModal] = useState<ModalType>(null);
-	const [editingItem, setEditingItem] = useState<Survey | null>(null);
-	const [deletingItem, setDeletingItem] = useState<Survey | null>(null);
 	const [results, setResults] = useState<SurveyResults | null>(null);
-	const [loading, setLoading] = useState(false);
-	const [refreshKey, setRefreshKey] = useState(0);
 
-	const refreshData = useCallback(() => setRefreshKey((k) => k + 1), []);
+	const { data: items, isLoadingData, refreshData } = useLoadedData<Survey[]>({
+		load: async () => (await surveyApi.list()).data,
+		initial: [],
+		loadError: 'Không thể tải danh sách khảo sát',
+	});
 	useRealtimeUpdate('survey', refreshData);
-
-	useEffect(() => {
-		surveyApi
-			.list()
-			.then((res) => {
-				setItems(res.data);
-				clearErrorToast(LOAD_ERROR);
-			})
-			.catch(() => showToast('error', LOAD_ERROR))
-			.finally(() => setIsLoadingData(false));
-	}, [refreshKey]);
 
 	useEffect(() => {
 		surveyApi
@@ -56,107 +62,28 @@ export function useSurvey() {
 			.catch(() => {});
 	}, []);
 
+	const crud = useCrudActions<Survey, SurveyFormData, NonNullable<ModalType>>({
+		api: API,
+		nameOf: (s) => s.title,
+		noun: 'khảo sát',
+		onChanged: refreshData,
+	});
+	const { setModal } = crud;
+
 	const filtered = useMemo(() => {
 		if (!search.trim()) return items;
 		const q = search.toLowerCase();
-		return items.filter(
-			(d) =>
-				d.title.toLowerCase().includes(q) || (d.description ?? '').toLowerCase().includes(q),
-		);
+		return items.filter((d) => d.title.toLowerCase().includes(q) || (d.description ?? '').toLowerCase().includes(q));
 	}, [items, search]);
 
-	const { page, setPage, pageSize, handlePageSize, totalPages, safePage, paged } =
-		useClientPaging(filtered);
+	const { page, setPage, pageSize, handlePageSize, totalPages, safePage, paged } = useClientPaging(filtered);
 
-	const handleSearch = useCallback((v: string) => {
-		setSearch(v);
-		setPage(1);
-	}, [setPage]);
-
-
-	const toPayload = (data: SurveyFormData) => ({
-		title: data.title.trim(),
-		description: data.description.trim() || null,
-		status: data.status,
-		target_role: data.target_role || null,
-		questions: data.questions
-			.filter((q) => q.question_text.trim())
-			.map((q) => ({
-				question_text: q.question_text.trim(),
-				question_type: q.question_type,
-				options: q.question_type === 'text' ? [] : q.options.filter((o) => o.trim()),
-			})),
-	});
-
-	const handleAdd = useCallback(
-		async (data: SurveyFormData) => {
-			setLoading(true);
-			try {
-				const createdItem = await surveyApi.create(toPayload(data));
-				setItems((prev) => [createdItem, ...prev]);
-				setModal(null);
-				showToast('success', `Đã tạo khảo sát "${createdItem.title}"`);
-			} catch (err) {
-				showToast('error', err instanceof Error ? err.message : 'Tạo thất bại');
-			} finally {
-				setLoading(false);
-			}
+	const handleSearch = useCallback(
+		(v: string) => {
+			setSearch(v);
+			setPage(1);
 		},
-		[],
-	);
-
-	const handleEdit = useCallback(
-		async (data: SurveyFormData) => {
-			if (!editingItem) return;
-			setLoading(true);
-			try {
-				const updated = await surveyApi.update(editingItem.id, toPayload(data));
-				setItems((prev) => prev.map((d) => (d.id === editingItem.id ? updated : d)));
-				setModal(null);
-				setEditingItem(null);
-				showToast('success', `Đã cập nhật "${updated.title}"`);
-			} catch (err) {
-				showToast('error', err instanceof Error ? err.message : 'Cập nhật thất bại');
-			} finally {
-				setLoading(false);
-			}
-		},
-		[editingItem],
-	);
-
-	const handleDelete = useCallback(async () => {
-		if (!deletingItem) return;
-		setLoading(true);
-		try {
-			await surveyApi.remove(deletingItem.id);
-			setItems((prev) => prev.filter((d) => d.id !== deletingItem.id));
-			setModal(null);
-			setDeletingItem(null);
-			showToast('success', `Đã xóa "${deletingItem.title}"`);
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Xóa thất bại');
-		} finally {
-			setLoading(false);
-		}
-	}, [deletingItem]);
-
-	const handleBulkDelete = useCallback(
-		async (ids: string[]) => {
-			if (!ids.length) return;
-			setLoading(true);
-			try {
-				const { okIds, failedCount } = await runBulk(ids, (id) => surveyApi.remove(id));
-				setItems((prev) => prev.filter((d) => !okIds.has(d.id)));
-				setModal(null);
-				showToast(
-					failedCount ? 'error' : 'success',
-					bulkToast('xóa', okIds.size, failedCount, 'khảo sát'),
-				);
-			} finally {
-				setLoading(false);
-			}
-		},
-		[],
+		[setPage],
 	);
 
 	const openResults = useCallback(
@@ -166,41 +93,39 @@ export function useSurvey() {
 			try {
 				setResults(await surveyApi.getResults(survey.id));
 			} catch (err) {
-				showToast('error', err instanceof Error ? err.message : 'Không thể tải kết quả');
+				showToast('error', errorMessage(err, 'Không thể tải kết quả'));
 				setModal(null);
 			}
 		},
-		[],
+		[setModal],
 	);
 
-	const copyRespondLink = useCallback(
-		async (survey: Survey) => {
-			const link = publicUrl(`/user/khao-sat/${survey.id}`);
-			try {
-				await navigator.clipboard.writeText(link);
-				showToast(
-					'success',
-					survey.status === 'active'
-						? 'Đã sao chép link khảo sát'
-						: 'Đã sao chép link — khảo sát chưa ở trạng thái "Đang mở" nên người dùng chưa trả lời được',
-				);
-			} catch {
-				showToast('error', `Không sao chép được, link: ${link}`);
-			}
-		},
-		[],
-	);
+	const copyRespondLink = useCallback(async (survey: Survey) => {
+		const link = publicUrl(`/user/khao-sat/${survey.id}`);
+		try {
+			await navigator.clipboard.writeText(link);
+			showToast(
+				'success',
+				survey.status === 'active'
+					? 'Đã sao chép link khảo sát'
+					: 'Đã sao chép link — khảo sát chưa ở trạng thái "Đang mở" nên người dùng chưa trả lời được',
+			);
+		} catch {
+			showToast('error', `Không sao chép được, link: ${link}`);
+		}
+	}, []);
 
 	return {
+		...crud,
 		items,
 		roles,
 		isLoadingData,
 		search,
-		modal,
-		editingItem,
-		deletingItem,
+		editingItem: crud.editing,
+		setEditingItem: crud.setEditing,
+		deletingItem: crud.deleting,
+		setDeletingItem: crud.setDeleting,
 		results,
-		loading,
 		pageSize,
 		page,
 		filtered,
@@ -208,16 +133,9 @@ export function useSurvey() {
 		safePage,
 		paged,
 		statusLabel: STATUS_LABEL,
-		setModal,
-		setEditingItem,
-		setDeletingItem,
 		setPage,
 		handleSearch,
 		handlePageSize,
-		handleAdd,
-		handleEdit,
-		handleDelete,
-		handleBulkDelete,
 		openResults,
 		copyRespondLink,
 	};

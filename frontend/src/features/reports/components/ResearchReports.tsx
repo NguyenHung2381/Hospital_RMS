@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+	ArrowRSvg,
 	BarChartSvg,
 	CalendarSvg,
 	CheckCircleSvg,
@@ -36,6 +37,7 @@ import {
 	defaultScheduleOpts,
 	FINAL_SECTIONS,
 	openPrint,
+	reservePrintWindow,
 	STATS_EXPORT_SECTIONS,
 	STATUS_OPTIONS,
 	SUMMARY_COLS,
@@ -145,16 +147,26 @@ export function ResearchReports({ year }: { year: number }) {
 	};
 
 	const printPdf = async (kind: 'summary' | 'schedule' | 'final') => {
-		const data = await getTopicsExportData(await topicIds());
+		// Mở cửa sổ in trước khi tải dữ liệu — window.open sau await bị chặn popup
+		const win = reservePrintWindow();
+		if (!win) return;
+		let data;
+		try {
+			data = await getTopicsExportData(await topicIds());
+		} catch (e) {
+			win.close();
+			throw e;
+		}
 		if (kind === 'summary')
 			openPrint(
 				buildSummaryHtml(data, summaryCols, `Tổng hợp đề tài nghiên cứu khoa học năm ${year}`),
 				'landscape',
 				'Tổng hợp đề tài',
+				win,
 			);
 		else if (kind === 'schedule')
-			openPrint(buildScheduleHtml(data, schedule), 'landscape', 'Lịch bảo vệ đề cương');
-		else openPrint(buildFinalHtml(data, finalSections, String(year)), 'portrait', 'Báo cáo tổng kết');
+			openPrint(buildScheduleHtml(data, schedule), 'landscape', 'Lịch bảo vệ đề cương', win);
+		else openPrint(buildFinalHtml(data, finalSections, String(year)), 'portrait', 'Báo cáo tổng kết', win);
 	};
 
 	const s = stats?.overview.by_status;
@@ -170,7 +182,9 @@ export function ResearchReports({ year }: { year: number }) {
 					to='/admin/dashboard/research'
 					className={styles.sectionLink}
 				>
-					Xem biểu đồ ở Bảng điều khiển →
+					<span className='icon-label'>
+						Xem biểu đồ ở Bảng điều khiển <ArrowRSvg aria-hidden='true' />
+					</span>
 				</Link>
 			</div>
 

@@ -42,7 +42,7 @@ export function useAdminPageGate(activeKey?: string) {
 				return g.items
 					.filter((it) => modules[mod(it.key)] === false)
 					.flatMap((it) =>
-						[KEY_TO_PATH[it.key], ...(SECTION_TABS[it.key] ?? []).map((t) => t.to)].map(
+						[KEY_TO_PATH[it.key], ...(SECTION_TABS[it.key] ?? []).flatMap((t) => [t.to, ...(t.also ?? [])])].map(
 							(p) => [p, mod(it.key)] as const,
 						),
 					);

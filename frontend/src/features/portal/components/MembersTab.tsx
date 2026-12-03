@@ -5,6 +5,7 @@ import type { MemberFormState } from '../types/topicDetail.type';
 import { blankMember, ROLE_BADGE } from '../types/topicDetail.type';
 import MemberFormFields from './MemberFormFields';
 import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
+import { EditSvg, TrashSvg } from '@/assets/icons';
 
 type Props = {
 	members: TopicMember[];
@@ -115,14 +116,12 @@ export default function MembersTab({
 											className={styles.btnSecondary}
 											onClick={() => startEditMember(m)}
 										>
-											Sửa
-										</button>
+											<span className='icon-label'><EditSvg aria-hidden='true' />Sửa</span></button>
 										<button
 											className={styles.btnDanger}
 											onClick={() => handleDeleteMember(m.id)}
 										>
-											Xóa
-										</button>
+											<span className='icon-label'><TrashSvg aria-hidden='true' />Xóa</span></button>
 									</div>
 								)}
 							</div>

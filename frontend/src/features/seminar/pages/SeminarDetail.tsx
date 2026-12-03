@@ -14,7 +14,7 @@ import {
 	UsersSvg,
 } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { ConfirmDeleteModal, confirmDialog } from '@/shared/components';
+import { ConfirmDeleteModal, confirmDialog, ErrorState } from '@/shared/components';
 import { InlineLoading } from '../../../shared/components/Loading';
 import { cx } from '@/shared/utils/cx';
 import { DepartmentStaffModal } from '../components/DepartmentStaffModal';
@@ -35,7 +35,7 @@ import { OverviewTab } from '../components/detail/OverviewTab';
 import { ParticipantDrawer } from '../components/detail/ParticipantDrawer';
 import { ParticipantsTab } from '../components/detail/ParticipantsTab';
 import { TestTab } from '../components/detail/TestTab';
-import { computeCounts, fullName, seminarWhen } from '../components/detail/detailUtils';
+import { computeCounts, fullName, guestPending, seminarWhen } from '../components/detail/detailUtils';
 import type { DetailActions, DetailTab } from '../components/detail/types';
 import d$ from '../components/detail/Detail.module.css';
 import { useSeminarDetail } from '../hooks/useSeminarDetail';
@@ -124,18 +124,20 @@ export default function SeminarDetail() {
 	// Tab hiện có theo loại sự kiện / quyền
 	const tabs = useMemo(() => {
 		if (!sem) return [];
-		const list: { key: DetailTab; label: string; icon: ReactNode; count?: number }[] = [
+		const list: { key: DetailTab; label: string; icon: ReactNode; count?: number; pending?: number }[] = [
 			{ key: 'overview', label: 'Tổng quan', icon: <InfoSvg /> },
 			{ key: 'participants', label: 'Người tham gia', icon: <UsersSvg />, count: d.participants.length },
 			{ key: 'agenda', label: 'Chương trình', icon: <ListSvg />, count: agenda.length },
 		];
 		if (sem.scope === 'hosted') {
-			list.push({ key: 'checkin', label: 'Đăng ký & điểm danh', icon: <ClipboardCheckSvg /> });
+			// Khách (tự thêm khi làm bài qua QR chung) chờ duyệt — badge magenta để không bị bỏ sót
+			const guests = d.participants.filter(guestPending).length;
+			list.push({ key: 'checkin', label: 'Đăng ký & điểm danh', icon: <ClipboardCheckSvg />, pending: guests || undefined });
 			list.push({ key: 'test', label: 'Bài kiểm tra', icon: <FileTextSvg /> });
 		}
 		if (sem.grants_cme || perms.canCme) list.push({ key: 'cme', label: 'Chứng nhận CME', icon: <BadgeSvg /> });
 		return list;
-	}, [sem, d.participants.length, agenda.length, perms.canCme]);
+	}, [sem, d.participants, agenda.length, perms.canCme]);
 
 	const rawTab = searchParams.get('tab') as DetailTab | null;
 	const tab: DetailTab =
@@ -197,14 +199,14 @@ export default function SeminarDetail() {
 		openTest: (test) => setTestEdit({ test }),
 		deleteTest: (test) =>
 			void confirmDialog({
-				title: `Xoá đề "${test.title}"?`,
-				message: 'Chỉ xoá được đề chưa có ai làm bài. Ảnh câu hỏi của đề cũng bị xoá.',
+				title: `Xóa đề "${test.title}"?`,
+				message: 'Chỉ xóa được đề chưa có ai làm bài. Ảnh câu hỏi của đề cũng bị xóa.',
 				tone: 'danger',
-				confirmLabel: 'Xoá đề',
+				confirmLabel: 'Xóa đề',
 				onConfirm: async () => {
 					if (!sem) return;
 					await deleteSeminarTest(sem.id, test.id);
-					showToast('success', `Đã xoá đề "${test.title}"`);
+					showToast('success', `Đã xóa đề "${test.title}"`);
 					d.refresh();
 				},
 			}),
@@ -262,6 +264,24 @@ export default function SeminarDetail() {
 				.catch((e) => showToast('error', e instanceof Error ? e.message : 'Bỏ duyệt thất bại'));
 		},
 	};
+
+	if (d.loadError && !sem) {
+		return (
+			<AdminLayout pageTitle={ht ? 'Chi tiết buổi tập huấn' : 'Chi tiết hội thảo'}>
+				<button
+					type='button'
+					className={styles.backLink}
+					onClick={() => navigate(listPath)}
+				>
+					<ChevLSvg /> Quay lại danh sách
+				</button>
+				<ErrorState
+					desc={d.loadError}
+					onRetry={d.refresh}
+				/>
+			</AdminLayout>
+		);
+	}
 
 	if (d.notFound) {
 		return (
@@ -367,6 +387,15 @@ export default function SeminarDetail() {
 								{t.icon}
 								{t.label}
 								{t.count != null && <span className={d$.tabCount}>{t.count}</span>}
+								{t.pending != null && (
+									<span
+										className={cx(d$.tabCount, d$.tabCountPending)}
+										title={`${t.pending} khách chờ duyệt`}
+										aria-label={`${t.pending} khách chờ duyệt`}
+									>
+										{t.pending}
+									</span>
+								)}
 							</button>
 						))}
 					</div>

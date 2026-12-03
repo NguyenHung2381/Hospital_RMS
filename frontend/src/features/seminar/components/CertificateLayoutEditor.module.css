@@ -47,16 +47,31 @@
 	line-height: 1;
 	white-space: nowrap;
 	cursor: move;
-	outline: 1px dashed color-mix(in srgb, var(--color-primary) 55%, transparent);
+	outline: 1px dashed var(--color-primary);
 	outline-offset: 1px;
 	border-radius: 2px;
 }
-.field:hover { outline-style: solid; background: color-mix(in srgb, var(--color-primary) 6%, transparent); }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.field {
+		outline: 1px dashed color-mix(in srgb, var(--color-primary) 55%, transparent);
+	}
+}
+.field:hover { outline-style: solid; background: var(--color-primary-pale); }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.field:hover {
+		background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+	}
+}
 .fieldActive,
 .fieldActive:hover {
 	outline: 2px solid var(--color-primary);
-	background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+	background: var(--color-primary-pale);
 	z-index: 2;
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.fieldActive, .fieldActive:hover {
+		background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+	}
 }
 .fieldHidden { opacity: 0.4; }
 .fieldHidden .fieldText { text-decoration: line-through; }
@@ -245,7 +260,12 @@
 
 /* Ô dữ liệu khi đang ở thẻ "Chữ trên mẫu": chỉ để tham chiếu */
 .fieldPassive,
-.fieldPassive:hover { cursor: default; pointer-events: none; outline-color: color-mix(in srgb, var(--color-gray-400) 60%, transparent); background: none; opacity: 0.55; }
+.fieldPassive:hover { cursor: default; pointer-events: none; outline-color: var(--color-gray-400); background: none; opacity: 0.55; }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.fieldPassive, .fieldPassive:hover {
+		outline-color: color-mix(in srgb, var(--color-gray-400) 60%, transparent);
+	}
+}
 
 /* ── Dòng chữ in sẵn ── */
 .line {
@@ -259,11 +279,31 @@
 	border-radius: 2px;
 }
 .linePassive { pointer-events: none; }
-.lineInteractive { cursor: pointer; outline: 1px dashed color-mix(in srgb, var(--color-gray-500) 45%, transparent); outline-offset: 1px; }
-.lineInteractive:hover { outline-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 6%, transparent); }
-.lineEdited.lineInteractive { cursor: move; outline: 1px dashed color-mix(in srgb, var(--color-primary) 60%, transparent); }
+.lineInteractive { cursor: pointer; outline: 1px dashed var(--color-gray-500); outline-offset: 1px; }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.lineInteractive {
+		outline: 1px dashed color-mix(in srgb, var(--color-gray-500) 45%, transparent);
+	}
+}
+.lineInteractive:hover { outline-color: var(--color-primary); background: var(--color-primary-pale); }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.lineInteractive:hover {
+		background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+	}
+}
+.lineEdited.lineInteractive { cursor: move; outline: 1px dashed var(--color-primary); }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.lineEdited.lineInteractive {
+		outline: 1px dashed color-mix(in srgb, var(--color-primary) 60%, transparent);
+	}
+}
 /* Sửa nhưng chưa lưu: ảnh nền còn chữ gốc → che tạm */
-.lineCover { background: color-mix(in srgb, var(--color-white) 90%, transparent); }
+.lineCover { background: var(--color-white); }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.lineCover {
+		background: color-mix(in srgb, var(--color-white) 90%, transparent);
+	}
+}
 .lineActive,
 .lineActive:hover { outline: 2px solid var(--color-primary); z-index: 2; }
 .canvasText .field { z-index: 0; }
@@ -346,7 +386,12 @@
 .thumbStruck { opacity: 0.35; }
 
 /* Mẫu nét vẽ: dòng thông tin hội nghị nhận ra được — khung + nhãn luôn hiện */
-.lineInfo { outline: 1px dashed color-mix(in srgb, var(--color-gray-600) 55%, transparent); outline-offset: 1px; }
+.lineInfo { outline: 1px dashed var(--color-gray-600); outline-offset: 1px; }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.lineInfo {
+		outline: 1px dashed color-mix(in srgb, var(--color-gray-600) 55%, transparent);
+	}
+}
 .infoTag { display: block; background: var(--color-gray-700); }
 .itemKey {
 	flex-shrink: 0;

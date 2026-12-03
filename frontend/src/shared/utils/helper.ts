@@ -31,6 +31,10 @@ export function programLabel(p: { program_code?: string | null; program_name?: s
 	return p.program_code ? `${p.program_code} — ${p.program_name}` : p.program_name;
 }
 
+let tempSeq = 0;
+/** Id tạm cho dòng mới chưa lưu (làm key React): "new-<thời điểm>-<số thứ tự>" */
+export const nextTempId = () => `new-${Date.now()}-${tempSeq++}`;
+
 /** Chuyển số sang chữ số La Mã (VD: 3 → "III") */
 export function toRoman(n: number): string {
 	const vals = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];

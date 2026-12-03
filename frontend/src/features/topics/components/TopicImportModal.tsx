@@ -17,6 +17,7 @@ import {
 	type TopicImportResult,
 } from '../api/topicApi';
 import { MEMBER_ROLE_CFG, STATUS_CFG } from '../utils/topicHelpers';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 // Nhập DANH SÁCH đề tài từ Excel (mỗi dòng 1 thành viên, như file "Xuất Excel"):
 // chọn mặc định + file → dry-run xem trước (tự đọc lại khi đổi mặc định) → nhập dòng hợp lệ.
@@ -32,7 +33,7 @@ export function TopicImportModal({
 	const uid = useId();
 	const canApprove = usePermission().has('topics:approve');
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, setLoading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<TopicImportResult | null>(null);
 	const [result, setResult] = useState<TopicImportResult | null>(null);
@@ -72,20 +73,15 @@ export function TopicImportModal({
 			stale = true;
 			clearTimeout(t);
 		};
-	}, [file, roundId, defaults]);
+	}, [setLoading, file, roundId, defaults]);
 
 	const commit = async () => {
 		if (!file) return;
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			setResult(await importTopicsExcel(file, false, defaults));
 			onDone();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập thất bại', setError);
 	};
 
 	const downloadTemplate = async () => {
@@ -108,7 +104,7 @@ export function TopicImportModal({
 			onClose={onClose}
 			icon={<UploadSvg />}
 			title='Nhập đề tài NCKH từ Excel'
-			subtitle='Dùng file mẫu hoặc file "Xuất Excel" của hệ thống — tự dò tiêu đề cột'
+			subtitle='Dùng file mẫu hoặc file "Xuất Excel" của hệ thống'
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -130,8 +126,8 @@ export function TopicImportModal({
 					<div className={styles.noticeBox}>
 						<InfoSvg />
 						<span>
-							Mỗi đề tài 1 khối dòng đã <b>gộp ô</b> sẵn trong file mẫu: dòng 1 <b>Chủ nhiệm</b>, dòng 2 <b>Thư ký</b>, dòng 3 Thành viên — chỉ điền Họ và tên / MNV, không cần nhập vai trò.
-							Thành viên khớp theo <b>MNV</b> (thiếu họ tên thì lấy từ hệ thống). <b>Đợt</b> chọn dưới đây áp cho cả file (cấp độ lấy theo đợt). Đề tài <b>trùng tên trong cùng đợt</b> hoặc có lỗi sẽ bị bỏ qua.
+							Mỗi đề tài 1 khối dòng: dòng 1 <b>Chủ nhiệm</b>, dòng 2 <b>Thư ký</b>, các dòng sau là Thành viên — ghi
+							Họ tên và <b>MNV</b>. Đề tài trùng tên trong cùng đợt sẽ bị bỏ qua.
 						</span>
 					</div>
 					<div className={styles.importDefaults}>

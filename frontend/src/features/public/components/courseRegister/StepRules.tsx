@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CourseRegistrationRules } from '../../api/publicApi';
 import s from '../../pages/CourseRegisterPublic.module.css';
+import { RefreshSvg } from '@/assets/icons';
 
 interface Props {
 	rules: CourseRegistrationRules | null;
@@ -41,8 +42,7 @@ export function StepRules({ rules, loadError, onRetry, accepted, onAccept, error
 						className={s.linkBtn}
 						onClick={onRetry}
 					>
-						Thử lại
-					</button>
+						<span className='icon-label'><RefreshSvg aria-hidden='true' />Thử lại</span></button>
 				</span>
 			</div>
 		) : (

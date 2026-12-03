@@ -1,12 +1,12 @@
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
-import { ChevDSvg, DownloadSvg, InfoSvg, KeySvg } from '@/assets/icons';
+import { DownloadSvg, KeySvg } from '@/assets/icons';
 import { useState } from 'react';
 import { showToast } from '@/shared/utils/feedback';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import { createUser, exportUsersExcel } from '../api/userApi';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { matchLabel, nameMap } from '@/shared/components/Excel/excelHelpers';
-import { EmptyState, MultiSelect } from '@/shared/components';
+import { ErrorState, MultiSelect, ToolButton } from '@/shared/components';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { ResetPasswordModal } from '../components/ResetPasswordModal';
 import { UserDeleteModal } from '../components/UserDeleteModal';
@@ -65,15 +65,14 @@ export default function UserList() {
 				}
 				onImported={d.refreshData}
 			/>
-			<button
-				type='button'
-				className={styles.btnExportHeader}
+			<ToolButton
+				label='Xuất Excel'
+				hint='Xuất các tài khoản đang lọc'
+				icon={<DownloadSvg />}
 				onClick={handleExport}
-				disabled={exporting || d.totalCount === 0}
-				title='Xuất các tài khoản đang lọc'
-			>
-				<DownloadSvg /> {exporting ? 'Đang xuất...' : 'Xuất Excel'}
-			</button>
+				loading={exporting}
+				disabled={d.totalCount === 0}
+			/>
 			<button
 				type='button'
 				className={styles.btnGrantHeader}
@@ -91,10 +90,10 @@ export default function UserList() {
 				pageSubtitle='Quản lý tài khoản cán bộ, nhân viên'
 				headerActions={headerActions}
 			>
-				<EmptyState
-					icon={<InfoSvg />}
-					title='Không tải được dữ liệu'
+				<ErrorState
 					desc={d.loadError}
+					onRetry={d.refreshData}
+					retrying={d.isLoadingData}
 				/>
 			</AdminLayout>
 		);
@@ -144,108 +143,21 @@ export default function UserList() {
 							}}
 						/>
 						
-						{/* Multi-select Dept */}
-						<div
-							className='dept-dropdown-container'
-							style={{ position: 'relative' }}
-						>
-							<button
-								type='button'
-								className={`${styles.filterSelect} ${d.deptFilters.length > 0 ? styles.filterActive : ''}`}
-								onClick={() => d.setIsDeptDropdownOpen(!d.isDeptDropdownOpen)}
-							>
-								Khoa/Phòng{' '}
-								{d.deptFilters.length > 0 ? `(${d.deptFilters.length})` : ''}
-								<ChevDSvg
-									style={{
-										width: 14,
-										marginLeft: 4,
-										transform: d.isDeptDropdownOpen ? 'rotate(180deg)' : 'none',
-										transition: 'transform 0.2s',
-									}}
-								/>
-							</button>
-							{d.isDeptDropdownOpen && (
-								<div
-									style={{
-										position: 'absolute',
-										top: 'calc(100% + 4px)',
-										right: 0,
-										width: 300,
-										maxHeight: 350,
-										overflowY: 'auto',
-										background: 'var(--color-white)',
-										border: '1px solid var(--color-gray-200)',
-										borderRadius: 8,
-										boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-										zIndex: 100,
-										display: 'flex',
-										flexDirection: 'column',
-										padding: 8,
-										gap: 4,
-									}}
-								>
-									{d.departments.map((dept) => (
-										<label
-											key={dept.id}
-											style={{
-												display: 'flex',
-												alignItems: 'center',
-												gap: 8,
-												padding: '6px 8px',
-												cursor: 'pointer',
-												borderRadius: 4,
-											}}
-											onMouseEnter={(e) =>
-												(e.currentTarget.style.background =
-													'var(--color-gray-50)')
-											}
-											onMouseLeave={(e) =>
-												(e.currentTarget.style.background = 'transparent')
-											}
-										>
-											<input
-												type='checkbox'
-												checked={d.deptFilters.includes(dept.id)}
-												onChange={(e) => {
-													if (e.target.checked)
-														d.setDeptFilters((p) => [...p, dept.id]);
-													else
-														d.setDeptFilters((p) =>
-															p.filter((id) => id !== dept.id),
-														);
-													d.setCurrentPage(1);
-												}}
-												style={{
-													cursor: 'pointer',
-													accentColor: 'var(--color-primary)',
-												}}
-											/>
-											<span
-												style={{
-													fontSize: 13,
-													color: 'var(--color-gray-800)',
-													flex: 1,
-												}}
-											>
-												{dept.name}
-											</span>
-											<span
-												style={{
-													fontSize: 11,
-													color: 'var(--color-gray-400)',
-													background: 'var(--color-gray-100)',
-													padding: '2px 6px',
-													borderRadius: 10,
-												}}
-											>
-												{d.deptCounts[dept.id] ?? 0}
-											</span>
-										</label>
-									))}
-								</div>
-							)}
-						</div>
+						{/* Lọc theo khoa/phòng (chọn nhiều, có ô tìm vì danh sách dài) */}
+						<MultiSelect
+							aria-label='Lọc theo khoa/phòng'
+							placeholder='Tất cả khoa/phòng'
+							searchable
+							options={d.departments.map((dept) => ({
+								id: dept.id,
+								label: `${dept.name} (${d.deptCounts[dept.id] ?? 0})`,
+							}))}
+							selected={new Set(d.deptFilters)}
+							onChange={(next) => {
+								d.setDeptFilters([...next]);
+								d.setCurrentPage(1);
+							}}
+						/>
 					</div>
 				</div>
 

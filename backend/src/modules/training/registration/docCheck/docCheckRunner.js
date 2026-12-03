@@ -22,9 +22,11 @@ const newWorker = () => {
 
 /**
  * @param {Parameters<typeof import('./docCheckAnalyzer').analyze>[0]} input
+ * @param {{ timeoutMs?: number }} [opts] timeoutMs: dừng luồng sớm hơn (kiểm trước lúc chọn file —
+ *   người dùng đang chờ trên form)
  * @returns {ReturnType<typeof import('./docCheckAnalyzer').analyze>}
  */
-const run = (input) =>
+const run = (input, { timeoutMs = TIMEOUT_MS } = {}) =>
 	new Promise((resolve, reject) => {
 		const w = newWorker();
 		const finish = () => {
@@ -51,7 +53,7 @@ const run = (input) =>
 		const timer = setTimeout(() => {
 			finish();
 			reject(new Error('Kiểm tra hồ sơ quá thời gian.'));
-		}, TIMEOUT_MS);
+		}, timeoutMs);
 		w.once('message', onMessage);
 		w.once('error', onError);
 		w.once('exit', onExit);

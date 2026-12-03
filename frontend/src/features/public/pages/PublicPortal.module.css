@@ -62,6 +62,14 @@
 	background: var(--color-white);
 	overflow: hidden;
 }
+/* Khối có phần tử dính (đồng hồ làm bài): overflow: hidden làm position: sticky không dính —
+   bỏ cắt, tự bo góc đầu khối thay cho phần cắt góc */
+.sectionSticky {
+	overflow: visible;
+}
+.sectionSticky > .sectionHead {
+	border-radius: var(--radius-xl, 14px) var(--radius-xl, 14px) 0 0;
+}
 .sectionHead {
 	display: flex;
 	align-items: flex-start;
@@ -679,7 +687,7 @@
 .ticketStepIcon svg { width: 12px; height: 12px; }
 .ticketStepTitle { flex: 1; font-size: var(--font-size-sm); font-weight: 600; color: var(--color-gray-800); }
 .ticketStepText { font-size: var(--font-size-sm); color: var(--color-gray-500); text-align: right; }
-.ticketStep_done .ticketStepIcon { background: var(--color-primary-dark); border-color: var(--color-primary-dark); color: #fff; }
+.ticketStep_done .ticketStepIcon { background: var(--color-primary-dark); border-color: var(--color-primary-dark); color: var(--color-white); }
 .ticketStep_done .ticketStepText { color: var(--tone-green-fg); }
 .ticketStep_fail .ticketStepIcon { background: var(--tone-red-fg); border-color: var(--color-error); color: var(--color-white); }
 .ticketStep_fail .ticketStepText { color: var(--tone-red-fg); }
@@ -697,3 +705,28 @@
 	color: var(--color-gray-500);
 }
 .testFacts b { font-size: var(--font-size-lg); color: var(--color-gray-800); }
+
+/* Đáp án bài kiểm tra: cả dòng là vùng bấm ≥44px (làm bài tính giờ trên điện thoại dễ chọn nhầm) */
+.testOption {
+	display: flex;
+	gap: var(--space-2);
+	align-items: flex-start;
+	min-height: 44px;
+	margin: var(--space-1) 0;
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	cursor: pointer;
+}
+.testOption input {
+	flex-shrink: 0;
+	margin-top: 3px;
+}
+.testOption:focus-within {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: 1px;
+}
+.testOptionOn {
+	border-color: var(--color-primary);
+	background: var(--color-primary-pale);
+}

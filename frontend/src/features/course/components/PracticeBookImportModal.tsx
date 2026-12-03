@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { FormField } from '@/shared/components/Input/FormField';
 import { FileDropzone, Modal, ModalActions } from '@/shared/components';
 import { InlineLoading } from '@/shared/components/Loading';
-import { CheckSvg, InfoSvg, UploadSvg } from '@/assets/icons';
-import { importPracticeBook, type PracticeBookImportResult } from '../api/courseApi';
+import { CheckSvg, UploadSvg } from '@/assets/icons';
+import { ImportTemplateNote } from '@/shared/components/Excel/ImportTemplateNote';
+import { downloadPracticeBookTemplate, importPracticeBook, type PracticeBookImportResult } from '../api/courseApi';
 import styles from '../pages/Courses.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const ACTION_LABEL = { new: 'Thêm mới', update: 'Cập nhật' } as const;
 
@@ -21,7 +23,7 @@ export function PracticeBookImportModal({
 	onImported: () => void;
 }) {
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<PracticeBookImportResult | null>(null);
 	const [result, setResult] = useState<PracticeBookImportResult | null>(null);
@@ -32,28 +34,18 @@ export function PracticeBookImportModal({
 		setResult(null);
 		setError('');
 		if (!f) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			setPreview(await importPracticeBook(courseId, f, true));
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Đọc file thất bại', setError);
 	};
 
 	const commit = async () => {
 		if (!file) return;
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			setResult(await importPracticeBook(courseId, file, false));
 			onImported();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập sổ thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập sổ thất bại', setError);
 	};
 
 	const s = preview?.summary;
@@ -87,19 +79,14 @@ export function PracticeBookImportModal({
 		>
 			{!result && (
 				<>
-					<div className={styles.noticeBox}>
-						<InfoSvg />
-						<span>
-							File theo bố cục sổ theo dõi thực hành (cột <b>Mã thực hành</b>, <b>Họ và tên</b>, CMT/CCCD…, các
-							nhóm <b>Khoa thực hành 1…n</b>). Học viên khớp theo CCCD; hồ sơ khớp theo <b>mã thực hành</b> — nhập lại
-							thì cập nhật và thay các vòng của hồ sơ bằng vòng trong file.
-							<br />
-							<b>Học viên mới:</b> chỉ cần điền thông tin cá nhân, trình độ và <b>Ngày bắt đầu</b> (để trống mã
-							thực hành và các cột khoa) — hệ thống tự sinh mã, xếp các khoa so le, chọn người hướng dẫn đang kèm ít
-							người nhất và điền ngày từng khoa. Thực hành ≤ 3 tháng mà không ghi hình thức hành nghề được hiểu là
-							chương trình "về Hồi sức cấp cứu".
-						</span>
-					</div>
+					<ImportTemplateNote
+						download={() => downloadPracticeBookTemplate(courseId)}
+						fileName='mau-nhap-so-thuc-hanh.xlsx'
+						onError={setError}
+					>
+						<b>Học viên mới:</b> điền thông tin cá nhân và <b>Ngày bắt đầu</b>, để trống Mã thực hành và cột khoa — hệ
+						thống tự xếp khoa và người hướng dẫn. Sổ đã có mã thực hành thì nhập lại để cập nhật.
+					</ImportTemplateNote>
 					<FormField label='File Excel (.xlsx)'>
 						<FileDropzone
 							value={file}

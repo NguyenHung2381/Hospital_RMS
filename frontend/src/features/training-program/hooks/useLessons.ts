@@ -5,6 +5,7 @@ import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
 import { deleteLesson, getAllLessons, getTrainingPrograms } from '../api/trainingProgramApi';
 import type { Lesson, TrainingProgram } from '../types/trainingProgram.type';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const LOAD_ERROR = 'Không thể tải danh sách bài học';
 
@@ -18,7 +19,7 @@ export function useLessons() {
 	const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('');
 	const [formModal, setFormModal] = useState<{ mode: 'add' | 'edit'; lesson?: Lesson } | null>(null);
 	const [deletingLesson, setDeletingLesson] = useState<Lesson | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [refreshKey, setRefreshKey] = useState(0);
 
 	const refreshData = useCallback(() => setRefreshKey((prev) => prev + 1), []);
@@ -90,32 +91,24 @@ export function useLessons() {
 
 	const handleDelete = useCallback(async () => {
 		if (!deletingLesson) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			await deleteLesson(deletingLesson.id);
 			setDeletingLesson(null);
 			showToast('success', `Đã xóa "${deletingLesson.title}"`);
 			await load();
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Xóa thất bại');
-		} finally {
-			setLoading(false);
-		}
-	}, [deletingLesson, load]);
+		}, 'Xóa thất bại');
+	}, [run, deletingLesson, load]);
 
 	const handleBulkDelete = useCallback(
 		async (ids: string[]) => {
 			if (!ids.length) return;
-			setLoading(true);
-			try {
+			await run(async () => {
 				const { okIds, failedCount } = await runBulk(ids, deleteLesson);
 				showToast(failedCount ? 'error' : 'success', bulkToast('xóa', okIds.size, failedCount, 'bài học'));
 				await load();
-			} finally {
-				setLoading(false);
-			}
+			}, 'Xóa thất bại');
 		},
-		[load],
+		[run, load],
 	);
 
 	return {

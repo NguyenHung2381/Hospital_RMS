@@ -230,17 +230,19 @@ export function DatePicker({
 		}
 		function handleKeyDown(e: KeyboardEvent) {
 			if (e.key === 'Escape') {
+				e.preventDefault();
 				setDraft(null);
 				setIsOpen(false);
 			}
 		}
 		if (isOpen) {
 			document.addEventListener('mousedown', handleClickOutside);
-			document.addEventListener('keydown', handleKeyDown);
+			// Pha capture + preventDefault: chạy trước bẫy focus của Modal (cũng nghe ở document) để Esc chỉ đóng ô chọn, không đóng luôn Modal chứa nó
+			document.addEventListener('keydown', handleKeyDown, true);
 		}
 		return () => {
 			document.removeEventListener('mousedown', handleClickOutside);
-			document.removeEventListener('keydown', handleKeyDown);
+			document.removeEventListener('keydown', handleKeyDown, true);
 		};
 	}, [isOpen]);
 
@@ -329,7 +331,7 @@ export function DatePicker({
 	const handleType = (e: React.ChangeEvent<HTMLInputElement>) => {
 		const el = e.target;
 		const prev = draft ?? formatVN(value);
-		// Chỉ tự định dạng khi gõ thêm ở cuối; đang xoá / sửa giữa chừng thì để nguyên vị trí con trỏ
+		// Chỉ tự định dạng khi gõ thêm ở cuối; đang xóa / sửa giữa chừng thì để nguyên vị trí con trỏ
 		const atEnd = el.selectionStart === el.value.length;
 		const next = atEnd ? maskDate(el.value, el.value.length > prev.length) : el.value;
 		setDraft(next);

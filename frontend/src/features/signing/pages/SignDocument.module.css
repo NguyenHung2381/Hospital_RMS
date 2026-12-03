@@ -297,6 +297,7 @@
 .stampCaption {
 	flex: none;
 	max-width: 100%;
+	font-size: 10px; /* Chromium 88–89 không có cqh — cỡ cố định thay thế */
 	font-size: 13cqh;
 	font-weight: var(--font-weight-bold);
 	line-height: 1.25;
@@ -313,6 +314,7 @@
 	width: 100%;
 	height: 100%;
 	padding: 3%;
+	font-size: 11px; /* Chromium 88–89 không có cqh — cỡ cố định thay thế */
 	font-size: 15cqh;
 	line-height: 1.2;
 	color: #1a2a35;

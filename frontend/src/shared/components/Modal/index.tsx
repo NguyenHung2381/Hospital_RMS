@@ -1,4 +1,4 @@
-import { CheckSvg, TrashSvg, XSvg } from '@/assets/icons';
+import { TrashSvg, XSvg } from '@/assets/icons';
 import React, { createContext, useContext, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DIALOG_LAYER_SELECTOR, useFocusTrap } from '../../hooks/useFocusTrap';
@@ -28,7 +28,10 @@ interface ModalProps {
 	size?: ModalSize;
 	closeOnBackdrop?: boolean;
 	/** Form đang có thay đổi chưa lưu: Esc / bấm nền / nút X / nút "Hủy" ở footer
-	 *  (`ModalActions`, `ModalCancelButton`) đều hỏi lại trước khi đóng thay vì đóng ngay. */
+	 *  (`ModalActions`, `ModalCancelButton`) đều hỏi lại trước khi đóng thay vì đóng ngay.
+	 *  Không truyền: Modal tự ghi nhận người dùng đã nhập liệu trong hộp thoại và khi đó
+	 *  bỏ qua cú bấm nền (lỡ tay chạm ra ngoài không mất form); Esc / X / Hủy vẫn đóng.
+	 *  Ô tìm kiếm / vùng gắn `data-dirty-ignore` không tính là nhập liệu. */
 	dirty?: boolean;
 	/** Lớp thêm cho khung hộp thoại (vd giữ max-width riêng của feature). */
 	className?: string;
@@ -49,7 +52,7 @@ export function Modal({
 	footer,
 	size = 'md',
 	closeOnBackdrop = true,
-	dirty = false,
+	dirty: dirtyProp,
 	className,
 	bodyClassName,
 	iconStyle,
@@ -59,6 +62,17 @@ export function Modal({
 	// Hành động đóng đang chờ người dùng xác nhận bỏ thay đổi (null = không hỏi gì).
 	const [pendingClose, setPendingClose] = useState<(() => void) | null>(null);
 	const confirmDiscard = pendingClose !== null;
+	const dirty = dirtyProp ?? false;
+	// Người dùng đã gõ / chọn trong hộp thoại kể từ lúc mở (chỉ dùng khi trang không truyền `dirty`)
+	const [edited, setEdited] = useState(false);
+	if (!open && edited) setEdited(false);
+	const markEdited = (e: React.SyntheticEvent) => {
+		if (edited || dirtyProp !== undefined) return;
+		const t = e.target as HTMLElement;
+		if (!t.matches?.('input, select, textarea, [contenteditable="true"]')) return;
+		if (t.closest('[data-dirty-ignore]') || (t as HTMLInputElement).type === 'search') return;
+		setEdited(true);
+	};
 
 	// Mọi lối đóng (Esc, bấm nền, nút X, nút Hủy ở footer): còn thay đổi chưa lưu
 	// thì hỏi lại trước. Nút Hủy truyền onCancel riêng của nó để giữ đúng việc nó làm.
@@ -85,7 +99,7 @@ export function Modal({
 	return createPortal(
 		<div
 			className={`${styles.modalBackdrop} ${styles.top}`}
-			onClick={(e) => closeOnBackdrop && e.target === e.currentTarget && requestClose()}
+			onClick={(e) => closeOnBackdrop && e.target === e.currentTarget && (dirtyProp !== undefined || !edited) && requestClose()}
 		>
 			<div
 				ref={dialogRef}
@@ -94,6 +108,8 @@ export function Modal({
 				aria-modal='true'
 				aria-labelledby={title ? titleId : undefined}
 				tabIndex={-1}
+				onInput={markEdited}
+				onChange={markEdited}
 			>
 				{title && (
 					<div className={styles.modalHeader}>
@@ -191,8 +207,9 @@ export function ModalActions({
 	loading,
 	disabled,
 	confirmLabel,
-	confirmIcon = <CheckSvg />,
+	confirmIcon,
 	cancelLabel = 'Hủy',
+	danger,
 }: {
 	onCancel: () => void;
 	onConfirm: () => void;
@@ -200,8 +217,11 @@ export function ModalActions({
 	/** Khóa riêng nút xác nhận (vd form chưa hợp lệ). */
 	disabled?: boolean;
 	confirmLabel: React.ReactNode;
+	/** Mặc định không icon — quy ước nút footer hộp thoại chỉ có chữ. */
 	confirmIcon?: React.ReactNode;
 	cancelLabel?: React.ReactNode;
+	/** Nút xác nhận màu đỏ — thao tác phá hủy / không hoàn tác (hủy hồ sơ, từ chối…). */
+	danger?: boolean;
 }) {
 	return (
 		<>
@@ -213,7 +233,7 @@ export function ModalActions({
 			</ModalCancelButton>
 			<button
 				type='button'
-				className={styles.btnConfirm}
+				className={danger ? styles.btnDanger : styles.btnConfirm}
 				onClick={onConfirm}
 				disabled={loading || disabled}
 			>
@@ -294,7 +314,8 @@ export function ConfirmDeleteModal({
 						onClick={() => void confirm()}
 						disabled={pending}
 					>
-						{pending ? <span className={`${styles.spinner} ${styles.spinnerDark}`} /> : <TrashSvg />}
+						{/* Nút footer chỉ có chữ (quy ước thiết kế) — chỉ hiện spinner khi đang xóa */}
+						{pending && <span className={`${styles.spinner} ${styles.spinnerDark}`} />}
 						{confirmLabel}
 					</button>
 				</>

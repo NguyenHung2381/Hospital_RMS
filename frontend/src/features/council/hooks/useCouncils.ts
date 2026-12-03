@@ -19,6 +19,7 @@ import type {
 	CouncilStatus,
 	ModalType,
 } from '../types/council.type';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const LOAD_ERROR = 'Không thể tải danh sách hội đồng';
 
@@ -34,7 +35,7 @@ export function useCouncils() {
 	const [statusFilter, setStatusFilter] = useState<CouncilStatus | 'all'>('all');
 	const [modal, setModal] = useState<ModalType>(null);
 	const [activeCouncil, setActiveCouncil] = useState<Council | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [refreshKey, setRefreshKey] = useState(0);
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -73,30 +74,21 @@ export function useCouncils() {
 
 	const handleCreate = useCallback(
 		async (form: CouncilForm) => {
-			setLoading(true);
-			try {
+			await run(async () => {
 				const created = await createCouncil(formToPayload(form));
 				setCouncils((prev) => [created, ...prev]);
 				setModal(null);
 				showToast('success', `Đã tạo "${created.name}"`);
 				refreshData();
-			} catch (err) {
-				showToast(
-					'error',
-					err instanceof Error ? err.message : 'Tạo hội đồng thất bại',
-				);
-			} finally {
-				setLoading(false);
-			}
+			}, 'Tạo hội đồng thất bại');
 		},
-		[refreshData],
+		[run, refreshData],
 	);
 
 	const handleEdit = useCallback(
 		async (form: CouncilForm) => {
 			if (!activeCouncil) return;
-			setLoading(true);
-			try {
+			await run(async () => {
 				const updated = await updateCouncil(activeCouncil.id, {
 					...formToPayload(form),
 					status: form.status,
@@ -108,16 +100,9 @@ export function useCouncils() {
 				setActiveCouncil(null);
 				showToast('success', `Đã cập nhật "${updated.name}"`);
 				refreshData();
-			} catch (err) {
-				showToast(
-					'error',
-					err instanceof Error ? err.message : 'Cập nhật thất bại',
-				);
-			} finally {
-				setLoading(false);
-			}
+			}, 'Cập nhật thất bại');
 		},
-		[activeCouncil, refreshData],
+		[run, activeCouncil, refreshData],
 	);
 
 	const allSelected =
@@ -152,67 +137,62 @@ export function useCouncils() {
 	// ponytail: chưa có bulk API — gọi từng endpoint, đủ với ≤200 hội đồng; thêm endpoint bulk nếu chậm
 	const handleBulkDelete = useCallback(async () => {
 		const ids = [...selected];
-		setLoading(true);
-		const results = await Promise.allSettled(ids.map((id) => deleteCouncil(id)));
-		const okIds = new Set(ids.filter((_, i) => results[i].status === 'fulfilled'));
-		const failed = ids.length - okIds.size;
-		setCouncils((prev) => prev.filter((c) => !okIds.has(c.id)));
-		setSelected(new Set());
-		setModal(null);
-		setLoading(false);
-		showToast(
-			failed ? 'error' : 'success',
-			failed
-				? `Đã xóa ${okIds.size} hội đồng, ${failed} lỗi`
-				: `Đã xóa ${okIds.size} hội đồng`,
-		);
-		refreshData();
-	}, [selected, refreshData]);
+		await run(async () => {
+			const results = await Promise.allSettled(ids.map((id) => deleteCouncil(id)));
+			const okIds = new Set(ids.filter((_, i) => results[i].status === 'fulfilled'));
+			const failed = ids.length - okIds.size;
+			setCouncils((prev) => prev.filter((c) => !okIds.has(c.id)));
+			setSelected(new Set());
+			setModal(null);
+			showToast(
+				failed ? 'error' : 'success',
+				failed
+					? `Đã xóa ${okIds.size} hội đồng, ${failed} lỗi`
+					: `Đã xóa ${okIds.size} hội đồng`,
+			);
+			refreshData();
+		}, 'Xóa thất bại');
+	}, [run, selected, refreshData]);
 
 	const handleBulkEdit = useCallback(
 		async (payload: UpdateCouncilPayload) => {
 			const ids = [...selected];
-			setLoading(true);
-			const results = await Promise.allSettled(
-				ids.map((id) => updateCouncil(id, payload)),
-			);
-			const updated = new Map(
-				results
-					.filter((r): r is PromiseFulfilledResult<Council> => r.status === 'fulfilled')
-					.map((r) => [r.value.id, r.value]),
-			);
-			const failed = ids.length - updated.size;
-			setCouncils((prev) => prev.map((c) => updated.get(c.id) ?? c));
-			setSelected(new Set());
-			setModal(null);
-			setLoading(false);
-			showToast(
-				failed ? 'error' : 'success',
-				failed
-					? `Đã cập nhật ${updated.size} hội đồng, ${failed} lỗi`
-					: `Đã cập nhật ${updated.size} hội đồng`,
-			);
-			refreshData();
+			await run(async () => {
+				const results = await Promise.allSettled(
+					ids.map((id) => updateCouncil(id, payload)),
+				);
+				const updated = new Map(
+					results
+						.filter((r): r is PromiseFulfilledResult<Council> => r.status === 'fulfilled')
+						.map((r) => [r.value.id, r.value]),
+				);
+				const failed = ids.length - updated.size;
+				setCouncils((prev) => prev.map((c) => updated.get(c.id) ?? c));
+				setSelected(new Set());
+				setModal(null);
+				showToast(
+					failed ? 'error' : 'success',
+					failed
+						? `Đã cập nhật ${updated.size} hội đồng, ${failed} lỗi`
+						: `Đã cập nhật ${updated.size} hội đồng`,
+				);
+				refreshData();
+			}, 'Cập nhật thất bại');
 		},
-		[selected, refreshData],
+		[run, selected, refreshData],
 	);
 
 	const handleDelete = useCallback(async () => {
 		if (!activeCouncil) return;
-		setLoading(true);
-		try {
+		await run(async () => {
 			await deleteCouncil(activeCouncil.id);
 			setCouncils((prev) => prev.filter((c) => c.id !== activeCouncil.id));
 			setModal(null);
 			setActiveCouncil(null);
 			showToast('success', `Đã xóa "${activeCouncil.name}"`);
 			refreshData();
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Xóa thất bại');
-		} finally {
-			setLoading(false);
-		}
-	}, [activeCouncil, refreshData]);
+		}, 'Xóa thất bại');
+	}, [run, activeCouncil, refreshData]);
 
 	return {
 		councils: filtered,

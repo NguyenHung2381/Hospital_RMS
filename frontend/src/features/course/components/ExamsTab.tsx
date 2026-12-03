@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ClipboardCheckSvg, PlusSvg as IcPlus } from '@/assets/icons';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevLSvg, ClipboardCheckSvg, PlusSvg as IcPlus } from '@/assets/icons';
 import { examApi } from '../../exam/api/examApi';
 import type {
 	AttemptStatus,
@@ -33,13 +33,27 @@ type View = 'list' | 'attempts' | 'grading';
 
 /** `programId`: đang làm việc trong 1 chương trình — chỉ hiện đề của lớp đó + đề chung cả khóa; đề mới chọn sẵn lớp. */
 export function ExamsTab({ courseId, programId }: { courseId: string; programId?: string }) {
-	const [view, setView] = useState<View>('list');
 	const [papers, setPapers] = useState<ExamPaper[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState('');
 
 	const navigate = useNavigate();
-	const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
+	// Đề đang xem bài làm (?paper=) và bài đang chấm (?attempt=) nằm trên URL: nút Back của
+	// trình duyệt quay lại đúng bước (bài làm → danh sách bài làm → danh sách đề) thay vì
+	// thoát khỏi trang khóa học; tải lại / gửi link vẫn mở đúng bài.
+	const [params, setParams] = useSearchParams();
+	const selectedPaperId = params.get('paper');
+	const attemptId = params.get('attempt');
+	const view: View = attemptId ? 'grading' : selectedPaperId ? 'attempts' : 'list';
+	const go = (paper: string | null, attempt: string | null) =>
+		setParams((p) => {
+			if (paper) p.set('paper', paper);
+			else p.delete('paper');
+			if (attempt) p.set('attempt', attempt);
+			else p.delete('attempt');
+			return p;
+		});
+
 	const [attempts, setAttempts] = useState<ExamAttemptSummary[]>([]);
 	const [gradingAttempt, setGradingAttempt] = useState<ExamAttemptDetail | null>(null);
 
@@ -65,52 +79,62 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 	const openBuilder = (paper: ExamPaper | null) =>
 		navigate(`/admin/courses/${courseId}/exams/${paper ? `${paper.id}/edit` : 'new'}${programQs}`);
 
-	// Mỗi lần mở danh sách bài làm / bài chấm (hoặc quay lại) tăng số lượt; phản hồi về
-	// muộn của lượt cũ bị bỏ, để mạng chậm không đưa bài của học viên/đề trước lên màn
-	const reqSeq = useRef(0);
+	// Mỗi lần đổi đề / bài (hoặc quay lại) phản hồi về muộn của lượt cũ bị bỏ (cờ `stale`),
+	// để mạng chậm không đưa bài của học viên/đề trước lên màn
 	const [subLoading, setSubLoading] = useState(false);
 	const [subError, setSubError] = useState('');
+	// Tăng khi quay lại danh sách bài làm từ bài vừa chấm → tải lại điểm mới
+	const [attemptsKey, setAttemptsKey] = useState(0);
 
-	const openAttempts = async (paper: ExamPaper) => {
-		const seq = ++reqSeq.current;
-		setSelectedPaperId(paper.id);
-		setAttempts([]);
-		setGradingAttempt(null);
-		setSubError('');
-		setSubLoading(true);
-		setView('attempts');
-		try {
-			const rows = await examApi.listAttempts(paper.id);
-			if (seq === reqSeq.current) setAttempts(rows);
-		} catch {
-			if (seq === reqSeq.current) setSubError('Không thể tải danh sách bài làm');
-		} finally {
-			if (seq === reqSeq.current) setSubLoading(false);
-		}
-	};
+	useEffect(() => {
+		if (!selectedPaperId || attemptId) return;
+		let stale = false;
+		void (async () => {
+			setAttempts([]);
+			setSubError('');
+			setSubLoading(true);
+			try {
+				const rows = await examApi.listAttempts(selectedPaperId);
+				if (!stale) setAttempts(rows);
+			} catch {
+				if (!stale) setSubError('Không thể tải danh sách bài làm');
+			} finally {
+				if (!stale) setSubLoading(false);
+			}
+		})();
+		return () => {
+			stale = true;
+		};
+	}, [selectedPaperId, attemptId, attemptsKey]);
 
-	const openGrading = async (attemptId: string) => {
-		const seq = ++reqSeq.current;
-		setGradingAttempt(null);
-		setSubError('');
-		setSubLoading(true);
-		setView('grading');
-		try {
-			const detail = await examApi.getAttempt(attemptId);
-			if (seq === reqSeq.current) setGradingAttempt(detail);
-		} catch {
-			if (seq === reqSeq.current) setSubError('Không thể tải bài làm');
-		} finally {
-			if (seq === reqSeq.current) setSubLoading(false);
-		}
-	};
+	useEffect(() => {
+		if (!attemptId) return;
+		let stale = false;
+		void (async () => {
+			setGradingAttempt(null);
+			setSubError('');
+			setSubLoading(true);
+			try {
+				const detail = await examApi.getAttempt(attemptId);
+				if (!stale) setGradingAttempt(detail);
+			} catch {
+				if (!stale) setSubError('Không thể tải bài làm');
+			} finally {
+				if (!stale) setSubLoading(false);
+			}
+		})();
+		return () => {
+			stale = true;
+		};
+	}, [attemptId]);
 
+	const openAttempts = (paper: ExamPaper) => go(paper.id, null);
+	const openGrading = (id: string) => go(selectedPaperId, id);
 	const backTo = (next: View) => {
-		reqSeq.current++;
-		setSubLoading(false);
-		setSubError('');
-		if (next === 'attempts') setGradingAttempt(null);
-		setView(next);
+		if (next === 'attempts') {
+			setAttemptsKey((k) => k + 1);
+			go(selectedPaperId, null);
+		} else go(null, null);
 	};
 
 	if (view === 'attempts' && selectedPaperId) {
@@ -121,7 +145,7 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 					onClick={() => backTo('list')}
 					style={{ marginBottom: 12 }}
 				>
-					← Quay lại danh sách đề thi
+					<ChevLSvg aria-hidden='true' /> Quay lại danh sách đề thi
 				</button>
 				{subError ? (
 					<div className={styles.errorBanner}>{subError}</div>
@@ -175,7 +199,7 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 						onClick={() => backTo('attempts')}
 						style={{ marginBottom: 12 }}
 					>
-						← Quay lại danh sách bài làm
+						<ChevLSvg aria-hidden='true' /> Quay lại danh sách bài làm
 					</button>
 					{subError ? (
 						<div className={styles.errorBanner}>{subError}</div>
@@ -276,7 +300,7 @@ export function GradingPanel({
 	onBack,
 	onGraded,
 	gradeAnswer = examApi.gradeAnswer,
-	backLabel = '← Quay lại danh sách bài làm',
+	backLabel = 'Quay lại danh sách bài làm',
 }: {
 	attempt: ExamAttemptDetail;
 	onBack: () => void;
@@ -308,7 +332,7 @@ export function GradingPanel({
 				onClick={onBack}
 				style={{ marginBottom: 12 }}
 			>
-				{backLabel}
+				<ChevLSvg aria-hidden='true' /> {backLabel}
 			</button>
 			<div style={{ fontWeight: 700, marginBottom: 4 }}>{attempt.trainee_name ?? `Bài ${attempt.id}`}</div>
 			<div style={{ fontSize: 12, color: 'var(--color-gray-500)', marginBottom: 12 }}>

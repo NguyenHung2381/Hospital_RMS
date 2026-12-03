@@ -233,6 +233,9 @@ export interface CatalogImportResult {
 	warnings: string[];
 }
 
+export const downloadProgramCatalogTemplate = () =>
+	apiClient.postBlob('/training-programs/import-catalog-template', {});
+
 export const importProgramCatalog = (file: File, dryRun: boolean) => {
 	const form = new FormData();
 	form.append('file', file);

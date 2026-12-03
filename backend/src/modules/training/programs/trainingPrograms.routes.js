@@ -40,6 +40,11 @@ router.get('/:id', authorizePermission(['training_programs', 'read']), ctrl.getB
 // ĐÃ CÓ theo mã thì cần thêm training_programs:update (controller truyền canUpdate vào
 // service, L-15) — thiếu quyền này chỉ được tạo mới, mã đã có bị bỏ qua.
 router.post(
+	'/import-catalog-template',
+	authorizePermission(['training_programs', 'create']),
+	ctrl.importCatalogTemplate,
+);
+router.post(
 	'/import-catalog',
 	authorizePermission(['training_programs', 'create']),
 	uploadExcel.single('file'),

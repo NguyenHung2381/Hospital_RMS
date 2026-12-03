@@ -97,18 +97,17 @@ export default function Council() {
 
 	const headerActions = (
 		<div className={styles.headerActions}>
-			<button
-				type='button'
-				className={`${styles.btnCreateCouncil} ${styles.btnAmber}`}
-				onClick={() => d.setModal('auto-assign')}
-			>
-				<RefreshSvg /> Tự động phân công
-			</button>
 			<ToolButton
 				label='Nhập Excel'
 				hint='File lịch bảo vệ chuẩn bệnh viện — mỗi dòng 1 đề tài kèm 5 ghế hội đồng'
 				icon={<UploadSvg />}
 				onClick={() => d.setModal('import')}
+			/>
+			<ToolButton
+				label='Tự động phân công'
+				hint='Gợi ý hội đồng và xếp đề tài theo hệ chuyên môn — xem trước rồi mới lưu'
+				icon={<RefreshSvg />}
+				onClick={() => d.setModal('auto-assign')}
 			/>
 			<button
 				type='button'
@@ -256,7 +255,8 @@ export default function Council() {
 							/>
 						) : (
 							pg.paged.map((g) => {
-								const open = expanded.has(g.roundId);
+								// Đợt mới nhất mở sẵn (bấm để thu gọn), các đợt cũ thu gọn sẵn
+								const open = expanded.has(g.roundId) !== (g.roundId === groups[0]?.roundId);
 								const allInRound = g.items.every((c) =>
 									d.selected.has(c.id),
 								);

@@ -79,6 +79,10 @@ export default function SeminarDashboard() {
 			<AttentionStrip
 				loading={loading}
 				error={error}
+				onRetry={() => {
+					setLoading(true);
+					setRefreshKey((k) => k + 1);
+				}}
 				items={[
 					{
 						kind: 'pending',

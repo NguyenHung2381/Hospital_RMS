@@ -12,6 +12,8 @@ import type {
 } from '../types/survey.type';
 import { EMPTY_FORM } from '../hooks/useSurvey';
 import styles from '../pages/Survey.module.css';
+import { nextTempId } from '@/shared/utils/helper';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const STATUS_OPTIONS: { value: SurveyStatus; label: string }[] = [
 	{ value: 'draft', label: 'Nháp' },
@@ -25,8 +27,6 @@ const QUESTION_TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
 	{ value: 'text', label: 'Tự luận ngắn' },
 ];
 
-let tempSeq = 0;
-const nextTempId = () => `new-${Date.now()}-${tempSeq++}`;
 
 function toForm(item?: Survey): SurveyFormData {
 	if (!item) return EMPTY_FORM;
@@ -61,6 +61,8 @@ export function SurveyFormModal({
 }) {
 	const questionsLabelId = useId();
 	const [form, setForm] = useState<SurveyFormData>(toForm(item));
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form);
 	const [errors, setErrors] = useState<Partial<Record<'title', string>>>({});
 
 	const setField = <K extends keyof SurveyFormData>(k: K, val: SurveyFormData[K]) => {
@@ -120,6 +122,7 @@ export function SurveyFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			title={mode === 'add' ? 'Tạo khảo sát mới' : 'Chỉnh sửa khảo sát'}
 			subtitle={mode === 'add' ? 'Thiết lập câu hỏi khảo sát' : `Cập nhật — ${item?.title}`}
@@ -276,7 +279,7 @@ export function SurveyFormModal({
 									className={styles.addOptionBtn}
 									onClick={() => addOption(q.tempId)}
 								>
-									+ Thêm lựa chọn
+									<span className='icon-label'><PlusSvg aria-hidden='true' />Thêm lựa chọn</span>
 								</button>
 							</div>
 						)}

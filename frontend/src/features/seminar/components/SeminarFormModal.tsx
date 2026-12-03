@@ -15,6 +15,7 @@ import styles from '../pages/Seminar.module.css';
 import cs from './SeminarFormModal.module.css';
 import { SeminarLocationField } from './SeminarLocationField';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 // Form gồm 2 phần:
 //  - Thông tin cơ bản: luôn hiện — tên (bắt buộc duy nhất, backend chỉ validate title),
@@ -200,6 +201,8 @@ export function SeminarFormModal({
 					...(ht ? { event_type: 'training', scope: 'hosted', grants_cme: true } : {}),
 				},
 	);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form);
 	const [departments, setDepartments] = useState<Option[]>([]);
 	const [topics, setTopics] = useState<Option[]>([]);
 	useEffect(() => {
@@ -220,7 +223,7 @@ export function SeminarFormModal({
 			if (!keys.some((k) => k in e)) return e;
 			const next = { ...e };
 			keys.forEach((k) => delete next[k as keyof SeminarForm]);
-			// đổi ngày/giờ thì xoá lỗi so sánh giờ
+			// đổi ngày/giờ thì xóa lỗi so sánh giờ
 			if (keys.some((k) => k.endsWith('_date') || k.endsWith('_time'))) delete next.end_time;
 			return next;
 		});
@@ -371,6 +374,7 @@ export function SeminarFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<CalendarSvg />}
 			title={

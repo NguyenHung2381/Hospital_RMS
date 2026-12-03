@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertSvg, CheckSvg } from '@/assets/icons';
+import { AlertSvg, CheckSvg, RefreshSvg } from '@/assets/icons';
 import { confirmDialog } from '@/shared/components';
 import { QuestionImageView } from '@/shared/components/QuestionImage';
 import { QuestionText } from '@/shared/components/QuestionImage/QuestionText';
@@ -43,7 +43,7 @@ export function SeminarTestSection({
 	onSubmit,
 	onReload,
 }: {
-	/** Khoá bài làm dở trong máy (mã vé / mã lượt QR chung) — thứ tự đề cố định theo người làm */
+	/** Khóa bài làm dở trong máy (mã vé / mã lượt QR chung) — thứ tự đề cố định theo người làm */
 	draftId: string;
 	test: SeminarTicketTest;
 	/** Lý do chưa làm được bài ngoài trạng thái đề (vd chưa điểm danh) — null = không có */
@@ -182,7 +182,7 @@ export function SeminarTestSection({
 			)}
 
 			{!done && (
-				<section className={styles.section}>
+				<section className={`${styles.section} ${styles.sectionSticky}`}>
 					<header className={styles.sectionHead}>
 						<h2 className={styles.sectionHeading}>{heading}</h2>
 					</header>
@@ -220,12 +220,7 @@ export function SeminarTestSection({
 										{q.options.map((o, j) => (
 											<label
 												key={j}
-												style={{
-													display: 'flex',
-													gap: 8,
-													alignItems: 'flex-start',
-													padding: '4px 0',
-												}}
+												className={`${styles.testOption} ${answers[i] === j ? styles.testOptionOn : ''}`}
 											>
 												<input
 													type='radio'
@@ -312,7 +307,7 @@ export function SeminarTestSection({
 									onClick={onReload}
 									disabled={loading}
 								>
-									{loading ? 'Đang tải...' : 'Tải lại'}
+									<span className='icon-label'><RefreshSvg aria-hidden='true' />{loading ? 'Đang tải...' : 'Tải lại'}</span>
 								</button>
 							</div>
 						)}

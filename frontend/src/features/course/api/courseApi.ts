@@ -295,6 +295,8 @@ export interface PracticeBookImportResult {
 	arranged?: number;
 	warnings: string[];
 }
+export const downloadPracticeBookTemplate = (courseId: string) =>
+	apiClient.postBlob(`/courses/${seg(courseId)}/practice-book/template`, {});
 export const importPracticeBook = (courseId: string, file: File, dryRun: boolean) => {
 	const form = new FormData();
 	form.append('file', file);

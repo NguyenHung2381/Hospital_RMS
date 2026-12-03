@@ -436,7 +436,12 @@
 
 .holidayCell,
 .holidayCol {
-	background-color: color-mix(in srgb, var(--tone-red-bg) 55%, transparent);
+	background-color: var(--tone-red-bg);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.holidayCell, .holidayCol {
+		background-color: color-mix(in srgb, var(--tone-red-bg) 55%, transparent);
+	}
 }
 
 .dayCell.holidayCell.clickable:hover {

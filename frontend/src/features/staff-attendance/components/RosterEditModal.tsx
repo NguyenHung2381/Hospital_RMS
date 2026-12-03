@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { CalendarSvg } from '@/assets/icons';
+import { CalendarSvg, XSvg } from '@/assets/icons';
 import { Modal, ModalActions } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { cx } from '@/shared/utils/cx';
 import { rosterApi, type RosterMode, type WorkShift } from '../api/shiftApi';
 import styles from '../pages/Roster.module.css';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 export interface RosterCell {
 	user_id: string;
@@ -52,6 +53,8 @@ export function RosterEditModal({
 	const [kind, setKind] = useState<'same' | 'rotate'>('same');
 	const [picked, setPicked] = useState<number[]>([]);
 	const [steps, setSteps] = useState<Step[]>([]);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(kind, picked, steps);
 	const [error, setError] = useState('');
 	const [saving, setSaving] = useState(false);
 
@@ -89,6 +92,7 @@ export function RosterEditModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<CalendarSvg />}
 			title='Xếp ca'
@@ -163,7 +167,7 @@ export function RosterEditModal({
 							<span key={i} className={styles.step}>
 								{i + 1}. {stepLabel(s)}
 								<button type='button' className={styles.stepX} aria-label='Bỏ bước' onClick={() => setSteps((x) => x.filter((_, j) => j !== i))}>
-									×
+									<XSvg className='icon-glyph' aria-hidden='true' />
 								</button>
 							</span>
 						))}

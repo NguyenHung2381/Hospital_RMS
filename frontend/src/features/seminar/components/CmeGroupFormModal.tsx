@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import base from '@/shared/components/Table/CrudPage.module.css';
 import styles from '../pages/CmeCreditCatalog.module.css';
 import type { CmeCreditGroup, CmeGroupFormData } from '../types/cmeCatalog.type';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const CODE_RE = /^[A-Za-z0-9_]{1,20}$/;
 
@@ -30,6 +31,8 @@ export function CmeGroupFormModal({
 				}
 			: { id: '', name: '', sort_order: String(nextSortOrder), description: '' },
 	);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form);
 	const [errors, setErrors] = useState<Partial<Record<keyof CmeGroupFormData, string>>>({});
 
 	const set =
@@ -54,6 +57,7 @@ export function CmeGroupFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			title={item ? 'Chỉnh sửa nhóm hoạt động' : 'Thêm nhóm hoạt động'}
 			subtitle={item ? `Cập nhật — ${item.name}` : 'Nhóm lớn chứa các loại hình quy đổi CME'}

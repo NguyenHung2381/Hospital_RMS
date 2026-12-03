@@ -1,4 +1,4 @@
-import { CopySvg } from '@/assets/icons';
+import { ArrowRSvg, CopySvg, FilterSvg } from '@/assets/icons';
 import { Modal } from '../../../shared/components';
 import type { ActivityLog } from '../api/activityLogApi';
 import styles from '../pages/ActivityLogs.module.css';
@@ -77,7 +77,9 @@ export function ActivityDetailModal({ row, onClose, onFilterActor, onFilterIp }:
 					className={styles.linkBtn}
 					onClick={() => onFilterActor(row.actor_id || row.actor_username || '')}
 				>
-					Xem mọi thao tác của người này →
+					<span className='icon-label'>
+						Xem mọi thao tác của người này <ArrowRSvg aria-hidden='true' />
+					</span>
 				</button>
 			)}
 
@@ -169,8 +171,7 @@ export function ActivityDetailModal({ row, onClose, onFilterActor, onFilterIp }:
 							className={styles.linkBtn}
 							onClick={() => onFilterIp(row.ip_address!)}
 						>
-							Lọc theo IP này
-						</button>
+							<span className='icon-label'><FilterSvg aria-hidden='true' />Lọc theo IP này</span></button>
 					)}
 				</Field>
 				<Field label='Chuỗi proxy (X-Forwarded-For)'>{row.forwarded_for}</Field>

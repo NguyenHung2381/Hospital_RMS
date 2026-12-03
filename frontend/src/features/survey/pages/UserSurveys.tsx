@@ -90,6 +90,7 @@ function RespondForm({
 											<label
 												key={opt}
 												className={styles.optionChoice}
+												data-checked={(single ? picked[0] === opt : picked.includes(opt)) || undefined}
 											>
 												<input
 													type={single ? 'radio' : 'checkbox'}

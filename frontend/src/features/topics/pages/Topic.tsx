@@ -1,17 +1,7 @@
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import { useState } from 'react';
-import {
-	DocSvg,
-	DownloadSvg,
-	EditSvg,
-	EyeSvg,
-	FilterSvg,
-	PlusSvg,
-	SearchSvg,
-	TrashSvg,
-	UploadSvg,
-} from '@/assets/icons';
+import { DocSvg, DownloadSvg, EditSvg, EyeSvg, FilterSvg, PlusSvg, SearchSvg, TrashSvg, UploadSvg, RefreshSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { MultiSelect } from '../../../shared/components/Input/MultiSelect';
 import { Pagination } from '../../../shared/components/Table/Pagination';
@@ -35,6 +25,7 @@ import { usePermission } from '@/shared/hooks/usePermission';
 import { scopeOf } from '@/shared/utils/permissions';
 import { useTopicPage } from '../hooks/useTopicPage';
 import { STATUS_CFG, lookup } from '../utils/topicHelpers';
+import { formatStampDate } from '@/shared/utils/formatDate';
 import styles from './Topic.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 
@@ -248,8 +239,7 @@ export default function TopicPage() {
 									d.setPage(1);
 								}}
 							>
-								Xóa lọc
-							</button>
+								<span className='icon-label'><XSvg aria-hidden='true' />Xóa lọc</span></button>
 						)}
 					</div>
 				)}
@@ -317,8 +307,7 @@ export default function TopicPage() {
 											className={styles.btnSecondary}
 											onClick={d.refreshData}
 										>
-											Thử lại
-										</button>
+											<span className='icon-label'><RefreshSvg aria-hidden='true' />Thử lại</span></button>
 									}
 								/>
 							) : d.pageSlice.length === 0 ? (
@@ -406,11 +395,7 @@ export default function TopicPage() {
 											</td>
 											<td>
 												<span className={styles.dateText}>
-													{new Date(t.created_at).toLocaleDateString('vi-VN', {
-														day: '2-digit',
-														month: '2-digit',
-														year: 'numeric',
-													})}
+													{formatStampDate(t.created_at)}
 												</span>
 											</td>
 											<td className={styles.colActions}>

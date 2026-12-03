@@ -20,6 +20,10 @@ export interface RegisterDone {
 	proposalAttached?: boolean;
 	/** Giấy tờ máy chủ chưa gắn được vào đơn (đơn đã lưu) — cần nộp lại ở Tra cứu đơn */
 	filesFailed?: string[];
+	/** Tên các giấy tờ đã gửi kèm thành công (theo danh sách máy chủ) */
+	filesSent?: string[];
+	/** Giấy tờ được phép nộp sau mà người đăng ký để trống */
+	filesLater?: string[];
 	/** Nhân viên đã đăng nhập: kết quả cập nhật lại hồ sơ học viên theo thông tin vừa khai */
 	profileUpdate?: { ok: true; skipped: string[] } | { ok: false; message: string };
 }
@@ -133,7 +137,7 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 								duyệt.
 							</li>
 						)}
-						<li>Chờ Phòng Đào tạo xét duyệt; kết quả báo qua email / điện thoại.</li>
+						<li>Chờ phòng Đào tạo xét duyệt; kết quả báo qua email / điện thoại.</li>
 						{done.proposalAttached && (
 							<li>
 								Cần thay file (ảnh mờ, nhầm file)? Khi đơn còn chờ duyệt, vào trang Theo dõi đơn đăng ký hoặc mục "Đơn
@@ -143,10 +147,15 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 					</ol>
 				) : (
 					<ol className={s.nextList}>
-						{filesFailed.length > 0 ? (
+						{filesFailed.length > 0 && (
 							<li>Nộp lại giấy tờ còn thiếu ({filesFailed.join(', ')}) ở trang Theo dõi đơn đăng ký.</li>
-						) : (
-							<li>Đã nộp kèm: căn cước công dân, bằng tốt nghiệp, chứng chỉ hành nghề, quyết định cử đi học.</li>
+						)}
+						{(done.filesSent?.length ?? 0) > 0 && <li>Đã nộp kèm: {done.filesSent!.join(', ').toLowerCase()}.</li>}
+						{(done.filesLater?.length ?? 0) > 0 && (
+							<li>
+								Còn nộp sau: {done.filesLater!.join(', ').toLowerCase()} — bổ sung ở trang Theo dõi đơn đăng ký trước
+								ngày khai giảng.
+							</li>
 						)}
 						<li>Tải đơn, in ra, ký tên và mang đến nộp vào ngày khai giảng{done.start ? ` (${formatDateOr(done.start)})` : ''}.</li>
 						<li>

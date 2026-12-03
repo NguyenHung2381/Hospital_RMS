@@ -5,6 +5,15 @@
 export const seg = (value: string | number): string =>
   encodeURIComponent(String(value));
 
+// Chuỗi query từ object, bỏ giá trị undefined / null / '': { a: 1, b: '' } → "?a=1"; không còn gì → "".
+export const queryString = (params?: Record<string, unknown>): string => {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params ?? {}))
+    if (v !== undefined && v !== null && v !== "") sp.set(k, String(v));
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+};
+
 // Dạng tagged template: apiPath`/seminars/${id}/participants/${pid}` — mỗi giá trị nội suy
 // được encode thành một đoạn path, phần chữ cố định giữ nguyên.
 export const apiPath = (

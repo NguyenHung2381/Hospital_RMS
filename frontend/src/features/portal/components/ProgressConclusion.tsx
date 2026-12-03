@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { formatDateTimeVN } from '../../../shared/utils/formatDate';
+import { formatStamp } from '../../../shared/utils/formatDate';
 import {
 	CONCLUSION_LABELS,
 	uploadCommentImage,
@@ -33,7 +33,7 @@ export function ProgressConclusion({
 	const uid = useId();
 	const saving = savingResultId === t.id;
 	const decided = t.result?.conclusion ? t.result : null;
-	// Hội đồng đã chốt (finalized) ⇒ server khoá kết luận: chủ tịch cũng chỉ xem
+	// Hội đồng đã chốt (finalized) ⇒ server khóa kết luận: chủ tịch cũng chỉ xem
 	const finalized = t.council_status === 'finalized';
 	const canEdit = isChairman && !finalized;
 
@@ -43,7 +43,7 @@ export function ProgressConclusion({
 				<h3 className={styles.panelTitle}>Kết luận của hội đồng</h3>
 				<span className={styles.panelHint}>
 					{finalized
-						? 'Hội đồng đã chốt — kết luận đã khoá'
+						? 'Hội đồng đã chốt — kết luận đã khóa'
 						: isChairman
 							? 'Bạn là Chủ tịch — kết luận do bạn chốt'
 							: 'Do Chủ tịch hội đồng chốt'}
@@ -97,7 +97,7 @@ export function ProgressConclusion({
 					<footer className={styles.stickyActions}>
 						<span className={styles.saveState}>
 							{decided
-								? `Đã chốt lúc ${formatDateTimeVN(decided.updated_at)}`
+								? `Đã chốt lúc ${formatStamp(decided.updated_at)}`
 								: 'Chưa chốt kết luận'}
 						</span>
 						<button
@@ -117,7 +117,7 @@ export function ProgressConclusion({
 							{CONCLUSION_LABELS[decided.conclusion]}
 						</span>
 						<span className={styles.verdictMeta}>
-							{decided.decided_by_name} · {formatDateTimeVN(decided.updated_at)}
+							{decided.decided_by_name} · {formatStamp(decided.updated_at)}
 						</span>
 					</div>
 					{decided.general_comment && (

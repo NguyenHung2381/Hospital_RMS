@@ -11,6 +11,7 @@ import s from '../pages/FormConfigs.module.css';
 import { shortVariant } from '../utils/formConfigHelpers';
 import { CUSTOM_SLOT, isFixed, layoutOf, type LayoutSection } from '../utils/formLayouts';
 import { sampleInput } from '../utils/sampleInput';
+import { CheckSvg } from '@/assets/icons';
 
 /** Khung xem trước: vẽ theo bố cục thật nếu đã khai báo (formLayouts), không thì xếp dọc. */
 function PreviewBody({
@@ -179,8 +180,15 @@ function PreviewBody({
 			</div>
 			<div className={s.previewFoot}>
 				{errors ? (
-					<span className={Object.keys(errors).length ? s.previewBad : s.previewOk}>
-						{Object.keys(errors).length ? `${Object.keys(errors).length} lỗi — xem chữ đỏ ở từng ô` : '✓ Hợp lệ'}
+					<span className={`${Object.keys(errors).length ? s.previewBad : s.previewOk} icon-label`}>
+						{Object.keys(errors).length ? (
+							`${Object.keys(errors).length} lỗi — xem chữ đỏ ở từng ô`
+						) : (
+							<>
+								<CheckSvg aria-hidden='true' />
+								Hợp lệ
+							</>
+						)}
 					</span>
 				) : (
 					<span className={s.muted}>Có thể gõ thử vào các ô</span>

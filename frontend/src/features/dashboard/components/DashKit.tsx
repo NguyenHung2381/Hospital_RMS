@@ -14,9 +14,11 @@ import {
 	ChevDSvg,
 	ChevRSvg,
 	ClipboardCheckSvg,
+	RefreshSvg,
 } from '@/assets/icons';
 import s from './DashKit.module.css';
 import { fmt, niceTicks } from './dashKitHelpers';
+import { parseDate } from '@/shared/utils/formatDate';
 
 // Bộ khối dựng dùng chung cho 4 trang dashboard. Nguyên tắc: mỗi số liệu xuất hiện
 // đúng một lần; việc đang chờ xử lý nổi lên đầu trang; biểu đồ một màu (xanh thương
@@ -84,11 +86,14 @@ export function AttentionStrip({
 	items,
 	loading,
 	error,
+	onRetry,
 }: {
 	compactWhenEmpty?: boolean;
 	items: AttentionItem[];
 	loading: boolean;
 	error?: boolean;
+	/** Có thì khi lỗi hiện nút "Thử lại" (đừng bảo người dùng tải lại trang — có thể văng về đăng nhập). */
+	onRetry?: () => void;
 }) {
 	const navigate = useNavigate();
 	const pendingTotal = items.filter((i) => i.kind === 'pending').reduce((a, i) => a + i.count, 0);
@@ -123,7 +128,19 @@ export function AttentionStrip({
 				{status}
 			</header>
 			{error ? (
-				<p className={s.note}>Không tải được số liệu. Tải lại trang để thử lại.</p>
+				<p className={s.note}>
+					Không tải được số liệu.{' '}
+					{onRetry && (
+						<button
+							type='button'
+							className={s.retryBtn}
+							onClick={onRetry}
+						>
+							<RefreshSvg aria-hidden='true' />
+							Thử lại
+						</button>
+					)}
+				</p>
 			) : compactWhenEmpty && !loading && !anyActive ? null : (
 				<ul
 					className={s.attentionGrid}
@@ -549,7 +566,7 @@ export function ShareDonut({ data, unit }: { data: ShareDatum[]; unit: string })
 		// Quá nhiều nhóm → gộp phần đuôi thành "Khác" thay vì sinh thêm màu.
 		const head = sorted.slice(0, MAX_SLICES - 1);
 		const rest = sorted.slice(MAX_SLICES - 1).reduce((a, d) => a + d.value, 0);
-		return [...head, { key: '__other', name: 'Khác', value: rest, color: '#94A3B8' }];
+		return [...head, { key: '__other', name: 'Khác', value: rest, color: '#7A8996' }];
 	}, [data]);
 	const total = items.reduce((a, d) => a + d.value, 0);
 	const focus = items.find((d) => d.key === hover);
@@ -677,8 +694,10 @@ export interface ListItem {
 }
 
 function DateTile({ iso }: { iso: string }) {
-	const d = new Date(iso);
-	if (Number.isNaN(d.getTime())) return null;
+	// parseDate hiểu cả "dd/mm/yyyy" (vd defense_date) lẫn ISO — new Date("15/03/2026") ra sai
+	// tháng hoặc Invalid Date (ngày > 12) nên ô lịch sai / mất
+	const d = parseDate(iso);
+	if (!d) return null;
 	const today = new Date();
 	const isToday = d.toDateString() === today.toDateString();
 	return (

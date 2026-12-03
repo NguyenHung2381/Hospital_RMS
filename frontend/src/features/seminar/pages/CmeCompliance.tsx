@@ -5,6 +5,7 @@ import { AlertSvg, CheckSvg, DownloadSvg, EditSvg, PlusSvg, SearchSvg, TrashSvg,
 import AdminLayout from '../../../layouts/AdminLayout';
 import { apiClient } from '../../../shared/api/axios';
 import {
+	confirmDialog,
 	Badge,
 	Button,
 	Modal,
@@ -274,8 +275,13 @@ export default function CmeCompliance() {
 	};
 
 	const handleDelete = async (r: CmeRequirement) => {
-		if (!window.confirm(`Xóa ngưỡng CME của "${r.department_name ?? 'Toàn viện'}" năm ${year}?`))
-			return;
+		const ok = await confirmDialog({
+			title: 'Xóa ngưỡng CME?',
+			message: `Xóa ngưỡng CME của "${r.department_name ?? 'Toàn viện'}" năm ${year}?`,
+			confirmLabel: 'Xóa',
+			tone: 'danger',
+		});
+		if (!ok) return;
 		setSaving(true);
 		try {
 			await deleteCmeRequirement(r.id);

@@ -48,9 +48,14 @@
 	font-weight: var(--font-weight-bold);
 	color: var(--color-primary-dark);
 	font-family: var(--font-mono);
-	background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+	background: var(--color-primary-pale);
 	padding: 2px 8px;
 	border-radius: var(--radius-md);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.roundId {
+		background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+	}
 }
 
 .roundName {
@@ -75,9 +80,15 @@
 	border-radius: var(--radius-full);
 	font-size: var(--font-size-2xs);
 	font-weight: var(--font-weight-bold);
-	background: color-mix(in srgb, var(--status-color) 14%, transparent);
+	background: transparent;
 	color: var(--status-color);
-	border: 1px solid color-mix(in srgb, var(--status-color) 30%, transparent);
+	border: 1px solid var(--status-color);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.statusBadge {
+		background: color-mix(in srgb, var(--status-color) 14%, transparent);
+		border: 1px solid color-mix(in srgb, var(--status-color) 30%, transparent);
+	}
 }
 
 .addBtn {
@@ -97,7 +108,12 @@
 .addBtn:hover {
 	border-color: var(--color-primary);
 	color: var(--color-primary-dark);
-	background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+	background: var(--color-primary-pale);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.addBtn:hover {
+		background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+	}
 }
 
 /* Main Phases Grid */
@@ -115,9 +131,14 @@
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	/* Màu giai đoạn: nền + viền pha nhẹ thay cho sọc trái */
-	background: color-mix(in srgb, var(--phase-color, var(--color-primary)) 7%, var(--color-white));
-	border-color: color-mix(in srgb, var(--phase-color, var(--color-primary)) 35%, var(--color-white));
+	/* Màu giai đoạn: nền + viền pha nhẹ thay cho sọc trái (trình duyệt cũ: nền xám, viền màu giai đoạn) */
+	border-color: var(--phase-color, var(--color-primary));
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.phaseCard {
+		background: color-mix(in srgb, var(--phase-color, var(--color-primary)) 7%, var(--color-white));
+		border-color: color-mix(in srgb, var(--phase-color, var(--color-primary)) 35%, var(--color-white));
+	}
 }
 
 .phaseTitle {
@@ -200,7 +221,12 @@
 	border-radius: 50%;
 	border: 2px solid #fff;
 	background: var(--dl-color, var(--color-primary));
-	box-shadow: 0 0 0 2px color-mix(in srgb, var(--dl-color, var(--color-primary)) 40%, transparent);
+	box-shadow: 0 0 0 2px transparent;
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.deadlineDot {
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--dl-color, var(--color-primary)) 40%, transparent);
+	}
 }
 
 .deadlineInfo {
@@ -234,10 +260,15 @@
 	font-size: var(--font-size-xs);
 	font-weight: var(--font-weight-bold);
 	color: var(--dl-color, var(--color-primary));
-	background: color-mix(in srgb, var(--dl-color, var(--color-primary)) 10%, transparent);
+	background: transparent;
 	padding: 4px 10px;
 	border-radius: var(--radius-md);
 	white-space: nowrap;
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.deadlineDateBadge {
+		background: color-mix(in srgb, var(--dl-color, var(--color-primary)) 10%, transparent);
+	}
 }
 
 .emptyDeadlines {

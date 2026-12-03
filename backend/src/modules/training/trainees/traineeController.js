@@ -9,7 +9,7 @@ const traineeMergeUndoService = require('./traineeMergeUndoService');
 const traineeProgressService = require('./traineeProgressService');
 const docCheckService = require('../registration/docCheck/docCheckService');
 const classSessionService = require('../courses/classSessionService');
-const { success, created } = require('../../../utils/response');
+const { success, created, sendWorkbook } = require('../../../utils/response');
 const { asyncHandler } = require('../../../utils/asyncHandler');
 
 // custom = trường tùy chỉnh (Cấu hình form 'trainee') — form sửa mở từ danh sách
@@ -96,6 +96,10 @@ const setAccountActive = asyncHandler(async (req, res) => {
 	return success(res, null, req.body.is_active ? 'Đã mở khóa tài khoản' : 'Đã khóa tài khoản');
 });
 
+const importTemplate = asyncHandler(async (req, res) =>
+	sendWorkbook(res, await traineeImportService.templateWorkbook(), 'mau-nhap-hoc-vien.xlsx'),
+);
+
 const importExcel = asyncHandler(async (req, res) => {
 	if (!req.file) {
 		return res.status(400).json({ success: false, message: 'Chưa chọn file Excel.' });
@@ -173,6 +177,7 @@ module.exports = {
 	resetAccountPassword,
 	setAccountActive,
 	importExcel,
+	importTemplate,
 	getDocumentChecklist,
 	reviewDocument,
 	getAttendance,

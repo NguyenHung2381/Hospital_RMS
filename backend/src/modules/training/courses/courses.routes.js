@@ -349,6 +349,12 @@ router.post(
 	ctrl.importPracticeBook,
 );
 router.post(
+	'/:id/practice-book/template',
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	ctrl.practiceBookTemplate,
+);
+router.post(
 	'/:id/practice-book/export',
 	authorizePermission(['courses', 'read']),
 	ctrl.exportPracticeBook,

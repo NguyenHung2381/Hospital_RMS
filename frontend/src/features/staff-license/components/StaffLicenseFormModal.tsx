@@ -12,6 +12,7 @@ import {
 	type StaffLicenseFormData,
 } from '../types/staffLicense.type';
 import styles from '../pages/StaffLicenses.module.css';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 type SimpleUser = { id: string; full_name: string; staff_number: number | null; is_dept_account?: boolean };
 
@@ -55,6 +56,8 @@ export function StaffLicenseFormModal({
 	loading: boolean;
 }) {
 	const [form, setForm] = useState<StaffLicenseFormData>(() => toForm(license ?? undefined));
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form);
 	const [error, setError] = useState('');
 	const [users, setUsers] = useState<SimpleUser[]>([]);
 
@@ -84,6 +87,7 @@ export function StaffLicenseFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			icon={<BadgeSvg />}
 			title={license ? 'Sửa chứng chỉ hành nghề' : 'Thêm chứng chỉ hành nghề'}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
-import { Badge, DatePicker, Modal, ModalActions, Pagination, TableEmpty } from '@/shared/components';
+import { Badge, DatePicker, Modal, ModalActions, Pagination, SkeletonTable, TableEmpty, TableError } from '@/shared/components';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { FormField } from '@/shared/components/Input/FormField';
 import m from '@/shared/components/Modal/Modal.module.css';
@@ -86,6 +86,7 @@ function ReviewModal({
 		<Modal
 			open
 			onClose={onClose}
+			dirty={note.trim() !== ''}
 			size='sm'
 			title={reject ? 'Từ chối đơn xin phép' : 'Duyệt đơn xin phép'}
 			subtitle={`${req.full_name} — ${LEAVE_TYPE_TEXT[req.type]} ${period(req)}`}
@@ -95,7 +96,7 @@ function ReviewModal({
 					onConfirm={submit}
 					loading={busy}
 					confirmLabel={reject ? 'Từ chối' : 'Duyệt'}
-					confirmIcon={reject ? <XSvg /> : <CheckSvg />}
+					danger={reject}
 				/>
 			}
 		>
@@ -116,6 +117,7 @@ export default function LeaveRequests() {
 	// Trường tùy chỉnh học viên điền khi gửi đơn (Cấu hình form 'leave_request')
 	const cfg = useFormConfig('leave_request', 'portal');
 	const [loading, setLoading] = useState(true);
+	const [loadError, setLoadError] = useState('');
 	const [status, setStatus] = useState<LeaveStatus | ''>('pending');
 	const [from, setFrom] = useState('');
 	const [to, setTo] = useState('');
@@ -128,8 +130,11 @@ export default function LeaveRequests() {
 
 	const load = useCallback(() => {
 		listLeaveRequests({ status, from, to })
-			.then(setRows)
-			.catch((e) => notify.error(e instanceof Error ? e.message : 'Không thể tải đơn xin phép'))
+			.then((data) => {
+				setRows(data);
+				setLoadError('');
+			})
+			.catch((e) => setLoadError(e instanceof Error ? e.message : 'Không thể tải đơn xin phép'))
 			.finally(() => setLoading(false));
 	}, [status, from, to]);
 	useEffect(load, [load]);
@@ -166,6 +171,7 @@ export default function LeaveRequests() {
 						</span>
 					</div>
 					<div className={tbl.tableControls}>
+						<SearchInput value={search} onChange={setSearch} placeholder='Tìm theo tên, mã học viên, khóa học...' />
 						<select
 							className={tbl.filterSelect}
 							value={status}
@@ -193,7 +199,6 @@ export default function LeaveRequests() {
 								))}
 							</select>
 						)}
-						<SearchInput value={search} onChange={setSearch} placeholder='Tìm theo tên, mã học viên, khóa học...' />
 					</div>
 				</div>
 
@@ -211,7 +216,19 @@ export default function LeaveRequests() {
 							</tr>
 						</thead>
 						<tbody>
-							{!loading && filtered.length === 0 ? (
+							{loading && rows.length === 0 ? (
+								<SkeletonTable cols={7} />
+							) : loadError ? (
+								<TableError
+									colSpan={7}
+									desc={loadError}
+									onRetry={() => {
+										setLoading(true);
+										load();
+									}}
+									retrying={loading}
+								/>
+							) : filtered.length === 0 ? (
 								<TableEmpty
 									colSpan={7}
 									title={
@@ -235,7 +252,7 @@ export default function LeaveRequests() {
 											{r.course_name && <div className={tbl.cellSub}>{r.course_name}</div>}
 										</td>
 										<td className={tbl.td}>
-											<Badge tone={r.type === 'absent' ? 'blue' : 'purple'}>{LEAVE_TYPE_TEXT[r.type]}</Badge>
+											<Badge tone={r.type === 'absent' ? 'blue' : 'teal'}>{LEAVE_TYPE_TEXT[r.type]}</Badge>
 										</td>
 										<td className={tbl.td}>
 											<div className={tbl.cellTitle}>{period(r)}</div>

@@ -41,7 +41,7 @@ function classify(err: unknown): ErrKind {
 const ERR_TEXT: Record<ErrKind, { title: string; body: string }> = {
 	denied: {
 		title: 'Chưa được phép dùng camera',
-		body: 'Trình duyệt đang chặn camera cho trang này. Nhấn biểu tượng ổ khoá / camera cạnh thanh địa chỉ → chọn “Cho phép” camera, rồi nhấn “Thử lại”.',
+		body: 'Trình duyệt đang chặn camera cho trang này. Nhấn biểu tượng ổ khóa / camera cạnh thanh địa chỉ → chọn “Cho phép” camera, rồi nhấn “Thử lại”.',
 	},
 	notfound: {
 		title: 'Không tìm thấy camera',

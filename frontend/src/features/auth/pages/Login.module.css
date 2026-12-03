@@ -241,9 +241,12 @@
 
 .passwordToggle {
 	position: absolute;
-	right: var(--space-3);
+	right: var(--space-1);
 	top: 50%;
 	transform: translateY(-50%);
+	/* Vùng bấm 36px cho cảm ứng (icon vẫn 18px) */
+	min-width: 36px;
+	min-height: 36px;
 	background: none;
 	border: none;
 	cursor: pointer;
@@ -258,6 +261,11 @@
 
 .passwordToggle:hover {
 	color: var(--color-primary-dark);
+}
+
+.passwordToggle:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: 0;
 }
 
 /* === ERROR MESSAGE === */
@@ -407,6 +415,29 @@
 	color: var(--tone-red-fg);
 }
 
+.alertSuccess {
+	background: var(--tone-green-bg);
+	border-left-color: var(--color-primary);
+	color: var(--tone-green-fg);
+}
+
+/* Nút dạng liên kết (Gửi lại mã, Đổi tài khoản) — vùng bấm đủ lớn cho cảm ứng */
+.linkButton {
+	composes: forgotLink;
+	align-self: center;
+	min-height: 36px;
+	padding: 0 var(--space-3);
+	background: none;
+	border: none;
+	font-family: inherit;
+	cursor: pointer;
+}
+.linkButton:disabled {
+	color: var(--color-gray-500);
+	cursor: not-allowed;
+	text-decoration: none;
+}
+
 /* Máy chủ không phản hồi — thông báo trạng thái, không phải lỗi nhập liệu */
 .serviceNotice {
 	display: flex;
@@ -473,7 +504,7 @@
 	cursor: not-allowed;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 480px) {
 	.serviceNotice {
 		flex-wrap: wrap;
 	}
@@ -703,8 +734,11 @@
 		font-size: var(--font-size-2xl);
 	}
 
-	/* Thông tin liên hệ CNTT: ẩn trên điện thoại cho gọn form */
+	/* Thông tin liên hệ CNTT: thu gọn trên điện thoại nhưng vẫn giữ (link tel:/mailto bấm gọi được ngay) */
 	.supportBox {
+		padding: var(--space-3) var(--space-4);
+	}
+	.supportIcon {
 		display: none;
 	}
 }

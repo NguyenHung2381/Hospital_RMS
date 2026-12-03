@@ -7,6 +7,7 @@ import { formatDateOr } from '../../../shared/utils/formatDate';
 import { STATUS_CFG } from '../../topics/utils/topicHelpers';
 import { getTopicStatus, type TopicStatus } from '../api/publicApi';
 import styles from './PublicPortal.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 // Tra cứu cần mã hồ sơ + email/SĐT của 1 thành viên đề tài: chỉ mã thì người
 // ngoài dò được tiêu đề mọi đề tài (mã sinh theo thứ tự NCKH_2026_001...).
@@ -16,22 +17,15 @@ export default function TopicStatusLookup() {
 	const [contact, setContact] = useState('');
 	const [topic, setTopic] = useState<TopicStatus | null>(null);
 	const [notFound, setNotFound] = useState('');
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 
 	const handleSearch = async (e: React.FormEvent) => {
 		e.preventDefault();
 		if (!code.trim() || !contact.trim()) return;
-		setLoading(true);
 		setTopic(null);
 		setNotFound('');
-		try {
-			setTopic(await getTopicStatus(code.trim(), contact.trim()));
-		} catch (err) {
-			// Không phân biệt "sai mã" với "sai liên hệ" — tránh dò quét mã.
-			setNotFound(err instanceof Error ? err.message : 'Không tìm thấy hồ sơ.');
-		} finally {
-			setLoading(false);
-		}
+		// Không phân biệt "sai mã" với "sai liên hệ" — tránh dò quét mã.
+		await run(async () => setTopic(await getTopicStatus(code.trim(), contact.trim())), 'Không tìm thấy hồ sơ.', setNotFound);
 	};
 
 	const cfg = topic ? STATUS_CFG[topic.status] : null;

@@ -51,7 +51,7 @@ export function panelState(
 				className={s.note}
 				style={{ minHeight: height }}
 			>
-				Không tải được dữ liệu. Tải lại trang để thử lại.
+				Không tải được dữ liệu.
 			</div>
 		);
 	if (empty)

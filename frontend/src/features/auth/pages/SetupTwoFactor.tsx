@@ -16,6 +16,32 @@ import { userMessage } from '../../../shared/api/http';
 import styles from './Login.module.css';
 import { AlertSvg, KeySvg } from '@/assets/icons';
 
+/** Chép vào bộ nhớ tạm; trang http / trình duyệt cũ không có navigator.clipboard thì dùng execCommand. */
+async function copyText(text: string): Promise<boolean> {
+	try {
+		await navigator.clipboard.writeText(text);
+		return true;
+	} catch {
+		try {
+			const ta = document.createElement('textarea');
+			ta.value = text;
+			ta.setAttribute('readonly', '');
+			ta.style.position = 'fixed';
+			ta.style.opacity = '0';
+			document.body.appendChild(ta);
+			ta.select();
+			const ok = document.execCommand('copy');
+			ta.remove();
+			return ok;
+		} catch {
+			return false;
+		}
+	}
+}
+
+/** Khóa bí mật chia nhóm 4 ký tự cho dễ gõ tay vào ứng dụng xác thực. */
+const groupSecret = (secret: string) => secret.replace(/\s+/g, '').replace(/(.{4})(?=.)/g, '$1 ');
+
 // Bật xác thực 2 lớp cho tài khoản quản trị (backend permissions/twoFactorPolicy.js):
 //   - còn trong hạn chuyển tiếp: được bấm "Để sau";
 //   - quá hạn: server chặn mọi API khác nên chỉ còn màn này (hoặc đăng xuất).
@@ -35,6 +61,11 @@ export default function SetupTwoFactor() {
 	const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
+	// Nội dung vừa chép ('secret' | 'codes') — đổi nhãn nút thành "Đã chép"
+	const [copied, setCopied] = useState<'secret' | 'codes' | null>(null);
+	const copy = async (what: 'secret' | 'codes', text: string) => {
+		if (await copyText(text)) setCopied(what);
+	};
 
 	// Mỗi lần gọi /2fa/setup sinh secret MỚI trên server — gọi theo thao tác người dùng
 	// (nút "Tiếp tục"), không gọi trong effect (StrictMode chạy effect 2 lần ⇒ QR lệch).
@@ -120,6 +151,14 @@ export default function SetupTwoFactor() {
 						</div>
 						<button
 							type='button'
+							className={styles.forgotLink}
+							onClick={() => void copy('codes', backupCodes.join('\n'))}
+							style={{ background: 'none', border: 'none', cursor: 'pointer', alignSelf: 'center' }}
+						>
+							{copied === 'codes' ? 'Đã chép mã khôi phục' : 'Sao chép mã khôi phục'}
+						</button>
+						<button
+							type='button'
 							className={styles.submitBtn}
 							onClick={() => navigate(defaultPath(), { replace: true })}
 						>
@@ -183,6 +222,35 @@ export default function SetupTwoFactor() {
 						>
 							{setup ? <QRCode value={setup.otpauth_uri} /> : <span className={styles.btnSpinner} />}
 						</div>
+						{setup && (
+							// Đang mở trên chính điện thoại thì không quét được QR: mở thẳng ứng dụng xác thực
+							// qua liên kết otpauth, hoặc nhập khóa thủ công
+							<div className={styles.loginSubtitle} style={{ margin: 0, textAlign: 'center' }}>
+								Đang dùng chính điện thoại này?{' '}
+								<a href={setup.otpauth_uri}>Mở bằng ứng dụng xác thực</a>, hoặc nhập khóa thủ công:
+								<div
+									style={{
+										marginTop: 6,
+										fontFamily: 'var(--font-mono)',
+										fontSize: 15,
+										letterSpacing: '0.04em',
+										userSelect: 'all',
+										overflowWrap: 'anywhere',
+										color: 'var(--color-gray-900)',
+									}}
+								>
+									{groupSecret(setup.secret)}
+								</div>
+								<button
+									type='button'
+									className={styles.forgotLink}
+									onClick={() => void copy('secret', setup.secret.replace(/\s+/g, ''))}
+									style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+								>
+									{copied === 'secret' ? 'Đã chép khóa' : 'Sao chép khóa'}
+								</button>
+							</div>
+						)}
 						<div className={styles.inputGroup}>
 							<label htmlFor='code' className={styles.inputLabel}>
 								Mã xác thực <span className={styles.inputRequired}>*</span>

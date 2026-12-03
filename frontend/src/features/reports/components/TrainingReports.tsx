@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { BadgeSvg, BookOpenSvg, CheckCircleSvg, ClipboardCheckSvg, ListSvg, UsersSvg } from '@/assets/icons';
+import { ArrowRSvg, BadgeSvg, BookOpenSvg, CheckCircleSvg, ClipboardCheckSvg, ListSvg, UsersSvg } from '@/assets/icons';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import { MetricCard } from '../../dashboard/components/MetricCard';
 import dash from '../../dashboard/pages/Dashboard.module.css';
@@ -38,7 +38,9 @@ export function TrainingReports({ year }: { year: number }) {
 					to='/admin/dashboard/training'
 					className={styles.sectionLink}
 				>
-					Xem biểu đồ ở Bảng điều khiển →
+					<span className='icon-label'>
+						Xem biểu đồ ở Bảng điều khiển <ArrowRSvg aria-hidden='true' />
+					</span>
 				</Link>
 			</div>
 

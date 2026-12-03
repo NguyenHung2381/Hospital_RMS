@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CalendarSvg, CheckCircleSvg, ChevLSvg, ChevRSvg, ClockSvg, QrSvg, XCircleSvg } from '@/assets/icons';
 import { InlineLoading } from '../../../shared/components/Loading';
-import { formatTimeVN } from '@/shared/utils/formatDate';
+import { formatTimeVN, todayVN } from '@/shared/utils/formatDate';
 import { seminarWhen } from '../../public/utils/seminarWhen';
 import { checkInTicket, getSeminars, type TicketCheckIn } from '../api/seminarApi';
 import { useSeminarDetail } from '../hooks/useSeminarDetail';
@@ -52,8 +52,6 @@ export default function TicketScan() {
 	return id ? <Scanner id={id} /> : <Picker />;
 }
 
-// Ngày hôm nay theo giờ VN dạng 'YYYY-MM-DD' (so chuỗi được với start_date/end_date).
-const todayVN = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 const day = (d: string | null) => d?.slice(0, 10) ?? null;
 
 type Avail = 'ongoing' | 'upcoming' | 'undated';
@@ -277,7 +275,7 @@ function Scanner({ id }: { id: string }) {
 	};
 
 	const device = useHardwareScanner((text) => {
-		// Đang trong sự kiện phím (thao tác người dùng) → mở khoá âm báo kịp cho kết quả
+		// Đang trong sự kiện phím (thao tác người dùng) → mở khóa âm báo kịp cho kết quả
 		if (sound) primeAudio();
 		void handleScan(text, 'device');
 	});

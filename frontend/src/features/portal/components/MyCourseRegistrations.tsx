@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { DocSvg, FileTextSvg, UsersSvg } from '@/assets/icons';
+import { DocSvg, FileTextSvg, UsersSvg, EyeSvg } from '@/assets/icons';
 import { Badge, Button, Card } from '@/shared/components';
 import { FileViewerModal } from '@/shared/components/FileViewerModal';
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
@@ -170,7 +170,7 @@ export function MyRegistrationsCard({ items, onChanged }: { items: MyCourseRegis
 														<Button
 															size='sm'
 															variant='secondary'
-															onClick={() => setViewer({ url: it.file_url!, name: `${it.label} — ${r.registration_code}`, isWord: false })}
+															onClick={() => setViewer({ url: it.file_url!, name: `${it.label} — ${r.registration_code}`, isWord: false })} icon={<EyeSvg />}
 														>
 															Xem
 														</Button>
@@ -201,7 +201,7 @@ export function MyRegistrationsCard({ items, onChanged }: { items: MyCourseRegis
 												name: `Đơn đăng ký — ${r.registration_code}`,
 												isWord: true,
 											})
-										}
+										} icon={<EyeSvg />}
 									>
 										Xem đơn
 									</Button>

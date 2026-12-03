@@ -5,6 +5,7 @@ import base from '@/shared/components/Table/CrudPage.module.css';
 import styles from '../pages/Venues.module.css';
 import { SCOPE_LABEL } from '../utils/venueScope';
 import type { Venue, VenueFormData, VenueScope } from '../types/venue.type';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const EMPTY_FORM: VenueFormData = {
 	name: '',
@@ -38,6 +39,8 @@ export function VenueFormModal({
 				}
 			: EMPTY_FORM,
 	);
+	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
+	const dirty = useFormDirty(form);
 	const [errors, setErrors] = useState<{ name?: string; capacity?: string }>({});
 
 	const set =
@@ -60,6 +63,7 @@ export function VenueFormModal({
 	return (
 		<Modal
 			open
+			dirty={dirty}
 			onClose={onClose}
 			title={item ? 'Chỉnh sửa địa điểm' : 'Thêm địa điểm'}
 			subtitle={item ? `Cập nhật — ${item.name}` : 'Phòng họp bảo vệ đề cương, hội trường, phòng học...'}

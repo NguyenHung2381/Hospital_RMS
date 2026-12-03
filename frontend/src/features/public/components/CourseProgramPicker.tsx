@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevDSvg } from '@/assets/icons';
+import { ChevDSvg, ChevLSvg } from '@/assets/icons';
 import { SearchInput } from '@/shared/components';
 import { formatDateOr } from '@/shared/utils/formatDate';
 import { foldText } from '@/shared/utils/helper';
@@ -108,7 +108,10 @@ export function CourseProgramPicker({
 				className={styles.back}
 				onClick={onBack}
 			>
-				← {backLabel}
+				<span className='icon-label'>
+					<ChevLSvg aria-hidden='true' />
+					{backLabel}
+				</span>
 			</button>
 
 			<div className={styles.head}>

@@ -45,6 +45,7 @@ export function FormField({
 	required,
 	error,
 	hint,
+	status,
 	htmlFor,
 	className,
 	style,
@@ -55,6 +56,9 @@ export function FormField({
 	error?: ReactNode;
 	/** Ghi chú nhỏ dưới ô nhập (trước dòng lỗi) — được nối vào aria-describedby của ô. */
 	hint?: ReactNode;
+	/** Trạng thái riêng của ô (vd "Đang lưu…" / "Đã lưu" của form tự lưu). Truyền khác undefined
+	 *  (kể cả null) thì luôn có vùng aria-live để trình đọc màn hình báo khi trạng thái đổi. */
+	status?: ReactNode;
 	htmlFor?: string;
 	className?: string;
 	style?: CSSProperties;
@@ -104,6 +108,14 @@ export function FormField({
 					className={m.formHint}
 				>
 					{hint}
+				</div>
+			)}
+			{status !== undefined && (
+				<div
+					className={m.formHint}
+					aria-live='polite'
+				>
+					{status}
 				</div>
 			)}
 			{hasError && (

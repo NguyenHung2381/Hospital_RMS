@@ -149,15 +149,17 @@ export function TimePicker({
 		};
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') {
+				e.preventDefault();
 				setDraft(null);
 				setIsOpen(false);
 			}
 		};
 		document.addEventListener('mousedown', onMouseDown);
-		document.addEventListener('keydown', onKeyDown);
+		// Pha capture + preventDefault: chạy trước bẫy focus của Modal (cũng nghe ở document) để Esc chỉ đóng ô chọn, không đóng luôn Modal chứa nó
+		document.addEventListener('keydown', onKeyDown, true);
 		return () => {
 			document.removeEventListener('mousedown', onMouseDown);
-			document.removeEventListener('keydown', onKeyDown);
+			document.removeEventListener('keydown', onKeyDown, true);
 		};
 	}, [isOpen]);
 

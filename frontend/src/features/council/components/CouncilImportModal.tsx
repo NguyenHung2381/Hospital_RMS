@@ -1,13 +1,16 @@
 import { useId, useState } from 'react';
-import { CheckSvg, InfoSvg, UploadSvg } from '@/assets/icons';
+import { CheckSvg, UploadSvg } from '@/assets/icons';
 import { FileDropzone, Modal } from '@/shared/components';
+import { ImportTemplateNote } from '@/shared/components/Excel/ImportTemplateNote';
 import {
+	downloadCouncilImportTemplate,
 	importCouncilsExcel,
 	type ImportExcelResult,
 } from '../api/councilApi';
 import type { ResearchRound } from '../../round/types/round.type';
 import { SEAT_ROLE_LABELS, SESSION_LABELS } from '../types/council.type';
 import styles from '../pages/Council.module.css';
+import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 // Nhập hội đồng từ file Excel lịch bảo vệ (format chuẩn bệnh viện): chọn đợt +
 // file → dry-run xem trước từng hội đồng/ghế/đề tài match được → xác nhận nhập.
@@ -23,22 +26,17 @@ export function CouncilImportModal({
 	const uid = useId();
 	const [roundId, setRoundId] = useState(rounds[0]?.id ?? '');
 	const [file, setFile] = useState<File | null>(null);
-	const [loading, setLoading] = useState(false);
+	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<ImportExcelResult | null>(null);
 	const [result, setResult] = useState<ImportExcelResult | null>(null);
 
 	const runDryRun = async (f: File, rid: string) => {
-		setLoading(true);
 		setError('');
 		setPreview(null);
-		try {
+		await run(async () => {
 			setPreview(await importCouncilsExcel(rid, f, true));
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Đọc file thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Đọc file thất bại', setError);
 	};
 
 	const onPickFile = (f: File | null) => {
@@ -65,16 +63,11 @@ export function CouncilImportModal({
 
 	const commit = async () => {
 		if (!file || !roundId) return;
-		setLoading(true);
 		setError('');
-		try {
+		await run(async () => {
 			setResult(await importCouncilsExcel(roundId, file, false));
 			onDone();
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Nhập hội đồng thất bại');
-		} finally {
-			setLoading(false);
-		}
+		}, 'Nhập hội đồng thất bại', setError);
 	};
 
 	return (
@@ -82,7 +75,7 @@ export function CouncilImportModal({
 			open
 			onClose={onClose}
 			title='Nhập hội đồng từ Excel'
-			subtitle='File lịch bảo vệ chuẩn bệnh viện — mỗi dòng 1 đề tài kèm 5 ghế hội đồng'
+			subtitle='Hội đồng tạo ra ở trạng thái Nháp — rà lại trước khi chốt'
 			icon={<UploadSvg />}
 			size='lg'
 			bodyClassName={styles.modalBody}
@@ -107,14 +100,6 @@ export function CouncilImportModal({
 		>
 			{!result && (
 				<>
-					<div className={styles.warnBox}>
-						<InfoSvg />
-						<span>
-							Các dòng cùng bộ 5 ghế được gom thành 1 hội đồng; đề tài match
-							theo tên với đề tài có sẵn trong đợt. Hội đồng sinh ra ở trạng
-							thái Nháp — rà lại trước khi chốt.
-						</span>
-					</div>
 					<div className={styles.formGroup}>
 						<label htmlFor={`${uid}-f1`} className={styles.formLabel}>Đợt nghiên cứu</label>
 						<select
@@ -130,6 +115,15 @@ export function CouncilImportModal({
 							))}
 						</select>
 					</div>
+					<ImportTemplateNote
+						download={() => downloadCouncilImportTemplate(roundId)}
+						fileName='mau-nhap-hoi-dong.xlsx'
+						onError={setError}
+						disabled={!roundId}
+					>
+						Mỗi dòng là 1 đề tài kèm họ tên 5 người trong hội đồng. File mẫu đã điền sẵn các đề tài chưa có hội
+						đồng của đợt đang chọn.
+					</ImportTemplateNote>
 					<div className={styles.formGroup}>
 						<label htmlFor={`${uid}-f2`} className={styles.formLabel}>File Excel (.xlsx)</label>
 						<FileDropzone

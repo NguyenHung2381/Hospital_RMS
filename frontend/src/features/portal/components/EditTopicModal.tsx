@@ -1,5 +1,6 @@
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { useId } from 'react';
+import { useFormDirty } from '@/shared/hooks/useFormDirty';
 import type { SimpleItem } from '../../topics/api/topicApi';
 import { InlineLoading, Modal } from '@/shared/components';
 import styles from '../pages/MyTopics.module.css';
@@ -58,6 +59,7 @@ export function EditTopicModal({
 	children,
 }: EditTopicModalProps) {
 	const uid = useId();
+	const dirty = useFormDirty(editForm, custom);
 	const { label: lbl, placeholder: ph } = cfg;
 	const star = (k: string, def = false) => (cfg.required(k, def) ? ' *' : '');
 	const below = (k: string) => (
@@ -74,6 +76,7 @@ export function EditTopicModal({
 		<Modal
 			open
 			onClose={requestClose}
+			dirty={dirty}
 			title='Chỉnh sửa thông tin đề tài'
 			size='md'
 			closeOnBackdrop={!editLoading}

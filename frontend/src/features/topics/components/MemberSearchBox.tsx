@@ -1,4 +1,4 @@
-import { PlusSvg, SearchSvg } from '@/assets/icons';
+import { PlusSvg, SearchSvg, CheckSvg } from '@/assets/icons';
 import { getInitials } from '../../../shared/utils/helper';
 import type { UserSuggestion } from '../api/topicApi';
 import type { PendingMember } from '../hooks/useTopicModal';
@@ -198,7 +198,7 @@ export function MemberSearchBox({
 												fontWeight: 600,
 											}}
 										>
-											✓ Đã thêm
+											<span className='icon-label'><CheckSvg aria-hidden='true' />Đã thêm</span>
 										</span>
 									) : (
 										<span

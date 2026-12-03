@@ -2,7 +2,7 @@ import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { EditSvg, FileTextSvg, PlusSvg, SearchSvg, TrashSvg } from '@/assets/icons';
+import { EditSvg, FileTextSvg, PlusSvg, SearchSvg, TrashSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import {
 	Badge,
@@ -367,7 +367,7 @@ export default function QuestionBank() {
 							<Button
 								variant='secondary'
 								size='sm'
-								onClick={resetFilters}
+								onClick={resetFilters} icon={<XSvg />}
 							>
 								Xóa lọc
 							</Button>
@@ -463,7 +463,7 @@ export default function QuestionBank() {
 											)}
 										</td>
 										<td className={styles.td}>
-											<Badge tone={q.question_type === 'essay' ? 'purple' : 'blue'}>
+											<Badge tone={q.question_type === 'essay' ? 'teal' : 'blue'}>
 												{TYPE_LABEL[q.question_type]}
 											</Badge>
 										</td>

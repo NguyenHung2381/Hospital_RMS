@@ -11,16 +11,6 @@ import {
 	type TopicPermissions,
 } from '../types/topicDetail.type';
 
-export function fmtDate(iso: string): string {
-	return new Date(iso).toLocaleString('vi-VN', {
-		day: '2-digit',
-		month: '2-digit',
-		year: 'numeric',
-		hour: '2-digit',
-		minute: '2-digit',
-	});
-}
-
 /** Hôm nay có nằm trong [start_date, deadline_date] của mốc không. start_date rỗng ⇒ mở từ đầu. */
 function isWithin(d: RoundDeadline, today: Date): boolean {
 	const start = d.start_date ? parseDdMmYyyy(d.start_date) : null;

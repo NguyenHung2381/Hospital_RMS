@@ -17,8 +17,14 @@ import {
 	reviewState,
 	SESSION_LABELS,
 } from '../utils/councilProgressHelpers';
-import { InlineLoading } from '@/shared/components';
+import { ErrorState, InlineLoading, UnsavedChangesModal } from '@/shared/components';
+import { useUnsavedChangesGuard } from '@/shared/hooks/useUnsavedChangesGuard';
 import { useRevealOnSelect } from '@/shared/hooks/useRevealOnSelect';
+import { useContainerFlags, type ContainerFlag } from '@/shared/hooks/useContainerFlags';
+import { maxWidth } from '@/shared/utils/breakpoints';
+
+// Dự phòng @container detail (Chromium 88–89) — khớp mốc trong CouncilProgress.module.css
+const DETAIL_FLAGS: Record<string, ContainerFlag> = { wide: { min: 860 }, narrow: { max: 560 } };
 import styles from './CouncilProgress.module.css';
 
 export default function CouncilProgress() {
@@ -26,6 +32,7 @@ export default function CouncilProgress() {
 		user,
 		loading,
 		error,
+		reload,
 		stats,
 		councils,
 		selectedTopicId,
@@ -61,10 +68,14 @@ export default function CouncilProgress() {
 		}
 		return s;
 	}, [ordered, drafts, user?.id]);
+	// Phiếu chấm chưa lưu: chặn rời trang (đổi đề tài trong trang thì giữ nháp nên không chặn)
+	const { blocker } = useUnsavedChangesGuard(dirtyIds.size > 0);
 	const detailRef = useRevealOnSelect<HTMLElement>(selectedTopicId);
+	useContainerFlags(detailRef, DETAIL_FLAGS);
 
 	// Khung "Đọc hồ sơ": mở/thu gọn giữ nguyên khi đổi đề tài; file đang đọc nhớ theo đề tài
-	const [readerOpen, setReaderOpen] = useState(true);
+	// Điện thoại: khung đọc cao 70dvh chiếm gần hết màn — mặc định thu gọn, bấm file / mở mới hiện
+	const [readerOpen, setReaderOpen] = useState(() => !window.matchMedia(maxWidth('sm')).matches);
 	const [readerPick, setReaderPick] = useState<Record<string, string>>({});
 	const openInReader = (topicId: string, fileId: string) => {
 		setReaderPick((p) => ({ ...p, [topicId]: fileId }));
@@ -238,7 +249,10 @@ export default function CouncilProgress() {
 			{loading ? (
 				<InlineLoading label='Đang tải…' />
 			) : error ? (
-				<div className={`${styles.stateBox} ${styles.stateError}`}>{error}</div>
+				<ErrorState
+					desc={error}
+					onRetry={reload}
+				/>
 			) : councils.length === 0 ? (
 				<div className={styles.stateBox}>
 					<div className={styles.emptyTitle}>Bạn chưa được phân công vào hội đồng nào</div>
@@ -264,6 +278,9 @@ export default function CouncilProgress() {
 					</section>
 				</div>
 			)}
+			<UnsavedChangesModal blocker={blocker}>
+				Còn {dirtyIds.size} phiếu chấm chưa lưu. Rời trang bây giờ sẽ mất các thay đổi này.
+			</UnsavedChangesModal>
 		</UserLayout>
 	);
 }

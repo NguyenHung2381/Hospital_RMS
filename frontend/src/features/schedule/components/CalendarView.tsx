@@ -16,6 +16,7 @@ import { MonthGrid, WeekGrid, type CalItem } from './CalendarGrid';
 import { EventDetailModal } from './EventDetailModal';
 import { MonthCard } from './MonthCard';
 import styles from './CalendarView.module.css';
+import { ChevLSvg, ChevRSvg } from '@/assets/icons';
 
 interface CalendarViewProps {
 	rows:           RoundRow[];
@@ -166,9 +167,9 @@ export function CalendarView({
 			{/* Navigation Header */}
 			{view < 12 && (
 				<div className={styles.navBar}>
-					<button type='button' className={styles.navBtn} onClick={onPrev} disabled={!canPrev} aria-label={prevLabel} title={prevLabel}>‹</button>
+					<button type='button' className={styles.navBtn} onClick={onPrev} disabled={!canPrev} aria-label={prevLabel} title={prevLabel}><ChevLSvg className='icon-glyph' aria-hidden='true' /></button>
 					<span className={styles.navLabel}>{isWeek && <span className={styles.navKicker}>Tuần</span>}{navLabel}</span>
-					<button type='button' className={styles.navBtn} onClick={onNext} disabled={!canNext} aria-label={nextLabel} title={nextLabel}>›</button>
+					<button type='button' className={styles.navBtn} onClick={onNext} disabled={!canNext} aria-label={nextLabel} title={nextLabel}><ChevRSvg className='icon-glyph' aria-hidden='true' /></button>
 				</div>
 			)}
 

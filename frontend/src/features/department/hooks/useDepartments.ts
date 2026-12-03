@@ -1,183 +1,35 @@
-import { clearErrorToast, showToast } from '@/shared/utils/feedback';
-import { useCallback, useEffect, useState } from 'react';
+import { useCrudActions } from '@/shared/hooks/useCrudActions';
+import { useServerList } from '@/shared/hooks/useServerList';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
-import {
-	createDepartment,
-	deleteDepartment,
-	getDepartments,
-	updateDepartment,
-} from '../api/departmentApi';
-import {
-	EMPTY_FORM,
-	type Department,
-	type DeptFormData,
-	type ModalType,
-} from '../types/department.type';
-import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
+import { createDepartment, deleteDepartment, getDepartments, updateDepartment } from '../api/departmentApi';
+import { EMPTY_FORM, type Department, type DeptFormData, type ModalType } from '../types/department.type';
 
-const LOAD_ERROR = 'Không thể tải danh sách khoa/phòng';
+const API = { create: createDepartment, update: updateDepartment, remove: deleteDepartment };
 
 export function useDepartments() {
 	// Chỉ chứa các dòng của TRANG hiện tại — server lo tìm kiếm & phân trang
-	const [depts, setDepts] = useState<Department[]>([]);
-	const [total, setTotal] = useState(0);
-	const [isLoadingData, setIsLoadingData] = useState(true);
-	const [search, setSearch] = useState('');
-	const [debouncedSearch, setDebouncedSearch] = useState('');
-	const [modal, setModal] = useState<ModalType>(null);
-	const [editingDept, setEditingDept] = useState<Department | null>(null);
-	const [deletingDept, setDeletingDept] = useState<Department | null>(null);
-	const [loading, setLoading] = useState(false);
-	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
-	const [page, setPage] = useState(1);
-	const [refreshKey, setRefreshKey] = useState(0);
+	const list = useServerList<Department>({
+		load: (q) => getDepartments(q),
+		loadError: 'Không thể tải danh sách khoa/phòng',
+	});
+	useRealtimeUpdate('department', list.refreshData);
 
-	const refreshData = useCallback(() => setRefreshKey((prev) => prev + 1), []);
-	useRealtimeUpdate('department', refreshData);
-
-	// Debounce ô tìm kiếm 300ms rồi mới gọi API
-	useEffect(() => {
-		const t = setTimeout(() => setDebouncedSearch(search), 300);
-		return () => clearTimeout(t);
-	}, [search]);
-
-	useEffect(() => {
-		const controller = new AbortController();
-		void (async () => {
-			setIsLoadingData(true);
-			try {
-				const res = await getDepartments({ page, limit: pageSize, search: debouncedSearch || undefined });
-				if (controller.signal.aborted) return;
-				setDepts(res.data);
-				clearErrorToast(LOAD_ERROR);
-				setTotal(res.pagination.total);
-				const lastPage = pageSize === 0 ? 1 : Math.max(1, Math.ceil(res.pagination.total / pageSize));
-				if (page > lastPage) setPage(1);
-			} catch {
-				if (!controller.signal.aborted) showToast('error', LOAD_ERROR);
-			} finally {
-				if (!controller.signal.aborted) setIsLoadingData(false);
-			}
-		})();
-		return () => controller.abort();
-	}, [page, pageSize, debouncedSearch, refreshKey]);
-
-	const totalPages = pageSize === 0 ? 1 : Math.max(1, Math.ceil(total / pageSize));
-	const safePage = Math.min(page, totalPages);
-
-	const handleSearch = useCallback((v: string) => {
-		setSearch(v);
-		setPage(1);
-	}, []);
-
-	const handlePageSize = useCallback((v: number) => {
-		setPageSize(v);
-		setPage(1);
-	}, []);
-
-	const handleAdd = useCallback(
-		async (data: DeptFormData) => {
-			setLoading(true);
-			try {
-				const created = await createDepartment(data);
-				setModal(null);
-				showToast('success', `Đã thêm "${created.name}"`);
-				refreshData();
-			} catch (err) {
-				showToast(
-					'error',
-					err instanceof Error ? err.message : 'Thêm thất bại',
-				);
-			} finally {
-				setLoading(false);
-			}
-		},
-		[refreshData],
-	);
-
-	const handleEdit = useCallback(
-		async (data: DeptFormData) => {
-			if (!editingDept) return;
-			setLoading(true);
-			try {
-				const updated = await updateDepartment(editingDept.id, data);
-				setModal(null);
-				setEditingDept(null);
-				showToast('success', `Đã cập nhật "${updated.name}"`);
-				refreshData();
-			} catch (err) {
-				showToast(
-					'error',
-					err instanceof Error ? err.message : 'Cập nhật thất bại',
-				);
-			} finally {
-				setLoading(false);
-			}
-		},
-		[editingDept, refreshData],
-	);
-
-	const handleDelete = useCallback(async () => {
-		if (!deletingDept) return;
-		setLoading(true);
-		try {
-			await deleteDepartment(deletingDept.id);
-			setModal(null);
-			setDeletingDept(null);
-			showToast('success', `Đã xóa "${deletingDept.name}"`);
-			refreshData();
-		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Xóa thất bại');
-		} finally {
-			setLoading(false);
-		}
-	}, [deletingDept, refreshData]);
-
-	const handleBulkDelete = useCallback(
-		async (ids: string[]) => {
-			if (!ids.length) return;
-			setLoading(true);
-			try {
-				const { okIds, failedCount } = await runBulk(ids, deleteDepartment);
-				setModal(null);
-				showToast(
-					failedCount ? 'error' : 'success',
-					bulkToast('xóa', okIds.size, failedCount, 'khoa/phòng'),
-				);
-				refreshData();
-			} finally {
-				setLoading(false);
-			}
-		},
-		[refreshData],
-	);
+	const crud = useCrudActions<Department, DeptFormData, NonNullable<ModalType>>({
+		api: API,
+		nameOf: (d) => d.name,
+		noun: 'khoa/phòng',
+		onChanged: list.refreshData,
+	});
 
 	return {
-		depts,
-		refreshData,
-		isLoadingData,
-		search,
-		modal,
-		editingDept,
-		deletingDept,
-		loading,
-		pageSize,
-		page,
-		total,
-		totalPages,
-		safePage,
-		paged: depts,
+		...list,
+		...crud,
+		depts: list.rows,
+		paged: list.rows,
+		editingDept: crud.editing,
+		setEditingDept: crud.setEditing,
+		deletingDept: crud.deleting,
+		setDeletingDept: crud.setDeleting,
 		EMPTY_FORM,
-		setModal,
-		setEditingDept,
-		setDeletingDept,
-		setPage,
-		handleSearch,
-		handlePageSize,
-		handleAdd,
-		handleEdit,
-		handleDelete,
-		handleBulkDelete,
 	};
 }

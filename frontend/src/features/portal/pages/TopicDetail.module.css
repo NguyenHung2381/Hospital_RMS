@@ -257,7 +257,6 @@
 
 .memberItem:hover {
 	border-color: var(--color-gray-300);
-	box-shadow: var(--shadow-md);
 }
 
 .memberAvatar {
@@ -355,10 +354,15 @@
 	left: 0;
 	right: 0;
 	bottom: 0;
-	background: color-mix(in srgb, var(--color-primary) 3%, transparent);
+	background: var(--color-primary-pale);
 	opacity: 0;
 	transition: opacity var(--transition-base);
 	pointer-events: none;
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.uploadZone::before {
+		background: color-mix(in srgb, var(--color-primary) 3%, transparent);
+	}
 }
 
 .uploadZone:hover::before,
@@ -383,7 +387,6 @@
 	justify-content: center;
 	color: var(--color-primary-dark);
 	margin-bottom: var(--space-1);
-	box-shadow: var(--shadow-sm);
 	transition: all 0.3s var(--ease-out);
 	z-index: 1;
 }
@@ -563,7 +566,6 @@
 .pendingRow:hover {
 	background: var(--color-white);
 	border-color: var(--color-gray-300);
-	box-shadow: var(--shadow-md);
 }
 
 .pendingExt {
@@ -734,7 +736,6 @@
 .fileRow:hover {
 	background: var(--color-white);
 	border-color: var(--color-gray-300);
-	box-shadow: var(--shadow-md);
 }
 
 .fileRowSelected {
@@ -805,15 +806,12 @@
 	cursor: pointer;
 	transition: all var(--transition-fast);
 	text-decoration: none;
-	box-shadow: var(--shadow-sm);
 }
 
 .fileActionBtn:hover {
 	border-color: var(--color-primary);
 	color: var(--color-white);
 	background: var(--color-primary-dark);
-	transform: scale(1.05);
-	box-shadow: var(--shadow-md);
 }
 
 .fileActionBtn svg {
@@ -825,7 +823,6 @@
 	border-color: var(--color-error);
 	color: var(--color-white);
 	background: var(--tone-red-fg);
-	box-shadow: 0 4px 8px rgba(232, 69, 69, 0.25);
 }
 
 /* ── BATCH NOTE ── */

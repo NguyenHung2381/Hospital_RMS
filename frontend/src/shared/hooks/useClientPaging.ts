@@ -6,8 +6,8 @@ import { DEFAULT_PAGE_SIZE } from '../utils/constants';
  * `pagination` trải thẳng vào `<Pagination {...pg.pagination} itemLabel='…' />`;
  * `offset` cộng vào chỉ số dòng để ra STT liên tục qua các trang.
  */
-export function useClientPaging<T>(items: T[], initialPageSize = DEFAULT_PAGE_SIZE) {
-	const [page, setPage] = useState(1);
+export function useClientPaging<T>(items: T[], initialPageSize = DEFAULT_PAGE_SIZE, initialPage = 1) {
+	const [page, setPage] = useState(initialPage);
 	const [pageSize, setPageSize] = useState(initialPageSize);
 
 	const totalPages = pageSize === 0 ? 1 : Math.max(1, Math.ceil(items.length / pageSize));

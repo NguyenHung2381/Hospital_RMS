@@ -1,4 +1,4 @@
-import { relativeTime } from '../../../shared/utils/formatDate';
+import { relativeStamp } from '../../../shared/utils/formatDate';
 import type { Notification as ApiNotif } from '../api/notificationApi';
 import type { NotifCategory } from '../types/notification.type';
 
@@ -54,7 +54,7 @@ export function toNotif(n: ApiNotif): Notif {
 		type: NOTIF_TYPE_MAP[n.type] ?? 'system',
 		title: n.title,
 		desc: n.message ?? '',
-		time: relativeTime(n.created_at),
+		time: relativeStamp(n.created_at),
 		read: n.is_read,
 	};
 }

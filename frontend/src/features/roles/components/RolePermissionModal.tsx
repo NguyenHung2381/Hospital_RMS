@@ -1,13 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-	CheckSvg,
-	SearchSvg,
-	InfoSvg,
-	KeySvg,
-	LayersSvg,
-	ShieldSvg,
-	UsersSvg,
-} from '@/assets/icons';
+import { CheckSvg, SearchSvg, InfoSvg, KeySvg, LayersSvg, ShieldSvg, UsersSvg, WarnSvg } from '@/assets/icons';
 import {
 	getPermissionCatalog,
 	getRolePermissions,
@@ -539,7 +531,8 @@ export function RolePermissionModal({
 						</div>
 						{changes.critical.length > 0 && (
 							<div className={styles.permConfirmWarn}>
-								⚠ Cấp quyền nhạy cảm (quản lý tài khoản / phân quyền):{' '}
+								<WarnSvg className='icon-glyph' aria-hidden='true' style={{ verticalAlign: '-3px', marginRight: 6 }} />
+								Cấp quyền nhạy cảm (quản lý tài khoản / phân quyền):{' '}
 								{changes.critical.join('; ')}
 							</div>
 						)}

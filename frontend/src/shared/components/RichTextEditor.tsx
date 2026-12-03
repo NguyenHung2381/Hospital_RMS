@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { notify } from '../utils/feedback';
 import { sanitizeCommentHtml } from '../utils/sanitizeHtml';
 import styles from './RichTextEditor.module.css';
+import { ListSvg, ImageSvg } from '@/assets/icons';
 
 interface Props {
 	value: string;
@@ -156,7 +157,7 @@ export default function RichTextEditor({
 					aria-label='Danh sách'
 					aria-pressed={active.ul}
 				>
-					☰
+					<ListSvg className='icon-glyph' aria-hidden='true' />
 				</button>
 				<button
 					type='button'
@@ -179,7 +180,7 @@ export default function RichTextEditor({
 					title='Chèn ảnh'
 					aria-label='Chèn ảnh'
 				>
-					{uploading ? '…' : '🖼️'}
+					{uploading ? '…' : <ImageSvg className='icon-glyph' aria-hidden='true' />}
 				</button>
 				<input
 					ref={fileInputRef}
