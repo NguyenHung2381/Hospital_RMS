@@ -307,6 +307,7 @@ const registerPublic = async (token, data, custom = null) => {
 };
 
 // DATE từ mssql (useUTC mặc định) là 00:00 UTC → định dạng theo UTC để không lệch ngày
+// eslint-disable-next-line no-restricted-syntax -- cột DATE (00:00 UTC), không phải cột giờ
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('vi-VN', { timeZone: 'UTC' }) : null);
 
 const appTicketUrl = (code) =>

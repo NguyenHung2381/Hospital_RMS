@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { lazyRequire } = require('../../utils/lazyRequire');
+const { vnWall } = require('../../utils/dbTime');
 
 /** @type {typeof import('pdf-lib')} */
 const PDFLib = lazyRequire('pdf-lib');
@@ -149,12 +150,12 @@ const renderSheet = async (d) => {
 const pad2 = (n) => String(n).padStart(2, '0');
 /** "Nghệ An, ngày 27 tháng 11 năm 2026" theo giờ VN @param {Date} [now] */
 const placeDateVN = (now = new Date()) => {
-	const d = new Date(now.getTime() + 7 * 3600 * 1000);
+	const d = vnWall(now);
 	return `Nghệ An, ngày ${pad2(d.getUTCDate())} tháng ${pad2(d.getUTCMonth() + 1)} năm ${d.getUTCFullYear()}`;
 };
 /** "27/11/2026 14:05" theo giờ VN @param {Date} [now] */
 const stampVN = (now = new Date()) => {
-	const d = new Date(now.getTime() + 7 * 3600 * 1000);
+	const d = vnWall(now);
 	return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
 };
 

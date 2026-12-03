@@ -2,13 +2,13 @@
  * vnDate.js — ngày theo giờ Việt Nam (UTC+7), đúng bất kể múi giờ của server
  * (dịch sang giờ VN rồi đọc bằng getter UTC).
  */
-const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const { vnWall } = require('./dbTime');
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
 // Hôm nay theo giờ VN, dạng Date ở 00:00 UTC — so sánh với cột DATE của SQL.
 const todayVN = () => {
-	const vn = new Date(Date.now() + VN_OFFSET_MS);
+	const vn = vnWall();
 	return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()));
 };
 
@@ -40,7 +40,7 @@ const fmtDateUTC = (d) => {
 const fmtDateVN = (d) => {
 	if (!d) return '';
 	const t = (d instanceof Date ? d : new Date(d)).getTime();
-	return isNaN(t) ? '' : fmtDateUTC(new Date(t + VN_OFFSET_MS));
+	return isNaN(t) ? '' : fmtDateUTC(vnWall(t));
 };
 
-module.exports = { VN_OFFSET_MS, todayVN, todayKeyVN, dateKey, fmtDateVN, fmtDateUTC };
+module.exports = { todayVN, todayKeyVN, dateKey, fmtDateVN, fmtDateUTC };

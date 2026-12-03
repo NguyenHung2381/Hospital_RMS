@@ -3,6 +3,7 @@
 //     quá cleanupDays ngày sau khi kết thúc;
 //   - được đẩy tay ở trang Tất cả học viên (attendance_device_manual) và chưa quá until_date.
 const { sql, vnTodaySql: VN_TODAY, jsonValues } = require('../../config/db');
+const { nowSql } = require('../../utils/dbTime');
 
 const UPCOMING_DAYS = 7;
 
@@ -58,7 +59,7 @@ const keepOnDevices = async (runner, traineeIds, days, actorId) => {
       FROM ${jsonValues('@ids', { type: 'VARCHAR(20)' })} j
       ON CONFLICT (trainee_id) DO UPDATE SET
         until_date = GREATEST(tgt.until_date, EXCLUDED.until_date),
-        updated_at = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh'), updated_by = @actor_id`);
+        updated_at = ${nowSql}, updated_by = @actor_id`);
 };
 
 module.exports = { desiredTrainees, keepOnDevices, UPCOMING_DAYS };

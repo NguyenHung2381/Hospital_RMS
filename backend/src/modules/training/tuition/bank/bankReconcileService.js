@@ -17,7 +17,7 @@
 const { getPool, sql, withActorTransaction, nowSql } = require('../../../../config/db');
 const logger = require('../../../../config/logger');
 const { badRequest, notFound, conflict } = require('../../../../utils/httpError');
-const { VN_OFFSET_MS } = require('../../../../utils/vnDate');
+const { vnIso } = require('../../../../utils/dbTime');
 const { broadcast } = require('../../../events/eventService');
 const notificationService = require('../../../notifications/notificationService');
 const { findActiveUserIdsWhere } = require('../../../access/permissionService');
@@ -30,9 +30,9 @@ const { money } = require('../tuitionSummary');
 
 const changed = () => broadcast('update', { entity: 'tuition_bank' });
 
-// Giờ VN dạng "YYYY-MM-DD HH:mm:ss.SSS" — cột timestamp lưu giờ VN (như LOCALTIMESTAMP)
-const vnWall = (d) =>
-	new Date(d.getTime() + VN_OFFSET_MS).toISOString().slice(0, 23).replace('T', ' ');
+// Thời điểm thật → chuỗi giờ VN "YYYY-MM-DD HH:mm:ss.SSS" (cột txn_time lưu giờ VN; chuỗi giờ VN
+// đúng cả khi cột là timestamptz vì phiên ghim TimeZone VN)
+const vnWall = (d) => vnIso(d, 23).replace('T', ' ');
 
 const TXN_SELECT = `
   SELECT b.id, b.provider, b.external_id, b.account_no, b.amount, b.content, b.txn_time,

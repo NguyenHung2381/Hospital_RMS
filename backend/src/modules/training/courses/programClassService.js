@@ -38,6 +38,7 @@ const classZaloGroupService = require('./classZaloGroupService');
 //     Học viên gắn lớp qua course_enrollments.class_id, buổi học qua class_sessions.class_id
 //     (NULL = lớp 1 / buổi chung) — migration 2027-02-03_mo_them_lop_trong_khoa.
 const { CLASS_TYPES } = require('./classTypes');
+const { vnDateKey } = require('../../../utils/dbTime');
 const VN_TODAY = vnTodaySql;
 
 const appliesTo = (c) => !!c && CLASS_TYPES.includes(c.training_type_id) && !c.is_rolling;
@@ -309,7 +310,7 @@ const refreshCourse = async (course, actorId) => {
 	await fillFromWaitlist(course.id, actorId);
 };
 
-const todayVN = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+const todayVN = () => vnDateKey();
 const fmtVN = (d) =>
 	d
 		? String(d instanceof Date ? d.toISOString() : d)

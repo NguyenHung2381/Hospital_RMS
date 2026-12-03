@@ -1,0 +1,619 @@
+{
+	"$comment": [
+		"Sổ quy ước cột thời gian (timestamp) — docs/ke-hoach-timestamptz-2026-12-03.md.",
+		"vn: lưu giờ Việt Nam (ghi bằng nowSql, mặc định now() AT TIME ZONE 'Asia/Ho_Chi_Minh', trigger audit).",
+		"utc: lưu giờ UTC (ghi bằng utcNowSql hoặc Date thời điểm thật: máy chấm công, chấm công nhân viên, OTP, khoá đăng nhập).",
+		"Bảng có thể có cả hai (refresh_tokens: expires_at vn, revoked_at utc) — luôn khai báo theo CỘT.",
+		"Thêm / bỏ cột timestamp trong migration ⇒ sửa file này (test-integration-pg/schemaHealth.test.js so với DB).",
+		"keepTimestamp: cột giữ kiểu timestamp ở bản 4 (khoá partition không đổi kiểu được)."
+	],
+	"keepTimestamp": [
+		"security_events.created_at",
+		"security_events.updated_at"
+	],
+	"columns": {
+		"approvals": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"attendance": {
+			"checked_in_at": "utc",
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"attendance_device_blocks": {
+			"created_at": "utc"
+		},
+		"attendance_device_commands": {
+			"created_at": "utc",
+			"done_at": "utc",
+			"sent_at": "utc"
+		},
+		"attendance_device_manual": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"attendance_device_people": {
+			"updated_at": "utc"
+		},
+		"attendance_device_pin_links": {
+			"created_at": "utc",
+			"old_deleted_at": "utc",
+			"updated_at": "utc"
+		},
+		"attendance_device_users": {
+			"synced_at": "utc"
+		},
+		"attendance_devices": {
+			"created_at": "vn",
+			"data_cleared_at": "utc",
+			"ip_changed_at": "utc",
+			"last_seen_at": "utc",
+			"log_cleared_at": "utc",
+			"suspended_at": "utc",
+			"updated_at": "vn"
+		},
+		"attendance_leave_requests": {
+			"created_at": "utc",
+			"reviewed_at": "utc",
+			"updated_at": "vn"
+		},
+		"attendance_punches": {
+			"matched_at": "utc",
+			"punched_at": "utc",
+			"received_at": "utc"
+		},
+		"categories": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"certificates": {
+			"created_at": "vn",
+			"revoked_at": "vn",
+			"updated_at": "vn"
+		},
+		"class_sessions": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"cme_credit_categories": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"cme_credit_groups": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"cme_records": {
+			"created_at": "vn",
+			"reviewed_at": "vn",
+			"updated_at": "vn"
+		},
+		"cme_requirements": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"cme_year_register": {
+			"updated_at": "vn"
+		},
+		"council_members": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"council_progress_reviews": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"council_seat_substitutes": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"council_topic_results": {
+			"updated_at": "vn"
+		},
+		"councils": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"course_documents": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"course_enrollments": {
+			"created_at": "vn",
+			"decided_at": "vn",
+			"registered_at": "vn",
+			"updated_at": "vn"
+		},
+		"course_programs": {
+			"created_at": "vn",
+			"opened_at": "vn",
+			"updated_at": "vn"
+		},
+		"course_registration_amendments": {
+			"created_at": "vn"
+		},
+		"course_registration_files": {
+			"created_at": "vn",
+			"updated_at": "vn",
+			"uploaded_at": "vn"
+		},
+		"course_registrations": {
+			"amended_at": "vn",
+			"created_at": "vn",
+			"data_consent_at": "vn",
+			"declared_true_at": "vn",
+			"degree_checked_at": "vn",
+			"dossier_uploaded_at": "vn",
+			"email_verified_at": "vn",
+			"id_checked_at": "vn",
+			"proposal_checked_at": "vn",
+			"rules_accepted_at": "vn",
+			"updated_at": "vn"
+		},
+		"courses": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"deadline_actions": {
+			"executed_at": "vn",
+			"updated_at": "vn"
+		},
+		"departments": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"enrollment_fees": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"enrollment_lessons": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"enrollment_rotations": {
+			"created_at": "vn",
+			"result_at": "vn",
+			"updated_at": "vn"
+		},
+		"ethics_certificates": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"ethics_decisions": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"exam_answers": {
+			"updated_at": "vn"
+		},
+		"exam_attempts": {
+			"started_at": "vn",
+			"submitted_at": "vn",
+			"updated_at": "vn"
+		},
+		"exam_paper_graders": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"exam_paper_questions": {
+			"updated_at": "vn"
+		},
+		"exam_papers": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"external_reviewers": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"file_batches": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"files": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"form_configs": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"form_custom_values": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"grade_history": {
+			"changed_at": "vn",
+			"updated_at": "vn"
+		},
+		"grades": {
+			"created_at": "vn",
+			"locked_at": "vn",
+			"updated_at": "vn"
+		},
+		"hospital_training_topics": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"job_execution_log": {
+			"run_at": "vn",
+			"updated_at": "vn"
+		},
+		"job_titles": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"lecturer_assignments": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"lecturers": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"lesson_departments": {
+			"updated_at": "vn"
+		},
+		"lesson_documents": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"lesson_programs": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"levels": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"notification_batches": {
+			"created_at": "vn"
+		},
+		"notifications": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"password_reset_otps": {
+			"created_at": "utc",
+			"expires_at": "utc",
+			"updated_at": "vn"
+		},
+		"permission_groups": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"permissions": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"person_merge_candidates": {
+			"created_at": "vn",
+			"reviewed_at": "vn",
+			"updated_at": "vn"
+		},
+		"person_merge_log": {
+			"merged_at": "vn",
+			"updated_at": "vn"
+		},
+		"persons": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"positions": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"practice_forms": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"professional_fields": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"program_documents": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"program_lesson_lecturers": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"program_lessons": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"program_subjects": {
+			"updated_at": "vn"
+		},
+		"program_trainee_types": {
+			"updated_at": "vn"
+		},
+		"qualifications": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"question_bank": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"refresh_tokens": {
+			"created_at": "vn",
+			"expires_at": "vn",
+			"revoked_at": "utc",
+			"updated_at": "vn"
+		},
+		"registration_email_otps": {
+			"created_at": "utc",
+			"expires_at": "utc",
+			"updated_at": "vn"
+		},
+		"registration_file_checks": {
+			"checked_at": "vn",
+			"created_at": "vn",
+			"started_at": "vn"
+		},
+		"research_round_levels": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"research_rounds": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"role_permissions": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"roles": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"round_deadlines": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"round_type_levels": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"round_types": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"schema_migrations": {
+			"applied_at": "utc"
+		},
+		"security_events": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"seminar_participants": {
+			"checked_in_at": "utc",
+			"created_at": "vn",
+			"guest_approved_at": "utc",
+			"test_started_at": "vn",
+			"test_submitted_at": "vn",
+			"updated_at": "vn"
+		},
+		"seminar_required_departments": {
+			"updated_at": "vn"
+		},
+		"seminar_test_qr_sessions": {
+			"created_at": "vn"
+		},
+		"seminar_test_submissions": {
+			"test_started_at": "vn",
+			"test_submitted_at": "vn"
+		},
+		"seminar_tests": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"seminars": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"sending_units": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"session_lecturers": {
+			"created_at": "vn"
+		},
+		"shift_assignments": {
+			"updated_at": "utc"
+		},
+		"shift_patterns": {
+			"created_at": "utc",
+			"updated_at": "utc"
+		},
+		"sign_request_documents": {
+			"created_at": "vn"
+		},
+		"sign_request_events": {
+			"created_at": "vn"
+		},
+		"sign_request_signers": {
+			"acted_at": "vn"
+		},
+		"sign_request_versions": {
+			"created_at": "vn"
+		},
+		"sign_requests": {
+			"completed_at": "vn",
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"signing_accounts": {
+			"cert_valid_from": "vn",
+			"cert_valid_to": "vn",
+			"checked_at": "vn",
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"signing_logs": {
+			"created_at": "vn"
+		},
+		"staff_attendance": {
+			"check_in_at": "utc",
+			"check_out_at": "utc",
+			"shift_end_at": "utc",
+			"shift_start_at": "utc",
+			"updated_at": "utc"
+		},
+		"staff_practice_licenses": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"subjects": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"survey_answers": {
+			"updated_at": "vn"
+		},
+		"survey_questions": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"survey_responses": {
+			"submitted_at": "vn",
+			"updated_at": "vn"
+		},
+		"surveys": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"system_settings": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"topic_authors": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"topic_members": {
+			"account_granted_at": "vn",
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"topic_progress": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"topic_related_departments": {
+			"updated_at": "vn"
+		},
+		"topics": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"trainee_document_types": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"trainee_documents": {
+			"created_at": "vn",
+			"reviewed_at": "vn",
+			"updated_at": "vn"
+		},
+		"trainee_duplicate_dismissals": {
+			"created_at": "vn"
+		},
+		"trainee_fingerprints": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"trainee_merge_log": {
+			"merged_at": "vn",
+			"undone_at": "vn"
+		},
+		"trainee_types": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"trainee_year_register": {
+			"updated_at": "vn"
+		},
+		"trainees": {
+			"account_granted_at": "vn",
+			"created_at": "vn",
+			"hidden_at": "vn",
+			"updated_at": "vn"
+		},
+		"training_files": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"training_forms": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"training_plan_items": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"training_plans": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"training_programs": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"training_types": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"tuition_bank_transactions": {
+			"handled_at": "vn",
+			"received_at": "vn",
+			"txn_time": "vn"
+		},
+		"tuition_payments": {
+			"created_at": "vn",
+			"hidden_at": "vn",
+			"reviewed_at": "vn",
+			"updated_at": "vn"
+		},
+		"user_backup_codes": {
+			"created_at": "utc",
+			"updated_at": "vn",
+			"used_at": "utc"
+		},
+		"users": {
+			"created_at": "vn",
+			"locked_until": "utc",
+			"password_changed_at": "vn",
+			"temp_password_issued_at": "utc",
+			"totp_verified_at": "vn",
+			"twofa_required_since": "utc",
+			"updated_at": "vn"
+		},
+		"venues": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"work_shifts": {
+			"created_at": "utc",
+			"updated_at": "utc"
+		},
+		"workflow_definitions": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"workflow_instances": {
+			"created_at": "vn",
+			"updated_at": "vn"
+		},
+		"workflow_steps": {
+			"updated_at": "vn"
+		},
+		"workflow_tasks": {
+			"decided_at": "vn",
+			"updated_at": "vn"
+		}
+	}
+}

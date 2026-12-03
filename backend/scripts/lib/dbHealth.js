@@ -151,6 +151,15 @@ const sessionTimeZoneDependents = async (q) =>
 		  AND p.prosrc ~* '${SESSION_TZ_FUNCS}'
 		ORDER BY 1`);
 
+/** Mọi cột timestamp / timestamptz của bảng ứng dụng: { table, column, type } */
+const timeColumns = async (q) =>
+	q(`
+		SELECT c.relname AS "table", a.attname AS "column", format_type(a.atttypid, a.atttypmod) AS type
+		FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+		WHERE ${APP_TABLES} AND a.attnum > 0 AND NOT a.attisdropped
+		  AND a.atttypid IN ('timestamp'::regtype, 'timestamptz'::regtype)
+		ORDER BY 1, 2`);
+
 // ── Phần chỉ để báo cáo (số liệu phụ thuộc dữ liệu, không dùng trong test) ──
 
 /** Bảng lớn nhất (gộp partition vào bảng cha) */
@@ -259,6 +268,7 @@ module.exports = {
 	invalidIndexes,
 	tablesWithoutPrimaryKey,
 	sessionTimeZoneDependents,
+	timeColumns,
 	largestTables,
 	bloatedIndexes,
 	unusedIndexes,

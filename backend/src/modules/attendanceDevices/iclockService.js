@@ -19,6 +19,7 @@ const matcher = () => require('./punchMatcher');
 const fingerprints = () => require('./fingerprintService');
 const sync = () => require('./deviceSyncService');
 const people = () => require('./devicePeopleService');
+const { instantToUtcColSql, utcNowSql } = require('../../utils/dbTime');
 
 const MAX_PENDING = 20;
 // ICLOCK_DEBUG_RAW=true ⇒ ghi cả nội dung máy gửi vào log (dùng khi chốt định dạng firmware)
@@ -40,8 +41,8 @@ const findDevice = async (pool, sn) =>
 			.input('flip', sql.Int, guard.flipMinutes())
 			.input('hold', sql.Int, guard.holdMinutes()).query(`
         SELECT *,
-          COALESCE(ip_changed_at > (now() AT TIME ZONE 'UTC') - make_interval(mins => @flip), false) AS ip_change_recent,
-          COALESCE(ip_changed_at > (now() AT TIME ZONE 'UTC') - make_interval(mins => @hold), false) AS ip_hold_active
+          COALESCE(ip_changed_at > ${utcNowSql} - make_interval(mins => @flip), false) AS ip_change_recent,
+          COALESCE(ip_changed_at > ${utcNowSql} - make_interval(mins => @hold), false) AS ip_hold_active
         FROM attendance_devices WHERE serial_no = @sn`)
 	).recordset[0] || null;
 
@@ -53,7 +54,7 @@ const suspendForConflict = async (pool, device, ip) => {
 		.input('id', sql.Int, device.id)
 		.input('reason', sql.NVarChar(255), reason.slice(0, 255)).query(`
       UPDATE attendance_devices SET status = 'suspended',
-        suspended_at = (now() AT TIME ZONE 'UTC'), suspend_reason = @reason
+        suspended_at = ${utcNowSql}, suspend_reason = @reason
       WHERE id = @id AND status = 'active'`);
 	logger.error(`[iclock] Tạm khoá máy ${device.serial_no}: ${reason}`);
 	broadcast('update', { entity: 'attendance_device' });
@@ -112,9 +113,9 @@ const resolveDevice = async (sn, { ip: rawIp = null, pushVersion = null, info = 
 		.input('atts', sql.Int, info?.attCount ?? null)
 		.input('algo', sql.VarChar(20), info?.fpAlgorithm ?? null).query(`
       UPDATE attendance_devices SET
-        last_seen_at = (now() AT TIME ZONE 'UTC'),
+        last_seen_at = ${utcNowSql},
         prev_ip = CASE WHEN CAST(@ip_changed AS boolean) THEN last_ip ELSE prev_ip END,
-        ip_changed_at = CASE WHEN CAST(@ip_changed AS boolean) THEN (now() AT TIME ZONE 'UTC') ELSE ip_changed_at END,
+        ip_changed_at = CASE WHEN CAST(@ip_changed AS boolean) THEN ${utcNowSql} ELSE ip_changed_at END,
         last_ip = COALESCE(@ip, last_ip),
         push_version = COALESCE(@push, push_version),
         firmware = COALESCE(@fw, firmware),
@@ -173,7 +174,7 @@ const saveAttlog = async (device, body) => {
 			),
 		).query(`
       INSERT INTO attendance_punches (device_id, pin, punched_at, in_out, verify_mode)
-      SELECT @device_id, j.pin, (j.at AT TIME ZONE 'UTC'), j.inout, j.verify
+      SELECT @device_id, j.pin, ${instantToUtcColSql('j.at')}, j.inout, j.verify
       FROM jsonb_to_recordset(CAST(@rows AS jsonb)) AS j(pin varchar(24), at timestamptz, inout smallint, verify smallint)
       ON CONFLICT (device_id, pin, punched_at) DO NOTHING
       RETURNING id`);

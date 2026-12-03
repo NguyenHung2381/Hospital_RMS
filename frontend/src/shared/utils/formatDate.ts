@@ -4,12 +4,28 @@ export function relativeTime(iso: string): string {
 	return relativeFromMs(new Date(iso).getTime(), iso);
 }
 
+// Đổi giờ VN ↔ thời điểm thật CHỈ ở file này (luật lint frontend/eslint.config.js).
+// Hai loại cột thời gian (backend/database/time-columns.json):
+//   - cột giờ UTC: API trả thời điểm thật → formatDateTimeVN / formatTimeVN / relativeTime;
+//   - cột giờ VN: API trả giờ VN gắn nhãn Z → formatStamp / formatStampDate / relativeStamp /
+//     stampToMs. Bản 4 (cột timestamptz) chỉ sửa nhóm này.
 const VN_OFFSET_MS = 7 * 3600e3;
+
+/** Mốc thật (ms) của giá trị cột giờ VN (giờ VN gắn nhãn Z). */
+export function stampToMs(iso: string): number {
+	return parseStamp(iso).getTime() - VN_OFFSET_MS;
+}
+
+/** 'YYYY-MM-DD' + 'HH:mm[:ss[.sss]]' giờ Việt Nam → Date thời điểm thật. */
+export function parseVnWall(day: string, time = '00:00'): Date {
+	const t = /^\d{1,2}:\d{2}$/.test(time) ? `${time}:00` : time;
+	return new Date(Date.parse(`${day.slice(0, 10)}T${t}Z`) - VN_OFFSET_MS);
+}
 
 /** Như `relativeTime` nhưng cho cột lưu GIỜ VN mà driver gắn nhãn UTC (xem `formatStamp`):
  *  trừ 7 giờ để ra mốc thật — không thì mọi bản ghi trong 7 giờ gần nhất đều là "Vừa xong". */
 export function relativeStamp(iso: string): string {
-	return relativeFromMs(parseStamp(iso).getTime() - VN_OFFSET_MS, iso);
+	return relativeFromMs(stampToMs(iso), iso);
 }
 
 function relativeFromMs(ms: number, iso: string): string {
@@ -162,7 +178,7 @@ export function formatStampDate(iso: string | null | undefined): string {
 
 /** Hôm nay theo giờ Việt Nam, dạng 'YYYY-MM-DD' (đúng cả khi máy đặt múi giờ khác). */
 export function todayVN(): string {
-	return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+	return new Date(Date.now() + VN_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 // HH:mm theo giờ Việt Nam

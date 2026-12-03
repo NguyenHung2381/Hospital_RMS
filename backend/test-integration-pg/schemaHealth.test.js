@@ -66,3 +66,26 @@ test('không có mặc định cột / hàm nào lấy giờ theo múi giờ phi
 			'cho cột giờ UTC, thay LOCALTIMESTAMP / CURRENT_TIMESTAMP / CURRENT_DATE',
 	);
 });
+
+test('mọi cột timestamp có trong sổ quy ước database/time-columns.json (vn | utc)', async () => {
+	const book = require('../database/time-columns.json');
+	const inDb = (await h.timeColumns(q)).map((r) => `${r.table}.${r.column}`);
+	const inBook = Object.entries(book.columns).flatMap(([t, cols]) =>
+		Object.entries(cols).map(([c, conv]) => {
+			assert.ok(['vn', 'utc'].includes(conv), `${t}.${c}: "${conv}" phải là vn hoặc utc`);
+			return `${t}.${c}`;
+		}),
+	);
+	assert.deepEqual(
+		inDb.filter((k) => !inBook.includes(k)),
+		[],
+		'Cột thời gian mới: khai báo trong database/time-columns.json (vn = ghi bằng nowSql, utc = utcNowSql / thời điểm thật)',
+	);
+	assert.deepEqual(
+		inBook.filter((k) => !inDb.includes(k)),
+		[],
+		'Cột đã bỏ / đổi tên: xoá khỏi database/time-columns.json',
+	);
+	for (const k of book.keepTimestamp)
+		assert.ok(inBook.includes(k), `keepTimestamp: ${k} không có trong columns`);
+});

@@ -19,6 +19,7 @@ const { desiredTrainees } = require('./desiredTrainees');
 const { isTrainingPurpose } = require('./devicePurpose');
 const pinLinks = require('./devicePinLinkService');
 const people = require('./devicePeopleService');
+const { utcNowSql } = require('../../utils/dbTime');
 
 // Lệnh hỏng trong 24 giờ qua ⇒ không tự xếp lại (tránh vòng lặp với lỗi cố định)
 const FAILED_COOLDOWN_HOURS = 24;
@@ -80,7 +81,7 @@ const syncDevice = async (tx, device, desired, meta, settings, actorId) => {
         SELECT kind, trainee_id, command FROM attendance_device_commands
         WHERE device_id = @device_id AND trainee_id IS NOT NULL
           AND (status IN ('pending', 'sent')
-               OR (status = 'failed' AND created_at > (now() AT TIME ZONE 'UTC') - make_interval(hours => @hours)))`)
+               OR (status = 'failed' AND created_at > ${utcNowSql} - make_interval(hours => @hours)))`)
 	).recordset;
 	const busy = new Set(
 		busyRows.map(
@@ -247,7 +248,7 @@ const applyCompleted = async (deviceId, done) => {
 			const name = /\bName=([^\t]*)/.exec(c.command)?.[1] ?? null;
 			await req().input('pin', sql.VarChar(24), pin).input('name', sql.NVarChar(50), name).query(`
         INSERT INTO attendance_device_users (device_id, trainee_id, pin, name_sent, synced_at)
-        VALUES (@device_id, @trainee_id, @pin, @name, (now() AT TIME ZONE 'UTC'))
+        VALUES (@device_id, @trainee_id, @pin, @name, ${utcNowSql})
         ON CONFLICT (device_id, trainee_id) DO UPDATE SET
           name_sent = EXCLUDED.name_sent, synced_at = EXCLUDED.synced_at`);
 		} else if (c.kind === 'user_delete') {
@@ -299,8 +300,8 @@ const applyClear = async (pool, deviceId, kind) => {
 	await req().query(`
     UPDATE attendance_devices SET
       att_count = 0,
-      log_cleared_at = (now() AT TIME ZONE 'UTC')
-      ${kind === 'clear_data' ? ", user_count = 0, fp_count = 0, data_cleared_at = (now() AT TIME ZONE 'UTC')" : ''}
+      log_cleared_at = ${utcNowSql}
+      ${kind === 'clear_data' ? `, user_count = 0, fp_count = 0, data_cleared_at = ${utcNowSql}` : ''}
     WHERE id = @device_id`);
 };
 

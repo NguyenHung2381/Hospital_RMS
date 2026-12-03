@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { lazyRequire } = require('../../../utils/lazyRequire');
+const { vnWall } = require('../../../utils/dbTime');
 /** @type {typeof import('pizzip')} */
 const PizZip = lazyRequire('pizzip');
 /** @type {typeof import('docxtemplater')} */
@@ -40,7 +41,7 @@ const dateParts = (v) => {
 		const d = new Date(v);
 		if (Number.isNaN(d.getTime())) return null;
 		// Có múi giờ ⇒ quy về giờ Việt Nam (UTC+7)
-		const vn = new Date(d.getTime() + 7 * 3600 * 1000);
+		const vn = vnWall(d);
 		return { y: vn.getUTCFullYear(), m: vn.getUTCMonth() + 1, d: vn.getUTCDate() };
 	}
 	const d = v instanceof Date ? v : new Date(v);

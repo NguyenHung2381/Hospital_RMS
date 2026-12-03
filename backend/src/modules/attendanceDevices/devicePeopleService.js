@@ -3,6 +3,7 @@
 // (iclockService.receive); chỉ dùng để HIỂN THỊ: mã trên máy không khớp cán bộ / học viên, và
 // màn "Người dùng trên máy" (deviceDataService — kèm quyền trên máy, các ngón có vân tay).
 const { getPool, sql, jsonValues } = require('../../config/db');
+const { utcNowSql } = require('../../utils/dbTime');
 
 const PIN_RE = /^[0-9A-Za-z]{1,24}$/;
 
@@ -43,7 +44,7 @@ const saveFromDevice = async (deviceId, users) => {
       FROM jsonb_to_recordset(CAST(@rows AS jsonb)) AS j(pin varchar(24), name varchar(100), pri smallint)
       ON CONFLICT (device_id, pin) DO UPDATE SET
         name = EXCLUDED.name, privilege = COALESCE(EXCLUDED.privilege, attendance_device_people.privilege),
-        updated_at = (now() AT TIME ZONE 'UTC')`);
+        updated_at = ${utcNowSql}`);
 	return rows.length;
 };
 
@@ -74,7 +75,7 @@ const saveFingers = async (deviceId, fingers) => {
       FROM jsonb_to_recordset(CAST(@rows AS jsonb)) AS j(pin varchar(24), fingers jsonb)
       ON CONFLICT (device_id, pin) DO UPDATE SET
         finger_indexes = ARRAY(SELECT DISTINCT x FROM unnest(tgt.finger_indexes || EXCLUDED.finger_indexes) x ORDER BY 1),
-        updated_at = (now() AT TIME ZONE 'UTC')`);
+        updated_at = ${utcNowSql}`);
 	return rows.length;
 };
 

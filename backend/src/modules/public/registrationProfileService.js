@@ -22,6 +22,7 @@ const attempts = require('../../utils/attemptLimiter');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const courseRegistrationService = require('../training/registration/courseRegistrationService');
 const traineeService = require('../training/trainees/traineeService');
+const { vnDateKey } = require('../../utils/dbTime');
 
 const NOT_STAFF =
 	'Tài khoản này không phải tài khoản nhân viên nội viện, không có hồ sơ để điền sẵn.';
@@ -132,7 +133,7 @@ const loadLinkedTrainee = async (userId) => {
 };
 
 const PHONE_RE = /^(\+?84|0)\d{8,10}$/;
-const todayKey = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+const todayKey = () => vnDateKey();
 
 /**
  * Bỏ giá trị cũ không còn qua được kiểm tra của form (dữ liệu nhập tay từ trước, CCCD lệch giới

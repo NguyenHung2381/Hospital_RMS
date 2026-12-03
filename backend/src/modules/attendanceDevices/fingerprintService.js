@@ -11,6 +11,7 @@ const { isTrainingPurpose } = require('./devicePurpose');
 
 // require muộn — devicePinLinkService require ngược file này
 const pinLinks = () => require('./devicePinLinkService');
+const { nowSql } = require('../../utils/dbTime');
 
 const templateHash = (template) => keyedHash(`fp:${template}`);
 
@@ -78,7 +79,7 @@ const saveFromDevice = async (device, fingers) => {
           template_enc = EXCLUDED.template_enc, template_hash = EXCLUDED.template_hash,
           size = EXCLUDED.size, valid = EXCLUDED.valid, algo_version = EXCLUDED.algo_version,
           source_device_id = EXCLUDED.source_device_id,
-          updated_at = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')
+          updated_at = ${nowSql}
         WHERE tgt.template_hash <> EXCLUDED.template_hash
         RETURNING trainee_id`);
 		if (r.recordset.length) changed += 1;

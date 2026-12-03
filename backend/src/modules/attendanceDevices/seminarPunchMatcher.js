@@ -25,6 +25,7 @@ const { coveringLinkId } = require('./pinLinkSql');
 const systemSettingService = require('../settings/systemSettingService');
 const { deptAccountJoinSql, isDeptAccountJoinedSql } = require('../../utils/deptAccount');
 const { dateKey } = require('../../utils/vnDate');
+const { utcNowSql, vnParts } = require('../../utils/dbTime');
 
 // Phân hệ Hội nghị tắt (MODULE_SEMINAR = 'false', như middlewares/moduleGuard) ⇒ không tạo
 // điểm danh hội nghị từ máy chấm công (H027)
@@ -79,13 +80,6 @@ const pickSeminar = (cands, date, minute, { earlyMin }) => {
 };
 
 // Date UTC → { date: 'YYYY-MM-DD', minute } theo giờ Việt Nam
-const vnParts = (d) => {
-	const iso = new Date(d.getTime() + 7 * 3600 * 1000).toISOString();
-	return {
-		date: iso.slice(0, 10),
-		minute: Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16)),
-	};
-};
 
 /**
  * Cách hiểu PIN (H030): mã đã ghép với học viên, hoặc mã học viên (HV + 8 số) CÓ trong trainees,
@@ -215,7 +209,7 @@ const rematchRecent = async (days = 7) => {
 	const pool = await getPool();
 	const punches = await loadPunches(
 		pool,
-		"p.punched_at >= (now() AT TIME ZONE 'UTC') - make_interval(days => @days)",
+		`p.punched_at >= ${utcNowSql} - make_interval(days => @days)`,
 		(r) => r.input('days', sql.Int, days),
 	);
 	return matchSeminarPunches(punches);

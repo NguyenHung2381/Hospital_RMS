@@ -11,6 +11,13 @@ const seminarMatcher = require('./seminarPunchMatcher');
 const { getDeviceSettings } = require('./deviceSettings');
 const { PURPOSES, isTrainingPurpose, trainingDeviceSql } = require('./devicePurpose');
 const { keepOnDevices } = require('./desiredTrainees');
+const {
+	instantToUtcColSql,
+	nowSql,
+	parseVnWall,
+	utcColInVnDaysSql,
+	utcNowSql,
+} = require('../../utils/dbTime');
 
 const listDevices = async () => {
 	const pool = await getPool();
@@ -24,7 +31,7 @@ const listDevices = async () => {
                WHERE c.device_id = d.id AND c.status IN ('pending', 'sent')) AS pending_commands,
              (SELECT COUNT(*) FROM attendance_device_commands c
                WHERE c.device_id = d.id AND c.status = 'failed'
-                 AND c.created_at > (now() AT TIME ZONE 'UTC') - interval '1 day') AS failed_commands,
+                 AND c.created_at > ${utcNowSql} - interval '1 day') AS failed_commands,
              (SELECT MAX(p.punched_at) FROM attendance_punches p WHERE p.device_id = d.id) AS last_punch_at
       FROM attendance_devices d
       ORDER BY (d.status IN ('pending', 'suspended')) DESC, d.name NULLS LAST, d.serial_no`)
@@ -78,7 +85,7 @@ const updateDevice = async (id, data, actorId) => {
 		const req = tx.request().input('id', sql.Int, id).input('actor_id', sql.VarChar(20), actorId);
 		for (const [n, t, v] of inputs) req.input(n, t, v);
 		await req.query(`UPDATE attendance_devices SET ${sets.join(', ')},
-        updated_at = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh'), updated_by = @actor_id WHERE id = @id`);
+        updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`);
 	});
 	broadcast('update', { entity: 'attendance_device' });
 	const purposeChanged = data.purpose !== undefined && data.purpose !== before.purpose;
@@ -130,14 +137,9 @@ const listPunches = async (q) => {
 	const req = pool.request();
 	const where = [MATCH_FILTERS[q.status || 'unmatched'] || MATCH_FILTERS.unmatched];
 	// Lọc theo ngày giờ Việt Nam (punched_at lưu UTC)
-	if (q.from) {
-		req.input('from', sql.Date, q.from);
-		where.push("p.punched_at >= (CAST(@from AS timestamp) - interval '7 hours')");
-	}
-	if (q.to) {
-		req.input('to', sql.Date, q.to);
-		where.push("p.punched_at < (CAST(@to AS timestamp) + interval '17 hours')");
-	}
+	if (q.from) req.input('from', sql.Date, q.from);
+	if (q.to) req.input('to', sql.Date, q.to);
+	where.push(...utcColInVnDaysSql('p.punched_at', q.from && '@from', q.to && '@to'));
 	if (q.device_id) {
 		req.input('device_id', sql.Int, q.device_id);
 		where.push('p.device_id = @device_id');
@@ -198,8 +200,8 @@ const attlogRange = (command) => {
 	return {
 		from: m[1],
 		to: m[3],
-		start: new Date(`${m[1]}T${m[2]}+07:00`),
-		end: new Date(`${m[3]}T${m[4]}+07:00`),
+		start: parseVnWall(m[1], m[2]),
+		end: parseVnWall(m[3], m[4]),
 	};
 };
 
@@ -227,11 +229,11 @@ const addAttlogResults = async (cmds) => {
 	).query(`
       SELECT j.i,
              COUNT(p.id) AS in_range,
-             COUNT(p.id) FILTER (WHERE j.since IS NOT NULL AND p.received_at >= (j.since AT TIME ZONE 'UTC')) AS received
+             COUNT(p.id) FILTER (WHERE j.since IS NOT NULL AND p.received_at >= ${instantToUtcColSql('j.since')}) AS received
       FROM jsonb_to_recordset(CAST(@rows AS jsonb))
            AS j(i integer, device_id integer, start timestamptz, "end" timestamptz, since timestamptz)
       LEFT JOIN attendance_punches p ON p.device_id = j.device_id
-        AND p.punched_at >= (j.start AT TIME ZONE 'UTC') AND p.punched_at <= (j."end" AT TIME ZONE 'UTC')
+        AND p.punched_at >= ${instantToUtcColSql('j.start')} AND p.punched_at <= ${instantToUtcColSql('j."end"')}
       GROUP BY j.i`);
 	for (const x of r.recordset) {
 		const c = cmds[x.i];
@@ -286,8 +288,8 @@ const resync = async (id, actorId) => {
 /** Kéo lại lượt chấm trong khoảng ngày (giờ VN) — máy gửi lại, trùng thì bỏ qua */
 const pullAttlog = async (id, from, to, actorId) => {
 	await requireActive(id);
-	const start = new Date(`${from}T00:00:00+07:00`);
-	const end = new Date(`${to}T23:59:59+07:00`);
+	const start = parseVnWall(from, '00:00:00');
+	const end = parseVnWall(to, '23:59:59');
 	if (!(start <= end)) throw httpError(400, 'Khoảng ngày không hợp lệ');
 	await commands.enqueue(
 		id,

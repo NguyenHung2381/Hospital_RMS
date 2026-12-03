@@ -10,13 +10,14 @@
  */
 const zlib = require('zlib');
 const { once } = require('events');
+const { vnWall } = require('./dbTime');
 
 const MAX_U32 = 0xffffffff;
 const UTF8_FLAG = 0x0800;
 
 // Giờ DOS (giờ VN, độ phân giải 2 giây)
 const dosDateTime = (d) => {
-	const vn = new Date(d.getTime() + 7 * 3600 * 1000);
+	const vn = vnWall(d);
 	const time = (vn.getUTCHours() << 11) | (vn.getUTCMinutes() << 5) | (vn.getUTCSeconds() >> 1);
 	const date =
 		((vn.getUTCFullYear() - 1980) << 9) | ((vn.getUTCMonth() + 1) << 5) | vn.getUTCDate();

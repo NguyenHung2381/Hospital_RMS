@@ -15,6 +15,7 @@ const shiftLogic = require('../../utils/attendanceShift');
 const shiftService = require('./shiftService');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { dateKey } = require('../../utils/vnDate');
+const { utcColInVnDaysSql, utcColVnWallSql, utcNowSql } = require('../../utils/dbTime');
 
 // Lần ca dài nhất 24h + ra muộn tối đa 12h ⇒ lượt chấm thuộc lần ca bắt đầu tối đa 2 ngày trước
 const BACK_DAYS = 2;
@@ -34,8 +35,7 @@ const loadUser = async (pool, userId, from, to) => {
         FROM attendance_punches p
         JOIN trainees t ON t.id = p.trainee_id
         WHERE t.user_id = @user_id AND p.match_status <> 'not_training'
-          AND p.punched_at >= (CAST(@from AS timestamp) - interval '7 hours')
-          AND p.punched_at < (CAST(@to AS timestamp) + interval '17 hours')`),
+          AND ${utcColInVnDaysSql('p.punched_at', '@from', '@to').join(' AND ')}`),
 		pool
 			.request()
 			.input('user_id', sql.VarChar(20), userId)
@@ -91,7 +91,7 @@ const writeGroup = async (pool, userId, g, record) => {
         check_in_device_id = @in_dev,
         check_out_at = @out_at, check_out_ip = CAST(@out_ip AS inet), check_out_distance_m = @out_dist,
         check_out_device_id = @out_dev,
-        late_min = @late, early_min = @early, updated_at = (now() AT TIME ZONE 'UTC')
+        late_min = @late, early_min = @early, updated_at = ${utcNowSql}
       WHERE id = @id`);
 		return true;
 	}
@@ -190,8 +190,8 @@ const syncUsers = async (pool, users) => {
 // Học viên (có tài khoản) + khoảng ngày VN của các lượt chấm, mở rộng 2 ngày trước
 const USERS_SQL = (where) => `
   SELECT t.user_id,
-         MIN(CAST(p.punched_at + interval '7 hours' AS date)) - ${BACK_DAYS} AS "from",
-         MAX(CAST(p.punched_at + interval '7 hours' AS date)) AS "to"
+         MIN(CAST(${utcColVnWallSql('p.punched_at')} AS date)) - ${BACK_DAYS} AS "from",
+         MAX(CAST(${utcColVnWallSql('p.punched_at')} AS date)) AS "to"
   FROM attendance_punches p
   JOIN trainees t ON t.id = p.trainee_id
   WHERE t.user_id IS NOT NULL AND p.match_status <> 'not_training' AND ${where}
@@ -217,7 +217,7 @@ const syncRecent = async (days) => {
 		await pool
 			.request()
 			.input('days', sql.Int, days)
-			.query(USERS_SQL("p.punched_at >= (now() AT TIME ZONE 'UTC') - make_interval(days => @days)"))
+			.query(USERS_SQL(`p.punched_at >= ${utcNowSql} - make_interval(days => @days)`))
 	).recordset;
 	return syncUsers(pool, users);
 };

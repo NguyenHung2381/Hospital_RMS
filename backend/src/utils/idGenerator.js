@@ -18,7 +18,7 @@
 const { randomUUID } = require('crypto');
 const db = require('../config/db');
 const { httpError } = require('./httpError');
-const { VN_OFFSET_MS } = require('./vnDate');
+const { vnDateKey, vnWall } = require('./dbTime');
 
 const LOCK_TIMEOUT_MS = 5000;
 
@@ -35,9 +35,8 @@ const lock = async (tx, resource, what, timeoutMs = LOCK_TIMEOUT_MS) => {
 };
 
 // Ngày hôm nay theo giờ VN dạng yyyymmdd (thủ tục sp_gen_* cũ lấy ngày giờ VN của máy SQL Server).
-const todayCompactVN = () =>
-	new Date(Date.now() + VN_OFFSET_MS).toISOString().slice(0, 10).replace(/-/g, '');
-const yearVN = () => new Date(Date.now() + VN_OFFSET_MS).getUTCFullYear();
+const todayCompactVN = () => vnDateKey().replace(/-/g, '');
+const yearVN = () => vnWall().getUTCFullYear();
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
