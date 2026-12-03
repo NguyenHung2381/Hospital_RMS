@@ -7,7 +7,7 @@
 //
 // Phần 1 — lỗi schema (thoát mã 1 nếu có): khoá ngoại thiếu index chưa ghi lý do,
 //   index trùng, index hỏng, bảng không khoá chính. test:pg kiểm cùng các mục này.
-// Phần 2 — số liệu để quyết định: bảng lớn nhất, index phình, index không dùng,
+// Phần 2 — số liệu để quyết định: dòng chưa gắn persons, bảng lớn nhất, index phình, index không dùng,
 //   partition theo tháng, tỉ lệ trúng cache, truy vấn tốn thời gian nhất.
 //
 // node scripts/db-health.js --setup-status
@@ -83,6 +83,10 @@ const main = async () => {
 	);
 
 	console.log('\n### Phần 2 — số liệu');
+	section(
+		'Dòng chưa gắn persons (bước 2 person_id NOT NULL cần recent_missing = 0 suốt ≥ 1 tuần; seminar_participants được thiếu)',
+		await h.personLinkGaps(q),
+	);
 	section('Bảng lớn nhất', await h.largestTables(q));
 	section(
 		'Index phình > 4 lần heap (REINDEX TABLE CONCURRENTLY <bảng>)',

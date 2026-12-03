@@ -160,6 +160,31 @@ const timeColumns = async (q) =>
 		  AND a.atttypid IN ('timestamp'::regtype, 'timestamptz'::regtype)
 		ORDER BY 1, 2`);
 
+/**
+ * Bảng vai trò có person_id (docs/thiet-ke-db-3-4-nam-2026-12-03.md, giai đoạn 2). Bước 2 —
+ * person_id NOT NULL — chỉ làm khi production 0 dòng thiếu (cột recent_missing = 0 suốt ≥ 1 tuần).
+ * seminar_participants được phép thiếu (khách vãng lai chưa định danh) nên chỉ để tham khảo.
+ */
+const PERSON_TABLES = [
+	'users',
+	'trainees',
+	'lecturers',
+	'external_reviewers',
+	'topic_members',
+	'seminar_participants',
+];
+/** Số dòng chưa gắn persons theo bảng; recent_missing = dòng tạo trong 7 ngày gần nhất */
+const personLinkGaps = async (q) =>
+	q(
+		PERSON_TABLES.map(
+			(t) => `SELECT '${t}' AS "table", count(*)::int AS total,
+			        count(*) FILTER (WHERE person_id IS NULL)::int AS missing,
+			        count(*) FILTER (WHERE person_id IS NULL AND created_at > now() - interval '7 days')::int
+			          AS recent_missing
+			 FROM ${t}`,
+		).join('\nUNION ALL\n'),
+	);
+
 // ── Phần chỉ để báo cáo (số liệu phụ thuộc dữ liệu, không dùng trong test) ──
 
 /** Bảng lớn nhất (gộp partition vào bảng cha) */
@@ -260,6 +285,8 @@ const topStatements = async (q, limit = 15) => {
 };
 
 module.exports = {
+	PERSON_TABLES,
+	personLinkGaps,
 	UNINDEXED_FK_OK,
 	REDUNDANT_INDEX_OK,
 	makeQuery,
