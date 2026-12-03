@@ -13,6 +13,7 @@ import {
 	DocSvg,
 	DownloadSvg,
 	EditSvg,
+	FileTextSvg,
 	FingerprintSvg,
 	HelpSvg,
 	HistorySvg,
@@ -63,6 +64,7 @@ export const KEY_TO_PATH: Record<string, string> = {
 	signDocument: '/admin/ky-tai-lieu',
 	signRequests: '/admin/trinh-ky',
 	externalReviewers: '/admin/external-reviewers',
+	ethicsCouncil: '/admin/hoi-dong-dao-duc',
 	categories: '/admin/categories',
 	trainees: '/admin/trainees',
 	dtlt: '/admin/dtlt',
@@ -313,6 +315,8 @@ export const NAV_GROUPS: NavGroup[] = [
 			navItem('rounds', 'Đợt nghiên cứu', RoundSvg),
 			navItem('topics', 'Đề tài & phê duyệt', TopicSvg),
 			navItem('councils', 'Hội đồng & chuyên gia', ClipboardCheckSvg),
+			// 1 trang 2 tab: Quyết định Hội đồng / Giấy chứng nhận Hội đồng Đạo đức.
+			navItem('ethicsCouncil', 'Hội đồng Đạo đức', FileTextSvg, 'ethics_council:read'),
 			// 1 trang 3 tab: Phân loại / Cấp độ / Loại đợt.
 			navItem('categories', 'Danh mục NCKH', TagSvg, 'catalog:read'),
 		],

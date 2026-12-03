@@ -1,0 +1,364 @@
+/* ── HEADER ─────────────────────────────── */
+.headerActions {
+	display: flex;
+	gap: var(--space-2);
+	flex-wrap: wrap;
+	align-items: center;
+}
+.btnAddHeader {
+	composes: btnAddHeader from '@/shared/components/Modal/Modal.module.css';
+}
+
+/* ── CARD + BẢNG ─────────────────────────── */
+.tableCard {
+	composes: tableCard from '@/shared/components/Table/Table.module.css';
+}
+.tableHeader {
+	composes: tableHeader from '@/shared/components/Table/Table.module.css';
+}
+.tableHeaderLeft {
+	composes: tableHeaderLeft from '@/shared/components/Table/Table.module.css';
+}
+.tableTitle {
+	composes: tableTitle from '@/shared/components/Table/Table.module.css';
+}
+.tableCount {
+	composes: tableCount from '@/shared/components/Table/Table.module.css';
+}
+.tableControls {
+	composes: tableControls from '@/shared/components/Table/Table.module.css';
+}
+.filterSelect {
+	composes: filterSelect from '@/shared/components/Table/Table.module.css';
+}
+.tableWrap {
+	overflow-x: auto;
+}
+.table {
+	composes: table from '@/shared/components/Table/Table.module.css';
+}
+.th {
+	composes: th from '@/shared/components/Table/Table.module.css';
+}
+.thRight {
+	composes: thRight from '@/shared/components/Table/Table.module.css';
+}
+.tr {
+	composes: tr from '@/shared/components/Table/Table.module.css';
+}
+.td {
+	composes: td from '@/shared/components/Table/Table.module.css';
+}
+.tdActions {
+	composes: tdActions from '@/shared/components/Table/Table.module.css';
+}
+
+/* Bảng giấy chứng nhận 9 cột: tiêu đề ngày xuống dòng, ô file gọn để vừa màn 1440;
+   màn hẹp hơn thì cuộn ngang (cột Thao tác dính phải) */
+.certTable {
+	min-width: 960px;
+	/* 9 cột: lề ô hẹp hơn bảng thường để vừa màn 1440 không phải cuộn */
+	--table-cell-px: var(--space-3);
+}
+.certTable .thDate {
+	width: 88px;
+	white-space: normal;
+}
+.certTable .thNo {
+	width: 124px;
+	white-space: normal;
+}
+.colTitle {
+	min-width: 190px;
+}
+.colMinutes {
+	min-width: 130px;
+}
+.colFile {
+	width: 112px;
+}
+/* Tên file dài cắt bằng "…", tên đầy đủ ở tooltip và trong trình xem */
+.certTable .fileLink {
+	max-width: 112px;
+}
+.nowrap {
+	white-space: nowrap;
+}
+.docNo {
+	font-family: var(--font-mono, monospace);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+	white-space: nowrap;
+}
+.topicContent {
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-800);
+	white-space: pre-line;
+	display: -webkit-box;
+	-webkit-line-clamp: 4;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+/* ── Ô FILE TRONG BẢNG ───────────────────── */
+.fileLink {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1-5);
+	max-width: 220px;
+	padding: var(--space-1) var(--space-2);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: #fff;
+	color: var(--color-primary-dark);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-medium);
+	text-align: left;
+	cursor: pointer;
+}
+.fileLink:hover {
+	border-color: var(--color-primary-dark);
+	background: var(--color-primary-pale);
+}
+.fileLink:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: 2px;
+}
+.fileLink svg {
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+}
+.fileName {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.fileMissing {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--font-size-sm);
+	color: var(--tone-amber-fg);
+}
+.fileUploadBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-height: 32px;
+	padding: 0 var(--space-2);
+	border: 1px dashed var(--color-gray-300);
+	border-radius: var(--radius-md);
+	background: #fff;
+	color: var(--color-gray-700);
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-medium);
+	cursor: pointer;
+}
+.fileUploadBtn:hover:not(:disabled) {
+	border-color: var(--color-primary-dark);
+	color: var(--color-primary-dark);
+}
+.fileUploadBtn:disabled {
+	opacity: 0.6;
+	cursor: progress;
+}
+.fileUploadBtn svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* ── MODAL ───────────────────────────────── */
+.modal {
+	width: 100%;
+	max-width: 720px;
+}
+.modalWide {
+	max-width: 860px;
+}
+.modalBody {
+	composes: modalBody from '@/shared/components/Modal/Modal.module.css';
+}
+.modalBody > * {
+	flex-shrink: 0;
+}
+.formGrid2 {
+	composes: formGrid2 from '@/shared/components/Modal/Modal.module.css';
+}
+.formInput {
+	composes: formInput from '@/shared/components/Modal/Modal.module.css';
+}
+.formTextarea {
+	composes: formTextarea from '@/shared/components/Modal/Modal.module.css';
+}
+.formSection + .formSection {
+	padding-top: var(--space-4);
+	border-top: 1px solid var(--color-gray-200);
+}
+.formSectionTitle {
+	margin: 0 0 var(--space-3);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+}
+
+/* Ô file trong form */
+.fileField {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.fileCurrent {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: var(--color-gray-50);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-800);
+}
+.fileCurrent > svg {
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+	color: var(--color-gray-500);
+}
+.fileCurrent .fileName {
+	flex: 1;
+}
+.fileSmallBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-height: 32px;
+	padding: 0 var(--space-2);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: #fff;
+	color: var(--color-gray-700);
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-medium);
+	cursor: pointer;
+	flex-shrink: 0;
+}
+.fileSmallBtn:hover:not(:disabled) {
+	border-color: var(--color-gray-400);
+	color: var(--color-gray-900);
+}
+.fileSmallBtn svg {
+	width: 14px;
+	height: 14px;
+}
+.fileSmallDanger:hover:not(:disabled) {
+	border-color: var(--tone-red-border);
+	color: var(--tone-red-fg);
+}
+.fileRemoved {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--tone-amber-border);
+	border-radius: var(--radius-md);
+	background: var(--tone-amber-bg);
+	color: var(--tone-amber-fg);
+	font-size: var(--font-size-sm);
+}
+
+/* Liên kết đề tài */
+.topicPicker {
+	position: relative;
+}
+.topicResults {
+	list-style: none;
+	margin: var(--space-1) 0 0;
+	padding: var(--space-1);
+	max-height: 220px;
+	overflow-y: auto;
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: #fff;
+}
+.topicOption {
+	display: block;
+	width: 100%;
+	padding: var(--space-2);
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	text-align: left;
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-800);
+	cursor: pointer;
+}
+.topicOption:hover,
+.topicOption:focus-visible {
+	background: var(--color-primary-pale);
+	outline: none;
+}
+.topicHint {
+	padding: var(--space-2);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-500);
+}
+.topicId {
+	font-family: var(--font-mono, monospace);
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+.topicChip {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 40px;
+	padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: var(--color-gray-50);
+}
+.topicChipText {
+	flex: 1;
+	min-width: 0;
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-800);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.topicChipRemove {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--color-gray-500);
+	cursor: pointer;
+}
+.topicChipRemove:hover {
+	background: var(--color-gray-100);
+	color: var(--color-gray-800);
+}
+.topicChipRemove svg {
+	width: 14px;
+	height: 14px;
+}
+
+@media (max-width: 1024px) {
+	.formGrid2 {
+		grid-template-columns: 1fr;
+	}
+}
+
+/* Số giấy dài (vd 03/2026/GCN-HĐĐĐ) được xuống dòng trong bảng 9 cột — chỉ ngắt khi tràn */
+.certTable .docNo {
+	white-space: normal;
+	overflow-wrap: break-word;
+}

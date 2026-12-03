@@ -29,6 +29,7 @@ const Councils = lazy(() => import('../../features/council/pages/Council'));
 const ExternalReviewers = lazy(
 	() => import('../../features/council/pages/ExternalReviewers'),
 );
+const EthicsCouncil = lazy(() => import('../../features/ethics-council/pages/EthicsCouncil'));
 const Seminars = lazy(() => import('../../features/seminar/pages/Seminars'));
 const CmeCreditCatalog = lazy(
 	() => import('../../features/seminar/pages/CmeCreditCatalog'),
@@ -255,6 +256,10 @@ export const adminRoutes: RouteObject[] = [
 	{
 		path: '/admin/external-reviewers',
 		element: admin('Chuyên gia ngoài viện', <ExternalReviewers />),
+	},
+	{
+		path: '/admin/hoi-dong-dao-duc',
+		element: admin('Hội đồng Đạo đức', <EthicsCouncil />),
 	},
 	{
 		path: '/admin/seminars',
