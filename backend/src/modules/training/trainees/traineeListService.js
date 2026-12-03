@@ -204,7 +204,7 @@ const getAll = async (query = {}, actor = null) => {
 	const sets = await queryAll(req, [
 		`
     ${traineeSelectWith(`, ${DOC_STATE_SQL('t')} AS doc_state${byEnrollment ? `, le.*${matchedList}` : ''}`, latestEnrollment)} ${whereSql}
-    ORDER BY t.created_at DESC
+    ORDER BY t.created_at DESC, t.id DESC
     ${pg.fetchClause}
 		`,
 		`

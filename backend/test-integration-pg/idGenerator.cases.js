@@ -53,6 +53,41 @@ const run = async (t, db) => {
 		assert.equal((await q('SELECT id FROM courses WHERE id = @id', { id })).length, 0);
 	});
 
+	await t.test('mã theo ngày: hết dải 4 số thì sang 5 số, CHECK nhận', async () => {
+		const prefix = `KH${gen.todayCompactVN()}`;
+		await q("INSERT INTO courses (id, name) VALUES (@id, 'Thử sinh mã')", { id: `${prefix}9999` });
+		const id = await gen.genCourseId(tx);
+		assert.equal(id, `${prefix}10000`);
+		await q("INSERT INTO courses (id, name) VALUES (@id, 'Thử sinh mã')", { id });
+		assert.equal(await gen.genCourseId(tx), `${prefix}10001`);
+	});
+
+	await t.test('mã điểm danh: hậu tố 6 số từ sequence, CHECK nhận', async () => {
+		const a = await gen.genAttendanceId(tx);
+		const b = await gen.genAttendanceId(tx);
+		assert.match(a, new RegExp(`^DD${gen.todayCompactVN()}\\d{6}$`));
+		assert.notEqual(a, b);
+		const ok = await q('SELECT @id::varchar ~ ' + "'^DD[0-9]{12,14}$'" + ' AS ok', { id: a });
+		assert.equal(ok[0].ok, true);
+	});
+
+	await t.test('số CME từ 10.000 in đủ số, dưới 10.000 vẫn 4 số', async () => {
+		await q("INSERT INTO seminars (id, title) VALUES ('SEMTHUSINHMA', 'Thử sinh mã')");
+		const no = async (id, seq) => {
+			await q(
+				`INSERT INTO seminar_participants (id, seminar_id, full_name, cme_year, cme_seq)
+				 VALUES (@id, 'SEMTHUSINHMA', 'Thử sinh mã', 2099, @seq)`,
+				{ id, seq },
+			);
+			return (
+				await q('SELECT cme_certificate_no AS v FROM seminar_participants WHERE id = @id', { id })
+			)[0].v;
+		};
+		assert.equal(await no('SPTTHU1', 7), '0007');
+		assert.equal(await no('SPTTHU2', 9999), '9999');
+		assert.equal(await no('SPTTHU3', 10001), '10001');
+	});
+
 	await t.test('mã khoa DVxxx: lớn hơn mọi mã đang có', async () => {
 		const rows = await q("SELECT id FROM departments WHERE id LIKE 'DV%'");
 		const nums = rows.map((r) => Number(/^DV(\d{3,})$/.exec(r.id)?.[1] ?? 0));

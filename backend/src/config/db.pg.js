@@ -474,8 +474,11 @@ const nstr = (text) => `'${text.replace(/'/g, "''")}'`;
 
 // Không dùng `COLLATE "default"` để
 // gộp 2 hàm: đổi collation làm PG bỏ index trigram (03_toi_uu.sql) — đã thử EXPLAIN.
+// ilike: không phân biệt hoa/thường LẪN dấu ("nguyen" khớp "Nguyễn", "duc" khớp "Đức") qua
+// hàm f_unaccent (migration 2027-02-20_tim_khong_dau); index trigram dựng trên
+// f_unaccent(cột) của các cột tên hay tìm. likeCi giữ nguyên (cột mã / username / email).
 /** @param {string} expr @param {string} pattern */
-const ilike = (expr, pattern) => `${expr} ILIKE ${pattern} ESCAPE ''`;
+const ilike = (expr, pattern) => `f_unaccent(${expr}) LIKE f_unaccent(${pattern}) ESCAPE ''`;
 /** @param {string} expr @param {string} pattern */
 const likeCi = (expr, pattern) => `${expr} LIKE ${pattern} ESCAPE ''`;
 
