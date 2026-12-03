@@ -176,7 +176,7 @@ Truy vấn đi qua adapter `config/db.js` (`db.pg.js`); tham số đặt tên `@
 - **Giờ**: cột thời gian là `timestamptz` (migration `2027-02-25_cot_gio_timestamptz`; riêng `security_events.created_at` / `updated_at` — khoá partition — còn `timestamp` giờ VN). JS nhận / gửi `Date` là **thời điểm thật**; cột `date` vẫn là `Date` 00:00 UTC (`pgParams.js`). Dùng `${nowSql}` / `${vnTodaySql}` (đều từ `dbTime.js`), **không** `CURRENT_TIMESTAMP` / `LOCALTIMESTAMP` / `CURRENT_DATE`. Pool ghim `TimeZone=Asia/Ho_Chi_Minh` nên `CAST(cột AS date)`, `to_char(cột, ...)` ra ngày giờ VN; tham số giờ gửi kèm múi giờ (ISO `Z`) nên không phụ thuộc phiên. Ngày hiển thị: `utils/vnDate.js` (`dateKey`, `fmtDateUTC` đổi `Date` sang ngày VN).
 - **Đổi giờ VN ↔ thời điểm thật** chỉ qua `src/utils/dbTime.js` (`vnWall`, `vnDateKey`, `parseVnWall`, `instantToDbVn`, `utcColInVnDaysSql`...; `nowSql` / `utcNowSql` cũng định nghĩa ở đây). Lint chặn tự cộng 7 giờ, `'+07:00'`, `interval '7 hours'`, `AT TIME ZONE '...'`, `timeZone: 'UTC'` ở file khác (frontend: `shared/utils/formatDate.ts`).
 - **Cột thời gian mới**: `timestamptz`, mặc định `now()` (`schemaHealth.test.js` chặn cột `timestamp` ngoài `keepTimestamp`). `database/time-columns.json` chỉ còn ghi lại quy ước giờ VN / UTC trước bản 4 mà migration + file hoàn tác `2027-02-25_cot_gio_timestamptz` sinh từ — không sửa.
-- **Không phân biệt hoa/thường**: cột định danh người dùng gõ vào (`username`, `email`, `staff_number`, mã danh mục) dùng collation `rms_ci` — `=`, `UNIQUE`, `IN` tự không phân biệt hoa/thường. Không dùng `citext`. Tìm kiếm: `${ilike('u.full_name', '@search')}`, cột `rms_ci`: `${likeCi('u.username', '@search')}`. Cột tên tiếng Việt có `COLLATE "vi-VN-x-icu"` để `ORDER BY` đúng thứ tự.
+- **Không phân biệt hoa/thường**: cột định danh người dùng gõ vào (`username`, `email`, `staff_number`, mã danh mục) dùng collation `rms_ci` — `=`, `UNIQUE`, `IN` tự không phân biệt hoa/thường. Không dùng `citext`. Tìm kiếm: `${ilike('u.full_name', '@search')}` — không phân biệt hoa/thường **và dấu** (`f_unaccent`, "nguyen" khớp "Nguyễn"; index trigram dựng trên `f_unaccent(cột)`), cột `rms_ci`: `${likeCi('u.username', '@search')}` (giữ dấu, dùng index trigram cột gốc). Cột tên tiếng Việt có `COLLATE "vi-VN-x-icu"` để `ORDER BY` đúng thứ tự.
 - **Helper thay cú pháp riêng**: `insertReturning` / `updateReturning` / `deleteReturning`, `upsert({ table, key, values, update })` (khoá xung đột phải có `UNIQUE`; cột được NULL dùng `NULLS NOT DISTINCT`), `jsonArray(...)`, `stringAgg`, `dateAdd`, `dateDiff`, `formatDate`, `datePart`, `strLen`, `crossApply`.
 - **Lỗi trong transaction**: sau 1 lỗi bất kỳ transaction PG bị huỷ, mọi câu sau đều lỗi. Không bắt lỗi trùng khoá rồi chạy tiếp trong cùng transaction — dùng `INSERT ... ON CONFLICT` / `WHERE NOT EXISTS` + `rowsAffected`, hoặc `SAVEPOINT`.
 - **Mã lỗi DB**: `utils/dbErrors.js` (`isUniqueViolation`, `isForeignKeyViolation`, `constraintName`...), không so `err.code` tại chỗ.
@@ -188,6 +188,7 @@ Truy vấn đi qua adapter `config/db.js` (`db.pg.js`); tham số đặt tên `@
 ### Ghi chú nghiệp vụ
 
 - **Trạng thái đề tài**: `approvals.status` có thể lệch `topics.status`; giao diện luôn theo `topics.status`. Trong `approvals`, `created_*` là lúc nộp, `updated_*` là lúc duyệt. Không có workflow nào bật thì dùng luồng duyệt 1 bước `topicApprovalService.approve`.
+- **Chốt sổ khóa học** (`courseClosingService`, migration `2027-03-01_…`): khóa đã kết thúc (qua `end_date`, không hủy, không mở liên tục) được chốt ⇒ trigger CSDL chặn mọi ghi `attendance` / `grades`, xoá / chuyển ghi danh và xoá khóa — lỗi `SQLSTATE RMS01` (`isCourseClosed`), API trả 409; CHECK `chk_courses_closed_completed` chặn hủy khóa / dời ngày kết thúc khi đang chốt. Máy chấm công / điểm danh coi lượt ghi danh của khóa đã chốt là đã khoá (`gradebookService.lockedEnrollmentIds`) nên bỏ qua, không lỗi cả lô. Mở lại: quyền `courses:reopen` + lý do, nhật ký ở `course_closing_log`. Script quản trị cần ghi vào khóa đã chốt: `SET LOCAL rms.course_closed_override = 'on'` trong transaction.
 - **Danh tính hợp nhất (`persons`)**: mỗi bảng trong 6 bảng người có cột `person_id`. Bảng nguồn vẫn là dữ liệu gốc; `syncPerson` không bao giờ ném lỗi nên không chặn thao tác. Thứ tự ghép: `user_id` → CCCD → `staff_number` + tên → email + tên → SĐT chuẩn hoá + tên → tên + ngày sinh, mỗi quy tắc chỉ áp dụng khi khớp đúng 1 person. Trùng **tên** đơn thuần không tự gộp mà vào hàng đợi `person_merge_candidates` (duyệt ở `/admin/person-merge`). Gộp ghi `person_merge_log` đủ để khôi phục tay; không gộp được 2 hồ sơ đều có tài khoản. `PERSON_DUAL_WRITE=false` để tắt khẩn cấp.
 
 ### Tăng trưởng dữ liệu
@@ -204,11 +205,14 @@ Bảng chủ yếu chèn thêm (`notifications`, `staff_attendance`, `attendance
 
 Việc còn lại, làm khi số liệu thật cho thấy cần:
 
-- [ ] `notifications` vẫn chép tiêu đề + nội dung vào từng dòng người nhận (gửi cả viện ≈ 1.900 bản). Nội dung đã có ở `notification_batches` (1 dòng/lượt, từ `2027-01-19_…`), nên làm 2 bản phát hành: (1) `getForUser` đọc `title`/`message` qua `JOIN notification_batches`, vẫn ghi cột cũ; (2) bản sau: `DROP NOT NULL` + thôi ghi `title`/`message` ở `insertNotifications`, rồi `DROP COLUMN` (cần `-- ci:cho-phep-pha-huy`).
+- [x] `notifications` thôi chép tiêu đề + nội dung vào từng dòng người nhận: đọc qua `JOIN notification_batches`, `2027-02-28_…` bỏ `NOT NULL` và `insertNotifications` chỉ ghi `batch_id`.
+- [ ] Bản phát hành sau khi `2027-02-28_…` đã chạy ổn trên production: `DROP COLUMN notifications.title, message` (cần `-- ci:cho-phep-pha-huy`; hoàn tác chép lại từ `notification_batches`).
+- [ ] `person_id NOT NULL` ở 5 bảng người (trừ `seminar_participants`): chỉ làm khi `npm run db:health` trên production cho thấy cột `recent_missing` = 0 liên tục ≥ 1 tuần.
+- [ ] Bỏ `seminar_legacy_test_archive` / `seminar_participant_legacy_test_archive` (lưu cột thi cũ của hội thảo trước khi xoá ở `2027-02-27_…`) khi không ai cần tra lại.
 - [ ] Phân trang keyset (`WHERE (created_at, id) < ($1, $2) ORDER BY created_at DESC, id DESC`) cho danh sách dài chỉ ghi thêm (thông báo, lịch sử chấm công); bỏ `COUNT(*)` toàn bảng ở trang thông báo.
 - [ ] `BRIN (work_date)` cho `staff_attendance` nếu báo cáo theo năm chậm; partition theo năm khi vượt ~10 triệu dòng.
 - [ ] Báo cáo nhiều năm chậm: bảng tổng hợp / materialized view làm mới bằng job đêm.
-- [ ] Tìm không dấu ("nguyen" khớp "Nguyễn") cần `unaccent` — chưa bật.
+- [x] Tìm không dấu ("nguyen" khớp "Nguyễn"): `f_unaccent` + index trigram (`2027-02-20_…`), index trigram cột gốc cũ bỏ ở `2027-02-26_…`.
 
 ---
 

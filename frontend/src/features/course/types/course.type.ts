@@ -48,6 +48,9 @@ export interface Course {
 	pending_count: number;
 	waitlisted_count: number;
 	created_at: string;
+	/** Chốt sổ: khóa đã kết thúc và khóa sổ — điểm danh / điểm / ghi danh không sửa được đến khi mở lại */
+	closed_at?: string | null;
+	closed_by?: string | null;
 	/** Trường tùy chỉnh (Cấu hình form 'course') */
 	custom?: CustomValues;
 }

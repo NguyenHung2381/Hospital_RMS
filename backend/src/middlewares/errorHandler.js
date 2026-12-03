@@ -9,6 +9,7 @@ const {
 	isUniqueViolation,
 	isForeignKeyViolation,
 	isCheckViolation,
+	isCourseClosed,
 	constraintName,
 } = require('../utils/dbErrors');
 
@@ -35,6 +36,8 @@ const CHECK_MESSAGES = Object.freeze({
 	chk_lecass_hours: 'Số giờ giảng không được âm',
 	chk_venues_capacity: 'Sức chứa phải lớn hơn 0',
 	chk_trnplanitem_quarter: 'Quý phải từ 1 đến 4',
+	chk_courses_closed_completed:
+		'Khóa học đã chốt sổ — mở lại sổ trước khi hủy khóa hoặc đổi ngày kết thúc',
 });
 
 const errorHandler = (err, req, res, next) => {
@@ -59,6 +62,13 @@ const errorHandler = (err, req, res, next) => {
 			return error(res, 'Không thể thực hiện vì dữ liệu đang được liên kết ở nơi khác', 409);
 		}
 		// CHECK = giá trị nằm ngoài điều kiện cho phép (không phải "đang liên kết")
+		if (isCourseClosed(err)) {
+			return error(
+				res,
+				'Khóa học đã chốt sổ — điểm danh, điểm và ghi danh không sửa được. Người có quyền "Mở lại sổ khóa học" mở lại sổ trước.',
+				409,
+			);
+		}
 		if (isCheckViolation(err)) {
 			const msg = CHECK_MESSAGES[constraintName(err) ?? ''];
 			return error(

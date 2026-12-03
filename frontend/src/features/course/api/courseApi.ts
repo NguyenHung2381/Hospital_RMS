@@ -92,6 +92,21 @@ export const updateCourse = (id: string, form: CourseFormData) =>
 	apiClient.put<Course>(`/courses/${seg(id)}`, toPayload(form));
 export const deleteCourse = (id: string) => apiClient.delete<null>(`/courses/${seg(id)}`);
 
+// ─── Chốt sổ khóa học: khóa đã kết thúc → khóa điểm danh / điểm / ghi danh; mở lại cần lý do ──
+export interface CourseClosingLogEntry {
+	id: number;
+	action: 'close' | 'reopen';
+	reason: string | null;
+	actor_id: string | null;
+	actor_name: string | null;
+	created_at: string;
+}
+export const closeCourse = (id: string) => apiClient.post<null>(`/courses/${seg(id)}/close`, {});
+export const reopenCourse = (id: string, reason: string) =>
+	apiClient.post<null>(`/courses/${seg(id)}/reopen`, { reason });
+export const getCourseClosingLog = (id: string) =>
+	apiClient.get<CourseClosingLogEntry[]>(`/courses/${seg(id)}/closing-log`);
+
 // ─── Chương trình đào tạo áp dụng (N:N, gán qua program_ids của form khóa học) ──
 export const getProgramLinks = (courseId: string) =>
 	apiClient.get<CourseProgramLink[]>(`/courses/${seg(courseId)}/programs`);

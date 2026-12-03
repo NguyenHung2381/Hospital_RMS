@@ -41,6 +41,7 @@ const ACTION_LABELS = {
 	manage: 'Quản lý',
 	roster: 'Phân ca',
 	unlock: 'Mở khóa',
+	reopen: 'Mở lại',
 	sign: 'Ký số',
 };
 

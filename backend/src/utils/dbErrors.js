@@ -39,6 +39,9 @@ const isMissingTable = (/** @type {any} */ err) => has(err, ['42P01']);
 /** Thiếu cột (42703). */
 const isMissingColumn = (/** @type {any} */ err) => has(err, ['42703']);
 
+/** Ghi vào khoá học đã chốt sổ — trigger của migration 2027-03-01_chot_so_khoa_hoc (RMS01). */
+const isCourseClosed = (/** @type {any} */ err) => has(err, ['RMS01']);
+
 /** Thiếu bảng hoặc cột (migration chưa chạy). */
 const isMissingObject = (/** @type {any} */ err) => isMissingTable(err) || isMissingColumn(err);
 
@@ -78,6 +81,7 @@ module.exports = {
 	isCheckViolation,
 	isMissingTable,
 	isMissingColumn,
+	isCourseClosed,
 	isMissingObject,
 	isDeadlock,
 	constraintName,
