@@ -14,6 +14,10 @@ const migrator = require('../src/database/migrator');
 const USAGE = `Cách dùng: npm run migrate [lệnh]   (hoặc node scripts/migrate.js [lệnh])
   (trống) | up      chạy file mới (pipeline deploy gọi lệnh này)
   status            trạng thái từng file + file chờ chạy, không ghi gì
+  down <file...>    hoàn tác các file đã chạy (cần database/rollback/<file>), 1 transaction
+  down --keep <file...>
+                    hoàn tác mọi file đã chạy mà danh sách không có (deploy một bản cũ hơn)
+                    Thêm --dry-run: chỉ in "Sẽ hoàn tác:" như status, không ghi gì
   new <mô tả>       tạo file migration mới từ mẫu, tên đã đúng quy ước
   baseline          LẦN ĐẦU trên DB đã nâng cấp tay: đánh dấu mọi file hiện có là đã chạy
   init              DB trống: tạo bảng theo dõi rồi chạy hết
@@ -29,8 +33,9 @@ const FLAG_COMMANDS = {
 const args = process.argv.slice(2);
 const words = args.filter((a) => !a.startsWith('-'));
 const flagCommand = args.map((a) => FLAG_COMMANDS[a]).find(Boolean);
-const command = flagCommand ?? words[0] ?? 'up';
-const rest = flagCommand ? words : words.slice(1);
+// `down` nhận cờ riêng (--keep, --dry-run) — không để --dry-run đổi lệnh thành status
+const command = words[0] === 'down' ? 'down' : (flagCommand ?? words[0] ?? 'up');
+const rest = flagCommand && command !== 'down' ? words : words.slice(1);
 
 const printStatus = (s) => {
 	if (!s.tracked)
@@ -99,6 +104,22 @@ const COMMANDS = {
 		const file = path.join(migrator.MIGRATIONS_DIR, name);
 		fs.writeFileSync(file, migrator.template(name));
 		console.log(`Đã tạo ${path.relative(process.cwd(), file)}`);
+	},
+	down: async () => {
+		const dryRun = args.includes('--dry-run');
+		const keep = args.includes('--keep');
+		if (!keep && !rest.length) throw new Error(`Thiếu tên file cần hoàn tác\n${USAGE}`);
+		const r = await migrator.down({ ...(keep ? { keep: rest } : { names: rest }), dryRun });
+		if (r.skipped.length)
+			console.log(
+				`Không có bản hoàn tác (giữ nguyên, migration chỉ thêm):\n  ${r.skipped.join('\n  ')}`,
+			);
+		if (!r.undo.length) {
+			console.log('Không có migration cần hoàn tác');
+			return;
+		}
+		// deploy.sh đọc dòng "Sẽ hoàn tác:" (như "Chờ chạy:" của status)
+		console.log(`${dryRun ? 'Sẽ hoàn tác' : 'Đã hoàn tác'}:\n  ${r.undo.join('\n  ')}`);
 	},
 	help: () => console.log(USAGE),
 };

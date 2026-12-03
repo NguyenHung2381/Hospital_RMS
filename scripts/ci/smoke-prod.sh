@@ -94,9 +94,16 @@ docker run -d --name "$REG_CT" -p "127.0.0.1:$REG_PORT:5000" "$REGISTRY_IMAGE" >
 for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:$REG_PORT/v2/" >/dev/null 2>&1 && break; sleep 1; done
 docker tag "$BACKEND_SRC_IMAGE" "$REGISTRY/hospital_rms-backend:$SHA"
 docker tag "$FRONTEND_SRC_IMAGE" "$REGISTRY/hospital_rms-frontend:$SHA"
-# Bản cố tình hỏng: migrate vẫn chạy được (lệnh riêng), nhưng server thoát ngay khi khởi động
-printf 'FROM %s\nCMD ["node", "-e", "console.error(\\"smoke: ban hong co chu dich\\"); process.exit(1)"]\n' \
-	"$BACKEND_SRC_IMAGE" | docker build -q -t "$REGISTRY/hospital_rms-backend:$BAD_SHA" - >/dev/null
+# Bản cố tình hỏng: migrate vẫn chạy được (lệnh riêng), nhưng server thoát ngay khi khởi động.
+# Kèm 1 migration thử CÓ bản hoàn tác: deploy.sh tự quay lại phải hoàn tác nó (bảng thử biến
+# mất, schema_migrations không còn dòng) trước khi dựng lại bản cũ.
+PROBE_MIGRATION=2999-12-31_smoke_hoan_tac.sql
+{
+	printf 'FROM %s\n' "$BACKEND_SRC_IMAGE"
+	printf 'RUN echo "CREATE TABLE smoke_rollback_probe (id int);" > database/migrations/%s' "$PROBE_MIGRATION"
+	printf ' && echo "DROP TABLE smoke_rollback_probe;" > database/rollback/%s\n' "$PROBE_MIGRATION"
+	printf 'CMD ["node", "-e", "console.error(\\"smoke: ban hong co chu dich\\"); process.exit(1)"]\n'
+} | docker build -q -t "$REGISTRY/hospital_rms-backend:$BAD_SHA" - >/dev/null
 docker tag "$FRONTEND_SRC_IMAGE" "$REGISTRY/hospital_rms-frontend:$BAD_SHA"
 # Bản làm compose up lỗi giữa chừng: backend tốt (được thay trước), frontend không chạy nổi
 # tiến trình chính → docker compose up thoát khác 0 SAU khi backend đã bị thay
@@ -286,7 +293,8 @@ docker rm -f "$CHROME" >/dev/null 2>&1 || true
 step "Tự rollback: deploy bản cố tình hỏng $BAD_SHA"
 # Lỗi ở bước này là CHỦ ĐÍCH → đổi ::error:: của deploy.sh thành chữ thường để GitHub không gắn cờ đỏ
 set +e
-SMOKE_TIMEOUT=45 "$REPO_DIR/scripts/deploy.sh" "$BAD_SHA" "$REGISTRY" 2>&1 | sed 's/::error::/(lỗi mong đợi) /'
+bad_log="$(mktemp)"
+SMOKE_TIMEOUT=45 "$REPO_DIR/scripts/deploy.sh" "$BAD_SHA" "$REGISTRY" 2>&1 | sed 's/::error::/(lỗi mong đợi) /' | tee "$bad_log"
 bad_exit="${PIPESTATUS[0]}"
 set -e
 if [ "$bad_exit" -eq 0 ]; then
@@ -301,6 +309,16 @@ else
 	tail -n 2 "$DEPLOY_DIR/logs/deploy-history.log" || true
 fi
 [ "$(last_status)" = ROLLED-BACK ] || fail "deploy bản hỏng: lịch sử ghi '$(last_status)', cần ROLLED-BACK"
+grep -q "  $PROBE_MIGRATION" "$bad_log" ||
+	fail "deploy bản hỏng không chạy migration thử $PROBE_MIGRATION — bài thử hoàn tác vô nghĩa"
+probe="$(docker exec -e PGPASSWORD="$SU_PW" "$PG" psql -h 127.0.0.1 -U postgres -d rms_hospital -tAc \
+	"SELECT to_regclass('public.smoke_rollback_probe') IS NULL, (SELECT count(*) FROM schema_migrations WHERE filename = '$PROBE_MIGRATION')")"
+if [ "$probe" = "t|0" ]; then
+	summary "- ✅ Tự rollback hoàn tác migration có bản hoàn tác (bảng thử bị xoá, schema_migrations sạch)"
+else
+	fail "tự rollback không hoàn tác migration thử $PROBE_MIGRATION (bảng đã xoá? | số dòng = '$probe', cần t|0)"
+fi
+rm -f "$bad_log"
 
 step "Tự rollback khi docker compose up lỗi giữa chừng ($UPFAIL_SHA: backend thay được, frontend không khởi động)"
 set +e

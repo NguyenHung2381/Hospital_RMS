@@ -289,6 +289,35 @@ jobs:
           echo "- Xác minh + kéo song song: $((SECONDS - started))s" >> "$GITHUB_STEP_SUMMARY"
           [ "$failed" = false ] || exit 1
           echo "signed=$([ -n "$COSIGN_PUBLIC_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      # Deploy tay một bản CŨ HƠN bản đang chạy: deploy.sh của bản đó có thể chưa biết hoàn tác
+      # migration (backend/database/rollback/ — vd đổi kiểu cột mà image cũ không đọc được).
+      # Chạy riêng bước hoàn tác bằng deploy.sh của commit chạy workflow (UNDO_MIGRATIONS_ONLY),
+      # rồi deploy.sh của bản đích làm phần còn lại như cũ. Deploy bản mới nhất: bỏ qua.
+      - name: Lấy deploy.sh của commit chạy workflow
+        if: github.workflow_sha != inputs.tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: _workflow
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            docker-compose.prod.yml
+            backend/.env.example
+          sparse-checkout-cone-mode: false
+      - name: Hoàn tác migration bản đích không có
+        if: github.workflow_sha != inputs.tag
+        env:
+          TAG: ${{ inputs.tag }}
+          REGISTRY: ghcr.io/${{ github.repository_owner }}
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || github.workspace }}
+          COMPOSE_PROJECT: ${{ vars.COMPOSE_PROJECT || 'hospital_rms' }}
+          MIGRATION_BACKUP_DIR: ${{ vars.MIGRATION_BACKUP_DIR }}
+          MIGRATION_DB_USER: ${{ secrets.MIGRATION_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.MIGRATION_DB_PASSWORD }}
+          SKIP_PULL: 'true'
+          UNDO_MIGRATIONS_ONLY: 'true'
+        run: _workflow/scripts/deploy.sh "$TAG" "$REGISTRY"
       - name: Triển khai + smoke test (tự rollback khi hỏng)
         id: deploy
         env:

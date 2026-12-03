@@ -134,6 +134,8 @@ Chạy trong thư mục `backend` (dev chạy Docker: gõ `npm run migrate -- <l
 |------|------|
 | `npm run migrate` | Chạy các file chưa chạy (deploy gọi lệnh này) |
 | `npm run migrate status` | `✓` đã chạy, `·` chờ chạy, `!` đã sửa sau khi chạy. Không ghi gì vào DB |
+| `npm run migrate down <file...>` | Hoàn tác các file đã chạy bằng `database/rollback/<file>` (mới → cũ, mọi file cùng 1 transaction, xoá dòng `schema_migrations`). File không có bản hoàn tác thì bỏ qua và in ra |
+| `npm run migrate down --keep <file...>` | Hoàn tác mọi file đã chạy mà danh sách không có — dùng khi deploy một bản cũ hơn (`deploy.sh` truyền danh sách migration của image đích). Thêm `--dry-run` để chỉ in `Sẽ hoàn tác:` |
 | `npm run migrate new <mô tả>` | Tạo file mới từ mẫu, tên đúng quy ước, luôn xếp cuối |
 | `npm run migrate init` | DB trống: chạy baseline `00–04`, tạo bảng theo dõi rồi chạy hết `migrations/` |
 | `npm run migrate baseline` | **1 lần** trên DB đã nâng cấp tay: đánh dấu mọi file hiện có là đã chạy |
@@ -157,7 +159,9 @@ Lúc khởi động, server tự chạy migration khi `DB_AUTO_MIGRATE=true` (m�
 1. **Tên file** `YYYY-MM-DD_mo_ta_ngan.sql` — dùng `npm run migrate new <mô tả>`.
 2. **Idempotent**: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `CREATE OR REPLACE`, `DROP ... IF EXISTS`, `INSERT ... ON CONFLICT DO NOTHING` cho danh mục.
 3. **Không sửa file đã chạy** ở bất kỳ môi trường nào — viết file mới (`status` đánh dấu `!` file bị sửa).
-4. **Tương thích ngược**: deploy lỗi thì `deploy.sh` quay lại image cũ nhưng **không** hoàn tác schema. Chỉ thêm bảng/cột/index; xoá hoặc đổi tên để bản phát hành sau, khi code cũ không còn dùng.
+4. **Tương thích ngược**: deploy lỗi thì `deploy.sh` quay lại image cũ và chỉ hoàn tác schema của file có bản hoàn tác. Mặc định chỉ thêm bảng/cột/index; xoá hoặc đổi tên để bản phát hành sau, khi code cũ không còn dùng.
+   - Migration đổi thứ code cũ không đọc được (đổi kiểu cột, đổi giá trị mặc định có nghĩa khác): **bắt buộc** kèm `database/rollback/<cùng tên>.sql` đưa schema và dữ liệu về đúng như trước, không mất dữ liệu — quy ước ở [`database/rollback/README.md`](database/rollback/README.md).
+   - `deploy.sh` chạy bản hoàn tác khi: smoke test bản mới hỏng (hoàn tác các file vừa chạy), và khi deploy/rollback về bản cũ hơn (hoàn tác các file image đích không có, bằng image đang chạy — image cũ không biết file mới). `deploy.yml` gọi `deploy.sh` của commit chứa workflow để bước này chạy được cả khi tag đích là bản trước khi có cơ chế này.
 5. Cột mới mà code cần ngay lúc khởi động (đăng nhập, phân quyền): thêm vào `REQUIRED_COLUMNS` trong `src/permissions/index.js`.
 6. **Bảng mới** có đủ cột audit: `created_at`, `created_by`, `updated_at timestamp NULL`, `updated_by varchar(20) NULL`. `UPDATE` trong code ghi `updated_at = ${nowSql}, updated_by = @actor_id`. Bảng mới nhiều dòng (chi tiết bài thi, nhật ký...) dùng khoá `bigint GENERATED ... AS IDENTITY` thay mã chuỗi.
 7. **Không viết stored procedure** cho logic nghiệp vụ — viết bằng JS. Trigger chỉ cho audit / ràng buộc dữ liệu (`baseline/04_trigger.sql`).
