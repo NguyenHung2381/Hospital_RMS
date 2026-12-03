@@ -5,7 +5,6 @@
 //   npm run setup:dev -- --native        # không Docker: npm install 3 chỗ, chạy bằng `npm run dev`
 //   npm run setup:dev -- --no-start      # làm hết, chỉ không khởi động app
 //   npm run setup:dev -- --db            # nhập lại tài khoản PostgreSQL dù .env đã có
-//   npm run setup:dev -- --bak="D:\backup\RMS.bak"   # chuyển dữ liệu từ backup SQL Server cũ
 //   npm run setup:dev -- --dump="D:\backup\rms_hospital_2026-11-08.dump"
 //                                        # khôi phục từ bản backup PostgreSQL (.dump / .sql, có thể .gz)
 //   npm run setup:dev -- --uploads="D:\backup\uploads.tar.gz" --secrets="D:\backup\secrets.tar.gz"
@@ -23,20 +22,15 @@
 //      chủ, cổng, database, role, mật khẩu) khi .env mới tạo / mật khẩu còn là giá trị
 //      mẫu / có --db. Điền JWT secret, SWAGGER_PASS nếu còn là giá trị mẫu.
 //   3. Build image dev (Docker) hoặc npm install (--native).
-//   4. Kiểm tra kết nối PostgreSQL (backend/scripts/db-check.js). Chưa có DB /
+//   4. Kiểm tra kết nối PostgreSQL (backend/scripts/db-health.js --setup-status). Chưa có DB /
 //      role thì hỏi mật khẩu superuser `postgres` và chạy
 //      infra/postgresql/01_tao_db_va_role.sql bằng psql trên máy này. Sai mật khẩu /
 //      không tới được máy chủ thì cho nhập lại tài khoản.
 //   4b. DB còn trống: hỏi "Có dữ liệu của hệ thống cũ không?". Có → chép bản backup
 //      (+ uploads.tar.gz, secrets.tar.gz) vào thư mục import/ rồi chọn theo số (hoặc dán
-//      đường dẫn; --bak= / --dump= khi không hỏi). Không → DB mới (trống).
-//      File .bak SQL Server → dựng SQL Server TẠM trong Docker, restore → precheck → load → verify
-//      vào PostgreSQL (backend/scripts/pg-transfer, như transfer-from-bak.sh của server)
-//      rồi xoá container tạm. Ngay sau khi chuyển: nếu tài khoản
-//      toàn quyền duy nhất là "admin" của hệ thống cũ thì bỏ nó (xoá; còn dữ liệu liên
-//      kết thì vô hiệu hoá + đổi tên thành admin_cu) và tạo superadmin + admin mới.
-//      File dump PostgreSQL thay vì .bak → khôi phục bằng superuser
-//      `postgres` (pg_restore / psql trên máy này, giữ nguyên chủ sở hữu + quyền).
+//      đường dẫn; --dump= khi không hỏi). Không → DB mới (trống).
+//      Bản backup PostgreSQL được khôi phục bằng superuser `postgres` (pg_restore / psql
+//      trên máy này, giữ nguyên chủ sở hữu + quyền).
 //      Nhận .dump (pg_dump -Fc, như backup hằng đêm), -Ft, .sql; nén .gz đều được.
 //   5. Dựng schema: `migrate init` (DB trống → baseline + mọi migration; DB đã có →
 //      chỉ chạy file mới). DB có bảng nhưng chưa có schema_migrations → dừng, không đoán.
@@ -46,10 +40,10 @@
 //        admin      — vai trò Admin: chỉ NCKH, đào tạo / CME, người dùng
 //      Vai trò đã có thì giữ nguyên quyền; vai trò đã có người dùng thì không tạo thêm.
 //   7. `seed:catalogs`: danh mục NCKH, đào tạo / CME, nhân sự — chỉ nạp bảng còn trống.
-//   7b. Có --uploads / --secrets (hoặc vừa chuyển từ .bak / dump và nhập đường dẫn khi được hỏi):
+//   7b. Có --uploads / --secrets (hoặc vừa khôi phục dump và nhập đường dẫn khi được hỏi):
 //      giải nén uploads.tar.gz → backend/uploads, secrets.tar.gz → volume server_secrets
-//      (file .tar.gz đóng gói từ volume của hệ thống cũ, mục C.6
-//      infra/chuyen-du-lieu-sang-postgresql.md) bằng backend/scripts/import-old-files.sh
+//      (file .tar.gz đóng gói từ volume của máy chủ, vd bằng scripts/pull-server-data.sh)
+//      bằng backend/scripts/import-old-files.sh
 //      trong container backend. Khoá đang có được chép sang .truoc-import-<thời điểm>/.
 //   8. docker compose up -d, chờ http://localhost:3001/health và :5173.
 //
@@ -80,14 +74,10 @@
 //   SETUP_PG_SUPERUSER     superuser để tạo DB / role (mặc định postgres)
 //   SETUP_PG_SUPERPASS     mật khẩu superuser (trống = psql tự đọc pgpass)
 //   SETUP_PSQL             đường dẫn psql nếu không có trong PATH
-//   SETUP_BAK_FILE         file .bak cần chuyển (như --bak=)
 //   SETUP_DUMP_FILE        file dump PostgreSQL cần khôi phục (như --dump=)
 //   SETUP_UPLOADS_FILE / SETUP_SECRETS_FILE
 //                          uploads.tar.gz / secrets.tar.gz của hệ thống cũ (như --uploads= / --secrets=)
 //   SETUP_IMPORT_DIR       thư mục của --import (mặc định import/ ở gốc repo)
-//   SETUP_MIGRATE_PASSWORD mật khẩu rms_migrate khi backend/.env dùng role khác (load cần
-//                          quyền tạo bảng)
-//   MSSQL_IMAGE / MSSQL_PID  image SQL Server tạm (mặc định 2025-latest / Express ≤ 10 GB)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -122,7 +112,6 @@ if (flag('help') || argv.includes('-h')) {
 const NATIVE = flag('native');
 const NO_START = flag('no-start');
 const RECONFIGURE_DB = flag('db');
-const BAK_ARG = opt('bak', '');
 const DUMP_ARG = opt('dump', '');
 const UPLOADS_ARG = opt('uploads', '');
 const SECRETS_ARG = opt('secrets', '');
@@ -137,10 +126,10 @@ const INTERACTIVE = !flag('yes') && !argv.includes('-y') && process.stdin.isTTY;
 const IS_WIN = process.platform === 'win32';
 
 // ── In ra màn hình ──────────────────────────────────────────────────────
-// +1 khi chuyển từ .bak / khôi phục từ dump, +1 khi chép file cũ. Truyền bằng tham số /
+// +1 khi khôi phục từ dump, +1 khi chép file cũ. Truyền bằng tham số /
 // biến môi trường / chọn trong thư mục import thì đếm ngay từ đầu (bộ đếm [n/tổng] không
 // nhảy giữa chừng); nhập đường dẫn khi được hỏi thì cộng lúc đó.
-let sourceCounted = !!(DUMP_ARG || process.env.SETUP_DUMP_FILE || BAK_ARG || process.env.SETUP_BAK_FILE);
+let sourceCounted = !!(DUMP_ARG || process.env.SETUP_DUMP_FILE);
 let oldFilesCounted = !!(UPLOADS_ARG || process.env.SETUP_UPLOADS_FILE || SECRETS_ARG || process.env.SETUP_SECRETS_FILE);
 let TOTAL_STEPS = 8 + sourceCounted + oldFilesCounted;
 let stepNo = 0;
@@ -357,9 +346,9 @@ const installDeps = () => {
 
 // ── Bước 4: PostgreSQL ──────────────────────────────────────────────────
 const dbCheck = () => {
-	const r = runBackend('scripts/db-check.js', [], { capture: true });
+	const r = runBackend('scripts/db-health.js', ['--setup-status'], { capture: true });
 	const line = r.out.split(/\r?\n/).find((l) => l.startsWith('@@db-check '));
-	if (!line) fail(`Không chạy được scripts/db-check.js:\n${r.out}`);
+	if (!line) fail(`Không chạy được scripts/db-health.js --setup-status:\n${r.out}`);
 	return JSON.parse(line.slice('@@db-check '.length));
 };
 
@@ -495,10 +484,7 @@ const migrate = (s) => {
 	ok('Schema đã sẵn sàng');
 };
 
-// ── Bước 4b: chuyển dữ liệu từ file .bak ───────────────────────────────
-const MSSQL_CONTAINER = 'rms-mssql-restore';
-const BAK_IN_CONTAINER = '/var/opt/mssql/backup/source.bak';
-
+// ── Bước 4b: nhận dạng file nhập ───────────────────────────────────────
 // Nhận dạng bản backup PostgreSQL theo nội dung (đuôi file không đáng tin):
 // { kind: 'custom' | 'tar' | 'sql', gz } hoặc null nếu không phải.
 const detectDump = (file) => {
@@ -543,7 +529,7 @@ const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Mat
 // bản backup PostgreSQL (detectDump) / .tar.gz có "secret" trong tên / .tar.gz còn lại.
 const scanImportDir = () => {
 	fs.mkdirSync(IMPORT_DIR, { recursive: true });
-	const found = { dump: [], bak: [], uploads: [], secrets: [] };
+	const found = { dump: [], uploads: [], secrets: [] };
 	const unknown = [];
 	const files = fs
 		.readdirSync(IMPORT_DIR, { withFileTypes: true })
@@ -555,7 +541,6 @@ const scanImportDir = () => {
 		.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs);
 	for (const f of files) {
 		if (detectDump(f.file)) found.dump.push(f);
-		else if (/\.bak$/i.test(f.name)) found.bak.push(f);
 		else if (isGzip(f.file)) found[/secret/i.test(f.name) ? 'secrets' : 'uploads'].push(f);
 		else unknown.push(f.name);
 	}
@@ -595,7 +580,7 @@ const pickImportFiles = async () => {
 	const found = scanImportDir();
 	const picks = { dump: '', uploads: '', secrets: '' };
 	const given = {
-		dump: DUMP_ARG || process.env.SETUP_DUMP_FILE || BAK_ARG || process.env.SETUP_BAK_FILE,
+		dump: DUMP_ARG || process.env.SETUP_DUMP_FILE,
 		uploads: UPLOADS_ARG || process.env.SETUP_UPLOADS_FILE,
 		secrets: SECRETS_ARG || process.env.SETUP_SECRETS_FILE,
 	};
@@ -621,11 +606,11 @@ const pickImportFiles = async () => {
 };
 
 // Cài từ đầu (DB trống), có dữ liệu cũ: chờ người dùng chép file vào thư mục import rồi chọn.
-// Trả đường dẫn bản backup (dump / .bak) hoặc '' (dựng DB trống); uploads / secrets ghi vào chosen.
+// Trả đường dẫn bản backup hoặc '' (dựng DB trống); uploads / secrets ghi vào chosen.
 const askOldDataFromDir = async (chosen) => {
 	fs.mkdirSync(IMPORT_DIR, { recursive: true });
 	info(`Chép các file của hệ thống cũ vào ${IMPORT_DIR}:`);
-	info('  • bản backup: file dump PostgreSQL (.dump / .sql, có thể nén .gz) hoặc file .bak của SQL Server');
+	info('  • bản backup: file dump PostgreSQL (.dump / .sql, có thể nén .gz)');
 	info('  • uploads.tar.gz (file người dùng đã upload), secrets.tar.gz (khoá 2FA + JWT) — nếu có');
 	for (;;) {
 		const a = cleanPath(await ask('Chép xong nhấn Enter (hoặc dán đường dẫn file backup; b = bỏ qua, dựng DB trống)'));
@@ -636,12 +621,11 @@ const askOldDataFromDir = async (chosen) => {
 			continue;
 		}
 		const found = scanImportDir();
-		const backups = [...found.dump, ...found.bak].sort((x, y) => y.stat.mtimeMs - x.stat.mtimeMs);
-		if (!backups.length) {
+		if (!found.dump.length) {
 			warn(`Chưa thấy bản backup nào trong ${IMPORT_DIR}.`);
 			continue;
 		}
-		const file = await chooseFile('Bản backup', backups);
+		const file = await chooseFile('Bản backup', found.dump);
 		if (!chosen.uploads) chosen.uploads = await chooseFile('File upload (.tar.gz)', found.uploads);
 		if (!chosen.secrets) chosen.secrets = await chooseFile('Khoá 2FA + JWT (.tar.gz)', found.secrets);
 		chosen.fromDir = true;
@@ -649,17 +633,12 @@ const askOldDataFromDir = async (chosen) => {
 	}
 };
 
-// File nguồn: .bak SQL Server (--bak=) hoặc dump PostgreSQL (--dump= / chọn bằng --import).
-// DB trống mà chưa có thì hỏi 1 đường dẫn rồi tự nhận loại. Dump khi DB đã có dữ liệu
-// = thay DB (hỏi xác nhận). Trả { type: 'bak' | 'dump', file, dump, replace } hoặc null.
+// File nguồn: dump PostgreSQL (--dump= / chọn bằng --import). DB trống mà chưa có thì
+// hỏi 1 đường dẫn. Dump khi DB đã có dữ liệu = thay DB (hỏi xác nhận).
+// Trả { file, dump, replace } hoặc null.
 const askSourceFile = async (s, chosen = {}) => {
 	const picked = chosen.dump || '';
 	let file = cleanPath(picked || DUMP_ARG || process.env.SETUP_DUMP_FILE);
-	let type = file ? 'dump' : null;
-	if (!file) {
-		file = cleanPath(BAK_ARG || process.env.SETUP_BAK_FILE);
-		if (file) type = 'bak';
-	}
 	if (!file && s.empty && INTERACTIVE) {
 		if (await confirm('DB đang trống. Có dữ liệu của hệ thống cũ cần chuyển sang không?', false)) {
 			file = await askOldDataFromDir(chosen);
@@ -669,11 +648,7 @@ const askSourceFile = async (s, chosen = {}) => {
 	if (!file) return null;
 	if (!fs.existsSync(file) || !fs.statSync(file).isFile()) fail(`Không thấy file: ${file}`);
 	const dump = detectDump(file);
-	type ??= dump ? 'dump' : 'bak';
-	if (type === 'dump' && !dump)
-		fail(`${file} không phải bản backup PostgreSQL (pg_dump -Fc / -Ft / .sql, có thể nén .gz).`);
-	if (!s.empty && type === 'bak')
-		fail('DB PostgreSQL đã có dữ liệu — chuyển từ .bak cần DB trống. Xoá DB rồi chạy lại (bước 4 tạo lại DB trống), hoặc bỏ --bak.');
+	if (!dump) fail(`${file} không phải bản backup PostgreSQL (pg_dump -Fc / -Ft / .sql, có thể nén .gz).`);
 	if (!s.empty) {
 		// Tự lấy từ thư mục import (không có --import / --dump): không thay DB khi không hỏi được,
 		// từ chối thì chỉ bỏ bản backup, các bước khác vẫn chạy
@@ -690,12 +665,11 @@ const askSourceFile = async (s, chosen = {}) => {
 		}
 		if (!auto && INTERACTIVE && !(await confirm('Thay DB?', false))) fail('Đã huỷ. Không có gì bị thay đổi.');
 	}
-	if (type === 'bak' && NATIVE) fail('Chuyển dữ liệu từ .bak cần Docker (SQL Server tạm) — chạy lại không có --native.');
 	if (!sourceCounted) {
 		sourceCounted = true;
 		TOTAL_STEPS++;
 	}
-	return { type, file: path.resolve(file), dump, replace: !s.empty };
+	return { file: path.resolve(file), dump, replace: !s.empty };
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -827,83 +801,6 @@ const restoreInto = async (file, dump) => {
 	}
 };
 
-const transferFromBak = async (file) => {
-	step('Chuyển dữ liệu từ file .bak (SQL Server tạm trong Docker)');
-	const env = readEnv();
-	// load tạo bảng → cần rms_migrate (chủ DB)
-	const pgUser = 'rms_migrate';
-	const pgPass =
-		getKey(env, 'DB_USER') === pgUser
-			? getKey(env, 'DB_PASSWORD')
-			: process.env.SETUP_MIGRATE_PASSWORD || (await askSecret(`Mật khẩu ${pgUser} (PostgreSQL)`));
-	if (!pgPass) fail(`Thiếu mật khẩu ${pgUser} — đặt SETUP_MIGRATE_PASSWORD rồi chạy lại.`);
-	if (run('docker', ['inspect', MSSQL_CONTAINER], { capture: true }).status === 0)
-		fail(`Đã có container ${MSSQL_CONTAINER} (lần chạy trước) — xoá trước: docker rm -f -v ${MSSQL_CONTAINER}`);
-
-	// Mạng Docker của project dev (tạo nếu chưa có) — SQL Server tạm chỉ nằm trong mạng này, không mở cổng
-	if (compose(['up', '-d', 'redis'], { capture: true }).status !== 0) fail('Không dựng được mạng Docker của project.');
-	const network = `${compose(['config', '--format', 'json'], { capture: true }).out.match(/"name":\s*"([^"]+)"/)?.[1] || 'hospital_rms_dev'}_default`;
-	const composeEnv = fs.existsSync(COMPOSE_ENV) ? fs.readFileSync(COMPOSE_ENV, 'utf8') : '';
-	const pgHost = getKey(composeEnv, 'DEV_DB_SERVER') || 'host.docker.internal';
-	const image = process.env.MSSQL_IMAGE || 'mcr.microsoft.com/mssql/server:2025-latest';
-	// sa phải đủ phức tạp; chỉ truyền qua biến môi trường (`-e TÊN` không kèm giá trị), không in ra
-	const sa = `Rms#${crypto.randomBytes(16).toString('hex')}A`;
-	const secrets = { MSSQL_SA_PASSWORD: sa, MSSQL_SOURCE_PASSWORD: sa, PG_TARGET_PASSWORD: pgPass };
-	const sizeMb = Math.round(fs.statSync(file).size / 1048576);
-
-	const transfer = (...args) =>
-		compose(
-			[
-				'run', '--rm', '--no-deps', '-T',
-				'-e', `MSSQL_SOURCE_HOST=${MSSQL_CONTAINER}`, '-e', 'MSSQL_SOURCE_PASSWORD',
-				'-e', `PG_TARGET_HOST=${pgHost}`, '-e', `PG_TARGET_PORT=${getKey(env, 'DB_PORT') || 5432}`,
-				'-e', `PG_TARGET_DATABASE=${getKey(env, 'DB_DATABASE') || 'rms_hospital'}`,
-				'-e', `PG_TARGET_USER=${pgUser}`, '-e', 'PG_TARGET_PASSWORD',
-				'backend', 'node', 'scripts/pg-transfer/index.js', ...args,
-			],
-			{ env: secrets },
-		).status === 0;
-
-	try {
-		info(`Dựng SQL Server tạm (${image}) — lần đầu tải image khoảng 1,5 GB`);
-		const started = run(
-			'docker',
-			[
-				'run', '-d', '--name', MSSQL_CONTAINER, '--hostname', MSSQL_CONTAINER, '--network', network,
-				'-e', 'ACCEPT_EULA=Y', '-e', `MSSQL_PID=${process.env.MSSQL_PID || 'Express'}`, '-e', 'MSSQL_SA_PASSWORD',
-				'--label', 'rms.purpose=pg-transfer', image,
-			],
-			{ env: secrets, capture: true },
-		);
-		if (started.status !== 0) fail(`Không dựng được SQL Server tạm:\n${started.out.trim()}`);
-		info(`Copy ${path.basename(file)} (${sizeMb} MB) vào container`);
-		const dir = path.posix.dirname(BAK_IN_CONTAINER);
-		const steps = [
-			['exec', '-u', '0', MSSQL_CONTAINER, 'mkdir', '-p', dir],
-			['cp', file, `${MSSQL_CONTAINER}:${BAK_IN_CONTAINER}`],
-			// SQL Server chạy bằng user mssql (uid 10001) — phải đọc được file
-			['exec', '-u', '0', MSSQL_CONTAINER, 'chown', '10001', BAK_IN_CONTAINER],
-		];
-		for (const args of steps) {
-			const r = run('docker', args, { capture: true });
-			if (r.status !== 0) fail(`docker ${args[0]} lỗi:\n${r.out.trim()}`);
-		}
-		info('Restore …');
-		if (!transfer('restore', BAK_IN_CONTAINER)) fail('Restore file .bak lỗi (xem log ở trên).');
-		info('Precheck (chỉ đọc) …');
-		if (!transfer('precheck')) fail('Precheck báo lỗi chặn (xem log ở trên) — sửa dữ liệu nguồn rồi chạy lại.');
-		info('Load → PostgreSQL …');
-		if (!transfer('load'))
-			fail('Load lỗi (xem log ở trên). DB PostgreSQL có thể đã có một phần dữ liệu: xoá DB rms_hospital rồi chạy lại.');
-		info('Verify …');
-		if (!transfer('verify')) fail('Verify thấy chênh lệch giữa SQL Server và PostgreSQL (xem log ở trên).');
-		ok('Đã chuyển dữ liệu từ file .bak');
-	} finally {
-		run('docker', ['rm', '-f', '-v', MSSQL_CONTAINER], { capture: true });
-		info('Đã xoá SQL Server tạm cùng bản sao file .bak');
-	}
-};
-
 // ── Bước 7b: file upload + khoá bí mật của hệ thống cũ ─────────────────
 const OLD_FILES = [
 	{ kind: 'uploads', arg: UPLOADS_ARG, env: 'SETUP_UPLOADS_FILE', label: 'File upload cũ (uploads.tar.gz)' },
@@ -911,7 +808,7 @@ const OLD_FILES = [
 ];
 
 // Trả [{ kind, file }] cần giải nén. Đường dẫn lấy từ tham số / biến môi trường / chọn
-// bằng --import (chosen); vừa chuyển từ .bak / dump (askAll) mà chưa có thì hỏi, Enter = bỏ qua.
+// bằng --import (chosen); vừa khôi phục dump (askAll) mà chưa có thì hỏi, Enter = bỏ qua.
 const askOldFiles = async (askAll, chosen = {}) => {
 	const picked = [];
 	let hinted = false;
@@ -960,11 +857,9 @@ const importOldFiles = (picked) => {
 	}
 };
 
-const initSystem = ({ replaceLegacy = false } = {}) => {
+const initSystem = () => {
 	step('Vai trò hệ thống + tài khoản Super Admin / Admin (init:system)');
 	const args = [`--username=${SUPERADMIN}`, `--admin-username=${ADMIN}`];
-	// Chỉ ngay sau khi chuyển từ .bak: thay tài khoản "admin" của hệ thống cũ
-	if (replaceLegacy) args.push('--replace-legacy-admin');
 	if (runBackend('scripts/init-system.js', args).status !== 0) fail('init:system lỗi (xem log ở trên).');
 	info('Mật khẩu tạm (nếu vừa tạo) CHỈ in 1 lần ở trên — lưu lại trước khi đóng cửa sổ.');
 };
@@ -1022,14 +917,12 @@ const main = async () => {
 	const oldFiles = await askOldFiles(!!source && !chosen.fromDir, chosen);
 	let swap = null;
 	if (source) {
-		if (source.type === 'bak') await transferFromBak(source.file);
-		else swap = await restoreDump(source);
+		swap = await restoreDump(source);
 		s = dbCheck();
 	}
 	try {
 		migrate(s);
-		// Chỉ ngay sau khi chuyển từ .bak SQL Server; dump PostgreSQL đã có tài khoản của hệ thống mới
-		initSystem({ replaceLegacy: source?.type === 'bak' });
+		initSystem();
 		seedCatalogs();
 		if (oldFiles.length) importOldFiles(oldFiles);
 		await start();
@@ -1038,8 +931,7 @@ const main = async () => {
 		throw err;
 	}
 	swap?.dropOld();
-	// .bak (SQL Server) giữ lại — chỉ xoá bản backup PostgreSQL và gói .tar.gz đã nạp
-	removeImported([source?.type === 'dump' ? source.file : '', ...oldFiles.map((f) => f.file)]);
+	removeImported([source?.file, ...oldFiles.map((f) => f.file)]);
 	console.log('\n\x1b[32mXong.\x1b[0m Chạy lại lệnh này bất cứ lúc nào — bước đã xong sẽ được bỏ qua.');
 };
 

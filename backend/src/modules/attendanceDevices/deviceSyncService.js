@@ -320,7 +320,7 @@ const resyncDevice = async (deviceId, actorId) => {
 
 // Ghi danh khóa học đổi (duyệt / hủy duyệt / chuyển lớp...) ⇒ đồng bộ ngay xuống máy chấm
 // công thay vì chờ job 5 phút. Nghe qua eventService để module training không phụ thuộc
-// ngược vào module này (scripts/check-deps.js).
+// ngược vào module này (scripts/check.js deps).
 onUpdate('course_enrollment', requestSync);
 // Vừa ghép mã trên máy với học viên (devicePinLinkService — không require ngược file này)
 onUpdate(pinLinks.PIN_LINK_ENTITY, requestSync);

@@ -9,9 +9,38 @@
 //   index trùng, index hỏng, bảng không khoá chính. test:pg kiểm cùng các mục này.
 // Phần 2 — số liệu để quyết định: bảng lớn nhất, index phình, index không dùng,
 //   partition theo tháng, tỉ lệ trúng cache, truy vấn tốn thời gian nhất.
+//
+// node scripts/db-health.js --setup-status
+//   Chỉ kiểm tra nhanh cho scripts/setup-dev.js ở thư mục gốc (quyết định tạo DB,
+//   `migrate init` hay `migrate up`): in 1 dòng JSON, bắt đầu bằng @@db-check:
+//     { ok: true, tracked, empty, pending }   kết nối được
+//     { ok: false, code, message }            không kết nối được (code = SQLSTATE / lỗi mạng)
+//   Luôn thoát mã 0 (kết quả nằm trong JSON).
 require('../src/config/loadEnv');
 const { getPool } = require('../src/config/db');
 const h = require('./lib/dbHealth');
+
+const setupStatus = async () => {
+	const print = (obj) => console.log(`@@db-check ${JSON.stringify(obj)}`);
+	let pool;
+	try {
+		pool = await getPool();
+	} catch (err) {
+		return print({ ok: false, code: err.code || null, message: err.message });
+	}
+	try {
+		const migrator = require('../src/database/migrator');
+		const { recordset } = await pool.request().query(
+			`SELECT count(*)::int AS n FROM pg_class
+			 WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')
+			   AND relname <> 'schema_migrations'`,
+		);
+		const s = await migrator.status();
+		print({ ok: true, tracked: s.tracked, empty: recordset[0].n === 0, pending: s.pending.length });
+	} catch (err) {
+		print({ ok: false, code: err.code || null, message: err.message });
+	}
+};
 
 const section = (title, rows, empty = 'không có') => {
 	console.log(`\n== ${title}`);
@@ -77,12 +106,15 @@ const main = async () => {
 	return newFks.length + redundant.length + invalid.length + noPk.length;
 };
 
-main()
-	.then((problems) => {
-		if (problems) console.log(`\n✗ ${problems} lỗi schema ở phần 1`);
-		process.exit(problems ? 1 : 0);
-	})
-	.catch((err) => {
-		console.error(err.message);
-		process.exit(2);
-	});
+if (process.argv.includes('--setup-status')) {
+	setupStatus().then(() => process.exit(0));
+} else
+	main()
+		.then((problems) => {
+			if (problems) console.log(`\n✗ ${problems} lỗi schema ở phần 1`);
+			process.exit(problems ? 1 : 0);
+		})
+		.catch((err) => {
+			console.error(err.message);
+			process.exit(2);
+		});

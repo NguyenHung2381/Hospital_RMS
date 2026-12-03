@@ -17,8 +17,9 @@
 #   INCLUDE_IMPORT=1  lấy cả /data/backup/import (file .bak / gói đã dùng khi cài, thường lớn)
 #   KEEP_REMOTE=1     không xoá thư mục tạm trên máy chủ
 #
-# uploads.tar.gz / secrets.tar.gz cùng định dạng mục C.6 infra/chuyen-du-lieu-sang-postgresql.md:
-# nạp vào máy dev bằng  npm run setup:dev -- --uploads=<file> --secrets=<file>
+# uploads.tar.gz / secrets.tar.gz (tar czf -C <volume> .) nạp vào máy dev bằng
+#   npm run setup:dev -- --uploads=<file> --secrets=<file>
+# hoặc vào máy chủ mới: infra/cai-dat-may-ao-ubuntu.md, bước 7.
 set -euo pipefail
 
 HOST="${1:-}"

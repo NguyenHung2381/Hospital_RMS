@@ -22,7 +22,7 @@
 #   bash setup-server.sh --list          # xem tên các bước
 #   REBUILD=1 bash setup-server.sh build start   # build lại image dù đã có
 #
-# Cài từ đầu bằng dữ liệu cũ (DB_MODE=restore / transfer): chép bản backup PostgreSQL,
+# Cài từ đầu bằng dữ liệu cũ (DB_MODE=restore): chép bản backup PostgreSQL,
 # uploads.tar.gz, secrets.tar.gz vào IMPORT_DIR (mặc định /data/backup/import, bước disk
 # tạo) — trước hoặc trong lúc chạy. Bước database / files tự tìm ở đó, chọn theo số
 # (ASSUME_YES=1: mới nhất); chưa có bản backup thì script chờ. Không cần bước import.
@@ -54,21 +54,19 @@
 #   TRUSTED_PROXIES IP reverse proxy (proxy) — nginx chặn máy khác gọi thẳng 8081
 #   WEB_CONCURRENCY số worker backend (mặc định số vCPU − 2, tối thiểu 1)
 #   ENABLE_CLAMAV   yes | no — quét virus file upload (mặc định no khi RAM < 8 GB)
-#   DB_MODE         new (DB trống) | transfer (chuyển dữ liệu từ file .bak SQL Server)
-#                   | restore (khôi phục từ bản backup PostgreSQL — file dump).
-#                   Không đặt thì hỏi "Có dữ liệu của hệ thống cũ không", có thì hỏi loại
-#   BAK_FILE        đường dẫn file .bak trên máy này (DB_MODE=transfer)
+#   DB_MODE         new (DB trống) | restore (khôi phục từ bản backup PostgreSQL — file dump).
+#                   Không đặt thì hỏi "Có dữ liệu của hệ thống cũ không"
 #   DUMP_FILE       đường dẫn file backup PostgreSQL (DB_MODE=restore) — không đặt thì chọn
 #                   trong IMPORT_DIR:
 #                   .dump (pg_dump -Fc, như backup hằng đêm rms_hospital_<ngày>.dump),
 #                   .sql (pg_dump thường), có thể nén .gz — nhận dạng theo nội dung.
 #                   Khôi phục bằng superuser postgres, giữ nguyên chủ sở hữu + quyền
 #   UPLOADS_FILE    uploads.tar.gz — file người dùng đã upload lên hệ thống cũ (volume
-#                   server_uploads cũ, cách đóng gói: mục C.6 infra/chuyen-du-lieu-sang-postgresql.md).
+#                   server_uploads cũ, đóng gói bằng scripts/pull-server-data.sh).
 #                   Bước files giải nén vào volume server_uploads mới. none = bỏ qua
 #   SECRETS_FILE    secrets.tar.gz — khoá giải mã 2FA + JWT secret của hệ thống cũ (volume
 #                   server_secrets cũ). Thiếu thì người đã bật 2FA phải thiết lập lại. none = bỏ qua
-#                   Không đặt 2 biến này thì (DB_MODE=transfer | restore) chọn trong IMPORT_DIR,
+#                   Không đặt 2 biến này thì (DB_MODE=restore) chọn trong IMPORT_DIR,
 #                   không có thì bỏ qua. Mỗi loại chỉ giải nén 1 lần — nạp lại / gói khác: bước import
 #   HARDEN_SSH      yes | no — tắt đăng nhập SSH bằng mật khẩu, chặn root
 #   DNS_SERVERS     IP máy chủ DNS thêm cho máy này, cách nhau bằng dấu cách (vd "1.1.1.1 8.8.8.8",
@@ -78,8 +76,7 @@
 #   ADMIN_USERNAME  tên đăng nhập tài khoản Super Admin — toàn quyền (mặc định superadmin)
 #   LIMITED_ADMIN_USERNAME
 #                   tài khoản Admin — chỉ NCKH, đào tạo / CME, người dùng (mặc định admin).
-#                   Tạo khi DB_MODE=new, hoặc ngay sau khi chuyển từ .bak (thay tài khoản
-#                   "admin" toàn quyền của hệ thống cũ). Mật khẩu tạm của cả 2 in ra 1 lần ở bước
+#                   Tạo khi DB_MODE=new. Mật khẩu tạm của cả 2 in ra 1 lần ở bước
 #                   database, bắt đổi khi đăng nhập lần đầu
 #   REPO_URL        mặc định git@github.com:NguyenHung2381/Hospital_RMS.git
 #   APP_DIR         mặc định /data/code/Hospital_RMS
@@ -200,7 +197,7 @@ save_conf() {
 	{
 		echo "# Câu trả lời của scripts/setup-server.sh — sửa tay được, xoá dòng để được hỏi lại"
 		for k in DATA_DISK ACCESS_MODE DOMAIN LE_EMAIL TRUSTED_PROXIES WEB_CONCURRENCY \
-			ENABLE_CLAMAV DB_MODE BAK_FILE DUMP_FILE UPLOADS_FILE SECRETS_FILE HARDEN_SSH DNS_SERVERS \
+			ENABLE_CLAMAV DB_MODE DUMP_FILE UPLOADS_FILE SECRETS_FILE HARDEN_SSH DNS_SERVERS \
 			REPO_URL APP_DIR WEB_PORT ADMIN_USERNAME LIMITED_ADMIN_USERNAME; do
 			[ -n "${!k:-}" ] && printf '%s=%q\n' "$k" "${!k}"
 		done
@@ -259,7 +256,7 @@ collect_answers() {
 	if [ -f "$CONF_FILE" ]; then . "$CONF_FILE"; fi
 	local k
 	for k in DATA_DISK ACCESS_MODE DOMAIN LE_EMAIL TRUSTED_PROXIES WEB_CONCURRENCY \
-		ENABLE_CLAMAV DB_MODE BAK_FILE DUMP_FILE UPLOADS_FILE SECRETS_FILE HARDEN_SSH DNS_SERVERS REPO_URL; do
+		ENABLE_CLAMAV DB_MODE DUMP_FILE UPLOADS_FILE SECRETS_FILE HARDEN_SSH DNS_SERVERS REPO_URL; do
 		printf -v "$k" '%s' "${!k:-}"
 	done
 	APP_DIR="${APP_DIR:-/data/code/Hospital_RMS}"
@@ -330,7 +327,7 @@ collect_answers() {
 
 	# Dữ liệu cũ → DB_MODE (đặt sẵn DB_MODE thì không hỏi)
 	if [ -z "${DB_MODE:-}" ]; then
-		local has_old="" old_kind=""
+		local has_old=""
 		while :; do
 			ask has_old "Có dữ liệu của hệ thống cũ cần chuyển sang không (y/N)" n
 			case "${has_old,,}" in
@@ -344,20 +341,14 @@ collect_answers() {
 			DB_MODE=new
 			ok "Hệ thống mới, DB trống"
 		else
-			info "Dữ liệu cũ là:"
-			info "  1 — bản backup PostgreSQL của hệ thống mới (file .dump / .sql, có thể nén .gz)"
-			info "  2 — file .bak của SQL Server (hệ thống cũ trước khi chuyển sang PostgreSQL)"
-			ask_choice old_kind "Chọn" 1 1 2
-			if [ "$old_kind" = 1 ]; then DB_MODE=restore; else DB_MODE=transfer; fi
+			DB_MODE=restore
+			info "Dữ liệu cũ: bản backup PostgreSQL (file .dump / .sql, có thể nén .gz)"
 		fi
-	fi
-	if [ "$DB_MODE" = transfer ]; then
-		ask BAK_FILE "Đường dẫn file .bak trên máy này" "/data/backup/db/RMS_HOSPITAL_chuyen_pg.bak"
 	fi
 	if [ "$DB_MODE" != new ]; then
 		# Không hỏi đường dẫn: tới bước database / files script tự tìm trong IMPORT_DIR, chọn theo số
-		info "Chép $([ "$DB_MODE" = restore ] && echo 'bản backup PostgreSQL, ')uploads.tar.gz, secrets.tar.gz (mục C.6 tài liệu"
-		info "chuyển dữ liệu) vào $IMPORT_DIR — lúc nào cũng được, tới bước cần file mà chưa có thì script chờ:"
+		info "Chép bản backup PostgreSQL, uploads.tar.gz, secrets.tar.gz (scripts/pull-server-data.sh"
+		info "đóng gói từ máy cũ) vào $IMPORT_DIR — lúc nào cũng được, tới bước cần file mà chưa có thì script chờ:"
 		info "  scp <các file> $USER@$(server_ip):$IMPORT_DIR/"
 	fi
 
@@ -377,7 +368,6 @@ collect_answers() {
 	case "$DB_MODE" in
 	new) info "Dữ liệu cũ     : không — DB trống" ;;
 	restore) info "Dữ liệu cũ     : bản backup PostgreSQL${DUMP_FILE:+ ($DUMP_FILE)}" ;;
-	transfer) info "Dữ liệu cũ     : file .bak SQL Server ($BAK_FILE)" ;;
 	esac
 	[ "$DB_MODE" = new ] || info "File cần nạp   : chọn trong $IMPORT_DIR"
 	info "Khoá SSH m.khẩu: $HARDEN_SSH"
@@ -398,8 +388,11 @@ derive_settings() {
 	*) die "ACCESS_MODE không hợp lệ: $ACCESS_MODE (ip | proxy | letsencrypt)" ;;
 	esac
 	[ "$ACCESS_MODE" != letsencrypt ] || [ -n "$LE_EMAIL" ] || die "ACCESS_MODE=letsencrypt cần LE_EMAIL"
-	case "$DB_MODE" in new | transfer | restore) ;; *) die "DB_MODE không hợp lệ: $DB_MODE (new | transfer | restore)" ;; esac
-	[ "$DB_MODE" != transfer ] || [ -n "$BAK_FILE" ] || die "DB_MODE=transfer cần BAK_FILE"
+	case "$DB_MODE" in
+	new | restore) ;;
+	transfer) die "DB_MODE=transfer (chuyển từ .bak SQL Server) đã bỏ — dùng new hoặc restore (bản backup PostgreSQL)" ;;
+	*) die "DB_MODE không hợp lệ: $DB_MODE (new | restore)" ;;
+	esac
 	[[ "$WEB_CONCURRENCY" =~ ^[1-9][0-9]?$ ]] || die "WEB_CONCURRENCY phải là số ≥ 1"
 	if ! [[ "$WEB_PORT" =~ ^[1-9][0-9]{0,4}$ ]] || [ "$WEB_PORT" -gt 65535 ]; then die "WEB_PORT không hợp lệ: $WEB_PORT"; fi
 	FRONTEND_BIND=${WEB_PORT}
@@ -964,26 +957,11 @@ restore_dump() { # restore_dump FILE [DB]
 step_database() {
 	log "Dựng database ($DB_MODE)"
 	cd "$APP_DIR"
-	local tables transferred=0 restored=0
+	local tables restored=0
 	tables="$(psql -h 127.0.0.1 -U rms_migrate -d rms_hospital -tAc \
 		"SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")"
 	if [ "$tables" -gt 0 ]; then
 		ok "DB đã có $tables bảng, không dựng lại"
-	elif [ "$DB_MODE" = transfer ]; then
-		local a
-		until [ -r "$BAK_FILE" ]; do
-			info "Chưa thấy $BAK_FILE. Trên máy của bạn chép file lên (mục 7 tài liệu):"
-			info "  scp <file>.bak $USER@$(server_ip):$BAK_FILE"
-			read -rp "   Chép xong nhấn Enter (q để dừng): " a </dev/tty
-			[ "$a" != q ] || die "Dừng. Chép file .bak lên rồi chạy lại: bash $SELF database files start https ports backup jwt ssh"
-		done
-		chmod 600 "$BAK_FILE" 2>/dev/null || true
-		info "Chuyển dữ liệu từ $BAK_FILE (dựng SQL Server tạm trong Docker, lâu tuỳ dung lượng)"
-		compose up -d redis # tạo mạng Docker của stack
-		PG_TARGET_PASSWORD="$(migrate_password)" \
-			bash "$APP_DIR/backend/scripts/pg-transfer/transfer-from-bak.sh" "$BAK_FILE"
-		ok "Chuyển dữ liệu xong"
-		transferred=1
 	elif [ "$DB_MODE" = restore ]; then
 		local a
 		# DUMP_FILE đặt sẵn (biến môi trường / rms-setup.env) thì dùng, không thì chọn trong IMPORT_DIR
@@ -1021,15 +999,10 @@ step_database() {
 
 	# Vai trò hệ thống + tài khoản Super Admin + Admin. Chạy lại an toàn: đã có thì bỏ qua.
 	#  - DB mới: tạo cả 2 tài khoản, nạp danh mục.
-	#  - Vừa chuyển từ .bak (lần chạy này): tài khoản toàn quyền duy nhất là "admin" của hệ
-	#    thống cũ thì bỏ nó (xoá / vô hiệu hoá + đổi tên admin_cu), tạo superadmin + admin mới.
-	#  - DB chuyển từ trước (chạy lại), hoặc khôi phục từ file dump (DB_MODE=restore — tài khoản
-	#    của hệ thống mới sẵn trong bản backup): chỉ bảo đảm có Super Admin, không đụng tài khoản cũ.
+	#  - Khôi phục từ file dump (DB_MODE=restore — tài khoản sẵn trong bản backup): chỉ bảo
+	#    đảm có Super Admin, không đụng tài khoản cũ.
 	log "Vai trò hệ thống và tài khoản quản trị"
-	if [ "$transferred" = 1 ]; then
-		run_backend_script scripts/init-system.js --username="$ADMIN_USERNAME" \
-			--admin-username="$LIMITED_ADMIN_USERNAME" --replace-legacy-admin
-	elif [ "$DB_MODE" = new ]; then
+	if [ "$DB_MODE" = new ]; then
 		run_backend_script scripts/init-system.js --username="$ADMIN_USERNAME" \
 			--admin-username="$LIMITED_ADMIN_USERNAME"
 		# Danh mục NCKH, đào tạo / CME, nhân sự — chỉ nạp bảng còn trống
@@ -1070,11 +1043,11 @@ remove_imported() {
 }
 
 # ─── 9b. File upload + khoá bí mật của hệ thống cũ ──────────────────────────
-# Giải nén uploads.tar.gz / secrets.tar.gz (mục C.6 tài liệu chuyển dữ liệu) vào volume
+# Giải nén uploads.tar.gz / secrets.tar.gz (scripts/pull-server-data.sh đóng gói) vào volume
 # server_uploads / server_secrets bằng backend/scripts/import-old-files.sh, chạy trong
 # container backend (compose tự tạo volume nếu chưa có). Mỗi loại chỉ 1 lần.
-# File lấy từ UPLOADS_FILE / SECRETS_FILE nếu đặt sẵn, không thì (DB_MODE transfer |
-# restore) chọn trong IMPORT_DIR; không có thì bỏ qua — nạp sau bằng bước import.
+# File lấy từ UPLOADS_FILE / SECRETS_FILE nếu đặt sẵn, không thì (DB_MODE=restore)
+# chọn trong IMPORT_DIR; không có thì bỏ qua — nạp sau bằng bước import.
 step_files() {
 	local kind var file a imported=0 changed=0 scanned=0 found=()
 	for kind in uploads secrets; do
@@ -1101,7 +1074,7 @@ step_files() {
 			[ -n "$file" ] || continue
 		fi
 		until [ -r "$file" ]; do
-			info "Chưa thấy $file. Trên máy chủ cũ đóng gói rồi chép lên (mục C.6 tài liệu chuyển dữ liệu):"
+			info "Chưa thấy $file. Lấy từ máy chủ cũ (scripts/pull-server-data.sh) rồi chép lên:"
 			info "  scp $kind.tar.gz $USER@$(server_ip):$file"
 			read -rp "   Chép xong nhấn Enter (s = bỏ qua file này, q = dừng): " a </dev/tty
 			[ "$a" != q ] || die "Dừng. Chép file lên rồi chạy lại: bash $SELF files start"

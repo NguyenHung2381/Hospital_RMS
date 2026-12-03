@@ -1,4 +1,4 @@
-// Kiểm tra tĩnh (check-route-permissions.js, test/permissions/routeMatrix.test.js)
+// Kiểm tra tĩnh (scripts/check.js routes / requires, test/permissions/routeMatrix.test.js)
 // chỉ nạp app.js để đọc danh sách route — không kết nối DB, không ký token thật.
 // Nhưng app.js DỪNG tiến trình khi thiếu biến bắt buộc (DB, JWT...) nên trên
 // máy không có .env (CI GitHub Actions, bản clone mới) 2 bước này luôn lỗi.

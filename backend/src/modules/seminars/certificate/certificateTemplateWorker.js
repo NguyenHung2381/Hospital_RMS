@@ -21,7 +21,7 @@ const JOBS = {
 	vectorTexts: (buf) => V.extractVectorTextsCore(buf),
 };
 
-// Bị require() ở luồng chính (vd scripts/check-requires.js) thì không làm gì
+// Bị require() ở luồng chính (vd scripts/check.js requires) thì không làm gì
 if (!isMainThread && parentPort) {
 	const job = JOBS[workerData.mode];
 	Promise.resolve()

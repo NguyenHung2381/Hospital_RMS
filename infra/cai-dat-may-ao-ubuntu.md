@@ -17,8 +17,6 @@ PostgreSQL **không** chạy trong Docker. Container backend gọi về máy hos
 
 > **Vì sao để Docker và dữ liệu PostgreSQL trên ổ 2?** Ổ hệ điều hành chỉ 50 GB. Image Docker, cache build, file người dùng upload, dữ liệu và file backup của PostgreSQL đều tăng dần. Để chung với hệ điều hành thì sớm muộn ổ 1 đầy và máy treo. Ổ 2 chứa toàn bộ phần dữ liệu, ổ 1 chỉ còn hệ điều hành và chương trình.
 
-> **Đang có dữ liệu trên SQL Server cũ?** Hệ thống giờ chỉ chạy PostgreSQL. Dữ liệu cũ được chuyển sang 1 lần từ **file backup `.bak`** ở bước 12.2, không cần cài SQL Server lên máy này (script tự dựng SQL Server tạm trong Docker rồi xoá).
-
 PostgreSQL 18 có bản chính thức cho cả Ubuntu 24.04 và 26.04 (kho PGDG). Ubuntu 24.04 LTS cũng dùng được với đúng các bước dưới đây.
 
 ---
@@ -47,9 +45,9 @@ Script hỏi vài câu ở đầu rồi tự chạy hết (lần đầu 20–40 
 | Ổ dùng làm `/data` | Script liệt kê các ổ **chưa phân vùng, chưa có dữ liệu** và bắt gõ lại tên ổ trước khi format. Ổ đã có phân vùng/dữ liệu thì không bao giờ bị format. `none` = để `/data` trên ổ hệ điều hành |
 | Cách truy cập web | `ip` (thử bằng `http://<IP-VM>:8081`), `proxy` (reverse proxy HTTPS của bệnh viện ở máy khác), `letsencrypt` (dựng HTTPS ngay trên máy ảo) |
 | Số worker, ClamAV | Mặc định theo số vCPU và RAM của máy |
-| Có dữ liệu của hệ thống cũ không | `n` (mặc định) = hệ thống mới, DB trống. `y` (gõ `c` / `có` cũng được) thì hỏi tiếp loại dữ liệu: `1` bản backup PostgreSQL (file dump `.dump` / `.sql`, có thể `.gz`, mục 14.2) hoặc `2` file `.bak` SQL Server (bước 7). Đặt sẵn `DB_MODE=new` / `restore` / `transfer` thì không hỏi |
+| Có dữ liệu của hệ thống cũ không | `n` (mặc định) = hệ thống mới, DB trống. `y` (gõ `c` / `có` cũng được) = khôi phục từ bản backup PostgreSQL (file dump `.dump` / `.sql`, có thể `.gz`, mục 14.2). Đặt sẵn `DB_MODE=new` / `restore` thì không hỏi |
 
-**Cài từ đầu bằng dữ liệu cũ** (trả lời `y` ở câu trên): không phải gõ đường dẫn file. Chép bản backup PostgreSQL, `uploads.tar.gz` (file người dùng đã upload) và `secrets.tar.gz` (khoá 2FA + JWT, đóng gói theo mục C.6 [chuyen-du-lieu-sang-postgresql.md](chuyen-du-lieu-sang-postgresql.md)) vào **`/data/backup/import/`** — trước khi chạy (máy có sẵn `/data`) hoặc trong lúc chạy (bước `disk` tạo thư mục). Bước `database` / `files` tự tìm ở đó, liệt kê để chọn theo số; chưa có bản backup thì script chờ bạn chép. Thiếu `uploads` / `secrets` thì bỏ qua, nạp sau bằng bước `import`.
+**Cài từ đầu bằng dữ liệu cũ** (trả lời `y` ở câu trên): không phải gõ đường dẫn file. Chép bản backup PostgreSQL, `uploads.tar.gz` (file người dùng đã upload) và `secrets.tar.gz` (khoá 2FA + JWT) — cả 3 lấy từ máy cũ bằng `scripts/pull-server-data.sh`, xem bước 7 — vào **`/data/backup/import/`** — trước khi chạy (máy có sẵn `/data`) hoặc trong lúc chạy (bước `disk` tạo thư mục). Bước `database` / `files` tự tìm ở đó, liệt kê để chọn theo số; chưa có bản backup thì script chờ bạn chép. Thiếu `uploads` / `secrets` thì bỏ qua, nạp sau bằng bước `import`.
 
 ```bash
 scp rms_hospital_<ngày>.dump uploads.tar.gz secrets.tar.gz rms:/data/backup/import/
@@ -91,7 +89,7 @@ Phần còn lại của tài liệu giải thích từng bước script làm, đ
 4. [Cập nhật hệ thống, IP tĩnh, múi giờ, swap](#4-cập-nhật-hệ-thống-ip-tĩnh-múi-giờ-swap)
 5. [Chia ổ thứ 2 và mount `/data`](#5-chia-ổ-thứ-2-và-mount-data)
 6. [Cài PostgreSQL 18 (ngoài Docker)](#6-cài-postgresql-18-ngoài-docker)
-7. [Đưa file backup SQL Server lên máy ảo (nếu chuyển dữ liệu cũ)](#7-đưa-file-backup-sql-server-lên-máy-ảo-nếu-chuyển-dữ-liệu-cũ)
+7. [Đưa dữ liệu của máy cũ lên máy ảo (nếu có)](#7-đưa-dữ-liệu-của-máy-cũ-lên-máy-ảo-nếu-có)
 8. [Cài Docker Engine (dữ liệu trên ổ 2)](#8-cài-docker-engine-dữ-liệu-trên-ổ-2)
 9. [Cài Node.js (tuỳ chọn)](#9-cài-nodejs-tuỳ-chọn)
 10. [Lấy source code về ổ 2](#10-lấy-source-code-về-ổ-2)
@@ -121,8 +119,6 @@ Quy ước trong tài liệu:
 | Mạng | 1 card, IP tĩnh trong LAN, ra được Internet (để tải gói, xem 1.1) | |
 
 RAM ước tính: PostgreSQL ~3–4 GB (`shared_buffers` + cache, bước 6), ClamAV (quét virus file upload) ~1,5 GB, backend ~300 MB mỗi worker, Redis + Nginx < 250 MB, hệ điều hành ~1 GB. Máy 8 GB thì để `WEB_CONCURRENCY=2` (bước 11.3) và chép `infra/postgresql/rms-ram-8gb.conf` (PostgreSQL ~2,5–3 GB, bước 6.3), RAM ít hơn nữa thì tắt ClamAV.
-
-Lúc chuyển dữ liệu cũ từ file `.bak` (bước 12.2), máy cần thêm ~2 GB RAM trống cho SQL Server tạm trong Docker: tạm dừng ClamAV trong lúc chuyển nếu máy chỉ có 8 GB.
 
 Trên hypervisor (VMware, Hyper-V, Proxmox…), gắn **cả 2 ổ trước khi cài Ubuntu**, để trình cài đặt thấy cả hai và bạn chọn đúng ổ 1.
 
@@ -293,7 +289,7 @@ tmux attach -t rms     # vào lại sau khi SSH lại
 **Trên máy của bạn:**
 
 ```bash
-scp ./RMS_HOSPITAL.bak rms:/tmp/          # máy bạn → máy ảo
+scp ./uploads.tar.gz rms:/tmp/            # máy bạn → máy ảo
 scp rms:/data/backup/file.tar.gz ./        # máy ảo → máy bạn
 ```
 
@@ -503,7 +499,7 @@ ls -la /data
 | `/data/code/Hospital_RMS` | Source code (git clone) + file `.env` |
 | `/data/docker` | Toàn bộ dữ liệu Docker: image, container, **volume** (file upload, log hoạt động, JWT secret, khoá 2FA) |
 | `/data/pgsql` | Dữ liệu PostgreSQL (tạo ở bước 6) |
-| `/data/backup/db` | Bản `pg_dump` hằng ngày + trước mỗi lần migration; file `.bak` SQL Server lúc chuyển dữ liệu |
+| `/data/backup/db` | Bản `pg_dump` hằng ngày + trước mỗi lần migration |
 | `/data/backup/files` | Bản sao lưu volume Docker |
 
 ### 5.5. Kiểm tra tự mount sau khi khởi động lại
@@ -666,30 +662,24 @@ Chứng chỉ hết hạn sau 5 năm — tạo lại và chép lại trước ng
 
 ---
 
-## 7. Đưa file backup SQL Server lên máy ảo (nếu chuyển dữ liệu cũ)
+## 7. Đưa dữ liệu của máy cũ lên máy ảo (nếu có)
 
 Bỏ qua mục này nếu dựng hệ thống mới, chưa có dữ liệu.
 
-Trên SQL Server cũ, server phải đang chạy **bản code cuối còn hỗ trợ SQL Server (commit `dd0f62e`)** và đã chạy hết migration của bản đó. Lấy bản backup đầy đủ, không làm gián đoạn lịch backup đang có:
-
-```sql
-BACKUP DATABASE [RMS_HOSPITAL] TO DISK = N'D:\Backup\RMS_HOSPITAL_chuyen_pg.bak'
-WITH COPY_ONLY, CHECKSUM, INIT;
-```
-
-**Trên máy của bạn**, chép file lên máy ảo:
+**Trên máy của bạn** (Windows: Git Bash), kéo dữ liệu từ máy chủ đang chạy về: bản backup PostgreSQL mới nhất, `uploads.tar.gz` (volume `server_uploads`) và `secrets.tar.gz` (volume `server_secrets` — khoá 2FA + JWT). Script kiểm tra SHA-256 rồi dọn thư mục tạm trên máy chủ:
 
 ```bash
-scp RMS_HOSPITAL_chuyen_pg.bak rms:/data/backup/db/
+bash scripts/pull-server-data.sh <user>@<IP-máy-cũ> D:/rms-backup/chuyen-may
 ```
 
-Rồi trên máy ảo, chỉ cho chủ file đọc (file chứa toàn bộ dữ liệu bệnh viện):
+Rồi chép bản dump mới nhất (trong `backup/db/`) cùng 2 gói `.tar.gz` lên máy ảo mới, vào `/data/backup/import/` (bước `database` / `files` / `import` của `setup-server.sh` tìm ở đó):
 
 ```bash
-chmod 600 /data/backup/db/RMS_HOSPITAL_chuyen_pg.bak
+cd D:/rms-backup/chuyen-may
+scp backup/db/rms_hospital_<ngày>.dump uploads.tar.gz secrets.tar.gz rms:/data/backup/import/
 ```
 
-Ổ `/data` cần trống ≈ **3 lần** kích thước file `.bak` (file gốc + DB restore tạm + dữ liệu PostgreSQL). Việc chuyển chạy ở bước 12.2, sau khi đã build image.
+Các file này chứa toàn bộ dữ liệu bệnh viện và khoá 2FA: không để trong repo, xoá bản trên máy bạn sau khi đã cất ở NAS.
 
 ---
 
@@ -953,17 +943,9 @@ docker compose -f docker-compose.prod.yml run --rm --no-deps -T \
   backend node scripts/migrate.js init
 ```
 
-**b) Chuyển dữ liệu từ file backup SQL Server** (đã chép ở bước 7): **không** chạy `migrate init`, để DB `rms_hospital` rỗng. Chạy trong `tmux`:
+**b) Khôi phục từ bản backup PostgreSQL của máy cũ** (đã chép ở bước 7): **không** chạy `migrate init`; khôi phục bằng bước `database` của `setup-server.sh` (mục 14.2), bước đó tự chạy các lệnh dưới đây.
 
-```bash
-docker compose -f docker-compose.prod.yml up -d redis    # tạo mạng Docker của stack
-PG_TARGET_PASSWORD="$DB_PASSWORD" \
-  backend/scripts/pg-transfer/transfer-from-bak.sh /data/backup/db/RMS_HOSPITAL_chuyen_pg.bak
-```
-
-Script dựng 1 container SQL Server tạm (không mở cổng ra ngoài), restore file, kiểm tra dữ liệu (`precheck`), chép sang PostgreSQL (`load`), đối chiếu số dòng + checksum từng bảng (`verify`), rồi xoá container tạm. Báo `❌` ở bước nào thì dừng ở bước đó; đọc [chuyen-du-lieu-sang-postgresql.md](chuyen-du-lieu-sang-postgresql.md) để xử lý, diễn tập và lên kế hoạch ngày chuyển thật.
-
-Sau đó, với cả 2 trường hợp, chạy các migration còn lại rồi kiểm tra trạng thái (mọi file phải có `✓`). Sau khi chuyển dữ liệu, bảng `schema_migrations` còn rỗng nên các file trong `backend/database/migrations/` chạy lần đầu; chúng chạy lại được an toàn.
+Sau đó chạy các migration mới hơn bản backup (nếu có) rồi kiểm tra trạng thái (mọi file phải có `✓`):
 
 ```bash
 for cmd in up status; do
@@ -982,7 +964,7 @@ docker compose -f docker-compose.prod.yml run --rm --no-deps -T \
 unset DB_PASSWORD
 ```
 
-Lệnh in **mật khẩu tạm 1 lần duy nhất**: chép lại, đăng nhập và đổi mật khẩu trong 7 ngày. Quên hoặc quá hạn: chạy lại với thêm `--reset-admin --username=<tài khoản>` (cấp mật khẩu tạm mới, mở khoá, đăng xuất mọi phiên). Chạy lại an toàn: vai trò đã có thì không đụng tới quyền, đã có quản trị thì không tạo thêm. Sau khi chuyển dữ liệu (trường hợp b) thêm `--replace-legacy-admin`: nếu tài khoản toàn quyền duy nhất là `admin` của hệ thống cũ thì nó được đổi thành `admin_cu` (hoặc xoá nếu không còn dữ liệu liên kết) để nhường tên. Danh mục cơ bản (loại / cấp đề tài, đào tạo / CME, chức danh...): thêm 1 lần chạy `node scripts/seed-catalogs.js` cùng cách (chỉ nạp vào bảng còn trống).
+Lệnh in **mật khẩu tạm 1 lần duy nhất**: chép lại, đăng nhập và đổi mật khẩu trong 7 ngày. Quên hoặc quá hạn: chạy lại với thêm `--reset-admin --username=<tài khoản>` (cấp mật khẩu tạm mới, mở khoá, đăng xuất mọi phiên). Chạy lại an toàn: vai trò đã có thì không đụng tới quyền, đã có quản trị thì không tạo thêm. Danh mục cơ bản (loại / cấp đề tài, đào tạo / CME, chức danh...): thêm 1 lần chạy `node scripts/seed-catalogs.js` cùng cách (chỉ nạp vào bảng còn trống).
 
 ### 12.3. Khởi động
 
@@ -1234,8 +1216,8 @@ DB_MODE=restore bash ~/setup-server.sh     # /data chưa có: chạy trước, s
   `COMMENT ON EXTENSION pg_stat_statements`), giữ nguyên chủ sở hữu + quyền của `rms_app`, trong
   1 transaction: lỗi giữa chừng thì DB không đổi, sửa rồi chạy lại `bash ~/setup-server.sh database files start`.
   Sau đó chạy migration mới hơn bản backup (nếu có). Tài khoản giữ nguyên như bản backup, không tạo tài khoản quản trị mới.
-- Bước `files` giải nén `uploads.tar.gz` / `secrets.tar.gz` vào volume mới (mục C.6
-  [chuyen-du-lieu-sang-postgresql.md](chuyen-du-lieu-sang-postgresql.md)). Thiếu `secrets` thì người đã bật 2FA phải thiết lập lại.
+- Bước `files` giải nén `uploads.tar.gz` / `secrets.tar.gz` (bước 7) vào volume mới.
+  Thiếu `secrets` thì người đã bật 2FA phải thiết lập lại.
 - DB phải trống (máy mới cài). Hệ thống đang chạy thì dùng bước `import` ở dưới.
 - Nạp xong, file dump / `.tar.gz` bị xoá (`KEEP_IMPORT_FILES=1` để giữ).
 
@@ -1321,7 +1303,7 @@ ORDER BY pg_total_relation_size(oid) DESC LIMIT 20;
 SELECT count(*) FROM security_events_default;
 ```
 
-Nên để ổ 2 dưới 80%. Gần đầy thì dọn image (`docker image prune -a`), dọn bản backup cũ (kể cả file `.bak` SQL Server sau khi đã chuyển xong), hoặc tăng dung lượng ổ 2 ở hypervisor rồi mở rộng phân vùng:
+Nên để ổ 2 dưới 80%. Gần đầy thì dọn image (`docker image prune -a`), dọn bản backup cũ, hoặc tăng dung lượng ổ 2 ở hypervisor rồi mở rộng phân vùng:
 
 ```bash
 sudo apt install -y cloud-guest-utils
@@ -1427,8 +1409,6 @@ Script ghi secret mới vào đúng nơi đang giữ: `backend/.env.production`,
 | Deploy hỏng ở *Đăng nhập registry*: `dial tcp …:443: connect: no route to host` / `i/o timeout` | Máy ảo không ra được `ghcr.io`. Chạy lệnh kiểm tra ở 1.1. Lúc thử lại mà ra `401` là mạng chập chờn đúng lúc deploy (log: `sudo journalctl -u docker --since "1 hour ago" \| grep -i route`) — bấm *Re-run failed jobs*; bước này đã tự thử lại 4 lần. Luôn ra `000` thì nhờ IT mở `ghcr.io`, `pkg-containers.githubusercontent.com`. Mạng viện bắt buộc qua proxy thì khai proxy cho dịch vụ Docker (`/etc/systemd/system/docker.service.d/http-proxy.conf`, `HTTPS_PROXY=…`) — Docker không dùng biến proxy của shell. |
 | Deploy treo / hỏng lúc tải image (`compose pull`) | Đăng nhập được mà không tải được lớp image: thiếu `pkg-containers.githubusercontent.com` (1.1). Image lớn, mạng chậm thì chỉ là lâu — xem tiến độ bằng `docker pull ghcr.io/<owner>/hospital_rms-backend:<SHA>`. |
 | Backend log `password authentication failed for user "rms_app"` | Sai mật khẩu trong `backend/.env.production`. Đặt lại: `sudo -u postgres psql -c "\password rms_app"`. |
-| `transfer-from-bak.sh` báo `Chưa có mạng Docker hospital_rms_default` | Chạy `docker compose -f docker-compose.prod.yml up -d redis` trước (bước 12.2 b). |
-| `transfer-from-bak.sh` báo DB nguồn chưa chạy migration | File `.bak` lấy từ bản code cũ: deploy commit `dd0f62e` lên SQL Server cũ, chạy hết migration, rồi backup lại (bước 7). |
 | `deploy.sh` báo `FAILED-BACKUP` | Thiếu `pg_dump` hoặc user runner không ghi được `MIGRATION_BACKUP_DIR` (15.2). |
 | Backend thoát ngay, báo thiếu biến | Thiếu `DB_USER` / `DB_PASSWORD` / `CORS_ORIGIN`. Xem `docker compose -f docker-compose.prod.yml logs backend`. |
 | Đăng nhập được, vài phút sau bị đăng xuất | Đang vào bằng HTTP: thêm `COOKIE_SECURE=false` (11.2) hoặc dựng HTTPS (13.3). |

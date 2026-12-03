@@ -2,7 +2,7 @@
 -- DB phải được tạo theo infra/postgresql/01_tao_db_va_role.sql (UTF-8, locale
 -- builtin C.UTF-8, múi giờ Asia/Ho_Chi_Minh). Chạy bằng role rms_migrate.
 -- Thứ tự chạy: 00_extensions → 01_tables → nạp dữ liệu → 02_constraints_indexes
--- → 03_toi_uu → 04_trigger (npm run pg:transfer load làm đúng thứ tự này).
+-- → 03_toi_uu → 04_trigger.
 SET client_min_messages = warning;
 
 -- Kiểm tra DB tạo đúng cách: sai locale / thiếu ICU thì dừng ngay, không tạo
@@ -26,7 +26,7 @@ END $$;
 -- rms_ci: cột username/email/code so sánh / UNIQUE / LIKE không phân biệt hoa
 -- thường, phân biệt dấu (như SQL Server *_CI_AS). ICU "und-u-ks-level2", không
 -- tất định. Thay cho citext: với citext, tham số kiểu text làm phép so sánh
--- thành phân biệt hoa thường (scripts/pg/schemaRules.js).
+-- thành phân biệt hoa thường.
 DO $$
 BEGIN
 	IF NOT EXISTS (SELECT 1 FROM pg_collation WHERE collname = 'rms_ci') THEN

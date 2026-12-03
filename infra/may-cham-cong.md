@@ -1,6 +1,6 @@
 # Triển khai máy chấm công vân tay (ADMS / iclock)
 
-Hướng dẫn đưa tính năng máy chấm công lên máy chủ production (`172.16.25.21`, `https://nckh.bvnghean.vn`), cài máy chấm công và kiểm tra từng luồng. Code nằm ở `backend/src/modules/attendanceDevices/`, migration `backend/database/migrations/2027-01-05_may_cham_cong.sql`.
+Hướng dẫn đưa tính năng máy chấm công lên máy chủ production (`172.16.25.21`, `https://nckh.bvnghean.vn`), cài máy chấm công và kiểm tra từng luồng. Code nằm ở `backend/src/modules/attendanceDevices/`, migration là các phần `2027-01-05_may_cham_cong.sql`… trong `backend/database/migrations/2027-01-31_gop_migration_thang_01_2027.sql`.
 
 ## Đường đi dữ liệu
 
@@ -30,7 +30,7 @@ Các file thuộc tính năng này:
 
 | Nhóm | File |
 |---|---|
-| CSDL | `backend/database/migrations/2027-01-05_may_cham_cong.sql`, `2027-01-06_may_cham_cong_day_tay.sql`, `2027-01-12_diem_danh_ca_tu_may_cham_cong.sql` |
+| CSDL | `backend/database/migrations/2027-01-31_gop_migration_thang_01_2027.sql`, các phần `2027-01-05_may_cham_cong.sql`, `2027-01-06_may_cham_cong_day_tay.sql`, `2027-01-12_diem_danh_ca_tu_may_cham_cong.sql` |
 | Backend mới | `backend/src/modules/attendanceDevices/*`, `backend/src/jobs/attendanceDeviceJob.js`, `backend/test/attendanceDevices/*` |
 | Backend sửa | `backend/src/app.js`, `backend/src/jobs/index.js`, `backend/src/permissions/catalogAdmin.js`, `backend/src/permissions/routePolicy.js`, `backend/src/modules/settings/systemSettingService.js`, `backend/src/modules/training/courses/courseAttendanceService.js`, `backend/src/modules/training/courses/courseEnrollmentService.js`, `backend/test/contract/routes.snapshot.txt` (chỉ các dòng `attendance-devices` / `iclock`) |
 | Frontend mới | `frontend/src/features/attendance-device/*`, `frontend/src/assets/svg/fingerprint.svg` |
@@ -71,7 +71,7 @@ Làm **trước** khi triển khai thì container mới tự nhận biến này,
 2. `ci.yml` build image, triển khai staging, rồi chờ người duyệt môi trường `production` (Actions → workflow đang chạy → *Review deployments* → *Approve*).
 3. `scripts/deploy.sh` trên máy chủ tự làm:
    - backup DB (`pg_dump` vào `MIGRATION_BACKUP_DIR`),
-   - chạy migration `2027-01-05_may_cham_cong.sql` bằng `rms_migrate`,
+   - chạy migration mới bằng `rms_migrate` (máy chủ đã chạy đủ các file cũ chỉ ghi nhận file gộp),
    - đổi container, kiểm tra `/health`; hỏng thì tự quay lại bản cũ.
 
 Không cần làm gì thêm cho nginx: `location /iclock/` nằm sẵn trong image frontend.

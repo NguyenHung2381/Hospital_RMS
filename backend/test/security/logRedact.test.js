@@ -1,12 +1,8 @@
-// utils/logRedact.js + middlewares/activityLogger.js + scripts/redact-activity-logs.js:
+// utils/logRedact.js + middlewares/activityLogger.js:
 // nhật ký hoạt động không được giữ mã OTP / mã 2FA / mã khôi phục, mật khẩu,
 // token, số CCCD, ngày sinh, SĐT, mã vé / token QR trên đường dẫn.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { execFileSync } = require('child_process');
 
 const {
 	redact,
@@ -187,42 +183,4 @@ test('activityLogger ghi log đã che (body, query, params, referer)', async () 
 	);
 	handlers.close();
 	assert.ok(!JSON.stringify(lines[1]).includes('DUMMY-SMTP-SECRET'), 'không lưu mật khẩu SMTP');
-});
-
-test('script che log cũ: mặc định chỉ xem; --apply ghi đè, giữ mtime, bỏ qua file đang ghi', () => {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rms-logs-'));
-	const leak = JSON.stringify({
-		stream: 'audit',
-		path: '/api/v1/public/lookup?national_id=001099012345',
-		body: JSON.stringify({ code: '123456' }),
-	});
-	const clean = JSON.stringify({ stream: 'audit', path: '/api/v1/topics' });
-	const old = path.join(dir, 'audit.2026-10-01.1.log');
-	const current = path.join(dir, 'audit.2026-11-02.1.log');
-	fs.writeFileSync(old, `${leak}\n${clean}\nkhông phải json\n`);
-	fs.writeFileSync(current, `${leak}\n`);
-	const oldTime = new Date('2026-10-01T12:00:00Z');
-	fs.utimesSync(old, oldTime, oldTime);
-
-	const script = path.join(__dirname, '../../scripts/redact-activity-logs.js');
-	const run = (...args) =>
-		execFileSync(process.execPath, [script, ...args], {
-			env: { ...process.env, LOG_DIR: dir },
-			encoding: 'utf8',
-		});
-
-	assert.match(run(), /Sẽ che 1 dòng/);
-	assert.ok(fs.readFileSync(old, 'utf8').includes('001099012345'), 'xem trước không ghi');
-
-	run('--apply');
-	const [first, second, third] = fs.readFileSync(old, 'utf8').split('\n');
-	assert.ok(!first.includes('001099012345') && !first.includes('123456'));
-	assert.equal(second, clean, 'dòng không có gì để che giữ nguyên');
-	assert.equal(third, 'không phải json');
-	assert.equal(fs.statSync(old).mtimeMs, oldTime.getTime(), 'giữ mtime');
-	assert.ok(fs.readFileSync(current, 'utf8').includes('001099012345'), 'bỏ qua file đang ghi');
-
-	run('--apply', '--all');
-	assert.ok(!fs.readFileSync(current, 'utf8').includes('001099012345'));
-	fs.rmSync(dir, { recursive: true, force: true });
 });

@@ -5,8 +5,6 @@
 //   - ngày ghi nhận của học viên theo ngày kết thúc lớp của chương trình.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const path = require('path');
 const { install } = require('../auth/fakeDb');
 
 const settings = {};
@@ -32,10 +30,8 @@ const cme = require('../../src/modules/training/courses/courseCmeService');
 
 const normalize = (t) => t.replace(/\s+/g, ' ');
 const since = (n) => log.slice(n);
-const MIGRATION = path.join(
-	__dirname,
-	'../../database/migrations/2026-12-28_cme_khoa_hoc_theo_giay_chung_nhan.sql',
-);
+const { migrationText } = require('../database/migrationText');
+const MIGRATION = '2026-12-28_cme_khoa_hoc_theo_giay_chung_nhan.sql';
 const columns = (list) => list.split(',').map((c) => c.trim());
 
 test('A3: upsert dòng học viên theo từng lượt ghi danh (giấy), khóa khớp uq_cme_records_source', async () => {
@@ -60,7 +56,7 @@ test('A3: upsert dòng học viên theo từng lượt ghi danh (giấy), khóa 
 
 	// Index của migration đúng các cột đó, NULLS NOT DISTINCT (dòng GV enrollment_id NULL vẫn
 	// bắt được conflict), cùng điều kiện lọc với ON CONFLICT ... WHERE
-	const mig = normalize(fs.readFileSync(MIGRATION, 'utf8'));
+	const mig = normalize(migrationText(MIGRATION));
 	const idx = mig.match(
 		/CREATE UNIQUE INDEX uq_cme_records_source ON cme_records \(([^)]+)\) NULLS NOT DISTINCT WHERE \((.+?)\);/,
 	);

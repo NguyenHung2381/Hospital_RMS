@@ -1,7 +1,7 @@
 -- Ràng buộc UNIQUE / CHECK, index, khoá ngoại (chạy SAU khi nạp dữ liệu)
 -- Sinh 1 lần từ schema SQL Server (công cụ sinh đã gỡ, xem commit dd0f62e). Đổi
 -- schema bằng migration mới trong database/migrations/, không sửa file này: DB đang
--- chạy không chạy lại baseline. Kiểu cột ở đây phải khớp scripts/pg-transfer/schemaRules.js.
+-- chạy không chạy lại baseline.
 -- Thứ tự chạy: 00_extensions → 01_tables → nạp dữ liệu → 02_constraints_indexes → 03_toi_uu.
 
 SET client_min_messages = warning;

@@ -181,7 +181,7 @@ const authorizePermission = (...pairs) => {
 			message: 'Không đủ quyền thực hiện thao tác này',
 		});
 	};
-	// Cho scripts/check-route-permissions.js đọc được route cần quyền gì.
+	// Cho scripts/check.js routes đọc được route cần quyền gì.
 	middleware.permissionPairs = pairs;
 	return middleware;
 };

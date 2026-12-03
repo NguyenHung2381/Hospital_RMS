@@ -1,6 +1,5 @@
 // Che dữ liệu nhạy cảm trước khi ghi log — dùng chung cho nhật ký hoạt động
-// (middlewares/activityLogger.js), log lỗi (middlewares/errorHandler.js) và
-// script che lại log cũ (scripts/redact-activity-logs.js).
+// (middlewares/activityLogger.js) và log lỗi (middlewares/errorHandler.js).
 //
 // Hai loại cần che:
 //   - Bí mật xác thực: mật khẩu, token, mã OTP / mã 2FA / mã khôi phục, vé SSE,

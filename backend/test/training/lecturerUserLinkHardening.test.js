@@ -124,12 +124,8 @@ test('H097 đối chứng: đủ quyền khóa học thì bật lại được; 
 });
 
 test('H096: migration gỡ liên kết hồ sơ ngừng hoạt động trùng, dừng khi còn trùng hồ sơ đang hoạt động', () => {
-	const fs = require('node:fs');
-	const path = require('node:path');
-	const sqlText = fs.readFileSync(
-		path.join(__dirname, '../../database/migrations/2027-02-08_unique_tai_khoan_giang_vien.sql'),
-		'utf8',
-	);
+	const { migrationText } = require('../database/migrationText');
+	const sqlText = migrationText('2027-02-08_unique_tai_khoan_giang_vien.sql');
 	assert.match(sqlText, /SET user_id = NULL[\s\S]*l\.is_active = false/);
 	assert.match(sqlText, /RAISE EXCEPTION/);
 	assert.match(

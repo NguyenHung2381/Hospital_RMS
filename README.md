@@ -10,7 +10,6 @@
 | [backend/README.md](backend/README.md) | Cấu trúc + quy ước backend, kiểm tra chất lượng, cơ sở dữ liệu & migration, phân quyền, bảo mật, job nền |
 | [frontend/README.md](frontend/README.md) | Cấu trúc + quy ước frontend, UI kit, realtime, phân quyền trên giao diện |
 | [infra/cai-dat-may-ao-ubuntu.md](infra/cai-dat-may-ao-ubuntu.md) | Triển khai production: máy ảo Ubuntu, PostgreSQL, Docker, HTTPS, sao lưu, vận hành, xử lý sự cố |
-| [infra/chuyen-du-lieu-sang-postgresql.md](infra/chuyen-du-lieu-sang-postgresql.md) | Runbook chuyển dữ liệu 1 lần từ backup SQL Server cũ (`.bak`), đóng gói file upload / khoá bí mật |
 | [.github/CICD.md](.github/CICD.md) | CI/CD: các bước kiểm tra, build image, deploy, rollback, quy tắc phiên bản thư viện |
 
 ## Tổng quan
@@ -62,9 +61,8 @@ npm run setup:dev -- --help    # mọi tuỳ chọn
 2. Build image (hoặc `npm install` với `--native`).
 3. Kiểm tra kết nối; chưa có DB / role thì tạo bằng `psql` theo `infra/postgresql/01_tao_db_va_role.sql` (hỏi mật khẩu `postgres`).
 4. **DB còn trống** thì hỏi nguồn dữ liệu (Enter = DB mới trống):
-   - file backup SQL Server cũ `.bak` (`--bak=`): dựng SQL Server tạm trong Docker, chạy `pg:transfer` restore → precheck → load → verify rồi xoá container. File phải lấy từ bản code cuối còn SQL Server (commit `dd0f62e`, đã chạy hết migration).
    - bản backup PostgreSQL `.dump` / `.sql` / `.gz` (`--dump=`): khôi phục bằng superuser `postgres`.
-   - kèm file của hệ thống cũ `--uploads=uploads.tar.gz --secrets=secrets.tar.gz` (đóng gói theo mục C.6 runbook chuyển dữ liệu).
+   - kèm file của máy chủ `--uploads=uploads.tar.gz --secrets=secrets.tar.gz`. Cả bản backup lẫn 2 gói này kéo từ máy chủ về bằng `bash scripts/pull-server-data.sh <user>@<IP>`.
 5. `migrate init` → `init:system` (9 vai trò hệ thống + 2 tài khoản `superadmin` toàn quyền và `admin` quyền nghiệp vụ, in mật khẩu tạm 1 lần) → `seed:catalogs` (danh mục cơ bản).
 6. `docker compose up -d` và chờ app lên.
 
@@ -74,7 +72,7 @@ Chạy lại an toàn (không ghi đè `.env`, không đổi mật khẩu role, 
 
 - Cài PostgreSQL 18 bằng bộ cài EDB (đã có ICU, collation `vi-VN-x-icu`). Không cần `rms.conf`; thiếu `shared_preload_libraries` thì view `pg_stat_statements` báo lỗi khi đọc, không ảnh hưởng ứng dụng.
 - `setup:dev` tự tạo DB + role. Làm tay: chạy `infra/postgresql/01_tao_db_va_role.sql` bằng `psql.exe -h 127.0.0.1 -U postgres` (trong thư mục `bin` của bản cài), rồi `npm run migrate init` trong `backend`.
-- Mật khẩu lưu ở `%APPDATA%\postgresql\pgpass.conf`, dòng `127.0.0.1:5432:*:rms_migrate:<mật khẩu>` — adapter, migrator, `pg:transfer`, `test:pg` tự đọc khi không đặt `DB_PASSWORD` / `PG_TARGET_PASSWORD` / `PG_TEST_PASSWORD`.
+- Mật khẩu lưu ở `%APPDATA%\postgresql\pgpass.conf`, dòng `127.0.0.1:5432:*:rms_migrate:<mật khẩu>` — adapter, migrator, `test:pg` tự đọc khi không đặt `DB_PASSWORD` / `PG_TEST_PASSWORD`.
 - Backend dev chạy trong Docker: thêm dòng cho mạng Docker `172.16.0.0/12` vào `pg_hba.conf` (như `infra/postgresql/pg_hba.rms.conf`) và mở firewall Windows cổng 5432 cho dải đó. Container coi PostgreSQL trên host là máy khác (`host.docker.internal`), không phải `localhost`.
 
 ### Chạy thủ công (không Docker)

@@ -73,7 +73,7 @@ const pending = new Set();
 
 // Nghe sự kiện 'update' trong CÙNG tiến trình (không qua Redis / SSE): module A phản ứng
 // khi module B đổi dữ liệu mà B không phải require A — tránh phụ thuộc 2 chiều giữa các
-// module nghiệp vụ (scripts/check-deps.js). Gọi 1 lần mỗi cửa sổ gộp; lỗi của người nghe
+// module nghiệp vụ (scripts/check.js deps). Gọi 1 lần mỗi cửa sổ gộp; lỗi của người nghe
 // không ảnh hưởng nơi phát. Vd. máy chấm công đồng bộ lại khi ghi danh khóa học đổi.
 const localListeners = new Map(); // entity → Set<fn>
 const onUpdate = (entity, fn) => {

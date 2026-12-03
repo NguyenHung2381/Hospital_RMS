@@ -7,7 +7,6 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
 
 // UPLOADS_DIR phải đặt trước khi require middleware upload (đọc lúc nạp module)
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rms-reg-log-'));
@@ -122,24 +121,6 @@ test('M-04: che lại log cũ có `data` dạng chuỗi JSON — cả khi body b
 	assertNoPii(out.body, 'body bị cắt');
 });
 
-test('M-04: script redact-activity-logs làm sạch dòng log cũ có `data` chứa CCCD', () => {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rms-logs-m04-'));
-	const leak = JSON.stringify({
-		stream: 'audit',
-		path: '/api/v1/public/course-registration',
-		body: JSON.stringify({ data: JSON.stringify({ national_id: CCCD, dob: DOB, phone: PHONE }) }),
-	});
-	const file = path.join(dir, 'audit.2026-10-01.1.log');
-	fs.writeFileSync(file, `${leak}\n`);
-	execFileSync(
-		process.execPath,
-		[path.join(__dirname, '../../scripts/redact-activity-logs.js'), '--apply', '--all'],
-		{ env: { ...process.env, LOG_DIR: dir }, encoding: 'utf8' },
-	);
-	assertNoPii(fs.readFileSync(file, 'utf8'), 'file log');
-	fs.rmSync(dir, { recursive: true, force: true });
-});
-
 const CODE = 'DKABCDEFGHJK';
 const EMAIL = 'dummy@example.test';
 
@@ -197,31 +178,4 @@ test('M-05: route con cố định dưới /course-registration/ giữ nguyên; 
 	assert.deepEqual(rb({ verified_email: EMAIL }, '/api/v1/public/course-registration/x/status'), {
 		verified_email: '[hidden]',
 	});
-});
-
-test('M-05: script redact-activity-logs làm sạch mã đăng ký + email trong log cũ', () => {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rms-logs-m05-'));
-	const leak = JSON.stringify({
-		stream: 'audit',
-		path: `/api/v1/public/course-registration/${CODE}/status`,
-		params: { code: '[hidden]' },
-		body: JSON.stringify({ email: EMAIL }),
-	});
-	const cut = JSON.stringify({
-		stream: 'audit',
-		path: `/api/v1/public/course-registration/${CODE}/application`,
-		body: `{"email":"${EMAIL}","note":"dài…`,
-	});
-	const file = path.join(dir, 'audit.2026-10-01.1.log');
-	fs.writeFileSync(file, `${leak}\n${cut}\n`);
-	const out = execFileSync(
-		process.execPath,
-		[path.join(__dirname, '../../scripts/redact-activity-logs.js'), '--apply', '--all'],
-		{ env: { ...process.env, LOG_DIR: dir }, encoding: 'utf8' },
-	);
-	assert.match(out, /Đã che 2 dòng/);
-	const content = fs.readFileSync(file, 'utf8');
-	assert.ok(!content.includes(CODE), 'còn mã đăng ký');
-	assert.ok(!content.includes(EMAIL), 'còn email');
-	fs.rmSync(dir, { recursive: true, force: true });
 });

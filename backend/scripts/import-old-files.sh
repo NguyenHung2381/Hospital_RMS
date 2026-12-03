@@ -1,6 +1,6 @@
 #!/bin/sh
 # Giải nén file upload / khoá bí mật của HỆ THỐNG CŨ (file .tar.gz đóng gói từ
-# volume server_uploads / server_secrets, mục C.6 infra/chuyen-du-lieu-sang-postgresql.md)
+# volume server_uploads / server_secrets, vd bằng scripts/pull-server-data.sh)
 # vào thư mục tương ứng của hệ thống mới. Chạy TRONG container backend (BusyBox sh),
 # bằng root, với file nguồn mount chỉ đọc — scripts/setup-server.sh và
 # scripts/setup-dev.js gọi script này:

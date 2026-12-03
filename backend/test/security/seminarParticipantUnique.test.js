@@ -7,14 +7,11 @@ process.env.JWT_SECRET = 'test-secret';
 require('../../scripts/lib/static-check-env');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const path = require('path');
 const { install } = require('../auth/fakeDb');
 
-const MIGRATION = path.join(
-	__dirname,
-	'../../database/migrations/2026-12-31_ux_nguoi_tham_du_hoi_thao_theo_tai_khoan.sql',
-);
+const { migrationText } = require('../database/migrationText');
+
+const MIGRATION = '2026-12-31_ux_nguoi_tham_du_hoi_thao_theo_tai_khoan.sql';
 
 const ROLES = {
 	RORG: [
@@ -114,7 +111,7 @@ const call = async (who, method, p, body) => {
 };
 
 test('L-06: migration dọn trùng sẵn có rồi mới tạo unique index (seminar_id, user_id)', () => {
-	const text = fs.readFileSync(MIGRATION, 'utf8');
+	const text = migrationText(MIGRATION);
 	const idx = text.search(
 		/CREATE UNIQUE INDEX IF NOT EXISTS ux_sp_seminar_user\s+ON seminar_participants \(seminar_id, user_id\) WHERE \(user_id IS NOT NULL\)/,
 	);

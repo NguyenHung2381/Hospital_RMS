@@ -1,5 +1,5 @@
 // Các route KHÔNG gắn authorizePermission — mỗi route phải có lý do. Được
-// scripts/check-route-permissions.js đối chiếu: route mới thiếu guard mà không
+// scripts/check.js routes đối chiếu: route mới thiếu guard mà không
 // có mặt ở đây sẽ làm script fail. Khóa = "METHOD /đường/dẫn/đầy/đủ".
 // "TODO:" = đã biết còn thiếu kiểm tra, cần xử lý ở giai đoạn sau.
 const API = '/api/v1';

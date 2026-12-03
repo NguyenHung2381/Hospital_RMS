@@ -22,7 +22,7 @@ database/
 ├── baseline/                 # schema ban đầu 00–04 (extension, bảng, ràng buộc + index, tối ưu, trigger)
 ├── migrations/               # thay đổi sau baseline — chạy tự động, mỗi file 1 lần, theo thứ tự tên
 └── seed/                     # system-roles.json (quyền mặc định 9 vai trò hệ thống), catalogs.json (danh mục cơ bản)
-scripts/                      # CLI: migrate, init-system, seed-catalogs, sync-permissions, pg-transfer, gen-jwt...
+scripts/                      # CLI: migrate, init-system, seed-catalogs, check, permissions, db-health, gen-jwt...
 src/
 ├── server.js / cluster.js    # khởi động (dev: 1 tiến trình; production: cluster), tự chọn port trống
 ├── app.js                    # Express app: middleware, gắn route của từng module (thứ tự có ý nghĩa)
@@ -114,7 +114,7 @@ Mẫu tham chiếu: `modules/training/courses/`. Module khác chuyển dần san
 | `npm run typecheck` | `tsc` kiểm tra mọi file JS trong `src/` (`checkJs`, không strict). Không dùng `// @ts-nocheck` (test ratchet chặn); kiểu khó suy thì chú thích JSDoc. Kiểu `req.user`/`req.valid`: `src/types/express.d.ts` | ✓ |
 | `npm run check:routes` | Mọi route khai báo quyền hoặc có lý do trong `permissions/routePolicy.js` (`-- --list`: bảng route + quyền) | ✓ |
 | `npm run check:requires` | Nạp mọi file `src/`, báo `require` sai đường dẫn (kể cả trong thân hàm) | ✓ |
-| `npm run check:deps` | Hướng phụ thuộc (`scripts/check-deps.js`): không vòng `require`; lõi không phụ thuộc module nghiệp vụ; chỉ module tổng hợp dùng module tổng hợp; hạ tầng (`config`, `utils`, `middlewares`, `permissions`, `shared`, `database`) chỉ dùng lõi; 2 module không phụ thuộc 2 chiều ở tầng service | ✓ |
+| `npm run check:deps` | Hướng phụ thuộc (`scripts/check.js deps`): không vòng `require`; lõi không phụ thuộc module nghiệp vụ; chỉ module tổng hợp dùng module tổng hợp; hạ tầng (`config`, `utils`, `middlewares`, `permissions`, `shared`, `database`) chỉ dùng lõi; 2 module không phụ thuộc 2 chiều ở tầng service | ✓ |
 
 Checklist khi mở PR: `.github/pull_request_template.md`. Khi refactor: ghi baseline smoke trước (`UPDATE_SNAPSHOTS=1`), sau mỗi bước chạy lại để so. Backend chạy trong Docker thì gọi qua container: `docker exec hospital_rms_dev-backend-1 npm run test:smoke`.
 
@@ -122,7 +122,7 @@ Checklist khi mở PR: `.github/pull_request_template.md`. Khi refactor: ghi bas
 
 ## Cơ sở dữ liệu
 
-PostgreSQL 18, DB `rms_hospital`, pool tối đa `DB_POOL_MAX` (10) kết nối mỗi worker. Schema = `database/baseline/` + `database/migrations/`; code ứng dụng không tự chạy DDL. Hệ thống chạy SQL Server tới commit `dd0f62e`; dữ liệu cũ chuyển 1 lần theo [infra/chuyen-du-lieu-sang-postgresql.md](../infra/chuyen-du-lieu-sang-postgresql.md).
+PostgreSQL 18, DB `rms_hospital`, pool tối đa `DB_POOL_MAX` (10) kết nối mỗi worker. Schema = `database/baseline/` + `database/migrations/`; code ứng dụng không tự chạy DDL. Hệ thống chạy SQL Server tới commit `dd0f62e`; bộ chuyển dữ liệu 1 lần sang PostgreSQL (`scripts/pg-transfer`) đã gỡ sau khi chuyển xong — xem lại trong lịch sử git nếu cần.
 
 Hai role: `rms_migrate` (chủ DB, chạy migration / backup) và `rms_app` (ứng dụng, chỉ đọc/ghi dữ liệu, `statement_timeout 60s`). Không dùng `postgres` cho ứng dụng — server cảnh báo khi khởi động.
 
@@ -139,7 +139,6 @@ Chạy trong thư mục `backend` (dev chạy Docker: gõ `npm run migrate -- <l
 | `npm run migrate baseline` | **1 lần** trên DB đã nâng cấp tay: đánh dấu mọi file hiện có là đã chạy |
 | `npm run init:system` | Tạo 9 vai trò hệ thống (`database/seed/system-roles.json`) + tài khoản `superadmin` / `admin`, in mật khẩu tạm 1 lần. `--reset-admin` cấp lại mật khẩu tạm. Chạy lại an toàn |
 | `npm run seed:catalogs` | Nạp danh mục cơ bản (`database/seed/catalogs.json`) vào bảng còn trống |
-| `npm run pg:transfer restore\|precheck\|load\|verify` | Chuyển dữ liệu 1 lần từ SQL Server sang DB PG rỗng |
 
 Cờ cũ vẫn dùng được: `--dry-run` (= `status`), `--baseline`, `--init`.
 

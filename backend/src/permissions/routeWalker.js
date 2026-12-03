@@ -2,7 +2,7 @@ const express = require('express');
 const { authenticate } = require('../middlewares/auth');
 
 // Liệt kê mọi route của một app Express 5 kèm lớp bảo vệ của nó — dùng cho
-// scripts/check-route-permissions.js và test/permissions (không cần DB).
+// scripts/check.js routes và test/permissions (không cần DB).
 //   { method, path, auth, perms: [[resource, action]...], guards: [middleware...] }
 // `guards` = các middleware authorizePermission (có .permissionPairs) theo đúng
 // thứ tự áp dụng — kể cả những cái gắn qua router.use() phía trước route.

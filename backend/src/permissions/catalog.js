@@ -3,7 +3,7 @@
 // động, permissions/sync.js đồng bộ danh mục này vào bảng `permissions` (thêm
 // quyền mới, cập nhật tên/mô tả/nhóm; KHÔNG xóa quyền lạ — chỉ cảnh báo), API
 // GET /permissions/catalog trả nó cho màn hình phân quyền, và
-// scripts/gen-permission-types.js sinh kiểu PermissionKey cho frontend.
+// scripts/permissions.js types sinh kiểu PermissionKey cho frontend.
 //
 // Thêm quyền mới:
 //   1. Thêm p(...) vào đúng resource ở catalogBusiness.js (nghiệp vụ) hoặc

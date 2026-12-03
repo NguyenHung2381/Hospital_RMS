@@ -74,7 +74,7 @@ PR ──► Tiêu đề PR (check-pr-title.yml, riêng): Conventional Commits
      Staging cùng máy thì thêm `COMPOSE_PROJECT=hospital_rms_staging`, `BACKEND_URL`/`FRONTEND_URL` với cổng khác, và đặt `BACKEND_BIND`/`FRONTEND_BIND` + `DB_DATABASE` riêng trong `.env`/`backend/.env.production` của thư mục staging.
    - Secret (*Secrets*): `MIGRATION_DB_USER` (`rms_migrate`), `MIGRATION_DB_PASSWORD`. Role chủ DB, chỉ dùng cho bước backup + migration. Không đặt thì `deploy.sh` dùng `rms_migrate` với mật khẩu lấy từ `~/.pgpass` của user chạy runner (dòng `127.0.0.1:5432:*:rms_migrate:<mật khẩu>`); không tìm được mật khẩu thì dừng trước khi backup — migration không bao giờ chạy bằng `rms_app` (thiếu quyền CREATE trên schema public). App vẫn chạy bằng role quyền hẹp `rms_app` trong `.env.production`. Backup kết nối `127.0.0.1:5432/rms_hospital`; khác thì đặt `MIGRATION_DB_HOST` / `MIGRATION_DB_PORT` / `MIGRATION_DB_NAME`.
 4. Staging: đặt biến repo `ENABLE_STAGING=true` khi đã có runner `rms-staging`.
-5. **Database lần đầu**: dựng schema (`migrate init`) hoặc chuyển dữ liệu từ file backup SQL Server — `infra/cai-dat-may-ao-ubuntu.md` mục 12.2. Từ đó mỗi lần deploy chỉ chạy file mới trong `backend/database/migrations/`.
+5. **Database lần đầu**: dựng schema (`migrate init`) hoặc khôi phục từ bản backup PostgreSQL của máy cũ — `infra/cai-dat-may-ao-ubuntu.md` mục 12.2. Từ đó mỗi lần deploy chỉ chạy file mới trong `backend/database/migrations/`.
 6. **Ký image (cosign)** — làm 1 lần, trên máy quản trị (cần Docker):
    ```bash
    docker run --rm -it -v "$PWD:/k" -w /k ghcr.io/sigstore/cosign/cosign:v2.6.5 generate-key-pair
