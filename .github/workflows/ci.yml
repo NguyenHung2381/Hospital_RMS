@@ -190,16 +190,18 @@ jobs:
     # Secret environment staging (MIGRATION_DB_*) — xem chú thích ở deploy-production
     secrets: inherit # zizmor: ignore[secrets-inherit] — xem chú thích ở deploy-production
 
-  # Chỉ tự deploy khi AUTO_DEPLOY_PRODUCTION=true VÀ environment production đã có
-  # người duyệt (required reviewers) VÀ cùng lần chạy đã deploy staging xanh.
-  # Staging tắt (ENABLE_STAGING khác 'true') hay đỏ thì job này bị skip: production
-  # chỉ deploy bằng tay qua workflow Deploy — xem .github/CICD.md.
+  # Tự deploy khi AUTO_DEPLOY_PRODUCTION=true. Environment production hiện không bật
+  # required reviewers → chạy luôn, không chờ duyệt (bật lại thì dừng ở Waiting).
+  # Bật staging (ENABLE_STAGING=true) thì còn đòi cùng lần chạy đã deploy staging xanh;
+  # staging đỏ/huỷ thì job này bị skip. Chưa bật staging thì deploy ngay sau image.
+  # !cancelled(): job phụ thuộc deploy-staging bị skip thì mặc định cũng bị skip theo.
   deploy-production:
     name: Deploy production
     needs: [image, deploy-staging]
     if: >-
-      vars.AUTO_DEPLOY_PRODUCTION == 'true' && needs.image.result == 'success' &&
-      needs.deploy-staging.result == 'success'
+      !cancelled() && vars.AUTO_DEPLOY_PRODUCTION == 'true' && needs.image.result == 'success' &&
+      (needs.deploy-staging.result == 'success' ||
+      (vars.ENABLE_STAGING != 'true' && needs.deploy-staging.result == 'skipped'))
     uses: ./.github/workflows/deploy.yml
     permissions:
       actions: read # cổng deploy đọc kết quả CI của commit

@@ -3,7 +3,7 @@
 #  - Chạy tay (Actions → Deploy → Run workflow) để ROLLBACK: chọn môi trường,
 #    nhập SHA của bản cũ (xem tab Releases — tag prod-* — hoặc logs/deploy-history.log)
 #    và lý do.
-# Production cần người duyệt (Environment protection rules, xem .github/CICD.md).
+# Người duyệt production (Environment protection rules) tuỳ chọn, hiện tắt — xem .github/CICD.md.
 #
 # Các lớp kiểm soát trước khi đụng vào server:
 #   gate    commit SHA hợp lệ, NẰM TRÊN main, có lần chạy CI (push vào main) với
