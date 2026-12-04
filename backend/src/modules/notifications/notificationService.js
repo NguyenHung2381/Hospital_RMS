@@ -148,10 +148,11 @@ const insertNotifications = async (type, title, userIds, { message, refId, refTy
 			const rows = part.map((uid, i) => {
 				req.input(`i${i}`, sql.VarChar(30), `NTF${stamp}${pad5(seq[k++])}`);
 				req.input(`u${i}`, sql.VarChar(20), uid);
-				return `(@i${i}, @u${i}, @type, @title, @message, @ref_id, @ref_type, @batch_id)`;
+				return `(@i${i}, @u${i}, @type, @ref_id, @ref_type, @batch_id)`;
 			});
 			await req.query(
-				`INSERT INTO notifications (id, user_id, type, title, message, ref_id, ref_type, batch_id) VALUES ${rows.join(', ')}`,
+				// Tiêu đề / nội dung chỉ ở notification_batches (migration 2027-02-28)
+				`INSERT INTO notifications (id, user_id, type, ref_id, ref_type, batch_id) VALUES ${rows.join(', ')}`,
 			);
 		}
 	});

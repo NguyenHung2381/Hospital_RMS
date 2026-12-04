@@ -40,6 +40,7 @@ export const PERMISSION_KEYS = [
 	'courses:update',
 	'courses:delete',
 	'courses:approve',
+	'courses:reopen',
 	'exams:manage',
 	'grades:unlock',
 	'trainees:read',

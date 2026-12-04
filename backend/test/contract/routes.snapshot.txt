@@ -109,6 +109,8 @@ POST   /api/v1/courses/:id/classes  courses:update
 POST   /api/v1/courses/:id/classes/move  courses:approve
 POST   /api/v1/courses/:id/classes/remove  courses:update
 POST   /api/v1/courses/:id/classes/zalo-group  courses:update
+POST   /api/v1/courses/:id/close  courses:update
+GET    /api/v1/courses/:id/closing-log  courses:read
 POST   /api/v1/courses/:id/cme-sync  courses:approve
 GET    /api/v1/courses/:id/documents  courses:read
 POST   /api/v1/courses/:id/documents  courses:update
@@ -139,6 +141,7 @@ POST   /api/v1/courses/:id/programs/open  courses:update
 GET    /api/v1/courses/:id/programs/suggest-dates  courses:read
 GET    /api/v1/courses/:id/proposals  courses:read
 GET    /api/v1/courses/:id/proposals/document  courses:read
+POST   /api/v1/courses/:id/reopen  courses:reopen
 GET    /api/v1/courses/:id/sessions  courses:read
 POST   /api/v1/courses/:id/sessions  courses:update
 POST   /api/v1/courses/:id/sessions/bulk  courses:update

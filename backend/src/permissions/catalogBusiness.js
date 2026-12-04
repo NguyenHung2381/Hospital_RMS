@@ -221,6 +221,13 @@ const BUSINESS_MODULES = [
 						'Duyệt đăng ký khóa học',
 						'Duyệt / từ chối đăng ký khóa học của học viên; bật / tắt OTP xác minh email và tự kiểm tra file hồ sơ của form đăng ký công khai',
 					),
+					p(
+						'PERM-CRS-REOPEN',
+						'reopen',
+						'Mở lại sổ khóa học',
+						'Mở lại khóa học đã chốt sổ để sửa điểm danh / điểm / ghi danh (bắt buộc ghi lý do, lưu nhật ký)',
+						{ seedFrom: ['grades:unlock'] },
+					),
 				],
 			},
 			{

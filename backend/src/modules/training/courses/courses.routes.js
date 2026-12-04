@@ -229,6 +229,29 @@ router.delete(
 	ctrl.removeOne,
 );
 
+// ─── Chốt sổ (khóa đã kết thúc: đóng băng điểm danh / điểm / ghi danh) ─────
+router.get('/:id/closing-log', authorizePermission(['courses', 'read']), ctrl.closingHistory);
+router.post(
+	'/:id/close',
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	ctrl.closeCourse,
+);
+router.post(
+	'/:id/reopen',
+	authorizePermission(['courses', 'reopen']),
+	courseScoped('reopen'),
+	[
+		body('reason')
+			.isString()
+			.trim()
+			.isLength({ min: 5, max: 500 })
+			.withMessage('Ghi lý do mở lại sổ (5–500 ký tự)'),
+	],
+	validate,
+	ctrl.reopenCourse,
+);
+
 // ─── Chương trình đào tạo áp dụng (N:N) ────────────────────────────────────
 // Gán/gỡ qua program_ids khi tạo/sửa khóa học
 router.get('/:id/programs', authorizePermission(['courses', 'read']), ctrl.listProgramLinks);

@@ -1,15 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ActionMenu } from '@/shared/components/ActionMenu';
-import { CalendarSvg, ChevDSvg, ChevLSvg, CopySvg, EditSvg, MoreVSvg, QrSvg } from '@/assets/icons';
+import {
+	CalendarSvg,
+	ChevDSvg,
+	ChevLSvg,
+	CopySvg,
+	EditSvg,
+	HistorySvg,
+	KeySvg,
+	LockSvg,
+	MoreVSvg,
+	QrSvg,
+} from '@/assets/icons';
 import { CourseCloneModal } from '../components/CourseCloneModal';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { Button, ErrorState, InlineLoading } from '@/shared/components';
+import { alertDialog, Button, confirmDialog, ErrorState, InlineLoading, promptDialog } from '@/shared/components';
 import { ApiError } from '@/shared/api/http';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateRange } from '@/shared/utils';
+import { formatDateRange, formatStamp } from '@/shared/utils';
+import { usePermission } from '@/shared/hooks/usePermission';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { getCourse, updateCourse } from '../api/courseApi';
+import { closeCourse, getCourse, getCourseClosingLog, reopenCourse, updateCourse } from '../api/courseApi';
 import { AttendanceModal } from '../components/AttendanceModal';
 import { CourseDocumentsTab } from '../components/CourseDocumentsTab';
 import { CourseProgramList, type ProgramStats } from '../components/CourseProgramList';
@@ -109,6 +121,67 @@ export default function CourseDetail() {
 			showToast('error', err instanceof Error ? err.message : 'Cập nhật thất bại');
 		} finally {
 			setSaving(false);
+		}
+	};
+
+	// Chốt sổ: khóa đã kết thúc → khóa điểm danh / điểm / ghi danh (CSDL chặn ghi). Mở lại cần lý do, có nhật ký.
+	const { has } = usePermission();
+	const handleCloseBook = () =>
+		confirmDialog({
+			title: 'Chốt sổ khóa học?',
+			message:
+				'Sau khi chốt, điểm danh, điểm và ghi danh của khóa không sửa được nữa. Chỉ người có quyền "Mở lại sổ khóa học" mới mở lại được (bắt buộc ghi lý do).',
+			confirmLabel: 'Chốt sổ',
+			icon: <LockSvg />,
+			onConfirm: async () => {
+				await closeCourse(id);
+				showToast('success', 'Đã chốt sổ khóa học');
+				void loadCourse();
+				void reload();
+			},
+		});
+	const handleReopenBook = () =>
+		promptDialog({
+			title: 'Mở lại sổ khóa học',
+			message: 'Mở lại để sửa điểm danh / điểm / ghi danh. Lý do được lưu vào nhật ký chốt sổ.',
+			label: 'Lý do mở lại sổ',
+			multiline: true,
+			required: true,
+			maxLength: 500,
+			validate: (v) => (v.trim().length < 5 ? 'Ghi lý do ít nhất 5 ký tự' : null),
+			confirmLabel: 'Mở lại sổ',
+			icon: <KeySvg />,
+			onConfirm: async (reason) => {
+				await reopenCourse(id, reason.trim());
+				showToast('success', 'Đã mở lại sổ khóa học');
+				void loadCourse();
+				void reload();
+			},
+		});
+	const showClosingLog = async () => {
+		try {
+			const log = await getCourseClosingLog(id);
+			await alertDialog({
+				title: 'Nhật ký chốt sổ',
+				icon: <HistorySvg />,
+				message: log.length ? (
+					<ul className={styles.closingLog}>
+						{log.map((r) => (
+							<li key={r.id}>
+								<strong>{r.action === 'close' ? 'Chốt sổ' : 'Mở lại sổ'}</strong>
+								{' · '}
+								{formatStamp(r.created_at)}
+								{r.actor_name ? ` · ${r.actor_name}` : ''}
+								{r.reason && <div className={styles.closingLogReason}>Lý do: {r.reason}</div>}
+							</li>
+						))}
+					</ul>
+				) : (
+					'Khóa học chưa từng chốt sổ.'
+				),
+			});
+		} catch (err) {
+			showToast('error', err instanceof Error ? err.message : 'Không tải được nhật ký chốt sổ');
 		}
 	};
 
@@ -327,8 +400,24 @@ export default function CourseDetail() {
 									icon: <CopySvg width={14} />,
 									label: practice ? 'Nhân bản đợt' : 'Nhân bản khóa học',
 								},
+								// Chốt sổ chỉ cho khóa đã kết thúc (CSDL cũng ràng buộc)
+								...(!course.closed_at && course.display_status === 'completed' && has('courses:update')
+									? [{ key: 'close-book', icon: <LockSvg width={14} />, label: 'Chốt sổ khóa học' }]
+									: []),
+								...(course.closed_at && has('courses:reopen')
+									? [{ key: 'reopen-book', icon: <KeySvg width={14} />, label: 'Mở lại sổ khóa học' }]
+									: []),
+								...(course.display_status === 'completed'
+									? [{ key: 'closing-log', icon: <HistorySvg width={14} />, label: 'Nhật ký chốt sổ' }]
+									: []),
 							]}
-							onSelect={(key) => (key === 'share' ? setSharing(true) : setCloning(true))}
+							onSelect={(key) => {
+								if (key === 'share') setSharing(true);
+								else if (key === 'clone') setCloning(true);
+								else if (key === 'close-book') void handleCloseBook();
+								else if (key === 'reopen-book') void handleReopenBook();
+								else if (key === 'closing-log') void showClosingLog();
+							}}
 						>
 							<Button
 								variant='secondary'
@@ -354,6 +443,15 @@ export default function CourseDetail() {
 									style={{ background: status.bg, color: status.color }}
 								>
 									{status.label}
+								</span>
+							)}
+							{course.closed_at && (
+								<span
+									className={`${styles.summaryChip} ${styles.summaryLocked}`}
+									title='Điểm danh, điểm và ghi danh đã khóa — mở lại sổ để sửa'
+								>
+									<LockSvg />
+									Đã chốt sổ {formatStamp(course.closed_at)}
 								</span>
 							)}
 							{course.training_type_name && <span className={styles.summaryChip}>{course.training_type_name}</span>}
