@@ -6,7 +6,7 @@ import type { EthicsListParams, EthicsListResponse } from '../types/ethics.type'
 
 /**
  * Danh sách phân trang + tìm kiếm + lọc năm / thiếu file của 1 danh mục Hội đồng Đạo đức
- * (quyết định hoặc giấy chứng nhận). Tự tải lại khi máy chủ báo dữ liệu đổi.
+ * (quyết định, thư mời họp, quy trình hoặc giấy chứng nhận). Tự tải lại khi máy chủ báo dữ liệu đổi.
  */
 export function useEthicsList<T>(fetcher: (p: EthicsListParams) => Promise<EthicsListResponse<T>>, label: string) {
 	const [items, setItems] = useState<T[]>([]);
@@ -78,3 +78,5 @@ export function useEthicsList<T>(fetcher: (p: EthicsListParams) => Promise<Ethic
 		filters: { search: debouncedSearch, year, file },
 	};
 }
+
+export type EthicsList<T> = ReturnType<typeof useEthicsList<T>>;

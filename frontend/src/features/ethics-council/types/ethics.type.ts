@@ -18,18 +18,47 @@ export interface EthicsDecision {
 	updated_at: string | null;
 }
 
+export interface EthicsInvitation {
+	id: string;
+	meeting_date: string;
+	/** 'HH:MM' hoặc null */
+	meeting_time: string | null;
+	invitation_no: string | null;
+	content: string;
+	location: string | null;
+	note: string | null;
+	file: EthicsFile | null;
+	created_at: string;
+	updated_at: string | null;
+}
+
+export interface EthicsProcedure {
+	id: string;
+	code: string;
+	title: string;
+	version: string | null;
+	issue_date: string | null;
+	note: string | null;
+	file: EthicsFile | null;
+	created_at: string;
+	updated_at: string | null;
+}
+
 export interface EthicsCertificate {
 	id: string;
 	meeting_date: string | null;
-	minutes_date: string | null;
 	minutes_title: string | null;
 	certificate_no: string | null;
+	/** Mã đề tài (gõ tay, hoặc mã đề tài trên hệ thống khi liên kết) */
+	topic_code: string | null;
 	topic_content: string;
 	topic_id: string | null;
 	topic_title: string | null;
 	note: string | null;
 	minutes_file: EthicsFile | null;
 	certificate_file: EthicsFile | null;
+	/** File hồ sơ nghiên cứu */
+	research_file: EthicsFile | null;
 	created_at: string;
 	updated_at: string | null;
 }
@@ -57,17 +86,34 @@ export interface DecisionFormData {
 	note: string;
 }
 
+export interface InvitationFormData {
+	meeting_date: string;
+	meeting_time: string;
+	invitation_no: string;
+	content: string;
+	location: string;
+	note: string;
+}
+
+export interface ProcedureFormData {
+	code: string;
+	title: string;
+	version: string;
+	issue_date: string;
+	note: string;
+}
+
 export interface CertificateFormData {
 	meeting_date: string;
-	minutes_date: string;
 	minutes_title: string;
 	certificate_no: string;
+	topic_code: string;
 	topic_content: string;
 	topic_id: string;
 	note: string;
 }
 
-export type CertificateFileKind = 'minutes' | 'certificate';
+export type CertificateFileKind = 'minutes' | 'certificate' | 'research';
 
 export interface TopicOption {
 	id: string;

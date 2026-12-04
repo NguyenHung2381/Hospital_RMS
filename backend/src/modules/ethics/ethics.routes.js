@@ -1,5 +1,7 @@
 // Cổng theo dõi Hội đồng Đạo đức — /api/v1/ethics (module RESEARCH, quyền ethics_council:*):
 //   /decisions     Danh mục Quyết định Hội đồng
+//   /invitations   Thư mời họp Hội đồng
+//   /procedures    Quy trình Hội đồng Đạo đức
 //   /certificates  Danh mục Giấy chứng nhận Hội đồng Đạo đức
 // File đính kèm tải lên SAU khi bản ghi đã có (thư mục upload theo mã bản ghi — xem
 // uploadTraining.js); chỉ nhận PDF / Word .docx / ảnh để mở xem được ngay trên trang.
@@ -10,6 +12,8 @@ const { success, created } = require('../../utils/response');
 const { asyncHandler } = require('../../utils/asyncHandler');
 const { notFound, badRequest } = require('../../utils/httpError');
 const decisions = require('./ethicsDecisionService');
+const invitations = require('./ethicsInvitationService');
+const procedures = require('./ethicsProcedureService');
 const certificates = require('./ethicsCertificateService');
 const { ETHICS_FILE_EXTENSIONS } = require('./ethicsShared');
 
@@ -30,63 +34,69 @@ const requireFile = (req) => {
 
 router.use(authenticate);
 
-// ─── Quyết định Hội đồng ───────────────────────────────────────────────────────
-const decisionExists = ensureExists(decisions, 'Không tìm thấy quyết định');
-
-router.get(
-	'/decisions',
-	can('read'),
-	asyncHandler(async (req, res) => success(res, await decisions.getAll(req.query))),
-);
-router.get(
-	'/decisions/:id',
-	can('read'),
-	asyncHandler(async (req, res) => {
-		const item = await decisions.getById(req.params.id);
-		if (!item) throw notFound('Không tìm thấy quyết định');
-		return success(res, item);
-	}),
-);
-router.post(
-	'/decisions',
-	can('create'),
-	asyncHandler(async (req, res) => created(res, await decisions.create(req.body, req.user.id))),
-);
-router.put(
-	'/decisions/:id',
-	can('update'),
-	asyncHandler(async (req, res) =>
-		success(
-			res,
-			await decisions.update(req.params.id, req.body, req.user.id),
-			'Cập nhật thành công',
+// ─── Danh mục 1 file: Quyết định Hội đồng, Thư mời họp, Quy trình ───────────────
+/** @type {Array<[string, any, string, string]>} */
+const SINGLE_FILE_CATALOGS = [
+	['decisions', decisions, 'ethics_decision', 'Không tìm thấy quyết định'],
+	['invitations', invitations, 'ethics_invitation', 'Không tìm thấy thư mời họp'],
+	['procedures', procedures, 'ethics_procedure', 'Không tìm thấy quy trình'],
+];
+for (const [path, service, fileType, notFoundMsg] of SINGLE_FILE_CATALOGS) {
+	router.get(
+		`/${path}`,
+		can('read'),
+		asyncHandler(async (req, res) => success(res, await service.getAll(req.query))),
+	);
+	router.get(
+		`/${path}/:id`,
+		can('read'),
+		asyncHandler(async (req, res) => {
+			const item = await service.getById(req.params.id);
+			if (!item) throw notFound(notFoundMsg);
+			return success(res, item);
+		}),
+	);
+	router.post(
+		`/${path}`,
+		can('create'),
+		asyncHandler(async (req, res) => created(res, await service.create(req.body, req.user.id))),
+	);
+	router.put(
+		`/${path}/:id`,
+		can('update'),
+		asyncHandler(async (req, res) =>
+			success(
+				res,
+				await service.update(req.params.id, req.body, req.user.id),
+				'Cập nhật thành công',
+			),
 		),
-	),
-);
-router.delete(
-	'/decisions/:id',
-	can('delete'),
-	asyncHandler(async (req, res) => {
-		await decisions.remove(req.params.id, req.user.id);
-		return success(res, null, 'Xóa thành công');
-	}),
-);
-router.post(
-	'/decisions/:id/file',
-	can('update'),
-	decisionExists,
-	upload('ethics_decision').single('file'),
-	asyncHandler(async (req, res) =>
-		success(res, await decisions.setFile(req.params.id, requireFile(req), req.user.id)),
-	),
-);
-router.delete(
-	'/decisions/:id/file',
-	can('update'),
-	asyncHandler(async (req, res) =>
-		success(res, await decisions.clearFile(req.params.id, req.user.id)),
-	),
-);
+	);
+	router.delete(
+		`/${path}/:id`,
+		can('delete'),
+		asyncHandler(async (req, res) => {
+			await service.remove(req.params.id, req.user.id);
+			return success(res, null, 'Xóa thành công');
+		}),
+	);
+	router.post(
+		`/${path}/:id/file`,
+		can('update'),
+		ensureExists(service, notFoundMsg),
+		upload(fileType).single('file'),
+		asyncHandler(async (req, res) =>
+			success(res, await service.setFile(req.params.id, requireFile(req), req.user.id)),
+		),
+	);
+	router.delete(
+		`/${path}/:id/file`,
+		can('update'),
+		asyncHandler(async (req, res) =>
+			success(res, await service.clearFile(req.params.id, req.user.id)),
+		),
+	);
+}
 
 // ─── Giấy chứng nhận ───────────────────────────────────────────────────────────
 const certificateExists = ensureExists(certificates, 'Không tìm thấy giấy chứng nhận');
@@ -137,10 +147,11 @@ router.delete(
 		return success(res, null, 'Xóa thành công');
 	}),
 );
-/** @type {Array<['minutes' | 'certificate', string, string]>} */
+/** @type {Array<['minutes' | 'certificate' | 'research', string, string]>} */
 const CERT_FILE_ROUTES = [
 	['minutes', 'minutes-file', 'ethics_minutes'],
 	['certificate', 'certificate-file', 'ethics_certificate'],
+	['research', 'research-file', 'ethics_research'],
 ];
 for (const [kind, path, type] of CERT_FILE_ROUTES) {
 	router.post(

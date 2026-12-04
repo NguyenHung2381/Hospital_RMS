@@ -53,11 +53,11 @@
 	composes: tdActions from '@/shared/components/Table/Table.module.css';
 }
 
-/* Bảng giấy chứng nhận 9 cột: tiêu đề ngày xuống dòng, ô file gọn để vừa màn 1440;
-   màn hẹp hơn thì cuộn ngang (cột Thao tác dính phải) */
+/* Bảng giấy chứng nhận 10 cột: tiêu đề ngày / số xuống dòng, ô file gọn; màn hẹp thì
+   cuộn ngang (cột Thao tác dính phải) */
 .certTable {
-	min-width: 960px;
-	/* 9 cột: lề ô hẹp hơn bảng thường để vừa màn 1440 không phải cuộn */
+	min-width: 1080px;
+	/* 10 cột: lề ô hẹp hơn bảng thường */
 	--table-cell-px: var(--space-3);
 }
 .certTable .thDate {
@@ -66,6 +66,10 @@
 }
 .certTable .thNo {
 	width: 124px;
+	white-space: normal;
+}
+.certTable .thCode {
+	width: 104px;
 	white-space: normal;
 }
 .colTitle {
