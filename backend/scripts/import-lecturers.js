@@ -273,7 +273,7 @@ UPDATE lecturers l SET
   user_id = coalesce(l.user_id, CASE WHEN NOT EXISTS (SELECT 1 FROM lecturers x WHERE x.user_id = p.user_id) THEN p.user_id END),
   specialty = coalesce(l.specialty, p.specialty),
   academic_degree = coalesce(l.academic_degree, p.degree),
-  updated_at = LOCALTIMESTAMP,
+  updated_at = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh'),
   updated_by = nullif(current_setting('app.current_user_id'), '')
 FROM _gv_person p
 WHERE l.id = p.existing_id

@@ -77,6 +77,10 @@ const dbConfig = {
 	// Giống requestTimeout 30s của mssql (role rms_app còn có trần 60s ở DB)
 	statement_timeout: 30000,
 	application_name: 'hospital-rms',
+	// Ghim múi giờ phiên: SQL không còn phụ thuộc cấu hình timezone của server / DB / role
+	// (CURRENT_DATE, ép timestamptz → timestamp/date, chuỗi timestamptz trả về). Giá trị
+	// trùng infra/postgresql/rms.conf nên hiện không đổi hành vi.
+	options: '-c TimeZone=Asia/Ho_Chi_Minh',
 	types: typeParsers,
 };
 

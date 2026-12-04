@@ -363,7 +363,7 @@ const bumpYearCounter = async (tx, { table, year, actorId, what, lockKey, timeou
 			.input('year', db.sql.Int, year)
 			.input('actor_id', db.sql.VarChar(20), actorId ?? null);
 	await req().query(
-		`UPDATE ${table} SET last_seq = last_seq + 1, updated_at = CURRENT_TIMESTAMP, updated_by = @actor_id WHERE year = @year`,
+		`UPDATE ${table} SET last_seq = last_seq + 1, updated_at = ${db.nowSql}, updated_by = @actor_id WHERE year = @year`,
 	);
 	const { recordset } = await req().query(`SELECT last_seq FROM ${table} WHERE year = @year`);
 	if (recordset.length) return Number(recordset[0].last_seq);

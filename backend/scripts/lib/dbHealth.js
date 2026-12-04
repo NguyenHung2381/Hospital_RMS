@@ -126,6 +126,31 @@ const tablesWithoutPrimaryKey = async (q) =>
 		  AND NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = c.oid AND k.contype = 'p')
 		ORDER BY 1`);
 
+// Hàm giờ trả giá trị theo múi giờ của PHIÊN (TimeZone): LOCALTIMESTAMP, CURRENT_DATE...
+// và now() / CURRENT_TIMESTAMP gán vào cột timestamp / date (PG ép timestamptz theo múi
+// giờ phiên). Viết giờ tường minh: (now() AT TIME ZONE 'Asia/Ho_Chi_Minh') cho cột giờ VN,
+// (now() AT TIME ZONE 'UTC') cho cột giờ UTC; cột timestamptz dùng now().
+const SESSION_TZ_FUNCS = String.raw`\m(localtimestamp|localtime|current_date|current_time)\M`;
+const SESSION_TZ_NOW = String.raw`(\mnow\(\)|\mcurrent_timestamp\M)(?!\s*AT TIME ZONE)`;
+
+/** Giá trị mặc định cột / hàm (trigger, job) phụ thuộc múi giờ phiên */
+const sessionTimeZoneDependents = async (q) =>
+	q(`
+		SELECT 'mặc định ' || c.relname || '.' || a.attname AS object, pg_get_expr(d.adbin, d.adrelid) AS expr
+		FROM pg_attrdef d
+		JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+		JOIN pg_class c ON c.oid = d.adrelid
+		WHERE ${APP_TABLES}
+		  AND (pg_get_expr(d.adbin, d.adrelid) ~* '${SESSION_TZ_FUNCS}'
+		       OR (a.atttypid <> 'timestamptz'::regtype AND pg_get_expr(d.adbin, d.adrelid) ~* '${SESSION_TZ_NOW}'))
+		UNION ALL
+		SELECT 'hàm ' || p.proname, NULL
+		FROM pg_proc p
+		WHERE p.pronamespace = 'public'::regnamespace AND p.prokind = 'f'
+		  AND NOT EXISTS (SELECT 1 FROM pg_depend e WHERE e.objid = p.oid AND e.deptype = 'e')
+		  AND p.prosrc ~* '${SESSION_TZ_FUNCS}'
+		ORDER BY 1`);
+
 // ── Phần chỉ để báo cáo (số liệu phụ thuộc dữ liệu, không dùng trong test) ──
 
 /** Bảng lớn nhất (gộp partition vào bảng cha) */
@@ -233,6 +258,7 @@ module.exports = {
 	redundantIndexes,
 	invalidIndexes,
 	tablesWithoutPrimaryKey,
+	sessionTimeZoneDependents,
 	largestTables,
 	bloatedIndexes,
 	unusedIndexes,
