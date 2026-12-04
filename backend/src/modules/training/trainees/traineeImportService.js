@@ -47,27 +47,72 @@ const COLUMN_MATCHERS = [
 	['national_id_issued_place', (h) => h === 'noi cap' || h === 'noi cap cccd'],
 	['phone', (h) => h === 'so dien thoai' || h === 'dien thoai' || h === 'sdt'],
 	['email', (h) => h === 'email' || h === 'gmail' || h === 'thu dien tu'],
-	['address', (h) => h === 'dia chi'],
-	['permanent_address', (h) => h.includes('dia chi thuong tru') || h === 'ho khau thuong tru'],
+	// Form Google của phòng Đào tạo: 'Địa chỉ liên hệ', 'Địa chỉ thường thú' (gõ nhầm 'trú')
+	[
+		'address',
+		(h) =>
+			h === 'dia chi' ||
+			h === 'dia chi lien he' ||
+			h === 'dia chi hien tai' ||
+			h === 'noi o hien nay' ||
+			h === 'cho o hien nay',
+	],
+	[
+		'permanent_address',
+		(h) =>
+			h.includes('dia chi thuong tru') ||
+			h.includes('dia chi thuong thu') ||
+			h === 'ho khau thuong tru' ||
+			h === 'noi thuong tru',
+	],
 	['birth_province', (h) => h.startsWith('noi sinh')],
 	['trainee_type_raw', (h) => h.includes('doi tuong hoc vien') || h === 'doi tuong'],
 	[
 		'department_raw',
-		(h) => h === 'khoa phong' || h === 'khoa' || h === 'don vi cong tac' || h === 'phong ban',
+		(h) =>
+			h === 'khoa phong' ||
+			h === 'khoa' ||
+			h === 'phong ban' ||
+			// 'Khoa/Phòng/TT đang công tác' (form Google)
+			h.startsWith('khoa phong '),
+	],
+	// Đơn vị công tác: khớp khoa/phòng trong hệ thống thì dùng làm khoa (khi không có cột khoa
+	// riêng), không thì ghi vào Đơn vị công tác (buildPreview).
+	[
+		'workplace_raw',
+		(h) => h === 'don vi cong tac' || h === 'co quan cong tac' || h === 'noi cong tac',
 	],
 	['qualification', (h) => h.includes('trinh do chuyen mon') || h === 'trinh do'],
 	['graduated_school', (h) => h.includes('truong dao tao') || h.includes('truong tot nghiep')],
 	['graduated_year', (h) => h.includes('nam tot nghiep')],
 	['graduated_date', (h) => h === 'ngay tot nghiep'],
 	['degree_issued_date', (h) => h === 'ngay cap bang'],
-	['is_employee_raw', (h) => h.includes('la nhan vien') || h === 'nhan vien'],
+	// 'Chọn đối tượng phù hợp' (form Google: 'Học viên nội viện (…)' / 'Học viên ngoại viện(…)'),
+	// 'Nội viện / Ngoại viện', 'Là nhân viên BV'
+	[
+		'is_employee_raw',
+		(h) =>
+			h.includes('la nhan vien') ||
+			h === 'nhan vien' ||
+			h.startsWith('chon doi tuong') ||
+			h.includes('noi vien') ||
+			h.includes('ngoai vien'),
+	],
 	['notes', (h) => h === 'ghi chu'],
 ];
 
 const NEGATIVE_TEXT = new Set(['khong', 'k', '0', 'no', 'false']);
+/**
+ * Ô 'Là nhân viên' / 'Đối tượng' → true (nội viện) | false (ngoại viện) | null (ô trống — không
+ * biết). 'Học viên ngoại viện(Cán bộ KHÔNG làm việc tại …)' phải ra false nên xét 'ngoại viện'
+ * trước 'nội viện' (trước đây mọi chữ khác 'không' đều thành nhân viên; còn cột đối tượng của
+ * form Google không được nhận nên cả lớp nội viện thành ngoại viện).
+ */
 const parseIsEmployee = (raw) => {
 	const v = norm(raw || '').trim();
-	if (!v) return false;
+	if (!v) return null;
+	if (/\bngoai (vien|bv)\b/.test(v) || /\bkhong lam viec\b/.test(v)) return false;
+	if (/\bnoi (vien|bv)\b/.test(v)) return true;
 	return !NEGATIVE_TEXT.has(v);
 };
 
@@ -111,6 +156,7 @@ const parseWorkbook = async (buffer, { extraMatchers = [] } = {}) => {
 			birth_province: get(row, 'birth_province') || null,
 			trainee_type_raw: get(row, 'trainee_type_raw') || null,
 			department_raw: get(row, 'department_raw') || null,
+			workplace_raw: get(row, 'workplace_raw') || null,
 			qualification: get(row, 'qualification') || null,
 			graduated_school: get(row, 'graduated_school') || null,
 			graduated_year: /^\d{4}$/.test(graduatedYearRaw) ? Number(graduatedYearRaw) : null,
@@ -136,7 +182,7 @@ const loadLookups = async () => {
 		pool
 			.request()
 			.query(
-				'SELECT id, national_id, hidden_at FROM trainees WHERE national_id IS NOT NULL ORDER BY created_at',
+				'SELECT id, national_id, hidden_at, is_employee, staff_user_id FROM trainees WHERE national_id IS NOT NULL ORDER BY created_at',
 			),
 	]);
 	const typeByName = new Map(types.recordset.map((t) => [norm(t.name), t.id]));
@@ -147,25 +193,50 @@ const loadLookups = async () => {
 	return { typeByName, deptByName, traineeByNationalId };
 };
 
+/**
+ * File không có cột "Đối tượng học viên" (vd form Google chỉ có "Trình độ": "Bác sĩ y khoa",
+ * "Cử nhân điều dưỡng", "Bác sĩ chuyên khoa I"…) ⇒ suy đối tượng từ trình độ: tên đối tượng trong
+ * danh mục nằm trọn trong chữ trình độ (khớp nguyên từ), nhiều đối tượng khớp thì lấy tên DÀI nhất
+ * ("Cử nhân điều dưỡng" khớp cả "Cử nhân" lẫn "Điều dưỡng" ⇒ Điều dưỡng). Không khớp ⇒ null.
+ */
+const inferTraineeType = (qualification, typeByName) => {
+	const text = ` ${norm(qualification || '')} `;
+	if (!text.trim()) return null;
+	let best = null;
+	for (const [name, id] of typeByName ?? []) {
+		if (name && text.includes(` ${name} `) && (!best || name.length > best.name.length))
+			best = { name, id };
+	}
+	return best?.id ?? null;
+};
+
 const buildPreview = (rows, lookups) => {
 	const seenNationalIds = new Map(); // CCCD → dòng đầu tiên trong file
 	return rows.map((row) => {
 		const warnings = [];
 		const traineeTypeId = row.trainee_type_raw
 			? lookups.typeByName.get(norm(row.trainee_type_raw))
-			: null;
+			: inferTraineeType(row.qualification, lookups.typeByName);
 		if (row.trainee_type_raw && !traineeTypeId) {
 			warnings.push(`Không khớp đối tượng học viên "${row.trainee_type_raw}" — để trống.`);
 		}
-		const departmentId = row.department_raw
-			? lookups.deptByName.get(normDept(row.department_raw))
-			: null;
+		const deptOf = (raw) => (raw ? lookups.deptByName.get(normDept(raw)) : null);
+		// Khoa: cột khoa/phòng; file chỉ có "Đơn vị công tác" thì thử khớp cột đó.
+		const departmentId = deptOf(row.department_raw) || deptOf(row.workplace_raw) || null;
 		// Không khớp khoa/phòng trong hệ thống — thường là đơn vị bên ngoài (vd "Bệnh viện
 		// đa khoa …") → giữ nguyên tên trong file ở "Đơn vị công tác" thay vì bỏ mất.
-		const workplace = row.department_raw && !departmentId ? row.department_raw.slice(0, 200) : null;
-		if (workplace) {
+		const workplaceText =
+			row.workplace_raw && !deptOf(row.workplace_raw)
+				? row.workplace_raw
+				: row.department_raw && !departmentId
+					? row.department_raw
+					: null;
+		const workplace = workplaceText ? workplaceText.slice(0, 200) : null;
+		if (row.department_raw && !deptOf(row.department_raw)) {
 			warnings.push(
-				`Không có khoa/phòng "${row.department_raw}" trong hệ thống — ghi vào Đơn vị công tác.`,
+				`Không có khoa/phòng "${row.department_raw}" trong hệ thống${
+					row.workplace_raw ? '' : ' — ghi vào Đơn vị công tác'
+				}.`,
 			);
 		}
 		if (!row.dob && row.dob_text) {
@@ -273,13 +344,22 @@ const writeTrainees = async (preview, actorId) => {
 		}
 		try {
 			if (targetId) {
-				await traineeService.update(targetId, filledFields(p), actorId);
+				await traineeService.update(
+					targetId,
+					{
+						...filledFields(p),
+						// File ghi rõ nội / ngoại viện ⇒ sửa cờ của hồ sơ có sẵn (vd lần nhập trước đọc
+						// sai cột đối tượng); ô trống ⇒ giữ nguyên
+						...(p.is_employee != null && { is_employee: p.is_employee }),
+					},
+					actorId,
+				);
 				idByRow.set(p.row, targetId);
 				updated += 1;
 				continue;
 			}
 			const created = await traineeService.create(
-				{ ...filledFields(p), is_employee: p.is_employee },
+				{ ...filledFields(p), is_employee: !!p.is_employee },
 				actorId,
 				{ fetch: false },
 			);
@@ -421,6 +501,7 @@ module.exports = {
 	COLUMN_MATCHERS,
 	parseWorkbook,
 	buildPreview,
+	inferTraineeType,
 	loadLookups,
 	writeTrainees,
 	failedWarnings,

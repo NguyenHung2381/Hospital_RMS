@@ -2,6 +2,10 @@
 const { getPool, sql, boolExpr } = require('../../../config/db');
 const { STATUSES } = require('./exports/courseEnrollmentWorkbook');
 const { APPLIES_SQL, CLASS_JOIN_SQL, CLASS_NO_SQL } = require('./programClassService');
+const { INTERNAL_TRAINEE_SQL } = require('../trainees/traineeInternal');
+const formCustomValueService = require('../../forms/formCustomValueService');
+const formConfigService = require('../../forms/formConfigService');
+const logger = require('../../../config/logger');
 
 // Thời gian học của hồ sơ `e` (giống cột Bắt đầu / Kết thúc học ở tab Học viên của khóa):
 // lịch riêng của hồ sơ (GPHN) → ngày học của lớp → ngày khóa. Khóa mở liên tục chưa xếp lịch,
@@ -63,11 +67,12 @@ const loadPrograms = async (courseId) => {
 const loadRows = async (courseId) => {
 	const pool = await getPool();
 	const r = await pool.request().input('course_id', sql.VarChar(20), courseId).query(`
-    SELECT e.id, e.program_id, e.status, e.registered_at,
+    SELECT e.id, e.trainee_id, e.program_id, e.status, e.registered_at,
            t.full_name, t.dob, t.gender, t.national_id, t.phone, t.email,
+           t.address, t.permanent_address,
            t.workplace, t.qualification, d.name AS department_name,
            au.username AS account_username,
-           ${boolExpr('t.staff_user_id IS NOT NULL')} AS is_internal,
+           ${boolExpr(INTERNAL_TRAINEE_SQL('t'))} AS is_internal,
            tp.code AS program_code, tp.name AS program_name,
            ${CLASS_NO_SQL('e')} AS class_no,
            ${STUDY_DATE_SQL('start_date')} AS study_start,
@@ -85,15 +90,75 @@ const loadRows = async (courseId) => {
 	return r.recordset.map((x) => ({ ...x, is_internal: !!x.is_internal }));
 };
 
-// → { mode, programs, rows } đưa thẳng cho buildCourseEnrollmentWorkbook.
+/**
+ * Gắn cho mỗi dòng ghi danh danh sách MỌI nội dung (chương trình) mà học viên đó đăng ký trong
+ * khóa (trong các trạng thái đang xuất) — hàm thuần. Xuất theo chương trình vẫn thấy người đó
+ * còn đăng ký nội dung nào khác. registered: [{ enrollment_id, program_id, program_code,
+ * program_name, class_no, status }] theo thứ tự chương trình của khóa.
+ */
+const attachRegistered = (rows, programs) => {
+	const order = new Map(programs.map((p, i) => [p.id, i]));
+	const rank = (r) => (r.program_id ? (order.get(r.program_id) ?? order.size) : order.size + 1);
+	const byTrainee = new Map();
+	for (const r of rows) {
+		if (!byTrainee.has(r.trainee_id)) byTrainee.set(r.trainee_id, []);
+		byTrainee.get(r.trainee_id).push(r);
+	}
+	for (const list of byTrainee.values()) list.sort((a, b) => rank(a) - rank(b));
+	return rows.map((r) => ({
+		...r,
+		registered: byTrainee.get(r.trainee_id).map((x) => ({
+			enrollment_id: x.id,
+			program_id: x.program_id,
+			program_code: x.program_code,
+			program_name: x.program_name,
+			class_no: x.class_no,
+			status: x.status,
+		})),
+	}));
+};
+
+/**
+ * Trường tùy chỉnh của form đăng ký (Cấu hình form 'course_registration' — vd câu hỏi chọn
+ * nhiều nội dung) đã nhập cho từng ghi danh: { fields: [{ key, label, type, options }],
+ * values: Map(enrollment_id → data) }. Chỉ giữ trường có ít nhất 1 giá trị. Lỗi đọc cấu hình
+ * (chưa migrate…) ⇒ bỏ qua các cột này, không làm hỏng việc xuất.
+ */
+const loadCustom = async (enrollmentIds) => {
+	try {
+		const [resolved, values] = await Promise.all([
+			formConfigService.getResolved('course_registration', 'public'),
+			formCustomValueService.getMany('course_registration', enrollmentIds),
+		]);
+		const has = (v) =>
+			v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length);
+		const fields = (resolved.labels ?? []).filter((f) =>
+			[...values.values()].some(
+				(d) => has(d[f.key]) && !(f.type === 'checkbox' && d[f.key] === false),
+			),
+		);
+		return { fields, values };
+	} catch (err) {
+		logger.warn(`[enrollment-export] bỏ qua trường tùy chỉnh đăng ký: ${err?.message ?? err}`);
+		return { fields: [], values: new Map() };
+	}
+};
+
+// → { mode, programs, rows, customFields } đưa thẳng cho buildCourseEnrollmentWorkbook.
 const getExportData = async (courseId, body) => {
 	const opts = normalizeOptions(body);
 	const [programs, all] = await Promise.all([loadPrograms(courseId), loadRows(courseId)]);
+	// Nội dung đăng ký: tính trên mọi chương trình (chỉ lọc trạng thái) rồi mới lọc chương trình
+	const byStatus = filterRows(all, { ...opts, programIds: [] });
+	const withRegistered = attachRegistered(byStatus, programs);
+	const rows = filterRows(withRegistered, opts);
+	const custom = await loadCustom(rows.map((r) => r.id));
 	return {
 		mode: opts.mode,
 		programs: filterPrograms(programs, opts.programIds),
-		rows: filterRows(all, opts),
+		rows: rows.map((r) => ({ ...r, custom: custom.values.get(String(r.id)) ?? {} })),
+		customFields: custom.fields,
 	};
 };
 
-module.exports = { normalizeOptions, filterRows, filterPrograms, getExportData };
+module.exports = { normalizeOptions, filterRows, filterPrograms, attachRegistered, getExportData };

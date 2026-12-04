@@ -41,6 +41,10 @@ const lookups = ({ programs = PROGRAMS, trainees = [], users = [], enrolled = []
 		traineesByName: byName,
 		traineeByStaffUser: byStaffUser,
 		userByStaffNo: new Map(users.map((u) => [u.staff_number, u])),
+		usersByName: users.reduce((m, u) => {
+			const k = norm(u.full_name);
+			return u.is_active === false ? m : m.set(k, [...(m.get(k) ?? []), u]);
+		}, new Map()),
 		traineeLookups: {
 			typeByName: new Map(),
 			deptByName: new Map(),
@@ -245,4 +249,306 @@ test('đã ghi danh còn chờ duyệt: người nhập có quyền duyệt ⇒ 
 		{ approve: true },
 	);
 	assert.equal(done.status, 'exists');
+});
+
+// File câu trả lời Google Form (đăng ký học) — tiêu đề như form thực tế, dữ liệu giả
+const FORM_HEADER = [
+	'Dấu thời gian',
+	'Email',
+	'Họ và tên',
+	'Ngày sinh (dd/mm/yyyy)',
+	'Giới tính',
+	'Số CCCD',
+	'Địa chỉ thường thú',
+	'Đơn vị công tác',
+	'Số điện thoại',
+	'Khóa đào tạo đăng ký học',
+	'Chọn đối tượng phù hợp',
+	'Địa chỉ liên hệ',
+	'Khoa/Phòng/TT đang công tác',
+];
+const formBuffer = async (rows) => {
+	const wb = new ExcelJS.Workbook();
+	const ws = wb.addWorksheet('Câu trả lời biểu mẫu 1');
+	ws.addRow(FORM_HEADER);
+	rows.forEach((r) => ws.addRow(r));
+	return wb.xlsx.writeBuffer();
+};
+const NOI = 'Học viên nội viện (Cán bộ đang làm việc tại BV)';
+const NGOAI = 'Học viên ngoại viện(Cán bộ không làm việc tại BV)';
+
+test('file Google Form: nhận cột đối tượng, địa chỉ, đơn vị, khóa đăng ký', async () => {
+	const { rows } = await parseWorkbook(
+		await formBuffer([
+			[
+				'',
+				'[TEST]a@x.vn',
+				'[TEST] Nội Viện',
+				'01/02/1990',
+				'Nữ',
+				'040201010001',
+				'Xã A, Nghệ An',
+				'Bệnh viện X',
+				'0900000001',
+				'Siêu âm cơ bản',
+				NOI,
+				'',
+				'Khoa Hồi sức',
+			],
+			[
+				'',
+				'[TEST]b@x.vn',
+				'[TEST] Ngoại Viện',
+				'01/02/1991',
+				'Nam',
+				'040201010002',
+				'Xã B',
+				'TTYT Huyện Y',
+				'0900000002',
+				'Siêu âm cơ bản, Chăm sóc bệnh nhân thở máy',
+				NGOAI,
+				'Số 1 đường C',
+				'',
+			],
+		]),
+	);
+	assert.equal(rows.length, 2);
+	assert.equal(rows[0].is_employee, true, '"Học viên nội viện (…)" ⇒ nội viện');
+	assert.equal(
+		rows[1].is_employee,
+		false,
+		'"Học viên ngoại viện(… không làm việc tại …)" ⇒ ngoại viện',
+	);
+	assert.equal(rows[0].permanent_address, 'Xã A, Nghệ An');
+	assert.equal(rows[0].address, null);
+	assert.equal(rows[1].address, 'Số 1 đường C');
+	assert.equal(rows[0].department_raw, 'Khoa Hồi sức');
+	assert.equal(rows[0].workplace_raw, 'Bệnh viện X');
+	assert.equal(rows[1].program_raw, 'Siêu âm cơ bản, Chăm sóc bệnh nhân thở máy');
+});
+
+test('cột đối tượng trống ⇒ không đổi cờ nội viện (null); chữ lạ phủ định ⇒ false', async () => {
+	const { rows } = await parseWorkbook(
+		await formBuffer([
+			['', '', '[TEST] Một', '', '', '', '', '', '', '', '', '', ''],
+			['', '', '[TEST] Hai', '', '', '', '', '', '', '', 'Không', '', ''],
+		]),
+	);
+	assert.equal(rows[0].is_employee, null);
+	assert.equal(rows[1].is_employee, false);
+});
+
+test('matchPrograms: 1 ô nhiều khóa (form chọn nhiều) ⇒ đủ từng chương trình, báo phần không khớp', () => {
+	const P = [
+		{ id: 'A', code: 'SA', name: 'Siêu âm cơ bản' },
+		{ id: 'B', code: null, name: 'Chăm sóc bệnh nhân thở máy' },
+		{ id: 'C', code: null, name: 'Nội soi, chẩn đoán' },
+	];
+	const { matchPrograms } = require('../../src/modules/training/courses/enrollmentImportService');
+	assert.deepEqual(
+		matchPrograms('Siêu âm cơ bản, Chăm sóc bệnh nhân thở máy', P).programs.map((p) => p.id),
+		['A', 'B'],
+	);
+	// Tên có dấu phẩy: khớp cả ô trước khi tách
+	assert.deepEqual(
+		matchPrograms('Nội soi, chẩn đoán', P).programs.map((p) => p.id),
+		['C'],
+	);
+	const r = matchPrograms('Siêu âm cơ bản; Khóa lạ', P);
+	assert.deepEqual(
+		r.programs.map((p) => p.id),
+		['A'],
+	);
+	assert.deepEqual(r.unknown, ['Khóa lạ']);
+});
+
+test('buildPreview: 1 dòng đăng ký 2 khóa ⇒ 2 dòng ghi danh, học viên mới chỉ tạo 1 lần', () => {
+	const P = [
+		{ id: 'A', code: 'SA', name: 'Siêu âm cơ bản' },
+		{ id: 'B', code: null, name: 'Chăm sóc bệnh nhân thở máy' },
+	];
+	const items = buildPreview(
+		[
+			R(2, '[TEST] Ngoại Viện', {
+				program_raw: 'Siêu âm cơ bản, Chăm sóc bệnh nhân thở máy',
+				is_employee: false,
+			}),
+		],
+		lookups({ programs: P }),
+	);
+	assert.deepEqual(
+		items.map((i) => [i.row, i.program_id, i.status]),
+		[
+			[2, 'A', 'new'],
+			[2, 'B', 'new'],
+		],
+	);
+	// Cùng 1 người ⇒ cùng person_key (summarize đếm hồ sơ mới theo khóa này)
+	assert.equal(new Set(items.map((i) => i.person_key)).size, 1);
+});
+
+test('buildPreview: học viên có sẵn bị lưu ngoại viện, file ghi nội viện ⇒ sửa cờ + cảnh báo', () => {
+	const t = {
+		id: 'HV1',
+		full_name: '[TEST] Nội Viện',
+		national_id: '040201010001',
+		is_employee: false,
+	};
+	const items = buildPreview(
+		[
+			R(2, '[TEST] Nội Viện', {
+				national_id: '040201010001',
+				program_raw: 'DTLT_01',
+				is_employee: true,
+			}),
+		],
+		lookups({ trainees: [t] }),
+	);
+	assert.equal(items[0].trainee_id, 'HV1');
+	assert.equal(items[0].set_employee, true);
+	assert.ok(items[0].warnings.some((w) => /nội viện/i.test(w)));
+});
+
+// ─── Nhân viên nội viện: gắn hồ sơ học viên có sẵn thay vì tạo hồ sơ trùng ──────────────
+const STAFF = {
+	id: 'U9',
+	staff_number: 1234,
+	full_name: '[TEST] Nhân Viên',
+	date_of_birth: '1995-03-04',
+};
+
+test('buildPreview: khớp Mã NV, nhân viên chưa có hồ sơ gắn mà có hồ sơ cùng CCCD ⇒ gắn hồ sơ đó', () => {
+	const t = {
+		id: 'HV7',
+		full_name: '[TEST] Nhân Viên',
+		national_id: '040201010007',
+		staff_user_id: null,
+	};
+	const [it] = buildPreview(
+		[
+			R(2, '[TEST] Nhân Viên', {
+				staff_number: '1234',
+				national_id: '040201010007',
+				program_raw: 'DTLT_01',
+				is_employee: true,
+			}),
+		],
+		lookups({ trainees: [t], users: [STAFF] }),
+	);
+	assert.equal(it.status, 'enroll');
+	assert.equal(it.trainee_id, 'HV7');
+	assert.equal(it.user_id, 'U9');
+	assert.equal(it.link_staff_user_id, 'U9');
+	assert.equal(it.match, 'staff');
+	assert.ok(it.warnings.some((w) => /Gắn hồ sơ học viên có sẵn HV7 \(khớp CCCD\)/.test(w)));
+	assert.ok(!it.skip_national_id);
+});
+
+test('buildPreview: nhân viên chưa có hồ sơ gắn, khớp hồ sơ theo họ tên + ngày sinh ⇒ gắn', () => {
+	const t = { id: 'HV8', full_name: '[TEST] Nhân Viên', dob: '1995-03-04', national_id: null };
+	const [it] = buildPreview(
+		[
+			R(2, '[TEST] Nhân Viên', {
+				staff_number: '1234',
+				dob: '1995-03-04',
+				national_id: '040201010008',
+				program_raw: 'DTLT_01',
+			}),
+		],
+		lookups({ trainees: [t], users: [STAFF] }),
+	);
+	assert.deepEqual([it.trainee_id, it.link_staff_user_id, it.status], ['HV8', 'U9', 'enroll']);
+	assert.ok(it.warnings.some((w) => /khớp họ tên \+ ngày sinh/.test(w)));
+});
+
+test('buildPreview: CCCD trong file thuộc hồ sơ đã gắn NHÂN VIÊN KHÁC ⇒ bỏ qua dòng', () => {
+	const t = {
+		id: 'HV9',
+		full_name: '[TEST] Nhân Viên',
+		national_id: '040201010009',
+		staff_user_id: 'U_KHAC',
+	};
+	const [it] = buildPreview(
+		[
+			R(2, '[TEST] Nhân Viên', {
+				staff_number: '1234',
+				national_id: '040201010009',
+				program_raw: 'DTLT_01',
+			}),
+		],
+		lookups({ trainees: [t], users: [STAFF] }),
+	);
+	assert.equal(it.status, 'skipped');
+	assert.match(it.note, /đã gắn với nhân viên khác/);
+});
+
+test('buildPreview: nhân viên chỉ có họ tên + Mã NV, đã có hồ sơ cùng tên ⇒ không bỏ qua, không gắn', () => {
+	const t = { id: 'HV10', full_name: '[TEST] Nhân Viên', national_id: null };
+	const [it] = buildPreview(
+		[R(2, '[TEST] Nhân Viên', { staff_number: '1234', program_raw: 'DTLT_01' })],
+		lookups({ trainees: [t], users: [STAFF] }),
+	);
+	assert.equal(it.status, 'enroll');
+	assert.equal(it.trainee_id, null);
+	assert.equal(it.user_id, 'U9');
+	assert.equal(it.link_staff_user_id, undefined);
+});
+
+test('buildPreview: nhân viên nhiều hồ sơ cùng tên + ngày sinh ⇒ cảnh báo, vẫn ghi danh bằng tài khoản nhân viên', () => {
+	const a = { id: 'HV11', full_name: '[TEST] Nhân Viên', dob: '1995-03-04' };
+	const b = { id: 'HV12', full_name: '[TEST] Nhân Viên', dob: '1995-03-04' };
+	const [it] = buildPreview(
+		[R(2, '[TEST] Nhân Viên', { staff_number: '1234', dob: '1995-03-04', program_raw: 'DTLT_01' })],
+		lookups({ trainees: [a, b], users: [STAFF] }),
+	);
+	assert.equal(it.status, 'enroll');
+	assert.equal(it.trainee_id, null);
+	assert.ok(it.warnings.some((w) => /Chưa gắn hồ sơ nào/.test(w)));
+});
+
+test('buildPreview: dòng nội viện không có Mã NV ⇒ khớp nhân viên theo họ tên + ngày sinh', () => {
+	const [it] = buildPreview(
+		[R(2, '[TEST] Nhân Viên', { dob: '1995-03-04', program_raw: 'DTLT_01', is_employee: true })],
+		lookups({ users: [STAFF] }),
+	);
+	assert.deepEqual([it.user_id, it.match, it.status], ['U9', 'staff', 'enroll']);
+	assert.ok(
+		it.warnings.some((w) => /Khớp nhân viên theo họ tên \+ ngày sinh \(mã NV 1234\)/.test(w)),
+	);
+});
+
+test('buildPreview: dòng ghi ngoại viện / nhân viên đã nghỉ / khác ngày sinh ⇒ không dò nhân viên', () => {
+	const run = (row, users = [STAFF]) => buildPreview([row], lookups({ users }))[0];
+	const base = { dob: '1995-03-04', program_raw: 'DTLT_01' };
+	assert.equal(run(R(2, '[TEST] Nhân Viên', { ...base, is_employee: false })).user_id, null);
+	assert.equal(run(R(2, '[TEST] Nhân Viên', { ...base, dob: '1990-01-01' })).user_id, null);
+	assert.equal(run(R(2, '[TEST] Nhân Viên', base), [{ ...STAFF, is_active: false }]).user_id, null);
+	// 2 nhân viên cùng tên + ngày sinh ⇒ không đoán
+	assert.equal(
+		run(R(2, '[TEST] Nhân Viên', base), [STAFF, { ...STAFF, id: 'U10', staff_number: 99 }]).user_id,
+		null,
+	);
+});
+
+test('buildPreview: hồ sơ gắn nhân viên đã có, CCCD trong file thuộc hồ sơ khác ⇒ không bổ sung CCCD', () => {
+	const linked = {
+		id: 'HV13',
+		full_name: '[TEST] Nhân Viên',
+		staff_user_id: 'U9',
+		national_id: null,
+	};
+	const other = { id: 'HV14', full_name: '[TEST] Nhân Viên', national_id: '040201010014' };
+	const [it] = buildPreview(
+		[
+			R(2, '[TEST] Nhân Viên', {
+				staff_number: '1234',
+				national_id: '040201010014',
+				program_raw: 'DTLT_01',
+			}),
+		],
+		lookups({ trainees: [linked, other], users: [STAFF] }),
+	);
+	assert.equal(it.trainee_id, 'HV13');
+	assert.equal(it.skip_national_id, true);
+	assert.ok(it.warnings.some((w) => /CCCD trong file đã thuộc hồ sơ học viên HV14/.test(w)));
 });
