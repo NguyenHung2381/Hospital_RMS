@@ -43,6 +43,26 @@ export const updateLecturer = (id: string, form: LecturerFormData) =>
 		...(form.custom ? { custom: form.custom, form_variant: 'admin' } : {}),
 	});
 
+/** Trường giảng viên ghi được từ file Excel điền thông tin (PUT chỉ đổi trường có gửi). */
+export interface LecturerExcelFields {
+	full_name?: string;
+	specialty?: string;
+	is_external?: boolean;
+	phone?: string;
+	email?: string;
+	academic_rank?: string;
+	academic_degree?: string;
+	/** 'YYYY-MM-DD' */
+	dob?: string;
+	gender?: string;
+}
+/** Nhập file Excel: dòng không có Mã GV ⇒ tạo mới */
+export const createLecturerFromExcel = (data: LecturerExcelFields & { full_name: string }) =>
+	apiClient.post<Lecturer>('/lecturers', { is_external: false, ...data });
+/** Nhập file Excel: dòng có Mã GV ⇒ chỉ cập nhật ô đã điền (ô trống giữ nguyên dữ liệu cũ) */
+export const patchLecturer = (id: string, data: LecturerExcelFields) =>
+	apiClient.put<Lecturer>(`/lecturers/${seg(id)}`, data);
+
 // Thêm giảng viên từ nhân sự — thông tin lấy từ tài khoản và hồ sơ CCHN
 export const createLecturersFromStaff = (userIds: string[]) =>
 	apiClient.post<LecturerFromStaffResult>('/lecturers/from-staff', { user_ids: userIds });
