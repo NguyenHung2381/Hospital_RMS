@@ -13,7 +13,7 @@ import { DatePicker } from '@/shared/components';
 import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 // Tra cứu kết quả học tập & chứng chỉ theo họ tên + CCCD + ngày sinh.
-// Theo dõi đơn đăng ký (mã đăng ký + CCCD) là trang riêng /tra-cuu-don-dang-ky.
+// Theo dõi đơn đăng ký (chỉ số CCCD) là trang riêng /tra-cuu-don-dang-ky.
 export default function LearningResultLookup() {
 	const [params] = useSearchParams();
 	const [fullName, setFullName] = useState('');
@@ -37,12 +37,11 @@ export default function LearningResultLookup() {
 	};
 
 	// Link cũ /tra-cuu-ket-qua?ma=… hoặc ?tab=don (trước khi tách trang) → chuyển sang trang tra cứu đơn
-	const legacyCode = params.get('ma');
-	if (legacyCode || params.get('tab') === 'don')
+	if (params.get('ma') || params.get('tab') === 'don')
 		return (
 			<Navigate
 				replace
-				to={legacyCode ? `/tra-cuu-don-dang-ky?ma=${encodeURIComponent(legacyCode)}` : '/tra-cuu-don-dang-ky'}
+				to='/tra-cuu-don-dang-ky'
 			/>
 		);
 
@@ -107,7 +106,7 @@ export default function LearningResultLookup() {
 				Nhập họ tên, số CCCD/CMND và ngày sinh (ngày/tháng/năm) trùng với thông tin đã khai khi đăng ký khóa học. Họ tên không phân biệt chữ hoa/thường.
 				<br />
 				Vừa nộp đơn và muốn biết đơn đang ở bước nào, nộp bổ sung hồ sơ? Dùng{' '}
-				<Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> (mã đăng ký + số CCCD).
+				<Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> (chỉ cần số CCCD).
 			</p>
 
 			{results && (

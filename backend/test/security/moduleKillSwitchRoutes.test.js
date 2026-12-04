@@ -50,6 +50,7 @@ const ROUTES = {
 			{ national_id: '040200001234', dob: '2000-05-15', full_name: 'A' },
 		],
 		['POST', '/api/v1/public/course-registration', {}],
+		['POST', '/api/v1/public/course-registration/lookup', { national_id: '040200001234' }],
 		['GET', '/api/v1/me/training'],
 		['POST', '/api/v1/me/courses/KH1/register', {}],
 		['GET', '/api/v1/me/courses/KH1'],

@@ -139,7 +139,7 @@ const regOtpVerifyLimiter = rateLimit({
 	legacyHeaders: false,
 	message: { success: false, message: 'Quá nhiều lần nhập mã. Vui lòng thử lại sau ít phút.' },
 });
-// Tra cứu / tải đơn / nộp hồ sơ theo mã đăng ký (kèm CCCD/email) — như tra cứu theo CCCD
+// Tra cứu / nộp hồ sơ / sửa bản khai theo mã đăng ký (kèm CCCD/email) — như tra cứu theo CCCD
 const regCodeLimiter = rateLimit({
 	name: 'courseRegCode',
 	windowMs: 15 * 60 * 1000,
@@ -172,6 +172,16 @@ const regPrecheckLimiter = rateLimit({
 		success: false,
 		message: 'Quá nhiều lượt kiểm tra file. Vui lòng thử lại sau ít phút.',
 	},
+});
+// Theo dõi đơn đăng ký chỉ bằng số CCCD — cùng mức với tra theo mã (nhân viên cả viện có thể
+// dùng chung 1 IP); dò theo từng CCCD còn bị ngân sách lượt sai ở controller chặn.
+const regNidLimiter = rateLimit({
+	name: 'courseRegNid',
+	windowMs: 15 * 60 * 1000,
+	limit: 20,
+	standardHeaders: true,
+	legacyHeaders: false,
+	message: { success: false, message: 'Quá nhiều lượt tra cứu. Vui lòng thử lại sau ít phút.' },
 });
 const registrationCode = param('code').isString().isLength({ min: 1, max: 32 });
 const registrationFileKind = param('kind')
@@ -218,7 +228,8 @@ router.post(
 	formConfigGuard('course_registration', { variant: 'public', mode: 'create' }),
 	ctrl.register,
 );
-// Khai báo TRƯỚC các route /course-registration/:code/... — nếu không, /:code/application bắt mất "draft"
+// Khai báo TRƯỚC các route /course-registration/:code/... để "draft" không bị hiểu là mã đăng ký
+// (tải đơn theo mã /:code/application đã bỏ 2026-12-03 — cổng công khai không còn nút tải đơn)
 router.post(
 	'/course-registration/draft/application',
 	training,
@@ -239,6 +250,24 @@ router.post(
 	validate,
 	regCtrl.draftProposal,
 );
+// POST: số CCCD đi trong body, không lọt vào URL / log proxy. Khai báo TRƯỚC các route /:code/...
+router.post(
+	'/course-registration/lookup',
+	training,
+	regNidLimiter,
+	[
+		body('national_id')
+			.isString()
+			.withMessage('Vui lòng nhập số CCCD đã khai khi đăng ký')
+			.bail()
+			.trim()
+			.notEmpty()
+			.withMessage('Vui lòng nhập số CCCD đã khai khi đăng ký')
+			.isLength({ max: 20 }),
+	],
+	validate,
+	regCtrl.findByNationalId,
+);
 router.post(
 	'/course-registration/:code/status',
 	training,
@@ -246,14 +275,6 @@ router.post(
 	[registrationCode, ...regValidators.secondFactor],
 	validate,
 	regCtrl.getStatus,
-);
-router.post(
-	'/course-registration/:code/application',
-	training,
-	regCodeLimiter,
-	[registrationCode, ...regValidators.secondFactor],
-	validate,
-	regCtrl.downloadApplication,
 );
 router.post(
 	'/course-registration/:code/details',

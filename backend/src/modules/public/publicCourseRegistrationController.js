@@ -1,5 +1,5 @@
 // Cổng công khai — đăng ký khóa đào tạo liên tục: nội quy, tra nhân viên nội viện, OTP
-// email, tra cứu / tải đơn / nộp hồ sơ theo mã đăng ký, đơn + tờ trình nháp của nội viện.
+// email, theo dõi đơn theo CCCD, tra cứu / nộp hồ sơ / sửa bản khai theo mã đăng ký, đơn + tờ trình nháp của nội viện.
 // Gửi đăng ký: publicPortalController.register.
 // Ngoài rate-limit theo IP ở route, mỗi ĐỐI TƯỢNG (mã NV, họ tên, email, mã đăng ký) bị giới hạn
 // riêng (attemptLimiter, khóa đã băm) — đổi IP liên tục vẫn không dò được. Khóa theo mã NV
@@ -101,7 +101,7 @@ const verifyEmailOtp = asyncHandler(async (req, res) => {
 });
 
 // Giới hạn lượt SAI theo mã đăng ký — áp cho mọi mã (có hay không) như nhau.
-// opts.allowEmail = false: tải đơn / nộp hồ sơ không nhận email làm yếu tố thứ hai (service.resolveAccess).
+// opts.allowEmail = false: nộp hồ sơ / sửa bản khai không nhận email làm yếu tố thứ hai (service.resolveAccess).
 const CODE_TOO_MANY = 'Mã đăng ký này đã được tra cứu quá nhiều lần. Vui lòng thử lại sau 1 giờ.';
 const resolveRegistration = (req, opts, factor = req.body) => {
 	const code = String(req.params.code);
@@ -118,6 +118,21 @@ const getStatus = asyncHandler(async (req, res) => {
 	success(res, await service.getStatus(reg));
 });
 
+// Trang Theo dõi đơn đăng ký: chỉ số CCCD ⇒ mọi đơn của CCCD đó. Lượt SAI (không có đơn) bị trừ
+// theo (CCCD + IP) và tổng theo CCCD, ngoài giới hạn theo IP ở route.
+const NID_PER_ID_MAX = 10;
+const nidBudget = failureBudget('course-reg-nid', NID_PER_ID_MAX);
+const NID_TOO_MANY = 'Số CCCD này đã được tra cứu quá nhiều lần. Vui lòng thử lại sau 1 giờ.';
+const findByNationalId = asyncHandler(async (req, res) => {
+	const nid = String(req.body.national_id).trim();
+	success(
+		res,
+		await guarded([{ budget: nidBudget, key: nid, message: NID_TOO_MANY }], req.ip, () =>
+			service.findByNationalId(nid),
+		),
+	);
+});
+
 // File .docx tải về — tên có dấu nên dùng filename*
 const sendDocx = (res, out) => {
 	res.setHeader('Content-Type', out.mime);
@@ -129,12 +144,6 @@ const sendDocx = (res, out) => {
 	res.setHeader('Cache-Control', 'no-store');
 	res.end(out.buffer);
 };
-
-// Đơn có CCCD đầy đủ ⇒ chỉ nhận CCCD hoặc download_token, không nhận email
-const downloadApplication = asyncHandler(async (req, res) => {
-	const reg = await withRegistration(req, res, { allowEmail: false });
-	sendDocx(res, await service.renderApplication(reg));
-});
 
 // Đơn / tờ trình nháp của nội viện: không captcha (captcha chỉ dùng 1 lần, cần cho lúc gửi đăng
 // ký) nhưng phải khớp lại mã NV + họ tên (service) và bị giới hạn lượt SAI theo mã NV + họ tên —
@@ -239,7 +248,7 @@ const precheckFile = asyncHandler(async (req, res) => {
 	);
 });
 
-// Bản khai đầy đủ để điền sẵn form sửa — có CCCD ⇒ chỉ nhận CCCD / download_token như tải đơn
+// Bản khai đầy đủ để điền sẵn form sửa — có CCCD ⇒ chỉ nhận CCCD / download_token như nộp hồ sơ
 const getEditable = asyncHandler(async (req, res) => {
 	const reg = await withRegistration(req, res, { allowEmail: false });
 	success(res, await amendService.getEditable(reg));
@@ -272,7 +281,7 @@ module.exports = {
 	requestEmailOtp,
 	verifyEmailOtp,
 	getStatus,
-	downloadApplication,
+	findByNationalId,
 	draftApplication,
 	draftProposal,
 	uploadFile,

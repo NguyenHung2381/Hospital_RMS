@@ -369,7 +369,6 @@ GET    /api/v1/public/captcha  public
 GET    /api/v1/public/categories  public
 POST   /api/v1/public/course-registration  public
 POST   /api/v1/public/course-registration/:code/amend  public
-POST   /api/v1/public/course-registration/:code/application  public
 POST   /api/v1/public/course-registration/:code/details  public
 POST   /api/v1/public/course-registration/:code/files/:kind  public
 POST   /api/v1/public/course-registration/:code/status  public
@@ -377,6 +376,7 @@ POST   /api/v1/public/course-registration/draft/application  public
 POST   /api/v1/public/course-registration/draft/proposal  public
 POST   /api/v1/public/course-registration/email-otp  public
 POST   /api/v1/public/course-registration/email-otp/verify  public
+POST   /api/v1/public/course-registration/lookup  public
 POST   /api/v1/public/course-registration/precheck/:kind  public
 GET    /api/v1/public/course-registration/rules  public
 POST   /api/v1/public/course-registration/staff-check  public

@@ -232,6 +232,30 @@ const listByStaff = async (userId) => {
 	return r.recordset.map(parseRow);
 };
 
+/**
+ * Các bản khai có số CCCD đúng bằng `nationalId` (so sau khi bỏ khoảng trắng hai đầu), mới nhất
+ * trước. snapshot là text JSON nên lọc thô bằng position() trong CSDL rồi so chính xác trong bộ
+ * nhớ — không CAST sang jsonb (một bản khai hỏng JSON làm cả truy vấn lỗi).
+ * @param {string} nationalId
+ * @param {number} [limit]
+ * @returns {Promise<Array<Record<string, any>>>}
+ */
+const listByNationalId = async (nationalId, limit = 20) => {
+	const id = String(nationalId ?? '').trim();
+	if (!id) return [];
+	const pool = await getPool();
+	const r = await pool
+		.request()
+		.input('nid', sql.VarChar(20), id)
+		.query(
+			`${SELECT_REGISTRATION} WHERE position(@nid in r.snapshot) > 0 ORDER BY r.created_at DESC`,
+		);
+	return r.recordset
+		.map(parseRow)
+		.filter((reg) => String(reg.snapshot?.national_id ?? '').trim() === id)
+		.slice(0, limit);
+};
+
 const birthYear = (dob) => {
 	const y = dob ? Number(String(dob).slice(0, 4)) : NaN;
 	return Number.isInteger(y) && y > 1900 ? y : null;
@@ -325,6 +349,7 @@ module.exports = {
 	getByEnrollment,
 	getByCode,
 	listByStaff,
+	listByNationalId,
 	listInternalGroups,
 	// Dùng chung với cổng công khai (mã giả của honeypot, chuẩn hóa mã người dùng gõ)
 	normalizeCode,

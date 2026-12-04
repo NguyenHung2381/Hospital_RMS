@@ -3,13 +3,11 @@ import { Link } from 'react-router-dom';
 import { AlertSvg, CheckCircleSvg, CopySvg } from '@/assets/icons';
 import { formatDateOr } from '../../../../shared/utils/formatDate';
 import type { RegistrationSource } from '../../api/publicApi';
-import { ApplicationActions } from '../ApplicationActions';
 import s from '../../pages/CourseRegisterPublic.module.css';
 import portal from '../../pages/PublicPortal.module.css';
 
 export interface RegisterDone {
 	code: string;
-	downloadToken: string;
 	source: RegistrationSource;
 	name: string;
 	email: string;
@@ -28,7 +26,7 @@ export interface RegisterDone {
 	profileUpdate?: { ok: true; skipped: string[] } | { ok: false; message: string };
 }
 
-// Màn sau khi gửi đăng ký: mã đăng ký, việc cần làm tiếp; ngoại viện tải đơn đã điền sẵn để in ký
+// Màn sau khi gửi đăng ký: mã đăng ký, việc cần làm tiếp (không còn nút tải đơn — bỏ 2026-12-03)
 export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRestart: () => void }) {
 	const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
 	const headingRef = useRef<HTMLHeadingElement>(null);
@@ -66,7 +64,7 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 					? done.proposalAttached
 						? 'Đăng ký và tờ trình đã được gửi. Phòng Đào tạo sẽ kiểm tra và liên hệ với bạn qua số điện thoại hoặc email đã khai.'
 						: 'Đăng ký đã được gửi. Bạn còn cần nộp bổ sung tờ trình đã duyệt — xem hướng dẫn bên dưới.'
-					: 'Bước tiếp theo là tải đơn đăng ký bên dưới, in ra và ký tên. Phòng Đào tạo sẽ xét duyệt và liên hệ với bạn qua số điện thoại hoặc email đã khai.'}
+					: 'Phòng Đào tạo sẽ xét duyệt và liên hệ với bạn qua số điện thoại hoặc email đã khai.'}
 			</p>
 
 			<div className={s.codeCard}>
@@ -94,20 +92,9 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 						? 'Đã sao chép mã.'
 						: copied === 'fail'
 							? 'Không sao chép tự động được, hãy bôi đen mã rồi sao chép.'
-							: 'Hãy ghi lại mã này. Mã cùng số CCCD dùng để tra cứu và tải lại đơn.'}
+							: 'Hãy ghi lại mã này để đối chiếu khi liên hệ Phòng Đào tạo. Theo dõi đơn chỉ cần số CCCD.'}
 				</span>
 			</div>
-
-			{/* Nội viện không cần tải đơn: Phòng Đào tạo lập đơn từ thông tin đã khai */}
-			{!internal && (
-				<>
-					<ApplicationActions
-						code={done.code}
-						proof={{ download_token: done.downloadToken }}
-					/>
-					<p className={s.hint}>Nút tải dùng được trong khoảng 30 phút. Sau đó vào trang tra cứu bằng mã đăng ký và số CCCD.</p>
-				</>
-			)}
 
 			{filesFailed.length > 0 && (
 				<div
@@ -118,7 +105,7 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 					<span>
 						Đơn đã lưu, nhưng hệ thống chưa nhận được {filesFailed.length} giấy tờ: {filesFailed.join(', ')}. Đừng gửi đăng ký
 						lại — vào{' '}
-						<Link to={`/tra-cuu-don-dang-ky?ma=${encodeURIComponent(done.code)}`}>Theo dõi đơn đăng ký</Link> bằng mã ở trên
+						<Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> bằng số CCCD
 						để nộp lại các giấy tờ này.
 					</span>
 				</div>
@@ -157,15 +144,14 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 								ngày khai giảng.
 							</li>
 						)}
-						<li>Tải đơn, in ra, ký tên và mang đến nộp vào ngày khai giảng{done.start ? ` (${formatDateOr(done.start)})` : ''}.</li>
 						<li>
-							Theo dõi kết quả và thay file khi cần ở trang Theo dõi đơn đăng ký (mã đăng ký + số CCCD), khi đơn còn chờ
+							Theo dõi kết quả và thay file khi cần ở trang Theo dõi đơn đăng ký (nhập số CCCD), khi đơn còn chờ
 							duyệt.
 						</li>
 					</ol>
 				)}
 				<p className={s.hint}>
-					Phát hiện khai sai sau khi gửi? Khi đơn còn chờ duyệt, vào trang Theo dõi đơn đăng ký (mã đăng ký + số CCCD) và chọn
+					Phát hiện khai sai sau khi gửi? Khi đơn còn chờ duyệt, vào trang Theo dõi đơn đăng ký (nhập số CCCD) và chọn
 					"Sửa thông tin đã khai".
 				</p>
 			</section>
@@ -218,7 +204,7 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 					Đăng ký khóa khác
 				</button>
 				<Link
-					to={`/tra-cuu-don-dang-ky?ma=${encodeURIComponent(done.code)}`}
+					to='/tra-cuu-don-dang-ky'
 					className={s.ghostBtn}
 				>
 					Theo dõi đơn đăng ký
