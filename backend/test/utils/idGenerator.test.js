@@ -49,8 +49,62 @@ test('mã theo ngày: tiền tố + yyyymmdd giờ VN + 4 số, khoá theo tiề
 	assert.match(tx.calls[0].text, /SELECT MAX\(id\) AS v FROM courses WHERE id LIKE @pattern/);
 	assert.equal(tx.calls[0].params.pattern, `KH${today}____`);
 
-	const tx2 = fakeTx(() => [{ v: `DD${today}0041` }]);
-	assert.equal(await gen.genAttendanceId(tx2), `DD${today}0042`);
+	const tx2 = fakeTx(() => [{ v: `BH${today}0041` }]);
+	assert.equal(await gen.genClassSessionId(tx2), `BH${today}0042`);
+	assert.equal(tx2.calls.length, 1, 'dải 4 số chưa đầy ⇒ chỉ 1 câu như trước');
+});
+
+test('mã theo ngày: hết dải 4 số thì dài thêm, tới 6 số; mã ghi danh DK giữ 4 số', async () => {
+	const today = gen.todayCompactVN();
+	// handler theo độ dài mẫu LIKE: số ký tự đại diện = số chữ số đang hỏi
+	const byWidth = (top) => (text, params) => {
+		const width = (params.pattern.match(/_+$/) || [''])[0].length;
+		return [{ v: top[width] ?? null }];
+	};
+	const full4 = fakeTx(byWidth({ 4: `KH${today}9999` }));
+	assert.equal(await gen.genCourseId(full4), `KH${today}10000`);
+	assert.deepEqual(
+		full4.calls.map((c) => c.params.pattern),
+		[`KH${today}____`, `KH${today}_____`],
+	);
+
+	const in5 = fakeTx(byWidth({ 4: `KH${today}9999`, 5: `KH${today}10041` }));
+	assert.equal(await gen.genCourseId(in5), `KH${today}10042`);
+
+	const full5 = fakeTx(byWidth({ 4: `KH${today}9999`, 5: `KH${today}99999` }));
+	assert.equal(await gen.genCourseId(full5), `KH${today}100000`);
+
+	await assert.rejects(
+		gen.genCourseId(
+			fakeTx(byWidth({ 4: `KH${today}9999`, 5: `KH${today}99999`, 6: `KH${today}999999` })),
+		),
+		(err) => err.statusCode === 409,
+	);
+	// Đối soát ngân hàng dò đúng DK + 12 số ⇒ không được dài ra
+	await assert.rejects(
+		gen.genCourseEnrollmentId(fakeTx(byWidth({ 4: `DK${today}9999` }))),
+		(err) => err.statusCode === 409,
+	);
+});
+
+test('mã điểm danh: DD + ngày + 6 số từ sequence, không khoá, không đọc bảng', async () => {
+	const today = gen.todayCompactVN();
+	const orig = db.nextSequenceValues;
+	const seen = [];
+	db.nextSequenceValues = async (tx, name, n) => {
+		seen.push([name, n]);
+		return [42];
+	};
+	try {
+		const tx = fakeTx(() => {
+			throw new Error('không được truy vấn bảng');
+		});
+		assert.equal(await gen.genAttendanceId(tx), `DD${today}000042`);
+		assert.deepEqual(seen, [['seq_attendance_suffix', 1]]);
+		assert.deepEqual(locks, []);
+	} finally {
+		db.nextSequenceValues = orig;
+	}
 });
 
 test('dòng lớn nhất sai mẫu ⇒ quét cả dải, chỉ tính mã đúng mẫu', async () => {
@@ -146,6 +200,11 @@ test('số chứng chỉ CC<năm>: cột cert_no; năm sai thì 400', async () =
 	const tx = fakeTx(() => [{ v: 'CC20260007' }]);
 	assert.equal(await gen.genCertificateNo(tx, 2026), 'CC20260008');
 	assert.match(tx.calls[0].text, /MAX\(cert_no\) AS v FROM certificates WHERE cert_no LIKE/);
+	// Quá 9.999 số/năm: dài thêm, không báo hết số
+	const full = fakeTx((text, params) => [
+		{ v: params.pattern === 'CC2026____' ? 'CC20269999' : null },
+	]);
+	assert.equal(await gen.genCertificateNo(full, 2026), 'CC202610000');
 	assert.throws(
 		() => gen.genCertificateNo(tx, 1990),
 		(err) => err.statusCode === 400,

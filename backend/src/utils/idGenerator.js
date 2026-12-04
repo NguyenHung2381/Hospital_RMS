@@ -76,29 +76,62 @@ const maxSeq = async (tx, { table, column = 'id', prefix, digits, minDigits = fa
 	return max;
 };
 
-const format = (prefix, n, digits, what) => {
+const format = (prefix, n, digits, what, maxDigits = digits) => {
 	const s = String(n).padStart(digits, '0');
-	if (s.length > digits) throw httpError(409, `Đã hết số để sinh ${what} (${prefix})`);
+	if (s.length > maxDigits) throw httpError(409, `Đã hết số để sinh ${what} (${prefix})`);
 	return prefix + s;
 };
 
 /**
+ * Số lớn nhất của mã được phép dài ra: đếm `digits` số, dải đó đầy (toàn 9) thì sang
+ * `digits + 1` số... tới `maxDigits`. Mã sinh tăng dần nên chỉ khi dải ngắn đã đầy mới
+ * có mã dài hơn ⇒ thường chỉ 1 câu như trước, mã cũ giữ nguyên khuôn.
+ */
+const maxSeqWide = async (tx, opts) => {
+	let n = await maxSeq(tx, opts);
+	for (let d = opts.digits; n === 10 ** d - 1 && d < opts.maxDigits; d++) {
+		const longer = await maxSeq(tx, { ...opts, digits: d + 1 });
+		if (longer === 0) break;
+		n = longer;
+	}
+	return n;
+};
+
+/**
  * MAX+1 theo tiền tố, có khoá. lockKey mặc định `gen_<name>_<prefix>` như thủ tục cũ.
+ * `maxDigits` > `digits`: hết dải `digits` số thì mã dài thêm thay vì báo hết số
+ * (CHECK của cột phải nhận độ dài đó).
  * @param {any} tx
- * @param {{table: string, column?: string, prefix: string, digits: number,
+ * @param {{table: string, column?: string, prefix: string, digits: number, maxDigits?: number,
  *   what: string, lockKey: string, skip?: (digits: string) => boolean}} opts
  */
 const nextId = async (tx, opts) => {
 	await lock(tx, opts.lockKey, opts.what);
-	const n = (await maxSeq(tx, opts)) + 1;
-	return format(opts.prefix, n, opts.digits, opts.what);
+	const maxDigits = opts.maxDigits ?? opts.digits;
+	const n =
+		(maxDigits > opts.digits
+			? await maxSeqWide(tx, { ...opts, maxDigits })
+			: await maxSeq(tx, opts)) + 1;
+	return format(opts.prefix, n, opts.digits, opts.what, maxDigits);
 };
 
-// ── Mã theo ngày: XX + yyyymmdd + 4 số ────────────────────────────────────────
-const dated = (code, table, name, what) => (tx) => {
-	const prefix = code + todayCompactVN();
-	return nextId(tx, { table, prefix, digits: 4, what, lockKey: `gen_${name}_${prefix}` });
-};
+// ── Mã theo ngày: XX + yyyymmdd + 4 số, quá 9.999 mã/ngày thì 5–6 số ─────────
+// Tiền tố là ngày TẠO (không phải ngày nghiệp vụ): tạo lịch cả năm hay nhập hàng loạt
+// trong 1 ngày đều rơi vào cùng tiền tố. CHECK chk_<bảng>_id nhận 12–14 số
+// (migration 2027-02-19_go_tran_ma_giai_doan_0).
+const dated =
+	(code, table, name, what, maxDigits = 6) =>
+	(tx) => {
+		const prefix = code + todayCompactVN();
+		return nextId(tx, {
+			table,
+			prefix,
+			digits: 4,
+			maxDigits,
+			what,
+			lockKey: `gen_${name}_${prefix}`,
+		});
+	};
 
 const genClassSessionId = dated('BH', 'class_sessions', 'class_session_id', 'mã buổi học');
 const genCertificateId = dated('CH', 'certificates', 'certificate_id', 'mã chứng chỉ');
@@ -108,11 +141,15 @@ const genCourseDocumentId = dated(
 	'course_document_id',
 	'mã tài liệu khóa học',
 );
+// Mã ghi danh GIỮ đúng 4 số: đối soát ngân hàng dò "DK + 12 số" trong nội dung chuyển
+// khoản đã bỏ hết dấu cách (tuition/bank/bankMatch.js) — mã dài hơn sẽ bị cắt thành mã
+// của người khác. Hết số trong ngày thì báo lỗi, không cho dài ra.
 const genCourseEnrollmentId = dated(
 	'DK',
 	'course_enrollments',
 	'course_enrollment_id',
 	'mã đăng ký khóa học',
+	4,
 );
 const genCourseProgramId = dated(
 	'CP',
@@ -127,7 +164,17 @@ const genLecturerAssignmentId = dated(
 	'lecturer_assignment_id',
 	'mã phân công giảng viên',
 );
-const genAttendanceId = dated('DD', 'attendance', 'attendance_id', 'mã điểm danh');
+/**
+ * Mã điểm danh: DD + yyyymmdd (ngày tạo, giờ VN) + 6 số từ SEQUENCE seq_attendance_suffix
+ * (1..999999, quay vòng). Không khoá, không đọc bảng: máy chấm công đẩy dồn lượt chấm
+ * lúc vào ca không phải xếp hàng chờ nhau. Mã cũ 4 số (14 ký tự) không bao giờ trùng mã
+ * mới (16 ký tự); trùng chỉ khi một ngày quá 1 triệu dòng (khoá chính sẽ báo lỗi).
+ * @param {any} tx
+ */
+const genAttendanceId = async (tx) => {
+	const [n] = await db.nextSequenceValues(tx, 'seq_attendance_suffix', 1);
+	return `DD${todayCompactVN()}${String(n).padStart(6, '0')}`;
+};
 const genCourseId = dated('KH', 'courses', 'course_id', 'mã khóa học');
 const genTuitionPaymentId = dated(
 	'NP',
@@ -289,7 +336,7 @@ const checkYear = (year, what) => {
 		throw httpError(400, `Năm ${what} không hợp lệ`);
 };
 
-// Số chứng chỉ: CC + năm + 4 số (cột cert_no).
+// Số chứng chỉ: CC + năm + 4 số (cột cert_no); quá 9.999 số/năm thì 5–6 số.
 const genCertificateNo = (tx, year = yearVN()) => {
 	checkYear(year, 'cấp chứng chỉ');
 	const prefix = `CC${year}`;
@@ -298,6 +345,7 @@ const genCertificateNo = (tx, year = yearVN()) => {
 		column: 'cert_no',
 		prefix,
 		digits: 4,
+		maxDigits: 6,
 		what: 'số chứng chỉ',
 		lockKey: `gen_certificate_no_${prefix}`,
 	});

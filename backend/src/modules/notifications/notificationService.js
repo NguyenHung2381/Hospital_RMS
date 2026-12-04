@@ -24,25 +24,35 @@ const getForUser = async (
 
 	// Lọc theo loại ở server để phân trang và tổng số khớp với danh sách đã lọc
 	const clauses = [];
-	if (unread_only) clauses.push("is_read = 'false'");
-	const inc = inClause(req, 'type', 'ty', types.slice(0, MAX_TYPE_FILTER), sql.VarChar(50));
+	if (unread_only) clauses.push("n.is_read = 'false'");
+	const inc = inClause(req, 'n.type', 'ty', types.slice(0, MAX_TYPE_FILTER), sql.VarChar(50));
 	if (inc) clauses.push(inc);
-	const exc = inClause(req, 'type', 'xt', exclude_types.slice(0, MAX_TYPE_FILTER), sql.VarChar(50));
+	const exc = inClause(
+		req,
+		'n.type',
+		'xt',
+		exclude_types.slice(0, MAX_TYPE_FILTER),
+		sql.VarChar(50),
+	);
 	if (exc) clauses.push(`NOT (${exc})`);
 	const filter = clauses.map((c) => `AND ${c}`).join(' ');
 
+	// Tiêu đề / nội dung đọc từ notification_batches (1 dòng / lượt gửi) — bước 1 của việc
+	// thôi chép nội dung vào từng dòng người nhận (backend/README.md, Tăng trưởng dữ liệu).
+	// insertNotifications vẫn ghi cả 2 cột cũ cho tới bản phát hành sau.
 	const sets = await db.queryAll(req, [
 		`
-      SELECT id, type, title, message, ref_id, ref_type, is_read, created_at
-      FROM   notifications
-      WHERE  user_id = @user_id ${filter}
-      ORDER  BY created_at DESC
+      SELECT n.id, n.type, b.title, b.message, n.ref_id, n.ref_type, n.is_read, n.created_at
+      FROM   notifications n
+      JOIN   notification_batches b ON b.id = n.batch_id
+      WHERE  n.user_id = @user_id ${filter}
+      ORDER  BY n.created_at DESC, n.id DESC
       OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
 		`,
 		`
       SELECT COUNT(*) AS total
-      FROM   notifications
-      WHERE  user_id = @user_id ${filter}
+      FROM   notifications n
+      WHERE  n.user_id = @user_id ${filter}
 		`,
 	]);
 

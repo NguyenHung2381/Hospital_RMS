@@ -105,8 +105,8 @@ const bindPerson = (req, row) =>
 		.input('internal', sql.Bit, row.is_internal == null ? null : !!row.is_internal);
 
 // ─── Tiện ích SQL trong transaction ──────────────────────────────────────────
-const lock = async (tx) => {
-	if (!(await lockResource(tx, 'person_sync', 15000)))
+const lock = async (tx, timeoutMs = 15000) => {
+	if (!(await lockResource(tx, 'person_sync', timeoutMs)))
 		throw new Error('Không lấy được khóa person_sync (quá thời gian chờ).');
 };
 
@@ -393,6 +393,48 @@ const syncPerson = async (source, id, { actorId = undefined } = {}) => {
 	}
 };
 
+/**
+ * Gắn person cho 1 dòng nguồn NGAY TRONG transaction tạo dòng đó (kế hoạch CSDL 2027–2030,
+ * giai đoạn 2 bước 1): dòng mới commit cùng lúc với person_id, không chờ job đêm. Điều kiện
+ * để bản sau bắt buộc person_id.
+ *
+ * Vẫn KHÔNG chặn thao tác chính: chạy trong SAVEPOINT, lỗi (kể cả hết thời gian chờ khoá
+ * person_sync) chỉ hoàn tác phần persons rồi trả null — người gọi gọi syncPersonIfMissing
+ * sau commit, sót nữa thì job đêm gắn. Khoá person_sync giữ tới khi transaction của người
+ * gọi kết thúc ⇒ chỉ dùng cho transaction ngắn (tạo 1 dòng), không dùng cho nhập hàng loạt.
+ * @param {any} tx transaction của thao tác tạo
+ * @param {string} source khoá trong SOURCES
+ * @param {string} id
+ * @param {{ actorId?: string | null }} [opts]
+ * @returns {Promise<string | null>} person_id, null nếu không gắn được / tắt cờ
+ */
+const IN_TX_LOCK_MS = 2000;
+const syncPersonInTx = async (tx, source, id, { actorId = undefined } = {}) => {
+	if (!isEnabled() || !SOURCES[source] || !id) return null;
+	await tx.request().query('SAVEPOINT person_sync_in_tx');
+	try {
+		if (!(await checkSchema(tx))) {
+			await tx.request().query('RELEASE SAVEPOINT person_sync_in_tx');
+			return null;
+		}
+		// Chờ khoá ngắn: đang có lô import/job đêm giữ khoá thì nhường, để sau commit gắn
+		await lock(tx, IN_TX_LOCK_MS);
+		const personId = await resolveOne(tx, source, id, actorId);
+		await tx.request().query('RELEASE SAVEPOINT person_sync_in_tx');
+		return personId;
+	} catch (err) {
+		// Hoàn tác phần persons (và nhả khoá lấy trong savepoint); lỗi ở đây thì transaction
+		// đã hỏng thật ⇒ ném ra cho người gọi rollback.
+		await tx.request().query('ROLLBACK TO SAVEPOINT person_sync_in_tx');
+		logFailure(`syncPersonInTx(${source}, ${id})`, err);
+		return null;
+	}
+};
+
+/** Sau commit: bước trong transaction đã gắn được (personId) thì thôi, không thì syncPerson. */
+const syncPersonIfMissing = (source, id, personId, opts = {}) =>
+	personId ? Promise.resolve(personId) : syncPerson(source, id, opts);
+
 /** Như syncPerson cho nhiều dòng (import hàng loạt). Trả số dòng đã xử lý. */
 const syncPersons = async (source, ids, { actorId = undefined } = {}) => {
 	if (!isEnabled() || !SOURCES[source] || !ids?.length) return 0;
@@ -565,6 +607,8 @@ const linkTopicMemberToUser = async (memberId, userId, { actorId = undefined } =
 
 module.exports = {
 	syncPerson,
+	syncPersonInTx,
+	syncPersonIfMissing,
 	syncPersons,
 	syncPending,
 	linkTopicMemberToUser,

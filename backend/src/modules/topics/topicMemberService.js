@@ -138,10 +138,14 @@ const afterMembersAdded = async (ids, actorId) => {
 };
 
 const addMember = async (topicId, memberData, actorId) => {
-	const row = await withActorTransaction(actorId, (tx) =>
-		insertMember(tx, topicId, memberData, actorId),
-	);
-	await personService.syncPerson('topic_members', row.id, { actorId });
+	const { row, personId } = await withActorTransaction(actorId, async (tx) => {
+		const row = await insertMember(tx, topicId, memberData, actorId);
+		return {
+			row,
+			personId: await personService.syncPersonInTx(tx, 'topic_members', row.id, { actorId }),
+		};
+	});
+	await personService.syncPersonIfMissing('topic_members', row.id, personId, { actorId });
 	broadcast('update', { entity: 'topic' });
 	return row;
 };

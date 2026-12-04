@@ -200,6 +200,7 @@ const create = async (data, actorId, { onWrite, tx } = {}) => {
 	await assertNotTraineeAccount(db, data.user_id);
 	await assertUserNotLinked(db, data.user_id);
 	const newId = randomId('GV', 18);
+	let personId = null;
 	const write = async (/** @type {any} */ t) => {
 		await t
 			.request()
@@ -226,12 +227,15 @@ const create = async (data, actorId, { onWrite, tx } = {}) => {
 			await write(tx);
 			return { id: newId };
 		}
-		await withActorTransaction(actorId, write);
+		await withActorTransaction(actorId, async (t) => {
+			await write(t);
+			personId = await personService.syncPersonInTx(t, 'lecturers', newId, { actorId });
+		});
 	} catch (err) {
 		throw mapUniqueUser(err);
 	}
 	const id = newId;
-	await personService.syncPerson('lecturers', id, { actorId });
+	await personService.syncPersonIfMissing('lecturers', id, personId, { actorId });
 	broadcast('update', { entity: 'lecturer' });
 	return getById(id);
 };

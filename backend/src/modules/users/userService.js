@@ -270,7 +270,7 @@ const create = async (data, actorId) => {
 
 	// Mã người dùng 'NV' + mã khoa + NNNN như các luồng cấp tài khoản khác (genUserId).
 	// genUserId giữ khoá sinh mã tới khi commit ⇒ transaction ngắn: sinh mã → INSERT → commit.
-	const newId = await withTransaction(async (tx) => {
+	const { id: newId, personId } = await withTransaction(async (tx) => {
 		const dept = data.department_id
 			? (
 					await new sql.Request(tx)
@@ -303,10 +303,10 @@ const create = async (data, actorId) => {
       VALUES (@new_id, @username, @password, @staff_number, @full_name, @email, @department_id, @role_id, @actor_id,
               'true', ${utcNowSql});
     `);
-		return id;
+		return { id, personId: await personService.syncPersonInTx(tx, 'users', id, { actorId }) };
 	}, pool);
 
-	await personService.syncPerson('users', newId, { actorId });
+	await personService.syncPersonIfMissing('users', newId, personId, { actorId });
 	const user = await getById(newId);
 	invalidateStatsCache();
 	broadcast('update', { entity: 'user' });
@@ -571,7 +571,7 @@ const createStaffAccount = async (
 	const pool = await getPool();
 	const roleId = await requireRoleId(ROLE.MEMBER);
 
-	const { userId, username, tempPassword, extra } = await withTransaction(async (tx) => {
+	const { userId, username, tempPassword, extra, personId } = await withTransaction(async (tx) => {
 		await withActor(tx, actorId);
 		const userId = await genUserIdInTx(tx, department_code || '');
 		if (!userId) throw new Error('Không sinh được mã nhân viên mới');
@@ -597,10 +597,11 @@ const createStaffAccount = async (
                 'true', ${utcNowSql})
       `);
 		const extra = inTransaction ? await inTransaction(tx, userId) : undefined;
-		return { userId, username, tempPassword, extra };
+		const personId = await personService.syncPersonInTx(tx, 'users', userId, { actorId });
+		return { userId, username, tempPassword, extra, personId };
 	}, pool);
 
-	await personService.syncPerson('users', userId, { actorId });
+	await personService.syncPersonIfMissing('users', userId, personId, { actorId });
 	invalidateStatsCache();
 	broadcast('update', { entity: 'user' });
 	return { id: userId, username, temporary_password: tempPassword, extra };

@@ -1221,13 +1221,16 @@ const run = async (t, db, { skip = [] } = {}) => {
 	});
 
 	await step(
-		'ilike / likeCi: không phân biệt hoa/thường, phân biệt dấu, dịch vụ tìm kiếm',
+		'ilike / likeCi: không phân biệt hoa/thường; ilike không phân biệt dấu; dịch vụ tìm kiếm',
 		async () => {
 			const { ilike, likeCi, nstr } = db;
 			const yes = async (cond, inputs) =>
 				(await q(`SELECT CASE WHEN ${cond} THEN 1 ELSE 0 END AS ok`, inputs))[0].ok === 1;
 			assert.equal(await yes(ilike(nstr('NGUYỄN ĐỨC Anh'), nstr('%nguyễn đức%'))), true);
-			assert.equal(await yes(ilike(nstr('Nguyễn'), nstr('%nguyen%'))), false); // phân biệt dấu
+			// không phân biệt dấu (f_unaccent): cả 2 chiều, kể cả đ/Đ
+			assert.equal(await yes(ilike(nstr('Nguyễn Văn Đức'), nstr('%nguyen van duc%'))), true);
+			assert.equal(await yes(ilike(nstr('Nguyen Van Duc'), nstr('%NGUYỄN văn%'))), true);
+			assert.equal(await yes(ilike(nstr('Nguyễn'), nstr('%nguyet%'))), false);
 			assert.equal(await yes(ilike("'a\\b'", "'a\\b'")), true); // `\` là ký tự thường
 			assert.equal(await yes(ilike(nstr('ab'), '@p'), { p: '%B' }), true);
 
