@@ -262,13 +262,19 @@ test('có dấu, chữ ký mực đen: có OCR ⇒ thấy; không OCR ⇒ chưa 
 	assert.equal(r2.verdict, 'unclear');
 });
 
-test('ảnh 1414×2000 chạy dưới 2 giây', () => {
+// Ngưỡng thời gian thật để bắt lỗi hiệu năng (vd thuật toán thành bậc hai), không phải đo chính xác:
+// máy dev ~50 ms nên 2 s còn dư ~40 lần. Đo độ phủ (--experimental-test-coverage, đặt NODE_V8_COVERAGE
+// cho tiến trình test) làm V8 đếm từng khối lệnh ⇒ chậm ~6 lần; runner GitHub Actions (CI=true) chậm và
+// chạy song song cả bộ test ⇒ job Coverage từng mất ~2,8 s và đỏ CI. Nới ngưỡng theo hai yếu tố đó.
+const DETECT_BUDGET_MS = 2000 * (process.env.NODE_V8_COVERAGE ? 5 : 1) * (process.env.CI ? 2 : 1);
+
+test('ảnh 1414×2000 chạy dưới 2 giây (nới khi đo độ phủ / CI)', () => {
 	const { image, words } = drawPage({ seal: true, redTitle: true, scale: 2000 / A4_H });
 	const t0 = Date.now();
 	const r = detectMarks({ ...image, words });
 	const ms = Date.now() - t0;
 	assert.equal(r.verdict, 'marks_ok');
-	assert.ok(ms < 2000, `mất ${ms} ms`);
+	assert.ok(ms < DETECT_BUDGET_MS, `mất ${ms} ms (ngưỡng ${DETECT_BUDGET_MS} ms)`);
 });
 
 test('ảnh không hợp lệ ⇒ TypeError', () => {
