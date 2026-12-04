@@ -65,7 +65,7 @@ import { canAddClass, classesOf, classLabel, classOfEnrollment } from "../utils/
 import { REGISTRATION_FILE_LABELS } from "../api/registrationApi";
 import { ClassDatesModal } from "./ClassDatesModal";
 import { ClassZaloGroupModal } from "./ClassZaloGroupModal";
-import { MoveClassModal } from "./MoveClassModal";
+import { TransferEnrollmentModal } from "./TransferEnrollmentModal";
 import { WaitlistCandidatesPanel } from "./WaitlistCandidatesPanel";
 import { ProgramFilter } from "./ProgramFilter";
 import { showToast } from "@/shared/utils/feedback";
@@ -518,17 +518,11 @@ export function EnrollmentsTab({
     }
     return { start: course?.start_date ?? null, end: course?.end_date ?? null, source: "Ngày của khóa" };
   };
-  /** Chương trình của học viên khi đổi lớp được: đã duyệt, chương trình có từ 2 lớp. */
-  const moveLinkOf = (en: Enrollment) => {
-    if (!canMoveClass || en.status !== "approved" || !en.program_id) return null;
-    const l = programLinks.find((x) => x.program_id === en.program_id);
-    return l?.class_rule && classesOf(l).length > 1 ? l : null;
-  };
-  // Hộp thoại đổi lớp của 1 học viên
-  const [moveTarget, setMoveTarget] = useState<{
-    en: Enrollment;
-    link: CourseProgramLink;
-  } | null>(null);
+  /** Chuyển lớp / khóa được: có chương trình, chưa bị từ chối (máy chủ kiểm lại chi tiết). */
+  const canTransfer = (en: Enrollment) =>
+    canMoveClass && !!en.program_id && en.status !== "rejected";
+  // Hộp thoại chuyển lớp / khóa của 1 học viên
+  const [moveTarget, setMoveTarget] = useState<Enrollment | null>(null);
 
   const pg = useClientPaging(filtered);
   const visibleIds = useMemo(() => pg.paged.map((e) => e.id), [pg.paged]);
@@ -1262,19 +1256,16 @@ export function EnrollmentsTab({
                 <CalendarSvg />
               </RowAction>
             )}
-            {(() => {
-              const l = moveLinkOf(en);
-              return l ? (
-                <RowAction
-                  title="Đổi lớp"
-                  aria-label={`Đổi lớp cho ${en.trainee_name}`}
-                  disabled={busy || classBusy}
-                  onClick={() => setMoveTarget({ en, link: l })}
-                >
-                  <LayersSvg />
-                </RowAction>
-              ) : null;
-            })()}
+            {canTransfer(en) && (
+              <RowAction
+                title="Chuyển lớp / khóa"
+                aria-label={`Chuyển lớp / khóa cho ${en.trainee_name}`}
+                disabled={busy || classBusy}
+                onClick={() => setMoveTarget(en)}
+              >
+                <LayersSvg />
+              </RowAction>
+            )}
             {(en.status === "pending" || en.status === "rejected") && (
               <RowAction
                 title={en.status === "rejected" ? "Duyệt lại" : "Duyệt"}
@@ -1802,11 +1793,9 @@ export function EnrollmentsTab({
           onSaved={onSaved}
         />
       )}
-      {moveTarget && course && (
-        <MoveClassModal
-          courseId={course.id}
-          link={moveTarget.link}
-          enrollment={moveTarget.en}
+      {moveTarget && (
+        <TransferEnrollmentModal
+          enrollment={moveTarget}
           onClose={() => setMoveTarget(null)}
           onSaved={onSaved}
         />
