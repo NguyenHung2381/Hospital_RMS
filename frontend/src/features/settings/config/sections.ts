@@ -78,7 +78,7 @@ export type Group = {
 	/** Công tắc tổng — khi tắt ('false') thì ẩn hẳn nhóm này (chức năng tắt thì khỏi cấu hình). */
 	hiddenBy?: string;
 	/** Công cụ hỗ trợ hiện cuối nhóm. */
-	tool?: 'mail-test' | 'attendance-helper' | 'clamav-test' | 'doc-check' | 'recaptcha-test' | 'holiday-preview' | 'bank-connect';
+	tool?: 'mail-test' | 'mail-accounts' | 'attendance-helper' | 'clamav-test' | 'doc-check' | 'recaptcha-test' | 'holiday-preview' | 'bank-connect';
 	fields: Field[];
 };
 
@@ -230,7 +230,7 @@ export const SECTIONS: Section[] = [
 		id: 'mail',
 		cat: 'Hệ thống',
 		title: 'Email (SMTP)',
-		sub: 'Máy chủ gửi thư, gửi thử',
+		sub: 'Tài khoản gửi, gửi thử, chức năng gửi',
 		icon: MailSvg,
 		groups: [
 			{
@@ -247,36 +247,55 @@ export const SECTIONS: Section[] = [
 				],
 			},
 			{
-				title: 'Máy chủ & tài khoản gửi',
+				title: 'Tài khoản chính',
+				desc: 'Gửi mọi email của hệ thống. Gmail: smtp.gmail.com, cổng 587, STARTTLS, mật khẩu ứng dụng.',
+				layout: 'grid',
+				tool: 'mail-test',
 				fields: [
-					{ key: 'SMTP_HOST', label: 'SMTP host', placeholder: 'smtp.gmail.com', superuserOnly: true },
-					{ key: 'SMTP_PORT', label: 'SMTP port', type: 'number', placeholder: '587', min: 1, max: 65535, superuserOnly: true },
+					{ key: 'SMTP_HOST', label: 'Máy chủ SMTP', placeholder: 'smtp.gmail.com', superuserOnly: true },
+					{ key: 'SMTP_PORT', label: 'Cổng', type: 'number', placeholder: '587', min: 1, max: 65535, superuserOnly: true },
 					{
 						key: 'SMTP_SECURE',
 						label: 'Kiểu kết nối',
 						type: 'select',
 						superuserOnly: true,
 						options: [
-							['', 'STARTTLS (thường port 587)'],
-							['ssl', 'SSL/TLS (thường port 465)'],
+							['', 'STARTTLS (cổng 587)'],
+							['ssl', 'SSL/TLS (cổng 465)'],
 						],
 					},
-					{ key: 'SMTP_USER', label: 'Tài khoản', placeholder: 'no-reply@benhvien.vn', superuserOnly: true },
-					{ key: 'SMTP_PASS', label: 'Mật khẩu / App password', hint: 'Được che sau khi lưu. Để nguyên nếu không đổi. Đổi máy chủ, cổng hoặc kiểu kết nối SMTP thì mật khẩu bị xóa — nhập lại.', type: 'password' },
+					{ key: 'SMTP_USER', label: 'Tài khoản đăng nhập', placeholder: 'no-reply@benhvien.vn', superuserOnly: true },
+					{
+						key: 'SMTP_PASS',
+						label: 'Mật khẩu / App password',
+						hint: 'Để nguyên nếu không đổi. Đổi máy chủ, cổng hoặc kiểu kết nối thì phải nhập lại.',
+						type: 'password',
+					},
 					{ key: 'SMTP_FROM_NAME', label: 'Tên người gửi', placeholder: 'Hệ thống Quản lý NCKH – Đào tạo – CME' },
 					{
-						key: 'PUBLIC_BASE_URL',
-						label: 'URL gốc hệ thống',
-						hint: 'Địa chỉ hệ thống nhìn từ bên ngoài — dùng hiện địa chỉ webhook để khai với ngân hàng (đối soát học phí). Để trống thì lấy địa chỉ đang mở trang. Link trong email lấy theo APP_URL của máy chủ, không theo ô này.',
-						placeholder: 'https://rms.benhvien.vn',
+						key: 'SMTP_FROM_EMAIL',
+						label: 'Email người gửi',
+						hint: 'Khi tài khoản đăng nhập không phải địa chỉ gửi (Mailjet, Brevo…).',
+						placeholder: 'no-reply@benhvien.vn',
 					},
 				],
 			},
 			{
-				title: 'Gửi email thử',
-				desc: 'Dùng cấu hình đã lưu, bỏ qua công tắc "Bật gửi email". Lưu thay đổi trước khi thử.',
-				tool: 'mail-test',
-				fields: [],
+				title: 'Tài khoản phụ (gửi xoay vòng)',
+				desc: 'Dùng tạm khi chưa có máy chủ mail riêng: chia email cho nhiều tài khoản Gmail để không chạm hạn mức ~500 người nhận/ngày.',
+				more: 'Mỗi tài khoản phụ gửi các việc được giao; việc không giao cho ai đi qua tài khoản chính và các tài khoản không tick việc nào. Tài khoản hết hạn mức, bị hãm hoặc sai mật khẩu thì tự nghỉ, thư chuyển sang tài khoản khác.',
+				tool: 'mail-accounts',
+				fields: [
+					{
+						key: 'MAIL_MULTI_ACCOUNT',
+						label: 'Gửi bằng nhiều tài khoản',
+						hint: 'Tắt = chỉ dùng tài khoản chính; danh sách tài khoản phụ vẫn giữ.',
+						type: 'bool',
+						onText: 'Đang bật',
+						offText: 'Đang tắt',
+						superuserOnly: true,
+					},
+				],
 			},
 			{
 				title: 'Gửi email cho chức năng',
@@ -824,6 +843,12 @@ export const SECTIONS: Section[] = [
 				tool: 'bank-connect',
 				fields: [
 					{
+						key: 'PUBLIC_BASE_URL',
+						label: 'URL gốc hệ thống',
+						hint: 'Địa chỉ hệ thống nhìn từ bên ngoài, dùng để hiện đường dẫn webhook khai với ngân hàng. Trống = lấy địa chỉ đang mở trang. Link trong email lấy theo APP_URL của máy chủ.',
+						placeholder: 'https://rms.benhvien.vn',
+					},
+					{
 						key: 'TUITION_BANK_API_PROVIDER',
 						label: 'Bộ kết nối',
 						hint: 'Đổi bộ kết nối thì khai lại đường dẫn webhook với ngân hàng.',
@@ -882,6 +907,26 @@ export const SECTIONS: Section[] = [
 						defaultOn: true,
 						onText: 'Bật',
 						offText: 'Tắt',
+					},
+				],
+			},
+			{
+				title: 'Email báo trúng tuyển',
+				desc: 'Tự gửi học viên đã được duyệt khi lớp được mở: thông tin khai giảng, link nhóm Zalo lớp, học phí và giấy tờ cần nộp — theo mẫu "Thông báo trúng tuyển khóa đào tạo" của Trung tâm.',
+				more: 'Khóa ĐTLT / CTCV: gửi lúc bấm "Mở lớp" cho mọi học viên đã duyệt của lớp; người được duyệt hoặc xếp vào lớp sau khi lớp đã mở nhận ngay. Khóa không có bước mở lớp: gửi khi duyệt. Ngày và phòng khai giảng lấy từ buổi học đầu tiên của lớp (chưa xếp lịch thì ngày bắt đầu và địa điểm của lớp); link Zalo lấy từ thanh lớp ở tab Học viên — nên dán trước khi mở lớp; hạn nộp học phí là ngày khai giảng. Tắt thư ở mục Email → "Đăng ký khóa học".',
+				layout: 'grid',
+				fields: [
+					{
+						key: 'TRAINING_ADMISSION_ADDRESS',
+						label: 'Địa chỉ trung tâm',
+						hint: 'Ghi sau tên phòng ở dòng "Địa điểm". Để trống = theo mẫu.',
+						placeholder: 'Trung tâm Đào tạo & CĐT – BVHNĐK Nghệ An (Đại lộ Lê Nin, P. Vinh Phú, TP. Vinh)',
+					},
+					{
+						key: 'TRAINING_ADMISSION_CONTACT',
+						label: 'Liên hệ hỗ trợ',
+						hint: 'Họ tên, chức danh, số điện thoại / Zalo. Để trống = theo mẫu.',
+						placeholder: 'Nguyễn Tố Mai (Chuyên viên TT ĐT&CĐT) – ĐT/Zalo: 0944573759',
 					},
 				],
 			},

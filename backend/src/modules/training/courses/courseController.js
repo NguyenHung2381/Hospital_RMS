@@ -19,6 +19,7 @@ const { success, created } = require('../../../utils/response');
 const formCustomValueService = require('../../forms/formCustomValueService');
 const { hasPermission } = require('../../../permissions/authz');
 const { asyncHandler } = require('../../../utils/asyncHandler');
+const traineeAccountService = require('../trainees/traineeAccountService');
 const {
 	listRotations,
 	rotationMentorOptions,
@@ -50,6 +51,16 @@ const listProgramLinks = asyncHandler(async (req, res) => {
 });
 
 // ─── Enrollments ──────────────────────────────────────────────────────────
+// Duyệt xong ⇒ cấp tài khoản cho học viên vừa được duyệt (chưa có tài khoản, ngoại viện —
+// traineeAccountService.grantAfterApproval). Cấp tài khoản trả mật khẩu tạm và là quyền riêng
+// (trainees:manage, critical) ⇒ người duyệt thiếu quyền đó thì không cấp, cấp tay sau.
+// → credentials (mật khẩu tạm hiện 1 lần ở hộp thoại "Tài khoản đã được cấp").
+const grantAccountsOnApprove = (user, decided) => {
+	const traineeIds = decided.filter((d) => d?.status === 'approved').map((d) => d.trainee_id);
+	if (!traineeIds.length || !hasPermission(user, 'trainees', 'manage')) return [];
+	return traineeAccountService.grantAfterApproval(traineeIds, user.id);
+};
+
 const listEnrollments = asyncHandler(async (req, res) => {
 	return success(
 		res,
@@ -84,6 +95,7 @@ const registerTrainee = asyncHandler(async (req, res) => {
 		...item,
 		status: decided.status,
 		waitlist_position: decided.waitlist_position,
+		granted_accounts: await grantAccountsOnApprove(req.user, [decided]),
 	});
 });
 
@@ -183,7 +195,11 @@ const decideEnrollment = asyncHandler(async (req, res) => {
 		req.user.id,
 		req.body.note,
 	);
-	return success(res, item, 'Đã cập nhật đăng ký');
+	return success(
+		res,
+		{ ...item, granted_accounts: await grantAccountsOnApprove(req.user, [item]) },
+		'Đã cập nhật đăng ký',
+	);
 });
 
 const bulkDecideEnrollments = asyncHandler(async (req, res) => {
@@ -198,7 +214,17 @@ const bulkDecideEnrollments = asyncHandler(async (req, res) => {
 		req.user.id,
 		req.body.note,
 	);
-	return success(res, results, 'Đã xử lý hàng loạt');
+	// Giữ dạng mảng kết quả; tài khoản vừa cấp gắn vào đúng dòng của học viên đó
+	const granted = await grantAccountsOnApprove(req.user, results);
+	const byTrainee = new Map(granted.map((c) => [c.trainee_id, c]));
+	return success(
+		res,
+		results.map((r) => {
+			const acc = byTrainee.get(r.trainee_id);
+			return acc ? { ...r, granted_accounts: [acc] } : r;
+		}),
+		'Đã xử lý hàng loạt',
+	);
 });
 
 const removeEnrollment = asyncHandler(async (req, res) => {

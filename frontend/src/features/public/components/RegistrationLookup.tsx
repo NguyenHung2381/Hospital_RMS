@@ -5,7 +5,7 @@ import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
 import { ENROLLMENT_STATUS_CFG, type EnrollmentStatus } from '../../course/types/course.type';
 import { formatDateOr } from '../../../shared/utils/formatDate';
 import {
-	getRegistrationStatus,
+	findRegistrationsByNationalId,
 	uploadRegistrationFile,
 	type RegistrationFileItem,
 	type RegistrationFileKind,
@@ -13,7 +13,6 @@ import {
 	type RegistrationStatus,
 } from '../api/publicApi';
 import { REGISTRATION_FILE_EXTENSIONS } from '../utils/registrationFiles';
-import { ApplicationActions } from './ApplicationActions';
 import { RegistrationAmend } from './RegistrationAmend';
 import { CheckedFileSlot } from './courseRegister/CheckedFileSlot';
 import styles from '../pages/PublicPortal.module.css';
@@ -57,51 +56,76 @@ function fileStatus(item: RegistrationFileItem): ReactNode {
 	);
 }
 
-// Tra cứu đơn đăng ký bằng mã đăng ký + số CCCD (gửi trong body, không đưa lên URL)
-export function RegistrationLookup({ initialCode = '' }: { initialCode?: string }) {
-	const [code, setCode] = useState(initialCode);
+// Theo dõi đơn đăng ký chỉ bằng số CCCD (gửi trong body, không đưa lên URL). Một người có thể có
+// nhiều đơn (nhiều khóa) — có hơn 1 đơn thì hiện danh sách để chọn, mặc định đơn mới nhất.
+export function RegistrationLookup() {
 	const [nationalId, setNationalId] = useState('');
 	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
-	const [status, setStatus] = useState<RegistrationStatus | null>(null);
-	// Yếu tố đã dùng tra cứu thành công — dùng lại để tải đơn / nộp hồ sơ, chỉ nằm trong bộ nhớ
-	const [proof, setProof] = useState<RegistrationProof | null>(null);
+	// Mọi đơn của số CCCD vừa tra (mới nhất trước) + mã đơn đang xem
+	const [matches, setMatches] = useState<RegistrationStatus[] | null>(null);
+	const [selected, setSelected] = useState<string | null>(null);
+	// Yếu tố đã dùng tra cứu thành công — dùng lại để nộp hồ sơ / sửa bản khai, chỉ nằm trong bộ nhớ.
+	// proofOverride: đơn đã tự sửa số CCCD thì từ đó dùng CCCD mới cho riêng đơn đó.
+	const [baseProof, setBaseProof] = useState<RegistrationProof | null>(null);
+	const [proofOverride, setProofOverride] = useState<Record<string, RegistrationProof>>({});
 	const [picked, setPicked] = useState<Partial<Record<RegistrationFileKind, File>>>({});
 	// Loại hồ sơ đang nộp (bận theo từng ô), lỗi từng ô, thông báo nộp xong
 	const [uploading, setUploading] = useState<RegistrationFileKind | null>(null);
 	const [slotErrors, setSlotErrors] = useState<Partial<Record<RegistrationFileKind, string>>>({});
 	const [uploadedLabel, setUploadedLabel] = useState('');
-	// Sửa thông tin đã khai (chỉ khi còn chờ duyệt) + thông báo vừa lưu bản sửa
-	// Lượt tra cứu lúc mở form sửa (null = không sửa) — lượt lưu chỉ áp kết quả khi vẫn đúng lượt đó
-	const [editingSeq, setEditingSeq] = useState<number | null>(null);
-	const editing = editingSeq !== null;
+	// Sửa thông tin đã khai (chỉ khi còn chờ duyệt) + thông báo vừa lưu bản sửa.
+	// Lượt (tra cứu, đang xem) lúc mở form sửa (null = không sửa)
+	const [editingAt, setEditingAt] = useState<{ search: number; view: number } | null>(null);
+	const editing = editingAt !== null;
 	const [amended, setAmended] = useState<{ seq: number; hash: string } | null>(null);
 	const policy = useUploadPolicy();
-	// Mỗi lượt tra cứu tăng số lượt; lượt nộp file chỉ áp kết quả khi vẫn đúng lượt tra cứu
-	// lúc bắt đầu — tra hồ sơ B trong lúc A còn đang gửi thì phản hồi của A không đổ lên B
+	// lookupSeq tăng mỗi lượt tra cứu: phản hồi nộp file / lưu bản sửa chỉ cập nhật dữ liệu khi vẫn
+	// đúng lượt tra cứu lúc bắt đầu. viewSeq tăng cả khi đổi đơn đang xem: thông báo / lỗi từng ô của
+	// đơn A không đổ lên đơn B.
 	const lookupSeq = useRef(0);
+	const viewSeq = useRef(0);
 
-	const search = async (e: React.FormEvent) => {
-		e.preventDefault();
-		const c = code.trim();
-		const id = nationalId.trim();
-		if (!c) return setError('Vui lòng nhập mã đăng ký');
-		if (!id) return setError('Vui lòng nhập số CCCD đã khai khi đăng ký');
-		lookupSeq.current++;
+	const status = matches?.find((m) => m.registration_code === selected) ?? null;
+	const proof = status ? (proofOverride[status.registration_code] ?? baseProof) : null;
+	const updateStatus = (regCode: string, fn: (s: RegistrationStatus) => RegistrationStatus) =>
+		setMatches((ms) => ms && ms.map((m) => (m.registration_code === regCode ? fn(m) : m)));
+
+	// Xóa trạng thái gắn với đơn đang xem (file đã chọn, lỗi, form sửa...)
+	const resetView = () => {
+		viewSeq.current++;
 		setUploading(null);
-		setError('');
-		setStatus(null);
-		setProof(null);
 		setUploadedLabel('');
 		setSlotErrors({});
 		setPicked({});
-		setEditingSeq(null);
+		setEditingAt(null);
 		setAmended(null);
+	};
+
+	const search = async (e: React.FormEvent) => {
+		e.preventDefault();
+		const id = nationalId.trim();
+		if (!id) return setError('Vui lòng nhập số CCCD đã khai khi đăng ký');
+		lookupSeq.current++;
+		resetView();
+		setError('');
+		setMatches(null);
+		setSelected(null);
+		setBaseProof(null);
+		setProofOverride({});
 		await run(async () => {
 			const p = { national_id: id };
-			setStatus(await getRegistrationStatus(c, p));
-			setProof(p);
+			const list = await findRegistrationsByNationalId(id);
+			setMatches(list);
+			setSelected(list[0]?.registration_code ?? null);
+			setBaseProof(p);
 		}, 'Tra cứu thất bại, vui lòng thử lại', setError);
+	};
+
+	const select = (regCode: string) => {
+		if (regCode === selected) return;
+		resetView();
+		setSelected(regCode);
 	};
 
 	const upload = async (item: RegistrationFileItem) => {
@@ -109,47 +133,46 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 		const file = picked[kind];
 		if (!status || !proof || !file) return setSlotErrors((e) => ({ ...e, [kind]: 'Vui lòng chọn file cần nộp' }));
 		const seq = lookupSeq.current;
+		const view = viewSeq.current;
 		const regCode = status.registration_code;
-		const current = () => seq === lookupSeq.current;
+		const sameLookup = () => seq === lookupSeq.current;
+		const sameView = () => view === viewSeq.current;
 		setUploading(kind);
 		setSlotErrors((e) => ({ ...e, [kind]: undefined }));
 		setUploadedLabel('');
 		try {
 			const res = await uploadRegistrationFile(regCode, proof, kind, file);
-			if (!current()) return;
+			if (!sameLookup()) return;
 			// Cập nhật tại chỗ từ phản hồi nộp file. Không gọi lại tra cứu: mỗi lượt tra cứu tốn 1 lượt
-			// giới hạn theo mã, hết lượt thì file đã lưu mà trang lại báo lỗi.
-			setStatus((s) =>
-				!s || s.registration_code !== regCode
-					? s
-					: {
-							...s,
-							files_missing: res.files_missing,
-							files: s.files.map((it) =>
-								it.kind === res.kind
-									? {
-											...it,
-											uploaded_at: res.uploaded_at,
-											file_name: file.name,
-											mime_type: file.type || it.mime_type,
-											// File ngoại viện vừa nộp luôn chờ phòng Đào tạo duyệt
-											review_status: s.source === 'external' ? 'pending' : null,
-										}
-									: it,
-							),
-						},
-			);
+			// giới hạn, hết lượt thì file đã lưu mà trang lại báo lỗi.
+			updateStatus(regCode, (s) => ({
+				...s,
+				files_missing: res.files_missing,
+				files: s.files.map((it) =>
+					it.kind === res.kind
+						? {
+								...it,
+								uploaded_at: res.uploaded_at,
+								file_name: file.name,
+								mime_type: file.type || it.mime_type,
+								// File ngoại viện vừa nộp luôn chờ phòng Đào tạo duyệt
+								review_status: s.source === 'external' ? 'pending' : null,
+							}
+						: it,
+				),
+			}));
+			if (!sameView()) return;
 			setPicked((p) => ({ ...p, [kind]: undefined }));
 			setUploadedLabel(item.label);
 		} catch (err) {
-			if (!current()) return;
+			if (!sameView()) return;
 			setSlotErrors((e) => ({
 				...e,
 				[kind]: err instanceof Error ? err.message : 'Gửi hồ sơ thất bại, vui lòng thử lại',
 			}));
 		} finally {
-			// Lượt tra cứu mới đã tự mở khóa các ô — không đụng trạng thái gửi của lượt đó
-			if (current()) setUploading(null);
+			// Đổi đơn / tra cứu mới đã tự mở khóa các ô — không đụng trạng thái gửi của lượt đó
+			if (sameView()) setUploading(null);
 		}
 	};
 
@@ -173,25 +196,6 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 				className={`${styles.searchRow} ${styles.searchRowLabeled}`}
 				noValidate
 			>
-				<div className={styles.searchField}>
-					<label
-						className={styles.label}
-						htmlFor='reg-code'
-					>
-						Mã đăng ký <span className={styles.required}>*</span>
-					</label>
-					<input
-						id='reg-code'
-						className={styles.input}
-						value={code}
-						onChange={(e) => setCode(e.target.value)}
-						placeholder='Mã in trên đơn / trong thư xác nhận'
-						autoComplete='off'
-						autoCapitalize='characters'
-						spellCheck={false}
-						maxLength={40}
-					/>
-				</div>
 				<div className={styles.searchField}>
 					<label
 						className={styles.label}
@@ -219,11 +223,52 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 				</button>
 			</form>
 			<p className={styles.searchHint}>
-				Mã đăng ký có ở màn hình sau khi gửi đăng ký, trên đơn đăng ký và trong thư xác nhận. Thông tin được gửi kín,
-				không hiện trên đường dẫn.
+				Nhập đúng số CCCD đã khai khi đăng ký để xem mọi đơn đăng ký khóa học của bạn. Số CCCD được gửi kín, không
+				hiện trên đường dẫn.
 				<br />
 				Đã học xong và cần xem điểm, tải chứng chỉ? Dùng <Link to='/tra-cuu-ket-qua'>Tra cứu điểm và chứng chỉ</Link>.
 			</p>
+
+			{matches && matches.length > 1 && (
+				<section
+					className={r.picker}
+					aria-label='Các đơn đăng ký của số CCCD này'
+				>
+					<h2 className={r.pickerTitle}>Có {matches.length} đơn đăng ký với số CCCD này — chọn đơn cần xem</h2>
+					<ul className={r.pickerList}>
+						{matches.map((m) => {
+							const c = ENROLLMENT_STATUS_CFG[m.enrollment_status as EnrollmentStatus];
+							const active = m.registration_code === selected;
+							return (
+								<li key={m.registration_code}>
+									<button
+										type='button'
+										className={r.pickerItem}
+										aria-pressed={active}
+										onClick={() => select(m.registration_code)}
+									>
+										<span className={r.pickerMain}>
+											<span className={r.pickerCourse}>
+												{m.course_name}
+												{m.program_name ? ` · ${m.program_name}` : ''}
+											</span>
+											<span className={r.pickerMeta}>
+												Mã {m.registration_code} · đăng ký {formatDateOr(m.registered_at)}
+											</span>
+										</span>
+										<span
+											className={styles.badge}
+											style={c ? { color: c.color, background: c.bg } : undefined}
+										>
+											{c?.label ?? m.enrollment_status}
+										</span>
+									</button>
+								</li>
+							);
+						})}
+					</ul>
+				</section>
+			)}
 
 			{status && (
 				<section
@@ -357,16 +402,19 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 						<RegistrationAmend
 							code={status.registration_code}
 							proof={proof}
-							onCancel={() => setEditingSeq(null)}
+							onCancel={() => setEditingAt(null)}
 							onSaved={(res, nextProof) => {
-								// Lượt lưu của đơn đã mở trước khi tra cứu đơn khác: đơn đó đã lưu trên server, nhưng
-								// không đưa trạng thái / yếu tố xác thực của nó đè lên đơn đang xem
-								if (editingSeq !== lookupSeq.current) return;
-								setStatus(res.status);
-								setProof(nextProof);
-								if ('national_id' in nextProof) setNationalId(nextProof.national_id);
+								// Bản sửa đã lưu trên server. Tra cứu lại (số CCCD khác) trong lúc đó thì không đưa
+								// trạng thái / yếu tố xác thực của nó vào kết quả mới
+								if (!editingAt || editingAt.search !== lookupSeq.current) return;
+								const regCode = res.status.registration_code;
+								updateStatus(regCode, () => res.status);
+								setProofOverride((o) => ({ ...o, [regCode]: nextProof }));
+								// Chỉ 1 đơn thì giữ ô CCCD khớp số mới, để tra lại vẫn ra đơn này
+								if (matches?.length === 1 && 'national_id' in nextProof) setNationalId(nextProof.national_id);
+								if (editingAt.view !== viewSeq.current) return;
 								setAmended({ seq: res.seq, hash: res.consent_hash });
-								setEditingSeq(null);
+								setEditingAt(null);
 							}}
 						/>
 					) : status.can_upload ? (
@@ -380,7 +428,7 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 								className={s.ghostBtn}
 								onClick={() => {
 									setAmended(null);
-									setEditingSeq(lookupSeq.current);
+									setEditingAt({ search: lookupSeq.current, view: viewSeq.current });
 								}}
 							>
 								<EditSvg /> Sửa thông tin đã khai
@@ -390,16 +438,6 @@ export function RegistrationLookup({ initialCode = '' }: { initialCode?: string 
 						<p className={s.hint}>
 							Đăng ký đã được xử lý — muốn điều chỉnh thông tin, vui lòng liên hệ Trung tâm Đào tạo và Chỉ đạo tuyến.
 						</p>
-					)}
-
-					{proof && (
-						<>
-							<h3 className={r.subTitle}>Đơn đăng ký</h3>
-							<ApplicationActions
-								code={status.registration_code}
-								proof={proof}
-							/>
-						</>
 					)}
 				</section>
 			)}

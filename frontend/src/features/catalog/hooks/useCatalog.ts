@@ -83,7 +83,7 @@ export const TAB_CONFIG: Record<
 	'sending-units': {
 		label: 'Đơn vị cử đi',
 		subtitle: 'Cơ sở cử học viên đến thực hành GPHN',
-		placeholder: 'VD: BV YHCT Nghệ An',
+		placeholder: 'VD: Bệnh viện Y học cổ truyền Nghệ An',
 		realtime: 'sending_unit',
 		icon: BuildingSvg,
 	},

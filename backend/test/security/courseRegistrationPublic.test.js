@@ -76,6 +76,9 @@ const log = install(async (text, inputs) => {
 		const r = regs.get(inputs.code);
 		return r ? [r] : [];
 	}
+	// Lọc thô theo CCCD như position() của Postgres — service tự so chính xác sau đó
+	if (/FROM course_registrations r[\s\S]*WHERE position\(@nid in r.snapshot\) > 0/.test(text))
+		return [...regs.values()].filter((r) => r.snapshot.includes(inputs.nid));
 	// course_registration_files: dòng cũ của 1 loại / ghi 1 loại / liệt kê hồ sơ của lượt
 	if (/SELECT file_id, trainee_document_id FROM course_registration_files/.test(text))
 		return prevFiles.has(inputs.kind) ? [prevFiles.get(inputs.kind)] : [];
@@ -792,9 +795,35 @@ test('tra cứu theo mã: cần yếu tố thứ hai; sai mã ≡ sai yếu tố
 	}
 });
 
+test('theo dõi theo CCCD: trả mọi đơn khớp CHÍNH XÁC số CCCD; không có đơn ⇒ 404', async () => {
+	reset();
+	const nid = REG.snapshot.national_id;
+	putReg();
+	const add = (over) => {
+		const r = { ...REG, ...over };
+		regs.set(r.registration_code, { ...r, snapshot: JSON.stringify(r.snapshot) });
+	};
+	add({ registration_code: 'DKBBBBBBBB22', enrollment_id: 'DK202611190002' });
+	// CCCD chứa số đã nhập như chuỗi con (lọt qua position()) — không được trả
+	add({
+		registration_code: 'DKCCCCCCCC33',
+		enrollment_id: 'DK202611190003',
+		snapshot: { ...REG.snapshot, national_id: `9${nid}` },
+	});
+	const list = await reg.findByNationalId(nid);
+	assert.deepEqual(list.map((s) => s.registration_code).sort(), [
+		REG.registration_code,
+		'DKBBBBBBBB22',
+	]);
+	assert.ok(!JSON.stringify(list).includes(nid), 'không lộ số CCCD trong phản hồi');
+
+	await assert.rejects(reg.findByNationalId('040301009999'), { statusCode: 404 });
+	await assert.rejects(reg.findByNationalId(nid.slice(0, -1)), { statusCode: 404 });
+});
+
 // M-10: mã đăng ký + email là thứ cán bộ chỉ có courses:read xem được ở danh sách ghi danh ⇒
-// email chỉ đủ để xem trạng thái; tải đơn (có CCCD đầy đủ) / nộp hồ sơ cần CCCD hoặc download_token.
-test('M-10: tải đơn / nộp hồ sơ theo mã không nhận email làm yếu tố thứ hai (404 như sai yếu tố)', async () => {
+// email chỉ đủ để xem trạng thái; nộp hồ sơ cần CCCD hoặc download_token.
+test('M-10: nộp hồ sơ theo mã không nhận email làm yếu tố thứ hai (404 như sai yếu tố)', async () => {
 	reset();
 	putReg();
 	const email = { email: REG.snapshot.email };
@@ -814,7 +843,7 @@ test('M-10: tải đơn / nộp hồ sơ theo mã không nhận email làm yếu
 		REG.enrollment_id,
 	);
 
-	// Controller: /:code/application và /:code/files/:kind chặn email, nhận CCCD
+	// Controller: /:code/files/:kind chặn email; trạng thái vẫn nhận email
 	const run = (handler, body, params) =>
 		new Promise((resolve) => {
 			const out = { status: 200 };
@@ -839,15 +868,9 @@ test('M-10: tải đơn / nộp hồ sơ theo mã không nhận email làm yếu
 			);
 		});
 	const params = { code: REG.registration_code, kind: 'proposal_approved' };
-	assert.equal((await run(regController.downloadApplication, email, params)).status, 404);
 	assert.equal((await run(regController.uploadFile, email, params)).status, 404);
 	assert.equal((await run(regController.getStatus, email, params)).status, 200, 'trạng thái');
-	const byId = await run(
-		regController.downloadApplication,
-		{ national_id: REG.snapshot.national_id },
-		params,
-	);
-	assert.equal(byId.status, 200, 'CCCD vẫn tải được đơn');
+	assert.equal(regController.downloadApplication, undefined, 'tải đơn theo mã đã bỏ');
 });
 
 test('tra cứu theo mã: trạng thái không lộ dữ liệu ngoài hợp đồng; đơn gom đủ tên khóa / chương trình / khoa', async () => {
@@ -912,15 +935,6 @@ test('tra cứu theo mã: trạng thái không lộ dữ liệu ngoài hợp đ�
 		(await reg.getStatus({ ...found, enrollment_status: 'waitlisted' })).can_upload,
 		true,
 	);
-
-	rendered.length = 0;
-	await reg.renderApplication(found);
-	assert.equal(rendered[0].registration_code, r.registration_code);
-	assert.equal(rendered[0].course_name, 'Nội soi tiêu hóa');
-	assert.equal(rendered[0].program_name, 'Nội soi cơ bản');
-	assert.equal(rendered[0].department_name, 'Khoa Nội');
-	assert.equal(rendered[0].trainee_type_name, 'Bác sĩ');
-	assert.equal(rendered[0].snapshot.full_name, 'Lê Văn Bình');
 });
 
 test('trạng thái ngoại viện: file bị từ chối tính là thiếu nhưng vẫn hiện trạng thái duyệt', async () => {
@@ -1328,7 +1342,7 @@ test('tờ trình nháp: đúng 1 người (chính người đăng ký), bảng 
 });
 
 // ─── Router thật ───────────────────────────────────────────────────────────
-test('router thật: /draft/application không bị /:code/application bắt; /:code/dossier không còn', async () => {
+test('router thật: /draft/application chạy đúng route nháp; /:code/application và /:code/dossier không còn', async () => {
 	reset();
 	const express = require('express');
 	const { errorHandler } = require('../../src/middlewares/errorHandler');
@@ -1346,7 +1360,7 @@ test('router thật: /draft/application không bị /:code/application bắt; /:
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(body),
 			});
-		// Đúng route draft: validator của draft báo lỗi source (route :code/application sẽ đòi CCCD / email)
+		// Đúng route draft: validator của draft báo lỗi source
 		let res = await post('/draft/application', { ...DRAFT_BASE, source: 'external' });
 		assert.equal(res.status, 400);
 		assert.match(await res.text(), /Chỉ nhân viên nội viện mới tải đơn điền sẵn ở bước này/);
@@ -1356,8 +1370,10 @@ test('router thật: /draft/application không bị /:code/application bắt; /:
 		assert.equal(res.headers.get('content-type'), registrationDocumentService.DOCX_MIME);
 		res = await post('/draft/proposal', DRAFT_BASE);
 		assert.equal(res.status, 200, 'draft proposal');
-		// Route /dossier đã bỏ
+		// Route /dossier và /application (tải đơn theo mã, bỏ 2026-12-03) không còn
 		res = await post('/DKABCDEFGH23/dossier', { email: 'a@b.vn' });
+		assert.equal(res.status, 404);
+		res = await post('/DKABCDEFGH23/application', { national_id: '040301001234' });
 		assert.equal(res.status, 404);
 		// /files/:kind: loại lạ bị chặn bằng validator trước khi nhận file
 		res = await post('/DKABCDEFGH23/files/dossier', { email: 'a@b.vn' });

@@ -302,6 +302,7 @@ test('đọc sổ 2026: cột tự tính trong nhóm, ô #N/A, khối Giấy gi�
 		[a.rotations[1].department, a.rotations[1].duration_text, a.rotations[1].mentor_name],
 		['Nội tim mạch 2', '05 tháng', 'NHD Hai'],
 	);
+	assert.equal(a.sending_unit, 'Bệnh viện Hữu nghị Đa khoa Nghệ An'); // "BV HNĐK NA" ⇒ tên chuẩn
 	assert.equal(a.rotations[0].mentor_staff_no, '1227');
 	assert.equal(a.rotations[0].mentor_scope, 'Điều dưỡng đại học');
 	assert.equal(a.main_mentor.mentor_staff_no, '329');

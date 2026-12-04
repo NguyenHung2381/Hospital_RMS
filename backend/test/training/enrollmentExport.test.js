@@ -127,7 +127,7 @@ test('chế độ toàn khóa: 1 sheet, có cột Chương trình, sắp theo ch
 				program_code: null,
 				program_name: 'Chương trình hai không mã',
 			}),
-			row({ full_name: 'Lê Thị Cúc', program_id: 'P1' }),
+			row({ full_name: 'Lê Thị Cúc', program_id: 'P1', account_username: 'LTC_0001' }),
 			row({ full_name: 'Nguyễn Văn An', program_id: 'P1' }),
 			row({
 				full_name: 'Phạm Văn Dũng',
@@ -163,6 +163,7 @@ test('chế độ toàn khóa: 1 sheet, có cột Chương trình, sắp theo ch
 		'Ngày đăng ký',
 		'Bắt đầu học',
 		'Kết thúc học',
+		'Tài khoản',
 	]);
 	const names = [4, 5, 6, 7].map((r) => cell(ws, r, 2));
 	assert.deepEqual(names, ['Nguyễn Văn An', 'Lê Thị Cúc', 'Trần Văn Bình', 'Phạm Văn Dũng']);
@@ -183,6 +184,9 @@ test('chế độ toàn khóa: 1 sheet, có cột Chương trình, sắp theo ch
 	assert.equal(cell(ws, 4, 15), '15/12/2026');
 	assert.equal(cell(ws, 7, 14), '');
 	assert.equal(cell(ws, 7, 15), '');
+	// Tài khoản: tên đăng nhập, chưa cấp ⇒ ô trống
+	assert.equal(cell(ws, 5, 16), 'LTC_0001');
+	assert.equal(cell(ws, 4, 16), '');
 });
 
 test('không có quyền nhạy cảm: bỏ hẳn cột Số CCCD', async () => {

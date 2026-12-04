@@ -1136,19 +1136,6 @@
 	height: 16px;
 	margin-right: var(--space-2);
 }
-.appActions {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-3);
-	margin-bottom: var(--space-2);
-}
-.appButtons {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: var(--space-3);
-}
 .nextSteps {
 	margin: var(--space-6) 0;
 	padding: var(--space-4) var(--space-5);
@@ -1211,9 +1198,6 @@
 	}
 	.codeValue {
 		font-size: var(--font-size-lg);
-	}
-	.appButtons > * {
-		flex: 1 1 100%;
 	}
 }
 

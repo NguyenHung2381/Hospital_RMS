@@ -46,6 +46,34 @@ const RECORD_MATCHERS = [
 	['dropped', (h) => h === 'nghi hoc'],
 ];
 
+// Cột "Ghi chú" của sổ ghi đơn vị cử đi bằng tên viết tắt / ghi chú khác ⇒ đổi về tên chuẩn
+// trong danh mục (khớp không dấu, không phân biệt hoa thường); null = không phải đơn vị, bỏ trống.
+// Giữ khớp với migration 2027-03-02_chuan_hoa_don_vi_cu_di.sql.
+const HNDK = 'Bệnh viện Hữu nghị Đa khoa Nghệ An';
+const YHCT = 'Bệnh viện Y học cổ truyền Nghệ An';
+const HHTM = 'Trung tâm Huyết học - Truyền máu Nghệ An';
+/** @type {Map<string, string | null>} tên đã norm() → tên chuẩn */
+const SENDING_UNIT_ALIASES = new Map(
+	Object.entries({
+		'BV HNĐK NA': HNDK,
+		'BV HNĐK Nghệ An': HNDK,
+		'Khoa Hồi sức tích cực Ngoại khoa': HNDK,
+		'BV YHCT NA': YHCT,
+		'BV YHCT Nghệ An': YHCT,
+		'BV Nội tiết Nghệ An': 'Bệnh viện Nội tiết Nghệ An',
+		'BV Ngoại khoa 115 Nghệ An': 'Bệnh viện Ngoại khoa 115 Nghệ An',
+		'TT HHTM NA': HHTM,
+		'Trung tâm Huyết học truyền máu tỉnh Nghệ An': HHTM,
+		'Bảo lưu': null,
+	}).map(([k, v]) => [norm(k), v]),
+);
+/** @param {string} raw */
+const canonicalSendingUnit = (raw) => {
+	if (!raw) return null;
+	const key = norm(raw);
+	return SENDING_UNIT_ALIASES.has(key) ? (SENDING_UNIT_ALIASES.get(key) ?? null) : raw;
+};
+
 // Tên cột trong 1 nhóm vòng (bỏ số thứ tự / chữ "chính" ở cuối) → trường
 /** @type {Array<[string, (b: string) => boolean]>} */
 const ROTATION_COLUMNS = [
@@ -218,7 +246,7 @@ const parseBook = async (buffer) => {
 			start_date: cols.start_date ? parseDateCell(row.getCell(cols.start_date)) : null,
 			end_date: cols.end_date ? parseDateCell(row.getCell(cols.end_date)) : null,
 			practice_location: text(row, cols.practice_location) || null,
-			sending_unit: text(row, cols.sending_unit) || null,
+			sending_unit: canonicalSendingUnit(text(row, cols.sending_unit)),
 			...(({ completed, dropped, reason }) => ({
 				completed,
 				dropped,

@@ -72,6 +72,7 @@ const deliver = async (email, code) => {
 		subject: 'Mã xác minh email đăng ký khóa đào tạo',
 		html: mailService.renderRegistrationOtpEmail({ code, ttlMin: OTP_TTL_MIN }),
 		attachments: [mailService.LOGO_ATTACHMENT],
+		route: 'OTP',
 	});
 	// Chỉ cho dev (giống quên mật khẩu): production không bao giờ ghi mã ra log
 	if (process.env.NODE_ENV !== 'production' && !(await mailService.isEnabled()))

@@ -217,6 +217,40 @@ const grantAccounts = async (traineeIds, actorId) => {
 	return { credentials, skipped };
 };
 
+// Duyệt ghi danh xong thì cấp tài khoản luôn (courseController: duyệt / ghi danh hộ).
+// Chỉ học viên ngoại viện chưa có tài khoản, hồ sơ còn hoạt động: nhân viên nội viện
+// (staff_user_id) đã đăng nhập bằng tài khoản nhân viên và dùng được cổng học viên qua
+// traineeOfUser ⇒ không tự cấp thêm (vẫn cấp tay được ở danh bạ học viên).
+// Lỗi cấp không làm hỏng lượt duyệt (đã commit) — ghi log, trả danh sách rỗng.
+// → credentials của grantAccounts (mật khẩu tạm chỉ trả 1 lần cho người duyệt).
+const grantAfterApproval = async (traineeIds, actorId) => {
+	const ids = [...new Set((traineeIds || []).filter(Boolean).map(String))];
+	if (ids.length === 0) return [];
+	try {
+		const pool = await getPool();
+		const eligible = (
+			await pool
+				.request()
+				.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids))
+				.input('no', sql.Bit, false)
+				.input('yes', sql.Bit, true).query(`
+      SELECT t.id FROM trainees t
+      WHERE t.id IN ${jsonValues('@ids')}
+        AND t.staff_user_id IS NULL AND t.user_id IS NULL AND t.hidden_at IS NULL
+        AND t.is_active = @yes AND COALESCE(t.account_granted, @no) = @no
+    `)
+		).recordset.map((r) => r.id);
+		if (eligible.length === 0) return [];
+		const { credentials, skipped } = await grantAccounts(eligible, actorId);
+		for (const s of skipped)
+			logger.warn(`grantAfterApproval: không cấp tài khoản cho ${s.trainee_id}: ${s.reason}`);
+		return credentials;
+	} catch (err) {
+		logger.error('grantAfterApproval: cấp tài khoản sau khi duyệt thất bại:', err?.message);
+		return [];
+	}
+};
+
 // Tài khoản học viên quản lý tại đây (không qua trang Quản lý người dùng).
 // Trả user_id của tài khoản học viên, 404 nếu học viên chưa được cấp tài khoản.
 //
@@ -316,6 +350,7 @@ const setAccountActive = async (traineeId, isActive, actorId) => {
 
 module.exports = {
 	grantAccounts,
+	grantAfterApproval,
 	resetAccountPassword,
 	setAccountActive,
 	lockAccountOf,

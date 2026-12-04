@@ -482,7 +482,6 @@ export default function CourseRegisterPublic() {
 			}
 			setDone({
 				code: res.registration_code,
-				downloadToken: res.download_token,
 				source: form.source as RegistrationSource,
 				name: payload.full_name,
 				// Máy chủ chỉ gửi thư xác nhận tới email ĐÃ xác minh (tắt OTP ⇒ không gửi). Nội viện có

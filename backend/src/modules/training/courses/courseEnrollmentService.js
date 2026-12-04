@@ -13,6 +13,8 @@ const { constraintName } = require('../../../utils/dbErrors');
 const { broadcast } = require('../../events/eventService');
 const mailService = require('../../notifications/mailService');
 const mailQueue = require('../../notifications/mailQueue');
+const logger = require('../../../config/logger');
+const admissionEmail = require('./admissionEmail');
 const { ROLE, inputRoleId } = require('../../access/roleCodes');
 const { getById } = require('./courseService');
 const { httpError } = require('../../../utils/httpError');
@@ -425,7 +427,7 @@ const decideEnrollment = async (enrollmentId, decision, actorId, note, { notify 
 		// Không chờ SMTP: duyệt hàng loạt N đăng ký từng phải chờ N lần gửi mail
 		// nối tiếp ngay trong request.
 		const fullName = trainee.recordset[0].full_name;
-		mailQueue.enqueue('đăng ký khóa học', () =>
+		const sendPlain = (extra = null) =>
 			mailService.send({
 				event: 'COURSE_ENROLLMENT',
 				to: traineeEmail,
@@ -433,16 +435,42 @@ const decideEnrollment = async (enrollmentId, decision, actorId, note, { notify 
 				html: mailService.renderNotificationEmail({
 					fullName,
 					title,
-					message: note || null,
+					message: [note, extra].filter(Boolean).join('\n\n') || null,
 				}),
-			}),
-		);
+			});
+		// Được duyệt ⇒ thư "Thông báo trúng tuyển" theo mẫu của Trung tâm (admissionEmail.js), dựng
+		// trong job nền (truy vấn lịch khai giảng, học phí, nhóm Zalo) — nhưng chỉ khi lớp đã mở
+		// (khóa không theo lớp thì luôn coi là đã mở). Lớp chưa mở: báo đã duyệt, thư trúng tuyển
+		// gửi lúc cán bộ bấm "Mở lớp" (programClassService.openClass). Dựng lỗi thì vẫn gửi thư
+		// báo duyệt ngắn như trước, học viên không mất tin.
+		mailQueue.enqueue('đăng ký khóa học', async () => {
+			if (finalStatus !== 'approved') return sendPlain();
+			let mail = null;
+			try {
+				mail = await admissionEmail.composeAdmissionEmail(enrollmentId, note);
+			} catch (err) {
+				logger.error(`[mail] dựng thư trúng tuyển ${enrollmentId} lỗi:`, err);
+			}
+			if (!mail) return sendPlain();
+			if (!mail.ready)
+				return sendPlain(
+					'Thông báo trúng tuyển (thời gian, địa điểm khai giảng, nhóm Zalo lớp, học phí) sẽ được gửi qua email khi lớp đủ sĩ số và được mở.',
+				);
+			return mailService.send({
+				event: 'COURSE_ENROLLMENT',
+				to: mail.to,
+				subject: mail.subject,
+				html: mail.html,
+				attachments: [mailService.LOGO_ATTACHMENT],
+			});
+		});
 	}
 
 	// Khóa GPHN: duyệt chỉ là duyệt — xếp vòng / khoa / NHD là bước riêng (practiceAutoService.arrange).
 	broadcast('update', { entity: 'course_enrollment' });
 	return {
 		id: enrollmentId,
+		trainee_id: row.trainee_id,
 		status: finalStatus,
 		waitlist_position: waitlistPosition,
 	};

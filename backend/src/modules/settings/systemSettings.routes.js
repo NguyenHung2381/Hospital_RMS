@@ -87,19 +87,6 @@ router.post(
 	}),
 );
 
-// Nút kiểm tra kết nối chỉ báo LOẠI lỗi chung (rà bảo mật C11): không trả nguyên văn lỗi của
-// nodemailer / socket — trong đó có dòng chào của dịch vụ ở xa ("Invalid greeting. response=…")
-// hoặc "ECONNREFUSED host:port", biến nút thành công cụ dò cổng + đọc banner dịch vụ nội bộ.
-// Chi tiết ghi log phía máy chủ.
-const mailTestFailure = (err) => {
-	if (err?.code === 'EAUTH')
-		return 'Máy chủ SMTP từ chối đăng nhập — kiểm tra tài khoản / mật khẩu SMTP';
-	if (err?.code === 'EENVELOPE') return 'Máy chủ SMTP từ chối địa chỉ người gửi hoặc người nhận';
-	// Không kết nối được, cổng không phải SMTP, lỗi TLS, quá thời gian… gộp chung một loại để
-	// không phân biệt được cổng đóng / cổng mở của dịch vụ khác
-	return 'Không gửi được qua máy chủ SMTP đã cấu hình (không kết nối được hoặc máy chủ không phản hồi đúng giao thức SMTP)';
-};
-
 // Gửi thử bằng cấu hình SMTP hiện tại (đã lưu) — báo lỗi thay vì nuốt như send().
 router.post('/test-mail', [body('to').isEmail()], validate, async (req, res) => {
 	try {
@@ -109,7 +96,11 @@ router.post('/test-mail', [body('to').isEmail()], validate, async (req, res) => 
 		logger.warn(
 			`[settings] Gửi email thử thất bại (${err?.code || 'lỗi'}): ${String(err?.message).slice(0, 500)}`,
 		);
-		return error(res, `Gửi thử thất bại: ${mailTestFailure(err)}. Chi tiết xem log máy chủ.`, 400);
+		return error(
+			res,
+			`Gửi thử thất bại: ${mailService.mailTestFailure(err)}. Chi tiết xem log máy chủ.`,
+			400,
+		);
 	}
 });
 

@@ -4,6 +4,9 @@ const { lazyRequire } = require('../../utils/lazyRequire');
 const nodemailer = lazyRequire('nodemailer');
 const systemSettingService = require('../settings/systemSettingService');
 const logger = require('../../config/logger');
+const smtpPool = require('./smtpPool');
+const { TASK_KEYS } = require('./mailTasks');
+const mailAccountService = require('./mailAccountService');
 
 // Kênh email tùy chọn (mirror MailHelper.php của hệ thống NCKH bệnh viện):
 // mặc định TẮT (MAIL_ENABLED khác 'true') để không phá vỡ môi trường dev/test
@@ -28,6 +31,10 @@ const EVENT_DEFAULTS = {
 	PRACTICE_ROTATION: false, // nhắc chuyển khoa / kết thúc khóa thực hành GPHN
 };
 
+// Việc giao riêng được cho từng tài khoản gửi (mailTasks.js): mọi chức năng ở trên + OTP
+// (quên mật khẩu, xác minh email đăng ký) + NOTIFICATION (thông báo kèm email khác).
+const ROUTE_KEYS = TASK_KEYS;
+
 // Không truyền event = chỉ xét công tắc tổng (OTP quên mật khẩu đã có công tắc riêng).
 const isEnabled = async (event) => {
 	if ((await systemSettingService.getValue('MAIL_ENABLED')) !== 'true') return false;
@@ -38,20 +45,88 @@ const isEnabled = async (event) => {
 
 // Không cache transporter — số lượng email gửi thấp (notification/deadline),
 // đổi lấy việc thay đổi cấu hình SMTP qua UI có hiệu lực ngay, không cần restart.
-const getTransporter = async () => {
-	// MỘT snapshot cấu hình: host và mật khẩu phải cùng thuộc một trạng thái (xem smtpConfig)
-	const { host, port, secure, user, pass } = await systemSettingService.smtpConfig();
+// account: tài khoản ở bảng Tài khoản gửi — dùng máy chủ SMTP RIÊNG của tài khoản đó (để trống =
+// Gmail), không dùng SMTP_HOST của cấu hình (máy chủ chính có thể là Mailjet / Brevo…).
+// Không truyền, hoặc tài khoản chính (isMain) = máy chủ + tài khoản của cấu hình.
+const createTransport = ({ host, port, secure, user, pass }, account = undefined) => {
+	if (!account || account.isMain)
+		return nodemailer.createTransport({
+			host,
+			port: Number(port) || 587,
+			secure: secure === 'true' || secure === 'ssl',
+			auth: user ? { user, pass } : undefined,
+		});
+	const ssl = account.secure === 'ssl';
 	return nodemailer.createTransport({
-		host,
-		port: Number(port) || 587,
-		secure: secure === 'true' || secure === 'ssl',
-		auth: user ? { user, pass } : undefined,
+		host: account.host || 'smtp.gmail.com',
+		port: account.port || (ssl ? 465 : 587),
+		secure: ssl,
+		auth: { user: account.user, pass: account.pass },
 	});
+};
+
+// Địa chỉ gửi: SMTP_FROM_EMAIL nếu có (Brevo/SendGrid... đăng nhập bằng mã riêng, thư phải đi từ
+// địa chỉ đã xác minh), không thì tài khoản đăng nhập SMTP_USER như trước.
+const fromHeader = (fromName, fromEmail, fromUser) => {
+	if (fromEmail) return fromName ? `"${fromName}" <${fromEmail}>` : fromEmail;
+	return fromName && fromUser ? `"${fromName}" <${fromUser}>` : process.env.SMTP_FROM || fromUser;
+};
+
+// From của tài khoản trong bể: Gmail luôn ghi đè From thành tài khoản đăng nhập — đặt đúng
+// địa chỉ đó cho khỏi lệch (SMTP_FROM_EMAIL không áp dụng cho bể).
+const poolFrom = (fromName, acc) => (fromName ? `"${fromName}" <${acc.user}>` : acc.user);
+
+// From theo tài khoản: tài khoản chính theo cấu hình (SMTP_FROM_EMAIL — vd Mailjet đăng nhập bằng
+// API key, không phải địa chỉ thư), tài khoản ở bảng thì chính địa chỉ đăng nhập.
+const fromFor = async (fromName, acc) => {
+	if (!acc.isMain) return poolFrom(fromName, acc);
+	const [fromEmail, fromUser] = await Promise.all([
+		systemSettingService.getValue('SMTP_FROM_EMAIL'),
+		systemSettingService.getValue('SMTP_USER'),
+	]);
+	return fromHeader(fromName, fromEmail, fromUser);
+};
+
+// Gửi 1 thư (route: mã việc để chọn tài khoản gửi). MỘT snapshot cấu hình: host và mật khẩu
+// phải cùng thuộc một trạng thái (xem smtpConfig). Có tài khoản gửi đang bật ở bảng
+// mail_accounts và công tắc MAIL_MULTI_ACCOUNT bật ⇒ xoay vòng nhiều tài khoản theo việc
+// (smtpPool.js); không thì một tài khoản như cũ.
+const dispatch = async (message, route = undefined) => {
+	const cfg = await systemSettingService.smtpConfig();
+	const fromName = await systemSettingService.getValue('SMTP_FROM_NAME');
+	// Công tắc "Gửi bằng nhiều tài khoản" (MAIL_MULTI_ACCOUNT): tắt thì bảng tài khoản gửi chỉ
+	// để chuẩn bị sẵn, mọi thư đi bằng một tài khoản của cấu hình.
+	const multi = (await systemSettingService.getValue('MAIL_MULTI_ACCOUNT')) === 'true';
+	const extra = multi ? await mailAccountService.loadActive() : [];
+	if (!extra.length) {
+		const fromEmail = await systemSettingService.getValue('SMTP_FROM_EMAIL');
+		const fromUser = await systemSettingService.getValue('SMTP_USER');
+		await createTransport(cfg).sendMail({
+			from: fromHeader(fromName, fromEmail, fromUser),
+			...message,
+		});
+		return;
+	}
+	await smtpPool.deliverFor(
+		smtpPool.buildAccounts(cfg, extra),
+		route,
+		smtpPool.countRecipients(message.to),
+		async (acc) =>
+			createTransport(cfg, acc).sendMail({ from: await fromFor(fromName, acc), ...message }),
+	);
 };
 
 // Không bao giờ throw ra ngoài — gửi email thất bại không được phép làm hỏng
 // luồng chính (duyệt đề tài, nhắc deadline...).
-const send = async ({ to, subject, html, attachments = undefined, event = undefined }) => {
+// route: mã việc chọn tài khoản gửi (ROUTE_KEYS) — mặc định theo event.
+const send = async ({
+	to,
+	subject,
+	html,
+	attachments = undefined,
+	event = undefined,
+	route = undefined,
+}) => {
 	if (!to) return;
 	if (!(await isEnabled(event))) {
 		logger.info(
@@ -60,37 +135,60 @@ const send = async ({ to, subject, html, attachments = undefined, event = undefi
 		return;
 	}
 	try {
-		const fromName = await systemSettingService.getValue('SMTP_FROM_NAME');
-		const fromUser = await systemSettingService.getValue('SMTP_USER');
-		const transporter = await getTransporter();
-		await transporter.sendMail({
-			from:
-				fromName && fromUser ? `"${fromName}" <${fromUser}>` : process.env.SMTP_FROM || fromUser,
-			to,
-			subject,
-			html,
-			attachments,
-		});
+		await dispatch({ to, subject, html, attachments }, route || event);
 	} catch (err) {
 		logger.error(`❌ Gửi email thất bại tới ${to}:`, err.message);
 	}
 };
 
-// Gửi thử cho trang cấu hình: bỏ qua MAIL_ENABLED (admin đang kiểm tra SMTP trước
-// khi bật) và throw lỗi thật để UI hiển thị.
+// Thư thử cho trang cấu hình. Thư một dòng chỉ có HTML, tiêu đề "Email thử" bị Gmail xếp vào
+// Thư rác ⇒ dùng mẫu thông báo như thư thật, kèm bản văn bản thuần (multipart/alternative).
+const testMessage = (to, via = '') => {
+	const sentAt = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+	const title = 'Kiểm tra cấu hình email';
+	const body =
+		`Hệ thống Quản lý NCKH đã gửi thư này lúc ${sentAt}${via ? ` qua tài khoản ${via}` : ''} ` +
+		'theo yêu cầu của quản trị viên tại màn Cấu hình hệ thống.\n' +
+		'Bạn nhận được thư nghĩa là máy chủ gửi thư đã được cấu hình đúng. Không cần làm gì thêm.';
+	return {
+		to,
+		subject: `${title} - Hệ thống Quản lý NCKH`,
+		html: renderNotificationEmail({ fullName: null, title, message: body }),
+		text:
+			`${title}\n\nXin chào bạn,\n\n${body}\n\n` +
+			'Đây là email tự động từ Hệ thống Quản lý NCKH. Vui lòng không trả lời email này.',
+	};
+};
+
+// Gửi thử bằng tài khoản chính của cấu hình (SMTP_USER): bỏ qua MAIL_ENABLED (admin đang kiểm
+// tra SMTP trước khi bật) và throw lỗi thật để UI hiển thị. Không đi qua bể tài khoản gửi —
+// từng tài khoản trong bể có nút gửi thử riêng (sendTestVia).
 const sendTest = async (to) => {
-	const [fromName, fromUser] = await Promise.all([
+	const cfg = await systemSettingService.smtpConfig();
+	const [fromName, fromEmail, fromUser] = await Promise.all([
 		systemSettingService.getValue('SMTP_FROM_NAME'),
+		systemSettingService.getValue('SMTP_FROM_EMAIL'),
 		systemSettingService.getValue('SMTP_USER'),
 	]);
-	await (
-		await getTransporter()
-	).sendMail({
-		from: fromName && fromUser ? `"${fromName}" <${fromUser}>` : process.env.SMTP_FROM || fromUser,
-		to,
-		subject: 'Email thử từ Hệ thống RMS',
-		html: '<p>Cấu hình SMTP hoạt động.</p>',
+	await createTransport(cfg).sendMail({
+		from: fromHeader(fromName, fromEmail, fromUser),
+		...testMessage(to),
 	});
+};
+
+// Gửi thử qua MỘT tài khoản trong bảng tài khoản gửi (kể cả đang tạm ngưng — kiểm trước khi
+// bật). Gửi được thì xóa trạng thái tạm nghỉ (vd vừa sửa app password); lỗi thì throw.
+/** @param {number} id @param {string} to */
+const sendTestVia = async (id, to) => {
+	const acc = await mailAccountService.loadOne(id);
+	if (!acc) throw Object.assign(new Error('Không tìm thấy tài khoản gửi'), { status: 404 });
+	const cfg = await systemSettingService.smtpConfig();
+	const fromName = await systemSettingService.getValue('SMTP_FROM_NAME');
+	await createTransport(cfg, acc).sendMail({
+		from: poolFrom(fromName, acc),
+		...testMessage(to, acc.user),
+	});
+	await smtpPool.clearRest(acc.user);
 };
 
 const renderNotificationEmail = ({ fullName, title, message }) => `
@@ -204,7 +302,7 @@ const renderRegistrationReceivedEmail = ({
 		</td></tr>
 		${codeBox(code)}
 		<tr><td style="padding:20px 32px 28px;">
-			<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#4b5563;">Giữ mã này để tra cứu trạng thái và tải lại Đơn đăng ký trên trang đăng ký khóa học (kèm số CCCD hoặc email đã khai).</p>
+			<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#4b5563;">Giữ mã này để đối chiếu khi liên hệ Phòng Đào tạo. Muốn xem trạng thái hoặc nộp bổ sung hồ sơ, vào trang Theo dõi đơn đăng ký và nhập số CCCD đã khai.</p>
 			<p style="margin:0;font-size:14px;line-height:1.6;color:#4b5563;">Đăng ký sẽ được phòng Đào tạo đối chiếu hồ sơ trước khi duyệt.</p>
 		</td></tr>${
 			consentHash
@@ -296,16 +394,36 @@ const escapeHtml = (s) =>
 			})[c],
 	);
 
+// Nút kiểm tra kết nối chỉ báo LOẠI lỗi chung (rà bảo mật C11): không trả nguyên văn lỗi của
+// nodemailer / socket — trong đó có dòng chào của dịch vụ ở xa ("Invalid greeting. response=…")
+// hoặc "ECONNREFUSED host:port", biến nút thành công cụ dò cổng + đọc banner dịch vụ nội bộ.
+// Chi tiết ghi log phía máy chủ.
+const mailTestFailure = (err) => {
+	if (err?.code === 'EAUTH' && /gmail/i.test(String(err?.response ?? '')))
+		return 'Gmail từ chối đăng nhập — kiểm tra địa chỉ và app password (mật khẩu ứng dụng 16 ký tự, không phải mật khẩu Gmail)';
+	if (err?.code === 'EAUTH')
+		return 'Máy chủ SMTP từ chối đăng nhập — kiểm tra tài khoản / mật khẩu SMTP';
+	if (err?.code === 'EENVELOPE') return 'Máy chủ SMTP từ chối địa chỉ người gửi hoặc người nhận';
+	// Không kết nối được, cổng không phải SMTP, lỗi TLS, quá thời gian… gộp chung một loại để
+	// không phân biệt được cổng đóng / cổng mở của dịch vụ khác
+	return 'Không gửi được qua máy chủ SMTP đã cấu hình (không kết nối được hoặc máy chủ không phản hồi đúng giao thức SMTP)';
+};
+
 module.exports = {
 	send,
+	mailTestFailure,
 	sendTest,
+	sendTestVia,
 	renderNotificationEmail,
 	renderOtpEmail,
 	renderSeminarBadgeEmail,
 	renderRegistrationOtpEmail,
 	renderRegistrationReceivedEmail,
 	renderRegistrationAmendedEmail,
+	renderShell,
+	escapeHtml,
 	LOGO_ATTACHMENT,
 	isEnabled,
 	EVENT_DEFAULTS,
+	ROUTE_KEYS,
 };

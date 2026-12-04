@@ -6,7 +6,7 @@
 //   - chỉ gắn vào hồ sơ học viên đã có khi CCCD + ngày sinh + họ tên (chuẩn hóa) đều khớp
 //     và hồ sơ đó có ngày sinh; KHÔNG cập nhật hồ sơ đã có bằng dữ liệu form;
 //   - bản khai (snapshot) chỉ chứa đúng dữ liệu người đó vừa gửi — đơn in từ snapshot;
-//   - tra cứu / tải đơn theo mã đăng ký luôn đòi yếu tố thứ hai trong body (CCCD, email
+//   - tra cứu / nộp hồ sơ / sửa bản khai theo mã đăng ký luôn đòi yếu tố thứ hai trong body (CCCD, email
 //     hoặc download_token của chính lượt đó); sai mã hay sai yếu tố thứ hai đều 404 như nhau;
 //   - hồ sơ bắt buộc (registrationFileKinds.js) được kiểm TRƯỚC khi ghi CSDL và chỉ gắn vào
 //     đơn sau cùng (sau bản khai) — nhánh queueUnverified gắn vào hồ sơ MỚI, không vào hồ sơ
@@ -467,7 +467,7 @@ const register = async (data, byKind, custom = null, opts = {}) => {
 	return ackFor(reg);
 };
 
-// ─── Tra cứu / tải đơn / nộp hồ sơ theo mã đăng ký ───────────────────────────
+// ─── Tra cứu / nộp hồ sơ / sửa bản khai theo mã đăng ký ─────────────────────
 const NOT_FOUND = 'Không tìm thấy đăng ký khớp với mã và thông tin đã nhập.';
 
 const sameText = (a, b) => {
@@ -504,9 +504,9 @@ const factorMatches = (reg, factor) => {
 /**
  * Bản khai theo mã + yếu tố thứ hai. Sai mã / sai yếu tố / thiếu yếu tố ⇒ cùng 1 lỗi 404,
  * cùng số truy vấn (yếu tố được đọc trước khi hỏi CSDL, so trong bộ nhớ).
- * allowEmail = false: không nhận email làm yếu tố thứ hai — cho tải đơn (có CCCD đầy đủ) và
+ * allowEmail = false: không nhận email làm yếu tố thứ hai — cho bản khai đầy đủ (có CCCD) và
  * nộp / thay hồ sơ. Mã đăng ký + email là thứ cán bộ chỉ có courses:read cũng xem được ở
- * danh sách ghi danh, nên chỉ đủ để xem trạng thái; tải đơn / nộp hồ sơ cần CCCD hoặc
+ * danh sách ghi danh, nên chỉ đủ để xem trạng thái; xem bản khai / nộp hồ sơ cần CCCD hoặc
  * download_token (chỉ người đăng ký có).
  * @param {string} code
  * @param {Record<string, any>} body
@@ -539,6 +539,16 @@ const getStatus = async (reg) => {
 	};
 };
 
+// Trang Theo dõi đơn đăng ký: chỉ nhập số CCCD (quyết định 2026-12-03 — chấp nhận ai biết CCCD
+// là xem được đơn; chỉ chặn dò hàng loạt bằng giới hạn lượt theo IP + lượt sai theo CCCD ở
+// controller). Không có đơn nào ⇒ 404 như sai mã, để guarded() trừ ngân sách lượt sai.
+const NID_NOT_FOUND = 'Không tìm thấy đăng ký nào với số CCCD này.';
+const findByNationalId = async (nationalId) => {
+	const regs = await courseRegistrationService.listByNationalId(nationalId);
+	if (!regs.length) throw httpError(404, NID_NOT_FOUND);
+	return Promise.all(regs.map(getStatus));
+};
+
 const traineeTypeNameOf = async (typeId) => {
 	if (!typeId) return null;
 	const pool = await getPool();
@@ -547,21 +557,6 @@ const traineeTypeNameOf = async (typeId) => {
 		.input('id', sql.VarChar(20), String(typeId))
 		.query('SELECT name FROM trainee_types WHERE id = @id');
 	return r.recordset[0]?.name ?? null;
-};
-
-// Gom tên khóa / chương trình / khoa / đối tượng rồi giao cho mẫu Word (registrationDocumentService)
-const renderApplication = async (reg) => {
-	const traineeTypeName = await traineeTypeNameOf(reg.snapshot?.trainee_type_id);
-	return registrationDocumentService.renderApplication({
-		source: reg.source,
-		registration_code: reg.registration_code,
-		created_at: reg.created_at,
-		snapshot: reg.snapshot,
-		course_name: reg.course_name,
-		program_name: reg.program_name ?? null,
-		department_name: reg.department_name ?? null,
-		trainee_type_name: traineeTypeName,
-	});
 };
 
 // Đơn đăng ký nháp (nội viện, chưa có mã đăng ký): điền sẵn từ chính dữ liệu người đó vừa gõ
@@ -651,7 +646,7 @@ module.exports = {
 	verifyEmailOtp,
 	resolveAccess,
 	getStatus,
-	renderApplication,
+	findByNationalId,
 	renderDraftApplication,
 	renderDraftProposal,
 	uploadFile,

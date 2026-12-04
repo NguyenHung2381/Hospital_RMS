@@ -64,7 +64,12 @@ const EXCEL_COLS: ExcelColumn<Trainee>[] = [
 	{ header: 'Nơi công tác', value: (x) => x.workplace },
 	{ header: 'Chức vụ', value: (x) => x.position },
 	{ header: 'Ghi chú', value: (x) => x.notes },
-	{ header: 'Tài khoản', value: (x) => (x.account_granted ? 'Đã cấp' : '') },
+	{ header: 'Tài khoản', value: (x) => (x.account_granted ? (x.account_username ?? 'Đã cấp') : '') },
+	{
+		header: 'Trạng thái tài khoản',
+		value: (x) =>
+			!x.account_granted || x.account_active == null ? '' : x.account_active ? 'Đang hoạt động' : 'Đã khóa',
+	},
 	{ header: 'Hồ sơ PDF', value: (x) => DOC_STATE_META[x.doc_state ?? 'missing'].label },
 ];
 

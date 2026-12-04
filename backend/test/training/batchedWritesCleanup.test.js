@@ -30,6 +30,8 @@ programClassService.classesOf = async () => [
 	{ program_id: 'CT1', class_rule: true, class_max: 2, class_approved: 1 },
 ];
 programClassService.mailTrainees = () => {};
+// Thư trúng tuyển khi xếp vào lớp (truy vấn chạy nền sau COMMIT) — không thuộc phạm vi test này
+require('../../src/modules/training/courses/admissionEmail').sendAdmissionEmails = () => {};
 programClassService.notifyIfReady = async () => {};
 const lessonService = require('../../src/modules/training/programs/programLessonService');
 const rotationService = require('../../src/modules/training/courses/enrollmentRotationService');

@@ -34,6 +34,7 @@ const BOX_PURPOSE = Object.freeze({
 	TOTP: 'totp', // users.totp_secret — id = user id
 	SIGNING_SECRET: 'signing-secret', // signing_accounts.secret_enc — id = id tài khoản
 	FINGERPRINT: 'fingerprint', // trainee_fingerprints.template_enc — id = finger_index
+	MAIL_ACCOUNT: 'mail-account', // mail_accounts.pass_enc — id = id tài khoản gửi
 });
 /** @type {Set<string>} */
 const BOX_PURPOSES = new Set(Object.values(BOX_PURPOSE));

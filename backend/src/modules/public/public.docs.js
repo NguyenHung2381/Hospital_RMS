@@ -225,6 +225,35 @@
 
 /**
  * @swagger
+ * /public/course-registration/lookup:
+ *   post:
+ *     summary: Theo dõi đơn đăng ký chỉ bằng số CCCD
+ *     tags: [Public]
+ *     security: []
+ *     description: >
+ *       Trả mọi đơn có số CCCD khớp chính xác (mới nhất trước, tối đa 20). Không có đơn nào trả 404.
+ *       Giới hạn lượt theo IP và lượt sai theo số CCCD (429 khi hết lượt). Các thao tác tiếp theo
+ *       (tải đơn, nộp hồ sơ, sửa) vẫn gọi theo mã đăng ký kèm national_id.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [national_id]
+ *             properties:
+ *               national_id: { type: string, maxLength: 20 }
+ *     responses:
+ *       200:
+ *         description: Mảng, mỗi phần tử cùng dạng phản hồi của /public/course-registration/{code}/status
+ *       404:
+ *         description: Không có đơn nào với số CCCD này
+ *       429:
+ *         description: Quá nhiều lượt tra cứu
+ */
+
+/**
+ * @swagger
  * /public/course-registration/{code}/status:
  *   post:
  *     summary: Tra cứu trạng thái đăng ký theo mã đăng ký
@@ -249,44 +278,6 @@
  *     responses:
  *       200:
  *         description: "{ registration_code, full_name, source, course_name, program_name, enrollment_status, registered_at, can_upload (đơn còn pending / waitlisted), files[] (mỗi loại hồ sơ của đối tượng: kind, label, required, legacy, uploaded_at, file_name, file_url luôn null, mime_type, review_status), files_missing[] (khóa loại bắt buộc còn thiếu; file ngoại viện bị từ chối tính là thiếu) }"
- *       400:
- *         description: Không có yếu tố thứ hai nào trong body
- *       404:
- *         description: Không tìm thấy đăng ký khớp mã và yếu tố thứ hai
- *       429:
- *         description: Mã đăng ký đã được tra quá 20 lần trong 1 giờ, hoặc quá 20 lượt trong 15 phút theo IP
- */
-
-/**
- * @swagger
- * /public/course-registration/{code}/application:
- *   post:
- *     summary: Tải Đơn đăng ký (.docx) của lượt đăng ký — cùng yếu tố thứ hai như tra cứu trạng thái
- *     tags: [Public]
- *     security: []
- *     description: >
- *       Trả file Word thay vì JSON (Content-Disposition attachment, Cache-Control no-store).
- *       Đơn in đúng dữ liệu người đó đã khai khi đăng ký (bản khai), không lấy từ hồ sơ hiện tại.
- *       Đơn có CCCD đầy đủ nên chỉ nhận national_id hoặc download_token; gửi email (dù đúng) trả 404
- *       như sai yếu tố — mã đăng ký + email cán bộ chỉ có quyền xem khóa học cũng đọc được.
- *     parameters:
- *       - { in: path, name: code, required: true, schema: { type: string, minLength: 1, maxLength: 32 }, description: Mã đăng ký }
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               national_id: { type: string, maxLength: 20 }
- *               email: { type: string, format: email, maxLength: 100 }
- *               download_token: { type: string, maxLength: 2000 }
- *     responses:
- *       200:
- *         description: File Đơn đăng ký (.docx)
- *         content:
- *           application/vnd.openxmlformats-officedocument.wordprocessingml.document:
- *             schema: { type: string, format: binary }
  *       400:
  *         description: Không có yếu tố thứ hai nào trong body
  *       404:

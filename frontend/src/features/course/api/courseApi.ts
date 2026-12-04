@@ -1,5 +1,7 @@
 import type { CustomValues } from '@/shared/formConfig';
 import { apiClient } from '../../../shared/api/axios';
+import type { GrantedCredential } from '@/shared/components/GrantedAccountsModal';
+import { takeGrantedAccounts } from '@/shared/components/GrantedAccountsModal/grantedAccountsStore';
 import { getCheckInDeviceId } from '../../../shared/utils/storage';
 import type { TrainingMethods } from '../../../shared/utils/attendanceMethods';
 import type { AttendanceMode } from '../../../shared/utils/attendanceMode';
@@ -205,26 +207,33 @@ export const savePracticeResults = (rows: PracticeResultSave[]) =>
 /** programId: chương trình học viên chọn — bài học của chương trình tự gắn theo. */
 /** Ghi danh hộ được duyệt luôn — đủ sĩ số thì status = 'waitlisted'. Khóa GPHN: xếp lịch vòng là bước sau. */
 /** waitlist_position: vị trí trong danh sách chờ đợt sau của chương trình (nội viện, lớp đầy). */
+/** granted_accounts: duyệt xong server tự cấp tài khoản học viên (người duyệt có trainees:manage) —
+ *  lớp API đẩy sang grantedAccountsStore để hiện hộp thoại mật khẩu tạm. */
 export type RegisterResult = {
 	id: string;
 	status: EnrollmentStatus;
 	waitlist_position?: number | null;
+	granted_accounts?: GrantedCredential[];
 };
 /** Gửi từ form "Thêm hồ sơ thực hành" (Cấu hình form 'enrollment') — server kiểm + lưu trường tùy chỉnh */
 export type EnrollFormExtra = { custom?: CustomValues; form_variant?: 'practice' };
 export const registerTrainee = (courseId: string, traineeId: string, programId?: string, extra?: EnrollFormExtra) =>
-	apiClient.post<RegisterResult>(`/courses/${seg(courseId)}/enrollments`, {
-		trainee_id: traineeId,
-		program_id: programId || null,
-		...extra,
-	});
+	apiClient
+		.post<RegisterResult>(`/courses/${seg(courseId)}/enrollments`, {
+			trainee_id: traineeId,
+			program_id: programId || null,
+			...extra,
+		})
+		.then(takeGrantedAccounts);
 /** Ghi danh nhân viên nội viện (users) — backend tự tạo/gắn hồ sơ học viên. */
 export const registerStaff = (courseId: string, userId: string, programId?: string, extra?: EnrollFormExtra) =>
-	apiClient.post<RegisterResult>(`/courses/${seg(courseId)}/enrollments`, {
-		user_id: userId,
-		program_id: programId || null,
-		...extra,
-	});
+	apiClient
+		.post<RegisterResult>(`/courses/${seg(courseId)}/enrollments`, {
+			user_id: userId,
+			program_id: programId || null,
+			...extra,
+		})
+		.then(takeGrantedAccounts);
 export const updateEnrollment = (enrollmentId: string, data: EnrollmentUpdate) =>
 	apiClient.put<null>(`/courses/enrollments/${seg(enrollmentId)}`, data);
 export const getEnrollmentLessons = (enrollmentId: string) =>
@@ -359,7 +368,9 @@ export const getRotationMentorOptions = (rotationId: string, search: string) =>
 	);
 
 export const decideEnrollment = (enrollmentId: string, status: EnrollmentStatus, note?: string) =>
-	apiClient.put<RegisterResult>(`/courses/enrollments/${seg(enrollmentId)}/decide`, { status, note });
+	apiClient
+		.put<RegisterResult>(`/courses/enrollments/${seg(enrollmentId)}/decide`, { status, note })
+		.then(takeGrantedAccounts);
 export const removeEnrollment = (enrollmentId: string) =>
 	apiClient.delete<null>(`/courses/enrollments/${seg(enrollmentId)}`);
 

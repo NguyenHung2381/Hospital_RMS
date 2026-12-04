@@ -66,10 +66,10 @@ module.exports = {
 			'Cổng công khai — gửi OTP xác minh email trước khi đăng ký (captcha, giới hạn theo email / mã NV, phản hồi luôn cùng hình dạng)',
 		[`POST ${API}/public/course-registration/email-otp/verify`]:
 			'Cổng công khai — đổi OTP lấy email_token 30 phút (giới hạn lượt thử mỗi mã, sai/hết hạn cùng 1 lỗi)',
+		[`POST ${API}/public/course-registration/lookup`]:
+			'Cổng công khai — Theo dõi đơn đăng ký chỉ bằng số CCCD trong body (chủ dự án chấp nhận 2026-12-03: ai biết CCCD là xem được đơn; rate-limit theo IP + lượt sai theo CCCD, không có đơn ⇒ 404)',
 		[`POST ${API}/public/course-registration/:code/status`]:
 			'Cổng công khai — trạng thái đăng ký theo mã + CCCD/email/download_token trong body (sai mã hay sai yếu tố đều 404, giới hạn theo mã)',
-		[`POST ${API}/public/course-registration/:code/application`]:
-			'Cổng công khai — tải Đơn đăng ký (.docx) theo mã + yếu tố thứ hai trong body (giới hạn theo mã)',
 		[`POST ${API}/public/course-registration/draft/application`]:
 			'Cổng công khai — Đơn đăng ký nháp (.docx) của nội viện: phải khớp lại mã NV + họ tên (sai ⇒ 404 chung), không trả gì ngoài dữ liệu người đó vừa gõ + khoa / trình độ như staff-check, rate-limit theo IP + theo mã NV',
 		[`POST ${API}/public/course-registration/draft/proposal`]:

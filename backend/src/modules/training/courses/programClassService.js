@@ -21,6 +21,10 @@ const { genCourseProgramId } = require('../../../utils/idGenerator');
 const { constraintName } = require('../../../utils/dbErrors');
 const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const classZaloGroupService = require('./classZaloGroupService');
+// require muộn — admissionEmail.js dùng CLASS_JOIN_SQL / APPLIES_SQL của file này (vòng require).
+const admissionEmail = () => {
+	return require('./admissionEmail');
+};
 
 // Khóa ĐTLT / CTCV: mỗi chương trình của khóa là 1 LỚP (dòng course_programs) —
 // xem migration 2026-11-26_course_classes.
@@ -290,11 +294,15 @@ const fillFromWaitlist = async (courseId, actorId, { programId = null } = {}) =>
 	if (moved.length) {
 		broadcast('update', { entity: 'course' });
 		broadcast('update', { entity: 'course_enrollment' });
-		mailTrainees(
-			moved,
-			(r) => `Bạn đã được xếp vào lớp ${r.program_name ?? ''} — ${r.course_name}`,
-			'Lớp đã có chỗ — bạn được chuyển từ danh sách chờ vào lớp. Lịch học sẽ được thông báo khi cán bộ xếp lịch.',
-		);
+		// Vào lớp đã mở ⇒ thư trúng tuyển luôn; lớp chưa mở ⇒ thư báo xếp lớp như cũ.
+		admissionEmail().sendAdmissionEmails(moved, {
+			otherwise: (ids) =>
+				mailTrainees(
+					ids,
+					(r) => `Bạn đã được xếp vào lớp ${r.program_name ?? ''} — ${r.course_name}`,
+					'Lớp đã có chỗ — bạn được chuyển từ danh sách chờ vào lớp. Lịch học sẽ được thông báo khi cán bộ xếp lịch.',
+				),
+		});
 		// Sau giao dịch: lỗi báo tin không được làm thao tác (đã ghi) trông như thất bại
 		for (const [programId, n, classId] of added)
 			await notifyIfReady(courseId, programId, n, classId).catch((err) =>
@@ -424,10 +432,18 @@ const openClass = async (courseId, programId, actorId, dates = {}, classId = nul
 	const when = dates.start_date
 		? ` Thời gian học: ${fmtVN(dates.start_date)}${dates.end_date ? ` → ${fmtVN(dates.end_date)}` : ''}.`
 		: '';
-	mailTrainees(
+	// Học viên đã duyệt của lớp nhận thư "Thông báo trúng tuyển" (ngày khai giảng, nhóm Zalo, học
+	// phí…); thư ngắn "Lớp đã mở" chỉ còn là đường dự phòng khi không dựng được thư.
+	admissionEmail().sendAdmissionEmails(
 		r.recordset.map((x) => x.id),
-		(t) => `Lớp ${t.program_name ?? ''} — ${t.course_name} đã mở`,
-		`Lớp học của bạn đã đủ sĩ số và được mở.${when} Lịch từng buổi sẽ được thông báo khi cán bộ xếp lịch.`,
+		{
+			otherwise: (ids) =>
+				mailTrainees(
+					ids,
+					(t) => `Lớp ${t.program_name ?? ''} — ${t.course_name} đã mở`,
+					`Lớp học của bạn đã đủ sĩ số và được mở.${when} Lịch từng buổi sẽ được thông báo khi cán bộ xếp lịch.`,
+				),
+		},
 	);
 	return { opened: true, trainees: r.recordset.length };
 };
