@@ -434,9 +434,7 @@ const datePart = (part, expr) => {
 const tryCastInt = (expr) =>
 	`(CASE WHEN CAST(${expr} AS TEXT) ~ '^\\s*-?[0-9]{1,9}\\s*$' THEN CAST(TRIM(CAST(${expr} AS TEXT)) AS INTEGER) END)`;
 
-const nowSql = "(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')";
-const utcNowSql = "(now() AT TIME ZONE 'UTC')";
-const vnTodaySql = "CAST(now() AT TIME ZONE 'Asia/Ho_Chi_Minh' AS DATE)";
+const { nowSql, utcNowSql, vnTodaySql } = require('../utils/dbTime');
 
 // PG ≥ 18 cho `RETURNING old.x, new.x, new.*`.
 /**

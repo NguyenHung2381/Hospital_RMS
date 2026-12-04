@@ -1,4 +1,5 @@
 const redis = require('../config/redis');
+const { vnDateKey } = require('./dbTime');
 const systemSettingService = require('../modules/settings/systemSettingService');
 
 // Hạn mức dung lượng upload mỗi tài khoản mỗi ngày (UPLOAD_DAILY_QUOTA_MB, mặc
@@ -16,7 +17,7 @@ const quotaBytes = async () => {
 };
 
 // Ngày theo giờ Việt Nam — hạn mức làm mới lúc 0h
-const dayKey = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+const dayKey = () => vnDateKey();
 const keyOf = (userId) => `upload-quota:${userId}:${dayKey()}`;
 
 const used = async (userId) => {

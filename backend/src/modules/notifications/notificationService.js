@@ -1,5 +1,5 @@
 const db = require('../../config/db');
-const { VN_OFFSET_MS } = require('../../utils/vnDate');
+const { vnIso } = require('../../utils/dbTime');
 const { inClause } = require('../../utils/sqlFilters');
 
 const { getPool, sql, jsonValues } = db;
@@ -97,8 +97,7 @@ const markAllRead = async (userId) => {
 const CHUNK = 300;
 
 // yyyyMMddHHmmss theo giờ VN — 1 lần cho cả lượt gửi
-const stampVN = () =>
-	new Date(Date.now() + VN_OFFSET_MS).toISOString().slice(0, 19).replace(/\D/g, '');
+const stampVN = () => vnIso().replace(/\D/g, '');
 
 const chunks = (arr, n) => {
 	const out = [];

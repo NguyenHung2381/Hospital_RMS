@@ -8,7 +8,7 @@
 const crypto = require('crypto');
 const { httpError } = require('../../utils/httpError');
 const secretBox = require('../../utils/secretBox');
-const { VN_OFFSET_MS } = require('../../utils/vnDate');
+const { instantToDbVn, dbVnToInstant } = require('../../utils/dbTime');
 // Gọi qua `repo.xxx` / `client.xxx` (không destructure) để test thay được từng hàm.
 const repo = require('./signingRepository');
 const client = require('./vinHsmClient');
@@ -32,7 +32,7 @@ const oneLine = (dn) =>
 		.join(', ');
 
 // Giờ thật (UTC) → "giờ VN dạng UTC giả" để ghi cột timestamp (quy ước pgParams)
-const toVnWall = (d) => new Date(d.getTime() + VN_OFFSET_MS);
+const toVnWall = (d) => instantToDbVn(d);
 
 /**
  * Đọc chứng thư DER (hoặc PEM) → thông tin hiển thị.
@@ -83,8 +83,8 @@ const displayNameMismatch = (a) => {
 
 const decorate = (a) => {
 	if (!a) return a;
-	const now = Date.now() + VN_OFFSET_MS;
-	const validTo = a.cert_valid_to ? new Date(a.cert_valid_to).getTime() : null;
+	const now = Date.now();
+	const validTo = a.cert_valid_to ? dbVnToInstant(new Date(a.cert_valid_to)).getTime() : null;
 	return {
 		...a,
 		// API key chỉ hiện đầu/cuối — đủ để nhận ra, không đủ để dùng lại ở nơi khác

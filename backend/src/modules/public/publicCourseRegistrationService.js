@@ -44,6 +44,7 @@ const { norm } = require('../../utils/vietnameseText');
 const { maskEmail, realEmail } = require('../../utils/maskEmail');
 const { signToken, verifyToken } = require('../../utils/keys');
 const { httpError, badRequest } = require('../../utils/httpError');
+const { vnDateKey } = require('../../utils/dbTime');
 const {
 	clean,
 	toDateKey,
@@ -54,7 +55,6 @@ const {
 
 const DOWNLOAD_PURPOSE = 'registration-download';
 const DOWNLOAD_TTL = '30m';
-const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 // ─── Nhân viên nội viện ─────────────────────────────────────────────────────
 // Như seminarPublicService.findStaff (không export được mà không sửa file đó): tìm
@@ -173,7 +173,7 @@ const ackFor = (reg) => ({
 
 // Honeypot: giá trị giả nhưng đúng định dạng thật; không ghi gì vào CSDL.
 const fakeAck = () => {
-	const day = new Date(Date.now() + VN_OFFSET_MS).toISOString().slice(0, 10).replace(/-/g, '');
+	const day = vnDateKey().replace(/-/g, '');
 	const eid = `DK${day}${String(crypto.randomInt(0, 10000)).padStart(4, '0')}`;
 	return ackFor({ enrollment_id: eid, registration_code: courseRegistrationService.randomCode() });
 };

@@ -1,4 +1,4 @@
-const { VN_OFFSET_MS } = require('./vnDate');
+const { parseVnWall, vnDateKey } = require('./dbTime');
 
 // Điểm danh theo ca. Mọi giờ ca là giờ Việt Nam; ngày của ca (work_date) = ngày BẮT ĐẦU ca.
 //   Ca (work_shifts): start_time/end_time 'HH:mm'. end <= start = qua đêm; end = start = 24 giờ.
@@ -24,9 +24,9 @@ const durationMin = (shift) => {
 };
 
 // 'YYYY-MM-DD' + 'HH:mm' giờ VN → Date
-const vnDateTime = (dateKey, hhmm) => new Date(Date.parse(`${dateKey}T${hhmm}:00Z`) - VN_OFFSET_MS);
+const vnDateTime = (dateKey, hhmm) => parseVnWall(dateKey, hhmm);
 
-const dateKeyVN = (date) => new Date(date.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
+const dateKeyVN = (date) => vnDateKey(date);
 const addDays = (dateKey, n) =>
 	new Date(Date.parse(`${dateKey}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 // 1 = Thứ 2 … 7 = Chủ nhật

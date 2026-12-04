@@ -10,6 +10,7 @@ import { cx } from '../../../shared/utils/cx';
 import RadiusMap from './RadiusMap';
 import styles from '../pages/SystemSettings.module.css';
 import { errorMessage } from '@/shared/utils/errorMessage';
+import { todayVN } from '@/shared/utils/formatDate';
 
 
 /** Gửi thư thử bằng cấu hình SMTP ĐÃ LƯU. */
@@ -164,7 +165,7 @@ export function AttendanceHelper({ location, radius, ips, onChange }: Attendance
 }
 
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-const thisYearVN = () => new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
+const thisYearVN = () => Number(todayVN().slice(0, 4));
 const dmy = (s: string) => `${s.slice(8)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 const sourceName = (url: string) => {
 	try {

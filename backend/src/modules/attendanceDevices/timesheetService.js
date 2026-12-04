@@ -10,7 +10,8 @@ const { sessionShifts } = require('./sessionShifts');
 const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
 const { modeInSql } = require('../../utils/attendanceMode');
 const attendanceMethods = require('../../utils/attendanceMethods');
-const { VN_OFFSET_MS, todayKeyVN } = require('../../utils/vnDate');
+const { todayKeyVN } = require('../../utils/vnDate');
+const { utcColInVnDaysSql, utcColVnWallSql, utcNowSql, vnWall } = require('../../utils/dbTime');
 
 const MAX_DAYS = 93;
 const MAX_DAY_ROWS = 5000;
@@ -31,10 +32,7 @@ const assertRange = ({ from, to }) => {
 const punchesCte = (q, req) => {
 	req.input('from', sql.Date, q.from);
 	req.input('to', sql.Date, q.to);
-	const where = [
-		"p.punched_at >= (CAST(@from AS timestamp) - interval '7 hours')",
-		"p.punched_at < (CAST(@to AS timestamp) + interval '17 hours')",
-	];
+	const where = utcColInVnDaysSql('p.punched_at', '@from', '@to');
 	if (q.device_id) {
 		req.input('device_id', sql.Int, q.device_id);
 		where.push('p.device_id = @device_id');
@@ -46,7 +44,7 @@ const punchesCte = (q, req) => {
 	return `
     WITH p AS (
       SELECT p.id, p.pin, p.device_id, p.session_id, p.match_status, p.verify_mode,
-             p.punched_at + interval '7 hours' AS vn_at,
+             ${utcColVnWallSql('p.punched_at')} AS vn_at,
              COALESCE(p.trainee_id, CASE WHEN p.pin ~ '^[0-9]{8}$' THEN 'HV' || p.pin END) AS tid
       FROM attendance_punches p
       WHERE ${where.join(' AND ')}
@@ -100,7 +98,7 @@ const attachShifts = async (pool, q, rows) => {
 	for (const r of rows) r.shifts = [];
 	const ids = [...new Set(rows.map((r) => r.trainee_id).filter(Boolean))];
 	if (!ids.length) return;
-	const hhmm = (col) => `to_char(${col} + interval '7 hours', 'HH24:MI')`;
+	const hhmm = (col) => `to_char(${utcColVnWallSql(col)}, 'HH24:MI')`;
 	const list = (
 		await pool
 			.request()
@@ -112,7 +110,7 @@ const attachShifts = async (pool, q, rows) => {
              ${hhmm('a.shift_start_at')} AS shift_start, ${hhmm('a.shift_end_at')} AS shift_end,
              ${hhmm('a.check_in_at')} AS check_in, ${hhmm('a.check_out_at')} AS check_out,
              a.late_min, a.early_min,
-             (a.check_out_at IS NULL AND a.shift_end_at < (now() AT TIME ZONE 'UTC')) AS missing_out
+             (a.check_out_at IS NULL AND a.shift_end_at < ${utcNowSql}) AS missing_out
       FROM staff_attendance a
       JOIN trainees t ON t.user_id = a.user_id
       WHERE a.work_date BETWEEN @from AND @to AND a.course_id IS NOT NULL
@@ -167,7 +165,7 @@ const attachSessionShifts = async (pool, q, rows) => {
 	}
 	const { earlyMin, lateAfterMin } = await getDeviceSettings();
 	const today = todayKeyVN();
-	const now = new Date(Date.now() + VN_OFFSET_MS);
+	const now = vnWall();
 	const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes();
 	for (const r of rows) {
 		const sessions = byKey.get(`${r.work_date}|${r.trainee_id}`);

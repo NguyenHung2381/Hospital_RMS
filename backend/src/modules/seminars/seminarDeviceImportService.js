@@ -25,6 +25,7 @@ const devicePeople = require('../attendanceDevices/devicePeopleService');
 const { norm } = require('../../utils/vietnameseText');
 const { dateKey } = require('../../utils/vnDate');
 const seminarParticipantService = require('./seminarParticipantService');
+const { parseVnWall, vnIso } = require('../../utils/dbTime');
 
 const MAX_WINDOW_DAYS = 31;
 const LOCAL_RE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})$/;
@@ -33,10 +34,10 @@ const LOCAL_RE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})$/;
 const fromLocal = (s) => {
 	const m = LOCAL_RE.exec(String(s || '').trim());
 	if (!m) return null;
-	const d = new Date(`${m[1]}T${m[2]}:${m[3]}:00+07:00`);
+	const d = parseVnWall(m[1], `${m[2]}:${m[3]}`);
 	return Number.isNaN(d.getTime()) ? null : d;
 };
-const toLocal = (d) => new Date(d.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 16);
+const toLocal = (d) => vnIso(d, 16);
 // Date → chuỗi giờ UTC cho cột timestamp (không múi giờ) lưu giờ UTC
 const utcText = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
 const hhmm = (s) =>

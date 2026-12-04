@@ -9,6 +9,7 @@ const { isModuleEnabled } = require('../middlewares/moduleGuard');
 const commands = require('../modules/attendanceDevices/deviceCommandService');
 const sync = require('../modules/attendanceDevices/deviceSyncService');
 const matcher = require('../modules/attendanceDevices/punchMatcher');
+const { utcNowSql } = require('../utils/dbTime');
 
 const hasDevices = async () =>
 	(
@@ -30,7 +31,7 @@ const purge = async () => {
 	const pool = await getPool();
 	await pool.request().query(`
     DELETE FROM attendance_punches
-    WHERE received_at < (now() AT TIME ZONE 'UTC') - interval '365 days'`);
+    WHERE received_at < ${utcNowSql} - interval '365 days'`);
 	await commands.purgeOld();
 };
 

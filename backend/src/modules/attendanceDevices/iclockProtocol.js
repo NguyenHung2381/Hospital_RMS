@@ -10,6 +10,7 @@
 //   GET  /iclock/getrequest?SN=..&INFO=..              hỏi lệnh → "OK" hoặc "C:<id>:<lệnh>"
 //   POST /iclock/devicecmd?SN=..                       kết quả lệnh "ID=..&Return=..&CMD=.."
 const { stripDiacritics } = require('../../utils/vietnameseText');
+const { parseVnWall, vnIso } = require('../../utils/dbTime');
 
 const SN_RE = /^[A-Za-z0-9_-]{4,40}$/;
 const isValidSerial = (sn) => typeof sn === 'string' && SN_RE.test(sn);
@@ -19,13 +20,12 @@ const DEVICE_TIME_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?
 const parseDeviceTime = (s) => {
 	const m = DEVICE_TIME_RE.exec(String(s || '').trim());
 	if (!m) return null;
-	const d = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || '00'}+07:00`);
+	const d = parseVnWall(`${m[1]}-${m[2]}-${m[3]}`, `${m[4]}:${m[5]}:${m[6] || '00'}`);
 	return Number.isNaN(d.getTime()) ? null : d;
 };
 
 // Date (UTC) → chuỗi giờ Việt Nam máy hiểu: "YYYY-MM-DD HH:MM:SS"
-const formatDeviceTime = (date) =>
-	new Date(date.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
+const formatDeviceTime = (date) => vnIso(date, 19).replace('T', ' ');
 
 const lines = (body) =>
 	String(body || '')

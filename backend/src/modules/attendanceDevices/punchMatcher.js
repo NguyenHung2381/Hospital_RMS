@@ -26,6 +26,7 @@ const attendance = () => require('../training/courses/courseAttendanceService');
 const lessonProgress = () => require('../training/courses/lessonProgressService');
 const deviceShift = () => require('../attendance/deviceShiftService');
 const seminarMatcher = require('./seminarPunchMatcher');
+const { utcNowSql, vnParts } = require('../../utils/dbTime');
 
 // Điểm danh theo ca (phân hệ Ca & điểm danh) — lỗi ở đây không làm hỏng việc ghép buổi học
 const syncShifts = async (fn) => {
@@ -55,13 +56,6 @@ const hhmmToMin = (s) => {
 };
 
 // Date UTC → { date: 'YYYY-MM-DD', minute } theo giờ Việt Nam
-const vnParts = (d) => {
-	const iso = new Date(d.getTime() + 7 * 3600 * 1000).toISOString();
-	return {
-		date: iso.slice(0, 10),
-		minute: Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16)),
-	};
-};
 
 /**
  * Chọn buổi + trạng thái cho 1 lượt chấm (hàm thuần — test riêng).
@@ -189,7 +183,7 @@ const matchPunches = async (punchIds) => {
 			.input('trainee_id', sql.VarChar(20), result.traineeId)
 			.input('session_id', sql.VarChar(20), result.sessionId).query(`
         UPDATE attendance_punches SET match_status = @status, trainee_id = @trainee_id,
-               session_id = @session_id, matched_at = (now() AT TIME ZONE 'UTC')
+               session_id = @session_id, matched_at = ${utcNowSql}
         WHERE id = @id`);
 	}
 	for (const sessionId of touchedSessions) await lessonProgress().recompute({ sessionId });
@@ -214,7 +208,7 @@ const rematchRecent = async (days = 7) => {
       JOIN attendance_devices d ON d.id = p.device_id
       WHERE (p.match_status IN ('pending', 'no_trainee', 'no_session')
              OR (${deviceOn ? 'TRUE' : 'FALSE'} AND p.match_status = 'not_training' AND ${trainingDeviceSql('d')}))
-        AND p.punched_at >= (now() AT TIME ZONE 'UTC') - make_interval(days => @days)
+        AND p.punched_at >= ${utcNowSql} - make_interval(days => @days)
       ORDER BY p.id LIMIT 5000`)
 	).recordset.map((r) => r.id);
 	const result = await matchPunches(ids);

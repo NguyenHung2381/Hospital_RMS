@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CheckSvg, ClockSvg } from '@/assets/icons';
 import { alertDialog, QuestionImageView, QuestionText } from '@/shared/components';
+import { stampToMs } from '@/shared/utils/formatDate';
 import { examApi } from '../api/examApi';
 import type { AnswerPayload } from '../api/examApi';
 import type { AttemptQuestion, StartAttemptResult } from '../types/exam.type';
 import styles from './ExamTaking.module.css';
 
-const VN_OFFSET_MS = 7 * 3600_000;
 
 function fmtClock(ms: number) {
 	const total = Math.max(0, Math.floor(ms / 1000));
@@ -32,7 +32,7 @@ export default function ExamTaking({
 	const [deadline] = useState(() =>
 		typeof data.remaining_seconds === 'number'
 			? Date.now() + data.remaining_seconds * 1000
-			: new Date(data.attempt.started_at).getTime() - VN_OFFSET_MS + data.duration_minutes * 60_000,
+			: stampToMs(data.attempt.started_at) + data.duration_minutes * 60_000,
 	);
 	const [remainingMs, setRemainingMs] = useState(() => Math.max(0, deadline - Date.now()));
 	const [answers, setAnswers] = useState<Record<string, AnswerPayload>>({});

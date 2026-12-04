@@ -7,6 +7,7 @@ import {
 	type ActivityStats,
 } from '../api/activityLogApi';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
+import { parseVnWall, todayVN } from '@/shared/utils/formatDate';
 
 
 // exact = khung giờ chính xác của 1 phiên truy cập (bấm từ tab Phiên).
@@ -53,7 +54,7 @@ export const DEFAULT_FILTERS: FilterState = {
 
 // Ngày 'YYYY-MM-DD' theo giờ Việt Nam → mốc ISO (đầu hoặc cuối ngày).
 const vnDayBoundary = (day: string, end: boolean) =>
-	new Date(`${day}T${end ? '23:59:59.999' : '00:00:00.000'}+07:00`).toISOString();
+	parseVnWall(day, end ? '23:59:59.999' : '00:00:00.000').toISOString();
 
 const rangeToQuery = (f: FilterState): Pick<ActivityLogFilters, 'from' | 'to'> => {
 	const now = Date.now();
@@ -61,8 +62,7 @@ const rangeToQuery = (f: FilterState): Pick<ActivityLogFilters, 'from' | 'to'> =
 		case '1h':
 			return { from: new Date(now - 3_600_000).toISOString() };
 		case 'today': {
-			const vnToday = new Date(now + 7 * 3_600_000).toISOString().slice(0, 10);
-			return { from: vnDayBoundary(vnToday, false) };
+			return { from: vnDayBoundary(todayVN(), false) };
 		}
 		case '24h':
 			return { from: new Date(now - 86_400_000).toISOString() };

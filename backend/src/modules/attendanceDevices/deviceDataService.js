@@ -18,6 +18,7 @@ const sync = require('./deviceSyncService');
 const { getDeviceSettings } = require('./deviceSettings');
 const { desiredTrainees } = require('./desiredTrainees');
 const { isTrainingPurpose } = require('./devicePurpose');
+const { utcNowSql } = require('../../utils/dbTime');
 
 const PIN_RE = /^[0-9A-Za-z]{1,24}$/;
 const MAX_DELETE = 500;
@@ -33,7 +34,7 @@ const loadDevice = async (runner, id) => {
 		await runner.request().input('id', sql.Int, id).input('online', sql.Int, ONLINE_MIN).query(`
       SELECT id, serial_no, name, status, purpose, push_version, user_count, fp_count, att_count,
              last_seen_at, log_cleared_at, data_cleared_at,
-             COALESCE(last_seen_at > (now() AT TIME ZONE 'UTC') - make_interval(mins => @online), false) AS online
+             COALESCE(last_seen_at > ${utcNowSql} - make_interval(mins => @online), false) AS online
       FROM attendance_devices WHERE id = @id`)
 	).recordset[0];
 	if (!d) throw httpError(404, 'Không tìm thấy máy chấm công');

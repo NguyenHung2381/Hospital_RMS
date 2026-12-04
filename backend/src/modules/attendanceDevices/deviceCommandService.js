@@ -3,6 +3,7 @@
 const { getPool, sql, jsonValues } = require('../../config/db');
 const { broadcast } = require('../events/eventService');
 const { CHECK_COMMAND } = require('./iclockProtocol');
+const { utcNowSql } = require('../../utils/dbTime');
 
 const BATCH = 20; // lệnh mỗi lần máy hỏi — lệnh vân tay khá dài
 const MAX_ATTEMPTS = 3;
@@ -59,7 +60,7 @@ const takePending = async (deviceId) => {
 	const r = await pool.request().input('device_id', sql.Int, deviceId).input('n', sql.Int, BATCH)
 		.query(`
       UPDATE attendance_device_commands c
-      SET status = 'sent', sent_at = (now() AT TIME ZONE 'UTC'), attempts = c.attempts + 1
+      SET status = 'sent', sent_at = ${utcNowSql}, attempts = c.attempts + 1
       WHERE c.id IN (SELECT id FROM attendance_device_commands
                      WHERE device_id = @device_id AND status = 'pending'
                      ORDER BY id LIMIT @n FOR UPDATE SKIP LOCKED)
@@ -88,7 +89,7 @@ const complete = async (deviceId, results) => {
 		).query(`
       UPDATE attendance_device_commands c
       SET status = CASE WHEN j.rc >= 0 THEN 'done' ELSE 'failed' END,
-          return_code = j.rc, done_at = (now() AT TIME ZONE 'UTC')
+          return_code = j.rc, done_at = ${utcNowSql}
       FROM jsonb_to_recordset(CAST(@rows AS jsonb)) AS j(id bigint, rc integer)
       WHERE c.id = j.id AND c.device_id = @device_id AND c.status = 'sent'
       RETURNING c.id, c.kind, c.trainee_id, c.command, c.status`);
@@ -103,7 +104,7 @@ const requeueStale = async () => {
 		.query(`
       UPDATE attendance_device_commands
       SET status = CASE WHEN attempts >= @max THEN 'failed' ELSE 'pending' END
-      WHERE status = 'sent' AND sent_at < (now() AT TIME ZONE 'UTC') - make_interval(mins => @min)`);
+      WHERE status = 'sent' AND sent_at < ${utcNowSql} - make_interval(mins => @min)`);
 };
 
 /** Hủy lệnh còn chờ (vd. trước khi đồng bộ lại toàn bộ) */
@@ -123,7 +124,7 @@ const purgeOld = async () => {
 	await pool.request().query(`
     DELETE FROM attendance_device_commands
     WHERE status IN ('done', 'failed', 'cancelled')
-      AND created_at < (now() AT TIME ZONE 'UTC') - interval '90 days'`);
+      AND created_at < ${utcNowSql} - interval '90 days'`);
 };
 
 module.exports = {

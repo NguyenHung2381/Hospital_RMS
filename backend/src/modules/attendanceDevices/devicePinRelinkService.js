@@ -16,6 +16,7 @@ const { coveringLinkId } = require('./pinLinkSql');
 const matcher = () => require('./punchMatcher');
 const gradebook = () => require('../training/courses/gradebookService');
 const lessonProgress = () => require('../training/courses/lessonProgressService');
+const { utcNowSql } = require('../../utils/dbTime');
 
 /**
  * Hàm thuần — máy có đang giữ ngón nào của mã ghép trên mã học viên này không (đúng mẫu đã chép).
@@ -149,7 +150,7 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null, linkId = nu
 			.input('new', sql.VarChar(20), t.id)
 			.input('status', sql.VarChar(10), relinkStatus({ ...link, fingers })).query(`
         UPDATE attendance_device_pin_links SET trainee_id = @new, status = @status,
-               updated_at = (now() AT TIME ZONE 'UTC')
+               updated_at = ${utcNowSql}
         WHERE id = @link_id`);
 		if (link.copy_fp) {
 			const wanted = new Set(

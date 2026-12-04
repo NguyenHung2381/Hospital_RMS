@@ -10,7 +10,7 @@ const { v4: uuidv4 } = require('uuid');
 const securityEvents = require('../audit/securityEventService');
 const trustedDevices = require('./trustedDeviceService');
 const { httpError } = require('../../utils/httpError');
-const { VN_OFFSET_MS } = require('../../utils/vnDate');
+const { instantToDbVn } = require('../../utils/dbTime');
 const logger = require('../../config/logger');
 
 // refresh_tokens.token lưu HASH, không lưu JWT gốc — nếu DB bị lộ (backup,
@@ -84,7 +84,7 @@ const signSession = async (
 		.input('id', sql.VarChar(60), tokenId)
 		.input('user_id', sql.VarChar(20), user.id)
 		.input('token', sql.VarChar(64), hashToken(refreshToken))
-		.input('expires_at', sql.DateTime2, new Date(Date.now() + VN_OFFSET_MS + days * 86400000))
+		.input('expires_at', sql.DateTime2, instantToDbVn(Date.now() + days * 86400000))
 		.input('remember_me', sql.Bit, remember ? 1 : 0)
 		.input('tv', sql.Int, sessionTv).query(`
       INSERT INTO refresh_tokens (id, user_id, token, expires_at, remember_me, tv)

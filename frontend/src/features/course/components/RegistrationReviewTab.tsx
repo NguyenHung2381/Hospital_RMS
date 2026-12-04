@@ -4,7 +4,7 @@ import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { Badge, FILE_CHECK_DISCLAIMER, FileCheckNote, InlineLoading } from '@/shared/components';
 import { FileViewerModal } from '@/shared/components/FileViewerModal';
 import { usePermission } from '@/shared/hooks/usePermission';
-import { formatDateVN } from '@/shared/utils/formatDate';
+import { formatDateVN, formatStamp } from '@/shared/utils/formatDate';
 import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
 import { showToast } from '@/shared/utils/feedback';
 import { cx } from '@/shared/utils/cx';
@@ -28,24 +28,7 @@ import { useSignPreference } from '../../signing/hooks/useSignPreference';
 
 const DATE_KEYS = new Set(['dob', 'national_id_issued_date']);
 
-// Mốc thời gian của bản khai (gửi, cam kết, xác minh email, nộp hồ sơ) lưu GIỜ VN,
-// driver gắn nhãn UTC (backend/README.md, mục Giờ) ⇒ đọc theo múi UTC. formatDateTimeVN dành
-// cho cột lưu giờ UTC thật — dùng ở đây sẽ cộng thêm 7 giờ.
-const formatStamp = (iso: string | null | undefined): string => {
-	if (!iso) return '';
-	const d = new Date(iso);
-	if (Number.isNaN(d.getTime())) return '';
-	return d.toLocaleString('vi-VN', {
-		timeZone: 'UTC',
-		day: '2-digit',
-		month: '2-digit',
-		year: 'numeric',
-		hour: '2-digit',
-		minute: '2-digit',
-		hour12: false,
-	});
-};
-
+// Mốc thời gian của bản khai (gửi, cam kết, xác minh email, nộp hồ sơ) lưu GIỜ VN ⇒ formatStamp.
 // signed_at trong bản ghi xác nhận là ISO giờ UTC thật ⇒ đổi sang giờ Việt Nam
 const formatRealTime = (iso: string): string => {
 	const d = new Date(iso);

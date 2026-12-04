@@ -25,6 +25,7 @@ const { ACTIVE } = require('./pinLinkSql');
 // (không require deviceSyncService / fingerprintService: 2 file đó require file này — đồng bộ
 // được gọi qua sự kiện PIN_LINK_ENTITY, deviceSyncService nghe bằng onUpdate)
 const matcher = () => require('./punchMatcher');
+const { utcNowSql } = require('../../utils/dbTime');
 
 const PIN_RE = /^[0-9A-Za-z]{1,24}$/;
 const REMATCH_LIMIT = 5000;
@@ -74,7 +75,7 @@ const recordFingers = async (runner, deviceId, pin, received) => {
       UPDATE attendance_device_pin_links SET
         fingers = CAST(COALESCE(CAST(fingers AS jsonb), '{}'::jsonb) || CAST(@fingers AS jsonb) AS text),
         status = CASE WHEN status = 'deleting' THEN status ELSE 'copying' END,
-        updated_at = (now() AT TIME ZONE 'UTC')
+        updated_at = ${utcNowSql}
       WHERE device_id = @device_id AND pin = @pin AND ${ACTIVE}`);
 };
 
@@ -146,7 +147,7 @@ const progress = async (deviceId) => {
 			.input('pin', sql.VarChar(24), l.pin)
 			.input('status', sql.VarChar(10), deleting ? 'deleting' : 'done')
 			.query(
-				`UPDATE attendance_device_pin_links SET status = @status, updated_at = (now() AT TIME ZONE 'UTC')
+				`UPDATE attendance_device_pin_links SET status = @status, updated_at = ${utcNowSql}
          WHERE device_id = @device_id AND pin = @pin AND status = 'copying' AND ${ACTIVE}`,
 			);
 		changed += 1;
@@ -167,7 +168,7 @@ const onPinDeleted = async (deviceId, pin) => {
 		.input('device_id', sql.Int, deviceId)
 		.input('pin', sql.VarChar(24), pin).query(`
       UPDATE attendance_device_pin_links SET status = 'done',
-        old_deleted_at = (now() AT TIME ZONE 'UTC'), updated_at = (now() AT TIME ZONE 'UTC')
+        old_deleted_at = ${utcNowSql}, updated_at = ${utcNowSql}
       WHERE device_id = @device_id AND pin = @pin AND ${ACTIVE}
       RETURNING pin`);
 	if (!r.recordset.length) return false;

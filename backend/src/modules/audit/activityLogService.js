@@ -15,6 +15,7 @@ const path = require('path');
 const { MODULE_LABELS, describe, normalizeIp, ipKind } = require('../../utils/activityDescribe');
 const { formFlag } = require('../../utils/formFlag');
 const logIndex = require('./activityLogIndex');
+const { vnWall } = require('../../utils/dbTime');
 
 // Phải khớp CHÍNH XÁC với auditLogger.js: mặc định <server>/logs, neo theo mã
 // nguồn để không lệ thuộc thư mục chạy server.
@@ -399,7 +400,7 @@ const getStats = async (query = {}) => {
 		byModule.set(r.module, m);
 
 		// Giờ theo múi Việt Nam (UTC+7).
-		byHour[new Date(r._ts + 7 * 3_600_000).getUTCHours()]++;
+		byHour[vnWall(r._ts).getUTCHours()]++;
 
 		const uKey = r.actor_id || r.actor_username || `ip:${r.ip_address}`;
 		const u = users.get(uKey) || {

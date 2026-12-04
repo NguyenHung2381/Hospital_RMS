@@ -6,10 +6,10 @@
  * không đổi giờ mùa hè) — không phụ thuộc múi giờ của server.
  */
 const { badRequest } = require('./httpError');
+const { parseVnWall, vnDateKey } = require('./dbTime');
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const VN_OFFSET_MS = 7 * 3600 * 1000;
 
 // DATE từ mssql là 00:00 UTC → lấy phần ngày theo UTC; chuỗi 'YYYY-MM-DD...' giữ nguyên.
 const dateKey = (d) => {
@@ -19,8 +19,8 @@ const dateKey = (d) => {
 	return Number.isNaN(x.getTime()) ? null : x.toISOString().slice(0, 10);
 };
 
-const vnTodayKey = (now = Date.now()) => new Date(now + VN_OFFSET_MS).toISOString().slice(0, 10);
-const vnDateTime = (key, hhmm) => new Date(Date.parse(`${key}T${hhmm}:00Z`) - VN_OFFSET_MS);
+const vnTodayKey = (now = Date.now()) => vnDateKey(now);
+const vnDateTime = (key, hhmm) => parseVnWall(key, hhmm);
 
 /** '' / null → null; sai định dạng → lỗi 400 (label để báo lỗi dễ hiểu). */
 const normalizeTime = (v, label) => {
