@@ -1,4 +1,4 @@
-// Tài khoản học viên (yêu cầu 2026-12-04): tên đăng nhập = số CCCD, mật khẩu mặc định "12345"
+// Tài khoản học viên (yêu cầu 2026-12-04): tên đăng nhập = số CCCD, mật khẩu mặc định "CDT@2026"
 // lưu dạng băm bcrypt, vẫn buộc đổi ở lần đăng nhập đầu. Thiếu / sai CCCD ⇒ bỏ qua có lý do;
 // CCCD đã là tên đăng nhập của tài khoản khác ⇒ bỏ qua, không ghi đè.
 process.env.LOG_LEVEL = 'silent';
@@ -42,10 +42,10 @@ test('traineeLoginOf: 12 số / 9 số (CMND cũ), bỏ khoảng trắng; còn l
 	assert.equal(svc.traineeLoginOf('04020101043'), null);
 	assert.equal(svc.traineeLoginOf('A40201010437'), null);
 	assert.equal(svc.traineeLoginOf(null), null);
-	assert.equal(svc.DEFAULT_TRAINEE_PASSWORD, '12345');
+	assert.equal(svc.DEFAULT_TRAINEE_PASSWORD, 'CDT@2026');
 });
 
-test('cấp: tên đăng nhập = CCCD, mật khẩu 12345 băm bcrypt, buộc đổi mật khẩu', async () => {
+test('cấp: tên đăng nhập = CCCD, mật khẩu CDT@2026 băm bcrypt, buộc đổi mật khẩu', async () => {
 	log.length = 0;
 	world.trainees = [T({})];
 	world.taken = new Set();
@@ -55,9 +55,9 @@ test('cấp: tên đăng nhập = CCCD, mật khẩu 12345 băm bcrypt, buộc �
 	assert.equal(r.credentials[0].username, '040201010437');
 	const ins = insertUser();
 	assert.equal(ins.inputs.username, '040201010437');
-	assert.notEqual(ins.inputs.password, '12345', 'không lưu mật khẩu dạng văn bản thuần');
+	assert.notEqual(ins.inputs.password, 'CDT@2026', 'không lưu mật khẩu dạng văn bản thuần');
 	assert.match(ins.inputs.password, /^\$2[aby]\$12\$/);
-	assert.equal(await bcrypt.compare('12345', ins.inputs.password), true);
+	assert.equal(await bcrypt.compare('CDT@2026', ins.inputs.password), true);
 	assert.match(ins.text, /must_change_password/);
 	assert.ok(log.some((q) => q.text === 'COMMIT'));
 });

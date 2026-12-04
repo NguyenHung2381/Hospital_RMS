@@ -29,7 +29,7 @@ const {
 	isDeptAccountJoinedSql,
 } = require('../../utils/deptAccount');
 const { ROLE, requireRoleId, roleIdOf, inputRoleId } = require('../access/roleCodes');
-const { generateTempPassword } = require('../../utils/passwordPolicy');
+const { defaultPassword } = require('../../utils/passwordPolicy');
 const { maskEmail } = require('../../utils/maskEmail');
 const { httpError } = require('../../utils/httpError');
 const { addSets } = require('../../utils/sqlUpdate');
@@ -260,9 +260,9 @@ const getById = async (id) => {
 const create = async (data, actorId) => {
 	if (data.role_id) await assertNotTraineeRole(data.role_id);
 	const pool = await getPool();
-	// Không truyền mật khẩu ⇒ sinh mật khẩu tạm ngẫu nhiên, trả về trong
+	// Không truyền mật khẩu ⇒ mật khẩu = tên đăng nhập (passwordPolicy.defaultPassword), trả về trong
 	// temporary_password cho người tạo (bắt đổi ở lần đăng nhập đầu)
-	const generated = data.password ? null : generateTempPassword(data.username);
+	const generated = data.password ? null : defaultPassword(data.username);
 	const hashed = await bcrypt.hash(data.password || generated, 12);
 	// require muộn: topicMemberService nạp nhiều service khác
 	const { genUserIdInTx } = require('../topics/topicMemberService');
@@ -453,7 +453,7 @@ const remove = async (id, actorId) => {
 // Reset mật khẩu bởi người quản lý: thu hồi toàn bộ phiên của tài khoản đích
 // (refresh token + token_version) — người đang giữ phiên cũ (có thể chính là
 // kẻ đã chiếm tài khoản) bị đăng xuất ngay, phải đăng nhập bằng mật khẩu mới.
-// Không truyền newPassword ⇒ sinh mật khẩu tạm ngẫu nhiên. Trả về
+// Không truyền newPassword ⇒ mật khẩu = tên đăng nhập. Trả về
 // { temporary_password } (chỉ khi tự sinh) để hiển thị cho quản trị.
 // Mật khẩu này đã qua tay người khác nên luôn bắt đổi ở lần đăng nhập tới.
 const resetPassword = async (id, newPassword, actorId, ip = null) => {
@@ -468,7 +468,7 @@ const resetPassword = async (id, newPassword, actorId, ip = null) => {
 		if (!username) {
 			throw httpError(404, 'Không tìm thấy người dùng');
 		}
-		generated = generateTempPassword(username);
+		generated = defaultPassword(username);
 	}
 	const hashed = await bcrypt.hash(newPassword || generated, 12);
 	await withActorTransaction(actorId, (tx) =>
@@ -550,7 +550,7 @@ const searchForMember = async ({ q, department_id, limit = 10 }) => {
 // Cùng quy ước với cấp tài khoản thành viên đề tài (topicMemberService): mã
 // 'NV' + mã khoa + NNNN, username = chữ cái đầu họ tên + "_" + MNV, vai trò Thành viên.
 // Bắt buộc có họ tên (tên đăng nhập sinh từ họ tên).
-// Mật khẩu tạm ngẫu nhiên, bắt đổi ở lần đăng nhập đầu.
+// Mật khẩu = tên đăng nhập, bắt đổi ở lần đăng nhập đầu.
 // Caller tự kiểm tra quyền users:create. Trả { id, username, temporary_password }.
 // opts.inTransaction(tx, userId): ghi thêm dữ liệu của người mới trong CÙNG giao dịch tạo tài
 // khoản (vd. nhập CME ghi các hoạt động của người đó) — hàm ném lỗi thì tài khoản cũng không
@@ -580,7 +580,7 @@ const createStaffAccount = async (
 			buildMemberUsername(full_name, staff_number),
 			userId,
 		);
-		const tempPassword = generateTempPassword(username);
+		const tempPassword = defaultPassword(username);
 		const passwordHash = await bcrypt.hash(tempPassword, 12);
 		await new sql.Request(tx)
 			.input('uid', sql.VarChar(20), userId)

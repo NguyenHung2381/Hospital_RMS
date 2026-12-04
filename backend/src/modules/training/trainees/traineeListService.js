@@ -20,11 +20,13 @@ const { DOC_STATE_SQL, DOC_STATE_WHERE } = require('./traineeDocumentSql');
 // extraCols/extraJoins: cột & outerApply thêm cho danh sách lọc theo khóa.
 const traineeSelectWith = (extraCols = '', extraJoins = '') => `
   SELECT t.*, tt.name AS trainee_type_name, d.name AS department_name,
-         au.username AS account_username, au.is_active AS account_active${extraCols}
+         au.username AS account_username, au.is_active AS account_active,
+         su.username AS staff_username${extraCols}
   FROM trainees t
   LEFT JOIN trainee_types tt ON tt.id = t.trainee_type_id
   LEFT JOIN departments d ON d.id = t.department_id
   LEFT JOIN users au ON au.id = t.user_id
+  LEFT JOIN users su ON su.id = t.staff_user_id
   ${extraJoins}
 `;
 

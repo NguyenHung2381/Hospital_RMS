@@ -853,7 +853,7 @@ function AddStaffModal({
 				/>
 			</div>
 			<div className={styles.hint}>
-				Tạo luôn tài khoản vai trò Thành viên với <b>mật khẩu tạm ngẫu nhiên</b> (hiện 1 lần sau khi tạo), bắt
+				Tạo luôn tài khoản vai trò Thành viên với <b>mật khẩu = tên đăng nhập</b>, bắt
 				đổi ở lần đăng nhập đầu.
 			</div>
 		</Modal>

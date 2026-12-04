@@ -139,17 +139,34 @@ export function useTrainees(query: TraineeListQuery = {}, initialView?: TraineeL
 					setTrainees((prev) => prev.map((t) => (grantedIds.has(t.id) ? { ...t, account_granted: true } : t)));
 					setGrantedAccounts(result.credentials);
 				}
+				// Nội viện: không cấp tài khoản học viên — dùng tài khoản nhân viên (vừa gắn hoặc gắn sẵn)
+				const staff = result.staff_accounts ?? [];
+				const linked = new Map(staff.filter((s) => s.newly_linked).map((s) => [s.trainee_id, s]));
+				if (linked.size > 0)
+					setTrainees((prev) =>
+						prev.map((t) => {
+							const s = linked.get(t.id);
+							return s ? { ...t, staff_user_id: s.user_id, staff_username: s.username } : t;
+						}),
+					);
+				const staffNote =
+					staff.length > 0
+						? ` ${staff.length} học viên nội viện dùng tài khoản nhân viên${linked.size > 0 ? ` (vừa gắn ${linked.size})` : ''}, không cấp tài khoản học viên.`
+						: '';
+				const ok = result.credentials.length > 0 || staff.length > 0;
 				if (result.skipped.length > 0) {
 					// Gom lý do bỏ qua: "Học viên đã có tài khoản: 3; Hồ sơ học viên đã bị xóa: 1"
 					const reasons = new Map<string, number>();
 					for (const s of result.skipped) reasons.set(s.reason, (reasons.get(s.reason) ?? 0) + 1);
 					const detail = [...reasons].map(([r, n]) => `${r}: ${n}`).join('; ');
 					showToast(
-						result.credentials.length > 0 ? 'success' : 'error',
-						`Cấp được ${result.credentials.length} tài khoản, bỏ qua ${result.skipped.length} (${detail}).`,
+						ok ? 'success' : 'error',
+						`Cấp được ${result.credentials.length} tài khoản, bỏ qua ${result.skipped.length} (${detail}).${staffNote}`,
 					);
 				} else if (result.credentials.length > 0) {
-					showToast('success', `Đã cấp ${result.credentials.length} tài khoản mới.`);
+					showToast('success', `Đã cấp ${result.credentials.length} tài khoản mới.${staffNote}`);
+				} else if (staff.length > 0) {
+					showToast('success', staffNote.trim());
 				} else {
 					showToast('error', 'Không có học viên nào cần cấp tài khoản.');
 				}

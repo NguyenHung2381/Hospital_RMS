@@ -40,6 +40,9 @@ export interface Trainee {
 	/** Tài khoản học viên cấp riêng (mã 'HV…'), không thuộc tài khoản nội viện. */
 	account_username?: string | null;
 	account_active?: boolean | null;
+	/** Nội viện: tài khoản nhân viên gắn với hồ sơ — đăng nhập bằng tài khoản này, không cấp tài khoản học viên. */
+	staff_user_id?: string | null;
+	staff_username?: string | null;
 	// Có khi lọc theo khóa (loại hình, đợt, năm, trạng thái...): lượt ghi danh gần nhất khớp bộ lọc.
 	enrollment_id?: string | null;
 	enrollment_course_id?: string | null;

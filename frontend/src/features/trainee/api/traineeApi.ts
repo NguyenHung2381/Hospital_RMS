@@ -84,11 +84,20 @@ export interface GrantedTraineeAccount {
 export interface GrantTraineeAccountsResult {
 	credentials: GrantedTraineeAccount[];
 	skipped: { trainee_id: string; full_name: string | null; reason: string }[];
+	/** Nội viện: không cấp tài khoản học viên, dùng tài khoản nhân viên (newly_linked: vừa gắn lần này). */
+	staff_accounts: {
+		trainee_id: string;
+		full_name: string;
+		user_id: string;
+		username: string | null;
+		newly_linked: boolean;
+	}[];
 }
 
 // Bắt buộc truyền danh sách học viên — backend không còn "cấp cho tất cả".
-// Tên đăng nhập = số CCCD, mật khẩu mặc định 12345 (bắt đổi ở lần đăng nhập đầu). Học viên
+// Tên đăng nhập = số CCCD, mật khẩu mặc định CDT@2026 (bắt đổi ở lần đăng nhập đầu). Học viên
 // chưa có / sai CCCD hoặc CCCD đã là tên đăng nhập khác ⇒ nằm trong skipped kèm lý do.
+// Học viên nội viện không được cấp: gắn / dùng tài khoản nhân viên ⇒ staff_accounts.
 export const grantTraineeAccounts = (traineeIds: string[]) =>
 	apiClient.post<GrantTraineeAccountsResult>('/trainees/grant-accounts', {
 		trainee_ids: traineeIds,
