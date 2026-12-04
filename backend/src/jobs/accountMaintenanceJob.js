@@ -98,8 +98,8 @@ const purgeExpiredRefreshTokens = async (pool) => {
 };
 
 // Mã OTP quên mật khẩu chỉ bị xoá khi xin mã mới hoặc đặt lại thành công; mã
-// hết hạn mà không dùng thì nằm lại mãi. expires_at lưu giờ UTC (SYSUTCDATETIME,
-// passwordResetService) nên so với new Date() — driver gửi Date theo UTC.
+// hết hạn mà không dùng thì nằm lại mãi. expires_at là timestamptz nên so với
+// new Date() (thời điểm thật).
 const purgeExpiredResetOtps = async (pool) => {
 	const result = await pool
 		.request()

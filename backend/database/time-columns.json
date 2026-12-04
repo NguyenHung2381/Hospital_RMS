@@ -4,7 +4,7 @@
 		"vn: lưu giờ Việt Nam (ghi bằng nowSql, mặc định now() AT TIME ZONE 'Asia/Ho_Chi_Minh', trigger audit).",
 		"utc: lưu giờ UTC (ghi bằng utcNowSql hoặc Date thời điểm thật: máy chấm công, chấm công nhân viên, OTP, khoá đăng nhập).",
 		"Bảng có thể có cả hai (refresh_tokens: expires_at vn, revoked_at utc) — luôn khai báo theo CỘT.",
-		"Thêm / bỏ cột timestamp trong migration ⇒ sửa file này (test-integration-pg/schemaHealth.test.js so với DB).",
+		"Từ bản 4 (migration 2027-02-25_cot_gio_timestamptz) mọi cột là timestamptz: sổ này chỉ còn ghi lại quy ước cũ mà migration đó và file hoàn tác đã sinh từ — không sửa. Cột mới: timestamptz, mặc định now(), không cần khai báo.",
 		"keepTimestamp: cột giữ kiểu timestamp ở bản 4 (khoá partition không đổi kiểu được)."
 	],
 	"keepTimestamp": [

@@ -31,7 +31,7 @@ const oneLine = (dn) =>
 		.filter(Boolean)
 		.join(', ');
 
-// Giờ thật (UTC) → "giờ VN dạng UTC giả" để ghi cột timestamp (quy ước pgParams)
+// Thời điểm thật → tham số ghi cột thời gian (dbTime: từ bản 4 giữ nguyên)
 const toVnWall = (d) => instantToDbVn(d);
 
 /**

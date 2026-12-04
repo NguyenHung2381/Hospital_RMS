@@ -59,10 +59,10 @@ test('OFFSET / FETCH: tham số có ép kiểu được bọc ngoặc (PG không
 	);
 });
 
-test('giá trị: Date theo UTC (giống useUTC), Bit → boolean', () => {
+test('giá trị: Date có giờ gửi dạng ISO (timestamptz), sql.Date lấy ngày UTC, Bit → boolean', () => {
 	const d = new Date('2026-11-03T08:30:00.123Z');
-	assert.equal(toPgValue(sql.DateTime2, d), '2026-11-03 08:30:00.123');
-	assert.equal(toPgValue(undefined, d), '2026-11-03 08:30:00.123');
+	assert.equal(toPgValue(sql.DateTime2, d), '2026-11-03T08:30:00.123Z');
+	assert.equal(toPgValue(undefined, d), '2026-11-03T08:30:00.123Z');
 	assert.equal(toPgValue(sql.Date, d), '2026-11-03');
 	assert.equal(toPgValue(sql.Bit, 1), true);
 	assert.equal(toPgValue(sql.Bit, 0), false);
@@ -73,8 +73,10 @@ test('giá trị: Date theo UTC (giống useUTC), Bit → boolean', () => {
 });
 
 test('kiểu khi đọc giống mssql', () => {
+	// timestamp còn lại (security_events) là giờ VN ⇒ thời điểm thật; timestamptz: parser mặc định
 	const ts = TYPE_PARSERS[1114]('2026-11-03 18:17:46.012');
-	assert.equal(ts.toISOString(), '2026-11-03T18:17:46.012Z'); // giờ VN gắn nhãn UTC
+	assert.equal(ts.toISOString(), '2026-11-03T11:17:46.012Z');
+	assert.equal(TYPE_PARSERS[1184], undefined);
 	assert.equal(TYPE_PARSERS[1082]('2026-11-03').toISOString(), '2026-11-03T00:00:00.000Z');
 	assert.equal(TYPE_PARSERS[1700]('12.50'), 12.5);
 	assert.equal(TYPE_PARSERS[20]('42'), 42); // COUNT(*) trả bigint

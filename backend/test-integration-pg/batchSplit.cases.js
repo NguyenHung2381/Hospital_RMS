@@ -2,6 +2,7 @@
 // lô DECLARE viết lại bằng JS) — chạy trên PostgreSQL THẬT (batchSplit.test.js).
 // Mọi thứ trong 1 transaction rồi ROLLBACK.
 const assert = require('node:assert/strict');
+const { vnDateKey } = require('../src/utils/dbTime');
 
 /**
  * @param {import('node:test').TestContext} t
@@ -115,26 +116,21 @@ const run = async (t, db, { skip = [] } = {}) => {
 	});
 
 	// Cột BIT (SQL Server) / boolean (PG) so với chữ 'true' / 'false' — viết chung 2 DB
-	// Giờ VN lưu không kèm múi giờ, JS đọc như UTC (mục 4.3 kế hoạch PG)
-	await step('nowSql / utcNowSql / vnTodaySql: giờ VN, giờ UTC, ngày VN', async () => {
+	// Cột thời gian là timestamptz (migration 2027-02-25): nowSql = utcNowSql = now()
+	await step('nowSql / utcNowSql / vnTodaySql: thời điểm thật, ngày VN', async () => {
 		const [r] = await q(
 			`SELECT ${db.nowSql} AS vn, ${db.utcNowSql} AS utc, ${db.vnTodaySql} AS today,
               CAST(${db.nowSql} AS DATE) AS vn_date`,
 		);
-		const hours = (r.vn.getTime() - r.utc.getTime()) / 3600000;
-		assert.ok(Math.abs(hours - 7) < 0.01, `lệch ${hours} giờ`);
-		assert.ok(Math.abs(r.utc.getTime() - Date.now()) < 5 * 60000, 'utcNowSql lệch giờ máy');
+		assert.equal(r.vn.getTime(), r.utc.getTime());
+		assert.ok(Math.abs(r.utc.getTime() - Date.now()) < 5 * 60000, 'now() lệch giờ máy');
 		const { todayKeyVN } = require('../src/utils/vnDate');
 		assert.equal(r.today.toISOString().slice(0, 10), todayKeyVN());
 		assert.equal(r.vn_date.toISOString().slice(0, 10), todayKeyVN());
 		// Ghi / so sánh với cột thời gian
 		await q(`UPDATE users SET updated_at = ${db.nowSql} WHERE id = @id`, { id: actor.id });
-		// Giờ VN đi trước giờ UTC 7 tiếng (không so <= nowSql: trigger audit của users
-		// có thể ghi lại updated_at chính xác hơn mức làm tròn 3ms của GETDATE())
-		const [u] = await q(
-			`SELECT updated_at FROM users WHERE id = @id AND updated_at > ${db.utcNowSql}`,
-			{ id: actor.id },
-		);
+		// Trigger audit của users có thể ghi lại updated_at — chỉ so gần đúng
+		const [u] = await q(`SELECT updated_at FROM users WHERE id = @id`, { id: actor.id });
 		assert.ok(Math.abs(u.updated_at.getTime() - r.vn.getTime()) < 60000);
 	});
 
@@ -196,8 +192,9 @@ const run = async (t, db, { skip = [] } = {}) => {
 	await step('dateAdd / dateDiff: cộng trừ, mốc ranh giới, cuối tháng', async () => {
 		const { dateAdd: add, dateDiff: diff, nowSql } = db;
 		const req = new sql.Request(tx)
-			.input('a', sql.DateTime2, new Date('2026-01-01T23:59:30Z'))
-			.input('b', sql.DateTime2, new Date('2026-01-02T00:01:10Z'))
+			// 23:59:30 → 00:01:10 hôm sau theo giờ VN (ranh giới ngày theo múi giờ phiên)
+			.input('a', sql.DateTime2, new Date('2026-01-01T16:59:30Z'))
+			.input('b', sql.DateTime2, new Date('2026-01-01T17:01:10Z'))
 			.input('days', sql.Int, 3)
 			.input('d', sql.Date, new Date('2026-03-31T00:00:00Z'));
 		const [r] = (
@@ -212,8 +209,9 @@ const run = async (t, db, { skip = [] } = {}) => {
 		assert.equal(Number(r.sec), 100);
 		assert.equal(Number(r.min_boundary), 2);
 		assert.equal(Number(r.minus_days), 3);
-		assert.equal(r.plus_90m.toISOString(), '2026-01-02T01:29:30.000Z');
-		assert.equal(r.month_back.toISOString().slice(0, 10), '2026-02-28'); // 31/3 lùi 1 tháng
+		assert.equal(r.plus_90m.toISOString(), '2026-01-01T18:29:30.000Z');
+		// date + interval ra timestamp giờ VN ⇒ Date thời điểm thật, ngày VN vẫn đúng
+		assert.equal(vnDateKey(r.month_back), '2026-02-28'); // 31/3 lùi 1 tháng
 		assert.equal(Number(r.after_next_day), 0);
 		assert.throws(() => add('WEEK', 1, '@a'));
 		// Dịch vụ dùng dateAdd (hạn bổ sung đề tài)
@@ -227,7 +225,8 @@ const run = async (t, db, { skip = [] } = {}) => {
 			const { formatDate: fd, datePart: dp, tryCastInt: ti } = db;
 			const [r] = (
 				await new sql.Request(tx)
-					.input('t', sql.DateTime2, new Date('2026-03-05T07:08:09Z'))
+					// 00:08 ngày 05/03 giờ VN (vẫn là 04/03 theo UTC)
+					.input('t', sql.DateTime2, new Date('2026-03-04T17:08:09Z'))
 					.input('s1', sql.VarChar(20), ' 42 ')
 					.input('s2', sql.VarChar(20), 'A12')
 					.input('s3', sql.VarChar(20), '12345678901').query(`
@@ -242,7 +241,7 @@ const run = async (t, db, { skip = [] } = {}) => {
 					f1: '05/03/2026',
 					f2: '2026-03-05',
 					f3: '2026-03',
-					f4: '2026-03-05 07:08',
+					f4: '2026-03-05 00:08',
 					y: 2026,
 					m: 3,
 					d: 5,

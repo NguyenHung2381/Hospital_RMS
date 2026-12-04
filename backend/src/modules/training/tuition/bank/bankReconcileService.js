@@ -17,7 +17,7 @@
 const { getPool, sql, withActorTransaction, nowSql } = require('../../../../config/db');
 const logger = require('../../../../config/logger');
 const { badRequest, notFound, conflict } = require('../../../../utils/httpError');
-const { vnIso } = require('../../../../utils/dbTime');
+const { vnDateKey } = require('../../../../utils/dbTime');
 const { broadcast } = require('../../../events/eventService');
 const notificationService = require('../../../notifications/notificationService');
 const { findActiveUserIdsWhere } = require('../../../access/permissionService');
@@ -29,10 +29,6 @@ const { getConfig } = require('./bankSettings');
 const { money } = require('../tuitionSummary');
 
 const changed = () => broadcast('update', { entity: 'tuition_bank' });
-
-// Thời điểm thật → chuỗi giờ VN "YYYY-MM-DD HH:mm:ss.SSS" (cột txn_time lưu giờ VN; chuỗi giờ VN
-// đúng cả khi cột là timestamptz vì phiên ghim TimeZone VN)
-const vnWall = (d) => vnIso(d, 23).replace('T', ' ');
 
 const TXN_SELECT = `
   SELECT b.id, b.provider, b.external_id, b.account_no, b.amount, b.content, b.txn_time,
@@ -77,7 +73,7 @@ const markUnmatched = async (id, reason, enrollmentId) =>
  * @returns {Promise<{ ok: true } | { ok: false, reason: string }>}
  */
 const applyTo = async (txn, found, actorId) => {
-	const paidDate = vnWall(txn.txn_time ? new Date(txn.txn_time) : new Date()).slice(0, 10);
+	const paidDate = vnDateKey(txn.txn_time ? new Date(txn.txn_time) : new Date());
 	let saved;
 	try {
 		saved = await withActorTransaction(actorId, async (tx) => {
@@ -196,10 +192,10 @@ const ingest = async (provider, raws) => {
 			.input('acc', sql.VarChar(30), txn.account_no)
 			.input('amount', sql.Decimal(18, 0), txn.amount)
 			.input('content', sql.NVarChar(500), txn.content)
-			.input('time', sql.VarChar(30), txn.time ? vnWall(txn.time) : null)
+			.input('time', sql.DateTime2, txn.time ? new Date(txn.time) : null)
 			.input('raw', sql.NVarChar(sql.MAX), JSON.stringify(raw.raw ?? raw).slice(0, 20000)).query(`
         INSERT INTO tuition_bank_transactions (provider, external_id, account_no, amount, content, txn_time, raw)
-        VALUES (@provider, @ext, @acc, @amount, @content, CAST(@time AS timestamp), CAST(@raw AS jsonb))
+        VALUES (@provider, @ext, @acc, @amount, @content, @time, CAST(@raw AS jsonb))
         ON CONFLICT (provider, external_id) DO NOTHING
         RETURNING id`);
 		const id = ins.recordset[0]?.id;

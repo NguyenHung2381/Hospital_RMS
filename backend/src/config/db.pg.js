@@ -354,12 +354,10 @@ const newIdSql = (prefix, n) => {
 	return `CONCAT('${prefix}', UPPER(LEFT(REPLACE(CAST(gen_random_uuid() AS VARCHAR(36)), '-', ''), ${n})))`;
 };
 
-// Thời điểm hiện tại, chèn thẳng vào SQL. DB lưu giờ VN không kèm
-// múi giờ (mục 4.3 kế hoạch PG): nowSql = giờ VN (thay GETDATE / SYSDATETIME), utcNowSql =
-// giờ UTC cho các cột ghi chú "lưu giờ UTC" (thay GETUTCDATE / SYSUTCDATETIME), vnTodaySql =
-// ngày hôm nay theo giờ VN, không phụ thuộc múi giờ máy chủ DB.
+// Thời điểm hiện tại, chèn thẳng vào SQL (định nghĩa ở utils/dbTime.js): nowSql / utcNowSql =
+// now() cho cột timestamptz, vnTodaySql = ngày hôm nay theo giờ VN.
 // PG: now() là lúc bắt đầu transaction (SQL Server: lúc chạy câu) — trong 1 transaction
-// mọi dòng cùng 1 mốc. Đổi múi giờ tường minh nên không phụ thuộc cấu hình timezone của DB.
+// mọi dòng cùng 1 mốc.
 // Subquery tương quan theo từng dòng: crossApply bỏ dòng khi
 // subquery rỗng, outerApply giữ dòng (cột NULL). SQL Server: CROSS / OUTER APPLY; PG: JOIN LATERAL.
 /**

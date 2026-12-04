@@ -209,7 +209,7 @@ const tokenMatchesEmail = (proof, email) => {
 };
 
 // Job dọn dữ liệu (accountMaintenanceJob): mã hết hạn mà không dùng thì nằm lại mãi.
-// expires_at lưu giờ UTC ⇒ so với new Date() (driver gửi Date theo UTC).
+// expires_at là timestamptz ⇒ so với new Date() (thời điểm thật).
 const purgeExpired = async (pool) => {
 	const r = await (pool || (await getPool()))
 		.request()

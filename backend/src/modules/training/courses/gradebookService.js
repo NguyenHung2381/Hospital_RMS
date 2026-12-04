@@ -370,12 +370,32 @@ const lockedEnrollmentIds = async (enrollmentIds) => {
 	const ids = [...new Set((enrollmentIds || []).filter(Boolean))];
 	if (!ids.length) return new Set();
 	const req = (await getPool()).request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids));
+	// Khóa học đã chốt sổ (courseClosingService) cũng tính là đã khóa — trigger CSDL chặn ghi,
+	// bỏ qua ở đây để máy chấm công / điểm danh hàng loạt không hỏng cả lô.
 	const r = await req.query(`SELECT enrollment_id FROM grades
-    WHERE subject_id IS NULL AND locked_at IS NOT NULL AND enrollment_id IN ${jsonValues('@ids')}`);
+    WHERE subject_id IS NULL AND locked_at IS NOT NULL AND enrollment_id IN ${jsonValues('@ids')}
+    UNION
+    SELECT e.id FROM course_enrollments e JOIN courses c ON c.id = e.course_id
+    WHERE c.closed_at IS NOT NULL AND e.id IN ${jsonValues('@ids')}`);
 	return new Set(r.recordset.map((x) => x.enrollment_id));
 };
 
+const closedEnrollmentIds = async (enrollmentIds) => {
+	const ids = [...new Set((enrollmentIds || []).filter(Boolean))];
+	if (!ids.length) return new Set();
+	const req = (await getPool()).request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids));
+	const r =
+		await req.query(`SELECT e.id FROM course_enrollments e JOIN courses c ON c.id = e.course_id
+    WHERE c.closed_at IS NOT NULL AND e.id IN ${jsonValues('@ids')}`);
+	return new Set(r.recordset.map((x) => x.id));
+};
+
 const assertNotLocked = async (enrollmentIds, what = 'điểm danh / chương trình') => {
+	if ((await closedEnrollmentIds(enrollmentIds)).size)
+		throw httpError(
+			409,
+			`Khóa học đã chốt sổ — cần mở lại sổ (courses:reopen) trước khi sửa ${what}.`,
+		);
 	if ((await lockedEnrollmentIds(enrollmentIds)).size)
 		throw httpError(
 			409,

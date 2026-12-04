@@ -93,36 +93,6 @@ const getAll = async ({
 	};
 };
 
-// Cột bài kiểm tra cũ (1 bài / hội nghị) — dữ liệu đã chuyển sang seminar_tests /
-// seminar_test_submissions (migration 2027-01-11), cột còn trong DB nhưng không trả ra.
-const LEGACY_SEMINAR_TEST = [
-	'test_questions',
-	'test_open',
-	'test_date',
-	'test_start_time',
-	'test_end_date',
-	'test_end_time',
-	'test_duration_minutes',
-	'test_pass_score',
-	'test_score_scale',
-	'test_shuffle_questions',
-	'test_shuffle_options',
-];
-const LEGACY_PARTICIPANT_TEST = [
-	'test_answers',
-	'test_correct',
-	'test_total',
-	'test_score',
-	'test_max_score',
-	'test_started_at',
-	'test_submitted_at',
-];
-const omitLegacyTest = (row, keys) => {
-	const out = { ...row };
-	for (const k of keys) delete out[k];
-	return out;
-};
-
 const getById = async (id) => {
 	const pool = await getPool();
 	const sets = await queryAll(pool.request().input('id', sql.VarChar(20), id), [
@@ -164,10 +134,10 @@ const getById = async (id) => {
 		await attendanceMethods.forSeminarType(seminar.event_type),
 	);
 	seminar.participants = sets[1].map((p) => ({
-		...omitLegacyTest(p, LEGACY_PARTICIPANT_TEST),
+		...p,
 		test_results: results.get(p.id) ?? [],
 	}));
-	return omitLegacyTest(seminar, LEGACY_SEMINAR_TEST);
+	return seminar;
 };
 
 // ─── Chuẩn hóa payload ───────────────────────────────────────────────────────

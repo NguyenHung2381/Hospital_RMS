@@ -10,6 +10,7 @@ const enrollmentProgramService = require('./enrollmentProgramService');
 const practiceBoardService = require('./practiceBoardService');
 const coursePolicy = require('./coursePolicy');
 const courseService = require('./courseService');
+const courseClosingService = require('./courseClosingService');
 const { createCustomFormCrud } = require('../customFormCrud');
 const gradeService = require('./gradeService');
 const gradebookService = require('./gradebookService');
@@ -515,6 +516,18 @@ const revokeCertificate = asyncHandler(async (req, res) => {
 module.exports = {
 	listPendingEnrollments: asyncHandler(async (req, res) =>
 		success(res, await courseService.listPendingEnrollments(req.user)),
+	),
+	// Chốt sổ / mở lại sổ (courseClosingService)
+	closeCourse: asyncHandler(async (req, res) => {
+		await courseClosingService.close(req.params.id, req.user.id);
+		return success(res, null, 'Đã chốt sổ khóa học');
+	}),
+	reopenCourse: asyncHandler(async (req, res) => {
+		await courseClosingService.reopen(req.params.id, req.user.id, req.body.reason);
+		return success(res, null, 'Đã mở lại sổ khóa học');
+	}),
+	closingHistory: asyncHandler(async (req, res) =>
+		success(res, await courseClosingService.history(req.params.id)),
 	),
 	getAll,
 	getById,

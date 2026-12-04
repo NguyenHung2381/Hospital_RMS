@@ -55,10 +55,11 @@ test("formFlag: chỉ '1' và 'true' là bật", () => {
 		assert.equal(formFlag(v), false);
 });
 
-test('fmtDateUTC đọc bằng getter UTC; fmtDateVN dịch sang UTC+7', () => {
+test('fmtDateUTC / fmtDateVN: Date là thời điểm thật → ngày VN; cột date (00:00 UTC) giữ ngày', () => {
 	const d = new Date('2026-03-04T20:00:00Z');
-	assert.equal(fmtDateUTC(d), '04/03/2026');
+	assert.equal(fmtDateUTC(d), '05/03/2026');
 	assert.equal(fmtDateVN(d), '05/03/2026');
+	assert.equal(fmtDateUTC(new Date('2026-03-04T00:00:00Z')), '04/03/2026');
 	assert.equal(fmtDateUTC('2026-12-31'), '31/12/2026');
 	assert.equal(fmtDateUTC(''), '');
 	assert.equal(fmtDateUTC('không phải ngày'), '');
