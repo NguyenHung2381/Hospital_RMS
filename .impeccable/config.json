@@ -20,6 +20,21 @@
         ],
         "createdAt": "2026-12-02T14:52:05.829Z",
         "reason": "Claude: .tab underline is border-bottom 3px with radius only on the top corners (bottom corners 0), so the accent never meets a rounded corner; standard underline tab"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "frontend/src/shared/components/Table/CrudPage.module.css"
+        ],
+        "createdAt": "2026-12-03T03:13:41.203Z",
+        "reason": "Claude triage: .tabBtn is a tab underline (border-bottom 3px) with radius only on the top corners (radius-md radius-md 0 0), so the accent edge meets square corners; no clash"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-03T04:17:10.427Z",
+        "reason": "User chose Inter (UI) + Literata (titles) on 2026-11-05 as the approved project font direction; email templates follow it"
       }
     ]
   }
