@@ -326,7 +326,11 @@ function TraineeSummary({
 	const contact = trainee.phone ? { label: 'Điện thoại', value: trainee.phone } : { label: 'Email', value: trainee.email };
 	const enrollments = trainee.enrollment_count ?? 0;
 	const accountValue = !trainee.account_granted
-		? 'Chưa cấp'
+		? trainee.staff_user_id
+			? 'TK nhân viên'
+			: trainee.is_employee
+				? 'Chưa gắn TK nhân viên'
+				: 'Chưa cấp'
 		: trainee.account_active === false
 			? 'Đã khóa'
 			: 'Đang dùng';

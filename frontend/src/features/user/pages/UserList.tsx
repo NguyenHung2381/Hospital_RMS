@@ -52,7 +52,7 @@ export default function UserList() {
 				fileName='tai-khoan'
 				itemLabel='tài khoản'
 				columns={USER_IMPORT_COLS}
-				importHint='Không nhập mật khẩu qua Excel — tài khoản mới nhận mật khẩu tạm ngẫu nhiên không hiển thị ở đây: dùng "Đặt lại mật khẩu" để lấy mật khẩu giao cho người dùng.'
+				importHint='Không nhập mật khẩu qua Excel — tài khoản mới có mật khẩu = tên đăng nhập, bắt đổi ở lần đăng nhập đầu.'
 				importRow={(r) =>
 					createUser({
 						username: r.username,

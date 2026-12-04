@@ -22,11 +22,11 @@ const GROUPS: { title: string; items: Faq[] }[] = [
 		items: [
 			{
 				q: 'Tài khoản học viên lấy ở đâu?',
-				text: 'Phòng Đào tạo cấp tài khoản sau khi bạn được ghi danh. Tên đăng nhập là số CCCD của bạn, mật khẩu mặc định 12345 — đổi mật khẩu ngay ở lần đăng nhập đầu. Nhân viên bệnh viện dùng luôn tài khoản nhân viên.',
+				text: 'Phòng Đào tạo cấp tài khoản sau khi bạn được ghi danh. Tên đăng nhập là số CCCD của bạn, mật khẩu mặc định CDT@2026 — đổi mật khẩu ngay ở lần đăng nhập đầu. Nhân viên bệnh viện dùng luôn tài khoản nhân viên.',
 				a: (
 					<p>
 						Phòng Đào tạo cấp tài khoản sau khi bạn được ghi danh vào khóa học. Tên đăng nhập là <b>số CCCD</b> của
-						bạn, mật khẩu mặc định <code>12345</code> — hệ thống yêu cầu đổi mật khẩu ngay ở lần đăng nhập đầu. Nếu bạn là nhân viên bệnh viện, hãy đăng nhập bằng tài khoản
+						bạn, mật khẩu mặc định <code>CDT@2026</code> — hệ thống yêu cầu đổi mật khẩu ngay ở lần đăng nhập đầu. Nếu bạn là nhân viên bệnh viện, hãy đăng nhập bằng tài khoản
 						nhân viên đang dùng.
 					</p>
 				),

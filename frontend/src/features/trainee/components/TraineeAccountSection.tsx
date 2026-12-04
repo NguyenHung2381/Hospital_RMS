@@ -14,8 +14,9 @@ import ds from '../pages/TraineeDetail.module.css';
 import styles from '../pages/Trainees.module.css';
 
 /**
- * Tài khoản đăng nhập của học viên — CẤP RIÊNG, không gộp vào tài khoản nội viện
- * (không hiện ở trang Quản lý người dùng). Cấp / khóa / đặt lại mật khẩu ngay tại đây.
+ * Tài khoản đăng nhập của học viên. Ngoại viện: tài khoản học viên CẤP RIÊNG (không hiện ở
+ * trang Quản lý người dùng) — cấp / khóa / đặt lại mật khẩu ngay tại đây. Nội viện: dùng tài
+ * khoản nhân viên (staff_user_id), chỉ hiện tài khoản đó / nút gắn, không cấp tài khoản học viên.
  */
 export function TraineeAccountSection({
 	trainee,
@@ -31,6 +32,10 @@ export function TraineeAccountSection({
 	const [shown, setShown] = useState<GrantedTraineeAccount[]>([]);
 	const granted = trainee.account_granted && !!trainee.account_username;
 	const active = trainee.account_active !== false;
+	// Nội viện (từ 2026-12-04): không cấp tài khoản học viên, đăng nhập bằng tài khoản nhân viên.
+	// Tài khoản học viên riêng đã cấp trước đó vẫn giữ và quản lý như cũ.
+	const staffLinked = !granted && !!trainee.staff_user_id;
+	const staffPending = !granted && !trainee.staff_user_id && trainee.is_employee;
 
 	const run = async (action: () => Promise<void>, fallback: string) => {
 		setBusy(true);
@@ -47,7 +52,13 @@ export function TraineeAccountSection({
 	const grant = () =>
 		run(async () => {
 			const r = await grantTraineeAccounts([trainee.id]);
-			if (r.credentials.length) {
+			const staff = r.staff_accounts?.[0];
+			if (staff) {
+				showToast(
+					'success',
+					`Đã gắn tài khoản nhân viên${staff.username ? ` ${staff.username}` : ''} — học viên đăng nhập bằng tài khoản này`,
+				);
+			} else if (r.credentials.length) {
 				setShown(r.credentials);
 				showToast('success', 'Đã cấp tài khoản học viên');
 			} else {
@@ -98,12 +109,20 @@ export function TraineeAccountSection({
 
 	return (
 		<section className={ds.infoSection}>
-			<h3 className={ds.infoSectionTitle}>Tài khoản học viên</h3>
+			<h3 className={ds.infoSectionTitle}>
+				{staffLinked || staffPending ? 'Tài khoản đăng nhập' : 'Tài khoản học viên'}
+			</h3>
 			<div className={ds.infoGrid}>
 				<div className={ds.infoItem}>
-					<span className={ds.factLabel}>Tên đăng nhập</span>
-					<span className={granted ? ds.infoValue : ds.infoEmpty}>
-						{granted ? trainee.account_username : 'Chưa cấp'}
+					<span className={ds.factLabel}>{staffLinked || staffPending ? 'Tài khoản nhân viên' : 'Tên đăng nhập'}</span>
+					<span className={granted || staffLinked ? ds.infoValue : ds.infoEmpty}>
+						{granted
+							? trainee.account_username
+							: staffLinked
+								? (trainee.staff_username ?? trainee.staff_user_id)
+								: staffPending
+									? 'Chưa gắn'
+									: 'Chưa cấp'}
 					</span>
 				</div>
 				{granted && (
@@ -118,14 +137,15 @@ export function TraineeAccountSection({
 				)}
 				<div className={`${ds.infoItem} ${ds.infoItemFull}`}>
 					<span className={ds.factLabel}>
-						Tài khoản học viên được cấp riêng, tách khỏi tài khoản nội viện — kể cả học viên là nhân
-						viên bệnh viện. Tên đăng nhập là số CCCD của học viên (hồ sơ phải có CCCD); mật khẩu mặc định 12345
-						— phải đổi ở lần đăng nhập đầu. Xóa hoặc ngừng hồ sơ học viên sẽ khóa
-						tài khoản.
+						{staffLinked
+							? 'Học viên nội viện đăng nhập bằng tài khoản nhân viên để học (Khóa học của tôi): không cấp tài khoản học viên riêng. Đổi / quên mật khẩu xử lý ở trang Quản lý người dùng.'
+							: staffPending
+								? 'Học viên nội viện không được cấp tài khoản học viên riêng mà dùng tài khoản nhân viên. Bấm "Gắn tài khoản nhân viên" để tìm tài khoản cùng họ tên + ngày sinh. Người không còn là nhân viên thì bỏ đánh dấu "Là nhân viên bệnh viện" để cấp tài khoản học viên.'
+								: `Tài khoản học viên được cấp riêng cho học viên ngoại viện${granted && trainee.is_employee ? ' (hồ sơ nội viện này được cấp trước khi nội viện chuyển sang dùng tài khoản nhân viên)' : ''}. Tên đăng nhập là số CCCD của học viên (hồ sơ phải có CCCD); mật khẩu mặc định CDT@2026 — phải đổi ở lần đăng nhập đầu. Xóa hoặc ngừng hồ sơ học viên sẽ khóa tài khoản.`}
 					</span>
 				</div>
 			</div>
-			{canManage && (
+			{canManage && !staffLinked && (
 				<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
 					{!granted ? (
 						<button type='button'
@@ -133,7 +153,7 @@ export function TraineeAccountSection({
 							onClick={() => void grant()}
 							disabled={busy}
 						>
-							<KeySvg /> Cấp tài khoản
+							<KeySvg /> {staffPending ? 'Gắn tài khoản nhân viên' : 'Cấp tài khoản'}
 						</button>
 					) : (
 						<>

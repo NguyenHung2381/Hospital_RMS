@@ -216,7 +216,7 @@ export function useUserList(): UserListState {
 		showToast('info', `Đã xóa tài khoản ${deleteUser.full_name}`);
 	}, [deleteUser, refreshData]);
 
-	// Server sinh mật khẩu tạm ngẫu nhiên; modal
+	// Server đặt mật khẩu = tên đăng nhập; modal
 	// giữ mở để hiển thị mật khẩu, người dùng phải đổi ở lần đăng nhập tới.
 	const handleResetPassword = useCallback(async (): Promise<string> => {
 		if (!resetUser) return '';

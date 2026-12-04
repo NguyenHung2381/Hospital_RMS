@@ -32,7 +32,7 @@ router.post(
 	authorizePermission(['users', 'create']),
 	[
 		body('username').notEmpty(),
-		// Bỏ trống ⇒ sinh mật khẩu tạm ngẫu nhiên, trả trong temporary_password (userService.create)
+		// Bỏ trống ⇒ mật khẩu = tên đăng nhập, trả trong temporary_password (userService.create)
 		body('password').optional({ values: 'falsy' }).custom(passwordRule('username')),
 		body('full_name').notEmpty(),
 	],
@@ -53,7 +53,7 @@ router.delete('/:id', authorizePermission(['users', 'delete']), ctrl.removeOne);
 router.post(
 	'/:id/reset-password',
 	authorizePermission(['users', 'update']),
-	// Bỏ trống new_password ⇒ sinh mật khẩu tạm ngẫu nhiên (userService.resetPassword,
+	// Bỏ trống new_password ⇒ mật khẩu = tên đăng nhập (userService.resetPassword,
 	// trả trong temporary_password). Dù đặt tay hay tự sinh, người dùng phải đổi ở lần đăng nhập tới và mật khẩu tạm chỉ dùng được
 	// trong TEMP_PASSWORD_TTL_DAYS ngày (permissions/tempPasswordPolicy.js).
 	[body('new_password').optional({ values: 'falsy' }).custom(passwordRule())],

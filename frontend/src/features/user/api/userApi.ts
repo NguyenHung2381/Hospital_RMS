@@ -40,7 +40,7 @@ interface SimpleListResponse {
 
 export interface CreateUserPayload {
 	username: string;
-	/** Bỏ trống ⇒ server sinh mật khẩu tạm ngẫu nhiên, trả trong temporary_password */
+	/** Bỏ trống ⇒ server đặt mật khẩu = tên đăng nhập, trả trong temporary_password */
 	password?: string;
 	staff_number?: string;
 	full_name: string;
@@ -87,7 +87,7 @@ export const updateUser = (id: string, data: UpdateUserPayload) =>
 export const deleteUser = (id: string) =>
 	apiClient.delete<null>(`/users/${seg(id)}`);
 
-// Không truyền newPassword ⇒ server sinh mật khẩu tạm ngẫu nhiên,
+// Không truyền newPassword ⇒ server đặt mật khẩu = tên đăng nhập,
 // trả về trong temporary_password. Cả hai cách, người dùng đều phải đổi ở lần đăng nhập tới.
 export const resetUserPassword = (id: string, newPassword?: string) =>
 	apiClient.post<{ temporary_password: string } | null>(`/users/${seg(id)}/reset-password`, {

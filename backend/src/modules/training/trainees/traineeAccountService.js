@@ -19,16 +19,24 @@ const { isUniqueViolation, constraintName } = require('../../../utils/dbErrors')
 const logger = require('../../../config/logger');
 const { nextId } = require('../../../utils/idGenerator');
 const userStatusCache = require('../../../permissions/userStatusCache');
+const { norm } = require('../../../utils/vietnameseText');
+// Gọi qua module (không destructure) để test thay được khóa
+const dbModule = require('../../../config/db');
 
 // ─── Cấp tài khoản đăng nhập cho học viên (D0) ──────────────────────────────
 // Tài khoản học viên CẤP RIÊNG, không gộp vào tài khoản nội viện: mã 'HV' +
 // NNNNNN (không theo mã khoa như nhân viên 'NV<khoa>NNNN'), không gắn khoa/phòng,
 // vai trò Học viên, và bị loại khỏi trang Quản lý người dùng — quản lý (khóa,
-// đặt lại mật khẩu) ngay tại hồ sơ học viên. Học viên là nhân viên trong viện
-// vẫn được cấp tài khoản học viên riêng, không dùng lại tài khoản nhân viên.
+// đặt lại mật khẩu) ngay tại hồ sơ học viên.
+// Học viên NỘI VIỆN (quyết định 2026-12-04) KHÔNG được cấp tài khoản học viên: đăng nhập bằng
+// tài khoản nhân viên, cổng "Khóa học của tôi" nhận hồ sơ qua staff_user_id (traineeOfUser.js).
+// Hồ sơ đã gắn nhân viên ⇒ trả trong staff_accounts; hồ sơ đánh dấu "Là nhân viên bệnh viện"
+// chưa gắn ⇒ tìm tài khoản nhân viên (linkStaffAccount) rồi gắn, không tìm được thì bỏ qua có
+// lý do. Tài khoản học viên riêng cấp cho người nội viện trước ngày đó giữ nguyên.
 // Mỗi học viên xử lý trong 1 transaction ngắn riêng (khóa dải mã 'HV' giữ tới
 // khi commit — gộp nhiều học viên vào 1 transaction lớn sẽ giữ khóa quá lâu).
-// Tên đăng nhập = SỐ CCCD của học viên, mật khẩu mặc định "12345" (quyết định 2026-12-04;
+// Tên đăng nhập = SỐ CCCD của học viên, mật khẩu mặc định "CDT@2026" (quyết định 2026-12-04,
+// đổi từ "12345" cùng ngày;
 // trước đây "NVA_0001" + mật khẩu tạm ngẫu nhiên). Mật khẩu chỉ lưu dạng băm bcrypt, vẫn là
 // mật khẩu tạm: bắt đổi ở lần đăng nhập đầu (users.must_change_password) và tính hạn dùng
 // TEMP_PASSWORD_TTL_DAYS như mọi mật khẩu tạm. Học viên chưa có / sai định dạng CCCD, hoặc
@@ -36,7 +44,7 @@ const userStatusCache = require('../../../permissions/userStatusCache');
 // Đặt lại mật khẩu (resetAccountPassword) vẫn sinh mật khẩu tạm ngẫu nhiên như cũ.
 
 const TRAINEE_USER_PREFIX = 'HV';
-const DEFAULT_TRAINEE_PASSWORD = '12345';
+const DEFAULT_TRAINEE_PASSWORD = 'CDT@2026';
 
 /** Số CCCD (12 số) / CMND cũ (9 số) dùng làm tên đăng nhập; không hợp lệ ⇒ null. */
 const traineeLoginOf = (nationalId) => {
@@ -89,6 +97,99 @@ const genTraineeUserIdInTx = (tx) =>
 // traineeIds BẮT BUỘC (route đã kiểm tra) — trước đây bỏ trống = cấp cho mọi học
 // viên chưa có tài khoản, kể cả hồ sơ đã xóa. Hồ sơ đã xóa / ngừng hoạt động /
 // đã có tài khoản / không tồn tại được trả về trong skipped kèm lý do.
+const isTrue = (v) => v === true || v === 1 || v === 'true';
+
+// Lý do cố định (danh sách học viên gom thông báo theo lý do — không chèn tên / mã vào đây)
+const STAFF_NO_DOB =
+	'Nội viện: hồ sơ chưa có ngày sinh nên chưa tìm được tài khoản nhân viên — bổ sung ngày sinh rồi bấm lại';
+const STAFF_NOT_FOUND =
+	'Nội viện: không tìm thấy tài khoản nhân viên cùng họ tên + ngày sinh — sửa hồ sơ cho khớp; người không còn là nhân viên thì bỏ đánh dấu "Là nhân viên bệnh viện" để cấp tài khoản học viên';
+const STAFF_AMBIGUOUS =
+	'Nội viện: nhiều tài khoản nhân viên cùng họ tên + ngày sinh, chưa xác định được người — liên hệ quản trị';
+const STAFF_HAS_OTHER =
+	'Nội viện: nhân viên này đã có hồ sơ học viên khác — chọn 2 hồ sơ ở trang Học viên rồi bấm Gộp học viên';
+
+// Tài khoản nhân viên (có Mã NV, đang hoạt động) của hồ sơ nội viện chưa gắn: cùng danh tính
+// (person_id) trước, không có thì cùng ngày sinh + họ tên (so không dấu, như nhập Excel).
+const staffCandidatesOf = async (pool, trainee) => {
+	const base = `SELECT u.id, u.username, u.full_name FROM users u
+                WHERE u.is_active = @yes AND u.staff_number IS NOT NULL`;
+	if (trainee.person_id) {
+		const byPerson = (
+			await pool
+				.request()
+				.input('yes', sql.Bit, true)
+				.input('pid', sql.VarChar(20), trainee.person_id)
+				.query(`${base} AND u.person_id = @pid`)
+		).recordset;
+		if (byPerson.length) return { users: byPerson };
+	}
+	if (!trainee.dob) return { users: [], noDob: true };
+	const sameDob = (
+		await pool
+			.request()
+			.input('yes', sql.Bit, true)
+			.input('tid', sql.VarChar(20), trainee.id)
+			.query(`${base} AND u.date_of_birth = (SELECT dob FROM trainees WHERE id = @tid)`)
+	).recordset;
+	const key = norm(trainee.full_name);
+	return { users: sameDob.filter((u) => norm(u.full_name) === key) };
+};
+
+/**
+ * Gắn hồ sơ nội viện (is_employee, chưa có staff_user_id) vào tài khoản nhân viên của chính
+ * người đó — thay cho cấp tài khoản học viên riêng. Khóa theo nhân viên như nhập Excel /
+ * ghi danh nhân viên (staff_trainee:<uid>) để không gắn 1 nhân viên vào 2 hồ sơ.
+ * @returns {Promise<{ user?: { id: string, username: string }, reason?: string }>}
+ */
+const linkStaffAccount = async (pool, trainee, actorId) => {
+	const { users, noDob } = await staffCandidatesOf(pool, trainee);
+	if (users.length === 0) return { reason: noDob ? STAFF_NO_DOB : STAFF_NOT_FOUND };
+	if (users.length > 1) return { reason: STAFF_AMBIGUOUS };
+	const user = users[0];
+	const tx = new sql.Transaction(pool);
+	let began = false;
+	try {
+		await tx.begin();
+		began = true;
+		await withActor(tx, actorId);
+		if (!(await dbModule.lockResource(tx, `staff_trainee:${user.id}`, 15000)))
+			throw httpError(503, 'Hệ thống đang bận, vui lòng thử lại.');
+		const other = (
+			await new sql.Request(tx)
+				.input('uid', sql.VarChar(20), user.id)
+				.input('tid', sql.VarChar(20), trainee.id)
+				.query(
+					'SELECT id FROM trainees WHERE staff_user_id = @uid AND hidden_at IS NULL AND id <> @tid',
+				)
+		).recordset[0];
+		if (other) {
+			await tx.rollback();
+			return { reason: STAFF_HAS_OTHER };
+		}
+		const upd = await new sql.Request(tx)
+			.input('uid', sql.VarChar(20), user.id)
+			.input('tid', sql.VarChar(20), trainee.id)
+			.input('actor_id', sql.VarChar(20), actorId).query(`
+        UPDATE trainees SET staff_user_id = @uid, updated_at = ${nowSql}, updated_by = @actor_id
+        WHERE id = @tid AND staff_user_id IS NULL AND hidden_at IS NULL`);
+		if (!upd.rowsAffected?.[0])
+			throw httpError(409, 'Hồ sơ vừa được gắn tài khoản khác — tải lại trang');
+		await tx.commit();
+		return { user: { id: user.id, username: user.username } };
+	} catch (err) {
+		if (began) {
+			try {
+				await tx.rollback();
+			} catch {
+				// transaction đã kết thúc
+			}
+		}
+		logger.error(`linkStaffAccount: không gắn hồ sơ ${trainee.id}:`, err?.message);
+		return { reason: publicMessage(err) };
+	}
+};
+
 const grantAccounts = async (traineeIds, actorId) => {
 	const ids = [...new Set((traineeIds || []).map(String))];
 	if (ids.length === 0) throw httpError(400, 'Chưa chọn học viên cần cấp tài khoản');
@@ -100,18 +201,22 @@ const grantAccounts = async (traineeIds, actorId) => {
 		// Cột BIT: so / mặc định qua tham số (PG là boolean, COALESCE với số 0 không chạy)
 		.input('no', sql.Bit, false).query(`
     SELECT t.id, t.full_name, t.email, t.phone, t.national_id, t.is_active, t.hidden_at,
-           COALESCE(t.account_granted, @no) AS account_granted
+           COALESCE(t.account_granted, @no) AS account_granted,
+           t.is_employee, t.staff_user_id, t.dob, t.person_id, su.username AS staff_username
     FROM trainees t
+    LEFT JOIN users su ON su.id = t.staff_user_id
     WHERE t.id IN ${jsonValues('@ids')}
   `);
 	const byId = new Map(traineesResult.recordset.map((row) => [row.id, row]));
 
 	const credentials = [];
 	const skipped = [];
+	const staffAccounts = [];
 	const traineesToProcess = [];
+	const internalToLink = [];
 	for (const id of ids) {
 		const row = byId.get(id);
-		const reason = !row
+		const blocked = !row
 			? 'Không tìm thấy học viên'
 			: row.hidden_at
 				? 'Hồ sơ học viên đã bị xóa'
@@ -119,13 +224,43 @@ const grantAccounts = async (traineeIds, actorId) => {
 					? 'Học viên đang ngừng hoạt động'
 					: row.account_granted
 						? 'Học viên đã có tài khoản'
-						: !String(row.national_id ?? '').trim()
-							? 'Học viên chưa có số CCCD (tên đăng nhập là số CCCD) — bổ sung CCCD vào hồ sơ rồi cấp lại'
-							: !traineeLoginOf(row.national_id)
-								? `Số CCCD "${String(row.national_id).trim()}" không hợp lệ (cần 12 chữ số, hoặc 9 chữ số với CMND cũ)`
-								: null;
+						: null;
+		if (!blocked && row.staff_user_id) {
+			staffAccounts.push({
+				trainee_id: id,
+				full_name: row.full_name,
+				user_id: row.staff_user_id,
+				username: row.staff_username ?? null,
+				newly_linked: false,
+			});
+			continue;
+		}
+		if (!blocked && isTrue(row.is_employee)) {
+			internalToLink.push(row);
+			continue;
+		}
+		const reason =
+			blocked ??
+			(!String(row.national_id ?? '').trim()
+				? 'Học viên chưa có số CCCD (tên đăng nhập là số CCCD) — bổ sung CCCD vào hồ sơ rồi cấp lại'
+				: !traineeLoginOf(row.national_id)
+					? `Số CCCD "${String(row.national_id).trim()}" không hợp lệ (cần 12 chữ số, hoặc 9 chữ số với CMND cũ)`
+					: null);
 		if (reason) skipped.push({ trainee_id: id, full_name: row?.full_name ?? null, reason });
 		else traineesToProcess.push(row);
+	}
+
+	for (const trainee of internalToLink) {
+		const r = await linkStaffAccount(pool, trainee, actorId);
+		if (r.user)
+			staffAccounts.push({
+				trainee_id: trainee.id,
+				full_name: trainee.full_name,
+				user_id: r.user.id,
+				username: r.user.username,
+				newly_linked: true,
+			});
+		else skipped.push({ trainee_id: trainee.id, full_name: trainee.full_name, reason: r.reason });
 	}
 
 	const traineeRoleId = traineesToProcess.length > 0 ? await requireRoleId(ROLE.TRAINEE) : null;
@@ -245,14 +380,15 @@ const grantAccounts = async (traineeIds, actorId) => {
 		}
 	}
 
-	if (credentials.length > 0) broadcast('update', { entity: 'trainee' });
-	return { credentials, skipped };
+	if (credentials.length > 0 || staffAccounts.some((s) => s.newly_linked))
+		broadcast('update', { entity: 'trainee' });
+	return { credentials, skipped, staff_accounts: staffAccounts };
 };
 
 // Duyệt ghi danh xong thì cấp tài khoản luôn (courseController: duyệt / ghi danh hộ).
-// Chỉ học viên ngoại viện chưa có tài khoản, hồ sơ còn hoạt động: nhân viên nội viện
-// (staff_user_id) đã đăng nhập bằng tài khoản nhân viên và dùng được cổng học viên qua
-// traineeOfUser ⇒ không tự cấp thêm (vẫn cấp tay được ở danh bạ học viên).
+// Hồ sơ đã gắn nhân viên (staff_user_id) bỏ qua — đăng nhập bằng tài khoản nhân viên, dùng
+// cổng học viên qua traineeOfUser. Hồ sơ "Là nhân viên bệnh viện" chưa gắn ⇒ grantAccounts
+// gắn tài khoản nhân viên thay vì cấp tài khoản học viên; ngoại viện ⇒ cấp như cũ.
 // Lỗi cấp không làm hỏng lượt duyệt (đã commit) — ghi log, trả danh sách rỗng.
 // → credentials của grantAccounts (mật khẩu tạm chỉ trả 1 lần cho người duyệt).
 const grantAfterApproval = async (traineeIds, actorId) => {

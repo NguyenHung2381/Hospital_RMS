@@ -3,9 +3,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
 	checkPassword,
+	defaultPassword,
 	generateTempPassword,
 	MIN_LENGTH,
 } = require('../../src/utils/passwordPolicy');
+
+test('mật khẩu mặc định = đúng tên đăng nhập (giữ hoa thường)', () => {
+	assert.equal(defaultPassword('NVA_0001'), 'NVA_0001');
+	assert.equal(defaultPassword('hth_2084'), 'hth_2084');
+});
 
 test('mật khẩu tạm: ngẫu nhiên, đạt chính sách, không chứa tên đăng nhập', () => {
 	const seen = new Set();

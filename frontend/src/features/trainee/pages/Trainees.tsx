@@ -64,7 +64,11 @@ const EXCEL_COLS: ExcelColumn<Trainee>[] = [
 	{ header: 'Nơi công tác', value: (x) => x.workplace },
 	{ header: 'Chức vụ', value: (x) => x.position },
 	{ header: 'Ghi chú', value: (x) => x.notes },
-	{ header: 'Tài khoản', value: (x) => (x.account_granted ? (x.account_username ?? 'Đã cấp') : '') },
+	{
+		header: 'Tài khoản',
+		// Nội viện đăng nhập bằng tài khoản nhân viên
+		value: (x) => (x.account_granted ? (x.account_username ?? 'Đã cấp') : (x.staff_username ?? '')),
+	},
 	{
 		header: 'Trạng thái tài khoản',
 		value: (x) =>
@@ -449,10 +453,15 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 														>
 															{t.full_name}
 														</Link>
-														{t.account_granted && (
+														{(t.account_granted || !!t.staff_user_id) && (
 															<Badge
 																tone='green'
 																dot
+																title={
+																	t.account_granted
+																		? 'Đã cấp tài khoản học viên'
+																		: 'Nội viện — đăng nhập bằng tài khoản nhân viên'
+																}
 															>
 																TK
 															</Badge>

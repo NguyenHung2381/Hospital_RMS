@@ -15,7 +15,7 @@ const notifSvc = require('../notifications/notificationService');
 const { broadcast } = require('../events/eventService');
 const personService = require('../persons/personService');
 const { ROLE, requireRoleId } = require('../access/roleCodes');
-const { generateTempPassword } = require('../../utils/passwordPolicy');
+const { defaultPassword } = require('../../utils/passwordPolicy');
 const userStatusCache = require('../../permissions/userStatusCache');
 const { stripDiacritics, stripQualification } = require('../../utils/vietnameseText');
 const logger = require('../../config/logger');
@@ -324,8 +324,8 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 					note =
 						'Email thành viên chưa được xác minh nên chưa gắn vào tài khoản (chưa dùng được để đặt lại mật khẩu) — xác nhận với người dùng rồi cập nhật email trong Quản lý người dùng.';
 
-				// Mật khẩu tạm ngẫu nhiên — trả cho người cấp (password_plain), bắt đổi ở lần đăng nhập đầu.
-				tempPassword = generateTempPassword(username);
+				// Mật khẩu = tên đăng nhập — trả cho người cấp (password_plain), bắt đổi ở lần đăng nhập đầu.
+				tempPassword = defaultPassword(username);
 				await new sql.Request(tx)
 					.input('uid', sql.VarChar(20), userId)
 					.input('username', sql.VarChar(100), username)

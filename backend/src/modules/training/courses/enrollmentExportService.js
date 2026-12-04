@@ -71,7 +71,8 @@ const loadRows = async (courseId) => {
            t.full_name, t.dob, t.gender, t.national_id, t.phone, t.email,
            t.address, t.permanent_address,
            t.workplace, t.qualification, d.name AS department_name,
-           au.username AS account_username,
+           -- Nội viện đăng nhập bằng tài khoản nhân viên (không cấp tài khoản học viên riêng)
+           COALESCE(au.username, su.username) AS account_username,
            ${boolExpr(INTERNAL_TRAINEE_SQL('t'))} AS is_internal,
            tp.code AS program_code, tp.name AS program_name,
            ${CLASS_NO_SQL('e')} AS class_no,
@@ -82,6 +83,7 @@ const loadRows = async (courseId) => {
     JOIN trainees t ON t.id = e.trainee_id
     LEFT JOIN departments d ON d.id = t.department_id
     LEFT JOIN users au ON au.id = t.user_id
+    LEFT JOIN users su ON su.id = t.staff_user_id
     LEFT JOIN training_programs tp ON tp.id = e.program_id
     LEFT JOIN course_programs cp ON ${CLASS_JOIN_SQL('cp', 'e')}
          AND (e.status = 'approved' OR NOT EXISTS (SELECT 1 FROM course_programs cp_m

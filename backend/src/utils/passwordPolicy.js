@@ -78,12 +78,19 @@ const passwordRule =
 		return true;
 	};
 
-// Mật khẩu tạm khi TẠO tài khoản / cấp tài khoản / quản trị ĐẶT LẠI mật khẩu:
-// 12 ký tự ngẫu nhiên (~70 bit) từ crypto.randomInt, luôn đạt checkPassword. Trước
-// đây mật khẩu tạm = tên đăng nhập: tên đăng nhập đoán được (chữ cái đầu + mã
-// NV) nên ai đăng nhập trước chủ tài khoản là chiếm luôn. Mọi luồng dùng hàm này
-// vẫn đặt must_change_password = true + temp_password_issued_at và trả mật khẩu
-// cho người cấp (hiển thị 1 lần). Bỏ ký tự dễ nhầm (0/O, 1/l/I) để đọc lại được.
+// Mật khẩu mặc định khi TẠO tài khoản / cấp tài khoản / quản trị ĐẶT LẠI mật khẩu
+// mà không nhập mật khẩu: đúng tên đăng nhập (quyết định 2026-12-04 — trước đó là
+// mật khẩu tạm ngẫu nhiên). Cố ý không qua checkPassword (mật khẩu chứa tên đăng
+// nhập). Đánh đổi: tên đăng nhập đoán được (chữ cái đầu + mã NV) nên ai đăng nhập
+// trước chủ tài khoản là chiếm luôn — các luồng dùng hàm này vẫn đặt
+// must_change_password = true + temp_password_issued_at (bắt đổi ở lần đăng nhập
+// đầu, hết hạn sau TEMP_PASSWORD_TTL_DAYS ngày). Tài khoản học viên không dùng hàm
+// này (mật khẩu mặc định riêng, traineeAccountService).
+const defaultPassword = (username) => String(username);
+
+// Mật khẩu tạm ngẫu nhiên: 12 ký tự (~70 bit) từ crypto.randomInt, luôn đạt
+// checkPassword. Còn dùng khi đặt lại mật khẩu tài khoản học viên. Bỏ ký tự dễ
+// nhầm (0/O, 1/l/I) để đọc lại được.
 const TEMP_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 const TEMP_LENGTH = 12;
 
@@ -96,4 +103,10 @@ const generateTempPassword = (username = undefined) => {
 	}
 };
 
-module.exports = { MIN_LENGTH, checkPassword, passwordRule, generateTempPassword };
+module.exports = {
+	MIN_LENGTH,
+	checkPassword,
+	passwordRule,
+	defaultPassword,
+	generateTempPassword,
+};

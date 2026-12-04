@@ -169,7 +169,7 @@ const notifyCreatedStaff = async (staff, actorId) => {
 		`Đã tạo ${staff.length} tài khoản nhân viên mới khi nhập CME`,
 		[actorId],
 		{
-			message: `Mật khẩu tạm ngẫu nhiên đã hiện 1 lần lúc nhập (không lưu ở đây) — mất thì đặt lại ở màn Người dùng; bắt đổi khi đăng nhập lần đầu.${
+			message: `Mật khẩu ban đầu = tên đăng nhập, bắt đổi khi đăng nhập lần đầu.${
 				incomplete ? ` ${incomplete} người cần bổ sung thông tin ở màn Người dùng.` : ''
 			} ${list}`,
 		},
