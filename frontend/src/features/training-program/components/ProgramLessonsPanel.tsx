@@ -318,6 +318,13 @@ export function ProgramLessonsPanel({ program, programs }: { program: TrainingPr
 	const byRotation = links.some((l) => l.lesson_kind === 'rotation');
 	const theoryOff = declaredTheory > 0 && summary.theory !== declaredTheory;
 	const practiceOff = !byRotation && declaredPractice > 0 && summary.practice !== declaredPractice;
+	// "thiếu 2 tiết LT · vượt 36 tiết TH" — nói rõ chiều chênh thay vì chỉ "chưa khớp"
+	const gapLabel = (actual: number, declared: number, unit: string) =>
+		actual < declared ? `thiếu ${declared - actual} tiết ${unit}` : `vượt ${actual - declared} tiết ${unit}`;
+	const hourGaps = [
+		theoryOff && gapLabel(summary.theory, declaredTheory, 'LT'),
+		practiceOff && gapLabel(summary.practice, declaredPractice, 'TH'),
+	].filter(Boolean);
 
 	// Tổng thời lượng các vòng thực hành so với thời lượng chương trình (≈ ngày, tháng = 30).
 	const rotationCheck = useMemo(() => {
@@ -473,7 +480,7 @@ export function ProgramLessonsPanel({ program, programs }: { program: TrainingPr
 							</span>
 							{(theoryOff || practiceOff) && (
 								<span className={css.summaryNote}>
-									<WarnSvg aria-hidden /> Tổng tiết các bài chưa khớp số khai ở chương trình
+									<WarnSvg aria-hidden /> Tổng tiết các bài {hourGaps.join(' · ')} so với số khai ở chương trình
 								</span>
 							)}
 							{!summary.creditsInUse && summary.theory + summary.practice > 0 && (

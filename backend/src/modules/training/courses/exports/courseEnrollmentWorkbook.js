@@ -74,9 +74,30 @@ const safeSheetName = (raw, used) => {
 // Hiển thị chương trình bằng TÊN (cột, phụ đề, tên sheet); chỉ rơi về mã khi thiếu tên.
 const programLabel = (p) => p.name || p.code || '';
 
-const buildColumns = ({ includeProgram, includeNationalId, includeClass }) => {
+// Trường tùy chỉnh của form đăng ký → chữ trong ô (chọn nhiều ⇒ nối "; ", theo nhãn lựa chọn)
+const customText = (field, raw) => {
+	if (raw === null || raw === undefined || raw === '') return '';
+	const label = (v) =>
+		field.options?.find((o) => String(o.value) === String(v))?.label ?? String(v);
+	if (Array.isArray(raw)) return raw.map(label).join('; ');
+	if (field.type === 'checkbox') return raw === true || raw === 'true' ? 'Có' : '';
+	if (field.type === 'select') return label(raw);
+	if (field.type === 'date' && /^\d{4}-\d{2}-\d{2}/.test(String(raw)))
+		return String(raw).slice(0, 10).split('-').reverse().join('/');
+	return String(raw);
+};
+const customKey = (field) => `cf:${field.key}`;
+
+const buildColumns = ({
+	includeProgram,
+	includeNationalId,
+	includeClass,
+	contentHeader = 'Nội dung đăng ký',
+	customFields = [],
+}) => {
 	const cols = [
 		{ key: 'stt', header: 'STT', width: 6 },
+		{ key: 'trainee_id', header: 'Mã học viên', width: 14 },
 		{ key: 'full_name', header: 'Họ và tên', width: 28 },
 		{ key: 'dob', header: 'Ngày sinh', width: 13 },
 		{ key: 'gender', header: 'Giới tính', width: 10 },
@@ -85,13 +106,18 @@ const buildColumns = ({ includeProgram, includeNationalId, includeClass }) => {
 	cols.push(
 		{ key: 'phone', header: 'Điện thoại', width: 15 },
 		{ key: 'email', header: 'Email', width: 28 },
+		{ key: 'address', header: 'Địa chỉ', width: 36 },
 		{ key: 'workplace', header: 'Đơn vị công tác / Khoa', width: 32 },
 		{ key: 'qualification', header: 'Trình độ', width: 20 },
 		{ key: 'audience', header: 'Đối tượng', width: 12 },
 	);
+	// Mọi nội dung (chương trình) học viên đã đăng ký trong khóa — 1 dòng / học viên, không lặp dòng
+	cols.push({ key: 'contents', header: contentHeader, width: 44 });
 	if (includeProgram) cols.push({ key: 'program', header: 'Chương trình', width: 34 });
 	// Chương trình mở thêm lớp (class_no 1, 2…) — khóa chỉ 1 lớp / chương trình thì không có cột
 	if (includeClass) cols.push({ key: 'class_no', header: 'Lớp', width: 8 });
+	for (const f of customFields)
+		cols.push({ key: customKey(f), header: String(f.label ?? f.key).slice(0, 80), width: 26 });
 	cols.push(
 		{ key: 'status', header: 'Trạng thái', width: 14 },
 		{ key: 'registered_at', header: 'Ngày đăng ký', width: 14 },
@@ -113,16 +139,57 @@ const sortByClassThenName = (rows) =>
 const workplaceOf = (r) =>
 	r.is_internal ? r.department_name || r.workplace || '' : r.workplace || '';
 
+// Địa chỉ liên hệ; không có thì địa chỉ thường trú
+const addressOf = (r) => r.address || r.permanent_address || '';
+
+/** "Siêu âm cơ bản (Lớp 2)" [+ " — Chờ duyệt" khi file có nhiều trạng thái]. */
+const contentLabel = (x, { includeClass, withStatus }) => {
+	const name = x.program_id
+		? programLabel({ code: x.program_code, name: x.program_name })
+		: 'Chưa xếp chương trình';
+	const cls = includeClass && x.class_no != null ? ` (Lớp ${x.class_no})` : '';
+	const st = withStatus ? ` — ${STATUS_LABEL[x.status] ?? x.status}` : '';
+	return `${name}${cls}${st}`;
+};
+const contentsOf = (r, opts) =>
+	(r.registered?.length ? r.registered : [r]).map((x) => contentLabel(x, opts)).join('; ');
+
+// Giá trị khác nhau của các ghi danh gộp vào 1 dòng ⇒ nối "; " (bỏ trùng, bỏ trống)
+const joinUnique = (values) => [...new Set(values.filter((v) => v !== '' && v != null))].join('; ');
+
+/**
+ * Chế độ toàn khóa: gộp các ghi danh của CÙNG 1 học viên (đăng ký nhiều chương trình) thành 1 dòng
+ * — trước đây mỗi ghi danh 1 dòng nên học viên bị lặp. Giữ thứ tự dòng đầu tiên của người đó.
+ */
+const groupByTrainee = (rows) => {
+	const groups = new Map();
+	for (const r of rows) {
+		// Không có mã học viên (dữ liệu lạ) ⇒ không gộp với ai
+		const k = r.trainee_id ?? r.id ?? Symbol('row');
+		if (!groups.has(k)) groups.set(k, []);
+		groups.get(k).push(r);
+	}
+	return [...groups.values()];
+};
+
 // presorted: rows đã được sắp (chế độ toàn khóa sắp theo chương trình trước) ⇒ không sắp lại theo tên.
+// Mỗi phần tử của rows là 1 ghi danh, hoặc mảng ghi danh của cùng 1 học viên (chế độ toàn khóa).
 const addTraineeRows = (
 	ws,
 	rows,
-	{ includeProgram, includeNationalId, includeClass },
+	{ includeProgram, includeNationalId, includeClass, withStatus = false, customFields = [] },
 	presorted = false,
 ) => {
-	(presorted ? rows : sortByClassThenName(rows)).forEach((r, i) => {
+	const items = presorted ? rows : sortByClassThenName(rows);
+	items.forEach((item, i) => {
+		const group = Array.isArray(item) ? item : [item];
+		const r = group[0];
+		const many = (fn) => joinUnique(group.map(fn));
 		const row = {
 			stt: i + 1,
+			trainee_id: r.trainee_id ?? '',
+			address: addressOf(r),
+			contents: contentsOf(r, { includeClass, withStatus }),
 			full_name: r.full_name ?? '',
 			dob: fmtDate(r.dob),
 			gender: GENDER_LABEL[r.gender] ?? '',
@@ -131,19 +198,20 @@ const addTraineeRows = (
 			workplace: workplaceOf(r),
 			qualification: r.qualification ?? '',
 			audience: r.is_internal ? 'Nội viện' : 'Ngoại viện',
-			status: STATUS_LABEL[r.status] ?? r.status ?? '',
-			registered_at: fmtDate(r.registered_at),
-			study_start: fmtDate(r.study_start),
-			study_end: fmtDate(r.study_end),
+			status: many((x) => STATUS_LABEL[x.status] ?? x.status ?? ''),
+			registered_at: many((x) => fmtDate(x.registered_at)),
+			study_start: many((x) => fmtDate(x.study_start)),
+			study_end: many((x) => fmtDate(x.study_end)),
 			account_username: r.account_username ?? '',
 		};
-		if (includeClass) row.class_no = r.class_no != null ? `Lớp ${r.class_no}` : '';
+		if (includeClass) row.class_no = many((x) => (x.class_no != null ? `Lớp ${x.class_no}` : ''));
 		// Chuỗi để Excel không cắt số 0 đầu của CCCD / điện thoại
 		if (includeNationalId) row.national_id = r.national_id ? String(r.national_id) : '';
 		if (includeProgram)
-			row.program = r.program_id
-				? programLabel({ code: r.program_code, name: r.program_name })
-				: '';
+			row.program = many((x) =>
+				x.program_id ? programLabel({ code: x.program_code, name: x.program_name }) : '',
+			);
+		for (const f of customFields) row[customKey(f)] = many((x) => customText(f, x.custom?.[f.key]));
 		ws.addRow(row);
 	});
 	xl.styleBody(ws);
@@ -161,19 +229,37 @@ const timeRange = (course) => {
  *   mode: 'course' | 'program',
  *   course: { name, start_date, end_date },
  *   programs: [{ id, code, name }]  — thứ tự chương trình cần có sheet (chế độ 'program'),
- *   rows: [{ full_name, dob, gender, national_id, phone, email, workplace, department_name,
- *            qualification, is_internal, program_id, program_code, program_name, status, registered_at,
- *            study_start, study_end, account_username }],  — thời gian học đã tính sẵn ở enrollmentExportService
+ *   rows: [{ trainee_id, full_name, dob, gender, national_id, phone, email, address, permanent_address,
+ *            workplace, department_name, qualification, is_internal, program_id, program_code,
+ *            program_name, status, registered_at, study_start, study_end, account_username,
+ *            registered: [{ program_id, program_code, program_name, class_no, status }],
+ *            custom: { [key]: value } }],  — thời gian học, nội dung đăng ký tính sẵn ở enrollmentExportService
+ *   customFields: [{ key, label, type, options }] — trường tùy chỉnh của form đăng ký có giá trị,
  *   includeNationalId: boolean,
  * }
  */
 const buildCourseEnrollmentWorkbook = (data) => {
-	const { mode = 'course', course = {}, rows = [], includeNationalId = false } = data;
+	const {
+		mode = 'course',
+		course = {},
+		rows = [],
+		includeNationalId = false,
+		customFields = [],
+	} = data;
 	const wb = new ExcelJS.Workbook();
 	const includeClass = rows.some((r) => r.class_no != null);
+	// File gồm nhiều trạng thái (chờ duyệt + đã duyệt…) ⇒ ghi trạng thái cạnh từng nội dung
+	const withStatus = new Set(rows.map((r) => r.status)).size > 1;
 
 	if (mode !== 'program') {
-		const opts = { includeProgram: true, includeNationalId, includeClass };
+		// Cột "Chương trình" thay bằng "Nội dung đăng ký" (1 dòng / học viên, đủ mọi nội dung)
+		const opts = {
+			includeProgram: false,
+			includeNationalId,
+			includeClass,
+			withStatus,
+			customFields,
+		};
 		const columns = buildColumns(opts);
 		// Thứ tự chương trình: theo danh sách programs của khóa, chương trình lạ + chưa xếp đứng cuối
 		const order = new Map((data.programs ?? []).map((p, i) => [p.id, i]));
@@ -185,19 +271,32 @@ const buildCourseEnrollmentWorkbook = (data) => {
 				classRank(a) - classRank(b) ||
 				compareByName(a, b),
 		);
+		const groups = groupByTrainee(ordered);
 		const ws = xl.buildSheet(wb, {
 			sheetName: 'Danh sách học viên',
 			title: 'DANH SÁCH HỌC VIÊN',
-			subtitle: [course.name, timeRange(course), `${rows.length} học viên`]
+			subtitle: [
+				course.name,
+				timeRange(course),
+				`${groups.length} học viên`,
+				groups.length !== rows.length ? `${rows.length} lượt đăng ký` : '',
+			]
 				.filter(Boolean)
 				.join(' · '),
 			columns,
 		});
-		addTraineeRows(ws, ordered, opts, true);
+		addTraineeRows(ws, groups, opts, true);
 		return wb;
 	}
 
-	const opts = { includeProgram: false, includeNationalId, includeClass };
+	const opts = {
+		includeProgram: false,
+		includeNationalId,
+		includeClass,
+		withStatus,
+		customFields,
+		contentHeader: 'Nội dung đăng ký (cả khóa)',
+	};
 	const columns = buildColumns(opts);
 	const used = new Set();
 	const byProgram = new Map();
@@ -247,6 +346,7 @@ const buildCourseEnrollmentWorkbook = (data) => {
 
 module.exports = {
 	buildCourseEnrollmentWorkbook,
+	customText,
 	STATUSES,
 	UNASSIGNED_SHEET,
 	fmtDate,

@@ -140,3 +140,46 @@ test('khoa/phòng không có trong hệ thống → ghi nguyên tên vào Đơn 
 	);
 	assert.match(preview[0].warnings[0], /ghi vào Đơn vị công tác/);
 });
+
+test('inferTraineeType: suy đối tượng từ trình độ — khớp nguyên từ, ưu tiên tên dài nhất', () => {
+	const { inferTraineeType } = require('../../src/modules/training/trainees/traineeImportService');
+	const { norm } = require('../../src/utils/vietnameseText');
+	const typeByName = new Map(
+		['Bác sĩ', 'Cử nhân', 'Điều dưỡng', 'Dược sĩ', 'Kỹ thuật viên', 'Y sĩ', 'Sinh viên y khoa'].map(
+			(n) => [norm(n), n],
+		),
+	);
+	const of = (q) => inferTraineeType(q, typeByName);
+	assert.equal(of('Bác sĩ y khoa'), 'Bác sĩ');
+	assert.equal(of('Bác sĩ chuyên khoa I'), 'Bác sĩ');
+	assert.equal(of('Cử nhân điều dưỡng'), 'Điều dưỡng');
+	assert.equal(of('Cao đẳng điều dưỡng'), 'Điều dưỡng');
+	assert.equal(of('Cử nhân xét nghiệm'), 'Cử nhân');
+	assert.equal(of('Thạc sĩ quản lý'), null);
+	assert.equal(of(''), null);
+	assert.equal(of(null), null);
+});
+
+test('buildPreview: file không có cột đối tượng ⇒ lấy đối tượng từ cột trình độ', () => {
+	const { norm } = require('../../src/utils/vietnameseText');
+	const [p] = buildPreview(
+		[
+			{
+				row: 2,
+				full_name: '[TEST] A',
+				trainee_type_raw: null,
+				qualification: 'Cử nhân điều dưỡng',
+			},
+		],
+		{
+			typeByName: new Map([
+				[norm('Điều dưỡng'), 'TT_DD'],
+				[norm('Cử nhân'), 'TT_CN'],
+			]),
+			deptByName: new Map(),
+			traineeByNationalId: new Map(),
+		},
+	);
+	assert.equal(p.trainee_type_id, 'TT_DD');
+	assert.deepEqual(p.warnings, []);
+});

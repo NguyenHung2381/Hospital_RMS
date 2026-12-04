@@ -38,9 +38,20 @@ interface Props<T> {
 	onImported?: () => void;
 	/** Ghi chú thêm trong hộp thoại nhập (vd cách ghi giá trị danh mục). */
 	importHint?: ReactNode;
+	/** Dòng phụ của hộp thoại nhập — mặc định "Mỗi dòng tạo một bản ghi mới" (importRow có cập nhật thì đổi). */
+	importSubtitle?: string;
 }
 
-export function ExcelActions<T>({ fileName, itemLabel, columns, getRows, importRow, onImported, importHint }: Props<T>) {
+export function ExcelActions<T>({
+	fileName,
+	itemLabel,
+	columns,
+	getRows,
+	importRow,
+	onImported,
+	importHint,
+	importSubtitle,
+}: Props<T>) {
 	const [exporting, setExporting] = useState(false);
 	const [showImport, setShowImport] = useState(false);
 	const exportCols = columns.filter((c) => c.value);
@@ -94,6 +105,7 @@ export function ExcelActions<T>({ fileName, itemLabel, columns, getRows, importR
 					columns={columns.filter((c) => c.key)}
 					importRow={importRow}
 					hint={importHint}
+					subtitle={importSubtitle}
 					onClose={() => setShowImport(false)}
 					onImported={onImported}
 				/>
@@ -114,6 +126,7 @@ function ImportModal<T>({
 	columns,
 	importRow,
 	hint,
+	subtitle = 'Mỗi dòng tạo một bản ghi mới',
 	onClose,
 	onImported,
 }: {
@@ -122,6 +135,7 @@ function ImportModal<T>({
 	columns: ExcelColumn<T>[];
 	importRow: (rec: ExcelRecord) => Promise<unknown>;
 	hint?: ReactNode;
+	subtitle?: string;
 	onClose: () => void;
 	onImported?: () => void;
 }) {
@@ -213,7 +227,7 @@ function ImportModal<T>({
 			onClose={loading ? () => {} : onClose}
 			icon={<UploadSvg />}
 			title={`Nhập ${itemLabel} từ Excel`}
-			subtitle='Mỗi dòng tạo một bản ghi mới'
+			subtitle={subtitle}
 			size='lg'
 			className={styles.modal}
 			bodyClassName={styles.body}

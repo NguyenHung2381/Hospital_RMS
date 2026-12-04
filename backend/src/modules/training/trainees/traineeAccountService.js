@@ -11,11 +11,11 @@ const {
 } = require('../../../config/db');
 const { broadcast } = require('../../events/eventService');
 const { ROLE, requireRoleId } = require('../../access/roleCodes');
-const { generateTempPassword } = require('../../../utils/passwordPolicy');
 const { traineeUsernamePrefix, nextTraineeUsername } = require('./traineeUsername');
 const userService = require('../../users/userService');
 const personService = require('../../persons/personService');
 const { httpError, publicMessage } = require('../../../utils/httpError');
+const { isUniqueViolation, constraintName } = require('../../../utils/dbErrors');
 const logger = require('../../../config/logger');
 const { nextId } = require('../../../utils/idGenerator');
 const userStatusCache = require('../../../permissions/userStatusCache');
@@ -28,11 +28,29 @@ const userStatusCache = require('../../../permissions/userStatusCache');
 // vẫn được cấp tài khoản học viên riêng, không dùng lại tài khoản nhân viên.
 // Mỗi học viên xử lý trong 1 transaction ngắn riêng (khóa dải mã 'HV' giữ tới
 // khi commit — gộp nhiều học viên vào 1 transaction lớn sẽ giữ khóa quá lâu).
-// Tên đăng nhập "NVA_0001" (xem traineeUsername.js). Mật khẩu tạm ngẫu nhiên
-// (cả khi cấp lẫn khi đặt lại — utils/passwordPolicy.generateTempPassword), trả
-// cho người cấp 1 lần, bắt đổi ở lần đăng nhập đầu (users.must_change_password).
+// Tên đăng nhập = SỐ CCCD của học viên, mật khẩu mặc định "12345" (quyết định 2026-12-04;
+// trước đây "NVA_0001" + mật khẩu tạm ngẫu nhiên). Mật khẩu chỉ lưu dạng băm bcrypt, vẫn là
+// mật khẩu tạm: bắt đổi ở lần đăng nhập đầu (users.must_change_password) và tính hạn dùng
+// TEMP_PASSWORD_TTL_DAYS như mọi mật khẩu tạm. Học viên chưa có / sai định dạng CCCD, hoặc
+// CCCD đã là tên đăng nhập của tài khoản khác ⇒ không cấp, trả lý do trong skipped.
+// Đặt lại mật khẩu (resetAccountPassword) vẫn sinh mật khẩu tạm ngẫu nhiên như cũ.
 
 const TRAINEE_USER_PREFIX = 'HV';
+const DEFAULT_TRAINEE_PASSWORD = '12345';
+
+/** Số CCCD (12 số) / CMND cũ (9 số) dùng làm tên đăng nhập; không hợp lệ ⇒ null. */
+const traineeLoginOf = (nationalId) => {
+	const id = String(nationalId ?? '').replace(/\s+/g, '');
+	return /^(\d{9}|\d{12})$/.test(id) ? id : null;
+};
+
+// Tên đăng nhập đã thuộc tài khoản nào chưa (users.username so không phân biệt hoa thường)
+const usernameTakenInTx = async (tx, username) =>
+	(
+		await new sql.Request(tx)
+			.input('username', sql.VarChar(100), username)
+			.query('SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM users WHERE username = @username)')
+	).recordset.length > 0;
 
 // Tên đăng nhập kế tiếp cho viết tắt của fullName. Gọi SAU genTraineeUserIdInTx
 // trong cùng tx: khóa dải mã 'HV' đã tuần tự hóa các lần cấp song song nên hai
@@ -81,7 +99,7 @@ const grantAccounts = async (traineeIds, actorId) => {
 		.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids))
 		// Cột BIT: so / mặc định qua tham số (PG là boolean, COALESCE với số 0 không chạy)
 		.input('no', sql.Bit, false).query(`
-    SELECT t.id, t.full_name, t.email, t.phone, t.is_active, t.hidden_at,
+    SELECT t.id, t.full_name, t.email, t.phone, t.national_id, t.is_active, t.hidden_at,
            COALESCE(t.account_granted, @no) AS account_granted
     FROM trainees t
     WHERE t.id IN ${jsonValues('@ids')}
@@ -101,7 +119,11 @@ const grantAccounts = async (traineeIds, actorId) => {
 					? 'Học viên đang ngừng hoạt động'
 					: row.account_granted
 						? 'Học viên đã có tài khoản'
-						: null;
+						: !String(row.national_id ?? '').trim()
+							? 'Học viên chưa có số CCCD (tên đăng nhập là số CCCD) — bổ sung CCCD vào hồ sơ rồi cấp lại'
+							: !traineeLoginOf(row.national_id)
+								? `Số CCCD "${String(row.national_id).trim()}" không hợp lệ (cần 12 chữ số, hoặc 9 chữ số với CMND cũ)`
+								: null;
 		if (reason) skipped.push({ trainee_id: id, full_name: row?.full_name ?? null, reason });
 		else traineesToProcess.push(row);
 	}
@@ -122,8 +144,15 @@ const grantAccounts = async (traineeIds, actorId) => {
 				throw new Error('Không sinh được mã tài khoản mới');
 			}
 
-			const username = await genTraineeUsernameInTx(tx, trainee.full_name, traineeRoleId);
-			const tempPassword = generateTempPassword(username);
+			// Tên đăng nhập = số CCCD. Khóa dải mã 'HV' (genTraineeUserIdInTx) tuần tự hóa các lần
+			// cấp song song; UNIQUE uq_users_username vẫn chặn trùng nếu lọt.
+			const username = traineeLoginOf(trainee.national_id);
+			if (await usernameTakenInTx(tx, username))
+				throw httpError(
+					409,
+					`Số CCCD ${username} đã là tên đăng nhập của một tài khoản khác — kiểm tra hồ sơ trùng trước khi cấp`,
+				);
+			const tempPassword = DEFAULT_TRAINEE_PASSWORD;
 			const passwordHash = await bcrypt.hash(tempPassword, 12);
 			// Email đã thuộc tài khoản khác (thường là tài khoản nhân viên của chính
 			// học viên) ⇒ vẫn cấp tài khoản riêng, dùng email nội bộ thay thế.
@@ -208,7 +237,10 @@ const grantAccounts = async (traineeIds, actorId) => {
 				trainee_id: trainee.id,
 				full_name: trainee.full_name,
 				// Lỗi CSDL / lỗi code không trả nguyên văn (đã ghi log ở trên)
-				reason: publicMessage(err),
+				reason:
+					isUniqueViolation(err) && /username/i.test(constraintName(err) || '')
+						? 'Số CCCD đã là tên đăng nhập của một tài khoản khác — kiểm tra hồ sơ trùng trước khi cấp'
+						: publicMessage(err),
 			});
 		}
 	}
@@ -349,6 +381,8 @@ const setAccountActive = async (traineeId, isActive, actorId) => {
 };
 
 module.exports = {
+	DEFAULT_TRAINEE_PASSWORD,
+	traineeLoginOf,
 	grantAccounts,
 	grantAfterApproval,
 	resetAccountPassword,

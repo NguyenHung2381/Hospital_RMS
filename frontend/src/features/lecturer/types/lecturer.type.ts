@@ -15,6 +15,13 @@ export interface Lecturer {
 	email: string | null;
 	is_active: boolean;
 	created_at: string;
+	/** Học hàm (GS, PGS) / học vị (TS, ThS, BS…) — nhập qua file Excel điền thông tin */
+	academic_rank?: string | null;
+	academic_degree?: string | null;
+	/** DATE 'YYYY-MM-DD' */
+	dob?: string | null;
+	/** 'male' | 'female' | 'other' */
+	gender?: string | null;
 	// Hồ sơ CCHN của tài khoản liên kết (chỉ đọc)
 	license_no: string | null;
 	license_issued_date: string | null;

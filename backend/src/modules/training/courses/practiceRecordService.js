@@ -14,6 +14,7 @@ const { getPool, sql, boolExpr, outerApply } = require('../../../config/db');
 const { scopeOf } = require('../../../permissions/authz');
 const { todayKeyVN } = require('../../../utils/vnDate');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
+const { INTERNAL_TRAINEE_SQL } = require('../trainees/traineeInternal');
 const { noticeDays, noticeDate, coursePhase, rotationPhase } = require('./practiceTimeline');
 
 const GPHN_TYPE = 'TRNTP-GPHN';
@@ -99,7 +100,7 @@ const list = async (actor = null, opts = {}) => {
 	const rowsP = req.query(`
     SELECT e.id, e.course_id, c.name AS course_name, e.trainee_id, t.full_name AS trainee_name,
            t.phone AS trainee_phone, t.dob AS trainee_dob, t.qualification AS trainee_qualification,
-           ${boolExpr(`t.staff_user_id IS NOT NULL`)} AS is_internal,
+           ${boolExpr(INTERNAL_TRAINEE_SQL('t'))} AS is_internal,
            e.status, e.progress_status, e.practice_code, e.program_id, tp.code AS program_code, tp.name AS program_name,
            e.start_date, e.end_date, e.sending_unit, e.registered_at, e.progress_date,
            ${STAGE_SQL} AS stage,

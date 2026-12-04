@@ -12,7 +12,7 @@ import {
 	updateTrainingProgram,
 } from '../api/trainingProgramApi';
 import type { DetailTab } from '../components/TrainingProgramDetailModal';
-import { getLessonState, type LessonStateFilter } from '../utils/lessonState';
+import { getLessonState, matchesLessonFilter, type LessonStateFilter } from '../utils/lessonState';
 import {
 	EMPTY_FORM,
 	getProgramStatus,
@@ -109,7 +109,7 @@ export function useTrainingPrograms() {
 			if (traineeTypeFilter === 'none' ? typeIds.length : traineeTypeFilter !== 'all' && !typeIds.includes(traineeTypeFilter))
 				return false;
 			if (statusFilter !== 'all' && getProgramStatus(p) !== statusFilter) return false;
-			if (lessonFilter !== 'all' && getLessonState(p).state !== lessonFilter) return false;
+			if (!matchesLessonFilter(getLessonState(p), lessonFilter)) return false;
 			if (
 				trainingTypeFilter === 'none'
 					? p.training_type_id

@@ -651,6 +651,7 @@ export const SECTIONS: Section[] = [
 							'1. Có nhập số tiết ở phân công giảng viên ⇒ lấy số đó.',
 							'2. Chưa nhập ⇒ chia số tiết của bài theo số buổi đã dạy (VD bài 6 tiết, 3 buổi: dạy 2 buổi được 4 tiết).',
 							'3. Bài chưa có buổi nào gán giảng viên ⇒ GV chính nhận đủ số tiết bài, GV phụ 0.',
+							'Chỉ giảng viên chính của buổi được tính tiết: trợ giảng không đứng lớp buổi nào thì không có tiết, kể cả có nhập số tiết.',
 							'Phân công cả khóa (không gắn bài) chỉ tính khi có nhập số tiết.',
 						].join('\n'),
 						type: 'bool',

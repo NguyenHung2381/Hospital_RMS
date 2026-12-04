@@ -522,6 +522,8 @@ export interface EnrollmentImportResult {
 		new_trainees: number;
 		exists: number;
 		skipped: number;
+		/** Hồ sơ học viên có sẵn sẽ được gắn với tài khoản nhân viên */
+		link_staff?: number;
 	};
 	rows: EnrollmentImportRow[];
 	warnings: string[];
@@ -530,6 +532,10 @@ export interface EnrollmentImportResult {
 	pending?: number;
 	waitlisted?: number;
 	trainees_created?: number;
+	/** Hồ sơ học viên có sẵn vừa gắn với tài khoản nhân viên */
+	staff_linked?: number;
+	/** Hồ sơ được bổ sung ô còn trống (CCCD, ngày sinh, đối tượng…) từ file */
+	profiles_filled?: number;
 	failed?: number;
 }
 export const importEnrollments = (courseId: string, file: File, dryRun: boolean, programId?: string | null) => {

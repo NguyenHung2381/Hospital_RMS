@@ -311,8 +311,9 @@ const rejectRevoked = async (courseId, actorId) => {
 // dạy buổi của bài mà không có phân công (dạy thay). lesson_sessions đếm buổi đã diễn ra có
 // gán GV của bài, KỂ CẢ GV chưa có tài khoản / ngoại viện, để phần của họ không dồn sang người
 // khác. class_sessions không có số tiết ⇒ chia theo số buổi, không quy đổi theo phút.
-// Trợ giảng (session_lecturers) tính như 1 lượt dạy buổi đó: buổi đồng giảng 2 người ⇒
-// mỗi người 1 lượt, số tiết bài chia theo tổng lượt (không cộng dồn quá số tiết bài).
+// Trợ giảng (session_lecturers) KHÔNG được tính tiết (quyết định 2026-12-04): chỉ đếm buổi theo
+// giảng viên chính của buổi (class_sessions.lecturer_id) ⇒ giảng viên chính được đủ phần số tiết
+// của buổi mình đứng lớp; trợ giảng 0 tiết, 0 giờ tín chỉ.
 const LECTURER_FACTS = `
     WITH sess AS (
       SELECT x.subject_id, x.lecturer_id, COUNT(*) AS n
@@ -320,11 +321,6 @@ const LECTURER_FACTS = `
         SELECT cs.subject_id, cs.lecturer_id
         FROM class_sessions cs
         WHERE cs.course_id = @course_id AND cs.subject_id IS NOT NULL AND cs.lecturer_id IS NOT NULL
-          AND cs.session_date <= ${vnTodaySql}
-        UNION ALL
-        SELECT cs.subject_id, sl.lecturer_id
-        FROM session_lecturers sl JOIN class_sessions cs ON cs.id = sl.session_id
-        WHERE cs.course_id = @course_id AND cs.subject_id IS NOT NULL
           AND cs.session_date <= ${vnTodaySql}
       ) x
       GROUP BY x.subject_id, x.lecturer_id
@@ -363,6 +359,8 @@ const fmtHours = (hundredths) => String(hundredths / 100).replace('.', ',');
  *      làm tròn XUỐNG 2 chữ số để tổng các phần không vượt số tiết bài (làm tròn thường:
  *      8 người × 0,125 → 0,13 × 8 = 1,04 > 1);
  *   4. bài chưa có buổi nào gán GV ⇒ GV chính được số tiết bài, GV phụ 0 (quy tắc cũ).
+ * Trợ giảng không được tính tiết: dòng vai trò 'assistant' (GV phụ / trợ giảng) mà người đó
+ * không đứng lớp buổi nào của bài ⇒ 0 tiết, kể cả khi phân công có nhập số tiết.
  * Cộng theo đơn vị 1/100 tiết (số nguyên) để không lệch số thực. Trả về người có > 0 tiết:
  * [{ user_id, hours, note }], note ghi rõ phần nào tính theo cách nào.
  * @param {Array<{ lesson_id: string | null, user_id: string, role: string | null,
@@ -378,6 +376,8 @@ const lecturerHours = (rows) => {
 		const lessonHours = Number(r.lesson_hours) || 0;
 		const own = Number(r.sessions) || 0;
 		const total = Number(r.lesson_sessions) || 0;
+		// Trợ giảng: không đứng lớp buổi nào của bài ⇒ không tính tiết
+		if (r.role === 'assistant' && own === 0) continue;
 		if (r.assigned_hours !== null && r.assigned_hours !== undefined) {
 			acc.assigned += Math.round(Number(r.assigned_hours) * 100) || 0;
 		} else if (!r.lesson_id) {

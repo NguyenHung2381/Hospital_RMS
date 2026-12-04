@@ -87,7 +87,8 @@ export interface GrantTraineeAccountsResult {
 }
 
 // Bắt buộc truyền danh sách học viên — backend không còn "cấp cho tất cả".
-// Tên đăng nhập dạng NVA_0001, mật khẩu tạm ngẫu nhiên (trả về 1 lần).
+// Tên đăng nhập = số CCCD, mật khẩu mặc định 12345 (bắt đổi ở lần đăng nhập đầu). Học viên
+// chưa có / sai CCCD hoặc CCCD đã là tên đăng nhập khác ⇒ nằm trong skipped kèm lý do.
 export const grantTraineeAccounts = (traineeIds: string[]) =>
 	apiClient.post<GrantTraineeAccountsResult>('/trainees/grant-accounts', {
 		trainee_ids: traineeIds,

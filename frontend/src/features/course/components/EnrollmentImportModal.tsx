@@ -255,6 +255,16 @@ export function EnrollmentImportModal({
 											, tạo <b>{result.trainees_created}</b> hồ sơ học viên mới
 										</>
 									)}
+									{!!result.staff_linked && (
+										<>
+											, gắn <b>{result.staff_linked}</b> hồ sơ có sẵn với tài khoản nhân viên
+										</>
+									)}
+									{!!result.profiles_filled && (
+										<>
+											, bổ sung thông tin còn trống cho <b>{result.profiles_filled}</b> hồ sơ
+										</>
+									)}
 									{!!result.failed && (
 										<>
 											, <b>{result.failed}</b> dòng lỗi
@@ -266,6 +276,7 @@ export function EnrollmentImportModal({
 								<>
 									<b>{s!.total}</b> dòng: <b>{s!.enroll}</b> sẽ ghi danh
 									{s!.new_trainees > 0 && <> (tạo {s!.new_trainees} hồ sơ học viên mới)</>}
+									{!!s!.link_staff && <> (gắn {s!.link_staff} hồ sơ có sẵn với tài khoản nhân viên)</>}
 									{toApprove > 0 && (
 										<>
 											, <b>{toApprove}</b> đã ghi danh chờ duyệt sẽ được duyệt

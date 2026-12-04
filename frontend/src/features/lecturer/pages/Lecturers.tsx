@@ -5,8 +5,9 @@ import { SearchInput, SelectionCount, RowActions } from '@/shared/components/Tab
 import { PlusSvg, UserCheckSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
-import { isYes } from '@/shared/components/Excel/excelHelpers';
-import { createLecturer, getLecturers } from '../api/lecturerApi';
+import { dateText, isYes } from '@/shared/components/Excel/excelHelpers';
+import { genderLabel } from '@/shared/utils/gender';
+import { createLecturerFromExcel, getLecturers, patchLecturer, type LecturerExcelFields } from '../api/lecturerApi';
 import type { Lecturer } from '../types/lecturer.type';
 import { SkeletonTable } from '../../../shared/components/Loading';
 import { Pagination } from '../../../shared/components/Table/Pagination';
@@ -23,8 +24,21 @@ import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
 import { TableEmpty } from '@/shared/components/EmptyState';
 import { TableError } from '@/shared/components';
 
+// DATE 'YYYY-MM-DD' → dd/mm/yyyy (cắt chuỗi, không qua Date để khỏi lệch múi giờ)
+const dmy = (d?: string | null) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+
+/**
+ * File "Xuất Excel" cũng là file để ĐIỀN THÔNG TIN rồi nhập lại: có cột Mã GV ⇒ nhập lại thì cập
+ * nhật đúng giảng viên đó (không tạo trùng), chỉ ghi ô đã điền. Dòng không có Mã GV ⇒ tạo mới.
+ * Cột không có key (Tài khoản, Trạng thái) chỉ để xem, nhập lại bỏ qua.
+ */
 const EXCEL_COLS: ExcelColumn<Lecturer>[] = [
+	{ header: 'Mã GV', key: 'id', value: (x) => x.id },
 	{ header: 'Họ và tên', key: 'full_name', required: true, value: (x) => x.full_name },
+	{ header: 'Học hàm', key: 'academic_rank', value: (x) => x.academic_rank },
+	{ header: 'Học vị', key: 'academic_degree', value: (x) => x.academic_degree },
+	{ header: 'Ngày sinh', key: 'dob', value: (x) => dmy(x.dob) },
+	{ header: 'Giới tính', key: 'gender', value: (x) => genderLabel(x.gender) },
 	{ header: 'Chuyên môn', key: 'specialty', value: (x) => x.specialty },
 	{ header: 'Mời ngoài', key: 'is_external', value: (x) => (x.is_external ? 'Có' : 'Không') },
 	{ header: 'Số điện thoại', key: 'phone', value: (x) => x.phone },
@@ -32,6 +46,21 @@ const EXCEL_COLS: ExcelColumn<Lecturer>[] = [
 	{ header: 'Tài khoản', value: (x) => x.username },
 	{ header: 'Trạng thái', value: (x) => (x.is_active ? 'Đang hoạt động' : 'Đã vô hiệu') },
 ];
+
+/** Dòng Excel → trường gửi API; ô trống thì không gửi (không xóa dữ liệu đang có). */
+const excelFields = (r: Record<string, string>): LecturerExcelFields => {
+	const out: LecturerExcelFields = {};
+	for (const k of ['full_name', 'specialty', 'phone', 'email', 'academic_rank', 'academic_degree', 'gender'] as const)
+		if (r[k]) out[k] = r[k];
+	if (r.dob) out.dob = dateText(r.dob, 'Ngày sinh');
+	if (r.is_external) out.is_external = isYes(r.is_external);
+	return out;
+};
+
+const importLecturerRow = (r: Record<string, string>) => {
+	const data = excelFields(r);
+	return r.id ? patchLecturer(r.id, data) : createLecturerFromExcel({ ...data, full_name: r.full_name });
+};
 
 export default function Lecturers() {
 	const customCfg = useFormConfig('lecturer', 'admin');
@@ -46,14 +75,13 @@ export default function Lecturers() {
 				itemLabel='giảng viên'
 				columns={EXCEL_COLS}
 				getRows={async () => (await getLecturers({ search: d.search || undefined })).data}
-				importRow={(r) =>
-					createLecturer({
-						full_name: r.full_name,
-						specialty: r.specialty,
-						is_external: isYes(r.is_external),
-						phone: r.phone,
-						email: r.email,
-					})
+				importRow={importLecturerRow}
+				importSubtitle='Dòng có Mã GV: cập nhật giảng viên đó · dòng không có Mã GV: thêm mới'
+				importHint={
+					<>
+						Muốn điền bổ sung thông tin: bấm <b>Xuất Excel</b> để tải danh sách hiện tại (có cột Mã GV), điền
+						rồi nhập lại file đó. Ô để trống giữ nguyên dữ liệu cũ.
+					</>
 				}
 				onImported={d.refreshData}
 			/>

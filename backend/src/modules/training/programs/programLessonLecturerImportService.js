@@ -551,13 +551,13 @@ const buildTemplate = async (programId) => {
 	const factor = await lecturerCreditFactor();
 	addLecturerTotals(wb, ws, {
 		firstRow: 5,
-		cols: { hours: 'D', main: 'E', assistants: 'F' },
+		cols: { hours: 'D', main: 'E' },
 		lastCol: 'F',
 		block: { name: ['B', 'C'], hours: ['D'], credits: 'E' },
 		// Chương trình chưa có buổi dạy ⇒ quy tắc CME của bài chưa có buổi: GV chính đủ số tiết, GV phụ 0
-		cme: { mode: 'main', factor },
+		cme: { factor },
 		creditLabel: 'Giờ tín chỉ CME dự kiến',
-		note: `tự tính theo bảng trên: gõ / sửa tên ở cột Giảng viên, Giảng viên phụ (nhiều người cách nhau dấu ;) hoặc số tiết thì tổng cập nhật ngay. Tổng số tiết tính riêng từng người (chính hay phụ đều đủ số tiết bài). Giờ tín chỉ CME dự kiến khi bài chưa có buổi dạy: giảng viên được đủ số tiết bài, giảng viên phụ 0, × ${fmtHours(factor)} (Thông tư 32/2023/TT-BYT); số ghi thật tính theo các buổi đã dạy của từng khóa.`,
+		note: `chỉ tính giảng viên chính (giảng viên phụ / trợ giảng không tính tiết) — tự tính theo bảng trên: gõ / sửa tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay. Giờ tín chỉ CME dự kiến khi bài chưa có buổi dạy: giảng viên chính được đủ số tiết bài, giảng viên phụ 0, × ${fmtHours(factor)} (Thông tư 32/2023/TT-BYT); số ghi thật tính theo các buổi đã dạy của từng khóa.`,
 	});
 	ws.views = [{ state: 'frozen', ySplit: 4 }];
 	// Tên file theo tên chương trình (giao diện đặt lại tên có dấu khi lưu)

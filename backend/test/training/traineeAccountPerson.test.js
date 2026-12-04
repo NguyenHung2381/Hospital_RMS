@@ -13,6 +13,7 @@ const log = install(async (text) => {
 			{
 				id: 'HV20270001',
 				full_name: 'Nguyễn Văn A',
+				national_id: '040201010437',
 				email: null,
 				phone: null,
 				is_active: true,

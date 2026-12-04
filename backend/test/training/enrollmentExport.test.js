@@ -27,7 +27,9 @@ install(async (text) => {
 });
 const svc = require('../../src/modules/training/courses/enrollmentExportService');
 
+// Mặc định mỗi họ tên là 1 học viên khác nhau (trainee_id theo họ tên)
 const row = (over) => ({
+	trainee_id: `HV-${over.full_name ?? 'Nguyễn Văn An'}`,
 	full_name: 'Nguyễn Văn An',
 	dob: new Date(Date.UTC(1990, 4, 7)),
 	gender: 'male',
@@ -69,6 +71,13 @@ const reload = async (wb) => {
 const LETTERHEAD = 3;
 const headers = (ws) => ws.getRow(LETTERHEAD + 3).values.slice(1);
 const cell = (ws, r, c) => ws.getRow(LETTERHEAD + r).getCell(c).value;
+// Cột theo tên header (1-based) — không phụ thuộc vị trí khi thêm cột
+const colOf = (ws, name) => {
+	const i = headers(ws).indexOf(name);
+	assert.ok(i >= 0, `thiếu cột "${name}"`);
+	return i + 1;
+};
+const val = (ws, r, name) => cell(ws, r, colOf(ws, name));
 
 test('fmtDate: đọc theo getter UTC, không lệch ngày', () => {
 	assert.equal(fmtDate(new Date(Date.UTC(2026, 10, 20, 23, 30))), '20/11/2026');
@@ -114,7 +123,7 @@ test('fileNameOf: slug không dấu', () => {
 	assert.equal(fileNameOf('???'), 'danh-sach-hoc-vien-khoa-hoc.xlsx');
 });
 
-test('chế độ toàn khóa: 1 sheet, có cột Chương trình, sắp theo chương trình rồi theo tên', async () => {
+test('chế độ toàn khóa: 1 sheet, cột Nội dung đăng ký, sắp theo chương trình rồi theo tên', async () => {
 	const wb = buildCourseEnrollmentWorkbook({
 		mode: 'course',
 		course,
@@ -149,44 +158,47 @@ test('chế độ toàn khóa: 1 sheet, có cột Chương trình, sắp theo ch
 	assert.equal(cell(ws, 2, 1), 'Khóa Tim mạch 01 · 01/12/2026 – 31/12/2026 · 4 học viên');
 	assert.deepEqual(headers(ws), [
 		'STT',
+		'Mã học viên',
 		'Họ và tên',
 		'Ngày sinh',
 		'Giới tính',
 		'Số CCCD',
 		'Điện thoại',
 		'Email',
+		'Địa chỉ',
 		'Đơn vị công tác / Khoa',
 		'Trình độ',
 		'Đối tượng',
-		'Chương trình',
+		'Nội dung đăng ký',
 		'Trạng thái',
 		'Ngày đăng ký',
 		'Bắt đầu học',
 		'Kết thúc học',
 		'Tài khoản',
 	]);
-	const names = [4, 5, 6, 7].map((r) => cell(ws, r, 2));
+	const names = [4, 5, 6, 7].map((r) => val(ws, r, 'Họ và tên'));
 	assert.deepEqual(names, ['Nguyễn Văn An', 'Lê Thị Cúc', 'Trần Văn Bình', 'Phạm Văn Dũng']);
 	assert.deepEqual(
 		[4, 5, 6, 7].map((r) => cell(ws, r, 1)),
 		[1, 2, 3, 4],
 	);
-	assert.equal(cell(ws, 4, 3), '07/05/1990');
-	assert.equal(cell(ws, 4, 4), 'Nam');
-	assert.equal(cell(ws, 4, 5), '012345678901');
-	assert.equal(cell(ws, 4, 11), 'Chương trình 1');
-	assert.equal(cell(ws, 6, 11), 'Chương trình hai không mã');
-	assert.equal(cell(ws, 7, 11), '');
-	assert.equal(cell(ws, 4, 12), 'Đã duyệt');
-	assert.equal(cell(ws, 4, 13), '20/11/2026');
+	assert.equal(val(ws, 4, 'Mã học viên'), 'HV-Nguyễn Văn An');
+	assert.equal(val(ws, 4, 'Ngày sinh'), '07/05/1990');
+	assert.equal(val(ws, 4, 'Giới tính'), 'Nam');
+	assert.equal(val(ws, 4, 'Số CCCD'), '012345678901');
+	assert.equal(val(ws, 4, 'Nội dung đăng ký'), 'Chương trình 1');
+	assert.equal(val(ws, 6, 'Nội dung đăng ký'), 'Chương trình hai không mã');
+	assert.equal(val(ws, 7, 'Nội dung đăng ký'), 'Chưa xếp chương trình');
+	assert.equal(val(ws, 4, 'Trạng thái'), 'Đã duyệt');
+	assert.equal(val(ws, 4, 'Ngày đăng ký'), '20/11/2026');
 	// Thời gian học: ngày đã tính sẵn (DATE đọc bằng getter UTC), chưa có ⇒ ô trống
-	assert.equal(cell(ws, 4, 14), '01/12/2026');
-	assert.equal(cell(ws, 4, 15), '15/12/2026');
-	assert.equal(cell(ws, 7, 14), '');
-	assert.equal(cell(ws, 7, 15), '');
+	assert.equal(val(ws, 4, 'Bắt đầu học'), '01/12/2026');
+	assert.equal(val(ws, 4, 'Kết thúc học'), '15/12/2026');
+	assert.equal(val(ws, 7, 'Bắt đầu học'), '');
+	assert.equal(val(ws, 7, 'Kết thúc học'), '');
 	// Tài khoản: tên đăng nhập, chưa cấp ⇒ ô trống
-	assert.equal(cell(ws, 5, 16), 'LTC_0001');
-	assert.equal(cell(ws, 4, 16), '');
+	assert.equal(val(ws, 5, 'Tài khoản'), 'LTC_0001');
+	assert.equal(val(ws, 4, 'Tài khoản'), '');
 });
 
 test('không có quyền nhạy cảm: bỏ hẳn cột Số CCCD', async () => {
@@ -220,10 +232,10 @@ test('đối tượng và đơn vị: nội viện lấy tên khoa, ngoại vi�
 		],
 	});
 	const ws = (await reload(wb)).worksheets[0];
-	assert.equal(cell(ws, 4, 7), 'Khoa Nội');
-	assert.equal(cell(ws, 4, 9), 'Nội viện');
-	assert.equal(cell(ws, 5, 7), 'BV Huyện');
-	assert.equal(cell(ws, 5, 9), 'Ngoại viện');
+	assert.equal(val(ws, 4, 'Đơn vị công tác / Khoa'), 'Khoa Nội');
+	assert.equal(val(ws, 4, 'Đối tượng'), 'Nội viện');
+	assert.equal(val(ws, 5, 'Đơn vị công tác / Khoa'), 'BV Huyện');
+	assert.equal(val(ws, 5, 'Đối tượng'), 'Ngoại viện');
 });
 
 test('chế độ theo chương trình: mỗi chương trình 1 sheet, sheet rỗng vẫn có, chưa xếp riêng', async () => {
@@ -245,8 +257,9 @@ test('chế độ theo chương trình: mỗi chương trình 1 sheet, sheet r�
 	const p1 = out.getWorksheet('Chương trình 1');
 	assert.equal(cell(p1, 2, 1), 'Khóa Tim mạch 01 · Chương trình 1 · 2 học viên');
 	assert.ok(!headers(p1).includes('Chương trình'));
+	assert.ok(headers(p1).includes('Nội dung đăng ký (cả khóa)'));
 	assert.deepEqual(
-		[4, 5].map((r) => cell(p1, r, 2)),
+		[4, 5].map((r) => val(p1, r, 'Họ và tên')),
 		['Nguyễn Văn An', 'Lê Thị Cúc'],
 	);
 	const empty = out.getWorksheet('Chương trình hai không mã');
@@ -268,7 +281,7 @@ test('chương trình mở thêm lớp: có cột Lớp, sắp theo lớp rồi 
 	const col = headers(p1).indexOf('Lớp') + 1;
 	assert.ok(col > 0);
 	assert.deepEqual(
-		[4, 5, 6].map((r) => [cell(p1, r, 2), cell(p1, r, col)]),
+		[4, 5, 6].map((r) => [val(p1, r, 'Họ và tên'), cell(p1, r, col)]),
 		[
 			['Lê Thị Cúc', 'Lớp 1'],
 			['Phạm Văn Dũng', 'Lớp 1'],
@@ -355,4 +368,106 @@ test('getExportData: đọc từ CSDL giả rồi lọc theo tùy chọn', async
 	);
 	assert.equal(data.rows.length, 1);
 	assert.equal(data.rows[0].is_internal, true);
+});
+
+test('toàn khóa: 1 học viên đăng ký nhiều nội dung ⇒ 1 dòng, đủ mọi nội dung, không mất dữ liệu', async () => {
+	const an = { trainee_id: 'HV1', full_name: 'Nguyễn Văn An' };
+	const registered = [
+		{ program_id: 'P1', program_name: 'Chương trình 1', status: 'approved' },
+		{ program_id: 'P2', program_name: 'Chương trình hai không mã', status: 'approved' },
+	];
+	const out = await reload(
+		buildCourseEnrollmentWorkbook({
+			mode: 'course',
+			course,
+			programs,
+			rows: [
+				row({ ...an, program_id: 'P1', registered, address: null, permanent_address: 'Hà Nội' }),
+				row({
+					...an,
+					program_id: 'P2',
+					program_name: 'Chương trình hai không mã',
+					registered,
+					study_start: new Date(Date.UTC(2026, 11, 20)),
+					permanent_address: 'Hà Nội',
+				}),
+				row({ trainee_id: 'HV2', full_name: 'Lê Thị Cúc', address: '12 Lý Thường Kiệt' }),
+			],
+		}),
+	);
+	const ws = out.worksheets[0];
+	assert.equal(
+		cell(ws, 2, 1),
+		'Khóa Tim mạch 01 · 01/12/2026 – 31/12/2026 · 2 học viên · 3 lượt đăng ký',
+	);
+	assert.equal(ws.rowCount, LETTERHEAD + 3 + 2);
+	const byName = {};
+	for (const r of [4, 5]) byName[val(ws, r, 'Họ và tên')] = r;
+	const a = byName['Nguyễn Văn An'];
+	assert.equal(val(ws, a, 'Mã học viên'), 'HV1');
+	assert.equal(val(ws, a, 'Nội dung đăng ký'), 'Chương trình 1; Chương trình hai không mã');
+	// Địa chỉ liên hệ trống ⇒ địa chỉ thường trú
+	assert.equal(val(ws, a, 'Địa chỉ'), 'Hà Nội');
+	// Giá trị khác nhau giữa các ghi danh được nối, không bỏ mất
+	assert.equal(val(ws, a, 'Bắt đầu học'), '01/12/2026; 20/12/2026');
+	assert.equal(val(ws, byName['Lê Thị Cúc'], 'Địa chỉ'), '12 Lý Thường Kiệt');
+});
+
+test('nhiều trạng thái trong file ⇒ ghi trạng thái cạnh từng nội dung', async () => {
+	const registered = [
+		{ program_id: 'P1', program_name: 'Chương trình 1', status: 'approved' },
+		{ program_id: 'P2', program_name: 'Chương trình hai', status: 'pending' },
+	];
+	const out = await reload(
+		buildCourseEnrollmentWorkbook({
+			course,
+			programs,
+			rows: [
+				row({ trainee_id: 'HV1', registered, status: 'approved' }),
+				row({ trainee_id: 'HV1', registered, status: 'pending', program_id: 'P2' }),
+			],
+		}),
+	);
+	const ws = out.worksheets[0];
+	assert.equal(
+		val(ws, 4, 'Nội dung đăng ký'),
+		'Chương trình 1 — Đã duyệt; Chương trình hai — Chờ duyệt',
+	);
+});
+
+test('trường tùy chỉnh của form đăng ký có giá trị ⇒ thêm cột, chọn nhiều nối theo nhãn', async () => {
+	const field = {
+		key: 'shift',
+		label: 'Ca học mong muốn',
+		type: 'multiselect',
+		options: [
+			{ value: 'am', label: 'Sáng' },
+			{ value: 'pm', label: 'Chiều' },
+		],
+	};
+	const out = await reload(
+		buildCourseEnrollmentWorkbook({
+			course,
+			programs,
+			customFields: [field],
+			rows: [row({ custom: { shift: ['am', 'pm'] } })],
+		}),
+	);
+	const ws = out.worksheets[0];
+	assert.equal(val(ws, 4, 'Ca học mong muốn'), 'Sáng; Chiều');
+});
+
+test('attachRegistered: mỗi ghi danh mang danh sách mọi nội dung của học viên, theo thứ tự chương trình', () => {
+	const rows = [
+		row({ trainee_id: 'HV1', program_id: 'P2', program_name: 'Hai' }),
+		row({ trainee_id: 'HV2', program_id: 'P1' }),
+		row({ trainee_id: 'HV1', program_id: 'P1', program_name: 'Một' }),
+	];
+	const out = svc.attachRegistered(rows, programs);
+	assert.deepEqual(
+		out[0].registered.map((x) => x.program_id),
+		['P1', 'P2'],
+	);
+	assert.deepEqual(out[0].registered, out[2].registered);
+	assert.equal(out[1].registered.length, 1);
 });
