@@ -213,6 +213,32 @@ backup_db() {
 	)
 }
 
+# Deploy một bản CŨ HƠN bản đang chạy: DB đã chạy migration mà bản đích không có. Migration
+# có bản hoàn tác (backend/database/rollback/, vd đổi kiểu cột) thì hoàn tác — dùng image ĐANG
+# CHẠY ($1, image đích $2 chưa có file hoàn tác). Migration chỉ thêm thì giữ (bản cũ bỏ qua
+# cột/bảng mới). Image đang chạy chưa có lệnh `migrate down` ⇒ không có gì để hoàn tác.
+# Đặt undone_for_target=true khi đã hoàn tác (nhánh tự quay lại phải chạy lại migration).
+undone_for_target=false
+undo_for_target() {
+	local tool="$1" target="$2" keep plan
+	docker run --rm --entrypoint test "$tool" -d database/rollback 2>/dev/null || return 0
+	keep="$(docker run --rm --entrypoint ls "$target" database/migrations)" || {
+		echo "Không đọc được danh sách migration của image đích $target" >&2
+		return 1
+	}
+	# shellcheck disable=SC2086 # tên file migration không có khoảng trắng
+	plan="$(BACKEND_IMAGE="$tool" migrate down --dry-run --keep $keep)" || {
+		printf '%s\n' "$plan"
+		return 1
+	}
+	printf '%s\n' "$plan"
+	printf '%s' "$plan" | grep -q '^Sẽ hoàn tác:' || return 0
+	if [ -n "${MIGRATION_BACKUP_DIR:-}" ]; then backup_db || return 1; fi
+	# shellcheck disable=SC2086
+	BACKEND_IMAGE="$tool" migrate down --keep $keep || return 1
+	undone_for_target=true
+}
+
 # Gắn tên image mặc định của compose (hospital_rms-backend / -frontend, khi không đặt
 # BACKEND_IMAGE / FRONTEND_IMAGE) cho bản đang chạy. Lệnh compose chạy tay hoặc theo
 # lịch (rotate-jwt-secrets.sh: up -d --force-recreate, setup-server.sh start) không
@@ -324,6 +350,20 @@ expect_version="$(docker image inspect "$BACKEND_IMAGE" \
 expect_version="${expect_version:-$TAG}"
 [ "$expect_version" = "$TAG" ] || echo "Backend không đổi ở $TAG — image build từ commit $expect_version"
 
+if [ -n "$prev_backend" ] && [ "$prev_backend" != "$BACKEND_IMAGE" ]; then
+	echo "── Hoàn tác migration bản đích không có (khi deploy bản cũ hơn)"
+	if ! undo_for_target "$prev_backend" "$BACKEND_IMAGE"; then
+		write_history FAILED-MIGRATION "${prev_backend:-} — hoàn tác migration cho bản cũ hơn lỗi, bản đang chạy giữ nguyên"
+		exit 1
+	fi
+fi
+# deploy.yml chạy riêng bước này bằng deploy.sh của commit workflow khi deploy tay một bản cũ
+# chưa có bước hoàn tác (deploy.sh của bản đó chạy tiếp ngay sau)
+if [ "${UNDO_MIGRATIONS_ONLY:-}" = true ]; then
+	echo "UNDO_MIGRATIONS_ONLY: chỉ hoàn tác migration, không đổi container"
+	exit 0
+fi
+
 echo "── Migration DB"
 if ! status="$(migrate status)"; then
 	printf '%s\n' "$status"
@@ -331,7 +371,9 @@ if ! status="$(migrate status)"; then
 	exit 1
 fi
 printf '%s\n' "$status"
+ran_files=""
 if printf '%s' "$status" | grep -q '^Chờ chạy:'; then
+	ran_files="$(printf '%s\n' "$status" | sed -n '/^Chờ chạy:/,$p' | sed -n 's/^[[:space:]]\{1,\}\([^[:space:]]\{1,\}\.sql\)$/\1/p')"
 	if [ -n "${MIGRATION_BACKUP_DIR:-}" ] && ! backup_db; then
 		write_history FAILED-BACKUP "${prev_backend:-}"
 		exit 1
@@ -370,22 +412,34 @@ fi
 
 # Chỉ ghi ROLLED-BACK khi bản cũ đã khởi động lại VÀ qua smoke test (đúng version
 # của image cũ nếu đọc được). Không thì ROLLBACK-FAILED: hệ thống đang hỏng, cần người.
+rollback_note=""
+if [ -n "$ran_files" ]; then
+	# Bằng image MỚI (có file hoàn tác). File không có bản hoàn tác giữ nguyên (chỉ thêm).
+	echo "── Hoàn tác migration vừa chạy"
+	# shellcheck disable=SC2086 # tên file migration không có khoảng trắng
+	migrate down $ran_files || rollback_note=" — HOÀN TÁC MIGRATION LỖI, schema vẫn là của $TAG"
+fi
 echo "── Quay lại bản cũ: $prev_backend"
 export BACKEND_IMAGE="$prev_backend" FRONTEND_IMAGE="$prev_frontend"
+if [ "$undone_for_target" = true ]; then
+	# Lúc nãy đã hoàn tác migration cho bản đích (cũ hơn) — bản đang quay về cần lại chúng
+	echo "── Chạy lại migration đã hoàn tác"
+	migrate || rollback_note=" — CHẠY LẠI MIGRATION ĐÃ HOÀN TÁC LỖI$rollback_note"
+fi
 prev_version="$(docker image inspect "$prev_backend" \
 	--format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^GIT_SHA=//p' || true)"
 if ! compose up -d --no-build backend frontend; then
-	write_history ROLLBACK-FAILED "$prev_backend — docker compose up bản cũ lỗi; bản mới: $err"
+	write_history ROLLBACK-FAILED "$prev_backend — docker compose up bản cũ lỗi; bản mới: $err$rollback_note"
 	echo "::error::Bản $TAG hỏng và KHÔNG khởi động lại được bản cũ $prev_backend — hệ thống có thể đang ngừng, cần xử lý tay" >&2
 	exit 1
 fi
 if ! rollback_err="$(wait_healthy "$prev_version")"; then
 	compose logs --tail 50 backend || true
-	write_history ROLLBACK-FAILED "$prev_backend — bản cũ cũng lỗi: $rollback_err"
+	write_history ROLLBACK-FAILED "$prev_backend — bản cũ cũng lỗi: $rollback_err$rollback_note"
 	echo "::error::Bản $TAG hỏng, đã chạy lại bản cũ $prev_backend nhưng bản cũ cũng không khoẻ: $rollback_err — cần xử lý tay" >&2
 	exit 1
 fi
 pin_default_tags
-write_history ROLLED-BACK "$prev_backend"
+write_history ROLLED-BACK "$prev_backend$rollback_note"
 echo "Bản $TAG hỏng, đã quay lại $prev_backend. Lỗi: $err" >&2
 exit 1

@@ -22,6 +22,10 @@ const { TABLE } = driver;
 
 // Schema ban đầu ở database/baseline/. MIGRATIONS_DIR ghi đè được (test với thư mục tạm).
 const MIGRATIONS_DIR = process.env.MIGRATIONS_DIR || path.resolve(__dirname, '../../database/migrations');
+// Bản hoàn tác: database/rollback/<tên file migration> (tuỳ chọn). Thư mục riêng để listFiles
+// không coi là migration. Chỉ viết cho migration đổi kiểu / đổi nghĩa dữ liệu — migration chỉ
+// thêm cột/bảng thì tương thích ngược, không cần hoàn tác (backend/README.md, mục Cơ sở dữ liệu).
+const ROLLBACK_DIR = process.env.ROLLBACK_DIR || path.resolve(__dirname, '../../database/rollback');
 
 const listFiles = () =>
 	fs
@@ -197,6 +201,54 @@ const migrate = async ({ dryRun = false, baseline = false, requireTracked = true
 	}
 };
 
+const rollbackText = (name) => {
+	const file = path.join(ROLLBACK_DIR, name);
+	return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n') : null;
+};
+
+/**
+ * Hoàn tác migration đã chạy, theo thứ tự ngược tên file.
+ *   names  — các file cần hoàn tác (`migrate down <file...>`; deploy.sh tự quay lại sau khi
+ *            vừa chạy migration), hoặc
+ *   keep   — danh sách file của bản đích: hoàn tác mọi file DB đã ghi nhận mà bản đích không
+ *            có (deploy một bản cũ hơn).
+ *   dryRun — chỉ trả kế hoạch.
+ * Chỉ file có bản hoàn tác mới được hoàn tác; file không có thì bỏ qua (migration chỉ thêm,
+ * bản cũ vẫn chạy được). Mọi file hoàn tác chạy trong CÙNG 1 transaction kèm việc xoá bản ghi
+ * schema_migrations: hỏng giữa chừng thì không file nào bị hoàn tác (ứng dụng đang chạy không
+ * gặp schema nửa vời).
+ * Trả { undo: [file sẽ / đã hoàn tác], skipped: [file đã chạy mà không có bản hoàn tác] }.
+ */
+// eslint-disable-next-line no-console -- mặc định cho CLI (scripts/migrate.js)
+const down = async ({ names = [], keep = undefined, dryRun = false, log = console.log } = {}) => {
+	const conn = await openConnection();
+	try {
+		if (!(await driver.hasTable(conn))) return { undo: [], skipped: [] };
+		if (!dryRun) await driver.lock(conn);
+		const recorded = new Set((await driver.rows(conn)).map((r) => r.filename));
+		const keepSet = keep ? new Set(keep) : null;
+		const targets = (keepSet ? [...recorded].filter((f) => !keepSet.has(f)) : names.filter((f) => recorded.has(f)))
+			.sort()
+			.reverse();
+		const texts = new Map(targets.map((f) => [f, rollbackText(f)]));
+		const undo = targets.filter((f) => texts.get(f) != null);
+		const skipped = targets.filter((f) => texts.get(f) == null);
+		if (dryRun || !undo.length) return { undo, skipped };
+		const noTx = undo.find((f) => /^--[ \t]*@no-transaction[ \t]*$/m.test(texts.get(f)));
+		if (noTx) throw new Error(`Bản hoàn tác ${noTx} có @no-transaction — không hỗ trợ (cần chạy chung 1 transaction)`);
+		await driver.inTransaction(conn, '', async () => {
+			for (const f of undo) {
+				log(`← ${f}`);
+				await driver.run(conn, `rollback/${f}`, texts.get(f));
+			}
+			await forget(conn, undo);
+		});
+		return { undo, skipped };
+	} finally {
+		await driver.close(conn);
+	}
+};
+
 // Tên file cho migration mới: <ngày>_<mô-tả>.sql. Ngày = hôm nay, hoặc ngày sau
 // file mới nhất nếu file đó đã mang ngày ≥ hôm nay — luôn đứng cuối thứ tự.
 const nextFilename = (description, today = new Date()) => {
@@ -221,6 +273,7 @@ const nextFilename = (description, today = new Date()) => {
 
 module.exports = {
 	MIGRATIONS_DIR,
+	ROLLBACK_DIR,
 	listFiles,
 	readFile,
 	checksum,
@@ -228,6 +281,7 @@ module.exports = {
 	computeStatus,
 	status,
 	migrate,
+	down,
 	nextFilename,
 	// Mẫu file mới cho `npm run migrate new`
 	template: driver.template,
