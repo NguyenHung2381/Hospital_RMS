@@ -560,6 +560,11 @@ GET    /api/v1/system-settings/doc-check  system_settings:manage
 POST   /api/v1/system-settings/doc-check/retry  system_settings:manage
 POST   /api/v1/system-settings/holidays/preview  system_settings:manage
 POST   /api/v1/system-settings/holidays/sync  system_settings:manage
+GET    /api/v1/system-settings/mail-accounts/  system_settings:manage
+POST   /api/v1/system-settings/mail-accounts/  system_settings:manage
+PUT    /api/v1/system-settings/mail-accounts/:id  system_settings:manage
+DELETE /api/v1/system-settings/mail-accounts/:id  system_settings:manage
+POST   /api/v1/system-settings/mail-accounts/:id/test  system_settings:manage
 POST   /api/v1/system-settings/test-clamav  system_settings:manage
 POST   /api/v1/system-settings/test-mail  system_settings:manage
 POST   /api/v1/system-settings/test-recaptcha  system_settings:manage

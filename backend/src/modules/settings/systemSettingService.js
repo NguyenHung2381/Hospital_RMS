@@ -18,12 +18,17 @@ const SECRET_KEYS = new Set([
 //   3. khai báo ô nhập ở frontend features/settings/config/sections.ts.
 const KEYS = [
 	'MAIL_ENABLED',
+	// 'true' ⇒ gửi xoay vòng các tài khoản ở bảng mail_accounts (Tài khoản gửi) — mailService
+	'MAIL_MULTI_ACCOUNT',
 	'SMTP_HOST',
 	'SMTP_PORT',
 	'SMTP_SECURE',
 	'SMTP_USER',
 	'SMTP_PASS',
 	'SMTP_FROM_NAME',
+	// Địa chỉ người gửi khi khác tài khoản đăng nhập SMTP (Brevo, SendGrid... đăng nhập bằng mã
+	// riêng, thư phải gửi từ địa chỉ đã xác minh) — mailService.js
+	'SMTP_FROM_EMAIL',
 	'PUBLIC_BASE_URL',
 	'CME_CYCLE_YEARS',
 	'CME_MIN_HOURS',
@@ -108,6 +113,9 @@ const KEYS = [
 	'TRAINING_DOC_SIGNATURE_CHECK',
 	// JSON: bật/tắt chi tiết theo loại giấy tờ × mục kiểm (signature/signatureRules.js) — rỗng = bật hết
 	'TRAINING_DOC_SIGNATURE_RULES',
+	// Thư báo trúng tuyển khi duyệt đăng ký: địa chỉ trung tâm, người liên hệ — training/courses/admissionEmail.js
+	'TRAINING_ADMISSION_ADDRESS',
+	'TRAINING_ADMISSION_CONTACT',
 	// Chấm điểm Lý thuyết + Thực hành — mặc định ở training/courses/gradeRules.js
 	'GRADE_THEORY_PASS_PCT',
 	'GRADE_PRACTICE_PASS_PCT',
@@ -156,6 +164,7 @@ const isKey = (key) => KEYS.includes(key);
 // đây — nhất là khi cấu hình được nhập từ file JSON ở trang cấu hình.
 const BOOLEAN_KEYS = new Set([
 	'MAIL_ENABLED',
+	'MAIL_MULTI_ACCOUNT',
 	'REQUIRE_2FA_FOR_ADMINS',
 	'PASSWORD_RESET_ENABLED',
 	'MODULE_RESEARCH',
@@ -204,9 +213,16 @@ const validateJsonObject = (value) => {
 		return 'Giá trị phải là JSON hợp lệ';
 	}
 };
+// Địa chỉ email trần (không kèm tên, không xuống dòng — giá trị ghép thẳng vào header From)
+const EMAIL_KEYS = new Set(['SMTP_FROM_EMAIL']);
+const EMAIL_RE = /^[^\s@<>"'(),;:\\]+@[^\s@<>"'(),;:\\]+\.[^\s@<>"'(),;:\\]+$/;
 // null = hợp lệ; ngược lại là thông báo lỗi (dùng khi admin lưu cấu hình)
 const validateSetting = (key, value) => {
 	if (value === null || value === '') return null;
+	if (EMAIL_KEYS.has(key))
+		return value.length <= 254 && EMAIL_RE.test(value)
+			? null
+			: 'Phải là một địa chỉ email, vd no-reply@benhvien.vn';
 	if (JSON_OBJECT_KEYS.has(key)) return validateJsonObject(value);
 	if (ENUM_KEYS[key])
 		return ENUM_KEYS[key].includes(value) ? null : `Giá trị phải là ${ENUM_KEYS[key].join('/')}`;
@@ -227,6 +243,7 @@ const SUPERUSER_KEYS = new Set([
 	'SMTP_USER',
 	'SMTP_SECURE',
 	'MAIL_ENABLED',
+	'MAIL_MULTI_ACCOUNT',
 ]);
 const sameValue = (a, b) =>
 	(a === null || a === undefined || a === '' ? null : String(a)) ===

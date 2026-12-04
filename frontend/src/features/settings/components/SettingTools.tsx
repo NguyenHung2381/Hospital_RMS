@@ -30,10 +30,13 @@ export function MailTestTool({ dirty }: { dirty: boolean }) {
 	};
 	return (
 		<div className={styles.toolRow}>
+			<label className={styles.toolLabel} htmlFor='mail-test-to'>
+				Gửi thư thử tới
+			</label>
 			<input
+				id='mail-test-to'
 				className={styles.input}
 				type='email'
-				aria-label='Địa chỉ email nhận thư thử'
 				placeholder='email-nhan@benhvien.vn'
 				value={to}
 				onChange={(e) => setTo(e.target.value)}

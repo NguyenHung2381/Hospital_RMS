@@ -104,6 +104,68 @@ export interface HolidayPreview {
 	} | null;
 }
 
+/** Việc gửi email giao được cho tài khoản gửi (backend notifications/mailTasks.js) */
+export interface MailTask {
+	key: string;
+	label: string;
+	hint: string;
+}
+
+/** Tài khoản gửi email trong bể xoay vòng (GET /system-settings/mail-accounts) — không kèm mật khẩu */
+export interface MailAccount {
+	id: number;
+	email: string;
+	/** Mã việc đảm nhận; 'DEFAULT' = cả việc chưa giao riêng; rỗng = chỉ việc chưa giao riêng */
+	tasks: string[];
+	daily_limit: number | null;
+	note: string | null;
+	is_active: boolean;
+	/** Máy chủ SMTP riêng; null = Gmail */
+	smtp_host: string | null;
+	smtp_port: number | null;
+	/** '' = STARTTLS, 'ssl' = SSL/TLS */
+	smtp_secure: string;
+	status: {
+		/** Số người nhận đã gửi trong 24 giờ gần nhất */
+		sent_24h: number;
+		/** null = không đặt trần (tài khoản chính gửi qua dịch vụ khác Gmail) */
+		daily_limit: number | null;
+		/** Đang tạm nghỉ vì lỗi: quota (hết hạn mức Gmail), throttled (bị hãm), auth (sai mật khẩu) */
+		resting: { kind: 'quota' | 'throttled' | 'auth'; until: string } | null;
+	};
+}
+
+export interface MailAccountForm {
+	email: string;
+	/** Để trống khi sửa = giữ mật khẩu cũ */
+	password: string;
+	tasks: string[];
+	daily_limit: number | null;
+	note: string;
+	smtp_host: string;
+	smtp_port: number | null;
+	smtp_secure: string;
+	is_active?: boolean;
+}
+
+export interface MailAccountsData {
+	accounts: MailAccount[];
+	tasks: MailTask[];
+	default_task: string;
+	default_daily_limit: number;
+	/** Tài khoản chính (mục Tài khoản chính) — cũng làm việc chưa giao riêng */
+	main: { label: string; host: string | null; status: MailAccount['status'] } | null;
+}
+
+export const mailAccountsApi = {
+	list: () => apiClient.get<MailAccountsData>('/system-settings/mail-accounts'),
+	create: (data: MailAccountForm) => apiClient.post<MailAccount>('/system-settings/mail-accounts', data),
+	update: (id: number, data: Partial<MailAccountForm>) =>
+		apiClient.put<MailAccount>(`/system-settings/mail-accounts/${id}`, data),
+	remove: (id: number) => apiClient.delete<null>(`/system-settings/mail-accounts/${id}`),
+	test: (id: number, to: string) => apiClient.post<null>(`/system-settings/mail-accounts/${id}/test`, { to }),
+};
+
 export const settingsApi = {
 	list: () => apiClient.get<SettingRow[]>('/system-settings'),
 	update: (key: string, value: string) => apiClient.put<SettingRow>(`/system-settings/${seg(key)}`, { value }),

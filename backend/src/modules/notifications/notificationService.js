@@ -199,7 +199,7 @@ const queueEmails = async (title, message, userIds, mailEvent) => {
 
 	// Không chờ SMTP — gửi tuần tự ở nền: thông báo chung có thể tới hàng trăm
 	// người, mở song song từng ấy kết nối sẽ bị Gmail chặn.
-	// ponytail: Gmail giới hạn ~500 thư/ngày/tài khoản, cần hàng đợi + SMTP riêng nếu vượt.
+	// Gmail giới hạn ~500 thư/ngày/tài khoản — tạm xoay vòng nhiều tài khoản gửi (smtpPool.js, Cấu hình hệ thống → Email).
 	mailQueue.enqueue(`thông báo "${title}"`, async () => {
 		const pool = await getPool();
 		// Chỉ tài khoản đang hoạt động (giống insertNotifications) — xét lúc job chạy:
@@ -218,6 +218,8 @@ const queueEmails = async (title, message, userIds, mailEvent) => {
 				to: u.email,
 				subject: title,
 				html: mailService.renderNotificationEmail({ fullName: u.full_name, title, message }),
+				// Công tắc chức năng đã xét ở đầu hàm — mã việc chỉ để chọn tài khoản gửi
+				route: mailEvent || 'NOTIFICATION',
 			});
 		}
 	});

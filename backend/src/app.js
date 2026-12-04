@@ -313,6 +313,7 @@ app.use(
 	`${API}/system-settings`,
 	require('./modules/training/registration/docCheck/docCheck.routes'),
 );
+app.use(`${API}/system-settings/mail-accounts`, require('./modules/settings/mailAccounts.routes'));
 app.use(`${API}/system-settings`, require('./modules/settings/systemSettings.routes'));
 app.use(`${API}/signing`, require('./modules/signing/signing.routes'));
 app.use(`${API}/sign-requests`, require('./modules/signing/requests/signRequests.routes'));

@@ -177,6 +177,7 @@ textarea.input { resize: vertical; min-height: 64px; }
 .toolRow .input { flex: 1; min-width: 220px; max-width: 360px; }
 .toolHint { font-size: var(--font-size-xs); color: var(--tone-amber-fg); }
 .toolNote { font-size: var(--font-size-xs); color: var(--color-gray-500, var(--color-gray-600)); }
+.toolLabel { font-size: var(--font-size-sm); font-weight: 500; color: var(--color-gray-700); }
 .helper { margin: 0 var(--space-5) var(--space-4); padding: var(--space-3) var(--space-4); background: var(--tone-green-bg); border: 1px dashed var(--tone-green-border); border-radius: var(--radius-lg); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .helperIcon { width: 16px; height: 16px; color: var(--tone-green-fg); flex: none; }
 .helperText { flex: 1; min-width: 220px; font-size: var(--font-size-sm); color: var(--color-gray-700); }

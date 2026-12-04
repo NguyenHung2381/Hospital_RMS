@@ -18,6 +18,7 @@ import styles from './SystemSettings.module.css';
 import DocCheckPanel from '../components/DocCheckPanel';
 import RecaptchaTestPanel from '../components/RecaptchaTestPanel';
 import { AttendanceHelper, ClamavTestTool, HolidayPreview, MailTestTool } from '../components/SettingTools';
+import { MailAccountsTool } from '../components/MailAccountsTool';
 import { BankConnectTool } from '../components/BankConnectTool';
 import {
 	CATS,
@@ -589,6 +590,14 @@ export default function SystemSettings() {
 		switch (tool) {
 			case 'mail-test':
 				return <MailTestTool dirty={hasDirty} />;
+			case 'mail-accounts':
+				return (
+					<MailAccountsTool
+						superuser={superuser}
+						on={form.MAIL_MULTI_ACCOUNT === 'true'}
+						enabled={saved.MAIL_MULTI_ACCOUNT === 'true'}
+					/>
+				);
 			case 'clamav-test':
 				return <ClamavTestTool host={clamHost ?? ''} dirty={hasDirty} />;
 			case 'doc-check':
