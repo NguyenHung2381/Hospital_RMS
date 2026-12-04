@@ -173,7 +173,8 @@ const linkStaffAccount = async (pool, trainee, actorId) => {
 			.input('actor_id', sql.VarChar(20), actorId).query(`
         UPDATE trainees SET staff_user_id = @uid, updated_at = ${nowSql}, updated_by = @actor_id
         WHERE id = @tid AND staff_user_id IS NULL AND hidden_at IS NULL`);
-		if (!upd.rowsAffected?.[0]) throw httpError(409, 'Hồ sơ vừa được gắn tài khoản khác — tải lại trang');
+		if (!upd.rowsAffected?.[0])
+			throw httpError(409, 'Hồ sơ vừa được gắn tài khoản khác — tải lại trang');
 		await tx.commit();
 		return { user: { id: user.id, username: user.username } };
 	} catch (err) {

@@ -55,7 +55,13 @@ test('hồ sơ đã gắn nhân viên ⇒ không cấp tài khoản học viên,
 	assert.equal(r.credentials.length, 0);
 	assert.equal(r.skipped.length, 0);
 	assert.deepEqual(r.staff_accounts, [
-		{ trainee_id: 'HV1', full_name: '[TEST] Hoàng Trần Thuỷ', user_id: 'NV01', username: 'thuy.ht', newly_linked: false },
+		{
+			trainee_id: 'HV1',
+			full_name: '[TEST] Hoàng Trần Thuỷ',
+			user_id: 'NV01',
+			username: 'thuy.ht',
+			newly_linked: false,
+		},
 	]);
 	assert.equal(has(/INSERT INTO users/), false);
 	assert.equal(linkUpdate(), undefined);
