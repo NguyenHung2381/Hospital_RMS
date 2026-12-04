@@ -163,6 +163,57 @@ export const moveToClass = (courseId: string, classId: string, enrollmentIds: st
 		class_id: classId,
 		enrollment_ids: enrollmentIds,
 	});
+/** Lớp của chương trình học viên ở 1 khóa có thể chuyển tới (backend enrollmentTransferService). */
+export interface TransferClass {
+	class_id: string;
+	class_no: number;
+	class_max: number | null;
+	class_approved: number;
+	class_min: number;
+	opened: boolean;
+	started: boolean;
+	start_date: string | null;
+	end_date: string | null;
+	/** null = không giới hạn sĩ số */
+	room: number | null;
+}
+export interface TransferTarget {
+	course_id: string;
+	course_name: string;
+	start_date: string | null;
+	end_date: string | null;
+	is_rolling: boolean;
+	/** Khóa hiện tại — chỉ có khi đổi lớp được (đã duyệt, chương trình có từ 2 lớp) */
+	is_current: boolean;
+	/** Học viên đã có hồ sơ chương trình này ở khóa đó */
+	duplicate: boolean;
+	/** Khóa xét sĩ số theo lớp */
+	class_rule: boolean;
+	classes: TransferClass[];
+}
+export interface TransferTargets {
+	enrollment: {
+		id: string;
+		status: EnrollmentStatus;
+		course_id: string;
+		course_name: string;
+		program_id: string;
+		class_id: string | null;
+		trainee_name: string;
+		/** Khóa hiện tại xét sĩ số theo lớp */
+		class_rule: boolean;
+	};
+	targets: TransferTarget[];
+}
+/** Nơi chuyển được 1 hồ sơ: lớp khác cùng khóa, khóa khác cùng chương trình. */
+export const getTransferTargets = (enrollmentId: string) =>
+	apiClient.get<TransferTargets>(`/courses/enrollments/${seg(enrollmentId)}/transfer-targets`);
+/** Chuyển 1 hồ sơ sang lớp / khóa khác (classId bỏ trống ⇒ lớp còn chỗ đầu tiên). */
+export const transferEnrollment = (enrollmentId: string, courseId: string, classId: string | null) =>
+	apiClient.post<{ course_id: string; course_name: string; class_no: number | null; status: EnrollmentStatus }>(
+		`/courses/enrollments/${seg(enrollmentId)}/transfer`,
+		{ course_id: courseId, class_id: classId },
+	);
 /** Gợi ý ngày học (backend utils/classDates.js). */
 export interface ClassDateSuggestion {
 	start_date: string;

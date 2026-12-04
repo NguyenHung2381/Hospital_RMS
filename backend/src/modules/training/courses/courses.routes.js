@@ -3,6 +3,7 @@ const { body, query } = require('express-validator');
 const ctrl = require('./courseController');
 const practiceCtrl = require('./practiceRecordController');
 const waitlistCtrl = require('./waitlistController');
+const transferCtrl = require('./enrollmentTransferController');
 const registrationCtrl = require('./registrationReviewController');
 const { updateRegistrationSettingsRules } = require('./registrationSettings.validators');
 const enrollmentExportCtrl = require('./enrollmentExportController');
@@ -451,6 +452,29 @@ router.post(
 	[body('ids').isArray({ min: 1 }), body('status').isIn(['approved', 'rejected'])],
 	validate,
 	ctrl.bulkDecideEnrollments,
+);
+// Chuyển lớp / khóa 1 hồ sơ: lớp khác cùng khóa, hoặc khóa khác cùng chương trình.
+router.get(
+	'/enrollments/:enrollmentId/transfer-targets',
+	authorizePermission(['courses', 'approve']),
+	courseScoped('approve'),
+	transferCtrl.listTargets,
+);
+router.post(
+	'/enrollments/:enrollmentId/transfer',
+	authorizePermission(['courses', 'approve']),
+	courseScoped('approve'),
+	[
+		body('course_id')
+			.isString()
+			.trim()
+			.notEmpty()
+			.isLength({ max: 20 })
+			.withMessage('Vui lòng chọn khóa'),
+		body('class_id').optional({ nullable: true, values: 'falsy' }).isString().isLength({ max: 20 }),
+	],
+	validate,
+	transferCtrl.transfer,
 );
 router.delete(
 	'/enrollments/:enrollmentId',

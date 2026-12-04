@@ -179,6 +179,8 @@ GET    /api/v1/courses/enrollments/:enrollmentId/rotations  courses:read
 POST   /api/v1/courses/enrollments/:enrollmentId/rotations/auto  courses:update
 POST   /api/v1/courses/enrollments/:enrollmentId/rotations/schedule  courses:update
 POST   /api/v1/courses/enrollments/:enrollmentId/rotations/segment  courses:update
+POST   /api/v1/courses/enrollments/:enrollmentId/transfer  courses:approve
+GET    /api/v1/courses/enrollments/:enrollmentId/transfer-targets  courses:approve
 POST   /api/v1/courses/enrollments/bulk-decide  courses:approve
 DELETE /api/v1/courses/grades/:gradeId  courses:update
 DELETE /api/v1/courses/lecturer-assignments/:assignmentId  courses:update
