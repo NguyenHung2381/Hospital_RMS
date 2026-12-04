@@ -119,8 +119,8 @@ export function TraineeAccountSection({
 				<div className={`${ds.infoItem} ${ds.infoItemFull}`}>
 					<span className={ds.factLabel}>
 						Tài khoản học viên được cấp riêng, tách khỏi tài khoản nội viện — kể cả học viên là nhân
-						viên bệnh viện. Tên đăng nhập dạng viết tắt họ tên + số thứ tự (vd NVA_0001); mật khẩu tạm
-						sinh ngẫu nhiên, phải đổi ở lần đăng nhập đầu. Xóa hoặc ngừng hồ sơ học viên sẽ khóa
+						viên bệnh viện. Tên đăng nhập là số CCCD của học viên (hồ sơ phải có CCCD); mật khẩu mặc định 12345
+						— phải đổi ở lần đăng nhập đầu. Xóa hoặc ngừng hồ sơ học viên sẽ khóa
 						tài khoản.
 					</span>
 				</div>
