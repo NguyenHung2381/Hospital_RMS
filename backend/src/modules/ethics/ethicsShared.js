@@ -26,6 +26,16 @@ const toDate = (value, label) => {
 	return s;
 };
 
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(:\d{2})?$/;
+
+/** 'HH:MM' (bỏ phần giây nếu có); rỗng → null; sai → 400. */
+const toTime = (value, label) => {
+	if (value === undefined || value === null || value === '') return null;
+	const s = String(value).trim();
+	if (!TIME_RE.test(s)) throw badRequest(`${label} không hợp lệ (dạng giờ:phút, vd 08:30)`);
+	return s.slice(0, 5);
+};
+
 /** Chuỗi đã trim; rỗng → null; quá dài → 400. */
 const toText = (value, label, max) => {
 	if (value === undefined || value === null) return null;
@@ -36,17 +46,22 @@ const toText = (value, label, max) => {
 };
 
 /**
- * Làm sạch dữ liệu theo danh sách trường: [field, kind ('text'|'date'), sqlType, label, max?,
- * required?]. partial = true (sửa): chỉ trả trường có gửi; trường bắt buộc gửi rỗng ⇒ 400.
+ * Làm sạch dữ liệu theo danh sách trường: [field, kind ('text'|'date'|'time'), sqlType, label,
+ * max?, required?]. partial = true (sửa): chỉ trả trường có gửi; trường bắt buộc gửi rỗng ⇒ 400.
  * @param {Record<string, any>} data
- * @param {Array<[string, 'text'|'date', any, string, number?, boolean?]>} fields
+ * @param {Array<[string, 'text'|'date'|'time', any, string, number?, boolean?]>} fields
  */
 const cleanFields = (data, fields, { partial = false } = {}) => {
 	/** @type {Record<string, any>} */
 	const out = {};
 	for (const [field, kind, , label, max, required] of fields) {
 		if (partial && data[field] === undefined) continue;
-		const v = kind === 'date' ? toDate(data[field], label) : toText(data[field], label, max);
+		const v =
+			kind === 'date'
+				? toDate(data[field], label)
+				: kind === 'time'
+					? toTime(data[field], label)
+					: toText(data[field], label, max);
 		if (required && v === null) throw badRequest(`Vui lòng nhập ${label.toLowerCase()}`);
 		out[field] = v;
 	}
@@ -155,6 +170,7 @@ module.exports = {
 	ETHICS_FILE_EXTENSIONS,
 	notify,
 	toDate,
+	toTime,
 	toText,
 	cleanFields,
 	assertUniqueNo,

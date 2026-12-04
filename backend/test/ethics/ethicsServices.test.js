@@ -1,4 +1,4 @@
-// Cổng Hội đồng Đạo đức (ethicsDecisionService, ethicsCertificateService) với CSDL giả:
+// Cổng Hội đồng Đạo đức (quyết định, thư mời họp, quy trình, giấy chứng nhận) với CSDL giả:
 // kiểm tra dữ liệu nhập, chặn trùng số văn bản trong năm, ghi người thao tác, tìm kiếm
 // tham số hoá, gắn / gỡ file đính kèm.
 const test = require('node:test');
@@ -32,7 +32,7 @@ const log = install(async (text, inputs) => {
 	if (text.includes('lower(btrim(')) return state.duplicate ? [{ id: 'KHAC' }] : [];
 	if (text.includes('FROM topics WHERE id = @topic_id'))
 		return state.topicExists ? [{ id: inputs.topic_id }] : [];
-	if (text.includes('WHERE d.id = @id') || text.includes('WHERE c.id = @id'))
+	if (/WHERE [dcip]\.id = @id/.test(text))
 		return state.existing ? [{ ...state.existing, id: inputs.id }] : [];
 	if (text.startsWith('UPDATE ethics_') && text.includes('RETURNING'))
 		return state.updateHits ? [{ old_id: 'TF_CU' }] : [];
@@ -43,6 +43,8 @@ const log = install(async (text, inputs) => {
 
 const decisions = require('../../src/modules/ethics/ethicsDecisionService');
 const certificates = require('../../src/modules/ethics/ethicsCertificateService');
+const invitations = require('../../src/modules/ethics/ethicsInvitationService');
+const procedures = require('../../src/modules/ethics/ethicsProcedureService');
 
 const reset = () => {
 	log.length = 0;
@@ -215,13 +217,15 @@ test('giấy chứng nhận: thiếu nội dung đề tài ⇒ 400; đề tài l
 	assert.equal(writes().length, 0);
 });
 
-test('giấy chứng nhận: tạo mới, năm so trùng = năm họp (chưa có thì năm biên bản)', async () => {
+test('giấy chứng nhận: tạo mới, năm so trùng = năm họp; nhận mã đề tài, bỏ ngày biên bản', async () => {
 	reset();
 	await certificates.create(
 		{
+			meeting_date: '2026-04-10',
 			minutes_date: '2026-04-10',
 			minutes_title: 'Biên bản họp HĐĐĐ',
 			certificate_no: '03/2026/GCN-HĐĐĐ',
+			topic_code: ' NCKH-2026-15 ',
 			topic_content: 'Đánh giá hiệu quả ...',
 			topic_id: '',
 		},
@@ -229,7 +233,9 @@ test('giấy chứng nhận: tạo mới, năm so trùng = năm họp (chưa có
 	);
 	assert.equal(find('lower(btrim(').inputs.year, 2026);
 	const ins = find('INSERT INTO ethics_certificates');
-	assert.equal(ins.inputs.meeting_date, null);
+	assert.equal(ins.inputs.meeting_date, '2026-04-10');
+	assert.equal(ins.inputs.topic_code, 'NCKH-2026-15');
+	assert.ok(!ins.text.includes('minutes_date'), 'không ghi ngày biên bản nữa');
 	assert.equal(ins.inputs.topic_id, null);
 	assert.equal(ins.inputs.certificate_no, '03/2026/GCN-HĐĐĐ');
 	assert.match(ins.inputs.new_id, /^GCN[0-9A-F]{17}$/);
@@ -249,7 +255,6 @@ test('giấy chứng nhận: sửa ngày họp ⇒ so trùng số hiện có the
 	state.existing = {
 		certificate_no: '03/GCN',
 		meeting_date: new Date(2025, 11, 20),
-		minutes_date: null,
 		topic_content: 'X',
 	};
 	await certificates.update('GCN1', { meeting_date: '2026-01-05', topic_id: null }, 'A');
@@ -263,17 +268,19 @@ test('giấy chứng nhận: sửa ngày họp ⇒ so trùng số hiện có the
 	assert.ok(!/certificate_no =|topic_content =/.test(upd.text));
 });
 
-test('giấy chứng nhận: 2 loại file vào đúng cột / thư mục; xoá gỡ cả 2 file', async () => {
+test('giấy chứng nhận: 3 loại file vào đúng cột / thư mục; xoá gỡ cả 3 file', async () => {
 	reset();
 	state.existing = { topic_content: 'X' };
 	await certificates.setFile('GCN1', 'minutes', { filename: 'bb.pdf' }, 'A');
 	await certificates.setFile('GCN1', 'certificate', { filename: 'gcn.pdf' }, 'A');
+	await certificates.setFile('GCN1', 'research', { filename: 'hs.pdf' }, 'A');
 	assert.deepEqual(
 		files.saved.map((f) => f.entity_type),
-		['ethics_minutes', 'ethics_certificate'],
+		['ethics_minutes', 'ethics_certificate', 'ethics_research'],
 	);
 	find('SET minutes_file_id = @file_id');
 	find('SET certificate_file_id = @file_id');
+	find('SET research_file_id = @file_id');
 
 	reset();
 	await certificates.clearFile('GCN1', 'certificate', 'A');
@@ -281,16 +288,17 @@ test('giấy chứng nhận: 2 loại file vào đúng cột / thư mục; xoá 
 	assert.deepEqual(files.deleted, ['TF_CU']);
 
 	reset();
-	state.deleted = { minutes_file_id: 'TF1', certificate_file_id: null };
+	state.deleted = { minutes_file_id: 'TF1', certificate_file_id: null, research_file_id: 'TF3' };
 	await certificates.remove('GCN1', 'A');
-	assert.deepEqual(files.deleted, ['TF1']);
+	assert.deepEqual(files.deleted, ['TF1', 'TF3']);
 });
 
-test('giấy chứng nhận: lọc thiếu file = thiếu biên bản HOẶC thiếu giấy; gợi ý đề tài cần từ khoá', async () => {
+test('giấy chứng nhận: lọc thiếu file = thiếu 1 trong 3 file; tìm cả mã đề tài; gợi ý đề tài cần từ khoá', async () => {
 	reset();
 	await certificates.getAll({ file: 'missing', search: 'tim mach' }).catch(() => {});
-	assert.match(log[0].text, /\(mf\.id IS NULL OR cf\.id IS NULL\)/);
+	assert.match(log[0].text, /\(mf\.id IS NULL OR cf\.id IS NULL OR rf\.id IS NULL\)/);
 	assert.match(log[0].text, /t\.title/);
+	assert.match(log[0].text, /c\.topic_code/);
 	reset();
 	assert.deepEqual(await certificates.topicOptions('   '), []);
 	assert.equal(log.length, 0);
@@ -324,4 +332,123 @@ test('file đính kèm trả về khóa file_url ⇒ middleware ký link /upload
 	const c = await certificates.getById('GCN1');
 	assert.match(signDeep(c).minutes_file.file_url, /\?exp=\d+&sig=/);
 	assert.equal(c.certificate_file, null);
+	assert.equal(c.research_file, null);
+});
+
+// ─── Thư mời họp ───────────────────────────────────────────────────────────────
+
+test('thư mời: thiếu ngày họp / nội dung ⇒ 400; giờ sai ⇒ 400', async () => {
+	reset();
+	await assert.rejects(invitations.create({ content: 'Họp xét duyệt' }, 'A'), { statusCode: 400 });
+	await assert.rejects(invitations.create({ meeting_date: '2026-05-04' }, 'A'), {
+		statusCode: 400,
+	});
+	for (const meeting_time of ['25:00', '8h30', '08:60']) {
+		await assert.rejects(
+			invitations.create({ meeting_date: '2026-05-04', content: 'X', meeting_time }, 'A'),
+			{ statusCode: 400 },
+			meeting_time,
+		);
+	}
+	assert.equal(writes().length, 0);
+});
+
+test('thư mời: tạo mới — giờ HH:MM, trùng số trong năm họp ⇒ 409', async () => {
+	reset();
+	await invitations.create(
+		{
+			meeting_date: '2026-05-04',
+			meeting_time: '14:00:00',
+			invitation_no: ' 12/TM-HĐĐĐ ',
+			content: 'Xét duyệt đề cương',
+			location: 'Phòng họp A',
+		},
+		'A',
+	);
+	const dup = find('lower(btrim(');
+	assert.equal(dup.inputs.no, '12/TM-HĐĐĐ');
+	assert.equal(dup.inputs.year, 2026);
+	const ins = find('INSERT INTO ethics_invitations');
+	assert.equal(ins.inputs.meeting_time, '14:00');
+	assert.equal(ins.inputs.location, 'Phòng họp A');
+	assert.match(ins.inputs.new_id, /^TM[0-9A-F]{18}$/);
+
+	reset();
+	state.duplicate = true;
+	await assert.rejects(
+		invitations.create({ meeting_date: '2026-05-04', invitation_no: '12/TM', content: 'X' }, 'A'),
+		{ statusCode: 409 },
+	);
+	assert.equal(writes().length, 0);
+});
+
+test('thư mời: file vào thư mục ethics_invitation; lọc năm theo ngày họp', async () => {
+	reset();
+	state.existing = { content: 'X' };
+	await invitations.setFile('TM1', { filename: 'tm.pdf' }, 'A');
+	assert.equal(files.saved[0].entity_type, 'ethics_invitation');
+	find('UPDATE ethics_invitations SET file_id = @file_id');
+
+	reset();
+	await invitations.getAll({ year: '2026', search: 'phong hop' }).catch(() => {});
+	assert.match(log[0].text, /EXTRACT\(YEAR FROM i\.meeting_date\)/);
+	assert.match(log[0].text, /i\.location/);
+});
+
+// ─── Quy trình ─────────────────────────────────────────────────────────────────
+
+test('quy trình: thiếu mã / tên ⇒ 400', async () => {
+	reset();
+	await assert.rejects(procedures.create({ title: 'Quy trình xét duyệt' }, 'A'), {
+		statusCode: 400,
+	});
+	await assert.rejects(procedures.create({ code: 'QT.HĐĐĐ.01' }, 'A'), { statusCode: 400 });
+	assert.equal(writes().length, 0);
+});
+
+test('quy trình: chặn trùng theo (mã, phiên bản), không theo năm', async () => {
+	reset();
+	await procedures.create(
+		{ code: 'QT.HĐĐĐ.01', title: 'Xét duyệt', version: '2.0', issue_date: '2026-01-10' },
+		'A',
+	);
+	const dup = find('lower(btrim(code))');
+	assert.equal(dup.inputs.code, 'QT.HĐĐĐ.01');
+	assert.equal(dup.inputs.version, '2.0');
+	assert.ok(!('year' in dup.inputs));
+	assert.match(find('INSERT INTO ethics_procedures').inputs.new_id, /^QT[0-9A-F]{18}$/);
+
+	reset();
+	state.duplicate = true;
+	await assert.rejects(procedures.create({ code: 'QT.HĐĐĐ.01', title: 'X', version: '2.0' }, 'A'), {
+		statusCode: 409,
+		message: /phiên bản 2\.0/,
+	});
+	assert.equal(writes().length, 0);
+});
+
+test('quy trình: sửa phiên bản ⇒ so trùng với mã hiện có, trừ chính nó; sửa tên thì không so', async () => {
+	reset();
+	state.existing = { code: 'QT.01', title: 'X', version: '1.0', issue_date: null };
+	await procedures.update('QT1', { version: '1.1' }, 'A');
+	const dup = find('lower(btrim(code))');
+	assert.equal(dup.inputs.code, 'QT.01');
+	assert.equal(dup.inputs.version, '1.1');
+	assert.equal(dup.inputs.exclude_id, 'QT1');
+
+	reset();
+	state.existing = { code: 'QT.01', title: 'X', version: '1.0', issue_date: null };
+	await procedures.update('QT1', { title: 'Y' }, 'A');
+	assert.ok(!log.some((l) => l.text.includes('lower(btrim(')));
+});
+
+test('quy trình: file vào thư mục ethics_procedure; xoá gỡ file', async () => {
+	reset();
+	state.existing = { code: 'QT.01', title: 'X' };
+	await procedures.setFile('QT1', { filename: 'qt.pdf' }, 'A');
+	assert.equal(files.saved[0].entity_type, 'ethics_procedure');
+	reset();
+	state.deleted = { file_id: 'TF7' };
+	await procedures.remove('QT1', 'A');
+	assert.deepEqual(files.deleted, ['TF7']);
 });

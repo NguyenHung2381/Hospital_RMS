@@ -54,7 +54,7 @@ const BUSINESS_MODULES = [
 				],
 			},
 			{
-				// Cổng theo dõi Hội đồng Đạo đức (quyết định + giấy chứng nhận). Lần đầu tạo cấp
+				// Cổng theo dõi Hội đồng Đạo đức (quyết định, thư mời họp, quy trình, giấy chứng nhận). Lần đầu tạo cấp
 				// theo quyền hội đồng chấm tương ứng — cùng bộ phận quản lý NCKH.
 				key: 'ethics_council',
 				label: 'Hội đồng Đạo đức',
@@ -63,30 +63,26 @@ const BUSINESS_MODULES = [
 						'PERM-ETH-READ',
 						'read',
 						'Xem Hội đồng Đạo đức',
-						'Xem danh mục quyết định và giấy chứng nhận Hội đồng Đạo đức',
+						'Xem quyết định, thư mời họp, quy trình và giấy chứng nhận Hội đồng Đạo đức',
 						{ seedFrom: ['councils:read'] },
 					),
 					p(
 						'PERM-ETH-CREATE',
 						'create',
 						'Thêm văn bản HĐĐĐ',
-						'Thêm quyết định / giấy chứng nhận Hội đồng Đạo đức',
+						'Thêm quyết định, thư mời họp, quy trình, giấy chứng nhận Hội đồng Đạo đức',
 						{ seedFrom: ['councils:create'] },
 					),
 					p(
 						'PERM-ETH-UPDATE',
 						'update',
 						'Sửa văn bản HĐĐĐ',
-						'Sửa thông tin và file đính kèm quyết định / giấy chứng nhận Hội đồng Đạo đức',
+						'Sửa thông tin và file đính kèm văn bản Hội đồng Đạo đức',
 						{ seedFrom: ['councils:update'] },
 					),
-					p(
-						'PERM-ETH-DELETE',
-						'delete',
-						'Xóa văn bản HĐĐĐ',
-						'Xóa quyết định / giấy chứng nhận Hội đồng Đạo đức',
-						{ seedFrom: ['councils:delete'] },
-					),
+					p('PERM-ETH-DELETE', 'delete', 'Xóa văn bản HĐĐĐ', 'Xóa văn bản Hội đồng Đạo đức', {
+						seedFrom: ['councils:delete'],
+					}),
 				],
 			},
 			{

@@ -1,6 +1,7 @@
 // Danh mục Giấy chứng nhận Hội đồng Đạo đức (bảng ethics_certificates — 2027-02-18_hoi_dong_dao_duc.sql):
-// ngày họp hội đồng, biên bản (ngày, tên, file), số giấy chứng nhận, nội dung đề tài được
-// chứng nhận, file giấy chứng nhận. topic_id = liên kết tùy chọn tới đề tài trong hệ thống.
+// ngày họp hội đồng, biên bản (tên, file), số giấy chứng nhận, mã đề tài, nội dung đề tài được
+// chứng nhận, file giấy chứng nhận, file hồ sơ nghiên cứu. topic_id = liên kết tùy chọn tới đề
+// tài trong hệ thống. Cột minutes_date (Ngày biên bản) thôi dùng từ 2027-03-05_hoi_dong_dao_duc_bo_sung.
 const {
 	getPool,
 	sql,
@@ -31,17 +32,16 @@ const NOT_FOUND = 'Không tìm thấy giấy chứng nhận';
 /** @type {Array<[string, 'text'|'date', any, string, number?, boolean?]>} */
 const FIELDS = [
 	['meeting_date', 'date', sql.Date, 'Ngày họp hội đồng'],
-	['minutes_date', 'date', sql.Date, 'Ngày biên bản'],
 	['minutes_title', 'text', sql.NVarChar(500), 'Tên biên bản', 500],
 	['certificate_no', 'text', sql.NVarChar(100), 'Số giấy chứng nhận', 100],
+	['topic_code', 'text', sql.NVarChar(50), 'Mã đề tài', 50],
 	['topic_content', 'text', sql.NVarChar(sql.MAX), 'Nội dung đề tài chứng nhận', 4000, true],
 	['note', 'text', sql.NVarChar(1000), 'Ghi chú', 1000],
 ];
 const ALL_COLS = [...FIELDS.map(([f]) => f), 'topic_id'];
 
-// Năm của giấy chứng nhận = năm họp hội đồng (chưa có thì năm biên bản)
-const YEAR_SQL = (alias) =>
-	`EXTRACT(YEAR FROM COALESCE(${alias}meeting_date, ${alias}minutes_date))::int`;
+// Năm của giấy chứng nhận = năm họp hội đồng
+const YEAR_SQL = (alias) => `EXTRACT(YEAR FROM ${alias}meeting_date)::int`;
 
 const UNIQUE = {
 	table: 'ethics_certificates',
@@ -49,7 +49,7 @@ const UNIQUE = {
 	yearExpr: YEAR_SQL(''),
 	label: 'Số giấy chứng nhận',
 };
-/** @type {Record<'minutes'|'certificate', { table: string, column: string, fileType: string, notFoundMsg: string }>} */
+/** @type {Record<'minutes'|'certificate'|'research', { table: string, column: string, fileType: string, notFoundMsg: string }>} */
 const FILES = {
 	minutes: {
 		table: 'ethics_certificates',
@@ -63,23 +63,32 @@ const FILES = {
 		fileType: 'ethics_certificate',
 		notFoundMsg: NOT_FOUND,
 	},
+	research: {
+		table: 'ethics_certificates',
+		column: 'research_file_id',
+		fileType: 'ethics_research',
+		notFoundMsg: NOT_FOUND,
+	},
 };
 
 const SELECT = `
-  SELECT c.id, c.meeting_date, c.minutes_date, c.minutes_title, c.certificate_no, c.topic_content,
+  SELECT c.id, c.meeting_date, c.minutes_title, c.certificate_no, c.topic_code, c.topic_content,
          c.topic_id, t.title AS topic_title, c.note, c.created_at, c.updated_at,
          mf.id AS minutes_file_id, mf.file_name AS minutes_file_name, mf.file_url AS minutes_file_url,
-         cf.id AS cert_file_id, cf.file_name AS cert_file_name, cf.file_url AS cert_file_url
+         cf.id AS cert_file_id, cf.file_name AS cert_file_name, cf.file_url AS cert_file_url,
+         rf.id AS research_file_id, rf.file_name AS research_file_name, rf.file_url AS research_file_url
   FROM ethics_certificates c
   LEFT JOIN topics t ON t.id = c.topic_id
   LEFT JOIN training_files mf ON mf.id = c.minutes_file_id AND mf.is_deleted = 'false'
   LEFT JOIN training_files cf ON cf.id = c.certificate_file_id AND cf.is_deleted = 'false'
+  LEFT JOIN training_files rf ON rf.id = c.research_file_id AND rf.is_deleted = 'false'
 `;
 const FROM_FOR_COUNT = `
   FROM ethics_certificates c
   LEFT JOIN topics t ON t.id = c.topic_id
   LEFT JOIN training_files mf ON mf.id = c.minutes_file_id AND mf.is_deleted = 'false'
   LEFT JOIN training_files cf ON cf.id = c.certificate_file_id AND cf.is_deleted = 'false'
+  LEFT JOIN training_files rf ON rf.id = c.research_file_id AND rf.is_deleted = 'false'
 `;
 
 const shape = (row) => {
@@ -91,24 +100,23 @@ const shape = (row) => {
 		cert_file_id,
 		cert_file_name,
 		cert_file_url,
+		research_file_id,
+		research_file_name,
+		research_file_url,
 		...rest
 	} = row;
+	const pick = (id, name, url) => fileInfo({ f_id: id, f_name: name, f_url: url }, 'f');
 	return {
 		...rest,
-		minutes_file: fileInfo(
-			{ f_id: minutes_file_id, f_name: minutes_file_name, f_url: minutes_file_url },
-			'f',
-		),
-		certificate_file: fileInfo(
-			{ f_id: cert_file_id, f_name: cert_file_name, f_url: cert_file_url },
-			'f',
-		),
+		minutes_file: pick(minutes_file_id, minutes_file_name, minutes_file_url),
+		certificate_file: pick(cert_file_id, cert_file_name, cert_file_url),
+		research_file: pick(research_file_id, research_file_name, research_file_url),
 	};
 };
 
 /**
  * @param {{ page?: any, limit?: any, search?: string, year?: any, file?: string }} [q]
- *   file = 'missing' ⇒ chỉ giấy còn thiếu file biên bản hoặc file giấy chứng nhận.
+ *   file = 'missing' ⇒ chỉ giấy còn thiếu file biên bản, giấy chứng nhận hoặc hồ sơ nghiên cứu.
  */
 const getAll = async ({
 	page = 1,
@@ -125,7 +133,14 @@ const getAll = async ({
 	const q = searchPattern(search);
 	if (q) {
 		where.push(
-			`(${['c.certificate_no', 'c.minutes_title', 'c.topic_content', 't.title', 'c.note']
+			`(${[
+				'c.certificate_no',
+				'c.topic_code',
+				'c.minutes_title',
+				'c.topic_content',
+				't.title',
+				'c.note',
+			]
 				.map(unaccentLike)
 				.join(' OR ')})`,
 		);
@@ -136,16 +151,16 @@ const getAll = async ({
 		where.push(`${YEAR_SQL('c.')} = @year`);
 		req.input('year', sql.Int, y);
 	}
-	if (file === 'missing') where.push('(mf.id IS NULL OR cf.id IS NULL)');
+	if (file === 'missing') where.push('(mf.id IS NULL OR cf.id IS NULL OR rf.id IS NULL)');
 	const whereSql = `WHERE ${where.join(' AND ')}`;
 
 	const sets = await queryAll(req, [
 		`${SELECT} ${whereSql}
-		 ORDER BY COALESCE(c.meeting_date, c.minutes_date) DESC NULLS LAST, c.created_at DESC, c.id
+		 ORDER BY c.meeting_date DESC NULLS LAST, c.created_at DESC, c.id
 		 ${pg.fetchClause}`,
 		`SELECT COUNT(*)::int AS total ${FROM_FOR_COUNT} ${whereSql}`,
 		`SELECT DISTINCT ${YEAR_SQL('')} AS year FROM ethics_certificates
-		 WHERE COALESCE(meeting_date, minutes_date) IS NOT NULL ORDER BY year DESC`,
+		 WHERE meeting_date IS NOT NULL ORDER BY year DESC`,
 	]);
 	return {
 		data: sets[0].map(shape),
@@ -188,7 +203,7 @@ const cleanTopicId = async (value) => {
 const create = async (data, actorId) => {
 	const v = cleanFields(data, FIELDS);
 	v.topic_id = await cleanTopicId(data.topic_id);
-	await assertUniqueNo(UNIQUE, v.certificate_no, v.meeting_date ?? v.minutes_date);
+	await assertUniqueNo(UNIQUE, v.certificate_no, v.meeting_date);
 	const newId = randomId('GCN', 17);
 	const req = actorRequest(actorId)
 		.input('new_id', sql.VarChar(20), newId)
@@ -208,10 +223,10 @@ const update = async (id, data, actorId) => {
 	const v = cleanFields(data, FIELDS, { partial: true });
 	if (data.topic_id !== undefined) v.topic_id = await cleanTopicId(data.topic_id);
 
-	if (['certificate_no', 'meeting_date', 'minutes_date'].some((f) => v[f] !== undefined)) {
-		const pick = (f) => (v[f] !== undefined ? v[f] : dateOnly(current[f]));
+	if (v.certificate_no !== undefined || v.meeting_date !== undefined) {
 		const no = v.certificate_no !== undefined ? v.certificate_no : current.certificate_no;
-		await assertUniqueNo(UNIQUE, no, pick('meeting_date') ?? pick('minutes_date'), id);
+		const date = v.meeting_date !== undefined ? v.meeting_date : dateOnly(current.meeting_date);
+		await assertUniqueNo(UNIQUE, no, date, id);
 	}
 
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
@@ -239,22 +254,22 @@ const remove = async (id, actorId) => {
 			deleteReturning(
 				'DELETE FROM ethics_certificates',
 				'id = @id',
-				'minutes_file_id, certificate_file_id',
+				'minutes_file_id, certificate_file_id, research_file_id',
 			),
 		);
 	if (!r.recordset.length) throw notFound(NOT_FOUND);
 	const row = r.recordset[0];
-	await removeFiles([row.minutes_file_id, row.certificate_file_id], actorId);
+	await removeFiles([row.minutes_file_id, row.certificate_file_id, row.research_file_id], actorId);
 	notify();
 };
 
-/** @param {'minutes'|'certificate'} kind */
+/** @param {'minutes'|'certificate'|'research'} kind */
 const setFile = async (id, kind, file, actorId) => {
 	await attachFile(FILES[kind], id, file, actorId);
 	return getById(id);
 };
 
-/** @param {'minutes'|'certificate'} kind */
+/** @param {'minutes'|'certificate'|'research'} kind */
 const clearFile = async (id, kind, actorId) => {
 	await detachFile(FILES[kind], id, actorId);
 	return getById(id);

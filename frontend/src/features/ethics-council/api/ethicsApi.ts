@@ -6,8 +6,12 @@ import type {
 	DecisionFormData,
 	EthicsCertificate,
 	EthicsDecision,
+	EthicsInvitation,
 	EthicsListParams,
 	EthicsListResponse,
+	EthicsProcedure,
+	InvitationFormData,
+	ProcedureFormData,
 	TopicOption,
 } from '../types/ethics.type';
 
@@ -28,27 +32,27 @@ const fileForm = (file: File) => {
 	return form;
 };
 
-// ─── Quyết định Hội đồng ─────────────────────────────────────────────────────
-export const getDecisions = (params: EthicsListParams) =>
-	apiClient.get<EthicsListResponse<EthicsDecision>>(`/ethics/decisions?${query(params)}`);
+// ─── Danh mục 1 file: Quyết định, Thư mời họp, Quy trình ─────────────────────
+/** API chung của danh mục chỉ có 1 file đính kèm (/ethics/<path>, /ethics/<path>/:id/file) */
+const singleFileCatalog = <T, F extends object>(path: string) => ({
+	list: (params: EthicsListParams) => apiClient.get<EthicsListResponse<T>>(`/ethics/${path}?${query(params)}`),
+	create: (form: F) => apiClient.post<T>(`/ethics/${path}`, nullable(form)),
+	update: (id: string, form: F) => apiClient.put<T>(`/ethics/${path}/${seg(id)}`, nullable(form)),
+	remove: (id: string) => apiClient.delete<null>(`/ethics/${path}/${seg(id)}`),
+	uploadFile: (id: string, file: File) => apiClient.postForm<T>(`/ethics/${path}/${seg(id)}/file`, fileForm(file)),
+	removeFile: (id: string) => apiClient.delete<T>(`/ethics/${path}/${seg(id)}/file`),
+});
 
-export const createDecision = (form: DecisionFormData) =>
-	apiClient.post<EthicsDecision>('/ethics/decisions', nullable(form));
-
-export const updateDecision = (id: string, form: DecisionFormData) =>
-	apiClient.put<EthicsDecision>(`/ethics/decisions/${seg(id)}`, nullable(form));
-
-export const deleteDecision = (id: string) => apiClient.delete<null>(`/ethics/decisions/${seg(id)}`);
-
-export const uploadDecisionFile = (id: string, file: File) =>
-	apiClient.postForm<EthicsDecision>(`/ethics/decisions/${seg(id)}/file`, fileForm(file));
-
-export const removeDecisionFile = (id: string) => apiClient.delete<EthicsDecision>(`/ethics/decisions/${seg(id)}/file`);
+export const decisionApi = singleFileCatalog<EthicsDecision, DecisionFormData>('decisions');
+export const invitationApi = singleFileCatalog<EthicsInvitation, InvitationFormData>('invitations');
+export const procedureApi = singleFileCatalog<EthicsProcedure, ProcedureFormData>('procedures');
+export type SingleFileCatalogApi<T, F extends object> = ReturnType<typeof singleFileCatalog<T, F>>;
 
 // ─── Giấy chứng nhận ─────────────────────────────────────────────────────────
 const CERT_FILE_PATH: Record<CertificateFileKind, string> = {
 	minutes: 'minutes-file',
 	certificate: 'certificate-file',
+	research: 'research-file',
 };
 
 export const getCertificates = (params: EthicsListParams) =>

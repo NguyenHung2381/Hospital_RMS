@@ -23,18 +23,30 @@ import styles from '../pages/EthicsCouncil.module.css';
 
 const toForm = (c: EthicsCertificate | null): CertificateFormData => ({
 	meeting_date: toIsoDate(c?.meeting_date ?? null),
-	minutes_date: toIsoDate(c?.minutes_date ?? null),
 	minutes_title: c?.minutes_title ?? '',
 	certificate_no: c?.certificate_no ?? '',
+	topic_code: c?.topic_code ?? '',
 	topic_content: c?.topic_content ?? '',
 	topic_id: c?.topic_id ?? '',
 	note: c?.note ?? '',
 });
 
+const FILE_LABEL: Record<CertificateFileKind, string> = {
+	minutes: 'file biên bản',
+	certificate: 'file giấy chứng nhận',
+	research: 'file hồ sơ nghiên cứu',
+};
+const CURRENT_FILE = {
+	minutes: 'minutes_file',
+	certificate: 'certificate_file',
+	research: 'research_file',
+} as const satisfies Record<CertificateFileKind, keyof EthicsCertificate>;
+
 /**
  * Thêm / sửa giấy chứng nhận Hội đồng Đạo đức: buổi họp + biên bản (kèm file), số giấy,
- * nội dung đề tài (kèm file giấy chứng nhận). Khi thêm mới có thể chép buổi họp / biên bản
- * từ giấy trước (`copyFrom`) — một buổi họp thường duyệt nhiều đề tài.
+ * mã + nội dung đề tài (kèm file giấy chứng nhận, file hồ sơ nghiên cứu). Khi thêm mới có
+ * thể chép buổi họp / biên bản từ giấy trước (`copyFrom`) — một buổi họp thường duyệt nhiều
+ * đề tài.
  */
 export function CertificateFormModal({
 	certificate,
@@ -59,7 +71,6 @@ export function CertificateFormModal({
 					...(copyFrom
 						? {
 								meeting_date: toIsoDate(copyFrom.meeting_date),
-								minutes_date: toIsoDate(copyFrom.minutes_date),
 								minutes_title: copyFrom.minutes_title ?? '',
 							}
 						: {}),
@@ -72,6 +83,7 @@ export function CertificateFormModal({
 	const [files, setFiles] = useState<Record<CertificateFileKind, FileFieldValue>>({
 		minutes: EMPTY_FILE_FIELD,
 		certificate: EMPTY_FILE_FIELD,
+		research: EMPTY_FILE_FIELD,
 	});
 	const [error, setError] = useState('');
 	const [saving, setSaving] = useState(false);
@@ -94,16 +106,14 @@ export function CertificateFormModal({
 		}
 		const name = saved.certificate_no ? `giấy chứng nhận ${saved.certificate_no}` : 'giấy chứng nhận';
 		const failed: string[] = [];
-		for (const kind of ['minutes', 'certificate'] as const) {
+		for (const kind of ['minutes', 'certificate', 'research'] as const) {
 			const f = files[kind];
-			const had = kind === 'minutes' ? certificate?.minutes_file : certificate?.certificate_file;
+			const had = certificate?.[CURRENT_FILE[kind]];
 			try {
 				if (f.newFile) await uploadCertificateFile(saved.id, kind, f.newFile);
 				else if (f.remove && had) await removeCertificateFile(saved.id, kind);
 			} catch (err) {
-				failed.push(
-					`${kind === 'minutes' ? 'file biên bản' : 'file giấy chứng nhận'} (${err instanceof Error ? err.message : 'lỗi'})`,
-				);
+				failed.push(`${FILE_LABEL[kind]} (${err instanceof Error ? err.message : 'lỗi'})`);
 			}
 		}
 		if (failed.length) showToast('error', `Đã lưu ${name} nhưng chưa cập nhật được ${failed.join(', ')}`);
@@ -147,16 +157,7 @@ export function CertificateFormModal({
 							onChange={(v) => set('meeting_date', v)}
 						/>
 					</FormField>
-					<FormField label='Ngày biên bản'>
-						<DatePicker
-							value={form.minutes_date}
-							onChange={(v) => set('minutes_date', v)}
-						/>
-					</FormField>
-					<FormField
-						label='Tên biên bản'
-						style={{ gridColumn: '1 / -1' }}
-					>
+					<FormField label='Tên biên bản'>
 						<input
 							className={styles.formInput}
 							value={form.minutes_title}
@@ -192,13 +193,25 @@ export function CertificateFormModal({
 							onChange={(e) => set('certificate_no', e.target.value)}
 						/>
 					</FormField>
+					<FormField label='Mã đề tài'>
+						<input
+							className={styles.formInput}
+							value={form.topic_code}
+							maxLength={50}
+							placeholder='VD: NCKH.2026.15'
+							onChange={(e) => set('topic_code', e.target.value)}
+						/>
+					</FormField>
 					<FormField
 						label='Đề tài trong hệ thống'
-						hint='Không bắt buộc — để trống nếu đề tài ngoài viện hoặc chưa có trên hệ thống'
+						hint='Không bắt buộc — chọn đề tài thì tự điền mã và nội dung còn trống; đề tài ngoài viện thì để trống và gõ mã ở trên'
+						style={{ gridColumn: '1 / -1' }}
 					>
 						<TopicPicker
 							value={topic}
 							onChange={(t) => {
+								// Mã đề tài đang trống hoặc là mã của đề tài liên kết cũ ⇒ điền mã mới
+								if (t && (!form.topic_code.trim() || form.topic_code === topic?.id)) set('topic_code', t.id);
 								setTopic(t);
 								set('topic_id', t?.id ?? '');
 								if (t && !form.topic_content.trim()) {
@@ -234,6 +247,18 @@ export function CertificateFormModal({
 							current={certificate?.certificate_file ?? null}
 							value={files.certificate}
 							onChange={setFile('certificate')}
+							onOpen={onOpenFile}
+							disabled={saving}
+						/>
+					</FormField>
+					<FormField
+						label='File hồ sơ nghiên cứu'
+						style={{ gridColumn: '1 / -1' }}
+					>
+						<FileField
+							current={certificate?.research_file ?? null}
+							value={files.research}
+							onChange={setFile('research')}
 							onOpen={onOpenFile}
 							disabled={saving}
 						/>
