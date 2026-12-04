@@ -10,6 +10,7 @@ const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const { scopeOf } = require('../../../permissions/authz');
 const programClassService = require('./programClassService');
+const admissionEmail = require('./admissionEmail');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
 const logger = require('../../../config/logger');
 
@@ -155,11 +156,15 @@ const transfer = async (courseId, enrollmentIds, actorId) => {
 	});
 	broadcast('update', { entity: 'course' });
 	broadcast('update', { entity: 'course_enrollment' });
-	programClassService.mailTrainees(
-		moved,
-		(r) => `Bạn đã được xếp vào lớp ${r.program_name ?? ''} — ${r.course_name}`,
-		'Bạn được chuyển từ danh sách chờ vào đợt học mới. Lịch học sẽ được thông báo khi phòng Đào tạo xếp lịch.',
-	);
+	// Vào lớp đã mở ⇒ thư trúng tuyển luôn; lớp chưa mở ⇒ thư báo xếp lớp như cũ.
+	admissionEmail.sendAdmissionEmails(moved, {
+		otherwise: (ids) =>
+			programClassService.mailTrainees(
+				ids,
+				(r) => `Bạn đã được xếp vào lớp ${r.program_name ?? ''} — ${r.course_name}`,
+				'Bạn được chuyển từ danh sách chờ vào đợt học mới. Lịch học sẽ được thông báo khi phòng Đào tạo xếp lịch.',
+			),
+	});
 	// Giao dịch đã xong — báo "lớp đủ sĩ số" lỗi thì chỉ ghi log, không để giao diện tưởng
 	// chuyển thất bại (bấm lại sẽ gặp "không còn hồ sơ chờ hợp lệ").
 	for (const [classId, [programId, n]] of added)

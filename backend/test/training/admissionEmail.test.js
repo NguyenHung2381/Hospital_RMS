@@ -1,0 +1,185 @@
+// Thư "Thông báo trúng tuyển khóa đào tạo" (training/courses/admissionEmail.js) gửi học viên khi
+// đăng ký được duyệt — nội dung theo mẫu Word của Trung tâm Đào tạo & CĐT.
+process.env.LOG_LEVEL = 'silent';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { install } = require('../auth/fakeDb');
+
+let row = null;
+let rows = [];
+let failLoad = false;
+const settings = {};
+install(async (text) => {
+	if (/FROM course_enrollments e/.test(text) && /class_sessions cs/.test(text)) {
+		if (failLoad) throw new Error('db down');
+		if (/e\.id = @id/.test(text)) return row ? [row] : [];
+		return rows;
+	}
+	return [];
+});
+const systemSettingService = require('../../src/modules/settings/systemSettingService');
+systemSettingService.getValue = async (key, fallback = null) => settings[key] ?? fallback;
+const sent = [];
+const mailService = require('../../src/modules/notifications/mailService');
+mailService.send = async (m) => sent.push(m);
+const mailQueue = require('../../src/modules/notifications/mailQueue');
+
+const {
+	composeAdmissionEmail,
+	sendAdmissionEmails,
+	buildAdmission,
+	renderAdmissionEmail,
+	subjectOf,
+	DEFAULT_ADDRESS,
+	DEFAULT_CONTACT,
+} = require('../../src/modules/training/courses/admissionEmail');
+
+const base = {
+	full_name: 'Nguyễn Văn A',
+	email: 'a@example.com',
+	staff_user_id: null,
+	course_name: 'Hồi sức cấp cứu cơ bản',
+	start_date: new Date(Date.UTC(2027, 2, 2)),
+	end_date: new Date(Date.UTC(2027, 4, 28)),
+	location: 'Hội trường B',
+	zalo_group_url: 'https://zalo.me/g/abc123',
+	base_amount: '3500000',
+	discount_amount: '500000',
+	session_date: new Date(Date.UTC(2027, 2, 3)),
+	start_time: '07:30',
+	room: 'Phòng 301',
+};
+
+test('điền đủ mẫu từ buổi học đầu tiên, học phí còn phải nộp và nhóm Zalo của lớp', () => {
+	const d = buildAdmission(base);
+	assert.equal(d.openWhen, '07:30, ngày 03/03/2027');
+	assert.equal(d.period, '02/03 – 28/05/2027');
+	assert.equal(d.place, `Phòng 301, ${DEFAULT_ADDRESS}`);
+	assert.equal(d.fee, (3000000).toLocaleString('vi-VN'));
+	assert.equal(d.feeDue, '03/03/2027');
+	assert.equal(d.contact, DEFAULT_CONTACT);
+	assert.equal(
+		subjectOf(d),
+		'[TRUNG TÂM ĐÀO TẠO & CĐT - BVHNĐK NGHỆ AN] THÔNG BÁO TRÚNG TUYỂN KHÓA ĐÀO TẠO HỒI SỨC CẤP CỨU CƠ BẢN',
+	);
+
+	const html = renderAdmissionEmail(d);
+	assert.match(html, /Kính gửi Anh\/Chị Nguyễn Văn A,/);
+	assert.match(html, /trúng tuyển khóa đào tạo <strong>Hồi sức cấp cứu cơ bản<\/strong>/);
+	assert.match(
+		html,
+		/07:30, ngày 03\/03\/2027 <em[^>]*>\(Thời gian học: 02\/03 – 28\/05\/2027\)<\/em>/,
+	);
+	assert.match(html, /href="https:\/\/zalo\.me\/g\/abc123"/);
+	assert.match(html, /Học phí \(3\.000\.000 VNĐ\):<\/strong> Hoàn thành trước ngày 03\/03\/2027/);
+	assert.match(html, /Học viên ngoại viện:/);
+	assert.doesNotMatch(html, /Học viên nội viện:/);
+	assert.match(html, /Liên hệ hỗ trợ:<\/strong> Nguyễn Tố Mai/);
+	assert.match(html, /Trân trọng!/);
+});
+
+test('nội viện: dòng ký hợp đồng học tập thay cho ảnh 3x4', () => {
+	const html = renderAdmissionEmail(buildAdmission({ ...base, staff_user_id: 'NV01' }));
+	assert.match(html, /Học viên nội viện:<\/em> Ký <strong>Hợp đồng học tập trực tiếp<\/strong>/);
+	assert.doesNotMatch(html, /ảnh 3x4/);
+});
+
+test('thiếu dữ liệu: không để chỗ trống, bỏ dòng học phí khi không thu', () => {
+	const d = buildAdmission({
+		...base,
+		session_date: null,
+		start_time: null,
+		room: null,
+		location: null,
+		start_date: null,
+		end_date: null,
+		zalo_group_url: null,
+		base_amount: null,
+		discount_amount: 0,
+	});
+	assert.equal(d.openWhen, null);
+	assert.equal(d.place, DEFAULT_ADDRESS);
+	assert.equal(d.fee, null);
+	const html = renderAdmissionEmail(d);
+	assert.match(html, /Thời gian:<\/strong> Trung tâm sẽ thông báo sau\./);
+	assert.match(html, /nhóm Zalo lớp:<\/strong> Trung tâm sẽ thông báo sau/);
+	assert.doesNotMatch(html, /Học phí/);
+	assert.doesNotMatch(html, /undefined|null/);
+});
+
+test('chưa xếp lịch: ngày khai giảng theo ngày bắt đầu lớp, không ghi giờ; khác năm ghi đủ năm', () => {
+	const d = buildAdmission({
+		...base,
+		session_date: null,
+		start_time: null,
+		room: null,
+		start_date: new Date(Date.UTC(2026, 11, 28)),
+		end_date: new Date(Date.UTC(2027, 1, 20)),
+	});
+	assert.equal(d.openWhen, 'ngày 28/12/2026');
+	assert.equal(d.period, '28/12/2026 – 20/02/2027');
+	assert.equal(d.place, `Hội trường B, ${DEFAULT_ADDRESS}`);
+});
+
+test('giá trị người dùng nhập được thoát HTML; ghi chú của người duyệt thành dòng "Ghi chú"', () => {
+	const html = renderAdmissionEmail(
+		buildAdmission({ ...base, full_name: '<b>X</b>', zalo_group_url: 'https://zalo.me/g/"x' }),
+		'Mang theo <CCCD>',
+	);
+	assert.match(html, /&lt;b&gt;X&lt;\/b&gt;/);
+	assert.match(html, /href="https:\/\/zalo\.me\/g\/&quot;x"/);
+	assert.match(html, /Ghi chú:<\/strong> <span[^>]*>Mang theo &lt;CCCD&gt;/);
+});
+
+test('composeAdmissionEmail: dùng địa chỉ / người liên hệ trong Cấu hình hệ thống', async () => {
+	row = { ...base, ready: 1 };
+	settings.TRAINING_ADMISSION_ADDRESS = 'Tòa nhà Đào tạo';
+	settings.TRAINING_ADMISSION_CONTACT = 'Phòng Đào tạo – 0238 000 000';
+	const mail = await composeAdmissionEmail('DK01', 'Đến sớm 15 phút');
+	assert.equal(mail.ready, true);
+	assert.equal(mail.to, 'a@example.com');
+	assert.match(mail.subject, /THÔNG BÁO TRÚNG TUYỂN KHÓA ĐÀO TẠO HỒI SỨC/);
+	assert.match(mail.html, /Phòng 301, Tòa nhà Đào tạo\./);
+	assert.match(mail.html, /Liên hệ hỗ trợ:<\/strong> Phòng Đào tạo – 0238 000 000/);
+	assert.match(mail.html, /Đến sớm 15 phút/);
+
+	row = { ...base, email: null };
+	assert.equal(await composeAdmissionEmail('DK01'), null);
+});
+
+test('composeAdmissionEmail: lớp chưa mở ⇒ ready = false (người gọi chỉ báo đã duyệt)', async () => {
+	row = { ...base, ready: 0 };
+	assert.equal((await composeAdmissionEmail('DK01')).ready, false);
+});
+
+test('sendAdmissionEmails (mở lớp / xếp vào lớp): lớp đã mở nhận thư trúng tuyển, còn lại nhận thư cũ', async () => {
+	sent.length = 0;
+	rows = [
+		{ ...base, id: 'DK01', ready: 1 },
+		{ ...base, id: 'DK02', ready: 0 },
+		{ ...base, id: 'DK03', ready: 1, email: null }, // không có email: không gửi gì
+	];
+	let fallback = null;
+	await sendAdmissionEmails(['DK01', 'DK02', 'DK03', 'DK04'], {
+		otherwise: (ids) => {
+			fallback = ids;
+		},
+	});
+	await mailQueue.drain();
+	assert.deepEqual(fallback, ['DK02', 'DK04']);
+	assert.equal(sent.length, 1);
+	assert.equal(sent[0].to, 'a@example.com');
+	assert.equal(sent[0].event, 'COURSE_ENROLLMENT');
+	assert.match(sent[0].subject, /THÔNG BÁO TRÚNG TUYỂN/);
+	assert.equal(sent[0].attachments[0].cid, 'rms-logo');
+});
+
+test('sendAdmissionEmails: không đọc được dữ liệu ⇒ cả danh sách nhận thư cũ', async () => {
+	sent.length = 0;
+	failLoad = true;
+	let fallback = null;
+	await sendAdmissionEmails(['DK01', 'DK02'], { otherwise: (ids) => (fallback = ids) });
+	failLoad = false;
+	assert.deepEqual(fallback, ['DK01', 'DK02']);
+	assert.equal(sent.length, 0);
+});

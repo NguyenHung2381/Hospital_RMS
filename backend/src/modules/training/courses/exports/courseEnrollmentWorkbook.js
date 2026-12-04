@@ -97,6 +97,9 @@ const buildColumns = ({ includeProgram, includeNationalId, includeClass }) => {
 		{ key: 'registered_at', header: 'Ngày đăng ký', width: 14 },
 		{ key: 'study_start', header: 'Bắt đầu học', width: 14 },
 		{ key: 'study_end', header: 'Kết thúc học', width: 14 },
+		// Tên đăng nhập tài khoản học viên (trống nếu chưa cấp). Mật khẩu chỉ lưu dạng băm
+		// nên không xuất được — mật khẩu tạm chỉ hiện 1 lần lúc cấp / đặt lại.
+		{ key: 'account_username', header: 'Tài khoản', width: 16 },
 	);
 	return cols;
 };
@@ -132,6 +135,7 @@ const addTraineeRows = (
 			registered_at: fmtDate(r.registered_at),
 			study_start: fmtDate(r.study_start),
 			study_end: fmtDate(r.study_end),
+			account_username: r.account_username ?? '',
 		};
 		if (includeClass) row.class_no = r.class_no != null ? `Lớp ${r.class_no}` : '';
 		// Chuỗi để Excel không cắt số 0 đầu của CCCD / điện thoại
@@ -159,7 +163,7 @@ const timeRange = (course) => {
  *   programs: [{ id, code, name }]  — thứ tự chương trình cần có sheet (chế độ 'program'),
  *   rows: [{ full_name, dob, gender, national_id, phone, email, workplace, department_name,
  *            qualification, is_internal, program_id, program_code, program_name, status, registered_at,
- *            study_start, study_end }],  — thời gian học đã tính sẵn ở enrollmentExportService
+ *            study_start, study_end, account_username }],  — thời gian học đã tính sẵn ở enrollmentExportService
  *   includeNationalId: boolean,
  * }
  */
