@@ -250,3 +250,14 @@ test('A2: dữ kiện giờ giảng đếm buổi đã diễn ra có gán GV c�
 	);
 	assert.doesNotMatch(facts.slice(0, facts.indexOf('pairs AS')), /user_id/);
 });
+
+test('trợ giảng (không đứng lớp buổi nào của bài) không được tính tiết, kể cả có nhập số tiết', () => {
+	assert.deepEqual(
+		hoursOf([
+			row({ user_id: 'U1', sessions: 2, lesson_sessions: 2 }),
+			row({ user_id: 'U2', role: 'assistant', assigned_hours: 3, sessions: 0, lesson_sessions: 2 }),
+			row({ user_id: 'U3', role: 'assistant', sessions: 0, lesson_sessions: 0 }),
+		]),
+		{ U1: 10 },
+	);
+});

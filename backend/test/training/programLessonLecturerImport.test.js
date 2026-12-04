@@ -378,18 +378,19 @@ test('parseWorkbook đọc file mẫu mới: cột "Giảng viên", cột "Số 
 	ws.addRow([2, 'ĐTLT_1_02', 'Bài hai', 12, 'Trần Thị B', null]);
 	addLecturerTotals(wb, ws, {
 		firstRow: 5,
-		cols: { hours: 'D', main: 'E', assistants: 'F' },
+		cols: { hours: 'D', main: 'E' },
 		lastCol: 'F',
 		block: { name: ['B', 'C'], hours: ['D'], credits: 'E' },
-		cme: { mode: 'main', factor: 1.5 },
+		cme: { factor: 1.5 },
 		note: 'ghi chú',
 	});
 	// Dòng 7 trống, 8 tiêu đề khối, 9 tiêu đề cột, từ 10 mỗi người 1 dòng
 	assert.equal(ws.getCell('A8').value, 'Tổng số tiết theo giảng viên — ghi chú');
 	const block = (r) => ['B', 'D', 'E'].map((c) => ws.getCell(`${c}${r}`).value.result ?? '');
-	// Tính riêng: A 30, B 30 (phụ) + 12 (chính) = 42; CME khi chưa có buổi: chính đủ, phụ 0
+	// Chỉ giảng viên chính tính tiết: A 30; B chỉ tính 12 (bài làm chính), 30 tiết GV phụ / trợ
+	// giảng ở bài một KHÔNG tính
 	assert.deepEqual(block(10), ['Nguyễn Văn A', 30, 45]);
-	assert.deepEqual(block(11), ['Trần Thị B', 42, 18]);
+	assert.deepEqual(block(11), ['Trần Thị B', 12, 18]);
 	assert.ok(ws.getCell('E10').value.formula.includes("'Giảng viên'!$E$5:$E$7"));
 	const rows = await parseWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));
 	assert.deepEqual(

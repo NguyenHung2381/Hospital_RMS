@@ -345,16 +345,15 @@ test('file mẫu đọc lại được: khối bài gộp ô, nhiều dòng TH, 
 	// 12 tiêu đề, 13 tiêu đề cột, từ 14 mỗi người 1 dòng
 	assert.match(
 		String(ws.getCell('A12').value),
-		/^Tổng số tiết theo giảng viên — tự tính theo bảng trên/,
+		/^Tổng số tiết theo giảng viên — chỉ tính giảng viên chính \(trợ giảng không tính tiết\) — tự tính theo bảng trên/,
 	);
 	assert.equal(ws.getCell('F13').value, 'Giờ tín chỉ CME dự kiến');
 	const block = (r) => ['B', 'D', 'F'].map((c) => ws.getCell(`${c}${r}`).value.result ?? '');
-	// Tên gom theo thứ tự xuất hiện; tính riêng: Thái 4 + 12, Lê 12 + 4, B 12; CME chia đều người
-	// dạy dòng (dòng 8 có 3 người ⇒ mỗi người 4) × 1,5
-	assert.deepEqual(block(14), ['Phạm Hồng Thái', 16, 12]);
-	assert.deepEqual(block(15), ['Lê Văn C', 16, 12]);
-	assert.deepEqual(block(16), ['Trần Thị B', 12, 6]);
-	assert.deepEqual(block(17), ['', '', '']);
+	// Chỉ cột Giảng viên (chính) tính tiết; trợ giảng (Thái ở dòng 8, B) không tính:
+	// Thái 4 (LT), Lê 12 + 4 (TH) = 16; CME = tiết × 1,5. B chỉ là trợ giảng ⇒ không có dòng
+	assert.deepEqual(block(14), ['Phạm Hồng Thái', 4, 6]);
+	assert.deepEqual(block(15), ['Lê Văn C', 16, 24]);
+	assert.deepEqual(block(16), ['', '', '']);
 	// Công thức tham chiếu bảng tới dòng trống 11 — chèn dòng trong bảng thì Excel tự nới vùng
 	const ref = "'Kế hoạch giảng dạy'!$G$7:$G$11";
 	assert.ok(ws.getCell('D14').value.formula.includes(ref));
