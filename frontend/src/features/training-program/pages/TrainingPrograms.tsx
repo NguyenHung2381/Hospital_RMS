@@ -30,7 +30,8 @@ import {
 import {
 	getLessonState,
 	LESSON_STATE_LABELS,
-	lessonStateBadge,
+	lessonStateBadges,
+	lessonStateText,
 	lessonStateTitle,
 	type LessonState,
 	type LessonStateFilter,
@@ -141,10 +142,7 @@ export default function TrainingPrograms() {
 		// Chỉ xuất (không có key ⇒ không dùng khi nhập)
 		{
 			header: 'Tình trạng bài học',
-			value: (x) => {
-				const s = getLessonState(x).state;
-				return s === 'ok' ? 'Đủ' : LESSON_STATE_LABELS[s];
-			},
+			value: (x) => lessonStateText(getLessonState(x)),
 		},
 		{
 			header: 'Số tiết bài học (LT/TH)',
@@ -402,18 +400,25 @@ export default function TrainingPrograms() {
 										<td className={styles.td}>
 											{(() => {
 												const ls = getLessonState(p);
-												const badge = lessonStateBadge(ls);
+												const warnClass = {
+													none: styles.lessonWarnNone,
+													short: styles.lessonWarnShort,
+													over: styles.lessonWarnOver,
+												};
 												return (
 													<div
 														className={styles.lessonCell}
 														title={lessonStateTitle(p, ls)}
 													>
 														<span>{p.lesson_count ?? 0} bài</span>
-														{badge && (
-															<span className={ls.state === 'none' ? styles.lessonWarnNone : styles.lessonWarnShort}>
-																{badge}
+														{lessonStateBadges(ls).map((b) => (
+															<span
+																key={b.kind}
+																className={warnClass[b.kind]}
+															>
+																{b.text}
 															</span>
-														)}
+														))}
 													</div>
 												);
 											})()}

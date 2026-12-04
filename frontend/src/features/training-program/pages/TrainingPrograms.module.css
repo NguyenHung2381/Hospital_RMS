@@ -746,6 +746,7 @@
 	cursor: default;
 }
 .lessonWarnShort,
+.lessonWarnOver,
 .lessonWarnNone {
 	font-size: var(--font-size-2xs);
 	font-weight: var(--font-weight-semibold);
@@ -758,6 +759,12 @@
 	background: var(--tone-amber-bg);
 	border: 1px solid var(--tone-amber-border);
 	color: var(--tone-amber-fg);
+}
+/* Tổng tiết các bài vượt số khai ở chương trình — khác tông với "Thiếu" để đọc lướt phân biệt được */
+.lessonWarnOver {
+	background: var(--tone-blue-bg);
+	border: 1px solid var(--tone-blue-border);
+	color: var(--tone-blue-fg);
 }
 .lessonWarnNone {
 	background: var(--tone-red-bg);
