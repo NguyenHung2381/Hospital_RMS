@@ -67,6 +67,20 @@ test('mẫu thư thật (renderShell + mã OTP) ra văn bản đọc được, k
 	assert.match(text, /Liên hệ hỗ trợ: 0238 123/);
 });
 
+test('htmlToText: chuỗi dị dạng chạy tuyến tính, không sót thẻ (CodeQL)', () => {
+	const t0 = Date.now();
+	htmlToText('<!--'.repeat(200_000));
+	htmlToText('<a href="x">'.repeat(50_000));
+	htmlToText('<div style="display:none">'.repeat(50_000));
+	assert.ok(Date.now() - t0 < 2000);
+	// Thẻ lồng dị dạng: không còn mảnh thẻ nào trong văn bản ra
+	assert.doesNotMatch(htmlToText('a<scr<script>alert(1)</script>ipt>b'), /<\s*script/i);
+	assert.equal(htmlToText('x<!-- <script>y</script> -->z'), 'xz');
+	assert.equal(htmlToText('1 < 2 <b>đậm</b>'), '1 < 2 đậm');
+	assert.equal(htmlToText('<style>p{}</style><p>chữ</p>'), 'chữ');
+	assert.equal(htmlToText('<div style="display:none"><div>ẩn</div></div>hiện'), 'hiện');
+});
+
 test('thư không có text: tự dựng từ HTML; thư có text: giữ nguyên', async () => {
 	await mailService.send({ to: 'x@vn.vn', subject: 's', html: '<p>Xin chào</p><p>Bạn</p>' });
 	await mailService.send({ to: 'x@vn.vn', subject: 's', html: '<p>a</p>', text: 'riêng' });
