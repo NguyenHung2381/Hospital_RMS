@@ -118,11 +118,24 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
 		`
       SELECT COALESCE(last_seq, 0) AS last_seq FROM cme_year_register WHERE year = @year
 		`,
+		// Số đã thu hồi (seminar_cme_revocations) — sổ giữ dấu, không cấp lại
+		`
+      SELECT r.id, r.cme_seq, CASE WHEN r.cme_seq < 10000 THEN RIGHT(CONCAT('0000', r.cme_seq), 4) ELSE CAST(r.cme_seq AS VARCHAR(10)) END AS cme_certificate_no,
+             r.full_name, r.organization, r.participation_type, r.cme_credits,
+             r.cme_issued_date, r.reason, r.revoked_at, u.full_name AS revoked_by_name,
+             r.seminar_id, s.title AS seminar_title
+      FROM seminar_cme_revocations r
+      LEFT JOIN seminars s ON s.id = r.seminar_id
+      LEFT JOIN users u ON u.id = r.revoked_by
+      WHERE r.cme_year = @year
+      ORDER BY r.cme_seq
+		`,
 	]);
 	return {
 		year: y,
 		last_seq: sets[2][0]?.last_seq ?? 0,
 		entries: sets[0],
+		revoked: sets[3],
 		pagination: { page: pg.page, limit: pg.limit, total: sets[1][0].total },
 	};
 };
@@ -138,12 +151,16 @@ const updateRegisterSeq = async (year, lastSeq, actorId) => {
 		.request()
 		.input('year', sql.Int, y)
 		.query(
-			`SELECT COALESCE(MAX(cme_seq), 0) AS max_seq FROM seminar_participants WHERE cme_year = @year`,
+			// Tính cả số đã thu hồi: hạ số cuối xuống dưới số đã thu hồi sẽ cấp lại số đó cho người khác
+			`SELECT GREATEST(
+         (SELECT COALESCE(MAX(cme_seq), 0) FROM seminar_participants WHERE cme_year = @year),
+         (SELECT COALESCE(MAX(cme_seq), 0) FROM seminar_cme_revocations WHERE cme_year = @year)
+       ) AS max_seq`,
 		);
 	if (seq < maxRes.recordset[0].max_seq) {
 		throw httpError(
 			409,
-			`Số cuối phải ≥ ${maxRes.recordset[0].max_seq} (số CME lớn nhất đã cấp trong năm ${y}).`,
+			`Số cuối phải ≥ ${maxRes.recordset[0].max_seq} (số CME lớn nhất đã cấp hoặc đã thu hồi trong năm ${y}).`,
 		);
 	}
 	await pool

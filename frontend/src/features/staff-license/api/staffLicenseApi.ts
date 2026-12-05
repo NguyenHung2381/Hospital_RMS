@@ -16,6 +16,7 @@ export interface StaffLicenseListParams {
 	department_id?: string;
 	has_license?: string;
 	mentor_eligible?: string;
+	practitioner_title?: string;
 }
 
 export const getStaffLicenses = (params: StaffLicenseListParams) => {
@@ -29,6 +30,8 @@ export const getStaffLicenses = (params: StaffLicenseListParams) => {
 const toPayload = (form: StaffLicenseFormData) => ({
 	...Object.fromEntries(LICENSE_FIELDS.map((f) => [f, form[f].trim() || null])),
 	mentor_eligible: form.mentor_eligible,
+	practitioner_title: form.practitioner_title || null,
+	field_ids: form.field_ids,
 });
 
 export const createStaffLicense = (form: StaffLicenseFormData) =>

@@ -57,6 +57,9 @@ export function ClassDatesModal({
 			if (mode === 'open') {
 				const r = await openClass(courseId, link.program_id, dates, k?.id);
 				showToast('success', `Đã mở lớp ${label} với ${r.trainees} học viên`);
+				// Điều kiện Thông tư 32 chưa đủ (chương trình chưa ban hành, chưa thông báo…) — chỉ cảnh báo
+				if (r.warnings?.length)
+					showToast('info', `Lưu ý theo Thông tư 32: ${r.warnings.map((w) => w.message).join(' ')}`);
 			} else {
 				await setClassDates(courseId, link.program_id, dates, k?.id);
 				showToast('success', 'Đã lưu ngày học của lớp');

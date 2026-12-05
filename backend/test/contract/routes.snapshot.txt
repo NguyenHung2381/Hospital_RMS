@@ -44,6 +44,8 @@ POST   /api/v1/categories  catalog:create
 GET    /api/v1/categories/:id  authOnly
 DELETE /api/v1/categories/:id  catalog:delete
 PUT    /api/v1/categories/:id  catalog:update
+GET    /api/v1/cme-certificates/register  seminars:cme_manage
+POST   /api/v1/cme-certificates/register/export  seminars:cme_manage
 GET    /api/v1/cme-credit-categories  authOnly
 POST   /api/v1/cme-credit-categories  training_catalog:create
 GET    /api/v1/cme-credit-categories/:id  authOnly
@@ -54,12 +56,22 @@ POST   /api/v1/cme-credit-groups  training_catalog:create
 GET    /api/v1/cme-credit-groups/:id  authOnly
 DELETE /api/v1/cme-credit-groups/:id  training_catalog:delete
 PUT    /api/v1/cme-credit-groups/:id  training_catalog:update
+GET    /api/v1/cme-notices/  training_programs:read
+POST   /api/v1/cme-notices/  training_programs:update
+GET    /api/v1/cme-notices/:id  training_programs:read
+PUT    /api/v1/cme-notices/:id  training_programs:update
+DELETE /api/v1/cme-notices/:id  training_programs:update
+POST   /api/v1/cme-notices/:id/files/:kind  training_programs:update
+POST   /api/v1/cme-notices/:id/pdf  training_programs:read
+GET    /api/v1/cme-notices/lecturer-suggestion  training_programs:read
 GET    /api/v1/cme-records/  cme_records:manage
 POST   /api/v1/cme-records/  cme_records:manage
 GET    /api/v1/cme-records/:id  cme_records:manage
 PUT    /api/v1/cme-records/:id  cme_records:manage
 DELETE /api/v1/cme-records/:id  cme_records:manage
 POST   /api/v1/cme-records/:id/approve  cme_records:manage
+POST   /api/v1/cme-records/:id/certificate  cme_records:manage
+POST   /api/v1/cme-records/:id/certificate/revoke  cme_records:manage
 POST   /api/v1/cme-records/:id/evidence  cme_records:manage
 POST   /api/v1/cme-records/:id/reject  cme_records:manage
 POST   /api/v1/cme-records/bulk-delete  cme_records:manage
@@ -105,6 +117,7 @@ GET    /api/v1/courses/:id  courses:read
 PUT    /api/v1/courses/:id  courses:update
 GET    /api/v1/courses/:id/certificates  courses:read
 POST   /api/v1/courses/:id/certificates/bulk  courses:approve
+POST   /api/v1/courses/:id/certificates/print  courses:approve
 POST   /api/v1/courses/:id/classes  courses:update
 POST   /api/v1/courses/:id/classes/move  courses:approve
 POST   /api/v1/courses/:id/classes/remove  courses:update
@@ -114,6 +127,7 @@ GET    /api/v1/courses/:id/closing-log  courses:read
 POST   /api/v1/courses/:id/cme-sync  courses:approve
 GET    /api/v1/courses/:id/documents  courses:read
 POST   /api/v1/courses/:id/documents  courses:update
+POST   /api/v1/courses/:id/dossier/export  courses:approve
 POST   /api/v1/courses/:id/enrollments  courses:create
 GET    /api/v1/courses/:id/enrollments  courses:read
 POST   /api/v1/courses/:id/enrollments/export-excel  courses:read
@@ -147,6 +161,8 @@ POST   /api/v1/courses/:id/sessions  courses:update
 POST   /api/v1/courses/:id/sessions/bulk  courses:update
 POST   /api/v1/courses/:id/sessions/lecturers/import  courses:update
 POST   /api/v1/courses/:id/sessions/lecturers/template  courses:read
+GET    /api/v1/courses/:id/tt32  courses:read
+PUT    /api/v1/courses/:id/tt32  courses:update
 GET    /api/v1/courses/:id/tuition  courses:read
 PUT    /api/v1/courses/:id/tuition/enrollments/:enrollmentId/fee  courses:approve
 POST   /api/v1/courses/:id/tuition/enrollments/:enrollmentId/payments  courses:approve
@@ -158,6 +174,7 @@ POST   /api/v1/courses/:id/waitlist-transfer  courses:approve
 POST   /api/v1/courses/attendance/check-in  authOnly
 POST   /api/v1/courses/certificates  courses:approve
 DELETE /api/v1/courses/certificates/:certId  courses:approve
+POST   /api/v1/courses/certificates/:certId/print  courses:approve
 PATCH  /api/v1/courses/certificates/:certId/revoke  courses:approve
 DELETE /api/v1/courses/documents/:docId  courses:update
 PATCH  /api/v1/courses/documents/:docId/download  courses:read
@@ -205,6 +222,7 @@ DELETE /api/v1/courses/sessions/:sessionId  courses:update
 GET    /api/v1/courses/sessions/:sessionId/attendance  courses:read
 PUT    /api/v1/courses/sessions/:sessionId/attendance  courses:update
 GET    /api/v1/courses/sessions/:sessionId/attendance-methods  courses:read
+POST   /api/v1/courses/sessions/:sessionId/attendance-online  courses:update
 GET    /api/v1/courses/sessions/:sessionId/attendance-qr  courses:update
 GET    /api/v1/courses/sessions/calendar  courses:read
 GET    /api/v1/courses/staff-candidates  courses:create
@@ -386,6 +404,8 @@ DELETE /api/v1/professional-fields/:id  training_catalog:delete
 PUT    /api/v1/professional-fields/:id  training_catalog:update
 GET    /api/v1/public/captcha  public
 GET    /api/v1/public/categories  public
+GET    /api/v1/public/cme/plans  public
+GET    /api/v1/public/cme/programs  public
 POST   /api/v1/public/course-registration  public
 POST   /api/v1/public/course-registration/:code/amend  public
 POST   /api/v1/public/course-registration/:code/details  public
@@ -663,6 +683,14 @@ GET    /api/v1/training-programs/:id  training_programs:read
 PUT    /api/v1/training-programs/:id  training_programs:update
 GET    /api/v1/training-programs/:id/documents  training_programs:read
 POST   /api/v1/training-programs/:id/documents  training_programs:update
+GET    /api/v1/training-programs/:id/dossier  training_programs:read
+PUT    /api/v1/training-programs/:id/dossier  training_programs:update
+PUT    /api/v1/training-programs/:id/dossier/committees/:committee  training_programs:update
+POST   /api/v1/training-programs/:id/dossier/files/:kind  training_programs:update
+POST   /api/v1/training-programs/:id/dossier/members/:memberId/review-file  training_programs:update
+PUT    /api/v1/training-programs/:id/dossier/public-documents  training_programs:update
+POST   /api/v1/training-programs/:id/dossier/publish  training_programs:update
+POST   /api/v1/training-programs/:id/dossier/status  training_programs:update
 GET    /api/v1/training-programs/:id/lessons  training_programs:read
 POST   /api/v1/training-programs/:id/lessons/lecturers/import  training_programs:update
 POST   /api/v1/training-programs/:id/lessons/lecturers/template  training_programs:read

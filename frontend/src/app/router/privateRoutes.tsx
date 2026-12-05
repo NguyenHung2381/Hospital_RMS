@@ -46,6 +46,8 @@ const CmeRegister = lazy(
 const CmeCompliance = lazy(
 	() => import('../../features/seminar/pages/CmeCompliance'),
 );
+const CmeCertificateRegister = lazy(() => import('../../features/seminar/pages/CmeCertificateRegister'));
+const CmeNotices = lazy(() => import('../../features/seminar/pages/CmeNotices'));
 const CmeManualRecords = lazy(
 	() => import('../../features/seminar/pages/CmeManualRecords'),
 );const Approvals = lazy(() => import('../../features/approval/pages/Approval'));
@@ -288,6 +290,14 @@ export const adminRoutes: RouteObject[] = [
 	{
 		path: '/admin/cme-records',
 		element: admin('Ghi nhận độc lập', <CmeManualRecords />),
+	},
+	{
+		path: '/admin/cme-certificates',
+		element: admin('Sổ giấy chứng nhận toàn viện', <CmeCertificateRegister />),
+	},
+	{
+		path: '/admin/cme-notices',
+		element: admin('Thông báo cơ sở', <CmeNotices />),
 	},	// Trang quét vé riêng cho điện thoại (không có AdminLayout) — ban tổ chức đứng ở cửa hội trường
 	...['/admin/quet-ve', '/admin/quet-ve/:id'].map((path) => ({
 		path,

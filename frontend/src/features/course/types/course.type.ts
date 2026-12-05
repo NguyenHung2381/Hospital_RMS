@@ -623,7 +623,7 @@ export interface AttendanceRow {
 	status: AttendanceStatus | null;
 	note: string | null;
 	/** Nguồn điểm danh: nhập tay / học viên quét QR / máy chấm công vân tay */
-	method?: 'manual' | 'qr' | 'device' | null;
+	method?: 'manual' | 'qr' | 'device' | 'online' | null;
 	/** Giờ học viên tự điểm danh (UTC ISO) — QR / máy chấm công */
 	checked_in_at?: string | null;
 }

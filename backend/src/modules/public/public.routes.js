@@ -75,6 +75,17 @@ const codeLookupLimiter = rateLimit({
 router.get('/captcha', captchaLimiter, ctrl.getCaptcha);
 router.get('/courses', training, ctrl.getOpenCourses);
 router.get('/trainee-types', ctrl.getTraineeTypes);
+// TT 32/2023 Điều 4 khoản 1 điểm b, d, h: chương trình đã ban hành + kế hoạch lớp đã công khai
+router.get(
+	'/cme/programs',
+	training,
+	asyncHandler(async (req, res) => success(res, await require('./publicCmeService').getPrograms())),
+);
+router.get(
+	'/cme/plans',
+	training,
+	asyncHandler(async (req, res) => success(res, await require('./publicCmeService').getPlans())),
+);
 // Định dạng & dung lượng file được nhận (Cấu hình hệ thống) — dùng cho cả trang nội bộ
 router.get(
 	'/upload-policy',

@@ -54,6 +54,10 @@ module.exports = {
 			'Nhãn / bắt buộc / ràng buộc của form (form đăng ký công khai cũng cần) — không chứa dữ liệu nghiệp vụ',
 		[`GET ${API}/public/courses`]: 'Cổng công khai — khóa học mở đăng ký',
 		[`GET ${API}/public/trainee-types`]: 'Cổng công khai — danh mục cho form đăng ký',
+		[`GET ${API}/public/cme/programs`]:
+			'Cổng công khai — chương trình CME đã ban hành và tài liệu (TT 32/2023 Điều 4 khoản 1 điểm d)',
+		[`GET ${API}/public/cme/plans`]:
+			'Cổng công khai — kế hoạch lớp đào tạo liên tục đã công khai (TT 32/2023 Điều 4 khoản 1 điểm b, h)',
 		[`GET ${API}/public/upload-policy`]: 'Định dạng & dung lượng file được nhận (không nhạy cảm)',
 		[`POST ${API}/public/lookup`]: 'Cổng công khai — tra cứu trạng thái đăng ký',
 		[`POST ${API}/public/course-registration`]:

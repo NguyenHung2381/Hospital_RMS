@@ -17,6 +17,13 @@ const ISO_BMFF = (b) =>
 	['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].some((t) => ascii(b, 4, t));
 // Văn bản thuần: không có byte NUL (file nhị phân gần như luôn có)
 const TEXT = (b) => !b.includes(0x00);
+// CSV UTF-16LE có BOM FF FE (Microsoft Teams xuất danh sách tham dự như vậy): byte NUL xen kẽ là
+// bình thường, nhưng văn bản không bao giờ có ký tự U+0000 (cặp 00 00 đúng vị trí).
+const UTF16LE_TEXT = (b) => {
+	if (!bytes(b, 0, [0xff, 0xfe])) return false;
+	for (let i = 2; i + 1 < b.length; i += 2) if (b[i] === 0 && b[i + 1] === 0) return false;
+	return true;
+};
 // PDF: '%PDF-' phải ở ĐẦU file. Đặc tả cho phép trình đọc dò trong 1024 byte đầu, nhưng nhận
 // như vậy thì file HTML/PDF đa dạng (polyglot: '<html>…' rồi mới '%PDF-') lọt qua (rà bảo mật
 // H061). Chỉ nới cho BOM UTF-8 và vài byte khoảng trắng do công cụ xuất file chèn vào.
@@ -44,7 +51,7 @@ const CHECKS = {
 	'.7z': (b) => bytes(b, 0, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]),
 	'.rtf': (b) => ascii(b, 0, '{\\rtf'),
 	'.txt': TEXT,
-	'.csv': TEXT,
+	'.csv': (b) => TEXT(b) || UTF16LE_TEXT(b),
 	'.png': (b) => bytes(b, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
 	'.jpg': (b) => bytes(b, 0, [0xff, 0xd8, 0xff]),
 	'.jpeg': (b) => bytes(b, 0, [0xff, 0xd8, 0xff]),

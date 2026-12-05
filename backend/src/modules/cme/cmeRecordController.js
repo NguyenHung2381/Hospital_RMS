@@ -3,6 +3,8 @@ const cmeRecordImportService = require('./cmeRecordImportService');
 const cmeReportService = require('./cmeReportService');
 const cmeReportWorkbook = require('./exports/cmeReportWorkbook');
 const cmeUserService = require('./cmeUserService');
+const cmeRecordCertificateService = require('./cmeRecordCertificateService');
+const { signerFor, sendPdf } = require('./phuLuc2Export');
 const { success, created, notFound, sendWorkbook } = require('../../utils/response');
 const { hasPermission } = require('../../permissions/authz');
 const { departmentLimit } = require('../../permissions/actionScope');
@@ -200,6 +202,22 @@ const getTraineeCme = asyncHandler(async (req, res) => {
 	return success(res, await cmeUserService.getTraineeCme(req.params.id));
 });
 
+// Giấy chứng nhận Phụ lục II cho ghi nhận độc lập đã duyệt: lần đầu cấp số, sau đó in lại
+const printCertificate = asyncHandler(async (req, res) => {
+	// Kiểm quyền ký trước khi cấp số — thiếu quyền thì không tiêu số
+	const signer = await signerFor(req.user, req.body?.sign, {
+		docType: 'cme_record_certificate',
+		docRef: req.params.id,
+	});
+	const { cert } = await cmeRecordCertificateService.issueCertificate(req.params.id, req.user.id);
+	await sendPdf(res, cert, { signer });
+});
+
+const revokeCertificate = asyncHandler(async (req, res) => {
+	await cmeRecordCertificateService.revokeCertificate(req.params.id, req.body?.reason, req.user.id);
+	return success(res, null, 'Đã thu hồi giấy chứng nhận');
+});
+
 module.exports = {
 	getAll,
 	getById,
@@ -216,4 +234,6 @@ module.exports = {
 	exportExcel,
 	createStaff,
 	getTraineeCme,
+	printCertificate,
+	revokeCertificate,
 };

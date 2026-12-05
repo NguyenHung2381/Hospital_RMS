@@ -18,6 +18,10 @@ const updateRules = [
 		.optional({ values: 'null' })
 		.custom((v) => String(v).length <= 100)
 		.withMessage('Vai trò tối đa 100 ký tự'),
+	body('organizer')
+		.optional({ values: 'null' })
+		.custom((v) => String(v).length <= 255)
+		.withMessage('Đơn vị tổ chức tối đa 255 ký tự'),
 	body('note')
 		.optional({ values: 'null' })
 		.custom((v) => String(v).length <= 500)

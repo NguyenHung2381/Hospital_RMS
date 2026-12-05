@@ -1,0 +1,184 @@
+/* Tab "Hồ sơ TT 32" của chương trình đào tạo — các phần ngăn bằng đường kẻ, không lồng hộp */
+
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	padding-bottom: var(--space-4);
+}
+
+.statusBar {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	flex-wrap: wrap;
+}
+.statusText {
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-600);
+	flex: 1;
+	min-width: 180px;
+}
+.statusActions {
+	display: flex;
+	gap: var(--space-2);
+	flex-wrap: wrap;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding-top: var(--space-5);
+	border-top: 1px solid var(--color-gray-200);
+}
+.sectionHead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+	flex-wrap: wrap;
+}
+.sectionTitle {
+	margin: 0;
+	font-size: var(--font-size-base);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+}
+.sectionHint {
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+
+/* Danh mục kiểm tra */
+.checklist {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.checkItem {
+	display: grid;
+	grid-template-columns: 18px 1fr;
+	gap: var(--space-2);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-800);
+}
+.docRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-800);
+}
+.checkIcon {
+	width: 16px;
+	height: 16px;
+	margin-top: 2px;
+}
+.checkOk {
+	color: var(--tone-green-fg);
+}
+.checkMissing {
+	color: var(--color-gray-400);
+}
+.checkHint {
+	display: block;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+
+.grid2 {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-4);
+}
+.full {
+	grid-column: 1 / -1;
+}
+@media (max-width: 640px) {
+	.grid2 {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.radioRow {
+	display: flex;
+	gap: var(--space-5);
+	flex-wrap: wrap;
+	font-size: var(--font-size-sm);
+}
+.radioRow label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	cursor: pointer;
+}
+
+/* Tệp đính kèm */
+.fileSlot {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	flex-wrap: wrap;
+	font-size: var(--font-size-sm);
+}
+.fileLink {
+	color: var(--color-primary);
+	word-break: break-all;
+}
+.fileNone {
+	color: var(--color-gray-500);
+}
+.hiddenInput {
+	display: none;
+}
+
+/* Bảng thành viên */
+.memberTable {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--font-size-sm);
+}
+.memberTable th {
+	text-align: left;
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-600);
+	font-size: var(--font-size-xs);
+	padding: var(--space-1) var(--space-2) var(--space-2) 0;
+	border-bottom: 1px solid var(--color-gray-200);
+}
+.memberTable td {
+	padding: var(--space-2) var(--space-2) var(--space-2) 0;
+	border-bottom: 1px solid var(--color-gray-100);
+	vertical-align: top;
+}
+.memberTable td:last-child,
+.memberTable th:last-child {
+	padding-right: 0;
+	text-align: right;
+}
+.tableScroll {
+	overflow-x: auto;
+}
+.memberEmpty {
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-500);
+}
+.rowFile {
+	margin-top: var(--space-1);
+	font-size: var(--font-size-xs);
+}
+
+.footerBar {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}
+
+.warn {
+	font-size: var(--font-size-sm);
+	color: var(--tone-amber-fg);
+}

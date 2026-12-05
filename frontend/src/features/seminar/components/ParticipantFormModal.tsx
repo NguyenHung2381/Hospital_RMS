@@ -31,6 +31,8 @@ function toForm(p: SeminarParticipant): ParticipantForm {
 		is_foreign: p.is_foreign,
 		participation_type: p.participation_type,
 		cme_credits: p.cme_credits != null ? String(p.cme_credits) : '',
+		cme_sessions: p.cme_sessions != null ? String(p.cme_sessions) : '',
+		cme_report_count: p.cme_report_count != null ? String(p.cme_report_count) : '',
 		notes: p.notes ?? '',
 	};
 }
@@ -355,15 +357,46 @@ export function ParticipantFormModal({
 						Đại biểu nước ngoài
 					</label>
 				</div>
+				{form.participation_type === 'speaker' ? (
+					<div className={styles.formGroup}>
+						<label className={styles.formLabel} htmlFor={fid('reports')}>Số báo cáo</label>
+						<input
+							id={fid('reports')}
+							className={styles.formInput}
+							value={form.cme_report_count}
+							onChange={set('cme_report_count')}
+							inputMode='numeric'
+							placeholder='Để trống = 1'
+						/>
+						<span className={styles.hint}>2 giờ tín chỉ / báo cáo (Phụ lục I TT 32)</span>
+					</div>
+				) : (
+					<div className={styles.formGroup}>
+						<label className={styles.formLabel} htmlFor={fid('sessions')}>
+							{form.participation_type === 'chair' ? 'Số buổi chủ tọa' : 'Số buổi tham dự'}
+						</label>
+						<input
+							id={fid('sessions')}
+							className={styles.formInput}
+							value={form.cme_sessions}
+							onChange={set('cme_sessions')}
+							inputMode='decimal'
+							placeholder='Để trống = cả hội nghị'
+						/>
+						<span className={styles.hint}>
+							{form.participation_type === 'chair' ? '2 giờ / buổi' : '1,5 giờ / buổi'} (Phụ lục I TT 32)
+						</span>
+					</div>
+				)}
 				<div className={styles.formGroup}>
-					<label className={styles.formLabel} htmlFor={fid('cme')}>Tín chỉ CME</label>
+					<label className={styles.formLabel} htmlFor={fid('cme')}>Tín chỉ CME (nhập tay)</label>
 					<input
 						id={fid('cme')}
 						className={styles.formInput}
 						value={form.cme_credits}
 						onChange={set('cme_credits')}
 						inputMode='decimal'
-						placeholder='VD: 3 hoặc 3.5'
+						placeholder='Để trống = tự quy đổi khi cấp'
 					/>
 				</div>
 

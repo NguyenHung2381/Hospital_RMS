@@ -32,6 +32,13 @@ export interface CmeRecord {
 	source_type?: CmeSourceType | null;
 	/** Mã khóa học nguồn */
 	source_id?: string | null;
+	/** Đơn vị / cá nhân chịu trách nhiệm tổ chức (mục 3 giấy Phụ lục II) */
+	organizer?: string | null;
+	/** Giấy chứng nhận Phụ lục II cấp cho ghi nhận độc lập (GCN<năm><số>) */
+	cert_no?: string | null;
+	cert_issued_date?: string | null;
+	cert_revoked_at?: string | null;
+	cert_revoke_reason?: string | null;
 }
 
 export type CmeSourceType = 'course_trainee' | 'course_lecturer';
@@ -51,6 +58,7 @@ export interface CmeRecordFormData {
 	quantity: string;
 	credits: string;
 	note: string;
+	organizer: string;
 }
 
 export const EMPTY_CME_RECORD_FORM: CmeRecordFormData = {
@@ -64,6 +72,7 @@ export const EMPTY_CME_RECORD_FORM: CmeRecordFormData = {
 	quantity: '',
 	credits: '',
 	note: '',
+	organizer: '',
 };
 
 export interface CmeCreditCategory {

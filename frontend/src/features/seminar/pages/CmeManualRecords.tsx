@@ -3,10 +3,10 @@ import { ToolButton } from '@/shared/components/Table/TableTools';
 import { formatDateVN } from '../../../shared/utils/formatDate';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckSvg, ChevLSvg, ChevRSvg, DownloadSvg, EditSvg, InfoSvg, FileTextSvg, PaperclipSvg, PlusSvg, TrashSvg, UploadSvg, XSvg } from '@/assets/icons';
+import { CheckSvg, ChevLSvg, ChevRSvg, DownloadSvg, EditSvg, InfoSvg, FilePdfSvg, FileTextSvg, PaperclipSvg, PlusSvg, TrashSvg, UploadSvg, XCircleSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { Badge, DatePicker, FileDropzone, Modal, Pagination, SearchableSelect, confirmDialog } from '@/shared/components';
+import { Badge, DatePicker, FileDropzone, Modal, Pagination, SearchableSelect, confirmDialog, promptDialog } from '@/shared/components';
 import { notify } from '@/shared/utils/feedback';
 import { InlineLoading } from '../../../shared/components/Loading';
 import sel from '@/shared/components/Table/RowSelect.module.css';
@@ -30,6 +30,8 @@ import {
 	getCmeRecords,
 	importCmeRecordsExcel,
 	updateCmeRecord,
+	printCmeRecordCertificate,
+	revokeCmeRecordCertificate,
 } from '../api/cmeRecordApi';
 import { useSeminarPerms } from '../utils/perms';
 import { usePermission } from '@/shared/hooks/usePermission';
@@ -323,6 +325,7 @@ function RecordFormModal({
 					quantity: record.quantity == null ? '' : String(record.quantity),
 					credits: String(record.credits),
 					note: record.note ?? '',
+					organizer: record.organizer ?? '',
 				}
 			: EMPTY_CME_RECORD_FORM,
 	);
@@ -462,6 +465,17 @@ function RecordFormModal({
 						maxLength={255}
 						onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
 						placeholder='VD: Tự học chuyên đề X'
+					/>
+				</div>
+				<div className={`${styles.formGroup} ${styles.full}`}>
+					<label className={styles.formLabel} htmlFor={fid('org')}>Đơn vị / cá nhân tổ chức</label>
+					<input
+						id={fid('org')}
+						className={styles.formInput}
+						value={form.organizer}
+						maxLength={255}
+						onChange={(e) => setForm((f) => ({ ...f, organizer: e.target.value }))}
+						placeholder='VD: American Heart Association (in ở mục 3 giấy chứng nhận)'
 					/>
 				</div>
 				<div className={styles.formGroup}>
@@ -1979,6 +1993,44 @@ export default function CmeManualRecords() {
 		setBulkDeleting(false);
 	};
 
+	// Giấy chứng nhận Phụ lục II (TT 32/2023 Điều 8 khoản 2 — vd học ở nước ngoài)
+	const printRecordCert = async (r: CmeRecord) => {
+		// Chưa có giấy, hoặc giấy cũ đã thu hồi ⇒ cấp số mới
+		const issuing = !r.cert_no || !!r.cert_revoked_at;
+		if (issuing) {
+			const ok = await confirmDialog({
+				title: r.cert_revoked_at ? 'Cấp giấy chứng nhận mới?' : 'Cấp giấy chứng nhận?',
+				message: `${r.cert_revoked_at ? `Giấy ${r.cert_no} đã thu hồi vẫn giữ trong sổ. ` : ''}Cấp số giấy chứng nhận mới cho "${r.title}" (${r.user_name}). Sau khi cấp, ghi nhận không sửa / xóa được cho đến khi thu hồi giấy.`,
+				confirmLabel: 'Cấp và tải giấy',
+			});
+			if (!ok) return;
+		}
+		try {
+			const blob = await printCmeRecordCertificate(r.id);
+			saveBlob(blob, `giay-chung-nhan-cme-${issuing ? r.id : r.cert_no}.pdf`);
+			if (issuing) refresh();
+		} catch (e) {
+			notify.error(e instanceof Error ? e.message : 'Không in được giấy chứng nhận');
+		}
+	};
+	const revokeRecordCert = async (r: CmeRecord) => {
+		const reason = await promptDialog({
+			title: `Thu hồi giấy chứng nhận ${r.cert_no}`,
+			label: 'Lý do thu hồi (lưu hồ sơ)',
+			multiline: true,
+			confirmLabel: 'Thu hồi',
+			tone: 'danger',
+		});
+		if (!reason?.trim()) return;
+		try {
+			await revokeCmeRecordCertificate(r.id, reason.trim());
+			notify.success('Đã thu hồi giấy chứng nhận');
+			refresh();
+		} catch (e) {
+			notify.error(e instanceof Error ? e.message : 'Không thu hồi được');
+		}
+	};
+
 	const openApprove = (r: CmeRecord) => {
 		setApproving(r);
 		const cat = categories.find((c) => c.id === r.category_id);
@@ -2271,6 +2323,11 @@ export default function CmeManualRecords() {
 			{r.approval_status === 'approved' ? 'Đã duyệt' : r.approval_status === 'rejected' ? 'Từ chối' : 'Chờ duyệt'}
 		</Badge>
 		{r.approval_status === 'rejected' && r.reject_reason && <div className={styles.cmeCellSub}>{r.reject_reason}</div>}
+		{r.cert_no && (
+			<div className={styles.cmeCellSub} title={r.cert_revoked_at ? `Thu hồi: ${r.cert_revoke_reason ?? ''}` : `Cấp ngày ${formatDateVN(r.cert_issued_date)}`}>
+				GCN {r.cert_no}{r.cert_revoked_at ? ' · đã thu hồi' : ''}
+			</div>
+		)}
 </td>
 										<td className={styles.tdActions}>
 											{perms.canCme && (
@@ -2296,6 +2353,31 @@ export default function CmeManualRecords() {
 				}}
 			>
 				<XSvg />
+			</RowAction>
+		)}
+		{r.approval_status === 'approved' && !r.source_type && (
+			<RowAction
+				title={
+					r.cert_no && !r.cert_revoked_at
+						? `In lại giấy chứng nhận ${r.cert_no}`
+						: r.cert_revoked_at
+							? 'Cấp giấy chứng nhận mới (số mới — giấy cũ đã thu hồi)'
+							: 'Cấp giấy chứng nhận (Phụ lục II)'
+				}
+				aria-label={`In giấy chứng nhận: ${r.title} (${r.user_name})`}
+				onClick={() => void printRecordCert(r)}
+			>
+				<FilePdfSvg />
+			</RowAction>
+		)}
+		{r.cert_no && !r.cert_revoked_at && (
+			<RowAction
+				title={`Thu hồi giấy chứng nhận ${r.cert_no}`}
+				aria-label={`Thu hồi giấy chứng nhận ${r.cert_no}`}
+				danger
+				onClick={() => void revokeRecordCert(r)}
+			>
+				<XCircleSvg />
 			</RowAction>
 		)}
 													<RowAction

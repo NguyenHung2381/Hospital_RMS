@@ -57,6 +57,9 @@ export interface CmeCycleRow {
 	department_id: string | null;
 	department_name: string | null;
 	license_no: string | null;
+	/** Chức danh hành nghề (8 chức danh khoản 1 Điều 22 Luật KBCB, hoặc not_required) */
+	practitioner_title: string | null;
+	has_license: boolean;
 	/** YYYY-MM-DD */
 	cycle_start: string;
 	/** YYYY-MM-DD */
@@ -77,6 +80,10 @@ export interface CmeCycleSummary {
 	on_track: number;
 	at_risk: number;
 	overdue_window: number;
+	/** Có giấy phép nhưng chưa khai chức danh hành nghề */
+	no_title: number;
+	/** Thuộc diện nhưng chưa có ngày cấp giấy phép (chu kỳ đang tạm tính theo năm lịch) */
+	no_issued_date: number;
 }
 
 export interface CmeCycleMeta {
@@ -96,8 +103,27 @@ export interface CmeCycleComplianceResult {
 	meta: CmeCycleMeta;
 }
 
+/**
+ * licensed = có giấy phép (trừ "không thuộc diện") · practitioners = đã khai 1 trong 8 chức danh ·
+ * needs_info = thiếu chức danh / ngày cấp · all = mọi nhân sự
+ */
+export type CmeCycleScope = 'licensed' | 'practitioners' | 'needs_info' | 'all';
+
+/** 8 chức danh phải cập nhật kiến thức y khoa (khoản 1 Điều 22 Luật KBCB 2023) */
+export const PRACTITIONER_TITLES: Record<string, string> = {
+	bac_si: 'Bác sĩ',
+	y_si: 'Y sĩ',
+	dieu_duong: 'Điều dưỡng',
+	ho_sinh: 'Hộ sinh',
+	ky_thuat_y: 'Kỹ thuật y',
+	dinh_duong: 'Dinh dưỡng lâm sàng',
+	cap_cuu_ngoai_vien: 'Cấp cứu viên ngoại viện',
+	tam_ly_lam_sang: 'Tâm lý lâm sàng',
+	not_required: 'Không thuộc diện',
+};
+
 export interface CmeCycleQuery {
-	scope?: 'licensed' | 'all';
+	scope?: CmeCycleScope;
 	department_id?: string;
 	status?: CmeCycleStatus[];
 	search?: string;

@@ -11,6 +11,8 @@ import { formatStamp } from '@/shared/utils/formatDate';
 
 const DOC_TYPE_LABEL: Record<SigningDocType, string> = {
 	seminar_certificate: 'Giấy chứng nhận CME',
+	course_certificate: 'Giấy chứng nhận khóa học (Phụ lục II)',
+	cme_record_certificate: 'Giấy chứng nhận ghi nhận độc lập (Phụ lục II)',
 	practice_document: 'Giấy tờ thực hành',
 	registration_document: 'Đơn / tờ trình đào tạo',
 	topic_approval: 'Phiếu phê duyệt đề tài',

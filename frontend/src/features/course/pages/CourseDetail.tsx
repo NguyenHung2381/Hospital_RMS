@@ -6,6 +6,7 @@ import {
 	ChevDSvg,
 	ChevLSvg,
 	CopySvg,
+	DownloadSvg,
 	EditSvg,
 	HistorySvg,
 	KeySvg,
@@ -35,7 +36,10 @@ import { ResultsTab } from '../components/ResultsTab';
 import { SessionsTab } from '../components/SessionsTab';
 import { TuitionTab } from '../components/TuitionTab';
 import { useCourseDetail, type DetailTab } from '../hooks/useCourseDetail';
-import { DISPLAY_STATUS_CFG, TRAINING_TYPE, type Course, type CourseFormData } from '../types/course.type';
+import { CLASS_TYPES, DISPLAY_STATUS_CFG, TRAINING_TYPE, type Course, type CourseFormData } from '../types/course.type';
+import { CourseTt32Strip } from '../components/CourseTt32Strip';
+import { exportCourseDossier } from '../api/courseApi';
+import { saveBlob } from '@/shared/utils/saveBlob';
 import ProgramTags from '../components/ProgramTags';
 import styles from './Courses.module.css';
 import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
@@ -140,6 +144,15 @@ export default function CourseDetail() {
 				void reload();
 			},
 		});
+	// Gói hồ sơ lưu trữ (TT 32/2023 Điều 9 khoản 4): Excel học viên / lịch / điểm danh / giấy + PDF giấy
+	const handleExportDossier = async () => {
+		if (!course) return;
+		try {
+			saveBlob(await exportCourseDossier(course.id), `ho-so-khoa-hoc-${course.id}.zip`);
+		} catch (err) {
+			showToast('error', err instanceof Error ? err.message : 'Không tải được hồ sơ khóa học');
+		}
+	};
 	const handleReopenBook = () =>
 		promptDialog({
 			title: 'Mở lại sổ khóa học',
@@ -404,6 +417,9 @@ export default function CourseDetail() {
 								...(course.display_status === 'completed'
 									? [{ key: 'closing-log', icon: <HistorySvg width={14} />, label: 'Nhật ký chốt sổ' }]
 									: []),
+								...(course.training_type_id && CLASS_TYPES.has(course.training_type_id) && has('courses:approve')
+									? [{ key: 'dossier', icon: <DownloadSvg width={14} />, label: 'Tải hồ sơ lưu trữ' }]
+									: []),
 							]}
 							onSelect={(key) => {
 								if (key === 'share') setSharing(true);
@@ -411,6 +427,7 @@ export default function CourseDetail() {
 								else if (key === 'close-book') void handleCloseBook();
 								else if (key === 'reopen-book') void handleReopenBook();
 								else if (key === 'closing-log') void showClosingLog();
+								else if (key === 'dossier') void handleExportDossier();
 							}}
 						>
 							<Button
@@ -494,6 +511,9 @@ export default function CourseDetail() {
 							data={course.custom}
 							className={styles.infoDesc}
 						/>
+						{course.training_type_id && CLASS_TYPES.has(course.training_type_id) && (
+							<CourseTt32Strip courseId={course.id} />
+						)}
 					</div>
 
 					{d.loading ? (

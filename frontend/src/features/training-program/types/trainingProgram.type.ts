@@ -25,6 +25,9 @@ export interface TrainingProgram {
 	id: string;
 	name: string;
 	code: string | null;
+	/** Hồ sơ Phụ lục III TT 32/2023 — tab "Hồ sơ TT 32" */
+	dossier_status?: 'draft' | 'appraising' | 'issued' | 'suspended' | null;
+	published_at?: string | null;
 	duration: string | null;
 	duration_value: number | null;
 	duration_unit: DurationUnit | null;

@@ -58,6 +58,8 @@ export const CME_STATUS_LABELS: Record<CmeStatus, string> = {
 
 export interface SeminarParticipant {
 	id: string;
+	/** Chứng chỉ hành nghề có ghi lĩnh vực nhưng không gồm lĩnh vực của hội nghị */
+	field_mismatch?: boolean;
 	seminar_id: string;
 	user_id: string | null;
 	title_prefix: string | null;
@@ -78,6 +80,12 @@ export interface SeminarParticipant {
 	cme_seq: number | null;
 	cme_certificate_no: string | null;
 	cme_credits: number | null;
+	/** Số buổi dự / chủ trì (null = cả hội nghị) */
+	cme_sessions?: number | null;
+	/** Số báo cáo (báo cáo viên) */
+	cme_report_count?: number | null;
+	/** Giờ tín chỉ sẽ ghi khi cấp nếu chưa nhập tay (quy đổi theo vai trò, Phụ lục I) */
+	cme_credits_auto?: number | null;
 	cme_status: CmeStatus;
 	cme_issued_date: string | null;
 	notes: string | null;
@@ -155,6 +163,13 @@ export interface Seminar {
 	topic_name?: string | null;
 	/** Số tiết — 1 tiết = 1 giờ tín chỉ CME */
 	lesson_hours: number | null;
+	/** Số buổi (1 buổi = 4 giờ) — quy đổi CME theo vai trò, Phụ lục I TT 32 */
+	session_count?: number | null;
+	/** Lĩnh vực chuyên môn của chủ đề — đối chiếu phạm vi hành nghề */
+	professional_field_id?: string | null;
+	professional_field_name?: string | null;
+	/** Lĩnh vực ngoài phạm vi chuyên môn cơ sở được phê duyệt (Cài đặt → Tín chỉ CME) */
+	field_out_of_scope?: boolean;
 	/** Khoa bắt buộc tham dự */
 	required_departments?: { id: string; name: string }[];
 	created_at: string;
@@ -274,6 +289,8 @@ export interface SeminarForm {
 	organizer_department_id: string;
 	topic_id: string;
 	lesson_hours: string;
+	session_count: string;
+	professional_field_id: string;
 	required_department_ids: string[];
 }
 
@@ -325,6 +342,8 @@ export const EMPTY_SEMINAR_FORM: SeminarForm = {
 	organizer_department_id: '',
 	topic_id: '',
 	lesson_hours: '',
+	session_count: '',
+	professional_field_id: '',
 	required_department_ids: [],
 };
 
@@ -343,6 +362,8 @@ export interface ParticipantForm {
 	is_foreign: boolean;
 	participation_type: ParticipationType;
 	cme_credits: string;
+	cme_sessions: string;
+	cme_report_count: string;
 	notes: string;
 }
 
@@ -361,6 +382,8 @@ export const EMPTY_PARTICIPANT_FORM: ParticipantForm = {
 	is_foreign: false,
 	participation_type: 'attendee',
 	cme_credits: '',
+	cme_sessions: '',
+	cme_report_count: '',
 	notes: '',
 };
 
@@ -385,10 +408,28 @@ export interface CmeRegisterEntry {
 	seminar_title: string;
 }
 
+/** Số CME đã thu hồi — giữ trong sổ, không cấp lại */
+export interface CmeRevokedEntry {
+	id: number;
+	cme_seq: number;
+	cme_certificate_no: string;
+	full_name: string | null;
+	organization: string | null;
+	participation_type: string | null;
+	cme_credits: number | null;
+	cme_issued_date: string | null;
+	reason: string | null;
+	revoked_at: string;
+	revoked_by_name: string | null;
+	seminar_id: string | null;
+	seminar_title: string | null;
+}
+
 export interface CmeRegister {
 	year: number;
 	last_seq: number;
 	entries: CmeRegisterEntry[];
+	revoked?: CmeRevokedEntry[];
 	pagination: { page: number; limit: number; total: number };
 }
 

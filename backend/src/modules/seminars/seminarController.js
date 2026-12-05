@@ -98,7 +98,12 @@ const issueCme = asyncHandler(async (req, res) => {
 });
 
 const revokeCme = asyncHandler(async (req, res) => {
-	await seminarCmeService.revokeCme(req.params.id, req.params.pid, req.user.id);
+	await seminarCmeService.revokeCme(
+		req.params.id,
+		req.params.pid,
+		req.user.id,
+		req.body?.reason,
+	);
 	return success(res, null, 'Đã thu hồi số CME');
 });
 

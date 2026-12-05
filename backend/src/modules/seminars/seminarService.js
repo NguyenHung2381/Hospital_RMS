@@ -5,6 +5,7 @@
  * seminarParticipantService; ở đây chỉ CRUD sự kiện + số liệu tổng hợp.
  */
 const { getPool, sql, withActorTransaction, queryAll, nowSql, ilike } = require('../../config/db');
+const { SEMINAR_CREDITS_SQL } = require('../cme/cmeConversion');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { randomId, randomHex32 } = require('../../utils/idGenerator');
 const { broadcast } = require('../events/eventService');
@@ -97,14 +98,26 @@ const getById = async (id) => {
 	const pool = await getPool();
 	const sets = await queryAll(pool.request().input('id', sql.VarChar(20), id), [
 		`
-      SELECT s.*, ${countSelect}, ${ht.trainingSelect} FROM seminars s ${ht.trainingJoin} WHERE s.id = @id
+      SELECT s.*, ${countSelect}, ${ht.trainingSelect}, pf.name AS professional_field_name
+      FROM seminars s ${ht.trainingJoin}
+      LEFT JOIN professional_fields pf ON pf.id = s.professional_field_id
+      WHERE s.id = @id
 		`,
 		`
       SELECT p.*,
              u.full_name  AS user_full_name,
              u.staff_number AS user_staff_number,
-             d.name       AS user_department_name
+             d.name       AS user_department_name,
+             -- Giờ tín chỉ sẽ ghi khi cấp nếu chưa nhập tay (Phụ lục I, cme/cmeConversion.js)
+             ${SEMINAR_CREDITS_SQL} AS cme_credits_auto,
+             -- Phạm vi hành nghề: nhân viên đã khai lĩnh vực ở hồ sơ CCHN mà không có lĩnh vực
+             -- của hội nghị ⇒ cảnh báo (TT 32/2023 — cập nhật kiến thức phù hợp phạm vi hành nghề)
+             (s.professional_field_id IS NOT NULL AND p.user_id IS NOT NULL
+               AND EXISTS (SELECT 1 FROM staff_license_fields lf WHERE lf.user_id = p.user_id)
+               AND NOT EXISTS (SELECT 1 FROM staff_license_fields lf
+                               WHERE lf.user_id = p.user_id AND lf.field_id = s.professional_field_id)) AS field_mismatch
       FROM seminar_participants p
+      JOIN seminars s ON s.id = p.seminar_id
       LEFT JOIN users u ON u.id = p.user_id
       LEFT JOIN departments d ON d.id = u.department_id
       WHERE p.seminar_id = @id
@@ -122,6 +135,12 @@ const getById = async (id) => {
 	]);
 	const seminar = sets[0][0] && ht.parseTraining(sets[0][0]);
 	if (!seminar) return null;
+	// Lĩnh vực của hội nghị ngoài phạm vi chuyên môn cơ sở được phê duyệt (Cài đặt → Tín chỉ CME)
+	const approved = (await require('../cme/cmeFacility').facilityInfo()).approvedFields;
+	seminar.field_out_of_scope =
+		!!seminar.professional_field_id &&
+		approved.length > 0 &&
+		!approved.includes(seminar.professional_field_id);
 	// Đề kiểm tra + bài làm (nhiều đề / hội nghị) — participants[].test_results theo đề
 	const results = new Map();
 	for (const r of sets[3]) {
@@ -195,27 +214,31 @@ const create = async (input, actorId) => {
 			.input('manual_cme_count', sql.Int, data.manual_cme_count ?? null)
 			.input('organizer_department_id', sql.VarChar(20), data.organizer_department_id || null)
 			.input('topic_id', sql.VarChar(20), data.topic_id || null)
-			.input('lesson_hours', sql.Decimal(4, 1), data.lesson_hours ?? null).query(`
+			.input('lesson_hours', sql.Decimal(4, 1), data.lesson_hours ?? null)
+			.input('session_count', sql.Decimal(3, 1), blankNull(data.session_count))
+			.input('professional_field_id', sql.VarChar(20), data.professional_field_id || null).query(`
       INSERT INTO seminars
         (id, title, event_type, event_type_raw, scope, location, start_date, end_date,
          start_time, end_time, date_text, event_year, host_chair, speakers, permit_doc_no, co_organizers,
          grants_cme, cme_default_credits, coordinator, notes,
          manual_participant_count, manual_internal_count, manual_external_count,
          manual_foreign_count, manual_cme_count, organizer_department_id, topic_id, lesson_hours,
-         public_token, created_by)
+         session_count, professional_field_id, public_token, created_by)
       VALUES
         (@new_id, @title, @event_type, @event_type_raw, @scope, @location, @start_date, @end_date,
          @start_time, @end_time, @date_text, @event_year, @host_chair, @speakers, @permit_doc_no, @co_organizers,
          @grants_cme, @cme_default_credits, @coordinator, @notes,
          @manual_participant_count, @manual_internal_count, @manual_external_count,
          @manual_foreign_count, @manual_cme_count, @organizer_department_id, @topic_id, @lesson_hours,
-         @public_token, @actor_id)
+         @session_count, @professional_field_id, @public_token, @actor_id)
     `);
 		await ht.setRequiredDepartments(tx, newId, data.required_department_ids);
 	});
 	broadcast('update', { entity: 'seminar' });
 	return getById(newId);
 };
+
+const blankNull = (v) => (v === '' || v === undefined ? null : v);
 
 const FIELD_TYPES = {
 	title: sql.NVarChar(500),
@@ -236,6 +259,8 @@ const FIELD_TYPES = {
 	manual_external_count: sql.Int,
 	manual_foreign_count: sql.Int,
 	manual_cme_count: sql.Int,
+	session_count: sql.Decimal(3, 1),
+	professional_field_id: sql.VarChar(20),
 	...ht.TRAINING_FIELD_TYPES,
 };
 

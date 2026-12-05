@@ -179,11 +179,12 @@ const create = async (
 		.input('role', sql.NVarChar(100), data.role || null)
 		.input('quantity', sql.Decimal(8, 2), data.quantity ?? null)
 		.input('end_date', sql.Date, data.end_date || null)
+		.input('organizer', sql.NVarChar(255), String(data.organizer ?? '').trim() || null)
 		.input('year', sql.Int, year)
 		.input('approval_status', sql.VarChar(20), approvalStatus)
 		.input('new_id', sql.VarChar(20), newId).query(`
-      INSERT INTO cme_records (id, user_id, category_id, title, activity_date, end_date, year, role, quantity, credits, note, created_by, approval_status)
-      VALUES (@new_id, @user_id, @category_id, @title, @activity_date, @end_date, @year, @role, @quantity, @credits, @note, @actor_id, @approval_status);
+      INSERT INTO cme_records (id, user_id, category_id, title, activity_date, end_date, year, role, quantity, credits, note, organizer, created_by, approval_status)
+      VALUES (@new_id, @user_id, @category_id, @title, @activity_date, @end_date, @year, @role, @quantity, @credits, @note, @organizer, @actor_id, @approval_status);
     `);
 	const id = newId;
 	if (tx) return { id };
@@ -205,6 +206,8 @@ const fieldSets = (req, data) => {
 		role: sql.NVarChar(100),
 		quantity: sql.Decimal(8, 2),
 		end_date: sql.Date,
+		// Đơn vị / cá nhân chịu trách nhiệm tổ chức (mục 3 giấy Phụ lục II)
+		organizer: sql.NVarChar(255),
 	};
 	// year là cột thường NOT NULL: không truyền / để trống thì lấy theo ngày hoạt động
 	// (giống create); không có cả hai thì giữ năm cũ, không ghi NULL.
@@ -222,6 +225,7 @@ const fieldSets = (req, data) => {
 		if (value === '') value = null;
 		if (value === null && NOT_NULL.has(field)) continue;
 		if (field === 'title') value = String(value).trim();
+		if (field === 'organizer' && value !== null) value = String(value).trim() || null;
 		sets.push(`${field} = @${field}`);
 		req.input(field, type, value);
 	}

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BadgeSvg } from '@/assets/icons';
-import { DatePicker, Modal, ModalActions, SearchableSelect, Toggle } from '@/shared/components';
+import { DatePicker, Modal, ModalActions, MultiSelect, SearchableSelect, Toggle } from '@/shared/components';
+import { catalogApi } from '@/features/catalog/api/catalogApi';
+import { PRACTITIONER_TITLES } from '@/features/seminar/api/cmeRequirementApi';
 import { FormField } from '@/shared/components/Input/FormField';
 import { apiClient } from '@/shared/api/axios';
 import { toIsoDate } from '@/shared/utils/formatDate';
@@ -39,6 +41,8 @@ const FORM_ORDER: LicenseField[] = [
 const toForm = (l?: StaffLicense): StaffLicenseFormData => ({
 	user_id: l?.user_id ?? '',
 	mentor_eligible: !!l?.mentor_eligible,
+	practitioner_title: l?.practitioner_title ?? '',
+	field_ids: l?.field_ids ?? [],
 	...(Object.fromEntries(
 		LICENSE_FIELDS.map((f) => [f, DATE_FIELDS.has(f) ? toIsoDate(l?.[f] as string | null) : String(l?.[f] ?? '')]),
 	) as Record<LicenseField, string>),
@@ -60,6 +64,13 @@ export function StaffLicenseFormModal({
 	const dirty = useFormDirty(form);
 	const [error, setError] = useState('');
 	const [users, setUsers] = useState<SimpleUser[]>([]);
+	const [fields, setFields] = useState<{ id: string; label: string }[]>([]);
+	useEffect(() => {
+		catalogApi
+			.list('professional-fields')
+			.then((r) => setFields(r.data.map((f) => ({ id: f.id, label: f.name }))))
+			.catch(() => {});
+	}, []);
 
 	useEffect(() => {
 		if (license) return;
@@ -127,6 +138,36 @@ export function StaffLicenseFormModal({
 						on={form.mentor_eligible}
 						onChange={() => setForm((x) => ({ ...x, mentor_eligible: !x.mentor_eligible }))}
 						label='Có trong danh sách người hướng dẫn đủ điều kiện'
+					/>
+				</FormField>
+				<FormField
+					label='Chức danh hành nghề'
+					hint='8 chức danh phải cập nhật kiến thức y khoa liên tục (khoản 1 Điều 22 Luật KBCB 2023). Chọn "Không thuộc diện" cho người có giấy phép nhưng không thuộc diện, vd dược sĩ.'
+				>
+					<select
+						className={styles.formInput}
+						value={form.practitioner_title}
+						onChange={(e) => setForm((x) => ({ ...x, practitioner_title: e.target.value }))}
+						aria-label='Chức danh hành nghề'
+					>
+						<option value=''>— Chưa khai —</option>
+						{Object.entries(PRACTITIONER_TITLES).map(([k, v]) => (
+							<option key={k} value={k}>
+								{v}
+							</option>
+						))}
+					</select>
+				</FormField>
+				<FormField
+					label='Lĩnh vực chuyên môn'
+					hint='Dùng để cảnh báo khi hoạt động CME nằm ngoài phạm vi hành nghề'
+				>
+					<MultiSelect
+						options={fields}
+						selected={new Set(form.field_ids)}
+						onChange={(next) => setForm((x) => ({ ...x, field_ids: [...next] }))}
+						placeholder='Chọn lĩnh vực'
+						aria-label='Lĩnh vực chuyên môn'
 					/>
 				</FormField>
 				{FORM_ORDER.map((f) =>

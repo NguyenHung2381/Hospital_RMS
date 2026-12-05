@@ -32,6 +32,8 @@ const PEOPLE = [
 		license_no: '001/BYT',
 		license_issued_date: new Date(Date.UTC(2019, 2, 15)),
 		has_license: true,
+		license_id: 'LIC1',
+		practitioner_title: 'bac_si',
 	},
 	{
 		id: 'NV2',
@@ -42,6 +44,8 @@ const PEOPLE = [
 		license_no: '002/BYT',
 		license_issued_date: null,
 		has_license: true,
+		license_id: 'LIC2',
+		practitioner_title: 'dieu_duong',
 	},
 	{
 		id: 'NV3',
@@ -62,6 +66,8 @@ const PEOPLE = [
 		license_no: '004/BYT',
 		license_issued_date: new Date(Date.UTC(2021, 11, 25)),
 		has_license: true,
+		license_id: 'LIC4',
+		practitioner_title: null,
 	},
 	{
 		id: 'NV5',
@@ -72,6 +78,8 @@ const PEOPLE = [
 		license_no: '005/BYT',
 		license_issued_date: new Date(Date.UTC(2022, 5, 1)),
 		has_license: true,
+		license_id: 'LIC5',
+		practitioner_title: 'ky_thuat_y',
 	},
 ];
 
@@ -114,11 +122,13 @@ const log = install(async (text, inputs) => {
 	if (/FROM system_settings/.test(text)) return SETTINGS;
 	if (/JOIN staff_practice_licenses sl/.test(text)) {
 		const licensedOnly = /sl\.id IS NOT NULL/.test(text);
+		const titledOnly = /sl\.practitioner_title IS NOT NULL AND/.test(text);
 		const single = /u\.id = @user_id/.test(text);
 		return PEOPLE.filter(
 			(p) =>
 				(!single || p.id === inputs.user_id) &&
 				(!licensedOnly || p.has_license) &&
+				(!titledOnly || p.practitioner_title) &&
 				(!inputs.department_id || p.department_id === inputs.department_id) &&
 				(!inputs.search ||
 					p.full_name.toLowerCase().includes(inputs.search.replace(/%/g, '').toLowerCase())),
@@ -232,6 +242,8 @@ test('báo cáo cố định ngày 2026-11-20: chu kỳ theo giấy phép / năm
 		department_id: 'K1',
 		department_name: 'Khoa Nội',
 		license_no: '001/BYT',
+		practitioner_title: 'bac_si',
+		has_license: true,
 		cycle_start: '2024-03-15',
 		cycle_end: '2029-03-14',
 		basis: 'license',
@@ -276,6 +288,9 @@ test('báo cáo cố định ngày 2026-11-20: chu kỳ theo giấy phép / năm
 		on_track: 1,
 		at_risk: 2,
 		overdue_window: 1,
+		// NV4 chưa khai chức danh; NV2 thuộc diện nhưng chưa có ngày cấp (chu kỳ năm lịch)
+		no_title: 1,
+		no_issued_date: 1,
 	});
 	assert.deepEqual(report.meta, {
 		today: TODAY,
@@ -290,6 +305,14 @@ test('scope mặc định = licensed: chỉ người có hồ sơ giấy phép h
 	const report = await cmeCycleService.getCycleReport({}, { today: TODAY });
 	assert.deepEqual(report.data.map((r) => r.id).sort(), ['NV1', 'NV2', 'NV4', 'NV5']);
 	assert.equal(report.summary.total, 4);
+});
+
+test('scope practitioners: chỉ người đã khai 1 trong 8 chức danh (khoản 1 Điều 22 Luật KBCB)', async () => {
+	const report = await cmeCycleService.getCycleReport(
+		{ scope: 'practitioners' },
+		{ today: TODAY },
+	);
+	assert.deepEqual(report.data.map((r) => r.id).sort(), ['NV1', 'NV2', 'NV5']);
 });
 
 test('lọc theo khoa, trạng thái (nhiều giá trị), tìm tên; summary không bị lọc status thu hẹp', async () => {

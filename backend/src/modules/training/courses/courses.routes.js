@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { body, query } = require('express-validator');
 const ctrl = require('./courseController');
+const tt32Ctrl = require('./courseTt32Controller');
 const practiceCtrl = require('./practiceRecordController');
 const waitlistCtrl = require('./waitlistController');
 const transferCtrl = require('./enrollmentTransferController');
@@ -676,6 +677,44 @@ router.post(
 	[body('token').notEmpty(), body('device_id').isString().isLength({ min: 16, max: 64 })],
 	validate,
 	ctrl.checkInSelf,
+);
+
+// Nhật ký tham dự trực tuyến (Zoom / Meet / Teams, .xlsx hoặc .csv) ⇒ điểm danh 'online' —
+// chỉ khóa "trực tiếp kết hợp trực tuyến" (TT 32/2023 Điều 4 khoản 1 điểm c)
+const uploadOnlineLog = require('../../../middlewares/secureUpload').secureUpload(
+	require('multer')({
+		storage: require('multer').memoryStorage(),
+		limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+		fileFilter: (_req, file, cb) =>
+			/\.(xlsx|csv)$/i.test(file.originalname)
+				? cb(null, true)
+				: cb(require('../../../utils/httpError').httpError(400, 'Chỉ nhận file .xlsx hoặc .csv')),
+	}),
+	{ quota: false },
+);
+router.post(
+	'/sessions/:sessionId/attendance-online',
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	uploadOnlineLog.single('file'),
+	tt32Ctrl.importOnline,
+);
+
+// ─── Thông tư 32/2023: hình thức tổ chức, công khai kế hoạch lớp, cảnh báo tuân thủ ───
+router.get('/:id/tt32', authorizePermission(['courses', 'read']), tt32Ctrl.getInfo);
+router.put(
+	'/:id/tt32',
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	[
+		body('delivery_mode')
+			.optional({ values: 'null' })
+			.isIn(['in_person', 'blended', ''])
+			.withMessage('Hình thức tổ chức không hợp lệ'),
+		body('plan_published').optional().isBoolean(),
+	],
+	validate,
+	tt32Ctrl.update,
 );
 
 // ─── Documents (tài liệu riêng của khóa — tài liệu chung gán ở chương trình) ───────────────────────────────────
