@@ -7,6 +7,7 @@ const logger = require('../../config/logger');
 const smtpPool = require('./smtpPool');
 const { TASK_KEYS } = require('./mailTasks');
 const mailAccountService = require('./mailAccountService');
+const { htmlToText } = require('./htmlToText');
 
 // Kênh email tùy chọn (mirror MailHelper.php của hệ thống NCKH bệnh viện):
 // mặc định TẮT (MAIL_ENABLED khác 'true') để không phá vỡ môi trường dev/test
@@ -95,13 +96,34 @@ const fromFor = async (fromName, acc) => {
 // thư trả lời tự động (vắng mặt, chuyển tiếp…) ngược lại; X-Auto-Response-Suppress cho Outlook /
 // Exchange (họ không đọc Auto-Submitted).
 const AUTO_HEADERS = { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' };
-const withAutoHeaders = (message) => ({
-	...message,
-	headers: { ...AUTO_HEADERS, ...(message.headers || {}) },
-});
+
+// Chân thư mẫu ghi "Vui lòng không trả lời email này." — có địa chỉ nhận trả lời (SMTP_REPLY_TO)
+// thì đổi thành lời mời trả lời, khỏi mâu thuẫn với nút Trả lời của hộp thư.
+const NO_REPLY_RE = /Vui lòng không trả lời email này\./g;
+const REPLY_OK = 'Cần hỗ trợ, bạn có thể trả lời thư này.';
+const allowReply = (s) => (typeof s === 'string' ? s.replace(NO_REPLY_RE, REPLY_OK) : s);
+
+// Chuẩn hóa mọi thư trước khi gửi:
+//  - header thư tự động (AUTO_HEADERS);
+//  - Reply-To theo cấu hình (SMTP_REPLY_TO) nếu thư chưa tự đặt;
+//  - bản văn bản thuần (multipart/alternative) dựng từ HTML khi thư không tự viết — thư chỉ có
+//    HTML bị bộ lọc thư rác trừ điểm.
+const prepareMessage = async (message) => {
+	const replyTo =
+		message.replyTo || (await systemSettingService.getValue('SMTP_REPLY_TO')) || undefined;
+	const html = replyTo ? allowReply(message.html) : message.html;
+	const text = replyTo ? allowReply(message.text) : message.text;
+	return {
+		...message,
+		html,
+		text: text || htmlToText(html),
+		...(replyTo ? { replyTo } : {}),
+		headers: { ...AUTO_HEADERS, ...(message.headers || {}) },
+	};
+};
 
 const dispatch = async (rawMessage, route = undefined) => {
-	const message = withAutoHeaders(rawMessage);
+	const message = await prepareMessage(rawMessage);
 	const cfg = await systemSettingService.smtpConfig();
 	const fromName = await systemSettingService.getValue('SMTP_FROM_NAME');
 	// Công tắc "Gửi bằng nhiều tài khoản" (MAIL_MULTI_ACCOUNT): tắt thì bảng tài khoản gửi chỉ
@@ -130,7 +152,7 @@ const dispatch = async (rawMessage, route = undefined) => {
 // luồng chính (duyệt đề tài, nhắc deadline...).
 // route: mã việc chọn tài khoản gửi (ROUTE_KEYS) — mặc định theo event.
 // text: bản văn bản thuần đi kèm (multipart/alternative) — trình đọc màn hình, ứng dụng thư chỉ
-// đọc văn bản và bộ lọc thư rác đều dùng; không truyền = chỉ có HTML như trước.
+// đọc văn bản và bộ lọc thư rác đều dùng; không truyền = tự dựng từ HTML (prepareMessage).
 const send = async ({
 	to,
 	subject,
@@ -165,7 +187,6 @@ const testMessage = (to, via = '') => {
 		'Bạn nhận được thư nghĩa là máy chủ gửi thư đã được cấu hình đúng. Không cần làm gì thêm.';
 	return {
 		to,
-		headers: AUTO_HEADERS,
 		subject: `${title} - Hệ thống Quản lý NCKH`,
 		html: renderNotificationEmail({ fullName: null, title, message: body }),
 		text:
@@ -186,7 +207,7 @@ const sendTest = async (to) => {
 	]);
 	await createTransport(cfg).sendMail({
 		from: fromHeader(fromName, fromEmail, fromUser),
-		...testMessage(to),
+		...(await prepareMessage(testMessage(to))),
 	});
 };
 
@@ -200,7 +221,7 @@ const sendTestVia = async (id, to) => {
 	const fromName = await systemSettingService.getValue('SMTP_FROM_NAME');
 	await createTransport(cfg, acc).sendMail({
 		from: poolFrom(fromName, acc),
-		...testMessage(to, acc.user),
+		...(await prepareMessage(testMessage(to, acc.user))),
 	});
 	await smtpPool.clearRest(acc.user);
 };

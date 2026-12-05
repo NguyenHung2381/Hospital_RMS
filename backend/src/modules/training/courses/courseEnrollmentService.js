@@ -15,6 +15,8 @@ const mailService = require('../../notifications/mailService');
 const mailQueue = require('../../notifications/mailQueue');
 const logger = require('../../../config/logger');
 const admissionEmail = require('./admissionEmail');
+const rejectionLetters = require('../../notifications/rejectionLetters');
+const trainingCenter = require('../trainingCenter');
 const { ROLE, inputRoleId } = require('../../access/roleCodes');
 const { getById } = require('./courseService');
 const { httpError } = require('../../../utils/httpError');
@@ -481,7 +483,48 @@ const decideEnrollment = async (
 		// (khóa không theo lớp thì luôn coi là đã mở). Lớp chưa mở: báo đã duyệt, thư trúng tuyển
 		// gửi lúc cán bộ bấm "Mở lớp" (programClassService.openClass). Dựng lỗi thì vẫn gửi thư
 		// báo duyệt ngắn như trước, học viên không mất tin.
+		// Từ chối / hủy duyệt ⇒ thư "Thông báo kết quả xét duyệt" theo văn phong Trung tâm
+		// (rejectionLetters.js): lý do (ghi chú duyệt), mã đăng ký nếu đơn nộp qua cổng công khai,
+		// người liên hệ. Dựng lỗi thì vẫn gửi thư ngắn như trước.
+		const sendRejected = async () => {
+			const withdrawn = prevStatus === 'approved';
+			const extra = (
+				await pool.request().input('id', sql.VarChar(20), enrollmentId).query(`
+          SELECT tp.name AS program_name, cr.registration_code
+          FROM course_enrollments e
+          LEFT JOIN training_programs tp ON tp.id = e.program_id
+          LEFT JOIN course_registrations cr ON cr.enrollment_id = e.id
+          WHERE e.id = @id`)
+			).recordset[0];
+			const code = extra?.registration_code ?? null;
+			const heading = withdrawn
+				? 'Thông báo hủy kết quả duyệt đơn đăng ký'
+				: 'Thông báo kết quả xét duyệt đơn đăng ký';
+			return mailService.send({
+				event: 'COURSE_ENROLLMENT',
+				to: traineeEmail,
+				subject: trainingCenter.subjectOf(code ? `${heading} – mã ${code}` : heading),
+				html: rejectionLetters.renderEnrollmentRejectedEmail({
+					fullName,
+					courseName: course?.name,
+					programName: extra?.program_name ?? null,
+					code,
+					reason: note,
+					withdrawn,
+					contact: await trainingCenter.contactOf(),
+				}),
+				attachments: [mailService.LOGO_ATTACHMENT],
+			});
+		};
 		mailQueue.enqueue('đăng ký khóa học', async () => {
+			if (finalStatus === 'rejected') {
+				try {
+					return await sendRejected();
+				} catch (err) {
+					logger.error(`[mail] dựng thư từ chối ${enrollmentId} lỗi:`, err);
+					return sendPlain();
+				}
+			}
 			if (finalStatus !== 'approved') return sendPlain();
 			if (accountReady) await waitAccount(accountReady);
 			let mail = null;

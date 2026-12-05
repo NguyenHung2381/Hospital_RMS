@@ -29,6 +29,8 @@ const KEYS = [
 	// Địa chỉ người gửi khi khác tài khoản đăng nhập SMTP (Brevo, SendGrid... đăng nhập bằng mã
 	// riêng, thư phải gửi từ địa chỉ đã xác minh) — mailService.js
 	'SMTP_FROM_EMAIL',
+	// Địa chỉ nhận thư trả lời (Reply-To) của mọi thư hệ thống — trống = không đặt — mailService.js
+	'SMTP_REPLY_TO',
 	'PUBLIC_BASE_URL',
 	'CME_CYCLE_YEARS',
 	'CME_MIN_HOURS',
@@ -240,7 +242,7 @@ const validateJsonObject = (value) => {
 	}
 };
 // Địa chỉ email trần (không kèm tên, không xuống dòng — giá trị ghép thẳng vào header From)
-const EMAIL_KEYS = new Set(['SMTP_FROM_EMAIL']);
+const EMAIL_KEYS = new Set(['SMTP_FROM_EMAIL', 'SMTP_REPLY_TO']);
 const EMAIL_RE = /^[^\s@<>"'(),;:\\]+@[^\s@<>"'(),;:\\]+\.[^\s@<>"'(),;:\\]+$/;
 // null = hợp lệ; ngược lại là thông báo lỗi (dùng khi admin lưu cấu hình)
 const validateSetting = (key, value) => {

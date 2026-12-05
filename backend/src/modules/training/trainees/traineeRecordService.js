@@ -10,6 +10,11 @@ const { TRAINEE_OF_USER_SQL } = require('./traineeOfUser');
 const docCheckService = require('../registration/docCheck/docCheckService');
 const docCheckWorker = require('../registration/docCheck/docCheckWorker');
 const logger = require('../../../config/logger');
+const mailService = require('../../notifications/mailService');
+const mailQueue = require('../../notifications/mailQueue');
+const rejectionLetters = require('../../notifications/rejectionLetters');
+const trainingCenter = require('../trainingCenter');
+const { labelOf } = require('../registration/registrationFileKinds');
 
 // ─── Hồ sơ học viên đầy đủ (giai đoạn 3, docs/ke-hoach-nang-cap-dao-tao.md) ─────
 // Chỉ đọc: điểm danh, kết quả & điểm, hồ sơ PDF của học viên.
@@ -94,7 +99,58 @@ const reviewDocument = async (docId, status, note, actorId) => {
 		);
 	}
 	broadcast('update', { entity: 'trainee_document' });
+	if (status === 'rejected') notifyDocumentRejected(docId, note);
 };
+
+// Giấy tờ bị từ chối ⇒ thư "Yêu cầu nộp lại giấy tờ" (rejectionLetters.js) tới email học viên
+// (không có thì email đã xác minh lúc đăng ký). Giấy tờ thuộc đơn đăng ký khóa (cổng công khai)
+// ⇒ in tên khóa + mã đăng ký, nộp lại ở trang Theo dõi đơn đăng ký; giấy tờ nộp ở cổng học viên
+// ⇒ nộp lại ở Hồ sơ cá nhân. Chạy nền — gửi lỗi không làm hỏng lượt duyệt đã ghi.
+const DOC_MAIL_SQL = `
+  SELECT t.full_name, t.user_id, COALESCE(NULLIF(t.email, ''), cr.verified_email) AS email,
+         dt.name AS doc_type_name, crf.kind, c.name AS course_name, cr.registration_code
+  FROM trainee_documents d
+  JOIN trainees t ON t.id = d.trainee_id
+  LEFT JOIN trainee_document_types dt ON dt.id = d.doc_type
+  LEFT JOIN course_registration_files crf ON crf.trainee_document_id = d.id
+  LEFT JOIN course_enrollments e ON e.id = crf.enrollment_id
+  LEFT JOIN courses c ON c.id = e.course_id
+  LEFT JOIN course_registrations cr ON cr.enrollment_id = e.id
+  WHERE d.id = @id
+  ORDER BY crf.uploaded_at DESC NULLS LAST
+  OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`;
+
+const notifyDocumentRejected = (docId, note) =>
+	mailQueue.enqueue('giấy tờ bị từ chối', async () => {
+		const pool = await getPool();
+		const row = (await pool.request().input('id', sql.VarChar(20), docId).query(DOC_MAIL_SQL))
+			.recordset[0];
+		if (!row?.email) return;
+		const code = row.registration_code ?? null;
+		const docLabel = row.kind ? labelOf(row.kind) : row.doc_type_name || null;
+		const viaRegistration = !!code;
+		const portal = !viaRegistration && !!row.user_id;
+		await mailService.send({
+			event: 'COURSE_ENROLLMENT',
+			to: row.email,
+			subject: trainingCenter.subjectOf(`Yêu cầu nộp lại giấy tờ${code ? ` – mã ${code}` : ''}`),
+			html: rejectionLetters.renderDocumentRejectedEmail({
+				fullName: row.full_name,
+				docLabel,
+				courseName: viaRegistration ? row.course_name : null,
+				code,
+				reason: note,
+				resubmitUrl: viaRegistration
+					? trainingCenter.appUrl('/tra-cuu-don-dang-ky')
+					: portal
+						? trainingCenter.appUrl('/hoc-vien/ho-so')
+						: null,
+				resubmitText: portal ? 'Hồ sơ cá nhân' : 'Theo dõi đơn đăng ký',
+				contact: await trainingCenter.contactOf(),
+			}),
+			attachments: [mailService.LOGO_ATTACHMENT],
+		});
+	});
 
 // ─── Học viên tự nộp ở cổng /me ────────────────────────────────────────────
 const traineeOfUser = async (pool, userId) => {
