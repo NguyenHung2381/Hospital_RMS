@@ -441,7 +441,8 @@ export function RegistrationLookup() {
 						</p>
 					)}
 
-					{proof && (
+					{/* null = quản trị viên tắt chức năng yêu cầu về dữ liệu */}
+					{proof && status.data_requests !== null && (
 						<RegistrationDataRequests
 							key={status.registration_code}
 							code={status.registration_code}

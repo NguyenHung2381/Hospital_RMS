@@ -9,6 +9,7 @@ const printCtrl = require('./certificatePrintController');
 const { authorizePermission } = require('../../../middlewares/auth');
 const { courseScoped } = require('./coursePolicy');
 const { validate } = require('../../../middlewares/errorHandler');
+const { requireFeature } = require('../../../middlewares/moduleGuard');
 
 /** @param {import('express').Router} router */
 module.exports = (router) => {
@@ -89,6 +90,7 @@ module.exports = (router) => {
 	// In giấy theo mẫu Phụ lục II TT 32/2023 (certificatePrintService) — PDF 1 giấy / ZIP cả khóa
 	router.post(
 		'/:id/certificates/print',
+		requireFeature('TT32'),
 		authorizePermission(['courses', 'approve']),
 		courseScoped('approve'),
 		[body('ids').optional().isArray({ max: 2000 }).withMessage('Danh sách giấy không hợp lệ')],
@@ -98,6 +100,7 @@ module.exports = (router) => {
 	// Gói hồ sơ lưu trữ của khóa (TT 32/2023 Điều 9 khoản 4): Excel mục lục + giấy chứng nhận PDF
 	router.post(
 		'/:id/dossier/export',
+		requireFeature('TT32'),
 		// Có điện thoại / email học viên ⇒ cùng quyền in giấy chứng nhận
 		authorizePermission(['courses', 'approve']),
 		courseScoped('approve'),
@@ -105,6 +108,7 @@ module.exports = (router) => {
 	);
 	router.post(
 		'/certificates/:certId/print',
+		requireFeature('TT32'),
 		authorizePermission(['courses', 'approve']),
 		courseScoped('approve'),
 		printCtrl.printOne,

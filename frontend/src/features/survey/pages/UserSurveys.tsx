@@ -38,6 +38,14 @@ function RespondForm({
 		});
 
 	const handleSubmit = async () => {
+		// Phiếu trống không có giá trị mà nộp rồi thì không nộp lại được (khớp backend)
+		const answered = Object.values(answers).some((a) =>
+			a.answer_options ? a.answer_options.length > 0 : !!a.answer_text?.trim(),
+		);
+		if (survey.questions.length && !answered) {
+			setError('Vui lòng trả lời ít nhất một câu hỏi trước khi nộp.');
+			return;
+		}
 		setSubmitting(true);
 		setError('');
 		try {
@@ -214,6 +222,8 @@ export default function UserSurveys() {
 		>
 			{error && (
 				<ErrorState
+					// Mở lại khảo sát đã nộp (409) không phải lỗi tải dữ liệu
+					title={/đã nộp/i.test(error) ? 'Bạn đã trả lời khảo sát này' : undefined}
 					desc={error}
 					onRetry={
 						listError && !id

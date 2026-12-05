@@ -377,7 +377,10 @@ export function EnrollmentsTab({
     originParam === "internal" ? "internal" : originParam === "external" ? "external" : null;
 
   // ── Tình hình học (nhóm có người đã duyệt): chuyên cần, kết quả, chứng chỉ, học phí ──
-  const tuitionOn = useModules().tuition;
+  const modules = useModules();
+  const tuitionOn = modules.tuition;
+  // Thao tác hàng loạt (tiến độ, nhắc hồ sơ, gửi thông báo) theo công tắc ở Cấu hình hệ thống
+  const bulkOn = modules.enrollment_bulk;
   const learningView = view === "approved" || view === "all";
   const hasGradebook = !!course && !course.is_rolling;
   const learning = useEnrollmentLearning(course?.id, {
@@ -1709,7 +1712,7 @@ export function EnrollmentsTab({
                           </BulkButton>
                         ) : null;
                       })}
-                    {canUpdate && selectedApproved.length > 0 && (
+                    {bulkOn && canUpdate && selectedApproved.length > 0 && (
                       <ActionMenu
                         label="Đổi tiến độ học"
                         items={[
@@ -1731,7 +1734,7 @@ export function EnrollmentsTab({
                         </button>
                       </ActionMenu>
                     )}
-                    {canApprove && selectedNeedDossier.length > 0 && (
+                    {bulkOn && canApprove && selectedNeedDossier.length > 0 && (
                       <BulkButton
                         disabled={busy || bulkBusy}
                         onClick={() => void remindDossier(selectedNeedDossier)}
@@ -1739,7 +1742,7 @@ export function EnrollmentsTab({
                         <BellSvg /> Nhắc nộp hồ sơ ({selectedNeedDossier.length})
                       </BulkButton>
                     )}
-                    {canUpdate && (
+                    {bulkOn && canUpdate && (
                       <BulkButton
                         disabled={busy || bulkBusy}
                         onClick={() => setNotifyFor(selectedRows)}
@@ -1988,7 +1991,7 @@ export function EnrollmentsTab({
                   {o.label} ({splitCount(o.key)})
                 </button>
               ))}
-              {canApprove && remindable.length > 0 && (
+              {bulkOn && canApprove && remindable.length > 0 && (
                 <button
                   type="button"
                   className={n.remindBtn}

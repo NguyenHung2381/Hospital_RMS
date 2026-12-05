@@ -1,5 +1,6 @@
 import { Badge, Button, HelpTip, Modal, ModalActions, promptDialog } from '@/shared/components';
 import m from '@/shared/components/Modal/Modal.module.css';
+import { useModules } from '@/shared/hooks/useModules';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { formatDateVN, formatTimeVN } from '../../../shared/utils/formatDate';
 import { notify } from '../../../shared/utils/feedback';
@@ -39,8 +40,11 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 	const [blended, setBlended] = useState(false);
 	const [importing, setImporting] = useState(false);
 	const logInput = useRef<HTMLInputElement>(null);
+	// Công tắc Thông tư 32 tắt ⇒ không nhập nhật ký trực tuyến (API cũng chặn)
+	const tt32On = useModules().tt32;
 
 	useEffect(() => {
+		if (!tt32On) return;
 		let alive = true;
 		getCourseTt32(session.course_id)
 			.then((i) => alive && setBlended(i.delivery_mode === 'blended'))
@@ -48,7 +52,7 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 		return () => {
 			alive = false;
 		};
-	}, [session.course_id]);
+	}, [session.course_id, tt32On]);
 
 	useEffect(() => {
 		let alive = true;
@@ -183,7 +187,7 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 				</Button>
 			)}
 			{showQr && qrAllowed !== false && <AttendanceQrDisplay sessionId={session.id} />}
-			{blended && (
+			{tt32On && blended && (
 				<div className={styles.attOnline}>
 					<button
 						type='button'

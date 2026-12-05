@@ -64,6 +64,8 @@ export type Field = {
 	 * Người khác thấy ô bị khóa.
 	 */
 	superuserOnly?: boolean;
+	/** Chỉ hiện khi công tắc này = 'true' (cấu hình của chức năng mặc định tắt). */
+	shownBy?: string;
 };
 
 export type Group = {
@@ -346,6 +348,49 @@ export const SECTIONS: Section[] = [
 					{ key: 'MODULE_SURVEY', label: 'Khảo sát', hint: 'Tạo phiếu khảo sát, thu thập và thống kê câu trả lời.', type: 'bool', defaultOn: true, onText: 'Đang bật', offText: 'Đã tắt' },
 					ATTENDANCE_TOGGLE,
 					TUITION_TOGGLE,
+				],
+			},
+			{
+				title: 'Chức năng trong phân hệ',
+				desc: 'Tắt một chức năng: ẩn nút, tab, menu của nó và chặn API tương ứng. Dữ liệu đã có vẫn giữ nguyên.',
+				layout: 'tiles',
+				fields: [
+					{
+						key: 'FEATURE_PROGRAM_DOSSIER',
+						label: 'Hồ sơ chương trình TT 32',
+						hint: 'Tab "Hồ sơ TT 32" ở chương trình đào tạo: tổ soạn thảo, thẩm định, ban hành, công khai (Phụ lục III), kèm cảnh báo / chặn mở lớp từ chương trình chưa ban hành.',
+						type: 'bool',
+						defaultOn: false,
+						onText: 'Đang bật',
+						offText: 'Đã tắt',
+					},
+					{
+						key: 'FEATURE_TT32',
+						label: 'Các phần Thông tư 32 khác',
+						hint: 'Dải "Thông tư 32" ở khóa học, nhật ký tham dự trực tuyến, in giấy chứng nhận Phụ lục II, gói hồ sơ lưu trữ khóa, thông báo cơ sở, sổ giấy chứng nhận và trang công khai "Chương trình và kế hoạch".',
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Đang bật',
+						offText: 'Đã tắt',
+					},
+					{
+						key: 'FEATURE_ENROLLMENT_BULK',
+						label: 'Thao tác hàng loạt với học viên',
+						hint: 'Ở tab Học viên của khóa: đổi tiến độ, gửi thông báo, nhắc nộp hồ sơ cho nhiều học viên; kèm tab Lịch sử của từng học viên.',
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Đang bật',
+						offText: 'Đã tắt',
+					},
+					{
+						key: 'FEATURE_DATA_REQUESTS',
+						label: 'Yêu cầu về dữ liệu đăng ký',
+						hint: 'Người đăng ký gửi yêu cầu rút đơn, xóa, sao chép dữ liệu cá nhân từ trang Theo dõi đơn đăng ký; màn "Yêu cầu về dữ liệu" để xử lý.',
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Đang bật',
+						offText: 'Đã tắt',
+					},
 				],
 			},
 		],
@@ -651,6 +696,7 @@ export const SECTIONS: Section[] = [
 					},
 					{
 						key: 'PROGRAM_REQUIRE_ISSUED',
+						shownBy: 'FEATURE_PROGRAM_DOSSIER',
 						label: 'Chặn mở lớp từ chương trình chưa ban hành',
 						hint: 'Tắt: chỉ cảnh báo. Bật: chương trình phải ở trạng thái "Đã ban hành" (có quyết định ban hành) mới mở lớp được.',
 						type: 'bool',

@@ -123,7 +123,7 @@ export function DeptAccountsEditModal({
 					<input
 						id='staff_number'
 						className={`${styles.formInput} ${errors.staff_number ? styles.inputError : ''}`}
-						placeholder='vd: BV001234'
+						placeholder='vd: 1234'
 						value={form.staff_number}
 						onChange={(e) => set('staff_number', e.target.value.trim())}
 					/>

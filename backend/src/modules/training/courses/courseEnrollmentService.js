@@ -408,9 +408,14 @@ const decideEnrollment = async (
         UPDATE course_enrollments
         SET status = @status, decided_by = @decided_by, decided_at = ${nowSql}, note = @note,
             ${setClass ? 'class_id = @class_id,' : ''}
-            -- Hủy duyệt = đã duyệt rồi chuyển sang từ chối (vế phải đọc trạng thái CŨ)
-            withdrawn_at = CASE WHEN @status <> 'rejected' THEN NULL
-                                WHEN status = 'approved' THEN now() ELSE withdrawn_at END,
+            -- Hủy duyệt = đã duyệt rồi chuyển sang từ chối (vế phải đọc trạng thái CŨ).
+            -- Nhánh chọn ở JS: so @status với chuỗi trong SQL làm PG suy 2 kiểu cho cùng
+            -- tham số (SET varchar + so text) ⇒ lỗi 42P08 "inconsistent types deduced".
+            withdrawn_at = ${
+							next !== 'rejected'
+								? 'NULL'
+								: `CASE WHEN status = 'approved' THEN now() ELSE withdrawn_at END`
+						},
             updated_at = ${nowSql}, updated_by = @decided_by
         WHERE id = @id
       `);

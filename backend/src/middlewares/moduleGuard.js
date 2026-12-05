@@ -1,5 +1,6 @@
 const systemSettingService = require('../modules/settings/systemSettingService');
 const { asyncHandler } = require('../utils/asyncHandler');
+const { FEATURES, isFeatureEnabled } = require('../modules/settings/featureFlags');
 
 // Bật/tắt module nghiệp vụ ở Cấu hình hệ thống: MODULE_<KEY> = 'false' là tắt, còn lại là bật.
 // Module trong DEFAULT_OFF thì ngược lại: chỉ bật khi = 'true' (điểm danh cần cấu hình
@@ -23,4 +24,22 @@ const requireModule = (key) =>
 		});
 	});
 
-module.exports = { MODULES, isModuleEnabled, requireModule };
+// Chức năng con (FEATURE_*) — danh sách và mặc định ở modules/settings/featureFlags.js
+const requireFeature = (key) =>
+	asyncHandler(async (req, res, next) => {
+		if (await isFeatureEnabled(key)) return next();
+		return res.status(403).json({
+			success: false,
+			code: 'FEATURE_DISABLED',
+			message: 'Chức năng này đã được quản trị viên tắt',
+		});
+	});
+
+module.exports = {
+	MODULES,
+	isModuleEnabled,
+	requireModule,
+	FEATURES,
+	isFeatureEnabled,
+	requireFeature,
+};

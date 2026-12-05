@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { body } = require('express-validator');
 const ctrl = require('./trainingProgramController');
 const { authenticate, authorizePermission } = require('../../../middlewares/auth');
+const { requireFeature } = require('../../../middlewares/moduleGuard');
 const { validate } = require('../../../middlewares/errorHandler');
 const { formConfigGuard, bodyVariant } = require('../../forms/formConfigGuard');
 const { createTrainingUpload } = require('../../../middlewares/uploadTraining');
@@ -213,6 +214,8 @@ router.patch(
 // thảo, hội đồng thẩm định, quyết định ban hành / văn bản đồng ý, công khai ───
 const uploadDossier = createTrainingUpload('program_dossier');
 const canEditProgram = authorizePermission(['training_programs', 'update']);
+// Công tắc Hồ sơ chương trình TT 32 (FEATURE_PROGRAM_DOSSIER, mặc định tắt) — mọi route /:id/dossier*
+router.use('/:id/dossier', requireFeature('PROGRAM_DOSSIER'));
 router.get('/:id/dossier', authorizePermission(['training_programs', 'read']), dossierCtrl.get);
 router.put('/:id/dossier', canEditProgram, dossierCtrl.update);
 router.put(

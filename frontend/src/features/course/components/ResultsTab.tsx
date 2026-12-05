@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BadgeSvg, FilePdfSvg, HistorySvg, KeySvg, LockSvg, RefreshSvg, TrashSvg } from '@/assets/icons';
 import { Modal } from '@/shared/components/Modal';
 import { confirmDialog, DatePicker, ErrorState, InlineLoading, promptDialog, RowAction, ToolButton } from '@/shared/components';
+import { useModules } from '@/shared/hooks/useModules';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN, formatStamp } from '@/shared/utils/formatDate';
@@ -74,6 +75,8 @@ export function ResultsTab({
 	const [certExpiry, setCertExpiry] = useState('');
 	// Ký số giấy Phụ lục II bằng chứng thư bệnh viện — cần quyền signing:sign
 	const canSign = has('signing:sign');
+	// In giấy Phụ lục II theo công tắc Thông tư 32 (Cấu hình hệ thống → Phân hệ chức năng)
+	const tt32On = useModules().tt32;
 	const [sign, setSign] = useState(false);
 	const [historyOf, setHistoryOf] = useState<GradebookRow | null>(null);
 	const [history, setHistory] = useState<GradeHistoryItem[]>([]);
@@ -199,7 +202,7 @@ export function ResultsTab({
 					}}
 				/>
 			)}
-			{has('courses:approve') && activeCerts.length > 0 && (
+			{tt32On && has('courses:approve') && activeCerts.length > 0 && (
 				<>
 					{canSign && (
 						<SignToggle
@@ -300,7 +303,7 @@ export function ResultsTab({
 						>
 							{cert.cert_no} · {cert.status === 'revoked' ? 'Đã thu hồi' : 'Đã cấp'}
 						</span>
-						{has('courses:approve') && cert.status === 'active' && (
+						{tt32On && has('courses:approve') && cert.status === 'active' && (
 							<button type='button'
 								className={styles.actionBtn}
 								title='In giấy chứng nhận (Phụ lục II)'

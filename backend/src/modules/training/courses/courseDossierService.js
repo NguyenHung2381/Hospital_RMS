@@ -21,6 +21,7 @@ const { dateKey } = require('../../../utils/vnDate');
 const { renderPhuLuc2 } = require('../../cme/phuLuc2Pdf');
 const { fileNameOf } = require('../../cme/phuLuc2Export');
 const { courseCertificatesData } = require('./certificatePrintService');
+const { isFeatureEnabled } = require('../../settings/featureFlags');
 
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
@@ -49,8 +50,9 @@ const loadData = async (courseId) => {
     WHERE c.id = @id`)
 	).recordset[0];
 	if (!course) throw httpError(404, 'Không tìm thấy khóa học.');
-	const [programs, enrollments, sessions, attendance, attachments] = await Promise.all([
-		q(`
+	const [programs, enrollments, sessions, attendance, attachments, programDossier] =
+		await Promise.all([
+			q(`
     SELECT DISTINCT ON (tp.id) tp.id, tp.code, tp.name, tp.version, tp.dossier_status, tp.issue_decision_no,
            tp.issue_decision_date, tp.theory_hours, tp.practice_hours, tp.credit_hours,
            (SELECT MAX(n.sent_at) FROM cme_notice_programs np JOIN cme_facility_notices n ON n.id = np.notice_id
@@ -59,7 +61,7 @@ const loadData = async (courseId) => {
              WHERE np.program_id = tp.id AND n.sent_at IS NOT NULL ORDER BY n.sent_at DESC LIMIT 1) AS notice_no
     FROM course_programs cp JOIN training_programs tp ON tp.id = cp.program_id
     WHERE cp.course_id = @id ORDER BY tp.id`),
-		q(`
+			q(`
     SELECT e.id, e.status, t.full_name, t.dob, t.gender, t.phone, t.email,
            COALESCE(NULLIF(TRIM(t.workplace), ''), d.name) AS organization, tp.name AS program_name
     FROM course_enrollments e
@@ -68,7 +70,7 @@ const loadData = async (courseId) => {
     LEFT JOIN training_programs tp ON tp.id = e.program_id
     WHERE e.course_id = @id AND e.status IN ('approved', 'completed')
     ORDER BY t.full_name`),
-		q(`
+			q(`
     SELECT sess.id, sess.session_date, sess.start_time, sess.end_time, sess.room,
            s.title AS subject_name, l.full_name AS lecturer_name, l.academic_degree
     FROM class_sessions sess
@@ -76,12 +78,13 @@ const loadData = async (courseId) => {
     LEFT JOIN lecturers l ON l.id = sess.lecturer_id
     WHERE sess.course_id = @id
     ORDER BY sess.session_date, sess.start_time`),
-		q(`
+			q(`
     SELECT a.session_id, a.enrollment_id, a.status, a.method
     FROM attendance a JOIN class_sessions sess ON sess.id = a.session_id
     WHERE sess.course_id = @id`),
-		q(ATTACHMENTS_SQL),
-	]);
+			q(ATTACHMENTS_SQL),
+			isFeatureEnabled('PROGRAM_DOSSIER'),
+		]);
 	return {
 		course,
 		programs: programs.recordset,
@@ -89,6 +92,7 @@ const loadData = async (courseId) => {
 		sessions: sessions.recordset,
 		attendance: attendance.recordset,
 		attachments: attachments.recordset,
+		programDossier,
 	};
 };
 
@@ -157,8 +161,13 @@ const header = (ws, rowNo, labels) => {
 	});
 };
 
-/** Workbook hồ sơ khóa (hàm thuần trên dữ liệu đã nạp — test được). */
+/**
+ * Workbook hồ sơ khóa (hàm thuần trên dữ liệu đã nạp — test được).
+ * d.programDossier === false: công tắc Hồ sơ chương trình TT 32 tắt ⇒ không ghi trạng thái ban
+ * hành của chương trình (không ai theo dõi được); quyết định đã có từ trước vẫn ghi.
+ */
 const buildWorkbook = (d, certRows) => {
+	const dossierOn = d.programDossier !== false;
 	const wb = new ExcelJS.Workbook();
 	wb.creator = 'RMS Hospital';
 	wb.created = new Date();
@@ -171,7 +180,9 @@ const buildWorkbook = (d, certRows) => {
 	[
 		[
 			'Thông tin khóa',
-			'Chương trình, quyết định ban hành, thông báo cơ sở (Phụ lục IV), hình thức tổ chức, công khai kế hoạch',
+			dossierOn
+				? 'Chương trình, quyết định ban hành, thông báo cơ sở (Phụ lục IV), hình thức tổ chức, công khai kế hoạch'
+				: 'Chương trình, thông báo cơ sở (Phụ lục IV), hình thức tổ chức, công khai kế hoạch',
 		],
 		['Học viên', `${d.enrollments.length} học viên được duyệt`],
 		['Lịch học', `${d.sessions.length} buổi học, giảng viên từng buổi`],
@@ -203,21 +214,28 @@ const buildWorkbook = (d, certRows) => {
 	].forEach((r) => info.addRow(r));
 	info.addRow([]);
 	const ph = info.rowCount + 1;
-	info.getRow(ph).values = ['Chương trình', 'Hồ sơ / quyết định / thông báo'];
+	info.getRow(ph).values = [
+		'Chương trình',
+		dossierOn ? 'Hồ sơ / quyết định / thông báo' : 'Thông báo / thời lượng',
+	];
 	info.getRow(ph).font = { bold: true };
 	for (const p of d.programs) {
 		info.addRow([
 			p.code ? `${p.code} — ${p.name}` : p.name,
 			[
-				DOSSIER[p.dossier_status] ?? p.dossier_status,
+				dossierOn ? (DOSSIER[p.dossier_status] ?? p.dossier_status) : null,
 				p.issue_decision_no
 					? `QĐ ${p.issue_decision_no}${p.issue_decision_date ? ` ngày ${dmy(p.issue_decision_date)}` : ''}`
-					: 'chưa có quyết định ban hành',
+					: dossierOn
+						? 'chưa có quyết định ban hành'
+						: null,
 				p.notice_sent_at
 					? `thông báo ${p.notice_no ?? ''} gửi ngày ${dmy(p.notice_sent_at)}`.replace('  ', ' ')
 					: 'chưa có thông báo cơ sở đã gửi',
 				`${Number(p.theory_hours || 0)} tiết LT, ${Number(p.practice_hours || 0)} tiết TH`,
-			].join('; '),
+			]
+				.filter(Boolean)
+				.join('; '),
 		]).alignment = { wrapText: true, vertical: 'top' };
 	}
 

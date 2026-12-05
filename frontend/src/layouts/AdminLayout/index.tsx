@@ -88,8 +88,16 @@ export default function AdminLayout({
 	// Lọc menu theo quyền của vai trò, module bật và mục quản trị tắt ở tab
 	// "Menu hiển thị" (giữ nhóm nếu còn ít nhất 1 mục).
 	const { has } = usePermission();
-	const { modules, hiddenMenus, tabVisible, allowedTabs, moduleOff, activePage, pageOff } =
-		useAdminPageGate(activeKey);
+	const {
+		modules,
+		hiddenMenus,
+		tabVisible,
+		allowedTabs,
+		moduleOff,
+		activePage,
+		pageOff,
+		ready: gateReady,
+	} = useAdminPageGate(activeKey);
 	// Trang đã tắt thì nút thao tác của trang (Thêm, Xuất Excel…) cũng ẩn theo.
 	const headerActions = pageOff ? undefined : pageActions;
 	const navGroups = NAV_GROUPS.map((g) => ({
@@ -221,14 +229,17 @@ export default function AdminLayout({
 	useRealtimeUpdate('course_enrollment', () => {
 		if (canApproveEnrollments) void refetchPendingEnrollments();
 	});
-	// Yêu cầu về dữ liệu cá nhân của người đăng ký còn chờ trả lời — cùng người duyệt đơn
+	// Yêu cầu về dữ liệu cá nhân của người đăng ký còn chờ trả lời — cùng người duyệt đơn. Chờ
+	// cấu hình phân hệ tải xong: trước đó mọi chức năng tạm coi là bật, gọi sớm sẽ dính 403
+	// khi chức năng đã tắt
+	const dataRequestsOn = canApproveEnrollments && gateReady && modules.data_requests !== false;
 	const { data: dataRequestCount, refetch: refetchDataRequestCount } = useQuery({
 		...dataRequestCountQuery,
-		enabled: canApproveEnrollments,
+		enabled: dataRequestsOn,
 		staleTime: 30_000,
 	});
 	useRealtimeUpdate('registration_data_request', () => {
-		if (canApproveEnrollments) void refetchDataRequestCount();
+		if (dataRequestsOn) void refetchDataRequestCount();
 	});
 
 	// ── Notification state ───────────────────
@@ -245,7 +256,7 @@ export default function AdminLayout({
 		...navBadges,
 		notifications: unreadCount > 0 ? unreadCount : undefined,
 		pendingEnrollments: pendingEnrollments?.length || undefined,
-		dataRequests: dataRequestCount?.open || undefined,
+		dataRequests: (dataRequestsOn && dataRequestCount?.open) || undefined,
 	};
 
 	// ── User menu state ──────────────────────

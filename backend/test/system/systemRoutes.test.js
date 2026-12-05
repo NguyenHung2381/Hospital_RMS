@@ -194,13 +194,63 @@ test('GET /modules: khóa viết thường; ATTENDANCE mặc định tắt, modu
 			survey: true,
 			attendance: false,
 			tuition: true,
+			// Chức năng con (FEATURE_*): hồ sơ chương trình TT 32 mặc định tắt, còn lại bật
+			program_dossier: false,
+			tt32: true,
+			cme_notices: true,
+			enrollment_bulk: true,
+			data_requests: true,
 		});
 		flags = { MODULE_TRAINING: 'false', MODULE_ATTENDANCE: 'true', MODULE_TUITION: 'false' };
 		j = await (await fetch(`${base}/modules`)).json();
 		assert.equal(j.data.training, false);
 		assert.equal(j.data.attendance, true);
 		assert.equal(j.data.tuition, false);
+		// Chức năng thuộc Đào tạo tắt theo phân hệ; TT 32 (cả phần CME) vẫn theo công tắc riêng
+		assert.equal(j.data.enrollment_bulk, false);
+		assert.equal(j.data.data_requests, false);
+		assert.equal(j.data.cme_notices, false);
+		assert.equal(j.data.tt32, true);
+		flags = {
+			FEATURE_PROGRAM_DOSSIER: 'true',
+			FEATURE_TT32: 'false',
+			FEATURE_ENROLLMENT_BULK: 'false',
+			FEATURE_DATA_REQUESTS: 'false',
+		};
+		j = await (await fetch(`${base}/modules`)).json();
+		assert.equal(j.data.program_dossier, true);
+		assert.equal(j.data.tt32, false);
+		assert.equal(j.data.cme_notices, false);
+		assert.equal(j.data.enrollment_bulk, false);
+		assert.equal(j.data.data_requests, false);
 	});
+	flags = {};
+});
+
+test('requireFeature: tắt ⇒ 403 FEATURE_DISABLED trước handler; mặc định theo FEATURES', async () => {
+	const { requireFeature, isFeatureEnabled } = require('../../src/middlewares/moduleGuard');
+	const app = mount(
+		'/f',
+		(() => {
+			const r = express.Router();
+			r.get('/dossier', requireFeature('PROGRAM_DOSSIER'), (req, res) => res.json({ ok: 1 }));
+			r.get('/bulk', requireFeature('ENROLLMENT_BULK'), (req, res) => res.json({ ok: 1 }));
+			return r;
+		})(),
+	);
+	await withServer(app, async (base) => {
+		flags = {};
+		const r = await fetch(`${base}/f/dossier`);
+		assert.equal(r.status, 403);
+		assert.equal((await r.json()).code, 'FEATURE_DISABLED');
+		assert.equal((await fetch(`${base}/f/bulk`)).status, 200);
+		flags = { FEATURE_PROGRAM_DOSSIER: 'true', FEATURE_ENROLLMENT_BULK: 'false' };
+		assert.equal((await fetch(`${base}/f/dossier`)).status, 200);
+		assert.equal((await fetch(`${base}/f/bulk`)).status, 403);
+	});
+	flags = { FEATURE_TT32: 'False' };
+	// Chỉ đúng chuỗi 'false' là tắt (BOOLEAN_KEYS chặn giá trị khác khi lưu)
+	assert.equal(await isFeatureEnabled('TT32'), true);
 	flags = {};
 });
 

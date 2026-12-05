@@ -43,10 +43,17 @@ const markAll = asyncHandler(async (req, res) => {
 	success(res, null, 'Đã đánh dấu tất cả đã đọc');
 });
 
+// Loại được gửi tay — các loại còn lại do hệ thống tự phát (mật khẩu hết hạn, học phí,
+// chứng thư số…), cho chọn ở đây thì quản trị giả được thông báo hệ thống.
+const MANUAL_TYPES = new Set(['broadcast', 'warning', 'deadline_reminder']);
+
 const send = asyncHandler(async (req, res) => {
 	const { type, title, message, ref_id, ref_type, target_type, target_ids } = req.body;
 	if (!type || !title || !target_type) {
 		throw httpError(400, 'Thiếu thông tin bắt buộc');
+	}
+	if (!MANUAL_TYPES.has(type)) {
+		throw httpError(400, 'Loại thông báo này do hệ thống tự gửi, không gửi tay được.');
 	}
 	const result = await svc.sendBroadcast({
 		type,

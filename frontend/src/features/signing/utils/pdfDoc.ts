@@ -15,12 +15,15 @@ export async function openPdf(data: File | Blob | ArrayBuffer): Promise<{ doc: P
 	return { doc, pages };
 }
 
-export const pdfErrorMessage = (e: unknown, fallback = 'Không mở được file PDF') =>
-	e instanceof Error && e.name === 'PasswordException'
-		? 'File PDF có mật khẩu — bỏ mật khẩu rồi tải lại.'
-		: e instanceof Error
-			? e.message
-			: fallback;
+// pdf.js báo lỗi bằng tiếng Anh ("Invalid PDF structure.") — đổi các loại thường gặp sang tiếng Việt
+export const pdfErrorMessage = (e: unknown, fallback = 'Không mở được file PDF') => {
+	if (!(e instanceof Error)) return fallback;
+	if (e.name === 'PasswordException') return 'File PDF có mật khẩu — bỏ mật khẩu rồi tải lại.';
+	if (e.name === 'InvalidPDFException' || e.name === 'FormatError')
+		return 'File không phải PDF hợp lệ hoặc đã hỏng — kiểm tra lại file.';
+	if (e.name === 'MissingPDFException' || e.name === 'UnexpectedResponseException') return fallback;
+	return e.message;
+};
 
 export interface PdfRect {
 	page: number;

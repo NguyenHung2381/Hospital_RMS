@@ -195,5 +195,6 @@ export function useUserHome() {
 		deadline,
 		unreadCount,
 		canRegisterTopic,
+		canCreateTopic,
 	};
 }

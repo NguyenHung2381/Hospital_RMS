@@ -50,6 +50,7 @@ module.exports = {
 		[`POST ${API}/csp-report/`]:
 			'Trình duyệt gửi báo cáo vi phạm CSP (không kèm token) — chỉ ghi log, có rate-limit',
 		[`GET ${API}/public/captcha`]: 'Cổng công khai',
+		[`GET ${API}/public/features`]: 'Cổng công khai — công tắc chức năng để ẩn menu',
 		[`GET ${API}/form-configs/:formKey`]:
 			'Nhãn / bắt buộc / ràng buộc của form (form đăng ký công khai cũng cần) — không chứa dữ liệu nghiệp vụ',
 		[`GET ${API}/public/courses`]: 'Cổng công khai — khóa học mở đăng ký',

@@ -12,7 +12,7 @@ const enrollmentBulkCtrl = require('./enrollmentBulkController');
 const { listPending: tuitionPending } = require('../tuition/tuitionController');
 const uploadExcel = require('../../../middlewares/uploadExcel');
 const { authenticate, authorizePermission } = require('../../../middlewares/auth');
-const { requireModule } = require('../../../middlewares/moduleGuard');
+const { requireModule, requireFeature } = require('../../../middlewares/moduleGuard');
 const { validate } = require('../../../middlewares/errorHandler');
 const { formConfigGuard, bodyVariant } = require('../../forms/formConfigGuard');
 const { createTrainingUpload } = require('../../../middlewares/uploadTraining');
@@ -180,6 +180,7 @@ router.put(
 // dõi + đóng yêu cầu kèm kết quả (registration/registrationDataRequestService). Trước '/:id'.
 router.get(
 	'/data-requests',
+	requireFeature('DATA_REQUESTS'),
 	authorizePermission(['courses', 'approve']),
 	[query('status').optional().isIn(['open', 'resolved', 'all'])],
 	validate,
@@ -187,11 +188,13 @@ router.get(
 );
 router.get(
 	'/data-requests/count',
+	requireFeature('DATA_REQUESTS'),
 	authorizePermission(['courses', 'approve']),
 	registrationCtrl.countDataRequests,
 );
 router.patch(
 	'/data-requests/:dataRequestId',
+	requireFeature('DATA_REQUESTS'),
 	authorizePermission(['courses', 'approve']),
 	coursePolicy.courseScoped('approve'),
 	[
@@ -361,6 +364,7 @@ const enrollmentIdsRule = body('enrollment_ids')
 	.withMessage('Chọn từ 1 đến 500 học viên');
 router.post(
 	'/:id/enrollments/bulk-progress',
+	requireFeature('ENROLLMENT_BULK'),
 	authorizePermission(['courses', 'update']),
 	courseScoped('update'),
 	[
@@ -379,6 +383,7 @@ router.post(
 );
 router.post(
 	'/:id/enrollments/notify',
+	requireFeature('ENROLLMENT_BULK'),
 	authorizePermission(['courses', 'update']),
 	courseScoped('update'),
 	[
@@ -401,6 +406,7 @@ router.post(
 );
 router.post(
 	'/:id/enrollments/remind-dossier',
+	requireFeature('ENROLLMENT_BULK'),
 	authorizePermission(['courses', 'approve']),
 	courseScoped('approve'),
 	[enrollmentIdsRule],
@@ -541,6 +547,7 @@ router.put(
 // Lịch sử 1 lượt ghi danh (duyệt / hủy duyệt, chuyển lớp, tiến độ, thông báo đã gửi…)
 router.get(
 	'/enrollments/:enrollmentId/events',
+	requireFeature('ENROLLMENT_BULK'),
 	authorizePermission(['courses', 'read']),
 	enrollmentBulkCtrl.listEvents,
 );
@@ -791,6 +798,7 @@ const uploadOnlineLog = require('../../../middlewares/secureUpload').secureUploa
 );
 router.post(
 	'/sessions/:sessionId/attendance-online',
+	requireFeature('TT32'),
 	authorizePermission(['courses', 'update']),
 	courseScoped('update'),
 	uploadOnlineLog.single('file'),
@@ -798,9 +806,15 @@ router.post(
 );
 
 // ─── Thông tư 32/2023: hình thức tổ chức, công khai kế hoạch lớp, cảnh báo tuân thủ ───
-router.get('/:id/tt32', authorizePermission(['courses', 'read']), tt32Ctrl.getInfo);
+router.get(
+	'/:id/tt32',
+	requireFeature('TT32'),
+	authorizePermission(['courses', 'read']),
+	tt32Ctrl.getInfo,
+);
 router.put(
 	'/:id/tt32',
+	requireFeature('TT32'),
 	authorizePermission(['courses', 'update']),
 	courseScoped('update'),
 	[

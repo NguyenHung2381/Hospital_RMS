@@ -430,6 +430,7 @@ POST   /api/v1/public/course-registration/staff-check  public
 GET    /api/v1/public/courses  public
 GET    /api/v1/public/departments  public
 GET    /api/v1/public/featured-topics  public
+GET    /api/v1/public/features  public
 GET    /api/v1/public/levels  public
 POST   /api/v1/public/lookup  public
 GET    /api/v1/public/seminar-test-attempts/:code  public

@@ -270,7 +270,11 @@ export function TrainingProgramDetailModal({
 	onClose: () => void;
 	onEdit: () => void;
 }) {
-	const [tab, setTab] = useState<DetailTab>(initialTab);
+	// Tab Hồ sơ TT 32 theo công tắc Cấu hình hệ thống → Phân hệ chức năng (mặc định tắt)
+	const dossierOn = useModules().program_dossier;
+	const tabs = TABS.filter((t) => t.key !== 'dossier' || dossierOn);
+	const [pickedTab, setTab] = useState<DetailTab>(initialTab);
+	const tab = pickedTab === 'dossier' && !dossierOn ? 'info' : pickedTab;
 	const counts: Partial<Record<DetailTab, number | undefined>> = { lessons: program.lesson_count };
 
 	return (
@@ -313,7 +317,7 @@ export function TrainingProgramDetailModal({
 				className={m.tabs}
 				role='tablist'
 			>
-				{TABS.map((t) => {
+				{tabs.map((t) => {
 					const active = tab === t.key;
 					const count = counts[t.key];
 					return (

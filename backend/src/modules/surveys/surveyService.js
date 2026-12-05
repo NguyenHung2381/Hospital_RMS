@@ -110,6 +110,12 @@ const sameQuestions = (a, b) =>
 // (fk_survans_question, không cascade) nên DELETE sẽ lỗi.
 const writeQuestions = async (tx, surveyId, questions, actorId) => {
 	const wanted = normalizeQuestions(questions);
+	// Câu chọn đáp án mà không đủ lựa chọn thì người trả lời không chọn được gì
+	const bad = wanted.findIndex(
+		(q) => q.question_type !== 'text' && JSON.parse(q.options).length < 2,
+	);
+	if (bad !== -1)
+		throw httpError(400, `Câu hỏi ${bad + 1} ("${wanted[bad].question_text}") cần ít nhất 2 lựa chọn.`);
 	const cur = await tx
 		.request()
 		.input('survey_id', sql.VarChar(20), surveyId)
@@ -323,6 +329,16 @@ const submitResponse = async (surveyId, answers, actor) => {
 			'Câu hỏi của khảo sát vừa được cập nhật. Vui lòng tải lại khảo sát và trả lời theo câu hỏi mới.',
 		);
 	}
+	// Phiếu trống hoàn toàn không có giá trị thống kê mà lại khóa luôn việc nộp lại (UNIQUE).
+	// Xét dữ liệu gửi lên (lựa chọn lạ vẫn tính là đã trả lời — pickOptions lọc lúc ghi).
+	const answered = survey.questions.some((q) => {
+		const ans = (answers || []).find((a) => a && a.question_id === q.id);
+		return q.question_type === 'text'
+			? !!String(ans?.answer_text ?? '').trim()
+			: Array.isArray(ans?.answer_options) && ans.answer_options.length > 0;
+	});
+	if (survey.questions.length && !answered)
+		throw httpError(400, 'Vui lòng trả lời ít nhất một câu hỏi trước khi nộp.');
 	const responseId = randomId('PH', 18);
 	// Phản hồi + mọi câu trả lời trong 1 transaction có người thao tác: lỗi giữa
 	// chừng không để lại phản hồi thiếu câu trả lời (UNIQUE sẽ chặn nộp lại).

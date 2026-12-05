@@ -134,7 +134,8 @@ export function useAdminNotifications() {
 		return (
 			u.full_name.toLowerCase().includes(q) ||
 			u.username.toLowerCase().includes(q) ||
-			(u.staff_number && u.staff_number.toLowerCase().includes(q)) ||
+			// staff_number là số trong API (kiểu khai báo là string) — ép chuỗi trước khi so
+			(u.staff_number != null && String(u.staff_number).includes(q)) ||
 			u.id.toLowerCase().includes(q)
 		);
 	});

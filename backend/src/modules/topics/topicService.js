@@ -35,7 +35,7 @@ const getAll = async (filters, actor = null) => {
 	// actor có là thành viên đề tài không — computeAllowedActions xét phạm vi 'own' của
 	// quyền duyệt / sửa (không trả ra ngoài, xoá sau khi tính)
 	const memberCol = actor
-		? `CASE WHEN EXISTS (SELECT 1 FROM topic_members tmm WHERE tmm.topic_id = t.id AND tmm.user_id = @me_id)
+		? `CASE WHEN t.created_by = @me_id OR EXISTS (SELECT 1 FROM topic_members tmm WHERE tmm.topic_id = t.id AND tmm.user_id = @me_id)
              THEN 1 ELSE 0 END`
 		: '0';
 	if (actor) req.input('me_id', sql.VarChar(20), actor.id);
@@ -49,9 +49,10 @@ const getAll = async (filters, actor = null) => {
 			actorClauses.push('t.department_id = @actor_dept');
 			req.input('actor_dept', sql.VarChar(20), actor.department_id);
 		} else if (scope === 'own') {
-			actorClauses.push(`EXISTS (
+			// Người tạo cũng là người tham gia (khớp topicPolicy.assertTopicInScope)
+			actorClauses.push(`(t.created_by = @actor_id OR EXISTS (
         SELECT 1 FROM topic_members WHERE topic_id = t.id AND user_id = @actor_id
-      )`);
+      ))`);
 			req.input('actor_id', sql.VarChar(20), actor.id);
 		}
 	}

@@ -12,6 +12,7 @@ import type {
 } from '../types/survey.type';
 import { EMPTY_FORM } from '../hooks/useSurvey';
 import styles from '../pages/Survey.module.css';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { nextTempId } from '@/shared/utils/helper';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
@@ -63,7 +64,8 @@ export function SurveyFormModal({
 	const [form, setForm] = useState<SurveyFormData>(toForm(item));
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
 	const dirty = useFormDirty(form);
-	const [errors, setErrors] = useState<Partial<Record<'title', string>>>({});
+	// 'title' hoặc tempId của câu hỏi lỗi
+	const [errors, setErrors] = useState<Record<string, string>>({});
 
 	const setField = <K extends keyof SurveyFormData>(k: K, val: SurveyFormData[K]) => {
 		setForm((f) => ({ ...f, [k]: val }));
@@ -82,11 +84,13 @@ export function SurveyFormModal({
 	const removeQuestion = (tempId: string) =>
 		setForm((f) => ({ ...f, questions: f.questions.filter((q) => q.tempId !== tempId) }));
 
-	const updateQuestion = (tempId: string, patch: Partial<QuestionFormData>) =>
+	const updateQuestion = (tempId: string, patch: Partial<QuestionFormData>) => {
+		setErrors((er) => (er[tempId] ? { ...er, [tempId]: '' } : er));
 		setForm((f) => ({
 			...f,
 			questions: f.questions.map((q) => (q.tempId === tempId ? { ...q, ...patch } : q)),
 		}));
+	};
 
 	const addOption = (tempId: string) =>
 		updateQuestion(tempId, {
@@ -108,10 +112,16 @@ export function SurveyFormModal({
 	};
 
 	const validate = () => {
-		const err: Partial<Record<'title', string>> = {};
+		const err: Record<string, string> = {};
 		if (!form.title.trim()) err.title = 'Vui lòng nhập tên khảo sát';
+		for (const q of form.questions) {
+			if (!q.question_text.trim()) err[q.tempId] = 'Vui lòng nhập nội dung câu hỏi';
+			// Câu chọn đáp án phải có ít nhất 2 lựa chọn (khớp kiểm tra ở backend)
+			else if (q.question_type !== 'text' && q.options.filter((o) => o.trim()).length < 2)
+				err[q.tempId] = 'Câu hỏi chọn đáp án cần ít nhất 2 lựa chọn';
+		}
 		setErrors(err);
-		return Object.keys(err).length === 0;
+		return Object.values(err).every((v) => !v);
 	};
 
 	const handleSave = () => {
@@ -282,6 +292,14 @@ export function SurveyFormModal({
 									<span className='icon-label'><PlusSvg aria-hidden='true' />Thêm lựa chọn</span>
 								</button>
 							</div>
+						)}
+						{errors[q.tempId] && (
+							<span
+								className={m.fieldError}
+								role='alert'
+							>
+								{errors[q.tempId]}
+							</span>
 						)}
 					</div>
 				))}

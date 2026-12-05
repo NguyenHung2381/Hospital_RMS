@@ -15,6 +15,7 @@ const mailQueue = require('../../notifications/mailQueue');
 const { DATA_REQUEST_DUE_DAYS } = require('./registrationPrivacyNotice');
 const { ASSIGNED_EXISTS_SQL, courseScope } = require('../courses/coursePolicy');
 const anonymizer = require('./registrationAnonymizeService');
+const { isFeatureEnabled } = require('../../settings/featureFlags');
 
 // Phạm vi 'assigned' của quyền duyệt khóa học ⇒ chỉ yêu cầu thuộc khóa được phân công
 const scopeOf = (actor) =>
@@ -51,6 +52,8 @@ const vnTime = (d) =>
  * @param {string} enrollmentId
  */
 const listForRegistration = async (enrollmentId) => {
+	// Công tắc FEATURE_DATA_REQUESTS tắt ⇒ null: trang tra cứu công khai ẩn mục gửi yêu cầu
+	if (!(await isFeatureEnabled('DATA_REQUESTS'))) return null;
 	const pool = await getPool();
 	const r = await pool.request().input('id', sql.VarChar(20), enrollmentId).query(`
 		SELECT id, request_type, content, status, due_at, resolution, handled_at, created_at

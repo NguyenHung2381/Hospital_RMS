@@ -12,6 +12,7 @@ import { signingApi } from '../api/signingApi';
 import { PdfSignCanvas } from '../components/PdfSignCanvas';
 import { clampBox, type SignBox } from '../utils/signBox';
 import { findSignAnchors, type SignAnchor } from '../utils/signAnchors';
+import { pdfErrorMessage } from '../utils/pdfDoc';
 import styles from './SignDocument.module.css';
 import { errorMessage } from '@/shared/utils/errorMessage';
 
@@ -116,8 +117,7 @@ export default function SignDocument() {
 				setBox(defaultBox(ps, size.width, size.height));
 			}
 		} catch (e) {
-			const pwd = e instanceof Error && e.name === 'PasswordException';
-			showToast('error', pwd ? 'File PDF có mật khẩu — bỏ mật khẩu rồi tải lại.' : errorMessage(e, 'Không mở được file PDF'));
+			showToast('error', pdfErrorMessage(e));
 			reset();
 		} finally {
 			setLoading(false);

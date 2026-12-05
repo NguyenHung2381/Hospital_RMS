@@ -243,7 +243,7 @@ export default function SystemSettings() {
 		return (
 			<label className={styles.switch}>
 				<span className={cx(styles.switchText, checked && styles.switchTextOn)}>{checked ? f.onText ?? 'Bật' : f.offText ?? 'Tắt'}</span>
-				<input id={f.key} type='checkbox' role='switch' checked={checked} disabled={locked(f)} onChange={(e) => set(f.key, String(e.target.checked))} />
+				<input id={f.key} type='checkbox' role='switch' aria-label={f.label} checked={checked} disabled={locked(f)} onChange={(e) => set(f.key, String(e.target.checked))} />
 				<span className={styles.track} />
 			</label>
 		);
@@ -681,7 +681,7 @@ export default function SystemSettings() {
 					</div>
 				)}
 				<div className={cx(styles.groupBody, g.layout === 'tiles' && styles.tiles, g.layout === 'grid' && styles.grid, offBy && styles.dimmed)}>
-					{fields.map((f) => renderField(f, g.layout))}
+					{fields.filter((f) => !f.shownBy || form[f.shownBy] === 'true').map((f) => renderField(f, g.layout))}
 				</div>
 				{g.tool && !query && renderTool(g.tool)}
 			</Card>

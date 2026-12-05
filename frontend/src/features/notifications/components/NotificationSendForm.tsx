@@ -4,7 +4,7 @@ import { FormField, Modal, ModalCancelButton } from '@/shared/components';
 import type { Department } from '../../department/types/department.type';
 import type { Topic } from '../../topics/types/topic.type';
 import type { User } from '../../user/types/user.type';
-import { NOTIF_TYPES, TARGET_LABELS, type TargetType } from '../types/notification.type';
+import { MANUAL_NOTIF_TYPES, TARGET_LABELS, type TargetType } from '../types/notification.type';
 import { DeptTargetPicker } from './DeptTargetPicker';
 import { UserTargetPicker } from './UserTargetPicker';
 import styles from '../pages/AdminNotifications.module.css';
@@ -137,7 +137,7 @@ export function NotificationSendForm({
 						value={form.type}
 						onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
 					>
-						{NOTIF_TYPES.map((t) => (
+						{MANUAL_NOTIF_TYPES.map((t) => (
 							<option
 								key={t.value}
 								value={t.value}

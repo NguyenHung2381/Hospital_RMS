@@ -473,9 +473,9 @@ const setStatus = async (programId, status, actorId) => {
 			.input('status', sql.VarChar(12), status)
 			.input('actor_id', sql.VarChar(20), actorId).query(`
         UPDATE training_programs SET dossier_status = @status,
-          -- Thôi áp dụng ⇒ gỡ khỏi trang công khai
-          published_at = CASE WHEN @status = 'issued' THEN published_at END,
-          published_by = CASE WHEN @status = 'issued' THEN published_by END,
+          -- Thôi áp dụng ⇒ gỡ khỏi trang công khai. Nhánh chọn ở JS: so @status với chuỗi
+          -- trong SQL làm PG suy 2 kiểu cho cùng tham số ⇒ lỗi 42P08.
+          ${status === 'issued' ? '' : 'published_at = NULL, published_by = NULL,'}
           updated_at = ${nowSql}, updated_by = @actor_id
         WHERE id = @id`);
 	});

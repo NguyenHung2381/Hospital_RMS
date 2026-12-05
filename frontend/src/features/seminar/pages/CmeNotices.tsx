@@ -5,6 +5,7 @@ import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { Badge, Button, DatePicker, Modal, MultiSelect, TableEmpty, confirmDialog } from '@/shared/components';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
 import { ToolButton } from '@/shared/components/Table/TableTools';
+import { useModules } from '@/shared/hooks/useModules';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { notify } from '@/shared/utils/feedback';
 import { saveBlob } from '@/shared/utils/saveBlob';
@@ -88,17 +89,19 @@ function NoticeFormModal({
 	const [form, setForm] = useState<CmeNoticeForm>(() => (notice ? toForm(notice) : blankForm()));
 	const [busy, setBusy] = useState(false);
 	const set = <K extends keyof CmeNoticeForm>(k: K, v: CmeNoticeForm[K]) => setForm((p) => ({ ...p, [k]: v }));
+	// Công tắc Hồ sơ chương trình TT 32 tắt ⇒ không ghi chú trạng thái ban hành cạnh tên
+	const dossierOn = useModules().program_dossier;
 
 	const options = useMemo(
 		() =>
 			programs.map((p) => ({
 				id: p.id,
 				label:
-					p.dossier_status && p.dossier_status !== 'issued'
+					dossierOn && p.dossier_status && p.dossier_status !== 'issued'
 						? `${p.name} (${STATUS_NOTE[p.dossier_status] ?? p.dossier_status})`
 						: p.name,
 			})),
-		[programs],
+		[programs, dossierOn],
 	);
 
 	// Đã gửi trước lần sửa này ⇒ hồ sơ lưu trữ: khóa danh sách chương trình, không bỏ ngày gửi
@@ -366,11 +369,13 @@ export default function CmeNotices() {
 	};
 
 	// Chương trình đã ban hành nhưng chưa có trong thông báo đã gửi nào ⇒ nhắc lập thông báo
+	const dossierOn = useModules().program_dossier;
 	const unnotified = useMemo(() => {
-		if (!rows) return [];
+		// Không theo dõi hồ sơ chương trình ⇒ không biết chương trình nào đã ban hành, không nhắc
+		if (!rows || !dossierOn) return [];
 		const sent = new Set(rows.filter((r) => r.sent_at).flatMap((r) => r.program_ids));
 		return programs.filter((p) => p.dossier_status === 'issued' && !sent.has(p.id));
-	}, [rows, programs]);
+	}, [rows, programs, dossierOn]);
 
 	return (
 		<AdminLayout

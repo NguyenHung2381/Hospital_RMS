@@ -6,6 +6,13 @@ const { validate } = require('../../middlewares/errorHandler');
 const { passwordRule } = require('../../utils/passwordPolicy');
 const { formConfigGuard } = require('../forms/formConfigGuard');
 
+// Mã nhân viên là cột INTEGER: chỉ nhận chữ số (bỏ trống = không có mã). Trước đây
+// parseInt('BV001234') = NaN rơi xuống CSDL ⇒ 500 "invalid input syntax for type integer".
+const staffNumberRule = body('staff_number')
+	.optional({ values: 'null' })
+	.custom((v) => v === '' || /^\d{1,9}$/.test(String(v).trim()))
+	.withMessage('Mã nhân viên chỉ gồm chữ số (tối đa 9 chữ số)');
+
 router.use(authenticate);
 
 router.get('/me', ctrl.getMe);
@@ -35,6 +42,7 @@ router.post(
 		// Bỏ trống ⇒ mật khẩu = tên đăng nhập, trả trong temporary_password (userService.create)
 		body('password').optional({ values: 'falsy' }).custom(passwordRule('username')),
 		body('full_name').notEmpty(),
+		staffNumberRule,
 	],
 	validate,
 	ctrl.createOne,
@@ -43,7 +51,7 @@ router.post(
 router.put(
 	'/:id',
 	authorizePermission(['users', 'update']),
-	[body('full_name').optional().notEmpty()],
+	[body('full_name').optional().notEmpty(), staffNumberRule],
 	validate,
 	ctrl.updateOne,
 );

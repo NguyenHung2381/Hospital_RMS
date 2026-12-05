@@ -3,6 +3,7 @@ import { FormField } from '@/shared/components/Input/FormField';
 import { Badge, confirmDialog, DatePicker, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { UserCheckSvg } from '@/assets/icons';
 import { showToast } from '@/shared/utils/feedback';
+import { useModules } from '@/shared/hooks/useModules';
 import {
 	getEnrollment,
 	getEnrollmentLessons,
@@ -224,6 +225,7 @@ export function EnrollmentDetailModal({
 		onClose();
 	};
 	const showLessons = !programChanged && (lessons.length > 0 || (!isPractice && !!enrollment.program_id));
+	const historyOn = useModules().enrollment_bulk;
 	const tabs: { key: Tab; label: string }[] = [
 		{ key: 'info', label: dirty ? 'Thông tin hồ sơ •' : 'Thông tin hồ sơ' },
 		// Chỉ lượt ghi danh tạo từ form đăng ký (có bản khai) — xem trước khi duyệt
@@ -242,8 +244,9 @@ export function EnrollmentDetailModal({
 					{ key: 'results', label: 'Kết quả' },
 				] as const)
 			: []),
-		// Đợt thực hành GPHN cuộn chiếu theo dõi ở tab "Vòng thực hành"
-		...(!course?.is_rolling ? [{ key: 'history' as const, label: 'Lịch sử' }] : []),
+		// Đợt thực hành GPHN cuộn chiếu theo dõi ở tab "Vòng thực hành". Lịch sử ghi danh theo công
+		// tắc Thao tác hàng loạt học viên (Cấu hình hệ thống → Phân hệ chức năng)
+		...(!course?.is_rolling && historyOn ? [{ key: 'history' as const, label: 'Lịch sử' }] : []),
 	];
 	const activeTab = tabs.some((t) => t.key === tab) ? tab : 'info';
 	const sub = (text: string) => <div className={m.formSectionTitle}>{text}</div>;

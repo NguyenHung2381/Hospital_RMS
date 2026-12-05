@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import Logo from '../../assets/logo.png';
 import { MAIN_ID, SkipLink } from '../components/SkipLink';
+import { usePublicFeatures } from '../../features/public/hooks/usePublicFeatures';
 import styles from './PublicLayout.module.css';
 
 export type PublicSection = 'training' | 'research';
@@ -52,7 +53,10 @@ interface PublicLayoutProps {
 // không sidebar admin, không yêu cầu đăng nhập. Tách hẳn khỏi AdminLayout để
 // tránh lộ điều hướng nội bộ cho người ngoài hệ thống.
 export default function PublicLayout({ title, subtitle, section = 'training', bare, plain, children }: PublicLayoutProps) {
-	const { sub, nav, other } = SECTIONS[section];
+	const { sub, other } = SECTIONS[section];
+	// Công tắc Thông tư 32 tắt ⇒ ẩn trang công khai chương trình và kế hoạch
+	const { tt32 } = usePublicFeatures();
+	const nav = SECTIONS[section].nav.filter(([to]) => tt32 || to !== '/cong-khai-dao-tao');
 	// Điện thoại: hàng tab cuộn ngang ⇒ đưa tab của trang đang mở vào tầm nhìn (trước: "Tra c…" bị khuất)
 	const { pathname } = useLocation();
 	const navRef = useRef<HTMLElement>(null);

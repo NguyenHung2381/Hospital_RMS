@@ -4,7 +4,7 @@ const logger = require('./config/logger');
 // Kiểm tra biến môi trường trước mọi thứ khác: thiếu biến bắt buộc, secret
 // production yếu, thiếu CORS_ORIGIN... thì dừng (config/env.js).
 const config = require('./config/env').assertValidEnv();
-const { requireModule } = require('./middlewares/moduleGuard');
+const { requireModule, requireFeature } = require('./middlewares/moduleGuard');
 
 const { isProduction, swaggerEnabled } = config;
 
@@ -243,11 +243,13 @@ app.use(`${API}/cme-records`, requireModule('SEMINAR'), require('./modules/cme/c
 app.use(
 	`${API}/cme-notices`,
 	requireModule('TRAINING'),
+	requireFeature('TT32'),
 	require('./modules/cme/cmeNotices.routes'),
 );
 app.use(
 	`${API}/cme-certificates`,
 	requireModule('SEMINAR'),
+	requireFeature('TT32'),
 	require('./modules/cme/cmeCertificates.routes'),
 );
 app.use(

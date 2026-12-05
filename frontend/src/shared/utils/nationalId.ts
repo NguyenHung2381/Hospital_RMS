@@ -2,7 +2,7 @@
 // Số thứ 4: 0 nam 19xx, 1 nữ 19xx, 2 nam 20xx, 3 nữ 20xx, 4 nam 21xx, 5 nữ 21xx; số 5–6 = 2 số cuối năm sinh.
 // CMND 9 số (cũ) chỉ kiểm định dạng. Giữ giống backend/src/utils/nationalId.js.
 
-export type NationalIdIssue = 'format' | 'gender' | 'birth_year';
+export type NationalIdIssue = 'format' | 'century' | 'gender' | 'birth_year';
 
 export interface NationalIdCheck {
 	valid: boolean;
@@ -12,6 +12,7 @@ export interface NationalIdCheck {
 
 export const NATIONAL_ID_ISSUE_MESSAGE: Record<NationalIdIssue, string> = {
 	format: 'Số CCCD phải gồm đúng 12 chữ số (hoặc 9 chữ số với CMND cũ).',
+	century: 'Số CCCD không hợp lệ: chữ số thứ 4 (mã thế kỷ sinh và giới tính) chỉ từ 0 đến 5.',
 	gender: 'Số CCCD không khớp với giới tính đã chọn.',
 	birth_year: 'Số CCCD không khớp với năm sinh đã nhập.',
 };
@@ -25,7 +26,7 @@ export function checkNationalId(
 	if (!/^\d{12}$/.test(id)) return { valid: false, legacy: false, issues: ['format'] };
 
 	const marker = Number(id[3]);
-	if (marker > 5) return { valid: false, legacy: false, issues: ['format'] };
+	if (marker > 5) return { valid: false, legacy: false, issues: ['century'] };
 
 	const issues: NationalIdIssue[] = [];
 	if (declared.gender === 'male' || declared.gender === 'female') {

@@ -446,8 +446,11 @@ const MODULE_BY_KEY: Record<string, ModuleKey> = {
 	// Máy chấm công / bảng công chấm điểm danh buổi học → theo phân hệ Đào tạo
 	attendanceTimesheet: 'training',
 	tuitionBank: 'tuition',
-	// Thông báo Phụ lục IV gắn chương trình đào tạo
-	cmeNotices: 'training',
+	// Thông báo Phụ lục IV gắn chương trình đào tạo: cần Đào tạo + công tắc TT 32 (cme_notices)
+	cmeNotices: 'cme_notices',
+	// Chức năng con bật/tắt ở Cấu hình hệ thống → Phân hệ chức năng
+	cmeCertificates: 'tt32',
+	dataRequests: 'data_requests',
 };
 export const moduleOf = (section: string, key: string) =>
 	MODULE_BY_KEY[key] ?? MODULE_BY_SECTION[section];

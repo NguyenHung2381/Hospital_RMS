@@ -92,7 +92,10 @@ export default function CourseDetail() {
 	const [exporting, setExporting] = useState(false);
 	const d = useCourseDetail(id);
 	// Thu học phí tắt ở Cấu hình hệ thống ⇒ bỏ tab Học phí
-	const tuitionOn = useModules().tuition;
+	const modules = useModules();
+	const tuitionOn = modules.tuition;
+	// Công tắc Thông tư 32 (Cấu hình hệ thống → Phân hệ chức năng)
+	const tt32On = modules.tt32;
 	const { reload } = d;
 
 	const loadCourse = useCallback(
@@ -417,7 +420,7 @@ export default function CourseDetail() {
 								...(course.display_status === 'completed'
 									? [{ key: 'closing-log', icon: <HistorySvg width={14} />, label: 'Nhật ký chốt sổ' }]
 									: []),
-								...(course.training_type_id && CLASS_TYPES.has(course.training_type_id) && has('courses:approve')
+								...(tt32On && course.training_type_id && CLASS_TYPES.has(course.training_type_id) && has('courses:approve')
 									? [{ key: 'dossier', icon: <DownloadSvg width={14} />, label: 'Tải hồ sơ lưu trữ' }]
 									: []),
 							]}
@@ -511,7 +514,7 @@ export default function CourseDetail() {
 							data={course.custom}
 							className={styles.infoDesc}
 						/>
-						{course.training_type_id && CLASS_TYPES.has(course.training_type_id) && (
+						{tt32On && course.training_type_id && CLASS_TYPES.has(course.training_type_id) && (
 							<CourseTt32Strip courseId={course.id} />
 						)}
 					</div>

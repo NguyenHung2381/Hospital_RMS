@@ -126,6 +126,12 @@ test('Cảnh báo mở lớp: đủ điều kiện thì không cảnh báo; thi�
 	const codes = (r, ff = f) => compliance.warningsOf(r, ff).map((w) => w.code);
 	assert.deepEqual(codes({ ...ok, dossier_status: 'draft' }), ['program_not_issued']);
 	assert.deepEqual(codes({ ...ok, published_at: null }), ['program_not_published']);
+	// Công tắc Hồ sơ chương trình TT 32 tắt ⇒ bỏ cảnh báo ban hành / công khai, cảnh báo khác giữ
+	const off = { ...f, programDossier: false };
+	assert.deepEqual(codes({ ...ok, dossier_status: 'draft', published_at: null }, off), []);
+	assert.deepEqual(codes({ ...ok, dossier_status: 'draft', notice_sent: false }, off), [
+		'notice_not_sent',
+	]);
 	assert.deepEqual(codes({ ...ok, notice_sent: false }), ['notice_not_sent']);
 	assert.deepEqual(codes({ ...ok, plan_published_at: null }), ['plan_not_published']);
 	// Công khai cùng ngày khai giảng là muộn (phải trước ngày tổ chức)
@@ -231,6 +237,39 @@ test('Gói hồ sơ khóa: đủ các sheet, điểm danh ghi rõ dòng từ nh�
 	assert.ok(buf.byteLength > 1000);
 	const toc = wb.getWorksheet('Mục lục').getSheetValues().flat().join(' ');
 	assert.match(toc, /Chưa có file nào được tải lên/);
+	assert.match(text, /Đã ban hành/);
+});
+
+test('Gói hồ sơ khóa: công tắc Hồ sơ chương trình TT 32 tắt ⇒ không ghi trạng thái ban hành', () => {
+	const sheetText = (programDossier, program) =>
+		courseDossier
+			.buildWorkbook(
+				{
+					course: { id: 'C1', name: 'Khóa A' },
+					programs: [{ id: 'P', name: 'CT', notice_sent_at: null, ...program }],
+					enrollments: [],
+					sessions: [],
+					attendance: [],
+					programDossier,
+				},
+				[],
+			)
+			.getWorksheet('Thông tin khóa')
+			.getSheetValues()
+			.flat()
+			.join(' ');
+	const off = sheetText(false, { dossier_status: 'draft' });
+	assert.doesNotMatch(off, /Đang xây dựng|chưa có quyết định ban hành/);
+	assert.match(off, /chưa có thông báo cơ sở đã gửi; 0 tiết LT/);
+	// Quyết định đã nhập từ trước vẫn ghi
+	assert.match(
+		sheetText(false, { dossier_status: 'issued', issue_decision_no: '12/QĐ' }),
+		/QĐ 12\/QĐ/,
+	);
+	assert.match(
+		sheetText(true, { dossier_status: 'draft' }),
+		/Đang xây dựng; chưa có quyết định ban hành/,
+	);
 });
 
 test('Gói hồ sơ khóa: tên file đính kèm trong ZIP không dấu, giữ đuôi', () => {

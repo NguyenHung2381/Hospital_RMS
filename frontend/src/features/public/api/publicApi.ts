@@ -143,6 +143,15 @@ export const getOpenCourses = () => request<PublicCourse[]>('/courses');
 export const getTraineeTypes = () => request<TraineeTypeOption[]>('/trainee-types');
 export const getCaptcha = () => request<Captcha>('/captcha');
 
+/** Công tắc chức năng ở Cấu hình hệ thống mà cổng công khai cần (ẩn menu / khối đã tắt) */
+export interface PublicFeatures {
+	tt32: boolean;
+	/** Hồ sơ chương trình TT 32 (mặc định tắt): tab "Chương trình đã ban hành" ở trang công khai */
+	program_dossier: boolean;
+	data_requests: boolean;
+}
+export const getPublicFeatures = () => request<PublicFeatures>('/features');
+
 export type RegistrationSource = 'internal' | 'external';
 
 /** Đăng ký khóa học công khai — khóa trường khớp backend registrationConstants.SNAPSHOT_FIELDS */
@@ -372,8 +381,8 @@ export interface RegistrationStatus {
 	/** file_url luôn null ở cổng công khai */
 	files: RegistrationFileItem[];
 	files_missing: RegistrationFileKind[];
-	/** Yêu cầu về dữ liệu cá nhân đã gửi cho đơn này (mới nhất trước) */
-	data_requests?: RegistrationDataRequest[];
+	/** Yêu cầu về dữ liệu cá nhân đã gửi cho đơn này (mới nhất trước); null = chức năng đã tắt */
+	data_requests?: RegistrationDataRequest[] | null;
 }
 const registrationPath = (code: string, action: 'status' | 'details' | 'amend' | 'data-request') =>
 	`/course-registration/${encodeURIComponent(code)}/${seg(action)}`;
@@ -413,8 +422,8 @@ export interface RegistrationEditable {
 		email_masked: string | null;
 	} | null;
 	amendments: { seq: number; created_at: string; reason: string; fields: string[] }[];
-	/** Yêu cầu về dữ liệu cá nhân đã gửi và kết quả */
-	data_requests?: RegistrationDataRequest[];
+	/** Yêu cầu về dữ liệu cá nhân đã gửi và kết quả; null = chức năng đã tắt */
+	data_requests?: RegistrationDataRequest[] | null;
 }
 
 export type DataRequestType = 'withdraw_registration' | 'withdraw_consent' | 'delete' | 'copy' | 'restrict' | 'other';

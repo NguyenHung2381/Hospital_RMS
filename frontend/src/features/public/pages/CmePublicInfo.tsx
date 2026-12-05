@@ -7,6 +7,7 @@ import {
 	type PublicCmePlan,
 	type PublicCmeProgram,
 } from '../api/publicApi';
+import { usePublicFeaturesState } from '../hooks/usePublicFeatures';
 import styles from './PublicPortal.module.css';
 import c from './CmePublicInfo.module.css';
 
@@ -179,37 +180,50 @@ function PlanItem({ p }: { p: PublicCmePlan }) {
 }
 
 export default function CmePublicInfo() {
-	const [tab, setTab] = useState<Tab>('plans');
+	const [pickedTab, setTab] = useState<Tab>('plans');
 	const [programs, setPrograms] = useState<PublicCmeProgram[] | null>(null);
 	const [plans, setPlans] = useState<PublicCmePlan[] | null>(null);
 	const [error, setError] = useState('');
+	// Hồ sơ chương trình TT 32 tắt (mặc định) ⇒ không chương trình nào "đã ban hành": bỏ tab đó
+	const [features, featuresReady] = usePublicFeaturesState();
+	const dossierOn = features.program_dossier;
+	const tab: Tab = dossierOn ? pickedTab : 'plans';
 
 	useEffect(() => {
-		Promise.all([getPublicCmePrograms(), getPublicCmePlans()])
+		if (!featuresReady) return;
+		let alive = true;
+		Promise.all([dossierOn ? getPublicCmePrograms() : Promise.resolve([]), getPublicCmePlans()])
 			.then(([a, b]) => {
+				if (!alive) return;
 				setPrograms(a);
 				setPlans(b);
 			})
-			.catch((err) => setError(err instanceof Error ? err.message : 'Không tải được thông tin'));
-	}, []);
+			.catch((err) => alive && setError(err instanceof Error ? err.message : 'Không tải được thông tin'));
+		return () => {
+			alive = false;
+		};
+	}, [featuresReady, dossierOn]);
 
 	const list = tab === 'programs' ? programs : plans;
+	const tabs = [
+		['plans', 'Kế hoạch lớp', plans?.length],
+		...(dossierOn ? [['programs', 'Chương trình đã ban hành', programs?.length] as const] : []),
+	] as const;
 
 	return (
 		<PublicLayout
 			title='Chương trình và kế hoạch đào tạo'
-			subtitle='Chương trình, tài liệu đã ban hành và kế hoạch các lớp đào tạo, bồi dưỡng ngắn hạn cập nhật kiến thức y khoa liên tục.'
+			subtitle={
+				dossierOn
+					? 'Chương trình, tài liệu đã ban hành và kế hoạch các lớp đào tạo, bồi dưỡng ngắn hạn cập nhật kiến thức y khoa liên tục.'
+					: 'Kế hoạch các lớp đào tạo, bồi dưỡng ngắn hạn cập nhật kiến thức y khoa liên tục.'
+			}
 		>
 			<div
 				className={c.tabs}
 				role='tablist'
 			>
-				{(
-					[
-						['plans', 'Kế hoạch lớp', plans?.length],
-						['programs', 'Chương trình đã ban hành', programs?.length],
-					] as const
-				).map(([key, label, n]) => (
+				{tabs.map(([key, label, n]) => (
 					<button
 						key={key}
 						type='button'

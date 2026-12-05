@@ -116,6 +116,7 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 								className={sem.btnGhost}
 								onClick={() => actions.markSigned(signable.map((p) => p.id))}
 								disabled={!canAct || !signable.length}
+								title={!sm.grants_cme ? 'Hội nghị chưa bật "Có cấp CME"' : undefined}
 							>
 								<CheckSvg /> Đánh dấu đã ký ({signable.length})
 							</button>
@@ -124,6 +125,13 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 								className={sem.btnPrimary}
 								onClick={() => actions.issueCme(ready, 0)}
 								disabled={!canAct || !ready.length}
+								title={
+									!sm.grants_cme
+										? 'Hội nghị chưa bật "Có cấp CME" — bật ở Danh sách hội thảo → Sửa'
+										: !ready.length
+											? 'Chưa có ai đủ điều kiện (cần điểm danh / đạt bài kiểm tra / khách được duyệt)'
+											: undefined
+								}
 							>
 								<BadgeSvg /> Cấp CME cho {ready.length} người đủ điều kiện
 							</button>

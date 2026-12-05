@@ -53,7 +53,7 @@ const UNION_SQL = `
 
   UNION ALL
   SELECT 'seminar', p.id, p.cme_certificate_no || '/' || p.cme_year, p.cme_issued_date,
-         p.full_name, p.dob, COALESCE(NULLIF(TRIM(p.organization), ''), d.name),
+         p.full_name, COALESCE(p.dob, u.date_of_birth), COALESCE(NULLIF(TRIM(p.organization), ''), d.name),
          s.title, CAST(p.cme_credits AS DECIMAL(6, 2)), 'active', NULL, NULL, s.id
   FROM seminar_participants p
   JOIN seminars s ON s.id = p.seminar_id

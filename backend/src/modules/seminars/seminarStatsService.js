@@ -92,7 +92,7 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
 	if (search) {
 		req.input('search', sql.NVarChar, `%${search}%`);
 		clauses.push(
-			`(${ilike('p.cme_certificate_no', '@search')} OR ${ilike('p.full_name', '@search')} OR ${ilike('p.organization', '@search')} OR ${ilike('s.title', '@search')})`,
+			`(${ilike('p.cme_certificate_no', '@search')} OR ${ilike('p.full_name', '@search')} OR ${ilike('p.organization', '@search')} OR ${ilike('d.name', '@search')} OR ${ilike('s.title', '@search')})`,
 		);
 	}
 	const where = `WHERE ${clauses.join(' AND ')}`;
@@ -100,11 +100,15 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
 	const sets = await queryAll(req, [
 		`
       SELECT p.id, p.cme_year, p.cme_seq, p.cme_certificate_no, p.title_prefix,
-             p.full_name, p.dob, p.dob_text, p.gender, p.organization, p.source,
+             -- Người nội viện thường không tự khai đơn vị / ngày sinh ⇒ lấy từ tài khoản (khớp sổ toàn viện)
+             p.full_name, COALESCE(p.dob, u.date_of_birth) AS dob, p.dob_text, p.gender,
+             COALESCE(NULLIF(TRIM(p.organization), ''), d.name) AS organization, p.source,
              p.participation_type, p.cme_credits, p.cme_status, p.cme_issued_date, p.notes,
              s.id AS seminar_id, s.title AS seminar_title
       FROM seminar_participants p
       INNER JOIN seminars s ON s.id = p.seminar_id
+      LEFT JOIN users u ON u.id = p.user_id
+      LEFT JOIN departments d ON d.id = u.department_id
       ${where}
       ORDER BY p.cme_seq
       ${pg.fetchClause}
@@ -113,6 +117,8 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
       SELECT COUNT(*) AS total
       FROM seminar_participants p
       INNER JOIN seminars s ON s.id = p.seminar_id
+      LEFT JOIN users u ON u.id = p.user_id
+      LEFT JOIN departments d ON d.id = u.department_id
       ${where}
 		`,
 		`

@@ -14,17 +14,21 @@ const { getPool, sql } = require('../../../config/db');
 const { httpError } = require('../../../utils/httpError');
 const { CLASS_TYPES } = require('../courses/classTypes');
 const { facilityInfo } = require('../../cme/cmeFacility');
+const { isFeatureEnabled } = require('../../settings/featureFlags');
 const { dateKey } = require('../../../utils/vnDate');
 
 /**
  * Cảnh báo từ dữ liệu (hàm thuần — test được).
  * @param {Record<string, any>} r  dòng ghép khóa + chương trình
- * @param {{ approvedFields: string[] }} f
+ * @param {{ approvedFields: string[], programDossier?: boolean }} f  programDossier: false = công
+ *   tắc Hồ sơ chương trình TT 32 đang tắt ⇒ bỏ cảnh báo chưa ban hành / chưa công khai
  * @returns {{ code: string, message: string }[]}
  */
 const warningsOf = (r, f) => {
 	const out = [];
-	if (r.dossier_status !== 'issued')
+	if (f.programDossier === false) {
+		// Không theo dõi hồ sơ chương trình ⇒ không cảnh báo trạng thái ban hành
+	} else if (r.dossier_status !== 'issued')
 		out.push({
 			code: 'program_not_issued',
 			message: `Chương trình "${r.program_name}" chưa được thẩm định và ban hành (hồ sơ chương trình — Phụ lục III).`,
@@ -89,7 +93,11 @@ const courseProgramWarnings = async (courseId, programId) => {
     WHERE c.id = @course_id`);
 	const row = r.recordset[0];
 	if (!row || !CLASS_TYPES.includes(row.training_type_id)) return { warnings: [], row: null };
-	return { warnings: warningsOf(row, await facilityInfo()), row };
+	const f = {
+		...(await facilityInfo()),
+		programDossier: await isFeatureEnabled('PROGRAM_DOSSIER'),
+	};
+	return { warnings: warningsOf(row, f), row };
 };
 
 /**
@@ -101,7 +109,12 @@ const assertCanOpen = async (courseId, programId) => {
 	const { warnings, row } = await courseProgramWarnings(courseId, programId);
 	if (!row) return [];
 	const f = await facilityInfo();
-	if (f.requireIssuedProgram && row.dossier_status !== 'issued')
+	// Công tắc Hồ sơ chương trình tắt ⇒ không ai ban hành được chương trình, không chặn mở lớp
+	if (
+		f.requireIssuedProgram &&
+		row.dossier_status !== 'issued' &&
+		(await isFeatureEnabled('PROGRAM_DOSSIER'))
+	)
 		throw httpError(
 			409,
 			`Chưa mở được lớp: chương trình "${row.program_name}" chưa được ban hành. Hoàn thiện hồ sơ chương trình (thẩm định, quyết định ban hành) trước — Cài đặt → Tín chỉ CME đang bật "Chặn mở lớp từ chương trình chưa ban hành".`,
