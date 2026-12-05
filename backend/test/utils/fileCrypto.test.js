@@ -14,11 +14,12 @@ process.env.UPLOADS_DIR = path.join(tmpDir, 'uploads');
 const fileCrypto = require('../../src/utils/fileCrypto');
 const { UPLOADS_ROOT } = require('../../src/utils/uploadPaths');
 const { serveEncryptedUpload } = require('../../src/utils/encryptedUploads');
+fs.mkdirSync(UPLOADS_ROOT, { recursive: true });
 
 const PDF = Buffer.from('%PDF-1.7\nnội dung CCCD 001234567890\n%%EOF');
 
 test('encryptFile: file trên đĩa không còn chứa nội dung gốc; readFile trả lại đúng nội dung', async () => {
-	const file = path.join(tmpDir, 'a1b2c3.pdf');
+	const file = path.join(UPLOADS_ROOT, 'a1b2c3.pdf');
 	fs.writeFileSync(file, PDF);
 	assert.equal(await fileCrypto.encryptFile(file), true);
 	const onDisk = fs.readFileSync(file);
@@ -28,6 +29,13 @@ test('encryptFile: file trên đĩa không còn chứa nội dung gốc; readFil
 	// Chạy lại không mã hóa chồng
 	assert.equal(await fileCrypto.encryptFile(file), false);
 	assert.deepEqual(await fileCrypto.readFile(file), PDF);
+});
+
+test('encryptFile: từ chối file ngoài thư mục uploads', async () => {
+	const file = path.join(tmpDir, 'outside.pdf');
+	fs.writeFileSync(file, PDF);
+	await assert.rejects(fileCrypto.encryptFile(file), /ngoài thư mục uploads/);
+	assert.equal(fileCrypto.isEncrypted(fs.readFileSync(file)), false);
 });
 
 test('readFile: file cũ chưa mã hóa đọc như thường', async () => {
@@ -55,7 +63,7 @@ test('đổi chỗ / đổi tên file đã mã hóa, sửa bản mã hoặc sai 
 });
 
 test('UPLOAD_ENCRYPTION=false: không mã hóa file mới (trừ khi script ép force)', async () => {
-	const file = path.join(tmpDir, 'off.pdf');
+	const file = path.join(UPLOADS_ROOT, 'off.pdf');
 	fs.writeFileSync(file, PDF);
 	process.env.UPLOAD_ENCRYPTION = 'false';
 	try {

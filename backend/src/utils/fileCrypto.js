@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const logger = require('../config/logger');
+const { UPLOADS_ROOT } = require('./uploadPaths');
 
 // Mã hóa file giấy tờ cá nhân lưu trên đĩa (ảnh / bản chụp CCCD, bằng cấp, chứng chỉ hành nghề,
 // quyết định cử đi học, tờ trình...) bằng AES-256-GCM — lộ riêng thư mục uploads hay bản sao lưu
@@ -50,17 +51,16 @@ const loadKey = () => {
 		return _key;
 	}
 	const file = keyFile();
-	if (!fs.existsSync(file)) {
-		fs.mkdirSync(path.dirname(file), { recursive: true });
-		try {
-			// 'wx' = chỉ tạo nếu chưa có — 2 tiến trình khởi động cùng lúc không ghi đè nhau
-			fs.writeFileSync(file, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
-			logger.info(
-				`🔑 Đã sinh khóa mã hóa file giấy tờ tại ${file} — nhớ sao lưu (mất khóa = mất file).`,
-			);
-		} catch (err) {
-			if (err.code !== 'EEXIST') throw err;
-		}
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	try {
+		// 'wx' = chỉ tạo nếu chưa có (không kiểm tra trước rồi mới ghi — tránh race) — 2 tiến trình
+		// khởi động cùng lúc không ghi đè nhau
+		fs.writeFileSync(file, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
+		logger.info(
+			`🔑 Đã sinh khóa mã hóa file giấy tờ tại ${file} — nhớ sao lưu (mất khóa = mất file).`,
+		);
+	} catch (err) {
+		if (err.code !== 'EEXIST') throw err;
 	}
 	const hex = fs.readFileSync(file, 'utf8').trim();
 	if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error(`File khóa ${file} không hợp lệ`);
@@ -82,7 +82,7 @@ const isEncrypted = (buf) =>
  */
 const encryptBuffer = (plain, name) => {
 	const iv = crypto.randomBytes(IV_LEN);
-	const cipher = crypto.createCipheriv('aes-256-gcm', loadKey(), iv);
+	const cipher = crypto.createCipheriv('aes-256-gcm', loadKey(), iv, { authTagLength: TAG_LEN });
 	cipher.setAAD(aadFor(name));
 	const ct = Buffer.concat([cipher.update(plain), cipher.final()]);
 	return Buffer.concat([MAGIC, iv, cipher.getAuthTag(), ct]);
@@ -97,7 +97,9 @@ const decryptBuffer = (buf, name) => {
 	if (!isEncrypted(buf)) return buf;
 	const iv = buf.subarray(MAGIC.length, MAGIC.length + IV_LEN);
 	const tag = buf.subarray(MAGIC.length + IV_LEN, HEADER_LEN);
-	const decipher = crypto.createDecipheriv('aes-256-gcm', loadKey(), iv);
+	const decipher = crypto.createDecipheriv('aes-256-gcm', loadKey(), iv, {
+		authTagLength: TAG_LEN,
+	});
 	decipher.setAAD(aadFor(name));
 	decipher.setAuthTag(tag);
 	return Buffer.concat([decipher.update(buf.subarray(HEADER_LEN)), decipher.final()]);
@@ -112,12 +114,16 @@ const decryptBuffer = (buf, name) => {
  */
 const encryptFile = async (absPath, { force = false } = {}) => {
 	if (!force && !enabled()) return false;
-	const buf = await fs.promises.readFile(absPath);
+	// Chỉ file trong thư mục uploads (multer / script chuyển đổi đều ghi ở đó)
+	const target = path.resolve(absPath);
+	if (!target.startsWith(UPLOADS_ROOT + path.sep))
+		throw new Error(`encryptFile: ${absPath} nằm ngoài thư mục uploads`);
+	const buf = await fs.promises.readFile(target);
 	if (isEncrypted(buf)) return false;
-	const tmp = `${absPath}.enc-${process.pid}-${Date.now()}`;
+	const tmp = `${target}.enc-${process.pid}-${Date.now()}`;
 	try {
-		await fs.promises.writeFile(tmp, encryptBuffer(buf, absPath), { mode: 0o600 });
-		await fs.promises.rename(tmp, absPath);
+		await fs.promises.writeFile(tmp, encryptBuffer(buf, target), { mode: 0o600 });
+		await fs.promises.rename(tmp, target);
 	} catch (err) {
 		await fs.promises.unlink(tmp).catch(() => {});
 		throw err;

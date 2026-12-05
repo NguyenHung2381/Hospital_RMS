@@ -9,7 +9,6 @@ process.env.JWT_SECRET = 'test-secret';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { install } = require('../support/txFakeDb');
 
@@ -278,7 +277,10 @@ test('attach nội viện: 2 lượt nộp song song ⇒ chỉ còn 1 file còn 
 // ─── 4. Tải lên lỗi giữa chừng ⇒ không còn dòng training_files mồ côi ─────────
 test('addDocument: ghi trainee_documents lỗi ⇒ rollback cả training_files, xóa file đã tải lên', async () => {
 	reset();
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hs-'));
+	// fileCrypto.encryptFile chỉ nhận file trong UPLOADS_ROOT (multer luôn ghi ở đó)
+	const { UPLOADS_ROOT } = require('../../src/utils/uploadPaths');
+	fs.mkdirSync(UPLOADS_ROOT, { recursive: true });
+	const dir = fs.mkdtempSync(path.join(UPLOADS_ROOT, 'hs-'));
 	const filePath = path.join(dir, 'x-hs.pdf');
 	fs.writeFileSync(filePath, '%PDF-1.4');
 	fake.failOnce(/INSERT INTO trainee_documents/);
