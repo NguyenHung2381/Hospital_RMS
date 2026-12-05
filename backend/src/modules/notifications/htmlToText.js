@@ -68,7 +68,7 @@ const htmlToText = (html) => {
 		.replace(/<[^>]+>/g, '');
 	return decodeEntities(s)
 		.split('\n')
-		.map((l) => l.replace(/[ \t ]+/g, ' ').trim())
+		.map((l) => l.replace(/[ \t\u00a0]+/g, ' ').trim())
 		.join('\n')
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
