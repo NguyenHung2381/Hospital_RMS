@@ -280,6 +280,12 @@ export const SECTIONS: Section[] = [
 						hint: 'Khi tài khoản đăng nhập không phải địa chỉ gửi (Mailjet, Brevo…).',
 						placeholder: 'no-reply@benhvien.vn',
 					},
+					{
+						key: 'SMTP_REPLY_TO',
+						label: 'Email nhận trả lời',
+						hint: 'Người nhận bấm Trả lời thì thư về địa chỉ này. Để trống = thư ghi "Vui lòng không trả lời".',
+						placeholder: 'daotao@benhvien.vn',
+					},
 				],
 			},
 			{
