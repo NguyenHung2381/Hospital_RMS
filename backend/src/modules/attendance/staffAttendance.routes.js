@@ -107,7 +107,11 @@ router.put(
 	[...idParam, ...shiftBody],
 	validate,
 	handle(async (req, res) =>
-		success(res, await shiftService.saveShift(req.params.id, req.body, req.user.id), 'Đã cập nhật ca'),
+		success(
+			res,
+			await shiftService.saveShift(req.params.id, req.body, req.user.id),
+			'Đã cập nhật ca',
+		),
 	),
 );
 router.delete(

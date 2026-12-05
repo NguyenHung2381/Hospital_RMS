@@ -115,7 +115,10 @@ const writeQuestions = async (tx, surveyId, questions, actorId) => {
 		(q) => q.question_type !== 'text' && JSON.parse(q.options).length < 2,
 	);
 	if (bad !== -1)
-		throw httpError(400, `Câu hỏi ${bad + 1} ("${wanted[bad].question_text}") cần ít nhất 2 lựa chọn.`);
+		throw httpError(
+			400,
+			`Câu hỏi ${bad + 1} ("${wanted[bad].question_text}") cần ít nhất 2 lựa chọn.`,
+		);
 	const cur = await tx
 		.request()
 		.input('survey_id', sql.VarChar(20), surveyId)

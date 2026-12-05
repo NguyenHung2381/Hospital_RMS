@@ -42,7 +42,10 @@ test('#1 nộp khảo sát không tồn tại ⇒ 404, không phải TypeError (
 test('#2/S-08 phản hồi + câu trả lời trong 1 transaction có người thao tác; lỗi giữa chừng ⇒ ROLLBACK', async () => {
 	reset({ failAnswer: true });
 	log.length = 0;
-	await assert.rejects(svc.submitResponse('KS1', [{ question_id: 'Q3', answer_text: 'ok' }], actor), /DB rớt/);
+	await assert.rejects(
+		svc.submitResponse('KS1', [{ question_id: 'Q3', answer_text: 'ok' }], actor),
+		/DB rớt/,
+	);
 	const texts = log.map((l) => l.text);
 	const iResp = texts.findIndex((t) => /INSERT INTO survey_responses/.test(t));
 	assert.ok(iResp > 0, 'có ghi phản hồi');
@@ -87,7 +90,14 @@ test('phiếu trống (không trả lời câu nào) ⇒ 400, không ghi phản 
 	reset();
 	log.length = 0;
 	await assert.rejects(
-		svc.submitResponse('KS1', [{ question_id: 'Q3', answer_text: '   ' }, { question_id: 'Q2', answer_options: [] }], actor),
+		svc.submitResponse(
+			'KS1',
+			[
+				{ question_id: 'Q3', answer_text: '   ' },
+				{ question_id: 'Q2', answer_options: [] },
+			],
+			actor,
+		),
 		{ statusCode: 400 },
 	);
 	assert.equal(inserts(/INSERT INTO survey_responses/).length, 0);
