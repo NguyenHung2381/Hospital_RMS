@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, ErrorState, Modal } from '@/shared/components';
-import { BadgeSvg, ClipboardCheckSvg, DocSvg, EditSvg, InfoSvg, LayersSvg, ListSvg } from '@/assets/icons';
+import { BadgeSvg, ClipboardCheckSvg, DocSvg, InfoSvg, LayersSvg, ListSvg } from '@/assets/icons';
 import { getProgramResults } from '../api/trainingProgramApi';
 import { formatDuration, type ProgramResultRow, type TrainingProgram } from '../types/trainingProgram.type';
 import { ProgramDocumentsPanel } from './ProgramDocumentsPanel';
