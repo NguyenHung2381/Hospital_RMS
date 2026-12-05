@@ -25,6 +25,7 @@ const formCustomValueService = require('../../forms/formCustomValueService');
 const { DOC_STATE_SQL } = require('../trainees/traineeDocumentSql');
 const { INTERNAL_TRAINEE_SQL } = require('../trainees/traineeInternal');
 const approvalGate = require('../registration/registrationApprovalGate');
+const enrollmentEventService = require('./enrollmentEventService');
 
 // ─── Đăng ký khóa học ────────────────────────────────────────────────────
 // 1 dòng ghi danh kèm học viên / chương trình / tiến độ — dùng chung cho danh sách của khóa và 1 hồ sơ.
@@ -386,11 +387,21 @@ const decideEnrollment = async (enrollmentId, decision, actorId, note, { notify 
         UPDATE course_enrollments
         SET status = @status, decided_by = @decided_by, decided_at = ${nowSql}, note = @note,
             ${setClass ? 'class_id = @class_id,' : ''}
+            -- Hủy duyệt = đã duyệt rồi chuyển sang từ chối (vế phải đọc trạng thái CŨ)
+            withdrawn_at = CASE WHEN @status <> 'rejected' THEN NULL
+                                WHEN status = 'approved' THEN now() ELSE withdrawn_at END,
             updated_at = ${nowSql}, updated_by = @decided_by
         WHERE id = @id
       `);
 		return { finalStatus: next, prevStatus: prev, classId: placed };
 	});
+	if (prevStatus !== finalStatus || note)
+		await enrollmentEventService.record(enrollmentId, 'decide', {
+			from: prevStatus,
+			to: finalStatus,
+			note,
+			actorId,
+		});
 
 	let waitlistPosition = null;
 	if (classRule) {

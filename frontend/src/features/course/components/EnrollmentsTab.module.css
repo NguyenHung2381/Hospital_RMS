@@ -1,0 +1,164 @@
+/* Tab Học viên của khóa — phần thêm cho sắp xếp cột, theo dõi học tập, thông báo, lịch sử */
+
+/* Tiêu đề cột bấm được để sắp xếp: giữ nguyên chữ của .th, chỉ thêm mũi tên */
+.sortBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+.sortBtn:hover {
+	color: var(--color-gray-900);
+}
+.sortBtn:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+.sorted {
+	color: var(--color-gray-900);
+}
+.sortIcon {
+	width: 12px;
+	height: 12px;
+	flex-shrink: 0;
+	opacity: 0.35;
+	transition: transform 0.15s ease;
+}
+.sortBtn:hover .sortIcon {
+	opacity: 0.7;
+}
+.sorted .sortIcon {
+	opacity: 1;
+}
+.sortIconUp {
+	transform: rotate(180deg);
+}
+
+/* Đơn chờ quá lâu (≥ 7 ngày) */
+.waitLong {
+	color: var(--tone-amber-fg);
+	font-weight: var(--font-weight-semibold);
+}
+
+/* Lý do (từ chối / nghỉ học): tối đa 2 dòng, đủ nội dung ở tooltip */
+.clamp {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	max-width: 260px;
+}
+
+/* Ô "Học tập" và "Kết quả · Học phí" */
+.learnCell {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 150px;
+}
+.learnTop {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+.riskOver {
+	color: var(--tone-red-fg);
+	font-weight: var(--font-weight-semibold);
+}
+.riskNear {
+	color: var(--tone-amber-fg);
+	font-weight: var(--font-weight-semibold);
+}
+
+/* Nút "Nhắc nộp hồ sơ" cạnh các nhánh lọc đơn chờ duyệt — cùng cỡ với các nhánh, nhưng là nút thao tác */
+.remindBtn {
+	margin-left: auto;
+	padding: 2px 10px;
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-full);
+	background: var(--color-white);
+	color: var(--color-primary-dark);
+	font-family: var(--font-body);
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+	cursor: pointer;
+}
+.remindBtn:hover:not(:disabled) {
+	border-color: var(--color-primary);
+}
+.remindBtn:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+.remindBtn svg {
+	width: 13px;
+	height: 13px;
+}
+
+/* Hộp gửi thông báo */
+.notifyForm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.notifyWarn {
+	margin: 0;
+	color: var(--tone-red-fg);
+	font-size: var(--font-size-sm);
+}
+
+/* Tab "Lịch sử" của hồ sơ ghi danh: dòng thời gian đơn giản, mới nhất ở cuối */
+.history {
+	list-style: none;
+	margin: 0 0 var(--space-3);
+	padding: 0;
+}
+.historyItem {
+	position: relative;
+	padding: 0 0 var(--space-3) var(--space-5);
+	border-left: 2px solid var(--color-gray-200);
+	margin-left: 5px;
+}
+.historyItem:last-child {
+	border-left-color: transparent;
+	padding-bottom: 0;
+}
+.historyItem::before {
+	content: '';
+	position: absolute;
+	left: -6px;
+	top: 4px;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--color-white);
+	border: 2px solid var(--color-gray-400);
+}
+.historyWhat {
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-900);
+}
+.historyNote {
+	margin-top: 2px;
+	color: var(--color-gray-700);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.historyMeta {
+	margin-top: 2px;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sortIcon {
+		transition: none;
+	}
+}
