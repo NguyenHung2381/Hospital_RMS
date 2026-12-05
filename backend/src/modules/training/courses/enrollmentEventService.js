@@ -21,7 +21,11 @@ const clip = (v, max) => {
  * @param {string} kind
  * @param {{ from?: any, to?: any, note?: any, actorId?: string|null }} [data]
  */
-const record = async (enrollmentIds, kind, { from = null, to = null, note = null, actorId = null } = {}) => {
+const record = async (
+	enrollmentIds,
+	kind,
+	{ from = null, to = null, note = null, actorId = null } = {},
+) => {
 	const ids = (Array.isArray(enrollmentIds) ? enrollmentIds : [enrollmentIds]).filter(Boolean);
 	if (!ids.length) return;
 	if (!KINDS.includes(kind)) {

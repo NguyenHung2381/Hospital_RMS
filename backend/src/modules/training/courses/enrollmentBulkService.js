@@ -63,7 +63,9 @@ const bulkProgress = async (courseId, ids, body, actorId) => {
 	const wanted = cleanIds(ids);
 	const status = body.progress_status;
 	if (!PROGRESS.includes(status)) throw httpError(400, 'Tiến độ không hợp lệ.');
-	const reason = String(body.progress_reason ?? '').trim().slice(0, 500);
+	const reason = String(body.progress_reason ?? '')
+		.trim()
+		.slice(0, 500);
 	if (status === 'dropped' && !reason) throw httpError(400, 'Nhập lý do nghỉ học.');
 	const date = status === 'in_progress' ? '' : body.progress_date || vnDateKey();
 
@@ -164,7 +166,9 @@ const remindDossier = async (courseId, ids, actorId) => {
 	await assertMailOn();
 	// require muộn: courseEnrollmentService require nhiều service khác
 	const { listEnrollments } = require('./courseEnrollmentService');
-	const all = (await listEnrollments(courseId, { sensitive: true })).filter((e) => wanted.has(e.id));
+	const all = (await listEnrollments(courseId, { sensitive: true })).filter((e) =>
+		wanted.has(e.id),
+	);
 	const eligible = all.filter(
 		(e) =>
 			(e.status === 'pending' || e.status === 'waitlisted') &&
@@ -173,8 +177,18 @@ const remindDossier = async (courseId, ids, actorId) => {
 	);
 	const recent = await recentlyReminded(eligible.map((e) => e.id));
 	const targets = eligible.filter((e) => !recent.has(e.id) && e.trainee_email);
-	const base = String((await systemSettingService.getValue('PUBLIC_BASE_URL')) || '').replace(/\/+$/, '');
-	const rows = new Map((await loadRows(courseId, targets.map((e) => e.id))).map((r) => [r.id, r]));
+	const base = String((await systemSettingService.getValue('PUBLIC_BASE_URL')) || '').replace(
+		/\/+$/,
+		'',
+	);
+	const rows = new Map(
+		(
+			await loadRows(
+				courseId,
+				targets.map((e) => e.id),
+			)
+		).map((r) => [r.id, r]),
+	);
 
 	for (const e of targets) {
 		const r = rows.get(e.id);
@@ -192,7 +206,11 @@ const remindDossier = async (courseId, ids, actorId) => {
 				event: 'COURSE_ENROLLMENT',
 				to: e.trainee_email,
 				subject,
-				html: mailService.renderNotificationEmail({ fullName: e.trainee_name, title: subject, message }),
+				html: mailService.renderNotificationEmail({
+					fullName: e.trainee_name,
+					title: subject,
+					message,
+				}),
 			}),
 		);
 	}
@@ -206,7 +224,9 @@ const remindDossier = async (courseId, ids, actorId) => {
 	return {
 		sent: sentIds.length,
 		recent: eligible.filter((e) => recent.has(e.id)).length,
-		no_email: eligible.filter((e) => !recent.has(e.id) && !e.trainee_email).map((e) => e.trainee_name),
+		no_email: eligible
+			.filter((e) => !recent.has(e.id) && !e.trainee_email)
+			.map((e) => e.trainee_name),
 		not_needed: all.length - eligible.length + (wanted.size - all.length),
 	};
 };

@@ -24,7 +24,9 @@ const programNames = async (ids) => {
 		const req = pool.request();
 		const params = want.map((id, i) => (req.input(`p${i}`, sql.VarChar(20), id), `@p${i}`));
 		const rows = (
-			await req.query(`SELECT id, code, name FROM training_programs WHERE id IN (${params.join(',')})`)
+			await req.query(
+				`SELECT id, code, name FROM training_programs WHERE id IN (${params.join(',')})`,
+			)
 		).recordset;
 		return Object.fromEntries(rows.map((r) => [r.id, r.code ? `${r.code} — ${r.name}` : r.name]));
 	} catch {
@@ -199,7 +201,10 @@ const updateEnrollment = async (enrollmentId, data, actorId) => {
 		throw err;
 	});
 	broadcast('update', { entity: 'course_enrollment' });
-	const nextProgress = data.progress_status === undefined ? cur.progress_status : data.progress_status || 'in_progress';
+	const nextProgress =
+		data.progress_status === undefined
+			? cur.progress_status
+			: data.progress_status || 'in_progress';
 	if (nextProgress !== cur.progress_status)
 		await enrollmentEventService.record(enrollmentId, 'progress', {
 			from: cur.progress_status,

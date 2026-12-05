@@ -74,7 +74,9 @@ const committeeIssues = (members) => {
 		out.drafting.push('Tổ soạn thảo chưa có trưởng ban / tổ trưởng.');
 	const count = (r) => appraisal.filter((m) => m.role === r).length;
 	if (appraisal.length < 5)
-		out.appraisal.push(`Hội đồng thẩm định cần ít nhất 5 thành viên (hiện có ${appraisal.length}).`);
+		out.appraisal.push(
+			`Hội đồng thẩm định cần ít nhất 5 thành viên (hiện có ${appraisal.length}).`,
+		);
 	if (count('chair') !== 1) out.appraisal.push('Hội đồng cần đúng 1 chủ tịch.');
 	if (count('reviewer') < 2) out.appraisal.push('Hội đồng cần ít nhất 2 ủy viên phản biện.');
 	if (count('secretary') < 1) out.appraisal.push('Hội đồng cần 1 ủy viên thư ký.');
@@ -126,7 +128,8 @@ const checklist = (p, members, docCount) => {
 		items.push({
 			key: 'consent',
 			label: 'Văn bản đồng ý cho sử dụng chương trình (điểm g khoản 1 Điều 4)',
-			ok: !blank(p.source_org) && !blank(p.consent_doc_no) && !!p.consent_date && !!p.consent_file_id,
+			ok:
+				!blank(p.source_org) && !blank(p.consent_doc_no) && !!p.consent_date && !!p.consent_file_id,
 			hint: 'Tên cơ sở ban hành, số / ngày văn bản và bản scan.',
 		});
 	} else {
@@ -154,7 +157,9 @@ const checklist = (p, members, docCount) => {
 	items.push(
 		{
 			key: 'decision',
-			label: external ? 'Quyết định áp dụng chương trình' : 'Quyết định ban hành chương trình và tài liệu',
+			label: external
+				? 'Quyết định áp dụng chương trình'
+				: 'Quyết định ban hành chương trình và tài liệu',
 			ok: !blank(p.issue_decision_no) && !!p.issue_decision_date && !!p.issue_decision_file_id,
 			hint: 'Số, ngày quyết định và bản scan.',
 		},
@@ -201,8 +206,14 @@ const documentsOf = async (runner, id) => {
 	const r = await runner
 		.request()
 		.input('id', sql.VarChar(20), id)
-		.query('SELECT id, title, public_web FROM program_documents WHERE program_id = @id ORDER BY title, id');
-	return r.recordset.map((d) => ({ id: d.id, title: d.title, public_web: d.public_web === true || d.public_web === 'true' }));
+		.query(
+			'SELECT id, title, public_web FROM program_documents WHERE program_id = @id ORDER BY title, id',
+		);
+	return r.recordset.map((d) => ({
+		id: d.id,
+		title: d.title,
+		public_web: d.public_web === true || d.public_web === 'true',
+	}));
 };
 
 const fileInfo = async (fileId) => {
@@ -259,7 +270,8 @@ const updateDossier = async (programId, data, actorId) => {
 		if (data[field] === undefined) continue;
 		let v = data[field];
 		if (field === 'source_type') {
-			if (!['internal', 'external'].includes(v)) throw httpError(400, 'Nguồn chương trình không hợp lệ.');
+			if (!['internal', 'external'].includes(v))
+				throw httpError(400, 'Nguồn chương trình không hợp lệ.');
 		} else if (field === 'appraisal_passed') {
 			v = v === null || v === '' ? null : v === true || v === 'true' ? 1 : 0;
 		} else if (typeof v === 'string') {
@@ -292,11 +304,15 @@ const setCommittee = async (programId, committee, members, actorId) => {
 		position: String(m.position || '').trim() || null,
 		qualification: String(m.qualification || '').trim() || null,
 		display_order: i,
+		review_file_id: /** @type {string | null} */ (null),
 	}));
 	for (const m of list) {
 		if (!m.full_name) throw httpError(400, 'Mỗi thành viên phải có họ tên.');
 		if (!ROLES[committee].includes(m.role))
-			throw httpError(400, `Vai trò "${m.role}" không hợp lệ cho ${committee === 'drafting' ? 'tổ soạn thảo' : 'hội đồng thẩm định'}.`);
+			throw httpError(
+				400,
+				`Vai trò "${m.role}" không hợp lệ cho ${committee === 'drafting' ? 'tổ soạn thảo' : 'hội đồng thẩm định'}.`,
+			);
 	}
 	await withTransaction(async (tx) => {
 		const p = await loadProgram(tx, programId, true);
@@ -328,7 +344,9 @@ const setCommittee = async (programId, committee, members, actorId) => {
 			.request()
 			.input('id', sql.VarChar(20), programId)
 			.input('committee', sql.VarChar(10), committee)
-			.query('DELETE FROM program_committee_members WHERE program_id = @id AND committee = @committee');
+			.query(
+				'DELETE FROM program_committee_members WHERE program_id = @id AND committee = @committee',
+			);
 		for (const m of list) {
 			await tx
 				.request()
@@ -360,13 +378,20 @@ const saveFile = async (programId, kind, file, actorId) => {
 	if (!file) throw httpError(400, 'Chưa chọn tệp.');
 	const pool = await getPool();
 	const p = await loadProgram(pool, programId);
-	const saved = await trainingFileService.saveUploadedFile('program_dossier', programId, file, actorId);
+	const saved = await trainingFileService.saveUploadedFile(
+		'program_dossier',
+		programId,
+		file,
+		actorId,
+	);
 	await pool
 		.request()
 		.input('id', sql.VarChar(20), programId)
 		.input('file_id', sql.VarChar(20), saved.id)
 		.input('actor_id', sql.VarChar(20), actorId)
-		.query(`UPDATE training_programs SET ${col} = @file_id, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`);
+		.query(
+			`UPDATE training_programs SET ${col} = @file_id, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
+		);
 	if (p[col]) await trainingFileService.softDelete(p[col], actorId);
 	broadcast('update', { entity: 'training_program' });
 	return getDossier(programId);
@@ -380,9 +405,16 @@ const saveReviewFile = async (programId, memberId, file, actorId) => {
 		.request()
 		.input('id', sql.BigInt, Number(memberId) || 0)
 		.input('program_id', sql.VarChar(20), programId)
-		.query('SELECT review_file_id FROM program_committee_members WHERE id = @id AND program_id = @program_id');
+		.query(
+			'SELECT review_file_id FROM program_committee_members WHERE id = @id AND program_id = @program_id',
+		);
 	if (!r.recordset[0]) throw httpError(404, 'Không tìm thấy thành viên hội đồng.');
-	const saved = await trainingFileService.saveUploadedFile('program_dossier', programId, file, actorId);
+	const saved = await trainingFileService.saveUploadedFile(
+		'program_dossier',
+		programId,
+		file,
+		actorId,
+	);
 	await pool
 		.request()
 		.input('id', sql.BigInt, Number(memberId))
@@ -418,7 +450,10 @@ const setStatus = async (programId, status, actorId) => {
 			);
 		const external = p.source_type === 'external';
 		if (status === 'appraising' && external)
-			throw httpError(409, 'Chương trình của cơ sở khác không thẩm định lại — chuyển thẳng sang ban hành (áp dụng).');
+			throw httpError(
+				409,
+				'Chương trình của cơ sở khác không thẩm định lại — chuyển thẳng sang ban hành (áp dụng).',
+			);
 		if (status === 'appraising' || status === 'issued') {
 			const items = checklist(p, await loadMembers(tx, programId), await docCountOf(tx, programId));
 			const need =
@@ -473,7 +508,10 @@ const setPublished = async (programId, published, actorId) => {
  * @param {string[]} ids
  */
 const setPublicDocuments = async (programId, ids) => {
-	const list = [...new Set((Array.isArray(ids) ? ids : []).filter(Boolean).map(String))].slice(0, 500);
+	const list = [...new Set((Array.isArray(ids) ? ids : []).filter(Boolean).map(String))].slice(
+		0,
+		500,
+	);
 	await withTransaction(async (tx) => {
 		await loadProgram(tx, programId, true);
 		await tx
@@ -488,7 +526,9 @@ const setPublicDocuments = async (programId, ids) => {
 				return `@d${i}`;
 			})
 			.join(',');
-		await req.query(`UPDATE program_documents SET public_web = 'true' WHERE program_id = @id AND id IN (${inIds})`);
+		await req.query(
+			`UPDATE program_documents SET public_web = 'true' WHERE program_id = @id AND id IN (${inIds})`,
+		);
 	});
 	broadcast('update', { entity: 'training_program' });
 	return getDossier(programId);

@@ -20,9 +20,14 @@ const importOnline = asyncHandler(async (req, res) => {
 	const entries = await parseLog(req.file.buffer, req.file.originalname);
 	if (!entries.length) throw httpError(400, 'File nhật ký không có dòng nào có email hợp lệ.');
 	const min = Number(req.body?.min_minutes);
-	const result = await attendance.importOnlineAttendance(req.params.sessionId, entries, req.user.id, {
-		minMinutes: Number.isFinite(min) && min > 0 ? min : null,
-	});
+	const result = await attendance.importOnlineAttendance(
+		req.params.sessionId,
+		entries,
+		req.user.id,
+		{
+			minMinutes: Number.isFinite(min) && min > 0 ? min : null,
+		},
+	);
 	return success(res, result, `Đã điểm danh trực tuyến ${result.marked} học viên`);
 });
 

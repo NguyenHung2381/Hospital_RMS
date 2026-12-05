@@ -149,7 +149,12 @@ const keepSignedCopy = async (cert, pdf, actorId) => {
 		const saved = await trainingFileService.saveUploadedFile(
 			'course_certificate',
 			cert.cert_id,
-			{ filename, originalname: `${cert.cert_no}.pdf`, mimetype: 'application/pdf', size: pdf.length },
+			{
+				filename,
+				originalname: `${cert.cert_no}.pdf`,
+				mimetype: 'application/pdf',
+				size: pdf.length,
+			},
 			actorId,
 		);
 		const pool = await getPool();

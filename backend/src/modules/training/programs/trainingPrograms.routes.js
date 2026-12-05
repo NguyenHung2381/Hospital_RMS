@@ -237,7 +237,11 @@ router.post(
 router.post(
 	'/:id/dossier/status',
 	canEditProgram,
-	[body('status').isIn(['draft', 'appraising', 'issued', 'suspended']).withMessage('Trạng thái không hợp lệ')],
+	[
+		body('status')
+			.isIn(['draft', 'appraising', 'issued', 'suspended'])
+			.withMessage('Trạng thái không hợp lệ'),
+	],
 	validate,
 	dossierCtrl.setStatus,
 );

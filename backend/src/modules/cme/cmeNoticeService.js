@@ -13,7 +13,10 @@ const trainingFileService = require('../../shared/trainingFileService');
 const { facilityInfo } = require('./cmeFacility');
 const { renderPhuLuc4 } = require('./phuLuc4Pdf');
 
-const RECIPIENTS = { moh: 'Bộ Y tế (Cục Khoa học công nghệ và Đào tạo)', moh_doh: 'Bộ Y tế và Sở Y tế' };
+const RECIPIENTS = {
+	moh: 'Bộ Y tế (Cục Khoa học công nghệ và Đào tạo)',
+	moh_doh: 'Bộ Y tế và Sở Y tế',
+};
 const FILE_KINDS = { signed: 'signed_file_id', evidence: 'evidence_file_id' };
 const FIELDS = {
 	notice_no: sql.NVarChar(100),
@@ -127,12 +130,18 @@ const update = async (id, data, actorId) => {
 	// Thông báo đã gửi là hồ sơ lưu trữ (Điều 9 khoản 5): không bỏ ngày gửi (bỏ được thì xóa được),
 	// không đổi danh sách chương trình đã thông báo — sửa ngày gửi cho đúng thì vẫn được.
 	if (cur.sent_at) {
-		if (data.sent_at !== undefined && !(typeof data.sent_at === 'string' ? data.sent_at.trim() : data.sent_at))
+		if (
+			data.sent_at !== undefined &&
+			!(typeof data.sent_at === 'string' ? data.sent_at.trim() : data.sent_at)
+		)
 			throw httpError(409, 'Thông báo đã gửi — không bỏ ngày gửi được.');
 		if (Array.isArray(data.program_ids)) {
 			const next = [...new Set(data.program_ids.filter(Boolean).map(String))].sort().join(',');
 			if (next !== [...cur.program_ids].sort().join(','))
-				throw httpError(409, 'Thông báo đã gửi — không đổi danh sách chương trình được. Lập thông báo mới cho chương trình khác.');
+				throw httpError(
+					409,
+					'Thông báo đã gửi — không đổi danh sách chương trình được. Lập thông báo mới cho chương trình khác.',
+				);
 		}
 	}
 	await withTransaction(async (tx) => {
@@ -155,7 +164,10 @@ const remove = async (id, actorId) => {
 	if (n.sent_at)
 		throw httpError(409, 'Thông báo đã gửi là hồ sơ lưu trữ (Điều 9 khoản 4) — không xóa được.');
 	const pool = await getPool();
-	await pool.request().input('id', sql.BigInt, Number(id)).query('DELETE FROM cme_facility_notices WHERE id = @id');
+	await pool
+		.request()
+		.input('id', sql.BigInt, Number(id))
+		.query('DELETE FROM cme_facility_notices WHERE id = @id');
 	for (const col of Object.values(FILE_KINDS))
 		if (n[col]) await trainingFileService.softDelete(n[col], actorId);
 	broadcast('update', { entity: 'cme_notice' });
@@ -173,7 +185,9 @@ const saveFile = async (id, kind, file, actorId) => {
 		.input('id', sql.BigInt, Number(id))
 		.input('file_id', sql.VarChar(20), saved.id)
 		.input('actor_id', sql.VarChar(20), actorId)
-		.query(`UPDATE cme_facility_notices SET ${col} = @file_id, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`);
+		.query(
+			`UPDATE cme_facility_notices SET ${col} = @file_id, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
+		);
 	if (n[col]) await trainingFileService.softDelete(n[col], actorId);
 	broadcast('update', { entity: 'cme_notice' });
 	return getById(id);
@@ -202,7 +216,8 @@ const renderPdf = async (id) => {
 	const pool = await getPool();
 	const progs = n.program_ids.length
 		? (
-				await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(n.program_ids)).query(`
+				await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(n.program_ids))
+					.query(`
         SELECT tp.id, tp.name, tp.version, tp.issue_decision_no, tp.issue_decision_date,
                CASE WHEN tp.source_type = 'external' THEN tp.source_org END AS source_org,
                COALESCE((SELECT STRING_AGG(d.title, '; ' ORDER BY d.title) FROM program_documents d

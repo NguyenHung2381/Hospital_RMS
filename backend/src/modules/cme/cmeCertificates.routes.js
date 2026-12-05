@@ -19,7 +19,11 @@ router.post(
 	canRead,
 	asyncHandler(async (req, res) => {
 		const f = req.body ?? {};
-		return sendWorkbook(res, await svc.workbook(f), `so-cap-giay-chung-nhan${Number(f.year) ? `-${Number(f.year)}` : ''}.xlsx`);
+		return sendWorkbook(
+			res,
+			await svc.workbook(f),
+			`so-cap-giay-chung-nhan${Number(f.year) ? `-${Number(f.year)}` : ''}.xlsx`,
+		);
 	}),
 );
 

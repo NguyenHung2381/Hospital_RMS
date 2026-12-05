@@ -7,15 +7,22 @@
 const { readSheet } = require('../../../utils/excelImport');
 const { norm } = require('../../../utils/vietnameseText');
 
+/** @type {[string, (h: string) => boolean][]} */
 const MATCHERS = [
 	['email', (h) => /e-?mail|thu dien tu/.test(h)],
-	['name', (h) => /^(ho (va )?ten|ten|name|full name|participant|nguoi tham gia|ten nguoi tham gia)/.test(h)],
+	[
+		'name',
+		(h) =>
+			/^(ho (va )?ten|ten|name|full name|participant|nguoi tham gia|ten nguoi tham gia)/.test(h),
+	],
 	['minutes', (h) => /(thoi luong|duration|so phut|minutes|phut)/.test(h)],
 ];
 
 /** "1:05:30" | "65" | "65 phút" | "1 giờ 5 phút" ⇒ số phút (null nếu không đọc được) */
 const toMinutes = (v) => {
-	const s = String(v ?? '').trim().toLowerCase();
+	const s = String(v ?? '')
+		.trim()
+		.toLowerCase();
 	if (!s) return null;
 	const hms = /^(\d+):(\d{1,2})(?::(\d{1,2}))?$/.exec(s);
 	if (hms) {
@@ -37,7 +44,9 @@ const toMinutes = (v) => {
 const aggregate = (rows) => {
 	const by = new Map();
 	for (const r of rows) {
-		const email = String(r.email || '').trim().toLowerCase();
+		const email = String(r.email || '')
+			.trim()
+			.toLowerCase();
 		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
 		const cur = by.get(email) ?? { email, name: r.name || '', minutes: null };
 		const m = toMinutes(r.minutes);
@@ -53,7 +62,9 @@ const BOM = String.fromCharCode(0xfeff);
 /** Giải mã CSV: UTF-16LE có BOM FF FE (Teams), còn lại UTF-8 (bỏ BOM). */
 const decodeCsv = (buffer) => {
 	const text =
-		buffer[0] === 0xff && buffer[1] === 0xfe ? buffer.subarray(2).toString('utf16le') : buffer.toString('utf8');
+		buffer[0] === 0xff && buffer[1] === 0xfe
+			? buffer.subarray(2).toString('utf16le')
+			: buffer.toString('utf8');
 	return text.startsWith(BOM) ? text.slice(1) : text;
 };
 
@@ -89,13 +100,17 @@ const parseLog = async (buffer, originalName = '') => {
 			.filter((l) => l.trim());
 		const hasEmailCol = (l, s) => splitCsvLine(l, s).some((c) => MATCHERS[0][1](norm(c)));
 		// Dấu phân cách lấy theo dòng tiêu đề (dòng đầu của Teams là "1. Summary", không có tab)
-		const sep = ['\t', ';', ','].find((s) => lines.some((l) => l.includes(s) && hasEmailCol(l, s))) ?? ',';
+		const sep =
+			['\t', ';', ','].find((s) => lines.some((l) => l.includes(s) && hasEmailCol(l, s))) ?? ',';
 		const split = (l) => splitCsvLine(l, sep);
 		// Dòng tiêu đề: có cột Email và thêm cột Họ tên / Thời lượng — dòng dữ liệu kiểu "Không email"
 		// không bị nhận nhầm. File chỉ có mỗi cột Email thì lấy dòng Email đầu tiên.
 		const isHeader = (l) => {
 			const cells = split(l).map((c) => norm(c));
-			return cells.some((c) => MATCHERS[0][1](c)) && cells.some((c) => MATCHERS[1][1](c) || MATCHERS[2][1](c));
+			return (
+				cells.some((c) => MATCHERS[0][1](c)) &&
+				cells.some((c) => MATCHERS[1][1](c) || MATCHERS[2][1](c))
+			);
 		};
 		// Lấy dòng tiêu đề CUỐI có cột Email: Zoom "kèm thông tin cuộc họp" có dòng tóm tắt cuộc họp
 		// (cũng có cột User Email) đứng trước bảng người tham gia; Teams có mục tóm tắt / người tham
@@ -105,11 +120,12 @@ const parseLog = async (buffer, originalName = '') => {
 			if (isHeader(l)) hi = i;
 		});
 		if (hi < 0) hi = lines.findIndex((l) => hasEmailCol(l, sep));
-		if (hi < 0) throw Object.assign(new Error('Không tìm thấy cột Email trong file nhật ký.'), { statusCode: 400 });
+		if (hi < 0)
+			throw Object.assign(new Error('Không tìm thấy cột Email trong file nhật ký.'), {
+				statusCode: 400,
+			});
 		const head = split(lines[hi]).map((c) => norm(c));
-		const col = Object.fromEntries(
-			MATCHERS.map(([k, t]) => [k, head.findIndex((h) => t(h))]),
-		);
+		const col = Object.fromEntries(MATCHERS.map(([k, t]) => [k, head.findIndex((h) => t(h))]));
 		rows = lines.slice(hi + 1).map((l) => {
 			const c = split(l);
 			return {

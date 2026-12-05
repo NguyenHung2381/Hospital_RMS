@@ -29,7 +29,10 @@ test('báo cáo viên 2 giờ/báo cáo, không khai = 1 báo cáo', () => {
 	assert.equal(seminarCredits({ participationType: 'speaker', reportCount: 3 }).credits, 6);
 	// Hội nghị cũ: chưa khai số buổi lẫn số báo cáo ⇒ tín chỉ mặc định như trước
 	assert.equal(seminarCredits({ participationType: 'speaker', defaultCredits: 8 }).credits, 8);
-	assert.equal(seminarCredits({ participationType: 'speaker', defaultCredits: 8 }).basis, 'default');
+	assert.equal(
+		seminarCredits({ participationType: 'speaker', defaultCredits: 8 }).basis,
+		'default',
+	);
 });
 
 test('hội nghị chưa khai số buổi ⇒ dùng tín chỉ mặc định', () => {

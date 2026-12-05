@@ -53,7 +53,11 @@ const warningsOf = (r, f) => {
 			code: 'delivery_mode_missing',
 			message: 'Chưa chọn hình thức tổ chức (trực tiếp / trực tiếp kết hợp trực tuyến).',
 		});
-	if (f.approvedFields.length && r.professional_field_id && !f.approvedFields.includes(r.professional_field_id))
+	if (
+		f.approvedFields.length &&
+		r.professional_field_id &&
+		!f.approvedFields.includes(r.professional_field_id)
+	)
 		out.push({
 			code: 'field_out_of_scope',
 			message: `Lĩnh vực "${r.field_name ?? r.professional_field_id}" của chương trình không thuộc phạm vi chuyên môn cơ sở được phê duyệt.`,

@@ -36,6 +36,7 @@ const seminarCredits = ({
 	defaultCredits,
 }) => {
 	const fallback = num(defaultCredits);
+	/** @returns {{ credits: number | null, basis: 'role' | 'default' | 'none', formula: string }} */
 	const asDefault = () =>
 		fallback === null
 			? { credits: null, basis: 'none', formula: '' }

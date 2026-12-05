@@ -13,7 +13,10 @@ const printOne = asyncHandler(async (req, res) => {
 		docType: 'course_certificate',
 		docRef: req.params.certId,
 	});
-	await sendPdf(res, cert, { signer, keep: (c, pdf) => printService.keepSignedCopy(c, pdf, req.user.id) });
+	await sendPdf(res, cert, {
+		signer,
+		keep: (c, pdf) => printService.keepSignedCopy(c, pdf, req.user.id),
+	});
 });
 
 // Cả khóa (hoặc các giấy đang chọn) ⇒ ZIP, mỗi người 1 file

@@ -64,6 +64,7 @@ const grantAccountsOnApprove = (user, decided) => {
 // Thư trúng tuyển ghi tài khoản đăng nhập ⇒ job gửi thư (decideEnrollment, opts.accountReady)
 // chờ tới lúc cấp tài khoản xong. Mở cổng trong finally để lỗi nào cũng không giữ thư lại.
 const accountGate = () => {
+	/** @type {(value?: unknown) => void} */
 	let open = () => {};
 	const ready = new Promise((resolve) => {
 		open = resolve;

@@ -417,7 +417,10 @@ const openClass = async (courseId, programId, actorId, dates = {}, classId = nul
 	const k = await requireClass(courseId, programId, classId);
 	if (k.class_opened_at) throw httpError(400, 'Lớp đã mở rồi.');
 	// TT 32/2023 Điều 4: chương trình đã ban hành, thông báo đã gửi… — cảnh báo hoặc chặn
-	const warnings = await require('../programs/programCompliance').assertCanOpen(courseId, programId);
+	const warnings = await require('../programs/programCompliance').assertCanOpen(
+		courseId,
+		programId,
+	);
 	if (k.class_approved < k.class_min)
 		throw httpError(
 			400,

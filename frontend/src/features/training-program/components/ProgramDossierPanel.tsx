@@ -403,7 +403,7 @@ export function ProgramDossierPanel({ programId }: { programId: string }) {
 			if (!prev || !base || reset) return next;
 			const merged: DossierFields = { ...next };
 			for (const k of Object.keys(next) as (keyof DossierFields)[]) {
-				if (JSON.stringify(prev[k]) !== JSON.stringify(base[k])) (merged as Record<string, unknown>)[k] = prev[k];
+				if (JSON.stringify(prev[k]) !== JSON.stringify(base[k])) (merged as unknown as Record<string, unknown>)[k] = prev[k];
 			}
 			return merged;
 		});

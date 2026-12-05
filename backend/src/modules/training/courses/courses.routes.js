@@ -365,8 +365,13 @@ router.post(
 	courseScoped('update'),
 	[
 		enrollmentIdsRule,
-		body('progress_status').isIn(['in_progress', 'completed', 'dropped']).withMessage('Tiến độ không hợp lệ'),
-		body('progress_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('Ngày không hợp lệ'),
+		body('progress_status')
+			.isIn(['in_progress', 'completed', 'dropped'])
+			.withMessage('Tiến độ không hợp lệ'),
+		body('progress_date')
+			.optional({ nullable: true, checkFalsy: true })
+			.isISO8601()
+			.withMessage('Ngày không hợp lệ'),
 		body('progress_reason').optional({ nullable: true }).isString().isLength({ max: 500 }),
 	],
 	validate,
@@ -378,8 +383,18 @@ router.post(
 	courseScoped('update'),
 	[
 		enrollmentIdsRule,
-		body('subject').isString().trim().notEmpty().isLength({ max: 150 }).withMessage('Tiêu đề 1–150 ký tự'),
-		body('message').isString().trim().notEmpty().isLength({ max: 3000 }).withMessage('Nội dung 1–3000 ký tự'),
+		body('subject')
+			.isString()
+			.trim()
+			.notEmpty()
+			.isLength({ max: 150 })
+			.withMessage('Tiêu đề 1–150 ký tự'),
+		body('message')
+			.isString()
+			.trim()
+			.notEmpty()
+			.isLength({ max: 3000 })
+			.withMessage('Nội dung 1–3000 ký tự'),
 	],
 	validate,
 	enrollmentBulkCtrl.notify,
@@ -514,7 +529,11 @@ router.put(
 	courseScoped('approve'),
 	[
 		body('status').isIn(['approved', 'rejected']),
-		body('note').optional({ nullable: true }).isString().isLength({ max: 500 }).withMessage('Lý do tối đa 500 ký tự'),
+		body('note')
+			.optional({ nullable: true })
+			.isString()
+			.isLength({ max: 500 })
+			.withMessage('Lý do tối đa 500 ký tự'),
 	],
 	validate,
 	ctrl.decideEnrollment,

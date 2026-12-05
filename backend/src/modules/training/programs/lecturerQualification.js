@@ -11,9 +11,24 @@ const { norm } = require('../../../utils/vietnameseText');
 const LEVELS = [
 	{ rank: 5, label: 'Giáo sư', test: (s) => /^(gs|giao su)\b/.test(s) },
 	{ rank: 4, label: 'Phó giáo sư', test: (s) => /^(pgs|pho giao su)\b/.test(s) },
-	{ rank: 3, label: 'Tiến sĩ / BSCKII', test: (s) => /(tien si|^ts\b|ck ?ii|ck ?2|chuyen khoa (cap )?(ii|2)|bsckii|dsckii)/.test(s) },
-	{ rank: 2, label: 'Thạc sĩ / BSCKI', test: (s) => /(thac si|^ths\b|ck ?i\b|ck ?1|chuyen khoa (cap )?(i|1)\b|bscki|dscki|bac si noi tru)/.test(s) },
-	{ rank: 1, label: 'Đại học', test: (s) => /(dai hoc|cu nhan|bac si|^bs\b|duoc si|ky su|^cn\b)/.test(s) },
+	{
+		rank: 3,
+		label: 'Tiến sĩ / BSCKII',
+		test: (s) => /(tien si|^ts\b|ck ?ii|ck ?2|chuyen khoa (cap )?(ii|2)|bsckii|dsckii)/.test(s),
+	},
+	{
+		rank: 2,
+		label: 'Thạc sĩ / BSCKI',
+		test: (s) =>
+			/(thac si|^ths\b|ck ?i\b|ck ?1|chuyen khoa (cap )?(i|1)\b|bscki|dscki|bac si noi tru)/.test(
+				s,
+			),
+	},
+	{
+		rank: 1,
+		label: 'Đại học',
+		test: (s) => /(dai hoc|cu nhan|bac si|^bs\b|duoc si|ky su|^cn\b)/.test(s),
+	},
 	{ rank: 0, label: 'Cao đẳng / trung cấp', test: (s) => /(cao dang|trung cap)/.test(s) },
 ];
 
@@ -47,7 +62,8 @@ const assignmentWarnings = async (courseId, lessonId = null, assignmentId = null
 		.request()
 		.input('course_id', sql.VarChar(20), courseId)
 		.input('lesson_id', sql.VarChar(20), lessonId)
-		.input('assignment_id', sql.VarChar(30), assignmentId === null ? null : String(assignmentId)).query(`
+		.input('assignment_id', sql.VarChar(30), assignmentId === null ? null : String(assignmentId))
+		.query(`
     SELECT DISTINCT l.full_name, l.academic_degree, l.academic_rank,
            tp.name AS program_name, tp.lecturer_min_degree
     FROM lecturer_assignments a

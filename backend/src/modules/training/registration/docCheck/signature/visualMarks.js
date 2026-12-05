@@ -498,7 +498,7 @@ const titleBoxOf = (line) => {
 
 /**
  * Đếm mực trong vùng [x0,x1)×[y0,y1), bỏ điểm nằm trong khung từ OCR đã nhận ra.
- * @returns {{ blue: number, ink: number, span: number }}
+ * @returns {{ blue: number, ink: number, span: number, faint: number, faintSpan: number }}
  */
 const inkIn = (mask, w, reg, excludeWords) => {
 	const rw = reg.x1 - reg.x0;

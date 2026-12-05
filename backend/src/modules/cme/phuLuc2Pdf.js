@@ -174,7 +174,9 @@ const renderPhuLuc2 = async (c) => {
 		const vx = M + lw + 4;
 		// Dòng sau thẳng cột giá trị; nhãn dài (mục 3) thì thụt nhẹ từ lề
 		const cx = vx - M <= 130 ? vx : M + 18;
-		const words = String(value || '').split(/\s+/).filter(Boolean);
+		const words = String(value || '')
+			.split(/\s+/)
+			.filter(Boolean);
 		let line = '';
 		let x = vx;
 		for (const w of words) {
@@ -220,7 +222,10 @@ const renderPhuLuc2 = async (c) => {
 	);
 	y -= 6;
 	const credits = formatCredits(c.credits);
-	field('Quy đổi tương đương:', credits ? `${credits} giờ tín chỉ` : '', { boldValue: true, gap: 2 });
+	field('Quy đổi tương đương:', credits ? `${credits} giờ tín chỉ` : '', {
+		boldValue: true,
+		gap: 2,
+	});
 	if (credits) field('(Bằng chữ:', `${creditsInWords(c.credits)} giờ tín chỉ)`);
 
 	// ── Nơi, ngày cấp + chữ ký (phải)

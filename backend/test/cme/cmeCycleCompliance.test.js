@@ -308,10 +308,7 @@ test('scope mặc định = licensed: chỉ người có hồ sơ giấy phép h
 });
 
 test('scope practitioners: chỉ người đã khai 1 trong 8 chức danh (khoản 1 Điều 22 Luật KBCB)', async () => {
-	const report = await cmeCycleService.getCycleReport(
-		{ scope: 'practitioners' },
-		{ today: TODAY },
-	);
+	const report = await cmeCycleService.getCycleReport({ scope: 'practitioners' }, { today: TODAY });
 	assert.deepEqual(report.data.map((r) => r.id).sort(), ['NV1', 'NV2', 'NV5']);
 });
 

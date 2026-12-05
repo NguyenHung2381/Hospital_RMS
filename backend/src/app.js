@@ -240,8 +240,16 @@ app.use(`${API}/security-events`, require('./modules/audit/securityEvents.routes
 app.use(`${API}/seminars`, requireModule('SEMINAR'), require('./modules/seminars/seminars.routes'));
 app.use(`${API}/cme-records`, requireModule('SEMINAR'), require('./modules/cme/cmeRecords.routes'));
 // Thông báo cơ sở CME theo Phụ lục IV TT 32/2023 — gắn với chương trình đào tạo
-app.use(`${API}/cme-notices`, requireModule('TRAINING'), require('./modules/cme/cmeNotices.routes'));
-app.use(`${API}/cme-certificates`, requireModule('SEMINAR'), require('./modules/cme/cmeCertificates.routes'));
+app.use(
+	`${API}/cme-notices`,
+	requireModule('TRAINING'),
+	require('./modules/cme/cmeNotices.routes'),
+);
+app.use(
+	`${API}/cme-certificates`,
+	requireModule('SEMINAR'),
+	require('./modules/cme/cmeCertificates.routes'),
+);
 app.use(
 	`${API}/trainees`,
 	requireModule('TRAINING'),

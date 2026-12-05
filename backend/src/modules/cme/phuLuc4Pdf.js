@@ -137,7 +137,14 @@ const renderPhuLuc4 = async (n) => {
 		centerIn(l, 0, W, y, bold, 14);
 		y -= 19;
 	}
-	centerIn('(Áp dụng đối với cơ sở tổ chức các khóa đào tạo, bồi dưỡng ngắn hạn)', 0, W, y, regular, 11);
+	centerIn(
+		'(Áp dụng đối với cơ sở tổ chức các khóa đào tạo, bồi dưỡng ngắn hạn)',
+		0,
+		W,
+		y,
+		regular,
+		11,
+	);
 	y -= 18;
 	if (n.notice_no) {
 		centerIn(`Số: ${n.notice_no}`, 0, W, y, regular, 11);
@@ -153,7 +160,10 @@ const renderPhuLuc4 = async (n) => {
 	para('5. Ngày cập nhật:', dmy(n.notice_date), { indent: 14, gap: 12 });
 
 	para('II. Năng lực tổ chức các khóa đào tạo, bồi dưỡng ngắn hạn', '', { size: 12.5, gap: 4 });
-	para('1. Chương trình:', n.programs.length ? '' : '(chưa gắn chương trình)', { indent: 14, gap: 2 });
+	para('1. Chương trình:', n.programs.length ? '' : '(chưa gắn chương trình)', {
+		indent: 14,
+		gap: 2,
+	});
 	n.programs.forEach((p, i) => {
 		const parts = [
 			p.version ? `phiên bản ${p.version}` : '',
@@ -162,7 +172,10 @@ const renderPhuLuc4 = async (n) => {
 				: '',
 			p.source_org ? `chương trình của ${p.source_org}` : '',
 		].filter(Boolean);
-		para(`${i + 1})`, `${p.name}${parts.length ? ` (${parts.join('; ')})` : ''}`, { indent: 28, gap: 2 });
+		para(`${i + 1})`, `${p.name}${parts.length ? ` (${parts.join('; ')})` : ''}`, {
+			indent: 28,
+			gap: 2,
+		});
 	});
 	y -= 4;
 	para('2. Tài liệu:', '', { indent: 14, gap: 2 });

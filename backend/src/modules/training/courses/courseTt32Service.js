@@ -32,7 +32,9 @@ const setDeliveryMode = async (courseId, mode, actorId) => {
 		.input('id', sql.VarChar(20), courseId)
 		.input('mode', sql.VarChar(10), mode)
 		.input('actor_id', sql.VarChar(20), actorId)
-		.query(`UPDATE courses SET delivery_mode = @mode, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`);
+		.query(
+			`UPDATE courses SET delivery_mode = @mode, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
+		);
 	if (!r.rowsAffected[0]) throw httpError(404, 'Không tìm thấy khóa học.');
 	broadcast('update', { entity: 'course' });
 	return getInfo(courseId);

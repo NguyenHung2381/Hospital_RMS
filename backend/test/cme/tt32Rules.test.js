@@ -6,12 +6,20 @@ const assert = require('node:assert/strict');
 
 const { _test: dossier } = require('../../src/modules/training/programs/programDossierService');
 const { _test: compliance } = require('../../src/modules/training/programs/programCompliance');
-const { rankOf, lecturerRank } = require('../../src/modules/training/programs/lecturerQualification');
+const {
+	rankOf,
+	lecturerRank,
+} = require('../../src/modules/training/programs/lecturerQualification');
 const { _test: onlineLog } = require('../../src/modules/training/courses/onlineAttendanceLog');
 const { _test: courseDossier } = require('../../src/modules/training/courses/courseDossierService');
 const { _test: register } = require('../../src/modules/cme/cmeCertificateRegisterService');
 
-const member = (committee, role, full_name, user_id = null) => ({ committee, role, full_name, user_id });
+const member = (committee, role, full_name, user_id = null) => ({
+	committee,
+	role,
+	full_name,
+	user_id,
+});
 const fullCommittee = () => [
 	member('drafting', 'head', 'Trần Soạn', 'U1'),
 	member('drafting', 'member', 'Lê Viết'),
@@ -68,18 +76,29 @@ test('Phụ lục III: danh mục kiểm tra — chương trình tự xây dựn
 		items.filter((i) => !i.ok).map((i) => i.key),
 		['published'],
 	);
-	assert.ok(!items.some((i) => i.key === 'consent'), 'chương trình nội bộ không cần văn bản đồng ý');
+	assert.ok(
+		!items.some((i) => i.key === 'consent'),
+		'chương trình nội bộ không cần văn bản đồng ý',
+	);
 
 	// Thẩm định "không đạt" ⇒ thiếu mục biên bản
 	const failed = dossier.checklist({ ...p, appraisal_passed: false }, fullCommittee(), 2);
 	assert.equal(failed.find((i) => i.key === 'appraisal').ok, false);
 	// Không có tài liệu ⇒ thiếu
-	assert.equal(dossier.checklist(p, fullCommittee(), 0).find((i) => i.key === 'documents').ok, false);
+	assert.equal(
+		dossier.checklist(p, fullCommittee(), 0).find((i) => i.key === 'documents').ok,
+		false,
+	);
 });
 
 test('Điều 4 khoản 1 điểm g: chương trình của cơ sở khác cần văn bản đồng ý, không cần hội đồng', () => {
 	const items = dossier.checklist(
-		{ source_type: 'external', source_org: 'Bệnh viện Bạch Mai', consent_doc_no: '99/BM', consent_date: '2026-10-01' },
+		{
+			source_type: 'external',
+			source_org: 'Bệnh viện Bạch Mai',
+			consent_doc_no: '99/BM',
+			consent_date: '2026-10-01',
+		},
 		[],
 		1,
 	);
@@ -155,15 +174,32 @@ test('Nhật ký trực tuyến: đọc thời lượng nhiều định dạng, 
 		{ email: 'b@x.vn', name: 'Bình', minutes: '' },
 	]);
 	assert.equal(rows.length, 2);
-	assert.deepEqual(rows.find((r) => r.email === 'a@x.vn'), { email: 'a@x.vn', name: 'An', minutes: 50 });
+	assert.deepEqual(
+		rows.find((r) => r.email === 'a@x.vn'),
+		{ email: 'a@x.vn', name: 'An', minutes: 50 },
+	);
 	assert.equal(rows.find((r) => r.email === 'b@x.vn').minutes, null);
 });
 
 test('Gói hồ sơ khóa: đủ các sheet, điểm danh ghi rõ dòng từ nhật ký trực tuyến', async () => {
 	const wb = courseDossier.buildWorkbook(
 		{
-			course: { id: 'C1', name: 'Khóa A', start_date: '2026-01-02', end_date: '2026-01-05', delivery_mode: 'blended' },
-			programs: [{ id: 'P', name: 'CT', dossier_status: 'issued', issue_decision_no: '12/QĐ', notice_sent_at: null }],
+			course: {
+				id: 'C1',
+				name: 'Khóa A',
+				start_date: '2026-01-02',
+				end_date: '2026-01-05',
+				delivery_mode: 'blended',
+			},
+			programs: [
+				{
+					id: 'P',
+					name: 'CT',
+					dossier_status: 'issued',
+					issue_decision_no: '12/QĐ',
+					notice_sent_at: null,
+				},
+			],
 			enrollments: [
 				{ id: 'E1', full_name: 'Nguyễn A', gender: 'female' },
 				{ id: 'E2', full_name: 'Trần B' },
@@ -198,7 +234,10 @@ test('Gói hồ sơ khóa: đủ các sheet, điểm danh ghi rõ dòng từ nh�
 });
 
 test('Gói hồ sơ khóa: tên file đính kèm trong ZIP không dấu, giữ đuôi', () => {
-	assert.equal(courseDossier.zipSafe('Quyết định ban hành số 12.PDF'), 'Quyet-dinh-ban-hanh-so-12.pdf');
+	assert.equal(
+		courseDossier.zipSafe('Quyết định ban hành số 12.PDF'),
+		'Quyet-dinh-ban-hanh-so-12.pdf',
+	);
 	assert.equal(courseDossier.zipSafe('../../etc/passwd'), 'etc-passwd');
 	assert.equal(courseDossier.zipSafe(''), 'file');
 });
@@ -218,7 +257,8 @@ test('Sổ giấy toàn viện: gộp đủ 3 nguồn, có cả số đã thu h�
 
 test('Nhật ký trực tuyến: file CSV có BOM, dấu ;, gộp dòng cùng email', async () => {
 	const { parseLog } = require('../../src/modules/training/courses/onlineAttendanceLog');
-	const csv = '\uFEFFHọ và tên;Email;Thời lượng (phút)\nAn;a@x.vn;45\nAn;A@x.vn;10\nKhông email;;30\n';
+	const csv =
+		'\uFEFFHọ và tên;Email;Thời lượng (phút)\nAn;a@x.vn;45\nAn;A@x.vn;10\nKhông email;;30\n';
 	const rows = await parseLog(Buffer.from(csv, 'utf8'), 'zoom.csv');
 	assert.deepEqual(rows, [{ email: 'a@x.vn', name: 'An', minutes: 55 }]);
 	await assert.rejects(parseLog(Buffer.from('Tên,Phút\nAn,5\n'), 'x.csv'), /cột Email/);
@@ -238,7 +278,9 @@ test('Nhật ký trực tuyến: Teams UTF-16 nhiều mục, Zoom kèm dòng cu�
 		'Bình\t1/2/26\t1/2/26\t30m\tb@x.vn\tAttendee',
 	].join('\r\n');
 	const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(teams, 'utf16le')]);
-	assert.deepEqual(await parseLog(utf16, 'teams.csv'), [{ email: 'b@x.vn', name: 'Bình', minutes: 70 }]);
+	assert.deepEqual(await parseLog(utf16, 'teams.csv'), [
+		{ email: 'b@x.vn', name: 'Bình', minutes: 70 },
+	]);
 
 	const zoom = [
 		'Meeting ID,Topic,Start Time,End Time,User Email,Duration (Minutes),Participants',

@@ -132,7 +132,9 @@ const issueCme = async (seminarId, participantIds, actorId, { year } = {}) => {
 // ghi số cũ + người + lý do vào seminar_cme_revocations (TT 32/2023 Điều 9 khoản 4: cơ sở quản
 // lý, lưu trữ việc xác nhận) trước khi dòng tham dự mất số.
 const revokeCme = async (seminarId, pid, actorId, reason = '') => {
-	const why = String(reason ?? '').trim().slice(0, 500);
+	const why = String(reason ?? '')
+		.trim()
+		.slice(0, 500);
 	await withActorTransaction(actorId, async (tx) => {
 		await tx
 			.request()

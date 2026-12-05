@@ -79,7 +79,10 @@ const streamZip = async (res, certs, zipName, { signer = null, keep = null } = {
 		: async (b) => b;
 	const first = await finish(await renderPhuLuc2(certs[0]), certs[0].cert_no);
 	res.setHeader('Content-Type', 'application/zip');
-	res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(zipName)}`);
+	res.setHeader(
+		'Content-Disposition',
+		`attachment; filename*=UTF-8''${encodeURIComponent(zipName)}`,
+	);
 	res.setHeader('X-Certificate-Count', String(certs.length));
 	if (signer) res.setHeader('X-Certificate-Signed', '1');
 	const zip = new ZipStoreWriter(res);

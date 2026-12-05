@@ -31,7 +31,12 @@ const dmy = (v) => {
 };
 const ATT = { present: 'C', late: 'M', absent: 'V' };
 const MODE = { in_person: 'Trực tiếp', blended: 'Trực tiếp kết hợp trực tuyến' };
-const DOSSIER = { draft: 'Đang xây dựng', appraising: 'Đang thẩm định', issued: 'Đã ban hành', suspended: 'Tạm ngừng' };
+const DOSSIER = {
+	draft: 'Đang xây dựng',
+	appraising: 'Đang thẩm định',
+	issued: 'Đã ban hành',
+	suspended: 'Tạm ngừng',
+};
 
 const loadData = async (courseId) => {
 	const pool = await getPool();
@@ -164,11 +169,17 @@ const buildWorkbook = (d, certRows) => {
 	titleRow(toc, `HỒ SƠ KHÓA ĐÀO TẠO: ${course.name}`, 3);
 	header(toc, 3, ['TT', 'Thành phần', 'Nội dung']);
 	[
-		['Thông tin khóa', 'Chương trình, quyết định ban hành, thông báo cơ sở (Phụ lục IV), hình thức tổ chức, công khai kế hoạch'],
+		[
+			'Thông tin khóa',
+			'Chương trình, quyết định ban hành, thông báo cơ sở (Phụ lục IV), hình thức tổ chức, công khai kế hoạch',
+		],
 		['Học viên', `${d.enrollments.length} học viên được duyệt`],
 		['Lịch học', `${d.sessions.length} buổi học, giảng viên từng buổi`],
 		['Điểm danh', 'C = có mặt, M = muộn, V = vắng; (TT) = điểm danh từ nhật ký trực tuyến'],
-		['Giấy chứng nhận', `${certRows.length} giấy (bản PDF mẫu Phụ lục II trong thư mục giay-chung-nhan)`],
+		[
+			'Giấy chứng nhận',
+			`${certRows.length} giấy (bản PDF mẫu Phụ lục II trong thư mục giay-chung-nhan)`,
+		],
 		[
 			'Hồ sơ chương trình, thông báo',
 			(d.attachments ?? []).length
@@ -185,7 +196,10 @@ const buildWorkbook = (d, certRows) => {
 		['Loại hình', course.training_type_name ?? ''],
 		['Thời gian', [dmy(course.start_date), dmy(course.end_date)].filter(Boolean).join(' – ')],
 		['Hình thức tổ chức', MODE[course.delivery_mode] ?? 'Chưa chọn'],
-		['Công khai kế hoạch', course.plan_published_at ? dmy(course.plan_published_at) : 'Chưa công khai'],
+		[
+			'Công khai kế hoạch',
+			course.plan_published_at ? dmy(course.plan_published_at) : 'Chưa công khai',
+		],
 	].forEach((r) => info.addRow(r));
 	info.addRow([]);
 	const ph = info.rowCount + 1;
@@ -208,9 +222,27 @@ const buildWorkbook = (d, certRows) => {
 	}
 
 	const st = wb.addWorksheet('Học viên', { views: [{ state: 'frozen', ySplit: 3 }] });
-	st.columns = [{ width: 6 }, { width: 28 }, { width: 12 }, { width: 8 }, { width: 30 }, { width: 30 }, { width: 14 }, { width: 28 }];
+	st.columns = [
+		{ width: 6 },
+		{ width: 28 },
+		{ width: 12 },
+		{ width: 8 },
+		{ width: 30 },
+		{ width: 30 },
+		{ width: 14 },
+		{ width: 28 },
+	];
 	titleRow(st, 'DANH SÁCH HỌC VIÊN', 8);
-	header(st, 3, ['TT', 'Họ và tên', 'Ngày sinh', 'Giới', 'Đơn vị công tác', 'Chương trình', 'Điện thoại', 'Email']);
+	header(st, 3, [
+		'TT',
+		'Họ và tên',
+		'Ngày sinh',
+		'Giới',
+		'Đơn vị công tác',
+		'Chương trình',
+		'Điện thoại',
+		'Email',
+	]);
 	d.enrollments.forEach((e, i) =>
 		st.addRow([
 			i + 1,
@@ -225,7 +257,14 @@ const buildWorkbook = (d, certRows) => {
 	);
 
 	const ss = wb.addWorksheet('Lịch học', { views: [{ state: 'frozen', ySplit: 3 }] });
-	ss.columns = [{ width: 6 }, { width: 12 }, { width: 14 }, { width: 44 }, { width: 30 }, { width: 22 }];
+	ss.columns = [
+		{ width: 6 },
+		{ width: 12 },
+		{ width: 14 },
+		{ width: 44 },
+		{ width: 30 },
+		{ width: 22 },
+	];
 	titleRow(ss, 'LỊCH HỌC', 6);
 	header(ss, 3, ['TT', 'Ngày', 'Giờ', 'Bài học', 'Giảng viên', 'Phòng']);
 	d.sessions.forEach((s, i) =>
@@ -234,7 +273,9 @@ const buildWorkbook = (d, certRows) => {
 			dmy(s.session_date),
 			[s.start_time, s.end_time].filter(Boolean).join('–'),
 			s.subject_name ?? '',
-			s.lecturer_name ? `${s.academic_degree ? `${s.academic_degree} ` : ''}${s.lecturer_name}` : '',
+			s.lecturer_name
+				? `${s.academic_degree ? `${s.academic_degree} ` : ''}${s.lecturer_name}`
+				: '',
 			s.room ?? '',
 		]),
 	);
@@ -261,11 +302,38 @@ const buildWorkbook = (d, certRows) => {
 	);
 
 	const cs = wb.addWorksheet('Giấy chứng nhận', { views: [{ state: 'frozen', ySplit: 3 }] });
-	cs.columns = [{ width: 6 }, { width: 16 }, { width: 12 }, { width: 28 }, { width: 12 }, { width: 40 }, { width: 10 }, { width: 10 }];
+	cs.columns = [
+		{ width: 6 },
+		{ width: 16 },
+		{ width: 12 },
+		{ width: 28 },
+		{ width: 12 },
+		{ width: 40 },
+		{ width: 10 },
+		{ width: 10 },
+	];
 	titleRow(cs, 'SỔ CẤP GIẤY CHỨNG NHẬN CỦA KHÓA', 8);
-	header(cs, 3, ['TT', 'Số giấy', 'Ngày cấp', 'Họ và tên', 'Ngày sinh', 'Nội dung', 'Số tiết', 'Giờ tín chỉ']);
+	header(cs, 3, [
+		'TT',
+		'Số giấy',
+		'Ngày cấp',
+		'Họ và tên',
+		'Ngày sinh',
+		'Nội dung',
+		'Số tiết',
+		'Giờ tín chỉ',
+	]);
 	certRows.forEach((c, i) =>
-		cs.addRow([i + 1, c.cert_no, dmy(c.issue_date), c.full_name, dmy(c.dob), c.content, c.lessons, c.credits]),
+		cs.addRow([
+			i + 1,
+			c.cert_no,
+			dmy(c.issue_date),
+			c.full_name,
+			dmy(c.dob),
+			c.content,
+			c.lessons,
+			c.credits,
+		]),
 	);
 	return wb;
 };

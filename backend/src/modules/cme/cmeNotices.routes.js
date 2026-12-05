@@ -21,13 +21,21 @@ const rules = [
 	body('program_ids').optional().isArray({ max: 200 }),
 ];
 
-router.get('/', canRead, asyncHandler(async (req, res) => success(res, await svc.list())));
+router.get(
+	'/',
+	canRead,
+	asyncHandler(async (req, res) => success(res, await svc.list())),
+);
 router.get(
 	'/lecturer-suggestion',
 	canRead,
 	asyncHandler(async (req, res) => success(res, { text: await svc.lecturerSuggestion() })),
 );
-router.get('/:id', canRead, asyncHandler(async (req, res) => success(res, await svc.getById(req.params.id))));
+router.get(
+	'/:id',
+	canRead,
+	asyncHandler(async (req, res) => success(res, await svc.getById(req.params.id))),
+);
 router.post(
 	'/',
 	canEdit,
@@ -40,7 +48,9 @@ router.put(
 	canEdit,
 	rules,
 	validate,
-	asyncHandler(async (req, res) => success(res, await svc.update(req.params.id, req.body, req.user.id))),
+	asyncHandler(async (req, res) =>
+		success(res, await svc.update(req.params.id, req.body, req.user.id)),
+	),
 );
 router.delete(
 	'/:id',
@@ -65,7 +75,10 @@ router.post(
 	asyncHandler(async (req, res) => {
 		const pdf = await svc.renderPdf(req.params.id);
 		res.setHeader('Content-Type', 'application/pdf');
-		res.setHeader('Content-Disposition', `attachment; filename="thong-bao-co-so-cme-${req.params.id}.pdf"`);
+		res.setHeader(
+			'Content-Disposition',
+			`attachment; filename="thong-bao-co-so-cme-${req.params.id}.pdf"`,
+		);
 		res.end(pdf);
 	}),
 );

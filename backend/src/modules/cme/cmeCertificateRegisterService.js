@@ -19,7 +19,11 @@ const ExcelJS = lazyRequire('exceljs');
 
 const TYPES_SQL = CLASS_TYPES.map((t) => `'${t}'`).join(', ');
 const SOURCES = ['course', 'seminar', 'manual'];
-const SOURCE_LABEL = { course: 'Khóa đào tạo', seminar: 'Hội nghị / tập huấn', manual: 'Ghi nhận độc lập' };
+const SOURCE_LABEL = {
+	course: 'Khóa đào tạo',
+	seminar: 'Hội nghị / tập huấn',
+	manual: 'Ghi nhận độc lập',
+};
 
 // Giờ tín chỉ khóa học: cùng công thức certificatePrintService / courseCmeService
 const COURSE_CREDITS = `COALESCE(tp.credit_hours,
@@ -89,7 +93,10 @@ const list = async (f = {}) => {
 	const year = Number(f.year) || null;
 	const source = SOURCES.includes(String(f.source)) ? String(f.source) : null;
 	const status = ['active', 'revoked'].includes(String(f.status)) ? String(f.status) : null;
-	const search = String(f.search ?? '').trim().slice(0, 100) || null;
+	const search =
+		String(f.search ?? '')
+			.trim()
+			.slice(0, 100) || null;
 	const r = await pool
 		.request()
 		.input('year', sql.Int, year)
@@ -124,8 +131,15 @@ const workbook = async (f = {}) => {
 	wb.created = new Date();
 	const ws = wb.addWorksheet('Sổ cấp giấy chứng nhận', {
 		views: [{ state: 'frozen', ySplit: 3 }],
-		pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+		pageSetup: {
+			orientation: 'landscape',
+			paperSize: 9,
+			fitToPage: true,
+			fitToWidth: 1,
+			fitToHeight: 0,
+		},
 	});
+	/** @type {[string, number][]} */
 	const cols = [
 		['TT', 6],
 		['Số giấy', 16],
@@ -142,7 +156,8 @@ const workbook = async (f = {}) => {
 	];
 	ws.columns = cols.map(([, width]) => ({ width }));
 	ws.mergeCells(1, 1, 1, cols.length);
-	ws.getCell(1, 1).value = `SỔ THEO DÕI CẤP GIẤY CHỨNG NHẬN CẬP NHẬT KIẾN THỨC Y KHOA LIÊN TỤC${f.year ? ` NĂM ${f.year}` : ''}`;
+	ws.getCell(1, 1).value =
+		`SỔ THEO DÕI CẤP GIẤY CHỨNG NHẬN CẬP NHẬT KIẾN THỨC Y KHOA LIÊN TỤC${f.year ? ` NĂM ${f.year}` : ''}`;
 	ws.getCell(1, 1).font = { bold: true, size: 13 };
 	ws.getCell(1, 1).alignment = { horizontal: 'center' };
 	ws.mergeCells(2, 1, 2, cols.length);

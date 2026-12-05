@@ -17,7 +17,11 @@ const setCommittee = asyncHandler(async (req, res) =>
 	),
 );
 const uploadFile = asyncHandler(async (req, res) =>
-	success(res, await svc.saveFile(req.params.id, req.params.kind, req.file, req.user.id), 'Đã tải tệp lên'),
+	success(
+		res,
+		await svc.saveFile(req.params.id, req.params.kind, req.file, req.user.id),
+		'Đã tải tệp lên',
+	),
 );
 const uploadReviewFile = asyncHandler(async (req, res) =>
 	success(
@@ -27,7 +31,11 @@ const uploadReviewFile = asyncHandler(async (req, res) =>
 	),
 );
 const setStatus = asyncHandler(async (req, res) =>
-	success(res, await svc.setStatus(req.params.id, req.body?.status, req.user.id), 'Đã đổi trạng thái'),
+	success(
+		res,
+		await svc.setStatus(req.params.id, req.body?.status, req.user.id),
+		'Đã đổi trạng thái',
+	),
 );
 const setPublished = asyncHandler(async (req, res) => {
 	const published = req.body?.published !== false;
