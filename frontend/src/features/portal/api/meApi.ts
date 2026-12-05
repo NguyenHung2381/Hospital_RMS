@@ -322,9 +322,13 @@ export const getMyCourse = (id: string) => apiClient.get<MyCourseDetail>(`/me/co
 export const markDocumentOpened = (docId: string, kind: MyCourseDocument['kind'] = 'course') =>
 	apiClient.patch(`/me/${kind === 'program' ? 'program-documents' : 'documents'}/${seg(docId)}/download`, {});
 export const getMyTraining = () => apiClient.get<MyTraining>('/me/training');
+/** Một cache cho /me/training — trang chủ và "Khóa học của tôi" dùng chung, chuyển qua lại không tải lại. */
+export const myTrainingQuery = { queryKey: ['me', 'training'], queryFn: getMyTraining };
 export const registerMyCourse = (courseId: string, programId?: string) =>
 	apiClient.post(`/me/courses/${seg(courseId)}/register`, { program_id: programId || null });
 export const getMyCme = (year: number | 'all') => apiClient.get<MyCme>(`/me/cme?year=${year}`);
+/** Chỉ chu kỳ 05 năm (trang chủ); null = không tính được. */
+export const getMyCmeCycle = () => apiClient.get<MyCmeCycle | null>('/me/cme-cycle');
 
 // ─── Đơn đăng ký khóa đào tạo liên tục của tôi (form /dang-ky-khoa-hoc) ─────
 export interface MyCourseRegistration {

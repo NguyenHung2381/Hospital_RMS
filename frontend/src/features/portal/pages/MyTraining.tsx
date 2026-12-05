@@ -1,6 +1,7 @@
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowRSvg, BookOpenSvg, CalendarSvg, ClipboardCheckSvg, ClockSvg, DocPlusSvg, LayersSvg, UsersSvg } from '@/assets/icons';
 import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
@@ -12,13 +13,12 @@ import { DISPLAY_STATUS_CFG, ENROLLMENT_STATUS_CFG } from '../../course/types/co
 import {
 	getMyCourseRegistrations,
 	getMyDepartmentProposals,
-	getMyTraining,
+	myTrainingQuery,
 	registerMyCourse,
 	type MyCourseRegistration,
 	type MyDepartmentProposal,
 	type MyEnrolledCourse,
 	type MyTeachingLesson,
-	type MyTraining as Data,
 	type OpenCourse,
 } from '../api/meApi';
 import { CourseProgramPicker } from '../../public/components/CourseProgramPicker';
@@ -470,8 +470,8 @@ function PendingGradingCard({ onCount }: { onCount?: (n: number) => void }) {
 }
 
 export default function MyTraining() {
-	const [data, setData] = useState<Data | null>(null);
-	const [error, setError] = useState('');
+	const { data, error: loadError, refetch } = useQuery(myTrainingQuery);
+	const error = loadError ? loadError.message || 'Không thể tải dữ liệu khóa học' : '';
 	const [pendingGrading, setPendingGrading] = useState(0);
 	// Đơn đăng ký khóa ĐTLT của tôi + nhóm cùng lớp trong khoa (lỗi tải thì coi như không có)
 	const [regs, setRegs] = useState<MyCourseRegistration[]>([]);
@@ -479,10 +479,7 @@ export default function MyTraining() {
 	const [params, setParams] = useSearchParams();
 	const navigate = useNavigate();
 
-	const load = useCallback(() => {
-		getMyTraining()
-			.then(setData)
-			.catch((err) => setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu khóa học'));
+	const loadRegs = useCallback(() => {
 		getMyCourseRegistrations()
 			.then(setRegs)
 			.catch(() => setRegs([]));
@@ -490,7 +487,12 @@ export default function MyTraining() {
 			.then(setGroups)
 			.catch(() => setGroups([]));
 	}, []);
-	useEffect(load, [load]);
+	// Lần đầu useQuery tự tải /me/training (hoặc dùng cache của trang chủ) — chỉ tải 2 danh sách đơn
+	useEffect(loadRegs, [loadRegs]);
+	const load = useCallback(() => {
+		void refetch();
+		loadRegs();
+	}, [refetch, loadRegs]);
 	useRealtimeUpdate(['course', 'course_enrollment', 'lecturer_assignment'], load);
 
 	// Nhân viên đăng ký qua form công khai (cùng form với ngoại viện, chọn sẵn khóa + nội viện):
@@ -523,10 +525,7 @@ export default function MyTraining() {
 			{error && !data && (
 				<ErrorState
 					desc={error}
-					onRetry={() => {
-						setError('');
-						load();
-					}}
+					onRetry={load}
 				/>
 			)}
 			{!data && !error && <InlineLoading />}

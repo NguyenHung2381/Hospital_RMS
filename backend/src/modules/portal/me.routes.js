@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const portalService = require('./portalService');
+const { getUserCycleSafe } = require('../cme/cmeCycleService');
 const cmePersonalExport = require('../cme/cmePersonalExportController');
 const { authenticate } = require('../../middlewares/auth');
 const { requireModule } = require('../../middlewares/moduleGuard');
@@ -29,7 +30,7 @@ router.use(
 	],
 	requireModule('TRAINING'),
 );
-router.use(['/cme', '/cme-categories', '/cme-records'], requireModule('SEMINAR'));
+router.use(['/cme', '/cme-cycle', '/cme-categories', '/cme-records'], requireModule('SEMINAR'));
 
 router.get(
 	'/training',
@@ -263,6 +264,12 @@ router.get(
 			req.query.year === 'all' ? null : Number(req.query.year) || new Date().getFullYear();
 		return success(res, await portalService.getMyCme(req.user, year));
 	}),
+);
+
+// Chỉ chu kỳ 05 năm (trang chủ cổng nhân viên) — /cme?year=all kéo theo mọi hội nghị + bản ghi CME.
+router.get(
+	'/cme-cycle',
+	asyncHandler(async (req, res) => success(res, await getUserCycleSafe(req.user.id))),
 );
 
 // Tự khai CME (chờ admin duyệt). Chỉ thao tác trên bản ghi của chính mình.

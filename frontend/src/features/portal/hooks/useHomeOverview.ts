@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { Modules } from '@/shared/hooks/useModules';
 import { toIsoDate, todayVN } from '@/shared/utils/formatDate';
 import { DISPLAY_STATUS_ORDER } from '../../course/types/course.type';
-import { getMyCme, getMyTraining, type MyCme, type MyTraining } from '../api/meApi';
+import { getMyCmeCycle, myTrainingQuery } from '../api/meApi';
 import { hospitalTrainingSelfApi, type MyHospitalTraining } from '../api/hospitalTrainingSelfApi';
 
 /** 1 mục trong "Lịch sắp tới" của trang chủ: buổi học, buổi giảng hoặc buổi tập huấn đã đăng ký. */
@@ -25,28 +26,22 @@ export interface HomeEvent {
  * một API lỗi không làm hỏng các khối khác (khối đó tự ẩn).
  */
 export function useHomeOverview(mods: Pick<Modules, 'training' | 'seminar'>) {
-	const [training, setTraining] = useState<MyTraining | null>(null);
-	const [cme, setCme] = useState<MyCme | null>(null);
-	const [hospital, setHospital] = useState<MyHospitalTraining[]>([]);
-	const [loading, setLoading] = useState(true);
-
-	useEffect(() => {
-		let alive = true;
-		void Promise.allSettled([
-			mods.training ? getMyTraining() : Promise.resolve(null),
-			mods.seminar ? getMyCme('all') : Promise.resolve(null),
-			mods.seminar ? hospitalTrainingSelfApi.list() : Promise.resolve([]),
-		]).then(([t, c, h]) => {
-			if (!alive) return;
-			setTraining(t.status === 'fulfilled' ? t.value : null);
-			setCme(c.status === 'fulfilled' ? c.value : null);
-			setHospital(h.status === 'fulfilled' ? (h.value ?? []) : []);
-			setLoading(false);
-		});
-		return () => {
-			alive = false;
-		};
-	}, [mods.training, mods.seminar]);
+	// Query lỗi thì data rỗng ⇒ khối đó tự ẩn; phân hệ tắt thì không gọi (isLoading = false).
+	// staleTime 0: mỗi lần vào trang chủ vẫn tải mới (đăng ký / hủy ở trang khác phải hiện ngay),
+	// nhưng hiện cache tức thì; "Khóa học của tôi" mở ngay sau đó dùng lại bản vừa tải.
+	const t = useQuery({ ...myTrainingQuery, enabled: mods.training, staleTime: 0 });
+	const c = useQuery({ queryKey: ['me', 'cme-cycle'], queryFn: getMyCmeCycle, enabled: mods.seminar, staleTime: 0 });
+	const h = useQuery({
+		queryKey: ['me', 'hospital-trainings'],
+		queryFn: hospitalTrainingSelfApi.list,
+		enabled: mods.seminar,
+		staleTime: 0,
+	});
+	const loading = t.isLoading || c.isLoading || h.isLoading;
+	// Phân hệ vừa bị tắt: bỏ dữ liệu cache cũ, như trước đây đặt về rỗng
+	const training = mods.training ? t.data : undefined;
+	const cycle = mods.seminar ? c.data : undefined;
+	const hospital = useMemo<MyHospitalTraining[]>(() => (mods.seminar ? (h.data ?? []) : []), [mods.seminar, h.data]);
 
 	return useMemo(() => {
 		const today = todayVN();
@@ -94,7 +89,7 @@ export function useHomeOverview(mods: Pick<Modules, 'training' | 'seminar'>) {
 
 		return {
 			loading,
-			cycle: cme?.cycle ?? null,
+			cycle: cycle ?? null,
 			events,
 			courses,
 			activeCourses,
@@ -102,5 +97,5 @@ export function useHomeOverview(mods: Pick<Modules, 'training' | 'seminar'>) {
 			openHospital,
 			teachingCount: training?.teaching.length ?? 0,
 		};
-	}, [loading, training, cme, hospital]);
+	}, [loading, training, cycle, hospital]);
 }

@@ -73,6 +73,7 @@ const ROUTES = {
 		['POST', `/api/v1/public/seminar-tickets/${HEX}/tests/SMT1/start`, {}],
 		['POST', `/api/v1/public/seminar-tickets/${HEX}/tests/SMT1`, { answers: [] }],
 		['GET', '/api/v1/me/cme-categories'],
+		['GET', '/api/v1/me/cme-cycle'],
 		['GET', '/api/v1/me/cme?year=2026'],
 		['POST', '/api/v1/me/cme-records', { title: 'Dummy CME', year: 2026 }],
 		['POST', '/api/v1/me/cme/export-excel', { year: 2026 }],
