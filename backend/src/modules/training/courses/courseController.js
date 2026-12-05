@@ -61,6 +61,25 @@ const grantAccountsOnApprove = (user, decided) => {
 	return traineeAccountService.grantAfterApproval(traineeIds, user.id);
 };
 
+// Thư trúng tuyển ghi tài khoản đăng nhập ⇒ job gửi thư (decideEnrollment, opts.accountReady)
+// chờ tới lúc cấp tài khoản xong. Mở cổng trong finally để lỗi nào cũng không giữ thư lại.
+const accountGate = () => {
+	let open = () => {};
+	const ready = new Promise((resolve) => {
+		open = resolve;
+	});
+	return { ready, open };
+};
+
+/** Cấp tài khoản cho người vừa duyệt rồi mở cổng cho thư trúng tuyển. */
+const grantThenOpen = async (gate, user, decided) => {
+	try {
+		return await grantAccountsOnApprove(user, decided);
+	} finally {
+		gate.open();
+	}
+};
+
 const listEnrollments = asyncHandler(async (req, res) => {
 	return success(
 		res,
@@ -87,15 +106,31 @@ const registerTrainee = asyncHandler(async (req, res) => {
 	// Phòng Đào tạo ghi danh hộ ⇒ duyệt luôn (đủ sĩ số thì vào danh sách chờ). Khóa GPHN: xếp lịch vòng là bước sau.
 	// Chỉ người có courses:approve mới duyệt được — chỉ có courses:create thì đăng ký ở lại
 	// 'pending' chờ người duyệt (L-10).
-	const decided = hasPermission(req.user, 'courses', 'approve')
-		? await courseEnrollmentService.decideEnrollment(item.id, 'approved', req.user.id)
-		: { status: item.status ?? 'pending', waitlist_position: null };
-	await formCustomValueService.save('enrollment', item.id, req.formCustom, req.user.id);
+	const gate = accountGate();
+	let decided;
+	let granted;
+	try {
+		decided = hasPermission(req.user, 'courses', 'approve')
+			? await courseEnrollmentService.decideEnrollment(
+					item.id,
+					'approved',
+					req.user.id,
+					undefined,
+					{
+						accountReady: gate.ready,
+					},
+				)
+			: { status: item.status ?? 'pending', waitlist_position: null };
+		await formCustomValueService.save('enrollment', item.id, req.formCustom, req.user.id);
+		granted = await grantAccountsOnApprove(req.user, [decided]);
+	} finally {
+		gate.open();
+	}
 	return created(res, {
 		...item,
 		status: decided.status,
 		waitlist_position: decided.waitlist_position,
-		granted_accounts: await grantAccountsOnApprove(req.user, [decided]),
+		granted_accounts: granted,
 	});
 });
 
@@ -189,15 +224,23 @@ const listStaffCandidates = asyncHandler(async (req, res) => {
 });
 
 const decideEnrollment = asyncHandler(async (req, res) => {
-	const item = await courseEnrollmentService.decideEnrollment(
-		req.params.enrollmentId,
-		req.body.status,
-		req.user.id,
-		req.body.note,
-	);
+	const gate = accountGate();
+	let item;
+	try {
+		item = await courseEnrollmentService.decideEnrollment(
+			req.params.enrollmentId,
+			req.body.status,
+			req.user.id,
+			req.body.note,
+			{ accountReady: gate.ready },
+		);
+	} catch (err) {
+		gate.open();
+		throw err;
+	}
 	return success(
 		res,
-		{ ...item, granted_accounts: await grantAccountsOnApprove(req.user, [item]) },
+		{ ...item, granted_accounts: await grantThenOpen(gate, req.user, [item]) },
 		'Đã cập nhật đăng ký',
 	);
 });
@@ -208,14 +251,22 @@ const bulkDecideEnrollments = asyncHandler(async (req, res) => {
 	for (const id of Array.isArray(req.body.ids) ? req.body.ids : []) {
 		await coursePolicy.assertCourseChildInScope('enrollmentId', id, req.user, 'approve');
 	}
-	const results = await courseEnrollmentService.bulkDecideEnrollments(
-		req.body.ids,
-		req.body.status,
-		req.user.id,
-		req.body.note,
-	);
+	const gate = accountGate();
+	let results;
+	try {
+		results = await courseEnrollmentService.bulkDecideEnrollments(
+			req.body.ids,
+			req.body.status,
+			req.user.id,
+			req.body.note,
+			{ accountReady: gate.ready },
+		);
+	} catch (err) {
+		gate.open();
+		throw err;
+	}
 	// Giữ dạng mảng kết quả; tài khoản vừa cấp gắn vào đúng dòng của học viên đó
-	const granted = await grantAccountsOnApprove(req.user, results);
+	const granted = await grantThenOpen(gate, req.user, results);
 	const byTrainee = new Map(granted.map((c) => [c.trainee_id, c]));
 	return success(
 		res,

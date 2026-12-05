@@ -491,12 +491,6 @@
 	color: var(--color-gray-400);
 	font-size: var(--font-size-xs);
 }
-.dHint {
-	margin-top: var(--space-2);
-	font-size: var(--font-size-2xs);
-	color: var(--color-gray-400);
-	font-style: italic;
-}
 .codeInline {
 	font-family: var(--font-mono);
 	font-size: var(--font-size-xs);

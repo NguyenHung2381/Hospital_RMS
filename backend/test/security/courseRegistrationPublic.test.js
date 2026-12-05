@@ -547,7 +547,8 @@ test('đăng ký ngoại viện: bản khai chỉ chứa dữ liệu vừa gửi
 	assert.equal(rec.user_agent, 'Mozilla/5.0 Test');
 	assert.equal(rec.rules_version, RULES_VERSION);
 	assert.deepEqual(rec.rules, CLASS_RULES);
-	assert.deepEqual(rec.commitments, Object.values(COMMITMENTS));
+	assert.deepEqual(rec.commitments, [COMMITMENTS.rules, COMMITMENTS.declared, COMMITMENTS.data]);
+	assert.equal(rec.sensitive_consent, false, 'không tích đồng ý dữ liệu nhạy cảm');
 	assert.equal(ins.signature_name, 'nguyễn thị  HOA');
 	assert.equal(ins.consent_ip, '203.0.113.7');
 	assert.match(regInserts()[0].text, /data_consent_at/);
@@ -588,6 +589,39 @@ test('đăng ký ngoại viện: bản khai chỉ chứa dữ liệu vừa gửi
 		0,
 		'ngoại viện: file nằm ở hồ sơ học viên, không có file course_registration',
 	);
+});
+
+test('dân tộc (dữ liệu nhạy cảm): chỉ lưu khi tích đồng ý riêng; không tích thì bỏ khỏi bản khai và hồ sơ học viên', async () => {
+	reset();
+	settings.TRAINING_REGISTRATION_EMAIL_OTP = 'false';
+	await reg.register(
+		{ ...VALID_EXTERNAL, national_id: '040301009991', ethnicity: 'Kinh' },
+		EXT_FILES,
+		null,
+	);
+	let ins = regInserts()[0].inputs;
+	assert.equal(JSON.parse(ins.snapshot).ethnicity, undefined);
+	assert.equal(traineesCreated[0].ethnicity, undefined);
+	assert.equal(JSON.parse(ins.consent_record).sensitive_consent, false);
+
+	reset();
+	settings.TRAINING_REGISTRATION_EMAIL_OTP = 'false';
+	await reg.register(
+		{
+			...VALID_EXTERNAL,
+			national_id: '040301009992',
+			ethnicity: 'Kinh',
+			sensitive_consent: true,
+		},
+		EXT_FILES,
+		null,
+	);
+	ins = regInserts()[0].inputs;
+	assert.equal(JSON.parse(ins.snapshot).ethnicity, 'Kinh');
+	assert.equal(traineesCreated[0].ethnicity, 'Kinh');
+	const rec = JSON.parse(ins.consent_record);
+	assert.equal(rec.sensitive_consent, true);
+	assert.ok(rec.commitments.includes(COMMITMENTS.sensitive));
 });
 
 // ─── Nội viện ───────────────────────────────────────────────────────────────

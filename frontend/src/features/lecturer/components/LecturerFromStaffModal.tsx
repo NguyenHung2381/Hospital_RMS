@@ -78,7 +78,6 @@ export function LecturerFromStaffModal({ onClose, onDone }: { onClose: () => voi
 			onClose={onClose}
 			icon={<UserCheckSvg />}
 			title='Thêm giảng viên từ nhân sự có CCHN'
-			subtitle='Tên, liên hệ, ngày sinh lấy từ tài khoản; chuyên môn lấy từ hồ sơ CCHN'
 			size='lg'
 			bodyClassName={styles.modalBody}
 			footer={
@@ -91,7 +90,10 @@ export function LecturerFromStaffModal({ onClose, onDone }: { onClose: () => voi
 				/>
 			}
 		>
-			<FormField label='Tìm nhân sự'>
+			<FormField
+				label='Tìm nhân sự'
+				help='Chọn nhiều người rồi bấm thêm. Tên, liên hệ, ngày sinh lấy từ tài khoản; chuyên môn lấy từ hồ sơ CCHN.'
+			>
 				<input
 					className={styles.formInput}
 					value={search}
@@ -132,10 +134,7 @@ export function LecturerFromStaffModal({ onClose, onDone }: { onClose: () => voi
 				)}
 			</div>
 			{picked.size > 0 && (
-				<div
-					className={styles.descText}
-					style={{ marginTop: 8 }}
-				>
+				<div className={styles.descText}>
 					Đã chọn: {[...picked.values()].map((m) => m.full_name).join(', ')}
 				</div>
 			)}

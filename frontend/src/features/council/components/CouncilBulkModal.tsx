@@ -1,4 +1,5 @@
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { useId, useState } from 'react';
 import { EditSvg, InfoSvg, TrashSvg } from '@/assets/icons';
 import type { UpdateCouncilPayload } from '../api/councilApi';
@@ -49,13 +50,17 @@ export function CouncilBulkEditModal({
 				/>
 			}
 		>
-			<div className={styles.warnBox}>
-				<InfoSvg />
-				<span>Trường bỏ trống sẽ được giữ nguyên, không bị ghi đè.</span>
-			</div>
 			<div className={styles.formGrid2}>
 				<div className={styles.formGroup}>
-					<label htmlFor={`${uid}-f1`} className={styles.formLabel}>Trạng thái</label>
+					<span className={m.formLabelRow}>
+						<label
+							htmlFor={`${uid}-f1`}
+							className={styles.formLabel}
+						>
+							Trạng thái
+						</label>
+						<HelpTip>Trường bỏ trống sẽ được giữ nguyên, không bị ghi đè.</HelpTip>
+					</span>
 					<select
 						id={`${uid}-f1`}
 						className={styles.formInput}
@@ -73,27 +78,35 @@ export function CouncilBulkEditModal({
 						))}
 					</select>
 				</div>
-			</div>
-			<div className={styles.formGrid2}>
 				<div className={styles.formGroup}>
-					<label htmlFor={`${uid}-f2`} className={styles.formLabel}>Địa điểm</label>
-					<input
-						id={`${uid}-f2`}
-						className={styles.formInput}
-						value={location}
-						onChange={(e) => setLocation(e.target.value)}
-						placeholder='Giữ nguyên'
-					/>
-				</div>
-				<div className={styles.formGroup}>
-					<label htmlFor={`${uid}-f3`} className={styles.formLabel}>Ngày bảo vệ</label>
+					<label
+						htmlFor={`${uid}-f3`}
+						className={styles.formLabel}
+					>
+						Ngày bảo vệ
+					</label>
 					<DatePicker
 						id={`${uid}-f3`}
 						value={defenseDate}
 						onChange={setDefenseDate}
-						placeholder='Chọn ngày bảo vệ'
+						placeholder='Giữ nguyên'
 					/>
 				</div>
+			</div>
+			<div className={styles.formGroup}>
+				<label
+					htmlFor={`${uid}-f2`}
+					className={styles.formLabel}
+				>
+					Địa điểm
+				</label>
+				<input
+					id={`${uid}-f2`}
+					className={styles.formInput}
+					value={location}
+					onChange={(e) => setLocation(e.target.value)}
+					placeholder='Giữ nguyên'
+				/>
 			</div>
 		</Modal>
 	);
@@ -121,29 +134,13 @@ export function CouncilBulkDeleteModal({
 			className={`${styles.modal} ${styles.modalSm}`}
 			bodyClassName={styles.modalBody}
 			footer={
-				<>
-					<button
-						type='button'
-						className={styles.btnCancel}
-						onClick={onClose}
-						disabled={loading}
-					>
-						Hủy
-					</button>
-					<button
-						type='button'
-						className={styles.btnDanger}
-						onClick={onConfirm}
-						disabled={loading}
-					>
-						{loading ? (
-							<span className={`${styles.spinner} ${styles.spinnerDark}`} />
-						) : (
-							<TrashSvg />
-						)}
-						Xóa {count} hội đồng
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={onConfirm}
+					loading={loading}
+					danger
+					confirmLabel={<>Xóa {count} hội đồng</>}
+				/>
 			}
 		>
 			<p className={styles.deleteDesc}>

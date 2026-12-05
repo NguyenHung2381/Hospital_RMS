@@ -41,6 +41,8 @@ export { FormField } from './Input/FormField';
 export { markFieldControl } from './Input/fieldControl';
 export type { FieldControlProps } from './Input/fieldControl';
 export { Toggle } from './Input/Toggle';
+export { ToggleField } from './Input/ToggleField';
+export { HelpTip } from './HelpTip';
 export { DatePicker } from './Input/DatePicker';
 export { TimePicker } from './Input/TimePicker';
 export { MultiSelect } from './Input/MultiSelect';

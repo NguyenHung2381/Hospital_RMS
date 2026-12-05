@@ -19,7 +19,8 @@ const A4_H = 1754;
 /**
  * Vẽ 1 trang Quyết định giả lập.
  * @param {{ seal?: boolean, signature?: boolean, redTitle?: boolean, bw?: boolean,
- *   scale?: number, sigInk?: string }} [o]
+ *   scale?: number, sigInk?: string, certText?: boolean }} [o] certText: khối chữ đỏ chứng thực
+ *   bản sao dính liền vành dấu
  */
 const drawPage = (o = {}) => {
 	const s = o.scale ?? 1;
@@ -135,6 +136,16 @@ const drawPage = (o = {}) => {
 		}
 		ctx.font = `bold 20px ${FONT}`;
 		ctx.fillText('BỆNH VIỆN', 728, 1186);
+	}
+	if (o.certText) {
+		// Bản sao chứng thực: khối chữ đỏ phía trên, dòng cuối chạm vành dấu (vẽ không ghi từ OCR)
+		ctx.fillStyle = '#d42a35';
+		ctx.font = `bold 24px ${FONT}`;
+		[
+			'CHỨNG THỰC BẢN SAO ĐÚNG VỚI BẢN CHÍNH',
+			'Số chứng thực: 1234 Quyển số 01/2026-SCT/BS',
+			'GIÁM ĐỐC TRUNG TÂM PHỤC VỤ HÀNH CHÍNH CÔNG',
+		].forEach((l, i) => ctx.fillText(l, 470, 1012 + i * 28));
 	}
 	text('Nguyễn Văn An', 900, 1330, 28, { bold: true, align: 'center' });
 
@@ -377,4 +388,83 @@ test('OCR thật: bằng có họ tên dưới tiêu đề ⇒ đọc cả trang
 	assert.equal(r2.verdict, 'ok');
 	assert.equal(r2.signals?.name_found, false);
 	assert.deepEqual(r2.warnings, ['name_not_found']);
+});
+
+// ─── Lỗi tìm ra khi chạy trên hồ sơ thật (2026-12-05) ──────────────────────────
+test('bản sao chứng thực: dấu dính liền khối chữ đỏ ⇒ vẫn thấy dấu; khối chữ đỏ không có dấu ⇒ không', () => {
+	const r = run({ seal: true, certText: true });
+	assert.equal(r.seal.count, 1);
+	const box = r.seal.boxes[0];
+	// khung tìm được bao đúng vòng dấu (tâm 780,1180, bán kính ~118)
+	assert.ok(Math.abs(box.x + box.w / 2 - 780) < 40 && Math.abs(box.y + box.h / 2 - 1180) < 40);
+	assert.equal(run({ seal: false, certText: true }).seal.found, false);
+});
+
+test('dấu đỏ đè lên vùng ký (chữ ký dưới dấu không đếm được) ⇒ coi là có chữ ký', () => {
+	const r = run({ seal: true, signature: false });
+	assert.equal(r.hand_signature.found, true);
+	assert.equal(r.hand_signature.method, 'ocr');
+	assert.equal(r.verdict, 'marks_ok');
+});
+
+test('trang xoay (khung chữ chức danh cao hơn rộng) ⇒ không kết luận thiếu chữ ký', () => {
+	const { image, words } = drawPage({ seal: false, signature: false });
+	// Tesseract đọc chữ dọc trên trang xoay 90°: các từ của 1 dòng xếp chồng theo chiều dọc
+	const rotated = words.map((wd) => ({
+		...wd,
+		left: wd.top,
+		top: image.height - wd.left - wd.width,
+		width: wd.height,
+		height: wd.width,
+	}));
+	const r = detectMarks({ ...image, words: rotated });
+	assert.equal(r.hand_signature.method, 'ink_only');
+	assert.equal(r.hand_signature.title_found, false);
+});
+
+test('chữ ký mực xám (bản photo) ⇒ không kết luận thiếu chữ ký', () => {
+	const r = run({ seal: false, sigInk: '#9c9c9c' });
+	assert.equal(r.hand_signature.found, false);
+	assert.equal(r.hand_signature.method, 'ink_only', 'lùi về mực xanh ⇒ chữ ký "chưa rõ"');
+	// vùng ký trống thật ⇒ vẫn kết luận thiếu
+	assert.equal(run({ seal: false, signature: false }).hand_signature.method, 'ocr');
+});
+
+test('dropRedPng: xoá trắng mực dấu đỏ, giữ chữ đen', async () => {
+	const mupdf = await analyzer.loadMupdf();
+	const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 2, 1], false);
+	try {
+		const px = pix.getPixels();
+		px.set([212, 42, 53, 20, 20, 20]); // đỏ dấu | đen
+		const img = new mupdf.Image(analyzer.dropRedPng(mupdf, pix));
+		const out = img.toPixmap();
+		const v = out.getPixels();
+		assert.equal(v[0], 255);
+		assert.ok(v[out.getNumberOfComponents()] < 40);
+		out.destroy();
+		img.destroy();
+	} finally {
+		pix.destroy();
+	}
+});
+
+test('isIdCardPage: trang CCCD ⇒ true; giấy phép có dòng "Căn cước công dân" ⇒ false', () => {
+	const words = (s) => s.split(' ').map((text) => ({ text }));
+	assert.equal(
+		analyzer.isIdCardPage(
+			'',
+			words(
+				'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM CĂN CƯỚC CÔNG DÂN Citizen Identity Card Họ và tên Ngày sinh Giới tính Quốc tịch Quê quán Nơi thường trú Có giá trị đến',
+			),
+		),
+		true,
+	);
+	assert.equal(
+		analyzer.isIdCardPage(
+			'GIẤY PHÉP HÀNH NGHỀ KHÁM BỆNH, CHỮA BỆNH GIÁM ĐỐC SỞ Y TẾ Họ và tên Ngày sinh Căn cước công dân: 001099012345 Phạm vi hoạt động chuyên môn Văn bằng chuyên môn',
+			null,
+		),
+		false,
+	);
+	assert.equal(analyzer.isIdCardPage('', null), false);
 });

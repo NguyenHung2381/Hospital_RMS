@@ -104,9 +104,7 @@ export function AssignTopicsModal({
 							/>
 							<div style={{ minWidth: 0 }}>
 								<div className={styles.topicTitle}>{t.title}</div>
-								<div className={styles.topicDept}>
-									{t.department_name ?? ''}
-								</div>
+								{t.department_name && <div className={styles.topicDept}>{t.department_name}</div>}
 							</div>
 						</label>
 					))}

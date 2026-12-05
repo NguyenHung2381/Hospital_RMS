@@ -97,13 +97,14 @@ export function UserPermissionsModal({ onClose }: UserPermissionsModalProps) {
 			open
 			onClose={onClose}
 			title='Tra cứu quyền người dùng'
-			subtitle='Người này được làm gì, trong phạm vi nào'
 			icon={<UserCheckSvg />}
 			iconStyle={{ background: 'var(--tone-purple-bg)', color: 'var(--tone-purple-fg)' }}
 			size='lg'
+			// Chọn tài khoản khác đổi độ dài bảng quyền — giữ khung cố định, bảng tự cuộn
+			fixedHeight
 			className={styles.dialogWide}
 			// overflow hiện để danh sách gợi ý tài khoản không bị cắt ở mép thân hộp thoại
-			bodyClassName={`${styles.modalBodyFlush} ${styles.modalBodyVisible}`}
+			bodyClassName={`${styles.modalBodyFlush} ${styles.modalBodyVisible} ${styles.matrixBody}`}
 		>
 				<div className={styles.viewToolbar}>
 					<div className={styles.viewSearch}>

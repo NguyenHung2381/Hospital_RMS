@@ -16,9 +16,9 @@
 // vào): analyzeSignatures dùng lại Buffer + tài liệu mupdf đã mở — chữ ký số (PDF), dấu đỏ / chữ ký
 // tay ở trang cuối + trang đầu, gộp theo signature/signatureRules.js. source 'trainee_document'
 // (hồ sơ học viên tự nộp) CHỈ kiểm chữ ký, không đoán loại giấy tờ.
-const fs = require('fs');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const fileCrypto = require('../../../../utils/fileCrypto');
 const { tesseractEnv } = require('./tesseractEnv');
 // jsqr: bản CommonJS export thẳng hàm (kèm .default) — typings chỉ khai báo default
 const jsQR = require('jsqr').default;
@@ -94,7 +94,12 @@ const runTesseract = (png, args) =>
  * @param {number} [psm] chế độ tách trang của Tesseract (3 = tự động)
  * @returns {Promise<string>}
  */
-const ocr = (png, psm = 3) => runTesseract(png, ['-l', 'vie', '--psm', String(psm)]);
+const ocr = (png, psm = 3, extra = []) =>
+	runTesseract(png, ['-l', 'vie', '--psm', String(psm), ...extra]);
+
+// Ngưỡng tách nền Sauvola (theo vùng) thay cho Otsu toàn trang mặc định — ảnh chụp điện thoại
+// nền xám / có viền tối thì Otsu ra 0 chữ, Sauvola đọc được. Tesseract ≥ 5.
+const SAUVOLA = ['-c', 'thresholding_method=2'];
 
 /**
  * @typedef {{ text: string, conf: number, left: number, top: number, width: number,
@@ -288,6 +293,39 @@ const pixmapImage = (pix) => ({
 });
 
 const SIG_MIN_SIDE = 300; // ảnh dựng ra nhỏ hơn ⇒ quá ít điểm ảnh để dò dấu / chữ ký tay
+const RED_DROP = 50; // đỏ hơn cả lục lẫn lam ít nhất bấy nhiêu ⇒ coi là mực dấu, xoá trắng
+
+/**
+ * Ảnh xám PNG cùng kích thước `pix` (RGB) nhưng xoá trắng điểm ảnh đỏ — cho OCR tìm chức danh
+ * người ký: dấu đỏ đóng đè lên dòng "GIÁM ĐỐC" làm Tesseract bỏ cả dòng. Chữ ký mực tối đè lên
+ * dấu vẫn giữ (đỏ sẫm không đủ chênh). Toạ độ từ OCR dùng chung được với ảnh màu.
+ */
+const dropRedPng = (mupdf, pix) => {
+	const w = pix.getWidth();
+	const h = pix.getHeight();
+	const out = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, w, h], false);
+	try {
+		// Lấy view SAU khi cấp pixmap mới (bộ nhớ WASM có thể đã nới ⇒ view cũ mất hiệu lực)
+		const src = pix.getPixels();
+		const n = pix.getNumberOfComponents();
+		const st = pix.getStride();
+		const dst = out.getPixels();
+		const dst_st = out.getStride();
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				const i = y * st + x * n;
+				const r = src[i];
+				const g = src[i + 1];
+				const b = src[i + 2];
+				dst[y * dst_st + x] =
+					r - Math.max(g, b) > RED_DROP ? 255 : (r * 299 + g * 587 + b * 114) / 1000;
+			}
+		}
+		return out.asPNG();
+	} finally {
+		out.destroy();
+	}
+};
 
 /**
  * Trang không đáng dò dấu / chữ ký tay: ảnh quá nhỏ (file ảnh vài chục byte...) hoặc gần như
@@ -450,12 +488,28 @@ const checkKind = async (mupdf, doc, { kind, identity, sha256, started, lowResIm
 			if (res.verdict === 'ok' && !rules.needsFullText(kind, res.signals)) return finish(res);
 		}
 
+		/** @type {Array<Uint8Array | null>} */
+		const pngs = [];
 		for (let i = 0; i < pageCount; i++) {
+			pngs.push(null);
 			if (pages[i].blank) continue;
-			setOcr(i, await ocr(withPix(renderGray(mupdf, pageObjs[i], OCR_DIM), (p) => p.asPNG())));
+			pngs[i] = withPix(renderGray(mupdf, pageObjs[i], OCR_DIM), (p) => p.asPNG());
+			setOcr(i, await ocr(pngs[i]));
 		}
 		res = done('ocr_page');
 		if (res.signals?.readable) return finish(res);
+
+		// Chưa đọc được ⇒ thử lại với ngưỡng Sauvola; vẫn không được thì giữ kết quả cũ
+		const before = pages.map((p) => p.text);
+		for (let i = 0; i < pageCount; i++) {
+			const png = pngs[i];
+			if (png) setOcr(i, await ocr(png, 3, SAUVOLA));
+		}
+		const sauvola = done('ocr_sauvola');
+		if (sauvola.signals?.readable) return finish(sauvola);
+		pages.forEach((p, i) => {
+			p.text = before[i];
+		});
 
 		// Chữ không đọc được ⇒ có thể ảnh bị xoay: thử 90°, 270°, 180° với trang đầu
 		for (const deg of [90, 270, 180]) {
@@ -473,6 +527,20 @@ const checkKind = async (mupdf, doc, { kind, identity, sha256, started, lowResIm
 };
 
 // ─── Kiểm chữ ký ───────────────────────────────────────────────────────────────
+const MAX_ID_SKIPS = 2; // CCCD 2 mặt ở 2 trang đầu
+
+/**
+ * Trang là CCCD / thẻ Căn cước (theo chữ đọc được): dấu hiệu CCCD áp đảo các loại khác — giấy
+ * phép hành nghề có dòng "Căn cước công dân: ..." vẫn không bị tính là CCCD.
+ * @param {string} layer lớp chữ PDF
+ * @param {Array<{ text: string }> | null} words OCR (ocrTsv)
+ */
+const isIdCardPage = (layer, words) => {
+	const text = `${layer}\n${(words ?? []).map((w) => w.text).join(' ')}`;
+	if (!text.trim()) return false;
+	return rules.evaluate({ kind: 'national_id', pages: [{ text }] }).verdict === 'ok';
+};
+
 /**
  * Chữ ký số (chỉ PDF) + dấu đỏ / chữ ký tay ở trang cuối và trang đầu (nếu khác trang cuối),
  * gộp theo signatureRules. OCR (tìm chức danh người ký) chỉ khi có Tesseract và còn đủ thời gian
@@ -512,12 +580,16 @@ const analyzeSignatures = async ({
 	/** @type {Array<{ page: number, result: any }>} */
 	const visualPages = [];
 	const pagesToScan = kc.seal || kc.hand ? (total > 0 ? [...new Set([total - 1, 0])] : []) : [];
-	// Trang cuối trước (chỗ ký của văn bản), rồi trang đầu
-	for (const i of pagesToScan) {
+	let idSkips = 0;
+	// Trang cuối trước (chỗ ký của văn bản), rồi trang đầu. Trang đầu là CCCD (hồ sơ gộp nhiều
+	// giấy tờ hay để CCCD lên đầu) ⇒ bỏ qua, xét trang kế tiếp.
+	for (let k = 0; k < pagesToScan.length; k++) {
+		const i = pagesToScan[k];
 		let page = null;
 		try {
 			page = doc.loadPage(i);
-			if (isPdf && !textLayer) textLayer = pageText(page).replace(/\s+/g, '').length >= 50;
+			const layer = isPdf ? pageText(page) : '';
+			if (isPdf && !textLayer) textLayer = layer.replace(/\s+/g, '').length >= 50;
 			const pix = renderRgb(mupdf, page, SIG_DIM);
 			try {
 				// Trang trắng / ảnh quá nhỏ ⇒ không kết luận (null = không dò được)
@@ -528,10 +600,18 @@ const analyzeSignatures = async ({
 				let words = null;
 				if (canOcr && deadline - Date.now() > SIG_OCR_MIN_LEFT_MS) {
 					try {
-						words = await ocrTsv(pix.asPNG());
+						words = await ocrTsv(dropRedPng(mupdf, pix));
 					} catch {
 						words = null; // OCR lỗi ⇒ dò không chữ (mực xanh)
 					}
+				}
+				// CCCD: quốc huy / tiêu đề đỏ giống dấu, chữ in xanh giống chữ ký ⇒ không dò trên đó
+				if (kind !== 'national_id' && isIdCardPage(layer, words)) {
+					visualPages.push({ page: i + 1, result: null });
+					const next = i + 1;
+					if (i !== total - 1 && next < total - 1 && idSkips++ < MAX_ID_SKIPS)
+						pagesToScan.push(next);
+					continue;
 				}
 				// pixmapImage lấy view bộ nhớ WASM ngay lúc dùng (sau await)
 				const result = detectMarks({ ...pixmapImage(pix), words, expect });
@@ -591,7 +671,8 @@ const analyze = async (input, { trust } = {}) => {
 	const source = input.source ?? 'registration';
 	const started = Date.now();
 	const deadline = started + DEADLINE_MS;
-	const buf = await fs.promises.readFile(filePath);
+	// Giấy tờ lưu mã hóa (utils/fileCrypto.js) — readFile tự giải mã; file cũ chưa mã hóa đọc như thường
+	const buf = await fileCrypto.readFile(filePath);
 	const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
 	const mupdf = await loadMupdf();
 	const magic = magicOf(filePath, mime);
@@ -671,4 +752,6 @@ module.exports = {
 	pixmapImage,
 	ocrTsv,
 	parseTsv,
+	isIdCardPage,
+	dropRedPng,
 };

@@ -132,10 +132,10 @@ export function CertificateFormModal({
 			title={certificate ? 'Sửa giấy chứng nhận' : 'Thêm giấy chứng nhận'}
 			subtitle={
 				certificate
-					? (certificate.certificate_no ?? 'Hội đồng Đạo đức')
+					? (certificate.certificate_no ?? undefined)
 					: copyFrom
 						? 'Đã điền sẵn buổi họp và biên bản từ giấy trước'
-						: 'Hội đồng Đạo đức'
+						: undefined
 			}
 			className={`${styles.modal} ${styles.modalWide}`}
 			bodyClassName={styles.modalBody}
@@ -204,7 +204,7 @@ export function CertificateFormModal({
 					</FormField>
 					<FormField
 						label='Đề tài trong hệ thống'
-						hint='Không bắt buộc — chọn đề tài thì tự điền mã và nội dung còn trống; đề tài ngoài viện thì để trống và gõ mã ở trên'
+						help='Không bắt buộc — chọn đề tài thì tự điền mã và nội dung còn trống; đề tài ngoài viện thì để trống và gõ mã ở trên.'
 						style={{ gridColumn: '1 / -1' }}
 					>
 						<TopicPicker

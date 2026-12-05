@@ -2,7 +2,8 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { useId } from 'react';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
 import type { SimpleItem } from '../../topics/api/topicApi';
-import { InlineLoading, Modal } from '@/shared/components';
+import { HelpTip, InlineLoading, Modal } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import styles from '../pages/MyTopics.module.css';
 import { CustomFields } from '@/shared/formConfig/CustomFields';
 import { CustomFieldsView } from '@/shared/formConfig/CustomFieldsView';
@@ -62,12 +63,19 @@ export function EditTopicModal({
 	const dirty = useFormDirty(editForm, custom);
 	const { label: lbl, placeholder: ph } = cfg;
 	const star = (k: string, def = false) => (cfg.required(k, def) ? ' *' : '');
-	const below = (k: string) => (
-		<>
-			{cfg.hint(k) && <div className={styles.editHint}>{cfg.hint(k)}</div>}
-			{errors[k] && <div className={styles.editFieldError}>{errors[k]}</div>}
-		</>
+	// Nhãn + icon "?" mang ghi chú cấu hình của trường (cfg.hint)
+	const labelRow = (k: string, htmlFor: string, text: ReactNode) => (
+		<span className={m.formLabelRow}>
+			<label
+				htmlFor={htmlFor}
+				className={styles.editLabel}
+			>
+				{text}
+			</label>
+			{cfg.hint(k) && <HelpTip>{cfg.hint(k)}</HelpTip>}
+		</span>
 	);
+	const below = (k: string) => errors[k] && <div className={styles.editFieldError}>{errors[k]}</div>;
 	// Đang lưu thì không cho đóng (Esc, bấm nền, nút X).
 	const requestClose = () => {
 		if (!editLoading) onClose();
@@ -107,7 +115,7 @@ export function EditTopicModal({
 			) : (
 				<>
 					<div className={styles.editField}>
-						<label htmlFor={`${uid}-f1`} className={styles.editLabel}>{lbl('title', 'Tiêu đề đề tài')} *</label>
+						{labelRow('title', `${uid}-f1`, <>{lbl('title', 'Tiêu đề đề tài')} *</>)}
 						<input
 							id={`${uid}-f1`}
 							className={styles.editInput}
@@ -124,10 +132,14 @@ export function EditTopicModal({
 
 					{cfg.visible('description') && (
 						<div className={styles.editField}>
-							<label htmlFor={`${uid}-f2`} className={styles.editLabel}>
-								{lbl('description', 'Mô tả / Tóm tắt')}
-								{star('description')}
-							</label>
+							{labelRow(
+								'description',
+								`${uid}-f2`,
+								<>
+									{lbl('description', 'Mô tả / Tóm tắt')}
+									{star('description')}
+								</>,
+							)}
 							<textarea
 								id={`${uid}-f2`}
 								className={styles.editTextarea}
@@ -146,7 +158,7 @@ export function EditTopicModal({
 
 					<div className={styles.editFieldRow}>
 						<div className={styles.editField}>
-							<label htmlFor={`${uid}-f3`} className={styles.editLabel}>{lbl('category_id', 'Danh mục')}</label>
+							{labelRow('category_id', `${uid}-f3`, lbl('category_id', 'Danh mục'))}
 							<select
 								id={`${uid}-f3`}
 								className={styles.editSelect}
@@ -194,10 +206,14 @@ export function EditTopicModal({
 					</div>
 
 					<div className={styles.editField}>
-						<label htmlFor={`${uid}-f5`} className={styles.editLabel}>
-							{lbl('department_id', 'Khoa/phòng')}
-							{star('department_id', true)}
-						</label>
+						{labelRow(
+							'department_id',
+							`${uid}-f5`,
+							<>
+								{lbl('department_id', 'Khoa/phòng')}
+								{star('department_id', true)}
+							</>,
+						)}
 						<select
 							id={`${uid}-f5`}
 							className={styles.editSelect}

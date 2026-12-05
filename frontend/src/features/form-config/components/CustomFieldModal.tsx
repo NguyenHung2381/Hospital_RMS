@@ -1,7 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Button, Modal } from '../../../shared/components';
+import { useId, useMemo, useState, type ReactNode } from 'react';
+import { Button, HelpTip, Modal, ToggleField } from '../../../shared/components';
 import { FormField } from '../../../shared/components/Input/FormField';
-import { Toggle } from '../../../shared/components/Input/Toggle';
 import m from '../../../shared/components/Modal/Modal.module.css';
 import { CustomFields } from '../../../shared/formConfig/CustomFields';
 import { resolveForm } from '../../../shared/formConfig/fieldRules';
@@ -83,6 +82,7 @@ export function CustomFieldModal({
 	onSave: (f: CustomFieldDef) => void;
 }) {
 	const [f, setF] = useState<CustomFieldDef>(initial ?? { key: '', label: '', type: 'text', required: false });
+	const uid = useId();
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
 	const dirty = useFormDirty(f);
 	const [error, setError] = useState('');
@@ -190,7 +190,10 @@ export function CustomFieldModal({
 					autoFocus
 				/>
 			</FormField>
-			<FormField label='Loại dữ liệu — người dùng sẽ nhập kiểu gì?'>
+			<FormField
+				label='Loại dữ liệu'
+				help={TYPES.map((t) => `${TYPE_LABEL[t]}: ${TYPE_INFO[t].ex}`).join('\n')}
+			>
 				<div
 					className={s.typeGrid}
 					role='radiogroup'
@@ -201,6 +204,7 @@ export function CustomFieldModal({
 							type='button'
 							role='radio'
 							aria-checked={f.type === t}
+							title={TYPE_INFO[t].ex}
 							className={cx(s.typeCard, f.type === t && s.typeCardOn)}
 							onClick={() =>
 								set({
@@ -212,7 +216,6 @@ export function CustomFieldModal({
 						>
 							<span className={s.typeIcon}>{TYPE_INFO[t].icon}</span>
 							<span className={s.typeName}>{TYPE_LABEL[t]}</span>
-							<span className={s.typeEx}>{TYPE_INFO[t].ex}</span>
 						</button>
 					))}
 				</div>
@@ -224,36 +227,45 @@ export function CustomFieldModal({
 			)}
 
 			{form.variants.length > 1 && (
-				<FormField label='Hiện ở form nào (xanh = có, gạch ngang = không)'>
-					<div className={s.variantChips}>
+				<div className={m.formGroup}>
+					<span className={m.formLabelRow}>
+						<span
+							id={`${uid}-variants`}
+							className={m.formLabel}
+						>
+							Hiện ở form nào
+						</span>
+						<HelpTip>Trường chỉ hiện ở các form được bật. Phải bật ít nhất 1 form.</HelpTip>
+					</span>
+					<div
+						className={m.toggleGrid}
+						role='group'
+						aria-labelledby={`${uid}-variants`}
+					>
 						{form.variants.map((v) => {
 							const on = variants.includes(v.key);
 							return (
-								<button
+								<ToggleField
 									key={v.key}
-									type='button'
-									className={cx(s.variantChip, on && s.variantChipOn)}
-									onClick={() => {
+									label={v.label}
+									checked={on}
+									onChange={() => {
 										const next = on ? variants.filter((x) => x !== v.key) : [...variants, v.key];
 										if (next.length) set({ variants: next });
 									}}
-								>
-									{v.label}
-								</button>
+								/>
 							);
 						})}
 					</div>
-				</FormField>
+				</div>
 			)}
 
-			<label className={s.reqBox}>
-				<Toggle
-					on={!!f.required}
-					onChange={() => set({ required: !f.required })}
-					title='Bắt buộc nhập'
-				/>
-				<span>{f.type === 'checkbox' ? 'Bắt buộc đánh dấu (vd: cam kết, đồng ý điều khoản)' : 'Bắt buộc nhập'}</span>
-			</label>
+			<ToggleField
+				label={f.type === 'checkbox' ? 'Bắt buộc đánh dấu' : 'Bắt buộc nhập'}
+				help={f.type === 'checkbox' ? 'Vd: cam kết, đồng ý điều khoản — phải đánh dấu mới gửi được.' : undefined}
+				checked={!!f.required}
+				onChange={(next) => set({ required: next })}
+			/>
 
 			{hasOptions && (
 				<FormField

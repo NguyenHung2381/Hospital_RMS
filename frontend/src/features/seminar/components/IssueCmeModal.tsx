@@ -1,6 +1,8 @@
-import { Modal } from '@/shared/components';
-import { useId, useState } from 'react';
-import { BadgeSvg, CheckSvg } from '@/assets/icons';
+import { Modal, ModalActions } from '@/shared/components';
+import { FormField } from '@/shared/components/Input/FormField';
+import m from '@/shared/components/Modal/Modal.module.css';
+import { useState } from 'react';
+import { BadgeSvg } from '@/assets/icons';
 import type { SeminarParticipant } from '../types/seminar.type';
 import styles from '../pages/Seminar.module.css';
 
@@ -25,7 +27,6 @@ export function IssueCmeModal({
 	const [year, setYear] = useState<string>(
 		defaultYear ? String(defaultYear) : String(new Date().getFullYear()),
 	);
-	const yearId = useId();
 	const pending = targets.filter((t) => t.cme_seq == null);
 	const from = (registerLastSeq ?? 0) + 1;
 	const to = from + pending.length - 1;
@@ -36,52 +37,40 @@ export function IssueCmeModal({
 			onClose={onClose}
 			icon={<BadgeSvg />}
 			title='Cấp số quyết định CME'
-			subtitle='Số chạy liên tục theo năm, không tự dồn khi thu hồi'
 			className={`${styles.modal} ${styles.modalSm}`}
-			bodyClassName={styles.modalBody}
+			bodyClassName={`${styles.modalBody} ${m.stack}`}
 			footer={
-				<>
-					<button
-						type='button'
-						className={styles.btnCancel}
-						onClick={onClose}
-						disabled={loading}
-					>
-						Hủy
-					</button>
-					<button
-						type='button'
-						className={styles.btnPrimary}
-						onClick={() => onConfirm(Number(year))}
-						disabled={loading || pending.length === 0 || !/^\d{4}$/.test(year)}
-					>
-						{loading ? <span className={styles.spinner} /> : <CheckSvg />}
-						Cấp {pending.length || ''} số
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={() => onConfirm(Number(year))}
+					loading={loading}
+					disabled={pending.length === 0 || !/^\d{4}$/.test(year)}
+					confirmLabel={`Cấp ${pending.length || ''} số`}
+				/>
 			}
 		>
-			<div className={styles.formGroup} style={{ marginBottom: 12 }}>
-				<label className={styles.formLabel} htmlFor={yearId}>Năm chu trình CME</label>
+			<FormField
+				label='Năm chu trình CME'
+				help='Số chạy liên tục theo năm, không tự dồn khi thu hồi.'
+			>
 				<input
-					id={yearId}
 					className={styles.formInput}
 					value={year}
 					onChange={(e) => setYear(e.target.value)}
 					inputMode='numeric'
 				/>
-			</div>
+			</FormField>
 			{notEligible > 0 && (
-				<p className={styles.muted}>
+				<p className={`${m.deleteDesc} ${styles.muted}`}>
 					Bỏ qua {notEligible} người tự đăng ký chưa điểm danh, chưa làm bài kiểm tra hoặc chưa đạt điểm.
 				</p>
 			)}
 			{pending.length === 0 ? (
-				<p className={styles.muted}>
+				<p className={`${m.deleteDesc} ${styles.muted}`}>
 					Không có người nào cần / đủ điều kiện cấp số CME.
 				</p>
 			) : (
-				<p>
+				<p className={m.deleteDesc}>
 					Cấp cho <strong>{pending.length}</strong> người — dải số dự kiến{' '}
 					<strong className={styles.mono}>
 						{String(from).padStart(4, '0')}–{String(to).padStart(4, '0')}

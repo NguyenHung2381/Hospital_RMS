@@ -1,10 +1,12 @@
 import { useId, useState } from 'react';
-import { BookOpenSvg, CheckSvg, PlusSvg, TrashSvg } from '@/assets/icons';
-import { DatePicker, Modal, TimePicker } from '@/shared/components';
+import { BookOpenSvg, PlusSvg, TrashSvg } from '@/assets/icons';
+import { DatePicker, Modal, ModalActions, TimePicker } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { updateSeminarAgenda } from '../api/seminarApi';
 import type { Seminar, SeminarAgendaItem } from '../types/seminar.type';
 import { parseAgenda } from '../utils/agenda';
 import styles from '../pages/Seminar.module.css';
+import css from './SeminarAgendaModal.module.css';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 const blank = (): SeminarAgendaItem => ({ title: '' });
@@ -63,42 +65,27 @@ export function SeminarAgendaModal({
 			onClose={onClose}
 			icon={<BookOpenSvg />}
 			title='Chương trình — Bài học'
-			subtitle='Danh sách bài học / bài báo cáo của hội nghị, theo thứ tự trình bày'
 			className={styles.modal}
-			bodyClassName={styles.modalBody}
+			bodyClassName={`${styles.modalBody} ${m.stack}`}
 			footer={
-				<>
-					<button
-						type='button'
-						className={styles.btnCancel}
-						onClick={onClose}
-						disabled={saving}
-					>
-						Hủy
-					</button>
-					<button
-						type='button'
-						className={styles.btnPrimary}
-						onClick={() => void save()}
-						disabled={saving}
-					>
-						{saving ? <span className={styles.spinner} /> : <CheckSvg />}
-						Lưu
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={() => void save()}
+					loading={saving}
+					confirmLabel='Lưu'
+				/>
 			}
 		>
-			{error && <div className={`${styles.noticeBox} ${styles.noticeWarn}`}>{error}</div>}
+			{error && <div className={m.warnBox}>{error}</div>}
 
 			{items.map((a, i) => (
 				<div
 					key={i}
-					className={styles.infoCard}
-					style={{ marginBottom: 12 }}
+					className={css.item}
 				>
 					<div className={styles.formGrid}>
 						<div className={`${styles.formGroup} ${styles.full}`}>
-							<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+							<div className={css.itemHead}>
 								<label className={styles.formLabel} htmlFor={fid('title', i)}>
 									Bài {i + 1} <span className={styles.required}>*</span>
 								</label>
@@ -133,7 +120,7 @@ export function SeminarAgendaModal({
 						<div className={styles.formGroup}>
 							<span className={styles.formLabel}>Thời gian</span>
 							<div
-								style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+								className={css.timeRange}
 								role='group'
 								aria-label={`Thời gian bài ${i + 1}`}
 							>
@@ -176,7 +163,7 @@ export function SeminarAgendaModal({
 			))}
 			<button
 				type='button'
-				className={styles.btnGhost}
+				className={`${styles.btnGhost} ${css.addBtn}`}
 				onClick={() =>
 					setItems((xs) => {
 						// Bài mới nối tiếp: bắt đầu lúc bài trước kết thúc, cùng ngày

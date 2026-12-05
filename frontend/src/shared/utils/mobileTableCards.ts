@@ -58,7 +58,7 @@ function labelCards(table: HTMLTableElement, rawLabels: string[]) {
 
 			// Đầu thẻ = cột tên trong 3 ô có nội dung đầu tiên (bỏ ô chọn, STT, ô nút) —
 			// không chỉ ô đầu: bảng đề tài có cột "Mã đề tài" đứng trước "Tên đề tài".
-			if (!titleCell && seen < 3 && label && label !== 'STT' && label !== '#' && !cell.querySelector(':scope > input[type="checkbox"]:only-child')) {
+			if (!titleCell && seen < 3 && label && label !== 'STT' && label !== '#' && !cell.querySelector(CHECK_ONLY)) {
 				seen += 1;
 				if (TITLE_HEADER.test(label) || cell.querySelector(TITLE_CELL)) titleCell = cell;
 			}
@@ -106,12 +106,16 @@ const observed = new WeakSet<Element>();
 
 // 3. Mọi bảng — thay cho :has() (Chromium 88–89 của người dùng không hiểu, cả luật bị bỏ):
 //    data-title-cell (ô chứa tên), data-check-cell (ô chỉ có ô chọn), data-has-check (dòng có ô chọn).
+// Ô chọn đứng thẳng trong ô, hoặc bọc trong <label> nới vùng chạm (SelectCheckbox)
+const CHECK = ':scope > input[type="checkbox"], :scope > label > input[type="checkbox"]';
+const CHECK_ONLY = ':scope > input[type="checkbox"]:only-child, :scope > label:only-child > input[type="checkbox"]:only-child';
+
 function markCells(table: HTMLTableElement) {
 	for (const row of bodyRows(table)) {
 		let hasCheck = false;
 		for (const cell of Array.from(row.cells)) {
-			hasCheck ||= !!cell.querySelector(':scope > input[type="checkbox"]');
-			setAttr(cell, 'data-check-cell', !!cell.querySelector(':scope > input[type="checkbox"]:only-child'));
+			hasCheck ||= !!cell.querySelector(CHECK);
+			setAttr(cell, 'data-check-cell', !!cell.querySelector(CHECK_ONLY));
 			setAttr(cell, 'data-title-cell', !!cell.querySelector(TITLE_NEST));
 		}
 		setAttr(row, 'data-has-check', hasCheck);

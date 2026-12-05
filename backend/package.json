@@ -22,6 +22,7 @@
     "gen:perm-types": "node scripts/permissions.js types",
     "sync:permissions": "node scripts/permissions.js sync",
     "reencrypt:secrets": "node scripts/reencrypt-secrets.js",
+    "encrypt:uploads": "node scripts/encrypt-uploads.js",
     "sync:upload-paths": "node scripts/sync-upload-paths.js",
     "migrate": "node scripts/migrate.js",
     "db:health": "node scripts/db-health.js",

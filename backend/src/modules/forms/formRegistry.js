@@ -14,6 +14,8 @@
 //   when      chỉ áp bắt buộc/ràng buộc khi điều kiện đúng, vd { article_type: 'bai_bao' }
 //   dynamic   select lấy từ danh mục (đợt, khoa...) — không cấu hình option
 //   noChoices ô chữ không cho đổi thành danh sách chọn (gán tự động ở cuối file)
+//   optionalOnly  không bao giờ bắt buộc (dữ liệu cá nhân nhạy cảm — luật không cho buộc khai):
+//             admin không đặt bắt buộc được, cấu hình cũ đã đặt cũng bị bỏ qua
 //   editOnly  chỉ có ở form SỬA (vd kết quả nghiệm thu) — lúc tạo mới không đòi.
 //             true | [variant...]
 //

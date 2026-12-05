@@ -293,6 +293,15 @@ router.post(
 	formConfigGuard('course_registration', { variant: 'public', mode: 'create' }),
 	regCtrl.amend,
 );
+// Yêu cầu về dữ liệu cá nhân (rút đơn, rút đồng ý, xóa, bản sao, hạn chế xử lý, khác) — trang Tra cứu
+router.post(
+	'/course-registration/:code/data-request',
+	training,
+	regCodeLimiter,
+	[registrationCode, ...regValidators.dataRequest],
+	validate,
+	regCtrl.createDataRequest,
+);
 // Kiểm trước 1 file vừa chọn (chưa gửi đơn): không lưu file, không cần mã đăng ký — chỉ trả kết
 // luận "đúng loại / có vẻ nhầm". File vẫn qua secureUpload (nội dung khớp đuôi + ClamAV).
 router.post(

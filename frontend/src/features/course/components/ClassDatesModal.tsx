@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarSvg } from '@/assets/icons';
-import { DatePicker, Modal, ModalActions } from '@/shared/components';
+import { DatePicker, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { formatDateRange } from '@/shared/utils';
 import { showToast } from '@/shared/utils/feedback';
@@ -102,8 +102,8 @@ export function ClassDatesModal({
 				<div className={styles.classDateHint}>
 					Gợi ý: {formatDateRange(hint.start_date, hint.end_date) ?? '—'}
 					{hint.workdays != null && ` · ${hint.workdays} ngày học`}
-					{hint.needed_days != null && ` (cần ${hint.needed_days} ngày cho tổng số tiết)`}. Bỏ T7, CN và ngày lễ ở
-					Cấu hình hệ thống.
+					{hint.needed_days != null && ` (cần ${hint.needed_days} ngày cho tổng số tiết)`}.
+					<HelpTip>Gợi ý đã bỏ T7, CN và ngày lễ khai ở Cấu hình hệ thống.</HelpTip>
 					{(start !== hint.start_date || end !== (hint.end_date ?? '')) && (
 						<>
 							{' '}

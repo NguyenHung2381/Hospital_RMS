@@ -653,6 +653,12 @@
 	cursor: pointer;
 }
 /* Chưa đọc hết nội quy: ô cam kết mờ, không bấm được */
+/* Dưới ô đồng ý dữ liệu nhạy cảm (chưa tích): báo trước hệ quả, thẳng hàng với chữ của ô */
+.sensitiveNote {
+	margin: 0 0 var(--space-4) calc(var(--space-4) + 22px + var(--space-3));
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-600);
+}
 .agreeRowDisabled {
 	cursor: not-allowed;
 	opacity: 0.6;

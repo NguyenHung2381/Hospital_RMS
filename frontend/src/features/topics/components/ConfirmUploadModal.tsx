@@ -2,7 +2,7 @@ import { useState } from 'react';
 import styles from '../pages/Topic.module.css';
 import { formatFileSize, getFileTypeColor } from '../utils/topicHelpers';
 import { AlertSvg as IcAlert, DownloadSvg as IcDownload } from '@/assets/icons';
-import { Modal } from '@/shared/components';
+import { Modal, ModalActions } from '@/shared/components';
 import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 export function ConfirmUploadModal({
@@ -48,34 +48,17 @@ export function ConfirmUploadModal({
 					{error && (
 						<span
 							role='alert'
-							style={{ fontSize: 12, color: 'var(--tone-red-fg)', flex: 1 }}
+							className={styles.footerError}
 						>
 							<IcAlert /> {error}
 						</span>
 					)}
-					<button
-						type='button'
-						className={styles.btnSecondary}
-						onClick={onClose}
-						disabled={loading}
-					>
-						Hủy bỏ
-					</button>
-					<button
-						type='button'
-						className={styles.btnPrimary}
-						onClick={go}
-						disabled={loading}
-					>
-						{loading ? (
-							<>
-								<span className={styles.spinner} />
-								Đang tải lên...
-							</>
-						) : (
-							`Tải lên ${files.length} file`
-						)}
-					</button>
+					<ModalActions
+						onCancel={onClose}
+						onConfirm={() => void go()}
+						loading={loading}
+						confirmLabel={loading ? 'Đang tải lên...' : `Tải lên ${files.length} file`}
+					/>
 				</>
 			}
 		>

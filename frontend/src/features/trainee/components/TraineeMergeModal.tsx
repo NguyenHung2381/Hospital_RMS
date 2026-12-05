@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertSvg, InfoSvg, LayersSvg } from '@/assets/icons';
-import { Badge, Modal, ModalActions } from '@/shared/components';
+import { Badge, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { genderLabel } from '@/shared/utils/gender';
@@ -206,10 +206,10 @@ export function TraineeMergeModal({
 					)}
 
 					<section>
-						<h3 className={styles.sectionTitle}>Hồ sơ giữ lại</h3>
-						<p className={styles.sectionHint}>
-							Các hồ sơ còn lại được gộp vào hồ sơ này rồi ẩn khỏi danh sách.
-						</p>
+						<div className={styles.sectionHead}>
+							<h3 className={styles.sectionTitle}>Hồ sơ giữ lại</h3>
+							<HelpTip>Các hồ sơ còn lại được gộp vào hồ sơ này rồi ẩn khỏi danh sách.</HelpTip>
+						</div>
 						<div
 							className={styles.memberGrid}
 							role='radiogroup'
@@ -248,61 +248,63 @@ export function TraineeMergeModal({
 					</section>
 
 					<section>
-						<h3 className={styles.sectionTitle}>Thông tin khác nhau</h3>
+						<div className={styles.sectionHead}>
+							<h3 className={styles.sectionTitle}>Thông tin khác nhau</h3>
+							{fields.length > 0 && (
+								<HelpTip>
+									Chọn giá trị giữ lại cho từng trường. Trường không liệt kê ở đây: giữ của hồ sơ giữ lại, trống thì
+									lấy từ hồ sơ khác.
+								</HelpTip>
+							)}
+						</div>
 						{fields.length === 0 ? (
 							<p className={styles.sectionHint}>
 								Các hồ sơ không có trường nào mâu thuẫn — trường trống của hồ sơ giữ lại được điền từ hồ sơ khác.
 							</p>
 						) : (
-							<>
-								<p className={styles.sectionHint}>
-									Chọn giá trị giữ lại cho từng trường. Trường không liệt kê ở đây: giữ của hồ sơ giữ lại, trống thì
-									lấy từ hồ sơ khác.
-								</p>
-								<div className={styles.fieldList}>
-									{fields.map(([f, choices]) => {
-										const current = pickOf(f, choices);
-										return (
-											<fieldset
-												key={f}
-												className={styles.fieldRow}
-											>
-												<legend className={styles.fieldLabel}>{FIELD_LABEL[f] ?? f}</legend>
-												<div className={styles.choiceList}>
-													{choices.map((c) => (
-														<label
-															key={c.trainee_id}
-															className={`${styles.choice} ${current === c.trainee_id ? styles.choiceActive : ''}`}
-														>
-															<input
-																type='radio'
-																name={`merge-field-${f}`}
-																className={styles.radio}
-																checked={current === c.trainee_id}
-																onChange={() => setPicks((p) => ({ ...p, [f]: c.trainee_id }))}
-															/>
-															<span className={styles.choiceValue}>{choiceText(f, c, members)}</span>
-															<span className={styles.choiceSrc}>{c.trainee_id}</span>
-														</label>
-													))}
-													{f === 'notes' && (
-														<label className={`${styles.choice} ${current === JOIN_NOTES ? styles.choiceActive : ''}`}>
-															<input
-																type='radio'
-																name='merge-field-notes'
-																className={styles.radio}
-																checked={current === JOIN_NOTES}
-																onChange={() => setPicks((p) => ({ ...p, notes: JOIN_NOTES }))}
-															/>
-															<span className={styles.choiceValue}>Ghép tất cả ghi chú</span>
-														</label>
-													)}
-												</div>
-											</fieldset>
-										);
-									})}
-								</div>
-							</>
+							<div className={styles.fieldList}>
+								{fields.map(([f, choices]) => {
+									const current = pickOf(f, choices);
+									return (
+										<fieldset
+											key={f}
+											className={styles.fieldRow}
+										>
+											<legend className={styles.fieldLabel}>{FIELD_LABEL[f] ?? f}</legend>
+											<div className={styles.choiceList}>
+												{choices.map((c) => (
+													<label
+														key={c.trainee_id}
+														className={`${styles.choice} ${current === c.trainee_id ? styles.choiceActive : ''}`}
+													>
+														<input
+															type='radio'
+															name={`merge-field-${f}`}
+															className={styles.radio}
+															checked={current === c.trainee_id}
+															onChange={() => setPicks((p) => ({ ...p, [f]: c.trainee_id }))}
+														/>
+														<span className={styles.choiceValue}>{choiceText(f, c, members)}</span>
+														<span className={styles.choiceSrc}>{c.trainee_id}</span>
+													</label>
+												))}
+												{f === 'notes' && (
+													<label className={`${styles.choice} ${current === JOIN_NOTES ? styles.choiceActive : ''}`}>
+														<input
+															type='radio'
+															name='merge-field-notes'
+															className={styles.radio}
+															checked={current === JOIN_NOTES}
+															onChange={() => setPicks((p) => ({ ...p, notes: JOIN_NOTES }))}
+														/>
+														<span className={styles.choiceValue}>Ghép tất cả ghi chú</span>
+													</label>
+												)}
+											</div>
+										</fieldset>
+									);
+								})}
+							</div>
 						)}
 					</section>
 

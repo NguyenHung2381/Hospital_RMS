@@ -64,7 +64,8 @@ export function FieldShell({
 	classes,
 	label,
 	required,
-	hint,
+	hint: hintProp,
+	help,
 	status,
 	error,
 	htmlFor,
@@ -76,6 +77,9 @@ export function FieldShell({
 	label: ReactNode;
 	required?: boolean;
 	hint?: ReactNode;
+	/** Hướng dẫn trong icon "?" cạnh nhãn (FormField `help`). Trang tự vẽ form (`classes`)
+	 *  không có icon — khi đó hiện như ghi chú thường nếu không có `hint`. */
+	help?: ReactNode;
 	/** Trạng thái riêng của ô (form tự lưu) — xem FormField. */
 	status?: ReactNode;
 	error?: ReactNode;
@@ -92,7 +96,8 @@ export function FieldShell({
 				label={label}
 				required={required}
 				error={error}
-				hint={hint}
+				hint={hintProp}
+				help={help}
 				status={status}
 				className={className}
 				style={style}
@@ -101,6 +106,7 @@ export function FieldShell({
 			</FormField>
 		);
 	// Trang tự vẽ form: nối ghi chú / dòng lỗi với ô nhập bằng aria-describedby, lỗi thì aria-invalid
+	const hint = hintProp ?? help;
 	const hintId = `${uid}-hint`;
 	const errorId = `${uid}-error`;
 	const control = wireControl(children, {
@@ -195,6 +201,7 @@ export function CfgField({
 	required,
 	forceRequired,
 	hint,
+	help,
 	status,
 	error,
 	htmlFor,
@@ -211,6 +218,8 @@ export function CfgField({
 	forceRequired?: boolean;
 	/** Ghi chú mặc định — admin đặt ghi chú thì thay */
 	hint?: ReactNode;
+	/** Hướng dẫn mặc định trong icon "?" cạnh nhãn — admin đặt ghi chú cho ô thì ghi chú đó vào icon. */
+	help?: ReactNode;
 	/** Trạng thái riêng của ô (form tự lưu: "Đang lưu…" / "Đã lưu") — xem FormField. */
 	status?: ReactNode;
 	error?: ReactNode;
@@ -251,7 +260,8 @@ export function CfgField({
 			htmlFor={htmlFor ?? name}
 			label={f?.labelSet ? f.label : label}
 			required={(f ? f.required : required) || forceRequired}
-			hint={f?.hint || hint}
+			hint={help !== undefined ? hint : f?.hint || hint}
+			help={help !== undefined ? f?.hint || help : undefined}
 			status={status}
 			error={error}
 			className={className}

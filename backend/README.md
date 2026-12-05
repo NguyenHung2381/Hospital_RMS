@@ -307,6 +307,8 @@ Mọi route upload dùng middleware trong `src/middlewares/` (`upload`, `uploadI
 
 Tải về (`/uploads`, link ký HMAC có hạn — `UPLOAD_URL_SECRET`, `UPLOAD_URL_TTL_SEC`; đổi secret thì link cũ mất hiệu lực): chỉ ảnh, PDF, video, audio mở trên trình duyệt, còn lại luôn tải xuống; mọi file trừ PDF kèm `Content-Security-Policy: sandbox`.
 
+**Giấy tờ cá nhân lưu mã hoá** (`utils/fileCrypto.js`): file của hồ sơ đăng ký khoá học (`training/course_registration/`) và hồ sơ học viên (`training/trainee_document/`) — CCCD, bằng cấp, chứng chỉ hành nghề... — được mã hoá AES-256-GCM ngay lúc lưu; link `/uploads` giải mã khi phục vụ (`utils/encryptedUploads.js`), tự kiểm tra hồ sơ đọc qua `fileCrypto.readFile`. Khoá: `FILES_ENC_KEY` hoặc file `secrets/files.key` tự sinh (riêng với `totp.key`). **Mất khoá = mất mọi file đã mã hoá**: sao lưu volume `server_secrets`, cất **khác chỗ** bản sao lưu `uploads`. File cũ chưa mã hoá vẫn đọc được; mã hoá hết 1 lần: `docker compose exec backend node scripts/encrypt-uploads.js --apply` (bỏ `--apply` để xem trước). `UPLOAD_ENCRYPTION=false` tắt mã hoá file mới.
+
 **Dữ liệu nhạy cảm**: báo cáo do script import sinh ra (`*_CHUA_MAT_KHAU.csv`, `staff_license_import_unmatched.csv`) chứa thông tin cá nhân hoặc mật khẩu tạm, đã `.gitignore`. **Không bao giờ commit các file này.**
 
 ---
@@ -323,6 +325,7 @@ Tải về (`/uploads`, link ký HMAC có hạn — `UPLOAD_URL_SECRET`, `UPLOAD
 | 03:00 | `personLinkJob` | Gắn `person_id` còn thiếu |
 | 04:00 | `notificationCleanupJob` | Xoá thông báo **đã đọc > 90 ngày**, **chưa đọc > 180 ngày**, theo lô 2000 dòng |
 | 04:30 | `dataRetentionJob` | Tạo trước partition tháng của `security_events`, bỏ partition cũ hơn `SECURITY_EVENTS_RETENTION_MONTHS` (mặc định 24, tối thiểu 12, `0` = không xoá); xoá dòng `job_execution_log` > 180 ngày của job khoá theo ngày. Không xoá khoá "đã làm việc X cho bản ghi Y" (nhắc mật khẩu, nhắc deadline, tự từ chối bổ sung) để job không gửi lại |
+| 04:40 | `registrationRetentionJob` | Hồ sơ đăng ký khoá học **không được nhận** (bị từ chối, hoặc khoá đã kết thúc / đã huỷ mà đơn vẫn chờ) quá `TRAINING_REGISTRATION_RETENTION_MONTHS` tháng (Cấu hình hệ thống, mặc định 12, `0` = không xoá): xoá giấy tờ, ẩn danh bản khai, giữ mã đơn + mã băm (`registrationAnonymizeService.js`). Bỏ qua đơn còn yêu cầu về dữ liệu đang mở; tối đa 300 đơn/ngày |
 | liên tục | `docCheckWorker` | Tự kiểm tra file hồ sơ đăng ký khóa ĐTLT có đúng loại không (`training/registration/docCheck/`): lớp chữ PDF → mã QR → OCR Tesseract tiếng Việt (image Docker cài sẵn `tesseract-ocr-data-vie`). Chạy ngay sau khi nộp file + quét lại 30 giây/lần, hàng đợi ở bảng `registration_file_checks` (nhiều worker chia việc bằng `SKIP LOCKED`). **Chỉ cảnh báo** ở màn duyệt, không tự từ chối. Không lưu chữ đọc được. `DOC_CHECK_ENABLED=false` để tắt; máy không có Tesseract thì chỉ kiểm bằng lớp chữ PDF + QR |
 
 **Redis**: cache-aside cho số liệu dashboard và danh mục, fail-open (mất Redis thì đọc thẳng DB); dùng chung cho rate-limit và pub/sub xoá cache quyền.

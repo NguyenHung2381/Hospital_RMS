@@ -1,6 +1,6 @@
 import { useId, useCallback, useEffect, useState } from 'react';
 import { FormField } from '@/shared/components/Input/FormField';
-import { Badge, confirmDialog, DatePicker, Modal, ModalActions } from '@/shared/components';
+import { Badge, confirmDialog, DatePicker, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { UserCheckSvg } from '@/assets/icons';
 import { showToast } from '@/shared/utils/feedback';
 import {
@@ -243,14 +243,7 @@ export function EnrollmentDetailModal({
 			: []),
 	];
 	const activeTab = tabs.some((t) => t.key === tab) ? tab : 'info';
-	const sub = (text: string) => (
-		<div
-			className={styles.hint}
-			style={{ ...full, fontWeight: 600, marginTop: 'var(--space-2)' }}
-		>
-			{text}
-		</div>
-	);
+	const sub = (text: string) => <div className={m.formSectionTitle}>{text}</div>;
 
 	return (
 		<Modal
@@ -324,12 +317,13 @@ export function EnrollmentDetailModal({
 					</CfgField>
 					{/* Chương trình mở thêm lớp: học viên đã duyệt thuộc lớp nào (đổi lớp ở danh sách học viên) */}
 					{enrollment.class_no != null && !programChanged && (
-						<FormField label='Lớp' style={full}>
+						<FormField
+							label='Lớp'
+							help='Đổi lớp: chọn học viên ở danh sách rồi bấm "Chuyển … sang lớp …".'
+							style={full}
+						>
 							<div>
-								<Badge tone='blue'>Lớp {enrollment.class_no}</Badge>{' '}
-								<span className={styles.fieldHint}>
-									Đổi lớp: tick chọn học viên ở danh sách rồi bấm "Chuyển … sang lớp …"
-								</span>
+								<Badge tone='blue'>Lớp {enrollment.class_no}</Badge>
 							</div>
 						</FormField>
 					)}
@@ -502,11 +496,12 @@ export function EnrollmentDetailModal({
 
 			{activeTab === 'rotations' && (
 				<>
-					<div
-						className={styles.hint}
-						style={{ marginBottom: 'var(--space-3)' }}
-					>
-						Mỗi thay đổi ở tab này (khoa, ngày, người hướng dẫn, kết quả) được lưu ngay — không cần bấm "Lưu hồ sơ".
+					<div className={`${m.formLabelRow} ${styles.hint}`}>
+						Thay đổi ở tab này được lưu ngay.
+						<HelpTip>
+							Mọi thay đổi ở tab Vòng thực hành (khoa, ngày, người hướng dẫn, kết quả) được lưu ngay — không cần bấm
+							"Lưu hồ sơ".
+						</HelpTip>
 					</div>
 					<RotationsPanel
 						enrollmentId={enrollment.id}
@@ -558,8 +553,9 @@ export function EnrollmentDetailModal({
 							marginBottom: 'var(--space-2)',
 						}}
 					>
-						<span className={styles.hint}>
-							{done}/{lessons.length} bài đã học · tự tính theo điểm danh (có mặt mọi buổi của bài)
+						<span className={`${m.formLabelRow} ${styles.hint}`}>
+							{done}/{lessons.length} bài đã học
+							<HelpTip>Tự tính theo điểm danh: bài tính là đã học khi có mặt mọi buổi của bài.</HelpTip>
 						</span>
 						<button
 							type='button'

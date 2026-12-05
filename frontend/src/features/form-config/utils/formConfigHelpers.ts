@@ -129,17 +129,20 @@ export const parseChoices = (raw: string) => [
 export function fieldState(form: FormDefinition, field: RegistryField, ov: FieldOverride = {}) {
 	const variants = form.variants.filter((v) => fieldVariants(form, field).includes(v.key));
 	const lockRequiredAll = field.lock?.required === true;
+	/** Dữ liệu cá nhân nhạy cảm — luôn không bắt buộc */
+	const optionalOnly = !!field.optionalOnly;
 	const lockRequiredSome = Array.isArray(field.lock?.required) ? field.lock.required : [];
 	const defaultRequired = variants.every((v) => inVariant(field.required, v.key));
 	// Mặc định bắt buộc ở form này nhưng không ở form kia (vd Khoa/phòng)
 	const mixedDefault = !lockRequiredAll && !defaultRequired && variants.some((v) => inVariant(field.required, v.key));
-	const required = ov.required ?? defaultRequired;
+	const required = !optionalOnly && (ov.required ?? defaultRequired);
 	const hidden = ov.hidden ?? [];
 	const allHidden = variants.every((v) => hidden.includes(v.key) && !inVariant(field.lock?.visible, v.key));
 	return {
 		variants,
 		lockRequiredAll,
 		lockRequiredSome,
+		optionalOnly,
 		defaultRequired,
 		mixedDefault,
 		required,
@@ -151,8 +154,9 @@ export function fieldState(form: FormDefinition, field: RegistryField, ov: Field
 		defaultRequiredIn: variants.filter((v) => inVariant(field.required, v.key)).map((v) => shortVariant(v.label)),
 		/** Bắt buộc thực tế ở 1 form (đã tính khóa hệ thống) */
 		requiredIn: (key: string) =>
-			inVariant(field.lock?.required, key) ||
-			(ov.required !== undefined ? ov.required : inVariant(field.required, key)),
+			!optionalOnly &&
+			(inVariant(field.lock?.required, key) ||
+				(ov.required !== undefined ? ov.required : inVariant(field.required, key))),
 	};
 }
 export type FieldState = ReturnType<typeof fieldState>;

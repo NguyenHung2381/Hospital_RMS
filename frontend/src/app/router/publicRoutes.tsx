@@ -32,6 +32,9 @@ const LearningResultLookup = lazy(
 const RegistrationLookupPage = lazy(
 	() => import('../../features/public/pages/RegistrationLookupPage'),
 );
+const PrivacyNoticePage = lazy(
+	() => import('../../features/public/pages/PrivacyNoticePage'),
+);
 const TopicStatusLookup = lazy(
 	() => import('../../features/public/pages/TopicStatusLookup'),
 );
@@ -132,6 +135,15 @@ export const publicRoutes: RouteObject[] = [
 		element: (
 			<LazyRoute title='Theo dõi đơn đăng ký'>
 				<RegistrationLookupPage />
+			</LazyRoute>
+		),
+	},
+	{
+		// Thông báo xử lý dữ liệu cá nhân của form đăng ký khóa học (Luật BVDLCN 2025)
+		path: '/chinh-sach-du-lieu-dang-ky',
+		element: (
+			<LazyRoute title='Thông báo xử lý dữ liệu cá nhân'>
+				<PrivacyNoticePage />
 			</LazyRoute>
 		),
 	},

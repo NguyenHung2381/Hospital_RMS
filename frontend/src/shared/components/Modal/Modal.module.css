@@ -219,6 +219,30 @@
 	color: var(--tone-red-fg);
 }
 
+/* Nhãn + icon "?" (FormField `help`) */
+.formLabelRow {
+	display: flex;
+	align-items: center;
+}
+
+/* Nhóm công tắc gạt (ToggleField) trong form: chia cột khi đủ rộng (mỗi cột ≥ 260px để
+   nhãn không xuống dòng), hẹp hơn thì 1 cột — công tắc luôn thẳng hàng mép phải cột. */
+.toggleGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	column-gap: var(--space-8);
+	row-gap: 0;
+}
+.toggleList {
+	display: flex;
+	flex-direction: column;
+}
+@media (max-width: 640px) {
+	.toggleGrid {
+		grid-template-columns: 1fr;
+	}
+}
+
 .formInput {
 	width: 100%;
 	padding: var(--space-2) var(--space-3);
@@ -353,6 +377,32 @@
 .xl {
 	max-width: 960px;
 }
+/* Hộp thoại nhiều tab / nhiều bước: khung cố định theo cỡ (đủ cho tab dài nhất ở màn
+   laptop), thân tự cuộn — đổi tab không làm hộp co giãn, nút đóng / footer không chạy. */
+/* Chiều cao theo cỡ nằm ở biến nội bộ --modal-size-h; modal muốn số riêng chỉ cần một
+   class đặt --modal-fixed-h (không phải tranh độ ưu tiên với .lg.fixedHeight). */
+.fixedHeight {
+	--modal-size-h: 600px;
+	height: min(var(--modal-fixed-h, var(--modal-size-h)), 90vh);
+	height: min(var(--modal-fixed-h, var(--modal-size-h)), 90dvh);
+}
+.modalSm.fixedHeight {
+	--modal-size-h: 520px;
+}
+.lg.fixedHeight {
+	--modal-size-h: 680px;
+}
+.xl.fixedHeight {
+	--modal-size-h: 760px;
+}
+/* Thanh tab đứng đầu thân: dính trên cùng khi cuộn nội dung tab dài. Bọc :where() để
+   độ ưu tiên = 0 — modal có CSS tab riêng (thân không đệm, tab dính sát header…) luôn thắng. */
+:where(.fixedHeight > .body > [role='tablist']) {
+	position: sticky;
+	top: calc(-1 * var(--space-6));
+	z-index: 2;
+	background: var(--color-white);
+}
 .stack {
 	display: flex;
 	flex-direction: column;
@@ -392,6 +442,14 @@
 	.modalBody,
 	.body {
 		padding: var(--space-4);
+	}
+	/* Bottom-sheet nhiều tab: cao cố định để đổi tab không làm sheet nhảy */
+	.modalBackdrop > .fixedHeight {
+		height: 92dvh !important;
+		overflow-y: hidden !important;
+	}
+	:where(.fixedHeight > .body > [role='tablist']) {
+		top: calc(-1 * var(--space-4));
 	}
 	.modalFooter {
 		padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));

@@ -1,5 +1,5 @@
 import { ArrowRSvg, CopySvg, FilterSvg } from '@/assets/icons';
-import { Modal } from '../../../shared/components';
+import { HelpTip, Modal } from '../../../shared/components';
 import type { ActivityLog } from '../api/activityLogApi';
 import styles from '../pages/ActivityLogs.module.css';
 import {
@@ -22,10 +22,13 @@ interface Props {
 	onFilterIp: (ip: string) => void;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, help, children }: { label: string; help?: React.ReactNode; children: React.ReactNode }) {
 	return (
 		<div className={styles.dField}>
-			<div className={styles.dLabel}>{label}</div>
+			<div className={styles.dLabel}>
+				{label}
+				{help && <HelpTip>{help}</HelpTip>}
+			</div>
 			<div className={styles.dValue}>{children ?? '—'}</div>
 		</div>
 	);
@@ -141,7 +144,10 @@ export function ActivityDetailModal({ row, onClose, onFilterActor, onFilterIp }:
 				</Field>
 			)}
 
-			<h4 className={styles.dSection}>Dữ liệu gửi lên</h4>
+			<h4 className={styles.dSection}>
+				Dữ liệu gửi lên
+				<HelpTip>Mật khẩu, token, mã OTP được tự động che bằng [hidden].</HelpTip>
+			</h4>
 			{body ? (
 				<pre className={styles.jsonBlock}>{body}</pre>
 			) : (
@@ -158,11 +164,17 @@ export function ActivityDetailModal({ row, onClose, onFilterActor, onFilterIp }:
 					</ul>
 				</Field>
 			)}
-			<div className={styles.dHint}>Mật khẩu, token, mã OTP được tự động che bằng [hidden].</div>
 
 			<h4 className={styles.dSection}>Thiết bị & mạng</h4>
 			<div className={styles.dGrid}>
-				<Field label='Địa chỉ IP'>
+				<Field
+					label='Địa chỉ IP'
+					help={
+						row.ip_kind === 'private'
+							? 'IP nội bộ (10.x, 172.16–31.x, 192.168.x) thường là IP của gateway Docker / proxy, không phải máy người dùng — khi proxy chưa chuyển tiếp X-Forwarded-For thì mọi người đều hiện chung 1 IP này.'
+							: undefined
+					}
+				>
 					{row.ip_address}{' '}
 					<span className={styles.dMuted}>({IP_KIND_LABEL[row.ip_kind]})</span>
 					{row.ip_address && (
@@ -187,13 +199,6 @@ export function ActivityDetailModal({ row, onClose, onFilterActor, onFilterIp }:
 				<Field label='User-Agent đầy đủ'>
 					<code className={styles.codeInline}>{row.user_agent}</code>
 				</Field>
-			)}
-			{row.ip_kind === 'private' && (
-				<div className={styles.dHint}>
-					IP nội bộ (10.x, 172.16–31.x, 192.168.x) thường là IP của gateway Docker / proxy,
-					không phải máy người dùng — khi truy cập qua Docker Desktop hoặc proxy chưa chuyển
-					tiếp X-Forwarded-For thì mọi người đều hiện chung 1 IP này.
-				</div>
 			)}
 		</Modal>
 	);

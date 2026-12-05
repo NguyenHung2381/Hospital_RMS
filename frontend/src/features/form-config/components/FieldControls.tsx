@@ -59,6 +59,15 @@ export function RequiredControl({
 				<LockSvg /> Luôn bắt buộc
 			</span>
 		);
+	if (st.optionalOnly)
+		return (
+			<span
+				className={cx(s.pill, s.pillLock)}
+				title='Dữ liệu cá nhân nhạy cảm — pháp luật không cho buộc người đăng ký khai'
+			>
+				<LockSvg /> Không bắt buộc
+			</span>
+		);
 	if (st.allHidden)
 		return (
 			<span

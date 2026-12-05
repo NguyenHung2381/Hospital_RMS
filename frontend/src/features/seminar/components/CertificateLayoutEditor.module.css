@@ -119,6 +119,15 @@
 	position: sticky;
 	top: 0;
 }
+/* Thanh tab + icon "?" hướng dẫn của tab đang mở */
+.panelHead {
+	display: flex;
+	align-items: center;
+}
+.panelHead > [role='tablist'] {
+	flex: 1;
+	min-width: 0;
+}
 .list {
 	list-style: none;
 	margin: 0;
@@ -168,7 +177,13 @@
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-lg);
 }
-.propsTitle { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-gray-900); }
+.propsTitle {
+	display: flex;
+	align-items: center;
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-900);
+}
 .prop {
 	display: flex;
 	align-items: center;
@@ -238,25 +253,6 @@
 }
 .stepper input:focus-visible,
 .coords input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -1px; }
-
-.toggle {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 6px 10px;
-	border: 1px solid var(--tone-green-border);
-	border-radius: var(--radius-md);
-	background: var(--tone-green-bg);
-	color: var(--tone-green-fg);
-	font: inherit;
-	font-size: var(--font-size-xs);
-	cursor: pointer;
-}
-.toggle svg { width: 14px; height: 14px; }
-.toggleOff { border-color: var(--color-gray-300); background: var(--color-gray-50); color: var(--color-gray-500); }
-
-.note { margin: 0; font-size: var(--font-size-2xs); color: var(--color-gray-500); line-height: 1.5; }
-
 
 /* Ô dữ liệu khi đang ở thẻ "Chữ trên mẫu": chỉ để tham chiếu */
 .fieldPassive,

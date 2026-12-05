@@ -3,11 +3,9 @@ import {
 	BadgeSvg,
 	CheckSvg,
 	ClipboardCheckSvg,
-	EditSvg,
 	FilePdfSvg,
 	FileTextSvg,
 	QrSvg,
-	TrashSvg,
 	UserSvg,
 	WarnSvg,
 	XSvg,
@@ -90,14 +88,14 @@ export function ParticipantDrawer({
 							onClick={() => actions.deleteParticipant(p)}
 							disabled={busy}
 						>
-							<TrashSvg /> Xóa khỏi danh sách
+							Xóa khỏi danh sách
 						</button>
 						<button
 							type='button'
 							className={sem.btnPrimary}
 							onClick={() => actions.editParticipant(p)}
 						>
-							<EditSvg /> Sửa thông tin
+							Sửa thông tin
 						</button>
 					</>
 				) : undefined

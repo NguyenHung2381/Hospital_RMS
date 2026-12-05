@@ -1,4 +1,3 @@
-import { DownloadSvg } from '@/assets/icons';
 import { Modal } from '@/shared/components';
 import { BrandedQrCode, useBrandedQrImage } from '@/shared/components/BrandedQr';
 import { publicUrl } from '../../../shared/utils/publicUrl';
@@ -41,7 +40,7 @@ export function SeminarTicketQrModal({
 						onClick={() => qrImage.save()}
 						disabled={!qrImage.ready}
 					>
-						<DownloadSvg /> Tải ảnh vé
+						Tải ảnh vé
 					</button>
 				}
 			>

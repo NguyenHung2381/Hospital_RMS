@@ -18,7 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Logo from '../../assets/logo.png';
 import { logout, type LoginUser } from '../../features/auth/api/authApi';
-import { pendingEnrollmentsQuery } from '../../features/course/api/courseApi';
+import { dataRequestCountQuery, pendingEnrollmentsQuery } from '../../features/course/api/courseApi';
 import { getMyTasks } from '../../features/my-tasks/api/myTasksApi';
 import { NotificationPanel } from '../../features/notifications/components/NotificationPanel';
 import { useNotifications } from '../../features/notifications/hooks/useNotifications';
@@ -52,7 +52,7 @@ const NAV_SCROLL_KEY = 'rms_sidebar_scroll';
 const NAV_GROUPS_KEY = 'rms_sidebar_closed_groups';
 
 // Badge nav nào là "việc đang chờ bạn" (magenta). Các badge khác chỉ là số đếm.
-const PENDING_BADGE_KEYS = new Set(['myTasks', 'notifications', 'pendingEnrollments']);
+const PENDING_BADGE_KEYS = new Set(['myTasks', 'notifications', 'pendingEnrollments', 'dataRequests']);
 
 // ─── PROPS ────────────────────────────────
 export interface AdminLayoutProps {
@@ -221,6 +221,15 @@ export default function AdminLayout({
 	useRealtimeUpdate('course_enrollment', () => {
 		if (canApproveEnrollments) void refetchPendingEnrollments();
 	});
+	// Yêu cầu về dữ liệu cá nhân của người đăng ký còn chờ trả lời — cùng người duyệt đơn
+	const { data: dataRequestCount, refetch: refetchDataRequestCount } = useQuery({
+		...dataRequestCountQuery,
+		enabled: canApproveEnrollments,
+		staleTime: 30_000,
+	});
+	useRealtimeUpdate('registration_data_request', () => {
+		if (canApproveEnrollments) void refetchDataRequestCount();
+	});
 
 	// ── Notification state ───────────────────
 	const [notifOpen, setNotifOpen] = useState(false);
@@ -236,6 +245,7 @@ export default function AdminLayout({
 		...navBadges,
 		notifications: unreadCount > 0 ? unreadCount : undefined,
 		pendingEnrollments: pendingEnrollments?.length || undefined,
+		dataRequests: dataRequestCount?.open || undefined,
 	};
 
 	// ── User menu state ──────────────────────

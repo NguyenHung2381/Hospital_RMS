@@ -1,6 +1,5 @@
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions, ToggleField } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
-import { Toggle } from '@/shared/components/Input/Toggle';
 import base from '@/shared/components/Table/CrudPage.module.css';
 import { useState } from 'react';
 import type { AttendanceDevice, DeviceFormData } from '../types/attendanceDevice.type';
@@ -50,9 +49,11 @@ export function DeviceFormModal({
 		>
 			{approving && (
 				<p className={styles.modalNote}>
-					Chỉ duyệt khi số serial trùng với số in trên máy của viện (Menu → Thông tin hệ thống →
-					Thông tin thiết bị). Sau khi duyệt, server nhận lượt chấm của máy; máy chấm công học
-					viên còn được gửi danh sách học viên đang học.
+					Chỉ duyệt khi số serial trùng với số in trên máy của viện.
+					<HelpTip>
+						Xem số serial trên máy: Menu → Thông tin hệ thống → Thông tin thiết bị. Sau khi duyệt, server nhận lượt
+						chấm của máy; máy chấm công học viên còn được gửi danh sách học viên đang học.
+					</HelpTip>
 				</p>
 			)}
 			<FormField label='Tên máy'>
@@ -86,28 +87,18 @@ export function DeviceFormModal({
 								checked={form.purpose === p}
 								onChange={() => setForm((f) => ({ ...f, purpose: p }))}
 							/>
-							<span className={styles.purposeText}>
-								<span className={styles.purposeTitle}>{DEVICE_PURPOSE[p].label}</span>
-								<span className={styles.purposeHint}>{DEVICE_PURPOSE[p].hint}</span>
-							</span>
+							<span className={styles.purposeTitle}>{DEVICE_PURPOSE[p].label}</span>
+							<HelpTip>{DEVICE_PURPOSE[p].hint}</HelpTip>
 						</label>
 					))}
 				</div>
 			</fieldset>
-			<div className={styles.toggleRow}>
-				<div>
-					<div className={styles.toggleTitle}>Gửi tên không dấu</div>
-					<div className={styles.toggleDesc}>
-						Bật khi màn hình máy hiện tên tiếng Việt bị lỗi font. Đổi xong, tên học viên trên máy
-						được gửi lại.
-					</div>
-				</div>
-				<Toggle
-					on={form.name_ascii}
-					onChange={() => setForm((f) => ({ ...f, name_ascii: !f.name_ascii }))}
-					title='Gửi tên không dấu'
-				/>
-			</div>
+			<ToggleField
+				label='Gửi tên không dấu'
+				help='Bật khi màn hình máy hiện tên tiếng Việt bị lỗi font. Đổi xong, tên học viên trên máy được gửi lại.'
+				checked={form.name_ascii}
+				onChange={(next) => setForm((f) => ({ ...f, name_ascii: next }))}
+			/>
 		</Modal>
 	);
 }

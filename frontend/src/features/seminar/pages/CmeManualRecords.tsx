@@ -6,7 +6,21 @@ import { useSearchParams } from 'react-router-dom';
 import { CheckSvg, ChevLSvg, ChevRSvg, DownloadSvg, EditSvg, InfoSvg, FileTextSvg, PaperclipSvg, PlusSvg, TrashSvg, UploadSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { Badge, DatePicker, FileDropzone, Modal, Pagination, SearchableSelect, confirmDialog } from '@/shared/components';
+import {
+	Badge,
+	DatePicker,
+	FileDropzone,
+	HelpTip,
+	Modal,
+	ModalActions,
+	ModalCancelButton,
+	Pagination,
+	SearchableSelect,
+	ToggleField,
+	confirmDialog,
+} from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
+import { FormField } from '@/shared/components/Input/FormField';
 import { notify } from '@/shared/utils/feedback';
 import { InlineLoading } from '../../../shared/components/Loading';
 import sel from '@/shared/components/Table/RowSelect.module.css';
@@ -47,6 +61,8 @@ import {
 	type CmeRecordImportRow,
 } from '../types/cmeRecord.type';
 import styles from './Seminar.module.css';
+import own from './CmeManualRecords.module.css';
+import imp from '../components/ImportModal.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
@@ -197,22 +213,25 @@ function ExportReportModal({
 			open
 			onClose={() => !busy && onClose()}
 			title='Xuất báo cáo tín chỉ CME'
-			subtitle='BC tổng + BC chi tiết theo hình thức, gồm cả hội thảo đã cấp CME'
 			size='md'
+			bodyClassName={m.stack}
 			footer={
-				<>
-					<button type='button' className={styles.btnCancel} onClick={onClose} disabled={busy}>
-						Hủy
-					</button>
-					<button type='button' className={styles.btnPrimary} onClick={run} disabled={busy}>
-						{busy ? <span className={styles.spinner} /> : <DownloadSvg />} Xuất Excel
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={() => void run()}
+					loading={busy}
+					confirmLabel='Xuất Excel'
+				/>
 			}
 		>
 			{error && <div className={styles.fieldError} role='alert'>{error}</div>}
 			<div className={styles.formGroup}>
-				<span className={styles.formLabel}>Phạm vi năm</span>
+				<span className={m.formLabelRow}>
+					<span className={styles.formLabel}>Phạm vi năm</span>
+					<HelpTip>
+						{`File gồm BC tổng + BC chi tiết theo hình thức, gồm cả hội thảo đã cấp CME. Nhiều năm: BC tổng, Theo khoa, Chưa đạt có cột số tiết từng năm; thêm sheet "Theo năm" và mỗi năm một sheet riêng "Năm …". Ngưỡng đánh giá = cộng dồn ngưỡng các năm (tối đa ${MAX_REPORT_YEARS} năm). Tất cả năm: cộng dồn tín chỉ của mọi năm, mỗi năm có dữ liệu là một cột riêng.`}
+					</HelpTip>
+				</span>
 				<div className={styles.yearMode} role='group' aria-label='Phạm vi năm'>
 					{REPORT_PRESETS.map((p) => {
 						const active = !allYears && to === THIS_YEAR && span === p.years;
@@ -240,24 +259,26 @@ function ExportReportModal({
 					</button>
 				</div>
 			</div>
-			{!allYears && (
-				<div className={styles.formGrid} style={{ marginTop: 12 }}>
-					<div className={styles.formGroup}>
-						<span className={styles.formLabel}>Từ năm</span>
-						<YearStepper label='Từ năm' value={from} onChange={pickFrom} />
-					</div>
-					<div className={styles.formGroup}>
-						<span className={styles.formLabel}>Đến năm</span>
-						<YearStepper label='Đến năm' value={to} onChange={pickTo} />
-					</div>
+			{/* Tất cả năm: khóa Từ / Đến thay vì ẩn — hộp thoại không đổi chiều cao khi đổi phạm vi */}
+			<fieldset
+				className={`${styles.formGrid} ${own.plainFieldset}`}
+				disabled={allYears}
+			>
+				<div className={styles.formGroup}>
+					<span className={styles.formLabel}>Từ năm</span>
+					<YearStepper label='Từ năm' value={from} onChange={pickFrom} />
 				</div>
-			)}
-			<div className={styles.hint} style={{ marginTop: 12 }}>
+				<div className={styles.formGroup}>
+					<span className={styles.formLabel}>Đến năm</span>
+					<YearStepper label='Đến năm' value={to} onChange={pickTo} />
+				</div>
+			</fieldset>
+			<div className={styles.hint}>
 				{allYears
-					? 'Cộng dồn tín chỉ của mọi năm; mỗi năm có dữ liệu là một cột riêng.'
+					? 'Cộng dồn tín chỉ của mọi năm.'
 					: span === 1
 						? `Báo cáo năm ${from}.`
-						: `Giai đoạn ${from} – ${to} (${span} năm): BC tổng, Theo khoa, Chưa đạt có cột số tiết từng năm; thêm sheet "Theo năm" và mỗi năm một sheet riêng "Năm …". Ngưỡng đánh giá = cộng dồn ngưỡng các năm (tối đa ${MAX_REPORT_YEARS} năm).`}
+						: `Giai đoạn ${from} – ${to} (${span} năm).`}
 				{(department || search.trim()) && (
 					<>
 						<br />
@@ -394,15 +415,14 @@ function RecordFormModal({
 			onClose={onClose}
 			title={record ? 'Chỉnh sửa ghi nhận CME' : 'Ghi nhận CME độc lập'}
 			size='md'
+			bodyClassName={m.stack}
 			footer={
-				<>
-					<button type='button' className={styles.btnCancel} onClick={onClose} disabled={busy}>
-						Hủy
-					</button>
-					<button type='button' className={styles.btnPrimary} onClick={save} disabled={busy}>
-						{busy ? <span className={styles.spinner} /> : <CheckSvg />} Lưu
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={() => void save()}
+					loading={busy}
+					confirmLabel='Lưu'
+				/>
 			}
 		>
 			{error && <div className={styles.fieldError} role='alert'>{error}</div>}
@@ -632,23 +652,19 @@ function BulkEditModal({
 			open
 			onClose={() => !busy && onClose()}
 			title='Sửa đồng loạt ghi nhận CME'
-			subtitle={`${ids.length} ghi nhận đã chọn`}
+			subtitle={`${ids.length} ghi nhận đã chọn — ô để trống giữ nguyên giá trị cũ`}
 			size='md'
+			bodyClassName={m.stack}
 			footer={
-				<>
-					<button type='button' className={styles.btnCancel} onClick={onClose} disabled={busy}>
-						Hủy
-					</button>
-					<button type='button' className={styles.btnPrimary} onClick={save} disabled={busy || !hasChange}>
-						{busy ? <span className={styles.spinner} /> : <CheckSvg />} Áp dụng cho {ids.length} ghi nhận
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={() => void save()}
+					loading={busy}
+					disabled={!hasChange}
+					confirmLabel={`Áp dụng cho ${ids.length} ghi nhận`}
+				/>
 			}
 		>
-			<div className={styles.noticeBox}>
-				<InfoSvg />
-				<span>Chỉ ô được nhập mới ghi đè; ô để trống giữ nguyên giá trị cũ của từng ghi nhận.</span>
-			</div>
 			{error && <div className={styles.fieldError} role='alert'>{error}</div>}
 			<div className={styles.formGrid}>
 				<div className={styles.formGroup}>
@@ -818,15 +834,14 @@ function AddStaffModal({
 			onClose={() => !busy && onClose()}
 			title={`Thêm nhân viên Mã NV ${staffNumber}`}
 			size='sm'
+			bodyClassName={m.stack}
 			footer={
-				<>
-					<button type='button' className={styles.btnCancel} onClick={onClose} disabled={busy}>
-						Hủy
-					</button>
-					<button type='button' className={styles.btnPrimary} onClick={save} disabled={busy}>
-						{busy ? <span className={styles.spinner} /> : <PlusSvg />} Thêm nhân viên
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={() => void save()}
+					loading={busy}
+					confirmLabel='Thêm nhân viên'
+				/>
 			}
 		>
 			{error && <div className={styles.fieldError} role='alert'>{error}</div>}
@@ -925,25 +940,26 @@ function CompleteStaffModal({
 			open
 			onClose={() => !busy && onClose()}
 			title='Bổ sung thông tin nhân viên mới'
+			subtitle={
+				<span className={m.formLabelRow}>
+					File chưa có đủ họ tên / khoa của {staff.length} nhân viên vừa tạo
+					<HelpTip>
+						Nhập luôn tại đây, ô để trống sẽ giữ nguyên (có thể bổ sung sau ở Hệ thống → Người dùng).
+					</HelpTip>
+				</span>
+			}
 			size='lg'
+			bodyClassName={m.stack}
 			footer={
-				<>
-					<button type='button' className={styles.btnCancel} onClick={onClose} disabled={busy}>
-						Để sau
-					</button>
-					<button type='button' className={styles.btnPrimary} onClick={save} disabled={busy}>
-						{busy ? <span className={styles.spinner} /> : <CheckSvg />} Lưu thông tin
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={() => void save()}
+					loading={busy}
+					cancelLabel='Để sau'
+					confirmLabel='Lưu thông tin'
+				/>
 			}
 		>
-			<div className={styles.noticeBox}>
-				<InfoSvg />
-				<span>
-					File chưa có đủ họ tên / khoa của <b>{staff.length}</b> nhân viên vừa tạo. Nhập luôn tại đây, ô để trống sẽ
-					giữ nguyên (có thể bổ sung sau ở <b>Hệ thống → Người dùng</b>).
-				</span>
-			</div>
 			{error && <div className={styles.fieldError} role='alert'>{error}</div>}
 			<div className={styles.importPreview}>
 				<table className={styles.table}>
@@ -1264,11 +1280,16 @@ function ImportModal({
 				onClose={() => !adding && !completing && onClose()}
 				title='Nhập ghi nhận CME từ Excel'
 				size='lg'
+				bodyClassName={imp.body}
 				footer={
 					<>
-						<button type='button' className={styles.btnCancel} onClick={onClose} disabled={loading}>
+						<ModalCancelButton
+							className={styles.btnCancel}
+							onClick={onClose}
+							disabled={loading}
+						>
 							{result ? 'Đóng' : 'Hủy'}
-						</button>
+						</ModalCancelButton>
 						{!result && (
 							<button
 								type='button'
@@ -1276,7 +1297,8 @@ function ImportModal({
 								onClick={requestCommit}
 								disabled={loading || !yearOk || !quantityOk || !creditsOk || !previewReady || validCount === 0}
 							>
-								{loading ? <span className={styles.spinner} /> : <UploadSvg />} Nhập {validCount || ''} dòng hợp lệ
+								{loading && <span className={styles.spinner} />}
+								Nhập {validCount || ''} dòng hợp lệ
 							</button>
 						)}
 					</>
@@ -1284,18 +1306,17 @@ function ImportModal({
 			>
 				{!result && (
 					<>
-						<div className={styles.noticeBox}>
-							<InfoSvg />
-							<span>
-								Bắt buộc: <b>Mã NV</b>. Các lựa chọn bên dưới áp cho cả file — ô nào trong file để trống sẽ lấy giá
-								trị đã chọn.
-							</span>
-						</div>
 						<div className={styles.importDefaults}>
 							<div className={styles.formGroup}>
-								<label className={styles.formLabel} htmlFor={fid('l1')}>
-									Năm (dòng không có Từ ngày) <span className={styles.required}>*</span>
-								</label>
+								<span className={m.formLabelRow}>
+									<label
+										className={styles.formLabel}
+										htmlFor={fid('l1')}
+									>
+										Năm <span className={styles.required}>*</span>
+									</label>
+									<HelpTip>Áp cho dòng không có Từ ngày.</HelpTip>
+								</span>
 								<input
 									id={fid('l1')}
 									type='number'
@@ -1325,7 +1346,19 @@ function ImportModal({
 								</select>
 							</div>
 							<div className={styles.formGroup}>
-								<label className={styles.formLabel} htmlFor={fid('l3')}>Loại hình thức (tùy chọn)</label>
+								<span className={m.formLabelRow}>
+									<label
+										className={styles.formLabel}
+										htmlFor={fid('l3')}
+									>
+										Loại hình thức (tùy chọn)
+									</label>
+									<HelpTip>
+										{category?.conversion_value
+											? `Dòng có Giờ tín chỉ trong file → lấy theo file. Ô trống → Giờ tín chỉ = Số lượng × ${category.conversion_value} giờ/${category.unit_label || 'lần'} (Số lượng trống lấy Số lượng mặc định, không có thì bỏ qua dòng).`
+											: 'Không có giờ quy đổi (loại "Khác" hoặc không chọn loại): lấy cột Giờ tín chỉ trong file; ô trống lấy Giờ tín chỉ mặc định.'}
+									</HelpTip>
+								</span>
 								<select id={fid('l3')} className={styles.formInput} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
 									<option value=''>-- Không chọn --</option>
 									{inGroup.map((c) => (
@@ -1337,11 +1370,6 @@ function ImportModal({
 										</option>
 									))}
 								</select>
-							</div>
-							<div className={`${styles.hint} ${styles.full}`}>
-								{category?.conversion_value
-									? `Dòng có Giờ tín chỉ trong file → lấy theo file. Ô trống → Giờ tín chỉ = Số lượng × ${category.conversion_value} giờ/${category.unit_label || 'lần'} (Số lượng trống lấy Số lượng mặc định, không có thì bỏ qua dòng).`
-									: 'Không có giờ quy đổi (loại "Khác" hoặc không chọn loại): lấy cột Giờ tín chỉ trong file; ô trống lấy Giờ tín chỉ mặc định.'}
 							</div>
 							<div className={`${styles.full} ${styles.importDefaultsRow} ${hasConversion ? '' : styles.importDefaultsRow3}`}>
 								<div className={styles.formGroup}>
@@ -1390,30 +1418,33 @@ function ImportModal({
 								</div>
 							</div>
 							{canCreateStaff && (
-								<div className={`${styles.full} ${styles.newStaffBox}`}>
-									<label className={styles.checkFilter}>
-										<input
-											type='checkbox'
-											checked={createMissing}
-											onChange={(e) => setCreateMissing(e.target.checked)}
-										/>
-										Tự tạo nhân viên + tài khoản cho Mã NV chưa có trong hệ thống
-									</label>
-								</div>
+								<ToggleField
+									className={styles.full}
+									label='Tự tạo nhân viên + tài khoản cho Mã NV chưa có trong hệ thống'
+									checked={createMissing}
+									onChange={setCreateMissing}
+								/>
 							)}
 						</div>
-						<button
-							type='button'
-							className={styles.btnGhost}
-							onClick={downloadTemplate}
-							disabled={downloading}
-							style={{ marginBottom: 12 }}
-						>
-							{downloading ? <span className={styles.spinner} /> : <DownloadSvg />}
-							Tải file mẫu
-						</button>
 						<div className={styles.formGroup}>
-							<span className={styles.formLabel}>File Excel (.xlsx)</span>
+							<div className={imp.fileHead}>
+								<span className={m.formLabelRow}>
+									<span className={styles.formLabel}>File Excel (.xlsx)</span>
+									<HelpTip>
+										Bắt buộc: cột Mã NV. Các lựa chọn phía trên áp cho cả file — ô nào trong file để trống sẽ lấy giá trị
+										đã chọn.
+									</HelpTip>
+								</span>
+								<button
+									type='button'
+									className={styles.btnGhost}
+									onClick={downloadTemplate}
+									disabled={downloading}
+								>
+									{downloading ? <span className={styles.spinner} /> : <DownloadSvg />}
+									Tải file mẫu
+								</button>
+							</div>
 							<FileDropzone
 								value={file}
 								onChange={(f) => {
@@ -1765,7 +1796,7 @@ function ImportModal({
 							Nhập cả dòng trùng ({validCount})
 						</button>
 						<button type='button' className={styles.btnPrimary} onClick={() => commit(false)} disabled={validCount - duplicates === 0}>
-							<CheckSvg /> Bỏ qua dòng trùng ({validCount - duplicates})
+							Bỏ qua dòng trùng ({validCount - duplicates})
 						</button>
 					</>
 				}
@@ -2373,62 +2404,75 @@ export default function CmeManualRecords() {
 			{showImport && <ImportModal categories={categories} groups={groups} onClose={() => setShowImport(false)} onDone={refresh} />}
 
 			<Modal
-	open={!!rejecting || bulkRejecting}
-	onClose={() => {
-		setRejecting(null);
-		setBulkRejecting(false);
-	}}
-	title={bulkRejecting ? `Từ chối ${toReject.length} ghi nhận CME` : 'Từ chối ghi nhận CME'}
-	footer={
-		<>
-			<button
-				type='button'
-				className={styles.btnCancel}
-				onClick={() => {
+				open={!!rejecting || bulkRejecting}
+				onClose={() => {
 					setRejecting(null);
 					setBulkRejecting(false);
 				}}
+				title={bulkRejecting ? `Từ chối ${toReject.length} ghi nhận CME` : 'Từ chối ghi nhận CME'}
+				footer={
+					<ModalActions
+						onCancel={() => {
+							setRejecting(null);
+							setBulkRejecting(false);
+						}}
+						onConfirm={() => void (bulkRejecting ? handleBulkReject() : handleReject())}
+						disabled={!rejectReason.trim() || bulkBusy}
+						confirmLabel='Từ chối'
+						danger
+					/>
+				}
 			>
-				Hủy
-			</button>
-			<button
-				type='button'
-				className={styles.btnDanger}
-				onClick={bulkRejecting ? handleBulkReject : handleReject}
-				disabled={!rejectReason.trim() || bulkBusy}
-			>
-				Từ chối
-			</button>
-		</>
-	}
->
-	<label className={styles.formLabel} htmlFor={fid('l1')}>Lý do từ chối * (người dùng sẽ thấy để sửa và gửi lại)</label>
-	<input id={fid('l1')} className={styles.formInput} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} autoFocus />
-</Modal>
+				<FormField
+					label='Lý do từ chối'
+					required
+					help='Người dùng sẽ thấy lý do để sửa và gửi lại.'
+				>
+					<input
+						id={fid('l1')}
+						className={styles.formInput}
+						value={rejectReason}
+						onChange={(e) => setRejectReason(e.target.value)}
+						autoFocus
+					/>
+				</FormField>
+			</Modal>
 
 			<Modal
 				open={!!approving}
 				onClose={() => setApproving(null)}
 				title='Duyệt ghi nhận CME'
+				subtitle={
+					approving &&
+					[
+						approving.user_name,
+						approving.title,
+						approving.category_name,
+						approving.quantity != null && `SL ${approving.quantity}`,
+					]
+						.filter(Boolean)
+						.join(' · ')
+				}
 				footer={
-					<>
-						<button type='button' className={styles.btnCancel} onClick={() => setApproving(null)}>
-							Hủy
-						</button>
-						<button type='button' className={styles.btnPrimary} onClick={handleApprove} disabled={!approveCreditsOk}>
-							<CheckSvg /> Duyệt
-						</button>
-					</>
+					<ModalActions
+						onCancel={() => setApproving(null)}
+						onConfirm={() => void handleApprove()}
+						disabled={!approveCreditsOk}
+						confirmLabel='Duyệt'
+					/>
 				}
 			>
 				{approving && (
-					<>
-						<div className={styles.cmeCellSub}>
-							{approving.user_name} · {approving.title}
-							{approving.category_name && ` · ${approving.category_name}`}
-							{approving.quantity != null && ` · SL ${approving.quantity}`}
-						</div>
-						<label className={styles.formLabel} htmlFor={fid('l2')}>Số tín chỉ *</label>
+					<FormField
+						label='Số tín chỉ'
+						required
+						help='Chỉ được tính vào tổng CME với số tín chỉ lớn hơn 0.'
+						error={
+							approveCredits.trim() !== '' && !approveCreditsOk
+								? 'Số tín chỉ phải lớn hơn 0 — không đủ điều kiện thì từ chối ghi nhận.'
+								: undefined
+						}
+					>
 						<input
 							id={fid('l2')}
 							className={styles.formInput}
@@ -2440,14 +2484,7 @@ export default function CmeManualRecords() {
 							onKeyDown={(e) => e.key === 'Enter' && handleApprove()}
 							autoFocus
 						/>
-						{approveCredits.trim() !== '' && !approveCreditsOk ? (
-							<div className={styles.fieldError}>
-								Số tín chỉ phải lớn hơn 0 — không đủ điều kiện thì từ chối ghi nhận.
-							</div>
-						) : (
-							<div className={styles.hint}>Chỉ được tính vào tổng CME với số tín chỉ lớn hơn 0.</div>
-						)}
-					</>
+					</FormField>
 				)}
 			</Modal>
 
@@ -2465,17 +2502,15 @@ export default function CmeManualRecords() {
 				onClose={() => setDeletingId(null)}
 				title='Xóa ghi nhận CME'
 				footer={
-					<>
-						<button type='button' className={styles.btnCancel} onClick={() => setDeletingId(null)}>
-							Hủy
-						</button>
-						<button type='button' className={styles.btnDanger} onClick={() => deletingId && handleDelete(deletingId)}>
-							<TrashSvg /> Xóa
-						</button>
-					</>
+					<ModalActions
+						onCancel={() => setDeletingId(null)}
+						onConfirm={() => void (deletingId && handleDelete(deletingId))}
+						confirmLabel='Xóa'
+						danger
+					/>
 				}
 			>
-				Bạn có chắc muốn xóa ghi nhận CME này? Hành động này không thể hoàn tác.
+				<p className={m.deleteDesc}>Bạn có chắc muốn xóa ghi nhận CME này? Hành động này không thể hoàn tác.</p>
 			</Modal>
 		</AdminLayout>
 	);

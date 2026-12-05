@@ -912,6 +912,31 @@ export const SECTIONS: Section[] = [
 				],
 			},
 			{
+				title: 'Bảo vệ dữ liệu cá nhân người đăng ký',
+				desc: 'Hai phần của Thông báo xử lý dữ liệu cá nhân mà người đăng ký đọc và đồng ý (trang /chinh-sach-du-lieu-dang-ky). Đổi ở đây thì đơn gửi sau sẽ lưu bản Thông báo mới.',
+				more: 'Hồ sơ của người được nhận học không bị tự xóa (thuộc hồ sơ đào tạo). Đơn còn yêu cầu về dữ liệu đang chờ trả lời thì để lại tới khi trả lời xong. Câu chữ nên được bộ phận pháp chế duyệt trước khi đổi.',
+				fields: [
+					{
+						key: 'TRAINING_REGISTRATION_RETENTION_MONTHS',
+						label: 'Giữ hồ sơ không được nhận',
+						hint: 'Quá hạn thì tự xóa giấy tờ và ẩn danh bản khai của đơn bị từ chối, hoặc đơn vẫn chờ khi khóa đã kết thúc / bị hủy. 0 = không tự xóa; tối thiểu 3 tháng.',
+						type: 'number',
+						placeholder: '12',
+						unit: 'tháng',
+						min: 0,
+						max: 120,
+					},
+					{
+						key: 'TRAINING_PRIVACY_CROSS_BORDER',
+						label: 'Bên nhận dữ liệu ở nước ngoài',
+						hint: 'Mỗi dòng là một ý trong mục "Bên được tiếp cận dữ liệu". Để trống = câu mặc định về nhà cung cấp thư điện tử có máy chủ có thể ở nước ngoài.',
+						more: 'Ghi đúng dịch vụ đang dùng: nhà cung cấp thư (Gmail, Mailjet, Brevo...) và dịch vụ chống bot nếu bật (Cloudflare Turnstile, Google reCAPTCHA), dữ liệu nào đi qua (họ tên, email, mã đăng ký, địa chỉ IP) và quốc gia đặt máy chủ. Dùng máy chủ thư trong nước thì ghi rõ để người đăng ký biết dữ liệu không ra nước ngoài.',
+						type: 'textarea',
+						placeholder: 'Nhà cung cấp dịch vụ thư điện tử Brevo (máy chủ tại Pháp) — chỉ để gửi mã xác minh và thư thông báo; thư chứa họ tên, mã đăng ký, tên khóa học.',
+					},
+				],
+			},
+			{
 				title: 'Email báo trúng tuyển',
 				desc: 'Tự gửi học viên đã được duyệt khi lớp được mở: thông tin khai giảng, link nhóm Zalo lớp, học phí và giấy tờ cần nộp — theo mẫu "Thông báo trúng tuyển khóa đào tạo" của Trung tâm.',
 				more: 'Khóa ĐTLT / CTCV: gửi lúc bấm "Mở lớp" cho mọi học viên đã duyệt của lớp; người được duyệt hoặc xếp vào lớp sau khi lớp đã mở nhận ngay. Khóa không có bước mở lớp: gửi khi duyệt. Ngày và phòng khai giảng lấy từ buổi học đầu tiên của lớp (chưa xếp lịch thì ngày bắt đầu và địa điểm của lớp); link Zalo lấy từ thanh lớp ở tab Học viên — nên dán trước khi mở lớp; hạn nộp học phí là ngày khai giảng. Tắt thư ở mục Email → "Đăng ký khóa học".',

@@ -56,6 +56,7 @@ function RecordModal({ item, onClose, onSave }: { item: TuitionItem; onClose: ()
 		<Modal
 			open
 			onClose={onClose}
+			icon={<WalletSvg />}
 			title='Ghi nhận khoản nộp'
 			subtitle={item.trainee_name}
 			footer={<ModalActions onCancel={onClose} onConfirm={() => void save()} loading={busy} confirmLabel='Ghi nhận và cấp biên lai' />}
@@ -115,6 +116,7 @@ function FeeModal({ item, onClose, onSave }: { item: TuitionItem; onClose: () =>
 		<Modal
 			open
 			onClose={onClose}
+			icon={<WalletSvg />}
 			title='Học phí và miễn giảm'
 			subtitle={item.trainee_name}
 			footer={<ModalActions onCancel={onClose} onConfirm={() => void save()} loading={busy} confirmLabel='Lưu' />}
@@ -128,7 +130,7 @@ function FeeModal({ item, onClose, onSave }: { item: TuitionItem; onClose: () =>
 				>
 					<input className={m.formInput} inputMode='numeric' value={base} onChange={(e) => setBase(e.target.value)} />
 				</FormField>
-				<FormField label='Miễn / giảm (đồng)' error={errors.discount} hint='Nhập bằng học phí để miễn toàn bộ.'>
+				<FormField label='Miễn / giảm (đồng)' error={errors.discount} help='Nhập bằng học phí để miễn toàn bộ.'>
 					<input className={m.formInput} inputMode='numeric' value={discount} onChange={(e) => setDiscount(e.target.value)} />
 				</FormField>
 				<FormField label='Lý do miễn / giảm' error={errors.reason} className={s.wide}>

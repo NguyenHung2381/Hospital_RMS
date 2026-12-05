@@ -1,9 +1,8 @@
-import { Toggle } from '@/shared/components/Input/Toggle';
 import { FormField } from '@/shared/components/Input/FormField';
 import { PasswordInput } from '@/shared/components/Input/PasswordInput';
-import { Modal } from '@/shared/components';
+import { Modal, ModalActions, ToggleField } from '@/shared/components';
 import { useState } from 'react';
-import { CheckSvg, EditSvg } from '@/assets/icons';
+import { EditSvg } from '@/assets/icons';
 import type { FormErrors, User } from '../../user/types/user.type';
 import type { EditForm } from '../utils/deptAccountsHelpers';
 import { checkPassword } from '../../../shared/utils/password';
@@ -77,7 +76,7 @@ export function DeptAccountsEditModal({
 			icon={<EditSvg />}
 			iconStyle={{ background: 'var(--tone-blue-bg)', color: 'var(--tone-blue-fg)' }}
 			title='Chỉnh sửa tài khoản'
-			subtitle={<>Cập nhật thông tin — {user.username}</>}
+			subtitle={user.username}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -90,27 +89,12 @@ export function DeptAccountsEditModal({
 							{saveError}
 						</span>
 					)}
-					<button
-						className={styles.btnCancel}
-						onClick={onClose}
-					>
-						Hủy
-					</button>
-					<button
-						className={styles.btnConfirmBlue}
-						onClick={handleSubmit}
-						disabled={loading}
-					>
-						{loading ? (
-							<>
-								<span className={styles.spinner} /> Đang lưu...
-							</>
-						) : (
-							<>
-								<CheckSvg /> Lưu thay đổi
-							</>
-						)}
-					</button>
+					<ModalActions
+						onCancel={onClose}
+						onConfirm={() => void handleSubmit()}
+						loading={loading}
+						confirmLabel='Lưu thay đổi'
+					/>
 				</>
 			}
 		>
@@ -207,21 +191,12 @@ export function DeptAccountsEditModal({
 				</FormField>
 			</div>
 
-			<div className={styles.formToggleRow}>
-				<div>
-					<div className={styles.formToggleLabel}>Trạng thái tài khoản</div>
-					<div className={styles.formToggleSub}>
-						{form.is_active
-							? 'Tài khoản đang hoạt động'
-							: 'Tài khoản bị tạm khóa'}
-					</div>
-				</div>
-				<Toggle
-					aria-label='Trạng thái tài khoản'
-					on={form.is_active}
-					onChange={() => set('is_active', !form.is_active)}
-				/>
-			</div>
+			<ToggleField
+				label='Kích hoạt tài khoản'
+				help='Tắt để tạm khóa: người dùng không đăng nhập được cho tới khi bật lại.'
+				checked={form.is_active}
+				onChange={(next) => set('is_active', next)}
+			/>
 		</Modal>
 	);
 }

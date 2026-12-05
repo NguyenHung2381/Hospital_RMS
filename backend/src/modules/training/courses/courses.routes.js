@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const { body, query } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const ctrl = require('./courseController');
 const practiceCtrl = require('./practiceRecordController');
 const waitlistCtrl = require('./waitlistController');
@@ -173,6 +173,37 @@ router.put(
 	updateRegistrationSettingsRules,
 	validate,
 	registrationCtrl.updateSettings,
+);
+// Yêu cầu của người đăng ký về dữ liệu cá nhân (rút đơn, rút đồng ý, xóa, bản sao...) — sổ theo
+// dõi + đóng yêu cầu kèm kết quả (registration/registrationDataRequestService). Trước '/:id'.
+router.get(
+	'/data-requests',
+	authorizePermission(['courses', 'approve']),
+	[query('status').optional().isIn(['open', 'resolved', 'all'])],
+	validate,
+	registrationCtrl.listDataRequests,
+);
+router.get(
+	'/data-requests/count',
+	authorizePermission(['courses', 'approve']),
+	registrationCtrl.countDataRequests,
+);
+router.patch(
+	'/data-requests/:dataRequestId',
+	authorizePermission(['courses', 'approve']),
+	coursePolicy.courseScoped('approve'),
+	[
+		param('dataRequestId').isInt({ min: 1 }).withMessage('Mã yêu cầu không hợp lệ'),
+		body('status').isIn(['done', 'rejected']).withMessage('Trạng thái xử lý không hợp lệ'),
+		body('resolution')
+			.isString()
+			.trim()
+			.isLength({ min: 1, max: 1000 })
+			.withMessage('Vui lòng ghi kết quả xử lý (tối đa 1000 ký tự)'),
+		body('erase').optional().isBoolean({ strict: true }).withMessage('erase phải là true/false'),
+	],
+	validate,
+	registrationCtrl.resolveDataRequest,
 );
 router.get('/:id', authorizePermission(['courses', 'read']), ctrl.getById);
 

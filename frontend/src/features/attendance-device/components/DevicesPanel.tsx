@@ -10,7 +10,16 @@ import {
 	XCircleSvg,
 } from '@/assets/icons';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { Badge, ConfirmDeleteModal, confirmDialog, DatePicker, Modal, ModalActions, TableEmpty } from '@/shared/components';
+import {
+	Badge,
+	ConfirmDeleteModal,
+	confirmDialog,
+	DatePicker,
+	HelpTip,
+	Modal,
+	ModalActions,
+	TableEmpty,
+} from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { SkeletonTable } from '@/shared/components/Loading';
 import base from '@/shared/components/Table/CrudPage.module.css';
@@ -387,9 +396,11 @@ export function DevicesPanel({
 					}
 				>
 					<p className={styles.modalNote}>
-						Dùng khi máy mất kết nối lâu hoặc nghi thiếu lượt chấm. Lượt đã nhận sẽ tự bỏ qua, không
-						bị trùng. Lượt máy gửi về hiện ở trang <strong>Bảng công</strong> (xuất Excel được); số lượt
-						đã nhận xem ở tab <strong>Lệnh đồng bộ</strong>.
+						Lượt đã nhận sẽ tự bỏ qua, không bị trùng.
+						<HelpTip>
+							Dùng khi máy mất kết nối lâu hoặc nghi thiếu lượt chấm. Lượt máy gửi về hiện ở trang Bảng công (xuất
+							Excel được); số lượt đã nhận xem ở tab Lệnh đồng bộ.
+						</HelpTip>
 					</p>
 					<div className={styles.formRow}>
 						<FormField label='Từ ngày'>

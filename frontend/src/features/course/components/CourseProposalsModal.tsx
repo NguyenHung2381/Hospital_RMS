@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DocSvg, UsersSvg } from '@/assets/icons';
-import { Badge, InlineLoading, Modal } from '@/shared/components';
+import { Badge, HelpTip, InlineLoading, Modal } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
 import { showToast } from '@/shared/utils/feedback';
@@ -72,21 +73,22 @@ export function CourseProposalsModal({
 			)}
 			{groups && groups.length > 0 && (
 				<>
+					<SignToggle
+						feature='training_documents'
+						source='personal'
+						checked={sign}
+						onChange={setSign}
+						disabled={!!busy}
+						style={{ marginBottom: 'var(--space-4)', maxWidth: 520 }}
+					/>
 					<div
-						className={styles.hint}
-						style={{ marginBottom: 'var(--space-3)' }}
+						className={`${m.formLabelRow} ${m.formLabel}`}
+						style={{ marginBottom: 'var(--space-2)' }}
 					>
-						Mỗi khoa / chương trình 1 tờ trình. Người bị từ chối không có trong danh sách cử đi; ô kỹ thuật và lý do để trống cho
-						khoa ghi tay.
-					</div>
-					<div style={{ marginBottom: 'var(--space-3)', maxWidth: 520 }}>
-						<SignToggle
-							feature='training_documents'
-							source='personal'
-							checked={sign}
-							onChange={setSign}
-							disabled={!!busy}
-						/>
+						{groups.length} tờ trình — mỗi khoa / chương trình 1 tờ
+						<HelpTip>
+							Người bị từ chối không có trong danh sách cử đi; ô kỹ thuật và lý do để trống cho khoa ghi tay.
+						</HelpTip>
 					</div>
 					<div className={styles.subList}>
 						{groups.map((g) => (

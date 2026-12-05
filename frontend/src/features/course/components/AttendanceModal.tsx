@@ -1,4 +1,5 @@
-import { Badge, Modal, ModalActions } from '@/shared/components';
+import { Badge, Button, HelpTip, Modal, ModalActions } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { formatDateVN, formatTimeVN } from '../../../shared/utils/formatDate';
 import { notify } from '../../../shared/utils/feedback';
@@ -126,28 +127,19 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 			}
 		>
 			{qrAllowed === false ? (
-				<div className={styles.subEmpty} style={{ textAlign: 'left', marginBottom: 8 }}>
-					Khóa học này không điểm danh bằng mã QR (theo kiểu chấm công / phương thức của loại hình đào tạo hoặc
-					Cấu hình hệ thống). Điểm danh tay bên dưới.
+				<div className={`${m.formLabelRow} ${m.formHint}`}>
+					Khóa học này không điểm danh bằng mã QR — điểm danh tay bên dưới.
+					<HelpTip>Theo kiểu chấm công / phương thức của loại hình đào tạo hoặc Cấu hình hệ thống.</HelpTip>
 				</div>
 			) : (
-				<button
-					type='button'
+				<Button
+					variant='secondary'
+					size='sm'
 					onClick={() => setShowQr((v) => !v)}
-					style={{
-						alignSelf: 'flex-start',
-						background: 'transparent',
-						border: '1.5px solid var(--color-gray-200)',
-						borderRadius: 8,
-						padding: '6px 12px',
-						fontSize: 13,
-						fontWeight: 600,
-						cursor: 'pointer',
-						marginBottom: 8,
-					}}
+					style={{ alignSelf: 'flex-start' }}
 				>
 					{showQr ? 'Ẩn mã QR điểm danh' : 'Hiện mã QR điểm danh'}
-				</button>
+				</Button>
 			)}
 			{showQr && qrAllowed !== false && <AttendanceQrDisplay sessionId={session.id} />}
 
@@ -156,8 +148,11 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 				<div className={styles.subEmpty}>Đang tải...</div>
 			) : rows.length === 0 ? (
 				<div className={styles.subEmpty}>
-					Buổi học này chưa có học viên. Chỉ học viên đã duyệt của lớp (chương trình) có bài học này,
-					và lớp đã mở, mới có trong danh sách điểm danh.
+					Buổi học này chưa có học viên.
+					<HelpTip>
+						Chỉ học viên đã duyệt của lớp (chương trình) có bài học này, và lớp đã mở, mới có trong danh sách điểm
+						danh.
+					</HelpTip>
 				</div>
 			) : (
 				<div className={styles.subList}>

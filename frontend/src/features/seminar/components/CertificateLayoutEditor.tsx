@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { CheckSvg, EditSvg, EyeOffSvg, EyeSvg, LayersSvg, PlusSvg, RefreshSvg } from '@/assets/icons';
-import { Modal, confirmDialog } from '@/shared/components';
+import { EditSvg, EyeOffSvg, LayersSvg, PlusSvg, RefreshSvg } from '@/assets/icons';
+import { HelpTip, Modal, ModalCancelButton, ToggleField, confirmDialog } from '@/shared/components';
 import { InlineLoading } from '@/shared/components/Loading';
 import { BASE_URL } from '@/shared/api/endpoints';
 import { showToast } from '@/shared/utils/feedback';
@@ -349,7 +349,6 @@ export function CertificateLayoutEditor({
 			onClose={close}
 			icon={<LayersSvg />}
 			title='Chỉnh mẫu giấy chứng nhận'
-			subtitle='Kéo để di chuyển · kéo mép phải để đổi độ rộng · phím mũi tên dịch 1pt (Shift: 5pt)'
 			size='xl'
 			closeOnBackdrop={false}
 			bodyClassName={css.body}
@@ -361,23 +360,23 @@ export function CertificateLayoutEditor({
 						onClick={() => void reset()}
 						disabled={!layout || !!busy}
 					>
-						{busy === 'reset' ? <span className={styles.spinner} /> : <RefreshSvg />} Khôi phục mẫu gốc
+						{busy === 'reset' && <span className={styles.spinner} />}
+						Khôi phục mẫu gốc
 					</button>
-					<button
-						type='button'
+					<ModalCancelButton
 						className={styles.btnCancel}
 						onClick={close}
 						disabled={!!busy}
 					>
 						Hủy
-					</button>
+					</ModalCancelButton>
 					<button
 						type='button'
 						className={styles.btnPrimary}
 						onClick={() => void save()}
 						disabled={!dirty || !!busy}
 					>
-						{busy === 'save' ? <span className={styles.spinner} /> : <CheckSvg />}
+						{busy === 'save' && <span className={styles.spinner} />}
 						{busy === 'save' ? 'Đang lưu…' : 'Lưu'}
 					</button>
 				</>
@@ -494,34 +493,43 @@ export function CertificateLayoutEditor({
 
 					{/* ── Bảng bên phải ── */}
 					<aside className={css.panel}>
-						<div
-							className={css.tabs}
-							role='tablist'
-						>
-							<button
-								type='button'
-								role='tab'
-								aria-selected={tab === 'slot'}
-								className={tab === 'slot' ? css.tabOn : ''}
-								onClick={() => {
-									setTab('slot');
-									setSel(null);
-								}}
+						<div className={css.panelHead}>
+							<div
+								className={css.tabs}
+								role='tablist'
 							>
-								Ô dữ liệu
-							</button>
-							<button
-								type='button'
-								role='tab'
-								aria-selected={tab === 'text'}
-								className={tab === 'text' ? css.tabOn : ''}
-								onClick={() => {
-									setTab('text');
-									setSel(null);
-								}}
-							>
-								Chữ trên mẫu{editedCount ? ` (${editedCount})` : ''}
-							</button>
+								<button
+									type='button'
+									role='tab'
+									aria-selected={tab === 'slot'}
+									className={tab === 'slot' ? css.tabOn : ''}
+									onClick={() => {
+										setTab('slot');
+										setSel(null);
+									}}
+								>
+									Ô dữ liệu
+								</button>
+								<button
+									type='button'
+									role='tab'
+									aria-selected={tab === 'text'}
+									className={tab === 'text' ? css.tabOn : ''}
+									onClick={() => {
+										setTab('text');
+										setSel(null);
+									}}
+								>
+									Chữ trên mẫu{editedCount ? ` (${editedCount})` : ''}
+								</button>
+							</div>
+							<HelpTip>
+								{tab === 'slot'
+									? 'Chọn một ô trên mẫu hoặc trong danh sách. Kéo để di chuyển, kéo mép phải để đổi độ rộng, phím mũi tên dịch 1pt (Shift: 5pt).'
+									: vector
+										? 'Mẫu này không có lớp chữ (chữ đã chuyển thành nét vẽ). Chọn một dòng, kéo 2 mép để khoanh đoạn cần thay, rồi gõ chữ mới — đoạn đó bị xóa khỏi mẫu khi lưu.'
+										: 'Bấm một dòng trên mẫu hoặc trong danh sách để sửa — vd tên hội nghị, ngày tháng, người ký.'}
+							</HelpTip>
 						</div>
 
 						{tab === 'slot' ? (
@@ -556,52 +564,56 @@ export function CertificateLayoutEditor({
 								})}
 							</ul>
 						) : (
-							<>
-								<p className={css.note}>
-									{vector
-										? 'Mẫu này không có lớp chữ (chữ đã chuyển thành nét vẽ). Chọn một dòng, kéo 2 mép để khoanh đoạn cần thay, rồi gõ chữ mới — đoạn đó bị xóa khỏi mẫu khi lưu.'
-										: 'Bấm một dòng trên mẫu hoặc trong danh sách để sửa — vd tên hội nghị, ngày tháng, người ký.'}
-								</p>
-								<ul className={`${css.list} ${css.listScroll}`}>
-									{textListSorted.map((t) => (
-										<li key={t.id}>
-											<button
-												type='button'
-												className={`${css.item} ${isSel('text', t.id) ? css.itemActive : ''}`}
-												onClick={() => setSel({ kind: 'text', id: t.id })}
-												title={t.original || undefined}
-												aria-label={t.vector && !t.text ? (t.info_label ?? `Dòng ${t.id.slice(1)} trên mẫu`) : undefined}
-											>
-												{t.info_label && <span className={css.itemKey}>{t.info_label}</span>}
-												{t.vector && !(t.edited && t.text) ? (
-													<LineThumb
-														url={imageUrl}
-														page={page}
-														// Dòng hội nghị: chỉ cắt đoạn giá trị (nhãn đã ghi bên cạnh)
-														box={t.info_label ? { ...t.box, x0: t.base.x0, x1: t.base.x1 } : t.box}
-														struck={t.edited}
-													/>
-												) : (
-													<span className={`${css.itemLabel} ${t.edited && !t.text ? css.itemStrike : ''}`}>
-														{t.edited ? t.text || t.original : t.original}
-													</span>
-												)}
-												{t.edited && (
-													<span className={css.itemAdd}>
-														<EditSvg /> Đã sửa
-													</span>
-												)}
-											</button>
-										</li>
-									))}
-								</ul>
-							</>
+							<ul className={`${css.list} ${css.listScroll}`}>
+								{textListSorted.map((t) => (
+									<li key={t.id}>
+										<button
+											type='button'
+											className={`${css.item} ${isSel('text', t.id) ? css.itemActive : ''}`}
+											onClick={() => setSel({ kind: 'text', id: t.id })}
+											title={t.original || undefined}
+											aria-label={t.vector && !t.text ? (t.info_label ?? `Dòng ${t.id.slice(1)} trên mẫu`) : undefined}
+										>
+											{t.info_label && <span className={css.itemKey}>{t.info_label}</span>}
+											{t.vector && !(t.edited && t.text) ? (
+												<LineThumb
+													url={imageUrl}
+													page={page}
+													// Dòng hội nghị: chỉ cắt đoạn giá trị (nhãn đã ghi bên cạnh)
+													box={t.info_label ? { ...t.box, x0: t.base.x0, x1: t.base.x1 } : t.box}
+													struck={t.edited}
+												/>
+											) : (
+												<span className={`${css.itemLabel} ${t.edited && !t.text ? css.itemStrike : ''}`}>
+													{t.edited ? t.text || t.original : t.original}
+												</span>
+											)}
+											{t.edited && (
+												<span className={css.itemAdd}>
+													<EditSvg /> Đã sửa
+												</span>
+											)}
+										</button>
+									</li>
+								))}
+							</ul>
 						)}
 
 						{/* Thuộc tính của mục đang chọn */}
 						{sel && selGeo && (selSlotField || selText) && (
 							<div className={css.props}>
-								<div className={css.propsTitle}>{selSlotField ? selSlotField.label : 'Dòng chữ'}</div>
+								<div className={css.propsTitle}>
+									{selSlotField ? selSlotField.label : 'Dòng chữ'}
+									<HelpTip>
+										{selText?.vector
+											? 'Chữ mẫu trong khung (từ mép trái tới mép phải) bị xóa khi lưu, chữ mới in từ mép trái. Bấm "Xem thử" sau khi lưu để kiểm tra bản in.'
+											: selText
+												? 'Dòng sửa dùng lại font, cỡ, màu của dòng gốc trên mẫu. Bấm "Xem thử" sau khi lưu để kiểm tra bản in.'
+												: vector
+													? 'Kéo ô đè lên chữ mẫu cần thay (vd tên người trên giấy mẫu) và kéo 2 mép phủ hết đoạn đó — chữ mẫu dưới ô bị xóa khi lưu.'
+													: `Đơn vị: điểm (pt) trên khổ ${Math.round(page.width)}×${Math.round(page.height)}. Bấm "Xem thử" sau khi lưu để kiểm tra bản in.`}
+									</HelpTip>
+								</div>
 
 								{selText && (
 									<label className={css.textEdit}>
@@ -734,14 +746,12 @@ export function CertificateLayoutEditor({
 								)}
 
 								{selSlotField && slots[selSlotField.key] && (
-									<button
-										type='button'
-										className={`${css.toggle} ${slots[selSlotField.key]!.hidden ? css.toggleOff : ''}`}
-										onClick={() => update(sel, { hidden: !slots[selSlotField.key]!.hidden })}
-									>
-										{slots[selSlotField.key]!.hidden ? <EyeOffSvg /> : <EyeSvg />}
-										{slots[selSlotField.key]!.hidden ? 'Đang ẩn — không in ô này' : 'Đang in ô này'}
-									</button>
+									<ToggleField
+										label='In ô này'
+										help='Tắt: ô bị ẩn, không in lên giấy.'
+										checked={!slots[selSlotField.key]!.hidden}
+										onChange={(next) => update(sel, { hidden: !next })}
+									/>
 								)}
 
 								{selText?.edited && (
@@ -754,15 +764,6 @@ export function CertificateLayoutEditor({
 									</button>
 								)}
 
-								<p className={css.note}>
-									{selText?.vector
-										? 'Chữ mẫu trong khung (từ mép trái tới mép phải) bị xóa khi lưu, chữ mới in từ mép trái. Bấm "Xem thử" sau khi lưu để kiểm tra bản in.'
-										: selText
-											? 'Dòng sửa dùng lại font, cỡ, màu của dòng gốc trên mẫu. Bấm "Xem thử" sau khi lưu để kiểm tra bản in.'
-											: vector
-												? 'Kéo ô đè lên chữ mẫu cần thay (vd tên người trên giấy mẫu) và kéo 2 mép phủ hết đoạn đó — chữ mẫu dưới ô bị xóa khi lưu.'
-												: `Đơn vị: điểm (pt) trên khổ ${Math.round(page.width)}×${Math.round(page.height)}. Bấm "Xem thử" sau khi lưu để kiểm tra bản in.`}
-								</p>
 							</div>
 						)}
 					</aside>

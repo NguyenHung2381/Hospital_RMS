@@ -32,6 +32,7 @@ import {
 	type CmeStats,
 } from '../types/seminar.type';
 import styles from './Seminar.module.css';
+import m from '@/shared/components/Modal/Modal.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
 import { fmtDate } from '../components/detail/detailUtils';
@@ -498,6 +499,7 @@ export default function CmeRegister() {
 				title='Thu hồi tất cả số CME'
 				size='sm'
 				closeOnBackdrop={!revokeAllBusy}
+				bodyClassName={m.stack}
 				footer={
 					<>
 						<Button
@@ -518,7 +520,7 @@ export default function CmeRegister() {
 					</>
 				}
 			>
-				<p style={{ margin: '0 0 12px', lineHeight: 1.6, fontSize: 'var(--font-size-sm)' }}>
+				<p className={m.deleteDesc}>
 					Sẽ thu hồi số quyết định của{' '}
 					<strong>toàn bộ {total} lượt cấp</strong>{' '}
 					{search ? (
@@ -530,20 +532,25 @@ export default function CmeRegister() {
 					)}
 					. Các dòng này sẽ bị xóa khỏi sổ và <strong>không thể hoàn tác</strong>.
 				</p>
-				<label className={styles.formLabel} htmlFor={confirmId} style={{ display: 'block', marginBottom: 6 }}>
-					Nhập số <strong>{total}</strong> để xác nhận
-				</label>
-				<input
-					id={confirmId}
-					className={styles.seqInput}
-					value={confirmText}
-					onChange={(e) => setConfirmText(e.target.value.replace(/\D/g, ''))}
-					disabled={revokeAllBusy}
-					autoFocus
-					inputMode='numeric'
-				/>
+				<div className={m.formGroup}>
+					<label
+						className={styles.formLabel}
+						htmlFor={confirmId}
+					>
+						Nhập số <strong>{total}</strong> để xác nhận
+					</label>
+					<input
+						id={confirmId}
+						className={styles.seqInput}
+						value={confirmText}
+						onChange={(e) => setConfirmText(e.target.value.replace(/\D/g, ''))}
+						disabled={revokeAllBusy}
+						autoFocus
+						inputMode='numeric'
+					/>
+				</div>
 				{revokeAllBusy && (
-					<p className={styles.muted} style={{ marginTop: 10 }}>
+					<p className={`${m.deleteDesc} ${styles.muted}`}>
 						Đang thu hồi {revokeAllDone}/{total}…
 					</p>
 				)}

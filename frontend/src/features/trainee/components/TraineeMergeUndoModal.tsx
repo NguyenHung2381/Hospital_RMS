@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertSvg, HistorySvg, InfoSvg } from '@/assets/icons';
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions, ToggleField } from '@/shared/components';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN, formatStamp } from '@/shared/utils/formatDate';
 import { genderLabel } from '@/shared/utils/gender';
@@ -152,11 +152,13 @@ export function TraineeMergeUndoModal({
 					)}
 
 					<section>
-						<h3 className={styles.sectionTitle}>Hồ sơ được mở lại</h3>
-						<p className={styles.sectionHint}>
-							Hiện lại trong danh sách và nhận lại dữ liệu đã chuyển sang {data.kept.full_name ?? data.kept.id} (
-							{data.kept.id}).
-						</p>
+						<div className={styles.sectionHead}>
+							<h3 className={styles.sectionTitle}>Hồ sơ được mở lại</h3>
+							<HelpTip>
+								Hiện lại trong danh sách và nhận lại dữ liệu đã chuyển sang {data.kept.full_name ?? data.kept.id} (
+								{data.kept.id}).
+							</HelpTip>
+						</div>
 						<div className={styles.fieldList}>
 							{data.merged.map((m) => {
 								const parts = restoreParts(m.restore);
@@ -179,7 +181,9 @@ export function TraineeMergeUndoModal({
 					</section>
 
 					<section>
-						<h3 className={styles.sectionTitle}>Hồ sơ giữ lại {data.kept.id}</h3>
+						<div className={styles.sectionHead}>
+							<h3 className={styles.sectionTitle}>Hồ sơ giữ lại {data.kept.id}</h3>
+						</div>
 						{data.kept_fields.length > 0 && (
 							<p className={styles.sectionHint}>
 								Đã sửa sau khi gộp nên giữ nguyên: {data.kept_fields.map(fieldLabel).join(', ')}.
@@ -209,16 +213,12 @@ export function TraineeMergeUndoModal({
 						)}
 					</section>
 
-					<label className={styles.undoCheck}>
-						<input
-							type='checkbox'
-							checked={dismiss}
-							onChange={(e) => setDismiss(e.target.checked)}
-						/>
-						<span>
-							Đây là những người khác nhau — không hiện lại trong danh sách Học viên trùng
-						</span>
-					</label>
+					<ToggleField
+						label='Đây là những người khác nhau'
+						help='Bật để các hồ sơ này không hiện lại trong danh sách Học viên trùng.'
+						checked={dismiss}
+						onChange={setDismiss}
+					/>
 
 					{!blocked && (
 						<div className={styles.summary}>

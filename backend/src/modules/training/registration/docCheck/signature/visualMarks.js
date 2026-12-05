@@ -32,6 +32,9 @@ const THRESHOLDS = Object.freeze({
 	// Mực xanh / tím bút bi; loại xanh nhạt in sẵn qua độ sáng.
 	blue: { minB: 70, minBminusR: 35, minBminusG: 15, maxLum: 200 },
 	darkLum: 130, // độ sáng < ngưỡng (và không đỏ) ⇒ mực tối
+	// Mực nhạt: bản photo / bản sao chứng thực in chữ ký gốc thành xám — không đủ để nói CÓ chữ
+	// ký, nhưng đủ để KHÔNG kết luận thiếu (vùng ký không trống)
+	faintLum: 175,
 	// Ảnh "có màu": đủ điểm màu rõ (chroma ≥ 40, không quá tối), HOẶC nền giấy ngả màu (scan
 	// màu thật hiếm khi trắng trung tính tuyệt đối).
 	color: { chroma: 40, minMax: 100, minFrac: 4e-4, minPx: 30, tintChroma: 12, tintFrac: 0.1 },
@@ -50,6 +53,16 @@ const THRESHOLDS = Object.freeze({
 		maxCornerDensity: 0.06,
 		innerR: 0.55, // lòng dấu
 		maxInnerDensity: 0.7, // lòng đặc hơn ⇒ hình tròn tô kín (logo), không phải dấu
+	},
+	// Tìm vòng dấu trong vùng đỏ lớn (findRingIn): lưới ô sao cho dấu nhỏ nhất ≈ cellsPerMinD ô
+	ringSearch: {
+		cellsPerMinD: 14,
+		step: 1, // bước tâm / bán kính (ô)
+		minCoverage: 0.75, // chặt hơn isSealRing (0.6) vì bỏ kiểm góc khung
+		outerFrom: 1.2, // vành ngoài dấu: bán kính tương đối
+		outerTo: 1.5,
+		minEmptyOuter: 0.4, // tỉ lệ góc quay mà vành ngoài gần trống
+		minRingOverOuter: 1.8, // mật độ dải vành / mật độ vành ngoài
 	},
 	sig: {
 		maxExtraWords: 5, // dòng chức danh dài hơn cụm + 5 từ ⇒ câu văn, bỏ
@@ -86,6 +99,7 @@ const TITLE_PHRASES = [
 const RED = 1;
 const BLUE = 2;
 const DARK = 4;
+const FAINT = 8;
 const INK = BLUE | DARK;
 
 // ─── 1. Phân loại điểm ảnh ───────────────────────────────────────────────────────
@@ -137,6 +151,7 @@ const classify = ({ pixels, width: w, height: h, channels = 4, stride }) => {
 					blue++;
 				}
 				if (lum < T.darkLum) m |= DARK;
+				if (lum < T.faintLum) m |= FAINT;
 			}
 			mask[o] = m;
 		}
@@ -283,6 +298,117 @@ const isSealRing = (mask, w, b) => {
 	);
 };
 
+/**
+ * Tìm vòng dấu NẰM TRONG một vùng đỏ lớn — bản sao chứng thực: dấu tròn dính liền khối chữ đỏ
+ * "CHỨNG THỰC BẢN SAO ĐÚNG VỚI BẢN CHÍNH..." / chữ ký mực đỏ ⇒ cả vùng sai kích thước, góc khung
+ * không trống, isSealRing loại. Quét tâm + bán kính trên lưới mật độ đỏ (ô c×c): dải vành phải
+ * có nét ở hầu hết các góc quay, còn vành ngoài (ngoài dấu) thưa hơn hẳn ở nhiều góc — khối chữ
+ * đỏ đặc đều nên vành ngoài cũng dày, bị loại.
+ * @returns {{ x: number, y: number, w: number, h: number } | null}
+ */
+const findRingIn = (mask, w, h, r) => {
+	const S = THRESHOLDS.seal;
+	const R2 = THRESHOLDS.ringSearch;
+	const short = Math.min(w, h);
+	const c = Math.max(2, Math.floor((S.minD * short) / R2.cellsPerMinD));
+	const pad = Math.ceil((S.maxD * short) / 2);
+	const ox = Math.max(0, r.x0 - pad);
+	const oy = Math.max(0, r.y0 - pad);
+	const gw = Math.ceil((Math.min(w, r.x1 + pad) - ox) / c);
+	const gh = Math.ceil((Math.min(h, r.y1 + pad) - oy) / c);
+	const dens = new Float32Array(gw * gh);
+	for (let y = oy; y < Math.min(h, oy + gh * c); y++) {
+		const row = y * w;
+		const grow = (((y - oy) / c) | 0) * gw;
+		for (let x = ox; x < Math.min(w, ox + gw * c); x++)
+			if (mask[row + x] & RED) dens[grow + (((x - ox) / c) | 0)]++;
+	}
+	for (let i = 0; i < dens.length; i++) dens[i] /= c * c;
+
+	let best = null;
+	const rMin = Math.max(2, Math.round((S.minD * short) / 2 / c));
+	const rMax = Math.round((S.maxD * short) / 2 / c);
+	for (let R = rMin; R <= rMax; R += R2.step) {
+		// ô quanh tâm: dải vành / vành ngoài, theo góc quay
+		const offs = [];
+		const lim = Math.ceil(R * R2.outerTo);
+		for (let dy = -lim; dy <= lim; dy++) {
+			for (let dx = -lim; dx <= lim; dx++) {
+				const d = Math.sqrt(dx * dx + dy * dy) / R;
+				const band =
+					d >= S.ringIn && d <= S.ringOut ? 0 : d >= R2.outerFrom && d <= R2.outerTo ? 1 : -1;
+				if (band < 0) continue;
+				const s = Math.min(
+					S.sectors - 1,
+					(((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI)) * S.sectors) | 0,
+				);
+				offs.push(dx, dy, s, band);
+			}
+		}
+		// tâm: trong khung vùng đỏ gốc (đổi sang ô)
+		const cx0 = Math.floor((r.x0 - ox) / c);
+		const cx1 = Math.ceil((r.x1 - ox) / c);
+		const cy0 = Math.floor((r.y0 - oy) / c);
+		const cy1 = Math.ceil((r.y1 - oy) / c);
+		const ringSum = new Float32Array(S.sectors);
+		const ringN = new Uint16Array(S.sectors);
+		const outSum = new Float32Array(S.sectors);
+		const outN = new Uint16Array(S.sectors);
+		for (let cy = cy0; cy < cy1; cy += R2.step) {
+			if (cy - R < 0 || cy + R >= gh) continue;
+			for (let cx = cx0; cx < cx1; cx += R2.step) {
+				if (cx - R < 0 || cx + R >= gw) continue;
+				ringSum.fill(0);
+				ringN.fill(0);
+				outSum.fill(0);
+				outN.fill(0);
+				for (let i = 0; i < offs.length; i += 4) {
+					const x = cx + offs[i];
+					const y = cy + offs[i + 1];
+					if (x < 0 || y < 0 || x >= gw || y >= gh) continue;
+					const v = dens[y * gw + x];
+					if (offs[i + 3] === 0) {
+						ringSum[offs[i + 2]] += v;
+						ringN[offs[i + 2]]++;
+					} else {
+						outSum[offs[i + 2]] += v;
+						outN[offs[i + 2]]++;
+					}
+				}
+				let covered = 0;
+				let emptyOut = 0;
+				let rs = 0;
+				let rn = 0;
+				let os = 0;
+				let on = 0;
+				for (let s = 0; s < S.sectors; s++) {
+					if (ringN[s] && ringSum[s] / ringN[s] >= S.sectorMinDensity) covered++;
+					if (!outN[s] || outSum[s] / outN[s] < S.sectorMinDensity / 2) emptyOut++;
+					rs += ringSum[s];
+					rn += ringN[s];
+					os += outSum[s];
+					on += outN[s];
+				}
+				const ringD = rn ? rs / rn : 0;
+				const outD = on ? os / on : 0;
+				if (
+					covered / S.sectors < R2.minCoverage ||
+					emptyOut / S.sectors < R2.minEmptyOuter ||
+					ringD < R2.minRingOverOuter * outD
+				)
+					continue;
+				const score = (covered / S.sectors) * ringD;
+				if (!best || score > best.score) best = { score, cx, cy, R };
+			}
+		}
+	}
+	if (!best) return null;
+	const rad = best.R * c;
+	const x = Math.max(0, Math.round(ox + (best.cx + 0.5) * c - rad));
+	const y = Math.max(0, Math.round(oy + (best.cy + 0.5) * c - rad));
+	return { x, y, w: Math.min(w - x, 2 * rad), h: Math.min(h - y, 2 * rad) };
+};
+
 const findSeals = (mask, w, h) => {
 	const S = THRESHOLDS.seal;
 	const short = Math.min(w, h);
@@ -297,10 +423,20 @@ const findSeals = (mask, w, h) => {
 		const bw = b.x1 - b.x0;
 		const bh = b.y1 - b.y0;
 		const d = (bw + bh) / 2;
-		if (d < S.minD * short || d > S.maxD * short) continue;
-		if (Math.min(bw, bh) / Math.max(bw, bh) < S.minAspect) continue;
-		if (!isSealRing(mask, w, b)) continue;
-		boxes.push({ x: b.x0, y: b.y0, w: bw, h: bh });
+		const shaped =
+			d >= S.minD * short &&
+			d <= S.maxD * short &&
+			Math.min(bw, bh) / Math.max(bw, bh) >= S.minAspect &&
+			isSealRing(mask, w, b);
+		if (shaped) {
+			boxes.push({ x: b.x0, y: b.y0, w: bw, h: bh });
+			continue;
+		}
+		// Vùng đỏ lớn hơn 1 dấu (dấu dính khối chữ đỏ) ⇒ tìm vòng dấu bên trong
+		if (Math.max(bw, bh) >= S.minD * short) {
+			const ring = findRingIn(mask, w, h, b);
+			if (ring) boxes.push(ring);
+		}
 	}
 	return boxes;
 };
@@ -367,7 +503,7 @@ const titleBoxOf = (line) => {
 const inkIn = (mask, w, reg, excludeWords) => {
 	const rw = reg.x1 - reg.x0;
 	const rh = reg.y1 - reg.y0;
-	if (rw <= 0 || rh <= 0) return { blue: 0, ink: 0, span: 0 };
+	if (rw <= 0 || rh <= 0) return { blue: 0, ink: 0, span: 0, faint: 0, faintSpan: 0 };
 	const skip = new Uint8Array(rw * rh);
 	for (const wd of excludeWords) {
 		const ax = Math.max(reg.x0, Math.floor(wd.left));
@@ -380,32 +516,65 @@ const inkIn = (mask, w, reg, excludeWords) => {
 	}
 	let blue = 0;
 	let ink = 0;
+	let faint = 0;
 	let minX = Infinity;
 	let maxX = -Infinity;
+	let fMinX = Infinity;
+	let fMaxX = -Infinity;
 	for (let y = reg.y0; y < reg.y1; y++) {
 		const row = y * w;
 		const srow = (y - reg.y0) * rw - reg.x0;
 		for (let x = reg.x0; x < reg.x1; x++) {
 			const m = mask[row + x];
-			if (!(m & INK) || skip[srow + x]) continue;
+			if (!(m & (INK | FAINT)) || skip[srow + x]) continue;
+			faint++;
+			if (x < fMinX) fMinX = x;
+			if (x > fMaxX) fMaxX = x;
+			if (!(m & INK)) continue;
 			ink++;
 			if (m & BLUE) blue++;
 			if (x < minX) minX = x;
 			if (x > maxX) maxX = x;
 		}
 	}
-	return { blue, ink, span: ink ? maxX - minX + 1 : 0 };
+	return {
+		blue,
+		ink,
+		span: ink ? maxX - minX + 1 : 0,
+		faint,
+		faintSpan: faint ? fMaxX - fMinX + 1 : 0,
+	};
 };
 
-/** Có OCR: xét vùng dưới từng dòng chức danh. */
-const signatureByOcr = (mask, w, h, words) => {
+/**
+ * Dấu đỏ phủ lên vùng ký: phần giao ≥ SEAL_OVER_SIG diện tích dấu. Văn bản hành chính đóng dấu
+ * trùm lên chữ ký — mực ký nằm dưới dấu thành đỏ sẫm, không đếm được là mực ⇒ vùng ký trông như
+ * trống. Dấu đè đúng chỗ ký ⇒ coi là đã ký thay vì báo thiếu chữ ký.
+ */
+const SEAL_OVER_SIG = 0.3;
+const sealOverRegion = (reg, seals) =>
+	seals.some((b) => {
+		const ix = Math.min(reg.x1, b.x + b.w) - Math.max(reg.x0, b.x);
+		const iy = Math.min(reg.y1, b.y + b.h) - Math.max(reg.y0, b.y);
+		return ix > 0 && iy > 0 && ix * iy >= SEAL_OVER_SIG * b.w * b.h;
+	});
+
+/**
+ * Có OCR: xét vùng dưới từng dòng chức danh.
+ * @param {Array<{ x: number, y: number, w: number, h: number }>} [seals] khung dấu đỏ đã dò
+ */
+const signatureByOcr = (mask, w, h, words, seals = []) => {
 	const T = THRESHOLDS.sig;
 	const lines = groupLines(words);
 	const confident = words.filter((wd) => wd && wd.width > 0 && wd.height > 0 && isConfident(wd));
 	let titleFound = false;
+	let faintSeen = false;
 	for (const line of lines) {
 		const t = titleBoxOf(line);
 		if (!t || t.y0 < T.minTitleY * h) continue;
+		// Khung chức danh cao hơn rộng ⇒ trang bị xoay (bằng khổ ngang scan dọc): "vùng dưới
+		// chức danh" theo toạ độ ảnh không phải chỗ ký ⇒ bỏ, không kết luận thiếu chữ ký
+		if (t.x1 - t.x0 < t.y1 - t.y0) continue;
 		const lh = t.y1 - t.y0;
 		const cx = (t.x0 + t.x1) / 2;
 		const half = Math.max((t.x1 - t.x0) * T.halfWidthTitle, w * T.halfWidthPage);
@@ -452,8 +621,12 @@ const signatureByOcr = (mask, w, h, words) => {
 		if (c.blue >= T.blueLh2 * lh2 || (c.ink >= T.inkLh2 * lh2 && c.span >= T.inkSpanLh * lh)) {
 			return { found: true, titleFound: true };
 		}
+		if (sealOverRegion(reg, seals)) return { found: true, titleFound: true };
+		if (c.faint >= T.inkLh2 * lh2 && c.faintSpan >= T.inkSpanLh * lh) faintSeen = true;
 	}
-	return { found: false, titleFound };
+	// Vùng ký có mực nhạt (bản photo) ⇒ không kết luận thiếu: coi như không thấy chức danh để
+	// detectMarks lùi về mực xanh (không thấy ⇒ 'unknown', không 'absent')
+	return { found: false, titleFound: titleFound && !faintSeen };
 };
 
 /** Không có OCR: mực xanh ở nửa dưới trang. */
@@ -512,7 +685,7 @@ const detectMarks = (input) => {
 	/** @type {{ found: boolean, near_title: boolean, title_found: boolean, method: 'ocr' | 'ink_only' }} */
 	let hand = { found: false, near_title: false, title_found: false, method: 'ink_only' };
 	if (Array.isArray(words) && words.length) {
-		const r = signatureByOcr(mask, w, h, words);
+		const r = signatureByOcr(mask, w, h, words, boxes);
 		if (r.titleFound)
 			hand = { found: r.found, near_title: r.found, title_found: true, method: 'ocr' };
 	}

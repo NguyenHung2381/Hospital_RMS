@@ -2,7 +2,6 @@ import { formatDateVN } from '../../../shared/utils/formatDate';
 import { notify } from '../../../shared/utils/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import {
-	CalendarSvg,
 	ClipboardCheckSvg,
 	EditSvg,
 	PlusSvg,
@@ -218,7 +217,9 @@ export function CouncilDetailModal({
 					council
 						? `${council.round_name ?? council.round_id} · ${
 								STATUS_LABELS[council.status]
-							}${council.location ? ' · ' + council.location : ''}`
+							}${council.location ? ' · ' + council.location : ''}${
+								council.defense_date ? ' · Bảo vệ ' + formatDateVN(council.defense_date) : ''
+							}`
 						: undefined
 				}
 				icon={<ClipboardCheckSvg />}
@@ -267,7 +268,7 @@ export function CouncilDetailModal({
 														<div className={styles.seatName}>
 															{m.full_name}
 															{m.is_external && (
-																<span className={styles.topicDept} style={{ marginLeft: 6 }}>
+																<span className={`${styles.topicDept} ${styles.extTag}`}>
 																	Ngoài viện
 																</span>
 															)}
@@ -328,20 +329,12 @@ export function CouncilDetailModal({
 											<div style={{ minWidth: 0, flex: 1 }}>
 												<div className={styles.topicTitle}>{t.title}</div>
 												{(t.substitutes?.length ?? 0) > 0 && (
-													<div
-														style={{
-															display: 'flex',
-															flexWrap: 'wrap',
-															gap: 4,
-															marginTop: 2,
-														}}
-													>
+													<div className={styles.subList}>
 														{t.substitutes?.map((s) => (
 															<button
 																type='button'
 																key={s.role}
-																className={styles.topicDept}
-																style={{ cursor: 'pointer' }}
+																className={`${styles.topicDept} ${styles.subChip}`}
 																title='Ghế thay thế riêng cho đề tài này — bấm để đổi hoặc xóa'
 																aria-label={`Đổi hoặc xóa ghế thay thế ${SEAT_ROLE_LABELS[s.role]} của đề tài ${t.title}`}
 																onClick={() =>
@@ -414,21 +407,6 @@ export function CouncilDetailModal({
 								</div>
 							)}
 						</div>
-
-						{council.defense_date && (
-							<div
-								style={{
-									display: 'flex',
-									alignItems: 'center',
-									gap: 6,
-									fontSize: 12,
-									color: 'var(--color-gray-500)',
-								}}
-							>
-								<CalendarSvg style={{ width: 13, height: 13 }} />
-								Ngày bảo vệ: {formatDateVN(council.defense_date)}
-							</div>
-						)}
 					</>
 				)}
 			</Modal>

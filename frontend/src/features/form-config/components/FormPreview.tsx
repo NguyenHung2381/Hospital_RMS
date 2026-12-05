@@ -279,6 +279,8 @@ export function FormPreview({
 					title={`Xem trước: ${form.title}`}
 					subtitle={form.variants.find((v) => v.key === variant)?.label}
 					size='lg'
+					// Đổi form (thanh chọn ở đầu) không làm hộp thoại co giãn
+					fixedHeight={!!variantBar}
 				>
 					{variantBar && <div className={s.previewBar}>{variantBar}</div>}
 					<PreviewBody

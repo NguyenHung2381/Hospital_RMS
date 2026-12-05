@@ -2,7 +2,7 @@ import { FormField } from '@/shared/components/Input/FormField';
 import { ATTENDANCE_MODE, ATTENDANCE_MODE_ORDER, type AttendanceMode } from '@/shared/utils/attendanceMode';
 import React, { useId, useEffect, useState } from 'react';
 import { LayersSvg, PlusSvg, TrashSvg } from '@/assets/icons';
-import { DatePicker, Modal, ModalActions } from '@/shared/components';
+import { DatePicker, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { Toggle } from '@/shared/components/Input/Toggle';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { apiClient } from '@/shared/api/axios';
@@ -214,9 +214,9 @@ export function CourseFormModal({
 			subtitle={
 				cloneOf
 					? `Từ "${cloneOf}" — kiểm tra lại tên, số đợt và ngày học trước khi lưu`
-					: mode === 'add'
-						? `Thêm ${noun} mới`
-						: `Cập nhật — ${course?.name}`
+					: mode === 'edit'
+						? course?.name
+						: undefined
 			}
 			size='lg'
 			className={styles.modal}
@@ -290,6 +290,7 @@ export function CourseFormModal({
 					<FormField
 						label='Lịch khóa'
 						htmlFor={fid('is_rolling')}
+						help='Bật: mỗi học viên có lịch học riêng. Tắt: cả lớp học theo một lịch chung.'
 					>
 						<div className={`${styles.formInput} ${styles.toggleBox}`}>
 							<Toggle
@@ -301,9 +302,6 @@ export function CourseFormModal({
 							{/* label gắn với nút công tắc: bấm chữ cũng bật/tắt, trình đọc màn hình đọc đúng tên */}
 							<label htmlFor={fid('is_rolling')}>Mở liên tục</label>
 						</div>
-						<span className={styles.fieldHint}>
-							{form.is_rolling ? 'Mỗi học viên có lịch học riêng' : 'Cả lớp học theo một lịch chung'}
-						</span>
 					</FormField>
 				)}
 				<CfgField cfg={cfg} name='training_form_id' htmlFor={fid('training_form_id')} error={errors.training_form_id} label='Hình thức học'>
@@ -323,7 +321,11 @@ export function CourseFormModal({
 						))}
 					</select>
 				</CfgField>
-				<FormField label='Chế độ đăng ký' htmlFor={fid('is_public_registration')}>
+				<FormField
+					label='Chế độ đăng ký'
+					htmlFor={fid('is_public_registration')}
+					help='Công khai: có link đăng ký cho người ngoài bệnh viện. Nội bộ: chỉ nhân sự nội bộ được ghi danh.'
+				>
 					<select
 						id={fid('is_public_registration')}
 						className={styles.formInput}
@@ -333,11 +335,13 @@ export function CourseFormModal({
 						<option value='1'>Công khai</option>
 						<option value='0'>Nội bộ</option>
 					</select>
-					<span className={styles.fieldHint}>
-						{form.is_public_registration ? 'Có link đăng ký cho người ngoài bệnh viện' : 'Chỉ nhân sự nội bộ được ghi danh'}
-					</span>
 				</FormField>
-				<FormField label='Kiểu chấm công' htmlFor={fid('attendance_mode')} style={full}>
+				<FormField
+					label='Kiểu chấm công'
+					htmlFor={fid('attendance_mode')}
+					help={ATTENDANCE_MODE[form.attendance_mode || typeMode || 'both'].hint}
+					style={full}
+				>
 					<select
 						id={fid('attendance_mode')}
 						className={styles.formInput}
@@ -357,10 +361,14 @@ export function CourseFormModal({
 							</option>
 						))}
 					</select>
-					<span className={styles.fieldHint}>{ATTENDANCE_MODE[form.attendance_mode || typeMode || 'both'].hint}</span>
 				</FormField>
 				<FormField
 					label='Chương trình đào tạo áp dụng'
+					help={
+						CLASS_TYPES.has(form.training_type_id)
+							? 'Mỗi chương trình của khóa là một lớp. Sĩ số tối thiểu / tối đa đặt ở Chương trình đào tạo: đủ tối thiểu thì hệ thống báo để bấm "Mở lớp"; lớp đầy thì người duyệt sau vào danh sách chờ, khóa mới có chương trình đó tự nhận người chờ.'
+							: undefined
+					}
 					style={full}
 				>
 					{visiblePrograms.length === 0 ? (
@@ -419,26 +427,26 @@ export function CourseFormModal({
 						</div>
 					)}
 				</FormField>
-				{CLASS_TYPES.has(form.training_type_id) && (
-					<div
-						className={styles.hint}
-						style={full}
-					>
-						Mỗi chương trình của khóa là một lớp. Sĩ số tối thiểu / tối đa đặt ở Chương trình đào tạo: đủ tối thiểu thì
-						hệ thống báo để bấm "Mở lớp"; lớp đầy thì người duyệt sau vào danh sách chờ, khóa mới có chương trình đó tự
-						nhận người chờ.
-					</div>
-				)}
 				{mode === 'edit' && (
-					<FormField label='Hủy khóa'>
-						<label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minHeight: 38, cursor: 'pointer' }}>
-							<input
-								type='checkbox'
-								checked={form.status === 'cancelled'}
-								onChange={(e) => setForm((f) => ({ ...f, status: e.target.checked ? 'cancelled' : 'draft' }))}
+					<FormField
+						label='Hủy khóa'
+						htmlFor={fid('cancelled')}
+					>
+						<div className={`${styles.formInput} ${styles.toggleBox}`}>
+							<Toggle
+								id={fid('cancelled')}
+								on={form.status === 'cancelled'}
+								onChange={() =>
+									setForm((f) => ({ ...f, status: f.status === 'cancelled' ? 'draft' : 'cancelled' }))
+								}
 							/>
-							<span style={{ color: form.status === 'cancelled' ? 'var(--tone-red-fg)' : undefined }}>Hủy khóa học này</span>
-						</label>
+							<label
+								htmlFor={fid('cancelled')}
+								style={{ color: form.status === 'cancelled' ? 'var(--tone-red-fg)' : undefined }}
+							>
+								Hủy khóa học này
+							</label>
+						</div>
 					</FormField>
 				)}
 
@@ -455,13 +463,21 @@ export function CourseFormModal({
 					style={full}
 				>
 					2. Thời gian
+					{!form.is_rolling && (
+						<HelpTip>
+							{CLASS_TYPES.has(form.training_type_id)
+								? 'Khi bấm "Mở lớp" ở tab Học viên, hệ thống gợi ý sẵn ngày học. Ngày khóa tự tính từ ngày sớm nhất → muộn nhất của các lớp; trạng thái khóa tự tính theo các ngày đó.'
+								: 'Trạng thái (Sắp khai giảng / Đang mở đăng ký / Đang học / Hoàn thành) tự tính từ các ngày bên dưới.'}
+						</HelpTip>
+					)}
 				</div>
 				{form.is_rolling ? (
 					<div
 						className={styles.hint}
 						style={full}
 					>
-						Khóa mở liên tục: không có ngày khóa, luôn nhận học viên — ngày bắt đầu/kết thúc nhập ở hồ sơ từng học viên.
+						Khóa mở liên tục không có ngày khóa.
+						<HelpTip>Luôn nhận học viên — ngày bắt đầu / kết thúc nhập ở hồ sơ từng học viên.</HelpTip>
 					</div>
 				) : (
 					<>
@@ -470,8 +486,7 @@ export function CourseFormModal({
 								className={styles.hint}
 								style={full}
 							>
-								Ngày học đặt theo từng lớp (khi bấm "Mở lớp" ở tab Học viên, hệ thống gợi ý sẵn). Ngày khóa tự tính từ
-								ngày sớm nhất → muộn nhất của các lớp.
+								Ngày học đặt theo từng lớp.
 							</div>
 						) : (
 							<>
@@ -507,12 +522,6 @@ export function CourseFormModal({
 								min={form.enrollment_start_date || undefined}
 							/>
 						</FormField>
-						<div
-							className={styles.hint}
-							style={full}
-						>
-							Trạng thái (Sắp khai giảng / Đang mở đăng ký / Đang học / Hoàn thành) tự tính từ các ngày trên.
-						</div>
 					</>
 				)}
 
@@ -523,7 +532,7 @@ export function CourseFormModal({
 					open={!!(form.description || form.prerequisites.length || form.objectives.length)}
 				>
 					<summary className={styles.sectionTitle}>
-						3. Giới thiệu khóa học (mô tả, điều kiện, mục tiêu — không bắt buộc)
+						3. Giới thiệu khóa học (không bắt buộc)
 					</summary>
 					<div className={styles.formGrid2}>
 						<CfgField

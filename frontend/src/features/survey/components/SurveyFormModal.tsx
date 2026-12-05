@@ -125,7 +125,7 @@ export function SurveyFormModal({
 			dirty={dirty}
 			onClose={onClose}
 			title={mode === 'add' ? 'Tạo khảo sát mới' : 'Chỉnh sửa khảo sát'}
-			subtitle={mode === 'add' ? 'Thiết lập câu hỏi khảo sát' : `Cập nhật — ${item?.title}`}
+			subtitle={mode === 'add' ? undefined : item?.title}
 			className={`${styles.modal} ${styles.modalLg}`}
 			bodyClassName={styles.modalBody}
 			footer={
