@@ -185,7 +185,8 @@ export default function Seminars({ hospitalTraining = false }: { hospitalTrainin
 						<SearchInput
 							value={s.search}
 							onChange={s.setSearch}
-							placeholder='Tìm theo tên, địa điểm, báo cáo viên...'
+							placeholder='Tìm tên, địa điểm…'
+							aria-label='Tìm theo tên, địa điểm, báo cáo viên'
 						/>
 
 						{!ht && (

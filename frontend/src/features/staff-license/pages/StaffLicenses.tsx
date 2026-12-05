@@ -95,10 +95,10 @@ export default function StaffLicenses() {
 						<SearchInput value={d.search} onChange={d.setSearch} placeholder='Tìm theo tên, MNV, số CCHN, phạm vi...' />
 						<div className={styles.deptFilter}>
 							<SearchableSelect
-								options={[{ id: '', name: 'Tất cả khoa/phòng' }, ...d.departments]}
+								options={[{ id: '', name: 'Mọi khoa/phòng' }, ...d.departments]}
 								value={d.departmentId}
 								onChange={d.setDepartmentId}
-								placeholder='Tất cả khoa/phòng'
+								placeholder='Mọi khoa/phòng'
 								aria-label='Lọc theo khoa/phòng'
 								size='sm'
 							/>
@@ -110,7 +110,7 @@ export default function StaffLicenses() {
 							onChange={(e) => d.setHasLicense(e.target.value)}
 						>
 							{/* Cùng mẫu "Nhãn: giá trị" và độ dài gần nhau với ô NHD ⇒ 2 ô lọc cân nhau */}
-							<option value=''>Số CCHN: tất cả</option>
+							<option value=''>Số CCHN</option>
 							<option value='1'>Số CCHN: đã ghi nhận</option>
 							<option value='0'>Số CCHN: chưa ghi nhận</option>
 						</select>

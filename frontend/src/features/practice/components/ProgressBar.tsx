@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CheckSvg, HelpSvg, XSvg } from '@/assets/icons';
 import { ROTATION_PHASE_LABEL, type RotationPhase } from '@/features/course/types/course.type';
 import { formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
@@ -37,6 +37,18 @@ export function ProgressBar({
 	size?: 'md' | 'lg';
 	ariaLabel?: string;
 }) {
+	// Bề rộng thật của thanh ⇒ chỉ in tên khoa ở đoạn đủ chỗ (đo 1 lần + khi đổi cỡ, không theo tỉ lệ đoán)
+	const barRef = useRef<HTMLDivElement>(null);
+	const [barW, setBarW] = useState<number | null>(null);
+	useEffect(() => {
+		const el = barRef.current;
+		if (!el) return;
+		setBarW(el.clientWidth);
+		if (typeof ResizeObserver === 'undefined') return;
+		const ro = new ResizeObserver(() => setBarW(el.clientWidth));
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [segments.length]);
 	if (!segments.length) return <div className={s.empty}>Chưa xếp vòng khoa</div>;
 	const dated = segments.filter((g) => !Number.isNaN(day(g.start_date)) && !Number.isNaN(day(g.end_date)));
 	const bounds = (v: string | null | undefined, extra = 0) => (v && !Number.isNaN(day(v)) ? [day(v) + extra] : []);
@@ -58,6 +70,11 @@ export function ProgressBar({
 			: { left: `${(i / segments.length) * 100}%`, width: `calc(${100 / segments.length}% - 2px)` };
 		const label = segmentLabel(g);
 		const cls = `${s.seg} ${s[g.phase]}`;
+		// Đoạn hẹp chỉ hiện dấu trạng thái — chữ cắt còn "Phu…", "P…" không đọc được, chỉ thêm nhiễu.
+		// Tên đủ ở tooltip / aria-label; thanh lớn (trang chi tiết) rộng nên ngưỡng thấp hơn.
+		const share = timed ? (day(g.end_date) + DAY_MS - day(g.start_date)) / span : 1 / segments.length;
+		const wide = barW != null ? share * barW >= (MARK[g.phase] ? 72 : 56) : share >= (size === 'lg' ? 0.08 : 0.2);
+		const name = wide ? <span>{segmentName(g)}</span> : null;
 		return onSelect ? (
 			<button
 				key={g.id}
@@ -69,7 +86,7 @@ export function ProgressBar({
 				onClick={() => onSelect(g)}
 			>
 				{MARK[g.phase] && <span className={s.mark}>{MARK[g.phase]}</span>}
-				<span>{segmentName(g)}</span>
+				{name}
 			</button>
 		) : (
 			<span
@@ -79,7 +96,7 @@ export function ProgressBar({
 				title={label}
 			>
 				{MARK[g.phase] && <span className={s.mark}>{MARK[g.phase]}</span>}
-				<span>{segmentName(g)}</span>
+				{name}
 			</span>
 		);
 	};
@@ -87,6 +104,7 @@ export function ProgressBar({
 	return (
 		<div className={`${s.wrap} ${size === 'lg' ? s.lg : ''}`}>
 			<div
+				ref={barRef}
 				className={s.bar}
 				role='group'
 				aria-label={ariaLabel ?? 'Các vòng khoa'}

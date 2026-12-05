@@ -16,7 +16,9 @@
 
 .input {
 	width: 100%;
-	height: 40px;
+	/* 36px = ô tìm / ô lọc của thanh công cụ và ô chọn trong form (Table.module.css). Trước 40px
+	   nên đứng cạnh chúng (Chấm công, Bảng công, form Thêm học viên…) luôn cao lệch 4px. */
+	height: 36px;
 	padding: 0 36px 0 38px;
 	font-family: inherit;
 	font-size: var(--font-size-compact);
@@ -87,6 +89,16 @@
 	.calendarIcon {
 		left: 2px;
 		padding: 12px;
+	}
+	/* Nút "Xóa ngày" từng chỉ rộng 22px — nới thành 44px, chữ trong ô chừa chỗ tương ứng */
+	.input {
+		padding-right: 44px;
+	}
+	.clearBtn {
+		right: 0;
+		min-width: 44px;
+		min-height: 44px;
+		border-radius: var(--radius-md, 8px);
 	}
 }
 

@@ -3,7 +3,7 @@ import { DocSvg, FileTextSvg, UsersSvg, EyeSvg } from '@/assets/icons';
 import { Badge, Button, Card } from '@/shared/components';
 import { FileViewerModal } from '@/shared/components/FileViewerModal';
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
-import { formatDateVN } from '@/shared/utils/formatDate';
+import { formatDateRange, formatDateVN } from '@/shared/utils/formatDate';
 import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
 import { showToast } from '@/shared/utils/feedback';
 import { ENROLLMENT_STATUS_CFG } from '../../course/types/course.type';
@@ -112,7 +112,7 @@ export function MyRegistrationsCard({ items, onChanged }: { items: MyCourseRegis
 					hideWhenUnavailable
 					style={{ marginBottom: 'var(--space-3)', maxWidth: 520 }}
 				/>
-				<div className={styles.list}>
+				<div className={`${styles.list} ${styles.rowList}`}>
 					{items.map((r) => {
 						return (
 							<div
@@ -284,7 +284,7 @@ export function DepartmentProposalsCard({ groups }: { groups: MyDepartmentPropos
 						disabled={!!busy}
 					/>
 				</div>
-				<div className={styles.list}>
+				<div className={`${styles.list} ${styles.rowList}`}>
 					{groups.map((g) => (
 						<div
 							key={keyOf(g)}
@@ -304,7 +304,7 @@ export function DepartmentProposalsCard({ groups }: { groups: MyDepartmentPropos
 											<span>
 												Thời gian:{' '}
 												<b>
-													{formatDateVN(g.start_date) || '…'} – {formatDateVN(g.end_date) || '…'}
+													{formatDateRange(g.start_date, g.end_date)}
 												</b>
 											</span>
 										)}

@@ -75,7 +75,8 @@ export function CommandsPanel({ devices }: { devices: AttendanceDevice[] }) {
 		<>
 			<div className={styles.filterBar}>
 				<select
-					className={base.pageSizeSelect}
+					// Ô lọc của thanh công cụ (36px) — pageSizeSelect là kiểu ô "20 / trang" (32px), đứng cạnh ô ngày bị thấp lệch
+					className={tbl.filterSelect}
 					value={deviceId}
 					onChange={(e) => setDeviceId(e.target.value ? Number(e.target.value) : '')}
 					aria-label='Lọc theo máy'
@@ -91,7 +92,7 @@ export function CommandsPanel({ devices }: { devices: AttendanceDevice[] }) {
 					))}
 				</select>
 				<select
-					className={base.pageSizeSelect}
+					className={tbl.filterSelect}
 					value={status}
 					onChange={(e) => setStatus(e.target.value as CommandStatus | '')}
 					aria-label='Lọc theo trạng thái'

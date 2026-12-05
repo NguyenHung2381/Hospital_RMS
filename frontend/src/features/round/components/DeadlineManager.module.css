@@ -308,7 +308,7 @@
 .formInput {
 	height: 40px;
 	padding: 0 14px;
-	border: 1.5px solid var(--color-gray-300);
+	border: 1.5px solid var(--outline);
 	border-radius: 8px;
 	font-family: inherit;
 	font-size: var(--font-size-compact);
@@ -361,11 +361,8 @@
 }
 
 /* ── SUPPLEMENT PERMISSION CHIPS ── */
+/* Một nhóm trường trong thẻ form, không đóng khung riêng */
 .supplementBox {
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-200);
-	border-radius: 10px;
-	padding: 12px 14px;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;

@@ -225,3 +225,10 @@
 		border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
 	}
 }
+
+/* Cảm ứng: nút năm trước / năm sau rộng 30px → 44px */
+@media (pointer: coarse) {
+	.nav {
+		width: 44px;
+	}
+}

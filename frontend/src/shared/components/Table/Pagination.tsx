@@ -30,6 +30,13 @@ export function Pagination({
 	infoText,
 }: PaginationProps) {
 	const safe = Math.min(page, Math.max(1, totalPages));
+	// Bảng trống: ô trống của bảng đã nói "không có gì" — thêm "Không có … nào"
+	// và nút trang 1 là lặp thông tin, còn gợi ý bấm được.
+	if (total === 0 && !infoText) return null;
+	// Chỉ 1 trang thì không cần nút chuyển trang; ít hơn cỡ trang nhỏ nhất thì
+	// đổi số dòng/trang cũng không thay đổi gì.
+	const multiPage = totalPages > 1;
+	const showSize = !hideSizeSelect && (multiPage || total > Math.min(...pageSizeOptions));
 
 	const info =
 		infoText ??
@@ -52,7 +59,7 @@ export function Pagination({
 		>
 			<span className={styles.info}>{info}</span>
 			<div className={styles.spacer} />
-			{!hideSizeSelect && (
+			{showSize && (
 				<select
 					className={styles.sizeSelect}
 					aria-label='Số dòng mỗi trang'
@@ -69,6 +76,7 @@ export function Pagination({
 					))}
 				</select>
 			)}
+			{multiPage && (
 			<div className={styles.buttons}>
 				<button
 					type='button'
@@ -117,6 +125,7 @@ export function Pagination({
 					/>
 				</button>
 			</div>
+			)}
 		</nav>
 	);
 }

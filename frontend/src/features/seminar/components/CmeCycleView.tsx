@@ -147,7 +147,7 @@ export default function CmeCycleView({ departments, onCycleYears }: Props) {
 							title='Khoa / Phòng'
 							aria-label='Khoa / Phòng'
 						>
-							<option value=''>Tất cả khoa/phòng</option>
+							<option value=''>Khoa/phòng</option>
 							{departments.map((d) => (
 								<option
 									key={d.id}

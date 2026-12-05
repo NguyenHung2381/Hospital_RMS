@@ -363,18 +363,30 @@ export default function TopicPage() {
 												</button>
 												{/* Khoa + phân loại gộp vào dòng phụ (trước là 2 cột riêng,
 												    đẩy cột Trạng thái/Thao tác ra ngoài khung ở 1440px) */}
-												<div className={styles.topicMeta}>
-													{[
+												{(() => {
+													const meta = [
 														lookup(d.departments, t.department_id),
 														lookup(d.categories, t.category_id),
 														`${t.member_count} thành viên`,
 													]
 														.filter(Boolean)
-														.join(' · ')}
-												</div>
+														.join(' · ');
+													// title: dòng phụ một dòng, cụt "…" khi cột hẹp ⇒ rê chuột xem đủ
+													return (
+														<div
+															className={styles.topicMeta}
+															title={meta}
+														>
+															{meta}
+														</div>
+													);
+												})()}
 											</td>
 											<td>
-												<span className={styles.dateText}>
+												<span
+													className={`${styles.dateText} ${styles.roundText}`}
+													title={lookup(d.rounds, t.round_id) || undefined}
+												>
 													{lookup(d.rounds, t.round_id)}
 												</span>
 											</td>

@@ -398,10 +398,8 @@
 
 /* ── RESPONSIVE ──────────────────────────── */
 @media (max-width: 1024px) {
-	.table {
-		display: block;
-		overflow-x: auto;
-	}
+	/* Không đặt bảng display:block — khung .tableWrap đã cuộn ngang; block làm bảng co theo
+	   nội dung, hở khoảng trống bên phải thẻ ở 1024px */
 	.formGrid2 {
 		grid-template-columns: 1fr;
 	}

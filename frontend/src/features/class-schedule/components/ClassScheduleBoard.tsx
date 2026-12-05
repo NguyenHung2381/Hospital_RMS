@@ -23,7 +23,11 @@ export function ClassScheduleBoard({
 	onOpenCourse,
 	courseFilterLabel = 'Tất cả khóa học',
 	exportName,
+	embedded,
 }: {
+	/** Lịch nằm trong một thẻ đã có viền (tab hồ sơ học viên, cổng /me) → thanh công cụ,
+	 *  thanh tháng, nhóm khóa không đóng khung riêng (tránh khối lồng khối). */
+	embedded?: boolean;
 	load?: (from: string, to: string) => Promise<ClassCalendarResponse>;
 	/** Không truyền = không mở được khóa (vd cổng học viên). */
 	onOpenCourse?: (courseId: string) => void;
@@ -73,7 +77,7 @@ export function ClassScheduleBoard({
 	};
 
 	return (
-			<div className={styles.page}>
+			<div className={embedded ? `${styles.page} ${styles.embedded}` : styles.page}>
 				<div className={styles.toolbar}>
 					<div className={styles.viewSwitcher}>
 						<button type='button'
@@ -91,13 +95,17 @@ export function ClassScheduleBoard({
 							<span className='icon-label'><ListSvg aria-hidden='true' />Danh sách buổi học</span>
 						</button>
 					</div>
-					<YearPicker
-						value={year}
-						onChange={handleYearChange}
-						min={minYear}
-						max={maxYear}
-						currentYear={currentYear}
-					/>
+					{/* Xem tuần / tháng: thanh "‹ Tháng 12, 2026 ›" đã tự sang năm — thêm ô Năm là
+					    2 bộ chuyển thời gian cho cùng một việc. Chỉ cần ở chế độ Năm và Danh sách. */}
+					{(viewMode === 'list' || calMode === 'year') && (
+						<YearPicker
+							value={year}
+							onChange={handleYearChange}
+							min={minYear}
+							max={maxYear}
+							currentYear={currentYear}
+						/>
+					)}
 					<select
 						aria-label='Lọc theo khóa học'
 						className={styles.roundFilter}
@@ -163,6 +171,7 @@ export function ClassScheduleBoard({
 						courses={shownCourses}
 						year={year}
 						onOpenCourse={handleOpenCourse}
+						embedded={embedded}
 					/>
 				) : (
 					<ClassCalendarView
@@ -177,6 +186,7 @@ export function ClassScheduleBoard({
 						canNext={calCanNext}
 						onSelectMonth={handleSelectMonth}
 						onOpenCourse={handleOpenCourse}
+						embedded={embedded}
 					/>
 				)}
 

@@ -172,10 +172,8 @@ export function UserTable({
 												cls={rCfg.avatarCls}
 												size='md'
 											/>
-											<div>
-												<div className={styles.memberName}>{u.full_name}</div>
-												<div className={styles.memberId}>{u.username}</div>
-											</div>
+											{/* Tên đăng nhập đã có ở cột "Đăng nhập / Mã NV" — không lặp dưới tên */}
+											<div className={styles.memberName}>{u.full_name}</div>
 										</div>
 									</td>
 									<td className={styles.td}>

@@ -38,9 +38,27 @@
 .filterOn {
 	font-weight: var(--font-weight-semibold);
 }
+/* Tìm kiếm đứng ĐẦU hàng (quy ước thanh lọc bảng) — để cuối thì ở 1440px nó là ô
+   rớt xuống dòng riêng. Ô chọn co lại được (cắt chữ) thay vì đẩy nhau xuống dòng;
+   !important thắng min-width do selectAutoWidth đặt thẳng trên phần tử. */
 .search {
-	width: 280px;
-	margin-left: auto;
+	order: -1;
+	flex: 0 1 240px;
+	min-width: 180px;
+}
+.filters > .filter {
+	flex: 0 1 auto;
+	min-width: 110px !important;
+}
+/* flex-wrap bẻ dòng TRƯỚC khi co ô ⇒ màn đủ rộng thì cấm xuống dòng để các ô co lại
+   (cắt chữ "Tháng bắt đầu: tất cả"); màn hẹp hơn mới cho xuống dòng. */
+@media (min-width: 901px) {
+	.filters {
+		flex-wrap: nowrap;
+	}
+	.search {
+		min-width: 160px;
+	}
 }
 .linkBtn {
 	padding: 0;
@@ -92,16 +110,16 @@
 	width: 210px;
 }
 .colProgram {
-	width: 170px;
+	width: 150px;
 }
 .colTime {
-	width: 160px;
+	width: 168px;
 }
 .colBar {
 	width: auto;
 }
 .colStatus {
-	width: 190px;
+	width: 180px;
 }
 .table th:last-child {
 	width: 92px;
@@ -144,6 +162,16 @@
 .status {
 	font-size: var(--font-size-sm);
 }
+/* Trạng thái tối đa 2 dòng ("Vòng 1/1 · còn 19 ngày", "Sang Nhi · Sơ sinh 01/12") thay vì cắt
+   giữa chừng — đây là cột người dùng đọc để biết việc cần làm */
+.two {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	white-space: normal;
+	line-height: 1.35;
+}
 .st_pink {
 	color: var(--tone-pink-fg);
 	font-weight: var(--font-weight-semibold);
@@ -176,12 +204,6 @@
 	margin-top: var(--space-3);
 }
 
-@media (max-width: 1024px) {
-	.search {
-		width: 100%;
-		margin-left: 0;
-	}
-}
 /* Điện thoại: bộ lọc mỗi ô 1 dòng; bảng thành thẻ (mobileTableCards) */
 @media (max-width: 640px) {
 	.filter,

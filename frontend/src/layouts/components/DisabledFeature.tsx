@@ -29,10 +29,15 @@ export function DisabledFeature({ homePath, reason = { kind: 'menu' } }: { homeP
 	return (
 		<EmptyState
 			title={isModule ? `Phân hệ ${MODULE_LABEL[reason.module]} đang tắt` : 'Chức năng này đang bị ẩn'}
+			// Đường dẫn cấu hình chỉ có nghĩa với người cấu hình được; học viên / nhân viên đọc câu ngắn, không thuật ngữ
 			desc={
-				isModule
-					? 'Quản trị viên đã tắt cả phân hệ ở Cấu hình hệ thống › Phân hệ chức năng. Dữ liệu vẫn được giữ nguyên, bật lại là dùng tiếp.'
-					: 'Quản trị viên đã ẩn mục này ở Cấu hình hệ thống › Ẩn/hiện chức năng, nên trang không mở được kể cả bằng đường dẫn trực tiếp. Quyền tài khoản của bạn không thay đổi.'
+				!canConfigure
+					? isModule
+						? 'Bệnh viện đang tạm tắt phân hệ này. Dữ liệu của bạn vẫn được giữ nguyên — khi mở lại bạn dùng tiếp bình thường.'
+						: 'Bệnh viện đang tạm ẩn mục này. Quyền tài khoản của bạn không thay đổi.'
+					: isModule
+						? 'Quản trị viên đã tắt cả phân hệ ở Cấu hình hệ thống › Phân hệ chức năng. Dữ liệu vẫn được giữ nguyên, bật lại là dùng tiếp.'
+						: 'Quản trị viên đã ẩn mục này ở Cấu hình hệ thống › Ẩn/hiện chức năng, nên trang không mở được kể cả bằng đường dẫn trực tiếp. Quyền tài khoản của bạn không thay đổi.'
 			}
 			action={
 				<span className={styles.actions}>

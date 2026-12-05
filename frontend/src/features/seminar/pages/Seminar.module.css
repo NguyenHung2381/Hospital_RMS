@@ -167,6 +167,16 @@
 	gap: var(--space-1);
 	border-bottom: 1px solid var(--color-gray-300);
 	margin-bottom: var(--space-3);
+	/* Điện thoại: 3 tab trạng thái dài hơn màn hình (tab "Đã phê duyệt" bị cắt nửa) ⇒ cuộn ngang */
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+	display: none;
+}
+.tabs > * {
+	flex-shrink: 0;
 }
 /* Kiểu tab chung (Table.module.css): chữ gray-700, tab chọn nền xanh nhạt + gạch chân 3px */
 .tab {
@@ -281,7 +291,7 @@
 .formInput,
 .formTextarea {
 	padding: var(--space-2) var(--space-3);
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -360,8 +370,11 @@
 }
 .seqInput {
 	width: 90px;
+	/* Cao bằng ô chọn năm / nút bên cạnh (36px) — trước 30px */
+	min-height: 36px;
+	box-sizing: border-box;
 	padding: 4px 8px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-md);
 	font-family: var(--font-mono);
 	font-size: var(--font-size-sm);
@@ -463,7 +476,7 @@
 .yearStepper {
 	display: inline-flex;
 	align-items: center;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	background: var(--color-gray-50);
 	overflow: hidden;
@@ -473,6 +486,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+	/* flex: none — trước bị co còn 14px trong thanh lọc hẹp */
+	flex: none;
 	width: 30px;
 	align-self: stretch;
 	border: none;
@@ -744,9 +759,8 @@
 	align-items: flex-start;
 	gap: var(--space-2);
 	width: 100%;
-	padding: var(--space-3);
-	border-radius: var(--radius-md);
-	background: var(--color-gray-50);
+	/* Nằm thẳng trong dòng cài đặt, không đóng khung/tô nền riêng */
+	padding-top: var(--space-2);
 }
 .testSteps {
 	margin: 0;
@@ -822,7 +836,7 @@
 	border-radius: var(--radius-md);
 	border: 1px solid transparent;
 }
-.testOptionCorrect { background: var(--color-primary-pale); border-color: var(--tone-green-border); }
+.testOptionCorrect { background: var(--color-primary-pale); }
 .testOption input[type='radio'] { accent-color: var(--color-primary); }
 .testOptionKey { width: 14px; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-gray-500); }
 .testOptionCorrect .testOptionKey { color: var(--color-primary-dark); }
@@ -885,4 +899,22 @@
 	font-family: var(--font-mono);
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-600);
+}
+
+/* Cảm ứng: ô "Số cuối đã cấp" cao 29px → 44px */
+@media (pointer: coarse) {
+	.seqInput {
+		min-height: 44px;
+	}
+	.yearStepper > button:not(.yearStepperToday) {
+		width: 44px;
+	}
+}
+
+/* Điện thoại: cụm lọc năm [Tất cả năm | Theo năm] + stepper rộng hơn ô 140px của
+   thanh lọc nên tràn khung — cho xuống hàng riêng, hai nút chia đều. */
+@media (max-width: 640px) {
+	.tableControls > .yearFilter { flex-basis: 100%; flex-wrap: wrap; }
+	.yearMode { flex: 1 1 auto; }
+	.yearMode > button { flex: 1 1 0; }
 }

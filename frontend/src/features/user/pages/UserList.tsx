@@ -125,13 +125,14 @@ export default function UserList() {
 						<SearchInput
 							value={d.search}
 							onChange={d.setSearch}
-							placeholder='Tìm theo tên, tên đăng nhập, email...'
+							placeholder='Tìm tên, tài khoản…'
+							aria-label='Tìm theo tên, tên đăng nhập, email'
 						/>
 
 						{/* Lọc theo vai trò (chọn nhiều) */}
 						<MultiSelect
 							aria-label='Lọc theo vai trò'
-							placeholder='Tất cả vai trò'
+							placeholder='Vai trò'
 							options={d.roles.map((r) => ({
 								id: r.id,
 								label: `${r.name} (${d.roleCounts[r.id] ?? 0})`,
@@ -146,7 +147,7 @@ export default function UserList() {
 						{/* Lọc theo khoa/phòng (chọn nhiều, có ô tìm vì danh sách dài) */}
 						<MultiSelect
 							aria-label='Lọc theo khoa/phòng'
-							placeholder='Tất cả khoa/phòng'
+							placeholder='Khoa/phòng'
 							searchable
 							options={d.departments.map((dept) => ({
 								id: dept.id,

@@ -34,10 +34,11 @@
 	color: var(--tone-amber-fg);
 }
 
+/* Section tách bằng tiêu đề + vạch kẻ trên, không đóng khung — tab này nằm cả trong modal lẫn trong panel có viền
+   (trang hồ sơ thực hành), khung riêng ở đây sẽ thành hộp lồng hộp */
 .section {
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	padding: var(--space-3) var(--space-4);
+	padding-top: var(--space-4);
+	border-top: 1px solid var(--color-gray-200);
 }
 .sectionTitle {
 	margin: 0 0 var(--space-3);
@@ -154,15 +155,19 @@
 .amendList {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
-	margin: var(--space-3) 0 0;
+	margin: var(--space-2) 0 0;
 	padding: 0;
 	list-style: none;
 }
+/* Mỗi lần sửa là 1 dòng kẻ vạch trong section, không đóng hộp riêng */
 .amendItem {
-	padding: var(--space-3);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
+	padding: var(--space-3) 0;
+}
+.amendItem + .amendItem {
+	border-top: 1px solid var(--color-gray-200);
+}
+.amendItem:last-child {
+	padding-bottom: 0;
 }
 .amendHead {
 	display: flex;

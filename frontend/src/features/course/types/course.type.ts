@@ -121,9 +121,18 @@ export const DISPLAY_STATUS_CFG: Record<
 > = {
 	upcoming: { label: 'Sắp khai giảng', color: 'var(--tone-amber-fg)', bg: 'var(--tone-amber-bg)', tone: 'amber' },
 	enrolling: { label: 'Đang mở đăng ký', color: 'var(--tone-green-fg)', bg: 'var(--tone-green-bg)', tone: 'green' },
-	in_progress: { label: 'Đang trong quá trình học', color: 'var(--tone-teal-fg)', bg: 'var(--tone-teal-bg)', tone: 'teal' },
+	in_progress: { label: 'Đang học', color: 'var(--tone-teal-fg)', bg: 'var(--tone-teal-bg)', tone: 'teal' },
 	completed: { label: 'Hoàn thành', color: 'var(--tone-blue-fg)', bg: 'var(--tone-blue-bg)', tone: 'blue' },
 	cancelled: { label: 'Đã hủy', color: 'var(--tone-red-fg)', bg: 'var(--tone-red-bg)', tone: 'red' },
+};
+
+/** Thứ tự xếp khóa của người học: đang học trước, rồi sắp khai giảng / đang mở; khóa xong xếp sau. */
+export const DISPLAY_STATUS_ORDER: Record<CourseDisplayStatus, number> = {
+	in_progress: 0,
+	upcoming: 1,
+	enrolling: 2,
+	completed: 3,
+	cancelled: 4,
 };
 
 export const ENROLLMENT_STATUS_CFG: Record<EnrollmentStatus, { label: string; color: string; bg: string }> = {

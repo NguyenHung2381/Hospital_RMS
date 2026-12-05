@@ -63,7 +63,8 @@ export function MemberSearchBox({
 					/>
 					<input
 						className={styles.formInput}
-						style={{ paddingLeft: 32 }}
+						// Cao bằng ô vai trò (RoleSelectPill cỡ md, 38px) đứng cạnh — formInput gốc 48px
+						style={{ paddingLeft: 32, height: 38, paddingBlock: 0 }}
 						aria-label='Tìm nhân viên theo tên hoặc mã nhân viên'
 						placeholder='Tìm theo tên, mã nhân viên...'
 						value={memberQuery}

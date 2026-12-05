@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-03T04:22:56.451Z",
+        "reason": "User chose Inter (UI) + Literata (titles) on 2026-11-05 as the approved project font direction; email templates follow it"
+      }
+    ]
+  }
+}

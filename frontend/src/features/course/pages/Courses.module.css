@@ -66,6 +66,9 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 4px;
+	/* Tên chương trình dài không được kéo cột ra (bảng khóa từng tràn ngang ở 1440px) —
+	   thẻ cắt "…", tên đủ ở tooltip */
+	max-width: 240px;
 }
 .programTag {
 	max-width: 100%;
@@ -89,6 +92,20 @@
 .programMore:hover {
 	background: var(--color-primary-dark);
 	color: #fff;
+}
+/* Màn chạm: luật touch-target của global.css kéo nút cao 48px → nền xanh thành khối to
+   giữa các thẻ 22px. Giữ vùng chạm cao nhưng chỉ hiện chữ dạng liên kết. */
+@media (pointer: coarse) {
+	.programMore,
+	.programMore:hover {
+		display: inline-flex;
+		align-items: center;
+		padding-inline: 2px;
+		background: none;
+		color: var(--color-primary-dark);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
 }
 .badge {
 	font-size: var(--font-size-2xs);
@@ -190,7 +207,7 @@
 .formInput {
 	width: 100%;
 	padding: var(--space-2) var(--space-3);
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -220,7 +237,7 @@
 .formTextarea {
 	width: 100%;
 	padding: var(--space-2) var(--space-3);
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -366,6 +383,15 @@
 	border-radius: var(--radius-xl);
 	padding: var(--space-5);
 	min-height: 320px;
+}
+/* Bảng (tableCard) nằm trong stepPanel: stepPanel đã là khung → bỏ khung riêng của bảng, tràn sát mép panel,
+   chỉ giữ vạch kẻ trên. div. để thắng .tableCard dùng chung mà không sửa file chung */
+div.panelTable {
+	margin-inline: calc(-1 * var(--space-5));
+	border: none;
+	border-top: 1px solid var(--color-gray-100);
+	border-radius: 0;
+	background: transparent;
 }
 
 /* Thanh chương trình đang làm việc (khóa nhiều chương trình): quay lại danh sách · tên · đổi chương trình */
@@ -733,25 +759,25 @@
 }
 .subInput {
 	padding: 7px 10px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-compact);
 	background: var(--color-gray-50);
 }
+/* Danh sách phụ trong tab / modal: mỗi mục là 1 dòng kẻ vạch, không đóng hộp riêng (tab nằm trong stepPanel có viền) */
 .subList {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
 }
 .subRow {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: 10px 12px;
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
+	padding: 10px 0;
+}
+.subRow + .subRow {
+	border-top: 1px solid var(--color-gray-100);
 }
 .subRowMain {
 	flex: 1;
@@ -769,25 +795,31 @@
 	margin-top: 4px;
 	font-variant-numeric: tabular-nums;
 }
-/* Thẻ 1 vòng thực hành GPHN (RotationsPanel) */
+/* 1 vòng thực hành GPHN (RotationsPanel) — dòng kẻ vạch trong panel / modal, không đóng thẻ riêng */
 .rotCard {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	padding: 12px 14px;
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
+	padding: var(--space-4) 0;
 }
-.rotWarn {
-	border-color: var(--tone-red-border);
-	background: var(--tone-red-bg);
+.rotCard + .rotCard {
+	border-top: 1px solid var(--color-gray-100);
 }
-/* Vòng vừa bấm trên thanh tiến độ ở đầu hồ sơ — viền đậm, cuộn tới chừa khoảng trên */
+/* Vòng có cảnh báo: tên vòng đỏ (nội dung cảnh báo in đỏ ở cuối dòng) */
+.rotWarn > .rotHead > :first-child {
+	color: var(--tone-red-fg);
+}
+/* Vòng vừa bấm trên thanh tiến độ ở đầu hồ sơ — tô nền tràn ra lề, cuộn tới chừa khoảng trên */
 .rotFocus {
-	border-color: var(--color-primary);
-	box-shadow: 0 0 0 1px var(--color-primary);
+	margin-inline: calc(-1 * var(--space-3));
+	padding-inline: var(--space-3);
+	border-radius: var(--radius-lg);
+	background: var(--color-primary-pale);
 	scroll-margin-top: calc(64px + var(--space-4)); /* thanh đầu trang AdminLayout cao 64px */
+}
+.rotCard.rotFocus,
+.rotFocus + .rotCard {
+	border-top-color: transparent;
 }
 .rotFocus:focus {
 	outline: none;
@@ -866,14 +898,11 @@
 	opacity: 0.5;
 	cursor: not-allowed;
 }
+/* Người hướng dẫn đã chọn: chữ thường ngay dưới nhãn, không đóng hộp (đã nằm trong dòng vòng thực hành) */
 .mentorCard {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	padding: 12px 14px;
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-white);
 }
 .mentorHead {
 	display: flex;
@@ -996,6 +1025,9 @@
 	}
 	.stepPanel {
 		padding: var(--space-3);
+	}
+	div.panelTable {
+		margin-inline: calc(-1 * var(--space-3));
 	}
 	.table {
 		display: block;

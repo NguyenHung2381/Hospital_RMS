@@ -745,3 +745,21 @@ export const transferWaitlisted = (courseId: string, enrollmentIds: string[]) =>
 	apiClient.post<{ moved: number; skipped: number; full: number }>(`/courses/${seg(courseId)}/waitlist-transfer`, {
 		enrollment_ids: enrollmentIds,
 	});
+
+/** Đơn đăng ký chờ duyệt (mọi khóa) — sidebar admin, Việc của tôi và trang Đăng ký chờ duyệt dùng chung cache. */
+export interface PendingEnrollment {
+	id: string;
+	course_id: string;
+	course_name: string;
+	trainee_name: string;
+	program_id: string | null;
+	program_code: string | null;
+	program_name: string | null;
+	registered_at: string | null;
+	training_type_name: string | null;
+}
+
+export const pendingEnrollmentsQuery = {
+	queryKey: ['courses', 'pending-enrollments'],
+	queryFn: () => apiClient.get<PendingEnrollment[]>('/courses/pending-enrollments'),
+};

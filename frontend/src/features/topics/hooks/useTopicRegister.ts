@@ -176,6 +176,16 @@ export function useTopicRegister(): TopicRegisterState {
 			setRounds(r.data);
 			setCategories(c.data);
 			setDepts(d.data);
+			// Không có link đợt và chỉ một đợt đang nhận đăng ký ⇒ chọn sẵn, bỏ bước bấm
+			// "Chọn đợt này" (form công khai cũng vậy). "Đổi đợt" vẫn quay về danh sách.
+			if (publicToken) return;
+			const open = r.data.filter(
+				(x) => (!x.status || x.status === 'active') && x.registration_open !== false,
+			);
+			if (open.length === 1) {
+				setPickedRoundId(open[0].id);
+				setFormState((prev) => ({ ...prev, round_id: open[0].id }));
+			}
 		});
 		const tokenLoad = publicToken
 			? getTopicRoundByToken(publicToken)

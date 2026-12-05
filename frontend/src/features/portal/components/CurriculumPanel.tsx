@@ -71,12 +71,15 @@ export function CurriculumPanel({ lessons, grade }: Props) {
 						</strong>
 					</div>
 				)}
-				<div className={styles.metric}>
-					<span>Tiết lý thuyết · thực hành</span>
-					<strong>
-						{theory} · {practice}
-					</strong>
-				</div>
+				{/* Chương trình chưa khai số tiết ⇒ bỏ ô "0 · 0" vô nghĩa */}
+				{theory + practice > 0 && (
+					<div className={styles.metric}>
+						<span>Tiết lý thuyết · thực hành</span>
+						<strong>
+							{theory} · {practice}
+						</strong>
+					</div>
+				)}
 				<div className={styles.metric}>
 					<span>{hasResult && !grade?.locked ? 'Kết quả khóa (chưa chốt)' : 'Kết quả khóa'}</span>
 					{hasResult && grade ? (
@@ -129,15 +132,18 @@ export function CurriculumPanel({ lessons, grade }: Props) {
 											onClick={() => setOpen(isOpen ? null : key)}
 										>
 											<span className={styles.no}>{i + 1}</span>
-											<span className={styles.code}>{l.code || '—'}</span>
+											{/* Ô trống: bảng rộng vẫn giữ "—" cho thẳng cột, điện thoại ẩn hẳn (không còn "– TC — LT/TH 0/0") */}
+											<span className={`${styles.code} ${l.code ? '' : styles.blank}`}>{l.code || '—'}</span>
 											<span className={styles.title}>
 												{l.title}
 											</span>
-											<span className={`${styles.num} ${styles.tc}`}>
+											<span className={`${styles.num} ${styles.tc} ${l.credits ? '' : styles.blank}`}>
 												<span className={styles.mLabel}>TC </span>
 												{l.credits || '—'}
 											</span>
-											<span className={`${styles.num} ${styles.hours}`}>
+											<span
+												className={`${styles.num} ${styles.hours} ${l.theory_hours || l.practice_hours ? '' : styles.blank}`}
+											>
 												<span className={styles.mLabel}>LT/TH </span>
 												{l.theory_hours}/{l.practice_hours}
 											</span>

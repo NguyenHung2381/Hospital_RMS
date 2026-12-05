@@ -44,6 +44,10 @@ export interface MyEnrolledCourse extends MyCourseBase {
 	enrollment_status: EnrollmentStatus;
 	registered_at: string;
 	program_name: string | null;
+	/** Khóa GPHN mở liên tục — thời gian học là của hồ sơ thực hành (practice_start/end), không phải của khóa */
+	is_rolling?: boolean | null;
+	practice_start?: string | null;
+	practice_end?: string | null;
 	/** Lớp của mình khi chương trình mở thêm lớp (2, 3…); null = chương trình chỉ 1 lớp / chưa duyệt */
 	class_no: number | null;
 	cert_no: string | null;

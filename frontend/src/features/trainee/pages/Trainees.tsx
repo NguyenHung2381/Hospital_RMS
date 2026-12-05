@@ -321,7 +321,8 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 						<SearchInput
 							value={d.search}
 							onChange={d.handleSearch}
-							placeholder='Tìm theo tên, CCCD, điện thoại, email...'
+							placeholder='Tìm tên, CCCD, SĐT…'
+							aria-label='Tìm theo tên, CCCD, điện thoại, email'
 						/>
 						<TraineeScopeFilters
 							f={f}
@@ -384,7 +385,7 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 								<>
 									<th className={styles.th}>Liên hệ</th>
 									<th className={styles.th}>Đối tượng</th>
-									<th className={styles.th}>Khoa / Phòng</th>
+									<th className={styles.th}>Khoa / Đơn vị</th>
 								</>
 							)}
 							<th
@@ -524,7 +525,8 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 													)}
 												</td>
 												<td className={styles.td}>
-													<span className={styles.descText}>{t.department_name ?? '—'}</span>
+													{/* Nội viện: khoa/phòng; ngoại viện: đơn vị công tác — trước chỉ đọc khoa nên ngoại viện luôn "—" */}
+													<span className={styles.descText}>{t.department_name || t.workplace || '—'}</span>
 												</td>
 											</>
 										)}

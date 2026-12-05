@@ -143,6 +143,14 @@ select {
 	-webkit-appearance: none;
 }
 
+/* Ô nhập chữ cùng line-height với <select> (select.css đặt 1.4). Trước đây input để
+   `normal` (~1.2) nên cùng một class formInput mà input cao 35px, select 38px — hai ô
+   đứng cạnh nhau trong form lệch nhau. Độ ưu tiên (0,0,1): module tự đặt vẫn thắng. */
+input:where(:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='button']):not([type='submit']):not([type='hidden'])),
+textarea {
+	line-height: 1.4;
+}
+
 label {
 	display: inline-block;
 	cursor: pointer;
@@ -324,6 +332,13 @@ table {
 	input[type='submit'] {
 		min-height: var(--touch-target-min);
 	}
+
+	/* Ô tích / nút chọn gốc của trình duyệt chỉ 13px (Hội thảo, Tập huấn, Tuân thủ CME…) →
+	   22px. :where() độ ưu tiên 0: ô tự vẽ có class đặt kích thước riêng vẫn giữ nguyên. */
+	:where(input[type='checkbox'], input[type='radio']) {
+		width: 22px;
+		height: 22px;
+	}
 }
 
 /* === MODAL TRÊN MÀN HẸP === (theo bề rộng cửa sổ, không theo loại con trỏ) */
@@ -387,6 +402,16 @@ table {
 	}
 }
 
+/* Thẻ trên điện thoại (bảng data-cards): tên dạng liên kết (học viên, khóa học…) chỉ cao ~17px.
+   Nới vùng chạm dọc bằng đệm + lề âm — chữ và bố cục thẻ không đổi. */
+@media (max-width: 640px) and (pointer: coarse) {
+	table[data-cards] td a[href] {
+		display: inline-block;
+		padding-block: 10px;
+		margin-block: -10px;
+	}
+}
+
 /* Bảng danh sách → danh sách thẻ trên điện thoại. data-cards/data-label do
    shared/utils/mobileTableCards.ts gắn (nhãn = tiêu đề cột). !important vì mỗi
    feature tự đặt padding/width/nowrap/sticky cho th/td bằng class riêng. */
@@ -419,8 +444,14 @@ table {
 		border-radius: var(--radius-lg);
 		box-shadow: none !important;
 	}
-	table[data-cards] tr[data-has-check] {
+	/* Ô chọn nằm góc phải trên: chỉ dòng tiêu đề thẻ chừa chỗ cho nó, phần thân
+	   thẻ giữ đệm hai bên bằng nhau. Thẻ không có ô tiêu đề (data-card-titled do
+	   mobileTableCards.ts gắn) thì cả thẻ chừa như cũ. */
+	table[data-cards] tr[data-has-check]:not([data-card-titled]) {
 		padding-right: 44px;
+	}
+	table[data-cards] tr[data-has-check] td[data-card-title] {
+		padding-right: 28px !important;
 	}
 	/* Nhãn neo cột trái 34%, nội dung chảy tự do bên phải (ô nhiều phần tử
 	   con, badge… giữ nguyên bố cục gốc) */
@@ -452,6 +483,17 @@ table {
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	/* Nhãn dài ("Đăng nhập / Mã NV"): 2 dòng thay vì cắt; ô cao đủ 2 dòng nhãn */
+	table[data-cards] td[data-label-long]::before {
+		white-space: normal;
+		line-height: 1.35;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+	}
+	table[data-cards] td[data-label-long] {
+		min-height: 2.6em;
+	}
 	/* Ô không tiêu đề (cột Thao tác…) tràn hết thẻ, căn phải */
 	table[data-cards] td[data-label=''] {
 		display: flex;
@@ -471,6 +513,7 @@ table {
 	/* Ô tên/tiêu đề đầu tiên làm đầu thẻ: bỏ nhãn cột ("Người dùng", "Tên"…) vốn
 	   thừa, tràn hết bề ngang thẻ. */
 	table[data-cards] td[data-card-title] {
+		order: -1;
 		padding-left: 0 !important;
 		padding-bottom: var(--space-1) !important;
 	}

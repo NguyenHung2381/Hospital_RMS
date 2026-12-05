@@ -24,11 +24,10 @@
 	color: var(--color-gray-800);
 }
 
-/* Bảng loại × mục: cuộn ngang trên màn hẹp thay vì bóp cột */
+/* Bảng loại × mục: cuộn ngang trên màn hẹp thay vì bóp cột.
+   Không đóng khung riêng (đã nằm trong .wrap) — chỉ còn vạch kẻ của các dòng. */
 .tableWrap {
 	overflow-x: auto;
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-md, 6px);
 }
 
 .table {

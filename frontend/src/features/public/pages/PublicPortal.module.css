@@ -23,11 +23,13 @@
 	color: var(--tone-red-fg);
 }
 
+/* Viền --outline (≥3:1) như <select> và ô chọn ngày (select.css / DatePicker) — trước gray-200 nhạt hơn
+   nên ô chữ trông "mờ" cạnh ô chọn khoa/phòng, ngày sinh viền đậm */
 .input,
 .select,
 .textarea {
 	padding: var(--space-2) var(--space-3);
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -78,19 +80,6 @@
 	background: var(--color-gray-50);
 	border-bottom: 1px solid var(--color-gray-100);
 }
-.stepNo {
-	flex: none;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 28px;
-	height: 28px;
-	border-radius: 50%;
-	background: var(--color-primary-dark);
-	color: var(--color-white);
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-bold);
-}
 .sectionHeading {
 	display: flex;
 	align-items: center;
@@ -117,6 +106,70 @@
 }
 .sectionBody {
 	padding: var(--space-6);
+}
+
+/* Khối của FormSection (form đăng ký đề tài, hội nghị) — giống .panel của form Đăng ký khóa học */
+.formSec {
+	margin-bottom: var(--space-4);
+	padding: var(--space-6);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-xl, 14px);
+	background: var(--color-white);
+	scroll-margin-top: 88px;
+}
+.formSecHead {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	margin-bottom: var(--space-5);
+}
+.formSecHeadText {
+	flex: 1;
+	min-width: 0;
+}
+.formSecNo {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	margin-top: 1px;
+	border: 1.5px solid var(--color-gray-300);
+	border-radius: 50%;
+	background: var(--color-white);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-600);
+}
+.formSecTitle {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin: 0;
+	font-family: var(--font-display);
+	font-size: var(--font-size-xl);
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--color-gray-900);
+}
+.formSecTitle .optionalTag {
+	font-family: var(--font-body);
+}
+.formSecDesc {
+	margin: var(--space-1) 0 0;
+	font-size: var(--font-size-sm);
+	line-height: 1.5;
+	color: var(--color-gray-600);
+}
+@media (max-width: 768px) {
+	.formSec {
+		padding: var(--space-4);
+	}
+	.formSecNo {
+		width: 26px;
+		height: 26px;
+	}
 }
 /* Nhóm con trong 1 khối (VD: "Thông tin cá nhân" / "Thông tin liên hệ") */
 .subGroup + .subGroup,
@@ -499,7 +552,8 @@
 	width: 100%;
 }
 .searchFieldDate {
-	flex: 0 0 180px;
+	/* đủ chỗ cho gợi ý "Chọn ngày (DD/MM/YYYY)" — 180px cắt còn "(DD/N" */
+	flex: 0 0 240px;
 	min-width: 0;
 }
 .searchHint {
@@ -693,14 +747,12 @@
 .ticketStep_fail .ticketStepText { color: var(--tone-red-fg); }
 .testIntro { display: flex; flex-direction: column; gap: var(--space-3); }
 .testIntro .submitBtn { margin-top: 0; }
-.testFacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: var(--space-2); }
+/* Số câu / điểm / phút: hàng nhãn – giá trị chữ thường trong khung bài test, không ô tô nền riêng */
+.testFacts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); }
 .testFacts > span {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	padding: var(--space-2);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
+	align-items: flex-start;
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
 }
@@ -729,4 +781,68 @@
 .testOptionOn {
 	border-color: var(--color-primary);
 	background: var(--color-primary-pale);
+}
+
+/* ── Lựa chọn dạng dòng trong khối .section (bài test qua QR: "Tôi là…", "Không phải tôi") ──
+   Mỗi lựa chọn là một dòng tràn mép khối (không phải thẻ con): vạch kẻ ngăn dòng; danh sách nằm
+   cuối khối thì dòng cuối dùng luôn góc bo dưới của khối. margin âm = đệm của .sectionBody */
+.rowList {
+	display: flex;
+	flex-direction: column;
+	max-height: 320px;
+	overflow-y: auto;
+	margin-inline: calc(-1 * var(--space-6));
+	border-top: 1px solid var(--color-gray-100);
+}
+.rowList:last-child {
+	margin-bottom: calc(-1 * var(--space-6));
+}
+.rowItem {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	width: 100%;
+	padding: var(--space-3) var(--space-6);
+	border: none;
+	background: transparent;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 0.15s var(--ease-out);
+}
+.rowItem + .rowItem {
+	border-top: 1px solid var(--color-gray-100);
+}
+.rowItem:hover:not(:disabled) {
+	background: var(--color-primary-pale);
+}
+.rowItem:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: -2px;
+}
+.rowItem:disabled {
+	cursor: default;
+}
+/* Nút cuối khối .section: tách bằng vạch kẻ, không thành ô nền xám có viền riêng như .formFooter */
+.formFooterFlat {
+	margin-top: var(--space-5);
+	padding: var(--space-5) 0 0;
+	border: none;
+	border-top: 1px solid var(--color-gray-100);
+	border-radius: 0;
+	background: transparent;
+}
+@media (max-width: 640px) {
+	.rowList {
+		margin-inline: calc(-1 * var(--space-4));
+	}
+	.rowList:last-child {
+		margin-bottom: calc(-1 * var(--space-4));
+	}
+	.rowItem {
+		padding-inline: var(--space-4);
+	}
+	.formFooterFlat {
+		padding: var(--space-4) 0 0;
+	}
 }

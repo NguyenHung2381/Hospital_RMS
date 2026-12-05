@@ -27,6 +27,7 @@ export function TraineeScheduleTab({ traineeId }: { traineeId?: string }) {
 			onOpenCourse={openCourse}
 			courseFilterLabel='Tất cả lớp đang học'
 			exportName='Lịch học'
+			embedded
 		/>
 	);
 }

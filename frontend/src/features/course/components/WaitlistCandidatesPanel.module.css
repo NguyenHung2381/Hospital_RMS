@@ -53,14 +53,12 @@
 	padding: 0 16px 14px;
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
 }
 
+/* Mỗi lớp là 1 nhóm kẻ vạch ngay trên nền khối, không đặt thẻ trắng có viền bên trong */
 .group {
-	padding: 10px 12px;
-	border-radius: var(--radius-lg);
-	background: var(--color-white);
-	border: 1px solid var(--tone-amber-border);
+	padding: 10px 0;
+	border-top: 1px solid var(--tone-amber-border);
 }
 
 .groupHead {
@@ -92,7 +90,7 @@
 }
 
 .row:hover {
-	background: var(--tone-amber-bg);
+	background: var(--color-white);
 }
 
 .pos {

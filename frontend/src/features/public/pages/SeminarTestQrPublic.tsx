@@ -158,6 +158,7 @@ export default function SeminarTestQrPublic() {
 
 	return (
 		<PublicLayout
+			plain
 			bare
 			title='Bài kiểm tra hội nghị'
 			subtitle={seminar.title}
@@ -290,7 +291,6 @@ function EnterForm({
 			<AlertSvg /> {error}
 		</div>
 	);
-	const cardBtn = { textAlign: 'left', background: 'none', font: 'inherit' } as const;
 
 	if (ticketHolder)
 		return (
@@ -305,11 +305,10 @@ function EnterForm({
 						ký".
 					</p>
 					{errorBox}
-					<div className={styles.courseList}>
+					<div className={styles.rowList}>
 						<button
 							type='button'
-							className={styles.courseCard}
-							style={cardBtn}
+							className={styles.rowItem}
 							disabled={busy}
 							onClick={() => void send({ as_guest: true })}
 						>
@@ -333,11 +332,10 @@ function EnterForm({
 						và nhập mã nhân viên để bài làm được ghi vào đăng ký của bạn.
 					</p>
 					{errorBox}
-					<div className={styles.courseList}>
+					<div className={styles.rowList}>
 						<button
 							type='button'
-							className={styles.courseCard}
-							style={cardBtn}
+							className={styles.rowItem}
 							disabled={busy}
 							onClick={() => pickSource('internal')}
 						>
@@ -346,8 +344,7 @@ function EnterForm({
 						</button>
 						<button
 							type='button'
-							className={styles.courseCard}
-							style={cardBtn}
+							className={styles.rowItem}
 							disabled={busy}
 							onClick={() => void send({ as_guest: true })}
 						>
@@ -371,13 +368,12 @@ function EnterForm({
 						bạn.
 					</p>
 					{errorBox}
-					<div className={styles.courseList}>
+					<div className={styles.rowList}>
 						{choices.map((c) => (
 							<button
 								key={c.id}
 								type='button'
-								className={styles.courseCard}
-								style={cardBtn}
+								className={styles.rowItem}
 								disabled={busy}
 								onClick={() => void send({ participant_id: c.id })}
 							>
@@ -390,8 +386,7 @@ function EnterForm({
 						))}
 						<button
 							type='button'
-							className={styles.courseCard}
-							style={cardBtn}
+							className={styles.rowItem}
 							disabled={busy}
 							onClick={() => void send({ as_guest: true })}
 						>
@@ -399,7 +394,7 @@ function EnterForm({
 							<span className={styles.courseMeta}>Làm bài với tư cách khách</span>
 						</button>
 					</div>
-					<div className={styles.formFooter}>
+					<div className={`${styles.formFooter} ${styles.formFooterFlat}`}>
 						<button
 							type='button'
 							className={styles.searchBtn}
@@ -504,7 +499,7 @@ function EnterForm({
 								</div>
 							)}
 						</div>
-						<div className={styles.formFooter}>
+						<div className={`${styles.formFooter} ${styles.formFooterFlat}`}>
 							{source === 'internal' && captcha.field}
 							<button
 								type='submit'

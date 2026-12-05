@@ -1,34 +1,27 @@
 /* Một dòng tài liệu đính kèm của đề tài (icon loại file, tên, thông tin, Xem / Tải). */
 
+/* Danh sách nằm trong panel/thẻ có viền của trang dùng nó → dòng ngăn bằng vạch
+ * kẻ, không đóng khung từng tệp. */
 .filesEmpty {
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-400);
-	padding: var(--space-3) var(--space-4);
-	background: var(--color-gray-50);
-	border-radius: var(--radius-lg);
-	border: 1px solid var(--color-gray-100);
+	padding: var(--space-2) 0;
 }
 
 .filesList {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
 }
 
 .fileItem {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	padding: 8px 12px;
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	transition: background var(--transition-fast);
+	padding: 8px 0;
 }
 
-.fileItem:hover {
-	background: var(--color-white);
-	border-color: var(--color-gray-200);
+.fileItem + .fileItem {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 .fileIcon {

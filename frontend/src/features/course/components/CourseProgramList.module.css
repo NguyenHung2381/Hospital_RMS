@@ -366,3 +366,16 @@
 		display: none;
 	}
 }
+
+/* Điện thoại: 2 nút đầu mục chia đều 1 hàng dưới tiêu đề (trước đó xuống dòng lệch nhau) */
+@media (max-width: 640px) {
+	.headActions {
+		width: 100%;
+		flex-wrap: nowrap;
+	}
+	.headActions > * {
+		flex: 1 1 0;
+		min-width: 0;
+		justify-content: center;
+	}
+}

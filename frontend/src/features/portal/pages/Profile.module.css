@@ -211,7 +211,7 @@
 
 .formInput {
 	padding: 10px 40px 10px 12px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-800);

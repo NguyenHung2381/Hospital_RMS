@@ -46,21 +46,25 @@ function labelCards(table: HTMLTableElement, rawLabels: string[]) {
 	setAttr(table, 'data-cards', true);
 	for (const row of bodyRows(table)) {
 		let col = 0;
-		let titleDone = false;
+		let seen = 0;
+		let titleCell: HTMLTableCellElement | null = null;
 		for (const cell of Array.from(row.cells)) {
 			// Ô gộp cột (dòng rỗng, dòng chi tiết mở rộng) → không nhãn, tràn hết thẻ
 			const label = cell.colSpan > 1 ? '' : (labels[col] ?? '');
 			if (cell.getAttribute('data-label') !== label) cell.setAttribute('data-label', label);
+			// Nhãn dài (> ~14 ký tự) được xuống 2 dòng thay vì bị cắt "Đăng nhập /…"
+			setAttr(cell, 'data-label-long', label.length > 14);
 			col += cell.colSpan;
 
-			// Đầu thẻ = ô có nội dung đầu tiên (bỏ ô chọn, STT, ô nút) nếu là cột tên
-			let isTitle = false;
-			if (!titleDone && label && label !== 'STT' && label !== '#' && !cell.querySelector(':scope > input[type="checkbox"]:only-child')) {
-				titleDone = true;
-				isTitle = TITLE_HEADER.test(label) || !!cell.querySelector(TITLE_CELL);
+			// Đầu thẻ = cột tên trong 3 ô có nội dung đầu tiên (bỏ ô chọn, STT, ô nút) —
+			// không chỉ ô đầu: bảng đề tài có cột "Mã đề tài" đứng trước "Tên đề tài".
+			if (!titleCell && seen < 3 && label && label !== 'STT' && label !== '#' && !cell.querySelector(':scope > input[type="checkbox"]:only-child')) {
+				seen += 1;
+				if (TITLE_HEADER.test(label) || cell.querySelector(TITLE_CELL)) titleCell = cell;
 			}
-			setAttr(cell, 'data-card-title', isTitle);
 		}
+		for (const cell of Array.from(row.cells)) setAttr(cell, 'data-card-title', cell === titleCell);
+		setAttr(row, 'data-card-titled', !!titleCell);
 	}
 }
 

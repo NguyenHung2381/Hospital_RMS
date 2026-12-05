@@ -265,7 +265,7 @@
 	display: flex;
 	align-items: center;
 	min-width: 0;
-	border: 1px solid var(--color-gray-300);
+	border: 1px solid var(--outline);
 	border-radius: var(--radius-md);
 	background: var(--color-white);
 	overflow: hidden;

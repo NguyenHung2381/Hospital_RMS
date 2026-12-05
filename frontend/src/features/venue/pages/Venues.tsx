@@ -149,7 +149,7 @@ export default function Venues() {
 							}}
 						/>
 						<select
-							className={base.pageSizeSelect}
+							className={tbl.filterSelect}
 							aria-label='Lọc theo mục đích sử dụng'
 							value={scopeFilter}
 							onChange={(e) => {

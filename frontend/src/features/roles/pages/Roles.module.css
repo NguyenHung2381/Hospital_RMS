@@ -391,13 +391,6 @@
 
 /* Thanh chọn tất cả theo resource */
 
-/* ── RESPONSIVE ──────────────────────────── */
-@media (max-width: 1024px) {
-	.table {
-		display: block;
-		overflow-x: auto;
-	}
-}
 
 /* ── Công cụ xem quyền: so sánh vai trò, tra cứu quyền người dùng, lọc ma trận ── */
 .viewToolbar {

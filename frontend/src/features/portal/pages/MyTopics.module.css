@@ -179,7 +179,7 @@
 	width: 100%;
 	padding: var(--space-2) var(--space-3) var(--space-2)
 		calc(var(--space-3) + 14px + var(--space-2));
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -524,11 +524,9 @@
 	margin-bottom: var(--space-3);
 }
 
+/* Panel chi tiết đã có viền → mô tả, thành viên, lịch sử nằm thẳng trong panel,
+ * không đóng khung riêng (tránh khối lồng khối) */
 .descBox {
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	padding: var(--space-4);
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-700);
 	line-height: 1.7;
@@ -538,23 +536,14 @@
 .membersGrid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-	gap: 10px;
+	gap: var(--space-1) var(--space-5);
 }
 
 .memberCard {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 10px 14px;
-	background: #ffffff;
-	border-radius: var(--radius-xl, 12px);
-	border: 1px solid var(--color-gray-200);
-	transition: all 0.2s ease;
-}
-
-.memberCard:hover {
-	background: #ffffff;
-	border-color: rgba(16, 185, 129, 0.35);
+	padding: var(--space-2) 0;
 }
 
 .memberAvatar {
@@ -655,17 +644,17 @@
 .historyList {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
 }
 
 .historyItem {
-	padding: var(--space-3) var(--space-4);
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
+	padding: var(--space-3) 0;
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
+}
+
+.historyItem + .historyItem {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 .historyTop {
@@ -847,7 +836,7 @@
 
 .editTextarea {
 	padding: 8px 12px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -892,15 +881,12 @@
 }
 
 /* ── SUPPLEMENT: FILE UPLOAD ── */
+/* Nằm thẳng trong panel chi tiết — không đóng khung thêm quanh vùng thả file */
 .uploadArea {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
 	margin-bottom: var(--space-4);
-	padding: var(--space-4);
-	background: var(--color-white);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-xl);
 }
 
 .uploadDropzone {
@@ -965,7 +951,6 @@
 .pendingList {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
 	max-height: 150px;
 	overflow-y: auto;
 	padding-right: 2px;
@@ -980,20 +965,16 @@
 	border-radius: 999px;
 }
 
+/* File chờ tải: dòng ngăn bằng vạch kẻ, không thẻ con */
 .pendingItem {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-2) var(--space-3);
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	transition: all var(--transition-fast);
+	padding: var(--space-2) 0;
 }
 
-.pendingItem:hover {
-	background: var(--color-white);
-	border-color: var(--color-gray-300);
+.pendingItem + .pendingItem {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 .pendingItem > svg {
@@ -1056,7 +1037,7 @@
 
 .batchNoteInput {
 	padding: 8px 12px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);

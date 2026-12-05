@@ -34,6 +34,50 @@
 	box-shadow: var(--shadow-md);
 }
 
+/* Danh sách nằm trong Card (đã có viền): mỗi mục là một dòng, ngăn bằng vạch kẻ —
+ * không đóng khung từng mục. Dùng kèm .list: className={`${list} ${rowList}`}. */
+.rowList {
+	gap: 0;
+}
+
+.rowList > .item {
+	border: none;
+	border-radius: 0;
+	background: transparent;
+	padding: 12px 0;
+}
+
+.rowList > .item + .item {
+	border-top: 1px solid var(--color-gray-100);
+}
+
+.rowList > .item:not(.clickable):first-child {
+	padding-top: 0;
+}
+
+.rowList > .item:not(.clickable):last-child {
+	padding-bottom: 0;
+}
+
+/* Dòng bấm được: nền hover tràn nhẹ ra hai bên để chữ không dính mép nền */
+.rowList > .clickable {
+	width: calc(100% + 2 * var(--space-3));
+	margin: 0 calc(-1 * var(--space-3));
+	padding: 12px var(--space-3);
+	border-radius: var(--radius-md);
+	transition: background-color 0.15s;
+}
+
+.rowList > .clickable:hover {
+	background: var(--color-primary-pale);
+	box-shadow: none;
+}
+
+.rowList > .clickable:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: -2px;
+}
+
 /* ── Chi tiết khóa học: thẻ tóm tắt + tab ── */
 .summary {
 	display: flex;
@@ -68,28 +112,35 @@
 
 .stats {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(100px, 1fr));
+	/* auto-fit: khóa GPHN chỉ 3 ô ⇒ 3 ô giãn đủ hàng, không chừa 1 chỗ trống */
+	grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
 	gap: 10px;
 	flex: 0 1 580px;
 }
 
+/* Ô số liệu trong thẻ tóm tắt: số + nhãn chữ thường, không đóng khung; hover chỉ đổi nền */
 .stat {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
 	gap: 2px;
-	padding: 10px 14px;
-	border: 1px solid var(--color-gray-200);
-	border-radius: 10px;
-	background: var(--color-gray-50);
+	padding: 8px 10px;
+	border: none;
+	border-radius: var(--radius-md);
+	background: transparent;
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
-	transition: border-color 0.15s;
+	transition: background-color 0.15s;
 }
 
 .stat:hover {
-	border-color: var(--color-primary);
+	background: var(--color-primary-pale);
+}
+
+.stat:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: -2px;
 }
 
 .stat strong {
@@ -103,18 +154,9 @@
 	color: var(--color-gray-600);
 }
 
-.statAlert {
-	background: var(--tone-red-bg);
-	border-color: var(--tone-red-border);
-}
-
+/* Nhấn trạng thái bằng màu số, không tô nền ô */
 .statAlert strong {
 	color: var(--tone-red-fg);
-}
-
-.statPending {
-	background: var(--tone-pink-bg);
-	border-color: var(--tone-pink-border);
 }
 
 .statPending strong {
@@ -128,6 +170,12 @@
 	border-bottom: 1px solid var(--color-gray-200);
 	overflow-x: auto;
 	overflow-y: hidden;
+	/* Điện thoại: tab cuộn ngang bằng tay — thanh cuộn xám chỉ chiếm chỗ; tab đang chọn tự cuộn vào giữa */
+	scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+	display: none;
 }
 
 .tab {
@@ -196,6 +244,18 @@
 	.stats {
 		grid-template-columns: repeat(2, 1fr);
 		flex-basis: 100%;
+	}
+
+	/* Hàng tab cuộn ngang không có thanh cuộn ⇒ mờ dần ở mép phải để báo còn tab khuất */
+	.tabs {
+		-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+		mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+		padding-right: 28px;
+	}
+
+	/* Số ô lẻ (khóa GPHN 3 ô) ⇒ ô cuối trải hết hàng, không đứng lẻ nửa hàng */
+	.stat:last-child:nth-child(odd) {
+		grid-column: 1 / -1;
 	}
 }
 
@@ -300,13 +360,11 @@
 	align-items: center;
 }
 
+/* Cột ngày: chữ màu, không tô nền / bo khung trong dòng */
 .dateBox {
 	flex: 0 0 56px;
 	text-align: center;
-	border-radius: 8px;
-	background: var(--tone-green-bg);
 	color: var(--tone-green-fg);
-	padding: 6px 0;
 	line-height: 1.2;
 }
 
@@ -427,7 +485,7 @@
 	width: 100%;
 	box-sizing: border-box;
 	padding: 8px 10px;
-	border: 1px solid var(--color-gray-300);
+	border: 1px solid var(--outline);
 	border-radius: 8px;
 	font: inherit;
 	font-weight: 400;

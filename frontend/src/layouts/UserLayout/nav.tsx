@@ -83,7 +83,7 @@ export const NAV_GROUPS: NavGroup[] = [
 			{ key: 'home', label: 'Trang chủ', icon: <DashboardSvg className={styles.navIcon} /> },
 			{ key: 'myTasks', label: 'Việc của tôi', icon: <ClipboardCheckSvg className={styles.navIcon} /> },
 			// Điểm danh chỉ dành cho học viên (cổng học viên /hoc-vien/diem-danh-ca), không áp dụng cho nhân viên
-			{ key: 'attendanceCheckIn', label: 'Quét QR buổi học/hội thảo', icon: <QrSvg className={styles.navIcon} /> },
+			{ key: 'attendanceCheckIn', label: 'Quét QR điểm danh', icon: <QrSvg className={styles.navIcon} /> },
 			{ key: 'surveys', label: 'Khảo sát', icon: <ClipboardSvg className={styles.navIcon} />, module: 'survey' },
 		],
 	},

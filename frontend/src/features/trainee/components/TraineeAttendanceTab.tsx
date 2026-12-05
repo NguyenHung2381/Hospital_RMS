@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatDate } from '../../../shared/utils/formatDate';
+import { formatDate, formatDateRange } from '../../../shared/utils/formatDate';
 import { programLabel } from '@/shared/utils/helper';
 import { traineeRecordApi, type TraineeAttendanceCourse, type TraineeRotation } from '../api/traineeRecordApi';
 import styles from '../pages/Trainees.module.css';
@@ -63,9 +63,7 @@ export function RotationTable({ rotations }: { rotations: TraineeRotation[] }) {
 								</td>
 								<td>{r.department_name ?? '—'}</td>
 								<td>
-									{r.start_date || r.end_date
-										? `${formatDate(r.start_date ?? null) ?? '…'} – ${formatDate(r.end_date ?? null) ?? '…'}`
-										: '—'}
+									{formatDateRange(r.start_date ?? null, r.end_date ?? null) ?? '—'}
 								</td>
 								<td>{r.mentor_name ?? '—'}</td>
 								<td>
@@ -144,9 +142,7 @@ export function TraineeAttendanceTab({
 							</span>
 						</div>
 						<span className={styles.subRowMeta}>
-							{c.start_date || c.end_date
-								? `${formatDate(c.start_date) ?? '…'} – ${formatDate(c.end_date) ?? '…'}`
-								: 'Chưa xếp lịch'}
+							{formatDateRange(c.start_date, c.end_date) ?? 'Chưa xếp lịch'}
 						</span>
 					</div>
 					<div className={ds.stats}>

@@ -424,7 +424,7 @@ export default function CmeCompliance() {
 										title='Khoa / Phòng'
 										aria-label='Lọc theo khoa/phòng'
 									>
-										<option value=''>Tất cả khoa/phòng</option>
+										<option value=''>Khoa/phòng</option>
 										{compDeptOptions.map((d) => (
 											<option
 												key={d.id}

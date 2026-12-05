@@ -444,7 +444,8 @@ export default function PracticeHome() {
 						<SearchInput
 							value={search}
 							onChange={setSearch}
-							placeholder='Tìm tên, mã thực hành, SĐT, khoa, NHD'
+							placeholder='Tìm tên, mã, SĐT…'
+							aria-label='Tìm theo tên, mã thực hành, SĐT, khoa, người hướng dẫn'
 						/>
 					</div>
 					{filterActive && (
@@ -563,10 +564,10 @@ export default function PracticeHome() {
 													</div>
 												</td>
 												<td
-													className={`${tbl.td} ${s.one} ${s.status} ${s[`st_${st.tone}`]}`}
+													className={`${tbl.td} ${s.status} ${s[`st_${st.tone}`]}`}
 													title={st.text}
 												>
-													{st.text}
+													<span className={s.two}>{st.text}</span>
 												</td>
 												<td className={`${tbl.td} ${tbl.tdActions}`}>
 													<RowActions>

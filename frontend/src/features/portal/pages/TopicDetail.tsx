@@ -81,6 +81,7 @@ export default function TopicDetail() {
 				<section className={styles.section}>
 					<InfoTab
 						topic={topic}
+						memberCount={members.length}
 						meta={meta}
 						canEditTitle={d.canEditTitle}
 						canEditInfo={d.canEditInfo}

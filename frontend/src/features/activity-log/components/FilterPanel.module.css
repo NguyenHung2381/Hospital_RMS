@@ -153,6 +153,12 @@ select.control {
 	border-color: var(--color-primary);
 	color: var(--color-primary-dark);
 }
+/* Cảm ứng: chip lọc nhanh cao 28px (luật chạm chung chừa class "chip") → 40px */
+@media (pointer: coarse) {
+	.quickChip {
+		min-height: 40px;
+	}
+}
 .quickChipOn {
 	border-color: var(--color-primary-dark);
 	background: var(--color-primary-dark);

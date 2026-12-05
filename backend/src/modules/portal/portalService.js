@@ -42,6 +42,8 @@ const getMyTraining = async (actor) => {
 		`
     SELECT c.id, c.name, c.start_date, c.end_date, c.status,
            c.enrollment_start_date, c.enrollment_end_date,
+           -- Khóa GPHN mở liên tục: trạng thái "đang học" + ngày thực hành của hồ sơ mình (như trang chi tiết)
+           c.is_rolling, e.start_date AS practice_start, e.end_date AS practice_end,
            e.id AS enrollment_id, e.status AS enrollment_status, e.registered_at, tp.name AS program_name,
            ${programClassService.CLASS_NO_SQL('e')} AS class_no,
            CASE WHEN e.status = 'waitlisted' THEN ${programClassService.WAITLIST_POSITION_SQL('e')} END AS waitlist_position,

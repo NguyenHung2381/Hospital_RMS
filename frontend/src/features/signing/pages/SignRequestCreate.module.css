@@ -48,11 +48,10 @@
 	line-height: 1.5;
 	color: var(--color-gray-500);
 }
+/* Trạng thái rỗng trong thẻ: chữ nhạt, không đóng khung nét đứt */
 .empty {
 	margin: 0;
-	padding: var(--space-6);
-	border: 1px dashed var(--color-gray-200);
-	border-radius: var(--radius-lg);
+	padding: var(--space-6) var(--space-4);
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-500);
 	text-align: center;
@@ -82,7 +81,7 @@
 .textarea {
 	width: 100%;
 	padding: 0 var(--space-3);
-	border: 1px solid var(--color-gray-200);
+	border: 1px solid var(--outline);
 	border-radius: var(--radius-md);
 	background: var(--color-white);
 	color: var(--color-gray-900);
@@ -104,10 +103,10 @@
 	box-shadow: var(--select-focus-ring);
 }
 
+/* Văn bản đã thêm: dòng ngăn bằng vạch kẻ trong thẻ, không đóng khung từng văn bản */
 .docList {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -116,9 +115,10 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: 8px var(--space-3);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-md);
+	padding: 6px 0;
+}
+.docItem + .docItem {
+	border-top: 1px solid var(--color-gray-100);
 }
 .docIcon {
 	display: inline-flex;
@@ -164,10 +164,10 @@
 }
 
 /* ── Bước ký ── */
+/* Mỗi bước là một đoạn trong thẻ, ngăn bằng vạch kẻ — không đóng khung / tô nền từng bước */
 .steps {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -177,10 +177,16 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	padding: var(--space-4);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
+	padding: var(--space-4) 0;
+}
+.step:first-child {
+	padding-top: 0;
+}
+.step:last-child {
+	padding-bottom: 0;
+}
+.step + .step {
+	border-top: 1px solid var(--color-gray-100);
 }
 .stepHead {
 	display: flex;

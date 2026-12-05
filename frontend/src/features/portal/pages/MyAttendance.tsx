@@ -212,6 +212,9 @@ export default function MyAttendance() {
 					: data && !data.configured
 						? 'Quản trị chưa cấu hình điểm danh. Vui lòng liên hệ phòng CNTT.'
 						: '';
+	// Không thuộc diện điểm danh (không phải học viên / chức năng tắt): chỉ một câu giải thích.
+	// Trước: vẫn hiện huy hiệu mạng + vị trí, ô lỗi đỏ, thẻ "Đơn xin phép" mời gửi đơn mà không có nút.
+	const notApplicable = !enabled || (data != null && !data.is_trainee);
 	const noCourseWeek = data?.week.every((d) => !d.course_id) ?? true;
 	// Chỉ gửi đơn được trong thời gian khóa học (khoảng nộp bù → xin trước)
 	const hasLeaveCourse = (data?.leave_courses?.length ?? 0) > 0;
@@ -229,7 +232,14 @@ export default function MyAttendance() {
 			)}
 			{!data && !loadError && <InlineLoading />}
 
-			{data && (
+			{data && notApplicable && (
+				<EmptyState
+					title={enabled ? 'Bạn không cần điểm danh ca' : 'Điểm danh ca đang tắt'}
+					desc={blocked}
+				/>
+			)}
+
+			{data && !notApplicable && (
 				<div className={styles.stack}>
 					<Card>
 						<Card.Header icon={<ClockSvg />} title={`Hôm nay, ${formatDateVN(new Date())}`} />
@@ -239,12 +249,15 @@ export default function MyAttendance() {
 									Khóa đang học: <b>{data.current_course.course_name}</b>
 								</p>
 							)}
-							<div className={own.conditions}>
-								<Badge tone={data.ip_ok ? 'green' : 'red'} dot>
-									{data.ip_ok ? 'Đang dùng mạng bệnh viện' : 'Chưa kết nối mạng bệnh viện'}
-								</Badge>
-								<Badge tone='gray'>Vị trí trong bán kính {data.radius_m}m</Badge>
-							</div>
+							{/* Điều kiện mạng / vị trí chỉ có nghĩa khi điểm danh được trên ứng dụng */}
+							{!blocked && (
+								<div className={own.conditions}>
+									<Badge tone={data.ip_ok ? 'green' : 'red'} dot>
+										{data.ip_ok ? 'Đang dùng mạng bệnh viện' : 'Chưa kết nối mạng bệnh viện'}
+									</Badge>
+									<Badge tone='gray'>Vị trí trong bán kính {data.radius_m}m</Badge>
+								</div>
+							)}
 
 							{blocked ? (
 								<p className={own.error}>{blocked}</p>

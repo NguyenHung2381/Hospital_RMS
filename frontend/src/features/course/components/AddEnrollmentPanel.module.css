@@ -1,19 +1,14 @@
-/* Khung "Thêm học viên vào khóa" ở tab Học viên: chọn lớp → tìm người → đối chiếu "Vừa ghi danh" */
+/* Khối "Thêm học viên vào khóa" ở tab Học viên: chọn lớp → tìm người → đối chiếu "Vừa ghi danh".
+   Nằm trong stepPanel (đã có khung) → không đóng khung riêng; đầu khối + vạch kẻ là đủ tách */
 .panel {
 	margin-bottom: var(--space-4);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-white);
-	box-shadow: var(--shadow-md);
-	overflow: hidden;
 }
 .head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: var(--space-3) var(--space-5);
+	padding: 0 0 var(--space-2);
 	border-bottom: 1px solid var(--color-gray-100);
-	background: var(--color-primary-pale);
 }
 .headTitle {
 	display: flex;
@@ -38,7 +33,7 @@
 	cursor: pointer;
 }
 .close:hover {
-	background: var(--color-white);
+	background: var(--color-gray-100);
 	color: var(--color-gray-800);
 }
 .close svg {
@@ -53,7 +48,7 @@
 	min-width: 0;
 }
 .panel > .step {
-	padding: var(--space-4) var(--space-5) 0;
+	padding: var(--space-4) 0 0;
 }
 .stepLabel {
 	display: flex;
@@ -86,10 +81,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-2) var(--space-3);
-	border: 1.5px solid var(--color-primary);
-	border-radius: var(--radius-md);
-	background: var(--color-primary-pale);
+	padding: var(--space-1) 0;
 }
 .chosenCheck {
 	flex: none;
@@ -155,12 +147,12 @@
 .pickerCancel:hover {
 	text-decoration: underline;
 }
-/* Danh sách lớp: mỗi lớp 1 dòng, cao tối đa ~6 dòng rồi cuộn */
+/* Danh sách lớp: mỗi lớp 1 dòng, cao tối đa ~6 dòng rồi cuộn — chỉ vạch kẻ trên/dưới, không đóng hộp trong panel */
 .progList {
 	max-height: 232px;
 	overflow-y: auto;
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-md);
+	border-top: 1px solid var(--color-gray-100);
+	border-bottom: 1px solid var(--color-gray-100);
 }
 .progRow {
 	display: grid;
@@ -244,7 +236,7 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1.7fr) minmax(240px, 1fr);
 	gap: var(--space-5);
-	padding: var(--space-4) var(--space-5) var(--space-5);
+	padding: var(--space-4) 0 0;
 }
 .searchRow {
 	display: flex;
@@ -269,7 +261,7 @@
 .searchInput {
 	width: 100%;
 	padding: 9px var(--space-8) 9px calc(var(--space-3) + 15px + var(--space-2));
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	background: var(--color-white);
 	font-family: var(--font-body);
@@ -341,8 +333,8 @@
 .results {
 	max-height: 340px;
 	overflow-y: auto;
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-md);
+	border-top: 1px solid var(--color-gray-100);
+	border-bottom: 1px solid var(--color-gray-100);
 }
 .result {
 	display: flex;
@@ -468,9 +460,7 @@
 	letter-spacing: 0;
 }
 .recentEmpty {
-	padding: var(--space-4);
-	border: 1px dashed var(--color-gray-200);
-	border-radius: var(--radius-md);
+	padding: var(--space-4) 0;
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-500);
 	text-align: center;
@@ -478,29 +468,28 @@
 .recentList {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
 	max-height: 380px;
 	margin: 0;
 	padding: 0;
 	overflow-y: auto;
 	list-style: none;
 }
+/* Mỗi lượt ghi danh là 1 dòng kẻ vạch; tone (xong / chờ / lỗi) nằm ở icon + dòng phụ, không tô nền cả dòng */
 .recentItem {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-2) var(--space-3);
-	border-radius: var(--radius-md);
-	background: var(--tone-green-bg);
+	padding: var(--space-2) 0;
 	color: var(--tone-green-fg);
 	animation: recentIn 0.25s ease-out;
 }
+.recentItem + .recentItem {
+	border-top: 1px solid var(--color-gray-100);
+}
 .recentWait {
-	background: var(--tone-purple-bg);
 	color: var(--tone-purple-fg);
 }
 .recentErr {
-	background: var(--tone-red-bg);
 	color: var(--tone-red-fg);
 }
 .recentIcon {
@@ -524,6 +513,7 @@
 .recentName {
 	font-size: var(--font-size-compact);
 	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -577,12 +567,6 @@
 	.chosenName {
 		flex-basis: calc(100% - 40px);
 		white-space: normal;
-	}
-	.head,
-	.panel > .step,
-	.body {
-		padding-left: var(--space-4);
-		padding-right: var(--space-4);
 	}
 	.result {
 		flex-wrap: wrap;

@@ -194,18 +194,23 @@ function PortalLayout({
 	const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
 	// Màn hẹp (≤1024px): sidebar là ngăn kéo. Cùng mốc với @media trong CSS.
 	const isMobile = useMediaQuery(maxWidth('lg'));
+	// 769–1024 (máy tính bảng): cột icon luôn hiện như trang quản trị, nút mở rộng ⇒ ngăn kéo đầy đủ
+	const isPhone = useMediaQuery(maxWidth('md'));
+	const isTablet = isMobile && !isPhone;
 	const pageActionsRef = usePageActionsMarks();
 	// Kéo cửa sổ rộng quá mốc lg khi ngăn kéo đang mở: đóng luôn để lớp phủ không còn che trang
 	if (!isMobile && mobileNavOpen) setMobileNavOpen(false);
 	const drawerActive = showNav && isMobile && mobileNavOpen;
+	const rail = isTablet && !mobileNavOpen;
 	const mobileTriggerRef = useRef<HTMLButtonElement>(null);
+	const railTriggerRef = useRef<HTMLButtonElement>(null);
 	const drawerCloseRef = useRef<HTMLButtonElement>(null);
 	const drawerRef = useRef<HTMLElement>(null);
 	useMobileDrawer({
 		active: drawerActive,
 		onClose: closeMobileNav,
 		initialFocusRef: drawerCloseRef,
-		triggerRef: mobileTriggerRef,
+		triggerRef: isTablet ? railTriggerRef : mobileTriggerRef,
 		containerRef: drawerRef,
 	});
 
@@ -282,7 +287,7 @@ function PortalLayout({
 				to={pathOf(item.key)}
 				className={`${styles.navItem} ${activePage === item.key ? styles.active : ''}`}
 				onClick={handleNavClick}
-				title={collapsed ? item.label : undefined}
+				title={collapsed || rail ? item.label : undefined}
 				aria-current={activePage === item.key ? 'page' : undefined}
 			>
 				{item.icon}
@@ -294,7 +299,7 @@ function PortalLayout({
 
 	return (
 		<div
-			className={`${styles.userWrapper} ${showNav ? styles.withSidebar : ''} ${collapsed ? styles.collapsed : ''}`}
+			className={`${styles.userWrapper} ${showNav ? styles.withSidebar : ''} ${collapsed ? styles.collapsed : ''} ${isTablet ? styles.tabletShell : ''}`}
 		>
 			<SkipLink />
 
@@ -303,10 +308,10 @@ function PortalLayout({
 				<aside
 					ref={drawerRef}
 					id='user-sidebar'
-					className={`${styles.sidebar} ${mobileNavOpen ? styles.sidebarOpen : ''}`}
+					className={`${styles.sidebar} ${mobileNavOpen ? styles.sidebarOpen : ''} ${rail ? styles.rail : ''}`}
 					aria-label='Điều hướng cổng nhân viên'
 					// Ngăn kéo đang đóng chỉ bị đẩy ra ngoài bằng transform: không cho Tab / trình đọc màn hình đi vào
-					inert={isMobile && !mobileNavOpen ? true : undefined}
+					inert={isMobile && !mobileNavOpen && !rail ? true : undefined}
 				>
 					<div className={styles.sidebarHead}>
 						<Link
@@ -350,11 +355,14 @@ function PortalLayout({
 
 					<div className={styles.sidebarFoot}>
 						<button
+							ref={railTriggerRef}
 							type='button'
 							className={styles.collapseBtn}
-							onClick={toggleCollapsed}
-							title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-							aria-label={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+							onClick={rail ? () => setMobileNavOpen(true) : toggleCollapsed}
+							title={rail || collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+							aria-label={rail || collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+							aria-expanded={rail ? false : undefined}
+							aria-controls={rail ? 'user-sidebar' : undefined}
 						>
 							<ChevLSvg />
 							<span className={styles.navLabel}>Thu gọn</span>

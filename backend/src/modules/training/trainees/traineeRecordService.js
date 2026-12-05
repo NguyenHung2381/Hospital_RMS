@@ -327,7 +327,9 @@ const grades = async (traineeId) => {
     ORDER BY h.changed_at
 		`,
 		`
-    SELECT r.enrollment_id, r.seq, r.round_title, r.department_name, r.result, r.attempt_no
+    -- Đủ cột như bảng vòng ở tab Điểm danh (RotationTable) — thiếu thì Thời gian / Người hướng dẫn hiện "—"
+    SELECT r.enrollment_id, r.id, r.seq, r.round_title, r.department_name, r.start_date, r.end_date,
+           r.mentor_name, r.result, r.attempt_no
     FROM enrollment_rotations r JOIN course_enrollments e ON e.id = r.enrollment_id
     WHERE e.trainee_id = @trainee_id
     ORDER BY r.enrollment_id, r.seq, r.attempt_no

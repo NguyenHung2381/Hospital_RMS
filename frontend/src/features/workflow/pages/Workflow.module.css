@@ -79,13 +79,6 @@
 	composes: inputError from '../../../shared/components/Modal/Modal.module.css';
 }
 
-/* ── RESPONSIVE ──────────────────────────── */
-@media (max-width: 1024px) {
-	.table {
-		display: block;
-		overflow-x: auto;
-	}
-}
 
 /* ── KẾ HOẠCH ĐÀO TẠO: form mở rộng + hạng mục ───────────────────────── */
 .modalLg {

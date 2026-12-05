@@ -16,7 +16,7 @@ import ds from '../pages/TraineeDetail.module.css';
 const fmt = (n: number | null | undefined) => (n == null ? '—' : String(n).replace('.', ','));
 const part = (score: number | null, flag: GradeFlag | null) => (flag ? GRADE_FLAG_LABEL[flag] : fmt(score));
 
-function ResultChip({ result, reasons }: { result: 'pass' | 'fail' | null; reasons?: string[] }) {
+function ResultChip({ result, reasons, empty }: { result: 'pass' | 'fail' | null; reasons?: string[]; empty?: boolean }) {
 	if (result === 'pass') return <span className={ds.chipDone}>Đạt</span>;
 	if (result === 'fail')
 		return (
@@ -27,7 +27,8 @@ function ResultChip({ result, reasons }: { result: 'pass' | 'fail' | null; reaso
 				Chưa đạt
 			</span>
 		);
-	return <span className={ds.chipMuted}>Chưa đủ điểm</span>;
+	// Chưa nhập điểm nào ⇒ "Chưa có điểm" (không phải "chưa đủ" — dễ hiểu nhầm là đã trượt 1 phần)
+	return <span className={ds.chipMuted}>{empty ? 'Chưa có điểm' : 'Chưa đủ điểm'}</span>;
 }
 
 /** Tab "Kết quả & điểm": điểm lý thuyết, thực hành, chuyên cần, kết quả từng khóa (cả lần thi lại); GPHN Đạt/Không đạt từng vòng. */
@@ -53,11 +54,19 @@ export function TraineeResultsTab({ traineeId, enrollmentId }: { traineeId?: str
 				}}
 			/>
 		);
-	if (!data) return <div className={styles.subEmpty}>Đang tải...</div>;
+	if (!data) return <div className={styles.subEmpty}>Đang tải…</div>;
+	// traineeId trống = học viên tự xem ⇒ nói với "bạn", không nói về "học viên"
+	const self = !traineeId;
 	if (!data.length)
 		return (
 			<div className={styles.subEmpty}>
-				{enrollmentId ? 'Chưa có kết quả — học viên cần được duyệt vào lớp.' : 'Học viên chưa được duyệt vào khóa học nào.'}
+				{enrollmentId
+					? self
+						? 'Chưa có kết quả — kết quả hiện sau khi bạn được duyệt vào lớp.'
+						: 'Chưa có kết quả — học viên cần được duyệt vào lớp.'
+					: self
+						? 'Bạn chưa được duyệt vào khóa học nào.'
+						: 'Học viên chưa được duyệt vào khóa học nào.'}
 			</div>
 		);
 
@@ -69,6 +78,16 @@ export function TraineeResultsTab({ traineeId, enrollmentId }: { traineeId?: str
 				const present = (k: 'theory' | 'practice') =>
 					att && att[k].held ? `${Math.round(((att[k].held - att[k].absent) / att[k].held) * 1000) / 10}%` : '—';
 				const retakes = c.attempts.filter((a) => a.attempt_no > 1);
+				// Chưa có điểm, cờ vắng/miễn hay buổi nào ⇒ bỏ dòng "Lý thuyết: — · chuyên cần — …" toàn gạch
+				const hasData =
+					!!g &&
+					(g.theory_score != null ||
+						g.practice_score != null ||
+						g.theory_flag != null ||
+						g.practice_flag != null ||
+						g.computed.total != null ||
+						!!att?.theory.held ||
+						!!att?.practice.held);
 				return (
 					<div
 						key={c.enrollment_id}
@@ -85,10 +104,11 @@ export function TraineeResultsTab({ traineeId, enrollmentId }: { traineeId?: str
 								<ResultChip
 									result={g.computed.result}
 									reasons={g.computed.reasons}
+									empty={!hasData}
 								/>
 							)}
 						</div>
-						{g && (g.computed.theory.applies || g.computed.practice.applies) && (
+						{g && hasData && (g.computed.theory.applies || g.computed.practice.applies) && (
 							<div className={ds.stats}>
 								{g.computed.theory.applies && (
 									<span>

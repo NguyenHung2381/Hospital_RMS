@@ -34,14 +34,15 @@ interface PanelProps {
 	title: string;
 	subtitle?: string;
 	action?: { label: string; to: string };
-	children: ReactNode;
+	/** Bỏ trống ⇒ thẻ chỉ có dòng tiêu đề (vd. tóm tắt 1 dòng ở subtitle) — không chừa thân rỗng. */
+	children?: ReactNode;
 	className?: string;
 }
 
 export function Panel({ title, subtitle, action, children, className }: PanelProps) {
 	const navigate = useNavigate();
 	return (
-		<section className={`${s.panel} ${className ?? ''}`}>
+		<section className={`${s.panel} ${children == null ? s.panelSolo : ''} ${className ?? ''}`}>
 			<header className={s.panelHead}>
 				<div className={s.panelHeadText}>
 					<h2 className={s.panelTitle}>{title}</h2>
@@ -58,7 +59,7 @@ export function Panel({ title, subtitle, action, children, className }: PanelPro
 					</button>
 				)}
 			</header>
-			<div className={s.panelBody}>{children}</div>
+			{children != null && <div className={s.panelBody}>{children}</div>}
 		</section>
 	);
 }
@@ -98,6 +99,10 @@ export function AttentionStrip({
 	const navigate = useNavigate();
 	const pendingTotal = items.filter((i) => i.kind === 'pending').reduce((a, i) => a + i.count, 0);
 	const anyActive = items.some((i) => i.count > 0 && i.kind !== 'info');
+	// Chỉ hiện mục còn việc (> 0) — ô "0 …" chiếm chỗ mà không có gì để bấm.
+	// Đang tải thì giữ đủ ô để khung không nhảy; hết việc thì pill "Không có
+	// việc tồn đọng" ở tiêu đề đã nói đủ.
+	const shown = loading ? items : items.filter((i) => i.count > 0);
 
 	let status: ReactNode = null;
 	if (!loading && !error) {
@@ -141,18 +146,18 @@ export function AttentionStrip({
 						</button>
 					)}
 				</p>
-			) : compactWhenEmpty && !loading && !anyActive ? null : (
+			) : !loading && shown.length === 0 ? null : (
 				<ul
 					className={s.attentionGrid}
-					style={{ ['--cols' as string]: Math.max(items.length, 2) } as CSSProperties}
+					style={{ ['--cols' as string]: Math.max(shown.length, 2) } as CSSProperties}
 				>
-					{items.map((it) => {
-						const Icon = it.count === 0 && !loading ? CheckCircleSvg : (it.icon ?? KIND_ICON[it.kind]);
+					{shown.map((it) => {
+						const Icon = it.icon ?? KIND_ICON[it.kind];
 						return (
 							<li key={it.label}>
 								<button
 									type='button'
-									className={`${s.aTile} ${s[`k_${it.kind}`]} ${loading ? s.aTileLoading : it.count === 0 ? s.aTileZero : ''}`}
+									className={`${s.aTile} ${s[`k_${it.kind}`]} ${loading ? s.aTileLoading : ''}`}
 									onClick={() => navigate(it.to)}
 								>
 									<span className={s.aIcon}>
@@ -490,7 +495,10 @@ export function RankTable<T extends Record<string, unknown>>({
 						{shown.map((r, i) => (
 							<tr key={String(r[nameKey])}>
 								<td className={s.rankIdx}>
-									<span className={`${s.rankBadge} ${i < 3 ? s.rankBadgeTop : ''}`}>{i + 1}</span>
+									{/* Chỉ tô "top 3" khi thật sự có số liệu — hạng 2, 3 với 0 đề tài là xếp hạng giả */}
+									<span className={`${s.rankBadge} ${i < 3 && Number(r[sortKey] ?? 0) > 0 ? s.rankBadgeTop : ''}`}>
+										{i + 1}
+									</span>
 								</td>
 								<td className={s.rankName}>{String(r[nameKey])}</td>
 								{columns.map((c) => {
@@ -499,10 +507,14 @@ export function RankTable<T extends Record<string, unknown>>({
 									return c.key === sortKey ? (
 										<td
 											key={c.key}
-											className={`${s.rankNum} ${s.rankSorted}`}
+											className={`${s.rankNum} ${s.rankSorted} ${v === 0 && !c.render ? s.rankZero : ''}`}
 										>
 											<span className={s.rankBarCell}>
-												<span className={s.rankTrack}>
+												{/* 0 ⇒ không vẽ rãnh xám: hàng loạt thanh rỗng chỉ thêm nhiễu (giữ chỗ cho thẳng cột) */}
+												<span
+													className={s.rankTrack}
+													style={v === 0 ? { visibility: 'hidden' } : undefined}
+												>
 													<span
 														className={s.rankFill}
 														style={{ width: `${(v / max) * 100}%` }}

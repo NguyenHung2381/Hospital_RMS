@@ -293,7 +293,7 @@ export default function PracticeBoard() {
 										aria-pressed={active?.key === it.key}
 										onClick={() => select(it.key)}
 									>
-										<span className={`${local.railName}${it.key ? '' : ` ${local.muted}`}`}>{it.name}</span>
+										<span className={`${local.railName}${it.key ? '' : ` ${local.muted}`}`} title={it.name}>{it.name}</span>
 										{it.mentor ? loadPill(it.mentor) : <span className={local.railCount}>{it.count}</span>}
 										{it.unassigned > 0 && !unassignedOnly && (
 											<span className={local.railNote}>{it.unassigned} chưa có NHD</span>

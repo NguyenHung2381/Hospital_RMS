@@ -59,10 +59,10 @@ const GROUPS: { title: string; items: Faq[] }[] = [
 		items: [
 			{
 				q: 'Đăng ký khóa học thế nào?',
-				text: 'Vào Khóa học của tôi, tab Đang mở đăng ký, chọn khóa và chương trình. Đăng ký chờ phòng Đào tạo duyệt; lớp đủ người thì vào danh sách chờ.',
+				text: 'Vào Khóa học của tôi, tab Có thể đăng ký, chọn khóa và chương trình. Đăng ký chờ phòng Đào tạo duyệt; lớp đủ người thì vào danh sách chờ.',
 				a: (
 					<p>
-						Vào <Link to={`${base}/khoa-hoc?tab=dang-ky`}>Khóa học của tôi → Đang mở đăng ký</Link>, chọn khóa (và chương
+						Vào <Link to={`${base}/khoa-hoc?tab=dang-ky`}>Khóa học của tôi → Có thể đăng ký</Link>, chọn khóa (và chương
 						trình nếu khóa có nhiều lớp). Đăng ký ở trạng thái chờ phòng Đào tạo duyệt; lớp đã đủ người thì bạn vào danh
 						sách chờ và thấy vị trí của mình ở trang Tổng quan.
 					</p>
@@ -106,10 +106,10 @@ const GROUPS: { title: string; items: Faq[] }[] = [
 			},
 			{
 				q: 'Điểm danh bằng mã QR thế nào?',
-				text: 'Đến lớp, mở Quét QR buổi học/hội thảo và quét mã giảng viên chiếu trên màn hình. Kết quả hiện ngay trong tab Điểm danh của khóa.',
+				text: 'Đến lớp, mở Quét QR điểm danh và quét mã giảng viên chiếu trên màn hình. Kết quả hiện ngay trong tab Điểm danh của khóa.',
 				a: (
 					<p>
-						Đến lớp, mở <Link to={`${base}/diem-danh`}>Quét QR buổi học/hội thảo</Link> và quét mã giảng viên chiếu trên màn hình. Kết
+						Đến lớp, mở <Link to={`${base}/diem-danh`}>Quét QR điểm danh</Link> và quét mã giảng viên chiếu trên màn hình. Kết
 						quả hiện trong tab <b>Điểm danh</b> của khóa học.
 					</p>
 				),
@@ -119,7 +119,7 @@ const GROUPS: { title: string; items: Faq[] }[] = [
 				text: 'Gửi đơn xin nghỉ hoặc xin đi muộn ở mục Điểm danh và xin phép. Đơn được duyệt thì buổi đó hiện Vắng có phép hoặc Muộn có phép. Buổi vắng vẫn tính vào tỉ lệ chuyên cần.',
 				a: (
 					<p>
-						Gửi đơn ở mục <Link to={`${base}/diem-danh-ca`}>Điểm danh & xin phép</Link> (nếu bệnh viện bật mục này), hoặc
+						Gửi đơn ở mục <Link to={`${base}/diem-danh-ca`}>Điểm danh ca & xin phép</Link> (nếu bệnh viện bật mục này), hoặc
 						báo trực tiếp phòng Đào tạo. Đơn được duyệt thì buổi đó hiện <b>Vắng có phép</b> / <b>Muộn có phép</b> trong
 						lịch sử điểm danh. Lưu ý: buổi vắng có phép vẫn tính là vắng khi xét tỉ lệ chuyên cần.
 					</p>

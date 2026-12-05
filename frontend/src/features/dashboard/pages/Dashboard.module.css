@@ -379,7 +379,7 @@
 .searchInput {
 	padding: var(--space-2) var(--space-3) var(--space-2)
 		calc(var(--space-3) + 14px + var(--space-2));
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);

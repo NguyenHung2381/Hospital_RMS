@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { hasPermission } from '../../../shared/utils/permissions';
-import { useNavigate } from 'react-router-dom';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { getStoredUser, type StoredUser } from '../../../shared/utils/storage';
 import { getTopics } from '../../topics/api/topicApi';
@@ -20,7 +19,7 @@ export const STATUS_LABELS: Record<
 		border: 'var(--tone-amber-border)',
 	},
 	approved: {
-		label: 'Đang thực hiện',
+		label: 'Đã phê duyệt',
 		color: 'var(--tone-teal-fg)',
 		bg: 'var(--tone-teal-bg)',
 		border: 'var(--tone-teal-border)',
@@ -83,7 +82,6 @@ function calculateDaysRemaining(endDateStr?: string): number | null {
 }
 
 export function useUserHome() {
-	const navigate = useNavigate();
 	const user = getStoredUser<StoredUser>() ?? {};
 
 	const fullName: string = user.full_name ?? user.username ?? 'Người dùng';
@@ -162,7 +160,6 @@ export function useUserHome() {
 		};
 	}, [currentUserId, refreshKey]);
 
-	const pendingCount = topics.filter((t) => t.status === 'submitted').length;
 	const inProgressCount = topics.filter((t) => t.status === 'approved').length;
 	const recentTopics = topics.slice(0, 4);
 
@@ -182,16 +179,8 @@ export function useUserHome() {
 		!!activeRound &&
 		activeRound.registration_open !== false;
 
-	const greetingTime = (() => {
-		const hour = new Date().getHours();
-		if (hour >= 5 && hour < 12) return 'Chào buổi sáng';
-		if (hour >= 12 && hour < 18) return 'Chào buổi chiều';
-		return 'Chào buổi tối';
-	})();
-
 	return {
 		refreshData,
-		navigate,
 		fullName,
 		roleName,
 		dept,
@@ -199,7 +188,6 @@ export function useUserHome() {
 		topics,
 		loading,
 		error,
-		pendingCount,
 		inProgressCount,
 		recentTopics,
 		activeRound,
@@ -207,6 +195,5 @@ export function useUserHome() {
 		deadline,
 		unreadCount,
 		canRegisterTopic,
-		greetingTime,
 	};
 }

@@ -26,6 +26,8 @@ interface ApprovalDetailPanelProps {
 		v: { url: string; name: string; isWord: boolean } | null,
 	) => void;
 	openModal: (type: ModalType) => void;
+	/** Danh sách bên trái (tab đang xem) không có hồ sơ nào → không bảo "chọn một hồ sơ". */
+	listEmpty?: boolean;
 }
 
 export function ApprovalDetailPanel({
@@ -34,6 +36,7 @@ export function ApprovalDetailPanel({
 	filesByTopic,
 	setFileViewer,
 	openModal,
+	listEmpty = false,
 }: ApprovalDetailPanelProps) {
 	const panelRef = useRevealOnSelect<HTMLDivElement>(selected?.id);
 	return (
@@ -45,10 +48,12 @@ export function ApprovalDetailPanel({
 				<div className={styles.detailEmpty}>
 					<CheckCircleSvg className={styles.detailEmptyIcon} />
 					<p className={styles.detailEmptyTitle}>
-						Chọn một hồ sơ để xem chi tiết
+						{listEmpty ? 'Không có hồ sơ để xem' : 'Chọn một hồ sơ để xem chi tiết'}
 					</p>
 					<p className={styles.detailEmptyDesc}>
-						Chọn một đề tài trong danh sách để xem chi tiết
+						{listEmpty
+							? 'Chuyển sang tab khác ở cột bên trái để xem lại hồ sơ đã xử lý.'
+							: 'Bấm vào một đề tài ở cột bên trái.'}
 					</p>
 				</div>
 			) : (

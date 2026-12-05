@@ -162,6 +162,17 @@
 	}
 }
 
+/* Thẻ chỉ có tiêu đề (không thân): bỏ gạch chân và khoảng đệm dưới */
+.panelHead:last-child {
+	margin-bottom: 0;
+	padding-bottom: 0;
+	border-bottom: none;
+	align-items: center;
+}
+.panelSolo {
+	padding-bottom: var(--space-5);
+}
+
 .panelHeadText {
 	min-width: 0;
 }
@@ -439,16 +450,6 @@
 	--a-chip-bg: var(--tone-blue-bg);
 	--a-chip-fg: var(--tone-blue-solid);
 	--a-count: var(--tone-blue-fg);
-}
-
-/* Không có việc → ô lùi về nền, icon dấu tích xanh */
-.aTileZero {
-	--a-bg: var(--color-white);
-	--a-border: var(--color-gray-200);
-	--a-chip-bg: var(--tone-green-bg);
-	--a-chip-fg: var(--color-primary-dark);
-	--a-count: var(--color-gray-400);
-	box-shadow: none;
 }
 
 /* Đang tải → trung tính, chưa biết có việc hay không */
@@ -1127,6 +1128,9 @@
 .rank td.rankZero {
 	/* gray-300 chỉ đạt 1.49:1 — gray-400 vẫn nhạt hơn số thường nhưng đạt AA */
 	color: var(--color-gray-400);
+}
+.rank td.rankSorted.rankZero {
+	color: var(--color-gray-400) !important;
 }
 
 th.rankSorted .sortBtn {

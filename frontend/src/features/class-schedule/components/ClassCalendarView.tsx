@@ -38,6 +38,8 @@ interface ClassCalendarViewProps {
 	canNext:        boolean;
 	onSelectMonth:  (month: number) => void;
 	onOpenCourse:   (courseId: string) => void;
+	/** Nằm trong thẻ đã có viền → thanh tháng & dòng "không có buổi" không đóng khung */
+	embedded?:      boolean;
 }
 
 type Detail = { kind: 'session'; session: CalendarSession };
@@ -49,7 +51,7 @@ type Detail = { kind: 'session'; session: CalendarSession };
  */
 export function ClassCalendarView({
 	sessions, year, mode, startMonth, weekStart,
-	onPrev, onNext, canPrev, canNext, onSelectMonth, onOpenCourse,
+	onPrev, onNext, canPrev, canNext, onSelectMonth, onOpenCourse, embedded,
 }: ClassCalendarViewProps) {
 	const isWeek = mode === 'week';
 	const isSingle = mode !== 'year';
@@ -115,6 +117,14 @@ export function ClassCalendarView({
 		}
 		return `${MONTHS_LONG[startMonth]}, ${year}`;
 	})();
+	// Kỳ đang xem không có buổi nào → nói rõ, đừng để người dùng dò từng ô trống
+	const periodEmpty = isSingle && items.every((it) => {
+		if (isWeek) {
+			const t = it.start.getTime();
+			return t < weekStart.getTime() || t >= addDays(weekStart, 7).getTime();
+		}
+		return it.start.getFullYear() !== year || it.start.getMonth() !== startMonth;
+	});
 	const prevLabel = isWeek ? 'Tuần trước' : 'Tháng trước';
 	const nextLabel = isWeek ? 'Tuần sau' : 'Tháng sau';
 
@@ -202,11 +212,16 @@ export function ClassCalendarView({
 	return (
 		<div ref={containerRef} className={styles.wrapper} data-view={isSingle ? 1 : 12} data-mode={mode}>
 			{isSingle && (
-				<div className={styles.navBar}>
+				<div className={embedded ? `${styles.navBar} ${styles.navBarFlat}` : styles.navBar}>
 					<button type='button' className={styles.navBtn} onClick={onPrev} disabled={!canPrev} aria-label={prevLabel} title={prevLabel}><ChevLSvg className='icon-glyph' aria-hidden='true' /></button>
 					<span className={styles.navLabel}>{isWeek && <span className={styles.navKicker}>Tuần</span>}{navLabel}</span>
 					<button type='button' className={styles.navBtn} onClick={onNext} disabled={!canNext} aria-label={nextLabel} title={nextLabel}><ChevRSvg className='icon-glyph' aria-hidden='true' /></button>
 				</div>
+			)}
+			{periodEmpty && (
+				<p className={embedded ? `${a11y.periodEmpty} ${a11y.periodEmptyFlat}` : a11y.periodEmpty} role='status'>
+					Không có buổi học nào trong {isWeek ? 'tuần' : 'tháng'} này.
+				</p>
 			)}
 
 			{isWeek ? (

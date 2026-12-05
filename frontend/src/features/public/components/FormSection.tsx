@@ -10,23 +10,28 @@ interface Props {
 	children: ReactNode;
 }
 
-// Một khối của form đăng ký công khai: số bước + tiêu đề + mô tả, nội dung đóng
-// khung riêng để các nhóm thông tin (đề tài, chủ nhiệm, thành viên, tài liệu...)
-// tách bạch, không dồn thành một mảng ô nhập liền nhau.
+// Một khối của form đăng ký công khai (đề tài, hội nghị): số bước + tiêu đề + mô tả, nội dung đóng
+// khung riêng để các nhóm thông tin tách bạch. Cùng kiểu khối với form Đăng ký khóa học
+// (vòng số viền, tiêu đề chữ có chân, không dải xám) — hai cổng công khai trông như một hệ thống.
 export function FormSection({ step, title, description, optional, children }: Props) {
 	return (
-		<section className={styles.section}>
-			<header className={styles.sectionHead}>
-				<span className={styles.stepNo}>{step}</span>
-				<div>
-					<h2 className={styles.sectionHeading}>
+		<section className={styles.formSec}>
+			<header className={styles.formSecHead}>
+				<span
+					className={styles.formSecNo}
+					aria-hidden='true'
+				>
+					{step}
+				</span>
+				<div className={styles.formSecHeadText}>
+					<h2 className={styles.formSecTitle}>
 						{title}
 						{optional && <span className={styles.optionalTag}>Tùy chọn</span>}
 					</h2>
-					{description && <p className={styles.sectionDesc}>{description}</p>}
+					{description && <p className={styles.formSecDesc}>{description}</p>}
 				</div>
 			</header>
-			<div className={styles.sectionBody}>{children}</div>
+			{children}
 		</section>
 	);
 }

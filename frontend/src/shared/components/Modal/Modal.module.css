@@ -269,7 +269,7 @@
 .formTextarea {
 	width: 100%;
 	padding: var(--space-2) var(--space-3);
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);

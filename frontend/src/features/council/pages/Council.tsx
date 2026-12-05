@@ -188,7 +188,7 @@ export default function Council() {
 							value={d.roundFilter}
 							onChange={(e) => d.setRoundFilter(e.target.value)}
 						>
-							<option value='all'>Tất cả đợt nghiên cứu</option>
+							<option value='all'>Mọi đợt</option>
 							{d.rounds.map((r) => (
 								<option
 									key={r.id}
@@ -206,7 +206,7 @@ export default function Council() {
 								d.setStatusFilter(e.target.value as typeof d.statusFilter)
 							}
 						>
-							<option value='all'>Tất cả trạng thái</option>
+							<option value='all'>Trạng thái</option>
 							{Object.entries(STATUS_LABELS).map(([v, label]) => (
 								<option
 									key={v}

@@ -13,10 +13,12 @@ interface SessionListViewProps {
 	courses: CalendarCourse[];
 	year: number;
 	onOpenCourse: (courseId: string) => void;
+	/** Nằm trong thẻ đã có viền → mỗi khóa là một nhóm ngăn bằng vạch kẻ, không đóng thẻ */
+	embedded?: boolean;
 }
 
 /** Danh sách buổi học trong năm, gom theo khóa học — cùng kiểu thẻ với "Danh sách mốc" NCKH. */
-export function SessionListView({ sessions, courses, year, onOpenCourse }: SessionListViewProps) {
+export function SessionListView({ sessions, courses, year, onOpenCourse, embedded }: SessionListViewProps) {
 	const groups = useMemo(() => {
 		const byCourse = new Map<string, { id: string; name: string; items: CalendarSession[] }>();
 		sessions.forEach((s) => {
@@ -32,7 +34,7 @@ export function SessionListView({ sessions, courses, year, onOpenCourse }: Sessi
 	today.setHours(0, 0, 0, 0);
 
 	return (
-		<div className={styles.container}>
+		<div className={embedded ? `${styles.container} ${styles.containerFlat}` : styles.container}>
 			{groups.map((g) => {
 				const color = courseColor(g.id);
 				const course = courseById.get(g.id);

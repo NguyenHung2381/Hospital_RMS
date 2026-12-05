@@ -75,7 +75,7 @@
 	width: 100%;
 	box-sizing: border-box;
 	padding: 8px 12px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-compact);
@@ -112,19 +112,19 @@
 	margin-left: auto;
 }
 
+/* Mỗi tài liệu 1 dòng kẻ vạch — danh sách nằm trong stepPanel / modal, không đóng thẻ riêng từng dòng */
 .list {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
 }
 .row {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: 10px 12px;
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
+	padding: 10px 0;
+}
+.row + .row {
+	border-top: 1px solid var(--color-gray-100);
 }
 .rowIcon {
 	display: flex;
@@ -134,7 +134,7 @@
 	height: 34px;
 	flex-shrink: 0;
 	border-radius: var(--radius-md);
-	background: var(--color-white);
+	background: var(--color-primary-pale);
 	color: var(--color-primary-dark);
 }
 .rowIcon svg {

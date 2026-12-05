@@ -15,6 +15,22 @@ thead th.checkCol {
 	border-bottom: 2px solid var(--color-gray-300) !important;
 }
 
+/* Vùng chạm quanh ô chọn dòng. Chuột: ôm sát ô. Cảm ứng: 44×44, lề âm để hàng không cao thêm. */
+.hit {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	vertical-align: middle;
+	cursor: pointer;
+}
+@media (pointer: coarse) {
+	.hit {
+		min-width: 44px;
+		min-height: 44px;
+		margin: -12px;
+	}
+}
+
 .checkbox {
 	appearance: none;
 	-webkit-appearance: none;

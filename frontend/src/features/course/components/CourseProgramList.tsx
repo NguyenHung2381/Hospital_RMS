@@ -55,7 +55,7 @@ export function CourseProgramList({
 							onClick={onExport}
 							title='Xuất danh sách học viên ra Excel (toàn khóa hoặc theo từng chương trình)'
 						>
-							Xuất danh sách học viên
+							Xuất Excel
 						</Button>
 					)}
 					<Button

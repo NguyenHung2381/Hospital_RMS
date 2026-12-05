@@ -63,7 +63,7 @@
 .searchInput {
 	padding: var(--space-2) var(--space-3) var(--space-2)
 		calc(var(--space-3) + 14px + var(--space-2));
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -173,8 +173,8 @@
 }
 
 .colId {
-	width: 110px;
-	min-width: 110px;
+	width: 100px;
+	min-width: 100px;
 }
 /* Cột tên rộng nhất — khoa/phân loại nằm ở dòng phụ bên dưới tên. Bảng dùng
    table-layout: fixed nên PHẢI có width px (không thì cột tên chỉ nhận phần dư).
@@ -184,11 +184,18 @@
 	width: 280px;
 }
 .colRound {
-	width: 130px;
+	width: 150px;
 	min-width: 120px;
 }
+/* Tên đợt dài ("Đợt 1 - Nghiên cứu khoa học - Năm 2026") tối đa 2 dòng, đủ ở tooltip */
+.roundText {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
 .colLevel {
-	width: 110px;
+	width: 100px;
 	min-width: 100px;
 }
 .colStatus {
@@ -774,7 +781,7 @@
 
 .formInput {
 	padding: var(--space-3) var(--space-4);
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-base);
@@ -1142,7 +1149,6 @@
 .uploadPendingList {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
 	max-height: 180px;
 	overflow-y: auto;
 	padding-right: 2px;
@@ -1157,21 +1163,16 @@
 	border-radius: 999px;
 }
 
+/* File chờ tải trong khung "đã chọn": dòng ngăn bằng vạch kẻ, không thẻ con */
 .uploadPendingRow {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-2) var(--space-3);
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	transition: all var(--transition-fast);
+	padding: var(--space-2) 0;
 }
 
-.uploadPendingRow:hover {
-	background: var(--color-white);
-	border-color: var(--color-gray-300);
-	box-shadow: var(--shadow-md);
+.uploadPendingRow + .uploadPendingRow {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 .uploadPendingBadge {
@@ -1632,6 +1633,11 @@
 	.searchWrap {
 		grid-column: 1 / -1;
 		width: 100%;
+	}
+	/* Tìm kiếm chiếm hàng đầu ⇒ ô cuối ở vị trí chẵn là ô lẻ cuối hàng — giãn hết
+	   hàng thay vì nằm một nửa (nút "Bộ lọc khác") */
+	.tableControls > :last-child:nth-child(even) {
+		grid-column: 1 / -1;
 	}
 
 	.searchInput {

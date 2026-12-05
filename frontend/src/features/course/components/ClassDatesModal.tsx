@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CalendarSvg } from '@/assets/icons';
 import { DatePicker, Modal, ModalActions } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
-import { formatDateOr } from '@/shared/utils';
+import { formatDateRange } from '@/shared/utils';
 import { showToast } from '@/shared/utils/feedback';
 import { openClass, setClassDates, suggestClassDates, type ClassDateSuggestion } from '../api/courseApi';
 import type { CourseProgramLink, ProgramClass } from '../types/course.type';
@@ -100,7 +100,7 @@ export function ClassDatesModal({
 			</div>
 			{hint && (
 				<div className={styles.classDateHint}>
-					Gợi ý: {formatDateOr(hint.start_date)} → {formatDateOr(hint.end_date, '?')}
+					Gợi ý: {formatDateRange(hint.start_date, hint.end_date) ?? '—'}
 					{hint.workdays != null && ` · ${hint.workdays} ngày học`}
 					{hint.needed_days != null && ` (cần ${hint.needed_days} ngày cho tổng số tiết)`}. Bỏ T7, CN và ngày lễ ở
 					Cấu hình hệ thống.

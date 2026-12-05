@@ -244,10 +244,12 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	background: var(--color-primary-pale);
-	border: 1px solid rgba(10, 155, 74, 0.3);
+	/* Dòng chữ trong chân thẻ, không đóng khung riêng — chỉ tô nền khi rê/focus */
+	background: transparent;
+	border: none;
 	border-radius: var(--radius-md);
-	padding: 5px var(--space-3);
+	padding: 5px var(--space-2);
+	margin-left: calc(-1 * var(--space-2));
 	font-size: var(--font-size-2xs);
 	font-family: var(--font-mono);
 	color: var(--color-primary-dark);
@@ -255,12 +257,16 @@
 	min-width: 0;
 	overflow: hidden;
 	cursor: pointer;
-	transition: all var(--transition-fast);
+	transition: background-color var(--transition-fast);
 }
 
 .linkRow:hover {
-	border-color: var(--color-primary);
-	background: rgba(10, 155, 74, 0.18);
+	background: var(--color-primary-pale);
+}
+
+.linkRow:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: -2px;
 }
 
 .linkRow svg {
@@ -287,7 +293,8 @@
 	transition: opacity var(--transition-fast);
 }
 
-.linkRow:hover .linkRowHint {
+.linkRow:hover .linkRowHint,
+.linkRow:focus-visible .linkRowHint {
 	opacity: 1;
 }
 
@@ -322,6 +329,12 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
+	/* Chiếm phần còn lại của hàng và căn phải: trước đây khối co theo kích thước nội tại,
+	   mà min-width % của ô lọc không tính vào đó ⇒ ô "Tất cả trạng thái" lòi ra mép phải. */
+	flex: 1 1 auto;
+	min-width: 0;
+	flex-wrap: wrap;
+	justify-content: flex-end;
 }
 
 /* =============================================
@@ -435,7 +448,7 @@
 
 .formInput {
 	padding: var(--space-3) var(--space-4);
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-base);
@@ -593,10 +606,7 @@
 	gap: 6px;
 	font-size: var(--font-size-xs);
 	color: var(--tone-blue-fg);
-	background: var(--tone-blue-bg);
-	border: 1px solid rgba(55, 138, 221, 0.25);
-	border-radius: var(--radius-md);
-	padding: 6px var(--space-3);
+	/* Một dòng chữ trong thẻ đợt, không đóng khung riêng */
 	font-weight: var(--font-weight-medium);
 }
 
@@ -936,5 +946,19 @@
 	to {
 		opacity: 1;
 		transform: translateY(0) scale(1);
+	}
+}
+
+/* Cảm ứng: nút Sửa / Xóa đợt 30px → 40px nhìn thấy, vùng chạm 48px (như .actionBtn của bảng) */
+@media (pointer: coarse) {
+	.roundCardActions .actionBtn {
+		position: relative;
+		width: 40px;
+		height: 40px;
+	}
+	.roundCardActions .actionBtn::after {
+		content: '';
+		position: absolute;
+		inset: -4px;
 	}
 }
