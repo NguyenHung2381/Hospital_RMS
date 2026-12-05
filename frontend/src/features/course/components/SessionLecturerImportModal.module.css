@@ -12,6 +12,10 @@
 	flex: 1;
 	min-width: 0;
 }
+/* Icon "?" trong dòng hướng dẫn: bỏ margin-top của luật `.noticeBox svg` */
+.templateRow > span svg {
+	margin-top: 0;
+}
 .templateBtn {
 	composes: btn secondary from '@/shared/components/Button/Button.module.css';
 	flex: none;

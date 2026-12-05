@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, ErrorState, Modal } from '@/shared/components';
-import { BadgeSvg, DocSvg, EditSvg, InfoSvg, LayersSvg, ListSvg } from '@/assets/icons';
+import { BadgeSvg, DocSvg, InfoSvg, LayersSvg, ListSvg } from '@/assets/icons';
 import { getProgramResults } from '../api/trainingProgramApi';
 import { formatDuration, type ProgramResultRow, type TrainingProgram } from '../types/trainingProgram.type';
 import { ProgramDocumentsPanel } from './ProgramDocumentsPanel';
@@ -276,6 +276,9 @@ export function TrainingProgramDetailModal({
 			open
 			onClose={onClose}
 			size='xl'
+			// Khung đã cố định chiều cao ở CSS riêng (.dialog) với thanh tab dính sát header (thân không
+			// đệm trên) — tắt cố định tự động của Modal để quy tắc sticky chung (top âm) không đè lên
+			fixedHeight={false}
 			className={m.dialog}
 			bodyClassName={m.body}
 			icon={<LayersSvg />}
@@ -297,7 +300,6 @@ export function TrainingProgramDetailModal({
 					</Button>
 					<Button
 						variant='primary'
-						icon={<EditSvg />}
 						onClick={onEdit}
 					>
 						Chỉnh sửa chương trình

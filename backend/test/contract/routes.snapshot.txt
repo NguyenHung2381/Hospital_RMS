@@ -159,6 +159,9 @@ POST   /api/v1/courses/attendance/check-in  authOnly
 POST   /api/v1/courses/certificates  courses:approve
 DELETE /api/v1/courses/certificates/:certId  courses:approve
 PATCH  /api/v1/courses/certificates/:certId/revoke  courses:approve
+GET    /api/v1/courses/data-requests  courses:approve
+PATCH  /api/v1/courses/data-requests/:dataRequestId  courses:approve
+GET    /api/v1/courses/data-requests/count  courses:approve
 DELETE /api/v1/courses/documents/:docId  courses:update
 PATCH  /api/v1/courses/documents/:docId/download  courses:read
 DELETE /api/v1/courses/enrollments/:enrollmentId  courses:delete
@@ -388,6 +391,7 @@ GET    /api/v1/public/captcha  public
 GET    /api/v1/public/categories  public
 POST   /api/v1/public/course-registration  public
 POST   /api/v1/public/course-registration/:code/amend  public
+POST   /api/v1/public/course-registration/:code/data-request  public
 POST   /api/v1/public/course-registration/:code/details  public
 POST   /api/v1/public/course-registration/:code/files/:kind  public
 POST   /api/v1/public/course-registration/:code/status  public

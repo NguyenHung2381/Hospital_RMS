@@ -71,6 +71,7 @@ export const KEY_TO_PATH: Record<string, string> = {
 	gphn: '/admin/gphn',
 	ctcv: '/admin/ctcv',
 	pendingEnrollments: '/admin/courses/pending-enrollments',
+	dataRequests: '/admin/courses/data-requests',
 	trainingPrograms: '/admin/training-programs',
 	myTasks: '/admin/viec-cua-toi',
 	lecturers: '/admin/lecturers',
@@ -331,6 +332,8 @@ export const NAV_GROUPS: NavGroup[] = [
 			navItem('ctcv', 'Cầm tay chỉ việc', ActivitySvg),
 			// Đơn đăng ký chờ duyệt ở mọi khóa (badge magenta = việc chờ người duyệt)
 			navItem('pendingEnrollments', 'Đăng ký chờ duyệt', UserPlusSvg, 'courses:read'),
+			// Người đăng ký gửi yêu cầu rút đơn / xóa / bản sao dữ liệu... (Luật BVDLCN) — có hạn phản hồi
+			navItem('dataRequests', 'Yêu cầu về dữ liệu', ShieldSvg, 'courses:approve'),
 			navItem('trainees', 'Tất cả học viên', UsersSvg, 'trainees:read'),
 			// Tiền học phí ngân hàng báo về — khoản chưa tự khớp chờ phòng Đào tạo xử lý
 			navItem('tuitionBank', 'Đối soát ngân hàng', WalletSvg, 'courses:approve'),

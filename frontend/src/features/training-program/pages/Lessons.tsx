@@ -322,7 +322,7 @@ export default function Lessons() {
 								onClick={d.handleDelete}
 								disabled={d.loading}
 							>
-								{d.loading ? <span className={`${styles.spinner} ${styles.spinnerDark}`} /> : <TrashSvg />}
+								{d.loading && <span className={`${styles.spinner} ${styles.spinnerDark}`} />}
 								Xóa bài học
 							</button>
 						</>

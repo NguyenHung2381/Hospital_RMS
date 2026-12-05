@@ -165,11 +165,6 @@
 	color: var(--color-primary-dark);
 	font-weight: var(--font-weight-bold);
 }
-.hint {
-	margin-top: 6px;
-	font-size: var(--font-size-xs);
-	color: var(--color-gray-500);
-}
 .preview {
 	margin: calc(var(--space-2) * -1) 0 var(--space-4);
 	padding: var(--space-2) var(--space-3);

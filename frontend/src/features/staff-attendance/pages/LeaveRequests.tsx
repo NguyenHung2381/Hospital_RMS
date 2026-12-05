@@ -88,6 +88,7 @@ function ReviewModal({
 			onClose={onClose}
 			dirty={note.trim() !== ''}
 			size='sm'
+			bodyClassName={m.stack}
 			title={reject ? 'Từ chối đơn xin phép' : 'Duyệt đơn xin phép'}
 			subtitle={`${req.full_name} — ${LEAVE_TYPE_TEXT[req.type]} ${period(req)}`}
 			footer={
@@ -100,7 +101,7 @@ function ReviewModal({
 				/>
 			}
 		>
-			<div className={tbl.cellSub} style={{ marginBottom: 12 }}>
+			<div className={tbl.cellSub}>
 				{detail(req) && <div>{detail(req)}</div>}
 				<div>Lý do: {req.reason}</div>
 				<CustomValuesInline cfg={cfg} data={req.custom} />

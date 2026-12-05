@@ -8,6 +8,7 @@ import {
 	confirmDialog,
 	Badge,
 	Button,
+	HelpTip,
 	Modal,
 	Pagination,
 	SearchableSelect,
@@ -26,6 +27,7 @@ import {
 import CmeCycleView from '../components/CmeCycleView';
 import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
 import styles from './Seminar.module.css';
+import m from '@/shared/components/Modal/Modal.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
@@ -625,7 +627,6 @@ export default function CmeCompliance() {
 							Hủy
 						</Button>
 						<Button
-							icon={<CheckSvg />}
 							onClick={handleSave}
 							loading={saving}
 						>
@@ -680,15 +681,12 @@ export default function CmeCompliance() {
 							placeholder='Căn cứ văn bản, phạm vi áp dụng...'
 						/>
 					</div>
+					{formError && (
+						<div className={`${m.warnBox} ${styles.full}`}>
+							<AlertSvg /> {formError}
+						</div>
+					)}
 				</div>
-				{formError && (
-					<div
-						className={`${styles.noticeBox} ${styles.noticeWarn}`}
-						style={{ marginTop: 12 }}
-					>
-						<AlertSvg /> {formError}
-					</div>
-				)}
 			</Modal>
 
 			<Modal
@@ -707,7 +705,6 @@ export default function CmeCompliance() {
 							Hủy
 						</Button>
 						<Button
-							icon={<DownloadSvg />}
 							onClick={handlePersonExport}
 							loading={!!exportingId}
 							disabled={!personForm.user_id}
@@ -730,7 +727,13 @@ export default function CmeCompliance() {
 						/>
 					</div>
 					<div className={`${styles.formGroup} ${styles.full}`}>
-						<label className={styles.formLabel}>Năm</label>
+						<span className={m.formLabelRow}>
+							<label className={styles.formLabel}>Năm</label>
+							<HelpTip>
+								File gồm BC tổng (tổng số tiết), BC chi tiết (số tiết theo từng hình thức CME) và danh sách hoạt
+								động; chọn tất cả các năm thì thêm sheet theo năm và mỗi năm 1 sheet riêng.
+							</HelpTip>
+						</span>
 						<select
 							className={styles.formInput}
 							value={personForm.year}
@@ -749,12 +752,6 @@ export default function CmeCompliance() {
 							))}
 						</select>
 					</div>
-				</div>
-				<div
-					className={styles.muted}
-					style={{ marginTop: 12, fontSize: 13 }}
-				>
-					File gồm BC tổng (tổng số tiết), BC chi tiết (số tiết theo từng hình thức CME) và danh sách hoạt động; chọn tất cả các năm thì thêm sheet theo năm và mỗi năm 1 sheet riêng.
 				</div>
 			</Modal>
 

@@ -1,0 +1,30 @@
+/* Phần chung của các modal nhập danh sách trong hội thảo (Excel / máy chấm công) */
+
+/* Thân modal: các khối cách đều nhau bằng gap — bỏ margin riêng của noticeBox / warnList */
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.body.body > * {
+	margin-top: 0;
+	margin-bottom: 0;
+}
+
+/* Nhãn ô file (+ ?) bên trái, nút "Tải file mẫu" bên phải cùng hàng */
+.fileHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	flex-wrap: wrap;
+}
+
+/* Khối con trong modal: tách bằng đường kẻ, không bọc khung viền */
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding-top: var(--space-4);
+	border-top: 1px solid var(--color-gray-100);
+}

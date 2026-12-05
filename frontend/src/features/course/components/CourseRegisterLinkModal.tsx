@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CheckSvg, CopySvg, DownloadSvg, LinkSvg, WarnSvg } from '@/assets/icons';
-import { Button, Modal } from '@/shared/components';
+import { Button, HelpTip, Modal } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { BrandedQrCode, useBrandedQrImage } from '@/shared/components/BrandedQr';
 import { formatDateOr } from '@/shared/utils/formatDate';
 import { isLoopbackOrigin, publicUrl } from '@/shared/utils/publicUrl';
@@ -70,11 +71,6 @@ export function CourseRegisterLinkModal({
 				open
 				onClose={onClose}
 				title={course ? `Chia sẻ ${noun} này` : 'Trang đăng ký chung'}
-				subtitle={
-					course
-						? `Link & mã QR để học viên đăng ký thẳng vào ${noun} này`
-						: 'Link & mã QR trang chung — học viên tự chọn 1 trong các khóa đang mở đăng ký'
-				}
 				size='sm'
 				footer={
 					<>
@@ -110,17 +106,24 @@ export function CourseRegisterLinkModal({
 							size={220}
 						/>
 					</div>
-					<span className={styles.hint}>Học viên quét mã → điền một trang đăng ký → gửi</span>
 					{/* Ghi rõ link dẫn tới đâu, ngay trên link + nút sao chép, để kiểm tra trước khi gửi */}
 					<div className={styles.target}>
 						{course ? (
 							<>
-								<span className={styles.targetLabel}>Link này mở thẳng {noun}</span>
+								<span className={`${styles.targetLabel} ${m.formLabelRow}`}>
+									Link này mở thẳng {noun}
+									<HelpTip>Học viên quét mã hoặc mở link → điền một trang đăng ký → gửi.</HelpTip>
+								</span>
 								<strong className={styles.targetName}>{course.name}</strong>
 							</>
 						) : (
 							<>
-								<span className={styles.targetLabel}>Link này mở trang đăng ký chung</span>
+								<span className={`${styles.targetLabel} ${m.formLabelRow}`}>
+									Link này mở trang đăng ký chung
+									<HelpTip>
+										Học viên quét mã hoặc mở link → chọn 1 trong các khóa đang mở đăng ký → điền một trang → gửi.
+									</HelpTip>
+								</span>
 								<strong className={styles.targetName}>Học viên tự chọn khóa</strong>
 							</>
 						)}
@@ -145,8 +148,10 @@ export function CourseRegisterLinkModal({
 							{copied ? <CheckSvg /> : <CopySvg />}
 						</button>
 					</div>
-					<RegistrationOtpSwitch />
-					<RegistrationDocCheckSwitch />
+					<div className={styles.settings}>
+						<RegistrationOtpSwitch />
+						<RegistrationDocCheckSwitch />
+					</div>
 				</div>
 			</Modal>
 			{qrImage.sheet}

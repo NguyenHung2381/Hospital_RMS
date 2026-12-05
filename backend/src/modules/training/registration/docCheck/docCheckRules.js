@@ -164,15 +164,35 @@ const RAW_SIGNS = {
 	},
 };
 
+/** Loại có luật nhận diện — loại khác (dossier, đơn đã ký cũ) không kiểm. */
+const CHECKABLE_KINDS = Object.keys(RAW_SIGNS);
+
+// Loại CHỈ để nhận ra file nộp nhầm, không có ô nộp nào kiểm theo: đơn đăng ký học (mẫu đơn có
+// "Trường tốt nghiệp", "ghi bằng tốt nghiệp..." ⇒ không có loại này thì lọt qua ô Bằng tốt
+// nghiệp). Khóa trùng loại cũ 'application_signed' ⇒ labelOf() có sẵn nhãn "Đơn đăng ký đã ký".
+const RAW_DETECT_ONLY = {
+	application_signed: {
+		strong: ['đơn đăng ký', 'đơn xin', 'người làm đơn'],
+		weak: [
+			'kính gửi',
+			'trường tốt nghiệp',
+			'chuyên ngành tốt nghiệp',
+			'cơ quan đang công tác',
+			'thâm niên công tác',
+			'xin cam kết',
+			'ký tên ghi rõ họ tên',
+			'điện thoại',
+			'email',
+		],
+	},
+};
+
 const SIGNS = Object.fromEntries(
-	Object.entries(RAW_SIGNS).map(([kind, s]) => [
+	Object.entries({ ...RAW_SIGNS, ...RAW_DETECT_ONLY }).map(([kind, s]) => [
 		kind,
 		{ strong: s.strong.map(normalize), weak: s.weak.map(normalize) },
 	]),
 );
-
-/** Loại có luật nhận diện — loại khác (dossier, đơn đã ký cũ) không kiểm. */
-const CHECKABLE_KINDS = Object.keys(SIGNS);
 
 // Mặt trước / sau CCCD. Vị trí QR khác nhau giữa các mẫu (CCCD gắn chip 2021: mặt trước; thẻ
 // Căn cước 2024: mặt sau) nên KHÔNG dùng QR để đoán mặt.
@@ -214,12 +234,33 @@ const parseCccdQr = (data) => {
 	return { id, name };
 };
 
-/** Có vùng MRZ (dòng `IDVNM...<<<` mặt sau CCCD gắn chip / thẻ Căn cước) không. */
-const hasMrz = (text) => /I[DO0]VNM/.test(text) || /<{4,}/.test(text) || /(<\s?){5,}/.test(text);
+/**
+ * Có vùng MRZ (dòng `IDVNM...<<<` mặt sau CCCD gắn chip / thẻ Căn cước) không. Bản chụp nhỏ (bản
+ * sao công chứng 2 mặt trên 1 trang) OCR hay đọc '<' thành X / K / S / C ⇒ nhận thêm "VNM" theo
+ * sau một dải ký tự đệm có ít nhất 3 dấu '<'.
+ */
+const hasMrz = (text) =>
+	/I[DO0]VNM/.test(text) ||
+	/<{4,}/.test(text) ||
+	/(<\s?){5,}/.test(text) ||
+	(text.match(/VNM[<XKSCZ]{8,}/g) ?? []).some((run) => (run.match(/</g) ?? []).length >= 3);
 
 // ─── Chấm điểm + kết luận ──────────────────────────────────────────────────────
-/** Đủ chữ đọc được để tin vào kết luận (ảnh mờ / OCR rác ⇒ không đủ). */
-const isReadable = (words) => words.filter((w) => /^[A-Z]{2,8}$/.test(w)).length >= 12;
+// Âm tiết tiếng Việt đã bỏ dấu, viết hoa: phụ âm đầu? + 1–3 nguyên âm + phụ âm cuối?
+const SYLLABLE =
+	/^(NGH|NG|NH|CH|GH|GI|KH|PH|QU|TH|TR|[BCDGHKLMNPRSTVX])?[AEIOUY]{1,3}(NG|NH|CH|[CMNPT])?$/;
+
+/**
+ * Đủ chữ đọc được để tin vào kết luận (ảnh mờ / OCR rác ⇒ không đủ). Đếm từ là âm tiết tiếng
+ * Việt hợp lệ — OCR ảnh độ phân giải thấp ra hàng trăm "từ" toàn chữ cái nhưng vô nghĩa
+ * (XIKI, NHCAI, TSXX...): chỉ đếm từ toàn chữ cái thì coi là đọc được rồi kết luận nộp nhầm.
+ * @param {string[]} words normalize() tách theo khoảng trắng
+ */
+const isReadable = (words) => {
+	const alpha = words.filter((w) => /^[A-Z]{1,8}$/.test(w));
+	const syllables = alpha.filter((w) => SYLLABLE.test(w)).length;
+	return syllables >= 12 && syllables >= 0.5 * alpha.length;
+};
 
 /**
  * Điểm từng loại.
@@ -251,7 +292,11 @@ const scoreKinds = (text, words, extra = {}) => {
 const nameFound = (text, words, fullName) => {
 	const n = normalize(fullName);
 	if (!n || n.split(' ').length < 2) return null;
-	return fuzzyHas(text, words, n);
+	if (fuzzyHas(text, words, n)) return true;
+	// Họ tên trong MRZ viết NGUYEN<<VAN<AN ⇒ so thêm bản thay '<' bằng khoảng trắng
+	if (!text.includes('<')) return false;
+	const flat = text.replace(/</g, ' ').replace(/\s+/g, ' ').trim();
+	return fuzzyHas(flat, flat.split(' '), n);
 };
 
 /**
@@ -333,11 +378,14 @@ const evaluate = ({ kind, pages, identity = {}, method = null }) => {
 			if (!back) warnings.push('cccd_missing_back');
 		}
 	}
+	// Số CCCD đã khai có trong file (giấy phép ghi số CCCD) ⇒ đủ chứng cứ là giấy tờ của người
+	// đăng ký, dù OCR không đọc được dòng họ tên (hình mờ / dấu đè lên)
 	if (
 		result.verdict === 'ok' &&
 		NAME_CHECKED_KINDS.includes(kind) &&
 		isReadable(words) &&
-		signals.name_found === false
+		signals.name_found === false &&
+		signals.id_found !== true
 	)
 		warnings.push('name_not_found');
 
@@ -355,7 +403,7 @@ const NAME_CHECKED_KINDS = ['national_id', 'degree', 'license'];
  * @param {Record<string, any> | undefined} signals evaluate().signals
  */
 const needsFullText = (kind, signals) =>
-	NAME_CHECKED_KINDS.includes(kind) && signals?.name_found === false;
+	NAME_CHECKED_KINDS.includes(kind) && signals?.name_found === false && signals?.id_found !== true;
 
 // ─── Lời nhắn cho người xem ─────────────────────────────────────────────────────
 const WARNING_MESSAGES = {

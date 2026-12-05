@@ -103,13 +103,13 @@ export function NotificationSendForm({
 			closeOnBackdrop={!sending}
 			dirty={dirty}
 			title='Gửi thông báo'
-			subtitle='Tạo và gửi thông báo đến người dùng'
 			icon={<SendSvg />}
+			// Đổi "Đối tượng nhận" thay cả khối chọn người nhận — giữ khung cố định để không nhảy
+			fixedHeight
 			bodyClassName={styles.sendBody}
 			footer={
 				<>
 					<ModalCancelButton
-						className={styles.btnCancel}
 						onClick={onClose}
 						disabled={sending}
 					>
@@ -121,11 +121,7 @@ export function NotificationSendForm({
 						onClick={onSend}
 						disabled={sending}
 					>
-						{sending ? (
-							<span className={styles.spinner} />
-						) : (
-							<SendSvg style={{ width: 15, height: 15 }} />
-						)}
+						{sending && <span className={styles.spinner} />}
 						{sending ? 'Đang gửi...' : 'Gửi thông báo'}
 					</button>
 				</>

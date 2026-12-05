@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckSvg, DownloadSvg, InfoSvg, UploadSvg } from '@/assets/icons';
-import { Badge, FileDropzone, Modal, ModalActions } from '@/shared/components';
+import { Badge, FileDropzone, HelpTip, Modal, ModalActions } from '@/shared/components';
 import type { BadgeTone } from '@/shared/components/Badge/badgeTone';
 import { FormField } from '@/shared/components/Input/FormField';
 import { InlineLoading } from '@/shared/components/Loading';
@@ -169,7 +169,7 @@ export function SessionLecturerImportModal({
 			size='xl'
 			icon={<UploadSvg />}
 			title='Nhập kế hoạch giảng dạy (Excel)'
-			subtitle='Giảng viên và trợ giảng từng phần LT / TH của mỗi bài'
+			subtitle={programName || courseName}
 			bodyClassName={m.body}
 			footer={
 				result ? (
@@ -200,8 +200,10 @@ export function SessionLecturerImportModal({
 					<div className={`${styles.noticeBox} ${m.templateRow}`}>
 						<InfoSvg />
 						<span>
-							Mỗi dòng 1 phần <b>LT</b> hoặc <b>TH</b> của bài: ghi <b>Giảng viên</b>, Trợ giảng (kèm Mã NV; nhiều
-							người cách nhau dấu ;) và Thời gian giảng. Chỉ gán cho buổi đã có lịch, không tự tạo buổi.
+							Mỗi dòng 1 phần <b>LT</b> hoặc <b>TH</b> của bài. Chỉ gán cho buổi đã có lịch, không tự tạo buổi.
+							<HelpTip>
+								Mỗi dòng ghi Giảng viên, Trợ giảng (kèm Mã NV; nhiều người cách nhau dấu ;) và Thời gian giảng.
+							</HelpTip>
 						</span>
 						<button
 							type='button'

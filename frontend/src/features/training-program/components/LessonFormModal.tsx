@@ -2,7 +2,7 @@ import { FormField } from '@/shared/components/Input/FormField';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions, ToggleField } from '@/shared/components';
 import { notify } from '../../../shared/utils/feedback';
 import { useId, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -493,7 +493,15 @@ export function LessonFormModal({
 						/>
 					</CfgField>
 					<div className={styles.formGroup}>
-						<label className={styles.formLabel} htmlFor={fid('total_hours')}>Tổng số tiết</label>
+						<span className={m.formLabelRow}>
+							<label
+								className={styles.formLabel}
+								htmlFor={fid('total_hours')}
+							>
+								Tổng số tiết
+							</label>
+							<HelpTip>Tự tính = lý thuyết + thực hành.</HelpTip>
+						</span>
 						<input
 							id={fid('total_hours')}
 							className={styles.formInput}
@@ -501,7 +509,6 @@ export function LessonFormModal({
 							disabled
 							style={{ opacity: 0.7 }}
 						/>
-						<div className={styles.hint}>= Lý thuyết + thực hành</div>
 					</div>
 				</div>
 
@@ -582,27 +589,12 @@ export function LessonFormModal({
 							onAdd={(id) => toggleId('department_ids', id, true)}
 							onRemove={(id) => toggleId('department_ids', id, false)}
 						/>
-						<label
-							style={{
-								display: 'flex',
-								alignItems: 'center',
-								gap: 'var(--space-2)',
-								marginTop: 'var(--space-2)',
-								cursor: 'pointer',
-							}}
-						>
-							<input
-								type='checkbox'
-								checked={form.allow_split}
-								onChange={(e) => setForm((f) => ({ ...f, allow_split: e.target.checked }))}
-							/>
-							Chia thời gian vòng cho nhiều khoa (VD: vòng chuyên khoa lẻ — mỗi khoa 1–1,5 tuần)
-						</label>
-						<div className={styles.hint}>
-							{form.allow_split
-								? 'Học viên đi lần lượt nhiều khoa trong danh sách, tổng thời gian bằng thời lượng vòng.'
-								: 'Học viên chọn 1 khoa trong danh sách cho cả vòng.'}
-						</div>
+						<ToggleField
+							label='Chia thời gian vòng cho nhiều khoa'
+							help='VD: vòng chuyên khoa lẻ — mỗi khoa 1–1,5 tuần. Bật: học viên đi lần lượt nhiều khoa trong danh sách, tổng thời gian bằng thời lượng vòng. Tắt: học viên chọn 1 khoa trong danh sách cho cả vòng.'
+							checked={form.allow_split}
+							onChange={(next) => setForm((f) => ({ ...f, allow_split: next }))}
+						/>
 					</div>
 				)}
 
@@ -610,10 +602,16 @@ export function LessonFormModal({
 					className={styles.formGroup}
 					style={{ gridColumn: '1 / -1' }}
 				>
-					<label className={styles.formLabel} htmlFor={fid('program_ids')}>
-						Thuộc chương trình đào tạo
-						{form.program_ids.length > 0 && <span className={styles.labelCount}>{form.program_ids.length}</span>}
-					</label>
+					<span className={m.formLabelRow}>
+						<label
+							className={styles.formLabel}
+							htmlFor={fid('program_ids')}
+						>
+							Thuộc chương trình đào tạo
+							{form.program_ids.length > 0 && <span className={styles.labelCount}>{form.program_ids.length}</span>}
+						</label>
+						<HelpTip>Một bài học có thể thuộc nhiều chương trình. Dùng ↑ ↓ và Enter để chọn nhanh.</HelpTip>
+					</span>
 					<TagPicker
 						inputId={fid('program_ids')}
 						items={programs}
@@ -625,11 +623,7 @@ export function LessonFormModal({
 						onAdd={(id) => toggleId('program_ids', id, true)}
 						onRemove={(id) => toggleId('program_ids', id, false)}
 					/>
-					<div className={styles.hint}>
-						{loadingPrograms
-							? 'Đang tải danh sách chương trình đã gắn...'
-							: 'Một bài học có thể thuộc nhiều chương trình. Dùng ↑ ↓ và Enter để chọn nhanh.'}
-					</div>
+					{loadingPrograms && <div className={styles.hint}>Đang tải danh sách chương trình đã gắn...</div>}
 				</div>
 
 				<CfgField

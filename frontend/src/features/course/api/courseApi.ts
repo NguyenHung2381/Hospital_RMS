@@ -763,3 +763,49 @@ export const pendingEnrollmentsQuery = {
 	queryKey: ['courses', 'pending-enrollments'],
 	queryFn: () => apiClient.get<PendingEnrollment[]>('/courses/pending-enrollments'),
 };
+
+/** Yêu cầu của người đăng ký về dữ liệu cá nhân (rút đơn, rút đồng ý, xóa, bản sao...) — Luật BVDLCN 2025 */
+export type DataRequestStatusFilter = 'open' | 'resolved' | 'all';
+export interface AdminDataRequest {
+	id: number;
+	enrollment_id: string;
+	registration_code: string;
+	source: string;
+	full_name: string | null;
+	course_id: string;
+	course_name: string;
+	program_id: string | null;
+	program_name: string | null;
+	enrollment_status: string;
+	type: string;
+	type_label: string;
+	content: string | null;
+	status: 'open' | 'done' | 'rejected';
+	created_at: string;
+	due_at: string;
+	overdue: boolean;
+	resolution: string | null;
+	handled_at: string | null;
+	handled_by_name: string | null;
+	/** Có email đã xác minh để báo kết quả */
+	has_email: boolean;
+	/** Hồ sơ đã xóa giấy tờ + ẩn danh (hết hạn lưu / theo yêu cầu) */
+	anonymized: boolean;
+	/** Được "xóa dữ liệu và đóng": loại xóa / rút, chưa ẩn danh, đơn chưa được nhận học */
+	erasable: boolean;
+}
+export const dataRequestsQuery = (status: DataRequestStatusFilter) => ({
+	queryKey: ['courses', 'data-requests', status],
+	queryFn: () => apiClient.get<AdminDataRequest[]>(`/courses/data-requests?status=${status}`),
+});
+export const dataRequestCountQuery = {
+	queryKey: ['courses', 'data-requests', 'count'],
+	queryFn: () => apiClient.get<{ open: number; overdue: number }>('/courses/data-requests/count'),
+};
+/** erase: xóa giấy tờ + ẩn danh hồ sơ ngay rồi đóng yêu cầu (chỉ khi done, row.erasable) */
+export const resolveDataRequest = (id: number, status: 'done' | 'rejected', resolution: string, erase = false) =>
+	apiClient.patch<AdminDataRequest>(`/courses/data-requests/${id}`, {
+		status,
+		resolution,
+		...(erase ? { erase: true } : {}),
+	});

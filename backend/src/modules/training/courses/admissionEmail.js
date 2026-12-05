@@ -22,27 +22,35 @@
  *     TRAINING_ADMISSION_CONTACT), chưa khai thì theo mẫu.
  *   - Giấy tờ nộp ngày khai giảng: nội viện (trainees.staff_user_id) ký hợp đồng học tập,
  *     ngoại viện nộp ảnh 3x4.
+ *   - Tài khoản đăng nhập (mục 3, không có trong mẫu Word — Trung tâm bổ sung 2026-12-05):
+ *     nội viện = tài khoản nhân viên (in tên đăng nhập); ngoại viện = tài khoản học viên
+ *     (traineeAccountService: tên đăng nhập là số CCCD — thư chỉ in 4 số cuối, mật khẩu mặc
+ *     định chỉ in khi tài khoản vẫn đang dùng đúng mật khẩu đó, so bằng bcrypt); chưa cấp
+ *     ⇒ "Trung tâm sẽ thông báo sau". Duyệt xong mới cấp tài khoản ⇒ job gửi thư chờ cấp
+ *     xong (courseEnrollmentService.decideEnrollment, opts.accountReady).
  * Thiếu dữ liệu nào thì câu đó thay bằng lời báo "Trung tâm sẽ thông báo sau", không để chỗ trống.
  */
+const bcrypt = require('bcrypt');
 const { getPool, sql, jsonValues } = require('../../../config/db');
 const logger = require('../../../config/logger');
 const systemSettingService = require('../../settings/systemSettingService');
 const mailService = require('../../notifications/mailService');
 const mailQueue = require('../../notifications/mailQueue');
 const programClassService = require('./programClassService');
+const { DEFAULT_TRAINEE_PASSWORD, traineeLoginOf } = require('../trainees/traineeAccountService');
 const { fmtDateUTC } = require('../../../utils/vnDate');
+const center = require('../trainingCenter');
 
-const SUBJECT_PREFIX = '[TRUNG TÂM ĐÀO TẠO & CĐT - BVHNĐK NGHỆ AN]';
-const DEFAULT_ADDRESS =
-	'Trung tâm Đào tạo & CĐT – BVHNĐK Nghệ An (Đại lộ Lê Nin, P. Vinh Phú, TP. Vinh)';
-const DEFAULT_CONTACT = 'Nguyễn Tố Mai (Chuyên viên TT ĐT&CĐT) – ĐT/Zalo: 0944573759';
+const { DEFAULT_ADDRESS, DEFAULT_CONTACT } = center;
 const LATER = 'Trung tâm sẽ thông báo sau';
 
 // Lớp của hồ sơ: theo chương trình (CLASS_JOIN_SQL); hồ sơ cũ chưa có chương trình thì lấy lớp
 // duy nhất của khóa (khóa nhiều chương trình ⇒ không đoán, coi như chưa có lớp).
 // ready = 1: đã duyệt và (khóa không theo lớp / không xác định được lớp / lớp đã mở).
 const ADMISSION_SQL = (where) => `
-  SELECT e.id, t.full_name, t.email, t.staff_user_id, c.name AS course_name,
+  SELECT e.id, t.full_name, t.email, t.staff_user_id, t.national_id, c.name AS course_name,
+         su.username AS staff_username,
+         ua.username AS account_username, ua.password AS account_hash, ua.is_active AS account_active,
          CASE WHEN e.status = 'approved'
                AND (NOT ${programClassService.APPLIES_SQL('c')} OR cp.id IS NULL OR cp.opened_at IS NOT NULL)
               THEN 1 ELSE 0 END AS ready,
@@ -57,6 +65,8 @@ const ADMISSION_SQL = (where) => `
   FROM course_enrollments e
   JOIN trainees t ON t.id = e.trainee_id
   JOIN courses c ON c.id = e.course_id
+  LEFT JOIN users su ON su.id = t.staff_user_id
+  LEFT JOIN users ua ON ua.id = t.user_id
   LEFT JOIN course_programs cp
     ON (e.program_id IS NOT NULL AND ${programClassService.CLASS_JOIN_SQL('cp', 'e')})
     OR (e.program_id IS NULL AND cp.course_id = e.course_id
@@ -80,7 +90,7 @@ const loadAdmission = async (enrollmentId) => {
 		.request()
 		.input('id', sql.VarChar(20), enrollmentId)
 		.query(ADMISSION_SQL('e.id = @id'));
-	return r.recordset[0] ?? null;
+	return r.recordset[0] ? withPasswordFlag(r.recordset[0]) : null;
 };
 
 /** Như loadAdmission cho nhiều lượt ghi danh (thứ tự tùy ý). */
@@ -91,7 +101,7 @@ const loadAdmissions = async (enrollmentIds) => {
 		.request()
 		.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(enrollmentIds))
 		.query(ADMISSION_SQL(`e.id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`));
-	return r.recordset;
+	return Promise.all(r.recordset.map(withPasswordFlag));
 };
 
 const clean = (v) => {
@@ -108,6 +118,40 @@ const periodText = (start, end) => {
 };
 
 const moneyText = (n) => Number(n).toLocaleString('vi-VN');
+
+const isTrue = (v) => v === true || v === 1 || v === 'true';
+
+// Tài khoản đăng nhập ghi trong thư: { kind: 'staff' | 'trainee', … } hoặc null (chưa cấp).
+const accountOf = (row) => {
+	if (row.staff_user_id && clean(row.staff_username))
+		return { kind: 'staff', username: clean(row.staff_username) };
+	const username = clean(row.account_username);
+	if (!username || !isTrue(row.account_active)) return null;
+	const cccd = traineeLoginOf(row.national_id);
+	return {
+		kind: 'trainee',
+		username: cccd && username === cccd ? null : username,
+		cccdTail: cccd && username === cccd ? cccd.slice(-4) : null,
+		defaultPassword: row.default_password ? DEFAULT_TRAINEE_PASSWORD : null,
+	};
+};
+
+/**
+ * Thay mã băm mật khẩu bằng cờ default_password (tài khoản còn dùng mật khẩu mặc định chưa) —
+ * mã băm không đi tiếp vào dựng thư.
+ */
+const withPasswordFlag = async (row) => {
+	const { account_hash: hash, ...rest } = row;
+	let isDefault = false;
+	if (hash && clean(row.account_username) && !row.staff_user_id) {
+		try {
+			isDefault = await bcrypt.compare(DEFAULT_TRAINEE_PASSWORD, hash);
+		} catch {
+			isDefault = false;
+		}
+	}
+	return { ...rest, default_password: isDefault };
+};
 
 /**
  * Chuyển dữ liệu thô thành các câu điền vào mẫu (thuần — test được không cần DB).
@@ -133,11 +177,12 @@ const buildAdmission = (row, settings = {}) => {
 		feeDue: openDay || null,
 		internal: !!row.staff_user_id,
 		contact: clean(settings.contact) || DEFAULT_CONTACT,
+		account: accountOf(row),
+		loginUrl: center.appUrl('/login'),
 	};
 };
 
-const subjectOf = (d) =>
-	`${SUBJECT_PREFIX} THÔNG BÁO TRÚNG TUYỂN KHÓA ĐÀO TẠO ${d.courseName.toLocaleUpperCase('vi-VN')}`;
+const subjectOf = (d) => center.subjectOf(`THÔNG BÁO TRÚNG TUYỂN KHÓA ĐÀO TẠO ${d.courseName}`);
 
 // ─── HTML (bảng + style inline như các thư khác của mailService) ─────────────────────────
 const esc = (s) => mailService.escapeHtml(s);
@@ -145,13 +190,39 @@ const P = 'margin:0 0 12px;font-size:15px;line-height:1.6;';
 const H = 'margin:20px 0 8px;font-size:15px;line-height:1.6;font-weight:bold;color:#087c3b;';
 const UL = 'margin:0 0 4px;padding-left:22px;font-size:15px;line-height:1.6;';
 const LI = 'margin:0 0 6px;';
-const NOTE = 'color:#6b7280;';
 
 const li = (html) => `<li style="${LI}">${html}</li>`;
+const LINK = 'color:#087c3b;word-break:break-all;';
+
+// Mục 3: địa chỉ đăng nhập + tên đăng nhập / mật khẩu theo loại tài khoản.
+const accountItems = (d) => {
+	const url = `<strong>Địa chỉ đăng nhập:</strong> <a href="${esc(d.loginUrl)}" target="_blank" style="${LINK}">${esc(d.loginUrl)}</a>`;
+	const a = d.account;
+	if (!a) return [li(url), li(`<strong>Tên đăng nhập, mật khẩu:</strong> ${LATER}.`)];
+	if (a.kind === 'staff')
+		return [
+			li(url),
+			li(
+				`<strong>Tên đăng nhập:</strong> ${esc(a.username)} (tài khoản nhân viên bệnh viện Anh/Chị đang dùng).`,
+			),
+			li('<strong>Mật khẩu:</strong> mật khẩu tài khoản nhân viên hiện tại của Anh/Chị.'),
+		];
+	const user = a.username
+		? esc(a.username)
+		: `Số CCCD của Anh/Chị (số đã khai khi đăng ký, kết thúc bằng <strong>${esc(a.cccdTail)}</strong>)`;
+	const pass = a.defaultPassword
+		? `<strong>${esc(a.defaultPassword)}</strong> — hệ thống sẽ yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên.`
+		: 'mật khẩu Anh/Chị đang dùng. Quên mật khẩu: bấm "Quên mật khẩu" tại trang đăng nhập.';
+	return [
+		li(url),
+		li(`<strong>Tên đăng nhập:</strong> ${user}.`),
+		li(`<strong>Mật khẩu:</strong> ${pass}`),
+	];
+};
 
 const renderAdmissionEmail = (d, note = null) => {
 	const when = d.openWhen
-		? `${esc(d.openWhen)}${d.period ? ` <em style="${NOTE}">(Thời gian học: ${esc(d.period)})</em>` : ''}.`
+		? `${esc(d.openWhen)}${d.period ? ` (Thời gian học: ${esc(d.period)})` : ''}.`
 		: `${LATER}.`;
 	const zalo = d.zaloUrl
 		? `<a href="${esc(d.zaloUrl)}" target="_blank" style="color:#087c3b;word-break:break-all;">${esc(d.zaloUrl)}</a>`
@@ -163,8 +234,8 @@ const renderAdmissionEmail = (d, note = null) => {
 			)
 		: '';
 	const paper = d.internal
-		? `<em>Học viên nội viện:</em> Ký <strong>Hợp đồng học tập trực tiếp</strong>.`
-		: `<em>Học viên ngoại viện:</em> Nộp <strong>01</strong> ảnh 3x4 (ghi rõ họ tên, ngày sinh mặt sau) để làm thẻ học viên.`;
+		? `Học viên nội viện: Ký <strong>Hợp đồng học tập</strong> trực tiếp.`
+		: `Học viên ngoại viện: Nộp <strong>01 ảnh 3x4</strong> (ghi rõ họ tên, ngày sinh mặt sau) để làm thẻ học viên.`;
 	return mailService.renderShell(
 		'Thông báo trúng tuyển khóa đào tạo',
 		`<tr><td style="padding:0 32px 28px;">
@@ -177,10 +248,15 @@ const renderAdmissionEmail = (d, note = null) => {
 			</ul>
 			<p style="${H}">2. Thủ tục cần thực hiện:</p>
 			<ul style="${UL}">
-				${li(`<strong>Tham gia nhóm Zalo lớp:</strong> ${zalo} <em style="${NOTE}">(để lấy số tài khoản đóng học phí, thông tin khóa học)</em>.`)}
+				${li(`<strong>Tham gia nhóm Zalo lớp:</strong> ${zalo} (để lấy số tài khoản đóng học phí, thông tin khóa học).`)}
 				${fee}
 				${li(`<strong>Ngày khai giảng:</strong><ul style="margin:6px 0 0;padding-left:20px;"><li style="${LI}">${paper}</li></ul>`)}
 			</ul>
+			<p style="${H}">3. Tài khoản đăng nhập hệ thống:</p>
+			<ul style="${UL}">
+				${accountItems(d).join('\n\t\t\t\t')}
+			</ul>
+			<p style="${P}">Sau khi đăng nhập, Anh/Chị xem chương trình học, tài liệu, bài kiểm tra và điểm danh tại mục <strong>Khóa học của tôi</strong>.</p>
 			${note ? `<p style="${P}margin-top:16px;"><strong>Ghi chú:</strong> <span style="white-space:pre-line;">${esc(note)}</span></p>` : ''}
 			<p style="${P}margin-top:16px;"><strong>Liên hệ hỗ trợ:</strong> ${esc(d.contact)}</p>
 			<p style="margin:0;font-size:15px;line-height:1.6;">Trân trọng!</p>

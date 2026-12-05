@@ -1,6 +1,6 @@
 import { Modal } from '@/shared/components';
 import { useId, useState } from 'react';
-import { CheckSvg, ChevDSvg, EditSvg } from '@/assets/icons';
+import { ChevDSvg, EditSvg } from '@/assets/icons';
 import type { SimpleItem, UpdateUserPayload } from '../api/userApi';
 import styles from '../pages/UserList.module.css';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
@@ -61,11 +61,7 @@ export function UserBulkEditModal({
 						onClick={() => onSave(payload)}
 						disabled={loading || !hasChange}
 					>
-						{loading ? (
-							<span className={styles.spinner} />
-						) : (
-							<CheckSvg />
-						)}
+						{loading && <span className={styles.spinner} />}
 						Áp dụng cho {count} tài khoản
 					</button>
 				</>

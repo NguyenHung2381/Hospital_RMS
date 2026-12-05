@@ -776,10 +776,10 @@
 .editModalBody {
 	flex: 1;
 	overflow-y: auto;
-	padding: 20px;
+	padding: var(--space-5);
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
+	gap: var(--space-4);
 }
 
 .editModalBody::-webkit-scrollbar {
@@ -862,10 +862,6 @@
 }
 
 /* Ghi chú / lỗi dưới từng ô (theo Cấu hình form) */
-.editHint {
-	font-size: var(--font-size-xs);
-	color: var(--color-gray-500);
-}
 .editFieldError {
 	font-size: var(--font-size-xs);
 	color: var(--tone-red-fg);

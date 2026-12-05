@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckSvg, UsersSvg } from '@/assets/icons';
-import { Modal, SearchableSelect } from '@/shared/components';
+import { UsersSvg } from '@/assets/icons';
+import { Modal, ModalCancelButton, SearchableSelect } from '@/shared/components';
+import { FormField } from '@/shared/components/Input/FormField';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { InlineLoading } from '@/shared/components/Loading';
 import { SelectCheckbox } from '@/shared/components/Table/RowSelect';
 import sel from '@/shared/components/Table/RowSelect.module.css';
@@ -71,21 +73,24 @@ export function DepartmentStaffModal({
 			onClose={onClose}
 			icon={<UsersSvg />}
 			title='Thêm người tham dự theo khoa'
-			subtitle='Chọn khoa/phòng rồi tick từng người, hoặc thêm cả khoa'
 			className={styles.modal}
-			bodyClassName={styles.modalBody}
+			bodyClassName={`${styles.modalBody} ${m.stack}`}
 			footer={
 				<>
-					<button type='button' className={styles.btnCancel} onClick={onClose} disabled={saving}>
+					<ModalCancelButton
+						className={styles.btnCancel}
+						onClick={onClose}
+						disabled={saving}
+					>
 						Hủy
-					</button>
+					</ModalCancelButton>
 					<button
 						type='button'
 						className={styles.btnGhost}
 						onClick={() => void add(notInList)}
 						disabled={saving || !notInList.length}
 					>
-						<UsersSvg /> Thêm cả khoa ({notInList.length})
+						Thêm cả khoa ({notInList.length})
 					</button>
 					<button
 						type='button'
@@ -93,13 +98,16 @@ export function DepartmentStaffModal({
 						onClick={() => void add([...rowSel.selectedIds])}
 						disabled={saving || !rowSel.selectedCount}
 					>
-						{saving ? <span className={styles.spinner} /> : <CheckSvg />} Thêm đã chọn ({rowSel.selectedCount})
+						{saving && <span className={styles.spinner} />}
+						Thêm đã chọn ({rowSel.selectedCount})
 					</button>
 				</>
 			}
 		>
-			<div className={styles.formGroup}>
-				<label className={styles.formLabel}>Khoa/phòng</label>
+			<FormField
+				label='Khoa/phòng'
+				help='Chọn khoa/phòng rồi chọn từng người, hoặc bấm "Thêm cả khoa".'
+			>
 				<SearchableSelect
 					options={departments}
 					value={deptId}
@@ -111,7 +119,7 @@ export function DepartmentStaffModal({
 					}}
 					placeholder='— Chọn khoa/phòng —'
 				/>
-			</div>
+			</FormField>
 
 			{deptId &&
 				(loadingStaff ? (

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FormField } from '@/shared/components/Input/FormField';
-import { FileDropzone, Modal, ModalActions } from '@/shared/components';
+import { FileDropzone, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { InlineLoading } from '@/shared/components/Loading';
 import { CheckSvg, UploadSvg } from '@/assets/icons';
 import { ImportTemplateNote } from '@/shared/components/Excel/ImportTemplateNote';
@@ -59,7 +59,6 @@ export function PracticeBookImportModal({
 			size='xl'
 			icon={<UploadSvg />}
 			title='Nhập sổ thực hành (Excel)'
-			subtitle='Học viên, hồ sơ thực hành, vòng khoa và người hướng dẫn'
 			footer={
 				result ? (
 					<ModalActions
@@ -84,8 +83,10 @@ export function PracticeBookImportModal({
 						fileName='mau-nhap-so-thuc-hanh.xlsx'
 						onError={setError}
 					>
-						<b>Học viên mới:</b> điền thông tin cá nhân và <b>Ngày bắt đầu</b>, để trống Mã thực hành và cột khoa — hệ
-						thống tự xếp khoa và người hướng dẫn. Sổ đã có mã thực hành thì nhập lại để cập nhật.
+						<b>Học viên mới:</b> điền thông tin cá nhân và <b>Ngày bắt đầu</b> — hệ thống tự xếp khoa và người hướng dẫn.
+						<HelpTip>
+							Học viên mới để trống Mã thực hành và cột khoa. Sổ đã có mã thực hành thì nhập lại để cập nhật.
+						</HelpTip>
 					</ImportTemplateNote>
 					<FormField label='File Excel (.xlsx)'>
 						<FileDropzone

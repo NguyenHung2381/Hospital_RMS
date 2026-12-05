@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { CheckSvg, InfoSvg, RefreshSvg } from '@/assets/icons';
-import { Modal } from '@/shared/components';
+import { CheckSvg, RefreshSvg } from '@/assets/icons';
+import { HelpTip, Modal, ModalActions, ModalCancelButton, ToggleField } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { SPECIALTY_GROUPS } from '../../department/types/department.type';
 import { getExternalReviewers } from '../api/externalReviewerApi';
 import {
@@ -115,45 +116,38 @@ export function AutoAssignModal({
 			open
 			onClose={onClose}
 			title='Tự động phân công hội đồng'
-			subtitle='Chọn 1 hoặc nhiều hệ chuyên môn, chạy 1 lần'
 			icon={<RefreshSvg />}
 			size='md'
 			bodyClassName={styles.modalBody}
 			footer={
-				<>
-					<button
-						type='button'
-						className={styles.btnCancel}
-						onClick={onClose}
-						disabled={loading}
-					>
-						{result ? 'Đóng' : 'Hủy'}
-					</button>
-					{!result && (
-						<button
-							type='button'
-							className={styles.btnConfirmApprove}
-							onClick={run}
-							disabled={loading || !roundId || !specialtyGroups.length || invalidRange}
-						>
-							{loading ? <span className={styles.spinner} /> : <RefreshSvg />}
-							Chạy phân công
-						</button>
-					)}
-				</>
+				result ? (
+					<ModalCancelButton onClick={onClose}>Đóng</ModalCancelButton>
+				) : (
+					<ModalActions
+						onCancel={onClose}
+						onConfirm={run}
+						loading={loading}
+						disabled={!roundId || !specialtyGroups.length || invalidRange}
+						confirmLabel='Chạy phân công'
+					/>
+				)
 			}
 		>
 			{!result && (
 				<>
-					<div className={styles.warnBox}>
-						<InfoSvg />
-						<span>
-							Chỉ gom đề tài đã duyệt, chưa gán hội đồng. Hội đồng sinh ra ở
-							trạng thái Nháp — rà lại thành viên/ghế trước khi chốt.
-						</span>
-					</div>
 					<div className={styles.formGroup}>
-						<label htmlFor={`${uid}-f1`} className={styles.formLabel}>Đợt nghiên cứu</label>
+						<span className={m.formLabelRow}>
+							<label
+								htmlFor={`${uid}-f1`}
+								className={styles.formLabel}
+							>
+								Đợt nghiên cứu
+							</label>
+							<HelpTip>
+								Chỉ gom đề tài đã duyệt, chưa gán hội đồng. Hội đồng sinh ra ở trạng thái Nháp — rà lại thành
+								viên/ghế trước khi chốt.
+							</HelpTip>
+						</span>
 						<select
 							id={`${uid}-f1`}
 							className={styles.formInput}
@@ -197,62 +191,53 @@ export function AutoAssignModal({
 						</div>
 					</div>
 					<div className={styles.formGroup}>
-						<div
-							className={styles.formLabel}
-							id={`${uid}-groups`}
-						>
-							Hệ chuyên môn
+						<div className={m.formLabelRow}>
+							<span
+								className={styles.formLabel}
+								id={`${uid}-groups`}
+							>
+								Hệ chuyên môn
+							</span>
+							<HelpTip>Bật 1 hoặc nhiều hệ — chạy phân công một lần cho tất cả hệ đã bật.</HelpTip>
 							<button
 								type='button'
-								className={styles.linkBtn}
+								className={`${styles.linkBtn} ${styles.labelAction}`}
 								onClick={toggleAll}
-								style={{ marginLeft: 8 }}
 							>
-								{allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+								{allSelected ? 'Tắt tất cả' : 'Bật tất cả'}
 							</button>
 						</div>
 						<div
-							className={styles.checkList}
+							className={m.toggleGrid}
 							role='group'
 							aria-labelledby={`${uid}-groups`}
-							style={{ maxHeight: 260, overflowY: 'auto' }}
 						>
-							{SPECIALTY_GROUPS.map((g) => {
-								const active = specialtyGroups.includes(g);
-								return (
-									<label
-										key={g}
-										className={styles.checkRow}
-										style={{ padding: '14px 16px', fontSize: 17, gap: 12 }}
-									>
-										<input
-											type='checkbox'
-											checked={active}
-											onChange={() => toggleGroup(g)}
-											className={styles.rowCheckbox}
-											style={{ width: 20, height: 20 }}
-										/>
-										<span>{g}</span>
-									</label>
-								);
-							})}
+							{SPECIALTY_GROUPS.map((g) => (
+								<ToggleField
+									key={g}
+									label={g}
+									checked={specialtyGroups.includes(g)}
+									onChange={() => toggleGroup(g)}
+								/>
+							))}
 						</div>
 					</div>
 					{relevantExternalReviewers.length > 0 && (
 						<div className={styles.formGroup}>
-							<div
-								className={styles.formLabel}
-								id={`${uid}-externals`}
-							>
-								Người ngoài viện có thể tham gia
+							<div className={m.formLabelRow}>
+								<span
+									className={styles.formLabel}
+									id={`${uid}-externals`}
+								>
+									Người ngoài viện có thể tham gia
+								</span>
+								<HelpTip>
+									Chỉ dùng khi hết người trong viện đủ điều kiện cho 1 ghế — không chọn ai thì dùng cả danh bạ
+									ngoài viện cùng hệ.
+								</HelpTip>
 							</div>
-							<div className={styles.modalSub} style={{ marginTop: -4, marginBottom: 2 }}>
-								Chỉ dùng khi hết người trong viện đủ điều kiện cho 1 ghế — bỏ
-								trống thì dùng cả danh bạ ngoài viện cùng hệ.
-							</div>
 							<div
-								className={styles.checkList}
-								style={{ maxHeight: 180, overflowY: 'auto' }}
+								className={`${styles.checkList} ${styles.pickListShort}`}
 								role='group'
 								aria-labelledby={`${uid}-externals`}
 							>
@@ -262,7 +247,6 @@ export function AutoAssignModal({
 										<label
 											key={r.id}
 											className={styles.checkRow}
-											style={{ padding: '8px 12px', fontSize: 15, gap: 10 }}
 										>
 											<input
 												type='checkbox'

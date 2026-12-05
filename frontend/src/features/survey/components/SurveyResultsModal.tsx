@@ -48,7 +48,7 @@ export function SurveyResultsModal({
 								{qi + 1}. {q.question_text}
 							</div>
 							{q.question_type === 'text' ? (
-								<div style={{ marginTop: 8 }}>
+								<div className={styles.resultBody}>
 									{q.texts && q.texts.length > 0 ? (
 										q.texts.map((t, ti) => (
 											<div
@@ -63,7 +63,7 @@ export function SurveyResultsModal({
 									)}
 								</div>
 							) : (
-								<div style={{ marginTop: 8 }}>
+								<div className={styles.resultBody}>
 									{(q.counts ?? []).map((c) => (
 										<div
 											key={c.option}

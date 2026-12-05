@@ -109,6 +109,11 @@ const KEYS = [
 	'TRAINING_REGISTRATION_EMAIL_OTP',
 	// 'false' ⇒ tắt tự kiểm tra loại file hồ sơ đăng ký (OCR / QR) — training/registration/docCheck/
 	'TRAINING_REGISTRATION_DOC_CHECK',
+	// Bảo vệ dữ liệu cá nhân của form đăng ký — training/registration/registrationPrivacySettings.js:
+	// số tháng giữ hồ sơ không được nhận trước khi tự xóa / ẩn danh (0 = không tự xóa) và đoạn
+	// "chuyển dữ liệu ra nước ngoài" trong Thông báo xử lý dữ liệu cá nhân
+	'TRAINING_REGISTRATION_RETENTION_MONTHS',
+	'TRAINING_PRIVACY_CROSS_BORDER',
 	// 'true' ⇒ kiểm thêm chữ ký số / dấu / chữ ký tay (mặc định TẮT) — docCheck/signature/
 	'TRAINING_DOC_SIGNATURE_CHECK',
 	// JSON: bật/tắt chi tiết theo loại giấy tờ × mục kiểm (signature/signatureRules.js) — rỗng = bật hết

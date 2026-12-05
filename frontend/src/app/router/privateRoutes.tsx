@@ -103,6 +103,7 @@ const StaffLicenses = lazy(
 const Lecturers = lazy(() => import('../../features/lecturer/pages/Lecturers'));
 const Courses = lazy(() => import('../../features/course/pages/Courses'));
 const PendingEnrollments = lazy(() => import('../../features/course/pages/PendingEnrollments'));
+const DataRequests = lazy(() => import('../../features/course/pages/DataRequests'));
 const CourseDetail = lazy(() => import('../../features/course/pages/CourseDetail'));
 const BankReconcile = lazy(() => import('../../features/tuition/pages/BankReconcile'));
 const PracticeBoard = lazy(() => import('../../features/course/pages/PracticeBoard'));
@@ -553,6 +554,12 @@ export const adminRoutes: RouteObject[] = [
 	{
 		path: '/admin/courses/pending-enrollments',
 		element: <RequirePermission perm='courses:read'>{admin('Đăng ký chờ duyệt', <PendingEnrollments />)}</RequirePermission>,
+	},
+	{
+		path: '/admin/courses/data-requests',
+		element: (
+			<RequirePermission perm='courses:approve'>{admin('Yêu cầu về dữ liệu cá nhân', <DataRequests />)}</RequirePermission>
+		),
 	},
 	{
 		path: '/admin/courses/:id',

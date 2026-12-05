@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { CheckSvg, DownloadSvg, InfoSvg, UploadSvg } from '@/assets/icons';
-import { Badge, FileDropzone, Modal } from '@/shared/components';
+import { CheckSvg, DownloadSvg, UploadSvg } from '@/assets/icons';
+import { Badge, FileDropzone, HelpTip, Modal, ModalCancelButton } from '@/shared/components';
+import { InlineLoading } from '@/shared/components/Loading';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { downloadSeminarImportTemplate, importSeminarsExcel } from '../api/seminarApi';
 import {
 	EVENT_TYPE_LABELS,
@@ -9,6 +11,7 @@ import {
 } from '../types/seminar.type';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import styles from '../pages/Seminar.module.css';
+import imp from './ImportModal.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { Pagination } from '@/shared/components/Table/Pagination';
@@ -81,19 +84,17 @@ export function SeminarListImportModal({
 			onClose={onClose}
 			icon={<UploadSvg />}
 			title='Nhập hội thảo / hội nghị từ Excel'
-			subtitle='Dùng file mẫu hoặc file "Xuất Excel" của hệ thống'
 			className={styles.modal}
-			bodyClassName={styles.modalBody}
+			bodyClassName={`${styles.modalBody} ${imp.body}`}
 			footer={
 				<>
-					<button
-						type='button'
+					<ModalCancelButton
 						className={styles.btnCancel}
 						onClick={onClose}
 						disabled={loading}
 					>
 						{result ? 'Đóng' : 'Hủy'}
-					</button>
+					</ModalCancelButton>
 					{!result && (
 						<button
 							type='button'
@@ -101,7 +102,7 @@ export function SeminarListImportModal({
 							onClick={commit}
 							disabled={loading || !s || s.importable === 0}
 						>
-							{loading ? <span className={styles.spinner} /> : <UploadSvg />}
+							{loading && <span className={styles.spinner} />}
 							Nhập {s?.importable || ''} sự kiện
 						</button>
 					)}
@@ -110,26 +111,25 @@ export function SeminarListImportModal({
 		>
 			{!result && (
 				<>
-					<div className={styles.noticeBox}>
-						<InfoSvg />
-						<span>
-							Bắt buộc: <b>Tên hội thảo/hội nghị</b>. Dòng trùng tên và năm với dữ liệu đã có sẽ bị bỏ qua.
-						</span>
-					</div>
-
-					<button
-						type='button'
-						className={styles.btnGhost}
-						onClick={downloadTemplate}
-						disabled={downloading}
-						style={{ marginBottom: 12 }}
-					>
-						{downloading ? <span className={styles.spinner} /> : <DownloadSvg />}
-						Tải file mẫu
-					</button>
-
-					<div className={styles.formGroup}>
-						<label className={styles.formLabel}>File Excel (.xlsx)</label>
+					<div className={m.formGroup}>
+						<div className={imp.fileHead}>
+							<span className={m.formLabelRow}>
+								<span className={m.formLabel}>File Excel (.xlsx)</span>
+								<HelpTip>
+									Dùng file mẫu hoặc file "Xuất Excel" của hệ thống. Bắt buộc: cột Tên hội thảo/hội nghị. Dòng
+									trùng tên và năm với dữ liệu đã có sẽ bị bỏ qua.
+								</HelpTip>
+							</span>
+							<button
+								type='button'
+								className={styles.btnGhost}
+								onClick={downloadTemplate}
+								disabled={downloading}
+							>
+								{downloading ? <span className={styles.spinner} /> : <DownloadSvg />}
+								Tải file mẫu
+							</button>
+						</div>
 						<FileDropzone
 							value={file}
 							onChange={onPickFile}
@@ -138,22 +138,12 @@ export function SeminarListImportModal({
 						/>
 					</div>
 
-					{loading && (
-						<div
-							className={styles.modalSub}
-							style={{ marginTop: 10 }}
-						>
-							<span className={styles.spinner} /> Đang đọc file…
-						</div>
-					)}
+					{loading && <InlineLoading label='Đang đọc file…' />}
 					{error && <div className={styles.fieldError}>{error}</div>}
 
 					{s && (
 						<>
-							<div
-								className={`${styles.noticeBox} ${s.importable > 0 ? styles.noticeOk : styles.noticeWarn}`}
-								style={{ marginTop: 12 }}
-							>
+							<div className={`${styles.noticeBox} ${s.importable > 0 ? styles.noticeOk : styles.noticeWarn}`}>
 								<CheckSvg />
 								<span>
 									Đọc được <b>{s.total}</b> dòng · <b>{s.importable}</b> sẽ được nhập

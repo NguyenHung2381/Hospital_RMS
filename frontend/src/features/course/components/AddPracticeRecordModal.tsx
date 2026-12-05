@@ -1,6 +1,6 @@
 import { useId, useEffect, useMemo, useState } from 'react';
 import { UserPlusSvg } from '@/assets/icons';
-import { DatePicker, Modal, ModalActions, SearchableSelect, Toggle } from '@/shared/components';
+import { DatePicker, HelpTip, Modal, ModalActions, SearchableSelect, Toggle } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
@@ -133,7 +133,7 @@ export function AddPracticeRecordModal({
 			onClose={onClose}
 			icon={<UserPlusSvg />}
 			title='Thêm học viên thực hành GPHN'
-			subtitle='Hồ sơ được duyệt luôn; có ngày bắt đầu thì tự xếp khoa · ngày · người hướng dẫn'
+			bodyClassName={m.stack}
 			footer={
 				<ModalActions
 					onCancel={onClose}
@@ -186,6 +186,7 @@ export function AddPracticeRecordModal({
 				</CfgField>
 				<FormField
 					label='Học viên'
+					help='Hồ sơ được duyệt luôn. Chưa có trong danh sách? Thêm ở mục Học viên trước, hoặc nhập cả sổ thực hành bằng "Nhập sổ Excel".'
 					style={{ gridColumn: '1 / -1' }}
 				>
 					<SearchableSelect
@@ -201,7 +202,10 @@ export function AddPracticeRecordModal({
 						onChange={setStartDate}
 					/>
 				</FormField>
-				<FormField label='Tự xếp khoa · ngày · NHD ngay'>
+				<FormField
+					label='Tự xếp khoa · ngày · NHD ngay'
+					help='Xếp luôn khoa · ngày · người hướng dẫn như nút "Tự động xếp" ở hồ sơ (cần ngày bắt đầu và chương trình).'
+				>
 					<Toggle
 						on={arrangeNow}
 						onChange={() => setArrangeNow((v) => !v)}
@@ -209,7 +213,13 @@ export function AddPracticeRecordModal({
 				</FormField>
 				{preview.length > 0 && (
 					<div style={{ gridColumn: '1 / -1' }}>
-						<div className={m.formSectionTitle}>Lịch dự kiến theo mẫu vòng</div>
+						<div className={`${m.formSectionTitle} ${m.formLabelRow}`}>
+							Lịch dự kiến theo mẫu vòng
+							<HelpTip>
+								Khi xếp, hệ thống có thể đảo thứ tự vòng và chọn khoa / người hướng dẫn còn chỗ (tối đa học viên
+								mỗi NHD).
+							</HelpTip>
+						</div>
 						<ol style={{ margin: 0, paddingLeft: 'var(--space-5)', fontSize: 'var(--font-size-sm)', lineHeight: 1.7 }}>
 							{preview.map((p) => (
 								<li key={p.round.id}>
@@ -226,10 +236,7 @@ export function AddPracticeRecordModal({
 								</li>
 							))}
 						</ol>
-						<div className={styles.hint}>
-							Kết thúc dự kiến {formatDateVN(preview[preview.length - 1].end)}. Khi xếp, hệ thống có thể đảo thứ tự vòng
-							và chọn khoa / người hướng dẫn còn chỗ (tối đa học viên mỗi NHD).
-						</div>
+						<div className={styles.hint}>Kết thúc dự kiến {formatDateVN(preview[preview.length - 1].end)}.</div>
 					</div>
 				)}
 				<CustomFields
@@ -240,9 +247,6 @@ export function AddPracticeRecordModal({
 					sectionClassName={m.formSectionTitle}
 					inputClassName={styles.formInput}
 				/>
-			</div>
-			<div className={styles.hint}>
-				Chưa có trong danh sách? Thêm ở mục Học viên trước, hoặc nhập cả sổ thực hành bằng "Nhập sổ Excel".
 			</div>
 		</Modal>
 	);

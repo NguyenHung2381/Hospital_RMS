@@ -235,13 +235,9 @@
 .formGroup {
 	composes: formGroup from '../../../shared/components/Modal/Modal.module.css';
 }
-.checkboxRow {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	font-size: var(--font-size-sm);
-	color: var(--color-gray-700);
-	cursor: pointer;
+/* Công tắc trong lưới form 2 cột: thẳng hàng với ô nhập bên cạnh (dưới nhãn) */
+.toggleCell {
+	align-self: end;
 }
 .formInput {
 	composes: formInput from '../../../shared/components/Modal/Modal.module.css';

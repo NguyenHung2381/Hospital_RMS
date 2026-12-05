@@ -12,7 +12,7 @@ import { DrawerFilesTab } from './DrawerFilesTab';
 import { DrawerMembersTab } from './DrawerMembersTab';
 import { GrantedAccountsModal } from '@/shared/components/GrantedAccountsModal';
 import { formatStamp } from '../../../shared/utils/formatDate';
-import { EditSvg as IcEdit, XSvg as IcX } from '@/assets/icons';
+import { XSvg as IcX } from '@/assets/icons';
 import { CustomFieldsView } from '@/shared/formConfig/CustomFieldsView';
 import { useFormConfig } from '@/shared/formConfig/useFormConfig';
 
@@ -177,12 +177,7 @@ export function TopicDrawer({
 
 							{topic.description && (
 								<div>
-									<div
-										className={styles.infoLabel}
-										style={{ marginBottom: 8 }}
-									>
-										Mô tả / Tóm tắt
-									</div>
+									<div className={styles.infoLabel}>Mô tả / Tóm tắt</div>
 									<div className={styles.descBox}>{topic.description}</div>
 								</div>
 							)}
@@ -260,7 +255,6 @@ export function TopicDrawer({
 						className={styles.btnPrimary}
 						onClick={onEdit}
 					>
-						<IcEdit />
 						Chỉnh sửa đề tài
 					</button>
 				</div>

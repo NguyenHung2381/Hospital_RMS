@@ -484,9 +484,9 @@ function SessionFormModal({
 			onClose={() => onClose()}
 			dirty={dirty}
 			title={bulk ? 'Tạo lịch lặp theo tuần' : editing ? 'Sửa buổi học' : 'Thêm buổi học'}
-			subtitle={bulk ? 'Tạo các buổi vào những thứ đã chọn trong khoảng ngày — bỏ qua buổi trùng lịch' : undefined}
 			icon={<CalendarSvg />}
 			size='md'
+			bodyClassName={m.stack}
 			footer={
 				<ModalActions
 					onCancel={() => onClose()}
@@ -516,6 +516,7 @@ function SessionFormModal({
 					</div>
 					<FormField
 						label='Các thứ trong tuần'
+						help='Tạo các buổi vào những thứ đã chọn trong khoảng ngày — bỏ qua buổi trùng lịch.'
 						required
 					>
 						<div className={ss.weekdays}>

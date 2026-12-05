@@ -1,6 +1,6 @@
 import { FormField } from '@/shared/components/Input/FormField';
 import React, { useEffect, useId, useState } from 'react';
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions, ToggleField } from '@/shared/components';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { catalogApi } from '../api/catalogApi';
 import { apiClient } from '@/shared/api/axios';
@@ -196,10 +196,12 @@ export function CatalogFormModal({
 				{isTrainingType && (
 					<>
 						<fieldset className={styles.modeGroup}>
-							<legend className={m.formLabel}>Kiểu chấm công</legend>
-							<div className={styles.hint}>
-								Áp dụng cho mọi khóa học thuộc loại hình này. Khóa nào cần khác thì chọn riêng ở form khóa học.
-							</div>
+							<legend className={m.formLabelRow}>
+								<span className={m.formLabel}>Kiểu chấm công</span>
+								<HelpTip>
+									Áp dụng cho mọi khóa học thuộc loại hình này. Khóa nào cần khác thì chọn riêng ở form khóa học.
+								</HelpTip>
+							</legend>
 							<div className={styles.modeList}>
 								{ATTENDANCE_MODE_ORDER.map((k) => (
 									<label
@@ -214,50 +216,47 @@ export function CatalogFormModal({
 											checked={attMode === k}
 											onChange={() => setAttMode(k)}
 										/>
-										<span className={styles.modeText}>
-											<span className={styles.modeTitle}>{ATTENDANCE_MODE[k].label}</span>
-											<span className={styles.modeHint}>{ATTENDANCE_MODE[k].hint}</span>
-										</span>
+										<span className={styles.modeTitle}>{ATTENDANCE_MODE[k].label}</span>
+										<HelpTip>{ATTENDANCE_MODE[k].hint}</HelpTip>
 									</label>
 								))}
 							</div>
 						</fieldset>
 						{attMode !== 'none' && (
 							<fieldset className={styles.modeGroup}>
-								<legend className={m.formLabel}>Phương thức điểm danh được phép</legend>
-								<div className={styles.hint}>
-									Giảng viên luôn điểm danh tay được. Phương thức đang tắt ở Cấu hình hệ thống → Điểm danh thì không dùng được dù có tick.
-								</div>
-								<div className={styles.modeList}>
+								<legend className={m.formLabelRow}>
+									<span className={m.formLabel}>Phương thức điểm danh được phép</span>
+									<HelpTip>
+										Giảng viên luôn điểm danh tay được. Phương thức đang tắt ở Cấu hình hệ thống → Điểm danh thì
+										không dùng được dù có bật.
+									</HelpTip>
+								</legend>
+								<div className={m.toggleGrid}>
 									{TRAINING_METHOD_ORDER.map((k) => {
 										const applies = TRAINING_METHOD[k].modes.includes(attMode);
 										return (
-											<label
+											<ToggleField
 												key={k}
-												className={`${styles.modeCard} ${applies ? '' : styles.modeCardOff}`}
-												data-checked={methods.includes(k) || undefined}
-											>
-												<input
-													type='checkbox'
-													checked={methods.includes(k)}
-													onChange={() => toggleMethod(k)}
-												/>
-												<span className={styles.modeText}>
-													<span className={styles.modeTitle}>{TRAINING_METHOD[k].label}</span>
-													<span className={styles.modeHint}>
-														{applies
-															? TRAINING_METHOD[k].hint
-															: `Không áp dụng với kiểu "${ATTENDANCE_MODE[attMode].label.toLowerCase()}".`}
-													</span>
-												</span>
-											</label>
+												className={applies ? undefined : styles.toggleOff}
+												label={TRAINING_METHOD[k].label}
+												help={
+													applies
+														? TRAINING_METHOD[k].hint
+														: `Không áp dụng với kiểu "${ATTENDANCE_MODE[attMode].label.toLowerCase()}".`
+												}
+												checked={methods.includes(k)}
+												onChange={() => toggleMethod(k)}
+											/>
 										);
 									})}
 								</div>
 							</fieldset>
 						)}
 						{usesShifts && patterns && (
-							<FormField label='Mẫu ca tuần mặc định'>
+							<FormField
+								label='Mẫu ca tuần mặc định'
+								help='Khóa học thuộc loại hình này mà chưa gán mẫu riêng (trang Ca & mẫu ca tuần) sẽ dùng mẫu này.'
+							>
 								<select
 									className={m.formInput}
 									value={patternId ?? ''}
@@ -276,9 +275,6 @@ export function CatalogFormModal({
 										</option>
 									))}
 								</select>
-								<div className={styles.hint}>
-									Khóa học thuộc loại hình này mà chưa gán mẫu riêng (trang Ca &amp; mẫu ca tuần) sẽ dùng mẫu này.
-								</div>
 							</FormField>
 						)}
 					</>
@@ -306,36 +302,34 @@ export function CatalogFormModal({
 							/>
 						</FormField>
 						<div className={m.formGroup}>
-							<span
-								id={`${uid}-required-for`}
-								className={m.formLabel}
-							>
-								Bắt buộc nộp với học viên khóa loại
+							<span className={m.formLabelRow}>
+								<span
+									id={`${uid}-required-for`}
+									className={m.formLabel}
+								>
+									Bắt buộc nộp với học viên khóa loại
+								</span>
+								<HelpTip>
+									Học viên ghi danh khóa thuộc loại được bật sẽ thấy giấy tờ này trong checklist "cần nộp". Không bật
+									loại nào = không bắt buộc.
+								</HelpTip>
 							</span>
-							<div className={styles.hint}>
-								Học viên ghi danh khóa thuộc loại được tick sẽ thấy giấy tờ này trong checklist "cần nộp". Bỏ trống = không bắt buộc.
-							</div>
 							<div
-								className={styles.levels}
+								className={m.toggleGrid}
 								role='group'
 								aria-labelledby={`${uid}-required-for`}
 							>
 								{trainingTypes.map((tt) => (
-									<label
+									<ToggleField
 										key={tt.id}
-										className={styles.level}
-									>
-										<input
-											type='checkbox'
-											checked={requiredFor.includes(tt.id)}
-											onChange={() =>
-												setRequiredFor((prev) =>
-													prev.includes(tt.id) ? prev.filter((x) => x !== tt.id) : [...prev, tt.id],
-												)
-											}
-										/>
-										{tt.name}
-									</label>
+										label={tt.name}
+										checked={requiredFor.includes(tt.id)}
+										onChange={() =>
+											setRequiredFor((prev) =>
+												prev.includes(tt.id) ? prev.filter((x) => x !== tt.id) : [...prev, tt.id],
+											)
+										}
+									/>
 								))}
 							</div>
 						</div>
@@ -344,33 +338,30 @@ export function CatalogFormModal({
 
 				{isRoundType && (
 					<div className={m.formGroup}>
-						<span
-							id={`${uid}-levels`}
-							className={m.formLabel}
-						>
-							Cấp độ đề tài cho phép
+						<span className={m.formLabelRow}>
+							<span
+								id={`${uid}-levels`}
+								className={m.formLabel}
+							>
+								Cấp độ đề tài cho phép
+							</span>
+							<HelpTip>
+								Form đăng ký đề tài chỉ hiện các cấp độ được bật ở đây. Không bật cấp độ nào = cho phép tất cả.
+							</HelpTip>
 						</span>
-						<div className={styles.hint}>
-							Form đăng ký đề tài chỉ hiện các cấp độ được tick ở đây. Bỏ trống = cho phép tất cả.
-						</div>
 						<div
-							className={styles.levels}
+							className={m.toggleGrid}
 							role='group'
 							aria-labelledby={`${uid}-levels`}
 						>
 							{levels.length === 0 && <span className={styles.empty}>Chưa có cấp độ nào trong hệ thống.</span>}
 							{levels.map((lv) => (
-								<label
+								<ToggleField
 									key={lv.id}
-									className={styles.level}
-								>
-									<input
-										type='checkbox'
-										checked={levelIds.includes(lv.id)}
-										onChange={() => toggleLevel(lv.id)}
-									/>
-									{lv.name}
-								</label>
+									label={lv.name}
+									checked={levelIds.includes(lv.id)}
+									onChange={() => toggleLevel(lv.id)}
+								/>
 							))}
 						</div>
 					</div>

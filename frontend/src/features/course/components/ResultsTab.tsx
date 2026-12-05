@@ -321,6 +321,7 @@ export function ResultsTab({
 			<Modal
 				open={!!historyOf}
 				onClose={() => setHistoryOf(null)}
+				icon={<HistorySvg />}
 				title='Lịch sử điểm'
 				subtitle={historyOf?.trainee_name}
 			>

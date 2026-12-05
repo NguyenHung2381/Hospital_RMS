@@ -3,6 +3,7 @@
 const registrationReviewService = require('../registration/registrationReviewService');
 const registrationProposalService = require('../registration/registrationProposalService');
 const registrationSettingsService = require('../registration/registrationSettingsService');
+const dataRequestService = require('../registration/registrationDataRequestService');
 const { success } = require('../../../utils/response');
 const { asyncHandler } = require('../../../utils/asyncHandler');
 const { hasPermission } = require('../../../permissions/authz');
@@ -111,7 +112,31 @@ const updateSettings = asyncHandler(async (req, res) =>
 	),
 );
 
+// Yêu cầu về dữ liệu cá nhân của người đăng ký (trang "Yêu cầu về dữ liệu cá nhân")
+// Giảng viên phạm vi 'assigned' chỉ thấy yêu cầu của khóa mình được phân công
+const listDataRequests = asyncHandler(async (req, res) =>
+	success(
+		res,
+		await dataRequestService.list({ status: String(req.query.status ?? 'open') }, req.user),
+	),
+);
+const countDataRequests = asyncHandler(async (req, res) =>
+	success(res, await dataRequestService.countOpen(req.user)),
+);
+const resolveDataRequest = asyncHandler(async (req, res) =>
+	success(
+		res,
+		await dataRequestService.resolve(Number(req.params.dataRequestId), req.body, req.user.id),
+		req.body.erase === true
+			? 'Đã xóa giấy tờ, ẩn danh hồ sơ và báo kết quả cho người đăng ký.'
+			: 'Đã đóng yêu cầu và báo kết quả cho người đăng ký.',
+	),
+);
+
 module.exports = {
+	listDataRequests,
+	countDataRequests,
+	resolveDataRequest,
 	downloadConsent,
 	getSettings,
 	updateSettings,

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ClockSvg } from '@/assets/icons';
-import { Badge, Modal, ModalActions, TimePicker, type BadgeTone } from '@/shared/components';
+import { Badge, Modal, ModalActions, TimePicker, ToggleField, type BadgeTone } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { cx } from '@/shared/utils/cx';
@@ -78,7 +78,7 @@ export function ShiftFormModal({
 			onClose={onClose}
 			icon={<ClockSvg />}
 			title={shift ? 'Sửa ca' : 'Thêm ca'}
-			subtitle={shift ? `${shift.code} — ${shift.name}` : 'Giờ vào/ra và khoảng thời gian được điểm danh'}
+			subtitle={shift ? `${shift.code} — ${shift.name}` : undefined}
 			size='lg'
 			bodyClassName={m.stack}
 			footer={<ModalActions onCancel={onClose} onConfirm={submit} loading={saving} confirmLabel={shift ? 'Lưu thay đổi' : 'Thêm ca'} />}
@@ -139,13 +139,12 @@ export function ShiftFormModal({
 			</div>
 
 			{shift && (
-				<label className={styles.checkRow}>
-					<input type='checkbox' checked={!f.is_active} onChange={(e) => set('is_active', !e.target.checked)} />
-					<span>
-						<b>Ngừng dùng</b>
-						<div className={m.formHint}>Ca không còn hiệu lực trong mẫu tuần và bảng phân ca, không xếp thêm được; lịch sử điểm danh giữ nguyên.</div>
-					</span>
-				</label>
+				<ToggleField
+					label='Ngừng dùng'
+					help='Ca không còn hiệu lực trong mẫu tuần và bảng phân ca, không xếp thêm được; lịch sử điểm danh giữ nguyên.'
+					checked={!f.is_active}
+					onChange={(next) => set('is_active', !next)}
+				/>
 			)}
 
 			{error && <div className={m.fieldError}>{error}</div>}

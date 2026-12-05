@@ -321,6 +321,8 @@
 	position: relative;
 	width: 640px;
 	max-width: 100%;
+	/* Cao cố định: đổi tab (Thông tin / Thành viên / Tài liệu…) không làm khung co giãn */
+	height: min(680px, 100%);
 	max-height: 100%;
 	background: var(--color-white);
 	border-radius: var(--radius-xl);
@@ -473,6 +475,7 @@
 	border-top: 1px solid var(--color-gray-100);
 	display: flex;
 	align-items: center;
+	justify-content: flex-end;
 	gap: var(--space-3);
 	flex-shrink: 0;
 }
@@ -1788,4 +1791,102 @@
 	border-color: var(--color-primary);
 	color: var(--color-primary-dark);
 	background: var(--color-primary-pale);
+}
+
+/* Lỗi thao tác ở footer modal (tải lên / xóa file): chiếm phần trống bên trái nút */
+.footerError {
+	flex: 1;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: var(--font-size-xs);
+	color: var(--tone-red-fg);
+}
+.footerError svg {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+}
+
+/* ── Modal Xuất Excel ── */
+.exportSection {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.exportTextarea {
+	resize: vertical;
+	font-size: var(--font-size-sm);
+}
+.exportScope {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--space-2);
+}
+.exportScopeOpt {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-1);
+	padding: var(--space-3) var(--space-4);
+	border: 1.5px solid var(--color-gray-200);
+	border-radius: var(--radius-lg);
+	background: var(--color-white);
+	font-family: var(--font-body);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color var(--transition-fast),
+		background var(--transition-fast);
+}
+.exportScopeOpt:hover {
+	border-color: var(--color-gray-300);
+}
+.exportScopeOptOn,
+.exportScopeOptOn:hover {
+	border-color: var(--color-primary);
+	background: var(--color-primary-pale);
+}
+.exportScopeLabel {
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-900);
+}
+.exportScopeCount {
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+.exportScopeOptOn .exportScopeCount {
+	color: var(--color-primary-dark);
+}
+.exportFileRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.exportFileRow > input {
+	flex: 1;
+	min-width: 0;
+}
+.exportFileExt {
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-gray-500);
+}
+@media (max-width: 480px) {
+	.exportScope {
+		grid-template-columns: 1fr;
+	}
+}
+
+/* Modal Nhập đề tài từ Excel (dùng style chung Seminar.module.css): khoảng cách đều giữa các khối
+   thay cho margin lẻ của từng khối — lặp class để thắng margin của class gốc */
+.importBody.importBody {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.importBody.importBody > * {
+	margin-top: 0;
+	margin-bottom: 0;
 }

@@ -183,6 +183,8 @@ export interface RegisterPayload {
 	declared_true: boolean;
 	/** Đồng ý cho Bệnh viện xử lý dữ liệu cá nhân */
 	data_consent: boolean;
+	/** Đồng ý riêng cho dữ liệu nhạy cảm (Dân tộc) — không tích thì máy chủ không lưu trường đó */
+	sensitive_consent?: boolean;
 	/** Họ tên gõ lại để ký xác nhận — máy chủ đòi trùng full_name (không phân biệt hoa thường) */
 	signature_name: string;
 	/** Trường tùy chỉnh (Cấu hình form 'course_registration') */
@@ -301,8 +303,15 @@ export interface CourseRegistrationRules {
 }
 export interface RegistrationConsentText {
 	version: string;
-	commitments: { rules: string; declared: string; data: string };
+	commitments: { rules: string; declared: string; data: string; sensitive?: string };
 	signature_note: string;
+	/** Thông báo xử lý dữ liệu cá nhân — người đăng ký đọc trước khi đồng ý */
+	privacy_notice?: PrivacyNotice;
+}
+export interface PrivacyNotice {
+	version: string;
+	title: string;
+	sections: { title: string; items: string[] }[];
 }
 export const getCourseRegistrationRules = () => request<CourseRegistrationRules>('/course-registration/rules');
 
@@ -363,8 +372,10 @@ export interface RegistrationStatus {
 	/** file_url luôn null ở cổng công khai */
 	files: RegistrationFileItem[];
 	files_missing: RegistrationFileKind[];
+	/** Yêu cầu về dữ liệu cá nhân đã gửi cho đơn này (mới nhất trước) */
+	data_requests?: RegistrationDataRequest[];
 }
-const registrationPath = (code: string, action: 'status' | 'details' | 'amend') =>
+const registrationPath = (code: string, action: 'status' | 'details' | 'amend' | 'data-request') =>
 	`/course-registration/${encodeURIComponent(code)}/${seg(action)}`;
 
 export const getRegistrationStatus = (code: string, proof: RegistrationProof) =>
@@ -402,7 +413,38 @@ export interface RegistrationEditable {
 		email_masked: string | null;
 	} | null;
 	amendments: { seq: number; created_at: string; reason: string; fields: string[] }[];
+	/** Yêu cầu về dữ liệu cá nhân đã gửi và kết quả */
+	data_requests?: RegistrationDataRequest[];
 }
+
+export type DataRequestType = 'withdraw_registration' | 'withdraw_consent' | 'delete' | 'copy' | 'restrict' | 'other';
+export interface RegistrationDataRequest {
+	id: number;
+	type: DataRequestType;
+	type_label: string;
+	content: string | null;
+	status: 'open' | 'done' | 'rejected';
+	created_at: string;
+	due_at: string;
+	handled_at: string | null;
+	resolution: string | null;
+}
+export interface DataRequestPayload {
+	type: DataRequestType;
+	content?: string;
+	captcha_token: string;
+	captcha_answer: string;
+}
+/** Gửi yêu cầu về dữ liệu cá nhân (mã + CCCD / download_token, không nhận email) */
+export const createRegistrationDataRequest = (
+	code: string,
+	proof: { national_id: string } | { download_token: string },
+	payload: DataRequestPayload,
+) =>
+	request<{ request: RegistrationDataRequest; data_requests: RegistrationDataRequest[] }>(
+		registrationPath(code, 'data-request'),
+		{ method: 'POST', body: JSON.stringify({ ...proof, ...payload }) },
+	);
 export const getRegistrationDetails = (code: string, proof: RegistrationProof) =>
 	request<RegistrationEditable>(registrationPath(code, 'details'), {
 		method: 'POST',

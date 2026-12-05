@@ -30,13 +30,16 @@
 	gap: var(--space-3);
 }
 
-.checkLabel {
-	display: inline-flex;
+/* Công tắc "Đang sử dụng" cao bằng ô nhập cùng hàng */
+.toggleRow {
+	display: flex;
 	align-items: center;
-	gap: 8px;
-	height: 40px;
-	font-size: var(--font-size-compact);
+	gap: var(--space-2);
+	min-height: 40px;
+	font-size: var(--font-size-sm);
 	color: var(--color-gray-700);
+}
+.toggleRow label {
 	cursor: pointer;
 }
 

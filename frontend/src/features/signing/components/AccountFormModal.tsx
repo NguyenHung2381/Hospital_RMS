@@ -1,9 +1,9 @@
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions, ToggleField } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { PasswordInput } from '@/shared/components/Input/PasswordInput';
-import { Toggle } from '@/shared/components/Input/Toggle';
+import m from '@/shared/components/Modal/Modal.module.css';
 import base from '@/shared/components/Table/CrudPage.module.css';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { SigningAccount, SigningAccountForm } from '../types/signing.type';
 import type { UserOption } from '../api/signRequestApi';
 import { UserSearch } from './UserSearch';
@@ -24,6 +24,7 @@ export function AccountFormModal({
 	onClose: () => void;
 	onSave: (d: SigningAccountForm) => void;
 }) {
+	const uid = useId();
 	const [kind, setKind] = useState<'organization' | 'personal'>(account?.kind ?? 'organization');
 	const [owner, setOwner] = useState<UserOption | null>(null);
 	const isOrg = kind === 'organization';
@@ -52,9 +53,10 @@ export function AccountFormModal({
 					? account.kind === 'personal'
 						? `Chứng thư cá nhân của ${account.user_name ?? account.user_id}`
 						: account.cert_subject ?? undefined
-					: 'Tài khoản dịch vụ ký số VIN-HSM — mỗi tài khoản gắn với 1 chứng thư'
+					: undefined
 			}
 			className={base.modal}
+			fixedHeight={!account}
 			bodyClassName={base.modalBody}
 			footer={
 				<ModalActions
@@ -73,29 +75,42 @@ export function AccountFormModal({
 			}
 		>
 			{!account && (
-				<div
-					className={styles.kindPick}
-					role='radiogroup'
-					aria-label='Loại chứng thư'
-				>
-					{(
-						[
-							['organization', 'Chứng thư bệnh viện', 'Con dấu / chứng thư tổ chức, dùng ký giấy chứng nhận'],
-							['personal', 'Cấp cho cán bộ', 'Chứng thư cá nhân bệnh viện mua cho cán bộ — cán bộ được báo'],
-						] as const
-					).map(([k, t, dsc]) => (
-						<button
-							key={k}
-							type='button'
-							role='radio'
-							aria-checked={kind === k}
-							className={kind === k ? `${styles.kindOpt} ${styles.kindOn}` : styles.kindOpt}
-							onClick={() => setKind(k)}
+				<div className={m.formGroup}>
+					<span className={m.formLabelRow}>
+						<span
+							id={`${uid}-kind`}
+							className={m.formLabel}
 						>
-							<span className={styles.kindTitle}>{t}</span>
-							<span className={styles.kindDesc}>{dsc}</span>
-						</button>
-					))}
+							Loại chứng thư
+						</span>
+						<HelpTip>
+							Chứng thư bệnh viện: con dấu / chứng thư tổ chức, dùng ký giấy chứng nhận. Cấp cho cán bộ: chứng thư
+							cá nhân bệnh viện mua cho cán bộ — cán bộ được báo.
+						</HelpTip>
+					</span>
+					<div
+						className={styles.kindPick}
+						role='radiogroup'
+						aria-labelledby={`${uid}-kind`}
+					>
+						{(
+							[
+								['organization', 'Chứng thư bệnh viện'],
+								['personal', 'Cấp cho cán bộ'],
+							] as const
+						).map(([k, t]) => (
+							<button
+								key={k}
+								type='button'
+								role='radio'
+								aria-checked={kind === k}
+								className={kind === k ? `${styles.kindOpt} ${styles.kindOn}` : styles.kindOpt}
+								onClick={() => setKind(k)}
+							>
+								<span className={styles.kindTitle}>{t}</span>
+							</button>
+						))}
+					</div>
 				</div>
 			)}
 			{!account && !isOrg && (
@@ -141,7 +156,7 @@ export function AccountFormModal({
 			</FormField>
 			<FormField
 				label='Vùng máy chủ'
-				hint='Phần sau "sign-" trong địa chỉ nhà cung cấp gửi, vd sign-hn10.vin-hsm.com → hn10'
+				help='Phần sau "sign-" trong địa chỉ nhà cung cấp gửi, vd sign-hn10.vin-hsm.com → hn10.'
 			>
 				<input
 					className={`${base.formInput} ${styles.mono}`}
@@ -154,6 +169,7 @@ export function AccountFormModal({
 			<FormField
 				label='API key'
 				required={!account}
+				help='Tài khoản dịch vụ ký số VIN-HSM — mỗi tài khoản gắn với 1 chứng thư.'
 			>
 				<input
 					className={`${base.formInput} ${styles.mono}`}
@@ -168,7 +184,7 @@ export function AccountFormModal({
 			<FormField
 				label='Secret'
 				required={!account}
-				hint='Mã hóa trên máy chủ, không hiện lại sau khi lưu'
+				help='Mã hóa trên máy chủ, không hiện lại sau khi lưu.'
 			>
 				<PasswordInput
 					className={base.formInput}
@@ -179,20 +195,12 @@ export function AccountFormModal({
 				/>
 			</FormField>
 			{isOrg && (
-				<div className={styles.toggleRow}>
-					<div>
-						<div className={styles.toggleTitle}>Dùng ký giấy chứng nhận CME</div>
-						<div className={styles.toggleDesc}>
-							Giấy chứng nhận xuất có chọn "Ký số" sẽ ký bằng chứng thư này. Chỉ 1 tài khoản được chọn —
-							bật ở đây sẽ bỏ chọn tài khoản khác.
-						</div>
-					</div>
-					<Toggle
-						on={form.use_for_certificates}
-						onChange={() => set('use_for_certificates', !form.use_for_certificates)}
-						label='Dùng ký giấy chứng nhận CME'
-					/>
-				</div>
+				<ToggleField
+					label='Dùng ký giấy chứng nhận CME'
+					help='Giấy chứng nhận xuất có chọn "Ký số" sẽ ký bằng chứng thư này. Chỉ 1 tài khoản được chọn — bật ở đây sẽ bỏ chọn tài khoản khác.'
+					checked={form.use_for_certificates}
+					onChange={(next) => set('use_for_certificates', next)}
+				/>
 			)}
 		</Modal>
 	);

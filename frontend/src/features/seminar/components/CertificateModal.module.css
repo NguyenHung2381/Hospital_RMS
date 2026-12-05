@@ -1,26 +1,21 @@
-/* Hộp thoại Giấy chứng nhận CME — thẻ tĩnh: viền 1px, không bóng */
+/* Hộp thoại Giấy chứng nhận CME — 2 bước là 2 khối tách bằng đường kẻ (không bọc khung viền trong modal) */
 .body {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
+	gap: var(--space-5);
 }
 
 /* ── Bước ─────────────────────────────────────────────────────────────── */
-.step {
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-xl);
-	background: var(--color-white);
+.step + .step {
+	padding-top: var(--space-5);
+	border-top: 1px solid var(--color-gray-100);
 }
-.stepLocked { background: var(--color-gray-50); }
 
 .stepHead {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-3) var(--space-4);
-	border-bottom: 1px solid var(--color-gray-100);
 }
-.stepLocked .stepHead { border-bottom-color: transparent; }
 
 .stepNum {
 	display: inline-flex;
@@ -44,6 +39,8 @@
 .stepLocked .stepNum { color: var(--color-gray-400); border-color: var(--color-gray-200); }
 
 .stepTitle {
+	display: flex;
+	align-items: center;
 	margin: 0;
 	flex: 1;
 	min-width: 0;
@@ -54,15 +51,14 @@
 .stepLocked .stepTitle { color: var(--color-gray-500); }
 .stepStatus { flex-shrink: 0; }
 
+/* Nội dung bước thụt vào thẳng cột với tiêu đề (sau số thứ tự) */
 .stepBody {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	padding: var(--space-4);
+	padding: var(--space-3) 0 0 calc(24px + var(--space-3));
 }
-.stepLocked .stepBody { padding-top: 0; }
 
-.lead,
 .locked,
 .hint {
 	margin: 0;
@@ -70,7 +66,7 @@
 	color: var(--color-gray-600);
 	line-height: 1.55;
 }
-.locked { color: var(--color-gray-500); padding-left: calc(24px + var(--space-3)); }
+.locked { color: var(--color-gray-500); }
 .hint { font-size: var(--font-size-xs); color: var(--color-gray-500); }
 
 /* ── File mẫu ─────────────────────────────────────────────────────────── */
@@ -236,6 +232,7 @@
 }
 
 @media (max-width: 640px) {
+	.stepBody { padding-left: 0; }
 	.sources { grid-template-columns: 1fr; }
 	.file { flex-wrap: wrap; }
 	.fileActions { width: 100%; justify-content: flex-end; }

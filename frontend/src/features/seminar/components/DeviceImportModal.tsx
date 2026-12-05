@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckSvg, FingerprintSvg, InfoSvg, RefreshSvg } from '@/assets/icons';
-import { Badge, DatePicker, Modal, TimePicker } from '@/shared/components';
+import { CheckSvg, FingerprintSvg, RefreshSvg } from '@/assets/icons';
+import { Badge, DatePicker, HelpTip, Modal, ModalCancelButton, TimePicker, ToggleField } from '@/shared/components';
+import { InlineLoading } from '@/shared/components/Loading';
+import m from '@/shared/components/Modal/Modal.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
@@ -15,6 +17,7 @@ import {
 } from '../api/seminarApi';
 import styles from '../pages/Seminar.module.css';
 import own from './DeviceImportModal.module.css';
+import imp from './ImportModal.module.css';
 
 const STATUS: Record<DeviceImportRow['status'], { label: string; tone: 'green' | 'gray' | 'amber' }> = {
 	new: { label: 'Thêm mới', tone: 'green' },
@@ -146,19 +149,17 @@ export function DeviceImportModal({
 			onClose={onClose}
 			icon={<FingerprintSvg />}
 			title='Nhập người tham dự từ máy chấm công'
-			subtitle='Cán bộ nội viện chấm vân tay ở máy dành cho hội nghị'
 			className={styles.modal}
-			bodyClassName={styles.modalBody}
+			bodyClassName={`${styles.modalBody} ${imp.body}`}
 			footer={
 				<>
-					<button
-						type='button'
+					<ModalCancelButton
 						className={styles.btnCancel}
 						onClick={onClose}
 						disabled={loading}
 					>
 						{result ? 'Đóng' : 'Hủy'}
-					</button>
+					</ModalCancelButton>
 					{!result && (
 						<button
 							type='button'
@@ -166,7 +167,7 @@ export function DeviceImportModal({
 							onClick={commit}
 							disabled={loading || !canCommit}
 						>
-							{loading ? <span className={styles.spinner} /> : <CheckSvg />}
+							{loading && <span className={styles.spinner} />}
 							{picked.length ? `Thêm ${picked.length} người & ghi điểm danh` : 'Ghi điểm danh'}
 						</button>
 					)}
@@ -175,19 +176,17 @@ export function DeviceImportModal({
 		>
 			{!result && (
 				<>
-					<div className={styles.noticeBox}>
-						<InfoSvg />
-						<span>
-							Lượt chấm được khớp với cán bộ theo <b>mã nhân viên</b> (mã trên máy = mã NV). Người
-							chưa có trong danh sách được thêm là nội viện; mọi người khớp được đều được ghi điểm
-							danh bằng vân tay (giờ = lần chấm sớm nhất). Bỏ chọn người không tham dự hội nghị
-							(ví dụ chỉ đi ngang qua máy).
-						</span>
-					</div>
-
 					<div className={own.filters}>
-						<div className={styles.formGroup}>
-							<span className={styles.formLabel}>Từ</span>
+						<div className={m.formGroup}>
+							<span className={m.formLabelRow}>
+								<span className={m.formLabel}>Từ</span>
+								<HelpTip>
+									Cán bộ nội viện chấm vân tay ở máy dành cho hội nghị. Lượt chấm được khớp với cán bộ theo mã
+									nhân viên (mã trên máy = mã NV). Người chưa có trong danh sách được thêm là nội viện; mọi người
+									khớp được đều được ghi điểm danh bằng vân tay (giờ = lần chấm sớm nhất). Bỏ chọn người không
+									tham dự hội nghị (ví dụ chỉ đi ngang qua máy).
+								</HelpTip>
+							</span>
 							<div className={own.when}>
 								<DatePicker
 									value={from.date}
@@ -200,8 +199,8 @@ export function DeviceImportModal({
 								/>
 							</div>
 						</div>
-						<div className={styles.formGroup}>
-							<span className={styles.formLabel}>Đến</span>
+						<div className={m.formGroup}>
+							<span className={m.formLabel}>Đến</span>
 							<div className={own.when}>
 								<DatePicker
 									value={to.date}
@@ -231,30 +230,22 @@ export function DeviceImportModal({
 							aria-label='Máy chấm công'
 						>
 							{preview.devices.map((d) => (
-								<label
+								<ToggleField
 									key={d.id}
-									className={styles.checkFilter}
-								>
-									<input
-										type='checkbox'
-										checked={deviceIds.includes(d.id)}
-										onChange={() =>
-											setDeviceIds((ids) =>
-												ids.includes(d.id) ? ids.filter((x) => x !== d.id) : [...ids, d.id],
-											)
-										}
-									/>
-									{d.name}
-								</label>
+									layout='inline'
+									label={d.name}
+									checked={deviceIds.includes(d.id)}
+									onChange={() =>
+										setDeviceIds((ids) =>
+											ids.includes(d.id) ? ids.filter((x) => x !== d.id) : [...ids, d.id],
+										)
+									}
+								/>
 							))}
 						</div>
 					)}
 
-					{loading && !preview && (
-						<div className={styles.modalSub}>
-							<span className={styles.spinner} /> Đang đọc lượt chấm…
-						</div>
-					)}
+					{loading && !preview && <InlineLoading label='Đang đọc lượt chấm…' />}
 					{error && <div className={styles.fieldError}>{error}</div>}
 					{filtersChanged && !loading && (
 						<div
@@ -267,10 +258,7 @@ export function DeviceImportModal({
 
 					{preview && s && (
 						<>
-							<div
-								className={`${styles.noticeBox} ${styles.noticeOk}`}
-								style={{ marginTop: 12 }}
-							>
+							<div className={`${styles.noticeBox} ${styles.noticeOk}`}>
 								<CheckSvg />
 								<span>
 									<b>{s.punches}</b> lượt chấm · <b>{s.new}</b> người mới · {s.existing} đã có trong

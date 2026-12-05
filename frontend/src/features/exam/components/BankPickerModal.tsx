@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RefreshSvg, SearchSvg } from '@/assets/icons';
-import { Button, Modal, QuestionText } from '../../../shared/components';
+import { Button, Modal, QuestionText, ToggleField } from '../../../shared/components';
 import type { ExamQuestion, QuestionType } from '../types/exam.type';
 import { QUESTION_TYPE_SHORT, fmtPoints, sample } from '../utils/examBuilder';
 import styles from '../pages/ExamBuilder.module.css';
@@ -124,14 +124,12 @@ export function BankPickerModal({
 					<option value='single_choice'>Trắc nghiệm</option>
 					<option value='essay'>Tự luận</option>
 				</select>
-				<label className={styles.checkLabel}>
-					<input
-						type='checkbox'
-						checked={onlyUnused}
-						onChange={(e) => setOnlyUnused(e.target.checked)}
-					/>
-					Chỉ câu chưa dùng ở đề nào
-				</label>
+				<ToggleField
+					layout='inline'
+					label='Chỉ câu chưa dùng ở đề nào'
+					checked={onlyUnused}
+					onChange={setOnlyUnused}
+				/>
 				<div className={styles.randomPick}>
 					<span>Bốc ngẫu nhiên</span>
 					<input

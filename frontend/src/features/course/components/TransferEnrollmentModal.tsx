@@ -160,7 +160,10 @@ export function TransferEnrollmentModal({
 				</p>
 			) : (
 				<>
-					<FormField label='Chuyển sang khóa'>
+					<FormField
+						label='Chuyển sang khóa'
+						help='Chuyển sang khóa khác: hồ sơ đăng ký, học phí và các lần nộp tiền đi theo học viên. Học viên đã có điểm danh, điểm hoặc bài thi ở khóa hiện tại thì không chuyển được.'
+					>
 						<SearchableSelect
 							options={options}
 							value={courseId}
@@ -220,7 +223,7 @@ export function TransferEnrollmentModal({
 						</fieldset>
 					)}
 
-					{target && !target.duplicate && (
+					{target && !target.duplicate && (allFull || status !== 'approved' || !target.class_rule || data.enrollment.class_rule) && (
 						<p className={allFull && status === 'approved' ? styles.warn : styles.note}>
 							{allFull
 								? status === 'approved'
@@ -233,8 +236,6 @@ export function TransferEnrollmentModal({
 										: status === 'waitlisted'
 											? 'Học viên đang ở danh sách chờ — chuyển xong sẽ được duyệt vào lớp đã chọn.'
 											: null}
-							{!target.is_current &&
-								' Hồ sơ đăng ký, học phí và các lần nộp tiền đi theo học viên. Học viên đã có điểm danh, điểm hoặc bài thi ở khóa hiện tại thì không chuyển được.'}
 							{status === 'approved' && data.enrollment.class_rule && ' Chỗ trống ở lớp cũ sẽ được xếp cho người trong danh sách chờ.'}
 						</p>
 					)}

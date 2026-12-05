@@ -53,6 +53,12 @@
 }
 
 /* ── Mục ─────────────── */
+/* Tiêu đề khối + icon "?" hướng dẫn */
+.sectionHead {
+	display: flex;
+	align-items: center;
+	margin-bottom: var(--space-3);
+}
 .sectionTitle {
 	margin: 0;
 	font-size: var(--font-size-base);
@@ -60,7 +66,7 @@
 	color: var(--color-gray-800);
 }
 .sectionHint {
-	margin: var(--space-1) 0 var(--space-3);
+	margin: 0 0 var(--space-3);
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-500);
 }
@@ -311,22 +317,6 @@
 .undoFrom {
 	color: var(--color-gray-500);
 }
-.undoCheck {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--space-2);
-	font-size: var(--font-size-compact);
-	color: var(--color-gray-700);
-	cursor: pointer;
-}
-.undoCheck input {
-	flex: none;
-	width: 16px;
-	height: 16px;
-	margin-top: 2px;
-	accent-color: var(--color-primary-dark);
-}
-
 @media (max-width: 640px) {
 	.fieldRow,
 	.groupMember,

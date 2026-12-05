@@ -1,6 +1,7 @@
 const { getPool, sql, nowSql } = require('../../config/db');
 const { randomId } = require('../../utils/idGenerator');
 const { removeUploadedFile } = require('../../utils/uploadPaths');
+const fileCrypto = require('../../utils/fileCrypto');
 
 // multer/busboy đọc tên file từ header multipart bằng latin1 theo mặc định,
 // nên tên có dấu (UTF-8) bị lỗi (mojibake) nếu không giải mã lại — cùng lỗi
@@ -13,6 +14,10 @@ const decodeOriginalName = (name) => Buffer.from(name, 'latin1').toString('utf8'
 // tx: ghi trong transaction của người gọi (cùng lúc với dòng tham chiếu file, vd
 // trainee_documents) — lỗi thì cả hai cùng rollback, người gọi tự dọn file trên đĩa.
 const saveUploadedFile = async (entityType, entityId, file, actorId, tx = null) => {
+	// Giấy tờ cá nhân (hồ sơ đăng ký, hồ sơ học viên) lưu mã hóa — utils/fileCrypto.js.
+	// file_size giữ kích thước gốc (giao diện hiển thị).
+	if (fileCrypto.ENCRYPTED_ENTITIES.has(entityType) && file.path)
+		await fileCrypto.encryptFile(file.path);
 	const runner = tx ?? (await getPool());
 	const relativeUrl = `/uploads/training/${entityType}/${entityId}/${file.filename}`;
 	const newId = randomId('TF', 18);

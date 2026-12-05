@@ -1,5 +1,5 @@
 import { FormField } from '@/shared/components/Input/FormField';
-import { Modal, ModalActions } from '@/shared/components';
+import { Modal, ModalActions, ToggleField } from '@/shared/components';
 import { useState } from 'react';
 import { PlusSvg, TrashSvg, ChevDSvg } from '@/assets/icons';
 import type { SimpleRole } from '../api/workflowApi';
@@ -95,7 +95,7 @@ export function WorkflowFormModal({
 			onClose={onClose}
 			dirty={JSON.stringify(form) !== JSON.stringify(initialForm)}
 			title={mode === 'add' ? 'Tạo quy trình duyệt' : 'Chỉnh sửa quy trình duyệt'}
-			subtitle={mode === 'add' ? 'Thiết lập quy trình duyệt nhiều bước' : `Cập nhật — ${item?.name}`}
+			subtitle={mode === 'edit' ? item?.name : undefined}
 			className={`${styles.modal} ${styles.modalLg}`}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -120,43 +120,29 @@ export function WorkflowFormModal({
 				/>
 			</FormField>
 
-			<div className={styles.formRow}>
-				<FormField label='Áp dụng cho'>
-					<select
-						className={styles.formInput}
-						value={form.resource}
-						onChange={(e) => setField('resource', e.target.value)}
-					>
-						{RESOURCE_OPTIONS.map((r) => (
-							<option
-								key={r.value}
-								value={r.value}
-							>
-								{r.label}
-							</option>
-						))}
-					</select>
-				</FormField>
-				<FormField label='Trạng thái'>
-					<label
-						style={{
-							display: 'flex',
-							alignItems: 'center',
-							gap: 8,
-							height: 38,
-							fontSize: 13,
-							cursor: 'pointer',
-						}}
-					>
-						<input
-							type='checkbox'
-							checked={form.is_active}
-							onChange={(e) => setField('is_active', e.target.checked)}
-						/>
-						Bật (thay thế mọi workflow khác đang bật cho cùng loại đối tượng)
-					</label>
-				</FormField>
-			</div>
+			<FormField label='Áp dụng cho'>
+				<select
+					className={styles.formInput}
+					value={form.resource}
+					onChange={(e) => setField('resource', e.target.value)}
+				>
+					{RESOURCE_OPTIONS.map((r) => (
+						<option
+							key={r.value}
+							value={r.value}
+						>
+							{r.label}
+						</option>
+					))}
+				</select>
+			</FormField>
+
+			<ToggleField
+				label='Bật quy trình'
+				help='Bật sẽ thay thế mọi quy trình khác đang bật cho cùng loại đối tượng.'
+				checked={form.is_active}
+				onChange={(next) => setField('is_active', next)}
+			/>
 
 			<div className={styles.itemsSection}>
 				<div className={styles.itemsSectionHeader}>
@@ -201,7 +187,7 @@ export function WorkflowFormModal({
 									</option>
 								))}
 							</select>
-							<div style={{ display: 'flex', gap: 4 }}>
+							<div className={styles.stepActions}>
 								<button
 									type='button'
 									className={styles.itemRemoveBtn}

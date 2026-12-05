@@ -256,3 +256,59 @@
 	margin-top: 2px;
 	color: var(--tone-amber-fg);
 }
+
+/* Yêu cầu về dữ liệu cá nhân đã gửi — danh sách chữ thường, ngăn bằng đường kẻ, không đóng khung */
+.requestList {
+	margin: 0 0 var(--space-4);
+	padding: 0;
+	list-style: none;
+}
+.requestList li {
+	padding: var(--space-3) 0;
+	border-top: 1px solid var(--color-gray-200);
+}
+.requestList li:last-child {
+	border-bottom: 1px solid var(--color-gray-200);
+}
+.requestHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-1) var(--space-3);
+}
+.requestType {
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-900);
+}
+/* Đang chờ Bệnh viện xử lý — không phải việc của người đăng ký nên không dùng màu magenta */
+.requestOpen,
+.requestDone {
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-medium);
+}
+.requestOpen {
+	color: var(--tone-blue-fg);
+}
+.requestDone {
+	color: var(--color-gray-600);
+}
+.requestMeta {
+	margin-top: 2px;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-600);
+}
+.requestText {
+	margin: var(--space-1) 0 0;
+	font-size: var(--font-size-sm);
+	line-height: 1.5;
+	color: var(--color-gray-700);
+	white-space: pre-line;
+	word-break: break-word;
+}
+.requestChoices {
+	display: grid;
+	gap: var(--space-3);
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}

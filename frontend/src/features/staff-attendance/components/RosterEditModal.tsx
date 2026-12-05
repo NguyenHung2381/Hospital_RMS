@@ -98,6 +98,9 @@ export function RosterEditModal({
 			title='Xếp ca'
 			subtitle={`${cells.length} ô — ${users} người`}
 			size='lg'
+			// Đổi "Cùng ca" / "Xoay vòng" thay nội dung — giữ khung cố định (thấp hơn mặc định của lg)
+			fixedHeight
+			className={styles.editModal}
 			bodyClassName={m.stack}
 			footer={
 				<ModalActions

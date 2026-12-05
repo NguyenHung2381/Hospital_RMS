@@ -75,7 +75,6 @@ export function ClassZaloGroupModal({
 			onClose={onClose}
 			icon={<UsersSvg />}
 			title={`Nhóm Zalo lớp ${label}`}
-			subtitle='Học viên đã được duyệt vào lớp thấy link nhóm và mã QR ở trang khóa học của mình.'
 			footer={
 				<ModalActions
 					onCancel={onClose}
@@ -90,7 +89,7 @@ export function ClassZaloGroupModal({
 				<FormField
 					label='Link nhóm Zalo'
 					error={error}
-					hint='Trong Zalo: mở nhóm → Tuỳ chọn → Link nhóm → Sao chép link. Để trống rồi lưu để bỏ link.'
+					help='Học viên đã được duyệt vào lớp thấy link nhóm và mã QR ở trang khóa học của mình. Lấy link trong Zalo: mở nhóm → Tuỳ chọn → Link nhóm → Sao chép link. Để trống rồi lưu để bỏ link.'
 				>
 					<input
 						className={m.formInput}
@@ -130,7 +129,7 @@ export function ClassZaloGroupModal({
 
 				<FormField
 					label='Ảnh QR nhóm (nếu có)'
-					hint='Ảnh PNG / JPG / WEBP, tối đa 5 MB. Trong Zalo: Link nhóm → Lưu mã QR.'
+					help='Ảnh PNG / JPG / WEBP, tối đa 5 MB. Trong Zalo: Link nhóm → Lưu mã QR.'
 				>
 					{showSavedQr && savedQr ? (
 						<div className={z.qrRow}>

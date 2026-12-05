@@ -93,7 +93,6 @@ export function TraineeDuplicatesModal({
 			size='xl'
 			icon={<UsersSvg />}
 			title='Học viên trùng'
-			subtitle='Hồ sơ cùng tên và cùng ngày sinh / điện thoại / email, hoặc cùng điện thoại và ngày sinh'
 		>
 			<Tabs
 				aria-label='Học viên trùng'

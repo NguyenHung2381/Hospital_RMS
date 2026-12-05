@@ -107,6 +107,7 @@ app.use((req, _res, next) => {
 // Chỉ phục vụ link có chữ ký còn hạn — link được ký ở signUploadUrlsInJson
 // khi API (đã qua kiểm tra quyền) trả đường dẫn file. Xem utils/signedUpload.js.
 const { UPLOADS_ROOT } = require('./utils/uploadPaths');
+const { serveEncryptedUpload } = require('./utils/encryptedUploads');
 // Chỉ ảnh / PDF / video / audio được mở thẳng trên trình duyệt (xem trước,
 // <img>, <video>); còn lại (Office, zip, txt...) luôn tải xuống. File người dùng
 // tải lên không bao giờ được chạy như trang web: CSP sandbox + không script.
@@ -139,6 +140,8 @@ const setUploadHeaders = (res, filePath) => {
 app.use(
 	'/uploads',
 	verifyUploadSignature,
+	// Giấy tờ cá nhân lưu mã hóa (utils/fileCrypto.js) ⇒ giải mã trước khi tới express.static
+	serveEncryptedUpload(setUploadHeaders),
 	express.static(UPLOADS_ROOT, {
 		cacheControl: false,
 		index: false,

@@ -6,6 +6,7 @@
 // snapshot lưu dạng chuỗi JSON, đọc ra luôn parse thành object.
 const crypto = require('crypto');
 const { buildRecord } = require('./registrationConsent');
+const { currentPrivacyNotice } = require('./registrationPrivacySettings');
 const { getPool, sql, nowSql } = require('../../../config/db');
 const { isUniqueViolation, constraintName } = require('../../../utils/dbErrors');
 const { badRequest } = require('../../../utils/httpError');
@@ -103,7 +104,8 @@ const genCode = async () => {
  *   rulesVersion: string,
  *   verifiedEmail?: string | null,
  *   invoice?: Record<string, string | null>,
- *   consent?: { signatureName: string, fullName: string, client?: { ip?: string | null, userAgent?: string | null } } | null,
+ *   consent?: { signatureName: string, fullName: string, sensitiveConsent?: boolean,
+ *     client?: { ip?: string | null, userAgent?: string | null } } | null,
  * }} data
  *   consent: bản ghi xác nhận điện tử (registrationConsent.buildRecord) — form công khai luôn có
  * @param {string | null} actorId
@@ -119,6 +121,8 @@ const create = async (enrollmentId, data, actorId) => {
 	const snapshot = JSON.stringify(pickSnapshot(data.snapshot));
 	const verifiedEmail = clean(data.verifiedEmail);
 	const pool = await getPool();
+	// Thông báo xử lý dữ liệu cá nhân đúng cấu hình lúc ký — lưu nguyên văn vào bản ghi xác nhận
+	const notice = data.consent ? await currentPrivacyNotice() : null;
 
 	for (let i = 0; i < CODE_ATTEMPTS; i++) {
 		const code = await genCode();
@@ -130,8 +134,10 @@ const create = async (enrollmentId, data, actorId) => {
 					source: data.source,
 					fullName: data.consent.fullName,
 					signatureName: data.consent.signatureName,
+					sensitiveConsent: !!data.consent.sensitiveConsent,
 					verifiedEmail,
 					client: data.consent.client,
+					privacyNotice: notice,
 				})
 			: null;
 		try {

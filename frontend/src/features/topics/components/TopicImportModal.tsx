@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { CheckSvg, DownloadSvg, InfoSvg, UploadSvg } from '@/assets/icons';
-import { Badge, FileDropzone, Modal } from '@/shared/components';
+import { CheckSvg, UploadSvg } from '@/assets/icons';
+import { Badge, FileDropzone, HelpTip, Modal, ModalActions, ModalCancelButton } from '@/shared/components';
+import { ImportTemplateNote } from '@/shared/components/Excel/ImportTemplateNote';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import { InlineLoading } from '@/shared/components/Loading';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
@@ -8,7 +10,7 @@ import { usePermission } from '@/shared/hooks/usePermission';
 import tbl from '@/shared/components/Table/Table.module.css';
 // Dùng chung style hộp thoại nhập Excel với CME / hội thảo
 import styles from '@/features/seminar/pages/Seminar.module.css';
-import { saveBlob } from '@/shared/utils/saveBlob';
+import topicStyles from '../pages/Topic.module.css';
 import {
 	downloadTopicImportTemplate,
 	importTopicsExcel,
@@ -37,7 +39,6 @@ export function TopicImportModal({
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<TopicImportResult | null>(null);
 	const [result, setResult] = useState<TopicImportResult | null>(null);
-	const [downloading, setDownloading] = useState(false);
 	// Đợt chọn ở đây, áp cho cả file (file không có cột Đợt); cấp độ server tự lấy theo đợt
 	const [roundId, setRoundId] = useState('');
 	const [articleType, setArticleType] = useState<'de_tai' | 'bai_bao'>('de_tai');
@@ -84,17 +85,6 @@ export function TopicImportModal({
 		}, 'Nhập thất bại', setError);
 	};
 
-	const downloadTemplate = async () => {
-		setDownloading(true);
-		try {
-			saveBlob(await downloadTopicImportTemplate(), 'mau-nhap-de-tai.xlsx');
-		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Tải file mẫu thất bại');
-		} finally {
-			setDownloading(false);
-		}
-	};
-
 	const rows = preview?.rows ?? [];
 	const pg = useClientPaging(rows);
 	const s = preview?.summary;
@@ -104,32 +94,32 @@ export function TopicImportModal({
 			onClose={onClose}
 			icon={<UploadSvg />}
 			title='Nhập đề tài NCKH từ Excel'
-			subtitle='Dùng file mẫu hoặc file "Xuất Excel" của hệ thống'
 			className={styles.modal}
-			bodyClassName={styles.modalBody}
+			bodyClassName={`${styles.modalBody} ${topicStyles.importBody}`}
 			footer={
-				<>
-					<button type='button' className={styles.btnCancel} onClick={onClose} disabled={loading}>
-						{result ? 'Đóng' : 'Hủy'}
-					</button>
-					{!result && (
-						<button type='button' className={styles.btnPrimary} onClick={commit} disabled={loading || !roundId || !s || s.importable === 0}>
-							{loading ? <span className={styles.spinner} /> : <UploadSvg />}
-							Nhập {s?.importable || ''} đề tài
-						</button>
-					)}
-				</>
+				result ? (
+					<ModalCancelButton onClick={onClose}>Đóng</ModalCancelButton>
+				) : (
+					<ModalActions
+						onCancel={onClose}
+						onConfirm={() => void commit()}
+						loading={loading}
+						disabled={!roundId || !s || s.importable === 0}
+						confirmLabel={<>Nhập {s?.importable || ''} đề tài</>}
+					/>
+				)
 			}
 		>
 			{!result && (
 				<>
-					<div className={styles.noticeBox}>
-						<InfoSvg />
-						<span>
-							Mỗi đề tài 1 khối dòng: dòng 1 <b>Chủ nhiệm</b>, dòng 2 <b>Thư ký</b>, các dòng sau là Thành viên — ghi
-							Họ tên và <b>MNV</b>. Đề tài trùng tên trong cùng đợt sẽ bị bỏ qua.
-						</span>
-					</div>
+					<ImportTemplateNote
+						download={downloadTopicImportTemplate}
+						fileName='mau-nhap-de-tai.xlsx'
+						onError={setError}
+					>
+						Mỗi đề tài 1 khối dòng: dòng 1 <b>Chủ nhiệm</b>, dòng 2 <b>Thư ký</b>, các dòng sau là Thành viên — ghi
+						Họ tên và <b>MNV</b>. Đề tài trùng tên trong cùng đợt sẽ bị bỏ qua.
+					</ImportTemplateNote>
 					<div className={styles.importDefaults}>
 						<div className={styles.formGroup}>
 							<label
@@ -198,20 +188,18 @@ export function TopicImportModal({
 						)}
 					</div>
 
-					<button
-						type='button'
-						className={styles.btnGhost}
-						onClick={downloadTemplate}
-						disabled={downloading}
-						style={{ marginBottom: 12 }}
-					>
-						{downloading ? <span className={styles.spinner} /> : <DownloadSvg />}
-						Tải file mẫu
-					</button>
-
 					<div className={styles.formGroup}>
-						<label className={styles.formLabel}>File Excel (.xlsx)</label>
+						<span className={m.formLabelRow}>
+							<label
+								htmlFor={`${uid}-file`}
+								className={styles.formLabel}
+							>
+								File Excel (.xlsx)
+							</label>
+							<HelpTip>Dùng file mẫu hoặc file "Xuất Excel" của hệ thống.</HelpTip>
+						</span>
 						<FileDropzone
+							id={`${uid}-file`}
 							value={file}
 							onChange={(f) => {
 								setFile(f);
@@ -228,10 +216,7 @@ export function TopicImportModal({
 
 					{s && (
 						<>
-							<div
-								className={`${styles.noticeBox} ${s.importable > 0 ? styles.noticeOk : styles.noticeWarn}`}
-								style={{ marginTop: 12 }}
-							>
+							<div className={`${styles.noticeBox} ${s.importable > 0 ? styles.noticeOk : styles.noticeWarn}`}>
 								<CheckSvg />
 								<span>
 									Đọc được <b>{s.total}</b> đề tài · <b>{s.importable}</b> sẽ được nhập ({s.members} thành viên)

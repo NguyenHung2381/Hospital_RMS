@@ -1,4 +1,4 @@
-import { Modal } from '@/shared/components';
+import { Modal, ModalActions } from '@/shared/components';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
 import { clearErrorToast, showToast } from '@/shared/utils/feedback';
@@ -431,25 +431,13 @@ export default function CmeCreditCatalog() {
 					className={`${base.modal} ${base.modalSm}`}
 					bodyClassName={base.modalBody}
 					footer={
-						<>
-							<button
-								type='button'
-								className={base.btnCancel}
-								onClick={() => setDeleting(null)}
-								disabled={loading}
-							>
-								Hủy
-							</button>
-							<button
-								type='button'
-								className={base.btnDanger}
-								onClick={handleDelete}
-								disabled={loading}
-							>
-								{loading ? <span className={`${base.spinner} ${base.spinnerDark}`} /> : <TrashSvg />}
-								Xác nhận xóa
-							</button>
-						</>
+						<ModalActions
+							onCancel={() => setDeleting(null)}
+							onConfirm={() => void handleDelete()}
+							loading={loading}
+							confirmLabel='Xác nhận xóa'
+							danger
+						/>
 					}
 				>
 					<p className={base.deleteDesc}>

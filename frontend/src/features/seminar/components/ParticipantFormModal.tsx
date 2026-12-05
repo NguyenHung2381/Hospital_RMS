@@ -1,6 +1,7 @@
-import { DatePicker, Modal } from '@/shared/components';
+import { DatePicker, HelpTip, Modal, ModalActions, ToggleField } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { useEffect, useId, useState } from 'react';
-import { CheckSvg, UsersSvg } from '@/assets/icons';
+import { UsersSvg } from '@/assets/icons';
 import { searchUsers, type UserSuggestion } from '../../topics/api/topicApi';
 import {
 	EMPTY_PARTICIPANT_FORM,
@@ -13,6 +14,7 @@ import {
 } from '../types/seminar.type';
 import { GENDER_OPTIONS } from '../../../shared/utils/gender';
 import styles from '../pages/Seminar.module.css';
+import css from './ParticipantFormModal.module.css';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 function toForm(p: SeminarParticipant): ParticipantForm {
@@ -122,34 +124,28 @@ export function ParticipantFormModal({
 			onClose={onClose}
 			icon={<UsersSvg />}
 			title={mode === 'add' ? 'Thêm người tham dự' : 'Sửa người tham dự'}
-			subtitle='Nội viện: chọn từ danh bạ cán bộ · Ngoại viện: nhập tay'
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
-				<>
-					<button
-						type='button'
-						className={styles.btnCancel}
-						onClick={onClose}
-						disabled={loading}
-					>
-						Hủy
-					</button>
-					<button
-						type='button'
-						className={styles.btnPrimary}
-						onClick={submit}
-						disabled={loading}
-					>
-						{loading ? <span className={styles.spinner} /> : <CheckSvg />}
-						{mode === 'add' ? 'Thêm' : 'Lưu'}
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={() => void submit()}
+					loading={loading}
+					confirmLabel={mode === 'add' ? 'Thêm' : 'Lưu'}
+				/>
 			}
 		>
 			<div className={styles.formGrid}>
 				<div className={styles.formGroup}>
-					<label className={styles.formLabel} htmlFor={fid('source')}>Nguồn</label>
+					<span className={m.formLabelRow}>
+						<label
+							className={styles.formLabel}
+							htmlFor={fid('source')}
+						>
+							Nguồn
+						</label>
+						<HelpTip>Nội viện: chọn từ danh bạ cán bộ. Ngoại viện: nhập tay.</HelpTip>
+					</span>
 					<select
 						id={fid('source')}
 						className={styles.formInput}
@@ -346,16 +342,6 @@ export function ParticipantFormModal({
 				</div>
 
 				<div className={styles.formGroup}>
-					<label className={styles.checkFilter}>
-						<input
-							type='checkbox'
-							checked={form.is_foreign}
-							onChange={set('is_foreign')}
-						/>
-						Đại biểu nước ngoài
-					</label>
-				</div>
-				<div className={styles.formGroup}>
 					<label className={styles.formLabel} htmlFor={fid('cme')}>Tín chỉ CME</label>
 					<input
 						id={fid('cme')}
@@ -366,6 +352,15 @@ export function ParticipantFormModal({
 						placeholder='VD: 3 hoặc 3.5'
 					/>
 				</div>
+				<ToggleField
+					className={css.toggleCell}
+					label='Đại biểu nước ngoài'
+					checked={form.is_foreign}
+					onChange={(next) => {
+						setForm((f) => ({ ...f, is_foreign: next }));
+						setErr('');
+					}}
+				/>
 
 				<div className={`${styles.formGroup} ${styles.full}`}>
 					<label className={styles.formLabel} htmlFor={fid('notes')}>Ghi chú</label>

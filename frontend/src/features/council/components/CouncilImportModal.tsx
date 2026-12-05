@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { CheckSvg, UploadSvg } from '@/assets/icons';
-import { FileDropzone, Modal } from '@/shared/components';
+import { FileDropzone, HelpTip, Modal, ModalActions, ModalCancelButton } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { ImportTemplateNote } from '@/shared/components/Excel/ImportTemplateNote';
 import {
 	downloadCouncilImportTemplate,
@@ -75,33 +76,35 @@ export function CouncilImportModal({
 			open
 			onClose={onClose}
 			title='Nhập hội đồng từ Excel'
-			subtitle='Hội đồng tạo ra ở trạng thái Nháp — rà lại trước khi chốt'
 			icon={<UploadSvg />}
 			size='lg'
 			bodyClassName={styles.modalBody}
 			footer={
-				<>
-					<button type='button' className={styles.btnCancel} onClick={onClose} disabled={loading}>
-						{result ? 'Đóng' : 'Hủy'}
-					</button>
-					{!result && (
-						<button
-							type='button'
-							className={styles.btnConfirmApprove}
-							onClick={commit}
-							disabled={loading || !preview || willAssign.length === 0}
-						>
-							{loading ? <span className={styles.spinner} /> : <UploadSvg />}
-							{commitLabel}
-						</button>
-					)}
-				</>
+				result ? (
+					<ModalCancelButton onClick={onClose}>Đóng</ModalCancelButton>
+				) : (
+					<ModalActions
+						onCancel={onClose}
+						onConfirm={commit}
+						loading={loading}
+						disabled={!preview || willAssign.length === 0}
+						confirmLabel={commitLabel}
+					/>
+				)
 			}
 		>
 			{!result && (
 				<>
 					<div className={styles.formGroup}>
-						<label htmlFor={`${uid}-f1`} className={styles.formLabel}>Đợt nghiên cứu</label>
+						<span className={m.formLabelRow}>
+							<label
+								htmlFor={`${uid}-f1`}
+								className={styles.formLabel}
+							>
+								Đợt nghiên cứu
+							</label>
+							<HelpTip>Hội đồng tạo ra ở trạng thái Nháp — rà lại trước khi chốt.</HelpTip>
+						</span>
 						<select
 							id={`${uid}-f1`}
 							className={styles.formInput}
@@ -173,8 +176,8 @@ export function CouncilImportModal({
 												{c.name}
 												{c.duplicate
 													? c.topics_to_assign > 0
-														? ` — TRÙNG hội đồng ${c.duplicate_of ?? ''}, sẽ bổ sung đề tài`
-														: ' — TRÙNG, sẽ bỏ qua'
+														? ` — trùng hội đồng ${c.duplicate_of ?? ''}, sẽ bổ sung đề tài`
+														: ' — trùng, sẽ bỏ qua'
 													: c.topics_to_assign > 0
 														? ''
 														: ' — không có đề tài để gán, sẽ bỏ qua'}
@@ -208,8 +211,7 @@ export function CouncilImportModal({
 														</>
 													) : (
 														<span
-															className={styles.createdMemberName}
-															style={{ color: 'var(--tone-red-fg)' }}
+															className={`${styles.createdMemberName} ${styles.memberError}`}
 															title={s.error}
 														>
 															{s.raw_name} — {s.error}
@@ -218,7 +220,7 @@ export function CouncilImportModal({
 												</div>
 											))}
 										</div>
-										<div className={styles.modalSub} style={{ marginTop: 6 }}>
+										<div className={`${styles.modalSub} ${styles.councilFoot}`}>
 											{c.topics_to_assign}/{c.topics.length} đề tài sẽ được{' '}
 											{c.duplicate ? 'bổ sung' : 'gán'}
 											{c.topics.some((t) => t.session) &&

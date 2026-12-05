@@ -1,4 +1,4 @@
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions, ToggleField } from '@/shared/components';
 import React, { useId, useState } from 'react';
 import { UserCheckSvg } from '@/assets/icons';
 import { formatDateOr } from '@/shared/utils';
@@ -63,7 +63,7 @@ export function LecturerFormModal({
 			onClose={onClose}
 			icon={<UserCheckSvg />}
 			title={mode === 'add' ? 'Thêm giảng viên' : 'Chỉnh sửa giảng viên'}
-			subtitle={mode === 'add' ? 'Thêm giảng viên mới vào hệ thống' : `Cập nhật — ${lecturer?.full_name}`}
+			subtitle={mode === 'edit' ? `Cập nhật — ${lecturer?.full_name}` : undefined}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -130,20 +130,13 @@ export function LecturerFormModal({
 						placeholder='email@benhvien.vn'
 					/>
 				</CfgField>
-				<div
-					className={styles.formGroup}
-					style={{ gridColumn: '1 / -1' }}
-				>
-					<label className={styles.checkboxRow}>
-						<input
-							type='checkbox'
-							checked={form.is_external}
-							onChange={(e) =>
-								setForm((f) => ({ ...f, is_external: e.target.checked }))
-							}
-						/>
-						Giảng viên mời ngoài (không phải nhân viên bệnh viện)
-					</label>
+				<div style={{ gridColumn: '1 / -1' }}>
+					<ToggleField
+						label='Giảng viên mời ngoài'
+						help='Không phải nhân viên bệnh viện.'
+						checked={form.is_external}
+						onChange={(next) => setForm((f) => ({ ...f, is_external: next }))}
+					/>
 				</div>
 				<CustomFields
 					cfg={cfg}
@@ -155,11 +148,14 @@ export function LecturerFormModal({
 				/>
 				{lecturer?.user_id && (
 					<div
-						className={styles.licenseBox}
+						className={styles.licenseSection}
 						style={{ gridColumn: '1 / -1' }}
 					>
-						<div className={styles.licenseTitle}>
+						<div className={`${m.formSectionTitle} ${m.formLabelRow}`}>
 							Chứng chỉ hành nghề{lecturer.staff_number ? ` — MNV ${lecturer.staff_number}` : ''}
+							<HelpTip>
+								Chỉ đọc — sửa ở màn Hồ sơ hành nghề cán bộ hoặc nhập lại file "Danh sách người hành nghề".
+							</HelpTip>
 						</div>
 						{lecturer.license_no ? (
 							<dl className={styles.licenseGrid}>
@@ -176,9 +172,6 @@ export function LecturerFormModal({
 						) : (
 							<div className={styles.descText}>Tài khoản liên kết chưa có hồ sơ CCHN.</div>
 						)}
-						<div className={styles.descText}>
-							Chỉ đọc — sửa ở màn Hồ sơ hành nghề cán bộ hoặc nhập lại file "Danh sách người hành nghề".
-						</div>
 					</div>
 				)}
 			</div>

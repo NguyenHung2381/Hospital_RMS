@@ -13,6 +13,7 @@
 //     của người khác.
 const crypto = require('crypto');
 const { publicConsent, consentInput } = require('../training/registration/registrationConsent');
+const { currentPrivacyNotice } = require('../training/registration/registrationPrivacySettings');
 const fsp = require('fs/promises');
 const { getPool, sql } = require('../../config/db');
 const traineeService = require('../training/trainees/traineeService');
@@ -37,8 +38,8 @@ const {
 } = require('../training/registration/registrationConstants');
 const formCustomValueService = require('../forms/formCustomValueService');
 const registrationProfileService = require('./registrationProfileService');
-const mailService = require('../notifications/mailService');
-const mailQueue = require('../notifications/mailQueue');
+const { notifyReceived } = require('./registrationReceivedMail');
+const dataRequestService = require('../training/registration/registrationDataRequestService');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { norm } = require('../../utils/vietnameseText');
 const { maskEmail, realEmail } = require('../../utils/maskEmail');
@@ -115,7 +116,7 @@ const staffCheck = async (staffNumber, fullName) => {
 const getRules = async () => ({
 	version: RULES_VERSION,
 	rules: CLASS_RULES,
-	consent: publicConsent(),
+	consent: publicConsent(await currentPrivacyNotice()),
 	id_issue_places: ID_ISSUE_PLACES,
 	email_otp_required: await emailOtp.isRequired(),
 	attachments: {
@@ -180,34 +181,6 @@ const fakeAck = () => {
 
 const EMAIL_NOT_VERIFIED =
 	'Email chưa được xác minh hoặc mã xác minh đã hết hạn. Vui lòng xác minh lại email trước khi gửi đăng ký.';
-
-// Email xác nhận kèm mã đăng ký — chạy nền (mailQueue), gửi lỗi không làm hỏng đăng ký.
-/**
- * @param {string | null | undefined} to
- * @param {{ programId?: string | null, fullName: string, code: string, courseName: string,
- *   consentHash?: string | null, signedAt?: Date }} info consentHash = mã băm bản ghi xác nhận điện tử
- */
-const notifyReceived = (to, { programId, ...info }) => {
-	if (!to) return;
-	mailQueue.enqueue('xác nhận đăng ký khóa đào tạo', async () => {
-		let programName = null;
-		if (programId) {
-			const pool = await getPool();
-			const r = await pool
-				.request()
-				.input('id', sql.VarChar(20), programId)
-				.query('SELECT name FROM training_programs WHERE id = @id');
-			programName = r.recordset[0]?.name ?? null;
-		}
-		await mailService.send({
-			to,
-			subject: `Đã nhận đăng ký khóa đào tạo — mã ${info.code}`,
-			html: mailService.renderRegistrationReceivedEmail({ ...info, programName }),
-			attachments: [mailService.LOGO_ATTACHMENT],
-			event: 'COURSE_ENROLLMENT',
-		});
-	});
-};
 
 // ─── Ngoại viện ─────────────────────────────────────────────────────────────
 
@@ -460,8 +433,11 @@ const register = async (data, byKind, custom = null, opts = {}) => {
 	notifyReceived(reg.verified_email, {
 		fullName: clean(data.full_name),
 		code: reg.registration_code,
-		courseName: course.name,
+		course,
 		programId: data.program_id || null,
+		source: data.source,
+		kinds: Object.keys(byKind ?? {}),
+		failed: reg.files_failed ?? [],
 		consentHash: reg.consent_hash ?? null,
 	});
 	return ackFor(reg);
@@ -543,10 +519,16 @@ const getStatus = async (reg) => {
 // là xem được đơn; chỉ chặn dò hàng loạt bằng giới hạn lượt theo IP + lượt sai theo CCCD ở
 // controller). Không có đơn nào ⇒ 404 như sai mã, để guarded() trừ ngân sách lượt sai.
 const NID_NOT_FOUND = 'Không tìm thấy đăng ký nào với số CCCD này.';
+// Kèm yêu cầu về dữ liệu cá nhân đã gửi + kết quả (chỉ ở tra cứu theo CCCD, không ở tra theo email)
 const findByNationalId = async (nationalId) => {
 	const regs = await courseRegistrationService.listByNationalId(nationalId);
 	if (!regs.length) throw httpError(404, NID_NOT_FOUND);
-	return Promise.all(regs.map(getStatus));
+	return Promise.all(
+		regs.map(async (reg) => ({
+			...(await getStatus(reg)),
+			data_requests: await dataRequestService.listForRegistration(reg.enrollment_id),
+		})),
+	);
 };
 
 const traineeTypeNameOf = async (typeId) => {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DocSvg, EyeSvg } from '@/assets/icons';
+import { DocSvg } from '@/assets/icons';
 import type { PracticeDocumentType } from '@/features/course/api/courseApi';
 import { ROTATION_PHASE_LABEL } from '@/features/course/types/course.type';
 import { savePracticeDocument } from '@/features/course/utils/practiceDocuments';
@@ -73,7 +73,6 @@ export function SegmentDrawer({
 			footer={
 				<Button
 					variant='secondary'
-					icon={<EyeSvg />}
 					onClick={() => navigate(`/admin/practice-records/${enrollmentId}?tab=rotations`)}
 				>
 					Mở hồ sơ để sửa

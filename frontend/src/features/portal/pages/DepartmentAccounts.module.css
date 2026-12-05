@@ -432,28 +432,6 @@
 	font-weight: var(--font-weight-medium);
 }
 
-.formToggleRow {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: var(--space-3) var(--space-4);
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-}
-
-.formToggleLabel {
-	font-size: var(--font-size-compact);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-700);
-}
-
-.formToggleSub {
-	font-size: var(--font-size-2xs);
-	color: var(--color-gray-400);
-	margin-top: 2px;
-}
-
 .readonlyField {
 	padding: 8px 12px;
 	background: var(--color-gray-50);
@@ -462,30 +440,4 @@
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-500);
 	font-weight: var(--font-weight-medium);
-}
-
-/* ── BUTTONS ────────────────────────────── */
-.btnCancel {
-	composes: btn secondary from '@/shared/components/Button/Button.module.css';
-}
-
-.btnConfirmBlue {
-	composes: btn primary from '@/shared/components/Button/Button.module.css';
-}
-
-/* ── SPINNER ────────────────────────────── */
-.spinner {
-	width: 14px;
-	height: 14px;
-	border: 2px solid rgba(255, 255, 255, 0.3);
-	border-top-color: #fff;
-	border-radius: 50%;
-	animation: spin 0.6s linear infinite;
-	display: inline-block;
-}
-
-@keyframes spin {
-	to {
-		transform: rotate(360deg);
-	}
 }

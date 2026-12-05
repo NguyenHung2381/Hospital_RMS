@@ -146,7 +146,7 @@ export function LessonLecturerImportModal({
 							onClick={commit}
 							disabled={loading || !changes}
 						>
-							{loading ? <span className={styles.spinner} /> : <UploadSvg />}
+							{loading && <span className={styles.spinner} />}
 							{changes ? `Cập nhật giảng viên ${changes} bài` : 'Cập nhật giảng viên'}
 						</button>
 					)}
@@ -185,10 +185,7 @@ export function LessonLecturerImportModal({
 
 					{s && preview && (
 						<>
-							<div
-								className={`${styles.noticeBox} ${changes ? styles.noticeOk : ''}`}
-								style={{ marginTop: 12 }}
-							>
+							<div className={`${styles.noticeBox} ${changes ? styles.noticeOk : ''}`}>
 								{changes ? <CheckSvg /> : <InfoSvg />}
 								<span>
 									<b>{s.lessons_total}</b> bài trong file: <b>{s.lessons_set}</b> cập nhật giảng viên

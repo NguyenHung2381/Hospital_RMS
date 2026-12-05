@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BadgeSvg } from '@/assets/icons';
-import { DatePicker, Modal, ModalActions, SearchableSelect, Toggle } from '@/shared/components';
+import { DatePicker, Modal, ModalActions, SearchableSelect, ToggleField } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { apiClient } from '@/shared/api/axios';
 import { toIsoDate } from '@/shared/utils/formatDate';
@@ -118,17 +118,14 @@ export function StaffLicenseFormModal({
 						/>
 					</FormField>
 				)}
-				<FormField
-					label='Người hướng dẫn thực hành'
-					hint='Bật khi nhân sự có trong danh sách người hướng dẫn đủ điều kiện (Phụ lục 1). Vòng thực hành GPHN chỉ chọn được người đã bật.'
-					style={{ gridColumn: '1 / -1' }}
-				>
-					<Toggle
-						on={form.mentor_eligible}
-						onChange={() => setForm((x) => ({ ...x, mentor_eligible: !x.mentor_eligible }))}
-						label='Có trong danh sách người hướng dẫn đủ điều kiện'
+				<div style={{ gridColumn: '1 / -1' }}>
+					<ToggleField
+						label='Người hướng dẫn thực hành đủ điều kiện'
+						help='Bật khi nhân sự có trong danh sách người hướng dẫn đủ điều kiện (Phụ lục 1). Vòng thực hành GPHN chỉ chọn được người đã bật.'
+						checked={form.mentor_eligible}
+						onChange={(next) => setForm((x) => ({ ...x, mentor_eligible: next }))}
 					/>
-				</FormField>
+				</div>
 				{FORM_ORDER.map((f) =>
 					DATE_FIELDS.has(f) ? (
 						<FormField key={f} label={FIELD_LABELS[f]} style={WIDE_FIELDS.has(f) ? { gridColumn: '1 / -1' } : undefined}>

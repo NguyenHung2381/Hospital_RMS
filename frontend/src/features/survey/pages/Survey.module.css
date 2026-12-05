@@ -454,6 +454,9 @@
 .resultQuestion {
 	margin-bottom: var(--space-5);
 }
+.resultBody {
+	margin-top: var(--space-2);
+}
 .resultBarRow {
 	display: grid;
 	grid-template-columns: 140px 1fr 40px;
