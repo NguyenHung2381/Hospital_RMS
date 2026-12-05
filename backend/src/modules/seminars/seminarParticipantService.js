@@ -109,6 +109,8 @@ const rethrowDuplicateUser = (err) => {
 	throw err;
 };
 
+const blankNum = (v) => (v === '' || v === undefined || v === null ? null : Number(v));
+
 // Bind toàn bộ input cho 1 dòng participant vào `req`, trả về câu INSERT dùng
 // biến @id đã khai báo trước đó (@id0 cho single, @idN trong vòng lặp bulk).
 // skipExisting: tài khoản đã có trong hội thảo thì bỏ qua (rowsAffected = 0) thay vì lỗi.
@@ -131,6 +133,8 @@ const bindInsert = (req, idVar, seminarId, data, { skipExisting = false } = {}) 
 		.input('cme_year', sql.Int, data.cme_year ?? null)
 		.input('cme_seq', sql.Int, data.cme_seq ?? null)
 		.input('cme_credits', sql.Decimal(4, 1), data.cme_credits ?? null)
+		.input('cme_sessions', sql.Decimal(3, 1), blankNum(data.cme_sessions))
+		.input('cme_report_count', sql.SmallInt, blankNum(data.cme_report_count))
 		.input('cme_status', sql.VarChar(15), data.cme_status || 'none')
 		.input('cme_issued_date', sql.Date, data.cme_issued_date || null)
 		.input('notes', sql.NVarChar(255), data.notes || null)
@@ -142,12 +146,14 @@ const bindInsert = (req, idVar, seminarId, data, { skipExisting = false } = {}) 
     INSERT INTO seminar_participants
       (id, seminar_id, user_id, title_prefix, full_name, dob, dob_text, gender,
        organization, department_raw, staff_number, qualification_raw, source,
-       is_foreign, participation_type, cme_year, cme_seq, cme_credits, cme_status,
+       is_foreign, participation_type, cme_year, cme_seq, cme_credits, cme_sessions,
+       cme_report_count, cme_status,
        cme_issued_date, notes, phone, email, ticket_code, joined_via_test, created_by)
     VALUES
       (${idVar}, @seminar_id, @user_id, @title_prefix, @full_name, @dob, @dob_text, @gender,
        @organization, @department_raw, @staff_number, @qualification_raw, @source,
-       @is_foreign, @participation_type, @cme_year, @cme_seq, @cme_credits, @cme_status,
+       @is_foreign, @participation_type, @cme_year, @cme_seq, @cme_credits, @cme_sessions,
+       @cme_report_count, @cme_status,
        @cme_issued_date, @notes, @phone, @email, @ticket_code, @joined_via_test, @actor_id)
     ${skipExisting ? ON_CONFLICT_SKIP : ''};`;
 };
@@ -400,6 +406,8 @@ const UPDATABLE = {
 	staff_number: sql.Int,
 	qualification_raw: sql.NVarChar(100),
 	cme_credits: sql.Decimal(4, 1),
+	cme_sessions: sql.Decimal(3, 1),
+	cme_report_count: sql.SmallInt,
 	cme_issued_date: sql.Date,
 	notes: sql.NVarChar(255),
 };
@@ -424,7 +432,13 @@ const IDENTITY_FIELDS = [
 	'staff_number',
 ];
 // Trường bị khóa trên dòng đã cấp số với người không có cme_manage
-const ISSUED_LOCKED_FIELDS = [...IDENTITY_FIELDS, 'cme_credits', 'user_id'];
+const ISSUED_LOCKED_FIELDS = [
+	...IDENTITY_FIELDS,
+	'cme_credits',
+	'cme_sessions',
+	'cme_report_count',
+	'user_id',
+];
 
 const blankToNull = (v) => (v === '' || v === undefined ? null : v);
 const asDateKey = (v) => {
@@ -434,7 +448,7 @@ const asDateKey = (v) => {
 };
 // So giá trị form gửi lên với giá trị đang lưu (form luôn gửi lại cả bộ ⇒ chỉ coi là đổi khi khác)
 const sameValue = (field, a, b) => {
-	if (field === 'cme_credits') return sameCredits(a, b);
+	if (['cme_credits', 'cme_sessions', 'cme_report_count'].includes(field)) return sameCredits(a, b);
 	const x = blankToNull(a);
 	const y = blankToNull(b);
 	if (x === null || y === null) return x === y;

@@ -65,6 +65,8 @@ const formToPayload = (f: SeminarForm) => ({
 	organizer_department_id: f.organizer_department_id || null,
 	topic_id: f.topic_id || null,
 	lesson_hours: numOrNull(f.lesson_hours),
+	session_count: f.session_count ? Number(f.session_count) : null,
+	professional_field_id: f.professional_field_id || null,
 	required_department_ids: f.required_department_ids,
 });
 
@@ -83,6 +85,8 @@ const participantPayload = (f: ParticipantForm) => ({
 	is_foreign: f.is_foreign,
 	participation_type: f.participation_type,
 	cme_credits: f.cme_credits ? Number(f.cme_credits) : null,
+	cme_sessions: f.cme_sessions ? Number(f.cme_sessions) : null,
+	cme_report_count: f.cme_report_count ? Number(f.cme_report_count) : null,
 	notes: f.notes || null,
 });
 
@@ -461,10 +465,10 @@ export const exportCertificatesFromExcel = (seminarId: string, file: File, sign 
 	return apiClient.postBlob(`/seminars/${seg(seminarId)}/certificates/from-excel`, form);
 };
 
-export const revokeCme = (seminarId: string, pid: string) =>
+export const revokeCme = (seminarId: string, pid: string, reason?: string) =>
 	apiClient.post<null>(
 		`/seminars/${seg(seminarId)}/participants/${seg(pid)}/revoke-cme`,
-		{},
+		{ reason: reason ?? '' },
 	);
 
 export const bulkCmeStatus = (

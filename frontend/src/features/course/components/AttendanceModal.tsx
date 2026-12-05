@@ -1,11 +1,11 @@
-import { Badge, Button, HelpTip, Modal, ModalActions } from '@/shared/components';
+import { Badge, Button, HelpTip, Modal, ModalActions, promptDialog } from '@/shared/components';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { formatDateVN, formatTimeVN } from '../../../shared/utils/formatDate';
 import { notify } from '../../../shared/utils/feedback';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ClipboardCheckSvg } from '@/assets/icons';
-import { getAttendance, getAttendanceMethods, saveAttendance } from '../api/courseApi';
+import { getAttendance, getAttendanceMethods, getCourseTt32, importOnlineAttendance, saveAttendance } from '../api/courseApi';
 import type { AttendanceRow, AttendanceStatus, ClassSession } from '../types/course.type';
 import { AttendanceQrDisplay } from './AttendanceQrDisplay';
 import styles from '../pages/Courses.module.css';
@@ -14,6 +14,7 @@ import styles from '../pages/Courses.module.css';
 const METHOD_LABEL: Partial<Record<NonNullable<AttendanceRow['method']>, string>> = {
 	qr: 'QR',
 	device: 'Máy chấm công',
+	online: 'Trực tuyến',
 };
 
 const ATT_OPTIONS: { value: AttendanceStatus; label: string; cls: string }[] = [
@@ -34,6 +35,20 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 	const [showQr, setShowQr] = useState(false);
 	// null = đang tải / lỗi ⇒ vẫn hiện nút (server tự chặn khi không nhận QR)
 	const [qrAllowed, setQrAllowed] = useState<boolean | null>(null);
+	// Khóa "trực tiếp kết hợp trực tuyến" (TT 32 Điều 4 khoản 1 điểm c) ⇒ nhập nhật ký Zoom / Teams
+	const [blended, setBlended] = useState(false);
+	const [importing, setImporting] = useState(false);
+	const logInput = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		let alive = true;
+		getCourseTt32(session.course_id)
+			.then((i) => alive && setBlended(i.delivery_mode === 'blended'))
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [session.course_id]);
 
 	useEffect(() => {
 		let alive = true;
@@ -82,6 +97,32 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 		return () => clearInterval(poll);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [showQr, session.id]);
+
+	const importLog = async (file: File) => {
+		const raw = await promptDialog({
+			title: 'Nhập nhật ký tham dự trực tuyến',
+			label: 'Số phút tham dự tối thiểu để tính có mặt (để trống = không giới hạn)',
+			placeholder: 'VD: 45',
+			validate: (v) => (v.trim() && !/^\d+$/.test(v.trim()) ? 'Nhập số phút' : null),
+			confirmLabel: 'Nhập',
+		});
+		if (raw === null) return;
+		const min = Number(raw.trim());
+		setImporting(true);
+		try {
+			const r = await importOnlineAttendance(session.id, file, Number.isFinite(min) && min > 0 ? min : undefined);
+			const parts = [`Đã điểm danh trực tuyến ${r.marked} học viên`];
+			if (r.already_present) parts.push(`${r.already_present} đã có mặt sẵn`);
+			if (r.too_short.length) parts.push(`${r.too_short.length} tham dự chưa đủ thời gian`);
+			if (r.unmatched.length) parts.push(`${r.unmatched.length} email không khớp học viên của buổi`);
+			notify.info(parts.join(' · '));
+			await refresh();
+		} catch (err) {
+			notify.error(err instanceof Error ? err.message : 'Nhập nhật ký thất bại');
+		} finally {
+			setImporting(false);
+		}
+	};
 
 	const handleSave = async () => {
 		setSaving(true);
@@ -142,6 +183,30 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 				</Button>
 			)}
 			{showQr && qrAllowed !== false && <AttendanceQrDisplay sessionId={session.id} />}
+			{blended && (
+				<div className={styles.attOnline}>
+					<button
+						type='button'
+						className={styles.attOnlineBtn}
+						disabled={importing}
+						onClick={() => logInput.current?.click()}
+					>
+						{importing ? 'Đang nhập...' : 'Nhập nhật ký tham dự trực tuyến'}
+					</button>
+					<span className={styles.attOnlineHint}>File .xlsx / .csv xuất từ Zoom, Teams, Meet: cột email và số phút.</span>
+					<input
+						ref={logInput}
+						type='file'
+						hidden
+						accept='.xlsx,.csv'
+						onChange={(e) => {
+							const f = e.target.files?.[0];
+							e.target.value = '';
+							if (f) importLog(f);
+						}}
+					/>
+				</div>
+			)}
 
 			{error && <div className={styles.errorBanner}>{error}</div>}
 			{loading ? (
@@ -172,13 +237,14 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 										{r.program_code && r.program_name ? ` · ${r.program_name}` : ''}
 									</div>
 								) : null}
-								{r.method && METHOD_LABEL[r.method] && r.checked_in_at ? (
+								{r.method && METHOD_LABEL[r.method] && (r.checked_in_at || r.method === 'online') ? (
 									<Badge
 										tone='teal'
 										className={styles.attMethodBadge}
-										title='Học viên tự điểm danh — giờ chấm'
+										title={r.method === 'online' ? (r.note ?? 'Nhật ký trực tuyến') : 'Học viên tự điểm danh — giờ chấm'}
 									>
-										{METHOD_LABEL[r.method]} · {formatTimeVN(r.checked_in_at)}
+										{METHOD_LABEL[r.method]}
+										{r.checked_in_at ? ` · ${formatTimeVN(r.checked_in_at)}` : ''}
 									</Badge>
 								) : null}
 							</div>

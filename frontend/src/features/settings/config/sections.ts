@@ -622,6 +622,45 @@ export const SECTIONS: Section[] = [
 				],
 			},
 			{
+				title: 'Cơ sở cấp giấy chứng nhận',
+				desc: 'In trên giấy chứng nhận theo mẫu Phụ lục II và thông báo cơ sở theo mẫu Phụ lục IV (Thông tư 32/2023/TT-BYT).',
+				more: 'Để trống thì dùng mặc định: tên bệnh viện, địa danh "Nghệ An", chức danh "THỦ TRƯỞNG ĐƠN VỊ". Người ký để trống thì lấy người đứng đầu.',
+				layout: 'grid',
+				// Khớp backend cme/cmeFacility.js
+				fields: [
+					{ key: 'CME_FACILITY_NAME', label: 'Tên cơ sở', hint: 'Ghi theo đơn vị chủ quản, in ở góc trái giấy.', placeholder: 'Bệnh viện Hữu nghị Đa khoa Nghệ An' },
+					{ key: 'CME_FACILITY_ADDRESS', label: 'Địa chỉ', hint: 'Dùng cho thông báo Phụ lục IV.' },
+					{ key: 'CME_FACILITY_PHONE', label: 'Điện thoại', hint: 'Dùng cho thông báo Phụ lục IV.' },
+					{ key: 'CME_FACILITY_HEAD', label: 'Người đứng đầu', hint: 'Họ tên thủ trưởng đơn vị.' },
+					{ key: 'CME_CERT_PLACE', label: 'Địa danh nơi cấp', hint: 'Dòng "[Địa danh], ngày … tháng … năm …".', placeholder: 'Nghệ An' },
+					{ key: 'CME_CERT_SIGNER_TITLE', label: 'Chức danh người ký', placeholder: 'THỦ TRƯỞNG ĐƠN VỊ' },
+					{ key: 'CME_CERT_SIGNER_NAME', label: 'Họ tên người ký', hint: 'Để trống = người đứng đầu.' },
+				],
+			},
+			{
+				title: 'Phạm vi chuyên môn và chương trình',
+				desc: 'Cơ sở chỉ tổ chức cập nhật kiến thức trong phạm vi chuyên môn được phê duyệt, theo chương trình đã thẩm định và ban hành (Điều 4 khoản 1).',
+				fields: [
+					{
+						key: 'CME_FACILITY_FIELDS',
+						label: 'Lĩnh vực chuyên môn được phê duyệt',
+						hint: 'Mã lĩnh vực ở Danh mục → Lĩnh vực chuyên môn, phân cách bằng dấu phẩy. Để trống = không kiểm tra.',
+						more: 'Hội nghị, chương trình đào tạo có lĩnh vực nằm ngoài danh sách sẽ được cảnh báo khi lưu.',
+						type: 'textarea',
+						placeholder: 'PF001, PF002',
+					},
+					{
+						key: 'PROGRAM_REQUIRE_ISSUED',
+						label: 'Chặn mở lớp từ chương trình chưa ban hành',
+						hint: 'Tắt: chỉ cảnh báo. Bật: chương trình phải ở trạng thái "Đã ban hành" (có quyết định ban hành) mới mở lớp được.',
+						type: 'bool',
+						defaultOn: false,
+						onText: 'Chặn',
+						offText: 'Chỉ cảnh báo',
+					},
+				],
+			},
+			{
 				title: 'Tự cộng tín chỉ CME (khóa ĐTLT / CTCV)',
 				desc: 'Mặc định 1 tiết = 1 giờ tín chỉ. Chỉ cộng cho người có tài khoản trong hệ thống.',
 				more: 'Theo TT 32/2023 Phụ lục I mục 1.1: học viên và giảng viên khóa ngắn hạn đều ghi danh mục "Khóa đào tạo, bồi dưỡng ngắn hạn" (DT_KHOAHOC). Sửa hệ số ở Tín chỉ CME → Danh mục quy đổi tín chỉ.',

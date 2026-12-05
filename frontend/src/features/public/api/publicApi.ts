@@ -642,6 +642,62 @@ export interface FeaturedTopic {
 
 export const getFeaturedTopics = () => request<FeaturedTopic[]>('/featured-topics');
 
+// ─── Công khai theo Thông tư 32/2023/TT-BYT Điều 4 khoản 1 (điểm b, d, h) ────────────────
+export interface PublicCmeDocument {
+	id: string;
+	title: string;
+	source_type: 'file' | 'link' | null;
+	external_url: string | null;
+	file_name: string | null;
+	file_url: string | null;
+}
+export interface PublicCmeProgram {
+	id: string;
+	code: string | null;
+	name: string;
+	version: string | null;
+	target_audience: string | null;
+	objectives: string | null;
+	theory_hours: number | null;
+	practice_hours: number | null;
+	credit_hours: number | null;
+	assessment_method: string | null;
+	completion_criteria: string | null;
+	lecturer_requirements: string | null;
+	source_type: 'internal' | 'external' | null;
+	source_org: string | null;
+	issue_decision_no: string | null;
+	issue_decision_date: string | null;
+	field_name: string | null;
+	decision_file_url: string | null;
+	documents: PublicCmeDocument[];
+}
+export interface PublicCmePlanClass {
+	program_name: string;
+	class_no: number;
+	start_date: string | null;
+	end_date: string | null;
+	location: string | null;
+	lecturer_name: string | null;
+	lecturer_degree: string | null;
+	theory_hours: number | null;
+	practice_hours: number | null;
+	assessment_method: string | null;
+}
+export interface PublicCmePlan {
+	id: string;
+	name: string;
+	start_date: string | null;
+	end_date: string | null;
+	delivery_mode: 'in_person' | 'blended' | null;
+	plan_published_at: string | null;
+	objectives: string | null;
+	description: string | null;
+	classes: PublicCmePlanClass[];
+}
+export const getPublicCmePrograms = () => request<PublicCmeProgram[]>('/cme/programs');
+export const getPublicCmePlans = () => request<PublicCmePlan[]>('/cme/plans');
+
 // ─── Hội nghị: đăng ký qua QR, vé QR, bài kiểm tra cuối buổi ─────────────────────
 export interface PublicSeminar {
 	id: string;

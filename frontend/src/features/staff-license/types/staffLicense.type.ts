@@ -22,6 +22,10 @@ export interface StaffLicense {
 	experience_years: number | null;
 	/** Có trong danh sách người hướng dẫn thực hành đủ điều kiện. */
 	mentor_eligible: boolean;
+	/** Chức danh phải cập nhật kiến thức y khoa (khoản 1 Điều 22 Luật KBCB) hoặc not_required */
+	practitioner_title: string | null;
+	/** Lĩnh vực chuyên môn trong phạm vi hành nghề — đối chiếu nội dung CME */
+	field_ids: string[];
 }
 
 export const LICENSE_FIELDS = [
@@ -42,7 +46,12 @@ export const LICENSE_FIELDS = [
 ] as const;
 export type LicenseField = (typeof LICENSE_FIELDS)[number];
 
-export type StaffLicenseFormData = { user_id: string; mentor_eligible: boolean } & Record<LicenseField, string>;
+export type StaffLicenseFormData = {
+	user_id: string;
+	mentor_eligible: boolean;
+	practitioner_title: string;
+	field_ids: string[];
+} & Record<LicenseField, string>;
 
 export const FIELD_LABELS: Record<LicenseField, string> = {
 	license_no: 'Số CCHN',

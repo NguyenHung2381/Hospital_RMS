@@ -22,6 +22,8 @@ const config = require('./signingConfig');
 
 const DOC_TYPES = Object.freeze([
 	'seminar_certificate',
+	'course_certificate',
+	'cme_record_certificate',
 	'practice_document',
 	'registration_document',
 	'topic_approval',

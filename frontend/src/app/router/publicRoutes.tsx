@@ -46,6 +46,7 @@ const SeminarRegisterPublic = lazy(
 );
 const SeminarTicket = lazy(() => import('../../features/public/pages/SeminarTicket'));
 const SeminarTestQrPublic = lazy(() => import('../../features/public/pages/SeminarTestQrPublic'));
+const CmePublicInfo = lazy(() => import('../../features/public/pages/CmePublicInfo'));
 const NotFound = lazy(() => import('../../shared/pages/NotFound'));
 
 export const publicRoutes: RouteObject[] = [
@@ -152,6 +153,15 @@ export const publicRoutes: RouteObject[] = [
 		element: (
 			<LazyRoute title='Tra cứu hồ sơ đề tài'>
 				<TopicStatusLookup />
+			</LazyRoute>
+		),
+	},
+	{
+		// Công khai chương trình + kế hoạch lớp theo TT 32/2023 Điều 4 khoản 1 điểm b, d, h
+		path: '/cong-khai-dao-tao',
+		element: (
+			<LazyRoute title='Chương trình và kế hoạch đào tạo'>
+				<CmePublicInfo />
 			</LazyRoute>
 		),
 	},

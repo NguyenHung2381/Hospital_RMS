@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Button, ErrorState, Modal } from '@/shared/components';
-import { BadgeSvg, DocSvg, InfoSvg, LayersSvg, ListSvg } from '@/assets/icons';
+import { BadgeSvg, ClipboardCheckSvg, DocSvg, EditSvg, InfoSvg, LayersSvg, ListSvg } from '@/assets/icons';
 import { getProgramResults } from '../api/trainingProgramApi';
 import { formatDuration, type ProgramResultRow, type TrainingProgram } from '../types/trainingProgram.type';
 import { ProgramDocumentsPanel } from './ProgramDocumentsPanel';
+import { ProgramDossierPanel } from './ProgramDossierPanel';
 import { ProgramLessonsPanel } from './ProgramLessonsPanel';
 import styles from '../pages/TrainingPrograms.module.css';
 import m from './TrainingProgramDetailModal.module.css';
@@ -12,12 +13,13 @@ import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { useModules } from '@/shared/hooks/useModules';
 import { Pagination } from '@/shared/components/Table/Pagination';
 
-export type DetailTab = 'info' | 'lessons' | 'documents' | 'results';
+export type DetailTab = 'info' | 'lessons' | 'documents' | 'dossier' | 'results';
 
 const TABS: { key: DetailTab; label: string; icon: React.ReactNode }[] = [
 	{ key: 'info', label: 'Thông tin', icon: <InfoSvg /> },
 	{ key: 'lessons', label: 'Bài học', icon: <ListSvg /> },
 	{ key: 'documents', label: 'Tài liệu', icon: <DocSvg /> },
+	{ key: 'dossier', label: 'Hồ sơ TT 32', icon: <ClipboardCheckSvg /> },
 	{ key: 'results', label: 'Kết quả học tập', icon: <BadgeSvg /> },
 ];
 
@@ -339,6 +341,7 @@ export function TrainingProgramDetailModal({
 				/>
 			)}
 			{tab === 'documents' && <ProgramDocumentsPanel programId={program.id} />}
+			{tab === 'dossier' && <ProgramDossierPanel programId={program.id} />}
 			{tab === 'results' && <ResultsPanel programId={program.id} />}
 		</Modal>
 	);

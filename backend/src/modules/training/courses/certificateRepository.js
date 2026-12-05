@@ -156,6 +156,15 @@ const insert = async ({ enrollmentId, actorId, year, expiryDate }) => {
 
 // Xóa cứng; trả số dòng xóa.
 const deleteById = async (certId, tx) => {
+	// Bản giấy đã ký số lưu kèm (certificatePrintService.keepSignedCopy) đi theo giấy
+	await (
+		await requestOf(tx)
+	)
+		.input('id', sql.VarChar(20), certId)
+		.query(
+			`UPDATE training_files SET is_deleted = 'true', updated_at = ${nowSql}
+       WHERE id = (SELECT file_id FROM certificates WHERE id = @id)`,
+		);
 	const r = await (
 		await requestOf(tx)
 	)

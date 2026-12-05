@@ -107,7 +107,7 @@ const log = install(async (text, inputs) => {
 		return [{}]; // rowsAffected = 1 (bulkAdd chỉ đếm dòng thực sự chèn)
 	}
 	// issueCme ghi số: chỉ ghi khi chưa có số (cme_seq IS NULL) — giả lập ghi được 1 dòng
-	if (/UPDATE seminar_participants\s+SET cme_year = @year/.test(text)) return [{}];
+	if (/UPDATE seminar_participants(?: p)?\s+SET cme_year = @year/.test(text)) return [{}];
 	// issueCme: CSDL giả tính "eligible" bằng chính đoạn SELF_CREATED_SQL trong câu gửi xuống
 	if (/AS eligible/.test(text)) {
 		const ids = Object.keys(inputs)

@@ -25,6 +25,7 @@ import styles from '../pages/Seminar.module.css';
 import cs from './SeminarFormModal.module.css';
 import { SeminarLocationField } from './SeminarLocationField';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
+import { catalogApi } from '@/features/catalog/api/catalogApi';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 // Form gồm 2 phần:
@@ -73,6 +74,8 @@ function toForm(s: Seminar): SeminarForm {
 		organizer_department_id: s.organizer_department_id ?? '',
 		topic_id: s.topic_id ?? '',
 		lesson_hours: numStr(s.lesson_hours),
+		session_count: numStr(s.session_count ?? null),
+		professional_field_id: s.professional_field_id ?? '',
 		required_department_ids: (s.required_departments ?? []).map((d) => d.id),
 	};
 }
@@ -85,6 +88,7 @@ type Errors = Partial<Record<keyof SeminarForm, string>>;
 const FIELD_GROUP: Partial<Record<keyof SeminarForm, GroupKey>> = {
 	cme_default_credits: 'cme',
 	lesson_hours: 'cme',
+	session_count: 'cme',
 	manual_cme_count: 'cme',
 	manual_participant_count: 'counts',
 	manual_internal_count: 'counts',
@@ -234,6 +238,13 @@ export function SeminarFormModal({
 	const dirty = useFormDirty(form);
 	const [departments, setDepartments] = useState<Option[]>([]);
 	const [topics, setTopics] = useState<Option[]>([]);
+	const [fields, setFields] = useState<Option[]>([]);
+	useEffect(() => {
+		catalogApi
+			.list('professional-fields')
+			.then((r) => setFields(r.data.map((f) => ({ id: f.id, name: f.name }))))
+			.catch(() => {});
+	}, []);
 	useEffect(() => {
 		if (!ht) return;
 		getDepartmentOptions<Option>().then(setDepartments)
@@ -272,13 +283,16 @@ export function SeminarFormModal({
 		cme:
 			form.grants_cme === defaultGrantsCme &&
 			!form.cme_default_credits &&
+			!form.session_count &&
+			!form.professional_field_id &&
 			!form.manual_cme_count &&
 			!(ht && form.lesson_hours)
 				? ''
 				: form.grants_cme
 					? join([
 							'Cấp CME',
-							!ht && form.cme_default_credits && `${form.cme_default_credits} tín chỉ/người`,
+							!ht && form.session_count && `${form.session_count} buổi`,
+							!ht && !form.session_count && form.cme_default_credits && `${form.cme_default_credits} tín chỉ/người`,
 							ht && form.lesson_hours && `${form.lesson_hours} tiết`,
 							form.manual_cme_count && `${form.manual_cme_count} chứng chỉ`,
 						])
@@ -348,6 +362,12 @@ export function SeminarFormModal({
 		if (form.cme_default_credits.trim() && !isDecimal(form.cme_default_credits)) {
 			e.cme_default_credits = 'Phải là số, VD: 3 hoặc 3.5';
 		}
+		if (form.session_count.trim()) {
+			const n = Number(dot(form.session_count));
+			if (!isDecimal(form.session_count) || n < 0.5 || n > 99) {
+				e.session_count = 'Số buổi từ 0,5 đến 99';
+			}
+		}
 		if (form.lesson_hours.trim()) {
 			if (!isDecimal(form.lesson_hours) || Number(dot(form.lesson_hours)) > 999) {
 				e.lesson_hours = 'Số tiết phải là số từ 0 đến 999';
@@ -374,6 +394,7 @@ export function SeminarFormModal({
 			event_year: year,
 			cme_default_credits: dot(form.cme_default_credits),
 			lesson_hours: dot(form.lesson_hours),
+			session_count: dot(form.session_count),
 		});
 	};
 
@@ -620,9 +641,40 @@ export function SeminarFormModal({
 						)}
 						{form.grants_cme && !ht && (
 							<div className={styles.formGroup}>
+								<label className={styles.formLabel} htmlFor={fid('session_count')}>Số buổi</label>
+								{fieldInput('session_count', { inputMode: 'decimal', placeholder: 'VD: 2' })}
+								<span className={styles.hint}>
+									1 buổi = 4 giờ. Tự quy đổi: đại biểu 1,5 giờ/buổi, chủ tọa 2 giờ/buổi, báo cáo viên 2
+									giờ/báo cáo (Phụ lục I TT 32)
+								</span>
+							</div>
+						)}
+						{form.grants_cme && (
+							<div className={styles.formGroup}>
+								<label className={styles.formLabel} htmlFor={fid('professional_field_id')}>
+									Lĩnh vực chuyên môn
+								</label>
+								<select
+									className={styles.formInput}
+									id={fid('professional_field_id')}
+									value={form.professional_field_id}
+									onChange={set('professional_field_id')}
+								>
+									<option value=''>— Chưa chọn —</option>
+									{fields.map((f) => (
+										<option key={f.id} value={f.id}>
+											{f.name}
+										</option>
+									))}
+								</select>
+								<span className={styles.hint}>Đối chiếu với phạm vi hành nghề của người được cấp</span>
+							</div>
+						)}
+						{form.grants_cme && !ht && (
+							<div className={styles.formGroup}>
 								<FieldLabel
 									htmlFor={fid('cme_default_credits')}
-									help='Số tín chỉ mỗi đại biểu, không phải tổng số chứng chỉ.'
+									help='Số tín chỉ mỗi đại biểu, không phải tổng số chứng chỉ. Dùng khi chưa nhập số buổi.'
 								>
 									Tín chỉ CME / người
 								</FieldLabel>

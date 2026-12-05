@@ -1611,3 +1611,31 @@ div.panelTable {
 .studyNone {
 	color: var(--color-gray-500);
 }
+
+/* Nhập nhật ký tham dự trực tuyến (khóa trực tiếp kết hợp trực tuyến — TT 32/2023) */
+.attOnline {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	flex-wrap: wrap;
+	margin-bottom: var(--space-2);
+}
+.attOnlineBtn {
+	background: transparent;
+	border: 1px solid var(--color-gray-300);
+	border-radius: var(--radius-md);
+	padding: 6px 12px;
+	font: inherit;
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+	cursor: pointer;
+}
+.attOnlineBtn:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+.attOnlineHint {
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}

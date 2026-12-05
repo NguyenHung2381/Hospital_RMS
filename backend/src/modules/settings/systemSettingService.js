@@ -146,6 +146,17 @@ const KEYS = [
 	// Dòng tự cộng được duyệt luôn hay chờ người quản lý CME duyệt — xem ENUM_KEYS
 	'CME_TRAINEE_APPROVAL',
 	'CME_LECTURER_APPROVAL',
+	// Thông tin cơ sở CME in trên giấy Phụ lục II / thông báo Phụ lục IV, lĩnh vực chuyên môn được
+	// duyệt, chặn mở lớp từ chương trình chưa ban hành — cme/cmeFacility.js (TT 32/2023)
+	'CME_FACILITY_NAME',
+	'CME_FACILITY_ADDRESS',
+	'CME_FACILITY_PHONE',
+	'CME_FACILITY_HEAD',
+	'CME_CERT_PLACE',
+	'CME_CERT_SIGNER_TITLE',
+	'CME_CERT_SIGNER_NAME',
+	'CME_FACILITY_FIELDS',
+	'PROGRAM_REQUIRE_ISSUED',
 	// Email theo chức năng — mặc định ở mailService.EVENT_DEFAULTS
 	'MAIL_EVENT_TOPIC_RESULT',
 	'MAIL_EVENT_DEADLINE_REMINDER',
@@ -189,6 +200,7 @@ const BOOLEAN_KEYS = new Set([
 	'TRAINING_DOC_SIGNATURE_CHECK',
 	'CME_AUTO_TRAINEE',
 	'CME_AUTO_LECTURER',
+	'PROGRAM_REQUIRE_ISSUED',
 	'DEVICE_FP_SYNC',
 	'ATTENDANCE_METHOD_QR',
 	'ATTENDANCE_METHOD_APP',

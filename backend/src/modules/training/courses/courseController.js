@@ -314,11 +314,18 @@ const listLecturerCandidates = asyncHandler(async (req, res) => {
 	return success(res, await lecturerAssignmentService.listLecturerCandidates(req.params.id));
 });
 
+// Tiêu chuẩn giảng viên của chương trình (TT 32/2023 Phụ lục III) — chỉ cảnh báo
+const lecturerWarnings = (courseId, lessonId = null, assignmentId = null) =>
+	require('../programs/lecturerQualification')
+		.assignmentWarnings(courseId, lessonId, assignmentId)
+		.catch(() => []);
+
 const assignLecturer = asyncHandler(async (req, res) => {
-	return created(
-		res,
-		await lecturerAssignmentService.assignLecturer(req.params.id, req.body, req.user.id),
-	);
+	const out = await lecturerAssignmentService.assignLecturer(req.params.id, req.body, req.user.id);
+	return created(res, {
+		...out,
+		warnings: await lecturerWarnings(req.params.id, req.body.subject_id || null, out?.id ?? null),
+	});
 });
 
 const removeAssignment = asyncHandler(async (req, res) => {
@@ -337,7 +344,11 @@ const setLessonLecturers = asyncHandler(async (req, res) => {
 		req.body,
 		req.user.id,
 	);
-	return success(res, null, 'Đã lưu giảng viên của bài');
+	return success(
+		res,
+		{ warnings: await lecturerWarnings(req.params.id, req.body.lesson_id) },
+		'Đã lưu giảng viên của bài',
+	);
 });
 
 // ─── Class sessions ───────────────────────────────────────────────────────

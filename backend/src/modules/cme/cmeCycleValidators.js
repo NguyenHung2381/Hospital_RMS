@@ -23,7 +23,11 @@ const cycleComplianceQuery = z.object({
 			.optional(),
 	),
 	scope: blank(
-		z.enum(['licensed', 'all'], { error: 'scope phải là licensed hoặc all' }).default('licensed'),
+		z
+			.enum(['licensed', 'practitioners', 'needs_info', 'all'], {
+				error: 'scope phải là licensed, practitioners, needs_info hoặc all',
+			})
+			.default('licensed'),
 	),
 	department_id: blank(z.string().max(20, 'Mã khoa/phòng không hợp lệ').optional()),
 	search: blank(z.string().trim().max(100, 'Từ khóa tối đa 100 ký tự').optional()),

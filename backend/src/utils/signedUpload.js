@@ -55,10 +55,19 @@ const IN_HTML = /(["'])(\/uploads\/[^?#\s"'<>]+)(\?[^#\s"'<>]*)?\1/g;
 // của người khác vào, đọc lại là nhận link hợp lệ. Thêm trường file mới ⇒ thêm tên vào đây.
 //   file_url / evidence_file_url — files, training_files (tên lưu do server sinh)
 //   image_url — question_bank (toStoredUploadPath giới hạn thư mục)
+//   signed_file_url / review_file_url / decision_file_url — training_files nối vào thông báo cơ
+//     sở, phiếu phản biện, quyết định ban hành chương trình (Thông tư 32)
 // KHÔNG có `url` / `image` (rà bảo mật 2026-11-26, S-10): tên quá chung — cột hay trường
 // JSON tự do mang tên đó sau này sẽ lặp lại L-07. Chỗ server tự sinh đường dẫn ảnh (kết quả
 // tải ảnh lên, ảnh câu hỏi bài test công khai) tự ký bằng signUploadPath.
-const FILE_KEYS = new Set(['file_url', 'evidence_file_url', 'image_url']);
+const FILE_KEYS = new Set([
+	'file_url',
+	'evidence_file_url',
+	'image_url',
+	'signed_file_url',
+	'review_file_url',
+	'decision_file_url',
+]);
 // Trường HTML/JSON nhúng ảnh: nhận xét hội đồng, câu hỏi test hội nghị (chuỗi JSON).
 // Chỉ ký ảnh nằm trong thư mục ảnh nhúng, không bao giờ ký tài liệu đề tài/khóa học.
 // Tên `comment` quá chung (ý kiến duyệt đề tài, ghi chú... ở module khác cũng tên này) ⇒ chỉ ký

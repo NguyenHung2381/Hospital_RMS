@@ -21,6 +21,7 @@ const SECTIONS: Record<
 			['/dang-ky-khoa-hoc', 'Đăng ký khóa học'],
 			['/tra-cuu-don-dang-ky', 'Theo dõi đơn đăng ký'],
 			['/tra-cuu-ket-qua', 'Tra cứu điểm và chứng chỉ'],
+			['/cong-khai-dao-tao', 'Chương trình và kế hoạch'],
 		],
 	},
 	research: {

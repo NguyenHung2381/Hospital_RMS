@@ -5,6 +5,7 @@
 const { body } = require('express-validator');
 const ctrl = require('./courseController');
 const cmeCtrl = require('./courseCmeController');
+const printCtrl = require('./certificatePrintController');
 const { authorizePermission } = require('../../../middlewares/auth');
 const { courseScoped } = require('./coursePolicy');
 const { validate } = require('../../../middlewares/errorHandler');
@@ -84,6 +85,29 @@ module.exports = (router) => {
 		authorizePermission(['courses', 'approve']),
 		courseScoped('approve'),
 		ctrl.revokeCertificate,
+	);
+	// In giấy theo mẫu Phụ lục II TT 32/2023 (certificatePrintService) — PDF 1 giấy / ZIP cả khóa
+	router.post(
+		'/:id/certificates/print',
+		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
+		[body('ids').optional().isArray({ max: 2000 }).withMessage('Danh sách giấy không hợp lệ')],
+		validate,
+		printCtrl.printCourse,
+	);
+	// Gói hồ sơ lưu trữ của khóa (TT 32/2023 Điều 9 khoản 4): Excel mục lục + giấy chứng nhận PDF
+	router.post(
+		'/:id/dossier/export',
+		// Có điện thoại / email học viên ⇒ cùng quyền in giấy chứng nhận
+		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
+		printCtrl.exportDossier,
+	);
+	router.post(
+		'/certificates/:certId/print',
+		authorizePermission(['courses', 'approve']),
+		courseScoped('approve'),
+		printCtrl.printOne,
 	);
 	// Tự cộng CME (courseCmeService): ghi lại cho học viên đã có giấy + giảng viên khi điểm đã khóa.
 	router.post(

@@ -402,6 +402,21 @@ const genCmeNo = async (tx, year, actorId = null) => {
 	});
 };
 
+// Số giấy chứng nhận CME cấp từ bản ghi thủ công (TT 32 Điều 8 khoản 2): GCN + năm + 4 số
+// (đếm ở cme_cert_register; quá 9.999 số/năm thì dài thêm).
+const genCmeCertNo = async (tx, year, actorId = null) => {
+	checkYear(year, 'cấp giấy chứng nhận CME');
+	const seq = await bumpYearCounter(tx, {
+		table: 'cme_cert_register',
+		year,
+		actorId,
+		what: 'số giấy chứng nhận CME',
+		lockKey: `gen_cme_cert_no_${year}`,
+		timeoutMs: 15000,
+	});
+	return `GCN${year}${String(seq).padStart(4, '0')}`;
+};
+
 /**
  * Mã ngẫu nhiên như mã NEWID cũ của SQL Server ('CM' + 18 ký tự): tiền tố + n ký tự
  * hex in hoa (n ≤ 32). Không cần khoá / transaction. Chèn nhiều dòng trong 1 câu
@@ -469,4 +484,5 @@ module.exports = {
 	genCertificateNo,
 	genTraineeId,
 	genCmeNo,
+	genCmeCertNo,
 };

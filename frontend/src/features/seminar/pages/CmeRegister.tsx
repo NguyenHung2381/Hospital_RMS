@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { CheckSvg, TrashSvg, UsersSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { Badge, Button, Modal, TableEmpty, confirmDialog } from '@/shared/components';
+import { Badge, Button, Modal, TableEmpty, promptDialog } from '@/shared/components';
 import { SkeletonTable } from '../../../shared/components/Loading';
 import { Pagination } from '../../../shared/components/Table/Pagination';
 import sel from '../../../shared/components/Table/RowSelect.module.css';
@@ -132,16 +132,17 @@ export default function CmeRegister() {
 	};
 
 	const handleRevoke = async (seminarId: string, pid: string, seq: number) => {
-		const ok = await confirmDialog({
-			title: 'Thu hồi số quyết định?',
-			message: `Thu hồi số quyết định ${seq}? Dòng này sẽ bị xóa khỏi sổ.`,
+		const reason = await promptDialog({
+			title: `Thu hồi số quyết định ${seq}?`,
+			label: 'Lý do thu hồi (số chuyển sang mục "Đã thu hồi", không được cấp lại)',
+			required: true,
+			multiline: true,
 			confirmLabel: 'Thu hồi',
-			tone: 'danger',
 		});
-		if (!ok) return;
+		if (reason === null) return;
 		setRevokingId(pid);
 		try {
-			await revokeCme(seminarId, pid);
+			await revokeCme(seminarId, pid, reason.trim());
 			showToast('success', 'Đã thu hồi số CME');
 			refresh();
 		} catch (e) {
@@ -212,17 +213,18 @@ export default function CmeRegister() {
 		const targets = getSelectedEntries();
 		const n = targets.length;
 		if (n === 0) return;
-		const ok = await confirmDialog({
-			title: 'Thu hồi số quyết định đã chọn?',
-			message: `Thu hồi số quyết định của ${n} lượt cấp đã chọn? Các dòng này sẽ bị xóa khỏi sổ.`,
+		const reason = await promptDialog({
+			title: `Thu hồi số quyết định của ${n} lượt cấp đã chọn?`,
+			label: 'Lý do thu hồi (áp cho mọi số đã chọn, các số này không được cấp lại)',
+			required: true,
+			multiline: true,
 			confirmLabel: 'Thu hồi',
-			tone: 'danger',
 		});
-		if (!ok) return;
+		if (reason === null) return;
 		setBulkBusy(true);
 		try {
 			for (const [seminarId, list] of groupBySeminar(targets))
-				for (const e of list) await revokeCme(seminarId, e.id);
+				for (const e of list) await revokeCme(seminarId, e.id, reason.trim());
 			showToast('success', `Đã thu hồi ${n} số CME`);
 			rowSel.clearSelection();
 			refresh();
@@ -246,7 +248,7 @@ export default function CmeRegister() {
 			const targets = full.entries;
 			for (const [seminarId, list] of groupBySeminar(targets))
 				for (const e of list) {
-					await revokeCme(seminarId, e.id);
+					await revokeCme(seminarId, e.id, `Thu hồi toàn bộ sổ CME năm ${year}`);
 					done += 1;
 					setRevokeAllDone(done);
 				}
@@ -493,6 +495,60 @@ export default function CmeRegister() {
 				/>
 			</div>
 
+			{(reg?.revoked?.length ?? 0) > 0 && (
+				<div className={styles.tableCard}>
+					<div className={styles.tableHeader}>
+						<div className={styles.tableHeaderLeft}>
+							<span className={styles.tableTitle}>Số đã thu hồi</span>
+							<span className={styles.tableCount}>
+								{reg?.revoked?.length} số · không cấp lại
+							</span>
+						</div>
+					</div>
+					<div className={styles.tableWrap}>
+						<table className={styles.table}>
+							<thead>
+								<tr>
+									<th>SQĐ</th>
+									<th>Họ và tên</th>
+									<th>Đơn vị</th>
+									<th>Vai trò</th>
+									<th>Tín chỉ</th>
+									<th>Ngày cấp</th>
+									<th>Thu hồi lúc</th>
+									<th>Người thu hồi</th>
+									<th>Lý do</th>
+									<th>Hội nghị</th>
+								</tr>
+							</thead>
+							<tbody>
+								{reg?.revoked?.map((r) => (
+									<tr key={r.id}>
+										<td className={styles.mono}>{r.cme_certificate_no}</td>
+										<td>
+											<span className={tbl.cellTitle}>{r.full_name || '—'}</span>
+										</td>
+										<td>{r.organization || <span className={styles.muted}>—</span>}</td>
+										<td>
+											{(r.participation_type &&
+												PARTICIPATION_LABELS[
+													r.participation_type as keyof typeof PARTICIPATION_LABELS
+												]) || <span className={styles.muted}>—</span>}
+										</td>
+										<td>{r.cme_credits ?? <span className={styles.muted}>—</span>}</td>
+										<td>{fmtDate(r.cme_issued_date) || <span className={styles.muted}>—</span>}</td>
+										<td>{fmtDate(r.revoked_at)}</td>
+										<td>{r.revoked_by_name || <span className={styles.muted}>—</span>}</td>
+										<td>{r.reason || <span className={styles.muted}>—</span>}</td>
+										<td className={styles.muted}>{r.seminar_title || 'Hội nghị đã xóa'}</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			)}
+
 			<Modal
 				open={revokeAllOpen}
 				onClose={() => !revokeAllBusy && setRevokeAllOpen(false)}
@@ -530,7 +586,7 @@ export default function CmeRegister() {
 					) : (
 						<>trong năm {year}</>
 					)}
-					. Các dòng này sẽ bị xóa khỏi sổ và <strong>không thể hoàn tác</strong>.
+					. Các số này chuyển sang mục “Số đã thu hồi”, không được cấp lại và <strong>không thể hoàn tác</strong>.
 				</p>
 				<div className={m.formGroup}>
 					<label
