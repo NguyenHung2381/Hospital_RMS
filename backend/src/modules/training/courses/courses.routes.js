@@ -8,6 +8,7 @@ const transferCtrl = require('./enrollmentTransferController');
 const registrationCtrl = require('./registrationReviewController');
 const { updateRegistrationSettingsRules } = require('./registrationSettings.validators');
 const enrollmentExportCtrl = require('./enrollmentExportController');
+const enrollmentBulkCtrl = require('./enrollmentBulkController');
 const { listPending: tuitionPending } = require('../tuition/tuitionController');
 const uploadExcel = require('../../../middlewares/uploadExcel');
 const { authenticate, authorizePermission } = require('../../../middlewares/auth');
@@ -354,6 +355,43 @@ router.post(
 	validate,
 	ctrl.moveToClass,
 );
+// Tab Học viên — thao tác hàng loạt trên người đã chọn (chỉ lượt ghi danh của khóa :id).
+const enrollmentIdsRule = body('enrollment_ids')
+	.isArray({ min: 1, max: 500 })
+	.withMessage('Chọn từ 1 đến 500 học viên');
+router.post(
+	'/:id/enrollments/bulk-progress',
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	[
+		enrollmentIdsRule,
+		body('progress_status').isIn(['in_progress', 'completed', 'dropped']).withMessage('Tiến độ không hợp lệ'),
+		body('progress_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('Ngày không hợp lệ'),
+		body('progress_reason').optional({ nullable: true }).isString().isLength({ max: 500 }),
+	],
+	validate,
+	enrollmentBulkCtrl.bulkProgress,
+);
+router.post(
+	'/:id/enrollments/notify',
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	[
+		enrollmentIdsRule,
+		body('subject').isString().trim().notEmpty().isLength({ max: 150 }).withMessage('Tiêu đề 1–150 ký tự'),
+		body('message').isString().trim().notEmpty().isLength({ max: 3000 }).withMessage('Nội dung 1–3000 ký tự'),
+	],
+	validate,
+	enrollmentBulkCtrl.notify,
+);
+router.post(
+	'/:id/enrollments/remind-dossier',
+	authorizePermission(['courses', 'approve']),
+	courseScoped('approve'),
+	[enrollmentIdsRule],
+	validate,
+	enrollmentBulkCtrl.remindDossier,
+);
 // Người chờ từ đợt trước (cùng chương trình, nội viện): gợi ý + cán bộ chọn chuyển sang đợt này.
 router.get(
 	'/:id/waitlist-candidates',
@@ -474,9 +512,18 @@ router.put(
 	'/enrollments/:enrollmentId/decide',
 	authorizePermission(['courses', 'approve']),
 	courseScoped('approve'),
-	[body('status').isIn(['approved', 'rejected'])],
+	[
+		body('status').isIn(['approved', 'rejected']),
+		body('note').optional({ nullable: true }).isString().isLength({ max: 500 }).withMessage('Lý do tối đa 500 ký tự'),
+	],
 	validate,
 	ctrl.decideEnrollment,
+);
+// Lịch sử 1 lượt ghi danh (duyệt / hủy duyệt, chuyển lớp, tiến độ, thông báo đã gửi…)
+router.get(
+	'/enrollments/:enrollmentId/events',
+	authorizePermission(['courses', 'read']),
+	enrollmentBulkCtrl.listEvents,
 );
 router.post(
 	'/enrollments/bulk-decide',

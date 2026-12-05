@@ -23,6 +23,7 @@ import {
 import { PracticeDocumentsBar } from './PracticeDocumentsBar';
 import { RotationsPanel } from './RotationsPanel';
 import { RegistrationReviewTab } from './RegistrationReviewTab';
+import { EnrollmentHistoryTab } from './EnrollmentHistoryTab';
 import { TraineeAttendanceTab } from '../../trainee/components/TraineeAttendanceTab';
 import { TraineeResultsTab } from '../../trainee/components/TraineeResultsTab';
 import styles from '../pages/Courses.module.css';
@@ -35,7 +36,7 @@ import { programLabel } from '@/shared/utils/helper';
 // Trạng thái bài tự tính theo điểm danh (lessonProgressService) — chỉ hiển thị
 const LESSON_STATUS_TONE = { not_started: 'gray', in_progress: 'blue', done: 'green' } as const;
 
-type Tab = 'info' | 'registration' | 'rotations' | 'documents' | 'lessons' | 'attendance' | 'results';
+type Tab = 'info' | 'registration' | 'rotations' | 'documents' | 'lessons' | 'attendance' | 'results' | 'history';
 
 type Form = Required<{ [K in keyof EnrollmentFields]: string }>;
 
@@ -241,6 +242,8 @@ export function EnrollmentDetailModal({
 					{ key: 'results', label: 'Kết quả' },
 				] as const)
 			: []),
+		// Đợt thực hành GPHN cuộn chiếu theo dõi ở tab "Vòng thực hành"
+		...(!course?.is_rolling ? [{ key: 'history' as const, label: 'Lịch sử' }] : []),
 	];
 	const activeTab = tabs.some((t) => t.key === tab) ? tab : 'info';
 	const sub = (text: string) => <div className={m.formSectionTitle}>{text}</div>;
@@ -542,6 +545,8 @@ export function EnrollmentDetailModal({
 					enrollmentId={enrollment.id}
 				/>
 			)}
+
+			{activeTab === 'history' && <EnrollmentHistoryTab enrollmentId={enrollment.id} />}
 
 			{activeTab === 'lessons' && (
 				<div>

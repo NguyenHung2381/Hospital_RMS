@@ -13,6 +13,24 @@ const { isUniqueViolation } = require('../../../utils/dbErrors');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const lessonProgressService = require('./lessonProgressService');
+const enrollmentEventService = require('./enrollmentEventService');
+
+/** Mã — tên chương trình theo id (ghi lịch sử đổi chương trình). Lỗi ⇒ {} (chỉ để hiển thị). */
+const programNames = async (ids) => {
+	const want = ids.filter(Boolean);
+	if (!want.length) return {};
+	try {
+		const pool = await getPool();
+		const req = pool.request();
+		const params = want.map((id, i) => (req.input(`p${i}`, sql.VarChar(20), id), `@p${i}`));
+		const rows = (
+			await req.query(`SELECT id, code, name FROM training_programs WHERE id IN (${params.join(',')})`)
+		).recordset;
+		return Object.fromEntries(rows.map((r) => [r.id, r.code ? `${r.code} — ${r.name}` : r.name]));
+	} catch {
+		return {};
+	}
+};
 
 const PROGRESS = ['in_progress', 'completed', 'dropped'];
 
@@ -181,6 +199,22 @@ const updateEnrollment = async (enrollmentId, data, actorId) => {
 		throw err;
 	});
 	broadcast('update', { entity: 'course_enrollment' });
+	const nextProgress = data.progress_status === undefined ? cur.progress_status : data.progress_status || 'in_progress';
+	if (nextProgress !== cur.progress_status)
+		await enrollmentEventService.record(enrollmentId, 'progress', {
+			from: cur.progress_status,
+			to: nextProgress,
+			note: nextProgress === 'dropped' ? data.progress_reason : null,
+			actorId,
+		});
+	if (programChanged) {
+		const names = await programNames([cur.program_id, data.program_id || null]);
+		await enrollmentEventService.record(enrollmentId, 'program', {
+			from: names[cur.program_id] ?? null,
+			to: names[data.program_id] ?? null,
+			actorId,
+		});
+	}
 	// Cán bộ đánh dấu "Hoàn thành" hồ sơ thực hành GPHN ⇒ báo học viên (không ném lỗi;
 	// hồ sơ không thuộc khóa thực hành thì bỏ qua). require muộn: tránh vòng phụ thuộc
 	// practiceAutoService ↔ enrollmentProgramService.

@@ -166,6 +166,8 @@ export interface Enrollment {
 	decided_by: string | null;
 	decided_by_name: string | null;
 	decided_at: string | null;
+	/** Mốc hủy duyệt (đã duyệt rồi chuyển sang 'rejected'); null = từ chối từ đầu / chưa từng hủy duyệt. */
+	withdrawn_at?: string | null;
 	note: string | null;
 	/** Chương trình học viên chọn khi ghi danh (1 trong các chương trình của khóa). */
 	program_id: string | null;
@@ -194,6 +196,18 @@ export interface Enrollment {
 	/** Bản khai từ form đăng ký (/dang-ky-khoa-hoc): tóm tắt mã đăng ký, đối tượng, đã nộp hồ sơ hay chưa.
 	 *  null = ghi danh hộ / nhập Excel (không có bản khai). */
 	registration?: EnrollmentRegistrationFlag | null;
+}
+
+/** 1 dòng lịch sử của lượt ghi danh (GET /courses/enrollments/:id/events). Dòng 'registered' suy từ
+ *  ngày đăng ký (to_value 'form' = tự đăng ký qua form, 'staff' = cán bộ ghi danh hộ / nhập Excel). */
+export interface EnrollmentEvent {
+	id: string;
+	kind: 'registered' | 'decide' | 'progress' | 'program' | 'class' | 'transfer' | 'notify' | 'remind';
+	from_value: string | null;
+	to_value: string | null;
+	note: string | null;
+	created_at: string;
+	actor_name: string | null;
 }
 
 export type ProgressStatus = 'in_progress' | 'completed' | 'dropped';

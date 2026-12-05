@@ -130,9 +130,12 @@ POST   /api/v1/courses/:id/documents  courses:update
 POST   /api/v1/courses/:id/dossier/export  courses:approve
 POST   /api/v1/courses/:id/enrollments  courses:create
 GET    /api/v1/courses/:id/enrollments  courses:read
+POST   /api/v1/courses/:id/enrollments/bulk-progress  courses:update
 POST   /api/v1/courses/:id/enrollments/export-excel  courses:read
 POST   /api/v1/courses/:id/enrollments/import-excel  courses:update
 POST   /api/v1/courses/:id/enrollments/import-template  courses:read
+POST   /api/v1/courses/:id/enrollments/notify  courses:update
+POST   /api/v1/courses/:id/enrollments/remind-dossier  courses:approve
 GET    /api/v1/courses/:id/gradebook  courses:read
 GET    /api/v1/courses/:id/grades  courses:read
 PUT    /api/v1/courses/:id/grades/bulk  courses:update
@@ -187,6 +190,7 @@ PUT    /api/v1/courses/enrollments/:enrollmentId  courses:update
 PUT    /api/v1/courses/enrollments/:enrollmentId/decide  courses:approve
 GET    /api/v1/courses/enrollments/:enrollmentId/documents  courses:read
 POST   /api/v1/courses/enrollments/:enrollmentId/documents  courses:update
+GET    /api/v1/courses/enrollments/:enrollmentId/events  courses:read
 GET    /api/v1/courses/enrollments/:enrollmentId/grades/history  courses:read
 POST   /api/v1/courses/enrollments/:enrollmentId/grades/retake  courses:update
 GET    /api/v1/courses/enrollments/:enrollmentId/lessons  courses:read

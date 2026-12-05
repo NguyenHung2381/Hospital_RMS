@@ -18,6 +18,7 @@ const { httpError } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
 const programClassService = require('./programClassService');
 const admissionEmail = require('./admissionEmail');
+const enrollmentEventService = require('./enrollmentEventService');
 const { ASSIGNED_EXISTS_SQL, courseScope } = require('./coursePolicy');
 
 const { roomOf, classIdOf } = programClassService;
@@ -264,6 +265,11 @@ const transfer = async (enrollmentId, { courseId, classId = null }, actor) => {
 	logger.info(
 		`[enrollment-transfer] ${enrollmentId}: ${source.course_id} → ${courseId} (${source.status} → ${result.status}) by ${actorId}`,
 	);
+	await enrollmentEventService.record(enrollmentId, 'transfer', {
+		from: source.course_name,
+		to: result.class_no ? `${result.course_name} · Lớp ${result.class_no}` : result.course_name,
+		actorId,
+	});
 
 	// Báo học viên: vào lớp đã mở ⇒ thư trúng tuyển; còn lại ⇒ thư báo chuyển khóa.
 	const notice = (ids) =>
