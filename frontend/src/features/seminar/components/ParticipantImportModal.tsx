@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { CheckSvg, DownloadSvg, InfoSvg, UploadSvg } from '@/assets/icons';
-import { Badge, FileDropzone, Modal } from '@/shared/components';
+import { CheckSvg, DownloadSvg, UploadSvg } from '@/assets/icons';
+import { Badge, FileDropzone, HelpTip, Modal, ModalCancelButton, ToggleField } from '@/shared/components';
+import { InlineLoading } from '@/shared/components/Loading';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { downloadParticipantImportTemplate, importParticipantsExcel } from '../api/seminarApi';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import {
@@ -10,6 +12,7 @@ import {
 	type ParticipationType,
 } from '../types/seminar.type';
 import styles from '../pages/Seminar.module.css';
+import imp from './ImportModal.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { Pagination } from '@/shared/components/Table/Pagination';
@@ -151,19 +154,17 @@ export function ParticipantImportModal({
 			onClose={onClose}
 			icon={<UploadSvg />}
 			title='Nhập người tham dự từ Excel'
-			subtitle='Dùng file mẫu hoặc danh sách cấp CME nội/ngoại viện'
 			className={styles.modal}
-			bodyClassName={styles.modalBody}
+			bodyClassName={`${styles.modalBody} ${imp.body}`}
 			footer={
 				<>
-					<button
-						type='button'
+					<ModalCancelButton
 						className={styles.btnCancel}
 						onClick={onClose}
 						disabled={loading}
 					>
 						{result ? 'Đóng' : 'Hủy'}
-					</button>
+					</ModalCancelButton>
 					{!result && (
 						<button
 							type='button'
@@ -171,7 +172,7 @@ export function ParticipantImportModal({
 							onClick={commit}
 							disabled={loading || !preview || rows.length === 0 || invalidCredit}
 						>
-							{loading ? <span className={styles.spinner} /> : <UploadSvg />}
+							{loading && <span className={styles.spinner} />}
 							Nhập {rows.length || ''} người
 						</button>
 					)}
@@ -180,27 +181,25 @@ export function ParticipantImportModal({
 		>
 			{!result && (
 				<>
-					<div className={styles.noticeBox}>
-						<InfoSvg />
-						<span>
-							Bắt buộc: <b>Họ và tên</b>. Cán bộ nội viện nên ghi <b>MNV</b> để khớp đúng người. Ô Số tín chỉ để
-							trống sẽ lấy mặc định theo vai trò bên dưới.
-						</span>
-					</div>
-
-					<button
-						type='button'
-						className={styles.btnGhost}
-						onClick={downloadTemplate}
-						disabled={downloading}
-						style={{ marginBottom: 12 }}
-					>
-						{downloading ? <span className={styles.spinner} /> : <DownloadSvg />}
-						Tải file mẫu
-					</button>
-
-					<div className={styles.formGroup}>
-						<label className={styles.formLabel}>File Excel (.xlsx)</label>
+					<div className={m.formGroup}>
+						<div className={imp.fileHead}>
+							<span className={m.formLabelRow}>
+								<span className={m.formLabel}>File Excel (.xlsx)</span>
+								<HelpTip>
+									Dùng file mẫu hoặc danh sách cấp CME nội/ngoại viện. Bắt buộc: cột Họ và tên. Cán bộ nội viện nên
+									ghi MNV để khớp đúng người. Ô Số tín chỉ để trống sẽ lấy mặc định theo vai trò.
+								</HelpTip>
+							</span>
+							<button
+								type='button'
+								className={styles.btnGhost}
+								onClick={downloadTemplate}
+								disabled={downloading}
+							>
+								{downloading ? <span className={styles.spinner} /> : <DownloadSvg />}
+								Tải file mẫu
+							</button>
+						</div>
 						<FileDropzone
 							value={file}
 							onChange={onPickFile}
@@ -210,37 +209,24 @@ export function ParticipantImportModal({
 					</div>
 
 					{grantsCme && (
-						<label
-							className={styles.checkFilter}
-							style={{ marginTop: 10 }}
-						>
-							<input
-								type='checkbox'
+						<div>
+							<ToggleField
+								label='Cấp số quyết định CME ngay sau khi nhập'
 								checked={issueCme}
-								onChange={(e) => onToggleIssue(e.target.checked)}
+								onChange={onToggleIssue}
 							/>
-							Cấp số quyết định CME ngay sau khi nhập
 							{issueCme && !eventYear && (
-								<span className={styles.rowWarn} style={{ marginLeft: 6 }}>
-									(cần đặt "Năm sự kiện" cho hội nghị)
-								</span>
+								<div className={styles.fieldError}>Cần đặt "Năm sự kiện" cho hội nghị trước khi cấp số.</div>
 							)}
-						</label>
-					)}
-
-					{loading && (
-						<div className={styles.modalSub} style={{ marginTop: 10 }}>
-							<span className={styles.spinner} /> Đang đọc file…
 						</div>
 					)}
+
+					{loading && <InlineLoading label='Đang đọc file…' />}
 					{error && <div className={styles.fieldError}>{error}</div>}
 
 					{s && (
 						<>
-							<div
-								className={`${styles.noticeBox} ${styles.noticeOk}`}
-								style={{ marginTop: 12 }}
-							>
+							<div className={`${styles.noticeBox} ${styles.noticeOk}`}>
 								<CheckSvg />
 								<span>
 									Đọc được <b>{s.total}</b> người · {s.matched} khớp cán bộ
@@ -257,10 +243,17 @@ export function ParticipantImportModal({
 							</div>
 
 							{blankRoles.length > 0 && (
-								<div className={styles.creditsBox}>
-									<div className={styles.creditsTitle}>
-										Số tín chỉ cho người để trống cột "Số tín chỉ"
-									</div>
+								<div className={imp.section}>
+									<span className={m.formLabelRow}>
+										<span className={m.formLabel}>Số tín chỉ cho người để trống cột "Số tín chỉ"</span>
+										<HelpTip>
+											Người đã có số tín chỉ trong file giữ nguyên số của mình. Để trống = chưa ghi tín chỉ
+											{issueCme && defaultCredits != null
+												? ` (khi cấp CME sẽ lấy mặc định của hội thảo: ${defaultCredits})`
+												: ''}
+											.
+										</HelpTip>
+									</span>
 									<div className={styles.creditsGrid}>
 										{blankRoles.map((role) => {
 											const v = roleCredits[role] ?? '';
@@ -286,13 +279,6 @@ export function ParticipantImportModal({
 												</label>
 											);
 										})}
-									</div>
-									<div className={styles.modalSub}>
-										Người đã có số tín chỉ trong file giữ nguyên số của mình. Để trống = chưa
-										ghi tín chỉ{issueCme && defaultCredits != null
-											? ` (khi cấp CME sẽ lấy mặc định của hội thảo: ${defaultCredits})`
-											: ''}
-										.
 									</div>
 									{invalidCredit && (
 										<div className={styles.fieldError}>

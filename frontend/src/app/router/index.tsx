@@ -3,12 +3,14 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { publicRoutes } from './publicRoutes';
 import { adminRoutes, traineeRoutes, userRoutes } from './privateRoutes';
 import { prefetchRoutes } from './routePrefetch';
+import RouteError from '../../shared/pages/RouteError';
 
 const router = createBrowserRouter([
-	...publicRoutes,
-	...adminRoutes,
-	...userRoutes,
-	...traineeRoutes,
+	{
+		// Route gốc không đường dẫn: chỉ để bắt lỗi render của mọi trang (errorElement)
+		errorElement: <RouteError />,
+		children: [...publicRoutes, ...adminRoutes, ...userRoutes, ...traineeRoutes],
+	},
 ]);
 
 export default function AppRouter() {

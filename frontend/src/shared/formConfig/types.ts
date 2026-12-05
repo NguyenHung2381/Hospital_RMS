@@ -72,6 +72,8 @@ export interface RegistryField {
 	in?: string[];
 	required?: VariantSpec;
 	lock?: { visible?: VariantSpec; required?: VariantSpec };
+	/** Không bao giờ bắt buộc (dữ liệu cá nhân nhạy cảm) */
+	optionalOnly?: boolean;
 	base?: FieldRules;
 	options?: FieldOption[];
 	when?: Record<string, string>;

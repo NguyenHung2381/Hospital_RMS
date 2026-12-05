@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { QrSvg } from '@/assets/icons';
 import type { Course } from '@/features/course/types/course.type';
-import { DatePicker, FormField, Modal, ModalActions, Toggle } from '@/shared/components';
+import { DatePicker, FormField, HelpTip, Modal, ModalActions, ToggleField } from '@/shared/components';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { saveRegistrationRound } from '../api/practiceApi';
@@ -233,9 +233,9 @@ export function RoundFormModal({
 			onClose={onClose}
 			dirty={dirty}
 			size='lg'
+			fixedHeight
 			icon={<QrSvg />}
 			title={round ? 'Sửa đợt đăng ký' : 'Tạo đợt đăng ký'}
-			subtitle='Học viên quét mã QR của đợt và chỉ chọn được các chương trình mở trong đợt'
 			footer={
 				<ModalActions
 					onCancel={onClose}
@@ -317,7 +317,7 @@ export function RoundFormModal({
 						{!round ? (
 							<FormField
 								label='Số đợt'
-								hint='Mỗi tháng 1 đợt liên tiếp, cùng các chương trình chọn bên dưới'
+								help='Mỗi tháng 1 đợt liên tiếp, cùng các chương trình chọn bên dưới.'
 							>
 								<select
 									className={s.input}
@@ -397,15 +397,12 @@ export function RoundFormModal({
 					</>
 				)}
 
-				<FormField
-					label='Hiện trên trang đăng ký công khai'
+				<ToggleField
 					className={s.full}
-				>
-					<Toggle
-						on={isPublic}
-						onChange={() => setIsPublic((v) => !v)}
-					/>
-				</FormField>
+					label='Hiện trên trang đăng ký công khai'
+					checked={isPublic}
+					onChange={setIsPublic}
+				/>
 			</div>
 
 			<div className={s.progHead}>
@@ -414,6 +411,7 @@ export function RoundFormModal({
 					<span className={s.muted}>
 						· {picked.size}/{list.length} đã chọn
 					</span>
+					<HelpTip>Học viên quét mã QR của đợt và chỉ chọn được các chương trình mở trong đợt.</HelpTip>
 				</span>
 				<button
 					type='button'

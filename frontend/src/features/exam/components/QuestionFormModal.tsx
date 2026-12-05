@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { TrashSvg, PlusSvg } from '@/assets/icons';
-import { Button, Modal, QuestionImageField } from '../../../shared/components';
+import { Button, HelpTip, Modal, QuestionImageField } from '../../../shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { examApi, type QuestionPayload } from '../api/examApi';
 import type { ExamQuestion, QuestionType } from '../types/exam.type';
 import styles from '../pages/QuestionBank.module.css';
@@ -35,6 +36,7 @@ export function QuestionFormModal({
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
 	const dirty = useFormDirty(type, text, points, options, correct, image);
 	const [error, setError] = useState('');
+	const typeId = useId();
 
 	const submit = () => {
 		if (!text.trim()) return setError('Vui lòng nhập nội dung câu hỏi');
@@ -85,9 +87,13 @@ export function QuestionFormModal({
 		>
 			<div className={styles.form}>
 				<div className={styles.row2}>
-					<label className={styles.field}>
-						Loại câu hỏi
+					<div className={styles.field}>
+						<span className={m.formLabelRow}>
+							<label htmlFor={typeId}>Loại câu hỏi</label>
+							{type === 'essay' && <HelpTip>Câu tự luận được giảng viên chấm tay sau khi học viên nộp bài.</HelpTip>}
+						</span>
 						<select
+							id={typeId}
 							className={styles.input}
 							value={type}
 							disabled={!!onlyType}
@@ -96,7 +102,7 @@ export function QuestionFormModal({
 							<option value='single_choice'>Trắc nghiệm (1 đáp án đúng)</option>
 							<option value='essay'>Tự luận</option>
 						</select>
-					</label>
+					</div>
 					<label className={styles.field}>
 						Điểm
 						<input
@@ -127,9 +133,12 @@ export function QuestionFormModal({
 						disabled={busy}
 					/>
 				</div>
-				{type === 'single_choice' ? (
+				{type === 'single_choice' && (
 					<div className={styles.field} role='group' aria-label='Các phương án trả lời'>
-						Phương án <span className={styles.hint}>(chọn ô tròn ở phương án đúng)</span>
+						<span className={m.formLabelRow}>
+							Phương án
+							<HelpTip>Chọn ô tròn ở phương án đúng.</HelpTip>
+						</span>
 						{options.map((o, i) => (
 							<div
 								key={i}
@@ -173,8 +182,6 @@ export function QuestionFormModal({
 							<span className='icon-label'><PlusSvg aria-hidden='true' />Thêm phương án</span>
 						</button>
 					</div>
-				) : (
-					<div className={styles.hint}>Câu tự luận được giảng viên chấm tay sau khi học viên nộp bài.</div>
 				)}
 				{error && <div className={styles.error}>{error}</div>}
 			</div>

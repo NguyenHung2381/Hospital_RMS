@@ -289,20 +289,6 @@
 
 /* ── PERMISSION MODAL ────────────────────── */
 
-/* Header badge hiển thị số quyền đã chọn */
-.permCount {
-	display: inline-flex;
-	align-items: center;
-	padding: 2px 10px;
-	border-radius: var(--radius-full);
-	background: var(--tone-purple-bg);
-	color: var(--tone-purple-fg);
-	font-size: var(--font-size-2xs);
-	font-weight: var(--font-weight-bold);
-	margin-left: auto;
-	margin-right: var(--space-10);
-}
-
 /* Modal xem quyền dùng <Modal> của kit: thân không đệm (bảng/ thanh công cụ tự đệm), độ rộng riêng.
  * Chọn đôi lớp để thắng .body / .lg của Modal bất kể thứ tự nạp CSS. */
 .dialogWide.dialogWide {
@@ -315,9 +301,20 @@
 	overflow: visible;
 }
 /* Nhãn đếm trong dòng phụ dưới tiêu đề modal */
-.permCountInline {
-	composes: permCount;
-	margin: 0 0 0 var(--space-2);
+
+/* Hộp thoại cố định chiều cao (fixedHeight): thanh công cụ đứng yên, phần danh sách
+   giãn hết chỗ còn lại và tự cuộn thay cho trần 60vh */
+.matrixBody {
+	display: flex;
+	flex-direction: column;
+}
+.matrixBody > * {
+	flex-shrink: 0;
+}
+.matrixBody > .permModalBody {
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: none;
 }
 
 /* Body của permission modal có scroll */
@@ -419,15 +416,7 @@
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
 }
-.viewToggle {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	font-size: var(--font-size-xs);
-	color: var(--color-gray-600);
-	cursor: pointer;
-	white-space: nowrap;
-}
+
 .viewSearch {
 	position: relative;
 	flex: 1;
@@ -627,6 +616,14 @@
 	font-size: var(--font-size-xs);
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-500);
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-2);
+}
+.permGroupCount {
+	font-weight: var(--font-weight-medium);
+	color: var(--color-gray-400);
+	font-variant-numeric: tabular-nums;
 }
 .permRow {
 	padding: var(--space-3) var(--space-5);
@@ -716,97 +713,9 @@
 .permCaretOpen {
 	transform: rotate(180deg);
 }
-/* Bảng tick từng quyền: mỗi quyền là một thẻ (tên + mô tả) */
+/* "Tùy chỉnh": bật / tắt từng quyền (công tắc gạt, lưới m.toggleGrid) */
 .permCustom {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-	/* mọi hàng cao bằng hàng cao nhất → các thẻ bằng nhau */
-	grid-auto-rows: 1fr;
-	gap: var(--space-2);
-	margin-top: var(--space-3);
-}
-.permOpt {
-	position: relative;
-	display: flex;
-	align-items: flex-start;
-	gap: 10px;
-	padding: 10px 12px;
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-md);
-	background: var(--color-white);
-	cursor: pointer;
-	transition: all var(--transition-fast);
-}
-.permOpt:hover {
-	border-color: var(--color-gray-300);
-	background: var(--color-gray-50);
-}
-.permOpt input {
-	position: absolute;
-	opacity: 0;
-	pointer-events: none;
-}
-.permOpt:has(input:focus-visible) {
-	outline: 2px solid var(--color-primary);
-	outline-offset: 2px;
-}
-/* Chromium 88–89 không có :has() — dự phòng bằng :focus-within */
-@supports not selector(:has(*)) {
-	.permOpt:focus-within {
-		outline: 2px solid var(--color-primary);
-		outline-offset: 2px;
-	}
-}
-.permOptOn,
-.permOptOn:hover {
-	border-color: var(--color-primary);
-	background: var(--color-gray-50);
-}
-.permOptBox {
-	flex-shrink: 0;
-	width: 16px;
-	height: 16px;
-	margin-top: 1px;
-	border: 1.5px solid var(--color-gray-300);
-	border-radius: 4px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	background: var(--color-white);
-	transition: all var(--transition-fast);
-}
-.permOptBox svg {
-	display: none;
-	width: 10px;
-	height: 10px;
-	color: white;
-	stroke-width: 3;
-}
-.permOptOn .permOptBox {
-	background: var(--color-primary);
-	border-color: var(--color-primary);
-}
-.permOptOn .permOptBox svg {
-	display: block;
-}
-.permOptText {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
-}
-.permOptName {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-800);
-}
-.permOptDesc {
-	font-size: var(--font-size-2xs);
-	color: var(--color-gray-500);
-	line-height: 1.4;
+	margin-top: var(--space-2);
 }
 /* Quyền nhạy cảm (quản lý tài khoản / phân quyền) */
 .permOptTag {

@@ -195,7 +195,8 @@ export default function UserList() {
 					mode='create'
 					departments={d.departments}
 					roles={d.roles}
-					defaultDeptId={d.departments[0]?.id ?? ''}
+					// Đang lọc đúng 1 khoa thì chọn sẵn khoa đó; còn lại để trống, bắt chọn (trước đây chọn sẵn khoa đầu danh sách ⇒ dễ gán nhầm)
+					defaultDeptId={d.deptFilters.length === 1 ? d.deptFilters[0] : ''}
 					onClose={() => d.setShowCreate(false)}
 					onSave={d.handleCreate}
 				/>

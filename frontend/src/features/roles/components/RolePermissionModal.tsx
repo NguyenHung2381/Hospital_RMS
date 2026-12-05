@@ -12,7 +12,8 @@ import type {
 	Role,
 	RoleGrant,
 } from '../types/role.type';
-import { InlineLoading, Modal, ModalCancelButton } from '@/shared/components';
+import { InlineLoading, Modal, ModalCancelButton, ToggleField } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import styles from '../pages/Roles.module.css';
 
 const RESOURCE_ICON: Record<string, React.ReactNode> = {
@@ -72,12 +73,9 @@ function initialScopeOf(res: CatalogResource, grants: RoleGrant[]): string {
 	return found && scopes.some((s) => s.key === found) ? found : (scopes[0]?.key ?? '');
 }
 
-function tooltipOf(perm: CatalogPermission): string {
-	const lines = [perm.description ? `${perm.name} — ${perm.description}` : perm.name];
-	if (perm.critical) {
-		lines.push('⚠ Quyền nhạy cảm: cho phép quản lý tài khoản / phân quyền');
-	}
-	return lines.join('\n');
+function helpOf(perm: CatalogPermission): string | undefined {
+	const lines = [perm.description, perm.critical && 'Quyền nhạy cảm: cho phép quản lý tài khoản / phân quyền.'];
+	return lines.filter(Boolean).join(' ') || undefined;
 }
 
 // Mức quyền nhanh cho một dòng. Mỗi mức = tập action; quyền đi kèm (implies)
@@ -297,17 +295,14 @@ export function RolePermissionModal({
 			dirty={changes.count > 0 && !saving}
 			closeOnBackdrop={!saving}
 			title={`Phân quyền — ${role.name}`}
-			subtitle={
-				<>
-					Chọn các quyền được phép thực hiện
-					{!loading && <span className={styles.permCountInline}>{granted.size} quyền</span>}
-				</>
-			}
+			subtitle={!loading && `${granted.size} quyền đang cấp`}
 			icon={<KeySvg />}
 			iconStyle={{ background: 'var(--tone-purple-bg)', color: 'var(--tone-purple-fg)' }}
 			size='xl'
+			// Lọc / mở "Tùy chỉnh" đổi độ dài danh sách — giữ khung cố định, danh sách tự cuộn
+			fixedHeight
 			className={styles.permModal}
-			bodyClassName={styles.modalBodyFlush}
+			bodyClassName={`${styles.modalBodyFlush} ${styles.matrixBody}`}
 			footer={
 				<>
 					{error && (
@@ -359,14 +354,12 @@ export function RolePermissionModal({
 								onChange={(e) => setFilter(e.target.value)}
 							/>
 						</div>
-						<label className={styles.viewToggle}>
-							<input
-								type='checkbox'
-								checked={onlyGranted}
-								onChange={(e) => setOnlyGranted(e.target.checked)}
-							/>
-							Chỉ hiện chức năng đã cấp quyền
-						</label>
+						<ToggleField
+							layout='inline'
+							label='Chỉ hiện chức năng đã cấp quyền'
+							checked={onlyGranted}
+							onChange={setOnlyGranted}
+						/>
 					</div>
 				)}
 
@@ -473,41 +466,25 @@ export function RolePermissionModal({
 													</button>
 												</div>
 												{open && (
-													<div className={styles.permCustom}>
-														{perms.map((perm) => {
-															const on = granted.has(perm.id);
-															return (
-																<label
-																	key={perm.id}
-																	title={tooltipOf(perm)}
-																	className={`${styles.permOpt} ${on ? styles.permOptOn : ''}`}
-																>
-																	<input
-																		type='checkbox'
-																		checked={on}
-																		onChange={() => toggle(perm)}
-																	/>
-																	<span className={styles.permOptBox}>
-																		<CheckSvg />
-																	</span>
-																	<span className={styles.permOptText}>
-																		<span className={styles.permOptName}>
-																			{catalog.actionLabels[perm.action] ?? perm.name}
-																			{perm.critical && (
-																				<span className={styles.permOptTag}>
-																					Nhạy cảm
-																				</span>
-																			)}
-																		</span>
-																		{perm.description && (
-																			<span className={styles.permOptDesc}>
-																				{perm.description}
-																			</span>
-																		)}
-																	</span>
-																</label>
-															);
-														})}
+													<div
+														className={`${m.toggleGrid} ${styles.permCustom}`}
+														role='group'
+														aria-label={`Quyền của ${res.label}`}
+													>
+														{perms.map((perm) => (
+															<ToggleField
+																key={perm.id}
+																label={
+																	<>
+																		{catalog.actionLabels[perm.action] ?? perm.name}
+																		{perm.critical && <span className={styles.permOptTag}>Nhạy cảm</span>}
+																	</>
+																}
+																help={helpOf(perm)}
+																checked={granted.has(perm.id)}
+																onChange={() => toggle(perm)}
+															/>
+														))}
 													</div>
 												)}
 											</div>

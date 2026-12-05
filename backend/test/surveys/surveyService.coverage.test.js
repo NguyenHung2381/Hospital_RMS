@@ -146,14 +146,20 @@ test('submitResponse: trùng UNIQUE(survey_id, respondent) lúc ghi (nộp 2 l�
 		code: '23505',
 		severity: 'ERROR',
 	});
-	await assert.rejects(svc.submitResponse('KS1', [], actor), { statusCode: 409 });
+	await assert.rejects(
+		svc.submitResponse('KS1', [{ question_id: 'Q3', answer_text: 'ok' }], actor),
+		{ statusCode: 409 },
+	);
 	assert.equal(writes('INSERT INTO survey_answers').length, 0);
 });
 
 test('submitResponse: lỗi CSDL khác không bị đổi thành 409', async () => {
 	reset();
 	state.insertResponseError = Object.assign(new Error('fk'), { code: '23503', severity: 'ERROR' });
-	await assert.rejects(svc.submitResponse('KS1', [], actor), { message: 'fk' });
+	await assert.rejects(
+		svc.submitResponse('KS1', [{ question_id: 'Q3', answer_text: 'ok' }], actor),
+		{ message: 'fk' },
+	);
 });
 
 test('submitResponse: khảo sát không tồn tại ⇒ 404', async () => {

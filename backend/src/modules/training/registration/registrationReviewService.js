@@ -37,6 +37,10 @@ const consentFor = (reg, sensitive) => {
 		data_consent_at: reg.data_consent_at ?? null,
 		consent_version: record?.consent_version ?? null,
 		commitments: Array.isArray(record?.commitments) ? record.commitments : [],
+		// Đồng ý riêng cho dữ liệu nhạy cảm (Dân tộc); null = bản ghi cũ chưa có mục này
+		sensitive_consent:
+			typeof record?.sensitive_consent === 'boolean' ? record.sensitive_consent : null,
+		privacy_notice_version: record?.privacy_notice?.version ?? null,
 		hash: reg.consent_hash,
 		intact: verifyRecord(reg.consent_record, reg.consent_hash),
 		ip: sensitive ? (reg.consent_ip ?? null) : null,
@@ -241,17 +245,24 @@ const getForReview = async (enrollmentId, actor) => {
 		program_name: ctx?.program_name ?? null,
 		enrollment_status: ctx?.enrollment_status ?? null,
 		snapshot,
-		diffs,
+		// Đã ẩn danh: bản khai trống — không so với hồ sơ học viên (toàn khác biệt giả)
+		diffs: reg.anonymized_at ? [] : diffs,
+		/** Đã xóa giấy tờ + ẩn danh bản khai (hết hạn lưu / theo yêu cầu người đăng ký) */
+		anonymized_at: reg.anonymized_at ?? null,
 		rules_version: reg.rules_version ?? null,
 		rules_accepted_at: reg.rules_accepted_at ?? null,
 		declared_true_at: reg.declared_true_at ?? null,
-		consent: consentFor(reg, sensitive),
+		// Đã ẩn danh: bản ghi xác nhận / lịch sử sửa đã xóa nội dung (mã băm không còn khớp — không
+		// phải dấu hiệu bị sửa trái phép) ⇒ không trả, giao diện báo "đã ẩn danh"
+		consent: reg.anonymized_at ? null : consentFor(reg, sensitive),
 		// Các lần người đăng ký tự sửa (snapshot ở trên là bản mới nhất)
-		amendments: amendments.forReview(history, {
-			originalHash: reg.consent_hash ?? null,
-			sensitive,
-			mask: (key, v) => (key === 'national_id' && !sensitive ? maskId(v) : v),
-		}),
+		amendments: reg.anonymized_at
+			? []
+			: amendments.forReview(history, {
+					originalHash: reg.consent_hash ?? null,
+					sensitive,
+					mask: (key, v) => (key === 'national_id' && !sensitive ? maskId(v) : v),
+				}),
 		verified_email: reg.verified_email ?? null,
 		email_verified_at: reg.email_verified_at ?? null,
 		invoice: Object.fromEntries(INVOICE_FIELDS.map((k) => [k, reg[k] ?? null])),

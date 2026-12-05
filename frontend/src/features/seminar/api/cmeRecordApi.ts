@@ -29,6 +29,7 @@ const toPayload = (form: CmeRecordFormData) => ({
 	quantity: form.quantity === '' ? null : Number(form.quantity),
 	credits: Number(form.credits),
 	note: form.note || null,
+	organizer: form.organizer.trim() || null,
 });
 
 export const createCmeRecord = (form: CmeRecordFormData) =>
@@ -42,6 +43,13 @@ export const approveCmeRecord = (id: string, credits?: number) =>
 	apiClient.post<CmeRecord>(`/cme-records/${seg(id)}/approve`, credits === undefined ? {} : { credits });
 export const rejectCmeRecord = (id: string, reason: string) =>
 	apiClient.post<CmeRecord>(`/cme-records/${seg(id)}/reject`, { reason });
+
+/** Giấy chứng nhận Phụ lục II: lần đầu cấp số GCN, sau đó in lại đúng số ⇒ PDF. */
+export const printCmeRecordCertificate = (id: string, sign = false) =>
+	apiClient.postBlob(`/cme-records/${seg(id)}/certificate`, { sign });
+/** Thu hồi giấy (giữ số, ghi lý do) — sau đó ghi nhận mới sửa / xóa được. */
+export const revokeCmeRecordCertificate = (id: string, reason: string) =>
+	apiClient.post<null>(`/cme-records/${seg(id)}/certificate/revoke`, { reason });
 
 export const deleteCmeRecord = (id: string) => apiClient.delete<null>(`/cme-records/${seg(id)}`);
 

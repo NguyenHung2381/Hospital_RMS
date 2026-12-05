@@ -1158,3 +1158,52 @@ select.formInput:focus {
 		transform: rotate(360deg);
 	}
 }
+
+/* ── Modal phân công / chọn người: nút phụ cuối dòng nhãn, danh sách chọn ngắn ── */
+.labelAction {
+	margin-left: auto;
+}
+.pickListShort {
+	max-height: 220px;
+}
+/* Chi tiết hội đồng: ghế thay riêng theo đề tài, nhãn "Ngoài viện" */
+.subList {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+	margin-top: 2px;
+}
+.subChip {
+	cursor: pointer;
+}
+.extTag {
+	margin-left: var(--space-2);
+}
+/* Nhập hội đồng từ Excel: ghế không khớp người, dòng tóm tắt cuối thẻ */
+.memberError {
+	color: var(--tone-red-fg);
+}
+.councilFoot {
+	margin-top: var(--space-2);
+}
+/* Form hội đồng / chuyên gia: ô tràn hết hàng trong formGrid2 */
+.spanAll {
+	grid-column: 1 / -1;
+}
+/* Chọn người cho ghế: nút chuyển trong/ngoài viện, dòng phụ của kết quả */
+.typeSwitch {
+	display: flex;
+	gap: var(--space-2);
+}
+.rowMeta {
+	font-size: var(--font-size-2xs);
+	color: var(--color-gray-400);
+}
+.rowConflict {
+	font-size: var(--font-size-2xs);
+	color: var(--tone-red-fg);
+}
+.rowWarn {
+	font-size: var(--font-size-2xs);
+	color: var(--tone-amber-fg);
+}

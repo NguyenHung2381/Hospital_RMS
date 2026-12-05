@@ -66,10 +66,7 @@ test('điền đủ mẫu từ buổi học đầu tiên, học phí còn phải
 	const html = renderAdmissionEmail(d);
 	assert.match(html, /Kính gửi Anh\/Chị Nguyễn Văn A,/);
 	assert.match(html, /trúng tuyển khóa đào tạo <strong>Hồi sức cấp cứu cơ bản<\/strong>/);
-	assert.match(
-		html,
-		/07:30, ngày 03\/03\/2027 <em[^>]*>\(Thời gian học: 02\/03 – 28\/05\/2027\)<\/em>/,
-	);
+	assert.match(html, /07:30, ngày 03\/03\/2027 \(Thời gian học: 02\/03 – 28\/05\/2027\)\./);
 	assert.match(html, /href="https:\/\/zalo\.me\/g\/abc123"/);
 	assert.match(html, /Học phí \(3\.000\.000 VNĐ\):<\/strong> Hoàn thành trước ngày 03\/03\/2027/);
 	assert.match(html, /Học viên ngoại viện:/);
@@ -80,8 +77,72 @@ test('điền đủ mẫu từ buổi học đầu tiên, học phí còn phải
 
 test('nội viện: dòng ký hợp đồng học tập thay cho ảnh 3x4', () => {
 	const html = renderAdmissionEmail(buildAdmission({ ...base, staff_user_id: 'NV01' }));
-	assert.match(html, /Học viên nội viện:<\/em> Ký <strong>Hợp đồng học tập trực tiếp<\/strong>/);
+	assert.match(html, /Học viên nội viện: Ký <strong>Hợp đồng học tập<\/strong> trực tiếp\./);
 	assert.doesNotMatch(html, /ảnh 3x4/);
+});
+
+test('tài khoản ngoại viện (tên đăng nhập = CCCD): chỉ in 4 số cuối, có mật khẩu mặc định', () => {
+	const d = buildAdmission({
+		...base,
+		national_id: '038090001234',
+		account_username: '038090001234',
+		account_active: true,
+		default_password: true,
+	});
+	const html = renderAdmissionEmail(d);
+	assert.match(html, /3\. Tài khoản đăng nhập hệ thống:/);
+	assert.match(html, /href="http[^"]*\/login"/);
+	assert.match(
+		html,
+		/Số CCCD của Anh\/Chị \(số đã khai khi đăng ký, kết thúc bằng <strong>1234<\/strong>\)/,
+	);
+	assert.doesNotMatch(html, /038090001234/);
+	assert.match(
+		html,
+		/Mật khẩu:<\/strong> <strong>CDT@2026<\/strong> — hệ thống sẽ yêu cầu đổi mật khẩu/,
+	);
+});
+
+test('tài khoản đã đổi mật khẩu / tên đăng nhập cũ: in tên đăng nhập, không in mật khẩu', () => {
+	const html = renderAdmissionEmail(
+		buildAdmission({
+			...base,
+			national_id: '038090001234',
+			account_username: 'NVA_0001',
+			account_active: true,
+			default_password: false,
+		}),
+	);
+	assert.match(html, /Tên đăng nhập:<\/strong> NVA_0001\./);
+	assert.doesNotMatch(html, /CDT@2026/);
+	assert.match(html, /Quên mật khẩu/);
+});
+
+test('nội viện: đăng nhập bằng tài khoản nhân viên; chưa cấp / bị khóa ⇒ thông báo sau', () => {
+	const staff = renderAdmissionEmail(
+		buildAdmission({ ...base, staff_user_id: 'U01', staff_username: 'NV0101' }),
+	);
+	assert.match(staff, /Tên đăng nhập:<\/strong> NV0101 \(tài khoản nhân viên bệnh viện/);
+	assert.doesNotMatch(staff, /CDT@2026/);
+	for (const extra of [{}, { account_username: '038090001234', account_active: false }]) {
+		const html = renderAdmissionEmail(buildAdmission({ ...base, ...extra }));
+		assert.match(html, /Tên đăng nhập, mật khẩu:<\/strong> Trung tâm sẽ thông báo sau\./);
+	}
+});
+
+test('composeAdmissionEmail: so mã băm với mật khẩu mặc định, mã băm không lọt vào thư', async () => {
+	const bcrypt = require('bcrypt');
+	const acc = {
+		national_id: '038090001234',
+		account_username: '038090001234',
+		account_active: true,
+	};
+	row = { ...base, ...acc, ready: 1, account_hash: await bcrypt.hash('CDT@2026', 4) };
+	const first = await composeAdmissionEmail('DK01');
+	assert.match(first.html, /<strong>CDT@2026<\/strong>/);
+	assert.doesNotMatch(first.html, /\$2[aby]\$/);
+	row = { ...base, ...acc, ready: 1, account_hash: await bcrypt.hash('Mat-khau-moi-1', 4) };
+	assert.doesNotMatch((await composeAdmissionEmail('DK01')).html, /CDT@2026/);
 });
 
 test('thiếu dữ liệu: không để chỗ trống, bỏ dòng học phí khi không thu', () => {

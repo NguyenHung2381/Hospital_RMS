@@ -92,7 +92,7 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
 	if (search) {
 		req.input('search', sql.NVarChar, `%${search}%`);
 		clauses.push(
-			`(${ilike('p.cme_certificate_no', '@search')} OR ${ilike('p.full_name', '@search')} OR ${ilike('p.organization', '@search')} OR ${ilike('s.title', '@search')})`,
+			`(${ilike('p.cme_certificate_no', '@search')} OR ${ilike('p.full_name', '@search')} OR ${ilike('p.organization', '@search')} OR ${ilike('d.name', '@search')} OR ${ilike('s.title', '@search')})`,
 		);
 	}
 	const where = `WHERE ${clauses.join(' AND ')}`;
@@ -100,11 +100,15 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
 	const sets = await queryAll(req, [
 		`
       SELECT p.id, p.cme_year, p.cme_seq, p.cme_certificate_no, p.title_prefix,
-             p.full_name, p.dob, p.dob_text, p.gender, p.organization, p.source,
+             -- Người nội viện thường không tự khai đơn vị / ngày sinh ⇒ lấy từ tài khoản (khớp sổ toàn viện)
+             p.full_name, COALESCE(p.dob, u.date_of_birth) AS dob, p.dob_text, p.gender,
+             COALESCE(NULLIF(TRIM(p.organization), ''), d.name) AS organization, p.source,
              p.participation_type, p.cme_credits, p.cme_status, p.cme_issued_date, p.notes,
              s.id AS seminar_id, s.title AS seminar_title
       FROM seminar_participants p
       INNER JOIN seminars s ON s.id = p.seminar_id
+      LEFT JOIN users u ON u.id = p.user_id
+      LEFT JOIN departments d ON d.id = u.department_id
       ${where}
       ORDER BY p.cme_seq
       ${pg.fetchClause}
@@ -113,16 +117,31 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
       SELECT COUNT(*) AS total
       FROM seminar_participants p
       INNER JOIN seminars s ON s.id = p.seminar_id
+      LEFT JOIN users u ON u.id = p.user_id
+      LEFT JOIN departments d ON d.id = u.department_id
       ${where}
 		`,
 		`
       SELECT COALESCE(last_seq, 0) AS last_seq FROM cme_year_register WHERE year = @year
+		`,
+		// Số đã thu hồi (seminar_cme_revocations) — sổ giữ dấu, không cấp lại
+		`
+      SELECT r.id, r.cme_seq, CASE WHEN r.cme_seq < 10000 THEN RIGHT(CONCAT('0000', r.cme_seq), 4) ELSE CAST(r.cme_seq AS VARCHAR(10)) END AS cme_certificate_no,
+             r.full_name, r.organization, r.participation_type, r.cme_credits,
+             r.cme_issued_date, r.reason, r.revoked_at, u.full_name AS revoked_by_name,
+             r.seminar_id, s.title AS seminar_title
+      FROM seminar_cme_revocations r
+      LEFT JOIN seminars s ON s.id = r.seminar_id
+      LEFT JOIN users u ON u.id = r.revoked_by
+      WHERE r.cme_year = @year
+      ORDER BY r.cme_seq
 		`,
 	]);
 	return {
 		year: y,
 		last_seq: sets[2][0]?.last_seq ?? 0,
 		entries: sets[0],
+		revoked: sets[3],
 		pagination: { page: pg.page, limit: pg.limit, total: sets[1][0].total },
 	};
 };
@@ -138,12 +157,16 @@ const updateRegisterSeq = async (year, lastSeq, actorId) => {
 		.request()
 		.input('year', sql.Int, y)
 		.query(
-			`SELECT COALESCE(MAX(cme_seq), 0) AS max_seq FROM seminar_participants WHERE cme_year = @year`,
+			// Tính cả số đã thu hồi: hạ số cuối xuống dưới số đã thu hồi sẽ cấp lại số đó cho người khác
+			`SELECT GREATEST(
+         (SELECT COALESCE(MAX(cme_seq), 0) FROM seminar_participants WHERE cme_year = @year),
+         (SELECT COALESCE(MAX(cme_seq), 0) FROM seminar_cme_revocations WHERE cme_year = @year)
+       ) AS max_seq`,
 		);
 	if (seq < maxRes.recordset[0].max_seq) {
 		throw httpError(
 			409,
-			`Số cuối phải ≥ ${maxRes.recordset[0].max_seq} (số CME lớn nhất đã cấp trong năm ${y}).`,
+			`Số cuối phải ≥ ${maxRes.recordset[0].max_seq} (số CME lớn nhất đã cấp hoặc đã thu hồi trong năm ${y}).`,
 		);
 	}
 	await pool

@@ -15,8 +15,12 @@ const { httpError } = require('../../utils/httpError');
 // Hồ sơ chứng chỉ hành nghề (CCHN) — 1 user 1 hồ sơ hiện hành (xem
 // 2026-09-14_staff_practice_licenses.sql). Không tách bảng lịch sử, cập nhật
 // tại chỗ giống pattern lecturers/trainees.
+// field_ids: lĩnh vực chuyên môn trong phạm vi hành nghề (staff_license_fields) — đối chiếu
+// nội dung CME với phạm vi hành nghề (khoản 1 Điều 22 Luật KBCB 2023)
 const licenseSelect = `
-  SELECT sl.*, u.full_name AS user_full_name, u.staff_number, u.department_id, d.name AS department_name
+  SELECT sl.*, u.full_name AS user_full_name, u.staff_number, u.department_id, d.name AS department_name,
+         COALESCE((SELECT STRING_AGG(f.field_id, ',' ORDER BY f.field_id)
+                   FROM staff_license_fields f WHERE f.user_id = sl.user_id), '') AS field_ids_csv
   FROM staff_practice_licenses sl
   JOIN users u ON u.id = sl.user_id
   LEFT JOIN departments d ON d.id = u.department_id
@@ -29,6 +33,7 @@ const getAll = async ({
 	department_id = undefined,
 	has_license = undefined,
 	mentor_eligible = undefined,
+	practitioner_title = undefined,
 } = {}) => {
 	const pool = await getPool();
 	const pg = paging(page, limit, 100);
@@ -48,6 +53,11 @@ const getAll = async ({
 	}
 	if (has_license === '1') where.push('sl.license_no IS NOT NULL');
 	if (has_license === '0') where.push('sl.license_no IS NULL');
+	if (practitioner_title === 'none') where.push('sl.practitioner_title IS NULL');
+	else if (practitioner_title) {
+		where.push('sl.practitioner_title = @practitioner_title');
+		req.input('practitioner_title', sql.VarChar(20), practitioner_title);
+	}
 	if (mentor_eligible === '1') where.push("sl.mentor_eligible = 'true'");
 	if (mentor_eligible === '0') where.push("sl.mentor_eligible = 'false'");
 	const whereSql = `WHERE ${where.join(' AND ')}`;
@@ -62,9 +72,64 @@ const getAll = async ({
 		`,
 	]);
 	return {
-		data: sets[0],
+		data: sets[0].map(withFields),
 		pagination: { page: pg.page, limit: pg.limit, total: sets[1][0].total },
 	};
+};
+
+const withFields = (row) => {
+	if (!row) return row;
+	const { field_ids_csv: csv, ...rest } = row;
+	return { ...rest, field_ids: csv ? String(csv).split(',') : [] };
+};
+
+/**
+ * Ghi đè lĩnh vực chuyên môn của người (undefined = không đổi). Mỗi câu 1 lệnh (PG không nhận
+ * nhiều câu trong 1 prepared statement).
+ * @param {string} userId @param {unknown} ids @param {string} actorId
+ */
+/** Kiểm lĩnh vực trước khi ghi hồ sơ — mã sai thì báo 400, không để hồ sơ ghi xong một nửa. */
+const assertFieldIds = async (ids) => {
+	if (!Array.isArray(ids)) return;
+	const list = [...new Set(ids.filter((x) => typeof x === 'string' && x).map(String))];
+	if (!list.length) return;
+	const pool = await getPool();
+	const req = pool.request();
+	const inIds = list
+		.map((id, i) => {
+			req.input(`f${i}`, sql.VarChar(20), id);
+			return `@f${i}`;
+		})
+		.join(', ');
+	const r = await req.query(`SELECT id FROM professional_fields WHERE id IN (${inIds})`);
+	const found = new Set(r.recordset.map((x) => String(x.id)));
+	if (list.some((id) => !found.has(id)))
+		throw httpError(400, 'Lĩnh vực hành nghề không hợp lệ — vui lòng chọn lại từ danh mục.');
+};
+
+const setFields = async (userId, ids, actorId) => {
+	if (!Array.isArray(ids)) return;
+	const list = [...new Set(ids.filter((x) => typeof x === 'string' && x).map(String))];
+	await withActorTransaction(actorId, async (tx) => {
+		await tx
+			.request()
+			.input('uid', sql.VarChar(20), userId)
+			.query('DELETE FROM staff_license_fields WHERE user_id = @uid');
+		if (!list.length) return;
+		const req = tx
+			.request()
+			.input('uid', sql.VarChar(20), userId)
+			.input('actor_id', sql.VarChar(20), actorId);
+		const values = list
+			.map((id, i) => {
+				req.input(`f${i}`, sql.VarChar(20), id);
+				return `(@uid, @f${i}, @actor_id)`;
+			})
+			.join(', ');
+		await req.query(
+			`INSERT INTO staff_license_fields (user_id, field_id, created_by) VALUES ${values}`,
+		);
+	});
 };
 
 const getById = async (id) => {
@@ -73,7 +138,7 @@ const getById = async (id) => {
 		.request()
 		.input('id', sql.VarChar(20), id)
 		.query(`${licenseSelect} WHERE sl.id = @id`);
-	return result.recordset[0] || null;
+	return withFields(result.recordset[0] || null);
 };
 
 const getByUserId = async (userId) => {
@@ -82,7 +147,7 @@ const getByUserId = async (userId) => {
 		.request()
 		.input('user_id', sql.VarChar(20), userId)
 		.query(`${licenseSelect} WHERE sl.user_id = @user_id`);
-	return result.recordset[0] || null;
+	return withFields(result.recordset[0] || null);
 };
 
 /** @type {Array<[string, any]>} [cột, kiểu SQL] */
@@ -103,7 +168,23 @@ const fieldDefs = [
 	// Danh sách người hướng dẫn thực hành đủ điều kiện (Phụ lục 1) — 2027-02-09
 	['experience_years', sql.Int],
 	['mentor_eligible', sql.Bit],
+	// 1 trong 8 chức danh phải cập nhật kiến thức y khoa (khoản 1 Điều 22 Luật KBCB 2023)
+	['practitioner_title', sql.VarChar(20)],
 ];
+
+/** Mã → tên 8 chức danh hành nghề phải cập nhật kiến thức y khoa liên tục */
+const PRACTITIONER_TITLES = {
+	bac_si: 'Bác sĩ',
+	y_si: 'Y sĩ',
+	dieu_duong: 'Điều dưỡng',
+	ho_sinh: 'Hộ sinh',
+	ky_thuat_y: 'Kỹ thuật y',
+	dinh_duong: 'Dinh dưỡng lâm sàng',
+	cap_cuu_ngoai_vien: 'Cấp cứu viên ngoại viện',
+	tam_ly_lam_sang: 'Tâm lý lâm sàng',
+	// Có giấy phép nhưng không thuộc diện Điều 22 (vd dược sĩ) — không tính tuân thủ CME
+	not_required: 'Không thuộc diện',
+};
 
 /**
  * Giá trị ghi DB của 1 trường: mentor_eligible là cột NOT NULL (false thay vì NULL),
@@ -111,6 +192,12 @@ const fieldDefs = [
  */
 const dbValue = (field, v) => {
 	if (field === 'mentor_eligible') return v === true || v === 'true' || v === 1 || v === '1';
+	if (field === 'practitioner_title') {
+		if (v === '' || v == null) return null;
+		if (!Object.hasOwn(PRACTITIONER_TITLES, v))
+			throw httpError(400, 'Chức danh hành nghề không hợp lệ');
+		return v;
+	}
 	if (field === 'experience_years') {
 		if (v === '' || v == null) return null;
 		const n = Number(v);
@@ -175,6 +262,7 @@ const create = async (data, actorId) => {
 	if (!data.user_id) {
 		throw httpError(400, 'Thiếu user_id');
 	}
+	await assertFieldIds(data.field_ids);
 	const req = actorRequest(actorId)
 		.input('actor_id', sql.VarChar(20), actorId)
 		.input('user_id', sql.VarChar(20), data.user_id);
@@ -189,11 +277,13 @@ const create = async (data, actorId) => {
       VALUES (${vals.join(', ')});
     `);
 	const id = newId;
+	await setFields(data.user_id, data.field_ids, actorId);
 	broadcast('update', { entity: 'staff_license' });
 	return getById(id);
 };
 
 const update = async (id, data, actorId) => {
+	await assertFieldIds(data.field_ids);
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
 	const req = actorRequest(actorId)
 		.input('id', sql.VarChar(20), id)
@@ -207,6 +297,10 @@ const update = async (id, data, actorId) => {
 	}
 
 	await req.query(`UPDATE staff_practice_licenses SET ${sets.join(', ')} WHERE id = @id`);
+	if (data.field_ids !== undefined) {
+		const cur = await getById(id);
+		if (cur) await setFields(cur.user_id, data.field_ids, actorId);
+	}
 	broadcast('update', { entity: 'staff_license' });
 	return getById(id);
 };
@@ -222,4 +316,14 @@ const remove = async (id, actorId) => {
 	broadcast('update', { entity: 'staff_license' });
 };
 
-module.exports = { getAll, getById, getByUserId, getMentors, create, update, remove, fieldDefs };
+module.exports = {
+	getAll,
+	getById,
+	getByUserId,
+	getMentors,
+	create,
+	update,
+	remove,
+	fieldDefs,
+	PRACTITIONER_TITLES,
+};

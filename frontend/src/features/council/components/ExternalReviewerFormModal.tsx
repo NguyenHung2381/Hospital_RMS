@@ -1,4 +1,5 @@
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import React, { useId, useState } from 'react';
 import { UserPlusSvg } from '@/assets/icons';
 import { SPECIALTY_GROUPS } from '../../department/types/department.type';
@@ -60,7 +61,7 @@ export function ExternalReviewerFormModal({
 			dirty={JSON.stringify(form) !== JSON.stringify(initialForm)}
 			icon={<UserPlusSvg />}
 			title={mode === 'add' ? 'Thêm chuyên gia ngoài viện' : 'Chỉnh sửa chuyên gia ngoài viện'}
-			subtitle='Chuyên gia mời ngoài tham gia hội đồng chấm, không cần tài khoản đăng nhập'
+			subtitle={mode === 'edit' ? reviewer?.full_name : undefined}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -73,13 +74,16 @@ export function ExternalReviewerFormModal({
 			}
 		>
 			<div className={styles.formGrid2}>
-				<div
-					className={styles.formGroup}
-					style={{ gridColumn: '1 / -1' }}
-				>
-					<label htmlFor={`${uid}-f1`} className={styles.formLabel}>
-						Họ tên <span className={styles.required}>*</span>
-					</label>
+				<div className={`${styles.formGroup} ${styles.spanAll}`}>
+					<span className={m.formLabelRow}>
+						<label
+							htmlFor={`${uid}-f1`}
+							className={styles.formLabel}
+						>
+							Họ tên <span className={styles.required}>*</span>
+						</label>
+						<HelpTip>Chuyên gia mời ngoài tham gia hội đồng chấm, không cần tài khoản đăng nhập.</HelpTip>
+					</span>
 					<input
 						id={`${uid}-f1`}
 						className={`${styles.formInput} ${errors.full_name ? styles.inputError : ''}`}
@@ -147,10 +151,7 @@ export function ExternalReviewerFormModal({
 						onChange={set('email')}
 					/>
 				</div>
-				<div
-					className={styles.formGroup}
-					style={{ gridColumn: '1 / -1' }}
-				>
+				<div className={`${styles.formGroup} ${styles.spanAll}`}>
 					<label htmlFor={`${uid}-f6`} className={styles.formLabel}>Ghi chú</label>
 					<textarea
 						id={`${uid}-f6`}

@@ -5,7 +5,8 @@
 // Xem: system_settings:manage; thêm / sửa / xóa: chỉ superuser (máy chủ cũng chặn).
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircleSvg, InfoSvg, MailSvg, PlusSvg, SendSvg, XCircleSvg } from '@/assets/icons';
-import { Badge, Button, ConfirmDeleteModal, ErrorState, Modal, ModalActions } from '@/shared/components';
+import { Badge, Button, ConfirmDeleteModal, ErrorState, HelpTip, Modal, ModalActions, ToggleField } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { FormField } from '@/shared/components/Input/FormField';
 import { PasswordInput } from '@/shared/components/Input/PasswordInput';
 import { SkeletonTable } from '@/shared/components/Loading';
@@ -432,17 +433,13 @@ function MailAccountFormModal({
 		});
 
 	const opt = (key: string, label: string, wide = false) => (
-		<label
+		<ToggleField
 			key={key}
-			className={cx(styles.taskOpt, form.tasks.includes(key) && styles.taskOptOn, wide && styles.taskWide)}
-		>
-			<input
-				type='checkbox'
-				checked={form.tasks.includes(key)}
-				onChange={() => toggleTask(key)}
-			/>
-			{label}
-		</label>
+			className={wide ? styles.taskWide : undefined}
+			label={label}
+			checked={form.tasks.includes(key)}
+			onChange={() => toggleTask(key)}
+		/>
 	);
 
 	return (
@@ -485,7 +482,13 @@ function MailAccountFormModal({
 				<FormField
 					label={isGmail ? 'App password' : 'Mật khẩu'}
 					required={!account}
-					hint={account ? 'Để trống nếu không đổi.' : isGmail ? 'Mật khẩu ứng dụng 16 ký tự, không phải mật khẩu Gmail.' : undefined}
+					help={
+						account
+							? 'Để trống nếu không đổi.'
+							: isGmail
+								? 'Mật khẩu ứng dụng 16 ký tự, không phải mật khẩu Gmail. Tạo ở myaccount.google.com/apppasswords (cần bật xác minh 2 bước cho tài khoản Gmail).'
+								: undefined
+					}
 				>
 					<PasswordInput
 						value={form.password}
@@ -531,28 +534,33 @@ function MailAccountFormModal({
 					</select>
 				</FormField>
 			</div>
-			{isGmail && !account && (
-				<p className={styles.formNote}>
-					Tạo app password ở myaccount.google.com/apppasswords (cần bật xác minh 2 bước cho tài khoản Gmail).
-				</p>
-			)}
-			<FormField
-				label='Việc giao'
-				hint={
-					own.length
-						? 'Việc đã tick chỉ gửi qua tài khoản được tick; hết hạn mức thì chuyển sang tài khoản làm việc chưa giao riêng.'
-						: 'Không tick việc nào = tài khoản này gửi chung các việc chưa giao riêng.'
-				}
-			>
-				<div className={styles.taskGrid}>
+			<div className={m.formGroup}>
+				<span className={m.formLabelRow}>
+					<span
+						id='mail-account-tasks'
+						className={m.formLabel}
+					>
+						Việc giao
+					</span>
+					<HelpTip>
+						{own.length
+							? 'Việc đã bật chỉ gửi qua tài khoản được bật; hết hạn mức thì chuyển sang tài khoản làm việc chưa giao riêng.'
+							: 'Không bật việc nào = tài khoản này gửi chung các việc chưa giao riêng.'}
+					</HelpTip>
+				</span>
+				<div
+					className={m.toggleGrid}
+					role='group'
+					aria-labelledby='mail-account-tasks'
+				>
 					{tasks.map((t) => opt(t.key, t.label))}
 					{own.length > 0 && opt(defaultTask, 'Cả các việc chưa giao riêng', true)}
 				</div>
-			</FormField>
+			</div>
 			<div className={styles.formGrid}>
 				<FormField
 					label='Hạn mức mỗi 24 giờ'
-					hint={`Trống = ${defaultLimit} người nhận. Gmail chặn ở khoảng 500.`}
+					help={`Trống = ${defaultLimit} người nhận. Gmail chặn ở khoảng 500.`}
 				>
 					<input
 						className={base.formInput}

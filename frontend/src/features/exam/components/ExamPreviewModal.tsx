@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ClockSvg } from '@/assets/icons';
-import { Button, Modal, QuestionImageView, QuestionText } from '../../../shared/components';
+import { Button, Modal, QuestionImageView, QuestionText, ToggleField } from '../../../shared/components';
 import type { ExamQuestion } from '../types/exam.type';
 import { fmtPoints, tally } from '../utils/examBuilder';
 import styles from '../pages/ExamBuilder.module.css';
@@ -35,14 +35,12 @@ export function ExamPreviewModal({
 			size='xl'
 			footer={
 				<div className={styles.pickerFooter}>
-					<label className={styles.checkLabel}>
-						<input
-							type='checkbox'
-							checked={showAnswers}
-							onChange={(e) => setShowAnswers(e.target.checked)}
-						/>
-						Hiện đáp án đúng
-					</label>
+					<ToggleField
+						layout='inline'
+						label='Hiện đáp án đúng'
+						checked={showAnswers}
+						onChange={setShowAnswers}
+					/>
 					<div className={styles.row}>
 						{onResample && (
 							<Button

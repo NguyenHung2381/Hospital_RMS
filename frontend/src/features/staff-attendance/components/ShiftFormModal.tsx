@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ClockSvg } from '@/assets/icons';
-import { Badge, Modal, ModalActions, TimePicker, type BadgeTone } from '@/shared/components';
+import { Badge, Modal, ModalActions, TimePicker, ToggleField, type BadgeTone } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { cx } from '@/shared/utils/cx';
@@ -43,8 +43,14 @@ export function ShiftFormModal({
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
 	const dirty = useFormDirty(f);
 	const [error, setError] = useState('');
+	// Lỗi theo ô — báo cùng lúc mọi ô thiếu (trước đây chỉ báo ô đầu tiên)
+	const [errs, setErrs] = useState<Partial<Record<'name' | 'code' | 'start_time' | 'end_time' | 'minutes', string>>>({});
 	const [saving, setSaving] = useState(false);
-	const set = <K extends keyof ShiftInput>(k: K, v: ShiftInput[K]) => setF((x) => ({ ...x, [k]: v }));
+	const set = <K extends keyof ShiftInput>(k: K, v: ShiftInput[K]) => {
+		setF((x) => ({ ...x, [k]: v }));
+		const key = k.endsWith('_min') ? 'minutes' : k;
+		setErrs((e) => (e[key as keyof typeof e] ? { ...e, [key]: '' } : e));
+	};
 	const num = (k: 'checkin_before_min' | 'checkout_after_min' | 'grace_min') => ({
 		type: 'number',
 		min: 0,
@@ -55,11 +61,15 @@ export function ShiftFormModal({
 	});
 
 	const submit = async () => {
-		if (!f.name.trim()) return setError('Vui lòng nhập tên ca');
-		if (!f.code.trim()) return setError('Vui lòng nhập ký hiệu ca');
-		if (!f.start_time || !f.end_time) return setError('Vui lòng nhập giờ vào và giờ ra');
+		const e: typeof errs = {};
+		if (!f.name.trim()) e.name = 'Vui lòng nhập tên ca';
+		if (!f.code.trim()) e.code = 'Vui lòng nhập ký hiệu ca';
+		if (!f.start_time) e.start_time = 'Vui lòng nhập giờ vào';
+		if (!f.end_time) e.end_time = 'Vui lòng nhập giờ ra';
 		if ([f.checkin_before_min, f.checkout_after_min, f.grace_min].some((n) => !Number.isInteger(n) || n < 0))
-			return setError('Số phút phải là số nguyên không âm');
+			e.minutes = 'Số phút phải là số nguyên không âm';
+		setErrs(e);
+		if (Object.keys(e).length) return setError(e.minutes ?? '');
 		setError('');
 		setSaving(true);
 		try {
@@ -78,7 +88,7 @@ export function ShiftFormModal({
 			onClose={onClose}
 			icon={<ClockSvg />}
 			title={shift ? 'Sửa ca' : 'Thêm ca'}
-			subtitle={shift ? `${shift.code} — ${shift.name}` : 'Giờ vào/ra và khoảng thời gian được điểm danh'}
+			subtitle={shift ? `${shift.code} — ${shift.name}` : undefined}
 			size='lg'
 			bodyClassName={m.stack}
 			footer={<ModalActions onCancel={onClose} onConfirm={submit} loading={saving} confirmLabel={shift ? 'Lưu thay đổi' : 'Thêm ca'} />}
@@ -96,18 +106,19 @@ export function ShiftFormModal({
 			)}
 
 			<div className={styles.formGrid}>
-				<FormField label='Tên ca' required>
+				<FormField label='Tên ca' required error={errs.name}>
 					<input className={m.formInput} value={f.name} maxLength={100} onChange={(e) => set('name', e.target.value)} placeholder='VD: Ca sáng' />
 				</FormField>
-				<FormField label='Ký hiệu' required>
+				<FormField label='Ký hiệu' required error={errs.code}>
 					<input className={m.formInput} value={f.code} maxLength={10} onChange={(e) => set('code', e.target.value)} placeholder='VD: S' />
 				</FormField>
-				<FormField label='Giờ vào' required>
+				<FormField label='Giờ vào' required error={errs.start_time}>
 					<TimePicker value={f.start_time} onChange={(v) => set('start_time', v)} />
 				</FormField>
 				<FormField
 					label='Giờ ra'
 					required
+					error={errs.end_time}
 				>
 					<TimePicker value={f.end_time} onChange={(v) => set('end_time', v)} />
 				</FormField>
@@ -139,13 +150,12 @@ export function ShiftFormModal({
 			</div>
 
 			{shift && (
-				<label className={styles.checkRow}>
-					<input type='checkbox' checked={!f.is_active} onChange={(e) => set('is_active', !e.target.checked)} />
-					<span>
-						<b>Ngừng dùng</b>
-						<div className={m.formHint}>Ca không còn hiệu lực trong mẫu tuần và bảng phân ca, không xếp thêm được; lịch sử điểm danh giữ nguyên.</div>
-					</span>
-				</label>
+				<ToggleField
+					label='Ngừng dùng'
+					help='Ca không còn hiệu lực trong mẫu tuần và bảng phân ca, không xếp thêm được; lịch sử điểm danh giữ nguyên.'
+					checked={!f.is_active}
+					onChange={(next) => set('is_active', !next)}
+				/>
 			)}
 
 			{error && <div className={m.fieldError}>{error}</div>}

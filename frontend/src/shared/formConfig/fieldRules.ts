@@ -157,7 +157,9 @@ const resolveField = (
 	const lockVisible = inVariant(field.lock?.visible, variant);
 	const lockRequired = inVariant(field.lock?.required, variant);
 	const hidden = !lockVisible && (ov.hidden ?? []).includes(variant);
-	const required = lockRequired || (ov.required !== undefined ? !!ov.required : inVariant(field.required, variant));
+	const required =
+		!field.optionalOnly &&
+		(lockRequired || (ov.required !== undefined ? !!ov.required : inVariant(field.required, variant)));
 	// Ô chữ đổi thành ô chọn theo danh sách admin đặt — bỏ qua ràng buộc chữ
 	const asSelect = field.type === 'text' && !!ov.choices?.length;
 	const { options: keep, ...rules } = asSelect ? {} : { ...(field.base ?? {}), ...(ov.rules ?? {}) };

@@ -2,8 +2,9 @@ import { useId, useState } from 'react';
 import type { SimpleItem } from '../api/topicApi';
 import { exportTopicsExcel } from '../api/topicApi';
 import styles from '../pages/Topic.module.css';
-import { AlertSvg as IcAlert, DownloadSvg as IcDownload } from '@/assets/icons';
-import { Modal } from '@/shared/components';
+import { AlertSvg as IcAlert } from '@/assets/icons';
+import { HelpTip, Modal, ModalActions } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 interface ExportExcelModalProps {
@@ -85,243 +86,152 @@ export function ExportExcelModal({
 					{error && (
 						<span
 							role='alert'
-							style={{ fontSize: 12, color: 'var(--tone-red-fg)', flex: 1 }}
+							className={styles.footerError}
 						>
 							<IcAlert /> {error}
 						</span>
 					)}
-					<button
-						type='button'
-						className={styles.btnSecondary}
-						onClick={onClose}
-						disabled={loading}
-					>
-						Hủy
-					</button>
-					<button
-						type='button'
-						className={styles.btnPrimary}
-						onClick={handleExport}
-						disabled={loading || exportCount === 0}
-					>
-						{loading ? (
-							<>
-								<span className={styles.spinner} />
-								Đang xuất...
-							</>
-						) : (
-							<>
-								<IcDownload />
-								Tải xuống
-							</>
-						)}
-					</button>
+					<ModalActions
+						onCancel={onClose}
+						onConfirm={() => void handleExport()}
+						loading={loading}
+						disabled={exportCount === 0}
+						confirmLabel={loading ? 'Đang xuất...' : `Tải xuống ${exportCount} đề tài`}
+					/>
 				</>
 			}
 		>
 			{/* ── TIÊU ĐỀ TÙY CHỈNH ── */}
-			<div className={styles.formSection}>Tiêu đề văn bản</div>
-
-			<div className={styles.formGroup}>
-				<label
-					className={styles.formLabel}
-					htmlFor={`${uid}-title`}
-				>
-					Dòng tiêu đề chính
-				</label>
-				<textarea
-					id={`${uid}-title`}
-					className={styles.formInput}
-					value={customTitle}
-					onChange={(e) => setCustomTitle(e.target.value)}
-					rows={2}
-					style={{
-						resize: 'vertical',
-						fontFamily: 'inherit',
-						fontSize: 14,
-					}}
-				/>
-			</div>
-			<div
-				className={styles.formGroup}
-				style={{ marginTop: 8 }}
-			>
-				<label
-					className={styles.formLabel}
-					htmlFor={`${uid}-f1`}
-				>
-					Dòng phụ đề{' '}
-					<span className={styles.formHint}>(in nghiêng bên dưới)</span>
-				</label>
-				<textarea
-					id={`${uid}-f1`}
-					className={styles.formInput}
-					value={customSubtitle}
-					onChange={(e) => setCustomSubtitle(e.target.value)}
-					rows={2}
-					style={{
-						resize: 'vertical',
-						fontFamily: 'inherit',
-						fontSize: 14,
-					}}
-				/>
-			</div>
-
-			{/* ── THÔNG TIN VĂN BẢN ── */}
-			<div
-				className={styles.formSection}
-				style={{ marginTop: 'var(--space-3)' }}
-			>
-				Thông tin văn bản{' '}
-				<span className={styles.formHint}>(tùy chọn)</span>
-			</div>
-			<div className={styles.formRow}>
+			<div className={styles.exportSection}>
+				<div className={styles.formSection}>Tiêu đề văn bản</div>
 				<div className={styles.formGroup}>
 					<label
 						className={styles.formLabel}
-						htmlFor={`${uid}-f2`}
+						htmlFor={`${uid}-title`}
 					>
-						Số thông báo
+						Dòng tiêu đề chính
 					</label>
-					<input
-						id={`${uid}-f2`}
-						className={styles.formInput}
-						value={refNumber}
-						onChange={(e) => setRefNumber(e.target.value)}
-						placeholder='Ví dụ: 38'
+					<textarea
+						id={`${uid}-title`}
+						className={`${styles.formInput} ${styles.exportTextarea}`}
+						value={customTitle}
+						onChange={(e) => setCustomTitle(e.target.value)}
+						rows={2}
 					/>
 				</div>
 				<div className={styles.formGroup}>
-					<label
-						className={styles.formLabel}
-						htmlFor={`${uid}-f3`}
-					>
-						Ngày thông báo
-					</label>
-					<input
-						id={`${uid}-f3`}
-						className={styles.formInput}
-						value={refDate}
-						onChange={(e) => setRefDate(e.target.value)}
-						placeholder='Ví dụ: 16/01/2026'
+					<span className={m.formLabelRow}>
+						<label
+							className={styles.formLabel}
+							htmlFor={`${uid}-f1`}
+						>
+							Dòng phụ đề
+						</label>
+						<HelpTip>In nghiêng bên dưới dòng tiêu đề chính.</HelpTip>
+					</span>
+					<textarea
+						id={`${uid}-f1`}
+						className={`${styles.formInput} ${styles.exportTextarea}`}
+						value={customSubtitle}
+						onChange={(e) => setCustomSubtitle(e.target.value)}
+						rows={2}
 					/>
+				</div>
+			</div>
+
+			{/* ── THÔNG TIN VĂN BẢN ── */}
+			<div className={styles.exportSection}>
+				<div className={styles.formSection}>Thông tin văn bản (tùy chọn)</div>
+				<div className={styles.formRow}>
+					<div className={styles.formGroup}>
+						<label
+							className={styles.formLabel}
+							htmlFor={`${uid}-f2`}
+						>
+							Số thông báo
+						</label>
+						<input
+							id={`${uid}-f2`}
+							className={styles.formInput}
+							value={refNumber}
+							onChange={(e) => setRefNumber(e.target.value)}
+							placeholder='Ví dụ: 38'
+						/>
+					</div>
+					<div className={styles.formGroup}>
+						<label
+							className={styles.formLabel}
+							htmlFor={`${uid}-f3`}
+						>
+							Ngày thông báo
+						</label>
+						<input
+							id={`${uid}-f3`}
+							className={styles.formInput}
+							value={refDate}
+							onChange={(e) => setRefDate(e.target.value)}
+							placeholder='Ví dụ: 16/01/2026'
+						/>
+					</div>
 				</div>
 			</div>
 
 			{/* ── PHẠM VI ── */}
-			<div
-				className={styles.formSection}
-				style={{ marginTop: 'var(--space-3)' }}
-			>
-				Phạm vi xuất
-			</div>
-			<div style={{ display: 'flex', gap: 8 }}>
-				{(
-					[
-						{
-							value: 'filtered',
-							label: 'Danh sách đang lọc',
-							count: filteredCount,
-						},
-						{ value: 'all', label: 'Tất cả đề tài', count: totalCount },
-					] as const
-				).map((opt) => (
-					<button
-						key={opt.value}
-						type='button'
-						onClick={() => setScope(opt.value)}
-						style={{
-							flex: 1,
-							display: 'flex',
-							flexDirection: 'column',
-							alignItems: 'flex-start',
-							gap: 4,
-							padding: '14px 18px',
-							borderRadius: 12,
-							fontSize: 14,
-							fontWeight: 600,
-							cursor: 'pointer',
-							transition: 'all 0.2s ease',
-							border:
-								scope === opt.value
-									? '2px solid var(--color-primary)'
-									: '2px solid var(--color-gray-200)',
-							background:
-								scope === opt.value
-									? 'var(--color-primary-pale)'
-									: 'var(--color-white)',
-							color:
-								scope === opt.value
-									? 'var(--color-gray-900)'
-									: 'var(--color-gray-700)',
-							boxShadow:
-								scope === opt.value
-									? '0 4px 12px rgba(10, 155, 74, 0.12)'
-									: 'none',
-						}}
-					>
-						<span style={{ fontSize: 15, fontWeight: 700 }}>{opt.label}</span>
-						<span
-							style={{
-								fontSize: 13,
-								fontWeight: 500,
-								color:
-									scope === opt.value
-										? 'var(--color-primary-dark)'
-										: 'var(--color-gray-500)',
-							}}
+			<div className={styles.exportSection}>
+				<div
+					id={`${uid}-scope`}
+					className={styles.formSection}
+				>
+					Phạm vi xuất
+				</div>
+				<div
+					className={styles.exportScope}
+					role='radiogroup'
+					aria-labelledby={`${uid}-scope`}
+				>
+					{(
+						[
+							{
+								value: 'filtered',
+								label: 'Danh sách đang lọc',
+								count: filteredCount,
+							},
+							{ value: 'all', label: 'Tất cả đề tài', count: totalCount },
+						] as const
+					).map((opt) => (
+						<button
+							key={opt.value}
+							type='button'
+							role='radio'
+							aria-checked={scope === opt.value}
+							className={`${styles.exportScopeOpt} ${scope === opt.value ? styles.exportScopeOptOn : ''}`}
+							onClick={() => setScope(opt.value)}
 						>
-							{opt.count} đề tài
-						</span>
-					</button>
-				))}
+							<span className={styles.exportScopeLabel}>{opt.label}</span>
+							<span className={styles.exportScopeCount}>{opt.count} đề tài</span>
+						</button>
+					))}
+				</div>
 			</div>
 
 			{/* ── TÊN FILE ── */}
-			<div
-				className={styles.formSection}
-				style={{ marginTop: 'var(--space-3)' }}
-			>
-				Tên file
-			</div>
-			<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-				<input
-					aria-label='Tên file xuất'
-					className={styles.formInput}
-					value={fileName}
-					onChange={(e) => setFileName(e.target.value)}
-					maxLength={80}
-				/>
-				<span
-					style={{
-						fontSize: 14,
-						color: 'var(--color-gray-500)',
-						whiteSpace: 'nowrap',
-						fontWeight: 500,
-					}}
+			<div className={styles.exportSection}>
+				<label
+					className={styles.formSection}
+					htmlFor={`${uid}-file`}
 				>
-					.xlsx
-				</span>
-			</div>
-
-			{/* Preview */}
-			<div
-				style={{
-					marginTop: 'var(--space-3)',
-					padding: '12px 16px',
-					background: 'var(--color-gray-50)',
-					border: '1px solid var(--color-gray-200)',
-					borderRadius: 10,
-					fontSize: 13.5,
-					color: 'var(--color-gray-600)',
-					lineHeight: 1.5,
-				}}
-			>
-				Sẽ xuất{' '}
-				<strong style={{ color: 'var(--color-gray-800)' }}>
-					{exportCount} đề tài
-				</strong>{' '}
-				— file được tạo trên server và tải về trực tiếp.
+					Tên file
+				</label>
+				<div className={styles.exportFileRow}>
+					<input
+						id={`${uid}-file`}
+						className={styles.formInput}
+						value={fileName}
+						onChange={(e) => setFileName(e.target.value)}
+						maxLength={80}
+					/>
+					<span className={styles.exportFileExt}>.xlsx</span>
+				</div>
 			</div>
 		</Modal>
 	);

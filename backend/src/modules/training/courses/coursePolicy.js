@@ -52,6 +52,9 @@ const CHILD_COURSE_SQL = {
 	         JOIN course_enrollments e ON e.id = c.enrollment_id WHERE c.id = @id`,
 	paymentId: `SELECT e.course_id FROM tuition_payments p
 	            JOIN course_enrollments e ON e.id = p.enrollment_id WHERE p.id = @id`,
+	// id là bigint — so dạng chữ để mã sai dạng (router.param chạy trước validator) chỉ ra 404
+	dataRequestId: `SELECT e.course_id FROM registration_data_requests q
+	                JOIN course_enrollments e ON e.id = q.enrollment_id WHERE q.id::text = @id`,
 };
 
 const assertCourseChildInScope = async (paramName, childId, actor, action = 'read') => {

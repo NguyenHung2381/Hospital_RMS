@@ -1,5 +1,5 @@
 import { FormField } from '@/shared/components/Input/FormField';
-import { Modal, ModalActions, SearchableSelect } from '@/shared/components';
+import { HelpTip, Modal, ModalActions, SearchableSelect } from '@/shared/components';
 import React, { useId, useState } from 'react';
 import { ArrowRSvg, LayersSvg, PlusSvg, TrashSvg } from '@/assets/icons';
 import {
@@ -193,7 +193,7 @@ export function TrainingProgramFormModal({
 			onClose={onClose}
 			icon={<LayersSvg />}
 			title={mode === 'add' ? 'Thêm chương trình đào tạo' : 'Chỉnh sửa chương trình đào tạo'}
-			subtitle={mode === 'add' ? 'Thêm chương trình mới' : `Cập nhật — ${program?.name}`}
+			subtitle={mode === 'add' ? undefined : program?.name}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -289,7 +289,7 @@ export function TrainingProgramFormModal({
 					cfg={cfg}
 					name='credit_hours' htmlFor={fid('credit_hours')}
 					label='Số giờ tín chỉ'
-					hint='Để trống = số tiết lý thuyết + thực hành (1 tiết = 1 giờ tín chỉ, Thông tư 32/2023/TT-BYT)'
+					help='Để trống = số tiết lý thuyết + thực hành (1 tiết = 1 giờ tín chỉ, Thông tư 32/2023/TT-BYT)'
 					error={errors.credit_hours}
 				>
 					<>
@@ -508,11 +508,18 @@ export function TrainingProgramFormModal({
 					role='group'
 					aria-labelledby={fid('rotations')}
 				>
-					<div id={fid('rotations')} className={styles.formLabel}>Vòng thực hành (luân khoa)</div>
-					<div className={styles.subRowMeta}>
-						Học viên học lần lượt nhiều khoa, mỗi vòng thời lượng riêng. Một vòng có thể chọn nhiều khoa — học viên
-						được xếp vào 1 trong các khoa đó.
-					</div>
+					<span className={m.formLabelRow}>
+						<span
+							id={fid('rotations')}
+							className={styles.formLabel}
+						>
+							Vòng thực hành (luân khoa)
+						</span>
+						<HelpTip>
+							Học viên học lần lượt nhiều khoa, mỗi vòng thời lượng riêng. Một vòng có thể chọn nhiều khoa — học viên
+							được xếp vào 1 trong các khoa đó.
+						</HelpTip>
+					</span>
 					{form.rotations.map((r, i) => (
 						<div
 							key={r.link_id ?? `new-${i}`}

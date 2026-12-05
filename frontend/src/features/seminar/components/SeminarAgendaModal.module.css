@@ -1,0 +1,19 @@
+/* Chương trình hội nghị — mỗi bài là một khối cách nhau bằng đường kẻ (không bọc thẻ viền trong modal) */
+.item {
+	padding-bottom: var(--space-4);
+	border-bottom: 1px solid var(--color-gray-100);
+}
+.itemHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+}
+.timeRange {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.addBtn {
+	align-self: flex-start;
+}

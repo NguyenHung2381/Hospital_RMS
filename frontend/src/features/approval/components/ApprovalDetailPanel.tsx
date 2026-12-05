@@ -60,7 +60,7 @@ export function ApprovalDetailPanel({
 				<>
 					<div className={styles.detailHeader}>
 						<div className={styles.detailTopicId}>
-							{selected.topic_id} · {selected.id}
+							{selected.topic_id}
 						</div>
 						<div className={styles.detailTitle}>{selected.topic_title}</div>
 						<div className={styles.detailBadges}>

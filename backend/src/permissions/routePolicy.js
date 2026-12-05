@@ -50,10 +50,15 @@ module.exports = {
 		[`POST ${API}/csp-report/`]:
 			'Trình duyệt gửi báo cáo vi phạm CSP (không kèm token) — chỉ ghi log, có rate-limit',
 		[`GET ${API}/public/captcha`]: 'Cổng công khai',
+		[`GET ${API}/public/features`]: 'Cổng công khai — công tắc chức năng để ẩn menu',
 		[`GET ${API}/form-configs/:formKey`]:
 			'Nhãn / bắt buộc / ràng buộc của form (form đăng ký công khai cũng cần) — không chứa dữ liệu nghiệp vụ',
 		[`GET ${API}/public/courses`]: 'Cổng công khai — khóa học mở đăng ký',
 		[`GET ${API}/public/trainee-types`]: 'Cổng công khai — danh mục cho form đăng ký',
+		[`GET ${API}/public/cme/programs`]:
+			'Cổng công khai — chương trình CME đã ban hành và tài liệu (TT 32/2023 Điều 4 khoản 1 điểm d)',
+		[`GET ${API}/public/cme/plans`]:
+			'Cổng công khai — kế hoạch lớp đào tạo liên tục đã công khai (TT 32/2023 Điều 4 khoản 1 điểm b, h)',
 		[`GET ${API}/public/upload-policy`]: 'Định dạng & dung lượng file được nhận (không nhạy cảm)',
 		[`POST ${API}/public/lookup`]: 'Cổng công khai — tra cứu trạng thái đăng ký',
 		[`POST ${API}/public/course-registration`]:
@@ -78,6 +83,8 @@ module.exports = {
 			'Cổng công khai — bản khai đầy đủ để điền sẵn form sửa, theo mã + CCCD / download_token trong body (không nhận email; sai mã hay sai yếu tố đều 404, giới hạn theo mã)',
 		[`POST ${API}/public/course-registration/:code/amend`]:
 			'Cổng công khai — người đăng ký tự sửa bản khai khi còn chờ duyệt: captcha + mã + CCCD / download_token (body.access) + lý do + ký lại (+ OTP email nếu bật), tối đa 5 lần, lưu lịch sử trước → sau (giới hạn theo mã)',
+		[`POST ${API}/public/course-registration/:code/data-request`]:
+			'Cổng công khai — người đăng ký gửi yêu cầu về dữ liệu cá nhân (rút đơn, rút đồng ý, xóa, bản sao, hạn chế xử lý): captcha + mã + CCCD / download_token (không nhận email), tối đa 3 yêu cầu chờ / đơn (giới hạn theo mã)',
 		[`POST ${API}/public/course-registration/precheck/:kind`]:
 			'Cổng công khai — kiểm trước 1 file vừa chọn trên form (đúng loại giấy tờ không): không lưu file, secureUpload, rate-limit theo IP + tối đa 2 lượt OCR cùng lúc toàn hệ thống, chỉ trả kết luận (không trả chữ đọc được)',
 		[`POST ${API}/public/course-registration/:code/files/:kind`]:

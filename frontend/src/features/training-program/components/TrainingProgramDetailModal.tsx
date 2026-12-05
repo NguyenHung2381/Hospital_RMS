@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Button, ErrorState, Modal } from '@/shared/components';
-import { BadgeSvg, DocSvg, EditSvg, InfoSvg, LayersSvg, ListSvg } from '@/assets/icons';
+import { BadgeSvg, ClipboardCheckSvg, DocSvg, InfoSvg, LayersSvg, ListSvg } from '@/assets/icons';
 import { getProgramResults } from '../api/trainingProgramApi';
 import { formatDuration, type ProgramResultRow, type TrainingProgram } from '../types/trainingProgram.type';
 import { ProgramDocumentsPanel } from './ProgramDocumentsPanel';
+import { ProgramDossierPanel } from './ProgramDossierPanel';
 import { ProgramLessonsPanel } from './ProgramLessonsPanel';
 import styles from '../pages/TrainingPrograms.module.css';
 import m from './TrainingProgramDetailModal.module.css';
@@ -12,12 +13,13 @@ import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { useModules } from '@/shared/hooks/useModules';
 import { Pagination } from '@/shared/components/Table/Pagination';
 
-export type DetailTab = 'info' | 'lessons' | 'documents' | 'results';
+export type DetailTab = 'info' | 'lessons' | 'documents' | 'dossier' | 'results';
 
 const TABS: { key: DetailTab; label: string; icon: React.ReactNode }[] = [
 	{ key: 'info', label: 'Thông tin', icon: <InfoSvg /> },
 	{ key: 'lessons', label: 'Bài học', icon: <ListSvg /> },
 	{ key: 'documents', label: 'Tài liệu', icon: <DocSvg /> },
+	{ key: 'dossier', label: 'Hồ sơ TT 32', icon: <ClipboardCheckSvg /> },
 	{ key: 'results', label: 'Kết quả học tập', icon: <BadgeSvg /> },
 ];
 
@@ -268,7 +270,11 @@ export function TrainingProgramDetailModal({
 	onClose: () => void;
 	onEdit: () => void;
 }) {
-	const [tab, setTab] = useState<DetailTab>(initialTab);
+	// Tab Hồ sơ TT 32 theo công tắc Cấu hình hệ thống → Phân hệ chức năng (mặc định tắt)
+	const dossierOn = useModules().program_dossier;
+	const tabs = TABS.filter((t) => t.key !== 'dossier' || dossierOn);
+	const [pickedTab, setTab] = useState<DetailTab>(initialTab);
+	const tab = pickedTab === 'dossier' && !dossierOn ? 'info' : pickedTab;
 	const counts: Partial<Record<DetailTab, number | undefined>> = { lessons: program.lesson_count };
 
 	return (
@@ -276,6 +282,9 @@ export function TrainingProgramDetailModal({
 			open
 			onClose={onClose}
 			size='xl'
+			// Khung đã cố định chiều cao ở CSS riêng (.dialog) với thanh tab dính sát header (thân không
+			// đệm trên) — tắt cố định tự động của Modal để quy tắc sticky chung (top âm) không đè lên
+			fixedHeight={false}
 			className={m.dialog}
 			bodyClassName={m.body}
 			icon={<LayersSvg />}
@@ -297,7 +306,6 @@ export function TrainingProgramDetailModal({
 					</Button>
 					<Button
 						variant='primary'
-						icon={<EditSvg />}
 						onClick={onEdit}
 					>
 						Chỉnh sửa chương trình
@@ -309,7 +317,7 @@ export function TrainingProgramDetailModal({
 				className={m.tabs}
 				role='tablist'
 			>
-				{TABS.map((t) => {
+				{tabs.map((t) => {
 					const active = tab === t.key;
 					const count = counts[t.key];
 					return (
@@ -337,6 +345,7 @@ export function TrainingProgramDetailModal({
 				/>
 			)}
 			{tab === 'documents' && <ProgramDocumentsPanel programId={program.id} />}
+			{tab === 'dossier' && <ProgramDossierPanel programId={program.id} />}
 			{tab === 'results' && <ResultsPanel programId={program.id} />}
 		</Modal>
 	);

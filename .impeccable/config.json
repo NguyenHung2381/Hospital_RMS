@@ -34,7 +34,7 @@
         "rule": "overused-font",
         "value": "inter",
         "createdAt": "2026-12-03T04:17:10.427Z",
-        "reason": "User chose Inter (UI) + Literata (titles) on 2026-11-05 as the approved project font direction; email templates follow it"
+        "reason": "Project design direction: user chose Inter (UI) + Literata (display) on 2026-11-05; Inter is the app-wide UI font"
       },
       {
         "rule": "overused-font",

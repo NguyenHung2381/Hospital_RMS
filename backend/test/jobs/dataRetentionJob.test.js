@@ -49,6 +49,18 @@ test('mốc xoá: 00:00 hôm nay giờ VN lùi theo tháng / ngày', () => {
 	assert.equal(job.cutoffVN({ days: 180 }, today).toISOString(), '2026-05-06T17:00:00.000Z');
 });
 
+test('mốc xoá: ngày cuối tháng lùi tháng không tràn sang tháng sau', () => {
+	const iso = (d) => new Date(d).toISOString().slice(0, 10);
+	assert.equal(iso(job.monthsBackUTC(new Date(Date.UTC(2027, 2, 31)), 1)), '2027-02-28');
+	assert.equal(iso(job.monthsBackUTC(new Date(Date.UTC(2028, 1, 29)), 12)), '2027-02-28');
+	assert.equal(iso(job.monthsBackUTC(new Date(Date.UTC(2027, 4, 31)), 3)), '2027-02-28');
+	assert.equal(iso(job.monthsBackUTC(new Date(Date.UTC(2027, 0, 31)), 2)), '2026-11-30');
+	assert.equal(
+		job.cutoffVN({ months: 1 }, new Date(Date.UTC(2027, 2, 31))).toISOString(),
+		'2027-02-27T17:00:00.000Z',
+	);
+});
+
 test('chỉ dọn job_execution_log của job có khoá theo ngày', () => {
 	for (const name of ['password_expiry_warning', 'deadline_reminder', 'supplement_auto_reject'])
 		assert.ok(!job.DAILY_KEY_JOBS.includes(name), name);

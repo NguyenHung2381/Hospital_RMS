@@ -282,30 +282,6 @@
 }
 
 /* Đưa vào Thư viện đề tài */
-.featureRow {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	padding: var(--space-3) var(--space-4);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-100);
-}
-.featureText {
-	flex: 1;
-	min-width: 0;
-}
-.featureTitle {
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-800);
-}
-.featureSub {
-	font-size: var(--font-size-xs);
-	color: var(--color-gray-500);
-	margin-top: 2px;
-}
-
 /* ── Footer ─────────────────────────────────── */
 .saveError {
 	flex: 1;

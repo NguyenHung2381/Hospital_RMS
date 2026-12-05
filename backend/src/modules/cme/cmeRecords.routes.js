@@ -63,6 +63,15 @@ router.put(
 	ctrl.updateOne,
 );
 router.delete('/:id', canManage, ctrl.removeOne);
+// Giấy chứng nhận Phụ lục II (TT 32/2023 Điều 8 khoản 2) — cmeRecordCertificateService
+router.post('/:id/certificate', canManage, ctrl.printCertificate);
+router.post(
+	'/:id/certificate/revoke',
+	canManage,
+	[body('reason').trim().notEmpty().withMessage('Vui lòng nhập lý do thu hồi')],
+	validate,
+	ctrl.revokeCertificate,
+);
 router.post('/:id/evidence', canManage, uploadEvidence.single('file'), ctrl.addEvidence);
 router.post('/import-excel', canManage, uploadExcel.single('file'), ctrl.importExcel);
 // Nút "Thêm NV" trong hộp thoại nhập — controller kiểm tra thêm users:create

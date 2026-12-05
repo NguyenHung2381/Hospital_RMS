@@ -91,7 +91,17 @@ const fromFor = async (fromName, acc) => {
 // phải cùng thuộc một trạng thái (xem smtpConfig). Có tài khoản gửi đang bật ở bảng
 // mail_accounts và công tắc MAIL_MULTI_ACCOUNT bật ⇒ xoay vòng nhiều tài khoản theo việc
 // (smtpPool.js); không thì một tài khoản như cũ.
-const dispatch = async (message, route = undefined) => {
+// Thư hệ thống đều là thư tự động: Auto-Submitted (RFC 3834) để máy chủ / hộp thư không gửi
+// thư trả lời tự động (vắng mặt, chuyển tiếp…) ngược lại; X-Auto-Response-Suppress cho Outlook /
+// Exchange (họ không đọc Auto-Submitted).
+const AUTO_HEADERS = { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' };
+const withAutoHeaders = (message) => ({
+	...message,
+	headers: { ...AUTO_HEADERS, ...(message.headers || {}) },
+});
+
+const dispatch = async (rawMessage, route = undefined) => {
+	const message = withAutoHeaders(rawMessage);
 	const cfg = await systemSettingService.smtpConfig();
 	const fromName = await systemSettingService.getValue('SMTP_FROM_NAME');
 	// Công tắc "Gửi bằng nhiều tài khoản" (MAIL_MULTI_ACCOUNT): tắt thì bảng tài khoản gửi chỉ
@@ -119,10 +129,13 @@ const dispatch = async (message, route = undefined) => {
 // Không bao giờ throw ra ngoài — gửi email thất bại không được phép làm hỏng
 // luồng chính (duyệt đề tài, nhắc deadline...).
 // route: mã việc chọn tài khoản gửi (ROUTE_KEYS) — mặc định theo event.
+// text: bản văn bản thuần đi kèm (multipart/alternative) — trình đọc màn hình, ứng dụng thư chỉ
+// đọc văn bản và bộ lọc thư rác đều dùng; không truyền = chỉ có HTML như trước.
 const send = async ({
 	to,
 	subject,
 	html,
+	text = undefined,
 	attachments = undefined,
 	event = undefined,
 	route = undefined,
@@ -135,7 +148,7 @@ const send = async ({
 		return;
 	}
 	try {
-		await dispatch({ to, subject, html, attachments }, route || event);
+		await dispatch({ to, subject, html, text, attachments }, route || event);
 	} catch (err) {
 		logger.error(`❌ Gửi email thất bại tới ${to}:`, err.message);
 	}
@@ -152,6 +165,7 @@ const testMessage = (to, via = '') => {
 		'Bạn nhận được thư nghĩa là máy chủ gửi thư đã được cấu hình đúng. Không cần làm gì thêm.';
 	return {
 		to,
+		headers: AUTO_HEADERS,
 		subject: `${title} - Hệ thống Quản lý NCKH`,
 		html: renderNotificationEmail({ fullName: null, title, message: body }),
 		text:
@@ -243,21 +257,28 @@ const renderOtpEmail = ({ fullName, code, ttlMin, resetUrl }) => `
 </table>
 `;
 
+// Dòng xem trước (preheader): hộp thư hiện ngay sau tiêu đề trong danh sách thư. Ẩn trong thân
+// thư; chuỗi ký tự trắng phía sau để hộp thư không kéo tiếp chữ của thân thư vào dòng xem trước.
+const preheaderHtml = (text) =>
+	text
+		? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f3f4f6;opacity:0;">${escapeHtml(text)}${'&#8199;&#847;'.repeat(40)}</div>`
+		: '';
+
 // Khung chung (logo, tiêu đề, chân thư) cho các email ngắn của cổng đăng ký khóa học —
-// cùng bố cục bảng + style inline như renderOtpEmail.
-const renderShell = (heading, body) => `
+// cùng bố cục bảng + style inline như renderOtpEmail. preheader: dòng xem trước (tùy chọn).
+const renderShell = (heading, body, preheader = null) => `${preheaderHtml(preheader)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px;">
 	<tr><td align="center">
 		<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Inter,'Segoe UI',Arial,Helvetica,sans-serif;color:#1f2937;">
 			<tr><td align="center" style="background:#0a9b4a;padding:24px 16px;">
-				<img src="cid:rms-logo" width="64" height="64" alt="Logo" style="display:block;border:0;margin:0 auto 10px;background:#ffffff;border-radius:50%;">
+				<img src="cid:rms-logo" width="64" height="64" alt="Logo Bệnh viện Hữu nghị Đa khoa Nghệ An" style="display:block;border:0;margin:0 auto 10px;background:#ffffff;border-radius:50%;">
 				<div style="color:#ffffff;font-size:18px;font-weight:bold;">Bệnh viện Hữu nghị Đa khoa Nghệ An</div>
 			</td></tr>
 			<tr><td style="padding:32px 32px 8px;">
 				<h2 style="margin:0 0 16px;font-size:20px;color:#087c3b;">${escapeHtml(heading)}</h2>
 			</td></tr>
 			${body}
-			<tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:16px 32px;font-size:12px;line-height:1.6;color:#9ca3af;text-align:center;">
+			<tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:16px 32px;font-size:12px;line-height:1.6;color:#6b7280;text-align:center;">
 				Đây là email tự động từ Hệ thống Quản lý NCKH &amp; Đào tạo. Vui lòng không trả lời email này.
 			</td></tr>
 		</table>
@@ -270,49 +291,38 @@ const codeBox = (code) =>
 		<div style="display:inline-block;background:#ecfdf3;border:1px dashed #0a9b4a;border-radius:10px;padding:16px 28px;font-size:30px;font-weight:bold;letter-spacing:6px;color:#087c3b;font-family:'Courier New',monospace;">${escapeHtml(code)}</div>
 	</td></tr>`;
 
-// OTP xác minh email trước khi gửi form đăng ký khóa đào tạo (không có link — người
-// đăng ký đang mở sẵn form, chỉ cần gõ mã).
-const renderRegistrationOtpEmail = ({ code, ttlMin }) =>
-	renderShell(
-		'Xác minh email đăng ký khóa đào tạo',
-		`<tr><td style="padding:0 32px 20px;">
-			<p style="margin:0;font-size:15px;line-height:1.6;">Nhập mã dưới đây vào form đăng ký khóa đào tạo liên tục để xác minh email của bạn:</p>
-		</td></tr>
-		${codeBox(code)}
-		<tr><td style="padding:20px 32px 28px;">
-			<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#4b5563;">Mã có hiệu lực trong <strong>${Number(ttlMin)} phút</strong>. Tuyệt đối không chia sẻ mã cho bất kỳ ai.</p>
-			<p style="margin:0;font-size:14px;line-height:1.6;color:#4b5563;">Nếu bạn không đăng ký khóa học nào, hãy bỏ qua email này.</p>
-		</td></tr>`,
-	);
+// Thư mã của cổng đăng ký khóa đào tạo viết theo văn phong thư Trung tâm Đào tạo & CĐT (như thư
+// trúng tuyển — training/courses/admissionEmail.js): "Kính gửi Anh/Chị", mục đánh số, dòng
+// "Liên hệ hỗ trợ" (contact — người gọi đọc từ Cấu hình hệ thống, trainingCenter.contactOf).
+const LETTER_P = 'margin:0 0 12px;font-size:15px;line-height:1.6;';
+const LETTER_H = 'margin:20px 0 8px;font-size:15px;line-height:1.6;font-weight:bold;color:#087c3b;';
+const LETTER_UL = 'margin:0 0 4px;padding-left:22px;font-size:15px;line-height:1.6;';
+const LETTER_LI = 'margin:0 0 6px;';
+const letterLi = (html) => `<li style="${LETTER_LI}">${html}</li>`;
+const letterEnd = (contact) =>
+	`${contact ? `<p style="${LETTER_P}margin-top:16px;"><strong>Liên hệ hỗ trợ:</strong> ${escapeHtml(contact)}</p>` : ''}
+			<p style="margin:0;font-size:15px;line-height:1.6;">Trân trọng!</p>`;
 
-// Xác nhận đã nhận đăng ký khóa đào tạo — kèm mã đăng ký để tra cứu / tải lại đơn.
-const renderRegistrationReceivedEmail = ({
-	fullName,
-	code,
-	courseName,
-	programName,
-	consentHash = null,
-	signedAt = new Date(),
-}) =>
+// OTP xác minh email trước khi gửi form đăng ký khóa đào tạo (không có link — người
+// đăng ký đang mở sẵn form, chỉ cần gõ mã). Chưa biết tên người đăng ký ⇒ "Kính gửi Anh/Chị".
+const renderRegistrationOtpEmail = ({ code, ttlMin, contact = null }) =>
 	renderShell(
-		'Đã nhận đăng ký khóa đào tạo',
+		'Mã xác minh email đăng ký khóa đào tạo',
 		`<tr><td style="padding:0 32px 20px;">
-			<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Xin chào ${escapeHtml(fullName || 'bạn')},</p>
-			<p style="margin:0;font-size:15px;line-height:1.6;">Trung tâm Đào tạo và Chỉ đạo tuyến đã nhận đăng ký của bạn cho khóa <strong>${escapeHtml(courseName || '')}</strong>${programName ? ` — ${escapeHtml(programName)}` : ''}. Mã đăng ký của bạn:</p>
+			<p style="${LETTER_P}"><strong>Kính gửi Anh/Chị,</strong></p>
+			<p style="margin:0;font-size:15px;line-height:1.6;">Trung tâm Đào tạo và Chỉ đạo tuyến – BVHNĐK Nghệ An nhận được yêu cầu xác minh địa chỉ email này cho đơn đăng ký khóa đào tạo. Mã xác minh của Anh/Chị:</p>
 		</td></tr>
 		${codeBox(code)}
 		<tr><td style="padding:20px 32px 28px;">
-			<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#4b5563;">Giữ mã này để đối chiếu khi liên hệ Phòng Đào tạo. Muốn xem trạng thái hoặc nộp bổ sung hồ sơ, vào trang Theo dõi đơn đăng ký và nhập số CCCD đã khai.</p>
-			<p style="margin:0;font-size:14px;line-height:1.6;color:#4b5563;">Đăng ký sẽ được phòng Đào tạo đối chiếu hồ sơ trước khi duyệt.</p>
-		</td></tr>${
-			consentHash
-				? `
-		<tr><td style="padding:0 32px 28px;">
-			<p style="margin:0 0 6px;font-size:13px;line-height:1.6;color:#4b5563;">Bạn đã ký xác nhận điện tử bản đăng ký này${signedAt ? ` lúc ${escapeHtml(new Date(signedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }))}` : ''}. Mã xác thực bản ghi (giữ lại thư này để đối chiếu khi cần):</p>
-			<p style="margin:0;font-family:Consolas,monospace;font-size:12px;word-break:break-all;color:#111827;">${escapeHtml(consentHash)}</p>
-		</td></tr>`
-				: ''
-		}`,
+			<p style="margin:0 0 8px;font-size:15px;line-height:1.6;">Vui lòng nhập mã này vào form đăng ký đang mở để tiếp tục.</p>
+			<p style="${LETTER_H}">Lưu ý:</p>
+			<ul style="${LETTER_UL}">
+				${letterLi(`Mã có hiệu lực trong <strong>${Number(ttlMin)} phút</strong> và chỉ dùng cho lần đăng ký này.`)}
+				${letterLi('<strong>Tuyệt đối không chia sẻ mã</strong> cho bất kỳ ai, kể cả người tự xưng là cán bộ Trung tâm.')}
+				${letterLi('Nếu Anh/Chị không thực hiện đăng ký, vui lòng bỏ qua email này.')}
+			</ul>
+			${letterEnd(contact)}
+		</td></tr>`,
 	);
 
 // Thư báo người đăng ký vừa tự sửa bản khai (trang Tra cứu). Chỉ nêu TÊN trường đã sửa, không
@@ -418,7 +428,8 @@ module.exports = {
 	renderOtpEmail,
 	renderSeminarBadgeEmail,
 	renderRegistrationOtpEmail,
-	renderRegistrationReceivedEmail,
+	// Mảnh dùng chung cho các thư theo văn phong Trung tâm ở file khác (registrationReceivedLetter.js)
+	letterParts: { codeBox, P: LETTER_P, H: LETTER_H, end: letterEnd },
 	renderRegistrationAmendedEmail,
 	renderShell,
 	escapeHtml,

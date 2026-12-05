@@ -41,12 +41,7 @@ export function RoleUsersModal({ role, onClose }: RoleUsersModalProps) {
 			open
 			onClose={onClose}
 			title={`Người dùng — ${role.name}`}
-			subtitle={
-				<>
-					Đổi quyền của vai trò sẽ áp dụng cho tất cả tài khoản dưới đây
-					{!loading && <span className={styles.permCountInline}>{total} người</span>}
-				</>
-			}
+			subtitle={!loading && `${total} tài khoản — đổi quyền của vai trò áp dụng cho tất cả`}
 			icon={<UsersSvg />}
 			iconStyle={{ background: 'var(--tone-purple-bg)', color: 'var(--tone-purple-fg)' }}
 			size='lg'

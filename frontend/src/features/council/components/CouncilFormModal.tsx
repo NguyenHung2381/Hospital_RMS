@@ -67,7 +67,7 @@ export function CouncilFormModal({
 			dirty={JSON.stringify(form) !== JSON.stringify(initialForm)}
 			icon={<ClipboardCheckSvg />}
 			title={mode === 'add' ? 'Tạo hội đồng' : 'Chỉnh sửa hội đồng'}
-			subtitle={mode === 'add' ? 'Tạo hội đồng chấm đề cương mới' : `Cập nhật — ${council?.id}`}
+			subtitle={mode === 'edit' ? council?.name : undefined}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -79,10 +79,7 @@ export function CouncilFormModal({
 				/>
 			}
 		>
-			<div
-				className={styles.formGroup}
-				style={{ gridColumn: '1 / -1' }}
-			>
+			<div className={styles.formGroup}>
 				<label htmlFor={`${uid}-f1`} className={styles.formLabel}>
 					Đợt nghiên cứu <span className={styles.required}>*</span>
 				</label>
@@ -165,38 +162,41 @@ export function CouncilFormModal({
 				</div>
 			</div>
 
-			<div className={styles.formGroup}>
-				<label htmlFor={`${uid}-f4`} className={styles.formLabel}>Ngày bảo vệ</label>
-				<DatePicker
-					id={`${uid}-f4`}
-					value={form.defense_date}
-					onChange={(val) =>
-						setForm((prev) => ({ ...prev, defense_date: val }))
-					}
-					placeholder='Chọn ngày bảo vệ...'
-				/>
-			</div>
-
-			{mode === 'edit' && (
+			{/* Sửa: ngày bảo vệ + trạng thái chung một hàng; tạo mới chỉ có ngày nên tràn ngang */}
+			<div className={mode === 'edit' ? styles.formGrid2 : undefined}>
 				<div className={styles.formGroup}>
-					<label htmlFor={`${uid}-f5`} className={styles.formLabel}>Trạng thái</label>
-					<select
-						id={`${uid}-f5`}
-						className={styles.formInput}
-						value={form.status}
-						onChange={set('status')}
-					>
-						{Object.entries(STATUS_LABELS).map(([v, label]) => (
-							<option
-								key={v}
-								value={v}
-							>
-								{label}
-							</option>
-						))}
-					</select>
+					<label htmlFor={`${uid}-f4`} className={styles.formLabel}>Ngày bảo vệ</label>
+					<DatePicker
+						id={`${uid}-f4`}
+						value={form.defense_date}
+						onChange={(val) =>
+							setForm((prev) => ({ ...prev, defense_date: val }))
+						}
+						placeholder='Chọn ngày bảo vệ...'
+					/>
 				</div>
-			)}
+
+				{mode === 'edit' && (
+					<div className={styles.formGroup}>
+						<label htmlFor={`${uid}-f5`} className={styles.formLabel}>Trạng thái</label>
+						<select
+							id={`${uid}-f5`}
+							className={styles.formInput}
+							value={form.status}
+							onChange={set('status')}
+						>
+							{Object.entries(STATUS_LABELS).map(([v, label]) => (
+								<option
+									key={v}
+									value={v}
+								>
+									{label}
+								</option>
+							))}
+						</select>
+					</div>
+				)}
+			</div>
 		</Modal>
 	);
 }

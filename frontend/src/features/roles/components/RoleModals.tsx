@@ -57,7 +57,13 @@ export function RoleFormModal({
 			onClose={onClose}
 			icon={<ShieldSvg />}
 			title={mode === 'add' ? 'Thêm vai trò mới' : mode === 'clone' ? 'Nhân bản vai trò' : 'Chỉnh sửa vai trò'}
-			subtitle={mode === 'add' ? 'Tạo vai trò mới để phân quyền người dùng' : mode === 'clone' ? `Vai trò mới mang đúng quyền & phạm vi của "${role?.name}"` : `Cập nhật vai trò "${role?.name}"`}
+			subtitle={
+				mode === 'add'
+					? undefined
+					: mode === 'clone'
+						? `Vai trò mới mang đúng quyền & phạm vi của "${role?.name}"`
+						: role?.name
+			}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={

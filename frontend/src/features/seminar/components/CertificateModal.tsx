@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
 	CheckSvg,
-	DownloadSvg,
 	EyeSvg,
 	FilePdfSvg,
 	InfoSvg,
@@ -13,7 +12,7 @@ import {
 	WarnSvg,
 	FileTextSvg,
 } from '@/assets/icons';
-import { Badge, FileDropzone, Modal, confirmDialog } from '@/shared/components';
+import { Badge, FileDropzone, HelpTip, Modal, ModalCancelButton, confirmDialog } from '@/shared/components';
 import { InlineLoading } from '@/shared/components/Loading';
 import { formatDateTimeVN } from '@/shared/utils/formatDate';
 import { showToast } from '@/shared/utils/feedback';
@@ -197,26 +196,24 @@ export function CertificateModal({
 			onClose={onClose}
 			icon={<FilePdfSvg />}
 			title='Giấy chứng nhận CME'
-			subtitle='Điền thông tin vào mẫu PDF của hội nghị — mỗi người 1 file, gói trong 1 file ZIP'
 			size='lg'
 			bodyClassName={`${styles.modalBody} ${css.body}`}
 			footer={
 				<>
-					<button
-						type='button'
+					<ModalCancelButton
 						className={styles.btnCancel}
 						onClick={onClose}
 						disabled={busy === 'export'}
 					>
 						Đóng
-					</button>
+					</ModalCancelButton>
 					<button
 						type='button'
 						className={styles.btnPrimary}
 						onClick={() => void exportZip()}
 						disabled={!canExport || !!busy}
 					>
-						{busy === 'export' ? <span className={styles.spinner} /> : <DownloadSvg />}
+						{busy === 'export' && <span className={styles.spinner} />}
 						{busy === 'export' ? (signNow ? 'Đang tạo và ký giấy…' : 'Đang tạo giấy…') : exportLabel}
 					</button>
 				</>
@@ -226,6 +223,12 @@ export function CertificateModal({
 			<Step
 				n={1}
 				title='Mẫu giấy chứng nhận'
+				help={
+					'Điền thông tin vào mẫu PDF 1 trang của hội nghị (đã thiết kế sẵn tên hội nghị, ngày, chữ ký, con dấu). ' +
+					'Chỗ cần điền để dãy dấu chấm "....." sau nhãn: Chứng nhận, Sinh ngày, Đơn vị công tác, Vai trò, ' +
+					'Quy đổi tương đương, Bằng chữ, Số. Mẫu đã điền sẵn 1 người (kể cả chữ đã chuyển thành nét vẽ) cũng ' +
+					'dùng được — đặt ô và sửa chữ ở "Chỉnh mẫu".'
+				}
 				done={!!tpl}
 				status={
 					loadingTpl ? null : tpl ? (
@@ -370,14 +373,6 @@ export function CertificateModal({
 
 						{(!tpl || replacing) && (
 							<div className={css.upload}>
-								{!tpl && (
-									<p className={css.lead}>
-										Tải lên file PDF 1 trang đã thiết kế sẵn (tên hội nghị, ngày, chữ ký, con dấu). Chỗ
-										cần điền để dãy dấu chấm <b>"....."</b> sau nhãn: Chứng nhận, Sinh ngày, Đơn vị công
-										tác, Vai trò, Quy đổi tương đương, Bằng chữ, Số. Mẫu đã điền sẵn 1 người (kể cả chữ
-										đã chuyển thành nét vẽ) cũng dùng được — đặt ô và sửa chữ ở <b>Chỉnh mẫu</b>.
-									</p>
-								)}
 								<FileDropzone
 									value={pdfFile}
 									onChange={setPdfFile}
@@ -420,6 +415,10 @@ export function CertificateModal({
 			<Step
 				n={2}
 				title='Danh sách người nhận'
+				help={
+					'Mỗi người 1 file PDF, gói trong 1 file ZIP. ' +
+					'File Excel: cột "Sửa đổi" ghi "Tên: …" sẽ in theo tên đã sửa.'
+				}
 				done={false}
 				locked={!tpl}
 			>
@@ -458,7 +457,6 @@ export function CertificateModal({
 									hint='File .xlsx — cột SQĐ, Ông/Bà, Họ và tên, Ngày sinh, Đơn vị, Số tín chỉ, Vai trò'
 									disabled={busy === 'export'}
 								/>
-								<p className={css.hint}>Cột "Sửa đổi" ghi "Tên: …" sẽ in theo tên đã sửa.</p>
 							</div>
 						)}
 
@@ -500,6 +498,7 @@ export function CertificateModal({
 function Step({
 	n,
 	title,
+	help,
 	status,
 	done,
 	locked,
@@ -507,6 +506,7 @@ function Step({
 }: {
 	n: number;
 	title: string;
+	help?: ReactNode;
 	status?: ReactNode;
 	done: boolean;
 	locked?: boolean;
@@ -516,7 +516,10 @@ function Step({
 		<section className={`${css.step} ${locked ? css.stepLocked : ''}`}>
 			<header className={css.stepHead}>
 				<span className={`${css.stepNum} ${done ? css.stepNumDone : ''}`}>{done ? <CheckSvg /> : n}</span>
-				<h3 className={css.stepTitle}>{title}</h3>
+				<h3 className={css.stepTitle}>
+					{title}
+					{help && <HelpTip>{help}</HelpTip>}
+				</h3>
 				{status && <span className={css.stepStatus}>{status}</span>}
 			</header>
 			<div className={css.stepBody}>{children}</div>

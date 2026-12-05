@@ -3,6 +3,7 @@ import { CheckCircleSvg, EditSvg, MailSvg, ShieldSvg } from '@/assets/icons';
 import type { RegistrationConsentText } from '../../api/publicApi';
 import type { useEmailOtp } from '../../hooks/useEmailOtp';
 import { signatureMatches, type RegForm, type StaffMatch } from '../../utils/courseRegisterFields';
+import { PrivacyNotice } from '../PrivacyNotice';
 import styles from '../../pages/PublicPortal.module.css';
 import s from '../../pages/CourseRegisterPublic.module.css';
 
@@ -20,15 +21,18 @@ interface Props {
 	onSendOtp: () => void;
 	/** Nguyên văn câu cam kết từ máy chủ (null = chưa tải được nội quy) */
 	consent: RegistrationConsentText | null;
-	onChange: (patch: Partial<Pick<RegForm, 'declared_true' | 'data_consent' | 'signature_name'>>) => void;
+	onChange: (patch: Partial<Pick<RegForm, 'declared_true' | 'data_consent' | 'sensitive_consent' | 'signature_name'>>) => void;
 	errors: Record<string, string | undefined>;
+	/** Bản khai có dữ liệu nhạy cảm (Dân tộc — đã gõ hoặc máy chủ sẽ tự điền từ hồ sơ) ⇒ hỏi đồng ý riêng */
+	sensitiveAsked?: boolean;
 }
 
 const today = () => new Date().toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 // Mục cuối của trang: xác minh email (nếu bật OTP), 2 cam kết (thông tin đúng sự thật, đồng ý xử lý
-// dữ liệu cá nhân), ký xác nhận bằng cách gõ lại họ tên, captcha. Câu cam kết lấy nguyên văn từ máy
-// chủ — đúng câu sẽ lưu vào bản ghi xác nhận điện tử.
+// dữ liệu cá nhân — kèm Thông báo xử lý dữ liệu để đọc trước), đồng ý riêng cho dữ liệu nhạy cảm
+// (chỉ khi bản khai có Dân tộc, không bắt buộc), ký xác nhận bằng cách gõ lại họ tên, captcha. Câu
+// cam kết lấy nguyên văn từ máy chủ — đúng câu sẽ lưu vào bản ghi xác nhận điện tử.
 export function StepConfirm({
 	form,
 	staff,
@@ -40,6 +44,7 @@ export function StepConfirm({
 	consent,
 	onChange,
 	errors,
+	sensitiveAsked = false,
 }: Props) {
 	const internal = form.source === 'internal';
 	const email = form.email.trim();
@@ -193,6 +198,25 @@ export function StepConfirm({
 				text={consent?.commitments.data ?? 'Tôi đồng ý để Bệnh viện xử lý dữ liệu cá nhân đã khai để xét duyệt đăng ký.'}
 				error={errors.data_consent}
 			/>
+			{consent?.privacy_notice && (
+				<PrivacyNotice
+					notice={consent.privacy_notice}
+					collapsible
+				/>
+			)}
+			{sensitiveAsked && consent?.commitments.sensitive && (
+				<>
+					<Agree
+						id='f-sensitive_consent'
+						checked={form.sensitive_consent}
+						onChange={(v) => onChange({ sensitive_consent: v })}
+						text={`${consent.commitments.sensitive} (Không bắt buộc)`}
+					/>
+					{!form.sensitive_consent && (
+						<p className={s.sensitiveNote}>Không tích ô này thì thông tin Dân tộc sẽ không được lưu vào bản đăng ký.</p>
+					)}
+				</>
+			)}
 
 			<section
 				className={s.signBlock}

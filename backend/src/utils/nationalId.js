@@ -11,7 +11,7 @@ const CENTURY_BASE = 1900;
 /**
  * @param {string} value số CCCD/CMND
  * @param {{ dob?: string | Date | null, gender?: string | null }} [declared] ngày sinh, giới tính đã khai
- * @returns {{ valid: boolean, legacy: boolean, issues: Array<'format' | 'gender' | 'birth_year'> }}
+ * @returns {{ valid: boolean, legacy: boolean, issues: Array<'format' | 'century' | 'gender' | 'birth_year'> }}
  */
 const checkNationalId = (value, declared = {}) => {
 	const id = String(value ?? '').trim();
@@ -20,7 +20,7 @@ const checkNationalId = (value, declared = {}) => {
 
 	const issues = [];
 	const marker = Number(id[3]);
-	if (marker > 5) return { valid: false, legacy: false, issues: ['format'] };
+	if (marker > 5) return { valid: false, legacy: false, issues: ['century'] };
 
 	const gender = declared.gender;
 	if (gender === 'male' || gender === 'female') {
@@ -41,6 +41,7 @@ const checkNationalId = (value, declared = {}) => {
 
 const NATIONAL_ID_ISSUE_MESSAGE = {
 	format: 'Số CCCD phải gồm đúng 12 chữ số (hoặc 9 chữ số với CMND cũ).',
+	century: 'Số CCCD không hợp lệ: chữ số thứ 4 (mã thế kỷ sinh và giới tính) chỉ từ 0 đến 5.',
 	gender: 'Số CCCD không khớp với giới tính đã chọn.',
 	birth_year: 'Số CCCD không khớp với năm sinh đã nhập.',
 };

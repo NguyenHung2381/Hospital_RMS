@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertSvg } from "@/assets/icons";
-import { Modal, ModalActions } from "@/shared/components";
+import { HelpTip, Modal, ModalActions, ToggleField } from "@/shared/components";
+import m from "@/shared/components/Modal/Modal.module.css";
 import { SearchInput } from "@/shared/components/Table/TableToolbar";
 import { showToast } from "@/shared/utils/feedback";
 import { fileSlug, saveBlob } from "@/shared/utils/saveBlob";
@@ -156,10 +157,8 @@ export function EnrollmentExportModal({
                     checked={mode === o.value}
                     onChange={() => setMode(o.value)}
                   />
-                  <span className={styles.modeText}>
-                    <span className={styles.modeTitle}>{o.title}</span>
-                    <span className={styles.modeHint}>{o.hint}</span>
-                  </span>
+                  <span className={styles.modeTitle}>{o.title}</span>
+                  <HelpTip>{o.hint}</HelpTip>
                 </label>
               ))}
             </div>
@@ -226,16 +225,14 @@ export function EnrollmentExportModal({
 
         <fieldset className={styles.group}>
           <legend className={styles.label}>Trạng thái ghi danh</legend>
-          <div className={styles.chips}>
+          <div className={m.toggleGrid}>
             {STATUS_ORDER.map((s) => (
-              <label key={s} className={styles.chip} data-checked={statuses.includes(s) || undefined}>
-                <input
-                  type="checkbox"
-                  checked={statuses.includes(s)}
-                  onChange={() => toggleStatus(s)}
-                />
-                <span>{ENROLLMENT_STATUS_CFG[s].label}</span>
-              </label>
+              <ToggleField
+                key={s}
+                label={ENROLLMENT_STATUS_CFG[s].label}
+                checked={statuses.includes(s)}
+                onChange={() => toggleStatus(s)}
+              />
             ))}
           </div>
         </fieldset>

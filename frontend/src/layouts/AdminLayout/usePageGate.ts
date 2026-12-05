@@ -12,6 +12,7 @@ import {
 	type SectionTab,
 	moduleOf,
 	switchTabOf,
+	tabModuleOf,
 	tabsAreSwitches,
 } from './nav';
 
@@ -29,8 +30,12 @@ export function useAdminPageGate(activeKey?: string) {
 
 	// Mục gộp nhiều tab: hiện khi còn ít nhất 1 tab có quyền và không bị tắt.
 	// Tab mang key (trang trước đây là mục menu riêng) tắt riêng từng tab.
+	const tabModuleOff = (t: SectionTab) => {
+		const m = tabModuleOf(t.key);
+		return m && modules[m] === false ? m : undefined;
+	};
 	const tabVisible = (t: SectionTab) =>
-		has(t.perm) && !(t.key && hiddenMenus.has(t.key));
+		has(t.perm) && !(t.key && hiddenMenus.has(t.key)) && !tabModuleOff(t);
 	const allowedTabs = (key: string) =>
 		SECTION_TABS[key]?.filter(tabVisible) ?? null;
 
@@ -47,6 +52,10 @@ export function useAdminPageGate(activeKey?: string) {
 						),
 					);
 			}),
+			...Object.values(SECTION_TABS)
+				.flat()
+				.filter((t) => tabModuleOff(t))
+				.flatMap((t) => [t.to, ...(t.also ?? [])].map((p) => [p, tabModuleOff(t)] as const)),
 			...DASHBOARD_TABS.filter(
 				(t) => t.module && modules[t.module] === false,
 			).map((t) => [t.to, t.module] as const),

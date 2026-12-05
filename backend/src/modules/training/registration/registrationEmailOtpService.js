@@ -18,6 +18,7 @@ const {
 	queryBatch,
 } = require('../../../config/db');
 const mailService = require('../../notifications/mailService');
+const trainingCenter = require('../trainingCenter');
 const systemSettingService = require('../../settings/systemSettingService');
 const secretBox = require('../../../utils/secretBox');
 const { signToken, verifyToken } = require('../../../utils/keys');
@@ -69,8 +70,12 @@ const invalidOtp = () =>
 const deliver = async (email, code) => {
 	await mailService.send({
 		to: email,
-		subject: 'Mã xác minh email đăng ký khóa đào tạo',
-		html: mailService.renderRegistrationOtpEmail({ code, ttlMin: OTP_TTL_MIN }),
+		subject: trainingCenter.subjectOf('Mã xác minh email đăng ký khóa đào tạo'),
+		html: mailService.renderRegistrationOtpEmail({
+			code,
+			ttlMin: OTP_TTL_MIN,
+			contact: await trainingCenter.contactOf(),
+		}),
 		attachments: [mailService.LOGO_ATTACHMENT],
 		route: 'OTP',
 	});

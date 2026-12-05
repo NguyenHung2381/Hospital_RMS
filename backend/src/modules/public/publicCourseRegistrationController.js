@@ -10,6 +10,7 @@
 // thêm trần tổng rộng hơn.
 const service = require('./publicCourseRegistrationService');
 const amendService = require('./publicRegistrationAmendService');
+const dataRequestService = require('../training/registration/registrationDataRequestService');
 const { clientOf } = require('../training/registration/registrationConsent');
 const emailOtp = require('../training/registration/registrationEmailOtpService');
 const docPrecheck = require('../training/registration/docCheck/docCheckPrecheck');
@@ -273,9 +274,28 @@ const amend = asyncHandler(async (req, res) => {
 	);
 });
 
+// Yêu cầu về dữ liệu cá nhân: captcha (dùng 1 lần) → giới hạn theo mã + CCCD / download_token
+// (không nhận email) → ghi sổ, báo Phòng Đào tạo (realtime) + thư xác nhận tới email đã xác minh
+const createDataRequest = asyncHandler(async (req, res) => {
+	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip)))
+		return error(res, CAPTCHA_FAILED, 400);
+	const reg = await withRegistration(req, res, { allowEmail: false });
+	const created = await dataRequestService.create(reg, req.body, clientOf(req));
+	success(
+		res,
+		{
+			request: created,
+			data_requests: await dataRequestService.listForRegistration(reg.enrollment_id),
+		},
+		'Đã gửi yêu cầu. Trung tâm Đào tạo và Chỉ đạo tuyến sẽ phản hồi trước hạn ghi bên dưới.',
+		201,
+	);
+});
+
 module.exports = {
 	getEditable,
 	amend,
+	createDataRequest,
 	getRules,
 	staffCheck,
 	requestEmailOtp,

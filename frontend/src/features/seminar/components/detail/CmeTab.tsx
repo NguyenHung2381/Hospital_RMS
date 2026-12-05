@@ -23,6 +23,7 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 	const signable = numbered.filter((p) => p.cme_status !== 'signed');
 	const withCert = numbered.filter((p) => !!p.cme_certificate_no);
 	const canAct = perms.canCme && sm.grants_cme;
+	const mismatch = useMemo(() => participants.filter((p) => p.field_mismatch), [participants]);
 
 	return (
 		<div className={s.stack}>
@@ -32,6 +33,30 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 					<span>
 						Hội nghị chưa bật “Có cấp CME” — bật ở <b>Danh sách hội thảo → Sửa</b> để cấp số và xuất giấy chứng
 						nhận.
+					</span>
+				</div>
+			)}
+
+			{sm.field_out_of_scope && (
+				<div className={s.notice}>
+					<WarnSvg />
+					<span>
+						Lĩnh vực “{sm.professional_field_name}” của hội nghị không thuộc phạm vi chuyên môn bệnh viện được phê duyệt
+						cập nhật kiến thức y khoa liên tục (Cài đặt → Tín chỉ CME). Kiểm tra lại trước khi cấp giấy chứng nhận.
+					</span>
+				</div>
+			)}
+			{mismatch.length > 0 && (
+				<div className={s.notice}>
+					<InfoSvg />
+					<span>
+						{mismatch.length} người có chứng chỉ hành nghề không gồm lĩnh vực “{sm.professional_field_name}”:{' '}
+						{mismatch
+							.slice(0, 5)
+							.map((p) => p.full_name)
+							.join(', ')}
+						{mismatch.length > 5 ? '…' : ''}. Giờ tín chỉ vẫn được cấp, nhưng có thể không tính vào phạm vi hành nghề của
+						họ.
 					</span>
 				</div>
 			)}
@@ -91,6 +116,7 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 								className={sem.btnGhost}
 								onClick={() => actions.markSigned(signable.map((p) => p.id))}
 								disabled={!canAct || !signable.length}
+								title={!sm.grants_cme ? 'Hội nghị chưa bật "Có cấp CME"' : undefined}
 							>
 								<CheckSvg /> Đánh dấu đã ký ({signable.length})
 							</button>
@@ -99,6 +125,13 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 								className={sem.btnPrimary}
 								onClick={() => actions.issueCme(ready, 0)}
 								disabled={!canAct || !ready.length}
+								title={
+									!sm.grants_cme
+										? 'Hội nghị chưa bật "Có cấp CME" — bật ở Danh sách hội thảo → Sửa'
+										: !ready.length
+											? 'Chưa có ai đủ điều kiện (cần điểm danh / đạt bài kiểm tra / khách được duyệt)'
+											: undefined
+								}
 							>
 								<BadgeSvg /> Cấp CME cho {ready.length} người đủ điều kiện
 							</button>

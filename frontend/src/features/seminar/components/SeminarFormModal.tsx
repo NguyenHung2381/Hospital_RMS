@@ -1,7 +1,17 @@
 import React, { useEffect, useId, useState } from 'react';
-import { CalendarSvg, CheckSvg, ChevDSvg } from '@/assets/icons';
+import { CalendarSvg, ChevDSvg } from '@/assets/icons';
 import { apiClient } from '@/shared/api/axios';
-import { DatePicker, Modal, MultiSelect, TimePicker, SearchableSelect } from '@/shared/components';
+import {
+	DatePicker,
+	HelpTip,
+	Modal,
+	ModalActions,
+	MultiSelect,
+	TimePicker,
+	SearchableSelect,
+	ToggleField,
+} from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import {
 	EMPTY_SEMINAR_FORM,
 	EVENT_TYPE_LABELS,
@@ -15,6 +25,7 @@ import styles from '../pages/Seminar.module.css';
 import cs from './SeminarFormModal.module.css';
 import { SeminarLocationField } from './SeminarLocationField';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
+import { catalogApi } from '@/features/catalog/api/catalogApi';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
 // Form gồm 2 phần:
@@ -63,6 +74,8 @@ function toForm(s: Seminar): SeminarForm {
 		organizer_department_id: s.organizer_department_id ?? '',
 		topic_id: s.topic_id ?? '',
 		lesson_hours: numStr(s.lesson_hours),
+		session_count: numStr(s.session_count ?? null),
+		professional_field_id: s.professional_field_id ?? '',
 		required_department_ids: (s.required_departments ?? []).map((d) => d.id),
 	};
 }
@@ -75,6 +88,7 @@ type Errors = Partial<Record<keyof SeminarForm, string>>;
 const FIELD_GROUP: Partial<Record<keyof SeminarForm, GroupKey>> = {
 	cme_default_credits: 'cme',
 	lesson_hours: 'cme',
+	session_count: 'cme',
 	manual_cme_count: 'cme',
 	manual_participant_count: 'counts',
 	manual_internal_count: 'counts',
@@ -107,6 +121,25 @@ const clip = (s: string, n = 60) => {
 };
 const join = (parts: (string | false | null | undefined)[]) =>
 	parts.filter(Boolean).join(' · ');
+
+/** Nhãn ô nhập (+ icon "?" khi có hướng dẫn) */
+function FieldLabel({ htmlFor, help, children }: { htmlFor?: string; help?: string; children: React.ReactNode }) {
+	const label = (
+		<label
+			className={styles.formLabel}
+			htmlFor={htmlFor}
+		>
+			{children}
+		</label>
+	);
+	if (!help) return label;
+	return (
+		<span className={m.formLabelRow}>
+			{label}
+			<HelpTip>{help}</HelpTip>
+		</span>
+	);
+}
 
 /** Một nhóm thu gọn trong "Cấu hình thêm" */
 function ConfigGroup({
@@ -205,6 +238,13 @@ export function SeminarFormModal({
 	const dirty = useFormDirty(form);
 	const [departments, setDepartments] = useState<Option[]>([]);
 	const [topics, setTopics] = useState<Option[]>([]);
+	const [fields, setFields] = useState<Option[]>([]);
+	useEffect(() => {
+		catalogApi
+			.list('professional-fields')
+			.then((r) => setFields(r.data.map((f) => ({ id: f.id, name: f.name }))))
+			.catch(() => {});
+	}, []);
 	useEffect(() => {
 		if (!ht) return;
 		getDepartmentOptions<Option>().then(setDepartments)
@@ -243,13 +283,16 @@ export function SeminarFormModal({
 		cme:
 			form.grants_cme === defaultGrantsCme &&
 			!form.cme_default_credits &&
+			!form.session_count &&
+			!form.professional_field_id &&
 			!form.manual_cme_count &&
 			!(ht && form.lesson_hours)
 				? ''
 				: form.grants_cme
 					? join([
 							'Cấp CME',
-							!ht && form.cme_default_credits && `${form.cme_default_credits} tín chỉ/người`,
+							!ht && form.session_count && `${form.session_count} buổi`,
+							!ht && !form.session_count && form.cme_default_credits && `${form.cme_default_credits} tín chỉ/người`,
 							ht && form.lesson_hours && `${form.lesson_hours} tiết`,
 							form.manual_cme_count && `${form.manual_cme_count} chứng chỉ`,
 						])
@@ -319,6 +362,12 @@ export function SeminarFormModal({
 		if (form.cme_default_credits.trim() && !isDecimal(form.cme_default_credits)) {
 			e.cme_default_credits = 'Phải là số, VD: 3 hoặc 3.5';
 		}
+		if (form.session_count.trim()) {
+			const n = Number(dot(form.session_count));
+			if (!isDecimal(form.session_count) || n < 0.5 || n > 99) {
+				e.session_count = 'Số buổi từ 0,5 đến 99';
+			}
+		}
 		if (form.lesson_hours.trim()) {
 			if (!isDecimal(form.lesson_hours) || Number(dot(form.lesson_hours)) > 999) {
 				e.lesson_hours = 'Số tiết phải là số từ 0 đến 999';
@@ -345,6 +394,7 @@ export function SeminarFormModal({
 			event_year: year,
 			cme_default_credits: dot(form.cme_default_credits),
 			lesson_hours: dot(form.lesson_hours),
+			session_count: dot(form.session_count),
 		});
 	};
 
@@ -386,34 +436,17 @@ export function SeminarFormModal({
 						? 'Thêm hội thảo / hội nghị'
 						: 'Chỉnh sửa hội thảo / hội nghị'
 			}
-			subtitle={
-				mode === 'add'
-					? 'Chỉ cần tên là tạo được — các mục khác bổ sung sau ở Cấu hình thêm'
-					: 'Thông tin sự kiện — người tham dự quản lý ở trang chi tiết'
-			}
+			subtitle={mode === 'edit' ? seminar?.title : undefined}
 			size='lg'
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
-				<>
-					<button
-						type='button'
-						className={styles.btnCancel}
-						onClick={onClose}
-						disabled={loading}
-					>
-						Hủy
-					</button>
-					<button
-						type='button'
-						className={styles.btnPrimary}
-						onClick={submit}
-						disabled={loading}
-					>
-						{loading ? <span className={styles.spinner} /> : <CheckSvg />}
-						{mode === 'add' ? 'Thêm' : 'Lưu thay đổi'}
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={submit}
+					loading={loading}
+					confirmLabel={mode === 'add' ? 'Thêm' : 'Lưu thay đổi'}
+				/>
 			}
 		>
 			<div className={styles.formGrid}>
@@ -529,7 +562,12 @@ export function SeminarFormModal({
 					</div>
 				</div>
 				<div className={styles.formGroup}>
-					<label htmlFor={`${uid}-end-date`} className={styles.formLabel}>Kết thúc</label>
+					<FieldLabel
+						htmlFor={`${uid}-end-date`}
+						help='Giờ kết thúc tính vào ngày kết thúc (trống thì tính ngày bắt đầu).'
+					>
+						Kết thúc
+					</FieldLabel>
 					<div className={styles.dateTimeRow}>
 						<DatePicker
 							id={`${uid}-end-date`}
@@ -549,9 +587,6 @@ export function SeminarFormModal({
 					</div>
 					{errors.end_time && <div className={styles.fieldError}>{errors.end_time}</div>}
 				</div>
-				<span className={`${styles.hint} ${styles.full}`}>
-					Giờ kết thúc tính vào ngày kết thúc (trống thì tính ngày bắt đầu)
-				</span>
 
 				<div className={`${styles.formGroup} ${styles.full}`}>
 					<label className={styles.formLabel} htmlFor={fid('location')}>Địa điểm</label>
@@ -565,10 +600,13 @@ export function SeminarFormModal({
 
 				{/* ── Cấu hình thêm ── */}
 				<div className={cs.configHead}>
-					<div className={cs.configTitle}>
+					<span className={`${m.formLabelRow} ${cs.configTitle}`}>
 						Cấu hình thêm
-						<span className={cs.configHint}>Không bắt buộc — bấm vào từng mục để nhập</span>
-					</div>
+						<HelpTip>
+							Không bắt buộc — chỉ cần tên là tạo được, bấm vào từng mục để bổ sung sau. Người tham dự quản lý ở
+							trang chi tiết.
+						</HelpTip>
+					</span>
 					<button
 						type='button'
 						className={cs.linkBtn}
@@ -584,42 +622,77 @@ export function SeminarFormModal({
 						hint={ht ? 'Cấp CME, số tiết, số chứng chỉ' : 'Cấp CME, tín chỉ mỗi người, số chứng chỉ'}
 						{...groupProps('cme')}
 					>
-						<div className={styles.full}>
-							<label className={styles.inlineSwitch}>
-								<input
-									type='checkbox'
-									role='switch'
-									checked={form.grants_cme}
-									onChange={set('grants_cme')}
-								/>
-								<span className={styles.testSwitchTrack} />
-								Cấp CME cho người tham dự
-							</label>
-						</div>
+						<ToggleField
+							className={styles.full}
+							label='Cấp CME cho người tham dự'
+							checked={form.grants_cme}
+							onChange={(next) => update({ grants_cme: next })}
+						/>
 						{ht && (
 							<div className={styles.formGroup}>
-								<label className={styles.formLabel} htmlFor={fid('lesson_hours')}>Số tiết</label>
+								<FieldLabel
+									htmlFor={fid('lesson_hours')}
+									help='1 tiết = 1 giờ tín chỉ CME (TT 32/2023).'
+								>
+									Số tiết
+								</FieldLabel>
 								{fieldInput('lesson_hours', { inputMode: 'decimal', placeholder: 'VD: 4' })}
-								<span className={styles.hint}>1 tiết = 1 giờ tín chỉ CME (TT 32/2023)</span>
 							</div>
 						)}
 						{form.grants_cme && !ht && (
 							<div className={styles.formGroup}>
-								<label className={styles.formLabel} htmlFor={fid('cme_default_credits')}>Tín chỉ CME / người</label>
-								{fieldInput('cme_default_credits', {
-									inputMode: 'decimal',
-									placeholder: 'VD: 3 hoặc 3.5',
-								})}
+								<label className={styles.formLabel} htmlFor={fid('session_count')}>Số buổi</label>
+								{fieldInput('session_count', { inputMode: 'decimal', placeholder: 'VD: 2' })}
 								<span className={styles.hint}>
-									Số tín chỉ mỗi đại biểu, không phải tổng số chứng chỉ
+									1 buổi = 4 giờ. Tự quy đổi: đại biểu 1,5 giờ/buổi, chủ tọa 2 giờ/buổi, báo cáo viên 2
+									giờ/báo cáo (Phụ lục I TT 32)
 								</span>
 							</div>
 						)}
 						{form.grants_cme && (
 							<div className={styles.formGroup}>
-								<label className={styles.formLabel} htmlFor={fid('manual_cme_count')}>Số lượng chứng chỉ CME</label>
+								<label className={styles.formLabel} htmlFor={fid('professional_field_id')}>
+									Lĩnh vực chuyên môn
+								</label>
+								<select
+									className={styles.formInput}
+									id={fid('professional_field_id')}
+									value={form.professional_field_id}
+									onChange={set('professional_field_id')}
+								>
+									<option value=''>— Chưa chọn —</option>
+									{fields.map((f) => (
+										<option key={f.id} value={f.id}>
+											{f.name}
+										</option>
+									))}
+								</select>
+								<span className={styles.hint}>Đối chiếu với phạm vi hành nghề của người được cấp</span>
+							</div>
+						)}
+						{form.grants_cme && !ht && (
+							<div className={styles.formGroup}>
+								<FieldLabel
+									htmlFor={fid('cme_default_credits')}
+									help='Số tín chỉ mỗi đại biểu, không phải tổng số chứng chỉ. Dùng khi chưa nhập số buổi.'
+								>
+									Tín chỉ CME / người
+								</FieldLabel>
+								{fieldInput('cme_default_credits', {
+									inputMode: 'decimal',
+									placeholder: 'VD: 3 hoặc 3.5',
+								})}
+							</div>
+						)}
+						{form.grants_cme && (
+							<div className={styles.formGroup}>
+								<FieldLabel
+									htmlFor={fid('manual_cme_count')}
+									help='Nhập tay sẽ thay cho số đếm tự động.'
+								>
+									Số lượng chứng chỉ CME
+								</FieldLabel>
 								{fieldInput('manual_cme_count', { inputMode: 'numeric', placeholder: 'VD: 330' })}
-								<span className={styles.hint}>Nhập tay sẽ thay cho số đếm tự động</span>
 							</div>
 						)}
 					</ConfigGroup>
@@ -631,7 +704,7 @@ export function SeminarFormModal({
 							{...groupProps('audience')}
 						>
 							<div className={`${styles.formGroup} ${styles.full}`}>
-								<label className={styles.formLabel}>Khoa bắt buộc tham dự</label>
+								<FieldLabel help='Dùng cho báo cáo nhân viên chưa tham dự.'>Khoa bắt buộc tham dự</FieldLabel>
 								<MultiSelect
 									options={departments.map((d) => ({ id: d.id, label: d.name }))}
 									selected={new Set(form.required_department_ids)}
@@ -639,7 +712,6 @@ export function SeminarFormModal({
 									placeholder='Không bắt buộc'
 									searchable
 								/>
-								<span className={styles.hint}>Dùng cho báo cáo nhân viên chưa tham dự</span>
 							</div>
 						</ConfigGroup>
 					)}
@@ -690,9 +762,6 @@ export function SeminarFormModal({
 								</div>
 							))}
 						</div>
-						<span className={`${styles.hint} ${styles.full}`}>
-							Để trống thì hệ thống đếm theo danh sách người tham dự
-						</span>
 					</ConfigGroup>
 
 					<ConfigGroup
@@ -701,19 +770,25 @@ export function SeminarFormModal({
 						{...groupProps('time')}
 					>
 						<div className={styles.formGroup}>
-							<label className={styles.formLabel} htmlFor={fid('date_text')}>Thời gian (dạng chữ)</label>
+							<FieldLabel
+								htmlFor={fid('date_text')}
+								help='Giữ nguyên chuỗi gốc khi ngày không theo chuẩn.'
+							>
+								Thời gian (dạng chữ)
+							</FieldLabel>
 							{fieldInput('date_text', { placeholder: 'VD: 05-06/06/2026' })}
-							<span className={styles.hint}>Giữ nguyên chuỗi gốc khi ngày không theo chuẩn</span>
 						</div>
 						<div className={styles.formGroup}>
-							<label className={styles.formLabel} htmlFor={fid('event_year')}>Năm sự kiện</label>
+							<FieldLabel
+								htmlFor={fid('event_year')}
+								help='Dùng cho chu trình cấp số CME — trống thì lấy theo ngày bắt đầu.'
+							>
+								Năm sự kiện
+							</FieldLabel>
 							{fieldInput('event_year', {
 								inputMode: 'numeric',
 								placeholder: yearFromDates ? `Theo ngày: ${yearFromDates}` : 'VD: 2026',
 							})}
-							<span className={styles.hint}>
-								Dùng cho chu trình cấp số CME — trống thì lấy theo ngày bắt đầu
-							</span>
 						</div>
 					</ConfigGroup>
 

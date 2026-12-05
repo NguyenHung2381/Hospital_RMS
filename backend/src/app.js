@@ -4,7 +4,7 @@ const logger = require('./config/logger');
 // Kiểm tra biến môi trường trước mọi thứ khác: thiếu biến bắt buộc, secret
 // production yếu, thiếu CORS_ORIGIN... thì dừng (config/env.js).
 const config = require('./config/env').assertValidEnv();
-const { requireModule } = require('./middlewares/moduleGuard');
+const { requireModule, requireFeature } = require('./middlewares/moduleGuard');
 
 const { isProduction, swaggerEnabled } = config;
 
@@ -107,6 +107,7 @@ app.use((req, _res, next) => {
 // Chỉ phục vụ link có chữ ký còn hạn — link được ký ở signUploadUrlsInJson
 // khi API (đã qua kiểm tra quyền) trả đường dẫn file. Xem utils/signedUpload.js.
 const { UPLOADS_ROOT } = require('./utils/uploadPaths');
+const { serveEncryptedUpload } = require('./utils/encryptedUploads');
 // Chỉ ảnh / PDF / video / audio được mở thẳng trên trình duyệt (xem trước,
 // <img>, <video>); còn lại (Office, zip, txt...) luôn tải xuống. File người dùng
 // tải lên không bao giờ được chạy như trang web: CSP sandbox + không script.
@@ -139,6 +140,8 @@ const setUploadHeaders = (res, filePath) => {
 app.use(
 	'/uploads',
 	verifyUploadSignature,
+	// Giấy tờ cá nhân lưu mã hóa (utils/fileCrypto.js) ⇒ giải mã trước khi tới express.static
+	serveEncryptedUpload(setUploadHeaders),
 	express.static(UPLOADS_ROOT, {
 		cacheControl: false,
 		index: false,
@@ -236,6 +239,19 @@ app.use(`${API}/activity-logs`, require('./modules/audit/activityLogs.routes'));
 app.use(`${API}/security-events`, require('./modules/audit/securityEvents.routes'));
 app.use(`${API}/seminars`, requireModule('SEMINAR'), require('./modules/seminars/seminars.routes'));
 app.use(`${API}/cme-records`, requireModule('SEMINAR'), require('./modules/cme/cmeRecords.routes'));
+// Thông báo cơ sở CME theo Phụ lục IV TT 32/2023 — gắn với chương trình đào tạo
+app.use(
+	`${API}/cme-notices`,
+	requireModule('TRAINING'),
+	requireFeature('TT32'),
+	require('./modules/cme/cmeNotices.routes'),
+);
+app.use(
+	`${API}/cme-certificates`,
+	requireModule('SEMINAR'),
+	requireFeature('TT32'),
+	require('./modules/cme/cmeCertificates.routes'),
+);
 app.use(
 	`${API}/trainees`,
 	requireModule('TRAINING'),

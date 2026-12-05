@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EditSvg, InfoSvg, LinkSvg, RefreshSvg, SearchSvg, UserPlusSvg, XSvg } from '@/assets/icons';
-import { Badge, Button, Modal, confirmDialog } from '@/shared/components';
+import { Badge, Button, HelpTip, Modal, ToggleField, confirmDialog } from '@/shared/components';
 import type { BadgeTone } from '@/shared/components';
-import { Toggle } from '@/shared/components/Input/Toggle';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
 import { SkeletonTable } from '@/shared/components/Loading';
 import base from '@/shared/components/Table/CrudPage.module.css';
@@ -192,11 +191,14 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 				</Button>
 			}
 		>
-			<p className={styles.modalNote}>
-				Máy chỉ tự nhận ra học viên khi mã trên máy là 8 số của mã học viên (HV12345678 ⇒ 12345678). Người đã đăng ký
-				vân tay từ trước bằng mã khác thì chọn học viên cho mã đó: lượt chấm của mã (kể cả lượt cũ chưa nhận ra) được
-				tính cho học viên
-				{data?.can_copy && ', vân tay được chép sang mã học viên và sang các máy khác — không phải quét lại'}.
+			<p className={`${styles.modalNote} ${own.intro}`}>
+				Chọn học viên cho các mã trên máy không khớp mã học viên.
+				<HelpTip>
+					Máy chỉ tự nhận ra học viên khi mã trên máy là 8 số của mã học viên (HV12345678 ⇒ 12345678). Người đã đăng
+					ký vân tay từ trước bằng mã khác thì chọn học viên cho mã đó: lượt chấm của mã (kể cả lượt cũ chưa nhận ra)
+					được tính cho học viên
+					{data?.can_copy && ', vân tay được chép sang mã học viên và sang các máy khác — không phải quét lại'}.
+				</HelpTip>
 			</p>
 
 			{data && !data.can_copy && (
@@ -230,20 +232,12 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 			</div>
 
 			{data?.can_copy && unlinkedCount > 0 && (
-				<div className={styles.toggleRow}>
-					<div>
-						<div className={styles.toggleTitle}>Xóa mã cũ khỏi máy sau khi chép xong vân tay</div>
-						<div className={styles.toggleDesc}>
-							Tránh một ngón tay nằm ở hai người trên cùng máy. Tắt nếu mã cũ còn dùng cho việc khác (vd chấm công nhân
-							viên bằng phần mềm khác).
-						</div>
-					</div>
-					<Toggle
-						on={deleteOld}
-						onChange={() => setDeleteOld((v) => !v)}
-						title='Xóa mã cũ khỏi máy sau khi chép xong vân tay'
-					/>
-				</div>
+				<ToggleField
+					label='Xóa mã cũ khỏi máy sau khi chép xong vân tay'
+					help='Tránh một ngón tay nằm ở hai người trên cùng máy. Tắt nếu mã cũ còn dùng cho việc khác (vd chấm công nhân viên bằng phần mềm khác).'
+					checked={deleteOld}
+					onChange={setDeleteOld}
+				/>
 			)}
 
 			{error && <div className={own.error}>{error}</div>}

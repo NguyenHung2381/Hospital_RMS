@@ -230,3 +230,8 @@
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-600);
 }
+
+/* Hộp "Xếp ca": chiều cao cố định khi đổi chế độ — nội dung ngắn nên thấp hơn 680px của size lg */
+.editModal {
+	--modal-fixed-h: 480px;
+}

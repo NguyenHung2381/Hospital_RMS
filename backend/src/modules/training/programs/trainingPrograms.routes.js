@@ -2,10 +2,12 @@ const router = require('express').Router();
 const { body } = require('express-validator');
 const ctrl = require('./trainingProgramController');
 const { authenticate, authorizePermission } = require('../../../middlewares/auth');
+const { requireFeature } = require('../../../middlewares/moduleGuard');
 const { validate } = require('../../../middlewares/errorHandler');
 const { formConfigGuard, bodyVariant } = require('../../forms/formConfigGuard');
 const { createTrainingUpload } = require('../../../middlewares/uploadTraining');
 const uploadExcel = require('../../../middlewares/uploadExcel');
+const dossierCtrl = require('./programDossierController');
 
 const uploadProgramDoc = createTrainingUpload('program_document', {
 	maxSizeMB: Number(process.env.TRAINING_MEDIA_MAX_MB || 300),
@@ -206,6 +208,53 @@ router.patch(
 	'/documents/:docId/download',
 	authorizePermission(['training_programs', 'read']),
 	ctrl.incrementProgramDocumentDownload,
+);
+
+// ─── Hồ sơ chương trình theo Phụ lục III TT 32/2023 (programDossierService): nhu cầu, tổ soạn
+// thảo, hội đồng thẩm định, quyết định ban hành / văn bản đồng ý, công khai ───
+const uploadDossier = createTrainingUpload('program_dossier');
+const canEditProgram = authorizePermission(['training_programs', 'update']);
+// Công tắc Hồ sơ chương trình TT 32 (FEATURE_PROGRAM_DOSSIER, mặc định tắt) — mọi route /:id/dossier*
+router.use('/:id/dossier', requireFeature('PROGRAM_DOSSIER'));
+router.get('/:id/dossier', authorizePermission(['training_programs', 'read']), dossierCtrl.get);
+router.put('/:id/dossier', canEditProgram, dossierCtrl.update);
+router.put(
+	'/:id/dossier/committees/:committee',
+	canEditProgram,
+	[body('members').isArray({ max: 50 }).withMessage('Danh sách thành viên không hợp lệ')],
+	validate,
+	dossierCtrl.setCommittee,
+);
+router.post(
+	'/:id/dossier/files/:kind',
+	canEditProgram,
+	uploadDossier.single('file'),
+	dossierCtrl.uploadFile,
+);
+router.post(
+	'/:id/dossier/members/:memberId/review-file',
+	canEditProgram,
+	uploadDossier.single('file'),
+	dossierCtrl.uploadReviewFile,
+);
+router.post(
+	'/:id/dossier/status',
+	canEditProgram,
+	[
+		body('status')
+			.isIn(['draft', 'appraising', 'issued', 'suspended'])
+			.withMessage('Trạng thái không hợp lệ'),
+	],
+	validate,
+	dossierCtrl.setStatus,
+);
+router.post('/:id/dossier/publish', canEditProgram, dossierCtrl.setPublished);
+router.put(
+	'/:id/dossier/public-documents',
+	canEditProgram,
+	[body('ids').isArray({ max: 500 }).withMessage('Danh sách tài liệu không hợp lệ')],
+	validate,
+	dossierCtrl.setPublicDocuments,
 );
 
 // ─── Kết quả học tập theo chương trình (view chỉ-đọc, dữ liệu từ grades của

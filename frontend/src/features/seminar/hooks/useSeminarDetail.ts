@@ -1,5 +1,6 @@
 import { ApiError } from '@/shared/api/http';
 import { showToast } from '@/shared/utils/feedback';
+import { promptDialog } from '@/shared/components';
 import { useCallback, useEffect, useState } from 'react';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { runBulk } from '../../../shared/utils/runBulk';
@@ -124,8 +125,17 @@ export function useSeminarDetail(id: string) {
 
 	const revoke = useCallback(
 		async (pid: string) => {
+			// Lý do lưu vào sổ số đã thu hồi (TT 32 Điều 9 khoản 4)
+			const reason = await promptDialog({
+				title: 'Thu hồi số CME?',
+				label: 'Lý do thu hồi (ghi vào sổ, số này không được cấp lại)',
+				required: true,
+				multiline: true,
+				confirmLabel: 'Thu hồi',
+			});
+			if (reason === null) return;
 			await run(async () => {
-				await revokeCme(id, pid);
+				await revokeCme(id, pid, reason.trim());
 				showToast('success', 'Đã thu hồi số CME');
 				refresh();
 			}, 'Thu hồi thất bại');

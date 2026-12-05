@@ -84,7 +84,7 @@ export function ProgramCatalogImportModal({ onClose, onImported }: { onClose: ()
 							onClick={commit}
 							disabled={loading || !s?.programs_total}
 						>
-							{loading ? <span className={styles.spinner} /> : <UploadSvg />}
+							{loading && <span className={styles.spinner} />}
 							Nhập {s ? `${s.programs_total} chương trình, ${s.lessons_total} vòng` : ''}
 						</button>
 					)}
@@ -115,10 +115,7 @@ export function ProgramCatalogImportModal({ onClose, onImported }: { onClose: ()
 
 					{s && preview && (
 						<>
-							<div
-								className={`${styles.noticeBox} ${styles.noticeOk}`}
-								style={{ marginTop: 12 }}
-							>
+							<div className={`${styles.noticeBox} ${styles.noticeOk}`}>
 								<CheckSvg />
 								<span>
 									<b>{s.programs_total}</b> chương trình ({s.programs_new} mới

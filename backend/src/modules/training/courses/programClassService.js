@@ -21,6 +21,7 @@ const { genCourseProgramId } = require('../../../utils/idGenerator');
 const { constraintName } = require('../../../utils/dbErrors');
 const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const classZaloGroupService = require('./classZaloGroupService');
+const enrollmentEventService = require('./enrollmentEventService');
 // require muộn — admissionEmail.js dùng CLASS_JOIN_SQL / APPLIES_SQL của file này (vòng require).
 const admissionEmail = () => {
 	return require('./admissionEmail');
@@ -294,6 +295,12 @@ const fillFromWaitlist = async (courseId, actorId, { programId = null } = {}) =>
 	if (moved.length) {
 		broadcast('update', { entity: 'course' });
 		broadcast('update', { entity: 'course_enrollment' });
+		await enrollmentEventService.record(moved, 'decide', {
+			from: 'waitlisted',
+			to: 'approved',
+			note: 'Lớp có chỗ — tự chuyển từ danh sách chờ vào lớp',
+			actorId,
+		});
 		// Vào lớp đã mở ⇒ thư trúng tuyển luôn; lớp chưa mở ⇒ thư báo xếp lớp như cũ.
 		admissionEmail().sendAdmissionEmails(moved, {
 			otherwise: (ids) =>
@@ -409,6 +416,11 @@ const setClassDates = async (courseId, programId, dates, actorId, classId = null
 const openClass = async (courseId, programId, actorId, dates = {}, classId = null) => {
 	const k = await requireClass(courseId, programId, classId);
 	if (k.class_opened_at) throw httpError(400, 'Lớp đã mở rồi.');
+	// TT 32/2023 Điều 4: chương trình đã ban hành, thông báo đã gửi… — cảnh báo hoặc chặn
+	const warnings = await require('../programs/programCompliance').assertCanOpen(
+		courseId,
+		programId,
+	);
 	if (k.class_approved < k.class_min)
 		throw httpError(
 			400,
@@ -445,7 +457,7 @@ const openClass = async (courseId, programId, actorId, dates = {}, classId = nul
 				),
 		},
 	);
-	return { opened: true, trainees: r.recordset.length };
+	return { opened: true, trainees: r.recordset.length, warnings };
 };
 
 /**
@@ -603,6 +615,7 @@ const addClass = async (courseId, programId, actorId) => {
 const moveToClass = async (courseId, enrollmentIds, classId, actorId) => {
 	let moved = 0;
 	let target;
+	let movedIds = [];
 	await withTransaction(async (tx) => {
 		const q = () => new sql.Request(tx);
 		await lockWaitlist(tx);
@@ -634,9 +647,14 @@ const moveToClass = async (courseId, enrollmentIds, classId, actorId) => {
         UPDATE course_enrollments SET class_id = @class_id, updated_at = ${nowSql}, updated_by = @actor_id
         WHERE id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`);
 		moved = rows.length;
+		movedIds = rows;
 	});
 	broadcast('update', { entity: 'course' });
 	broadcast('update', { entity: 'course_enrollment' });
+	await enrollmentEventService.record(movedIds, 'class', {
+		to: `Lớp ${target.class_no}`,
+		actorId,
+	});
 	await notifyIfReady(courseId, target.program_id, moved, target.class_id);
 	// Lớp cũ vừa trống chỗ ⇒ người chờ của khóa được gọi vào.
 	await fillFromWaitlist(courseId, actorId, { programId: target.program_id });

@@ -16,6 +16,7 @@ import { getStaffLicenses } from '../api/staffLicenseApi';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import styles from './StaffLicenses.module.css';
+import { PRACTITIONER_TITLES } from '@/features/seminar/api/cmeRequirementApi';
 
 const DATE_FIELDS = new Set<LicenseField>(['issued_date', 'scope_adjusted_date']);
 const EXCEL_COLS: ExcelColumn<StaffLicense>[] = [
@@ -23,6 +24,10 @@ const EXCEL_COLS: ExcelColumn<StaffLicense>[] = [
 	{ header: 'Họ và tên', value: (x) => x.user_full_name },
 	{ header: 'Khoa/phòng', value: (x) => x.department_name },
 	{ header: 'NHD đủ điều kiện', value: (x) => (x.mentor_eligible ? 'Có' : '') },
+	{
+		header: 'Chức danh hành nghề',
+		value: (x) => (x.practitioner_title ? PRACTITIONER_TITLES[x.practitioner_title] : ''),
+	},
 	...LICENSE_FIELDS.map((f) => ({
 		header: FIELD_LABELS[f],
 		value: (x: StaffLicense) => (DATE_FIELDS.has(f) ? formatDateVN(x[f] as string | null) : x[f]),
@@ -164,6 +169,7 @@ export default function StaffLicenses() {
 												{l.staff_number ? `MNV ${l.staff_number}` : 'Chưa có MNV'}
 												{l.department_name ? ` · ${l.department_name}` : ''}
 												{l.experience_years != null ? ` · ${l.experience_years} năm kinh nghiệm` : ''}
+												{` · ${l.practitioner_title ? PRACTITIONER_TITLES[l.practitioner_title] : 'Chưa khai chức danh'}`}
 											</div>
 											{l.mentor_eligible && (
 												<Badge

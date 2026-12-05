@@ -42,6 +42,9 @@ const isMissingColumn = (/** @type {any} */ err) => has(err, ['42703']);
 /** Ghi vào khoá học đã chốt sổ — trigger của migration 2027-03-01_chot_so_khoa_hoc (RMS01). */
 const isCourseClosed = (/** @type {any} */ err) => has(err, ['RMS01']);
 
+/** Trigger trg_cme_records_cert_guard: dòng CME đã in giấy chứng nhận còn hiệu lực. */
+const isCmeCertLocked = (/** @type {any} */ err) => has(err, ['RMS02']);
+
 /** Thiếu bảng hoặc cột (migration chưa chạy). */
 const isMissingObject = (/** @type {any} */ err) => isMissingTable(err) || isMissingColumn(err);
 
@@ -82,6 +85,7 @@ module.exports = {
 	isMissingTable,
 	isMissingColumn,
 	isCourseClosed,
+	isCmeCertLocked,
 	isMissingObject,
 	isDeadlock,
 	constraintName,

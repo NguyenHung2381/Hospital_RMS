@@ -40,6 +40,8 @@ export function AssignTopicsModal({
 	}, [loadTopics]);
 
 	const toggle = (id: string) => {
+		// Đã chọn lại thì bỏ lỗi "chọn ít nhất một đề tài" của lần bấm trước
+		setError((e) => (e === 'Vui lòng chọn ít nhất một đề tài' ? '' : e));
 		setSelected((prev) => {
 			const next = new Set(prev);
 			if (next.has(id)) next.delete(id);
@@ -104,9 +106,7 @@ export function AssignTopicsModal({
 							/>
 							<div style={{ minWidth: 0 }}>
 								<div className={styles.topicTitle}>{t.title}</div>
-								<div className={styles.topicDept}>
-									{t.department_name ?? ''}
-								</div>
+								{t.department_name && <div className={styles.topicDept}>{t.department_name}</div>}
 							</div>
 						</label>
 					))}

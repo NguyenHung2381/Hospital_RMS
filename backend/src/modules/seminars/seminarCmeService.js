@@ -20,6 +20,7 @@ const { broadcast } = require('../events/eventService');
 const { ensureSeminar, SELF_CREATED_SQL } = require('./seminarParticipantService');
 const { httpError } = require('../../utils/httpError');
 const { SCALED_SCORE_SQL } = require('../../utils/seminarTest');
+const { SEMINAR_CREDITS_SQL } = require('../cme/cmeConversion');
 
 // ─── CME ─────────────────────────────────────────────────────────────────────
 
@@ -104,13 +105,14 @@ const issueCme = async (seminarId, participantIds, actorId, { year } = {}) => {
 			const upd = await new sql.Request(tx)
 				.input('pid', sql.VarChar(24), pid)
 				.input('year', sql.Int, cmeYear)
-				.input('seq', sql.Int, seq)
-				.input('credits', sql.Decimal(4, 1), seminar.cme_default_credits ?? null).query(`
-          UPDATE seminar_participants
+				.input('seq', sql.Int, seq).query(`
+          UPDATE seminar_participants p
           SET cme_year = @year, cme_seq = @seq, cme_status = 'issued',
-              cme_issued_date = COALESCE(cme_issued_date, CAST(${nowSql} AS DATE)),
-              cme_credits = COALESCE(cme_credits, @credits)
-          WHERE id = @pid AND cme_seq IS NULL;
+              cme_issued_date = COALESCE(p.cme_issued_date, CAST(${nowSql} AS DATE)),
+              -- Chưa nhập tay ⇒ quy đổi theo vai trò (Phụ lục I, cme/cmeConversion.js)
+              cme_credits = COALESCE(p.cme_credits,
+                (SELECT ${SEMINAR_CREDITS_SQL} FROM seminars s WHERE s.id = p.seminar_id))
+          WHERE p.id = @pid AND p.cme_seq IS NULL;
         `);
 			// Chốt chặn cuối: không bao giờ thay số đã cấp — huỷ cả lượt (số vừa lấy cũng hoàn lại)
 			if (!upd.rowsAffected?.[0]) {
@@ -126,10 +128,19 @@ const issueCme = async (seminarId, participantIds, actorId, { year } = {}) => {
 	return result;
 };
 
-// Thu hồi số CME — tạo lỗ hổng trong sổ, không tự dồn.
-const revokeCme = async (seminarId, pid, actorId) => {
-	await withActorTransaction(actorId, (tx) =>
-		tx
+// Thu hồi số CME — số không dồn, không cấp lại. Trigger trg_seminar_participants_cme_revocation
+// ghi số cũ + người + lý do vào seminar_cme_revocations (TT 32/2023 Điều 9 khoản 4: cơ sở quản
+// lý, lưu trữ việc xác nhận) trước khi dòng tham dự mất số.
+const revokeCme = async (seminarId, pid, actorId, reason = '') => {
+	const why = String(reason ?? '')
+		.trim()
+		.slice(0, 500);
+	await withActorTransaction(actorId, async (tx) => {
+		await tx
+			.request()
+			.input('why', sql.NVarChar(500), why)
+			.query("SELECT set_config('app.cme_revoke_reason', @why, true)");
+		await tx
 			.request()
 			.input('sid', sql.VarChar(20), seminarId)
 			.input('pid', sql.VarChar(24), pid)
@@ -137,9 +148,26 @@ const revokeCme = async (seminarId, pid, actorId) => {
       UPDATE seminar_participants
       SET cme_year = NULL, cme_seq = NULL, cme_status = 'none', cme_issued_date = NULL
       WHERE id = @pid AND seminar_id = @sid;
-    `),
-	);
+    `);
+	});
 	broadcast('update', { entity: 'seminar' });
+};
+
+// Số CME đã thu hồi của một năm (sổ CME hiện cả số đã thu hồi)
+const listRevocations = async (year) => {
+	const pool = await getPool();
+	const r = await pool.request().input('year', sql.Int, parseInt(String(year), 10) || 0).query(`
+    SELECT r.id, r.cme_year, r.cme_seq, CASE WHEN r.cme_seq < 10000 THEN RIGHT(CONCAT('0000', r.cme_seq), 4) ELSE CAST(r.cme_seq AS VARCHAR(10)) END AS cme_certificate_no,
+           r.participant_id, r.seminar_id, s.title AS seminar_title, r.full_name, r.dob,
+           r.organization, r.participation_type, r.cme_credits, r.cme_issued_date, r.reason,
+           r.revoked_at, r.revoked_by, u.full_name AS revoked_by_name
+    FROM seminar_cme_revocations r
+    LEFT JOIN seminars s ON s.id = r.seminar_id
+    LEFT JOIN users u ON u.id = r.revoked_by
+    WHERE r.cme_year = @year
+    ORDER BY r.cme_seq
+  `);
+	return r.recordset;
 };
 
 // Đổi trạng thái issued ↔ signed hàng loạt
@@ -171,5 +199,6 @@ module.exports = {
 	CME_ELIGIBLE_SQL,
 	issueCme,
 	revokeCme,
+	listRevocations,
 	setCmeStatus,
 };

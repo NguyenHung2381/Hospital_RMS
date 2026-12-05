@@ -183,7 +183,10 @@ const storedProfileOf = async (account) => {
 const PUBLIC_FILLABLE = PROFILE_KEYS.filter((k) => k !== 'email');
 // Dữ liệu nhạy cảm chỉ tự điền khi người gửi đã chứng minh là chủ hồ sơ (xác minh mã gửi tới
 // email trong hồ sơ nhân sự). Đơn nháp tải về ngay (chưa xác minh) không bao giờ in các trường này.
+// Dân tộc là dữ liệu cá nhân nhạy cảm theo luật (registrationConstants.SENSITIVE_FIELDS) — còn
+// phải có đồng ý riêng mới được lưu (publicRegistrationSnapshot.buildSnapshot).
 const SENSITIVE = new Set([
+	'ethnicity',
 	'dob',
 	'national_id',
 	'national_id_issued_date',

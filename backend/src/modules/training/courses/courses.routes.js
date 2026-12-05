@@ -1,16 +1,18 @@
 const router = require('express').Router();
-const { body, query } = require('express-validator');
+const { body, param, query } = require('express-validator');
 const ctrl = require('./courseController');
+const tt32Ctrl = require('./courseTt32Controller');
 const practiceCtrl = require('./practiceRecordController');
 const waitlistCtrl = require('./waitlistController');
 const transferCtrl = require('./enrollmentTransferController');
 const registrationCtrl = require('./registrationReviewController');
 const { updateRegistrationSettingsRules } = require('./registrationSettings.validators');
 const enrollmentExportCtrl = require('./enrollmentExportController');
+const enrollmentBulkCtrl = require('./enrollmentBulkController');
 const { listPending: tuitionPending } = require('../tuition/tuitionController');
 const uploadExcel = require('../../../middlewares/uploadExcel');
 const { authenticate, authorizePermission } = require('../../../middlewares/auth');
-const { requireModule } = require('../../../middlewares/moduleGuard');
+const { requireModule, requireFeature } = require('../../../middlewares/moduleGuard');
 const { validate } = require('../../../middlewares/errorHandler');
 const { formConfigGuard, bodyVariant } = require('../../forms/formConfigGuard');
 const { createTrainingUpload } = require('../../../middlewares/uploadTraining');
@@ -174,6 +176,40 @@ router.put(
 	validate,
 	registrationCtrl.updateSettings,
 );
+// Yêu cầu của người đăng ký về dữ liệu cá nhân (rút đơn, rút đồng ý, xóa, bản sao...) — sổ theo
+// dõi + đóng yêu cầu kèm kết quả (registration/registrationDataRequestService). Trước '/:id'.
+router.get(
+	'/data-requests',
+	requireFeature('DATA_REQUESTS'),
+	authorizePermission(['courses', 'approve']),
+	[query('status').optional().isIn(['open', 'resolved', 'all'])],
+	validate,
+	registrationCtrl.listDataRequests,
+);
+router.get(
+	'/data-requests/count',
+	requireFeature('DATA_REQUESTS'),
+	authorizePermission(['courses', 'approve']),
+	registrationCtrl.countDataRequests,
+);
+router.patch(
+	'/data-requests/:dataRequestId',
+	requireFeature('DATA_REQUESTS'),
+	authorizePermission(['courses', 'approve']),
+	coursePolicy.courseScoped('approve'),
+	[
+		param('dataRequestId').isInt({ min: 1 }).withMessage('Mã yêu cầu không hợp lệ'),
+		body('status').isIn(['done', 'rejected']).withMessage('Trạng thái xử lý không hợp lệ'),
+		body('resolution')
+			.isString()
+			.trim()
+			.isLength({ min: 1, max: 1000 })
+			.withMessage('Vui lòng ghi kết quả xử lý (tối đa 1000 ký tự)'),
+		body('erase').optional().isBoolean({ strict: true }).withMessage('erase phải là true/false'),
+	],
+	validate,
+	registrationCtrl.resolveDataRequest,
+);
 router.get('/:id', authorizePermission(['courses', 'read']), ctrl.getById);
 
 router.post(
@@ -322,6 +358,61 @@ router.post(
 	validate,
 	ctrl.moveToClass,
 );
+// Tab Học viên — thao tác hàng loạt trên người đã chọn (chỉ lượt ghi danh của khóa :id).
+const enrollmentIdsRule = body('enrollment_ids')
+	.isArray({ min: 1, max: 500 })
+	.withMessage('Chọn từ 1 đến 500 học viên');
+router.post(
+	'/:id/enrollments/bulk-progress',
+	requireFeature('ENROLLMENT_BULK'),
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	[
+		enrollmentIdsRule,
+		body('progress_status')
+			.isIn(['in_progress', 'completed', 'dropped'])
+			.withMessage('Tiến độ không hợp lệ'),
+		body('progress_date')
+			.optional({ nullable: true, checkFalsy: true })
+			.isISO8601()
+			.withMessage('Ngày không hợp lệ'),
+		body('progress_reason').optional({ nullable: true }).isString().isLength({ max: 500 }),
+	],
+	validate,
+	enrollmentBulkCtrl.bulkProgress,
+);
+router.post(
+	'/:id/enrollments/notify',
+	requireFeature('ENROLLMENT_BULK'),
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	[
+		enrollmentIdsRule,
+		body('subject')
+			.isString()
+			.trim()
+			.notEmpty()
+			.isLength({ max: 150 })
+			.withMessage('Tiêu đề 1–150 ký tự'),
+		body('message')
+			.isString()
+			.trim()
+			.notEmpty()
+			.isLength({ max: 3000 })
+			.withMessage('Nội dung 1–3000 ký tự'),
+	],
+	validate,
+	enrollmentBulkCtrl.notify,
+);
+router.post(
+	'/:id/enrollments/remind-dossier',
+	requireFeature('ENROLLMENT_BULK'),
+	authorizePermission(['courses', 'approve']),
+	courseScoped('approve'),
+	[enrollmentIdsRule],
+	validate,
+	enrollmentBulkCtrl.remindDossier,
+);
 // Người chờ từ đợt trước (cùng chương trình, nội viện): gợi ý + cán bộ chọn chuyển sang đợt này.
 router.get(
 	'/:id/waitlist-candidates',
@@ -442,9 +533,23 @@ router.put(
 	'/enrollments/:enrollmentId/decide',
 	authorizePermission(['courses', 'approve']),
 	courseScoped('approve'),
-	[body('status').isIn(['approved', 'rejected'])],
+	[
+		body('status').isIn(['approved', 'rejected']),
+		body('note')
+			.optional({ nullable: true })
+			.isString()
+			.isLength({ max: 500 })
+			.withMessage('Lý do tối đa 500 ký tự'),
+	],
 	validate,
 	ctrl.decideEnrollment,
+);
+// Lịch sử 1 lượt ghi danh (duyệt / hủy duyệt, chuyển lớp, tiến độ, thông báo đã gửi…)
+router.get(
+	'/enrollments/:enrollmentId/events',
+	requireFeature('ENROLLMENT_BULK'),
+	authorizePermission(['courses', 'read']),
+	enrollmentBulkCtrl.listEvents,
 );
 router.post(
 	'/enrollments/bulk-decide',
@@ -676,6 +781,51 @@ router.post(
 	[body('token').notEmpty(), body('device_id').isString().isLength({ min: 16, max: 64 })],
 	validate,
 	ctrl.checkInSelf,
+);
+
+// Nhật ký tham dự trực tuyến (Zoom / Meet / Teams, .xlsx hoặc .csv) ⇒ điểm danh 'online' —
+// chỉ khóa "trực tiếp kết hợp trực tuyến" (TT 32/2023 Điều 4 khoản 1 điểm c)
+const uploadOnlineLog = require('../../../middlewares/secureUpload').secureUpload(
+	require('multer')({
+		storage: require('multer').memoryStorage(),
+		limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+		fileFilter: (_req, file, cb) =>
+			/\.(xlsx|csv)$/i.test(file.originalname)
+				? cb(null, true)
+				: cb(require('../../../utils/httpError').httpError(400, 'Chỉ nhận file .xlsx hoặc .csv')),
+	}),
+	{ quota: false },
+);
+router.post(
+	'/sessions/:sessionId/attendance-online',
+	requireFeature('TT32'),
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	uploadOnlineLog.single('file'),
+	tt32Ctrl.importOnline,
+);
+
+// ─── Thông tư 32/2023: hình thức tổ chức, công khai kế hoạch lớp, cảnh báo tuân thủ ───
+router.get(
+	'/:id/tt32',
+	requireFeature('TT32'),
+	authorizePermission(['courses', 'read']),
+	tt32Ctrl.getInfo,
+);
+router.put(
+	'/:id/tt32',
+	requireFeature('TT32'),
+	authorizePermission(['courses', 'update']),
+	courseScoped('update'),
+	[
+		body('delivery_mode')
+			.optional({ values: 'null' })
+			.isIn(['in_person', 'blended', ''])
+			.withMessage('Hình thức tổ chức không hợp lệ'),
+		body('plan_published').optional().isBoolean(),
+	],
+	validate,
+	tt32Ctrl.update,
 );
 
 // ─── Documents (tài liệu riêng của khóa — tài liệu chung gán ở chương trình) ───────────────────────────────────

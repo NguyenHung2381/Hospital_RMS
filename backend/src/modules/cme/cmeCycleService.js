@@ -52,7 +52,8 @@ const getCycleSettings = async () => {
 // (xem utils/deptAccount.js) vì trả về nhiều dòng.
 const PEOPLE_SELECT = `
   SELECT u.id, u.full_name, u.staff_number, u.department_id, d.name AS department_name,
-         sl.license_no, sl.issued_date AS license_issued_date
+         sl.license_no, sl.issued_date AS license_issued_date, sl.id AS license_id,
+         sl.practitioner_title
   FROM users u
   LEFT JOIN departments d ON d.id = u.department_id
   LEFT JOIN staff_practice_licenses sl ON sl.user_id = u.id
@@ -72,8 +73,23 @@ const loadPeople = async ({ scope = 'licensed', department_id, search, userId } 
 		where.push('u.id = @user_id');
 		req.input('user_id', sql.VarChar(20), userId);
 	}
-	// Người hành nghề = có hồ sơ giấy phép hành nghề
-	if (scope !== 'all' && !userId) where.push('sl.id IS NOT NULL');
+	// Phạm vi (khoản 1 Điều 22 Luật KBCB 2023 — 8 chức danh phải cập nhật kiến thức):
+	//   licensed (mặc định) có hồ sơ giấy phép, trừ người đã đánh dấu "không thuộc diện";
+	//   practitioners  đã khai 1 trong 8 chức danh;
+	//   needs_info     có giấy phép nhưng chưa khai chức danh hoặc chưa có ngày cấp;
+	//   all            mọi nhân sự đang hoạt động.
+	if (!userId) {
+		if (scope === 'practitioners')
+			where.push("sl.practitioner_title IS NOT NULL AND sl.practitioner_title <> 'not_required'");
+		else if (scope === 'needs_info')
+			where.push(
+				"sl.id IS NOT NULL AND (sl.practitioner_title IS NULL OR (sl.issued_date IS NULL AND sl.practitioner_title <> 'not_required'))",
+			);
+		else if (scope !== 'all')
+			where.push(
+				"sl.id IS NOT NULL AND (sl.practitioner_title IS NULL OR sl.practitioner_title <> 'not_required')",
+			);
+	}
 	if (department_id) {
 		where.push('u.department_id = @department_id');
 		req.input('department_id', sql.VarChar(20), department_id);
@@ -154,6 +170,8 @@ const evaluatePeople = async (people, { today, cycleYears, requiredHours }) => {
 			department_id: p.department_id ?? null,
 			department_name: p.department_name ?? null,
 			license_no: p.license_no ?? null,
+			practitioner_title: p.practitioner_title ?? null,
+			has_license: !!p.license_id,
 			...evaluateCycle({
 				issuedDate: p.license_issued_date,
 				today,
@@ -192,8 +210,19 @@ const getCycleReport = async (query = {}, { today = todayKeyVN() } = {}) => {
 	const rows = await evaluatePeople(people, { today, ...settings });
 
 	// Tổng hợp theo trạng thái trên tập đã lọc khoa/tìm kiếm, TRƯỚC khi lọc theo status
-	const summary = { total: rows.length, ...Object.fromEntries(STATUSES.map((s) => [s, 0])) };
-	for (const r of rows) summary[r.status]++;
+	const summary = {
+		total: rows.length,
+		...Object.fromEntries(STATUSES.map((s) => [s, 0])),
+		// Thiếu dữ liệu để xác định đúng nghĩa vụ: chưa khai chức danh / chưa có ngày cấp GPHN
+		no_title: 0,
+		no_issued_date: 0,
+	};
+	for (const r of rows) {
+		summary[r.status]++;
+		if (r.has_license && !r.practitioner_title) summary.no_title++;
+		if (r.has_license && r.basis === 'calendar' && r.practitioner_title !== 'not_required')
+			summary.no_issued_date++;
+	}
 
 	const picked = status?.length ? rows.filter((r) => status.includes(r.status)) : rows;
 	picked.sort(compareRows(sort));

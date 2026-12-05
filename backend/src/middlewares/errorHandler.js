@@ -10,6 +10,7 @@ const {
 	isForeignKeyViolation,
 	isCheckViolation,
 	isCourseClosed,
+	isCmeCertLocked,
 	constraintName,
 } = require('../utils/dbErrors');
 
@@ -66,6 +67,13 @@ const errorHandler = (err, req, res, next) => {
 			return error(
 				res,
 				'Khóa học đã chốt sổ — điểm danh, điểm và ghi danh không sửa được. Người có quyền "Mở lại sổ khóa học" mở lại sổ trước.',
+				409,
+			);
+		}
+		if (isCmeCertLocked(err)) {
+			return error(
+				res,
+				'Ghi nhận CME này đã được cấp giấy chứng nhận — thu hồi giấy trước khi sửa nội dung, đổi trạng thái hoặc xóa.',
 				409,
 			);
 		}

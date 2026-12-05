@@ -874,6 +874,39 @@
 	background: var(--color-primary-dark);
 	border-color: var(--color-primary-dark);
 }
+/* Điện thoại: tab giấy đệm 32px + gối mép tràn khỏi màn (3 tab đã > 375px) → tab cuối bị
+   cắt, phải vuốt ngang mới thấy. Chia đều bề ngang, nhãn dài xuống 2 dòng; bỏ hình thang
+   (tab hẹp, cao 2 dòng thì méo). Mọi tab cao bằng nhau (stretch), tab chưa mở chừa 6px
+   phía trên để tab đang mở vẫn nhô cao hơn và liền xuống đường kẻ. */
+@media (max-width: 640px) {
+	.sectionTabs {
+		align-items: stretch;
+		gap: var(--space-1);
+		padding: var(--space-1) 0 0;
+	}
+	.sectionTab,
+	.sectionTabActive,
+	.sectionTabActive:hover {
+		flex: 1 1 0;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin-right: 0;
+		padding: calc(var(--space-2) + 6px) var(--space-1) calc(var(--space-2) + 2px);
+		line-height: 1.25;
+		text-align: center;
+		white-space: normal;
+	}
+	.sectionTab::before {
+		inset: 6px 0 2px;
+		transform: none;
+	}
+	.sectionTabActive::before,
+	.sectionTabActive:hover::before {
+		inset: 0;
+	}
+}
 
 .pageTitle {
 	font-family: var(--font-display);

@@ -1,8 +1,8 @@
 import { Toggle } from '@/shared/components/Input/Toggle';
 import { FormField } from '@/shared/components/Input/FormField';
 import { PasswordInput } from '@/shared/components/Input/PasswordInput';
-import { Modal, SearchableSelect } from '@/shared/components';
-import { CheckSvg, ChevDSvg, EditSvg, KeySvg } from '@/assets/icons';
+import { Modal, SearchableSelect, ToggleField } from '@/shared/components';
+import { ChevDSvg, EditSvg, KeySvg } from '@/assets/icons';
 import { useState } from 'react';
 import type { SimpleItem } from '../api/userApi';
 import styles from '../pages/UserList.module.css';
@@ -98,8 +98,11 @@ export function UserModal({
 		const e: FormErrors = {};
 		if (!form.full_name.trim()) e.full_name = 'Vui lòng nhập họ và tên';
 		const staffNumStr = String(form.staff_number ?? '').trim();
-		if (staffNumStr && !/^\d+$/.test(staffNumStr))
-			e.staff_number = 'Mã nhân viên chỉ được chứa chữ số';
+		// Bắt buộc khi tạo mới (nhãn có *); tài khoản cũ không có mã (vd tài khoản khoa) vẫn sửa được
+		if (!staffNumStr) {
+			if (mode === 'create') e.staff_number = 'Vui lòng nhập mã nhân viên';
+		} else if (!/^\d{1,9}$/.test(staffNumStr))
+			e.staff_number = 'Mã nhân viên chỉ gồm chữ số (tối đa 9 chữ số)';
 		if (!form.username.trim()) e.username = 'Vui lòng nhập tên đăng nhập';
 		else if (form.username.length < 3)
 			e.username = 'Tên đăng nhập ít nhất 3 ký tự';
@@ -135,7 +138,7 @@ export function UserModal({
 					: { background: 'var(--tone-blue-bg)', color: 'var(--tone-blue-fg)' }
 			}
 			title={mode === 'create' ? 'Cấp tài khoản mới' : 'Chỉnh sửa tài khoản'}
-			subtitle={mode === 'create' ? 'Tạo tài khoản cho cán bộ / nhân viên' : `Cập nhật thông tin — ${user?.full_name ?? user?.username}`}
+			subtitle={mode === 'create' ? undefined : (user?.full_name ?? user?.username)}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -171,13 +174,9 @@ export function UserModal({
 								Đang lưu...
 							</>
 						) : mode === 'create' ? (
-							<>
-								<KeySvg /> Cấp tài khoản
-							</>
+							'Cấp tài khoản'
 						) : (
-							<>
-								<CheckSvg /> Lưu thay đổi
-							</>
+							'Lưu thay đổi'
 						)}
 					</button>
 				</>
@@ -202,13 +201,13 @@ export function UserModal({
 				<FormField
 					htmlFor='staff_number'
 					label='Mã nhân viên'
-					required
+					required={mode === 'create'}
 					error={errors.staff_number}
 				>
 					<input
 						id='staff_number'
 						className={`${styles.formInput} ${errors.staff_number ? styles.inputError : ''}`}
-						placeholder='vd: BV001234'
+						placeholder='vd: 1234'
 						value={form.staff_number}
 						onChange={(e) => set('staff_number', e.target.value.trim())}
 					/>
@@ -337,20 +336,12 @@ export function UserModal({
 				</FormField>
 			</div>
 
-			<div className={styles.formToggleRow}>
-				<div>
-					<div className={styles.formToggleLabel}>Trạng thái tài khoản</div>
-					<div className={styles.formToggleSub}>
-						{form.is_active
-							? 'Tài khoản đang hoạt động'
-							: 'Tài khoản bị tạm khóa'}
-					</div>
-				</div>
-				<Toggle
-					on={form.is_active}
-					onChange={() => set('is_active', !form.is_active)}
-				/>
-			</div>
+			<ToggleField
+				label='Tài khoản đang hoạt động'
+				help='Tắt để tạm khóa tài khoản.'
+				checked={form.is_active}
+				onChange={(next) => set('is_active', next)}
+			/>
 		</Modal>
 	);
 }

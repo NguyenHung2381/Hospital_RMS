@@ -148,22 +148,26 @@
 	   pointer: coarse trong Table.module.css, nạp sau file này). */
 	/* Nhãn dài (vd "Hủy duyệt (đăng ký nhưng không đi học)") xuống dòng trong nút thay vì
 	   đẩy cả hàng nút rộng hơn thẻ — hàng căn phải nên phần thừa sẽ thò ra mép trái. */
-	/* basis cố định (không auto): xếp hàng theo số nút chứ không theo độ dài chữ — 2 nút
-	   chữ + "⋮" vừa một hàng thẻ 375px; 4 nút trở lên chia 2 hàng; chữ dài xuống dòng trong nút */
+	/* basis theo độ dài chữ (tối thiểu 88px): basis cố định 88px chia đều nên nhãn dài hơn
+	   ("Nhân bản khóa") bị bẻ 2 dòng dù nút bên cạnh ("Sửa") còn thừa chỗ. Hết chỗ thì cả nút
+	   xuống hàng; nhãn dài hơn cả hàng thì xuống dòng trong nút (max-width 100%). */
 	.action.action {
-		flex: 1 1 88px;
+		flex: 1 1 auto;
 		width: auto;
-		min-width: 0;
+		min-width: min(88px, 100%);
 		max-width: 100%;
 		height: auto;
 		min-height: 40px;
-		gap: 6px;
-		padding: 6px var(--space-2);
+		gap: 4px;
+		padding: 6px;
 	}
-	/* Hàng nút cuối thẻ: giãn đều hết bề ngang, hết chỗ thì xuống dòng */
-	.actions {
+	/* Hàng nút cuối thẻ: giãn đều hết bề ngang, hết chỗ thì xuống dòng.
+	   Khe 8px (không phải 12px của luật pointer: coarse): thẻ 375px chỉ còn ~75px cho chữ nên
+	   "Sửa thông tin" / "Nhân bản khóa" bị bẻ 2 dòng. 8px vẫn đủ để vùng bấm 48px không chồng nhau. */
+	.actions.actions {
 		flex: 1 1 100%;
 		flex-wrap: wrap;
+		gap: var(--space-2);
 		min-width: 0;
 		max-width: 100%;
 	}
@@ -187,6 +191,7 @@
 	.actionMore.actionMore {
 		flex: 0 0 auto;
 		width: 40px;
+		min-width: 0;
 		padding: 0;
 	}
 	.actionMore .actionLabel {

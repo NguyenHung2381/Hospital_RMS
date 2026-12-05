@@ -46,13 +46,21 @@
 	flex: 0 1 240px;
 	min-width: 180px;
 }
+/* Ô nhập dùng chung (Table.module.css .searchInput) rộng cố định 240px: khung co còn
+   160px (≥901px, có menu trái, hàng cấm xuống dòng) thì ô nhập tràn đè lên ô Chương trình */
+.search input {
+	width: 100%;
+	min-width: 0;
+}
 .filters > .filter {
 	flex: 0 1 auto;
 	min-width: 110px !important;
 }
 /* flex-wrap bẻ dòng TRƯỚC khi co ô ⇒ màn đủ rộng thì cấm xuống dòng để các ô co lại
-   (cắt chữ "Tháng bắt đầu: tất cả"); màn hẹp hơn mới cho xuống dòng. */
-@media (min-width: 901px) {
+   (cắt chữ "Tháng bắt đầu: tất cả"); màn hẹp hơn mới cho xuống dòng. Ngưỡng 1280px chứ
+   không 901px: menu trái chiếm ~290px nên ở ~1050px vùng bảng chỉ còn ~720px, cấm xuống
+   dòng thì ô nào cũng bị cắt cụt ("Chương trìr", "Đợt: tất c"). */
+@media (min-width: 1280px) {
 	.filters {
 		flex-wrap: nowrap;
 	}
@@ -211,6 +219,12 @@
 		width: 100%;
 		max-width: none;
 		min-height: 44px;
+	}
+	.search {
+		flex-basis: 100%;
+	}
+	.search input {
+		height: 44px;
 	}
 	.table {
 		min-width: 0;

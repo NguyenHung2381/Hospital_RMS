@@ -32,6 +32,9 @@ const LearningResultLookup = lazy(
 const RegistrationLookupPage = lazy(
 	() => import('../../features/public/pages/RegistrationLookupPage'),
 );
+const PrivacyNoticePage = lazy(
+	() => import('../../features/public/pages/PrivacyNoticePage'),
+);
 const TopicStatusLookup = lazy(
 	() => import('../../features/public/pages/TopicStatusLookup'),
 );
@@ -43,6 +46,7 @@ const SeminarRegisterPublic = lazy(
 );
 const SeminarTicket = lazy(() => import('../../features/public/pages/SeminarTicket'));
 const SeminarTestQrPublic = lazy(() => import('../../features/public/pages/SeminarTestQrPublic'));
+const CmePublicInfo = lazy(() => import('../../features/public/pages/CmePublicInfo'));
 const NotFound = lazy(() => import('../../shared/pages/NotFound'));
 
 export const publicRoutes: RouteObject[] = [
@@ -136,10 +140,28 @@ export const publicRoutes: RouteObject[] = [
 		),
 	},
 	{
+		// Thông báo xử lý dữ liệu cá nhân của form đăng ký khóa học (Luật BVDLCN 2025)
+		path: '/chinh-sach-du-lieu-dang-ky',
+		element: (
+			<LazyRoute title='Thông báo xử lý dữ liệu cá nhân'>
+				<PrivacyNoticePage />
+			</LazyRoute>
+		),
+	},
+	{
 		path: '/tra-cuu-ho-so/:maTraCuu?',
 		element: (
 			<LazyRoute title='Tra cứu hồ sơ đề tài'>
 				<TopicStatusLookup />
+			</LazyRoute>
+		),
+	},
+	{
+		// Công khai chương trình + kế hoạch lớp theo TT 32/2023 Điều 4 khoản 1 điểm b, d, h
+		path: '/cong-khai-dao-tao',
+		element: (
+			<LazyRoute title='Chương trình và kế hoạch đào tạo'>
+				<CmePublicInfo />
 			</LazyRoute>
 		),
 	},

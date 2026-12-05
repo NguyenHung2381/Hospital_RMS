@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { CheckSvg, PlusSvg, UserPlusSvg } from '@/assets/icons';
+import { UserPlusSvg } from '@/assets/icons';
 import { DatePicker, FileDropzone, Modal } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
@@ -123,11 +123,7 @@ export function QuickAddExternalTraineeModal({
 			onClose={onClose}
 			icon={<UserPlusSvg />}
 			title='Thêm nhanh học viên ngoại viện'
-			subtitle={
-				addedCount
-					? `Đã thêm ${addedCount} học viên trong lượt này — nhập người tiếp theo`
-					: 'Chỉ cần thông tin cơ bản, bổ sung chi tiết sau ở hồ sơ học viên'
-			}
+			subtitle={addedCount ? `Đã thêm ${addedCount} học viên trong lượt này — nhập người tiếp theo` : undefined}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -147,7 +143,7 @@ export function QuickAddExternalTraineeModal({
 						disabled={saving}
 						title='Lưu rồi xóa trắng form để nhập người kế tiếp'
 					>
-						<PlusSvg /> Lưu &amp; thêm tiếp
+						Lưu &amp; thêm tiếp
 					</button>
 					<button
 						type='button'
@@ -155,7 +151,7 @@ export function QuickAddExternalTraineeModal({
 						onClick={() => void save(false)}
 						disabled={saving}
 					>
-						{saving ? <span className={m.spinner} /> : <CheckSvg />}
+						{saving && <span className={m.spinner} />}
 						Thêm học viên
 					</button>
 				</>

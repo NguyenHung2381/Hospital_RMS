@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { attendanceModeLabel } from '@/shared/utils/attendanceMode';
 import { BookOpenSvg } from '@/assets/icons';
-import { Badge, InlineLoading, Modal, ModalActions, SelectCheckbox } from '@/shared/components';
+import { Badge, InlineLoading, Modal, ModalActions, SelectCheckbox, ToggleField } from '@/shared/components';
 import m from '@/shared/components/Modal/Modal.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
@@ -96,6 +96,8 @@ export function PatternCoursesModal({
 			title='Khóa học áp dụng mẫu ca'
 			subtitle={pattern.name}
 			size='lg'
+			// Bộ lọc đổi độ dài danh sách — giữ khung cố định, danh sách giãn hết chỗ còn lại và tự cuộn
+			fixedHeight
 			bodyClassName={m.stack}
 			footer={<ModalActions onCancel={onClose} onConfirm={save} loading={saving} disabled={!courses} confirmLabel={`Lưu (${selected.size} khóa)`} />}
 		>
@@ -104,14 +106,18 @@ export function PatternCoursesModal({
 				<>
 					<div className={styles.userFilters}>
 						<SearchInput value={search} onChange={setSearch} placeholder='Tìm theo tên, mã khóa...' />
-						<label className={styles.checkRow}>
-							<input type='checkbox' checked={showEnded} onChange={(e) => setShowEnded(e.target.checked)} />
-							Hiện cả khóa đã kết thúc
-						</label>
-						<label className={styles.checkRow}>
-							<input type='checkbox' checked={onlySelected} onChange={(e) => setOnlySelected(e.target.checked)} />
-							Chỉ khóa đã chọn
-						</label>
+						<ToggleField
+							layout='inline'
+							label='Hiện cả khóa đã kết thúc'
+							checked={showEnded}
+							onChange={setShowEnded}
+						/>
+						<ToggleField
+							layout='inline'
+							label='Chỉ khóa đã chọn'
+							checked={onlySelected}
+							onChange={setOnlySelected}
+						/>
 					</div>
 
 					<div className={styles.userSummary}>
@@ -125,7 +131,7 @@ export function PatternCoursesModal({
 						</span>
 					</div>
 
-					<div className={styles.userList}>
+					<div className={`${styles.userList} ${styles.userListFill}`}>
 						{filtered.length === 0 && <div className={tbl.emptyState}>Không có khóa học phù hợp</div>}
 						{filtered.slice(0, MAX_SHOWN).map((c) => (
 							<label key={c.id} className={styles.userRow}>

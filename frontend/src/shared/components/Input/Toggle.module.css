@@ -57,3 +57,36 @@
 		height: 48px;
 	}
 }
+
+/* ── ToggleField: dòng "nhãn + công tắc" ─────────── */
+.field {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-height: 40px;
+	width: 100%;
+}
+.fieldInline {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 32px;
+	max-width: 100%;
+}
+.fieldText {
+	display: inline-flex;
+	align-items: center;
+	min-width: 0;
+}
+.fieldLabel {
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-gray-700);
+	line-height: var(--line-height-tight);
+	cursor: pointer;
+}
+.fieldDisabled .fieldLabel {
+	color: var(--color-gray-400);
+	cursor: not-allowed;
+}

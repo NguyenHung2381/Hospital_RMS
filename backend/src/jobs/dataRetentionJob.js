@@ -30,7 +30,14 @@ const DEFAULT_SECURITY_EVENT_MONTHS = 24;
 const MIN_SECURITY_EVENT_MONTHS = 12;
 const JOB_LOG_RETENTION_DAYS = 180;
 // Job ghi markOnce(job, todayKeyVN()) — mỗi dòng chỉ chặn chạy lại trong đúng ngày đó.
-const DAILY_KEY_JOBS = ['deactivate_expired_accounts', 'notification_cleanup', JOB];
+const DAILY_KEY_JOBS = [
+	'deactivate_expired_accounts',
+	'notification_cleanup',
+	JOB,
+	'registration_retention',
+	// dấu lượt ẩn danh lỗi (khóa = mã ghi danh): quá hạn thì bỏ — lượt đó chỉ mất ưu tiên xếp sau
+	'registration_retention_failed',
+];
 const BATCH_SIZE = 2000;
 const PAUSE_MS = 1000;
 
@@ -54,12 +61,21 @@ const securityEventMonths = (raw = process.env.SECURITY_EVENTS_RETENTION_MONTHS)
 	return n;
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Ngày `today` (00:00 UTC) lùi `months` tháng — ngày không có ở tháng đích thì lấy ngày cuối tháng
+// (31/3 lùi 1 tháng = 28/2, không tràn sang 3/3 như Date.UTC tự cộng dồn). Trả mili giây UTC.
+const monthsBackUTC = (today, months) => {
+	const y = today.getUTCFullYear();
+	const m = today.getUTCMonth() - months;
+	const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+	return Date.UTC(y, m, Math.min(today.getUTCDate(), lastDay));
+};
+
 // Mốc "00:00 hôm nay giờ VN, lùi `months` tháng / `days` ngày" — thời điểm thật (so với cột
 // timestamptz, và với security_events.created_at giờ VN: PG đổi theo múi giờ phiên).
 const cutoffVN = ({ months = 0, days = 0 }, today = todayVN()) =>
-	fromVnWall(
-		Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - months, today.getUTCDate() - days),
-	);
+	fromVnWall(monthsBackUTC(today, months) - days * DAY_MS);
 
 const deleteSecurityEventsBatch = async (cutoff) => {
 	const pool = await getPool();
@@ -147,6 +163,7 @@ module.exports = {
 	maintainPartitions,
 	securityEventMonths,
 	cutoffVN,
+	monthsBackUTC,
 	BATCH_SIZE,
 	DAILY_KEY_JOBS,
 	JOB_LOG_RETENTION_DAYS,

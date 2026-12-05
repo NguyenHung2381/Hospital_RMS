@@ -151,6 +151,13 @@ export function RegistrationReviewTab({
 				)}
 			</div>
 
+			{data.anonymized_at && (
+				<div className={styles.note}>
+					Hồ sơ đã được xóa giấy tờ và ẩn danh ngày {formatStamp(data.anonymized_at)} (hết thời hạn lưu hoặc theo yêu cầu của
+					người đăng ký). Chỉ còn mã đăng ký, khóa học và các mốc thời gian.
+				</div>
+			)}
+
 			{amendments.length > 0 && (
 				<section className={styles.section}>
 					<h3 className={styles.sectionTitle}>Lịch sử sửa của người đăng ký</h3>
@@ -369,8 +376,19 @@ export function RegistrationReviewTab({
 							</div>
 							<div className={styles.field}>
 								<dt>Đồng ý xử lý dữ liệu cá nhân</dt>
-								<dd>{consent.data_consent_at ? `Đã đồng ý ${formatStamp(consent.data_consent_at)}` : 'Chưa ghi nhận'}</dd>
+								<dd>
+									{consent.data_consent_at ? `Đã đồng ý ${formatStamp(consent.data_consent_at)}` : 'Chưa ghi nhận'}
+									{consent.privacy_notice_version && (
+										<span className={styles.meta}> · thông báo xử lý dữ liệu {consent.privacy_notice_version}</span>
+									)}
+								</dd>
 							</div>
+							{consent.sensitive_consent !== null && (
+								<div className={styles.field}>
+									<dt>Đồng ý xử lý dữ liệu nhạy cảm (Dân tộc)</dt>
+									<dd>{consent.sensitive_consent ? 'Có' : 'Không — Dân tộc không được lưu'}</dd>
+								</div>
+							)}
 							{(consent.ip || consent.user_agent) && (
 								<div className={styles.field}>
 									<dt>Gửi từ</dt>

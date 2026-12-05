@@ -106,6 +106,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 						<TextField
 							name='ethnicity'
 							placeholder='VD: Kinh'
+							hint='Không bắt buộc. Là dữ liệu cá nhân nhạy cảm — chỉ được lưu khi bạn đồng ý ở mục Xác nhận.'
 						/>
 						<TextField
 							name='hometown'

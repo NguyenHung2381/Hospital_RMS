@@ -449,7 +449,7 @@
 
 /* ── Modal ─────────────────────────────── */
 .modalNote {
-	margin: 0 0 var(--space-4);
+	margin: 0;
 	font-size: var(--font-size-compact);
 	line-height: 1.55;
 	color: var(--color-gray-600, var(--color-gray-700));
@@ -458,24 +458,6 @@
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: var(--space-3);
-}
-.toggleRow {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: var(--space-4);
-	padding-top: var(--space-2);
-}
-.toggleTitle {
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-800, var(--color-gray-700));
-}
-.toggleDesc {
-	margin-top: 2px;
-	font-size: var(--font-size-compact);
-	line-height: 1.5;
-	color: var(--color-gray-500);
 }
 
 /* ── Hướng dẫn cài máy ─────────────────────────────── */
@@ -543,7 +525,7 @@
 
 /* ── Mục đích máy: thẻ chọn trong hộp sửa máy ─── */
 .purposeGroup {
-	margin: 0 0 var(--space-4);
+	margin: 0;
 	padding: 0;
 	border: 0;
 	min-width: 0;
@@ -562,9 +544,10 @@
 }
 .purposeCard {
 	display: flex;
-	align-items: flex-start;
-	gap: var(--space-3);
-	padding: var(--space-3);
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 44px;
+	padding: var(--space-2) var(--space-3);
 	border: 1.5px solid var(--color-gray-200);
 	border-radius: var(--radius-lg);
 	background: var(--color-white);
@@ -592,23 +575,12 @@
 .purposeCard input {
 	width: 16px;
 	height: 16px;
-	margin: 2px 0 0;
+	margin: 0;
 	flex-shrink: 0;
 	accent-color: var(--color-primary);
-}
-.purposeText {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
 }
 .purposeTitle {
 	font-size: var(--font-size-sm);
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-800, var(--color-gray-700));
-}
-.purposeHint {
-	font-size: var(--font-size-compact);
-	line-height: 1.5;
-	color: var(--color-gray-500);
 }

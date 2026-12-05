@@ -172,3 +172,9 @@
 	gap: var(--space-2);
 	align-items: center;
 }
+
+/* Modal quy trình: nhóm nút lên / xuống / xóa của một bước */
+.stepActions {
+	display: flex;
+	gap: var(--space-1);
+}

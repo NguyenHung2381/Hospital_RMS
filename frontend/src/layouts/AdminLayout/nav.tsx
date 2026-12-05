@@ -71,6 +71,7 @@ export const KEY_TO_PATH: Record<string, string> = {
 	gphn: '/admin/gphn',
 	ctcv: '/admin/ctcv',
 	pendingEnrollments: '/admin/courses/pending-enrollments',
+	dataRequests: '/admin/courses/data-requests',
 	trainingPrograms: '/admin/training-programs',
 	myTasks: '/admin/viec-cua-toi',
 	lecturers: '/admin/lecturers',
@@ -78,6 +79,8 @@ export const KEY_TO_PATH: Record<string, string> = {
 	questionBank: '/admin/question-bank',
 	cmeCompliance: '/admin/cme-compliance',
 	cmeRecords: '/admin/cme-records',
+	cmeNotices: '/admin/cme-notices',
+	cmeCertificates: '/admin/cme-certificates',
 	staffLicenses: '/admin/staff-licenses',
 	staffAttendance: '/admin/staff-attendance',
 	attendanceDevices: '/admin/attendance-devices',
@@ -210,7 +213,19 @@ export const SECTION_TABS: Record<string, SectionTab[]> = {
 	],
 	cme: [
 		{ to: '/admin/cme-register', label: 'Sổ cấp chứng nhận', perm: 'seminars:read', key: 'cmeRegister' },
+		{
+			to: '/admin/cme-certificates',
+			label: 'Sổ giấy toàn viện',
+			perm: 'seminars:cme_manage',
+			key: 'cmeCertificates',
+		},
 		{ to: '/admin/cme-records', label: 'Ghi nhận độc lập', perm: 'cme_records:manage', key: 'cmeRecords' },
+		{
+			to: '/admin/cme-notices',
+			label: 'Thông báo cơ sở',
+			perm: 'training_programs:read',
+			key: 'cmeNotices',
+		},
 		{
 			to: '/admin/cme-compliance',
 			label: 'Theo dõi ngưỡng',
@@ -331,6 +346,8 @@ export const NAV_GROUPS: NavGroup[] = [
 			navItem('ctcv', 'Cầm tay chỉ việc', ActivitySvg),
 			// Đơn đăng ký chờ duyệt ở mọi khóa (badge magenta = việc chờ người duyệt)
 			navItem('pendingEnrollments', 'Đăng ký chờ duyệt', UserPlusSvg, 'courses:read'),
+			// Người đăng ký gửi yêu cầu rút đơn / xóa / bản sao dữ liệu... (Luật BVDLCN) — có hạn phản hồi
+			navItem('dataRequests', 'Yêu cầu về dữ liệu', ShieldSvg, 'courses:approve'),
 			navItem('trainees', 'Tất cả học viên', UsersSvg, 'trainees:read'),
 			// Tiền học phí ngân hàng báo về — khoản chưa tự khớp chờ phòng Đào tạo xử lý
 			navItem('tuitionBank', 'Đối soát ngân hàng', WalletSvg, 'courses:approve'),
@@ -429,9 +446,18 @@ const MODULE_BY_KEY: Record<string, ModuleKey> = {
 	// Máy chấm công / bảng công chấm điểm danh buổi học → theo phân hệ Đào tạo
 	attendanceTimesheet: 'training',
 	tuitionBank: 'tuition',
+	// Thông báo Phụ lục IV gắn chương trình đào tạo: cần Đào tạo + công tắc TT 32 (cme_notices)
+	cmeNotices: 'cme_notices',
+	// Chức năng con bật/tắt ở Cấu hình hệ thống → Phân hệ chức năng
+	cmeCertificates: 'tt32',
+	dataRequests: 'data_requests',
 };
 export const moduleOf = (section: string, key: string) =>
 	MODULE_BY_KEY[key] ?? MODULE_BY_SECTION[section];
+// Tab mang key có phân hệ riêng (vd Thông báo cơ sở trong mục CME theo phân hệ Đào tạo):
+// tab chỉ hiện khi cả phân hệ của mục và phân hệ của tab cùng bật.
+export const tabModuleOf = (key: string | undefined): ModuleKey | undefined =>
+	key ? MODULE_BY_KEY[key] : undefined;
 
 // Không cho tắt: Bảng điều khiển là trang mặc định của /admin, Cấu hình hệ thống
 // là nơi bật lại menu — tắt là tự khóa mình.

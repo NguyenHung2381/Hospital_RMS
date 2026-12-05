@@ -1107,12 +1107,20 @@ div.panelTable {
 .collapse > summary::-webkit-details-marker {
 	display: none;
 }
+/* Mũi tên vẽ bằng viền (không dùng ký tự ▸ ▾ làm icon) */
 .collapse > summary::before {
-	content: '▸';
-	color: var(--color-gray-500);
+	content: '';
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	margin-right: 4px;
+	border-right: 1.5px solid var(--color-gray-500);
+	border-bottom: 1.5px solid var(--color-gray-500);
+	transform: rotate(-45deg);
+	transition: transform var(--transition-fast);
 }
 .collapse[open] > summary::before {
-	content: '▾';
+	transform: rotate(45deg);
 }
 
 /* Nhắc số đăng ký chờ duyệt cạnh tiêu đề bảng — bấm để mở nhóm chờ duyệt */
@@ -1381,6 +1389,25 @@ div.panelTable {
 	width: 16px;
 	height: 16px;
 }
+/* Màn chạm: luật touch-target 48px của global.css kéo nút cao hơn khung 36px → nút lòi
+   xuống dưới nền xám. Khung cao 44px = ô lọc bên cạnh (Table.module.css), nút nằm gọn trong. */
+@media (pointer: coarse) {
+	.viewToggle {
+		height: 44px;
+	}
+	.viewToggle button {
+		width: 44px;
+		min-height: 0 !important;
+	}
+}
+/* Điện thoại: thanh lọc giãn mọi ô (flex 1 1 140px) → khung kéo dài, khoảng xám trống bên
+   phải 2 nút. Giữ vừa 2 nút, ô Trạng thái lấp phần còn lại. Lặp class để thắng
+   `.tableControls > *` bất kể thứ tự nạp CSS. */
+@media (max-width: 640px) {
+	.viewToggle.viewToggle {
+		flex: none;
+	}
+}
 
 /* Menu "Xếp lịch ▾" ở tab Vòng thực hành */
 .menuWrap {
@@ -1582,5 +1609,33 @@ div.panelTable {
 	color: var(--color-gray-800);
 }
 .studyNone {
+	color: var(--color-gray-500);
+}
+
+/* Nhập nhật ký tham dự trực tuyến (khóa trực tiếp kết hợp trực tuyến — TT 32/2023) */
+.attOnline {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	flex-wrap: wrap;
+	margin-bottom: var(--space-2);
+}
+.attOnlineBtn {
+	background: transparent;
+	border: 1px solid var(--color-gray-300);
+	border-radius: var(--radius-md);
+	padding: 6px 12px;
+	font: inherit;
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+	cursor: pointer;
+}
+.attOnlineBtn:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+.attOnlineHint {
+	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
 }

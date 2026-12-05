@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { InfoSvg, RefreshSvg, SearchSvg, TrashSvg, UsersSvg } from '@/assets/icons';
-import { Badge, Button, Modal, confirmDialog } from '@/shared/components';
-import { Toggle } from '@/shared/components/Input/Toggle';
+import { Badge, Button, Modal, ToggleField, confirmDialog } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { FormField } from '@/shared/components/Input/FormField';
 import { SkeletonTable } from '@/shared/components/Loading';
 import { Pagination } from '@/shared/components/Table/Pagination';
@@ -670,20 +670,18 @@ function ClearDataModal({
 				(vd chấm công nhân viên). Không hoàn tác được trên máy. Lượt chấm đã về hệ thống, bảng công và điểm danh giữ
 				nguyên.
 			</p>
-			<div className={styles.toggleRow}>
-				<div>
-					<div className={styles.toggleTitle}>Không đẩy lại học viên đang học</div>
-					<div className={styles.toggleDesc}>
-						{block
-							? `Máy để trống hẳn: học viên đang học${wantedCount ? ` (${wantedCount} người)` : ''} bị ngưng đồng bộ trên máy này — bấm "Đẩy lại" từng người ở màn Người dùng trên máy.`
-							: `Tắt: xóa xong hệ thống tự đẩy lại học viên đang học${wantedCount ? ` (${wantedCount} người)` : ''} kèm vân tay đã lưu xuống máy.`}
-					</div>
-				</div>
-				<Toggle
-					on={block}
-					onChange={() => setBlock((v) => !v)}
-					title='Không đẩy lại học viên đang học'
+			<div>
+				<ToggleField
+					label='Không đẩy lại học viên đang học'
+					checked={block}
+					onChange={setBlock}
 				/>
+				{/* Hậu quả của lựa chọn ngay trước thao tác xóa — luôn hiện */}
+				<div className={m.formHint}>
+					{block
+						? `Máy để trống hẳn: học viên đang học${wantedCount ? ` (${wantedCount} người)` : ''} bị ngưng đồng bộ trên máy này — bấm "Đẩy lại" từng người ở màn Người dùng trên máy.`
+						: `Xóa xong hệ thống tự đẩy lại học viên đang học${wantedCount ? ` (${wantedCount} người)` : ''} kèm vân tay đã lưu xuống máy.`}
+				</div>
 			</div>
 			<FormField label={`Gõ "${label}" để xác nhận`}>
 				<input

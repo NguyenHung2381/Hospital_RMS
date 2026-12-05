@@ -88,7 +88,6 @@ export function SignaturePadModal({
 			dirty={!empty}
 			onClose={onClose}
 			title='Vẽ chữ ký'
-			subtitle='Ký bằng chuột, bút cảm ứng hoặc ngón tay trong khung bên dưới'
 			size='lg'
 			footer={
 				<>
@@ -125,7 +124,7 @@ export function SignaturePadModal({
 					className={styles.padLine}
 					aria-hidden
 				/>
-				{empty && <span className={styles.padHint}>Ký vào đây</span>}
+				{empty && <span className={styles.padHint}>Ký vào đây bằng chuột, bút cảm ứng hoặc ngón tay</span>}
 			</div>
 		</Modal>
 	);

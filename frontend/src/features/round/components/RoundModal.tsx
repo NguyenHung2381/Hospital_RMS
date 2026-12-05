@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
-import { CheckSvg, PlusSvg } from '@/assets/icons';
-import { Modal } from '@/shared/components';
+import { Modal, ModalActions } from '@/shared/components';
 import type { ResearchRound, RoundForm, RoundType } from '../types/round.type';
 import { useRoundModalForm } from '../hooks/useRoundModalForm';
 import { RoundAdvancedTab } from './RoundAdvancedTab';
@@ -42,11 +41,7 @@ export function RoundModal({
 			onClose={onClose}
 			dirty={dirty}
 			title={mode === 'create' ? 'Tạo đợt nghiên cứu mới' : 'Chỉnh sửa đợt nghiên cứu'}
-			subtitle={
-				mode === 'create'
-					? 'Thiết lập đợt đăng ký và thực hiện đề tài NCKH'
-					: `Cập nhật thông tin — ${round?.id}`
-			}
+			subtitle={mode === 'edit' ? round?.name : undefined}
 			size='lg'
 			bodyClassName={styles.modalBody}
 			footer={
@@ -54,41 +49,17 @@ export function RoundModal({
 					{saveError && (
 						<span
 							role='alert'
-							style={{ color: 'var(--tone-red-fg)', fontSize: 13, flex: 1 }}
+							className={styles.footerError}
 						>
 							{saveError}
 						</span>
 					)}
-					<button
-						type='button'
-						className={styles.btnSecondary}
-						onClick={onClose}
-					>
-						Hủy
-					</button>
-					<button
-						type='button'
-						className={styles.btnPrimary}
-						onClick={() => void handleSubmit()}
-						disabled={loading}
-					>
-						{loading ? (
-							<>
-								<span className={styles.spinner} />
-								Đang lưu...
-							</>
-						) : mode === 'create' ? (
-							<>
-								<PlusSvg style={{ width: 14, height: 14 }} />
-								Tạo đợt nghiên cứu
-							</>
-						) : (
-							<>
-								<CheckSvg style={{ width: 14, height: 14 }} />
-								Lưu thay đổi
-							</>
-						)}
-					</button>
+					<ModalActions
+						onCancel={onClose}
+						onConfirm={() => void handleSubmit()}
+						loading={loading}
+						confirmLabel={mode === 'create' ? 'Tạo đợt nghiên cứu' : 'Lưu thay đổi'}
+					/>
 				</>
 			}
 		>

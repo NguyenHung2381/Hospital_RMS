@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { WarnSvg } from '@/assets/icons';
+import { ToggleField } from '@/shared/components';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { getRegistrationSettings, updateRegistrationSettings, type RegistrationSettings } from '../api/courseApi';
@@ -46,36 +47,27 @@ export function RegistrationOtpSwitch() {
 	const on = settings?.email_otp_required ?? false;
 
 	return (
-		<div className={styles.setting}>
-			<label className={styles.settingRow}>
-				<span className={styles.settingText}>
-					<span className={styles.settingTitle}>Gửi mã OTP xác nhận về email</span>
-					<span className={styles.settingHint}>
+		<>
+			<ToggleField
+				label='Gửi mã OTP xác nhận về email'
+				help={
+					<>
 						{on
 							? 'Học viên phải nhập mã 6 số gửi về email trước khi gửi đăng ký; thư xác nhận gửi tới email đã xác minh.'
 							: 'Học viên gửi đăng ký không cần xác minh email; hệ thống không gửi thư xác nhận.'}
-					</span>
-				</span>
-				<input
-					type='checkbox'
-					role='switch'
-					className={styles.switchInput}
-					checked={on}
-					disabled={!settings || !canEdit || saving}
-					onChange={(e) => void toggle(e.target.checked)}
-					title={canEdit ? undefined : 'Cần quyền duyệt ghi danh khóa học để thay đổi'}
-				/>
-				<span
-					className={styles.switchTrack}
-					aria-hidden='true'
-				/>
-			</label>
+						{!canEdit && ' Cần quyền duyệt ghi danh khóa học để thay đổi.'}
+					</>
+				}
+				checked={on}
+				disabled={!settings || !canEdit || saving}
+				onChange={(next) => void toggle(next)}
+			/>
 			{settings && on && !settings.mail_enabled && (
 				<div className={styles.warn}>
 					<WarnSvg />
 					<span>Gửi email toàn hệ thống đang tắt nên học viên sẽ không nhận được mã. Bật "Gửi email" trong Cấu hình hệ thống hoặc tắt công tắc này.</span>
 				</div>
 			)}
-		</div>
+		</>
 	);
 }

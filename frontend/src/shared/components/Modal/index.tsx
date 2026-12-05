@@ -1,5 +1,5 @@
 import { TrashSvg, XSvg } from '@/assets/icons';
-import React, { createContext, useContext, useId, useRef, useState } from 'react';
+import React, { createContext, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DIALOG_LAYER_SELECTOR, useFocusTrap } from '../../hooks/useFocusTrap';
 import { cx } from '../../utils/cx';
@@ -39,6 +39,10 @@ interface ModalProps {
 	bodyClassName?: string;
 	/** Màu riêng cho ô icon. */
 	iconStyle?: React.CSSProperties;
+	/** Giữ cố định chiều cao khung (thân cuộn bên trong) để đổi tab / bước không làm hộp
+	 *  thoại co giãn. Mặc định tự bật khi trong thân có thanh tab (`role="tablist"`).
+	 *  Chiều cao theo `size`; muốn số khác thì đặt `--modal-fixed-h` qua `className`. */
+	fixedHeight?: boolean;
 }
 
 export function Modal({
@@ -56,8 +60,24 @@ export function Modal({
 	className,
 	bodyClassName,
 	iconStyle,
+	fixedHeight,
 }: ModalProps) {
 	const dialogRef = useRef<HTMLDivElement>(null);
+	const bodyRef = useRef<HTMLDivElement>(null);
+	// Hộp thoại nhiều tab: cố định khung theo kích thước chung để đổi tab không nhảy
+	// (không dùng :has() — Chromium cũ của người dùng chưa hỗ trợ)
+	const [hasTabs, setHasTabs] = useState(false);
+	useLayoutEffect(() => {
+		const body = bodyRef.current;
+		if (!open || fixedHeight !== undefined || !body) return;
+		// Thanh tab có thể hiện sau khi dữ liệu tải xong → theo dõi thay đổi trong thân
+		const check = () => setHasTabs(!!body.querySelector('[role="tablist"]'));
+		check();
+		const observer = new MutationObserver(check);
+		observer.observe(body, { childList: true, subtree: true });
+		return () => observer.disconnect();
+	}, [open, fixedHeight]);
+	const fixed = fixedHeight ?? hasTabs;
 	const titleId = useId();
 	// Hành động đóng đang chờ người dùng xác nhận bỏ thay đổi (null = không hỏi gì).
 	const [pendingClose, setPendingClose] = useState<(() => void) | null>(null);
@@ -103,7 +123,13 @@ export function Modal({
 		>
 			<div
 				ref={dialogRef}
-				className={cx(styles.modal, styles.dialog, size === 'sm' ? styles.modalSm : styles[size], className)}
+				className={cx(
+					styles.modal,
+					styles.dialog,
+					size === 'sm' ? styles.modalSm : styles[size],
+					fixed && styles.fixedHeight,
+					className,
+				)}
 				role='dialog'
 				aria-modal='true'
 				aria-labelledby={title ? titleId : undefined}
@@ -140,7 +166,12 @@ export function Modal({
 						</button>
 					</div>
 				)}
-				<div className={cx(styles.body, bodyClassName)}>{children}</div>
+				<div
+					ref={bodyRef}
+					className={cx(styles.body, bodyClassName)}
+				>
+					{children}
+				</div>
 				{confirmDiscard ? (
 					<div
 						className={`${styles.modalFooter} ${styles.discardBar}`}

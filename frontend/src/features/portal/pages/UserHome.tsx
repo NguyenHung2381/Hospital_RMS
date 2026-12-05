@@ -142,6 +142,9 @@ export default function UserHome() {
 					<DocPlusSvg />
 					Đăng ký đề tài
 				</Link>
+			) : !d.canCreateTopic && !d.topics.length ? (
+				// Vai trò không được đăng ký đề tài và chưa có đề tài nào: "Xem" chỉ dẫn tới trang trống
+				<span className={styles.openNote}>Chủ nhiệm đề tài đăng ký</span>
 			) : (
 				<Link
 					to='/user/my-topics'

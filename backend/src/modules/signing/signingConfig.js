@@ -39,8 +39,9 @@ const FEATURES = Object.freeze([
 	{
 		key: 'seminar_certificate',
 		label: 'Giấy chứng nhận CME',
-		description: 'Ký giấy chứng nhận hội thảo bằng chứng thư bệnh viện khi xuất',
-		docTypes: ['seminar_certificate'],
+		description:
+			'Ký giấy chứng nhận hội thảo, giấy Phụ lục II của khóa học và ghi nhận độc lập bằng chứng thư bệnh viện khi xuất',
+		docTypes: ['seminar_certificate', 'course_certificate', 'cme_record_certificate'],
 	},
 	{
 		key: 'training_documents',

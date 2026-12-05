@@ -4,7 +4,7 @@
 .configHead {
 	grid-column: 1 / -1;
 	display: flex;
-	align-items: flex-end;
+	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-3);
 	margin-top: var(--space-3);
@@ -12,17 +12,9 @@
 	border-top: 1px solid var(--color-gray-100);
 }
 .configTitle {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
 	font-size: var(--font-size-sm);
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-800);
-}
-.configHint {
-	font-size: var(--font-size-xs);
-	font-weight: var(--font-weight-normal);
-	color: var(--color-gray-500);
 }
 .linkBtn {
 	flex-shrink: 0;
@@ -39,26 +31,24 @@
 .linkBtn:hover { text-decoration: underline; }
 .linkBtn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 
+/* Nhóm thu gọn tách nhau bằng đường kẻ — không bọc khung viền trong modal */
 .groups {
 	grid-column: 1 / -1;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	border-top: 1px solid var(--color-gray-100);
 }
 .group {
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-white);
+	border-bottom: 1px solid var(--color-gray-100);
 }
-.groupOpen { border-color: var(--color-gray-300); }
-.groupError { border-color: var(--tone-red-border); }
+.groupError { border-bottom-color: var(--tone-red-border); }
 
 .groupHead {
 	width: 100%;
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-3) var(--space-4);
+	padding: var(--space-3) var(--space-2);
 	border: 0;
 	border-radius: inherit;
 	background: none;
@@ -111,7 +101,7 @@
 @media (prefers-reduced-motion: reduce) {
 	.chev { transition: none; }
 }
-.groupBody { padding: var(--space-1) var(--space-4) var(--space-4); }
+.groupBody { padding: var(--space-1) var(--space-2) var(--space-4); }
 
 /* Tổng / nội viện / ngoại viện / nước ngoài: 2 × 2 (4 ô ngang trong nhóm bị cắt nhãn) */
 .countGrid {

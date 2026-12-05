@@ -64,6 +64,8 @@ export type Field = {
 	 * Người khác thấy ô bị khóa.
 	 */
 	superuserOnly?: boolean;
+	/** Chỉ hiện khi công tắc này = 'true' (cấu hình của chức năng mặc định tắt). */
+	shownBy?: string;
 };
 
 export type Group = {
@@ -348,6 +350,49 @@ export const SECTIONS: Section[] = [
 					TUITION_TOGGLE,
 				],
 			},
+			{
+				title: 'Chức năng trong phân hệ',
+				desc: 'Tắt một chức năng: ẩn nút, tab, menu của nó và chặn API tương ứng. Dữ liệu đã có vẫn giữ nguyên.',
+				layout: 'tiles',
+				fields: [
+					{
+						key: 'FEATURE_PROGRAM_DOSSIER',
+						label: 'Hồ sơ chương trình TT 32',
+						hint: 'Tab "Hồ sơ TT 32" ở chương trình đào tạo: tổ soạn thảo, thẩm định, ban hành, công khai (Phụ lục III), kèm cảnh báo / chặn mở lớp từ chương trình chưa ban hành.',
+						type: 'bool',
+						defaultOn: false,
+						onText: 'Đang bật',
+						offText: 'Đã tắt',
+					},
+					{
+						key: 'FEATURE_TT32',
+						label: 'Các phần Thông tư 32 khác',
+						hint: 'Dải "Thông tư 32" ở khóa học, nhật ký tham dự trực tuyến, in giấy chứng nhận Phụ lục II, gói hồ sơ lưu trữ khóa, thông báo cơ sở, sổ giấy chứng nhận và trang công khai "Chương trình và kế hoạch".',
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Đang bật',
+						offText: 'Đã tắt',
+					},
+					{
+						key: 'FEATURE_ENROLLMENT_BULK',
+						label: 'Thao tác hàng loạt với học viên',
+						hint: 'Ở tab Học viên của khóa: đổi tiến độ, gửi thông báo, nhắc nộp hồ sơ cho nhiều học viên; kèm tab Lịch sử của từng học viên.',
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Đang bật',
+						offText: 'Đã tắt',
+					},
+					{
+						key: 'FEATURE_DATA_REQUESTS',
+						label: 'Yêu cầu về dữ liệu đăng ký',
+						hint: 'Người đăng ký gửi yêu cầu rút đơn, xóa, sao chép dữ liệu cá nhân từ trang Theo dõi đơn đăng ký; màn "Yêu cầu về dữ liệu" để xử lý.',
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Đang bật',
+						offText: 'Đã tắt',
+					},
+				],
+			},
 		],
 	},
 	{
@@ -619,6 +664,46 @@ export const SECTIONS: Section[] = [
 				fields: [
 					{ key: 'CME_CYCLE_YEARS', label: 'Chu kỳ tính ngưỡng', hint: 'Số năm của một chu kỳ CME.', type: 'number', placeholder: '5', unit: 'năm', min: 1 },
 					{ key: 'CME_MIN_HOURS', label: 'Giờ tín chỉ tối thiểu / chu kỳ', hint: 'Dùng cho cảnh báo thiếu tín chỉ.', type: 'number', placeholder: '120', unit: 'giờ', min: 0 },
+				],
+			},
+			{
+				title: 'Cơ sở cấp giấy chứng nhận',
+				desc: 'In trên giấy chứng nhận theo mẫu Phụ lục II và thông báo cơ sở theo mẫu Phụ lục IV (Thông tư 32/2023/TT-BYT).',
+				more: 'Để trống thì dùng mặc định: tên bệnh viện, địa danh "Nghệ An", chức danh "THỦ TRƯỞNG ĐƠN VỊ". Người ký để trống thì lấy người đứng đầu.',
+				layout: 'grid',
+				// Khớp backend cme/cmeFacility.js
+				fields: [
+					{ key: 'CME_FACILITY_NAME', label: 'Tên cơ sở', hint: 'Ghi theo đơn vị chủ quản, in ở góc trái giấy.', placeholder: 'Bệnh viện Hữu nghị Đa khoa Nghệ An' },
+					{ key: 'CME_FACILITY_ADDRESS', label: 'Địa chỉ', hint: 'Dùng cho thông báo Phụ lục IV.' },
+					{ key: 'CME_FACILITY_PHONE', label: 'Điện thoại', hint: 'Dùng cho thông báo Phụ lục IV.' },
+					{ key: 'CME_FACILITY_HEAD', label: 'Người đứng đầu', hint: 'Họ tên thủ trưởng đơn vị.' },
+					{ key: 'CME_CERT_PLACE', label: 'Địa danh nơi cấp', hint: 'Dòng "[Địa danh], ngày … tháng … năm …".', placeholder: 'Nghệ An' },
+					{ key: 'CME_CERT_SIGNER_TITLE', label: 'Chức danh người ký', placeholder: 'THỦ TRƯỞNG ĐƠN VỊ' },
+					{ key: 'CME_CERT_SIGNER_NAME', label: 'Họ tên người ký', hint: 'Để trống = người đứng đầu.' },
+				],
+			},
+			{
+				title: 'Phạm vi chuyên môn và chương trình',
+				desc: 'Cơ sở chỉ tổ chức cập nhật kiến thức trong phạm vi chuyên môn được phê duyệt, theo chương trình đã thẩm định và ban hành (Điều 4 khoản 1).',
+				fields: [
+					{
+						key: 'CME_FACILITY_FIELDS',
+						label: 'Lĩnh vực chuyên môn được phê duyệt',
+						hint: 'Mã lĩnh vực ở Danh mục → Lĩnh vực chuyên môn, phân cách bằng dấu phẩy. Để trống = không kiểm tra.',
+						more: 'Hội nghị, chương trình đào tạo có lĩnh vực nằm ngoài danh sách sẽ được cảnh báo khi lưu.',
+						type: 'textarea',
+						placeholder: 'PF001, PF002',
+					},
+					{
+						key: 'PROGRAM_REQUIRE_ISSUED',
+						shownBy: 'FEATURE_PROGRAM_DOSSIER',
+						label: 'Chặn mở lớp từ chương trình chưa ban hành',
+						hint: 'Tắt: chỉ cảnh báo. Bật: chương trình phải ở trạng thái "Đã ban hành" (có quyết định ban hành) mới mở lớp được.',
+						type: 'bool',
+						defaultOn: false,
+						onText: 'Chặn',
+						offText: 'Chỉ cảnh báo',
+					},
 				],
 			},
 			{
@@ -908,6 +993,31 @@ export const SECTIONS: Section[] = [
 						defaultOn: true,
 						onText: 'Bật',
 						offText: 'Tắt',
+					},
+				],
+			},
+			{
+				title: 'Bảo vệ dữ liệu cá nhân người đăng ký',
+				desc: 'Hai phần của Thông báo xử lý dữ liệu cá nhân mà người đăng ký đọc và đồng ý (trang /chinh-sach-du-lieu-dang-ky). Đổi ở đây thì đơn gửi sau sẽ lưu bản Thông báo mới.',
+				more: 'Hồ sơ của người được nhận học không bị tự xóa (thuộc hồ sơ đào tạo). Đơn còn yêu cầu về dữ liệu đang chờ trả lời thì để lại tới khi trả lời xong. Câu chữ nên được bộ phận pháp chế duyệt trước khi đổi.',
+				fields: [
+					{
+						key: 'TRAINING_REGISTRATION_RETENTION_MONTHS',
+						label: 'Giữ hồ sơ không được nhận',
+						hint: 'Quá hạn thì tự xóa giấy tờ và ẩn danh bản khai của đơn bị từ chối, hoặc đơn vẫn chờ khi khóa đã kết thúc / bị hủy. 0 = không tự xóa; tối thiểu 3 tháng.',
+						type: 'number',
+						placeholder: '12',
+						unit: 'tháng',
+						min: 0,
+						max: 120,
+					},
+					{
+						key: 'TRAINING_PRIVACY_CROSS_BORDER',
+						label: 'Bên nhận dữ liệu ở nước ngoài',
+						hint: 'Mỗi dòng là một ý trong mục "Bên được tiếp cận dữ liệu". Để trống = câu mặc định về nhà cung cấp thư điện tử có máy chủ có thể ở nước ngoài.',
+						more: 'Ghi đúng dịch vụ đang dùng: nhà cung cấp thư (Gmail, Mailjet, Brevo...) và dịch vụ chống bot nếu bật (Cloudflare Turnstile, Google reCAPTCHA), dữ liệu nào đi qua (họ tên, email, mã đăng ký, địa chỉ IP) và quốc gia đặt máy chủ. Dùng máy chủ thư trong nước thì ghi rõ để người đăng ký biết dữ liệu không ra nước ngoài.',
+						type: 'textarea',
+						placeholder: 'Nhà cung cấp dịch vụ thư điện tử Brevo (máy chủ tại Pháp) — chỉ để gửi mã xác minh và thư thông báo; thư chứa họ tên, mã đăng ký, tên khóa học.',
 					},
 				],
 			},

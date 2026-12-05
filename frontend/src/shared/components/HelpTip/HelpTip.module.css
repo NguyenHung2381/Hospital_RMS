@@ -1,0 +1,65 @@
+/* Icon "?" 16px cạnh nhãn — vùng bấm 32px (44px trên màn chạm) không đổi kích thước nhìn thấy */
+.btn {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	margin-left: 4px;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--color-gray-400);
+	cursor: help;
+	vertical-align: -3px;
+	flex-shrink: 0;
+	border-radius: var(--radius-full);
+	transition: color var(--transition-fast);
+}
+.btn svg {
+	width: 16px;
+	height: 16px;
+}
+.btn:hover,
+.btn:focus-visible {
+	color: var(--color-primary-dark);
+}
+.btn:focus-visible {
+	outline: var(--focus-ring-width) solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+.btn::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 32px;
+	height: 32px;
+	transform: translate(-50%, -50%);
+}
+@media (pointer: coarse) {
+	.btn::after {
+		width: 44px;
+		height: 44px;
+	}
+}
+
+.tip {
+	display: block;
+	font-size: var(--font-size-xs);
+	line-height: 1.5;
+	white-space: pre-line;
+}
+
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}

@@ -43,7 +43,8 @@ export function UserStatsRow({
 						{loading ? (
 							<Skeleton width={80} height={14} />
 						) : (
-							`${total > 0 ? Math.round((active / total) * 100) : 0}% tổng tài khoản`
+							// Làm tròn xuống: 1909/1911 không được hiện thành 100%
+							`${total > 0 ? Math.floor((active / total) * 100) : 0}% tổng tài khoản`
 						)}
 					</div>
 				</div>

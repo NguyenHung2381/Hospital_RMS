@@ -4,6 +4,7 @@ import {
 	Badge,
 	Button,
 	FileDropzone,
+	HelpTip,
 	Modal,
 	QuestionImageField,
 	QuestionImageView,
@@ -16,6 +17,7 @@ import questionTemplateUrl from '../assets/mau-nhap-cau-hoi.docx?url';
 import { parseQuestions, type ParsedQuestion } from '../utils/parseQuestions';
 import { dataUrlToFile, readQuestionFile } from '../utils/readQuestionFile';
 import styles from '../pages/QuestionBank.module.css';
+import m from '@/shared/components/Modal/Modal.module.css';
 
 interface Row extends ParsedQuestion {
 	include: boolean;
@@ -326,7 +328,10 @@ export function ImportQuestionsModal({
 												/>
 												{r.question_type === 'single_choice' && (
 													<div className={styles.field}>
-														Phương án <span className={styles.hint}>(chọn ô tròn ở phương án đúng)</span>
+														<span className={m.formLabelRow}>
+															Phương án
+															<HelpTip>Chọn ô tròn ở phương án đúng.</HelpTip>
+														</span>
 														{r.options.map((o, oi) => (
 															<div
 																key={oi}
@@ -415,7 +420,10 @@ export function ImportQuestionsModal({
 								className={styles.linkBtn}
 								onClick={() => setRows((prev) => [...prev!, blankRow()])}
 							>
-								+ Thêm câu hỏi
+								<span className='icon-label'>
+									<PlusSvg aria-hidden='true' />
+									Thêm câu hỏi
+								</span>
 							</button>
 						</div>
 					</>

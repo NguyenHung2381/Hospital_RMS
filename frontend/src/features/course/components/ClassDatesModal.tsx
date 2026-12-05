@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarSvg } from '@/assets/icons';
-import { DatePicker, Modal, ModalActions } from '@/shared/components';
+import { DatePicker, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { formatDateRange } from '@/shared/utils';
 import { showToast } from '@/shared/utils/feedback';
@@ -57,6 +57,9 @@ export function ClassDatesModal({
 			if (mode === 'open') {
 				const r = await openClass(courseId, link.program_id, dates, k?.id);
 				showToast('success', `Đã mở lớp ${label} với ${r.trainees} học viên`);
+				// Điều kiện Thông tư 32 chưa đủ (chương trình chưa ban hành, chưa thông báo…) — chỉ cảnh báo
+				if (r.warnings?.length)
+					showToast('info', `Lưu ý theo Thông tư 32: ${r.warnings.map((w) => w.message).join(' ')}`);
 			} else {
 				await setClassDates(courseId, link.program_id, dates, k?.id);
 				showToast('success', 'Đã lưu ngày học của lớp');
@@ -102,8 +105,8 @@ export function ClassDatesModal({
 				<div className={styles.classDateHint}>
 					Gợi ý: {formatDateRange(hint.start_date, hint.end_date) ?? '—'}
 					{hint.workdays != null && ` · ${hint.workdays} ngày học`}
-					{hint.needed_days != null && ` (cần ${hint.needed_days} ngày cho tổng số tiết)`}. Bỏ T7, CN và ngày lễ ở
-					Cấu hình hệ thống.
+					{hint.needed_days != null && ` (cần ${hint.needed_days} ngày cho tổng số tiết)`}.
+					<HelpTip>Gợi ý đã bỏ T7, CN và ngày lễ khai ở Cấu hình hệ thống.</HelpTip>
 					{(start !== hint.start_date || end !== (hint.end_date ?? '')) && (
 						<>
 							{' '}

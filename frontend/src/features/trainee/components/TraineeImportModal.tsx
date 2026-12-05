@@ -61,7 +61,6 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 			dirty={!!preview && !result}
 			icon={<UploadSvg />}
 			title='Nhập học viên từ Excel'
-			subtitle='Xem trước từng dòng rồi mới nhập'
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -71,7 +70,7 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 					</button>
 					{!result && (
 						<button type='button' className={styles.btnConfirm} onClick={commit} disabled={loading || !preview || rows.length === 0}>
-							{loading ? <span className={styles.spinner} /> : <UploadSvg />}
+							{loading && <span className={styles.spinner} />}
 							Nhập {rows.length || ''} dòng
 						</button>
 					)}
@@ -109,7 +108,7 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 
 					{s && (
 						<>
-							<div className={`${styles.noticeBox} ${styles.noticeOk}`} style={{ marginTop: 12 }}>
+							<div className={`${styles.noticeBox} ${styles.noticeOk}`}>
 								<CheckSvg />
 								<span>
 									Đọc được <b>{s.total}</b> dòng · {s.new} học viên mới · {s.update} cập nhật (trùng CCCD) · {s.matched_type} khớp đối tượng ·{' '}
@@ -135,7 +134,7 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 											<th className={tbl.thIdx}>STT</th>
 											<th>Họ tên</th>
 											<th>Thao tác</th>
-<th>Đối tượng</th>
+											<th>Đối tượng</th>
 											<th>Khoa/phòng</th>
 											<th>SĐT</th>
 											<th>Email</th>
@@ -154,7 +153,7 @@ export function TraineeImportModal({ onClose, onDone }: { onClose: () => void; o
 													))}
 												</td>
 												<td>{r.action === 'new' ? 'Thêm mới' : r.action === 'update' ? 'Cập nhật' : 'Trùng dòng trên'}</td>
-<td>{r.trainee_type_raw || '—'}</td>
+												<td>{r.trainee_type_raw || '—'}</td>
 												<td>{r.department_raw || '—'}</td>
 												<td>{r.phone || '—'}</td>
 												<td>{r.email || '—'}</td>

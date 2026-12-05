@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Modal, ModalCancelButton } from '@/shared/components';
+import { HelpTip, Modal, ModalCancelButton, ToggleField } from '@/shared/components';
 import { cx } from '@/shared/utils/cx';
 import type { SimpleItem } from '../api/topicApi';
 import type { PendingMember } from '../hooks/useTopicModal';
@@ -12,11 +12,10 @@ import { ARTICLE_TYPE_CFG } from '../utils/topicRegisterHelpers';
 import { FormField } from '@/shared/components/Input/FormField';
 import { CfgField, CfgVisible } from '@/shared/formConfig/CfgField';
 import { CustomFields } from '@/shared/formConfig/CustomFields';
-import { AlertSvg as IcAlert, CheckSvg as IcCheck, PlusSvg as IcPlus } from '@/assets/icons';
+import { AlertSvg as IcAlert } from '@/assets/icons';
 import { ModalMembersSection } from './ModalMembersSection';
 import { SearchableSelect } from '../../../shared/components/Input/SearchableSelect';
 import { DatePicker } from '../../../shared/components/Input/DatePicker';
-import { Toggle } from '../../../shared/components/Input/Toggle';
 
 export type { PendingMember };
 
@@ -33,12 +32,25 @@ interface TopicModalProps {
 const TITLE_MAX = 500;
 const DESC_MAX = 2000;
 
-/** Khối thông tin có tiêu đề (thanh màu bên trái) + chú thích phụ bên phải. */
-function Section({ title, hint, badge, children }: { title: string; hint?: ReactNode; badge?: ReactNode; children: ReactNode }) {
+/** Khối thông tin có tiêu đề (thanh màu bên trái) + icon "?" hướng dẫn + chú thích ngắn bên phải. */
+function Section({
+	title,
+	help,
+	hint,
+	badge,
+	children,
+}: {
+	title: string;
+	help?: ReactNode;
+	hint?: ReactNode;
+	badge?: ReactNode;
+	children: ReactNode;
+}) {
 	return (
 		<section className={s.section}>
 			<div className={s.sectionHead}>
 				<span className={s.sectionTitle}>{title}</span>
+				{help && <HelpTip>{help}</HelpTip>}
 				{badge}
 				{hint && <span className={s.sectionHint}>{hint}</span>}
 			</div>
@@ -119,7 +131,7 @@ export function TopicModal({
 			open
 			onClose={onClose}
 			title={mode === 'create' ? 'Đăng ký đề tài mới' : 'Chỉnh sửa đề tài'}
-			subtitle={mode === 'create' ? 'Tạo đề tài nghiên cứu khoa học mới' : `Cập nhật thông tin — ${topic?.id}`}
+			subtitle={mode === 'edit' ? topic?.id : undefined}
 			size='lg'
 			dirty={m.isDirty}
 			bodyClassName={s.body}
@@ -148,15 +160,11 @@ export function TopicModal({
 							</>
 						) : mode === 'create' ? (
 							<>
-								<IcPlus />
 								Đăng ký đề tài
 								{m.pendingMembers.length > 0 ? ` (${m.pendingMembers.length} TV)` : ''}
 							</>
 						) : (
-							<>
-								<IcCheck />
-								Lưu thay đổi
-							</>
+							'Lưu thay đổi'
 						)}
 					</button>
 				</>
@@ -291,8 +299,10 @@ export function TopicModal({
 					</CfgField>
 
 					{isTopic && (
-						<FormField label='Cấp độ đề tài'>
-							{/* Mỗi đợt 1 cấp độ — server tự gán theo đợt, đổi ở trang Đợt nghiên cứu */}
+						<FormField
+							label='Cấp độ đề tài'
+							help='Mỗi đợt 1 cấp độ — tự gán theo đợt, đổi ở trang Đợt nghiên cứu.'
+						>
 							<div className={s.readonly}>
 								{m.form.round_id ? (
 									levelName ?? <span className={s.readonlyMuted}>Đợt chưa cấu hình cấp độ</span>
@@ -461,7 +471,7 @@ export function TopicModal({
 				<Section
 					title='Kết quả nghiệm thu'
 					badge={topic?.is_legacy ? <span className={s.legacyBadge}>Đề tài nhập bổ sung</span> : undefined}
-					hint='Bỏ trống nếu chưa nghiệm thu'
+					help='Bỏ trống nếu chưa nghiệm thu.'
 				>
 					<div className={s.grid3}>
 						<CfgField
@@ -566,17 +576,12 @@ export function TopicModal({
 				</div>
 
 				{mode === 'edit' && m.form.status === 'approved' && (
-					<div className={s.featureRow}>
-						<div className={s.featureText}>
-							<div className={s.featureTitle}>Đưa vào Thư viện đề tài</div>
-							<div className={s.featureSub}>Hiển thị đề tài này trên trang công khai "Thư viện đề tài"</div>
-						</div>
-						<Toggle
-							on={m.form.is_featured}
-							onChange={m.toggleFeatured}
-							title='Đưa vào Thư viện đề tài'
-						/>
-					</div>
+					<ToggleField
+						label='Đưa vào Thư viện đề tài'
+						help='Hiển thị đề tài này trên trang công khai "Thư viện đề tài".'
+						checked={m.form.is_featured}
+						onChange={() => m.toggleFeatured()}
+					/>
 				)}
 			</Section>
 

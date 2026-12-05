@@ -710,11 +710,12 @@
 		display: flex !important;
 	}
 
+	/* Chữ giữ 14px như desktop — 12px quá nhỏ cho nút chính đổi chế độ xem */
 	.viewBtn {
 		flex: 1 !important;
 		justify-content: center !important;
 		padding: 8px 4px !important;
-		font-size: var(--font-size-xs) !important;
+		font-size: var(--font-size-sm) !important;
 		white-space: nowrap !important;
 	}
 
@@ -775,6 +776,15 @@
 	}
 	.roundName {
 		font-size: var(--font-size-2xs);
+	}
+}
+
+/* Máy rất hẹp (320px): "Danh sách buổi học" 14px không vừa nửa hàng → xuống dòng trong nút
+   thay vì tràn ra ngoài khung */
+@media (max-width: 359px) {
+	.viewBtn {
+		white-space: normal !important;
+		text-align: center;
 	}
 }
 

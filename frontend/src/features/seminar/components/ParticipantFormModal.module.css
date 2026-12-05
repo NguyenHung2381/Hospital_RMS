@@ -1,0 +1,4 @@
+/* Công tắc trong lưới form: thẳng hàng với ô nhập (đáy ô) của cột bên cạnh */
+.toggleCell {
+	align-self: end;
+}

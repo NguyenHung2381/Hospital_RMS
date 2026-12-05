@@ -66,6 +66,8 @@ export default function SeminarRegisterPublic() {
 	// Nhân viên nội viện tìm thấy theo họ tên + mã NV (null = chưa tra / không khớp)
 	const [staff, setStaff] = useState<SeminarStaff | null>(null);
 	const [lookingUp, setLookingUp] = useState(false);
+	// Lỗi tra nhân viên hiện ngay dưới nút "Lấy thông tin" (lỗi chung cuộn lên đầu trang, dễ bị lỡ)
+	const [lookupError, setLookupError] = useState('');
 	// Nhãn / bắt buộc / trường tùy chỉnh theo Cấu hình form
 	const cfg = useFormConfig('seminar_participant', 'public');
 	const [custom, setCustomState] = useState<CustomValues>({});
@@ -138,17 +140,29 @@ export default function SeminarRegisterPublic() {
 		// Đã tra xong (mã xác nhận đã dùng) mà sửa lại ⇒ lấy mã mới cho lần tra sau
 		if (staff) staffCaptcha.reload();
 		setStaff(null);
+		setLookupError('');
 		set(field)(e);
 	};
 
 	// fromButton: bấm "Lấy thông tin" (rời ô nhập thì chỉ tra khi đã xác nhận xong, không báo lỗi)
 	const lookup = async (fromButton = false) => {
-		if (!form.full_name.trim() || !form.staff_number.trim() || staff || lookingUp) return;
-		if (!staffCaptcha.payload) {
-			if (fromButton) setError('Vui lòng hoàn tất bước xác nhận trước khi lấy thông tin');
+		if (staff || lookingUp) return;
+		if (!form.full_name.trim() || !form.staff_number.trim()) {
+			if (fromButton) {
+				const key = !form.full_name.trim() ? 'full_name' : 'staff_number';
+				setFieldErrors((errs) => ({
+					...errs,
+					[key]: key === 'full_name' ? 'Vui lòng nhập họ tên' : 'Vui lòng nhập mã nhân viên',
+				}));
+				document.getElementById(key === 'full_name' ? 's-staff-name' : 's-staff-number')?.focus();
+			}
 			return;
 		}
-		setError('');
+		if (!staffCaptcha.payload) {
+			if (fromButton) setLookupError('Vui lòng tích ô xác nhận bên dưới trước khi lấy thông tin.');
+			return;
+		}
+		setLookupError('');
 		setLookingUp(true);
 		try {
 			setStaff(
@@ -159,7 +173,7 @@ export default function SeminarRegisterPublic() {
 				}),
 			);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Không tra cứu được thông tin nhân viên');
+			setLookupError(err instanceof Error ? err.message : 'Không tra cứu được thông tin nhân viên');
 			staffCaptcha.reload(); // mã xác nhận chỉ dùng 1 lần
 		} finally {
 			setLookingUp(false);
@@ -274,7 +288,6 @@ export default function SeminarRegisterPublic() {
 			plain
 			bare
 			title='Đăng ký tham dự hội nghị'
-			subtitle={seminar.title}
 		>
 			<div className={styles.section}>
 				<div className={styles.sectionBody}>
@@ -527,6 +540,14 @@ export default function SeminarRegisterPublic() {
 										</div>
 									</CfgField>
 								</div>
+								{lookupError && (
+									<div
+										className={`${styles.alertBox} ${styles.alertError}`}
+										role='alert'
+									>
+										<AlertSvg /> {lookupError}
+									</div>
+								)}
 								{!staff && staffCaptcha.field}
 								{staff && (
 									<div
@@ -750,7 +771,8 @@ export default function SeminarRegisterPublic() {
 
 						{form.source && (
 							<div className={styles.formFooter}>
-								{captcha.field}
+								{/* Nội viện: ô xác nhận "Lấy thông tin" đang hiện thì chưa hiện ô thứ 2 — tra xong mới tới bước nộp */}
+								{(form.source !== 'internal' || staff) && captcha.field}
 								<button
 									type='submit'
 									className={styles.submitBtn}

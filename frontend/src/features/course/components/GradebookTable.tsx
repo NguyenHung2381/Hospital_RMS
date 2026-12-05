@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { numText } from '@/shared/components/Excel/excelHelpers';
 import { showToast } from '@/shared/utils/feedback';
-import { Button, Modal } from '@/shared/components';
+import { Modal, ModalActions } from '@/shared/components';
 import { useUnsavedChangesGuard } from '@/shared/hooks/useUnsavedChangesGuard';
 import {
 	GRADE_FLAG_LABEL,
@@ -430,24 +430,17 @@ export function GradebookTable({
 				title='Rời bảng điểm khi chưa lưu?'
 				size='sm'
 				footer={
-					<>
-						<Button
-							variant='secondary'
-							onClick={() => blocker.reset?.()}
-						>
-							Ở lại nhập tiếp
-						</Button>
-						<Button
-							variant='danger'
-							onClick={() => blocker.proceed?.()}
-						>
-							Bỏ điểm chưa lưu
-						</Button>
-					</>
+					<ModalActions
+						onCancel={() => blocker.reset?.()}
+						onConfirm={() => blocker.proceed?.()}
+						cancelLabel='Ở lại nhập tiếp'
+						confirmLabel='Bỏ điểm chưa lưu'
+						danger
+					/>
 				}
 			>
 				Bảng điểm còn thay đổi chưa lưu{dirty.rows.length ? ` (${dirty.rows.length} học viên)` : ''}. Rời bảng điểm bây
-				giờ sẽ mất các thay đổi này — bấm «Ở lại nhập tiếp» rồi «Lưu điểm» để giữ lại.
+				giờ sẽ mất các thay đổi này.
 			</Modal>
 		</div>
 	);
