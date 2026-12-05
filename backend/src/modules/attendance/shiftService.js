@@ -67,7 +67,7 @@ const shiftInput = (b) => ({
 	is_active: b.is_active !== false,
 });
 
-const saveShift = async (id, body) => {
+const saveShift = async (id, body, actorId = null) => {
 	const s = shiftInput(body);
 	const invalid = validateShift(s);
 	if (invalid) throw httpError(400, invalid);
@@ -90,14 +90,15 @@ const saveShift = async (id, body) => {
 		.input('before', sql.Int, s.checkin_before_min)
 		.input('after', sql.Int, s.checkout_after_min)
 		.input('grace', sql.Int, s.grace_min)
-		.input('active', sql.Bit, s.is_active);
+		.input('active', sql.Bit, s.is_active)
+		.input('actor', sql.VarChar(20), actorId);
 	const row = id
 		? (
 				await req.input('id', sql.Int, id).query(
 					updateReturning(
 						`UPDATE work_shifts SET name = @name, code = @code, color = @color, start_time = @start_time,
             end_time = @end_time, checkin_before_min = @before, checkout_after_min = @after, grace_min = @grace,
-            is_active = @active, updated_at = ${utcNowSql}`,
+            is_active = @active, updated_by = @actor, updated_at = ${utcNowSql}`,
 						'id = @id',
 						'new.*',
 					),
@@ -106,8 +107,8 @@ const saveShift = async (id, body) => {
 		: (
 				await req.query(
 					insertReturning(
-						'INSERT INTO work_shifts (name, code, color, start_time, end_time, checkin_before_min, checkout_after_min, grace_min, is_active)',
-						'VALUES (@name, @code, @color, @start_time, @end_time, @before, @after, @grace, @active)',
+						'INSERT INTO work_shifts (name, code, color, start_time, end_time, checkin_before_min, checkout_after_min, grace_min, is_active, created_by, updated_by)',
+						'VALUES (@name, @code, @color, @start_time, @end_time, @before, @after, @grace, @active, @actor, @actor)',
 						'new.*',
 					),
 				)

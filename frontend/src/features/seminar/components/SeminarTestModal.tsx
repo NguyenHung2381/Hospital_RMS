@@ -1,7 +1,8 @@
-import { DatePicker, Modal, QuestionImageField, TimePicker } from '@/shared/components';
+import { DatePicker, HelpTip, Modal, ModalActions, QuestionImageField, TimePicker, ToggleField } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { formatDateOr } from '@/shared/utils/formatDate';
 import { useId, useState, type ReactNode } from 'react';
-import { CheckSvg, PlusSvg, TrashSvg, UploadSvg, XSvg } from '@/assets/icons';
+import { PlusSvg, TrashSvg, UploadSvg, XSvg } from '@/assets/icons';
 import { ImportQuestionsModal, type ImportedQuestion } from '@/features/exam/components/ImportQuestionsModal';
 import { createSeminarTest, updateSeminarTest, uploadSeminarTestImage } from '../api/seminarApi';
 import type { Seminar, SeminarTest, SeminarTestInput, SeminarTestQuestion } from '../types/seminar.type';
@@ -26,7 +27,15 @@ const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
 // Cách làm bài: chỉ trên vé QR cá nhân, hoặc thêm QR chung của đề (chiếu lên màn hình)
 const QR_CHOICES = [
 	{ value: false, label: 'Chỉ trên vé QR cá nhân', hint: 'Người dự phải đăng ký và điểm danh' },
-	{ value: true, label: 'Vé cá nhân + QR chung', hint: 'Chiếu 1 mã QR lên màn hình, quét là làm bài' },
+	{
+		value: true,
+		label: 'Vé cá nhân + QR chung',
+		hint:
+			'Chiếu 1 mã QR lên màn hình, quét là làm bài:\n' +
+			'1. Chiếu mã QR của đề lên màn hình (nút QR ở tab Bài kiểm tra).\n' +
+			'2. Người dự quét → nhập họ tên (nội viện thêm mã nhân viên) → làm bài.\n' +
+			'3. Không khớp ai trong danh sách đăng ký → được thêm vào là khách, phải được duyệt mới được cấp CME.',
+	},
 ] as const;
 
 // Soạn 1 đề kiểm tra trắc nghiệm của hội nghị (một hội nghị có nhiều đề) + cấu hình (giờ mở /
@@ -167,29 +176,15 @@ export function SeminarTestModal({
 				// Esc khi đang mở modal nhập file chỉ đóng modal đó
 				onClose={importing ? () => {} : onClose}
 				title={test ? `Sửa đề — ${test.title}` : 'Thêm đề kiểm tra'}
-				subtitle='Trắc nghiệm 1 đáp án · chấm tự động'
 				size='lg'
-				bodyClassName={styles.modalBody}
+				bodyClassName={`${styles.modalBody} ${m.stack}`}
 				footer={
-					<>
-						<button
-							type='button'
-							className={styles.btnCancel}
-							onClick={onClose}
-							disabled={saving}
-						>
-							Hủy
-						</button>
-						<button
-							type='button'
-							className={styles.btnPrimary}
-							onClick={() => void save()}
-							disabled={saving}
-						>
-							{saving ? <span className={styles.spinner} /> : <CheckSvg />}
-							Lưu
-						</button>
-					</>
+					<ModalActions
+						onCancel={onClose}
+						onConfirm={() => void save()}
+						loading={saving}
+						confirmLabel='Lưu'
+					/>
 				}
 			>
 				{/* ── Tên đề ── */}
@@ -212,22 +207,12 @@ export function SeminarTestModal({
 				</div>
 
 				{/* ── Thiết lập ── */}
-				<label className={`${styles.testSwitch} ${open ? styles.testSwitchOn : ''}`}>
-					<input
-						type='checkbox'
-						checked={open}
-						onChange={(e) => setOpen(e.target.checked)}
-					/>
-					<span className={styles.testSwitchTrack} />
-					<span>
-						<b>{open ? 'Đang mở bài kiểm tra' : 'Bài kiểm tra đang tắt'}</b>
-						<span className={styles.hint}>
-							{open
-								? 'Người đã điểm danh làm bài ngay trên vé QR (trong khung giờ bên dưới nếu có)'
-								: 'Bật để người tham dự làm được bài'}
-						</span>
-					</span>
-				</label>
+				<ToggleField
+					label='Mở bài kiểm tra'
+					help='Bật để người tham dự làm được bài. Người đã điểm danh làm bài ngay trên vé QR (trong khung giờ bên dưới nếu có).'
+					checked={open}
+					onChange={setOpen}
+				/>
 
 				<div className={styles.testSettings}>
 					<SettingRow
@@ -281,7 +266,7 @@ export function SeminarTestModal({
 					</SettingRow>
 					<SettingRow
 						label='Thang điểm'
-						hint={
+						help={
 							scaleNum !== null && filled.length
 								? `Điểm bài làm được quy về thang ${scaleNum}: điểm câu đúng ÷ ${totalPoints} × ${scaleNum}.`
 								: 'Để trống = chấm theo tổng điểm các câu.'
@@ -317,20 +302,18 @@ export function SeminarTestModal({
 					</SettingRow>
 					<SettingRow
 						label='Điều kiện CME'
-						hint={
+						help={
 							countsForCme
 								? 'Người tự đăng ký phải nộp (và đạt điểm đạt nếu đặt) đề này mới được cấp CME.'
 								: 'Đề tham khảo — làm hay không không ảnh hưởng việc cấp CME.'
 						}
 					>
-						<label className={styles.checkFilter}>
-							<input
-								type='checkbox'
-								checked={countsForCme}
-								onChange={(e) => setCountsForCme(e.target.checked)}
-							/>
-							Tính vào điều kiện cấp CME
-						</label>
+						<ToggleField
+							layout='inline'
+							label='Tính vào điều kiện cấp CME'
+							checked={countsForCme}
+							onChange={setCountsForCme}
+						/>
 					</SettingRow>
 					<SettingRow label='Cách làm bài'>
 						<div
@@ -349,77 +332,61 @@ export function SeminarTestModal({
 										checked={qrEnabled === c.value}
 										onChange={() => setQrEnabled(c.value)}
 									/>
-									<span>
-										<b>{c.label}</b>
-										<small>{c.hint}</small>
-									</span>
+									<b>{c.label}</b>
+									<HelpTip>{c.hint}</HelpTip>
 								</label>
 							))}
 						</div>
-						{qrEnabled && (
+						{qrEnabled && countsForCme && (
 							<div className={styles.testSubPanel}>
-								<ol className={styles.testSteps}>
-									<li>Chiếu mã QR của đề lên màn hình (nút QR ở tab Bài kiểm tra).</li>
-									<li>Người dự quét → nhập họ tên (nội viện thêm mã nhân viên) → làm bài.</li>
-									<li>Không khớp ai trong danh sách đăng ký → được thêm vào là khách, phải được duyệt mới được cấp CME.</li>
-								</ol>
-								{countsForCme && (
-									<>
-										<label className={styles.checkFilter}>
-											<input
-												type='checkbox'
-												checked={qrCountsForCme}
-												onChange={(e) => setQrCountsForCme(e.target.checked)}
-											/>
-											Tính bài nộp qua QR chung vào điều kiện CME
-										</label>
-										<span className={qrCountsForCme ? styles.testWarnText : styles.hint}>
-											{qrCountsForCme
-												? 'QR chung chỉ hỏi họ tên nên người khác có thể làm thay — nên kiểm tra kỹ trước khi duyệt và cấp CME.'
-												: 'Bài nộp qua QR chung vẫn lưu điểm nhưng không tính CME — muốn được cấp, người dự làm bài trên vé cá nhân.'}
-										</span>
-									</>
+								<ToggleField
+									layout='inline'
+									label='Tính bài nộp qua QR chung vào điều kiện CME'
+									help='Tắt: bài nộp qua QR chung vẫn lưu điểm nhưng không tính CME — muốn được cấp, người dự làm bài trên vé cá nhân.'
+									checked={qrCountsForCme}
+									onChange={setQrCountsForCme}
+								/>
+								{qrCountsForCme && (
+									<span className={styles.testWarnText}>
+										QR chung chỉ hỏi họ tên nên người khác có thể làm thay — nên kiểm tra kỹ trước khi duyệt và cấp CME.
+									</span>
 								)}
 							</div>
 						)}
 					</SettingRow>
 					<SettingRow
 						label='Trộn đề'
-						hint={
+						help={
 							shuffleQuestions || shuffleOptions
 								? 'Mỗi người một thứ tự riêng, giữ nguyên khi vào làm lại.'
 								: 'Mọi người thấy cùng thứ tự như khi soạn.'
 						}
 					>
-						<label className={styles.checkFilter}>
-							<input
-								type='checkbox'
-								checked={shuffleQuestions}
-								onChange={(e) => setShuffleQuestions(e.target.checked)}
-							/>
-							Đảo thứ tự câu hỏi
-						</label>
-						<label className={styles.checkFilter}>
-							<input
-								type='checkbox'
-								checked={shuffleOptions}
-								onChange={(e) => setShuffleOptions(e.target.checked)}
-							/>
-							Đảo thứ tự phương án
-						</label>
+						<ToggleField
+							layout='inline'
+							label='Đảo thứ tự câu hỏi'
+							checked={shuffleQuestions}
+							onChange={setShuffleQuestions}
+						/>
+						<ToggleField
+							layout='inline'
+							label='Đảo thứ tự phương án'
+							checked={shuffleOptions}
+							onChange={setShuffleOptions}
+						/>
 					</SettingRow>
 				</div>
 
-				{error && <div className={`${styles.noticeBox} ${styles.noticeWarn}`}>{error}</div>}
+				{error && <div className={m.warnBox}>{error}</div>}
 
 				{/* ── Câu hỏi ── */}
 				<div className={styles.testQHeader}>
-					<span>
+					<span className={m.formLabelRow}>
 						<b>Câu hỏi</b>
 						<span className={styles.muted}>
-							{' '}
-							· {filled.length} câu · {totalPoints} điểm
+							&nbsp;· {filled.length} câu · {totalPoints} điểm
 						</span>
+						<HelpTip>Trắc nghiệm 1 đáp án, chấm tự động. Chọn nút tròn trước phương án để đánh dấu đáp án đúng.</HelpTip>
 					</span>
 					<button
 						type='button'
@@ -549,13 +516,15 @@ export function SeminarTestModal({
 	);
 }
 
-function SettingRow({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function SettingRow({ label, help, children }: { label: string; help?: ReactNode; children: ReactNode }) {
 	return (
 		<div className={styles.testSettingRow}>
-			<span className={styles.testSettingLabel}>{label}</span>
+			<span className={styles.testSettingLabel}>
+				{label}
+				{help && <HelpTip>{help}</HelpTip>}
+			</span>
 			<div className={styles.testSettingControl}>
 				<div className={styles.testSettingInputs}>{children}</div>
-				{hint && <span className={styles.hint}>{hint}</span>}
 			</div>
 		</div>
 	);

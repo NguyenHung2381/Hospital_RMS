@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckSvg, CopySvg, DownloadSvg, MonitorSvg } from '@/assets/icons';
+import { CheckSvg, CopySvg } from '@/assets/icons';
 import { Modal } from '@/shared/components';
 import { BrandedQrCode, useBrandedQrImage } from '@/shared/components/BrandedQr';
 import { formatDateOr } from '@/shared/utils/formatDate';
@@ -60,9 +60,8 @@ export function SeminarRegistrationQrModal({
 								type='button'
 								className={styles.btnGhost}
 								onClick={onPresent}
-								style={{ marginRight: 'auto' }}
 							>
-								<MonitorSvg /> Trình chiếu
+								Trình chiếu
 							</button>
 						)}
 						<button
@@ -71,7 +70,7 @@ export function SeminarRegistrationQrModal({
 							onClick={() => qrImage.save()}
 							disabled={!qrImage.ready}
 						>
-							<DownloadSvg /> Tải ảnh QR
+							Tải ảnh QR
 						</button>
 					</>
 				}

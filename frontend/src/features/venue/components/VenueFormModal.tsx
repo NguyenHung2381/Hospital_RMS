@@ -1,6 +1,6 @@
-import { Modal, ModalActions } from '@/shared/components';
+import { Modal, ModalActions, Toggle } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import base from '@/shared/components/Table/CrudPage.module.css';
 import styles from '../pages/Venues.module.css';
 import { SCOPE_LABEL } from '../utils/venueScope';
@@ -41,6 +41,7 @@ export function VenueFormModal({
 	);
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
 	const dirty = useFormDirty(form);
+	const activeId = useId();
 	const [errors, setErrors] = useState<{ name?: string; capacity?: string }>({});
 
 	const set =
@@ -66,7 +67,7 @@ export function VenueFormModal({
 			dirty={dirty}
 			onClose={onClose}
 			title={item ? 'Chỉnh sửa địa điểm' : 'Thêm địa điểm'}
-			subtitle={item ? `Cập nhật — ${item.name}` : 'Phòng họp bảo vệ đề cương, hội trường, phòng học...'}
+			subtitle={item ? `Cập nhật — ${item.name}` : undefined}
 			className={base.modal}
 			bodyClassName={base.modalBody}
 			footer={
@@ -134,15 +135,18 @@ export function VenueFormModal({
 						))}
 					</select>
 				</FormField>
-				<FormField label='Trạng thái'>
-					<label className={styles.checkLabel}>
-						<input
-							type='checkbox'
-							checked={form.is_active}
-							onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))}
+				<FormField
+					label='Trạng thái'
+					htmlFor={activeId}
+				>
+					<div className={styles.toggleRow}>
+						<Toggle
+							id={activeId}
+							on={form.is_active}
+							onChange={() => setForm((f) => ({ ...f, is_active: !f.is_active }))}
 						/>
-						Đang sử dụng
-					</label>
+						<label htmlFor={activeId}>Đang sử dụng</label>
+					</div>
 				</FormField>
 			</div>
 

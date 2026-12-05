@@ -89,6 +89,8 @@ export interface SigningConfig {
 
 export type SigningDocType =
 	| 'seminar_certificate'
+	| 'course_certificate'
+	| 'cme_record_certificate'
 	| 'practice_document'
 	| 'registration_document'
 	| 'topic_approval'

@@ -116,7 +116,7 @@ type ClassDates = { start_date: string | null; end_date: string | null };
 /** Lớp (chương trình trong khóa ĐTLT / CTCV) đủ sĩ số tối thiểu ⇒ cán bộ mở lớp, kèm ngày học.
  *  classId: lớp cụ thể khi chương trình có nhiều lớp (không gửi = lớp 1). */
 export const openClass = (courseId: string, programId: string, dates: ClassDates, classId?: string) =>
-	apiClient.post<{ opened: boolean; trainees: number }>(`/courses/${seg(courseId)}/programs/open`, {
+	apiClient.post<{ opened: boolean; trainees: number; warnings?: { code: string; message: string }[] }>(`/courses/${seg(courseId)}/programs/open`, {
 		program_id: programId,
 		class_id: classId,
 		...dates,
@@ -431,7 +431,7 @@ export const getAssignments = (courseId: string) =>
 export const assignLecturer = (
 	courseId: string,
 	data: { lecturer_id: string; subject_id?: string; note?: string },
-) => apiClient.post<{ id: string }>(`/courses/${seg(courseId)}/lecturer-assignments`, data);
+) => apiClient.post<{ id: string; warnings?: string[] }>(`/courses/${seg(courseId)}/lecturer-assignments`, data);
 export const removeAssignment = (assignmentId: string) =>
 	apiClient.delete<null>(`/courses/lecturer-assignments/${seg(assignmentId)}`);
 /** Bài học thuộc các chương trình của khóa (dòng của bảng Bài học × Giảng viên) */
@@ -714,6 +714,13 @@ export const revokeCertificate = (certId: string, reason?: string) =>
 		reason: reason || null,
 	});
 
+/** In giấy chứng nhận theo mẫu Phụ lục II TT 32/2023 — cả khóa (hoặc các giấy chọn) ⇒ ZIP. */
+export const printCourseCertificates = (courseId: string, opts: { ids?: string[]; sign?: boolean } = {}) =>
+	apiClient.postBlob(`/courses/${seg(courseId)}/certificates/print`, { ids: opts.ids, sign: !!opts.sign });
+/** In 1 giấy chứng nhận theo mẫu Phụ lục II ⇒ PDF. */
+export const printCertificate = (certId: string, sign = false) =>
+	apiClient.postBlob(`/courses/certificates/${seg(certId)}/print`, { sign });
+
 /** Người chờ từ đợt trước (nội viện, cùng chương trình) — gợi ý ở tab Học viên của đợt mới. */
 export interface WaitlistCandidate {
 	id: string;
@@ -763,3 +770,82 @@ export const pendingEnrollmentsQuery = {
 	queryKey: ['courses', 'pending-enrollments'],
 	queryFn: () => apiClient.get<PendingEnrollment[]>('/courses/pending-enrollments'),
 };
+
+/** Yêu cầu của người đăng ký về dữ liệu cá nhân (rút đơn, rút đồng ý, xóa, bản sao...) — Luật BVDLCN 2025 */
+export type DataRequestStatusFilter = 'open' | 'resolved' | 'all';
+export interface AdminDataRequest {
+	id: number;
+	enrollment_id: string;
+	registration_code: string;
+	source: string;
+	full_name: string | null;
+	course_id: string;
+	course_name: string;
+	program_id: string | null;
+	program_name: string | null;
+	enrollment_status: string;
+	type: string;
+	type_label: string;
+	content: string | null;
+	status: 'open' | 'done' | 'rejected';
+	created_at: string;
+	due_at: string;
+	overdue: boolean;
+	resolution: string | null;
+	handled_at: string | null;
+	handled_by_name: string | null;
+	/** Có email đã xác minh để báo kết quả */
+	has_email: boolean;
+	/** Hồ sơ đã xóa giấy tờ + ẩn danh (hết hạn lưu / theo yêu cầu) */
+	anonymized: boolean;
+	/** Được "xóa dữ liệu và đóng": loại xóa / rút, chưa ẩn danh, đơn chưa được nhận học */
+	erasable: boolean;
+}
+export const dataRequestsQuery = (status: DataRequestStatusFilter) => ({
+	queryKey: ['courses', 'data-requests', status],
+	queryFn: () => apiClient.get<AdminDataRequest[]>(`/courses/data-requests?status=${status}`),
+});
+export const dataRequestCountQuery = {
+	queryKey: ['courses', 'data-requests', 'count'],
+	queryFn: () => apiClient.get<{ open: number; overdue: number }>('/courses/data-requests/count'),
+};
+/** erase: xóa giấy tờ + ẩn danh hồ sơ ngay rồi đóng yêu cầu (chỉ khi done, row.erasable) */
+export const resolveDataRequest = (id: number, status: 'done' | 'rejected', resolution: string, erase = false) =>
+	apiClient.patch<AdminDataRequest>(`/courses/data-requests/${id}`, {
+		status,
+		resolution,
+		...(erase ? { erase: true } : {}),
+	});
+
+// ─── Thông tư 32/2023: hình thức tổ chức, công khai kế hoạch lớp, cảnh báo tuân thủ ───
+export type DeliveryMode = 'in_person' | 'blended';
+export interface CourseTt32Info {
+	id: string;
+	delivery_mode: DeliveryMode | null;
+	plan_published_at: string | null;
+	start_date: string | null;
+	warnings: { program_id: string; program_name: string; warnings: { code: string; message: string }[] }[];
+}
+export const getCourseTt32 = (courseId: string) => apiClient.get<CourseTt32Info>(`/courses/${seg(courseId)}/tt32`);
+export const updateCourseTt32 = (
+	courseId: string,
+	data: { delivery_mode?: DeliveryMode | null; plan_published?: boolean },
+) => apiClient.put<CourseTt32Info>(`/courses/${seg(courseId)}/tt32`, data);
+
+/** Nhập nhật ký tham dự trực tuyến (Zoom / Teams / Meet — .xlsx / .csv có cột email, số phút). */
+export interface OnlineAttendanceResult {
+	marked: number;
+	already_present: number;
+	too_short: { name: string; minutes: number | null }[];
+	unmatched: string[];
+}
+export const importOnlineAttendance = (sessionId: string, file: File, minMinutes?: number) => {
+	const form = new FormData();
+	form.append('file', file);
+	if (minMinutes) form.append('min_minutes', String(minMinutes));
+	return apiClient.postForm<OnlineAttendanceResult>(`/courses/sessions/${seg(sessionId)}/attendance-online`, form);
+};
+
+/** Gói hồ sơ lưu trữ của khóa (TT 32/2023 Điều 9 khoản 4) ⇒ ZIP. */
+export const exportCourseDossier = (courseId: string) =>
+	apiClient.postBlob(`/courses/${seg(courseId)}/dossier/export`, {});

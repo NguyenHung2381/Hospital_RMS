@@ -18,7 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Logo from '../../assets/logo.png';
 import { logout, type LoginUser } from '../../features/auth/api/authApi';
-import { pendingEnrollmentsQuery } from '../../features/course/api/courseApi';
+import { dataRequestCountQuery, pendingEnrollmentsQuery } from '../../features/course/api/courseApi';
 import { getMyTasks } from '../../features/my-tasks/api/myTasksApi';
 import { NotificationPanel } from '../../features/notifications/components/NotificationPanel';
 import { useNotifications } from '../../features/notifications/hooks/useNotifications';
@@ -52,7 +52,7 @@ const NAV_SCROLL_KEY = 'rms_sidebar_scroll';
 const NAV_GROUPS_KEY = 'rms_sidebar_closed_groups';
 
 // Badge nav nào là "việc đang chờ bạn" (magenta). Các badge khác chỉ là số đếm.
-const PENDING_BADGE_KEYS = new Set(['myTasks', 'notifications', 'pendingEnrollments']);
+const PENDING_BADGE_KEYS = new Set(['myTasks', 'notifications', 'pendingEnrollments', 'dataRequests']);
 
 // ─── PROPS ────────────────────────────────
 export interface AdminLayoutProps {
@@ -88,8 +88,16 @@ export default function AdminLayout({
 	// Lọc menu theo quyền của vai trò, module bật và mục quản trị tắt ở tab
 	// "Menu hiển thị" (giữ nhóm nếu còn ít nhất 1 mục).
 	const { has } = usePermission();
-	const { modules, hiddenMenus, tabVisible, allowedTabs, moduleOff, activePage, pageOff } =
-		useAdminPageGate(activeKey);
+	const {
+		modules,
+		hiddenMenus,
+		tabVisible,
+		allowedTabs,
+		moduleOff,
+		activePage,
+		pageOff,
+		ready: gateReady,
+	} = useAdminPageGate(activeKey);
 	// Trang đã tắt thì nút thao tác của trang (Thêm, Xuất Excel…) cũng ẩn theo.
 	const headerActions = pageOff ? undefined : pageActions;
 	const navGroups = NAV_GROUPS.map((g) => ({
@@ -221,6 +229,18 @@ export default function AdminLayout({
 	useRealtimeUpdate('course_enrollment', () => {
 		if (canApproveEnrollments) void refetchPendingEnrollments();
 	});
+	// Yêu cầu về dữ liệu cá nhân của người đăng ký còn chờ trả lời — cùng người duyệt đơn. Chờ
+	// cấu hình phân hệ tải xong: trước đó mọi chức năng tạm coi là bật, gọi sớm sẽ dính 403
+	// khi chức năng đã tắt
+	const dataRequestsOn = canApproveEnrollments && gateReady && modules.data_requests !== false;
+	const { data: dataRequestCount, refetch: refetchDataRequestCount } = useQuery({
+		...dataRequestCountQuery,
+		enabled: dataRequestsOn,
+		staleTime: 30_000,
+	});
+	useRealtimeUpdate('registration_data_request', () => {
+		if (dataRequestsOn) void refetchDataRequestCount();
+	});
 
 	// ── Notification state ───────────────────
 	const [notifOpen, setNotifOpen] = useState(false);
@@ -236,6 +256,7 @@ export default function AdminLayout({
 		...navBadges,
 		notifications: unreadCount > 0 ? unreadCount : undefined,
 		pendingEnrollments: pendingEnrollments?.length || undefined,
+		dataRequests: (dataRequestsOn && dataRequestCount?.open) || undefined,
 	};
 
 	// ── User menu state ──────────────────────

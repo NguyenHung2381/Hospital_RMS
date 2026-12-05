@@ -22,14 +22,19 @@ const enrollmentProgramService = require('./enrollmentProgramService');
 const programClassService = require('./programClassService');
 const systemSettingService = require('../../settings/systemSettingService');
 const formCustomValueService = require('../../forms/formCustomValueService');
+const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const { DOC_STATE_SQL } = require('../trainees/traineeDocumentSql');
 const { INTERNAL_TRAINEE_SQL } = require('../trainees/traineeInternal');
 const approvalGate = require('../registration/registrationApprovalGate');
+const enrollmentEventService = require('./enrollmentEventService');
 
 // ─── Đăng ký khóa học ────────────────────────────────────────────────────
 // 1 dòng ghi danh kèm học viên / chương trình / tiến độ — dùng chung cho danh sách của khóa và 1 hồ sơ.
 const enrollmentSelect = (whereSql) => `
-    SELECT e.*, t.full_name AS trainee_name, t.phone AS trainee_phone, t.email AS trainee_email,
+    SELECT e.*,
+           -- hồ sơ học viên đã ẩn danh (registrationAnonymizeService) để tên rỗng
+           COALESCE(NULLIF(t.full_name, ''), 'Đã ẩn danh') AS trainee_name,
+           t.phone AS trainee_phone, t.email AS trainee_email,
            ${boolExpr(INTERNAL_TRAINEE_SQL('t'))} AS is_internal,
            ${DOC_STATE_SQL('t')} AS trainee_doc_state,
            u.full_name AS decided_by_name,
@@ -327,7 +332,24 @@ const registerStaff = async (
 // danh sách chờ đợt sau, ngoại viện bị chặn 409 (programClassService.statusOnApprove).
 // notify = false: không gửi email báo học viên — nhập sổ thực hành GPHN ghi lại hồ sơ đã có
 // trên giấy, không phải lượt duyệt đăng ký mới (trước đây nhập sổ tạo thẳng 'approved', không mail).
-const decideEnrollment = async (enrollmentId, decision, actorId, note, { notify = true } = {}) => {
+// Hàng đợi thư chạy tuần tự ⇒ chờ có trần, người gọi quên mở cũng không treo cả hàng đợi.
+const ACCOUNT_WAIT_MS = 30_000;
+const waitAccount = (ready) =>
+	Promise.race([
+		Promise.resolve(ready).catch(() => {}),
+		new Promise((r) => setTimeout(r, ACCOUNT_WAIT_MS).unref()),
+	]);
+
+// accountReady: Promise người gọi mở sau khi cấp tài khoản cho học viên vừa duyệt
+// (courseController.grantAccountsOnApprove) — thư trúng tuyển ghi tên đăng nhập / mật khẩu nên
+// job gửi thư chờ nó (tối đa ACCOUNT_WAIT_MS), không thì thư dựng trước lúc cấp xong.
+const decideEnrollment = async (
+	enrollmentId,
+	decision,
+	actorId,
+	note,
+	{ notify = true, accountReady = null } = {},
+) => {
 	const pool = await getPool();
 	const current = await pool
 		.request()
@@ -386,11 +408,26 @@ const decideEnrollment = async (enrollmentId, decision, actorId, note, { notify 
         UPDATE course_enrollments
         SET status = @status, decided_by = @decided_by, decided_at = ${nowSql}, note = @note,
             ${setClass ? 'class_id = @class_id,' : ''}
+            -- Hủy duyệt = đã duyệt rồi chuyển sang từ chối (vế phải đọc trạng thái CŨ).
+            -- Nhánh chọn ở JS: so @status với chuỗi trong SQL làm PG suy 2 kiểu cho cùng
+            -- tham số (SET varchar + so text) ⇒ lỗi 42P08 "inconsistent types deduced".
+            withdrawn_at = ${
+							next !== 'rejected'
+								? 'NULL'
+								: `CASE WHEN status = 'approved' THEN now() ELSE withdrawn_at END`
+						},
             updated_at = ${nowSql}, updated_by = @decided_by
         WHERE id = @id
       `);
 		return { finalStatus: next, prevStatus: prev, classId: placed };
 	});
+	if (prevStatus !== finalStatus || note)
+		await enrollmentEventService.record(enrollmentId, 'decide', {
+			from: prevStatus,
+			to: finalStatus,
+			note,
+			actorId,
+		});
 
 	let waitlistPosition = null;
 	if (classRule) {
@@ -446,6 +483,7 @@ const decideEnrollment = async (enrollmentId, decision, actorId, note, { notify 
 		// báo duyệt ngắn như trước, học viên không mất tin.
 		mailQueue.enqueue('đăng ký khóa học', async () => {
 			if (finalStatus !== 'approved') return sendPlain();
+			if (accountReady) await waitAccount(accountReady);
 			let mail = null;
 			try {
 				mail = await admissionEmail.composeAdmissionEmail(enrollmentId, note);
@@ -478,11 +516,11 @@ const decideEnrollment = async (enrollmentId, decision, actorId, note, { notify 
 };
 
 // Lỗi ở 1 đăng ký không dừng cả lô.
-const bulkDecideEnrollments = async (ids, decision, actorId, note) => {
+const bulkDecideEnrollments = async (ids, decision, actorId, note, opts = {}) => {
 	const results = [];
 	for (const id of ids) {
 		try {
-			results.push(await decideEnrollment(id, decision, actorId, note));
+			results.push(await decideEnrollment(id, decision, actorId, note, opts));
 		} catch (err) {
 			results.push({ id, error: err.message });
 		}
@@ -501,9 +539,14 @@ const removeEnrollment = async (enrollmentId, actorId = null) => {
 	// Đã cấp giấy chứng nhận (còn hiệu lực hay đã thu hồi) thì không xóa — khóa ngoại sẽ xóa
 	// theo giấy mà CME tự động vẫn còn, và mất hồ sơ (TT 32/2023 Điều 9.4). Kiểm ngay trong
 	// câu DELETE; 0 dòng vì có giấy ⇒ ném 409, transaction rollback (kể cả điểm danh đã xóa).
+	// File hồ sơ đăng ký (training_files 'course_registration') không xóa theo khóa ngoại ⇒ dọn
+	// trong cùng transaction, xóa file trên đĩa sau commit (require muộn: tránh vòng phụ thuộc)
+	const { removeDossierFilesTx } = require('../registration/registrationAnonymizeService');
+	let dossierUrls = [];
 	await withTransaction(async (tx) => {
 		const run = (text) => tx.request().input('id', sql.VarChar(20), enrollmentId).query(text);
 		await run('DELETE FROM attendance WHERE enrollment_id = @id');
+		dossierUrls = await removeDossierFilesTx(tx, enrollmentId, actorId);
 		// Khoản học phí đã xác nhận (có số biên lai) cũng chặn xóa: FK CASCADE sẽ xóa chứng từ
 		// tài chính và số biên lai MAX+1 có thể bị cấp lại cho khoản khác.
 		const del = await run(`DELETE FROM course_enrollments WHERE id = @id
@@ -525,6 +568,7 @@ const removeEnrollment = async (enrollmentId, actorId = null) => {
 				'Học viên đã có khoản học phí được xác nhận (đã cấp biên lai), không thể xóa lượt ghi danh.',
 			);
 	});
+	for (const url of dossierUrls) removeUploadedFile(url);
 	await formCustomValueService.remove('course_registration', enrollmentId);
 	await formCustomValueService.remove('enrollment', enrollmentId);
 	broadcast('update', { entity: 'course_enrollment' });

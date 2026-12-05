@@ -636,21 +636,6 @@
 	box-shadow: var(--shadow-md);
 }
 
-.tokenHeader {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-bold);
-	color: var(--color-gray-700);
-}
-
-.tokenHeader svg {
-	width: 16px;
-	height: 16px;
-	color: var(--color-primary-dark);
-}
-
 .tokenBody {
 	display: flex;
 	flex-direction: column;
@@ -687,12 +672,6 @@
 	background: var(--tone-green-bg) !important;
 	border-color: var(--color-primary) !important;
 	color: var(--tone-green-fg) !important;
-}
-
-.tokenWarningText {
-	font-size: var(--font-size-2xs);
-	color: var(--color-gray-500);
-	line-height: var(--line-height-base);
 }
 
 /* =============================================
@@ -961,4 +940,11 @@
 		position: absolute;
 		inset: -4px;
 	}
+}
+
+/* Lỗi lưu ở footer modal đợt: chiếm phần trống bên trái nút */
+.footerError {
+	flex: 1;
+	font-size: var(--font-size-sm);
+	color: var(--tone-red-fg);
 }

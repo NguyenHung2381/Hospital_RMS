@@ -7,6 +7,7 @@ import {
 	type ReactNode,
 } from 'react';
 import { cx } from '../../utils/cx';
+import { HelpTip } from '../HelpTip';
 import m from '../Modal/Modal.module.css';
 import { isFieldControl, type FieldControlProps } from './fieldControl';
 
@@ -45,6 +46,7 @@ export function FormField({
 	required,
 	error,
 	hint,
+	help,
 	status,
 	htmlFor,
 	className,
@@ -56,6 +58,9 @@ export function FormField({
 	error?: ReactNode;
 	/** Ghi chú nhỏ dưới ô nhập (trước dòng lỗi) — được nối vào aria-describedby của ô. */
 	hint?: ReactNode;
+	/** Hướng dẫn dài / ít khi cần: icon "?" cạnh nhãn, đọc khi rê chuột / chạm — dùng thay `hint`
+	 *  để form gọn (vẫn nối vào aria-describedby của ô qua nội dung ẩn của icon). */
+	help?: ReactNode;
 	/** Trạng thái riêng của ô (vd "Đang lưu…" / "Đã lưu" của form tự lưu). Truyền khác undefined
 	 *  (kể cả null) thì luôn có vùng aria-live để trình đọc màn hình báo khi trạng thái đổi. */
 	status?: ReactNode;
@@ -94,13 +99,26 @@ export function FormField({
 			className={cx(m.formGroup, className)}
 			style={style}
 		>
-			<label
-				className={m.formLabel}
-				htmlFor={labelFor}
-			>
-				{label}
-				{required && <span className={m.required}> *</span>}
-			</label>
+			{help ? (
+				<span className={m.formLabelRow}>
+					<label
+						className={m.formLabel}
+						htmlFor={labelFor}
+					>
+						{label}
+						{required && <span className={m.required}> *</span>}
+					</label>
+					<HelpTip>{help}</HelpTip>
+				</span>
+			) : (
+				<label
+					className={m.formLabel}
+					htmlFor={labelFor}
+				>
+					{label}
+					{required && <span className={m.required}> *</span>}
+				</label>
+			)}
 			{content}
 			{hint && (
 				<div

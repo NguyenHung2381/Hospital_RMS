@@ -250,7 +250,7 @@ export function ApprovalListPanel({
 									}}
 								>
 									<div className={styles.listItemTopicId}>
-										{r.topic_id} · {r.id}
+										{r.topic_id}
 									</div>
 									<div
 										className={styles.listItemTitle}

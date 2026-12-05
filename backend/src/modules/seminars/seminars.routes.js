@@ -48,6 +48,11 @@ const trainingFields = [
 		.isFloat({ min: 0, max: 999 })
 		.withMessage('Số tiết phải là số từ 0 đến 999'),
 	body('required_department_ids').optional().isArray(),
+	body('session_count')
+		.optional({ values: 'falsy' })
+		.isFloat({ min: 0.5, max: 99 })
+		.withMessage('Số buổi phải là số từ 0,5 đến 99'),
+	body('professional_field_id').optional({ values: 'falsy' }).isString().isLength({ max: 20 }),
 ];
 
 // ─── Thống kê & Sổ CME (đặt trước /:id) ──────────────────────────────────────

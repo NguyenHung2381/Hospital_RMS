@@ -843,6 +843,7 @@ export default function CourseRegisterPublic() {
 										clearError(...Object.keys(patch));
 									}}
 									errors={errors}
+									sensitiveAsked={!!form.ethnicity.trim() || isKnown('ethnicity')}
 								/>
 							</Section>
 						</div>

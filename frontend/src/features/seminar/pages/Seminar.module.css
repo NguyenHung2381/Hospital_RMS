@@ -133,13 +133,6 @@
 }
 .backLink svg { width: 14px; height: 14px; }
 
-.infoCard {
-	background: var(--color-white);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-xl);
-	padding: var(--space-5);
-	margin-bottom: var(--space-4);
-}
 .infoLabel {
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-400);
@@ -208,22 +201,6 @@
 }
 .formGroup { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .full { grid-column: 1 / -1; }
-/* Nút gạt nhỏ trên dòng tiêu đề nhóm (dùng lại .testSwitchTrack) */
-.inlineSwitch {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-medium);
-	color: var(--color-gray-700);
-	cursor: pointer;
-	user-select: none;
-}
-.inlineSwitch input { position: absolute; opacity: 0; pointer-events: none; }
-.inlineSwitch input:checked + .testSwitchTrack { background: var(--color-primary); }
-.inlineSwitch input:checked + .testSwitchTrack::after { transform: translateX(16px); }
-.inlineSwitch input:focus-visible + .testSwitchTrack { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 /* Ngày + giờ trên cùng 1 hàng */
 .dateTimeRow {
 	display: grid;
@@ -247,15 +224,6 @@
 	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 	gap: var(--space-3) var(--space-4);
 	margin-bottom: var(--space-3);
-}
-/* Khối "Tạo nhân viên mới" trong hộp thoại nhập CME */
-.newStaffBox {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	padding: var(--space-3);
-	border: 1px dashed var(--color-gray-200);
-	border-radius: 8px;
 }
 /* Tiêu đề + nút tải của bảng "Tài khoản vừa tạo" */
 .accountsHeader {
@@ -558,21 +526,6 @@
 }
 
 /* ── Nhập người tham dự: số tín chỉ mặc định theo vai trò ── */
-.creditsBox {
-	margin-top: 12px;
-	padding: var(--space-3) var(--space-4);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-}
-.creditsTitle {
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-800);
-}
 .creditsGrid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
@@ -670,64 +623,24 @@
 .badText { color: var(--tone-red-fg); font-size: var(--font-size-sm); }
 
 /* ── Hộp soạn bài test ────────────────────────────────────────────────────── */
-.testSwitch {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	padding: var(--space-3) var(--space-4);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
-	cursor: pointer;
-	margin-bottom: var(--space-4);
-}
-.testSwitch > span:last-child { display: flex; flex-direction: column; gap: 2px; font-size: var(--font-size-sm); color: var(--color-gray-800); }
-.testSwitch input { position: absolute; opacity: 0; pointer-events: none; }
-.testSwitchOn { background: var(--color-primary-pale); border-color: transparent; }
-.testSwitchTrack {
-	position: relative;
-	flex-shrink: 0;
-	width: 38px;
-	height: 22px;
-	border-radius: 999px;
-	background: var(--color-gray-300);
-	transition: background 0.15s;
-}
-.testSwitchTrack::after {
-	content: '';
-	position: absolute;
-	top: 3px;
-	left: 3px;
-	width: 16px;
-	height: 16px;
-	border-radius: 50%;
-	background: #fff;
-	transition: transform 0.15s;
-}
-.testSwitchOn .testSwitchTrack { background: var(--color-primary); }
-.testSwitchOn .testSwitchTrack::after { transform: translateX(16px); }
-.testSwitch input:focus-visible + .testSwitchTrack { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-
+/* Các dòng cài đặt tách bằng đường kẻ — không bọc khung viền trong modal */
 .testSettings {
 	display: flex;
 	flex-direction: column;
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	margin-bottom: var(--space-5);
+	border-top: 1px solid var(--color-gray-100);
+	border-bottom: 1px solid var(--color-gray-100);
 }
 .testSettingRow {
 	display: grid;
 	grid-template-columns: 130px 1fr;
 	gap: var(--space-3);
 	align-items: start;
-	padding: var(--space-3) var(--space-4);
+	padding: var(--space-3) 0;
 }
 .testSettingRow + .testSettingRow { border-top: 1px solid var(--color-gray-100); }
 .testSettingLabel { padding-top: 8px; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-gray-700); }
 .testSettingControl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .testSettingInputs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: 36px; }
-.testSettingInputs .checkFilter { gap: 6px; }
-.testSettingInputs input[type='checkbox'],
 .testSettingInputs input[type='radio'] { accent-color: var(--color-primary-dark); }
 /* Cách làm bài: 2 thẻ radio (không dùng :has — trình duyệt người dùng là Chromium ~89) */
 .testChoices {
@@ -738,7 +651,7 @@
 }
 .testChoice {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	gap: var(--space-2);
 	padding: var(--space-2) var(--space-3);
 	border: 1px solid var(--color-gray-200);
@@ -747,10 +660,8 @@
 	cursor: pointer;
 }
 .testChoice:hover { border-color: var(--color-gray-300); }
-.testChoice input { margin: 3px 0 0; flex: none; }
-.testChoice > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.testChoice input { margin: 0; flex: none; }
 .testChoice b { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-gray-800); }
-.testChoice small { font-size: var(--font-size-xs); color: var(--color-gray-500); }
 .testChoiceOn,
 .testChoiceOn:hover { border-color: var(--color-primary); background: var(--color-primary-pale); }
 .testSubPanel {
@@ -761,16 +672,6 @@
 	width: 100%;
 	/* Nằm thẳng trong dòng cài đặt, không đóng khung/tô nền riêng */
 	padding-top: var(--space-2);
-}
-.testSteps {
-	margin: 0;
-	padding-left: var(--space-5);
-	list-style: decimal;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	font-size: var(--font-size-xs);
-	color: var(--color-gray-600);
 }
 .testWarnText { font-size: var(--font-size-xs); color: var(--tone-amber-fg); }
 .testDate { width: 170px; }
@@ -783,14 +684,12 @@
 	justify-content: space-between;
 	align-items: center;
 	gap: var(--space-3);
-	margin-bottom: var(--space-3);
 	font-size: var(--font-size-sm);
 }
+/* Mỗi câu hỏi tách bằng đường kẻ — không bọc khung viền trong modal */
 .testQCard {
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	padding: var(--space-3) var(--space-4);
-	margin-bottom: var(--space-3);
+	padding-top: var(--space-4);
+	border-top: 1px solid var(--color-gray-100);
 }
 .testQHead { display: flex; gap: var(--space-3); align-items: flex-start; }
 .testQHead textarea { flex: 1; min-width: 0; }
@@ -917,4 +816,50 @@
 	.tableControls > .yearFilter { flex-basis: 100%; flex-wrap: wrap; }
 	.yearMode { flex: 1 1 auto; }
 	.yearMode > button { flex: 1 1 0; }
+}
+
+/* ── Thông báo cơ sở (Phụ lục IV TT 32/2023) ── */
+.noticeGrid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-4);
+}
+.noticeFull {
+	grid-column: 1 / -1;
+}
+.noticeSection {
+	grid-column: 1 / -1;
+	padding-top: var(--space-3);
+	border-top: 1px solid var(--color-gray-200);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-700);
+}
+.noticeSuggest {
+	margin-left: var(--space-3);
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--color-primary);
+	font: inherit;
+	font-weight: var(--font-weight-normal);
+	font-size: var(--font-size-xs);
+	cursor: pointer;
+}
+.noticeSuggest:hover {
+	text-decoration: underline;
+}
+.noticeAlert {
+	margin: 0 0 var(--space-4);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--tone-amber-border);
+	border-radius: var(--radius-lg);
+	background: var(--tone-amber-bg);
+	color: var(--tone-amber-fg);
+	font-size: var(--font-size-sm);
+}
+@media (max-width: 640px) {
+	.noticeGrid {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }

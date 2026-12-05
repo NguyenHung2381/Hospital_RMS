@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarSvg } from '@/assets/icons';
-import { Modal, ModalActions } from '@/shared/components';
+import { Modal, ModalActions, ToggleField } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { cx } from '@/shared/utils/cx';
@@ -57,7 +57,7 @@ export function PatternFormModal({
 			onClose={onClose}
 			icon={<CalendarSvg />}
 			title={pattern ? 'Sửa mẫu ca tuần' : 'Thêm mẫu ca tuần'}
-			subtitle='Ca cố định theo từng thứ — bảng phân ca theo ngày sẽ ghi đè khi cần'
+			subtitle={pattern?.name}
 			size='lg'
 			bodyClassName={m.stack}
 			footer={<ModalActions onCancel={onClose} onConfirm={submit} loading={saving} confirmLabel={pattern ? 'Lưu thay đổi' : 'Thêm mẫu'} />}
@@ -74,6 +74,7 @@ export function PatternFormModal({
 
 			<FormField
 				label='Ca theo ngày trong tuần'
+				help='Ca cố định theo từng thứ — bảng phân ca theo ngày sẽ ghi đè khi cần.'
 			>
 				{options.length === 0 ? (
 					<div className={m.formHint}>Chưa có ca nào — thêm ở tab "Ca" trước.</div>
@@ -107,13 +108,12 @@ export function PatternFormModal({
 				)}
 			</FormField>
 
-			<label className={styles.checkRow}>
-				<input type='checkbox' checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />
-				<span>
-					<b>Mẫu mặc định</b>
-					<div className={m.formHint}>Áp dụng cho mọi khóa học chưa được gán mẫu riêng. Chỉ có 1 mẫu mặc định.</div>
-				</span>
-			</label>
+			<ToggleField
+				label='Mẫu mặc định'
+				help='Áp dụng cho mọi khóa học chưa được gán mẫu riêng. Chỉ có 1 mẫu mặc định.'
+				checked={isDefault}
+				onChange={setIsDefault}
+			/>
 
 			{error && <div className={m.fieldError}>{error}</div>}
 		</Modal>

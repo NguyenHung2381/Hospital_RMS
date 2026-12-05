@@ -52,6 +52,8 @@ export interface RegForm extends Record<FormKey, string> {
 	rules_accepted: boolean;
 	declared_true: boolean;
 	data_consent: boolean;
+	/** Đồng ý riêng cho dữ liệu nhạy cảm (Dân tộc) — không bắt buộc */
+	sensitive_consent: boolean;
 	/** Họ tên gõ lại để ký xác nhận */
 	signature_name: string;
 	website: string; // honeypot
@@ -64,6 +66,7 @@ export const EMPTY_FORM: RegForm = {
 	rules_accepted: false,
 	declared_true: false,
 	data_consent: false,
+	sensitive_consent: false,
 	signature_name: '',
 	website: '',
 };
@@ -274,6 +277,7 @@ export function buildPayload(
 		rules_accepted: form.rules_accepted,
 		declared_true: form.declared_true,
 		data_consent: form.data_consent,
+		sensitive_consent: form.sensitive_consent,
 		signature_name: form.signature_name.trim(),
 		website: form.website,
 		...extra,
@@ -326,7 +330,15 @@ export function loadDraft(): RegisterDraft | null {
 		return {
 			...d,
 			// Cam kết "thông tin đúng sự thật", đồng ý xử lý dữ liệu và chữ ký luôn làm lại trước khi gửi
-			form: { ...EMPTY_FORM, ...d.form, declared_true: false, data_consent: false, signature_name: '', website: '' },
+			form: {
+				...EMPTY_FORM,
+				...d.form,
+				declared_true: false,
+				data_consent: false,
+				sensitive_consent: false,
+				signature_name: '',
+				website: '',
+			},
 			custom: d.custom ?? {},
 			staff: d.staff ?? null,
 		};

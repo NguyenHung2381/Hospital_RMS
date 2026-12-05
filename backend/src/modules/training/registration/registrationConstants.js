@@ -1,6 +1,8 @@
 // Hằng số dùng chung của form đăng ký khóa đào tạo liên tục (nội viện / ngoại viện):
 // nội quy lớp học, danh sách trường của bản khai (snapshot), nơi cấp CCCD.
 
+const { PRIVACY_NOTICE_VERSION } = require('./registrationPrivacyNotice');
+
 // Đổi nội dung nội quy thì đổi luôn phiên bản — course_registrations.rules_version ghi
 // người đăng ký đã cam kết theo bản nào.
 const RULES_VERSION = '2026-01';
@@ -21,13 +23,23 @@ const CLASS_RULES = [
 // course_registrations.consent_record (registrationConsent.js) để sau này đối chiếu đúng chữ người
 // đó đã đồng ý, kể cả khi câu chữ ở đây đã sửa. Đổi câu chữ ⇒ đổi CONSENT_VERSION.
 // Câu chữ nên được bộ phận pháp chế của bệnh viện rà soát trước khi dùng chính thức.
-const CONSENT_VERSION = '2026-11';
+// Thông báo xử lý dữ liệu đầy đủ: registrationPrivacyNotice.js (đổi nội dung thông báo ⇒ đổi cả
+// PRIVACY_NOTICE_VERSION ở đó lẫn CONSENT_VERSION ở đây).
+const CONSENT_VERSION = '2026-12';
 const COMMITMENTS = {
 	rules: `Tôi đã đọc toàn bộ Nội quy lớp học (phiên bản ${RULES_VERSION}) và cam kết thực hiện đầy đủ; nếu vi phạm, tôi chấp nhận hình thức xử lý theo nội quy.`,
 	declared:
 		'Tôi cam đoan các thông tin đã khai và giấy tờ đã đính kèm là đúng sự thật, chịu hoàn toàn trách nhiệm trước Bệnh viện và trước pháp luật nếu có sai lệch.',
-	data: 'Tôi đồng ý để Bệnh viện Hữu nghị Đa khoa Nghệ An thu thập, lưu trữ và xử lý dữ liệu cá nhân đã khai (họ tên, ngày sinh, số định danh, thông tin liên hệ, văn bằng, giấy tờ đính kèm) cho mục đích xét duyệt đăng ký, tổ chức đào tạo, cấp giấy chứng nhận và lưu hồ sơ đào tạo theo quy định. Tôi được quyền xem, yêu cầu sửa hoặc rút lại sự đồng ý bằng cách liên hệ Trung tâm Đào tạo và Chỉ đạo tuyến.',
+	data: `Tôi đã đọc Thông báo xử lý dữ liệu cá nhân (phiên bản ${PRIVACY_NOTICE_VERSION}) và đồng ý để Bệnh viện Hữu nghị Đa khoa Nghệ An thu thập, lưu trữ và xử lý dữ liệu cá nhân cơ bản đã khai cùng giấy tờ đính kèm cho mục đích xét duyệt đăng ký, tổ chức đào tạo, thu học phí, cấp giấy chứng nhận và lưu hồ sơ đào tạo, theo đúng nội dung thông báo đó. Tôi biết mình có quyền xem, sửa, yêu cầu xóa, hạn chế xử lý hoặc rút lại sự đồng ý trên trang Tra cứu đăng ký.`,
+	// Đồng ý RIÊNG cho dữ liệu nhạy cảm (SENSITIVE_FIELDS) — không bắt buộc; không tích thì máy
+	// chủ không lưu các trường đó (publicRegistrationSnapshot.buildSnapshot)
+	sensitive:
+		'Tôi đồng ý để Bệnh viện xử lý thông tin Dân tộc đã khai — là dữ liệu cá nhân nhạy cảm — chỉ để thống kê, báo cáo về công tác đào tạo. Tôi biết thông tin này không bắt buộc, việc không khai hoặc không đồng ý không ảnh hưởng đến việc xét duyệt.',
 };
+// Trường bản khai là dữ liệu cá nhân nhạy cảm (danh mục của Nghị định 356/2025/NĐ-CP: nguồn gốc
+// dân tộc). Luôn KHÔNG bắt buộc (formRegistry optionalOnly) và chỉ được lưu khi người đăng ký
+// tích đồng ý riêng (sensitive_consent).
+const SENSITIVE_FIELDS = ['ethnicity'];
 const SIGNATURE_NOTE =
 	'Tích chọn các cam kết và gõ lại đúng họ tên là cách bạn ký xác nhận bản đăng ký điện tử này (Luật Giao dịch điện tử 2023). Hệ thống lưu nguyên văn nội dung đã xác nhận, thời điểm, địa chỉ IP và thiết bị gửi làm bằng chứng.';
 
@@ -116,6 +128,7 @@ module.exports = {
 	CLASS_RULES,
 	CONSENT_VERSION,
 	COMMITMENTS,
+	SENSITIVE_FIELDS,
 	SIGNATURE_NOTE,
 	SOURCES,
 	ID_ISSUE_PLACES,

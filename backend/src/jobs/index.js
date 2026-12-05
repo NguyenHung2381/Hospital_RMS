@@ -5,6 +5,7 @@ const personLinkJob = require('./personLinkJob');
 const supplementDeadlineJob = require('./supplementDeadlineJob');
 const notificationCleanupJob = require('./notificationCleanupJob');
 const dataRetentionJob = require('./dataRetentionJob');
+const registrationRetentionJob = require('./registrationRetentionJob');
 const attendanceDeviceJob = require('./attendanceDeviceJob');
 const practiceAutoService = require('../modules/training/courses/practiceAutoService');
 const practiceReminderService = require('../modules/training/courses/practiceReminderService');
@@ -76,6 +77,16 @@ const start = () => {
 	cron.schedule('30 4 * * *', runSafely('data_retention', dataRetentionJob.run), {
 		timezone: TZ,
 	});
+	// 04:40 sáng: xóa giấy tờ + ẩn danh hồ sơ đăng ký khóa học không được nhận, quá hạn lưu
+	// (Cấu hình hệ thống TRAINING_REGISTRATION_RETENTION_MONTHS). 10:40 / 16:40: chỉ chạy lại khi
+	// lượt sáng hỏng giữa chừng — đã xong trong ngày thì job tự bỏ qua.
+	cron.schedule(
+		'40 4,10,16 * * *',
+		runSafely('registration_retention', registrationRetentionJob.run),
+		{
+			timezone: TZ,
+		},
+	);
 
 	// 5 phút/lần: máy chấm công — đồng bộ học viên / vân tay xuống máy, ghép lại lượt chấm
 	cron.schedule('*/5 * * * *', runSafely('attendance_device_sync', attendanceDeviceJob.run), {

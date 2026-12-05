@@ -3,11 +3,9 @@ import {
 	BadgeSvg,
 	CheckSvg,
 	ClipboardCheckSvg,
-	EditSvg,
 	FilePdfSvg,
 	FileTextSvg,
 	QrSvg,
-	TrashSvg,
 	UserSvg,
 	WarnSvg,
 	XSvg,
@@ -90,14 +88,14 @@ export function ParticipantDrawer({
 							onClick={() => actions.deleteParticipant(p)}
 							disabled={busy}
 						>
-							<TrashSvg /> Xóa khỏi danh sách
+							Xóa khỏi danh sách
 						</button>
 						<button
 							type='button'
 							className={sem.btnPrimary}
 							onClick={() => actions.editParticipant(p)}
 						>
-							<EditSvg /> Sửa thông tin
+							Sửa thông tin
 						</button>
 					</>
 				) : undefined
@@ -279,8 +277,17 @@ export function ParticipantDrawer({
 					title='Chứng nhận CME'
 					icon={<BadgeSvg />}
 				>
-					{p.cme_seq == null && p.cme_credits != null && (
-						<DrawerFields items={[['Số tín chỉ (khi cấp)', `${p.cme_credits} tín chỉ`]]} />
+					{p.cme_seq == null && (p.cme_credits ?? p.cme_credits_auto) != null && (
+						<DrawerFields
+							items={[
+								[
+									'Số tín chỉ (khi cấp)',
+									p.cme_credits != null
+										? `${p.cme_credits} tín chỉ (nhập tay)`
+										: `${p.cme_credits_auto} tín chỉ (quy đổi theo vai trò)`,
+								],
+							]}
+						/>
 					)}
 					{p.cme_seq != null ? (
 						<DrawerFields

@@ -18,6 +18,9 @@ const {
 	CONSENT_VERSION,
 	COMMITMENTS,
 } = require('../../src/modules/training/registration/registrationConstants');
+const {
+	PRIVACY_NOTICE_VERSION,
+} = require('../../src/modules/training/registration/registrationPrivacyNotice');
 
 test('signatureMatches: khoảng trắng / hoa thường / dạng Unicode không quan trọng; khác dấu là khác', () => {
 	assert.ok(signatureMatches('  nguyễn   VĂN an ', 'Nguyễn Văn An'));
@@ -31,9 +34,24 @@ test('signatureMatches: khoảng trắng / hoa thường / dạng Unicode không
 test('publicConsent: đúng câu chữ máy chủ sẽ lưu', () => {
 	const c = publicConsent();
 	assert.equal(c.version, CONSENT_VERSION);
-	assert.deepEqual(Object.keys(c.commitments), ['rules', 'declared', 'data']);
+	assert.deepEqual(Object.keys(c.commitments), ['rules', 'declared', 'data', 'sensitive']);
 	assert.ok(c.commitments.rules.includes(RULES_VERSION));
 	assert.match(c.signature_note, /Giao dịch điện tử/);
+	// Thông báo xử lý dữ liệu: câu đồng ý dẫn đúng phiên bản thông báo; đủ các mục luật đòi
+	assert.equal(c.privacy_notice.version, PRIVACY_NOTICE_VERSION);
+	assert.ok(c.commitments.data.includes(PRIVACY_NOTICE_VERSION));
+	const titles = c.privacy_notice.sections.map((s) => s.title);
+	for (const t of [
+		'Dữ liệu được thu thập',
+		'Mục đích xử lý',
+		'Bên được tiếp cận dữ liệu',
+		'Thời gian xử lý và lưu trữ',
+		'Hậu quả có thể xảy ra',
+		'Quyền của bạn',
+		'Cách thực hiện quyền',
+	])
+		assert.ok(titles.includes(t), t);
+	assert.match(JSON.stringify(c.privacy_notice), /nhạy cảm/);
 });
 
 test('clientOf / consentInput: IP chuẩn hóa, thiết bị cắt 300 ký tự', () => {
@@ -45,8 +63,11 @@ test('clientOf / consentInput: IP chuẩn hóa, thiết bị cắt 300 ký tự'
 	assert.deepEqual(consentInput({ signature_name: ' A ', full_name: 'A' }, c), {
 		signatureName: 'A',
 		fullName: 'A',
+		sensitiveConsent: false,
 		client: c,
 	});
+	assert.equal(consentInput({ sensitive_consent: 'true' }).sensitiveConsent, true);
+	assert.equal(consentInput({ sensitive_consent: 'yes' }).sensitiveConsent, false);
 });
 
 test('buildRecord: nguyên văn nội quy + cam kết; băm khớp; sửa bản ghi ⇒ không còn nguyên vẹn', () => {
@@ -69,6 +90,8 @@ test('buildRecord: nguyên văn nội quy + cam kết; băm khớp; sửa bản 
 	assert.equal(record.rules_version, RULES_VERSION);
 	assert.deepEqual(record.rules, CLASS_RULES);
 	assert.deepEqual(record.commitments, [COMMITMENTS.rules, COMMITMENTS.declared, COMMITMENTS.data]);
+	assert.equal(record.sensitive_consent, false);
+	assert.equal(record.privacy_notice.version, PRIVACY_NOTICE_VERSION);
 	assert.match(hash, /^[0-9a-f]{64}$/);
 	assert.deepEqual(JSON.parse(json), record);
 	assert.ok(verifyRecord(json, hash));
@@ -89,4 +112,22 @@ test('buildRecord: nguyên văn nội quy + cam kết; băm khớp; sửa bản 
 		}).hash,
 		hash,
 	);
+});
+
+test('buildRecord: đồng ý dữ liệu nhạy cảm ⇒ ghi thêm câu cam kết riêng', () => {
+	const { record } = buildRecord({
+		registrationCode: 'DK1',
+		enrollmentId: 'E1',
+		source: 'external',
+		fullName: 'A',
+		signatureName: 'A',
+		sensitiveConsent: true,
+	});
+	assert.equal(record.sensitive_consent, true);
+	assert.deepEqual(record.commitments, [
+		COMMITMENTS.rules,
+		COMMITMENTS.declared,
+		COMMITMENTS.data,
+		COMMITMENTS.sensitive,
+	]);
 });

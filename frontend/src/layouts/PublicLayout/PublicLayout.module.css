@@ -159,6 +159,26 @@
 	text-decoration: underline;
 }
 
+/* Máy tính bảng ngang (769–1024): logo + 4 link + nút không đủ 1 hàng ⇒ tên bệnh viện
+   bị ép thành cột hẹp 6–7 dòng. Đẩy menu xuống hàng 2, tên giữ trọn bề ngang hàng 1. */
+@media (min-width: 769px) and (max-width: 1024px) {
+	.headerInner {
+		flex-wrap: wrap;
+		row-gap: var(--space-2);
+	}
+	.brand {
+		flex: 1;
+	}
+	.navLinkPrimary {
+		order: 0;
+	}
+	.nav {
+		order: 3;
+		flex: 1 1 100%;
+		margin-left: 0;
+	}
+}
+
 /* Điện thoại: hàng 1 = logo + nút đăng nhập, hàng 2 = menu dạng chip cuộn
    ngang (không để 4 link tự xuống dòng thành từng cột chữ). Bỏ khung card
    ngoài để form tận dụng hết bề ngang màn hình. */

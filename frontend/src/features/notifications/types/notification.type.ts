@@ -29,6 +29,11 @@ export const NOTIF_TYPES: { value: string; label: string; category: NotifCategor
 	{ value: 'signing_account', label: 'Chứng thư số', category: 'system' },
 ];
 
+/** Loại được gửi tay ở form Gửi thông báo (khớp MANUAL_TYPES ở notificationController.js) */
+export const MANUAL_NOTIF_TYPES = NOTIF_TYPES.filter((t) =>
+	['broadcast', 'warning', 'deadline_reminder'].includes(t.value),
+);
+
 export type TargetType = 'all' | 'department' | 'users';
 
 export const TARGET_LABELS: Record<TargetType, string> = {

@@ -46,6 +46,8 @@ const CmeRegister = lazy(
 const CmeCompliance = lazy(
 	() => import('../../features/seminar/pages/CmeCompliance'),
 );
+const CmeCertificateRegister = lazy(() => import('../../features/seminar/pages/CmeCertificateRegister'));
+const CmeNotices = lazy(() => import('../../features/seminar/pages/CmeNotices'));
 const CmeManualRecords = lazy(
 	() => import('../../features/seminar/pages/CmeManualRecords'),
 );const Approvals = lazy(() => import('../../features/approval/pages/Approval'));
@@ -103,6 +105,7 @@ const StaffLicenses = lazy(
 const Lecturers = lazy(() => import('../../features/lecturer/pages/Lecturers'));
 const Courses = lazy(() => import('../../features/course/pages/Courses'));
 const PendingEnrollments = lazy(() => import('../../features/course/pages/PendingEnrollments'));
+const DataRequests = lazy(() => import('../../features/course/pages/DataRequests'));
 const CourseDetail = lazy(() => import('../../features/course/pages/CourseDetail'));
 const BankReconcile = lazy(() => import('../../features/tuition/pages/BankReconcile'));
 const PracticeBoard = lazy(() => import('../../features/course/pages/PracticeBoard'));
@@ -288,6 +291,14 @@ export const adminRoutes: RouteObject[] = [
 	{
 		path: '/admin/cme-records',
 		element: admin('Ghi nhận độc lập', <CmeManualRecords />),
+	},
+	{
+		path: '/admin/cme-certificates',
+		element: admin('Sổ giấy chứng nhận toàn viện', <CmeCertificateRegister />),
+	},
+	{
+		path: '/admin/cme-notices',
+		element: admin('Thông báo cơ sở', <CmeNotices />),
 	},	// Trang quét vé riêng cho điện thoại (không có AdminLayout) — ban tổ chức đứng ở cửa hội trường
 	...['/admin/quet-ve', '/admin/quet-ve/:id'].map((path) => ({
 		path,
@@ -553,6 +564,12 @@ export const adminRoutes: RouteObject[] = [
 	{
 		path: '/admin/courses/pending-enrollments',
 		element: <RequirePermission perm='courses:read'>{admin('Đăng ký chờ duyệt', <PendingEnrollments />)}</RequirePermission>,
+	},
+	{
+		path: '/admin/courses/data-requests',
+		element: (
+			<RequirePermission perm='courses:approve'>{admin('Yêu cầu về dữ liệu cá nhân', <DataRequests />)}</RequirePermission>
+		),
 	},
 	{
 		path: '/admin/courses/:id',

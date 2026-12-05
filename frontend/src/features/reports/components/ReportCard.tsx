@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { DownloadSvg, FilePdfSvg, FilterSvg } from '@/assets/icons';
-import { Button, Card, Modal } from '@/shared/components';
+import { Button, Card, Modal, ToggleField } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { notify } from '@/shared/utils/feedback';
 import styles from '../pages/Reports.module.css';
 
@@ -88,7 +89,7 @@ interface CheckOption<K extends string> {
 	desc?: string;
 }
 
-/** Hộp thoại tích chọn (cột / phần nội dung) — chọn xong bấm Xong, thẻ báo cáo dùng lựa chọn này. */
+/** Hộp thoại bật/tắt từng mục (cột / phần nội dung) — chọn xong bấm Xong, thẻ báo cáo dùng lựa chọn này. */
 export function CheckListModal<K extends string>({
 	open,
 	title,
@@ -134,23 +135,15 @@ export function CheckListModal<K extends string>({
 				</Button>
 			}
 		>
-			<div className={grid ? styles.checkGrid : styles.checkList}>
+			<div className={grid ? m.toggleGrid : m.toggleList}>
 				{options.map((o) => (
-					<label
+					<ToggleField
 						key={o.key}
-						className={styles.checkItem}
-						data-checked={value.has(o.key) || undefined}
-					>
-						<input
-							type='checkbox'
-							checked={value.has(o.key)}
-							onChange={(e) => toggle(o.key, e.target.checked)}
-						/>
-						<span>
-							{o.label}
-							{o.desc && <span className={styles.checkHint}>{o.desc}</span>}
-						</span>
-					</label>
+						label={o.label}
+						help={o.desc}
+						checked={value.has(o.key)}
+						onChange={(next) => toggle(o.key, next)}
+					/>
 				))}
 			</div>
 		</Modal>

@@ -127,48 +127,7 @@
 	align-items: start;
 }
 
-.formNote {
-	margin: calc(var(--space-1) * -1) 0 0;
-	font-size: var(--font-size-xs);
-	color: var(--color-gray-500);
-}
-
-/* Việc giao: ô tick gọn, chỉ tên việc — mô tả từng việc đã có ở mục "Gửi email cho chức năng" */
-.taskGrid {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--space-1) var(--space-2);
-}
-
-.taskOpt {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	min-height: 36px;
-	padding: var(--space-1) var(--space-2);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-md);
-	font-size: var(--font-size-sm);
-	line-height: 1.3;
-	color: var(--color-gray-800);
-	cursor: pointer;
-}
-
-.taskOpt:hover {
-	border-color: var(--color-gray-300);
-}
-
-.taskOpt input {
-	flex-shrink: 0;
-	margin: 0;
-	accent-color: var(--color-primary-dark);
-}
-
-.taskOptOn {
-	border-color: var(--color-primary);
-	background: var(--tone-green-bg);
-}
-
+/* Việc giao: công tắc gạt trong m.toggleGrid — "Cả các việc chưa giao riêng" trải hết hàng */
 .taskWide {
 	grid-column: 1 / -1;
 }
@@ -178,8 +137,7 @@
 		padding: 0 var(--space-4) var(--space-4);
 	}
 
-	.formGrid,
-	.taskGrid {
+	.formGrid {
 		grid-template-columns: minmax(0, 1fr);
 	}
 

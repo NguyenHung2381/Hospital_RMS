@@ -1,6 +1,7 @@
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { useId, useState } from 'react';
-import { EditSvg, InfoSvg } from '@/assets/icons';
+import { EditSvg } from '@/assets/icons';
 import { SPECIALTY_GROUPS } from '../../department/types/department.type';
 import type { ExternalReviewerPatch } from '../api/externalReviewerApi';
 import styles from '../pages/Council.module.css';
@@ -46,13 +47,17 @@ export function ExternalReviewerBulkEditModal({
 				/>
 			}
 		>
-			<div className={styles.warnBox}>
-				<InfoSvg />
-				<span>Trường bỏ trống sẽ được giữ nguyên, không bị ghi đè.</span>
-			</div>
 			<div className={styles.formGrid2}>
 				<div className={styles.formGroup}>
-					<label htmlFor={`${uid}-f1`} className={styles.formLabel}>Hệ chuyên môn</label>
+					<span className={m.formLabelRow}>
+						<label
+							htmlFor={`${uid}-f1`}
+							className={styles.formLabel}
+						>
+							Hệ chuyên môn
+						</label>
+						<HelpTip>Trường bỏ trống sẽ được giữ nguyên, không bị ghi đè.</HelpTip>
+					</span>
 					<select
 						id={`${uid}-f1`}
 						className={styles.formInput}

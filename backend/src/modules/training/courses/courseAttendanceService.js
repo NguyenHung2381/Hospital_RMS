@@ -377,7 +377,94 @@ const recordDeviceCheckIn = async ({ sessionId, enrollmentId, status, checkedInA
 	});
 };
 
+/**
+ * Điểm danh phần học trực tuyến từ nhật ký tham dự (onlineAttendanceLog.parseLog): khớp học viên
+ * của buổi theo email; ai đủ `minMinutes` (để trống = có mặt trong nhật ký là đủ) ⇒ "Có mặt",
+ * method 'online', ghi chú số phút. Dòng đã "Có mặt" giữ nguyên. Chỉ buổi của khóa "trực tiếp
+ * kết hợp trực tuyến" (courses.delivery_mode = 'blended').
+ * @param {string} sessionId
+ * @param {{ email: string, name?: string, minutes: number|null }[]} entries
+ * @param {string} actorId
+ * @param {{ minMinutes?: number|null }} [opts]
+ */
+const importOnlineAttendance = async (sessionId, entries, actorId, { minMinutes = null } = {}) => {
+	const pool = await getPool();
+	const mode = await pool
+		.request()
+		.input('session_id', sql.VarChar(20), sessionId)
+		.query(
+			'SELECT c.delivery_mode FROM class_sessions s JOIN courses c ON c.id = s.course_id WHERE s.id = @session_id',
+		);
+	if (!mode.recordset[0]) throw httpError(404, 'Không tìm thấy buổi học.');
+	if (mode.recordset[0].delivery_mode !== 'blended')
+		throw httpError(
+			409,
+			'Chỉ nhập nhật ký trực tuyến cho khóa có hình thức "Trực tiếp kết hợp trực tuyến" (chọn ở phần tóm tắt đầu trang khóa học).',
+		);
+	const roster = (
+		await pool
+			.request()
+			.input('session_id', sql.VarChar(20), sessionId)
+			.query(
+				`SELECT e.id AS enrollment_id, LOWER(TRIM(t.email)) AS email, t.full_name, a.status ${ROSTER_FROM}
+         LEFT JOIN attendance a ON a.session_id = sess.id AND a.enrollment_id = e.id
+         WHERE ${ROSTER_WHERE}`,
+			)
+	).recordset;
+	const byEmail = new Map(roster.filter((x) => x.email).map((x) => [x.email, x]));
+	const matched = [];
+	const tooShort = [];
+	const unmatched = [];
+	for (const en of entries) {
+		const rec = byEmail.get(en.email);
+		if (!rec) unmatched.push(en.email);
+		else if (minMinutes && (en.minutes ?? 0) < minMinutes)
+			tooShort.push({ name: rec.full_name, minutes: en.minutes });
+		else matched.push({ rec, minutes: en.minutes });
+	}
+	const toWrite = matched.filter((m) => m.rec.status !== 'present');
+	await assertAttendanceEditable(
+		sessionId,
+		toWrite.map((m) => ({ enrollment_id: m.rec.enrollment_id, status: 'present' })),
+	);
+	if (toWrite.length) {
+		await withTransaction(async (tx) => {
+			for (const { rec, minutes } of toWrite) {
+				const note =
+					minutes === null || minutes === undefined
+						? 'Nhật ký trực tuyến'
+						: `Nhật ký trực tuyến: ${Math.round(minutes)} phút`;
+				const q = tx
+					.request()
+					.input('session_id', sql.VarChar(20), sessionId)
+					.input('enrollment_id', sql.VarChar(20), rec.enrollment_id)
+					.input('note', sql.NVarChar(255), note)
+					.input('actor_id', sql.VarChar(20), actorId);
+				if (rec.status) {
+					await q.query(`UPDATE attendance SET status = 'present', method = 'online', note = @note,
+              updated_at = ${nowSql}, updated_by = @actor_id
+            WHERE session_id = @session_id AND enrollment_id = @enrollment_id`);
+				} else {
+					await q.input('new_id', sql.VarChar(20), await genAttendanceId(tx)).query(`
+            INSERT INTO attendance (id, session_id, enrollment_id, status, note, method, created_by, updated_by, updated_at)
+            VALUES (@new_id, @session_id, @enrollment_id, 'present', @note, 'online', @actor_id, @actor_id, ${nowSql})`);
+				}
+			}
+		});
+		broadcast('update', { entity: 'attendance' });
+	}
+	const progress = toWrite.length ? await recomputeProgress(sessionId) : {};
+	return {
+		marked: toWrite.length,
+		already_present: matched.length - toWrite.length,
+		too_short: tooShort,
+		unmatched,
+		...progress,
+	};
+};
+
 module.exports = {
+	importOnlineAttendance,
 	recordDeviceCheckIn,
 	listAttendance,
 	setAttendance,

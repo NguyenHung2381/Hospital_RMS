@@ -1,6 +1,5 @@
-import { Modal } from '@/shared/components';
+import { FormField, Modal, ModalActions } from '@/shared/components';
 import { useState } from 'react';
-import { CheckSvg as IcCheck } from '@/assets/icons';
 import styles from '../pages/Topic.module.css';
 import type { SimpleItem } from '../api/topicApi';
 import type { TopicBulkPatch } from '../hooks/useTopicPage';
@@ -47,40 +46,20 @@ export function TopicBulkEditModal({
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
-				<>
-					<button
-						className={styles.btnSecondary}
-						onClick={onClose}
-						disabled={loading}
-					>
-						Hủy
-					</button>
-					<button
-						className={styles.btnPrimary}
-						onClick={() => onSave(patch)}
-						disabled={loading || !hasChange}
-					>
-						{loading ? (
-							<>
-								<span className={styles.spinner} />
-								Đang lưu...
-							</>
-						) : (
-							<>
-								<IcCheck />
-								Áp dụng cho {count} đề tài
-							</>
-						)}
-					</button>
-				</>
+				<ModalActions
+					onCancel={onClose}
+					onConfirm={() => onSave(patch)}
+					loading={loading}
+					disabled={!hasChange}
+					confirmLabel={<>Áp dụng cho {count} đề tài</>}
+				/>
 			}
 		>
-			<p className={styles.modalSubtitle} style={{ marginTop: 0 }}>
-				Trường để "Giữ nguyên" sẽ không bị ghi đè.
-			</p>
 			<div className={styles.formRow}>
-				<label>
-					<div className={styles.formSection}>Trạng thái</div>
+				<FormField
+					label='Trạng thái'
+					help='Trường để "Giữ nguyên" sẽ không bị ghi đè.'
+				>
 					<select
 						className={styles.formSelect}
 						value={status}
@@ -96,9 +75,8 @@ export function TopicBulkEditModal({
 							</option>
 						))}
 					</select>
-				</label>
-				<label>
-					<div className={styles.formSection}>Phân loại</div>
+				</FormField>
+				<FormField label='Phân loại'>
 					<select
 						className={styles.formSelect}
 						value={categoryId}
@@ -114,28 +92,25 @@ export function TopicBulkEditModal({
 							</option>
 						))}
 					</select>
-				</label>
+				</FormField>
 			</div>
-			<div className={styles.formRow}>
-				<label>
-					<div className={styles.formSection}>Khoa / Phòng</div>
-					<select
-						className={styles.formSelect}
-						value={departmentId}
-						onChange={(e) => setDepartmentId(e.target.value)}
-					>
-						<option value=''>— Giữ nguyên —</option>
-						{departments.map((dp) => (
-							<option
-								key={dp.id}
-								value={dp.id}
-							>
-								{dp.name}
-							</option>
-						))}
-					</select>
-				</label>
-			</div>
+			<FormField label='Khoa / Phòng'>
+				<select
+					className={styles.formSelect}
+					value={departmentId}
+					onChange={(e) => setDepartmentId(e.target.value)}
+				>
+					<option value=''>— Giữ nguyên —</option>
+					{departments.map((dp) => (
+						<option
+							key={dp.id}
+							value={dp.id}
+						>
+							{dp.name}
+						</option>
+					))}
+				</select>
+			</FormField>
 		</Modal>
 	);
 }

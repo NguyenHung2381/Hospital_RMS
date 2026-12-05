@@ -1,5 +1,5 @@
 import { FormField } from '@/shared/components/Input/FormField';
-import { DatePicker, Modal, ModalActions } from '@/shared/components';
+import { DatePicker, Modal, ModalActions, ToggleField } from '@/shared/components';
 import React, { useId, useState } from 'react';
 import { UserCheckSvg } from '@/assets/icons';
 import { EMPTY_FORM, GENDER_OPTIONS, type Trainee, type TraineeFormData } from '../types/trainee.type';
@@ -92,7 +92,7 @@ export function TraineeFormModal({
 			onClose={onClose}
 			icon={<UserCheckSvg />}
 			title={mode === 'add' ? 'Thêm học viên' : 'Chỉnh sửa học viên'}
-			subtitle={mode === 'add' ? 'Thêm hồ sơ học viên mới' : `Cập nhật — ${trainee?.full_name}`}
+			subtitle={mode === 'add' ? undefined : trainee?.full_name}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -237,16 +237,12 @@ export function TraineeFormModal({
 						))}
 					</select>
 				</CfgField>
-				<div className={styles.formGroup}>
-					<label className={styles.checkboxRow}>
-						<input
-							type='checkbox'
-							checked={form.is_employee}
-							onChange={(e) => setForm((f) => ({ ...f, is_employee: e.target.checked }))}
-						/>
-						Là nhân viên của bệnh viện
-					</label>
-				</div>
+				<ToggleField
+					className={styles.toggleCell}
+					label='Là nhân viên của bệnh viện'
+					checked={form.is_employee}
+					onChange={(next) => setForm((f) => ({ ...f, is_employee: next }))}
+				/>
 				<CfgField cfg={cfg} name='workplace' htmlFor={fid('workplace')} error={errors.workplace} label='Đơn vị công tác'>
 					<input id={fid('workplace')} aria-invalid={!!errors.workplace || undefined}
 						className={styles.formInput}

@@ -560,7 +560,7 @@ export default function SeminarDetail() {
 					targets={issueReq.targets}
 					notEligible={issueReq.notEligible}
 					defaultYear={sem.event_year}
-					registerLastSeq={null}
+					eventEndDate={sem.end_date ?? sem.start_date}
 					loading={d.loading}
 					onClose={() => setIssueReq(null)}
 					onConfirm={async (year) => {

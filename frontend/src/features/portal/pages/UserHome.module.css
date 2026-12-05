@@ -699,6 +699,12 @@
 	border-color: var(--color-gray-300);
 	background: var(--color-gray-50);
 }
+.openNote {
+	flex-shrink: 0;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+	white-space: nowrap;
+}
 
 .cardFootLink {
 	display: flex;

@@ -1,5 +1,5 @@
 /* Modal xuất danh sách học viên — theo mẫu form chung (Modal.module.css):
- * nhãn formLabel, thẻ chọn viền 1.5px, danh sách tích chọn, chip trạng thái, warnBox. */
+ * nhãn formLabel, thẻ chọn viền 1.5px, danh sách tích chọn, công tắc trạng thái, warnBox. */
 .body {
   display: flex;
   flex-direction: column;
@@ -75,9 +75,10 @@
 }
 .modeCard {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
   border: 1.5px solid var(--color-gray-200);
   border-radius: var(--radius-lg);
   background: var(--color-white);
@@ -94,23 +95,13 @@
 .modeCard input {
   width: 16px;
   height: 16px;
-  margin: 2px 0 0;
+  margin: 0;
   flex-shrink: 0;
-}
-.modeText {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
 }
 .modeTitle {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   color: var(--color-gray-800);
-}
-.modeHint {
-  font-size: var(--font-size-2xs);
-  color: var(--color-gray-500);
 }
 
 /* ── Chương trình: danh sách tích chọn ─── */
@@ -178,40 +169,6 @@
 .checkItem[data-checked] .code {
   background: var(--color-primary-pale);
   color: var(--color-primary-dark);
-}
-
-/* ── Trạng thái: chip bật/tắt ──────────── */
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border: 1.5px solid var(--color-gray-200);
-  border-radius: var(--radius-full);
-  background: var(--color-gray-50);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-gray-700);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-.chip:hover {
-  border-color: var(--color-primary);
-}
-.chip[data-checked] {
-  border-color: var(--color-primary);
-  background: var(--color-primary-pale);
-  color: var(--color-primary-dark);
-}
-.chip input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
 }
 
 .warnBox {

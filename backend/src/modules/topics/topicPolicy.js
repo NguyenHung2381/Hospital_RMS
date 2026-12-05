@@ -27,6 +27,8 @@ const assertTopicInScope = async (topicId, actor, action = 'read') => {
 	const scope = topicScope(actor, action);
 	if (scope === 'all') return;
 	const pool = await getPool();
+	// Người tạo cũng là người tham gia: đăng ký ở cổng tạo đề tài TRƯỚC rồi mới thêm
+	// thành viên (khớp danh sách đề tài & bộ lọc participant_id)
 	const row = (
 		await pool
 			.request()
@@ -35,6 +37,7 @@ const assertTopicInScope = async (topicId, actor, action = 'read') => {
 				SELECT t.department_id,
 				       CASE WHEN EXISTS (SELECT 1 FROM topic_members
 				                         WHERE topic_id = t.id AND user_id = @uid)
+				              OR t.created_by = @uid
 				            THEN 1 ELSE 0 END AS is_member
 				FROM topics t WHERE t.id = @id
 			`)
@@ -136,6 +139,7 @@ const narrowMemberAccounts = (members, actor) => {
 // topicService.getAll) hoặc `topic.members[].user_id` (chi tiết). Không có ⇒ coi là không (fail closed).
 const isTopicMember = (topic, actor) => {
 	if (topic.is_member != null) return Number(topic.is_member) === 1 || topic.is_member === true;
+	if (topic.created_by && topic.created_by === actor.id) return true;
 	return Array.isArray(topic.members) && topic.members.some((m) => m.user_id === actor.id);
 };
 const actionInScope = (topic, actor, action) => {

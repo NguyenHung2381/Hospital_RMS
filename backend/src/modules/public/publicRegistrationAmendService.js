@@ -15,11 +15,14 @@ const emailOtp = require('../training/registration/registrationEmailOtpService')
 const formCustomValueService = require('../forms/formCustomValueService');
 const amendments = require('../training/registration/registrationAmendments');
 const formConfigService = require('../forms/formConfigService');
+const dataRequestService = require('../training/registration/registrationDataRequestService');
+const { currentPrivacyNotice } = require('../training/registration/registrationPrivacySettings');
 const { COURSE_REGISTRATION_FORM } = require('../forms/formRegistry.courseRegistration');
 const mailService = require('../notifications/mailService');
 const mailQueue = require('../notifications/mailQueue');
 const {
 	buildAmendmentRecord,
+	isTrue,
 	signatureMatches,
 } = require('../training/registration/registrationConsent');
 const {
@@ -94,10 +97,11 @@ const fieldLabels = async () => {
  */
 const getEditable = async (reg) => {
 	const internal = reg.source === 'internal';
-	const [custom, history, staffEmail] = await Promise.all([
+	const [custom, history, staffEmail, dataRequests] = await Promise.all([
 		formCustomValueService.get(FORM_KEY, reg.enrollment_id),
 		amendments.list(reg.enrollment_id),
 		internal ? loadStaffEmail(reg.staff_user_id) : null,
+		dataRequestService.listForRegistration(reg.enrollment_id),
 	]);
 	return {
 		registration_code: reg.registration_code,
@@ -124,6 +128,8 @@ const getEditable = async (reg) => {
 					email_masked: maskEmail(staffEmail),
 				}
 			: null,
+		// Yêu cầu về dữ liệu cá nhân đã gửi (rút đơn, xóa, bản sao...) và kết quả
+		data_requests: dataRequests,
 		amendments: history.map((a) => ({
 			seq: a.seq,
 			created_at: a.created_at,
@@ -221,9 +227,11 @@ const amend = async (reg, data, custom, opts = {}) => {
 		signatureName: data.signature_name,
 		reason,
 		changes,
+		sensitiveConsent: isTrue(data.sensitive_consent),
 		verifiedEmail,
 		prevHash: prev?.consent_hash ?? reg.consent_hash ?? null,
 		client: opts.client,
+		privacyNotice: await currentPrivacyNotice(),
 	});
 
 	await withTransaction(async (tx) => {

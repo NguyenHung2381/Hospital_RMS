@@ -152,3 +152,74 @@ test('Không lưu chữ đọc được: signals chỉ có cờ / điểm', () =
 	assert.ok(!json.includes('001099012345'), 'không chứa số CCCD');
 	assert.ok(!/NGUYEN VAN AN/i.test(json), 'không chứa họ tên');
 });
+
+// ─── Lỗi tìm ra khi chạy trên hồ sơ thật (2026-12-05) ──────────────────────────
+// Chữ OCR dưới đây phỏng theo kết quả Tesseract trên bản scan thật (đã thay dữ liệu cá nhân).
+
+test('isReadable: đếm âm tiết tiếng Việt, chữ rác toàn chữ cái không tính', () => {
+	const words = (s) => rules.normalize(s).split(' ');
+	assert.equal(
+		rules.isReadable(
+			words(
+				'Căn cứ Luật Khám bệnh, chữa bệnh ngày 09 tháng 01 năm 2023; Xét đề nghị của Trưởng phòng',
+			),
+		),
+		true,
+	);
+	// ảnh giấy phép bị nén ngang (~80 dpi): Tesseract ra hàng trăm "từ" vô nghĩa
+	const junk =
+		'X78EITXZE2 NAETXEE TSXX<IKEIKIE VN <-C»r»<z ENC2^ NHCAI XIKI TXKZIEIEA XVAI SUU NXKAIEEXERAS AKE EZG2 NXM CKS NEXXRLR GVFSXSME TSXIK KIEX ZNXK EKXEKEXSL XIXXEXEN EHAN NZEEXNEI XLNH LCIHHI KINX TXK<IJEESE';
+	assert.equal(rules.isReadable(words(junk)), false);
+	const r = rules.evaluate({ kind: 'license', pages: [{ text: junk }], identity: ID });
+	assert.equal(r.verdict, 'unclear', 'không đọc được thì không kết luận nộp nhầm');
+});
+
+test('Đơn đăng ký học nộp vào ô Bằng tốt nghiệp ⇒ mismatch, nhận ra là đơn', () => {
+	const form = `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM Độc lập - Tự do - Hạnh phúc
+ĐƠN ĐĂNG KÝ HỌC KHÓA ĐÀO TẠO Y TẾ LIÊN TỤC Kính gửi: Khoa/Phòng/TT Hồi sức tích cực
+Họ và tên (Chữ in hoa): NGUYEN VAN AN Dân tộc: Kinh Ngày sinh: 01/01/1999 Số CCCD: 001099012345
+Điện thoại (NR, CQ, Di động): 0912000000 Email: an@example.com Trường tốt nghiệp: Đại học Vinh Năm TN: 2021
+Chuyên ngành tốt nghiệp: (ghi bằng tốt nghiệp có trình độ cao nhất) VD: Cao đẳng điều dưỡng, Bác sỹ đa khoa
+Cơ quan đang công tác: Bệnh viện Thâm niên công tác: 2 năm Khóa đào tạo đăng ký học: Chăm sóc bệnh nhân thở máy
+Sau khi tìm hiểu kỹ nội dung, điều kiện của khóa học tôi tự nguyện xin đăng ký. Nếu được xét vào học tôi xin cam kết:
+Người làm đơn (Ký tên, ghi rõ họ tên)`;
+	const r = rules.evaluate({ kind: 'degree', pages: [{ text: form }], identity: ID });
+	assert.equal(r.verdict, 'mismatch');
+	assert.equal(r.detected_kind, 'application_signed');
+	// không phải ô nộp nào ⇒ không xếp hàng kiểm theo loại này
+	assert.ok(!rules.CHECKABLE_KINDS.includes('application_signed'));
+});
+
+test('CCCD bản sao công chứng (ảnh nhỏ, OCR đọc < thành X/S) ⇒ vẫn nhận ra MRZ, đúng loại', () => {
+	const text = `=E E, SN CƯUỜC CÒỒNG DẤN == KGO4OZON1O41O4S37 FvCt7v CXAOC THI4MH1 225
+NMZO1O1O4Z57ZO4OZO1DO3OS57<<4< 1OZZ2MPZC@O1OZ1VNMSXC<XXXXXXX<S<S<Z
+SAO Y ĐÚNG VỚI BẢN CHÍNH NGÀY 15-07-2025 CÔNG CHỨNG VIÊN`;
+	const r = rules.evaluate({ kind: 'national_id', pages: [{ text }], identity: ID });
+	assert.equal(r.signals.mrz, true);
+	assert.equal(r.verdict, 'ok');
+	// chữ khác (VNM giữa câu) không bị coi là MRZ
+	assert.equal(
+		rules.evaluate({ kind: 'national_id', pages: [{ text: 'VNM XKSC XXXX quốc tịch' }] }).signals
+			.mrz,
+		false,
+	);
+});
+
+test('Mặt sau CCCD: họ tên trong MRZ (NGUYEN<<VAN<AN) tính là thấy họ tên', () => {
+	const r = rules.evaluate({ kind: 'national_id', pages: [{ text: CCCD_BACK }], identity: ID });
+	assert.equal(r.signals.name_found, true);
+	assert.ok(!r.warnings.includes('name_not_found'));
+});
+
+test('Giấy phép: OCR không đọc được dòng họ tên nhưng số CCCD khớp ⇒ không báo name_not_found', () => {
+	const text = `UBND TỈNH HÀ TĨNH SỞ Y TẾ CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM Độc lập - Tự do - Hạnh phúc
+GIẤY PHÉP HÀNH NGHỀ KHÁM BỆNH, CHỮA BỆNH GIÁM ĐỐC SỞ Y TẾ Căn cứ Luật Khám bệnh, chữa bệnh
+ngày 09 tháng 01 năm 2023; CẤP GIẤY PHÉP HÀNH NGHỀ KHÁM BỆNH, CHỮA BỆNH Họ và tên: BỘ Y TẾ ...
+Căn cước công dân: 001099012345 Chức danh chuyên môn: Bác sỹ Phạm vi hành nghề: Y khoa`;
+	const r = rules.evaluate({ kind: 'license', pages: [{ text }], identity: ID });
+	assert.equal(r.verdict, 'ok');
+	assert.equal(r.signals.name_found, false);
+	assert.equal(r.signals.id_found, true);
+	assert.deepEqual(r.warnings, []);
+	assert.equal(rules.needsFullText('license', r.signals), false);
+});

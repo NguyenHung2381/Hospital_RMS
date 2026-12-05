@@ -1,6 +1,7 @@
 import { notify } from '../../../shared/utils/feedback';
 import { useId, useState } from 'react';
-import { Modal, ModalCancelButton } from '@/shared/components';
+import { Modal, ModalCancelButton, ToggleField } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { deleteDeadline, nextDeadlinePhase, upsertDeadline } from '../../round/api/roundApi';
 import {
 	DEADLINE_TYPE_LABELS,
@@ -173,28 +174,26 @@ export function DeadlineModal({ state, onClose, onSaved }: Props) {
 			</div>
 			{dlType === 'supplement' && (
 				<div className={styles.field}>
-					<label className={styles.fieldLabel}>
+					<span
+						id={`${uid}-supp`}
+						className={styles.fieldLabel}
+					>
 						Chủ nhiệm / thư ký được sửa những mục
-					</label>
-					<div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+					</span>
+					<div
+						className={m.toggleGrid}
+						role='group'
+						aria-labelledby={`${uid}-supp`}
+					>
 						{SUPPLEMENT_FIELDS.map((f) => (
-							<label
+							<ToggleField
 								key={f}
-								style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}
-							>
-								<input
-									type='checkbox'
-									checked={suppFields.includes(f)}
-									onChange={(e) =>
-										setSuppFields((prev) =>
-											e.target.checked
-												? [...prev, f]
-												: prev.filter((x) => x !== f),
-										)
-									}
-								/>
-								{SUPPLEMENT_FIELD_LABELS[f]}
-							</label>
+								label={SUPPLEMENT_FIELD_LABELS[f]}
+								checked={suppFields.includes(f)}
+								onChange={(next) =>
+									setSuppFields((prev) => (next ? [...prev, f] : prev.filter((x) => x !== f)))
+								}
+							/>
 						))}
 					</div>
 				</div>

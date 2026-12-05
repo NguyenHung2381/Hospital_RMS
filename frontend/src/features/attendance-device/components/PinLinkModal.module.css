@@ -1,5 +1,9 @@
 /* Hộp "Ghép mã trên máy với học viên" — bảng / nút dùng CrudPage.module.css, file này chỉ phần riêng. */
 
+.intro {
+	margin-bottom: var(--space-3);
+}
+
 .notice {
 	display: flex;
 	gap: var(--space-2);

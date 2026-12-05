@@ -109,6 +109,11 @@ const KEYS = [
 	'TRAINING_REGISTRATION_EMAIL_OTP',
 	// 'false' ⇒ tắt tự kiểm tra loại file hồ sơ đăng ký (OCR / QR) — training/registration/docCheck/
 	'TRAINING_REGISTRATION_DOC_CHECK',
+	// Bảo vệ dữ liệu cá nhân của form đăng ký — training/registration/registrationPrivacySettings.js:
+	// số tháng giữ hồ sơ không được nhận trước khi tự xóa / ẩn danh (0 = không tự xóa) và đoạn
+	// "chuyển dữ liệu ra nước ngoài" trong Thông báo xử lý dữ liệu cá nhân
+	'TRAINING_REGISTRATION_RETENTION_MONTHS',
+	'TRAINING_PRIVACY_CROSS_BORDER',
 	// 'true' ⇒ kiểm thêm chữ ký số / dấu / chữ ký tay (mặc định TẮT) — docCheck/signature/
 	'TRAINING_DOC_SIGNATURE_CHECK',
 	// JSON: bật/tắt chi tiết theo loại giấy tờ × mục kiểm (signature/signatureRules.js) — rỗng = bật hết
@@ -141,6 +146,22 @@ const KEYS = [
 	// Dòng tự cộng được duyệt luôn hay chờ người quản lý CME duyệt — xem ENUM_KEYS
 	'CME_TRAINEE_APPROVAL',
 	'CME_LECTURER_APPROVAL',
+	// Thông tin cơ sở CME in trên giấy Phụ lục II / thông báo Phụ lục IV, lĩnh vực chuyên môn được
+	// duyệt, chặn mở lớp từ chương trình chưa ban hành — cme/cmeFacility.js (TT 32/2023)
+	'CME_FACILITY_NAME',
+	'CME_FACILITY_ADDRESS',
+	'CME_FACILITY_PHONE',
+	'CME_FACILITY_HEAD',
+	'CME_CERT_PLACE',
+	'CME_CERT_SIGNER_TITLE',
+	'CME_CERT_SIGNER_NAME',
+	'CME_FACILITY_FIELDS',
+	'PROGRAM_REQUIRE_ISSUED',
+	// Chức năng con bật/tắt — settings/featureFlags.js FEATURES
+	'FEATURE_PROGRAM_DOSSIER',
+	'FEATURE_TT32',
+	'FEATURE_ENROLLMENT_BULK',
+	'FEATURE_DATA_REQUESTS',
 	// Email theo chức năng — mặc định ở mailService.EVENT_DEFAULTS
 	'MAIL_EVENT_TOPIC_RESULT',
 	'MAIL_EVENT_DEADLINE_REMINDER',
@@ -184,6 +205,11 @@ const BOOLEAN_KEYS = new Set([
 	'TRAINING_DOC_SIGNATURE_CHECK',
 	'CME_AUTO_TRAINEE',
 	'CME_AUTO_LECTURER',
+	'PROGRAM_REQUIRE_ISSUED',
+	'FEATURE_PROGRAM_DOSSIER',
+	'FEATURE_TT32',
+	'FEATURE_ENROLLMENT_BULK',
+	'FEATURE_DATA_REQUESTS',
 	'DEVICE_FP_SYNC',
 	'ATTENDANCE_METHOD_QR',
 	'ATTENDANCE_METHOD_APP',

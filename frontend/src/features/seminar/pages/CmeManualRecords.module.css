@@ -1,0 +1,12 @@
+/* Phần riêng của các modal trong trang Ghi nhận CME (lớp chung vẫn ở Seminar.module.css) */
+
+/* Nhóm ô bị khóa theo lựa chọn phía trên (giữ chỗ để modal không đổi cỡ) — bỏ khung mặc định của fieldset */
+.plainFieldset {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+.plainFieldset:disabled {
+	opacity: 0.5;
+}

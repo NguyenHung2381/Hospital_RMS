@@ -6,9 +6,10 @@ import {
 	CheckSvg,
 	ClipboardSvg,
 	CopySvg,
-	KeySvg,
 	LinkSvg,
 } from '@/assets/icons';
+import { HelpTip } from '@/shared/components';
+import m from '@/shared/components/Modal/Modal.module.css';
 import { publicUrl } from '../../../shared/utils/publicUrl';
 import type { ResearchRound } from '../types/round.type';
 import { toInputDate } from '../utils/roundHelpers';
@@ -89,26 +90,35 @@ export function RoundAdvancedTab({ round }: RoundAdvancedTabProps) {
 			</div>
 
 			<div className={styles.tokenAccessCard}>
-				<div className={styles.tokenHeader}>
-					<KeySvg />
-					<span>Cài đặt bảo mật &amp; truy cập</span>
-				</div>
 				<div className={styles.tokenBody}>
-					<span className={styles.tokenWarningText}>
-						Đợt này có 2 cách đăng ký đề tài: công khai (không cần tài khoản) hoặc theo khoa/phòng (đăng nhập tài khoản khoa/phòng). Cả hai liên kết đều tự chọn sẵn đợt này.
-					</span>
-					<div className={styles.tokenRow}>
-						<div className={styles.tokenValueBox} title='Mã token'>
-							{round.public_token}
+					<div className={m.formGroup}>
+						<span className={m.formLabelRow}>
+							<span className={m.formLabel}>Mã truy cập</span>
+							<HelpTip>
+								Đợt này có 2 cách đăng ký đề tài: công khai (không cần tài khoản) hoặc theo khoa/phòng (đăng nhập
+								tài khoản khoa/phòng). Cả hai liên kết đều tự chọn sẵn đợt này.
+							</HelpTip>
+						</span>
+						<div className={styles.tokenRow}>
+							<div
+								className={styles.tokenValueBox}
+								title='Mã token'
+							>
+								{round.public_token}
+							</div>
+							{copyButton('token', round.public_token, <CopySvg style={{ width: 14, height: 14 }} />, 'Sao chép mã')}
 						</div>
-						{copyButton('token', round.public_token, <CopySvg style={{ width: 14, height: 14 }} />, 'Sao chép mã')}
 					</div>
 					{REGISTER_LINKS.map((l) => {
 						const link = buildLink(l.path);
 						return (
-							<div key={l.key}>
-								<span className={styles.tokenWarningText}>
-									<strong>{l.label}:</strong> {l.hint}
+							<div
+								key={l.key}
+								className={m.formGroup}
+							>
+								<span className={m.formLabelRow}>
+									<span className={m.formLabel}>{l.label}</span>
+									<HelpTip>{l.hint}</HelpTip>
 								</span>
 								<div className={styles.tokenRow}>
 									<div className={styles.tokenValueBox} title={l.label}>

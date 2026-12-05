@@ -69,6 +69,10 @@ function getMemberRoleLabel(role?: string | null) {
 	}
 }
 
+// Chủ nhiệm → Thư ký → Cố vấn → Thành viên (danh sách từ server theo thứ tự thêm)
+const MEMBER_ROLE_ORDER: Record<string, number> = { leader: 0, secretary: 1, advisor: 2 };
+const memberRank = (role?: string | null) => MEMBER_ROLE_ORDER[role ?? ''] ?? 3;
+
 function isUrgentTopic(createdAt?: string, status?: ApvStatus) {
 	if (!createdAt || status !== 'pending') return false;
 	const created = new Date(createdAt);
@@ -153,7 +157,9 @@ export function mergeTopicDetail(
 		updated_by:
 			latest?.approver_name ?? latest?.created_by ?? record.updated_by,
 		history,
-		members: (topic.members ?? []).map((member) => ({
+		members: [...(topic.members ?? [])]
+			.sort((a, b) => memberRank(a.role) - memberRank(b.role))
+			.map((member) => ({
 			name: member.ho_ten,
 			role: getMemberRoleLabel(member.role),
 			dept: topic.department_name ?? topic.department_id ?? '',

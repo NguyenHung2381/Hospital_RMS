@@ -1,6 +1,6 @@
 import { Modal } from '@/shared/components';
 import { useEffect, useId, useState } from 'react';
-import { CheckSvg, SearchSvg, UserCheckSvg, XSvg, WarnSvg } from '@/assets/icons';
+import { SearchSvg, UserCheckSvg, XSvg, WarnSvg } from '@/assets/icons';
 import { getEligibleUsers } from '../api/councilApi';
 import {
 	SEAT_ROLE_LABELS,
@@ -82,8 +82,8 @@ export function MemberSeatModal({
 			onClose={onClose}
 			icon={<UserCheckSvg />}
 			title={<>{member ? 'Đổi người' : 'Chọn người'} — {SEAT_ROLE_LABELS[role]}</>}
-			subtitle='Tìm theo tên hoặc mã cán bộ'
 			className={`${styles.modal} ${styles.modalSm}`}
+			fixedHeight
 			bodyClassName={styles.modalBody}
 			footer={
 				<>
@@ -112,7 +112,7 @@ export function MemberSeatModal({
 						onClick={handleSave}
 						disabled={loading}
 					>
-						{loading ? <span className={styles.spinner} /> : <CheckSvg />}
+						{loading && <span className={styles.spinner} />}
 						Lưu
 					</button>
 				</>
@@ -125,7 +125,7 @@ export function MemberSeatModal({
 						<div className={styles.seatName}>
 							{member.full_name}
 							{member.is_external && (
-								<span className={styles.topicDept} style={{ marginLeft: 6 }}>
+								<span className={`${styles.topicDept} ${styles.extTag}`}>
 									Ngoài viện
 								</span>
 							)}
@@ -174,7 +174,7 @@ export function MemberSeatModal({
 							<div
 								role='group'
 								aria-label='Loại cán bộ'
-								style={{ display: 'flex', gap: 6, marginBottom: 8 }}
+								className={styles.typeSwitch}
 							>
 								<button
 									type='button'
@@ -207,9 +207,7 @@ export function MemberSeatModal({
 							autoFocus
 						/>
 						{searching && (
-							<div style={{ fontSize: 12, color: 'var(--color-gray-400)' }}>
-								Đang tìm...
-							</div>
+							<div className={styles.rowMeta}>Đang tìm...</div>
 						)}
 						{displayResults.length > 0 && (
 							<div className={styles.checkList}>
@@ -230,7 +228,7 @@ export function MemberSeatModal({
 												{u.full_name}
 												{!u.is_external && u.can_chair_council ? ' · CTHĐ' : ''}
 											</div>
-											<div style={{ fontSize: 11, color: 'var(--color-gray-400)' }}>
+											<div className={styles.rowMeta}>
 												{u.is_external
 													? [u.organization, u.specialty_group, u.phone]
 															.filter(Boolean)
@@ -244,12 +242,12 @@ export function MemberSeatModal({
 															.join(' · ')}
 											</div>
 											{conflictLabel(u) && (
-												<div style={{ fontSize: 11, color: 'var(--tone-red-fg)' }}>
+												<div className={styles.rowConflict}>
 													<span className='icon-label'><WarnSvg aria-hidden='true' />{conflictLabel(u)}</span>
 												</div>
 											)}
 											{roleWarning(u, role) && (
-												<div style={{ fontSize: 11, color: 'var(--color-orange-500, #ea580c)' }}>
+												<div className={styles.rowWarn}>
 													<span className='icon-label'><WarnSvg aria-hidden='true' />{roleWarning(u, role)}</span>
 												</div>
 											)}

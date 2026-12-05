@@ -123,15 +123,6 @@
 .inputError {
 	composes: inputError from '../../../shared/components/Modal/Modal.module.css';
 }
-.checkboxRow {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	font-size: var(--font-size-sm);
-	color: var(--color-gray-700);
-	cursor: pointer;
-}
-
 /* ── RESPONSIVE ──────────────────────────── */
 @media (max-width: 1024px) {
 	.formGrid2 {
@@ -140,19 +131,11 @@
 }
 
 /* ── CCHN CHỈ ĐỌC (form giảng viên) ───────── */
-.licenseBox {
+/* Chứng chỉ hành nghề (chỉ đọc) trong form giảng viên: tiêu đề nhóm + lưới nhãn–giá trị, không đóng khung */
+.licenseSection {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
-	padding: var(--space-3) var(--space-4);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
-}
-.licenseTitle {
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-bold);
-	color: var(--color-gray-700);
 }
 .licenseGrid {
 	display: grid;
@@ -176,7 +159,6 @@
 	overflow: auto;
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-lg);
-	margin-top: var(--space-3);
 }
 .staffRow {
 	display: flex;

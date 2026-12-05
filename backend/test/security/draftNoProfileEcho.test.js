@@ -57,6 +57,7 @@ test('đơn nháp: không điền trường nào từ hồ sơ / bài đăng ký
 
 test('gửi đăng ký (không phải nháp) vẫn tự điền ô trống như cũ', async () => {
 	const b = await run(fillFromStaffProfile(), { ...WHO, source: 'internal' });
-	assert.equal(b.ethnicity, 'ZZETHNIC');
 	assert.equal(b.hometown, 'ZZHOMETOWN');
+	// Dân tộc là dữ liệu nhạy cảm: chỉ tự điền khi đã xác minh email hồ sơ nhân sự (ở đây chưa)
+	assert.equal(b.ethnicity, undefined);
 });

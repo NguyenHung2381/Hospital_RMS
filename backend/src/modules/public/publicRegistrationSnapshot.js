@@ -1,6 +1,10 @@
 // Hàm thuần dựng bản khai (snapshot) đăng ký khóa học công khai — tách khỏi
 // publicCourseRegistrationService.js cho gọn.
-const { SNAPSHOT_FIELDS } = require('../training/registration/registrationConstants');
+const {
+	SNAPSHOT_FIELDS,
+	SENSITIVE_FIELDS,
+} = require('../training/registration/registrationConstants');
+const { isTrue } = require('../training/registration/registrationConsent');
 
 const clean = (v) => {
 	if (v === undefined || v === null) return null;
@@ -20,10 +24,16 @@ const STAFF_ONLY_FIELDS = new Set(['staff_number', 'department_id']);
 
 // Bản khai = đúng các khóa SNAPSHOT_FIELDS người đăng ký vừa gửi (không lấy từ hồ sơ cũ).
 // Ngoại viện không có mã NV / khoa; nội viện ghi đè các trường đó từ hồ sơ nhân sự.
+// Dữ liệu nhạy cảm (SENSITIVE_FIELDS — Dân tộc) chỉ vào bản khai khi data.sensitive_consent = true:
+// không đồng ý thì không lưu (kể cả giá trị máy chủ tự điền từ bản khai cũ của nội viện), nên
+// cũng không chép sang hồ sơ học viên và không in ra Đơn đăng ký.
+const SENSITIVE = new Set(SENSITIVE_FIELDS);
 const buildSnapshot = (data, { internal }) => {
 	const out = {};
+	const sensitiveOk = isTrue(data.sensitive_consent);
 	for (const k of SNAPSHOT_FIELDS) {
 		if (STAFF_ONLY_FIELDS.has(k)) continue;
+		if (SENSITIVE.has(k) && !sensitiveOk) continue;
 		let v = clean(data[k]);
 		if (v === null) continue;
 		if (DATE_FIELDS.has(k)) v = toDateKey(v);

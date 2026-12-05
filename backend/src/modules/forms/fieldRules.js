@@ -75,9 +75,11 @@ const resolveField = (form, field, ov, variant) => {
 	const lockVisible = inVariant(field.lock?.visible, variant);
 	const lockRequired = inVariant(field.lock?.required, variant);
 	const hidden = !lockVisible && (ov.hidden || []).includes(variant);
+	// optionalOnly (dữ liệu nhạy cảm): không bao giờ bắt buộc, kể cả cấu hình cũ đã đặt bắt buộc
 	const required =
-		lockRequired ||
-		(ov.required !== undefined ? !!ov.required : inVariant(field.required, variant));
+		!field.optionalOnly &&
+		(lockRequired ||
+			(ov.required !== undefined ? !!ov.required : inVariant(field.required, variant)));
 	// Ô chữ đổi thành ô chọn theo danh sách admin đặt
 	const asSelect = field.type === 'text' && Array.isArray(ov.choices) && ov.choices.length > 0;
 	const rules = asSelect ? {} : { ...(field.base || {}), ...(ov.rules || {}) };
@@ -408,6 +410,8 @@ const validateOverride = (form, override) => {
 			return `${f.label}: bắt buộc phải là true/false`;
 		if (ov.required === false && f.lock?.required === true)
 			return `${f.label}: trường này luôn bắt buộc`;
+		if (ov.required === true && f.optionalOnly)
+			return `${f.label}: là dữ liệu cá nhân nhạy cảm nên không được đặt bắt buộc`;
 		const e =
 			checkTexts(f.label, ov) || checkRules(f.label, f.type, ov.rules, f.base, f.options || null);
 		if (e) return e;

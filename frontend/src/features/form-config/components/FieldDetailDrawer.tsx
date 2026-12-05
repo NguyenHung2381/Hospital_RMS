@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { EyeOffSvg } from '../../../assets/icons';
-import { Button, Drawer, DrawerSection } from '../../../shared/components';
+import { Button, Drawer, DrawerSection, HelpTip } from '../../../shared/components';
 import { CfgField } from '../../../shared/formConfig/CfgField';
 import { resolveForm } from '../../../shared/formConfig/fieldRules';
 import type { FieldOverride, FormDefinition, RegistryField } from '../../../shared/formConfig/types';
@@ -22,7 +22,7 @@ import { RequiredControl, VisibilityButton } from './FieldControls';
 import { RulesEditor } from './RulesEditor';
 import { CheckSvg } from '@/assets/icons';
 
-/** Một ô sửa chữ có lời giải thích ngắn bên dưới. */
+/** Một ô sửa chữ — lời giải thích nằm trong icon "?" cạnh nhãn. */
 function TextSetting({
 	label,
 	help,
@@ -38,18 +38,27 @@ function TextSetting({
 	maxLength: number;
 	onChange: (v: string) => void;
 }) {
+	const id = useId();
 	return (
-		<label className={s.setting}>
-			<span className={s.settingLabel}>{label}</span>
+		<div className={s.setting}>
+			<span className={s.settingLabelRow}>
+				<label
+					htmlFor={id}
+					className={s.settingLabel}
+				>
+					{label}
+				</label>
+				<HelpTip>{help}</HelpTip>
+			</span>
 			<input
+				id={id}
 				className={s.ruleInput}
 				value={value}
 				placeholder={placeholder}
 				maxLength={maxLength}
 				onChange={(e) => onChange(e.target.value)}
 			/>
-			<span className={s.settingHelp}>{help}</span>
-		</label>
+		</div>
 	);
 }
 
@@ -155,7 +164,10 @@ export function FieldDetailDrawer({
 								{check === null ? (
 									<span className={`${s.previewOk} icon-label`}><CheckSvg aria-hidden='true' />Giá trị hợp lệ</span>
 								) : (
-									<span>Gõ thử giá trị rồi bấm kiểm tra để xem thông báo lỗi.</span>
+									<span>
+										Gõ thử giá trị
+										<HelpTip>Gõ thử giá trị vào ô rồi bấm "Thử kiểm tra" để xem thông báo lỗi người dùng sẽ gặp.</HelpTip>
+									</span>
 								)}
 								<button
 									type='button'
@@ -263,10 +275,16 @@ export function FieldDetailDrawer({
 			</DrawerSection>
 
 			{ruleable && (
-				<DrawerSection title='Giới hạn giá trị được nhập'>
-					<p className={s.settingHelp}>
-						Để trống = không giới hạn thêm. Chỉ được siết chặt hơn giới hạn sẵn có của hệ thống (số mờ trong ô).
-					</p>
+				<DrawerSection
+					title={
+						<>
+							Giới hạn giá trị được nhập
+							<HelpTip>
+								Để trống = không giới hạn thêm. Chỉ được siết chặt hơn giới hạn sẵn có của hệ thống (số mờ trong ô).
+							</HelpTip>
+						</>
+					}
+				>
 					<RulesEditor
 						type={field.type}
 						rules={ov.rules ?? {}}

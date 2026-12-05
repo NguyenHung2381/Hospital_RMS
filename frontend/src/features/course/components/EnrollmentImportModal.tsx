@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckSvg, DownloadSvg, InfoSvg, UploadSvg } from '@/assets/icons';
-import { Badge, FileDropzone, Modal, ModalActions } from '@/shared/components';
+import { Badge, FileDropzone, HelpTip, Modal, ModalActions } from '@/shared/components';
 import type { BadgeTone } from '@/shared/components/Badge/badgeTone';
 import { FormField } from '@/shared/components/Input/FormField';
 import { SearchableSelect } from '@/shared/components/Input/SearchableSelect';
@@ -161,7 +161,7 @@ export function EnrollmentImportModal({
 			size="xl"
 			icon={<UploadSvg />}
 			title="Nhập danh sách học viên (Excel)"
-			subtitle="Ghi danh hàng loạt vào khóa học"
+			subtitle={courseName}
 			bodyClassName={m.bodyGap}
 			footer={
 				result ? (
@@ -188,17 +188,13 @@ export function EnrollmentImportModal({
 					<div className={`${styles.noticeBox} ${m.templateRow}`}>
 						<InfoSvg />
 						<span>
-							Bắt buộc: <b>Họ và tên</b>.{' '}
-							{canUseCccd ? (
-								<>
-									Nên ghi <b>CCCD</b> (hoặc <b>Mã NV</b> với nhân viên) để khớp đúng người.
-								</>
-							) : (
-								<>
-									Để trống cột <b>CCCD</b> (cần quyền xem dữ liệu nhạy cảm); nhân viên ghi <b>Mã NV</b>.
-								</>
-							)}{' '}
-							Người chưa có hồ sơ sẽ được tạo mới; người đã ghi danh thì bỏ qua.
+							Bắt buộc: <b>Họ và tên</b>.
+							<HelpTip>
+								{canUseCccd
+									? 'Nên ghi CCCD (hoặc Mã NV với nhân viên) để khớp đúng người.'
+									: 'Để trống cột CCCD (cần quyền xem dữ liệu nhạy cảm); nhân viên ghi Mã NV.'}{' '}
+								Người chưa có hồ sơ sẽ được tạo mới; người đã ghi danh thì bỏ qua.
+							</HelpTip>
 						</span>
 						<button
 							type="button"
@@ -211,7 +207,10 @@ export function EnrollmentImportModal({
 					</div>
 
 					{multi && (
-						<FormField label='Chương trình (dòng không ghi cột "Chương trình")'>
+						<FormField
+							label='Chương trình mặc định'
+							help='Áp dụng cho các dòng không ghi cột "Chương trình" trong file.'
+						>
 							<SearchableSelect
 								options={programOptions}
 								value={program}

@@ -150,8 +150,19 @@ const myProfile = async (userId) => {
 	);
 };
 
-const myChecklist = async (userId) =>
-	documentChecklist(await traineeOfUser(await getPool(), userId));
+// Tài khoản không gắn hồ sơ học viên (nhân viên mở trang Khóa học) ⇒ null, không 404:
+// trang gọi để biết có hiện thẻ giấy tờ hay không — 404 ở đây chỉ làm nhiễu log.
+const myChecklist = async (userId) => {
+	const pool = await getPool();
+	let traineeId;
+	try {
+		traineeId = await traineeOfUser(pool, userId);
+	} catch (err) {
+		if (err.status === 404 || err.statusCode === 404) return null;
+		throw err;
+	}
+	return documentChecklist(traineeId);
+};
 
 const addMyDocument = async (userId, file) => {
 	await assertPdf(file);

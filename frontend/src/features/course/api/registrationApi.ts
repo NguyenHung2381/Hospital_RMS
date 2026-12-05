@@ -37,6 +37,8 @@ export interface RegistrationReview {
 	enrollment_status: EnrollmentStatus | null;
 	snapshot: Record<string, string | number | null | undefined>;
 	diffs: RegistrationDiff[];
+	/** Đã xóa giấy tờ + ẩn danh bản khai (hết hạn lưu / theo yêu cầu người đăng ký) */
+	anonymized_at?: string | null;
 	rules_version: string | null;
 	rules_accepted_at: string | null;
 	declared_true_at: string | null;
@@ -60,6 +62,10 @@ export interface RegistrationConsent {
 	/** Cột timestamp lưu giờ VN — đọc như các mốc khác của bản khai */
 	data_consent_at: string | null;
 	consent_version: string | null;
+	/** Đồng ý riêng cho dữ liệu nhạy cảm (Dân tộc); null = bản ghi theo mẫu cũ, chưa hỏi riêng */
+	sensitive_consent: boolean | null;
+	/** Phiên bản Thông báo xử lý dữ liệu cá nhân người đăng ký đã được xem */
+	privacy_notice_version: string | null;
 	commitments: string[];
 	hash: string;
 	/** false = bản ghi đã bị sửa so với mã băm lưu lúc ký */

@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BadgeSvg, HistorySvg, KeySvg, LockSvg, RefreshSvg, TrashSvg } from '@/assets/icons';
+import { BadgeSvg, FilePdfSvg, HistorySvg, KeySvg, LockSvg, RefreshSvg, TrashSvg } from '@/assets/icons';
 import { Modal } from '@/shared/components/Modal';
 import { confirmDialog, DatePicker, ErrorState, InlineLoading, promptDialog, RowAction, ToolButton } from '@/shared/components';
+import { useModules } from '@/shared/hooks/useModules';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN, formatStamp } from '@/shared/utils/formatDate';
+import { saveBlob } from '@/shared/utils/saveBlob';
+import { SignToggle } from '../../signing/components/SignToggle';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import {
 	getGradeHistory,
 	getGradebook,
 	issueCertificatesBulk,
 	lockGrades,
+	printCertificate,
+	printCourseCertificates,
 	retakeGrade,
 	saveGradesBulk,
 	syncCourseCme,
@@ -68,6 +73,11 @@ export function ResultsTab({
 	const [error, setError] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [certExpiry, setCertExpiry] = useState('');
+	// Ký số giấy Phụ lục II bằng chứng thư bệnh viện — cần quyền signing:sign
+	const canSign = has('signing:sign');
+	// In giấy Phụ lục II theo công tắc Thông tư 32 (Cấu hình hệ thống → Phân hệ chức năng)
+	const tt32On = useModules().tt32;
+	const [sign, setSign] = useState(false);
 	const [historyOf, setHistoryOf] = useState<GradebookRow | null>(null);
 	const [history, setHistory] = useState<GradeHistoryItem[]>([]);
 
@@ -114,6 +124,32 @@ export function ResultsTab({
 	const shown = programId ? { ...book, rows: book.rows.filter((r) => r.program_id === programId) } : book;
 	const passed = shown.rows.filter((r) => r.computed.result === 'pass');
 	const certOf = (row: GradebookRow) => d.certificates.find((c) => c.enrollment_id === row.enrollment_id);
+	// Giấy còn hiệu lực của các học viên đang hiện (lọc theo chương trình nếu có)
+	const activeCerts = shown.rows
+		.map((r) => certOf(r))
+		.filter((c): c is NonNullable<typeof c> => !!c && c.status === 'active');
+	const signNow = canSign && sign;
+
+	// In giấy theo mẫu Phụ lục II TT 32/2023 — 1 giấy ⇒ PDF, nhiều giấy ⇒ ZIP
+	const printCerts = async (one?: { id: string; cert_no: string }) => {
+		setBusy(true);
+		try {
+			if (one) {
+				saveBlob(await printCertificate(one.id, signNow), `${one.cert_no}${signNow ? '-ky-so' : ''}.pdf`);
+			} else {
+				const blob = await printCourseCertificates(courseId, {
+					ids: programId ? activeCerts.map((c) => c.id) : undefined,
+					sign: signNow,
+				});
+				saveBlob(blob, `giay-chung-nhan-${courseId}${signNow ? '-ky-so' : ''}.zip`);
+			}
+			showToast('success', signNow ? 'Đã tải giấy chứng nhận có chữ ký số' : 'Đã tải giấy chứng nhận');
+		} catch (err) {
+			showToast('error', err instanceof Error ? err.message : 'Không in được giấy chứng nhận');
+		} finally {
+			setBusy(false);
+		}
+	};
 
 	const toolbar = (
 		<>
@@ -165,6 +201,27 @@ export function ResultsTab({
 							.finally(() => setBusy(false));
 					}}
 				/>
+			)}
+			{tt32On && has('courses:approve') && activeCerts.length > 0 && (
+				<>
+					{canSign && (
+						<SignToggle
+							feature='seminar_certificate'
+							source='certificate'
+							checked={sign}
+							onChange={setSign}
+							disabled={busy}
+							compact
+						/>
+					)}
+					<ToolButton
+						label={`In giấy (${activeCerts.length})`}
+						hint='Tải giấy chứng nhận theo mẫu Phụ lục II Thông tư 32/2023 — mỗi học viên 1 file PDF, gói trong 1 file ZIP'
+						icon={<FilePdfSvg />}
+						disabled={busy}
+						onClick={() => void printCerts()}
+					/>
+				</>
 			)}
 			{book.locked && has('courses:approve') && toIssue > 0 && (
 				<>
@@ -246,6 +303,17 @@ export function ResultsTab({
 						>
 							{cert.cert_no} · {cert.status === 'revoked' ? 'Đã thu hồi' : 'Đã cấp'}
 						</span>
+						{tt32On && has('courses:approve') && cert.status === 'active' && (
+							<button type='button'
+								className={styles.actionBtn}
+								title='In giấy chứng nhận (Phụ lục II)'
+								aria-label={`In giấy chứng nhận ${cert.cert_no}`}
+								disabled={busy}
+								onClick={() => void printCerts(cert)}
+							>
+								<FilePdfSvg />
+							</button>
+						)}
 						{has('courses:approve') &&
 							(cert.status === 'active' ? (
 								<button type='button'
@@ -321,6 +389,7 @@ export function ResultsTab({
 			<Modal
 				open={!!historyOf}
 				onClose={() => setHistoryOf(null)}
+				icon={<HistorySvg />}
 				title='Lịch sử điểm'
 				subtitle={historyOf?.trainee_name}
 			>

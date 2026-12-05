@@ -182,7 +182,7 @@ export interface TraineeSelfProfile {
 
 // Học viên tự nộp ở cổng /me
 export const myTraineeDocumentsApi = {
-	get: () => apiClient.get<DocumentChecklist>('/me/trainee-documents'),
+	get: () => apiClient.get<DocumentChecklist | null>('/me/trainee-documents'),
 	upload: (file: File) => {
 		const form = new FormData();
 		form.append('file', file);

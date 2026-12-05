@@ -1,7 +1,8 @@
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import React, { useId, useState } from 'react';
 import base from '@/shared/components/Table/CrudPage.module.css';
+import mc from '@/shared/components/Modal/Modal.module.css';
 import styles from '../pages/CmeCreditCatalog.module.css';
 import type {
 	CmeCategoryFormData,
@@ -101,7 +102,7 @@ export function CmeCategoryFormModal({
 			dirty={dirty}
 			onClose={onClose}
 			title={item ? 'Chỉnh sửa loại hình quy đổi' : 'Thêm loại hình quy đổi'}
-			subtitle={item ? `Cập nhật — ${item.name}` : 'Loại hoạt động và công thức quy đổi ra giờ CME'}
+			subtitle={item ? `Cập nhật — ${item.name}` : undefined}
 			className={`${base.modal} ${styles.modalWide}`}
 			bodyClassName={base.modalBody}
 			footer={
@@ -160,7 +161,10 @@ export function CmeCategoryFormModal({
 			</FormField>
 
 			<div className={base.formGroup}>
-				<span className={base.formLabel}>Cách quy đổi</span>
+				<span className={mc.formLabelRow}>
+					<span className={base.formLabel}>Cách quy đổi</span>
+					<HelpTip>{CONVERSION_METHOD[form.conversion_method].hint}</HelpTip>
+				</span>
 				<div className={styles.methodGroup} role='group' aria-label='Cách quy đổi'>
 					{(Object.keys(CONVERSION_METHOD) as CmeConversionMethod[]).map((m) => (
 						<button
@@ -174,7 +178,6 @@ export function CmeCategoryFormModal({
 						</button>
 					))}
 				</div>
-				<div className={styles.hint}>{CONVERSION_METHOD[form.conversion_method].hint}</div>
 			</div>
 
 			<div className={styles.formRow}>

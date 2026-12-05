@@ -44,10 +44,15 @@ const refreshLimiter = rateLimit({
 	},
 });
 
+// Đếm theo TÀI KHOẢN (route đã qua authenticate), chỉ đếm lần thất bại: chặn dò mật khẩu cũ
+// của 1 tài khoản mà không chặn dây chuyền nhiều người sau cùng 1 IP NAT của bệnh viện (đợt
+// cấp tài khoản hàng loạt — nhiều người đổi mật khẩu lần đầu cùng lúc).
 const changePasswordLimiter = rateLimit({
 	name: 'changePassword',
 	windowMs: 15 * 60 * 1000,
 	limit: 5,
+	keyGenerator: (req) => `u:${req.user.id}`,
+	skipSuccessfulRequests: true,
 	standardHeaders: true,
 	legacyHeaders: false,
 	message: {
@@ -136,8 +141,8 @@ router.get('/sessions', authenticate, authController.sessions);
 
 router.post(
 	'/change-password',
-	changePasswordLimiter,
 	authenticate,
+	changePasswordLimiter,
 	[
 		body('old_password').notEmpty(),
 		body('new_password').custom((value, { req }) => {

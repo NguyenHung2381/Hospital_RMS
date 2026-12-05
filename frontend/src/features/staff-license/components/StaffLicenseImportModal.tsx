@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckSvg, UploadSvg, WarnSvg } from '@/assets/icons';
-import { Badge, FileDropzone, Modal, Toggle } from '@/shared/components';
+import { Badge, FileDropzone, Modal, ToggleField } from '@/shared/components';
 import { ImportTemplateNote } from '@/shared/components/Excel/ImportTemplateNote';
 import { FormField } from '@/shared/components/Input/FormField';
 import { InlineLoading } from '@/shared/components/Loading';
@@ -119,21 +119,16 @@ export function StaffLicenseImportModal({ onClose, onDone }: { onClose: () => vo
 						bỏ qua.
 					</ImportTemplateNote>
 
-					<FormField
-						label='Danh sách người hướng dẫn thực hành (Phụ lục 1)'
-						hint='Bật khi file là danh sách người hướng dẫn: chỉ đánh dấu những người trong file là đủ điều kiện hướng dẫn, không sửa thông tin CCHN.'
-					>
-						<Toggle
-							on={markMentor}
-							disabled={loading}
-							onChange={() => {
-								const next = !markMentor;
-								setMarkMentor(next);
-								if (file) void onPickFile(file, next);
-							}}
-							label='File là danh sách người hướng dẫn thực hành đủ điều kiện'
-						/>
-					</FormField>
+					<ToggleField
+						label='File là danh sách người hướng dẫn thực hành (Phụ lục 1)'
+						help='Bật khi file là danh sách người hướng dẫn: chỉ đánh dấu những người trong file là đủ điều kiện hướng dẫn, không sửa thông tin CCHN.'
+						checked={markMentor}
+						disabled={loading}
+						onChange={(next) => {
+							setMarkMentor(next);
+							if (file) void onPickFile(file, next);
+						}}
+					/>
 
 					<FormField label='File Excel (.xlsx)'>
 						<FileDropzone value={file} onChange={(f) => onPickFile(f)} accept='.xlsx' disabled={loading} />
@@ -145,10 +140,7 @@ export function StaffLicenseImportModal({ onClose, onDone }: { onClose: () => vo
 					{s && (
 						<>
 							{/* Có dòng bỏ qua → khung vàng để người dùng đọc danh sách lý do bên dưới */}
-							<div
-								className={`${styles.noticeBox} ${s.skipped > 0 ? styles.noticeWarn : styles.noticeOk}`}
-								style={{ marginTop: 12 }}
-							>
+							<div className={`${styles.noticeBox} ${s.skipped > 0 ? styles.noticeWarn : styles.noticeOk}`}>
 								{s.skipped > 0 ? <WarnSvg /> : <CheckSvg />}
 								<span>
 									Đọc <b>{s.total}</b> dòng · <b>{s.new}</b> hồ sơ mới · <b>{s.changed}</b> thay đổi ·{' '}

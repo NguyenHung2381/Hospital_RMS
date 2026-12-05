@@ -1,6 +1,11 @@
 const router = require('express').Router();
 const { authenticate } = require('../../middlewares/auth');
-const { MODULES, isModuleEnabled } = require('../../middlewares/moduleGuard');
+const {
+	MODULES,
+	isModuleEnabled,
+	FEATURES,
+	isFeatureEnabled,
+} = require('../../middlewares/moduleGuard');
 const systemSettingService = require('../settings/systemSettingService');
 const signingConfig = require('../signing/signingConfig');
 const { success } = require('../../utils/response');
@@ -20,6 +25,19 @@ router.get(
 		const modules = Object.fromEntries(entries);
 		// Thu học phí là phân hệ con của Đào tạo: Đào tạo tắt thì coi như tắt luôn (API cũng chặn cả hai)
 		modules.tuition = modules.tuition && modules.training;
+		// Chức năng con (FEATURE_*) — cùng danh sách với phân hệ để giao diện ẩn menu / tab / nút
+		// bằng một cơ chế. Chức năng thuộc Đào tạo tắt theo khi Đào tạo tắt.
+		const f = Object.fromEntries(
+			await Promise.all(
+				Object.keys(FEATURES).map(async (k) => [k.toLowerCase(), await isFeatureEnabled(k)]),
+			),
+		);
+		modules.program_dossier = f.program_dossier && modules.training;
+		modules.tt32 = f.tt32;
+		// Thông báo cơ sở (Phụ lục IV) gắn chương trình đào tạo: cần cả TT 32 lẫn Đào tạo
+		modules.cme_notices = f.tt32 && modules.training;
+		modules.enrollment_bulk = f.enrollment_bulk && modules.training;
+		modules.data_requests = f.data_requests && modules.training;
 		return success(res, modules);
 	}),
 );

@@ -42,6 +42,8 @@ test.before(() => {
 				auth: opts.auth?.user,
 				from: msg.from,
 				subject: msg.subject,
+				text: msg.text,
+				headers: msg.headers,
 			});
 		},
 	});
@@ -69,6 +71,13 @@ test('có tài khoản gửi: From là tài khoản đăng nhập, host mặc đ
 			['main@gmail.com', '"RMS" <main@gmail.com>', ''],
 		],
 	);
+});
+
+test('mọi thư: header thư tự động (RFC 3834 + Outlook) và bản văn bản thuần nếu có', async () => {
+	await mailService.send({ to: 'x@vn.vn', subject: 's', html: '<p>a</p>', text: 'a' });
+	assert.equal(sent[0].headers['Auto-Submitted'], 'auto-generated');
+	assert.equal(sent[0].headers['X-Auto-Response-Suppress'], 'All');
+	assert.equal(sent[0].text, 'a');
 });
 
 test('tài khoản sai app password ⇒ email vẫn đi bằng tài khoản còn lại', async () => {

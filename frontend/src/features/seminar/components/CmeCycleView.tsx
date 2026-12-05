@@ -5,7 +5,9 @@ import { formatDateVN } from '@/shared/utils/formatDate';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
 import {
 	getCmeCycleCompliance,
+	PRACTITIONER_TITLES,
 	type CmeCycleComplianceResult,
+	type CmeCycleScope,
 	type CmeCycleStatus,
 } from '../api/cmeRequirementApi';
 import { CME_CYCLE_BASIS_NOTE, CME_CYCLE_STATUS, formatDaysLeft, formatHours } from '../utils/cmeCycle';
@@ -35,7 +37,8 @@ export default function CmeCycleView({ departments, onCycleYears }: Props) {
 	const [searchInput, setSearchInput] = useState('');
 	const [search, setSearch] = useState('');
 	const [dept, setDept] = useState('');
-	const [licensedOnly, setLicensedOnly] = useState(true);
+	const [scope, setScope] = useState<CmeCycleScope>('licensed');
+	const licensedOnly = scope !== 'all';
 	const [page, setPage] = useState(1);
 	const [limit, setLimit] = useState<number>(DEFAULT_PAGE_SIZE);
 
@@ -54,7 +57,7 @@ export default function CmeCycleView({ departments, onCycleYears }: Props) {
 	// Kết quả gắn với khóa của bộ lọc đã gọi — khóa khác bộ lọc hiện tại nghĩa là đang tải (không cần setState trong effect)
 	const query = useMemo(
 		() => ({
-			scope: licensedOnly ? ('licensed' as const) : ('all' as const),
+			scope,
 			department_id: dept || undefined,
 			status: statusTab === 'all' ? undefined : [statusTab],
 			search,
@@ -62,7 +65,7 @@ export default function CmeCycleView({ departments, onCycleYears }: Props) {
 			page,
 			limit,
 		}),
-		[licensedOnly, dept, statusTab, search, page, limit],
+		[scope, dept, statusTab, search, page, limit],
 	);
 	const [retry, setRetry] = useState(0);
 	const loadKey = `${JSON.stringify(query)}|${retry}`;
@@ -125,6 +128,31 @@ export default function CmeCycleView({ departments, onCycleYears }: Props) {
 				</div>
 			)}
 
+			{summary && scope !== 'needs_info' && (summary.no_title > 0 || summary.no_issued_date > 0) && (
+				<div className={styles.notice} role='status'>
+					<AlertSvg />
+					{[
+						summary.no_title > 0 && `${summary.no_title} người chưa khai chức danh hành nghề`,
+						summary.no_issued_date > 0 &&
+							`${summary.no_issued_date} người chưa có ngày cấp giấy phép (chu kỳ đang tạm tính theo năm lịch)`,
+					]
+						.filter(Boolean)
+						.join(' · ')}
+					. Bổ sung ở Danh sách người hành nghề để tính đúng nghĩa vụ (khoản 1 Điều 22 Luật KBCB).
+					<Button
+						size='sm'
+						variant='secondary'
+						className={styles.noticeRetry}
+						onClick={() => {
+							setScope('needs_info');
+							setPage(1);
+						}}
+					>
+						Xem danh sách
+					</Button>
+				</div>
+			)}
+
 			<div className={styles.tableCard}>
 				<div className={styles.tableHeader}>
 					<div className={styles.tableHeaderLeft}>
@@ -157,17 +185,21 @@ export default function CmeCycleView({ departments, onCycleYears }: Props) {
 								</option>
 							))}
 						</select>
-						<label className={styles.scopeCheck}>
-							<input
-								type='checkbox'
-								checked={licensedOnly}
-								onChange={(e) => {
-									setLicensedOnly(e.target.checked);
-									setPage(1);
-								}}
-							/>
-							Chỉ người có giấy phép hành nghề
-						</label>
+						<select
+							className={styles.filterSelect}
+							value={scope}
+							onChange={(e) => {
+								setScope(e.target.value as CmeCycleScope);
+								setPage(1);
+							}}
+							title='Phạm vi nhân sự'
+							aria-label='Phạm vi nhân sự'
+						>
+							<option value='licensed'>Có giấy phép hành nghề</option>
+							<option value='practitioners'>8 chức danh phải cập nhật</option>
+							<option value='needs_info'>Thiếu chức danh / ngày cấp</option>
+							<option value='all'>Tất cả nhân sự</option>
+						</select>
 					</div>
 				</div>
 
@@ -234,7 +266,7 @@ export default function CmeCycleView({ departments, onCycleYears }: Props) {
 										colSpan={COLS}
 										icon={<CheckSvg />}
 										title={licensedOnly ? 'Chưa có người hành nghề nào có giấy phép' : 'Chưa có nhân sự nào'}
-										desc={licensedOnly ? 'Bỏ chọn "Chỉ người có giấy phép hành nghề" để xem tất cả nhân sự' : undefined}
+										desc={licensedOnly ? 'Chọn phạm vi "Tất cả nhân sự" để xem mọi nhân sự' : undefined}
 									/>
 								)
 							) : (
@@ -248,7 +280,16 @@ export default function CmeCycleView({ departments, onCycleYears }: Props) {
 										>
 											<td>
 												<div className={styles.name}>{r.full_name}</div>
-												{r.staff_number != null && <div className={styles.sub}>MNV {r.staff_number}</div>}
+												<div className={styles.sub}>
+													{[
+														r.staff_number != null && `MNV ${r.staff_number}`,
+														r.practitioner_title
+															? PRACTITIONER_TITLES[r.practitioner_title]
+															: r.has_license && 'Chưa khai chức danh',
+													]
+														.filter(Boolean)
+														.join(' · ')}
+												</div>
 											</td>
 											<td className={styles.muted}>{r.department_name ?? '—'}</td>
 											<td className={styles.num}>{r.license_no ?? '—'}</td>

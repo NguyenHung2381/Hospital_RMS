@@ -1,4 +1,4 @@
-import { KeySvg, CheckSvg, CopySvg } from '@/assets/icons';
+import { KeySvg } from '@/assets/icons';
 import { useState } from 'react';
 import { Modal } from '@/shared/components';
 import styles from '../pages/UserList.module.css';
@@ -67,7 +67,7 @@ export function ResetPasswordModal({
 								className={styles.btnCancel}
 								onClick={() => void copy()}
 							>
-								<span className='icon-label'>{copied ? <CheckSvg aria-hidden='true' /> : <CopySvg aria-hidden='true' />}{copied ? 'Đã sao chép' : 'Sao chép'}</span>
+								{copied ? 'Đã sao chép' : 'Sao chép'}
 							</button>
 							<button
 								type='button'
@@ -84,7 +84,7 @@ export function ResetPasswordModal({
 								className={styles.btnCancel}
 								onClick={onClose}
 							>
-								Hủy bỏ
+								Hủy
 							</button>
 							<button
 								type='button'
@@ -98,9 +98,7 @@ export function ResetPasswordModal({
 										<span className={styles.spinner} /> Đang đặt lại...
 									</>
 								) : (
-									<>
-										<KeySvg /> Xác nhận
-									</>
+									'Xác nhận'
 								)}
 							</button>
 						</>

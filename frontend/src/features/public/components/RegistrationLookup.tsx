@@ -14,6 +14,7 @@ import {
 } from '../api/publicApi';
 import { REGISTRATION_FILE_EXTENSIONS } from '../utils/registrationFiles';
 import { RegistrationAmend } from './RegistrationAmend';
+import { RegistrationDataRequests } from './RegistrationDataRequests';
 import { CheckedFileSlot } from './courseRegister/CheckedFileSlot';
 import styles from '../pages/PublicPortal.module.css';
 import s from '../pages/CourseRegisterPublic.module.css';
@@ -408,7 +409,7 @@ export function RegistrationLookup() {
 								// trạng thái / yếu tố xác thực của nó vào kết quả mới
 								if (!editingAt || editingAt.search !== lookupSeq.current) return;
 								const regCode = res.status.registration_code;
-								updateStatus(regCode, () => res.status);
+								updateStatus(regCode, (prev) => ({ ...res.status, data_requests: res.status.data_requests ?? prev.data_requests }));
 								setProofOverride((o) => ({ ...o, [regCode]: nextProof }));
 								// Chỉ 1 đơn thì giữ ô CCCD khớp số mới, để tra lại vẫn ra đơn này
 								if (matches?.length === 1 && 'national_id' in nextProof) setNationalId(nextProof.national_id);
@@ -438,6 +439,17 @@ export function RegistrationLookup() {
 						<p className={s.hint}>
 							Đăng ký đã được xử lý — muốn điều chỉnh thông tin, vui lòng liên hệ Trung tâm Đào tạo và Chỉ đạo tuyến.
 						</p>
+					)}
+
+					{/* null = quản trị viên tắt chức năng yêu cầu về dữ liệu */}
+					{proof && status.data_requests !== null && (
+						<RegistrationDataRequests
+							key={status.registration_code}
+							code={status.registration_code}
+							proof={proof}
+							requests={status.data_requests ?? []}
+							onSent={(list) => updateStatus(status.registration_code, (prev) => ({ ...prev, data_requests: list }))}
+						/>
 					)}
 				</section>
 			)}

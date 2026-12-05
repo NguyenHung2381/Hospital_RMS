@@ -164,7 +164,7 @@ export function PaySubmitModal({
 				<FormField label='Ngày chuyển khoản' required error={errors.date}>
 					<DatePicker value={date} onChange={setDate} max={todayVN()} />
 				</FormField>
-				<FormField label='Mã giao dịch' hint='Có trên biên lai của app ngân hàng (nếu có).' className={s.wide}>
+				<FormField label='Mã giao dịch' help='Có trên biên lai của app ngân hàng (nếu có).' className={s.wide}>
 					<input className={m.formInput} maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} />
 				</FormField>
 				<FormField label='Chứng từ chuyển khoản' required error={errors.file} className={s.wide}>

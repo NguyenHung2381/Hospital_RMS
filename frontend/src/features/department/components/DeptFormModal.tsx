@@ -86,7 +86,7 @@ export function DeptFormModal({
 			onClose={onClose}
 			icon={<BookOpenSvg />}
 			title={mode === 'add' ? 'Thêm khoa/phòng' : 'Chỉnh sửa khoa/phòng'}
-			subtitle={mode === 'add' ? 'Thêm đơn vị mới vào hệ thống' : `Cập nhật — ${dept?.code}`}
+			subtitle={mode === 'edit' ? `Cập nhật — ${dept?.code}` : undefined}
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={

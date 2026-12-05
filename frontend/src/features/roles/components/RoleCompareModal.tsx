@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckSvg, LayersSvg } from '@/assets/icons';
-import { InlineLoading, Modal } from '@/shared/components';
+import { InlineLoading, Modal, ToggleField } from '@/shared/components';
 import { getPermissionCatalog, getRolePermissions, getRoles } from '../api/roleApi';
 import type { PermissionCatalog, Role, RoleGrant } from '../types/role.type';
 import { grantMap, scopeLabel } from '../utils/permissionView';
@@ -104,26 +104,25 @@ export function RoleCompareModal({ initialRoleId, onClose }: RoleCompareModalPro
 			open
 			onClose={onClose}
 			title='So sánh vai trò'
-			subtitle={
-				<>
-					Quyền và phạm vi dữ liệu khác nhau giữa 2 vai trò
-					{ready && !showAll && <span className={styles.permCountInline}>{diffCount} khác biệt</span>}
-				</>
-			}
+			subtitle={ready && !showAll ? `${diffCount} quyền / phạm vi dữ liệu khác nhau` : undefined}
 			icon={<LayersSvg />}
 			iconStyle={{ background: 'var(--tone-purple-bg)', color: 'var(--tone-purple-fg)' }}
 			size='lg'
+			// Đổi vai trò / "Hiện cả quyền giống nhau" đổi độ dài bảng — giữ khung cố định, bảng tự cuộn
+			fixedHeight
 			className={styles.dialogWide}
-			bodyClassName={styles.modalBodyFlush}
+			bodyClassName={`${styles.modalBodyFlush} ${styles.matrixBody}`}
 		>
 				<div className={styles.viewToolbar}>
 					{picker(aId, setAId, bId, 'Vai trò thứ nhất')}
 					<span className={styles.viewVs}>so với</span>
 					{picker(bId, setBId, aId, 'Vai trò thứ hai')}
-					<label className={styles.viewToggle}>
-						<input type='checkbox' checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-						Hiện cả quyền giống nhau
-					</label>
+					<ToggleField
+						layout='inline'
+						label='Hiện cả quyền giống nhau'
+						checked={showAll}
+						onChange={setShowAll}
+					/>
 				</div>
 
 				<div className={styles.permModalBody}>

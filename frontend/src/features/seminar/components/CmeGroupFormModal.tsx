@@ -60,7 +60,7 @@ export function CmeGroupFormModal({
 			dirty={dirty}
 			onClose={onClose}
 			title={item ? 'Chỉnh sửa nhóm hoạt động' : 'Thêm nhóm hoạt động'}
-			subtitle={item ? `Cập nhật — ${item.name}` : 'Nhóm lớn chứa các loại hình quy đổi CME'}
+			subtitle={item ? `Cập nhật — ${item.name}` : undefined}
 			className={base.modal}
 			bodyClassName={base.modalBody}
 			footer={

@@ -143,6 +143,15 @@ export const getOpenCourses = () => request<PublicCourse[]>('/courses');
 export const getTraineeTypes = () => request<TraineeTypeOption[]>('/trainee-types');
 export const getCaptcha = () => request<Captcha>('/captcha');
 
+/** Công tắc chức năng ở Cấu hình hệ thống mà cổng công khai cần (ẩn menu / khối đã tắt) */
+export interface PublicFeatures {
+	tt32: boolean;
+	/** Hồ sơ chương trình TT 32 (mặc định tắt): tab "Chương trình đã ban hành" ở trang công khai */
+	program_dossier: boolean;
+	data_requests: boolean;
+}
+export const getPublicFeatures = () => request<PublicFeatures>('/features');
+
 export type RegistrationSource = 'internal' | 'external';
 
 /** Đăng ký khóa học công khai — khóa trường khớp backend registrationConstants.SNAPSHOT_FIELDS */
@@ -183,6 +192,8 @@ export interface RegisterPayload {
 	declared_true: boolean;
 	/** Đồng ý cho Bệnh viện xử lý dữ liệu cá nhân */
 	data_consent: boolean;
+	/** Đồng ý riêng cho dữ liệu nhạy cảm (Dân tộc) — không tích thì máy chủ không lưu trường đó */
+	sensitive_consent?: boolean;
 	/** Họ tên gõ lại để ký xác nhận — máy chủ đòi trùng full_name (không phân biệt hoa thường) */
 	signature_name: string;
 	/** Trường tùy chỉnh (Cấu hình form 'course_registration') */
@@ -301,8 +312,15 @@ export interface CourseRegistrationRules {
 }
 export interface RegistrationConsentText {
 	version: string;
-	commitments: { rules: string; declared: string; data: string };
+	commitments: { rules: string; declared: string; data: string; sensitive?: string };
 	signature_note: string;
+	/** Thông báo xử lý dữ liệu cá nhân — người đăng ký đọc trước khi đồng ý */
+	privacy_notice?: PrivacyNotice;
+}
+export interface PrivacyNotice {
+	version: string;
+	title: string;
+	sections: { title: string; items: string[] }[];
 }
 export const getCourseRegistrationRules = () => request<CourseRegistrationRules>('/course-registration/rules');
 
@@ -363,8 +381,10 @@ export interface RegistrationStatus {
 	/** file_url luôn null ở cổng công khai */
 	files: RegistrationFileItem[];
 	files_missing: RegistrationFileKind[];
+	/** Yêu cầu về dữ liệu cá nhân đã gửi cho đơn này (mới nhất trước); null = chức năng đã tắt */
+	data_requests?: RegistrationDataRequest[] | null;
 }
-const registrationPath = (code: string, action: 'status' | 'details' | 'amend') =>
+const registrationPath = (code: string, action: 'status' | 'details' | 'amend' | 'data-request') =>
 	`/course-registration/${encodeURIComponent(code)}/${seg(action)}`;
 
 export const getRegistrationStatus = (code: string, proof: RegistrationProof) =>
@@ -402,7 +422,38 @@ export interface RegistrationEditable {
 		email_masked: string | null;
 	} | null;
 	amendments: { seq: number; created_at: string; reason: string; fields: string[] }[];
+	/** Yêu cầu về dữ liệu cá nhân đã gửi và kết quả; null = chức năng đã tắt */
+	data_requests?: RegistrationDataRequest[] | null;
 }
+
+export type DataRequestType = 'withdraw_registration' | 'withdraw_consent' | 'delete' | 'copy' | 'restrict' | 'other';
+export interface RegistrationDataRequest {
+	id: number;
+	type: DataRequestType;
+	type_label: string;
+	content: string | null;
+	status: 'open' | 'done' | 'rejected';
+	created_at: string;
+	due_at: string;
+	handled_at: string | null;
+	resolution: string | null;
+}
+export interface DataRequestPayload {
+	type: DataRequestType;
+	content?: string;
+	captcha_token: string;
+	captcha_answer: string;
+}
+/** Gửi yêu cầu về dữ liệu cá nhân (mã + CCCD / download_token, không nhận email) */
+export const createRegistrationDataRequest = (
+	code: string,
+	proof: { national_id: string } | { download_token: string },
+	payload: DataRequestPayload,
+) =>
+	request<{ request: RegistrationDataRequest; data_requests: RegistrationDataRequest[] }>(
+		registrationPath(code, 'data-request'),
+		{ method: 'POST', body: JSON.stringify({ ...proof, ...payload }) },
+	);
 export const getRegistrationDetails = (code: string, proof: RegistrationProof) =>
 	request<RegistrationEditable>(registrationPath(code, 'details'), {
 		method: 'POST',
@@ -599,6 +650,62 @@ export interface FeaturedTopic {
 }
 
 export const getFeaturedTopics = () => request<FeaturedTopic[]>('/featured-topics');
+
+// ─── Công khai theo Thông tư 32/2023/TT-BYT Điều 4 khoản 1 (điểm b, d, h) ────────────────
+export interface PublicCmeDocument {
+	id: string;
+	title: string;
+	source_type: 'file' | 'link' | null;
+	external_url: string | null;
+	file_name: string | null;
+	file_url: string | null;
+}
+export interface PublicCmeProgram {
+	id: string;
+	code: string | null;
+	name: string;
+	version: string | null;
+	target_audience: string | null;
+	objectives: string | null;
+	theory_hours: number | null;
+	practice_hours: number | null;
+	credit_hours: number | null;
+	assessment_method: string | null;
+	completion_criteria: string | null;
+	lecturer_requirements: string | null;
+	source_type: 'internal' | 'external' | null;
+	source_org: string | null;
+	issue_decision_no: string | null;
+	issue_decision_date: string | null;
+	field_name: string | null;
+	decision_file_url: string | null;
+	documents: PublicCmeDocument[];
+}
+export interface PublicCmePlanClass {
+	program_name: string;
+	class_no: number;
+	start_date: string | null;
+	end_date: string | null;
+	location: string | null;
+	lecturer_name: string | null;
+	lecturer_degree: string | null;
+	theory_hours: number | null;
+	practice_hours: number | null;
+	assessment_method: string | null;
+}
+export interface PublicCmePlan {
+	id: string;
+	name: string;
+	start_date: string | null;
+	end_date: string | null;
+	delivery_mode: 'in_person' | 'blended' | null;
+	plan_published_at: string | null;
+	objectives: string | null;
+	description: string | null;
+	classes: PublicCmePlanClass[];
+}
+export const getPublicCmePrograms = () => request<PublicCmeProgram[]>('/cme/programs');
+export const getPublicCmePlans = () => request<PublicCmePlan[]>('/cme/plans');
 
 // ─── Hội nghị: đăng ký qua QR, vé QR, bài kiểm tra cuối buổi ─────────────────────
 export interface PublicSeminar {

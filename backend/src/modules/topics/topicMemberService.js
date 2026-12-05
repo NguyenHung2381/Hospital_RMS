@@ -122,8 +122,15 @@ const insertMember = async (tx, topicId, memberData, actorId) => {
 			.input('department_id', sql.VarChar(20), memberData.department_id || null)
 			.input('role', sql.VarChar(20), memberData.role || 'member'),
 		[
-			`INSERT INTO topic_members (id, topic_id, name, email, phone_number, position, staff_number, department_id, role, created_by)
-      VALUES (@new_id, @topic_id, @ho_ten, @email, @so_dien_thoai, @chuc_vu, @staff_number, @department_id, @role, @actor_id)`,
+			// Người thao tác tự thêm CHÍNH MÌNH (mã NV trùng tài khoản đang đăng nhập — vd chủ
+			// nhiệm đăng ký đề tài ở cổng) ⇒ gắn luôn tài khoản, không chờ bước "cấp tài khoản"
+			// (bước đó dành cho khớp tài khoản người KHÁC, cần xác nhận họ tên — H076/H078).
+			`INSERT INTO topic_members (id, topic_id, name, email, phone_number, position, staff_number, department_id, role, created_by,
+                                  user_id, account_granted, account_granted_at)
+      SELECT @new_id, @topic_id, @ho_ten, @email, @so_dien_thoai, @chuc_vu, @staff_number, @department_id, @role, @actor_id,
+             me.id, me.id IS NOT NULL, CASE WHEN me.id IS NOT NULL THEN ${nowSql} END
+      FROM (SELECT 1) one
+      LEFT JOIN users me ON me.id = @actor_id AND me.staff_number = @staff_number`,
 			`SELECT @new_id AS id`,
 		],
 	);

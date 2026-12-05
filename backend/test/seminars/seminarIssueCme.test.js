@@ -15,7 +15,7 @@ const dbLog = install(async (text, inputs) => {
 			.map((k) => inputs[k]);
 		return ids.map((id) => ({ id, eligible: true }));
 	}
-	if (/UPDATE seminar_participants\s+SET cme_year = @year/.test(text))
+	if (/UPDATE seminar_participants p\s+SET cme_year = @year/.test(text))
 		return Array.from({ length: updateRows }, () => ({}));
 	return [];
 });
@@ -47,7 +47,10 @@ test('đọc danh sách cần cấp có khoá dòng; UPDATE chỉ ghi khi chưa 
 	const sel = log.find((x) => /AS eligible/.test(x.text));
 	assert.match(sel.text, /FOR UPDATE OF p/);
 	const upd = log.find((x) => /UPDATE seminar_participants/.test(x.text));
-	assert.match(upd.text, /WHERE id = @pid AND cme_seq IS NULL/);
+	assert.match(upd.text, /WHERE p.id = @pid AND p.cme_seq IS NULL/);
+	// Chưa nhập tay tín chỉ ⇒ quy đổi theo vai trò (Phụ lục I TT 32), không dùng chung 1 mức
+	assert.match(upd.text, /cme_credits = COALESCE\(p.cme_credits,/);
+	assert.match(upd.text, /participation_type = 'speaker'/);
 });
 
 test('người vừa có số ở lượt khác ⇒ 409 và hoàn tác cả lượt, không thay số đã cấp', async () => {

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Button, DatePicker, Modal, TimePicker } from '@/shared/components';
+import { useId, useState } from 'react';
+import { Button, DatePicker, HelpTip, Modal, TimePicker } from '@/shared/components';
 import { formatDateRange, formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
 import { createLeaveRequest, type LeaveCourse, type LeavePolicy, type LeaveType, type MyAttendance } from '../api/meApi';
 import styles from '../pages/SelfService.module.css';
@@ -96,6 +96,7 @@ export default function LeaveRequestModal({ week, policy = DEFAULT_POLICY, cours
 	const dirty = useFormDirty(custom, pickedType, fromDate, toDate, shiftId, arriveTime, reason);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
+	const typeLabelId = useId();
 
 	const singleDay = type === 'late' || fromDate === toDate;
 	// Ca của ngày đã chọn (chỉ biết trong 7 ngày tới); null = không có lịch ca
@@ -162,7 +163,6 @@ export default function LeaveRequestModal({ week, policy = DEFAULT_POLICY, cours
 			dirty={dirty}
 			onClose={onClose}
 			title='Đơn xin phép'
-			subtitle='Gửi khi có việc đột xuất không thể tham gia hoặc phải đến muộn — đơn được duyệt sẽ ghi nhận có phép'
 			size='md'
 			footer={
 				<>
@@ -177,7 +177,17 @@ export default function LeaveRequestModal({ week, policy = DEFAULT_POLICY, cours
 		>
 			{error && <div className={styles.formError}>{error}</div>}
 			<div className={own.courseWindows}>
-				<b>Thời gian khóa học</b>
+				<div className={own.courseWindowsHead}>
+					Thời gian khóa học
+					<HelpTip>
+						Đơn được duyệt sẽ ghi nhận có phép. Chỉ gửi đơn cho ngày nằm trong thời gian khóa học.{' '}
+						{policy.backdate_days
+							? `Đơn cho ngày đã qua chỉ nộp bổ sung được trong ${policy.backdate_days} ngày.`
+							: 'Không nộp đơn cho ngày đã qua.'}{' '}
+						Xin phép trước tối đa {policy.ahead_days} ngày, mỗi đơn xin nghỉ tối đa {policy.max_span_days} ngày. Đơn
+						chờ duyệt có thể hủy trong danh sách đơn.
+					</HelpTip>
+				</div>
 				<ul>
 					{courses.map((c) => (
 						<li key={`${c.course_id}|${c.start_date}|${c.end_date}`}>
@@ -187,7 +197,24 @@ export default function LeaveRequestModal({ week, policy = DEFAULT_POLICY, cours
 					))}
 				</ul>
 			</div>
-			<div className={own.typePicker} role='radiogroup' aria-label='Loại đơn'>
+			<div className={own.typeHead}>
+				<span id={typeLabelId}>Loại đơn</span>
+				<HelpTip>
+					{types.map((t) => (
+						<span
+							key={t.value}
+							className={own.typeTipLine}
+						>
+							<b>{t.label}:</b> {t.hint}.
+						</span>
+					))}
+				</HelpTip>
+			</div>
+			<div
+				className={own.typePicker}
+				role='radiogroup'
+				aria-labelledby={typeLabelId}
+			>
 				{types.map((t) => (
 					<button
 						key={t.value}
@@ -198,7 +225,6 @@ export default function LeaveRequestModal({ week, policy = DEFAULT_POLICY, cours
 						onClick={() => setType(t.value)}
 					>
 						<b>{t.label}</b>
-						<span>{t.hint}</span>
 					</button>
 				))}
 			</div>
@@ -281,13 +307,6 @@ export default function LeaveRequestModal({ week, policy = DEFAULT_POLICY, cours
 					classes={SELF_FIELD}
 				/>
 			</div>
-			<p className={own.note}>
-				Chỉ gửi đơn cho ngày nằm trong thời gian khóa học.{' '}
-				{policy.backdate_days
-					? `Đơn cho ngày đã qua chỉ nộp bổ sung được trong ${policy.backdate_days} ngày.`
-					: 'Không nộp đơn cho ngày đã qua.'}{' '}
-				Xin phép trước tối đa {policy.ahead_days} ngày, mỗi đơn xin nghỉ tối đa {policy.max_span_days} ngày. Đơn chờ duyệt có thể hủy trong danh sách đơn.
-			</p>
 		</Modal>
 	);
 }

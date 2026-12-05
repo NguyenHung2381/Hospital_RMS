@@ -1,11 +1,14 @@
 // Kiểm cứng cho form đăng ký khóa đào tạo liên tục (cổng công khai). Bắt buộc hay không
 // của trường KHÔNG khóa do Cấu hình form quyết định (formConfigGuard chạy sau); ở đây giữ
 // những gì admin không được nới: kiểu dữ liệu, độ dài cột, đối tượng hợp lệ, 3 cam kết
-// phải là true + họ tên ký khớp họ tên khai, cấu trúc CCCD khớp giới tính / năm sinh, mã NV của nội viện.
+// phải là true + họ tên ký khớp họ tên khai (đồng ý dữ liệu nhạy cảm thì không bắt buộc), cấu trúc CCCD khớp giới tính / năm sinh, mã NV của nội viện.
 const { body } = require('express-validator');
 const { checkNationalId, NATIONAL_ID_ISSUE_MESSAGE } = require('../../utils/nationalId');
 const { SOURCES } = require('../training/registration/registrationConstants');
 const { signatureMatches } = require('../training/registration/registrationConsent');
+const {
+	TYPE_KEYS: DATA_REQUEST_TYPES,
+} = require('../training/registration/registrationDataRequestService');
 
 // Độ dài tối đa = độ dài cột (form 'course_registration' ở formRegistry.js)
 const TEXT_MAX = {
@@ -140,6 +143,12 @@ const commitmentRules = () => [
 	body('data_consent')
 		.custom(isTrue)
 		.withMessage('Vui lòng đồng ý cho Bệnh viện xử lý dữ liệu cá nhân để xét duyệt đăng ký'),
+	// Đồng ý riêng cho dữ liệu nhạy cảm (Dân tộc) — không bắt buộc; không tích thì máy chủ không
+	// lưu trường đó (publicRegistrationSnapshot.buildSnapshot)
+	body('sensitive_consent')
+		.optional({ values: 'null' })
+		.custom((v) => typeof v === 'boolean' || v === 'true' || v === 'false')
+		.withMessage('Dữ liệu không hợp lệ'),
 	// Ký điện tử: gõ lại đúng họ tên đã khai (nội viện: họ tên trong hồ sơ nhân sự — FE điền sẵn)
 	body('signature_name')
 		.isString()
@@ -275,6 +284,31 @@ const amendment = [
 	body('email_token').optional({ values: 'falsy' }).isString().isLength({ max: 2000 }),
 ];
 
+// Yêu cầu về dữ liệu cá nhân (POST /public/course-registration/:code/data-request) — JSON. Yếu
+// tố thứ hai: CCCD hoặc download_token (không nhận email: yêu cầu có thể là rút đơn / xóa dữ liệu).
+const dataRequest = [
+	body('national_id').optional({ values: 'falsy' }).isString().trim().isLength({ max: 20 }),
+	body('download_token').optional({ values: 'falsy' }).isString().isLength({ max: 2000 }),
+	body().custom((b) => {
+		if (!b?.national_id && !b?.download_token)
+			throw new Error('Vui lòng nhập số CCCD đã khai khi đăng ký');
+		return true;
+	}),
+	body('captcha_token').notEmpty().withMessage('Thiếu mã xác nhận'),
+	body('type').isIn(DATA_REQUEST_TYPES).withMessage('Vui lòng chọn loại yêu cầu'),
+	body('content')
+		.optional({ values: 'falsy' })
+		.isString()
+		.withMessage('Dữ liệu không hợp lệ')
+		.trim()
+		.isLength({ max: 1000 })
+		.withMessage('Nội dung tối đa 1000 ký tự'),
+	body('content')
+		.if(body('type').equals('other'))
+		.notEmpty()
+		.withMessage('Vui lòng ghi rõ nội dung yêu cầu'),
+];
+
 // Nhân viên đã đăng nhập cập nhật hồ sơ học viên của mình bằng thông tin vừa khai ở form đăng ký
 // (PUT /me/training/registration-profile) — cùng kiểu dữ liệu với bản khai, không hóa đơn / cam kết.
 const profileUpdate = [
@@ -309,5 +343,6 @@ module.exports = {
 	emailOtpVerify,
 	secondFactor,
 	amendment,
+	dataRequest,
 	profileUpdate,
 };
