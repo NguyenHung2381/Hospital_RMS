@@ -11,7 +11,7 @@
  */
 const { getPool, sql } = require('../../config/db');
 const { lazyRequire } = require('../../utils/lazyRequire');
-const { CLASS_TYPES } = require('../training/courses/classTypes');
+const { CLASS_TYPES } = require('../../shared/classTypes');
 const { dateKey } = require('../../utils/vnDate');
 
 /** @type {typeof import('exceljs')} */

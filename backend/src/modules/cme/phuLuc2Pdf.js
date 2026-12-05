@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { lazyRequire } = require('../../utils/lazyRequire');
 const { dateKey } = require('../../utils/vnDate');
-const { creditsInWords, formatCredits } = require('../seminars/certificate/certificateRender');
+const { creditsInWords, formatCredits } = require('../../utils/creditWords');
 
 /** @type {typeof import('pdf-lib')} */
 const PDFLib = lazyRequire('pdf-lib');

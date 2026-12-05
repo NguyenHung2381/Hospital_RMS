@@ -20,7 +20,7 @@ const { norm } = require('../../utils/vietnameseText');
 const { randomId } = require('../../utils/idGenerator');
 const { broadcast } = require('../events/eventService');
 const { paging } = require('../../utils/paging');
-const trainingFileService = require('../training/trainingFileService');
+const trainingFileService = require('../../shared/trainingFileService');
 const { httpError } = require('../../utils/httpError');
 const formCustomValueService = require('../forms/formCustomValueService');
 

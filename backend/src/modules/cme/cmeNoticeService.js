@@ -9,7 +9,7 @@
 const { getPool, sql, withTransaction, nowSql } = require('../../config/db');
 const { httpError } = require('../../utils/httpError');
 const { broadcast } = require('../events/eventService');
-const trainingFileService = require('../training/trainingFileService');
+const trainingFileService = require('../../shared/trainingFileService');
 const { facilityInfo } = require('./cmeFacility');
 const { renderPhuLuc4 } = require('./phuLuc4Pdf');
 
