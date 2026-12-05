@@ -35,6 +35,12 @@
         "value": "inter",
         "createdAt": "2026-12-03T04:17:10.427Z",
         "reason": "User chose Inter (UI) + Literata (titles) on 2026-11-05 as the approved project font direction; email templates follow it"
+      },
+      {
+        "rule": "overused-font",
+        "value": "roboto",
+        "createdAt": "2026-12-04T15:57:12.298Z",
+        "reason": "Codebase decision (commit 0d34a2f3, comment in HumanCheckbox.module.css): anti-bot box deliberately mimics the reCAPTCHA/Turnstile widget font so users recognise it; predates this session"
       }
     ]
   }

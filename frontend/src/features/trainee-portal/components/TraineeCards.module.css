@@ -84,13 +84,11 @@
 	background: var(--color-primary);
 }
 
+/* Dòng chữ màu trong thẻ khóa — không tô nền thành hộp con */
 .cert {
 	font-size: var(--font-size-xs);
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-primary-dark);
-	background: var(--color-primary-pale);
-	border-radius: var(--radius-md);
-	padding: 6px var(--space-3);
 }
 
 .cta {
@@ -114,26 +112,32 @@
 }
 
 /* ── Buổi học ───────────────────────────── */
+/* Dòng buổi học trong thẻ "Lịch sắp tới" (đã có viền) — không đóng khung từng buổi;
+ * nền hover tràn nhẹ ra hai bên để chữ không dính mép nền. */
 .session {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
+	margin: 0 calc(-1 * var(--space-3));
 	padding: var(--space-3);
-	border-radius: var(--radius-lg);
-	border: 1px solid var(--color-gray-100);
-	background: #fff;
+	border-radius: var(--radius-md);
+	background: transparent;
 	color: inherit;
 	text-decoration: none;
 	min-width: 0;
+	transition: background-color var(--transition-fast);
 }
 
 .session:hover {
-	border-color: var(--color-primary-light);
-	background: var(--color-gray-50);
+	background: var(--color-primary-pale);
+}
+
+.session:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: -2px;
 }
 
 .sessionNext {
-	border-color: var(--color-primary-light);
 	background: var(--color-primary-pale);
 }
 

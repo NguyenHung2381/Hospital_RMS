@@ -226,7 +226,7 @@ export default function TrainingPrograms() {
 							value={d.trainingTypeFilter}
 							onChange={(e) => d.handleTrainingTypeFilter(e.target.value)}
 						>
-							<option value='all'>Tất cả loại hình</option>
+							<option value='all'>Loại hình</option>
 							{d.trainingTypes.map((t) => (
 								<option
 									key={t.id}
@@ -244,7 +244,7 @@ export default function TrainingPrograms() {
 							value={d.departmentFilter}
 							onChange={(e) => d.handleDepartmentFilter(e.target.value)}
 						>
-							<option value='all'>Tất cả khoa / phòng</option>
+							<option value='all'>Khoa / phòng</option>
 							{d.departmentOptions.map((dep) => (
 								<option
 									key={dep.id}
@@ -262,7 +262,7 @@ export default function TrainingPrograms() {
 							value={d.traineeTypeFilter}
 							onChange={(e) => d.handleTraineeTypeFilter(e.target.value)}
 						>
-							<option value='all'>Tất cả đối tượng</option>
+							<option value='all'>Đối tượng</option>
 							{d.traineeTypes.map((t) => (
 								<option
 									key={t.id}
@@ -280,7 +280,7 @@ export default function TrainingPrograms() {
 							value={d.statusFilter}
 							onChange={(e) => d.handleStatusFilter(e.target.value as ProgramStatusFilter)}
 						>
-							<option value='all'>Tất cả trạng thái</option>
+							<option value='all'>Trạng thái</option>
 							{Object.entries(PROGRAM_STATUS_LABELS).map(([v, label]) => (
 								<option
 									key={v}

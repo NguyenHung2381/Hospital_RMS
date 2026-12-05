@@ -52,7 +52,7 @@ export const blankMember: MemberFormState = {
 // Nhãn trạng thái ở tab Thông tin — màu đi qua <Badge tone>.
 export const STATUS_CFG = {
 	submitted: { label: 'Chờ duyệt', tone: 'amber' },
-	approved: { label: 'Đã duyệt', tone: 'green' },
+	approved: { label: 'Đã phê duyệt', tone: 'green' },
 	rejected: { label: 'Từ chối', tone: 'red' },
 	supplement: { label: 'Bổ sung', tone: 'blue' },
 	cancelled: { label: 'Đã hủy', tone: 'gray' },

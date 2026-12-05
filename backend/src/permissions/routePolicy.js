@@ -236,6 +236,7 @@ module.exports = {
 		[`POST ${API}/me/cme/export-excel`]:
 			'Xuất Excel phiếu CME của chính mình (dùng req.user.id, không nhận user_id từ client)',
 		[`GET ${API}/me/cme-categories`]: 'Danh mục loại CME cho form tự khai',
+		[`GET ${API}/me/cme-cycle`]: 'Chu kỳ CME 05 năm của chính mình (dùng req.user.id)',
 		[`POST ${API}/me/cme-records`]:
 			'Tự khai CME — service gán user_id = req.user.id, trạng thái chờ duyệt',
 		[`PUT ${API}/me/cme-records/:id`]:

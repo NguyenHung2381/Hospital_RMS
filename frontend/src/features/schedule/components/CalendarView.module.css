@@ -119,6 +119,14 @@
 	color: var(--color-gray-500);
 	transition: color 0.15s ease;
 }
+/* Cảm ứng: dòng "Xem tháng" chỉ cao 15px — nới vùng chạm, lề âm giữ đầu thẻ không cao thêm */
+@media (pointer: coarse) {
+	.zoomHint {
+		min-height: 44px;
+		padding: 0 10px;
+		margin: -14px -10px;
+	}
+}
 .card:hover .zoomHint,
 .zoomHint:focus-visible {
 	color: var(--color-primary-dark);
@@ -556,4 +564,12 @@
 	to {
 		opacity: 1;
 	}
+}
+
+/* Lịch nhúng trong thẻ đã có viền: thanh "‹ Tháng 12, 2026 ›" là một dòng, không khung */
+.navBarFlat {
+	padding: 0;
+	background: none;
+	border: none;
+	border-radius: 0;
 }

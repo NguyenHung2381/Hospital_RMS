@@ -218,6 +218,7 @@ export function CourseFormModal({
 						? `Thêm ${noun} mới`
 						: `Cập nhật — ${course?.name}`
 			}
+			size='lg'
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
@@ -236,20 +237,21 @@ export function CourseFormModal({
 				>
 					1. Thông tin chung
 				</div>
-				<FormField label='Chế độ đăng ký' htmlFor={fid('is_public_registration')}>
-					<select
-						id={fid('is_public_registration')}
-						className={styles.formInput}
-						value={form.is_public_registration ? '1' : '0'}
-						onChange={(e) => setForm((f) => ({ ...f, is_public_registration: e.target.value === '1' }))}
-					>
-						<option value='1'>Công khai</option>
-						<option value='0'>Nội bộ</option>
-					</select>
-					<span className={styles.fieldHint}>
-						{form.is_public_registration ? 'Có link đăng ký cho người ngoài bệnh viện' : 'Chỉ nhân sự nội bộ được ghi danh'}
-					</span>
-				</FormField>
+				<CfgField
+					cfg={cfg}
+					name='name' htmlFor={fid('name')}
+					label='Tên khóa học'
+					required
+					error={errors.name}
+					style={full}
+				>
+					<input id={fid('name')} aria-invalid={!!errors.name || undefined}
+						className={`${styles.formInput} ${errors.name ? styles.inputError : ''}`}
+						value={form.name}
+						onChange={set('name')}
+						placeholder='VD: Khóa Cấp cứu cơ bản K1/2026'
+					/>
+				</CfgField>
 				<CfgField cfg={cfg} name='training_type_id' htmlFor={fid('training_type_id')} error={errors.training_type_id} label='Loại khóa'>
 					<select id={fid('training_type_id')} aria-invalid={!!errors.training_type_id || undefined}
 						className={styles.formInput}
@@ -267,28 +269,6 @@ export function CourseFormModal({
 						))}
 					</select>
 				</CfgField>
-				<FormField label='Kiểu chấm công' htmlFor={fid('attendance_mode')}>
-					<select
-						id={fid('attendance_mode')}
-						className={styles.formInput}
-						value={form.attendance_mode}
-						onChange={(e) => setForm((f) => ({ ...f, attendance_mode: e.target.value as AttendanceMode | '' }))}
-					>
-						<option value=''>
-							Theo loại hình
-							{typeMode ? ` (${ATTENDANCE_MODE[typeMode].label.toLowerCase()})` : ''}
-						</option>
-						{ATTENDANCE_MODE_ORDER.map((k) => (
-							<option
-								key={k}
-								value={k}
-							>
-								{ATTENDANCE_MODE[k].label}
-							</option>
-						))}
-					</select>
-					<span className={styles.fieldHint}>{ATTENDANCE_MODE[form.attendance_mode || typeMode || 'both'].hint}</span>
-				</FormField>
 				{form.training_type_id === TRAINING_TYPE.DTLT ? (
 					<CfgField
 						cfg={cfg}
@@ -343,21 +323,42 @@ export function CourseFormModal({
 						))}
 					</select>
 				</CfgField>
-				<CfgField
-					cfg={cfg}
-					name='name' htmlFor={fid('name')}
-					label='Tên khóa học'
-					required
-					error={errors.name}
-					style={full}
-				>
-					<input id={fid('name')} aria-invalid={!!errors.name || undefined}
-						className={`${styles.formInput} ${errors.name ? styles.inputError : ''}`}
-						value={form.name}
-						onChange={set('name')}
-						placeholder='VD: Khóa Cấp cứu cơ bản K1/2026'
-					/>
-				</CfgField>
+				<FormField label='Chế độ đăng ký' htmlFor={fid('is_public_registration')}>
+					<select
+						id={fid('is_public_registration')}
+						className={styles.formInput}
+						value={form.is_public_registration ? '1' : '0'}
+						onChange={(e) => setForm((f) => ({ ...f, is_public_registration: e.target.value === '1' }))}
+					>
+						<option value='1'>Công khai</option>
+						<option value='0'>Nội bộ</option>
+					</select>
+					<span className={styles.fieldHint}>
+						{form.is_public_registration ? 'Có link đăng ký cho người ngoài bệnh viện' : 'Chỉ nhân sự nội bộ được ghi danh'}
+					</span>
+				</FormField>
+				<FormField label='Kiểu chấm công' htmlFor={fid('attendance_mode')} style={full}>
+					<select
+						id={fid('attendance_mode')}
+						className={styles.formInput}
+						value={form.attendance_mode}
+						onChange={(e) => setForm((f) => ({ ...f, attendance_mode: e.target.value as AttendanceMode | '' }))}
+					>
+						<option value=''>
+							Theo loại hình
+							{typeMode ? ` (${ATTENDANCE_MODE[typeMode].label.toLowerCase()})` : ''}
+						</option>
+						{ATTENDANCE_MODE_ORDER.map((k) => (
+							<option
+								key={k}
+								value={k}
+							>
+								{ATTENDANCE_MODE[k].label}
+							</option>
+						))}
+					</select>
+					<span className={styles.fieldHint}>{ATTENDANCE_MODE[form.attendance_mode || typeMode || 'both'].hint}</span>
+				</FormField>
 				<FormField
 					label='Chương trình đào tạo áp dụng'
 					style={full}
@@ -374,7 +375,8 @@ export function CourseFormModal({
 								<SearchInput
 									value={programQ}
 									onChange={setProgramQ}
-									placeholder='Tìm theo mã hoặc tên chương trình...'
+									placeholder='Tìm mã, tên…'
+									aria-label='Tìm chương trình theo mã hoặc tên'
 								/>
 								<span className={styles.pickCount}>
 									Đã chọn <b>{form.program_ids.length}</b>/{visiblePrograms.length}

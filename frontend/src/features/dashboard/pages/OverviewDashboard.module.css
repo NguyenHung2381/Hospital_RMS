@@ -6,4 +6,34 @@
 	.metrics > div {
 		grid-template-columns: 1fr;
 	}
+	/* Điện thoại: mỗi chỉ số 1 hàng ngang gọn (icon + nhãn + ngữ cảnh | số bên phải) thay cho
+	   3 thẻ cao ~165px chiếm gần cả màn đầu. Thẻ con là .kpi của DashKit (khác module ⇒ chọn theo cấu trúc). */
+	.metrics > div > * {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		column-gap: var(--space-3);
+		row-gap: 2px;
+		padding: var(--space-3) var(--space-4);
+	}
+	.metrics > div > * > :first-child {
+		grid-column: 1;
+		flex-direction: row;
+		align-items: center;
+		gap: var(--space-2);
+		margin-bottom: 0;
+	}
+	.metrics > div > * > :first-child > :first-child {
+		width: 28px;
+		height: 28px;
+	}
+	.metrics > div > * > :nth-child(2) {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		font-size: var(--font-size-xl);
+	}
+	.metrics > div > * > :nth-child(3) {
+		grid-column: 1;
+		padding-left: calc(28px + var(--space-2));
+	}
 }

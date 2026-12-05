@@ -133,10 +133,6 @@
 
 /* ── RESPONSIVE ──────────────────────────── */
 @media (max-width: 1024px) {
-	.table {
-		display: block;
-		overflow-x: auto;
-	}
 	.formGrid2 {
 		grid-template-columns: 1fr;
 	}

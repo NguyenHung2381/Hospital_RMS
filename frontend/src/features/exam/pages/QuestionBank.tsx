@@ -359,7 +359,7 @@ export default function QuestionBank() {
 								setPage(1);
 							}}
 						>
-							<option value=''>Tất cả trạng thái</option>
+							<option value=''>Trạng thái</option>
 							<option value='used'>Đã dùng trong đề</option>
 							<option value='unused'>Chưa dùng</option>
 						</select>

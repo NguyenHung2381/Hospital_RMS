@@ -680,7 +680,7 @@ export const userRoutes: RouteObject[] = [
 	},
 	{
 		path: '/user/diem-danh',
-		element: user('Quét QR buổi học/hội thảo', <AttendanceCheckIn />),
+		element: user('Quét QR điểm danh', <AttendanceCheckIn />),
 	},
 	{
 		path: '/user/khoa-hoc',
@@ -731,14 +731,14 @@ export const userRoutes: RouteObject[] = [
 // Cổng học viên: trang riêng + các trang dùng chung với /user (UserLayout tự đổi
 // sang TraineeLayout với tài khoản học viên).
 export const traineeRoutes: RouteObject[] = [
-	{ path: '/hoc-vien', element: user('Tổng quan học viên', <TraineeHome />) },
+	{ path: '/hoc-vien', element: user('Tổng quan học tập', <TraineeHome />) },
 	{ path: '/hoc-vien/khoa-hoc', element: user('Khóa học của tôi', <TraineeCourses />) },
 	{ path: '/hoc-vien/khoa-hoc/:id', element: user('Chi tiết khóa học', <UserMyCourseDetail />) },
-	{ path: '/hoc-vien/lich-hoc', element: user('Lịch học & điểm danh buổi học', <TraineeSchedule />) },
+	{ path: '/hoc-vien/lich-hoc', element: user('Lịch học & điểm danh', <TraineeSchedule />) },
 	{ path: '/hoc-vien/ket-qua', element: user('Kết quả & chứng chỉ', <TraineeResults />) },
 	{ path: '/hoc-vien/hoc-phi', element: user('Học phí', <TraineeTuition />) },
 	{ path: '/hoc-vien/giay-to', element: user('Giấy tờ hồ sơ', <TraineeDocuments />) },
-	{ path: '/hoc-vien/diem-danh', element: user('Quét QR buổi học/hội thảo', <AttendanceCheckIn />) },
+	{ path: '/hoc-vien/diem-danh', element: user('Quét QR điểm danh', <AttendanceCheckIn />) },
 	{ path: '/hoc-vien/diem-danh-ca', element: user('Điểm danh ca & xin phép', <UserMyAttendance />) },
 	{ path: '/hoc-vien/khao-sat', element: user('Khảo sát', <UserSurveys />) },
 	{ path: '/hoc-vien/khao-sat/:id', element: user('Trả lời khảo sát', <UserSurveys />) },

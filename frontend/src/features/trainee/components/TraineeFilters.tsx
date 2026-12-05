@@ -81,7 +81,7 @@ export function TraineeScopeFilters({
 				aria-label='Lọc theo đợt / khóa'
 				title='Chỉ học viên đã ghi danh đợt / khóa này'
 			>
-				<option value=''>Tất cả đợt / khóa</option>
+				<option value=''>Đợt / khóa</option>
 				{course && !known && <option value={course}>Đợt / khóa đã chọn</option>}
 				{groupCourses(f.options.courses, !f.typeId).map(([label, items]) => (
 					<optgroup

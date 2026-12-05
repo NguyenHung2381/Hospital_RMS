@@ -248,30 +248,25 @@ export default function TopicRegister() {
 										onClick={() => pickRound(r.id)}
 									>
 										<div className={styles.roundPickerItemMain}>
-											<div className={styles.roundPickerItemName}>
-												{r.name}
-												{r.year ? (
-													<span className={styles.roundPickerItemYear}>
-														Năm {r.year}
-													</span>
-												) : null}
-											</div>
+											<div className={styles.roundPickerItemName}>{r.name}</div>
 											<div className={styles.roundPickerItemWindow}>
 												<CalendarSvg />
-												{r.registration_start || r.registration_end ? (
-													<span>
-														Nhận đăng ký: {r.registration_start ?? '…'} –{' '}
-														{r.registration_end ?? '…'}
-													</span>
-												) : (
-													<span>
-														Nhận đăng ký: không giới hạn thời gian
-													</span>
-												)}
+												<span>
+													{/* Tên đợt thường đã có "Năm 2026" — chỉ nhắc năm khi tên chưa có */}
+													{r.year && !r.name.includes(String(r.year))
+														? `Năm ${r.year} · `
+														: ''}
+													{r.registration_start || r.registration_end
+														? `Nhận đăng ký: ${r.registration_start ?? '…'} – ${r.registration_end ?? '…'}`
+														: 'Nhận đăng ký: không giới hạn thời gian'}
+												</span>
 											</div>
 										</div>
 										<span className={styles.roundPickerItemCta}>
-											Chọn đợt này <ChevRSvg />
+											<span className={styles.roundPickerItemCtaText}>
+												Chọn đợt này
+											</span>
+											<ChevRSvg aria-hidden='true' />
 										</span>
 									</button>
 								))}

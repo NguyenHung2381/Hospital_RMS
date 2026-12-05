@@ -271,6 +271,7 @@ export default function SeminarRegisterPublic() {
 
 	return (
 		<PublicLayout
+			plain
 			bare
 			title='Đăng ký tham dự hội nghị'
 			subtitle={seminar.title}

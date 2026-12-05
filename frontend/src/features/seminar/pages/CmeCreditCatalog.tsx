@@ -215,7 +215,7 @@ export default function CmeCreditCatalog() {
 							)}
 						</div>
 						<select
-							className={base.pageSizeSelect}
+							className={tbl.filterSelect}
 							aria-label='Lọc theo nhóm hoạt động'
 							value={groupFilter}
 							onChange={(e) => setGroupFilter(e.target.value)}

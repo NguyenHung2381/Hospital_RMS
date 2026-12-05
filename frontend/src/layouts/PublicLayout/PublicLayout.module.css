@@ -78,6 +78,12 @@
 .navLinkPrimary {
 	order: 2;
 	flex: none;
+	/* Màn chạm: cao tối thiểu 48px (global.css) ⇒ căn chữ giữa nút, không dồn lên trên */
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	/* Flex bỏ dấu cách đầu " hệ thống" (span riêng) ⇒ khoảng cách bằng gap */
+	gap: 0.28em;
 	white-space: nowrap;
 	font-size: var(--font-size-sm);
 	font-weight: var(--font-weight-semibold);
@@ -113,6 +119,14 @@
 	padding: var(--space-10);
 }
 
+/* Trang tự có các khối viền riêng → bỏ khung ngoài, khối nằm thẳng trên nền trang */
+.cardPlain {
+	background: none;
+	border: none;
+	border-radius: 0;
+	padding: 0;
+}
+
 .title {
 	font-family: var(--font-display);
 	font-size: var(--font-size-2xl);
@@ -132,6 +146,17 @@
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-400);
 	padding: var(--space-6);
+}
+
+.footerLink {
+	color: var(--color-primary-dark);
+	font-weight: var(--font-weight-semibold);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.footerLink:hover {
+	text-decoration: underline;
 }
 
 /* Điện thoại: hàng 1 = logo + nút đăng nhập, hàng 2 = menu dạng chip cuộn

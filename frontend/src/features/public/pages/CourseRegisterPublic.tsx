@@ -622,6 +622,7 @@ export default function CourseRegisterPublic() {
 
 	return (
 		<PublicLayout
+			plain
 			title='Đăng ký khóa học'
 			subtitle='Điền các mục trên cùng một trang rồi bấm "Gửi đăng ký". Thông tin bạn nhập được giữ lại nếu lỡ tải lại trang.'
 		>
@@ -865,9 +866,21 @@ export default function CourseRegisterPublic() {
 							</div>
 						)}
 						<div className={s.actionRow}>
-							<span className={s.submitNote}>
-								Mục có dấu <span className={styles.required}>*</span> là bắt buộc.
-							</span>
+							{/* Còn mục chưa xong (trừ mục ký cuối): lối tắt tới mục đó — trước chỉ có nút "Gửi đăng ký",
+							    bấm sớm thì chỉ nhận một loạt lỗi mà không biết bắt đầu sửa ở đâu */}
+							{nextIndex >= 0 && nextIndex < COUNT - 1 ? (
+								<button
+									type='button'
+									className={s.nextLink}
+									onClick={() => scrollToSection(nextIndex)}
+								>
+									Còn {COUNT - doneCount} mục · Tới mục {nextIndex + 1}: {SECTIONS[nextIndex].label}
+								</button>
+							) : (
+								<span className={s.submitNote}>
+									Mục có dấu <span className={styles.required}>*</span> là bắt buộc.
+								</span>
+							)}
 							<button
 								type='submit'
 								className={s.submitBtn}

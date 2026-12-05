@@ -21,20 +21,27 @@ export function SelectCheckbox({
 	indeterminate,
 	disabled,
 }: SelectCheckboxProps) {
+	// Bọc <label>: màn cảm ứng nới vùng chạm lên 44px quanh ô 18px (xem .hit) mà không đổi
+	// kích thước ô. stopPropagation ở label: chạm vùng đệm không được mở dòng.
 	return (
-		<input
-			type='checkbox'
-			className={styles.checkbox}
-			title={title}
-			aria-label={title}
-			checked={checked}
-			disabled={disabled}
-			ref={(el) => {
-				if (el) el.indeterminate = !checked && !!indeterminate;
-			}}
-			onChange={onChange}
+		<label
+			className={styles.hit}
 			onClick={(e) => e.stopPropagation()}
-		/>
+		>
+			<input
+				type='checkbox'
+				className={styles.checkbox}
+				title={title}
+				aria-label={title}
+				checked={checked}
+				disabled={disabled}
+				ref={(el) => {
+					if (el) el.indeterminate = !checked && !!indeterminate;
+				}}
+				onChange={onChange}
+				onClick={(e) => e.stopPropagation()}
+			/>
+		</label>
 	);
 }
 

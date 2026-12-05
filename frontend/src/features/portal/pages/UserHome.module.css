@@ -45,39 +45,11 @@
 	white-space: nowrap;
 }
 
-.bannerRegisterBtn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	margin-top: 4px;
-	padding: 8px 16px;
-	background: #ffffff;
-	color: var(--tone-green-fg);
-	border: none;
-	border-radius: var(--radius-lg, 12px);
-	font-size: var(--font-size-xs);
-	font-weight: var(--font-weight-bold, 700);
-	cursor: pointer;
-	transition: all 0.2s ease;
-}
-
-.bannerRegisterBtn:hover {
-	background: var(--color-primary-pale);
-	color: var(--tone-green-fg);
-	transform: translateY(-1px);
-	box-shadow: var(--shadow-md);
-}
-
-.bannerRegisterBtn svg {
-	width: 14px;
-	height: 14px;
-}
-
 /* ── 2. STATS ROW ── */
 .statsGrid {
 	display: grid;
-	grid-template-columns: repeat(4, 1fr);
+	/* 1 thẻ / phân hệ đang bật + thông báo (2–4 thẻ) */
+	grid-template-columns: repeat(var(--stat-cols, 4), minmax(0, 1fr));
 	gap: var(--space-4);
 }
 
@@ -297,7 +269,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	cursor: pointer;
 	transition:
 		background-color 0.18s ease,
 		box-shadow 0.18s ease;
@@ -404,94 +375,6 @@
 	color: var(--color-gray-400);
 }
 
-/* Progress bar in topic item */
-.topicProgressSection {
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-	padding-top: 2px;
-}
-
-.progressHeader {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	font-size: var(--font-size-2xs);
-}
-
-.progressLabel {
-	color: var(--color-gray-500);
-	font-weight: var(--font-weight-medium, 500);
-}
-
-.progressValue {
-	font-weight: var(--font-weight-bold, 700);
-	color: var(--color-gray-700);
-}
-
-.progressTrack {
-	width: 100%;
-	height: 6px;
-	background: var(--color-gray-100);
-	border-radius: var(--radius-full, 9999px);
-	overflow: hidden;
-}
-
-.progressFill {
-	height: 100%;
-	border-radius: var(--radius-full, 9999px);
-	background: var(--color-primary);
-	transition: width 0.4s ease;
-}
-
-/* ── EMPTY STATE ── */
-.emptyStateCard {
-	padding: 40px 24px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	text-align: center;
-	gap: 12px;
-}
-
-.emptyIconCircle {
-	width: 56px;
-	height: 56px;
-	border-radius: 50%;
-	background: var(--color-primary-pale);
-	color: var(--color-primary-dark);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	margin-bottom: 4px;
-}
-
-.emptyIconCircle svg {
-	width: 26px;
-	height: 26px;
-}
-
-.emptyTitle {
-	font-size: var(--font-size-base);
-	font-weight: var(--font-weight-bold, 700);
-	color: var(--color-gray-800);
-	margin: 0;
-}
-
-.emptyDesc {
-	font-size: var(--font-size-compact);
-	color: var(--color-gray-500);
-	max-width: 360px;
-	line-height: 1.5;
-	margin: 0;
-}
-
-.emptyBtn {
-	composes: btn primary from '@/shared/components/Button/Button.module.css';
-	margin-top: 8px;
-}
-
 /* ── 5. QUICK ACTIONS LIST ── */
 .actionList {
 	display: flex;
@@ -503,9 +386,6 @@
 	align-items: center;
 	gap: 16px;
 	padding: 16px 20px;
-	border: none;
-	background: transparent;
-	cursor: pointer;
 	text-align: left;
 	width: 100%;
 	border-bottom: 1px solid var(--color-gray-100);
@@ -576,62 +456,7 @@
 	transform: translateX(1px);
 }
 
-/* ── 6. RESEARCH SUPPORT & INFO CARD ── */
-/* Quy trình 4 bước + liên hệ: cột trái rộng → bước nằm ngang, liên hệ bên dưới.
-   Bước là dải số nối bằng đường mảnh (thứ tự 1→4), không phải thẻ lồng trong thẻ. */
-.supportCardBody {
-	padding: var(--space-5) var(--space-6);
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-5);
-}
-
-.workflowSteps {
-	display: grid;
-	grid-template-columns: repeat(4, 1fr);
-	gap: var(--space-2);
-	counter-reset: none;
-}
-
-.stepItem {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	text-align: center;
-	gap: var(--space-2);
-	position: relative;
-}
-/* Đường nối giữa các bước */
-.stepItem:not(:last-child)::after {
-	content: '';
-	position: absolute;
-	top: 14px;
-	left: calc(50% + 20px);
-	right: calc(-50% + 20px);
-	height: 1px;
-	background: var(--tone-green-border);
-}
-
-.stepNumber {
-	width: 28px;
-	height: 28px;
-	border-radius: 50%;
-	background: var(--color-primary-pale);
-	color: var(--color-primary-dark);
-	font-size: var(--font-size-xs);
-	font-weight: var(--font-weight-semibold);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.stepTitle {
-	font-size: var(--font-size-compact);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-700);
-	line-height: 1.2;
-}
-
+/* ── 6. LIÊN HỆ ── */
 .contactBox {
 	background: var(--tone-green-bg);
 	border: 1px solid var(--tone-green-border);
@@ -677,6 +502,256 @@
 	opacity: 0.8;
 }
 
+/* ── Thẻ / dòng là liên kết thật (<Link>) — giữ màu chữ, bỏ gạch chân ── */
+.statCard,
+.topicItem,
+.actionBtn,
+.eventItem,
+.rowItem {
+	color: inherit;
+	text-decoration: none;
+}
+
+.cardLoading {
+	padding: var(--space-8) 0;
+}
+
+.cardEmpty {
+	margin: 0;
+	padding: var(--space-6);
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-500);
+	text-align: center;
+	line-height: 1.5;
+}
+.cardEmpty a {
+	color: var(--color-primary-dark);
+	font-weight: var(--font-weight-semibold);
+}
+
+/* ── LỊCH SẮP TỚI ── */
+.eventList,
+.rowList {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.eventList > li + li,
+.rowList > li + li {
+	border-top: 1px solid var(--color-gray-100);
+}
+
+.eventItem {
+	display: flex;
+	align-items: center;
+	gap: var(--space-4);
+	padding: 14px 24px;
+	transition: background-color 0.18s ease;
+}
+.eventItem:hover,
+.rowItem:hover {
+	background: var(--color-gray-50);
+}
+
+/* Ô ngày kiểu tờ lịch: số ngày to, tháng nhỏ; hôm nay tô xanh */
+.eventDate {
+	flex-shrink: 0;
+	width: 48px;
+	padding: 6px 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: var(--color-white);
+	line-height: 1.1;
+}
+.eventToday {
+	background: var(--color-primary-pale);
+	border-color: var(--tone-green-border);
+	color: var(--color-primary-dark);
+}
+.eventDay {
+	font-size: var(--font-size-lg);
+	font-weight: var(--font-weight-bold);
+	font-variant-numeric: tabular-nums;
+}
+.eventMonth {
+	font-size: var(--font-size-2xs);
+	color: var(--color-gray-500);
+}
+
+.eventBody,
+.rowBody {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+.eventTitle,
+.rowTitle {
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.eventMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 12px;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+.eventMeta > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+.eventMeta svg {
+	width: 12px;
+	height: 12px;
+}
+.eventSub {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ── KHÓA HỌC / ĐANG MỞ ĐĂNG KÝ: dòng gọn tên + mô tả + nhãn bên phải ── */
+.rowItem,
+.openRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+.rowItem {
+	padding: 14px 24px;
+	transition: background-color 0.18s ease;
+}
+.rowMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+	line-height: 1.4;
+}
+.openRow {
+	padding: 14px 20px;
+}
+/* Cột phải hẹp: tên đợt / khóa xuống tối đa 2 dòng thay vì cắt "Đợt 1 - Nghiên cứu kho…" */
+.openRow .rowTitle {
+	white-space: normal;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+}
+.openIcon {
+	flex-shrink: 0;
+	width: 34px;
+	height: 34px;
+	display: grid;
+	place-items: center;
+	border-radius: var(--radius-md);
+	background: var(--color-primary-pale);
+	color: var(--color-primary-dark);
+}
+.openIcon svg {
+	width: 16px;
+	height: 16px;
+}
+.openBtn,
+.openLink {
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 32px;
+	padding: 0 var(--space-3);
+	border-radius: var(--radius-md);
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+	text-decoration: none;
+	white-space: nowrap;
+}
+.openBtn {
+	background: var(--color-primary);
+	color: var(--color-white);
+}
+.openBtn:hover {
+	background: var(--color-primary-dark);
+}
+.openBtn svg {
+	width: 14px;
+	height: 14px;
+}
+.openLink {
+	border: 1px solid var(--color-gray-200);
+	color: var(--color-gray-700);
+}
+.openLink:hover {
+	border-color: var(--color-gray-300);
+	background: var(--color-gray-50);
+}
+
+.cardFootLink {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 12px 24px;
+	border-top: 1px solid var(--color-gray-100);
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-primary-dark);
+	text-decoration: none;
+}
+.cardFootLink svg {
+	width: 14px;
+	height: 14px;
+}
+.cardFootLink svg:last-child {
+	margin-left: auto;
+}
+
+/* ── TÍN CHỈ CME ── */
+.cmeBody {
+	padding: var(--space-4) var(--space-5) var(--space-5);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.cmeTop {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+.cmeTop > :first-child {
+	flex: 1;
+	min-width: 0;
+}
+.cmeFacts {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--space-3);
+}
+.cmeFacts dt {
+	font-size: var(--font-size-2xs);
+	color: var(--color-gray-500);
+}
+.cmeFacts dd {
+	margin: 2px 0 0;
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+}
+
 /* ── RESPONSIVE ADAPTATIONS ── */
 @media (max-width: 1024px) {
 	.contentGrid {
@@ -708,18 +783,24 @@
 		grid-template-columns: 1fr;
 	}
 
-	/* Quy trình: danh sách dọc có số (giữ thứ tự 1→4), không lưới 2×2 */
-	.workflowSteps {
-		grid-template-columns: 1fr;
-		gap: var(--space-3);
+	.eventItem,
+	.rowItem,
+	.openRow {
+		padding-left: var(--space-4);
+		padding-right: var(--space-4);
 	}
-	.stepItem {
-		flex-direction: row;
-		text-align: left;
-		gap: var(--space-3);
+	/* Hàng "đang mở đăng ký": nút xuống dưới mô tả, không ép chữ còn 1 cột hẹp */
+	.openRow {
+		flex-wrap: wrap;
 	}
-	.stepItem:not(:last-child)::after {
-		display: none;
+	.openRow > .rowBody {
+		flex-basis: calc(100% - 34px - var(--space-3));
+	}
+	.openRow > a {
+		margin-left: calc(34px + var(--space-3));
+	}
+	.cmeFacts {
+		grid-template-columns: 1fr 1fr;
 	}
 
 	/* Giữ 2 cột thẻ thống kê (1 cột = 4 thẻ cao cuộn mãi) — thu gọn nội dung thẻ */

@@ -1,6 +1,7 @@
 import { DownloadSvg, SearchSvg } from '@/assets/icons';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
-import { Badge, Button, DatePicker, TableEmpty } from '@/shared/components';
+import { Badge, DatePicker, TableEmpty } from '@/shared/components';
+import { ToolButton } from '@/shared/components/Table/TableTools';
 import { SkeletonTable } from '@/shared/components/Loading';
 import base from '@/shared/components/Table/CrudPage.module.css';
 import { Pagination } from '@/shared/components/Table/Pagination';
@@ -338,30 +339,43 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 						</button>
 					))}
 				</div>
-				<DatePicker
-					value={from}
-					max={to}
-					// Xóa ngày ⇒ xem 1 ngày (ngày còn lại)
-					onChange={(v) => setFilter({ from: v || to })}
-					placeholder='Từ ngày'
-					aria-label='Từ ngày'
-					className={styles.dateFilter}
-				/>
-				<DatePicker
-					value={to}
-					min={from}
-					onChange={(v) => setFilter({ to: v || from })}
-					placeholder='Đến ngày'
-					aria-label='Đến ngày'
-					className={styles.dateFilter}
-				/>
+				{/* Một cụm "từ – đến" thay cho 2 ô ngày rời không nhãn */}
+				<div
+					className={styles.dateRange}
+					role='group'
+					aria-label='Khoảng ngày'
+				>
+					<DatePicker
+						value={from}
+						max={to}
+						// Xóa ngày ⇒ xem 1 ngày (ngày còn lại)
+						onChange={(v) => setFilter({ from: v || to })}
+						placeholder='Từ ngày'
+						aria-label='Từ ngày'
+						className={styles.dateFilter}
+					/>
+					<span
+						className={styles.dateRangeSep}
+						aria-hidden='true'
+					>
+						đến
+					</span>
+					<DatePicker
+						value={to}
+						min={from}
+						onChange={(v) => setFilter({ to: v || from })}
+						placeholder='Đến ngày'
+						aria-label='Đến ngày'
+						className={styles.dateFilter}
+					/>
+				</div>
 				<select
-					className={base.pageSizeSelect}
+					className={tbl.filterSelect}
 					value={deviceId}
 					onChange={(e) => setFilter({ device: e.target.value ? Number(e.target.value) : '' })}
 					aria-label='Lọc theo máy'
 				>
-					<option value=''>Tất cả máy chấm công học viên</option>
+					<option value=''>Máy: tất cả</option>
 					{devices.map((d) => (
 						<option
 							key={d.id}
@@ -384,72 +398,73 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 						}}
 					/>
 				</div>
-				<Button
-					variant='secondary'
-					size='sm'
+				{/* Icon 38px như mọi thanh công cụ bảng — nút chữ "Xuất Excel" làm hàng lọc
+				    rớt xuống dòng thứ hai ở 1440px */}
+				<ToolButton
+					label='Xuất Excel'
+					hint='Tổng hợp theo người · Bảng công theo ngày (kèm điểm danh theo ca) · Chi tiết lượt chấm'
 					icon={<DownloadSvg />}
 					loading={exporting}
 					disabled={tooLong || loading || !s?.punches}
 					onClick={exportExcel}
 					className={styles.pushRight}
-					title='Tải file Excel: Tổng hợp theo người · Bảng công theo ngày (kèm điểm danh theo ca) · Chi tiết lượt chấm'
-				>
-					Xuất Excel
-				</Button>
+				/>
 			</div>
 
-			<div
-				className={styles.timesheetSummary}
-				aria-live='polite'
-			>
-				<p className={styles.summaryText}>
-					{tooLong ? (
-						`Chỉ xem tối đa ${MAX_DAYS} ngày một lần — thu hẹp khoảng ngày.`
-					) : loading || !s ? (
-						`Đang tải bảng công ${rangeLabel}…`
-					) : s.punches === 0 ? (
-						`Chưa có lượt chấm nào ${rangeLabel}.`
-					) : (
-						<>
-							<strong>{s.punches}</strong> lượt chấm · <strong>{s.people}</strong> người
-							{from !== to && (
-								<>
-									{' '}
-									· <strong>{s.days}</strong> ngày có chấm
-								</>
-							)}
-						</>
-					)}
-				</p>
-				{!loading && anyIssue && (
-					<div
-						className={styles.issueChips}
-						role='group'
-						aria-label='Lọc dòng cần xem lại'
-					>
-						{issue && (
-							<button
-								type='button'
-								className={styles.issueChip}
-								onClick={() => pickIssue('')}
-							>
-								Tất cả
-							</button>
+			{/* Không có lượt chấm: ô trống của bảng đã nói (kèm ngày) — không lặp dòng tóm tắt.
+			    Không dùng thuộc tính hidden: .timesheetSummary đặt display:flex đè mất. */}
+			{(tooLong || loading || !s || s.punches > 0) && (
+				<div
+					className={styles.timesheetSummary}
+					aria-live='polite'
+				>
+					<p className={styles.summaryText}>
+						{tooLong ? (
+							`Chỉ xem tối đa ${MAX_DAYS} ngày một lần — thu hẹp khoảng ngày.`
+						) : loading || !s ? (
+							`Đang tải bảng công ${rangeLabel}…`
+						) : (
+							<>
+								<strong>{s.punches}</strong> lượt chấm · <strong>{s.people}</strong> người
+								{from !== to && (
+									<>
+										{' '}
+										· <strong>{s.days}</strong> ngày có chấm
+									</>
+								)}
+							</>
 						)}
-						{ISSUES.filter((i) => issueCounts[i.key] > 0).map((i) => (
-							<button
-								key={i.key}
-								type='button'
-								aria-pressed={issue === i.key}
-								className={issue === i.key ? styles.issueChipActive : styles.issueChip}
-								onClick={() => pickIssue(issue === i.key ? '' : i.key)}
-							>
-								{i.label} <span className={styles.issueCount}>{issueCounts[i.key]}</span>
-							</button>
-						))}
-					</div>
-				)}
-			</div>
+					</p>
+					{!loading && anyIssue && (
+						<div
+							className={styles.issueChips}
+							role='group'
+							aria-label='Lọc dòng cần xem lại'
+						>
+							{issue && (
+								<button
+									type='button'
+									className={styles.issueChip}
+									onClick={() => pickIssue('')}
+								>
+									Tất cả
+								</button>
+							)}
+							{ISSUES.filter((i) => issueCounts[i.key] > 0).map((i) => (
+								<button
+									key={i.key}
+									type='button'
+									aria-pressed={issue === i.key}
+									className={issue === i.key ? styles.issueChipActive : styles.issueChip}
+									onClick={() => pickIssue(issue === i.key ? '' : i.key)}
+								>
+									{i.label} <span className={styles.issueCount}>{issueCounts[i.key]}</span>
+								</button>
+							))}
+						</div>
+					)}
+				</div>
+			)}
 
 			<div className={base.tableWrap}>
 				<table className={`${base.table} ${styles.timesheetTable}`}>
@@ -472,7 +487,7 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 						) : rows.length === 0 ? (
 							<TableEmpty
 								colSpan={colCount}
-								title={search || issue ? 'Không có dòng phù hợp' : 'Chưa có lượt chấm'}
+								title={search || issue ? 'Không có dòng phù hợp' : `Chưa có lượt chấm ${rangeLabel}`}
 								desc={
 									search || issue
 										? 'Thử tìm bằng mã học viên hoặc mã trên máy, hoặc bỏ bộ lọc.'

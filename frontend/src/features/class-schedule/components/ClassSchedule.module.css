@@ -44,3 +44,21 @@
 .holidayDay > span:first-child {
 	color: var(--tone-red-fg);
 }
+
+/* Kỳ (tuần / tháng) đang xem không có buổi nào */
+.periodEmpty {
+	margin: 0;
+	padding: var(--space-2) var(--space-4);
+	border: 1px dashed var(--color-gray-300);
+	border-radius: var(--radius-lg);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-500);
+	text-align: center;
+}
+
+/* Lịch nhúng trong thẻ đã có viền: chỉ là dòng chữ nhạt, không khung nét đứt */
+.periodEmptyFlat {
+	padding: 0;
+	border: none;
+	border-radius: 0;
+}

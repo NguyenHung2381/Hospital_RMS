@@ -192,7 +192,7 @@ export function useTopicPage() {
 	const TABS: { key: TabKey; label: string; count: number }[] = [
 		{ key: 'all', label: 'Tất cả', count: stats.total },
 		{ key: 'submitted', label: 'Chờ duyệt', count: stats.submitted },
-		{ key: 'approved', label: 'Đã duyệt', count: stats.approved },
+		{ key: 'approved', label: 'Đã phê duyệt', count: stats.approved },
 		{ key: 'rejected', label: 'Từ chối', count: stats.rejected },
 		{ key: 'supplement', label: 'Bổ sung', count: stats.supplement },
 	];

@@ -243,7 +243,7 @@ export default function Courses({ typeId }: { typeId: string }) {
 								value={d.statusFilter}
 								onChange={(e) => d.handleStatusFilter(e.target.value)}
 							>
-								<option value=''>Tất cả trạng thái</option>
+								<option value=''>Trạng thái</option>
 								{Object.entries(DISPLAY_STATUS_CFG).map(([v, s]) => (
 									<option
 										key={v}

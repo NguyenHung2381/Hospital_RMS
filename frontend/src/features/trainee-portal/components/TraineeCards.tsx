@@ -4,7 +4,7 @@ import { Badge } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { DISPLAY_STATUS_CFG, ENROLLMENT_STATUS_CFG } from '../../course/types/course.type';
 import type { MyEnrolledCourse, MySession } from '../../portal/api/meApi';
-import { coursePath, dateRange } from '../utils/traineePaths';
+import { courseDates, coursePath } from '../utils/traineePaths';
 import styles from './TraineeCards.module.css';
 
 const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
@@ -17,6 +17,16 @@ const cfgBadge = (cfg?: { label: string; color: string; bg: string }) =>
 export function CourseCard({ c }: { c: MyEnrolledCourse }) {
 	const approved = c.enrollment_status === 'approved';
 	const pct = c.session_count ? Math.round((c.attended_count / c.session_count) * 100) : 0;
+	// Nút theo đúng tình trạng: khóa xong thì xem kết quả, chưa khai giảng thì xem chi tiết
+	const cta = !approved
+		? 'Xem chi tiết'
+		: c.open_exam_count > 0
+			? 'Làm bài kiểm tra'
+			: c.display_status === 'completed'
+				? 'Xem kết quả'
+				: c.display_status === 'in_progress'
+					? 'Vào lớp học'
+					: 'Xem chi tiết';
 	return (
 		<Link
 			to={coursePath(c.id, c.open_exam_count > 0 ? 'exams' : undefined)}
@@ -37,7 +47,7 @@ export function CourseCard({ c }: { c: MyEnrolledCourse }) {
 				)}
 				<li>
 					<CalendarSvg />
-					{dateRange(c.start_date, c.end_date)}
+					{courseDates(c)}
 				</li>
 			</ul>
 			{approved && c.session_count > 0 && (
@@ -63,7 +73,7 @@ export function CourseCard({ c }: { c: MyEnrolledCourse }) {
 				<div className={styles.cert}>Đã cấp chứng chỉ số {c.cert_no}</div>
 			)}
 			<span className={styles.cta}>
-				{approved ? (c.open_exam_count > 0 ? 'Làm bài kiểm tra' : 'Vào lớp học') : 'Xem chi tiết'} <ArrowRSvg />
+				{cta} <ArrowRSvg />
 			</span>
 		</Link>
 	);

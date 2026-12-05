@@ -233,6 +233,10 @@
 		color: var(--color-gray-600);
 	}
 
+	.blank {
+		display: none;
+	}
+
 	.body {
 		padding-left: calc(24px + var(--space-4) + var(--space-3));
 	}

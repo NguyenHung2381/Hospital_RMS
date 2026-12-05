@@ -29,7 +29,7 @@ export const APV_STATUS_CFG: Record<
 export const TABS: { key: FilterTab; label: string }[] = [
 	{ key: 'submitted', label: 'Chờ duyệt' },
 	{ key: 'supplement', label: 'Cần bổ sung' },
-	{ key: 'approved', label: 'Đã duyệt' },
+	{ key: 'approved', label: 'Đã phê duyệt' },
 	{ key: 'rejected', label: 'Từ chối' },
 ];
 

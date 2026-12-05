@@ -12,22 +12,38 @@ interface Props {
 	error?: string;
 }
 
+const HAS_IO = typeof IntersectionObserver !== 'undefined';
+
 // Mục "Nội quy lớp học" (sát cuối trang): đọc hết nội quy rồi mới tích được ô cam kết.
 // Câu cam kết lấy nguyên văn từ máy chủ — đúng câu sẽ lưu vào bản ghi xác nhận điện tử.
 export function StepRules({ rules, loadError, onRetry, accepted, onAccept, error }: Props) {
 	const boxRef = useRef<HTMLDivElement>(null);
 	const [readAll, setReadAll] = useState(false);
 
-	// Đã cuộn tới cuối (hoặc nội quy ngắn, không cần cuộn)
+	const endRef = useRef<HTMLParagraphElement>(null);
+	// Trình duyệt thiếu IntersectionObserver: đã cuộn khung tới cuối (hoặc nội quy ngắn, không cần cuộn)
 	const checkEnd = useCallback(() => {
 		const el = boxRef.current;
-		if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 8) setReadAll(true);
+		if (HAS_IO || !el) return;
+		if (el.scrollTop + el.clientHeight >= el.scrollHeight - 8) setReadAll(true);
 	}, []);
 	useEffect(() => {
+		if (HAS_IO) return;
 		checkEnd();
 		window.addEventListener('resize', checkEnd);
 		return () => window.removeEventListener('resize', checkEnd);
 	}, [checkEnd, rules]);
+	// Dòng "— Hết nội quy —" đã hiện trên màn hình ⇒ đã đọc hết. Đúng cả khi nội quy cuộn trong khung
+	// (máy tính: phần bị khung cắt không tính là thấy) lẫn khi hiện hết theo trang (điện thoại, không khung cuộn).
+	useEffect(() => {
+		const end = endRef.current;
+		if (!HAS_IO || !end) return;
+		const io = new IntersectionObserver((entries) => {
+			if (entries.some((e) => e.isIntersecting)) setReadAll(true);
+		});
+		io.observe(end);
+		return () => io.disconnect();
+	}, [rules]);
 
 	if (!rules) {
 		return loadError ? (
@@ -67,7 +83,12 @@ export function StepRules({ rules, loadError, onRetry, accepted, onAccept, error
 						<li key={i}>{r}</li>
 					))}
 				</ol>
-				<p className={s.rulesEnd}>— Hết nội quy —</p>
+				<p
+					ref={endRef}
+					className={s.rulesEnd}
+				>
+					— Hết nội quy —
+				</p>
 			</div>
 			{!canAccept && (
 				<p

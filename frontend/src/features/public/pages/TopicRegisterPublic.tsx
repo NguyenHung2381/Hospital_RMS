@@ -118,6 +118,8 @@ export default function TopicRegisterPublic() {
 		Promise.all([roundsLoad, getPublicCategories(), getPublicDepartments()])
 			.then(([r, c, d]) => {
 				setRounds(r);
+				// Chỉ 1 đợt đang mở ⇒ chọn sẵn, không bắt bấm chọn thẻ duy nhất
+				if (!token && r.length === 1) pickRound(r[0].id);
 				setCategories(c);
 				setDepartments(d);
 			})
@@ -264,6 +266,7 @@ export default function TopicRegisterPublic() {
 
 	return (
 		<PublicLayout
+			plain
 			section='research'
 			title='Đăng ký đề tài nghiên cứu khoa học'
 			subtitle='Điền thông tin bên dưới để đăng ký đề tài. Hồ sơ sẽ được khoa/phòng và hội đồng xét duyệt trước khi chính thức triển khai.'
@@ -361,7 +364,9 @@ export default function TopicRegisterPublic() {
 									}}
 								>
 									<div className={styles.courseName}>
-										{r.name} {r.year ? `— Năm ${r.year}` : ''}
+										{/* Tên đợt thường đã có năm ("… - Năm 2026") ⇒ không ghép thêm "— Năm 2026" */}
+										{r.name}
+										{r.year && !r.name.includes(String(r.year)) ? ` — Năm ${r.year}` : ''}
 									</div>
 									<div className={styles.courseMeta}>
 										{r.round_type_name ?? 'Chưa xác định loại đợt'}

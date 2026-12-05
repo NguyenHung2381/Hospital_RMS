@@ -296,7 +296,7 @@ export function RowMenu({
 		>
 			<button
 				type='button'
-				className={styles.action}
+				className={`${styles.action} ${styles.actionMore}`}
 				aria-label={label}
 				title={label}
 			>
@@ -370,7 +370,13 @@ export function RowActions({
 	let inline = all;
 	let overflow: ReactElement<RowActionProps>[] = [];
 	const pinnedToMenu = (el: ReactElement) => isRowAction(el) && !!el.props.menu;
-	if (!cardMode && all.some(pinnedToMenu)) {
+	const isDanger = (el: ReactElement) => isRowAction(el) && !!el.props.danger;
+	if (cardMode && all.length >= 3 && all.some(isDanger)) {
+		// Thẻ điện thoại: nút có chữ nên 3 nút là tràn hàng — nút Xóa rớt xuống thành
+		// một hàng đỏ to nhất thẻ. Thao tác nguy hiểm vào "…", các nút còn lại một hàng.
+		inline = all.filter((el) => !isDanger(el));
+		overflow = all.filter(isDanger) as ReactElement<RowActionProps>[];
+	} else if (!cardMode && all.some(pinnedToMenu)) {
 		// Có nút đánh dấu `menu` ⇒ các nút đó vào "…" (giữ thứ tự), phần còn lại ở trên dòng.
 		inline = all.filter((el) => !pinnedToMenu(el));
 		overflow = all.filter(pinnedToMenu) as ReactElement<RowActionProps>[];

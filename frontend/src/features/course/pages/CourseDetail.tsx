@@ -363,6 +363,8 @@ export default function CourseDetail() {
 		<AdminLayout
 			pageTitle={course?.name ?? 'Chi tiết khóa học'}
 			breadcrumbs={[{ label: 'Đào tạo' }]}
+			// "Đào tạo / Đào tạo liên tục (về danh sách) / <tên khóa>"
+			currentCrumb={course?.name ?? 'Chi tiết khóa học'}
 			activeKey={course ? menuKey : undefined}
 			headerActions={
 				<div className={styles.detailActions}>
@@ -373,14 +375,6 @@ export default function CourseDetail() {
 					>
 						Danh sách
 					</Button>
-					{course && (
-						<Button
-							icon={<EditSvg />}
-							onClick={() => setEditing(true)}
-						>
-							Sửa thông tin
-						</Button>
-					)}
 					{/* Thao tác ít dùng gom vào menu "…" cho thanh tiêu đề gọn */}
 					{course && (
 						<ActionMenu
@@ -427,6 +421,15 @@ export default function CourseDetail() {
 							/>
 						</ActionMenu>
 					)}
+					{/* Nút chính đứng cuối (quy ước chung của hệ thống) */}
+					{course && (
+						<Button
+							icon={<EditSvg />}
+							onClick={() => setEditing(true)}
+						>
+							Sửa thông tin
+						</Button>
+					)}
 				</div>
 			}
 		>
@@ -460,13 +463,18 @@ export default function CourseDetail() {
 								{range(course.start_date, course.end_date) ?? 'Chưa đặt ngày học'}
 							</span>
 							{course.training_form_name && <span className={styles.summaryChip}>{course.training_form_name}</span>}
-							<span className={styles.summaryChip}>
-								{course.is_public_registration ? 'Đăng ký công khai' : 'Nội bộ'}
-							</span>
+							{/* Phạm vi + trạng thái đăng ký gộp 1 nhãn, có chữ "Đăng ký" đứng đầu —
+							    tránh 2 nhãn trạng thái ("Đang học" và "Đang nhận đăng ký") trông như mâu thuẫn */}
 							<span
 								className={`${styles.summaryChip} ${course.enrollment_open ? styles.summaryOpen : styles.summaryClosed}`}
+								title={
+									course.is_public_registration
+										? 'Có trang đăng ký công khai cho người ngoài bệnh viện'
+										: 'Chỉ ghi danh nội bộ, không hiện trên trang đăng ký công khai'
+								}
 							>
-								{course.enrollment_open ? 'Đang nhận đăng ký' : 'Đã đóng đăng ký'}
+								Đăng ký {course.is_public_registration ? 'công khai' : 'nội bộ'} ·{' '}
+								{course.enrollment_open ? 'đang mở' : 'đã đóng'}
 							</span>
 						</div>
 						{/* Nhiều chương trình: chọn ở danh sách chương trình bên dưới — ở đây chỉ hiện khi 0–1 chương trình */}

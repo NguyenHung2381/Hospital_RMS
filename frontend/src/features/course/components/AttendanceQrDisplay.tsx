@@ -37,7 +37,7 @@ export function AttendanceQrDisplay({ sessionId }: { sessionId: string }) {
 					bgColor='#fff'
 				/>}
 			<div style={{ fontSize: 12, color: 'var(--color-gray-500)' }}>
-				Học viên mở "Quét QR buổi học/hội thảo" trong ứng dụng và quét mã này — mã tự làm mới liên tục
+				Học viên mở "Quét QR điểm danh" trong ứng dụng và quét mã này — mã tự làm mới liên tục
 			</div>
 		</div>
 	);

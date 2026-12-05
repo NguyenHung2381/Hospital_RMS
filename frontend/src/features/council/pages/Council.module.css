@@ -639,7 +639,7 @@
 .formInput {
 	width: 100%;
 	padding: 10px 14px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -702,7 +702,7 @@ select.formInput:focus {
 .formTextarea {
 	width: 100%;
 	padding: 10px 14px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -971,17 +971,17 @@ select.formInput:focus {
 	height: 12px;
 }
 
+/* Khung danh sách chọn: một lớp viền duy nhất; mỗi dòng không đóng khung riêng,
+   ngăn dòng bằng vạch kẻ. */
 .checkList {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
 	max-height: 46vh;
 	max-height: 46dvh;
 	overflow-y: auto;
 	border: 1.5px solid var(--color-gray-200);
 	border-radius: var(--radius-lg);
-	padding: var(--space-2);
-	background: var(--color-gray-50);
+	background: var(--color-white);
 }
 
 .checkRow {
@@ -989,17 +989,19 @@ select.formInput:focus {
 	align-items: center;
 	gap: var(--space-3);
 	padding: var(--space-3) var(--space-4);
-	border-radius: var(--radius-md);
 	cursor: pointer;
 	font-size: var(--font-size-sm);
-	background: var(--color-white);
-	border: 1px solid var(--color-gray-100);
-	transition: all 0.2s ease;
+	background: transparent;
+	border: none;
+	transition: background-color 0.15s ease;
+}
+
+.checkRow + .checkRow {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 .checkRow:hover {
-	background: rgba(10, 155, 74, 0.03);
-	border-color: var(--color-primary-light);
+	background: var(--color-primary-pale);
 }
 
 .checkRow input {
@@ -1015,8 +1017,9 @@ select.formInput:focus {
 }
 
 .checkRowBtn:focus-visible {
-	background: rgba(10, 155, 74, 0.03);
-	border-color: var(--color-primary-light);
+	background: var(--color-primary-pale);
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: -2px;
 }
 
 /* ── CUSTOM WEBKIT SCROLLBAR ─────────────── */
@@ -1141,10 +1144,6 @@ select.formInput:focus {
 }
 
 @media (max-width: 1024px) {
-	.table {
-		display: block;
-		overflow-x: auto;
-	}
 	.formGrid2,
 	.seatGrid {
 		grid-template-columns: 1fr;

@@ -79,8 +79,8 @@ export function EthicsListCard<T extends { id: string }>({
 						value={list.file}
 						onChange={(e) => list.setFile(e.target.value)}
 					>
-						<option value=''>Mọi tình trạng file</option>
-						<option value='missing'>Còn thiếu file</option>
+						<option value=''>Mọi hồ sơ</option>
+						<option value='missing'>Thiếu file</option>
 					</select>
 				</div>
 			</div>

@@ -148,14 +148,17 @@
 	   pointer: coarse trong Table.module.css, nạp sau file này). */
 	/* Nhãn dài (vd "Hủy duyệt (đăng ký nhưng không đi học)") xuống dòng trong nút thay vì
 	   đẩy cả hàng nút rộng hơn thẻ — hàng căn phải nên phần thừa sẽ thò ra mép trái. */
+	/* basis cố định (không auto): xếp hàng theo số nút chứ không theo độ dài chữ — 2 nút
+	   chữ + "⋮" vừa một hàng thẻ 375px; 4 nút trở lên chia 2 hàng; chữ dài xuống dòng trong nút */
 	.action.action {
-		flex: 1 1 auto;
+		flex: 1 1 88px;
 		width: auto;
 		min-width: 0;
 		max-width: 100%;
 		height: auto;
 		min-height: 40px;
-		padding: 6px var(--space-3);
+		gap: 6px;
+		padding: 6px var(--space-2);
 	}
 	/* Hàng nút cuối thẻ: giãn đều hết bề ngang, hết chỗ thì xuống dòng */
 	.actions {
@@ -178,6 +181,16 @@
 	}
 	.actionDanger {
 		margin-left: 0;
+	}
+	/* Nút "⋮" (Thao tác khác) giữ ô vuông 40px cạnh các nút có chữ — có chữ "Thêm" thì
+	   3 nút không vừa một hàng, "⋮" rớt thành cả một hàng riêng. Tên ở aria-label. */
+	.actionMore.actionMore {
+		flex: 0 0 auto;
+		width: 40px;
+		padding: 0;
+	}
+	.actionMore .actionLabel {
+		display: none;
 	}
 	.actionDanger,
 	.actionDanger .actionLabel {

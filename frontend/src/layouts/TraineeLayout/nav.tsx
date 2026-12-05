@@ -39,9 +39,9 @@ export interface NavItem {
 export const NAV: NavItem[] = [
 	{ key: 'overview', to: base, label: 'Tổng quan', short: 'Tổng quan', icon: <DashboardSvg />, end: true },
 	{ key: 'courses', group: 'Học tập', to: `${base}/khoa-hoc`, label: 'Khóa học của tôi', short: 'Khóa học', icon: <BookOpenSvg /> },
-	{ key: 'schedule', group: 'Học tập', to: `${base}/lich-hoc`, label: 'Lịch học & điểm danh buổi học', short: 'Lịch học', icon: <CalendarSvg /> },
+	{ key: 'schedule', group: 'Học tập', to: `${base}/lich-hoc`, label: 'Lịch học & điểm danh', short: 'Lịch học', icon: <CalendarSvg /> },
 	{ key: 'results', group: 'Học tập', to: `${base}/ket-qua`, label: 'Kết quả & chứng chỉ', short: 'Kết quả', icon: <BadgeSvg /> },
-	{ key: 'checkIn', group: 'Điểm danh', to: `${base}/diem-danh`, label: 'Quét QR buổi học/hội thảo', short: 'Quét QR', icon: <QrSvg /> },
+	{ key: 'checkIn', group: 'Điểm danh', to: `${base}/diem-danh`, label: 'Quét QR điểm danh', short: 'Quét QR', icon: <QrSvg /> },
 	// Điểm danh vào/ra theo ca + đơn xin nghỉ / đi muộn trong thời gian khóa học (module Điểm danh, mặc định tắt)
 	{ key: 'attendance', group: 'Điểm danh', to: `${base}/diem-danh-ca`, label: 'Điểm danh ca & xin phép', short: 'Điểm danh ca', icon: <ClockSvg />, module: 'attendance' },
 	{ key: 'tuition', group: 'Hồ sơ & thủ tục', to: `${base}/hoc-phi`, label: 'Học phí', short: 'Học phí', icon: <WalletSvg />, module: 'tuition' },

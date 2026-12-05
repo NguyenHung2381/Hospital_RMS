@@ -78,6 +78,11 @@
 	min-height: 520px;
 }
 
+.splitCompact {
+	height: auto;
+	min-height: 320px;
+}
+
 /* =============================================
    LEFT PANEL — APPROVAL LIST
 ============================================= */
@@ -142,7 +147,7 @@
 	width: 100%;
 	padding: var(--space-2) var(--space-3) var(--space-2)
 		calc(var(--space-3) + 14px + var(--space-2));
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -632,11 +637,8 @@
 
 /* Description */
 
+/* Chữ thường dưới tiêu đề nhỏ — không đóng khung riêng trong panel */
 .descBox {
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	padding: var(--space-4);
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-700);
 	line-height: 1.7;
@@ -659,20 +661,25 @@
 }
 
 /* History list */
+/* Mỗi lần xử lý là một dòng, ngăn bằng vạch kẻ (không thẻ con trong panel) */
 .historyList {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
 }
 
 .historyItem {
-	padding: var(--space-3) var(--space-4);
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
+	padding: var(--space-3) 0;
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
+}
+
+.historyItem:first-child {
+	padding-top: 0;
+}
+
+.historyItem + .historyItem {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 .historyTop {
@@ -911,27 +918,18 @@
 /* =============================================
    MEMBERS GRID
 ============================================= */
+/* Thành viên: avatar + tên xếp lưới, không đóng khung từng người trong panel */
 .membersGrid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-	gap: 10px;
+	gap: var(--space-3) var(--space-5);
 }
 
 .memberCard {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 10px 14px;
-	background: #ffffff;
-	border-radius: var(--radius-xl, 12px);
-	border: 1px solid var(--color-gray-200);
-	transition: all 0.2s ease;
-}
-
-.memberCard:hover {
-	background: #ffffff;
-	border-color: rgba(16, 185, 129, 0.35);
-	box-shadow: 0 4px 12px rgba(16, 185, 129, 0.08);
+	min-width: 0;
 }
 
 .memberAvatar {

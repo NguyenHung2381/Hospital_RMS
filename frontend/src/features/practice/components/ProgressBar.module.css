@@ -150,6 +150,13 @@ button.seg:focus-visible {
 	text-underline-offset: 2px;
 	cursor: pointer;
 }
+/* Cảm ứng: tên khoa ngắn ("Mắt") chỉ rộng 26px — nới vùng chạm ngang, lề âm giữ nguyên bố cục */
+@media (pointer: coarse) {
+	.listBtn {
+		padding-inline: 10px;
+		margin-inline: -10px;
+	}
+}
 .listMeta {
 	color: var(--color-gray-500);
 	font-size: var(--font-size-xs);

@@ -777,3 +777,13 @@
 		font-size: var(--font-size-2xs);
 	}
 }
+
+/* Lịch nhúng trong thẻ đã có viền (tab hồ sơ học viên, cổng /me): thanh công cụ và
+ * dòng gợi ý không đóng khung riêng — tránh khối lồng khối */
+.embedded .toolbar,
+.embedded .hint {
+	padding: 0;
+	background: none;
+	border: none;
+	border-radius: 0;
+}

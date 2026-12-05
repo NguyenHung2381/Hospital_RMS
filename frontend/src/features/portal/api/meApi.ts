@@ -44,6 +44,10 @@ export interface MyEnrolledCourse extends MyCourseBase {
 	enrollment_status: EnrollmentStatus;
 	registered_at: string;
 	program_name: string | null;
+	/** Khóa GPHN mở liên tục — thời gian học là của hồ sơ thực hành (practice_start/end), không phải của khóa */
+	is_rolling?: boolean | null;
+	practice_start?: string | null;
+	practice_end?: string | null;
 	/** Lớp của mình khi chương trình mở thêm lớp (2, 3…); null = chương trình chỉ 1 lớp / chưa duyệt */
 	class_no: number | null;
 	cert_no: string | null;
@@ -318,9 +322,13 @@ export const getMyCourse = (id: string) => apiClient.get<MyCourseDetail>(`/me/co
 export const markDocumentOpened = (docId: string, kind: MyCourseDocument['kind'] = 'course') =>
 	apiClient.patch(`/me/${kind === 'program' ? 'program-documents' : 'documents'}/${seg(docId)}/download`, {});
 export const getMyTraining = () => apiClient.get<MyTraining>('/me/training');
+/** Một cache cho /me/training — trang chủ và "Khóa học của tôi" dùng chung, chuyển qua lại không tải lại. */
+export const myTrainingQuery = { queryKey: ['me', 'training'], queryFn: getMyTraining };
 export const registerMyCourse = (courseId: string, programId?: string) =>
 	apiClient.post(`/me/courses/${seg(courseId)}/register`, { program_id: programId || null });
 export const getMyCme = (year: number | 'all') => apiClient.get<MyCme>(`/me/cme?year=${year}`);
+/** Chỉ chu kỳ 05 năm (trang chủ); null = không tính được. */
+export const getMyCmeCycle = () => apiClient.get<MyCmeCycle | null>('/me/cme-cycle');
 
 // ─── Đơn đăng ký khóa đào tạo liên tục của tôi (form /dang-ky-khoa-hoc) ─────
 export interface MyCourseRegistration {

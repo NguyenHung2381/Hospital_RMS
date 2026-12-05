@@ -176,6 +176,37 @@
 	gap: var(--space-4);
 }
 
+/* Trang chủ: thẻ khóa học nằm trong Card "Khóa học của tôi" (đã có viền) →
+ * mỗi khóa là một dòng có vạch kẻ, không đóng khung riêng (trang Khóa học vẫn dùng thẻ).
+ * Nền hover tràn nhẹ ra hai bên như dòng buổi học. */
+.courseRows {
+	display: flex;
+	flex-direction: column;
+}
+
+.courseRows > a {
+	margin: 0 calc(-1 * var(--space-3));
+	padding: var(--space-4) var(--space-3);
+	background: transparent;
+	border: none;
+	border-radius: var(--radius-md);
+	transition: background-color var(--transition-fast);
+}
+
+.courseRows > a + a {
+	border-top: 1px solid var(--color-gray-100);
+	border-radius: 0;
+}
+
+.courseRows > a:hover {
+	background: var(--color-gray-50);
+}
+
+.courseRows > a:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: -2px;
+}
+
 .sessionList {
 	display: flex;
 	flex-direction: column;
@@ -188,13 +219,6 @@
 	color: var(--color-primary-dark);
 	text-decoration: none;
 	white-space: nowrap;
-}
-
-.muted {
-	font-size: var(--font-size-sm);
-	color: var(--color-gray-500);
-	padding: var(--space-4) 0;
-	text-align: center;
 }
 
 /* ── Tab phân đoạn ───────────────────────── */
@@ -328,15 +352,10 @@
 
 @media (max-width: 640px) {
 
+	/* Điện thoại: "Quét QR" (nút nổi giữa) và "Lịch học" đã có ở tab đáy — hai nút to full-width ở đây
+	   chỉ đẩy nội dung xuống nửa màn hình */
 	.heroActions {
-		width: 100%;
-	}
-
-	/* Hai nút chia đôi hàng; không đủ chỗ (màn 360px, chữ to) thì xuống dòng, mỗi nút một hàng
-	   — trước đây nowrap nên nút thứ hai tràn ra ngoài banner */
-	.heroBtn {
-		justify-content: center;
-		flex: 1 1 auto;
+		display: none;
 	}
 
 	.stat {

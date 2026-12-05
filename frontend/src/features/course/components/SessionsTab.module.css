@@ -42,25 +42,21 @@
 	color: var(--color-gray-400);
 }
 
+/* Buổi học chưa gắn bài: mỗi buổi 1 dòng kẻ vạch (tab nằm trong stepPanel có viền — không đóng thẻ riêng) */
 .list {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
 }
 
 .row {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-3);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	background: var(--color-white);
-	transition: border-color var(--transition-fast);
+	padding: var(--space-3) 0;
 }
 
-.row:hover {
-	border-color: var(--color-gray-300);
+.row + .row {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 .date {
@@ -176,20 +172,17 @@
 	min-width: 300px;
 }
 
-/* Thẻ 1 ngày: ô ngày | các buổi trong ngày (giờ + loại buổi / GV + phòng | sửa, điểm danh, xóa) */
+/* 1 ngày: ô ngày | các buổi trong ngày (giờ + loại buổi / GV + phòng | sửa, điểm danh, xóa).
+   Nằm trong ô bảng → không đóng thẻ riêng, các ngày ngăn nhau bằng vạch kẻ */
 .day {
 	display: flex;
 	align-items: flex-start;
 	gap: var(--space-3);
-	padding: 2px var(--space-3) 2px var(--space-2);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-white);
-	transition: border-color var(--transition-fast);
+	padding: 2px 0;
 }
 
-.day:hover {
-	border-color: var(--color-gray-300);
+.day + .day {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 /* Rộng đủ chữ "Hôm nay" (ngày hôm nay) — mọi ô ngày cùng rộng để cột giờ thẳng hàng */
@@ -503,10 +496,7 @@
 .dot_none {
 	background: var(--color-gray-400);
 }
-/* Ngày đã học: ô ngày xám + dấu ✓; hôm nay: viền xanh */
-.dayPast {
-	background: var(--color-gray-50);
-}
+/* Ngày đã học: ô ngày xám + dấu ✓; hôm nay: ô ngày xanh đậm */
 .dayPast .dayDate {
 	position: relative;
 	background: var(--color-gray-100);
@@ -525,10 +515,6 @@
 	border-radius: var(--radius-full);
 	background: var(--color-primary-dark);
 	color: var(--color-white);
-}
-.dayToday {
-	border-color: var(--color-primary);
-	box-shadow: var(--focus-ring-input);
 }
 .dayToday .dayDate {
 	background: var(--color-primary-dark);

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BookOpenSvg, CalendarSvg, ChevLSvg, ClipboardSvg, ClockSvg, DeptSvg, FileSvg, FileTextSvg, LinkSvg, QrSvg } from '@/assets/icons';
 import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
 import { FileViewerModal } from '@/shared/components/FileViewerModal';
-import { formatDateVN } from '@/shared/utils/formatDate';
+import { formatDateRange, formatDateVN } from '@/shared/utils/formatDate';
 import { notify } from '@/shared/utils/feedback';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import UserLayout from '../../../layouts/UserLayout';
@@ -85,6 +85,15 @@ export default function MyCourseDetail() {
 		['course', 'course_enrollment', 'course_document', 'program_lesson', 'program_document', 'training_program'],
 		load,
 	);
+	// Điện thoại: hàng tab cuộn ngang ⇒ đưa tab đang chọn vào giữa (mở từ ô số liệu / ?tab= ở cuối hàng vẫn thấy)
+	const tabsRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const box = tabsRef.current;
+		const el = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+		if (!box || !el || box.scrollWidth <= box.clientWidth) return;
+		const offset = el.getBoundingClientRect().left - box.getBoundingClientRect().left;
+		box.scrollLeft += offset - (box.clientWidth - el.offsetWidth) / 2;
+	}, [tab, data]);
 	const passed = data?.rotations.filter((r) => r.result === 'pass').length ?? 0;
 	const currentRound = data?.rotations.find((r) => r.phase === 'current');
 
@@ -267,8 +276,10 @@ export default function MyCourseDetail() {
 										<CalendarSvg />
 										{/* Khóa GPHN mở liên tục: thời gian thực hành của hồ sơ mình, không phải của đợt */}
 										{/* Lớp mở thêm có ngày học riêng ⇒ ngày của lớp mình */}
-										{formatDateVN(rolling ? data.practice_start : (data.class_start ?? data.start_date)) || '…'} –{' '}
-										{formatDateVN(rolling ? data.practice_end : (data.class_end ?? data.end_date)) || '…'}
+										{formatDateRange(
+											rolling ? data.practice_start : (data.class_start ?? data.start_date),
+											rolling ? data.practice_end : (data.class_end ?? data.end_date),
+										) ?? 'Chưa xếp lịch'}
 									</div>
 									{data.description && <p className={styles.lessonDesc}>{data.description}</p>}
 								</div>
@@ -332,6 +343,7 @@ export default function MyCourseDetail() {
 					) : (
 						<Card>
 							<div
+								ref={tabsRef}
 								className={styles.tabs}
 								role='tablist'
 							>
@@ -370,7 +382,7 @@ export default function MyCourseDetail() {
 									(data.documents.length === 0 ? (
 										<EmptyState title='Giảng viên chưa đăng tài liệu nào' />
 									) : (
-										<div className={styles.list}>
+										<div className={`${styles.list} ${styles.rowList}`}>
 											{data.documents.map((doc) => (
 												<button
 													key={doc.id}
@@ -401,7 +413,7 @@ export default function MyCourseDetail() {
 									(data.papers.length === 0 ? (
 										<EmptyState title='Chưa có bài kiểm tra nào đang mở' />
 									) : (
-										<div className={styles.list}>
+										<div className={`${styles.list} ${styles.rowList}`}>
 											{data.papers.map((p) => {
 												const att = p.attempt_status ? ATTEMPT_LABEL[p.attempt_status] : null;
 												const canTake = !p.attempt_status || p.attempt_status === 'in_progress';

@@ -94,6 +94,24 @@
 	cursor: default;
 }
 
+/* Điện thoại: dòng thông tin riêng một hàng, chọn số dòng bên trái — nút trang
+   bên phải, thay vì để flex-wrap bẻ dòng ở vị trí ngẫu nhiên. */
+@media (max-width: 640px) {
+	.wrapper {
+		padding: 10px 12px;
+		row-gap: 10px;
+	}
+	.info {
+		flex-basis: 100%;
+	}
+	.spacer {
+		display: none;
+	}
+	.buttons {
+		margin-left: auto;
+	}
+}
+
 @media (pointer: coarse) {
 	.buttons {
 		gap: 8px;

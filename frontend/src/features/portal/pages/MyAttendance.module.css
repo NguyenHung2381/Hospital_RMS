@@ -37,10 +37,10 @@
 	color: var(--color-gray-600);
 	font-size: var(--font-size-sm);
 }
+/* Ca có thể điểm danh: dòng ngăn bằng vạch kẻ trong thẻ, không đóng khung từng ca */
 .options {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
 }
 .option {
 	display: flex;
@@ -48,9 +48,10 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	padding: 12px;
-	border: 1px solid var(--color-gray-200);
-	border-radius: 10px;
+	padding: 12px 0;
+}
+.option + .option {
+	border-top: 1px solid var(--color-gray-100);
 }
 .optionInfo {
 	display: flex;
@@ -81,13 +82,13 @@
 	grid-template-columns: repeat(7, minmax(0, 1fr));
 	gap: 8px;
 }
+/* Ngày trong lịch tuần: cột có vạch kẻ trên, không tô nền ô */
 .weekDay {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	padding: 8px;
-	border-radius: 8px;
-	background: var(--color-gray-50);
+	padding: 8px 0 0;
+	border-top: 1px solid var(--color-gray-200);
 }
 .weekShift {
 	display: flex;
@@ -105,18 +106,22 @@
 }
 
 /* Đơn xin phép */
+/* Đơn trong thẻ "Đơn xin phép": dòng ngăn bằng vạch kẻ, không thẻ con */
 .leaveList {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
 }
 .leaveItem {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	padding: 12px;
-	border: 1px solid var(--color-gray-200);
-	border-radius: 10px;
+	padding: 12px 0;
+}
+.leaveItem:first-child {
+	padding-top: 0;
+}
+.leaveItem + .leaveItem {
+	border-top: 1px solid var(--color-gray-100);
 }
 .leaveHead {
 	display: flex;

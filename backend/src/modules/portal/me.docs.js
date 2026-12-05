@@ -23,6 +23,19 @@
 
 /**
  * @swagger
+ * /me/cme-cycle:
+ *   get:
+ *     summary: Chỉ tiến độ chu kỳ CME 05 năm của tôi (nhẹ hơn /me/cme?year=all, dùng cho trang chủ)
+ *     tags: [Me]
+ *     responses:
+ *       200:
+ *         description: "Khối cycle như trong /me/cme, hoặc null nếu không tính được"
+ *       403:
+ *         description: Module Hội nghị & CME đang tắt (MODULE_DISABLED)
+ */
+
+/**
+ * @swagger
  * /me/course-registrations:
  *   get:
  *     summary: Đơn đăng ký khóa đào tạo liên tục của tôi (nội viện / ngoại viện, mới nhất trước)

@@ -847,6 +847,72 @@ a.trailItem:hover {
 
 }
 
+/* ═════ MÁY TÍNH BẢNG (769–1024): cột icon luôn hiện như trang quản trị; nút mở rộng ⇒ ngăn kéo ═════ */
+@media (min-width: 769px) and (max-width: 1024px) {
+	.withSidebar.tabletShell {
+		padding-left: var(--sb-w-collapsed);
+	}
+
+	.tabletShell .mobileNavTrigger,
+	.tabletShell .topbarBrandMobile {
+		display: none;
+	}
+
+	.sidebar.rail {
+		width: var(--sb-w-collapsed);
+		transform: none;
+		visibility: visible;
+		transition-delay: 0s;
+	}
+
+	.rail .sidebarHead {
+		padding: 0;
+		justify-content: center;
+	}
+
+	.rail .brand {
+		flex: none;
+	}
+
+	.rail .brandText,
+	.rail .navLabel,
+	.rail .sidebarClose {
+		display: none;
+	}
+
+	.rail .navGroupTitle {
+		height: 1px;
+		padding: 0;
+		margin: 0 var(--space-3) var(--space-2);
+		font-size: 0;
+		background: rgba(255, 255, 255, 0.16);
+	}
+
+	.rail .navItem,
+	.rail .collapseBtn {
+		justify-content: center;
+		padding: 0;
+	}
+
+	.rail .navBadge {
+		position: absolute;
+		top: 3px;
+		right: 6px;
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px;
+		font-size: 10px;
+	}
+
+	.rail .sidebarFoot {
+		display: block;
+	}
+
+	.rail .collapseBtn svg {
+		transform: rotate(180deg);
+	}
+}
+
 @media (max-width: 640px) {
 	/* Đường dẫn: chỉ còn trang hiện tại */
 	.trail > :not(:last-child) {

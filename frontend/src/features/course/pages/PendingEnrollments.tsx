@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckSvg, EyeSvg, XSvg, RefreshSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { apiClient } from '@/shared/api/axios';
 import { formatDateOr } from '@/shared/utils/formatDate';
 import {
 	Button,
 	confirmDialog,
 	EmptyState,
+	promptDialog,
 	RowAction,
 	RowActions,
 	SelectionCount,
@@ -24,23 +24,11 @@ import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { useRowSelection } from '@/shared/hooks/useRowSelection';
 import { showToast } from '@/shared/utils/feedback';
-import { decideEnrollment } from '../api/courseApi';
+import { decideEnrollment, pendingEnrollmentsQuery, type PendingEnrollment } from '../api/courseApi';
 import { courseReviewLink } from '../utils/courseLinks';
 import { errorMessage } from '@/shared/utils/errorMessage';
 import { foldText } from '@/shared/utils/helper';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
-
-interface PendingEnrollment {
-	id: string;
-	course_id: string;
-	course_name: string;
-	trainee_name: string;
-	program_id: string | null;
-	program_code: string | null;
-	program_name: string | null;
-	registered_at: string | null;
-	training_type_name: string | null;
-}
 
 type Decision = 'approved' | 'rejected';
 
@@ -50,8 +38,7 @@ const reviewLink = (row: PendingEnrollment) => courseReviewLink(row.course_id, r
 
 export default function PendingEnrollments() {
 	const { data, isLoading, isError, refetch } = useQuery({
-		queryKey: ['courses', 'pending-enrollments'],
-		queryFn: () => apiClient.get<PendingEnrollment[]>('/courses/pending-enrollments'),
+		...pendingEnrollmentsQuery,
 		refetchOnMount: 'always',
 	});
 	useRealtimeUpdate('course_enrollment', () => {
@@ -64,7 +51,9 @@ export default function PendingEnrollments() {
 	const all = useMemo(() => data ?? [], [data]);
 	// Tìm theo học viên / khóa / chương trình (không phân biệt dấu) + lọc theo khóa
 	const [search, setSearch] = useState('');
-	const [courseId, setCourseId] = useState('');
+	// ?course=<id> từ "Việc của tôi" → mở sẵn bộ lọc theo khóa đó
+	const [searchParams] = useSearchParams();
+	const [courseId, setCourseId] = useState(() => searchParams.get('course') ?? '');
 	const courses = useMemo(() => {
 		const m = new Map<string, string>();
 		for (const r of all) m.set(r.course_id, r.course_name);
@@ -85,14 +74,14 @@ export default function PendingEnrollments() {
 	const colCount = canApprove ? 7 : 6;
 
 	/** Gọi tuần tự để backend xét sĩ số lớp đúng thứ tự; lỗi một đơn không chặn đơn còn lại. */
-	const run = async (targets: PendingEnrollment[], status: Decision) => {
+	const run = async (targets: PendingEnrollment[], status: Decision, note?: string) => {
 		setBusy(true);
 		const failed: string[] = [];
 		const reasons: string[] = [];
 		let waitlisted = 0;
 		for (const r of targets) {
 			try {
-				const out = await decideEnrollment(r.id, status);
+				const out = await decideEnrollment(r.id, status, note || undefined);
 				if (out.status === 'waitlisted') waitlisted++;
 			} catch (err) {
 				failed.push(r.id);
@@ -119,28 +108,46 @@ export default function PendingEnrollments() {
 		void refetch();
 	};
 
+	/** Hỏi lý do từ chối — lý do đi kèm email báo học viên (trước: học viên chỉ nhận "bị từ chối", không biết vì sao). */
+	const askRejectReason = (title: string, message: string) =>
+		promptDialog({
+			title,
+			message,
+			label: 'Lý do từ chối (gửi kèm email cho học viên)',
+			placeholder: 'VD: Hồ sơ thiếu bằng cấp chuyên môn; khóa đã đủ chỉ tiêu…',
+			multiline: true,
+			maxLength: 500,
+			confirmLabel: 'Từ chối',
+			tone: 'danger',
+		});
+
 	const decideOne = async (row: PendingEnrollment, status: Decision) => {
-		if (
-			status === 'rejected' &&
-			!(await confirmDialog({
-				title: 'Từ chối đăng ký?',
-				message: `Từ chối đăng ký khóa "${row.course_name}" của ${row.trainee_name}? Học viên nhận email thông báo (nếu có email).`,
-				confirmLabel: 'Từ chối',
-				tone: 'danger',
-			}))
-		)
+		if (status === 'rejected') {
+			const note = await askRejectReason(
+				'Từ chối đăng ký?',
+				`Từ chối đăng ký khóa "${row.course_name}" của ${row.trainee_name}? Học viên nhận email thông báo (nếu có email).`,
+			);
+			if (note === null) return;
+			await run([row], status, note.trim());
 			return;
+		}
 		await run([row], status);
 	};
 
 	const selected = rows.filter((r) => rowSel.selectedIds.has(r.id));
 	const decideSelected = async (status: Decision) => {
-		const verb = status === 'approved' ? 'Duyệt' : 'Từ chối';
+		if (status === 'rejected') {
+			const note = await askRejectReason(
+				`Từ chối ${selected.length} đăng ký đã chọn?`,
+				`Cùng một lý do được gửi cho cả ${selected.length} học viên (nếu có email).`,
+			);
+			if (note !== null) await run(selected, status, note.trim());
+			return;
+		}
 		const ok = await confirmDialog({
-			title: `${verb} ${selected.length} đăng ký đã chọn?`,
-			message: `${verb} ${selected.length} đăng ký đã chọn? Học viên nhận email thông báo (nếu có email).`,
-			confirmLabel: verb,
-			tone: status === 'rejected' ? 'danger' : 'default',
+			title: `Duyệt ${selected.length} đăng ký đã chọn?`,
+			message: `Duyệt ${selected.length} đăng ký đã chọn? Học viên nhận email thông báo (nếu có email).`,
+			confirmLabel: 'Duyệt',
 		});
 		if (ok) await run(selected, status);
 	};
@@ -281,34 +288,43 @@ export default function PendingEnrollments() {
 												</td>
 											)}
 											<td className={`${tbl.td} ${tbl.tdIdx}`}>{pg.offset + idx + 1}</td>
-											<td className={tbl.td}>{row.trainee_name}</td>
-											<td className={tbl.td}>
+											{/* Tên học viên không xuống dòng — cột chương trình dài từng ép tên vỡ 2 dòng */}
+											<td
+												className={tbl.td}
+												style={{ whiteSpace: 'nowrap' }}
+											>
+												{row.trainee_name}
+											</td>
+											{/* minWidth: cột chương trình dài từng ép cột khóa học hẹp, dòng loại khóa vỡ 2 dòng */}
+											<td
+												className={tbl.td}
+												style={{ minWidth: 180 }}
+											>
 												<Link to={reviewLink(row)}>{row.course_name}</Link>
-												{row.training_type_name && (
-													<div style={{ fontSize: 12, color: 'var(--color-gray-500)' }}>
-														{row.training_type_name}
-													</div>
-												)}
+												{row.training_type_name && <div className={tbl.cellSub}>{row.training_type_name}</div>}
 											</td>
 											<td className={tbl.td}>
-												{row.program_name
-													? row.program_code
-														? `${row.program_code} — ${row.program_name}`
-														: row.program_name
-													: 'Chưa chọn chương trình'}
+												{row.program_name ? (
+													<>
+														{row.program_code && <div className={tbl.cellCode}>{row.program_code}</div>}
+														{row.program_name}
+													</>
+												) : (
+													<span className={tbl.cellSub}>Chưa chọn chương trình</span>
+												)}
 											</td>
 											<td className={tbl.td}>{formatDateOr(row.registered_at)}</td>
 											<td className={`${tbl.td} ${tbl.tdActions}`}>
 												<RowActions>
+													<RowAction
+														title='Xem hồ sơ trong khóa'
+														onClick={() => navigate(reviewLink(row))}
+													>
+														<EyeSvg />
+													</RowAction>
+													{/* Xem hồ sơ trước, Duyệt (chính) cuối hàng — tránh bấm duyệt khi chưa mở hồ sơ */}
 													{canApprove && (
 														<>
-															<RowAction
-																title='Duyệt'
-																disabled={busy}
-																onClick={() => void decideOne(row, 'approved')}
-															>
-																<CheckSvg />
-															</RowAction>
 															<RowAction
 																title='Từ chối'
 																danger
@@ -317,14 +333,15 @@ export default function PendingEnrollments() {
 															>
 																<XSvg />
 															</RowAction>
+															<RowAction
+																title='Duyệt'
+																disabled={busy}
+																onClick={() => void decideOne(row, 'approved')}
+															>
+																<CheckSvg />
+															</RowAction>
 														</>
 													)}
-													<RowAction
-														title='Xem hồ sơ trong khóa'
-														onClick={() => navigate(reviewLink(row))}
-													>
-														<EyeSvg />
-													</RowAction>
 												</RowActions>
 											</td>
 										</tr>

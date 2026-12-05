@@ -14,7 +14,8 @@ export const DOC_STATE_META: Record<TraineeDocState, { label: string; tag: strin
 		hint: 'Học viên đã nộp file, chờ phòng Đào tạo duyệt',
 		tone: 'amber',
 	},
-	missing: { label: 'Chưa nộp', tag: 'Hồ sơ PDF: chưa nộp', hint: 'Chưa có file PDF hồ sơ', tone: 'red' },
+	// Xám, không đỏ: phần lớn học viên chưa nộp — đỏ khắp cột thì mất tác dụng cảnh báo.
+	missing: { label: 'Chưa nộp', tag: 'Hồ sơ PDF: chưa nộp', hint: 'Chưa có file PDF hồ sơ', tone: 'gray' },
 };
 
 export const DOC_STATE_ORDER: TraineeDocState[] = ['done', 'pending', 'missing'];

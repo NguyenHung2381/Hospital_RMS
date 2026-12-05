@@ -47,6 +47,8 @@ export default function Approval() {
 	} = state;
 
 
+	const listEmpty = !listLoading && !error && filtered.length === 0;
+
 	return (
 		<AdminLayout
 			pageTitle='Phê duyệt đề tài'
@@ -55,7 +57,10 @@ export default function Approval() {
 			{/* Không có hàng thẻ thống kê / ô tóm tắt ở header: số chờ duyệt đã nằm ở badge tab
 			    "Chờ duyệt" (4 tab = 4 trạng thái, cùng số, cùng tác dụng lọc). */}
 			{/* Split layout */}
-			<div className={styles.splitLayout}>
+			{/* Tab đang xem trống: không kéo 2 cột cao hết màn hình chỉ để chứa 2 ô trống */}
+			<div
+				className={`${styles.splitLayout} ${listEmpty ? styles.splitCompact : ''}`}
+			>
 				<ApprovalListPanel
 					filtered={filtered}
 					selected={selected}
@@ -84,6 +89,7 @@ export default function Approval() {
 					filesByTopic={filesByTopic}
 					setFileViewer={setFileViewer}
 					openModal={openModal}
+					listEmpty={listEmpty}
 				/>
 			</div>
 

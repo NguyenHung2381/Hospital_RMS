@@ -123,28 +123,29 @@
 	gap: var(--space-3);
 }
 
+/* Giai đoạn: cụm nhãn + ngày nằm thẳng trong thẻ đợt, không đóng khung riêng.
+ * Màu giai đoạn chuyển thành chấm nhỏ trước nhãn. */
 .phaseCard {
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	padding: var(--space-3) var(--space-4);
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	/* Màu giai đoạn: nền + viền pha nhẹ thay cho sọc trái (trình duyệt cũ: nền xám, viền màu giai đoạn) */
-	border-color: var(--phase-color, var(--color-primary));
-}
-@supports (color: color-mix(in srgb, red 50%, blue)) {
-	.phaseCard {
-		background: color-mix(in srgb, var(--phase-color, var(--color-primary)) 7%, var(--color-white));
-		border-color: color-mix(in srgb, var(--phase-color, var(--color-primary)) 35%, var(--color-white));
-	}
 }
 
 .phaseTitle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 	font-size: var(--font-size-xs);
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-500);
+}
+.phaseTitle::before {
+	content: '';
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	background: var(--phase-color, var(--color-primary));
 }
 
 .phaseDate {
@@ -174,7 +175,6 @@
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
 	padding-left: 20px;
 }
 .verticalList::before {
@@ -188,7 +188,7 @@
 }
 
 .deadlineItem {
-	/* <button> — nhận lại dáng khối như thẻ div trước đây */
+	/* <button> — một dòng trong thẻ đợt (không đóng khung), ngăn dòng bằng vạch kẻ */
 	width: 100%;
 	font: inherit;
 	color: inherit;
@@ -198,17 +198,21 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-3);
-	background: var(--color-white);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	padding: var(--space-3) var(--space-4);
-	transition: all 0.15s ease;
+	background: transparent;
+	border: none;
+	padding: var(--space-3);
+	transition: background-color 0.15s ease;
 	cursor: pointer;
 }
+.deadlineItem + .deadlineItem {
+	border-top: 1px solid var(--color-gray-100);
+}
 .deadlineItem:hover {
-	border-color: var(--color-primary);
-	box-shadow: var(--shadow-md);
-	transform: translateX(2px);
+	background: var(--color-primary-pale);
+}
+.deadlineItem:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: -2px;
 }
 
 .deadlineDot {
@@ -276,4 +280,23 @@
 	color: var(--color-gray-400);
 	font-style: italic;
 	padding-left: 8px;
+}
+
+/* Danh sách buổi nhúng trong thẻ đã có viền: mỗi khóa là một nhóm ngăn bằng vạch kẻ,
+ * không đóng thẻ con */
+.containerFlat {
+	gap: 0;
+}
+.containerFlat .roundCard {
+	padding: var(--space-5) 0;
+	background: none;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+}
+.containerFlat .roundCard:hover {
+	box-shadow: none;
+}
+.containerFlat .roundCard + .roundCard {
+	border-top: 1px solid var(--color-gray-200);
 }

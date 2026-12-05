@@ -1335,7 +1335,7 @@ export function EnrollmentsTab({
       {/* Khóa ĐTLT / CTCV: nội viện chờ ở đợt trước cùng chương trình — cán bộ chọn chuyển sang */}
       {classRule && course && <WaitlistCandidatesPanel courseId={course.id} onMoved={onSaved} />}
 
-      <div className={tbl.tableCard}>
+      <div className={`${tbl.tableCard} ${styles.panelTable}`}>
         <div className={tbl.tableHeader}>
           <div className={tbl.tableHeaderLeft}>
             <span className={tbl.tableTitle}>Danh sách học viên</span>

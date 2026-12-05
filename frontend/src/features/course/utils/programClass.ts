@@ -1,4 +1,4 @@
-import { formatDateOr } from '@/shared/utils';
+import { formatDateRange } from '@/shared/utils';
 import type { CourseProgramLink, ProgramClass } from '../types/course.type';
 
 export interface ProgramClassStatus {
@@ -61,5 +61,5 @@ export const programClassStatus = (l: CourseProgramLink): ProgramClassStatus | n
 	return { label: 'Chưa mở lớp', detail, tone: 'gray' };
 };
 
-export const programDates = (l: CourseProgramLink) =>
-	l.class_start || l.class_end ? `${formatDateOr(l.class_start, '?')} → ${formatDateOr(l.class_end, '?')}` : null;
+/** "Từ 16/11/2026" thay cho "16/11/2026 → ?" khi lớp chưa đặt ngày kết thúc. */
+export const programDates = (l: CourseProgramLink) => formatDateRange(l.class_start, l.class_end);

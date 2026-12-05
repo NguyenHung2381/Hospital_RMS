@@ -140,14 +140,13 @@
 	color: var(--color-gray-400);
 }
 
-/* ── KEY FACTS STRIP (evenly divided, brochure highlights) ── */
+/* ── KEY FACTS STRIP (evenly divided, brochure highlights) ──
+ * Nằm trong .sheet đã có viền → dải kẻ trên/dưới, không đóng khung riêng */
 .factStrip {
 	display: grid;
 	grid-template-columns: repeat(4, 1fr);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	overflow: hidden;
-	background: var(--color-gray-50);
+	border-top: 1px solid var(--color-gray-200);
+	border-bottom: 1px solid var(--color-gray-200);
 }
 
 .fact {
@@ -210,10 +209,6 @@
 	color: var(--color-gray-700);
 	line-height: 1.75;
 	white-space: pre-wrap;
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	padding: var(--space-4);
 }
 
 /* ── SECTION HEADER — a heading on the sheet ── */
@@ -240,23 +235,17 @@
 .memberList {
 	display: grid;
 	/* Tự về 1 cột khi khung hẹp (vd modal chỉnh sửa đề tài) */
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-	gap: 10px;
+	/* 460px: tên + vai trò + Sửa/Xóa cần ~430px — 340px cho 2 cột ở 1024 làm tên cụt "Nguyễn V…" */
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
+	gap: var(--space-1) var(--space-6);
 }
 
+/* Thành viên: avatar + tên nằm thẳng trên tờ, không đóng thẻ con */
 .memberItem {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: 10px var(--space-3);
-	background: var(--color-white);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
-	transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
-}
-
-.memberItem:hover {
-	border-color: var(--color-gray-300);
+	padding: var(--space-2) 0;
 }
 
 .memberAvatar {
@@ -462,16 +451,12 @@
 }
 
 /* ── PENDING FILES ── */
+/* Nằm thẳng trên sheet — không đóng khung thêm; tách khỏi danh sách bên dưới bằng khoảng cách */
 .pendingWrap {
-	background: var(--color-white);
-	border: 1px solid var(--tone-green-border);
-	border-radius: var(--radius-xl);
-	padding: var(--space-5);
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-4);
-	margin-bottom: var(--space-4);
-	box-shadow: var(--shadow-md);
+	margin-bottom: var(--space-6);
 	animation: slideUp 0.3s var(--ease-out) both;
 }
 
@@ -537,7 +522,6 @@
 .pendingList {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
 	max-height: 200px;
 	overflow-y: auto;
 	padding-right: 2px;
@@ -552,20 +536,16 @@
 	border-radius: 999px;
 }
 
+/* File chờ tải: dòng ngăn bằng vạch kẻ, không thẻ con */
 .pendingRow {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-3);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-100);
-	transition: all var(--transition-fast);
+	padding: var(--space-3) 0;
 }
 
-.pendingRow:hover {
-	background: var(--color-white);
-	border-color: var(--color-gray-300);
+.pendingRow + .pendingRow {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 .pendingExt {
@@ -626,7 +606,7 @@
 
 .noteInput {
 	padding: 10px 14px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-800);
@@ -672,6 +652,15 @@
 	display: flex;
 	align-items: center;
 }
+/* Cảm ứng: ô "Chọn tất cả file" 16px → vùng chạm 44px quanh ô (lề âm giữ hàng không cao thêm) */
+@media (pointer: coarse) {
+	.filesSelectAll {
+		justify-content: center;
+		min-width: 44px;
+		min-height: 44px;
+		margin: -14px;
+	}
+}
 
 .fileCheckbox {
 	width: 16px;
@@ -716,31 +705,27 @@
 	composes: btn danger from '@/shared/components/Button/Button.module.css';
 }
 
+/* Tài liệu đã tải: dòng trên sheet ngăn bằng vạch kẻ (không thẻ con); dòng đã chọn chỉ đổi nền */
 .fileList {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
 }
 
 .fileRow {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: 12px var(--space-4);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-xl);
-	background: var(--color-white);
-	transition: all var(--transition-fast);
+	padding: 12px var(--space-3);
+	background: transparent;
+	transition: background-color var(--transition-fast);
 }
 
-.fileRow:hover {
-	background: var(--color-white);
-	border-color: var(--color-gray-300);
+.fileRow + .fileRow {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 .fileRowSelected {
-	background: var(--color-primary-pale) !important;
-	border-color: rgba(10, 155, 74, 0.35) !important;
+	background: var(--color-primary-pale);
 }
 
 .fileExt {
@@ -839,21 +824,6 @@
 	letter-spacing: 0.02em;
 }
 
-.emptyFiles {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	padding: var(--space-12) var(--space-4);
-	gap: var(--space-3);
-	text-align: center;
-	background: var(--color-gray-50);
-	border: 1.5px dashed var(--color-gray-200);
-	border-radius: var(--radius-xl);
-	color: var(--color-gray-400);
-	font-size: var(--font-size-sm);
-}
-
 /* ── BUTTONS ── */
 .btnPrimary {
 	composes: btn primary from '@/shared/components/Button/Button.module.css';
@@ -871,7 +841,7 @@
 .formInput {
 	width: 100%;
 	padding: 8px 12px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-900);
@@ -912,6 +882,7 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
+	justify-content: center;
 	gap: var(--space-2);
 	padding: var(--space-10) var(--space-6);
 	color: var(--color-gray-400);
@@ -1008,6 +979,20 @@
 
 	.fact:last-child {
 		border-bottom: none;
+	}
+}
+
+/* Điện thoại: tên + vai trò + Sửa/Xóa không đủ chỗ trên một hàng (dòng rộng 428px trong
+   khung 309px, nút Xóa bị cắt mất) ⇒ đưa hai nút xuống hàng riêng, căn phải. */
+@media (max-width: 640px) {
+	.memberItem {
+		flex-wrap: wrap;
+		min-width: 0;
+	}
+
+	.memberActions {
+		flex-basis: 100%;
+		justify-content: flex-end;
 	}
 }
 

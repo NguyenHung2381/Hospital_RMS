@@ -312,6 +312,7 @@ POST   /api/v1/me/attendance/leave-requests  authOnly
 PATCH  /api/v1/me/attendance/leave-requests/:id/cancel  authOnly
 GET    /api/v1/me/cme  authOnly
 GET    /api/v1/me/cme-categories  authOnly
+GET    /api/v1/me/cme-cycle  authOnly
 POST   /api/v1/me/cme-records  authOnly
 PUT    /api/v1/me/cme-records/:id  authOnly
 DELETE /api/v1/me/cme-records/:id  authOnly

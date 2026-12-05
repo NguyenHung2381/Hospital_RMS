@@ -10,33 +10,39 @@
 .courseToolbar {
 	margin-bottom: var(--space-3);
 }
+/* Mỗi khóa là một dòng tràn mép khung mục (không phải thẻ con): vạch kẻ ngăn dòng.
+   margin âm = đệm của .panel (768px trở xuống: --space-4) */
 .courseGrid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-	gap: var(--space-3);
+	display: flex;
+	flex-direction: column;
+	margin-inline: calc(-1 * var(--space-6));
+	border-block: 1px solid var(--color-gray-100);
 }
 .courseItem {
 	display: flex;
 	align-items: flex-start;
 	gap: var(--space-3);
 	width: 100%;
-	padding: var(--space-4);
-	border: 1.5px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-white);
+	padding: var(--space-4) var(--space-6);
+	border: none;
+	background: transparent;
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
-	transition:
-		border-color 0.15s var(--ease-out),
-		background 0.15s var(--ease-out);
+	transition: background-color 0.15s var(--ease-out);
+}
+.courseItem + .courseItem {
+	border-top: 1px solid var(--color-gray-100);
 }
 .courseItem:hover {
-	border-color: var(--color-primary);
+	background: var(--color-primary-pale);
+}
+.courseItem:hover .courseIcon {
+	background: var(--color-white);
 }
 .courseItem:focus-visible {
 	outline: 2px solid var(--color-primary);
-	outline-offset: 2px;
+	outline-offset: -2px;
 }
 .courseIcon {
 	flex: none;
@@ -299,12 +305,9 @@
 	color: var(--color-gray-600);
 	line-height: 1.6;
 }
+/* Nhãn – giá trị của đơn vừa gửi: danh sách chữ, chỉ vạch kẻ ngăn dòng (không đóng khung riêng) */
 .doneCard {
 	margin: 0 0 var(--space-5);
-	padding: var(--space-4) var(--space-5);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
 	text-align: left;
 }
 .doneCard > div {
@@ -315,7 +318,7 @@
 	font-size: var(--font-size-sm);
 }
 .doneCard > div + div {
-	border-top: 1px solid var(--color-gray-200);
+	border-top: 1px solid var(--color-gray-100);
 }
 .doneCard dt {
 	flex: none;
@@ -372,6 +375,7 @@
 	}
 }
 
+
 /* Link ?khoa=… trỏ tới khóa đã đóng đăng ký */
 .linkNotice {
 	display: flex;
@@ -406,6 +410,23 @@
 .submitNote {
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
+}
+/* Lối tắt "Tới mục chưa xong" ở thanh gửi — chữ xanh gạch chân, không tranh với nút chính */
+.nextLink {
+	min-height: 36px;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--color-primary-dark);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	text-align: left;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+.nextLink:hover {
+	color: var(--color-primary);
 }
 .srOnly {
 	position: absolute;
@@ -652,13 +673,11 @@
 	color: var(--color-gray-500);
 }
 
-/* Ký xác nhận điện tử: gõ lại họ tên */
+/* Ký xác nhận điện tử: gõ lại họ tên — phần của khung mục, tách bằng vạch kẻ (không đóng khung riêng) */
 .signBlock {
-	margin: var(--space-4) 0;
-	padding: var(--space-4);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
+	margin: var(--space-5) 0 0;
+	padding: var(--space-5) 0 0;
+	border-top: 1px solid var(--color-gray-200);
 }
 .signTitle {
 	display: flex;
@@ -696,18 +715,16 @@
 	line-height: 1.5;
 	color: var(--color-gray-600);
 }
-/* Bước cuối: captcha trong khung cùng kiểu với khung ký, chữ hướng dẫn bên trái */
+/* Bước cuối: captcha cùng kiểu với phần ký (vạch kẻ phía trên), chữ hướng dẫn bên trái */
 .finalBlock {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-3) var(--space-5);
-	margin: var(--space-4) 0 0;
-	padding: var(--space-4);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
+	margin: var(--space-5) 0 0;
+	padding: var(--space-5) 0 0;
+	border-top: 1px solid var(--color-gray-200);
 }
 .finalBlockError {
 	border-color: var(--color-error);
@@ -732,13 +749,6 @@
 @media (max-width: 640px) {
 	.signGrid {
 		grid-template-columns: 1fr;
-	}
-	/* Ô reCAPTCHA rộng cố định 304px: bỏ khung để vừa màn hẹp */
-	.finalBlock {
-		padding: var(--space-3) 0 0;
-		border-width: 1px 0 0;
-		border-radius: 0;
-		background: none;
 	}
 }
 
@@ -855,16 +865,15 @@
 	margin-top: var(--space-4);
 }
 
-/* Nội viện: thông tin đã có trong hồ sơ nhân viên (ẩn khỏi form, máy chủ tự điền) — bấm để nhập lại */
+/* Nội viện: thông tin đã có trong hồ sơ nhân viên (ẩn khỏi form, máy chủ tự điền) — bấm để nhập lại.
+   Không đóng khung riêng trong khung mục: vạch kẻ đứt bên dưới giống ranh giới giữa các nhóm ô (.subGroup) */
 .knownBox {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
 	margin-bottom: var(--space-5);
-	padding: var(--space-4);
-	border: 1px solid var(--tone-green-border);
-	border-radius: var(--radius-lg);
-	background: var(--tone-green-bg);
+	padding-bottom: var(--space-5);
+	border-bottom: 1px dashed var(--color-gray-200);
 }
 .knownTitle {
 	display: flex;
@@ -880,9 +889,6 @@
 	width: 18px;
 	height: 18px;
 	margin-top: 2px;
-}
-.knownBox .chip {
-	background: var(--color-white);
 }
 .knownDone {
 	margin: 0;
@@ -939,10 +945,11 @@
 	color: var(--color-primary-dark);
 	font-weight: var(--font-weight-semibold);
 }
+/* Nhóm ô mở/đóng (hóa đơn): ranh giới bằng vạch kẻ đứt như các nhóm ô khác, không đóng khung riêng */
 .collapse {
 	margin-top: var(--space-6);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
+	padding-top: var(--space-2);
+	border-top: 1px dashed var(--color-gray-200);
 }
 .collapseHead {
 	display: flex;
@@ -951,7 +958,7 @@
 	gap: var(--space-3);
 	width: 100%;
 	min-height: 56px;
-	padding: var(--space-3) var(--space-4);
+	padding: var(--space-3) 0;
 	border: none;
 	border-radius: var(--radius-lg);
 	background: none;
@@ -998,8 +1005,7 @@
 	color: var(--color-gray-600);
 }
 .collapseBody {
-	padding: var(--space-4) var(--space-4) var(--space-5);
-	border-top: 1px solid var(--color-gray-200);
+	padding: var(--space-3) 0 0;
 }
 
 /* Bước 5 */
@@ -1018,14 +1024,19 @@
 	margin-top: var(--space-2);
 }
 
+/* Xác minh email: phần đầu của mục "Xác nhận và ký", tách khỏi các cam kết bằng vạch kẻ (không đóng khung riêng) */
 .verify {
 	margin: var(--space-5) 0 var(--space-4);
-	padding: var(--space-4) var(--space-5);
-	/* reCAPTCHA rộng cố định 304px — không để nó đẩy cả trang cuộn ngang */
+	padding: 0 0 var(--space-5);
 	max-width: 100%;
-	overflow-x: auto;
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
+	border-bottom: 1px solid var(--color-gray-200);
+}
+/* Điện thoại: reCAPTCHA rộng cố định 304px — không để nó đẩy cả trang cuộn ngang
+   (chỉ cuộn ở màn hẹp: màn rộng không cắt mất vòng focus của ô nhập sát mép) */
+@media (max-width: 640px) {
+	.verify {
+		overflow-x: auto;
+	}
 }
 .verifyTitle {
 	display: flex;
@@ -1138,9 +1149,6 @@
 }
 .nextSteps {
 	margin: var(--space-6) 0;
-	padding: var(--space-4) var(--space-5);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
 	text-align: left;
 }
 .nextTitle {
@@ -1165,6 +1173,12 @@
 @media (max-width: 768px) {
 	.panel {
 		padding: var(--space-4);
+	}
+	.courseGrid {
+		margin-inline: calc(-1 * var(--space-4));
+	}
+	.courseItem {
+		padding-inline: var(--space-4);
 	}
 	.choiceGrid {
 		grid-template-columns: minmax(0, 1fr);
@@ -1229,27 +1243,32 @@
 	outline-offset: var(--focus-ring-offset);
 }
 
-/* ── Hồ sơ đính kèm: mỗi loại 1 ô ───────────────── */
+/* ── Hồ sơ đính kèm: mỗi loại 1 dòng ─────────────── */
+/* Nằm trong khung mục / khung kết quả tra cứu: các loại hồ sơ là dòng ngăn bằng vạch kẻ, không phải thẻ con */
 .slotGrid {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--space-4);
+	display: flex;
+	flex-direction: column;
 }
 .slot {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
 	min-width: 0;
-	padding: var(--space-4);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-white);
+	padding: var(--space-4) 0;
+	border: none;
+	background: transparent;
 }
-/* Chỉ 1 ô (vd nội viện chỉ nộp tờ trình) thì chiếm cả hàng, không bỏ trống nửa phải */
-.slotGrid > .slot:only-child {
-	grid-column: 1 / -1;
+.slot + .slot {
+	border-top: 1px solid var(--color-gray-100);
 }
-.slotError {
+.slotGrid > .slot:first-child {
+	padding-top: 0;
+}
+.slotGrid > .slot:last-child {
+	padding-bottom: 0;
+}
+/* Lỗi (thiếu file / file sai): vùng kéo thả viền đỏ, kèm dòng báo lỗi dưới ô */
+.slotError .slotDrop {
 	border-color: var(--tone-red-border);
 }
 .slotHead {
@@ -1307,15 +1326,12 @@
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-600);
 }
+/* File đã chọn: một dòng (ảnh thu nhỏ / biểu tượng + tên + nút), không đóng khung riêng */
 .slotFile {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-2) var(--space-3);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
 }
 /* Cùng khung 44px với ảnh thu nhỏ để file PDF và file ảnh thẳng hàng như nhau */
 .slotFileIcon {
@@ -1396,7 +1412,7 @@
 .slotFile .slotRemove {
 	color: var(--tone-red-fg);
 }
-/* Ô hẹp (điện thoại, lưới 2 cột): nút xuống hàng riêng, thẳng cột với tên file thay vì dạt phải */
+/* Ô hẹp (điện thoại): nút xuống hàng riêng, thẳng cột với tên file thay vì dạt phải */
 .slot {
 	container-type: inline-size;
 }
@@ -1470,16 +1486,14 @@
 	margin: 0 auto;
 }
 
-/* Khối tải giấy tờ đã điền sẵn (nội viện) */
+/* Khối tải giấy tờ đã điền sẵn (nội viện): phần đầu của mục, tách khỏi ô đính kèm bằng vạch kẻ */
 .draftDocs {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
 	margin-bottom: var(--space-5);
-	padding: var(--space-4);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
-	background: var(--color-gray-50);
+	padding-bottom: var(--space-5);
+	border-bottom: 1px solid var(--color-gray-200);
 }
 .draftTitle {
 	margin: 0;
@@ -1511,11 +1525,6 @@
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-800);
 }
-@media (min-width: 768px) {
-	.slotGrid {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-}
 @media (max-width: 480px) {
 	.slotFile {
 		flex-wrap: wrap;
@@ -1525,11 +1534,30 @@
 	}
 }
 
-/* Điện thoại: bỏ khung đệm quanh ô xác minh để reCAPTCHA (304px) vừa màn 360px */
+/* (Đặt cuối file: phải sau luật gốc .actionBar / .rulesBox và khối 768px mới thắng) */
+/* Điện thoại: header dính + thanh "Gửi đăng ký" dính từng chiếm ~230/812px. Thanh dưới chỉ còn nút
+   (dòng "Mục có dấu * là bắt buộc" đã thể hiện bằng dấu * đỏ cạnh từng ô) */
 @media (max-width: 640px) {
-	.verify {
-		padding: var(--space-3) 0;
-		border: none;
-		background: none;
+	.actionBar {
+		margin-left: calc(-1 * var(--space-4));
+		margin-right: calc(-1 * var(--space-4));
+		padding: var(--space-2) var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+		border-width: 1px 0 0;
+		border-radius: 0;
+	}
+	.submitNote {
+		display: none;
+	}
+	.submitBtn {
+		flex: 1 1 auto;
+	}
+	.nextLink {
+		flex: 1 1 100%;
+	}
+	/* Nội quy hiện hết theo trang, không lồng khung cuộn riêng trong trang cuộn (khó vuốt trên điện thoại).
+	   Điều kiện "đọc hết mới tích" vẫn giữ: StepRules theo dõi dòng "Hết nội quy" lọt vào màn hình. */
+	.rulesBox {
+		max-height: none;
+		overflow: visible;
 	}
 }

@@ -95,18 +95,25 @@ export default function TraineeLayout({
 	const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 	// Cùng mốc với @media (max-width: 1024px) trong CSS
 	const isNarrow = useMediaQuery(maxWidth('lg'));
+	// 641–1024 (máy tính bảng): cột icon luôn hiện như trang quản trị; bấm nút mở rộng ⇒ ngăn kéo đầy đủ.
+	// ≤640 (điện thoại) vẫn ngăn kéo ☰ + tab đáy.
+	const isPhone = useMediaQuery(maxWidth('sm'));
+	const isTablet = isNarrow && !isPhone;
 	const pageActionsRef = usePageActionsMarks();
 	// Kéo cửa sổ rộng quá mốc lg khi ngăn kéo đang mở: đóng luôn để lớp phủ không còn che trang
 	if (!isNarrow && drawerOpen) setDrawerOpen(false);
 	const drawerActive = isNarrow && drawerOpen;
+	const rail = isTablet && !drawerOpen;
 	const drawerTriggerRef = useRef<HTMLButtonElement>(null);
+	const railTriggerRef = useRef<HTMLButtonElement>(null);
 	const drawerCloseRef = useRef<HTMLButtonElement>(null);
 	const drawerRef = useRef<HTMLElement>(null);
 	useMobileDrawer({
 		active: drawerActive,
 		onClose: closeDrawer,
 		initialFocusRef: drawerCloseRef,
-		triggerRef: drawerTriggerRef,
+		// Đóng ngăn kéo ⇒ trả focus về nút đã mở nó (nút mở rộng ở cột icon, hoặc ☰)
+		triggerRef: isTablet ? railTriggerRef : drawerTriggerRef,
 		containerRef: drawerRef,
 	});
 
@@ -145,7 +152,7 @@ export default function TraineeLayout({
 			end={item.end}
 			className={({ isActive }) => `${cls} ${isActive ? activeCls : ''}`}
 			// Menu thu gọn chỉ còn icon: tên mục hiện khi rê chuột
-			title={opts.tooltip ? (collapsed ? item.label : undefined) : item.label}
+			title={opts.tooltip ? (collapsed || rail ? item.label : undefined) : item.label}
 			role={opts.menuitem ? 'menuitem' : undefined}
 			onClick={onNavigate}
 		>
@@ -180,17 +187,17 @@ export default function TraineeLayout({
 	const back = breadcrumbs?.[breadcrumbs.length - 1]?.path;
 
 	return (
-		<div className={`${styles.shell} ${collapsed ? styles.collapsed : ''}`}>
+		<div className={`${styles.shell} ${collapsed ? styles.collapsed : ''} ${isTablet ? styles.tabletShell : ''}`}>
 			<SkipLink />
 
 			{/* ══ MENU BÊN TRÁI ══ */}
 			<aside
 				ref={drawerRef}
 				id='trainee-sidebar'
-				className={`${styles.sidebar} ${drawerOpen ? styles.sidebarOpen : ''}`}
+				className={`${styles.sidebar} ${drawerOpen ? styles.sidebarOpen : ''} ${rail ? styles.rail : ''}`}
 				aria-label='Điều hướng học viên'
 				// Ngăn kéo đang đóng chỉ bị đẩy ra ngoài bằng transform: không cho Tab / trình đọc màn hình đi vào
-				inert={isNarrow && !drawerOpen ? true : undefined}
+				inert={isNarrow && !drawerOpen && !rail ? true : undefined}
 			>
 				<div className={styles.sidebarHead}>
 					{brand(true, styles.brand)}
@@ -219,11 +226,14 @@ export default function TraineeLayout({
 
 				<div className={styles.sidebarFoot}>
 					<button
+						ref={railTriggerRef}
 						type='button'
 						className={styles.collapseBtn}
-						onClick={toggleCollapsed}
-						title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-						aria-label={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+						onClick={rail ? () => setDrawerOpen(true) : toggleCollapsed}
+						title={rail || collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+						aria-label={rail || collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+						aria-expanded={rail ? false : undefined}
+						aria-controls={rail ? 'trainee-sidebar' : undefined}
 					>
 						<ChevLSvg />
 						<span className={styles.navLabel}>Thu gọn</span>

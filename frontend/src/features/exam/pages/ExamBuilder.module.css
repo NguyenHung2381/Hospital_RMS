@@ -222,7 +222,7 @@
 /* ── Trường nhập ── */
 .titleInput {
 	width: 100%;
-	border: 1px solid var(--color-gray-200);
+	border: 1px solid var(--outline);
 	border-radius: var(--radius-md);
 	padding: 10px 14px;
 	font-size: var(--font-size-lg);
@@ -270,7 +270,7 @@
 }
 .input {
 	height: 36px;
-	border: 1px solid var(--color-gray-200);
+	border: 1px solid var(--outline);
 	border-radius: var(--radius-md);
 	padding: 0 10px;
 	font-size: var(--font-size-sm);
@@ -365,13 +365,11 @@
 }
 
 /* ── Khu câu hỏi ── */
+/* Dòng "lấy từ ngân hàng …": chữ thường trong thẻ, icon xanh dẫn mắt — không tô nền thành hộp */
 .bankLine {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-2) var(--space-3);
-	border-radius: var(--radius-md);
-	background: var(--color-primary-pale);
 	color: var(--color-gray-700);
 	font-size: var(--font-size-sm);
 	flex-wrap: wrap;
@@ -410,8 +408,6 @@
 }
 
 .emptyQuestions {
-	border: 2px dashed var(--color-gray-200);
-	border-radius: var(--radius-lg);
 	padding: var(--space-8) var(--space-4);
 	text-align: center;
 	display: flex;
@@ -435,27 +431,22 @@
 	padding: 0;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
 }
+/* Mỗi câu 1 dòng kẻ vạch trong thẻ, không đóng hộp riêng */
 .qRow {
 	display: flex;
 	align-items: flex-start;
 	gap: var(--space-3);
-	padding: var(--space-3);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-md);
-	background: var(--color-white);
-	transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+	padding: var(--space-3) 0;
 }
-.qRow:hover {
-	border-color: var(--color-gray-300);
-	box-shadow: var(--shadow-sm);
+.qRow + .qRow {
+	border-top: 1px solid var(--color-gray-100);
 }
 .qRowDragging {
 	opacity: 0.45;
 }
+/* Đang kéo câu khác tới: vạch xanh ở mép trên dòng = chỗ sẽ thả */
 .qRowOver {
-	border-color: var(--color-primary);
 	box-shadow: 0 -2px 0 var(--color-primary);
 }
 .grip {
@@ -576,12 +567,10 @@
 .countGrid {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-	gap: var(--space-3);
+	gap: var(--space-4) var(--space-5);
 }
+/* Ô đếm theo loại câu: nằm trong thẻ → không đóng khung, tách bằng khoảng cách lưới */
 .countCard {
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-md);
-	padding: var(--space-3) var(--space-4);
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
@@ -598,9 +587,6 @@
 	background: var(--color-primary);
 	border-radius: inherit;
 	transition: width var(--transition-base);
-}
-.countShort {
-	border-color: var(--tone-red-border);
 }
 .countShort .bar span {
 	background: var(--color-error);
@@ -663,10 +649,8 @@
 	grid-template-columns: 1fr 1fr;
 	gap: var(--space-2);
 }
+/* Số câu / tổng điểm: số to trên nhãn nhỏ, không đặt trong ô tô nền */
 .summaryNums > div {
-	background: var(--color-primary-pale);
-	border-radius: var(--radius-md);
-	padding: var(--space-3);
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -843,13 +827,14 @@
 }
 
 /* ── Xem trước ── */
+/* Tờ đề xem trước — lớp khung duy nhất; câu hỏi / đáp án bên trong là dòng phẳng */
 .previewPaper {
-	background: var(--color-gray-50);
+	background: var(--color-white);
+	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-md);
 	padding: var(--space-5);
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-4);
 	max-height: 62vh;
 	overflow: auto;
 }
@@ -888,13 +873,16 @@
 	color: var(--tone-amber-fg);
 }
 .previewQuestion {
-	background: var(--color-white);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-md);
-	padding: var(--space-4);
+	padding: var(--space-4) 0;
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
+}
+.previewQuestion + .previewQuestion {
+	border-top: 1px solid var(--color-gray-100);
+}
+.previewQuestion:last-child {
+	padding-bottom: 0;
 }
 .previewLabel {
 	font-size: var(--font-size-sm);
@@ -906,21 +894,22 @@
 	flex-direction: column;
 	gap: 6px;
 }
+/* Đáp án: dòng chữ có vòng chữ cái, không đóng hộp; đáp án đúng tô vòng chữ cái + chữ xanh */
 .previewOption {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: 8px 10px;
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-md);
+	padding: 2px 0;
 	font-size: var(--font-size-sm);
 	color: var(--color-gray-800);
 }
 .previewOptionCorrect {
-	border-color: var(--tone-green-border);
-	background: var(--tone-green-bg);
 	color: var(--tone-green-fg);
 	font-weight: var(--font-weight-semibold);
+}
+.previewOptionCorrect .optionLetter {
+	border-color: var(--tone-green-border);
+	background: var(--tone-green-bg);
 }
 .optionLetter {
 	width: 22px;

@@ -2078,7 +2078,7 @@ export default function CmeManualRecords() {
 							value={deptFilter}
 							onChange={(e) => setDeptFilter(e.target.value)}
 						>
-							<option value=''>Mọi khoa/phòng</option>
+							<option value=''>Khoa/phòng</option>
 							{departments.map((d) => (
 								<option key={d} value={d}>
 									{d}
@@ -2091,7 +2091,7 @@ export default function CmeManualRecords() {
 							value={categoryFilter}
 							onChange={(e) => setCategoryFilter(e.target.value)}
 						>
-							<option value=''>Mọi danh mục</option>
+							<option value=''>Danh mục</option>
 							<option value={NO_CATEGORY}>Không thuộc danh mục</option>
 							{categories.map((c) => (
 								<option key={c.id} value={c.id}>
@@ -2105,7 +2105,7 @@ export default function CmeManualRecords() {
 							value={evidenceFilter}
 							onChange={(e) => setEvidenceFilter(e.target.value as '' | 'yes' | 'no')}
 						>
-							<option value=''>Minh chứng: tất cả</option>
+							<option value=''>Minh chứng</option>
 							<option value='yes'>Có minh chứng</option>
 							<option value='no'>Chưa có minh chứng</option>
 						</select>

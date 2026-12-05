@@ -13,6 +13,7 @@ import { coursePath } from '../utils/traineePaths';
 import { myTuitionApi } from '../../tuition/api/tuitionApi';
 import { formatVnd, type TuitionItem } from '../../tuition/types/tuition.type';
 import { useModules } from '@/shared/hooks/useModules';
+import { DISPLAY_STATUS_ORDER } from '../../course/types/course.type';
 import styles from './TraineePortal.module.css';
 
 /** Trang chủ cổng học viên: việc cần làm hôm nay + khóa đang học + lịch sắp tới. */
@@ -33,9 +34,12 @@ export default function TraineeHome() {
 	const name = getStoredUser<StoredUser>()?.full_name ?? '';
 
 	const enrolled = data?.enrolled ?? [];
+	// Trang chủ: khóa đang học lên trước, khóa đã xong xuống cuối (API xếp theo ngày khai giảng)
+	const byStatus = [...enrolled].sort((a, b) => DISPLAY_STATUS_ORDER[a.display_status] - DISPLAY_STATUS_ORDER[b.display_status]);
 	const sessions = (data?.upcoming_sessions ?? []).filter((s) => s.my_role === 'learning');
 	const next = sessions[0];
-	const active = enrolled.filter((c) => c.enrollment_status === 'approved' && c.display_status !== 'completed');
+	// Chỉ khóa đang diễn ra — khóa sắp khai giảng / đang mở đăng ký chưa phải "đang học"
+	const active = enrolled.filter((c) => c.enrollment_status === 'approved' && c.display_status === 'in_progress');
 	const examCourses = enrolled.filter((c) => c.open_exam_count > 0);
 	const openExams = examCourses.reduce((t, c) => t + c.open_exam_count, 0);
 	const pending = enrolled.filter((c) => c.enrollment_status === 'pending' || c.enrollment_status === 'waitlisted');
@@ -57,7 +61,7 @@ export default function TraineeHome() {
 
 	return (
 		<TraineeLayout>
-			<PortalHomeHeader label={name ? 'Cổng học viên · ' + name : 'Cổng học viên'} title='Lịch học của tôi' detail={formatDateVN(new Date())}>
+			<PortalHomeHeader label={name ? 'Cổng học viên · ' + name : 'Cổng học viên'} title='Tổng quan học tập' detail={formatDateVN(new Date())}>
 				{data && <>
 					<p>Buổi học tiếp theo</p>
 					<h2>{next ? next.subject_name || next.course_name : 'Chưa có lịch trong 30 ngày tới'}</h2>
@@ -171,7 +175,9 @@ export default function TraineeHome() {
 						))}
 					</div>
 
-					<div className={styles.twoCol}>
+					{/* Chưa có buổi nào trong 30 ngày tới (banner đã báo) ⇒ khóa học chiếm hết chiều ngang,
+					    không để 1 cột lịch trống bên phải */}
+					<div className={sessions.length ? styles.twoCol : undefined}>
 						<Card>
 							<Card.Header
 								icon={<BookOpenSvg />}
@@ -194,8 +200,8 @@ export default function TraineeHome() {
 										desc={openCourses ? 'Xem các khóa đang mở đăng ký để đăng ký học.' : 'Khi được ghi danh, khóa học sẽ hiện ở đây.'}
 									/>
 								) : (
-									<div className={styles.courseGrid}>
-										{enrolled.slice(0, 4).map((c) => (
+									<div className={styles.courseRows}>
+										{byStatus.slice(0, 4).map((c) => (
 											<CourseCard
 												key={c.enrollment_id}
 												c={c}
@@ -206,6 +212,7 @@ export default function TraineeHome() {
 							</Card.Body>
 						</Card>
 
+						{sessions.length > 0 && (
 						<Card>
 							<Card.Header
 								icon={<CalendarSvg />}
@@ -220,21 +227,18 @@ export default function TraineeHome() {
 								}
 							/>
 							<Card.Body>
-								{sessions.length === 0 ? (
-									<div className={styles.muted}>Chưa có buổi học nào được xếp.</div>
-								) : (
-									<div className={styles.sessionList}>
-										{sessions.slice(0, 6).map((s, i) => (
-											<SessionItem
-												key={s.id}
-												s={s}
-												highlight={i === 0}
-											/>
-										))}
-									</div>
-								)}
+								<div className={styles.sessionList}>
+									{sessions.slice(0, 6).map((s, i) => (
+										<SessionItem
+											key={s.id}
+											s={s}
+											highlight={i === 0}
+										/>
+									))}
+								</div>
 							</Card.Body>
 						</Card>
+						)}
 					</div>
 				</>
 			)}

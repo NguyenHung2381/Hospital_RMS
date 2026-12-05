@@ -16,14 +16,13 @@ import React, {
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { apiClient } from '@/shared/api/axios';
 import Logo from '../../assets/logo.png';
 import { logout, type LoginUser } from '../../features/auth/api/authApi';
+import { pendingEnrollmentsQuery } from '../../features/course/api/courseApi';
 import { getMyTasks } from '../../features/my-tasks/api/myTasksApi';
 import { NotificationPanel } from '../../features/notifications/components/NotificationPanel';
 import { useNotifications } from '../../features/notifications/hooks/useNotifications';
 import { toNotif } from '../../features/notifications/utils/notifUtils';
-import { getTopics } from '../../features/topics/api/topicApi';
 import TwoFactorReminder from '../../shared/components/TwoFactorReminder';
 import { useMediaQuery } from '../../shared/hooks/useMediaQuery';
 import { usePageActionsMarks } from '../../shared/hooks/usePageActionsMarks';
@@ -60,7 +59,11 @@ export interface AdminLayoutProps {
 	children?: React.ReactNode;
 	pageTitle?: string;
 	pageSubtitle?: string;
-	breadcrumbs?: { label: string }[];
+	/** Cấp giữa (ngoài nhóm menu). Nhãn trùng tên một nhóm menu bị bỏ — nhóm luôn
+	 *  lấy theo sidebar để đường dẫn và menu không nói 2 kiểu. */
+	breadcrumbs?: { label: string; path?: string }[];
+	/** Trang chi tiết (vd 1 khóa học): hiện làm cấp cuối, tên mục menu thành liên kết về danh sách. */
+	currentCrumb?: string;
 	headerActions?: React.ReactNode;
 	/** Mục menu cần tô sáng khi không suy ra được từ URL (vd chi tiết khóa → loại của khóa). */
 	activeKey?: string;
@@ -72,6 +75,7 @@ export default function AdminLayout({
 	pageTitle,
 	pageSubtitle,
 	breadcrumbs,
+	currentCrumb,
 	headerActions: pageActions,
 	activeKey,
 }: AdminLayoutProps) {
@@ -114,11 +118,17 @@ export default function AdminLayout({
 	});
 
 	const isMobile = useMediaQuery(maxWidth('lg'));
+	// Tablet (769–1024px): sidebar thu thành thanh icon luôn hiện thay vì giấu hẳn sau nút ☰ —
+	// vẫn chuyển trang bằng 1 chạm; bấm nút mở rộng ở logo thì bung ngăn kéo đầy đủ đè lên.
+	const isPhone = useMediaQuery(maxWidth('md'));
+	const isTablet = isMobile && !isPhone;
 	const pageActionsRef = usePageActionsMarks();
 
-	const effectiveCollapsed = isMobile ? false : collapsed;
-
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
+	// Thanh icon đang hiện (tablet, ngăn kéo chưa mở)
+	const rail = isTablet && !mobileNavOpen;
+	const effectiveCollapsed = rail || (!isMobile && collapsed);
+
 	const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
 	// Kéo cửa sổ rộng quá mốc lg khi drawer đang mở: đóng luôn, để lớp phủ
 	// không còn che trang và lần sau thu hẹp lại không tự bật drawer.
@@ -126,13 +136,15 @@ export default function AdminLayout({
 	// Drawer mobile thật sự đang hiện: màn hẹp và đang mở
 	const drawerActive = isMobile && mobileNavOpen;
 	const mobileTriggerRef = useRef<HTMLButtonElement>(null);
+	// Nút mở ngăn kéo trên thanh icon (tablet) — đóng ngăn kéo thì trả focus về đây
+	const railTriggerRef = useRef<HTMLButtonElement>(null);
 	const drawerCloseRef = useRef<HTMLButtonElement>(null);
 	const drawerRef = useRef<HTMLElement>(null);
 	useMobileDrawer({
 		active: drawerActive,
 		onClose: closeMobileNav,
 		initialFocusRef: drawerCloseRef,
-		triggerRef: mobileTriggerRef,
+		triggerRef: isTablet ? railTriggerRef : mobileTriggerRef,
 		containerRef: drawerRef,
 	});
 
@@ -175,7 +187,6 @@ export default function AdminLayout({
 
 	// ── Nav badge counts (từ API) ────────────
 	const [navBadges, setNavBadges] = useState<{
-		topics?: number;
 		myTasks?: number;
 		notifications?: number;
 	}>({});
@@ -184,12 +195,11 @@ export default function AdminLayout({
 		// myTasks: số việc THỰC SỰ chờ actor này (đề tài chờ duyệt theo
 		// allowed_actions + chấm tiến độ hội đồng). Không đặt thêm badge ở mục
 		// "Phê duyệt" — số đó đã nằm trong "Việc của tôi", hiện 2 lần gây trùng.
-		Promise.all([getTopics({ limit: 1 }), getMyTasks()])
-			.then(([topicsRes, tasks]) => {
-				setNavBadges({
-					topics: topicsRes.pagination.total,
-					myTasks: tasks.total || undefined,
-				});
+		// Không đặt badge TỔNG số đề tài ở "Đề tài & phê duyệt": người dùng đọc
+		// mọi con số trên menu là "đang chờ tôi" (audit 2026-12-04).
+		getMyTasks()
+			.then((tasks) => {
+				setNavBadges({ myTasks: tasks.total || undefined });
 			})
 			.catch(() => {});
 	}, []);
@@ -204,8 +214,7 @@ export default function AdminLayout({
 	// Dùng chung cache với trang Đăng ký chờ duyệt.
 	const canApproveEnrollments = has('courses:approve') && modules.training !== false;
 	const { data: pendingEnrollments, refetch: refetchPendingEnrollments } = useQuery({
-		queryKey: ['courses', 'pending-enrollments'],
-		queryFn: () => apiClient.get<unknown[]>('/courses/pending-enrollments'),
+		...pendingEnrollmentsQuery,
 		enabled: canApproveEnrollments,
 		staleTime: 30_000,
 	});
@@ -256,6 +265,17 @@ export default function AdminLayout({
 	const currentLabel =
 		NAV_GROUPS.flatMap((g) => g.items).find((i) => i.key === activePage)
 			?.label ?? 'Tổng quan';
+	// Cấp đầu đường dẫn = nhóm menu chứa trang (khớp sidebar), không phải tên phần mềm
+	const currentSection = NAV_GROUPS.find((g) => g.items.some((i) => i.key === activePage))?.section;
+	const sectionNames = new Set(NAV_GROUPS.map((g) => g.section));
+	// Quy ước cũ: cấp đầu (không link) của `breadcrumbs` là tên nhóm do trang tự ghi —
+	// có khi lệch sidebar ("Đào tạo" cho Bảng công, "Hệ thống" cho Khảo sát) ⇒ thay bằng nhóm thật.
+	const extraCrumbs = currentSection && breadcrumbs?.[0] && !breadcrumbs[0].path ? breadcrumbs.slice(1) : (breadcrumbs ?? []);
+	const crumbs: { label: string; path?: string }[] = [
+		...(currentSection ? [{ label: currentSection }] : []),
+		...extraCrumbs.filter((bc) => !sectionNames.has(bc.label) && bc.label !== currentLabel),
+		...(currentCrumb && activePage ? [{ label: currentLabel, path: allowedTabs(activePage)?.[0]?.to ?? KEY_TO_PATH[activePage] }] : []),
+	];
 
 	const sectionTabs = sectionTabsOf(location.pathname)?.filter(tabVisible);
 
@@ -291,9 +311,10 @@ export default function AdminLayout({
 			<aside
 				ref={drawerRef}
 				id='admin-sidebar'
-				className={`${styles.sidebar} ${effectiveCollapsed ? styles.collapsed : ''} ${mobileNavOpen ? styles.mobileDrawerOpen : ''}`}
+				className={`${styles.sidebar} ${effectiveCollapsed ? styles.collapsed : ''} ${mobileNavOpen ? styles.mobileDrawerOpen : ''} ${isTablet ? styles.tablet : ''} ${rail ? styles.rail : ''}`}
 				// Drawer mobile đang đóng nằm ngoài màn hình: không cho Tab / trình đọc màn hình đi vào
-				inert={isMobile && !mobileNavOpen ? true : undefined}
+				// (thanh icon tablet thì đang hiện — vẫn dùng được)
+				inert={isMobile && !mobileNavOpen && !rail ? true : undefined}
 			>
 				{/* Header */}
 				<div className={styles.sidebarHeader}>
@@ -306,12 +327,16 @@ export default function AdminLayout({
 								/>
 							</div>
 							<button
+								ref={railTriggerRef}
 								type='button'
 								className={styles.collapseBtn}
-								onClick={toggleSidebar}
+								// Thanh icon tablet: "mở rộng" = bung ngăn kéo đè lên (không đẩy nội dung)
+								onClick={rail ? () => setMobileNavOpen(true) : toggleSidebar}
 								aria-label={
 									effectiveCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'
 								}
+								aria-expanded={rail ? false : undefined}
+								aria-controls={rail ? 'admin-sidebar' : undefined}
 								title={effectiveCollapsed ? 'Mở rộng' : 'Thu gọn'}
 							>
 								<ChevLSvg />
@@ -394,7 +419,7 @@ export default function AdminLayout({
 												);
 											}}
 											title={
-												collapsed
+												effectiveCollapsed
 													? PENDING_BADGE_KEYS.has(item.key) && (badges[item.key as keyof typeof badges] ?? 0) > 0
 														? `${item.label} (${badges[item.key as keyof typeof badges]} đang chờ)`
 														: item.label
@@ -466,7 +491,7 @@ export default function AdminLayout({
 							ref={userMenuTriggerRef}
 							type='button'
 							className={styles.userCard}
-							title={collapsed ? userName : undefined}
+							title={effectiveCollapsed ? userName : undefined}
 							aria-haspopup='menu'
 							aria-expanded={userMenuOpen}
 							onClick={toggleUserMenu}
@@ -511,7 +536,7 @@ export default function AdminLayout({
 								alt='Logo'
 								className={styles.mobileBrandLogo}
 							/>
-							<span className={styles.mobileBrandTitle}>Hospital RMS</span>
+							<span className={styles.mobileBrandTitle}>NCKH &amp; Đào tạo</span>
 						</div>
 						{/* Breadcrumb */}
 						<nav
@@ -519,31 +544,34 @@ export default function AdminLayout({
 							aria-label='Vị trí trang'
 						>
 							<ol className={styles.breadcrumbList}>
-								{[
-									'Hospital RMS',
-									// Bỏ cấp trùng tên mục menu (vd trang CME ghi "Tín chỉ CME" = tên mục gộp)
-									...(breadcrumbs?.map((bc) => bc.label).filter((l) => l !== currentLabel) ?? []),
-								].map(
-									(label, i) => (
-										<li
-											key={i}
-											className={styles.breadcrumbItem}
-										>
-											{label}
-											<span
-												className={styles.breadcrumbSep}
-												aria-hidden='true'
+								{crumbs.map((bc, i) => (
+									<li
+										key={i}
+										className={styles.breadcrumbItem}
+									>
+										{bc.path ? (
+											<Link
+												to={bc.path}
+												className={styles.breadcrumbLink}
 											>
-												/
-											</span>
-										</li>
-									),
-								)}
+												{bc.label}
+											</Link>
+										) : (
+											bc.label
+										)}
+										<span
+											className={styles.breadcrumbSep}
+											aria-hidden='true'
+										>
+											/
+										</span>
+									</li>
+								))}
 								<li
 									className={styles.breadcrumbCurrent}
 									aria-current='page'
 								>
-									{currentLabel}
+									{currentCrumb ?? currentLabel}
 								</li>
 							</ol>
 						</nav>

@@ -133,6 +133,7 @@ export default function SeminarTicket() {
 
 	return (
 		<PublicLayout
+			plain
 			bare
 			title='Vé tham dự hội nghị'
 			subtitle={ticket.seminar.title}

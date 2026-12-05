@@ -89,7 +89,7 @@
 
 .formInput {
 	padding: 9px 12px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-800);
@@ -193,7 +193,7 @@
 }
 .memberSearchInput {
 	padding: 9px 12px 9px 36px;
-	border: 1.5px solid var(--color-gray-200);
+	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-800);
@@ -418,11 +418,11 @@
 	gap: var(--space-3);
 }
 
+/* Mỗi đợt là một dòng của thẻ (không phải thẻ con): vạch kẻ ngăn dòng,
+ * dòng cuối dùng luôn góc bo dưới của thẻ ngoài. */
 .roundPickerList {
-	padding: var(--space-4) var(--space-5);
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
 }
 
 .roundPickerItem {
@@ -431,17 +431,28 @@
 	gap: var(--space-3);
 	width: 100%;
 	text-align: left;
-	padding: 14px 16px;
-	background: var(--color-white);
-	border: 1.5px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
+	padding: var(--space-4) var(--space-6);
+	background: transparent;
+	border: none;
 	cursor: pointer;
-	transition: all 0.15s;
+	transition: background-color 0.15s var(--ease-out);
+}
+
+.roundPickerItem + .roundPickerItem {
+	border-top: 1px solid var(--color-gray-100);
+}
+
+.roundPickerItem:last-child {
+	border-radius: 0 0 var(--radius-xl) var(--radius-xl);
 }
 
 .roundPickerItem:hover {
-	border-color: var(--color-primary);
 	background: var(--color-primary-pale);
+}
+
+.roundPickerItem:focus-visible {
+	outline: 2px solid var(--color-primary-dark);
+	outline-offset: -2px;
 }
 
 .roundPickerItemMain {
@@ -456,19 +467,6 @@
 	font-size: var(--font-size-sm);
 	font-weight: 700;
 	color: var(--color-gray-800);
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex-wrap: wrap;
-}
-
-.roundPickerItemYear {
-	font-size: var(--font-size-2xs);
-	font-weight: 600;
-	color: var(--color-gray-500);
-	background: var(--color-gray-100);
-	padding: 2px 8px;
-	border-radius: 999px;
 }
 
 .roundPickerItemWindow {
@@ -499,15 +497,23 @@
 	width: 14px;
 	height: 14px;
 }
-/* Vòng nghiên cứu đã chọn — thẻ ngang toàn chiều rộng */
+
+/* Màn hẹp: chữ "Chọn đợt này" chiếm gần nửa dòng, đẩy tên đợt xuống dòng →
+ * chỉ giữ mũi tên (tên nút vẫn là tên đợt). */
+@media (max-width: 640px) {
+	.roundPickerItem {
+		padding: var(--space-4);
+	}
+	.roundPickerItemCtaText {
+		display: none;
+	}
+}
+
+/* Đợt nghiên cứu đã chọn — một dòng trong thẻ form (không đóng khung riêng) */
 .roundCard {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 12px 14px;
-	border: 1.5px solid var(--tone-blue-border);
-	border-radius: var(--radius-lg);
-	background: linear-gradient(135deg, var(--color-gray-50) 0%, #ffffff 100%);
 }
 
 .roundCardIcon {
@@ -636,21 +642,21 @@
 	font-weight: 700;
 }
 
+/* Mỗi đề tài chờ gửi là một dòng full-bleed trong thẻ, ngăn bằng vạch kẻ */
 .pendingList {
-	padding: var(--space-3) var(--space-5);
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
 }
 
 .pendingItem {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 10px 12px;
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-lg);
+	padding: var(--space-3) var(--space-6);
+}
+
+.pendingItem + .pendingItem {
+	border-top: 1px solid var(--color-gray-100);
 }
 
 .pendingNum {

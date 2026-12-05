@@ -17,6 +17,8 @@ type Meta = {
 
 type Props = {
 	topic: Topic;
+	/** Số người trong danh sách thành viên đang hiển thị — API chi tiết không trả member_count */
+	memberCount: number;
 	meta: Meta;
 	canEditTitle: boolean;
 	canEditInfo: boolean;
@@ -32,6 +34,7 @@ type Props = {
 
 export default function InfoTab({
 	topic,
+	memberCount,
 	meta,
 	canEditTitle,
 	canEditInfo,
@@ -184,7 +187,7 @@ export default function InfoTab({
 				</div>
 				<div className={styles.fact}>
 					<div className={styles.factLabel}>Thành viên</div>
-					<div className={styles.factValue}>{topic.member_count ?? 0} người</div>
+					<div className={styles.factValue}>{memberCount} người</div>
 				</div>
 				<div className={styles.fact}>
 					<div className={styles.factLabel}>Tiến độ</div>

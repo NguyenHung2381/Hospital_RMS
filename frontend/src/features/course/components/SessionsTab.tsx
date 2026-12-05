@@ -814,7 +814,7 @@ export function SessionsTab({
 				</div>
 			)}
 
-			<div className={tbl.tableCard}>
+			<div className={`${tbl.tableCard} ${styles.panelTable}`}>
 				<div className={tbl.tableHeader}>
 					<div className={tbl.tableHeaderLeft}>
 						<span className={tbl.tableTitle}>Lịch học theo bài</span>
