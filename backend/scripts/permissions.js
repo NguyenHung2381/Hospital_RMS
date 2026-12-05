@@ -26,7 +26,13 @@ ${keys.map((k) => `\t'${k}',`).join('\n')}
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 `;
 	fs.mkdirSync(path.dirname(out), { recursive: true });
-	const before = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null;
+	// Đọc thẳng, chưa có file thì coi như rỗng — không kiểm tra tồn tại trước (tránh race)
+	let before = null;
+	try {
+		before = fs.readFileSync(out, 'utf8');
+	} catch (err) {
+		if (err.code !== 'ENOENT') throw err;
+	}
 	if (before === content) {
 		console.log(`permissions.generated.ts đã cập nhật (${keys.length} quyền).`);
 	} else {
