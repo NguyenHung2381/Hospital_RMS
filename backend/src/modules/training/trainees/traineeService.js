@@ -17,6 +17,7 @@ const { lockAccountOf } = require('./traineeAccountService');
 const {
 	traineeSelectWith,
 	maskSensitive,
+	isMaskedNationalId,
 	canReadSensitive,
 	getAll,
 } = require('./traineeListService');
@@ -110,6 +111,9 @@ const create = async (data, actorId, { fetch = true, actor = null, onWrite } = {
 // Không có học viên ⇒ null (không ghi gì).
 /** @param {any} id @param {any} data @param {any} actorId @param {{ actor?: any, onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
 const update = async (id, data, actorId, { actor = null, onWrite } = {}) => {
+	// Người thiếu quyền 'trainees:read_sensitive' chỉ nhận CCCD đã che (••••8901) — form sửa gửi lại
+	// nguyên giá trị đó thì coi như không đổi CCCD, không ghi đè số thật.
+	if (isMaskedNationalId(data.national_id)) data = { ...data, national_id: undefined };
 	const sets = [`updated_at = ${nowSql}`, 'updated_by = @actor_id'];
 	/** @type {any[][]} tham số của câu UPDATE, gắn vào request trong transaction */
 	const params = [

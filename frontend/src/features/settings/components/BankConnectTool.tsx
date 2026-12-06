@@ -1,4 +1,4 @@
-// Công cụ cuối nhóm "Kết nối ngân hàng" (Cấu hình hệ thống → Đào tạo): đường dẫn webhook để
+// Công cụ cuối nhóm "Kết nối ngân hàng" (Cấu hình hệ thống → Học phí): đường dẫn webhook để
 // khai với ngân hàng, tình trạng nhận giao dịch, và thử đối soát 1 nội dung chuyển khoản
 // (không ghi gì) — tất cả theo cấu hình ĐÃ LƯU.
 import { useEffect, useState } from 'react';

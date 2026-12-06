@@ -206,7 +206,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 					<InfoSvg />
 					<span>
 						{!data.fp_sync
-							? 'Đồng bộ vân tay đang tắt (Cấu hình hệ thống → Máy chấm công) nên chỉ ghép lượt chấm, không chép vân tay.'
+							? 'Đồng bộ vân tay đang tắt (Cấu hình hệ thống → Điểm danh → Máy chấm công vân tay) nên chỉ ghép lượt chấm, không chép vân tay.'
 							: 'Máy chỉ dùng cho hội nghị nên chỉ ghép lượt chấm, không chép vân tay.'}
 					</span>
 				</div>

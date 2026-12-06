@@ -139,7 +139,7 @@ export default function BankReconcile() {
 			{conn && !conn.provider && (
 				<div className={s.notice} role='status'>
 					<span>Chưa bật kết nối ngân hàng — chưa có giao dịch mới nào được nhận.</span>
-					<Link className={s.noticeLink} to='/admin/settings?tab=training'>
+					<Link className={s.noticeLink} to='/admin/settings?tab=tuition'>
 						Mở cấu hình
 					</Link>
 				</div>
@@ -147,7 +147,7 @@ export default function BankReconcile() {
 			{conn?.provider && !conn.auto_confirm && (
 				<div className={s.notice} role='status'>
 					<span>Tự xác nhận đang tắt: mọi giao dịch vào "Chờ xử lý", đã gợi ý sẵn mã ghi danh dò được.</span>
-					<Link className={s.noticeLink} to='/admin/settings?tab=training'>
+					<Link className={s.noticeLink} to='/admin/settings?tab=tuition'>
 						Mở cấu hình
 					</Link>
 				</div>

@@ -33,11 +33,15 @@ const traineeSelectWith = (extraCols = '', extraJoins = '') => `
 // Che bớt CCCD (chỉ hiện 4 số cuối) cho người không có quyền xem dữ liệu
 // nhạy cảm — actor=null hoặc thiếu quyền 'trainees:read_sensitive'/system:manage
 // đều bị che.
+const MASK_PREFIX = '••••';
 const maskSensitive = (row, canSeeSensitive) => {
 	if (canSeeSensitive || !row.national_id) return row;
 	const id = String(row.national_id);
-	return { ...row, national_id: id.length > 4 ? `••••${id.slice(-4)}` : '••••' };
+	return { ...row, national_id: id.length > 4 ? `${MASK_PREFIX}${id.slice(-4)}` : MASK_PREFIX };
 };
+// Giá trị CCCD đã che ở trên (form sửa của người thiếu quyền gửi lại nguyên) — không phải số thật,
+// không được ghi đè CCCD trong DB.
+const isMaskedNationalId = (v) => typeof v === 'string' && v.startsWith(MASK_PREFIX);
 
 const canReadSensitive = (actor) => hasPermission(actor, 'trainees', 'read_sensitive');
 
@@ -283,4 +287,11 @@ const getFilterOptions = async ({ training_type_id = undefined } = {}) => {
 	};
 };
 
-module.exports = { traineeSelectWith, maskSensitive, canReadSensitive, getAll, getFilterOptions };
+module.exports = {
+	traineeSelectWith,
+	maskSensitive,
+	isMaskedNationalId,
+	canReadSensitive,
+	getAll,
+	getFilterOptions,
+};
