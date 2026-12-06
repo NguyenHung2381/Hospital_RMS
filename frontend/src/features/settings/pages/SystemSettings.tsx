@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { Button, Card, SearchInput, UnsavedChangesModal } from '../../../shared/components';
 import { useUnsavedChangesGuard } from '../../../shared/hooks/useUnsavedChangesGuard';
@@ -20,13 +21,18 @@ import RecaptchaTestPanel from '../components/RecaptchaTestPanel';
 import { AttendanceHelper, ClamavTestTool, HolidayPreview, MailTestTool } from '../components/SettingTools';
 import { MailAccountsTool } from '../components/MailAccountsTool';
 import { BankConnectTool } from '../components/BankConnectTool';
+import { SIGNING_STATUS_KEY } from '../../signing/hooks/useSigningStatus';
 import {
 	CATS,
 	FIELDS,
+	JSON_KEYS,
 	SECTIONS,
 	buildBackup,
+	buildJsonValue,
 	displayValue,
+	jsonFlag,
 	parseBackup,
+	parseJsonObject,
 	parseMatrix,
 	sectionFields,
 	serializeMatrix,
@@ -34,6 +40,7 @@ import {
 	splitList,
 	type Field,
 	type Group,
+	type Section,
 	type Values,
 } from '../config/sections';
 import { foldText } from '@/shared/utils/helper';
@@ -42,6 +49,9 @@ export default function SystemSettings() {
 	const [saved, setSaved] = useState<Values>({});
 	const [form, setForm] = useState<Values>({});
 	const [env, setEnv] = useState<Values>({}); // giá trị đang áp dụng từ .env khi chưa đặt qua UI
+	// Chuỗi JSON đang lưu của khóa có ô ảo (SIGNING_CONFIG) — lưu thì gộp ô ảo vào đây
+	const [jsonRaw, setJsonRaw] = useState<Values>({});
+	const qc = useQueryClient();
 	const [params, setParams] = useSearchParams();
 	const [query, setQuery] = useState('');
 	const [showPass, setShowPass] = useState(false);
@@ -76,9 +86,17 @@ export default function SystemSettings() {
 				const v: Values = {};
 				const e: Values = {};
 				const secrets: Record<string, boolean> = {};
+				const raws: Values = Object.fromEntries(
+					JSON_KEYS.map((k) => {
+						const r = rows.find((x) => x.setting_key === k);
+						return [k, r?.value ?? r?.effective ?? ''];
+					}),
+				);
 				for (const f of FIELDS) {
 					const r = rows.find((x) => x.setting_key === f.key);
-					if (f.type === 'bool') {
+					if (f.json) {
+						v[f.key] = jsonFlag(parseJsonObject(raws[f.json.key]), f.json.path);
+					} else if (f.type === 'bool') {
 						v[f.key] = r?.effective === 'true' || r?.effective === 'false' ? r.effective : String(!!f.defaultOn);
 					} else if (f.type === 'multi') {
 						v[f.key] = r?.effective || f.defaultValue || '';
@@ -89,6 +107,7 @@ export default function SystemSettings() {
 					if (f.type === 'password') secrets[f.key] = !!r?.has_value;
 				}
 				setHasSecret(secrets);
+				setJsonRaw(raws);
 				setSaved(v);
 				setForm(v);
 				setEnv(e);
@@ -102,16 +121,20 @@ export default function SystemSettings() {
 
 	const set = (key: string, value: string) => {
 		setForm((p) => ({ ...p, [key]: value }));
+		const jsonKey = FIELDS.find((f) => f.key === key)?.json?.key;
 		setServerErrors((p) => {
-			if (!(key in p)) return p;
+			if (!(key in p) && !(jsonKey && jsonKey in p)) return p;
 			const rest = { ...p };
 			delete rest[key];
+			if (jsonKey) delete rest[jsonKey];
 			return rest;
 		});
 	};
 	const isDirty = (f: Field) => form[f.key] !== saved[f.key];
 	const dirty = FIELDS.filter(isDirty);
 	const on = (key: string) => saved[key] === 'true';
+	// Phân hệ chứa mục đang tắt (theo form — gạt ở tab Phân hệ là thấy ngay)
+	const sectionModuleOff = (s: Section) => !!s.module && form[s.module.key] === 'false';
 
 	const errorOf = (f: Field): string | null => {
 		const v = (form[f.key] ?? '').trim();
@@ -122,7 +145,7 @@ export default function SystemSettings() {
 			if (f.min !== undefined && n < f.min) return `Nhỏ nhất là ${f.min}`;
 			if (f.max !== undefined && n > f.max) return `Lớn nhất là ${f.max}`;
 		}
-		return serverErrors[f.key] ?? null;
+		return serverErrors[f.key] ?? (f.json && serverErrors[f.json.key]) ?? null;
 	};
 	const invalid = dirty.filter((f) => errorOf(f));
 
@@ -151,10 +174,17 @@ export default function SystemSettings() {
 		setSaving(true);
 		try {
 			// Một request cho mọi thay đổi — máy chủ kiểm cả lô rồi lưu trong một transaction
-			const r = await settingsApi.saveMany(Object.fromEntries(dirty.map((f) => [f.key, form[f.key] ?? ''])));
+			// Ô ảo (Field.json) gộp lại thành 1 chuỗi JSON cho mỗi khóa thật của backend
+			const payload: Values = {};
+			for (const f of dirty) {
+				if (f.json) payload[f.json.key] = buildJsonValue(f.json.key, jsonRaw[f.json.key], form);
+				else payload[f.key] = form[f.key] ?? '';
+			}
+			const r = await settingsApi.saveMany(payload);
 			resetUploadPolicy();
 			resetModules();
 			resetMenuConfig();
+			if (dirty.some((f) => f.json)) void qc.invalidateQueries({ queryKey: SIGNING_STATUS_KEY });
 			setReviewOpen(false);
 			notify.success(`Đã lưu ${r.saved || dirty.length} thay đổi`);
 			await load();
@@ -162,9 +192,10 @@ export default function SystemSettings() {
 			const errs = e instanceof ApiError && e.errors && typeof e.errors === 'object' ? (e.errors as Record<string, string>) : null;
 			if (errs) {
 				setServerErrors(errs);
-				const first = FIELDS.find((f) => errs[f.key]);
+				const errOf = (f: Field) => errs[f.key] ?? (f.json && errs[f.json.key]);
+				const first = FIELDS.find(errOf);
 				if (first && !query) goTo(first);
-				notify.error(first ? `${first.label}: ${errs[first.key]}` : (e as Error).message);
+				notify.error(first ? `${first.label}: ${errOf(first)}` : (e as Error).message);
 			} else {
 				notify.error(e instanceof Error ? e.message : 'Lưu thất bại');
 			}
@@ -235,6 +266,7 @@ export default function SystemSettings() {
 		{ label: 'Gửi email', value: on('MAIL_ENABLED') ? 'Đang bật' : 'Đang tắt', ok: on('MAIL_ENABLED'), tab: 'mail' },
 		{ label: 'Máy chủ SMTP', value: smtp || 'Chưa cấu hình', ok: !!smtp, tab: 'mail' },
 		{ label: 'Quét virus', value: clamHost ? `ClamAV ${clamHost}` : 'Chưa bật', ok: !!clamHost, tab: 'upload' },
+		{ label: 'Ký số', value: on('SIGNING_CONFIG.enabled') ? 'Đang bật' : 'Đã tắt', ok: on('SIGNING_CONFIG.enabled'), tab: 'signing' },
 		{ label: 'Phân hệ', value: `${modules.filter((f) => on(f.key)).length}/${modules.length} đang bật`, ok: true, tab: 'modules' },
 	];
 
@@ -661,6 +693,18 @@ export default function SystemSettings() {
 								</details>
 							)}
 						</div>
+						{!!g.links?.length && !query && (
+							<div className={styles.groupActions}>
+								{g.links.map((l) => (
+									<Link key={l.to} className={styles.groupLink} to={l.to}>
+										<span className='icon-label'>
+											{l.label}
+											<ArrowRSvg aria-hidden='true' />
+										</span>
+									</Link>
+								))}
+							</div>
+						)}
 						{isMenu && (
 							<div className={styles.groupActions}>
 								<span className={cx(styles.countPill, menuHidden > 0 && styles.countPillWarn)}>
@@ -745,7 +789,7 @@ export default function SystemSettings() {
 	};
 
 	return (
-		<AdminLayout pageTitle='Cấu hình hệ thống' pageSubtitle='Bật/tắt chức năng bảo mật, email SMTP, ngưỡng CME — áp dụng ngay, không cần khởi động lại'>
+		<AdminLayout pageTitle='Cấu hình hệ thống' pageSubtitle='Bảo mật, email, ký số, phân hệ và quy định nghiệp vụ — áp dụng ngay, không cần khởi động lại'>
 			<div className={styles.summary}>
 				{stats.map((s) => (
 					<button type='button' className={styles.stat} key={s.label} onClick={() => setTab(s.tab)} title='Mở phần cấu hình này'>
@@ -768,6 +812,7 @@ export default function SystemSettings() {
 								{SECTIONS.filter((s) => s.cat === cat).map((s) => {
 									const Icon = s.icon;
 									const n = sectionFields(s).filter(isDirty).length;
+									const off = sectionModuleOff(s);
 									return (
 										<button
 											key={s.id}
@@ -780,7 +825,14 @@ export default function SystemSettings() {
 												<Icon />
 											</span>
 											<span className={styles.tabText}>
-												<span className={styles.tabTitle}>{s.title}</span>
+												<span className={styles.tabTitle}>
+													{s.title}
+													{off && (
+														<span className={styles.tabOff} title={`Phân hệ ${s.module!.label} đang tắt`}>
+															Tắt
+														</span>
+													)}
+												</span>
 												<span className={styles.tabSub}>{s.sub}</span>
 											</span>
 											{n > 0 && (
@@ -848,6 +900,17 @@ export default function SystemSettings() {
 									<p className={styles.sectionSub}>{section.sub}</p>
 								</div>
 							</div>
+							{sectionModuleOff(section) && (
+								<div className={styles.moduleNote} role='status'>
+									<WarnSvg />
+									<span>
+										Phân hệ {section.module!.label} đang tắt — cấu hình ở đây vẫn sửa và lưu được nhưng chưa có tác dụng cho tới khi bật lại.
+									</span>
+									<button type='button' className={styles.linkBtn} onClick={() => setTab('modules')}>
+										Mở Phân hệ chức năng
+									</button>
+								</div>
+							)}
 							{section.note && (
 								<div className={styles.infoNote}>
 									<InfoSvg /> {section.note}

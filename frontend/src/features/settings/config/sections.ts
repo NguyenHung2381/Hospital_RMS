@@ -10,11 +10,14 @@ import {
 	BadgeSvg,
 	BookOpenSvg,
 	ClockSvg,
+	KeySvg,
 	LayersSvg,
 	MailSvg,
 	MenuSvg,
 	ShieldSvg,
 	UploadSvg,
+	UserPlusSvg,
+	WalletSvg,
 } from '../../../assets/icons';
 import { ADMIN_MENU } from '../../../layouts/AdminLayout/nav';
 import { TRAINEE_MENU } from '../../../layouts/TraineeLayout/nav';
@@ -66,7 +69,16 @@ export type Field = {
 	superuserOnly?: boolean;
 	/** Chỉ hiện khi công tắc này = 'true' (cấu hình của chức năng mặc định tắt). */
 	shownBy?: string;
+	/**
+	 * Ô ảo: 1 công tắc trong khóa JSON của backend (vd SIGNING_CONFIG.features.sign_requests).
+	 * Trang đọc giá trị từ JSON khi tải, gộp các ô cùng khóa thành 1 chuỗi JSON khi lưu — giữ
+	 * nguyên phần JSON trang không biết (nhà cung cấp mới…). Thiếu trong JSON = bật.
+	 */
+	json?: { key: string; path: string[] };
 };
+
+/** Lối tắt sang trang quản lý liên quan (vd Tài khoản ký, Máy chấm công) — hiện ở đầu nhóm. */
+export type GroupLink = { to: string; label: string };
 
 export type Group = {
 	title?: string;
@@ -81,6 +93,8 @@ export type Group = {
 	hiddenBy?: string;
 	/** Công cụ hỗ trợ hiện cuối nhóm. */
 	tool?: 'mail-test' | 'mail-accounts' | 'attendance-helper' | 'clamav-test' | 'doc-check' | 'recaptcha-test' | 'holiday-preview' | 'bank-connect';
+	/** Lối tắt sang trang quản lý dữ liệu của nhóm này. */
+	links?: GroupLink[];
 	fields: Field[];
 };
 
@@ -95,6 +109,11 @@ export type Section = {
 	note?: string;
 	/** Hiện từng nhóm một qua thanh chọn (thay vì xếp chồng cả trang). */
 	subtabs?: boolean;
+	/**
+	 * Công tắc phân hệ chứa mục này — đang tắt ('false') thì menu trái gắn nhãn "Tắt" và đầu mục
+	 * cảnh báo cấu hình chưa có tác dụng (vẫn sửa được để chuẩn bị trước khi bật).
+	 */
+	module?: { key: string; label: string };
 	groups: Group[];
 };
 
@@ -120,6 +139,47 @@ const TUITION_TOGGLE: Field = {
 	defaultOn: true,
 	onText: 'Đang bật',
 	offText: 'Đã tắt',
+};
+
+// Hiện ở cả tab "Phân hệ chức năng" lẫn tab "Tuyển sinh & đăng ký" (cùng 1 key)
+const DATA_REQUESTS_TOGGLE: Field = {
+	key: 'FEATURE_DATA_REQUESTS',
+	label: 'Yêu cầu về dữ liệu đăng ký',
+	hint: 'Người đăng ký gửi yêu cầu rút đơn, xóa, sao chép dữ liệu cá nhân từ trang Theo dõi đơn đăng ký; màn "Yêu cầu về dữ liệu" để xử lý.',
+	type: 'bool',
+	defaultOn: true,
+	onText: 'Đang bật',
+	offText: 'Đã tắt',
+};
+
+// ── Ký số: 1 khóa JSON SIGNING_CONFIG, mỗi công tắc là 1 ô ảo (Field.json) ──
+// Khớp backend signing/signingConfig.js (FEATURES) và signing/providers.js. Trang Quản trị ký số →
+// Cấu hình sửa cùng khóa này.
+const SIGNING_KEY = 'SIGNING_CONFIG';
+const SIGNING_FEATURES: [string, string, string][] = [
+	['sign_requests', 'Trình ký văn bản', 'Tạo hồ sơ trình ký, ký nối tiếp / song song, ký nhiều hồ sơ một lúc.'],
+	['user_document', 'Ký tài liệu', 'Cán bộ tự tải file PDF lên, đặt khung chữ ký và ký.'],
+	['seminar_certificate', 'Giấy chứng nhận CME', 'Ký giấy chứng nhận hội thảo, giấy Phụ lục II của khóa học và ghi nhận độc lập bằng chứng thư bệnh viện khi xuất.'],
+	['training_documents', 'Văn bản đào tạo', 'Giấy tờ thực hành, đơn đăng ký, tờ trình khóa học khi tải về.'],
+	['topic_approval', 'Phiếu phê duyệt đề tài', 'Người phê duyệt ký số phiếu khi duyệt đề tài.'],
+];
+const SIGNING_PROVIDERS: [string, string, string][] = [
+	['vin_hsm', 'VIN-HSM', 'Ký số từ xa qua dịch vụ HSM. Tắt thì tài khoản ký của nhà cung cấp này tạm không ký được (kể cả ký thử); tài khoản vẫn giữ nguyên.'],
+];
+const signingField = (path: string[], label: string, hint: string, onText = 'Đang bật', offText = 'Đã tắt'): Field => ({
+	key: `${SIGNING_KEY}.${path.join('.')}`,
+	json: { key: SIGNING_KEY, path },
+	label,
+	hint,
+	type: 'bool',
+	defaultOn: true,
+	onText,
+	offText,
+});
+// Hiện ở cả tab "Phân hệ chức năng" lẫn tab "Ký số" (cùng 1 key)
+const SIGNING_TOGGLE: Field = {
+	...signingField(['enabled'], 'Ký số', 'Hồ sơ trình ký, ký trực tiếp file PDF, ký giấy chứng nhận và văn bản đào tạo bằng chứng thư số.'),
+	more: 'Tắt thì không văn bản nào được ký số, mục menu Hồ sơ trình ký / Ký trực tiếp file PDF đều ẩn. Tài khoản ký và nhật ký vẫn giữ nguyên.',
 };
 
 export const SECTIONS: Section[] = [
@@ -354,6 +414,7 @@ export const SECTIONS: Section[] = [
 					{ key: 'MODULE_SURVEY', label: 'Khảo sát', hint: 'Tạo phiếu khảo sát, thu thập và thống kê câu trả lời.', type: 'bool', defaultOn: true, onText: 'Đang bật', offText: 'Đã tắt' },
 					ATTENDANCE_TOGGLE,
 					TUITION_TOGGLE,
+					SIGNING_TOGGLE,
 				],
 			},
 			{
@@ -388,15 +449,7 @@ export const SECTIONS: Section[] = [
 						onText: 'Đang bật',
 						offText: 'Đã tắt',
 					},
-					{
-						key: 'FEATURE_DATA_REQUESTS',
-						label: 'Yêu cầu về dữ liệu đăng ký',
-						hint: 'Người đăng ký gửi yêu cầu rút đơn, xóa, sao chép dữ liệu cá nhân từ trang Theo dõi đơn đăng ký; màn "Yêu cầu về dữ liệu" để xử lý.',
-						type: 'bool',
-						defaultOn: true,
-						onText: 'Đang bật',
-						offText: 'Đã tắt',
-					},
+					DATA_REQUESTS_TOGGLE,
 				],
 			},
 		],
@@ -518,274 +571,39 @@ export const SECTIONS: Section[] = [
 		],
 	},
 	{
-		id: 'attendance',
-		cat: 'Nghiệp vụ',
-		title: 'Điểm danh',
-		sub: 'Phương thức, mạng, vị trí, đơn xin phép',
-		icon: ClockSvg,
-		groups: [
-			{ fields: [ATTENDANCE_TOGGLE] },
-			{
-				title: 'Phương thức điểm danh — Đào tạo',
-				desc: 'Tắt ở đây là tắt cho mọi khóa học. Từng loại hình đào tạo chọn tiếp phương thức của mình ở Danh mục → Loại hình đào tạo. Điểm danh tay của giảng viên luôn dùng được.',
-				more: 'Mã QR đã chiếu trước khi tắt cũng không còn nhận. Tắt máy chấm công: lượt chấm vẫn được lưu để xem nhưng không ghép vào buổi học / ca; bật lại thì lượt trong 7 ngày gần nhất được ghép lại.',
-				layout: 'tiles',
-				fields: TRAINING_METHOD_ORDER.map((m) => ({
-					key: TRAINING_METHOD_KEY[m],
-					label: TRAINING_METHOD[m].label,
-					hint: TRAINING_METHOD[m].hint,
-					type: 'bool' as const,
-					defaultOn: true,
-					onText: 'Bật',
-					offText: 'Tắt',
-				})),
-			},
-			{
-				title: 'Phương thức điểm danh — Hội nghị, hội thảo',
-				desc: 'Áp dụng cho hội nghị do bệnh viện tổ chức. Thêm người vào danh sách / nhập Excel luôn dùng được.',
-				more: 'Máy chấm công vân tay: đặt mục đích máy là "Hội nghị" hoặc "Học viên + hội nghị" ở trang Máy chấm công. Lượt chấm trong ngày diễn ra hội nghị (từ trước giờ bắt đầu theo "Chấm sớm nhất" tới giờ kết thúc) được ghép vào người đã có trong danh sách tham dự — PIN trên máy là mã nhân viên, học viên là mã HV bỏ chữ HV. Người chưa có trong danh sách chấm thì không được ghép.\nBài kiểm tra làm trên vé yêu cầu đã điểm danh: loại hội nghị nào tắt hết phương thức điểm danh thì người tham dự chỉ làm bài được qua QR chung của đề.',
-				layout: 'tiles',
-				fields: SEMINAR_METHOD_ORDER.map((m) => ({
-					key: SEMINAR_METHOD_KEY[m],
-					label: SEMINAR_METHOD[m].label,
-					hint: SEMINAR_METHOD[m].hint,
-					type: 'bool' as const,
-					defaultOn: true,
-					onText: 'Bật',
-					offText: 'Tắt',
-				})),
-			},
-			{
-				title: 'Phương thức theo loại hội nghị',
-				desc: 'Bỏ tick để loại hội nghị đó không điểm danh bằng phương thức này. Cột bị mờ là phương thức đang tắt trên toàn hệ thống.',
-				fields: [
-					{
-						key: 'SEMINAR_CHECKIN_BY_TYPE',
-						label: 'Phương thức theo loại hội nghị',
-						type: 'matrix',
-						matrix: {
-							rowHead: 'Loại hội nghị',
-							rows: Object.entries(EVENT_TYPE_LABELS),
-							cols: SEMINAR_METHOD_ORDER.map((m) => [m, SEMINAR_METHOD[m].short, SEMINAR_METHOD_KEY[m]]),
-						},
-					},
-				],
-			},
-			{
-				title: 'Điều kiện điểm danh hợp lệ',
-				desc: 'Áp dụng khi quét QR buổi học và bấm vào / ra trên ứng dụng. Học viên phải đạt CẢ HAI: đang dùng mạng bệnh viện VÀ đang ở trong bán kính quanh bệnh viện.',
-				tool: 'attendance-helper',
-				fields: [
-					{
-						key: 'ATTENDANCE_ALLOWED_IPS',
-						label: '1. IP mạng bệnh viện',
-						hint: 'Nhiều giá trị phân cách bằng dấu phẩy, nhận dạng CIDR (vd 10.0.0.0/8). Để trống = không ai điểm danh được.',
-						more: 'IP công cộng của đường mạng bệnh viện, hoặc dải IP nội bộ nếu máy chủ đặt trong viện.',
-						type: 'textarea',
-						placeholder: '113.161.1.2, 10.0.0.0/8',
-					},
-					{
-						key: 'ATTENDANCE_LOCATION',
-						label: '2. Tọa độ bệnh viện',
-						hint: 'Dạng "vĩ độ, kinh độ".',
-						more: 'Chuột phải vào bệnh viện trên Google Maps để sao chép, hoặc bấm "Dùng vị trí hiện tại" bên dưới khi đang ở viện.',
-						placeholder: '10.7769, 106.7009',
-					},
-					{
-						key: 'ATTENDANCE_RADIUS_M',
-						label: 'Bán kính cho phép',
-						hint: 'Học viên phải ở trong bán kính này quanh tọa độ bệnh viện.',
-						type: 'number',
-						placeholder: '200',
-						unit: 'm',
-						min: 1,
-					},
-					{
-						key: 'ATTENDANCE_MAX_ACCURACY_M',
-						label: 'Sai số GPS tối đa',
-						hint: 'Vị trí có sai số lớn hơn bị từ chối.',
-						more: 'Máy tính không có GPS thường sai vài trăm mét. Trong nhà GPS hay lệch 30–100m.',
-						type: 'number',
-						placeholder: '100',
-						unit: 'm',
-						min: 1,
-					},
-				],
-			},
-			{
-				title: 'Đơn xin phép (xin nghỉ / xin đi muộn)',
-				fields: [
-					{
-						key: 'LEAVE_REQUEST_ENABLED',
-						label: 'Cho học viên gửi đơn xin phép',
-						hint: 'Tắt thì học viên không gửi được đơn mới; đơn đang chờ vẫn duyệt được ở trang Đơn xin phép.',
-						type: 'bool',
-						defaultOn: true,
-						onText: 'Cho phép',
-						offText: 'Đã tắt',
-					},
-					{
-						key: 'LEAVE_BACKDATE_DAYS',
-						label: 'Nộp bổ sung cho ngày đã qua',
-						hint: '0 = chỉ xin phép từ hôm nay trở đi.',
-						type: 'number',
-						placeholder: '3',
-						unit: 'ngày',
-						min: 0,
-						max: 30,
-					},
-					{
-						key: 'LEAVE_AHEAD_DAYS',
-						label: 'Xin phép trước tối đa',
-						hint: 'Ngày cuối của đơn không được quá hôm nay + số ngày này.',
-						type: 'number',
-						placeholder: '90',
-						unit: 'ngày',
-						min: 1,
-						max: 365,
-					},
-					{
-						key: 'LEAVE_MAX_SPAN_DAYS',
-						label: 'Một đơn xin nghỉ dài tối đa',
-						type: 'number',
-						placeholder: '31',
-						unit: 'ngày',
-						min: 1,
-						max: 180,
-					},
-				],
-			},
-		],
-	},
-	{
-		id: 'cme',
-		cat: 'Nghiệp vụ',
-		title: 'Tín chỉ CME',
-		sub: 'Ngưỡng, tự cộng, duyệt tín chỉ',
-		icon: BadgeSvg,
+		id: 'signing',
+		cat: 'Hệ thống',
+		title: 'Ký số',
+		sub: 'Bật/tắt ký số, nơi dùng, nhà cung cấp',
+		icon: KeySvg,
+		note: 'Đổi ở đây có hiệu lực sau tối đa 15 giây. Tài khoản ký, chứng thư bệnh viện và nhật ký ký số quản lý ở trang Quản trị ký số.',
 		groups: [
 			{
-				title: 'Ngưỡng tín chỉ CME',
-				layout: 'grid',
+				title: 'Chung',
+				links: [{ to: '/admin/ky-so', label: 'Quản trị ký số' }],
 				fields: [
-					{ key: 'CME_CYCLE_YEARS', label: 'Chu kỳ tính ngưỡng', hint: 'Số năm của một chu kỳ CME.', type: 'number', placeholder: '5', unit: 'năm', min: 1 },
-					{ key: 'CME_MIN_HOURS', label: 'Giờ tín chỉ tối thiểu / chu kỳ', hint: 'Dùng cho cảnh báo thiếu tín chỉ.', type: 'number', placeholder: '120', unit: 'giờ', min: 0 },
+					SIGNING_TOGGLE,
+					signingField(
+						['self_manage'],
+						'Cán bộ tự khai báo chứng thư',
+						'Cán bộ tự thêm, đổi, xóa chứng thư cá nhân ở Hồ sơ cá nhân. Tắt thì chỉ quản trị ký số cấp ở tab Tài khoản ký; cán bộ vẫn đổi được ảnh chữ ký tay.',
+						'Cho phép',
+						'Chỉ quản trị cấp',
+					),
 				],
 			},
 			{
-				title: 'Cơ sở cấp giấy chứng nhận',
-				desc: 'In trên giấy chứng nhận theo mẫu Phụ lục II và thông báo cơ sở theo mẫu Phụ lục IV (Thông tư 32/2023/TT-BYT).',
-				more: 'Để trống thì dùng mặc định: tên bệnh viện, địa danh "Nghệ An", chức danh "THỦ TRƯỞNG ĐƠN VỊ". Người ký để trống thì lấy người đứng đầu.',
-				layout: 'grid',
-				// Khớp backend cme/cmeFacility.js
-				fields: [
-					{ key: 'CME_FACILITY_NAME', label: 'Tên cơ sở', hint: 'Ghi theo đơn vị chủ quản, in ở góc trái giấy.', placeholder: 'Bệnh viện Hữu nghị Đa khoa Nghệ An' },
-					{ key: 'CME_FACILITY_ADDRESS', label: 'Địa chỉ', hint: 'Dùng cho thông báo Phụ lục IV.' },
-					{ key: 'CME_FACILITY_PHONE', label: 'Điện thoại', hint: 'Dùng cho thông báo Phụ lục IV.' },
-					{ key: 'CME_FACILITY_HEAD', label: 'Người đứng đầu', hint: 'Họ tên thủ trưởng đơn vị.' },
-					{ key: 'CME_CERT_PLACE', label: 'Địa danh nơi cấp', hint: 'Dòng "[Địa danh], ngày … tháng … năm …".', placeholder: 'Nghệ An' },
-					{ key: 'CME_CERT_SIGNER_TITLE', label: 'Chức danh người ký', placeholder: 'THỦ TRƯỞNG ĐƠN VỊ' },
-					{ key: 'CME_CERT_SIGNER_NAME', label: 'Họ tên người ký', hint: 'Để trống = người đứng đầu.' },
-				],
-			},
-			{
-				title: 'Phạm vi chuyên môn và chương trình',
-				desc: 'Cơ sở chỉ tổ chức cập nhật kiến thức trong phạm vi chuyên môn được phê duyệt, theo chương trình đã thẩm định và ban hành (Điều 4 khoản 1).',
-				fields: [
-					{
-						key: 'CME_FACILITY_FIELDS',
-						label: 'Lĩnh vực chuyên môn được phê duyệt',
-						hint: 'Mã lĩnh vực ở Danh mục → Lĩnh vực chuyên môn, phân cách bằng dấu phẩy. Để trống = không kiểm tra.',
-						more: 'Hội nghị, chương trình đào tạo có lĩnh vực nằm ngoài danh sách sẽ được cảnh báo khi lưu.',
-						type: 'textarea',
-						placeholder: 'PF001, PF002',
-					},
-					{
-						key: 'PROGRAM_REQUIRE_ISSUED',
-						shownBy: 'FEATURE_PROGRAM_DOSSIER',
-						label: 'Chặn mở lớp từ chương trình chưa ban hành',
-						hint: 'Tắt: chỉ cảnh báo. Bật: chương trình phải ở trạng thái "Đã ban hành" (có quyết định ban hành) mới mở lớp được.',
-						type: 'bool',
-						defaultOn: false,
-						onText: 'Chặn',
-						offText: 'Chỉ cảnh báo',
-					},
-				],
-			},
-			{
-				title: 'Tự cộng tín chỉ CME (khóa ĐTLT / CTCV)',
-				desc: 'Mặc định 1 tiết = 1 giờ tín chỉ. Chỉ cộng cho người có tài khoản trong hệ thống.',
-				more: 'Theo TT 32/2023 Phụ lục I mục 1.1: học viên và giảng viên khóa ngắn hạn đều ghi danh mục "Khóa đào tạo, bồi dưỡng ngắn hạn" (DT_KHOAHOC). Sửa hệ số ở Tín chỉ CME → Danh mục quy đổi tín chỉ.',
+				title: 'Nơi dùng ký số',
+				desc: 'Tắt một nơi dùng: nút / công tắc "Ký số" ở đó ẩn và máy chủ từ chối lần ký tương ứng.',
 				layout: 'tiles',
-				// Khớp backend courseCmeService (syncTrainees / lecturerHours)
-				fields: [
-					{
-						key: 'CME_AUTO_TRAINEE',
-						label: 'Cộng CME cho học viên',
-						hint: 'Khi học viên nội viện có tài khoản được cấp giấy chứng nhận — mỗi giấy 1 dòng CME.',
-						more: [
-							'• Tín chỉ = số giờ tín chỉ khai ở chương trình; chưa khai thì (tiết LT + TH) × hệ số DT_KHOAHOC.',
-							'• Ngày ghi nhận = ngày kết thúc lớp của chương trình (hoặc của khóa).',
-							'• Thu hồi giấy ⇒ dòng CME bị từ chối; xóa giấy cấp nhầm ⇒ xóa dòng CME (kể cả khi đang tắt công tắc).',
-						].join('\n'),
-						type: 'bool',
-						defaultOn: true,
-						onText: 'Tự cộng',
-						offText: 'Không cộng',
-					},
-					{
-						key: 'CME_AUTO_LECTURER',
-						label: 'Cộng CME cho giảng viên',
-						hint: 'Khi khóa điểm khóa học (hoặc bấm "Ghi lại CME" ở tab Kết quả): tín chỉ = số tiết giảng × hệ số DT_KHOAHOC.',
-						more: [
-							'Số tiết giảng tính theo từng bài, lần lượt:',
-							'1. Có nhập số tiết ở phân công giảng viên ⇒ lấy số đó.',
-							'2. Chưa nhập ⇒ chia số tiết của bài theo số buổi đã dạy (VD bài 6 tiết, 3 buổi: dạy 2 buổi được 4 tiết).',
-							'3. Bài chưa có buổi nào gán giảng viên ⇒ GV chính nhận đủ số tiết bài, GV phụ 0.',
-							'Chỉ giảng viên chính của buổi được tính tiết: trợ giảng không đứng lớp buổi nào thì không có tiết, kể cả có nhập số tiết.',
-							'Phân công cả khóa (không gắn bài) chỉ tính khi có nhập số tiết.',
-						].join('\n'),
-						type: 'bool',
-						defaultOn: true,
-						onText: 'Tự cộng',
-						offText: 'Không cộng',
-					},
-				],
+				dependsOn: { key: SIGNING_TOGGLE.key, text: 'Ký số đang tắt trên toàn hệ thống — các lựa chọn dưới đây chưa có tác dụng.' },
+				fields: SIGNING_FEATURES.map(([k, label, hint]) => signingField(['features', k], label, hint)),
 			},
 			{
-				title: 'Duyệt tín chỉ tự cộng',
-				desc: 'Dòng CME tự cộng được tính ngay (cộng thẳng) hay chờ người quản lý CME duyệt ở Tín chỉ CME → Ghi nhận độc lập.',
-				more: 'TT 32/2023 Điều 9: cơ sở tổ chức xác nhận, tính giờ tín chỉ và quản lý việc xác nhận. Dòng đã bị từ chối luôn giữ nguyên khi ghi lại.',
-				// Khớp backend courseCmeService.APPROVAL_MODES / systemSettingService.ENUM_KEYS
-				fields: [
-					{
-						key: 'CME_TRAINEE_APPROVAL',
-						label: 'Dòng CME của học viên',
-						hint: 'Giấy chứng nhận do thủ trưởng đơn vị ký đã là xác nhận hoàn thành khóa (Điều 4 khoản 1 điểm i), nên mặc định cộng thẳng.',
-						more: 'Chọn "Chờ duyệt" nếu phòng quản lý CME muốn soát lại trước khi tính. Cấp lại giấy sau khi thu hồi thì dòng CME về chờ duyệt (hoặc đã duyệt nếu đang cộng thẳng).',
-						type: 'select',
-						options: [
-							['', 'Cộng thẳng — đã duyệt (mặc định)'],
-							['pending', 'Chờ người quản lý CME duyệt'],
-						],
-					},
-					{
-						key: 'CME_LECTURER_APPROVAL',
-						label: 'Dòng CME của giảng viên',
-						hint: 'Thủ trưởng đơn vị tổ chức giảng dạy tính giờ tín chỉ dựa trên minh chứng đã tham gia giảng dạy (Điều 6 khoản 2 điểm c).',
-						more: [
-							'• Theo quyền người khóa điểm: người khóa điểm / bấm "Ghi lại CME" có quyền quản lý CME ⇒ đã duyệt; không có ⇒ chờ duyệt.',
-							'• Cộng thẳng: đã duyệt ngay, trừ dòng của chính người khóa điểm khi người đó không có quyền quản lý CME (không ai tự duyệt CME cho mình).',
-							'• Chờ duyệt: mọi dòng chờ người quản lý CME đối chiếu buổi dạy / phân công rồi duyệt.',
-						].join('\n'),
-						type: 'select',
-						options: [
-							['', 'Theo quyền người khóa điểm (mặc định)'],
-							['approved', 'Cộng thẳng — đã duyệt'],
-							['pending', 'Luôn chờ người quản lý CME duyệt'],
-						],
-					},
-				],
+				title: 'Nhà cung cấp',
+				desc: 'Ký thử tài khoản ở trang Quản trị ký số vẫn chạy khi tắt ký số tổng, nhưng không chạy khi nhà cung cấp bị tắt.',
+				layout: 'tiles',
+				fields: SIGNING_PROVIDERS.map(([k, label, hint]) => signingField(['providers', k], label, hint)),
 			},
 		],
 	},
@@ -793,8 +611,9 @@ export const SECTIONS: Section[] = [
 		id: 'training',
 		cat: 'Nghiệp vụ',
 		title: 'Đào tạo',
-		sub: 'Lớp học, đăng ký, điểm đạt',
+		sub: 'Thực hành GPHN, lớp học, ngày lễ, điểm đạt',
 		icon: BookOpenSvg,
+		module: { key: 'MODULE_TRAINING', label: 'Đào tạo' },
 		groups: [
 			{
 				title: 'Thực hành GPHN',
@@ -899,86 +718,62 @@ export const SECTIONS: Section[] = [
 					},
 				],
 			},
-			{ fields: [TUITION_TOGGLE] },
 			{
-				title: 'Học phí — chuyển khoản',
-				hiddenBy: 'MODULE_TUITION',
-				desc: 'Cổng học viên tạo mã VietQR có sẵn số tiền và nội dung chuyển khoản riêng từng học viên. Chưa khai thì học viên chỉ xem số phải nộp và nộp tại phòng Đào tạo.',
-				more: 'Học viên báo đã chuyển khoản kèm ảnh chứng từ; phòng Đào tạo đối chiếu sao kê rồi xác nhận ở tab Học phí của khóa — hệ thống cấp phiếu thu (nội bộ, không thay hóa đơn điện tử).',
+				title: 'Điểm đạt & chuyên cần',
+				desc: 'Theo Phụ lục III TT 32/2023. Lý thuyết đạt khi ≥ ngưỡng; thực hành đạt khi LỚN HƠN ngưỡng (60% ⇒ phải trên 6,0/10).',
 				layout: 'grid',
 				fields: [
+					{ key: 'GRADE_THEORY_PASS_PCT', label: 'Điểm đạt lý thuyết', type: 'number', placeholder: '60', unit: '%', min: 0, max: 100 },
+					{ key: 'GRADE_PRACTICE_PASS_PCT', label: 'Điểm đạt thực hành', type: 'number', placeholder: '60', unit: '%', min: 0, max: 100 },
+					{ key: 'ATTEND_THEORY_MAX_ABSENT_PCT', label: 'Vắng lý thuyết tối đa', hint: 'Vắng quá tỉ lệ số buổi thì không đạt.', type: 'number', placeholder: '10', unit: '%', min: 0, max: 100 },
 					{
-						key: 'TUITION_BANK_BIN',
-						label: 'Ngân hàng nhận',
-						type: 'select',
-						options: [['', '— Chưa chọn —'], ...TUITION_BANKS],
+						key: 'ATTEND_PRACTICE_MAX_ABSENT_PCT',
+						label: 'Vắng thực hành tối đa',
+						hint: '0 = không được vắng (bất khả kháng thì học bù).',
+						type: 'number',
+						placeholder: '0',
+						unit: '%',
+						min: 0,
+						max: 100,
 					},
-					{ key: 'TUITION_ACCOUNT_NO', label: 'Số tài khoản', placeholder: '0011001234567' },
 					{
-						key: 'TUITION_ACCOUNT_NAME',
-						label: 'Chủ tài khoản',
-						hint: 'Viết như tên hiện trong app ngân hàng.',
-						placeholder: 'BENH VIEN HUU NGHI DA KHOA NGHE AN',
-					},
-					{
-						key: 'TUITION_RECEIPT_UNIT',
-						label: 'Đơn vị thu (in trên phiếu thu)',
-						placeholder: 'Trung tâm Đào tạo và Chỉ đạo tuyến',
+						key: 'GRADE_MAX_RETAKES',
+						label: 'Thi lại tối đa / phần',
+						hint: 'Lấy kết quả lần cao nhất.',
+						type: 'number',
+						placeholder: '1',
+						unit: 'lần',
+						min: 0,
 					},
 				],
 			},
 			{
-				title: 'Kết nối ngân hàng (tự đối soát)',
-				desc: 'Ngân hàng báo giao dịch tiền vào tài khoản trên qua webhook. Giao dịch đúng nội dung "HP <mã ghi danh>" và không vượt số còn phải nộp được ghi nhận, cấp phiếu thu và báo học viên ngay; còn lại vào Đào tạo → Đối soát ngân hàng.',
-				more: 'Mỗi ngân hàng có API riêng: cần hợp đồng / tài liệu kết nối từ ngân hàng để thêm bộ kết nối tương ứng. "Webhook chung" nhận JSON có chữ ký HMAC-SHA256 (header X-Bank-Timestamp + X-Bank-Signature = hex HMAC(khóa bí mật, "<timestamp>.<body>")) — dùng cho dịch vụ trung gian hoặc để thử. Giao dịch gửi lại (trùng mã giao dịch) không bị tính 2 lần.',
-				hiddenBy: 'MODULE_TUITION',
-				tool: 'bank-connect',
+				title: 'Xếp loại',
+				desc: 'Điểm tổng = trung bình LT, TH theo số tiết, thang 10. Chỉ xếp loại khi Đạt.',
+				layout: 'grid',
 				fields: [
-					{
-						key: 'PUBLIC_BASE_URL',
-						label: 'URL gốc hệ thống',
-						hint: 'Địa chỉ hệ thống nhìn từ bên ngoài, dùng để hiện đường dẫn webhook khai với ngân hàng. Trống = lấy địa chỉ đang mở trang. Link trong email lấy theo APP_URL của máy chủ.',
-						placeholder: 'https://rms.benhvien.vn',
-					},
-					{
-						key: 'TUITION_BANK_API_PROVIDER',
-						label: 'Bộ kết nối',
-						hint: 'Đổi bộ kết nối thì khai lại đường dẫn webhook với ngân hàng.',
-						type: 'select',
-						options: [
-							['', 'Tắt'],
-							['generic', 'Webhook chung (chữ ký HMAC-SHA256)'],
-						],
-					},
-					{
-						key: 'TUITION_BANK_API_SECRET',
-						label: 'Khóa bí mật (ký webhook)',
-						hint: 'Ít nhất 16 ký tự, khai giống bên ngân hàng. Được che sau khi lưu, không xuất ra file cấu hình.',
-						type: 'password',
-					},
-					{
-						key: 'TUITION_BANK_AUTO_CONFIRM',
-						label: 'Tự xác nhận khi khớp',
-						hint: 'Tắt thì mọi giao dịch vào hàng chờ (đã gợi ý sẵn học viên) để cán bộ bấm ghi nhận.',
-						type: 'bool',
-						defaultOn: true,
-						onText: 'Tự ghi nhận',
-						offText: 'Chờ duyệt',
-					},
-					{
-						key: 'TUITION_BANK_API_ALLOWED_IPS',
-						label: 'Chỉ nhận từ IP',
-						hint: 'IP / dải IP máy chủ ngân hàng, phân cách dấu phẩy. Để trống = không giới hạn IP (vẫn bắt buộc chữ ký).',
-						placeholder: '203.0.113.10, 198.51.100.0/24',
-					},
+					{ key: 'GRADE_RANK_EXCELLENT', label: 'Giỏi từ', type: 'number', placeholder: '8', unit: 'điểm', min: 0, max: 10 },
+					{ key: 'GRADE_RANK_GOOD', label: 'Khá từ', type: 'number', placeholder: '6.5', unit: 'điểm', min: 0, max: 10 },
+					{ key: 'GRADE_RANK_AVERAGE', label: 'Trung bình từ', type: 'number', placeholder: '5', unit: 'điểm', min: 0, max: 10 },
 				],
 			},
+		],
+	},
+	{
+		id: 'registration',
+		cat: 'Nghiệp vụ',
+		title: 'Tuyển sinh & đăng ký',
+		sub: 'Form công khai, hồ sơ, dữ liệu cá nhân, thư trúng tuyển',
+		icon: UserPlusSvg,
+		module: { key: 'MODULE_TRAINING', label: 'Đào tạo' },
+		groups: [
 			{
 				title: 'Đăng ký khóa ĐTLT từ cổng công khai',
 				desc: 'Form /dang-ky-khoa-hoc. Phòng Đào tạo cũng bật/tắt được 2 công tắc này ở hộp "Link đăng ký" của trang Đào tạo liên tục.',
-				more: 'Người đăng ký ký xác nhận điện tử, tự sửa bản khai khi đơn còn chờ duyệt (trang Theo dõi đơn đăng ký), hồ sơ đính kèm được tự kiểm tra loại file.',
+				more: 'Người đăng ký ký xác nhận điện tử, tự sửa bản khai khi đơn còn chờ duyệt (trang Theo dõi đơn đăng ký), hồ sơ đính kèm được tự kiểm tra loại file. Chống bot của form ở tab Bảo mật & tài khoản.',
 				layout: 'tiles',
 				tool: 'doc-check',
+				links: [{ to: '/admin/courses/pending-enrollments', label: 'Đơn chờ duyệt' }],
 				fields: [
 					{
 						key: 'TRAINING_REGISTRATION_EMAIL_OTP',
@@ -1006,7 +801,9 @@ export const SECTIONS: Section[] = [
 				title: 'Bảo vệ dữ liệu cá nhân người đăng ký',
 				desc: 'Hai phần của Thông báo xử lý dữ liệu cá nhân mà người đăng ký đọc và đồng ý (trang /chinh-sach-du-lieu-dang-ky). Đổi ở đây thì đơn gửi sau sẽ lưu bản Thông báo mới.',
 				more: 'Hồ sơ của người được nhận học không bị tự xóa (thuộc hồ sơ đào tạo). Đơn còn yêu cầu về dữ liệu đang chờ trả lời thì để lại tới khi trả lời xong. Câu chữ nên được bộ phận pháp chế duyệt trước khi đổi.',
+				links: [{ to: '/admin/courses/data-requests', label: 'Yêu cầu về dữ liệu' }],
 				fields: [
+					DATA_REQUESTS_TOGGLE,
 					{
 						key: 'TRAINING_REGISTRATION_RETENTION_MONTHS',
 						label: 'Giữ hồ sơ không được nhận',
@@ -1047,11 +844,195 @@ export const SECTIONS: Section[] = [
 					},
 				],
 			},
+		],
+	},
+	{
+		id: 'tuition',
+		cat: 'Nghiệp vụ',
+		title: 'Học phí',
+		sub: 'Tài khoản nhận, mã QR, tự đối soát ngân hàng',
+		icon: WalletSvg,
+		module: { key: 'MODULE_TRAINING', label: 'Đào tạo' },
+		groups: [
+			{ fields: [TUITION_TOGGLE] },
+			{
+				title: 'Học phí — chuyển khoản',
+				hiddenBy: 'MODULE_TUITION',
+				desc: 'Cổng học viên tạo mã VietQR có sẵn số tiền và nội dung chuyển khoản riêng từng học viên. Chưa khai thì học viên chỉ xem số phải nộp và nộp tại phòng Đào tạo.',
+				more: 'Học viên báo đã chuyển khoản kèm ảnh chứng từ; phòng Đào tạo đối chiếu sao kê rồi xác nhận ở tab Học phí của khóa — hệ thống cấp phiếu thu (nội bộ, không thay hóa đơn điện tử).',
+				layout: 'grid',
+				fields: [
+					{
+						key: 'TUITION_BANK_BIN',
+						label: 'Ngân hàng nhận',
+						type: 'select',
+						options: [['', '— Chưa chọn —'], ...TUITION_BANKS],
+					},
+					{ key: 'TUITION_ACCOUNT_NO', label: 'Số tài khoản', placeholder: '0011001234567' },
+					{
+						key: 'TUITION_ACCOUNT_NAME',
+						label: 'Chủ tài khoản',
+						hint: 'Viết như tên hiện trong app ngân hàng.',
+						placeholder: 'BENH VIEN HUU NGHI DA KHOA NGHE AN',
+					},
+					{
+						key: 'TUITION_RECEIPT_UNIT',
+						label: 'Đơn vị thu (in trên phiếu thu)',
+						placeholder: 'Trung tâm Đào tạo và Chỉ đạo tuyến',
+					},
+				],
+			},
+			{
+				title: 'Kết nối ngân hàng (tự đối soát)',
+				desc: 'Ngân hàng báo giao dịch tiền vào tài khoản trên qua webhook. Giao dịch đúng nội dung "HP <mã ghi danh>" và không vượt số còn phải nộp được ghi nhận, cấp phiếu thu và báo học viên ngay; còn lại vào Đào tạo → Đối soát ngân hàng.',
+				more: 'Mỗi ngân hàng có API riêng: cần hợp đồng / tài liệu kết nối từ ngân hàng để thêm bộ kết nối tương ứng. "Webhook chung" nhận JSON có chữ ký HMAC-SHA256 (header X-Bank-Timestamp + X-Bank-Signature = hex HMAC(khóa bí mật, "<timestamp>.<body>")) — dùng cho dịch vụ trung gian hoặc để thử. Giao dịch gửi lại (trùng mã giao dịch) không bị tính 2 lần.',
+				hiddenBy: 'MODULE_TUITION',
+				tool: 'bank-connect',
+				links: [{ to: '/admin/doi-soat-ngan-hang', label: 'Đối soát ngân hàng' }],
+				fields: [
+					{
+						key: 'PUBLIC_BASE_URL',
+						label: 'URL gốc hệ thống',
+						hint: 'Địa chỉ hệ thống nhìn từ bên ngoài, dùng để hiện đường dẫn webhook khai với ngân hàng. Trống = lấy địa chỉ đang mở trang. Link trong email lấy theo APP_URL của máy chủ.',
+						placeholder: 'https://rms.benhvien.vn',
+					},
+					{
+						key: 'TUITION_BANK_API_PROVIDER',
+						label: 'Bộ kết nối',
+						hint: 'Đổi bộ kết nối thì khai lại đường dẫn webhook với ngân hàng.',
+						type: 'select',
+						options: [
+							['', 'Tắt'],
+							['generic', 'Webhook chung (chữ ký HMAC-SHA256)'],
+						],
+					},
+					{
+						key: 'TUITION_BANK_API_SECRET',
+						label: 'Khóa bí mật (ký webhook)',
+						hint: 'Ít nhất 16 ký tự, khai giống bên ngân hàng. Được che sau khi lưu, không xuất ra file cấu hình.',
+						type: 'password',
+					},
+					{
+						key: 'TUITION_BANK_AUTO_CONFIRM',
+						label: 'Tự xác nhận khi khớp',
+						hint: 'Tắt thì mọi giao dịch vào hàng chờ (đã gợi ý sẵn học viên) để cán bộ bấm ghi nhận.',
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Tự ghi nhận',
+						offText: 'Chờ duyệt',
+					},
+					{
+						key: 'TUITION_BANK_API_ALLOWED_IPS',
+						label: 'Chỉ nhận từ IP',
+						hint: 'IP / dải IP máy chủ ngân hàng, phân cách dấu phẩy. Để trống = không giới hạn IP (vẫn bắt buộc chữ ký).',
+						placeholder: '203.0.113.10, 198.51.100.0/24',
+					},
+				],
+			},
+		],
+	},
+	{
+		id: 'attendance',
+		cat: 'Nghiệp vụ',
+		title: 'Điểm danh',
+		sub: 'Phương thức, mạng, vị trí, máy chấm công, đơn xin phép',
+		icon: ClockSvg,
+		groups: [
+			{ fields: [ATTENDANCE_TOGGLE] },
+			{
+				title: 'Phương thức điểm danh — Đào tạo',
+				desc: 'Tắt ở đây là tắt cho mọi khóa học. Từng loại hình đào tạo chọn tiếp phương thức của mình ở Danh mục → Loại hình đào tạo. Điểm danh tay của giảng viên luôn dùng được.',
+				more: 'Mã QR đã chiếu trước khi tắt cũng không còn nhận. Tắt máy chấm công: lượt chấm vẫn được lưu để xem nhưng không ghép vào buổi học / ca; bật lại thì lượt trong 7 ngày gần nhất được ghép lại.',
+				layout: 'tiles',
+				links: [{ to: '/admin/training-types', label: 'Loại hình đào tạo' }],
+				fields: TRAINING_METHOD_ORDER.map((m) => ({
+					key: TRAINING_METHOD_KEY[m],
+					label: TRAINING_METHOD[m].label,
+					hint: TRAINING_METHOD[m].hint,
+					type: 'bool' as const,
+					defaultOn: true,
+					onText: 'Bật',
+					offText: 'Tắt',
+				})),
+			},
+			{
+				title: 'Phương thức điểm danh — Hội nghị, hội thảo',
+				desc: 'Áp dụng cho hội nghị do bệnh viện tổ chức. Thêm người vào danh sách / nhập Excel luôn dùng được.',
+				more: 'Máy chấm công vân tay: đặt mục đích máy là "Hội nghị" hoặc "Học viên + hội nghị" ở trang Máy chấm công. Lượt chấm trong ngày diễn ra hội nghị (từ trước giờ bắt đầu theo "Chấm sớm nhất" tới giờ kết thúc) được ghép vào người đã có trong danh sách tham dự — PIN trên máy là mã nhân viên, học viên là mã HV bỏ chữ HV. Người chưa có trong danh sách chấm thì không được ghép.\nBài kiểm tra làm trên vé yêu cầu đã điểm danh: loại hội nghị nào tắt hết phương thức điểm danh thì người tham dự chỉ làm bài được qua QR chung của đề.',
+				layout: 'tiles',
+				fields: SEMINAR_METHOD_ORDER.map((m) => ({
+					key: SEMINAR_METHOD_KEY[m],
+					label: SEMINAR_METHOD[m].label,
+					hint: SEMINAR_METHOD[m].hint,
+					type: 'bool' as const,
+					defaultOn: true,
+					onText: 'Bật',
+					offText: 'Tắt',
+				})),
+			},
+			{
+				title: 'Phương thức theo loại hội nghị',
+				desc: 'Bỏ tick để loại hội nghị đó không điểm danh bằng phương thức này. Cột bị mờ là phương thức đang tắt trên toàn hệ thống.',
+				fields: [
+					{
+						key: 'SEMINAR_CHECKIN_BY_TYPE',
+						label: 'Phương thức theo loại hội nghị',
+						type: 'matrix',
+						matrix: {
+							rowHead: 'Loại hội nghị',
+							rows: Object.entries(EVENT_TYPE_LABELS),
+							cols: SEMINAR_METHOD_ORDER.map((m) => [m, SEMINAR_METHOD[m].short, SEMINAR_METHOD_KEY[m]]),
+						},
+					},
+				],
+			},
+			{
+				title: 'Điều kiện điểm danh hợp lệ',
+				desc: 'Áp dụng khi quét QR buổi học và bấm vào / ra trên ứng dụng. Học viên phải đạt CẢ HAI: đang dùng mạng bệnh viện VÀ đang ở trong bán kính quanh bệnh viện.',
+				tool: 'attendance-helper',
+				fields: [
+					{
+						key: 'ATTENDANCE_ALLOWED_IPS',
+						label: '1. IP mạng bệnh viện',
+						hint: 'Nhiều giá trị phân cách bằng dấu phẩy, nhận dạng CIDR (vd 10.0.0.0/8). Để trống = không ai điểm danh được.',
+						more: 'IP công cộng của đường mạng bệnh viện, hoặc dải IP nội bộ nếu máy chủ đặt trong viện.',
+						type: 'textarea',
+						placeholder: '113.161.1.2, 10.0.0.0/8',
+					},
+					{
+						key: 'ATTENDANCE_LOCATION',
+						label: '2. Tọa độ bệnh viện',
+						hint: 'Dạng "vĩ độ, kinh độ".',
+						more: 'Chuột phải vào bệnh viện trên Google Maps để sao chép, hoặc bấm "Dùng vị trí hiện tại" bên dưới khi đang ở viện.',
+						placeholder: '10.7769, 106.7009',
+					},
+					{
+						key: 'ATTENDANCE_RADIUS_M',
+						label: 'Bán kính cho phép',
+						hint: 'Học viên phải ở trong bán kính này quanh tọa độ bệnh viện.',
+						type: 'number',
+						placeholder: '200',
+						unit: 'm',
+						min: 1,
+					},
+					{
+						key: 'ATTENDANCE_MAX_ACCURACY_M',
+						label: 'Sai số GPS tối đa',
+						hint: 'Vị trí có sai số lớn hơn bị từ chối.',
+						more: 'Máy tính không có GPS thường sai vài trăm mét. Trong nhà GPS hay lệch 30–100m.',
+						type: 'number',
+						placeholder: '100',
+						unit: 'm',
+						min: 1,
+					},
+				],
+			},
 			{
 				title: 'Máy chấm công vân tay',
-				desc: 'Lượt chấm tự ghép vào điểm danh buổi học và điểm danh theo ca (khi bật phân hệ Ca & điểm danh); học viên đang học tự được gửi xuống máy. Quản lý máy ở trang Máy chấm công.',
+				desc: 'Lượt chấm tự ghép vào điểm danh buổi học, hội nghị và điểm danh theo ca (khi bật phân hệ Ca & điểm danh); học viên đang học tự được gửi xuống máy. Bật/tắt phương thức "Máy chấm công" ở 2 nhóm phía trên.',
 				more: 'Mã người dùng trên máy = mã học viên bỏ chữ HV. Lượt chấm không ghi đè điểm danh giảng viên đã nhập tay và không sửa điểm đã khóa.',
 				layout: 'grid',
+				links: [{ to: '/admin/attendance-devices', label: 'Máy chấm công' }],
 				fields: [
 					{
 						key: 'DEVICE_CHECKIN_EARLY_MIN',
@@ -1096,42 +1077,180 @@ export const SECTIONS: Section[] = [
 				],
 			},
 			{
-				title: 'Điểm đạt & chuyên cần',
-				desc: 'Theo Phụ lục III TT 32/2023. Lý thuyết đạt khi ≥ ngưỡng; thực hành đạt khi LỚN HƠN ngưỡng (60% ⇒ phải trên 6,0/10).',
-				layout: 'grid',
+				title: 'Đơn xin phép (xin nghỉ / xin đi muộn)',
+				links: [{ to: '/admin/leave-requests', label: 'Đơn xin phép' }],
 				fields: [
-					{ key: 'GRADE_THEORY_PASS_PCT', label: 'Điểm đạt lý thuyết', type: 'number', placeholder: '60', unit: '%', min: 0, max: 100 },
-					{ key: 'GRADE_PRACTICE_PASS_PCT', label: 'Điểm đạt thực hành', type: 'number', placeholder: '60', unit: '%', min: 0, max: 100 },
-					{ key: 'ATTEND_THEORY_MAX_ABSENT_PCT', label: 'Vắng lý thuyết tối đa', hint: 'Vắng quá tỉ lệ số buổi thì không đạt.', type: 'number', placeholder: '10', unit: '%', min: 0, max: 100 },
 					{
-						key: 'ATTEND_PRACTICE_MAX_ABSENT_PCT',
-						label: 'Vắng thực hành tối đa',
-						hint: '0 = không được vắng (bất khả kháng thì học bù).',
-						type: 'number',
-						placeholder: '0',
-						unit: '%',
-						min: 0,
-						max: 100,
+						key: 'LEAVE_REQUEST_ENABLED',
+						label: 'Cho học viên gửi đơn xin phép',
+						hint: 'Tắt thì học viên không gửi được đơn mới; đơn đang chờ vẫn duyệt được ở trang Đơn xin phép.',
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Cho phép',
+						offText: 'Đã tắt',
 					},
 					{
-						key: 'GRADE_MAX_RETAKES',
-						label: 'Thi lại tối đa / phần',
-						hint: 'Lấy kết quả lần cao nhất.',
+						key: 'LEAVE_BACKDATE_DAYS',
+						label: 'Nộp bổ sung cho ngày đã qua',
+						hint: '0 = chỉ xin phép từ hôm nay trở đi.',
 						type: 'number',
-						placeholder: '1',
-						unit: 'lần',
+						placeholder: '3',
+						unit: 'ngày',
 						min: 0,
+						max: 30,
+					},
+					{
+						key: 'LEAVE_AHEAD_DAYS',
+						label: 'Xin phép trước tối đa',
+						hint: 'Ngày cuối của đơn không được quá hôm nay + số ngày này.',
+						type: 'number',
+						placeholder: '90',
+						unit: 'ngày',
+						min: 1,
+						max: 365,
+					},
+					{
+						key: 'LEAVE_MAX_SPAN_DAYS',
+						label: 'Một đơn xin nghỉ dài tối đa',
+						type: 'number',
+						placeholder: '31',
+						unit: 'ngày',
+						min: 1,
+						max: 180,
+					},
+				],
+			},
+		],
+	},
+	{
+		id: 'cme',
+		cat: 'Nghiệp vụ',
+		title: 'Tín chỉ CME',
+		sub: 'Ngưỡng, tự cộng, duyệt tín chỉ',
+		icon: BadgeSvg,
+		groups: [
+			{
+				title: 'Ngưỡng tín chỉ CME',
+				layout: 'grid',
+				fields: [
+					{ key: 'CME_CYCLE_YEARS', label: 'Chu kỳ tính ngưỡng', hint: 'Số năm của một chu kỳ CME.', type: 'number', placeholder: '5', unit: 'năm', min: 1 },
+					{ key: 'CME_MIN_HOURS', label: 'Giờ tín chỉ tối thiểu / chu kỳ', hint: 'Dùng cho cảnh báo thiếu tín chỉ.', type: 'number', placeholder: '120', unit: 'giờ', min: 0 },
+				],
+			},
+			{
+				title: 'Cơ sở cấp giấy chứng nhận',
+				desc: 'In trên giấy chứng nhận theo mẫu Phụ lục II và thông báo cơ sở theo mẫu Phụ lục IV (Thông tư 32/2023/TT-BYT).',
+				more: 'Để trống thì dùng mặc định: tên bệnh viện, địa danh "Nghệ An", chức danh "THỦ TRƯỞNG ĐƠN VỊ". Người ký để trống thì lấy người đứng đầu.',
+				layout: 'grid',
+				// Khớp backend cme/cmeFacility.js
+				fields: [
+					{ key: 'CME_FACILITY_NAME', label: 'Tên cơ sở', hint: 'Ghi theo đơn vị chủ quản, in ở góc trái giấy.', placeholder: 'Bệnh viện Hữu nghị Đa khoa Nghệ An' },
+					{ key: 'CME_FACILITY_ADDRESS', label: 'Địa chỉ', hint: 'Dùng cho thông báo Phụ lục IV.' },
+					{ key: 'CME_FACILITY_PHONE', label: 'Điện thoại', hint: 'Dùng cho thông báo Phụ lục IV.' },
+					{ key: 'CME_FACILITY_HEAD', label: 'Người đứng đầu', hint: 'Họ tên thủ trưởng đơn vị.' },
+					{ key: 'CME_CERT_PLACE', label: 'Địa danh nơi cấp', hint: 'Dòng "[Địa danh], ngày … tháng … năm …".', placeholder: 'Nghệ An' },
+					{ key: 'CME_CERT_SIGNER_TITLE', label: 'Chức danh người ký', placeholder: 'THỦ TRƯỞNG ĐƠN VỊ' },
+					{ key: 'CME_CERT_SIGNER_NAME', label: 'Họ tên người ký', hint: 'Để trống = người đứng đầu.' },
+				],
+			},
+			{
+				title: 'Phạm vi chuyên môn và chương trình',
+				desc: 'Cơ sở chỉ tổ chức cập nhật kiến thức trong phạm vi chuyên môn được phê duyệt, theo chương trình đã thẩm định và ban hành (Điều 4 khoản 1).',
+				fields: [
+					{
+						key: 'CME_FACILITY_FIELDS',
+						label: 'Lĩnh vực chuyên môn được phê duyệt',
+						hint: 'Mã lĩnh vực ở Danh mục → Lĩnh vực chuyên môn, phân cách bằng dấu phẩy. Để trống = không kiểm tra.',
+						more: 'Hội nghị, chương trình đào tạo có lĩnh vực nằm ngoài danh sách sẽ được cảnh báo khi lưu.',
+						type: 'textarea',
+						placeholder: 'PF001, PF002',
+					},
+					{
+						key: 'PROGRAM_REQUIRE_ISSUED',
+						shownBy: 'FEATURE_PROGRAM_DOSSIER',
+						label: 'Chặn mở lớp từ chương trình chưa ban hành',
+						hint: 'Tắt: chỉ cảnh báo. Bật: chương trình phải ở trạng thái "Đã ban hành" (có quyết định ban hành) mới mở lớp được.',
+						type: 'bool',
+						defaultOn: false,
+						onText: 'Chặn',
+						offText: 'Chỉ cảnh báo',
 					},
 				],
 			},
 			{
-				title: 'Xếp loại',
-				desc: 'Điểm tổng = trung bình LT, TH theo số tiết, thang 10. Chỉ xếp loại khi Đạt.',
-				layout: 'grid',
+				title: 'Tự cộng tín chỉ CME (khóa ĐTLT / CTCV)',
+				desc: 'Mặc định 1 tiết = 1 giờ tín chỉ. Chỉ cộng cho người có tài khoản trong hệ thống.',
+				more: 'Theo TT 32/2023 Phụ lục I mục 1.1: học viên và giảng viên khóa ngắn hạn đều ghi danh mục "Khóa đào tạo, bồi dưỡng ngắn hạn" (DT_KHOAHOC). Sửa hệ số ở Tín chỉ CME → Danh mục quy đổi tín chỉ.',
+				layout: 'tiles',
+				links: [{ to: '/admin/cme-credit-categories', label: 'Danh mục quy đổi tín chỉ' }],
+				// Khớp backend courseCmeService (syncTrainees / lecturerHours)
 				fields: [
-					{ key: 'GRADE_RANK_EXCELLENT', label: 'Giỏi từ', type: 'number', placeholder: '8', unit: 'điểm', min: 0, max: 10 },
-					{ key: 'GRADE_RANK_GOOD', label: 'Khá từ', type: 'number', placeholder: '6.5', unit: 'điểm', min: 0, max: 10 },
-					{ key: 'GRADE_RANK_AVERAGE', label: 'Trung bình từ', type: 'number', placeholder: '5', unit: 'điểm', min: 0, max: 10 },
+					{
+						key: 'CME_AUTO_TRAINEE',
+						label: 'Cộng CME cho học viên',
+						hint: 'Khi học viên nội viện có tài khoản được cấp giấy chứng nhận — mỗi giấy 1 dòng CME.',
+						more: [
+							'• Tín chỉ = số giờ tín chỉ khai ở chương trình; chưa khai thì (tiết LT + TH) × hệ số DT_KHOAHOC.',
+							'• Ngày ghi nhận = ngày kết thúc lớp của chương trình (hoặc của khóa).',
+							'• Thu hồi giấy ⇒ dòng CME bị từ chối; xóa giấy cấp nhầm ⇒ xóa dòng CME (kể cả khi đang tắt công tắc).',
+						].join('\n'),
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Tự cộng',
+						offText: 'Không cộng',
+					},
+					{
+						key: 'CME_AUTO_LECTURER',
+						label: 'Cộng CME cho giảng viên',
+						hint: 'Khi khóa điểm khóa học (hoặc bấm "Ghi lại CME" ở tab Kết quả): tín chỉ = số tiết giảng × hệ số DT_KHOAHOC.',
+						more: [
+							'Số tiết giảng tính theo từng bài, lần lượt:',
+							'1. Có nhập số tiết ở phân công giảng viên ⇒ lấy số đó.',
+							'2. Chưa nhập ⇒ chia số tiết của bài theo số buổi đã dạy (VD bài 6 tiết, 3 buổi: dạy 2 buổi được 4 tiết).',
+							'3. Bài chưa có buổi nào gán giảng viên ⇒ GV chính nhận đủ số tiết bài, GV phụ 0.',
+							'Chỉ giảng viên chính của buổi được tính tiết: trợ giảng không đứng lớp buổi nào thì không có tiết, kể cả có nhập số tiết.',
+							'Phân công cả khóa (không gắn bài) chỉ tính khi có nhập số tiết.',
+						].join('\n'),
+						type: 'bool',
+						defaultOn: true,
+						onText: 'Tự cộng',
+						offText: 'Không cộng',
+					},
+				],
+			},
+			{
+				title: 'Duyệt tín chỉ tự cộng',
+				desc: 'Dòng CME tự cộng được tính ngay (cộng thẳng) hay chờ người quản lý CME duyệt ở Tín chỉ CME → Ghi nhận độc lập.',
+				more: 'TT 32/2023 Điều 9: cơ sở tổ chức xác nhận, tính giờ tín chỉ và quản lý việc xác nhận. Dòng đã bị từ chối luôn giữ nguyên khi ghi lại.',
+				// Khớp backend courseCmeService.APPROVAL_MODES / systemSettingService.ENUM_KEYS
+				fields: [
+					{
+						key: 'CME_TRAINEE_APPROVAL',
+						label: 'Dòng CME của học viên',
+						hint: 'Giấy chứng nhận do thủ trưởng đơn vị ký đã là xác nhận hoàn thành khóa (Điều 4 khoản 1 điểm i), nên mặc định cộng thẳng.',
+						more: 'Chọn "Chờ duyệt" nếu phòng quản lý CME muốn soát lại trước khi tính. Cấp lại giấy sau khi thu hồi thì dòng CME về chờ duyệt (hoặc đã duyệt nếu đang cộng thẳng).',
+						type: 'select',
+						options: [
+							['', 'Cộng thẳng — đã duyệt (mặc định)'],
+							['pending', 'Chờ người quản lý CME duyệt'],
+						],
+					},
+					{
+						key: 'CME_LECTURER_APPROVAL',
+						label: 'Dòng CME của giảng viên',
+						hint: 'Thủ trưởng đơn vị tổ chức giảng dạy tính giờ tín chỉ dựa trên minh chứng đã tham gia giảng dạy (Điều 6 khoản 2 điểm c).',
+						more: [
+							'• Theo quyền người khóa điểm: người khóa điểm / bấm "Ghi lại CME" có quyền quản lý CME ⇒ đã duyệt; không có ⇒ chờ duyệt.',
+							'• Cộng thẳng: đã duyệt ngay, trừ dòng của chính người khóa điểm khi người đó không có quyền quản lý CME (không ai tự duyệt CME cho mình).',
+							'• Chờ duyệt: mọi dòng chờ người quản lý CME đối chiếu buổi dạy / phân công rồi duyệt.',
+						].join('\n'),
+						type: 'select',
+						options: [
+							['', 'Theo quyền người khóa điểm (mặc định)'],
+							['approved', 'Cộng thẳng — đã duyệt'],
+							['pending', 'Luôn chờ người quản lý CME duyệt'],
+						],
+					},
 				],
 			},
 		],
@@ -1142,6 +1261,43 @@ export const CATS = [...new Set(SECTIONS.map((s) => s.cat))];
 export const FIELDS = [...new Map(SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.fields)).map((f) => [f.key, f])).values()];
 export const sectionFields = (s: Section) => [...new Set(s.groups.flatMap((g) => g.fields))];
 export type Values = Record<string, string>;
+
+// ── Ô ảo trong khóa JSON (Field.json) ──
+/** Đọc chuỗi JSON object; hỏng / rỗng ⇒ {} (backend cũng coi là mặc định). */
+export const parseJsonObject = (raw: string | null | undefined): Record<string, unknown> => {
+	try {
+		const v = raw ? JSON.parse(raw) : {};
+		return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+	} catch {
+		return {};
+	}
+};
+/** Giá trị công tắc ảo trong JSON: chỉ đúng `false` mới là tắt (khớp normalize của backend). */
+export const jsonFlag = (obj: Record<string, unknown>, path: string[]): string => {
+	let cur: unknown = obj;
+	for (const p of path) cur = cur && typeof cur === 'object' ? (cur as Record<string, unknown>)[p] : undefined;
+	return String(cur !== false);
+};
+/** Khóa JSON thật của backend có ô ảo (vd SIGNING_CONFIG). */
+export const JSON_KEYS = [...new Set(FIELDS.flatMap((f) => (f.json ? [f.json.key] : [])))];
+/**
+ * Gộp mọi ô ảo của khóa `key` (theo form) vào JSON đang lưu `raw` — giữ nguyên phần trang không
+ * biết — ra chuỗi gửi máy chủ.
+ */
+export const buildJsonValue = (key: string, raw: string | undefined, form: Values): string => {
+	const obj = parseJsonObject(raw);
+	for (const f of FIELDS) {
+		if (f.json?.key !== key) continue;
+		const path = f.json.path;
+		let cur = obj;
+		for (const p of path.slice(0, -1)) {
+			if (!cur[p] || typeof cur[p] !== 'object' || Array.isArray(cur[p])) cur[p] = {};
+			cur = cur[p] as Record<string, unknown>;
+		}
+		cur[path[path.length - 1]] = form[f.key] !== 'false';
+	}
+	return JSON.stringify(obj);
+};
 
 /** Bỏ dấu để tìm "bao mat" ra "Bảo mật". */
 export const splitList = (v: string | undefined) => (v ?? '').split(',').filter(Boolean);
