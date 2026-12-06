@@ -9,6 +9,7 @@ import m from '@/shared/components/Modal/Modal.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
+import { isMaskedNationalId } from '../utils/nationalId';
 
 export function TraineeFormModal({
 	mode,
@@ -67,6 +68,8 @@ export function TraineeFormModal({
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
 	const dirty = useFormDirty(form, custom);
 	const [errors, setErrors] = useState<Record<string, string>>({});
+	// Người thiếu quyền 'trainees:read_sensitive' chỉ nhận CCCD đã che (••••8901)
+	const nationalIdMasked = isMaskedNationalId(trainee?.national_id);
 
 	const set =
 		(k: keyof TraineeFormData) =>
@@ -79,7 +82,10 @@ export function TraineeFormModal({
 		const err: Record<string, string> = cfg.validate({ ...form }, custom, { mode: mode === 'add' ? 'create' : 'edit' });
 		if (!form.full_name.trim()) err.full_name ||= 'Vui lòng nhập họ tên';
 		if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) err.email = 'Email không hợp lệ';
-		if (form.national_id && !/^\d{9,12}$/.test(form.national_id))
+		// CCCD đã che giữ nguyên ⇒ không kiểm (kể cả mẫu ở Cấu hình form), lúc lưu không gửi đi.
+		// Sửa dở giá trị đã che ⇒ rơi xuống kiểm 9-12 chữ số như thường.
+		if (nationalIdMasked && form.national_id === trainee?.national_id) delete err.national_id;
+		else if (form.national_id && !/^\d{9,12}$/.test(form.national_id))
 			err.national_id = 'CCCD/CMND phải gồm 9-12 chữ số';
 		setErrors(err);
 		return !Object.values(err).some(Boolean);
@@ -162,6 +168,7 @@ export function TraineeFormModal({
 					cfg={cfg}
 					name='national_id' htmlFor={fid('national_id')}
 					label='Số CCCD/CMND'
+					hint={nationalIdMasked ? 'Đã ẩn bớt — giữ nguyên để không đổi, hoặc nhập đủ số mới' : undefined}
 					error={errors.national_id}
 				>
 					<input id={fid('national_id')} aria-invalid={!!errors.national_id || undefined}

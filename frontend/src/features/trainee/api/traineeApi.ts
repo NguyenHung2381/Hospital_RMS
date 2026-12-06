@@ -16,6 +16,7 @@ import type {
 	TraineeMergeUndoResult,
 } from '../types/trainee.type';
 import { seg } from '../../../shared/api/path';
+import { isMaskedNationalId } from '../utils/nationalId';
 
 export const getTrainees = (query: TraineeListQuery = {}) => {
 	const qs = new URLSearchParams({ limit: '0' });
@@ -41,7 +42,8 @@ const toPayload = (form: TraineeFormData) => ({
 	full_name: form.full_name,
 	dob: form.dob || null,
 	gender: form.gender || null,
-	national_id: form.national_id || null,
+	// CCCD đã che (người thiếu quyền xem, chưa sửa) ⇒ không gửi, giữ nguyên số trong DB
+	...(isMaskedNationalId(form.national_id) ? {} : { national_id: form.national_id || null }),
 	phone: form.phone || null,
 	email: form.email || null,
 	address: form.address || null,
