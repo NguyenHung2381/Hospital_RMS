@@ -1,3 +1,4 @@
+-- ci:cho-phep-pha-huy: bỏ shift_assignments.user_id (code đã chuyển hẳn sang trainee_id, cùng bản phát hành); DROP TABLE chỉ là bảng cất tạm *_cho_tai_khoan của bản hoàn tác sau khi đã nhận lại dòng
 /* ============================================================================
  * 2027-03-12_cham_cong_theo_ho_so_hoc_vien
  * ----------------------------------------------------------------------------
