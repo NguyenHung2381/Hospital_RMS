@@ -229,7 +229,9 @@ const DUTY_MORNING_END = '12:00';
 /**
  * Ca trực của 1 học viên từ lượt chấm, chỉ ngày D ≥ fromKey và đang học 1 khóa.
  * @param {{ punches: { at: Date }[], courseOn: Function, groups?: { work_date: string, inst: object|null }[], fromKey?: string }} a
- * @returns {{ work_date: string, course: object, punches: object[] }[]} punches = [vào, ra?]
+ * @returns {{ duties: { work_date: string, course: object, punches: object[] }[], outsOnly: Set<object>, ins: Set<object> }}
+ *   duties[].punches = [vào, ra?]; outsOnly = lượt chỉ là giờ ra trực (về luôn / chấm vào ca lần
+ *   nữa ngay sau đó); ins = lượt vào trực — xem withoutDutyPunches
  */
 const assignDuty = ({ punches, courseOn, groups = [], fromKey = '' }) => {
 	const kept = [];
@@ -238,7 +240,9 @@ const assignDuty = ({ punches, courseOn, groups = [], fromKey = '' }) => {
 		if (prev && p.at.getTime() - prev.at.getTime() < REPEAT_PUNCH_MIN * MIN) continue;
 		kept.push(p);
 	}
-	if (!kept.length) return [];
+	const outsOnly = new Set();
+	const ins = new Set();
+	if (!kept.length) return { duties: [], outsOnly, ins };
 	const between = (lo, hi, inclusiveHi = false) =>
 		kept.filter((p) => {
 			const t = p.at.getTime();
@@ -259,8 +263,10 @@ const assignDuty = ({ punches, courseOn, groups = [], fromKey = '' }) => {
 			day[0] === prevOut &&
 			day.length % 2 === 1 &&
 			(day.length === 1 || day[1].at.getTime() <= noon.getTime())
-		)
+		) {
+			outsOnly.add(prevOut);
 			day = day.slice(1);
+		}
 		const evening = between(dutyFrom, vnDateTime(next, DUTY_NIGHT_END));
 		const morning = between(
 			vnDateTime(next, DUTY_NIGHT_END),
@@ -284,10 +290,26 @@ const assignDuty = ({ punches, courseOn, groups = [], fromKey = '' }) => {
 		const checkIn = open ? day[day.length - 1] : evening[0];
 		const checkOut =
 			morning[0] ?? (evening[evening.length - 1] !== checkIn ? evening[evening.length - 1] : null);
+		ins.add(checkIn);
 		out.push({ work_date: d, course, punches: checkOut ? [checkIn, checkOut] : [checkIn] });
 	}
-	return out;
+	return { duties: out, outsOnly, ins };
 };
+
+// Bỏ khỏi các lần ca (assignPunches) lượt chấm chỉ thuộc ca trực: lượt chỉ là giờ ra trực (07:00
+// ra trực rồi về không phải giờ vào ca hành chính hôm đó / ngày nghỉ), lượt vào trực sau giờ kết
+// thúc ca (16:30 vào trực không phải giờ ra ca hành chính 08:00–15:00). Lần ca hết lượt thì bỏ.
+const withoutDutyPunches = (groups, { outsOnly, ins }) =>
+	groups
+		.map((g) => ({
+			...g,
+			punches: g.punches.filter(
+				(p) =>
+					!outsOnly.has(p) &&
+					!(ins.has(p) && g.inst && p.at.getTime() > /** @type {any} */ (g.inst).end_at.getTime()),
+			),
+		}))
+		.filter((g) => g.punches.length);
 
 /**
  * Giờ vào / ra của 1 dòng điểm danh sau khi thêm lượt chấm. Mỗi mốc mang theo nguồn của nó
@@ -383,6 +405,7 @@ module.exports = {
 	REPEAT_PUNCH_MIN,
 	DUTY_FROM,
 	assignDuty,
+	withoutDutyPunches,
 	assignPunches,
 	mergeCheckTimes,
 	validateShift,

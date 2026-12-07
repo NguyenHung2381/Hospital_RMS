@@ -357,7 +357,7 @@ const duty = (times, { fromKey, shifts = byIdHc, courseOn = inCourse(hcWeek) } =
 	const hhmm = (d) => new Date(d.at.getTime() + 7 * 3600e3).toISOString().slice(11, 16);
 	return s
 		.assignDuty({ punches, courseOn, groups, fromKey })
-		.map((d) => `${d.work_date} ${d.punches.map(hhmm).join('→')}`);
+		.duties.map((d) => `${d.work_date} ${d.punches.map(hhmm).join('→')}`);
 };
 
 test('assignDuty: chấm hành chính đủ vào / ra thì không có ca trực', () => {
@@ -447,4 +447,29 @@ test('assignDuty: chỉ ngày ≥ fromKey, đang học khóa; ca cấu hình ké
 	// Ca đêm 19:00–07:00 tạo sẵn đã nhận 2 lượt ⇒ không thêm ca trực trùng
 	const withNight = new Map([...byIdHc, [dem.id, dem]]);
 	assert.deepStrictEqual(duty(['2026-12-07T18:55', '2026-12-08T07:05'], { shifts: withNight }), []);
+});
+
+test('withoutDutyPunches: lượt chỉ thuộc ca trực không thành giờ vào / ra ca hành chính', () => {
+	const run = (times) => {
+		const punches = times.map((t) => ({ at: vn(t) }));
+		const courseOn = inCourse(hcWeek);
+		const groups = s.assignPunches({ punches, courseOn, assignments: [], shiftsById: byIdHc });
+		const hhmm = (p) => new Date(p.at.getTime() + 7 * 3600e3).toISOString().slice(11, 16);
+		return s
+			.withoutDutyPunches(groups, s.assignDuty({ punches, courseOn, groups }))
+			.map((g) => `${g.work_date} ${g.punches.map(hhmm).join(',')}`);
+	};
+	// Ra trực 07:00 rồi về: không có dòng hành chính Thứ 3 / Thứ 7 chỉ có giờ vào
+	assert.deepStrictEqual(run(['2026-11-30T18:00', '2026-12-01T07:00']), []);
+	assert.deepStrictEqual(run(['2026-12-04T18:00', '2026-12-05T07:00']), []);
+	// Vào trực 16:30 sau ca hành chính: giờ ra hành chính vẫn là 15:05
+	assert.deepStrictEqual(
+		run(['2026-12-04T07:30', '2026-12-04T15:05', '2026-12-04T16:30', '2026-12-05T07:00']),
+		['2026-12-04 07:30,15:05'],
+	);
+	// Trực 24h rồi học tiếp: 07:30 vừa vào ca hành chính vừa vào / ra trực
+	assert.deepStrictEqual(run(['2026-12-02T07:30', '2026-12-03T07:30', '2026-12-03T15:05']), [
+		'2026-12-02 07:30',
+		'2026-12-03 07:30,15:05',
+	]);
 });
