@@ -244,6 +244,7 @@ test('getMine: không phải học viên — lịch 7 ngày trống, vẫn trả
 	reset({ trainee: null });
 	const r = await svc.getMine('U9', '::ffff:192.168.1.2');
 	assert.equal(r.is_trainee, false);
+	assert.equal(r.is_internal, false);
 	assert.equal(r.week.length, 7);
 	assert.equal(r.week[0].date, todayKeyVN());
 	assert.ok(r.week.every((d) => d.course_id === null && d.shifts === null));

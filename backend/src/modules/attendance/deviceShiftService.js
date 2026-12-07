@@ -1,5 +1,6 @@
 // Lượt chấm vân tay (attendanceDevices) → điểm danh theo ca của học viên (staff_attendance).
-//   Mọi hồ sơ học viên (không cần tài khoản) đang học 1 khóa chấm bằng máy vào ngày đó;
+//   Mọi hồ sơ học viên NGOẠI viện (không cần tài khoản; nội viện không chấm công ca —
+//   traineeInternal) đang học 1 khóa chấm bằng máy vào ngày đó;
 //   phân hệ "Ca & điểm danh" (ATTENDANCE) tắt, phương thức máy chấm công tắt (toàn hệ thống hoặc ở
 //   loại hình của khóa — utils/attendanceMethods) thì không ghi. Lượt ở máy chỉ dành cho hội
 //   nghị (match_status 'not_training' — attendanceDevices/punchMatcher) không tính.
@@ -47,7 +48,13 @@ const loadTrainee = async (pool, traineeId, from, to) => {
 				'SELECT * FROM staff_attendance WHERE trainee_id = @trainee_id AND work_date BETWEEN @from AND @to',
 			),
 		// Chỉ khóa có loại hình cho chấm bằng máy (utils/attendanceMethods)
-		shiftService.traineePeriods({ from: lo, to: hi, traineeId, method: 'device' }),
+		shiftService.traineePeriods({
+			from: lo,
+			to: hi,
+			traineeId,
+			method: 'device',
+			externalOnly: true,
+		}),
 	]);
 	return {
 		punches: punches.recordset.map((p) => ({ at: new Date(p.punched_at), device_id: p.device_id })),

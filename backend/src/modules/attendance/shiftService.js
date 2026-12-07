@@ -23,6 +23,7 @@ const {
 } = require('../../utils/attendanceMode');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { TRAINEE_ACCOUNT_SQL, TRAINEE_OF_USER_SQL } = require('../training/trainees/traineeOfUser');
+const { INTERNAL_TRAINEE_SQL } = require('../training/trainees/traineeInternal');
 
 // Ca, mẫu ca tuần (2026-10-30_attendance_shifts.sql) cho điểm danh HỌC VIÊN theo khóa đào tạo
 // (2026-11-30_trainee_attendance.sql): mẫu ca tuần gán theo khóa (courses.shift_pattern_id) /
@@ -293,11 +294,14 @@ const traineePeriods = async ({
 	departmentId,
 	modes = SHIFT_MODES,
 	method,
+	externalOnly = false,
 }) => {
 	const pool = await getPool();
 	const req = pool.request().input('from', sql.Date, from).input('to', sql.Date, to);
 	const where = [modeInSql('c', modes)];
 	if (method) where.push(attendanceMethods.courseAllowsSql('c', method));
+	// Chấm công ca chỉ áp dụng học viên NGOẠI viện — nội viện (cán bộ của viện) không chấm
+	if (externalOnly) where.push(`NOT ${INTERNAL_TRAINEE_SQL('t')}`);
 	if (userId) {
 		req.input('user_id', sql.VarChar(20), userId);
 		where.push(TRAINEE_OF_USER_SQL('t', '@user_id'));
@@ -398,11 +402,11 @@ const courseResolver = (periods, patterns) => {
 const shiftsMap = async () =>
 	new Map((await listShifts()).filter((s) => s.is_active).map((s) => [s.id, s]));
 
-// Lịch ca trong 1 ngày (bảng điểm danh) của học viên cả viện hoặc 1 khoa: học viên đang học
-// khóa chấm bằng máy chấm công ngày đó + mẫu ca tuần của khóa (không phân ca)
+// Lịch ca trong 1 ngày (bảng điểm danh) của học viên cả viện hoặc 1 khoa: học viên NGOẠI viện
+// đang học khóa chấm bằng máy chấm công ngày đó + mẫu ca tuần của khóa (không phân ca)
 const planForDate = async (date, departmentId) => {
 	const [periods, patterns, shifts] = await Promise.all([
-		traineePeriods({ from: date, to: date, departmentId, method: 'device' }),
+		traineePeriods({ from: date, to: date, departmentId, method: 'device', externalOnly: true }),
 		listPatterns(),
 		shiftsMap(),
 	]);

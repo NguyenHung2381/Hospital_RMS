@@ -164,7 +164,7 @@ export default function StaffAttendance() {
 	return (
 		<AdminLayout
 			pageTitle='Điểm danh học viên'
-			pageSubtitle='Lấy từ máy chấm công: mọi học viên đang học khóa chấm bằng máy, mỗi ngày học — ca qua đêm tính vào ngày bắt đầu ca'
+			pageSubtitle='Lấy từ máy chấm công: mọi học viên ngoại viện đang học khóa chấm bằng máy, mỗi ngày học (nội viện không chấm công) — ca qua đêm tính vào ngày bắt đầu ca'
 			headerActions={
 				<ExcelActions
 					fileName={`cham-cong-${date}`}
