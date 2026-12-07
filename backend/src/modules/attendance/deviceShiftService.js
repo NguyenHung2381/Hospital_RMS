@@ -5,6 +5,8 @@
 //   loại hình của khóa — utils/attendanceMethods) thì không ghi. Lượt ở máy chỉ dành cho hội
 //   nghị (match_status 'not_training' — attendanceDevices/punchMatcher) không tính.
 //   Gán lần ca + giờ vào/ra: utils/attendanceShift.assignPunches / mergeCheckTimes.
+//   Ca trực (có mặt sau 19:00, không xếp lịch): utils/attendanceShift.assignDuty — dòng is_duty,
+//   shift_id NULL, không tính muộn / sớm (2027-03-13_ca_truc_sau_19h).
 // Tính lại từ MỌI lượt chấm của học viên quanh những ngày vừa có lượt mới: lượt kéo lại từ máy
 // về muộn, sai thứ tự vẫn ra đúng giờ vào (sớm nhất) / giờ ra (muộn nhất). Chỉ thêm / nới giờ,
 // không xoá — chạy lại bao nhiêu lần cũng vậy.
@@ -18,6 +20,10 @@ const attendanceMethods = require('../../utils/attendanceMethods');
 const { TRAINEE_ACCOUNT_SQL } = require('../training/trainees/traineeOfUser');
 const { dateKey } = require('../../utils/vnDate');
 const { utcColInVnDaysSql, utcColVnWallSql, utcNowSql } = require('../../utils/dbTime');
+
+// Tên / ký hiệu chụp vào dòng ca trực (bảng công, cổng học viên hiện như tên ca)
+const DUTY_NAME = 'Ca trực';
+const DUTY_CODE = 'TRỰC';
 
 // Lần ca dài nhất 24h + ra muộn tối đa 12h ⇒ lượt chấm thuộc lần ca bắt đầu tối đa 2 ngày trước
 const BACK_DAYS = 2;
@@ -33,7 +39,8 @@ const loadTrainee = async (pool, traineeId, from, to) => {
 		pool
 			.request()
 			.input('trainee_id', sql.VarChar(20), traineeId)
-			.input('from', sql.Date, from)
+			// Từ 2 ngày trước: ca trực ngày `from` cần biết đêm trước đó (assignDuty)
+			.input('from', sql.Date, lo)
 			.input('to', sql.Date, hi).query(`
         SELECT p.punched_at, p.device_id
         FROM attendance_punches p
@@ -58,7 +65,11 @@ const loadTrainee = async (pool, traineeId, from, to) => {
 	]);
 	return {
 		punches: punches.recordset.map((p) => ({ at: new Date(p.punched_at), device_id: p.device_id })),
-		existing: existing.recordset.map((r) => ({ ...r, work_date: dateKey(r.work_date) })),
+		existing: existing.recordset.map((r) => ({
+			...r,
+			work_date: dateKey(r.work_date),
+			is_duty: r.is_duty === true || r.is_duty === 'true',
+		})),
 		periods,
 	};
 };
@@ -106,23 +117,24 @@ const writeGroup = async (pool, traineeId, g, record) => {
 		.input('trainee_id', sql.VarChar(20), traineeId)
 		.input('work_date', sql.Date, g.work_date)
 		.input('shift_id', sql.Int, g.shift_id)
-		.input('shift_name', sql.NVarChar(100), g.inst?.name ?? null)
-		.input('shift_code', sql.NVarChar(10), g.inst?.code ?? null)
+		.input('is_duty', sql.Bit, !!g.is_duty)
+		.input('shift_name', sql.NVarChar(100), g.is_duty ? DUTY_NAME : (g.inst?.name ?? null))
+		.input('shift_code', sql.NVarChar(10), g.is_duty ? DUTY_CODE : (g.inst?.code ?? null))
 		.input('shift_start_at', sql.DateTime2, g.inst?.start_at ?? null)
 		.input('shift_end_at', sql.DateTime2, g.inst?.end_at ?? null)
 		.input('course_id', sql.VarChar(20), g.course.course_id)
 		.input('course_name', sql.NVarChar(255), g.course.course_name ?? null).query(`
-      INSERT INTO staff_attendance (trainee_id, user_id, work_date, shift_id, shift_name, shift_code,
+      INSERT INTO staff_attendance (trainee_id, user_id, work_date, shift_id, is_duty, shift_name, shift_code,
         shift_start_at, shift_end_at, course_id, course_name,
         check_in_at, check_in_ip, check_in_distance_m, check_in_device_id,
         check_out_at, check_out_ip, check_out_distance_m, check_out_device_id, late_min, early_min)
       VALUES (CAST(@trainee_id AS varchar(20)),
         (SELECT ${TRAINEE_ACCOUNT_SQL('t')} FROM trainees t WHERE t.id = CAST(@trainee_id AS varchar(20))),
-        @work_date, @shift_id, @shift_name, @shift_code,
+        @work_date, @shift_id, @is_duty, @shift_name, @shift_code,
         @shift_start_at, @shift_end_at, @course_id, @course_name,
         @in_at, CAST(@in_ip AS inet), @in_dist, @in_dev,
         @out_at, CAST(@out_ip AS inet), @out_dist, @out_dev, @late, @early)
-      ON CONFLICT (trainee_id, work_date, shift_id) WHERE trainee_id IS NOT NULL DO NOTHING
+      ON CONFLICT (trainee_id, work_date, shift_id, is_duty) WHERE trainee_id IS NOT NULL DO NOTHING
       RETURNING id`);
 	// Vừa có người bấm trên web / máy khác ghi cùng lúc ⇒ đọc lại rồi gộp vào dòng đó
 	if (!r.recordset.length) {
@@ -132,8 +144,9 @@ const writeGroup = async (pool, traineeId, g, record) => {
 				.input('trainee_id', sql.VarChar(20), traineeId)
 				.input('work_date', sql.Date, g.work_date)
 				.input('shift_id', sql.Int, g.shift_id)
+				.input('is_duty', sql.Bit, !!g.is_duty)
 				.query(
-					'SELECT * FROM staff_attendance WHERE trainee_id = @trainee_id AND work_date = @work_date AND shift_id IS NOT DISTINCT FROM @shift_id',
+					'SELECT * FROM staff_attendance WHERE trainee_id = @trainee_id AND work_date = @work_date AND shift_id IS NOT DISTINCT FROM @shift_id AND is_duty = @is_duty',
 				)
 		).recordset[0];
 		return again ? writeGroup(pool, traineeId, g, again) : false;
@@ -148,17 +161,28 @@ const writeGroup = async (pool, traineeId, g, record) => {
 const syncTrainee = async (pool, traineeId, from, to, shared) => {
 	const data = await loadTrainee(pool, traineeId, from, to);
 	if (!data.punches.length || !data.periods.length) return 0;
+	const courseOn = shiftService.courseResolver(data.periods, shared.patterns);
+	const shiftRows = data.existing.filter((r) => !r.is_duty);
 	const groups = shiftLogic.assignPunches({
 		punches: data.punches,
-		courseOn: shiftService.courseResolver(data.periods, shared.patterns),
+		courseOn,
 		assignments: [],
 		shiftsById: shared.shiftsById,
-		existing: data.existing,
+		existing: shiftRows,
 	});
+	const duties = shiftLogic
+		.assignDuty({ punches: data.punches, courseOn, groups, fromKey: from })
+		.map((d) => ({ ...d, shift_id: null, inst: null, is_duty: true }));
+	const shiftGroups = groups.map((g) => ({ ...g, is_duty: false }));
 	let n = 0;
-	for (const g of groups) {
+	// Lượt chấm tải từ 2 ngày trước `from` (cho ca trực) — lần ca bắt đầu trước đó chưa tải bản ghi
+	const lo = shiftLogic.addDays(from, -BACK_DAYS);
+	for (const g of [...shiftGroups.filter((x) => x.work_date >= lo), ...duties]) {
 		const record = data.existing.find(
-			(r) => r.work_date === g.work_date && (r.shift_id ?? null) === g.shift_id,
+			(r) =>
+				r.work_date === g.work_date &&
+				(r.shift_id ?? null) === g.shift_id &&
+				r.is_duty === g.is_duty,
 		);
 		if (await writeGroup(pool, traineeId, g, record ?? null)) n += 1;
 	}

@@ -203,7 +203,7 @@ export default function MyAttendance() {
 								{data.is_internal
 									? 'Bạn là học viên nội viện nên không cần chấm công ca — chỉ học viên ngoại viện chấm vân tay ở máy chấm công.'
 									: data.current_course
-										? 'Chấm vân tay ở máy chấm công lúc đầu ca và cuối ca — giờ vào / ra tự cập nhật ở đây.'
+										? 'Chấm vân tay ở máy chấm công lúc đầu ca và cuối ca — giờ vào / ra tự cập nhật ở đây. Ở lại sau 19:00 (trực) được tính 1 ca trực, nhớ chấm khi ra về sáng hôm sau.'
 										: 'Hôm nay bạn không có khóa học nào đang diễn ra nên không cần điểm danh.'}
 								{next && (
 									<>
