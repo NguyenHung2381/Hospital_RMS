@@ -69,7 +69,7 @@ export function TraineeAccountSection({
 	const reset = async () => {
 		const ok = await confirmDialog({
 			title: 'Đặt lại mật khẩu?',
-			message: `Đặt lại mật khẩu tài khoản ${trainee.account_username} bằng mật khẩu tạm mới? Học viên sẽ bị đăng xuất khỏi mọi phiên.`,
+			message: `Đặt lại mật khẩu tài khoản ${trainee.account_username} về mật khẩu mặc định của học viên? Học viên sẽ bị đăng xuất khỏi mọi phiên.`,
 			confirmLabel: 'Đặt lại mật khẩu',
 		});
 		if (!ok) return;

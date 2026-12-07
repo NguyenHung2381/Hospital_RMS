@@ -5,7 +5,6 @@ const {
 	withActorTransaction,
 	withActor,
 	jsonValues,
-	utcNowSql,
 	nowSql,
 	likeCi,
 } = require('../../../config/db');
@@ -20,6 +19,7 @@ const logger = require('../../../config/logger');
 const { nextId } = require('../../../utils/idGenerator');
 const userStatusCache = require('../../../permissions/userStatusCache');
 const { norm } = require('../../../utils/vietnameseText');
+const { todayVN } = require('../../../utils/vnDate');
 // Gọi qua module (không destructure) để test thay được khóa
 const dbModule = require('../../../config/db');
 
@@ -39,9 +39,12 @@ const dbModule = require('../../../config/db');
 // đổi từ "12345" cùng ngày;
 // trước đây "NVA_0001" + mật khẩu tạm ngẫu nhiên). Mật khẩu chỉ lưu dạng băm bcrypt, vẫn là
 // mật khẩu tạm: bắt đổi ở lần đăng nhập đầu (users.must_change_password) và tính hạn dùng
-// TEMP_PASSWORD_TTL_DAYS như mọi mật khẩu tạm. Học viên chưa có / sai định dạng CCCD, hoặc
+// TEMP_PASSWORD_TTL_DAYS như mọi mật khẩu tạm — nhưng tính từ NGÀY KHAI GIẢNG nếu ngày đó còn ở
+// phía trước (passwordWindowStart): tài khoản cấp lúc duyệt, vài tuần sau mới học thì đếm 7 ngày
+// từ lúc cấp là hết hạn trước khi học viên kịp dùng. Học viên chưa có / sai định dạng CCCD, hoặc
 // CCCD đã là tên đăng nhập của tài khoản khác ⇒ không cấp, trả lý do trong skipped.
-// Đặt lại mật khẩu (resetAccountPassword) vẫn sinh mật khẩu tạm ngẫu nhiên như cũ.
+// Đặt lại mật khẩu (resetAccountPassword) cũng về "CDT@2026" (không về mật khẩu = tên đăng nhập
+// như tài khoản nhân viên: tên đăng nhập là số CCCD, ai biết CCCD cũng đoán được).
 
 const TRAINEE_USER_PREFIX = 'HV';
 const DEFAULT_TRAINEE_PASSWORD = 'CDT@2026';
@@ -50,6 +53,65 @@ const DEFAULT_TRAINEE_PASSWORD = 'CDT@2026';
 const traineeLoginOf = (nationalId) => {
 	const id = String(nationalId ?? '').replace(/\s+/g, '');
 	return /^(\d{9}|\d{12})$/.test(id) ? id : null;
+};
+
+/**
+ * Mốc tính hạn mật khẩu mặc định (ghi vào users.temp_password_issued_at): ngày khai giảng nếu
+ * còn ở phía trước, không thì bây giờ. Hạn = mốc + TEMP_PASSWORD_TTL_DAYS (tempPasswordPolicy).
+ * @param {Date | string | null | undefined} startDate cột DATE (00:00 UTC) hoặc 'YYYY-MM-DD'
+ * @param {Date} [now]
+ * @returns {Date}
+ */
+const passwordWindowStart = (startDate, now = new Date()) => {
+	const t = startDate ? new Date(startDate).getTime() : NaN;
+	return Number.isFinite(t) && t > now.getTime() ? new Date(t) : now;
+};
+
+// Ngày bắt đầu học: hồ sơ (GPHN) → lớp của hồ sơ → khóa (chỉ lớp 1 / không có lớp), như thư
+// trúng tuyển (admissionEmail.ADMISSION_SQL).
+const ENROLLMENT_START_SQL = `COALESCE(e.start_date, cp.start_date,
+  CASE WHEN cp.id IS NULL OR cp.class_no = 1 THEN c.start_date END)`;
+
+// Ngày khai giảng gần nhất (từ hôm nay trở đi) trong các lượt ghi danh còn hiệu lực của học
+// viên; không có ⇒ null.
+const nextStartDateInTx = async (tx, traineeId) => {
+	// require muộn: programClassService → admissionEmail → file này (vòng require)
+	const { CLASS_JOIN_SQL } = require('../courses/programClassService');
+	const row = (
+		await new sql.Request(tx)
+			.input('tid', sql.VarChar(20), traineeId)
+			.input('today', sql.Date, todayVN()).query(`
+        SELECT MIN(${ENROLLMENT_START_SQL}) AS start_date
+        FROM course_enrollments e
+        JOIN courses c ON c.id = e.course_id AND c.status <> 'cancelled'
+        LEFT JOIN course_programs cp ON e.program_id IS NOT NULL AND ${CLASS_JOIN_SQL('cp', 'e')}
+        WHERE e.trainee_id = @tid AND e.status IN ('pending', 'approved', 'waitlisted')
+          AND ${ENROLLMENT_START_SQL} >= @today`)
+	).recordset[0];
+	return row?.start_date ?? null;
+};
+
+/**
+ * Lùi mốc tính hạn mật khẩu mặc định tới ngày khai giảng — gọi khi gửi thư trúng tuyển có in mật
+ * khẩu mặc định (lớp mở muộn hơn lúc cấp tài khoản). Chỉ lùi về sau, không rút ngắn; tài khoản đã
+ * tự đổi mật khẩu (must_change_password = false) thì không đụng.
+ * @param {string} userId
+ * @param {Date | string | null} startDate
+ */
+const extendDefaultPasswordWindow = async (userId, startDate) => {
+	if (!userId) return;
+	const at = passwordWindowStart(startDate);
+	const pool = await getPool();
+	const r = await pool
+		.request()
+		.input('uid', sql.VarChar(20), userId)
+		.input('at', sql.DateTime2, at)
+		.input('yes', sql.Bit, true).query(`
+      UPDATE users SET temp_password_issued_at = @at
+      WHERE id = @uid AND must_change_password = @yes
+        AND (temp_password_issued_at IS NULL OR temp_password_issued_at < @at)`);
+	// middlewares/auth.js đọc hạn mật khẩu tạm qua cache
+	if (r.rowsAffected?.[0]) userStatusCache.clear(userId);
 };
 
 // Tên đăng nhập đã thuộc tài khoản nào chưa (users.username so không phân biệt hoa thường)
@@ -300,6 +362,8 @@ const grantAccounts = async (traineeIds, actorId) => {
 						.query('SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM users WHERE email = @email)')
 				).recordset.length > 0;
 			const storedEmail = email && !emailTaken ? email : `${userId.toLowerCase()}@trainee.local`;
+			// Hạn mật khẩu mặc định tính từ ngày khai giảng gần nhất (nếu còn ở phía trước)
+			const issuedAt = passwordWindowStart(await nextStartDateInTx(tx, trainee.id));
 
 			await new sql.Request(tx)
 				.input('uid', sql.VarChar(20), userId)
@@ -309,6 +373,7 @@ const grantAccounts = async (traineeIds, actorId) => {
 				.input('email', sql.VarChar(255), storedEmail)
 				.input('phone_number', sql.VarChar(10), trainee.phone || null)
 				.input('role_id', sql.VarChar(6), traineeRoleId)
+				.input('issued_at', sql.DateTime2, issuedAt)
 				.input('actor_id', sql.VarChar(20), actorId).query(`
           INSERT INTO users (
             id, username, password, full_name, email,
@@ -316,7 +381,7 @@ const grantAccounts = async (traineeIds, actorId) => {
           )
           VALUES (
             @uid, @username, @password, @full_name, @email,
-            @phone_number, @role_id, @actor_id, 'true', ${utcNowSql}
+            @phone_number, @role_id, @actor_id, 'true', @issued_at
           )
         `);
 
@@ -445,13 +510,15 @@ const accountOf = async (traineeId) => {
 	return row;
 };
 
-// Đặt lại mật khẩu tạm ngẫu nhiên mới, thu hồi mọi phiên đang mở.
+// Đặt lại về mật khẩu mặc định "CDT@2026" (bắt đổi ở lần đăng nhập tới, hạn dùng tính lại từ
+// bây giờ), thu hồi mọi phiên đang mở. Không để userService tự sinh: mặc định ở đó là mật khẩu =
+// tên đăng nhập, mà tên đăng nhập học viên là số CCCD.
 // Trả { temporary_password } để người cấp gửi lại cho học viên.
 const resetAccountPassword = async (traineeId, actorId, ip = null) => {
 	const { user_id: userId } = await accountOf(traineeId);
-	const result = await userService.resetPassword(userId, null, actorId, ip);
+	await userService.resetPassword(userId, DEFAULT_TRAINEE_PASSWORD, actorId, ip);
 	broadcast('update', { entity: 'trainee' });
-	return result;
+	return { temporary_password: DEFAULT_TRAINEE_PASSWORD };
 };
 
 // Khóa tài khoản học viên (nếu có) — dùng khi xóa / ngừng hồ sơ học viên.
@@ -519,6 +586,8 @@ const setAccountActive = async (traineeId, isActive, actorId) => {
 module.exports = {
 	DEFAULT_TRAINEE_PASSWORD,
 	traineeLoginOf,
+	passwordWindowStart,
+	extendDefaultPasswordWindow,
 	grantAccounts,
 	grantAfterApproval,
 	resetAccountPassword,
@@ -527,4 +596,5 @@ module.exports = {
 	// Cho test-integration (chạy trong transaction rollback của test)
 	genTraineeUserIdInTx,
 	genTraineeUsernameInTx,
+	nextStartDateInTx,
 };
