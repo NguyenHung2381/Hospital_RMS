@@ -106,7 +106,7 @@ export const grantTraineeAccounts = (traineeIds: string[]) =>
 	});
 
 // Tài khoản học viên cấp riêng — quản lý tại hồ sơ học viên, không qua /users.
-// Đặt lại mật khẩu tạm ngẫu nhiên mới, bắt đổi ở lần đăng nhập tới.
+// Đặt lại về mật khẩu mặc định của học viên (CDT@2026), bắt đổi ở lần đăng nhập tới.
 export const resetTraineeAccountPassword = (traineeId: string) =>
 	apiClient.post<{ temporary_password: string } | null>(
 		`/trainees/${seg(traineeId)}/account/reset-password`,
