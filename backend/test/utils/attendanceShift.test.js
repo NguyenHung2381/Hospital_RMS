@@ -340,3 +340,111 @@ test('mergeCheckTimes: vào sớm nhất, ra muộn nhất, chấm lặp không 
 	assert.strictEqual(s.mergeCheckTimes(saved, [p('2026-10-12T07:01')]).changed, false);
 	assert.strictEqual(s.mergeCheckTimes(null, []), null);
 });
+
+// ─── Ca trực: ở lại sau 19:00 ────────────────────────────────────────────────
+// Ca hành chính 08:00–15:00 (Thứ 2–6), không tạo ca trực nào. 2026-12-07 là Thứ 2.
+const hc = shift(7, '08:00', '15:00', {
+	checkin_before_min: 120,
+	checkout_after_min: 120,
+	grace_min: 0,
+});
+const byIdHc = new Map([[hc.id, hc]]);
+const hcWeek = { days: { 1: [7], 2: [7], 3: [7], 4: [7], 5: [7], 6: [], 7: [] } };
+// → ['YYYY-MM-DD vào→ra'] giờ VN
+const duty = (times, { fromKey, shifts = byIdHc, courseOn = inCourse(hcWeek) } = {}) => {
+	const punches = times.map((t) => ({ at: vn(t) }));
+	const groups = s.assignPunches({ punches, courseOn, assignments: [], shiftsById: shifts });
+	const hhmm = (d) => new Date(d.at.getTime() + 7 * 3600e3).toISOString().slice(11, 16);
+	return s
+		.assignDuty({ punches, courseOn, groups, fromKey })
+		.map((d) => `${d.work_date} ${d.punches.map(hhmm).join('→')}`);
+};
+
+test('assignDuty: chấm hành chính đủ vào / ra thì không có ca trực', () => {
+	assert.deepStrictEqual(
+		duty(['2026-12-07T07:30', '2026-12-07T15:05', '2026-12-08T07:30', '2026-12-08T15:10']),
+		[],
+	);
+	// Ra lúc 16:30 (trước 19:00) rồi sáng hôm sau mới chấm: là về nhà, không phải trực
+	assert.deepStrictEqual(duty(['2026-12-07T07:30', '2026-12-07T16:30', '2026-12-08T07:30']), []);
+	// Chấm lặp trong 5 phút không tính là lượt ra
+	assert.deepStrictEqual(
+		duty(['2026-12-07T07:30', '2026-12-07T07:32', '2026-12-07T15:05', '2026-12-08T07:30']),
+		[],
+	);
+});
+
+test('assignDuty: ở lại qua 19:00 tới sáng hôm sau là 1 ca trực của ngày bắt đầu', () => {
+	// Trực 24h: vào 07:30, không chấm ra chiều, ra 07:30 sáng hôm sau
+	assert.deepStrictEqual(duty(['2026-12-07T07:30', '2026-12-08T07:30', '2026-12-08T15:05']), [
+		'2026-12-07 07:30→07:30',
+	]);
+	// Ra ca hành chính 15:05, vào trực 16:30, ra 07:00 sáng hôm sau
+	assert.deepStrictEqual(
+		duty(['2026-12-07T07:30', '2026-12-07T15:05', '2026-12-07T16:30', '2026-12-08T07:00']),
+		['2026-12-07 16:30→07:00'],
+	);
+	// Chỉ trực đêm (không học hành chính hôm đó): vào 18:00
+	assert.deepStrictEqual(duty(['2026-12-07T18:00', '2026-12-08T07:00']), [
+		'2026-12-07 18:00→07:00',
+	]);
+	// Có lượt chấm sau 19:00
+	assert.deepStrictEqual(
+		duty(['2026-12-07T07:30', '2026-12-07T15:05', '2026-12-07T20:00', '2026-12-08T07:30']),
+		['2026-12-07 20:00→07:30'],
+	);
+	// Ở lại tới 20:00 rồi về: vẫn là ở lại qua 19:00
+	assert.deepStrictEqual(duty(['2026-12-07T07:30', '2026-12-07T20:00']), [
+		'2026-12-07 07:30→20:00',
+	]);
+	// Vào trực sau 19:00, chưa chấm ra
+	assert.deepStrictEqual(duty(['2026-12-07T19:30']), ['2026-12-07 19:30']);
+	// Quên chấm ra, mấy ngày sau mới chấm: không phải ca trực
+	assert.deepStrictEqual(duty(['2026-12-11T07:30', '2026-12-14T07:30']), []);
+});
+
+test('assignDuty: lượt ra trực sáng hôm sau không làm ngày hôm sau thành ca trực', () => {
+	// Ra trực 07:00 rồi về nhà: Thứ 3 chỉ có 1 lượt (lẻ) nhưng đó là lượt ra trực
+	assert.deepStrictEqual(
+		duty(['2026-12-07T07:30', '2026-12-08T07:00', '2026-12-09T07:30', '2026-12-09T15:05']),
+		['2026-12-07 07:30→07:00'],
+	);
+	// Ra trực 07:00, vào ca hành chính 07:30, ra 15:05: Thứ 3 không trực
+	assert.deepStrictEqual(
+		duty([
+			'2026-12-07T07:30',
+			'2026-12-08T07:00',
+			'2026-12-08T07:30',
+			'2026-12-08T15:05',
+			'2026-12-09T07:30',
+		]),
+		['2026-12-07 07:30→07:00'],
+	);
+	// Trực 2 đêm liền (1 lượt sáng vừa ra trực vừa vào ca)
+	assert.deepStrictEqual(
+		duty([
+			'2026-12-07T07:30',
+			'2026-12-08T07:30',
+			'2026-12-08T15:05',
+			'2026-12-08T16:30',
+			'2026-12-09T07:00',
+		]),
+		['2026-12-07 07:30→07:30', '2026-12-08 16:30→07:00'],
+	);
+});
+
+test('assignDuty: chỉ ngày ≥ fromKey, đang học khóa; ca cấu hình kéo qua 19:00 thì không tính thêm', () => {
+	const t = [
+		'2026-12-07T07:30',
+		'2026-12-08T07:30',
+		'2026-12-08T15:05',
+		'2026-12-08T16:30',
+		'2026-12-09T07:00',
+	];
+	assert.deepStrictEqual(duty(t, { fromKey: '2026-12-08' }), ['2026-12-08 16:30→07:00']);
+	const onlyTue = (d) => (d === '2026-12-08' ? inCourse(hcWeek)() : null);
+	assert.deepStrictEqual(duty(t, { courseOn: onlyTue }), ['2026-12-08 16:30→07:00']);
+	// Ca đêm 19:00–07:00 tạo sẵn đã nhận 2 lượt ⇒ không thêm ca trực trùng
+	const withNight = new Map([...byIdHc, [dem.id, dem]]);
+	assert.deepStrictEqual(duty(['2026-12-07T18:55', '2026-12-08T07:05'], { shifts: withNight }), []);
+});

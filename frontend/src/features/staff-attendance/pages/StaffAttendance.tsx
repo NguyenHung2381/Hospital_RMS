@@ -34,6 +34,8 @@ interface Row {
 		reason: string;
 	} | null;
 	shift_id: number | null;
+	/** Ca trực: có mặt sau 19:00 (không xếp lịch, không tính muộn / sớm) */
+	is_duty?: boolean;
 	shift_name: string | null;
 	shift_code: string | null;
 	shift_start_at: string | null;
@@ -51,9 +53,10 @@ interface Row {
 	early_min?: number | null;
 }
 
-type StatusFilter = '' | 'late' | 'early' | 'absent' | 'pending' | 'no_out' | 'excused' | 'leave';
+type StatusFilter = '' | 'duty' | 'late' | 'early' | 'absent' | 'pending' | 'no_out' | 'excused' | 'leave';
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
 	{ value: '', label: 'Tất cả trạng thái' },
+	{ value: 'duty', label: 'Ca trực (sau 19:00)' },
 	{ value: 'late', label: 'Đi muộn' },
 	{ value: 'early', label: 'Về sớm' },
 	{ value: 'no_out', label: 'Chưa điểm danh ra' },
@@ -64,6 +67,7 @@ const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
 ];
 const matches = (r: Row, f: StatusFilter) =>
 	!f ||
+	(f === 'duty' && !!r.is_duty) ||
 	(f === 'late' && !!r.late_min) ||
 	(f === 'early' && !!r.early_min) ||
 	(f === 'no_out' && r.status === 'checked' && !r.check_out_at) ||
@@ -164,7 +168,7 @@ export default function StaffAttendance() {
 	return (
 		<AdminLayout
 			pageTitle='Điểm danh học viên'
-			pageSubtitle='Lấy từ máy chấm công: mọi học viên ngoại viện đang học khóa chấm bằng máy, mỗi ngày học (nội viện không chấm công) — ca qua đêm tính vào ngày bắt đầu ca'
+			pageSubtitle='Lấy từ máy chấm công: mọi học viên ngoại viện đang học khóa chấm bằng máy, mỗi ngày học (nội viện không chấm công); có mặt sau 19:00 tính 1 ca trực của ngày đó'
 			headerActions={
 				<ExcelActions
 					fileName={`cham-cong-${date}`}
@@ -277,7 +281,12 @@ export default function StaffAttendance() {
 											{r.training_type_name && <div className={tbl.cellSub}>{r.training_type_name}</div>}
 										</td>
 										<td className={tbl.td}>
-											{r.shift_id != null || r.shift_name ? (
+											{r.is_duty ? (
+												<>
+													<div className={tbl.cellTitle}>{r.shift_name ?? 'Ca trực'}</div>
+													<div className={tbl.cellSub}>Có mặt sau 19:00</div>
+												</>
+											) : r.shift_id != null || r.shift_name ? (
 												<>
 													<div className={tbl.cellTitle}>{r.shift_name}</div>
 													<div className={tbl.cellSub}>
@@ -321,7 +330,7 @@ export default function StaffAttendance() {
 													{!!r.early_min && <Badge tone='amber'>Sớm {r.early_min}′</Badge>}
 												</span>
 											) : (
-												<Badge tone='green'>{r.shift_id != null ? 'Đúng giờ' : 'Đã điểm danh'}</Badge>
+												<Badge tone='green'>{r.is_duty ? 'Đã trực' : r.shift_id != null ? 'Đúng giờ' : 'Đã điểm danh'}</Badge>
 											)}
 											{r.leave && r.status !== 'excused' && (
 												<div className={tbl.cellSub} title={r.leave.reason}>

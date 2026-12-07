@@ -185,6 +185,31 @@ test('getByDate: ca trực chấm ở máy (không xếp lịch) trùm giờ ca 
 	]);
 });
 
+test('getByDate: ngày có ca trực (ở lại sau 19:00) không báo vắng ca theo mẫu', async () => {
+	reset({
+		records: [
+			{
+				id: 13,
+				trainee_id: 'U1',
+				shift_id: null,
+				is_duty: true,
+				shift_name: 'Ca trực',
+				full_name: 'Bình',
+				shift_start_at: null,
+				shift_end_at: null,
+				check_in_at: new Date('2026-01-05T11:00:00Z'),
+			},
+		],
+	});
+	const rows = await svc.getByDate(DATE, ADMIN);
+	assert.deepEqual(rows.map((r) => `${r.trainee_id}/${r.shift_id}/${r.status}`).sort(), [
+		'U1/null/checked',
+		'U2/1/absent',
+		'U2/2/absent',
+	]);
+	assert.equal(rows.find((r) => r.trainee_id === 'U1').is_duty, true);
+});
+
 test('getByDate: ca chưa kết thúc ⇒ "chưa điểm danh" chứ không phải vắng', async () => {
 	reset();
 	const future = '2099-01-05';

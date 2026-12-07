@@ -210,6 +210,85 @@ const assignPunches = ({ punches, courseOn, assignments, shiftsById, existing = 
 	return [...groups.values()];
 };
 
+// ─── Ca trực: ở lại sau 19:00 ────────────────────────────────────────────────
+// Không biết trước học viên trực ngày nào ⇒ có mặt sau DUTY_FROM là 1 ca trực của ngày D (ngày
+// bắt đầu), chỉ đếm + giờ vào / ra (không tính muộn / sớm):
+//   - có lượt chấm trong [19:00 D, 05:00 D+1); hoặc
+//   - lượt cuối trước 19:00 của ngày D là lượt VÀO (đếm lượt chấm trong [05:00, 19:00) của
+//     ngày D, bỏ chấm lặp: số lẻ = chưa chấm ra) và sáng hôm sau [05:00, 12:00] có chấm ra.
+//     Quên chấm ra lúc 15:00 mà sáng hôm sau mới chấm cũng thành ca trực (đã chấp nhận).
+//   Giờ vào = lượt vào đó (hoặc lượt đầu sau 19:00); giờ ra = lượt đầu sáng hôm sau, không có
+//   thì lượt cuối sau 19:00. Lượt sáng hôm sau vẫn là giờ vào ca hành chính hôm đó (1 lượt
+//   dùng cho cả 2); chỉ khi tính nó vào ngày D+1 làm số lượt lẻ và ngay sau nó là về luôn hoặc
+//   chấm thêm trong buổi sáng (vd. 07:00 ra trực rồi 07:30 vào ca) thì coi nó chỉ là giờ ra trực.
+//   Ngày D đã có ca cấu hình kéo qua 19:00 (vd. ca đêm tạo sẵn) thì không tính thêm ca trực.
+const DUTY_FROM = '19:00';
+const DUTY_NIGHT_END = '05:00';
+const DUTY_MORNING_END = '12:00';
+
+/**
+ * Ca trực của 1 học viên từ lượt chấm, chỉ ngày D ≥ fromKey và đang học 1 khóa.
+ * @param {{ punches: { at: Date }[], courseOn: Function, groups?: { work_date: string, inst: object|null }[], fromKey?: string }} a
+ * @returns {{ work_date: string, course: object, punches: object[] }[]} punches = [vào, ra?]
+ */
+const assignDuty = ({ punches, courseOn, groups = [], fromKey = '' }) => {
+	const kept = [];
+	for (const p of [...punches].sort((x, y) => x.at.getTime() - y.at.getTime())) {
+		const prev = kept[kept.length - 1];
+		if (prev && p.at.getTime() - prev.at.getTime() < REPEAT_PUNCH_MIN * MIN) continue;
+		kept.push(p);
+	}
+	if (!kept.length) return [];
+	const between = (lo, hi, inclusiveHi = false) =>
+		kept.filter((p) => {
+			const t = p.at.getTime();
+			return t >= lo.getTime() && (inclusiveHi ? t <= hi.getTime() : t < hi.getTime());
+		});
+	const out = [];
+	let prevOut = null;
+	const last = dateKeyVN(kept[kept.length - 1].at);
+	for (let d = addDays(dateKeyVN(kept[0].at), -1); d <= last; d = addDays(d, 1)) {
+		const next = addDays(d, 1);
+		const dutyFrom = vnDateTime(d, DUTY_FROM);
+		let day = between(vnDateTime(d, DUTY_NIGHT_END), dutyFrom);
+		// Lượt ra trực sáng nay làm số lượt lẻ: về luôn (chỉ 1 lượt) hoặc chấm vào ca lần nữa ngay
+		// trong buổi sáng ⇒ lượt đó chỉ là giờ ra trực
+		const noon = vnDateTime(d, DUTY_MORNING_END);
+		if (
+			prevOut &&
+			day[0] === prevOut &&
+			day.length % 2 === 1 &&
+			(day.length === 1 || day[1].at.getTime() <= noon.getTime())
+		)
+			day = day.slice(1);
+		const evening = between(dutyFrom, vnDateTime(next, DUTY_NIGHT_END));
+		const morning = between(
+			vnDateTime(next, DUTY_NIGHT_END),
+			vnDateTime(next, DUTY_MORNING_END),
+			true,
+		);
+		prevOut = null;
+		const open = day.length % 2 === 1;
+		if (!evening.length && !(open && morning.length)) continue;
+		// Ở lại qua đêm là chuyện có thật dù ngày D không tính công ⇒ vẫn ghi lượt ra sáng hôm sau
+		if (morning[0]) prevOut = morning[0];
+		const course = courseOn(d);
+		if (!course || d < fromKey) continue;
+		const coveredByShift = groups.some(
+			(g) =>
+				g.work_date === d &&
+				g.inst &&
+				/** @type {any} */ (g.inst).end_at.getTime() > dutyFrom.getTime(),
+		);
+		if (coveredByShift) continue;
+		const checkIn = open ? day[day.length - 1] : evening[0];
+		const checkOut =
+			morning[0] ?? (evening[evening.length - 1] !== checkIn ? evening[evening.length - 1] : null);
+		out.push({ work_date: d, course, punches: checkOut ? [checkIn, checkOut] : [checkIn] });
+	}
+	return out;
+};
+
 /**
  * Giờ vào / ra của 1 dòng điểm danh sau khi thêm lượt chấm. Mỗi mốc mang theo nguồn của nó
  * (ip / khoảng cách khi bấm trên web, device_id khi chấm ở máy).
@@ -302,6 +381,8 @@ module.exports = {
 	lateMin,
 	earlyMin,
 	REPEAT_PUNCH_MIN,
+	DUTY_FROM,
+	assignDuty,
 	assignPunches,
 	mergeCheckTimes,
 	validateShift,

@@ -17,7 +17,8 @@ const { INTERNAL_TRAINEE_SQL } = require('../training/trainees/traineeInternal')
 // (shiftService.traineePeriods), tự có trong bảng điểm danh. Chỉ học viên NGOẠI viện — nội viện
 // (traineeInternal: gắn tài khoản nhân viên / là nhân viên bệnh viện) không chấm công ca. Ngày học = ngày có ca trong mẫu ca
 // tuần của khóa (không xếp lịch / phân ca). 1 dòng / HỒ SƠ học viên / ca / ngày bắt đầu ca
-// (trainee_id — 2027-03-12_cham_cong_theo_ho_so_hoc_vien).
+// (trainee_id — 2027-03-12_cham_cong_theo_ho_so_hoc_vien). Có mặt sau 19:00 = 1 dòng ca trực
+// (is_duty — 2027-03-13_ca_truc_sau_19h); ngày trực không báo vắng ca phải có mặt.
 
 const WEEK_AHEAD = 7;
 
@@ -70,7 +71,11 @@ const loadContext = async (userId) => {
 		trainee,
 		courseOn: shiftService.courseResolver(periods, patterns),
 		shiftsById,
-		records: records.recordset.map((r) => ({ ...r, work_date: dateKey(r.work_date) })),
+		records: records.recordset.map((r) => ({
+			...r,
+			work_date: dateKey(r.work_date),
+			is_duty: r.is_duty === true || r.is_duty === 'true',
+		})),
 	};
 };
 
@@ -210,11 +215,16 @@ const getByDate = async (dateArg, actor) => {
 	]);
 	const rows = records.recordset.map((r) => ({
 		...r,
+		is_duty: r.is_duty === true || r.is_duty === 'true',
 		key: `r${r.id}`,
 		work_date: date,
 		status: 'checked',
 	}));
-	const done = new Set(rows.map((r) => `${r.trainee_id}|${r.shift_id ?? ''}`));
+	const done = new Set(
+		rows.filter((r) => !r.is_duty).map((r) => `${r.trainee_id}|${r.shift_id ?? ''}`),
+	);
+	// Ngày có ca trực (ở lại sau 19:00 — attendanceShift.assignDuty) không báo vắng ca phải có mặt
+	const onDuty = new Set(rows.filter((r) => r.is_duty).map((r) => r.trainee_id));
 	// Ca đã chấm (vd. trực 24h — không cần xếp lịch) trùm giờ ca phải có mặt ⇒ không báo vắng ca đó
 	const covered = (traineeId, inst) =>
 		rows.some(
@@ -230,7 +240,7 @@ const getByDate = async (dateArg, actor) => {
 		const day = shiftLogic.shiftIdsForDay(course.pattern, [], date);
 		for (const id of day?.shiftIds ?? []) {
 			const shift = plan.shifts.get(id);
-			if (!shift || done.has(`${u.id}|${id}`)) continue;
+			if (!shift || done.has(`${u.id}|${id}`) || onDuty.has(u.id)) continue;
 			const inst = shiftLogic.instanceOf(shift, date);
 			if (covered(u.id, inst)) continue;
 			rows.push({
