@@ -10,12 +10,7 @@ const {
 	insertReturning,
 } = require('../../config/db');
 const { broadcast } = require('../events/eventService');
-const {
-	validateShift,
-	normalizePatternDays,
-	periodOn,
-	DATE_RE,
-} = require('../../utils/attendanceShift');
+const { validateShift, normalizePatternDays, periodOn } = require('../../utils/attendanceShift');
 const { httpError } = require('../../utils/httpError');
 const { scopeOf } = require('../../permissions/authz');
 const { todayKeyVN, dateKey } = require('../../utils/vnDate');
@@ -27,11 +22,12 @@ const {
 	modeInSql,
 } = require('../../utils/attendanceMode');
 const attendanceMethods = require('../../utils/attendanceMethods');
+const { TRAINEE_ACCOUNT_SQL, TRAINEE_OF_USER_SQL } = require('../training/trainees/traineeOfUser');
 
-// Ca, mẫu ca tuần, phân ca theo ngày (2026-10-30_attendance_shifts.sql) cho điểm danh
-// HỌC VIÊN theo khóa đào tạo (2026-11-30_trainee_attendance.sql): mẫu ca tuần gán theo
-// khóa (courses.shift_pattern_id), phân ca theo ngày gán cho tài khoản học viên.
-// Logic chọn ca khi điểm danh ở utils/attendanceShift.js.
+// Ca, mẫu ca tuần (2026-10-30_attendance_shifts.sql) cho điểm danh HỌC VIÊN theo khóa đào tạo
+// (2026-11-30_trainee_attendance.sql): mẫu ca tuần gán theo khóa (courses.shift_pattern_id) /
+// loại hình. Phân ca theo ngày (shift_assignments) đã bỏ — điểm danh lấy từ máy chấm công, ngày
+// học theo mẫu ca tuần. Logic chọn ca khi chấm ở utils/attendanceShift.js.
 
 const changed = () => broadcast('update', { entity: 'work_shifts' });
 
@@ -131,21 +127,11 @@ const removeShift = async (id) => {
 			409,
 			`Ca đang dùng trong mẫu "${inPattern.name}" — bỏ khỏi mẫu trước, hoặc chuyển ca sang "Ngừng dùng"`,
 		);
-	const used = (
-		await pool
-			.request()
-			.input('id', sql.Int, id)
-			.query('SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM shift_assignments WHERE shift_id = @id)')
-	).recordset[0];
-	if (used)
-		throw httpError(
-			409,
-			'Ca đã được xếp trong bảng phân ca — chuyển ca sang "Ngừng dùng" thay vì xóa',
-		);
-	const { rowsAffected } = await pool
-		.request()
-		.input('id', sql.Int, id)
-		.query('DELETE FROM work_shifts WHERE id = @id');
+	// Phân ca theo ngày đã bỏ: dòng phân ca cũ của ca này không còn tác dụng ⇒ xoá cùng ca
+	// (FK fk_shift_assignments_shift). Điểm danh đã ghi chụp tên / giờ ca nên không mất.
+	const { rowsAffected } = await pool.request().input('id', sql.Int, id).query(`
+      WITH gone AS (DELETE FROM shift_assignments WHERE shift_id = @id)
+      DELETE FROM work_shifts WHERE id = @id`);
 	if (!rowsAffected[0]) throw httpError(404, 'Không tìm thấy ca');
 	changed();
 };
@@ -287,7 +273,8 @@ const setPatternCourses = async (id, courseIds) => {
 };
 
 // ─── Học viên theo khóa ──────────────────────────────────────────────────────
-// Lượt học trong [from, to] của học viên có tài khoản: ghi danh 'approved', khóa chưa hủy.
+// Lượt học trong [from, to] của học viên (có tài khoản hay chưa): ghi danh 'approved', khóa chưa hủy.
+// user_id = tài khoản của hồ sơ (TRAINEE_ACCOUNT_SQL), NULL = chưa có tài khoản.
 // Thời gian học = thời gian riêng của lượt ghi danh (khóa mở liên tục) hoặc của khóa;
 // khóa thường chưa có ngày bắt đầu thì chưa tính. Ngày NULL = không giới hạn phía đó.
 // Chỉ khóa có kiểu chấm công thuộc `modes` (utils/attendanceMode — mặc định: có chấm theo ca).
@@ -297,15 +284,27 @@ const setPatternCourses = async (id, courseIds) => {
 //        shift_pattern_id, start_date, end_date }]
 // method: chỉ khóa có loại hình cho phép phương thức điểm danh này (utils/attendanceMethods).
 // attendance_methods = giá trị cột của loại hình (NULL = mọi phương thức đang bật trên hệ thống).
-/** @param {{ from: unknown, to: unknown, userId?: unknown, departmentId?: unknown, modes?: string[], method?: string }} opts */
-const traineePeriods = async ({ from, to, userId, departmentId, modes = SHIFT_MODES, method }) => {
+/** @param {{ from: unknown, to: unknown, userId?: unknown, traineeId?: unknown, departmentId?: unknown, modes?: string[], method?: string }} opts */
+const traineePeriods = async ({
+	from,
+	to,
+	userId,
+	traineeId,
+	departmentId,
+	modes = SHIFT_MODES,
+	method,
+}) => {
 	const pool = await getPool();
 	const req = pool.request().input('from', sql.Date, from).input('to', sql.Date, to);
 	const where = [modeInSql('c', modes)];
 	if (method) where.push(attendanceMethods.courseAllowsSql('c', method));
 	if (userId) {
 		req.input('user_id', sql.VarChar(20), userId);
-		where.push('t.user_id = @user_id');
+		where.push(TRAINEE_OF_USER_SQL('t', '@user_id'));
+	}
+	if (traineeId) {
+		req.input('trainee_id', sql.VarChar(20), traineeId);
+		where.push('t.id = @trainee_id');
 	}
 	if (departmentId) {
 		req.input('dept', sql.VarChar(20), String(departmentId));
@@ -313,7 +312,7 @@ const traineePeriods = async ({ from, to, userId, departmentId, modes = SHIFT_MO
 	}
 	const rows = (
 		await req.query(`
-      SELECT t.user_id, t.id AS trainee_id, t.full_name, t.department_id, d.name AS department_name,
+      SELECT ${TRAINEE_ACCOUNT_SQL('t')} AS user_id, t.id AS trainee_id, t.full_name, t.department_id, d.name AS department_name,
              c.id AS course_id, c.name AS course_name, c.training_type_id, tt.name AS training_type_name,
              tt.attendance_methods,
              ${courseModeSql('c')} AS attendance_mode, ${coursePatternSql('c')} AS shift_pattern_id,
@@ -321,7 +320,6 @@ const traineePeriods = async ({ from, to, userId, departmentId, modes = SHIFT_MO
       FROM course_enrollments e
       JOIN courses c ON c.id = e.course_id
       JOIN trainees t ON t.id = e.trainee_id
-      JOIN users u ON u.id = t.user_id AND u.is_active = 'true'
       LEFT JOIN departments d ON d.id = t.department_id
       LEFT JOIN training_types tt ON tt.id = c.training_type_id
       ${crossApply(
@@ -345,20 +343,21 @@ const traineePeriods = async ({ from, to, userId, departmentId, modes = SHIFT_MO
 	}));
 };
 
-// Gom lượt học theo tài khoản học viên → [{ id: user_id, trainee_id, full_name, …, periods }]
+// Gom lượt học theo hồ sơ học viên → [{ id: trainee_id, trainee_id, user_id, full_name, …, periods }]
 const groupByTrainee = (periods) => {
 	const map = new Map();
 	for (const p of periods) {
-		if (!map.has(p.user_id))
-			map.set(p.user_id, {
-				id: p.user_id,
+		if (!map.has(p.trainee_id))
+			map.set(p.trainee_id, {
+				id: p.trainee_id,
 				trainee_id: p.trainee_id,
+				user_id: p.user_id ?? null,
 				full_name: p.full_name,
 				department_id: p.department_id,
 				department_name: p.department_name,
 				periods: [],
 			});
-		map.get(p.user_id).periods.push({
+		map.get(p.trainee_id).periods.push({
 			course_id: p.course_id,
 			course_name: p.course_name,
 			training_type_id: p.training_type_id,
@@ -394,138 +393,20 @@ const courseResolver = (periods, patterns) => {
 	};
 };
 
-// ─── Phân ca theo ngày ───────────────────────────────────────────────────────
-// Dữ liệu cho lưới phân ca: học viên đang học trong khoảng ngày (kèm các lượt học) + phân ca;
-// client tự ghép với mẫu ca tuần của khóa. Phân ca phạm vi khoa: chỉ học viên cùng khoa.
-const getRoster = async ({ from, to }, actor) => {
-	const limit = deptLimit(actor, 'roster');
-	if (limit === null) return { users: [], assignments: [] };
-	const pool = await getPool();
-	const users = groupByTrainee(await traineePeriods({ from, to, departmentId: limit }));
-	const assignments = (
-		await pool
-			.request()
-			.input('from', sql.Date, from)
-			.input('to', sql.Date, to)
-			.query(
-				'SELECT user_id, work_date, shift_id FROM shift_assignments WHERE work_date BETWEEN @from AND @to',
-			)
-	).recordset;
-	const ids = new Set(users.map((u) => u.id));
-	return {
-		users,
-		assignments: assignments
-			.filter((a) => ids.has(a.user_id))
-			.map((a) => ({ ...a, work_date: dateKey(a.work_date) })),
-	};
-};
-
-const MAX_CELLS = 20000;
-
-// Chỉ phân ca cho tài khoản học viên; phạm vi khoa: học viên phải cùng khoa với người thao tác.
-const assertTrainees = async (userIds, limit) => {
-	if (limit === null) throw httpError(403, 'Chỉ được phân ca cho học viên thuộc khoa của bạn');
-	const req = (await getPool())
-		.request()
-		.input('users', sql.NVarChar(sql.MAX), JSON.stringify(userIds));
-	if (limit !== undefined) req.input('dept', sql.VarChar(20), String(limit));
-	const outside = (
-		await req.query(`
-      SELECT j.value AS id FROM ${jsonValues('@users')} j
-      WHERE NOT EXISTS (SELECT 1 FROM trainees t WHERE t.user_id = j.value${limit !== undefined ? ' AND t.department_id = @dept' : ''})
-    `)
-	).recordset;
-	if (!outside.length) return;
-	if (limit === undefined) throw httpError(400, 'Chỉ phân ca được cho tài khoản học viên');
-	throw httpError(403, 'Chỉ được phân ca cho học viên thuộc khoa của bạn');
-};
-
-// Đặt ô phân ca cho mọi cặp (học viên × ngày):
-//   mode 'shifts'  → đúng các ca shift_ids   mode 'off' → nghỉ   mode 'pattern' → bỏ phân ca, theo mẫu tuần của khóa
-const setRoster = async ({ user_ids, dates, mode, shift_ids = [] }, actor) => {
-	const users = [...new Set(user_ids.map(String))];
-	const days = [...new Set(dates)];
-	if (!users.length || !days.length) throw httpError(400, 'Chọn ít nhất 1 học viên và 1 ngày');
-	if (days.some((d) => !DATE_RE.test(d))) throw httpError(400, 'Ngày không hợp lệ');
-	if (users.length * days.length > MAX_CELLS) throw httpError(400, `Tối đa ${MAX_CELLS} ô mỗi lần`);
-	const shifts =
-		mode === 'shifts' ? [...new Set(shift_ids.map(Number))] : mode === 'off' ? [null] : [];
-	if (mode === 'shifts' && !shifts.length) throw httpError(400, 'Chọn ít nhất 1 ca');
-	await assertTrainees(users, deptLimit(actor, 'roster'));
-	await withTransaction(async (tx) => {
-		const req = () =>
-			new sql.Request(tx)
-				.input('users', sql.NVarChar(sql.MAX), JSON.stringify(users))
-				.input('dates', sql.NVarChar(sql.MAX), JSON.stringify(days));
-		await req().query(`
-      DELETE FROM shift_assignments
-      WHERE user_id IN ${jsonValues('@users')} AND work_date IN ${jsonValues('@dates', { type: 'DATE' })}
-    `);
-		if (!shifts.length) return;
-		const shiftIds = shifts.filter((s) => s != null);
-		if (shiftIds.length) {
-			const found = (
-				await new sql.Request(tx)
-					.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(shiftIds))
-					.query(
-						`SELECT id FROM work_shifts WHERE is_active = 'true' AND id IN ${jsonValues('@ids', { type: 'INT' })}`,
-					)
-			).recordset.length;
-			if (found !== shiftIds.length) throw httpError(400, 'Có ca không tồn tại hoặc đã ngừng dùng');
-		}
-		await req()
-			.input('shifts', sql.NVarChar(sql.MAX), JSON.stringify(shifts))
-			.input('actor', sql.VarChar(20), actor.id).query(`
-        INSERT INTO shift_assignments (user_id, work_date, shift_id, updated_by)
-        SELECT u.id, d.value, s.value, @actor
-        FROM users u
-        CROSS JOIN ${jsonValues('@dates', { type: 'DATE' })} d
-        CROSS JOIN ${jsonValues('@shifts', { type: 'INT' })} s
-        WHERE u.id IN ${jsonValues('@users')}
-      `);
-	});
-	broadcast('update', { entity: 'shift_assignments' });
-	return { cells: users.length * days.length };
-};
-
 // ─── Dùng khi điểm danh ──────────────────────────────────────────────────────
 // Ca ngừng dùng không còn hiệu lực ở mẫu tuần lẫn bảng phân ca
 const shiftsMap = async () =>
 	new Map((await listShifts()).filter((s) => s.is_active).map((s) => [s.id, s]));
 
-const assignmentsForUser = async (userId, from, to) => {
-	const pool = await getPool();
-	return (
-		await pool
-			.request()
-			.input('user_id', sql.VarChar(20), userId)
-			.input('from', sql.Date, from)
-			.input('to', sql.Date, to)
-			.query(
-				'SELECT work_date, shift_id FROM shift_assignments WHERE user_id = @user_id AND work_date BETWEEN @from AND @to',
-			)
-	).recordset.map((a) => ({ ...a, work_date: dateKey(a.work_date) }));
-};
-
-// Lịch ca trong 1 ngày (bảng điểm danh) của học viên cả viện hoặc 1 khoa: khóa đang học +
-// mẫu ca tuần của khóa + phân ca ngày đó
+// Lịch ca trong 1 ngày (bảng điểm danh) của học viên cả viện hoặc 1 khoa: học viên đang học
+// khóa chấm bằng máy chấm công ngày đó + mẫu ca tuần của khóa (không phân ca)
 const planForDate = async (date, departmentId) => {
-	const pool = await getPool();
-	const [periods, patterns, assignments, shifts] = await Promise.all([
-		traineePeriods({ from: date, to: date, departmentId }),
+	const [periods, patterns, shifts] = await Promise.all([
+		traineePeriods({ from: date, to: date, departmentId, method: 'device' }),
 		listPatterns(),
-		pool
-			.request()
-			.input('date', sql.Date, date)
-			.query('SELECT user_id, work_date, shift_id FROM shift_assignments WHERE work_date = @date'),
 		shiftsMap(),
 	]);
-	return {
-		trainees: groupByTrainee(periods),
-		patterns,
-		assignments: assignments.recordset.map((a) => ({ ...a, work_date: dateKey(a.work_date) })),
-		shifts,
-	};
+	return { trainees: groupByTrainee(periods), patterns, shifts };
 };
 
 module.exports = {
@@ -540,9 +421,6 @@ module.exports = {
 	setPatternCourses,
 	traineePeriods,
 	courseResolver,
-	getRoster,
-	setRoster,
 	shiftsMap,
-	assignmentsForUser,
 	planForDate,
 };

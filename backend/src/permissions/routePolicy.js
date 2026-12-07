@@ -231,8 +231,6 @@ module.exports = {
 			'Tờ trình của khoa — cùng điều kiện xem nhóm, nhóm không được xem trả 404 (visibleGroups)',
 		[`GET ${API}/me/attendance`]:
 			'Điểm danh của học viên đang đăng nhập (lọc theo user_id; tài khoản khác chỉ nhận IP hiện tại)',
-		[`POST ${API}/me/attendance/check`]:
-			'Học viên tự điểm danh — service gán user_id = req.user.id, chỉ tài khoản học viên trong thời gian khóa học, kiểm tra IP bệnh viện + GPS trong bán kính + ca đang trong giờ được điểm danh',
 		[`GET ${API}/me/attendance/leave-requests`]:
 			'Đơn xin phép của chính mình (lọc theo user_id = req.user.id)',
 		[`POST ${API}/me/attendance/leave-requests`]:

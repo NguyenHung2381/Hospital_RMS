@@ -60,11 +60,8 @@ const EXPECT = [
 	['PUT', '/staff-attendance/patterns/:id', ['staff_attendance:manage']],
 	['DELETE', '/staff-attendance/patterns/:id', ['staff_attendance:manage']],
 	['PUT', '/staff-attendance/patterns/:id/courses', ['staff_attendance:manage']],
-	['GET', '/staff-attendance/roster', ['staff_attendance:roster']],
-	['PUT', '/staff-attendance/roster', ['staff_attendance:roster']],
 	// Học viên tự điểm danh / gửi đơn: chỉ cần đăng nhập (service lọc theo chính mình)
 	['GET', '/me/attendance', []],
-	['POST', '/me/attendance/check', []],
 	['GET', '/me/attendance/leave-requests', []],
 	['POST', '/me/attendance/leave-requests', []],
 	['PATCH', '/me/attendance/leave-requests/:id/cancel', []],

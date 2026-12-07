@@ -152,7 +152,7 @@ export function ShiftFormModal({
 			{shift && (
 				<ToggleField
 					label='Ngừng dùng'
-					help='Ca không còn hiệu lực trong mẫu tuần và bảng phân ca, không xếp thêm được; lịch sử điểm danh giữ nguyên.'
+					help='Ca không còn hiệu lực trong mẫu tuần, máy chấm công không ghi vào ca này nữa; lịch sử điểm danh giữ nguyên.'
 					checked={!f.is_active}
 					onChange={(next) => set('is_active', !next)}
 				/>

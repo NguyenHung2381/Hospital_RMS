@@ -12,4 +12,8 @@
 const TRAINEE_OF_USER_SQL = (t, param = '@uid') =>
 	`((${t}.user_id = ${param} OR ${t}.staff_user_id = ${param}) AND ${t}.hidden_at IS NULL)`;
 
-module.exports = { TRAINEE_OF_USER_SQL };
+// Tài khoản chấm công của 1 hồ sơ (phân ca, điểm danh ca, máy chấm công — staff_attendance.user_id):
+// tài khoản học viên cấp riêng, chưa có thì tài khoản nhân viên đã gắn. NULL = chưa có tài khoản.
+const TRAINEE_ACCOUNT_SQL = (t) => `COALESCE(${t}.user_id, ${t}.staff_user_id)`;
+
+module.exports = { TRAINEE_OF_USER_SQL, TRAINEE_ACCOUNT_SQL };

@@ -331,7 +331,6 @@ GET    /api/v1/levels/:id  authOnly
 DELETE /api/v1/levels/:id  catalog:delete
 PUT    /api/v1/levels/:id  catalog:update
 GET    /api/v1/me/attendance  authOnly
-POST   /api/v1/me/attendance/check  authOnly
 GET    /api/v1/me/attendance/leave-requests  authOnly
 POST   /api/v1/me/attendance/leave-requests  authOnly
 PATCH  /api/v1/me/attendance/leave-requests/:id/cancel  authOnly
@@ -576,8 +575,6 @@ PUT    /api/v1/staff-attendance/patterns/:id  staff_attendance:manage
 DELETE /api/v1/staff-attendance/patterns/:id  staff_attendance:manage
 PUT    /api/v1/staff-attendance/patterns/:id/courses  staff_attendance:manage
 GET    /api/v1/staff-attendance/patterns/courses  staff_attendance:manage
-GET    /api/v1/staff-attendance/roster  staff_attendance:roster
-PUT    /api/v1/staff-attendance/roster  staff_attendance:roster
 POST   /api/v1/staff-attendance/shifts  staff_attendance:manage
 GET    /api/v1/staff-attendance/shifts  staff_attendance:manage | staff_attendance:roster
 PUT    /api/v1/staff-attendance/shifts/:id  staff_attendance:manage

@@ -91,7 +91,6 @@ const StaffAttendance = lazy(
 	() => import('../../features/staff-attendance/pages/StaffAttendance'),
 );
 const Shifts = lazy(() => import('../../features/staff-attendance/pages/Shifts'));
-const Roster = lazy(() => import('../../features/staff-attendance/pages/Roster'));
 const LeaveRequests = lazy(() => import('../../features/staff-attendance/pages/LeaveRequests'));
 const AttendanceDevices = lazy(
 	() => import('../../features/attendance-device/pages/AttendanceDevices'),
@@ -438,7 +437,7 @@ export const adminRoutes: RouteObject[] = [
 		path: '/admin/staff-attendance',
 		element: (
 			<RequirePermission perm='staff_attendance:read'>
-				{admin('Điểm danh theo ca', <StaffAttendance />)}
+				{admin('Điểm danh học viên', <StaffAttendance />)}
 			</RequirePermission>
 		),
 	},
@@ -463,14 +462,6 @@ export const adminRoutes: RouteObject[] = [
 		element: (
 			<RequirePermission perm='staff_attendance:manage'>
 				{admin('Ca & mẫu ca tuần', <Shifts />)}
-			</RequirePermission>
-		),
-	},
-	{
-		path: '/admin/shift-roster',
-		element: (
-			<RequirePermission perm='staff_attendance:roster'>
-				{admin('Phân ca học viên', <Roster />)}
 			</RequirePermission>
 		),
 	},
@@ -756,7 +747,7 @@ export const traineeRoutes: RouteObject[] = [
 	{ path: '/hoc-vien/hoc-phi', element: user('Học phí', <TraineeTuition />) },
 	{ path: '/hoc-vien/giay-to', element: user('Giấy tờ hồ sơ', <TraineeDocuments />) },
 	{ path: '/hoc-vien/diem-danh', element: user('Quét QR điểm danh', <AttendanceCheckIn />) },
-	{ path: '/hoc-vien/diem-danh-ca', element: user('Điểm danh ca & xin phép', <UserMyAttendance />) },
+	{ path: '/hoc-vien/diem-danh-ca', element: user('Điểm danh & xin phép', <UserMyAttendance />) },
 	{ path: '/hoc-vien/khao-sat', element: user('Khảo sát', <UserSurveys />) },
 	{ path: '/hoc-vien/khao-sat/:id', element: user('Trả lời khảo sát', <UserSurveys />) },
 	{ path: '/hoc-vien/thong-bao', element: user('Thông báo', <UserNotifications />) },

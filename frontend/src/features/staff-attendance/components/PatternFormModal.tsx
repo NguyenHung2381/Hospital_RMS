@@ -68,13 +68,13 @@ export function PatternFormModal({
 					value={name}
 					maxLength={100}
 					onChange={(e) => setName(e.target.value)}
-					placeholder='VD: Hành chính, Ca xoay 3 ca, Chỉ theo bảng phân ca...'
+					placeholder='VD: Hành chính, Ca xoay 3 ca...'
 				/>
 			</FormField>
 
 			<FormField
 				label='Ca theo ngày trong tuần'
-				help='Ca cố định theo từng thứ — bảng phân ca theo ngày sẽ ghi đè khi cần.'
+				help='Ca phải có mặt theo từng thứ (ngày học). Ca trực không cần đưa vào — chấm ở máy là được ghi.'
 			>
 				{options.length === 0 ? (
 					<div className={m.formHint}>Chưa có ca nào — thêm ở tab "Ca" trước.</div>

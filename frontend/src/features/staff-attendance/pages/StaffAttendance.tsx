@@ -12,8 +12,8 @@ import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 
 interface Row {
 	key: string;
-	/** Tài khoản học viên. */
-	user_id: string;
+	/** Tài khoản của hồ sơ học viên (null = chưa có — không cần để chấm vân tay) */
+	user_id: string | null;
 	/** Mã học viên. */
 	trainee_id: string;
 	full_name: string;
@@ -44,7 +44,7 @@ interface Row {
 	check_out_at: string | null;
 	check_out_ip?: string | null;
 	check_out_distance_m?: number | null;
-	/** Máy chấm công ghi giờ vào / ra (null = bấm điểm danh trên web) */
+	/** Máy chấm công ghi giờ vào / ra (null = dòng cũ bấm trên web) */
 	check_in_device?: string | null;
 	check_out_device?: string | null;
 	late_min?: number | null;
@@ -78,7 +78,7 @@ const leaveText = (l: NonNullable<Row['leave']>) =>
 		? `${l.type === 'absent' ? 'Nghỉ' : 'Muộn'} có phép${l.arrive_time ? ` (${l.arrive_time})` : ''}`
 		: `Đơn xin ${l.type === 'absent' ? 'nghỉ' : 'đi muộn'} chờ duyệt`;
 
-/** Nơi điểm danh: máy chấm công vân tay, hoặc IP · khoảng cách GPS khi bấm trên web */
+/** Nơi điểm danh: máy chấm công vân tay, hoặc IP · khoảng cách GPS ở dòng cũ bấm trên web */
 const place = (ip?: string | null, m?: number | null, device?: string | null) =>
 	device ? `Máy chấm công · ${device}` : [ip, m != null ? `${m}m` : null].filter(Boolean).join(' · ');
 
@@ -163,8 +163,8 @@ export default function StaffAttendance() {
 
 	return (
 		<AdminLayout
-			pageTitle='Điểm danh theo ca'
-			pageSubtitle='Giờ vào/ra theo ca của học viên trong thời gian khóa học — ca qua đêm tính vào ngày bắt đầu ca'
+			pageTitle='Điểm danh học viên'
+			pageSubtitle='Lấy từ máy chấm công: mọi học viên đang học khóa chấm bằng máy, mỗi ngày học — ca qua đêm tính vào ngày bắt đầu ca'
 			headerActions={
 				<ExcelActions
 					fileName={`cham-cong-${date}`}

@@ -489,16 +489,9 @@ export interface ShiftSlot {
 	start_at: string | null;
 	end_at: string | null;
 }
-export interface CheckOption extends ShiftSlot {
-	action: 'check_in' | 'check_out';
-	course_id: string | null;
-	course_name: string | null;
-}
 export interface MyAttendance {
-	/** Tài khoản đang đăng nhập là tài khoản học viên — chỉ học viên mới điểm danh. */
+	/** Tài khoản đang đăng nhập là tài khoản học viên. Điểm danh ở máy chấm công — trang này chỉ xem. */
 	is_trainee: boolean;
-	/** Ca đang trong giờ được điểm danh (thường 0–1, có thể 2 lúc giao ca). */
-	options: CheckOption[];
 	/** Bản ghi của hôm qua + hôm nay (ca đêm hôm qua vẫn hiện). */
 	recent: AttendanceRow[];
 	history: AttendanceRow[];
@@ -510,7 +503,7 @@ export interface MyAttendance {
 		date: string;
 		course_id: string | null;
 		course_name: string | null;
-		source: 'roster' | 'pattern' | null;
+		source: 'pattern' | null;
 		shifts: ShiftSlot[] | null;
 	}[];
 	/** Khóa đang học hôm nay + mẫu ca tuần của khóa. */
@@ -518,17 +511,10 @@ export interface MyAttendance {
 		course_id: string;
 		course_name: string;
 		pattern_name: string | null;
-		/** Phương thức điểm danh của khóa (hệ thống × loại hình) — app = bấm ở trang này */
+		/** Phương thức điểm danh của khóa (hệ thống × loại hình) */
 		methods?: TrainingMethods;
 	} | null;
-	/** Điểm danh trên ứng dụng có đang bật trên toàn hệ thống không (thiếu = bật). */
-	app_enabled?: boolean;
 	client_ip: string | null;
-	/** IP hiện tại có thuộc mạng bệnh viện không. */
-	ip_ok: boolean;
-	/** Quản trị đã cấu hình đủ IP + vị trí bệnh viện chưa. */
-	configured: boolean;
-	radius_m: number;
 	/** Giới hạn đơn xin phép — Cấu hình hệ thống → Điểm danh → Đơn xin phép. */
 	leave: LeavePolicy;
 	/** Thời gian khóa học trong khoảng được gửi đơn — chỉ xin phép được cho ngày nằm trong các khoảng này. */
@@ -552,14 +538,6 @@ export interface LeavePolicy {
 	max_span_days: number;
 }
 export const getMyAttendance = () => apiClient.get<MyAttendance>('/me/attendance');
-export const checkAttendance = (data: {
-	lat: number;
-	lng: number;
-	accuracy: number;
-	/** Ca cần điểm danh — bắt buộc khi có nhiều ca mở cùng lúc. */
-	shift_id?: number | null;
-	work_date?: string;
-}) => apiClient.post<{ action: 'check_in' | 'check_out'; record: AttendanceRow }>('/me/attendance/check', data);
 
 // ─── Đơn xin nghỉ / xin đi muộn (học viên gửi, phòng Đào tạo / khoa duyệt) ──
 export type LeaveType = 'absent' | 'late';

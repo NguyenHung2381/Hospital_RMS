@@ -1,7 +1,5 @@
-// Ca học, mẫu ca tuần, phân ca (attendance/shiftService) với CSDL giả: kiểm dữ liệu ca,
-// ký hiệu không trùng, không xóa ca đang dùng, đổi mẫu mặc định trong transaction,
-// phân ca theo lô (giới hạn ô, ca ngừng dùng ⇒ rollback). Phạm vi khoa khi phân ca đã
-// có ở test/permissions/staffAttendanceScope.test.js.
+// Ca học, mẫu ca tuần (attendance/shiftService) với CSDL giả: kiểm dữ liệu ca,
+// ký hiệu không trùng, không xóa ca đang dùng trong mẫu tuần, đổi mẫu mặc định trong transaction.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { install } = require('../auth/fakeDb');
@@ -15,8 +13,6 @@ const log = install(async (text, inputs) => {
 	if (/^\s*(INSERT INTO|UPDATE) work_shifts/.test(text))
 		return S.shiftRow === undefined ? [{ id: inputs.id ?? 9, ...inputs }] : S.shiftRow;
 	if (text.includes('SELECT name, days FROM shift_patterns')) return S.patternsRaw;
-	if (text.includes('FROM shift_assignments WHERE shift_id = @id'))
-		return S.assigned ? [{ x: 1 }] : [];
 	if (text.includes('DELETE FROM work_shifts')) return S.deleted ? [{}] : [];
 	if (/SELECT id FROM work_shifts WHERE (is_active = 'true' AND )?id IN/.test(text))
 		return JSON.parse(inputs.ids)
@@ -29,7 +25,7 @@ const log = install(async (text, inputs) => {
 	if (text.includes('DELETE FROM shift_patterns')) return S.deleted ? [{}] : [];
 	if (text.includes('SELECT 1 AS x FROM shift_patterns WHERE id = @id'))
 		return S.patternExists ? [{ x: 1 }] : [];
-	if (/SELECT j\.value AS id FROM/.test(text)) return []; // mọi tài khoản đều là học viên
+	if (/SELECT j\.value AS id FROM/.test(text)) return []; // mọi mã đều là hồ sơ học viên
 	return [];
 });
 const svc = require('../../src/modules/attendance/shiftService');
@@ -58,7 +54,6 @@ const SHIFT = {
 	checkout_after_min: 60,
 	grace_min: 10,
 };
-const ADMIN = { id: 'ADM', permissions: new Set(['system:manage']), permissionScopes: new Map() };
 
 test('saveShift: dữ liệu sai ⇒ 400 trước khi đọc CSDL', async () => {
 	for (const bad of [
@@ -103,11 +98,9 @@ test('saveShift: sửa ca không tồn tại ⇒ 404', async () => {
 	assert.equal(log.find((l) => l.text.includes('UPDATE work_shifts')).inputs.active, false);
 });
 
-test('removeShift: đang dùng trong mẫu tuần ⇒ 409 nêu tên mẫu; đã xếp phân ca ⇒ 409', async () => {
+test('removeShift: đang dùng trong mẫu tuần ⇒ 409 nêu tên mẫu', async () => {
 	reset({ patternsRaw: [{ name: 'Mẫu HC', days: JSON.stringify({ 1: [1, 2], 6: [] }) }] });
 	await assert.rejects(svc.removeShift(2), { statusCode: 409, message: /mẫu "Mẫu HC"/ });
-	reset({ assigned: true });
-	await assert.rejects(svc.removeShift(2), { statusCode: 409, message: /bảng phân ca/ });
 	assert.ok(!has(/DELETE FROM work_shifts/));
 });
 
@@ -117,6 +110,7 @@ test('removeShift: không tồn tại ⇒ 404; chưa dùng ⇒ xóa', async () =
 	reset();
 	await svc.removeShift(5);
 	assert.ok(has(/DELETE FROM work_shifts WHERE id = @id/));
+	assert.ok(has(/DELETE FROM shift_assignments WHERE shift_id = @id/), 'xoá phân ca cũ cùng ca');
 });
 
 test('savePattern: thiếu tên ⇒ 400; có ca không tồn tại ⇒ 400, không ghi', async () => {
@@ -177,63 +171,6 @@ test('setPatternCourses: mẫu không tồn tại ⇒ 404; bỏ trùng mã khóa
 	assert.match(upd[1].text, /SET shift_pattern_id = @id WHERE id IN/);
 	assert.deepEqual(JSON.parse(upd[1].inputs.ids), ['K1', 'K2']);
 	assert.ok(texts().indexOf('COMMIT') > texts().lastIndexOf(upd[1].text));
-});
-
-test('setRoster: kiểm đầu vào trước khi ghi (rỗng, ngày sai, quá 20000 ô, chế độ ca mà không chọn ca)', async () => {
-	reset();
-	const many = Array.from({ length: 401 }, (_, i) => `U${i}`);
-	const days = Array.from(
-		{ length: 50 },
-		(_, i) => `2026-12-${String((i % 28) + 1).padStart(2, '0')}`,
-	);
-	const cases = [
-		[{ user_ids: [], dates: ['2026-12-01'], mode: 'off' }, /ít nhất 1 học viên/],
-		[{ user_ids: ['U1'], dates: ['01/12/2026'], mode: 'off' }, /Ngày không hợp lệ/],
-		[
-			{
-				user_ids: many,
-				dates: [...days, ...days.map((d) => d.replace('2026', '2027'))],
-				mode: 'off',
-			},
-			/Tối đa 20000 ô/,
-		],
-		[{ user_ids: ['U1'], dates: ['2026-12-01'], mode: 'shifts', shift_ids: [] }, /ít nhất 1 ca/],
-	];
-	for (const [body, msg] of cases) {
-		await assert.rejects(svc.setRoster(body, ADMIN), { statusCode: 400, message: msg });
-	}
-	assert.equal(log.length, 0);
-});
-
-test('setRoster: ca ngừng dùng / không tồn tại ⇒ 400 và rollback (không mất phân ca cũ)', async () => {
-	reset({ shiftIds: [1] });
-	await assert.rejects(
-		svc.setRoster(
-			{ user_ids: ['U1'], dates: ['2026-12-01'], mode: 'shifts', shift_ids: [1, 2] },
-			ADMIN,
-		),
-		{ statusCode: 400, message: /ngừng dùng/ },
-	);
-	assert.ok(texts().includes('ROLLBACK'));
-	assert.ok(!texts().includes('COMMIT'));
-	assert.ok(!has(/INSERT INTO shift_assignments/));
-});
-
-test('setRoster: off ⇒ ghi 1 dòng ca NULL; pattern ⇒ chỉ xóa; trùng người/ngày được gộp', async () => {
-	reset();
-	const r = await svc.setRoster(
-		{ user_ids: ['U1', 'U1', 'U2'], dates: ['2026-12-01', '2026-12-01'], mode: 'off' },
-		ADMIN,
-	);
-	assert.deepEqual(r, { cells: 2 });
-	const ins = log.find((l) => l.text.includes('INSERT INTO shift_assignments'));
-	assert.deepEqual(JSON.parse(ins.inputs.shifts), [null]);
-	assert.equal(ins.inputs.actor, 'ADM');
-
-	reset();
-	await svc.setRoster({ user_ids: ['U1'], dates: ['2026-12-01'], mode: 'pattern' }, ADMIN);
-	assert.ok(has(/DELETE FROM shift_assignments/));
-	assert.ok(!has(/INSERT INTO shift_assignments/));
 });
 
 test('courseResolver: khóa mới nhất phủ ngày, mẫu của khóa hoặc mẫu mặc định, ngoài khóa ⇒ null', () => {

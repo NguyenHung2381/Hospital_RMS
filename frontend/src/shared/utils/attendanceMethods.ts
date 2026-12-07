@@ -3,16 +3,15 @@
 // Điểm danh tay của giảng viên / ban tổ chức luôn được phép.
 import type { AttendanceMode } from './attendanceMode';
 
-export type TrainingMethod = 'qr' | 'app' | 'device';
+export type TrainingMethod = 'qr' | 'device';
 export type SeminarMethod = 'qr' | 'ticket' | 'device';
 
-export const TRAINING_METHOD_ORDER: TrainingMethod[] = ['qr', 'app', 'device'];
+export const TRAINING_METHOD_ORDER: TrainingMethod[] = ['qr', 'device'];
 export const SEMINAR_METHOD_ORDER: SeminarMethod[] = ['qr', 'ticket', 'device'];
 
 /** Khóa công tắc toàn hệ thống (system_settings) của từng phương thức */
 export const TRAINING_METHOD_KEY: Record<TrainingMethod, string> = {
 	qr: 'ATTENDANCE_METHOD_QR',
-	app: 'ATTENDANCE_METHOD_APP',
 	device: 'ATTENDANCE_METHOD_DEVICE',
 };
 export const SEMINAR_METHOD_KEY: Record<SeminarMethod, string> = {
@@ -30,12 +29,6 @@ export const TRAINING_METHOD: Record<
 		short: 'QR',
 		hint: 'Giảng viên chiếu mã QR, học viên quét bằng tài khoản của mình (kèm kiểm tra mạng + vị trí bệnh viện).',
 		modes: ['session', 'both'],
-	},
-	app: {
-		label: 'Bấm vào / ra trên ứng dụng',
-		short: 'Ứng dụng',
-		hint: 'Học viên tự bấm điểm danh vào / ra ca ở mục Điểm danh (kèm kiểm tra mạng + vị trí bệnh viện).',
-		modes: ['shift', 'both'],
 	},
 	device: {
 		label: 'Máy chấm công vân tay',

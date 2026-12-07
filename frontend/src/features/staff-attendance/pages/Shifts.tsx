@@ -72,7 +72,7 @@ export default function Shifts() {
 	return (
 		<AdminLayout
 			pageTitle='Ca & mẫu ca tuần'
-			pageSubtitle='Ca và mẫu ca theo tuần của khóa đào tạo — học viên chỉ điểm danh được trong giờ ca, trong thời gian khóa học'
+			pageSubtitle='Ca và mẫu ca theo tuần của khóa đào tạo — máy chấm công gán lượt chấm vào ca khớp giờ; mẫu tuần quy định ngày học'
 			headerActions={
 				<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
 					{tab === 'shifts' && (
@@ -111,7 +111,7 @@ export default function Shifts() {
 									<TableEmpty
 										colSpan={5}
 										title='Chưa có ca nào'
-										desc='Thêm ca (hành chính, ca sáng/chiều/đêm, trực 24h...) rồi ghép thành mẫu ca tuần hoặc xếp vào bảng phân ca.'
+										desc='Thêm ca (hành chính, ca sáng/chiều/đêm, trực 24h...) rồi ghép thành mẫu ca tuần. Ca trực không cần xếp lịch — học viên chấm đầu / cuối ca ở máy là được ghi.'
 									/>
 								) : (
 									shifts.map((s) => (
@@ -150,8 +150,8 @@ export default function Shifts() {
 						<div className={tbl.tableHeader}>
 							<span className={tbl.cellSub}>
 								{hasDefault
-									? 'Khóa học chưa gán mẫu riêng dùng mẫu mặc định. Bảng phân ca theo ngày (từng học viên) ghi đè mẫu tuần.'
-									: 'Chưa có mẫu mặc định — học viên của khóa chưa gán mẫu, chưa được phân ca thì điểm danh tự do (1 lượt/ngày trong thời gian khóa học).'}
+									? 'Khóa học chưa gán mẫu riêng dùng mẫu mặc định.'
+									: 'Chưa có mẫu mặc định — học viên của khóa chưa gán mẫu thì điểm danh tự do (1 lượt/ngày trong thời gian khóa học).'}
 							</span>
 						</div>
 						<div className={tbl.tableWrap}>
@@ -203,9 +203,9 @@ export default function Shifts() {
 																id: p.id,
 																name: p.name,
 																warning: p.is_default
-																	? 'Đây là mẫu mặc định: sau khi xóa, khóa chưa có mẫu riêng chỉ còn theo bảng phân ca (ngày không được phân ca thì điểm danh tự do).'
+																	? 'Đây là mẫu mặc định: sau khi xóa, khóa chưa có mẫu riêng sẽ điểm danh tự do (1 lượt/ngày).'
 																	: p.course_count
-																		? `${p.course_count} khóa học đang dùng mẫu này sẽ chuyển về ${hasDefault ? 'mẫu mặc định' : 'không có mẫu (chỉ theo bảng phân ca)'}.`
+																		? `${p.course_count} khóa học đang dùng mẫu này sẽ chuyển về ${hasDefault ? 'mẫu mặc định' : 'không có mẫu (điểm danh tự do)'}.`
 																		: undefined,
 															})
 														}
@@ -257,7 +257,7 @@ export default function Shifts() {
 					warning={deleting.warning}
 				>
 					{deleting.kind === 'shifts'
-						? 'Chỉ xóa được ca chưa dùng trong mẫu tuần hay bảng phân ca. Ca đã dùng thì chuyển sang "Ngừng dùng".'
+						? 'Chỉ xóa được ca chưa dùng trong mẫu tuần. Ca đã dùng thì chuyển sang "Ngừng dùng".'
 						: 'Bạn có chắc muốn xóa mẫu ca tuần này?'}
 				</ConfirmDeleteModal>
 			)}
