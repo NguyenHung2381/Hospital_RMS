@@ -200,9 +200,11 @@ export default function MyAttendance() {
 								</p>
 							)}
 							<p className={own.idle}>
-								{data.current_course
-									? 'Chấm vân tay ở máy chấm công lúc đầu ca và cuối ca — giờ vào / ra tự cập nhật ở đây.'
-									: 'Hôm nay bạn không có khóa học nào đang diễn ra nên không cần điểm danh.'}
+								{data.is_internal
+									? 'Bạn là học viên nội viện nên không cần chấm công ca — chỉ học viên ngoại viện chấm vân tay ở máy chấm công.'
+									: data.current_course
+										? 'Chấm vân tay ở máy chấm công lúc đầu ca và cuối ca — giờ vào / ra tự cập nhật ở đây.'
+										: 'Hôm nay bạn không có khóa học nào đang diễn ra nên không cần điểm danh.'}
 								{next && (
 									<>
 										{' '}
@@ -272,58 +274,60 @@ export default function MyAttendance() {
 						</Card.Body>
 					</Card>
 
-					<Card>
-						<Card.Header icon={<CalendarSvg />} title='Lịch ca 7 ngày tới' />
-						<Card.Body>
-							{noCourseWeek ? (
-								<p className={own.idle}>7 ngày tới bạn không có khóa học nào đang diễn ra.</p>
-							) : data.week.every((d) => !d.course_id || d.shifts === null) ? (
-								<p className={own.idle}>Khóa học chưa có lịch ca — điểm danh tự do 1 lượt vào/ra mỗi ngày học.</p>
-							) : (
-								<div className={own.week}>
-									{data.week.map((d) => (
-										<div key={d.date} className={own.weekDay}>
-											<div className={own.timeLabel}>
-												{WEEKDAY[new Date(`${d.date}T00:00:00Z`).getUTCDay()]} {d.date.slice(8)}/{d.date.slice(5, 7)}
+					{!data.is_internal && (
+						<Card>
+							<Card.Header icon={<CalendarSvg />} title='Lịch ca 7 ngày tới' />
+							<Card.Body>
+								{noCourseWeek ? (
+									<p className={own.idle}>7 ngày tới bạn không có khóa học nào đang diễn ra.</p>
+								) : data.week.every((d) => !d.course_id || d.shifts === null) ? (
+									<p className={own.idle}>Khóa học chưa có lịch ca — điểm danh tự do 1 lượt vào/ra mỗi ngày học.</p>
+								) : (
+									<div className={own.week}>
+										{data.week.map((d) => (
+											<div key={d.date} className={own.weekDay}>
+												<div className={own.timeLabel}>
+													{WEEKDAY[new Date(`${d.date}T00:00:00Z`).getUTCDay()]} {d.date.slice(8)}/{d.date.slice(5, 7)}
+												</div>
+												{(() => {
+													const l = d.course_id ? leaveOn(d.date) : undefined;
+													return (
+														l && (
+															<Badge tone={l.status === 'approved' ? 'green' : 'amber'}>
+																{l.type === 'absent' ? 'Nghỉ' : 'Muộn'}
+																{l.status === 'approved' ? ' có phép' : ' (chờ duyệt)'}
+															</Badge>
+														)
+													);
+												})()}
+												{!d.course_id ? (
+													<span className={tbl.cellSub}>Không học</span>
+												) : d.shifts === null ? (
+													<span className={tbl.cellSub}>Tự do</span>
+												) : d.shifts.length === 0 ? (
+													<span className={tbl.cellSub}>Nghỉ</span>
+												) : (
+													d.shifts.map((s) => (
+														<div key={slotKey(s)} className={own.weekShift}>
+															<ShiftTag s={s} />
+															<span className={tbl.cellSub}>
+																{s.start_time}–{s.end_time}
+															</span>
+														</div>
+													))
+												)}
 											</div>
-											{(() => {
-												const l = d.course_id ? leaveOn(d.date) : undefined;
-												return (
-													l && (
-														<Badge tone={l.status === 'approved' ? 'green' : 'amber'}>
-															{l.type === 'absent' ? 'Nghỉ' : 'Muộn'}
-															{l.status === 'approved' ? ' có phép' : ' (chờ duyệt)'}
-														</Badge>
-													)
-												);
-											})()}
-											{!d.course_id ? (
-												<span className={tbl.cellSub}>Không học</span>
-											) : d.shifts === null ? (
-												<span className={tbl.cellSub}>Tự do</span>
-											) : d.shifts.length === 0 ? (
-												<span className={tbl.cellSub}>Nghỉ</span>
-											) : (
-												d.shifts.map((s) => (
-													<div key={slotKey(s)} className={own.weekShift}>
-														<ShiftTag s={s} />
-														<span className={tbl.cellSub}>
-															{s.start_time}–{s.end_time}
-														</span>
-													</div>
-												))
-											)}
-										</div>
-									))}
-								</div>
-							)}
-							{data.current_course?.pattern_name && (
-								<p className={own.note}>
-									Mẫu ca tuần của khóa: {data.current_course.pattern_name}. Ca trực không cần xếp lịch — chấm vân tay đầu và cuối ca trực là được ghi.
-								</p>
-							)}
-						</Card.Body>
-					</Card>
+										))}
+									</div>
+								)}
+								{data.current_course?.pattern_name && (
+									<p className={own.note}>
+										Mẫu ca tuần của khóa: {data.current_course.pattern_name}. Ca trực không cần xếp lịch — chấm vân tay đầu và cuối ca trực là được ghi.
+									</p>
+								)}
+							</Card.Body>
+						</Card>
+					)}
 
 					<Card>
 						<Card.Header title='Lịch sử điểm danh gần đây' />

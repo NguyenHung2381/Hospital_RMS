@@ -492,6 +492,8 @@ export interface ShiftSlot {
 export interface MyAttendance {
 	/** Tài khoản đang đăng nhập là tài khoản học viên. Điểm danh ở máy chấm công — trang này chỉ xem. */
 	is_trainee: boolean;
+	/** Học viên nội viện (cán bộ của viện) — không chấm công ca. */
+	is_internal?: boolean;
 	/** Bản ghi của hôm qua + hôm nay (ca đêm hôm qua vẫn hiện). */
 	recent: AttendanceRow[];
 	history: AttendanceRow[];

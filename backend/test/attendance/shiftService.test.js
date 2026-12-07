@@ -205,3 +205,18 @@ test('courseResolver: khóa mới nhất phủ ngày, mẫu của khóa hoặc m
 		'không có mẫu ⇒ điểm danh tự do',
 	);
 });
+
+test('traineePeriods / planForDate: chấm công ca chỉ học viên ngoại viện khi externalOnly', async () => {
+	const NOT_INTERNAL = /NOT \(t\.staff_user_id IS NOT NULL OR t\.is_employee = 'true'\)/;
+	const periodSql = () => texts().find((t) => t.includes('FROM course_enrollments e'));
+	reset();
+	await svc.traineePeriods({ from: '2026-12-01', to: '2026-12-01' });
+	assert.doesNotMatch(periodSql(), NOT_INTERNAL, 'mặc định (đơn xin phép…) không lọc');
+	reset();
+	await svc.traineePeriods({ from: '2026-12-01', to: '2026-12-01', externalOnly: true });
+	assert.match(periodSql(), NOT_INTERNAL);
+	// Bảng điểm danh: chỉ ngoại viện, khóa chấm bằng máy
+	reset();
+	await svc.planForDate('2026-12-01');
+	assert.match(periodSql(), NOT_INTERNAL);
+});

@@ -1,4 +1,4 @@
-const { getPool, sql } = require('../../config/db');
+const { getPool, sql, boolExpr } = require('../../config/db');
 const leavePolicy = require('../../utils/leavePolicy');
 const shiftLogic = require('../../utils/attendanceShift');
 const shiftService = require('./shiftService');
@@ -7,13 +7,15 @@ const { normalizeIp } = require('../../utils/activityDescribe');
 const { todayKeyVN, dateKey } = require('../../utils/vnDate');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { TRAINEE_OF_USER_SQL } = require('../training/trainees/traineeOfUser');
+const { INTERNAL_TRAINEE_SQL } = require('../training/trainees/traineeInternal');
 
 // Điểm danh HỌC VIÊN theo khóa đào tạo (2026-10-29_staff_attendance.sql +
 // 2026-10-30_attendance_shifts.sql + 2026-11-30_trainee_attendance.sql). Tên bảng
 // staff_attendance giữ từ thời điểm danh nhân viên.
 // Chỉ ghi từ MÁY CHẤM CÔNG (deviceShiftService) — học viên không bấm điểm danh trên web nữa, không
 // cần tài khoản: mọi học viên đã duyệt vào khóa chấm bằng máy, trong những ngày đang học
-// (shiftService.traineePeriods), tự có trong bảng điểm danh. Ngày học = ngày có ca trong mẫu ca
+// (shiftService.traineePeriods), tự có trong bảng điểm danh. Chỉ học viên NGOẠI viện — nội viện
+// (traineeInternal: gắn tài khoản nhân viên / là nhân viên bệnh viện) không chấm công ca. Ngày học = ngày có ca trong mẫu ca
 // tuần của khóa (không xếp lịch / phân ca). 1 dòng / HỒ SƠ học viên / ca / ngày bắt đầu ca
 // (trainee_id — 2027-03-12_cham_cong_theo_ho_so_hoc_vien).
 
@@ -46,12 +48,12 @@ const loadContext = async (userId) => {
 				.request()
 				.input('user_id', sql.VarChar(20), userId)
 				.query(
-					`SELECT id, full_name FROM trainees WHERE ${TRAINEE_OF_USER_SQL('trainees', '@user_id')} ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`,
+					`SELECT id, full_name, ${boolExpr(INTERNAL_TRAINEE_SQL('trainees'))} AS is_internal FROM trainees WHERE ${TRAINEE_OF_USER_SQL('trainees', '@user_id')} ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`,
 				)
 		).recordset[0] ?? null;
 	const traineeId = trainee?.id ?? null;
 	const [periods, patterns, shiftsById, records] = await Promise.all([
-		traineeId ? shiftService.traineePeriods({ from, to, traineeId }) : [],
+		traineeId ? shiftService.traineePeriods({ from, to, traineeId, externalOnly: true }) : [],
 		shiftService.listPatterns(),
 		shiftService.shiftsMap(),
 		traineeId
@@ -104,6 +106,8 @@ const getMine = async (userId, ip) => {
 	const current = trainee ? courseOn(today) : null;
 	return {
 		is_trainee: !!trainee,
+		// Học viên nội viện không chấm công ca (chỉ xem / gửi đơn cho khóa theo buổi học)
+		is_internal: !!trainee?.is_internal,
 		recent: records.filter((r) => r.work_date >= shiftLogic.addDays(today, -1)),
 		history: records,
 		week,
