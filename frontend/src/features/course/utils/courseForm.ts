@@ -9,6 +9,7 @@ export const courseToForm = (course: Course): CourseFormData => ({
 	training_form_id: course.training_form_id ?? '',
 	training_type_id: course.training_type_id ?? '',
 	attendance_mode: course.attendance_mode ?? '',
+	shift_pattern_id: course.shift_pattern_id != null ? String(course.shift_pattern_id) : '',
 	batch_no: course.batch_no != null ? String(course.batch_no) : '',
 	is_rolling: course.is_rolling,
 	start_date: day(course.start_date),

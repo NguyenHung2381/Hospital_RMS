@@ -95,6 +95,12 @@ const courseSelect = `
          tf.name AS training_form_name,
          tt.name AS training_type_name,
          tt.attendance_mode AS type_attendance_mode,
+         tt.shift_pattern_id AS type_shift_pattern_id,
+         -- Mẫu ca tuần đang áp dụng: của khóa ⇒ của loại hình ⇒ mẫu mặc định (shiftService.courseResolver)
+         COALESCE(
+           (SELECT sp.name FROM shift_patterns sp WHERE sp.id = COALESCE(c.shift_pattern_id, tt.shift_pattern_id)),
+           (SELECT sp.name FROM shift_patterns sp WHERE sp.is_default)
+         ) AS applied_shift_pattern_name,
          (SELECT STRING_AGG(cp.program_id, ',') FROM course_programs cp WHERE cp.course_id = c.id AND cp.class_no = 1) AS program_ids,
          (SELECT COUNT(*) FROM course_enrollments WHERE course_id = c.id) AS enrollment_count,
          (SELECT COUNT(*) FROM course_enrollments WHERE course_id = c.id AND status = 'approved') AS approved_count,
@@ -221,6 +227,8 @@ const create = async (data, actorId, { onWrite } = {}) => {
 				.input('training_type_id', sql.VarChar(20), data.training_type_id || null)
 				// NULL = theo kiểu chấm công của loại hình đào tạo (utils/attendanceMode)
 				.input('attendance_mode', sql.VarChar(10), data.attendance_mode || null)
+				// NULL = theo mẫu ca tuần của loại hình đào tạo (rồi tới mẫu mặc định)
+				.input('shift_pattern_id', sql.Int, data.shift_pattern_id || null)
 				.input('batch_no', sql.Int, data.batch_no || null)
 				.input('is_rolling', sql.Bit, data.is_rolling ? 1 : 0)
 				.input('start_date', sql.Date, data.start_date || null)
@@ -233,8 +241,8 @@ const create = async (data, actorId, { onWrite } = {}) => {
 				.input('prerequisites', sql.NVarChar(sql.MAX), JSON.stringify(data.prerequisites || []))
 				.input('objectives', sql.NVarChar(sql.MAX), JSON.stringify(data.objectives || [])),
 			[
-				`INSERT INTO courses (id, name, training_form_id, training_type_id, attendance_mode, batch_no, is_rolling, start_date, end_date, enrollment_start_date, enrollment_end_date, status, is_public_registration, description, prerequisites, objectives, created_by)
-      VALUES (@new_id, @name, @training_form_id, @training_type_id, @attendance_mode, @batch_no, @is_rolling, @start_date, @end_date, @enrollment_start_date, @enrollment_end_date, @status, @is_public_registration, @description, @prerequisites, @objectives, @actor_id)`,
+				`INSERT INTO courses (id, name, training_form_id, training_type_id, attendance_mode, shift_pattern_id, batch_no, is_rolling, start_date, end_date, enrollment_start_date, enrollment_end_date, status, is_public_registration, description, prerequisites, objectives, created_by)
+      VALUES (@new_id, @name, @training_form_id, @training_type_id, @attendance_mode, @shift_pattern_id, @batch_no, @is_rolling, @start_date, @end_date, @enrollment_start_date, @enrollment_end_date, @status, @is_public_registration, @description, @prerequisites, @objectives, @actor_id)`,
 				`SELECT @new_id AS id`,
 			],
 		);
@@ -282,6 +290,7 @@ const update = async (id, data, actorId, { onWrite } = {}) => {
 			training_form_id: sql.VarChar(20),
 			training_type_id: sql.VarChar(20),
 			attendance_mode: sql.VarChar(10),
+			shift_pattern_id: sql.Int,
 			batch_no: sql.Int,
 			is_rolling: sql.Bit,
 			start_date: sql.Date,
