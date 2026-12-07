@@ -285,7 +285,8 @@ const setPatternCourses = async (id, courseIds) => {
 //        shift_pattern_id, start_date, end_date }]
 // method: chỉ khóa có loại hình cho phép phương thức điểm danh này (utils/attendanceMethods).
 // attendance_methods = giá trị cột của loại hình (NULL = mọi phương thức đang bật trên hệ thống).
-/** @param {{ from: unknown, to: unknown, userId?: unknown, traineeId?: unknown, departmentId?: unknown, modes?: string[], method?: string }} opts */
+// externalOnly: bỏ học viên nội viện (traineeInternal) — chấm công ca chỉ áp dụng ngoại viện.
+/** @param {{ from: unknown, to: unknown, userId?: unknown, traineeId?: unknown, departmentId?: unknown, modes?: string[], method?: string, externalOnly?: boolean }} opts */
 const traineePeriods = async ({
 	from,
 	to,
