@@ -384,7 +384,9 @@ const registerCourse = async (courseId, actor, programId = null) => {
 	// Trước đây mọi tài khoản đi qua registerStaff — hàm này chỉ tìm hồ sơ theo staff_user_id
 	// nên với học viên ngoại viện lại tạo thêm 1 hồ sơ trùng gắn cờ "Là nhân viên bệnh viện".
 	const own = (
-		await (await inputRoleId(pool.request(), 'trainee_role', ROLE.TRAINEE))
+		await (
+			await inputRoleId(pool.request(), 'trainee_role', ROLE.TRAINEE)
+		)
 			.input('uid', sql.VarChar(20), actor.id)
 			.query(
 				`SELECT CASE WHEN u.role_id = @trainee_role THEN 1 ELSE 0 END AS is_trainee_account,

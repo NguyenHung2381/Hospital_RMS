@@ -264,7 +264,10 @@ const getExportData = async (courseId, body) => {
 	const withRegistered = attachRegistered(byStatus, programs);
 	const resolved = await loadResolvedForm();
 	const reg = attachRegFields(filterRows(withRegistered, opts), resolved?.fields);
-	const custom = await loadCustom(reg.rows.map((r) => r.id), resolved);
+	const custom = await loadCustom(
+		reg.rows.map((r) => r.id),
+		resolved,
+	);
 	return {
 		mode: opts.mode,
 		programs: filterPrograms(programs, opts.programIds),
