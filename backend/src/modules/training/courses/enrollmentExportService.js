@@ -72,9 +72,10 @@ const loadRows = async (courseId) => {
            t.full_name, t.dob, t.gender, t.national_id, t.phone, t.email,
            t.address, t.permanent_address,
            t.workplace, t.qualification, d.name AS department_name,
-           -- Trường của form đăng ký (xem REG_FIELDS): hồ sơ học viên trước, thiếu thì bản khai
-           t.ethnicity, t.national_id_issued_date, t.national_id_issued_place,
-           t.graduated_school, t.graduated_year, t.degree_number, t.degree_registry_number,
+           -- Trường của form đăng ký (xem REG_FIELDS): hồ sơ học viên trước, thiếu thì bản khai.
+           -- Dân tộc / số văn bằng / số vào sổ KHÔNG phải cột của trainees (chỉ có trong bản khai)
+           t.national_id_issued_date, t.national_id_issued_place,
+           t.graduated_school, t.graduated_year,
            tt.name AS trainee_type_name, su.staff_number AS staff_user_number,
            cr.snapshot AS reg_snapshot, cr.staff_number AS reg_staff_number,
            cr.invoice_org_name, cr.invoice_org_address, cr.invoice_tax_code,
@@ -141,7 +142,7 @@ const attachRegistered = (rows, programs) => {
  * form không có trường đó (trường đã bỏ khỏi form, còn trong bản khai cũ).
  */
 const REG_FIELDS = [
-	{ key: 'ethnicity', t: 'ethnicity', sensitive: true },
+	{ key: 'ethnicity', sensitive: true },
 	{ key: 'hometown' },
 	{
 		key: 'national_id_issued_date',
@@ -160,8 +161,8 @@ const REG_FIELDS = [
 	{ key: 'graduated_school', t: 'graduated_school' },
 	{ key: 'graduated_year', t: 'graduated_year' },
 	{ key: 'graduated_major' },
-	{ key: 'degree_number', t: 'degree_number' },
-	{ key: 'degree_registry_number', t: 'degree_registry_number' },
+	{ key: 'degree_number' },
+	{ key: 'degree_registry_number' },
 	{ key: 'trainee_type_id', get: (r) => r.trainee_type_name },
 	{
 		key: 'staff_number',
