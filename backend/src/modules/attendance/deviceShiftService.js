@@ -170,10 +170,11 @@ const syncTrainee = async (pool, traineeId, from, to, shared) => {
 		shiftsById: shared.shiftsById,
 		existing: shiftRows,
 	});
-	const duties = shiftLogic
-		.assignDuty({ punches: data.punches, courseOn, groups, fromKey: from })
-		.map((d) => ({ ...d, shift_id: null, inst: null, is_duty: true }));
-	const shiftGroups = groups.map((g) => ({ ...g, is_duty: false }));
+	const duty = shiftLogic.assignDuty({ punches: data.punches, courseOn, groups, fromKey: from });
+	const duties = duty.duties.map((d) => ({ ...d, shift_id: null, inst: null, is_duty: true }));
+	const shiftGroups = shiftLogic
+		.withoutDutyPunches(groups, duty)
+		.map((g) => ({ ...g, is_duty: false }));
 	let n = 0;
 	// Lượt chấm tải từ 2 ngày trước `from` (cho ca trực) — lần ca bắt đầu trước đó chưa tải bản ghi
 	const lo = shiftLogic.addDays(from, -BACK_DAYS);
