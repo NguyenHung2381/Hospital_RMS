@@ -211,13 +211,11 @@ test('tạo lại mã khôi phục: đúng mật khẩu nhưng thiếu / sai mã
 	const secret = await otplib.generateSecret();
 	await setSecret(secretBox.encrypt(secret, BOX));
 	user.totp_enabled = 0;
-	const codes = (
-		await twoFactorService.confirm2FASetup(
-			'U1',
-			await otplib.generate({ secret, type: 'totp' }),
-			'Dung#matkhau2026',
-		)
-	).backup_codes;
+	// Giữ đúng mã đã bật 2FA để phát lại bên dưới: sinh mã mới thì nếu vừa qua mốc 30 giây,
+	// mã đó thuộc bước kế tiếp (chưa dùng) và được chấp nhận — test chập chờn.
+	const setupOtp = await otplib.generate({ secret, type: 'totp' });
+	const codes = (await twoFactorService.confirm2FASetup('U1', setupOtp, 'Dung#matkhau2026'))
+		.backup_codes;
 	const snapshot = JSON.stringify(backup);
 	for (const code of [undefined, '', '000000', 'zzzz-zzzz']) {
 		await assert.rejects(
@@ -228,11 +226,7 @@ test('tạo lại mã khôi phục: đúng mật khẩu nhưng thiếu / sai mã
 	}
 	// Mã TOTP đã dùng (chống replay) cũng không được
 	await assert.rejects(
-		twoFactorService.regenerateBackupCodes(
-			'U1',
-			'Dung#matkhau2026',
-			await otplib.generate({ secret, type: 'totp' }),
-		),
+		twoFactorService.regenerateBackupCodes('U1', 'Dung#matkhau2026', setupOtp),
 		(e) => e.statusCode === 400,
 	);
 	assert.equal(JSON.stringify(backup), snapshot);
