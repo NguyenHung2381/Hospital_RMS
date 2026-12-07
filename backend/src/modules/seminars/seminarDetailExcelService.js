@@ -173,6 +173,7 @@ const participantColumns = (s) => {
 		// Cột bổ sung (chỉ để xem — file nhập bỏ qua)
 		{ key: 'phone', header: 'Điện thoại', width: 13 },
 		{ key: 'email', header: 'Email', width: 24 },
+		{ key: 'cme_mailing_address', header: 'Địa chỉ nhận CME', width: 32 },
 		...(hosted
 			? [
 					{ key: 'checked_in_at', header: 'Điểm danh lúc', width: 17 },
@@ -225,6 +226,7 @@ const addParticipantSheet = (wb, s) => {
 			notes: p.notes ?? '',
 			phone: p.phone ?? '',
 			email: p.email ?? '',
+			cme_mailing_address: p.cme_mailing_address ?? '',
 			checked_in_at: fmtStamp(p.checked_in_at),
 			...Object.assign({}, ...tests.map((t) => testCells(t, resultOf(p, t)))),
 			cme_certificate_no: p.cme_certificate_no ?? '',

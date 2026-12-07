@@ -3,6 +3,7 @@ import { DatePicker } from '@/shared/components';
 import { CfgField } from '@/shared/formConfig/CfgField';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
 import { GENDER_OPTIONS } from '@/shared/utils/gender';
+import { qualificationOptions } from '@/shared/utils/qualification';
 import { defOf, todayIso, type InfoKey, type InvoiceKey } from '../../utils/courseRegisterFields';
 import { COURSE_FIELD, useRegister } from './registerContext';
 import styles from '../../pages/PublicPortal.module.css';
@@ -103,7 +104,9 @@ export function SelectField({ name, label, hint, full }: BaseProps) {
 	const options =
 		name === 'gender'
 			? allowedOptions(cfg, 'gender', GENDER_OPTIONS).map((o) => ({ value: o.value, label: o.label }))
-			: traineeTypes.map((t) => ({ value: t.id, label: t.name }));
+			: name === 'qualification'
+				? qualificationOptions(form.qualification).map((q) => ({ value: q, label: q }))
+				: traineeTypes.map((t) => ({ value: t.id, label: t.name }));
 	return (
 		<CfgField
 			cfg={cfg}

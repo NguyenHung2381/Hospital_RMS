@@ -9,6 +9,7 @@ import m from '@/shared/components/Modal/Modal.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
+import { qualificationOptions } from '@/shared/utils/qualification';
 import { isMaskedNationalId } from '../utils/nationalId';
 
 export function TraineeFormModal({
@@ -157,12 +158,21 @@ export function TraineeFormModal({
 					</select>
 				</CfgField>
 				<CfgField cfg={cfg} name='qualification' htmlFor={fid('qualification')} error={errors.qualification} label='Trình độ chuyên môn'>
-					<input id={fid('qualification')} aria-invalid={!!errors.qualification || undefined}
+					<select id={fid('qualification')} aria-invalid={!!errors.qualification || undefined}
 						className={styles.formInput}
 						value={form.qualification}
 						onChange={set('qualification')}
-						placeholder='VD: Cử nhân điều dưỡng'
-					/>
+					>
+						<option value=''>-- Chọn --</option>
+						{qualificationOptions(form.qualification).map((q) => (
+							<option
+								key={q}
+								value={q}
+							>
+								{q}
+							</option>
+						))}
+					</select>
 				</CfgField>
 				<CfgField
 					cfg={cfg}

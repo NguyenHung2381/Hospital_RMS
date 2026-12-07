@@ -136,6 +136,7 @@ export function ParticipantDrawer({
 								</a>
 							),
 						],
+						['Địa chỉ nhận CME', p.cme_mailing_address],
 						['Tài khoản hệ thống', p.user_id ? p.user_full_name || 'Đã liên kết' : null],
 					]}
 				/>

@@ -87,6 +87,7 @@ const customText = (field, raw) => {
 	return String(raw);
 };
 const customKey = (field) => `cf:${field.key}`;
+const regKey = (field) => `rf:${field.key}`;
 
 const buildColumns = ({
 	includeProgram,
@@ -94,6 +95,7 @@ const buildColumns = ({
 	includeClass,
 	contentHeader = 'Nội dung đăng ký',
 	customFields = [],
+	regFields = [],
 }) => {
 	const cols = [
 		{ key: 'stt', header: 'STT', width: 6 },
@@ -109,8 +111,11 @@ const buildColumns = ({
 		{ key: 'address', header: 'Địa chỉ', width: 36 },
 		{ key: 'workplace', header: 'Đơn vị công tác / Khoa', width: 32 },
 		{ key: 'qualification', header: 'Trình độ', width: 20 },
-		{ key: 'audience', header: 'Đối tượng', width: 12 },
 	);
+	// Trường có sẵn của form đăng ký mà người đăng ký đã khai (trường TN, năm TN, văn bằng…)
+	for (const f of regFields)
+		cols.push({ key: regKey(f), header: String(f.label ?? f.key).slice(0, 80), width: 22 });
+	cols.push({ key: 'audience', header: 'Đối tượng', width: 12 });
 	// Mọi nội dung (chương trình) học viên đã đăng ký trong khóa — 1 dòng / học viên, không lặp dòng
 	cols.push({ key: 'contents', header: contentHeader, width: 44 });
 	if (includeProgram) cols.push({ key: 'program', header: 'Chương trình', width: 34 });
@@ -123,8 +128,8 @@ const buildColumns = ({
 		{ key: 'registered_at', header: 'Ngày đăng ký', width: 14 },
 		{ key: 'study_start', header: 'Bắt đầu học', width: 14 },
 		{ key: 'study_end', header: 'Kết thúc học', width: 14 },
-		// Tên đăng nhập tài khoản học viên (trống nếu chưa cấp). Mật khẩu chỉ lưu dạng băm
-		// nên không xuất được — mật khẩu tạm chỉ hiện 1 lần lúc cấp / đặt lại.
+		// Tên đăng nhập (accountOf): nội viện = tài khoản nhân viên, ngoại viện = số CCCD. Mật khẩu
+		// chỉ lưu dạng băm nên không xuất được — mật khẩu tạm chỉ hiện 1 lần lúc cấp / đặt lại.
 		{ key: 'account_username', header: 'Tài khoản', width: 16 },
 	);
 	return cols;
@@ -138,6 +143,15 @@ const sortByClassThenName = (rows) =>
 // Nội viện: tên khoa (rơi về workplace nếu thiếu); ngoại viện: workplace.
 const workplaceOf = (r) =>
 	r.is_internal ? r.department_name || r.workplace || '' : r.workplace || '';
+
+// Tên đăng nhập: nội viện = tài khoản nhân viên trong hệ thống (account_username đọc sẵn).
+// Ngoại viện = tài khoản học viên đã cấp; chưa cấp thì số CCCD — tên đăng nhập khi được cấp
+// (traineeAccountService). Số CCCD chỉ ghi khi người xuất được xem CCCD (như cột Số CCCD).
+const accountOf = (r, includeNationalId) => {
+	if (r.account_username) return String(r.account_username);
+	if (r.is_internal || !includeNationalId) return '';
+	return String(r.national_id ?? '').replace(/\s+/g, '');
+};
 
 // Địa chỉ liên hệ; không có thì địa chỉ thường trú
 const addressOf = (r) => r.address || r.permanent_address || '';
@@ -177,7 +191,14 @@ const groupByTrainee = (rows) => {
 const addTraineeRows = (
 	ws,
 	rows,
-	{ includeProgram, includeNationalId, includeClass, withStatus = false, customFields = [] },
+	{
+		includeProgram,
+		includeNationalId,
+		includeClass,
+		withStatus = false,
+		customFields = [],
+		regFields = [],
+	},
 	presorted = false,
 ) => {
 	const items = presorted ? rows : sortByClassThenName(rows);
@@ -202,7 +223,7 @@ const addTraineeRows = (
 			registered_at: many((x) => fmtDate(x.registered_at)),
 			study_start: many((x) => fmtDate(x.study_start)),
 			study_end: many((x) => fmtDate(x.study_end)),
-			account_username: r.account_username ?? '',
+			account_username: accountOf(r, includeNationalId),
 		};
 		if (includeClass) row.class_no = many((x) => (x.class_no != null ? `Lớp ${x.class_no}` : ''));
 		// Chuỗi để Excel không cắt số 0 đầu của CCCD / điện thoại
@@ -211,6 +232,7 @@ const addTraineeRows = (
 			row.program = many((x) =>
 				x.program_id ? programLabel({ code: x.program_code, name: x.program_name }) : '',
 			);
+		for (const f of regFields) row[regKey(f)] = many((x) => x.reg?.[f.key] ?? '');
 		for (const f of customFields) row[customKey(f)] = many((x) => customText(f, x.custom?.[f.key]));
 		ws.addRow(row);
 	});
@@ -233,7 +255,8 @@ const timeRange = (course) => {
  *            workplace, department_name, qualification, is_internal, program_id, program_code,
  *            program_name, status, registered_at, study_start, study_end, account_username,
  *            registered: [{ program_id, program_code, program_name, class_no, status }],
- *            custom: { [key]: value } }],  — thời gian học, nội dung đăng ký tính sẵn ở enrollmentExportService
+ *            reg: { [key]: string }, custom: { [key]: value } }],  — thời gian học, nội dung đăng ký tính sẵn ở enrollmentExportService
+ *   regFields: [{ key, label, sensitive }] — trường có sẵn của form đăng ký có giá trị (row.reg[key] = chữ),
  *   customFields: [{ key, label, type, options }] — trường tùy chỉnh của form đăng ký có giá trị,
  *   includeNationalId: boolean,
  * }
@@ -246,6 +269,8 @@ const buildCourseEnrollmentWorkbook = (data) => {
 		includeNationalId = false,
 		customFields = [],
 	} = data;
+	// Ngày cấp / nơi cấp CCCD, dân tộc: cùng quyền với cột CCCD
+	const regFields = (data.regFields ?? []).filter((f) => includeNationalId || !f.sensitive);
 	const wb = new ExcelJS.Workbook();
 	const includeClass = rows.some((r) => r.class_no != null);
 	// File gồm nhiều trạng thái (chờ duyệt + đã duyệt…) ⇒ ghi trạng thái cạnh từng nội dung
@@ -259,6 +284,7 @@ const buildCourseEnrollmentWorkbook = (data) => {
 			includeClass,
 			withStatus,
 			customFields,
+			regFields,
 		};
 		const columns = buildColumns(opts);
 		// Thứ tự chương trình: theo danh sách programs của khóa, chương trình lạ + chưa xếp đứng cuối
@@ -295,6 +321,7 @@ const buildCourseEnrollmentWorkbook = (data) => {
 		includeClass,
 		withStatus,
 		customFields,
+		regFields,
 		contentHeader: 'Nội dung đăng ký (cả khóa)',
 	};
 	const columns = buildColumns(opts);

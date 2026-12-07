@@ -196,9 +196,9 @@ test('chế độ toàn khóa: 1 sheet, cột Nội dung đăng ký, sắp theo 
 	assert.equal(val(ws, 4, 'Kết thúc học'), '15/12/2026');
 	assert.equal(val(ws, 7, 'Bắt đầu học'), '');
 	assert.equal(val(ws, 7, 'Kết thúc học'), '');
-	// Tài khoản: tên đăng nhập, chưa cấp ⇒ ô trống
+	// Tài khoản: tên đăng nhập; ngoại viện chưa cấp ⇒ số CCCD (tên đăng nhập khi được cấp)
 	assert.equal(val(ws, 5, 'Tài khoản'), 'LTC_0001');
-	assert.equal(val(ws, 4, 'Tài khoản'), '');
+	assert.equal(val(ws, 4, 'Tài khoản'), '012345678901');
 });
 
 test('không có quyền nhạy cảm: bỏ hẳn cột Số CCCD', async () => {
@@ -470,4 +470,98 @@ test('attachRegistered: mỗi ghi danh mang danh sách mọi nội dung của h�
 	);
 	assert.deepEqual(out[0].registered, out[2].registered);
 	assert.equal(out[1].registered.length, 1);
+});
+
+test('attachRegFields: hồ sơ trước, thiếu thì bản khai; chỉ trường có giá trị; nhãn theo cấu hình form', () => {
+	const rows = [
+		row({
+			graduated_school: 'ĐH Y Hà Nội',
+			graduated_year: null,
+			reg_snapshot: JSON.stringify({
+				graduated_school: 'Trường cũ trong bản khai',
+				graduated_year: 2015,
+				graduated_major: 'Bác sĩ đa khoa',
+				national_id_issued_date: '2021-03-04',
+			}),
+		}),
+		row({ full_name: 'Trần Thị Bình', reg_snapshot: 'không phải JSON', invoice_tax_code: '0101' }),
+	];
+	const { rows: out, fields } = svc.attachRegFields(rows, {
+		graduated_year: { label: 'Năm ra trường' },
+	});
+	assert.deepEqual(out[0].reg, {
+		graduated_school: 'ĐH Y Hà Nội',
+		graduated_year: '2015',
+		graduated_major: 'Bác sĩ đa khoa',
+		national_id_issued_date: '04/03/2021',
+	});
+	assert.deepEqual(out[1].reg, { invoice_tax_code: '0101' });
+	assert.equal('reg_snapshot' in out[0], false);
+	assert.deepEqual(
+		fields.map((f) => [f.key, f.label, f.sensitive]),
+		[
+			['national_id_issued_date', 'Ngày cấp CCCD', true],
+			['graduated_school', 'Trường tốt nghiệp', false],
+			['graduated_year', 'Năm ra trường', false],
+			['graduated_major', 'Chuyên ngành tốt nghiệp', false],
+			['invoice_tax_code', 'Mã số thuế đơn vị', false],
+		],
+	);
+});
+
+test('trường của form đăng ký ⇒ thêm cột; trường nhạy cảm chỉ khi có quyền', async () => {
+	const regFields = [
+		{ key: 'national_id_issued_date', label: 'Ngày cấp', sensitive: true },
+		{ key: 'graduated_school', label: 'Trường tốt nghiệp', sensitive: false },
+		{ key: 'graduated_year', label: 'Năm tốt nghiệp', sensitive: false },
+	];
+	const data = {
+		course,
+		programs,
+		regFields,
+		rows: [
+			row({
+				reg: {
+					national_id_issued_date: '04/03/2021',
+					graduated_school: 'ĐH Y Hà Nội',
+					graduated_year: '2015',
+				},
+			}),
+		],
+	};
+	const ws = (await reload(buildCourseEnrollmentWorkbook({ ...data, includeNationalId: true })))
+		.worksheets[0];
+	assert.equal(val(ws, 4, 'Trường tốt nghiệp'), 'ĐH Y Hà Nội');
+	assert.equal(val(ws, 4, 'Năm tốt nghiệp'), '2015');
+	assert.equal(val(ws, 4, 'Ngày cấp'), '04/03/2021');
+	const limited = (await reload(buildCourseEnrollmentWorkbook(data))).worksheets[0];
+	assert.equal(headers(limited).includes('Ngày cấp'), false);
+	assert.equal(val(limited, 4, 'Trường tốt nghiệp'), 'ĐH Y Hà Nội');
+});
+
+test('cột Tài khoản: nội viện = tài khoản nhân viên, ngoại viện = tài khoản đã cấp hoặc số CCCD', async () => {
+	const rows = [
+		row({ full_name: 'Nguyễn Văn An', is_internal: true, account_username: 'NV0123' }),
+		row({ full_name: 'Trần Thị Bình', is_internal: true, account_username: null }),
+		row({ full_name: 'Lê Văn Cường', account_username: '038090001234' }),
+		row({ full_name: 'Phạm Thị Dung', account_username: null, national_id: '0380 9000 5678' }),
+	];
+	const data = { course, programs, rows };
+	const ws = (await reload(buildCourseEnrollmentWorkbook({ ...data, includeNationalId: true })))
+		.worksheets[0];
+	const byName = (sheet) => {
+		const out = {};
+		for (let i = 4; i < 4 + rows.length; i++)
+			out[val(sheet, i, 'Họ và tên')] = val(sheet, i, 'Tài khoản') ?? '';
+		return out;
+	};
+	assert.deepEqual(byName(ws), {
+		'Nguyễn Văn An': 'NV0123',
+		'Trần Thị Bình': '',
+		'Lê Văn Cường': '038090001234',
+		'Phạm Thị Dung': '038090005678',
+	});
+	// Không được xem CCCD ⇒ không lấy CCCD điền vào cột Tài khoản
+	const limited = (await reload(buildCourseEnrollmentWorkbook(data))).worksheets[0];
+	assert.equal(byName(limited)['Phạm Thị Dung'], '');
 });

@@ -295,6 +295,8 @@
  *               user_id: { type: string }
  *               source: { type: string, enum: [internal, external] }
  *               participation_type: { type: string, enum: [attendee, speaker, chair, organizer, trainee] }
+ *               phone: { type: string, description: "Không bắt buộc; 8–20 ký tự số, dấu cách, + . -" }
+ *               cme_mailing_address: { type: string, maxLength: 255, description: "Địa chỉ gửi giấy chứng nhận CME (đại biểu ngoại viện)" }
  */
 
 /**

@@ -4,6 +4,7 @@ import { AlertSvg, ChevLSvg } from '@/assets/icons';
 import { DatePicker } from '@/shared/components';
 import PublicLayout from '../../../layouts/PublicLayout';
 import { GENDER_OPTIONS } from '../../../shared/utils/gender';
+import { qualificationOptions } from '@/shared/utils/qualification';
 import {
 	getPublicSeminar,
 	lookupSeminarStaff,
@@ -736,14 +737,23 @@ export default function SeminarRegisterPublic() {
 											error={fieldErrors.qualification_raw}
 											classes={PUBLIC_FIELD}
 										>
-											<input
+											<select
 												id='s-qualification_raw'
-												className={styles.input}
+												className={styles.select}
 												value={form.qualification_raw}
 												onChange={set('qualification_raw')}
-												placeholder='VD: Bác sĩ, Điều dưỡng, Dược sĩ...'
-												maxLength={100}
-											/>
+												aria-invalid={fieldErrors.qualification_raw ? true : undefined}
+											>
+												<option value=''>-- Chọn --</option>
+												{qualificationOptions(form.qualification_raw).map((q) => (
+													<option
+														key={q}
+														value={q}
+													>
+														{q}
+													</option>
+												))}
+											</select>
 										</CfgField>
 									</div>
 								</SubGroup>

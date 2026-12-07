@@ -17,6 +17,8 @@ import styles from '../pages/Seminar.module.css';
 import css from './ParticipantFormModal.module.css';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
+const PHONE_RE = /^[0-9+ .-]{8,20}$/;
+
 function toForm(p: SeminarParticipant): ParticipantForm {
 	return {
 		user_id: p.user_id,
@@ -36,6 +38,8 @@ function toForm(p: SeminarParticipant): ParticipantForm {
 		cme_sessions: p.cme_sessions != null ? String(p.cme_sessions) : '',
 		cme_report_count: p.cme_report_count != null ? String(p.cme_report_count) : '',
 		notes: p.notes ?? '',
+		phone: p.phone ?? '',
+		cme_mailing_address: p.cme_mailing_address ?? '',
 	};
 }
 
@@ -58,6 +62,7 @@ export function ParticipantFormModal({
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
 	const dirty = useFormDirty(form);
 	const [err, setErr] = useState('');
+	const [phoneErr, setPhoneErr] = useState('');
 	const uid = useId();
 	const fid = (n: string) => `${uid}-${n}`;
 	const [q, setQ] = useState('');
@@ -109,11 +114,21 @@ export function ParticipantFormModal({
 					: e.target.value;
 			setForm((f) => ({ ...f, [k]: v }));
 			setErr('');
+			if (k === 'phone') setPhoneErr('');
 		};
 
 	const submit = async () => {
 		if (!form.full_name.trim()) {
 			setErr('Vui lòng nhập họ tên');
+			return;
+		}
+		// Cùng mẫu với backend (seminars.routes.js participantContactRules)
+		if (
+			form.source === 'external' &&
+			form.phone.trim() &&
+			!PHONE_RE.test(form.phone.trim())
+		) {
+			setPhoneErr('Số điện thoại không hợp lệ');
 			return;
 		}
 		await onSave(form);
@@ -300,15 +315,52 @@ export function ParticipantFormModal({
 				</div>
 
 				{form.source === 'external' ? (
-					<div className={`${styles.formGroup} ${styles.full}`}>
-						<label className={styles.formLabel} htmlFor={fid('org')}>Đơn vị công tác</label>
-						<input
-							id={fid('org')}
-							className={styles.formInput}
-							value={form.organization}
-							onChange={set('organization')}
-						/>
-					</div>
+					<>
+						<div className={`${styles.formGroup} ${styles.full}`}>
+							<label className={styles.formLabel} htmlFor={fid('org')}>Đơn vị công tác</label>
+							<input
+								id={fid('org')}
+								className={styles.formInput}
+								value={form.organization}
+								onChange={set('organization')}
+							/>
+						</div>
+						<div className={styles.formGroup}>
+							<label className={styles.formLabel} htmlFor={fid('phone')}>Số điện thoại</label>
+							<input
+								id={fid('phone')}
+								className={`${styles.formInput} ${phoneErr ? styles.inputError : ''}`}
+								type='tel'
+								value={form.phone}
+								onChange={set('phone')}
+								inputMode='tel'
+								autoComplete='off'
+								maxLength={20}
+								aria-invalid={phoneErr ? true : undefined}
+								aria-describedby={phoneErr ? fid('phone-err') : undefined}
+							/>
+							{phoneErr && (
+								<div
+									id={fid('phone-err')}
+									className={styles.fieldError}
+									role='alert'
+								>
+									{phoneErr}
+								</div>
+							)}
+						</div>
+						<div className={styles.formGroup}>
+							<label className={styles.formLabel} htmlFor={fid('cmeAddr')}>Địa chỉ nhận CME</label>
+							<input
+								id={fid('cmeAddr')}
+								className={styles.formInput}
+								value={form.cme_mailing_address}
+								onChange={set('cme_mailing_address')}
+								maxLength={255}
+								placeholder='Nơi gửi giấy chứng nhận'
+							/>
+						</div>
+					</>
 				) : (
 					<div className={`${styles.formGroup} ${styles.full}`}>
 						<label className={styles.formLabel} htmlFor={fid('dept')}>

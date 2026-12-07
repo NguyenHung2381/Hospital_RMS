@@ -5,8 +5,9 @@
  * trộn thư). Đổi các cụm dòng chấm thành thẻ docxtemplater ({ten_the}) NGAY TRONG run
  * cũ nên phông, cỡ chữ, lề, độ rộng bảng giữ nguyên.
  *
- * Dùng: node scripts/build-registration-templates.js [thư-mục-mẫu-gốc] [thư-mục-xuất]
- *   mặc định: gốc = templates/training/goc, xuất = templates/training
+ * Dùng: node scripts/build-registration-templates.js [thư-mục-mẫu-gốc] [thư-mục-xuất] [mẫu…]
+ *   mặc định: gốc = templates/training/goc, xuất = templates/training; [mẫu…] = application,
+ *   external, proposal (bỏ trống = dựng hết) — dựng lẻ 1 mẫu khi chỉ có bản gốc của mẫu đó
  * Mẫu gốc đã bị xóa khỏi repo sau khi chuyển (xem lịch sử git, thư mục goc/);
  * script giữ lại để dựng lại khi phòng Đào tạo đổi mẫu.
  *
@@ -14,6 +15,9 @@
  *   Đơn: kinh_gui ho_ten_hoa dan_toc ngay_sinh que_quan cccd ngay_cap noi_cap dia_chi
  *        dien_thoai email truong_tot_nghiep nam_tn chuyen_nganh_tn co_quan
  *        chuyen_nganh_cong_tac tham_nien khoa_hoc ngay thang nam ho_ten ma_dang_ky
+ *   Đơn ngoại viện (mẫu "đăng ký đào tạo online" — gửi BGĐ + TT ĐT-CĐT, cam kết học phí):
+ *        ho_ten_thuong ngay_sinh dia_chi_thuong_tru cccd ngay_cap noi_cap dia_chi dien_thoai email
+ *        truong_tot_nghiep nam_tn trinh_do co_quan khoa_hoc ngay thang nam ho_ten ma_dang_ky
  *   Tờ trình: khoa_hoa khoa nam ten_lop tu_ngay den_ngay kinh_phi
  *        {#people}stt staff_number full_name birth_year qualification{/people}
  *        ky_thuat co_chung_chi de_xuat khoa_khac ly_do
@@ -97,6 +101,48 @@ const fillEmpty =
 		if (/<w:r[ >]/.test(p)) return p.replace(/<w:r[ >][\s\S]*?<\/w:r>/, run);
 		return p.replace('</w:p>', `${run}</w:p>`);
 	};
+
+const RUN = /<w:r[ >][\s\S]*?<\/w:r>/g;
+
+/** Thêm 1 run chữ cuối đoạn, cùng định dạng run cuối (mẫu chỉ có nhãn "Ngày sinh:", không dòng chấm). */
+const appendText = (content) => (p) => {
+	const runs = [...p.matchAll(RUN)];
+	if (!runs.length) throw new Error('Đoạn không có run để chép định dạng');
+	const last = runs[runs.length - 1][0];
+	const rPr = (last.match(/<w:rPr>[\s\S]*?<\/w:rPr>/) || [''])[0];
+	const lead = /\S$/.test(paragraphText(p)) ? ' ' : '';
+	return p.replace(
+		/<\/w:p>$/,
+		`<w:r>${rPr}<w:t xml:space="preserve">${lead}${content}</w:t></w:r></w:p>`,
+	);
+};
+
+/** Run toàn khoảng trắng dài (chỗ chừa để viết tay) đầu tiên ⇒ thẻ. */
+const blankToTag = (content) => (p) => {
+	let done = false;
+	const out = mapTexts((t) => {
+		if (done || !/^ {5,}$/.test(t)) return t;
+		done = true;
+		return content;
+	})(p);
+	if (!done) throw new Error(`Không thấy khoảng trống để đặt "${content}"`);
+	return out;
+};
+
+/** Căn giữa đoạn (bỏ thụt lề trái) và bỏ các run chỉ có khoảng trắng dùng để canh tay. */
+const centerParagraph = (p) => {
+	const centered = p.replace(/<w:pPr>([\s\S]*?)<\/w:pPr>/, (whole, inner) => {
+		const x = inner.replace(/<w:ind [^>]*\/>/, '').replace(/<w:jc [^>]*\/>/, '');
+		// Thứ tự phần tử pPr theo lược đồ OOXML: … spacing, ind, …, jc, …, rPr ⇒ chèn ngay trước rPr
+		const at = x.indexOf('<w:rPr>') < 0 ? x.length : x.indexOf('<w:rPr>');
+		return `<w:pPr>${x.slice(0, at)}<w:ind w:left="0"/><w:jc w:val="center"/>${x.slice(at)}</w:pPr>`;
+	});
+	// Run chỉ gồm khoảng trắng (mọi <w:t> của run đều trống) ⇒ bỏ
+	return centered.replace(RUN, (r) => {
+		const texts = [...r.matchAll(WT)].map((m) => m[1]);
+		return texts.length && texts.every((t) => !t.trim()) ? '' : r;
+	});
+};
 
 const readDocument = (file) => {
 	const zip = new PizZip(fs.readFileSync(path.join(SRC, file)));
@@ -205,5 +251,55 @@ const buildProposal = () => {
 	writeTemplate(zip, ed.build(), 'to-trinh-dtlt.docx');
 };
 
-buildApplication();
-buildProposal();
+// ------------------------------------------- Đơn ngoại viện (đăng ký đào tạo online)
+const buildExternalApplication = () => {
+	const { zip, xml } = readDocument('don-dang-ky-ngoai-vien.goc.docx');
+	const ed = makeEditor(xml);
+	if (ed.count !== 35)
+		throw new Error(`Mẫu đơn ngoại viện đổi cấu trúc: ${ed.count} đoạn (mong đợi 35)`);
+
+	ed.edit(10, 'Họ và tên', blankToTag('{ho_ten_thuong}'));
+	ed.edit(11, 'Ngày sinh', appendText('{ngay_sinh}'));
+	ed.edit(12, 'Địa chỉ thường trú', appendText('{dia_chi_thuong_tru}'));
+	ed.edit(13, 'CCCD', appendText('{cccd}'));
+	ed.edit(14, 'Nơi cấp', (p) => appendText('{noi_cap}')(blankToTag('{ngay_cap}      ')(p)));
+	ed.edit(15, 'Địa chỉ liên hệ', appendText('{dia_chi}'));
+	ed.edit(16, 'Điện thoại', appendText('{dien_thoai}'));
+	ed.edit(17, 'Email', appendText('{email}'));
+	ed.edit(18, 'Năm TN', (p) => appendText('{nam_tn}')(blankToTag(' {truong_tot_nghiep}      ')(p)));
+	ed.edit(19, 'Trình độ chuyên môn', appendText('{trinh_do}'));
+	ed.edit(20, 'Cơ quan đang công tác', appendText('{co_quan}'));
+	ed.edit(21, 'ký học', appendText('{khoa_hoc}'));
+	// Ngày lập đơn: mẫu tách "…" thành nhiều run ⇒ run đầu mang cả câu, các run sau để trống
+	ed.edit(29, 'Nghệ An', (p) => {
+		let first = true;
+		return mapTexts(() => {
+			if (!first) return '';
+			first = false;
+			return 'Nghệ An, ngày {ngay} tháng {thang} năm {nam}';
+		})(p);
+	});
+	// Ô ký: mẫu canh "Người làm đơn" bằng dấu cách ⇒ căn giữa cả 3 dòng cho tên in thẳng hàng
+	ed.edit(30, 'Người làm đơn', centerParagraph);
+	ed.edit(31, 'Ký tên', centerParagraph);
+	ed.edit(32, '', (p) =>
+		fillEmpty('{ho_ten}', (s) => s.replace('<w:i/>', '<w:b/><w:bCs/>'))(p).replace(
+			'<w:pStyle w:val="ListParagraph"/>',
+			'<w:pStyle w:val="ListParagraph"/><w:spacing w:before="1100"/>',
+		),
+	);
+	// Đoạn trống sau bảng ký mang dòng mã đăng ký (đơn nháp bỏ chuỗi này)
+	ed.edit(33, '', fillEmpty('Mã đăng ký: {ma_dang_ky}'));
+
+	writeTemplate(zip, ed.build(), 'don-dang-ky-ngoai-vien.docx');
+};
+
+const BUILDERS = {
+	application: buildApplication,
+	external: buildExternalApplication,
+	proposal: buildProposal,
+};
+const only = process.argv.slice(4);
+for (const name of only) if (!BUILDERS[name]) throw new Error(`Không có mẫu "${name}"`);
+for (const [name, build] of Object.entries(BUILDERS))
+	if (!only.length || only.includes(name)) build();

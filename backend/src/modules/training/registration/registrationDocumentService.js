@@ -1,5 +1,7 @@
 // Sinh giấy tờ đăng ký khóa đào tạo liên tục (.docx) từ mẫu ở backend/templates/training/:
-//   - Đơn đăng ký học khóa đào tạo y tế liên tục (mỗi người đăng ký 1 đơn)
+//   - Đơn đăng ký học khóa đào tạo y tế liên tục (mỗi người đăng ký 1 đơn) — nội viện dùng mẫu
+//     ĐTLT (gửi khoa/phòng), ngoại viện dùng mẫu "đăng ký đào tạo online" (gửi BGĐ + TT ĐT-CĐT,
+//     có cam kết đóng học phí)
 //   - Tờ trình cử cán bộ tham dự lớp + Bảng phân tích nhu cầu đào tạo (mỗi khoa 1 tờ / lớp)
 // Hàm thuần: nhận dữ liệu đã gom sẵn, KHÔNG đọc CSDL.
 //
@@ -21,6 +23,7 @@ const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 
 const TEMPLATES = {
 	application: 'don-dang-ky-dtlt.docx',
+	application_external: 'don-dang-ky-ngoai-vien.docx',
 	proposal: 'to-trinh-dtlt.docx',
 };
 
@@ -28,7 +31,6 @@ const TEMPLATES = {
 const BLANK = '……………';
 const BLANK_LONG = '………………………';
 const HOSPITAL = 'Bệnh viện Hữu nghị Đa khoa Nghệ An';
-const EXTERNAL_ADDRESSEE = `Giám đốc ${HOSPITAL}; Trung tâm Đào tạo và Chỉ đạo tuyến`;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -86,16 +88,17 @@ const shortSlug = (s, max = 40) => {
 	return cut.slice(0, Math.max(cut.lastIndexOf('-'), 1)).replace(/-+$/, '');
 };
 
-// Đơn nháp (chưa có mã đăng ký): dựng từ mẫu 'application' trong bộ nhớ, bỏ chuỗi mã đăng ký —
+// Đơn nháp (chưa có mã đăng ký): dựng từ mẫu đơn tương ứng trong bộ nhớ, bỏ chuỗi mã đăng ký —
 // KHÔNG sửa file mẫu. Đoạn văn chứa chuỗi đó vẫn còn (chỉ rỗng) nên chiều cao trang y hệt.
 const CODE_LINE = 'Mã đăng ký: {ma_dang_ky}';
 
-const buildApplicationDraft = () => {
-	const zip = new PizZip(loadTemplate('application'));
+const DRAFT_SUFFIX = '_draft';
+const buildApplicationDraft = (baseKey) => {
+	const zip = new PizZip(loadTemplate(baseKey));
 	const xml = zip.file('word/document.xml').asText();
 	if (!xml.includes(CODE_LINE))
 		throw new Error(
-			'Mẫu đơn không còn dòng "Mã đăng ký: {ma_dang_ky}" — kiểm tra lại scripts/build-registration-templates.js',
+			`Mẫu ${TEMPLATES[baseKey]} không còn dòng "Mã đăng ký: {ma_dang_ky}" — kiểm tra lại scripts/build-registration-templates.js`,
 		);
 	zip.file('word/document.xml', xml.replace(CODE_LINE, ''));
 	return zip.generate({ type: 'nodebuffer', compression: 'DEFLATE' });
@@ -106,8 +109,8 @@ const loadTemplate = (key) => {
 	if (!templateCache.has(key)) {
 		templateCache.set(
 			key,
-			key === 'application_draft'
-				? buildApplicationDraft()
+			key.endsWith(DRAFT_SUFFIX)
+				? buildApplicationDraft(key.slice(0, -DRAFT_SUFFIX.length))
 				: fs.readFileSync(path.join(TEMPLATE_DIR, TEMPLATES[key])),
 		);
 	}
@@ -162,14 +165,12 @@ const renderApplication = async (data) => {
 	const gap = '        ';
 
 	const fields = {
-		// Nội viện gửi khoa/phòng; ngoại viện gửi Giám đốc + Trung tâm ĐT-CĐT
+		// Mẫu nội viện gửi khoa/phòng (mẫu ngoại viện in sẵn BGĐ + Trung tâm ĐT-CĐT, không có thẻ này).
 		// Tên trong danh mục đã có sẵn "Khoa / Phòng / Trung tâm…" thì in nguyên tên, khỏi lặp chữ
-		kinh_gui: !internal
-			? EXTERNAL_ADDRESSEE
-			: UNIT_PREFIX.test(dept)
-				? dept
-				: `Khoa/Phòng/TT ${orBlank(dept, BLANK_LONG)}`,
+		kinh_gui: UNIT_PREFIX.test(dept) ? dept : `Khoa/Phòng/TT ${orBlank(dept, BLANK_LONG)}`,
 		ho_ten_hoa: fullName ? fullName.toUpperCase() : BLANK_LONG,
+		// Mẫu ngoại viện: họ tên viết thường ở dòng đầu (chưa có ⇒ dòng chấm); dòng ký tên dùng ho_ten
+		ho_ten_thuong: fullName || BLANK_LONG,
 		dan_toc: orBlank(s.ethnicity),
 		ngay_sinh: orBlank(dmy(s.dob)),
 		que_quan: orBlank(s.hometown),
@@ -177,6 +178,9 @@ const renderApplication = async (data) => {
 		ngay_cap: orBlank(dmy(s.national_id_issued_date)),
 		noi_cap: orBlank(s.national_id_issued_place),
 		dia_chi: orBlank(s.address || s.permanent_address),
+		// Mẫu ngoại viện có riêng dòng thường trú và "Trình độ chuyên môn"
+		dia_chi_thuong_tru: orBlank(s.permanent_address),
+		trinh_do: orBlank(s.qualification || s.graduated_major, BLANK_LONG),
 		dien_thoai: orBlank(s.phone),
 		email: orBlank(s.email),
 		truong_tot_nghiep: orBlank(s.graduated_school),
@@ -193,16 +197,17 @@ const renderApplication = async (data) => {
 		ma_dang_ky: orBlank(data.registration_code, ''),
 	};
 
+	const key = internal ? 'application' : 'application_external';
 	if (data.draft === true) {
 		return {
-			buffer: render('application_draft', fields),
+			buffer: render(`${key}${DRAFT_SUFFIX}`, fields),
 			filename: `Don-dang-ky-${slug(fullName) || 'nguoi-dang-ky'}-ban-nhap.docx`,
 			mime: DOCX_MIME,
 		};
 	}
 	const code = slug(data.registration_code);
 	return {
-		buffer: render('application', fields),
+		buffer: render(key, fields),
 		filename: `Don-dang-ky-${slug(fullName) || 'nguoi-dang-ky'}${code ? `-${code}` : ''}.docx`,
 		mime: DOCX_MIME,
 	};

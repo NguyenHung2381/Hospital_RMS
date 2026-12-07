@@ -120,7 +120,7 @@ test('đơn nội viện: điền đủ giá trị, kính gửi theo khoa, họ 
 	assert.equal(lines.filter((l) => l.includes(BLANK)).length, 0, 'đủ dữ liệu ⇒ hết dòng chấm');
 });
 
-test('đơn ngoại viện: kính gửi Giám đốc + Trung tâm; cơ quan lấy từ bản khai', async () => {
+test('đơn ngoại viện: mẫu "đăng ký đào tạo online" — gửi BGĐ + Trung tâm, cam kết học phí, đủ giá trị', async () => {
 	const out = await renderApplication({
 		...APP_FULL,
 		source: 'external',
@@ -130,15 +130,55 @@ test('đơn ngoại viện: kính gửi Giám đốc + Trung tâm; cơ quan lấ
 	const xml = documentXml(out.buffer);
 	noLeftoverTags(xml);
 	const lines = paragraphs(xml);
-	assert.ok(
-		lines.some((l) =>
-			l.includes('Giám đốc Bệnh viện Hữu nghị Đa khoa Nghệ An; Trung tâm Đào tạo và Chỉ đạo tuyến'),
-		),
-	);
+	const line = (prefix) => lines.find((l) => l.trim().startsWith(prefix))?.trim();
+	assert.ok(line('Kính gửi').includes('Ban Giám đốc Bệnh viện Hữu nghị Đa khoa Nghệ An'));
+	assert.ok(lines.some((l) => l.includes('Trung tâm Đào tạo – Chỉ đạo tuyến')));
 	assert.ok(!lines.some((l) => l.includes('Khoa/Phòng/TT')));
-	assert.ok(lines.includes('Cơ quan đang công tác: Phòng khám X'));
-	// address trống ⇒ dùng thường trú
-	assert.ok(lines.includes('Địa chỉ liên hệ: Xóm 1, Diễn Châu'));
+	assert.ok(lines.some((l) => l.startsWith('Đóng học phí đầy đủ')));
+	// Mẫu ngoại viện không hỏi dân tộc / quê quán / chuyên ngành / thâm niên công tác
+	assert.ok(!lines.some((l) => /Dân tộc|Quê quán|Thâm niên|Chuyên ngành đang công tác/.test(l)));
+	assert.equal(line('Họ và tên'), 'Họ và tên:  Nguyễn Văn Ánh');
+	assert.equal(line('Ngày sinh'), 'Ngày sinh: 05/03/1990');
+	assert.equal(line('Địa chỉ thường trú'), 'Địa chỉ thường trú: Xóm 1, Diễn Châu');
+	// address trống ⇒ địa chỉ liên hệ dùng thường trú
+	assert.equal(line('Địa chỉ liên hệ'), 'Địa chỉ liên hệ: Xóm 1, Diễn Châu');
+	assert.equal(line('Số CCCD'), 'Số CCCD: 040090001234');
+	assert.match(line('Ngày cấp'), /^Ngày cấp: 09\/07\/2021\s+Nơi cấp: Cục Cảnh sát QLHC về TTXH$/);
+	assert.equal(line('Điện thoại'), `Điện thoại: ${SNAPSHOT.phone}`);
+	assert.match(
+		line('Trường tốt nghiệp'),
+		/^Trường tốt nghiệp: Đại học Y khoa Vinh\s+Năm TN: 2013$/,
+	);
+	assert.equal(line('Trình độ chuyên môn'), `Trình độ chuyên môn: ${SNAPSHOT.qualification}`);
+	assert.equal(line('Cơ quan đang công tác'), 'Cơ quan đang công tác: Phòng khám X');
+	assert.ok(line('Khóa đào tạo').startsWith('Khóa đào tạo đăng ký học: '));
+	assert.ok(
+		lines.some((l) => l.trim() === 'Nguyễn Văn Ánh'),
+		'họ tên dưới chỗ ký',
+	);
+	assert.equal(lines.filter((l) => l.includes(BLANK)).length, 0, 'đủ dữ liệu ⇒ hết dòng chấm');
+	assert.ok(lines.includes(`Mã đăng ký: ${APP_FULL.registration_code}`));
+});
+
+test('đơn ngoại viện nháp: bỏ dòng mã đăng ký; thiếu dữ liệu in dòng chấm', async () => {
+	const out = await renderApplication({
+		source: 'external',
+		registration_code: null,
+		created_at: null,
+		snapshot: { full_name: 'Lê Thị Hoa' },
+		course_name: 'Khóa A',
+		draft: true,
+	});
+	assert.equal(out.filename, 'Don-dang-ky-Le-Thi-Hoa-ban-nhap.docx');
+	const xml = documentXml(out.buffer);
+	noLeftoverTags(xml);
+	assert.doesNotMatch(xml, /Mã đăng ký/);
+	const lines = paragraphs(xml);
+	const line = (prefix) => lines.find((l) => l.trim().startsWith(prefix))?.trim();
+	assert.equal(line('Ngày sinh'), `Ngày sinh: ${BLANK}`);
+	assert.equal(line('Địa chỉ thường trú'), `Địa chỉ thường trú: ${BLANK}`);
+	assert.ok(line('Trình độ chuyên môn').includes('…'));
+	assert.match(line('Nghệ An, ngày'), /^Nghệ An, ngày\s+tháng\s+năm\s*$/);
 });
 
 test('đơn thưa dữ liệu: ô thiếu in dòng chấm, không lỗi, ký tự đặc biệt được thoát', async () => {
@@ -342,11 +382,13 @@ test('đơn nháp: draft không phải true thì vẫn là đơn thật; mẫu g
 	const out = await renderApplication({ ...APP_FULL, draft: false });
 	assert.equal(out.filename, 'Don-dang-ky-Nguyen-Van-Anh-DK-2026-000123.docx');
 	// Chặn đổi mẫu âm thầm: đơn nháp dựa vào đúng chuỗi này trong mẫu
-	const tpl = new PizZip(fs.readFileSync(path.join(TEMPLATE_DIR, 'don-dang-ky-dtlt.docx')));
-	assert.ok(
-		tpl.file('word/document.xml').asText().includes('Mã đăng ký: {ma_dang_ky}'),
-		'mẫu đơn phải chứa nguyên chuỗi "Mã đăng ký: {ma_dang_ky}" trong 1 thẻ w:t',
-	);
+	for (const f of ['don-dang-ky-dtlt.docx', 'don-dang-ky-ngoai-vien.docx']) {
+		const tpl = new PizZip(fs.readFileSync(path.join(TEMPLATE_DIR, f)));
+		assert.ok(
+			tpl.file('word/document.xml').asText().includes('Mã đăng ký: {ma_dang_ky}'),
+			`${f} phải chứa nguyên chuỗi "Mã đăng ký: {ma_dang_ky}" trong 1 thẻ w:t`,
+		);
+	}
 });
 
 test('tờ trình nháp (blank_analysis): đúng 1 người, mọi ô bảng phân tích để trống kể cả số đề xuất', async () => {
@@ -382,9 +424,9 @@ test('tờ trình nháp (blank_analysis): đúng 1 người, mọi ô bảng ph�
 	assert.equal(nrow[5], '1');
 });
 
-test('mẫu: docxtemplater không báo lỗi cú pháp thẻ ở cả hai mẫu', () => {
+test('mẫu: docxtemplater không báo lỗi cú pháp thẻ ở các mẫu', () => {
 	const Docxtemplater = require('docxtemplater');
-	for (const f of ['don-dang-ky-dtlt.docx', 'to-trinh-dtlt.docx']) {
+	for (const f of ['don-dang-ky-dtlt.docx', 'don-dang-ky-ngoai-vien.docx', 'to-trinh-dtlt.docx']) {
 		const zip = new PizZip(fs.readFileSync(path.join(TEMPLATE_DIR, f)));
 		assert.doesNotThrow(() => new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true }), f);
 	}

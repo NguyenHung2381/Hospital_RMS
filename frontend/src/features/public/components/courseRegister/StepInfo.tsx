@@ -211,10 +211,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 				<SubGroup title='Học vấn và văn bằng'>
 					<div className={styles.formGrid}>
 						{!internal && (
-							<TextField
-								name='qualification'
-								placeholder='VD: Bác sĩ, Điều dưỡng đại học'
-							/>
+							<SelectField name='qualification' />
 						)}
 						<TextField
 							name='graduated_school'

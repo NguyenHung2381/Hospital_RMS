@@ -88,6 +88,13 @@ const participantPayload = (f: ParticipantForm) => ({
 	cme_sessions: f.cme_sessions ? Number(f.cme_sessions) : null,
 	cme_report_count: f.cme_report_count ? Number(f.cme_report_count) : null,
 	notes: f.notes || null,
+	// Nội viện: bỏ hẳn (undefined ⇒ không gửi) để sửa không xoá SĐT lấy từ tài khoản
+	...(f.source === 'external'
+		? {
+				phone: f.phone?.trim() || null,
+				cme_mailing_address: f.cme_mailing_address?.trim() || null,
+			}
+		: {}),
 });
 
 // ─── Seminars ────────────────────────────────────────────────────────────────

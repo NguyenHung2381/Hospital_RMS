@@ -4,6 +4,7 @@ import { DatePicker, FileDropzone, Modal } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
 import { showToast } from '@/shared/utils/feedback';
+import { QUALIFICATION_OPTIONS } from '@/shared/utils/qualification';
 import { createTrainee } from '../api/traineeApi';
 import { addTraineeDocument } from '../api/traineeDocumentApi';
 import { EMPTY_FORM, GENDER_OPTIONS, type Trainee } from '../types/trainee.type';
@@ -214,7 +215,21 @@ export function QuickAddExternalTraineeModal({
 					{input('email', 'VD: ten@example.com', { type: 'email', maxLength: 100 })}
 				</FormField>
 				<FormField label='Trình độ chuyên môn'>
-					{input('qualification', 'VD: Cử nhân điều dưỡng', { maxLength: 150 })}
+					<select
+						className={styles.formInput}
+						value={form.qualification}
+						onChange={set('qualification')}
+					>
+						<option value=''>-- Chọn --</option>
+						{QUALIFICATION_OPTIONS.map((q) => (
+							<option
+								key={q}
+								value={q}
+							>
+								{q}
+							</option>
+						))}
+					</select>
 				</FormField>
 				<FormField
 					label='Đơn vị công tác'

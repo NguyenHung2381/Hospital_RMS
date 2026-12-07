@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { body, param } = require('express-validator');
 const ctrl = require('./seminarController');
 const participantService = require('./seminarParticipantService');
+const partRules = require('./seminarParticipantValidators');
 const testService = require('./seminarTestService');
 const cmeRequirementService = require('../cme/cmeRequirementService');
 const cmeCycleService = require('../cme/cmeCycleService');
@@ -253,14 +254,7 @@ router.delete(
 // ─── Người tham dự ───────────────────────────────────────────────────────────
 
 router.get('/:id/participants', authenticate, canRead, ctrl.listParticipants);
-router.post(
-	'/:id/participants',
-	authenticate,
-	canUpdate,
-	[body('full_name').trim().notEmpty().withMessage('Họ tên không được để trống')],
-	validate,
-	ctrl.addParticipant,
-);
+router.post('/:id/participants', authenticate, canUpdate, partRules.add, ctrl.addParticipant);
 
 router.post(
 	'/:id/participants/import-excel',
@@ -330,7 +324,13 @@ router.get(
 		success(res, await participantService.requiredAbsentees(req.params.id)),
 	),
 );
-router.put('/:id/participants/:pid', authenticate, canUpdate, ctrl.updateParticipant);
+router.put(
+	'/:id/participants/:pid',
+	authenticate,
+	canUpdate,
+	partRules.update,
+	ctrl.updateParticipant,
+);
 router.delete('/:id/participants/:pid', authenticate, canUpdate, ctrl.removeParticipant);
 
 // ─── Điểm danh QR ─────────────────────────────────────────────────────────────

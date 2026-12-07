@@ -140,6 +140,7 @@ const bindInsert = (req, idVar, seminarId, data, { skipExisting = false } = {}) 
 		.input('notes', sql.NVarChar(255), data.notes || null)
 		.input('phone', sql.VarChar(20), data.phone || null)
 		.input('email', sql.NVarChar(255), data.email || null)
+		.input('cme_mailing_address', sql.NVarChar(255), data.cme_mailing_address || null)
 		.input('ticket_code', sql.VarChar(32), data.ticket_code || null)
 		.input('joined_via_test', sql.Bit, data.joined_via_test ? 1 : 0);
 	return `
@@ -148,13 +149,15 @@ const bindInsert = (req, idVar, seminarId, data, { skipExisting = false } = {}) 
        organization, department_raw, staff_number, qualification_raw, source,
        is_foreign, participation_type, cme_year, cme_seq, cme_credits, cme_sessions,
        cme_report_count, cme_status,
-       cme_issued_date, notes, phone, email, ticket_code, joined_via_test, created_by)
+       cme_issued_date, notes, phone, email, cme_mailing_address, ticket_code, joined_via_test,
+       created_by)
     VALUES
       (${idVar}, @seminar_id, @user_id, @title_prefix, @full_name, @dob, @dob_text, @gender,
        @organization, @department_raw, @staff_number, @qualification_raw, @source,
        @is_foreign, @participation_type, @cme_year, @cme_seq, @cme_credits, @cme_sessions,
        @cme_report_count, @cme_status,
-       @cme_issued_date, @notes, @phone, @email, @ticket_code, @joined_via_test, @actor_id)
+       @cme_issued_date, @notes, @phone, @email, @cme_mailing_address, @ticket_code,
+       @joined_via_test, @actor_id)
     ${skipExisting ? ON_CONFLICT_SKIP : ''};`;
 };
 
@@ -410,6 +413,9 @@ const UPDATABLE = {
 	cme_report_count: sql.SmallInt,
 	cme_issued_date: sql.Date,
 	notes: sql.NVarChar(255),
+	// Liên hệ của đại biểu ngoại viện (gửi giấy chứng nhận CME) — không phải thông tin định danh
+	phone: sql.VarChar(20),
+	cme_mailing_address: sql.NVarChar(255),
 };
 
 const sameCredits = (a, b) => {

@@ -23,6 +23,7 @@ const examService = require('../training/exams/examService');
 const practiceResultService = require('../training/courses/practiceResultService');
 const trainingProgramService = require('../training/programs/trainingProgramService');
 const { httpError } = require('../../utils/httpError');
+const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { getUserCme } = require('../cme/cmeUserService');
 const { getUserCycleSafe } = require('../cme/cmeCycleService');
 
@@ -379,6 +380,34 @@ const registerCourse = async (courseId, actor, programId = null) => {
 	if (!row) {
 		throw httpError(403, 'Khóa học không mở đăng ký cho cá nhân.');
 	}
+	// Tài khoản học viên cấp riêng (ngoại viện — trainees.user_id): ghi danh vào CHÍNH hồ sơ đó.
+	// Trước đây mọi tài khoản đi qua registerStaff — hàm này chỉ tìm hồ sơ theo staff_user_id
+	// nên với học viên ngoại viện lại tạo thêm 1 hồ sơ trùng gắn cờ "Là nhân viên bệnh viện".
+	const own = (
+		await (await inputRoleId(pool.request(), 'trainee_role', ROLE.TRAINEE))
+			.input('uid', sql.VarChar(20), actor.id)
+			.query(
+				`SELECT CASE WHEN u.role_id = @trainee_role THEN 1 ELSE 0 END AS is_trainee_account,
+				        t.id AS trainee_id, t.is_active
+				 FROM users u
+				 LEFT JOIN trainees t ON t.user_id = u.id AND t.hidden_at IS NULL
+				 WHERE u.id = @uid
+				 ORDER BY t.created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`,
+			)
+	).recordset[0];
+	if (own?.trainee_id) {
+		if (!own.is_active)
+			throw httpError(403, 'Hồ sơ học viên của bạn đang ngừng hoạt động — liên hệ phòng Đào tạo.');
+		return courseEnrollmentService.registerTrainee(courseId, own.trainee_id, actor.id, {
+			programId,
+		});
+	}
+	// Tài khoản học viên mà hồ sơ đã xóa / gộp: không rơi xuống nhánh nhân viên (sẽ tạo hồ sơ trùng)
+	if (Number(own?.is_trainee_account) === 1)
+		throw httpError(
+			403,
+			'Tài khoản chưa gắn với hồ sơ học viên nào — liên hệ phòng Đào tạo để được hỗ trợ.',
+		);
 	return courseEnrollmentService.registerStaff(courseId, actor.id, actor.id, { programId });
 };
 

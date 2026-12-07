@@ -91,6 +91,8 @@ export interface SeminarParticipant {
 	notes: string | null;
 	phone: string | null;
 	email: string | null;
+	/** Địa chỉ gửi giấy chứng nhận CME (đại biểu ngoại viện) */
+	cme_mailing_address?: string | null;
 	/**
 	 * Mã vé tự đăng ký qua QR — chỉ trả cho người có quyền seminars:update; người chỉ đọc
 	 * nhận null, dùng has_ticket (xem detailUtils.hasTicket)
@@ -365,6 +367,9 @@ export interface ParticipantForm {
 	cme_sessions: string;
 	cme_report_count: string;
 	notes: string;
+	/** Chỉ hiện / chỉ gửi khi Nguồn = Ngoại viện (nội viện lấy từ hồ sơ nhân sự) */
+	phone: string;
+	cme_mailing_address: string;
 }
 
 export const EMPTY_PARTICIPANT_FORM: ParticipantForm = {
@@ -385,6 +390,8 @@ export const EMPTY_PARTICIPANT_FORM: ParticipantForm = {
 	cme_sessions: '',
 	cme_report_count: '',
 	notes: '',
+	phone: '',
+	cme_mailing_address: '',
 };
 
 export interface CmeRegisterEntry {
