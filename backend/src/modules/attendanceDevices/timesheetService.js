@@ -112,7 +112,7 @@ const attachShifts = async (pool, q, rows) => {
              a.late_min, a.early_min,
              (a.check_out_at IS NULL AND a.shift_end_at < ${utcNowSql}) AS missing_out
       FROM staff_attendance a
-      JOIN trainees t ON t.user_id = a.user_id
+      JOIN trainees t ON t.id = a.trainee_id
       WHERE a.work_date BETWEEN @from AND @to AND a.course_id IS NOT NULL
         AND t.id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
       ORDER BY a.shift_start_at NULLS LAST, a.check_in_at`)

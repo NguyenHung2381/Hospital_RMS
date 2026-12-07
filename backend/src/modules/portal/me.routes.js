@@ -384,9 +384,9 @@ router.delete(
 // Phiếu theo dõi CME cá nhân (Excel) của chính mình — Body: { year }
 router.post('/cme/export-excel', cmePersonalExport.exportMine);
 
-// ─── Điểm danh của học viên (IP bệnh viện + GPS, theo khóa đang học) — staffAttendanceService ──
-// GET không chặn theo module và nhận mọi tài khoản (is_trainee = false): trang Cấu hình cần
-// nó để hiện IP hiện tại trước khi bật. POST chỉ nhận tài khoản học viên.
+// ─── Điểm danh của học viên (chỉ xem — điểm danh bằng máy chấm công) — staffAttendanceService ──
+// Không chặn theo module và nhận mọi tài khoản (is_trainee = false): trang Cấu hình cần nó để
+// hiện IP hiện tại.
 const staffAttendanceService = require('../attendance/staffAttendanceService');
 router.get(
 	'/attendance',
@@ -394,32 +394,6 @@ router.get(
 		success(res, await staffAttendanceService.getMine(req.user.id, req.ip)),
 	),
 );
-router.post(
-	'/attendance/check',
-	requireModule('ATTENDANCE'),
-	[
-		body('lat').isFloat({ min: -90, max: 90 }).toFloat(),
-		body('lng').isFloat({ min: -180, max: 180 }).toFloat(),
-		body('accuracy').isFloat({ min: 0 }).toFloat(),
-		// Ca cần điểm danh khi lúc đó có nhiều ca mở (vd hết ca sáng, vào ca chiều); shift_id null = điểm danh tự do
-		body('work_date').optional({ values: 'null' }).isISO8601({ strict: true }),
-		body('shift_id').optional({ values: 'null' }).isInt({ min: 1 }).toInt(),
-	],
-	validate,
-	handle(async (req, res) => {
-		const { lat, lng, accuracy, shift_id, work_date } = req.body;
-		const data = await staffAttendanceService.check(req.user.id, {
-			ip: req.ip,
-			lat,
-			lng,
-			accuracy,
-			shift_id,
-			work_date,
-		});
-		return success(res, data, data.action === 'check_in' ? 'Đã điểm danh vào' : 'Đã điểm danh ra');
-	}),
-);
-
 // ─── Đơn xin nghỉ / xin đi muộn của học viên — leaveRequestService ───────────
 const leaveRequestService = require('../attendance/leaveRequestService');
 router.get(

@@ -2,7 +2,7 @@
 // Bổ sung cho kiểu chấm công (utils/attendanceMode.js — chấm CÁI GÌ: buổi học / ca): đây là
 // chấm BẰNG GÌ. Một phương thức dùng được khi bật ở CẢ HAI tầng:
 //   1. Cấu hình hệ thống — công tắc từng phương thức (mặc định bật hết):
-//        Đào tạo   ATTENDANCE_METHOD_QR / _APP / _DEVICE
+//        Đào tạo   ATTENDANCE_METHOD_QR / _DEVICE
 //        Hội nghị  SEMINAR_CHECKIN_QR / _TICKET / _DEVICE
 //   2. Loại hình:
 //        Đào tạo   training_types.attendance_methods ('qr,device'; NULL = tất cả, '' = không gì)
@@ -15,9 +15,10 @@ const { getPool, sql } = require('../config/db');
 const { httpError } = require('./httpError');
 
 //   qr      học viên quét mã QR của buổi học (chỉ khóa chấm theo buổi học)
-//   app     học viên bấm vào / ra ca trên ứng dụng, kèm IP + GPS (chỉ khóa chấm theo ca)
 //   device  máy chấm công vân tay (buổi học và ca)
-const TRAINING_METHODS = ['qr', 'app', 'device'];
+// ('app' — học viên bấm vào / ra ca trên web — đã bỏ: ca chỉ lấy từ máy chấm công; giá trị 'app'
+// còn lưu trong training_types.attendance_methods bị parseList bỏ qua)
+const TRAINING_METHODS = ['qr', 'device'];
 //   qr      người tham dự tự quét mã QR chiếu ở hội trường
 //   ticket  ban tổ chức quét vé QR cá nhân của người tham dự
 //   device  máy chấm công vân tay dành cho hội nghị (attendanceDevices/seminarPunchMatcher.js)
@@ -25,7 +26,6 @@ const SEMINAR_METHODS = ['qr', 'ticket', 'device'];
 
 const TRAINING_KEYS = {
 	qr: 'ATTENDANCE_METHOD_QR',
-	app: 'ATTENDANCE_METHOD_APP',
 	device: 'ATTENDANCE_METHOD_DEVICE',
 };
 const SEMINAR_KEYS = {
@@ -37,7 +37,6 @@ const SEMINAR_BY_TYPE_KEY = 'SEMINAR_CHECKIN_BY_TYPE';
 
 const TRAINING_LABEL = {
 	qr: 'quét mã QR buổi học',
-	app: 'điểm danh vào / ra trên ứng dụng',
 	device: 'máy chấm công vân tay',
 };
 const SEMINAR_LABEL = {
@@ -93,7 +92,7 @@ const readSwitches = async (keys) => {
 	return Object.fromEntries(entries);
 };
 
-/** { qr, app, device } theo công tắc toàn hệ thống */
+/** { qr, device } theo công tắc toàn hệ thống */
 const systemTraining = () => readSwitches(TRAINING_KEYS);
 
 const parseByType = (raw) => {
@@ -114,10 +113,10 @@ const combine = (system, typeList, methods) =>
 
 /**
  * Phương thức của 1 khóa học từ giá trị cột loại hình (đã đọc sẵn) — hàm thuần khi có `system`.
- * @returns {{ qr: boolean, app: boolean, device: boolean, manual: true }}
+ * @returns {{ qr: boolean, device: boolean, manual: true }}
  */
 const forTypeValue = (system, typeValue) => ({
-	.../** @type {{ qr: boolean, app: boolean, device: boolean }} */ (
+	.../** @type {{ qr: boolean, device: boolean }} */ (
 		combine(system, parseList(typeValue), TRAINING_METHODS)
 	),
 	manual: true,

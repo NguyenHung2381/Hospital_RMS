@@ -29,6 +29,11 @@ export interface Course {
 	/** Kiểu chấm công riêng của khóa; null = theo loại hình (type_attendance_mode) */
 	attendance_mode: AttendanceMode | null;
 	type_attendance_mode: AttendanceMode | null;
+	/** Mẫu ca tuần riêng của khóa; null = theo loại hình (type_shift_pattern_id) rồi mẫu mặc định */
+	shift_pattern_id: number | null;
+	type_shift_pattern_id: number | null;
+	/** Tên mẫu ca tuần đang áp dụng (khóa ⇒ loại hình ⇒ mẫu mặc định); null = chưa có mẫu nào */
+	applied_shift_pattern_name: string | null;
 	batch_no: number | null;
 	/** Khóa mở liên tục (GPHN): không có ngày khóa/cửa sổ đăng ký, học viên có lịch riêng. */
 	is_rolling: boolean;
@@ -62,6 +67,8 @@ export interface CourseFormData {
 	training_type_id: string;
 	/** '' = theo loại hình đào tạo */
 	attendance_mode: AttendanceMode | '';
+	/** '' = theo loại hình đào tạo. Không gửi (undefined) = giữ nguyên trên server */
+	shift_pattern_id?: string;
 	batch_no: string;
 	is_rolling: boolean;
 	start_date: string;

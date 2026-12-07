@@ -405,6 +405,29 @@ const moveData = async (tx, k, s, actorId) => {
 			updateReturning('UPDATE attendance_punches SET trainee_id = @k', 'trainee_id = @s', 'id'),
 		),
 	);
+	// Phân ca + điểm danh ca gắn hồ sơ (2027-03-12_cham_cong_theo_ho_so_hoc_vien). Ô (ngày, ca) hồ sơ
+	// giữ lại đã có thì giữ dòng của hồ sơ giữ lại; dòng còn lại theo hồ sơ bị gộp (đã ẩn).
+	const freeCell = (table) =>
+		`trainee_id = @s AND NOT EXISTS (SELECT 1 FROM ${table} x WHERE x.trainee_id = @k
+       AND x.work_date = ${table}.work_date AND x.shift_id IS NOT DISTINCT FROM ${table}.shift_id)`;
+	moved.shift_assignments = colOf(
+		await req().query(
+			updateReturning(
+				'UPDATE shift_assignments SET trainee_id = @k',
+				freeCell('shift_assignments'),
+				'id',
+			),
+		),
+	);
+	moved.attendance = colOf(
+		await req().query(
+			updateReturning(
+				'UPDATE staff_attendance SET trainee_id = @k',
+				freeCell('staff_attendance'),
+				'id',
+			),
+		),
+	);
 	moved.pin_links = (
 		await req().query(
 			updateReturning(

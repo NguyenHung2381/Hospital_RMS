@@ -235,8 +235,47 @@ test('assignPunches: ca sáng / ca chiều, lượt giữa trưa vào ca gần h
 			{ key: '2026-10-12|6', times: ['05:45', '10:03'] },
 		],
 	);
-	// Ngoài mọi khung (quá sớm) ⇒ bỏ; thứ 7 không có ca ⇒ bỏ
-	assert.deepStrictEqual(assign(['2026-10-12T05:00', '2026-10-17T08:00']), []);
+	// Ngoài mọi khung (quá sớm) ⇒ bỏ
+	assert.deepStrictEqual(assign(['2026-10-12T05:00']), []);
+	// Thứ 7 mẫu tuần không có ca nhưng vẫn chấm ⇒ ghi ca khớp giờ chấm (không cần xếp lịch)
+	assert.deepStrictEqual(assign(['2026-10-17T07:05', '2026-10-17T11:35']), [
+		{ key: '2026-10-17|5', times: ['00:05', '04:35'] },
+	]);
+});
+
+test('assignPunches: ca trực không xếp lịch — chấm đầu ca, cuối ca là ra 1 dòng ca trực', () => {
+	const hc = shift(7, '08:00', '15:00', { checkin_before_min: 120, grace_min: 0 });
+	const trucDem = shift(8, '16:30', '07:00', { checkin_before_min: 60 });
+	const truc24h = shift(9, '07:00', '07:00', { checkin_before_min: 60 });
+	const byId = new Map([hc, trucDem, truc24h].map((x) => [x.id, x]));
+	const chiHc = { days: { 1: [7], 2: [7], 3: [7], 4: [7], 5: [7], 6: [], 7: [] } };
+	const run = (times) => assign(times, { courseOn: inCourse(chiHc), shiftsById: byId });
+	// Hành chính: sáng trước 08:00, chiều sau 15:00
+	assert.deepStrictEqual(run(['2026-10-12T07:50', '2026-10-12T15:05']), [
+		{ key: '2026-10-12|7', times: ['00:50', '08:05'] },
+	]);
+	// Làm hành chính rồi trực đêm, ra sáng hôm sau
+	assert.deepStrictEqual(
+		run(['2026-10-12T07:50', '2026-10-12T15:05', '2026-10-12T16:25', '2026-10-13T07:05']),
+		[
+			{ key: '2026-10-12|7', times: ['00:50', '08:05'] },
+			{ key: '2026-10-12|8', times: ['09:25', '00:05'] },
+		],
+	);
+	// Trực 24h
+	assert.deepStrictEqual(run(['2026-10-12T06:55', '2026-10-13T07:02']), [
+		{ key: '2026-10-12|9', times: ['23:55', '00:02'] },
+	]);
+	// Phân ca cũ chỉ HC ngày đó vẫn không chặn ca trực
+	const assignments = [{ work_date: '2026-10-12', shift_id: 7 }];
+	assert.deepStrictEqual(
+		assign(['2026-10-12T16:25', '2026-10-13T07:05'], {
+			courseOn: inCourse(chiHc),
+			shiftsById: byId,
+			assignments,
+		}),
+		[{ key: '2026-10-12|8', times: ['09:25', '00:05'] }],
+	);
 });
 
 test('assignPunches: hết ca mà chưa vào thì không nhận; đã có giờ vào (web) thì là giờ ra', () => {

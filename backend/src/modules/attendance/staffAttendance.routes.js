@@ -58,9 +58,8 @@ router.put(
 	),
 );
 
-// ─── Ca làm việc, mẫu ca tuần, phân ca theo ngày — shiftService ──────────────
+// ─── Ca làm việc, mẫu ca tuần — shiftService (phân ca theo ngày đã bỏ) ────────
 const canManage = authorizePermission(['staff_attendance', 'manage']);
-const canRoster = authorizePermission(['staff_attendance', 'roster']);
 // Danh sách ca cần cho cả người cấu hình lẫn người phân ca
 const canManageOrRoster = authorizePermission(
 	['staff_attendance', 'manage'],
@@ -187,43 +186,6 @@ router.put(
 		await shiftService.setPatternCourses(req.params.id, req.body.course_ids);
 		return success(res, null, 'Đã cập nhật khóa học áp dụng mẫu ca');
 	}),
-);
-
-// GET /staff-attendance/roster?from=&to= — tối đa 62 ngày; học viên đang học khóa trong khoảng ngày.
-// Phân ca phạm vi khoa (staff_attendance:roster@department): chỉ thấy/xếp ca học viên khoa mình.
-router.get(
-	'/roster',
-	canRoster,
-	[
-		query('from').isISO8601({ strict: true }),
-		query('to')
-			.isISO8601({ strict: true })
-			.custom((to, { req }) => {
-				const days = (Date.parse(to) - Date.parse(req.query.from)) / 86400000;
-				if (days < 0 || days > 62) throw new Error('Khoảng ngày 0–62 ngày');
-				return true;
-			}),
-	],
-	validate,
-	handle(async (req, res) => success(res, await shiftService.getRoster(req.query, req.user))),
-);
-// Body: { user_ids, dates: ['YYYY-MM-DD'], mode: 'shifts'|'off'|'pattern', shift_ids? }
-router.put(
-	'/roster',
-	canRoster,
-	[
-		body('user_ids').isArray({ min: 1, max: 5000 }),
-		body('user_ids.*').isString().isLength({ min: 1, max: 20 }),
-		body('dates').isArray({ min: 1, max: 62 }),
-		body('dates.*').isISO8601({ strict: true }),
-		body('mode').isIn(['shifts', 'off', 'pattern']),
-		body('shift_ids').optional().isArray({ max: 10 }),
-		body('shift_ids.*').isInt({ min: 1 }).toInt(),
-	],
-	validate,
-	handle(async (req, res) =>
-		success(res, await shiftService.setRoster(req.body, req.user), 'Đã cập nhật phân ca'),
-	),
 );
 
 module.exports = router;

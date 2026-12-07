@@ -4,6 +4,7 @@ import { ActionMenu } from '@/shared/components/ActionMenu';
 import {
 	CalendarSvg,
 	ChevDSvg,
+	ClockSvg,
 	ChevLSvg,
 	CopySvg,
 	DownloadSvg,
@@ -40,6 +41,7 @@ import { CLASS_TYPES, DISPLAY_STATUS_CFG, TRAINING_TYPE, type Course, type Cours
 import { CourseTt32Strip } from '../components/CourseTt32Strip';
 import { exportCourseDossier } from '../api/courseApi';
 import { saveBlob } from '@/shared/utils/saveBlob';
+import { ATTENDANCE_MODE } from '@/shared/utils/attendanceMode';
 import ProgramTags from '../components/ProgramTags';
 import styles from './Courses.module.css';
 import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
@@ -483,6 +485,7 @@ export default function CourseDetail() {
 								{range(course.start_date, course.end_date) ?? 'Chưa đặt ngày học'}
 							</span>
 							{course.training_form_name && <span className={styles.summaryChip}>{course.training_form_name}</span>}
+							<AttendanceChip course={course} />
 							{/* Phạm vi + trạng thái đăng ký gộp 1 nhãn, có chữ "Đăng ký" đứng đầu —
 							    tránh 2 nhãn trạng thái ("Đang học" và "Đang nhận đăng ký") trông như mâu thuẫn */}
 							<span
@@ -731,5 +734,28 @@ export default function CourseDetail() {
 				/>
 			)}
 		</AdminLayout>
+	);
+}
+
+// Kiểu chấm công + mẫu ca tuần đang áp dụng (khóa ⇒ loại hình ⇒ mẫu mặc định, backend courseSelect)
+function AttendanceChip({ course }: { course: Course }) {
+	const mode = course.attendance_mode ?? course.type_attendance_mode ?? 'both';
+	if (mode === 'none') return <span className={styles.summaryChip}>Không chấm công</span>;
+	const shifts = mode === 'shift' || mode === 'both';
+	const name = course.applied_shift_pattern_name;
+	const source = course.shift_pattern_id
+		? 'gán riêng cho khóa'
+		: course.type_shift_pattern_id
+			? 'theo loại hình đào tạo'
+			: 'mẫu mặc định toàn viện';
+	return (
+		<span
+			className={styles.summaryChip}
+			title={shifts ? (name ? `Mẫu ca tuần: ${name} (${source})` : 'Chưa có mẫu ca tuần nào — học viên điểm danh tự do') : ATTENDANCE_MODE[mode].hint}
+		>
+			<ClockSvg />
+			Chấm công {ATTENDANCE_MODE[mode].short.toLowerCase()}
+			{shifts && ` · mẫu ca ${name ?? 'chưa có'}`}
+		</span>
 	);
 }

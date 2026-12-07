@@ -226,6 +226,11 @@ router.post(
 		body('attendance_mode')
 			.optional({ values: 'null' })
 			.isIn([...ATTENDANCE_MODES, '']),
+		// Mẫu ca tuần riêng của khóa; rỗng / null = theo loại hình đào tạo
+		body('shift_pattern_id')
+			.optional({ values: 'falsy' })
+			.isInt({ min: 1 })
+			.withMessage('Mẫu ca tuần không hợp lệ'),
 		stringList('prerequisites'),
 		stringList('objectives'),
 		body('program_ids').optional().isArray(),
@@ -250,6 +255,11 @@ router.put(
 		body('attendance_mode')
 			.optional({ values: 'null' })
 			.isIn([...ATTENDANCE_MODES, '']),
+		// Mẫu ca tuần riêng của khóa; rỗng / null = theo loại hình đào tạo
+		body('shift_pattern_id')
+			.optional({ values: 'falsy' })
+			.isInt({ min: 1 })
+			.withMessage('Mẫu ca tuần không hợp lệ'),
 		stringList('prerequisites'),
 		stringList('objectives'),
 		body('program_ids').optional().isArray(),

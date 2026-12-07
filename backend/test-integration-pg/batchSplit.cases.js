@@ -1421,21 +1421,24 @@ const run = async (t, db, { skip = [] } = {}) => {
 	await step('upsert khoá có cột NULL: điểm danh không theo ca 2 lần vẫn 1 dòng', async (st) => {
 		const [ix] = await q(`
         SELECT i.indnullsnotdistinct AS nnd FROM pg_index i
-        JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = 'uq_staff_attendance_user_date_shift'`);
-		if (!ix?.nnd) return st.skip('DB chưa chạy migration 2026-12-15_unique_nulls_not_distinct');
+        JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = 'ux_staff_attendance_trainee_date_shift'`);
+		if (!ix?.nnd) return st.skip('DB chưa chạy migration 2027-03-12_cham_cong_theo_ho_so_hoc_vien');
+		const [tr] = await q('SELECT id FROM trainees ORDER BY id LIMIT 1');
+		if (!tr) return st.skip('DB chưa có hồ sơ học viên');
 		const up = (now) =>
 			new sql.Request(tx)
-				.input('user_id', sql.VarChar(20), actor.id)
+				.input('trainee_id', sql.VarChar(20), tr.id)
 				.input('work_date', sql.Date, '2030-01-02')
 				.input('shift_id', sql.Int, null)
 				.input('now', sql.DateTime2, now)
 				.query(
 					db.upsert({
 						table: 'staff_attendance',
-						key: ['user_id', 'work_date', 'shift_id'],
+						key: ['trainee_id', 'work_date', 'shift_id'],
 						nullable: ['shift_id'],
+						conflictWhere: 'trainee_id IS NOT NULL',
 						values: {
-							user_id: '@user_id',
+							trainee_id: '@trainee_id',
 							work_date: '@work_date',
 							shift_id: '@shift_id',
 							check_in_at: '@now',

@@ -43,7 +43,7 @@ export const NAV: NavItem[] = [
 	{ key: 'results', group: 'Học tập', to: `${base}/ket-qua`, label: 'Kết quả & chứng chỉ', short: 'Kết quả', icon: <BadgeSvg /> },
 	{ key: 'checkIn', group: 'Điểm danh', to: `${base}/diem-danh`, label: 'Quét QR điểm danh', short: 'Quét QR', icon: <QrSvg /> },
 	// Điểm danh vào/ra theo ca + đơn xin nghỉ / đi muộn trong thời gian khóa học (module Điểm danh, mặc định tắt)
-	{ key: 'attendance', group: 'Điểm danh', to: `${base}/diem-danh-ca`, label: 'Điểm danh ca & xin phép', short: 'Điểm danh ca', icon: <ClockSvg />, module: 'attendance' },
+	{ key: 'attendance', group: 'Điểm danh', to: `${base}/diem-danh-ca`, label: 'Điểm danh & xin phép', short: 'Điểm danh', icon: <ClockSvg />, module: 'attendance' },
 	{ key: 'tuition', group: 'Hồ sơ & thủ tục', to: `${base}/hoc-phi`, label: 'Học phí', short: 'Học phí', icon: <WalletSvg />, module: 'tuition' },
 	{ key: 'documents', group: 'Hồ sơ & thủ tục', to: `${base}/giay-to`, label: 'Giấy tờ hồ sơ', short: 'Giấy tờ', icon: <FileTextSvg /> },
 	{ key: 'surveys', group: 'Hồ sơ & thủ tục', to: `${base}/khao-sat`, label: 'Khảo sát', short: 'Khảo sát', icon: <ClipboardSvg />, module: 'survey' },

@@ -17,6 +17,7 @@ const { todayKeyVN, fmtDateVN, dateKey } = require('../../utils/vnDate');
 const { ATTENDING_MODES } = require('../../utils/attendanceMode');
 const { badRequest, conflict, notFound } = require('../../utils/httpError');
 const formCustomValueService = require('../forms/formCustomValueService');
+const { TRAINEE_OF_USER_SQL } = require('../training/trainees/traineeOfUser');
 
 // Đơn xin phép của học viên (2026-12-02_attendance_leave_requests.sql): xin nghỉ
 // (1 hoặc nhiều ngày, cả ngày hoặc 1 ca) hoặc xin đi muộn (1 ngày, kèm giờ dự kiến có mặt).
@@ -138,21 +139,21 @@ const createMine = async (userId, body) => {
 	if (reason.length < 5) throw badRequest('Lý do tối thiểu 5 ký tự');
 
 	const pool = await getPool();
-	const [trainee, periods, patterns, shiftsById, assignments] = await Promise.all([
-		pool
+	const me = (
+		await pool
 			.request()
 			.input('user_id', sql.VarChar(20), userId)
 			.query(
-				'SELECT id, full_name, department_id FROM trainees WHERE user_id = @user_id ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
-			),
+				`SELECT id, full_name, department_id FROM trainees WHERE ${TRAINEE_OF_USER_SQL('trainees', '@user_id')} ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`,
+			)
+	).recordset[0];
+	if (!me) throw badRequest('Đơn xin phép chỉ dành cho tài khoản học viên');
+	const [periods, patterns, shiftsById] = await Promise.all([
 		// Đơn nghỉ / đi muộn tính cho cả buổi học lẫn ca ⇒ mọi khóa có chấm công
 		shiftService.traineePeriods({ from, to, userId, modes: ATTENDING_MODES }),
 		shiftService.listPatterns(),
 		shiftService.shiftsMap(),
-		shiftService.assignmentsForUser(userId, from, from),
 	]);
-	const me = trainee.recordset[0];
-	if (!me) throw badRequest('Đơn xin phép chỉ dành cho tài khoản học viên');
 	const courseOn = shiftService.courseResolver(periods, patterns);
 	// Chỉ xin phép trong thời gian khóa học: mọi ngày của đơn phải thuộc 1 khóa đang học.
 	// course = khóa của ngày đầu tiên (bản chụp), gap = ngày đầu tiên nằm ngoài thời gian khóa
@@ -172,11 +173,8 @@ const createMine = async (userId, body) => {
 	let shiftName = null;
 	if (shiftId != null) {
 		const shift = shiftsById.get(shiftId);
+		// Không kiểm "ngày đó có ca này không": ca trực không xếp lịch (chấm ở máy là ghi)
 		if (!shift) throw badRequest('Ca không tồn tại hoặc đã ngừng dùng');
-		const day =
-			courseOn(from) && shiftLogic.shiftIdsForDay(courseOn(from).pattern, assignments, from);
-		if (day && !day.shiftIds.includes(shiftId))
-			throw badRequest(`Ngày ${fmtDateVN(from)} bạn không có ca ${shift.name}`);
 		shiftName = `${shift.name} (${shift.start_time}–${shift.end_time})`;
 	}
 
@@ -270,7 +268,7 @@ const SELECT_ADMIN = `
          u.full_name AS reviewer_name
   FROM attendance_leave_requests r
   ${crossApply(
-		`SELECT id, full_name, department_id FROM trainees WHERE user_id = r.user_id
+		`SELECT id, full_name, department_id FROM trainees WHERE ${TRAINEE_OF_USER_SQL('trainees', 'r.user_id')}
                ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`,
 		't',
 	)}

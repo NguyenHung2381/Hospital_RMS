@@ -9,6 +9,9 @@ const { parseVnWall, vnDateKey } = require('./dbTime');
 //   Ca của 1 học viên trong 1 ngày: có dòng phân ca ngày đó (shift_assignments) thì theo phân
 //   ca — dòng shift_id NULL = nghỉ; không có thì theo mẫu ca tuần của khóa (shift_patterns.days).
 //   Không có mẫu lẫn phân ca = điểm danh tự do (1 lượt/ngày, không giới hạn giờ).
+//   Lượt chấm ở MÁY (khác ca phải có mặt ở trên): nhận mọi ca đang dùng — học viên chấm đầu /
+//   cuối ca trực nào thì ghi ca đó, không cần xếp lịch; phân ca / mẫu tuần chỉ để biết ai vắng
+//   (candidateIds). Nút điểm danh trên web vẫn theo lịch (checkOptions).
 
 const MIN = 60 * 1000;
 const DAY = 24 * 60 * MIN;
@@ -61,6 +64,10 @@ const shiftIdsForDay = (pattern, assignments, dateKey) => {
 	if (pattern) return { source: 'pattern', shiftIds: pattern.days[weekdayOf(dateKey)] ?? [] };
 	return null;
 };
+
+// Ca nhận lượt chấm ở máy trong ngày: ca theo lịch + mọi ca đang dùng (ca trực không cần xếp
+// lịch — chọn ca theo giờ chấm; ngày phân ca nghỉ mà vẫn chấm thì vẫn ghi)
+const candidateIds = (day, shiftsById) => new Set([...day.shiftIds, ...shiftsById.keys()]);
 
 // Lượt học phủ ngày dateKey (khóa mới nhất nếu học viên học nhiều khóa cùng lúc).
 //   periods: [{ course_id, start_date|null, end_date|null, … }] — 'YYYY-MM-DD', null = không giới hạn
@@ -129,11 +136,14 @@ const earlyMin = (inst, at) => {
 //   - lần ca (ngày bắt đầu d−2…d) đang mở lúc chấm: open_at ≤ t ≤ close_at;
 //   - lần ca chưa có giờ vào thì chỉ nhận tới hết ca (như web: hết ca không vào được nữa);
 //   - nhiều lần ca cùng khớp ⇒ lần có giờ bắt đầu hoặc giờ kết thúc gần lượt chấm nhất
-//     (12:45 giữa ca sáng 07:00–11:30 và ca chiều 13:00 ⇒ vào ca chiều).
+//     (12:45 giữa ca sáng 07:00–11:30 và ca chiều 13:00 ⇒ vào ca chiều); lần ca chưa có giờ
+//     vào chỉ tính theo giờ bắt đầu.
 //   Ngày không có lịch ca (điểm danh tự do) ⇒ mọi lượt trong ngày vào 1 dòng shift_id NULL.
 // Giờ vào = lượt sớm nhất, giờ ra = lượt muộn nhất. Chấm lại trong REPEAT_PUNCH_MIN phút
 // sau giờ vào là chấm lặp (máy chưa nhận ngay, bấm lại), không phải giờ ra.
 const REPEAT_PUNCH_MIN = 5;
+// Ca không có trong lịch của ngày: chấm vào trễ quá số phút này sau đầu ca thì không phải vào ca đó
+const UNSCHEDULED_LATE_MAX_MIN = 120;
 
 const groupKey = (workDate, shiftId) => `${workDate}|${shiftId ?? ''}`;
 
@@ -160,7 +170,7 @@ const assignPunches = ({ punches, courseOn, assignments, shiftsById, existing = 
 					free = { work_date: day0, shift_id: null, inst: null, course, dist: 0 };
 				continue;
 			}
-			for (const id of new Set(day.shiftIds)) {
+			for (const id of candidateIds(day, shiftsById)) {
 				const shift = shiftsById.get(id);
 				if (!shift) continue;
 				const inst = instanceOf(shift, dateKey);
@@ -173,10 +183,17 @@ const assignPunches = ({ punches, courseOn, assignments, shiftsById, existing = 
 							groupKey(r.work_date, r.shift_id) === key && new Date(r.check_in_at).getTime() <= t,
 					);
 				if (!hasIn && t > inst.end_at.getTime()) continue;
-				const dist = Math.min(
-					Math.abs(t - inst.start_at.getTime()),
-					Math.abs(t - inst.end_at.getTime()),
-				);
+				// Ca ngoài lịch (ca trực không xếp lịch): giờ vào phải quanh đầu ca, không nhận vào muộn quá
+				if (
+					!hasIn &&
+					!day.shiftIds.includes(id) &&
+					t > inst.start_at.getTime() + UNSCHEDULED_LATE_MAX_MIN * MIN
+				)
+					continue;
+				// Chưa có giờ vào thì lượt này là giờ vào ⇒ chỉ so với giờ bắt đầu ca (06:55 không phải
+				// giờ ra của ca đêm hôm trước chưa ai vào)
+				const toStart = Math.abs(t - inst.start_at.getTime());
+				const dist = hasIn ? Math.min(toStart, Math.abs(t - inst.end_at.getTime())) : toStart;
 				if (!best || dist < best.dist)
 					best = { work_date: dateKey, shift_id: id, inst, course, dist };
 			}
@@ -279,6 +296,7 @@ module.exports = {
 	weekdayOf,
 	instanceOf,
 	shiftIdsForDay,
+	candidateIds,
 	periodOn,
 	checkOptions,
 	lateMin,

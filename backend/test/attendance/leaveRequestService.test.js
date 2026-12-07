@@ -12,7 +12,12 @@ require('../../src/modules/events/eventService').broadcast = () => {};
 const S = {};
 const USER_DEPT = { A1: 'K9', D1: 'K1', D2: 'K2', HV1: 'K1' };
 const log = install(async (text, inputs) => {
-	if (text.includes('FROM trainees WHERE user_id = @user_id')) return S.trainee ? [S.trainee] : [];
+	if (
+		text.includes(
+			'FROM trainees WHERE ((trainees.user_id = @user_id OR trainees.staff_user_id = @user_id)',
+		)
+	)
+		return S.trainee ? [S.trainee] : [];
 	if (text.includes('SELECT id, status FROM attendance_leave_requests'))
 		return S.dup ? [S.dup] : [];
 	if (text.includes('INSERT INTO attendance_leave_requests'))
@@ -66,7 +71,6 @@ const shiftService = require('../../src/modules/attendance/shiftService');
 shiftService.traineePeriods = async () => S.periods;
 shiftService.listPatterns = async () => S.patterns;
 shiftService.shiftsMap = async () => new Map(S.shifts.map((s) => [s.id, s]));
-shiftService.assignmentsForUser = async () => S.assignments;
 
 const svc = require('../../src/modules/attendance/leaveRequestService');
 const { todayKeyVN } = require('../../src/utils/vnDate');
@@ -89,7 +93,6 @@ const reset = (over = {}) => {
 		],
 		patterns: [],
 		shifts: [{ id: 1, name: 'Sáng', start_time: '07:00', end_time: '11:00' }],
-		assignments: [],
 		dup: null,
 		cancelOk: true,
 		current: null,
@@ -150,11 +153,9 @@ test('createMine: không phải học viên / không có khóa trong khoảng ng
 	await rejects400(absent({ from_date: day(0), to_date: day(1) }), /không có khóa học nào/);
 });
 
-test('createMine: ca không tồn tại / không có trong lịch ngày đó ⇒ 400', async () => {
+test('createMine: ca không tồn tại ⇒ 400', async () => {
 	reset();
 	await rejects400(absent({ to_date: day(2), shift_id: 99 }), /Ca không tồn tại/);
-	reset({ assignments: [{ work_date: day(2), shift_id: 2 }] });
-	await rejects400(absent({ to_date: day(2), shift_id: 1 }), /không có ca Sáng/);
 });
 
 test('createMine: trùng đơn đang chờ / đã duyệt ⇒ 409, không ghi', async () => {

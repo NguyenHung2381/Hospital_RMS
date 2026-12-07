@@ -167,7 +167,6 @@ export const SECTION_TABS: Record<string, SectionTab[]> = {
 	],
 	staffAttendance: [
 		{ to: '/admin/staff-attendance', label: 'Điểm danh', perm: 'staff_attendance:read' },
-		{ to: '/admin/shift-roster', label: 'Phân ca', perm: 'staff_attendance:roster' },
 		{ to: '/admin/leave-requests', label: 'Đơn xin phép', perm: 'staff_attendance:approve' },
 		{ to: '/admin/shifts', label: 'Ca & mẫu ca tuần', perm: 'staff_attendance:manage' },
 	],
@@ -356,8 +355,8 @@ export const NAV_GROUPS: NavGroup[] = [
 	{
 		section: 'Điểm danh & chấm công',
 		items: [
-			// Ca, phân ca, điểm danh vào/ra, đơn xin phép — mỗi việc 1 tab (theo quyền).
-			navItem('staffAttendance', 'Điểm danh ca & xin phép', ClockSvg),
+			// Điểm danh (từ máy chấm công), đơn xin phép, ca & mẫu ca tuần — mỗi việc 1 tab (theo quyền).
+			navItem('staffAttendance', 'Điểm danh & xin phép', ClockSvg),
 			navItem('attendanceTimesheet', 'Bảng công & máy chấm công', FingerprintSvg),
 		],
 	},

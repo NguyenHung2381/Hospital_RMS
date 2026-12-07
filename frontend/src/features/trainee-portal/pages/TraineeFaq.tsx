@@ -119,7 +119,7 @@ const GROUPS: { title: string; items: Faq[] }[] = [
 				text: 'Gửi đơn xin nghỉ hoặc xin đi muộn ở mục Điểm danh và xin phép. Đơn được duyệt thì buổi đó hiện Vắng có phép hoặc Muộn có phép. Buổi vắng vẫn tính vào tỉ lệ chuyên cần.',
 				a: (
 					<p>
-						Gửi đơn ở mục <Link to={`${base}/diem-danh-ca`}>Điểm danh ca & xin phép</Link> (nếu bệnh viện bật mục này), hoặc
+						Gửi đơn ở mục <Link to={`${base}/diem-danh-ca`}>Điểm danh & xin phép</Link> (nếu bệnh viện bật mục này), hoặc
 						báo trực tiếp phòng Đào tạo. Đơn được duyệt thì buổi đó hiện <b>Vắng có phép</b> / <b>Muộn có phép</b> trong
 						lịch sử điểm danh. Lưu ý: buổi vắng có phép vẫn tính là vắng khi xét tỉ lệ chuyên cần.
 					</p>

@@ -1,6 +1,6 @@
 // Điểm danh học viên (attendance/staffAttendanceService) với CSDL giả: bảng điểm danh
 // 1 ngày ghép bản ghi + ca chưa điểm danh + đơn xin phép (nghỉ có phép, đơn duyệt được
-// ưu tiên), điểm danh chỉ cho học viên đang học khóa, gộp lý do bị từ chối.
+// ưu tiên), ca trực chấm ở máy trùm ca theo mẫu thì không báo vắng.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { install } = require('../auth/fakeDb');
@@ -10,29 +10,23 @@ require('../../src/modules/events/eventService').broadcast = () => {};
 const S = {};
 const log = install(async (text) => {
 	if (text.includes('FROM staff_attendance a')) return S.records;
-	if (text.includes('FROM trainees WHERE user_id = @user_id')) return S.trainee ? [S.trainee] : [];
-	if (text.includes('SELECT * FROM staff_attendance WHERE user_id')) return [];
-	if (text.includes('INSERT INTO staff_attendance'))
-		return [{ id: 1, merge_action: S.mergeAction }];
+	if (
+		text.includes(
+			'FROM trainees WHERE ((trainees.user_id = @user_id OR trainees.staff_user_id = @user_id)',
+		)
+	)
+		return S.trainee ? [S.trainee] : [];
 	return [];
 });
 
 const shiftService = require('../../src/modules/attendance/shiftService');
 const leaveRequestService = require('../../src/modules/attendance/leaveRequestService');
-const attendancePolicy = require('../../src/utils/attendancePolicy');
 const leavePolicy = require('../../src/utils/leavePolicy');
 shiftService.planForDate = async () => S.plan;
 shiftService.traineePeriods = async () => S.periods;
 shiftService.listPatterns = async () => [];
-shiftService.assignmentsForUser = async () => [];
 shiftService.shiftsMap = async () => new Map();
 leaveRequestService.coveringDate = async () => S.leaves;
-attendancePolicy.getPolicy = async () => ({ ipRanges: [], location: null, radiusM: 150 });
-attendancePolicy.evaluate = () => ({
-	ok: !S.locationReasons.length,
-	reasons: [...S.locationReasons],
-	distance_m: 12,
-});
 leavePolicy.getPolicy = async () => ({
 	enabled: true,
 	backdateDays: 3,
@@ -56,9 +50,11 @@ const SHIFT = (id, name, start, end) => ({
 	is_active: true,
 });
 const DATE = '2026-01-05'; // đã qua ⇒ ca chưa điểm danh là "vắng"
+// id = mã hồ sơ học viên (phân ca / điểm danh theo hồ sơ); user_id = tài khoản nếu có
 const trainee = (id, full_name) => ({
 	id,
-	trainee_id: `HV${id}`,
+	trainee_id: id,
+	user_id: `ACC${id}`,
 	full_name,
 	department_name: 'Khoa A',
 	periods: [
@@ -71,11 +67,11 @@ const trainee = (id, full_name) => ({
 		},
 	],
 });
-const leave = (id, user_id, over = {}) => ({
+const leave = (id, traineeId, over = {}) => ({
 	id,
-	user_id,
-	trainee_id: `HV${user_id}`,
-	full_name: `Tên ${user_id}`,
+	user_id: `ACC${traineeId}`,
+	trainee_id: traineeId,
+	full_name: `Tên ${traineeId}`,
 	department_name: 'Khoa A',
 	course_id: 'K1',
 	course_name: 'Khóa 1',
@@ -101,7 +97,6 @@ const reset = (over = {}) => {
 					days: { 1: [1, 2], 2: [1, 2], 3: [1, 2], 4: [1, 2], 5: [1, 2], 6: [], 7: [] },
 				},
 			],
-			assignments: [],
 			shifts: new Map([
 				[1, SHIFT(1, 'Sáng', '07:00', '11:00')],
 				[2, SHIFT(2, 'Chiều', '13:00', '17:00')],
@@ -110,14 +105,12 @@ const reset = (over = {}) => {
 		leaves: [],
 		trainee: { id: 'HV1', full_name: 'Bình' },
 		periods: [],
-		locationReasons: [],
-		mergeAction: 'INSERT',
 		...over,
 	});
 	log.length = 0;
 };
-const row = (rows, user, shift) =>
-	rows.find((r) => r.user_id === user && (r.shift_id ?? null) === shift);
+const row = (rows, traineeId, shift) =>
+	rows.find((r) => r.trainee_id === traineeId && (r.shift_id ?? null) === shift);
 
 test('getByDate: phạm vi khoa mà người xem không thuộc khoa nào ⇒ rỗng, không truy vấn', async () => {
 	reset();
@@ -136,7 +129,7 @@ test('getByDate: bản ghi đã điểm danh + ca theo mẫu chưa điểm danh 
 		records: [
 			{
 				id: 10,
-				user_id: 'U1',
+				trainee_id: 'U1',
 				shift_id: 1,
 				full_name: 'Bình',
 				shift_start_at: new Date('2026-01-05T00:00:00Z'),
@@ -160,6 +153,38 @@ test('getByDate: bản ghi đã điểm danh + ca theo mẫu chưa điểm danh 
 	);
 });
 
+test('getByDate: ca trực chấm ở máy (không xếp lịch) trùm giờ ca theo mẫu ⇒ không báo vắng ca đó', async () => {
+	reset({
+		records: [
+			{
+				id: 11,
+				trainee_id: 'U1',
+				shift_id: 9,
+				full_name: 'Bình',
+				// Trực 24h 07:00 05/01 → 07:00 06/01 giờ VN
+				shift_start_at: new Date('2026-01-05T00:00:00Z'),
+				shift_end_at: new Date('2026-01-06T00:00:00Z'),
+			},
+			{
+				id: 12,
+				trainee_id: 'U2',
+				shift_id: 8,
+				full_name: 'An',
+				// Trực đêm 17:30 → 07:00: không trùm ca sáng / chiều
+				shift_start_at: new Date('2026-01-05T10:30:00Z'),
+				shift_end_at: new Date('2026-01-06T00:00:00Z'),
+			},
+		],
+	});
+	const rows = await svc.getByDate(DATE, ADMIN);
+	assert.deepEqual(rows.map((r) => `${r.trainee_id}/${r.shift_id}/${r.status}`).sort(), [
+		'U1/9/checked',
+		'U2/1/absent',
+		'U2/2/absent',
+		'U2/8/checked',
+	]);
+});
+
 test('getByDate: ca chưa kết thúc ⇒ "chưa điểm danh" chứ không phải vắng', async () => {
 	reset();
 	const future = '2099-01-05';
@@ -175,7 +200,7 @@ test('getByDate: ca chưa kết thúc ⇒ "chưa điểm danh" chứ không ph�
 
 test('getByDate: đơn nghỉ cả ngày đã duyệt ⇒ ca chưa điểm danh thành "nghỉ có phép", ca đã điểm danh giữ nguyên', async () => {
 	reset({
-		records: [{ id: 10, user_id: 'U1', shift_id: 1, full_name: 'Bình' }],
+		records: [{ id: 10, trainee_id: 'U1', shift_id: 1, full_name: 'Bình' }],
 		leaves: [leave(1, 'U1')],
 	});
 	const rows = await svc.getByDate(DATE, ADMIN);
@@ -208,79 +233,22 @@ test('getByDate: học viên có đơn nhưng không có dòng nào ⇒ thêm 1 
 		],
 	});
 	const rows = await svc.getByDate(DATE, ADMIN);
-	const u3 = rows.filter((r) => r.user_id === 'U3');
+	const u3 = rows.filter((r) => r.trainee_id === 'U3');
 	assert.equal(u3.length, 1, 'mỗi học viên 1 dòng');
 	assert.deepEqual([u3[0].key, u3[0].status, u3[0].leave.id], ['l5', 'excused', 5]);
 	assert.equal(row(rows, 'U4', null).status, 'pending');
 	assert.equal(row(rows, 'U4', null).work_date, DATE);
 });
 
-test('check: tài khoản không phải học viên ⇒ 400, không ghi', async () => {
-	reset({ trainee: null });
-	await assert.rejects(svc.check('U9', { ip: '10.0.0.1' }), {
-		statusCode: 400,
-		message: /chỉ dành cho tài khoản học viên/,
-	});
-	assert.ok(!log.some((l) => l.text.includes('INSERT INTO staff_attendance')));
-});
-
-test('check: hôm nay không học khóa nào + sai vị trí ⇒ 400 gộp mọi lý do, lý do khóa học đứng đầu', async () => {
-	reset({ locationReasons: ['Không ở mạng bệnh viện'] });
-	await assert.rejects(svc.check('U1', { ip: '1.1.1.1' }), (err) => {
-		assert.equal(err.statusCode, 400);
-		assert.equal(
-			err.message,
-			'Hôm nay bạn không có khóa học nào đang diễn ra nên không cần điểm danh. Không ở mạng bệnh viện',
-		);
-		return true;
-	});
-});
-
-const studyingToday = () => [
-	{
-		course_id: 'K1',
-		course_name: 'Khóa 1',
-		shift_pattern_id: null,
-		start_date: '2026-01-01',
-		end_date: null,
-	},
-];
-
-test('check: điểm danh tự do (không có lịch ca) — lần đầu là vào, ghi khóa + IP + khoảng cách', async () => {
-	reset({ periods: studyingToday() });
-	const r = await svc.check('U1', { ip: '::ffff:10.0.0.5', lat: 1, lng: 2 });
-	assert.equal(r.action, 'check_in');
-	assert.ok(!('merge_action' in r.record));
-	const ins = log.find((l) => l.text.includes('INSERT INTO staff_attendance')).inputs;
-	assert.deepEqual(
-		[ins.shift_id, ins.work_date, ins.course_id, ins.late, ins.distance, ins.ip],
-		[null, todayKeyVN(), 'K1', null, 12, '10.0.0.5'],
-	);
-
-	reset({ periods: studyingToday(), mergeAction: 'UPDATE' });
-	assert.equal((await svc.check('U1', {})).action, 'check_out');
-});
-
-test('check: chọn ca không còn trong giờ điểm danh ⇒ 400', async () => {
-	reset({ periods: studyingToday() });
-	await assert.rejects(svc.check('U1', { shift_id: 1, work_date: todayKeyVN() }), {
-		statusCode: 400,
-		message: /không trong giờ được điểm danh/,
-	});
-});
-
-test('getMine: không phải học viên — không có lựa chọn, lịch 7 ngày trống, chưa cấu hình vị trí', async () => {
+test('getMine: không phải học viên — lịch 7 ngày trống, vẫn trả IP hiện tại', async () => {
 	reset({ trainee: null });
 	const r = await svc.getMine('U9', '::ffff:192.168.1.2');
 	assert.equal(r.is_trainee, false);
-	assert.deepEqual(r.options, []);
 	assert.equal(r.week.length, 7);
 	assert.equal(r.week[0].date, todayKeyVN());
 	assert.ok(r.week.every((d) => d.course_id === null && d.shifts === null));
 	assert.equal(r.current_course, null);
-	assert.deepEqual(
-		[r.client_ip, r.ip_ok, r.configured, r.radius_m],
-		['192.168.1.2', false, false, 150],
-	);
+	assert.equal(r.client_ip, '192.168.1.2');
+	assert.ok(!('options' in r), 'không còn bấm điểm danh trên web');
 	assert.deepEqual(r.leave, { enabled: true, backdate_days: 3, ahead_days: 90, max_span_days: 31 });
 });

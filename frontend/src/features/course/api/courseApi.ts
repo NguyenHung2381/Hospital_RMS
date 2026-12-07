@@ -49,6 +49,10 @@ const toPayload = (form: CourseFormData) => ({
 	training_type_id: form.training_type_id || null,
 	// null = theo kiểu chấm công của loại hình đào tạo
 	attendance_mode: form.attendance_mode || null,
+	// null = theo mẫu ca tuần của loại hình; không có trong form (không xem được mẫu ca) ⇒ không gửi, giữ nguyên
+	...(form.shift_pattern_id !== undefined
+		? { shift_pattern_id: form.shift_pattern_id ? Number(form.shift_pattern_id) : null }
+		: {}),
 	batch_no: form.batch_no ? Number(form.batch_no) : null,
 	is_rolling: form.is_rolling,
 	// Khóa ĐTLT / CTCV: ngày khóa tự tính từ ngày các lớp — không gửi để khỏi ghi đè.

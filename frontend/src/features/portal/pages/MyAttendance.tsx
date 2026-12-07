@@ -12,14 +12,12 @@ import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import LeaveRequestModal from '../components/LeaveRequestModal';
 import {
 	cancelLeaveRequest,
-	checkAttendance,
 	getMyAttendance,
 	getMyLeaveRequests,
 	LEAVE_STATUS,
 	LEAVE_TYPE_TEXT,
 	type AttendanceRow,
 	type LeaveRequest,
-	type CheckOption,
 	type MyAttendance as Data,
 	type ShiftSlot,
 } from '../api/meApi';
@@ -27,23 +25,7 @@ import styles from './SelfService.module.css';
 import own from './MyAttendance.module.css';
 import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
 
-const GEO_ERRORS: Record<number, string> = {
-	1: 'Bạn đã chặn quyền vị trí. Mở cài đặt trình duyệt → cho phép trang này truy cập vị trí rồi thử lại.',
-	2: 'Không xác định được vị trí. Bật GPS/Dịch vụ định vị của thiết bị (Windows: Cài đặt → Quyền riêng tư → Vị trí) rồi thử lại.',
-	3: 'Lấy vị trí quá lâu. Ra gần cửa sổ hoặc bật GPS rồi thử lại.',
-};
 const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-
-const getPosition = () =>
-	new Promise<GeolocationPosition>((resolve, reject) => {
-		if (!window.isSecureContext || !navigator.geolocation)
-			return reject(new Error('Trình duyệt không hỗ trợ định vị (trang cần chạy qua HTTPS).'));
-		navigator.geolocation.getCurrentPosition(resolve, (e) => reject(new Error(GEO_ERRORS[e.code] ?? e.message)), {
-			enableHighAccuracy: true,
-			timeout: 20000,
-			maximumAge: 0,
-		});
-	});
 
 const shiftLabel = (s: Pick<ShiftSlot, 'name' | 'start_time' | 'end_time'>) =>
 	s.name ? `${s.name} (${s.start_time}–${s.end_time})` : 'Điểm danh tự do';
@@ -124,8 +106,6 @@ export default function MyAttendance() {
 	// Ca sắp tới gần nhất (tính lúc tải) — hiện khi chưa tới giờ điểm danh
 	const [next, setNext] = useState<ShiftSlot | null>(null);
 	const [loadError, setLoadError] = useState('');
-	const [checking, setChecking] = useState<string | null>(null);
-	const [checkError, setCheckError] = useState('');
 	const pg = useClientPaging(data?.history ?? []);
 	const enabled = useModules().attendance;
 	const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
@@ -143,7 +123,7 @@ export default function MyAttendance() {
 			.catch((e) => setLoadError(e instanceof Error ? e.message : 'Không thể tải dữ liệu điểm danh'));
 	}, []);
 	useEffect(load, [load]);
-	useRealtimeUpdate(['staff_attendance', 'shift_assignments', 'work_shifts'], load);
+	useRealtimeUpdate(['staff_attendance', 'work_shifts'], load);
 
 	const loadLeaves = useCallback(() => {
 		getMyLeaveRequests()
@@ -179,39 +159,9 @@ export default function MyAttendance() {
 	const leaveOn = (date: string) =>
 		leaves.find((l) => (l.status === 'approved' || l.status === 'pending') && l.from_date <= date && date <= l.to_date);
 
-	const handleCheck = async (o: CheckOption) => {
-		setChecking(slotKey(o));
-		setCheckError('');
-		try {
-			const { coords } = await getPosition();
-			const res = await checkAttendance({
-				lat: coords.latitude,
-				lng: coords.longitude,
-				accuracy: coords.accuracy,
-				shift_id: o.shift_id,
-				work_date: o.work_date,
-			});
-			notify.success(res.action === 'check_in' ? 'Đã điểm danh vào' : 'Đã điểm danh ra');
-			load();
-		} catch (e) {
-			setCheckError(e instanceof Error ? e.message : 'Điểm danh thất bại');
-			load();
-		} finally {
-			setChecking(null);
-		}
-	};
-
 	const blocked = !enabled
 		? 'Chức năng điểm danh đang tắt. Vui lòng liên hệ phòng Đào tạo.'
-		: data && !data.is_trainee
-			? 'Điểm danh chỉ dành cho học viên đang học khóa đào tạo tại bệnh viện.'
-			: data && data.app_enabled === false
-				? 'Điểm danh trên ứng dụng đang tắt. Vui lòng chấm công bằng máy chấm công hoặc báo giảng viên.'
-				: data?.current_course?.methods?.app === false
-					? 'Khóa học của bạn không điểm danh trên ứng dụng. Vui lòng chấm công bằng máy chấm công hoặc báo giảng viên.'
-					: data && !data.configured
-						? 'Quản trị chưa cấu hình điểm danh. Vui lòng liên hệ phòng CNTT.'
-						: '';
+		: 'Điểm danh chỉ dành cho học viên đang học khóa đào tạo tại bệnh viện.';
 	// Không thuộc diện điểm danh (không phải học viên / chức năng tắt): chỉ một câu giải thích.
 	// Trước: vẫn hiện huy hiệu mạng + vị trí, ô lỗi đỏ, thẻ "Đơn xin phép" mời gửi đơn mà không có nút.
 	const notApplicable = !enabled || (data != null && !data.is_trainee);
@@ -220,7 +170,7 @@ export default function MyAttendance() {
 	const hasLeaveCourse = (data?.leave_courses?.length ?? 0) > 0;
 
 	return (
-		<UserLayout pageTitle='Điểm danh ca & xin phép' pageSubtitle='Điểm danh theo ca trong thời gian khóa học (cần mạng bệnh viện và ở trong khuôn viên); có việc đột xuất thì gửi đơn xin nghỉ / đi muộn'>
+		<UserLayout pageTitle='Điểm danh & xin phép' pageSubtitle='Điểm danh bằng máy chấm công vân tay trong thời gian khóa học; có việc đột xuất thì gửi đơn xin nghỉ / đi muộn'>
 			{loadError && !data && (
 				<ErrorState
 					desc={loadError}
@@ -234,7 +184,7 @@ export default function MyAttendance() {
 
 			{data && notApplicable && (
 				<EmptyState
-					title={enabled ? 'Bạn không cần điểm danh ca' : 'Điểm danh ca đang tắt'}
+					title={enabled ? 'Bạn không cần điểm danh' : 'Điểm danh đang tắt'}
 					desc={blocked}
 				/>
 			)}
@@ -249,56 +199,17 @@ export default function MyAttendance() {
 									Khóa đang học: <b>{data.current_course.course_name}</b>
 								</p>
 							)}
-							{/* Điều kiện mạng / vị trí chỉ có nghĩa khi điểm danh được trên ứng dụng */}
-							{!blocked && (
-								<div className={own.conditions}>
-									<Badge tone={data.ip_ok ? 'green' : 'red'} dot>
-										{data.ip_ok ? 'Đang dùng mạng bệnh viện' : 'Chưa kết nối mạng bệnh viện'}
-									</Badge>
-									<Badge tone='gray'>Vị trí trong bán kính {data.radius_m}m</Badge>
-								</div>
-							)}
-
-							{blocked ? (
-								<p className={own.error}>{blocked}</p>
-							) : data.options.length === 0 ? (
-								<p className={own.idle}>
-									{data.current_course ? 'Hiện không có ca nào trong giờ điểm danh.' : 'Hôm nay bạn không có khóa học nào đang diễn ra nên không cần điểm danh.'}
-									{next && (
-										<>
-											{' '}
-											Ca tới: <b>{shiftLabel(next)}</b> ngày {formatDateVN(next.work_date)}.
-										</>
-									)}
-								</p>
-							) : (
-								<div className={own.options}>
-									{data.options.map((o) => {
-										const k = slotKey(o);
-										return (
-											<div key={k} className={own.option}>
-												<div className={own.optionInfo}>
-													<ShiftTag s={o} />
-													<div>
-														<div className={tbl.cellTitle}>{shiftLabel(o)}</div>
-														{o.shift_id != null && <div className={tbl.cellSub}>Ca ngày {formatDateVN(o.work_date)}</div>}
-													</div>
-												</div>
-												<Button
-													size='lg'
-													variant={o.action === 'check_in' ? 'primary' : 'secondary'}
-													loading={checking === k}
-													disabled={!!checking && checking !== k}
-													onClick={() => handleCheck(o)}
-												>
-													{o.action === 'check_in' ? 'Điểm danh vào' : 'Điểm danh ra'}
-												</Button>
-											</div>
-										);
-									})}
-								</div>
-							)}
-							{checkError && <p className={own.error}>{checkError}</p>}
+							<p className={own.idle}>
+								{data.current_course
+									? 'Chấm vân tay ở máy chấm công lúc đầu ca và cuối ca — giờ vào / ra tự cập nhật ở đây.'
+									: 'Hôm nay bạn không có khóa học nào đang diễn ra nên không cần điểm danh.'}
+								{next && (
+									<>
+										{' '}
+										Ca tới: <b>{shiftLabel(next)}</b> ngày {formatDateVN(next.work_date)}.
+									</>
+								)}
+							</p>
 
 							{data.recent.length > 0 && (
 								<div className={own.recent}>
@@ -324,7 +235,7 @@ export default function MyAttendance() {
 											<Notes r={r} />
 										</div>
 									))}
-									<p className={own.note}>Điểm danh ra nhiều lần trong ca thì lấy lần cuối cùng.</p>
+									<p className={own.note}>Chấm nhiều lần trong ca thì giờ vào là lần đầu, giờ ra là lần cuối.</p>
 								</div>
 							)}
 						</Card.Body>
@@ -408,7 +319,7 @@ export default function MyAttendance() {
 							)}
 							{data.current_course?.pattern_name && (
 								<p className={own.note}>
-									Mẫu ca tuần của khóa: {data.current_course.pattern_name}. Ngày được phân ca riêng sẽ theo bảng phân ca.
+									Mẫu ca tuần của khóa: {data.current_course.pattern_name}. Ca trực không cần xếp lịch — chấm vân tay đầu và cuối ca trực là được ghi.
 								</p>
 							)}
 						</Card.Body>

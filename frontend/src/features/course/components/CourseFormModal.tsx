@@ -6,6 +6,7 @@ import { DatePicker, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { Toggle } from '@/shared/components/Input/Toggle';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { apiClient } from '@/shared/api/axios';
+import { patternApi, type ShiftPattern } from '@/features/staff-attendance/api/shiftApi';
 import { CLASS_TYPES, EMPTY_FORM, TRAINING_TYPE, type Course, type CourseFormData } from '../types/course.type';
 import { courseToForm } from '../utils/courseForm';
 
@@ -16,6 +17,7 @@ interface SimpleItem {
 
 interface TypeItem extends SimpleItem {
 	attendance_mode?: AttendanceMode;
+	shift_pattern_id?: number | null;
 }
 
 interface ProgramOption extends SimpleItem {
@@ -130,12 +132,21 @@ export function CourseFormModal({
 	const [programs, setPrograms] = useState<ProgramOption[]>([]);
 	const [types, setTypes] = useState<TypeItem[]>([]);
 	// Kiểu chấm công của loại hình đang chọn — khóa để "Theo loại hình" thì dùng kiểu này
-	const typeMode = types.find((t) => t.id === form.training_type_id)?.attendance_mode;
+	const selectedType = types.find((t) => t.id === form.training_type_id);
+	const typeMode = selectedType?.attendance_mode;
+	// null = chưa tải / không có quyền xem mẫu ca (phân hệ Ca & điểm danh) ⇒ ẩn ô chọn mẫu, không gửi
+	const [patterns, setPatterns] = useState<ShiftPattern[] | null>(null);
+	const effectiveMode = form.attendance_mode || typeMode || 'both';
+	const usesShifts = effectiveMode === 'shift' || effectiveMode === 'both';
+	// Mẫu khóa sẽ dùng khi để "Theo loại hình": mẫu của loại hình ⇒ mẫu mặc định toàn viện
+	const inheritedPattern =
+		patterns?.find((p) => p.id === selectedType?.shift_pattern_id) ?? patterns?.find((p) => p.is_default);
 
 	useEffect(() => {
 		apiClient.get<{ data: SimpleItem[] }>('/training-forms?limit=0').then((r) => setForms(r.data)).catch(() => {});
 		apiClient.get<{ data: ProgramOption[] }>('/training-programs?limit=0').then((r) => setPrograms(r.data)).catch(() => {});
 		apiClient.get<{ data: TypeItem[] }>('/training-types?limit=0').then((r) => setTypes(r.data)).catch(() => {});
+		patternApi.list().then(setPatterns).catch(() => {});
 	}, []);
 	// Nhãn / bắt buộc / giới hạn / trường tùy chỉnh theo Cấu hình form
 	const cfg = useFormConfig('course', 'admin');
@@ -177,12 +188,19 @@ export function CourseFormModal({
 	};
 
 	// Khóa mở liên tục không dùng ngày khóa / cửa sổ đăng ký — xóa khi lưu cho khỏi lệch.
-	const submit = () =>
+	// Mẫu ca: không xem được danh sách mẫu ⇒ không gửi (giữ mẫu đã gán ở trang Ca & mẫu ca tuần);
+	// khóa không chấm theo ca ⇒ gỡ mẫu riêng.
+	const submit = () => {
+		const { shift_pattern_id, ...rest } = form;
+		const base = {
+			...rest,
+			...(patterns ? { shift_pattern_id: usesShifts ? shift_pattern_id : '' } : {}),
+			custom,
+		};
 		onSave(
-			form.is_rolling
-				? { ...form, start_date: '', end_date: '', enrollment_start_date: '', enrollment_end_date: '', custom }
-				: { ...form, custom },
+			form.is_rolling ? { ...base, start_date: '', end_date: '', enrollment_start_date: '', enrollment_end_date: '' } : base,
 		);
+	};
 
 	const set =
 		(k: keyof CourseFormData) =>
@@ -362,6 +380,34 @@ export function CourseFormModal({
 						))}
 					</select>
 				</FormField>
+				{usesShifts && patterns && (
+					<FormField
+						label='Mẫu ca tuần'
+						htmlFor={fid('shift_pattern_id')}
+						help='Ngày học và giờ vào / ra của học viên theo mẫu này. Ca trực không cần có trong mẫu — chấm ở máy là được ghi.'
+						style={full}
+					>
+						<select
+							id={fid('shift_pattern_id')}
+							className={styles.formInput}
+							value={form.shift_pattern_id ?? ''}
+							onChange={(e) => setForm((f) => ({ ...f, shift_pattern_id: e.target.value }))}
+						>
+							<option value=''>
+								Theo loại hình
+								{inheritedPattern ? ` (${inheritedPattern.name})` : ''}
+							</option>
+							{patterns.map((p) => (
+								<option
+									key={p.id}
+									value={String(p.id)}
+								>
+									{p.name}
+								</option>
+							))}
+						</select>
+					</FormField>
+				)}
 				<FormField
 					label='Chương trình đào tạo áp dụng'
 					help={

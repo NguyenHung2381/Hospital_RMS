@@ -286,6 +286,8 @@ const moveBack = async (tx, k, s, m, actorId) => {
 	);
 	await back('trainee_fingerprints', 'trainee_id', 'finger_index', 'SMALLINT', m.fingers);
 	await back('attendance_punches', 'trainee_id', 'id', 'BIGINT', m.punches);
+	await back('shift_assignments', 'trainee_id', 'id', 'INT', m.shift_assignments);
+	await back('staff_attendance', 'trainee_id', 'id', 'INT', m.attendance);
 
 	const pairs = pairsJson(m);
 	if (m.pin_links?.length || m.device_pins?.length) {
