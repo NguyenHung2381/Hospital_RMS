@@ -110,7 +110,7 @@ install(async (text, inputs) => {
 				class_min: 1,
 			},
 		];
-	if (/e\.course_id <> @course_id/.test(text)) {
+	if (/e\.status = 'waitlisted' AND e\.course_id <> @course_id/.test(text)) {
 		const scoped = /la\.course_id = c\.id/.test(text) && 'actor_id' in inputs;
 		return world.waitlist
 			.filter((w) => w.course_id !== inputs.course_id)

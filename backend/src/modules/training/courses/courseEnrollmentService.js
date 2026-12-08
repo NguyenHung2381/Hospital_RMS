@@ -22,7 +22,6 @@ const { getById } = require('./courseService');
 const { httpError } = require('../../../utils/httpError');
 const enrollmentProgramService = require('./enrollmentProgramService');
 const programClassService = require('./programClassService');
-const systemSettingService = require('../../settings/systemSettingService');
 const formCustomValueService = require('../../forms/formCustomValueService');
 const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const { DOC_STATE_SQL } = require('../trainees/traineeDocumentSql');
@@ -94,32 +93,37 @@ const getEnrollment = async (enrollmentId, { sensitive = false } = {}) => {
 	return row;
 };
 
-// Cấu hình TRAINING_ALLOW_MULTI_PROGRAM = 'false' ⇒ học viên đang học / chờ một chương
-// trình khác chưa kết thúc (ngày lớp, không có thì ngày khóa) thì không ghi danh thêm.
-const assertSingleProgram = async (traineeId, programId) => {
-	if ((await systemSettingService.getValue('TRAINING_ALLOW_MULTI_PROGRAM', 'true')) !== 'false')
-		return;
+// Học viên đang học / chờ duyệt / trong danh sách chờ ở một khóa KHÁC chưa kết thúc thì không
+// ghi danh khóa mới — áp cho mọi đường ghi danh (cổng công khai, cổng học viên, ghi danh hộ,
+// nhập Excel). Kết thúc = tiến độ Hoàn thành / Nghỉ học, hoặc đã qua ngày kết thúc (của hồ sơ
+// thực hành, không có thì của lớp, rồi của khóa); khóa đã hủy và hồ sơ bị từ chối / rút không tính.
+// Thay cho cấu hình TRAINING_ALLOW_MULTI_PROGRAM (cũ: chỉ kiểm khi tắt và chỉ khác chương trình).
+const STUDYING_ELSEWHERE_SQL = `
+      SELECT c.name AS course_name
+      FROM course_enrollments e
+      JOIN courses c ON c.id = e.course_id AND c.status <> 'cancelled'
+      LEFT JOIN course_programs cp ON ${programClassService.CLASS_JOIN_SQL('cp', 'e')}
+      WHERE e.trainee_id = @trainee_id AND e.course_id <> @course_id
+        AND e.status IN ('pending', 'approved', 'waitlisted')
+        AND COALESCE(e.progress_status, 'in_progress') = 'in_progress'
+        AND (COALESCE(e.end_date, cp.end_date, c.end_date) IS NULL
+             OR COALESCE(e.end_date, cp.end_date, c.end_date) >= ${vnTodaySql})
+      ORDER BY e.id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`;
+
+const assertNotStudyingElsewhere = async (courseId, traineeId) => {
 	const pool = await getPool();
 	const busy = (
 		await pool
 			.request()
 			.input('trainee_id', sql.VarChar(20), traineeId)
-			.input('program_id', sql.VarChar(20), programId).query(`
-      SELECT tp.name AS program_name, c.name AS course_name
-      FROM course_enrollments e
-      JOIN courses c ON c.id = e.course_id AND c.status <> 'cancelled'
-      JOIN training_programs tp ON tp.id = e.program_id
-      LEFT JOIN course_programs cp ON ${programClassService.CLASS_JOIN_SQL('cp', 'e')}
-      WHERE e.trainee_id = @trainee_id AND e.program_id <> @program_id
-        AND e.status IN ('pending', 'approved', 'waitlisted')
-        AND (COALESCE(cp.end_date, c.end_date) IS NULL
-             OR COALESCE(cp.end_date, c.end_date) >= ${vnTodaySql})
-      ORDER BY e.id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`)
+			.input('course_id', sql.VarChar(20), courseId)
+			.query(STUDYING_ELSEWHERE_SQL)
 	).recordset[0];
 	if (busy)
 		throw httpError(
 			409,
-			`Học viên đang theo học chương trình "${busy.program_name}" (${busy.course_name}) — hệ thống không cho học nhiều chương trình cùng lúc.`,
+			`Học viên đang học khóa "${busy.course_name}" chưa kết thúc — không đăng ký được khóa học khác.`,
+			{ code: 'STUDYING_ELSEWHERE', courseName: busy.course_name },
 		);
 };
 
@@ -174,13 +178,13 @@ const registerTrainee = async (
 		throw httpError(403, 'Khóa học hiện không trong thời gian đăng ký.');
 	}
 	await assertNotLecturerOfCourse(courseId, traineeId);
+	await assertNotStudyingElsewhere(courseId, traineeId);
 	// Khóa có chương trình ⇒ mỗi lượt ghi danh theo đúng 1 chương trình (khóa chỉ
 	// có 1 thì tự chọn). Khóa chưa gán chương trình nào thì ghi danh trơn như cũ.
 	if (!programId && course.program_ids.length === 1) programId = course.program_ids[0];
 	if (!programId && course.program_ids.length)
 		throw httpError(400, 'Vui lòng chọn chương trình học.');
 	if (programId) await enrollmentProgramService.assertProgramInCourse(courseId, programId);
-	if (programId) await assertSingleProgram(traineeId, programId);
 	// Lớp đầy: ngoại viện bị chặn ngay khi đăng ký (12b); nội viện vẫn nhận, duyệt thì vào danh sách chờ.
 	if (programId) await programClassService.assertRoomForTrainee(course, programId, traineeId);
 

@@ -224,12 +224,16 @@ const enrollTrainee = async (ctx, traineeId) => {
 // hồ sơ cũ thiếu ngày sinh / ghi danh hồ sơ đó bị từ chối): KHÔNG đụng tới hồ sơ đã có
 // và không đính giấy tờ vào đó. Lưu thành hồ sơ mới KHÔNG có CCCD (tránh chỉ mục duy nhất
 // uq_trainees_national_id) kèm ghi chú để phòng Đào tạo đối chiếu thủ công.
-const queueUnverified = async (ctx) => {
+// studyingIn: khớp đúng chủ hồ sơ nhưng hồ sơ đó đang học khóa này (chưa kết thúc) ⇒ ghi rõ để
+// phòng Đào tạo không duyệt hồ sơ mới (hồ sơ mới không CCCD nên kiểm tra lúc ghi danh không thấy).
+const queueUnverified = async (ctx, { studyingIn = null } = {}) => {
 	const trainee = await traineeService.create(
 		{
 			...ctx.traineeData,
 			national_id: null,
-			notes: `Đăng ký công khai chưa xác minh: người đăng ký khai CCCD ${ctx.data.national_id} nhưng không khớp (ngày sinh + họ tên) với hồ sơ đã có. Phòng Đào tạo đối chiếu trước khi duyệt.`,
+			notes: studyingIn
+				? `Đăng ký công khai trùng học viên đang học: CCCD ${ctx.data.national_id} khớp (ngày sinh + họ tên) hồ sơ đang học khóa "${studyingIn}" chưa kết thúc — học viên đang học không được đăng ký khóa khác, không duyệt hồ sơ này.`
+				: `Đăng ký công khai chưa xác minh: người đăng ký khai CCCD ${ctx.data.national_id} nhưng không khớp (ngày sinh + họ tên) với hồ sơ đã có. Phòng Đào tạo đối chiếu trước khi duyệt.`,
 		},
 		null,
 	);
@@ -293,10 +297,12 @@ const registerExternal = async (data, byKind, custom, { otpRequired, emailProof,
 		// Chủ hồ sơ: ghi danh vào hồ sơ đã có, KHÔNG sửa hồ sơ đó bằng dữ liệu form
 		return await enrollTrainee(ctx, existing.id);
 	} catch (err) {
-		// 409 phụ thuộc hồ sơ (đang học chương trình khác, lớp đầy, đã ghi danh...) không
+		// 409 phụ thuộc hồ sơ (đang học khóa khác, lớp đầy, đã ghi danh...) không
 		// được trả nguyên văn cho người ẩn danh — như nhánh không khớp.
 		if (err?.statusCode !== 409) throw err;
-		return queueUnverified(ctx);
+		return queueUnverified(ctx, {
+			studyingIn: err.code === 'STUDYING_ELSEWHERE' ? err.courseName : null,
+		});
 	}
 };
 
@@ -325,7 +331,7 @@ const registerInternal = async (data, byKind, custom, { otpRequired, emailProof,
 		// không nhắc tên chương trình / khóa khác.
 		throw httpError(
 			409,
-			'Nhân viên này đã có đăng ký ở khóa học này hoặc đang theo học chương trình khác. Vui lòng liên hệ Trung tâm Đào tạo và Chỉ đạo tuyến.',
+			'Nhân viên này đã có đăng ký ở khóa học này hoặc đang theo học khóa học khác chưa kết thúc. Vui lòng liên hệ Trung tâm Đào tạo và Chỉ đạo tuyến.',
 		);
 	}
 

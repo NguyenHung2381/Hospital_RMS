@@ -652,15 +652,6 @@ export const SECTIONS: Section[] = [
 				title: 'Lớp học ĐTLT / CTCV',
 				fields: [
 					{
-						key: 'TRAINING_ALLOW_MULTI_PROGRAM',
-						label: 'Cho học nhiều chương trình cùng lúc',
-						hint: 'Tắt thì học viên đang học (hoặc chờ) một chương trình chưa kết thúc không ghi danh được chương trình khác.',
-						type: 'bool',
-						defaultOn: true,
-						onText: 'Cho phép',
-						offText: 'Không cho phép',
-					},
-					{
 						key: 'TRAINING_CLASS_PREP_DAYS',
 						label: 'Chuẩn bị trước khai giảng',
 						hint: 'Gợi ý ngày bắt đầu lớp = thứ Hai đầu tiên sau (hôm nay + số ngày này).',
