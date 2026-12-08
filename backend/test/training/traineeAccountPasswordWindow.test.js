@@ -83,9 +83,15 @@ test('mật khẩu cấp quá 7 ngày nhưng lớp chưa kết thúc (hoặc m�
 test('lớp đã kết thúc quá 7 ngày / không có lượt ghi danh / không biết tài khoản ⇒ hết hạn', async () => {
 	const issuedAt = new Date(Date.now() - 30 * DAY);
 	world.anchor = dateOnly(Date.now() - 9 * DAY);
-	assert.equal(await policy.isExpired({ mustChangePassword: true, issuedAt, userId: 'HV000001' }), true);
+	assert.equal(
+		await policy.isExpired({ mustChangePassword: true, issuedAt, userId: 'HV000001' }),
+		true,
+	);
 	world.anchor = null;
-	assert.equal(await policy.isExpired({ mustChangePassword: true, issuedAt, userId: 'HV000001' }), true);
+	assert.equal(
+		await policy.isExpired({ mustChangePassword: true, issuedAt, userId: 'HV000001' }),
+		true,
+	);
 	log.length = 0;
 	assert.equal(await policy.isExpired({ mustChangePassword: true, issuedAt }), true);
 	assert.equal(anchorQueries().length, 0);
@@ -94,7 +100,10 @@ test('lớp đã kết thúc quá 7 ngày / không có lượt ghi danh / không
 test('còn hạn theo mốc lưu / đã tự đổi mật khẩu ⇒ không tra lượt ghi danh', async () => {
 	log.length = 0;
 	const fresh = new Date(Date.now() - 2 * DAY);
-	assert.equal(await policy.isExpired({ mustChangePassword: true, issuedAt: fresh, userId: 'U1' }), false);
+	assert.equal(
+		await policy.isExpired({ mustChangePassword: true, issuedAt: fresh, userId: 'U1' }),
+		false,
+	);
 	assert.equal(
 		await policy.isExpired({ mustChangePassword: false, issuedAt: new Date(0), userId: 'U1' }),
 		false,

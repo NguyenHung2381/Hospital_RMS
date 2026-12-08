@@ -18,6 +18,7 @@ const { isUniqueViolation, constraintName } = require('../../../utils/dbErrors')
 const logger = require('../../../config/logger');
 const { nextId } = require('../../../utils/idGenerator');
 const userStatusCache = require('../../../permissions/userStatusCache');
+const tempPasswordPolicy = require('../../../permissions/tempPasswordPolicy');
 const { norm } = require('../../../utils/vietnameseText');
 // Gọi qua module (không destructure) để test thay được khóa
 const dbModule = require('../../../config/db');
@@ -88,6 +89,9 @@ const defaultPasswordAnchor = async (userId) => {
 	).recordset[0];
 	return row?.anchor ?? null;
 };
+// Hạ tầng (tempPasswordPolicy) không require ngược module nghiệp vụ ⇒ đăng ký từ đây; file này
+// được nạp qua route học viên lúc khởi động app.
+tempPasswordPolicy.setAnchorLookup(defaultPasswordAnchor);
 
 // Tên đăng nhập đã thuộc tài khoản nào chưa (users.username so không phân biệt hoa thường)
 const usernameTakenInTx = async (tx, username) =>

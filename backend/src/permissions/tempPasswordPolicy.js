@@ -47,15 +47,21 @@ const deadlineOf = (issuedAt, days) => {
 // thì ngày khai giảng) muộn nhất trong các lượt ghi danh còn hiệu lực + TTL — tính lúc kiểm tra,
 // nên tài khoản cấp lúc duyệt, đổi lịch lớp, không có email nhận thư… đều theo lịch học hiện tại.
 // Chỉ tra lượt ghi danh khi mốc lưu trong users đã quá hạn (đa số request không tốn thêm câu nào).
+// Hàm tra do traineeAccountService đăng ký (setAnchorLookup): hạ tầng không require module nghiệp
+// vụ (scripts/check.js deps). Chưa đăng ký ⇒ chỉ tính theo mốc lưu.
+/** @type {((userId: string) => Promise<Date | null>) | null} */
+let anchorLookup = null;
+const setAnchorLookup = (fn) => {
+	anchorLookup = fn;
+};
+
 const isExpired = async ({ mustChangePassword, issuedAt, userId }, now = Date.now()) => {
 	if (!mustChangePassword || !issuedAt) return false;
 	const days = await ttlDays();
 	const deadline = deadlineOf(issuedAt, days);
 	if (!deadline || now < deadline.getTime()) return false;
-	if (!userId) return true;
-	// require muộn: traineeAccountService kéo theo nhiều module (vòng require qua userService)
-	const { defaultPasswordAnchor } = require('../modules/training/trainees/traineeAccountService');
-	const extended = deadlineOf(await defaultPasswordAnchor(userId), days);
+	if (!userId || !anchorLookup) return true;
+	const extended = deadlineOf(await anchorLookup(userId), days);
 	return !extended || now >= extended.getTime();
 };
 
@@ -75,5 +81,6 @@ module.exports = {
 	ttlDays,
 	deadlineOf,
 	isExpired,
+	setAnchorLookup,
 	validateSetting,
 };
