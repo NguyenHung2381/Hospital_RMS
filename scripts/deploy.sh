@@ -20,9 +20,12 @@
 #      xem container có bị restart không. Thành công thì in bảng thời gian từng giai đoạn.
 #   6. Hỏng (compose up lỗi hoặc smoke test hỏng) → quay lại image cũ. Lịch sử ghi
 #      ROLLED-BACK chỉ khi bản cũ khởi động lại và qua smoke test; không thì
-#      ROLLBACK-FAILED (hệ thống đang hỏng, cần người). Migration KHÔNG tự hoàn tác: chỉ viết migration
-#      tương thích ngược (thêm cột/bảng, không xoá/đổi tên ngay); cần thì
+#      ROLLBACK-FAILED (hệ thống đang hỏng, cần người). Migration vừa chạy chỉ được hoàn
+#      tác khi có file backend/database/rollback/<cùng tên>.sql; còn lại giữ nguyên — nên
+#      viết migration tương thích ngược (thêm cột/bảng, không xoá/đổi tên ngay); cần thì
 #      pg_restore từ file backup ở bước 3.
+#   Deploy bản CŨ HƠN bản đang chạy (rollback tay): trước bước 3, hoàn tác (bằng image
+#   đang chạy) các migration có file hoàn tác mà bản đích không có.
 # Lịch sử triển khai ghi vào $DEPLOY_DIR/logs/deploy-history.log.
 #
 # Biến môi trường (đều tuỳ chọn):
@@ -38,8 +41,10 @@
 #   SMOKE_TIMEOUT       giây chờ bản mới khoẻ trước khi coi là hỏng, mặc định 180
 #   MIN_FREE_GB         dung lượng trống tối thiểu ở thư mục dữ liệu Docker, mặc định 3
 #   MIGRATION_DB_USER / MIGRATION_DB_PASSWORD
-#                       role có quyền ALTER (rms_migrate), chỉ dùng cho bước migration
-#                       và pg_dump. Trống: migration chạy bằng DB_USER trong backend/.env.
+#                       role có quyền ALTER (mặc định rms_migrate), chỉ dùng cho bước
+#                       migration và pg_dump. Không đặt mật khẩu: lấy từ PGPASSWORD hoặc
+#                       ~/.pgpass; không có thì dừng — KHÔNG rơi về DB_USER của app (rms_app
+#                       thiếu quyền CREATE trên schema public).
 #   MIGRATION_BACKUP_DIR thư mục backup trước migration (pg_dump chạy trên máy này)
 #   MIGRATION_DB_HOST / MIGRATION_DB_PORT / MIGRATION_DB_NAME
 #                       nơi pg_dump kết nối (mặc định 127.0.0.1 / 5432 / rms_hospital)

@@ -1,0 +1,75 @@
+# Quét lại image ĐANG CHẠY production bằng Trivy (cơ sở dữ liệu lỗ hổng mới nhất).
+# Image chỉ được quét lúc build (build-image.yml); lỗ hổng công bố SAU đó, hoặc vài tuần
+# không ai push (image không được build lại lấy bản vá), thì không ai biết. Job này lấp chỗ
+# đó. ci.yml gọi ở lần chạy theo lịch tuần; chạy tay được ở Actions → "Kiểm tra · Image
+# production".
+#
+# Bản production = commit của bản phát hành prod-* mới nhất (deploy.yml tạo sau mỗi lần
+# production đổi bản, kể cả rollback). Deploy tay bằng scripts/deploy.sh ngoài GitHub
+# không tạo bản phát hành → không thấy ở đây.
+# Cùng tiêu chí chặn với lúc build (scripts/ci/scan-image.sh): lỗ hổng CRITICAL đã có bản
+# vá, bí mật HIGH+. Hỏng → lần chạy CI theo lịch đỏ → ci-notify.yml mở issue "ci-hong".
+# Xử lý: nâng gói / base image, hoặc chỉ cần push 1 commit vào main — image quá
+# MAX_AGE_DAYS ngày được build lại lấy bản vá (build-image.yml) rồi deploy.
+name: Kiểm tra · Image production
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  scan:
+    name: Trivy · image production đang chạy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bản production hiện tại
+        id: prod
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" \
+            --jq '[.[] | select((.draft | not) and (.tag_name | startswith("prod-")))][0].tag_name // empty')
+          if [ -z "$tag" ]; then
+            echo "::warning::Chưa có bản phát hành prod-* — không xác định được bản production, bỏ qua"
+            exit 0
+          fi
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Không đọc được commit của $tag ('$sha')"; exit 1; }
+          echo "Production: $tag (${sha::7})"
+          { echo "tag=$tag"; echo "sha=$sha"; } >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.prod.outputs.sha
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Quét
+        if: steps.prod.outputs.sha
+        env:
+          TAG: ${{ steps.prod.outputs.tag }}
+          SHA: ${{ steps.prod.outputs.sha }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          echo "### Image production: $TAG (\`${SHA::7}\`)" >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          for app in backend frontend; do
+            image="$registry/hospital_rms-$app:$SHA"
+            if ! docker pull -q "$image" >/dev/null; then
+              echo "::error::Không kéo được $image"
+              status=1
+              continue
+            fi
+            bash scripts/ci/scan-image.sh "$app" "$image" "$RUNNER_TEMP/trivy" || status=1
+          done
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Image production $TAG cần bản vá — nâng gói / base image, hoặc push 1 commit vào main để build lại image (quá 7 ngày) rồi deploy"
+          fi
+          exit "$status"

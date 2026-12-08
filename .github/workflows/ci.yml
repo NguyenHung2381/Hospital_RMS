@@ -10,7 +10,8 @@
 #   check-governance.yml    Tuân thủ: giấy phép thư viện, quy tắc migration, vết duyệt thay đổi vào main
 #   check-backend.yml       Lint/format/kiểu · kiến trúc · test theo nhóm · coverage · PostgreSQL
 #   check-frontend.yml      Lint + kiểu · build production
-#   check-image.yml         Chạy thử bản production: image prod + compose + deploy.sh + tự rollback
+#   check-image.yml         Chạy thử bản production: image prod + Trivy + compose + deploy.sh + tự rollback
+#   scan-production.yml     (lịch tuần) Trivy quét lại image production đang chạy — lỗ hổng mới công bố
 #   build-image.yml         Build image 1 lần (tag = SHA), Trivy (lỗ hổng + bí mật), SBOM + provenance → GHCR, ký cosign
 #   deploy.yml              Cổng (SHA trên main + CI xanh) → xác minh chữ ký → deploy → bản ghi kiểm toán
 #   ci-notify.yml           Sau khi CI kết thúc: hỏng → issue "ci-hong" kèm lỗi; xanh lại → đóng issue
@@ -69,7 +70,8 @@ jobs:
             --jq '.[] | .filename, (.previous_filename // empty)' | sort -u)
           printf '%s\n' "$files" | sed 's/^/  /'
           has() { if printf '%s\n' "$files" | grep -qE "$1"; then echo true; else echo false; fi; }
-          all=$(has '^(\.github/workflows/|scripts/ci/)')
+          # .github/ci-tools/: PR nâng công cụ quét (Trivy...) phải chạy cả phần build + quét image
+          all=$(has '^(\.github/workflows/|\.github/ci-tools/|scripts/ci/)')
           backend=$(has '^(backend/|infra/postgresql/)')
           frontend=$(has '^frontend/')
           # Thứ gì vào image / cách chạy image trên server → chạy thử bản production
@@ -140,11 +142,20 @@ jobs:
     permissions:
       contents: read
 
+  # Lịch tuần: quét lại image production đang chạy (lỗ hổng công bố sau lần build cuối)
+  production-image:
+    name: Image production
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/scan-production.yml
+    permissions:
+      contents: read
+      packages: read
+
   # Check bắt buộc duy nhất cho branch protection. Phần bị bỏ qua (PR không
   # đụng tới) tính là đạt; hỏng hoặc bị huỷ thì đỏ.
   result:
     name: CI · kết quả
-    needs: [changes, dependencies, secrets, sast, codeql, infra, governance, backend, frontend, smoke]
+    needs: [changes, dependencies, secrets, sast, codeql, infra, governance, backend, frontend, smoke, production-image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
