@@ -10,8 +10,9 @@
 # mặc định 30) → mở 1 issue nhãn "runner-offline" (đang có thì thôi, không bình luận lặp).
 # Hết job kẹt → tự đóng issue. Chỉ đọc API Actions, không checkout, không chạy mã của repo,
 # không cần secret (kiểm tra trạng thái runner trực tiếp phải có PAT quyền admin).
-# Xử lý: Settings → Actions → Runners; trên máy chủ: sudo ~github-runner/actions-runner/svc.sh
-# status | start; journalctl -u 'actions.runner.*' (infra/cai-dat-may-ao-ubuntu.md mục 15).
+# Xử lý: Settings → Actions → Runners; trên máy chủ: systemctl status 'actions.runner.*',
+# sudo journalctl -u 'actions.runner.*' — log "registration has been deleted" thì phải đăng ký
+# lại runner (infra/cai-dat-may-ao-ubuntu.md mục 15.5).
 name: Theo dõi · Hàng chờ deploy
 
 on:
@@ -74,7 +75,8 @@ jobs:
 
           $stuck
           Kiểm tra: Settings → Actions → Runners (trạng thái Online / Offline). Trên máy chủ:
-          \`sudo ~github-runner/actions-runner/svc.sh status\` (dừng thì \`start\`), \`journalctl -u 'actions.runner.*'\` — infra/cai-dat-may-ao-ubuntu.md mục 15.
+          \`systemctl status 'actions.runner.*'\` (dừng thì \`sudo systemctl start <tên dịch vụ>\`), \`sudo journalctl -u 'actions.runner.*' -n 30\`.
+          Log báo \`registration has been deleted\` (runner offline lâu, GitHub đã xoá đăng ký) thì khởi động lại không đủ — đăng ký lại runner theo infra/cai-dat-may-ao-ubuntu.md mục 15.5.
           Runner nhận lại job thì hàng chờ tự chạy tiếp, không cần chạy lại CI. Job chờ quá 24 giờ GitHub tự huỷ → chạy lại lần CI của commit mới nhất trên main.
           Issue tự đóng khi không còn job kẹt."
           gh label create "$label" --color D93F0B --description "Runner máy chủ không nhận job" --repo "$repo" 2>/dev/null || true

@@ -1343,6 +1343,24 @@ sudo ./svc.sh start
 sudo ./svc.sh status
 ```
 
+Runner cài bằng user khác hoặc ở thư mục khác (vd `/home/<user>/actions-runner`) thì ở mọi lệnh trong mục 15, thay `/home/github-runner/actions-runner` và `github-runner` bằng giá trị thật. Xem bằng lệnh `systemctl show --no-pager -p WorkingDirectory,User 'actions.runner.*'`.
+
+**Giữ runner luôn chạy (bắt buộc).** Cập nhật tự động hằng ngày (`unattended-upgrades`, mục 4, khoảng 06:00) gọi `needrestart` để khởi động lại các dịch vụ dùng thư viện vừa vá, trong đó có runner. Runner có thể không lên lại. Nếu nó offline vài giờ, GitHub có thể xoá đăng ký runner, và khi đó phải đăng ký lại (15.5). Sự cố ngày 08/12/2026 xảy ra đúng như vậy: deploy nằm chờ cả ngày. Các lệnh dưới chặn cả hai: cập nhật tự động không đụng vào runner nữa, và runner bị tắt vì bất kỳ lý do gì cũng tự bật lại sau 30 giây:
+
+```bash
+UNIT=$(systemctl list-units --all --plain --no-legend 'actions.runner.*' | awk '{print $1}')
+echo "$UNIT"      # phải ra đúng 1 tên dịch vụ
+echo '$nrconf{override_rc}{qr(^actions\.runner\.)} = 0;' | sudo tee /etc/needrestart/conf.d/50-github-runner.conf
+sudo mkdir -p "/etc/systemd/system/$UNIT.d"
+printf '[Unit]\nStartLimitIntervalSec=0\n\n[Service]\nRestart=always\nRestartSec=30\n' \
+  | sudo tee "/etc/systemd/system/$UNIT.d/restart.conf"
+sudo systemctl daemon-reload && sudo systemctl enable "$UNIT" && sudo systemctl restart "$UNIT"
+systemctl show -p Restart,RestartUSec,ActiveState "$UNIT"   # Restart=always, RestartUSec=30s, active
+sudo needrestart -r l | grep -i runner                       # không in ra gì
+```
+
+Sau bước này, runner chỉ được khởi động lại khi máy reboot hoặc khi bạn khởi động lại bằng tay. Bản vá thư viện có hiệu lực với runner từ lần đó. Đổi tên runner (đăng ký lại với `--name` khác) thì tên dịch vụ cũng đổi, nên phải chạy lại khối lệnh này.
+
 **Khoá runner chỉ cho deploy từ `main` (bắt buộc).** Không có bước này, ai có quyền ghi repo cũng có thể đẩy một nhánh chứa workflow `runs-on: [self-hosted, rms-production]` và chạy lệnh bất kỳ trên máy này. Hook dưới đây chạy trước mỗi job, từ chối mọi job không phải `ci.yml` / `deploy.yml` trên nhánh `main`. File cài do root sở hữu nên job không sửa được:
 
 ```bash
@@ -1395,6 +1413,53 @@ Script ghi secret mới vào đúng nơi đang giữ: `backend/.env.production`,
 
 ---
 
+### 15.5. Runner offline / đăng ký bị xoá
+
+Dấu hiệu: job *Deploy production* nằm *Queued* mãi, có issue `runner-offline` (do `monitor-deploy-queue.yml` mở sau 30 phút), trang *Settings → Actions → Runners* báo runner *Offline* hoặc không còn runner.
+
+Trên máy ảo, xem runner đang ở đâu và log nói gì:
+
+```bash
+systemctl list-units --all --no-pager 'actions.runner.*'
+systemctl show --no-pager -p WorkingDirectory,User,ActiveState 'actions.runner.*'
+sudo journalctl -u 'actions.runner.*' -n 30 --no-pager
+```
+
+| Log / hiện tượng | Xử lý |
+|---|---|
+| Dịch vụ `inactive (dead)`, log không có lỗi | Trong thư mục runner: `sudo ./svc.sh start`. Rồi làm bước *Giữ runner luôn chạy* (15.1) nếu chưa làm |
+| `The runner registration has been deleted from the server, please re-configure` | GitHub đã xoá đăng ký (runner offline lâu, hoặc có người xoá). Khởi động lại không đủ: đăng ký lại theo các lệnh dưới |
+| `An error occurred: Value cannot be null. (Parameter 'configuredSettings')` | Đã xoá cấu hình cũ nhưng chưa đăng ký lại xong. Đăng ký lại |
+| `config.sh` báo `Cannot configure the runner because it is already configured` | Còn sót file cấu hình cũ. Runner bản mới có thêm `.runner_migrated`, `.credentials_migrated`. Xoá theo lệnh dưới rồi chạy lại `config.sh` |
+
+**Đăng ký lại runner.** Trên GitHub: *Settings → Actions → Runners*, xoá runner *Offline* cùng tên nếu còn. Sau đó bấm *New self-hosted runner* → *Linux*, chép giá trị sau `--token`. Token chỉ sống 1 giờ. Không dán token vào chat hay ticket: ai có token còn hạn cũng gắn được máy lạ làm runner của repo. Trên máy ảo, trong thư mục runner (`WorkingDirectory` ở trên), chạy với user runner (`User` ở trên):
+
+```bash
+cd /home/github-runner/actions-runner
+grep -h agentName .runner .runner_migrated 2>/dev/null    # tên cũ, dùng lại ở --name
+cp .env ~/runner.env.bak                                  # giữ cấu hình hook (ACTIONS_RUNNER_HOOK_JOB_STARTED)
+sudo ./svc.sh stop; sudo ./svc.sh uninstall
+rm -f .runner .runner_migrated .credentials .credentials_migrated .credentials_rsaparams .service
+sudo -u github-runner ./config.sh --url https://github.com/<owner>/Hospital_RMS --token <TOKEN> \
+  --labels rms-production --name <tên cũ> --unattended --replace
+sudo ./svc.sh install github-runner
+sudo ./svc.sh start
+cat .env      # phải còn ACTIONS_RUNNER_HOOK_JOB_STARTED=… và RMS_RUNNER_REPO=…
+```
+
+- `.env` mất hai dòng hook thì chép lại từ bản sao (`cp ~/runner.env.bak .env`), rồi `sudo ./svc.sh stop && sudo ./svc.sh start`.
+- `config.sh` phải in `Runner successfully added` và `Settings Saved`. Log dịch vụ (`sudo journalctl -u 'actions.runner.*' -n 5`) phải có `Listening for Jobs`. Trang Runners phải báo *Idle*.
+- Giữ đúng tên cũ thì cấu hình *Giữ runner luôn chạy* (15.1) vẫn còn hiệu lực. Đổi tên thì làm lại khối lệnh đó.
+
+Runner nhận lại job thì hàng chờ tự chạy tiếp, issue `runner-offline` tự đóng ở lần kiểm tra sau. Job của commit cũ chạy trước. Muốn lên thẳng bản mới nhất thì *Cancel* lần chạy CI cũ trước khi runner online. Job chờ quá 24 giờ thì GitHub tự huỷ: khi đó chạy lại lần CI của commit mới nhất trên `main`.
+
+Muốn biết ai hoặc cái gì đã xoá đăng ký: xem *Security log* của tài khoản chủ repo (`https://github.com/settings/security-log`, tìm `action:repo.remove_self_hosted_runner`). Trên máy ảo, xem runner bị dừng lúc nào và do đâu:
+
+```bash
+sudo journalctl -u 'actions.runner.*' --since "2 days ago" --no-pager | grep -E "Shutting down|registration|Listening"
+grep -A3 "Start-Date" /var/log/apt/history.log | tail -20      # cập nhật tự động cài gì, lúc nào
+```
+
 ## 16. Xử lý sự cố
 
 | Hiện tượng | Kiểm tra / cách xử lý |
@@ -1409,6 +1474,9 @@ Script ghi secret mới vào đúng nơi đang giữ: `backend/.env.production`,
 | Deploy hỏng ở *Đăng nhập registry*: `dial tcp …:443: connect: no route to host` / `i/o timeout` | Máy ảo không ra được `ghcr.io`. Chạy lệnh kiểm tra ở 1.1. Lúc thử lại mà ra `401` là mạng chập chờn đúng lúc deploy (log: `sudo journalctl -u docker --since "1 hour ago" \| grep -i route`) — bấm *Re-run failed jobs*; bước này đã tự thử lại 4 lần. Luôn ra `000` thì nhờ IT mở `ghcr.io`, `pkg-containers.githubusercontent.com`. Mạng viện bắt buộc qua proxy thì khai proxy cho dịch vụ Docker (`/etc/systemd/system/docker.service.d/http-proxy.conf`, `HTTPS_PROXY=…`) — Docker không dùng biến proxy của shell. |
 | Deploy treo / hỏng lúc tải image (`compose pull`) | Đăng nhập được mà không tải được lớp image: thiếu `pkg-containers.githubusercontent.com` (1.1). Image lớn, mạng chậm thì chỉ là lâu — xem tiến độ bằng `docker pull ghcr.io/<owner>/hospital_rms-backend:<SHA>`. |
 | Backend log `password authentication failed for user "rms_app"` | Sai mật khẩu trong `backend/.env.production`. Đặt lại: `sudo -u postgres psql -c "\password rms_app"`. |
+| Deploy nằm *Queued* mãi / issue `runner-offline` | Runner máy chủ không nhận job: 15.5. |
+| Log runner: `The runner registration has been deleted from the server` | GitHub đã xoá đăng ký runner, khởi động lại không đủ: đăng ký lại (15.5), rồi làm bước *Giữ runner luôn chạy* (15.1). |
+| `needrestart` / `apt` báo `debconf: ... config.dat is locked by another process` | Một lệnh `apt` / `needrestart` khác đang chạy, hoặc bị tạm dừng bằng Ctrl+Z (`ps -eo pid,stat,lstart,args \| grep -E 'apt\|dpkg\|needrestart'`, cột `STAT` là `T`). Đang cài gói thì đợi. Lệnh bị treo thì `sudo kill <PID>`. Không xoá file khoá bằng tay. |
 | `deploy.sh` báo `FAILED-BACKUP` | Thiếu `pg_dump` hoặc user runner không ghi được `MIGRATION_BACKUP_DIR` (15.2). |
 | Backend thoát ngay, báo thiếu biến | Thiếu `DB_USER` / `DB_PASSWORD` / `CORS_ORIGIN`. Xem `docker compose -f docker-compose.prod.yml logs backend`. |
 | Đăng nhập được, vài phút sau bị đăng xuất | Đang vào bằng HTTP: thêm `COOKIE_SECURE=false` (11.2) hoặc dựng HTTPS (13.3). |
