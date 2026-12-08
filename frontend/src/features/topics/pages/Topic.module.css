@@ -178,13 +178,14 @@
 }
 /* Cột tên rộng nhất — khoa/phân loại nằm ở dòng phụ bên dưới tên. Bảng dùng
    table-layout: fixed nên PHẢI có width px (không thì cột tên chỉ nhận phần dư).
-   Tổng các cột ≈ 1110px = vừa khung nội dung ở màn 1440 có sidebar; rộng hơn thì
-   phần dư chia đều cho các cột. */
+   Tổng các cột (kể cả ô chọn 48 + STT 56) ≈ 1090px = vừa khung nội dung ở màn 1440 có
+   sidebar; rộng hơn thì phần dư chia đều cho các cột. Màn ≤1439 xem @media bên dưới.
+   Bảng tràn khung thì cột Thao tác dính mép phải (luật chung ở global.css). */
 .colTitle {
-	width: 280px;
+	width: 240px;
 }
 .colRound {
-	width: 150px;
+	width: 130px;
 	min-width: 120px;
 }
 /* Tên đợt dài ("Đợt 1 - Nghiên cứu khoa học - Năm 2026") tối đa 2 dòng, đủ ở tooltip */
@@ -198,33 +199,37 @@
 	width: 100px;
 	min-width: 100px;
 }
+/* Đủ cho nhãn dài nhất ("Không phê duyệt", "Yêu cầu bổ sung") — hẹp hơn thì nhãn tràn sang cột bên */
 .colStatus {
-	width: 130px;
+	width: 152px;
 	min-width: 120px;
 }
 .colDate {
-	width: 110px;
+	width: 108px;
 	min-width: 100px;
 }
+/* 3 nút 32px + khoảng cách (Xem, Sửa, Xóa) + đệm ô */
 .colActions {
-	width: 136px;
+	width: 156px;
 	min-width: 136px;
 }
-/* Bảng rộng hơn khung → cột Thao tác dính mép phải, luôn bấm được không cần cuộn ngang.
-   Không áp ở chế độ thẻ (≤640px). */
-@media (min-width: 641px) {
-	.table .colActions {
-		position: sticky;
-		right: 0;
-		z-index: 1;
-		background: var(--color-white);
-		box-shadow: inset 1px 0 0 var(--color-gray-100);
+/* Laptop 1366 (đệm ô gọn --table-cell-px 12px, variables.css): khung nội dung còn ~1020px ⇒
+   thu các cột cho cả bảng vừa khung, không để cột Thao tác dính mép phải che cột Ngày đăng ký. */
+@media (max-width: 1439px) {
+	.colTitle {
+		width: 212px;
 	}
-	.table thead .colActions {
-		background: var(--color-gray-50);
+	.colRound {
+		width: 120px;
 	}
-	.table tbody tr:hover > .colActions {
-		background: var(--tone-green-bg);
+	.colStatus {
+		width: 140px;
+	}
+	.colDate {
+		width: 100px;
+	}
+	.colActions {
+		width: 144px;
 	}
 }
 
@@ -236,9 +241,10 @@
 .topicTitle {
 	composes: cellLink from '../../../shared/components/Table/Table.module.css';
 	/* <button> — mở chi tiết bằng bàn phím được. min-width: nút có overflow:hidden
-	   nên độ rộng tối thiểu = 0 → bảng bóp cột tên còn vài px khi khung hẹp. */
+	   nên độ rộng tối thiểu = 0 → bảng bóp cột tên còn vài px khi khung hẹp.
+	   Chặn trên 100%: cột tên (table-layout: fixed) có thể hẹp hơn 240px — không tràn sang cột bên. */
 	display: block;
-	min-width: 240px;
+	min-width: min(240px, 100%);
 	max-width: 100%;
 	padding: 0;
 	border: none;

@@ -125,6 +125,7 @@ POST   /api/v1/courses/:id/classes/zalo-group  courses:update
 POST   /api/v1/courses/:id/close  courses:update
 GET    /api/v1/courses/:id/closing-log  courses:read
 POST   /api/v1/courses/:id/cme-sync  courses:approve
+GET    /api/v1/courses/:id/delete-impact  courses:delete
 GET    /api/v1/courses/:id/documents  courses:read
 POST   /api/v1/courses/:id/documents  courses:update
 POST   /api/v1/courses/:id/dossier/export  courses:approve
@@ -250,6 +251,7 @@ GET    /api/v1/departments  departments:read
 GET    /api/v1/departments/:id  authOnly
 DELETE /api/v1/departments/:id  departments:delete
 PUT    /api/v1/departments/:id  departments:update
+GET    /api/v1/departments/:id/usage  departments:delete
 POST   /api/v1/ethics/certificates  ethics_council:create
 GET    /api/v1/ethics/certificates  ethics_council:read
 DELETE /api/v1/ethics/certificates/:id  ethics_council:delete

@@ -7,12 +7,11 @@ import {
 import { Badge } from '@/shared/components';
 import type { ResearchRound } from '../types/round.type';
 import {
-	calcDaysLeft,
 	calcTimeProgress,
 	getProgressColor,
 	STATUS_CFG,
 } from '../utils/roundHelpers';
-import { formatDateVN } from '../../../shared/utils/formatDate';
+import { daysUntil, formatDateVN } from '../../../shared/utils/formatDate';
 import styles from '../pages/Round.module.css';
 
 interface RoundCardProps {
@@ -35,7 +34,7 @@ export function RoundCard({
 			: round.status === 'closed'
 				? 100
 				: 0;
-	const daysLeft = round.status === 'active' ? calcDaysLeft(round.end_date) : 0;
+	const daysLeft = round.status === 'active' ? (daysUntil(round.end_date) ?? 0) : 0;
 	const topicPct =
 		round.topic_total > 0
 			? Math.round((round.topic_completed / round.topic_total) * 100)

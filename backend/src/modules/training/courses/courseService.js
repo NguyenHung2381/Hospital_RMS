@@ -75,6 +75,14 @@ const COURSE_DISPLAY_STATUS = `CASE
     ELSE 'upcoming'
   END`;
 
+// Mốc chốt sổ (courses.closed_at, migration 2027-03-01_chot_so_khoa_hoc). Đọc qua to_jsonb để
+// CSDL chưa chạy migration đó (dev đang chờ) trả NULL thay vì lỗi "column does not exist" —
+// không làm hỏng trang chờ duyệt / bước duyệt ghi danh. Cần alias bảng courses là `c`.
+const COURSE_CLOSED_AT_SQL = `(to_jsonb(c) ->> 'closed_at')`;
+
+// Loại hình ĐTLT (id cố định, migration 2026-11-07_training_course_types_rotations)
+const DTLT_TYPE_ID = 'TRNTP-DTLT';
+
 const normalize = (c) => {
 	const enrollmentOpen = isEnrollmentOpenRow(c);
 	return {
@@ -157,7 +165,13 @@ const getAll = async (
 	// Đếm theo loại khóa (cho tab) với mọi bộ lọc trừ chính loại khóa.
 	const countWhereSql = `WHERE ${where.join(' AND ')}`;
 	if (training_type_id) {
-		where.push('c.training_type_id = @training_type_id');
+		// Khóa chưa gán loại (training_type_id NULL, dữ liệu cũ) không thuộc trang loại nào ⇒ mất
+		// khỏi mọi danh sách. Chi tiết khóa coi NULL là ĐTLT ⇒ danh sách ĐTLT gồm luôn để quản lý được.
+		where.push(
+			training_type_id === DTLT_TYPE_ID
+				? '(c.training_type_id = @training_type_id OR c.training_type_id IS NULL)'
+				: 'c.training_type_id = @training_type_id',
+		);
 		req.input('training_type_id', sql.VarChar(20), training_type_id);
 	} else if (exclude_training_type_id) {
 		where.push('(c.training_type_id IS NULL OR c.training_type_id <> @exclude_type)');
@@ -184,7 +198,9 @@ const getAll = async (
 		type_counts: sets[2].reduce(
 			(acc, r) => {
 				acc[''] += r.total;
-				if (r.training_type_id) acc[r.training_type_id] = r.total;
+				// Khóa chưa gán loại tính vào ĐTLT — khớp bộ lọc training_type_id ở trên
+				const k = r.training_type_id ?? DTLT_TYPE_ID;
+				acc[k] = (acc[k] ?? 0) + r.total;
 				return acc;
 			},
 			{ '': 0 },
@@ -388,6 +404,52 @@ const remove = async (id, actorId) => {
 	broadcast('update', { entity: 'course' });
 };
 
+// Hộp thoại xóa khóa học: số dữ liệu sẽ mất theo (CASCADE) + lý do chặn xóa (cùng điều kiện
+// remove() và trigger chốt sổ). Khóa có học viên đã duyệt thì frontend bắt gõ lại tên khóa.
+// null = không có khóa.
+const deleteImpact = async (id) => {
+	const pool = await getPool();
+	const r = await pool.request().input('id', sql.VarChar(20), id).query(`
+    SELECT c.id, c.name,
+           (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id) AS enrollments,
+           (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.id AND e.status = 'approved') AS approved_enrollments,
+           (SELECT COUNT(*) FROM class_sessions s WHERE s.course_id = c.id) AS sessions,
+           (SELECT COUNT(*) FROM class_sessions s WHERE s.course_id = c.id AND s.session_date <= ${VN_TODAY}) AS sessions_held,
+           (SELECT COUNT(*) FROM attendance a JOIN course_enrollments e ON e.id = a.enrollment_id
+             WHERE e.course_id = c.id) AS attendance_records,
+           (SELECT COUNT(*) FROM attendance a JOIN course_enrollments e ON e.id = a.enrollment_id
+             WHERE e.course_id = c.id AND a.status = 'present') AS attendance_present,
+           (SELECT COUNT(*) FROM grades g JOIN course_enrollments e ON e.id = g.enrollment_id
+             WHERE e.course_id = c.id) AS grades,
+           CASE WHEN ${HAS_CERT_SQL.replaceAll('@id', 'c.id')} THEN 1 ELSE 0 END AS has_cert,
+           CASE WHEN ${HAS_CME_SQL.replaceAll('@id', 'c.id')} THEN 1 ELSE 0 END AS has_cme,
+           CASE WHEN ${HAS_TUITION_SQL.replaceAll('@id', 'c.id')} THEN 1 ELSE 0 END AS has_tuition,
+           ${COURSE_CLOSED_AT_SQL} AS closed_at
+    FROM courses c WHERE c.id = @id`);
+	const row = r.recordset[0];
+	if (!row) return null;
+	const n = (v) => Number(v) || 0;
+	const blockers = [
+		row.has_cert && 'Khóa học đã cấp giấy chứng nhận.',
+		row.has_cme && 'Khóa học đã có tín chỉ CME tự động ghi nhận cho học viên / giảng viên.',
+		row.has_tuition && 'Khóa học đã có khoản học phí được xác nhận (đã cấp biên lai).',
+		row.closed_at && 'Khóa học đã chốt sổ — mở lại sổ trước khi xóa.',
+	].filter(Boolean);
+	return {
+		id: row.id,
+		name: row.name,
+		enrollments: n(row.enrollments),
+		approved_enrollments: n(row.approved_enrollments),
+		sessions: n(row.sessions),
+		sessions_held: n(row.sessions_held),
+		attendance_records: n(row.attendance_records),
+		attendance_present: n(row.attendance_present),
+		grades: n(row.grades),
+		can_delete: blockers.length === 0,
+		blockers,
+	};
+};
+
 // ─── Chương trình đào tạo áp dụng (course_programs, N:N) ────────────────
 const listProgramLinks = async (courseId) => {
 	const pool = await getPool();
@@ -490,7 +552,10 @@ async function listPendingEnrollments(actor) {
 	const result = await request.query(`
 		SELECT e.id, c.id AS course_id, c.name AS course_name, t.full_name AS trainee_name,
 		       e.program_id, tp.code AS program_code, tp.name AS program_name, e.registered_at,
-		       tt.name AS training_type_name
+		       tt.name AS training_type_name,
+		       -- Khóa đã kết thúc / đã chốt sổ ⇒ trang chờ duyệt khóa nút "Duyệt" (backend cũng chặn)
+		       ${COURSE_DISPLAY_STATUS} AS course_display_status,
+		       ${COURSE_CLOSED_AT_SQL} AS course_closed_at
 		FROM course_enrollments e
 		JOIN courses c ON c.id = e.course_id
 		JOIN trainees t ON t.id = e.trainee_id
@@ -507,10 +572,12 @@ module.exports = {
 	isEnrollmentOpenRow,
 	computeDisplayStatus,
 	COURSE_DISPLAY_STATUS,
+	COURSE_CLOSED_AT_SQL,
 	getAll,
 	getById,
 	create,
 	update,
 	remove,
+	deleteImpact,
 	listProgramLinks,
 };

@@ -46,3 +46,21 @@ export const updateDepartment = (id: string, form: DeptFormData) =>
 
 export const deleteDepartment = (id: string) =>
 	apiClient.delete<null>(`/departments/${seg(id)}`);
+
+/** Một loại dữ liệu đang trỏ tới khoa: `blocks` = chặn xóa; false = được xóa kèm. */
+export interface DeptUsageItem {
+	key: string;
+	label: string;
+	count: number;
+	blocks: boolean;
+}
+export interface DeptUsage {
+	id: string;
+	name: string;
+	can_delete: boolean;
+	/** Chỉ gồm loại có count > 0. */
+	items: DeptUsageItem[];
+}
+
+export const getDepartmentUsage = (id: string) =>
+	apiClient.get<DeptUsage>(`/departments/${seg(id)}/usage`);

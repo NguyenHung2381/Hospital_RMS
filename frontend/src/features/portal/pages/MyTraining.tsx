@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRSvg, BookOpenSvg, CalendarSvg, ClipboardCheckSvg, ClockSvg, DocPlusSvg, LayersSvg, UsersSvg } from '@/assets/icons';
 import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
-import { formatDateVN } from '@/shared/utils/formatDate';
+import { daysUntil, formatDateVN } from '@/shared/utils/formatDate';
 import { courseDates, dateRange as range } from '../../trainee-portal/utils/traineePaths';
 import { notify } from '@/shared/utils/feedback';
 import UserLayout from '../../../layouts/UserLayout';
@@ -267,12 +267,9 @@ function TeachingLessons({ lessons }: { lessons: MyTeachingLesson[] }) {
 	);
 }
 
-// Số ngày còn lại tới hạn đăng ký (cột DATE, so theo ngày lịch máy người dùng)
-const daysLeft = (d: string) =>
-	Math.round((new Date(d.slice(0, 10)).getTime() - new Date(new Date().toLocaleDateString('en-CA')).getTime()) / 864e5);
-
 export function OpenCourseCard({ course: c, onOpen }: { course: OpenCourse; onOpen: () => void }) {
-	const left = c.enrollment_end_date ? daysLeft(c.enrollment_end_date) : null;
+	// Số ngày còn lại tới hạn đăng ký — ngày lịch giờ VN, dùng chung với các màn khác
+	const left = daysUntil(c.enrollment_end_date);
 	return (
 		<button
 			type='button'

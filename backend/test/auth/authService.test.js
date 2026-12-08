@@ -2,7 +2,8 @@
 //   - chống dò tài khoản: sai username / sai mật khẩu / TK bị khóa mà sai mật
 //     khẩu đều trả cùng một lỗi;
 //   - /2fa/setup không được dùng để tắt 2FA đang bật (chỉ cần access token);
-//   - đổi mật khẩu phải khác mật khẩu cũ và gỡ cờ bắt buộc đổi.
+//   - đổi mật khẩu phải khác mật khẩu cũ và gỡ cờ bắt buộc đổi;
+//   - đăng nhập bằng mật khẩu không đạt chính sách → bật cờ bắt buộc đổi.
 process.env.JWT_SECRET = 'test-secret';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
 const test = require('node:test');
@@ -52,6 +53,29 @@ const USERS = {
 		totp_enabled: 1,
 		failed_login_count: 3,
 		locked_until: null,
+	},
+	// Mật khẩu yếu đặt từ trước khi có chính sách (vd admin/admin)
+	weak: {
+		id: 'U5',
+		username: 'weak',
+		email: 'weak@bv.vn',
+		password: bcrypt.hashSync('weak', 4),
+		is_active: 1,
+		totp_enabled: 0,
+		failed_login_count: 0,
+		locked_until: null,
+		must_change_password: false,
+	},
+	weak2fa: {
+		id: 'U6',
+		username: 'weak2fa',
+		email: 'weak2fa@bv.vn',
+		password: bcrypt.hashSync('weak2fa', 4),
+		is_active: 1,
+		totp_enabled: 1,
+		failed_login_count: 0,
+		locked_until: null,
+		must_change_password: false,
 	},
 };
 const byId = Object.fromEntries(Object.values(USERS).map((u) => [u.id, u]));
@@ -131,4 +155,36 @@ test('đổi mật khẩu: mới trùng cũ bị từ chối; hợp lệ thì g�
 	const before = log.length;
 	await authService.changePassword('U1', 'Dung#matkhau2026', 'Moi#matkhau2027');
 	assert.ok(log.slice(before).some((q) => /must_change_password = 'false'/.test(q.text)));
+});
+
+const flagUpdates = (from) =>
+	log.slice(from).filter((q) => /UPDATE users SET must_change_password = 'true'/.test(q.text));
+
+test('mật khẩu đúng nhưng yếu (admin/admin) → bật must_change_password, không đụng hạn mật khẩu tạm', async () => {
+	const before = log.length;
+	const r = await authService.login('weak', 'weak');
+	assert.equal(r.user.must_change_password, true);
+	const updates = flagUpdates(before);
+	assert.equal(updates.length, 1);
+	assert.equal(updates[0].inputs.id, 'U5');
+	assert.ok(!/temp_password_issued_at/.test(updates[0].text));
+	// Lần sau cờ đã bật → không ghi lại
+	const again = log.length;
+	await authService.login('weak', 'weak');
+	assert.equal(flagUpdates(again).length, 0);
+	USERS.weak.must_change_password = false;
+});
+
+test('mật khẩu yếu + TK bật 2FA: cờ được ghi TRƯỚC khi trả pre-auth token', async () => {
+	const before = log.length;
+	const r = await authService.login('weak2fa', 'weak2fa');
+	assert.equal(r.requires_2fa, true);
+	assert.equal(flagUpdates(before).length, 1);
+});
+
+test('mật khẩu đạt chính sách → không bật cờ bắt buộc đổi', async () => {
+	const before = log.length;
+	const r = await authService.login('active', 'Dung#matkhau2026');
+	assert.equal(r.user.must_change_password, false);
+	assert.equal(flagUpdates(before).length, 0);
 });

@@ -22,6 +22,10 @@ interface DialogBaseOptions {
 	/** 'danger' cho hành động khó hoàn tác: nút đỏ, focus mặc định ở "Hủy". */
 	tone?: 'default' | 'danger';
 	confirmLabel?: ReactNode;
+	/**
+	 * Nút đóng, mặc định "Hủy". Khi nút xác nhận cũng bắt đầu bằng "Hủy…" (Hủy duyệt, Hủy mở lớp…)
+	 * thì đổi thành "Giữ nguyên" để hai nút cạnh nhau không dễ bấm nhầm.
+	 */
 	cancelLabel?: ReactNode;
 	icon?: ReactNode;
 	/** Câu báo khi tác vụ `onConfirm` lỗi mà không có thông điệp riêng. */

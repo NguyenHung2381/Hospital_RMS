@@ -38,6 +38,19 @@ router.get(
 	}),
 );
 
+// Dữ liệu đang trỏ tới khoa — hộp thoại xóa hiện số lượng, khóa nút khi `can_delete` = false.
+// Cùng quyền với DELETE.
+router.get(
+	'/departments/:id/usage',
+	authenticate,
+	authorizePermission(['departments', 'delete']),
+	asyncHandler(async (req, res) => {
+		const item = await deptService.usage(req.params.id);
+		if (!item) return notFound(res);
+		return success(res, item);
+	}),
+);
+
 router.put(
 	'/departments/:id',
 	authenticate,

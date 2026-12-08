@@ -349,7 +349,7 @@ export default function Courses({ typeId }: { typeId: string }) {
 											</Link>
 											{meta.length > 0 && <div className={styles.descText}>{meta.join(' · ')}</div>}
 										</td>
-										<td className={`${styles.td} ${styles.nowrap}`}>
+										<td className={`${styles.td} ${styles.nowrap} ${styles.wrapNarrow}`}>
 											<span className={styles.descText}>
 												{c.is_rolling
 													? 'Theo lịch từng học viên'
@@ -368,10 +368,14 @@ export default function Courses({ typeId }: { typeId: string }) {
 											</Badge>
 											<div className={`${styles.descText} ${styles.nowrap}`}>
 												{c.is_public_registration ? 'Công khai' : 'Nội bộ'}
-												{!c.is_rolling &&
-													(c.enrollment_start_date || c.enrollment_end_date) &&
-													` · ${dateRange(c.enrollment_start_date, c.enrollment_end_date)}`}
 											</div>
+											{/* Khoảng ngày xuống dòng riêng: chung 1 dòng nowrap thì cột rộng ~250px,
+											    bảng tràn ở 1366px và cột Thao tác dính che mất cột (QA 2026-12-08) */}
+											{!c.is_rolling && (c.enrollment_start_date || c.enrollment_end_date) && (
+												<div className={`${styles.descText} ${styles.nowrap} ${styles.wrapNarrow}`}>
+													{dateRange(c.enrollment_start_date, c.enrollment_end_date)}
+												</div>
+											)}
 										</td>
 										<td className={`${styles.td} ${styles.nowrap}`}>
 											<span className={styles.capacityText}>

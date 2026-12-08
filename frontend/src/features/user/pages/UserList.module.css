@@ -111,6 +111,23 @@
 	white-space: nowrap;
 }
 
+/* Màn ≤1439 (đệm ô gọn, còn sidebar): giữ một dòng thì bảng 9 cột tràn ngang ở 1366,
+   cột Thao tác dính mép phải che cột Ngày tạo ⇒ cho họ tên dài xuống dòng khi hết chỗ. */
+@media (max-width: 1439px) {
+	.memberName {
+		white-space: normal;
+	}
+}
+
+/* Tên khoa dài ("Khoa Hồi sức tích cực - Chống độc") xuống dòng trong khung 200px thay vì
+   chiếm phần rộng nhất của bảng */
+.deptText {
+	max-width: 200px;
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-gray-700);
+}
+
 .usernameText {
 	font-size: var(--font-size-compact);
 	font-weight: var(--font-weight-semibold);
@@ -311,7 +328,11 @@
 	composes: required from '../../../shared/components/Modal/Modal.module.css';
 }
 
+/* width + border-box như formInput của Modal: thiếu thì ô giữ bề rộng mặc định của trình
+   duyệt, ô mật khẩu + nút "Tạo ngẫu nhiên" tràn khỏi cột */
 .formInput {
+	width: 100%;
+	box-sizing: border-box;
 	padding: var(--space-2) var(--space-3);
 	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);

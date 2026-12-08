@@ -185,6 +185,21 @@ export function todayVN(): string {
 	return new Date(Date.now() + VN_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/**
+ * Số ngày lịch (giờ VN) từ hôm nay tới `value`: 0 = hôm nay, 1 = ngày mai, âm = đã qua;
+ * null khi không đọc được ngày. Đếm theo NGÀY chứ không theo giờ: hạn 31/12 xem lúc 08/12
+ * 10:00 hay 23:00 đều là 23. Nhận như `parseDate`: cột DATE ('YYYY-MM-DD',
+ * 'YYYY-MM-DDT00:00:00.000Z'), 'dd/mm/yyyy', thời điểm có múi giờ (lấy ngày theo giờ VN).
+ * Dùng chung cho mọi nhãn "còn N ngày" để các trang không lệch nhau 1 ngày.
+ */
+export function daysUntil(value: string | null | undefined): number | null {
+	const day = parseDate(value);
+	const today = parseDate(todayVN());
+	if (!day || !today) return null;
+	// Nửa đêm giờ máy của 2 ngày — làm tròn để bỏ qua ngày đổi giờ mùa hè (23h / 25h)
+	return Math.round((day.getTime() - today.getTime()) / 86_400_000);
+}
+
 // HH:mm theo giờ Việt Nam
 export function formatTimeVN(iso: string | null | undefined): string {
 	if (!iso) return '';

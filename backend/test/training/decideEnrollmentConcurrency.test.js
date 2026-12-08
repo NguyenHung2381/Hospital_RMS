@@ -119,3 +119,39 @@ test('khóa đã hủy: không duyệt thêm, từ chối vẫn được', async
 		course.status = 'draft';
 	}
 });
+
+// QA 2026-12-08: duyệt vào khóa đã kết thúc ⇒ học viên nhận thư trúng tuyển với ngày khai giảng
+// đã qua. Chặn tuyệt đối (mọi tài khoản, cả hồ sơ đang chờ trong danh sách chờ); từ chối / hủy
+// duyệt vẫn được.
+for (const [label, patch, re] of [
+	['khóa đã kết thúc', { display_status: 'completed' }, /đã kết thúc/],
+	['khóa đã chốt sổ', { closed_at: '2026-12-01T00:00:00Z' }, /đã chốt sổ/],
+]) {
+	test(`${label}: không duyệt (kể cả từ danh sách chờ), từ chối / hủy duyệt vẫn được`, async () => {
+		reset();
+		Object.assign(course, patch);
+		try {
+			rows.get('E2').status = 'waitlisted';
+			for (const id of ['E1', 'E2'])
+				await assert.rejects(
+					svc.decideEnrollment(id, 'approved', 'U1', null),
+					(e) => e.statusCode === 409 && re.test(e.message),
+				);
+			assert.equal(rows.get('E1').status, 'pending');
+			assert.equal(rows.get('E2').status, 'waitlisted');
+			// Lô duyệt hàng loạt (trang chờ duyệt): từng hồ sơ báo lỗi, không hồ sơ nào được duyệt
+			const bulk = await svc.bulkDecideEnrollments(['E1', 'E2'], 'approved', 'U1', null);
+			assert.ok(bulk.every((r) => re.test(r.error)));
+			rows.get('E1').status = 'approved';
+			assert.equal((await svc.decideEnrollment('E1', 'rejected', 'U1', null)).status, 'rejected');
+			// Ghi danh mới (kể cả ghi danh hộ bỏ qua cửa sổ đăng ký) cũng bị chặn
+			await assert.rejects(
+				svc.registerTrainee('KH1', 'T9', 'U1', { bypassWindow: true }),
+				(e) => e.statusCode === 409 && re.test(e.message),
+			);
+		} finally {
+			delete course.display_status;
+			delete course.closed_at;
+		}
+	});
+}

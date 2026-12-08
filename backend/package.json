@@ -8,9 +8,9 @@
     "start:prod": "cross-env NODE_ENV=production node src/server.js",
     "dev": "cross-env NODE_ENV=development nodemon --trace-deprecation src/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "cross-env REDIS_HOST=127.0.0.1 REDIS_PORT=1 node --test --test-force-exit \"test/**/*.test.js\"",
-    "test:contract": "cross-env REDIS_HOST=127.0.0.1 REDIS_PORT=1 node --test --test-force-exit \"test/contract/**/*.test.js\"",
-    "test:smoke": "node --test --test-force-exit --test-concurrency=1 \"test-integration/**/*.test.js\"",
+    "test": "cross-env REDIS_HOST=127.0.0.1 REDIS_PORT=1 LOG_DIR=./logs-test node --test --test-force-exit \"test/**/*.test.js\"",
+    "test:contract": "cross-env REDIS_HOST=127.0.0.1 REDIS_PORT=1 LOG_DIR=./logs-test node --test --test-force-exit \"test/contract/**/*.test.js\"",
+    "test:smoke": "cross-env LOG_DIR=./logs-test node --test --test-force-exit --test-concurrency=1 \"test-integration/**/*.test.js\"",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.js\"",
@@ -31,7 +31,7 @@
     "import:staff": "node scripts/import-staff.js",
     "import:lecturers": "node scripts/import-lecturers.js",
     "import:dossiers": "node scripts/import-trainee-dossiers.js",
-    "test:pg": "node --test --test-force-exit --test-concurrency=1 \"test-integration-pg/**/*.test.js\""
+    "test:pg": "cross-env LOG_DIR=./logs-test node --test --test-force-exit --test-concurrency=1 \"test-integration-pg/**/*.test.js\""
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",

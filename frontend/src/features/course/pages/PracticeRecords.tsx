@@ -10,7 +10,7 @@ import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateVN, toIsoDate, todayVN } from '@/shared/utils/formatDate';
+import { daysUntil, formatDateVN, todayVN } from '@/shared/utils/formatDate';
 import { foldText } from '@/shared/utils/helper';
 import { autoArrangeRotations, decideEnrollment, getCourses, getPracticeRecords } from '../api/courseApi';
 import { AddPracticeRecordModal } from '../components/AddPracticeRecordModal';
@@ -40,9 +40,6 @@ const STAGE_TABS: { key: StageTab; /** Ẩn tab khi không có hồ sơ nào. */
 const isStageTab = (v: string | null): v is StageTab => STAGE_TABS.some((t) => t.key === v);
 const stageLabel = (k: StageTab) => (k === 'all' ? 'Tất cả' : PRACTICE_STAGE_LABEL[k]);
 
-const DAY_MS = 86_400_000;
-const daysUntil = (iso: string | null) =>
-	iso ? Math.round((new Date(`${iso.slice(0, 10)}T00:00:00`).getTime() - new Date(`${toIsoDate(new Date())}T00:00:00`).getTime()) / DAY_MS) : null;
 
 /** Lựa chọn của 1 bộ lọc lấy từ chính danh sách (chỉ hiện giá trị đang có hồ sơ). */
 const optionsOf = (rows: PracticeRecordRow[], key: (r: PracticeRecordRow) => [string, string] | null) => {

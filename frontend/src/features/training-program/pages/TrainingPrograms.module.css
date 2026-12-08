@@ -96,8 +96,10 @@
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	min-width: 220px;
-	max-width: 320px;
+	/* Hẹp vừa đủ để bảng 8 cột không tràn ở màn 1366 (tràn thì cột Thao tác dính mép
+	   phải che mất cột Trạng thái); nhãn vòng dài xuống dòng trong nhãn */
+	min-width: 160px;
+	max-width: 240px;
 }
 
 .rotationSummary {
@@ -112,16 +114,19 @@
 	gap: 4px;
 }
 
+/* Tên vòng dài ("Hồi sức tích cực - Chống độc") xuống dòng trong nhãn thay vì nới rộng cột;
+   bo góc vừa (không bo tròn hẳn) để nhãn 2 dòng vẫn gọn */
 .rotationChip,
 .rotationChipMore {
 	display: inline-flex;
-	align-items: center;
-	gap: 6px;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: 6px;
+	max-width: 100%;
 	padding: 2px 8px;
-	border-radius: var(--radius-full);
+	border-radius: var(--radius-md);
 	font-size: var(--font-size-2xs);
 	line-height: 1.5;
-	white-space: nowrap;
 	background: var(--color-gray-100);
 	color: var(--color-gray-700);
 }
@@ -129,6 +134,7 @@
 .rotationChipDur {
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-primary-dark);
+	white-space: nowrap;
 }
 
 .rotationChipMore {
@@ -727,9 +733,23 @@
 /* Thân modal là flex dọc — không cho các khối xem trước co lại */
 .noticeBox, .warnList, .importPreview { flex: none; }
 
-/* Cột tên chương trình đủ rộng để tên dài không xuống 4 dòng */
+/* Cột tên chương trình: sàn vừa phải để cả bảng 8 cột vừa khung ở màn 1366 có sidebar
+   (340px trước đây làm bảng tràn ~200px, cột Thao tác dính mép phải che cột Trạng thái).
+   Còn chỗ thì bảng tự chia thêm cho cột này theo độ dài tên. */
 .thProgram {
-	min-width: 340px;
+	min-width: 180px;
+}
+
+/* Trạng thái: nhãn ngắn, số khóa đang dùng ở dòng phụ — gộp 1 dòng thì cột quá rộng */
+.statusCell {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+}
+.statusSub {
+	composes: cellSub from '../../../shared/components/Table/Table.module.css';
+	white-space: nowrap;
 }
 
 /* Cột Bài học: số bài + nhãn cảnh báo khi chưa đủ (tone amber / red, không dùng magenta) */

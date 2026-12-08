@@ -20,7 +20,7 @@ import tbl from '@/shared/components/Table/Table.module.css';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
+import { daysUntil, formatDateVN } from '@/shared/utils/formatDate';
 import { foldText } from '@/shared/utils/helper';
 import { getAllPracticeRecords, getPracticePrograms } from '../api/practiceApi';
 import { ProgressBar, ProgressLegend } from '../components/ProgressBar';
@@ -69,13 +69,6 @@ const isShow = (v: string | null): v is Show => SHOWS.some((x) => x.key === v);
 const legacyShow = (p: URLSearchParams): string | null => p.get('show') ?? p.get('view') ?? p.get('scope');
 
 const programOf = (r: PracticeRecordWithSegments) => r.program_id || NO_PROGRAM;
-const DAY_MS = 86_400_000;
-const daysUntil = (iso: string | null) =>
-	iso
-		? Math.round(
-				(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) - Date.parse(`${toIsoDate(new Date())}T00:00:00Z`)) / DAY_MS,
-			)
-		: null;
 /** dd/mm/yy — gọn cho bảng (đủ năm ở tooltip / trang hồ sơ). */
 const shortDate = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '…');
 const monthKey = (iso: string | null) => (iso ? iso.slice(0, 7) : '');

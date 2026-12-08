@@ -19,7 +19,7 @@ import { AlertSvg, LockSvg, LogoutSvg } from '@/assets/icons';
 type Field = 'oldPwd' | 'newPwd' | 'confirmPwd';
 
 const FIELDS: { key: Field; label: string; autoComplete: string }[] = [
-	{ key: 'oldPwd', label: 'Mật khẩu hiện tại (mật khẩu tạm được cấp)', autoComplete: 'current-password' },
+	{ key: 'oldPwd', label: 'Mật khẩu hiện tại', autoComplete: 'current-password' },
 	{ key: 'newPwd', label: 'Mật khẩu mới', autoComplete: 'new-password' },
 	{ key: 'confirmPwd', label: 'Nhập lại mật khẩu mới', autoComplete: 'new-password' },
 ];
@@ -72,11 +72,13 @@ export default function ForceChangePassword() {
 		<AuthLayout>
 			<div className={styles.loginHeader}>
 				<h2 className={styles.loginTitle}>
-					Đổi mật khẩu <span>lần đầu</span>
+					Đổi <span>mật khẩu</span>
 				</h2>
 				<p className={styles.loginSubtitle}>
+					{/* Bị buộc đổi khi dùng mật khẩu tạm được cấp HOẶC mật khẩu không đạt chính sách
+					    (authService.login đánh dấu khi đăng nhập bằng mật khẩu yếu) */}
 					{user?.full_name ? `${user.full_name}, t` : 'T'}ài khoản của bạn đang dùng mật khẩu tạm
-					được cấp. Vui lòng đặt mật khẩu riêng để tiếp tục.
+					được cấp hoặc mật khẩu chưa đủ mạnh. Vui lòng đặt mật khẩu riêng để tiếp tục.
 				</p>
 			</div>
 

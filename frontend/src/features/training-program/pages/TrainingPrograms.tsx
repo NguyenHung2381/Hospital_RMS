@@ -425,12 +425,15 @@ export default function TrainingPrograms() {
 										</td>
 										<td className={styles.td}>
 											{getProgramStatus(p) === 'active' ? (
-												<Badge
-													tone='green'
-													dot
-												>
-													{PROGRAM_STATUS_LABELS.active} · {p.course_count} khóa
-												</Badge>
+												<div className={styles.statusCell}>
+													<Badge
+														tone='green'
+														dot
+													>
+														{PROGRAM_STATUS_LABELS.active}
+													</Badge>
+													<span className={styles.statusSub}>{p.course_count} khóa</span>
+												</div>
 											) : (
 												<Badge
 													tone='gray'

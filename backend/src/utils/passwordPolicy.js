@@ -7,6 +7,12 @@ const crypto = require('crypto');
 const MIN_LENGTH = 10;
 const MAX_LENGTH = 128; // bcrypt chỉ dùng 72 byte đầu; chặn chuỗi quá dài gây tốn CPU
 
+// Mật khẩu "cũ" = tài khoản đang hoạt động, đã có password_changed_at và đặt cách đây
+// từ ngần này ngày trở lên. Dùng chung cho job nhắc đổi mật khẩu
+// (jobs/accountMaintenanceJob.js) và thẻ "Mật khẩu cũ" ở trang Tài khoản
+// (userService.getGlobalStats) để hai nơi đếm cùng một tập.
+const PASSWORD_MAX_AGE_DAYS = 90;
+
 // Mật khẩu phổ biến nhất (đã đủ điều kiện độ dài + chữ + số) — kẻ tấn công
 // luôn thử các mật khẩu này trước khi rải mật khẩu trên nhiều tài khoản.
 const COMMON = new Set([
@@ -105,6 +111,7 @@ const generateTempPassword = (username = undefined) => {
 
 module.exports = {
 	MIN_LENGTH,
+	PASSWORD_MAX_AGE_DAYS,
 	checkPassword,
 	passwordRule,
 	defaultPassword,

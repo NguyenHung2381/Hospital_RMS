@@ -416,8 +416,12 @@
 	color: var(--color-gray-500);
 }
 
-/* Mục có đường dẫn là <a>; mục cuối là <span> nên không có con trỏ tay */
+/* Mục có đường dẫn là <a>; mục cuối là <span> nên không có con trỏ tay.
+   Màn cảm ứng: global.css đặt min-height 48px cho mọi <a> ⇒ chữ nằm sát mép trên ô
+   cao 48px, lệch lên so với các nút icon ("Trang chủ" ở điện thoại). Căn giữa chữ trong ô. */
 a.trailItem {
+	display: inline-flex;
+	align-items: center;
 	text-decoration: none;
 	cursor: pointer;
 }
