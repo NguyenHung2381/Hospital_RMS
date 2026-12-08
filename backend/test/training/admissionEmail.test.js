@@ -134,27 +134,20 @@ test('composeAdmissionEmail: so mã băm với mật khẩu mặc định, mã b
 	const bcrypt = require('bcrypt');
 	const acc = {
 		national_id: '038090001234',
-		account_user_id: 'HV000001',
 		account_username: '038090001234',
 		account_active: true,
 		account_must_change: true,
 	};
-	const extendCalls = () =>
-		log.filter((q) => /UPDATE users SET temp_password_issued_at/.test(q.text));
 	log.length = 0;
 	row = { ...base, ...acc, ready: 1, account_hash: await bcrypt.hash('CDT@2026', 4) };
 	const first = await composeAdmissionEmail('DK01');
 	assert.match(first.html, /<strong>CDT@2026<\/strong>/);
 	assert.doesNotMatch(first.html, /\$2[aby]\$/);
-	// Thư in mật khẩu mặc định ⇒ lùi hạn dùng mật khẩu tới ngày khai giảng của lượt ghi danh
-	assert.equal(extendCalls().length, 1);
-	assert.equal(extendCalls()[0].inputs.uid, 'HV000001');
-	assert.equal(extendCalls()[0].inputs.at.getTime(), base.start_date.getTime());
+	// Hạn mật khẩu mặc định tính lúc đăng nhập (tempPasswordPolicy) — gửi thư không ghi gì vào users
+	assert.ok(!log.some((q) => /UPDATE users/.test(q.text)));
 
-	log.length = 0;
 	row = { ...base, ...acc, ready: 1, account_hash: await bcrypt.hash('Mat-khau-moi-1', 4) };
 	assert.doesNotMatch((await composeAdmissionEmail('DK01')).html, /CDT@2026/);
-	assert.equal(extendCalls().length, 0, 'không in mật khẩu mặc định ⇒ không đụng hạn');
 
 	// Đã tự đổi mật khẩu (must_change_password = false) ⇒ không in mật khẩu mặc định
 	row = {
@@ -165,12 +158,6 @@ test('composeAdmissionEmail: so mã băm với mật khẩu mặc định, mã b
 		account_hash: await bcrypt.hash('CDT@2026', 4),
 	};
 	assert.doesNotMatch((await composeAdmissionEmail('DK01')).html, /CDT@2026/);
-
-	// Lớp chưa mở (ready = 0): chưa gửi thư trúng tuyển ⇒ không lùi hạn
-	log.length = 0;
-	row = { ...base, ...acc, ready: 0, account_hash: await bcrypt.hash('CDT@2026', 4) };
-	await composeAdmissionEmail('DK01');
-	assert.equal(extendCalls().length, 0);
 });
 
 test('thiếu dữ liệu: không để chỗ trống, bỏ dòng học phí khi không thu', () => {
