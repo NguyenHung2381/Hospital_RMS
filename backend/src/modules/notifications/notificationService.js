@@ -227,7 +227,7 @@ const REF_ROUTES = new Map([
 const notificationUrl = (refType, refId, who = {}) => {
 	const base = (process.env.APP_URL || 'http://localhost:5173').replace(/\/$/, '');
 	const route = refId != null && refId !== '' ? REF_ROUTES.get(refType) : undefined;
-	const path = route ? route(encodeURIComponent(String(refId)), who) : null;
+	const path = typeof route === 'function' ? route(encodeURIComponent(String(refId)), who) : null;
 	return path ? `${base}${path}` : `${base}/`;
 };
 
