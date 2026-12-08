@@ -1,0 +1,85 @@
+# Báo khi job chạy trên runner máy chủ (self-hosted: rms-production / rms-staging) xếp hàng
+# quá lâu — dấu hiệu runner offline (máy chủ tắt, service runner dừng, mất mạng ra GitHub).
+#
+# Vì sao cần: khi runner offline, job deploy nằm "Queued" tới 24 giờ rồi GitHub mới huỷ; các
+# commit sau chờ phía sau và bị thay nhau (chỉ giữ 1 lần chờ / môi trường) → "cancelled".
+# ci-notify.yml chỉ báo lần chạy hỏng (failure / timed_out) nên không ai biết production
+# đang đứng ở bản cũ.
+#
+# Mỗi 30 phút: tìm job self-hosted đang "queued" lâu hơn DEPLOY_QUEUE_MAX_MINUTES (biến repo,
+# mặc định 30) → mở 1 issue nhãn "runner-offline" (đang có thì thôi, không bình luận lặp).
+# Hết job kẹt → tự đóng issue. Chỉ đọc API Actions, không checkout, không chạy mã của repo,
+# không cần secret (kiểm tra trạng thái runner trực tiếp phải có PAT quyền admin).
+# Xử lý: Settings → Actions → Runners; trên máy chủ: sudo ~github-runner/actions-runner/svc.sh
+# status | start; journalctl -u 'actions.runner.*' (infra/cai-dat-may-ao-ubuntu.md mục 15).
+name: Theo dõi · Hàng chờ deploy
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: monitor-deploy-queue
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Job máy chủ xếp hàng quá lâu
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_MINUTES: ${{ vars.DEPLOY_QUEUE_MAX_MINUTES || '30' }}
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          [[ "$MAX_MINUTES" =~ ^[0-9]+$ ]] || { echo "::error::DEPLOY_QUEUE_MAX_MINUTES phải là số phút"; exit 1; }
+          # Lần chạy chưa xong (mọi workflow). Job self-hosted "queued" = đã tới lượt nhưng chưa
+          # runner nào nhận; job "pending"/"waiting" là đang chờ job trước / chờ duyệt → bỏ qua.
+          runs=$(for s in queued in_progress pending; do
+            gh api "repos/$repo/actions/runs?status=$s&per_page=100" --jq '.workflow_runs[].id'
+          done | sort -u)
+          stuck=""
+          for id in $runs; do
+            # $m, $max là biến của jq, không phải của shell
+            # shellcheck disable=SC2016
+            lines=$(gh api --paginate "repos/$repo/actions/runs/$id/jobs" | jq -r --argjson max "$MAX_MINUTES" '
+              .jobs[] | select(.status == "queued" and ((.labels // []) | index("self-hosted")))
+              | ((now - ((.created_at // .started_at)[0:19] + "Z" | fromdateiso8601)) / 60 | floor) as $m
+              | select($m >= $max)
+              | "- [\(.name)](\(.html_url)) — nhãn `\(.labels | join(", "))`, chờ \($m) phút"')
+            [ -z "$lines" ] || stuck+="$lines"$'\n'
+          done
+          label=runner-offline
+          open=$(gh issue list --repo "$repo" --label "$label" --state open --limit 1 --json number --jq '.[0].number // empty' 2>/dev/null || true)
+          if [ -z "$stuck" ]; then
+            echo "Không có job máy chủ nào xếp hàng quá $MAX_MINUTES phút"
+            if [ -n "$open" ]; then
+              gh issue close "$open" --repo "$repo" --comment "Runner đã nhận job — không còn job máy chủ xếp hàng quá $MAX_MINUTES phút."
+            fi
+            exit 0
+          fi
+          printf 'Job kẹt:\n%s' "$stuck" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$open" ]; then
+            echo "Đã có issue #$open"
+            exit 0
+          fi
+          body="Có job chạy trên runner máy chủ xếp hàng quá $MAX_MINUTES phút — runner có thể đang offline, production / staging chưa nhận bản mới:
+
+          $stuck
+          Kiểm tra: Settings → Actions → Runners (trạng thái Online / Offline). Trên máy chủ:
+          \`sudo ~github-runner/actions-runner/svc.sh status\` (dừng thì \`start\`), \`journalctl -u 'actions.runner.*'\` — infra/cai-dat-may-ao-ubuntu.md mục 15.
+          Runner nhận lại job thì hàng chờ tự chạy tiếp, không cần chạy lại CI. Job chờ quá 24 giờ GitHub tự huỷ → chạy lại lần CI của commit mới nhất trên main.
+          Issue tự đóng khi không còn job kẹt."
+          gh label create "$label" --color D93F0B --description "Runner máy chủ không nhận job" --repo "$repo" 2>/dev/null || true
+          gh issue create --repo "$repo" --label "$label" --assignee "$GITHUB_REPOSITORY_OWNER" \
+            --title "Runner máy chủ không nhận job (deploy đang chờ)" --body "$body" ||
+            gh issue create --repo "$repo" --label "$label" \
+              --title "Runner máy chủ không nhận job (deploy đang chờ)" --body "$body"
+          echo "::warning::Có job máy chủ xếp hàng quá $MAX_MINUTES phút — đã mở issue"

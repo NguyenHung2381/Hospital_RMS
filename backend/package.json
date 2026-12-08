@@ -73,7 +73,7 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/multer": "^2.3.0",
-    "@types/node": "^22.20.7",
+    "@types/node": "^24.19.4",
     "@xmldom/xmldom": "^0.9.12",
     "cross-env": "^10.1.0",
     "eslint": "^10.16.0",

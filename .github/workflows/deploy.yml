@@ -476,7 +476,7 @@ jobs:
               | map("#### \(.[0].g[2:])\n" + (map(.l) | join("\n"))) | join("\n\n")),
             ([.files[]? | select(.status == "added" and (.filename | test("^backend/database/migrations/.+\\.sql$")))
               | "- `\(.filename | split("/") | last)`"] as $m
-              | if ($m | length) > 0 then "\n#### Migration mới (chạy khi deploy, rollback ứng dụng KHÔNG hoàn tác)\n" + ($m | join("\n")) else empty end)'
+              | if ($m | length) > 0 then "\n#### Migration mới (chạy khi deploy; rollback chỉ hoàn tác file có bản trong database/rollback/)\n" + ($m | join("\n")) else empty end)'
 
           title="Production ${new#prod-}"
           if [ -z "$prev_sha" ]; then

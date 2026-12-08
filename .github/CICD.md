@@ -11,7 +11,8 @@ push / PR ──► CI (ci.yml, chỉ điều phối) ─┬─ Phụ thuộc   
                                           ├─ Tuân thủ    giấy phép · migration · vệ sinh repo · vết duyệt (push main)
                                           ├─ Backend     lint/kiểu · kiến trúc · test theo nhóm · coverage · PostgreSQL · nâng cấp DB từ bản trước
                                           ├─ Frontend    lint/kiểu · build                                                (PR: chỉ khi đổi frontend/)
-                                          └─ Chạy thử    image prod + compose prod + deploy.sh + tự rollback + Chrome     (PR: khi đổi thứ vào image)
+                                          ├─ Chạy thử    image prod + Trivy + compose prod + deploy.sh + tự rollback + Chrome  (PR: khi đổi thứ vào image)
+                                          └─ Image prod  (chỉ lịch tuần) Trivy quét lại image production đang chạy
                                                  ▼
                                           CI · kết quả  (check bắt buộc duy nhất)
    (main, xanh) ──► Image: app đổi → build + Trivy (lỗ hổng + bí mật) + SBOM/provenance; app không đổi → gắn tag SHA mới
@@ -24,6 +25,7 @@ Deploy (deploy.yml):
    ──► bản ghi kiểm toán JSON (artifact 90 ngày + logs/deploy-audit.jsonl trên máy chủ) + logs/deploy-history.log
    ──► production xanh: bản phát hành prod-YYYY.MM.DD.N (GitHub Release: commit theo loại, migration mới, lý do, người deploy)
 PR ──► Tiêu đề PR (check-pr-title.yml, riêng): Conventional Commits
+Mỗi 30 phút ──► Theo dõi hàng chờ deploy (monitor-deploy-queue.yml): job runner máy chủ xếp hàng quá lâu → issue runner-offline
 ```
 
 | File | Vai trò |
@@ -36,12 +38,15 @@ PR ──► Tiêu đề PR (check-pr-title.yml, riêng): Conventional Commits
 | `.github/workflows/check-infra.yml` | actionlint, zizmor (bảo mật workflow), hadolint (`.hadolint.yaml`), shellcheck, `docker compose config` |
 | `.github/workflows/check-governance.yml` | Giấy phép thư viện (`scripts/ci/check-licenses.mjs`), quy tắc migration (`scripts/ci/check-migrations.mjs`), vệ sinh repo (`scripts/ci/check-hygiene.mjs`), vết duyệt thay đổi vào main. Báo cáo giấy phép + vết duyệt lưu artifact (repo public: tối đa 90 ngày) |
 | `.github/workflows/check-backend.yml` | Lint · Prettier · tsc / kiến trúc + phân quyền route / test theo nhóm / coverage / PostgreSQL thật / nâng cấp DB từ schema bản trước + chạy lại migration mới lần 2 |
-| `.github/workflows/check-image.yml` | Build image prod 2 app (đọc cache main, không ghi) → `scripts/ci/smoke-prod.sh`: registry tạm, PostgreSQL có SSL, `docker-compose.prod.yml`, `scripts/deploy.sh` đường chính + tự rollback, kiểm tra HTTP/header/quyền, Chrome headless (`scripts/ci/browser-smoke.mjs`). Chạy được trên máy dev có Docker |
+| `.github/workflows/check-image.yml` | Build image prod 2 app (đọc cache main, không ghi) → Trivy (`scripts/ci/scan-image.sh`, cùng tiêu chí chặn với main) → `scripts/ci/smoke-prod.sh`: registry tạm, PostgreSQL có SSL, `docker-compose.prod.yml`, `scripts/deploy.sh` đường chính + tự rollback, kiểm tra HTTP/header/quyền, Chrome headless (`scripts/ci/browser-smoke.mjs`). Chạy được trên máy dev có Docker |
+| `.github/workflows/scan-production.yml` | Lịch tuần (ci.yml gọi) hoặc chạy tay: Trivy quét lại image của bản phát hành `prod-*` mới nhất (= bản production) — lỗ hổng công bố sau lần build cuối, hoặc lâu không push nên image không được build lại. Hỏng → CI lịch tuần đỏ → issue `ci-hong` |
+| `scripts/ci/scan-image.sh` | Quét 1 image bằng Trivy (lỗ hổng + bí mật), ghi báo cáo JSON, chặn CRITICAL có bản vá + bí mật HIGH+. Dùng chung cho `build-image.yml`, `check-image.yml`, `scan-production.yml` |
 | `.github/workflows/check-frontend.yml` | Lint + tsc / build production (chặn source map) |
 | `.github/workflows/build-image.yml` | Chỉ build app có thay đổi (so với commit trước của lần push); app không đổi thì gắn tag SHA mới cho image cũ trên registry (vài giây). Vẫn build lại khi đổi workflow này, commit trước không có image hoặc image đó không có chữ ký pipeline `git_sha=<commit trước>`, push đè lịch sử, hoặc image gốc quá 7 ngày (lấy bản vá base image). Gắn tag và ký đều theo digest (không theo tag); chữ ký kèm annotation `git_sha` + `workflow`. Chỉ ci.yml gọi được, không chạy tay |
 | `.github/workflows/deploy.yml` | Deploy 1 SHA lên 1 môi trường. Chạy tay = deploy production / **rollback**, bắt buộc ghi lý do. Cổng (SHA trên main + CI xanh + thăng cấp staging → production), xác minh chữ ký image, bản ghi kiểm toán, bản phát hành production |
 | `.github/workflows/check-pr-title.yml` | Tiêu đề PR theo Conventional Commits (`fix(seminars): …`). Workflow riêng vì phải chạy lại khi sửa tiêu đề |
 | `.github/workflows/ci-notify.yml` | Chạy sau khi lần chạy CI (push main / lịch tuần) kết thúc hẳn (`workflow_run`): hỏng → issue `ci-hong` kèm lỗi trích từ annotation/log; cả lần chạy xanh (gồm deploy, kể cả chạy lại job hỏng) → đóng issue. Chỉ đọc API, không checkout, bỏ qua PR / fork |
+| `.github/workflows/monitor-deploy-queue.yml` | Mỗi 30 phút: job chạy trên runner máy chủ (`self-hosted`) nằm *Queued* quá `DEPLOY_QUEUE_MAX_MINUTES` phút (biến repo, mặc định 30) → 1 issue `runner-offline`; hết kẹt → tự đóng. Chỉ đọc API, không cần secret |
 | `infra/runner/job-started.sh` | Hook chạy trước mỗi job trên runner máy chủ: chỉ cho `ci.yml` / `deploy.yml` trên `main` chạy (chặn workflow lạ từ nhánh khác chạy lệnh trên production). Cài ở máy chủ, không phải trong repo |
 | `.github/license-policy.json` | Giấy phép cấm / cần xem xét, ngoại lệ **có hạn** kèm lý do (hết hạn → CI đỏ) |
 | `.github/prerelease-allowlist.json` | Gói **gián tiếp** là bản tiền phát hành tạm chấp nhận, kèm lý do. Phụ thuộc trực tiếp không bao giờ được vào đây |
@@ -198,16 +203,17 @@ Cổng dùng: 25432, 5055, 13001, 18081, 19222 (đổi bằng `PG_PORT`, `REG_PO
 | `deploy.sh` hỏng (đường chính hoặc đường tự rollback) | Chạy thử production (deploy thật + deploy bản cố tình hỏng) | PR |
 | Script `.sh` mất quyền chạy / bị CRLF khi commit từ Windows | Vệ sinh repo · shellcheck | PR |
 | Node production khác bản CI test, Node không LTS | Phụ thuộc (`check-stable-versions.mjs`) | PR |
-| Image có lỗ hổng CRITICAL / bí mật | Trivy | main |
+| Image có lỗ hổng CRITICAL / bí mật | Trivy (`scripts/ci/scan-image.sh`) | PR · main · hằng tuần (image production đang chạy) |
 | Deploy nhầm commit chưa merge / CI đỏ, image giả | Cổng deploy · xác minh chữ ký cosign | deploy |
 | Máy chủ đầy ổ, mất file env, thư mục backup không ghi được, Docker tắt | Kiểm tra máy chủ (đầu deploy.sh) | deploy |
 | Bản mới khởi động rồi crash, không kết nối DB | Smoke test + theo dõi trong deploy.sh → tự rollback | deploy |
 | Pipeline main hỏng mà không ai biết | Issue `ci-hong` (gom 1 issue, ghi job + bước hỏng kèm thông báo lỗi, tự đóng khi cả lần chạy — gồm deploy — xanh lại; `ci-notify.yml`) | main · hằng tuần |
+| Runner máy chủ offline → deploy nằm chờ, production đứng ở bản cũ | Theo dõi hàng chờ deploy → issue `runner-offline` (`monitor-deploy-queue.yml`) | 30 phút / lần |
 | Workflow lạ (nhánh khác) chạy lệnh trên máy chủ production qua runner | Hook trước job trên runner (`infra/runner/job-started.sh`) | mọi job tới runner |
 | Đưa thẳng lên production bản chưa thử ở staging | Cổng deploy (thăng cấp, khi bật staging) | deploy |
 | Deploy tay không rõ vì sao / không biết production đang chạy gì, đổi gì | Lý do bắt buộc · bản phát hành `prod-*` | deploy |
 
-**Chưa tự động được** (cần làm tay / công cụ khác): runner trên server offline (job deploy xếp hàng chờ — xem Settings → Actions → Runners); lỗi chỉ xảy ra với dữ liệu production (chạy migration trên bản sao DB trước khi deploy migration lớn); hiệu năng / tải; trang sau đăng nhập trong trình duyệt (cần tài khoản thử); chứng chỉ HTTPS sắp hết hạn.
+**Chưa tự động được** (cần làm tay / công cụ khác): lỗi chỉ xảy ra với dữ liệu production (chạy migration trên bản sao DB trước khi deploy migration lớn); hiệu năng / tải; trang sau đăng nhập trong trình duyệt (cần tài khoản thử); chứng chỉ HTTPS sắp hết hạn.
 
 ## Thêm / sửa kiểm tra
 

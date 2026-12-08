@@ -4,7 +4,8 @@
 # "Kiểm tra · Image".
 #
 # Build image target prod của cả 2 app (cùng tham số build-image.yml, đọc cache của
-# main, KHÔNG ghi cache → PR không đầu độc được cache), rồi scripts/ci/smoke-prod.sh:
+# main, KHÔNG ghi cache → PR không đầu độc được cache), quét Trivy như trên main
+# (scripts/ci/scan-image.sh), rồi scripts/ci/smoke-prod.sh:
 # registry tạm + PostgreSQL có SSL + docker-compose.prod.yml + scripts/deploy.sh
 # (đường chính VÀ đường tự rollback) + kiểm tra HTTP/header/quyền. Chi tiết trong script.
 name: Kiểm tra · Image
@@ -44,6 +45,19 @@ jobs:
           tags: rms-smoke-frontend:ci
           load: true
           cache-from: type=gha,scope=frontend
+      - name: Quét image (Trivy — lỗ hổng + bí mật)
+        # Cùng script + tiêu chí với build-image.yml trên main: lỗ hổng CRITICAL có bản vá /
+        # bí mật trong image lộ ra ngay trên PR (vd PR nâng thư viện, base image, công cụ
+        # quét), không phải sau khi merge mới làm main đỏ và chặn deploy.
+        # Không dừng ở đây: vẫn chạy thử để thấy hết lỗi trong 1 lần; bước cuối mới xét.
+        id: scan
+        continue-on-error: true
+        run: |
+          status=0
+          for app in backend frontend; do
+            bash scripts/ci/scan-image.sh "$app" "rms-smoke-$app:ci" "$RUNNER_TEMP/trivy" || status=1
+          done
+          exit "$status"
       - name: Chạy thử
         env:
           SHA: ${{ github.sha }}
@@ -52,3 +66,8 @@ jobs:
         run: |
           echo "### Chạy thử bản production" >> "$GITHUB_STEP_SUMMARY"
           bash scripts/ci/smoke-prod.sh
+      - name: Kết quả quét image
+        if: always() && steps.scan.outcome == 'failure'
+        run: |
+          echo "::error::Trivy chặn: image có lỗ hổng CRITICAL đã có bản vá hoặc có bí mật — xem bước \"Quét image\" và Summary"
+          exit 1

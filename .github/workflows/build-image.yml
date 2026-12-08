@@ -161,38 +161,13 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
       - name: Quét image (Trivy — lỗ hổng + bí mật)
-        # Quét 1 lần ra báo cáo JSON đầy đủ (lưu làm bằng chứng), rồi xét từ báo cáo:
-        #  - in lỗ hổng HIGH+ đã có bản vá;
-        #  - CHẶN: lỗ hổng CRITICAL đã có bản vá; bí mật HIGH+ nằm trong image (khoá,
-        #    token, mật khẩu lọt qua .dockerignore).
-        # Image Trivy ghim digest trong .github/ci-tools/Dockerfile (Dependabot nâng).
+        # Chặn lỗ hổng CRITICAL đã có bản vá + bí mật HIGH+ trong image; báo cáo JSON đầy
+        # đủ lưu làm bằng chứng (bước sau). Cùng script với check-image.yml (PR) và
+        # scan-production.yml (lịch tuần) → cùng tiêu chí.
         env:
           APP: ${{ matrix.app }}
           IMAGE: ${{ steps.name.outputs.image }}
-        run: |
-          TRIVY=$(awk '$1 == "FROM" && $4 == "trivy" { print $2 }' .github/ci-tools/Dockerfile)
-          : "${TRIVY:?thiếu image trivy trong .github/ci-tools/Dockerfile}"
-          out="$RUNNER_TEMP/evidence"; mkdir -p "$out"
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache -v "$out:/out" \
-            "$TRIVY" image --no-progress --quiet --scanners vuln,secret --format json --output "/out/trivy-$APP.json" "$IMAGE"
-          report="$out/trivy-$APP.json"
-          # $t là biến của jq, không phải của shell
-          # shellcheck disable=SC2016
-          fixed='[.Results[]? | .Target as $t | .Vulnerabilities[]? | select((.FixedVersion // "") != "") | . + {Target: $t}]'
-          jq -r "$fixed | map(select(.Severity == \"HIGH\" or .Severity == \"CRITICAL\"))[]
-            | \"\(.Severity)\t\(.VulnerabilityID)\t\(.PkgName) \(.InstalledVersion) → \(.FixedVersion)\t\(.Target)\"" "$report"
-          critical=$(jq "$fixed | map(select(.Severity == \"CRITICAL\")) | length" "$report")
-          secrets=$(jq '[.Results[]? | .Target as $t | .Secrets[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")
-            | "\(.Severity) \(.RuleID) \($t):\(.StartLine)"]' "$report")
-          nsecrets=$(jq length <<<"$secrets")
-          {
-            echo "### Trivy · $APP"
-            jq -r '[.Results[]?.Vulnerabilities[]?.Severity] | group_by(.) | map("- \(.[0]): \(length)") | .[]' "$report"
-            echo "- CRITICAL có bản vá: $critical · bí mật HIGH+: $nsecrets"
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$nsecrets" -gt 0 ]; then echo "::error::Image có bí mật:"; jq -r '.[]' <<<"$secrets"; fi
-          if [ "$critical" -gt 0 ]; then echo "::error::$critical lỗ hổng CRITICAL đã có bản vá — nâng gói / base image"; fi
-          [ "$critical" -eq 0 ] && [ "$nsecrets" -eq 0 ]
+        run: bash scripts/ci/scan-image.sh "$APP" "$IMAGE" "$RUNNER_TEMP/evidence"
       - name: Lưu báo cáo quét (bằng chứng)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
