@@ -12,6 +12,7 @@ const { scopeOf } = require('../../../permissions/authz');
 const programClassService = require('./programClassService');
 const admissionEmail = require('./admissionEmail');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
+const { assertCourseApprovable } = require('./courseStateGuards');
 const logger = require('../../../config/logger');
 
 const { APPLIES_SQL, roomOf } = programClassService;
@@ -104,6 +105,12 @@ const transfer = async (courseId, enrollmentIds, actorId) => {
 	const added = new Map(); // class_id → [program_id, số người], để báo lớp vừa đủ sĩ số
 	const toClass = new Map(); // class_id ghi vào hồ sơ ('' = lớp 1) → [mã hồ sơ]
 	const full = []; // hồ sơ không chuyển được vì lớp hết chỗ
+	// Chuyển từ danh sách chờ = duyệt vào lớp ⇒ cùng chặn như decideEnrollment: khóa đã kết thúc
+	// / đã chốt sổ không nhận thêm ai (QA 2026-12-08). require trong hàm: tránh vòng lặp require.
+	const { getById } = require('./courseService');
+	const course = await getById(courseId);
+	if (!course) throw httpError(404, 'Khóa học không tồn tại.');
+	assertCourseApprovable(course);
 	await withTransaction(async (tx) => {
 		const q = () => new sql.Request(tx);
 		// Cùng khóa với fillFromWaitlist: không 2 thao tác cùng chiếm 1 chỗ trống.

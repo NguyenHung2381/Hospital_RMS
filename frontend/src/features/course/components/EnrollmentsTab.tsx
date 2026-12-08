@@ -55,6 +55,7 @@ import { useModules } from "@/shared/hooks/useModules";
 import { stampToMs } from "@/shared/utils/formatDate";
 import { TUITION_STATE } from "../../tuition/types/tuition.type";
 import { useEnrollmentLearning, type EnrollmentLearning } from "../hooks/useEnrollmentLearning";
+import { pendingResultLabel } from "../utils/gradeStatus";
 import { bulkEnrollmentProgress, remindEnrollmentDossier } from "../api/enrollmentBulkApi";
 import { EnrollmentNotifyModal } from "./EnrollmentNotifyModal";
 import n from "./EnrollmentsTab.module.css";
@@ -229,6 +230,8 @@ const waitDays = (registeredAt: string) => {
   const ms = stampToMs(registeredAt);
   return Number.isNaN(ms) ? null : Math.max(0, Math.floor((Date.now() - ms) / DAY_MS));
 };
+/** Lý do khóa nút Duyệt (dòng và hàng loạt) khi khóa đã kết thúc hoặc đã chốt sổ. */
+const APPROVE_LOCKED_HINT = "Khóa đã kết thúc — không duyệt thêm học viên";
 /** Đơn chờ từ ngần này ngày trở lên thì đánh dấu đã chờ lâu. */
 const WAIT_LONG_DAYS = 7;
 
@@ -302,6 +305,8 @@ export function EnrollmentsTab({
   const canDelete = perms.has("courses:delete");
   const canUpdate = perms.has("courses:update");
   const canApprove = perms.has("courses:approve");
+  // Khóa đã kết thúc / đã chốt sổ: không duyệt thêm (server cũng chặn 409) — nút vẫn hiện nhưng khóa, kèm lý do
+  const approveLocked = !!course && (course.display_status === "completed" || !!course.closed_at);
   // Gửi thông báo cho các học viên đang chọn (null = đóng hộp thoại)
   const [notifyFor, setNotifyFor] = useState<Enrollment[] | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -802,6 +807,8 @@ export function EnrollmentsTab({
       title: `${verb} học viên đã chọn?`,
       message: `${verb} ${ids.length} học viên đã chọn?`,
       confirmLabel: verb,
+      // "Hủy duyệt" cạnh nút "Hủy" dễ bấm nhầm ⇒ nút đóng gọi là "Giữ nguyên"
+      cancelLabel: verb.startsWith("Hủy") ? "Giữ nguyên" : undefined,
       tone: status === "rejected" ? "danger" : "default",
     });
     if (!ok) return;
@@ -820,6 +827,7 @@ export function EnrollmentsTab({
       multiline: true,
       maxLength: 500,
       confirmLabel: "Hủy duyệt",
+      cancelLabel: "Giữ nguyên",
       tone: "danger",
     });
     if (reason !== null) onDecide(en.id, "rejected", reason.trim() || undefined);
@@ -1006,6 +1014,7 @@ export function EnrollmentsTab({
       title: "Hủy mở lớp?",
       message: `Hủy mở lớp ${label}? Lớp quay về trạng thái chờ mở, học viên vẫn giữ chỗ và nhận email báo tạm hoãn (nếu có email).`,
       confirmLabel: "Hủy mở lớp",
+      cancelLabel: "Giữ nguyên",
       tone: "danger",
     });
     if (!ok) return;
@@ -1373,7 +1382,7 @@ export function EnrollmentsTab({
                   Không đạt
                 </Badge>
               ) : (
-                <span className={tbl.cellSub}>Chưa đủ điểm</span>
+                <span className={tbl.cellSub}>{pendingResultLabel(g)}</span>
               )}
               {c?.total != null && (
                 <span className={tbl.cellSub}>
@@ -1585,9 +1594,20 @@ export function EnrollmentsTab({
             )}
             {canApprove && (en.status === "pending" || en.status === "rejected") && (
               <RowAction
-                title={en.status === "rejected" ? "Duyệt lại" : "Duyệt"}
+                title={
+                  approveLocked
+                    ? APPROVE_LOCKED_HINT
+                    : en.status === "rejected"
+                      ? "Duyệt lại"
+                      : "Duyệt"
+                }
+                aria-label={
+                  approveLocked
+                    ? `${en.status === "rejected" ? "Duyệt lại" : "Duyệt"} ${en.trainee_name} — ${APPROVE_LOCKED_HINT}`
+                    : undefined
+                }
                 tone="success"
-                disabled={busy}
+                disabled={busy || approveLocked}
                 onClick={() => onDecide(en.id, "approved")}
               >
                 <CheckSvg />
@@ -1753,7 +1773,7 @@ export function EnrollmentsTab({
                     {canApprove && selectedToApprove.length > 0 && (
                       <BulkButton
                         tone="success"
-                        disabled={busy}
+                        disabled={busy || approveLocked}
                         onClick={() => bulkDecide("approved")}
                       >
                         <CheckSvg /> {approveVerb} đã chọn
@@ -2010,6 +2030,12 @@ export function EnrollmentsTab({
           {focusLink && !manyClasses && focusClasses.map((k) => renderClassNote(focusLink, k))}
           {focusLink && !manyClasses && focusClasses.length > 0 && (allFull || focusLink.class_course_waiting > 0) &&
             renderWaitingNote(focusLink, true)}
+          {/* Lý do nút Duyệt bị khóa — hiện rõ, không chỉ nằm trong tooltip */}
+          {approveLocked && canApprove && filtered.some((e) => e.status === "pending" || e.status === "rejected") && (
+            <div className={styles.classNote} role="note">
+              {APPROVE_LOCKED_HINT}.
+            </div>
+          )}
         </div>
 
         {/* Chương trình có nhiều lớp (mở thêm lớp): mỗi lớp 1 tab — bảng chỉ còn học viên của lớp đang chọn */}

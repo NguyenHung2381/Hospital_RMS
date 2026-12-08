@@ -75,8 +75,21 @@
 	font-weight: var(--font-weight-medium);
 	font-family: var(--font-mono);
 	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	/* Xuống dòng thay vì cắt "…": người cấp phải đọc được đủ tên đăng nhập (số CCCD 12 số)
+	   trên màn hình hẹp để đọc / ghi lại cho học viên */
+	overflow-wrap: anywhere;
+}
+
+/* Màn hẹp: nhãn lên dòng riêng để tên đăng nhập / mật khẩu nằm gọn một dòng cạnh nút chép */
+@media (max-width: 480px) {
+	.row {
+		flex-wrap: wrap;
+		row-gap: var(--space-1);
+	}
+
+	.label {
+		width: 100%;
+	}
 }
 
 .password {

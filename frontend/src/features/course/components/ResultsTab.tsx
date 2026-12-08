@@ -30,6 +30,7 @@ import {
 	type GradebookRow,
 	type GradeHistoryItem,
 } from '../types/course.type';
+import { hasAnyScore } from '../utils/gradeStatus';
 import { GradebookTable } from './GradebookTable';
 import styles from '../pages/Courses.module.css';
 import { traineeDetailState } from '../../trainee/utils/detailNav';
@@ -369,7 +370,8 @@ export function ResultsTab({
 			>
 				{shown.rows.length} học viên · Đạt {passed.length} · Chưa đạt{' '}
 				{shown.rows.filter((r) => r.computed.result === 'fail').length} · Chưa đủ điểm{' '}
-				{shown.rows.filter((r) => r.computed.result == null).length}. Điểm bài thi trên hệ thống tự điền vào cột LT/TH
+				{shown.rows.filter((r) => r.computed.result == null && hasAnyScore(r)).length} · Chưa có điểm{' '}
+				{shown.rows.filter((r) => r.computed.result == null && !hasAnyScore(r)).length}. Điểm bài thi trên hệ thống tự điền vào cột LT/TH
 				(quy về thang 10). Giảng viên nhập phần mình được phân ở cổng nhân viên.
 				{programId && ' Khóa điểm và cấp giấy chứng nhận áp dụng cho cả khóa (mọi chương trình).'}
 			</div>

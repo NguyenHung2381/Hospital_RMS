@@ -1,17 +1,16 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { daysUntil } from '../utils/formatDate';
 import { getStoredUser, type StoredUser } from '../utils/storage';
 
 // Nhắc tài khoản quản trị bật 2FA trong thời gian chuyển tiếp (backend
 // permissions/twoFactorPolicy.js). Quá hạn thì router đã chuyển thẳng tới màn
 // bật 2FA nên banner chỉ hiện ở trạng thái 'grace'.
 export default function TwoFactorReminder() {
-	// Mốc thời gian lấy 1 lần khi mount — đủ chính xác cho số ngày còn lại
-	const [now] = useState(() => Date.now());
 	const user = getStoredUser<StoredUser>();
 	if (user?.twofa_state !== 'grace') return null;
 	const deadline = user.twofa_deadline ? new Date(user.twofa_deadline) : null;
-	const daysLeft = deadline ? Math.max(0, Math.ceil((deadline.getTime() - now) / 86_400_000)) : null;
+	// Ngày lịch giờ VN tới hạn (0 = hạn cuối hôm nay) — cùng cách đếm với mọi nhãn "còn N ngày"
+	const daysLeft = daysUntil(user.twofa_deadline);
 
 	return (
 		<div
@@ -36,7 +35,7 @@ export default function TwoFactorReminder() {
 					<>
 						{' '}
 						trước <strong>{deadline.toLocaleDateString('vi-VN')}</strong>
-						{daysLeft !== null && ` (còn ${daysLeft} ngày)`}
+						{daysLeft !== null && (daysLeft > 0 ? ` (còn ${daysLeft} ngày)` : ' (hạn cuối hôm nay)')}
 					</>
 				)}
 				. Quá hạn, các chức năng sẽ bị tạm khóa cho tới khi bật.

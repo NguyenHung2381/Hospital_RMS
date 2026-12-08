@@ -275,6 +275,13 @@ router.delete(
 	courseScoped('delete'),
 	ctrl.removeOne,
 );
+// Trước khi xóa: số ghi danh / buổi học / điểm danh sẽ mất theo + lý do chặn. Cùng quyền với DELETE.
+router.get(
+	'/:id/delete-impact',
+	authorizePermission(['courses', 'delete']),
+	courseScoped('delete'),
+	ctrl.deleteImpact,
+);
 
 // ─── Chốt sổ (khóa đã kết thúc: đóng băng điểm danh / điểm / ghi danh) ─────
 router.get('/:id/closing-log', authorizePermission(['courses', 'read']), ctrl.closingHistory);

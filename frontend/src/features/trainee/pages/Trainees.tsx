@@ -674,6 +674,7 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 			{d.grantedAccounts.length > 0 && (
 				<GrantedAccountsModal
 					accounts={d.grantedAccounts}
+					audience='trainee'
 					onClose={() => {
 						d.setGrantedAccounts([]);
 						rowSel.clearSelection();

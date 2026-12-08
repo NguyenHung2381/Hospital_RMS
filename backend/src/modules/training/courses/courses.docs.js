@@ -72,6 +72,43 @@
 
 /**
  * @swagger
+ * /courses/{id}/delete-impact:
+ *   get:
+ *     summary: Dữ liệu sẽ mất theo khi xóa khóa học + lý do chặn xóa (trước khi xóa)
+ *     tags: [Courses]
+ *     description: Cùng quyền và phạm vi với DELETE /courses/{id} (courses:delete).
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string }, description: Mã khóa học }
+ *     responses:
+ *       200:
+ *         description: Số lượng theo từng loại
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 id: { type: string }
+ *                 name: { type: string }
+ *                 enrollments: { type: integer, description: Tổng số ghi danh }
+ *                 approved_enrollments: { type: integer }
+ *                 sessions: { type: integer, description: Số buổi học }
+ *                 sessions_held: { type: integer, description: Số buổi đã có điểm danh }
+ *                 attendance_records: { type: integer }
+ *                 attendance_present: { type: integer }
+ *                 grades: { type: integer, description: Số dòng điểm }
+ *                 can_delete: { type: boolean }
+ *                 blockers:
+ *                   type: array
+ *                   description: Lý do không xóa được (đã cấp chứng nhận, có CME, có học phí đã xác nhận, đã chốt sổ)
+ *                   items: { type: string }
+ *       403:
+ *         description: Không có quyền / khóa không thuộc phạm vi
+ *       404:
+ *         description: Không tìm thấy
+ */
+
+/**
+ * @swagger
  * /courses/{id}/proposals:
  *   get:
  *     summary: Nhóm đăng ký nội viện của khóa, gom theo khoa + chương trình (để lập Tờ trình cử cán bộ)

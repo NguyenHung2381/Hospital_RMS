@@ -6,6 +6,9 @@ const { getPool, sql, jsonValues } = db;
 const mailService = require('./mailService');
 const mailQueue = require('./mailQueue');
 const logger = require('../../config/logger');
+const { ROLE, roleIdOf } = require('../access/roleCodes');
+const permCache = require('../../permissions/permissionCache');
+const { hasPermission } = require('../../permissions/authz');
 
 // Trần số loại trong 1 bộ lọc — danh mục ở giao diện gom ~20 loại, chặn chuỗi query dài bất thường
 const MAX_TYPE_FILTER = 50;
@@ -39,7 +42,7 @@ const getForUser = async (
 
 	// Tiêu đề / nội dung đọc từ notification_batches (1 dòng / lượt gửi) — bước 1 của việc
 	// thôi chép nội dung vào từng dòng người nhận (backend/README.md, Tăng trưởng dữ liệu).
-	// insertNotifications vẫn ghi cả 2 cột cũ cho tới bản phát hành sau.
+	// insertNotifications vẫn ghi cả 2 cột cũ cho tới bước 3 (DROP COLUMN).
 	const sets = await db.queryAll(req, [
 		`
       SELECT n.id, n.type, b.title, b.message, n.ref_id, n.ref_type, n.is_read, n.created_at
@@ -148,11 +151,16 @@ const insertNotifications = async (type, title, userIds, { message, refId, refTy
 			const rows = part.map((uid, i) => {
 				req.input(`i${i}`, sql.VarChar(30), `NTF${stamp}${pad5(seq[k++])}`);
 				req.input(`u${i}`, sql.VarChar(20), uid);
-				return `(@i${i}, @u${i}, @type, @ref_id, @ref_type, @batch_id)`;
+				return `(@i${i}, @u${i}, @type, @title, @message, @ref_id, @ref_type, @batch_id)`;
 			});
+			// Vẫn chép tiêu đề / nội dung vào từng dòng (cùng giá trị với lượt gửi): DB chưa chạy
+			// migration 2027-02-28_thong_bao_thoi_chep_noi_dung (production, dev) còn
+			// notifications.title NOT NULL — bỏ 2 cột ở đây thì mọi lượt ghi lỗi "null value in
+			// column title". Ghi thêm vẫn đúng sau migration đó (chỉ bỏ NOT NULL). Người đọc đọc
+			// từ notification_batches (JOIN). Bước 3 (DROP COLUMN title, message) PHẢI bỏ
+			// title / message khỏi câu INSERT này cùng lúc.
 			await req.query(
-				// Tiêu đề / nội dung chỉ ở notification_batches (migration 2027-02-28)
-				`INSERT INTO notifications (id, user_id, type, ref_id, ref_type, batch_id) VALUES ${rows.join(', ')}`,
+				`INSERT INTO notifications (id, user_id, type, title, message, ref_id, ref_type, batch_id) VALUES ${rows.join(', ')}`,
 			);
 		}
 	});
@@ -190,11 +198,69 @@ const pushWithEmail = async (
 	{ message = null, refId = null, refType = null, mailEvent = undefined } = {},
 ) => {
 	await push(type, title, userIds, { message, refId, refType });
-	await queueEmails(title, message, userIds, mailEvent);
+	await queueEmails(title, message, userIds, mailEvent, { refId, refType });
+};
+
+// Trang mở từ email theo đối tượng của thông báo — cùng đường dẫn với nút ở trang Thông báo
+// (frontend UserNotifications.tsx, router/privateRoutes.tsx). Loại khác / không có mã: trang chủ
+// (đăng nhập xong vào cổng của người nhận).
+// `who` = người nhận { trainee, canReadCourses } — trang khóa học / thực hành tuỳ cổng và quyền
+// của từng người (giống refLink / practiceLink ở UserNotifications.tsx).
+// Map chứ không phải object: refType đến từ dữ liệu ngoài, tra object bằng nó có thể trúng
+// thuộc tính có sẵn (toString, constructor…) rồi gọi nhầm hàm đó.
+const REF_ROUTES = new Map([
+	['topic', (id) => `/user/my-topics/${id}`],
+	['sign_request', (id) => `/user/trinh-ky/${id}`],
+	['course', (id, who) => `${who.trainee ? '/hoc-vien' : '/user'}/khoa-hoc/${id}`],
+	['practice_record', (id, who) => (who.canReadCourses ? `/admin/practice-records/${id}` : null)],
+	[
+		'practice_board',
+		(_id, who) => (who.canReadCourses ? '/admin/practice-records?phase=switch' : null),
+	],
+	[
+		'practice_completed',
+		(_id, who) => (who.canReadCourses ? '/admin/practice-records?stage=completed' : null),
+	],
+]);
+
+/** Đường dẫn tuyệt đối (APP_URL) tới trang của đối tượng thông báo. */
+const notificationUrl = (refType, refId, who = {}) => {
+	const base = (process.env.APP_URL || 'http://localhost:5173').replace(/\/$/, '');
+	const route = refId != null && refId !== '' ? REF_ROUTES.get(refType) : undefined;
+	const path = typeof route === 'function' ? route(encodeURIComponent(String(refId)), who) : null;
+	return path ? `${base}${path}` : `${base}/`;
+};
+
+// Đường dẫn của loại thông báo này có tuỳ người nhận không (cần biết vai trò / quyền)
+const PER_RECIPIENT_REFS = new Set([
+	'course',
+	'practice_record',
+	'practice_board',
+	'practice_completed',
+]);
+
+const recipientOf = async (roleId) => {
+	if (!roleId) return {};
+	const [traineeRoleId, perms] = await Promise.all([
+		roleIdOf(ROLE.TRAINEE),
+		permCache.load(roleId),
+	]);
+	return {
+		trainee: roleId === traineeRoleId,
+		canReadCourses: hasPermission({ permissions: perms.keys }, 'courses', 'read'),
+	};
 };
 
 // Email kèm thông báo (nếu chức năng `mailEvent` bật gửi email) — chạy nền qua mailQueue
-const queueEmails = async (title, message, userIds, mailEvent) => {
+const queueEmails = async (
+	title,
+	message,
+	userIds,
+	mailEvent,
+	{ refId = null, refType = null } = {},
+) => {
+	const perRecipient = PER_RECIPIENT_REFS.has(refType);
+	const sharedUrl = perRecipient ? null : notificationUrl(refType, refId);
 	if (!userIds?.length || !(await mailService.isEnabled(mailEvent))) return;
 
 	// Không chờ SMTP — gửi tuần tự ở nền: thông báo chung có thể tới hàng trăm
@@ -208,16 +274,19 @@ const queueEmails = async (title, message, userIds, mailEvent) => {
 			.request()
 			.input('active', sql.Bit, true)
 			.input('user_ids', sql.NVarChar(sql.MAX), JSON.stringify(userIds)).query(`
-				SELECT id, email, full_name FROM users
+				SELECT id, email, full_name, role_id FROM users
 				WHERE id IN ${jsonValues('@user_ids')}
 				  AND is_active = @active
 				  AND email IS NOT NULL AND email <> ''
 			`);
 		for (const u of res.recordset) {
+			const url = perRecipient
+				? notificationUrl(refType, refId, await recipientOf(u.role_id))
+				: sharedUrl;
 			await mailService.send({
 				to: u.email,
 				subject: title,
-				html: mailService.renderNotificationEmail({ fullName: u.full_name, title, message }),
+				html: mailService.renderNotificationEmail({ fullName: u.full_name, title, message, url }),
 				// Công tắc chức năng đã xét ở đầu hàm — mã việc chỉ để chọn tài khoản gửi
 				route: mailEvent || 'NOTIFICATION',
 			});
@@ -255,7 +324,10 @@ const sendBroadcast = async ({ type, title, message, refId, refType, targetType,
 		refId: refId ?? null,
 		refType: refType ?? null,
 	});
-	await queueEmails(title, message ?? null, userIds, 'BROADCAST');
+	await queueEmails(title, message ?? null, userIds, 'BROADCAST', {
+		refId: refId ?? null,
+		refType: refType ?? null,
+	});
 	return { sent };
 };
 
@@ -356,4 +428,5 @@ module.exports = {
 	getBatchRecipients,
 	deleteBatch,
 	deleteNotif,
+	notificationUrl,
 };

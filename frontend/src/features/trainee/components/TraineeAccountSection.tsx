@@ -28,7 +28,7 @@ export function TraineeAccountSection({
 	onChanged: () => void;
 }) {
 	const [busy, setBusy] = useState(false);
-	// Mật khẩu chỉ hiện một lần (sau khi cấp / đặt lại) để sao chép gửi học viên
+	// Tài khoản + mật khẩu mặc định hiện sau khi cấp / đặt lại để sao chép gửi học viên
 	const [shown, setShown] = useState<GrantedTraineeAccount[]>([]);
 	const granted = trainee.account_granted && !!trainee.account_username;
 	const active = trainee.account_active !== false;
@@ -178,6 +178,7 @@ export function TraineeAccountSection({
 			{shown.length > 0 && (
 				<GrantedAccountsModal
 					accounts={shown}
+					audience='trainee'
 					onClose={() => setShown([])}
 				/>
 			)}

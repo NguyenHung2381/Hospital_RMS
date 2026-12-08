@@ -24,6 +24,8 @@ const { PRE_AUTH_2FA_TTL } = require('./twoFactorService');
 const { issueTokens, signSession } = require('./sessionTokenService');
 const tempPasswordPolicy = require('../../permissions/tempPasswordPolicy');
 const securityEvents = require('../audit/securityEventService');
+const userStatusCache = require('../../permissions/userStatusCache');
+const { checkPassword } = require('../../utils/passwordPolicy');
 
 // remember = "Ghi nhớ đăng nhập": refresh token sống 30 ngày thay vì 7 ngày
 // (sp_create_refresh_token) và cookie tồn tại qua lần đóng trình duyệt.
@@ -122,6 +124,24 @@ const login = async (
 			detail: 'Đăng nhập bằng mật khẩu tạm đã quá hạn — bị từ chối',
 		});
 		throw httpError(403, tempPasswordPolicy.EXPIRED_MESSAGE);
+	}
+
+	// Mật khẩu đúng nhưng không đạt chính sách hiện hành (đặt từ trước khi có
+	// chính sách, vd admin/admin): bật cờ bắt đổi mật khẩu — luồng đổi mật khẩu lần
+	// đầu (middlewares/auth.js + client) tự lo phần còn lại. Không đặt
+	// temp_password_issued_at: đây không phải mật khẩu tạm do người khác cấp nên
+	// không có hạn dùng (tempPasswordPolicy.isExpired cần mốc này). Làm SAU bước
+	// kiểm mật khẩu tạm (cờ cũ chưa bật nên bước đó không xét) và TRƯỚC nhánh 2FA:
+	// verify2FALogin đọc lại cờ từ DB, issueTokens đọc từ `user`.
+	if (!user.must_change_password && checkPassword(password, { username: user.username })) {
+		await pool
+			.request()
+			.input('id', sql.VarChar(20), user.id)
+			.query(
+				`UPDATE users SET must_change_password = 'true', updated_at = ${nowSql} WHERE id = @id`,
+			);
+		userStatusCache.clear(user.id);
+		user.must_change_password = true;
 	}
 
 	// Tài khoản đã bật 2FA: dừng lại ở đây, KHÔNG phát token thật — chỉ trả 1

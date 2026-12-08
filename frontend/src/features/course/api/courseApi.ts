@@ -10,6 +10,7 @@ import type {
 	Certificate,
 	ClassSession,
 	Course,
+	CourseDisplayStatus,
 	CourseDocument,
 	CourseProgramDocument,
 	CourseFormData,
@@ -768,6 +769,10 @@ export interface PendingEnrollment {
 	program_name: string | null;
 	registered_at: string | null;
 	training_type_name: string | null;
+	/** Trạng thái hiển thị của khóa — 'completed' (đã kết thúc) thì không duyệt thêm. Server cũ chưa trả ⇒ undefined. */
+	course_display_status?: CourseDisplayStatus;
+	/** Khóa đã chốt sổ ⇒ không duyệt thêm. */
+	course_closed_at?: string | null;
 }
 
 export const pendingEnrollmentsQuery = {

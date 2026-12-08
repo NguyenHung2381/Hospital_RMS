@@ -25,6 +25,7 @@ import { usePermission } from '@/shared/hooks/usePermission';
 import { scopeOf } from '@/shared/utils/permissions';
 import { useTopicPage } from '../hooks/useTopicPage';
 import { STATUS_CFG, lookup } from '../utils/topicHelpers';
+import { canDeleteTopic } from '../utils/topicDeletable';
 import { formatStampDate } from '@/shared/utils/formatDate';
 import styles from './Topic.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
@@ -37,6 +38,14 @@ export default function TopicPage() {
 	const d = useTopicPage();
 	const rowSel = useRowSelection(d.pageSlice.map((t) => t.id));
 	const [bulkModal, setBulkModal] = useState<'edit' | 'delete' | null>(null);
+	// Lựa chọn giữ qua các trang ⇒ nhớ trạng thái của mọi dòng đã thấy để lọc dòng xóa được
+	const [seenStatus] = useState(() => new Map<string, string>());
+	for (const t of d.pageSlice) seenStatus.set(t.id, t.status);
+	const deletableIds = [...rowSel.selectedIds].filter((id) => {
+		const s = seenStatus.get(id);
+		return s === undefined || canDeleteTopic(s);
+	});
+	const blockedCount = rowSel.selectedCount - deletableIds.length;
 	const [showImport, setShowImport] = useState(false);
 	const perm = usePermission();
 	// Nhập Excel tạo đề tài cho mọi khoa → chỉ phạm vi toàn viện (backend kiểm tra lại)
@@ -106,12 +115,14 @@ export default function TopicPage() {
 								<BulkButton onClick={() => setBulkModal('edit')}>
 									<EditSvg /> Sửa đồng loạt
 								</BulkButton>
-								<BulkButton
-									danger
-									onClick={() => setBulkModal('delete')}
-								>
-									<TrashSvg /> Xóa đã chọn
-								</BulkButton>
+								{deletableIds.length > 0 && (
+									<BulkButton
+										danger
+										onClick={() => setBulkModal('delete')}
+									>
+										<TrashSvg /> Xóa đã chọn
+									</BulkButton>
+								)}
 								<button
 									type='button'
 									className={styles.clearSelectionBtn}
@@ -416,7 +427,12 @@ export default function TopicPage() {
 														d.setEditTopic(t);
 														d.setViewTopic(null);
 													}}
-													onDelete={() => d.setDeleteTopic(t)}
+													// Đề tài đã duyệt trở đi: không ai xóa được (backend 409) ⇒ ẩn nút
+													onDelete={
+														canDeleteTopic(t.status)
+															? () => d.setDeleteTopic(t)
+															: undefined
+													}
 												>
 													<RowAction
 														title='Xem chi tiết'
@@ -526,13 +542,18 @@ export default function TopicPage() {
 			)}
 			<BulkDeleteModal
 				open={bulkModal === 'delete'}
-				count={rowSel.selectedCount}
+				count={deletableIds.length}
 				itemLabel='đề tài'
 				loading={d.bulkBusy}
-				note='Toàn bộ thành viên, tiến độ và tài liệu của các đề tài này cũng bị xóa.'
+				note={
+					'Toàn bộ thành viên, tiến độ và tài liệu của các đề tài này cũng bị xóa.' +
+					(blockedCount > 0
+						? ` Bỏ qua ${blockedCount} đề tài đã được duyệt — đề tài đã duyệt không thể xóa.`
+						: '')
+				}
 				onClose={() => setBulkModal(null)}
 				onConfirm={async () => {
-					await d.handleBulkDelete([...rowSel.selectedIds]);
+					await d.handleBulkDelete(deletableIds);
 					rowSel.clearSelection();
 					setBulkModal(null);
 				}}

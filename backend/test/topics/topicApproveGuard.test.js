@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const { install } = require('../auth/fakeDb');
 
 let topicStatus = 'submitted';
+const topicTitle = 'Ứng dụng AI trong chẩn đoán hình ảnh';
 // Quy trình duyệt giả (bộ nhớ, không giao dịch — kiểm hoàn tác qua log COMMIT / ROLLBACK)
 const wf = {
 	active: false,
@@ -117,11 +118,15 @@ const log = install(async (text, inputs) => {
 		return [{}];
 	}
 	if (/SELECT status FROM topics/.test(text)) return [{ status: topicStatus }];
+	if (/SELECT title FROM topics WHERE id = @topic_id/.test(text)) return [{ title: topicTitle }];
 	return [];
 });
 require('../../src/utils/idGenerator').genProgressId = async () => 'TT_X_01';
 const notif = require('../../src/modules/notifications/notificationService');
-notif.pushWithEmail = async () => {};
+const pushed = [];
+notif.pushWithEmail = async (type, title, ids, opts) => {
+	pushed.push({ type, title, ids, opts });
+};
 require('../../src/modules/events/eventService').broadcast = () => {};
 const svc = require('../../src/modules/topics/topicApprovalService');
 const engine = require('../../src/modules/topics/workflowEngineService');
@@ -399,4 +404,39 @@ test('ký số khi có quy trình active: đề tài chờ duyệt, đúng ngư�
 	assert.equal(r.status, 200, JSON.stringify(r.body));
 	assert.equal(signCalls.length, 1);
 	assert.equal(topicStatus, 'approved');
+});
+
+// ─── Thông báo kết luận: kèm tên đề tài ─────────────────────────────────────────
+test('thông báo / email kết luận ghi tên đề tài (trước chỉ "Đề tài của bạn…")', async () => {
+	resetWf(false);
+	topicStatus = 'submitted';
+	pushed.length = 0;
+	await svc.approve('DT1', 'supplement', 'Bổ sung dự toán', 'U1');
+	assert.equal(pushed.length, 1);
+	assert.equal(pushed[0].type, 'topic_supplement_requested');
+	assert.equal(
+		pushed[0].title,
+		'Đề tài của bạn cần bổ sung thông tin: "Ứng dụng AI trong chẩn đoán hình ảnh"',
+	);
+	assert.deepEqual(
+		{ refId: pushed[0].opts.refId, refType: pushed[0].opts.refType },
+		{ refId: 'DT1', refType: 'topic' },
+	);
+});
+
+test('withTopicName: tên dài cắt theo ký tự cho vừa NVarChar(255); không có tên thì giữ tiêu đề', () => {
+	const prefix = 'Đề tài của bạn đã được phê duyệt';
+	assert.equal(svc.withTopicName(prefix, null), prefix);
+	assert.equal(svc.withTopicName(prefix, '   '), prefix);
+	assert.equal(
+		svc.withTopicName(prefix, ' Tên\n  có   xuống dòng '),
+		`${prefix}: "Tên có xuống dòng"`,
+	);
+	const long = svc.withTopicName(prefix, 'Nghiên cứu '.repeat(60));
+	assert.equal(Array.from(long).length, 255);
+	assert.ok(long.endsWith('…"'));
+	// Ký tự ngoài BMP không bị cắt đôi
+	const astral = svc.withTopicName(prefix, '𝔸'.repeat(300));
+	assert.equal(Array.from(astral).length, 255);
+	assert.ok(astral.endsWith('𝔸…"'));
 });

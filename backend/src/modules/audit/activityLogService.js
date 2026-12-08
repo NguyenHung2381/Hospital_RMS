@@ -281,6 +281,23 @@ const percentile = (sorted, p) => {
 
 const round1 = (n) => (n == null ? null : Math.round(n * 10) / 10);
 
+// Thời gian phản hồi (trung bình / p95 / chậm nhất, tổng thời gian của phiên) chỉ
+// tính request thường. Lọc ở đây chứ không bỏ ghi ở middlewares/activityLogger.js:
+// dòng log của kết nối SSE vẫn có ích (ai đang mở app, kết nối đứt lúc nào), và
+// lọc lúc đọc thì đúng luôn cả các file log đã ghi trước đó.
+//   - GET /api/v1/events: kết nối SSE sống tới khi đóng tab ⇒ duration_ms là thời gian
+//     mở kết nối (phút – giờ), không phải thời gian xử lý.
+//   - Request bị client hủy (activityLogger ghi status 499): duration_ms là lúc client
+//     bỏ đi, không phải lúc server trả lời.
+const SSE_PATH = '/api/v1/events';
+const ABORTED_STATUS = 499;
+const isEventStream = (r) =>
+	r.method === 'GET' && (r.path ?? '').split('?')[0].replace(/\/+$/, '') === SSE_PATH;
+const timedDuration = (r) =>
+	r.duration_ms == null || r.status_code === ABORTED_STATUS || isEventStream(r)
+		? null
+		: r.duration_ms;
+
 // Gom request theo người dùng thành các phiên: 2 request cách nhau > SESSION_GAP
 // là 2 phiên khác nhau. Request ẩn danh (chưa đăng nhập) gom theo IP.
 const buildSessions = (rows) => {
@@ -326,7 +343,7 @@ const buildSessions = (rows) => {
 		if (r.ip_address) s.ips.add(r.ip_address);
 		if (r.user_agent) s.user_agents.add(r.user_agent);
 		if (r.module) s.modules.set(r.module_label, (s.modules.get(r.module_label) || 0) + 1);
-		s.total_duration_ms += r.duration_ms ?? 0;
+		s.total_duration_ms += timedDuration(r) ?? 0;
 	}
 
 	const all = [];
@@ -380,12 +397,13 @@ const getStats = async (query = {}) => {
 
 	for (const r of rows) {
 		const code = r.status_code ?? 0;
+		const ms = timedDuration(r);
 		if (code >= 400) errors++;
 		if (code >= 500) serverErrors++;
 		if (r.method !== 'GET' && r.action !== 'login' && r.action !== 'login_failed') writes++;
 		if (r.action === 'login') logins++;
 		if (r.action === 'login_failed') failedLogins++;
-		if (r.duration_ms != null) durations.push(r.duration_ms);
+		if (ms != null) durations.push(ms);
 		if (r.ip_address) ips.add(r.ip_address);
 		byAction[r.action] = (byAction[r.action] || 0) + 1;
 
@@ -428,7 +446,7 @@ const getStats = async (query = {}) => {
 		};
 		ep.count++;
 		if (code >= 400) ep.errors++;
-		if (r.duration_ms != null) ep.durations.push(r.duration_ms);
+		if (ms != null) ep.durations.push(ms);
 		endpoints.set(epKey, ep);
 	}
 

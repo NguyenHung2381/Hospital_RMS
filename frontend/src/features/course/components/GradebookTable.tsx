@@ -13,6 +13,7 @@ import {
 	type Gradebook,
 	type GradebookRow,
 } from '../types/course.type';
+import { pendingResultLabel } from '../utils/gradeStatus';
 import styles from './GradebookTable.module.css';
 
 /**
@@ -266,7 +267,12 @@ export function GradebookTable({
 					Chưa đạt{mark}
 				</span>
 			);
-		return <span className={styles.pending}>Chưa đủ điểm{mark}</span>;
+		return (
+			<span className={styles.pending}>
+				{pendingResultLabel(row)}
+				{mark}
+			</span>
+		);
 	};
 
 	const noteEditable = (row: GradebookRow) => (access.theory || access.practice) && !row.locked_at;

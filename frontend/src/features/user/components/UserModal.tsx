@@ -68,6 +68,9 @@ export function UserModal({
 	const [errors, setErrors] = useState<FormErrors>({});
 	const { loading, run } = useAsyncAction();
 	const [usernameTouched, setUsernameTouched] = useState(mode === 'edit');
+	// Ô tên đăng nhập đang chứa gợi ý tự sinh (chưa sửa tay) ⇒ vào ô là chọn hết, gõ là thay cả
+	// gợi ý thay vì nối đuôi ("qtv_99001qa_test…"). Sửa tay rồi thì ô hoạt động bình thường.
+	const usernameIsSuggestion = mode === 'create' && !usernameTouched && form.username !== '';
 	const [saveError, setSaveError] = useState<string | null>(null);
 
 	const set = (field: keyof UserForm, value: unknown) => {
@@ -245,6 +248,16 @@ export function UserModal({
 						className={`${styles.formInput} ${errors.username ? styles.inputError : ''}`}
 						placeholder='vd: bsnguyen_a'
 						value={form.username}
+						onFocus={(e) => {
+							if (usernameIsSuggestion) e.currentTarget.select();
+						}}
+						onMouseDown={(e) => {
+							// Bấm chuột đặt con trỏ sau khi focus ⇒ mất phần chọn: tự focus (→ onFocus chọn hết)
+							if (usernameIsSuggestion && document.activeElement !== e.currentTarget) {
+								e.preventDefault();
+								e.currentTarget.focus();
+							}
+						}}
 						onChange={(e) =>
 							set(
 								'username',
@@ -260,12 +273,14 @@ export function UserModal({
 						htmlFor='password'
 						label='Mật khẩu tạm'
 						error={errors.password}
+						// Ô hẹp (cạnh nút "Tạo ngẫu nhiên") nên placeholder bị cắt — ghi rõ quy tắc ở dòng gợi ý
+						hint='Để trống thì mật khẩu = tên đăng nhập; người dùng phải đổi ở lần đăng nhập đầu.'
 					>
 						<PasswordInput
 							id='password'
 							value={form.password}
 							onChange={(v) => set('password', v)}
-							placeholder='(để trống = tên đăng nhập)'
+							placeholder='Mặc định: tên đăng nhập'
 							generate
 							invalid={!!errors.password}
 							className={styles.formInput}

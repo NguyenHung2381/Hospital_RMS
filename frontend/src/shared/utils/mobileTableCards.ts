@@ -92,7 +92,11 @@ function measureScroll(table: HTMLTableElement) {
 	// Cột cuối là cụm nút thao tác? (xét dòng dữ liệu đầu tiên có đủ ô)
 	const row = bodyRows(table).find((r) => r.cells.length > 1);
 	const last = row?.cells[row.cells.length - 1];
-	setAttr(table, 'data-sticky-end', overflowing && !!last?.querySelector(ACTIONS_CELL));
+	// Cột dính mép che các cột dữ liệu bên dưới một khoảng = bề rộng của nó (tới khi cuộn hết
+	// dòng). Cột thao tác quá rộng so với khung (nút có chữ, khung hẹp) thì không dính — cuộn
+	// ngang tới nút còn hơn che mất 1/3 bảng.
+	const narrow = !!last && !!box && last.offsetWidth <= box.clientWidth / 3;
+	setAttr(table, 'data-sticky-end', overflowing && narrow && !!last?.querySelector(ACTIONS_CELL));
 }
 
 const resizeObserver = new ResizeObserver((entries) => {

@@ -12,6 +12,7 @@ const { httpError } = require('../../utils/httpError');
 const { computeAllowedActions, topicScope, inDepartmentScope } = require('./topicPolicy');
 const formCustomValueService = require('../forms/formCustomValueService');
 const { addSets } = require('../../utils/sqlUpdate');
+const { removeUploadedFile } = require('../../utils/uploadPaths');
 
 const getAll = async (filters, actor = null) => {
 	const {
@@ -458,10 +459,39 @@ const update = async (id, data, actorId, actor = null) => {
 	return topic;
 };
 
-const remove = async (id, actorId) => {
+// Chỉ xóa được đề tài CHƯA duyệt (nháp / chờ duyệt / chờ bổ sung / bị từ chối). Đã duyệt
+// trở đi (đã duyệt, hoàn thành, đã hủy) là hồ sơ NCKH — không ai xóa được, kể cả quản trị
+// hệ thống. Frontend giữ cùng danh sách này để ẩn nút "Xóa".
+const DELETABLE_STATUSES = Object.freeze(['draft', 'submitted', 'supplement', 'rejected']);
+const DELETE_BLOCKED_LABEL = { approved: 'Đã duyệt', completed: 'Hoàn thành', cancelled: 'Đã hủy' };
+
+// `opts.skipStatusGuard` chỉ dành cho đường nội bộ (topicLegacyService hoàn tác đề tài vừa
+// tạo dở) — route DELETE /topics/:id luôn qua chốt trạng thái.
+const remove = async (id, actorId, opts = {}) => {
+	let fileUrls = [];
 	// Phải NULL hóa FK trên users trước khi xóa topic (cascade xóa topic_members).
 	// Cùng 1 transaction có người thao tác: DELETE lỗi thì tài khoản giữ liên kết.
 	await withActorTransaction(actorId, async (tx) => {
+		// Khoá dòng: không để đề tài được duyệt xen giữa lúc kiểm và lúc xóa
+		const cur = (
+			await tx
+				.request()
+				.input('id', sql.VarChar(15), id)
+				.query('SELECT status FROM topics WHERE id = @id FOR UPDATE')
+		).recordset[0];
+		if (!cur) throw httpError(404, 'Không tìm thấy đề tài');
+		if (!opts.skipStatusGuard && !DELETABLE_STATUSES.includes(cur.status))
+			throw httpError(
+				409,
+				`Đề tài đang ở trạng thái "${DELETE_BLOCKED_LABEL[cur.status] ?? cur.status}" — chỉ xóa được đề tài chưa được duyệt.`,
+			);
+		// File tài liệu (files xóa theo CASCADE) — xóa khỏi đĩa sau khi commit
+		fileUrls = (
+			await tx
+				.request()
+				.input('topic_id', sql.VarChar(15), id)
+				.query('SELECT file_url FROM files WHERE topic_id = @topic_id AND file_url IS NOT NULL')
+		).recordset.map((r) => r.file_url);
 		await tx.request().input('topic_id', sql.VarChar(15), id).query(`
       UPDATE users SET topic_member_id = NULL
       WHERE topic_member_id IN (SELECT id FROM topic_members WHERE topic_id = @topic_id)
@@ -472,6 +502,7 @@ const remove = async (id, actorId) => {
 			.input('actor_id', sql.VarChar(20), actorId)
 			.query(`DELETE FROM topics WHERE id = @id`);
 	});
+	fileUrls.forEach(removeUploadedFile);
 	await formCustomValueService.remove('topic', id);
 	broadcast('update', { entity: 'topic' });
 };
@@ -553,4 +584,5 @@ module.exports = {
 	update,
 	remove,
 	getForExport,
+	DELETABLE_STATUSES,
 };

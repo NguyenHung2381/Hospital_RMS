@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { hasPermission } from '../../../shared/utils/permissions';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { getStoredUser, type StoredUser } from '../../../shared/utils/storage';
+import { daysUntil } from '../../../shared/utils/formatDate';
 import { getTopics } from '../../topics/api/topicApi';
 import type { Topic, TopicStatus } from '../../topics/types/topic.type';
 import { getRounds } from '../../round/api/roundApi';
@@ -52,34 +53,6 @@ export const ROLE_LABELS: Record<
 	secretary: { label: 'Thư ký', color: 'var(--tone-blue-fg)', bg: 'var(--tone-blue-bg)' },
 	member: { label: 'Thành viên', color: 'var(--tone-gray-fg)', bg: 'var(--tone-gray-bg)' },
 };
-
-function parseDate(dateStr?: string): Date | null {
-	if (!dateStr) return null;
-	if (dateStr.includes('/')) {
-		const [d, m, y] = dateStr.split('/').map(Number);
-		if (!d || !m || !y) return null;
-		return new Date(y, m - 1, d);
-	}
-	if (dateStr.includes('-')) {
-		const parts = dateStr.split('T')[0].split('-').map(Number);
-		if (parts.length === 3) {
-			const [y, m, d] = parts;
-			return new Date(y, m - 1, d);
-		}
-	}
-	const dt = new Date(dateStr);
-	return isNaN(dt.getTime()) ? null : dt;
-}
-
-function calculateDaysRemaining(endDateStr?: string): number | null {
-	const end = parseDate(endDateStr);
-	if (!end) return null;
-	const today = new Date();
-	today.setHours(0, 0, 0, 0);
-	end.setHours(23, 59, 59, 999);
-	const diffMs = end.getTime() - today.getTime();
-	return Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-}
 
 export function useUserHome() {
 	const user = getStoredUser<StoredUser>() ?? {};
@@ -170,7 +143,8 @@ export function useUserHome() {
 		: activeRound?.end_date
 			? { label: 'Kết thúc đợt', date: activeRound.end_date }
 			: null;
-	const daysRemaining = deadline ? calculateDaysRemaining(deadline.date) : null;
+	// Ngày lịch tới mốc: 0 = hôm nay là hạn cuối, âm = đã qua (cùng cách đếm với thẻ đợt ở trang quản trị)
+	const daysRemaining = deadline ? daysUntil(deadline.date) : null;
 
 	// Chỉ hiện lối tắt "Đăng ký đề tài mới" khi đợt đang mở cửa sổ đăng ký
 	// (server trả cờ registration_open; đợt chưa cấu hình mốc này coi như mở).

@@ -819,8 +819,20 @@ export function SessionsTab({
 				<div className={tbl.tableHeader}>
 					<div className={tbl.tableHeaderLeft}>
 						<span className={tbl.tableTitle}>Lịch học theo bài</span>
-						<span className={tbl.tableCount}>
-							{programFilter === null ? lessons.length : `${lessons.length}/${d.courseLessons.length}`}
+						{/* Đếm đúng số bài đang hiện trên bảng (sau lọc chương trình / tiến độ); cả khóa ghi rõ chữ */}
+						<span
+							className={tbl.tableCount}
+							title={[
+								`Đang hiện ${shownLessons.length} bài`,
+								programFilter !== null && `${lessons.length} bài thuộc chương trình đang chọn`,
+								statusFilter !== null && `lọc theo "${LESSON_STATUS[statusFilter].label}"`,
+								`cả khóa có ${d.courseLessons.length} bài`,
+							]
+								.filter(Boolean)
+								.join(' · ')}
+						>
+							{shownLessons.length} bài
+							{programFilter !== null && ` · cả khóa ${d.courseLessons.length}`}
 						</span>
 					</div>
 					{lessons.length > 0 && (

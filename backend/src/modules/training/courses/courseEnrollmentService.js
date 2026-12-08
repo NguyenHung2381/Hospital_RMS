@@ -19,6 +19,7 @@ const rejectionLetters = require('../../notifications/rejectionLetters');
 const trainingCenter = require('../trainingCenter');
 const { ROLE, inputRoleId } = require('../../access/roleCodes');
 const { getById } = require('./courseService');
+const { assertNotCancelled, assertCourseApprovable } = require('./courseStateGuards');
 const { httpError } = require('../../../utils/httpError');
 const enrollmentProgramService = require('./enrollmentProgramService');
 const programClassService = require('./programClassService');
@@ -151,13 +152,6 @@ const assertNotLecturerOfCourse = async (courseId, traineeId) => {
 		throw httpError(400, 'Giảng viên của khóa học không thể ghi danh làm học viên của khóa này.');
 };
 
-// courses.status chỉ còn ý nghĩa với 'cancelled' (trạng thái hiển thị suy từ ngày —
-// courseService.computeDisplayStatus). Khóa đã hủy: không ghi danh / duyệt thêm.
-const assertNotCancelled = (course) => {
-	if (course.status === 'cancelled')
-		throw httpError(409, 'Khóa học đã hủy — không ghi danh hay duyệt thêm học viên.');
-};
-
 // Thêm học viên vào khóa học. Chặn nếu khóa học đang đóng cửa sổ đăng ký, trừ
 // khi options.bypassWindow (admin / quản lý đào tạo ghi danh hộ — xem
 // courseController.registerTrainee). options.programId: chương trình học viên
@@ -174,6 +168,7 @@ const registerTrainee = async (
 	}
 	// Trước cả bypassWindow: ghi danh hộ cũng không vào được khóa đã hủy
 	assertNotCancelled(course);
+	assertCourseApprovable(course, 'ghi danh thêm học viên');
 	if (!course.enrollment_open && !bypassWindow) {
 		throw httpError(403, 'Khóa học hiện không trong thời gian đăng ký.');
 	}
@@ -369,6 +364,7 @@ const decideEnrollment = async (
 	const course = await getById(row.course_id);
 	if (decision === 'approved') {
 		assertNotCancelled(course);
+		assertCourseApprovable(course);
 		// Duyệt hồ sơ cũ (ghi danh trước khi người đó được phân công giảng dạy) cũng phải chặn.
 		await assertNotLecturerOfCourse(row.course_id, row.trainee_id);
 	}

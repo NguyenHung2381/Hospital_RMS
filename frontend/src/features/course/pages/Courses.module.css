@@ -121,6 +121,16 @@
 .nowrap {
 	white-space: nowrap;
 }
+/* Màn 1366px (vùng bảng ~1040px): khoảng ngày được xuống dòng sau "→", thẻ chương trình hẹp
+   lại — bảng vừa khung, cột Thao tác dính không che cột Học viên / Trạng thái (QA 2026-12-08) */
+@media (max-width: 1439px) {
+	.wrapNarrow {
+		white-space: normal;
+	}
+	.programTags {
+		max-width: 170px;
+	}
+}
 /* Nhãn "N chờ duyệt" bấm được → mở tab Học viên lọc sẵn Chờ duyệt */
 .pendingLink {
 	display: inline-block;

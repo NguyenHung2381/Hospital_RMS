@@ -1,6 +1,6 @@
 // Danh mục NCKH (catalog) với CSDL giả: sinh mã tuần tự LDT/CD/RT trong
 // transaction có khoá, cấp độ theo loại đợt / theo đợt (fallback khi chưa cấu
-// hình), thay cấp độ của loại đợt trong 1 transaction, xoá khoa/phòng gỡ liên kết.
+// hình), thay cấp độ của loại đợt trong 1 transaction, xoá khoa/phòng bị chặn khi còn dữ liệu thuộc khoa.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { install } = require('../auth/fakeDb');
@@ -15,6 +15,7 @@ const reset = (over = {}) => {
 		rtLevels: [], // round_type_levels
 		rtLevelsError: null,
 		existingLevels: ['CD01', 'CD02', 'CD03'],
+		deptUsage: { id: 'DV001', name: 'Khoa A' }, // dòng đếm của departmentService.usage; null = không có khoa
 		...over,
 	});
 	log.length = 0;
@@ -27,6 +28,7 @@ const LEVELS = [
 
 const log = install(async (text, inputs) => {
 	if (text.includes('AS v FROM')) return [{ v: state.maxId }];
+	if (text.includes('CROSS JOIN (SELECT')) return state.deptUsage ? [state.deptUsage] : [];
 	if (text.includes('FROM round_type_levels WHERE round_type_id')) {
 		if (state.rtLevelsError) throw state.rtLevelsError;
 		return state.rtLevels.map((level_id) => ({ level_id }));
@@ -183,23 +185,58 @@ test('roundType.setLevels: lỗi giữa chừng ⇒ rollback (loại đợt khô
 	}
 });
 
-test('department.remove: gỡ liên kết (SET NULL) rồi mới xoá, tất cả trong 1 transaction có người thao tác', async () => {
-	reset();
+test('department.remove: không còn dữ liệu thuộc khoa ⇒ khoá + đếm, dọn liên kết rồi xoá, trong 1 transaction có người thao tác', async () => {
+	reset({ deptUsage: { id: 'DV001', name: 'Khoa A', lesson_departments: 2 } });
 	await departmentService.remove('DV001', 'ADMIN');
 	const t = texts();
 	const iActor = t.findIndex((x) => x.includes('app.current_user_id'));
 	const body = t.slice(iActor + 1, t.indexOf('COMMIT'));
+	assert.ok(/FOR UPDATE OF d/.test(body[0]), body[0]);
 	assert.deepEqual(
-		body.map((x) => x.split(' WHERE')[0]),
+		body.slice(1).map((x) => x.split(' WHERE')[0]),
 		[
-			'UPDATE users SET department_id = NULL',
-			'UPDATE topics SET department_id = NULL',
-			'UPDATE topic_members SET department_id = NULL',
-			'UPDATE departments SET parent_id = NULL',
 			'DELETE FROM topic_related_departments',
+			'DELETE FROM seminar_required_departments',
 			'DELETE FROM departments',
 		],
 	);
+	// Không còn bước âm thầm gỡ người / đề tài khỏi khoa
+	assert.ok(!t.some((x) => /UPDATE (users|topics|topic_members|departments) SET/.test(x)));
 	assert.ok(log.slice(iActor + 1, -1).every((l) => l.inputs.id === 'DV001'));
 	assert.equal(log[iActor].inputs.actor_id, 'ADMIN');
+});
+
+test('department.remove: còn tài khoản / học viên ⇒ 409 liệt kê số lượng, không xoá, rollback', async () => {
+	reset({
+		deptUsage: { id: 'DV001', name: 'Khoa A', users: '3', trainees: 2, lesson_departments: 1 },
+	});
+	await assert.rejects(departmentService.remove('DV001', 'ADMIN'), (e) => {
+		assert.equal(e.statusCode, 409);
+		assert.match(e.message, /3 tài khoản người dùng/);
+		assert.match(e.message, /2 học viên/);
+		assert.doesNotMatch(e.message, /bài học/);
+		return true;
+	});
+	assert.ok(!texts().some((x) => x.startsWith('DELETE')));
+	assert.ok(texts().includes('ROLLBACK'));
+});
+
+test('department.remove: khoa không tồn tại ⇒ 404', async () => {
+	reset({ deptUsage: null });
+	await assert.rejects(departmentService.remove('DV404', 'ADMIN'), (e) => e.statusCode === 404);
+});
+
+test('department.usage: chỉ trả loại có số > 0, can_delete theo loại chặn', async () => {
+	reset({
+		deptUsage: { id: 'DV001', name: 'Khoa A', topics: 0, seminar_required_departments: '4' },
+	});
+	const u = await departmentService.usage('DV001');
+	assert.equal(u.can_delete, true);
+	assert.deepEqual(
+		u.items.map((it) => [it.key, it.count, it.blocks]),
+		[['seminar_required_departments', 4, false]],
+	);
+	assert.ok(!/FOR UPDATE/.test(texts().at(-1)));
+	reset({ deptUsage: { id: 'DV001', name: 'Khoa A', child_departments: 1 } });
+	assert.equal((await departmentService.usage('DV001')).can_delete, false);
 });

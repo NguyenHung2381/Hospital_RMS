@@ -5,12 +5,12 @@ const { todayKeyVN, todayVN } = require('../utils/vnDate');
 const logger = require('../config/logger');
 const { ROLE, roleIdOf } = require('../modules/access/roleCodes');
 const registrationEmailOtpService = require('../modules/training/registration/registrationEmailOtpService');
+const { PASSWORD_MAX_AGE_DAYS } = require('../utils/passwordPolicy');
 
 // Job nền bảo trì tài khoản:
 //  1. Khoá tài khoản thành viên (mã member) đã quá hạn (trước là sp_deactivate_expired_accounts).
 //  2. Cảnh báo người dùng có mật khẩu quá hạn lâu ngày chưa đổi.
 //  3. Dọn refresh token / OTP quên mật khẩu / OTP xác minh email đăng ký khóa học hết hạn.
-const PASSWORD_MAX_AGE_DAYS = 90;
 const PASSWORD_WARNING_INTERVAL_DAYS = 30; // nhắc lại mỗi 30 ngày, không phải mỗi ngày
 
 // Khoá tài khoản thành viên quá hạn; trả số tài khoản đã khoá. Hạn là ngày
@@ -57,6 +57,7 @@ const deactivateExpiredAccounts = async (pool) => {
 };
 
 const warnStalePasswords = async (pool) => {
+	// Cùng điều kiện với thẻ "Mật khẩu cũ" ở trang Tài khoản (userService.getGlobalStats)
 	const stale = (
 		await pool.request().input('days', sql.Int, PASSWORD_MAX_AGE_DAYS).query(`
 			SELECT id, email, full_name

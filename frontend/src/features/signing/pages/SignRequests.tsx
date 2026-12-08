@@ -9,7 +9,7 @@ import tbl from '@/shared/components/Table/Table.module.css';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateVN, formatStamp } from '@/shared/utils/formatDate';
+import { daysUntil, formatDateVN, formatStamp } from '@/shared/utils/formatDate';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -26,10 +26,11 @@ const TABS: { key: SignRequestBox; label: string; manage?: boolean }[] = [
 ];
 
 
-/** Hạn ký: quá hạn đỏ, còn ≤ 2 ngày vàng */
+/** Hạn ký: quá hạn (qua ngày hạn) đỏ, hạn trong 2 ngày tới (hôm nay / mai / kia) vàng */
 const dueTone = (r: SignRequestSummary) => {
 	if (!r.due_date || r.status !== 'in_progress') return null;
-	const days = (new Date(`${String(r.due_date).slice(0, 10)}T23:59:59`).getTime() - Date.now()) / 86400000;
+	const days = daysUntil(r.due_date);
+	if (days === null) return null;
 	return days < 0 ? styles.overdue : days <= 2 ? styles.dueSoon : null;
 };
 

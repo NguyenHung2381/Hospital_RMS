@@ -13,6 +13,16 @@ const staffNumberRule = body('staff_number')
 	.custom((v) => v === '' || /^\d{1,9}$/.test(String(v).trim()))
 	.withMessage('Mã nhân viên chỉ gồm chữ số (tối đa 9 chữ số)');
 
+// Mã vai trò (roles.id, VARCHAR(6)): chuỗi quá dài trước đây rơi xuống CSDL ⇒ 500
+// "value too long for type character varying(6)". null = không đổi / bỏ vai trò như cũ.
+const roleIdRule = body('role_id')
+	.optional({ values: 'null' })
+	.isString()
+	.withMessage('Vai trò không hợp lệ')
+	.bail()
+	.isLength({ max: 6 })
+	.withMessage('Vai trò không hợp lệ');
+
 router.use(authenticate);
 
 router.get('/me', ctrl.getMe);
@@ -43,6 +53,7 @@ router.post(
 		body('password').optional({ values: 'falsy' }).custom(passwordRule('username')),
 		body('full_name').notEmpty(),
 		staffNumberRule,
+		roleIdRule,
 	],
 	validate,
 	ctrl.createOne,
@@ -51,7 +62,7 @@ router.post(
 router.put(
 	'/:id',
 	authorizePermission(['users', 'update']),
-	[body('full_name').optional().notEmpty(), staffNumberRule],
+	[body('full_name').optional().notEmpty(), staffNumberRule, roleIdRule],
 	validate,
 	ctrl.updateOne,
 );
