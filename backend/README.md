@@ -98,7 +98,7 @@ Mẫu tham chiếu: `modules/training/courses/`. Module khác chuyển dần san
 - **Hỏi quyền trong service**: `hasPermission`, `scopeOf`, `isDeadlineBound` từ `permissions/authz.js`. Service, utils không `require` `middlewares/` (ESLint chặn).
 - **Log**: `const logger = require('.../config/logger')`, gọi `logger.info/warn/error(...)`. Không dùng `console.*` trong `src/`. Mức log: `LOG_LEVEL`.
 - **Biến môi trường**: biến hạ tầng (DB, JWT, CORS, Redis...) khai báo kiểu + mặc định trong `config/env.js`, đọc qua `config`; thiếu/sai thì server báo lỗi lúc khởi động. Biến mới khai báo ở đây và trong `.env.example`.
-- **Upload**: route upload mới dùng middleware có sẵn (`upload`, `uploadImage`, `uploadTraining`, `uploadExcel`), không tự khai `multer` — xem [Bảo mật upload](#bảo-mật-upload).
+- **Upload**: route upload mới dùng middleware có sẵn (`upload` + `createTrainingUpload`, `uploadImage`, `uploadMemory`: `uploadExcel` / `uploadPdf` / `uploadPdfs`), không tự khai `multer` — xem [Bảo mật upload](#bảo-mật-upload).
 - **Danh tính (`persons`)**: đường ghi mới vào 6 bảng `users`, `trainees`, `lecturers`, `external_reviewers`, `topic_members`, `seminar_participants` phải gọi `personService.syncPerson(source, id, { actorId })` sau khi ghi thành công (`syncPersons` khi import hàng loạt) — xem [Ghi chú nghiệp vụ](#ghi-chú-nghiệp-vụ).
 
 ## Kiểm tra chất lượng
@@ -160,7 +160,12 @@ Lúc khởi động, server tự chạy migration khi `DB_AUTO_MIGRATE=true` (m�
 2. **Idempotent**: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `CREATE OR REPLACE`, `DROP ... IF EXISTS`, `INSERT ... ON CONFLICT DO NOTHING` cho danh mục.
 3. **Không sửa file đã chạy** ở bất kỳ môi trường nào — viết file mới (`status` đánh dấu `!` file bị sửa).
 4. **Tương thích ngược**: deploy lỗi thì `deploy.sh` quay lại image cũ và chỉ hoàn tác schema của file có bản hoàn tác. Mặc định chỉ thêm bảng/cột/index; xoá hoặc đổi tên để bản phát hành sau, khi code cũ không còn dùng.
-   - Migration đổi thứ code cũ không đọc được (đổi kiểu cột, đổi giá trị mặc định có nghĩa khác): **bắt buộc** kèm `database/rollback/<cùng tên>.sql` đưa schema và dữ liệu về đúng như trước, không mất dữ liệu — quy ước ở [`database/rollback/README.md`](database/rollback/README.md).
+   - Migration đổi thứ code cũ không đọc được (đổi kiểu cột, đổi giá trị mặc định có nghĩa khác): **bắt buộc** kèm `database/rollback/<cùng tên>.sql` đưa schema và dữ liệu về đúng như trước, không mất dữ liệu — quy ước bản hoàn tác:
+     - Chỉ viết cho migration **đổi kiểu / đổi nghĩa dữ liệu** mà image cũ không chạy được (vd đổi cột sang `timestamptz`). Migration chỉ thêm cột/bảng thì không cần: image cũ bỏ qua cột mới.
+     - Hoàn tác phải **không mất dữ liệu** ghi sau khi migration chạy (kể cả dòng do code mới ghi).
+     - Không dùng `@no-transaction`: mọi bản hoàn tác của một lần quay lại chạy chung 1 transaction.
+     - Ai chạy: `scripts/deploy.sh` khi tự quay lại (sau khi vừa chạy migration) và khi deploy một bản cũ hơn; `.github/workflows/deploy.yml` khi deploy tay bản cũ chưa có `deploy.sh` mới. Tay: `npm run migrate down <file>`.
+     - Gộp migration theo tháng: đổi tên bản hoàn tác theo file gộp nếu file gộp còn cần hoàn tác.
    - `deploy.sh` chạy bản hoàn tác khi: smoke test bản mới hỏng (hoàn tác các file vừa chạy), và khi deploy/rollback về bản cũ hơn (hoàn tác các file image đích không có, bằng image đang chạy — image cũ không biết file mới). `deploy.yml` gọi `deploy.sh` của commit chứa workflow để bước này chạy được cả khi tag đích là bản trước khi có cơ chế này.
 5. Cột mới mà code cần ngay lúc khởi động (đăng nhập, phân quyền): thêm vào `REQUIRED_COLUMNS` trong `src/permissions/index.js`.
 6. **Bảng mới** có đủ cột audit: `created_at timestamp(3) DEFAULT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh') NOT NULL`, `created_by`, `updated_at timestamp NULL`, `updated_by varchar(20) NULL`. Không dùng `LOCALTIMESTAMP` / `CURRENT_TIMESTAMP` / `CURRENT_DATE` trong mặc định cột, trigger, hàm — chúng theo múi giờ của phiên (`schemaHealth.test.js`, `npm run db:health` chặn). `UPDATE` trong code ghi `updated_at = ${nowSql}, updated_by = @actor_id`. Bảng mới nhiều dòng (chi tiết bài thi, nhật ký...) dùng khoá `bigint GENERATED ... AS IDENTITY` thay mã chuỗi.
@@ -297,7 +302,7 @@ npm run sync:permissions -- --dry-run     # xem trước đồng bộ catalog �
 
 ### Bảo mật upload
 
-Mọi route upload dùng middleware trong `src/middlewares/` (`upload`, `uploadImage`, `uploadTraining`, `uploadExcel`), đều bọc bởi `secureUpload`. Mỗi file qua các lớp:
+Mọi route upload dùng middleware trong `src/middlewares/` (`upload` + `createTrainingUpload`, `uploadImage`, `uploadMemory`: `uploadExcel` / `uploadPdf` / `uploadPdfs`), đều bọc bởi `secureUpload`. Mỗi file qua các lớp:
 
 1. **Đuôi file** do admin chọn ở *Cấu hình hệ thống → Tải lên* (`UPLOAD_ALLOWED_EXTENSIONS`, mặc định PDF/Word/Excel/PowerPoint/RAR/ZIP), chỉ trong tập an toàn `fileTypeAllowlist.js` (`utils/uploadPolicy.js`); ảnh nhận xét chỉ PNG/JPEG/GIF/WEBP; import chỉ `.xlsx`.
 2. **Dung lượng**: `UPLOAD_MAX_MB` (mặc định 50) cho mọi tài liệu kể cả cổng công khai; video bài giảng `TRAINING_MEDIA_MAX_MB` (300); Excel 10 MB.

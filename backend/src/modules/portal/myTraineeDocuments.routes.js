@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const traineeRecordService = require('../training/trainees/traineeRecordService');
 const { authenticate } = require('../../middlewares/auth');
-const { createTrainingUpload } = require('../../middlewares/uploadTraining');
+const { createTrainingUpload } = require('../../middlewares/upload');
 const { success, created } = require('../../utils/response');
 const { asyncHandler } = require('../../utils/asyncHandler');
 

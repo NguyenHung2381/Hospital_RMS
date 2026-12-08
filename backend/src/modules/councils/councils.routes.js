@@ -22,7 +22,7 @@ router.post(
 	exportCtrl.exportExcel,
 );
 
-const uploadExcel = require('../../middlewares/uploadExcel');
+const { uploadExcel } = require('../../middlewares/uploadMemory');
 router.post(
 	'/import-excel',
 	authorizePermission(['councils', 'create']),

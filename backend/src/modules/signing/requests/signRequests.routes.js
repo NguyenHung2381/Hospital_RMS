@@ -3,7 +3,7 @@ const ctrl = require('./signRequestController');
 const v = require('./signRequestValidators');
 const { authenticate } = require('../../../middlewares/auth');
 const { validateRequest } = require('../../../middlewares/validateRequest');
-const uploadPdfs = require('../../../middlewares/uploadPdfs');
+const { uploadPdfs } = require('../../../middlewares/uploadMemory');
 
 // Mọi cán bộ đăng nhập dùng được (routePolicy.authOnly); quyền theo từng hồ sơ kiểm ở service:
 // người tạo, người có tên trong danh sách ký, hoặc signing:manage.

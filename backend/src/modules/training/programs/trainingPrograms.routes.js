@@ -5,8 +5,8 @@ const { authenticate, authorizePermission } = require('../../../middlewares/auth
 const { requireFeature } = require('../../../middlewares/moduleGuard');
 const { validate } = require('../../../middlewares/errorHandler');
 const { formConfigGuard, bodyVariant } = require('../../forms/formConfigGuard');
-const { createTrainingUpload } = require('../../../middlewares/uploadTraining');
-const uploadExcel = require('../../../middlewares/uploadExcel');
+const { createTrainingUpload } = require('../../../middlewares/upload');
+const { uploadExcel } = require('../../../middlewares/uploadMemory');
 const dossierCtrl = require('./programDossierController');
 
 const uploadProgramDoc = createTrainingUpload('program_document', {

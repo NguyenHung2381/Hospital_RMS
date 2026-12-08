@@ -16,8 +16,7 @@ const { asyncHandler } = require('../../utils/asyncHandler');
 const { signUploadPath } = require('../../utils/signedUpload');
 
 const certificateService = require('./seminarCertificateService');
-const uploadExcel = require('../../middlewares/uploadExcel');
-const uploadPdf = require('../../middlewares/uploadPdf');
+const { uploadExcel, uploadPdf } = require('../../middlewares/uploadMemory');
 const { makeImageUpload, safeParam } = require('../../middlewares/uploadImage');
 
 // Ảnh minh họa câu hỏi bài test cuối buổi — uploads/seminars/<id>/test/

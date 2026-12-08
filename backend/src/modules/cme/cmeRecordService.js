@@ -362,7 +362,7 @@ const removeMany = async (ids, actorId) => {
 };
 
 // Đính kèm minh chứng — tách thành bước riêng (id ghi nhận phải tồn tại
-// trước, đúng convention thư mục upload dùng entity id — xem uploadTraining.js).
+// trước, đúng convention thư mục upload dùng entity id — xem createTrainingUpload trong middlewares/upload.js).
 const addEvidence = async (id, file, actorId) => {
 	const pool = await getPool();
 	const savedFile = await trainingFileService.saveUploadedFile('cme_evidence', id, file, actorId);

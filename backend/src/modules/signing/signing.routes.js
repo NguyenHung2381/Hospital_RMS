@@ -3,7 +3,7 @@ const ctrl = require('./signingController');
 const v = require('./signingValidators');
 const { authenticate, authorizePermission } = require('../../middlewares/auth');
 const { validateRequest } = require('../../middlewares/validateRequest');
-const uploadPdf = require('../../middlewares/uploadPdf');
+const { uploadPdf } = require('../../middlewares/uploadMemory');
 
 router.use(authenticate);
 const canManage = authorizePermission(['signing', 'manage']);

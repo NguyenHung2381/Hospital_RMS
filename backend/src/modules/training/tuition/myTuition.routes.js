@@ -4,7 +4,7 @@ const ctrl = require('./tuitionController');
 const tuitionService = require('./tuitionService');
 const { authenticate } = require('../../../middlewares/auth');
 const { validate } = require('../../../middlewares/errorHandler');
-const { createTrainingUpload } = require('../../../middlewares/uploadTraining');
+const { createTrainingUpload } = require('../../../middlewares/upload');
 const { asyncHandler } = require('../../../utils/asyncHandler');
 
 // Học phí của học viên đang đăng nhập (/me/tuition) — mọi thao tác lọc theo hồ sơ

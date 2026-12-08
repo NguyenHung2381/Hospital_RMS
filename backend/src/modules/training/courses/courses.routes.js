@@ -10,12 +10,12 @@ const { updateRegistrationSettingsRules } = require('./registrationSettings.vali
 const enrollmentExportCtrl = require('./enrollmentExportController');
 const enrollmentBulkCtrl = require('./enrollmentBulkController');
 const { listPending: tuitionPending } = require('../tuition/tuitionController');
-const uploadExcel = require('../../../middlewares/uploadExcel');
+const { uploadExcel } = require('../../../middlewares/uploadMemory');
 const { authenticate, authorizePermission } = require('../../../middlewares/auth');
 const { requireModule, requireFeature } = require('../../../middlewares/moduleGuard');
 const { validate } = require('../../../middlewares/errorHandler');
 const { formConfigGuard, bodyVariant } = require('../../forms/formConfigGuard');
-const { createTrainingUpload } = require('../../../middlewares/uploadTraining');
+const { createTrainingUpload } = require('../../../middlewares/upload');
 const coursePolicy = require('./coursePolicy');
 const { MODES: ATTENDANCE_MODES } = require('../../../utils/attendanceMode');
 

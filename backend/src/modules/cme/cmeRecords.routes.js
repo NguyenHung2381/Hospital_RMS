@@ -4,10 +4,10 @@ const ctrl = require('./cmeRecordController');
 const { updateRules } = require('./cmeRecordValidators');
 const { authenticate, authorizePermission } = require('../../middlewares/auth');
 const { validate } = require('../../middlewares/errorHandler');
-const { createTrainingUpload } = require('../../middlewares/uploadTraining');
+const { createTrainingUpload } = require('../../middlewares/upload');
 
 const uploadEvidence = createTrainingUpload('cme_evidence');
-const uploadExcel = require('../../middlewares/uploadExcel');
+const { uploadExcel } = require('../../middlewares/uploadMemory');
 
 router.use(authenticate);
 const canManage = authorizePermission(['cme_records', 'manage']);

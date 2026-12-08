@@ -4,10 +4,10 @@
 //   /procedures    Quy trình Hội đồng Đạo đức
 //   /certificates  Danh mục Giấy chứng nhận Hội đồng Đạo đức
 // File đính kèm tải lên SAU khi bản ghi đã có (thư mục upload theo mã bản ghi — xem
-// uploadTraining.js); chỉ nhận PDF / Word .docx / ảnh để mở xem được ngay trên trang.
+// createTrainingUpload trong middlewares/upload.js); chỉ nhận PDF / Word .docx / ảnh để mở xem được ngay trên trang.
 const router = require('express').Router();
 const { authenticate, authorizePermission } = require('../../middlewares/auth');
-const { createTrainingUpload } = require('../../middlewares/uploadTraining');
+const { createTrainingUpload } = require('../../middlewares/upload');
 const { success, created } = require('../../utils/response');
 const { asyncHandler } = require('../../utils/asyncHandler');
 const { notFound, badRequest } = require('../../utils/httpError');

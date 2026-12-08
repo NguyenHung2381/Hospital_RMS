@@ -7,7 +7,7 @@ const { lazyRequire } = require('../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
 const { authenticate } = require('../../middlewares/auth');
-const uploadExcel = require('../../middlewares/uploadExcel');
+const { uploadExcel } = require('../../middlewares/uploadMemory');
 const { success } = require('../../utils/response');
 const {
 	badRequest,

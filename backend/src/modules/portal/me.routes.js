@@ -275,7 +275,7 @@ router.get(
 // Tự khai CME (chờ admin duyệt). Chỉ thao tác trên bản ghi của chính mình.
 const cmeRecordService = require('../cme/cmeRecordService');
 const { updateRules } = require('../cme/cmeRecordValidators');
-const { createTrainingUpload } = require('../../middlewares/uploadTraining');
+const { createTrainingUpload } = require('../../middlewares/upload');
 const uploadEvidence = createTrainingUpload('cme_evidence');
 const handle = (fn) =>
 	asyncHandler(async (req, res) => {

@@ -3,7 +3,7 @@
 // File mẫu điền sẵn các buổi (POST như các route xuất file khác); nhập = thêm / sửa
 // buổi, không xóa buổi nào.
 const ctrl = require('./sessionImportController');
-const uploadExcel = require('../../../middlewares/uploadExcel');
+const { uploadExcel } = require('../../../middlewares/uploadMemory');
 const { authorizePermission } = require('../../../middlewares/auth');
 const { courseScoped } = require('./coursePolicy');
 

@@ -6,10 +6,10 @@ const cmePersonalExport = require('../../cme/cmePersonalExportController');
 const { authenticate, authorizePermission } = require('../../../middlewares/auth');
 const { validate } = require('../../../middlewares/errorHandler');
 const { formConfigGuard, bodyVariant } = require('../../forms/formConfigGuard');
-const { createTrainingUpload } = require('../../../middlewares/uploadTraining');
+const { createTrainingUpload } = require('../../../middlewares/upload');
 
 const uploadTraineeDoc = createTrainingUpload('trainee_document');
-const uploadExcel = require('../../../middlewares/uploadExcel');
+const { uploadExcel } = require('../../../middlewares/uploadMemory');
 
 router.use(authenticate);
 
