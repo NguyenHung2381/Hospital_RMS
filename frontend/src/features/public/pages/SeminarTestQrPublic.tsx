@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { AlertSvg, CheckSvg } from '@/assets/icons';
 import PublicLayout from '../../../layouts/PublicLayout';
 import {
@@ -52,8 +52,8 @@ const cmeNote = (grantsCme: boolean, counts: boolean) =>
 
 // QR chung của 1 đề kiểm tra (ban tổ chức chiếu lên màn hình hội trường): quét → chọn nội
 // viện (họ tên + mã NV) / ngoại viện (họ tên) → làm bài. Ngoại viện trùng tên người đã đăng ký
-// thì xác nhận "là tôi" (hoặc làm với tư cách khách); không có trong danh sách thì hệ thống
-// thêm mới và trang báo "chưa có trong danh sách đăng ký". Backend: seminarTestQrService.
+// thì xác nhận "là tôi"; không có trong danh sách thì KHÔNG làm được — trang chỉ sang link đăng
+// ký hội nghị (đăng ký xong làm bài trên vé QR riêng). Backend: seminarTestQrService.
 export default function SeminarTestQrPublic() {
 	const { token = '' } = useParams();
 	const [info, setInfo] = useState<SeminarTestQrInfo | null>(null);
@@ -201,11 +201,11 @@ export default function SeminarTestQrPublic() {
 // QR chung: hướng dẫn từng loại người dự
 const ENTER_HINTS = {
 	internal: 'Nhập họ tên và mã nhân viên — bài làm ghi đúng vào đăng ký của bạn',
-	external: 'Đơn vị khác — nhập họ tên (và đơn vị công tác)',
+	external: 'Đơn vị khác — nhập họ tên như lúc đăng ký',
 } as const;
 
-// Chọn nội viện / ngoại viện → nhập thông tin → (ngoại viện trùng tên) chọn đúng người hoặc làm
-// với tư cách khách → mã lượt
+// Chọn nội viện / ngoại viện → nhập thông tin → (ngoại viện trùng tên) chọn đúng người → mã lượt.
+// Không có trong danh sách đăng ký ⇒ chỉ sang trang đăng ký hội nghị.
 function EnterForm({
 	token,
 	info,
@@ -219,12 +219,13 @@ function EnterForm({
 	const [source, setSource] = useState<Source | ''>('');
 	const [fullName, setFullName] = useState('');
 	const [staffNumber, setStaffNumber] = useState('');
-	const [organization, setOrganization] = useState('');
 	const [choices, setChoices] = useState<SeminarTestQrChoice[] | null>(null);
 	// Ngoại viện nhưng họ tên chỉ trùng người nội viện
 	const [internalMatch, setInternalMatch] = useState(false);
 	// Họ tên trùng người ngoại viện đã đăng ký và có vé QR riêng — phải làm bài trên vé
 	const [ticketHolder, setTicketHolder] = useState(false);
+	// Không có trong danh sách đăng ký — phải đăng ký hội nghị trước
+	const [notRegistered, setNotRegistered] = useState(false);
 	// Nội viện (họ tên + mã NV) phải qua bước xác nhận — chặn dò mã nhân viên
 	const captcha = useCaptcha();
 	const [busy, setBusy] = useState(false);
@@ -235,6 +236,7 @@ function EnterForm({
 		setChoices(null);
 		setInternalMatch(false);
 		setTicketHolder(false);
+		setNotRegistered(false);
 		setError('');
 	};
 
@@ -247,16 +249,19 @@ function EnterForm({
 			const r = await enterSeminarTestQr(token, {
 				source,
 				full_name: fullName.trim(),
-				...(internal
-					? { staff_number: staffNumber.trim(), ...captcha.payload }
-					: { organization: organization.trim() || undefined }),
+				...(internal ? { staff_number: staffNumber.trim(), ...captcha.payload } : {}),
 				...extra,
 			});
 			setError('');
 			if ('attempt_code' in r) onEntered(r.attempt_code);
 			else if ('choices' in r) setChoices(r.choices);
 			else if ('ticket_holder' in r) setTicketHolder(true);
-			else setInternalMatch(true);
+			else if ('not_registered' in r) {
+				setChoices(null);
+				setInternalMatch(false);
+				setTicketHolder(false);
+				setNotRegistered(true);
+			} else setInternalMatch(true);
 		} catch (e) {
 			setError(errorMessage(e, 'Không vào được bài kiểm tra'));
 		} finally {
@@ -292,6 +297,45 @@ function EnterForm({
 		</div>
 	);
 
+	const registerLink = info.register_token && (
+		<Link
+			to={`/hoi-nghi/${info.register_token}`}
+			className={styles.submitBtn}
+		>
+			Đăng ký tham dự
+		</Link>
+	);
+
+	if (notRegistered)
+		return (
+			<section className={styles.section}>
+				<header className={styles.sectionHead}>
+					<h2 className={styles.sectionHeading}>Bạn chưa đăng ký hội nghị</h2>
+				</header>
+				<div className={styles.sectionBody}>
+					<p className={styles.sectionDesc}>
+						{source === 'internal' ? 'Nhân viên' : 'Họ tên'} "{fullName.trim()}" chưa có trong danh sách người
+						tham dự. Chỉ người đã đăng ký mới làm được bài kiểm tra.
+					</p>
+					<p className={styles.sectionDesc}>
+						{registerLink
+							? 'Đăng ký xong bạn nhận mã QR riêng: đưa mã cho ban tổ chức điểm danh, rồi mở chính mã đó để làm bài.'
+							: 'Hội nghị không còn nhận đăng ký qua mạng — vui lòng liên hệ ban tổ chức.'}
+					</p>
+					<div className={`${styles.formFooter} ${styles.formFooterFlat}`}>
+						<button
+							type='button'
+							className={styles.searchBtn}
+							onClick={() => setNotRegistered(false)}
+						>
+							Nhập lại thông tin
+						</button>
+						{registerLink}
+					</div>
+				</div>
+			</section>
+		);
+
 	if (ticketHolder)
 		return (
 			<section className={styles.section}>
@@ -313,7 +357,7 @@ function EnterForm({
 							onClick={() => void send({ as_guest: true })}
 						>
 							<span className={styles.courseName}>Không phải tôi</span>
-							<span className={styles.courseMeta}>Làm bài với tư cách khách ngoại viện</span>
+							<span className={styles.courseMeta}>Tôi chưa đăng ký hội nghị</span>
 						</button>
 					</div>
 				</div>
@@ -349,7 +393,7 @@ function EnterForm({
 							onClick={() => void send({ as_guest: true })}
 						>
 							<span className={styles.courseName}>Không phải tôi</span>
-							<span className={styles.courseMeta}>Làm bài với tư cách khách ngoại viện</span>
+							<span className={styles.courseMeta}>Tôi chưa đăng ký hội nghị</span>
 						</button>
 					</div>
 				</div>
@@ -391,7 +435,7 @@ function EnterForm({
 							onClick={() => void send({ as_guest: true })}
 						>
 							<span className={styles.courseName}>Không phải tôi</span>
-							<span className={styles.courseMeta}>Làm bài với tư cách khách</span>
+							<span className={styles.courseMeta}>Tôi chưa đăng ký hội nghị</span>
 						</button>
 					</div>
 					<div className={`${styles.formFooter} ${styles.formFooterFlat}`}>
@@ -426,6 +470,18 @@ function EnterForm({
 						{note}
 					</p>
 				)}
+				<p
+					className={styles.sectionDesc}
+					style={{ marginBottom: 'var(--space-4)' }}
+				>
+					Chỉ người đã đăng ký hội nghị mới làm được bài.
+					{info.register_token && (
+						<>
+							{' '}
+							Chưa đăng ký? <Link to={`/hoi-nghi/${info.register_token}`}>Đăng ký tham dự</Link>.
+						</>
+					)}
+				</p>
 				<SourcePicker
 					value={source}
 					onChange={pickSource}
@@ -460,7 +516,7 @@ function EnterForm({
 									autoFocus
 								/>
 							</div>
-							{source === 'internal' ? (
+							{source === 'internal' && (
 								<div className={styles.formGroup}>
 									<label
 										className={styles.label}
@@ -477,24 +533,6 @@ function EnterForm({
 										inputMode='numeric'
 										maxLength={9}
 										required
-									/>
-								</div>
-							) : (
-								<div className={styles.formGroup}>
-									<label
-										className={styles.label}
-										htmlFor='qr-org'
-									>
-										Đơn vị công tác
-									</label>
-									<input
-										id='qr-org'
-										className={styles.input}
-										value={organization}
-										onChange={(e) => setOrganization(e.target.value)}
-										placeholder='Không bắt buộc'
-										autoComplete='organization'
-										maxLength={255}
 									/>
 								</div>
 							)}

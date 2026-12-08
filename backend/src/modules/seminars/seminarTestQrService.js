@@ -6,9 +6,9 @@
  *   - nội viện: họ tên + mã nhân viên ⇒ dòng của nhân viên đó trong danh sách;
  *   - ngoại viện: họ tên ⇒ trùng (bỏ dấu / hoa thường) người ngoại viện trong danh sách → hiện
  *     danh sách để xác nhận "là tôi" (kèm đơn vị) hoặc làm với tư cách khách;
- *   - không có trong danh sách → thêm người tham dự mới (joined_via_test = "chưa đăng ký" /
- *     khách, có mã vé như người tự đăng ký ⇒ muốn cấp CME phải được điểm danh và được ban tổ
- *     chức duyệt — guest_approved_at, xem CME_ELIGIBLE_SQL).
+ *   - không có trong danh sách → KHÔNG làm được bài: trả `not_registered`, trang chỉ sang link
+ *     đăng ký hội nghị (seminars.public_token). Đăng ký xong người đó có vé QR riêng và làm bài
+ *     trên vé. Dòng "tự thêm khi làm bài" (joined_via_test) tạo trước quy định này vẫn vào được.
  * Xong được 1 mã lượt MỚI (seminar_test_qr_sessions.code, mỗi lần vào thay mã cũ) — trình duyệt giữ mã để làm tiếp
  * bài; KHÔNG trả vé cá nhân của người khớp tên (vé là QR điểm danh + xem CME).
  *
@@ -22,7 +22,6 @@ const { getPool, sql } = require('../../config/db');
 const { httpError } = require('../../utils/httpError');
 const { testState } = require('../../utils/seminarSchedule');
 const { norm } = require('../../utils/vietnameseText');
-const { add } = require('./seminarParticipantService');
 const pub = require('./seminarPublicService');
 
 const QR_OPTS = { via: 'qr', requireCheckIn: false };
@@ -32,7 +31,8 @@ const loadQrTest = async (token) => {
 	const pool = await getPool();
 	const row = (
 		await pool.request().input('token', sql.VarChar(32), token).query(`
-      SELECT t.id AS test_id, t.seminar_id, ${pub.SEMINAR_PUBLIC_COLS}
+      SELECT t.id AS test_id, t.seminar_id, ${pub.SEMINAR_PUBLIC_COLS}, s.public_token,
+             ${pub.REG_OPEN_SQL} AS registration_open
       FROM seminar_tests t JOIN seminars s ON s.id = t.seminar_id
       WHERE t.qr_token = @token AND t.test_questions IS NOT NULL`)
 	).recordset[0];
@@ -80,6 +80,9 @@ const getQrTest = async (token) => {
 	const v = pub.ticketTest(t, now, { requireCheckIn: false });
 	return {
 		seminar: seminarInfo(seminar),
+		// Token trang đăng ký (/hoi-nghi/<token>) — chưa đăng ký thì phải đăng ký trước khi làm bài.
+		// null khi hội nghị không nhận đăng ký nữa (đã qua / không do viện tổ chức).
+		register_token: (seminar.registration_open && seminar.public_token) || null,
 		test: {
 			title: v.title,
 			enabled: !!t.qr_enabled,
@@ -134,8 +137,6 @@ const maskHint = (s) => {
 		.join(' ');
 };
 
-const GUEST_NOTE = 'Tự thêm khi làm bài kiểm tra qua mã QR chung';
-
 // Dòng nội viện của nhân viên `u` trong danh sách: theo tài khoản; dòng BTC nhập Excel chưa
 // gắn tài khoản thì theo mã NV, rồi theo họ tên (dòng nội viện chưa có mã NV).
 const findInternal = (people, u) =>
@@ -170,31 +171,19 @@ const loadPeople = async (seminarId) => {
 	).recordset;
 };
 
-// Thêm người chưa có trong danh sách đăng ký. Có mã vé ⇒ là dòng "tự tạo": cấp CME phải
-// điểm danh (SELF_CREATED_SQL). joined_via_test ⇒ màn quản lý hiện "Chưa đăng ký".
-const addFromTest = (seminarId, person) =>
-	add(
-		seminarId,
-		{
-			...person,
-			participation_type: 'attendee',
-			ticket_code: crypto.randomBytes(16).toString('hex'),
-			joined_via_test: true,
-			notes: GUEST_NOTE,
-		},
-		null,
-	);
+// Chưa có trong danh sách đăng ký ⇒ phải đăng ký hội nghị trước (không tự thêm khách nữa)
+const NOT_REGISTERED = /** @type {{ not_registered: true }} */ ({ not_registered: true });
 
 /**
  * Nhập thông tin trên trang QR chung — tách nội viện / ngoại viện:
  *   - internal: họ tên + mã nhân viên (phải khớp hồ sơ nhân sự, như đăng ký công khai) ⇒ dòng
- *     của nhân viên đó trong danh sách; chưa có thì thêm từ hồ sơ (nội viện, "chưa đăng ký").
- *   - external: họ tên (+ đơn vị) ⇒ chỉ so với người NGOẠI VIỆN trong danh sách: trùng tên
- *     thì hỏi "là tôi"; không trùng ai mà tên trùng người nội viện ⇒ `internal_match` để trang
- *     gợi ý chọn Nội viện (vẫn làm khách được bằng as_guest); còn lại thêm khách ngoại viện.
+ *     của nhân viên đó trong danh sách; chưa có ⇒ `not_registered`.
+ *   - external: họ tên ⇒ chỉ so với người NGOẠI VIỆN trong danh sách: trùng tên thì hỏi
+ *     "là tôi"; không trùng ai mà tên trùng người nội viện ⇒ `internal_match` để trang gợi ý
+ *     chọn Nội viện; "không phải tôi" (as_guest) hoặc không trùng ai ⇒ `not_registered`.
  *   - người đã đăng ký có vé QR riêng (holdsTicket) không làm qua QR chung: nội viện ⇒ 409;
  *     ngoại viện không hiện trong `choices`, chỉ trùng tên họ ⇒ `ticket_holder` để trang nhắc
- *     mở vé (người khác trùng tên vẫn làm khách được bằng as_guest).
+ *     mở vé.
  * Kết quả kèm `registered`: lượt làm bài khớp người đã có trong danh sách đăng ký hay không.
  * `choices[].organization` là gợi ý đơn vị đã che (maskHint), không có khoa.
  * Người đó đã nộp bài qua QR chung ⇒ 409 (không cấp mã lượt — không xem được điểm của họ).
@@ -203,7 +192,7 @@ const addFromTest = (seminarId, person) =>
  *   organization?: string, participant_id?: string, as_guest?: boolean }} data
  * @returns {Promise<{ attempt_code: string, registered: boolean }
  *   | { choices: { id: string, full_name: string, organization: string|null, guest: boolean }[] }
- *   | { internal_match: true } | { ticket_holder: true }>}
+ *   | { internal_match: true } | { ticket_holder: true } | { not_registered: true }>}
  */
 const enter = async (token, data) => {
 	const seminar = await loadQrTest(token);
@@ -231,31 +220,7 @@ const enter = async (token, data) => {
 		const u = await pub.findStaff(fullName, staffNumber);
 		const mine = findInternal(await loadPeople(seminar.id), u);
 		if (mine && holdsTicket(mine)) throw httpError(409, USE_YOUR_TICKET);
-		if (mine) return done(mine);
-		try {
-			return done(
-				await addFromTest(seminar.id, {
-					user_id: u.id,
-					staff_number: u.staff_number,
-					title_prefix: u.title_prefix,
-					full_name: u.full_name.trim(),
-					dob: u.date_of_birth,
-					gender: u.gender,
-					organization: pub.HOSPITAL,
-					department_raw: u.department_name,
-					qualification_raw: u.qualification,
-					phone: u.phone_number,
-					email: pub.realEmail(u.email),
-					source: 'internal',
-				}),
-			);
-		} catch (err) {
-			// 2 lần bấm song song: lần sau vướng ràng buộc 1 tài khoản / hội nghị → dùng dòng vừa thêm
-			const again = err.statusCode === 409 && findInternal(await loadPeople(seminar.id), u);
-			if (again && holdsTicket(again)) throw httpError(409, USE_YOUR_TICKET);
-			if (again) return done(again);
-			throw err;
-		}
+		return mine ? done(mine) : NOT_REGISTERED;
 	}
 
 	const people = await loadPeople(seminar.id);
@@ -280,17 +245,11 @@ const enter = async (token, data) => {
 					guest: !!p.joined_via_test,
 				})),
 			};
-		// Trùng tên người ngoại viện đã có vé: báo dùng vé (vẫn làm khách được bằng as_guest)
+		// Trùng tên người ngoại viện đã có vé: báo dùng vé ("không phải tôi" ⇒ phải đăng ký)
 		if (external.length) return { ticket_holder: true };
 		if (sameName.length) return { internal_match: true };
 	}
-	return done(
-		await addFromTest(seminar.id, {
-			full_name: fullName,
-			organization: String(data.organization ?? '').trim() || null,
-			source: 'external',
-		}),
-	);
+	return NOT_REGISTERED;
 };
 
 // Lượt làm bài theo mã lượt: người làm + hội nghị + dòng đề đã ghép
