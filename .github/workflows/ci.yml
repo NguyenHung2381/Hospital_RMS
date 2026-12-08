@@ -142,7 +142,10 @@ jobs:
     permissions:
       contents: read
 
-  # Lịch tuần: quét lại image production đang chạy (lỗ hổng công bố sau lần build cuối)
+  # Lịch tuần: quét lại image production đang chạy (lỗ hổng công bố sau lần build cuối).
+  # KHÔNG đưa vào needs của "CI · kết quả": job này luôn bị bỏ qua khi push, và GitHub bỏ
+  # qua mọi job phía sau có job phía trước (kể cả gián tiếp) bị bỏ qua → Image + Deploy
+  # không chạy. Hỏng ở lịch tuần vẫn làm cả lần chạy đỏ → ci-notify mở issue.
   production-image:
     name: Image production
     if: github.event_name == 'schedule'
@@ -155,7 +158,7 @@ jobs:
   # đụng tới) tính là đạt; hỏng hoặc bị huỷ thì đỏ.
   result:
     name: CI · kết quả
-    needs: [changes, dependencies, secrets, sast, codeql, infra, governance, backend, frontend, smoke, production-image]
+    needs: [changes, dependencies, secrets, sast, codeql, infra, governance, backend, frontend, smoke]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -168,10 +171,14 @@ jobs:
           bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')
           if [ -n "$bad" ]; then echo "::error::Chưa đạt: $bad"; exit 1; fi
 
+  # Điều kiện ghi rõ needs.result.result, không dựa vào success() ngầm định: success() xét
+  # cả job gián tiếp phía trước — 1 job bị bỏ qua ở đó là Image + Deploy bị bỏ qua theo.
   image:
     name: Image
     needs: result
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() && needs.result.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/build-image.yml
     permissions:
       contents: read
@@ -186,7 +193,7 @@ jobs:
   deploy-staging:
     name: Deploy staging
     needs: image
-    if: vars.ENABLE_STAGING == 'true'
+    if: ${{ !cancelled() && needs.image.result == 'success' && vars.ENABLE_STAGING == 'true' }}
     uses: ./.github/workflows/deploy.yml
     # Trần quyền cho cả deploy.yml: GitHub kiểm quyền của MỌI job con lúc nạp workflow,
     # kể cả job release (contents: write, chỉ chạy cho production). Job deploy trên máy
