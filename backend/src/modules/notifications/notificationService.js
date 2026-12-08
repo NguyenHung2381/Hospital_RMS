@@ -206,21 +206,27 @@ const pushWithEmail = async (
 // (đăng nhập xong vào cổng của người nhận).
 // `who` = người nhận { trainee, canReadCourses } — trang khóa học / thực hành tuỳ cổng và quyền
 // của từng người (giống refLink / practiceLink ở UserNotifications.tsx).
-const REF_ROUTES = {
-	topic: (id) => `/user/my-topics/${id}`,
-	sign_request: (id) => `/user/trinh-ky/${id}`,
-	course: (id, who) => `${who.trainee ? '/hoc-vien' : '/user'}/khoa-hoc/${id}`,
-	practice_record: (id, who) => (who.canReadCourses ? `/admin/practice-records/${id}` : null),
-	practice_board: (_id, who) =>
-		who.canReadCourses ? '/admin/practice-records?phase=switch' : null,
-	practice_completed: (_id, who) =>
-		who.canReadCourses ? '/admin/practice-records?stage=completed' : null,
-};
+// Map chứ không phải object: refType đến từ dữ liệu ngoài, tra object bằng nó có thể trúng
+// thuộc tính có sẵn (toString, constructor…) rồi gọi nhầm hàm đó.
+const REF_ROUTES = new Map([
+	['topic', (id) => `/user/my-topics/${id}`],
+	['sign_request', (id) => `/user/trinh-ky/${id}`],
+	['course', (id, who) => `${who.trainee ? '/hoc-vien' : '/user'}/khoa-hoc/${id}`],
+	['practice_record', (id, who) => (who.canReadCourses ? `/admin/practice-records/${id}` : null)],
+	[
+		'practice_board',
+		(_id, who) => (who.canReadCourses ? '/admin/practice-records?phase=switch' : null),
+	],
+	[
+		'practice_completed',
+		(_id, who) => (who.canReadCourses ? '/admin/practice-records?stage=completed' : null),
+	],
+]);
 
 /** Đường dẫn tuyệt đối (APP_URL) tới trang của đối tượng thông báo. */
 const notificationUrl = (refType, refId, who = {}) => {
 	const base = (process.env.APP_URL || 'http://localhost:5173').replace(/\/$/, '');
-	const route = refId != null && refId !== '' ? REF_ROUTES[refType] : undefined;
+	const route = refId != null && refId !== '' ? REF_ROUTES.get(refType) : undefined;
 	const path = route ? route(encodeURIComponent(String(refId)), who) : null;
 	return path ? `${base}${path}` : `${base}/`;
 };

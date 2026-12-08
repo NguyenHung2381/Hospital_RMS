@@ -86,6 +86,9 @@ test('notificationUrl: đề tài / hồ sơ trình ký / khóa học mở thẳ
 	assert.equal(url('practice_record', 'HS1'), 'https://rms.example.test/');
 	assert.equal(url('leave_request', 'LR1'), 'https://rms.example.test/');
 	assert.equal(url(null, null), 'https://rms.example.test/');
+	// Tên thuộc tính có sẵn của object không được coi là loại thông báo
+	assert.equal(url('toString', 'X'), 'https://rms.example.test/');
+	assert.equal(url('constructor', 'X'), 'https://rms.example.test/');
 });
 
 test('email thông báo có nút "Mở trong hệ thống" (HTML đã escape, bản văn bản có địa chỉ)', async () => {
