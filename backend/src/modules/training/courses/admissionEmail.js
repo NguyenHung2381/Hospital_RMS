@@ -37,9 +37,7 @@ const systemSettingService = require('../../settings/systemSettingService');
 const mailService = require('../../notifications/mailService');
 const mailQueue = require('../../notifications/mailQueue');
 const programClassService = require('./programClassService');
-const traineeAccounts = require('../trainees/traineeAccountService');
-
-const { DEFAULT_TRAINEE_PASSWORD, traineeLoginOf } = traineeAccounts;
+const { DEFAULT_TRAINEE_PASSWORD, traineeLoginOf } = require('../trainees/traineeAccountService');
 const { fmtDateUTC } = require('../../../utils/vnDate');
 const center = require('../trainingCenter');
 
@@ -52,7 +50,7 @@ const LATER = 'Trung tâm sẽ thông báo sau';
 const ADMISSION_SQL = (where) => `
   SELECT e.id, t.full_name, t.email, t.staff_user_id, t.national_id, c.name AS course_name,
          su.username AS staff_username,
-         t.user_id AS account_user_id, ua.username AS account_username, ua.password AS account_hash,
+         ua.username AS account_username, ua.password AS account_hash,
          ua.is_active AS account_active, ua.must_change_password AS account_must_change,
          CASE WHEN e.status = 'approved'
                AND (NOT ${programClassService.APPLIES_SQL('c')} OR cp.id IS NULL OR cp.opened_at IS NOT NULL)
@@ -299,23 +297,7 @@ const mailOf = (row, settings, note = null) => {
 const composeAdmissionEmail = async (enrollmentId, note = null) => {
 	const row = await loadAdmission(enrollmentId);
 	if (!row?.email) return null;
-	if (Number(row.ready)) await keepDefaultPasswordUsable(row);
 	return mailOf(row, await loadSettings(), note);
-};
-
-/**
- * Thư sắp gửi có in mật khẩu mặc định ⇒ lùi hạn dùng mật khẩu đó tới ngày khai giảng của lượt
- * ghi danh này (traineeAccountService.extendDefaultPasswordWindow): thư gửi lúc mở lớp, có khi
- * đã quá TEMP_PASSWORD_TTL_DAYS kể từ lúc cấp tài khoản — không lùi thì mật khẩu in trong thư
- * không đăng nhập được. Lỗi chỉ ghi log, vẫn gửi thư.
- */
-const keepDefaultPasswordUsable = async (row) => {
-	if (!row.default_password) return;
-	try {
-		await traineeAccounts.extendDefaultPasswordWindow(row.account_user_id, row.start_date);
-	} catch (err) {
-		logger.error(`[mail] lùi hạn mật khẩu mặc định (${row.id}) lỗi:`, err?.message);
-	}
 };
 
 /** Xếp 1 thư trúng tuyển vào hàng đợi gửi nền. */
@@ -354,10 +336,7 @@ const sendAdmissionEmails = (enrollmentIds, { otherwise } = {}) =>
 		if (rest.length && otherwise) otherwise(rest);
 		const settings = await loadSettings();
 		for (const row of rows)
-			if (readyIds.has(row.id) && clean(row.email)) {
-				await keepDefaultPasswordUsable(row);
-				enqueueMail(mailOf(row, settings));
-			}
+			if (readyIds.has(row.id) && clean(row.email)) enqueueMail(mailOf(row, settings));
 	})().catch((err) => logger.error('[mail] thư trúng tuyển:', err));
 
 module.exports = {

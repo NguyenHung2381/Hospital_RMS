@@ -317,6 +317,7 @@ const refreshAccessToken = async (refreshToken, ip = null, userAgent = null) => 
 		await tempPasswordPolicy.isExpired({
 			mustChangePassword: user.must_change_password,
 			issuedAt: user.temp_password_issued_at,
+			userId: user.id,
 		})
 	) {
 		throw httpError(401, tempPasswordPolicy.EXPIRED_MESSAGE);

@@ -41,12 +41,28 @@ const deadlineOf = (issuedAt, days) => {
 	return Number.isFinite(t) ? new Date(t + days * DAY_MS) : null;
 };
 
-// { mustChangePassword, issuedAt } — khớp cả dòng users (must_change_password,
+// { mustChangePassword, issuedAt, userId } — khớp cả dòng users (must_change_password,
 // temp_password_issued_at) lẫn status của userStatusCache.
-const isExpired = async ({ mustChangePassword, issuedAt }, now = Date.now()) => {
+// Tài khoản học viên (2026-12-08): mật khẩu mặc định còn dùng được tới ngày kết thúc lớp (chưa có
+// thì ngày khai giảng) muộn nhất trong các lượt ghi danh còn hiệu lực + TTL — tính lúc kiểm tra,
+// nên tài khoản cấp lúc duyệt, đổi lịch lớp, không có email nhận thư… đều theo lịch học hiện tại.
+// Chỉ tra lượt ghi danh khi mốc lưu trong users đã quá hạn (đa số request không tốn thêm câu nào).
+// Hàm tra do traineeAccountService đăng ký (setAnchorLookup): hạ tầng không require module nghiệp
+// vụ (scripts/check.js deps). Chưa đăng ký ⇒ chỉ tính theo mốc lưu.
+/** @type {((userId: string) => Promise<Date | null>) | null} */
+let anchorLookup = null;
+const setAnchorLookup = (fn) => {
+	anchorLookup = fn;
+};
+
+const isExpired = async ({ mustChangePassword, issuedAt, userId }, now = Date.now()) => {
 	if (!mustChangePassword || !issuedAt) return false;
-	const deadline = deadlineOf(issuedAt, await ttlDays());
-	return !!deadline && now >= deadline.getTime();
+	const days = await ttlDays();
+	const deadline = deadlineOf(issuedAt, days);
+	if (!deadline || now < deadline.getTime()) return false;
+	if (!userId || !anchorLookup) return true;
+	const extended = deadlineOf(await anchorLookup(userId), days);
+	return !extended || now >= extended.getTime();
 };
 
 // Kiểm tra giá trị nhập ở màn Cấu hình hệ thống (systemSettings.routes.js).
@@ -65,5 +81,6 @@ module.exports = {
 	ttlDays,
 	deadlineOf,
 	isExpired,
+	setAnchorLookup,
 	validateSetting,
 };

@@ -68,6 +68,7 @@ const verifySession = async (id, tv) => {
 		await tempPasswordPolicy.isExpired({
 			mustChangePassword: status.mustChangePassword,
 			issuedAt: status.tempPasswordIssuedAt,
+			userId: id,
 		})
 	) {
 		return { error: tempPasswordPolicy.EXPIRED_MESSAGE };

@@ -109,6 +109,7 @@ const login = async (
 		await tempPasswordPolicy.isExpired({
 			mustChangePassword: user.must_change_password,
 			issuedAt: user.temp_password_issued_at,
+			userId: user.id,
 		})
 	) {
 		await securityEvents.log({
