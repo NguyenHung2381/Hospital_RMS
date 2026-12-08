@@ -172,7 +172,7 @@ const loadPeople = async (seminarId) => {
 };
 
 // Chưa có trong danh sách đăng ký ⇒ phải đăng ký hội nghị trước (không tự thêm khách nữa)
-const NOT_REGISTERED = { not_registered: true };
+const NOT_REGISTERED = /** @type {{ not_registered: true }} */ ({ not_registered: true });
 
 /**
  * Nhập thông tin trên trang QR chung — tách nội viện / ngoại viện:

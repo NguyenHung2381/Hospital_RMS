@@ -128,7 +128,9 @@ test('không trùng ai → chưa đăng ký: không thêm ai, không cấp mã l
 	const r = await qr.enter('tok', { full_name: '  Lê   Văn Khách ', organization: 'BV tỉnh' });
 	assert.deepEqual(r, { not_registered: true });
 	assert.equal(added.length, 0);
-	assert.ok(!log.some((x) => /INSERT INTO seminar_test_qr_sessions/.test(x.text) && x.inputs.pid === 'G1'));
+	assert.ok(
+		!log.some((x) => /INSERT INTO seminar_test_qr_sessions/.test(x.text) && x.inputs.pid === 'G1'),
+	);
 });
 
 test('trang QR chung trả link đăng ký khi hội nghị còn nhận đăng ký', async () => {
