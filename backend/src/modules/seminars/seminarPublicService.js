@@ -725,6 +725,7 @@ module.exports = {
 	checkInTicket,
 	// QR chung của đề (seminarTestQrService)
 	SEMINAR_PUBLIC_COLS,
+	REG_OPEN_SQL,
 	HOSPITAL,
 	findStaff,
 	realEmail,

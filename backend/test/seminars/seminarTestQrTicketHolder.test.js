@@ -144,7 +144,7 @@ test('ngoại viện: người có vé riêng không hiện để chọn "là t�
 	assert.equal(added.length, 0);
 });
 
-test('ngoại viện: họ tên chỉ trùng người có vé → nhắc dùng vé; người khác trùng tên làm khách', async () => {
+test('ngoại viện: họ tên chỉ trùng người có vé → nhắc dùng vé; người khác trùng tên phải đăng ký', async () => {
 	reset();
 	state.people = [holder];
 	assert.deepEqual(await qr.enter('tok', { source: 'external', full_name: 'Trần Thị An' }), {
@@ -152,8 +152,8 @@ test('ngoại viện: họ tên chỉ trùng người có vé → nhắc dùng v
 	});
 	assert.equal(added.length, 0);
 	const g = await qr.enter('tok', { source: 'external', full_name: 'Trần Thị An', as_guest: true });
-	assert.deepEqual(g, { attempt_code: 'c-G1', registered: false });
-	assert.equal(added[0].source, 'external');
+	assert.deepEqual(g, { not_registered: true });
+	assert.equal(added.length, 0);
 });
 
 test('nội viện: nhân viên đã tự đăng ký (có vé) → 409, không cấp mã lượt', async () => {

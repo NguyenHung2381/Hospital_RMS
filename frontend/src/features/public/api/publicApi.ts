@@ -847,6 +847,8 @@ export const startSeminarTest = (code: string, testId: string) =>
 /** Trang nhập họ tên (chưa có câu hỏi) */
 export interface SeminarTestQrInfo {
 	seminar: SeminarTicket['seminar'];
+	/** Token trang đăng ký hội nghị (/hoi-nghi/<token>); null khi không còn nhận đăng ký */
+	register_token: string | null;
 	test: Pick<
 		SeminarTicketTest,
 		'title' | 'state' | 'window' | 'question_count' | 'max_score' | 'duration_minutes' | 'pass_score'
@@ -857,7 +859,7 @@ export interface SeminarTestQrInfo {
 		counts_for_cme: boolean;
 	};
 }
-/** Người tham dự trùng họ tên — chọn "là tôi" hoặc làm với tư cách khách */
+/** Người tham dự trùng họ tên — chọn "là tôi" (không phải ai ⇒ phải đăng ký trước) */
 export interface SeminarTestQrChoice {
 	id: string;
 	full_name: string;
@@ -867,13 +869,15 @@ export interface SeminarTestQrChoice {
 	guest: boolean;
 }
 export type SeminarTestQrEnter =
-	/** registered: khớp người đã có trong danh sách đăng ký (false = vừa được thêm mới) */
+	/** registered: false = dòng "tự thêm khi làm bài" có từ trước khi bắt buộc đăng ký */
 	| { attempt_code: string; registered: boolean }
 	| { choices: SeminarTestQrChoice[] }
 	/** Ngoại viện nhưng họ tên chỉ trùng người nội viện — gợi ý chọn Nội viện */
 	| { internal_match: true }
 	/** Ngoại viện, họ tên trùng người đã đăng ký có vé QR riêng — người đó phải làm bài trên vé */
-	| { ticket_holder: true };
+	| { ticket_holder: true }
+	/** Chưa có trong danh sách đăng ký — phải đăng ký hội nghị trước khi làm bài */
+	| { not_registered: true };
 /** Lượt làm bài qua QR chung */
 export interface SeminarTestAttempt {
 	title_prefix: string | null;

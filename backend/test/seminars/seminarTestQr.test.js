@@ -1,5 +1,6 @@
 // QR chung của đề kiểm tra hội nghị (seminarTestQrService) — chạy trên CSDL giả:
-// nhập họ tên → khớp người tham dự (xác nhận) hoặc thêm khách → mã lượt → làm / nộp bài
+// nhập họ tên → khớp người tham dự (xác nhận) → mã lượt → làm / nộp bài; chưa đăng ký thì
+// không làm được (phải đăng ký hội nghị trước) —
 // không cần điểm danh, bài nộp ghi via = 'qr'; CME chỉ tính khi đề bật qr_counts_for_cme.
 process.env.JWT_SECRET = 'test-secret';
 const test = require('node:test');
@@ -14,6 +15,7 @@ const state = {
 	test: {},
 	people: [],
 	submission: null,
+	regOpen: true,
 };
 const testRow = () => ({
 	id: 'SMT1',
@@ -48,7 +50,17 @@ const SEMINAR = {
 
 const log = install(async (text, inputs) => {
 	if (/WHERE t.qr_token = @token/.test(text))
-		return inputs.token === 'tok' ? [{ ...SEMINAR, test_id: 'SMT1', seminar_id: 'HN1' }] : [];
+		return inputs.token === 'tok'
+			? [
+					{
+						...SEMINAR,
+						test_id: 'SMT1',
+						seminar_id: 'HN1',
+						public_token: 'pubtok',
+						registration_open: state.regOpen,
+					},
+				]
+			: [];
 	if (/FROM seminar_tests t\s+LEFT JOIN seminar_test_submissions x/.test(text)) return [testRow()];
 	if (/joined_via_test\s+FROM seminar_participants WHERE seminar_id = @sid/.test(text))
 		return state.people;
@@ -107,22 +119,23 @@ const reset = () => {
 	state.test = {};
 	state.people = [];
 	state.submission = null;
+	state.regOpen = true;
 	added.length = 0;
 };
 
-test('không trùng ai → thêm khách (có mã vé, ngoại viện) rồi trả mã lượt', async () => {
+test('không trùng ai → chưa đăng ký: không thêm ai, không cấp mã lượt', async () => {
 	reset();
 	const r = await qr.enter('tok', { full_name: '  Lê   Văn Khách ', organization: 'BV tỉnh' });
-	assert.equal(r.attempt_code, 'c-G1');
-	assert.equal(r.registered, false);
-	assert.equal(added.length, 1);
-	const { data, actor } = added[0];
-	assert.equal(data.full_name, 'Lê Văn Khách');
-	assert.equal(data.organization, 'BV tỉnh');
-	assert.equal(data.source, 'external');
-	assert.equal(data.joined_via_test, true);
-	assert.match(data.ticket_code, /^[0-9a-f]{32}$/);
-	assert.equal(actor, null);
+	assert.deepEqual(r, { not_registered: true });
+	assert.equal(added.length, 0);
+	assert.ok(!log.some((x) => /INSERT INTO seminar_test_qr_sessions/.test(x.text) && x.inputs.pid === 'G1'));
+});
+
+test('trang QR chung trả link đăng ký khi hội nghị còn nhận đăng ký', async () => {
+	reset();
+	assert.equal((await qr.getQrTest('tok')).register_token, 'pubtok');
+	state.regOpen = false;
+	assert.equal((await qr.getQrTest('tok')).register_token, null);
 });
 
 test('ngoại viện trùng họ tên (bỏ dấu, hoa thường) → hỏi xác nhận, không tự gắn', async () => {
@@ -145,14 +158,14 @@ test('ngoại viện trùng họ tên (bỏ dấu, hoa thường) → hỏi xác
 		qr.enter('tok', { full_name: 'Trần Thị An', participant_id: 'P2' }),
 		(e) => e.statusCode === 409,
 	);
-	// "Không phải tôi" → làm với tư cách khách
-	assert.equal(
-		(await qr.enter('tok', { full_name: 'Trần Thị An', as_guest: true })).attempt_code,
-		'c-G1',
-	);
+	// "Không phải tôi" → chưa đăng ký, phải đăng ký trước
+	assert.deepEqual(await qr.enter('tok', { full_name: 'Trần Thị An', as_guest: true }), {
+		not_registered: true,
+	});
+	assert.equal(added.length, 0);
 });
 
-test('ngoại viện: tên chỉ trùng người nội viện → gợi ý chọn Nội viện; vẫn làm khách được', async () => {
+test('ngoại viện: tên chỉ trùng người nội viện → gợi ý chọn Nội viện; không phải ⇒ chưa đăng ký', async () => {
 	reset();
 	state.people = [{ id: 'P1', source: 'internal', user_id: 'U1', full_name: 'Trần Thị An' }];
 	assert.deepEqual(await qr.enter('tok', { source: 'external', full_name: 'Tran Thi An' }), {
@@ -165,8 +178,8 @@ test('ngoại viện: tên chỉ trùng người nội viện → gợi ý chọ
 	);
 	assert.equal(added.length, 0);
 	const r = await qr.enter('tok', { full_name: 'Trần Thị An', as_guest: true });
-	assert.deepEqual(r, { attempt_code: 'c-G1', registered: false });
-	assert.equal(added[0].data.source, 'external');
+	assert.deepEqual(r, { not_registered: true });
+	assert.equal(added.length, 0);
 });
 
 test('nội viện: họ tên + mã NV khớp dòng đã đăng ký (theo tài khoản / mã NV / họ tên)', async () => {
@@ -192,7 +205,7 @@ test('nội viện: họ tên + mã NV khớp dòng đã đăng ký (theo tài k
 	assert.equal(added.length, 0);
 });
 
-test('nội viện chưa đăng ký → thêm từ hồ sơ nhân sự, đánh dấu chưa đăng ký', async () => {
+test('nội viện chưa có trong danh sách → chưa đăng ký, không thêm từ hồ sơ nhân sự', async () => {
 	reset();
 	state.people = [{ id: 'P5', source: 'external', full_name: 'Trần Thị An' }];
 	const r = await qr.enter('tok', {
@@ -200,15 +213,24 @@ test('nội viện chưa đăng ký → thêm từ hồ sơ nhân sự, đánh d
 		full_name: 'Trần Thị An',
 		staff_number: '123',
 	});
-	assert.deepEqual(r, { attempt_code: 'c-G1', registered: false });
-	const { data } = added[0];
-	assert.equal(data.source, 'internal');
-	assert.equal(data.user_id, 'U1');
-	assert.equal(data.staff_number, 123);
-	assert.equal(data.department_raw, 'Khoa Nội');
-	assert.equal(data.email, null, 'email @member.local không lưu');
-	assert.equal(data.joined_via_test, true);
-	assert.match(data.ticket_code, /^[0-9a-f]{32}$/);
+	assert.deepEqual(r, { not_registered: true });
+	assert.equal(added.length, 0);
+
+	// Dòng "tự thêm khi làm bài" có từ trước quy định mới vẫn vào làm tiếp được
+	state.people = [
+		{
+			id: 'P6',
+			source: 'internal',
+			user_id: 'U1',
+			full_name: 'Trần Thị An',
+			ticket_code: 'b'.repeat(32),
+			joined_via_test: true,
+		},
+	];
+	assert.deepEqual(
+		await qr.enter('tok', { source: 'internal', full_name: 'Trần Thị An', staff_number: '123' }),
+		{ attempt_code: 'c-P6', registered: false },
+	);
 });
 
 test('nội viện: thiếu / sai mã NV → báo lỗi, không thêm ai', async () => {
