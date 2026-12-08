@@ -104,7 +104,6 @@ const KEYS = [
 	// Đồng bộ ngày nghỉ lễ từ lịch iCal (mặc định lịch Google) — modules/settings/holidaySync.js
 	'TRAINING_HOLIDAYS_SYNC',
 	'TRAINING_HOLIDAYS_ICS_URL',
-	'TRAINING_ALLOW_MULTI_PROGRAM',
 	// Form đăng ký khóa đào tạo liên tục — public/publicPortalService.js, training/registration/
 	// 'false' ⇒ không bắt xác minh email bằng OTP trước khi gửi đăng ký (mặc định bật)
 	'TRAINING_REGISTRATION_EMAIL_OTP',
@@ -196,7 +195,6 @@ const BOOLEAN_KEYS = new Set([
 	'MODULE_ATTENDANCE',
 	'MODULE_TUITION',
 	'TUITION_BANK_AUTO_CONFIRM',
-	'TRAINING_ALLOW_MULTI_PROGRAM',
 	'PRACTICE_MENTOR_ELIGIBLE_ONLY',
 	'TRAINING_HOLIDAYS_AUTO',
 	'TRAINING_HOLIDAYS_SYNC',
