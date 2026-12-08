@@ -211,7 +211,8 @@ const REF_ROUTES = {
 	sign_request: (id) => `/user/trinh-ky/${id}`,
 	course: (id, who) => `${who.trainee ? '/hoc-vien' : '/user'}/khoa-hoc/${id}`,
 	practice_record: (id, who) => (who.canReadCourses ? `/admin/practice-records/${id}` : null),
-	practice_board: (_id, who) => (who.canReadCourses ? '/admin/practice-records?phase=switch' : null),
+	practice_board: (_id, who) =>
+		who.canReadCourses ? '/admin/practice-records?phase=switch' : null,
 	practice_completed: (_id, who) =>
 		who.canReadCourses ? '/admin/practice-records?stage=completed' : null,
 };
@@ -225,7 +226,12 @@ const notificationUrl = (refType, refId, who = {}) => {
 };
 
 // Đường dẫn của loại thông báo này có tuỳ người nhận không (cần biết vai trò / quyền)
-const PER_RECIPIENT_REFS = new Set(['course', 'practice_record', 'practice_board', 'practice_completed']);
+const PER_RECIPIENT_REFS = new Set([
+	'course',
+	'practice_record',
+	'practice_board',
+	'practice_completed',
+]);
 
 const recipientOf = async (roleId) => {
 	if (!roleId) return {};

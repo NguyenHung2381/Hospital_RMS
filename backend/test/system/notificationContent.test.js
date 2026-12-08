@@ -10,7 +10,13 @@ const { install } = require('../auth/fakeDb');
 const db = require('../../src/config/db');
 
 const USERS = [
-	{ id: 'U1', is_active: true, email: 'u1@example.test', full_name: 'Người <Một>', role_id: 'R_STAFF' },
+	{
+		id: 'U1',
+		is_active: true,
+		email: 'u1@example.test',
+		full_name: 'Người <Một>',
+		role_id: 'R_STAFF',
+	},
 	{ id: 'U2', is_active: true, email: 'u2@example.test', full_name: 'Học viên', role_id: 'R_HV' },
 	{ id: 'U3', is_active: true, email: 'u3@example.test', full_name: 'Phòng ĐT', role_id: 'R_DT' },
 ];
@@ -73,7 +79,10 @@ test('notificationUrl: đề tài / hồ sơ trình ký / khóa học mở thẳ
 	assert.equal(url('topic', 'a/b?c'), 'https://rms.example.test/user/my-topics/a%2Fb%3Fc');
 	assert.equal(url('topic', null), 'https://rms.example.test/');
 	assert.equal(url('course', 'KH1'), 'https://rms.example.test/user/khoa-hoc/KH1');
-	assert.equal(url('course', 'KH1', { trainee: true }), 'https://rms.example.test/hoc-vien/khoa-hoc/KH1');
+	assert.equal(
+		url('course', 'KH1', { trainee: true }),
+		'https://rms.example.test/hoc-vien/khoa-hoc/KH1',
+	);
 	assert.equal(url('practice_record', 'HS1'), 'https://rms.example.test/');
 	assert.equal(url('leave_request', 'LR1'), 'https://rms.example.test/');
 	assert.equal(url(null, null), 'https://rms.example.test/');
