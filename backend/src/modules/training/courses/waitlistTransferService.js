@@ -11,6 +11,7 @@ const { httpError } = require('../../../utils/httpError');
 const { scopeOf } = require('../../../permissions/authz');
 const programClassService = require('./programClassService');
 const admissionEmail = require('./admissionEmail');
+const traineeAccountService = require('../trainees/traineeAccountService');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
 const { assertCourseApprovable } = require('./courseStateGuards');
 const logger = require('../../../config/logger');
@@ -163,6 +164,8 @@ const transfer = async (courseId, enrollmentIds, actorId) => {
 	});
 	broadcast('update', { entity: 'course' });
 	broadcast('update', { entity: 'course_enrollment' });
+	// Cấp tài khoản trước khi dựng thư trúng tuyển (thư ghi thông tin đăng nhập)
+	await traineeAccountService.grantForEnrollments(moved, actorId);
 	// Vào lớp đã mở ⇒ thư trúng tuyển luôn; lớp chưa mở ⇒ thư báo xếp lớp như cũ.
 	admissionEmail.sendAdmissionEmails(moved, {
 		otherwise: (ids) =>

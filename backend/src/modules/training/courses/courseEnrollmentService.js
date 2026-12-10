@@ -15,6 +15,7 @@ const mailService = require('../../notifications/mailService');
 const mailQueue = require('../../notifications/mailQueue');
 const logger = require('../../../config/logger');
 const admissionEmail = require('./admissionEmail');
+const traineeAccountService = require('../trainees/traineeAccountService');
 const rejectionLetters = require('../../notifications/rejectionLetters');
 const trainingCenter = require('../trainingCenter');
 const { ROLE, inputRoleId } = require('../../access/roleCodes');
@@ -344,13 +345,32 @@ const waitAccount = (ready) =>
 // accountReady: Promise người gọi mở sau khi cấp tài khoản cho học viên vừa duyệt
 // (courseController.grantAccountsOnApprove) — thư trúng tuyển ghi tên đăng nhập / mật khẩu nên
 // job gửi thư chờ nó (tối đa ACCOUNT_WAIT_MS), không thì thư dựng trước lúc cấp xong.
+// grantAccount: tự cấp tài khoản cho học viên vừa duyệt ngay tại đây (đường không đi qua
+// courseController, vd nhập Excel) — thư trúng tuyển chờ cấp xong như trên.
 const decideEnrollment = async (
 	enrollmentId,
 	decision,
 	actorId,
 	note,
-	{ notify = true, accountReady = null } = {},
+	{ notify = true, accountReady = null, grantAccount = false } = {},
 ) => {
+	if (grantAccount && decision === 'approved') {
+		let open = () => {};
+		const ready = new Promise((r) => {
+			open = r;
+		});
+		try {
+			const item = await decideEnrollment(enrollmentId, decision, actorId, note, {
+				notify,
+				accountReady: ready,
+			});
+			if (item.status === 'approved')
+				await traineeAccountService.grantForEnrollments([enrollmentId], actorId);
+			return item;
+		} finally {
+			open();
+		}
+	}
 	const pool = await getPool();
 	const current = await pool
 		.request()

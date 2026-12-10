@@ -18,6 +18,7 @@ const { httpError } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
 const programClassService = require('./programClassService');
 const admissionEmail = require('./admissionEmail');
+const traineeAccountService = require('../trainees/traineeAccountService');
 const enrollmentEventService = require('./enrollmentEventService');
 const { ASSIGNED_EXISTS_SQL, courseScope } = require('./coursePolicy');
 
@@ -282,9 +283,12 @@ const transfer = async (enrollmentId, { courseId, classId = null }, actor) => {
 					? `Phòng Đào tạo đã chuyển hồ sơ chờ của bạn từ ${source.course_name} sang ${result.course_name}. Bạn sẽ được báo khi lớp có chỗ.`
 					: `Phòng Đào tạo đã chuyển hồ sơ đăng ký của bạn từ ${source.course_name} sang ${result.course_name}. Hồ sơ đang chờ duyệt.`,
 		);
-	if (result.status === 'approved')
+	if (result.status === 'approved') {
+		// Hồ sơ chờ duyệt / danh sách chờ thành "đã duyệt" ở khóa mới ⇒ cấp tài khoản như duyệt tay,
+		// trước khi dựng thư trúng tuyển (thư ghi thông tin đăng nhập)
+		await traineeAccountService.grantForEnrollments([enrollmentId], actorId);
 		admissionEmail.sendAdmissionEmails([enrollmentId], { otherwise: notice });
-	else notice([enrollmentId]);
+	} else notice([enrollmentId]);
 
 	// Sau giao dịch: lỗi báo tin / gọi người chờ không được làm thao tác (đã ghi) trông như thất bại.
 	try {
