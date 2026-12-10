@@ -355,6 +355,7 @@ const decideEnrollment = async (
 	{ notify = true, accountReady = null, grantAccount = false } = {},
 ) => {
 	if (grantAccount && decision === 'approved') {
+		/** @type {(value?: unknown) => void} */
 		let open = () => {};
 		const ready = new Promise((r) => {
 			open = r;
