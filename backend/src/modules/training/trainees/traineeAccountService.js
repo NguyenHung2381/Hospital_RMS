@@ -18,6 +18,7 @@ const { isUniqueViolation, constraintName } = require('../../../utils/dbErrors')
 const logger = require('../../../config/logger');
 const { nextId } = require('../../../utils/idGenerator');
 const userStatusCache = require('../../../permissions/userStatusCache');
+const permCache = require('../../../permissions/permissionCache');
 const tempPasswordPolicy = require('../../../permissions/tempPasswordPolicy');
 const { norm } = require('../../../utils/vietnameseText');
 // Gọi qua module (không destructure) để test thay được khóa
@@ -463,6 +464,46 @@ const grantAfterApproval = async (traineeIds, actorId) => {
 	}
 };
 
+// Người thực hiện có quyền cấp tài khoản (trainees:manage) không — tra theo vai trò hiện tại
+// của tài khoản, cho các đường không có req.user trong tay (service chạy sau thao tác khác).
+const actorCanGrant = async (actorId) => {
+	if (!actorId) return false;
+	const pool = await getPool();
+	const u = (
+		await pool
+			.request()
+			.input('id', sql.VarChar(20), String(actorId))
+			.query('SELECT role_id, is_active FROM users WHERE id = @id')
+	).recordset[0];
+	if (!u?.role_id || !u.is_active) return false;
+	const { keys } = await permCache.load(u.role_id);
+	return keys.has('system:manage') || keys.has('trainees:manage');
+};
+
+// Hồ sơ ghi danh vào lớp KHÔNG qua courseController (nhập Excel có duyệt, kéo từ danh sách chờ
+// vào lớp, chuyển khóa / lớp) ⇒ cấp tài khoản như duyệt tay (grantAfterApproval). Cùng luật:
+// người thực hiện thiếu trainees:manage thì không cấp, cấp tay sau. Không ném lỗi — thao tác
+// chính đã ghi xong. Mật khẩu mặc định không trả cho ai (thư trúng tuyển ghi cho học viên).
+const grantForEnrollments = async (enrollmentIds, actorId) => {
+	const ids = [...new Set((enrollmentIds || []).filter(Boolean).map(String))];
+	if (ids.length === 0) return [];
+	try {
+		if (!(await actorCanGrant(actorId))) return [];
+		const pool = await getPool();
+		const traineeIds = (
+			await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids)).query(`
+      SELECT DISTINCT e.trainee_id FROM course_enrollments e
+      WHERE e.id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
+        AND e.status = 'approved' AND e.trainee_id IS NOT NULL
+    `)
+		).recordset.map((r) => r.trainee_id);
+		return await grantAfterApproval(traineeIds, actorId);
+	} catch (err) {
+		logger.error('grantForEnrollments: cấp tài khoản thất bại:', err?.message);
+		return [];
+	}
+};
+
 // Tài khoản học viên quản lý tại đây (không qua trang Quản lý người dùng).
 // Trả user_id của tài khoản học viên, 404 nếu học viên chưa được cấp tài khoản.
 //
@@ -568,6 +609,7 @@ module.exports = {
 	defaultPasswordAnchor,
 	grantAccounts,
 	grantAfterApproval,
+	grantForEnrollments,
 	resetAccountPassword,
 	setAccountActive,
 	lockAccountOf,

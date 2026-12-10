@@ -142,7 +142,9 @@ test('transfer (danh sách chờ): 1 câu UPDATE cho hồ sơ còn chỗ, trong 
 	assert.deepEqual(JSON.parse(upd[0].inputs.ids), ['E7']);
 	assert.equal(upd[0].inputs.course_id, 'KH2');
 	assert.match(upd[0].text, /status = 'waitlisted'/);
-	assert.equal(log.at(-1).text, 'COMMIT');
+	// UPDATE nằm trong giao dịch (trước COMMIT); sau COMMIT còn bước cấp tài khoản
+	const commit = log.findIndex((l) => l.text === 'COMMIT');
+	assert.ok(commit > log.indexOf(upd[0]));
 });
 
 test('transfer: lớp hết chỗ ⇒ 409, không UPDATE, rollback', async () => {

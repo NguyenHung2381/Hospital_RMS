@@ -26,6 +26,10 @@ const enrollmentEventService = require('./enrollmentEventService');
 const admissionEmail = () => {
 	return require('./admissionEmail');
 };
+// Cấp tài khoản cho người vừa vào lớp, trước khi dựng thư trúng tuyển (thư ghi thông tin
+// đăng nhập). Require muộn cùng lý do trên (traineeAccountService dùng CLASS_JOIN_SQL).
+const grantForEnrollments = (ids, actorId) =>
+	require('../trainees/traineeAccountService').grantForEnrollments(ids, actorId);
 
 // Khóa ĐTLT / CTCV: mỗi chương trình của khóa là 1 LỚP (dòng course_programs) —
 // xem migration 2026-11-26_course_classes.
@@ -301,6 +305,7 @@ const fillFromWaitlist = async (courseId, actorId, { programId = null } = {}) =>
 			note: 'Lớp có chỗ — tự chuyển từ danh sách chờ vào lớp',
 			actorId,
 		});
+		await grantForEnrollments(moved, actorId);
 		// Vào lớp đã mở ⇒ thư trúng tuyển luôn; lớp chưa mở ⇒ thư báo xếp lớp như cũ.
 		admissionEmail().sendAdmissionEmails(moved, {
 			otherwise: (ids) =>
