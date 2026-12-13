@@ -18,7 +18,12 @@ const log = install(async (text) => {
 	if (text.includes('AS device_taken')) return S.row ? [S.row] : [];
 	if (text.includes('AS seminar_title'))
 		return [
-			{ title_prefix: 'BS.', full_name: 'Lê Mạnh Hà', checked_in_at: T0, seminar_title: 'Hội nghị Tim mạch' },
+			{
+				title_prefix: 'BS.',
+				full_name: 'Lê Mạnh Hà',
+				checked_in_at: T0,
+				seminar_title: 'Hội nghị Tim mạch',
+			},
 		];
 	return [];
 });
