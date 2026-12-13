@@ -15,7 +15,20 @@ export interface DecodeResponse {
 }
 
 self.onmessage = (e: MessageEvent<DecodeRequest>) => {
-	const { id, width, height, rgba } = e.data;
+	// Worker riêng: chỉ trang tạo ra nó gửi được tin, và tin đó có origin rỗng (theo spec).
+	// Có origin mà khác trang ⇒ không phải từ trang mình, bỏ qua.
+	if (e.origin && e.origin !== self.location.origin) return;
+	const { id, width, height, rgba } = e.data ?? {};
+	if (
+		typeof id !== 'number' ||
+		!Number.isInteger(width) ||
+		!Number.isInteger(height) ||
+		width <= 0 ||
+		height <= 0 ||
+		!(rgba instanceof ArrayBuffer) ||
+		rgba.byteLength !== width * height * 4
+	)
+		return;
 	const res: DecodeResponse = { id, text: decodeRgba(new Uint8ClampedArray(rgba), width, height) };
 	self.postMessage(res);
 };
