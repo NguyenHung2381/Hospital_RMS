@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { CameraSvg, ImageSvg, LockSvg, QrSvg, RefreshSvg, WarnSvg, XSvg } from '@/assets/icons';
 import {
@@ -9,12 +8,17 @@ import {
 	liveCameraBlockReason,
 } from '@/shared/components/QrScanner/qrImage';
 import { primeAudio, type ScanTone } from './feedback';
+import { openCamera, startScanLoop } from './liveQrScanner';
 import styles from './TicketCamera.module.css';
 
 /** Khung camera toàn khối cho trang quét vé: lấp đầy vùng chứa (object-fit: cover),
  * khung ngắm vẽ bằng CSS, nút đổi camera trước/sau, và màn báo lỗi rõ ràng khi không có
  * camera / bị từ chối quyền. Tách riêng khỏi `shared/components/QrScanner` (dạng thẻ,
- * dùng cho điểm danh lớp học) vì bố cục khác hẳn. */
+ * dùng cho điểm danh lớp học) vì bố cục khác hẳn.
+ *
+ * Camera + vòng quét tự viết (liveQrScanner) để quét liên tục và nhanh; html5-qrcode chỉ
+ * còn dùng để đọc ảnh chọn từ máy. Camera không dừng trong lúc trang đang kiểm tra vé —
+ * trang tự bỏ qua mã vừa quét. */
 
 let seq = 0;
 
@@ -77,13 +81,13 @@ function SwitchCamSvg() {
 
 interface TicketCameraProps {
 	onScan: (decodedText: string) => void;
-	/** Đang gọi API cho mã vừa quét — tạm bỏ qua mã mới. */
-	paused?: boolean;
+	/** Đang gọi API cho mã vừa quét — chỉ để hiện trạng thái, camera vẫn quét tiếp. */
+	checking?: boolean;
 	/** Kết quả mới nhất: đổi `id` → nháy viền khung camera theo màu `tone`. */
 	flash?: { id: number; tone: ScanTone } | null;
 }
 
-export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
+export function TicketCamera({ onScan, checking, flash }: TicketCameraProps) {
 	const [elId] = useState(() => `ticket-cam-${seq++}`);
 	const [phase, setPhase] = useState<Phase>('idle');
 	const [err, setErr] = useState<ErrKind | null>(null);
@@ -91,74 +95,92 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 	const [camCount, setCamCount] = useState(0);
 	const [fileBusy, setFileBusy] = useState(false);
 	const [fileErr, setFileErr] = useState(false);
+	// Html5Qrcode chỉ để đọc ảnh chọn từ máy (decodeImageFile)
 	const scannerRef = useRef<Html5Qrcode | null>(null);
 	const stageRef = useRef<HTMLDivElement>(null);
+	const videoRef = useRef<HTMLVideoElement>(null);
+	const streamRef = useRef<MediaStream | null>(null);
+	const stopLoopRef = useRef<(() => void) | null>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const onScanRef = useRef(onScan);
-	const pausedRef = useRef(paused);
 	const startingRef = useRef(false);
+	const mountedRef = useRef(true);
 	const facingRef = useRef(facing);
 
 	useEffect(() => {
 		onScanRef.current = onScan;
-		pausedRef.current = paused;
 		facingRef.current = facing;
 	});
 
 	useEffect(() => {
-		const scanner = new Html5Qrcode(elId, {
+		scannerRef.current = new Html5Qrcode(elId, {
 			verbose: false,
 			formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
 		});
-		scannerRef.current = scanner;
 		return () => {
 			scannerRef.current = null;
-			if (scanner.isScanning) scanner.stop().then(() => scanner.clear()).catch(() => {});
 		};
 	}, [elId]);
 
-	const start = useCallback(async (face: Facing) => {
-		const scanner = scannerRef.current;
-		if (!scanner || startingRef.current) return;
-		startingRef.current = true;
-		setErr(null);
-		setFileErr(false);
-		// Khung video phải có kích thước TRƯỚC khi start(): thư viện đo clientWidth/Height
-		// lúc video sẵn sàng để tính vùng quét (xem ghi chú trong QrScanner).
-		flushSync(() => setPhase('starting'));
-		try {
-			if (scanner.isScanning) await scanner.stop();
-			await scanner.start(
-				{ facingMode: face },
-				{
-					fps: 10,
-					// Vùng giải mã trùng khung ngắm vẽ bằng CSS (giữa khung, 72% cạnh ngắn).
-					qrbox: (w, h) => {
-						const s = Math.max(120, Math.floor(Math.min(w, h) * FRAME_RATIO));
-						return { width: s, height: s };
-					},
-					// Luồng camera (kể cả camera trước) không bị lật — bỏ lượt giải mã ảnh lật.
-					disableFlip: true,
-				},
-				(text) => {
-					if (!pausedRef.current) onScanRef.current(text);
-				},
-				() => {
-					// khung hình không có mã — bình thường
-				},
-			);
-			setPhase('scanning');
-			navigator.mediaDevices
-				?.enumerateDevices()
-				.then((ds) => setCamCount(ds.filter((d) => d.kind === 'videoinput').length))
-				.catch(() => {});
-		} catch (e) {
-			setPhase('error');
-			setErr(classify(e));
-		} finally {
-			startingRef.current = false;
-		}
+	const closeCamera = useCallback(() => {
+		stopLoopRef.current?.();
+		stopLoopRef.current = null;
+		streamRef.current?.getTracks().forEach((t) => t.stop());
+		streamRef.current = null;
+		if (videoRef.current) videoRef.current.srcObject = null;
 	}, []);
+
+	// Rời trang → tắt camera (đèn camera tắt ngay)
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+			closeCamera();
+		};
+	}, [closeCamera]);
+
+	const start = useCallback(
+		async (face: Facing) => {
+			const video = videoRef.current;
+			const view = stageRef.current;
+			if (!video || !view || startingRef.current) return;
+			startingRef.current = true;
+			setErr(null);
+			setFileErr(false);
+			setPhase('starting');
+			try {
+				// Một số máy không cho mở camera thứ 2 khi camera cũ còn chạy
+				closeCamera();
+				const stream = await openCamera(face);
+				// Rời trang trong lúc chờ mở camera → tắt ngay, không để đèn camera sáng
+				if (!mountedRef.current) {
+					stream.getTracks().forEach((t) => t.stop());
+					return;
+				}
+				streamRef.current = stream;
+				video.srcObject = stream;
+				await video.play();
+				stopLoopRef.current = startScanLoop({
+					video,
+					view,
+					frameRatio: FRAME_RATIO,
+					onDecode: (text) => onScanRef.current(text),
+				});
+				setPhase('scanning');
+				navigator.mediaDevices
+					?.enumerateDevices()
+					.then((ds) => setCamCount(ds.filter((d) => d.kind === 'videoinput').length))
+					.catch(() => {});
+			} catch (e) {
+				closeCamera();
+				setPhase('error');
+				setErr(classify(e));
+			} finally {
+				startingRef.current = false;
+			}
+		},
+		[closeCamera],
+	);
 
 	// Đã cấp quyền từ lần trước → mở camera ngay, khỏi bấm. Bị chặn hẳn → báo luôn.
 	useEffect(() => {
@@ -182,32 +204,8 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 		};
 	}, [start]);
 
-	// Xoay máy / đổi cỡ cửa sổ nhiều → vùng quét (tính bằng px lúc mở camera) lệch khỏi
-	// khung ngắm, nên mở lại camera theo kích thước mới.
-	useEffect(() => {
-		const el = stageRef.current;
-		if (!el || phase !== 'scanning' || typeof ResizeObserver === 'undefined') return;
-		const w0 = el.clientWidth;
-		const h0 = el.clientHeight;
-		let timer = 0;
-		const ro = new ResizeObserver(() => {
-			window.clearTimeout(timer);
-			timer = window.setTimeout(() => {
-				const dw = Math.abs(el.clientWidth - w0) / (w0 || 1);
-				const dh = Math.abs(el.clientHeight - h0) / (h0 || 1);
-				if (dw > 0.15 || dh > 0.15) void start(facingRef.current);
-			}, 450);
-		});
-		ro.observe(el);
-		return () => {
-			window.clearTimeout(timer);
-			ro.disconnect();
-		};
-	}, [phase, start]);
-
-	const stop = async () => {
-		const scanner = scannerRef.current;
-		if (scanner?.isScanning) await scanner.stop().catch(() => {});
+	const stop = () => {
+		closeCamera();
 		setPhase('idle');
 	};
 
@@ -230,9 +228,9 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 		setFileErr(false);
 		setFileBusy(true);
 		try {
-			if (scanner.isScanning) await stop();
+			if (streamRef.current) stop();
 			const text = await decodeImageFile(scanner, file);
-			if (!pausedRef.current) onScanRef.current(text);
+			onScanRef.current(text);
 		} catch {
 			setFileErr(true);
 		} finally {
@@ -249,8 +247,16 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 			className={`${styles.stage} ${facing === 'user' ? styles.mirror : ''}`}
 			data-phase={phase}
 		>
-			{/* html5-qrcode gắn <video> vào đây — luôn có trong DOM, chỉ ẩn khi camera tắt. */}
-			<div id={elId} className={live ? styles.viewport : styles.viewportHidden} />
+			{/* Luôn có trong DOM (start() cần sẵn <video>), chỉ ẩn khi camera tắt. */}
+			<video
+				ref={videoRef}
+				className={live ? styles.video : styles.viewportHidden}
+				muted
+				playsInline
+				aria-hidden='true'
+			/>
+			{/* Chỗ html5-qrcode cần khi đọc ảnh chọn từ máy — không hiển thị gì */}
+			<div id={elId} className={styles.viewportHidden} />
 
 			{flash && <div key={flash.id} className={`${styles.flash} ${styles[flash.tone]}`} aria-hidden='true' />}
 
@@ -261,8 +267,8 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 					</div>
 					<div className={styles.topBar}>
 						<span className={styles.chip} role='status'>
-							<i className={paused || phase === 'starting' ? styles.dotBusy : styles.dot} />
-							{phase === 'starting' ? 'Đang mở camera…' : paused ? 'Đang kiểm tra vé…' : 'Đang quét'}
+							<i className={checking || phase === 'starting' ? styles.dotBusy : styles.dot} />
+							{phase === 'starting' ? 'Đang mở camera…' : checking ? 'Đang kiểm tra vé…' : 'Đang quét'}
 						</span>
 						<div className={styles.tools}>
 							{camCount > 1 && (
@@ -281,7 +287,7 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 								type='button'
 								className={styles.roundBtn}
 								onClick={pickFile}
-								disabled={fileBusy || paused}
+								disabled={fileBusy}
 								aria-label='Chọn ảnh mã QR'
 								title='Chọn ảnh mã QR'
 							>
@@ -290,7 +296,7 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 							<button
 								type='button'
 								className={styles.roundBtn}
-								onClick={() => void stop()}
+								onClick={stop}
 								aria-label='Tắt camera'
 								title='Tắt camera'
 							>
@@ -315,7 +321,7 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 								<b>chụp ảnh mã QR</b>.
 							</p>
 							<div className={styles.panelActions}>
-								<button type='button' className={styles.btnPrimary} onClick={pickFile} disabled={fileBusy || paused}>
+								<button type='button' className={styles.btnPrimary} onClick={pickFile} disabled={fileBusy}>
 									<CameraSvg />
 									{fileBusy ? 'Đang đọc ảnh…' : 'Chụp ảnh mã QR'}
 								</button>
@@ -340,7 +346,7 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 									<RefreshSvg />
 									Thử lại
 								</button>
-								<button type='button' className={styles.btnGhost} onClick={pickFile} disabled={fileBusy || paused}>
+								<button type='button' className={styles.btnGhost} onClick={pickFile} disabled={fileBusy}>
 									<ImageSvg />
 									{fileBusy ? 'Đang đọc ảnh…' : 'Chọn ảnh mã QR'}
 								</button>
@@ -365,7 +371,7 @@ export function TicketCamera({ onScan, paused, flash }: TicketCameraProps) {
 									<CameraSvg />
 									Bật camera
 								</button>
-								<button type='button' className={styles.btnGhost} onClick={pickFile} disabled={fileBusy || paused}>
+								<button type='button' className={styles.btnGhost} onClick={pickFile} disabled={fileBusy}>
 									<ImageSvg />
 									{fileBusy ? 'Đang đọc ảnh…' : 'Chọn ảnh mã QR'}
 								</button>

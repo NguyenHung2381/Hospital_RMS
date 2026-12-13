@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CalendarSvg, CheckCircleSvg, ChevLSvg, ChevRSvg, ClockSvg, QrSvg, XCircleSvg } from '@/assets/icons';
+import { ApiError } from '@/shared/api/http';
 import { InlineLoading } from '../../../shared/components/Loading';
 import { formatTimeVN, todayVN } from '@/shared/utils/formatDate';
+import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { seminarWhen } from '../../public/utils/seminarWhen';
-import { checkInTicket, getSeminars, type TicketCheckIn } from '../api/seminarApi';
-import { useSeminarDetail } from '../hooks/useSeminarDetail';
+import { checkInTicket, getCheckInCounts, getSeminar, getSeminars, type TicketCheckIn } from '../api/seminarApi';
 import { TicketCamera } from '../components/ticket-scan/TicketCamera';
 import { useHardwareScanner } from '../components/ticket-scan/useHardwareScanner';
 import {
@@ -22,7 +23,8 @@ import styles from './TicketScan.module.css';
 // Trang quét vé đại biểu (không sidebar), dùng được trên điện thoại, máy tính bảng
 // và máy tính: /admin/quet-ve → chọn hội nghị, /admin/quet-ve/:id → camera + bộ đếm.
 
-type Result = { ok: true; row: TicketCheckIn } | { ok: false; msg: string };
+// transient: lỗi mạng / máy chủ — vé có thể vẫn hợp lệ, đừng báo "Vé không hợp lệ"
+type Result = { ok: true; row: TicketCheckIn } | { ok: false; msg: string; transient?: boolean };
 type Entry = Result & { key: number; at: Date };
 
 type Source = 'camera' | 'device';
@@ -38,6 +40,24 @@ const hasNonAscii = (text: string) => /[^\x20-\x7e]/.test(text);
 
 // Máy quét đọc 2 lần khi bấm đúp / chế độ tự quét — bỏ qua cùng mã trong khoảng này.
 const DEVICE_REPEAT_MS = 1500;
+// Camera đọc lại cùng 1 vé ~16 lần/giây khi vé còn trong khung: mỗi lần đọc được lại gia
+// hạn, nên vé chỉ được kiểm tra lại khi đã rời khung lâu hơn chừng này.
+const CAMERA_REPEAT_MS = 5000;
+// Camera tạm ngừng nhận mã trong lúc chờ kết quả — mạng chậm/treo thì đừng để camera
+// "đứng" mãi: quá hạn này thì báo và cho quét lại (điểm danh lặp lại vô hại, server
+// trả "đã điểm danh").
+const CHECKIN_TIMEOUT_MS = 8000;
+// Lỗi mạng / máy chủ: vé vẫn nằm trước camera — chờ chừng này rồi mới tự thử lại,
+// tránh kêu bíp lỗi liên tục.
+const RETRY_AFTER_MS = 3000;
+
+class SlowNetwork extends Error {}
+
+const withTimeout = <T,>(p: Promise<T>, ms: number) =>
+	new Promise<T>((resolve, reject) => {
+		const t = window.setTimeout(() => reject(new SlowNetwork()), ms);
+		p.then(resolve, reject).finally(() => window.clearTimeout(t));
+	});
 
 const holderOf = (r: { title_prefix: string | null; full_name: string }) =>
 	`${r.title_prefix ? `${r.title_prefix} ` : ''}${r.full_name}`;
@@ -202,6 +222,8 @@ function ResultCard({ entry }: { entry: Entry | undefined }) {
 							? 'Điểm danh thành công'
 							: entry.ok
 								? `Đã điểm danh lúc ${formatTimeVN(entry.row.checked_in_at)}`
+								: entry.transient
+								? 'Chưa điểm danh được'
 								: 'Vé không hợp lệ'}
 					</span>
 					<time className={styles.resultTime}>{clock(entry.at)}</time>
@@ -219,19 +241,68 @@ function ResultCard({ entry }: { entry: Entry | undefined }) {
 	);
 }
 
+/** Tiêu đề hội nghị (tải 1 lần) + bộ đếm điểm danh. Bộ đếm tải lại khi có SSE 'seminar'
+ * (mọi máy quét cùng hội nghị) bằng API đếm nhẹ — KHÔNG dùng useSeminarDetail: hook đó tải
+ * lại cả hội nghị kèm danh sách đại biểu + bài kiểm tra sau mỗi lượt quét (2 lần: gọi trực
+ * tiếp + SSE), làm máy quét (nhất là điện thoại) khựng khi quét liên tục. */
+function useScanCounter(id: string) {
+	const [seminar, setSeminar] = useState<Seminar | null>(null);
+	const [notFound, setNotFound] = useState(false);
+	const [counts, setCounts] = useState<{ total: number; checked: number } | null>(null);
+	const reqRef = useRef(0);
+
+	useEffect(() => {
+		let alive = true;
+		getSeminar(id)
+			.then((s) => {
+				if (!alive) return;
+				if (s) setSeminar(s);
+				else setNotFound(true);
+			})
+			.catch((e) => {
+				if (alive && e instanceof ApiError && (e.status === 404 || e.status === 403)) setNotFound(true);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [id]);
+
+	const reload = useCallback(() => {
+		const req = ++reqRef.current;
+		getCheckInCounts(id)
+			.then((c) => {
+				// Phản hồi đến lệch thứ tự → chỉ nhận lần gọi mới nhất
+				if (req === reqRef.current) setCounts(c);
+			})
+			.catch(() => {
+				// giữ số cũ — lần quét / sự kiện sau sẽ tải lại
+			});
+	}, [id]);
+
+	useEffect(reload, [reload]);
+	useRealtimeUpdate('seminar', reload);
+
+	// Vừa điểm danh xong trên máy này: tăng ngay, khỏi chờ SSE
+	const bump = useCallback(() => setCounts((c) => c && { ...c, checked: Math.min(c.total, c.checked + 1) }), []);
+
+	return { seminar, notFound, counts, bump };
+}
+
 function Scanner({ id }: { id: string }) {
-	// Hook dùng chung với trang chi tiết: tự tải lại khi có SSE 'seminar' →
-	// bộ đếm cập nhật cả khi nhiều máy cùng quét.
-	const { seminar, notFound, participants, refresh } = useSeminarDetail(id);
+	const { seminar, notFound, counts, bump } = useScanCounter(id);
 	const [busy, setBusy] = useState(false);
 	const [results, setResults] = useState<Entry[]>([]);
 	const [sound, setSound] = useState(readSoundPref);
 	const seqRef = useRef(0);
 	const inflightRef = useRef(0);
-	const lastRef = useRef<{ key: string; at: number } | null>(null);
+	// Mã đã quét gần đây: at = lần cuối đọc được; retryAt = lần trước lỗi mạng/máy chủ →
+	// được kiểm tra lại đúng vé này từ thời điểm đó dù vé vẫn nằm trước camera
+	const seenRef = useRef(new Map<string, { at: number; retryAt?: number }>());
+	// Mã đang chờ server trả lời — không gửi trùng
+	const pendingRef = useRef(new Set<string>());
 
-	const total = participants.length;
-	const checked = participants.filter((p) => p.checked_in_at).length;
+	const total = counts?.total ?? 0;
+	const checked = counts?.checked ?? 0;
 	const pct = total ? Math.round((checked / total) * 100) : 0;
 
 	const push = (r: Result) => {
@@ -242,15 +313,27 @@ function Scanner({ id }: { id: string }) {
 	};
 
 	const handleScan = async (text: string, src: Source) => {
-		// Camera tạm dừng khi đang kiểm tra vé; máy quét thì người cầm chủ động bấm
-		// từng lượt — không được bỏ rơi lượt nào.
-		if (src === 'camera' && inflightRef.current) return;
+		// Quét liên tục: vé kế tiếp được kiểm tra ngay cả khi vé trước chưa có kết quả.
 		const code = codeOf(undoTelex(text));
 		const key = code ?? text.trim();
-		const prev = lastRef.current;
-		// Camera đọc liên tục cùng 1 mã → bỏ qua mã vừa quét; máy quét chỉ chặn đọc đúp ngay sau đó
-		if (prev?.key === key && (src === 'camera' || Date.now() - prev.at < DEVICE_REPEAT_MS)) return;
-		lastRef.current = { key, at: Date.now() };
+		const seen = seenRef.current;
+		const prev = seen.get(key);
+		const now = Date.now();
+		if (pendingRef.current.has(key)) {
+			if (prev) prev.at = now;
+			return;
+		}
+		if (prev) {
+			if (src === 'camera') {
+				const retry = prev.retryAt != null && now >= prev.retryAt;
+				if (!retry && now - prev.at < CAMERA_REPEAT_MS) {
+					prev.at = now;
+					return;
+				}
+			} else if (now - prev.at < DEVICE_REPEAT_MS) return;
+		}
+		seen.set(key, { at: now });
+		if (seen.size > 100) for (const [k, v] of seen) if (now - v.at > 60_000) seen.delete(k);
 		if (!code) {
 			push({
 				ok: false,
@@ -262,14 +345,30 @@ function Scanner({ id }: { id: string }) {
 			return;
 		}
 		inflightRef.current++;
+		pendingRef.current.add(key);
 		setBusy(true);
 		try {
-			const row = await checkInTicket(id, code);
+			const row = await withTimeout(checkInTicket(id, code), CHECKIN_TIMEOUT_MS);
 			push({ ok: true, row });
-			if (!row.already) refresh();
+			if (!row.already) bump();
 		} catch (e) {
-			push({ ok: false, msg: e instanceof Error ? e.message : 'Điểm danh thất bại' });
+			// Vé sai / khác hội nghị (4xx) thì giữ chặn đọc lại; lỗi mạng, máy chủ, quá hạn
+			// thì cho quét lại đúng vé này
+			const transient = !(e instanceof ApiError && (e.status ?? 500) < 500);
+			const entry = seen.get(key);
+			if (transient && entry) entry.retryAt = Date.now() + RETRY_AFTER_MS;
+			push({
+				ok: false,
+				transient,
+				msg:
+					e instanceof SlowNetwork
+						? 'Mạng chậm, chưa nhận được kết quả. Quét lại vé này để kiểm tra.'
+						: e instanceof Error
+							? e.message
+							: 'Điểm danh thất bại',
+			});
 		} finally {
+			pendingRef.current.delete(key);
 			if (--inflightRef.current === 0) setBusy(false);
 		}
 	};
@@ -344,13 +443,13 @@ function Scanner({ id }: { id: string }) {
 				<section className={styles.counter} aria-live='polite' aria-label='Tiến độ điểm danh'>
 					<div className={styles.counterRow}>
 						<div className={styles.count}>
-							<strong>{seminar ? checked : '—'}</strong>
-							<span>/{seminar ? total : '—'}</span>
+							<strong>{counts ? checked : '—'}</strong>
+							<span>/{counts ? total : '—'}</span>
 						</div>
 						<div className={styles.countLabel}>
 							đã điểm danh
 							<span>
-								còn {seminar ? total - checked : '—'} · {pct}%
+								còn {counts ? total - checked : '—'} · {pct}%
 							</span>
 						</div>
 					</div>
@@ -362,7 +461,7 @@ function Scanner({ id }: { id: string }) {
 				<div className={styles.camera}>
 					<TicketCamera
 						onScan={(t) => void handleScan(t, 'camera')}
-						paused={busy}
+						checking={busy}
 						flash={latest ? { id: latest.key, tone: toneOf(latest) } : null}
 					/>
 				</div>
@@ -386,7 +485,7 @@ function Scanner({ id }: { id: string }) {
 									<li key={r.key} className={styles[`h_${tone}`]}>
 										<span className={styles.hDot} aria-hidden='true' />
 										<span className={styles.hText}>
-											<span className={styles.hName}>{r.ok ? holderOf(r.row) : 'Vé không hợp lệ'}</span>
+											<span className={styles.hName}>{r.ok ? holderOf(r.row) : r.transient ? 'Chưa điểm danh được' : 'Vé không hợp lệ'}</span>
 											<span className={styles.hMeta}>
 												{r.ok ? (r.row.already ? 'Đã điểm danh trước' : 'Điểm danh thành công') : r.msg}
 											</span>

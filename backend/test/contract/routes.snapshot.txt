@@ -494,6 +494,7 @@ POST   /api/v1/seminars/:id/certificate-template/layout/reset  seminars:cme_mana
 POST   /api/v1/seminars/:id/certificate-template/preview  seminars:cme_manage
 POST   /api/v1/seminars/:id/certificates  seminars:cme_manage
 POST   /api/v1/seminars/:id/certificates/from-excel  seminars:cme_manage
+GET    /api/v1/seminars/:id/checkin-counts  seminars:read
 GET    /api/v1/seminars/:id/checkin-qr  seminars:update
 POST   /api/v1/seminars/:id/checkin-ticket  seminars:update
 GET    /api/v1/seminars/:id/department-staff  seminars:update

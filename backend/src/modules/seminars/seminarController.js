@@ -181,6 +181,10 @@ const checkInTicket = asyncHandler(async (req, res) => {
 	);
 });
 
+const checkInCounts = asyncHandler(async (req, res) =>
+	success(res, await seminarPublicService.checkInCounts(req.params.id)),
+);
+
 // ─── Nhập Excel danh sách người tham dự ──────────────────────────────────────
 const importParticipants = asyncHandler(async (req, res) => {
 	if (!req.file) {
@@ -280,5 +284,6 @@ module.exports = {
 	getCheckInQrToken,
 	checkInSelf,
 	checkInTicket,
+	checkInCounts,
 	importFromDevice,
 };

@@ -24,11 +24,47 @@
 	width: 18px;
 	height: 18px;
 }
-.resultSuccess {
-	background: var(--tone-green-bg);
-	color: var(--tone-green-fg);
-}
 .resultError {
 	background: var(--tone-red-bg);
 	color: var(--tone-red-fg);
+}
+
+/* Thành công: tên người được ghi nhận là chữ to nhất — nhìn lướt từ xa vẫn biết đúng người */
+.success {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	padding: var(--space-4);
+	border-radius: var(--radius-lg);
+	background: var(--tone-green-bg);
+	color: var(--tone-green-fg);
+}
+.successIcon {
+	flex-shrink: 0;
+	display: inline-flex;
+	padding: 2px;
+}
+.successIcon svg {
+	width: 22px;
+	height: 22px;
+}
+.successBody {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-width: 0;
+}
+.successTitle {
+	font-size: var(--font-size-sm);
+	font-weight: 600;
+}
+.successName {
+	font-size: var(--font-size-xl);
+	font-weight: 700;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
+}
+.successMeta {
+	font-size: var(--font-size-sm);
+	overflow-wrap: anywhere;
 }

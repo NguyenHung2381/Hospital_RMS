@@ -630,8 +630,20 @@ export const getAttendanceMethods = (sessionId: string) =>
 		`/courses/sessions/${seg(sessionId)}/attendance-methods`,
 	);
 
+// Thông tin để màn quét báo "<tên> đã điểm danh" — checked_in_at: giờ chấm đầu tiên
+// (null nếu giảng viên đã chốt tay trước đó)
+export interface AttendanceCheckInResult {
+	session_id: string;
+	full_name: string;
+	course_name: string | null;
+	subject_name: string | null;
+	session_date: string | null;
+	start_time: string | null;
+	checked_in_at: string | null;
+}
+
 export const checkInAttendance = (token: string) =>
-	apiClient.post<{ session_id: string }>('/courses/attendance/check-in', {
+	apiClient.post<AttendanceCheckInResult>('/courses/attendance/check-in', {
 		token,
 		device_id: getCheckInDeviceId(),
 	});

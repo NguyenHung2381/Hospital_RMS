@@ -260,8 +260,10 @@ const checkInSelf = async (token, deviceId, actor) => {
 	// Khóa chấm công theo ca / không chấm công: buổi học không nhận QR (giảng viên vẫn điểm danh tay)
 	const course = (
 		await pool.request().input('session_id', sql.VarChar(20), decoded.session_id).query(`
-      SELECT ${courseModeSql('c')} AS attendance_mode
+      SELECT ${courseModeSql('c')} AS attendance_mode, c.name AS course_name, s.title AS subject_name,
+             sess.session_date, sess.start_time
       FROM class_sessions sess JOIN courses c ON c.id = sess.course_id
+      LEFT JOIN program_lessons s ON s.id = sess.subject_id
       WHERE sess.id = @session_id`)
 	).recordset[0];
 	if (course && !usesSessions(course.attendance_mode)) {
@@ -282,7 +284,7 @@ const checkInSelf = async (token, deviceId, actor) => {
 		.request()
 		.input('session_id', sql.VarChar(20), decoded.session_id)
 		.input('user_id', sql.VarChar(20), actor.id).query(`
-      SELECT e.id AS enrollment_id, e.trainee_id ${ROSTER_FROM}
+      SELECT e.id AS enrollment_id, e.trainee_id, t.full_name ${ROSTER_FROM}
       WHERE ${ROSTER_WHERE} AND ${TRAINEE_OF_USER_SQL('t', '@user_id')}
     `);
 	if (!enrollRes.recordset.length) {
@@ -337,7 +339,26 @@ const checkInSelf = async (token, deviceId, actor) => {
 	}
 	broadcast('update', { entity: 'attendance' });
 	await lessonProgressService.recompute({ sessionId: decoded.session_id });
-	return { session_id: decoded.session_id };
+	// Màn quét hiện "<tên> đã điểm danh lúc <giờ>" — giờ chấm đầu tiên (quét lại giữ giờ cũ);
+	// giảng viên đã chốt tay mà chưa có giờ chấm ⇒ null
+	const checkedInAt = (
+		await pool
+			.request()
+			.input('session_id', sql.VarChar(20), decoded.session_id)
+			.input('enrollment_id', sql.VarChar(20), enrollments[0].enrollment_id)
+			.query(
+				'SELECT checked_in_at FROM attendance WHERE session_id = @session_id AND enrollment_id = @enrollment_id',
+			)
+	).recordset[0]?.checked_in_at;
+	return {
+		session_id: decoded.session_id,
+		full_name: enrollments[0].full_name,
+		course_name: course?.course_name ?? null,
+		subject_name: course?.subject_name ?? null,
+		session_date: course?.session_date ?? null,
+		start_time: course?.start_time ?? null,
+		checked_in_at: checkedInAt ?? null,
+	};
 };
 
 // Điểm danh từ máy chấm công vân tay (modules/attendanceDevices/punchMatcher). Không tự

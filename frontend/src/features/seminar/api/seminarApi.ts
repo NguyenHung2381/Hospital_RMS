@@ -113,8 +113,16 @@ export const updateSeminar = (id: string, form: SeminarForm) =>
 export const deleteSeminar = (id: string) =>
 	apiClient.delete<null>(`/seminars/${seg(id)}`);
 
+export interface SeminarCheckInResult {
+	seminar_id: string;
+	title_prefix: string | null;
+	full_name: string | null;
+	seminar_title: string | null;
+	checked_in_at: string | null;
+}
+
 export const checkInSeminar = (token: string) =>
-	apiClient.post<{ seminar_id: string }>('/seminars/checkin', {
+	apiClient.post<SeminarCheckInResult>('/seminars/checkin', {
 		token,
 		device_id: getCheckInDeviceId(),
 	});
@@ -130,6 +138,10 @@ export interface TicketCheckIn {
 
 export const checkInTicket = (seminarId: string, code: string) =>
 	apiClient.post<TicketCheckIn>(`/seminars/${seg(seminarId)}/checkin-ticket`, { code });
+
+/** Bộ đếm "đã điểm danh / tổng" của màn quét vé (nhẹ, khác getSeminar tải cả danh sách) */
+export const getCheckInCounts = (seminarId: string) =>
+	apiClient.get<{ total: number; checked: number }>(`/seminars/${seg(seminarId)}/checkin-counts`);
 
 /** Ban tổ chức bấm "Điểm danh" / huỷ điểm danh tay cho 1 người tham dự */
 export interface ManualCheckIn {
