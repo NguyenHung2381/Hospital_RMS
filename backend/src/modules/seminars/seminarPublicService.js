@@ -712,7 +712,19 @@ const checkInTicket = async (seminarId, code, actorId) => {
 	return row;
 };
 
+// Bộ đếm của màn quét vé. Màn đó tải lại mỗi khi có người điểm danh (SSE từ mọi máy
+// quét) — trước đây tải cả hội nghị + danh sách đại biểu + bài kiểm tra, mỗi lượt quét
+// vài trăm KB, làm máy quét khựng. Chỉ cần 2 con số.
+const checkInCounts = async (seminarId) => {
+	const pool = await getPool();
+	const r = await pool.request().input('id', sql.VarChar(20), seminarId).query(`
+      SELECT COUNT(*)::int AS total, COUNT(checked_in_at)::int AS checked
+      FROM seminar_participants WHERE seminar_id = @id`);
+	return r.recordset[0];
+};
+
 module.exports = {
+	checkInCounts,
 	getPublicSeminar,
 	lookupStaff,
 	lookupTicket,

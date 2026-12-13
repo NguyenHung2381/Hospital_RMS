@@ -359,6 +359,8 @@ router.post(
 	validate,
 	ctrl.checkInTicket,
 );
+// Bộ đếm "đã điểm danh / tổng" của màn quét vé — nhẹ, tải lại theo mỗi lượt quét
+router.get('/:id/checkin-counts', authenticate, canRead, ctrl.checkInCounts);
 
 // Ban tổ chức bấm "Điểm danh" / huỷ điểm danh tay trên màn quản lý (đường sửa sai)
 router.post(

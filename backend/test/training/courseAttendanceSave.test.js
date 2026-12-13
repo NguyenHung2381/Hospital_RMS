@@ -16,7 +16,7 @@ const fake = install(async (text, inputs) => {
 	if (/^SELECT e\.id\s+FROM class_sessions/.test(text.trim()))
 		return S.roster.map((id) => ({ id }));
 	if (text.includes('a.checkin_device_id = @device_id')) return [];
-	if (/SELECT (status, )?method, checked_in_at FROM attendance/.test(text))
+	if (/SELECT ((status, )?method, )?checked_in_at FROM attendance/.test(text))
 		return S.rows[inputs.enrollment_id] ? [S.rows[inputs.enrollment_id]] : [];
 	if (text.includes('SELECT enrollment_id, status FROM attendance'))
 		return Object.entries(S.rows).map(([enrollment_id, r]) => ({
@@ -247,7 +247,9 @@ test('setAttendance: tính lại tiến độ lỗi ⇒ trả cảnh báo, đi�
 
 test('checkInSelf: dòng giảng viên đã chốt tay ⇒ giữ nguyên, không ghi', async () => {
 	reset({ rows: { GD1: { status: 'absent', method: 'manual', checked_in_at: null } } });
-	assert.deepEqual(await svc.checkInSelf(qr(), 'dev1', { id: 'U1' }), { session_id: 'BH1' });
+	const r = await svc.checkInSelf(qr(), 'dev1', { id: 'U1' });
+	assert.equal(r.session_id, 'BH1');
+	assert.equal(r.checked_in_at, null, 'chốt tay chưa có giờ chấm ⇒ màn quét không hiện giờ');
 	assert.equal(saved().length, 0);
 });
 
@@ -257,7 +259,8 @@ test('checkInSelf: quét lại dòng QR / máy chấm công ⇒ giữ trạng th
 		{ status: 'late', method: 'device', checked_in_at: T0 },
 	]) {
 		reset({ rows: { GD1: row } });
-		await svc.checkInSelf(qr(), 'dev2', { id: 'U1' });
+		const r = await svc.checkInSelf(qr(), 'dev2', { id: 'U1' });
+		assert.equal(r.checked_in_at, T0, `${row.method}: màn quét báo giờ quét đầu tiên`);
 		const u = updOf('GD1');
 		assert.ok(u, row.method);
 		assert.doesNotMatch(

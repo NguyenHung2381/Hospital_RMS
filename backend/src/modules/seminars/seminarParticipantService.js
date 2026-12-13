@@ -637,7 +637,20 @@ const checkInSelf = async (token, deviceId, actor) => {
 		);
 	}
 	broadcast('update', { entity: 'seminar' });
-	return { seminar_id: decoded.seminar_id };
+	// Màn quét hiện "<danh xưng + tên> đã điểm danh <tên hội thảo> lúc <giờ>"
+	const info = (
+		await req().query(`
+      SELECT p.title_prefix, p.full_name, p.checked_in_at, s.title AS seminar_title
+      FROM seminar_participants p JOIN seminars s ON s.id = p.seminar_id
+      WHERE p.seminar_id = @seminar_id AND p.user_id = @user_id`)
+	).recordset[0];
+	return {
+		seminar_id: decoded.seminar_id,
+		title_prefix: info?.title_prefix ?? null,
+		full_name: info?.full_name ?? null,
+		seminar_title: info?.seminar_title ?? null,
+		checked_in_at: info?.checked_in_at ?? null,
+	};
 };
 
 // ─── Điểm danh tay (ban tổ chức bấm "Điểm danh" trên màn quản lý) ─────────────
