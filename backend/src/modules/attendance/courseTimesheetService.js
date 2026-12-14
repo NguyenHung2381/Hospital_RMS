@@ -100,7 +100,8 @@ const sessionGrid = (enrollmentIds, cells, today) => {
  */
 const shiftGrid = ({ courseId, dates, traineeIds, records, plan, leaves }) => {
 	const ids = new Set(traineeIds);
-	const grid = new Map(traineeIds.map((id) => [id, { cells: {}, totals: emptyTotals() }]));
+	// Ô theo ngày gom vào Map (ngày lấy từ khoảng from/to người dùng gửi) rồi mới đổi ra object
+	const grid = new Map(traineeIds.map((id) => [id, { days: new Map(), totals: emptyTotals() }]));
 	const ownPlan = { ...plan, trainees: plan.trainees.filter((u) => ids.has(u.trainee_id)) };
 	for (const date of dates) {
 		const rows = buildDayRows(
@@ -117,7 +118,8 @@ const shiftGrid = ({ courseId, dates, traineeIds, records, plan, leaves }) => {
 			// Ngày có ca thì buildDayRows đã gắn đơn vào dòng ca (excused) — đơn không gắn khóa áp cho mọi khóa
 			if (String(r.key).startsWith('l') || r.course_id !== courseId) continue;
 			const code = shiftCode(r);
-			const cell = (g.cells[date] ??= { code: null, shifts: [] });
+			let cell = g.days.get(date);
+			if (!cell) g.days.set(date, (cell = { code: null, shifts: [] }));
 			cell.shifts.push({
 				name: r.shift_name ?? null,
 				code: r.shift_code ?? null,
@@ -129,9 +131,12 @@ const shiftGrid = ({ courseId, dates, traineeIds, records, plan, leaves }) => {
 			count(g.totals, code);
 		}
 	}
-	for (const g of grid.values())
-		for (const cell of Object.values(g.cells)) cell.code = worst(cell.shifts.map((s) => s.status));
-	return grid;
+	const out = new Map();
+	for (const [id, { days, totals }] of grid) {
+		for (const cell of days.values()) cell.code = worst(cell.shifts.map((s) => s.status));
+		out.set(id, { cells: Object.fromEntries(days), totals });
+	}
+	return out;
 };
 
 /**
