@@ -21,3 +21,12 @@ dc961a62b12ea9054e39884e40ecd9765cf6d0b5:backend/test/signing/vinHsmClient.test.
 # Khoá API giả trong test hardening H7 ký số ('APIKEY123456', 'ORGKEY123456'), không phải secret thật
 298bfa82ef521b33e1c5f2a8e748557b93fd0c26:backend/test/signing/signingHardeningH7.test.js:generic-api-key:36
 298bfa82ef521b33e1c5f2a8e748557b93fd0c26:backend/test/signing/signingHardeningH7.test.js:generic-api-key:49
+# Từ gitleaks 8.30 (nâng ở #167) luật generic-api-key bắt thêm cặp chuỗi trong ngoặc; lịch tuần quét toàn bộ lịch sử nên đỏ (issue #176).
+# Ghi chú lý do ở chính file này: dòng chú thích có nêu khoá giả của test ký số, không phải secret
+4810b93a10e9850563ea83f05857b5cde149a20d:.gitleaksignore:generic-api-key:21
+433c73a13d29867a8f79cc34bca70c3759ad23ae:.gitleaksignore:generic-api-key:13
+# Test kiểm tra cấu hình reCAPTCHA: khoá API giả (AIzaSyA + dãy số/chữ liên tiếp) và site key thử nghiệm công khai của Google
+65f2f9461629578c8ce64fd5bc4118147686ec1c:backend/test/auth/recaptcha.test.js:generic-api-key:343
+94b92e697b5c926f18f9cf29ed96e073197b1b9b:backend/test/auth/recaptcha.test.js:generic-api-key:61
+# Tên cột temp_password_issued_at trong danh sách cột cần có của migration, không phải mật khẩu
+c82ff197d24bc27fa443ad97cf1b4a6e54d26e26:backend/src/permissions/index.js:generic-api-key:23
