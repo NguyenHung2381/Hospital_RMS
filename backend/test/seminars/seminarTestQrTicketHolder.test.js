@@ -196,6 +196,14 @@ test('vé: bài đã nộp qua QR chung coi như chưa làm, nộp trên vé đ�
 	const t = ticket.tests[0];
 	assert.equal(t.submitted_at, null);
 	assert.equal(t.questions.length, 2);
+	// …nhưng vé vẫn báo bài đã nộp qua QR chung (điểm + có tính CME không)
+	assert.deepEqual(t.qr_result, {
+		submitted_at: state.sub.test_submitted_at,
+		score: 0,
+		max_score: 2,
+		passed: true, // đề không đặt điểm đạt ⇒ nộp là đạt (như isPassed trên vé)
+		counts_for_cme: false,
+	});
 	await pub.submitTest(TICKET, 'SMT1', [1, 1]);
 	const w = state.writes.at(-1);
 	assert.equal(w.inputs.via, 'ticket');
@@ -222,4 +230,87 @@ test('vé: bắt đầu bài có giới hạn giờ ghi đè giờ bắt đầu 
 	assert.equal(w.inputs.via, 'ticket');
 	assert.match(w.text, /DO UPDATE/);
 	assert.match(w.text, /WHERE x\.via = 'qr' AND EXCLUDED\.via = 'ticket'/);
+});
+
+// Đề bật qr_allow_ticket_holders: BTC cho người đã tự đăng ký (có vé) vào bằng họ tên
+test('qr_allow_ticket_holders: người có vé vào được bằng họ tên (ngoại viện + nội viện)', async () => {
+	reset();
+	state.test = { qr_allow_ticket_holders: true };
+	state.people = [holder];
+	const r = await qr.enter('tok', { source: 'external', full_name: 'tran thi an' });
+	assert.deepEqual(
+		r.choices.map((c) => c.id),
+		['P1'],
+	);
+	const picked = await qr.enter('tok', {
+		source: 'external',
+		full_name: 'Trần Thị An',
+		participant_id: 'P1',
+	});
+	assert.deepEqual(picked, { attempt_code: 'c-P1', registered: true });
+
+	state.people = [{ ...holder, source: 'internal', user_id: 'U1' }];
+	assert.equal(
+		(await qr.enter('tok', { source: 'internal', full_name: 'Trần Thị An', staff_number: '123' }))
+			.attempt_code,
+		'c-P1',
+	);
+
+	// Mã lượt của người có vé nộp được bài (via = qr)
+	state.attemptHolder = { ticket_code: TICKET, joined_via_test: false };
+	await qr.submitAttempt('c-P1', [1, 0]);
+	assert.equal(state.writes.at(-1).inputs.via, 'qr');
+});
+
+test('qr_require_check_in: chưa điểm danh thì không vào / không nộp được, đã điểm danh thì vào', async () => {
+	reset();
+	state.test = { qr_require_check_in: true };
+	const imported = { id: 'P1', source: 'external', full_name: 'Trần Thị An', organization: 'BV' };
+	state.people = [imported];
+	await assert.rejects(
+		qr.enter('tok', { source: 'external', full_name: 'Trần Thị An', participant_id: 'P1' }),
+		(e) => e.statusCode === 409 && /chưa được điểm danh/.test(e.message),
+	);
+	state.people = [{ ...imported, checked_in_at: new Date('2026-12-01T01:00:00Z') }];
+	assert.equal(
+		(
+			await qr.enter('tok', {
+				source: 'external',
+				full_name: 'Trần Thị An',
+				participant_id: 'P1',
+			})
+		).attempt_code,
+		'c-P1',
+	);
+
+	// Mã lượt cấp trước khi bật yêu cầu điểm danh: không nộp được khi chưa điểm danh — lời của
+	// QR chung (người BTC nhập danh sách không có vé để "đưa mã QR")
+	await assert.rejects(
+		qr.submitAttempt('c-P1', [1, 0]),
+		(e) => e.statusCode === 409 && /gặp ban tổ chức để điểm danh/.test(e.message),
+	);
+	assert.equal(state.writes.length, 0);
+	state.attemptHolder = { checked_in_at: new Date('2026-12-01T01:00:00Z') };
+	await qr.submitAttempt('c-P1', [1, 0]);
+	assert.equal(state.writes.length, 1);
+	assert.equal((await qr.getAttempt('c-P1')).require_check_in, true);
+});
+
+test('hai công tắc tắt (mặc định): người có vé vẫn bị nhắc dùng vé, chưa điểm danh vẫn vào', async () => {
+	reset();
+	state.people = [{ id: 'P3', source: 'external', full_name: 'Lê Văn Bình', organization: 'BV' }];
+	assert.equal(
+		(
+			await qr.enter('tok', {
+				source: 'external',
+				full_name: 'Lê Văn Bình',
+				participant_id: 'P3',
+			})
+		).attempt_code,
+		'c-P3',
+	);
+	state.people = [holder];
+	assert.deepEqual(await qr.enter('tok', { source: 'external', full_name: 'Trần Thị An' }), {
+		ticket_holder: true,
+	});
 });

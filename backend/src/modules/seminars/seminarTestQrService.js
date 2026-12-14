@@ -12,8 +12,12 @@
  * Xong được 1 mã lượt MỚI (seminar_test_qr_sessions.code, mỗi lần vào thay mã cũ) — trình duyệt giữ mã để làm tiếp
  * bài; KHÔNG trả vé cá nhân của người khớp tên (vé là QR điểm danh + xem CME).
  *
- * Không cần điểm danh mới làm được bài (người đang ngồi ở hội trường quét QR trên màn hình),
- * nhưng điểm danh vẫn là điều kiện cấp CME. Bài nộp kiểu này ghi via = 'qr'; chỉ tính điều
+ * Hai công tắc của đề (migration 2027-03-14), mặc định tắt:
+ *   - qr_allow_ticket_holders: người đã tự đăng ký (có vé QR riêng) cũng vào bằng họ tên như
+ *     người BTC nhập danh sách; tắt thì họ được nhắc mở vé (holdsTicket / ticketBlocked);
+ *   - qr_require_check_in: chỉ người đã được điểm danh mới vào / bắt đầu / nộp bài; tắt thì
+ *     đã đăng ký là làm được (người đang ngồi ở hội trường quét QR trên màn hình).
+ * Điểm danh dù sao vẫn là điều kiện cấp CME. Bài nộp kiểu này ghi via = 'qr'; chỉ tính điều
  * kiện CME khi đề bật qr_counts_for_cme (CME_ELIGIBLE_SQL) — QR chung chỉ hỏi họ tên nên ai
  * biết tên người khác cũng làm thay được.
  */
@@ -24,7 +28,8 @@ const { testState } = require('../../utils/seminarSchedule');
 const { norm } = require('../../utils/vietnameseText');
 const pub = require('./seminarPublicService');
 
-const QR_OPTS = { via: 'qr', requireCheckIn: false };
+// Cách làm bài qua QR chung của đề `t` (dòng đề có qr_require_check_in)
+const qrOpts = (t) => ({ via: 'qr', requireCheckIn: !!t.qr_require_check_in });
 
 // Đề theo qr_token (kèm hội nghị). Đề trống câu hỏi coi như không có.
 const loadQrTest = async (token) => {
@@ -79,6 +84,8 @@ const getQrTest = async (token) => {
 	const now = Date.now();
 	const v = pub.ticketTest(t, now, { requireCheckIn: false });
 	return {
+		// Trang nhập tên báo trước điều kiện vào làm bài
+		require_check_in: !!t.qr_require_check_in,
 		seminar: seminarInfo(seminar),
 		// Token trang đăng ký (/hoi-nghi/<token>) — chưa đăng ký thì phải đăng ký trước khi làm bài.
 		// null khi hội nghị không nhận đăng ký nữa (đã qua / không do viện tổ chức).
@@ -118,7 +125,9 @@ const sessionFor = async (testId, participantId) => {
 };
 
 const ALREADY_SUBMITTED =
-	'Người này đã nộp bài kiểm tra qua mã QR chung. Cần xem lại kết quả, vui lòng liên hệ ban tổ chức.';
+	'Người này đã nộp bài kiểm tra này. Cần xem lại kết quả, vui lòng liên hệ ban tổ chức.';
+const NOT_CHECKED_IN =
+	'Bạn chưa được điểm danh — vui lòng gặp ban tổ chức để điểm danh rồi quét lại mã QR làm bài.';
 
 // Gợi ý đơn vị trong danh sách người trùng tên: chỉ chữ cái đầu mỗi từ + "•" (vd "Bệnh viện
 // tỉnh" → "B•••• v•••• t••••") — đủ để người thật nhận ra mình, không đưa nguyên tên đơn vị /
@@ -154,10 +163,12 @@ const findInternal = (people, u) =>
 	);
 
 // Người đã tự đăng ký và giữ vé QR cá nhân (mã 128-bit). QR chung chỉ hỏi họ tên (+ mã NV) —
-// ai biết tên cũng nhập được ⇒ không cho kênh này gắn vào dòng của người có vé, kẻo bài nộp
-// qua QR (via = 'qr') chiếm mất lượt làm bài duy nhất của họ trên vé. Dòng "tự thêm khi làm
-// bài" (joined_via_test) cũng có mã vé nhưng chính là người dùng QR chung ⇒ không tính.
+// ai biết tên cũng nhập được ⇒ mặc định không cho kênh này gắn vào dòng của người có vé. Đề
+// bật qr_allow_ticket_holders thì BTC chấp nhận rủi ro đó (bài nộp qua QR trên vé vẫn được
+// làm lại — ghi đè dòng via = 'qr'). Dòng "tự thêm khi làm bài" (joined_via_test) cũng có mã
+// vé nhưng chính là người dùng QR chung ⇒ không tính.
 const holdsTicket = (p) => !!p.ticket_code && !p.joined_via_test;
+const ticketBlocked = (t, p) => holdsTicket(p) && !t.qr_allow_ticket_holders;
 const USE_YOUR_TICKET =
 	'Bạn đã đăng ký và có mã QR riêng — vui lòng mở vé của mình để làm bài (mất vé thì quét lại QR đăng ký → "Xem lại mã QR đã đăng ký").';
 
@@ -166,7 +177,7 @@ const loadPeople = async (seminarId) => {
 	return (
 		await pool.request().input('sid', sql.VarChar(20), seminarId).query(`
       SELECT id, user_id, staff_number, source, full_name, organization, department_raw, ticket_code,
-             joined_via_test
+             checked_in_at, joined_via_test
       FROM seminar_participants WHERE seminar_id = @sid`)
 	).recordset;
 };
@@ -181,9 +192,10 @@ const NOT_REGISTERED = /** @type {{ not_registered: true }} */ ({ not_registered
  *   - external: họ tên ⇒ chỉ so với người NGOẠI VIỆN trong danh sách: trùng tên thì hỏi
  *     "là tôi"; không trùng ai mà tên trùng người nội viện ⇒ `internal_match` để trang gợi ý
  *     chọn Nội viện; "không phải tôi" (as_guest) hoặc không trùng ai ⇒ `not_registered`.
- *   - người đã đăng ký có vé QR riêng (holdsTicket) không làm qua QR chung: nội viện ⇒ 409;
- *     ngoại viện không hiện trong `choices`, chỉ trùng tên họ ⇒ `ticket_holder` để trang nhắc
- *     mở vé.
+ *   - người đã đăng ký có vé QR riêng (holdsTicket) không làm qua QR chung, trừ khi đề bật
+ *     qr_allow_ticket_holders: nội viện ⇒ 409; ngoại viện không hiện trong `choices`, chỉ trùng
+ *     tên họ ⇒ `ticket_holder` để trang nhắc mở vé.
+ *   - đề bật qr_require_check_in: người khớp mà chưa điểm danh ⇒ 409 NOT_CHECKED_IN.
  * Kết quả kèm `registered`: lượt làm bài khớp người đã có trong danh sách đăng ký hay không.
  * `choices[].organization` là gợi ý đơn vị đã che (maskHint), không có khoa.
  * Người đó đã nộp bài qua QR chung ⇒ 409 (không cấp mã lượt — không xem được điểm của họ).
@@ -208,6 +220,7 @@ const enter = async (token, data) => {
 	const key = norm(fullName);
 	if (!key) throw httpError(400, 'Vui lòng nhập họ tên.');
 	const done = async (p) => {
+		if (t.qr_require_check_in && !p.checked_in_at) throw httpError(409, NOT_CHECKED_IN);
 		const mine = await loadTestRow(seminar, t.id, { participant_id: p.id });
 		if (mine.test_submitted_at) throw httpError(409, ALREADY_SUBMITTED);
 		return { attempt_code: await sessionFor(t.id, p.id), registered: !p.joined_via_test };
@@ -219,15 +232,15 @@ const enter = async (token, data) => {
 			throw httpError(400, 'Vui lòng nhập mã nhân viên (chỉ gồm số).');
 		const u = await pub.findStaff(fullName, staffNumber);
 		const mine = findInternal(await loadPeople(seminar.id), u);
-		if (mine && holdsTicket(mine)) throw httpError(409, USE_YOUR_TICKET);
+		if (mine && ticketBlocked(t, mine)) throw httpError(409, USE_YOUR_TICKET);
 		return mine ? done(mine) : NOT_REGISTERED;
 	}
 
 	const people = await loadPeople(seminar.id);
 	const sameName = people.filter((p) => norm(p.full_name) === key);
 	const external = sameName.filter((p) => p.source !== 'internal');
-	// Người ngoại viện có vé riêng không bao giờ hiện để chọn "là tôi"
-	const matches = external.filter((p) => !holdsTicket(p));
+	// Người ngoại viện có vé riêng không hiện để chọn "là tôi" (trừ khi đề cho người có vé vào)
+	const matches = external.filter((p) => !ticketBlocked(t, p));
 
 	if (data.participant_id) {
 		// Chỉ được chọn trong số người ngoại viện trùng đúng họ tên vừa nhập
@@ -285,29 +298,37 @@ const getAttempt = async (code) => {
 		seminar: seminarInfo(row),
 		qr_enabled: !!t.qr_enabled,
 		counts_for_cme: cmeCounted(t),
-		test: pub.ticketTest(t, Date.now(), { requireCheckIn: false }),
+		require_check_in: !!t.qr_require_check_in,
+		test: pub.ticketTest(t, Date.now(), qrOpts(t)),
 	};
 };
 
-// Mã lượt cấp trước khi có chặn người có vé (hoặc người đó đăng ký sau khi đã vào QR chung)
-// vẫn không được bắt đầu tính giờ / nộp bài thay vé
-const assertNoTicket = (row) => {
-	if (holdsTicket(row)) throw httpError(409, USE_YOUR_TICKET);
+// Mã lượt cấp trước khi có chặn người có vé (hoặc người đó đăng ký sau khi đã vào QR chung,
+// hoặc BTC vừa tắt qr_allow_ticket_holders) không được bắt đầu tính giờ / nộp bài thay vé
+const assertNoTicket = (t, row) => {
+	if (ticketBlocked(t, row)) throw httpError(409, USE_YOUR_TICKET);
+};
+// Mã lượt cấp trước khi BTC bật qr_require_check_in. Báo bằng lời của QR chung — lời của
+// beginAttempt / finishAttempt nói "đưa mã QR" (vé), người BTC nhập danh sách không có vé.
+const assertCheckedIn = (t) => {
+	if (t.qr_require_check_in && !t.checked_in_at) throw httpError(409, NOT_CHECKED_IN);
 };
 
 const startAttempt = async (code) => {
 	const { row, t } = await loadAttempt(code);
-	assertNoTicket(row);
+	assertNoTicket(t, row);
 	assertQrOpen(t);
-	await pub.beginAttempt(t, QR_OPTS);
+	assertCheckedIn(t);
+	await pub.beginAttempt(t, qrOpts(t));
 	return getAttempt(code);
 };
 
 const submitAttempt = async (code, answers) => {
 	const { row, t } = await loadAttempt(code);
-	assertNoTicket(row);
+	assertNoTicket(t, row);
 	assertQrOpen(t);
-	return pub.finishAttempt(t, answers, QR_OPTS);
+	assertCheckedIn(t);
+	return pub.finishAttempt(t, answers, qrOpts(t));
 };
 
 module.exports = {
