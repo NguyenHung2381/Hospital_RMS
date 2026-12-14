@@ -1,11 +1,11 @@
 // Bản ghi xác nhận điện tử của form đăng ký khóa ĐTLT (registrationConsent.js, file thuần):
-//   - so họ tên ký với họ tên khai: bỏ khoảng trắng thừa, không phân biệt hoa thường, NFC = NFD
-//   - bản ghi chứa nguyên văn nội quy + 3 câu cam kết, họ tên ký, IP, thiết bị; băm SHA-256
+//   - không còn gõ lại họ tên để ký: signature_name = họ tên đã khai (chữ ký tay ở đơn giấy)
+//   - bản ghi chứa nguyên văn nội quy + 3 câu cam kết, họ tên, IP, thiết bị; băm SHA-256
 //   - sửa 1 ký tự trong bản ghi ⇒ verifyRecord = false
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const consent = require('../../src/modules/training/registration/registrationConsent');
 const {
-	signatureMatches,
 	publicConsent,
 	consentInput,
 	clientOf,
@@ -22,13 +22,11 @@ const {
 	PRIVACY_NOTICE_VERSION,
 } = require('../../src/modules/training/registration/registrationPrivacyNotice');
 
-test('signatureMatches: khoảng trắng / hoa thường / dạng Unicode không quan trọng; khác dấu là khác', () => {
-	assert.ok(signatureMatches('  nguyễn   VĂN an ', 'Nguyễn Văn An'));
-	assert.ok(signatureMatches('Nguyễn Văn An'.normalize('NFD'), 'Nguyễn Văn An'));
-	assert.ok(!signatureMatches('Nguyen Van An', 'Nguyễn Văn An'));
-	assert.ok(!signatureMatches('', ''), 'bỏ trống không phải chữ ký');
-	assert.ok(!signatureMatches(null, 'A'));
-	assert.ok(!signatureMatches('Nguyễn Văn', 'Nguyễn Văn An'));
+test('bỏ ký bằng gõ họ tên: không còn signatureMatches / normName; phiên bản cam kết 2026-12b', () => {
+	assert.equal(consent.signatureMatches, undefined);
+	assert.equal(consent.normName, undefined);
+	assert.equal(CONSENT_VERSION, '2026-12b');
+	assert.equal(PRIVACY_NOTICE_VERSION, '2026-12b');
 });
 
 test('publicConsent: đúng câu chữ máy chủ sẽ lưu', () => {
@@ -60,7 +58,8 @@ test('clientOf / consentInput: IP chuẩn hóa, thiết bị cắt 300 ký tự'
 	assert.equal(c.ip, '10.0.0.5');
 	assert.equal(c.userAgent.length, 300);
 	assert.deepEqual(clientOf({ ip: undefined, get: () => undefined }).userAgent, null);
-	assert.deepEqual(consentInput({ signature_name: ' A ', full_name: 'A' }, c), {
+	// signature_name gửi lên (FE cũ) bị bỏ qua: ký = họ tên đã khai
+	assert.deepEqual(consentInput({ signature_name: 'B', full_name: ' A ' }, c), {
 		signatureName: 'A',
 		fullName: 'A',
 		sensitiveConsent: false,

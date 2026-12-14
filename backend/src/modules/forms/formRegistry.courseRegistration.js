@@ -36,15 +36,23 @@ const COURSE_REGISTRATION_FORM = {
 		},
 		{ key: 'dob', label: 'Ngày sinh', type: 'date', required: true },
 		{ key: 'gender', label: 'Giới tính', type: 'select', required: true, options: GENDERS },
-		// Dữ liệu cá nhân nhạy cảm: luôn không bắt buộc, chỉ lưu khi có đồng ý riêng (sensitive_consent)
+		// Dữ liệu cá nhân nhạy cảm: luôn không bắt buộc, chỉ lưu khi có đồng ý riêng (sensitive_consent).
+		// Dân tộc / Quê quán chỉ hỏi nội viện (bỏ khỏi form ngoại viện 2026-12)
 		{
 			key: 'ethnicity',
 			label: 'Dân tộc',
 			type: 'text',
 			optionalOnly: true,
 			base: { maxLength: 50 },
+			when: { source: 'internal' },
 		},
-		{ key: 'hometown', label: 'Quê quán', type: 'text', base: { maxLength: 255 } },
+		{
+			key: 'hometown',
+			label: 'Quê quán',
+			type: 'text',
+			base: { maxLength: 255 },
+			when: { source: 'internal' },
+		},
 		{
 			key: 'national_id',
 			label: 'Số CCCD',

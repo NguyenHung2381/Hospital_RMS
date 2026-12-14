@@ -19,13 +19,14 @@ const CLASS_RULES = [
 	'Đối với học viên là cán bộ, nhân viên của Bệnh viện HNĐK Nghệ An, khi đăng ký đào tạo phải có tờ trình của khoa/phòng/trung tâm đang công tác và xác nhận của Ban giám đốc Bệnh viện.',
 ];
 
-// Nguyên văn các cam kết người đăng ký tích chọn + ký bằng cách gõ lại họ tên. Ghi nguyên văn vào
+// Nguyên văn các cam kết người đăng ký tích chọn. Ghi nguyên văn vào
 // course_registrations.consent_record (registrationConsent.js) để sau này đối chiếu đúng chữ người
 // đó đã đồng ý, kể cả khi câu chữ ở đây đã sửa. Đổi câu chữ ⇒ đổi CONSENT_VERSION.
 // Câu chữ nên được bộ phận pháp chế của bệnh viện rà soát trước khi dùng chính thức.
 // Thông báo xử lý dữ liệu đầy đủ: registrationPrivacyNotice.js (đổi nội dung thông báo ⇒ đổi cả
 // PRIVACY_NOTICE_VERSION ở đó lẫn CONSENT_VERSION ở đây).
-const CONSENT_VERSION = '2026-12';
+// 2026-12b: bỏ bước gõ lại họ tên để ký — người học ký tay đơn giấy nộp ngày khai giảng
+const CONSENT_VERSION = '2026-12b';
 const COMMITMENTS = {
 	rules: `Tôi đã đọc toàn bộ Nội quy lớp học (phiên bản ${RULES_VERSION}) và cam kết thực hiện đầy đủ; nếu vi phạm, tôi chấp nhận hình thức xử lý theo nội quy.`,
 	declared:
@@ -41,7 +42,7 @@ const COMMITMENTS = {
 // tích đồng ý riêng (sensitive_consent).
 const SENSITIVE_FIELDS = ['ethnicity'];
 const SIGNATURE_NOTE =
-	'Tích chọn các cam kết và gõ lại đúng họ tên là cách bạn ký xác nhận bản đăng ký điện tử này (Luật Giao dịch điện tử 2023). Hệ thống lưu nguyên văn nội dung đã xác nhận, thời điểm, địa chỉ IP và thiết bị gửi làm bằng chứng.';
+	'Tích chọn các cam kết là cách bạn xác nhận bản đăng ký điện tử này (Luật Giao dịch điện tử 2023). Hệ thống lưu nguyên văn nội dung đã xác nhận, thời điểm, địa chỉ IP và thiết bị gửi làm bằng chứng. Đơn đăng ký học bản giấy có chữ ký tay nộp vào ngày khai giảng.';
 
 const SOURCES = ['internal', 'external'];
 

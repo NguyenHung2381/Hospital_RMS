@@ -21,6 +21,8 @@ const toDateKey = (v) => {
 
 const DATE_FIELDS = new Set(['dob', 'national_id_issued_date']);
 const STAFF_ONLY_FIELDS = new Set(['staff_number', 'department_id']);
+// Form ngoại viện không còn hỏi Dân tộc / Quê quán (2026-12) — có gửi lên cũng bỏ
+const INTERNAL_ONLY_FIELDS = new Set(['ethnicity', 'hometown']);
 
 // Bản khai = đúng các khóa SNAPSHOT_FIELDS người đăng ký vừa gửi (không lấy từ hồ sơ cũ).
 // Ngoại viện không có mã NV / khoa; nội viện ghi đè các trường đó từ hồ sơ nhân sự.
@@ -33,6 +35,7 @@ const buildSnapshot = (data, { internal }) => {
 	const sensitiveOk = isTrue(data.sensitive_consent);
 	for (const k of SNAPSHOT_FIELDS) {
 		if (STAFF_ONLY_FIELDS.has(k)) continue;
+		if (!internal && INTERNAL_ONLY_FIELDS.has(k)) continue;
 		if (SENSITIVE.has(k) && !sensitiveOk) continue;
 		let v = clean(data[k]);
 		if (v === null) continue;
@@ -55,4 +58,4 @@ const birthYearOf = (dob) => {
 	return Number.isInteger(y) && y > 1900 ? y : null;
 };
 
-module.exports = { clean, toDateKey, buildSnapshot, pick, birthYearOf };
+module.exports = { clean, toDateKey, buildSnapshot, pick, birthYearOf, INTERNAL_ONLY_FIELDS };

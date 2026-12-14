@@ -379,7 +379,7 @@ export const SECTIONS: Section[] = [
 						['ACCOUNT_GRANTED', 'Cấp tài khoản thành viên đề tài', 'Báo thành viên mới, khoa và chủ nhiệm (không kèm mật khẩu).', false],
 						['DEADLINE_REMINDER', 'Nhắc hạn nộp đợt NCKH', 'Trước hạn và khi quá hạn các mốc của đợt.', true],
 						['PRACTICE_ROTATION', 'Nhắc chuyển khoa thực hành GPHN', 'Trước khi học viên chuyển khoa / kết thúc khóa: gửi khoa mới, người hướng dẫn, học viên và phòng Đào tạo.', false],
-						['COURSE_ENROLLMENT', 'Đăng ký khóa học', 'Gửi học viên: xác nhận nhận đơn, báo sửa bản khai, kết quả duyệt. Mã OTP xác minh email luôn gửi.', true],
+						['COURSE_ENROLLMENT', 'Đăng ký khóa học', 'Gửi học viên: xác nhận nhận đơn, báo sửa bản khai, kết quả duyệt..', true],
 						['SEMINAR_BADGE', 'Thẻ đại biểu hội nghị', 'Gửi kèm QR điểm danh sau khi đăng ký hội nghị công khai.', true],
 						['PASSWORD_EXPIRY', 'Nhắc đổi mật khẩu', 'Khi mật khẩu lâu chưa đổi.', true],
 						['SECURITY_ALERT', 'Cảnh báo bảo mật', 'Gửi tới "Email nhận cảnh báo bảo mật" (tab Bảo mật).', true],
@@ -760,22 +760,12 @@ export const SECTIONS: Section[] = [
 		groups: [
 			{
 				title: 'Đăng ký khóa ĐTLT từ cổng công khai',
-				desc: 'Form /dang-ky-khoa-hoc. Phòng Đào tạo cũng bật/tắt được 2 công tắc này ở hộp "Link đăng ký" của trang Đào tạo liên tục.',
-				more: 'Người đăng ký ký xác nhận điện tử, tự sửa bản khai khi đơn còn chờ duyệt (trang Theo dõi đơn đăng ký), hồ sơ đính kèm được tự kiểm tra loại file. Chống bot của form ở tab Bảo mật & tài khoản.',
+				desc: 'Form /dang-ky-khoa-hoc. Phòng Đào tạo cũng bật/tắt được công tắc này ở hộp "Link đăng ký" của trang Đào tạo liên tục.',
+				more: 'Người đăng ký tích xác nhận điện tử (đơn giấy ký tay nộp ngày khai giảng), tự sửa bản khai khi đơn còn chờ duyệt (trang Theo dõi đơn đăng ký), hồ sơ đính kèm được tự kiểm tra loại file. Chống bot của form ở tab Bảo mật & tài khoản.',
 				layout: 'tiles',
 				tool: 'doc-check',
 				links: [{ to: '/admin/courses/pending-enrollments', label: 'Đơn chờ duyệt' }],
 				fields: [
-					{
-						key: 'TRAINING_REGISTRATION_EMAIL_OTP',
-						label: 'Xác minh email bằng mã OTP',
-						hint: 'Tắt thì gửi đơn không cần mã xác minh — và cũng không còn email xác nhận.',
-						more: 'Email xác nhận chỉ gửi tới địa chỉ đã xác minh, nên khi tắt OTP người đăng ký sẽ không nhận được email xác nhận đơn.',
-						type: 'bool',
-						defaultOn: true,
-						onText: 'Bắt buộc',
-						offText: 'Không bắt buộc',
-					},
 					{
 						key: 'TRAINING_REGISTRATION_DOC_CHECK',
 						label: 'Tự kiểm tra file hồ sơ (OCR / mã QR)',
@@ -811,7 +801,7 @@ export const SECTIONS: Section[] = [
 						hint: 'Mỗi dòng là một ý trong mục "Bên được tiếp cận dữ liệu". Để trống = câu mặc định về nhà cung cấp thư điện tử có máy chủ có thể ở nước ngoài.',
 						more: 'Ghi đúng dịch vụ đang dùng: nhà cung cấp thư (Gmail, Mailjet, Brevo...) và dịch vụ chống bot nếu bật (Cloudflare Turnstile, Google reCAPTCHA), dữ liệu nào đi qua (họ tên, email, mã đăng ký, địa chỉ IP) và quốc gia đặt máy chủ. Dùng máy chủ thư trong nước thì ghi rõ để người đăng ký biết dữ liệu không ra nước ngoài.',
 						type: 'textarea',
-						placeholder: 'Nhà cung cấp dịch vụ thư điện tử Brevo (máy chủ tại Pháp) — chỉ để gửi mã xác minh và thư thông báo; thư chứa họ tên, mã đăng ký, tên khóa học.',
+						placeholder: 'Nhà cung cấp dịch vụ thư điện tử Brevo (máy chủ tại Pháp) — chỉ để gửi thư thông báo; thư chứa họ tên, tên khóa học.',
 					},
 				],
 			},

@@ -183,3 +183,86 @@
  *       404:
  *         description: Không tìm thấy khóa học
  */
+
+/**
+ * @swagger
+ * /courses/{id}/fingerprints:
+ *   get:
+ *     summary: Học viên của khóa đã / chưa đăng ký vân tay trên máy chấm công
+ *     tags: [Courses]
+ *     description: >
+ *       Học viên = ghi danh đã duyệt, chưa bỏ học. Có vân tay khi máy chủ đã lưu mẫu (bật đồng bộ vân tay)
+ *       hoặc một máy dùng cho đào tạo báo có vân tay cho mã của học viên (8 số của mã HV, hoặc mã cũ đã ghép).
+ *       Chỉ trả số ngón và tên máy, không bao giờ trả mẫu vân tay. Phạm vi assigned chỉ xem khóa được phân công.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string }, description: Mã khóa học }
+ *       - { in: query, name: program_id, schema: { type: string, maxLength: 20 }, description: Chỉ học viên của chương trình này }
+ *     responses:
+ *       200:
+ *         description: >
+ *           { device_method (khóa có chấm bằng máy vân tay), training_devices (số máy đào tạo đang hoạt động),
+ *           total, registered, missing, items: [{ enrollment_id, trainee_id, full_name, internal, program_id,
+ *           program_name, pin, fingers, registered, on_device, devices, last_punch_at }] }
+ *       403:
+ *         description: Phạm vi assigned nhưng khóa không được phân công cho mình
+ *       404:
+ *         description: Không tìm thấy khóa học
+ */
+
+/**
+ * @swagger
+ * /courses/{id}/timesheet:
+ *   get:
+ *     summary: Bảng chấm công của khóa — học viên × buổi học / ngày
+ *     tags: [Courses]
+ *     description: >
+ *       Học viên = ghi danh đã duyệt, chưa bỏ học (lọc theo chương trình nếu có program_id). Khóa chấm theo
+ *       buổi học (session / both) có `sessions` — mỗi buổi một cột, buổi của học viên theo đúng quy tắc tính
+ *       chuyên cần. Khóa chấm theo ca (shift / both) có `days` — mỗi ngày một cột, tính như màn Điểm danh
+ *       học viên (ca xếp mà không chấm = vắng, đơn nghỉ đã duyệt = có phép); chỉ học viên ngoại viện.
+ *       Mã ô: present, late, absent, excused, unmarked, upcoming, duty. Bỏ trống from/to ⇒ tối đa 93 ngày
+ *       gần nhất của khóa. Phạm vi assigned chỉ xem khóa được phân công.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string }, description: Mã khóa học }
+ *       - { in: query, name: program_id, schema: { type: string, maxLength: 20 }, description: Chỉ học viên của chương trình này }
+ *       - { in: query, name: from, schema: { type: string, format: date }, description: Từ ngày (cùng to, tối đa 93 ngày) }
+ *       - { in: query, name: to, schema: { type: string, format: date }, description: Đến ngày }
+ *     responses:
+ *       200:
+ *         description: >
+ *           { course: { id, name, attendance_mode }, from, to, today, max_days,
+ *           sessions: [{ id, date, start_time, end_time, title }] | null, days: [date] | null,
+ *           items: [{ enrollment_id, trainee_id, full_name, internal, program_id, program_name,
+ *           sessions: { [session_id]: mã }, session_totals, days: { [date]: { code, shifts } }, shift_totals }] }
+ *       400:
+ *         description: Khoảng ngày không hợp lệ hoặc quá 93 ngày
+ *       403:
+ *         description: Phạm vi assigned nhưng khóa không được phân công cho mình
+ *       404:
+ *         description: Không tìm thấy khóa học
+ * /courses/{id}/timesheet/export-excel:
+ *   post:
+ *     summary: Xuất Excel bảng chấm công của khóa
+ *     tags: [Courses]
+ *     description: Sheet "Theo buổi học" và/hoặc "Theo ca" theo kiểu chấm công của khóa (C/M/V/P/?/T) kèm cột tổng.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string }, description: Mã khóa học }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               program_id: { type: string, maxLength: 20 }
+ *               from: { type: string, format: date }
+ *               to: { type: string, format: date }
+ *     responses:
+ *       200:
+ *         description: File .xlsx
+ *         content:
+ *           application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {}
+ *       400:
+ *         description: Khoảng ngày không hợp lệ hoặc quá 93 ngày
+ *       404:
+ *         description: Không tìm thấy khóa học
+ */

@@ -118,9 +118,8 @@ const create = async (reg, input, client = null) => {
 			RETURNING id, created_at, due_at`);
 	const row = r.recordset[0];
 	broadcast('update', { entity: ENTITY });
-	notifyReceived(reg.verified_email, {
+	notifyReceived(reg.verified_email || snapshotEmailOf(reg.snapshot), {
 		fullName: reg.snapshot?.full_name ?? null,
-		code: reg.registration_code,
 		courseName: reg.course_name,
 		type,
 		dueAt: row.due_at,
@@ -148,14 +147,16 @@ const SELECT_ADMIN = `
 	LEFT JOIN training_programs tp ON tp.id = e.program_id
 	LEFT JOIN users hu ON hu.id = q.handled_by`;
 
-const fullNameOf = (snapshot) => {
+const snapshotField = (snapshot, key) => {
 	try {
 		const s = typeof snapshot === 'string' ? JSON.parse(snapshot) : snapshot;
-		return s?.full_name ?? null;
+		return s?.[key] ?? null;
 	} catch {
 		return null;
 	}
 };
+const fullNameOf = (snapshot) => snapshotField(snapshot, 'full_name');
+const snapshotEmailOf = (snapshot) => snapshotField(snapshot, 'email');
 
 // Loại yêu cầu được kèm "ẩn danh hồ sơ ngay" khi đánh dấu đã thực hiện
 const ERASABLE = ['delete', 'withdraw_consent', 'withdraw_registration'];
@@ -181,7 +182,8 @@ const adminRow = (x) => ({
 	resolution: x.resolution ?? null,
 	handled_at: x.handled_at ?? null,
 	handled_by_name: x.handled_by_name ?? null,
-	has_email: !!x.verified_email,
+	// Cùng địa chỉ notifyReceived / notifyResolved gửi tới (đơn mới không còn email xác minh OTP)
+	has_email: !!(x.verified_email || snapshotEmailOf(x.snapshot)),
 	/** Hồ sơ đã xóa giấy tờ + ẩn danh (hết hạn lưu / theo yêu cầu) */
 	anonymized: !!x.anonymized_at,
 	/** Đánh dấu đã thực hiện được kèm "ẩn danh hồ sơ ngay" (chưa ẩn danh, đơn chưa được nhận học) */
@@ -288,9 +290,8 @@ const resolve = async (id, input, actorId) => {
 	const row = await loadAdminRow(id);
 	broadcast('update', { entity: ENTITY });
 	const contact = before ?? row;
-	notifyResolved(contact.verified_email, {
+	notifyResolved(contact.verified_email || snapshotEmailOf(contact.snapshot), {
 		fullName: fullNameOf(contact.snapshot),
-		code: row.registration_code,
 		courseName: row.course_name,
 		type: row.request_type,
 		status: row.status,
@@ -300,23 +301,23 @@ const resolve = async (id, input, actorId) => {
 };
 
 // ─── Thư ─────────────────────────────────────────────────────────────────────
-// Chỉ gửi tới email ĐÃ xác minh của bản khai (không có thì người đăng ký xem kết quả ở trang
-// Tra cứu). Thư không chứa CCCD / ngày sinh.
+// Gửi tới email đã xác minh (bản khai cũ, trước khi bỏ OTP) hoặc email của bản khai (không có thì
+// người đăng ký xem kết quả ở trang Tra cứu). Thư không chứa CCCD / ngày sinh.
 const p = (html, color = '#1f2937', size = 15) =>
 	`<p style="margin:0 0 12px;font-size:${size}px;line-height:1.6;color:${color};">${html}</p>`;
 const esc = mailService.escapeHtml;
 
-const notifyReceived = (to, { fullName, code, courseName, type, dueAt }) => {
+const notifyReceived = (to, { fullName, courseName, type, dueAt }) => {
 	if (!to) return;
 	mailQueue.enqueue('báo đã nhận yêu cầu về dữ liệu cá nhân', () =>
 		mailService.send({
 			to,
-			subject: `Đã nhận yêu cầu về dữ liệu cá nhân — mã ${code}`,
+			subject: 'Đã nhận yêu cầu về dữ liệu cá nhân',
 			html: mailService.renderShell(
 				'Đã nhận yêu cầu về dữ liệu cá nhân',
 				`<tr><td style="padding:0 32px 28px;">
 					${p(`Xin chào ${esc(fullName || 'bạn')},`)}
-					${p(`Trung tâm Đào tạo và Chỉ đạo tuyến đã nhận yêu cầu <strong>${esc(typeLabel(type))}</strong> cho bản đăng ký khóa <strong>${esc(courseName || '')}</strong>, mã <strong>${esc(code)}</strong>.`)}
+					${p(`Trung tâm Đào tạo và Chỉ đạo tuyến đã nhận yêu cầu <strong>${esc(typeLabel(type))}</strong> cho bản đăng ký khóa <strong>${esc(courseName || '')}</strong>.`)}
 					${p(`Bệnh viện sẽ phản hồi chậm nhất ngày <strong>${esc(vnTime(dueAt))}</strong>. Kết quả được gửi qua email này và hiện ở trang Tra cứu đăng ký.`, '#4b5563', 14)}
 					${p('Nếu không phải bạn gửi yêu cầu này, hãy liên hệ ngay Trung tâm Đào tạo và Chỉ đạo tuyến.', '#4b5563', 14)}
 				</td></tr>`,
@@ -327,18 +328,18 @@ const notifyReceived = (to, { fullName, code, courseName, type, dueAt }) => {
 	);
 };
 
-const notifyResolved = (to, { fullName, code, courseName, type, status, resolution }) => {
+const notifyResolved = (to, { fullName, courseName, type, status, resolution }) => {
 	if (!to) return;
 	const verdict = status === 'done' ? 'đã được thực hiện' : 'không được chấp nhận';
 	mailQueue.enqueue('báo kết quả yêu cầu về dữ liệu cá nhân', () =>
 		mailService.send({
 			to,
-			subject: `Kết quả yêu cầu về dữ liệu cá nhân — mã ${code}`,
+			subject: 'Kết quả yêu cầu về dữ liệu cá nhân',
 			html: mailService.renderShell(
 				'Kết quả yêu cầu về dữ liệu cá nhân',
 				`<tr><td style="padding:0 32px 28px;">
 					${p(`Xin chào ${esc(fullName || 'bạn')},`)}
-					${p(`Yêu cầu <strong>${esc(typeLabel(type))}</strong> cho bản đăng ký khóa <strong>${esc(courseName || '')}</strong> (mã <strong>${esc(code)}</strong>) ${verdict}.`)}
+					${p(`Yêu cầu <strong>${esc(typeLabel(type))}</strong> cho bản đăng ký khóa <strong>${esc(courseName || '')}</strong> ${verdict}.`)}
 					<div style="margin:0 0 12px;padding:12px 16px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;font-size:14px;line-height:1.6;white-space:pre-line;">${esc(resolution)}</div>
 					${p('Nếu chưa đồng ý với kết quả, bạn có thể gửi yêu cầu khác ở trang Tra cứu đăng ký hoặc khiếu nại theo quy định pháp luật.', '#4b5563', 14)}
 				</td></tr>`,

@@ -405,9 +405,12 @@ const shiftsMap = async () =>
 
 // Lịch ca trong 1 ngày (bảng điểm danh) của học viên cả viện hoặc 1 khoa: học viên NGOẠI viện
 // đang học khóa chấm bằng máy chấm công ngày đó + mẫu ca tuần của khóa (không phân ca)
-const planForDate = async (date, departmentId) => {
+const planForDate = (date, departmentId) => planForRange(date, date, departmentId);
+
+// Như planForDate cho cả khoảng ngày (bảng chấm công của khóa)
+const planForRange = async (from, to, departmentId) => {
 	const [periods, patterns, shifts] = await Promise.all([
-		traineePeriods({ from: date, to: date, departmentId, method: 'device', externalOnly: true }),
+		traineePeriods({ from, to, departmentId, method: 'device', externalOnly: true }),
 		listPatterns(),
 		shiftsMap(),
 	]);
@@ -428,4 +431,5 @@ module.exports = {
 	courseResolver,
 	shiftsMap,
 	planForDate,
+	planForRange,
 };

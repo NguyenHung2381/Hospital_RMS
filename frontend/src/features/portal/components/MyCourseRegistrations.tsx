@@ -124,9 +124,6 @@ export function MyRegistrationsCard({ items, onChanged }: { items: MyCourseRegis
 									<div className={styles.badges}>{statusBadge(r.enrollment_status)}</div>
 								</div>
 								<div className={styles.meta}>
-									<span>
-										Mã đăng ký: <b>{r.registration_code}</b>
-									</span>
 									{r.created_at && (
 										<span>
 											Gửi ngày: <b>{formatDateVN(r.created_at)}</b>

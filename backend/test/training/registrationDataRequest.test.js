@@ -1,7 +1,8 @@
 // Yêu cầu của người đăng ký về dữ liệu cá nhân (registration/registrationDataRequestService.js),
 // CSDL giả:
 //   - loại không hợp lệ / 'other' thiếu nội dung ⇒ 400; trùng loại đang chờ hoặc quá 3 yêu cầu ⇒ 409
-//   - ghi hạn phản hồi = DATA_REQUEST_DUE_DAYS ngày, IP / thiết bị; thư xác nhận chỉ tới email đã xác minh
+//   - ghi hạn phản hồi = DATA_REQUEST_DUE_DAYS ngày, IP / thiết bị; thư xác nhận tới email đã xác minh
+//     (bản khai cũ) hoặc email của bản khai; không in mã đăng ký trong thư
 //   - đóng yêu cầu: bắt buộc ghi kết quả; đã đóng ⇒ 409, không có ⇒ 404; thư báo kết quả
 //   - validator công khai: CCCD / download_token bắt buộc (không nhận email), có captcha
 //   - fieldRules: trường optionalOnly (Dân tộc) không bao giờ bắt buộc, admin không đặt bắt buộc được
@@ -105,7 +106,7 @@ test('create: trùng loại đang chờ hoặc đã có 3 yêu cầu chờ ⇒ 4
 	assert.equal(await status(svc.create(reg(), { type: 'other', content: 'Hỏi thêm' })), 200);
 });
 
-test('create: ghi hạn phản hồi, IP / thiết bị; thư xác nhận tới email đã xác minh', async () => {
+test('create: ghi hạn phản hồi, IP / thiết bị; thư xác nhận tới email đã xác minh / email bản khai', async () => {
 	reset();
 	const out = await svc.create(
 		reg(),
@@ -123,9 +124,22 @@ test('create: ghi hạn phản hồi, IP / thiết bị; thư xác nhận tới 
 	await mailQueue.drain();
 	assert.equal(mails.length, 1);
 	assert.equal(mails[0].to, 'hoa@example.com');
-	assert.match(mails[0].subject, /DKABCDEFGHJK/);
+	assert.equal(mails[0].subject, 'Đã nhận yêu cầu về dữ liệu cá nhân');
+	assert.doesNotMatch(mails[0].html, /DKABCDEFGHJK/, 'không in mã đăng ký');
 
-	// Chưa xác minh email ⇒ không gửi thư (không dùng form để gửi thư tới người khác)
+	// Không có email đã xác minh (đăng ký sau khi bỏ OTP) ⇒ gửi tới email của bản khai
+	reset();
+	await svc.create(
+		reg({ verified_email: null, snapshot: { full_name: 'Hoa', email: 'khai@example.com' } }),
+		{ type: 'copy' },
+	);
+	await mailQueue.drain();
+	assert.deepEqual(
+		mails.map((m) => m.to),
+		['khai@example.com'],
+	);
+
+	// Không có email nào ⇒ không gửi thư
 	reset();
 	await svc.create(reg({ verified_email: null }), { type: 'copy' });
 	await mailQueue.drain();
@@ -146,6 +160,31 @@ test('resolve: phải ghi kết quả; đã đóng ⇒ 409; không có ⇒ 404; 
 	await mailQueue.drain();
 	assert.equal(mails.length, 1);
 	assert.match(mails[0].html, /Đã xóa giấy tờ/);
+	assert.equal(mails[0].subject, 'Kết quả yêu cầu về dữ liệu cá nhân');
+	assert.doesNotMatch(mails[0].html, /DKABCDEFGHJK/, 'không in mã đăng ký');
+	assert.equal(out.has_email, true);
+
+	// Đơn mới không còn email xác minh: has_email theo email bản khai — đúng địa chỉ thư được gửi tới
+	reset();
+	const saved = { verified_email: ADMIN_ROW.verified_email, snapshot: ADMIN_ROW.snapshot };
+	Object.assign(ADMIN_ROW, {
+		verified_email: null,
+		snapshot: JSON.stringify({ full_name: 'Hoa', email: 'khai@example.com' }),
+	});
+	try {
+		const out2 = await svc.resolve(7, { status: 'done', resolution: 'Đã xóa' }, 'U1');
+		assert.equal(out2.has_email, true);
+		await mailQueue.drain();
+		assert.equal(mails[0].to, 'khai@example.com');
+		reset();
+		ADMIN_ROW.snapshot = JSON.stringify({ full_name: 'Hoa' });
+		assert.equal(
+			(await svc.resolve(7, { status: 'done', resolution: 'Đã xóa' }, 'U1')).has_email,
+			false,
+		);
+	} finally {
+		Object.assign(ADMIN_ROW, saved);
+	}
 
 	reset();
 	updateHit = false;

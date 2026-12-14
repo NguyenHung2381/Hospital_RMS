@@ -11,7 +11,6 @@
 //   - nội viện: họ tên / mã NV / khoa / trình độ lấy từ hồ sơ nhân sự ⇒ không sửa ở đây
 const { getPool, sql, nowSql, withTransaction } = require('../../config/db');
 const courseRegistrationService = require('../training/registration/courseRegistrationService');
-const emailOtp = require('../training/registration/registrationEmailOtpService');
 const formCustomValueService = require('../forms/formCustomValueService');
 const amendments = require('../training/registration/registrationAmendments');
 const formConfigService = require('../forms/formConfigService');
@@ -20,11 +19,7 @@ const { currentPrivacyNotice } = require('../training/registration/registrationP
 const { COURSE_REGISTRATION_FORM } = require('../forms/formRegistry.courseRegistration');
 const mailService = require('../notifications/mailService');
 const mailQueue = require('../notifications/mailQueue');
-const {
-	buildAmendmentRecord,
-	isTrue,
-	signatureMatches,
-} = require('../training/registration/registrationConsent');
+const { buildAmendmentRecord, isTrue } = require('../training/registration/registrationConsent');
 const {
 	AMEND_STATUSES,
 	MAX_AMENDMENTS,
@@ -35,7 +30,7 @@ const {
 } = require('../training/registration/registrationConstants');
 const { maskEmail, realEmail } = require('../../utils/maskEmail');
 const { httpError, badRequest } = require('../../utils/httpError');
-const { clean, buildSnapshot } = require('./publicRegistrationSnapshot');
+const { clean, buildSnapshot, INTERNAL_ONLY_FIELDS } = require('./publicRegistrationSnapshot');
 
 const FORM_KEY = 'course_registration';
 // Nội viện: lấy từ hồ sơ nhân sự lúc đăng ký — giữ nguyên khi sửa
@@ -46,8 +41,6 @@ const CLOSED =
 	'Đăng ký đã được Phòng Đào tạo xử lý nên không tự sửa được nữa. Vui lòng liên hệ Trung tâm Đào tạo và Chỉ đạo tuyến để điều chỉnh.';
 const LIMIT = `Bản đăng ký đã được sửa ${MAX_AMENDMENTS} lần — lần sửa tiếp theo vui lòng liên hệ Trung tâm Đào tạo và Chỉ đạo tuyến.`;
 const NO_CHANGE = 'Bạn chưa thay đổi thông tin nào so với bản đã gửi.';
-const EMAIL_NOT_VERIFIED =
-	'Email chưa được xác minh hoặc mã xác minh đã hết hạn. Vui lòng xác minh lại email trước khi gửi bản sửa.';
 const CONFLICT = 'Bản đăng ký vừa được sửa ở nơi khác. Vui lòng tra cứu lại rồi sửa.';
 
 const canEdit = (reg) =>
@@ -139,42 +132,12 @@ const getEditable = async (reg) => {
 	};
 };
 
-// OTP email đang bật: email của bản sửa phải khớp token (nội viện có email hồ sơ nhân sự: token
-// phải của đúng nhân viên đó, gửi tới email hồ sơ — như lúc đăng ký)
-/**
- * @param {Record<string, any>} reg
- * @param {Record<string, any>} data
- * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null, jti?: string | null } | null }} opts
- */
-// email_token dùng đúng 1 lần (hardening H050): tiêu thụ jti sau khi đối chiếu email
-// khớp — hàm này chạy SAU khi bản sửa đã qua mọi kiểm tra dữ liệu (amend), ngay trước
-// bước ghi, nên sửa sai dữ liệu rồi gửi lại không làm mất token.
-const verifiedEmailFor = async (reg, data, { otpRequired, emailProof }) => {
-	if (!otpRequired) return reg.verified_email ?? null;
-	let email;
-	if (reg.source === 'internal') {
-		const staffEmail = await loadStaffEmail(reg.staff_user_id);
-		const ok = staffEmail
-			? emailProof?.sid === reg.staff_user_id && emailOtp.tokenMatchesEmail(emailProof, staffEmail)
-			: emailOtp.tokenMatchesEmail(emailProof, data.email);
-		if (!ok) throw httpError(400, EMAIL_NOT_VERIFIED);
-		email = staffEmail || clean(data.email);
-	} else {
-		if (!emailOtp.tokenMatchesEmail(emailProof, data.email))
-			throw httpError(400, EMAIL_NOT_VERIFIED);
-		email = clean(data.email);
-	}
-	if (!(await emailOtp.consumeToken(emailProof))) throw httpError(400, emailOtp.ALREADY_USED);
-	return email;
-};
-
 /**
  * Lưu 1 lần sửa bản khai.
  * @param {Record<string, any>} reg dòng courseRegistrationService.getByCode (đã qua yếu tố thứ hai)
  * @param {Record<string, any>} data body đã qua validators.amendment
  * @param {Record<string, unknown> | null} custom req.formCustom (formConfigGuard)
- * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null, jti?: string | null } | null,
- *   client?: { ip?: string | null, userAgent?: string | null } }} opts
+ * @param {{ client?: { ip?: string | null, userAgent?: string | null } }} opts
  * @returns {Promise<{ seq: number, consent_hash: string, fields: string[], identity_changed: boolean }>}
  */
 const amend = async (reg, data, custom, opts = {}) => {
@@ -186,14 +149,14 @@ const amend = async (reg, data, custom, opts = {}) => {
 
 	const before = reg.snapshot ?? {};
 	const after = buildSnapshot(data, { internal });
-	// Trường form không còn hỏi: giữ giá trị của bản khai cũ (form sửa không gửi lên)
-	for (const k of [...(internal ? LOCKED_INTERNAL : []), ...RETIRED_FIELDS]) {
+	// Trường form không còn hỏi: giữ giá trị của bản khai cũ (form sửa không gửi lên).
+	// Ngoại viện thôi hỏi Dân tộc / Quê quán từ 2026-12: đơn cũ đã khai thì giữ nguyên, không xóa khi sửa
+	const kept = internal ? LOCKED_INTERNAL : [...INTERNAL_ONLY_FIELDS];
+	for (const k of [...kept, ...RETIRED_FIELDS]) {
 		if (before[k] === undefined) delete after[k];
 		else after[k] = before[k];
 	}
 	const fullName = after.full_name ?? before.full_name ?? '';
-	if (!signatureMatches(data.signature_name, fullName))
-		throw badRequest('Họ tên ký xác nhận phải trùng với họ tên trên bản đăng ký');
 
 	const invoiceBefore = invoiceOf(reg);
 	const invoiceAfter = internal
@@ -213,7 +176,7 @@ const amend = async (reg, data, custom, opts = {}) => {
 	];
 	if (!changes.length) throw badRequest(NO_CHANGE);
 
-	const verifiedEmail = await verifiedEmailFor(reg, data, opts);
+	const verifiedEmail = reg.verified_email ?? null;
 	const prev = (await amendments.list(reg.enrollment_id)).at(-1);
 	const seq = count + 1;
 	const identityChanged = changes.some((c) => IDENTITY.has(c.key));
@@ -224,7 +187,7 @@ const amend = async (reg, data, custom, opts = {}) => {
 		seq,
 		source: reg.source,
 		fullName,
-		signatureName: data.signature_name,
+		signatureName: fullName,
 		reason,
 		changes,
 		sensitiveConsent: isTrue(data.sensitive_consent),
@@ -283,9 +246,10 @@ const amend = async (reg, data, custom, opts = {}) => {
 		if (custom) await formCustomValueService.save(FORM_KEY, reg.enrollment_id, custom, null, tx);
 	});
 
-	notifyAmended(verifiedEmail, {
+	// Không còn xác minh email: báo tới email hồ sơ nhân sự (nội viện) hoặc email của bản khai mới
+	const notifyTo = (internal && (await loadStaffEmail(reg.staff_user_id))) || clean(after.email);
+	notifyAmended(notifyTo, {
 		fullName,
-		code: reg.registration_code,
 		courseName: reg.course_name,
 		seq,
 		keys: changes.map((c) => c.key),
@@ -300,10 +264,10 @@ const amend = async (reg, data, custom, opts = {}) => {
 	};
 };
 
-// Thư báo đã sửa — chạy nền, chỉ tới email ĐÃ xác minh (tắt OTP ⇒ chỉ khi lúc đăng ký đã xác minh)
+// Thư báo đã sửa — chạy nền
 /**
  * @param {string | null | undefined} to
- * @param {{ keys: string[], fullName: string, code: string, courseName: string, seq: number,
+ * @param {{ keys: string[], fullName: string, courseName: string, seq: number,
  *   consentHash: string, signedAt?: Date }} info keys = mã các trường đã sửa (thư chỉ in nhãn)
  */
 const notifyAmended = (to, { keys, ...info }) => {
@@ -312,7 +276,7 @@ const notifyAmended = (to, { keys, ...info }) => {
 		const labels = await fieldLabels();
 		await mailService.send({
 			to,
-			subject: `Đã sửa bản đăng ký khóa đào tạo — mã ${info.code}`,
+			subject: `Đã sửa bản đăng ký khóa đào tạo — ${info.courseName}`,
 			html: mailService.renderRegistrationAmendedEmail({
 				...info,
 				fieldLabels: [...new Set(keys.map((k) => labels[k] ?? k))],

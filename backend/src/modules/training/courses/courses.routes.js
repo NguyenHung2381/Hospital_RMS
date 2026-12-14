@@ -161,9 +161,8 @@ router.put(
 	validate,
 	practiceCtrl.saveResultsBulk,
 );
-// Cài đặt form đăng ký công khai (/dang-ky-khoa-hoc): bật/tắt OTP xác minh email, bật/tắt tự kiểm
-// tra file hồ sơ (trước '/:id'). Ghi chung khóa TRAINING_REGISTRATION_EMAIL_OTP /
-// TRAINING_REGISTRATION_DOC_CHECK của Cấu hình hệ thống.
+// Cài đặt form đăng ký công khai (/dang-ky-khoa-hoc): bật/tắt tự kiểm tra file hồ sơ (trước
+// '/:id'). Ghi chung khóa TRAINING_REGISTRATION_DOC_CHECK của Cấu hình hệ thống.
 router.get(
 	'/registration-settings',
 	authorizePermission(['courses', 'read']),
@@ -234,6 +233,8 @@ router.post(
 		stringList('prerequisites'),
 		stringList('objectives'),
 		body('program_ids').optional().isArray(),
+		// Nhóm lớp Zalo theo chương trình: { [mã chương trình]: link }
+		body('zalo_groups').optional({ values: 'null' }).isObject(),
 	],
 	validate,
 	formConfigGuard('course', { variant: bodyVariant('admin'), mode: 'create' }),
@@ -877,5 +878,9 @@ require('./courseGradeRoutes')(router);
 
 // Học phí (training/tuition/ — courseTuitionRoutes.js)
 require('./courseTuitionRoutes')(router);
+
+// Tab Vân tay / Chấm công của khóa (courseFingerprint.routes.js, courseTimesheet.routes.js)
+require('./courseFingerprint.routes')(router);
+require('./courseTimesheet.routes')(router);
 
 module.exports = router;

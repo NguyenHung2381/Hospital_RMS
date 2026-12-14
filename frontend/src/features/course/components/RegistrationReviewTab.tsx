@@ -140,9 +140,6 @@ export function RegistrationReviewTab({
 	return (
 		<div className={styles.wrap}>
 			<div className={styles.headLine}>
-				<span>
-					Mã đăng ký <span className={styles.code}>{data.registration_code}</span>
-				</span>
 				<Badge tone={data.source === 'internal' ? 'teal' : 'blue'}>{data.source === 'internal' ? 'Nội viện' : 'Ngoại viện'}</Badge>
 				{data.created_at && <span>Gửi lúc {formatStamp(data.created_at)}</span>}
 				{data.channel === 'portal' && <span>Qua cổng nhân viên</span>}
@@ -350,13 +347,16 @@ export function RegistrationReviewTab({
 			<section className={styles.section}>
 				<h3 className={styles.sectionTitle}>Xác minh và cam kết</h3>
 				<dl className={styles.grid}>
-					<div className={styles.field}>
-						<dt>Email đã xác minh</dt>
-						<dd>
-							{data.verified_email ?? <span className={styles.empty}>Không xác minh (cấu hình tắt OTP)</span>}
-							{data.email_verified_at && <span className={styles.meta}> · {formatStamp(data.email_verified_at)}</span>}
-						</dd>
-					</div>
+					{/* Xác minh email bằng OTP đã bỏ (2026-12): chỉ đơn cũ còn email đã xác minh */}
+					{data.verified_email && (
+						<div className={styles.field}>
+							<dt>Email đã xác minh</dt>
+							<dd>
+								{data.verified_email}
+								{data.email_verified_at && <span className={styles.meta}> · {formatStamp(data.email_verified_at)}</span>}
+							</dd>
+						</div>
+					)}
 					<div className={styles.field}>
 						<dt>Cam kết nội quy / thông tin đúng sự thật</dt>
 						<dd>

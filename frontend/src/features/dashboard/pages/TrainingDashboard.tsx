@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Tabs } from '@/shared/components/Tabs';
 import { BadgeSvg, BookOpenSvg, UserCheckSvg, UsersSvg } from '@/assets/icons';
 import { DISPLAY_STATUS_CFG } from '@/features/course/types/course.type';
@@ -7,6 +8,7 @@ import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { getTrainingStats } from '../api/trainingDashboardApi';
 import { DashboardTabs } from '../components/DashboardTabs';
+import { ProgramStatsView } from '../components/ProgramStatsView';
 import {
 	ActivityChart,
 	AttentionStrip,
@@ -118,188 +120,207 @@ export default function TrainingDashboard() {
 	const noActiveCourse = COURSE_TABS.every((t) => !statusCount.get(t.id));
 
 	const canApproveEnroll = usePermission().has('courses:approve');
+	// ?view=programs: thống kê chương trình, bài học, tài liệu
+	const [params, setParams] = useSearchParams();
+	const view = params.get('view') === 'programs' ? 'programs' : 'courses';
 
 	return (
 		<AdminLayout
 			pageTitle='Tổng quan đào tạo'
-			pageSubtitle='Đăng ký chờ duyệt, khóa học theo trạng thái, sĩ số lớp và xu hướng đăng ký'
+			pageSubtitle='Đăng ký chờ duyệt, khóa học, sĩ số lớp, xu hướng đăng ký; chương trình, bài học và tài liệu'
 		>
 			<DashboardTabs />
 
-			<AttentionStrip
-				loading={loading}
-				error={error}
-				onRetry={() => {
-					setLoading(true);
-					setRefreshKey((k) => k + 1);
-				}}
+			<Tabs
+				aria-label='Nội dung thống kê đào tạo'
+				value={view}
+				onChange={(id) => setParams(id === 'programs' ? { view: 'programs' } : {}, { replace: true })}
 				items={[
-					{
-						// Cùng đích với dashboard Tổng quan; magenta chỉ khi người xem duyệt được
-						kind: canApproveEnroll ? 'pending' : 'info',
-						count: kpi?.pending_enrollments ?? 0,
-						label: 'đăng ký khóa học chờ duyệt',
-						to: '/admin/courses/pending-enrollments',
-					},
-					{
-						kind: 'warn',
-						count: kpi?.certificates_expiring ?? 0,
-						label: 'chứng chỉ hết hạn trong 30 ngày',
-						to: '/admin/dtlt/hoc-vien',
-					},
-					{
-						kind: 'warn',
-						count: fullCourses,
-						label: 'lớp đã đủ sĩ số',
-						to: '/admin/dtlt',
-					},
-					{
-						kind: 'info',
-						count: kpi?.sessions_next_7_days ?? 0,
-						label: 'buổi học trong 7 ngày tới',
-						to: '/admin/dtlt/lich-hoc',
-					},
+					{ id: 'courses', label: 'Khóa học & học viên' },
+					{ id: 'programs', label: 'Chương trình & tài liệu' },
 				]}
-			/>
+			>
+				{view === 'programs' ? (
+					<ProgramStatsView />
+				) : (
+					<>
+						<AttentionStrip
+							loading={loading}
+							error={error}
+							onRetry={() => {
+								setLoading(true);
+								setRefreshKey((k) => k + 1);
+							}}
+							items={[
+								{
+									// Cùng đích với dashboard Tổng quan; magenta chỉ khi người xem duyệt được
+									kind: canApproveEnroll ? 'pending' : 'info',
+									count: kpi?.pending_enrollments ?? 0,
+									label: 'đăng ký khóa học chờ duyệt',
+									to: '/admin/courses/pending-enrollments',
+								},
+								{
+									kind: 'warn',
+									count: kpi?.certificates_expiring ?? 0,
+									label: 'chứng chỉ hết hạn trong 30 ngày',
+									to: '/admin/dtlt/hoc-vien',
+								},
+								{
+									kind: 'warn',
+									count: fullCourses,
+									label: 'lớp đã đủ sĩ số',
+									to: '/admin/dtlt',
+								},
+								{
+									kind: 'info',
+									count: kpi?.sessions_next_7_days ?? 0,
+									label: 'buổi học trong 7 ngày tới',
+									to: '/admin/dtlt/lich-hoc',
+								},
+							]}
+						/>
 
-			<KpiBand
-				loading={loading}
-				items={[
-					{
-						icon: BookOpenSvg,
-						label: 'Khóa học đang mở',
-						value: fmt(kpi?.open_courses),
-						context: `trên ${fmt(kpi?.total_courses)} khóa trong hệ thống`,
-						to: '/admin/dtlt',
-					},
-					{
-						icon: UsersSvg,
-						label: 'Học viên đang hoạt động',
-						value: fmt(kpi?.total_trainees),
-						context: `${fmt(kpi?.trainees_this_year)} học viên mới năm ${year}`,
-						to: '/admin/trainees',
-					},
-					{
-						icon: UserCheckSvg,
-						label: 'Giảng viên, báo cáo viên',
-						value: fmt(kpi?.total_lecturers),
-						to: '/admin/lecturers',
-					},
-					{
-						icon: BadgeSvg,
-						label: 'Chứng chỉ còn hiệu lực',
-						value: fmt(kpi?.certificates_issued),
-					},
-				]}
-			/>
+						<KpiBand
+							loading={loading}
+							items={[
+								{
+									icon: BookOpenSvg,
+									label: 'Khóa học đang mở',
+									value: fmt(kpi?.open_courses),
+									context: `trên ${fmt(kpi?.total_courses)} khóa trong hệ thống`,
+									to: '/admin/dtlt',
+								},
+								{
+									icon: UsersSvg,
+									label: 'Học viên đang hoạt động',
+									value: fmt(kpi?.total_trainees),
+									context: `${fmt(kpi?.trainees_this_year)} học viên mới năm ${year}`,
+									to: '/admin/trainees',
+								},
+								{
+									icon: UserCheckSvg,
+									label: 'Giảng viên, báo cáo viên',
+									value: fmt(kpi?.total_lecturers),
+									to: '/admin/lecturers',
+								},
+								{
+									icon: BadgeSvg,
+									label: 'Chứng chỉ còn hiệu lực',
+									value: fmt(kpi?.certificates_issued),
+								},
+							]}
+						/>
 
-			<div className={dk.grid2}>
-				<Panel
-					title='Khóa học'
-					subtitle='Đang diễn ra, đang mở đăng ký và sắp khai giảng'
-					action={{ label: 'Khóa học', to: '/admin/dtlt' }}
-				>
-					{panelState(loading, error, noActiveCourse, 'Không có khóa nào đang diễn ra hay sắp mở', 200) ?? (
-						<Tabs
-							aria-label='Trạng thái khóa học'
-							value={tab}
-							onChange={(id) => setCourseTab(id as ActiveCourseStatus)}
-							items={COURSE_TABS.map((t) => ({
-								id: t.id,
-								label: DISPLAY_STATUS_CFG[t.id].label,
-								badge: fmt(statusCount.get(t.id) ?? 0),
-							}))}
-							className={dk.courseTabs}
-							panelClassName={dk.courseTabPanel}
-						>
-							{tabCourses.length === 0 ? (
-								<div className={dk.note}>{COURSE_TABS.find((t) => t.id === tab)?.empty}</div>
-							) : (
-								<>
-									<ShortList
-										items={tabCourses.map((c) => ({
-											id: c.id,
-											title: c.name,
-											meta: [c.training_type_name, courseMilestone(c)].filter(Boolean).join(' · ') || undefined,
-											side: `${fmt(c.approved_count)} học viên`,
-											sideSub:
-												c.pending_count > 0 ? (
-													<span className={dk.pendingText}>{fmt(c.pending_count)} chờ duyệt</span>
-												) : undefined,
-											to: `/admin/courses/${c.id}`,
+						<div className={dk.grid2}>
+							<Panel
+								title='Khóa học'
+								subtitle='Đang diễn ra, đang mở đăng ký và sắp khai giảng'
+								action={{ label: 'Khóa học', to: '/admin/dtlt' }}
+							>
+								{panelState(loading, error, noActiveCourse, 'Không có khóa nào đang diễn ra hay sắp mở', 200) ?? (
+									<Tabs
+										aria-label='Trạng thái khóa học'
+										value={tab}
+										onChange={(id) => setCourseTab(id as ActiveCourseStatus)}
+										items={COURSE_TABS.map((t) => ({
+											id: t.id,
+											label: DISPLAY_STATUS_CFG[t.id].label,
+											badge: fmt(statusCount.get(t.id) ?? 0),
 										}))}
-									/>
-									{tabTotal > tabCourses.length && (
-										<p className={dk.listMore}>
-											Đang hiện {tabCourses.length}/{fmt(tabTotal)} khóa gần mốc nhất
-										</p>
-									)}
-								</>
-							)}
-						</Tabs>
-					)}
-				</Panel>
+										className={dk.courseTabs}
+										panelClassName={dk.courseTabPanel}
+									>
+										{tabCourses.length === 0 ? (
+											<div className={dk.note}>{COURSE_TABS.find((t) => t.id === tab)?.empty}</div>
+										) : (
+											<>
+												<ShortList
+													items={tabCourses.map((c) => ({
+														id: c.id,
+														title: c.name,
+														meta: [c.training_type_name, courseMilestone(c)].filter(Boolean).join(' · ') || undefined,
+														side: `${fmt(c.approved_count)} học viên`,
+														sideSub:
+															c.pending_count > 0 ? (
+																<span className={dk.pendingText}>{fmt(c.pending_count)} chờ duyệt</span>
+															) : undefined,
+														to: `/admin/courses/${c.id}`,
+													}))}
+												/>
+												{tabTotal > tabCourses.length && (
+													<p className={dk.listMore}>
+														Đang hiện {tabCourses.length}/{fmt(tabTotal)} khóa gần mốc nhất
+													</p>
+												)}
+											</>
+										)}
+									</Tabs>
+								)}
+							</Panel>
 
-				<Panel
-					title='Lớp đầy chỗ nhất'
-					subtitle='Tỷ lệ học viên đã duyệt trên sĩ số tối đa'
-					action={{ label: 'Khóa học', to: '/admin/dtlt' }}
-				>
-					{panelState(
-						loading,
-						error,
-						fillData.length === 0,
-						'Chưa có chương trình nào đặt sĩ số tối đa',
-						200,
-					) ?? (
-						<RankBars
-							data={fillData}
-							max={100}
-						/>
-					)}
-				</Panel>
-			</div>
-
-			<div className={dk.grid2}>
-				<Panel
-					title='Lượt đăng ký khóa học'
-					subtitle='12 tháng gần nhất; cột đậm là tháng hiện tại'
-				>
-					{panelState(loading, error, !hasTrend, 'Chưa có lượt đăng ký nào trong 12 tháng qua', 200) ?? (
-						<ActivityChart
-							labels={months.map(monthLabel)}
-							series={[{ name: 'Lượt đăng ký', values: trendValues, unit: 'lượt' }]}
-							height={220}
-							totalLabel='12 tháng'
-						/>
-					)}
-				</Panel>
-
-				<Panel title='Cơ cấu'>
-					{panelState(loading, error, traineeShare.length + courseShare.length === 0, undefined, 200) ?? (
-						<>
-							{traineeShare.length > 0 && (
-								<div className={dk.shareGroup}>
-									<h3 className={dk.shareGroupTitle}>Học viên theo đối tượng</h3>
-									<ShareDonut
-										data={traineeShare}
-										unit='học viên'
+							<Panel
+								title='Lớp đầy chỗ nhất'
+								subtitle='Tỷ lệ học viên đã duyệt trên sĩ số tối đa'
+								action={{ label: 'Khóa học', to: '/admin/dtlt' }}
+							>
+								{panelState(
+									loading,
+									error,
+									fillData.length === 0,
+									'Chưa có chương trình nào đặt sĩ số tối đa',
+									200,
+								) ?? (
+									<RankBars
+										data={fillData}
+										max={100}
 									/>
-								</div>
-							)}
-							{courseShare.length > 0 && (
-								<div className={dk.shareGroup}>
-									<h3 className={dk.shareGroupTitle}>Khóa học theo trạng thái</h3>
-									<ShareDonut
-										data={courseShare}
-										unit='khóa học'
+								)}
+							</Panel>
+						</div>
+
+						<div className={dk.grid2}>
+							<Panel
+								title='Lượt đăng ký khóa học'
+								subtitle='12 tháng gần nhất; cột đậm là tháng hiện tại'
+							>
+								{panelState(loading, error, !hasTrend, 'Chưa có lượt đăng ký nào trong 12 tháng qua', 200) ?? (
+									<ActivityChart
+										labels={months.map(monthLabel)}
+										series={[{ name: 'Lượt đăng ký', values: trendValues, unit: 'lượt' }]}
+										height={220}
+										totalLabel='12 tháng'
 									/>
-								</div>
-							)}
-						</>
-					)}
-				</Panel>
-			</div>
+								)}
+							</Panel>
+
+							<Panel title='Cơ cấu'>
+								{panelState(loading, error, traineeShare.length + courseShare.length === 0, undefined, 200) ?? (
+									<>
+										{traineeShare.length > 0 && (
+											<div className={dk.shareGroup}>
+												<h3 className={dk.shareGroupTitle}>Học viên theo đối tượng</h3>
+												<ShareDonut
+													data={traineeShare}
+													unit='học viên'
+												/>
+											</div>
+										)}
+										{courseShare.length > 0 && (
+											<div className={dk.shareGroup}>
+												<h3 className={dk.shareGroupTitle}>Khóa học theo trạng thái</h3>
+												<ShareDonut
+													data={courseShare}
+													unit='khóa học'
+												/>
+											</div>
+										)}
+									</>
+								)}
+							</Panel>
+						</div>
+					</>
+				)}
+			</Tabs>
 		</AdminLayout>
 	);
 }

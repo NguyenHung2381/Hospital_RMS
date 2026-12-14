@@ -6,6 +6,7 @@ const trainingFileService = require('../trainingFileService');
 const traineeService = require('./traineeService');
 const gradebookService = require('../courses/gradebookService');
 const { SESSION_IN_PROGRAM_SQL } = require('../courses/sessionScope');
+const { LEAVE_OF_SESSION_SQL } = require('../courses/sessionLeaveSql');
 const { TRAINEE_OF_USER_SQL } = require('./traineeOfUser');
 const docCheckService = require('../registration/docCheck/docCheckService');
 const docCheckWorker = require('../registration/docCheck/docCheckWorker');
@@ -15,6 +16,7 @@ const mailQueue = require('../../notifications/mailQueue');
 const rejectionLetters = require('../../notifications/rejectionLetters');
 const trainingCenter = require('../trainingCenter');
 const { labelOf } = require('../registration/registrationFileKinds');
+const { realEmail } = require('../../../utils/maskEmail');
 
 // ─── Hồ sơ học viên đầy đủ (giai đoạn 3, docs/ke-hoach-nang-cap-dao-tao.md) ─────
 // Chỉ đọc: điểm danh, kết quả & điểm, hồ sơ PDF của học viên.
@@ -103,11 +105,12 @@ const reviewDocument = async (docId, status, note, actorId) => {
 };
 
 // Giấy tờ bị từ chối ⇒ thư "Yêu cầu nộp lại giấy tờ" (rejectionLetters.js) tới email học viên
-// (không có thì email đã xác minh lúc đăng ký). Giấy tờ thuộc đơn đăng ký khóa (cổng công khai)
-// ⇒ in tên khóa + mã đăng ký, nộp lại ở trang Theo dõi đơn đăng ký; giấy tờ nộp ở cổng học viên
+// (không có thì email đã xác minh lúc đăng ký — đơn trước 2026-12 — rồi email khai trên đơn:
+// nhân viên chưa có email trong hồ sơ nhân sự nhận thư xác nhận ở email khai, thư này cũng vậy). Giấy tờ thuộc đơn đăng ký khóa (cổng công khai)
+// ⇒ in tên khóa, nộp lại ở trang Theo dõi đơn đăng ký; giấy tờ nộp ở cổng học viên
 // ⇒ nộp lại ở Hồ sơ cá nhân. Chạy nền — gửi lỗi không làm hỏng lượt duyệt đã ghi.
 const DOC_MAIL_SQL = `
-  SELECT t.full_name, t.user_id, COALESCE(NULLIF(t.email, ''), cr.verified_email) AS email,
+  SELECT t.full_name, t.user_id, t.email AS trainee_email, cr.verified_email, cr.snapshot,
          dt.name AS doc_type_name, crf.kind, c.name AS course_name, cr.registration_code
   FROM trainee_documents d
   JOIN trainees t ON t.id = d.trainee_id
@@ -120,25 +123,37 @@ const DOC_MAIL_SQL = `
   ORDER BY crf.uploaded_at DESC NULLS LAST
   OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`;
 
+/** Email bản khai (cột text JSON) — hỏng / đã ẩn danh ⇒ null */
+const snapshotEmail = (snapshot) => {
+	try {
+		const e = (typeof snapshot === 'string' ? JSON.parse(snapshot) : snapshot)?.email;
+		return typeof e === 'string' && e.trim() ? e.trim() : null;
+	} catch {
+		return null;
+	}
+};
+const mailOf = (row) =>
+	realEmail(row.trainee_email?.trim() || null) || row.verified_email || snapshotEmail(row.snapshot);
+
 const notifyDocumentRejected = (docId, note) =>
 	mailQueue.enqueue('giấy tờ bị từ chối', async () => {
 		const pool = await getPool();
 		const row = (await pool.request().input('id', sql.VarChar(20), docId).query(DOC_MAIL_SQL))
 			.recordset[0];
-		if (!row?.email) return;
-		const code = row.registration_code ?? null;
+		const email = row && mailOf(row);
+		if (!email) return;
 		const docLabel = row.kind ? labelOf(row.kind) : row.doc_type_name || null;
-		const viaRegistration = !!code;
+		const viaRegistration = !!row.registration_code;
 		const portal = !viaRegistration && !!row.user_id;
 		await mailService.send({
 			event: 'COURSE_ENROLLMENT',
-			to: row.email,
-			subject: trainingCenter.subjectOf(`Yêu cầu nộp lại giấy tờ${code ? ` – mã ${code}` : ''}`),
+			to: email,
+			subject: trainingCenter.subjectOf('Yêu cầu nộp lại giấy tờ'),
 			html: rejectionLetters.renderDocumentRejectedEmail({
 				fullName: row.full_name,
 				docLabel,
 				courseName: viaRegistration ? row.course_name : null,
-				code,
+				viaRegistration,
 				reason: note,
 				resubmitUrl: viaRegistration
 					? trainingCenter.appUrl('/tra-cuu-don-dang-ky')
@@ -279,21 +294,6 @@ const removeMyDocument = async (userId, docId) => {
 
 // ─── Điểm danh theo từng khóa ──────────────────────────────────────────────
 const SESSION_KIND_SQL = `COALESCE(s.session_kind, CASE WHEN pl.lesson_kind = 'rotation' THEN 'practice' ELSE 'theory' END)`;
-
-// Đơn xin phép ĐÃ DUYỆT (attendance_leave_requests) phủ buổi học s của lượt ghi danh e:
-// đơn của tài khoản gắn hồ sơ học viên, trùng ngày, đúng khóa (đơn không ghi khóa thì
-// áp mọi khóa), cả ngày hoặc ca giao giờ buổi học. 'absent' = nghỉ có phép, 'late' =
-// muộn có phép; có cả 2 thì lấy 'absent'. Chỉ để hiển thị — không đổi attendance.status
-// (chuyên cần / điều kiện thi vẫn tính như cũ).
-const LEAVE_OF_SESSION_SQL = (s, e) => `(
-      SELECT MIN(lr.type) FROM attendance_leave_requests lr
-      JOIN trainees t_lr ON t_lr.id = ${e}.trainee_id
-      WHERE lr.status = 'approved' AND lr.user_id IN (t_lr.user_id, t_lr.staff_user_id)
-        AND ${s}.session_date BETWEEN lr.from_date AND lr.to_date
-        AND (lr.course_id IS NULL OR lr.course_id = ${e}.course_id)
-        AND (lr.shift_id IS NULL OR ${s}.start_time IS NULL OR EXISTS (
-          SELECT 1 FROM work_shifts w WHERE w.id = lr.shift_id
-            AND ${s}.start_time < w.end_time AND COALESCE(${s}.end_time, ${s}.start_time) > w.start_time)))`;
 
 const attendance = async (traineeId) => {
 	const pool = await getPool();

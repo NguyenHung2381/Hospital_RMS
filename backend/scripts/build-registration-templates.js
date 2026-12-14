@@ -12,12 +12,12 @@
  * script giữ lại để dựng lại khi phòng Đào tạo đổi mẫu.
  *
  * Thẻ trong mẫu (khai báo ở registrationDocumentService.js):
- *   Đơn: kinh_gui ho_ten_hoa dan_toc ngay_sinh que_quan cccd ngay_cap noi_cap dia_chi
- *        dien_thoai email truong_tot_nghiep nam_tn chuyen_nganh_tn co_quan
- *        chuyen_nganh_cong_tac tham_nien khoa_hoc ngay thang nam ho_ten ma_dang_ky
+ *   Đơn (BMĐT.11.011 bản 1.3): kinh_gui ho_ten_hoa ngay_sinh que_quan cccd ngay_cap noi_cap
+ *        dia_chi dien_thoai email truong_tot_nghiep nam_tn chuyen_nganh_tn khoa_phong tham_nien
+ *        khoa_hoc ngay thang nam ho_ten
  *   Đơn ngoại viện (mẫu "đăng ký đào tạo online" — gửi BGĐ + TT ĐT-CĐT, cam kết học phí):
  *        ho_ten_thuong ngay_sinh dia_chi_thuong_tru cccd ngay_cap noi_cap dia_chi dien_thoai email
- *        truong_tot_nghiep nam_tn trinh_do co_quan khoa_hoc ngay thang nam ho_ten ma_dang_ky
+ *        truong_tot_nghiep nam_tn trinh_do co_quan khoa_hoc ngay thang nam ho_ten
  *   Tờ trình: khoa_hoa khoa nam ten_lop tu_ngay den_ngay kinh_phi
  *        {#people}stt staff_number full_name birth_year qualification{/people}
  *        ky_thuat co_chung_chi de_xuat khoa_khac ly_do
@@ -160,46 +160,62 @@ const writeTemplate = (zip, xml, file) => {
 
 // ---------------------------------------------------------------- Đơn đăng ký
 const buildApplication = () => {
+	// Mẫu BMĐT.11.011 bản 1.3 (2026-12): bỏ Dân tộc, gộp "Cơ quan / Chuyên ngành đang công tác"
+	// thành "Khoa/Phòng/TT đang công tác", không còn dòng mã đăng ký
 	const { zip, xml } = readDocument('don-dang-ky-dtlt.goc.docx');
 	const ed = makeEditor(xml);
 	if (ed.count !== 39) throw new Error(`Mẫu đơn đổi cấu trúc: ${ed.count} đoạn (mong đợi 39)`);
 
-	// "Khoa/Phòng/TT………" ⇒ cả cụm do code dựng theo nguồn (nội viện / ngoại viện)
+	// "Khoa/Phòng/TT" + cụm chấm (2 run) ⇒ cả cụm do code dựng theo khoa của người đăng ký
 	ed.edit(
-		7,
+		10,
 		'Khoa/Phòng/TT',
-		mapTexts((t) => (t.startsWith('Khoa/Phòng/TT') ? '{kinh_gui}' : t)),
+		mapTexts((t) => (t.startsWith('Khoa/Phòng/TT') ? '{kinh_gui}' : /^…[….]*$/.test(t) ? '' : t)),
 	);
-	ed.edit(9, 'Dân tộc', dotsToTags(['ho_ten_hoa', 'dan_toc']));
-	ed.edit(10, 'Ngày sinh', dotsToTags(['ngay_sinh']));
-	ed.edit(11, 'Quê quán', dotsToTags(['que_quan']));
-	ed.edit(12, 'CCCD', dotsToTags(['cccd', null]));
-	ed.edit(13, 'Nơi cấp', dotsToTags(['ngay_cap', 'noi_cap']));
-	ed.edit(14, 'Địa chỉ liên hệ', dotsToTags(['dia_chi']));
-	ed.edit(15, 'Điện thoại', dotsToTags(['dien_thoai']));
-	ed.edit(16, 'Email', dotsToTags(['email']));
-	ed.edit(17, 'Năm TN', dotsToTags(['truong_tot_nghiep', 'nam_tn']));
-	ed.edit(20, '………', dotsToTags(['chuyen_nganh_tn']));
-	ed.edit(21, 'Cơ quan đang công tác', dotsToTags(['co_quan']));
-	ed.edit(22, 'Chuyên ngành đang công tác', dotsToTags(['chuyen_nganh_cong_tac']));
-	ed.edit(23, 'Thâm niên', dotsToTags(['tham_nien']));
-	ed.edit(24, 'Khóa đào tạo', dotsToTags(['khoa_hoc']));
-	ed.edit(
-		33,
-		'Nghệ An, ngày',
-		mapTexts(() => 'Nghệ An, ngày {ngay} tháng {thang} năm {nam}'),
+	// Bản 1.3 tách nhãn và dòng chấm thành run riêng ⇒ dotsToTags không thấy chữ ở trước / sau:
+	// thẻ đứng đầu run thì thêm 1 dấu cách, thẻ trường tốt nghiệp thêm khoảng cách trước "Năm TN"
+	const spaced = (tags) => (p) =>
+		mapTexts((t) => (t.startsWith('{') ? ` ${t}` : t))(dotsToTags(tags)(p));
+	ed.edit(12, 'Họ và tên', dotsToTags(['ho_ten_hoa', null]));
+	ed.edit(13, 'Ngày sinh', spaced(['ngay_sinh', null]));
+	ed.edit(14, 'Quê quán', spaced(['que_quan', null]));
+	ed.edit(15, 'CCD', dotsToTags(['cccd', null]));
+	ed.edit(16, 'ơi cấp', (p) =>
+		mapTexts((t) => (t === '{noi_cap}' ? ' {noi_cap}' : t))(
+			dotsToTags(['ngay_cap', 'noi_cap', null])(p),
+		),
 	);
+	ed.edit(17, 'Địa chỉ liên hệ', dotsToTags(['dia_chi', null]));
+	ed.edit(18, 'Điện thoại', spaced(['dien_thoai', null]));
+	ed.edit(19, 'Email', spaced(['email', null]));
+	ed.edit(20, 'Năm TN', (p) =>
+		mapTexts((t) =>
+			t === '{truong_tot_nghiep}' ? '{truong_tot_nghiep}   ' : t === '{nam_tn}' ? ' {nam_tn}' : t,
+		)(dotsToTags(['truong_tot_nghiep', 'nam_tn', null])(p)),
+	);
+	// Dòng chấm chia 3 run, 2 run cuối chỉ có dấu "." ⇒ bỏ
+	ed.edit(23, '………', (p) =>
+		mapTexts((t) => (/^\.+$/.test(t) ? '' : t))(dotsToTags(['chuyen_nganh_tn'])(p)),
+	);
+	ed.edit(24, 'đang công tác', dotsToTags(['khoa_phong']));
+	ed.edit(25, 'Thâm niên', dotsToTags(['tham_nien', null]));
+	ed.edit(26, 'Khóa đào tạo', dotsToTags(['khoa_hoc', null]));
+	// Ngày lập đơn: 2 run ("Nghệ An" + ", ngày … năm") ⇒ run đầu mang cả câu, run sau để trống
+	ed.edit(33, 'Nghệ An', (p) => {
+		let first = true;
+		return mapTexts(() => {
+			if (!first) return '';
+			first = false;
+			return 'Nghệ An, ngày {ngay} tháng {thang} năm {nam}';
+		})(p);
+	});
 	// Tên in dưới chỗ ký: đoạn trống cuối của ô ký, chữ đậm, chừa chỗ ký phía trên
 	ed.edit(36, '', (p) =>
-		fillEmpty('{ho_ten}', (s) =>
-			s
-				.replace('<w:b w:val="0"/><w:bCs w:val="0"/>', '<w:b w:val="1"/><w:bCs w:val="1"/>')
-				.replace('<w:i w:val="1"/><w:iCs w:val="1"/>', '<w:i w:val="0"/><w:iCs w:val="0"/>'),
-		)(p).replace('w:after="200" w:before="0"', 'w:after="200" w:before="600"'),
+		fillEmpty('{ho_ten}', (x) => x.replace('<w:i/>', '<w:b/><w:bCs/>'))(p).replace(
+			'<w:pStyle w:val="ListParagraph"/>',
+			'<w:pStyle w:val="ListParagraph"/><w:spacing w:before="1100"/>',
+		),
 	);
-	// Bù chiều cao: bỏ 1 đoạn trống sau bảng ký, đoạn cuối mang dòng mã đăng ký
-	ed.edit(37, '', () => '');
-	ed.edit(38, '', fillEmpty('Mã đăng ký: {ma_dang_ky}'));
 
 	writeTemplate(zip, ed.build(), 'don-dang-ky-dtlt.docx');
 };
@@ -288,8 +304,7 @@ const buildExternalApplication = () => {
 			'<w:pStyle w:val="ListParagraph"/><w:spacing w:before="1100"/>',
 		),
 	);
-	// Đoạn trống sau bảng ký mang dòng mã đăng ký (đơn nháp bỏ chuỗi này)
-	ed.edit(33, '', fillEmpty('Mã đăng ký: {ma_dang_ky}'));
+	// Mã đăng ký đã bỏ khỏi đơn (2026-12) — đoạn trống sau bảng ký để nguyên
 
 	writeTemplate(zip, ed.build(), 'don-dang-ky-ngoai-vien.docx');
 };

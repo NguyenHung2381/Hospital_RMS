@@ -85,7 +85,7 @@ export default function DataRequests() {
 					khỏi danh sách; hồ sơ có sẵn hoặc còn dùng ở khóa khác thì giữ, giấy tờ còn dùng cho khóa khác cũng được giữ.{' '}
 					{row.has_email
 						? 'Nội dung trả lời được gửi cho người đăng ký qua email.'
-						: 'Người đăng ký không có email đã xác minh nên sẽ không nhận được thông báo.'}
+						: 'Người đăng ký không khai email nên sẽ không nhận được thông báo.'}
 				</>
 			),
 			label: 'Kết quả gửi người đăng ký',
@@ -117,7 +117,7 @@ export default function DataRequests() {
 				<>
 					<strong>{row.type_label}</strong> — {row.full_name ?? row.registration_code} ({row.course_name}).{' '}
 					{status === 'done' ? HINT[row.type] : 'Ghi rõ lý do và căn cứ (VD: dữ liệu pháp luật bắt buộc lưu).'}{' '}
-					{row.has_email ? 'Nội dung này được gửi cho người đăng ký qua email.' : 'Người đăng ký không có email đã xác minh — họ xem kết quả ở trang tra cứu.'}
+					{row.has_email ? 'Nội dung này được gửi cho người đăng ký qua email.' : 'Người đăng ký không khai email — họ xem kết quả ở trang tra cứu.'}
 				</>
 			),
 			label: status === 'done' ? 'Kết quả đã thực hiện' : 'Lý do không chấp nhận',

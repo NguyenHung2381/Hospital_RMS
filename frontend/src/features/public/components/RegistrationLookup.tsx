@@ -254,7 +254,7 @@ export function RegistrationLookup() {
 												{m.program_name ? ` · ${m.program_name}` : ''}
 											</span>
 											<span className={r.pickerMeta}>
-												Mã {m.registration_code} · đăng ký {formatDateOr(m.registered_at)}
+												Đăng ký {formatDateOr(m.registered_at)}
 											</span>
 										</span>
 										<span
@@ -279,7 +279,6 @@ export function RegistrationLookup() {
 					<header className={r.head}>
 						<div>
 							<h2 className={r.name}>{status.full_name}</h2>
-							<div className={r.code}>Mã đăng ký {status.registration_code}</div>
 						</div>
 						{cfg ? (
 							<span

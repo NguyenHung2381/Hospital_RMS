@@ -156,7 +156,7 @@ const recentlyReminded = async (ids) => {
 
 /**
  * Nhắc nộp bổ sung hồ sơ: chỉ lượt đang chờ (chờ duyệt / chờ xếp lớp) có bản khai còn thiếu
- * hồ sơ bắt buộc. Thư nêu tên giấy tờ còn thiếu + mã đăng ký của chính người nhận.
+ * hồ sơ bắt buộc. Thư nêu tên giấy tờ còn thiếu.
  * @param {string} courseId
  * @param {string[]} ids
  * @param {string} actorId
@@ -194,11 +194,11 @@ const remindDossier = async (courseId, ids, actorId) => {
 		const r = rows.get(e.id);
 		if (!r) continue;
 		const missing = e.registration.files_missing.map(labelOf).join(', ');
-		const subject = `Nhắc nộp bổ sung hồ sơ đăng ký — mã ${e.registration.code}`;
+		const subject = 'Nhắc nộp bổ sung hồ sơ đăng ký khóa đào tạo';
 		const message = [
 			`Đăng ký của bạn còn thiếu hồ sơ bắt buộc: ${missing}.`,
 			courseLine(r),
-			`Vui lòng vào trang Theo dõi đơn đăng ký${base ? ` (${base}/tra-cuu-don-dang-ky)` : ''}, nhập mã đăng ký ${e.registration.code} và số CCCD đã khai để nộp bổ sung.`,
+			`Vui lòng vào trang Theo dõi đơn đăng ký${base ? ` (${base}/tra-cuu-don-dang-ky)` : ''} và nhập số CCCD đã khai để nộp bổ sung.`,
 			'Phòng Đào tạo chỉ xét duyệt khi hồ sơ đầy đủ.',
 		].join('\n\n');
 		mailQueue.enqueue('nhắc nộp hồ sơ đăng ký', () =>

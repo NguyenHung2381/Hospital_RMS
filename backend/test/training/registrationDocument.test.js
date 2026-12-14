@@ -1,7 +1,8 @@
 // Đơn đăng ký + Tờ trình khóa đào tạo liên tục (registrationDocumentService):
 // mở lại file .docx sinh ra, kiểm XML hợp lệ, giá trị đúng chỗ, không sót thẻ,
-// dòng chấm cho ô thiếu dữ liệu. Đơn nháp (chưa có mã đăng ký) và tờ trình nháp (bảng phân tích để
-// trống). Hàm thuần — không cần CSDL.
+// dòng chấm cho ô thiếu dữ liệu. Đơn không còn in mã đăng ký (bỏ 2026-12); mẫu nội viện bản 1.3
+// (khoa/phòng đang công tác, không dân tộc / chuyên ngành công tác). Đơn nháp (ngày lập để trống,
+// cùng tên file với đơn thật) và tờ trình nháp (bảng phân tích để trống). Hàm thuần — không cần CSDL.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -69,7 +70,6 @@ const SNAPSHOT = {
 };
 const APP_FULL = {
 	source: 'internal',
-	registration_code: 'DK-2026-000123',
 	created_at: new Date(2026, 11, 27, 9, 30),
 	snapshot: SNAPSHOT,
 	course_name: 'Điện tâm đồ cơ bản',
@@ -80,7 +80,7 @@ const APP_FULL = {
 test('đơn nội viện: điền đủ giá trị, kính gửi theo khoa, họ tên in hoa và thường', async () => {
 	const out = await renderApplication(APP_FULL);
 	assert.equal(out.mime, DOCX_MIME);
-	assert.equal(out.filename, 'Don-dang-ky-Nguyen-Van-Anh-DK-2026-000123.docx');
+	assert.equal(out.filename, 'Don-dang-ky-Nguyen-Van-Anh.docx');
 	const xml = documentXml(out.buffer);
 	noLeftoverTags(xml);
 	const lines = paragraphs(xml);
@@ -94,7 +94,8 @@ test('đơn nội viện: điền đủ giá trị, kính gửi theo khoa, họ 
 	has('Khoa Hồi sức tích cực');
 	assert.doesNotMatch(lines.join('\n'), /Giám đốc Bệnh viện Hữu nghị/);
 	has('NGUYỄN VĂN ÁNH');
-	has('Dân tộc: Kinh');
+	// Mẫu nội viện 1.3 bỏ dân tộc / chuyên ngành đang công tác / cơ quan
+	assert.doesNotMatch(lines.join('\n'), /Dân tộc|Chuyên ngành đang công tác|Cơ quan đang công tác/);
 	has('Ngày sinh: 05/03/1990');
 	has('Quê quán: Diễn Châu, Nghệ An');
 	has('040090001234');
@@ -106,13 +107,12 @@ test('đơn nội viện: điền đủ giá trị, kính gửi theo khoa, họ 
 	has('Trường tốt nghiệp: Đại học Y khoa Vinh');
 	has('Năm TN: 2013');
 	assert.ok(lines.includes('Điều dưỡng'), 'chuyên ngành tốt nghiệp ở dòng riêng');
-	has('Cơ quan đang công tác: Bệnh viện Hữu nghị Đa khoa Nghệ An – Khoa Hồi sức tích cực');
-	has('Chuyên ngành đang công tác: Hồi sức');
+	has('Khoa/Phòng/TT đang công tác: Khoa Hồi sức tích cực');
 	has('Thâm niên công tác: 10 năm');
 	has('Khóa đào tạo đăng ký học: Điện tâm đồ cơ bản – Khóa 01/2026');
 	has('Nghệ An, ngày 27 tháng 12 năm 2026');
 	assert.ok(lines.includes('Nguyễn Văn Ánh'), 'họ tên thường dưới chỗ ký');
-	assert.equal(lines[lines.length - 1], 'Mã đăng ký: DK-2026-000123');
+	assert.ok(!lines.some((l) => /Mã đăng ký/.test(l)), 'không in mã đăng ký');
 	// Giữ chữ phụ của mẫu gốc; giới tính không có trên mẫu
 	has('(ghi bằng tốt nghiệp có trình độ cao nhất)');
 	has('VD: Cao đẳng điều dưỡng, Bác sỹ đa khoa, BSCKI Nội khoa');
@@ -157,19 +157,18 @@ test('đơn ngoại viện: mẫu "đăng ký đào tạo online" — gửi BGĐ
 		'họ tên dưới chỗ ký',
 	);
 	assert.equal(lines.filter((l) => l.includes(BLANK)).length, 0, 'đủ dữ liệu ⇒ hết dòng chấm');
-	assert.ok(lines.includes(`Mã đăng ký: ${APP_FULL.registration_code}`));
+	assert.ok(!lines.some((l) => /Mã đăng ký/.test(l)), 'không in mã đăng ký');
 });
 
-test('đơn ngoại viện nháp: bỏ dòng mã đăng ký; thiếu dữ liệu in dòng chấm', async () => {
+test('đơn ngoại viện nháp: không dòng mã đăng ký; thiếu dữ liệu in dòng chấm', async () => {
 	const out = await renderApplication({
 		source: 'external',
-		registration_code: null,
 		created_at: null,
 		snapshot: { full_name: 'Lê Thị Hoa' },
 		course_name: 'Khóa A',
 		draft: true,
 	});
-	assert.equal(out.filename, 'Don-dang-ky-Le-Thi-Hoa-ban-nhap.docx');
+	assert.equal(out.filename, 'Don-dang-ky-Le-Thi-Hoa.docx');
 	const xml = documentXml(out.buffer);
 	noLeftoverTags(xml);
 	assert.doesNotMatch(xml, /Mã đăng ký/);
@@ -184,12 +183,11 @@ test('đơn ngoại viện nháp: bỏ dòng mã đăng ký; thiếu dữ liệu
 test('đơn thưa dữ liệu: ô thiếu in dòng chấm, không lỗi, ký tự đặc biệt được thoát', async () => {
 	const out = await renderApplication({
 		source: 'internal',
-		registration_code: 'DK-2026-000124',
 		created_at: null,
 		snapshot: { full_name: 'Trần Thị <B> & Đỗ', qualification: 'Bác sĩ' },
 		course_name: 'Khóa A',
 	});
-	assert.equal(out.filename, 'Don-dang-ky-Tran-Thi-B-Do-DK-2026-000124.docx');
+	assert.equal(out.filename, 'Don-dang-ky-Tran-Thi-B-Do.docx');
 	const xml = documentXml(out.buffer);
 	noLeftoverTags(xml);
 	const lines = paragraphs(xml);
@@ -201,10 +199,8 @@ test('đơn thưa dữ liệu: ô thiếu in dòng chấm, không lỗi, ký t�
 	assert.ok(line('Ngày cấp').includes(`Ngày cấp: ${BLANK}`));
 	assert.ok(line('Kính gửi').includes('Khoa/Phòng/TT'));
 	assert.ok(lines.some((l) => l.includes('Khoa/Phòng/TT') && l.includes('…')));
-	assert.equal(
-		line('Cơ quan đang công tác'),
-		'Cơ quan đang công tác: Bệnh viện Hữu nghị Đa khoa Nghệ An',
-	);
+	// không có khoa ⇒ dòng chấm dài để điền tay
+	assert.match(line('Khoa/Phòng/TT đang công tác'), /^Khoa\/Phòng\/TT đang công tác: …+$/);
 	assert.equal(line('Khóa đào tạo'), 'Khóa đào tạo đăng ký học: Khóa A');
 	// chuyên ngành tốt nghiệp trống ⇒ lấy trình độ
 	assert.ok(lines.includes('Bác sĩ'));
@@ -215,12 +211,11 @@ test('đơn thưa dữ liệu: ô thiếu in dòng chấm, không lỗi, ký t�
 test('đơn không có họ tên: tên file dự phòng, vẫn sinh được', async () => {
 	const out = await renderApplication({
 		source: 'external',
-		registration_code: 'X1',
 		created_at: '2026-12-27T20:00:00Z',
 		snapshot: {},
 		course_name: 'Khóa A',
 	});
-	assert.equal(out.filename, 'Don-dang-ky-nguoi-dang-ky-X1.docx');
+	assert.equal(out.filename, 'Don-dang-ky-nguoi-dang-ky.docx');
 	const lines = paragraphs(documentXml(out.buffer));
 	// 20:00 UTC = 03:00 ngày 28 giờ Việt Nam
 	assert.ok(lines.includes('Nghệ An, ngày 28 tháng 12 năm 2026'));
@@ -345,50 +340,47 @@ test('tờ trình: năm lấy theo data.year, ưu tiên hơn ngày bắt đầu;
 });
 
 // ─── Đơn nháp / tờ trình nháp ───────────────────────────────────────────────
-test('đơn nháp: không có dòng "Mã đăng ký", ngày lập để trống, không dòng chấm thừa, tên file -ban-nhap', async () => {
-	const out = await renderApplication({
-		...APP_FULL,
-		registration_code: null,
-		created_at: null,
-		draft: true,
-	});
+test('đơn nháp: ngày lập để trống, không dòng chấm thừa, cùng tên file và nội dung với đơn thật', async () => {
+	const out = await renderApplication({ ...APP_FULL, created_at: null, draft: true });
 	assert.equal(out.mime, DOCX_MIME);
-	assert.equal(out.filename, 'Don-dang-ky-Nguyen-Van-Anh-ban-nhap.docx');
-	assert.match(out.filename, /-ban-nhap\.docx$/);
+	// Bản này người học in ra, ký tay, nộp ngày khai giảng ⇒ không còn hậu tố -ban-nhap
+	assert.equal(out.filename, 'Don-dang-ky-Nguyen-Van-Anh.docx');
 	const xml = documentXml(out.buffer);
 	noLeftoverTags(xml);
-	assert.doesNotMatch(xml, /Mã đăng ký/, 'XML không còn chuỗi "Mã đăng ký"');
+	assert.doesNotMatch(xml, /Mã đăng ký/, 'XML không có chuỗi "Mã đăng ký"');
 	const lines = paragraphs(xml);
-	assert.ok(!lines.some((l) => /Mã đăng ký/.test(l)));
-	// Đoạn văn cũ của dòng mã vẫn còn (rỗng) ⇒ chiều cao trang như đơn thật, không in dòng chấm
-	assert.equal(lines[lines.length - 1].trim(), '');
 	assert.equal(lines.filter((l) => l.includes(BLANK)).length, 0, 'đủ dữ liệu ⇒ hết dòng chấm');
 	assert.match(
 		lines.find((l) => l.startsWith('Nghệ An, ngày')),
 		/^Nghệ An, ngày\s+tháng\s+năm\s*$/,
 	);
-	// Đơn thật cùng dữ liệu: nhiều hơn đúng 1 đoạn chữ ("Mã đăng ký: …") — phần còn lại y hệt
+	// Đơn thật cùng dữ liệu: chỉ khác dòng ngày lập
 	const real = paragraphs(documentXml((await renderApplication(APP_FULL)).buffer));
 	assert.equal(real.length, lines.length, 'cùng số đoạn văn');
 	assert.deepEqual(
-		lines.slice(0, -1).filter((l) => !l.startsWith('Nghệ An, ngày')),
-		real.slice(0, -1).filter((l) => !l.startsWith('Nghệ An, ngày')),
+		lines.filter((l) => !l.startsWith('Nghệ An, ngày')),
+		real.filter((l) => !l.startsWith('Nghệ An, ngày')),
 	);
-	// Không làm hỏng đơn thật sau khi đã dựng bản nháp (cache riêng)
-	assert.equal(real[real.length - 1], 'Mã đăng ký: DK-2026-000123');
+	assert.ok(real.includes('Nghệ An, ngày 27 tháng 12 năm 2026'));
 });
 
-test('đơn nháp: draft không phải true thì vẫn là đơn thật; mẫu gốc vẫn chứa đúng chuỗi mã đăng ký', async () => {
-	const out = await renderApplication({ ...APP_FULL, draft: false });
-	assert.equal(out.filename, 'Don-dang-ky-Nguyen-Van-Anh-DK-2026-000123.docx');
-	// Chặn đổi mẫu âm thầm: đơn nháp dựa vào đúng chuỗi này trong mẫu
-	for (const f of ['don-dang-ky-dtlt.docx', 'don-dang-ky-ngoai-vien.docx']) {
-		const tpl = new PizZip(fs.readFileSync(path.join(TEMPLATE_DIR, f)));
-		assert.ok(
-			tpl.file('word/document.xml').asText().includes('Mã đăng ký: {ma_dang_ky}'),
-			`${f} phải chứa nguyên chuỗi "Mã đăng ký: {ma_dang_ky}" trong 1 thẻ w:t`,
-		);
+test('đơn: mã đăng ký truyền vào bị bỏ qua; mẫu không còn thẻ mã đăng ký / dân tộc / chuyên ngành công tác', async () => {
+	const out = await renderApplication({ ...APP_FULL, registration_code: 'DK-2026-000123' });
+	assert.equal(out.filename, 'Don-dang-ky-Nguyen-Van-Anh.docx');
+	assert.doesNotMatch(documentXml(out.buffer), /DK-2026-000123|Mã đăng ký/);
+	// Chặn đổi mẫu âm thầm: thẻ mẫu khớp đúng các trường service điền
+	const tpl = (f) =>
+		new PizZip(fs.readFileSync(path.join(TEMPLATE_DIR, f))).file('word/document.xml').asText();
+	const internal = tpl('don-dang-ky-dtlt.docx');
+	const external = tpl('don-dang-ky-ngoai-vien.docx');
+	for (const xml of [internal, external]) {
+		assert.doesNotMatch(xml, /Mã đăng ký|\{ma_dang_ky\}/);
+		assert.doesNotMatch(xml, /\{dan_toc\}|\{chuyen_nganh_cong_tac\}/);
 	}
+	assert.ok(internal.includes('{kinh_gui}'));
+	assert.ok(internal.includes('{khoa_phong}'));
+	assert.ok(!internal.includes('{co_quan}'));
+	assert.ok(external.includes('{co_quan}'));
 });
 
 test('tờ trình nháp (blank_analysis): đúng 1 người, mọi ô bảng phân tích để trống kể cả số đề xuất', async () => {

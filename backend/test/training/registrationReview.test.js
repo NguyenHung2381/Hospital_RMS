@@ -237,12 +237,12 @@ test('annotateEnrollments: gom cột bản khai thành registration { code, sour
 	);
 	assert.equal(plain.registration, null);
 	assert.equal('reg_code' in plain, false);
-	// Ngoại viện chưa nộp gì ⇒ thiếu 3 loại bắt buộc (theo thứ tự khai báo; quyết định cử đi học không bắt buộc)
+	// Ngoại viện chưa nộp gì ⇒ thiếu 2 loại bắt buộc (theo thứ tự khai báo; CCHN / quyết định cử đi học không bắt buộc)
 	assert.deepEqual(ext.registration, {
 		code: 'DKAAAA',
 		source: 'external',
 		has_dossier: false,
-		files_missing: ['national_id', 'degree', 'license'],
+		files_missing: ['national_id', 'degree'],
 		amendments: 2,
 	});
 	assert.deepEqual(extFull.registration, {

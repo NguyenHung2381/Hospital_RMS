@@ -62,21 +62,17 @@ module.exports = {
 		[`GET ${API}/public/upload-policy`]: 'Định dạng & dung lượng file được nhận (không nhạy cảm)',
 		[`POST ${API}/public/lookup`]: 'Cổng công khai — tra cứu trạng thái đăng ký',
 		[`POST ${API}/public/course-registration`]:
-			'Cổng công khai — đăng ký khóa học (captcha, OTP email, giới hạn theo CCCD / mã NV, mọi nhánh cùng phản hồi)',
+			'Cổng công khai — đăng ký khóa học (captcha, giới hạn theo CCCD / mã NV, mọi nhánh cùng phản hồi)',
 		[`GET ${API}/public/course-registration/rules`]:
 			'Cổng công khai — nội quy lớp học + cấu hình form đăng ký (không chứa dữ liệu nghiệp vụ)',
 		[`POST ${API}/public/course-registration/staff-check`]:
 			'Cổng công khai — tra nhân viên nội viện khi đăng ký khóa học (phải khớp cả mã NV + họ tên như đăng ký hội nghị, chỉ trả họ tên/khoa/trình độ/email đã che, có rate-limit + giới hạn theo mã NV)',
-		[`POST ${API}/public/course-registration/email-otp`]:
-			'Cổng công khai — gửi OTP xác minh email trước khi đăng ký (captcha, giới hạn theo email / mã NV, phản hồi luôn cùng hình dạng)',
-		[`POST ${API}/public/course-registration/email-otp/verify`]:
-			'Cổng công khai — đổi OTP lấy email_token 30 phút (giới hạn lượt thử mỗi mã, sai/hết hạn cùng 1 lỗi)',
 		[`POST ${API}/public/course-registration/lookup`]:
 			'Cổng công khai — Theo dõi đơn đăng ký chỉ bằng số CCCD trong body (chủ dự án chấp nhận 2026-12-03: ai biết CCCD là xem được đơn; rate-limit theo IP + lượt sai theo CCCD, không có đơn ⇒ 404)',
 		[`POST ${API}/public/course-registration/:code/status`]:
 			'Cổng công khai — trạng thái đăng ký theo mã + CCCD/email/download_token trong body (sai mã hay sai yếu tố đều 404, giới hạn theo mã)',
 		[`POST ${API}/public/course-registration/draft/application`]:
-			'Cổng công khai — Đơn đăng ký nháp (.docx) của nội viện: phải khớp lại mã NV + họ tên (sai ⇒ 404 chung), không trả gì ngoài dữ liệu người đó vừa gõ + khoa / trình độ như staff-check, rate-limit theo IP + theo mã NV',
+			'Cổng công khai — Đơn đăng ký nháp (.docx): nội viện phải khớp lại mã NV + họ tên (sai ⇒ 404 chung); chỉ chứa dữ liệu người đó vừa gõ (+ khoa / trình độ như staff-check với nội viện), rate-limit theo IP + theo mã NV',
 		[`POST ${API}/public/course-registration/draft/proposal`]:
 			'Cổng công khai — Tờ trình nháp + Bảng phân tích để trống (.docx) của nội viện: khớp lại mã NV + họ tên, chỉ 1 người (chính người đó), rate-limit theo IP + theo mã NV',
 		[`POST ${API}/public/course-registration/:code/details`]:

@@ -67,6 +67,8 @@ const toPayload = (form: CourseFormData) => ({
 	description: form.description || null,
 	prerequisites: form.prerequisites.map((s) => s.trim()).filter(Boolean),
 	objectives: form.objectives.map((s) => s.trim()).filter(Boolean),
+	// Chỉ khi tạo khóa theo lớp (CourseFormModal): link nhóm Zalo của lớp 1 theo chương trình
+	...(form.zalo_groups && Object.keys(form.zalo_groups).length ? { zalo_groups: form.zalo_groups } : {}),
 	...(form.custom ? { custom: form.custom, form_variant: 'admin' } : {}),
 });
 
@@ -92,6 +94,95 @@ export const getCourses = (params?: CourseListParams) => {
 	return apiClient.get<CourseListResponse>(`/courses?${new URLSearchParams(entries).toString()}`);
 };
 export const getCourse = (id: string) => apiClient.get<Course>(`/courses/${seg(id)}`);
+
+// ─── Vân tay học viên của khóa (tab Vân tay) ─────────────────────────────
+export interface CourseFingerprintItem {
+	enrollment_id: string;
+	trainee_id: string;
+	full_name: string;
+	internal: boolean;
+	program_id: string | null;
+	program_name: string | null;
+	/** Mã gõ trên máy khi đăng ký vân tay (8 số của mã HV); null = mã cũ không đưa lên máy được */
+	pin: string | null;
+	fingers: number;
+	registered: boolean;
+	/** Máy đã có mã của học viên (dù chưa có vân tay) */
+	on_device: boolean;
+	devices: string[];
+	last_punch_at: string | null;
+}
+export interface CourseFingerprints {
+	device_method: boolean;
+	training_devices: number;
+	total: number;
+	registered: number;
+	missing: number;
+	items: CourseFingerprintItem[];
+}
+export const getCourseFingerprints = (id: string, programId?: string) =>
+	apiClient.get<CourseFingerprints>(
+		`/courses/${seg(id)}/fingerprints${programId ? `?program_id=${encodeURIComponent(programId)}` : ''}`,
+	);
+
+// ─── Bảng chấm công của khóa (tab Chấm công) ─────────────────────────────
+/** present có mặt · late muộn · absent vắng · excused vắng có phép · unmarked chưa điểm danh · upcoming chưa tới · duty ca trực */
+export type TimesheetCode = 'present' | 'late' | 'absent' | 'excused' | 'unmarked' | 'upcoming' | 'duty';
+export interface TimesheetTotals {
+	present: number;
+	late: number;
+	absent: number;
+	excused: number;
+	unmarked: number;
+	duty: number;
+}
+export interface TimesheetShiftCell {
+	name: string | null;
+	code: string | null;
+	status: TimesheetCode;
+	check_in: string | null;
+	check_out: string | null;
+	late_min: number | null;
+}
+export interface CourseTimesheetItem {
+	enrollment_id: string;
+	trainee_id: string;
+	full_name: string;
+	internal: boolean;
+	program_id: string | null;
+	program_name: string | null;
+	sessions: Record<string, TimesheetCode>;
+	session_totals: TimesheetTotals;
+	days: Record<string, { code: TimesheetCode | null; shifts: TimesheetShiftCell[] }>;
+	shift_totals: TimesheetTotals;
+	/** Có trong bảng "Theo ca": ngoại viện, 1 dòng mỗi học viên (2 chương trình cùng khóa chỉ hiện 1 lần) */
+	in_shift_view: boolean;
+}
+export interface CourseTimesheet {
+	course: { id: string; name: string; attendance_mode: string };
+	from: string;
+	to: string;
+	today: string;
+	max_days: number;
+	/** null = khóa không chấm theo buổi học */
+	sessions: { id: string; date: string; start_time: string | null; end_time: string | null; title: string | null }[] | null;
+	/** null = khóa không chấm theo ca */
+	days: string[] | null;
+	items: CourseTimesheetItem[];
+}
+export interface CourseTimesheetQuery {
+	program_id?: string;
+	from?: string;
+	to?: string;
+}
+const timesheetQs = (q: CourseTimesheetQuery) => {
+	const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();
+	return qs ? `?${qs}` : '';
+};
+export const getCourseTimesheet = (id: string, q: CourseTimesheetQuery) =>
+	apiClient.get<CourseTimesheet>(`/courses/${seg(id)}/timesheet${timesheetQs(q)}`);
+export const exportCourseTimesheet = (id: string, q: CourseTimesheetQuery) =>
+	apiClient.postBlob(`/courses/${seg(id)}/timesheet/export-excel`, q);
 /** `warnings`: khóa ĐÃ tạo nhưng bước phụ (nhận người từ danh sách chờ) lỗi — không tạo lại khóa */
 export const createCourse = (form: CourseFormData) =>
 	apiClient.post<Course & { warnings?: string[] }>('/courses', toPayload(form));
@@ -234,10 +325,6 @@ export const suggestClassDates = (courseId: string, programId: string) =>
 
 // ─── Cài đặt form đăng ký công khai (/dang-ky-khoa-hoc) ──────────────────
 export interface RegistrationSettings {
-	/** Bắt xác minh email bằng mã OTP gửi về mail trước khi gửi đăng ký */
-	email_otp_required: boolean;
-	/** Gửi mail toàn hệ thống đang bật (tắt thì không ai nhận được mã OTP) */
-	mail_enabled: boolean;
 	/** Tự kiểm tra loại file hồ sơ (OCR / mã QR) — chỉ cảnh báo người duyệt */
 	doc_check_enabled: boolean;
 	/** Máy chủ có OCR (Tesseract) — không có thì chỉ kiểm được PDF có chữ + mã QR */
@@ -245,7 +332,7 @@ export interface RegistrationSettings {
 }
 export const getRegistrationSettings = () => apiClient.get<RegistrationSettings>('/courses/registration-settings');
 export const updateRegistrationSettings = (
-	data: Partial<Pick<RegistrationSettings, 'email_otp_required' | 'doc_check_enabled'>>,
+	data: Partial<Pick<RegistrationSettings, 'doc_check_enabled'>>,
 ) =>
 	apiClient.put<RegistrationSettings>('/courses/registration-settings', data);
 

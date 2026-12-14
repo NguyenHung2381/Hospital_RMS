@@ -66,6 +66,17 @@ const USERS = {
 		locked_until: null,
 		must_change_password: false,
 	},
+	admin: {
+		id: 'U7',
+		username: 'admin',
+		email: 'admin@bv.vn',
+		password: bcrypt.hashSync('admin', 4),
+		is_active: 1,
+		totp_enabled: 0,
+		failed_login_count: 0,
+		locked_until: null,
+		must_change_password: false,
+	},
 	weak2fa: {
 		id: 'U6',
 		username: 'weak2fa',
@@ -180,6 +191,26 @@ test('mật khẩu yếu + TK bật 2FA: cờ được ghi TRƯỚC khi trả pr
 	const r = await authService.login('weak2fa', 'weak2fa');
 	assert.equal(r.requires_2fa, true);
 	assert.equal(flagUpdates(before).length, 1);
+});
+
+test('admin/admin ngoài production → không bị buộc đổi mật khẩu; production thì vẫn bị', async () => {
+	const prev = process.env.NODE_ENV;
+	try {
+		process.env.NODE_ENV = 'development';
+		const before = log.length;
+		const r = await authService.login('admin', 'admin');
+		assert.equal(r.user.must_change_password, false);
+		assert.equal(flagUpdates(before).length, 0);
+
+		process.env.NODE_ENV = 'production';
+		const again = log.length;
+		const p = await authService.login('admin', 'admin');
+		assert.equal(p.user.must_change_password, true);
+		assert.equal(flagUpdates(again).length, 1);
+	} finally {
+		process.env.NODE_ENV = prev;
+		USERS.admin.must_change_password = false;
+	}
 });
 
 test('mật khẩu đạt chính sách → không bật cờ bắt buộc đổi', async () => {

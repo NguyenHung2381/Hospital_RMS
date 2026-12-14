@@ -215,7 +215,7 @@ const BUSINESS_MODULES = [
 						'PERM-CRS-APPROVE',
 						'approve',
 						'Duyệt đăng ký khóa học',
-						'Duyệt / từ chối đăng ký khóa học của học viên; bật / tắt OTP xác minh email và tự kiểm tra file hồ sơ của form đăng ký công khai',
+						'Duyệt / từ chối đăng ký khóa học của học viên; bật / tắt tự kiểm tra file hồ sơ của form đăng ký công khai',
 					),
 					p(
 						'PERM-CRS-REOPEN',

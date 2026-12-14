@@ -2,7 +2,6 @@ const service = require('./publicPortalService');
 const { clientOf } = require('../training/registration/registrationConsent');
 const courseRegistration = require('./publicCourseRegistrationService');
 const regCtrl = require('./publicCourseRegistrationController');
-const emailOtp = require('../training/registration/registrationEmailOtpService');
 const registrationFileService = require('../training/registration/registrationFileService');
 const seminarPublicService = require('../seminars/seminarPublicService');
 const seminarTestQrService = require('../seminars/seminarTestQrService');
@@ -111,20 +110,10 @@ const register = asyncHandler(async (req, res) => {
 	) {
 		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
 	}
-	// OTP email (mặc định bật): bản khai phải mang email_token còn hạn — đối chiếu email
-	// của token với email đăng ký (nội viện: email trong hồ sơ nhân sự) ở service.
-	const otpRequired = await emailOtp.isRequired();
-	const emailProof = otpRequired ? emailOtp.readToken(req.body.email_token) : null;
-	if (otpRequired && !emailProof) return error(res, courseRegistration.EMAIL_NOT_VERIFIED, 400);
 	const ack = await guarded(
 		registerChecks(req.body),
 		req.ip,
-		() =>
-			service.register(req.body, byKind, req.formCustom, {
-				otpRequired,
-				emailProof,
-				client: clientOf(req),
-			}),
+		() => service.register(req.body, byKind, req.formCustom, { client: clientOf(req) }),
 		undefined,
 		// Chỉ 'sai mã NV / họ tên' là lượt sai (khóa học đóng, lớp đầy... không tính)
 		regCtrl.staffMiss,

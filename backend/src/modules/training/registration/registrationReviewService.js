@@ -282,7 +282,6 @@ const renderApplicationFor = async (reg) => {
 	if (!ctx) throw httpError(404, 'Không tìm thấy lượt ghi danh.');
 	return registrationDocumentService.renderApplication({
 		source: reg.source,
-		registration_code: reg.registration_code,
 		created_at: reg.created_at,
 		snapshot: reg.snapshot ?? {},
 		course_name: ctx.course_name,

@@ -493,7 +493,7 @@ export default function MyTraining() {
 	useRealtimeUpdate(['course', 'course_enrollment', 'lecturer_assignment'], load);
 
 	// Nhân viên đăng ký qua form công khai (cùng form với ngoại viện, chọn sẵn khóa + nội viện):
-	// khai đủ thông tin, xác minh email, nhận mã đăng ký và Đơn để in.
+	// khai đủ thông tin, tải Đơn đăng ký học để in, ký và nộp ngày khai giảng.
 	const open = (c: OpenCourse) =>
 		navigate(`/dang-ky-khoa-hoc?${new URLSearchParams({ khoa: c.id, 'doi-tuong': 'noi-vien' })}`);
 
@@ -717,7 +717,7 @@ export default function MyTraining() {
 							<Card.Header
 								icon={<DocPlusSvg />}
 								title='Khóa học đang mở đăng ký'
-								sub='Đăng ký bằng form đăng ký khóa học — nhận mã đăng ký và đơn để in, phòng Đào tạo xét duyệt'
+								sub='Đăng ký bằng form đăng ký khóa học — tải đơn để in, phòng Đào tạo xét duyệt'
 							/>
 							<Card.Body>
 								<div className={styles.openGrid}>

@@ -91,21 +91,14 @@ const getSettings = asyncHandler(async (_req, res) =>
 	success(res, await registrationSettingsService.get()),
 );
 
-// Lời nhắn theo công tắc vừa đổi (mỗi lần giao diện gửi 1 công tắc)
-const settingsMessage = ({ email_otp_required: otp, doc_check_enabled: doc }) => {
-	if (typeof doc === 'boolean')
-		return doc ? 'Đã bật tự kiểm tra file hồ sơ' : 'Đã tắt tự kiểm tra file hồ sơ';
-	return otp ? 'Đã bật gửi mã OTP xác minh email' : 'Đã tắt gửi mã OTP xác minh email';
-};
+const settingsMessage = ({ doc_check_enabled: doc }) =>
+	doc ? 'Đã bật tự kiểm tra file hồ sơ' : 'Đã tắt tự kiểm tra file hồ sơ';
 
 const updateSettings = asyncHandler(async (req, res) =>
 	success(
 		res,
 		await registrationSettingsService.update(
-			{
-				email_otp_required: req.body.email_otp_required,
-				doc_check_enabled: req.body.doc_check_enabled,
-			},
+			{ doc_check_enabled: req.body.doc_check_enabled },
 			req.user.id,
 		),
 		settingsMessage(req.body),

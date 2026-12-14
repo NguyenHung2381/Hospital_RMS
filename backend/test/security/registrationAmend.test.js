@@ -1,10 +1,12 @@
 // Người đăng ký tự sửa bản khai khóa ĐTLT (public/publicRegistrationAmendService.js), CSDL giả:
 //   - chỉ khi lượt ghi danh còn chờ duyệt / danh sách chờ; tối đa MAX_AMENDMENTS lần
-//   - không đổi được đối tượng; không có gì thay đổi ⇒ 400; họ tên ký phải khớp họ tên mới
+//   - không đổi được đối tượng; không có gì thay đổi ⇒ 400; không còn gõ họ tên để ký
+//     (signature_name của bản ghi = họ tên sau khi sửa)
 //   - nội viện: họ tên / mã NV / khoa / trình độ giữ nguyên theo hồ sơ nhân sự
 //   - ghi trước → sau, cờ sửa định danh, bản ghi ký nối chuỗi mã băm (prev_hash)
-//   - OTP bật: email bản sửa phải khớp token; 2 lượt sửa cùng lúc ⇒ lượt sau 409
-//   - validator: yếu tố thứ hai nằm trong access, phải có lý do + cam kết + chữ ký
+//   - không còn OTP: verified_email giữ nguyên; thư báo tới email hồ sơ nhân sự (nội viện) hoặc
+//     email của bản khai mới, không in mã đăng ký; 2 lượt sửa cùng lúc ⇒ lượt sau 409
+//   - validator: yếu tố thứ hai nằm trong access, phải có lý do + cam kết
 process.env.JWT_SECRET = 'test-secret';
 process.env.TOTP_ENC_KEY = 'a'.repeat(64);
 const test = require('node:test');
@@ -34,8 +36,6 @@ require('../../src/modules/notifications/mailService').send = async (m) => {
 };
 const mailQueue = require('../../src/modules/notifications/mailQueue');
 const svc = require('../../src/modules/public/publicRegistrationAmendService');
-const emailOtp = require('../../src/modules/training/registration/registrationEmailOtpService');
-const { signToken } = require('../../src/utils/keys');
 const { verifyRecord } = require('../../src/modules/training/registration/registrationConsent');
 const validators = require('../../src/modules/public/courseRegistration.validators');
 
@@ -67,7 +67,6 @@ const body = (over = {}) => ({
 	reason: 'Gõ nhầm số điện thoại',
 	declared_true: true,
 	data_consent: true,
-	signature_name: 'Nguyễn Thị Hoa',
 	...over,
 });
 const reset = () => {
@@ -94,6 +93,7 @@ test('sửa số điện thoại: ghi trước → sau, bản khai mới, bản 
 		{ key: 'phone', before: '0911222333', after: '0988777666' },
 	]);
 	assert.equal(ins.reason, 'Gõ nhầm số điện thoại');
+	assert.equal(ins.signature_name, 'Nguyễn Thị Hoa', 'ký = họ tên trên bản khai');
 	assert.equal(ins.prev_hash, 'a'.repeat(64), 'lần sửa đầu nối vào mã của bản gốc');
 	assert.ok(verifyRecord(ins.consent_record, ins.consent_hash));
 	const rec = JSON.parse(ins.consent_record);
@@ -104,12 +104,32 @@ test('sửa số điện thoại: ghi trước → sau, bản khai mới, bản 
 	assert.equal(JSON.parse(up.snapshot).phone, '0988777666');
 	assert.equal(up.count, 0, 'chặn ghi đè khi 2 lượt sửa cùng lúc');
 	assert.ok(log.some((q) => q.text === 'COMMIT'));
-	// Thư báo tới email đã xác minh: chỉ tên mục, không có giá trị
+	// Thư báo tới email của bản khai: chỉ tên mục, không có giá trị, không mã đăng ký
 	await mailQueue.drain();
 	assert.equal(mails.length, 1);
 	assert.equal(mails[0].to, 'hoa@example.com');
+	assert.equal(mails[0].subject, 'Đã sửa bản đăng ký khóa đào tạo — Khóa 1');
 	assert.ok(mails[0].html.includes(ins.consent_hash));
 	assert.ok(!mails[0].html.includes('0988777666'), 'thư không in giá trị đã sửa');
+	assert.ok(!mails[0].html.includes('DKABCDEFGHJK'), 'thư không in mã đăng ký');
+});
+
+test('ngoại viện khai trước 2026-12 có dân tộc / quê quán: sửa SĐT không xóa 2 trường form đã thôi hỏi', async () => {
+	reset();
+	const old = { ...EXT_SNAPSHOT, ethnicity: 'Kinh', hometown: 'Nghệ An' };
+	const out = await svc.amend(
+		extReg({ snapshot: old }),
+		body({ phone: '0988777666', hometown: 'Hà Nội' }),
+		null,
+	);
+	assert.deepEqual(out.fields, ['phone']);
+	const snap = JSON.parse(updated().snapshot);
+	assert.equal(snap.ethnicity, 'Kinh');
+	assert.equal(
+		snap.hometown,
+		'Nghệ An',
+		'form ngoại viện không hỏi quê quán ⇒ giá trị gửi lên bị bỏ qua',
+	);
 });
 
 test('sửa CCCD + ngày sinh: cờ định danh; lần sửa thứ 2 nối vào mã của lần 1', async () => {
@@ -128,7 +148,7 @@ test('sửa CCCD + ngày sinh: cờ định danh; lần sửa thứ 2 nối vào
 	await mailQueue.drain();
 });
 
-test('chặn: đã duyệt / từ chối, quá số lần, đổi đối tượng, không đổi gì, chữ ký lệch họ tên mới', async () => {
+test('chặn: đã duyệt / từ chối, quá số lần, đổi đối tượng, không đổi gì; sửa họ tên không cần ký lại', async () => {
 	reset();
 	for (const status of ['approved', 'rejected', 'completed'])
 		await assert.rejects(svc.amend(extReg({ enrollment_status: status }), body(), null), {
@@ -145,18 +165,15 @@ test('chặn: đã duyệt / từ chối, quá số lần, đổi đối tượn
 		assert.match(e.message, /chưa thay đổi/);
 		return true;
 	});
-	// Sửa họ tên thì phải ký theo họ tên MỚI
-	await assert.rejects(svc.amend(extReg(), body({ full_name: 'Nguyễn Thị Hòa' }), null), {
-		statusCode: 400,
-	});
 	assert.ok(!inserted(), 'không ghi gì');
-	// Danh sách chờ vẫn sửa được
+	// Danh sách chờ vẫn sửa được; signature_name (FE cũ gửi lên) bị bỏ qua — ký theo họ tên MỚI
 	const ok = await svc.amend(
 		extReg({ enrollment_status: 'waitlisted' }),
-		body({ full_name: 'Nguyễn Thị Hòa', signature_name: 'nguyễn thị hòa' }),
+		body({ full_name: 'Nguyễn Thị Hòa', signature_name: 'Người khác' }),
 		null,
 	);
 	assert.equal(ok.identity_changed, true);
+	assert.equal(inserted().signature_name, 'Nguyễn Thị Hòa');
 	await mailQueue.drain();
 });
 
@@ -197,7 +214,6 @@ test('nội viện: họ tên / mã NV / khoa / trình độ giữ theo hồ sơ
 			reason: 'Đổi số điện thoại',
 			declared_true: true,
 			data_consent: true,
-			signature_name: 'Lê Văn Bình',
 		},
 		null,
 	);
@@ -207,73 +223,41 @@ test('nội viện: họ tên / mã NV / khoa / trình độ giữ theo hồ sơ
 	assert.equal(snap.department_id, 'K1');
 	assert.equal(snap.qualification, 'Bác sĩ');
 	assert.equal(updated().invoice_org_name, null);
+	assert.equal(inserted().signature_name, 'Lê Văn Bình');
+	// Thư báo tới email trong hồ sơ nhân sự
 	await mailQueue.drain();
+	assert.deepEqual(
+		mails.map((m) => m.to),
+		[staffEmail],
+	);
 });
 
-test('OTP bật: email bản sửa phải khớp token; nội viện có email hồ sơ ⇒ token của đúng nhân viên', async () => {
+test('đổi email không cần xác minh: verified_email giữ nguyên, thư báo tới email mới', async () => {
 	reset();
-	const tokenFor = (email, sid) =>
-		emailOtp.readToken(
-			signToken(
-				'registration-email',
-				// jti như token thật (verify) — mỗi token chỉ dùng được 1 lần (hardening H050)
-				{
-					eh: emailOtp.hashEmail(email),
-					jti: require('crypto').randomUUID(),
-					...(sid ? { sid } : {}),
-				},
-				'30m',
-			),
-		);
-	// Token phát sai cách ⇒ readToken null ⇒ coi như chưa xác minh
-	await assert.rejects(
-		svc.amend(extReg(), body({ email: 'moi@example.com' }), null, {
-			otpRequired: true,
-			emailProof: null,
-		}),
-		{ statusCode: 400 },
-	);
-	// Token của email cũ không dùng cho email mới
-	await assert.rejects(
-		svc.amend(extReg(), body({ email: 'moi@example.com' }), null, {
-			otpRequired: true,
-			emailProof: tokenFor('hoa@example.com'),
-		}),
-		{ statusCode: 400 },
-	);
 	await svc.amend(extReg(), body({ email: 'moi@example.com' }), null, {
+		// Tham số OTP cũ (nếu còn ai truyền) không còn tác dụng
 		otpRequired: true,
-		emailProof: tokenFor('moi@example.com'),
+		emailProof: null,
 	});
-	assert.equal(updated().verified_email, 'moi@example.com');
-	assert.equal(updated().email_changed, true);
-
-	// Nội viện có email hồ sơ: token phải gửi tới email hồ sơ VÀ của đúng nhân viên
-	const intReg = extReg({
-		source: 'internal',
-		staff_user_id: 'U1',
-		snapshot: { full_name: 'Lê Văn Bình', phone: '0911' },
-	});
-	const intBody = {
-		source: 'internal',
-		full_name: 'Lê Văn Bình',
-		phone: '0922',
-		reason: 'Đổi số điện thoại',
-		declared_true: true,
-		data_consent: true,
-		signature_name: 'Lê Văn Bình',
-	};
-	reset();
-	await assert.rejects(
-		svc.amend(intReg, intBody, null, { otpRequired: true, emailProof: tokenFor(staffEmail, 'U2') }),
-		{ statusCode: 400 },
-	);
-	await svc.amend(intReg, intBody, null, {
-		otpRequired: true,
-		emailProof: tokenFor(staffEmail, 'U1'),
-	});
-	assert.equal(updated().verified_email, staffEmail);
+	assert.equal(JSON.parse(updated().snapshot).email, 'moi@example.com');
+	assert.equal(updated().verified_email, 'hoa@example.com', 'email đã xác minh cũ giữ nguyên');
+	assert.equal(updated().email_changed, false);
 	await mailQueue.drain();
+	assert.deepEqual(
+		mails.map((m) => m.to),
+		['moi@example.com'],
+	);
+
+	// Bản khai sau khi bỏ OTP (verified_email null) ⇒ vẫn null
+	reset();
+	await svc.amend(extReg({ verified_email: null }), body({ phone: '0900000001' }), null);
+	assert.equal(updated().verified_email, null);
+	assert.equal(updated().email_changed, false);
+	await mailQueue.drain();
+	assert.deepEqual(
+		mails.map((m) => m.to),
+		['hoa@example.com'],
+	);
 });
 
 test('trường tùy chỉnh: so theo giá trị, ghi vào form_custom_values trong cùng transaction', async () => {
@@ -311,7 +295,7 @@ const runChain = async (chain, b) => {
 		.map((e) => e.path);
 };
 
-test('validator: phải có access (CCCD / download_token), lý do, cam kết, chữ ký khớp', async () => {
+test('validator: phải có access (CCCD / download_token), lý do, cam kết; không còn chữ ký / email_token', async () => {
 	const ok = { ...body(), access: { national_id: '040301001234' }, captcha_token: 'x' };
 	assert.deepEqual(await runChain(validators.amendment, ok), []);
 	assert.ok((await runChain(validators.amendment, { ...ok, access: {} })).includes('access'));
@@ -327,44 +311,17 @@ test('validator: phải có access (CCCD / download_token), lý do, cam kết, c
 			'declared_true',
 		),
 	);
-	assert.ok(
-		(await runChain(validators.amendment, { ...ok, signature_name: 'Người khác' })).includes(
-			'signature_name',
-		),
+	// Không còn kiểm họ tên ký / email_token
+	assert.deepEqual(
+		await runChain(validators.amendment, {
+			...ok,
+			signature_name: 'Người khác',
+			email_token: 'x'.repeat(3000),
+		}),
+		[],
 	);
 	assert.ok(
 		(await runChain(validators.amendment, { ...ok, gender: 'male' })).includes('national_id'),
 		'CCCD vẫn phải khớp giới tính / năm sinh',
 	);
-});
-
-test('H050: 1 email_token chỉ dùng cho 1 lần sửa bản khai; dữ liệu sai thì không mất token', async () => {
-	reset();
-	const proof = emailOtp.readToken(
-		signToken(
-			'registration-email',
-			{ eh: emailOtp.hashEmail('moi@example.com'), jti: require('crypto').randomUUID() },
-			'30m',
-		),
-	);
-	const opts = { otpRequired: true, emailProof: proof };
-	// Ký tên sai ⇒ lỗi dữ liệu trước bước dùng token — token vẫn còn dùng được
-	await assert.rejects(
-		svc.amend(
-			extReg(),
-			body({ email: 'moi@example.com', signature_name: 'Người khác' }),
-			null,
-			opts,
-		),
-		{ statusCode: 400 },
-	);
-	await svc.amend(extReg(), body({ email: 'moi@example.com' }), null, opts);
-	assert.equal(updated().verified_email, 'moi@example.com');
-	reset();
-	await assert.rejects(svc.amend(extReg(), body({ email: 'moi@example.com' }), null, opts), {
-		statusCode: 400,
-		message: emailOtp.ALREADY_USED,
-	});
-	assert.ok(!updated(), 'lần dùng lại không được ghi');
-	await mailQueue.drain();
 });

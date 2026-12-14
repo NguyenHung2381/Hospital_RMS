@@ -2,7 +2,7 @@
 // hệ thống → Email → Tài khoản phụ). Mã việc = khóa chức năng ở mailService.EVENT_DEFAULTS
 // + OTP + NOTIFICATION. Thêm chức năng gửi email mới ⇒ thêm vào đây (test kiểm đủ khóa).
 const TASKS = [
-	{ key: 'OTP', label: 'Mã OTP', hint: 'Quên mật khẩu, xác minh email đăng ký khóa học' },
+	{ key: 'OTP', label: 'Mã OTP', hint: 'Quên mật khẩu' },
 	{
 		key: 'COURSE_ENROLLMENT',
 		label: 'Đăng ký khóa học',
