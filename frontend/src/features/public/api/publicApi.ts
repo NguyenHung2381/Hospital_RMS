@@ -762,6 +762,18 @@ export interface SeminarTicketTest {
 		submitted_at: string | null;
 		/** Bài nộp qua QR chung của đề, không được tính vào điều kiện CME */
 		cme_excluded?: boolean;
+		/**
+		 * Chỉ trên vé: bài đã nộp qua QR chung (nhập họ tên). Vé coi như chưa làm và vẫn cho làm
+		 * lại (ghi đè bài này) — phòng người khác nhập tên làm thay.
+		 */
+		qr_result?: {
+			submitted_at: string;
+			score: number | null;
+			max_score: number | null;
+			passed: boolean | null;
+			/** Đề tính bài nộp qua QR chung vào điều kiện CME */
+			counts_for_cme: boolean;
+		} | null;
 		correct: number | null;
 		total: number | null;
 		score?: number | null;
@@ -828,6 +840,8 @@ export interface SeminarTestQrInfo {
 	seminar: SeminarTicket['seminar'];
 	/** Token trang đăng ký hội nghị (/hoi-nghi/<token>); null khi không còn nhận đăng ký */
 	register_token: string | null;
+	/** Chỉ người đã điểm danh mới vào làm bài */
+	require_check_in: boolean;
 	test: Pick<
 		SeminarTicketTest,
 		'title' | 'state' | 'window' | 'question_count' | 'max_score' | 'duration_minutes' | 'pass_score'
@@ -870,6 +884,8 @@ export interface SeminarTestAttempt {
 	approved: boolean;
 	seminar: SeminarTicket['seminar'];
 	qr_enabled: boolean;
+	/** Đề bắt buộc điểm danh mới làm bài qua QR chung */
+	require_check_in: boolean;
 	counts_for_cme: boolean;
 	test: SeminarTicketTest;
 }

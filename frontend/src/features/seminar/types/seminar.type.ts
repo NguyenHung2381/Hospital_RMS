@@ -214,6 +214,10 @@ export interface SeminarTest {
 	qr_enabled: boolean;
 	/** Bài nộp qua QR chung có tính vào điều kiện cấp CME không */
 	qr_counts_for_cme: boolean;
+	/** Người đã tự đăng ký (có vé QR riêng) cũng vào làm bài qua QR chung bằng họ tên */
+	qr_allow_ticket_holders: boolean;
+	/** Chỉ người đã điểm danh mới vào làm bài qua QR chung */
+	qr_require_check_in: boolean;
 }
 
 /** Payload tạo / sửa đề kiểm tra */

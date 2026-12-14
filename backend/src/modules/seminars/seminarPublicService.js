@@ -67,7 +67,8 @@ const SEMINAR_PUBLIC_COLS = `s.id, s.title, s.location, s.start_date, s.end_date
 // + cấu hình (utils/seminarTest)
 const TEST_PUBLIC_COLS = `t.id, t.title, t.counts_for_cme, t.test_questions, t.test_open, t.test_date,
   t.test_end_date, t.test_start_time, t.test_end_time, t.test_duration_minutes, t.test_pass_score,
-  t.test_score_scale, t.test_shuffle_questions, t.test_shuffle_options, t.qr_enabled, t.qr_counts_for_cme`;
+  t.test_score_scale, t.test_shuffle_questions, t.test_shuffle_options, t.qr_enabled, t.qr_counts_for_cme,
+  t.qr_allow_ticket_holders, t.qr_require_check_in`;
 // Hết hạn đăng ký sau ngày kết thúc (không có ngày kết thúc thì theo ngày bắt đầu)
 const REG_OPEN_SQL = `${boolExpr(`s.scope = 'hosted' AND COALESCE(s.end_date, s.start_date, '9999-12-31')
   >= CAST(${nowSql} AS DATE)`)}`;
@@ -405,11 +406,26 @@ const withHolder = (t, p) => ({
 // Bài làm qua QR chung (via = 'qr') không ràng buộc kênh vé: QR chung chỉ hỏi họ tên nên có thể
 // do người khác làm thay — CME_ELIGIBLE_SQL cũng không tin nó. Nhìn từ vé, dòng đó coi như chưa
 // bắt đầu / chưa nộp ⇒ người giữ vé vẫn làm được bài của mình; bắt đầu / nộp trên vé ghi đè dòng
-// 'qr' (beginAttempt / finishAttempt, điều kiện x.via = 'qr').
+// 'qr' (beginAttempt / finishAttempt, điều kiện x.via = 'qr'). Bài đã nộp qua QR vẫn báo ra
+// vé (qr_result) để người tự làm qua QR chung (đề bật qr_allow_ticket_holders) không tưởng là
+// bài chưa được ghi.
+const qrResult = (t) => {
+	if (t.via !== 'qr' || !t.test_submitted_at) return null;
+	const score = participantScore(t, t);
+	return {
+		submitted_at: t.test_submitted_at,
+		score,
+		max_score: scaleMax(t, t.test_max_score ?? t.test_total),
+		passed: isPassed(t, score),
+		// Đề tính bài nộp qua QR chung vào điều kiện CME (CME_ELIGIBLE_SQL)
+		counts_for_cme: !!t.qr_counts_for_cme,
+	};
+};
 const ticketView = (t) =>
 	t.via === 'qr'
 		? {
 				...t,
+				qr_result: qrResult(t),
 				test_started_at: null,
 				test_elapsed_sec: null,
 				test_submitted_at: null,
@@ -528,6 +544,8 @@ const ticketTest = (t, now, opts) => {
 		submitted_at: t.test_submitted_at,
 		// Nộp qua QR chung của đề mà đề không tính CME cho kiểu nộp này (CME_ELIGIBLE_SQL)
 		cme_excluded: submitted && t.via === 'qr' && !t.qr_counts_for_cme,
+		// Chỉ trên vé: bài đã nộp qua QR chung (vé vẫn cho làm lại, ghi đè bài này) — xem ticketView
+		qr_result: t.qr_result ?? null,
 		correct: t.test_correct,
 		total: t.test_total,
 		score: submitted ? score : null,
