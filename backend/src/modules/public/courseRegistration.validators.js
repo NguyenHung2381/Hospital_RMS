@@ -1,11 +1,10 @@
 // Kiểm cứng cho form đăng ký khóa đào tạo liên tục (cổng công khai). Bắt buộc hay không
 // của trường KHÔNG khóa do Cấu hình form quyết định (formConfigGuard chạy sau); ở đây giữ
 // những gì admin không được nới: kiểu dữ liệu, độ dài cột, đối tượng hợp lệ, 3 cam kết
-// phải là true + họ tên ký khớp họ tên khai (đồng ý dữ liệu nhạy cảm thì không bắt buộc), cấu trúc CCCD khớp giới tính / năm sinh, mã NV của nội viện.
+// phải là true (đồng ý dữ liệu nhạy cảm thì không bắt buộc), cấu trúc CCCD khớp giới tính / năm sinh, mã NV của nội viện.
 const { body } = require('express-validator');
 const { checkNationalId, NATIONAL_ID_ISSUE_MESSAGE } = require('../../utils/nationalId');
 const { SOURCES } = require('../training/registration/registrationConstants');
-const { signatureMatches } = require('../training/registration/registrationConsent');
 const {
 	TYPE_KEYS: DATA_REQUEST_TYPES,
 } = require('../training/registration/registrationDataRequestService');
@@ -149,14 +148,6 @@ const commitmentRules = () => [
 		.optional({ values: 'null' })
 		.custom((v) => typeof v === 'boolean' || v === 'true' || v === 'false')
 		.withMessage('Dữ liệu không hợp lệ'),
-	// Ký điện tử: gõ lại đúng họ tên đã khai (nội viện: họ tên trong hồ sơ nhân sự — FE điền sẵn)
-	body('signature_name')
-		.isString()
-		.withMessage('Vui lòng gõ họ và tên để ký xác nhận')
-		.bail()
-		.isLength({ max: 150 })
-		.custom((v, { req }) => signatureMatches(v, req.body.full_name))
-		.withMessage('Họ tên ký xác nhận phải trùng với họ tên đã khai'),
 ];
 
 // Đăng ký (POST /public/course-registration) — body = JSON trong field `data` (multipart)
@@ -175,16 +166,13 @@ const registration = [
 	...commitmentRules(),
 	...infoRules(),
 	staffNumber(internalOnly),
-	body('email_token').optional({ values: 'falsy' }).isString().isLength({ max: 2000 }),
 ];
 
-// Đơn đăng ký nháp (POST /public/course-registration/draft/application): chỉ nội viện, body =
-// đúng dữ liệu người đó vừa gõ ở form. Không captcha / cam kết / email_token / hóa đơn
-// (xem publicCourseRegistrationController — khớp lại mã NV + họ tên ở service). Khóa thừa bị bỏ qua.
+// Đơn đăng ký nháp (POST /public/course-registration/draft/application): nội viện / ngoại viện,
+// body = đúng dữ liệu người đó vừa gõ ở form. Không captcha / cam kết / hóa đơn (nội viện: khớp
+// lại mã NV + họ tên ở service). Khóa thừa bị bỏ qua.
 const draftApplication = [
-	body('source')
-		.equals('internal')
-		.withMessage('Chỉ nhân viên nội viện mới tải đơn điền sẵn ở bước này.'),
+	body('source').isIn(SOURCES).withMessage('Vui lòng chọn nội viện / ngoại viện'),
 	fullNameRule,
 	courseIdRule,
 	programIdRule,
@@ -195,7 +183,7 @@ const draftApplication = [
 	graduatedYearRule,
 	nationalIdRule,
 	...textRules((k) => !isInvoiceKey(k)),
-	staffNumber(() => true),
+	staffNumber(internalOnly),
 ];
 
 // Tờ trình nháp (POST /public/course-registration/draft/proposal): chỉ cần xác định nhân viên + lớp
@@ -227,37 +215,6 @@ const staffCheck = [
 		.isLength({ max: 150 }),
 ];
 
-const emailOtpRequest = [
-	body('source').isIn(SOURCES).withMessage('Vui lòng chọn nội viện / ngoại viện'),
-	body('email')
-		.isString()
-		.trim()
-		.isEmail()
-		.withMessage('Email không hợp lệ')
-		.isLength({ max: 100 }),
-	staffNumber(internalOnly),
-	body('full_name')
-		.if(internalOnly)
-		.isString()
-		.trim()
-		.notEmpty()
-		.withMessage('Vui lòng nhập họ tên')
-		.isLength({ max: 150 }),
-	body('captcha_token').notEmpty().withMessage('Thiếu mã xác nhận'),
-];
-
-const emailOtpVerify = [
-	body('challenge_id')
-		.isString()
-		.matches(/^[a-f0-9]{32}$/)
-		.withMessage('Mã xác minh không đúng hoặc đã hết hạn. Vui lòng xin mã mới.'),
-	body('code')
-		.isString()
-		.trim()
-		.matches(/^\d{6}$/)
-		.withMessage('Mã xác minh gồm 6 chữ số'),
-];
-
 // Sửa bản khai (POST /public/course-registration/:code/amend) — JSON. Yếu tố thứ hai nằm trong
 // `access` (CCCD đang lưu hoặc download_token) vì body còn chứa CCCD / email MỚI của bản sửa.
 const amendment = [
@@ -281,7 +238,6 @@ const amendment = [
 		.withMessage('Lý do sửa từ 5 đến 500 ký tự'),
 	...commitmentRules(),
 	...infoRules(),
-	body('email_token').optional({ values: 'falsy' }).isString().isLength({ max: 2000 }),
 ];
 
 // Yêu cầu về dữ liệu cá nhân (POST /public/course-registration/:code/data-request) — JSON. Yếu
@@ -339,8 +295,6 @@ module.exports = {
 	draftApplication,
 	draftProposal,
 	staffCheck,
-	emailOtpRequest,
-	emailOtpVerify,
 	secondFactor,
 	amendment,
 	dataRequest,

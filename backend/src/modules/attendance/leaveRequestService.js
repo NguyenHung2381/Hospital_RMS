@@ -360,18 +360,30 @@ const review = async (id, { decision, note }, actor) => {
 };
 
 // Đơn chờ duyệt / đã duyệt phủ 1 ngày (bảng điểm danh), có phạm vi khoa
-const coveringDate = async (date, dept) => {
+const coveringDate = (date, dept) => coveringRange(date, date, dept);
+
+// Đơn chờ duyệt / đã duyệt giao khoảng ngày [from, to] (bảng chấm công của khóa)
+const coveringRange = async (from, to, dept) => {
 	const pool = await getPool();
-	const req = pool.request().input('date', sql.Date, date);
+	const req = pool.request().input('from', sql.Date, from).input('to', sql.Date, to);
 	if (dept !== undefined) req.input('dept', sql.VarChar(20), String(dept));
 	const rows = (
 		await req.query(`
       ${SELECT_ADMIN}
-      WHERE r.status IN ('pending', 'approved') AND @date BETWEEN r.from_date AND r.to_date
+      WHERE r.status IN ('pending', 'approved') AND r.from_date <= @to AND r.to_date >= @from
       ${dept !== undefined ? 'AND t.department_id = @dept' : ''}
     `)
 	).recordset;
 	return rows.map(normalize);
 };
 
-module.exports = { listMine, courseWindows, createMine, cancelMine, list, review, coveringDate };
+module.exports = {
+	listMine,
+	courseWindows,
+	createMine,
+	cancelMine,
+	list,
+	review,
+	coveringDate,
+	coveringRange,
+};

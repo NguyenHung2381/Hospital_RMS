@@ -191,9 +191,10 @@ export function CourseFormModal({
 	// Mẫu ca: không xem được danh sách mẫu ⇒ không gửi (giữ mẫu đã gán ở trang Ca & mẫu ca tuần);
 	// khóa không chấm theo ca ⇒ gỡ mẫu riêng.
 	const submit = () => {
-		const { shift_pattern_id, ...rest } = form;
+		const { shift_pattern_id, zalo_groups, ...rest } = form;
 		const base = {
 			...rest,
+			...(askZalo ? { zalo_groups: zaloOfPicked(zalo_groups) } : {}),
 			...(patterns ? { shift_pattern_id: usesShifts ? shift_pattern_id : '' } : {}),
 			custom,
 		};
@@ -211,6 +212,21 @@ export function CourseFormModal({
 
 	const full = { gridColumn: '1 / -1' };
 
+	// Tạo khóa theo lớp: mỗi chương trình đã chọn là 1 lớp ⇒ dán luôn link nhóm Zalo của lớp
+	// (thư trúng tuyển gửi kèm link). Sửa khóa / lớp mở thêm: dán ở tab Học viên.
+	const askZalo = mode === 'add' && CLASS_TYPES.has(form.training_type_id);
+	const pickedPrograms = form.program_ids
+		.map((id) => programs.find((p) => p.id === id))
+		.filter((p): p is ProgramOption => !!p);
+	const zaloOfPicked = (groups: Record<string, string> = {}): Record<string, string> =>
+		Object.fromEntries(
+			pickedPrograms.map((p): [string, string] => [p.id, (groups[p.id] ?? '').trim()]).filter(([, url]) => url),
+		);
+	const setZalo = (programId: string, url: string) => {
+		setForm((f) => ({ ...f, zalo_groups: { ...f.zalo_groups, [programId]: url } }));
+		setErrors((er) => ({ ...er, [`zalo_${programId}`]: '' }));
+	};
+
 	const validate = () => {
 		const err: Record<string, string> = cfg.validate({ ...form }, custom, { mode: mode === 'add' ? 'create' : 'edit' });
 		if (!form.name.trim()) err.name ||= 'Vui lòng nhập tên khóa học';
@@ -218,6 +234,9 @@ export function CourseFormModal({
 			err.batch_no = 'Khóa ĐTLT cần số đợt';
 		if (form.batch_no && (!Number.isInteger(Number(form.batch_no)) || Number(form.batch_no) < 1))
 			err.batch_no = 'Số đợt phải là số nguyên dương';
+		if (askZalo)
+			for (const [id, url] of Object.entries(zaloOfPicked(form.zalo_groups)))
+				if (!/^https?:\/\/\S+$/i.test(url)) err[`zalo_${id}`] = 'Link phải bắt đầu bằng https://';
 		setErrors(err);
 		return !Object.values(err).some(Boolean);
 	};
@@ -473,6 +492,65 @@ export function CourseFormModal({
 						</div>
 					)}
 				</FormField>
+				{askZalo && pickedPrograms.length > 0 && (
+					<div
+						className={styles.formGroup}
+						style={full}
+						role='group'
+						aria-labelledby={fid('zalo')}
+					>
+						<div
+							id={fid('zalo')}
+							className={styles.formLabel}
+						>
+							Nhóm lớp Zalo
+						</div>
+						<div className={styles.hint}>
+							Dán link nhóm Zalo của từng lớp — thư trúng tuyển gửi kèm link để học viên vào nhóm. Để trống thì dán
+							sau ở tab Học viên (ở đó tải được cả ảnh QR).
+						</div>
+						<div className={styles.zaloRows}>
+							{pickedPrograms.map((p) => {
+								const err = errors[`zalo_${p.id}`];
+								return (
+									<div
+										key={p.id}
+										className={styles.zaloRow}
+									>
+										<label
+											htmlFor={fid(`zalo-${p.id}`)}
+											className={styles.zaloName}
+										>
+											{p.code && <span className={styles.pickCode}>{p.code}</span>}
+											{p.name}
+										</label>
+										<div>
+											<input
+												id={fid(`zalo-${p.id}`)}
+												type='url'
+												inputMode='url'
+												className={`${styles.formInput} ${err ? styles.inputError : ''}`}
+												placeholder='https://zalo.me/g/…'
+												value={form.zalo_groups?.[p.id] ?? ''}
+												onChange={(e) => setZalo(p.id, e.target.value)}
+												aria-invalid={!!err}
+												aria-describedby={err ? fid(`zalo-${p.id}-err`) : undefined}
+											/>
+											{err && (
+												<div
+													id={fid(`zalo-${p.id}-err`)}
+													className={styles.fieldError}
+												>
+													{err}
+												</div>
+											)}
+										</div>
+									</div>
+								);
+							})}
+						</div>
+					</div>
+				)}
 				{mode === 'edit' && (
 					<FormField
 						label='Hủy khóa'

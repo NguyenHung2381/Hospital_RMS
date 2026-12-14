@@ -12,25 +12,14 @@ const service = require('./publicCourseRegistrationService');
 const amendService = require('./publicRegistrationAmendService');
 const dataRequestService = require('../training/registration/registrationDataRequestService');
 const { clientOf } = require('../training/registration/registrationConsent');
-const emailOtp = require('../training/registration/registrationEmailOtpService');
 const docPrecheck = require('../training/registration/docCheck/docCheckPrecheck');
 const { verifyCaptcha } = require('../../utils/captcha');
 const { success, error } = require('../../utils/response');
-const attempts = require('../../utils/attemptLimiter');
-const {
-	failureBudget,
-	guarded,
-	isMiss,
-	staffNameCheck,
-	GLOBAL_FACTOR,
-} = require('./publicAttemptBudget');
+const { failureBudget, guarded, isMiss, staffNameCheck } = require('./publicAttemptBudget');
 const { asyncHandler } = require('../../utils/asyncHandler');
 const { normalizeCode } = require('../training/registration/courseRegistrationService');
 
-const HOUR = 60 * 60;
 const STAFF_CHECK_PER_STAFF_MAX = 10;
-const OTP_PER_EMAIL_MAX = 5;
-const OTP_PER_STAFF_MAX = 5;
 const CODE_PER_CODE_MAX = 10;
 const DRAFT_PER_STAFF_MAX = 20;
 const CAPTCHA_FAILED = 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.';
@@ -60,44 +49,6 @@ const staffCheck = asyncHandler(async (req, res) => {
 		await guarded(staffChecks(req.body, staffCheckBudget, STAFF_CHECK_TOO_MANY), req.ip, () =>
 			service.staffCheck(sn, req.body.full_name),
 		),
-	);
-});
-
-// Đếm MỌI lượt theo (đối tượng + IP) với ngưỡng max, và tổng mọi IP với ngưỡng max × GLOBAL_FACTOR
-const hitScoped = async (ns, key, ip, max) =>
-	(await attempts.hit(ns, attempts.scopedKey(key, ip), max, HOUR)) &&
-	(await attempts.hit(`${ns}:all`, key, max * GLOBAL_FACTOR, HOUR));
-
-const requestEmailOtp = asyncHandler(async (req, res) => {
-	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip)))
-		return error(res, CAPTCHA_FAILED, 400);
-	if (
-		!(await hitScoped(
-			'course-reg-otp-email',
-			emailOtp.normalizeEmail(req.body.email),
-			req.ip,
-			OTP_PER_EMAIL_MAX,
-		))
-	)
-		return error(res, 'Email này đã xin mã quá nhiều lần. Vui lòng thử lại sau 1 giờ.', 429);
-	if (
-		req.body.source === 'internal' &&
-		!(await hitScoped(
-			'course-reg-otp-staff',
-			service.staffAttemptKey(req.body.staff_number),
-			req.ip,
-			OTP_PER_STAFF_MAX,
-		))
-	)
-		return error(res, 'Mã nhân viên này đã xin mã quá nhiều lần. Vui lòng thử lại sau 1 giờ.', 429);
-	success(res, await service.requestEmailOtp(req.body), 'Đã gửi mã xác minh tới email.');
-});
-
-const verifyEmailOtp = asyncHandler(async (req, res) => {
-	success(
-		res,
-		await service.verifyEmailOtp(req.body.challenge_id, req.body.code),
-		'Đã xác minh email.',
 	);
 });
 
@@ -151,7 +102,11 @@ const sendDocx = (res, out) => {
 // 2 loại nháp dùng chung 1 bộ đếm. Sinh .docx tốn CPU ⇒ giới hạn theo IP ở route (regDraftLimiter).
 // Chỉ 'sai mã NV / họ tên' là lượt sai; 404 khóa học không có (sau khi đã khớp NV) thì không
 const staffMiss = (err) => isMiss(err) && err.message === service.STAFF_NOT_FOUND;
-const draftChecks = (req) => staffChecks(req.body, draftBudget, DRAFT_TOO_MANY);
+// Đơn đăng ký ngoại viện không khớp nhân viên nào ⇒ không có lượt sai để đếm (vẫn giới hạn theo IP
+// ở route). Tờ trình luôn tra nhân viên ⇒ LUÔN trừ lượt, bất kể body.source (không thì gửi
+// source: 'external' là dò được mã NV + họ tên chỉ với giới hạn theo IP).
+const staffDraftChecks = (req) => staffChecks(req.body, draftBudget, DRAFT_TOO_MANY);
+const draftChecks = (req) => (req.body?.source === 'external' ? [] : staffDraftChecks(req));
 
 const draftApplication = asyncHandler(async (req, res) => {
 	sendDocx(
@@ -170,7 +125,7 @@ const draftProposal = asyncHandler(async (req, res) => {
 	sendDocx(
 		res,
 		await guarded(
-			draftChecks(req),
+			staffDraftChecks(req),
 			req.ip,
 			() => service.renderDraftProposal(req.body),
 			undefined,
@@ -192,6 +147,7 @@ const budgetGate = (checksOf) => async (req, res, next) => {
 	}
 };
 const draftGate = budgetGate(draftChecks);
+const proposalGate = budgetGate(staffDraftChecks);
 
 // Nộp file theo mã: yếu tố thứ hai đi trong header X-Registration-Proof (JSON đã
 // encodeURIComponent: { national_id } hoặc { download_token }) và được kiểm TRƯỚC multer — người
@@ -260,10 +216,7 @@ const amend = asyncHandler(async (req, res) => {
 	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip)))
 		return error(res, CAPTCHA_FAILED, 400);
 	const reg = await withRegistration(req, res, { allowEmail: false }, req.body.access);
-	const otpRequired = await emailOtp.isRequired();
 	const result = await amendService.amend(reg, req.body, req.formCustom, {
-		otpRequired,
-		emailProof: otpRequired ? emailOtp.readToken(req.body.email_token) : null,
 		client: clientOf(req),
 	});
 	const fresh = await amendService.reload(reg.registration_code);
@@ -298,8 +251,6 @@ module.exports = {
 	createDataRequest,
 	getRules,
 	staffCheck,
-	requestEmailOtp,
-	verifyEmailOtp,
 	getStatus,
 	findByNationalId,
 	draftApplication,
@@ -307,6 +258,7 @@ module.exports = {
 	uploadFile,
 	precheckFile,
 	draftGate,
+	proposalGate,
 	registrationAccessGate,
 	staffChecks,
 	staffMiss,

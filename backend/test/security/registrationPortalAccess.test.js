@@ -141,7 +141,8 @@ auth.authenticate = (req, _res, next) => {
 
 const regService = require('../../src/modules/training/registration/courseRegistrationService');
 const calls = { attach: [], renderApplication: [], renderProposal: [], listByStaff: [] };
-regService.getByEnrollment = async (id) => (REGS[id] ? { ...REGS[id], snapshot: {} } : null);
+regService.getByEnrollment = async (id) =>
+	REGS[id] ? { ...REGS[id], snapshot: { full_name: `Người ${id}` } } : null;
 regService.listByStaff = async (uid) => {
 	calls.listByStaff.push(uid);
 	return Object.values(REGS).filter((r) => r.staff_user_id === uid);
@@ -240,7 +241,7 @@ test('danh sách bản khai chỉ lấy theo tài khoản đang đăng nhập; �
 		'waiting',
 	]);
 	assert.equal(mine.can_upload, true);
-	// Nội viện: chỉ còn tờ trình (nộp bổ sung sau) — chưa nộp thì vẫn là việc cần làm
+	// Nội viện: chỉ còn tờ trình (bắt buộc) — chưa nộp thì vẫn là việc cần làm
 	assert.deepEqual(
 		mine.files.map((x) => [x.kind, x.uploaded_at]),
 		[['proposal_approved', null]],
@@ -248,8 +249,9 @@ test('danh sách bản khai chỉ lấy theo tài khoản đang đăng nhập; �
 	assert.deepEqual(mine.files_missing, ['proposal_approved']);
 	assert.deepEqual(mine.todo, ['Chưa nộp Tờ trình đã duyệt']);
 	const ext = data.find((r) => r.enrollment_id === 'E_A2');
-	assert.deepEqual(ext.files_missing, ['national_id', 'degree', 'license']);
-	assert.equal(ext.todo.length, 3);
+	// Ngoại viện: CCHN / quyết định cử đi học không bắt buộc
+	assert.deepEqual(ext.files_missing, ['national_id', 'degree']);
+	assert.equal(ext.todo.length, 2);
 	assert.equal(ext.todo[0], 'Chưa nộp Căn cước công dân');
 });
 
@@ -299,7 +301,9 @@ test('tải Đơn của người khác / bản khai không gắn nhân viên ⇒
 	const res = await get('U_C', '/course-registrations/E_C/application');
 	assert.equal(res.status, 200);
 	assert.match(res.headers.get('content-disposition'), /don\.docx/);
-	assert.equal(calls.renderApplication[0].registration_code, 'DKC');
+	assert.equal(calls.renderApplication[0].snapshot.full_name, 'Người E_C');
+	// Đơn không còn in mã đăng ký ⇒ không truyền xuống
+	assert.equal('registration_code' in calls.renderApplication[0], false);
 });
 
 test('nộp hồ sơ cho bản khai của người khác ⇒ 404, không ghi file nào xuống đĩa', async () => {

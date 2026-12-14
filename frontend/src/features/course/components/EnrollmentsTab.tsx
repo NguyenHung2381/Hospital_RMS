@@ -1417,7 +1417,6 @@ export function EnrollmentsTab({
     const days = waiting ? waitDays(en.registered_at) : null;
     const codes = [
       en.practice_code && `Mã thực hành ${en.practice_code}`,
-      en.registration && `Mã ĐK ${en.registration.code}`,
     ].filter(Boolean);
     const detailLabel = course?.is_rolling ? "Hồ sơ thực hành" : "Hồ sơ ghi danh";
     return (

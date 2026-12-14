@@ -133,7 +133,15 @@ const login = async (
 	// không có hạn dùng (tempPasswordPolicy.isExpired cần mốc này). Làm SAU bước
 	// kiểm mật khẩu tạm (cờ cũ chưa bật nên bước đó không xét) và TRƯỚC nhánh 2FA:
 	// verify2FALogin đọc lại cờ từ DB, issueTokens đọc từ `user`.
-	if (!user.must_change_password && checkPassword(password, { username: user.username })) {
+	//
+	// Ngoài production, tài khoản `admin` được miễn bước này: MK dev là admin/admin
+	// để kiểm thử, không bị buộc đổi mỗi lần đăng nhập.
+	const skipWeakPasswordCheck = process.env.NODE_ENV !== 'production' && user.username === 'admin';
+	if (
+		!skipWeakPasswordCheck &&
+		!user.must_change_password &&
+		checkPassword(password, { username: user.username })
+	) {
 		await pool
 			.request()
 			.input('id', sql.VarChar(20), user.id)

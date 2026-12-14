@@ -31,6 +31,8 @@ import { classesOf, programClassStatus, programDates } from '../utils/programCla
 import { CourseFormModal } from '../components/CourseFormModal';
 import { CourseRegisterLinkModal } from '../components/CourseRegisterLinkModal';
 import { EnrollmentsTab } from '../components/EnrollmentsTab';
+import { FingerprintTab } from '../components/FingerprintTab';
+import { TimesheetTab } from '../components/TimesheetTab';
 import { EnrollmentExportModal } from '../components/EnrollmentExportModal';
 import { ExamsTab } from '../components/ExamsTab';
 import { ResultsTab } from '../components/ResultsTab';
@@ -52,14 +54,16 @@ type Step = DetailTab;
 // Thứ tự tab đi theo luồng làm việc: ghi danh → bài học & lịch → tài liệu → thi → kết quả.
 const STEPS: { key: Step; label: string }[] = [
 	{ key: 'enrollments', label: 'Học viên' },
+	{ key: 'fingerprints', label: 'Vân tay' },
 	{ key: 'tuition', label: 'Học phí' },
 	{ key: 'sessions', label: 'Bài học & lịch học' },
+	{ key: 'timesheet', label: 'Chấm công' },
 	{ key: 'documents', label: 'Tài liệu' },
 	{ key: 'exams', label: 'Thi & kiểm tra' },
 	{ key: 'results', label: 'Kết quả & chứng chỉ' },
 ];
 // Khóa GPHN: mỗi học viên có lịch vòng riêng, kết quả theo vòng ⇒ không có lịch chung / thi / bảng điểm.
-const PRACTICE_STEPS = new Set<Step>(['enrollments', 'tuition', 'documents']);
+const PRACTICE_STEPS = new Set<Step>(['enrollments', 'fingerprints', 'tuition', 'timesheet', 'documents']);
 const isPracticeCourse = (c: Course | null) => !!c && (c.is_rolling || c.training_type_id === TRAINING_TYPE.GPHN);
 
 const range = formatDateRange;
@@ -308,11 +312,13 @@ export default function CourseDetail() {
 			// Số học viên theo nhóm đã có ở bộ chọn nhóm trong tab — ở đây chỉ thêm tình trạng mở lớp.
 			summary: classes.length > 1 ? `Đã mở ${opened}/${classes.length} lớp` : undefined,
 		},
+		fingerprints: { title: 'Học viên đã / chưa đăng ký vân tay trên máy chấm công' },
 		tuition: { title: 'Học phí: phải thu, đã thu, xác nhận khoản học viên báo đã chuyển khoản' },
 		sessions: {
 			title: 'Bài học, buổi học và giảng viên phụ trách',
 			summary: `${lessonCount} bài học · ${scoped.sessions} buổi học · ${lecturerCount} giảng viên được phân công`,
 		},
+		timesheet: { title: 'Bảng chấm công: học viên theo từng buổi học / từng ngày, kèm cột tổng' },
 		documents: {
 			title: 'Tài liệu học tập của khóa',
 			summary: [
@@ -641,6 +647,18 @@ export default function CourseDetail() {
 									onDecide={d.decideEnrollment}
 									onDecideBulk={d.decideEnrollmentsBulk}
 									onRemove={d.removeEnrollment}
+								/>
+							) : tab === 'fingerprints' ? (
+								<FingerprintTab
+									key={scope ?? '_all'}
+									courseId={id}
+									programId={scope}
+								/>
+							) : tab === 'timesheet' ? (
+								<TimesheetTab
+									key={scope ?? '_all'}
+									courseId={id}
+									programId={scope}
 								/>
 							) : tab === 'tuition' ? (
 								<TuitionTab

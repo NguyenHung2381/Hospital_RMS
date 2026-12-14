@@ -12,35 +12,28 @@ test('missingKinds: nội viện đủ khi có file gộp cũ (dossier) hoặc t
 	assert.deepEqual(kinds.missingKinds('internal', ['dossier', 'application_signed']), []);
 });
 
-test('missingKinds: tờ trình nội viện nộp bổ sung sau — lúc gửi không đòi, trạng thái hồ sơ vẫn báo thiếu', () => {
+test('missingKinds: tờ trình nội viện bắt buộc ngay lúc gửi lẫn trong trạng thái hồ sơ', () => {
 	assert.deepEqual(kinds.missingKinds('internal', []), ['proposal_approved']);
 	assert.deepEqual(kinds.missingKinds('internal', ['application_signed']), ['proposal_approved']);
-	assert.deepEqual(kinds.missingKinds('internal', [], { atSubmit: true }), []);
+	assert.deepEqual(kinds.missingKinds('internal', [], { atSubmit: true }), ['proposal_approved']);
 	// Loại của ngoại viện không giúp đơn nội viện đủ hồ sơ
 	assert.deepEqual(kinds.missingKinds('internal', ['national_id', 'degree']), [
 		'proposal_approved',
 	]);
-	// Ngoại viện: lúc gửi bắt buộc 3 loại; quyết định cử đi học không bắt buộc
-	assert.deepEqual(kinds.missingKinds('external', ['degree'], { atSubmit: true }), [
-		'national_id',
-		'license',
-	]);
+	// Ngoại viện: lúc gửi bắt buộc CCCD + bằng; CCHN / quyết định cử đi học không bắt buộc
+	assert.deepEqual(kinds.missingKinds('external', ['degree'], { atSubmit: true }), ['national_id']);
 });
 
-test('missingKinds: ngoại viện đủ khi có 3 loại bắt buộc; file gộp cũ (dossier) không thay được', () => {
+test('missingKinds: ngoại viện đủ khi có CCCD + bằng; file gộp cũ (dossier) không thay được', () => {
 	const all = ['national_id', 'degree', 'license', 'decision'];
 	assert.deepEqual(kinds.missingKinds('external', all), []);
 	assert.deepEqual(kinds.missingKinds('external', new Set(all)), [], 'nhận cả Set');
 	assert.deepEqual(
-		kinds.missingKinds('external', ['national_id', 'degree', 'license']),
+		kinds.missingKinds('external', ['national_id', 'degree']),
 		[],
-		'không cần quyết định cử đi học',
+		'không cần CCHN / quyết định cử đi học',
 	);
-	assert.deepEqual(kinds.missingKinds('external', ['dossier']), [
-		'national_id',
-		'degree',
-		'license',
-	]);
+	assert.deepEqual(kinds.missingKinds('external', ['dossier']), ['national_id', 'degree']);
 	assert.deepEqual(kinds.missingKinds('external', ['national_id', 'license', 'decision']), [
 		'degree',
 	]);
@@ -89,7 +82,7 @@ test('retiredKindsIn: đơn cũ có đơn đã ký thì vẫn liệt kê để h
 	assert.deepEqual(kinds.retiredKindsIn(['proposal_approved']), []);
 });
 
-test('publicKinds: gửi FE đủ key / label / hint / required (+ later), bỏ doc_type; đuôi file cố định', () => {
+test('publicKinds: gửi FE đủ key / label / hint / required, bỏ doc_type; đuôi file cố định', () => {
 	const pub = kinds.publicKinds();
 	assert.deepEqual(Object.keys(pub).sort(), ['external', 'internal']);
 	assert.deepEqual(
@@ -100,19 +93,20 @@ test('publicKinds: gửi FE đủ key / label / hint / required (+ later), bỏ 
 		pub.external.map((k) => k.key),
 		['national_id', 'degree', 'license', 'decision'],
 	);
-	assert.deepEqual(Object.keys(pub.internal[0]).sort(), [
-		'hint',
-		'key',
-		'label',
-		'later',
-		'required',
-	]);
-	assert.equal(pub.internal[0].required, false);
-	assert.equal(pub.internal[0].later, true);
+	assert.deepEqual(Object.keys(pub.internal[0]).sort(), ['hint', 'key', 'label', 'required']);
+	assert.equal(pub.internal[0].required, true);
 	for (const k of pub.external) {
 		assert.deepEqual(Object.keys(k).sort(), ['hint', 'key', 'label', 'required']);
-		assert.equal(k.required, k.key !== 'decision', 'chỉ quyết định cử đi học không bắt buộc');
+		assert.equal(
+			k.required,
+			['national_id', 'degree'].includes(k.key),
+			'CCHN / quyết định cử đi học không bắt buộc',
+		);
 	}
+	assert.match(
+		kinds.kindDef('external', 'license').hint,
+		/Chưa có chứng chỉ hành nghề: vui lòng liên hệ lại với Trung tâm Đào tạo – Chỉ đạo tuyến.$/,
+	);
 	for (const k of [...pub.internal, ...pub.external]) assert.ok(k.hint.length > 0);
 	assert.deepEqual(kinds.REGISTRATION_FILE_EXTENSIONS, ['.pdf', '.jpg', '.jpeg', '.png']);
 	assert.equal(kinds.ACCEPT_MESSAGE, 'Hồ sơ chỉ nhận file PDF, JPG hoặc PNG.');

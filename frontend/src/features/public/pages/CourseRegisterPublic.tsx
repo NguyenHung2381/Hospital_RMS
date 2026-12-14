@@ -32,10 +32,10 @@ import { StepInfo } from '../components/courseRegister/StepInfo';
 import { StepRules } from '../components/courseRegister/StepRules';
 import { StepWho } from '../components/courseRegister/StepWho';
 import { useCaptcha } from '../hooks/useCaptcha';
-import { useEmailOtp } from '../hooks/useEmailOtp';
 import {
 	EMPTY_FORM,
 	PROFILE_UPDATE_KEYS,
+	buildDraftApplication,
 	buildPayload,
 	clearDraft,
 	draftHasInput,
@@ -43,7 +43,6 @@ import {
 	loadDraft,
 	prefillFromAccount,
 	saveDraft,
-	signatureMatches,
 	staffMatches,
 	validateInfo,
 	type InfoKey,
@@ -70,11 +69,7 @@ const SECTIONS: { key: SectionKey; label: string; desc: string }[] = [
 	{ key: 'info', label: 'Thông tin học viên', desc: 'Dùng để lập hồ sơ học viên và cấp chứng chỉ — vui lòng nhập chính xác.' },
 	{ key: 'attach', label: 'Hồ sơ đính kèm', desc: 'Đính kèm các giấy tờ (PDF, JPG hoặc PNG).' },
 	{ key: 'rules', label: 'Nội quy lớp học', desc: 'Đọc kỹ nội quy rồi xác nhận cam kết thực hiện.' },
-	{
-		key: 'confirm',
-		label: 'Xác nhận và ký',
-		desc: 'Xác minh email (nếu được yêu cầu), tích các cam kết, gõ lại họ tên để ký rồi bấm "Gửi đăng ký".',
-	},
+	{ key: 'confirm', label: 'Xác nhận', desc: 'Tích các cam kết rồi bấm "Gửi đăng ký".' },
 ];
 const COUNT = SECTIONS.length;
 const indexOf = (key: SectionKey) => SECTIONS.findIndex((x) => x.key === key);
@@ -138,7 +133,6 @@ export default function CourseRegisterPublic() {
 	const [courseQuery, setCourseQuery] = useState('');
 	const [attachments, setAttachments] = useState<Partial<Record<RegistrationFileKind, File>>>({});
 	const captcha = useCaptcha();
-	const otp = useEmailOtp();
 	const [form, setForm] = useState<RegForm>(() => ({
 		...(draft?.form ?? EMPTY_FORM),
 		source: draft?.form.source || (params.get(SOURCE_PARAM) === 'noi-vien' ? 'internal' : ''),
@@ -190,8 +184,6 @@ export default function CourseRegisterPublic() {
 	// Nội viện đã xác nhận: ô trống mà hồ sơ đã có ⇒ không bắt nhập (máy chủ tự điền)
 	const skipKnown = knownEmpty(staffOk ? staff : null, form);
 	const isKnown = (key: string) => skipKnown(key) && !revealed.has(key) && !errorsState[key];
-	// Phòng Đào tạo bật/tắt ở trang Khóa học (hoặc Cấu hình hệ thống); chưa tải được thì coi như bật
-	const otpRequired = rules?.email_otp_required ?? true;
 
 	const clearError = (...keys: string[]) =>
 		setErrors((e) => (keys.some((k) => e[k]) ? { ...e, ...Object.fromEntries(keys.map((k) => [k, undefined])) } : e));
@@ -376,13 +368,8 @@ export default function CourseRegisterPublic() {
 				for (const k of rules.attachments.kinds[form.source as RegistrationSource] ?? [])
 					if (k.required && !attachments[k.key]) e[`file_${k.key}`] = `Vui lòng đính kèm ${k.label.toLowerCase()}`;
 		} else if (key === 'confirm') {
-			if (otpRequired && !otp.verifiedFor(form.email)) e.email_otp = 'Vui lòng xác minh email trước khi gửi đăng ký';
 			if (!form.declared_true) e.declared_true = 'Bạn cần xác nhận cam kết thông tin đúng sự thật để gửi đăng ký';
 			if (!form.data_consent) e.data_consent = 'Bạn cần đồng ý cho Bệnh viện xử lý dữ liệu cá nhân để xét duyệt đăng ký';
-			const signAs = form.source === 'internal' && staffOk && staff ? staff.info.full_name : form.full_name;
-			if (!form.signature_name.trim()) e.signature_name = 'Vui lòng gõ lại họ và tên để ký xác nhận';
-			else if (!signatureMatches(form.signature_name, signAs))
-				e.signature_name = 'Họ tên ký xác nhận phải trùng với họ tên đã khai';
 			if (!captcha.payload) e.captcha = 'Vui lòng tích ô xác nhận trước khi gửi';
 		}
 		return e;
@@ -425,20 +412,6 @@ export default function CourseRegisterPublic() {
 		document.getElementById(`${secId(i)}-title`)?.focus({ preventScroll: true });
 	};
 
-	// ─── Email OTP ────────────────────────────────────────────────────────────
-
-	const sendOtp = async () => {
-		if (!captcha.payload) return;
-		await otp.send({
-			source: form.source as RegistrationSource,
-			email: form.email.trim(),
-			...(internal && staff ? { staff_number: staff.staff_number, full_name: staff.info.full_name } : {}),
-			...captcha.payload,
-		});
-		// Mã xác nhận chỉ dùng 1 lần (đúng hay sai) — luôn lấy mã mới
-		captcha.reload();
-	};
-
 	// ─── Gửi đăng ký ──────────────────────────────────────────────────────────
 
 	const submit = async () => {
@@ -447,11 +420,6 @@ export default function CourseRegisterPublic() {
 		const all: Errors = {};
 		for (const { key } of SECTIONS) if (whoReady || (key !== 'info' && key !== 'attach')) Object.assign(all, sectionErrors(key));
 		if (Object.keys(all).length) return fail(all);
-		const emailToken = otpRequired ? otp.takeToken(form.email) : null;
-		if (otpRequired && !emailToken) {
-			otp.reset();
-			return fail({ email_otp: 'Phiên xác minh email đã hết hạn, vui lòng xác minh lại' });
-		}
 		if (!captcha.payload || !course) return;
 
 		setSubmitting(true);
@@ -460,11 +428,15 @@ export default function CourseRegisterPublic() {
 				course_id: courseId,
 				program_id: programId || undefined,
 				custom,
-				email_token: emailToken ?? undefined,
 				...captcha.payload,
 			});
 			// Máy chủ trả cùng 1 hình dạng cho mọi trường hợp (không lộ CCCD / mã nhân viên đã có hay chưa)
 			const res = await registerCourse(payload, attachments);
+			// Đơn đăng ký học điền sẵn để tải lại ở màn "thành công" (form sắp bị xóa trắng)
+			const application = buildDraftApplication(cfg, form, staffOk ? staff : null, {
+				course_id: courseId,
+				program_id: programId || undefined,
+			});
 			clearDraft();
 			// Đăng ký đã ghi xong; cập nhật hồ sơ học viên lỗi thì chỉ báo, không làm hỏng đăng ký
 			let profileUpdate: RegisterDone['profileUpdate'];
@@ -481,21 +453,14 @@ export default function CourseRegisterPublic() {
 				}
 			}
 			setDone({
-				code: res.registration_code,
 				source: form.source as RegistrationSource,
 				name: payload.full_name,
-				// Máy chủ chỉ gửi thư xác nhận tới email ĐÃ xác minh (tắt OTP ⇒ không gửi). Nội viện có
-				// email trong hồ sơ nhân sự: thư đi tới email đó (đã che), không phải email nhập trên form.
-				email: !otpRequired
-					? ''
-					: form.source === 'internal'
-						? (otp.challenge?.toMasked ?? form.email.trim())
-						: form.email.trim(),
+				// Nội viện có email trong hồ sơ nhân sự: thư đi tới email đó (đã che), không phải email nhập trên form
+				email: (internal && staffOk && staff?.info.email_masked) || form.email.trim(),
+				application,
 				course: course.name,
 				program: program?.name ?? null,
 				start: course.start_date,
-				proposalAttached:
-					!!attachments.proposal_approved && !res.files_failed?.some((f) => f.kind === 'proposal_approved'),
 				filesFailed: (res.files_failed ?? []).map((f) => f.label),
 				// Danh sách thật theo cấu hình máy chủ + file đã chọn (không viết cứng "đủ 4 giấy tờ")
 				filesSent: (rules?.attachments.kinds[form.source as RegistrationSource] ?? [])
@@ -510,7 +475,6 @@ export default function CourseRegisterPublic() {
 			setCustomState({});
 			setAttachments({});
 			setStaff(null);
-			otp.reset();
 			window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 		} catch (err) {
 			setServerError(err instanceof Error ? err.message : 'Đăng ký thất bại, vui lòng thử lại');
@@ -561,7 +525,6 @@ export default function CourseRegisterPublic() {
 		setErrors({});
 		setInvoiceOpen(false);
 		setAttachments({});
-		otp.reset();
 		setPrefilled(false);
 		if (account) applyAccount(account, EMPTY_FORM);
 		pickCourse(null);
@@ -775,9 +738,9 @@ export default function CourseRegisterPublic() {
 									</div>
 								) : (
 									<>
-										{internal && !courseReady && (
+										{!courseReady && (
 											<div className={s.note}>
-												Chọn khóa học ở mục {indexOf('course') + 1} để tải tờ trình đã điền sẵn thông tin của bạn.
+												Chọn khóa học ở mục {indexOf('course') + 1} để tải giấy tờ đã điền sẵn thông tin của bạn.
 											</div>
 										)}
 										<StepAttach
@@ -795,7 +758,15 @@ export default function CourseRegisterPublic() {
 											}}
 											errors={errors}
 											nationalId={form.national_id}
-											draft={
+											application={
+												courseReady && (internal ? staffOk : !!form.full_name.trim())
+													? buildDraftApplication(cfg, form, staffOk ? staff : null, {
+															course_id: courseId,
+															program_id: programId || undefined,
+														})
+													: undefined
+											}
+											proposal={
 												staffOk && staff && courseReady
 													? {
 															course_id: courseId,
@@ -825,25 +796,18 @@ export default function CourseRegisterPublic() {
 								/>
 							</Section>
 
-							<Section
-								{...sec('confirm')}
-								desc={otpRequired ? sectionOf('confirm').desc : 'Tích các cam kết, gõ lại họ tên để ký rồi bấm "Gửi đăng ký".'}
-							>
+							<Section {...sec('confirm')}>
 								<StepConfirm
 									form={form}
-									staff={staffOk ? staff : null}
-									otp={otp}
-									otpRequired={otpRequired}
 									captchaField={captcha.field}
-									captchaReady={!!captcha.payload}
-									onSendOtp={() => void sendOtp()}
 									consent={rules?.consent ?? null}
 									onChange={(patch) => {
 										setForm((f) => ({ ...f, ...patch }));
 										clearError(...Object.keys(patch));
 									}}
 									errors={errors}
-									sensitiveAsked={!!form.ethnicity.trim() || isKnown('ethnicity')}
+									// Dân tộc chỉ hỏi nội viện: giá trị còn sót khi đổi sang ngoại viện / khôi phục nháp không tính
+									sensitiveAsked={internal && (!!form.ethnicity.trim() || isKnown('ethnicity'))}
 								/>
 							</Section>
 						</div>

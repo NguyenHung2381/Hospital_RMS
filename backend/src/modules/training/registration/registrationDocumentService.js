@@ -30,7 +30,6 @@ const TEMPLATES = {
 // Ô thiếu dữ liệu in thành dòng chấm để điền tay
 const BLANK = '……………';
 const BLANK_LONG = '………………………';
-const HOSPITAL = 'Bệnh viện Hữu nghị Đa khoa Nghệ An';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -88,32 +87,10 @@ const shortSlug = (s, max = 40) => {
 	return cut.slice(0, Math.max(cut.lastIndexOf('-'), 1)).replace(/-+$/, '');
 };
 
-// Đơn nháp (chưa có mã đăng ký): dựng từ mẫu đơn tương ứng trong bộ nhớ, bỏ chuỗi mã đăng ký —
-// KHÔNG sửa file mẫu. Đoạn văn chứa chuỗi đó vẫn còn (chỉ rỗng) nên chiều cao trang y hệt.
-const CODE_LINE = 'Mã đăng ký: {ma_dang_ky}';
-
-const DRAFT_SUFFIX = '_draft';
-const buildApplicationDraft = (baseKey) => {
-	const zip = new PizZip(loadTemplate(baseKey));
-	const xml = zip.file('word/document.xml').asText();
-	if (!xml.includes(CODE_LINE))
-		throw new Error(
-			`Mẫu ${TEMPLATES[baseKey]} không còn dòng "Mã đăng ký: {ma_dang_ky}" — kiểm tra lại scripts/build-registration-templates.js`,
-		);
-	zip.file('word/document.xml', xml.replace(CODE_LINE, ''));
-	return zip.generate({ type: 'nodebuffer', compression: 'DEFLATE' });
-};
-
 const templateCache = new Map();
 const loadTemplate = (key) => {
-	if (!templateCache.has(key)) {
-		templateCache.set(
-			key,
-			key.endsWith(DRAFT_SUFFIX)
-				? buildApplicationDraft(key.slice(0, -DRAFT_SUFFIX.length))
-				: fs.readFileSync(path.join(TEMPLATE_DIR, TEMPLATES[key])),
-		);
-	}
+	if (!templateCache.has(key))
+		templateCache.set(key, fs.readFileSync(path.join(TEMPLATE_DIR, TEMPLATES[key])));
 	return templateCache.get(key);
 };
 
@@ -143,16 +120,16 @@ const parseSnapshot = (s) => {
  * Đơn đăng ký học khóa đào tạo y tế liên tục, điền sẵn từ bản khai.
  * @param {{
  *   source: 'internal' | 'external',
- *   registration_code: string,
- *   created_at: Date | string,
+ *   created_at: Date | string | null,
  *   snapshot: Record<string, any>,
  *   course_name: string,
  *   program_name?: string | null,
  *   department_name?: string | null,
  *   trainee_type_name?: string | null,
  *   draft?: boolean,
- * }} data draft = true: đơn nháp cho người chưa có mã đăng ký — bỏ dòng "Mã đăng ký", ngày lập đơn
- *   để trống, tên file kết thúc -ban-nhap.docx
+ * }} data draft = true: đơn điền sẵn khi chưa gửi đăng ký — ngày lập đơn để trống. Đây là bản
+ *   người học in ra, ký tay, nộp ngày khai giảng nên tên file không còn hậu tố -ban-nhap.
+ *   Đơn không còn in mã đăng ký (bỏ 2026-12).
  * @returns {Promise<{ buffer: Buffer, filename: string, mime: string }>}
  */
 const renderApplication = async (data) => {
@@ -171,7 +148,6 @@ const renderApplication = async (data) => {
 		ho_ten_hoa: fullName ? fullName.toUpperCase() : BLANK_LONG,
 		// Mẫu ngoại viện: họ tên viết thường ở dòng đầu (chưa có ⇒ dòng chấm); dòng ký tên dùng ho_ten
 		ho_ten_thuong: fullName || BLANK_LONG,
-		dan_toc: orBlank(s.ethnicity),
 		ngay_sinh: orBlank(dmy(s.dob)),
 		que_quan: orBlank(s.hometown),
 		cccd: orBlank(s.national_id),
@@ -186,29 +162,21 @@ const renderApplication = async (data) => {
 		truong_tot_nghiep: orBlank(s.graduated_school),
 		nam_tn: orBlank(s.graduated_year),
 		chuyen_nganh_tn: orBlank(s.graduated_major || s.qualification, BLANK_LONG),
-		co_quan: internal ? (dept ? `${HOSPITAL} – ${dept}` : HOSPITAL) : orBlank(s.workplace),
-		chuyen_nganh_cong_tac: orBlank(s.work_specialty),
+		// Mẫu ngoại viện: "Cơ quan đang công tác"; mẫu nội viện (bản 1.3): "Khoa/Phòng/TT đang công tác"
+		co_quan: orBlank(s.workplace),
+		khoa_phong: orBlank(dept, BLANK_LONG),
 		tham_nien: orBlank(s.work_seniority),
 		khoa_hoc: orBlank(className(data.course_name, data.program_name)),
 		ngay: created ? pad2(created.d) : gap,
 		thang: created ? pad2(created.m) : gap,
 		nam: created ? String(created.y) : gap,
 		ho_ten: fullName,
-		ma_dang_ky: orBlank(data.registration_code, ''),
 	};
 
 	const key = internal ? 'application' : 'application_external';
-	if (data.draft === true) {
-		return {
-			buffer: render(`${key}${DRAFT_SUFFIX}`, fields),
-			filename: `Don-dang-ky-${slug(fullName) || 'nguoi-dang-ky'}-ban-nhap.docx`,
-			mime: DOCX_MIME,
-		};
-	}
-	const code = slug(data.registration_code);
 	return {
 		buffer: render(key, fields),
-		filename: `Don-dang-ky-${slug(fullName) || 'nguoi-dang-ky'}${code ? `-${code}` : ''}.docx`,
+		filename: `Don-dang-ky-${slug(fullName) || 'nguoi-dang-ky'}.docx`,
 		mime: DOCX_MIME,
 	};
 };

@@ -1,9 +1,8 @@
 // Nội viện ở form đăng ký công khai: ô người đăng ký để trống mà hồ sơ nhân viên trong CSDL đã
 // có thì máy chủ tự điền vào body TRƯỚC khi kiểm (validator + Cấu hình form). Form chỉ hỏi phần
 // còn thiếu (staff-check trả known_fields — tên trường, không có giá trị).
-const emailOtp = require('../training/registration/registrationEmailOtpService');
 const registrationProfileService = require('./registrationProfileService');
-const { findStaff, realEmail } = require('./publicCourseRegistrationService');
+const { findStaff } = require('./publicCourseRegistrationService');
 
 /**
  * Middleware cho đăng ký / đơn nháp nội viện: trường người đăng ký để trống mà hồ sơ trong CSDL
@@ -28,15 +27,8 @@ const fillFromStaffProfile =
 			});
 			if (!u) return next();
 			const { profile } = await registrationProfileService.storedProfileOf(u);
-			// Đã xác minh mã gửi tới email thật trong hồ sơ nhân sự ⇒ đúng chủ hồ sơ, được dùng cả
-			// dữ liệu nhạy cảm (cùng điều kiện registerInternal kiểm lại khi ghi)
-			const staffEmail = realEmail(u.email);
-			let proven = false;
-			if (staffEmail && (await emailOtp.isRequired())) {
-				const proof = emailOtp.readToken(b.email_token);
-				proven = proof?.sid === u.id && emailOtp.tokenMatchesEmail(proof, staffEmail);
-			}
-			registrationProfileService.fillMissing(b, profile, { sensitive: proven });
+			// Không còn xác minh email ⇒ không chứng minh được chủ hồ sơ: không điền dữ liệu nhạy cảm
+			registrationProfileService.fillMissing(b, profile, { sensitive: false });
 			return next();
 		} catch (err) {
 			return next(err);

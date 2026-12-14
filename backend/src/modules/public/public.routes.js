@@ -161,22 +161,6 @@ const regStaffLimiter = rateLimit({
 	legacyHeaders: false,
 	message: { success: false, message: 'Quá nhiều lượt tra cứu. Vui lòng thử lại sau ít phút.' },
 });
-const regOtpLimiter = rateLimit({
-	name: 'courseRegOtp',
-	windowMs: 15 * 60 * 1000,
-	limit: 10,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều lần xin mã. Vui lòng thử lại sau ít phút.' },
-});
-const regOtpVerifyLimiter = rateLimit({
-	name: 'courseRegOtpVerify',
-	windowMs: 15 * 60 * 1000,
-	limit: 20,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều lần nhập mã. Vui lòng thử lại sau ít phút.' },
-});
 // Tra cứu / nộp hồ sơ / sửa bản khai theo mã đăng ký (kèm CCCD/email) — như tra cứu theo CCCD
 const regCodeLimiter = rateLimit({
 	name: 'courseRegCode',
@@ -235,22 +219,6 @@ router.post(
 	validate,
 	regCtrl.staffCheck,
 );
-router.post(
-	'/course-registration/email-otp',
-	training,
-	regOtpLimiter,
-	regValidators.emailOtpRequest,
-	validate,
-	regCtrl.requestEmailOtp,
-);
-router.post(
-	'/course-registration/email-otp/verify',
-	training,
-	regOtpVerifyLimiter,
-	regValidators.emailOtpVerify,
-	validate,
-	regCtrl.verifyEmailOtp,
-);
 // Thứ tự: captcha (header, trước multer — H059) → nhận file → ngân sách lượt sai theo CCCD /
 // mã NV / họ tên (chỉ đọc, trước fillFromStaffProfile vốn tốn 3 truy vấn — H057) → điền từ hồ sơ
 router.post(
@@ -267,7 +235,7 @@ router.post(
 	ctrl.register,
 );
 // Khai báo TRƯỚC các route /course-registration/:code/... để "draft" không bị hiểu là mã đăng ký
-// (tải đơn theo mã /:code/application đã bỏ 2026-12-03 — cổng công khai không còn nút tải đơn)
+// (tải đơn theo mã /:code/application đã bỏ 2026-12-03; từ 2026-12 nút "Tải Đơn đăng ký học" dùng route draft này)
 router.post(
 	'/course-registration/draft/application',
 	training,
@@ -282,7 +250,7 @@ router.post(
 	'/course-registration/draft/proposal',
 	training,
 	regDraftLimiter,
-	regCtrl.draftGate,
+	regCtrl.proposalGate,
 	fillFromStaffProfile({ draft: 'proposal' }),
 	regValidators.draftProposal,
 	validate,

@@ -105,8 +105,6 @@ const KEYS = [
 	'TRAINING_HOLIDAYS_SYNC',
 	'TRAINING_HOLIDAYS_ICS_URL',
 	// Form đăng ký khóa đào tạo liên tục — public/publicPortalService.js, training/registration/
-	// 'false' ⇒ không bắt xác minh email bằng OTP trước khi gửi đăng ký (mặc định bật)
-	'TRAINING_REGISTRATION_EMAIL_OTP',
 	// 'false' ⇒ tắt tự kiểm tra loại file hồ sơ đăng ký (OCR / QR) — training/registration/docCheck/
 	'TRAINING_REGISTRATION_DOC_CHECK',
 	// Bảo vệ dữ liệu cá nhân của form đăng ký — training/registration/registrationPrivacySettings.js:
@@ -199,7 +197,6 @@ const BOOLEAN_KEYS = new Set([
 	'TRAINING_HOLIDAYS_AUTO',
 	'TRAINING_HOLIDAYS_SYNC',
 	...KEYS.filter((k) => k.startsWith('MAIL_EVENT_')),
-	'TRAINING_REGISTRATION_EMAIL_OTP',
 	'TRAINING_REGISTRATION_DOC_CHECK',
 	'TRAINING_DOC_SIGNATURE_CHECK',
 	'CME_AUTO_TRAINEE',

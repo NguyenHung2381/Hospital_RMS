@@ -80,6 +80,8 @@ export interface CourseFormData {
 	description: string;
 	prerequisites: string[];
 	objectives: string[];
+	/** Chỉ khi tạo khóa theo lớp: link nhóm Zalo của lớp 1 theo mã chương trình */
+	zalo_groups?: Record<string, string>;
 	/** Có khi gửi từ CourseFormModal ⇒ server kiểm theo Cấu hình form */
 	custom?: CustomValues;
 }

@@ -1,0 +1,206 @@
+/* Tab "Chấm công" của khóa: ma trận học viên × buổi / ngày */
+
+.segment {
+	display: inline-flex;
+	padding: 2px;
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: var(--color-gray-50);
+}
+.segmentBtn,
+.segmentActive {
+	height: 30px;
+	padding: 0 var(--space-3);
+	border: none;
+	border-radius: calc(var(--radius-md) - 2px);
+	background: transparent;
+	font-family: var(--font-body);
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-500);
+	cursor: pointer;
+}
+.segmentBtn:hover {
+	color: var(--color-gray-700);
+}
+.segmentActive {
+	background: var(--color-white, #fff);
+	color: var(--color-primary-dark);
+	box-shadow: 0 0 0 1px var(--color-gray-200);
+}
+
+.dateRange {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.dateRangeSep {
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+.dateFilter {
+	width: 150px;
+}
+
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-4);
+	padding: var(--space-2) var(--space-4);
+	border-bottom: 1px solid var(--color-gray-100);
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-600);
+}
+.legendItem {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+/* Ma trận: 2 cột đầu (STT, học viên) dính bên trái khi cuộn ngang */
+.grid {
+	border-collapse: separate;
+	border-spacing: 0;
+	width: max-content;
+	min-width: 100%;
+	font-size: var(--font-size-compact);
+}
+.grid th,
+.grid td {
+	border-bottom: 1px solid var(--color-gray-100);
+	padding: 6px 4px;
+	background: var(--color-white, #fff);
+}
+.grid thead th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	background: var(--color-gray-50);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-600);
+	font-size: var(--font-size-xs);
+	white-space: nowrap;
+}
+.stickIdx,
+.stickName {
+	position: sticky;
+	z-index: 2;
+}
+.grid thead .stickIdx,
+.grid thead .stickName {
+	z-index: 3;
+}
+.stickIdx {
+	left: 0;
+	width: 44px;
+	min-width: 44px;
+	text-align: center;
+	color: var(--color-gray-500);
+}
+.stickName {
+	left: 44px;
+	min-width: 220px;
+	max-width: 260px;
+	padding-left: var(--space-3) !important;
+	padding-right: var(--space-3) !important;
+	text-align: left;
+	border-right: 1px solid var(--color-gray-200);
+}
+.name {
+	color: var(--color-gray-900);
+	font-weight: var(--font-weight-medium, 500);
+}
+.sub {
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.colHead {
+	min-width: 38px;
+	text-align: center;
+	line-height: 1.25;
+}
+.colHead small {
+	display: block;
+	font-weight: 400;
+	color: var(--color-gray-500);
+}
+.weekend {
+	background: var(--color-gray-50) !important;
+}
+.today {
+	box-shadow: inset 0 -2px 0 var(--color-primary);
+}
+.cell {
+	text-align: center;
+}
+
+.mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 22px;
+	border-radius: var(--radius-sm, 4px);
+	border: 1px solid transparent;
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+}
+.present {
+	background: var(--tone-green-bg);
+	color: var(--tone-green-fg);
+	border-color: var(--tone-green-border);
+}
+.late {
+	background: var(--tone-amber-bg);
+	color: var(--tone-amber-fg);
+	border-color: var(--tone-amber-border);
+}
+.absent {
+	background: var(--tone-red-bg);
+	color: var(--tone-red-fg);
+	border-color: var(--tone-red-border);
+}
+.excused {
+	background: var(--tone-blue-bg);
+	color: var(--tone-blue-fg);
+	border-color: var(--tone-blue-border);
+}
+.unmarked {
+	background: var(--tone-gray-bg);
+	color: var(--tone-gray-fg);
+	border-style: dashed;
+	border-color: var(--color-gray-300);
+}
+.duty {
+	background: var(--tone-teal-bg);
+	color: var(--tone-teal-fg);
+	border-color: var(--tone-teal-border);
+}
+.upcoming {
+	color: var(--color-gray-300);
+}
+
+.total {
+	min-width: 56px;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+.totalFirst {
+	border-left: 1px solid var(--color-gray-200);
+}
+.zero {
+	color: var(--color-gray-300);
+}
+
+.note {
+	margin: 0;
+	padding: var(--space-2) var(--space-4);
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+	border-bottom: 1px solid var(--color-gray-100);
+}

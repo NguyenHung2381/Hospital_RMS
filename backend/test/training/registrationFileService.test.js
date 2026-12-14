@@ -54,7 +54,7 @@ const file = (name, over = {}) => ({
 	mimetype: 'application/pdf',
 	...over,
 });
-// Nội viện: chỉ còn tờ trình đã duyệt (không bắt buộc lúc gửi)
+// Nội viện: chỉ còn tờ trình đã duyệt (bắt buộc lúc gửi)
 const INT = { proposal_approved: file('tt.jpg') };
 const EXT = {
 	national_id: file('cccd.pdf'),
@@ -90,8 +90,10 @@ test('collectByKind: bóc files[<kind>] của multer .fields(); mảng / undefin
 test('assertSubmission: đủ hồ sơ thì qua; nội viện có thể gửi JPG / PNG', () => {
 	assert.doesNotThrow(() => svc.assertSubmission('internal', INT));
 	assert.doesNotThrow(() => svc.assertSubmission('external', EXT));
-	// Tờ trình nộp bổ sung sau được ⇒ nội viện không kèm file nào vẫn qua
-	assert.doesNotThrow(() => svc.assertSubmission('internal', {}));
+	// CCHN / quyết định cử đi học không bắt buộc
+	assert.doesNotThrow(() =>
+		svc.assertSubmission('external', { national_id: EXT.national_id, degree: EXT.degree }),
+	);
 });
 
 test('assertSubmission: loại của đối tượng kia ⇒ 400 đúng câu', () => {
@@ -124,8 +126,12 @@ test('assertSubmission: loại của đối tượng kia ⇒ 400 đúng câu', (
 test('assertSubmission: thiếu ⇒ 400 liệt kê nhãn đúng thứ tự khai báo', () => {
 	assert.throws(() => svc.assertSubmission('external', {}), {
 		statusCode: 400,
-		message:
-			'Vui lòng đính kèm đủ hồ sơ bắt buộc: Căn cước công dân, Bằng tốt nghiệp, Chứng chỉ hành nghề.',
+		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Căn cước công dân, Bằng tốt nghiệp.',
+	});
+	// Nội viện: tờ trình đã duyệt bắt buộc ngay lúc gửi
+	assert.throws(() => svc.assertSubmission('internal', {}), {
+		statusCode: 400,
+		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Tờ trình đã duyệt.',
 	});
 	const { degree: _d, decision: _x, ...two } = EXT;
 	assert.throws(() => svc.assertSubmission('external', two), {
@@ -169,7 +175,7 @@ test('summarize: luôn đủ dòng theo đối tượng + loại đã thôi yêu
 		[
 			['national_id', true, false, null, null, null],
 			['degree', true, false, null, null, null],
-			['license', true, false, null, null, null],
+			['license', false, false, null, null, null],
 			['decision', false, false, null, null, null],
 		],
 	);
@@ -201,7 +207,8 @@ test('summarize: luôn đủ dòng theo đối tượng + loại đã thôi yêu
 	const withUrl = svc.summarize('internal', rows, { withUrl: true });
 	assert.equal(withUrl[1].file_url, '/uploads/application_signed.pdf');
 	assert.equal(withUrl[0].file_url, null, 'loại chưa nộp không có link');
-	assert.equal(withUrl[0].later, true, 'tờ trình nộp bổ sung sau được');
+	assert.equal(withUrl[0].later, false, 'tờ trình bắt buộc lúc gửi, không nộp bổ sung sau');
+	assert.equal(withUrl[0].required, true);
 	// Dòng đơn đã ký / dossier chỉ có khi đơn cũ có file đó
 	assert.equal(svc.summarize('internal', []).length, 1);
 	// Không có dòng nào của loại đối tượng kia lọt vào

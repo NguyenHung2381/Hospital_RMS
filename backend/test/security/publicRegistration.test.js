@@ -208,10 +208,11 @@ test('Đuôi ngoài PDF / JPG / PNG, thiếu hoặc thừa loại hồ sơ bị 
 		statusCode: 400,
 		message: 'Hồ sơ chỉ nhận file PDF, JPG hoặc PNG.',
 	});
-	const { license: _l, ...missing } = FILE;
+	// CCHN không bắt buộc (2026-12) — thiếu bằng tốt nghiệp mới bị chặn
+	const { degree: _d, ...missing } = FILE;
 	await assert.rejects(portal.register(form, missing, null), {
 		statusCode: 400,
-		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Chứng chỉ hành nghề.',
+		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Bằng tốt nghiệp.',
 	});
 	await assert.rejects(portal.register(form, { ...FILE, dossier: fakeFile('x.pdf') }, null), {
 		statusCode: 400,

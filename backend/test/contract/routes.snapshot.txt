@@ -137,6 +137,7 @@ POST   /api/v1/courses/:id/enrollments/import-excel  courses:update
 POST   /api/v1/courses/:id/enrollments/import-template  courses:read
 POST   /api/v1/courses/:id/enrollments/notify  courses:update
 POST   /api/v1/courses/:id/enrollments/remind-dossier  courses:approve
+GET    /api/v1/courses/:id/fingerprints  courses:read
 GET    /api/v1/courses/:id/gradebook  courses:read
 GET    /api/v1/courses/:id/grades  courses:read
 PUT    /api/v1/courses/:id/grades/bulk  courses:update
@@ -165,6 +166,8 @@ POST   /api/v1/courses/:id/sessions  courses:update
 POST   /api/v1/courses/:id/sessions/bulk  courses:update
 POST   /api/v1/courses/:id/sessions/lecturers/import  courses:update
 POST   /api/v1/courses/:id/sessions/lecturers/template  courses:read
+GET    /api/v1/courses/:id/timesheet  courses:read
+POST   /api/v1/courses/:id/timesheet/export-excel  courses:read
 GET    /api/v1/courses/:id/tt32  courses:read
 PUT    /api/v1/courses/:id/tt32  courses:update
 GET    /api/v1/courses/:id/tuition  courses:read
@@ -239,6 +242,7 @@ POST   /api/v1/csp-report/  public
 POST   /api/v1/dashboard/cme-report-export  reports:read
 POST   /api/v1/dashboard/export-stats  reports:read
 GET    /api/v1/dashboard/overview  reports:read
+GET    /api/v1/dashboard/program-stats  reports:read
 GET    /api/v1/dashboard/seminar-report  reports:read
 POST   /api/v1/dashboard/seminar-report-export  reports:read
 GET    /api/v1/dashboard/seminar-stats  reports:read
@@ -422,8 +426,6 @@ POST   /api/v1/public/course-registration/:code/files/:kind  public
 POST   /api/v1/public/course-registration/:code/status  public
 POST   /api/v1/public/course-registration/draft/application  public
 POST   /api/v1/public/course-registration/draft/proposal  public
-POST   /api/v1/public/course-registration/email-otp  public
-POST   /api/v1/public/course-registration/email-otp/verify  public
 POST   /api/v1/public/course-registration/lookup  public
 POST   /api/v1/public/course-registration/precheck/:kind  public
 GET    /api/v1/public/course-registration/rules  public

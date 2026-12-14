@@ -2,7 +2,7 @@
 // (registrationSettingsService.js). Mỗi lần gửi ít nhất 1 công tắc, giá trị đúng kiểu boolean.
 const { body } = require('express-validator');
 
-const SWITCHES = ['email_otp_required', 'doc_check_enabled'];
+const SWITCHES = ['doc_check_enabled'];
 
 const updateRegistrationSettingsRules = [
 	...SWITCHES.map((key) =>

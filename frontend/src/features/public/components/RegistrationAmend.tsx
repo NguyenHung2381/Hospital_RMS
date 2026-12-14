@@ -16,14 +16,12 @@ import {
 	type TraineeTypeOption,
 } from '../api/publicApi';
 import { useCaptcha } from '../hooks/useCaptcha';
-import { useEmailOtp } from '../hooks/useEmailOtp';
 import {
 	EMPTY_FORM,
 	buildPayload,
 	changedKeys,
 	formFromSnapshot,
 	resolveField,
-	signatureMatches,
 	validateInfo,
 	type RegForm,
 	type StaffMatch,
@@ -52,7 +50,7 @@ interface Props {
 }
 
 // Người đăng ký tự sửa bản khai khi lượt ghi danh còn chờ duyệt: dùng lại các ô của form đăng ký,
-// thêm lý do sửa, xác minh email (nếu bật OTP), 2 cam kết + gõ lại họ tên để ký. Máy chủ lưu bản
+// thêm lý do sửa, 2 cam kết. Máy chủ lưu bản
 // mới + lịch sử trước → sau; hồ sơ học viên không tự đổi.
 export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 	const [details, setDetails] = useState<RegistrationEditable | null>(null);
@@ -70,7 +68,6 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 	const [focusTick, setFocusTick] = useState(0);
 	const cfg = useFormConfig('course_registration', 'public');
 	const captcha = useCaptcha();
-	const otp = useEmailOtp();
 
 	useEffect(() => {
 		let alive = true;
@@ -111,7 +108,6 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 			},
 		};
 	}, [details]);
-	const otpRequired = rules?.email_otp_required ?? true;
 	// Đã tích ô xác nhận thì không hiện lỗi captcha cũ nữa
 	const errors: Errors = captcha.payload && errorsState.captcha ? { ...errorsState, captcha: undefined } : errorsState;
 
@@ -129,7 +125,7 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 		setCustomState(next);
 	};
 
-	// Các mục đã đổi (nhãn theo Cấu hình form) — hiện cho người dùng xem lại trước khi ký
+	// Các mục đã đổi (nhãn theo Cấu hình form) — hiện cho người dùng xem lại trước khi gửi
 	const changed = useMemo(() => {
 		if (!details) return [];
 		const core = changedKeys(original, form).map((k) => ({ key: k as string, label: resolveField(cfg, k).label }));
@@ -176,30 +172,14 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 			</div>
 		);
 
-	const signAs = internal ? (staff?.full_name ?? '') : form.full_name;
-
 	const validate = (): Errors => {
 		const e: Errors = { ...validateInfo(cfg, form, custom) };
 		const rs = reason.trim();
 		if (rs.length < REASON_MIN) e.reason = 'Vui lòng ghi lý do sửa (ít nhất 5 ký tự)';
-		if (otpRequired && !otp.verifiedFor(form.email)) e.email_otp = 'Vui lòng xác minh email trước khi gửi bản sửa';
 		if (!form.declared_true) e.declared_true = 'Bạn cần cam kết thông tin sau khi sửa là đúng sự thật';
 		if (!form.data_consent) e.data_consent = 'Bạn cần đồng ý cho Bệnh viện xử lý dữ liệu cá nhân';
-		if (!form.signature_name.trim()) e.signature_name = 'Vui lòng gõ lại họ và tên để ký xác nhận';
-		else if (!signatureMatches(form.signature_name, signAs)) e.signature_name = 'Họ tên ký xác nhận phải trùng với họ tên trên bản đăng ký';
 		if (!captcha.payload) e.captcha = 'Vui lòng tích ô xác nhận trước khi gửi';
 		return e;
-	};
-
-	const sendOtp = async () => {
-		if (!captcha.payload) return;
-		await otp.send({
-			source: details.source,
-			email: form.email.trim(),
-			...(internal && staff ? { staff_number: staff.staff_number, full_name: staff.full_name } : {}),
-			...captcha.payload,
-		});
-		captcha.reload();
 	};
 
 	const save = async () => {
@@ -211,17 +191,11 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 			setFocusTick((t) => t + 1);
 			return;
 		}
-		const emailToken = otpRequired ? otp.takeToken(form.email) : null;
-		if (otpRequired && !emailToken) {
-			otp.reset();
-			setErrors({ email_otp: 'Phiên xác minh email đã hết hạn, vui lòng xác minh lại' });
-			return setFocusTick((t) => t + 1);
-		}
 		if (!captcha.payload) return;
 		setSaving(true);
 		try {
 			const base: Record<string, unknown> = {
-				...buildPayload(cfg, form, staff, { course_id: '', custom, email_token: emailToken ?? undefined, ...captcha.payload }),
+				...buildPayload(cfg, form, staff, { course_id: '', custom, ...captcha.payload }),
 			};
 			for (const k of ['course_id', 'program_id', 'rules_accepted', 'website']) delete base[k];
 			const access: AmendPayload['access'] =
@@ -230,7 +204,6 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 			// Vừa sửa CCCD ⇒ lần tra cứu / nộp hồ sơ sau dùng CCCD mới
 			const nextProof: RegistrationProof =
 				'national_id' in proof && res.fields.includes('national_id') ? { national_id: form.national_id.trim() } : proof;
-			otp.reset();
 			onSaved(res, nextProof);
 		} catch (err) {
 			setServerError(err instanceof Error ? err.message : 'Lưu bản sửa thất bại, vui lòng thử lại');
@@ -340,18 +313,13 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 						)}
 					</>
 				) : (
-					'Chưa có mục nào thay đổi — sửa các ô ở trên rồi ký xác nhận bên dưới.'
+					'Chưa có mục nào thay đổi — sửa các ô ở trên rồi xác nhận bên dưới.'
 				)}
 			</div>
 
 			<StepConfirm
-				form={{ ...form, full_name: signAs }}
-				staff={staff}
-				otp={otp}
-				otpRequired={otpRequired}
+				form={form}
 				captchaField={captcha.field}
-				captchaReady={!!captcha.payload}
-				onSendOtp={() => void sendOtp()}
 				consent={rules.consent}
 				onChange={(patch) => {
 					setForm((f) => ({ ...f, ...patch }));

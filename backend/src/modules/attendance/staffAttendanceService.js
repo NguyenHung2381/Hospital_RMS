@@ -213,7 +213,14 @@ const getByDate = async (dateArg, actor) => {
 		shiftService.planForDate(date, dept),
 		leaveRequestService.coveringDate(date, dept),
 	]);
-	const rows = records.recordset.map((r) => ({
+	return buildDayRows(date, records.recordset, plan, leaves);
+};
+
+// Dòng điểm danh của 1 ngày (hàm thuần): lượt đã điểm danh (staff_attendance + trainee_id,
+// full_name) + ca được xếp mà chưa điểm danh (vắng / chưa tới giờ) + đơn xin phép phủ ngày.
+// Dùng cho bảng điểm danh 1 ngày và bảng chấm công của khóa (courseTimesheetService).
+const buildDayRows = (date, recordRows, plan, leaves) => {
+	const rows = recordRows.map((r) => ({
 		...r,
 		is_duty: r.is_duty === true || r.is_duty === 'true',
 		key: `r${r.id}`,
@@ -273,4 +280,4 @@ const getByDate = async (dateArg, actor) => {
 	return rows.sort((a, b) => t(a) - t(b) || a.full_name.localeCompare(b.full_name, 'vi'));
 };
 
-module.exports = { getMine, getByDate };
+module.exports = { getMine, getByDate, buildDayRows };

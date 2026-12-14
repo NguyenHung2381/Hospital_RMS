@@ -9,7 +9,7 @@
 // Không đưa CCCD / ngày sinh vào thư (thư có thể bị chuyển tiếp).
 const { renderShell, escapeHtml, letterParts } = require('./mailService');
 
-const { codeBox, P, H, end: letterEnd } = letterParts;
+const { P, H, end: letterEnd } = letterParts;
 
 const UL = 'margin:0 0 4px;padding-left:22px;font-size:15px;line-height:1.6;';
 const LI = 'margin:0 0 6px;';
@@ -35,8 +35,7 @@ const greeting = (fullName) =>
 /**
  * Đơn đăng ký khóa đào tạo không được duyệt.
  * @param {{ fullName?: string | null, courseName?: string | null, programName?: string | null,
- *   code?: string | null, reason?: string | null, withdrawn?: boolean, contact?: string | null }} info
- *   code = mã đăng ký (đơn nộp qua cổng công khai), không có thì bỏ ô mã;
+ *   reason?: string | null, withdrawn?: boolean, contact?: string | null }} info
  *   withdrawn = đơn đã duyệt rồi bị hủy duyệt.
  */
 const renderEnrollmentRejectedEmail = (info) => {
@@ -48,18 +47,16 @@ const renderEnrollmentRejectedEmail = (info) => {
 		: `Trung tâm Đào tạo và Chỉ đạo tuyến – BVHNĐK Nghệ An cảm ơn Anh/Chị đã quan tâm và đăng ký khóa đào tạo ${courseLabel(info.courseName, info.programName)}. Trung tâm rất tiếc phải thông báo: đơn đăng ký của Anh/Chị <strong>chưa được duyệt</strong> trong đợt này.`;
 	return renderShell(
 		heading,
-		`<tr><td style="padding:0 32px ${info.code ? '20px' : '8px'};">
+		`<tr><td style="padding:0 32px 8px;">
 			${greeting(info.fullName)}
 			<p style="margin:0;font-size:15px;line-height:1.6;">${lead}</p>
-			${info.code ? `<p style="margin:12px 0 0;font-size:15px;line-height:1.6;">Mã đăng ký:</p>` : ''}
 		</td></tr>
-		${info.code ? codeBox(info.code) : ''}
-		<tr><td style="padding:${info.code ? '20px' : '0'} 32px 28px;">
+		<tr><td style="padding:0 32px 28px;">
 			<p style="${H}">1. Lý do</p>
 			${reasonBlock(info.reason)}
 			<p style="${H}">2. Anh/Chị có thể</p>
 			<ul style="${UL}">
-				${li('Liên hệ Trung tâm nếu cần giải thích thêm hoặc cho rằng kết quả chưa đúng (vui lòng nêu mã đăng ký nếu có).')}
+				${li('Liên hệ Trung tâm nếu cần giải thích thêm hoặc cho rằng kết quả chưa đúng.')}
 				${li('Đăng ký lại ở đợt / khóa sau khi đáp ứng đủ điều kiện.')}
 			</ul>
 			${letterEnd(info.contact)}
@@ -73,9 +70,9 @@ const renderEnrollmentRejectedEmail = (info) => {
 /**
  * Một giấy tờ trong hồ sơ bị từ chối — cần nộp lại.
  * @param {{ fullName?: string | null, docLabel?: string | null, courseName?: string | null,
- *   code?: string | null, reason?: string | null, resubmitUrl?: string | null,
+ *   viaRegistration?: boolean, reason?: string | null, resubmitUrl?: string | null,
  *   resubmitText?: string | null, contact?: string | null }} info
- *   code / courseName: giấy tờ thuộc đơn đăng ký khóa (nộp qua cổng công khai), không có thì bỏ;
+ *   viaRegistration / courseName: giấy tờ thuộc đơn đăng ký khóa (nộp qua cổng công khai);
  *   resubmitUrl / resubmitText: nơi nộp lại (trang Theo dõi đơn đăng ký hoặc Hồ sơ cá nhân).
  */
 const renderDocumentRejectedEmail = (info) => {
@@ -86,20 +83,18 @@ const renderDocumentRejectedEmail = (info) => {
 	const page = link(info.resubmitUrl, info.resubmitText || 'Theo dõi đơn đăng ký');
 	return renderShell(
 		'Yêu cầu nộp lại giấy tờ',
-		`<tr><td style="padding:0 32px ${info.code ? '20px' : '8px'};">
+		`<tr><td style="padding:0 32px 8px;">
 			${greeting(info.fullName)}
 			<p style="margin:0;font-size:15px;line-height:1.6;">Trung tâm Đào tạo và Chỉ đạo tuyến – BVHNĐK Nghệ An đã kiểm tra hồ sơ của Anh/Chị. Giấy tờ ${doc}${where} <strong>chưa đạt yêu cầu</strong> và cần được nộp lại.</p>
-			${info.code ? `<p style="margin:12px 0 0;font-size:15px;line-height:1.6;">Mã đăng ký:</p>` : ''}
 		</td></tr>
-		${info.code ? codeBox(info.code) : ''}
-		<tr><td style="padding:${info.code ? '20px' : '0'} 32px 28px;">
+		<tr><td style="padding:0 32px 28px;">
 			<p style="${H}">1. Lý do</p>
 			${reasonBlock(info.reason)}
 			<p style="${H}">2. Cách nộp lại</p>
 			<ul style="${UL}">
-				${li(`Vào trang ${page}${info.code ? ' và nhập số CCCD đã khai khi đăng ký' : ''}, chọn nộp lại ${doc}.`)}
+				${li(`Vào trang ${page}${info.viaRegistration ? ' và nhập số CCCD đã khai khi đăng ký' : ''}, chọn nộp lại ${doc}.`)}
 				${li('File cần rõ nét, đủ trang, đúng loại giấy tờ (PDF hoặc ảnh).')}
-				${info.code ? li('Đơn đăng ký của Anh/Chị vẫn được giữ — chỉ cần nộp lại giấy tờ này để Trung tâm tiếp tục xét duyệt.') : ''}
+				${info.viaRegistration ? li('Đơn đăng ký của Anh/Chị vẫn được giữ — chỉ cần nộp lại giấy tờ này để Trung tâm tiếp tục xét duyệt.') : ''}
 			</ul>
 			${letterEnd(info.contact)}
 		</td></tr>`,

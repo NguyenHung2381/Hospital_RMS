@@ -8,18 +8,16 @@ const REGISTRATION_FILE_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
 const ACCEPT_MESSAGE = 'Hồ sơ chỉ nhận file PDF, JPG hoặc PNG.';
 
 const REGISTRATION_FILE_KINDS = {
-	// Nội viện: đơn đăng ký lập từ thông tin khai trên form (Phòng Đào tạo tự in khi cần) nên không
-	// phải tải về ký rồi nộp lại. Tờ trình cần khoa + Ban giám đốc duyệt nên được nộp bổ sung sau
-	// khi gửi đăng ký (trang tra cứu / cổng nhân viên): later = không bắt buộc lúc gửi, nhưng
-	// vẫn tính là "còn thiếu" trong hồ sơ cho tới khi nộp.
+	// Nội viện: tờ trình đã được khoa + Ban giám đốc duyệt là BẮT BUỘC lúc gửi đăng ký (2026-12).
+	// Đơn đăng ký học: tải bản điền sẵn trên form, ký tay, nộp bản giấy vào ngày khai giảng — không
+	// nộp file. later = không bắt buộc lúc gửi nhưng vẫn tính "còn thiếu" cho tới khi nộp.
 	internal: [
 		{
 			key: 'proposal_approved',
 			label: 'Tờ trình đã duyệt',
-			required: false,
-			later: true,
+			required: true,
 			doc_type: null,
-			hint: 'Tờ trình cử cán bộ kèm Bảng phân tích nhu cầu đào tạo, có xác nhận của Ban giám đốc. Nhiều trang thì gộp vào 1 file PDF. Chưa có thì gửi đăng ký trước, nộp bổ sung sau.',
+			hint: 'Tờ trình cử cán bộ kèm Bảng phân tích nhu cầu đào tạo, có xác nhận của Ban giám đốc. Nhiều trang thì gộp vào 1 file PDF.',
 		},
 	],
 	external: [
@@ -40,9 +38,10 @@ const REGISTRATION_FILE_KINDS = {
 		{
 			key: 'license',
 			label: 'Chứng chỉ hành nghề',
-			required: true,
+			// Không bắt buộc (2026-12): chưa có CCHN thì liên hệ Trung tâm Đào tạo – Chỉ đạo tuyến
+			required: false,
 			doc_type: 'license',
-			hint: 'Bản scan hoặc ảnh chụp chứng chỉ hành nghề / giấy phép hành nghề.',
+			hint: 'Bản scan hoặc ảnh chụp chứng chỉ hành nghề / giấy phép hành nghề. Chưa có chứng chỉ hành nghề: vui lòng liên hệ lại với Trung tâm Đào tạo – Chỉ đạo tuyến.',
 		},
 		{
 			key: 'decision',

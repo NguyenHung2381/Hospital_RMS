@@ -28,7 +28,6 @@ const {
 	kindDef,
 } = require('../training/registration/registrationFileKinds');
 const uploadPolicy = require('../../utils/uploadPolicy');
-const emailOtp = require('../training/registration/registrationEmailOtpService');
 const {
 	RULES_VERSION,
 	CLASS_RULES,
@@ -99,17 +98,14 @@ const findStaff = async (fullName, staffNumber) => {
 // chủ tự điền (fillFromStaffProfile).
 const staffCheck = async (staffNumber, fullName) => {
 	const u = await findStaff(fullName, staffNumber);
-	const otpRequired = await emailOtp.isRequired();
 	return {
 		full_name: u.full_name,
 		department_id: u.department_id ?? null,
 		department_name: u.department_name ?? null,
 		qualification: u.qualification ?? null,
 		email_masked: maskEmail(realEmail(u.email)),
-		known_fields: await registrationProfileService.knownFields(
-			u,
-			otpRequired && !!realEmail(u.email),
-		),
+		// Không còn xác minh email ⇒ không chứng minh được chủ hồ sơ: chỉ điền sẵn trường không nhạy cảm
+		known_fields: await registrationProfileService.knownFields(u, false),
 	};
 };
 
@@ -118,34 +114,12 @@ const getRules = async () => ({
 	rules: CLASS_RULES,
 	consent: publicConsent(await currentPrivacyNotice()),
 	id_issue_places: ID_ISSUE_PLACES,
-	email_otp_required: await emailOtp.isRequired(),
 	attachments: {
 		extensions: REGISTRATION_FILE_EXTENSIONS,
 		max_size_mb: (await uploadPolicy.getPolicy()).maxSizeMB,
 		kinds: publicKinds(),
 	},
 });
-
-// Nội viện: gửi mã tới email trong hồ sơ nhân sự nếu có email thật, không thì tới email
-// người đăng ký nhập. Không khớp nhân viên ⇒ vẫn gửi tới email đã nhập, phản hồi y hệt
-// (lúc gửi đăng ký server khớp lại nhân viên nên mã đó không dùng được cho nội viện).
-const requestEmailOtp = async ({ source, email, staff_number, full_name }) => {
-	let target = String(email).trim();
-	let staffUserId = null;
-	if (source === 'internal') {
-		const u = await findStaff(full_name, staff_number).catch((err) => {
-			if (err?.statusCode === 404) return null;
-			throw err;
-		});
-		if (u) {
-			staffUserId = u.id;
-			target = realEmail(u.email) || target;
-		}
-	}
-	return emailOtp.issue({ email: target, staffUserId });
-};
-
-const verifyEmailOtp = (challengeId, code) => emailOtp.verify(challengeId, code);
 
 // ─── Phản hồi đăng ký ───────────────────────────────────────────────────────
 // download_token gắn cả enrollment_id lẫn mã đăng ký: mã ghi danh (DK + ngày + 4 số)
@@ -178,9 +152,6 @@ const fakeAck = () => {
 	const eid = `DK${day}${String(crypto.randomInt(0, 10000)).padStart(4, '0')}`;
 	return ackFor({ enrollment_id: eid, registration_code: courseRegistrationService.randomCode() });
 };
-
-const EMAIL_NOT_VERIFIED =
-	'Email chưa được xác minh hoặc mã xác minh đã hết hạn. Vui lòng xác minh lại email trước khi gửi đăng ký.';
 
 // ─── Ngoại viện ─────────────────────────────────────────────────────────────
 
@@ -217,7 +188,7 @@ const enrollTrainee = async (ctx, traineeId) => {
 		byKind,
 		null,
 	);
-	return { ...reg, verified_email: ctx.verifiedEmail, files_failed: failed };
+	return { ...reg, notify_email: clean(ctx.data.email), files_failed: failed };
 };
 
 // Không chứng minh được là chủ hồ sơ đã có (CCCD trùng nhưng sai ngày sinh / sai họ tên /
@@ -240,19 +211,7 @@ const queueUnverified = async (ctx, { studyingIn = null } = {}) => {
 	return enrollTrainee(ctx, trainee.id);
 };
 
-// email_token chỉ chứng minh email cho ĐÚNG 1 lần đăng ký (hardening H050): tiêu thụ jti
-// ngay sau khi đối chiếu email khớp, trước mọi bước ghi. Lỗi nhập liệu (validator,
-// hồ sơ đính kèm, captcha) xảy ra trước đó ở controller nên không làm mất token.
-const consumeEmailProof = async (emailProof) => {
-	if (!(await emailOtp.consumeToken(emailProof))) throw httpError(400, emailOtp.ALREADY_USED);
-};
-
-const registerExternal = async (data, byKind, custom, { otpRequired, emailProof, consent }) => {
-	if (otpRequired) {
-		if (!emailOtp.tokenMatchesEmail(emailProof, data.email))
-			throw httpError(400, EMAIL_NOT_VERIFIED);
-		await consumeEmailProof(emailProof);
-	}
+const registerExternal = async (data, byKind, custom, { consent }) => {
 	const snapshot = buildSnapshot(data, { internal: false });
 	const invoice = {};
 	for (const k of INVOICE_FIELDS) invoice[k] = clean(data[k]);
@@ -263,7 +222,7 @@ const registerExternal = async (data, byKind, custom, { otpRequired, emailProof,
 		custom,
 		snapshot,
 		invoice,
-		verifiedEmail: otpRequired ? clean(data.email) : null,
+		verifiedEmail: null,
 		// Dữ liệu ghi vào hồ sơ học viên MỚI — chỉ TRAINEE_FIELDS
 		traineeData: pick(snapshot, TRAINEE_FIELDS),
 	};
@@ -309,16 +268,8 @@ const registerExternal = async (data, byKind, custom, { otpRequired, emailProof,
 // ─── Nội viện ───────────────────────────────────────────────────────────────
 // Không tin form cho khoa / trình độ: khớp lại mã NV + họ tên, lấy từ hồ sơ nhân sự.
 // Ghi danh bằng registerStaff (dùng / tạo hồ sơ học viên gắn staff_user_id).
-const registerInternal = async (data, byKind, custom, { otpRequired, emailProof, consent }) => {
+const registerInternal = async (data, byKind, custom, { consent }) => {
 	const u = await findStaff(data.full_name, data.staff_number);
-	const staffEmail = realEmail(u.email);
-	if (otpRequired) {
-		const ok = staffEmail
-			? emailProof?.sid === u.id && emailOtp.tokenMatchesEmail(emailProof, staffEmail)
-			: emailOtp.tokenMatchesEmail(emailProof, data.email);
-		if (!ok) throw httpError(400, EMAIL_NOT_VERIFIED);
-		await consumeEmailProof(emailProof);
-	}
 
 	let enrollment;
 	try {
@@ -341,7 +292,6 @@ const registerInternal = async (data, byKind, custom, { otpRequired, emailProof,
 		department_id: u.department_id ?? undefined,
 		qualification: u.qualification ?? undefined,
 	};
-	const verifiedEmail = otpRequired ? staffEmail || clean(data.email) : null;
 	const reg = await courseRegistrationService.create(
 		enrollment.id,
 		{
@@ -352,8 +302,8 @@ const registerInternal = async (data, byKind, custom, { otpRequired, emailProof,
 			departmentId: u.department_id ?? null,
 			snapshot,
 			rulesVersion: RULES_VERSION,
-			verifiedEmail,
-			consent: consent && { ...consent, fullName: u.full_name },
+			verifiedEmail: null,
+			consent: consent && { ...consent, fullName: u.full_name, signatureName: u.full_name },
 		},
 		null,
 	);
@@ -364,7 +314,8 @@ const registerInternal = async (data, byKind, custom, { otpRequired, emailProof,
 		byKind,
 		null,
 	);
-	return { ...reg, verified_email: verifiedEmail, files_failed: failed };
+	// Thư biên nhận: email trong hồ sơ nhân sự (nếu có), không thì email vừa khai
+	return { ...reg, notify_email: realEmail(u.email) || clean(data.email), files_failed: failed };
 };
 
 // Khóa học phải tồn tại, mở đăng ký công khai và đang trong thời gian đăng ký
@@ -414,31 +365,25 @@ const loadOpenCourse = async (courseId, programId) => {
  * @param {Record<string, { originalname: string, filename?: string, path?: string, size?: number, mimetype?: string }>} byKind
  *   file hồ sơ theo loại (registrationFileService.collectByKind)
  * @param {Record<string, any> | null} custom trường tùy chỉnh (Cấu hình form 'course_registration')
- * @param {{ otpRequired?: boolean, emailProof?: { eh: string, sid: string | null } | null,
- *   client?: { ip?: string | null, userAgent?: string | null } }} [opts]
- *   controller đọc email_token; otpRequired = bắt email của bản khai khớp token; client = IP / thiết bị lúc ký
+ * @param {{ client?: { ip?: string | null, userAgent?: string | null } }} [opts]
+ *   client = IP / thiết bị lúc gửi
  * @returns {Promise<{ submitted: boolean, registration_code: string, download_token: string }>}
  */
 const register = async (data, byKind, custom = null, opts = {}) => {
-	// consent: họ tên gõ để ký + IP / thiết bị (validator đã kiểm khớp họ tên khai; nội viện ký theo hồ sơ nhân sự)
-	const otp = {
-		otpRequired: !!opts.otpRequired,
-		emailProof: opts.emailProof || null,
-		consent: consentInput(data, opts.client),
-	};
+	// consent: họ tên khai + IP / thiết bị (nội viện ghi theo họ tên trong hồ sơ nhân sự)
+	const extra = { consent: consentInput(data, opts.client) };
 	const course = await getOpenCourse(data.course_id);
 	// Kiểm lần 2 (controller đã kiểm) trước khi tạo hồ sơ / ghi danh — tránh ghi danh xong mới báo sai file
 	registrationFileService.assertSubmission(data.source, byKind ?? {});
 
 	const internal = data.source === 'internal';
 	const reg = internal
-		? await registerInternal(data, byKind ?? {}, custom, otp)
-		: await registerExternal(data, byKind ?? {}, custom, otp);
+		? await registerInternal(data, byKind ?? {}, custom, extra)
+		: await registerExternal(data, byKind ?? {}, custom, extra);
 
-	// Chỉ gửi tới email ĐÃ xác minh (tắt OTP thì không gửi — tránh dùng form gửi thư tới người khác)
-	notifyReceived(reg.verified_email, {
+	// Không còn xác minh email (bỏ 2026-12): gửi tới email đã khai — form đã có captcha + giới hạn lượt
+	notifyReceived(reg.notify_email, {
 		fullName: clean(data.full_name),
-		code: reg.registration_code,
 		course,
 		programId: data.program_id || null,
 		source: data.source,
@@ -452,6 +397,11 @@ const register = async (data, byKind, custom = null, opts = {}) => {
 // ─── Tra cứu / nộp hồ sơ / sửa bản khai theo mã đăng ký ─────────────────────
 const NOT_FOUND = 'Không tìm thấy đăng ký khớp với mã và thông tin đã nhập.';
 
+const normalizeEmail = (email) =>
+	String(email ?? '')
+		.trim()
+		.toLowerCase();
+
 const sameText = (a, b) => {
 	const x = crypto.createHash('sha256').update(String(a)).digest();
 	const y = crypto.createHash('sha256').update(String(b)).digest();
@@ -462,7 +412,7 @@ const sameText = (a, b) => {
 const parseFactor = (body = {}) => {
 	if (body.download_token) return { kind: 'token', token: readDownloadToken(body.download_token) };
 	if (body.national_id) return { kind: 'national_id', value: String(body.national_id).trim() };
-	if (body.email) return { kind: 'email', value: emailOtp.normalizeEmail(body.email) };
+	if (body.email) return { kind: 'email', value: normalizeEmail(body.email) };
 	return { kind: 'none' };
 };
 
@@ -477,7 +427,7 @@ const factorMatches = (reg, factor) => {
 	if (factor.kind === 'national_id')
 		return !!s.national_id && sameText(s.national_id, factor.value);
 	if (factor.kind === 'email') {
-		const emails = [s.email, reg.verified_email].filter(Boolean).map(emailOtp.normalizeEmail);
+		const emails = [s.email, reg.verified_email].filter(Boolean).map(normalizeEmail);
 		return !!factor.value && emails.some((e) => sameText(e, factor.value));
 	}
 	return false;
@@ -547,26 +497,28 @@ const traineeTypeNameOf = async (typeId) => {
 	return r.recordset[0]?.name ?? null;
 };
 
-// Đơn đăng ký nháp (nội viện, chưa có mã đăng ký): điền sẵn từ chính dữ liệu người đó vừa gõ
-// + khoa / trình độ lấy từ hồ sơ nhân sự (khớp lại mã NV + họ tên, như lúc gửi đăng ký). Ngày
-// lập đơn để trống cho người ký tự ghi.
+// Đơn đăng ký học nháp (nội viện / ngoại viện): điền sẵn từ chính dữ liệu người đó vừa gõ — người
+// học in ra, ký tay và nộp bản giấy vào ngày khai giảng. Nội viện: khoa / trình độ lấy từ hồ sơ
+// nhân sự (khớp lại mã NV + họ tên, như lúc gửi đăng ký). Ngày lập đơn để trống cho người ký tự ghi.
 const renderDraftApplication = async (data) => {
-	const u = await findStaff(data.full_name, data.staff_number);
+	const internal = data.source === 'internal';
+	const u = internal ? await findStaff(data.full_name, data.staff_number) : null;
 	const { course, program_name } = await loadOpenCourse(data.course_id, data.program_id);
-	const snapshot = {
-		...buildSnapshot(data, { internal: true }),
-		staff_number: u.staff_number,
-		department_id: u.department_id ?? undefined,
-		qualification: u.qualification ?? undefined,
-	};
+	const snapshot = u
+		? {
+				...buildSnapshot(data, { internal: true }),
+				staff_number: u.staff_number,
+				department_id: u.department_id ?? undefined,
+				qualification: u.qualification ?? undefined,
+			}
+		: buildSnapshot(data, { internal: false });
 	return registrationDocumentService.renderApplication({
-		source: 'internal',
-		registration_code: null,
+		source: internal ? 'internal' : 'external',
 		created_at: null,
 		snapshot,
 		course_name: course.name,
 		program_name,
-		department_name: u.department_name ?? null,
+		department_name: u?.department_name ?? null,
 		trainee_type_name: await traineeTypeNameOf(clean(data.trainee_type_id)),
 		draft: true,
 	});
@@ -630,8 +582,6 @@ module.exports = {
 	findStaff,
 	realEmail,
 	getRules,
-	requestEmailOtp,
-	verifyEmailOtp,
 	resolveAccess,
 	getStatus,
 	findByNationalId,
@@ -639,7 +589,6 @@ module.exports = {
 	renderDraftProposal,
 	uploadFile,
 	staffAttemptKey,
-	EMAIL_NOT_VERIFIED,
 	STAFF_NOT_FOUND,
 	NOT_FOUND,
 };

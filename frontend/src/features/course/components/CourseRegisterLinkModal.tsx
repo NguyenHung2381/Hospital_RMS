@@ -8,7 +8,6 @@ import { isLoopbackOrigin, publicUrl } from '@/shared/utils/publicUrl';
 import type { Course } from '../types/course.type';
 import styles from './CourseRegisterLinkModal.module.css';
 import { RegistrationDocCheckSwitch } from './RegistrationDocCheckSwitch';
-import { RegistrationOtpSwitch } from './RegistrationOtpSwitch';
 
 type LinkCourse = Pick<Course, 'id' | 'name' | 'start_date' | 'is_public_registration' | 'enrollment_open'>;
 
@@ -149,7 +148,6 @@ export function CourseRegisterLinkModal({
 						</button>
 					</div>
 					<div className={styles.settings}>
-						<RegistrationOtpSwitch />
 						<RegistrationDocCheckSwitch />
 					</div>
 				</div>

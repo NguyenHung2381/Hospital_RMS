@@ -20,7 +20,8 @@
  *   - Hạn nộp học phí: ngày khai giảng (hệ thống chưa có hạn nộp riêng).
  *   - Địa chỉ trung tâm, người liên hệ: Cấu hình hệ thống (TRAINING_ADMISSION_ADDRESS /
  *     TRAINING_ADMISSION_CONTACT), chưa khai thì theo mẫu.
- *   - Giấy tờ nộp ngày khai giảng: nội viện (trainees.staff_user_id) ký hợp đồng học tập,
+ *   - Giấy tờ nộp ngày khai giảng: mọi học viên nộp Đơn đăng ký học bản giấy đã ký (bổ sung
+ *     2026-12 khi bỏ chữ ký điện tử); nội viện (trainees.staff_user_id) ký hợp đồng học tập,
  *     ngoại viện nộp ảnh 3x4.
  *   - Tài khoản đăng nhập (mục 3, không có trong mẫu Word — Trung tâm bổ sung 2026-12-05):
  *     nội viện = tài khoản nhân viên (in tên đăng nhập); ngoại viện = tài khoản học viên
@@ -256,7 +257,7 @@ const renderAdmissionEmail = (d, note = null) => {
 			<ul style="${UL}">
 				${li(`<strong>Tham gia nhóm Zalo lớp:</strong> ${zalo} (để lấy số tài khoản đóng học phí, thông tin khóa học).`)}
 				${fee}
-				${li(`<strong>Ngày khai giảng:</strong><ul style="margin:6px 0 0;padding-left:20px;"><li style="${LI}">${paper}</li></ul>`)}
+				${li(`<strong>Ngày khai giảng:</strong><ul style="margin:6px 0 0;padding-left:20px;"><li style="${LI}">Nộp <strong>Đơn đăng ký học</strong> (bản in, đã ký tay — file tải ở bước cuối khi gửi đăng ký).</li><li style="${LI}">${paper}</li></ul>`)}
 			</ul>
 			<p style="${H}">3. Tài khoản đăng nhập hệ thống:</p>
 			<ul style="${UL}">

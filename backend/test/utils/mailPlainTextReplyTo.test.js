@@ -54,17 +54,21 @@ Dòng 2</p>
 	assert.equal(htmlToText(''), undefined);
 });
 
-test('mẫu thư thật (renderShell + mã OTP) ra văn bản đọc được, không còn thẻ', () => {
-	const html = mailService.renderRegistrationOtpEmail({
-		code: '123456',
-		ttlMin: 10,
-		contact: '0238 123',
+test('mẫu thư thật (renderShell + mã xác thực) ra văn bản đọc được, không còn thẻ', () => {
+	const html = mailService.renderRegistrationAmendedEmail({
+		fullName: 'Nguyễn Văn A',
+		courseName: 'Hồi sức & cấp cứu',
+		seq: 2,
+		fieldLabels: ['Email', 'Số điện thoại'],
+		consentHash: 'f'.repeat(64),
+		signedAt: new Date(Date.UTC(2026, 11, 5, 1, 5)),
 	});
 	const text = htmlToText(html);
 	assert.doesNotMatch(text, /[<>]/);
-	assert.match(text, /123456/);
-	assert.match(text, /Mã có hiệu lực trong 10 phút/);
-	assert.match(text, /Liên hệ hỗ trợ: 0238 123/);
+	assert.match(text, /Xin chào Nguyễn Văn A,/);
+	assert.match(text, /Bản đăng ký khóa Hồi sức & cấp cứu vừa được sửa lần 2/);
+	assert.match(text, /Các mục đã sửa: Email, Số điện thoại\./);
+	assert.match(text, new RegExp('f'.repeat(64)));
 });
 
 test('htmlToText: chuỗi dị dạng chạy tuyến tính, không sót thẻ (CodeQL)', () => {

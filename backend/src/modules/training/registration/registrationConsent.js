@@ -1,5 +1,6 @@
 // Bản ghi xác nhận điện tử của form đăng ký khóa đào tạo liên tục: người đăng ký tích 3 cam kết
-// (nội quy, thông tin đúng sự thật, đồng ý xử lý dữ liệu cá nhân) rồi gõ lại họ tên để ký.
+// (nội quy, thông tin đúng sự thật, đồng ý xử lý dữ liệu cá nhân). Chữ ký tay nằm ở đơn giấy nộp
+// ngày khai giảng; signature_name của bản ghi = họ tên đã khai.
 //
 // Cam kết thứ 4 (không bắt buộc): đồng ý RIÊNG cho dữ liệu nhạy cảm (Dân tộc) — sensitive_consent.
 //
@@ -23,17 +24,6 @@ const { privacyNotice } = require('./registrationPrivacyNotice');
 const { normalizeIp } = require('../../../utils/activityDescribe');
 
 const MAX_UA = 300;
-
-/** So họ tên ký với họ tên khai: bỏ khoảng trắng thừa, không phân biệt hoa thường, cùng dạng Unicode */
-const normName = (s) =>
-	String(s ?? '')
-		.normalize('NFC')
-		.trim()
-		.replace(/\s+/g, ' ')
-		.toLocaleLowerCase('vi');
-
-const signatureMatches = (signature, fullName) =>
-	!!normName(signature) && normName(signature) === normName(fullName);
 
 /**
  * Phần gửi FE (GET /public/course-registration/rules) — FE hiển thị đúng câu chữ máy chủ sẽ lưu.
@@ -61,9 +51,13 @@ const clientOf = (req) => ({
 	userAgent: req?.get?.('user-agent') ? String(req.get('user-agent')).slice(0, MAX_UA) : null,
 });
 
-/** Dữ liệu ký của 1 lượt gửi form: họ tên gõ để ký, họ tên khai, đồng ý dữ liệu nhạy cảm, IP / thiết bị */
+/**
+ * Dữ liệu xác nhận của 1 lượt gửi form: họ tên khai, đồng ý dữ liệu nhạy cảm, IP / thiết bị.
+ * Bỏ bước gõ lại họ tên để ký (2026-12 — người học ký tay đơn giấy nộp ngày khai giảng):
+ * signature_name ghi bằng chính họ tên đã khai.
+ */
 const consentInput = (data, client = null) => ({
-	signatureName: String(data?.signature_name ?? '').trim(),
+	signatureName: String(data?.full_name ?? '').trim(),
 	fullName: String(data?.full_name ?? '').trim(),
 	sensitiveConsent: isTrue(data?.sensitive_consent),
 	client,
@@ -145,8 +139,6 @@ const verifyRecord = (json, hash) => !!json && !!hash && sha256(json) === hash;
 
 module.exports = {
 	isTrue,
-	normName,
-	signatureMatches,
 	publicConsent,
 	clientOf,
 	consentInput,

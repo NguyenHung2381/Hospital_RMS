@@ -194,14 +194,10 @@ export interface RegisterPayload {
 	data_consent: boolean;
 	/** Đồng ý riêng cho dữ liệu nhạy cảm (Dân tộc) — không tích thì máy chủ không lưu trường đó */
 	sensitive_consent?: boolean;
-	/** Họ tên gõ lại để ký xác nhận — máy chủ đòi trùng full_name (không phân biệt hoa thường) */
-	signature_name: string;
 	/** Trường tùy chỉnh (Cấu hình form 'course_registration') */
 	custom?: CustomValues;
 	course_id: string;
 	program_id?: string;
-	/** Từ verifyRegistrationEmailOtp — bỏ qua khi máy chủ tắt OTP email */
-	email_token?: string;
 	captcha_token: string;
 	captcha_answer: string;
 	website?: string; // honeypot — luôn để trống, ẩn khỏi người dùng thật bằng CSS
@@ -305,7 +301,6 @@ export interface CourseRegistrationRules {
 	rules: string[];
 	/** Gợi ý "Nơi cấp" CCCD */
 	id_issue_places: string[];
-	email_otp_required: boolean;
 	attachments: RegistrationAttachmentRules;
 	/** Nguyên văn câu cam kết máy chủ sẽ lưu vào bản ghi xác nhận điện tử */
 	consent: RegistrationConsentText;
@@ -339,30 +334,6 @@ export const checkRegistrationStaff = (staff_number: string, full_name: string) 
 	request<RegistrationStaff>('/course-registration/staff-check', {
 		method: 'POST',
 		body: JSON.stringify({ staff_number, full_name }),
-	});
-
-export interface EmailOtpPayload {
-	source: RegistrationSource;
-	email: string;
-	staff_number?: string;
-	full_name?: string;
-	captcha_token: string;
-	captcha_answer: string;
-}
-export interface EmailOtpChallenge {
-	challenge_id: string;
-	to_masked: string;
-	ttl_min: number;
-}
-export const requestRegistrationEmailOtp = (data: EmailOtpPayload) =>
-	request<EmailOtpChallenge>('/course-registration/email-otp', {
-		method: 'POST',
-		body: JSON.stringify(data),
-	});
-export const verifyRegistrationEmailOtp = (challenge_id: string, code: string) =>
-	request<{ email_token: string }>('/course-registration/email-otp/verify', {
-		method: 'POST',
-		body: JSON.stringify({ challenge_id, code }),
 	});
 
 /** Yếu tố xác thực của 1 đơn — luôn gửi trong body (POST), không đưa lên URL */
@@ -528,6 +499,14 @@ export interface DraftProposalPayload {
 	/** Để in năm sinh trong bảng danh sách */
 	dob?: string;
 }
+
+/** Đơn đăng ký học điền sẵn (.docx) — in, ký tay, nộp bản giấy ngày khai giảng. Nội viện: kèm mã NV. */
+export type DraftApplicationPayload = Omit<
+	RegisterPayload,
+	'rules_accepted' | 'declared_true' | 'data_consent' | 'sensitive_consent' | 'custom' | 'captcha_token' | 'captcha_answer' | 'website'
+>;
+export const downloadDraftApplication = (data: DraftApplicationPayload) =>
+	requestBlob('/course-registration/draft/application', { method: 'POST', body: JSON.stringify(data) });
 
 /** Tờ trình + Bảng phân tích nhu cầu nháp (.docx) */
 export const downloadDraftProposal = (data: DraftProposalPayload) =>

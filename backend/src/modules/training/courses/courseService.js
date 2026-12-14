@@ -232,6 +232,8 @@ const getById = async (id, actor = null) => {
 // (trường tùy chỉnh) trong cùng transaction.
 /** @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
 const create = async (data, actorId, { onWrite } = {}) => {
+	// Link sai ⇒ báo 400 trước khi ghi gì
+	const zaloLinks = zaloLinksOf(data.zalo_groups, data.program_ids);
 	const id = await withActorTransaction(actorId, async (tx) => {
 		const result = await queryBatch(
 			tx
@@ -264,6 +266,7 @@ const create = async (data, actorId, { onWrite } = {}) => {
 		);
 		const newId = result.recordset[0].id;
 		if (Array.isArray(data.program_ids)) await setPrograms(tx, newId, data.program_ids, actorId);
+		await setZaloLinks(tx, newId, zaloLinks);
 		if (onWrite) await onWrite(tx, newId);
 		return newId;
 	});
@@ -543,6 +546,28 @@ const setPrograms = async (tx, courseId, programIds, actorId) => {
         INSERT INTO course_programs (id, course_id, program_id, status, created_by)
         VALUES (@new_id, @course_id, @program_id, 'active', @actor_id)`);
 	}
+};
+
+// Nhóm lớp Zalo nhập ngay lúc tạo khóa: { [mã chương trình]: link } — chỉ nhận chương trình
+// có trong program_ids và link không rỗng; link phải là http(s) (normalizeUrl báo 400).
+const zaloLinksOf = (groups, programIds) => {
+	if (!groups || typeof groups !== 'object' || !Array.isArray(programIds)) return [];
+	const wanted = new Set(programIds.filter(Boolean).map(String));
+	return Object.entries(groups)
+		.filter(([programId, url]) => wanted.has(programId) && String(url ?? '').trim())
+		.map(([programId, url]) => ({ programId, url: classZaloGroupService.normalizeUrl(url) }));
+};
+
+// Ghi link vào lớp 1 của chương trình (lớp mở thêm sau có nhóm riêng, dán ở tab Học viên)
+const setZaloLinks = async (tx, courseId, links) => {
+	for (const { programId, url } of links)
+		await tx
+			.request()
+			.input('course_id', sql.VarChar(20), courseId)
+			.input('program_id', sql.VarChar(20), programId)
+			.input('url', sql.NVarChar(500), url).query(`
+        UPDATE course_programs SET zalo_group_url = @url
+        WHERE course_id = @course_id AND program_id = @program_id AND class_no = 1`);
 };
 
 async function listPendingEnrollments(actor) {

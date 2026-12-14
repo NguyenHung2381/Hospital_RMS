@@ -263,7 +263,10 @@ test('sendAdmissionEmails: không đọc được dữ liệu ⇒ cả danh sác
 test('bản văn bản thuần: mục con của "Ngày khai giảng" thụt vào, không thành dòng trống', () => {
 	const { htmlToText } = require('../../src/modules/notifications/htmlToText');
 	const text = htmlToText(renderAdmissionEmail(buildAdmission(base)));
-	assert.match(text, /\n- Ngày khai giảng:\n {2}- Học viên ngoại viện: Nộp 01 ảnh 3x4/);
+	assert.match(
+		text,
+		/\n- Ngày khai giảng:\n {2}- Nộp Đơn đăng ký học \(bản in, đã ký tay — file tải ở bước cuối khi gửi đăng ký\)\.\n {2}- Học viên ngoại viện: Nộp 01 ảnh 3x4/,
+	);
 	// Danh sách con đóng không chen dòng trống vào giữa danh sách cha
 	assert.doesNotMatch(text, /thẻ học viên\.\n\n\n/);
 	assert.match(text, /\n- Tên đăng nhập, mật khẩu: Trung tâm sẽ thông báo sau\./);
