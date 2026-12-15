@@ -48,6 +48,27 @@ const getZaloGroup = async (courseId, classId) => {
 };
 
 /**
+ * Link nhóm Zalo hiện cho người VỪA gửi đăng ký trên form công khai (2026-12-15): nhóm của lớp 1
+ * của chương trình đã chọn — đơn mới chưa được xếp lớp, lớp 1 là lớp nhận đăng ký (form tạo khóa
+ * cũng chỉ nhập link cho lớp 1). Được duyệt vào lớp khác thì thư trúng tuyển gửi nhóm đúng lớp.
+ * @param {string} courseId
+ * @param {string | null | undefined} programId
+ * @returns {Promise<string | null>}
+ */
+const getRegistrationZaloUrl = async (courseId, programId) => {
+	if (!courseId || !programId) return null;
+	const pool = await getPool();
+	const r = await pool
+		.request()
+		.input('course_id', sql.VarChar(20), courseId)
+		.input('program_id', sql.VarChar(20), programId).query(`
+    SELECT zalo_group_url FROM course_programs
+    WHERE course_id = @course_id AND program_id = @program_id AND class_no = 1
+  `);
+	return r.recordset[0]?.zalo_group_url || null;
+};
+
+/**
  * Lưu nhóm Zalo của 1 lớp: data.zalo_group_url ('' = bỏ link, không gửi = giữ), file = ảnh QR
  * mới (thay ảnh cũ), data.remove_qr = bỏ ảnh QR. Ảnh mới + câu UPDATE chung 1 transaction; ảnh
  * cũ chỉ xóa khỏi đĩa sau khi commit, lỗi thì xóa ảnh mới vừa tải lên.
@@ -134,4 +155,11 @@ const releaseClassQrFiles = async (tx, classIds, actorId) => {
 	return urls;
 };
 
-module.exports = { FILE_ENTITY, getZaloGroup, setZaloGroup, normalizeUrl, releaseClassQrFiles };
+module.exports = {
+	FILE_ENTITY,
+	getZaloGroup,
+	getRegistrationZaloUrl,
+	setZaloGroup,
+	normalizeUrl,
+	releaseClassQrFiles,
+};

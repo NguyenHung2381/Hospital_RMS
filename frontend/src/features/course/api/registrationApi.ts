@@ -231,7 +231,7 @@ export const REGISTRATION_FIELD_GROUPS: { title: string; keys: string[] }[] = [
 
 /** Khớp backend registrationFileKinds.js — tooltip cột danh sách ghi danh (chỉ có files_missing dạng khóa) */
 export const REGISTRATION_FILE_LABELS: Record<string, string> = {
-	application_signed: 'Đơn đăng ký đã ký',
+	application_signed: 'Đơn đăng ký học đã ký',
 	proposal_approved: 'Tờ trình đã duyệt',
 	national_id: 'Căn cước công dân',
 	degree: 'Bằng tốt nghiệp',

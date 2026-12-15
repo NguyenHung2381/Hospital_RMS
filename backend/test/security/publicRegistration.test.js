@@ -89,7 +89,7 @@ const base = (over) => ({ source: 'external', course_id: 'KH1', ...over });
 const assertAck = (r, name) => {
 	assert.deepEqual(
 		Object.keys(r).sort(),
-		['download_token', 'files_failed', 'registration_code', 'submitted'],
+		['download_token', 'files_failed', 'registration_code', 'submitted', 'zalo_group_url'],
 		name,
 	);
 	assert.equal(r.submitted, true, name);

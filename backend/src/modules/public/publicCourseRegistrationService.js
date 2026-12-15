@@ -19,6 +19,7 @@ const { getPool, sql } = require('../../config/db');
 const traineeService = require('../training/trainees/traineeService');
 const courseEnrollmentService = require('../training/courses/courseEnrollmentService');
 const courseService = require('../training/courses/courseService');
+const classZaloGroupService = require('../training/courses/classZaloGroupService');
 const courseRegistrationService = require('../training/registration/courseRegistrationService');
 const registrationDocumentService = require('../training/registration/registrationDocumentService');
 const registrationFileService = require('../training/registration/registrationFileService');
@@ -139,11 +140,14 @@ const readDownloadToken = (token) => {
 };
 
 // files_failed: giấy tờ chưa gắn được (đơn vẫn đã lưu) — nộp lại qua Tra cứu đơn; không lộ chi tiết lỗi
-const ackFor = (reg) => ({
+// zalo_group_url: nhóm Zalo lớp 1 của chương trình đã chọn (form hiện QR + link ngay sau khi gửi) —
+// chỉ phụ thuộc khóa + chương trình, không lộ gì về người đăng ký
+const ackFor = (reg, zaloUrl = null) => ({
 	submitted: true,
 	registration_code: reg.registration_code,
 	download_token: signDownloadToken(reg.enrollment_id, reg.registration_code),
 	files_failed: (reg.files_failed ?? []).map((f) => ({ kind: f.kind, label: f.label })),
+	zalo_group_url: zaloUrl,
 });
 
 // Honeypot: giá trị giả nhưng đúng định dạng thật; không ghi gì vào CSDL.
@@ -381,6 +385,10 @@ const register = async (data, byKind, custom = null, opts = {}) => {
 		? await registerInternal(data, byKind ?? {}, custom, extra)
 		: await registerExternal(data, byKind ?? {}, custom, extra);
 
+	// Lỗi tra nhóm Zalo không làm hỏng đăng ký đã ghi
+	const zaloUrl = await classZaloGroupService
+		.getRegistrationZaloUrl(course.id ?? data.course_id, data.program_id || null)
+		.catch(() => null);
 	// Không còn xác minh email (bỏ 2026-12): gửi tới email đã khai — form đã có captcha + giới hạn lượt
 	notifyReceived(reg.notify_email, {
 		fullName: clean(data.full_name),
@@ -390,8 +398,9 @@ const register = async (data, byKind, custom = null, opts = {}) => {
 		kinds: Object.keys(byKind ?? {}),
 		failed: reg.files_failed ?? [],
 		consentHash: reg.consent_hash ?? null,
+		zaloUrl,
 	});
-	return ackFor(reg);
+	return ackFor(reg, zaloUrl);
 };
 
 // ─── Tra cứu / nộp hồ sơ / sửa bản khai theo mã đăng ký ─────────────────────

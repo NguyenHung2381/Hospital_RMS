@@ -19,8 +19,9 @@ interface Props {
 
 type Busy = 'application' | 'proposal' | null;
 
-// Giấy tờ điền sẵn để tải: Đơn đăng ký học (mọi đối tượng — in, ký tay, nộp bản giấy ngày khai
-// giảng) và Tờ trình cử cán bộ (nội viện — khoa/phòng ghi nhu cầu đào tạo, trình Ban giám đốc duyệt).
+// Giấy tờ điền sẵn để tải: Đơn đăng ký học (in, ký tay — nội viện scan đính kèm bắt buộc lúc gửi,
+// ngoại viện nộp bản giấy ngày khai giảng) và Tờ trình cử cán bộ (nội viện — khoa/phòng ghi nhu cầu
+// đào tạo, trình Ban giám đốc duyệt).
 export function DraftDocuments({ application, proposal, internal }: Props) {
 	const [busy, setBusy] = useState<Busy>(null);
 	const [error, setError] = useState('');
@@ -58,7 +59,17 @@ export function DraftDocuments({ application, proposal, internal }: Props) {
 					</li>
 				)}
 				<li>
-					Tải đơn đăng ký học đã điền sẵn thông tin bạn khai, in ra, ký tay và <strong>nộp bản giấy vào ngày khai giảng</strong>.
+					{internal ? (
+						<>
+							Tải đơn đăng ký học đã điền sẵn thông tin bạn khai, in ra, ký tay rồi scan hoặc chụp rõ nét và đính kèm
+							bên dưới — <strong>bắt buộc</strong> để gửi đăng ký.
+						</>
+					) : (
+						<>
+							Tải đơn đăng ký học đã điền sẵn thông tin bạn khai, in ra, ký tay và{' '}
+							<strong>nộp bản giấy vào ngày khai giảng</strong>.
+						</>
+					)}
 					{!application && ' Chọn khóa học và điền thông tin ở các mục trên để tải đơn.'}
 				</li>
 			</ol>

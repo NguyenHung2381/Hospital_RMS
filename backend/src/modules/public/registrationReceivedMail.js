@@ -34,7 +34,8 @@ const programNameOf = async (programId) => {
  * @param {string | null | undefined} to
  * @param {{ fullName: string | null, course: Record<string, any>,
  *   programId?: string | null, source?: string | null, kinds?: string[],
- *   failed?: { kind: string, label?: string }[], consentHash?: string | null }} info
+ *   failed?: { kind: string, label?: string }[], consentHash?: string | null,
+ *   zaloUrl?: string | null }} info
  *   kinds = loại giấy tờ người đăng ký đã gửi (registrationFileService.collectByKind);
  *   failed = giấy tờ chưa gắn được vào đơn (attachEach)
  */
@@ -56,6 +57,7 @@ const notifyReceived = (to, info) => {
 		trackUrl: trainingCenter.appUrl('/tra-cuu-don-dang-ky'),
 		privacyUrl: trainingCenter.appUrl('/chinh-sach-du-lieu-dang-ky'),
 		maxAmendments: MAX_AMENDMENTS,
+		zaloUrl: info.zaloUrl ?? null,
 	};
 	mailQueue.enqueue('xác nhận đăng ký khóa đào tạo', async () => {
 		const full = {

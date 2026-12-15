@@ -462,6 +462,7 @@ export default function CourseRegisterPublic() {
 				program: program?.name ?? null,
 				start: course.start_date,
 				filesFailed: (res.files_failed ?? []).map((f) => f.label),
+				zaloUrl: res.zalo_group_url ?? null,
 				// Danh sách thật theo cấu hình máy chủ + file đã chọn (không viết cứng "đủ 4 giấy tờ")
 				filesSent: (rules?.attachments.kinds[form.source as RegistrationSource] ?? [])
 					.filter((k) => attachments[k.key] && !res.files_failed?.some((f) => f.kind === k.key))
