@@ -17,19 +17,71 @@ const DEPTS = [
 	{ id: 'D_NTTN', name: 'Khoa Nội Thận - Tiết Niệu - Lọc Máu' },
 ];
 const USERS = [
-	{ id: 'U1', staff_number: 1001, full_name: 'Nguyễn Văn An', department_id: 'D_HH', department_name: 'Khoa Huyết Học' },
-	{ id: 'U2', staff_number: 1002, full_name: 'Trần Thị Bình', department_id: 'D_HSTC', department_name: 'Khoa Hồi Sức Tích Cực' },
-	{ id: 'U3', staff_number: 1003, full_name: 'Lê Văn Cường', department_id: 'D_XQ', department_name: 'Khoa X-Quang' },
-	{ id: 'U4', staff_number: 1004, full_name: 'Phạm Thị Dung', department_id: 'D_MAT', department_name: 'Khoa Mắt' },
-	{ id: 'U5', staff_number: 1005, full_name: 'Hoàng Văn Em', department_id: 'D_NT', department_name: 'Khoa Nội Tiết - ĐTĐ' },
-	{ id: 'U9', staff_number: 1009, full_name: 'Đỗ Văn Cũ', department_id: 'D_MAT', department_name: 'Khoa Mắt' },
+	{
+		id: 'U1',
+		staff_number: 1001,
+		full_name: 'Nguyễn Văn An',
+		department_id: 'D_HH',
+		department_name: 'Khoa Huyết Học',
+	},
+	{
+		id: 'U2',
+		staff_number: 1002,
+		full_name: 'Trần Thị Bình',
+		department_id: 'D_HSTC',
+		department_name: 'Khoa Hồi Sức Tích Cực',
+	},
+	{
+		id: 'U3',
+		staff_number: 1003,
+		full_name: 'Lê Văn Cường',
+		department_id: 'D_XQ',
+		department_name: 'Khoa X-Quang',
+	},
+	{
+		id: 'U4',
+		staff_number: 1004,
+		full_name: 'Phạm Thị Dung',
+		department_id: 'D_MAT',
+		department_name: 'Khoa Mắt',
+	},
+	{
+		id: 'U5',
+		staff_number: 1005,
+		full_name: 'Hoàng Văn Em',
+		department_id: 'D_NT',
+		department_name: 'Khoa Nội Tiết - ĐTĐ',
+	},
+	{
+		id: 'U9',
+		staff_number: 1009,
+		full_name: 'Đỗ Văn Cũ',
+		department_id: 'D_MAT',
+		department_name: 'Khoa Mắt',
+	},
 ];
 // U3 đã là NHD (khoa nhân sự, 5 năm); U9 là NHD không có trong file
 let MENTORS = [];
 const resetMentors = () => {
 	MENTORS = [
-		{ user_id: 'U3', department_id: null, experience_years: 5, staff_number: 1003, full_name: 'Lê Văn Cường', staff_department_id: 'D_XQ', department_name: 'Khoa X-Quang' },
-		{ user_id: 'U9', department_id: null, experience_years: 2, staff_number: 1009, full_name: 'Đỗ Văn Cũ', staff_department_id: 'D_MAT', department_name: 'Khoa Mắt' },
+		{
+			user_id: 'U3',
+			department_id: null,
+			experience_years: 5,
+			staff_number: 1003,
+			full_name: 'Lê Văn Cường',
+			staff_department_id: 'D_XQ',
+			department_name: 'Khoa X-Quang',
+		},
+		{
+			user_id: 'U9',
+			department_id: null,
+			experience_years: 2,
+			staff_number: 1009,
+			full_name: 'Đỗ Văn Cũ',
+			staff_department_id: 'D_MAT',
+			department_name: 'Khoa Mắt',
+		},
 	];
 };
 resetMentors();
@@ -40,18 +92,60 @@ const log = install(async (text) => {
 	if (text.includes('SELECT id, name FROM departments')) return DEPTS;
 	return [];
 });
-const { importExcel, makeDeptResolver } = require('../../src/modules/training/mentors/practiceMentorImportService');
+const {
+	importExcel,
+	makeDeptResolver,
+} = require('../../src/modules/training/mentors/practiceMentorImportService');
 
 async function buildMentorList(rows) {
 	const wb = new ExcelJS.Workbook();
 	const ws = wb.addWorksheet('PL1');
 	ws.addRow(['PHỤ LỤC 1']);
-	ws.addRow(['STT', 'MNV', 'Khoa/phòng/TT', 'Họ và tên', 'Phạm vi hoạt động chuyên môn', '', '', '', '', '', '', 'Số năm kinh nghiệm']);
-	ws.addRow(['', '', '', '', 'Văn bằng chuyên môn', 'Phạm vi hành nghề', 'Số CCHN ', 'Nơi cấp', 'Ngày cấp chứng chỉ hành nghề', 'Điều chỉnh phạm vi HĐCM trong CCHN', 'Ngày điều chỉnh phạm vi', '']);
+	ws.addRow([
+		'STT',
+		'MNV',
+		'Khoa/phòng/TT',
+		'Họ và tên',
+		'Phạm vi hoạt động chuyên môn',
+		'',
+		'',
+		'',
+		'',
+		'',
+		'',
+		'Số năm kinh nghiệm',
+	]);
+	ws.addRow([
+		'',
+		'',
+		'',
+		'',
+		'Văn bằng chuyên môn',
+		'Phạm vi hành nghề',
+		'Số CCHN ',
+		'Nơi cấp',
+		'Ngày cấp chứng chỉ hành nghề',
+		'Điều chỉnh phạm vi HĐCM trong CCHN',
+		'Ngày điều chỉnh phạm vi',
+		'',
+	]);
 	for (const c of [1, 2, 3, 4, 12]) ws.mergeCells(2, c, 3, c);
 	ws.mergeCells(2, 5, 2, 11);
 	rows.forEach(([mnv, khoa, ten, nam], i) =>
-		ws.addRow([i + 1, mnv, khoa, ten, 'Bác sĩ', 'Khám bệnh', `00${i}/NA-CCHN`, 'SYT Nghệ An', '15/03/2015', '', '', nam]),
+		ws.addRow([
+			i + 1,
+			mnv,
+			khoa,
+			ten,
+			'Bác sĩ',
+			'Khám bệnh',
+			`00${i}/NA-CCHN`,
+			'SYT Nghệ An',
+			'15/03/2015',
+			'',
+			'',
+			nam,
+		]),
 	);
 	return wb.xlsx.writeBuffer();
 }
@@ -101,9 +195,14 @@ test('xem trước: thêm mới với khoa hướng dẫn, giữ nguyên ngườ
 	assert.equal(by.U5.department_id, null, 'Nội tiết khớp khoa nhân sự ĐTĐ ⇒ NULL');
 	assert.ok(res.skipped.some((s) => s.staff_no === '1006' && /Chưa có nhân viên/.test(s.reason)));
 	assert.ok(res.skipped.some((s) => s.staff_no === '1004' && /Trùng MNV/.test(s.reason)));
-	assert.ok(!res.skipped.some((s) => s.staff_no === 'MNV'), 'dòng tiêu đề thứ 2 không bị coi là dữ liệu');
+	assert.ok(
+		!res.skipped.some((s) => s.staff_no === 'MNV'),
+		'dòng tiêu đề thứ 2 không bị coi là dữ liệu',
+	);
 	assert.deepEqual(res.removed, [], 'không bật remove_missing thì không bỏ ai');
-	assert.ok(!log.some((l) => /INSERT INTO practice_mentors|DELETE FROM practice_mentors/.test(l.text)));
+	assert.ok(
+		!log.some((l) => /INSERT INTO practice_mentors|DELETE FROM practice_mentors/.test(l.text)),
+	);
 });
 
 test('ghi: upsert 1 lần cho cả file, remove_missing bỏ NHD không có trong file', async () => {
@@ -118,10 +217,7 @@ test('ghi: upsert 1 lần cho cả file, remove_missing bỏ NHD không có tron
 	const ins = log.filter((l) => l.text.includes('INSERT INTO practice_mentors'));
 	assert.equal(ins.length, 1);
 	const rows = JSON.parse(ins[0].inputs.rows);
-	assert.deepEqual(
-		rows.map((r) => r.user_id).sort(),
-		['U1', 'U2', 'U4', 'U5'],
-	);
+	assert.deepEqual(rows.map((r) => r.user_id).sort(), ['U1', 'U2', 'U4', 'U5']);
 	const del = log.find((l) => l.text.includes('DELETE FROM practice_mentors'));
 	assert.deepEqual(JSON.parse(del.inputs.ids), [{ id: 'U9' }]);
 });
@@ -129,7 +225,11 @@ test('ghi: upsert 1 lần cho cả file, remove_missing bỏ NHD không có tron
 test('remove_missing không xoá gì khi file không có dòng hợp lệ nào', async () => {
 	resetMentors();
 	const res = await importExcel(
-		{ buffer: await buildMentorList([[1006, 'Mắt', 'Người Lạ', 1]]), dry_run: true, remove_missing: true },
+		{
+			buffer: await buildMentorList([[1006, 'Mắt', 'Người Lạ', 1]]),
+			dry_run: true,
+			remove_missing: true,
+		},
 		'ADMIN',
 	);
 	assert.deepEqual(res.removed, []);

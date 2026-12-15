@@ -90,7 +90,10 @@ test('getAll: has_license lọc đúng, giá trị lạ bị bỏ qua', async ()
 
 test('hồ sơ CCHN không còn ghi cờ NHD / số năm kinh nghiệm (đã sang practice_mentors)', async () => {
 	log.length = 0;
-	await svc.create({ user_id: 'NV1', license_no: 'X', mentor_eligible: true, experience_years: 3 }, 'A');
+	await svc.create(
+		{ user_id: 'NV1', license_no: 'X', mentor_eligible: true, experience_years: 3 },
+		'A',
+	);
 	const ins = write('INSERT INTO staff_practice_licenses');
 	assert.ok(!('mentor_eligible' in ins.inputs));
 	assert.ok(!('experience_years' in ins.inputs));
@@ -108,5 +111,8 @@ test('getMentors / getAll: NHD đủ điều kiện và khoa hướng dẫn lấ
 	log.length = 0;
 	// queryAll giả chỉ trả 1 tập kết quả (thiếu total) ⇒ chỉ xét câu SQL
 	await svc.getAll({ is_mentor: '0' }).catch(() => {});
-	assert.match(log[0].text, /NOT EXISTS \(SELECT 1 FROM practice_mentors pm WHERE pm\.user_id = sl\.user_id\)/);
+	assert.match(
+		log[0].text,
+		/NOT EXISTS \(SELECT 1 FROM practice_mentors pm WHERE pm\.user_id = sl\.user_id\)/,
+	);
 });

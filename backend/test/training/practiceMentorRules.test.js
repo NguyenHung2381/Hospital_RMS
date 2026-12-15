@@ -32,8 +32,7 @@ const log = install(async (text, inputs) => {
 		return state.rotation ? [state.rotation] : [];
 	if (/SELECT o.mentor_user_id, o.enrollment_id/.test(text)) return state.busy;
 	if (/FROM users u\s+LEFT JOIN practice_mentors pm/.test(text)) return state.mentors;
-	if (/COUNT\(\*\) AS n FROM practice_mentors/.test(text))
-		return [{ n: state.eligibleCount }];
+	if (/COUNT\(\*\) AS n FROM practice_mentors/.test(text)) return [{ n: state.eligibleCount }];
 	if (/INSERT INTO job_execution_log/.test(text)) {
 		if (state.markOnce.has(inputs.dedupe_key)) {
 			const err = new Error('trùng');

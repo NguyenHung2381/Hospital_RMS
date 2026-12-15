@@ -14,8 +14,10 @@ const { broadcast } = require('../../events/eventService');
 const { norm, normDept } = require('../../../utils/vietnameseText');
 const { readSheet } = require('../../../utils/excelImport');
 
+/** @param {string} h */
+const isStaffNoHeader = (h) => h === 'mnv' || h === 'ma nv' || h.includes('ma nhan vien');
 const COLUMN_MATCHERS = [
-	['staff_no', (h) => h === 'mnv' || h === 'ma nv' || h.includes('ma nhan vien')],
+	['staff_no', isStaffNoHeader],
 	['full_name', (h) => h === 'ho va ten' || h === 'ho ten'],
 	['department', (h) => h.startsWith('khoa phong') || h.startsWith('k p tt') || h === 'khoa'],
 	['experience_years', (h) => h.startsWith('so nam kinh nghiem')],
@@ -96,7 +98,8 @@ const importExcel = async ({ buffer, dry_run, remove_missing = false }, actorId)
       LEFT JOIN departments d ON d.id = COALESCE(pm.department_id, u.department_id)`),
 	]);
 	const byNo = new Map();
-	for (const u of usersRes.recordset) if (!byNo.has(Number(u.staff_number))) byNo.set(Number(u.staff_number), u);
+	for (const u of usersRes.recordset)
+		if (!byNo.has(Number(u.staff_number))) byNo.set(Number(u.staff_number), u);
 	const deptName = new Map(deptRes.recordset.map((d) => [d.id, d.name]));
 	const mentors = new Map(mentorRes.recordset.map((m) => [m.user_id, m]));
 	const resolveDept = makeDeptResolver(deptRes.recordset);
@@ -115,9 +118,10 @@ const importExcel = async ({ buffer, dry_run, remove_missing = false }, actorId)
 		};
 		const staffRaw = text('staff_no');
 		const fullName = text('full_name');
-		const skip = (reason) => skipped.push({ row: r, staff_no: staffRaw, full_name: fullName, reason });
+		const skip = (reason) =>
+			skipped.push({ row: r, staff_no: staffRaw, full_name: fullName, reason });
 		// Tiêu đề 2 tầng (ô gộp "Phạm vi hoạt động chuyên môn"): dòng tiêu đề thứ 2 lặp lại "MNV"
-		if (COLUMN_MATCHERS[0][1](norm(staffRaw))) continue;
+		if (isStaffNoHeader(norm(staffRaw))) continue;
 		// MNV phải toàn số — "ĐHV3" không được hiểu thành MNV 3
 		if (!/^\d+$/.test(staffRaw)) {
 			skip(`MNV "${staffRaw}" không phải mã số nhân viên`);
@@ -164,7 +168,9 @@ const importExcel = async ({ buffer, dry_run, remove_missing = false }, actorId)
 		const prev = seen.get(user.id);
 		if (prev) {
 			if (prev.deptId !== deptId || prev.years !== years)
-				skip(`Trùng MNV với dòng ${prev.r} nhưng khác khoa / số năm kinh nghiệm — giữ dòng ${prev.r}`);
+				skip(
+					`Trùng MNV với dòng ${prev.r} nhưng khác khoa / số năm kinh nghiệm — giữ dòng ${prev.r}`,
+				);
 			continue;
 		}
 		seen.set(user.id, { r, deptId, years });
@@ -174,7 +180,11 @@ const importExcel = async ({ buffer, dry_run, remove_missing = false }, actorId)
 		const changes = [];
 		const curDept = cur ? (cur.department_id ?? cur.staff_department_id) : null;
 		if (cur && curDept !== deptId)
-			changes.push({ field: 'department', old: deptName.get(curDept) ?? null, new: deptName.get(deptId) ?? null });
+			changes.push({
+				field: 'department',
+				old: deptName.get(curDept) ?? null,
+				new: deptName.get(deptId) ?? null,
+			});
 		if (cur && toInt(cur.experience_years) !== years)
 			changes.push({ field: 'experience_years', old: toInt(cur.experience_years), new: years });
 		for (const w of rowWarn) warnings.push(`Dòng ${r} (MNV ${staffRaw}): ${w}`);
@@ -251,14 +261,25 @@ const importExcel = async ({ buffer, dry_run, remove_missing = false }, actorId)
 			if (removed.length)
 				await tx
 					.request()
-					.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(removed.map((m) => ({ id: m.user_id }))))
+					.input(
+						'ids',
+						sql.NVarChar(sql.MAX),
+						JSON.stringify(removed.map((m) => ({ id: m.user_id }))),
+					)
 					.query(
 						`DELETE FROM practice_mentors WHERE user_id IN (SELECT j.id FROM ${jsonRows('@ids', 'j', [['id', 'VARCHAR(20)']])})`,
 					);
 		});
 		broadcast('update', { entity: 'practice_mentor' });
 	}
-	return { dry_run: false, summary, written: items.length, removed: removed.length, skipped, warnings };
+	return {
+		dry_run: false,
+		summary,
+		written: items.length,
+		removed: removed.length,
+		skipped,
+		warnings,
+	};
 };
 
 module.exports = { importExcel, makeDeptResolver, COLUMN_MATCHERS };

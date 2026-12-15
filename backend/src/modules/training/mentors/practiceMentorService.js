@@ -79,7 +79,9 @@ const getAll = async ({
 		req.input('department_id', sql.VarChar(20), department_id);
 	}
 	if (issue === 'dept_diff')
-		where.push('pm.department_id IS NOT NULL AND pm.department_id IS DISTINCT FROM u.department_id');
+		where.push(
+			'pm.department_id IS NOT NULL AND pm.department_id IS DISTINCT FROM u.department_id',
+		);
 	else if (issue === 'inactive') where.push("u.is_active = 'false'");
 	else if (issue === 'no_license') where.push('sl.license_no IS NULL');
 	const whereSql = `WHERE ${where.join(' AND ')}`;
@@ -128,7 +130,8 @@ const assertDepartment = async (pool, id) => {
 		.request()
 		.input('id', sql.VarChar(20), id)
 		.query('SELECT 1 AS ok FROM departments WHERE id = @id');
-	if (!r.recordset.length) throw httpError(400, 'Khoa hướng dẫn không hợp lệ — chọn lại từ danh sách.');
+	if (!r.recordset.length)
+		throw httpError(400, 'Khoa hướng dẫn không hợp lệ — chọn lại từ danh sách.');
 };
 
 /**
@@ -138,17 +141,19 @@ const assertDepartment = async (pool, id) => {
 const create = async (data, actorId) => {
 	const pool = await getPool();
 	const user = (
-		await pool
-			.request()
-			.input('id', sql.VarChar(20), data.user_id)
+		await pool.request().input('id', sql.VarChar(20), data.user_id)
 			.query(`SELECT u.full_name, u.staff_number, u.department_id,
                      (SELECT 1 FROM practice_mentors pm WHERE pm.user_id = u.id) AS existed
               FROM users u WHERE u.id = @id`)
 	).recordset[0];
 	if (!user) throw httpError(404, 'Không tìm thấy nhân sự.');
 	if (user.staff_number == null)
-		throw httpError(400, `${user.full_name} chưa có mã nhân viên (MNV) — chỉ nhân sự nội viện làm NHD.`);
-	if (user.existed) throw httpError(409, `${user.full_name} đã có trong danh sách người hướng dẫn.`);
+		throw httpError(
+			400,
+			`${user.full_name} chưa có mã nhân viên (MNV) — chỉ nhân sự nội viện làm NHD.`,
+		);
+	if (user.existed)
+		throw httpError(409, `${user.full_name} đã có trong danh sách người hướng dẫn.`);
 	const deptId = data.department_id || null;
 	await assertDepartment(pool, deptId);
 	await withActorTransaction(actorId, (tx) =>
@@ -171,9 +176,7 @@ const create = async (data, actorId) => {
 const update = async (userId, data, actorId) => {
 	const pool = await getPool();
 	const cur = (
-		await pool
-			.request()
-			.input('id', sql.VarChar(20), userId)
+		await pool.request().input('id', sql.VarChar(20), userId)
 			.query(`SELECT u.department_id FROM practice_mentors pm JOIN users u ON u.id = pm.user_id
               WHERE pm.user_id = @id`)
 	).recordset[0];

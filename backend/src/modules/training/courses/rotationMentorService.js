@@ -147,11 +147,8 @@ const mentorOptions = async (rotationId, { search = '' } = {}) => {
 	rows.sort((a, b) => Number(!!a.blocked) - Number(!!b.blocked) || (a.load ?? 0) - (b.load ?? 0));
 	let eligibleTotal = null;
 	if (eligibleOnly)
-		eligibleTotal = (
-			await pool
-				.request()
-				.query('SELECT COUNT(*) AS n FROM practice_mentors')
-		).recordset[0].n;
+		eligibleTotal = (await pool.request().query('SELECT COUNT(*) AS n FROM practice_mentors'))
+			.recordset[0].n;
 	return {
 		rows,
 		max_mentor_load: maxLoad,
