@@ -202,7 +202,9 @@ const renderRegistrationReceivedText = (info) => {
 		'',
 		'2. CÁC BƯỚC TIẾP THEO',
 		`[x] Nộp đơn đăng ký — đã hoàn thành lúc ${m.submitted}.`,
-		...nextStepsOf(m).map(([title, text, url], i) => `${i + 2}. ${title}: ${text}${url ? ` ${url}` : ''}`),
+		...nextStepsOf(m).map(
+			([title, text, url], i) => `${i + 2}. ${title}: ${text}${url ? ` ${url}` : ''}`,
+		),
 		'',
 		'3. THEO DÕI, BỔ SUNG HOẶC SỬA ĐƠN',
 		`Vào trang Theo dõi đơn đăng ký${m.trackUrl ? ` (${m.trackUrl})` : ''} và nhập số CCCD đã khai khi đăng ký để xem trạng thái đơn hoặc nộp bổ sung giấy tờ. ${amendSentence(m)}`,

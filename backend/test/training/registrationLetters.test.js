@@ -131,7 +131,10 @@ test('bản văn bản thuần: cùng nội dung, không có thẻ HTML', () => 
 test('thư xác nhận: có nhóm Zalo lớp ⇒ bước đầu tiên nhắc tham gia kèm link; nội viện không nhắc nộp đơn giấy', () => {
 	const zaloUrl = 'https://zalo.me/g/abc123';
 	const html = renderRegistrationReceivedEmail({ ...info, zaloUrl });
-	assert.match(html, /2\. Tham gia nhóm Zalo của lớp ngay:<\/strong>[^<]*thông báo khai giảng, lịch học/);
+	assert.match(
+		html,
+		/2\. Tham gia nhóm Zalo của lớp ngay:<\/strong>[^<]*thông báo khai giảng, lịch học/,
+	);
 	assert.match(html, /<a href="https:\/\/zalo\.me\/g\/abc123"/);
 	const text = renderRegistrationReceivedText({ ...info, zaloUrl });
 	assert.match(text, /2\. Tham gia nhóm Zalo của lớp ngay: .* https:\/\/zalo\.me\/g\/abc123/);

@@ -35,7 +35,11 @@ test('missingKinds: ngoại viện đủ khi có CCCD + bằng + CCHN; file gộ
 		'không cần quyết định cử đi học',
 	);
 	assert.deepEqual(kinds.missingKinds('external', ['national_id', 'degree']), ['license']);
-	assert.deepEqual(kinds.missingKinds('external', ['dossier']), ['national_id', 'degree', 'license']);
+	assert.deepEqual(kinds.missingKinds('external', ['dossier']), [
+		'national_id',
+		'degree',
+		'license',
+	]);
 	assert.deepEqual(kinds.missingKinds('external', ['national_id', 'license', 'decision']), [
 		'degree',
 	]);

@@ -149,10 +149,13 @@ test('assertSubmission: thiếu ⇒ 400 liệt kê nhãn đúng thứ tự khai 
 
 test('assertSubmission: file không phải PDF / JPG / PNG ⇒ 400', () => {
 	for (const bad of ['don.docx', 'don.exe', 'don', 'don.pdf.exe']) {
-		assert.throws(() => svc.assertSubmission('internal', { ...INT, proposal_approved: file(bad) }), {
-			statusCode: 400,
-			message: 'Hồ sơ chỉ nhận file PDF, JPG hoặc PNG.',
-		});
+		assert.throws(
+			() => svc.assertSubmission('internal', { ...INT, proposal_approved: file(bad) }),
+			{
+				statusCode: 400,
+				message: 'Hồ sơ chỉ nhận file PDF, JPG hoặc PNG.',
+			},
+		);
 	}
 	// Đuôi hoa + jpeg vẫn nhận
 	assert.doesNotThrow(() =>
