@@ -6,10 +6,13 @@
  * Dòng có họ tên lệch MNV, hoặc các dòng cùng MNV mâu thuẫn nhau, bị bỏ qua (không gộp).
  * Ngoài hồ sơ CCHN còn bổ sung ngày sinh / giới tính vào users (dùng cho bản
  * chụp người hướng dẫn thực hành trên Phiếu nhận xét).
+ * Phụ lục 1 "Danh sách người hướng dẫn thực hành" nhập ở tab NHD màn Giảng viên
+ * (training/mentors/practiceMentorImportService) — file đó gửi nhầm vào đây thì báo lỗi.
  */
 const { createHash } = require('node:crypto');
 const { getPool, sql, withActorTransaction, nowSql } = require('../../config/db');
 const { isUniqueViolation } = require('../../utils/dbErrors');
+const { httpError } = require('../../utils/httpError');
 const { randomId } = require('../../utils/idGenerator');
 const { broadcast } = require('../events/eventService');
 const { norm, normDept } = require('../../utils/vietnameseText');
@@ -60,10 +63,9 @@ const COLUMN_MATCHERS = [
 	['title', (h) => h === 'chuc danh'],
 	['dob', (h) => h === 'ngay sinh' || h === 'ngay thang nam sinh'],
 	['gender', (h) => h === 'gioi tinh'],
-	// Phụ lục 1 "Danh sách người hướng dẫn thực hành"
+	// Cột riêng của Phụ lục 1 "Danh sách người hướng dẫn thực hành" — chỉ để nhận ra file đó
 	['experience_years', (h) => h.startsWith('so nam kinh nghiem')],
-	// "K/P/TT đến T8.2026" / "Khoa/phòng/TT" (Phụ lục 1): chỉ để cảnh báo khi lệch khoa,
-	// không đổi khoa của nhân sự
+	// "K/P/TT đến T8.2026": chỉ để cảnh báo khi lệch khoa, không đổi khoa của nhân sự
 	['department_hint', (h) => h.startsWith('k p tt') || h.startsWith('khoa phong')],
 ];
 
@@ -123,8 +125,6 @@ const FIELD_LABELS = {
 	adjusted_scope: 'Điều chỉnh phạm vi',
 	scope_adjusted_date: 'Ngày điều chỉnh phạm vi',
 	scope_code: 'Mã hóa phạm vi 2148',
-	experience_years: 'Số năm kinh nghiệm',
-	mentor_eligible: 'Người hướng dẫn đủ điều kiện',
 	date_of_birth: 'Ngày sinh',
 	gender: 'Giới tính',
 };
@@ -142,36 +142,33 @@ const conflictsOf = (/** @type {Array<{ values: object, userValues: object }>} *
 };
 
 /**
- * @param {{ buffer: Buffer, dry_run: boolean, expected?: string[], mark_mentor?: boolean }} opts
+ * @param {{ buffer: Buffer, dry_run: boolean, expected?: string[] }} opts
  *   expected: mã (`changes[].token`) các thay đổi người dùng đã thấy lúc xem trước. Có thì
  *   chỉ ghi thay đổi trùng mã — trường bị người khác sửa sau lúc xem trước được giữ nguyên.
- *   mark_mentor: file là danh sách người hướng dẫn thực hành đủ điều kiện (Phụ lục 1) ⇒
- *   mọi nhân sự khớp được đánh dấu mentor_eligible (+ số năm kinh nghiệm); các cột CCHN /
- *   ngày sinh của file này KHÔNG ghi. Người không có trong file giữ nguyên (bỏ đánh dấu bằng
- *   tay ở màn CCHN).
  * @param {string} actorId
  */
-const importExcel = async ({ buffer, dry_run, expected, mark_mentor = false }, actorId) => {
+const importExcel = async ({ buffer, dry_run, expected }, actorId) => {
 	const { cols, rows: sheetRows } = await readSheet(buffer, {
 		matchers: COLUMN_MATCHERS,
 		isValid: (c) => !!(c.staff_no && c.license_no),
 		headerError: 'Không tìm thấy dòng tiêu đề (cần ít nhất cột "MNV" và "Số CCHN").',
 		isEmpty: (get, row) => !get(row, 'staff_no') && !get(row, 'full_name'),
 	});
-	// Phụ lục 1 (mark_mentor) chỉ ghi "NHD đủ điều kiện" + số năm kinh nghiệm: cột CCHN của danh
-	// sách này ghi tắt ("SYT Nghệ An"…) — nguồn CCHN vẫn là file "Danh sách người hành nghề".
-	const MENTOR_ONLY = new Set(['mentor_eligible', 'experience_years']);
+	// Phụ lục 1 ghi tắt cột CCHN ("SYT Nghệ An"…) — nhập vào đây sẽ đè hồ sơ CCHN bằng dữ liệu tắt
+	if (cols.experience_years)
+		throw httpError(
+			400,
+			'File có cột "Số năm kinh nghiệm" — đây là Phụ lục 1 danh sách người hướng dẫn thực hành: nhập ở màn Giảng viên, tab Người hướng dẫn thực hành.',
+		);
 	const fields = fieldDefs
 		.map(([f]) => f)
-		.filter((f) => !mark_mentor || MENTOR_ONLY.has(f))
 		.filter(
 			(f) =>
 				cols[f] ||
 				(f === 'issuing_authority' && cols.issuing_authority_other) ||
-				(f === 'practice_scope' && cols.practice_scope_single) ||
-				(f === 'mentor_eligible' && mark_mentor),
+				(f === 'practice_scope' && cols.practice_scope_single),
 		);
-	const userFields = mark_mentor ? [] : USER_FIELDS.filter(([, , src]) => cols[src]);
+	const userFields = USER_FIELDS.filter(([, , src]) => cols[src]);
 
 	const pool = await getPool();
 	const existing = await pool.request().query(`
@@ -236,17 +233,9 @@ const importExcel = async ({ buffer, dry_run, expected, mark_mentor = false }, a
 		const userValues = {};
 		const rowWarnings = [];
 		for (const f of fields) {
-			if (f === 'mentor_eligible') {
-				values[f] = true;
-				continue;
-			}
 			const raw = rawOf(f);
 			if (!raw) continue;
-			if (f === 'experience_years') {
-				const n = Number(String(raw).replace(',', '.'));
-				if (Number.isInteger(n) && n >= 0 && n <= 80) values[f] = n;
-				else rowWarnings.push(`Số năm kinh nghiệm "${raw}" không hợp lệ — giữ nguyên dữ liệu cũ`);
-			} else if (DATE_FIELDS.has(f)) {
+			if (DATE_FIELDS.has(f)) {
 				const d = parseDateCell(row.getCell(cols[f])) ?? latestDate(raw);
 				if (d) values[f] = d;
 				else rowWarnings.push(`Ngày "${raw}" không hợp lệ — giữ nguyên dữ liệu cũ`);
@@ -464,7 +453,6 @@ const TEMPLATE_COLUMNS = [
 	{ key: 'title', header: 'Chức danh', width: 16 },
 	{ key: 'dob', header: 'Ngày sinh', width: 13 },
 	{ key: 'gender', header: 'Giới tính', width: 10 },
-	{ key: 'experience_years', header: 'Số năm kinh nghiệm', width: 12 },
 ];
 
 const templateWorkbook = () => {

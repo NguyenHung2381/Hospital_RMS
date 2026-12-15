@@ -142,11 +142,12 @@ const practiceCodeFor = async (pool, e) => {
 };
 
 // NHD ứng viên cho từng khoa: người từng kèm khoa đó cho học viên cùng nhóm (bác sĩ /
-// không phải bác sĩ), kèm nhiều xếp trước; rồi nhân sự của khoa có CCHN cùng nhóm.
-// eligibleOnly: chỉ lấy người trong danh sách NHD đủ điều kiện (mentor_eligible).
+// không phải bác sĩ), kèm nhiều xếp trước; rồi người có CCHN cùng nhóm mà khoa hướng dẫn
+// (practice_mentors.department_id, trống thì khoa nhân sự) là khoa đó.
+// eligibleOnly: chỉ lấy người trong danh sách NHD đủ điều kiện (practice_mentors).
 const loadMentorCandidates = async (pool, doctor, eligibleOnly = false) => {
 	const onlyEligible = eligibleOnly
-		? `AND EXISTS (SELECT 1 FROM staff_practice_licenses el WHERE el.user_id = u.id AND el.mentor_eligible = 'true')`
+		? 'AND EXISTS (SELECT 1 FROM practice_mentors el WHERE el.user_id = u.id)'
 		: '';
 	const sets = await queryAll(pool.request(), [
 		`
@@ -161,11 +162,13 @@ const loadMentorCandidates = async (pool, doctor, eligibleOnly = false) => {
     ORDER BY n DESC
 		`,
 		`
-    SELECT u.id AS user_id, u.department_id, COALESCE(sl.qualification, q.name) AS qualification
+    SELECT u.id AS user_id, COALESCE(pm.department_id, u.department_id) AS department_id,
+           COALESCE(sl.qualification, q.name) AS qualification
     FROM users u
     JOIN staff_practice_licenses sl ON sl.user_id = u.id AND sl.license_no IS NOT NULL
+    LEFT JOIN practice_mentors pm ON pm.user_id = u.id
     LEFT JOIN qualifications q ON q.id = u.qualification_id
-    WHERE u.is_active = 'true' AND u.department_id IS NOT NULL ${onlyEligible}
+    WHERE u.is_active = 'true' AND COALESCE(pm.department_id, u.department_id) IS NOT NULL ${onlyEligible}
 		`,
 	]);
 	const byDept = new Map();

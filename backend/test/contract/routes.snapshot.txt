@@ -409,6 +409,12 @@ POST   /api/v1/practice-forms  training_catalog:create
 GET    /api/v1/practice-forms/:id  authOnly
 DELETE /api/v1/practice-forms/:id  training_catalog:delete
 PUT    /api/v1/practice-forms/:id  training_catalog:update
+POST   /api/v1/practice-mentors/  lecturers:create
+GET    /api/v1/practice-mentors/  lecturers:read
+DELETE /api/v1/practice-mentors/:userId  lecturers:delete
+GET    /api/v1/practice-mentors/:userId  lecturers:read
+PUT    /api/v1/practice-mentors/:userId  lecturers:update
+POST   /api/v1/practice-mentors/import-excel  lecturers:update
 GET    /api/v1/professional-fields  authOnly
 POST   /api/v1/professional-fields  training_catalog:create
 GET    /api/v1/professional-fields/:id  authOnly

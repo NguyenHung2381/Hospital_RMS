@@ -22,7 +22,7 @@ const maxMentorLoad = async () => {
 	return Number.isFinite(n) && n > 0 ? n : 5;
 };
 
-// Chỉ chọn NHD trong danh sách đủ điều kiện (staff_practice_licenses.mentor_eligible) — mặc định bật
+// Chỉ chọn NHD trong danh sách đủ điều kiện (practice_mentors) — mặc định bật
 const mentorEligibleOnly = async () =>
 	String(await systemSettingService.getValue('PRACTICE_MENTOR_ELIGIBLE_ONLY', 'true')) !== 'false';
 
@@ -73,10 +73,9 @@ const assertMentorAllowed = async (pool, rotationId, data) => {
 			.input('id', sql.VarChar(20), rotationId)
 			.input('uid', sql.VarChar(20), data.mentor_user_id).query(`
         SELECT r.enrollment_id, r.mentor_user_id, r.start_date, r.end_date, u.full_name,
-               COALESCE(sl.mentor_eligible, 'false') AS mentor_eligible
+               EXISTS (SELECT 1 FROM practice_mentors pm WHERE pm.user_id = @uid) AS mentor_eligible
         FROM enrollment_rotations r
         LEFT JOIN users u ON u.id = @uid
-        LEFT JOIN staff_practice_licenses sl ON sl.user_id = @uid
         WHERE r.id = @id`)
 	).recordset[0];
 	if (!cur) throw httpError(404, 'Không tìm thấy vòng thực hành.');
@@ -85,7 +84,7 @@ const assertMentorAllowed = async (pool, rotationId, data) => {
 	if (!cur.mentor_eligible && (await mentorEligibleOnly()))
 		throw httpError(
 			409,
-			`${name} chưa có trong danh sách người hướng dẫn đủ điều kiện — đánh dấu ở màn Hồ sơ hành nghề (CCHN) hoặc nhập Phụ lục 1.`,
+			`${name} chưa có trong danh sách người hướng dẫn đủ điều kiện — thêm ở màn Giảng viên, tab Người hướng dẫn thực hành (hoặc nhập Phụ lục 1 ở đó).`,
 		);
 	const s = data.start_date || cur.start_date;
 	const e = data.end_date || cur.end_date;
@@ -104,7 +103,7 @@ const assertMentorAllowed = async (pool, rotationId, data) => {
 
 /**
  * Gợi ý NHD cho 1 vòng: tìm như /staff-licenses/mentors (gõ tên / MNV / số CCHN; chưa gõ
- * thì nhân sự của khoa vòng), kèm số học viên đang kèm cùng lúc trong khoảng ngày của vòng
+ * thì người có khoa hướng dẫn — practice_mentors.department_id, trống thì khoa nhân sự — là khoa vòng), kèm số học viên đang kèm cùng lúc trong khoảng ngày của vòng
  * và lý do không chọn được (ngoài danh sách đủ điều kiện / đã đủ học viên).
  */
 const mentorOptions = async (rotationId, { search = '' } = {}) => {
@@ -151,7 +150,7 @@ const mentorOptions = async (rotationId, { search = '' } = {}) => {
 		eligibleTotal = (
 			await pool
 				.request()
-				.query("SELECT COUNT(*) AS n FROM staff_practice_licenses WHERE mentor_eligible = 'true'")
+				.query('SELECT COUNT(*) AS n FROM practice_mentors')
 		).recordset[0].n;
 	return {
 		rows,
