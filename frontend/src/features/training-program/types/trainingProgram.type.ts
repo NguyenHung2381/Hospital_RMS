@@ -64,6 +64,8 @@ export interface TrainingProgram {
 	created_at: string;
 	course_count?: number;
 	lesson_count?: number;
+	/** Số tài liệu ở tab Tài liệu (file hoặc link) — lọc "Chưa có tài liệu". */
+	document_count?: number;
 	/** Tổng tiết lý thuyết / thực hành của các bài đã gắn vào chương trình. */
 	lesson_theory_hours?: number;
 	lesson_practice_hours?: number;
@@ -297,6 +299,12 @@ export const EMPTY_FORM: TrainingProgramFormData = {
 // nào theo chương trình hay chưa.
 export type ProgramStatus = 'active' | 'unused';
 export type ProgramStatusFilter = 'all' | ProgramStatus;
+
+export type DocumentFilter = 'all' | 'none' | 'has';
+export const DOCUMENT_FILTER_LABELS: Record<Exclude<DocumentFilter, 'all'>, string> = {
+	none: 'Chưa có tài liệu',
+	has: 'Đã có tài liệu',
+};
 
 export const PROGRAM_STATUS_LABELS: Record<ProgramStatus, string> = {
 	active: 'Đang triển khai',

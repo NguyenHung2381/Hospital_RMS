@@ -26,7 +26,8 @@ const CLASS_RULES = [
 // Thông báo xử lý dữ liệu đầy đủ: registrationPrivacyNotice.js (đổi nội dung thông báo ⇒ đổi cả
 // PRIVACY_NOTICE_VERSION ở đó lẫn CONSENT_VERSION ở đây).
 // 2026-12b: bỏ bước gõ lại họ tên để ký — người học ký tay đơn giấy nộp ngày khai giảng
-const CONSENT_VERSION = '2026-12b';
+// 2026-12c: nội viện đính kèm đơn đã ký lúc gửi (SIGNATURE_NOTE đổi câu chữ)
+const CONSENT_VERSION = '2026-12c';
 const COMMITMENTS = {
 	rules: `Tôi đã đọc toàn bộ Nội quy lớp học (phiên bản ${RULES_VERSION}) và cam kết thực hiện đầy đủ; nếu vi phạm, tôi chấp nhận hình thức xử lý theo nội quy.`,
 	declared:
@@ -42,7 +43,7 @@ const COMMITMENTS = {
 // tích đồng ý riêng (sensitive_consent).
 const SENSITIVE_FIELDS = ['ethnicity'];
 const SIGNATURE_NOTE =
-	'Tích chọn các cam kết là cách bạn xác nhận bản đăng ký điện tử này (Luật Giao dịch điện tử 2023). Hệ thống lưu nguyên văn nội dung đã xác nhận, thời điểm, địa chỉ IP và thiết bị gửi làm bằng chứng. Đơn đăng ký học bản giấy có chữ ký tay nộp vào ngày khai giảng.';
+	'Tích chọn các cam kết là cách bạn xác nhận bản đăng ký điện tử này (Luật Giao dịch điện tử 2023). Hệ thống lưu nguyên văn nội dung đã xác nhận, thời điểm, địa chỉ IP và thiết bị gửi làm bằng chứng. Đơn đăng ký học có chữ ký tay: nhân viên Bệnh viện đính kèm bản scan khi gửi đăng ký; học viên ngoại viện nộp bản giấy vào ngày khai giảng.';
 
 const SOURCES = ['internal', 'external'];
 

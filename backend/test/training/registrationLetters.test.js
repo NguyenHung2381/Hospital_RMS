@@ -128,6 +128,24 @@ test('bản văn bản thuần: cùng nội dung, không có thẻ HTML', () => 
 	assert.match(text, /Liên hệ hỗ trợ: Nguyễn Tố Mai/);
 });
 
+test('thư xác nhận: có nhóm Zalo lớp ⇒ bước đầu tiên nhắc tham gia kèm link; nội viện không nhắc nộp đơn giấy', () => {
+	const zaloUrl = 'https://zalo.me/g/abc123';
+	const html = renderRegistrationReceivedEmail({ ...info, zaloUrl });
+	assert.match(
+		html,
+		/2\. Tham gia nhóm Zalo của lớp ngay:<\/strong>[^<]*thông báo khai giảng, lịch học/,
+	);
+	assert.match(html, /<a href="https:\/\/zalo\.me\/g\/abc123"/);
+	const text = renderRegistrationReceivedText({ ...info, zaloUrl });
+	assert.match(text, /2\. Tham gia nhóm Zalo của lớp ngay: .* https:\/\/zalo\.me\/g\/abc123/);
+	// Không có nhóm ⇒ không có bước này
+	assert.doesNotMatch(renderRegistrationReceivedText(info), /Tham gia nhóm Zalo của lớp ngay/);
+	// Nội viện đã đính kèm đơn đã ký lúc gửi ⇒ không bảo mang đơn giấy
+	const internal = renderRegistrationReceivedText({ ...info, audience: 'internal' });
+	assert.doesNotMatch(internal, /mang theo Đơn đăng ký học/);
+	assert.match(internal, /Khai giảng: Theo thời gian và địa điểm ghi trong thư/);
+});
+
 test('notifyReceived: gửi HTML + văn bản thuần; giấy tờ lỗi không tính là đã nhận; không email thì không gửi', async () => {
 	sent.length = 0;
 	notifyReceived(null, { course: {} });

@@ -81,6 +81,8 @@ const programSelectFrom = (source) => `
                     WHERE x.program_id = p.id), tt.name) AS trainee_type_name,
          (SELECT COUNT(DISTINCT cp.course_id) FROM course_programs cp WHERE cp.program_id = p.id) AS course_count,
          (SELECT COUNT(*) FROM lesson_programs lp WHERE lp.program_id = p.id) AS lesson_count,
+         -- Số dòng ở tab Tài liệu (file hoặc link) — trang Chương trình lọc "chưa có tài liệu"
+         (SELECT COUNT(*) FROM program_documents pd WHERE pd.program_id = p.id) AS document_count,
          -- Tổng hợp bài học đã gắn (để trang Chương trình báo thiếu bài học): 1 lần quét lesson_programs
          -- cho cả 4 số, ép về số (COALESCE → 0 khi chưa có bài; SUM/COUNT trả int8, driver parse sang số).
          ls.lesson_theory_hours, ls.lesson_practice_hours, ls.theory_lesson_count, ls.rotation_count,

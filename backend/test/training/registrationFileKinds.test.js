@@ -5,35 +5,41 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const kinds = require('../../src/modules/training/registration/registrationFileKinds');
 
-test('missingKinds: nội viện đủ khi có file gộp cũ (dossier) hoặc tờ trình đã duyệt', () => {
+test('missingKinds: nội viện đủ khi có file gộp cũ (dossier) hoặc đơn đã ký + tờ trình đã duyệt', () => {
 	assert.deepEqual(kinds.missingKinds('internal', ['dossier']), []);
-	assert.deepEqual(kinds.missingKinds('internal', ['proposal_approved']), []);
-	// Đơn đăng ký đã ký thôi yêu cầu: có file cũ hay không cũng không đổi kết quả
-	assert.deepEqual(kinds.missingKinds('internal', ['dossier', 'application_signed']), []);
+	assert.deepEqual(kinds.missingKinds('internal', ['application_signed', 'proposal_approved']), []);
+	assert.deepEqual(kinds.missingKinds('internal', ['proposal_approved']), ['application_signed']);
 });
 
-test('missingKinds: tờ trình nội viện bắt buộc ngay lúc gửi lẫn trong trạng thái hồ sơ', () => {
-	assert.deepEqual(kinds.missingKinds('internal', []), ['proposal_approved']);
+test('missingKinds: đơn đã ký + tờ trình nội viện bắt buộc ngay lúc gửi lẫn trong trạng thái hồ sơ', () => {
+	const both = ['application_signed', 'proposal_approved'];
+	assert.deepEqual(kinds.missingKinds('internal', []), both);
 	assert.deepEqual(kinds.missingKinds('internal', ['application_signed']), ['proposal_approved']);
-	assert.deepEqual(kinds.missingKinds('internal', [], { atSubmit: true }), ['proposal_approved']);
+	assert.deepEqual(kinds.missingKinds('internal', [], { atSubmit: true }), both);
 	// Loại của ngoại viện không giúp đơn nội viện đủ hồ sơ
-	assert.deepEqual(kinds.missingKinds('internal', ['national_id', 'degree']), [
-		'proposal_approved',
+	assert.deepEqual(kinds.missingKinds('internal', ['national_id', 'degree']), both);
+	// Ngoại viện: lúc gửi bắt buộc CCCD + bằng + CCHN; quyết định cử đi học không bắt buộc
+	assert.deepEqual(kinds.missingKinds('external', ['degree'], { atSubmit: true }), [
+		'national_id',
+		'license',
 	]);
-	// Ngoại viện: lúc gửi bắt buộc CCCD + bằng; CCHN / quyết định cử đi học không bắt buộc
-	assert.deepEqual(kinds.missingKinds('external', ['degree'], { atSubmit: true }), ['national_id']);
 });
 
-test('missingKinds: ngoại viện đủ khi có CCCD + bằng; file gộp cũ (dossier) không thay được', () => {
+test('missingKinds: ngoại viện đủ khi có CCCD + bằng + CCHN; file gộp cũ (dossier) không thay được', () => {
 	const all = ['national_id', 'degree', 'license', 'decision'];
 	assert.deepEqual(kinds.missingKinds('external', all), []);
 	assert.deepEqual(kinds.missingKinds('external', new Set(all)), [], 'nhận cả Set');
 	assert.deepEqual(
-		kinds.missingKinds('external', ['national_id', 'degree']),
+		kinds.missingKinds('external', ['national_id', 'degree', 'license']),
 		[],
-		'không cần CCHN / quyết định cử đi học',
+		'không cần quyết định cử đi học',
 	);
-	assert.deepEqual(kinds.missingKinds('external', ['dossier']), ['national_id', 'degree']);
+	assert.deepEqual(kinds.missingKinds('external', ['national_id', 'degree']), ['license']);
+	assert.deepEqual(kinds.missingKinds('external', ['dossier']), [
+		'national_id',
+		'degree',
+		'license',
+	]);
 	assert.deepEqual(kinds.missingKinds('external', ['national_id', 'license', 'decision']), [
 		'degree',
 	]);
@@ -42,7 +48,7 @@ test('missingKinds: ngoại viện đủ khi có CCCD + bằng; file gộp cũ (
 
 test('labelOf: nhãn từng loại, kể cả file gộp cũ; khóa lạ trả lại chính nó', () => {
 	assert.equal(kinds.labelOf('dossier'), 'Hồ sơ nộp bổ sung (đơn + tờ trình, 1 file)');
-	assert.equal(kinds.labelOf('application_signed'), 'Đơn đăng ký đã ký');
+	assert.equal(kinds.labelOf('application_signed'), 'Đơn đăng ký học đã ký');
 	assert.equal(kinds.labelOf('proposal_approved'), 'Tờ trình đã duyệt');
 	assert.equal(kinds.labelOf('national_id'), 'Căn cước công dân');
 	assert.equal(kinds.labelOf('degree'), 'Bằng tốt nghiệp');
@@ -51,8 +57,9 @@ test('labelOf: nhãn từng loại, kể cả file gộp cũ; khóa lạ trả l
 	assert.equal(kinds.labelOf('khong-co'), 'khong-co');
 });
 
-test('UPLOADABLE_KINDS: 5 loại nộp mới, không có dossier / đơn đã ký; FORM_FIELD đúng tên phần multipart', () => {
+test('UPLOADABLE_KINDS: 6 loại nộp mới (có đơn đã ký), không có dossier; FORM_FIELD đúng tên phần multipart', () => {
 	assert.deepEqual(kinds.UPLOADABLE_KINDS, [
+		'application_signed',
 		'proposal_approved',
 		'national_id',
 		'degree',
@@ -60,26 +67,22 @@ test('UPLOADABLE_KINDS: 5 loại nộp mới, không có dossier / đơn đã k�
 		'decision',
 	]);
 	assert.ok(!kinds.UPLOADABLE_KINDS.includes('dossier'));
-	assert.ok(!kinds.UPLOADABLE_KINDS.includes('application_signed'));
 	assert.equal(kinds.FORM_FIELD('national_id'), 'files[national_id]');
 });
 
-test('kindDef / kindsFor: tra theo đối tượng; loại của đối tượng kia, dossier hoặc đơn đã ký ⇒ null', () => {
+test('kindDef / kindsFor: tra theo đối tượng; loại của đối tượng kia hoặc dossier ⇒ null', () => {
 	assert.equal(kinds.kindDef('internal', 'proposal_approved').label, 'Tờ trình đã duyệt');
+	assert.equal(kinds.kindDef('internal', 'application_signed').required, true);
 	assert.equal(kinds.kindDef('external', 'decision').doc_type, 'decision');
 	assert.equal(kinds.kindDef('internal', 'national_id'), null);
-	assert.equal(kinds.kindDef('internal', 'application_signed'), null);
+	assert.equal(kinds.kindDef('external', 'application_signed'), null);
 	assert.equal(kinds.kindDef('external', 'proposal_approved'), null);
 	assert.equal(kinds.kindDef('internal', 'dossier'), null);
 	assert.deepEqual(kinds.kindsFor('lạ'), []);
 });
 
-test('retiredKindsIn: đơn cũ có đơn đã ký thì vẫn liệt kê để hiển thị', () => {
-	assert.deepEqual(
-		kinds.retiredKindsIn(['application_signed', 'proposal_approved']).map((k) => k.key),
-		['application_signed'],
-	);
-	assert.deepEqual(kinds.retiredKindsIn(['proposal_approved']), []);
+test('retiredKindsIn: hiện không còn loại nào thôi yêu cầu', () => {
+	assert.deepEqual(kinds.retiredKindsIn(['application_signed', 'proposal_approved']), []);
 });
 
 test('publicKinds: gửi FE đủ key / label / hint / required, bỏ doc_type; đuôi file cố định', () => {
@@ -87,20 +90,20 @@ test('publicKinds: gửi FE đủ key / label / hint / required, bỏ doc_type; 
 	assert.deepEqual(Object.keys(pub).sort(), ['external', 'internal']);
 	assert.deepEqual(
 		pub.internal.map((k) => k.key),
-		['proposal_approved'],
+		['application_signed', 'proposal_approved'],
 	);
 	assert.deepEqual(
 		pub.external.map((k) => k.key),
 		['national_id', 'degree', 'license', 'decision'],
 	);
 	assert.deepEqual(Object.keys(pub.internal[0]).sort(), ['hint', 'key', 'label', 'required']);
-	assert.equal(pub.internal[0].required, true);
+	for (const k of pub.internal) assert.equal(k.required, true);
 	for (const k of pub.external) {
 		assert.deepEqual(Object.keys(k).sort(), ['hint', 'key', 'label', 'required']);
 		assert.equal(
 			k.required,
-			['national_id', 'degree'].includes(k.key),
-			'CCHN / quyết định cử đi học không bắt buộc',
+			['national_id', 'degree', 'license'].includes(k.key),
+			'chỉ quyết định cử đi học không bắt buộc',
 		);
 	}
 	assert.match(

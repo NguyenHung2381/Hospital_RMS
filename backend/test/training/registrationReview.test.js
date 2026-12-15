@@ -237,12 +237,12 @@ test('annotateEnrollments: gom cột bản khai thành registration { code, sour
 	);
 	assert.equal(plain.registration, null);
 	assert.equal('reg_code' in plain, false);
-	// Ngoại viện chưa nộp gì ⇒ thiếu 2 loại bắt buộc (theo thứ tự khai báo; CCHN / quyết định cử đi học không bắt buộc)
+	// Ngoại viện chưa nộp gì ⇒ thiếu 3 loại bắt buộc (theo thứ tự khai báo; quyết định cử đi học không bắt buộc)
 	assert.deepEqual(ext.registration, {
 		code: 'DKAAAA',
 		source: 'external',
 		has_dossier: false,
-		files_missing: ['national_id', 'degree'],
+		files_missing: ['national_id', 'degree', 'license'],
 		amendments: 2,
 	});
 	assert.deepEqual(extFull.registration, {
@@ -252,7 +252,7 @@ test('annotateEnrollments: gom cột bản khai thành registration { code, sour
 		files_missing: [],
 		amendments: 0,
 	});
-	// Nội viện: thiếu tờ trình
+	// Nội viện: có đơn đã ký, thiếu tờ trình
 	assert.deepEqual(int.registration, {
 		code: 'DKBBBB',
 		source: 'internal',
@@ -318,9 +318,8 @@ test('getForReview: files đủ các loại + files_missing; file_url chỉ có 
 	assert.deepEqual(
 		withPerm.files.map((x) => [x.kind, x.file_name, x.file_url]),
 		[
-			// Đơn đã ký (đơn cũ) vẫn hiện sau các loại hiện hành
-			['proposal_approved', null, null],
 			['application_signed', 'don.pdf', '/uploads/training/course_registration/E_INT/don.pdf'],
+			['proposal_approved', null, null],
 		],
 	);
 	const without = await reviewService.getForReview('E_INT', { permissions: new Set() });
@@ -328,8 +327,8 @@ test('getForReview: files đủ các loại + files_missing; file_url chỉ có 
 	assert.equal(withPerm.registration_code, 'DKE_INT');
 	assert.equal(without.registration_code, 'DK••••••_INT');
 	assert.ok(!JSON.stringify(without).includes('DKE_INT'));
-	assert.equal(without.files[1].file_name, 'don.pdf');
-	assert.equal(without.files[1].file_url, null, 'thiếu quyền ⇒ không có link xem file');
+	assert.equal(without.files[0].file_name, 'don.pdf');
+	assert.equal(without.files[0].file_url, null, 'thiếu quyền ⇒ không có link xem file');
 	assert.deepEqual(without.files_missing, ['proposal_approved']);
 
 	// Ngoại viện: file bị từ chối tính là thiếu nhưng vẫn hiện trạng thái duyệt

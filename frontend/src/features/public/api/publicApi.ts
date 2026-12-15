@@ -211,10 +211,12 @@ export interface RegisterResult {
 	download_token: string;
 	/** Giấy tờ chưa gắn được vào đơn (đơn vẫn đã lưu) — nộp lại ở Tra cứu đơn. Máy chủ cũ không gửi. */
 	files_failed?: { kind: string; label: string }[];
+	/** Link nhóm Zalo của lớp (chương trình đã chọn) — null khi lớp chưa có nhóm. Máy chủ cũ không gửi. */
+	zalo_group_url?: string | null;
 }
 
 export type RegistrationFileKind =
-	| 'application_signed'
+	| 'application_signed' // nội viện
 	| 'proposal_approved' // nội viện
 	| 'national_id'
 	| 'degree'

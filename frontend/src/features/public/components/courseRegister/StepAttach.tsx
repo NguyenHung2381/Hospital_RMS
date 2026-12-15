@@ -34,7 +34,7 @@ export function StepAttach({ source, rules, files, onFile, errors, application, 
 				proposal={proposal}
 			/>
 			{internal ? (
-				<h3 className={s.attachTitle}>Đính kèm tờ trình đã duyệt</h3>
+				<h3 className={s.attachTitle}>Đính kèm đơn đăng ký học đã ký và tờ trình đã duyệt</h3>
 			) : (
 				<div className={s.note}>
 					Đính kèm các giấy tờ bên dưới, mỗi ô 1 file (PDF, JPG hoặc PNG); ô không bắt buộc được để trống. Phòng Đào

@@ -72,9 +72,9 @@
  *     description: >
  *       Body BẮT BUỘC là multipart/form-data: toàn bộ dữ liệu form là chuỗi JSON trong field
  *       `data`; mỗi loại hồ sơ bắt buộc là 1 phần file riêng tên `files[<kind>]` (PDF, JPG hoặc PNG,
- *       mỗi file tối đa UPLOAD_MAX_MB). Nội viện: files[proposal_approved] (Tờ trình đã duyệt) — bắt buộc.
- *       Ngoại viện: files[national_id], files[degree] bắt buộc; files[license], files[decision] không
- *       bắt buộc. Thiếu loại bắt buộc, gửi loại của đối tượng kia hoặc request
+ *       mỗi file tối đa UPLOAD_MAX_MB). Nội viện: files[application_signed] (Đơn đăng ký học đã ký) và
+ *       files[proposal_approved] (Tờ trình đã duyệt) — bắt buộc. Ngoại viện: files[national_id],
+ *       files[degree], files[license] bắt buộc; files[decision] không bắt buộc. Thiếu loại bắt buộc, gửi loại của đối tượng kia hoặc request
  *       không phải multipart ⇒ 400 trước khi kiểm giới hạn / ghi dữ liệu (honeypot vẫn đứng đầu).
  *       Captcha đi trong header X-Captcha-Token / X-Captcha-Answer và được kiểm TRƯỚC khi nhận file
  *       (thiếu / sai ⇒ 400, không ghi file nào xuống đĩa). Giới hạn theo CCCD / mã NV / họ tên chỉ trừ
@@ -97,10 +97,11 @@
  *               data:
  *                 type: string
  *                 description: "Chuỗi JSON gồm các trường bên dưới (bắt buộc khi gửi multipart; captcha ở header)"
+ *               "files[application_signed]": { type: string, format: binary, description: 'Nội viện — Đơn đăng ký học đã ký (bắt buộc)' }
  *               "files[proposal_approved]": { type: string, format: binary, description: 'Nội viện — Tờ trình đã duyệt (bắt buộc)' }
  *               "files[national_id]": { type: string, format: binary, description: 'Ngoại viện — Căn cước công dân' }
  *               "files[degree]": { type: string, format: binary, description: 'Ngoại viện — Bằng tốt nghiệp' }
- *               "files[license]": { type: string, format: binary, description: 'Ngoại viện — Chứng chỉ hành nghề (không bắt buộc)' }
+ *               "files[license]": { type: string, format: binary, description: 'Ngoại viện — Chứng chỉ hành nghề (bắt buộc)' }
  *               "files[decision]": { type: string, format: binary, description: 'Ngoại viện — Quyết định cử đi học' }
  *         application/json:
  *           schema:
@@ -147,7 +148,7 @@
  *               custom: { type: object, description: 'Trường bổ sung theo Cấu hình form course_registration (trong multipart là chuỗi JSON)' }
  *     responses:
  *       201:
- *         description: "Đã nhận đăng ký, chờ duyệt — { submitted: true, registration_code, download_token }"
+ *         description: "Đã nhận đăng ký, chờ duyệt — { submitted: true, registration_code, download_token, files_failed[], zalo_group_url (nhóm Zalo lớp 1 của chương trình đã chọn; null nếu chưa có) }"
  *       400:
  *         description: "Dữ liệu không hợp lệ (trả errors theo từng trường), thiếu hồ sơ bắt buộc ('Vui lòng đính kèm đủ hồ sơ bắt buộc: …'), hồ sơ không thuộc đối tượng đã chọn, file không phải PDF / JPG / PNG, mỗi loại quá 1 file, captcha sai, hoặc field data không đọc được"
  *       403:
@@ -247,7 +248,7 @@
  *       - in: path
  *         name: kind
  *         required: true
- *         schema: { type: string, enum: [proposal_approved, national_id, degree, license, decision] }
+ *         schema: { type: string, enum: [application_signed, proposal_approved, national_id, degree, license, decision] }
  *         description: Loại hồ sơ (phải thuộc đối tượng của đơn)
  *     requestBody:
  *       required: true

@@ -22,10 +22,10 @@ const {
 	PRIVACY_NOTICE_VERSION,
 } = require('../../src/modules/training/registration/registrationPrivacyNotice');
 
-test('bỏ ký bằng gõ họ tên: không còn signatureMatches / normName; phiên bản cam kết 2026-12b', () => {
+test('bỏ ký bằng gõ họ tên: không còn signatureMatches / normName; phiên bản cam kết 2026-12c', () => {
 	assert.equal(consent.signatureMatches, undefined);
 	assert.equal(consent.normName, undefined);
-	assert.equal(CONSENT_VERSION, '2026-12b');
+	assert.equal(CONSENT_VERSION, '2026-12c');
 	assert.equal(PRIVACY_NOTICE_VERSION, '2026-12b');
 });
 

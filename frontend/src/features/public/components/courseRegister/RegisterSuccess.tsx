@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertSvg, CheckCircleSvg, DownloadSvg } from '@/assets/icons';
+import { AlertSvg, CheckCircleSvg, DownloadSvg, MessageSvg } from '@/assets/icons';
+import { BrandedQrCode } from '@/shared/components/BrandedQr';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import { formatDateOr } from '../../../../shared/utils/formatDate';
 import { downloadDraftApplication, type DraftApplicationPayload, type RegistrationSource } from '../../api/publicApi';
@@ -22,17 +23,22 @@ export interface RegisterDone {
 	filesSent?: string[];
 	/** Giấy tờ được phép nộp sau mà người đăng ký để trống */
 	filesLater?: string[];
+	/** Link nhóm Zalo của lớp (máy chủ trả sau khi gửi) — null: lớp chưa có nhóm */
+	zaloUrl?: string | null;
 	/** Nhân viên đã đăng nhập: kết quả cập nhật lại hồ sơ học viên theo thông tin vừa khai */
 	profileUpdate?: { ok: true; skipped: string[] } | { ok: false; message: string };
 }
 
-// Màn sau khi gửi đăng ký: tải Đơn đăng ký học (nộp bản giấy ngày khai giảng), việc cần làm tiếp.
+// Màn sau khi gửi đăng ký: nhóm Zalo của lớp (QR + link, nhắc tham gia ngay), Đơn đăng ký học (ngoại
+// viện nộp bản giấy ngày khai giảng; nội viện đã đính kèm đơn đã ký lúc gửi), việc cần làm tiếp.
 // Không còn mã đăng ký (bỏ 2026-12) — theo dõi đơn bằng số CCCD.
 export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRestart: () => void }) {
 	const [busy, setBusy] = useState(false);
 	const [downloadError, setDownloadError] = useState('');
 	const headingRef = useRef<HTMLHeadingElement>(null);
 	const filesFailed = done.filesFailed ?? [];
+	const internal = done.source === 'internal';
+	const zaloUrl = done.zaloUrl ?? null;
 	const startText = done.start ? ` (${formatDateOr(done.start)})` : '';
 
 	useEffect(() => {
@@ -67,32 +73,37 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 				Phòng Đào tạo sẽ xét duyệt và liên hệ với bạn qua số điện thoại hoặc email đã khai.
 			</p>
 
-			<div className={s.codeCard}>
-				<span className={s.codeLabel}>Đơn đăng ký học</span>
-				<span className={s.codeHint}>
-					Tải đơn đã điền sẵn thông tin bạn vừa khai, in ra, ký tay và <strong>nộp bản giấy vào ngày khai giảng</strong>
-					{startText}.
-				</span>
-				<div className={s.codeRow}>
-					<button
-						type='button'
-						className={s.ghostBtn}
-						onClick={() => void download()}
-						disabled={busy}
-					>
-						<DownloadSvg />
-						{busy ? 'Đang tạo...' : 'Tải Đơn đăng ký học (.docx)'}
-					</button>
-				</div>
-				{downloadError && (
-					<span
-						className={s.fieldError}
-						role='alert'
-					>
-						{downloadError}
+			<ZaloGroupCard url={zaloUrl} />
+
+			{!internal && (
+				<div className={s.codeCard}>
+					<span className={s.codeLabel}>Đơn đăng ký học</span>
+					<span className={s.codeHint}>
+						Tải đơn đã điền sẵn thông tin bạn vừa khai, in ra, ký tay và{' '}
+						<strong>nộp bản giấy vào ngày khai giảng</strong>
+						{startText}.
 					</span>
-				)}
-			</div>
+					<div className={s.codeRow}>
+						<button
+							type='button'
+							className={s.ghostBtn}
+							onClick={() => void download()}
+							disabled={busy}
+						>
+							<DownloadSvg />
+							{busy ? 'Đang tạo...' : 'Tải Đơn đăng ký học (.docx)'}
+						</button>
+					</div>
+					{downloadError && (
+						<span
+							className={s.fieldError}
+							role='alert'
+						>
+							{downloadError}
+						</span>
+					)}
+				</div>
+			)}
 
 			{filesFailed.length > 0 && (
 				<div
@@ -121,11 +132,17 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 							Chưa nộp: {done.filesLater!.join(', ').toLowerCase()} — bổ sung ở trang Theo dõi đơn đăng ký nếu cần.
 						</li>
 					)}
-					<li>
-						Khi đơn được duyệt, Trung tâm gửi thư "Thông báo trúng tuyển" kèm <strong>link tham gia nhóm Zalo của lớp</strong>{' '}
-						— tham gia nhóm để nhận lịch học, thông tin học phí và thông báo của lớp.
-					</li>
-					<li>In, ký tay Đơn đăng ký học và nộp bản giấy vào ngày khai giảng{startText}.</li>
+					{zaloUrl ? (
+						<li>
+							Tham gia <strong>nhóm Zalo của lớp</strong> ngay (mã QR ở trên) để nhận thông báo khai giảng, lịch học.
+						</li>
+					) : (
+						<li>
+							Khi đơn được duyệt, Trung tâm gửi thư "Thông báo trúng tuyển" kèm{' '}
+							<strong>link tham gia nhóm Zalo của lớp</strong> — tham gia ngay để nhận thông báo khai giảng, lịch học.
+						</li>
+					)}
+					{!internal && <li>In, ký tay Đơn đăng ký học và nộp bản giấy vào ngày khai giảng{startText}.</li>}
 					<li>
 						Theo dõi kết quả và thay file khi cần ở trang Theo dõi đơn đăng ký (nhập số CCCD), khi đơn còn chờ duyệt.
 					</li>
@@ -191,5 +208,59 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 				</Link>
 			</div>
 		</div>
+	);
+}
+
+// Nhóm Zalo của lớp: cảnh báo phải tham gia (thông báo khai giảng / lịch học chỉ gửi qua nhóm) + QR để
+// quét bằng Zalo trên điện thoại + nút mở link (đang dùng điện thoại thì bấm thẳng). Lớp chưa có nhóm
+// thì chỉ nhắc: link sẽ có trong thư trúng tuyển.
+function ZaloGroupCard({ url }: { url: string | null }) {
+	return (
+		<section
+			className={s.zaloCard}
+			aria-labelledby='zalo-group-title'
+		>
+			<h3
+				id='zalo-group-title'
+				className={s.zaloTitle}
+			>
+				<span className='icon-label'>
+					<MessageSvg aria-hidden='true' />
+					Tham gia nhóm Zalo của lớp
+				</span>
+			</h3>
+			<p
+				className={s.zaloWarn}
+				role='note'
+			>
+				<AlertSvg aria-hidden='true' />
+				<span>
+					Thông báo khai giảng, lịch học và các thay đổi của lớp <strong>chỉ gửi qua nhóm Zalo</strong>.{' '}
+					{url
+						? 'Vui lòng tham gia nhóm ngay để không bỏ lỡ.'
+						: 'Link nhóm sẽ có trong thư "Thông báo trúng tuyển" — vui lòng tham gia ngay khi nhận được thư.'}
+				</span>
+			</p>
+			{url && (
+				<div className={s.zaloBody}>
+					<BrandedQrCode
+						value={url}
+						size={180}
+					/>
+					<div className={s.zaloActions}>
+						<span className={s.codeHint}>Quét mã bằng ứng dụng Zalo (mục Quét mã QR).</span>
+						<span className={s.codeHint}>Đang dùng điện thoại có Zalo? Bấm nút dưới đây.</span>
+						<a
+							href={url}
+							target='_blank'
+							rel='noopener noreferrer'
+							className={s.zaloBtn}
+						>
+							Mở nhóm Zalo của lớp
+						</a>
+					</div>
+				</div>
+			)}
+		</section>
 	);
 }

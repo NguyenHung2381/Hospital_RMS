@@ -43,6 +43,7 @@ let prevFiles = new Map(); // kind → { file_id, trainee_document_id } đang c�
 let fileRows = []; // kết quả liệt kê hồ sơ của lượt (listFiles)
 let oldDocStatus = 'pending'; // trạng thái dòng trainee_documents cũ khi thay file ngoại viện
 let coursePrograms = []; // chương trình của khóa (course_programs)
+let zaloGroups = {}; // 'khóa|chương trình' → link nhóm Zalo lớp 1
 const regs = new Map(); // registration_code → dòng đọc ra (SELECT_REGISTRATION)
 const log = install(async (text, inputs) => {
 	if (/FROM users u/.test(text))
@@ -62,6 +63,10 @@ const log = install(async (text, inputs) => {
 	if (/FROM course_registration_files crf\s+JOIN training_files/.test(text)) return fileRows;
 	if (/SELECT status FROM trainee_documents WHERE id = @id/.test(text))
 		return [{ status: oldDocStatus }];
+	if (/SELECT zalo_group_url FROM course_programs/.test(text)) {
+		const url = zaloGroups[`${inputs.course_id}|${inputs.program_id}`];
+		return url ? [{ zalo_group_url: url }] : [];
+	}
 	if (/FROM course_programs cp/.test(text)) return coursePrograms;
 	if (/FROM trainee_types WHERE id = @id/.test(text)) return [{ name: 'Bác sĩ' }];
 	return [];
@@ -174,6 +179,7 @@ const reset = () => {
 	fileRows = [];
 	oldDocStatus = 'pending';
 	coursePrograms = [];
+	zaloGroups = {};
 	courseState = 'open';
 	mails.length = 0;
 	staffEnrolled.length = 0;
@@ -191,8 +197,9 @@ const fakeFile = (name, over = {}) => ({
 	mimetype: 'application/pdf',
 	...over,
 });
-// Nội viện: chỉ còn tờ trình đã duyệt (bắt buộc lúc gửi)
+// Nội viện: đơn đăng ký học đã ký + tờ trình đã duyệt (cả 2 bắt buộc lúc gửi, 2026-12-15)
 const INT_FILES = {
+	application_signed: fakeFile('don.pdf'),
 	proposal_approved: fakeFile('to-trinh.jpg', { mimetype: 'image/jpeg' }),
 };
 const EXT_FILES = {
@@ -335,6 +342,7 @@ test('đăng ký: không cần xác minh email; không ghi email đã xác minh;
 		'files_failed',
 		'registration_code',
 		'submitted',
+		'zalo_group_url',
 	]);
 	assert.equal(regInserts().length, 1);
 	assert.equal(regInserts()[0].inputs.verified_email, null);
@@ -478,15 +486,38 @@ test('dân tộc / quê quán: ngoại viện luôn bỏ; nội viện chỉ lư
 	await mailQueue.drain();
 });
 
-test('nội viện: chưa có tờ trình đã duyệt ⇒ 400 trước khi ghi danh, không ghi gì', async () => {
+test('nội viện: chưa có đơn đã ký / tờ trình đã duyệt ⇒ 400 trước khi ghi danh, không ghi gì', async () => {
 	reset();
 	await assert.rejects(reg.register(INTERNAL, {}, null), {
 		statusCode: 400,
-		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Tờ trình đã duyệt.',
+		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Đơn đăng ký học đã ký, Tờ trình đã duyệt.',
 	});
+	await assert.rejects(
+		reg.register(INTERNAL, { proposal_approved: INT_FILES.proposal_approved }, null),
+		{ statusCode: 400, message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Đơn đăng ký học đã ký.' },
+	);
 	assert.equal(staffEnrolled.length, 0);
 	assert.deepEqual(savedFiles, []);
 	assert.equal(regInserts().length, 0);
+});
+
+test('đăng ký: trả link nhóm Zalo lớp 1 của chương trình đã chọn và ghi vào thư biên nhận; chưa có nhóm ⇒ null', async () => {
+	reset();
+	const ack0 = await reg.register(INTERNAL, INT_FILES, null, {});
+	assert.equal(ack0.zalo_group_url, null, 'không chọn chương trình ⇒ không tra nhóm');
+	await mailQueue.drain();
+	reset();
+	zaloGroups['KH1|CT1'] = 'https://zalo.me/g/lop1';
+	const ack = await reg.register({ ...INTERNAL, program_id: 'CT1' }, INT_FILES, null, {});
+	assert.equal(ack.zalo_group_url, 'https://zalo.me/g/lop1');
+	const q = log.find((x) => /SELECT zalo_group_url FROM course_programs/.test(x.text));
+	assert.match(q.text, /class_no = 1/);
+	await mailQueue.drain();
+	assert.ok(mails[0].html.includes('https://zalo.me/g/lop1'));
+	assert.ok(mails[0].text.includes('Tham gia nhóm Zalo của lớp ngay'));
+	reset();
+	const none = await reg.register({ ...INTERNAL, program_id: 'CT2' }, INT_FILES, null, {});
+	assert.equal(none.zalo_group_url, null);
 });
 
 test('nội viện: khoa / trình độ / mã NV lấy từ hồ sơ nhân sự, ghi danh bằng registerStaff', async () => {
@@ -497,6 +528,7 @@ test('nội viện: khoa / trình độ / mã NV lấy từ hồ sơ nhân sự,
 		'files_failed',
 		'registration_code',
 		'submitted',
+		'zalo_group_url',
 	]);
 	assert.deepEqual(staffEnrolled, [
 		{ courseId: 'KH1', userId: 'U1', actorId: null, opts: { programId: null } },
@@ -514,15 +546,19 @@ test('nội viện: khoa / trình độ / mã NV lấy từ hồ sơ nhân sự,
 	assert.equal(snapshot.qualification, STAFF.qualification);
 	assert.equal(snapshot.staff_number, 123);
 	assert.equal(snapshot.full_name, 'LE VAN  BINH'.trim());
-	// Tờ trình đã duyệt: file entity course_registration của lượt ghi danh, 1 dòng course_registration_files
+	// Đơn đã ký + tờ trình: file entity course_registration của lượt ghi danh, mỗi loại 1 dòng course_registration_files
 	assert.deepEqual(savedFiles, [
+		{ entity: 'course_registration', entityId: 'DK202611190001', name: 'don.pdf' },
 		{ entity: 'course_registration', entityId: 'DK202611190001', name: 'to-trinh.jpg' },
 	]);
 	assert.deepEqual(
 		log
 			.filter((q) => /INSERT INTO course_registration_files/.test(q.text))
-			.map((q) => [q.inputs.id, q.inputs.kind, q.inputs.file_id, q.inputs.doc_id]),
-		[['DK202611190001', 'proposal_approved', 'TF_NEW1', null]],
+			.map((q) => [q.inputs.id, q.inputs.kind, q.inputs.doc_id]),
+		[
+			['DK202611190001', 'application_signed', null],
+			['DK202611190001', 'proposal_approved', null],
+		],
 	);
 	assert.equal(docsAdded.length, 0, 'nội viện không ghi vào hồ sơ học viên');
 	// Thư biên nhận tới email hồ sơ nhân sự (không phải email gõ ở form), không in mã đăng ký
@@ -750,15 +786,18 @@ test('tra cứu theo mã: trạng thái không lộ dữ liệu ngoài hợp đ�
 		'source',
 	]);
 	assert.equal(status.can_upload, true);
-	// Chưa nộp gì (đơn cũ trước khi tờ trình bắt buộc): luôn đủ dòng của đối tượng, báo còn thiếu
+	// Chưa nộp gì (đơn cũ trước khi giấy tờ bắt buộc): luôn đủ dòng của đối tượng, báo còn thiếu
 	assert.deepEqual(
 		status.files.map((x) => [x.kind, x.label, x.required, x.later, x.legacy, x.uploaded_at]),
-		[['proposal_approved', 'Tờ trình đã duyệt', true, false, false, null]],
+		[
+			['application_signed', 'Đơn đăng ký học đã ký', true, false, false, null],
+			['proposal_approved', 'Tờ trình đã duyệt', true, false, false, null],
+		],
 	);
-	assert.deepEqual(status.files_missing, ['proposal_approved']);
+	assert.deepEqual(status.files_missing, ['application_signed', 'proposal_approved']);
 	assert.ok(!JSON.stringify(status).includes(r.snapshot.national_id));
 
-	// Đơn cũ đã nộp đơn đã ký (loại thôi yêu cầu): vẫn hiện, đánh dấu legacy.
+	// Đã nộp đơn đã ký: dòng của loại đó có file, chỉ còn thiếu tờ trình.
 	// file_url KHÔNG bao giờ lộ ở cổng công khai
 	fileRows = [
 		{
@@ -775,12 +814,12 @@ test('tra cứu theo mã: trạng thái không lộ dữ liệu ngoài hợp đ�
 	assert.deepEqual(
 		after.files.map((x) => [x.kind, x.legacy]),
 		[
+			['application_signed', false],
 			['proposal_approved', false],
-			['application_signed', true],
 		],
 	);
-	assert.equal(after.files[1].file_name, 'don.pdf');
-	assert.equal(after.files[1].file_url, null);
+	assert.equal(after.files[0].file_name, 'don.pdf');
+	assert.equal(after.files[0].file_url, null);
 	assert.deepEqual(after.files_missing, ['proposal_approved']);
 	assert.ok(!JSON.stringify(after).includes('/uploads/'));
 	// Đơn đã xử lý: không nộp thêm được
@@ -842,11 +881,6 @@ test('/files/:kind: loại không thuộc đơn ⇒ 400; đơn đã xử lý ⇒
 		message: 'Loại hồ sơ không hợp lệ cho đơn này.',
 	});
 	await assert.rejects(reg.uploadFile(found, 'dossier', png), { statusCode: 400 });
-	// Đơn đăng ký đã ký thôi yêu cầu ⇒ không nộp mới được
-	await assert.rejects(reg.uploadFile(found, 'application_signed', png), {
-		statusCode: 400,
-		message: 'Loại hồ sơ không hợp lệ cho đơn này.',
-	});
 	// Đuôi ngoài PDF / JPG / PNG
 	await assert.rejects(reg.uploadFile(found, 'proposal_approved', fakeFile('don.docx')), {
 		statusCode: 400,
@@ -863,8 +897,8 @@ test('/files/:kind: loại không thuộc đơn ⇒ 400; đơn đã xử lý ⇒
 	assert.deepEqual(Object.keys(out).sort(), ['files_missing', 'kind', 'uploaded_at']);
 	assert.equal(out.kind, 'proposal_approved');
 	assert.ok(out.uploaded_at instanceof Date);
-	// listFiles giả trả [] ⇒ tờ trình vẫn tính là còn thiếu
-	assert.deepEqual(out.files_missing, ['proposal_approved']);
+	// listFiles giả trả [] ⇒ đơn đã ký + tờ trình vẫn tính là còn thiếu
+	assert.deepEqual(out.files_missing, ['application_signed', 'proposal_approved']);
 	const ins = log.find((q) => /INSERT INTO course_registration_files/.test(q.text));
 	assert.equal(ins.inputs.id, r.enrollment_id);
 	assert.equal(ins.inputs.kind, 'proposal_approved');
@@ -969,20 +1003,23 @@ test('đăng ký: thiếu hồ sơ ⇒ 400 liệt kê nhãn đúng thứ tự, t
 		assert.equal(r.status, 400);
 		assert.equal(
 			r.body.message,
-			'Vui lòng đính kèm đủ hồ sơ bắt buộc: Căn cước công dân, Bằng tốt nghiệp.',
+			'Vui lòng đính kèm đủ hồ sơ bắt buộc: Căn cước công dân, Bằng tốt nghiệp, Chứng chỉ hành nghề.',
 		);
 		assertNothingHappened('ngoại viện không file');
 	}
-	// Thiếu 1 loại (CCHN / quyết định cử đi học không bắt buộc)
+	// Thiếu 1 loại (quyết định cử đi học không bắt buộc)
 	const { degree: _d, ...noDegree } = EXT_FILES;
 	let r = await call(controller.register, VALID_EXTERNAL, asMulter(noDegree));
 	assert.equal(r.status, 400);
 	assert.equal(r.body.message, 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Bằng tốt nghiệp.');
 	assertNothingHappened('thiếu 1 loại');
-	// Nội viện không kèm tờ trình
+	// Nội viện không kèm đơn đã ký / tờ trình
 	r = await call(controller.register, INTERNAL, {});
 	assert.equal(r.status, 400);
-	assert.equal(r.body.message, 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Tờ trình đã duyệt.');
+	assert.equal(
+		r.body.message,
+		'Vui lòng đính kèm đủ hồ sơ bắt buộc: Đơn đăng ký học đã ký, Tờ trình đã duyệt.',
+	);
 	assertNothingHappened('nội viện thiếu tờ trình');
 });
 
@@ -1021,6 +1058,7 @@ test('đăng ký: honeypot không kèm file vẫn nhận phản hồi giả cùn
 		'files_failed',
 		'registration_code',
 		'submitted',
+		'zalo_group_url',
 	]);
 	assert.equal(ok.body.message, 'Đã nhận đăng ký khóa học, vui lòng chờ duyệt.');
 	assert.equal(log.length, 0);

@@ -45,7 +45,8 @@ const AUDIENCE_LABEL = { internal: 'Nhân viên Bệnh viện (nội viện)', e
  *   programName?: string | null, coursePeriod?: string | null, audience?: 'internal' | 'external' | null,
  *   submittedAt?: Date | string | null, documents?: string[], failedDocuments?: string[],
  *   consentHash?: string | null, signedAt?: Date | string | null, contact?: string | null,
- *   trackUrl?: string | null, privacyUrl?: string | null, maxAmendments?: number | null }} info
+ *   trackUrl?: string | null, privacyUrl?: string | null, maxAmendments?: number | null,
+ *   zaloUrl?: string | null }} info
  */
 const registrationReceivedModel = (info) => {
 	const submittedAt = info.submittedAt ?? new Date();
@@ -68,6 +69,8 @@ const registrationReceivedModel = (info) => {
 		trackUrl: info.trackUrl || null,
 		privacyUrl: info.privacyUrl || null,
 		maxAmendments: Number(info.maxAmendments) > 0 ? Number(info.maxAmendments) : null,
+		audience: info.audience ?? null,
+		zaloUrl: info.zaloUrl || null,
 	};
 };
 
@@ -77,7 +80,18 @@ const SAFETY_LINES = [
 	'Nếu Anh/Chị không thực hiện đăng ký này, vui lòng liên hệ Trung tâm ngay theo thông tin bên dưới.',
 ];
 
-const NEXT_STEPS = [
+// Bước tiếp theo theo đối tượng: nội viện đã đính kèm đơn đã ký lúc gửi (2026-12-15), ngoại viện
+// mang đơn giấy ngày khai giảng. zaloUrl = nhóm Zalo của lớp (có thì nhắc tham gia ngay).
+const nextStepsOf = (m) => [
+	...(m.zaloUrl
+		? [
+				[
+					'Tham gia nhóm Zalo của lớp ngay',
+					'Trung tâm gửi thông báo khai giảng, lịch học và thay đổi của lớp qua nhóm Zalo — chưa vào nhóm sẽ không nhận được.',
+					m.zaloUrl,
+				],
+			]
+		: []),
 	[
 		'Đối chiếu hồ sơ',
 		'Trung tâm kiểm tra thông tin và giấy tờ Anh/Chị đã nộp. Nếu cần bổ sung, Trung tâm sẽ gửi yêu cầu qua địa chỉ email này.',
@@ -88,7 +102,9 @@ const NEXT_STEPS = [
 	],
 	[
 		'Khai giảng',
-		'Theo thời gian và địa điểm ghi trong thư "Thông báo trúng tuyển". Anh/Chị mang theo Đơn đăng ký học (bản in, đã ký tay) để nộp cho Trung tâm vào ngày khai giảng.',
+		m.audience === 'internal'
+			? 'Theo thời gian và địa điểm ghi trong thư "Thông báo trúng tuyển".'
+			: 'Theo thời gian và địa điểm ghi trong thư "Thông báo trúng tuyển". Anh/Chị mang theo Đơn đăng ký học (bản in, đã ký tay) để nộp cho Trung tâm vào ngày khai giảng.',
 	],
 ];
 
@@ -128,9 +144,9 @@ const renderRegistrationReceivedEmail = (info) => {
 		: '';
 	const steps = [
 		`<p style="${RC.step}"><strong style="color:#087c3b;">&#10003; Nộp đơn đăng ký</strong> — đã hoàn thành lúc ${escapeHtml(m.submitted)}.</p>`,
-		...NEXT_STEPS.map(
-			([title, text], i) =>
-				`<p style="${RC.step}"><strong>${i + 2}. ${escapeHtml(title)}:</strong> ${escapeHtml(text)}</p>`,
+		...nextStepsOf(m).map(
+			([title, text, url], i) =>
+				`<p style="${RC.step}"><strong>${i + 2}. ${escapeHtml(title)}:</strong> ${escapeHtml(text)}${url ? ` ${link(url, url)}` : ''}</p>`,
 		),
 	].join('\n\t\t\t');
 	return renderShell(
@@ -186,7 +202,9 @@ const renderRegistrationReceivedText = (info) => {
 		'',
 		'2. CÁC BƯỚC TIẾP THEO',
 		`[x] Nộp đơn đăng ký — đã hoàn thành lúc ${m.submitted}.`,
-		...NEXT_STEPS.map(([title, text], i) => `${i + 2}. ${title}: ${text}`),
+		...nextStepsOf(m).map(
+			([title, text, url], i) => `${i + 2}. ${title}: ${text}${url ? ` ${url}` : ''}`,
+		),
 		'',
 		'3. THEO DÕI, BỔ SUNG HOẶC SỬA ĐƠN',
 		`Vào trang Theo dõi đơn đăng ký${m.trackUrl ? ` (${m.trackUrl})` : ''} và nhập số CCCD đã khai khi đăng ký để xem trạng thái đơn hoặc nộp bổ sung giấy tờ. ${amendSentence(m)}`,
