@@ -15,6 +15,7 @@ import { RequiredAbsenteesCard } from '../RequiredAbsenteesCard';
 import sem from '../../pages/Seminar.module.css';
 import {
 	PARTICIPATION_LABELS,
+	type ParticipantSource,
 	type ParticipationType,
 	type SeminarParticipant,
 	type SeminarTest,
@@ -32,6 +33,15 @@ const ROLES: { key: 'all' | ParticipationType; label: string }[] = [
 	{ key: 'speaker', label: 'Báo cáo viên' },
 	{ key: 'trainee', label: 'Học viên' },
 ];
+
+const SOURCES: { key: 'all' | ParticipantSource; label: string }[] = [
+	{ key: 'all', label: 'Nội + ngoại' },
+	{ key: 'internal', label: 'Nội viện' },
+	{ key: 'external', label: 'Ngoại viện' },
+];
+
+/** Giá trị lọc cho người chưa có khoa/đơn vị */
+const NO_UNIT = '__none__';
 
 
 /**
@@ -55,6 +65,8 @@ export function ParticipantsTab({
 	busy: boolean;
 }) {
 	const [role, setRole] = useState<'all' | ParticipationType>('all');
+	const [source, setSource] = useState<'all' | ParticipantSource>('all');
+	const [unit, setUnit] = useState('');
 	const [q, setQ] = useState('');
 	const hosted = sm.scope === 'hosted';
 	const tests = activeTests(sm);
@@ -66,10 +78,31 @@ export function ParticipantsTab({
 		return m;
 	}, [participants]);
 
+	const sourceCount = useMemo(() => {
+		const m: Record<string, number> = { all: participants.length };
+		for (const p of participants) m[p.source] = (m[p.source] ?? 0) + 1;
+		return m;
+	}, [participants]);
+
+	/** Khoa/phòng (nội viện) hoặc đơn vị (ngoại viện) có trong danh sách — theo nhóm nội/ngoại đang chọn */
+	const unitOptions = useMemo(() => {
+		const m = new Map<string, number>();
+		for (const p of participants) {
+			if (source !== 'all' && p.source !== source) continue;
+			const u = unitOf(p) || NO_UNIT;
+			m.set(u, (m.get(u) ?? 0) + 1);
+		}
+		return [...m.entries()].sort(([a], [b]) =>
+			a === NO_UNIT ? 1 : b === NO_UNIT ? -1 : a.localeCompare(b, 'vi'),
+		);
+	}, [participants, source]);
+
 	const filtered = useMemo(() => {
 		const needle = foldText(q.trim());
 		return participants.filter((p) => {
 			if (role !== 'all' && p.participation_type !== role) return false;
+			if (source !== 'all' && p.source !== source) return false;
+			if (unit && (unitOf(p) || NO_UNIT) !== unit) return false;
 			if (!needle) return true;
 			const hay = [
 				p.full_name,
@@ -86,7 +119,7 @@ export function ParticipantsTab({
 				.join(' ');
 			return foldText(hay).includes(needle);
 		});
-	}, [participants, role, q]);
+	}, [participants, role, source, unit, q]);
 
 	const pg = useClientPaging(filtered);
 	const rowSel = useRowSelection(pg.paged.map((p) => p.id));
@@ -98,6 +131,13 @@ export function ParticipantsTab({
 
 	const changeRole = (r: typeof role) => {
 		setRole(r);
+		pg.setPage(1);
+		rowSel.clearSelection();
+	};
+	const changeSource = (v: typeof source) => {
+		setSource(v);
+		setUnit('');
+		pg.setPage(1);
 		rowSel.clearSelection();
 	};
 
@@ -156,32 +196,80 @@ export function ParticipantsTab({
 				</div>
 
 				<div className={s.filterRow}>
-					<div
-						className={s.segment}
-						role='group'
-						aria-label='Lọc theo vai trò'
-					>
-						{ROLES.map((r) => (
-							<button
-								key={r.key}
-								type='button'
-								aria-pressed={role === r.key}
-								className={role === r.key ? s.segActive : undefined}
-								onClick={() => changeRole(r.key)}
-							>
-								{r.label}
-								<small>{roleCount[r.key] ?? 0}</small>
-							</button>
-						))}
+					<div className={s.filterGroup}>
+						<div
+							className={s.segment}
+							role='group'
+							aria-label='Lọc theo vai trò'
+						>
+							{ROLES.map((r) => (
+								<button
+									key={r.key}
+									type='button'
+									aria-pressed={role === r.key}
+									className={role === r.key ? s.segActive : undefined}
+									onClick={() => changeRole(r.key)}
+								>
+									{r.label}
+									<small>{roleCount[r.key] ?? 0}</small>
+								</button>
+							))}
+						</div>
+						<div
+							className={s.segment}
+							role='group'
+							aria-label='Lọc nội viện / ngoại viện'
+						>
+							{SOURCES.map((r) => (
+								<button
+									key={r.key}
+									type='button'
+									aria-pressed={source === r.key}
+									className={source === r.key ? s.segActive : undefined}
+									onClick={() => changeSource(r.key)}
+								>
+									{r.label}
+									<small>{sourceCount[r.key] ?? 0}</small>
+								</button>
+							))}
+						</div>
 					</div>
-					<SearchInput
-						value={q}
-						onChange={(v) => {
-							setQ(v);
-							pg.setPage(1);
-						}}
-						placeholder='Tìm tên, khoa, SĐT…'
-					/>
+					<div className={s.filterGroup}>
+						<select
+							className={cx(sem.filterSelect, s.unitSelect)}
+							aria-label={source === 'external' ? 'Lọc theo đơn vị' : 'Lọc theo khoa/phòng'}
+							value={unit}
+							onChange={(e) => {
+								setUnit(e.target.value);
+								pg.setPage(1);
+								rowSel.clearSelection();
+							}}
+						>
+							<option value=''>
+								{source === 'internal'
+									? 'Tất cả khoa/phòng'
+									: source === 'external'
+										? 'Tất cả đơn vị'
+										: 'Tất cả khoa/phòng, đơn vị'}
+							</option>
+							{unitOptions.map(([u, n]) => (
+								<option
+									key={u}
+									value={u}
+								>
+									{u === NO_UNIT ? 'Chưa ghi khoa/đơn vị' : u} ({n})
+								</option>
+							))}
+						</select>
+						<SearchInput
+							value={q}
+							onChange={(v) => {
+								setQ(v);
+								pg.setPage(1);
+							}}
+							placeholder='Tìm tên, khoa, SĐT…'
+						/>
+					</div>
 				</div>
 
 				<div className={sem.tableWrap}>
