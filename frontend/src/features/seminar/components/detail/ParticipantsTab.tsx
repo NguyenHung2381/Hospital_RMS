@@ -1,5 +1,15 @@
 import { useMemo, useState } from 'react';
-import { BadgeSvg, CheckSvg, ChevRSvg, FilePdfSvg, FingerprintSvg, PlusSvg, UploadSvg, UsersSvg } from '@/assets/icons';
+import {
+	BadgeSvg,
+	CheckSvg,
+	ChevRSvg,
+	FilePdfSvg,
+	FingerprintSvg,
+	PlusSvg,
+	UploadSvg,
+	UserCheckSvg,
+	UsersSvg,
+} from '@/assets/icons';
 import { Badge, TableTools } from '@/shared/components';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import { BulkBar, BulkButton, SelectCheckbox } from '@/shared/components/Table/RowSelect';
@@ -8,10 +18,12 @@ import tbl from '@/shared/components/Table/Table.module.css';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { useRowSelection } from '@/shared/hooks/useRowSelection';
+import { showToast } from '@/shared/utils/feedback';
 import { formatDateTimeVN } from '@/shared/utils/formatDate';
 import { foldText } from '@/shared/utils/helper';
 import { cx } from '@/shared/utils/cx';
 import { RequiredAbsenteesCard } from '../RequiredAbsenteesCard';
+import { bulkCheckIn, bulkMarkTestDone } from '../../api/seminarApi';
 import sem from '../../pages/Seminar.module.css';
 import {
 	PARTICIPATION_LABELS,
@@ -22,8 +34,20 @@ import {
 	type SeminarTestResult,
 } from '../../types/seminar.type';
 import s from './Detail.module.css';
+import { TestDoneAction } from './CheckinAction';
 import { CmeStatusBadge } from './ParticipantDrawer';
-import { activeTests, cmeEligible, fullName, hasTicket, resultOf, testMax, testPassed, testScore, unitOf } from './detailUtils';
+import {
+	activeTests,
+	cmeEligible,
+	fullName,
+	hasTicket,
+	resultOf,
+	submittedOnline,
+	testMax,
+	testPassed,
+	testScore,
+	unitOf,
+} from './detailUtils';
 import type { TabProps } from './types';
 import { SEMINAR_CHECKIN_LABEL } from '@/shared/utils/attendanceMethods';
 
@@ -128,6 +152,27 @@ export function ParticipantsTab({
 	const notEligible = selected.filter((p) => p.cme_seq == null).length - issuable.length;
 	const signable = selected.filter((p) => p.cme_seq != null && p.cme_status !== 'signed');
 	const certTargets = selected.filter((p) => !!p.cme_certificate_no);
+	// Điểm danh / tích làm bài hàng loạt: chỉ những dòng đang chọn còn thiếu
+	const toCheckIn = selected.filter((p) => !p.checked_in_at);
+	const toTestDone = selected.filter((p) => !p.test_done_at && !submittedOnline(p));
+	const [marking, setMarking] = useState(false);
+	const runBulk = async (kind: 'checkin' | 'test_done') => {
+		const targets = kind === 'checkin' ? toCheckIn : toTestDone;
+		if (!targets.length) return;
+		setMarking(true);
+		try {
+			const ids = targets.map((p) => p.id);
+			const r = kind === 'checkin' ? await bulkCheckIn(sm.id, ids) : await bulkMarkTestDone(sm.id, ids);
+			const what = kind === 'checkin' ? 'điểm danh' : 'tích làm bài';
+			showToast('success', `Đã ${what} ${r.updated} người${r.skipped ? ` (${r.skipped} người đã có từ trước)` : ''}`);
+			rowSel.clearSelection();
+			onRefresh();
+		} catch (e) {
+			showToast('error', e instanceof Error ? e.message : 'Thao tác hàng loạt thất bại');
+		} finally {
+			setMarking(false);
+		}
+	};
 
 	const changeRole = (r: typeof role) => {
 		setRole(r);
@@ -282,29 +327,46 @@ export function ParticipantsTab({
 							rowSel.clearSelection();
 						}}
 						extraActions={
-							perms.canCme &&
-							sm.grants_cme && (
-								<>
-									<BulkButton
-										onClick={() => actions.issueCme(issuable, notEligible, rowSel.clearSelection)}
-										disabled={!issuable.length}
-									>
-										<BadgeSvg /> Cấp CME ({issuable.length})
-									</BulkButton>
-									<BulkButton
-										onClick={() => actions.markSigned(signable.map((p) => p.id))}
-										disabled={!signable.length}
-									>
-										<CheckSvg /> Đã ký ({signable.length})
-									</BulkButton>
-									<BulkButton
-										onClick={() => actions.openCertificates(certTargets, selected.length)}
-										disabled={!certTargets.length}
-									>
-										<FilePdfSvg /> Giấy chứng nhận ({certTargets.length})
-									</BulkButton>
-								</>
-							)
+							<>
+								{hosted && perms.canUpdate && (
+									<>
+										<BulkButton
+											onClick={() => void runBulk('checkin')}
+											disabled={marking || !toCheckIn.length}
+										>
+											<UserCheckSvg /> Điểm danh ({toCheckIn.length})
+										</BulkButton>
+										<BulkButton
+											onClick={() => void runBulk('test_done')}
+											disabled={marking || !toTestDone.length}
+										>
+											<CheckSvg /> Tích làm bài ({toTestDone.length})
+										</BulkButton>
+									</>
+								)}
+								{perms.canCme && sm.grants_cme && (
+									<>
+										<BulkButton
+											onClick={() => actions.issueCme(issuable, notEligible, rowSel.clearSelection)}
+											disabled={!issuable.length}
+										>
+											<BadgeSvg /> Cấp CME ({issuable.length})
+										</BulkButton>
+										<BulkButton
+											onClick={() => actions.markSigned(signable.map((p) => p.id))}
+											disabled={!signable.length}
+										>
+											<CheckSvg /> Đã ký ({signable.length})
+										</BulkButton>
+										<BulkButton
+											onClick={() => actions.openCertificates(certTargets, selected.length)}
+											disabled={!certTargets.length}
+										>
+											<FilePdfSvg /> Giấy chứng nhận ({certTargets.length})
+										</BulkButton>
+									</>
+								)}
+							</>
 						}
 					/>
 					<table className={sem.table}>
@@ -321,6 +383,7 @@ export function ParticipantsTab({
 								<th className={cx(tbl.thIdx, s.hideSm)}>STT</th>
 								<th>Họ tên</th>
 								{hosted && <th>Điểm danh</th>}
+								{hosted && <th>Làm bài KT</th>}
 								{hosted && hasTest && <th>Bài kiểm tra</th>}
 								{sm.grants_cme && <th>CME</th>}
 								<th
@@ -390,6 +453,18 @@ export function ParticipantsTab({
 										{hosted && (
 											<td className={s.nowrap}>
 												<CheckinCell p={p} />
+											</td>
+										)}
+										{hosted && (
+											<td
+												className={s.nowrap}
+												onClick={(e) => e.stopPropagation()}
+											>
+												<TestDoneAction
+													p={p}
+													actions={actions}
+													canUpdate={perms.canUpdate}
+												/>
 											</td>
 										)}
 										{hosted && hasTest && (

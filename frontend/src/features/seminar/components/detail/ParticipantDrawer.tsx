@@ -24,9 +24,9 @@ import {
 	type SeminarParticipant,
 } from '../../types/seminar.type';
 import { SEMINAR_CHECKIN_LABEL } from '@/shared/utils/attendanceMethods';
-import { CheckinAction, GuestApproveAction } from './CheckinAction';
+import { CheckinAction, GuestApproveAction, TestDoneAction } from './CheckinAction';
 import s from './Detail.module.css';
-import { activeTests, cmeBlockReason, cmeEligible, fmtDate, fullName, hasTicket, resultOf, testMax, testPassed, testScore } from './detailUtils';
+import { activeTests, cmeBlockReason, cmeEligible, fmtDate, fullName, hasTicket, resultOf, submittedOnline, testMax, testPassed, testScore } from './detailUtils';
 import type { DetailActions, SeminarPerms } from './types';
 
 export function CmeStatusBadge({ p }: { p: SeminarParticipant }) {
@@ -204,6 +204,27 @@ export function ParticipantDrawer({
 									: undefined
 							}
 						/>
+						<Step
+							done={!!p.test_done_at || submittedOnline(p)}
+							title={p.test_done_at || submittedOnline(p) ? 'Đã làm bài kiểm tra' : 'Chưa làm bài kiểm tra'}
+							note={
+								p.test_done_at
+									? `Ban tổ chức tích lúc ${formatDateTimeVN(p.test_done_at)}`
+									: submittedOnline(p)
+										? 'Đã nộp bài trực tuyến'
+										: undefined
+							}
+							action={
+								perms.canUpdate &&
+								!submittedOnline(p) && (
+									<TestDoneAction
+										p={p}
+										actions={actions}
+										canUpdate
+									/>
+								)
+							}
+						/>
 						{p.joined_via_test && (
 							<Step
 								done={!!p.guest_approved_at}
@@ -266,7 +287,9 @@ export function ParticipantDrawer({
 								<span className={sem.muted}>
 									{r?.test_started_at
 										? `Đang làm — bắt đầu ${formatStamp(r.test_started_at)}`
-										: 'Chưa làm bài'}
+										: p.test_done_at
+											? 'Chưa nộp bài trực tuyến (ban tổ chức đã tích làm bài)'
+											: 'Chưa làm bài'}
 								</span>
 							)}
 						</DrawerSection>

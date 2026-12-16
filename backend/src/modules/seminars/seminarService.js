@@ -17,6 +17,8 @@ const { httpError } = require('../../utils/httpError');
 const { UPLOADS_ROOT, SAFE_ID } = require('../../utils/uploadPaths');
 const { normalizeTime, normalizeAgenda } = require('../../utils/seminarSchedule');
 const seminarTests = require('./seminarTestService');
+const seminarDocuments = require('./seminarDocumentService');
+const trainingFileService = require('../training/trainingFileService');
 const ht = require('./hospitalTraining');
 const {
 	countSelect,
@@ -156,6 +158,8 @@ const getById = async (id) => {
 		...p,
 		test_results: results.get(p.id) ?? [],
 	}));
+	// Văn bản liên quan (số, ngày ban hành, file) — tab "Văn bản"
+	seminar.documents = await seminarDocuments.list(id);
 	return seminar;
 };
 
@@ -329,7 +333,7 @@ const update = async (id, payload, actorId) => {
 // cùng thứ tự id với issueCme): lượt cấp số đang chạy phải xong rồi mới đếm, nên số vừa cấp
 // không bị ON DELETE CASCADE xoá mất cùng sự kiện (H042).
 const remove = async (id, actorId) => {
-	await withActorTransaction(actorId, async (tx) => {
+	const docFiles = await withActorTransaction(actorId, async (tx) => {
 		await tx
 			.request()
 			.input('id', sql.VarChar(20), id)
@@ -347,6 +351,7 @@ const remove = async (id, actorId) => {
 				`Không thể xóa: đã có ${n} người được cấp số CME trong sự kiện này. Hãy thu hồi số CME trước.`,
 			);
 		}
+		const files = await seminarDocuments.fileIdsOf(tx, id);
 		await tx
 			.request()
 			.input('id', sql.VarChar(20), id)
@@ -356,7 +361,10 @@ const remove = async (id, actorId) => {
            AND NOT EXISTS (SELECT 1 FROM seminar_participants
                            WHERE seminar_id = @id AND cme_seq IS NOT NULL)`,
 			);
+		return files;
 	});
+	// File văn bản liên quan (dòng seminar_documents đã xoá theo sự kiện — ON DELETE CASCADE)
+	for (const fid of docFiles) await trainingFileService.softDelete(fid, actorId).catch(() => {});
 	// Ảnh bài test của sự kiện (uploads/seminars/<id>/)
 	if (SAFE_ID.test(id))
 		fs.rm(path.join(UPLOADS_ROOT, 'seminars', id), { recursive: true, force: true }, () => {});

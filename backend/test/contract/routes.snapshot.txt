@@ -506,6 +506,10 @@ GET    /api/v1/seminars/:id/checkin-counts  seminars:read
 GET    /api/v1/seminars/:id/checkin-qr  seminars:update
 POST   /api/v1/seminars/:id/checkin-ticket  seminars:update
 GET    /api/v1/seminars/:id/department-staff  seminars:update
+GET    /api/v1/seminars/:id/documents  seminars:read
+POST   /api/v1/seminars/:id/documents  seminars:update
+POST   /api/v1/seminars/:id/documents/:docId  seminars:update
+DELETE /api/v1/seminars/:id/documents/:docId  seminars:update
 POST   /api/v1/seminars/:id/export-excel  seminars:export
 GET    /api/v1/seminars/:id/participants  seminars:read
 POST   /api/v1/seminars/:id/participants  seminars:update
@@ -516,9 +520,13 @@ DELETE /api/v1/seminars/:id/participants/:pid/approve-guest  seminars:update
 POST   /api/v1/seminars/:id/participants/:pid/checkin  seminars:update
 DELETE /api/v1/seminars/:id/participants/:pid/checkin  seminars:update
 POST   /api/v1/seminars/:id/participants/:pid/revoke-cme  seminars:cme_manage
+POST   /api/v1/seminars/:id/participants/:pid/test-done  seminars:update
+DELETE /api/v1/seminars/:id/participants/:pid/test-done  seminars:update
 POST   /api/v1/seminars/:id/participants/add-required  seminars:update
 POST   /api/v1/seminars/:id/participants/add-users  seminars:update
+POST   /api/v1/seminars/:id/participants/bulk-checkin  seminars:update
 POST   /api/v1/seminars/:id/participants/bulk-cme  seminars:cme_manage
+POST   /api/v1/seminars/:id/participants/bulk-test-done  seminars:update
 POST   /api/v1/seminars/:id/participants/import-device  seminars:import
 POST   /api/v1/seminars/:id/participants/import-excel  seminars:import
 POST   /api/v1/seminars/:id/participants/issue-cme  seminars:cme_manage
