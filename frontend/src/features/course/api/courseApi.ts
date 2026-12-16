@@ -621,6 +621,8 @@ export interface SessionImportRow {
 	/** Số buổi khớp / số buổi sẽ đổi */
 	sessions?: number;
 	changed?: number;
+	/** Dòng 'create': số buổi đã có sẵn trong khoảng ngày (chỉ tạo thêm các ngày còn trống) */
+	existing?: number;
 	/** "dd/mm/yyyy hh:mm" của các buổi khớp */
 	dates?: string[];
 	note?: string;
@@ -651,16 +653,19 @@ export interface SessionImportOptions {
 	createMissing?: boolean;
 	/** Các thứ được tạo buổi: 0 = CN … 6 = T7 */
 	weekdays?: number[];
+	/** Ô Thời gian giảng chỉ ghi 1 ngày ⇒ phần đó học tới trước ngày của phần kế tiếp trong file */
+	chainDays?: boolean;
 }
 export const importSessionLecturers = (
 	courseId: string,
 	file: File,
 	dryRun: boolean,
-	{ createMissing = false, weekdays }: SessionImportOptions = {},
+	{ createMissing = false, weekdays, chainDays = false }: SessionImportOptions = {},
 ) => {
 	const form = new FormData();
 	form.append('file', file);
 	form.append('dry_run', dryRun ? '1' : '0');
+	if (chainDays) form.append('chain_days', '1');
 	if (createMissing) {
 		form.append('create_missing', '1');
 		if (weekdays) form.append('weekdays', weekdays.join(','));

@@ -11,6 +11,7 @@ import {
 	downloadSessionLecturerTemplate,
 	importSessionLecturers,
 	type SessionImportResult,
+	type SessionImportOptions,
 	type SessionImportRow,
 	type SessionImportStatus,
 	type TeachingPlanPerson,
@@ -102,7 +103,7 @@ function Row({ r }: { r: SessionImportRow }) {
 						title={dates.join(', ')}
 					>
 						{r.status === 'create'
-								? `${r.sessions} buổi mới`
+								? `${r.sessions} buổi mới${r.existing ? ` (đã có ${r.existing} buổi)` : ''}`
 								: r.changed
 									? `${r.changed}/${r.sessions} buổi đổi`
 									: `${r.sessions} buổi`}
@@ -145,6 +146,9 @@ export function SessionLecturerImportModal({
 	// Tự tạo buổi cho phần chưa có buổi nào trong khoảng ngày (1 buổi / ngày, các thứ đã chọn)
 	const [createMissing, setCreateMissing] = useState(false);
 	const [weekdays, setWeekdays] = useState<number[]>(ALL_DAYS);
+	// Kế hoạch chỉ ghi ngày bắt đầu mỗi phần ⇒ phần đó học tới trước ngày của phần kế tiếp
+	const [chainDays, setChainDays] = useState(false);
+	const options: SessionImportOptions = { createMissing, weekdays, chainDays };
 
 	const downloadTemplate = async () => {
 		setDownloading(true);
@@ -161,34 +165,38 @@ export function SessionLecturerImportModal({
 		}
 	};
 
-	const load = async (f: File | null, create = createMissing, days = weekdays) => {
+	const load = async (f: File | null, opts: SessionImportOptions = options) => {
 		setPreview(null);
 		setResult(null);
 		setError('');
-		if (!f || (create && !days.length)) return;
+		if (!f || (opts.createMissing && !opts.weekdays?.length)) return;
 		await run(async () => {
-			setPreview(await importSessionLecturers(courseId, f, true, { createMissing: create, weekdays: days }));
+			setPreview(await importSessionLecturers(courseId, f, true, opts));
 		}, 'Đọc file thất bại', setError);
 	};
 	const pick = (f: File | null) => {
 		setFile(f);
 		void load(f);
 	};
+	const toggleChain = (next: boolean) => {
+		setChainDays(next);
+		void load(file, { ...options, chainDays: next });
+	};
 	const toggleCreate = (next: boolean) => {
 		setCreateMissing(next);
-		void load(file, next);
+		void load(file, { ...options, createMissing: next });
 	};
 	const toggleDay = (d: number) => {
 		const next = weekdays.includes(d) ? weekdays.filter((x) => x !== d) : [...weekdays, d];
 		setWeekdays(next);
-		void load(file, createMissing, next);
+		void load(file, { ...options, weekdays: next });
 	};
 
 	const commit = async () => {
 		if (!file) return;
 		setError('');
 		await run(async () => {
-			setResult(await importSessionLecturers(courseId, file, false, { createMissing, weekdays }));
+			setResult(await importSessionLecturers(courseId, file, false, options));
 			onImported();
 		}, 'Nhập kế hoạch giảng dạy thất bại', setError);
 	};
@@ -270,8 +278,15 @@ export function SessionLecturerImportModal({
 						/>
 					</FormField>
 					<ToggleField
+						label='Ô chỉ ghi 1 ngày: học tới trước ngày của phần kế tiếp'
+						help='Dùng khi kế hoạch chỉ ghi ngày bắt đầu mỗi phần, ví dụ LT 28/11, TH 01/12 ⇒ LT học 28/11–30/11, TH từ 01/12 tới trước ngày bắt đầu của phần sau. Phần cuối học tới ngày kết thúc khóa. Ô đã ghi khoảng ngày hoặc kèm giờ giữ nguyên.'
+						checked={chainDays}
+						onChange={toggleChain}
+						disabled={loading}
+					/>
+					<ToggleField
 						label='Tự tạo buổi còn thiếu'
-						help='Phần chưa có buổi nào trong Thời gian giảng sẽ được tạo 1 buổi mỗi ngày (chỉ các thứ chọn bên dưới, trong thời gian khóa), đúng loại LT / TH, kèm giảng viên và trợ giảng của dòng. Muốn đặt giờ bắt đầu thì ghi kèm giờ, ví dụ "28/11/2026 (07:30)".'
+						help='Ngày nào trong Thời gian giảng chưa có buổi của phần đó sẽ được tạo 1 buổi (chỉ các thứ chọn bên dưới, trong thời gian khóa), đúng loại LT / TH, kèm giảng viên và trợ giảng của dòng. Buổi đã có giữ nguyên, chỉ cập nhật giảng viên. Muốn đặt giờ bắt đầu thì ghi kèm giờ, ví dụ "28/11/2026 (07:30)".'
 						checked={createMissing}
 						onChange={toggleCreate}
 						disabled={loading}

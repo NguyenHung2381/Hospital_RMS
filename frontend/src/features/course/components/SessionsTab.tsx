@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Tooltip } from 'antd';
-import { CalendarSvg, CheckSvg, DeptSvg, EditSvg, PlusSvg, TrashSvg, UploadSvg, UserCheckSvg, UserSvg, UsersSvg, XSvg } from '@/assets/icons';
+import { CalendarSvg, CheckSvg, ChevDSvg, DeptSvg, EditSvg, PlusSvg, TrashSvg, UploadSvg, UserCheckSvg, UserSvg, UsersSvg, XSvg } from '@/assets/icons';
 import { Badge, Button, confirmDialog, DatePicker, EmptyState, TableTools, TimePicker } from '@/shared/components';
 import type { BadgeTone } from '@/shared/components/Badge/badgeTone';
 import { FormField } from '@/shared/components/Input/FormField';
@@ -164,16 +164,26 @@ function LessonRow({
 			</td>
 			<td className={`${tbl.td} ${ss.sessTd}`}>
 				<div className={ss.sessCell}>
-					{groupByDate(sessions).map((g) => (
-						<SessionDay
-							key={g.date}
-							d={d}
-							date={g.date}
-							items={g.items}
-							now={now}
-							onEditSession={onEditSession}
-						/>
-					))}
+					{groupRuns(groupByDate(sessions), now).map((run) =>
+						run.length > 1 ? (
+							<SessionRun
+								key={run[0].date}
+								d={d}
+								days={run}
+								now={now}
+								onEditSession={onEditSession}
+							/>
+						) : (
+							<SessionDay
+								key={run[0].date}
+								d={d}
+								date={run[0].date}
+								items={run[0].items}
+								now={now}
+								onEditSession={onEditSession}
+							/>
+						),
+					)}
 					<button
 						type='button'
 						className={`${ss.addBtn} ${sessions.length ? ss.addBtnSm : ''}`}
@@ -228,6 +238,181 @@ const groupByDate = (sessions: ClassSession[]) => {
 	return [...byDate].map(([date, items]) => ({ date, items }));
 };
 
+type DayGroup = ReturnType<typeof groupByDate>[number];
+
+/** Buổi giống nhau (giờ, loại, lớp, GV chính, trợ giảng, phòng) ⇒ cùng khóa. */
+const sessionSig = (s: ClassSession) =>
+	[
+		s.start_time?.slice(0, 5),
+		s.end_time?.slice(0, 5),
+		s.session_kind,
+		s.class_id,
+		s.lecturer_id,
+		(s.co_lecturers ?? []).map((x) => x.id).join(','),
+		(s.assistants ?? []).map((x) => x.id).join(','),
+		s.room,
+	].join('|');
+
+/**
+ * Gộp các ngày liên tiếp trong danh sách, mỗi ngày đúng 1 buổi và các buổi giống nhau, thành 1
+ * mục (lịch tạo từ kế hoạch giảng dạy: LT 28/11 → 30/11 mỗi ngày 1 buổi). Hôm nay, buổi trùng
+ * lịch GV, ngày nhiều buổi vẫn hiện riêng; đã học / chưa học không gộp chung (giữ dấu ✓).
+ */
+const groupRuns = (days: DayGroup[], now: Date) => {
+	const today = localIso(now);
+	const key = (g: DayGroup) => {
+		const [s] = g.items;
+		if (g.items.length !== 1 || g.date === today || s.lecturer_clashes) return null;
+		return `${sessionSig(s)}|${isPast(s, now) ? 1 : 0}`;
+	};
+	const runs: DayGroup[][] = [];
+	let prev: string | null = null;
+	for (const g of days) {
+		const k = key(g);
+		const last = runs[runs.length - 1];
+		if (k && k === prev && last) last.push(g);
+		else runs.push([g]);
+		prev = k;
+	}
+	return runs;
+};
+
+/** Giờ + loại buổi + (GV chính, trợ giảng, phòng) của 1 buổi; `count`: số buổi của mục gộp. */
+function SessionInfo({ s, count }: { s: ClassSession; count?: number }) {
+	return (
+		<>
+			<span className={ss.sessTop}>
+				<span className={s.start_time ? ss.sessTime : ss.sessTimeEmpty}>{timeText(s)}</span>
+				{s.class_no != null && <Badge tone='gray'>Lớp {s.class_no}</Badge>}
+				{s.session_kind && (
+					<Badge tone={s.session_kind === 'practice' ? 'teal' : 'blue'}>{SESSION_KIND_LABEL[s.session_kind]}</Badge>
+				)}
+				{count != null && <Badge tone='gray'>{count} buổi</Badge>}
+				{s.lecturer_clashes && (
+					<Tooltip title={`Trùng lịch GV: ${s.lecturer_clashes}`}>
+						<span>
+							<Badge
+								tone='amber'
+								dot
+							>
+								Trùng lịch GV
+							</Badge>
+						</span>
+					</Tooltip>
+				)}
+			</span>
+			<span className={ss.sessMeta}>
+				<span
+					className={mainNames(s) ? undefined : ss.sessMissing}
+					title={s.co_lecturers?.length ? 'Giảng viên chính' : undefined}
+				>
+					<UserSvg />
+					{mainNames(s) ?? 'Chưa gán giảng viên'}
+				</span>
+				{!!s.assistants?.length && (
+					<span title='Trợ giảng (đồng giảng buổi này)'>
+						<UsersSvg />
+						Trợ giảng: {s.assistants.map((a) => a.name).join(', ')}
+					</span>
+				)}
+				<span className={s.room ? undefined : ss.sessMissing}>
+					<DeptSvg />
+					{s.room ?? 'Chưa gán phòng'}
+				</span>
+			</span>
+		</>
+	);
+}
+
+/**
+ * Mục gộp nhiều ngày liên tiếp giống nhau (groupRuns): ô ngày ghi khoảng ngày, 1 dòng thông tin
+ * chung — bấm để mở ra từng buổi (sửa / điểm danh / xóa từng buổi).
+ */
+function SessionRun({
+	d,
+	days,
+	now,
+	onEditSession,
+}: {
+	d: Detail;
+	days: DayGroup[];
+	now: Date;
+	onEditSession: (s: ClassSession) => void;
+}) {
+	const [open, setOpen] = useState(false);
+	const first = days[0];
+	const last = days[days.length - 1];
+	const label = `${formatDateVN(first.date).slice(0, 5)} đến ${formatDateVN(last.date).slice(0, 5)}`;
+	if (open)
+		return (
+			<>
+				<button
+					type='button'
+					className={ss.runToggle}
+					aria-expanded
+					onClick={() => setOpen(false)}
+				>
+					<ChevDSvg />
+					Thu gọn {days.length} buổi {label}
+				</button>
+				{days.map((g) => (
+					<SessionDay
+						key={g.date}
+						d={d}
+						date={g.date}
+						items={g.items}
+						now={now}
+						onEditSession={onEditSession}
+					/>
+				))}
+			</>
+		);
+	const [s] = first.items;
+	const allPast = isPast(s, now);
+	const weekday = (date: string) => WEEKDAY_LABELS[new Date(date).getDay()];
+	return (
+		<div className={`${ss.day} ${allPast ? ss.dayPast : ''}`}>
+			<span
+				className={`${ss.dayDate} ${ss.runDate}`}
+				title={`${days.length} buổi: ${weekday(first.date)} ${formatDateVN(first.date)} đến ${weekday(last.date)} ${formatDateVN(last.date)}${allPast ? ' — đã học' : ''}`}
+			>
+				<strong>{formatDateVN(first.date).slice(0, 5)}</strong>
+				<span className={ss.runDateSep}>đến</span>
+				<strong>{formatDateVN(last.date).slice(0, 5)}</strong>
+				{allPast && <CheckSvg className={ss.dayCheck} />}
+			</span>
+			<div className={ss.dayList}>
+				<div className={ss.sess}>
+					<button
+						type='button'
+						className={ss.sessBody}
+						title='Bấm để xem từng buổi'
+						aria-expanded={false}
+						onClick={() => setOpen(true)}
+					>
+						<SessionInfo
+							s={s}
+							count={days.length}
+						/>
+					</button>
+					<div className={ss.sessActions}>
+						<Tooltip title='Xem từng buổi'>
+							<button
+								type='button'
+								className={styles.actionBtn}
+								aria-label={`Xem từng buổi ${label}`}
+								onClick={() => setOpen(true)}
+							>
+								<ChevDSvg />
+							</button>
+						</Tooltip>
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
+
 /** Các buổi của 1 ngày trong ô "Buổi học": ô ngày bên trái, mỗi buổi 1 dòng — bấm dòng để sửa. */
 function SessionDay({
 	d,
@@ -267,46 +452,7 @@ function SessionDay({
 							title='Bấm để sửa buổi học'
 							onClick={() => onEditSession(s)}
 						>
-							<span className={ss.sessTop}>
-								<span className={s.start_time ? ss.sessTime : ss.sessTimeEmpty}>{timeText(s)}</span>
-								{s.class_no != null && <Badge tone='gray'>Lớp {s.class_no}</Badge>}
-								{s.session_kind && (
-									<Badge tone={s.session_kind === 'practice' ? 'teal' : 'blue'}>
-										{SESSION_KIND_LABEL[s.session_kind]}
-									</Badge>
-								)}
-								{s.lecturer_clashes && (
-									<Tooltip title={`Trùng lịch GV: ${s.lecturer_clashes}`}>
-										<span>
-											<Badge
-												tone='amber'
-												dot
-											>
-												Trùng lịch GV
-											</Badge>
-										</span>
-									</Tooltip>
-								)}
-							</span>
-							<span className={ss.sessMeta}>
-								<span
-									className={mainNames(s) ? undefined : ss.sessMissing}
-									title={s.co_lecturers?.length ? 'Giảng viên chính' : undefined}
-								>
-									<UserSvg />
-									{mainNames(s) ?? 'Chưa gán giảng viên'}
-								</span>
-								{!!s.assistants?.length && (
-									<span title='Trợ giảng (đồng giảng buổi này)'>
-										<UsersSvg />
-										Trợ giảng: {s.assistants.map((a) => a.name).join(', ')}
-									</span>
-								)}
-								<span className={s.room ? undefined : ss.sessMissing}>
-									<DeptSvg />
-									{s.room ?? 'Chưa gán phòng'}
-								</span>
-							</span>
+							<SessionInfo s={s} />
 						</button>
 						<div className={ss.sessActions}>
 							<Tooltip title='Sửa buổi học'>
