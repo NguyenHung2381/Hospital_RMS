@@ -53,6 +53,7 @@ const toForm = (e: Enrollment): Form => ({
 	total_duration: e.total_duration ?? '',
 	practice_location: e.practice_location ?? '',
 	sending_unit: e.sending_unit ?? '',
+	vehicle_plate: e.vehicle_plate ?? '',
 	progress_status: e.progress_status ?? 'in_progress',
 	progress_date: day(e.progress_date),
 	progress_reason: e.progress_reason ?? '',
@@ -449,6 +450,14 @@ export function EnrollmentDetailModal({
 									value={view.practice_form}
 									onChange={set('practice_form')}
 									placeholder='VD: Khám bệnh, chữa bệnh y khoa'
+								/>
+							</CfgField>
+							<CfgField cfg={cfg} name='vehicle_plate' htmlFor={fid('vehicle_plate')} error={fieldErrors.vehicle_plate} label='Biển số xe (giấy gửi xe)'>
+								<input id={fid('vehicle_plate')} aria-invalid={!!fieldErrors.vehicle_plate || undefined}
+									className={styles.formInput}
+									value={view.vehicle_plate}
+									onChange={set('vehicle_plate')}
+									placeholder='VD: 37K2-683.50'
 								/>
 							</CfgField>
 						</>

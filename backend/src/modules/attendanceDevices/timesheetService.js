@@ -248,8 +248,10 @@ const attachEnrollments = async (pool, rows) => {
 
 /**
  * Lọc dòng bảng công theo khóa / chương trình học viên đang học (attachEnrollments).
- * @param {{ enrollments?: { course_id: string, program_id: string|null }[] }[]} rows
+ * @template {{ enrollments?: { course_id: string, program_id: string|null }[] }} T
+ * @param {T[]} rows
  * @param {{ course_id?: string, program_id?: string }} q
+ * @returns {T[]}
  */
 const filterByEnrollment = (rows, { course_id, program_id }) =>
 	!course_id && !program_id
@@ -320,7 +322,7 @@ const getExportData = async (q) => {
 		listPunchDetails(q),
 		deviceLabel(q.device_id),
 	]);
-	const days = filterByEnrollment(sheet.rows, q);
+	const days = /** @type {typeof sheet.rows} */ (filterByEnrollment(sheet.rows, q));
 	const kept = new Set(days.map((r) => `${r.work_date}|${r.pin}`));
 	const punches =
 		days.length === sheet.rows.length

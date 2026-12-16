@@ -1,5 +1,5 @@
 /* ============================================================================
- * 2027-03-15_bien_so_xe_ho_so_thuc_hanh
+ * 2027-03-18_bien_so_xe_ho_so_thuc_hanh
  * ----------------------------------------------------------------------------
  *   Giấy giới thiệu gửi xe (giấy tờ thực hành GPHN, practiceDocumentService) in biển số
  *   xe học viên đăng ký gửi tại nhà xe bệnh viện — cột "Biển xe đăng ký (BKS)" của sổ.
