@@ -387,13 +387,22 @@ const lessonSyncPlan = async (courseId, lessonId) => {
 			.input('course_id', sql.VarChar(20), courseId)
 			.input('lesson_id', sql.VarChar(20), lessonId),
 		[
+			// GV chính của buổi: người đầu (class_sessions.lecturer_id) + GV chính thêm (role 'main').
+			// Hòa số buổi ⇒ ưu tiên người đứng đầu ở nhiều buổi hơn (thứ tự ghi trong ô Giảng viên).
 			`
-      SELECT lecturer_id, COUNT(*) AS n,
-             MIN(CONCAT(${formatDate('session_date', 'YYYY-MM-DD')}, COALESCE(start_time, ''))) AS first_slot
-      FROM class_sessions
-      WHERE course_id = @course_id AND subject_id = @lesson_id AND lecturer_id IS NOT NULL
-      GROUP BY lecturer_id
-      ORDER BY COUNT(*) DESC, first_slot, lecturer_id
+      SELECT m.lecturer_id, COUNT(*) AS n,
+             MIN(CONCAT(${formatDate('m.session_date', 'YYYY-MM-DD')}, COALESCE(m.start_time, ''))) AS first_slot
+      FROM (
+        SELECT lecturer_id, session_date, start_time, 1 AS head
+        FROM class_sessions
+        WHERE course_id = @course_id AND subject_id = @lesson_id AND lecturer_id IS NOT NULL
+        UNION ALL
+        SELECT sl.lecturer_id, cs.session_date, cs.start_time, 0 AS head
+        FROM session_lecturers sl JOIN class_sessions cs ON cs.id = sl.session_id
+        WHERE cs.course_id = @course_id AND cs.subject_id = @lesson_id AND sl.role = 'main'
+      ) m
+      GROUP BY m.lecturer_id
+      ORDER BY COUNT(*) DESC, SUM(m.head) DESC, first_slot, m.lecturer_id
 			`,
 			`
       SELECT lecturer_id, role, hours FROM lecturer_assignments
@@ -408,7 +417,7 @@ const lessonSyncPlan = async (courseId, lessonId) => {
 			`
       SELECT sl.lecturer_id, COUNT(*) AS n
       FROM session_lecturers sl JOIN class_sessions cs ON cs.id = sl.session_id
-      WHERE cs.course_id = @course_id AND cs.subject_id = @lesson_id
+      WHERE cs.course_id = @course_id AND cs.subject_id = @lesson_id AND sl.role = 'assistant'
       GROUP BY sl.lecturer_id
       ORDER BY COUNT(*) DESC, sl.lecturer_id
 			`,

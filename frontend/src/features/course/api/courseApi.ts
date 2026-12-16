@@ -546,6 +546,8 @@ export const createSession = (
 		end_time?: string;
 		room?: string;
 		session_kind?: SessionKind;
+		/** GV chính thêm (người đầu ở lecturer_id) — mã GV, nhận cả 'user:<id>' */
+		co_lecturer_ids?: string[];
 		/** Trợ giảng (mã GV, nhận cả 'user:<id>' — nhân viên có CCHN) */
 		assistant_ids?: string[];
 	},
@@ -560,6 +562,8 @@ export const updateSession = (
 		end_time?: string;
 		room?: string;
 		session_kind?: SessionKind | '';
+		/** Đặt lại toàn bộ GV chính thêm của buổi; bỏ trường = giữ nguyên */
+		co_lecturer_ids?: string[];
 		/** Đặt lại toàn bộ trợ giảng của buổi; bỏ trường = giữ nguyên */
 		assistant_ids?: string[];
 	},
@@ -575,6 +579,7 @@ export const createSessionsBulk = (
 		end_time?: string;
 		room?: string;
 		lecturer_id?: string;
+		co_lecturer_ids?: string[];
 		subject_id?: string;
 		session_kind?: SessionKind;
 	},
@@ -600,7 +605,8 @@ export interface SessionImportRow {
 	to?: string | null;
 	/** Giờ bắt đầu nếu dòng chỉ định 1 buổi cụ thể trong ngày */
 	start?: string | null;
-	main?: TeachingPlanPerson;
+	/** Giảng viên chính — người đầu lưu ở lecturer_id của buổi, người sau là GV chính thêm */
+	mains?: TeachingPlanPerson[];
 	assistants?: TeachingPlanPerson[];
 	/** Số buổi khớp / số buổi sẽ đổi */
 	sessions?: number;

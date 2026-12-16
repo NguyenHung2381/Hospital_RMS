@@ -141,6 +141,8 @@ const KEYS = [
 	// Tự cộng tín chỉ CME từ khóa ĐTLT / CTCV — training/courses/courseCmeService.js
 	'CME_AUTO_TRAINEE',
 	'CME_AUTO_LECTURER',
+	// Buổi có nhiều giảng viên chính: chia đều / mỗi người đủ / chỉ người đầu — courseCmeService
+	'CME_LECTURER_CO_MAIN',
 	// Dòng tự cộng được duyệt luôn hay chờ người quản lý CME duyệt — xem ENUM_KEYS
 	'CME_TRAINEE_APPROVAL',
 	'CME_LECTURER_APPROVAL',
@@ -218,6 +220,8 @@ const BOOLEAN_KEYS = new Set([
 const ENUM_KEYS = {
 	CME_TRAINEE_APPROVAL: ['approved', 'pending'],
 	CME_LECTURER_APPROVAL: ['permission', 'approved', 'pending'],
+	// Khớp courseCmeService.CO_MAIN_MODES
+	CME_LECTURER_CO_MAIN: ['split', 'full', 'first'],
 };
 // Khóa lưu JSON object (module nghiệp vụ tự chuẩn hoá khi đọc — ở đây chỉ chặn chuỗi hỏng / quá dài)
 const JSON_OBJECT_KEYS = new Set([

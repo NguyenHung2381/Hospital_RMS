@@ -27,11 +27,12 @@ const kindsOf = (lesson, sessions) => {
 	return set.size ? KINDS.filter((k) => set.has(k)) : KINDS;
 };
 
-const comboOf = (s) =>
-	`${s.lecturer_id || ''}|${(s.assistants || [])
+const idsKey = (list) =>
+	(list || [])
 		.map((a) => a.id)
 		.sort()
-		.join(',')}`;
+		.join(',');
+const comboOf = (s) => `${s.lecturer_id || ''}|${idsKey(s.co_lecturers)}|${idsKey(s.assistants)}`;
 
 /**
  * Số tiết của 1 dòng (1 đợt): phần chia nhiều đợt thì số tiết phần chia theo số buổi của đợt
@@ -115,16 +116,24 @@ const buildTemplate = async (courseId, { programId = null } = {}) => {
 			if (!runs.length) rows.push({ kind, hours, time: '' });
 			runs.forEach((run) => {
 				const s = run.items[0];
-				const assts = (s.assistants || []).map((a) => a.id);
-				const codes = assts.map(codeOf);
+				// GV chính: người đầu trước (nhập lại giữ đúng người đầu), rồi GV chính thêm
+				const mains = [
+					...(s.lecturer_id ? [{ id: s.lecturer_id, name: s.lecturer_name || '' }] : []),
+					...(s.co_lecturers || []),
+				];
+				const assts = s.assistants || [];
+				// Người không có mã ghi "-" để mã và họ tên khớp thứ tự
+				const codesText = (list) => {
+					const codes = list.map((p) => codeOf(p.id));
+					return codes.some(Boolean) ? codes.map((c) => c || '-').join('; ') : '';
+				};
 				rows.push({
 					kind,
 					hours: rowHours(hours, run.items.length, part.length),
-					main_code: s.lecturer_id ? codeOf(s.lecturer_id) : '',
-					main: s.lecturer_name || '',
-					// Người không có mã ghi "-" để mã và họ tên khớp thứ tự
-					asst_codes: codes.some(Boolean) ? codes.map((c) => c || '-').join('; ') : '',
-					assts: (s.assistants || []).map((a) => a.name).join('; '),
+					main_code: codesText(mains),
+					main: mains.map((p) => p.name).join('; '),
+					asst_codes: codesText(assts),
+					assts: assts.map((a) => a.name).join('; '),
 					time: timeText(run),
 				});
 			});

@@ -72,7 +72,11 @@ const loadData = async (courseId) => {
     ORDER BY t.full_name`),
 			q(`
     SELECT sess.id, sess.session_date, sess.start_time, sess.end_time, sess.room,
-           s.title AS subject_name, l.full_name AS lecturer_name, l.academic_degree
+           s.title AS subject_name, l.full_name AS lecturer_name, l.academic_degree,
+           -- GV chính thêm (session_lecturers role 'main'), kèm học vị
+           (SELECT STRING_AGG(CONCAT_WS(' ', cl.academic_degree, cl.full_name), ', ' ORDER BY cl.full_name)
+            FROM session_lecturers csl JOIN lecturers cl ON cl.id = csl.lecturer_id
+            WHERE csl.session_id = sess.id AND csl.role = 'main') AS co_lecturer_names
     FROM class_sessions sess
     LEFT JOIN program_lessons s ON s.id = sess.subject_id
     LEFT JOIN lecturers l ON l.id = sess.lecturer_id
@@ -291,9 +295,12 @@ const buildWorkbook = (d, certRows) => {
 			dmy(s.session_date),
 			[s.start_time, s.end_time].filter(Boolean).join('–'),
 			s.subject_name ?? '',
-			s.lecturer_name
-				? `${s.academic_degree ? `${s.academic_degree} ` : ''}${s.lecturer_name}`
-				: '',
+			[
+				s.lecturer_name && `${s.academic_degree ? `${s.academic_degree} ` : ''}${s.lecturer_name}`,
+				s.co_lecturer_names,
+			]
+				.filter(Boolean)
+				.join(', '),
 			s.room ?? '',
 		]),
 	);

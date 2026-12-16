@@ -630,7 +630,9 @@ export interface ClassSession {
 	session_kind: SessionKind | null;
 	/** Buổi khác cùng GV, cùng ngày, chồng giờ ("Khóa X 08:00–10:00; …") — chỉ cảnh báo */
 	lecturer_clashes: string | null;
-	/** Trợ giảng (đồng giảng) của buổi — GV chính ở lecturer_id */
+	/** GV chính thêm (cùng đứng lớp) — GV chính đầu ở lecturer_id */
+	co_lecturers?: { id: string; name: string }[];
+	/** Trợ giảng (đồng giảng) của buổi */
 	assistants?: { id: string; name: string }[];
 }
 

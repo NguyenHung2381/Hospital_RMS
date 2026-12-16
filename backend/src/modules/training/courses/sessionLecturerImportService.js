@@ -4,7 +4,8 @@
  * lịch học"). Bố cục file: exports/teachingPlanTemplate; file mẫu: teachingPlanService.
  *
  * Mỗi dòng = 1 phần của 1 bài: Mã bài / Nội dung (ô gộp theo khối bài) | LT hoặc TH |
- * Mã NV + Giảng viên chính | Mã NV + Trợ giảng (nhiều người, dấu ;) | Thời gian giảng.
+ * Mã NV + Giảng viên chính (nhiều người, dấu ;) | Mã NV + Trợ giảng (nhiều người, dấu ;) |
+ * Thời gian giảng.
  *
  * Quy tắc:
  *  - Bài khớp theo MÃ, không có mã thì theo tên — chỉ các bài của khóa. Ô bài trống (khối
@@ -13,8 +14,9 @@
  *    bảng điểm) có ngày trong khoảng "Thời gian giảng" (trống = mọi buổi của phần đó; ghi kèm
  *    giờ "(07:30)" ⇒ chỉ buổi bắt đầu đúng giờ đó). Không tự tạo buổi: phần chưa có buổi nào
  *    trong khoảng ⇒ bỏ qua dòng, nhắc xếp lịch trước.
- *  - Mỗi buổi khớp: GV chính = giảng viên chính của dòng, trợ giảng = đúng danh sách trợ giảng
- *    của dòng (session_lecturers). Dòng trống cả GV chính lẫn trợ giảng ⇒ giữ nguyên.
+ *  - Mỗi buổi khớp: GV chính = đúng danh sách giảng viên chính của dòng (người đầu ở
+ *    class_sessions.lecturer_id, người sau ở session_lecturers role 'main'), trợ giảng = đúng danh
+ *    sách trợ giảng của dòng. Dòng trống cả GV chính lẫn trợ giảng ⇒ giữ nguyên.
  *  - 1 buổi chỉ thuộc 1 dòng: dòng sau trùng buổi với dòng trước ⇒ bỏ qua cả dòng sau.
  *  - Giảng viên: Mã NV ⇒ tìm nhân sự theo mã rồi đối chiếu họ tên; không mã ⇒ theo họ tên
  *    (sessionLecturerResolver). Lỗi ở bất kỳ người nào ⇒ bỏ qua cả dòng.
@@ -287,17 +289,20 @@ const buildPreview = (rows, lookups) => {
 		const mains = pairPeople(row.main_code, row.main, 'Giảng viên chính');
 		const assts = pairPeople(row.asst_code, row.asst, 'Trợ giảng');
 		if (mains.error || assts.error) return { note: mains.error || assts.error };
-		if (mains.people.length > 1)
-			return { note: 'mỗi dòng 1 giảng viên chính — người còn lại ghi sang cột Trợ giảng.' };
 		if (!mains.people.length) return { note: 'có trợ giảng nhưng thiếu giảng viên chính.' };
-		const main = resolvePerson(mains.people[0]);
+		// Nhiều giảng viên chính (dấu ;): người đầu là GV chính đầu của buổi, người sau là GV chính thêm
+		const leads = mains.people.map(resolvePerson);
 		const helpers = assts.people.map(resolvePerson);
-		const failed = [main, ...helpers].filter((p) => p.error);
+		const failed = [...leads, ...helpers].filter((p) => p.error);
 		if (failed.length) return { note: `${failed.map((p) => p.error).join('; ')}.` };
-		const assistants = helpers.filter(
-			(p, i) => p.id !== main.id && helpers.findIndex((q) => q.id === p.id) === i,
-		);
-		Object.assign(base, { main: pub(main), assistants: assistants.map(pub) });
+		const uniq = (list, skip) =>
+			list.filter((p, i) => !skip.has(p.id) && list.findIndex((q) => q.id === p.id) === i);
+		const [main, ...co] = uniq(leads, new Set());
+		const assistants = uniq(helpers, new Set([main, ...co].map((p) => p.id)));
+		Object.assign(base, {
+			mains: [main, ...co].map(pub),
+			assistants: assistants.map(pub),
+		});
 
 		const kindText = row.kind === 'theory' ? 'LT' : 'TH';
 		const matched = (sessionsOf.get(lesson.id) || []).filter((s) => {
@@ -317,13 +322,23 @@ const buildPreview = (rows, lookups) => {
 			return {
 				note: `buổi ${kindText} ${sessionLabel(taken)} đã thuộc dòng ${claimed.get(taken.id)} — tách khoảng ngày (hoặc ghi kèm giờ bắt đầu) để mỗi buổi chỉ thuộc 1 dòng.`,
 			};
-		const wantIds = assistants.map((p) => p.id).sort();
+		const idsOf = (list) => (list || []).map((p) => p.id).sort();
+		const wantCo = idsOf(co);
+		const wantIds = idsOf(assistants);
 		const changes = [];
 		for (const s of matched) {
 			claimed.set(s.id, row.r);
-			const haveIds = (s.assistants || []).map((a) => a.id).sort();
-			if ((s.lecturer_id || '') !== main.id || haveIds.join(',') !== wantIds.join(','))
-				changes.push({ session_id: s.id, lecturer_id: main.id, assistant_ids: wantIds });
+			if (
+				(s.lecturer_id || '') !== main.id ||
+				idsOf(s.co_lecturers).join(',') !== wantCo.join(',') ||
+				idsOf(s.assistants).join(',') !== wantIds.join(',')
+			)
+				changes.push({
+					session_id: s.id,
+					lecturer_id: main.id,
+					co_lecturer_ids: wantCo,
+					assistant_ids: wantIds,
+				});
 		}
 		return { matched, changes };
 	};
@@ -402,12 +417,12 @@ const commit = async (courseId, items, actorId) => {
 				continue;
 			}
 			// Mọi buổi của 1 dòng cùng GV chính + trợ giảng (buildPreview)
-			const [{ lecturer_id, assistant_ids }] = item.changes;
+			const [{ lecturer_id, co_lecturer_ids, assistant_ids }] = item.changes;
 			try {
 				const out = await classSessionService.setSessionsLecturers(
 					courseId,
 					item.changes.map((c) => c.session_id),
-					{ lecturer_id, assistant_ids },
+					{ lecturer_id, co_lecturer_ids, assistant_ids },
 					actorId,
 				);
 				updated += item.changes.length;

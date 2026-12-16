@@ -30,4 +30,13 @@ const SESSION_IN_PROGRAM_SQL = (s, e) => `(
                     AND ${IN_CLASS_SQL(e, 'cp_o')}
                     AND cp_o.opened_at IS NULL AND ${APPLIES_SQL('c_o')}))`;
 
-module.exports = { SESSION_IN_PROGRAM_SQL };
+/**
+ * Họ tên mọi giảng viên chính của buổi `s` ("A, B, C") — người đầu (`l` = lecturers JOIN theo
+ * class_sessions.lecturer_id) rồi các GV chính thêm theo họ tên. Không có ai ⇒ NULL.
+ */
+const LECTURER_NAMES_SQL = (s, l) => `NULLIF(CONCAT_WS(', ', ${l}.full_name, (
+      SELECT STRING_AGG(cl.full_name, ', ' ORDER BY cl.full_name)
+      FROM session_lecturers csl JOIN lecturers cl ON cl.id = csl.lecturer_id
+      WHERE csl.session_id = ${s}.id AND csl.role = 'main')), '')`;
+
+module.exports = { SESSION_IN_PROGRAM_SQL, LECTURER_NAMES_SQL };

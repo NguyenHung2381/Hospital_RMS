@@ -16,7 +16,7 @@ const courseDocumentService = require('../training/courses/courseDocumentService
 const courseEnrollmentService = require('../training/courses/courseEnrollmentService');
 const courseService = require('../training/courses/courseService');
 const programClassService = require('../training/courses/programClassService');
-const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
+const { SESSION_IN_PROGRAM_SQL, LECTURER_NAMES_SQL } = require('../training/courses/sessionScope');
 const { TRAINEE_OF_USER_SQL } = require('../training/trainees/traineeOfUser');
 const publicPortalService = require('../public/publicPortalService');
 const examService = require('../training/exams/examService');
@@ -93,7 +93,7 @@ const getMyTraining = async (actor) => {
 		`,
 		`
     SELECT sess.id, sess.course_id, c.name AS course_name, s.title AS subject_name,
-           l.full_name AS lecturer_name, sess.session_date, sess.start_time, sess.end_time, sess.room,
+           ${LECTURER_NAMES_SQL('sess', 'l')} AS lecturer_name, sess.session_date, sess.start_time, sess.end_time, sess.room,
            CASE WHEN EXISTS (
              SELECT 1 FROM lecturer_assignments la JOIN lecturers lec ON lec.id = la.lecturer_id
              WHERE la.course_id = c.id AND lec.user_id = @uid

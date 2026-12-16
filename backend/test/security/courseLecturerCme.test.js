@@ -91,7 +91,7 @@ const log = install(async (text, inputs) => {
 	if (/LEFT JOIN grades g ON g.enrollment_id = e.id AND g.subject_id IS NULL/.test(text))
 		return [{ total: 1, locked: 1 }];
 	// Dữ kiện giờ giảng (courseCmeService.LECTURER_FACTS): GV1 dạy 2/4 buổi đã diễn ra của bài 10 tiết
-	if (/WITH sess AS/.test(text) && /FROM class_sessions cs/.test(text))
+	if (/WITH taught AS/.test(text) && /FROM class_sessions cs/.test(text))
 		return [
 			{
 				lesson_id: 'L1',

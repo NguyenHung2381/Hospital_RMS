@@ -169,8 +169,10 @@ export type DetailTab =
 	| 'results';
 
 /** Có chọn nhân viên CCHN (chưa là GV) làm GV chính / trợ giảng — sau khi lưu thì nạp lại danh sách GV. */
-const hasStaffOption = (d: { lecturer_id?: string; assistant_ids?: string[] }) =>
-	[d.lecturer_id, ...(d.assistant_ids ?? [])].some((id) => id?.startsWith(STAFF_OPTION_PREFIX));
+const hasStaffOption = (d: { lecturer_id?: string; co_lecturer_ids?: string[]; assistant_ids?: string[] }) =>
+	[d.lecturer_id, ...(d.co_lecturer_ids ?? []), ...(d.assistant_ids ?? [])].some((id) =>
+		id?.startsWith(STAFF_OPTION_PREFIX),
+	);
 
 export function useCourseDetail(courseId: string) {
 	const [programLinks, setProgramLinks] = useState<CourseProgramLink[]>([]);
@@ -406,6 +408,7 @@ export function useCourseDetail(courseId: string) {
 			end_time?: string;
 			room?: string;
 			session_kind?: SessionKind;
+			co_lecturer_ids?: string[];
 			assistant_ids?: string[];
 		}) => {
 			setBusy(true);
@@ -469,6 +472,7 @@ export function useCourseDetail(courseId: string) {
 			end_time?: string;
 			room?: string;
 			lecturer_id?: string;
+			co_lecturer_ids?: string[];
 			subject_id?: string;
 			session_kind?: SessionKind;
 		}) => {
@@ -478,6 +482,7 @@ export function useCourseDetail(courseId: string) {
 				const result = await apiCreateSessionsBulk(courseId, data);
 				warnClashes(result.warnings);
 				await load();
+				if (hasStaffOption(data)) loadLecturers();
 				return result;
 			} catch (err) {
 				setError(err instanceof Error ? err.message : 'Tạo lịch hàng loạt thất bại');
@@ -486,7 +491,7 @@ export function useCourseDetail(courseId: string) {
 				setBusy(false);
 			}
 		},
-		[courseId, load],
+		[courseId, load, loadLecturers],
 	);
 
 

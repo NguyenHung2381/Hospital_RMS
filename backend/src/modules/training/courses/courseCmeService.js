@@ -56,6 +56,17 @@ const APPROVAL_MODES = {
 	CME_TRAINEE_APPROVAL: ['approved', 'pending'],
 	CME_LECTURER_APPROVAL: ['permission', 'approved', 'pending'],
 };
+// Buổi có nhiều giảng viên chính (session_lecturers.role = 'main'): số tiết của buổi
+//   'split' (mặc định) chia đều cho các GV chính — tổng tiết của bài giữ đúng số tiết bài;
+//   'full'  mỗi GV chính được đủ phần của buổi — tổng tiết các GV có thể vượt số tiết bài;
+//   'first' chỉ GV chính đầu (class_sessions.lecturer_id) được tính, người còn lại 0 như trợ giảng.
+// systemSettingService.ENUM_KEYS chặn giá trị lạ khi lưu; đọc vẫn rơi về mặc định.
+const CO_MAIN_MODES = ['split', 'full', 'first'];
+const coMainMode = async () => {
+	const v = await systemSettingService.getValue('CME_LECTURER_CO_MAIN', '');
+	return CO_MAIN_MODES.includes(v) ? v : CO_MAIN_MODES[0];
+};
+
 const approvalMode = async (key) => {
 	const v = await systemSettingService.getValue(key, '');
 	return APPROVAL_MODES[key].includes(v) ? v : APPROVAL_MODES[key][0];
@@ -311,21 +322,36 @@ const rejectRevoked = async (courseId, actorId) => {
 // dạy buổi của bài mà không có phân công (dạy thay). lesson_sessions đếm buổi đã diễn ra có
 // gán GV của bài, KỂ CẢ GV chưa có tài khoản / ngoại viện, để phần của họ không dồn sang người
 // khác. class_sessions không có số tiết ⇒ chia theo số buổi, không quy đổi theo phút.
-// Trợ giảng (session_lecturers) KHÔNG được tính tiết (quyết định 2026-12-04): chỉ đếm buổi theo
-// giảng viên chính của buổi (class_sessions.lecturer_id) ⇒ giảng viên chính được đủ phần số tiết
-// của buổi mình đứng lớp; trợ giảng 0 tiết, 0 giờ tín chỉ.
-const LECTURER_FACTS = `
-    WITH sess AS (
-      SELECT x.subject_id, x.lecturer_id, COUNT(*) AS n
-      FROM (
-        SELECT cs.subject_id, cs.lecturer_id
+// Trợ giảng (session_lecturers role 'assistant') KHÔNG được tính tiết (quyết định 2026-12-04):
+// chỉ đếm buổi theo giảng viên chính của buổi — người đầu (class_sessions.lecturer_id) và các GV
+// chính thêm (session_lecturers role 'main', tính theo `mode` — CO_MAIN_MODES). sessions = số buổi
+// quy đổi của người đó (chia đều thì buổi 4 GV chính mỗi người 0,25 buổi); lesson_sessions = số
+// buổi đã diễn ra có GV chính của bài. Trợ giảng 0 tiết, 0 giờ tín chỉ.
+const LECTURER_FACTS = (mode = CO_MAIN_MODES[0]) => {
+	const past = `cs.course_id = @course_id AND cs.subject_id IS NOT NULL AND cs.lecturer_id IS NOT NULL
+          AND cs.session_date <= ${vnTodaySql}`;
+	const coMains =
+		mode === 'first'
+			? ''
+			: `
+        UNION ALL
+        SELECT cs.id, cs.subject_id, sl.lecturer_id
         FROM class_sessions cs
-        WHERE cs.course_id = @course_id AND cs.subject_id IS NOT NULL AND cs.lecturer_id IS NOT NULL
-          AND cs.session_date <= ${vnTodaySql}
-      ) x
-      GROUP BY x.subject_id, x.lecturer_id
+        JOIN session_lecturers sl ON sl.session_id = cs.id AND sl.role = 'main'
+        WHERE ${past}`;
+	const weight = mode === 'split' ? '1.0 / COUNT(*) OVER (PARTITION BY p.session_id)' : '1';
+	return `
+    WITH taught AS (
+      SELECT p.session_id, p.subject_id, p.lecturer_id, ${weight} AS w
+      FROM (
+        SELECT cs.id AS session_id, cs.subject_id, cs.lecturer_id
+        FROM class_sessions cs
+        WHERE ${past}${coMains}
+      ) p
+    ), sess AS (
+      SELECT subject_id, lecturer_id, SUM(w) AS n FROM taught GROUP BY subject_id, lecturer_id
     ), lesson_sess AS (
-      SELECT subject_id, SUM(n) AS n FROM sess GROUP BY subject_id
+      SELECT subject_id, COUNT(DISTINCT session_id) AS n FROM taught GROUP BY subject_id
     ), pairs AS (
       SELECT la.subject_id, la.lecturer_id, la.role, la.hours
       FROM lecturer_assignments la
@@ -347,8 +373,11 @@ const LECTURER_FACTS = `
     LEFT JOIN sess s ON s.subject_id = p.subject_id AND s.lecturer_id = p.lecturer_id
     LEFT JOIN lesson_sess ls ON ls.subject_id = p.subject_id
     WHERE lec.user_id IS NOT NULL AND c.training_type_id IN (${TYPES_SQL})`;
+};
 
 const fmtHours = (hundredths) => String(hundredths / 100).replace('.', ',');
+// Số buổi quy đổi (chia đều buổi nhiều GV chính ⇒ có phần lẻ): tối đa 2 chữ số, dấu phẩy
+const fmtCount = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 /**
  * Số tiết giảng của từng giảng viên (hàm thuần, test được không cần DB). Mỗi dòng
@@ -395,7 +424,7 @@ const lecturerHours = (rows) => {
 		if (sum <= 0) continue;
 		const parts = [
 			acc.assigned && `số tiết phân công ${fmtHours(acc.assigned)}`,
-			acc.shared && `chia theo ${acc.taught} buổi đã dạy ${fmtHours(acc.shared)}`,
+			acc.shared && `chia theo ${fmtCount(acc.taught)} buổi đã dạy ${fmtHours(acc.shared)}`,
 			acc.main && `GV chính của bài chưa có buổi dạy ${fmtHours(acc.main)}`,
 		].filter(Boolean);
 		out.push({
@@ -450,7 +479,7 @@ const writeLecturers = async (courseId, actorId, { canApprove = false } = {}) =>
 			new sql.Request(tx)
 				.input('course_id', sql.VarChar(20), courseId)
 				.input('actor_id', sql.VarChar(20), actorId);
-		const facts = (await req().query(LECTURER_FACTS)).recordset ?? [];
+		const facts = (await req().query(LECTURER_FACTS(await coMainMode()))).recordset ?? [];
 		const rows = JSON.stringify(lecturerHours(facts));
 		// Người không có quyền duyệt chỉ dọn được dòng còn chờ duyệt, không xóa dòng đã duyệt / từ chối
 		await req().input('rows', sql.NVarChar(sql.MAX), rows).query(`
@@ -531,6 +560,7 @@ module.exports = {
 	syncCourse,
 	withdrawForCertificate,
 	lecturerHours,
+	LECTURER_FACTS,
 	courseCmeApplies,
 	lecturerCreditFactor,
 };

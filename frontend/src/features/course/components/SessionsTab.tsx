@@ -35,7 +35,6 @@ const EMPTY_SESSION = {
 	lesson_id: '',
 	/** Buổi riêng của 1 lớp (chương trình mở thêm lớp); '' = buổi chung mọi lớp */
 	class_id: '',
-	lecturer_id: '',
 	session_kind: '' as SessionKind | '',
 };
 const EMPTY_BULK = {
@@ -47,7 +46,6 @@ const EMPTY_BULK = {
 	room: '',
 	lesson_id: '',
 	class_id: '',
-	lecturer_id: '',
 	session_kind: '' as SessionKind | '',
 };
 
@@ -213,6 +211,10 @@ async function askRemoveSession(s: ClassSession, remove: (id: string) => unknown
 const localIso = (dt: Date) =>
 	`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 
+/** Mọi giảng viên chính của buổi: người đầu rồi GV chính thêm ("A, B, C"); chưa gán ⇒ null. */
+const mainNames = (s: ClassSession) =>
+	[s.lecturer_name, ...(s.co_lecturers ?? []).map((x) => x.name)].filter(Boolean).join(', ') || null;
+
 const timeText = (s: ClassSession) =>
 	s.start_time ? `${s.start_time.slice(0, 5)}–${(s.end_time ?? '').slice(0, 5)}` : 'Chưa đặt giờ';
 
@@ -287,9 +289,12 @@ function SessionDay({
 								)}
 							</span>
 							<span className={ss.sessMeta}>
-								<span className={s.lecturer_name ? undefined : ss.sessMissing}>
+								<span
+									className={mainNames(s) ? undefined : ss.sessMissing}
+									title={s.co_lecturers?.length ? 'Giảng viên chính' : undefined}
+								>
 									<UserSvg />
-									{s.lecturer_name ?? 'Chưa gán giảng viên'}
+									{mainNames(s) ?? 'Chưa gán giảng viên'}
 								</span>
 								{!!s.assistants?.length && (
 									<span title='Trợ giảng (đồng giảng buổi này)'>
@@ -343,9 +348,18 @@ function SessionDay({
 	);
 }
 
+/** initial.lecturer_id: GV chính gợi ý (GV chính của bài) khi thêm buổi từ dòng bài */
 type FormState =
-	| { mode: 'one'; initial?: Partial<SessionForm>; session?: ClassSession }
-	| { mode: 'bulk'; initial?: Partial<BulkForm> };
+	| { mode: 'one'; initial?: Partial<SessionForm> & { lecturer_id?: string }; session?: ClassSession }
+	| { mode: 'bulk'; initial?: Partial<BulkForm> & { lecturer_id?: string } };
+
+/** initial của FormState bỏ lecturer_id (GV chính giữ ở state `mains` của hộp thoại). */
+const withoutLecturer = <T extends { lecturer_id?: string }>(x: T | undefined): Omit<T, 'lecturer_id'> | object => {
+	if (!x) return {};
+	const rest: Partial<T> = { ...x };
+	delete rest.lecturer_id;
+	return rest;
+};
 
 /** Hộp thoại thêm/sửa buổi học: 1 buổi hoặc lịch lặp theo tuần. */
 function SessionFormModal({
@@ -381,24 +395,46 @@ function SessionFormModal({
 					room: editing.room ?? '',
 					lesson_id: editing.subject_id ?? '',
 					class_id: editing.class_id ?? '',
-					lecturer_id: editing.lecturer_id ?? '',
 					session_kind: editing.session_kind ?? '',
 				}
-			: { ...EMPTY_SESSION, ...(state.mode === 'one' ? state.initial : undefined) },
+			: { ...EMPTY_SESSION, ...withoutLecturer(state.mode === 'one' ? state.initial : undefined) },
 	);
 	const [many, setMany] = useState<BulkForm>(() => ({
 		...EMPTY_BULK,
-		...(state.mode === 'bulk' ? state.initial : undefined),
+		...withoutLecturer(state.mode === 'bulk' ? state.initial : undefined),
 	}));
+	// Giảng viên chính (cùng đứng lớp, nhiều người được) — người đầu lưu ở lecturer_id của buổi
+	const [mains, setMains] = useState<string[]>(() =>
+		editing
+			? [editing.lecturer_id, ...(editing.co_lecturers ?? []).map((x) => x.id)].filter((x): x is string => !!x)
+			: state.initial?.lecturer_id
+				? [state.initial.lecturer_id]
+				: [],
+	);
 	// Nhãn / bắt buộc / giới hạn / trường tùy chỉnh theo Cấu hình form
 	const cfg = useFormConfig('course_session', 'admin');
 	const [custom, setCustom] = useState<CustomValues>(editing?.custom ?? {});
 	// Trợ giảng (đồng giảng) — chỉ ở form 1 buổi
 	const [assistants, setAssistants] = useState<string[]>(() => editing?.assistants?.map((a) => a.id) ?? []);
-	const assistantName = (id: string) =>
-		sessionLecturers.find((l) => l.id === id)?.name ?? editing?.assistants?.find((a) => a.id === id)?.name ?? id;
+	// Tên người đã chọn: danh sách GV chọn được, không có (GV đã nghỉ) thì lấy tên đang lưu ở buổi
+	const personName = (id: string) =>
+		sessionLecturers.find((l) => l.id === id)?.name ??
+		[
+			...(editing?.lecturer_id ? [{ id: editing.lecturer_id, name: editing.lecturer_name ?? id }] : []),
+			...(editing?.co_lecturers ?? []),
+			...(editing?.assistants ?? []),
+		].find((a) => a.id === id)?.name ??
+		id;
 	const [errors, setErrors] = useState<Record<string, string>>({});
-	const dirty = useFormDirty(one, many, custom, assistants);
+	const dirty = useFormDirty(one, many, custom, assistants, mains);
+	const [lecturerId = '', ...coLecturerIds] = mains;
+	const addMain = (id: string) => {
+		if (!id) return;
+		setMains((xs) => (xs.includes(id) ? xs : [...xs, id]));
+		// Trợ giảng được chọn làm GV chính ⇒ bỏ khỏi trợ giảng
+		setAssistants((xs) => xs.filter((x) => x !== id));
+		setErrors((er) => (er.lecturer_id ? { ...er, lecturer_id: '' } : er));
+	};
 	// Phần chung 2 chế độ (giờ, phòng, bài, LT/TH, GV) đọc/ghi qua 1 bộ hàm
 	const f = bulk ? many : one;
 	const set = (patch: Partial<SessionForm & BulkForm>) => {
@@ -427,7 +463,7 @@ function SessionFormModal({
 			end_time: f.end_time,
 			room: f.room,
 			subject_id: f.lesson_id,
-			lecturer_id: f.lecturer_id,
+			lecturer_id: lecturerId,
 			session_kind: f.session_kind,
 		};
 		const errs = cfg.validate(values, custom, { mode: editing ? 'edit' : 'create' });
@@ -438,6 +474,8 @@ function SessionFormModal({
 			const { lesson_id, session_kind, class_id, ...rest } = many;
 			const result = await d.createSessionsBulk({
 				...rest,
+				lecturer_id: lecturerId || undefined,
+				co_lecturer_ids: coLecturerIds,
 				subject_id: lesson_id || undefined,
 				class_id: class_id || undefined,
 				session_kind: session_kind || undefined,
@@ -455,9 +493,10 @@ function SessionFormModal({
 				room: one.room,
 				subject_id: one.lesson_id,
 				class_id: one.class_id,
-				lecturer_id: one.lecturer_id,
+				lecturer_id: lecturerId,
+				co_lecturer_ids: coLecturerIds,
 				session_kind: one.session_kind,
-				assistant_ids: assistants.filter((id) => id !== one.lecturer_id),
+				assistant_ids: assistants.filter((id) => !mains.includes(id)),
 				...extra,
 			});
 			if (ok) onClose();
@@ -470,9 +509,10 @@ function SessionFormModal({
 			room: one.room || undefined,
 			subject_id: one.lesson_id || undefined,
 			class_id: one.class_id || undefined,
-			lecturer_id: one.lecturer_id || undefined,
+			lecturer_id: lecturerId || undefined,
+			co_lecturer_ids: coLecturerIds,
 			session_kind: one.session_kind || undefined,
-			assistant_ids: assistants.filter((id) => id !== one.lecturer_id),
+			assistant_ids: assistants.filter((id) => !mains.includes(id)),
 			...extra,
 		});
 		if (ok) onClose();
@@ -568,9 +608,12 @@ function SessionFormModal({
 				<select id={fid('subject_id')} aria-invalid={!!errors.subject_id || undefined}
 					className={m.formInput}
 					value={f.lesson_id}
-					onChange={(e) =>
-						set({ lesson_id: e.target.value, lecturer_id: mainLecturerOf(e.target.value) || f.lecturer_id, class_id: '' })
-					}
+					onChange={(e) => {
+						set({ lesson_id: e.target.value, class_id: '' });
+						// Chưa chọn ai / mới 1 người ⇒ đổi theo GV chính của bài; đã chọn nhiều người thì giữ
+						const suggested = mainLecturerOf(e.target.value);
+						if (suggested && mains.length <= 1) setMains([suggested]);
+					}}
 				>
 					<option value=''>-- Chọn bài học --</option>
 					{lessonChoices.map((l) => (
@@ -597,13 +640,33 @@ function SessionFormModal({
 				</FormField>
 			)}
 			{/* Giảng viên 1 hàng riêng, rộng bằng hộp thoại: tên kèm chuyên khoa dài, đọc không bị xuống dòng */}
-			<CfgField cfg={cfg} name='lecturer_id' error={errors.lecturer_id} label='Giảng viên'>
+			<CfgField cfg={cfg} name='lecturer_id' error={errors.lecturer_id} label='Giảng viên chính'>
+				{mains.length > 0 && (
+					<div className={`${styles.chipList} ${ss.assistantChips}`}>
+						{mains.map((id) => (
+							<span
+								key={id}
+								className={styles.chip}
+							>
+								<strong>{personName(id)}</strong>
+								<button
+									type='button'
+									className={styles.chipRemove}
+									title='Bỏ giảng viên chính'
+									aria-label={`Bỏ giảng viên chính ${personName(id)}`}
+									onClick={() => setMains((xs) => xs.filter((x) => x !== id))}
+								>
+									<XSvg />
+								</button>
+							</span>
+						))}
+					</div>
+				)}
 				<LecturerSelect
-					lecturers={sessionLecturers}
-					value={f.lecturer_id}
-					placeholder='-- Chọn giảng viên --'
-					emptyLabel='-- Chọn giảng viên --'
-					onChange={(lecturer_id) => set({ lecturer_id })}
+					lecturers={sessionLecturers.filter((l) => !mains.includes(l.id))}
+					value=''
+					placeholder={mains.length ? '-- Thêm giảng viên chính --' : '-- Chọn giảng viên --'}
+					onChange={addMain}
 				/>
 			</CfgField>
 			{!bulk && (
@@ -615,11 +678,12 @@ function SessionFormModal({
 									key={id}
 									className={styles.chip}
 								>
-									<strong>{assistantName(id)}</strong>
+									<strong>{personName(id)}</strong>
 									<button
 										type='button'
 										className={styles.chipRemove}
 										title='Bỏ trợ giảng'
+										aria-label={`Bỏ trợ giảng ${personName(id)}`}
 										onClick={() => setAssistants((xs) => xs.filter((x) => x !== id))}
 									>
 										<XSvg />
@@ -629,7 +693,7 @@ function SessionFormModal({
 						</div>
 					)}
 					<LecturerSelect
-						lecturers={sessionLecturers.filter((l) => l.id !== f.lecturer_id && !assistants.includes(l.id))}
+						lecturers={sessionLecturers.filter((l) => !mains.includes(l.id) && !assistants.includes(l.id))}
 						value=''
 						placeholder='-- Thêm trợ giảng --'
 						onChange={(id) => id && setAssistants((xs) => [...xs, id])}
@@ -969,7 +1033,7 @@ export function SessionsTab({
 													<div className={ss.meta}>
 														<span>{timeText(s)}</span>
 														<span>{s.room ?? 'Chưa gán phòng'}</span>
-														<span>{s.lecturer_name ?? 'Chưa gán giảng viên'}</span>
+														<span>{mainNames(s) ?? 'Chưa gán giảng viên'}</span>
 														{s.lecturer_clashes && (
 															<Badge
 																tone='amber'

@@ -60,7 +60,16 @@ function Row({ r }: { r: SessionImportRow }) {
 				{r.kind ? <Badge tone={r.kind === 'practice' ? 'teal' : 'blue'}>{KIND_LABEL[r.kind]}</Badge> : '—'}
 				<div className={tbl.cellSub}>{rangeOf(r)}</div>
 			</td>
-			<td>{r.main ? <Person p={r.main} /> : '—'}</td>
+			<td>
+				{r.mains?.length
+					? r.mains.map((p, i) => (
+							<Person
+								key={i}
+								p={p}
+							/>
+						))
+					: '—'}
+			</td>
 			<td>
 				{r.assistants?.length ? (
 					r.assistants.map((p, i) => (
@@ -70,7 +79,7 @@ function Row({ r }: { r: SessionImportRow }) {
 						/>
 					))
 				) : (
-					<span className={m.missing}>{r.main ? 'Không có' : '—'}</span>
+					<span className={m.missing}>{r.mains?.length ? 'Không có' : '—'}</span>
 				)}
 			</td>
 			<td>
@@ -203,6 +212,7 @@ export function SessionLecturerImportModal({
 							Mỗi dòng 1 phần <b>LT</b> hoặc <b>TH</b> của bài. Chỉ gán cho buổi đã có lịch, không tự tạo buổi.
 							<HelpTip>
 								Mỗi dòng ghi Giảng viên, Trợ giảng (kèm Mã NV; nhiều người cách nhau dấu ;) và Thời gian giảng.
+								Nhiều giảng viên chính cùng đứng lớp thì ghi cả vào cột Giảng viên.
 							</HelpTip>
 						</span>
 						<button

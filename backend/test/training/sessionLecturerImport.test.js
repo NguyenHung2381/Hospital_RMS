@@ -181,6 +181,7 @@ test('1 bài nhiều ngày + GV chính & trợ giảng: áp cho các buổi TH t
 	assert.deepEqual(items[1].changes[0], {
 		session_id: 'BH2',
 		lecturer_id: 'GV3',
+		co_lecturer_ids: [],
 		assistant_ids: ['GV1', 'GV2'],
 	});
 	assert.deepEqual(items[1].assistants, [
@@ -188,8 +189,63 @@ test('1 bài nhiều ngày + GV chính & trợ giảng: áp cho các buổi TH t
 		{ name: 'GS.TS. Trần Thị B', staff_number: null, is_new: false },
 	]);
 	assert.equal(items[2].changes[0].lecturer_id, 'user:U9');
-	assert.equal(items[2].main.is_new, true);
+	assert.equal(items[2].mains[0].is_new, true);
 	assert.deepEqual(items[3].dates, ['23/11/2026 07:30']);
+});
+
+test('nhiều giảng viên chính (dấu ;): người đầu là GV chính đầu, người sau là GV chính thêm', () => {
+	const { items, warnings } = buildPreview(
+		[
+			row(4, {
+				kind: 'practice',
+				main_code: '1003; -; 1003',
+				main: 'Lê Văn C; ThS. Trần Thị B; Lê Văn C',
+				// Trợ giảng trùng 1 GV chính ⇒ bỏ khỏi trợ giảng
+				asst_code: '1001; 1003',
+				asst: 'Phạm Hồng Thái; Lê Văn C',
+				time: day('2026-11-21'),
+			}),
+		],
+		LOOKUPS(),
+	);
+	assert.deepEqual(warnings, []);
+	assert.equal(items[0].status, 'update');
+	assert.deepEqual(
+		items[0].mains.map((p) => p.name),
+		['Lê Văn C', 'GS.TS. Trần Thị B'],
+	);
+	assert.deepEqual(items[0].changes, [
+		{ session_id: 'BH3', lecturer_id: 'GV3', co_lecturer_ids: ['GV2'], assistant_ids: ['GV1'] },
+	]);
+
+	// Buổi đã đúng đủ GV chính thêm ⇒ không đổi; thiếu / thừa 1 người ⇒ cập nhật
+	const l = LOOKUPS();
+	Object.assign(l.sessions[2], {
+		lecturer_id: 'GV3',
+		co_lecturers: [{ id: 'GV2', name: 'GS.TS. Trần Thị B' }],
+		assistants: [{ id: 'GV1', name: 'Phạm Hồng Thái' }],
+	});
+	const same = buildPreview(
+		[
+			row(4, {
+				kind: 'practice',
+				main: 'Lê Văn C; Trần Thị B',
+				asst: 'Phạm Hồng Thái',
+				time: day('2026-11-21'),
+			}),
+			row(5, { kind: 'practice', main: 'Lê Văn C', asst: 'Phạm Hồng Thái', time: day('2026-11-22') }),
+		],
+		l,
+	);
+	assert.equal(same.items[0].status, 'unchanged');
+	l.sessions[2].co_lecturers = [];
+	assert.equal(
+		buildPreview(
+			[row(4, { kind: 'practice', main: 'Lê Văn C; Trần Thị B', asst: 'Phạm Hồng Thái', time: day('2026-11-21') })],
+			l,
+		).items[0].status,
+		'update',
+	);
 });
 
 test('trợ giảng trùng GV chính bị bỏ; buổi đã đúng ⇒ không đổi', () => {
@@ -225,7 +281,6 @@ test('dòng lỗi bị bỏ qua kèm lý do; dòng trống giữ nguyên', () =>
 				time: { from: '2026-12-01', to: '2026-12-05', start: null },
 			}),
 			row(6, { main_code: '1001', main: 'Trần Thị B' }),
-			row(7, { main: 'Phạm Hồng Thái; Lê Văn C' }),
 			row(8, { asst: 'Lê Văn C' }),
 			row(9, { main: 'Phạm Hồng Thái', asst_code: '1003; 1009', asst: 'Lê Văn C' }),
 			row(10, { kind: '', main: 'Phạm Hồng Thái' }),
@@ -241,7 +296,6 @@ test('dòng lỗi bị bỏ qua kèm lý do; dòng trống giữ nguyên', () =>
 		[
 			[5, 'skipped'],
 			[6, 'skipped'],
-			[7, 'skipped'],
 			[8, 'skipped'],
 			[9, 'skipped'],
 			[10, 'skipped'],
@@ -253,13 +307,12 @@ test('dòng lỗi bị bỏ qua kèm lý do; dòng trống giữ nguyên', () =>
 	);
 	assert.match(warnings[0], /Dòng 5: .*chưa có buổi TH nào trong khoảng 01\/12\/2026–05\/12\/2026/);
 	assert.match(warnings[1], /mã nhân viên 1001 là "Phạm Hồng Thái", khác họ tên "Trần Thị B"/);
-	assert.match(warnings[2], /mỗi dòng 1 giảng viên chính/);
-	assert.match(warnings[3], /thiếu giảng viên chính/);
-	assert.match(warnings[4], /Trợ giảng: 2 mã NV nhưng 1 họ tên/);
-	assert.match(warnings[5], /chưa ghi LT \/ TH/);
-	assert.match(warnings[6], /không thuộc khóa/);
-	assert.match(warnings[7], /Dòng 13: buổi TH 21\/11\/2026 07:30 đã thuộc dòng 12/);
-	assert.match(warnings[8], /thời gian giảng sai/);
+	assert.match(warnings[2], /thiếu giảng viên chính/);
+	assert.match(warnings[3], /Trợ giảng: 2 mã NV nhưng 1 họ tên/);
+	assert.match(warnings[4], /chưa ghi LT \/ TH/);
+	assert.match(warnings[5], /không thuộc khóa/);
+	assert.match(warnings[6], /Dòng 13: buổi TH 21\/11\/2026 07:30 đã thuộc dòng 12/);
+	assert.match(warnings[7], /thời gian giảng sai/);
 });
 
 test('kèm giờ bắt đầu: tách 2 buổi cùng ngày cho 2 người', () => {

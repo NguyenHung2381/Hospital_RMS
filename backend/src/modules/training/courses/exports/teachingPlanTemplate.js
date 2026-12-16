@@ -29,12 +29,12 @@ const KIND_LABEL = { theory: 'LT', practice: 'TH' };
 const GUIDE = [
 	'Mỗi bài học là 1 khối dòng; mỗi dòng 1 phần LT (lý thuyết) hoặc TH (thực hành). Không đổi Mã bài.',
 	'Giảng viên trong viện: ghi Mã NV và Họ tên — hệ thống tìm theo mã rồi đối chiếu họ tên (khác tên ⇒ dòng bị bỏ qua). Chuyên gia ngoài viện không có mã: để trống Mã NV, chỉ ghi họ tên (có thể kèm học vị "ThS.BS ...").',
-	'Mỗi dòng 1 giảng viên (người đứng lớp). Nhiều trợ giảng cách nhau dấu ; — Mã NV trợ giảng ghi cùng thứ tự với họ tên, người không có mã ghi dấu - (vd. "1329; -" ứng với "Bành Thị Hồng Vinh; ThS. Nguyễn Văn A").',
+	'Nhiều giảng viên cùng đứng lớp (đồng giảng chính) hoặc nhiều trợ giảng: ghi họ tên cách nhau dấu ; — Mã NV ghi cùng thứ tự với họ tên, người không có mã ghi dấu - (vd. "1329; -" ứng với "Bành Thị Hồng Vinh; ThS. Nguyễn Văn A").',
 	'Thời gian giảng: "Từ ngày 27/11/2026 đến ngày 05/12/2026" hoặc 1 ngày "27/11/2026". Hệ thống gán giảng viên cho các buổi LT / TH ĐÃ XẾP của bài trong khoảng đó (tab Bài học & lịch học) — không tự tạo buổi. Để trống = mọi buổi của phần đó. Cùng ngày có 2 buổi do 2 người dạy thì ghi kèm giờ bắt đầu: "25/11/2026 (07:30)".',
 	'Một phần do nhiều người dạy ở các đợt khác nhau: thêm dòng LT (hoặc TH) trong cùng khối bài, mỗi dòng 1 khoảng ngày. Dòng để trống cả giảng viên lẫn trợ giảng thì giữ nguyên.',
 	'Giảng viên đứng lớp; trợ giảng cùng dạy buổi đó (đồng giảng) — điểm danh vẫn 1 lần mỗi buổi.',
 	'Cột Số tiết là số tiết của dòng đó: một phần chia nhiều dòng (nhiều đợt) thì số tiết đã chia theo số buổi của từng đợt. Tự thêm dòng / đổi đợt thì sửa lại số tiết các dòng cho đúng.',
-	'Dưới bảng là "Tổng số tiết theo giảng viên" — TỰ TÍNH bằng công thức: gõ / sửa họ tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay (danh sách tự lấy từ cột Giảng viên). CHỈ GIẢNG VIÊN CHÍNH được tính tiết: mỗi người được đủ số tiết của dòng mình đứng lớp; trợ giảng ghi để biết người cùng dạy, KHÔNG được tính tiết.',
+	'Dưới bảng là "Tổng số tiết theo giảng viên" — TỰ TÍNH bằng công thức: gõ / sửa họ tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay (danh sách tự lấy từ cột Giảng viên). CHỈ GIẢNG VIÊN CHÍNH được tính tiết: mỗi người được đủ số tiết của dòng mình đứng lớp; trợ giảng ghi để biết người cùng dạy, KHÔNG được tính tiết. Dòng có nhiều giảng viên chính thì khối tổng gộp cả nhóm thành 1 dòng; số tiết thật của từng người tính lúc khóa điểm theo Cấu hình hệ thống (chia đều / mỗi người đủ tiết / chỉ người đầu).',
 	'Giờ tín chỉ CME dự kiến = số tiết × hệ số quy đổi, tính như khi khóa điểm nếu dạy đủ các buổi trong bảng: giảng viên chính được đủ số tiết của dòng, trợ giảng không có giờ tín chỉ. Số ghi thật tính lúc khóa điểm theo các buổi đã dạy (và số tiết nhập ở phân công nếu có); chỉ giảng viên có tài khoản mới được ghi CME.',
 	'Khi nhập lại file, hệ thống bỏ qua khối tổng và sheet ẩn TinhTiet (dùng để gom tên).',
 ];
