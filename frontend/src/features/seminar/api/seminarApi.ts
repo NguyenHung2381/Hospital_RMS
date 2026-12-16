@@ -16,6 +16,8 @@ import type {
 	SeminarParticipant,
 	SeminarTest,
 	SeminarTestInput,
+	SeminarDocument,
+	SeminarDocumentForm,
 } from '../types/seminar.type';
 import { seg } from '../../../shared/api/path';
 import { queryString } from '@/shared/api/path';
@@ -167,6 +169,54 @@ export const approveGuest = (seminarId: string, pid: string) =>
 	apiClient.post<GuestApproval>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/approve-guest`, {});
 export const unapproveGuest = (seminarId: string, pid: string) =>
 	apiClient.delete<GuestApproval>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/approve-guest`);
+
+/** Ban tổ chức tích / bỏ tích "Đã làm bài kiểm tra" (theo dõi, không tính CME) */
+export interface TestDone {
+	id: string;
+	full_name: string;
+	test_done_at: string | null;
+	already?: boolean;
+}
+export const markTestDone = (seminarId: string, pid: string) =>
+	apiClient.post<TestDone>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/test-done`, {});
+export const unmarkTestDone = (seminarId: string, pid: string) =>
+	apiClient.delete<TestDone>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/test-done`);
+
+/** Điểm danh tay / tích làm bài hàng loạt — chỉ ghi dòng chưa có; skipped = đã có từ trước */
+export interface BulkMarkResult {
+	updated: number;
+	skipped: number;
+}
+export const bulkCheckIn = (seminarId: string, ids: string[]) =>
+	apiClient.post<BulkMarkResult>(`/seminars/${seg(seminarId)}/participants/bulk-checkin`, { participant_ids: ids });
+export const bulkMarkTestDone = (seminarId: string, ids: string[]) =>
+	apiClient.post<BulkMarkResult>(`/seminars/${seg(seminarId)}/participants/bulk-test-done`, { participant_ids: ids });
+
+// ─── Văn bản liên quan (số văn bản, ngày ban hành, file đính kèm) ───────────────
+const documentForm = (form: SeminarDocumentForm, file: File | null, removeFile = false) => {
+	const fd = new FormData();
+	fd.append('doc_no', form.doc_no.trim());
+	fd.append('title', form.title.trim());
+	fd.append('issue_date', form.issue_date);
+	if (file) fd.append('file', file);
+	else if (removeFile) fd.append('remove_file', '1');
+	return fd;
+};
+export const createSeminarDocument = (seminarId: string, form: SeminarDocumentForm, file: File | null) =>
+	apiClient.postForm<SeminarDocument>(`/seminars/${seg(seminarId)}/documents`, documentForm(form, file));
+export const updateSeminarDocument = (
+	seminarId: string,
+	docId: string,
+	form: SeminarDocumentForm,
+	file: File | null,
+	removeFile: boolean,
+) =>
+	apiClient.postForm<SeminarDocument>(
+		`/seminars/${seg(seminarId)}/documents/${seg(docId)}`,
+		documentForm(form, file, removeFile),
+	);
+export const deleteSeminarDocument = (seminarId: string, docId: string) =>
+	apiClient.delete<null>(`/seminars/${seg(seminarId)}/documents/${seg(docId)}`);
 
 // ─── Lấy người tham dự nội viện từ máy chấm công (backend seminarDeviceImportService) ───
 export interface DeviceImportRow {

@@ -4,6 +4,12 @@ const ctrl = require('./seminarController');
 const participantService = require('./seminarParticipantService');
 const partRules = require('./seminarParticipantValidators');
 const testService = require('./seminarTestService');
+const documentService = require('./seminarDocumentService');
+const fs = require('fs');
+const path = require('path');
+const { UPLOADS_ROOT } = require('../../utils/uploadPaths');
+const { createTrainingUpload } = require('../../middlewares/upload');
+const { notFound } = require('../../utils/httpError');
 const cmeRequirementService = require('../cme/cmeRequirementService');
 const cmeCycleService = require('../cme/cmeCycleService');
 const { cycleComplianceQuery } = require('../cme/cmeCycleValidators');
@@ -387,6 +393,129 @@ router.delete(
 			req.user.id,
 		);
 		return success(res, row, `Đã huỷ điểm danh ${row.full_name}`);
+	}),
+);
+
+// Ban tổ chức tích / bỏ tích "Đã làm bài kiểm tra" (theo dõi — không thay bài nộp khi xét CME)
+/** @param {boolean} done */
+const testDoneHandler = (done) =>
+	asyncHandler(async (req, res) => {
+		const row = await participantService.setTestDone(
+			req.params.id,
+			req.params.pid,
+			done,
+			req.user.id,
+		);
+		return success(
+			res,
+			row,
+			done ? `Đã tích làm bài cho ${row.full_name}` : `Đã bỏ tích làm bài của ${row.full_name}`,
+		);
+	});
+router.post('/:id/participants/:pid/test-done', authenticate, canUpdate, testDoneHandler(true));
+router.delete('/:id/participants/:pid/test-done', authenticate, canUpdate, testDoneHandler(false));
+
+// Điểm danh tay / tích "Đã làm bài kiểm tra" hàng loạt cho các dòng đang chọn
+for (const [path, kind, label] of /** @type {const} */ ([
+	['bulk-checkin', 'checkin', 'điểm danh'],
+	['bulk-test-done', 'test_done', 'tích làm bài'],
+]))
+	router.post(
+		`/:id/participants/${path}`,
+		authenticate,
+		canUpdate,
+		[body('participant_ids').isArray({ min: 1 }).withMessage('Chưa chọn người')],
+		validate,
+		asyncHandler(async (req, res) => {
+			const out = await participantService.bulkMark(
+				req.params.id,
+				req.body.participant_ids,
+				kind,
+				req.user.id,
+			);
+			return success(res, out, `Đã ${label} ${out.updated} người`);
+		}),
+	);
+
+// ─── Văn bản liên quan (số văn bản, ngày ban hành, file đính kèm) ─────────────
+// Đọc kèm chi tiết sự kiện (GET /:id → documents). Thêm / sửa: multipart, file tuỳ chọn.
+const documentUpload = createTrainingUpload(documentService.FILE_TYPE, {
+	extensions: documentService.DOCUMENT_FILE_EXTENSIONS,
+}).single('file');
+// Kiểm tra sự kiện tồn tại TRƯỚC khi nhận file — không để file mồ côi trên đĩa
+const seminarExists = asyncHandler(async (req, _res, next) => {
+	if (!(await documentService.seminarExists(req.params.id)))
+		throw notFound('Sự kiện không tồn tại.');
+	next();
+});
+// Chỉ xoá file nằm trong thư mục upload (multer đặt tên ngẫu nhiên, vẫn chặn path traversal)
+const discardUpload = (req) => {
+	if (!req.file?.path) return undefined;
+	const diskPath = path.resolve(req.file.path);
+	if (!diskPath.startsWith(UPLOADS_ROOT + path.sep)) return undefined;
+	return fs.promises.unlink(diskPath).catch(() => {});
+};
+const withUpload = (fn) =>
+	asyncHandler(async (req, res) => {
+		try {
+			return await fn(req, res);
+		} catch (err) {
+			await discardUpload(req);
+			throw err;
+		}
+	});
+
+router.get(
+	'/:id/documents',
+	authenticate,
+	canRead,
+	asyncHandler(async (req, res) => success(res, await documentService.list(req.params.id))),
+);
+router.post(
+	'/:id/documents',
+	authenticate,
+	canUpdate,
+	seminarExists,
+	documentUpload,
+	withUpload(async (req, res) =>
+		created(
+			res,
+			await documentService.create(req.params.id, req.body, req.file, req.user.id),
+			'Đã thêm văn bản',
+		),
+	),
+);
+// Sửa: POST multipart (apiClient.postForm chỉ gửi POST)
+router.post(
+	'/:id/documents/:docId',
+	authenticate,
+	canUpdate,
+	seminarExists,
+	documentUpload,
+	withUpload(async (req, res) =>
+		success(
+			res,
+			await documentService.update(
+				req.params.id,
+				req.params.docId,
+				req.body,
+				req.file,
+				req.user.id,
+				{
+					removeFile: req.body.remove_file === '1' || req.body.remove_file === 'true',
+				},
+			),
+			'Đã lưu văn bản',
+		),
+	),
+);
+router.delete(
+	'/:id/documents/:docId',
+	authenticate,
+	canUpdate,
+	asyncHandler(async (req, res) => {
+		await documentService.remove(req.params.id, req.params.docId, req.user.id);
+		return success(res, null, 'Đã xóa văn bản');
 	}),
 );
 

@@ -2,7 +2,7 @@ import type { Seminar, SeminarParticipant, SeminarTest } from '../../types/semin
 import type { useSeminarPerms } from '../../utils/perms';
 import type { DetailCounts } from './detailUtils';
 
-export type DetailTab = 'overview' | 'participants' | 'agenda' | 'checkin' | 'test' | 'cme';
+export type DetailTab = 'overview' | 'participants' | 'agenda' | 'documents' | 'checkin' | 'test' | 'cme';
 
 export type SeminarPerms = ReturnType<typeof useSeminarPerms>;
 
@@ -41,6 +41,9 @@ export interface DetailActions {
 	approveGuest: (p: SeminarParticipant) => Promise<void>;
 	/** Bỏ duyệt khách (chưa cấp số CME) */
 	unapproveGuest: (p: SeminarParticipant) => void;
+	/** Tích "Đã làm bài kiểm tra" (vd làm trên giấy) — theo dõi, không tính CME */
+	markTestDone: (p: SeminarParticipant) => Promise<void>;
+	unmarkTestDone: (p: SeminarParticipant) => void;
 }
 
 export interface TabProps {

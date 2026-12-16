@@ -706,6 +706,80 @@ const undoCheckInManual = async (seminarId, pid, actorId) => {
 	return out;
 };
 
+// ─── Tích "Đã làm bài kiểm tra" (ban tổ chức bấm tay, vd làm bài trên giấy) ────
+// Chỉ để theo dõi — điều kiện CME vẫn xét bài nộp trực tuyến (CME_ELIGIBLE_SQL). Tích lại
+// người đã tích thì giữ giờ cũ, báo `already`.
+const TEST_DONE_COLS = 'id, seminar_id, full_name, test_done_at, test_done_by';
+const readTestDone = async (q, seminarId, pid) => {
+	const row = (
+		await q
+			.request()
+			.input('sid', sql.VarChar(20), seminarId)
+			.input('pid', sql.VarChar(24), pid)
+			.query(
+				`SELECT ${TEST_DONE_COLS} FROM seminar_participants WHERE seminar_id = @sid AND id = @pid`,
+			)
+	).recordset[0];
+	if (!row) throw httpError(404, 'Người tham dự không tồn tại.');
+	return row;
+};
+
+/** done = true: tích; false: bỏ tích. */
+const setTestDone = async (seminarId, pid, done, actorId) => {
+	const out = await withActorTransaction(actorId, async (tx) => {
+		const before = await readTestDone(tx, seminarId, pid);
+		if (!!before.test_done_at === done) return { ...before, already: true };
+		await tx
+			.request()
+			.input('sid', sql.VarChar(20), seminarId)
+			.input('pid', sql.VarChar(24), pid)
+			.input('actor_id', sql.VarChar(20), done ? actorId : null).query(`
+        UPDATE seminar_participants
+        SET test_done_at = ${done ? utcNowSql : 'NULL'}, test_done_by = @actor_id
+        WHERE seminar_id = @sid AND id = @pid`);
+		return { ...(await readTestDone(tx, seminarId, pid)), already: false };
+	});
+	if (!out.already) broadcast('update', { entity: 'seminar' });
+	return out;
+};
+
+// ─── Điểm danh / tích làm bài HÀNG LOẠT (ban tổ chức chọn nhiều dòng) ────────
+// Chỉ ghi dòng chưa có — người đã điểm danh (mọi cách) / đã tích giữ nguyên giờ cũ.
+const BULK_MARKS = {
+	checkin: `checked_in_at = ${utcNowSql}, checkin_method = 'manual'`,
+	test_done: `test_done_at = ${utcNowSql}, test_done_by = @actor_id`,
+};
+const BULK_PENDING = { checkin: 'checked_in_at IS NULL', test_done: 'test_done_at IS NULL' };
+const BULK_MAX = 2000;
+
+/**
+ * @param {string} seminarId
+ * @param {string[]} ids
+ * @param {'checkin' | 'test_done'} kind
+ * @param {string} actorId
+ */
+const bulkMark = async (seminarId, ids, kind, actorId) => {
+	if (!BULK_MARKS[kind]) throw httpError(400, 'Thao tác không hợp lệ.');
+	const list = [...new Set((ids || []).filter((x) => typeof x === 'string' && x))];
+	if (!list.length) return { updated: 0, skipped: 0 };
+	if (list.length > BULK_MAX) throw httpError(400, `Tối đa ${BULK_MAX} người mỗi lần.`);
+	const req = actorRequest(actorId)
+		.input('sid', sql.VarChar(20), seminarId)
+		.input('actor_id', sql.VarChar(20), actorId);
+	const inParams = list
+		.map((id, i) => {
+			req.input(`p${i}`, sql.VarChar(24), id);
+			return `@p${i}`;
+		})
+		.join(',');
+	const r = await req.query(`
+    UPDATE seminar_participants SET ${BULK_MARKS[kind]}
+    WHERE seminar_id = @sid AND ${BULK_PENDING[kind]} AND id IN (${inParams})`);
+	const updated = r.rowsAffected?.[0] ?? 0;
+	if (updated) broadcast('update', { entity: 'seminar' });
+	return { updated, skipped: list.length - updated };
+};
+
 // ─── Duyệt khách (dòng tự thêm khi làm bài qua QR chung — joined_via_test) ────
 // Khách chưa được duyệt thì chưa đủ điều kiện cấp CME (seminarCmeService.CME_ELIGIBLE_SQL).
 // Duyệt lại người đã duyệt thì giữ giờ cũ, báo `already`; đã cấp số CME thì không bỏ duyệt.
@@ -776,6 +850,8 @@ module.exports = {
 	checkInSelf,
 	checkInManual,
 	undoCheckInManual,
+	setTestDone,
+	bulkMark,
 	remove,
 	SOURCES,
 	ensureSeminar,

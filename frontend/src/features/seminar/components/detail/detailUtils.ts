@@ -182,3 +182,6 @@ export const computeCounts = (s: Seminar, list: SeminarParticipant[]): DetailCou
 	}
 	return c;
 };
+
+/** Đã nộp bài trực tuyến ít nhất 1 đề (trên vé / QR chung) */
+export const submittedOnline = (p: SeminarParticipant) => !!p.test_results?.some((r) => r.test_submitted_at);

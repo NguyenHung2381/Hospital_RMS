@@ -614,10 +614,11 @@ const createSessionsBulk = async (
 	const dates = [];
 	const cursor = new Date(`${start_date}T00:00:00Z`);
 	const last = new Date(`${end_date}T00:00:00Z`);
+	// data.dates (nội bộ — nhập kế hoạch giảng dạy): chỉ các ngày này trong [start_date, end_date]
+	const only = Array.isArray(data.dates) ? new Set(data.dates) : null;
 	while (cursor.getTime() <= last.getTime()) {
-		if (weekdaySet.has(cursor.getUTCDay())) {
-			dates.push(cursor.toISOString().slice(0, 10));
-		}
+		const day = cursor.toISOString().slice(0, 10);
+		if (weekdaySet.has(cursor.getUTCDay()) && (!only || only.has(day))) dates.push(day);
 		cursor.setUTCDate(cursor.getUTCDate() + 1);
 	}
 

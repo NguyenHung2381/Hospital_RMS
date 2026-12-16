@@ -177,6 +177,8 @@ const participantColumns = (s) => {
 		...(hosted
 			? [
 					{ key: 'checked_in_at', header: 'Điểm danh lúc', width: 17 },
+					// Ban tổ chức tích "Đã làm bài kiểm tra" (vd làm trên giấy)
+					{ key: 'test_done_at', header: 'Tích làm bài KT lúc', width: 17 },
 					// Mỗi đề kiểm tra một nhóm cột (khoá test_<mã đề>_*)
 					...testsWithQuestions(s).flatMap((t) => [
 						{ key: `test_${t.id}_score`, header: `Điểm: ${t.title}`, width: 12 },
@@ -228,6 +230,7 @@ const addParticipantSheet = (wb, s) => {
 			email: p.email ?? '',
 			cme_mailing_address: p.cme_mailing_address ?? '',
 			checked_in_at: fmtStamp(p.checked_in_at),
+			test_done_at: fmtStamp(p.test_done_at),
 			...Object.assign({}, ...tests.map((t) => testCells(t, resultOf(p, t)))),
 			cme_certificate_no: p.cme_certificate_no ?? '',
 			cme_year: p.cme_year ?? '',

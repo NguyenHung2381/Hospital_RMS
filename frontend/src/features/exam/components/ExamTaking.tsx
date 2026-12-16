@@ -15,6 +15,35 @@ function fmtClock(ms: number) {
 	return `${m}:${s}`;
 }
 
+// Bài làm dở lưu trong máy theo lượt thi — tải lại trang / "Tạm thoát" rồi làm tiếp không mất
+// đáp án (server chỉ nhận đáp án lúc nộp). Chỉ khôi phục câu còn trong đề và phương án còn hợp lệ.
+const draftKey = (attemptId: string) => `exam-attempt:${attemptId}`;
+const loadDraft = (key: string, questions: AttemptQuestion[]): Record<string, AnswerPayload> => {
+	try {
+		const saved = JSON.parse(localStorage.getItem(key) || '{}') as Record<string, AnswerPayload>;
+		const out: Record<string, AnswerPayload> = {};
+		for (const q of questions) {
+			const a = saved?.[q.id];
+			if (!a) continue;
+			if (q.question_type === 'essay') {
+				if (typeof a.essay_text === 'string') out[q.id] = { question_id: q.id, essay_text: a.essay_text };
+			} else if (typeof a.selected_option === 'string' && q.options.includes(a.selected_option)) {
+				out[q.id] = { question_id: q.id, selected_option: a.selected_option };
+			}
+		}
+		return out;
+	} catch {
+		return {};
+	}
+};
+const clearDraft = (key: string) => {
+	try {
+		localStorage.removeItem(key);
+	} catch {
+		/* bỏ qua */
+	}
+};
+
 /** Màn làm bài: đếm ngược, tự nộp khi hết giờ. Dùng trong chi tiết khóa học ở cổng người dùng. */
 export default function ExamTaking({
 	paperId,
@@ -35,7 +64,8 @@ export default function ExamTaking({
 			: stampToMs(data.attempt.started_at) + data.duration_minutes * 60_000,
 	);
 	const [remainingMs, setRemainingMs] = useState(() => Math.max(0, deadline - Date.now()));
-	const [answers, setAnswers] = useState<Record<string, AnswerPayload>>({});
+	const key = draftKey(data.attempt.id);
+	const [answers, setAnswers] = useState<Record<string, AnswerPayload>>(() => loadDraft(key, data.questions));
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState('');
 	const submittedRef = useRef(false);
@@ -50,6 +80,7 @@ export default function ExamTaking({
 		setSubmitting(true);
 		try {
 			const result = await examApi.submitAttempt(paperId, Object.values(answersRef.current));
+			clearDraft(key);
 			// Server tính giờ theo đồng hồ của mình — nộp quá hạn (kể cả thời gian ân
 			// hạn) thì đóng bài nhưng không ghi nhận đáp án
 			if (result.late)
@@ -73,6 +104,15 @@ export default function ExamTaking({
 		answersRef.current = answers;
 		doSubmitRef.current = doSubmit;
 	});
+
+	useEffect(() => {
+		if (submittedRef.current) return;
+		try {
+			localStorage.setItem(key, JSON.stringify(answers));
+		} catch {
+			/* chế độ ẩn danh / bị chặn lưu trữ — vẫn làm bài bình thường */
+		}
+	}, [answers, key]);
 
 	useEffect(() => {
 		// Khai báo trước tick: mở màn khi đã quá hạn thì lần tick đầu dừng bộ đếm

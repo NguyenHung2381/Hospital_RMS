@@ -118,6 +118,8 @@ export interface SeminarParticipant {
 	guest_approved_by?: string | null;
 	/** Bài làm theo từng đề kiểm tra (chỉ đề đã bắt đầu / đã nộp) */
 	test_results?: SeminarTestResult[];
+	/** Ban tổ chức tích "Đã làm bài kiểm tra" (vd làm bài trên giấy) — chỉ theo dõi, không tính CME */
+	test_done_at?: string | null;
 	user_full_name?: string | null;
 	user_staff_number?: number | null;
 	user_department_name?: string | null;
@@ -156,6 +158,8 @@ export interface Seminar {
 	public_token: string | null;
 	/** Các đề kiểm tra (nhiều đề / hội nghị) — chỉ có ở chi tiết */
 	tests?: SeminarTest[];
+	/** Văn bản liên quan (số, ngày ban hành, file) — chỉ có ở chi tiết */
+	documents?: SeminarDocument[];
 	/** JSON SeminarAgendaItem[] — chương trình / danh sách bài học */
 	agenda: string | null;
 	/** Tập huấn bệnh viện (event_type 'training' + scope 'hosted') */
@@ -535,4 +539,31 @@ export interface SeminarListImportResult {
 	rows?: SeminarListImportRow[];
 	inserted?: number;
 	failures?: string[];
+}
+
+/** File đính kèm (link /uploads đã ký, có hạn) */
+export interface SeminarFile {
+	id: string;
+	file_name: string;
+	file_url: string;
+}
+
+/** Văn bản liên quan của sự kiện (quyết định, kế hoạch, công văn…) */
+export interface SeminarDocument {
+	id: string;
+	seminar_id: string;
+	doc_no: string;
+	/** Trích yếu / tên văn bản */
+	title: string | null;
+	/** 'YYYY-MM-DD' */
+	issue_date: string | null;
+	file: SeminarFile | null;
+	created_at: string;
+	updated_at: string | null;
+}
+
+export interface SeminarDocumentForm {
+	doc_no: string;
+	title: string;
+	issue_date: string;
 }

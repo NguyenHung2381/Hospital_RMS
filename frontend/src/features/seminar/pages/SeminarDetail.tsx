@@ -10,6 +10,7 @@ import {
 	FileTextSvg,
 	InfoSvg,
 	ListSvg,
+	PaperclipSvg,
 	QrSvg,
 	UsersSvg,
 } from '@/assets/icons';
@@ -31,6 +32,7 @@ import { SeminarAgendaModal } from '../components/SeminarAgendaModal';
 import { AgendaTab } from '../components/detail/AgendaTab';
 import { CheckinTab } from '../components/detail/CheckinTab';
 import { CmeTab } from '../components/detail/CmeTab';
+import { DocumentsTab } from '../components/detail/DocumentsTab';
 import { OverviewTab } from '../components/detail/OverviewTab';
 import { ParticipantDrawer } from '../components/detail/ParticipantDrawer';
 import { ParticipantsTab } from '../components/detail/ParticipantsTab';
@@ -53,15 +55,17 @@ import {
 	checkInParticipant,
 	deleteSeminarTest,
 	exportSeminarDetailExcel,
+	markTestDone,
 	unapproveGuest,
 	undoCheckInParticipant,
+	unmarkTestDone,
 } from '../api/seminarApi';
 import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
 import { showToast } from '@/shared/utils/feedback';
 import styles from './Seminar.module.css';
 import { useFormConfig } from '@/shared/formConfig';
 
-const TAB_KEYS: DetailTab[] = ['overview', 'participants', 'agenda', 'checkin', 'test', 'cme'];
+const TAB_KEYS: DetailTab[] = ['overview', 'participants', 'agenda', 'documents', 'checkin', 'test', 'cme'];
 
 /**
  * Chi tiết hội nghị / hội thảo / tập huấn — chia tab (lưu ở ?tab=), bấm 1 người tham dự
@@ -128,6 +132,7 @@ export default function SeminarDetail() {
 			{ key: 'overview', label: 'Tổng quan', icon: <InfoSvg /> },
 			{ key: 'participants', label: 'Người tham gia', icon: <UsersSvg />, count: d.participants.length },
 			{ key: 'agenda', label: 'Chương trình', icon: <ListSvg />, count: agenda.length },
+			{ key: 'documents', label: 'Văn bản', icon: <PaperclipSvg />, count: sem.documents?.length ?? 0 },
 		];
 		if (sem.scope === 'hosted') {
 			// Khách (tự thêm khi làm bài qua QR chung) chờ duyệt — badge magenta để không bị bỏ sót
@@ -253,6 +258,30 @@ export default function SeminarDetail() {
 			} catch (e) {
 				showToast('error', e instanceof Error ? e.message : 'Duyệt thất bại');
 			}
+		},
+		markTestDone: async (p) => {
+			if (!sem) return;
+			try {
+				const r = await markTestDone(sem.id, p.id);
+				d.refresh();
+				if (r.already) showToast('info', `${fullName(p)} đã được tích làm bài trước đó`);
+				else
+					showToast('success', `Đã tích làm bài cho ${fullName(p)}`, {
+						label: 'Hoàn tác',
+						onClick: () => actions.unmarkTestDone(p),
+					});
+			} catch (e) {
+				showToast('error', e instanceof Error ? e.message : 'Tích làm bài thất bại');
+			}
+		},
+		unmarkTestDone: (p) => {
+			if (!sem) return;
+			unmarkTestDone(sem.id, p.id)
+				.then(() => {
+					showToast('success', `Đã bỏ tích làm bài của ${fullName(p)}`);
+					d.refresh();
+				})
+				.catch((e) => showToast('error', e instanceof Error ? e.message : 'Bỏ tích thất bại'));
 		},
 		unapproveGuest: (p) => {
 			if (!sem) return;
@@ -420,6 +449,13 @@ export default function SeminarDetail() {
 								agenda={agenda}
 								perms={perms}
 								actions={actions}
+							/>
+						)}
+						{tab === 'documents' && (
+							<DocumentsTab
+								seminar={sem}
+								perms={perms}
+								onRefresh={d.refresh}
 							/>
 						)}
 						{tab === 'checkin' && <CheckinTab {...tabProps} />}
