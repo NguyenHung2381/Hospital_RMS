@@ -5,6 +5,12 @@ const { broadcast } = require('../events/eventService');
 const { paging } = require('../../utils/paging');
 const { httpError } = require('../../utils/httpError');
 
+// Số đã thu hồi (r = seminar_cme_revocations) xoá được khỏi sổ: lúc thu hồi CHƯA trao giấy (chưa
+// "Đã ký nhận"). Đã ký nhận ⇒ chỉ thu hồi, giữ trong sổ. cme_status NULL (thu hồi trước migration
+// 2027-03-19, không ghi trạng thái) ⇒ xoá được — quyết định 16/12/2026. Dùng cho danh sách (deletable) và
+// seminarCmeService.deleteRevocations.
+const REVOCATION_DELETABLE_SQL = "(r.cme_status IS NULL OR r.cme_status <> 'signed')";
+
 // Số người tham dự theo nhóm (dùng chung cho danh sách / chi tiết hội thảo ở seminarService).
 const countSelect = `
   (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id) AS participant_count,
@@ -104,6 +110,9 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
              p.full_name, COALESCE(p.dob, u.date_of_birth) AS dob, p.dob_text, p.gender,
              COALESCE(NULLIF(TRIM(p.organization), ''), d.name) AS organization, p.source,
              p.participation_type, p.cme_credits, p.cme_status, p.cme_issued_date, p.notes,
+             -- File xuất tách nội viện (theo khoa/phòng) / ngoại viện (theo đơn vị) — seminarCmeExcel
+             p.department_raw, d.name AS user_department_name,
+             p.staff_number, u.staff_number AS user_staff_number,
              s.id AS seminar_id, s.title AS seminar_title
       FROM seminar_participants p
       INNER JOIN seminars s ON s.id = p.seminar_id
@@ -124,12 +133,14 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
 		`
       SELECT COALESCE(last_seq, 0) AS last_seq FROM cme_year_register WHERE year = @year
 		`,
-		// Số đã thu hồi (seminar_cme_revocations) — sổ giữ dấu, không cấp lại
+		// Số đã thu hồi (seminar_cme_revocations) — sổ giữ dấu, không cấp lại; số chưa trao xoá được
 		`
       SELECT r.id, r.cme_seq, CASE WHEN r.cme_seq < 10000 THEN RIGHT(CONCAT('0000', r.cme_seq), 4) ELSE CAST(r.cme_seq AS VARCHAR(10)) END AS cme_certificate_no,
              r.full_name, r.organization, r.participation_type, r.cme_credits,
              r.cme_issued_date, r.reason, r.revoked_at, u.full_name AS revoked_by_name,
-             r.seminar_id, s.title AS seminar_title
+             r.seminar_id, s.title AS seminar_title,
+             -- Chưa trao giấy (chưa ký nhận) ⇒ được xoá khỏi sổ (seminarCmeService.deleteRevocations)
+             r.cme_status, ${REVOCATION_DELETABLE_SQL} AS deletable
       FROM seminar_cme_revocations r
       LEFT JOIN seminars s ON s.id = r.seminar_id
       LEFT JOIN users u ON u.id = r.revoked_by
@@ -191,4 +202,11 @@ const updateRegisterSeq = async (year, lastSeq, actorId) => {
 	return { year: y, last_seq: seq };
 };
 
-module.exports = { countSelect, statsHosted, statsCme, cmeRegister, updateRegisterSeq };
+module.exports = {
+	countSelect,
+	statsHosted,
+	statsCme,
+	cmeRegister,
+	updateRegisterSeq,
+	REVOCATION_DELETABLE_SQL,
+};

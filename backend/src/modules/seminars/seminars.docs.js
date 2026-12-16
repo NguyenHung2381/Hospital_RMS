@@ -48,6 +48,44 @@
 
 /**
  * @swagger
+ * /seminars/cme/register/export:
+ *   post:
+ *     summary: Xuất Excel sổ cấp CME một năm — sheet nội viện (theo khoa/phòng) và ngoại viện (theo đơn vị)
+ *     tags: [Seminars]
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               year: { type: integer, example: 2026 }
+ *               search: { type: string, description: Cùng ô tìm kiếm của trang Sổ cấp CME }
+ *     responses:
+ *       200: { description: File .xlsx }
+ */
+
+/**
+ * @swagger
+ * /seminars/cme/revocations/delete:
+ *   post:
+ *     summary: Xoá hẳn số CME đã thu hồi chưa trao giấy (chưa "Đã ký nhận"); số đã trao giữ trong sổ
+ *     tags: [Seminars]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [ids]
+ *             properties:
+ *               ids: { type: array, items: { type: integer }, description: seminar_cme_revocations.id }
+ *     responses:
+ *       200: { description: "{ deleted, kept } — kept = số đã trao, không xoá" }
+ *       409: { description: Không số nào xoá được (đã trao hoặc thu hồi trước khi ghi trạng thái) }
+ */
+
+/**
+ * @swagger
  * /seminars/cme/register/{year}:
  *   put:
  *     summary: Chỉnh "số cuối đã cấp" của sổ CME năm đó
@@ -253,7 +291,7 @@
  * @swagger
  * /seminars/{id}/export-excel:
  *   post:
- *     summary: Xuất Excel một hội nghị — thông tin, người tham dự, bài học (chương trình)
+ *     summary: Xuất Excel một hội nghị — thông tin, người tham dự, bài học (chương trình), CME nội/ngoại viện
  *     tags: [Seminars]
  *     parameters:
  *       - in: path
@@ -268,8 +306,10 @@
  *             properties:
  *               parts:
  *                 type: array
- *                 items: { type: string, enum: [participants, agenda] }
- *                 description: Để trống = xuất cả hai
+ *                 items: { type: string, enum: [participants, agenda, cme] }
+ *                 description: >-
+ *                   Để trống = xuất mọi phần. cme = 2 sheet người đã có số CME (hội nghị có cấp CME):
+ *                   nội viện xếp theo khoa/phòng, ngoại viện xếp theo đơn vị công tác.
  *     responses:
  *       200: { description: File .xlsx }
  */

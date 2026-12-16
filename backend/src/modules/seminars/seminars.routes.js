@@ -69,6 +69,18 @@ router.get('/cme/stats', authenticate, canRead, ctrl.cmeStats);
 
 router.get('/cme/register', authenticate, canRead, ctrl.cmeRegister);
 
+router.post('/cme/register/export', authenticate, canExport, ctrl.exportCmeRegister);
+
+// Xoá số đã thu hồi chưa trao giấy (ids = seminar_cme_revocations.id)
+router.post(
+	'/cme/revocations/delete',
+	authenticate,
+	canCme,
+	[body('ids').isArray({ min: 1, max: 5000 }).withMessage('Chưa chọn số cần xoá')],
+	validate,
+	ctrl.deleteCmeRevocations,
+);
+
 router.put(
 	'/cme/register/:year',
 	authenticate,

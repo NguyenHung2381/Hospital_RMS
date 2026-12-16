@@ -235,7 +235,7 @@ router.post(
 	ctrl.register,
 );
 // Khai báo TRƯỚC các route /course-registration/:code/... để "draft" không bị hiểu là mã đăng ký
-// (tải đơn theo mã /:code/application đã bỏ 2026-12-03; từ 2026-12 nút "Tải Đơn đăng ký học" dùng route draft này)
+// (form đăng ký + màn đăng ký xong tải đơn qua route draft này; trang Theo dõi đơn dùng /:code/application)
 router.post(
 	'/course-registration/draft/application',
 	training,
@@ -281,6 +281,15 @@ router.post(
 	[registrationCode, ...regValidators.secondFactor],
 	validate,
 	regCtrl.getStatus,
+);
+// Đơn đăng ký học (.docx) đã gửi — trang Theo dõi đơn (bỏ 2026-12-03, thêm lại 2026-12-16)
+router.post(
+	'/course-registration/:code/application',
+	training,
+	regCodeLimiter,
+	[registrationCode, ...regValidators.secondFactor],
+	validate,
+	regCtrl.downloadApplication,
 );
 router.post(
 	'/course-registration/:code/details',

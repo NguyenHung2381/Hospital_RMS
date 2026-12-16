@@ -226,6 +226,42 @@
 
 /**
  * @swagger
+ * /public/course-registration/{code}/application:
+ *   post:
+ *     summary: Tải Đơn đăng ký học (.docx) đã gửi — trang Theo dõi đơn đăng ký
+ *     tags: [Public]
+ *     security: []
+ *     description: >
+ *       Trả file Word (Content-Disposition attachment, Cache-Control no-store), in đúng bản khai lúc
+ *       đăng ký (như bản quản trị tải). Đơn có CCCD đầy đủ nên chỉ nhận national_id hoặc download_token;
+ *       gửi email (dù đúng) trả 404 như sai yếu tố.
+ *     parameters:
+ *       - { in: path, name: code, required: true, schema: { type: string, minLength: 1, maxLength: 32 }, description: Mã đăng ký }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               national_id: { type: string, maxLength: 20 }
+ *               download_token: { type: string, maxLength: 2000 }
+ *     responses:
+ *       200:
+ *         description: File Đơn đăng ký học (.docx)
+ *         content:
+ *           application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+ *             schema: { type: string, format: binary }
+ *       400:
+ *         description: Không có yếu tố thứ hai nào trong body
+ *       404:
+ *         description: Không tìm thấy đăng ký khớp mã và yếu tố thứ hai
+ *       429:
+ *         description: Quá nhiều lượt
+ */
+
+/**
+ * @swagger
  * /public/course-registration/{code}/files/{kind}:
  *   post:
  *     summary: Nộp (thay) 1 file hồ sơ của lượt đăng ký

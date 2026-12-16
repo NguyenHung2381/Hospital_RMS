@@ -30,7 +30,7 @@ const {
 } = require('../training/registration/registrationConstants');
 const { maskEmail, realEmail } = require('../../utils/maskEmail');
 const { httpError, badRequest } = require('../../utils/httpError');
-const { clean, buildSnapshot, INTERNAL_ONLY_FIELDS } = require('./publicRegistrationSnapshot');
+const { clean, buildSnapshot, NOT_ASKED_FIELDS } = require('./publicRegistrationSnapshot');
 
 const FORM_KEY = 'course_registration';
 // Nội viện: lấy từ hồ sơ nhân sự lúc đăng ký — giữ nguyên khi sửa
@@ -150,8 +150,8 @@ const amend = async (reg, data, custom, opts = {}) => {
 	const before = reg.snapshot ?? {};
 	const after = buildSnapshot(data, { internal });
 	// Trường form không còn hỏi: giữ giá trị của bản khai cũ (form sửa không gửi lên).
-	// Ngoại viện thôi hỏi Dân tộc / Quê quán từ 2026-12: đơn cũ đã khai thì giữ nguyên, không xóa khi sửa
-	const kept = internal ? LOCKED_INTERNAL : [...INTERNAL_ONLY_FIELDS];
+	// Dân tộc / Quê quán thôi hỏi từ 2026-12: đơn cũ đã khai thì giữ nguyên, không xóa khi sửa
+	const kept = [...(internal ? LOCKED_INTERNAL : []), ...NOT_ASKED_FIELDS];
 	for (const k of [...kept, ...RETIRED_FIELDS]) {
 		if (before[k] === undefined) delete after[k];
 		else after[k] = before[k];

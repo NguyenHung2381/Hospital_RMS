@@ -11,18 +11,16 @@ interface Props {
 	captchaField: ReactNode;
 	/** Nguyên văn câu cam kết từ máy chủ (null = chưa tải được nội quy) */
 	consent: RegistrationConsentText | null;
-	onChange: (patch: Partial<Pick<RegForm, 'declared_true' | 'data_consent' | 'sensitive_consent'>>) => void;
+	onChange: (patch: Partial<Pick<RegForm, 'declared_true' | 'data_consent'>>) => void;
 	errors: Record<string, string | undefined>;
-	/** Bản khai có dữ liệu nhạy cảm (Dân tộc — đã gõ hoặc máy chủ sẽ tự điền từ hồ sơ) ⇒ hỏi đồng ý riêng */
-	sensitiveAsked?: boolean;
 }
 
 // Mục cuối của trang: 2 cam kết (thông tin đúng sự thật, đồng ý xử lý dữ liệu cá nhân — kèm Thông
-// báo xử lý dữ liệu để đọc trước), đồng ý riêng cho dữ liệu nhạy cảm (chỉ khi bản khai có Dân tộc,
-// không bắt buộc), captcha. Câu cam kết lấy nguyên văn từ máy chủ — đúng câu sẽ lưu vào bản ghi
+// báo xử lý dữ liệu để đọc trước), captcha. Đồng ý riêng cho dữ liệu nhạy cảm đã bỏ cùng ô Dân tộc
+// (2026-12-16). Câu cam kết lấy nguyên văn từ máy chủ — đúng câu sẽ lưu vào bản ghi
 // xác nhận điện tử. Không còn xác minh email / gõ lại họ tên để ký (bỏ 2026-12): người học ký tay
 // đơn giấy nộp ngày khai giảng.
-export function StepConfirm({ form, captchaField, consent, onChange, errors, sensitiveAsked = false }: Props) {
+export function StepConfirm({ form, captchaField, consent, onChange, errors }: Props) {
 	return (
 		<>
 			<Agree
@@ -44,19 +42,6 @@ export function StepConfirm({ form, captchaField, consent, onChange, errors, sen
 					notice={consent.privacy_notice}
 					collapsible
 				/>
-			)}
-			{sensitiveAsked && consent?.commitments.sensitive && (
-				<>
-					<Agree
-						id='f-sensitive_consent'
-						checked={form.sensitive_consent}
-						onChange={(v) => onChange({ sensitive_consent: v })}
-						text={`${consent.commitments.sensitive} (Không bắt buộc)`}
-					/>
-					{!form.sensitive_consent && (
-						<p className={s.sensitiveNote}>Không tích ô này thì thông tin Dân tộc sẽ không được lưu vào bản đăng ký.</p>
-					)}
-				</>
 			)}
 
 			{consent?.signature_note && <p className={s.signNote}>{consent.signature_note}</p>}

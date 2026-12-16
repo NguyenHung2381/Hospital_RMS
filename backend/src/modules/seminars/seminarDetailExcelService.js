@@ -5,7 +5,9 @@
  *                              → sửa rồi nhập lại được; thêm cột điểm danh,
  *                              bài test, CME.
  *   - sheet "Bài học"        : chương trình hội nghị (seminars.agenda).
- * parts = ['participants', 'agenda'] để chỉ xuất một phần (sheet "Thông tin" luôn có).
+ *   - sheet "CME nội viện" / "CME ngoại viện" (hội nghị có cấp CME): người đã có số CME,
+ *                              nội viện xếp theo khoa/phòng, ngoại viện theo đơn vị (seminarCmeExcel).
+ * parts = ['participants', 'agenda', 'cme'] để chỉ xuất một phần (sheet "Thông tin" luôn có).
  */
 const { lazyRequire } = require('../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
@@ -17,6 +19,12 @@ const { parseAgenda, testWindow } = require('../../utils/seminarSchedule');
 const { isPassed, maxScore, participantScore, scaleMax } = require('../../utils/seminarTest');
 const { fmtDateUTC: fmtDate, fmtDateVN } = require('../../utils/vnDate');
 const { vnWall } = require('../../utils/dbTime');
+const {
+	addCmeSplitSheets,
+	PARTICIPATION_LABELS,
+	GENDER_LABELS,
+	CME_STATUS_LABELS,
+} = require('./seminarCmeExcel');
 
 const EVENT_TYPE_LABELS = {
 	conference: 'Hội nghị',
@@ -28,21 +36,7 @@ const EVENT_TYPE_LABELS = {
 	other: 'Khác',
 };
 const SCOPE_LABELS = { external: 'Đơn vị ngoài tổ chức', hosted: 'Bệnh viện tổ chức' };
-const PARTICIPATION_LABELS = {
-	attendee: 'Đại biểu',
-	speaker: 'Báo cáo viên',
-	chair: 'Chủ tọa',
-	organizer: 'Ban tổ chức',
-	trainee: 'Học viên',
-};
 const SOURCE_LABELS = { internal: 'Nội viện', external: 'Ngoại viện' };
-const GENDER_LABELS = { male: 'Nam', female: 'Nữ', other: 'Khác' };
-const CME_STATUS_LABELS = {
-	none: 'Chưa cấp',
-	pending: 'Chờ cấp',
-	issued: 'Đã cấp',
-	signed: 'Đã ký nhận',
-};
 
 const pad2 = (n) => String(n).padStart(2, '0');
 // Giờ VN dạng Date (vnWall) → 'HH:mm dd/mm/yyyy'
@@ -270,7 +264,7 @@ const addAgendaSheet = (wb, s, agenda) => {
 	xl.styleBody(ws);
 };
 
-const PARTS = ['participants', 'agenda'];
+const PARTS = ['participants', 'agenda', 'cme'];
 
 /** Trả về null nếu không tìm thấy hội nghị. */
 const exportWorkbook = async (seminarId, parts = PARTS) => {
@@ -284,6 +278,11 @@ const exportWorkbook = async (seminarId, parts = PARTS) => {
 	addInfoSheet(wb, s, agenda.length);
 	if (want.has('participants')) addParticipantSheet(wb, s);
 	if (want.has('agenda')) addAgendaSheet(wb, s, agenda);
+	if (want.has('cme') && s.grants_cme) {
+		addCmeSplitSheets(wb, s.participants, {
+			subtitle: [s.title, seminarWhen(s)].filter(Boolean).join(' · '),
+		});
+	}
 	return { wb, seminar: s };
 };
 

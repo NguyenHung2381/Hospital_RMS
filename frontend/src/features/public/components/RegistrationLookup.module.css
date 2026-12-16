@@ -153,14 +153,17 @@
 
 /* Sửa thông tin đã khai (khi còn chờ duyệt) — nằm dưới tiêu đề "Thông tin đã khai" trong khung
    kết quả: không đóng khung riêng */
-.amendCta {
+/* Dòng lời dẫn + nút: tải Đơn đăng ký học, sửa thông tin đã khai */
+.amendCta,
+.docCta {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-3) var(--space-4);
 }
-.amendCta p {
+.amendCta p,
+.docCta p {
 	flex: 1 1 260px;
 	margin: 0;
 }

@@ -2,10 +2,11 @@ import { RowAction, RowActions, SearchInput } from '@/shared/components/Table/Ta
 import { showToast } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckSvg, TrashSvg, UsersSvg, XSvg } from '@/assets/icons';
+import { CheckSvg, DownloadSvg, TrashSvg, UsersSvg, XSvg } from '@/assets/icons';
+import { saveBlob } from '@/shared/utils/saveBlob';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { Badge, Button, Modal, TableEmpty, promptDialog } from '@/shared/components';
+import { Badge, Button, Modal, TableEmpty, confirmDialog, promptDialog } from '@/shared/components';
 import { SkeletonTable } from '../../../shared/components/Loading';
 import { Pagination } from '../../../shared/components/Table/Pagination';
 import sel from '../../../shared/components/Table/RowSelect.module.css';
@@ -17,6 +18,8 @@ import {
 import { useRowSelection } from '../../../shared/hooks/useRowSelection';
 import {
 	bulkCmeStatus,
+	deleteCmeRevocations,
+	exportCmeRegisterExcel,
 	getCmeRegister,
 	getCmeStats,
 	revokeCme,
@@ -29,6 +32,7 @@ import {
 	SOURCE_LABELS,
 	type CmeRegister as CmeRegisterT,
 	type CmeRegisterEntry,
+	type CmeRevokedEntry,
 	type CmeStats,
 } from '../types/seminar.type';
 import styles from './Seminar.module.css';
@@ -59,6 +63,8 @@ export default function CmeRegister() {
 	const [revokeAllDone, setRevokeAllDone] = useState(0);
 	const [confirmText, setConfirmText] = useState('');
 	const [refreshKey, setRefreshKey] = useState(0);
+	const [exporting, setExporting] = useState(false);
+	const [deletingRev, setDeletingRev] = useState(false);
 
 	const [search, setSearch] = useState('');
 	const [page, setPage] = useState(1);
@@ -131,6 +137,47 @@ export default function CmeRegister() {
 		}
 	};
 
+	// File gồm 2 sheet: nội viện xếp theo khoa/phòng, ngoại viện xếp theo đơn vị (theo ô tìm kiếm)
+	const handleExport = async () => {
+		setExporting(true);
+		try {
+			saveBlob(await exportCmeRegisterExcel(year, debouncedSearch.trim()), `so-cap-cme-${year}.xlsx`);
+		} catch (e) {
+			showToast('error', e instanceof Error ? e.message : 'Xuất Excel thất bại');
+		} finally {
+			setExporting(false);
+		}
+	};
+
+	// Xoá hẳn số đã thu hồi chưa trao giấy (chưa ký nhận). Số đã trao chỉ thu hồi, giữ trong sổ.
+	const handleDeleteRevoked = async (list: CmeRevokedEntry[]) => {
+		const ids = list.filter((r) => r.deletable).map((r) => r.id);
+		if (!ids.length) return;
+		const one = list.length === 1 ? list[0] : null;
+		const ok = await confirmDialog({
+			title: one ? `Xoá số ${one.cme_certificate_no} khỏi sổ?` : `Xoá ${ids.length} số chưa trao khỏi sổ?`,
+			message: one
+				? `Số ${one.cme_certificate_no} của ${one.full_name || 'người dự'} chưa trao giấy chứng nhận — xoá hẳn khỏi mục “Số đã thu hồi”, không thể hoàn tác. Số cuối đã cấp không lùi lại.`
+				: `Các số đã thu hồi mà chưa trao giấy chứng nhận (chưa ký nhận) sẽ bị xoá hẳn khỏi sổ, không thể hoàn tác. Số đã trao vẫn giữ lại. Số cuối đã cấp không lùi lại.`,
+			confirmLabel: 'Xoá khỏi sổ',
+			tone: 'danger',
+		});
+		if (!ok) return;
+		setDeletingRev(true);
+		try {
+			const r = await deleteCmeRevocations(ids);
+			showToast(
+				'success',
+				r.kept ? `Đã xoá ${r.deleted} số; giữ ${r.kept} số đã trao giấy` : `Đã xoá ${r.deleted} số đã thu hồi`,
+			);
+			refresh();
+		} catch (e) {
+			showToast('error', e instanceof Error ? e.message : 'Xoá thất bại');
+		} finally {
+			setDeletingRev(false);
+		}
+	};
+
 	const handleRevoke = async (seminarId: string, pid: string, seq: number) => {
 		const reason = await promptDialog({
 			title: `Thu hồi số quyết định ${seq}?`,
@@ -159,6 +206,7 @@ export default function CmeRegister() {
 	const safePage = Math.min(page, totalPages);
 
 	const rowSel = useRowSelection(paged.map((e) => e.id));
+	const deletableRevoked = (reg?.revoked ?? []).filter((r) => r.deletable);
 	// Lựa chọn có thể trải qua nhiều trang — tra theo cache thay vì mảng trang hiện
 	// tại. Chỉ gọi trong handler (không phải lúc render) vì đọc ref.current.
 	const getSelectedEntries = useCallback(
@@ -336,6 +384,18 @@ export default function CmeRegister() {
 							onChange={setSearch}
 							placeholder='Tìm theo SQĐ, họ tên, đơn vị, hội nghị...'
 						/>
+						{perms.canExport && total > 0 && (
+							<Button
+								variant='secondary'
+								size='sm'
+								icon={<DownloadSvg />}
+								loading={exporting}
+								onClick={() => void handleExport()}
+								title='Một file 2 sheet: nội viện xếp theo khoa/phòng, ngoại viện xếp theo đơn vị'
+							>
+								Xuất Excel{search ? ' (theo lọc)' : ''}
+							</Button>
+						)}
 						{perms.canCme && total > 0 && (
 							<Button
 								variant='danger'
@@ -504,6 +564,20 @@ export default function CmeRegister() {
 								{reg?.revoked?.length} số · không cấp lại
 							</span>
 						</div>
+						{perms.canCme && deletableRevoked.length > 0 && (
+							<div className={styles.tableControls}>
+								<Button
+									variant='danger'
+									size='sm'
+									icon={<TrashSvg />}
+									loading={deletingRev}
+									onClick={() => void handleDeleteRevoked(deletableRevoked)}
+									title='Xoá hẳn các số đã thu hồi mà chưa trao giấy chứng nhận (chưa ký nhận)'
+								>
+									Xoá số chưa trao ({deletableRevoked.length})
+								</Button>
+							</div>
+						)}
 					</div>
 					<div className={styles.tableWrap}>
 						<table className={styles.table}>
@@ -519,6 +593,8 @@ export default function CmeRegister() {
 									<th>Người thu hồi</th>
 									<th>Lý do</th>
 									<th>Hội nghị</th>
+									<th>Giấy chứng nhận</th>
+									{perms.canCme && <th className={styles.tdRight}>Thao tác</th>}
 								</tr>
 							</thead>
 							<tbody>
@@ -541,6 +617,44 @@ export default function CmeRegister() {
 										<td>{r.revoked_by_name || <span className={styles.muted}>—</span>}</td>
 										<td>{r.reason || <span className={styles.muted}>—</span>}</td>
 										<td className={styles.muted}>{r.seminar_title || 'Hội nghị đã xóa'}</td>
+										<td>
+											{r.cme_status === 'signed' ? (
+												<Badge tone='green'>Đã trao</Badge>
+											) : r.cme_status ? (
+												<Badge tone='gray'>Chưa trao</Badge>
+											) : (
+												<span
+													className={styles.muted}
+													title='Thu hồi trước khi hệ thống ghi trạng thái ký nhận — vẫn xoá được'
+												>
+													Không rõ
+												</span>
+											)}
+										</td>
+										{perms.canCme && (
+											<td className={styles.tdRight}>
+												{r.deletable ? (
+													<RowActions>
+														<RowAction
+															title='Xoá khỏi sổ (chưa trao giấy)'
+															aria-label={`Xoá số ${r.cme_certificate_no} của ${r.full_name ?? ''} khỏi sổ`}
+															danger
+															disabled={deletingRev}
+															onClick={() => void handleDeleteRevoked([r])}
+														>
+															<TrashSvg />
+														</RowAction>
+													</RowActions>
+												) : (
+													<span
+														className={styles.muted}
+														title='Đã trao giấy chứng nhận (đã ký nhận) — chỉ thu hồi, không xoá'
+													>
+														Chỉ thu hồi
+													</span>
+												)}
+											</td>
+										)}
 									</tr>
 								))}
 							</tbody>

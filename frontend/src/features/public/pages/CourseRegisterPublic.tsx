@@ -807,8 +807,6 @@ export default function CourseRegisterPublic() {
 										clearError(...Object.keys(patch));
 									}}
 									errors={errors}
-									// Dân tộc chỉ hỏi nội viện: giá trị còn sót khi đổi sang ngoại viện / khôi phục nháp không tính
-									sensitiveAsked={internal && (!!form.ethnicity.trim() || isKnown('ethnicity'))}
 								/>
 							</Section>
 						</div>

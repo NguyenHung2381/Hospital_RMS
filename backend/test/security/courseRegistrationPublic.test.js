@@ -69,6 +69,20 @@ const log = install(async (text, inputs) => {
 	}
 	if (/FROM course_programs cp/.test(text)) return coursePrograms;
 	if (/FROM trainee_types WHERE id = @id/.test(text)) return [{ name: 'Bác sĩ' }];
+	// registrationReviewService.loadContext — tải Đơn đăng ký học đã gửi theo mã
+	if (
+		/FROM course_enrollments e\s+JOIN courses c ON c.id = e.course_id\s+JOIN trainees t/.test(text)
+	)
+		return [...regs.values()].some((r) => r.enrollment_id === inputs.id)
+			? [
+					{
+						course_name: 'Nội soi tiêu hóa',
+						program_name: 'Nội soi cơ bản',
+						department_name: 'Khoa Nội',
+						trainee_type_name: 'Bác sĩ',
+					},
+				]
+			: [];
 	return [];
 });
 
@@ -447,7 +461,7 @@ const INTERNAL = {
 	invoice_org_name: 'Không được ghi',
 };
 
-test('dân tộc / quê quán: ngoại viện luôn bỏ; nội viện chỉ lưu dân tộc khi tích đồng ý riêng', async () => {
+test('dân tộc / quê quán: form không còn hỏi — nội viện lẫn ngoại viện có gửi lên cũng bỏ', async () => {
 	reset();
 	// Ngoại viện: có gửi lên (kể cả tích đồng ý) cũng bỏ khỏi bản khai và hồ sơ học viên
 	await reg.register(
@@ -466,23 +480,16 @@ test('dân tộc / quê quán: ngoại viện luôn bỏ; nội viện chỉ lư
 	assert.equal(snapshot.hometown, undefined);
 	assert.equal(traineesCreated[0].ethnicity, undefined);
 
-	// Nội viện không tích đồng ý ⇒ bỏ dân tộc, vẫn giữ quê quán
+	// Nội viện (bỏ 2026-12-16): có gửi lên, kể cả tích đồng ý riêng, cũng bỏ
 	reset();
-	await reg.register({ ...INTERNAL, ethnicity: 'Kinh', hometown: 'Nghệ An' }, INT_FILES, null);
-	let ins = regInserts()[0].inputs;
-	snapshot = JSON.parse(ins.snapshot);
+	await reg.register(
+		{ ...INTERNAL, ethnicity: 'Kinh', hometown: 'Nghệ An', sensitive_consent: true },
+		INT_FILES,
+		null,
+	);
+	snapshot = JSON.parse(regInserts()[0].inputs.snapshot);
 	assert.equal(snapshot.ethnicity, undefined);
-	assert.equal(snapshot.hometown, 'Nghệ An');
-	assert.equal(JSON.parse(ins.consent_record).sensitive_consent, false);
-
-	// Nội viện tích đồng ý riêng ⇒ lưu, bản ghi có câu cam kết dữ liệu nhạy cảm
-	reset();
-	await reg.register({ ...INTERNAL, ethnicity: 'Kinh', sensitive_consent: true }, INT_FILES, null);
-	ins = regInserts()[0].inputs;
-	assert.equal(JSON.parse(ins.snapshot).ethnicity, 'Kinh');
-	const rec = JSON.parse(ins.consent_record);
-	assert.equal(rec.sensitive_consent, true);
-	assert.ok(rec.commitments.includes(COMMITMENTS.sensitive));
+	assert.equal(snapshot.hometown, undefined);
 	await mailQueue.drain();
 });
 
@@ -715,8 +722,8 @@ test('theo dõi theo CCCD: trả mọi đơn khớp CHÍNH XÁC số CCCD; khôn
 });
 
 // M-10: mã đăng ký + email là thứ cán bộ chỉ có courses:read xem được ở danh sách ghi danh ⇒
-// email chỉ đủ để xem trạng thái; nộp hồ sơ cần CCCD hoặc download_token.
-test('M-10: nộp hồ sơ theo mã không nhận email làm yếu tố thứ hai (404 như sai yếu tố)', async () => {
+// email chỉ đủ để xem trạng thái; tải đơn (có CCCD đầy đủ) / nộp hồ sơ cần CCCD hoặc download_token.
+test('M-10: tải đơn / nộp hồ sơ theo mã không nhận email làm yếu tố thứ hai (404 như sai yếu tố)', async () => {
 	reset();
 	putReg();
 	const email = { email: REG.snapshot.email };
@@ -736,7 +743,7 @@ test('M-10: nộp hồ sơ theo mã không nhận email làm yếu tố thứ ha
 		REG.enrollment_id,
 	);
 
-	// Controller: /:code/files/:kind chặn email; trạng thái vẫn nhận email
+	// Controller: /:code/application và /:code/files/:kind chặn email; trạng thái vẫn nhận email
 	const run = (handler, body, params) =>
 		new Promise((resolve) => {
 			const out = { status: 200 };
@@ -763,7 +770,16 @@ test('M-10: nộp hồ sơ theo mã không nhận email làm yếu tố thứ ha
 	const params = { code: REG.registration_code, kind: 'proposal_approved' };
 	assert.equal((await run(regController.uploadFile, email, params)).status, 404);
 	assert.equal((await run(regController.getStatus, email, params)).status, 200, 'trạng thái');
-	assert.equal(regController.downloadApplication, undefined, 'tải đơn theo mã đã bỏ');
+	assert.equal((await run(regController.downloadApplication, email, params)).status, 404);
+	rendered.length = 0;
+	const byId = await run(
+		regController.downloadApplication,
+		{ national_id: REG.snapshot.national_id },
+		params,
+	);
+	assert.equal(byId.status, 200, 'CCCD vẫn tải được đơn');
+	assert.equal(rendered[0].course_name, 'Nội soi tiêu hóa');
+	assert.equal(rendered[0].snapshot.full_name, REG.snapshot.full_name);
 });
 
 test('tra cứu theo mã: trạng thái không lộ dữ liệu ngoài hợp đồng; đơn gom đủ tên khóa / chương trình / khoa', async () => {
@@ -1292,7 +1308,7 @@ test('tờ trình nháp: đúng 1 người (chính người đăng ký), bảng 
 });
 
 // ─── Router thật ───────────────────────────────────────────────────────────
-test('router thật: /draft/application chạy đúng route nháp; /:code/application và /:code/dossier không còn', async () => {
+test('router thật: /draft/application chạy đúng route nháp, không bị /:code/application bắt; /:code/dossier không còn', async () => {
 	reset();
 	const express = require('express');
 	const { errorHandler } = require('../../src/middlewares/errorHandler');
@@ -1323,11 +1339,12 @@ test('router thật: /draft/application chạy đúng route nháp; /:code/applic
 		assert.equal(res.headers.get('content-type'), registrationDocumentService.DOCX_MIME);
 		res = await post('/draft/proposal', DRAFT_BASE);
 		assert.equal(res.status, 200, 'draft proposal');
-		// Route /dossier và /application (tải đơn theo mã, bỏ 2026-12-03) không còn
+		// Route /dossier đã bỏ; /:code/application (Theo dõi đơn) sai mã ⇒ 404 chung
 		res = await post('/DKABCDEFGH23/dossier', { email: 'a@b.vn' });
 		assert.equal(res.status, 404);
-		res = await post('/DKABCDEFGH23/application', { national_id: '040301001234' });
+		res = await post('/DKZZZZZZZZ99/application', { national_id: '040301001234' });
 		assert.equal(res.status, 404);
+		assert.match(await res.text(), /Không tìm thấy đăng ký khớp/);
 		// /files/:kind: loại lạ bị chặn bằng validator trước khi nhận file
 		res = await post('/DKABCDEFGH23/files/dossier', { email: 'a@b.vn' });
 		assert.equal(res.status, 400);
