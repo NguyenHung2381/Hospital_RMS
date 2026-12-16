@@ -582,20 +582,34 @@ const removeSession = async (sessionId, actorId) => {
 // opts.onWrite(tx, id): ghi thêm (trường tùy chỉnh) trong CÙNG transaction của từng buổi —
 // buổi nào đã có trong lịch thì đã đủ trường tùy chỉnh. Lần trước lỗi giữa chừng thì gửi
 // lại cùng lịch: buổi đã lưu bị bỏ qua (đã đủ dữ liệu), buổi chưa lưu được tạo mới.
-/** @param {any} courseId @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
-const createSessionsBulk = async (courseId, data, actorId, { onWrite } = {}) => {
+// opts.sameLesson: chỉ coi là trùng khi cùng bài + cùng loại LT/TH (nhập kế hoạch giảng dạy tự
+// tạo buổi — bài khác học cùng ngày chưa đặt giờ không chặn buổi của bài này).
+/** @param {any} courseId @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any>, sameLesson?: boolean }} [opts] */
+const createSessionsBulk = async (
+	courseId,
+	data,
+	actorId,
+	{ onWrite, sameLesson = false } = {},
+) => {
 	await assertClassOpen(courseId, data.subject_id, data.class_id || null);
 	const { start_date, end_date, weekdays, start_time, end_time, room, subject_id } = data;
 	const classId = data.class_id || null;
 	assertIds(data.co_lecturer_ids, 'giảng viên chính');
+	assertIds(data.assistant_ids, 'trợ giảng');
 	const mains = splitMains(data.lecturer_id, data.co_lecturer_ids);
 	const lecturer_id = await lecturerAssignmentService.resolveSessionLecturer(
 		courseId,
 		mains.lecturerId,
 		actorId,
 	);
-	// Lịch lặp: mọi buổi cùng GV chính (nhiều người được), chưa có trợ giảng
-	const team = await resolveTeam(courseId, lecturer_id || null, mains.coIds, [], actorId);
+	// Lịch lặp: mọi buổi cùng GV chính (nhiều người được) và cùng trợ giảng
+	const team = await resolveTeam(
+		courseId,
+		lecturer_id || null,
+		mains.coIds,
+		data.assistant_ids || [],
+		actorId,
+	);
 	const weekdaySet = new Set((weekdays || []).map(Number));
 	const dates = [];
 	const cursor = new Date(`${start_date}T00:00:00Z`);
@@ -632,12 +646,19 @@ const createSessionsBulk = async (courseId, data, actorId, { onWrite } = {}) => 
           WHERE course_id = @course_id AND session_date = @session_date
             AND COALESCE(start_time, '') = COALESCE(@start_time, '')
             -- 2 lớp cùng chương trình học song song cùng giờ (khác phòng) vẫn được
-            AND COALESCE(class_id, '') = COALESCE(@class_id, '')`);
+            AND COALESCE(class_id, '') = COALESCE(@class_id, '')${
+							sameLesson
+								? `
+            -- buổi chưa ghi loại tính như LT (cùng quy ước bảng điểm)
+            AND COALESCE(subject_id, '') = COALESCE(@subject_id, '')
+            AND COALESCE(session_kind, 'theory') = COALESCE(@session_kind, 'theory')`
+								: ''
+						}`);
 			if (dup.recordset.length) return null;
 			await req().query(`
           INSERT INTO class_sessions (id, course_id, subject_id, class_id, lecturer_id, session_date, start_time, end_time, room, session_kind, created_by)
           VALUES (@new_id, @course_id, @subject_id, @class_id, @lecturer_id, @session_date, @start_time, @end_time, @room, @session_kind, @actor_id)`);
-			if (team.co.length) await writeTeam(newId, team, actorId, tx);
+			if (team.co.length || team.assistants.length) await writeTeam(newId, team, actorId, tx);
 			if (onWrite) await onWrite(tx, newId);
 			return newId;
 		});

@@ -327,6 +327,132 @@ test('dòng lỗi bị bỏ qua kèm lý do; dòng trống giữ nguyên', () =>
 	assert.match(warnings[7], /thời gian giảng sai/);
 });
 
+test('tự tạo buổi còn thiếu: lập buổi theo khoảng ngày, thứ, thời gian khóa', () => {
+	const lookups = {
+		...LOOKUPS(),
+		course: { id: 'KH1', start_date: '2026-11-20', end_date: '2026-12-31' },
+	};
+	const rows = [
+		// B1 chưa có buổi LT nào 28/11–30/11 (T7, CN, T2)
+		row(8, {
+			main_code: '1001',
+			main: 'Phạm Hồng Thái',
+			asst: 'Lê Văn C',
+			time: { from: '2026-11-28', to: '2026-11-30', start: null },
+		}),
+		// Có buổi TH trong khoảng ⇒ chỉ gán, không tạo
+		row(9, { kind: 'practice', main: 'Lê Văn C', time: day('2026-11-21') }),
+		// Không ghi thời gian ⇒ không biết tạo ngày nào
+		row(10, { code: 'DTLT_23_02', title: 'Bài hai', kind: 'practice', main: 'Lê Văn C' }),
+		// Lố khỏi thời gian khóa ⇒ chỉ tạo tới 31/12
+		row(11, {
+			code: 'DTLT_23_02',
+			title: 'Bài hai',
+			kind: 'practice',
+			main: 'Lê Văn C',
+			time: { from: '2026-12-30', to: '2027-01-02', start: '07:30' },
+		}),
+		// Trùng ngày dòng 8 vừa lập ⇒ bỏ qua
+		row(12, { main: 'Lê Văn C', time: day('2026-11-30') }),
+		// Ngoài thời gian khóa / dài quá 31 ngày
+		row(13, { kind: 'practice', main: 'Lê Văn C', time: day('2027-03-01') }),
+		row(14, {
+			code: 'DTLT_23_02',
+			title: 'Bài hai',
+			kind: 'practice',
+			main: 'Lê Văn C',
+			time: { from: '2026-11-01', to: '2026-12-15', start: null },
+		}),
+	];
+
+	// Tắt ⇒ như cũ: bỏ qua, nhắc bật tùy chọn
+	const off = buildPreview(rows.slice(0, 1), lookups);
+	assert.equal(off.items[0].status, 'skipped');
+	assert.match(off.items[0].note, /bật "Tự tạo buổi còn thiếu"/);
+
+	const { items, warnings } = buildPreview(rows, lookups, { createMissing: true });
+	assert.deepEqual(
+		items.map((i) => [i.row, i.status, i.sessions ?? null]),
+		[
+			[8, 'create', 3],
+			[9, 'update', 1],
+			[10, 'skipped', null],
+			[11, 'create', 2],
+			[12, 'skipped', null],
+			[13, 'skipped', null],
+			[14, 'skipped', null],
+		],
+	);
+	assert.deepEqual(items[0].dates, ['28/11/2026', '29/11/2026', '30/11/2026']);
+	assert.deepEqual(items[0].create, {
+		subject_id: 'B1',
+		session_kind: 'theory',
+		start_date: '2026-11-28',
+		end_date: '2026-11-30',
+		weekdays: [0, 1, 2, 3, 4, 5, 6],
+		start_time: null,
+		lecturer_id: 'GV1',
+		co_lecturer_ids: [],
+		assistant_ids: ['GV3'],
+	});
+	assert.deepEqual(items[3].dates, ['30/12/2026 07:30', '31/12/2026 07:30']);
+	assert.equal(items[3].create.end_date, '2026-12-31');
+	assert.match(warnings[0], /Dòng 10: .*ghi Thời gian giảng để tự tạo buổi/);
+	assert.match(warnings[1], /Dòng 12: buổi LT ngày 30\/11\/2026 đã do dòng 8 tạo/);
+	assert.match(warnings[2], /Dòng 13: .*nằm ngoài thời gian khóa/);
+	assert.match(warnings[3], /Dòng 14: .*dài quá 31 ngày/);
+
+	// Bỏ CN ⇒ dòng 8 chỉ còn T7 28/11 và T2 30/11
+	const noSunday = buildPreview(rows.slice(0, 1), lookups, {
+		createMissing: true,
+		weekdays: [1, 2, 3, 4, 5, 6],
+	});
+	assert.deepEqual(noSunday.items[0].dates, ['28/11/2026', '30/11/2026']);
+	const onlyWed = buildPreview(rows.slice(0, 1), lookups, { createMissing: true, weekdays: [3] });
+	assert.match(
+		onlyWed.items[0].note,
+		/không thuộc các thứ đã chọn|không ngày nào .* thuộc các thứ đã chọn/,
+	);
+});
+
+test('ghi: dòng tự tạo buổi gọi createSessionsBulk (chỉ trùng khi cùng bài + loại)', async () => {
+	const classSessionService = require('../../src/modules/training/courses/classSessionService');
+	const lecturerAssignmentService = require('../../src/modules/training/courses/lecturerAssignmentService');
+	const { commit } = require('../../src/modules/training/courses/sessionLecturerImportService');
+	const orig = {
+		bulk: classSessionService.createSessionsBulk,
+		sync: lecturerAssignmentService.syncLessonsFromSessions,
+	};
+	const calls = [];
+	let synced = [];
+	classSessionService.createSessionsBulk = async (courseId, data, actorId, opts) => {
+		calls.push({ courseId, data, actorId, opts });
+		return { created: 2, ids: ['N1', 'N2'], skipped: 1, warnings: [] };
+	};
+	lecturerAssignmentService.syncLessonsFromSessions = async (_c, ids) => {
+		synced = ids;
+		return { failed: [] };
+	};
+	try {
+		const create = { subject_id: 'B1', session_kind: 'theory', start_date: '2026-11-28' };
+		const out = await commit(
+			'KH1',
+			[{ row: 8, lesson_id: 'B1', status: 'create', sessions: 3, create }],
+			'U1',
+		);
+		assert.deepEqual(calls, [
+			{ courseId: 'KH1', data: create, actorId: 'U1', opts: { sameLesson: true } },
+		]);
+		assert.equal(out.created, 2);
+		assert.equal(out.updated, 0);
+		assert.match(out.warnings[0], /Dòng 8: 1 ngày đã có buổi cùng bài, cùng loại/);
+		assert.deepEqual(synced, ['B1']);
+	} finally {
+		classSessionService.createSessionsBulk = orig.bulk;
+		lecturerAssignmentService.syncLessonsFromSessions = orig.sync;
+	}
+});
+
 test('kèm giờ bắt đầu: tách 2 buổi cùng ngày cho 2 người', () => {
 	const l = LOOKUPS();
 	l.sessions.push(S('BH6', 'B1', '2026-11-21', '13:30', 'practice', 'GV1', 'Phạm Hồng Thái'));

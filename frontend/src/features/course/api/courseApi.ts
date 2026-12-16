@@ -595,7 +595,8 @@ export const createSessionsBulk = (
 ) => apiClient.post<{ created: number; skipped: number; warnings: string[] }>(`/courses/${seg(courseId)}/sessions/bulk`, data);
 
 // ─── Nhập kế hoạch giảng dạy (Excel) — sessionLecturerImportService ───
-export type SessionImportStatus = 'update' | 'unchanged' | 'skipped' | 'failed';
+/** 'create' = phần chưa có buổi, bật "Tự tạo buổi còn thiếu" ⇒ tạo buổi mới kèm giảng viên */
+export type SessionImportStatus = 'update' | 'create' | 'unchanged' | 'skipped' | 'failed';
 export interface TeachingPlanPerson {
 	name: string;
 	/** Mã nhân viên (giảng viên trong viện) */
@@ -636,15 +637,34 @@ export interface SessionImportResult {
 		sessions: number;
 		/** Số bài cần đồng bộ lại phân công theo bài */
 		resync?: number;
+		/** Số dòng sẽ tự tạo buổi / tổng số buổi sẽ tạo */
+		create?: number;
+		new_sessions?: number;
 		updated_sessions?: number;
+		created_sessions?: number;
 	};
 	rows: SessionImportRow[];
 	warnings: string[];
 }
-export const importSessionLecturers = (courseId: string, file: File, dryRun: boolean) => {
+export interface SessionImportOptions {
+	/** Phần chưa có buổi nào trong khoảng ngày ⇒ tạo buổi mới (1 buổi / ngày) */
+	createMissing?: boolean;
+	/** Các thứ được tạo buổi: 0 = CN … 6 = T7 */
+	weekdays?: number[];
+}
+export const importSessionLecturers = (
+	courseId: string,
+	file: File,
+	dryRun: boolean,
+	{ createMissing = false, weekdays }: SessionImportOptions = {},
+) => {
 	const form = new FormData();
 	form.append('file', file);
 	form.append('dry_run', dryRun ? '1' : '0');
+	if (createMissing) {
+		form.append('create_missing', '1');
+		if (weekdays) form.append('weekdays', weekdays.join(','));
+	}
 	return apiClient.postForm<SessionImportResult>(`/courses/${seg(courseId)}/sessions/lecturers/import`, form);
 };
 export const downloadSessionLecturerTemplate = (courseId: string, programId?: string | null) =>

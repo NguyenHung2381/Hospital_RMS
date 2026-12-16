@@ -74,3 +74,18 @@
 .bodyGap .summary {
 	margin-top: 0;
 }
+
+/* Tự tạo buổi còn thiếu: chọn các thứ trong tuần (giống "Tạo lịch lặp theo tuần") */
+.weekdays {
+	composes: weekdays from './SessionsTab.module.css';
+}
+.weekday {
+	composes: weekday from './SessionsTab.module.css';
+}
+.weekdayOn {
+	composes: weekdayOn from './SessionsTab.module.css';
+}
+.weekday:disabled {
+	cursor: default;
+	opacity: 0.6;
+}

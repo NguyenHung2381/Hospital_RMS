@@ -62,3 +62,32 @@ test('khoảng ngày không trúng thứ nào ⇒ không chạy bước đồng 
 	assert.equal(synced.length, before);
 	assert.equal(recomputeRan(), 0);
 });
+
+test('nhập kế hoạch tự tạo buổi: trùng chỉ khi cùng bài + loại; kèm trợ giảng', async () => {
+	fake.log.length = 0;
+	const out = await svc.createSessionsBulk(
+		'KH1',
+		{
+			...data,
+			start_date: '2026-12-14', // T2
+			end_date: '2026-12-14',
+			subject_id: 'BH2',
+			session_kind: 'practice',
+			lecturer_id: 'GV1',
+			assistant_ids: ['GV3'],
+		},
+		'U1',
+		{ sameLesson: true },
+	);
+	assert.equal(out.created, 1);
+	const dup = fake.log.find((l) => /SELECT 1 AS x FROM class_sessions/.test(l.text));
+	assert.match(dup.text, /COALESCE\(subject_id, ''\) = COALESCE\(@subject_id, ''\)/);
+	assert.match(
+		dup.text,
+		/COALESCE\(session_kind, 'theory'\) = COALESCE\(@session_kind, 'theory'\)/,
+	);
+	const team = fake.written(/INSERT INTO session_lecturers/);
+	assert.equal(team.length, 1);
+	assert.match(team[0].text, /'assistant'/);
+	assert.equal(team[0].inputs.ids, JSON.stringify(['GV3']));
+});

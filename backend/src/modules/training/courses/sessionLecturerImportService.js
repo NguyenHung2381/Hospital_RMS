@@ -12,8 +12,10 @@
  *    không gộp ô) ⇒ lấy bài của dòng trên.
  *  - Dòng áp cho các buổi của bài cùng loại LT / TH (buổi chưa ghi loại tính như LT — giống
  *    bảng điểm) có ngày trong khoảng "Thời gian giảng" (trống = mọi buổi của phần đó; ghi kèm
- *    giờ "(07:30)" ⇒ chỉ buổi bắt đầu đúng giờ đó). Không tự tạo buổi: phần chưa có buổi nào
- *    trong khoảng ⇒ bỏ qua dòng, nhắc xếp lịch trước.
+ *    giờ "(07:30)" ⇒ chỉ buổi bắt đầu đúng giờ đó). Phần chưa có buổi nào trong khoảng ⇒ bỏ
+ *    qua dòng, nhắc xếp lịch trước — trừ khi bật create_missing: tạo 1 buổi mỗi ngày trong
+ *    khoảng (cắt theo thời gian khóa, chỉ các thứ trong `weekdays`, tối đa MAX_CREATE_DAYS ngày
+ *    / dòng), đúng loại LT / TH, giờ bắt đầu nếu có, kèm giảng viên của dòng.
  *  - Mỗi buổi khớp: GV chính = đúng danh sách giảng viên chính của dòng (người đầu ở
  *    class_sessions.lecturer_id, người sau ở session_lecturers role 'main'), trợ giảng = đúng danh
  *    sách trợ giảng của dòng. Dòng trống cả GV chính lẫn trợ giảng ⇒ giữ nguyên.
@@ -179,6 +181,22 @@ const sessionLabel = (s) =>
 const rangeLabel = (from, to) =>
 	from === to ? `ngày ${fmtDateVN(from)}` : `khoảng ${fmtDateVN(from)}–${fmtDateVN(to)}`;
 
+// Tự tạo buổi: 1 dòng tối đa chừng này ngày (gõ nhầm năm không sinh hàng trăm buổi)
+const MAX_CREATE_DAYS = 31;
+const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6]; // 0 = CN … 6 = T7 (Date.getUTCDay)
+const DAY_MS = 86400000;
+const dayCount = (from, to) =>
+	Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1;
+/** Các ngày 'YYYY-MM-DD' trong [from, to] rơi vào các thứ `weekdays`. */
+const daysIn = (from, to, weekdays) => {
+	const out = [];
+	for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += DAY_MS) {
+		const d = new Date(t);
+		if (weekdays.has(d.getUTCDay())) out.push(ymdUtc(d));
+	}
+	return out;
+};
+
 const loadLookups = async (courseId) => {
 	const pool = await getPool();
 	const course = (
@@ -230,8 +248,16 @@ const pairPeople = (codeText, nameText, label) => {
 	};
 };
 
-const buildPreview = (rows, lookups) => {
+/**
+ * opts.createMissing: phần chưa có buổi nào trong khoảng ngày ⇒ lập buổi sẽ tạo (status 'create')
+ * thay vì bỏ qua; opts.weekdays: các thứ được tạo buổi (mặc định mọi ngày).
+ */
+const buildPreview = (rows, lookups, { createMissing = false, weekdays = ALL_WEEKDAYS } = {}) => {
 	const warnings = [];
+	const createDays = new Set(weekdays);
+	const courseFrom = ymdOf(lookups.course?.start_date);
+	const courseTo = ymdOf(lookups.course?.end_date);
+	const planned = new Map(); // bài|loại|giờ|ngày sẽ tạo → dòng đã lập buổi đó
 	const resolveByName = createLecturerResolver(lookups);
 	const resolveByStaff = createStaffResolver(lookups);
 	const byCode = new Map(lookups.lessons.filter((l) => l.code).map((l) => [cleanCode(l.code), l]));
@@ -313,18 +339,59 @@ const buildPreview = (rows, lookups) => {
 				(!start || hm(s.start_time) === start)
 			);
 		});
-		if (!matched.length)
+		const idsOf = (list) => (list || []).map((p) => p.id).sort();
+		const wantCo = idsOf(co);
+		const wantIds = idsOf(assistants);
+		if (!matched.length) {
+			const missing = `bài "${label}" chưa có buổi ${kindText} nào${from ? ` trong ${rangeLabel(from, to)}` : ''}${start ? ` lúc ${start}` : ''}`;
+			if (!createMissing)
+				return {
+					note: `${missing} — xếp buổi học trước, hoặc bật "Tự tạo buổi còn thiếu" rồi nhập lại.`,
+				};
+			if (!from) return { note: `${missing} — ghi Thời gian giảng để tự tạo buổi.` };
+			if (dayCount(from, to) > MAX_CREATE_DAYS)
+				return {
+					note: `${missing}; ${rangeLabel(from, to)} dài quá ${MAX_CREATE_DAYS} ngày — kiểm tra lại Thời gian giảng trước khi tự tạo buổi.`,
+				};
+			// Chỉ tạo trong thời gian khóa
+			const lo = courseFrom && courseFrom > from ? courseFrom : from;
+			const hi = courseTo && courseTo < to ? courseTo : to;
+			const dates = lo <= hi ? daysIn(lo, hi, createDays) : [];
+			if (!dates.length)
+				return {
+					note:
+						lo > hi
+							? `${missing}; ${rangeLabel(from, to)} nằm ngoài thời gian khóa (${rangeLabel(courseFrom, courseTo)}).`
+							: `${missing}; ${lo === hi ? `ngày ${fmtDateVN(lo)} không thuộc` : `không ngày nào trong khoảng ${fmtDateVN(lo)}–${fmtDateVN(hi)} thuộc`} các thứ đã chọn để tạo buổi.`,
+				};
+			const keyOf = (d) => [lesson.id, row.kind, start || '', d].join('|');
+			const dup = dates.find((d) => planned.has(keyOf(d)));
+			if (dup)
+				return {
+					note: `buổi ${kindText} ngày ${fmtDateVN(dup)} đã do dòng ${planned.get(keyOf(dup))} tạo — tách khoảng ngày để mỗi buổi chỉ thuộc 1 dòng.`,
+				};
+			dates.forEach((d) => planned.set(keyOf(d), row.r));
 			return {
-				note: `bài "${label}" chưa có buổi ${kindText} nào${from ? ` trong ${rangeLabel(from, to)}` : ''}${start ? ` lúc ${start}` : ''} — xếp buổi học trước rồi nhập lại.`,
+				dates: dates.map((d) => `${fmtDateVN(d)}${start ? ` ${start}` : ''}`),
+				// Dữ liệu cho createSessionsBulk: [lo, hi] theo `weekdays` ra đúng `dates`
+				create: {
+					subject_id: lesson.id,
+					session_kind: row.kind,
+					start_date: lo,
+					end_date: hi,
+					weekdays: [...createDays],
+					start_time: start,
+					lecturer_id: main.id,
+					co_lecturer_ids: wantCo,
+					assistant_ids: wantIds,
+				},
 			};
+		}
 		const taken = matched.find((s) => claimed.has(s.id));
 		if (taken)
 			return {
 				note: `buổi ${kindText} ${sessionLabel(taken)} đã thuộc dòng ${claimed.get(taken.id)} — tách khoảng ngày (hoặc ghi kèm giờ bắt đầu) để mỗi buổi chỉ thuộc 1 dòng.`,
 			};
-		const idsOf = (list) => (list || []).map((p) => p.id).sort();
-		const wantCo = idsOf(co);
-		const wantIds = idsOf(assistants);
 		const changes = [];
 		for (const s of matched) {
 			claimed.set(s.id, row.r);
@@ -352,6 +419,16 @@ const buildPreview = (rows, lookups) => {
 			items.push({ ...base, status: 'skipped', note: out.note });
 			continue;
 		}
+		if (out.create) {
+			items.push({
+				...base,
+				status: 'create',
+				sessions: out.dates.length,
+				dates: out.dates,
+				create: out.create,
+			});
+			continue;
+		}
 		items.push({
 			...base,
 			status: out.changes.length ? 'update' : 'unchanged',
@@ -371,10 +448,13 @@ const summarize = (items) => ({
 	skipped: items.filter((i) => i.status === 'skipped').length,
 	sessions: items.reduce((n, i) => n + (i.changed || 0), 0),
 	resync: items.filter((i) => i.resync).length,
+	// Dòng sẽ tự tạo buổi / tổng số buổi sẽ tạo
+	create: items.filter((i) => i.status === 'create').length,
+	new_sessions: items.reduce((n, i) => n + (i.status === 'create' ? i.sessions : 0), 0),
 });
 
-// Bản gửi về giao diện: bỏ `changes` (mã giảng viên nội bộ để ghi) và mã bài nội bộ
-const publicItem = ({ changes: _changes, lesson_id: _lessonId, ...rest }) => rest;
+// Bản gửi về giao diện: bỏ `changes` / `create` (mã giảng viên nội bộ để ghi) và mã bài nội bộ
+const publicItem = ({ changes: _changes, create: _create, lesson_id: _lessonId, ...rest }) => rest;
 
 const RESYNC_NOTE =
 	'Các buổi đã đúng file nhưng phân công giảng viên theo bài chưa khớp các buổi — sẽ đồng bộ lại.';
@@ -385,7 +465,9 @@ const RESYNC_NOTE =
  * 'update' thì lúc ghi đằng nào cũng đồng bộ.
  */
 const markOutOfSync = async (courseId, items) => {
-	const updating = new Set(items.filter((i) => i.status === 'update').map((i) => i.lesson_id));
+	const updating = new Set(
+		items.filter((i) => i.status === 'update' || i.status === 'create').map((i) => i.lesson_id),
+	);
 	const idle = items.filter((i) => i.status === 'unchanged' && !updating.has(i.lesson_id));
 	if (!idle.length) return;
 	const stale = new Set(
@@ -409,8 +491,31 @@ const commit = async (courseId, items, actorId) => {
 	const warnings = [];
 	const lessonIds = new Set();
 	let updated = 0;
+	let created = 0;
 	try {
 		for (const item of items) {
+			if (item.status === 'create') {
+				// Mỗi buổi 1 transaction (createSessionsBulk) — lỗi giữa chừng thì nhập lại: buổi đã
+				// tạo được khớp như buổi có sẵn, phần còn thiếu mới tạo tiếp
+				try {
+					const out = await classSessionService.createSessionsBulk(courseId, item.create, actorId, {
+						sameLesson: true,
+					});
+					created += out.created;
+					lessonIds.add(item.lesson_id);
+					if (out.skipped)
+						warnings.push(
+							`Dòng ${item.row}: ${out.skipped} ngày đã có buổi cùng bài, cùng loại — không tạo thêm.`,
+						);
+					warnings.push(...out.warnings);
+				} catch (err) {
+					if (!err.statusCode) throw err;
+					item.status = 'failed';
+					item.note = err.message;
+					warnings.push(`Dòng ${item.row}: ${err.message}`);
+				}
+				continue;
+			}
 			if (item.status !== 'update') continue;
 			if (item.resync) {
 				lessonIds.add(item.lesson_id);
@@ -449,14 +554,28 @@ const commit = async (courseId, items, actorId) => {
 				`Bài "${nameOf.get(f.lessonId) || f.lessonId}": đã lưu giảng viên các buổi nhưng chưa cập nhật được phân công giảng viên theo bài (${f.message}) — xử lý xong thì nhập lại file để đồng bộ.`,
 			);
 	}
-	return { updated, warnings: [...new Set(warnings)] };
+	return { updated, created, warnings: [...new Set(warnings)] };
 };
 
-const importExcel = async ({ courseId, buffer, dry_run }, actorId) => {
+/**
+ * create_missing: tự tạo buổi cho phần chưa có buổi nào (xem buildPreview); weekdays: các thứ
+ * được tạo buổi (0 = CN … 6 = T7), bỏ trống = mọi ngày.
+ */
+const importExcel = async (
+	{ courseId, buffer, dry_run, create_missing = false, weekdays = null },
+	actorId,
+) => {
+	const days = weekdays == null ? ALL_WEEKDAYS : weekdays;
+	if (
+		!Array.isArray(days) ||
+		!days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) ||
+		(create_missing && !days.length)
+	)
+		throw badRequest('Các thứ được tạo buổi không hợp lệ — chọn ít nhất 1 thứ trong tuần.');
 	const rows = await parseWorkbook(buffer);
 	if (!rows.length) throw badRequest('File không có dòng bài học nào.');
 	const lookups = await loadLookups(courseId);
-	const preview = buildPreview(rows, lookups);
+	const preview = buildPreview(rows, lookups, { createMissing: !!create_missing, weekdays: days });
 	await markOutOfSync(courseId, preview.items);
 	if (dry_run)
 		return {
@@ -468,7 +587,11 @@ const importExcel = async ({ courseId, buffer, dry_run }, actorId) => {
 	const done = await commit(courseId, preview.items, actorId);
 	return {
 		dry_run: false,
-		summary: { ...summarize(preview.items), updated_sessions: done.updated },
+		summary: {
+			...summarize(preview.items),
+			updated_sessions: done.updated,
+			created_sessions: done.created,
+		},
 		rows: preview.items.map(publicItem),
 		warnings: [...preview.warnings, ...done.warnings],
 	};
