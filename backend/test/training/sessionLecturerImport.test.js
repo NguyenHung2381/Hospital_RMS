@@ -233,7 +233,12 @@ test('nhiều giảng viên chính (dấu ;): người đầu là GV chính đ�
 				asst: 'Phạm Hồng Thái',
 				time: day('2026-11-21'),
 			}),
-			row(5, { kind: 'practice', main: 'Lê Văn C', asst: 'Phạm Hồng Thái', time: day('2026-11-22') }),
+			row(5, {
+				kind: 'practice',
+				main: 'Lê Văn C',
+				asst: 'Phạm Hồng Thái',
+				time: day('2026-11-22'),
+			}),
 		],
 		l,
 	);
@@ -241,7 +246,14 @@ test('nhiều giảng viên chính (dấu ;): người đầu là GV chính đ�
 	l.sessions[2].co_lecturers = [];
 	assert.equal(
 		buildPreview(
-			[row(4, { kind: 'practice', main: 'Lê Văn C; Trần Thị B', asst: 'Phạm Hồng Thái', time: day('2026-11-21') })],
+			[
+				row(4, {
+					kind: 'practice',
+					main: 'Lê Văn C; Trần Thị B',
+					asst: 'Phạm Hồng Thái',
+					time: day('2026-11-21'),
+				}),
+			],
 			l,
 		).items[0].status,
 		'update',
