@@ -1,5 +1,7 @@
+import { useMemo, useState } from 'react';
 import { BookOpenSvg, CalendarSvg, ChevRSvg, DownloadSvg, LayersSvg } from '@/assets/icons';
-import { Button } from '@/shared/components';
+import { Button, SearchInput } from '@/shared/components';
+import { foldText } from '@/shared/utils/helper';
 import type { CourseProgramLink } from '../types/course.type';
 import { programClassStatus, programDates } from '../utils/programClass';
 import styles from './CourseProgramList.module.css';
@@ -34,6 +36,17 @@ export function CourseProgramList({
 	/** Mở hộp xuất danh sách học viên ra Excel. */
 	onExport?: () => void;
 }) {
+	// Tìm theo tên / mã chương trình, không phân biệt dấu. STT giữ theo thứ tự trong khóa.
+	const [query, setQuery] = useState('');
+	const q = foldText(query.trim());
+	const rows = useMemo(
+		() =>
+			links
+				.map((l, i) => ({ l, no: i + 1 }))
+				.filter(({ l }) => !q || foldText(`${l.program_name} ${l.program_code ?? ''}`).includes(q)),
+		[links, q],
+	);
+
 	return (
 		<section aria-labelledby='course-programs-title'>
 			<div className={styles.head}>
@@ -47,6 +60,13 @@ export function CourseProgramList({
 					<p className={styles.hint}>Chọn một chương trình để quản lý học viên, bài học, tài liệu, thi và kết quả.</p>
 				</div>
 				<div className={styles.headActions}>
+					{links.length > 1 && (
+						<SearchInput
+							value={query}
+							onChange={setQuery}
+							placeholder='Tìm chương trình...'
+						/>
+					)}
 					{onExport && (
 						<Button
 							variant='secondary'
@@ -97,7 +117,8 @@ export function CourseProgramList({
 					<span>Tình trạng lớp</span>
 					<span />
 				</div>
-				{links.map((l, i) => {
+				{rows.length === 0 && <p className={styles.empty}>Không có chương trình nào khớp &quot;{query.trim()}&quot;.</p>}
+				{rows.map(({ l, no }) => {
 					const st = statsOf(l.program_id);
 					const cls = programClassStatus(l);
 					const dates = programDates(l);
@@ -108,7 +129,7 @@ export function CourseProgramList({
 							className={styles.row}
 							onClick={() => onOpen(l.program_id)}
 						>
-							<span className={styles.cIdx}>{i + 1}</span>
+							<span className={styles.cIdx}>{no}</span>
 							<span className={styles.cMain}>
 								<span
 									className={styles.icon}
