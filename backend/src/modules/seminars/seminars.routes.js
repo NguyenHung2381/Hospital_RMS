@@ -6,6 +6,8 @@ const partRules = require('./seminarParticipantValidators');
 const testService = require('./seminarTestService');
 const documentService = require('./seminarDocumentService');
 const fs = require('fs');
+const path = require('path');
+const { UPLOADS_ROOT } = require('../../utils/uploadPaths');
 const { createTrainingUpload } = require('../../middlewares/upload');
 const { notFound } = require('../../utils/httpError');
 const cmeRequirementService = require('../cme/cmeRequirementService');
@@ -446,7 +448,13 @@ const seminarExists = asyncHandler(async (req, _res, next) => {
 		throw notFound('Sự kiện không tồn tại.');
 	next();
 });
-const discardUpload = (req) => req.file?.path && fs.promises.unlink(req.file.path).catch(() => {});
+// Chỉ xoá file nằm trong thư mục upload (multer đặt tên ngẫu nhiên, vẫn chặn path traversal)
+const discardUpload = (req) => {
+	if (!req.file?.path) return undefined;
+	const diskPath = path.resolve(req.file.path);
+	if (!diskPath.startsWith(UPLOADS_ROOT + path.sep)) return undefined;
+	return fs.promises.unlink(diskPath).catch(() => {});
+};
 const withUpload = (fn) =>
 	asyncHandler(async (req, res) => {
 		try {
