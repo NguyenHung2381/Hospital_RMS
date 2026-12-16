@@ -124,6 +124,17 @@ export interface TimesheetRow {
 	courses: string | null;
 	/** Điểm danh theo ca (Ca & điểm danh) của các ca bắt đầu ngày này — ghi từ lượt chấm */
 	shifts: TimesheetShift[];
+	/** Chương trình / khóa học viên đang học vào ngày này (ghi danh đã duyệt) */
+	enrollments?: TimesheetEnrollment[];
+}
+
+export interface TimesheetEnrollment {
+	course_id: string;
+	course_name: string;
+	program_id: string | null;
+	program_name: string | null;
+	/** Ngày của ghi danh không bao ngày này — ghi danh gần nhất, chỉ để tham khảo */
+	off_dates?: boolean;
 }
 
 export interface TimesheetShift {

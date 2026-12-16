@@ -50,6 +50,9 @@ const timesheetQuery = (src) => [
 	src('from').isISO8601({ strict: true }).withMessage('Chọn ngày bắt đầu'),
 	src('to').isISO8601({ strict: true }).withMessage('Chọn ngày kết thúc'),
 	src('device_id').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
+	// Lọc theo khóa / chương trình đang học (chỉ áp cho file Excel — màn hình lọc tại chỗ)
+	src('course_id').optional({ values: 'falsy' }).isString().isLength({ max: 20 }),
+	src('program_id').optional({ values: 'falsy' }).isString().isLength({ max: 20 }),
 ];
 router.get(
 	'/timesheet',

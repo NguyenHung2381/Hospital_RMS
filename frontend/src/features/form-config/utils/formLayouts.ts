@@ -286,7 +286,7 @@ const FORM_LAYOUTS: Record<string, Record<string, FormLayout>> = {
 				},
 				{
 					title: 'Thông tin in trên giấy tờ',
-					rows: [['practice_code', 'sending_unit'], ['professional_field', 'practice_form'], ['note']],
+					rows: [['practice_code', 'sending_unit'], ['professional_field', 'practice_form'], ['vehicle_plate'], ['note']],
 				},
 				custom,
 			],

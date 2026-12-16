@@ -10,10 +10,16 @@ import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
 import { saveBlob } from '@/shared/utils/saveBlob';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { attendanceDeviceApi } from '../api/attendanceDeviceApi';
-import type { AttendanceDevice, Timesheet, TimesheetRow, TimesheetShift } from '../types/attendanceDevice.type';
+import type {
+	AttendanceDevice,
+	Timesheet,
+	TimesheetEnrollment,
+	TimesheetRow,
+	TimesheetShift,
+} from '../types/attendanceDevice.type';
 import { deviceLabel } from '../utils/labels';
 import styles from '../pages/AttendanceDevices.module.css';
 import { foldText } from '@/shared/utils/helper';
@@ -24,8 +30,6 @@ const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Chấm lại trong vài phút sau lượt đầu = chấm lặp, chưa phải giờ ra
 // (backend utils/attendanceShift.REPEAT_PUNCH_MIN)
 const REPEAT_PUNCH_MIN = 5;
-// Số giờ chấm hiện sẵn trong 1 dòng; còn lại bấm "+N" để mở
-const TIMES_SHOWN = 6;
 
 const addDays = (iso: string, n: number) => toIsoDate(new Date(Date.parse(`${iso}T00:00:00`) + n * DAY_MS));
 const spanDays = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
@@ -54,6 +58,118 @@ const groupTimes = (times: string) => {
 	}
 	return out;
 };
+
+const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** Trục giờ chung của cột "Giờ vào – ra" (giờ nguyên, ít nhất 8 tiếng) */
+type Axis = { start: number; end: number; labels: number[] };
+const buildAxis = (rows: TimesheetRow[]): Axis => {
+	let lo = Infinity;
+	let hi = -Infinity;
+	for (const r of rows) {
+		lo = Math.min(lo, toMin(r.first_time));
+		hi = Math.max(hi, toMin(r.last_time));
+		for (const sh of r.shifts) {
+			if (!sh.shift_start || !sh.shift_end || sh.shift_end <= sh.shift_start) continue;
+			lo = Math.min(lo, toMin(sh.shift_start));
+			hi = Math.max(hi, toMin(sh.shift_end));
+		}
+	}
+	let start = Number.isFinite(lo) ? Math.floor(lo / 60) : 7;
+	let end = Number.isFinite(hi) ? Math.ceil(hi / 60) : 17;
+	if (end <= start) end = start + 1;
+	while (end - start < 8 && (start > 0 || end < 24)) {
+		if (start > 0) start -= 1;
+		if (end - start < 8 && end < 24) end += 1;
+	}
+	const step = end - start > 12 ? 3 : 2;
+	const labels: number[] = [];
+	for (let h = Math.ceil(start / step) * step; h <= end; h += step) labels.push(h);
+	return { start, end, labels };
+};
+const pct = (min: number, a: Axis) => ((min - a.start * 60) / ((a.end - a.start) * 60)) * 100;
+
+/** Dòng ghi chú dưới thanh giờ: chấm giữa chừng, chấm lặp, máy (khi có nhiều máy) */
+const punchNote = (r: TimesheetRow, groups: { t: string; n: number }[], showDevice: boolean) => {
+	const parts: string[] = [];
+	const out = hasOut(r);
+	const ends = out ? [0, groups.length - 1] : [0];
+	const middle = groups.filter((_, i) => !ends.includes(i)).map((g) => (g.n > 1 ? `${g.t} ×${g.n}` : g.t));
+	if (out && middle.length) parts.push(`giữa ${middle.join(', ')}`);
+	const repeats = groups.filter((g, i) => g.n > 1 && (out ? ends.includes(i) : true)).map((g) => `${g.t} ×${g.n}`);
+	if (repeats.length) parts.push(`chấm lặp ${repeats.join(', ')}`);
+	if (parts.length) parts.unshift(`${r.punch_count} lượt`);
+	if (showDevice && r.devices) parts.push(r.devices);
+	return parts.join(' · ');
+};
+
+/** Thanh giờ trong ngày: khung ca (nền), khoảng vào → ra, mỗi lượt chấm một chấm */
+function DayBar({ r, axis, warn }: { r: TimesheetRow; axis: Axis; warn: boolean }) {
+	const groups = groupTimes(r.times);
+	const out = hasOut(r);
+	const a = pct(toMin(r.first_time), axis);
+	const b = pct(toMin(r.last_time), axis);
+	return (
+		<div
+			className={styles.dayBar}
+			style={{ '--hours': axis.end - axis.start } as CSSProperties}
+			aria-hidden='true'
+		>
+			{r.shifts
+				.filter((sh) => sh.shift_start && sh.shift_end && sh.shift_end > sh.shift_start)
+				.map((sh) => {
+					const x = pct(toMin(sh.shift_start!), axis);
+					return (
+						<span
+							key={`w-${sh.session_id ?? sh.shift_id ?? 'free'}`}
+							className={styles.barShift}
+							style={{ left: `${x}%`, width: `${pct(toMin(sh.shift_end!), axis) - x}%` }}
+						/>
+					);
+				})}
+			{out && (
+				<span
+					className={styles.barSpan}
+					style={{ left: `${a}%`, width: `${b - a}%` }}
+				/>
+			)}
+			{groups.map((g, i) => (
+				<span
+					key={`${g.t}-${i}`}
+					className={warn ? styles.barDotWarn : styles.barDot}
+					style={{ left: `${pct(toMin(g.t), axis)}%` }}
+					title={g.n > 1 ? `${g.t} (chấm ${g.n} lần)` : g.t}
+				/>
+			))}
+		</div>
+	);
+}
+
+/** Chương trình (đậm) · khóa (chữ nhỏ) học viên đang học. Cả bảng chỉ 1 khóa ⇒ bỏ dòng khóa lặp lại */
+function EnrollmentList({ list, oneCourse }: { list: TimesheetEnrollment[]; oneCourse: boolean }) {
+	return (
+		<ul className={styles.enrollList}>
+			{list.map((e) => (
+				<li key={`${e.course_id}|${e.program_id ?? ''}`}>
+					<div className={styles.programName}>{e.program_name ?? e.course_name}</div>
+					{((e.program_name && !oneCourse) || e.off_dates) && (
+						<div className={tbl.cellSub}>
+							{e.program_name && !oneCourse && e.course_name}
+							{e.off_dates && (
+								<span
+									className={styles.offDates}
+									title='Ngày bắt đầu – kết thúc của ghi danh không bao ngày này: đây là ghi danh gần nhất của học viên. Kiểm tra lại ngày ghi danh trong khóa.'
+								>
+									{e.program_name && !oneCourse ? ' · ' : ''}ngoài thời gian ghi danh
+								</span>
+							)}
+						</div>
+					)}
+				</li>
+			))}
+		</ul>
+	);
+}
 
 type Issue = 'late' | 'early' | 'no_out' | 'absent' | 'unknown';
 const ISSUES: { key: Issue; label: string }[] = [
@@ -98,14 +214,31 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 	const from = ISO_RE.test(pFrom) ? pFrom : today;
 	const to = ISO_RE.test(pTo) && pTo >= from ? pTo : from > today ? from : today;
 	const deviceId = Number(params.get('device')) || '';
+	const courseId = params.get('course') ?? '';
+	const programId = params.get('program') ?? '';
 	const tooLong = spanDays(from, to) >= MAX_DAYS;
 
-	const setFilter = (next: { from?: string; to?: string; device?: number | '' }) => {
+	const setFilter = (next: { from?: string; to?: string; device?: number | ''; course?: string; program?: string }) => {
 		const f = next.from ?? from;
 		let t = next.to ?? to;
 		if (t < f) t = f;
-		const d = next.device !== undefined ? next.device : deviceId;
-		setParams({ from: f, to: t, ...(d ? { device: String(d) } : {}) }, { replace: true });
+		// Đọc bộ lọc khác từ URL hiện tại (không từ lần render trước) — đổi 2 ô liền nhau không mất ô kia
+		setParams(
+			(prev) => {
+				const d = next.device !== undefined ? next.device : prev.get('device') || '';
+				const c = next.course ?? prev.get('course') ?? '';
+				const p = next.program ?? prev.get('program') ?? '';
+				return {
+					from: f,
+					to: t,
+					...(d ? { device: String(d) } : {}),
+					...(c ? { course: c } : {}),
+					...(p ? { program: p } : {}),
+				};
+			},
+			{ replace: true },
+		);
+		pg.setPage(1);
 	};
 
 	const preset: Preset | null =
@@ -118,7 +251,6 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 
 	const [search, setSearch] = useState('');
 	const [issue, setIssue] = useState<Issue | ''>('');
-	const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 	const [refreshKey, setRefreshKey] = useState(0);
 	const loadKey = JSON.stringify([from, to, deviceId]);
 	const [data, setData] = useState<{ key: string; sheet: Timesheet | null } | null>(null);
@@ -145,12 +277,40 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 		};
 	}, [from, to, deviceId, refreshKey, loadKey, tooLong]);
 
-	const all = useMemo(() => (sheet?.rows ?? []).map((r) => ({ ...r, shifts: r.shifts ?? [] })), [sheet]);
+	const all = useMemo(
+		() => (sheet?.rows ?? []).map((r) => ({ ...r, shifts: r.shifts ?? [], enrollments: r.enrollments ?? [] })),
+		[sheet],
+	);
+
+	// Bộ lọc khóa / chương trình: lựa chọn lấy từ ghi danh của người có trong bảng, kèm số người
+	const courseOpts = new Map<string, { name: string; pins: Set<string> }>();
+	const programOpts = new Map<string, { name: string; pins: Set<string> }>();
+	for (const r of all)
+		for (const e of r.enrollments) {
+			const c = courseOpts.get(e.course_id) ?? { name: e.course_name, pins: new Set<string>() };
+			c.pins.add(r.pin);
+			courseOpts.set(e.course_id, c);
+			if (!e.program_id || (courseId && e.course_id !== courseId)) continue;
+			const p = programOpts.get(e.program_id) ?? { name: e.program_name ?? e.program_id, pins: new Set<string>() };
+			p.pins.add(r.pin);
+			programOpts.set(e.program_id, p);
+		}
+	const byName = <T extends { name: string }>(m: Map<string, T>) =>
+		[...m.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name, 'vi'));
+	const enrollFiltered = !!(courseId || programId);
+	const scoped = enrollFiltered
+		? all.filter((r) =>
+				r.enrollments.some(
+					(e) => (!courseId || e.course_id === courseId) && (!programId || e.program_id === programId),
+				),
+			)
+		: all;
+
 	// Không bọc useMemo: phụ thuộc `today` (tính mỗi lần render) — React Compiler tự ghi nhớ
 	const issueCounts: Record<Issue, number> = { late: 0, early: 0, no_out: 0, absent: 0, unknown: 0 };
-	for (const r of all) for (const i of ISSUES) if (hasIssue(r, i.key, today)) issueCounts[i.key] += 1;
+	for (const r of scoped) for (const i of ISSUES) if (hasIssue(r, i.key, today)) issueCounts[i.key] += 1;
 	const q = foldText(search.trim());
-	const rows = all.filter(
+	const rows = scoped.filter(
 		(r) =>
 			(!issue || hasIssue(r, issue, today)) &&
 			(!q || foldText(`${r.trainee_name ?? ''} ${r.trainee_id ?? ''} ${r.pin}`).includes(q)),
@@ -163,8 +323,11 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 		d.punches += r.punch_count;
 		dayTotals.set(r.work_date, d);
 	}
-	const showShifts = all.some((r) => r.shifts.length > 0);
-	const colCount = showShifts ? 6 : 5;
+	const showShifts = scoped.some((r) => r.shifts.length > 0);
+	const showDevice = new Set(scoped.map((r) => r.devices)).size > 1;
+	const oneCourse = !!courseId || courseOpts.size === 1;
+	const colCount = showShifts ? 4 : 3;
+	const axis = buildAxis(rows);
 	const pg = useClientPaging(rows, 50);
 
 	const pickIssue = (k: Issue | '') => {
@@ -175,7 +338,13 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 	const exportExcel = async () => {
 		setExporting(true);
 		try {
-			const blob = await attendanceDeviceApi.exportTimesheet({ from, to, device_id: deviceId });
+			const blob = await attendanceDeviceApi.exportTimesheet({
+				from,
+				to,
+				device_id: deviceId,
+				course_id: courseId,
+				program_id: programId,
+			});
 			saveBlob(blob, from === to ? `bang-cong-${from}.xlsx` : `bang-cong-${from}-den-${to}.xlsx`);
 		} catch (e) {
 			showToast('error', e instanceof Error ? e.message : 'Xuất Excel thất bại');
@@ -184,7 +353,16 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 		}
 	};
 
-	const s = sheet?.summary;
+	// Tóm tắt theo phạm vi đang lọc khóa / chương trình (server tính cho toàn bộ)
+	const s = sheet?.summary
+		? enrollFiltered
+			? {
+					punches: scoped.reduce((n, r) => n + r.punch_count, 0),
+					people: new Set(scoped.map((r) => r.pin)).size,
+					days: new Set(scoped.map((r) => r.work_date)).size,
+				}
+			: sheet.summary
+		: undefined;
 	const rangeLabel = from === to ? `ngày ${formatDateVN(from)}` : `${formatDateVN(from)} – ${formatDateVN(to)}`;
 	const anyIssue = ISSUES.some((i) => issueCounts[i.key] > 0);
 
@@ -192,8 +370,8 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 		const key = `${r.work_date}|${r.pin}`;
 		const out = hasOut(r);
 		const groups = groupTimes(r.times);
-		const open = expanded.has(key);
-		const shown = open ? groups : groups.slice(0, TIMES_SHOWN);
+		const noOutIssue = !out && hasIssue(r, 'no_out', today);
+		const note = punchNote(r, groups, showDevice);
 		return (
 			<tr
 				key={key}
@@ -203,7 +381,7 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 					{r.trainee_name ? (
 						<>
 							<div className={tbl.cellTitle}>{r.trainee_name}</div>
-							<div className={tbl.cellSub}>{r.trainee_id}</div>
+							<div className={`${tbl.cellSub} ${styles.traineeId}`}>{r.trainee_id}</div>
 						</>
 					) : (
 						<>
@@ -217,6 +395,16 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 								Không khớp học viên
 							</div>
 						</>
+					)}
+				</td>
+				<td className={`${base.td} ${styles.programCell}`}>
+					{r.enrollments?.length ? (
+						<EnrollmentList
+							list={r.enrollments}
+							oneCourse={oneCourse}
+						/>
+					) : (
+						<span className={base.descText}>{r.trainee_id ? 'Không có ghi danh đang học' : '—'}</span>
 					)}
 				</td>
 				{showShifts && (
@@ -262,59 +450,31 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 						)}
 					</td>
 				)}
-				<td className={`${base.td} ${styles.timeCell} ${styles.inCell}`}>
-					<span className={styles.timeBig}>{r.first_time.slice(0, 5)}</span>
-				</td>
-				<td className={`${base.td} ${styles.timeCell} ${styles.outCell}`}>
-					{out ? (
-						<>
-							<span className={styles.timeBig}>{r.last_time.slice(0, 5)}</span>
-							<div className={tbl.cellSub}>{spanText(r.span_minutes)}</div>
-						</>
-					) : (
-						<>
-							<span className={styles.timeNone}>—</span>
-							<div className={tbl.cellSub}>{r.punch_count > 1 ? 'Chỉ chấm lặp' : 'Chấm 1 lần'}</div>
-						</>
-					)}
-				</td>
-				<td className={`${base.td} ${styles.punchCell}`}>
-					<div className={styles.punchCount}>{r.punch_count} lượt</div>
-					{r.punch_count > 1 && (
-						<div className={styles.chips}>
-							{shown.map((g, i) => (
-								<span
-									key={`${g.t}-${i}`}
-									className={styles.chip}
-									title={g.n > 1 ? `Chấm ${g.n} lần lúc ${g.t}` : undefined}
-								>
-									{g.t}
-									{g.n > 1 && <span className={styles.chipTimes}>×{g.n}</span>}
-								</span>
-							))}
-							{groups.length > TIMES_SHOWN && (
-								<button
-									type='button'
-									className={styles.chipMore}
-									aria-expanded={open}
-									onClick={() =>
-										setExpanded((prev) => {
-											const next = new Set(prev);
-											if (open) next.delete(key);
-											else next.add(key);
-											return next;
-										})
-									}
-								>
-									{open ? 'Thu gọn' : `+${groups.length - TIMES_SHOWN}`}
-								</button>
-							)}
-						</div>
-					)}
-				</td>
-				<td className={`${base.td} ${styles.courseCell}`}>
-					{r.courses ? <div>{r.courses}</div> : <div className={base.descText}>Chưa ghép buổi học</div>}
-					<div className={tbl.cellSub}>{r.devices}</div>
+				<td className={`${base.td} ${styles.dayCell}`}>
+					<div className={styles.dayHead}>
+						<span
+							className={styles.inOut}
+							aria-label={out ? `Vào ${r.first_time.slice(0, 5)}, ra ${r.last_time.slice(0, 5)}` : `Vào ${r.first_time.slice(0, 5)}, chưa có giờ ra`}
+						>
+							{r.first_time.slice(0, 5)}
+							<span
+								className={styles.inOutSep}
+								aria-hidden='true'
+							>
+								–
+							</span>
+							{out ? r.last_time.slice(0, 5) : <span className={styles.timeNone}>--:--</span>}
+						</span>
+						<span className={noOutIssue ? styles.spanWarn : styles.spanText}>
+							{out ? spanText(r.span_minutes) : r.punch_count > 1 ? 'Chỉ chấm lặp' : 'Chấm 1 lần'}
+						</span>
+					</div>
+					<DayBar
+						r={r}
+						axis={axis}
+						warn={noOutIssue}
+					/>
+					{note && <div className={styles.punchNote}>{note}</div>}
 				</td>
 			</tr>
 		);
@@ -382,6 +542,48 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 							value={d.id}
 						>
 							{deviceLabel(d)}
+						</option>
+					))}
+				</select>
+				<select
+					className={`${tbl.filterSelect} ${styles.enrollFilter} ${courseId ? tbl.filterActive : ''}`}
+					value={courseId}
+					onChange={(e) => {
+						const c = e.target.value;
+						// Chương trình đang chọn không thuộc khóa mới ⇒ bỏ chọn chương trình
+						const keep =
+							!programId ||
+							!c ||
+							all.some((r) => r.enrollments.some((x) => x.course_id === c && x.program_id === programId));
+						setFilter({ course: c, ...(keep ? {} : { program: '' }) });
+					}}
+					aria-label='Lọc theo khóa học'
+				>
+					<option value=''>Khóa: tất cả</option>
+					{courseId && !courseOpts.has(courseId) && <option value={courseId}>Khóa đã chọn (0)</option>}
+					{byName(courseOpts).map(([id, c]) => (
+						<option
+							key={id}
+							value={id}
+						>
+							{c.name} ({c.pins.size})
+						</option>
+					))}
+				</select>
+				<select
+					className={`${tbl.filterSelect} ${styles.enrollFilter} ${programId ? tbl.filterActive : ''}`}
+					value={programId}
+					onChange={(e) => setFilter({ program: e.target.value })}
+					aria-label='Lọc theo chương trình'
+				>
+					<option value=''>Chương trình: tất cả</option>
+					{programId && !programOpts.has(programId) && <option value={programId}>Chương trình đã chọn (0)</option>}
+					{byName(programOpts).map(([id, p]) => (
+						<option
+							key={id}
+							value={id}
+						>
+							{p.name} ({p.pins.size})
 						</option>
 					))}
 				</select>
@@ -470,12 +672,34 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 				<table className={`${base.table} ${styles.timesheetTable}`}>
 					<thead>
 						<tr>
-							<th className={base.th}>Học viên</th>
+							<th className={`${base.th} ${styles.personTh}`}>Học viên</th>
+							<th className={`${base.th} ${styles.programTh}`}>
+								Chương trình · khóa
+								{/* Cả bảng 1 khóa: tên khóa ghi 1 lần ở đây thay vì lặp mỗi dòng (::after — nhãn cột trên điện thoại giữ ngắn) */}
+								{oneCourse && (
+									<span
+										className={styles.thSub}
+										data-text={courseOpts.get(courseId)?.name ?? (courseOpts.size === 1 ? [...courseOpts.values()][0].name : '')}
+									/>
+								)}
+							</th>
 							{showShifts && <th className={base.th}>Ca</th>}
-							<th className={base.th}>Vào</th>
-							<th className={base.th}>Ra</th>
-							<th className={base.th}>Lượt chấm</th>
-							<th className={base.th}>Khóa học · máy</th>
+							<th className={`${base.th} ${styles.dayTh}`}>
+								Giờ vào – ra
+								{/* Mốc giờ của thanh giờ — chữ nằm trong ::after (data-h) để nhãn cột trên điện thoại chỉ là "Giờ vào – ra" */}
+								<span
+									className={styles.scale}
+									aria-hidden='true'
+								>
+									{axis.labels.map((h) => (
+										<span
+											key={h}
+											data-h={`${h}h`}
+											style={{ left: `${pct(h * 60, axis)}%` }}
+										/>
+									))}
+								</span>
+							</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -487,9 +711,9 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 						) : rows.length === 0 ? (
 							<TableEmpty
 								colSpan={colCount}
-								title={search || issue ? 'Không có dòng phù hợp' : `Chưa có lượt chấm ${rangeLabel}`}
+								title={search || issue || enrollFiltered ? 'Không có dòng phù hợp' : `Chưa có lượt chấm ${rangeLabel}`}
 								desc={
-									search || issue
+									search || issue || enrollFiltered
 										? 'Thử tìm bằng mã học viên hoặc mã trên máy, hoặc bỏ bộ lọc.'
 										: 'Máy gửi lượt chấm lên là bảng tự cập nhật. Thiếu lượt thì dùng nút "Kéo lại lượt chấm" ở trang Máy chấm công.'
 								}

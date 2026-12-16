@@ -284,6 +284,13 @@ const TRAINING_FORMS = [
 				base: { maxLength: 200 },
 			},
 			{
+				key: 'vehicle_plate',
+				in: ['practice'],
+				label: 'Biển số xe',
+				type: 'text',
+				base: { maxLength: 20 },
+			},
+			{
 				key: 'professional_field',
 				in: ['practice'],
 				label: 'Lĩnh vực chuyên môn',
