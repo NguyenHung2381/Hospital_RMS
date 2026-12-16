@@ -45,6 +45,7 @@ const ENROLLMENT_FIELDS = {
 	total_duration: sql.NVarChar(50),
 	practice_location: sql.NVarChar(500),
 	sending_unit: sql.NVarChar(200),
+	vehicle_plate: sql.NVarChar(20),
 	main_mentor_user_id: sql.VarChar(20),
 	progress_status: sql.VarChar(15),
 	progress_date: sql.Date,

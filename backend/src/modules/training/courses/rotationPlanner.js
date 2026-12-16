@@ -374,7 +374,29 @@ const practiceLocation = (rows) => {
 	return names.length === 1 ? `Tại khoa ${names[0]}` : `Tại các khoa: ${names.join(', ')}`;
 };
 
+// Khoảng (ngày đầu, ngày cuối) trong thời gian thực hành của hồ sơ chưa có vòng nào:
+// [['2025-12-16', '2026-02-07'], …]. Hồ sơ thiếu ngày bắt đầu / kết thúc ⇒ [].
+const coverageGaps = (e, active) => {
+	const start = dayStr(e.start_date);
+	const end = dayStr(e.end_date);
+	if (!start || !end) return [];
+	const iso = (d) => new Date(`${d}T00:00:00Z`);
+	const shift = (d, n) => new Date(iso(d).getTime() + n * 86400000).toISOString().slice(0, 10);
+	const spans = active
+		.map((r) => [dayStr(r.start_date), dayStr(r.end_date)])
+		.filter(([s, t]) => s && t)
+		.sort((a, b) => a[0].localeCompare(b[0]));
+	const gaps = [];
+	let cursor = start;
+	for (const [s, t] of spans) {
+		if (s > cursor) gaps.push([cursor, shift(s, -1)]);
+		if (shift(t, 1) > cursor) cursor = shift(t, 1);
+	}
+	if (cursor <= end) gaps.push([cursor, end]);
+	return gaps.filter(([a, b]) => a <= b);
+};
 module.exports = {
+	coverageGaps,
 	endOf,
 	planSchedule,
 	describeSpan,

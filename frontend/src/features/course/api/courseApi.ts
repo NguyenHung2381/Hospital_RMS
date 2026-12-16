@@ -475,7 +475,16 @@ export const exportPracticeBook = (courseId: string) =>
 
 // ─── Giấy tờ thực hành (Đơn đề nghị, Hợp đồng, Quyết định phân công NHD, Phiếu nhận xét,
 //     Giấy giới thiệu chuyển khoa) ───────────────────────────────────────────
-export type PracticeDocumentType = 'don-de-nghi' | 'hop-dong' | 'quyet-dinh' | 'phieu-nhan-xet' | 'giay-gioi-thieu';
+export type PracticeDocumentType =
+	| 'don-de-nghi'
+	| 'hop-dong'
+	| 'quyet-dinh'
+	| 'phieu-nhan-xet'
+	| 'giay-gioi-thieu'
+	/** Giấy xác nhận hoàn thành — Bác sĩ, Y sĩ / Điều dưỡng, Hộ sinh, KTV (máy chủ chỉ trả mẫu hợp chương trình) */
+	| 'xac-nhan-bs'
+	| 'xac-nhan'
+	| 'gui-xe';
 /** Giấy tờ "mỗi vòng 1 tờ" — tải không chọn vòng thì được .zip gồm tờ của mọi vòng. */
 export const PER_ROTATION_DOCUMENTS: PracticeDocumentType[] = ['phieu-nhan-xet', 'giay-gioi-thieu'];
 export interface PracticeDocumentInfo {

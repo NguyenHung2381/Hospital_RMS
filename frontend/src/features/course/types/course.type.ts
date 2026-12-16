@@ -195,6 +195,8 @@ export interface Enrollment {
 	total_duration: string | null;
 	practice_location: string | null;
 	sending_unit: string | null;
+	/** Biển số xe gửi tại nhà xe bệnh viện (in lên Giấy giới thiệu gửi xe). */
+	vehicle_plate: string | null;
 	main_mentor_user_id: string | null;
 	main_mentor_name: string | null;
 	progress_status: ProgressStatus;
@@ -259,6 +261,7 @@ export type EnrollmentFields = Partial<
 		| 'total_duration'
 		| 'practice_location'
 		| 'sending_unit'
+		| 'vehicle_plate'
 		| 'progress_status'
 		| 'progress_date'
 		| 'progress_reason'

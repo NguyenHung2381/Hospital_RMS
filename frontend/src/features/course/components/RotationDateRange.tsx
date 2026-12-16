@@ -42,6 +42,12 @@ export function RotationDateRange({
 			[1, 'week', '+1 tuần'],
 			[1.5, 'week', '+1,5 tuần'],
 			[1, 'month', '+1 tháng'],
+			[1.5, 'month', '+1,5 tháng'],
+			[2, 'month', '+2 tháng'],
+			[3, 'month', '+3 tháng'],
+			[5, 'month', '+5 tháng'],
+			[6, 'month', '+6 tháng'],
+			[9, 'month', '+9 tháng'],
 		] as [number, DurationUnit, string][]).map(([v, u, label]) => ({
 			label,
 			show: true,
