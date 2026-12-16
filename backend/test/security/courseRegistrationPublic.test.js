@@ -70,9 +70,18 @@ const log = install(async (text, inputs) => {
 	if (/FROM course_programs cp/.test(text)) return coursePrograms;
 	if (/FROM trainee_types WHERE id = @id/.test(text)) return [{ name: 'Bác sĩ' }];
 	// registrationReviewService.loadContext — tải Đơn đăng ký học đã gửi theo mã
-	if (/FROM course_enrollments e\s+JOIN courses c ON c.id = e.course_id\s+JOIN trainees t/.test(text))
+	if (
+		/FROM course_enrollments e\s+JOIN courses c ON c.id = e.course_id\s+JOIN trainees t/.test(text)
+	)
 		return [...regs.values()].some((r) => r.enrollment_id === inputs.id)
-			? [{ course_name: 'Nội soi tiêu hóa', program_name: 'Nội soi cơ bản', department_name: 'Khoa Nội', trainee_type_name: 'Bác sĩ' }]
+			? [
+					{
+						course_name: 'Nội soi tiêu hóa',
+						program_name: 'Nội soi cơ bản',
+						department_name: 'Khoa Nội',
+						trainee_type_name: 'Bác sĩ',
+					},
+				]
 			: [];
 	return [];
 });
