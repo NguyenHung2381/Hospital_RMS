@@ -357,7 +357,7 @@ export interface RegistrationStatus {
 	/** Yêu cầu về dữ liệu cá nhân đã gửi cho đơn này (mới nhất trước); null = chức năng đã tắt */
 	data_requests?: RegistrationDataRequest[] | null;
 }
-const registrationPath = (code: string, action: 'status' | 'details' | 'amend' | 'data-request') =>
+const registrationPath = (code: string, action: 'status' | 'application' | 'details' | 'amend' | 'data-request') =>
 	`/course-registration/${encodeURIComponent(code)}/${seg(action)}`;
 
 export const getRegistrationStatus = (code: string, proof: RegistrationProof) =>
@@ -365,6 +365,9 @@ export const getRegistrationStatus = (code: string, proof: RegistrationProof) =>
 		method: 'POST',
 		body: JSON.stringify(proof),
 	});
+/** Đơn đăng ký học (.docx) in từ bản khai đã gửi — trang Theo dõi đơn (CCCD / download_token, không nhận email) */
+export const downloadRegistrationApplication = (code: string, proof: { national_id: string } | { download_token: string }) =>
+	requestBlob(registrationPath(code, 'application'), { method: 'POST', body: JSON.stringify(proof) });
 /** Trang Theo dõi đơn đăng ký: mọi đơn của 1 số CCCD (mới nhất trước); không có đơn ⇒ lỗi 404 */
 export const findRegistrationsByNationalId = (national_id: string) =>
 	request<RegistrationStatus[]>('/course-registration/lookup', {

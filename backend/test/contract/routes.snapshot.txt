@@ -426,6 +426,7 @@ GET    /api/v1/public/cme/plans  public
 GET    /api/v1/public/cme/programs  public
 POST   /api/v1/public/course-registration  public
 POST   /api/v1/public/course-registration/:code/amend  public
+POST   /api/v1/public/course-registration/:code/application  public
 POST   /api/v1/public/course-registration/:code/data-request  public
 POST   /api/v1/public/course-registration/:code/details  public
 POST   /api/v1/public/course-registration/:code/files/:kind  public

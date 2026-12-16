@@ -18,6 +18,7 @@ const { success, error } = require('../../utils/response');
 const { failureBudget, guarded, isMiss, staffNameCheck } = require('./publicAttemptBudget');
 const { asyncHandler } = require('../../utils/asyncHandler');
 const { normalizeCode } = require('../training/registration/courseRegistrationService');
+const { renderApplicationFor } = require('../training/registration/registrationReviewService');
 
 const STAFF_CHECK_PER_STAFF_MAX = 10;
 const CODE_PER_CODE_MAX = 10;
@@ -96,6 +97,13 @@ const sendDocx = (res, out) => {
 	res.setHeader('Cache-Control', 'no-store');
 	res.end(out.buffer);
 };
+
+// Đơn đăng ký học (.docx) in từ bản khai đã gửi — như bản quản trị tải. Đơn có CCCD đầy đủ ⇒
+// chỉ nhận CCCD hoặc download_token, không nhận email.
+const downloadApplication = asyncHandler(async (req, res) => {
+	const reg = await withRegistration(req, res, { allowEmail: false });
+	sendDocx(res, await renderApplicationFor(reg));
+});
 
 // Đơn / tờ trình nháp của nội viện: không captcha (captcha chỉ dùng 1 lần, cần cho lúc gửi đăng
 // ký) nhưng phải khớp lại mã NV + họ tên (service) và bị giới hạn lượt SAI theo mã NV + họ tên —
@@ -253,6 +261,7 @@ module.exports = {
 	staffCheck,
 	getStatus,
 	findByNationalId,
+	downloadApplication,
 	draftApplication,
 	draftProposal,
 	uploadFile,

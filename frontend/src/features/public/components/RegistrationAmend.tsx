@@ -326,7 +326,6 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 					clearError(...Object.keys(patch));
 				}}
 				errors={errors}
-				sensitiveAsked={!!form.ethnicity.trim()}
 			/>
 
 			{serverError && (

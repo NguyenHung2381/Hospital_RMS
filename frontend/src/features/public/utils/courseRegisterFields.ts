@@ -13,13 +13,12 @@ import type {
 export const HOSPITAL = 'Bệnh viện Hữu nghị Đa khoa Nghệ An';
 
 // ─── Trường của bản khai (khóa trùng form 'course_registration' ở backend) ─────────────────
+// Dân tộc / Quê quán không còn hỏi: bỏ khỏi form ngoại viện rồi nội viện (2026-12-16).
 
 export const INFO_KEYS = [
 	'full_name',
 	'dob',
 	'gender',
-	'ethnicity',
-	'hometown',
 	'national_id',
 	'national_id_issued_date',
 	'national_id_issued_place',
@@ -53,7 +52,7 @@ export interface RegForm extends Record<FormKey, string> {
 	rules_accepted: boolean;
 	declared_true: boolean;
 	data_consent: boolean;
-	/** Đồng ý riêng cho dữ liệu nhạy cảm (Dân tộc) — không bắt buộc */
+	/** Đồng ý riêng cho dữ liệu nhạy cảm — form không còn trường nhạy cảm nào (bỏ Dân tộc 2026-12-16), luôn false */
 	sensitive_consent: boolean;
 	website: string; // honeypot
 }
@@ -77,8 +76,6 @@ interface FieldDef {
 	rules?: FieldRules;
 	/** Chỉ ngoại viện nhập — nội viện lấy từ hồ sơ nhân sự */
 	externalOnly?: boolean;
-	/** Chỉ nội viện nhập — form ngoại viện không hỏi (bỏ 2026-12) */
-	internalOnly?: boolean;
 	dynamic?: boolean;
 }
 
@@ -88,8 +85,6 @@ const FIELD_DEFS: Record<InfoKey | InvoiceKey, FieldDef> = {
 	full_name: { label: 'Họ và tên', required: true, type: 'text', rules: { maxLength: 150 } },
 	dob: { label: 'Ngày sinh', required: true, type: 'date' },
 	gender: { label: 'Giới tính', required: true, type: 'select' },
-	ethnicity: { label: 'Dân tộc', required: false, type: 'text', rules: { maxLength: 50 }, internalOnly: true },
-	hometown: { label: 'Quê quán', required: false, type: 'text', rules: { maxLength: 255 }, internalOnly: true },
 	national_id: { label: 'Số CCCD', required: true, type: 'text', rules: { maxLength: 20 } },
 	national_id_issued_date: { label: 'Ngày cấp', required: true, type: 'date' },
 	national_id_issued_place: { label: 'Nơi cấp', required: true, type: 'text', rules: { maxLength: 200 } },
@@ -189,7 +184,7 @@ export function prefillFromAccount(
 }
 
 const infoKeysFor = (source: RegForm['source']) =>
-	INFO_KEYS.filter((k) => (source === 'external' ? !FIELD_DEFS[k].internalOnly : !FIELD_DEFS[k].externalOnly));
+	source === 'external' ? [...INFO_KEYS] : INFO_KEYS.filter((k) => !FIELD_DEFS[k].externalOnly);
 
 /** Nội viện: ô trống mà hồ sơ nhân viên trong CSDL đã có — không bắt nhập, máy chủ tự điền khi gửi */
 export const knownEmpty = (staff: StaffMatch | null, form: RegForm) => {

@@ -29,33 +29,45 @@ export interface RegisterDone {
 	profileUpdate?: { ok: true; skipped: string[] } | { ok: false; message: string };
 }
 
-// Màn sau khi gửi đăng ký: nhóm Zalo của lớp (QR + link, nhắc tham gia ngay), Đơn đăng ký học (ngoại
-// viện nộp bản giấy ngày khai giảng; nội viện đã đính kèm đơn đã ký lúc gửi), việc cần làm tiếp.
+// Màn sau khi gửi đăng ký: nhóm Zalo của lớp (QR + link, nhắc tham gia ngay), Đơn đăng ký học (tự tải
+// về máy khi mở màn; ngoại viện nộp bản giấy ngày khai giảng, nội viện đã đính kèm đơn đã ký lúc gửi —
+// bản tải về để lưu), việc cần làm tiếp.
 // Không còn mã đăng ký (bỏ 2026-12) — theo dõi đơn bằng số CCCD.
 export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRestart: () => void }) {
 	const [busy, setBusy] = useState(false);
 	const [downloadError, setDownloadError] = useState('');
+	// Đã tự tải đơn về máy lúc mở màn này
+	const [autoSaved, setAutoSaved] = useState(false);
 	const headingRef = useRef<HTMLHeadingElement>(null);
+	// Chặn tải 2 lần khi StrictMode chạy effect 2 lượt (ref giữ nguyên giữa 2 lượt)
+	const autoStarted = useRef(false);
 	const filesFailed = done.filesFailed ?? [];
 	const internal = done.source === 'internal';
 	const zaloUrl = done.zaloUrl ?? null;
 	const startText = done.start ? ` (${formatDateOr(done.start)})` : '';
-
-	useEffect(() => {
-		headingRef.current?.focus();
-	}, []);
 
 	const download = async () => {
 		setBusy(true);
 		setDownloadError('');
 		try {
 			saveBlob(await downloadDraftApplication(done.application), 'Don-dang-ky-hoc.docx');
+			return true;
 		} catch (err) {
 			setDownloadError(err instanceof Error ? err.message : 'Không tạo được đơn, vui lòng thử lại');
+			return false;
 		} finally {
 			setBusy(false);
 		}
 	};
+
+	useEffect(() => {
+		headingRef.current?.focus();
+		// Tự tải Đơn đăng ký học về máy ngay (cả nội viện lẫn ngoại viện — quyết định 2026-12-16)
+		if (autoStarted.current) return;
+		autoStarted.current = true;
+		void download().then((ok) => ok && setAutoSaved(true));
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ 1 lần khi mở màn
+	}, []);
 
 	return (
 		<div className={s.done}>
@@ -75,35 +87,41 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 
 			<ZaloGroupCard url={zaloUrl} />
 
-			{!internal && (
-				<div className={s.codeCard}>
-					<span className={s.codeLabel}>Đơn đăng ký học</span>
-					<span className={s.codeHint}>
-						Tải đơn đã điền sẵn thông tin bạn vừa khai, in ra, ký tay và{' '}
-						<strong>nộp bản giấy vào ngày khai giảng</strong>
-						{startText}.
-					</span>
-					<div className={s.codeRow}>
-						<button
-							type='button'
-							className={s.ghostBtn}
-							onClick={() => void download()}
-							disabled={busy}
-						>
-							<DownloadSvg />
-							{busy ? 'Đang tạo...' : 'Tải Đơn đăng ký học (.docx)'}
-						</button>
-					</div>
-					{downloadError && (
-						<span
-							className={s.fieldError}
-							role='alert'
-						>
-							{downloadError}
-						</span>
+			<div className={s.codeCard}>
+				<span className={s.codeLabel}>Đơn đăng ký học</span>
+				<span className={s.codeHint}>
+					{autoSaved
+						? 'Đơn đã điền sẵn thông tin bạn vừa khai đã được tải về máy (thư mục Tải về)'
+						: 'Tải đơn đã điền sẵn thông tin bạn vừa khai'}
+					{internal ? (
+						' để lưu. Bản đã ký bạn đã đính kèm khi gửi đăng ký.'
+					) : (
+						<>
+							{autoSaved ? '. In ra' : ', in ra'}, ký tay và <strong>nộp bản giấy vào ngày khai giảng</strong>
+							{startText}.
+						</>
 					)}
+				</span>
+				<div className={s.codeRow}>
+					<button
+						type='button'
+						className={s.ghostBtn}
+						onClick={() => void download()}
+						disabled={busy}
+					>
+						<DownloadSvg />
+						{busy ? 'Đang tạo...' : autoSaved ? 'Tải lại Đơn đăng ký học (.docx)' : 'Tải Đơn đăng ký học (.docx)'}
+					</button>
 				</div>
-			)}
+				{downloadError && (
+					<span
+						className={s.fieldError}
+						role='alert'
+					>
+						{downloadError}
+					</span>
+				)}
+			</div>
 
 			{filesFailed.length > 0 && (
 				<div
@@ -235,7 +253,7 @@ function ZaloGroupCard({ url }: { url: string | null }) {
 			>
 				<AlertSvg aria-hidden='true' />
 				<span>
-					Thông báo khai giảng, lịch học và các thay đổi của lớp <strong>chỉ gửi qua nhóm Zalo</strong>.{' '}
+					Thông báo khai giảng, lịch học và các thay đổi của lớp <strong>gửi qua nhóm Zalo</strong>.{' '}
 					{url
 						? 'Vui lòng tham gia nhóm ngay để không bỏ lỡ.'
 						: 'Link nhóm sẽ có trong thư "Thông báo trúng tuyển" — vui lòng tham gia ngay khi nhận được thư.'}

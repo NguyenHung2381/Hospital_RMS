@@ -71,6 +71,8 @@ module.exports = {
 			'Cổng công khai — Theo dõi đơn đăng ký chỉ bằng số CCCD trong body (chủ dự án chấp nhận 2026-12-03: ai biết CCCD là xem được đơn; rate-limit theo IP + lượt sai theo CCCD, không có đơn ⇒ 404)',
 		[`POST ${API}/public/course-registration/:code/status`]:
 			'Cổng công khai — trạng thái đăng ký theo mã + CCCD/email/download_token trong body (sai mã hay sai yếu tố đều 404, giới hạn theo mã)',
+		[`POST ${API}/public/course-registration/:code/application`]:
+			'Cổng công khai — tải Đơn đăng ký học (.docx) đã gửi, theo mã + CCCD / download_token trong body (không nhận email; sai mã hay sai yếu tố đều 404, giới hạn theo mã)',
 		[`POST ${API}/public/course-registration/draft/application`]:
 			'Cổng công khai — Đơn đăng ký nháp (.docx): nội viện phải khớp lại mã NV + họ tên (sai ⇒ 404 chung); chỉ chứa dữ liệu người đó vừa gõ (+ khoa / trình độ như staff-check với nội viện), rate-limit theo IP + theo mã NV',
 		[`POST ${API}/public/course-registration/draft/proposal`]:

@@ -1,10 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertSvg, CheckCircleSvg, EditSvg, SearchSvg, UploadSvg } from '@/assets/icons';
+import { AlertSvg, CheckCircleSvg, DownloadSvg, EditSvg, SearchSvg, UploadSvg } from '@/assets/icons';
+import { saveBlob } from '@/shared/utils/saveBlob';
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
 import { ENROLLMENT_STATUS_CFG, type EnrollmentStatus } from '../../course/types/course.type';
 import { formatDateOr } from '../../../shared/utils/formatDate';
 import {
+	downloadRegistrationApplication,
 	findRegistrationsByNationalId,
 	uploadRegistrationFile,
 	type RegistrationFileItem,
@@ -312,6 +314,16 @@ export function RegistrationLookup() {
 						</div>
 					</dl>
 
+					{proof && 'national_id' in proof && (
+						<ApplicationDownload
+							key={status.registration_code}
+							code={status.registration_code}
+							nationalId={proof.national_id}
+							// Ngoại viện chưa bị từ chối: nhắc in, ký, nộp bản giấy ngày khai giảng
+							remindPaper={status.source === 'external' && status.enrollment_status !== 'rejected'}
+						/>
+					)}
+
 					<h3 className={r.subTitle}>Hồ sơ đính kèm</h3>
 					{status.can_upload && missingLabels.length > 0 && (
 						<div className={r.todo}>
@@ -451,6 +463,61 @@ export function RegistrationLookup() {
 						/>
 					)}
 				</section>
+			)}
+		</>
+	);
+}
+
+// Tải Đơn đăng ký học (.docx) in từ bản khai đã gửi (cả bản đã sửa). key = mã đơn: đổi đơn đang xem
+// thì trạng thái bận / lỗi của đơn cũ không đổ sang.
+function ApplicationDownload({
+	code,
+	nationalId,
+	remindPaper,
+}: {
+	code: string;
+	nationalId: string;
+	remindPaper: boolean;
+}) {
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState('');
+
+	const download = async () => {
+		setBusy(true);
+		setError('');
+		try {
+			saveBlob(await downloadRegistrationApplication(code, { national_id: nationalId }), 'Don-dang-ky-hoc.docx');
+		} catch (err) {
+			setError(err instanceof Error ? err.message : 'Không tải được đơn, vui lòng thử lại');
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	return (
+		<>
+			<h3 className={r.subTitle}>Đơn đăng ký học</h3>
+			<div className={r.docCta}>
+				<p className={s.hint}>
+					Đơn điền sẵn thông tin bạn đã khai
+					{remindPaper ? ' — in ra, ký tay và nộp bản giấy vào ngày khai giảng.' : '.'}
+				</p>
+				<button
+					type='button'
+					className={s.ghostBtn}
+					onClick={() => void download()}
+					disabled={busy}
+				>
+					<DownloadSvg /> {busy ? 'Đang tạo...' : 'Tải Đơn đăng ký học (.docx)'}
+				</button>
+			</div>
+			{error && (
+				<div
+					className={`${styles.alertBox} ${styles.alertError}`}
+					role='alert'
+				>
+					<AlertSvg /> {error}
+				</div>
 			)}
 		</>
 	);
