@@ -89,6 +89,7 @@ const getTimesheet = async (q) => {
 	if (truncated) rows.length = MAX_DAY_ROWS;
 	await attachShifts(pool, q, rows);
 	await attachSessionShifts(pool, q, rows);
+	await attachEnrollments(pool, rows);
 	return { rows, truncated, summary: summarize(rows) };
 };
 
@@ -183,6 +184,84 @@ const attachSessionShifts = async (pool, q, rows) => {
 	}
 };
 
+// Chương trình / khóa học viên đang học vào ngày của dòng: ghi danh đã duyệt (chưa bỏ học, khóa
+// chưa hủy) có ngày của ghi danh — không có thì ngày của khóa — bao ngày đó (thiếu đầu nào là mở).
+// Không ghi danh nào bao ngày ⇒ lấy ghi danh còn 'in_progress' (ngày nhập lệch / chưa nhập ngày);
+// vẫn không có ⇒ ghi danh có ngày gần nhất, gắn off_dates để màn hình ghi chú (ngày ghi danh không khớp).
+const attachEnrollments = async (pool, rows) => {
+	for (const r of rows) r.enrollments = [];
+	const ids = [...new Set(rows.map((r) => r.trainee_id).filter(Boolean))];
+	if (!ids.length) return;
+	const list = (
+		await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids)).query(`
+      SELECT e.trainee_id, c.id AS course_id, c.name AS course_name,
+             tp.id AS program_id, tp.name AS program_name,
+             to_char(COALESCE(e.start_date, c.start_date), 'YYYY-MM-DD') AS start_date,
+             to_char(COALESCE(e.end_date, c.end_date), 'YYYY-MM-DD') AS end_date,
+             COALESCE(e.progress_status, 'in_progress') = 'in_progress' AS in_progress
+      FROM course_enrollments e
+      JOIN courses c ON c.id = e.course_id AND c.status <> 'cancelled'
+      LEFT JOIN training_programs tp ON tp.id = e.program_id
+      WHERE e.status = 'approved' AND COALESCE(e.progress_status, 'in_progress') <> 'dropped'
+        AND e.trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
+      ORDER BY COALESCE(e.start_date, c.start_date) DESC NULLS LAST, c.name, tp.name`)
+	).recordset;
+	const byTrainee = new Map();
+	for (const e of list) {
+		if (!byTrainee.has(e.trainee_id)) byTrainee.set(e.trainee_id, []);
+		byTrainee.get(e.trainee_id).push(e);
+	}
+	const pick = ({ course_id, course_name, program_id, program_name }, offDates = false) => ({
+		course_id,
+		course_name,
+		program_id: program_id ?? null,
+		program_name: program_name ?? null,
+		...(offDates ? { off_dates: true } : {}),
+	});
+	// Số ngày từ d tới khoảng [start, end] của ghi danh (0 = nằm trong)
+	const gap = (e, d) => {
+		const t = Date.parse(d);
+		const s = e.start_date ? Date.parse(e.start_date) : -Infinity;
+		const en = e.end_date ? Date.parse(e.end_date) : Infinity;
+		return t < s ? s - t : t > en ? t - en : 0;
+	};
+	for (const r of rows) {
+		const all = byTrainee.get(r.trainee_id);
+		if (!all) continue;
+		const d = r.work_date;
+		const inRange = all.filter(
+			(e) => (!e.start_date || e.start_date <= d) && (!e.end_date || e.end_date >= d),
+		);
+		const chosen = inRange.length
+			? inRange
+			: all.filter((e) => e.in_progress === true || e.in_progress === 'true');
+		if (chosen.length) r.enrollments = chosen.map((e) => pick(e));
+		else
+			r.enrollments = [
+				pick(
+					all.reduce((a, b) => (gap(b, d) < gap(a, d) ? b : a)),
+					true,
+				),
+			];
+	}
+};
+
+/**
+ * Lọc dòng bảng công theo khóa / chương trình học viên đang học (attachEnrollments).
+ * @param {{ enrollments?: { course_id: string, program_id: string|null }[] }[]} rows
+ * @param {{ course_id?: string, program_id?: string }} q
+ */
+const filterByEnrollment = (rows, { course_id, program_id }) =>
+	!course_id && !program_id
+		? rows
+		: rows.filter((r) =>
+				(r.enrollments ?? []).some(
+					(e) =>
+						(!course_id || e.course_id === course_id) &&
+						(!program_id || e.program_id === program_id),
+				),
+			);
+
 /** @param {{ pin: string, work_date: string, trainee_id: string|null, punch_count: number }[]} rows */
 const summarize = (rows) => {
 	const pins = new Set();
@@ -234,14 +313,31 @@ const deviceLabel = async (deviceId) => {
 	return d ? d.label : null;
 };
 
-/** Dữ liệu cho file Excel */
+/** Dữ liệu cho file Excel — lọc khóa / chương trình như trên màn hình */
 const getExportData = async (q) => {
-	const [sheet, punches, device] = await Promise.all([
+	const [sheet, allPunches, device] = await Promise.all([
 		getTimesheet(q),
 		listPunchDetails(q),
 		deviceLabel(q.device_id),
 	]);
-	return { from: q.from, to: q.to, device, days: sheet.rows, punches };
+	const days = filterByEnrollment(sheet.rows, q);
+	const kept = new Set(days.map((r) => `${r.work_date}|${r.pin}`));
+	const punches =
+		days.length === sheet.rows.length
+			? allPunches
+			: allPunches.filter((p) => kept.has(`${p.work_date}|${p.pin}`));
+	const scope = enrollmentScope(days, q);
+	return { from: q.from, to: q.to, device, scope, days, punches };
 };
 
-module.exports = { getTimesheet, getExportData, summarize };
+// Tên khóa / chương trình đang lọc (dòng phụ đề của file Excel)
+const enrollmentScope = (days, { course_id, program_id }) => {
+	const out = [];
+	const all = days.flatMap((r) => r.enrollments ?? []);
+	if (course_id) out.push(all.find((e) => e.course_id === course_id)?.course_name ?? course_id);
+	if (program_id)
+		out.push(all.find((e) => e.program_id === program_id)?.program_name ?? program_id);
+	return out;
+};
+
+module.exports = { getTimesheet, getExportData, summarize, filterByEnrollment, attachEnrollments };

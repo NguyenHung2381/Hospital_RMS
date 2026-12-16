@@ -1,7 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const w = require('../../src/modules/attendanceDevices/exports/timesheetWorkbook');
-const { summarize } = require('../../src/modules/attendanceDevices/timesheetService');
+const {
+	summarize,
+	filterByEnrollment,
+} = require('../../src/modules/attendanceDevices/timesheetService');
 
 const day = (o) => ({
 	pin: '20260001',
@@ -15,6 +18,14 @@ const day = (o) => ({
 	times: '07:31 · 16:45',
 	devices: 'Máy tầng 1',
 	courses: 'Hồi sức cơ bản',
+	enrollments: [
+		{
+			course_id: 'KH1',
+			course_name: 'Thực hành GPHN 2026',
+			program_id: 'CT1',
+			program_name: 'Điều dưỡng',
+		},
+	],
 	...o,
 });
 
@@ -33,6 +44,7 @@ const DAYS = [
 		trainee_id: null,
 		trainee_name: null,
 		courses: null,
+		enrollments: [],
 		punch_count: 3,
 	}),
 ];
@@ -108,9 +120,10 @@ test('buildTimesheetWorkbook: 3 sheet, dòng 1 lượt không có giờ ra', () 
 	// Đầu trang dòng 1–5, header dòng 6 ⇒ dữ liệu từ dòng 7, cũ → mới: 25/11 (1 lượt) trước
 	const first = ws.getRow(7);
 	assert.equal(first.getCell(2).value, '25/11/2026');
-	assert.equal(first.getCell(6).value, '07:31');
-	assert.equal(first.getCell(7).value, '');
-	assert.equal(ws.getRow(8).getCell(7).value, '16:45');
+	assert.equal(first.getCell(5).value, 'Điều dưỡng · Thực hành GPHN 2026');
+	assert.equal(first.getCell(7).value, '07:31');
+	assert.equal(first.getCell(8).value, '');
+	assert.equal(ws.getRow(8).getCell(8).value, '16:45');
 	assert.equal(ws.getRow(9).getCell(4).value, 'Không khớp học viên');
 	const punch = wb.getWorksheet('Lượt chấm').getRow(7);
 	assert.equal(punch.getCell(9).value, 'Đã ghép buổi học');
@@ -135,4 +148,21 @@ test('shiftText: ca, giờ vào/ra, muộn / sớm / chưa chấm ra', () => {
 		w.shiftText({ shift_name: null, check_in: '09:00', check_out: null, missing_out: true }),
 		'Tự do: vào 09:00 (chưa chấm ra)',
 	);
+});
+
+test('filterByEnrollment: khóa + chương trình phải cùng một ghi danh', () => {
+	const rows = [
+		{ enrollments: [{ course_id: 'KH1', program_id: 'CT1' }] },
+		{
+			enrollments: [
+				{ course_id: 'KH1', program_id: 'CT2' },
+				{ course_id: 'KH2', program_id: 'CT1' },
+			],
+		},
+		{ enrollments: [] },
+	];
+	assert.equal(filterByEnrollment(rows, {}).length, 3);
+	assert.equal(filterByEnrollment(rows, { course_id: 'KH1' }).length, 2);
+	assert.equal(filterByEnrollment(rows, { program_id: 'CT1' }).length, 2);
+	assert.equal(filterByEnrollment(rows, { course_id: 'KH1', program_id: 'CT1' }).length, 1);
 });

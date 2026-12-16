@@ -56,11 +56,13 @@ export const attendanceDeviceApi = {
 		apiClient.get<Timesheet>(`/attendance-devices/timesheet${queryString(q)}`),
 
 	/** File Excel: Tổng hợp · Bảng công · Lượt chấm */
-	exportTimesheet: (q: { from: string; to: string; device_id?: number | '' }) =>
+	exportTimesheet: (q: { from: string; to: string; device_id?: number | ''; course_id?: string; program_id?: string }) =>
 		apiClient.postBlob('/attendance-devices/timesheet/export-excel', {
 			from: q.from,
 			to: q.to,
 			...(q.device_id ? { device_id: q.device_id } : {}),
+			...(q.course_id ? { course_id: q.course_id } : {}),
+			...(q.program_id ? { program_id: q.program_id } : {}),
 		}),
 
 	/** Mã trên máy không tự khớp học viên + mã đã ghép */
