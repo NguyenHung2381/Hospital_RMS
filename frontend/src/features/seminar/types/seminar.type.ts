@@ -438,6 +438,10 @@ export interface CmeRevokedEntry {
 	revoked_by_name: string | null;
 	seminar_id: string | null;
 	seminar_title: string | null;
+	/** Trạng thái CME lúc thu hồi; signed = đã trao (ký nhận). null = thu hồi trước khi có ghi nhận */
+	cme_status?: CmeStatus | null;
+	/** Chưa trao giấy (chưa ký nhận, kể cả thu hồi trước khi ghi trạng thái) ⇒ được xoá hẳn khỏi sổ */
+	deletable?: boolean;
 }
 
 export interface CmeRegister {

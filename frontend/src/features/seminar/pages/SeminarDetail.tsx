@@ -164,7 +164,7 @@ export default function SeminarDetail() {
 		if (openId && sem && !d.loadingData && !d.participants.some((p) => p.id === openId)) setParam('p', null);
 	}, [openId, sem, d.loadingData, d.participants, setParam]);
 
-	// 1 file gồm sheet Thông tin + Người tham dự + Chương trình
+	// 1 file gồm sheet Thông tin + Người tham dự + Chương trình (+ CME nội viện / ngoại viện nếu hội nghị cấp CME)
 	const handleExport = async () => {
 		if (!sem) return;
 		setExporting(true);
@@ -387,7 +387,7 @@ export default function SeminarDetail() {
 									className={styles.btnGhost}
 									onClick={() => void handleExport()}
 									disabled={exporting}
-									title='Một file gồm thông tin, người tham dự và chương trình'
+									title={`Một file gồm thông tin, người tham dự, chương trình${sem.grants_cme ? ' và danh sách CME nội viện / ngoại viện' : ''}`}
 								>
 									{exporting ? <span className={styles.spinner} /> : <DownloadSvg />} Xuất Excel
 								</button>

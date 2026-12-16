@@ -110,6 +110,7 @@ const getById = async (id) => {
              u.full_name  AS user_full_name,
              u.staff_number AS user_staff_number,
              d.name       AS user_department_name,
+             u.date_of_birth AS user_dob,
              -- Giờ tín chỉ sẽ ghi khi cấp nếu chưa nhập tay (Phụ lục I, cme/cmeConversion.js)
              ${SEMINAR_CREDITS_SQL} AS cme_credits_auto,
              -- Phạm vi hành nghề: nhân viên đã khai lĩnh vực ở hồ sơ CCHN mà không có lĩnh vực

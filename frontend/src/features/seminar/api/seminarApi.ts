@@ -280,8 +280,8 @@ export const deleteSeminarTest = (seminarId: string, testId: string) =>
 export const updateSeminarAgenda = (id: string, agenda: SeminarAgendaItem[] | null) =>
 	apiClient.put<Seminar>(`/seminars/${seg(id)}`, { agenda });
 
-/** Xuất Excel 1 hội nghị — parts trống = cả người tham dự lẫn bài học */
-export const exportSeminarDetailExcel = (id: string, parts?: ('participants' | 'agenda')[]) =>
+/** Xuất Excel 1 hội nghị — parts trống = mọi phần (người tham dự, bài học, CME nội/ngoại viện) */
+export const exportSeminarDetailExcel = (id: string, parts?: ('participants' | 'agenda' | 'cme')[]) =>
 	apiClient.postBlob(`/seminars/${seg(id)}/export-excel`, { parts });
 
 export const uploadSeminarTestImage = (id: string, file: File) => {
@@ -564,6 +564,14 @@ export const getCmeRegister = (year: number, params?: CmeRegisterParams) => {
 		.map(([k, v]) => [k, String(v)] as [string, string]);
 	return apiClient.get<CmeRegister>(`/seminars/cme/register?${new URLSearchParams(entries).toString()}`);
 };
+
+/** Sổ cấp CME 1 năm ra Excel: sheet nội viện (theo khoa/phòng) và ngoại viện (theo đơn vị) */
+export const exportCmeRegisterExcel = (year: number, search?: string) =>
+	apiClient.postBlob('/seminars/cme/register/export', { year, search: search || undefined });
+
+/** Xoá hẳn số đã thu hồi chưa trao giấy (chưa ký nhận); số đã trao server giữ lại (kept) */
+export const deleteCmeRevocations = (ids: number[]) =>
+	apiClient.post<{ deleted: number; kept: number }>('/seminars/cme/revocations/delete', { ids });
 
 export const getCmeStats = (year: number) =>
 	apiClient.get<CmeStats>(`/seminars/cme/stats?year=${year}`);

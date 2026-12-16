@@ -21,6 +21,7 @@ const { ensureSeminar, SELF_CREATED_SQL } = require('./seminarParticipantService
 const { httpError } = require('../../utils/httpError');
 const { SCALED_SCORE_SQL } = require('../../utils/seminarTest');
 const { SEMINAR_CREDITS_SQL } = require('../cme/cmeConversion');
+const { REVOCATION_DELETABLE_SQL } = require('./seminarStatsService');
 
 // ─── CME ─────────────────────────────────────────────────────────────────────
 
@@ -153,6 +154,43 @@ const revokeCme = async (seminarId, pid, actorId, reason = '') => {
 	broadcast('update', { entity: 'seminar' });
 };
 
+/**
+ * Xoá hẳn số CME đã thu hồi khỏi sổ (cấp nhầm, chưa trao giấy). Số đã trao giữ lại và báo về
+ * `kept`. Bộ đếm năm không lùi: số đã xoá chỉ dùng lại được nếu sửa tay "số cuối đã cấp".
+ * @param {Array<number|string>} ids  seminar_cme_revocations.id
+ * @param {string} actorId
+ */
+const deleteRevocations = async (ids, actorId) => {
+	const list = [...new Set((ids || []).map((x) => parseInt(String(x), 10)).filter((x) => x > 0))];
+	if (!list.length) throw httpError(400, 'Chưa chọn số đã thu hồi cần xoá.');
+	if (list.length > 5000) throw httpError(400, 'Xoá tối đa 5.000 số mỗi lần.');
+	const out = await withActorTransaction(actorId, async (tx) => {
+		const req = tx.request();
+		const inParams = list
+			.map((id, i) => {
+				req.input(`r${i}`, sql.BigInt, id);
+				return `@r${i}`;
+			})
+			.join(',');
+		const del = await req.query(`
+      DELETE FROM seminar_cme_revocations r
+      WHERE r.id IN (${inParams}) AND ${REVOCATION_DELETABLE_SQL}
+      RETURNING r.id
+    `);
+		return { deleted: del.recordset.length };
+	});
+	if (!out.deleted) {
+		throw httpError(
+			409,
+			list.length === 1
+				? 'Không xoá được: giấy chứng nhận đã trao (đã ký nhận) — số này chỉ được thu hồi, giữ trong sổ.'
+				: 'Không xoá được số nào: các số đã chọn đều đã trao giấy chứng nhận (đã ký nhận).',
+		);
+	}
+	broadcast('update', { entity: 'seminar' });
+	return { deleted: out.deleted, kept: list.length - out.deleted };
+};
+
 // Số CME đã thu hồi của một năm (sổ CME hiện cả số đã thu hồi)
 const listRevocations = async (year) => {
 	const pool = await getPool();
@@ -160,7 +198,8 @@ const listRevocations = async (year) => {
     SELECT r.id, r.cme_year, r.cme_seq, CASE WHEN r.cme_seq < 10000 THEN RIGHT(CONCAT('0000', r.cme_seq), 4) ELSE CAST(r.cme_seq AS VARCHAR(10)) END AS cme_certificate_no,
            r.participant_id, r.seminar_id, s.title AS seminar_title, r.full_name, r.dob,
            r.organization, r.participation_type, r.cme_credits, r.cme_issued_date, r.reason,
-           r.revoked_at, r.revoked_by, u.full_name AS revoked_by_name
+           r.revoked_at, r.revoked_by, u.full_name AS revoked_by_name,
+           r.cme_status, ${REVOCATION_DELETABLE_SQL} AS deletable
     FROM seminar_cme_revocations r
     LEFT JOIN seminars s ON s.id = r.seminar_id
     LEFT JOIN users u ON u.id = r.revoked_by
@@ -199,6 +238,7 @@ module.exports = {
 	CME_ELIGIBLE_SQL,
 	issueCme,
 	revokeCme,
+	deleteRevocations,
 	listRevocations,
 	setCmeStatus,
 };

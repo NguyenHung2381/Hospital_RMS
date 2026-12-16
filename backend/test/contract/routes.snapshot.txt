@@ -546,6 +546,8 @@ PUT    /api/v1/seminars/cme-requirements/:id  seminars:cme_manage
 DELETE /api/v1/seminars/cme-requirements/:id  seminars:cme_manage
 GET    /api/v1/seminars/cme/register  seminars:read
 PUT    /api/v1/seminars/cme/register/:year  seminars:cme_manage
+POST   /api/v1/seminars/cme/register/export  seminars:export
+POST   /api/v1/seminars/cme/revocations/delete  seminars:cme_manage
 GET    /api/v1/seminars/cme/stats  seminars:read
 POST   /api/v1/seminars/export-excel  seminars:export
 POST   /api/v1/seminars/import-excel  seminars:import

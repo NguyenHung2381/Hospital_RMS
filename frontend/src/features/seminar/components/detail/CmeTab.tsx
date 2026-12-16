@@ -1,6 +1,9 @@
-import { useMemo } from 'react';
-import { BadgeSvg, CheckSvg, FilePdfSvg, InfoSvg, UserCheckSvg, WarnSvg } from '@/assets/icons';
+import { useMemo, useState } from 'react';
+import { BadgeSvg, CheckSvg, DownloadSvg, FilePdfSvg, InfoSvg, UserCheckSvg, WarnSvg } from '@/assets/icons';
 import { cx } from '@/shared/utils/cx';
+import { showToast } from '@/shared/utils/feedback';
+import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
+import { exportSeminarDetailExcel } from '../../api/seminarApi';
 import sem from '../../pages/Seminar.module.css';
 import s from './Detail.module.css';
 import { Kpi } from './OverviewTab';
@@ -24,6 +27,20 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 	const withCert = numbered.filter((p) => !!p.cme_certificate_no);
 	const canAct = perms.canCme && sm.grants_cme;
 	const mismatch = useMemo(() => participants.filter((p) => p.field_mismatch), [participants]);
+	const [exporting, setExporting] = useState(false);
+
+	// Danh sách đã cấp số: sheet nội viện xếp theo khoa/phòng, sheet ngoại viện xếp theo đơn vị
+	const exportCme = async () => {
+		setExporting(true);
+		try {
+			const blob = await exportSeminarDetailExcel(sm.id, ['cme']);
+			saveBlob(blob, `cme-${fileSlug(sm.title).slice(0, 60)}.xlsx`);
+		} catch (e) {
+			showToast('error', e instanceof Error ? e.message : 'Xuất Excel thất bại');
+		} finally {
+			setExporting(false);
+		}
+	};
 
 	return (
 		<div className={s.stack}>
@@ -141,7 +158,22 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 			)}
 
 			<section className={s.card}>
-				<div className={s.cardTitle}>Đã cấp số ({numbered.length})</div>
+				<div className={s.cardHead}>
+					<div className={s.cardTitle}>Đã cấp số ({numbered.length})</div>
+					{perms.canExport && numbered.length > 0 && (
+						<div className={s.cardActions}>
+							<button
+								type='button'
+								className={sem.btnGhost}
+								onClick={() => void exportCme()}
+								disabled={exporting}
+								title='Một file 2 sheet: nội viện xếp theo khoa/phòng, ngoại viện xếp theo đơn vị'
+							>
+								{exporting ? <span className={sem.spinner} /> : <DownloadSvg />} Xuất danh sách CME
+							</button>
+						</div>
+					)}
+				</div>
 				<PersonList
 					items={numbered}
 					onOpen={actions.openParticipant}
