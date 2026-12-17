@@ -13,6 +13,7 @@ const {
 } = require('../../src/modules/training/courses/practiceDocumentService');
 const { convertXml, slug } = require('../../scripts/convert-mergefield-template');
 const { coverageGaps } = require('../../src/modules/training/courses/rotationPlanner');
+const { mergeDocx } = require('../../src/utils/docxMerge');
 
 // Hồ sơ giả — đủ mọi trường
 const REC = {
@@ -206,6 +207,34 @@ test('giấy giới thiệu chuyển khoa: kính gửi khoa của vòng, thời 
 	const text = docText(render('giay-gioi-thieu', f));
 	assert.match(text, /Kính gửi: Khoa Nội Tim Mạch 2 - Bệnh viện HNĐK Nghệ An/);
 	assert.match(text, /01 tháng kể từ ngày 16\/09\/2025 đến hết ngày 15\/10\/2025/);
+	// Ngày ký = 2 ngày làm việc trước ngày vào khoa: thứ Ba 16/09 ⇒ thứ Sáu 12/09
+	assert.match(text, /Nghệ An, ngày 12 tháng 09 năm 2025/);
+});
+
+test('giấy giới thiệu chuyển khoa: ngày ký lùi 2 ngày làm việc, bỏ thứ Bảy / Chủ nhật', () => {
+	const sign = (start) => {
+		const f = buildFields(REC, { ...REC.rotations[1], start_date: start });
+		return [f.gtk_ngay, f.gtk_thang, f.gtk_nam].join('/');
+	};
+	assert.equal(sign(new Date('2025-06-16T00:00:00Z')), '12/06/2025'); // thứ Hai ⇒ thứ Năm
+	assert.equal(sign(new Date('2025-06-19T00:00:00Z')), '17/06/2025'); // thứ Năm ⇒ thứ Ba
+	assert.equal(sign(new Date('2025-06-21T00:00:00Z')), '19/06/2025'); // thứ Bảy ⇒ thứ Năm
+	assert.equal(sign(new Date('2026-01-05T00:00:00Z')), '01/01/2026'); // qua năm
+	assert.equal(sign(null), '//'); // chưa xếp ngày ⇒ ô trống (in dòng chấm)
+});
+
+test('giấy giới thiệu: ghép các khoa đã chọn thành 1 file Word, mỗi khoa 1 trang', () => {
+	const docs = REC.rotations.map((r) => render('giay-gioi-thieu', buildFields(REC, r)));
+	const xml = new PizZip(mergeDocx([...docs, docs[0]])).file('word/document.xml').asText();
+	new DOMParser({ onError: (level, msg) => assert.fail(msg) }).parseFromString(xml, 'text/xml');
+	const text = xml.replace(/<[^>]+>/g, '');
+	assert.equal(text.match(/GIẤY GIỚI THIỆU/g)?.length, 3);
+	assert.ok(text.indexOf('Khoa Cấp Cứu') < text.indexOf('Khoa Nội Tim Mạch 2'));
+	// Mỗi bản kết thúc bằng ngắt section (sang trang); chỉ 1 sectPr của thân ở cuối
+	assert.equal(xml.match(/<\/w:sectPr><\/w:pPr><\/w:p>/g)?.length, 3);
+	assert.match(xml, /<\/w:sectPr><\/w:body>/);
+	const ids = [...xml.matchAll(/<wp:docPr\b[^>]*?\bid="(\d+)"/g)].map((m) => m[1]);
+	assert.equal(new Set(ids).size, ids.length, 'id hình vẽ không được trùng');
 });
 
 test('giấy xác nhận (Bác sĩ): mỗi vòng 1 đoạn khoa + lĩnh vực + NHD, bỏ vòng không đạt', () => {

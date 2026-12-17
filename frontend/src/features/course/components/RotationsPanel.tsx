@@ -176,10 +176,10 @@ export function RotationsPanel({
 
 	const rows = useMemo(() => data?.rows ?? [], [data]);
 	const deptName = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments]);
-	// Dòng cuối của mỗi vòng chia nhiều khoa — đặt nút "Thêm khoa" ở đó
-	const lastOfSplit = useMemo(() => {
+	// Dòng cuối của mỗi vòng — đặt nút "Thêm khoa" ở đó (vòng nào cũng thêm được)
+	const lastOfRound = useMemo(() => {
 		const m = new Map<string, string>();
-		for (const r of rows) if (r.allow_split && r.lesson_id) m.set(r.lesson_id, r.id);
+		for (const r of rows) if (r.lesson_id) m.set(r.lesson_id, r.id);
 		return new Set(m.values());
 	}, [rows]);
 
@@ -567,14 +567,18 @@ export function RotationsPanel({
 									{r.warnings.join(' · ')}
 								</div>
 							)}
-							{lastOfSplit.has(r.id) && r.lesson_id && (
+							{lastOfRound.has(r.id) && r.lesson_id && (
 								<button
 									type='button'
 									className={styles.btnSmall}
 									style={{ alignSelf: 'flex-start' }}
 									disabled={busy}
 									onClick={() => run(() => addRotationSegment(enrollmentId, r.lesson_id as string))}
-									title='Vòng chia nhiều khoa: thêm 1 khoa nữa, thời gian vòng chia đều khi tự xếp lịch'
+									title={
+									r.allow_split
+										? 'Vòng chia nhiều khoa: thêm 1 khoa nữa, thời gian vòng chia đều khi tự xếp lịch'
+										: 'Thêm 1 khoa nữa cho vòng này — mỗi khoa tính đủ thời lượng vòng; muốn chia thì ghi thời lượng riêng từng dòng'
+								}
 								>
 									+ Thêm khoa cho vòng này
 								</button>

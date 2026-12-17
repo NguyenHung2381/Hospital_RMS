@@ -16,6 +16,23 @@ export const savePracticeBook = async (courseId: string, courseName: string) => 
 	}
 };
 
+/** Tải giấy tờ "mỗi vòng 1 tờ" của các vòng đã chọn — ghép 1 file Word, mỗi vòng 1 trang. */
+export const savePracticeDocumentFor = async (
+	enrollmentId: string,
+	type: PracticeDocumentType,
+	who: string,
+	rotationIds: string[],
+	sign = false,
+) => {
+	try {
+		const blob = await downloadPracticeDocument(enrollmentId, type, rotationIds, sign);
+		saveBlob(blob, `${type}_${fileSlug(who)}_${rotationIds.length}-khoa${sign ? '_ky-so' : ''}.docx`);
+		if (sign) showToast('success', 'Đã tải giấy tờ có chữ ký số');
+	} catch (err) {
+		showToast('error', err instanceof Error ? err.message : 'Không tạo được giấy tờ');
+	}
+};
+
 /** Tải 1 giấy tờ thực hành và lưu về máy (tên file theo mã thực hành / tên học viên). */
 export const savePracticeDocument = async (
 	enrollmentId: string,

@@ -492,6 +492,12 @@ export interface PracticeDocumentInfo {
 	rotations: {
 		id: string;
 		label: string;
+		round_title?: string | null;
+		department_name?: string | null;
+		/** pending | pass | fail */
+		result?: string;
+		/** YYYY-MM-DD */
+		start_date?: string | null;
 		missing: string[];
 		/** Ô thiếu theo từng mẫu "mỗi vòng 1 tờ". */
 		missing_by_type?: Partial<Record<PracticeDocumentType, string[]>>;
@@ -499,17 +505,18 @@ export interface PracticeDocumentInfo {
 }
 export const getPracticeDocuments = (enrollmentId: string) =>
 	apiClient.get<PracticeDocumentInfo>(`/courses/enrollments/${seg(enrollmentId)}/documents`);
-/** .docx; giấy tờ "mỗi vòng 1 tờ" không chọn vòng ⇒ .zip gồm tờ của mọi vòng. */
+/** .docx; giấy tờ "mỗi vòng 1 tờ": rotation = 1 vòng (id) hoặc các vòng đã chọn (mảng id, ghép
+ *  1 file Word, mỗi vòng 1 trang); không chọn ⇒ .zip gồm tờ của mọi vòng. */
 /** sign: ký file Word bằng chứng thư cá nhân của người tải (không áp dụng gói .zip nhiều tờ) */
 export const downloadPracticeDocument = (
 	enrollmentId: string,
 	type: PracticeDocumentType,
-	rotationId?: string,
+	rotation?: string | string[],
 	sign = false,
 ) =>
 	apiClient.postBlob(`/courses/enrollments/${seg(enrollmentId)}/documents`, {
 		type,
-		rotation_id: rotationId ?? null,
+		...(Array.isArray(rotation) ? { rotation_ids: rotation } : { rotation_id: rotation ?? null }),
 		...(sign ? { sign: true } : {}),
 	});
 
