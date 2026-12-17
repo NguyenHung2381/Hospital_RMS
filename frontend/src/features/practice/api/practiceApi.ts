@@ -11,6 +11,9 @@ export const getPracticeReport = (year?: number) =>
 
 export const exportPracticeReport = (year: number) => apiClient.postBlob('/courses/practice-report/export', { year });
 
+/** Excel "danh sách chuyển cổng" (học viên + các vòng khoa) — `ids` = danh sách đang lọc (giữ thứ tự). */
+export const exportPracticeRecords = (ids: string[]) => apiClient.postBlob('/courses/practice-records/export', { ids });
+
 /** Hồ sơ của MỌI chương trình kèm các vòng (thẻ "Tất cả"). */
 export const getAllPracticeRecords = () =>
 	apiClient.get<PracticeRecordWithSegments[]>('/courses/practice-records?segments=1');

@@ -123,6 +123,16 @@ router.get(
 	validate,
 	practiceCtrl.listPracticeRecords,
 );
+router.post(
+	'/practice-records/export',
+	authorizePermission(['courses', 'read']),
+	[
+		body('ids').optional().isArray({ max: 5000 }).withMessage('Danh sách hồ sơ không hợp lệ'),
+		body('ids.*').isString().isLength({ max: 20 }),
+	],
+	validate,
+	practiceCtrl.exportPracticeRecords,
+);
 // Thực hành GPHN theo chương trình + báo cáo năm (01/10 → 30/09) — trước '/:id'.
 router.get(
 	'/practice-programs',

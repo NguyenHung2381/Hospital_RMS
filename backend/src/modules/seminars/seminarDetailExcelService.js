@@ -209,7 +209,8 @@ const addParticipantSheet = (wb, s) => {
 			stt: i + 1,
 			title_prefix: p.title_prefix ?? '',
 			full_name: p.full_name,
-			dob: p.dob ? fmtDate(p.dob) : (p.dob_text ?? ''),
+			// Nội viện thường không tự khai ngày sinh ⇒ lấy từ tài khoản (như sheet CME, sổ cấp CME)
+			dob: p.dob ? fmtDate(p.dob) : p.dob_text || (p.user_dob ? fmtDate(p.user_dob) : ''),
 			gender: GENDER_LABELS[p.gender] ?? p.gender ?? '',
 			organization: p.organization ?? '',
 			department_raw: p.department_raw || p.user_department_name || '',

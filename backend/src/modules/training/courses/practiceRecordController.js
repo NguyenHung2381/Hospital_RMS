@@ -9,6 +9,7 @@ const practiceRecordService = require('./practiceRecordService');
 const practiceResultService = require('./practiceResultService');
 const courseEnrollmentService = require('./courseEnrollmentService');
 const practiceOverviewService = require('./practiceOverviewService');
+const practiceBookExportService = require('./practiceBookExportService');
 const { todayKeyVN } = require('../../../utils/vnDate');
 
 // ?program_id= (hoặc 'none') chỉ lấy 1 chương trình; ?segments=1 kèm các vòng cho thanh tiến độ.
@@ -58,6 +59,25 @@ const exportPracticeReport = asyncHandler(async (req, res) => {
 	res.end();
 });
 
+// Xuất Excel "danh sách chuyển cổng" (hồ sơ + các vòng khoa) — `ids` = danh sách đang lọc trên
+// màn (giữ thứ tự); id ngoài phạm vi khóa của người xuất bị bỏ qua, `ids` rỗng ⇒ mọi hồ sơ.
+const exportPracticeRecords = asyncHandler(async (req, res) => {
+	const allowed = (await practiceRecordService.list(req.user)).map((r) => r.id);
+	const asked = Array.isArray(req.body?.ids) ? req.body.ids : [];
+	const ok = new Set(allowed);
+	const ids = asked.length ? asked.filter((id) => ok.has(id)) : allowed;
+	const { buffer } = await practiceBookExportService.exportTransfer(ids, todayKeyVN());
+	res.setHeader(
+		'Content-Type',
+		'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+	);
+	res.setHeader(
+		'Content-Disposition',
+		`attachment; filename*=UTF-8''${encodeURIComponent(`danh-sach-thuc-hanh-gphn_${todayKeyVN()}.xlsx`)}`,
+	);
+	res.end(Buffer.from(buffer));
+});
+
 const getEnrollment = asyncHandler(async (req, res) =>
 	success(
 		res,
@@ -82,6 +102,7 @@ module.exports = {
 	listPracticePrograms,
 	getPracticeReport,
 	exportPracticeReport,
+	exportPracticeRecords,
 	getEnrollment,
 	listAwaitingResults,
 	saveResultsBulk,
