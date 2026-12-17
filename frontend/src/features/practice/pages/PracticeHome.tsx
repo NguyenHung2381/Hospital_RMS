@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChartSvg, CalendarSvg, CheckSvg, ClipboardCheckSvg, EyeSvg, ListSvg, PlusSvg, XSvg } from '@/assets/icons';
+import {
+	BarChartSvg,
+	CalendarSvg,
+	CheckSvg,
+	ClipboardCheckSvg,
+	DownloadSvg,
+	EyeSvg,
+	ListSvg,
+	PlusSvg,
+	XSvg,
+} from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { autoArrangeRotations, decideEnrollment, getCourses } from '@/features/course/api/courseApi';
@@ -22,7 +32,8 @@ import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { daysUntil, formatDateVN } from '@/shared/utils/formatDate';
 import { foldText } from '@/shared/utils/helper';
-import { getAllPracticeRecords, getPracticePrograms } from '../api/practiceApi';
+import { saveBlob } from '@/shared/utils/saveBlob';
+import { exportPracticeRecords, getAllPracticeRecords, getPracticePrograms } from '../api/practiceApi';
 import { ProgressBar, ProgressLegend } from '../components/ProgressBar';
 import { SegmentDrawer } from '../components/SegmentDrawer';
 import {
@@ -128,6 +139,7 @@ export default function PracticeHome() {
 	const [busy, setBusy] = useState(false);
 	const [courses, setCourses] = useState<Course[] | null>(null);
 	const [adding, setAdding] = useState(false);
+	const [exporting, setExporting] = useState(false);
 	const [picked, setPicked] = useState<{ record: PracticeRecordWithSegments; index: number } | null>(null);
 
 	const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
@@ -313,6 +325,21 @@ export default function PracticeHome() {
 		}
 	};
 
+	// Xuất đúng danh sách đang lọc (mọi trang, giữ thứ tự trên bảng)
+	const doExport = async () => {
+		setExporting(true);
+		try {
+			saveBlob(
+				await exportPracticeRecords(listed.map((r) => r.id)),
+				`danh-sach-thuc-hanh-gphn_${formatDateVN(new Date()).replace(/\//g, '-')}.xlsx`,
+			);
+		} catch (e) {
+			showToast('error', (e as Error).message || 'Không xuất được Excel');
+		} finally {
+			setExporting(false);
+		}
+	};
+
 	const unscheduledRows = show === 'unscheduled' ? listed : [];
 
 	const headerActions = (
@@ -330,6 +357,13 @@ export default function PracticeHome() {
 				hint='Số thực hành / hoàn thành theo chương trình, 01/10 → 30/09, xuất Excel'
 				icon={<BarChartSvg />}
 				onClick={() => navigate('/admin/gphn/bao-cao')}
+			/>
+			<ToolButton
+				label='Xuất Excel'
+				hint='Danh sách đang lọc theo mẫu chuyển cổng: thông tin học viên + từng khoa thực hành, người hướng dẫn'
+				icon={<DownloadSvg />}
+				disabled={exporting || !listed.length}
+				onClick={() => void doExport()}
 			/>
 			<ToolButton
 				label='Tất cả hồ sơ'
