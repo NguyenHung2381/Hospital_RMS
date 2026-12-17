@@ -103,6 +103,9 @@ module.exports = (router) => {
 		[
 			body('type').isIn(DOCUMENT_TYPES).withMessage('Loại giấy tờ không hợp lệ'),
 			body('sign').optional().isBoolean(),
+			// Các vòng đã chọn — ghép 1 file .docx (mỗi vòng 1 trang)
+			body('rotation_ids').optional({ values: 'null' }).isArray({ min: 1, max: 50 }),
+			body('rotation_ids.*').isString().isLength({ min: 1, max: 20 }),
 		],
 		validate,
 		ctrl.downloadPracticeDocument,

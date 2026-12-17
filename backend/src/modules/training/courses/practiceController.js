@@ -169,6 +169,7 @@ const downloadPracticeDocument = asyncHandler(async (req, res) => {
 		req.params.enrollmentId,
 		req.body.type,
 		req.body.rotation_id || null,
+		req.body.rotation_ids || null,
 	);
 	// sign = true: ký bằng chứng thư cá nhân của người tải (signingService)
 	if (signingService.wantsSign(req.body.sign)) {

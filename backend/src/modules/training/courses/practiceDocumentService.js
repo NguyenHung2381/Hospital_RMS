@@ -18,6 +18,7 @@ const { getPool, sql, queryAll } = require('../../../config/db');
 const { httpError } = require('../../../utils/httpError');
 const { fmtDateUTC: dmy, dateKey, todayVN } = require('../../../utils/vnDate');
 const { formatDuration, parseDuration } = require('../../../utils/trainingDuration');
+const { mergeDocx } = require('../../../utils/docxMerge');
 const {
 	describeSpan,
 	shortDept,
@@ -201,6 +202,19 @@ const dateParts = (v) => {
 	return s ? s.split('/') : ['', '', ''];
 };
 
+// Lùi `days` ngày làm việc (bỏ thứ Bảy, Chủ nhật) từ ngày bắt đầu vòng; chưa có ngày ⇒ ''
+const INTRO_WORKDAYS_BEFORE = 2;
+const introDateOf = (start, days = INTRO_WORKDAYS_BEFORE) => {
+	const key = dayStr(start);
+	if (!key) return '';
+	const d = new Date(`${key}T00:00:00Z`);
+	for (let left = days; left > 0;) {
+		d.setUTCDate(d.getUTCDate() - 1);
+		if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) left -= 1;
+	}
+	return d.toISOString().slice(0, 10);
+};
+
 const rotationFields = (r, n) =>
 	r
 		? {
@@ -321,7 +335,12 @@ const buildFields = ({ enrollment: e, trainee: t, rotations }, rotation = null) 
 		],
 	});
 	active.forEach((r, i) => Object.assign(fields, rotationFields(r, i + 1)));
-	if (rotation) Object.assign(fields, rotationFields(rotation, 1));
+	if (rotation) {
+		Object.assign(fields, rotationFields(rotation, 1));
+		// Giấy giới thiệu chuyển khoa: ngày ký = 2 ngày làm việc trước ngày vào khoa
+		const [d, m, y] = dateParts(introDateOf(rotation.start_date));
+		Object.assign(fields, { gtk_ngay: d, gtk_thang: m, gtk_nam: y });
+	}
 	return fields;
 };
 
@@ -452,6 +471,9 @@ const LABELS = {
 	qd_ngay: 'ngày bắt đầu',
 	qd_thang: 'ngày bắt đầu',
 	qd_nam: 'ngày bắt đầu',
+	gtk_ngay: 'ngày bắt đầu vòng',
+	gtk_thang: 'ngày bắt đầu vòng',
+	gtk_nam: 'ngày bắt đầu vòng',
 	nhd: 'người hướng dẫn của các vòng',
 	vong: 'khoa / người hướng dẫn của các vòng',
 	vong_khoa: 'khoa của vòng',
@@ -507,6 +529,10 @@ const describe = async (enrollmentId) => {
 		rotations: rec.rotations.map((r) => ({
 			id: r.id,
 			label: `${r.round_title ?? 'Vòng'}${r.department_name ? ` — ${r.department_name}` : ''}`,
+			round_title: r.round_title ?? null,
+			department_name: r.department_name ?? null,
+			result: r.result,
+			start_date: dayStr(r.start_date) || null,
 			missing: missingOf('phieu-nhan-xet', buildFields(rec, r)).map(label),
 			// Ô thiếu theo từng mẫu "mỗi vòng 1 tờ" (phiếu nhận xét, giấy giới thiệu)
 			missing_by_type: Object.fromEntries(
@@ -528,10 +554,11 @@ const fileSlug = (s) =>
 		.replace(/^-+|-+$/g, '');
 
 /**
- * Sinh 1 giấy tờ. Phiếu nhận xét: rotationId = 1 vòng; bỏ trống = file .zip gồm
- * phiếu của mọi vòng (trừ vòng không đạt).
+ * Sinh 1 giấy tờ. Mẫu "mỗi vòng 1 tờ": rotationId = 1 vòng; rotationIds = các vòng đã
+ * chọn, ghép 1 file .docx (mỗi vòng 1 trang); bỏ trống cả hai = file .zip gồm tờ của mọi
+ * vòng (trừ vòng không đạt).
  */
-const generate = async (enrollmentId, type, rotationId = null) => {
+const generate = async (enrollmentId, type, rotationId = null, rotationIds = null) => {
 	const tpl = loadTemplate(type);
 	const rec = await loadRecord(enrollmentId);
 	const who = fileSlug(rec.enrollment.practice_code || rec.trainee.full_name);
@@ -539,6 +566,20 @@ const generate = async (enrollmentId, type, rotationId = null) => {
 
 	if (!tpl.perRotation)
 		return { buffer: render(type, buildFields(rec)), fileName: `${base}.docx`, mime: DOCX_MIME };
+
+	if (rotationIds?.length) {
+		const wanted = new Set(rotationIds);
+		const picked = rec.rotations.filter((r) => wanted.has(r.id)); // giữ thứ tự vòng
+		if (picked.length !== wanted.size)
+			throw httpError(404, 'Có vòng đã chọn không thuộc hồ sơ này — tải lại trang rồi chọn lại.');
+		const docs = picked.map((r) => render(type, buildFields(rec, r)));
+		const one = picked.length === 1 ? picked[0] : null;
+		return {
+			buffer: docs.length === 1 ? docs[0] : mergeDocx(docs),
+			fileName: `${base}_${one ? fileSlug(shortDept(one.department_name) || `vong-${one.seq}`) : `${picked.length}-khoa`}.docx`,
+			mime: DOCX_MIME,
+		};
+	}
 
 	if (rotationId) {
 		const rotation = rec.rotations.find((r) => r.id === rotationId);
