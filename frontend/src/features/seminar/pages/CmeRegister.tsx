@@ -41,6 +41,7 @@ import m from '@/shared/components/Modal/Modal.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { DEFAULT_PAGE_SIZE } from '@/shared/utils/constants';
 import { fmtDate } from '../components/detail/detailUtils';
+import { CmeRevokedTable } from '../components/CmeRevokedTable';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 
 const THIS_YEAR = new Date().getFullYear();
@@ -71,6 +72,8 @@ export default function CmeRegister() {
 
 	const [search, setSearch] = useState('');
 	const [source, setSource] = useState<ParticipantSource>('internal');
+	// Tab "Đã thu hồi" — danh sách lượt cấp vẫn giữ nguồn đang chọn để quay lại đúng tab
+	const [showRevoked, setShowRevoked] = useState(false);
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
@@ -389,9 +392,25 @@ export default function CmeRegister() {
 						<SearchInput
 							value={search}
 							onChange={setSearch}
-							placeholder='Tìm theo SQĐ, họ tên, đơn vị, hội nghị...'
+							placeholder={
+								showRevoked
+									? 'Tìm theo SQĐ, họ tên, lý do, hội nghị...'
+									: 'Tìm theo SQĐ, họ tên, đơn vị, hội nghị...'
+							}
 						/>
-						{perms.canExport && total > 0 && (
+						{showRevoked && perms.canCme && deletableRevoked.length > 0 && (
+							<Button
+								variant='danger'
+								size='sm'
+								icon={<TrashSvg />}
+								loading={deletingRev}
+								onClick={() => void handleDeleteRevoked(deletableRevoked)}
+								title='Xoá hẳn các số đã thu hồi mà chưa trao giấy chứng nhận (chưa ký nhận)'
+							>
+								Xoá số chưa trao ({deletableRevoked.length})
+							</Button>
+						)}
+						{!showRevoked && perms.canExport && total > 0 && (
 							<Button
 								variant='secondary'
 								size='sm'
@@ -403,7 +422,7 @@ export default function CmeRegister() {
 								Xuất Excel{search ? ' (theo lọc)' : ''}
 							</Button>
 						)}
-						{perms.canCme && total > 0 && (
+						{!showRevoked && perms.canCme && total > 0 && (
 							<Button
 								variant='danger'
 								size='sm'
@@ -423,22 +442,54 @@ export default function CmeRegister() {
 				<div
 					className={tbl.tabsRow}
 					role='tablist'
-					aria-label='Nội viện / ngoại viện'
+					aria-label='Nội viện / ngoại viện / đã thu hồi'
 				>
-					{SOURCE_TABS.map((t) => (
-						<button
-							key={t}
-							type='button'
-							role='tab'
-							aria-selected={source === t}
-							className={`${tbl.tab} ${source === t ? tbl.tabActive : ''}`}
-							onClick={() => setSource(t)}
-						>
-							{SOURCE_LABELS[t]}
-							<span className={tbl.tabBadge}>{reg?.source_counts?.[t] ?? 0}</span>
-						</button>
-					))}
+					{SOURCE_TABS.map((t) => {
+						const active = !showRevoked && source === t;
+						return (
+							<button
+								key={t}
+								type='button'
+								role='tab'
+								aria-selected={active}
+								className={`${tbl.tab} ${active ? tbl.tabActive : ''}`}
+								onClick={() => {
+									setSource(t);
+									setShowRevoked(false);
+								}}
+							>
+								{SOURCE_LABELS[t]}
+								<span className={tbl.tabBadge}>{reg?.source_counts?.[t] ?? 0}</span>
+							</button>
+						);
+					})}
+					<button
+						type='button'
+						role='tab'
+						aria-selected={showRevoked}
+						className={`${tbl.tab} ${showRevoked ? tbl.tabActive : ''}`}
+						onClick={() => {
+							setShowRevoked(true);
+							rowSel.clearSelection();
+						}}
+						title='Số đã thu hồi — không cấp lại'
+					>
+						Đã thu hồi
+						<span className={tbl.tabBadge}>{reg?.revoked?.length ?? 0}</span>
+					</button>
 				</div>
+
+				{showRevoked ? (
+					<CmeRevokedTable
+						key={year}
+						rows={reg?.revoked ?? []}
+						search={search}
+						canCme={perms.canCme}
+						deleting={deletingRev}
+						onDelete={(list) => void handleDeleteRevoked(list)}
+					/>
+				) : (
+					<>
 
 				<div className={styles.tableWrap}>
 				{perms.canCme && (
@@ -582,115 +633,9 @@ export default function CmeRegister() {
 					}}
 					itemLabel='lượt cấp'
 				/>
+					</>
+				)}
 			</div>
-
-			{(reg?.revoked?.length ?? 0) > 0 && (
-				<div className={styles.tableCard}>
-					<div className={styles.tableHeader}>
-						<div className={styles.tableHeaderLeft}>
-							<span className={styles.tableTitle}>Số đã thu hồi</span>
-							<span className={styles.tableCount}>
-								{reg?.revoked?.length} số · không cấp lại
-							</span>
-						</div>
-						{perms.canCme && deletableRevoked.length > 0 && (
-							<div className={styles.tableControls}>
-								<Button
-									variant='danger'
-									size='sm'
-									icon={<TrashSvg />}
-									loading={deletingRev}
-									onClick={() => void handleDeleteRevoked(deletableRevoked)}
-									title='Xoá hẳn các số đã thu hồi mà chưa trao giấy chứng nhận (chưa ký nhận)'
-								>
-									Xoá số chưa trao ({deletableRevoked.length})
-								</Button>
-							</div>
-						)}
-					</div>
-					<div className={styles.tableWrap}>
-						<table className={styles.table}>
-							<thead>
-								<tr>
-									<th>SQĐ</th>
-									<th>Họ và tên</th>
-									<th>Đơn vị</th>
-									<th>Vai trò</th>
-									<th>Tín chỉ</th>
-									<th>Ngày cấp</th>
-									<th>Thu hồi lúc</th>
-									<th>Người thu hồi</th>
-									<th>Lý do</th>
-									<th>Hội nghị</th>
-									<th>Giấy chứng nhận</th>
-									{perms.canCme && <th className={styles.tdRight}>Thao tác</th>}
-								</tr>
-							</thead>
-							<tbody>
-								{reg?.revoked?.map((r) => (
-									<tr key={r.id}>
-										<td className={styles.mono}>{r.cme_certificate_no}</td>
-										<td>
-											<span className={tbl.cellTitle}>{r.full_name || '—'}</span>
-										</td>
-										<td>{r.organization || <span className={styles.muted}>—</span>}</td>
-										<td>
-											{(r.participation_type &&
-												PARTICIPATION_LABELS[
-													r.participation_type as keyof typeof PARTICIPATION_LABELS
-												]) || <span className={styles.muted}>—</span>}
-										</td>
-										<td>{r.cme_credits ?? <span className={styles.muted}>—</span>}</td>
-										<td>{fmtDate(r.cme_issued_date) || <span className={styles.muted}>—</span>}</td>
-										<td>{fmtDate(r.revoked_at)}</td>
-										<td>{r.revoked_by_name || <span className={styles.muted}>—</span>}</td>
-										<td>{r.reason || <span className={styles.muted}>—</span>}</td>
-										<td className={styles.muted}>{r.seminar_title || 'Hội nghị đã xóa'}</td>
-										<td>
-											{r.cme_status === 'signed' ? (
-												<Badge tone='green'>Đã trao</Badge>
-											) : r.cme_status ? (
-												<Badge tone='gray'>Chưa trao</Badge>
-											) : (
-												<span
-													className={styles.muted}
-													title='Thu hồi trước khi hệ thống ghi trạng thái ký nhận — vẫn xoá được'
-												>
-													Không rõ
-												</span>
-											)}
-										</td>
-										{perms.canCme && (
-											<td className={styles.tdRight}>
-												{r.deletable ? (
-													<RowActions>
-														<RowAction
-															title='Xoá khỏi sổ (chưa trao giấy)'
-															aria-label={`Xoá số ${r.cme_certificate_no} của ${r.full_name ?? ''} khỏi sổ`}
-															danger
-															disabled={deletingRev}
-															onClick={() => void handleDeleteRevoked([r])}
-														>
-															<TrashSvg />
-														</RowAction>
-													</RowActions>
-												) : (
-													<span
-														className={styles.muted}
-														title='Đã trao giấy chứng nhận (đã ký nhận) — chỉ thu hồi, không xoá'
-													>
-														Chỉ thu hồi
-													</span>
-												)}
-											</td>
-										)}
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-				</div>
-			)}
 
 			<Modal
 				open={revokeAllOpen}
