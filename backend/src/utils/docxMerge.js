@@ -19,9 +19,12 @@ const mergeDocx = (buffers) => {
 		if (i === parts.length - 1) return inner;
 		// sectPr của thân = cái CUỐI (mẫu trộn thư còn sectPr trong đoạn ngắt section phía trên)
 		const at = inner.lastIndexOf('<w:sectPr');
-		const bodySect = at >= 0 && /^<w:sectPr\b[\s\S]*<\/w:sectPr>\s*$/.test(inner.slice(at)) ? inner.slice(at) : '';
+		const bodySect =
+			at >= 0 && /^<w:sectPr\b[\s\S]*<\/w:sectPr>\s*$/.test(inner.slice(at)) ? inner.slice(at) : '';
 		// Bỏ sectPr cuối thân + các đoạn trống sau nó
-		let content = inner.slice(0, inner.length - bodySect.length).replace(/(?:<w:p\b[^>]*\/>|<w:p\b[^>]*>\s*<\/w:p>)+$/, '');
+		let content = inner
+			.slice(0, inner.length - bodySect.length)
+			.replace(/(?:<w:p\b[^>]*\/>|<w:p\b[^>]*>\s*<\/w:p>)+$/, '');
 		// Chưa kết thúc bằng ngắt section ⇒ thêm ngắt sang trang mới (theo khổ giấy của mẫu)
 		if (!/<\/w:sectPr><\/w:pPr><\/w:p>$/.test(content))
 			content += `<w:p><w:pPr>${bodySect.replace(/<w:type\b[^>]*\/>/, '')}</w:pPr></w:p>`;

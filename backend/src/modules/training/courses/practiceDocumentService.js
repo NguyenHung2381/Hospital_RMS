@@ -208,7 +208,7 @@ const introDateOf = (start, days = INTRO_WORKDAYS_BEFORE) => {
 	const key = dayStr(start);
 	if (!key) return '';
 	const d = new Date(`${key}T00:00:00Z`);
-	for (let left = days; left > 0; ) {
+	for (let left = days; left > 0;) {
 		d.setUTCDate(d.getUTCDate() - 1);
 		if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) left -= 1;
 	}
