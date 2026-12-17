@@ -17,7 +17,14 @@ import styles from '../pages/TrainingPrograms.module.css';
  * Tab "Tài liệu" của chương trình đào tạo: tài liệu học tập gán 1 lần ở đây, mọi khóa
  * học áp dụng chương trình tự lấy về (tab "Tài liệu" của khóa, cổng học viên).
  */
-export function ProgramDocumentsPanel({ programId }: { programId: string }) {
+export function ProgramDocumentsPanel({
+	programId,
+	showNote = true,
+}: {
+	programId: string;
+	/** false: trang gọi tự để giải thích trong icon (?) (tab Tài liệu của khóa học) */
+	showNote?: boolean;
+}) {
 	const [docs, setDocs] = useState<ProgramDocument[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [busy, setBusy] = useState(false);
@@ -86,10 +93,12 @@ export function ProgramDocumentsPanel({ programId }: { programId: string }) {
 
 	return (
 		<>
-			<p className={styles.programDocsNote}>
-				Mọi khóa học áp dụng chương trình này dùng chung các tài liệu dưới đây. Tài liệu công khai thì học viên đã
-				được duyệt xem được ở cổng học viên.
-			</p>
+			{showNote && (
+				<p className={styles.programDocsNote}>
+					Mọi khóa học áp dụng chương trình này dùng chung các tài liệu dưới đây. Tài liệu công khai thì học viên đã
+					được duyệt xem được ở cổng học viên.
+				</p>
+			)}
 			<CourseDocumentsTab
 				documents={docs}
 				busy={busy}

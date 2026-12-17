@@ -1,4 +1,15 @@
-import { cloneElement, isValidElement, useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import {
+	cloneElement,
+	isValidElement,
+	useCallback,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useRef,
+	useState,
+	type ReactElement,
+	type ReactNode,
+} from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
 	AlertSvg,
@@ -67,6 +78,11 @@ interface Form {
 }
 
 const STATUS_LABEL: Record<PaperStatus, string> = { draft: 'Nháp', published: 'Đang mở', closed: 'Đã đóng' };
+const CODE_MODE_HINT: Record<CodeMode, string> = {
+	per_trainee: 'Mỗi học viên được bốc bộ câu riêng khi bắt đầu làm bài.',
+	shuffled: 'Cả lớp cùng bộ câu (bốc khi lưu đề), thứ tự câu và phương án trộn riêng từng người.',
+	codes: 'Bốc sẵn các mã đề khi lưu, chia đều cho học viên.',
+};
 const isRandomPaper = (p: ExamPaper) => (p.gen_mc_count ?? 0) + (p.gen_essay_count ?? 0) > 0;
 
 function formFromPaper(p: ExamPaper | null, defaultProgramId: string): Form {
@@ -495,7 +511,8 @@ export default function ExamBuilder() {
 
 	return (
 		<AdminLayout
-			breadcrumbs={[{ label: 'Đào tạo' }, { label: course?.name ?? 'Khóa học' }]}
+			breadcrumbs={[{ label: 'Đào tạo' }, { label: course?.name ?? 'Khóa học', path: backUrl }]}
+			currentCrumb={examId ? 'Sửa đề thi' : 'Tạo đề thi'}
 			activeKey={menuKey}
 		>
 			<div className={styles.page}>
@@ -508,21 +525,13 @@ export default function ExamBuilder() {
 						className={styles.crumbs}
 						aria-label='Đường dẫn'
 					>
+						{/* Đường dẫn đầy đủ đã ở thanh trên — ở đây chỉ còn lối quay về tab Thi của khóa */}
 						<Link
 							className={styles.crumbLink}
 							to={backUrl}
 						>
-							<ChevLSvg /> {course?.name ?? 'Khóa học'}
+							<ChevLSvg /> Về Thi & kiểm tra
 						</Link>
-						<span className={styles.crumbSep}>/</span>
-						<Link
-							className={styles.crumbLink}
-							to={backUrl}
-						>
-							Thi & kiểm tra
-						</Link>
-						<span className={styles.crumbSep}>/</span>
-						<span>{examId ? 'Sửa đề' : 'Tạo đề'}</span>
 					</nav>
 					<div className={styles.headerMain}>
 						<div className={styles.headerTitle}>
@@ -566,25 +575,25 @@ export default function ExamBuilder() {
 				{error && <div className={styles.errorBanner}>{error}</div>}
 
 				<div className={styles.layout}>
-					<div className={styles.mainCol}>
-						{/* ── Thông tin cơ bản ── */}
-						<section className={styles.card}>
-							<h2 className={styles.cardTitle}>Thông tin cơ bản</h2>
-							<input
-								className={styles.titleInput}
-								placeholder='Tên đề thi, vd: Thi lý thuyết cuối khóa — trắc nghiệm'
-								value={form.title}
-								onChange={(e) => update({ title: e.target.value })}
-								aria-label='Tên đề thi'
-								autoFocus={!examId}
-							/>
-							<div className={styles.grid2}>
+						{/* ── Thông tin đề: lưới 2 cột, nhãn trên ô — cột trái là các nút chọn, cột phải lớp / số ── */}
+						<section className={`${styles.card} ${styles.infoCard}`}>
+							<h2 className={styles.cardTitle}>Thông tin đề</h2>
+							<Field label='Tên đề thi'>
+								<input
+									className={styles.titleInput}
+									placeholder='vd: Thi lý thuyết cuối khóa — trắc nghiệm'
+									value={form.title}
+									onChange={(e) => update({ title: e.target.value })}
+									autoFocus={!examId}
+								/>
+							</Field>
+							<div className={styles.infoGrid}>
 								<Field
 									label='Loại bài kiểm tra'
 									hint={
 										form.purpose === 'entrance'
 											? 'Chỉ để tham khảo (so với cuối khóa), không tính vào kết quả.'
-											: 'Điểm đổ vào bảng điểm của học viên.'
+											: undefined
 									}
 								>
 									<Segmented
@@ -598,7 +607,6 @@ export default function ExamBuilder() {
 								</Field>
 								<Field
 									label='Lớp / chương trình'
-									hint='Học viên lớp này làm đề; câu hỏi lấy từ ngân hàng của chương trình.'
 								>
 									{soleClass && selectedLink ? (
 										<div className={styles.staticValue}>{classLabel(selectedLink)}</div>
@@ -606,8 +614,7 @@ export default function ExamBuilder() {
 										<div className={styles.staticValue}>Khóa chưa gắn chương trình</div>
 									) : (
 										<select
-											aria-label='Lớp / chương trình'
-											className={styles.input}
+											className={`${styles.input} ${styles.select}`}
 											value={form.programId}
 											onChange={(e) => changeScope({ programId: e.target.value })}
 										>
@@ -625,7 +632,6 @@ export default function ExamBuilder() {
 								</Field>
 								<Field
 									label='Dạng đề'
-									hint='Đề trắc nghiệm / tự luận chỉ nhận câu cùng loại.'
 								>
 									<Segmented
 										value={form.kind}
@@ -637,7 +643,9 @@ export default function ExamBuilder() {
 										]}
 									/>
 								</Field>
-								<Field label='Thời gian làm bài'>
+								<Field
+									label='Thời gian làm bài'
+								>
 									<div className={styles.withUnit}>
 										<input
 											className={styles.input}
@@ -650,73 +658,48 @@ export default function ExamBuilder() {
 										<span>phút</span>
 									</div>
 								</Field>
-							</div>
-
-							{form.purpose === 'final' && (
-								<div className={styles.scoreBox}>
-									<div className={styles.scoreHead}>Thang điểm & tính điểm</div>
-									<div className={styles.grid2}>
-										<Field label='Tính điểm vào'>
-											<Segmented
-												value={form.examPart}
-												onChange={(v) => update({ examPart: v })}
-												options={[
-													{ value: 'theory', label: 'Phần lý thuyết' },
-													{ value: 'practice', label: 'Phần thực hành' },
-												]}
+								{form.purpose === 'final' && (
+									<Field
+										label='Tính điểm vào'
+									>
+										<Segmented
+											value={form.examPart}
+											onChange={(v) => update({ examPart: v })}
+											options={[
+												{ value: 'theory', label: 'Phần lý thuyết' },
+												{ value: 'practice', label: 'Phần thực hành' },
+											]}
+										/>
+									</Field>
+								)}
+								{theoryFinal && (
+									<Field
+										label='Trọng số'
+									>
+										<div
+											className={styles.withUnit}
+											title='Tỉ lệ đề này trong điểm lý thuyết của lớp, vd đề TN 50% + đề TL 50%'
+										>
+											<input
+												className={styles.input}
+												type='number'
+												min={0}
+												max={100}
+												value={form.weight}
+												onChange={(e) => update({ weight: e.target.value })}
+												aria-label='Trọng số trong điểm lý thuyết (%)'
 											/>
-										</Field>
-										{theoryFinal && (
-											<Field
-												label='Trọng số trong điểm lý thuyết'
-												hint='Điểm LT = trung bình có trọng số các đề LT cuối khóa của lớp (vd TN 50% + TL 50%).'
-											>
-												<div className={styles.withUnit}>
-													<input
-														className={styles.input}
-														type='number'
-														min={0}
-														max={100}
-														value={form.weight}
-														onChange={(e) => update({ weight: e.target.value })}
-														aria-label='Trọng số (%)'
-													/>
-													<span>%</span>
-												</div>
-											</Field>
-										)}
-									</div>
-									<div className={styles.hint}>
-										Điểm bài = điểm đạt được ÷ tổng điểm đề × 10 (thang 10). Điểm đạt của phần thi theo quy chế đánh giá
-										chung (Cấu hình hệ thống).
-									</div>
-								</div>
-							)}
+											<span>% điểm lý thuyết</span>
+										</div>
+									</Field>
+								)}
+							</div>
 						</section>
 
-						{/* ── Soạn câu hỏi ── */}
-						<section className={styles.card}>
+						{/* ── Câu hỏi: trải hết bề rộng dưới hàng trên ── */}
+						<section className={`${styles.card} ${styles.questionsCard}`}>
 							<div className={styles.cardHeadRow}>
 								<h2 className={styles.cardTitle}>Câu hỏi</h2>
-								<Segmented
-									value={form.mode}
-									onChange={(m) => update({ mode: m })}
-									options={[
-										{ value: 'manual', label: 'Chọn câu cụ thể' },
-										{ value: 'random', label: 'Bốc ngẫu nhiên khi thi' },
-									]}
-								/>
-							</div>
-							<div className={styles.bankLine}>
-								<LayersSvg />
-								{form.programId || links.length === 0 ? (
-									<span>
-										{bankLabel}: <strong>{bankMc.length}</strong> câu trắc nghiệm, <strong>{bankEssay.length}</strong> câu tự
-										luận
-									</span>
-								) : (
-									<span>Chọn lớp để lấy câu từ ngân hàng của lớp.</span>
-								)}
 								<a
 									className={styles.bankLink}
 									href={`/admin/question-bank${form.programId ? `?program=${form.programId}&pool=${form.purpose}` : ''}`}
@@ -724,99 +707,117 @@ export default function ExamBuilder() {
 									rel='noreferrer'
 									title='Soạn / sửa câu ở Ngân hàng câu hỏi (tab mới) — quay lại đây danh sách tự cập nhật'
 								>
-									<LinkSvg /> Mở ngân hàng
+									<LinkSvg /> Mở ngân hàng câu hỏi
 								</a>
-							</div>
-
-							<div className={styles.toolbar}>
-								{!random && (
-									<>
-										<Button
-											icon={<LayersSvg />}
-											disabled={needsClass}
-											onClick={() => setPicking(true)}
-										>
-											Lấy từ ngân hàng
-										</Button>
-										<Button
-											variant='secondary'
-											icon={<DocPlusSvg />}
-											disabled={needsClass}
-											onClick={() => setComposing(true)}
-										>
-											Soạn câu mới
-										</Button>
-									</>
-								)}
 								<Button
 									variant='secondary'
-									icon={<UploadSvg />}
-									disabled={needsClass}
-									onClick={() => setImporting(true)}
-									title={
-										random
-											? 'Đọc câu từ file .docx / .pdf vào ngân hàng của lớp — đề bốc ngẫu nhiên từ đó'
-											: 'Đọc câu từ file .docx / .pdf, lưu vào ngân hàng của lớp và thêm vào đề'
-									}
-								>
-									Nhập từ Word/PDF
-								</Button>
-								<span className={styles.spacer} />
-								{!random && form.questions.length > 0 && (
-									<Button
-										variant='ghost'
-										icon={<TrashSvg />}
-										onClick={async () => {
-											const ok = await confirmDialog({
-												title: 'Bỏ hết câu hỏi?',
-												message: 'Bỏ toàn bộ câu hỏi khỏi đề?',
-												confirmLabel: 'Bỏ hết',
-												tone: 'danger',
-											});
-											if (ok) update({ questions: [] });
-										}}
-									>
-										Bỏ hết
-									</Button>
-								)}
-								<Button
-									variant='secondary'
+									size='sm'
 									icon={<EyeSvg />}
 									disabled={random ? mcNeed + essayNeed === 0 && !generated.length : !form.questions.length}
 									onClick={openPreview}
 								>
-									Xem trước
+									Xem trước đề
 								</Button>
 							</div>
-							{needsClass && <div className={styles.hint}>Chọn lớp ở phần Thông tin cơ bản trước khi thêm câu hỏi.</div>}
+							<ChoiceTiles
+								label='Cách ra đề'
+								value={form.mode}
+								onChange={(m) => update({ mode: m })}
+								options={[
+									{
+										value: 'manual',
+										label: 'Chọn câu cụ thể',
+										desc: 'Tự chọn từng câu và thứ tự câu. Cả lớp làm cùng một đề.',
+									},
+									{
+										value: 'random',
+										label: 'Bốc ngẫu nhiên khi thi',
+										desc: 'Chỉ đặt số câu, hệ thống bốc từ ngân hàng. Thi lại nhận đề mới.',
+									},
+								]}
+							/>
+							<div
+								className={styles.bankLine}
+								data-warn={needsClass || undefined}
+							>
+								<LayersSvg />
+								{needsClass ? (
+									<span>Chọn lớp ở phần Thông tin đề để lấy câu từ ngân hàng của lớp.</span>
+								) : (
+									<span>
+										{bankLabel}: <strong>{bankMc.length}</strong> câu trắc nghiệm · <strong>{bankEssay.length}</strong> câu
+										tự luận
+									</span>
+								)}
+							</div>
 
 							{random ? (
 								<>
-									<div className={styles.countGrid}>
+									<div className={styles.rows}>
 										{useMc && (
-											<CountCard
-												label='Câu trắc nghiệm'
+											<CountRow
+												label='Số câu trắc nghiệm'
 												value={form.mcCount}
 												available={needsClass ? null : bankMc.length}
 												onChange={(v) => update({ mcCount: v })}
 											/>
 										)}
 										{useEssay && (
-											<CountCard
-												label='Câu tự luận'
+											<CountRow
+												label='Số câu tự luận'
 												value={form.essayCount}
 												available={needsClass ? null : bankEssay.length}
 												onChange={(v) => update({ essayCount: v })}
 											/>
 										)}
+										<Field
+											row
+											label='Cách chia đề'
+											hint={CODE_MODE_HINT[form.codeMode]}
+										>
+											<div className={styles.withUnit}>
+												<select
+													aria-label='Cách chia đề'
+													className={`${styles.input} ${styles.select}`}
+													value={form.codeMode}
+													onChange={(e) => update({ codeMode: e.target.value as CodeMode })}
+												>
+													{(Object.keys(CODE_MODE_LABEL) as CodeMode[]).map((m) => (
+														<option
+															key={m}
+															value={m}
+														>
+															{CODE_MODE_LABEL[m]}
+														</option>
+													))}
+												</select>
+												{form.codeMode === 'codes' && (
+													<>
+														<input
+															className={styles.input}
+															type='number'
+															min={2}
+															max={10}
+															value={form.codeCount}
+															onChange={(e) => update({ codeCount: e.target.value })}
+															aria-label='Số mã đề'
+														/>
+														<span>mã</span>
+													</>
+												)}
+											</div>
+										</Field>
 									</div>
-									<div className={styles.hint}>
-										Cách chia đề: <strong>{CODE_MODE_LABEL[form.codeMode]}</strong>
-										{form.codeMode === 'codes' ? ` (${form.codeCount} mã)` : ''} — đổi ở “Cài đặt khác”.{' '}
-										{form.codeMode === 'per_trainee'
-											? 'Mỗi học viên được bốc bộ câu riêng khi bắt đầu làm bài.'
-											: 'Câu hỏi được bốc khi lưu đề.'}{' '}
-										Thi lại: học viên nhận đề mới, ưu tiên câu chưa gặp.
+									<div className={styles.toolbar}>
+										<Button
+											variant='secondary'
+											icon={<UploadSvg />}
+											disabled={needsClass}
+											onClick={() => setImporting(true)}
+											title='Đọc câu từ file .docx / .pdf vào ngân hàng của lớp — đề bốc ngẫu nhiên từ đó'
+										>
+											Nhập câu vào ngân hàng từ Word/PDF
+										</Button>
 									</div>
 									{generated.length > 0 && (
 										<div className={styles.generated}>
@@ -842,7 +843,10 @@ export default function ExamBuilder() {
 												{generated.map((q) => (
 													<li key={q.link_id}>
 														{q.code_no != null && <span className={styles.codeTag}>Mã {q.code_no}</span>}
-														<span className={styles.typeTag} data-type={q.question_type}>
+														<span
+															className={styles.typeTag}
+															data-type={q.question_type}
+														>
 															{QUESTION_TYPE_SHORT[q.question_type]}
 														</span>
 														<span className={styles.generatedText}>
@@ -855,114 +859,165 @@ export default function ExamBuilder() {
 										</div>
 									)}
 								</>
-							) : form.questions.length === 0 ? (
-								<div className={styles.emptyQuestions}>
-									<div className={styles.emptyTitle}>Đề chưa có câu hỏi</div>
-									<div className={styles.muted}>
-										Lấy câu từ ngân hàng của lớp (chọn nhiều hoặc bốc ngẫu nhiên), soạn câu mới hoặc nhập từ file Word/PDF.
-									</div>
-								</div>
 							) : (
-								<ol className={styles.qList}>
-									{form.questions.map((q, i) => (
-										<li
-											key={q.id}
-											className={`${styles.qRow} ${dragIdx === i ? styles.qRowDragging : ''} ${overIdx === i && dragIdx !== i ? styles.qRowOver : ''}`}
-											draggable
-											onDragStart={(e) => {
-												setDragIdx(i);
-												e.dataTransfer.effectAllowed = 'move';
-											}}
-											onDragOver={(e) => {
-												e.preventDefault();
-												if (overIdx !== i) setOverIdx(i);
-											}}
-											onDrop={(e) => {
-												e.preventDefault();
-												if (dragIdx != null) moveQuestion(dragIdx, i);
-												setDragIdx(null);
-												setOverIdx(null);
-											}}
-											onDragEnd={() => {
-												setDragIdx(null);
-												setOverIdx(null);
-											}}
+								<>
+									<div className={styles.toolbar}>
+										<Button
+											icon={<LayersSvg />}
+											disabled={needsClass}
+											onClick={() => setPicking(true)}
 										>
-											<span
-												className={styles.grip}
-												title='Kéo để sắp xếp'
-												aria-hidden
-											>
-												⋮⋮
-											</span>
-											<span className={styles.qNo}>{i + 1}</span>
-											<div className={styles.qBody}>
-												<div className={styles.qText}>
-													<QuestionText text={q.question_text} />
-												</div>
-												<QuestionImageView
-													url={q.image_url}
-													compact
-												/>
-												{q.question_type === 'single_choice' && (
-													<div className={styles.qOptions}>
-														{q.options.map((o, oi) => (
-															<span
-																key={oi}
-																className={o === q.correct_option ? styles.qOptionCorrect : undefined}
+											Lấy từ ngân hàng
+										</Button>
+										<Button
+											variant='secondary'
+											icon={<DocPlusSvg />}
+											disabled={needsClass}
+											onClick={() => setComposing(true)}
+										>
+											Soạn câu mới
+										</Button>
+										<Button
+											variant='secondary'
+											icon={<UploadSvg />}
+											disabled={needsClass}
+											onClick={() => setImporting(true)}
+											title='Đọc câu từ file .docx / .pdf, lưu vào ngân hàng của lớp và thêm vào đề'
+										>
+											Nhập từ Word/PDF
+										</Button>
+									</div>
+									{form.questions.length === 0 ? (
+										<div className={styles.emptyQuestions}>
+											<div className={styles.emptyTitle}>Đề chưa có câu hỏi</div>
+											<div className={styles.muted}>
+												Bấm “Lấy từ ngân hàng” để chọn câu, hoặc soạn câu mới / nhập từ file Word, PDF.
+											</div>
+										</div>
+									) : (
+										<>
+											<div className={styles.listHead}>
+												<span>
+													{form.questions.length} câu · kéo thả hoặc dùng mũi tên để đổi thứ tự
+												</span>
+												<button
+													type='button'
+													className={styles.linkDanger}
+													onClick={async () => {
+														const ok = await confirmDialog({
+															title: 'Bỏ hết câu hỏi?',
+															message: 'Bỏ toàn bộ câu hỏi khỏi đề? Câu vẫn còn trong ngân hàng.',
+															confirmLabel: 'Bỏ hết',
+															tone: 'danger',
+														});
+														if (ok) update({ questions: [] });
+													}}
+												>
+													<TrashSvg aria-hidden='true' /> Bỏ hết
+												</button>
+											</div>
+											<ol className={styles.qList}>
+												{form.questions.map((q, i) => (
+													<li
+														key={q.id}
+														className={`${styles.qRow} ${dragIdx === i ? styles.qRowDragging : ''} ${overIdx === i && dragIdx !== i ? styles.qRowOver : ''}`}
+														draggable
+														onDragStart={(e) => {
+															setDragIdx(i);
+															e.dataTransfer.effectAllowed = 'move';
+														}}
+														onDragOver={(e) => {
+															e.preventDefault();
+															if (overIdx !== i) setOverIdx(i);
+														}}
+														onDrop={(e) => {
+															e.preventDefault();
+															if (dragIdx != null) moveQuestion(dragIdx, i);
+															setDragIdx(null);
+															setOverIdx(null);
+														}}
+														onDragEnd={() => {
+															setDragIdx(null);
+															setOverIdx(null);
+														}}
+													>
+														<span
+															className={styles.grip}
+															title='Kéo để sắp xếp'
+															aria-hidden
+														>
+															⋮⋮
+														</span>
+														<span className={styles.qNo}>{i + 1}</span>
+														<div className={styles.qBody}>
+															<div className={styles.qText}>
+																<QuestionText text={q.question_text} />
+															</div>
+															<QuestionImageView
+																url={q.image_url}
+																compact
+															/>
+															{q.question_type === 'single_choice' && (
+																<div className={styles.qOptions}>
+																	{q.options.map((o, oi) => (
+																		<span
+																			key={oi}
+																			className={o === q.correct_option ? styles.qOptionCorrect : undefined}
+																		>
+																			{String.fromCharCode(65 + oi)}. {o}
+																		</span>
+																	))}
+																</div>
+															)}
+														</div>
+														<span
+															className={styles.typeTag}
+															data-type={q.question_type}
+														>
+															{QUESTION_TYPE_SHORT[q.question_type]}
+														</span>
+														<span className={styles.qPoints}>{fmtPoints(q.points)} đ</span>
+														<div className={styles.qActions}>
+															<button
+																type='button'
+																className={`${styles.iconBtn} ${styles.up}`}
+																disabled={i === 0}
+																onClick={() => moveQuestion(i, i - 1)}
+																aria-label='Đưa lên'
+																title='Đưa lên'
 															>
-																{String.fromCharCode(65 + oi)}. {o}
-															</span>
-														))}
-													</div>
-												)}
-											</div>
-											<span
-												className={styles.typeTag}
-												data-type={q.question_type}
-											>
-												{QUESTION_TYPE_SHORT[q.question_type]}
-											</span>
-											<span className={styles.qPoints}>{fmtPoints(q.points)} đ</span>
-											<div className={styles.qActions}>
-												<button
-													type='button'
-													className={`${styles.iconBtn} ${styles.up}`}
-													disabled={i === 0}
-													onClick={() => moveQuestion(i, i - 1)}
-													aria-label='Đưa lên'
-													title='Đưa lên'
-												>
-													<ChevDSvg />
-												</button>
-												<button
-													type='button'
-													className={styles.iconBtn}
-													disabled={i === form.questions.length - 1}
-													onClick={() => moveQuestion(i, i + 1)}
-													aria-label='Đưa xuống'
-													title='Đưa xuống'
-												>
-													<ChevDSvg />
-												</button>
-												<button
-													type='button'
-													className={`${styles.iconBtn} ${styles.danger}`}
-													onClick={() => removeQuestion(q.id)}
-													aria-label='Bỏ khỏi đề'
-													title='Bỏ khỏi đề (câu vẫn còn trong ngân hàng)'
-												>
-													<TrashSvg />
-												</button>
-											</div>
-										</li>
-									))}
-								</ol>
+																<ChevDSvg />
+															</button>
+															<button
+																type='button'
+																className={styles.iconBtn}
+																disabled={i === form.questions.length - 1}
+																onClick={() => moveQuestion(i, i + 1)}
+																aria-label='Đưa xuống'
+																title='Đưa xuống'
+															>
+																<ChevDSvg />
+															</button>
+															<button
+																type='button'
+																className={`${styles.iconBtn} ${styles.danger}`}
+																onClick={() => removeQuestion(q.id)}
+																aria-label='Bỏ khỏi đề'
+																title='Bỏ khỏi đề (câu vẫn còn trong ngân hàng)'
+															>
+																<TrashSvg />
+															</button>
+														</div>
+													</li>
+												))}
+											</ol>
+										</>
+									)}
+								</>
 							)}
 						</section>
-					</div>
 
-					{/* ── Cột phải: tổng hợp (luôn hiện) + cài đặt ít đổi ── */}
+					{/* ── Cột phải: tổng hợp + chấm & phát hành (cạnh Thông tin đề) ── */}
 					<aside className={styles.sideCol}>
 						<section className={`${styles.card} ${styles.summaryCard}`}>
 							<div className={styles.summaryNums}>
@@ -976,6 +1031,10 @@ export default function ExamBuilder() {
 										{fmtPoints(summary.points)}
 									</strong>
 									<span>tổng điểm</span>
+								</div>
+								<div>
+									<strong>{Number(form.duration) || 0}</strong>
+									<span>phút</span>
 								</div>
 							</div>
 							<dl className={styles.summaryRows}>
@@ -995,16 +1054,13 @@ export default function ExamBuilder() {
 										</dd>
 									</>
 								)}
-								<dt>Thời gian</dt>
-								<dd>{Number(form.duration) || 0} phút</dd>
 								<dt>Thang điểm</dt>
-								<dd>{form.purpose === 'entrance' ? 'Tham khảo, quy về 10' : 'Quy về thang 10'}</dd>
+								<dd title='Điểm bài = điểm đạt được ÷ tổng điểm đề × 10. Điểm đạt của phần thi theo quy chế đánh giá chung (Cấu hình hệ thống).'>
+									{form.purpose === 'entrance' ? 'Tham khảo, quy về 10' : 'Quy về thang 10'}
+								</dd>
 							</dl>
-							{random && (
-								<div className={styles.hint}>
-									Mỗi học viên nhận {summary.count} câu
-									{summary.approx ? ' — tổng điểm thay đổi theo câu được bốc' : ''}.
-								</div>
+							{random && summary.approx && (
+								<div className={styles.hint}>Tổng điểm thay đổi theo câu được bốc.</div>
 							)}
 							<ul className={styles.checklist}>
 								{issues.length === 0 ? (
@@ -1025,14 +1081,13 @@ export default function ExamBuilder() {
 						</section>
 
 						<section className={styles.card}>
-							<h2 className={styles.cardTitle}>Cài đặt khác</h2>
+							<h2 className={styles.cardTitle}>Chấm & phát hành</h2>
 							<Field
 								label='Trạng thái'
 								hint='Học viên chỉ thấy đề khi “Đang mở”.'
 							>
 								<select
-									aria-label='Trạng thái đề'
-									className={styles.input}
+									className={`${styles.input} ${styles.select}`}
 									value={form.status}
 									onChange={(e) => update({ status: e.target.value as PaperStatus })}
 								>
@@ -1041,63 +1096,33 @@ export default function ExamBuilder() {
 									<option value='closed'>Đã đóng</option>
 								</select>
 							</Field>
-							{random && (
-								<Field
-									label='Cách chia đề'
-									hint='Mỗi HV một đề: bốc riêng lúc bắt đầu làm. Chung đề: cả lớp cùng bộ câu, trộn thứ tự. Nhiều mã đề: chia đều các mã.'
-								>
-									<div className={styles.withUnit}>
-										<select
-											aria-label='Cách chia đề'
-											className={styles.input}
-											value={form.codeMode}
-											onChange={(e) => update({ codeMode: e.target.value as CodeMode })}
-										>
-											{(Object.keys(CODE_MODE_LABEL) as CodeMode[]).map((m) => (
-												<option
-													key={m}
-													value={m}
-												>
-													{CODE_MODE_LABEL[m]}
-												</option>
-											))}
-										</select>
-										{form.codeMode === 'codes' && (
-											<input
-												className={`${styles.input} ${styles.narrow}`}
-												type='number'
-												min={2}
-												max={10}
-												value={form.codeCount}
-												onChange={(e) => update({ codeCount: e.target.value })}
-												aria-label='Số mã đề'
-												title='Số mã đề'
-											/>
-										)}
-									</div>
-								</Field>
+							{useEssay ? (
+								<>
+									<Field
+										label='Người chấm tự luận'
+										hint='Để trống = giảng viên được phân công bài học.'
+									>
+										<MultiSelect
+											aria-label='Người chấm tự luận'
+											options={lecturers}
+											selected={new Set(form.graders)}
+											onChange={(s) => update({ graders: [...s] })}
+											placeholder={form.graders.length ? `${form.graders.length} người chấm` : 'GV được phân công bài học'}
+											searchable
+										/>
+									</Field>
+									<label className={styles.checkLabel}>
+										<input
+											type='checkbox'
+											checked={form.blind}
+											onChange={(e) => update({ blind: e.target.checked })}
+										/>
+										Chấm ẩn danh (ẩn tên học viên)
+									</label>
+								</>
+							) : (
+								<div className={styles.hint}>Đề trắc nghiệm được chấm tự động khi học viên nộp bài.</div>
 							)}
-							<Field
-								label='Người chấm tự luận'
-								hint='Để trống = giảng viên được phân công bài học.'
-							>
-								<MultiSelect
-									aria-label='Người chấm tự luận'
-									options={lecturers}
-									selected={new Set(form.graders)}
-									onChange={(s) => update({ graders: [...s] })}
-									placeholder={form.graders.length ? `${form.graders.length} người chấm` : 'GV được phân công bài học'}
-									searchable
-								/>
-							</Field>
-							<label className={styles.checkLabel}>
-								<input
-									type='checkbox'
-									checked={form.blind}
-									onChange={(e) => update({ blind: e.target.checked })}
-								/>
-								Chấm ẩn danh (ẩn tên học viên)
-							</label>
 						</section>
 					</aside>
 				</div>
@@ -1215,8 +1240,21 @@ export default function ExamBuilder() {
 }
 
 // ─── Thành phần nhỏ ──────────────────────────────────────────────────────────
-/** Nhãn + ô nhập: nối nhãn / ghi chú vào ô khi con là đúng một select / input / textarea hoặc Segmented. */
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** Nhãn + ô nhập: nối nhãn / ghi chú vào ô khi con là đúng một select / input / textarea hoặc Segmented.
+ *  `row`: nhãn cột trái, ô nhập cột phải (xếp chồng trên màn hẹp). */
+function Field({
+	label,
+	hint,
+	hintError,
+	row,
+	children,
+}: {
+	label: string;
+	hint?: string;
+	hintError?: boolean;
+	row?: boolean;
+	children: ReactNode;
+}) {
 	const uid = useId();
 	const labelId = `${uid}-label`;
 	const hintId = `${uid}-hint`;
@@ -1233,10 +1271,24 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 		}
 	}
 	return (
-		<div className={styles.field}>
-			<div id={labelId} className={styles.label}>{label}</div>
-			{content}
-			{hint && <div id={hintId} className={styles.hint}>{hint}</div>}
+		<div className={row ? styles.fieldRow : styles.field}>
+			<div
+				id={labelId}
+				className={styles.label}
+			>
+				{label}
+			</div>
+			<div className={styles.fieldControl}>
+				{content}
+				{hint && (
+					<div
+						id={hintId}
+						className={hintError ? styles.hintError : styles.hint}
+					>
+						{hint}
+					</div>
+				)}
+			</div>
 		</div>
 	);
 }
@@ -1254,13 +1306,37 @@ function Segmented<T extends string>({
 	'aria-labelledby'?: string;
 	'aria-describedby'?: string;
 }) {
+	// Khối xanh trượt tới nút đang chọn: đo vị trí nút (đo lại khi khung đổi cỡ — font nạp xong, co giãn)
+	const ref = useRef<HTMLDivElement>(null);
+	const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
+	useLayoutEffect(() => {
+		const root = ref.current;
+		if (!root) return;
+		const measure = () => {
+			const on = root.querySelector<HTMLElement>('[aria-checked="true"]');
+			setPill(on ? { left: on.offsetLeft, width: on.offsetWidth } : null);
+		};
+		measure();
+		const ro = new ResizeObserver(measure);
+		ro.observe(root);
+		return () => ro.disconnect();
+	}, [value]);
 	return (
 		<div
+			ref={ref}
 			className={styles.segmented}
+			data-pill={pill ? '' : undefined}
 			role='radiogroup'
 			aria-labelledby={labelledBy}
 			aria-describedby={describedBy}
 		>
+			{pill && (
+				<span
+					className={styles.segPill}
+					style={{ width: pill.width, transform: `translateX(${pill.left}px)` }}
+					aria-hidden='true'
+				/>
+			)}
 			{options.map((o) => (
 				<button
 					key={o.value}
@@ -1277,7 +1353,48 @@ function Segmented<T extends string>({
 	);
 }
 
-function CountCard({
+/** Lựa chọn lớn có mô tả 1 dòng — cho quyết định đổi cả cách soạn phía dưới (cách ra đề). */
+function ChoiceTiles<T extends string>({
+	label,
+	value,
+	options,
+	onChange,
+}: {
+	label: string;
+	value: T;
+	options: { value: T; label: string; desc: string }[];
+	onChange: (v: T) => void;
+}) {
+	return (
+		<div
+			className={styles.tiles}
+			role='radiogroup'
+			aria-label={label}
+		>
+			{options.map((o) => (
+				<button
+					key={o.value}
+					type='button'
+					role='radio'
+					aria-checked={value === o.value}
+					className={styles.tile}
+					onClick={() => value !== o.value && onChange(o.value)}
+				>
+					<span
+						className={styles.tileDot}
+						aria-hidden='true'
+					/>
+					<span className={styles.tileText}>
+						<span className={styles.tileTitle}>{o.label}</span>
+						<span className={styles.tileDesc}>{o.desc}</span>
+					</span>
+				</button>
+			))}
+		</div>
+	);
+}
+
+function CountRow({
 	label,
 	value,
 	available,
@@ -1291,27 +1408,24 @@ function CountCard({
 }) {
 	const need = Number(value) || 0;
 	const short = available != null && need > available;
-	const pct = !available ? (short ? 100 : 0) : Math.min(100, (need / available) * 100);
 	return (
-		<div className={`${styles.countCard} ${short ? styles.countShort : ''}`}>
-			<div className={styles.label}>{label}</div>
+		<Field
+			row
+			label={label}
+			hint={short ? `Thiếu ${need - (available ?? 0)} câu — bổ sung vào ngân hàng của lớp` : undefined}
+			hintError
+		>
 			<div className={styles.withUnit}>
 				<input
-					className={`${styles.input} ${styles.narrow}`}
+					className={`${styles.input} ${short ? styles.inputError : ''}`}
 					type='number'
 					min={0}
 					value={value}
 					onChange={(e) => onChange(e.target.value)}
-					aria-label={`Số ${label.toLowerCase()} cần bốc`}
+					aria-label={`${label} cần bốc`}
 				/>
-				<span>{available == null ? 'câu (chọn lớp để xem ngân hàng)' : `/ ${available} câu trong ngân hàng`}</span>
+				<span>{available == null ? 'câu' : `/ ${available} câu có trong ngân hàng`}</span>
 			</div>
-			<div className={styles.bar}>
-				<span style={{ width: `${pct}%` }} />
-			</div>
-			{short && (
-				<div className={styles.shortText}>Thiếu {need - (available ?? 0)} câu — bổ sung vào ngân hàng của lớp</div>
-			)}
-		</div>
+		</Field>
 	);
 }

@@ -167,8 +167,9 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null, linkId = nu
         SELECT a.id, a.session_id, a.enrollment_id
         FROM attendance_punches p
         JOIN attendance_devices d ON d.id = p.device_id
-        JOIN attendance a ON a.session_id = p.session_id AND a.method = 'device'
-          AND a.checked_in_at = p.punched_at AND a.checkin_device_id = 'zk:' || d.serial_no
+        JOIN attendance a ON a.method = 'device'
+          AND ((a.checked_in_at = p.punched_at AND a.checkin_device_id = 'zk:' || d.serial_no)
+            OR (a.checked_out_at = p.punched_at AND a.checkout_device_id = 'zk:' || d.serial_no))
         JOIN course_enrollments e ON e.id = a.enrollment_id AND e.trainee_id = @old
         WHERE p.device_id = @id AND p.pin = @pin AND p.trainee_id = @old
           AND ${coveringLinkId('p')} = @link_id`)

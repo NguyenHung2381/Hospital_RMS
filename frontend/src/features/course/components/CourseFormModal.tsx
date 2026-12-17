@@ -1,7 +1,7 @@
 import { FormField } from '@/shared/components/Input/FormField';
 import { ATTENDANCE_MODE, ATTENDANCE_MODE_ORDER, type AttendanceMode } from '@/shared/utils/attendanceMode';
 import React, { useId, useEffect, useState } from 'react';
-import { LayersSvg, PlusSvg, TrashSvg } from '@/assets/icons';
+import { LayersSvg, PlusSvg, TrashSvg, XSvg } from '@/assets/icons';
 import { DatePicker, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { Toggle } from '@/shared/components/Input/Toggle';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
@@ -126,6 +126,8 @@ export function CourseFormModal({
 	const fid = (name: string) => `${fieldUid}-${name}`;
 	// Trang "Đợt thực hành GPHN" dùng chung modal: gọi theo đúng tên của trang đó.
 	const noun = (course?.training_type_id ?? initial?.training_type_id) === TRAINING_TYPE.GPHN ? 'đợt' : 'khóa học';
+	// Thêm khóa từ trang của 1 loại (ĐTLT / CTCV / GPHN) ⇒ loại đã biết, không bắt chọn lại.
+	const typeFixed = mode === 'add' && !cloneOf && !!initial?.training_type_id;
 
 	const [form, setForm] = useState<CourseFormData>(course ? courseToForm(course) : { ...EMPTY_FORM, ...initial });
 	const [forms, setForms] = useState<SimpleItem[]>([]);
@@ -289,6 +291,7 @@ export function CourseFormModal({
 						placeholder='VD: Khóa Cấp cứu cơ bản K1/2026'
 					/>
 				</CfgField>
+				{!typeFixed && (
 				<CfgField cfg={cfg} name='training_type_id' htmlFor={fid('training_type_id')} error={errors.training_type_id} label='Loại khóa'>
 					<select id={fid('training_type_id')} aria-invalid={!!errors.training_type_id || undefined}
 						className={styles.formInput}
@@ -306,6 +309,7 @@ export function CourseFormModal({
 						))}
 					</select>
 				</CfgField>
+				)}
 				{form.training_type_id === TRAINING_TYPE.DTLT ? (
 					<CfgField
 						cfg={cfg}
@@ -464,6 +468,23 @@ export function CourseFormModal({
 									</button>
 								)}
 							</div>
+							{/* Danh sách dài (vài chục chương trình) cuộn riêng ⇒ hiện sẵn những mục đã chọn, bỏ chọn ngay tại đây */}
+							{pickedPrograms.length > 0 && (
+								<div className={styles.pickChosen}>
+									{pickedPrograms.map((p) => (
+										<button
+											key={p.id}
+											type='button'
+											className={styles.pickChip}
+											title={`Bỏ chọn ${p.name}`}
+											onClick={() => setForm((f) => ({ ...f, program_ids: f.program_ids.filter((x) => x !== p.id) }))}
+										>
+											<span>{p.code ? `${p.code} · ${p.name}` : p.name}</span>
+											<XSvg aria-hidden='true' />
+										</button>
+									))}
+								</div>
+							)}
 							<div className={styles.pickList}>
 								{filteredPrograms.length === 0 && <div className={styles.pickEmpty}>Không tìm thấy chương trình phù hợp.</div>}
 								{filteredPrograms.map((p) => {

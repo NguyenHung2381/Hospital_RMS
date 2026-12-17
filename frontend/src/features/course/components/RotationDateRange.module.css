@@ -1,0 +1,115 @@
+/* Đặt nhanh ngày của 1 vòng: 2 gợi ý thông minh (nút chữ) + "Kết thúc sau" dạng nhóm nút liền
+   (chỉ số, đơn vị ghi 1 lần) thay cho 11 viên thuốc rời. */
+.quick {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin-top: var(--space-2);
+}
+
+.smart {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1) var(--space-3);
+}
+.smartBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding: 2px 0;
+	border: none;
+	background: none;
+	font: inherit;
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-primary-dark);
+	cursor: pointer;
+}
+.smartBtn svg {
+	width: 14px;
+	height: 14px;
+}
+.smartBtn:hover:not(:disabled) {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.smartBtn:disabled {
+	color: var(--color-gray-500);
+	cursor: not-allowed;
+}
+.smartMeta {
+	font-weight: var(--font-weight-normal);
+	color: var(--color-gray-500);
+}
+
+.span {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-3);
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+/* Nhãn đứng riêng 1 dòng — 2 nhóm nút xuống dòng theo cả nhóm, không gãy giữa chừng */
+.spanLabel {
+	flex-basis: 100%;
+}
+.unit {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+
+/* Nhóm nút liền: viền chung, vạch ngăn 1px, nút đang khớp ngày kết thúc tô xanh nhạt */
+.seg {
+	display: inline-flex;
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	background: var(--color-white);
+}
+.segBtn {
+	min-width: 1.75rem;
+	padding: 3px 6px;
+	border: none;
+	background: none;
+	font: inherit;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-700);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	transition: background-color 120ms var(--ease-out);
+}
+.segBtn + .segBtn {
+	border-left: 1px solid var(--color-gray-200);
+}
+.segBtn:hover:not(:disabled) {
+	background: var(--color-gray-50);
+	color: var(--color-primary-dark);
+}
+.segBtn:focus-visible {
+	position: relative;
+	z-index: 1;
+}
+.segBtn[aria-pressed='true'] {
+	background: var(--tone-green-bg);
+	color: var(--color-primary-dark);
+	font-weight: var(--font-weight-semibold);
+}
+.segBtn:disabled {
+	color: var(--color-gray-400);
+	cursor: not-allowed;
+}
+
+/* Màn cảm ứng: nút đã cao 48px (luật touch target chung) — nới bề ngang cho dễ bấm trúng */
+@media (pointer: coarse) {
+	.segBtn {
+		min-width: 2.5rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.segBtn {
+		transition: none;
+	}
+}

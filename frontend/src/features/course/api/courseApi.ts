@@ -7,6 +7,7 @@ import type { TrainingMethods } from '../../../shared/utils/attendanceMethods';
 import type { AttendanceMode } from '../../../shared/utils/attendanceMode';
 import type {
 	AttendanceRow,
+	DeviceWindow,
 	Certificate,
 	ClassSession,
 	Course,
@@ -760,7 +761,9 @@ export const getAttendanceQrToken = (sessionId: string) =>
 
 /** Phương thức điểm danh khóa của buổi đang dùng được (hệ thống × loại hình × kiểu chấm công) */
 export const getAttendanceMethods = (sessionId: string) =>
-	apiClient.get<TrainingMethods & { attendance_mode: AttendanceMode | null }>(
+	apiClient.get<
+		TrainingMethods & { attendance_mode: AttendanceMode | null; device_window: DeviceWindow | null }
+	>(
 		`/courses/sessions/${seg(sessionId)}/attendance-methods`,
 	);
 

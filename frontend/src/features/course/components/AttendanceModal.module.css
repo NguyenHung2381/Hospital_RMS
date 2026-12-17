@@ -1,0 +1,41 @@
+/* Hộp điểm danh buổi học — phần máy chấm công chấm 2 lần (vào / ra) */
+
+/* 1 dòng tóm tắt đầu danh sách: chữ trơn + icon, không đóng khung */
+.deviceSummary {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-600);
+}
+.deviceSummary > svg {
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	color: var(--color-gray-500);
+}
+.deviceSummary b {
+	color: var(--color-gray-800);
+	font-variant-numeric: tabular-nums;
+}
+
+/* "Vào 07:52" · "Ra 11:31" dưới tên học viên */
+.punches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-top: 4px;
+}
+.punch {
+	font-variant-numeric: tabular-nums;
+}
+.punch svg {
+	width: 12px;
+	height: 12px;
+	flex-shrink: 0;
+}
+/* Lượt chưa có: viền nét đứt để khác lượt đã chấm, không chỉ khác màu */
+.punchMissing {
+	outline: 1px dashed currentColor;
+	outline-offset: -1px;
+}

@@ -16,7 +16,11 @@ const fake = install(async (text, inputs) => {
 	if (/^SELECT e\.id\s+FROM class_sessions/.test(text.trim()))
 		return S.roster.map((id) => ({ id }));
 	if (text.includes('a.checkin_device_id = @device_id')) return [];
-	if (/SELECT ((status, )?method, )?checked_in_at FROM attendance/.test(text))
+	if (
+		/SELECT (((status, )?method, )?checked_in_at|method, status, checked_in_at, checked_out_at) FROM attendance/.test(
+			text,
+		)
+	)
 		return S.rows[inputs.enrollment_id] ? [S.rows[inputs.enrollment_id]] : [];
 	if (text.includes('SELECT enrollment_id, status FROM attendance'))
 		return Object.entries(S.rows).map(([enrollment_id, r]) => ({
@@ -144,12 +148,14 @@ test('sửa tay đổi trạng thái dòng QR / máy chấm công ⇒ method = m
 
 	// Đồng bộ máy chấm công sau đó gặp dòng manual ⇒ giữ nguyên
 	reset({ rows: { GD1: { status: 'absent', method: 'manual', checked_in_at: T0 } } });
-	const r = await svc.recordDeviceCheckIn({
+	const r = await svc.recordDevicePunch({
 		sessionId: 'BH1',
 		enrollmentId: 'GD1',
-		status: 'present',
-		checkedInAt: new Date('2026-12-01T00:00:30Z'),
+		kind: 'in',
+		punchedAt: new Date('2026-12-01T00:00:30Z'),
 		deviceTag: 'MCC1',
+		inStatusOf: () => 'present',
+		requireOut: true,
 	});
 	assert.equal(r, 'kept_manual');
 	assert.equal(saved().length, 0);
