@@ -12,7 +12,9 @@ import {
 } from '@/shared/components';
 import { formatDateRange } from '@/shared/utils';
 import { showToast } from '@/shared/utils/feedback';
+import { usePermission } from '@/shared/hooks/usePermission';
 import {
+	addClass,
 	getTransferTargets,
 	transferEnrollment,
 	type TransferClass,
@@ -44,6 +46,11 @@ const choosesClassIn = (d: TransferTargets, t: TransferTarget) => t.class_rule &
 /** Lớp chọn được: không phải lớp đang ở, còn chỗ. */
 const canPickClass = (d: TransferTargets, t: TransferTarget, k: TransferClass) =>
 	choosesClassIn(d, t) && !isCurrentClass(t, k, d.enrollment.class_id) && k.room !== 0;
+/** Lựa chọn "Mở lớp mới" ở khóa hiện tại: mở thêm lớp cho chương trình rồi chuyển sang. */
+const NEW_CLASS = '__new__';
+/** Lớp chọn sẵn: lớp còn chỗ đầu tiên; khóa hiện tại hết lớp khác thì "Mở lớp mới" (nếu được). */
+const defaultClass = (d: TransferTargets, t: TransferTarget | null, canAdd: boolean) =>
+	!t ? null : (t.classes.find((k) => canPickClass(d, t, k))?.class_id ?? (t.is_current && canAdd ? NEW_CLASS : null));
 
 /**
  * Chuyển 1 học viên sang lớp khác cùng khóa, hoặc sang khóa (đợt) khác cùng chương trình.
@@ -64,12 +71,13 @@ export function TransferEnrollmentModal({
 	const [courseId, setCourseId] = useState('');
 	const [classId, setClassId] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
+	// Mở lớp mới cần quyền sửa khóa (POST /courses/:id/classes)
+	const canAdd = usePermission().has('courses:update');
 
 	/** Chọn khóa ⇒ chọn sẵn lớp còn chỗ đầu tiên. */
 	const chooseCourse = (d: TransferTargets, id: string) => {
 		setCourseId(id);
-		const t = d.targets.find((x) => x.course_id === id);
-		setClassId(t ? (t.classes.find((k) => canPickClass(d, t, k))?.class_id ?? null) : null);
+		setClassId(defaultClass(d, d.targets.find((x) => x.course_id === id) ?? null, canAdd));
 	};
 
 	const load = useCallback(
@@ -78,13 +86,13 @@ export function TransferEnrollmentModal({
 				.then((d) => {
 					setData(d);
 					setError(null);
-					// Mặc định: khóa khác đầu tiên chưa có hồ sơ (không có thì khóa hiện tại — đổi lớp)
-					const t = d.targets.find((x) => !x.is_current && !x.duplicate) ?? d.targets.find((x) => x.is_current) ?? null;
+					// Mặc định: khóa hiện tại — đổi lớp (hồ sơ đã duyệt); không có thì khóa khác đầu tiên chưa có hồ sơ
+					const t = d.targets.find((x) => x.is_current) ?? d.targets.find((x) => !x.duplicate) ?? null;
 					setCourseId(t?.course_id ?? '');
-					setClassId(t ? (t.classes.find((k) => canPickClass(d, t, k))?.class_id ?? null) : null);
+					setClassId(defaultClass(d, t, canAdd));
 				})
 				.catch((err: unknown) => setError(err instanceof Error ? err.message : 'Không tải được danh sách khóa')),
-		[enrollment.id],
+		[enrollment.id, canAdd],
 	);
 	useEffect(() => {
 		void load();
@@ -109,18 +117,33 @@ export function TransferEnrollmentModal({
 	// Người chờ sang khóa hết chỗ thì vẫn chờ ở khóa đích; đã duyệt thì phải có lớp còn chỗ
 	const blocked = !target || target.duplicate || (target.is_current && !classId) || (allFull && status === 'approved');
 
+	const newClassNo = target ? Math.max(0, ...target.classes.map((k) => k.class_no)) + 1 : 1;
+
 	const save = async () => {
-		if (!target || blocked) return;
+		if (!target || blocked || !data) return;
 		setSaving(true);
+		let opened: number | null = null;
 		try {
-			const r = await transferEnrollment(enrollment.id, target.course_id, classId);
+			let toClass = classId;
+			if (classId === NEW_CLASS) {
+				const k = await addClass(target.course_id, data.enrollment.program_id);
+				opened = k.class_no;
+				toClass = k.class_id;
+			}
+			const r = await transferEnrollment(enrollment.id, target.course_id, toClass);
 			const where = r.class_no && (target.is_current || target.classes.length > 1) ? `lớp ${r.class_no} — ` : '';
 			const tail = r.status === 'waitlisted' ? ' (danh sách chờ)' : r.status === 'pending' ? ' (chờ duyệt)' : '';
 			showToast('success', `Đã chuyển ${enrollment.trainee_name} sang ${where}${r.course_name}${tail}`);
 			onSaved();
 			onClose();
 		} catch (err) {
-			showToast('error', err instanceof Error ? err.message : 'Chuyển thất bại');
+			const msg = err instanceof Error ? err.message : 'Chuyển thất bại';
+			// Lớp đã mở mà chuyển hỏng: báo rõ để cán bộ chuyển lại / xóa lớp trống
+			showToast('error', opened ? `Đã mở lớp ${opened} nhưng chưa chuyển được học viên: ${msg}` : msg);
+			if (opened) {
+				onSaved();
+				void load();
+			}
 		} finally {
 			setSaving(false);
 		}
@@ -155,8 +178,8 @@ export function TransferEnrollmentModal({
 			) : !data.targets.length ? (
 				<p className={styles.note}>
 					Chưa có khóa nào khác đang mở có chương trình này
-					{status === 'approved' ? ', và chương trình chỉ có 1 lớp trong khóa hiện tại' : ''}. Tạo khóa (đợt) mới có
-					chương trình này trước khi chuyển.
+					{status === 'pending' ? ' — hồ sơ chưa duyệt nên chưa đổi lớp được' : ''}. Tạo khóa (đợt) mới có chương trình
+					này trước khi chuyển.
 				</p>
 			) : (
 				<>
@@ -219,6 +242,26 @@ export function TransferEnrollmentModal({
 										</label>
 									);
 								})}
+								{target.is_current && canAdd && (
+									<label className={`${styles.option} ${classId === NEW_CLASS ? styles.optionChecked : ''}`}>
+										<input
+											type='radio'
+											name='transfer-class-target'
+											checked={classId === NEW_CLASS}
+											onChange={() => setClassId(NEW_CLASS)}
+										/>
+										<span className={styles.text}>
+											<span className={styles.title}>
+												Lớp {newClassNo}
+												<Badge tone='blue'>Mở lớp mới</Badge>
+											</span>
+											<span className={styles.hint}>
+												Mở thêm lớp cho chương trình trong đợt này rồi chuyển học viên sang. Lớp mới có lịch học riêng; đủ sĩ
+												số tối thiểu thì bấm "Mở lớp" ở tab Học viên.
+											</span>
+										</span>
+									</label>
+								)}
 							</div>
 						</fieldset>
 					)}
@@ -227,7 +270,9 @@ export function TransferEnrollmentModal({
 						<p className={allFull && status === 'approved' ? styles.warn : styles.note}>
 							{allFull
 								? status === 'approved'
-									? 'Các lớp đều đã đầy — nâng sĩ số tối đa hoặc mở thêm lớp trước khi chuyển.'
+									? target.is_current
+										? 'Chưa có lớp nào khác còn chỗ trong đợt này — cần quyền sửa khóa để mở lớp mới.'
+										: 'Các lớp đều đã đầy — nâng sĩ số tối đa hoặc mở thêm lớp trước khi chuyển.'
 									: 'Các lớp của khóa đó đều đã đầy — học viên vẫn ở danh sách chờ, chuyển sang chờ ở khóa đó.'
 								: status === 'pending'
 									? 'Hồ sơ chưa duyệt: chuyển sang khóa đó và vẫn chờ duyệt — lớp được xếp khi duyệt.'

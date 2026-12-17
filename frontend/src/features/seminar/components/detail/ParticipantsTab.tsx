@@ -189,7 +189,7 @@ export function ParticipantsTab({
 	return (
 		<>
 			<div className={sem.tableCard}>
-				<div className={sem.tableHeader}>
+				<div className={cx(sem.tableHeader, s.headerJoined)}>
 					<div className={sem.tableHeaderLeft}>
 						<span className={sem.tableTitle}>Người tham gia</span>
 						<span className={sem.tableCount}>
@@ -240,8 +240,8 @@ export function ParticipantsTab({
 					</div>
 				</div>
 
-				<div className={s.filterRow}>
-					<div className={s.filterGroup}>
+				<div className={cx(s.filterRow, s.filterRowJoined)}>
+					<div className={cx(s.filterGroup, s.chipGroups)}>
 						<div
 							className={s.segment}
 							role='group'
@@ -252,6 +252,7 @@ export function ParticipantsTab({
 									key={r.key}
 									type='button'
 									aria-pressed={role === r.key}
+									data-empty={!roleCount[r.key] || undefined}
 									className={role === r.key ? s.segActive : undefined}
 									onClick={() => changeRole(r.key)}
 								>
@@ -270,6 +271,7 @@ export function ParticipantsTab({
 									key={r.key}
 									type='button'
 									aria-pressed={source === r.key}
+									data-empty={!sourceCount[r.key] || undefined}
 									className={source === r.key ? s.segActive : undefined}
 									onClick={() => changeSource(r.key)}
 								>
@@ -279,7 +281,7 @@ export function ParticipantsTab({
 							))}
 						</div>
 					</div>
-					<div className={s.filterGroup}>
+					<div className={cx(s.filterGroup, sem.tableControls)}>
 						<select
 							className={cx(sem.filterSelect, s.unitSelect)}
 							aria-label={source === 'external' ? 'Lọc theo đơn vị' : 'Lọc theo khoa/phòng'}

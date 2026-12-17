@@ -187,45 +187,79 @@ button.kpi:focus-visible {
 	padding: var(--space-3) var(--space-4);
 	border-bottom: 1px solid var(--color-gray-100);
 }
+/* Tiêu đề bảng + dòng lọc liền một khối: bỏ đường kẻ giữa, lề trái thẳng với tiêu đề
+   (.tableHeader: space-6, còn space-4 ở ≤640). Lặp class để thắng .tableHeader. */
+.headerJoined.headerJoined {
+	border-bottom: 0;
+	padding-bottom: var(--space-3);
+}
+.filterRowJoined {
+	padding: 0 var(--space-6) var(--space-4);
+}
+@media (max-width: 640px) {
+	.filterRowJoined {
+		padding: 0 var(--space-4) var(--space-3);
+	}
+}
 .filterGroup {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--space-2) var(--space-3);
+}
+/* Hai nhóm chip cạnh nhau tách bằng khoảng trống rộng (không vạch ngăn: khi nhóm sau
+   rớt dòng, vạch nằm lạc ở đầu dòng) */
+.chipGroups {
+	column-gap: var(--space-5);
 }
 .unitSelect {
 	max-width: 260px;
 }
+/* Nhóm chip lọc chọn một: chip viền bo tròn, mục đang chọn nền xanh nhạt + viền xanh */
 .segment {
 	display: inline-flex;
 	flex-wrap: wrap;
-	gap: 4px;
-	padding: 3px;
-	background: var(--color-gray-50);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-lg);
+	align-items: center;
+	gap: 6px;
 }
 .segment > button {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 4px 12px;
-	border: none;
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: var(--color-gray-600);
+	box-sizing: border-box;
+	min-height: 32px;
+	padding: 0 12px;
+	border: 1px solid var(--color-gray-200);
+	border-radius: 999px;
+	background: var(--color-white);
+	color: var(--color-gray-700);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
 	font-weight: var(--font-weight-medium);
 	cursor: pointer;
+	transition:
+		border-color var(--transition-fast),
+		background var(--transition-fast),
+		color var(--transition-fast);
 }
 .segment > button:hover {
+	border-color: var(--color-gray-300);
+	background: var(--color-gray-50);
 	color: var(--color-gray-800);
 }
-.segment > .segActive {
-	background: var(--color-white);
+.segment > button:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+.segment > .segActive,
+.segment > .segActive:hover {
+	border-color: var(--tone-green-border);
+	background: var(--tone-green-bg);
 	color: var(--color-primary-dark);
-	box-shadow: var(--shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.06));
+}
+/* Mục không có ai: mờ đi nhưng vẫn bấm được (lọc ra bảng trống, có thông báo) */
+.segment > button[data-empty]:not(.segActive) {
+	color: var(--color-gray-400);
 }
 /* Bộ lọc nằm thẳng trong .card (cột flex) — không kéo giãn hết chiều ngang */
 .cardSegment {
@@ -234,7 +268,33 @@ button.kpi:focus-visible {
 }
 .segment small {
 	font-size: var(--font-size-2xs);
+	color: var(--color-gray-500);
+	font-variant-numeric: tabular-nums;
+}
+.segment > button[data-empty]:not(.segActive) small {
 	color: var(--color-gray-400);
+}
+.segment > .segActive small {
+	color: var(--color-primary-dark);
+}
+@media (max-width: 640px) {
+	.segment > button {
+		min-height: 40px;
+	}
+	/* Điện thoại: mỗi nhóm một dòng vuốt ngang */
+	.filterGroup {
+		width: 100%;
+	}
+	.filterGroup > .segment {
+		flex-wrap: nowrap;
+		max-width: 100%;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.filterGroup > .segment > button {
+		flex-shrink: 0;
+		white-space: nowrap;
+	}
 }
 
 /* ── Dòng người tham dự (bấm mở drawer) ── */

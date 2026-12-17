@@ -755,7 +755,15 @@ function SessionFormModal({
 					className={m.formInput}
 					value={f.lesson_id}
 					onChange={(e) => {
-						set({ lesson_id: e.target.value, class_id: '' });
+						// Giữ lớp đã chọn nếu bài mới vẫn thuộc chương trình của lớp đó
+						const classProgram = d.programLinks.find((p) => p.classes?.some((k) => k.id === f.class_id));
+						const keepClass =
+							!!classProgram &&
+							(!e.target.value ||
+								d.courseLessons.some(
+									(l) => l.id === e.target.value && (l.program_ids ?? '').split(',').includes(classProgram.program_id),
+								));
+						set({ lesson_id: e.target.value, class_id: keepClass ? f.class_id : '' });
 						// Chưa chọn ai / mới 1 người ⇒ đổi theo GV chính của bài; đã chọn nhiều người thì giữ
 						const suggested = mainLecturerOf(e.target.value);
 						if (suggested && mains.length <= 1) setMains([suggested]);
@@ -906,6 +914,7 @@ export function SessionsTab({
 			(p) => {
 				if (v === null) p.delete('program');
 				else p.set('program', v);
+				p.delete('class');
 				return p;
 			},
 			{ replace: true },
@@ -913,6 +922,31 @@ export function SessionsTab({
 		setStatusFilter(null);
 		lessonPg.setPage(1);
 	};
+	// Lọc theo lớp (?class=số lớp, dùng chung với tab Học viên) — chương trình đang xem có từ 2 lớp.
+	// Lớp đang chọn: buổi riêng của lớp đó + buổi chung (không gắn lớp).
+	const focusProgram =
+		programFilter !== null
+			? d.programLinks.find((p) => p.program_id === programFilter)
+			: d.programLinks.length === 1
+				? d.programLinks[0]
+				: undefined;
+	const programClasses = focusProgram?.class_rule && (focusProgram.classes?.length ?? 0) > 1 ? focusProgram.classes! : [];
+	const classFilter = programClasses.find((k) => String(k.class_no) === params.get('class')) ?? null;
+	const setClassFilter = (classNo: number | null) => {
+		setParams(
+			(p) => {
+				if (classNo === null) p.delete('class');
+				else p.set('class', String(classNo));
+				return p;
+			},
+			{ replace: true },
+		);
+		setStatusFilter(null);
+		lessonPg.setPage(1);
+	};
+	const sessions = classFilter ? d.sessions.filter((s) => !s.class_id || s.class_id === classFilter.id) : d.sessions;
+	// Đang xem 1 lớp ⇒ buổi thêm mới mặc định thuộc lớp đó
+	const classInitial = classFilter ? { class_id: classFilter.id } : undefined;
 	const programOptions = d.programLinks.map((p) => ({
 		id: p.program_id,
 		name: `${p.program_code ? `${p.program_code} — ${p.program_name}` : p.program_name} (${
@@ -942,7 +976,7 @@ export function SessionsTab({
 	// Buổi theo bài hiện ngay trên dòng bài; buổi chưa gắn bài của khóa liệt kê riêng bên dưới
 	const sessionsOf = new Map<string, ClassSession[]>();
 	const looseSessions: ClassSession[] = [];
-	for (const s of d.sessions) {
+	for (const s of sessions) {
 		if (s.subject_id && courseLessonIds.has(s.subject_id)) {
 			sessionsOf.set(s.subject_id, [...(sessionsOf.get(s.subject_id) ?? []), s]);
 		} else looseSessions.push(s);
@@ -952,11 +986,11 @@ export function SessionsTab({
 	const shownLessons = statusFilter === null ? lessons : lessons.filter((l) => statusOf.get(l.id) === statusFilter);
 	const lessonPg = useClientPaging(shownLessons);
 	const doneCount = statusCount('done');
-	const pastSessions = d.sessions.filter((x) => isPast(x, now)).length;
+	const pastSessions = sessions.filter((x) => isPast(x, now)).length;
 	// Đang lọc chương trình: buổi của các bài thuộc chương trình đó + buổi chưa gắn bài (chung cả khóa)
 	const sessionCount =
 		programFilter === null
-			? d.sessions.length
+			? sessions.length
 			: lessons.reduce((n, l) => n + (sessionsOf.get(l.id)?.length ?? 0), looseSessions.length);
 
 	// Nhóm buổi theo tháng cho dễ dò
@@ -1004,13 +1038,13 @@ export function SessionsTab({
 							label: 'Tạo lịch lặp theo tuần',
 							hint: 'Sinh nhiều buổi học theo thứ trong tuần, bỏ qua buổi trùng lịch',
 							icon: <CalendarSvg />,
-							onClick: () => setForm({ mode: 'bulk' }),
+							onClick: () => setForm({ mode: 'bulk', initial: classInitial }),
 						},
 					]}
 					primary={
 						<Button
 							icon={<PlusSvg />}
-							onClick={() => setForm({ mode: 'one' })}
+							onClick={() => setForm({ mode: 'one', initial: classInitial })}
 						>
 							Thêm buổi học
 						</Button>
@@ -1070,6 +1104,27 @@ export function SessionsTab({
 							))}
 						</div>
 					)}
+					{programClasses.length > 0 && (
+						<div
+							className={ss.statusTabs}
+							role='tablist'
+							aria-label='Lọc lịch theo lớp'
+						>
+							{[null, ...programClasses].map((k) => (
+								<button
+									key={k?.id ?? 'all'}
+									type='button'
+									role='tab'
+									aria-selected={classFilter?.id === k?.id}
+									className={`${ss.statusTab} ${classFilter?.id === k?.id ? ss.statusTabOn : ''}`}
+									title={k ? `Buổi riêng của lớp ${k.class_no} và buổi chung của mọi lớp` : 'Mọi buổi của mọi lớp'}
+									onClick={() => setClassFilter(k?.class_no ?? null)}
+								>
+									{k ? `Lớp ${k.class_no}` : 'Tất cả lớp'}
+								</button>
+							))}
+						</div>
+					)}
 					{multiProgram && !scopeProgramId && (
 						<div className={tbl.tableControls}>
 							<ProgramFilter
@@ -1117,7 +1172,10 @@ export function SessionsTab({
 										sessions={sessionsOf.get(l.id) ?? []}
 										now={now}
 										onAddSession={() =>
-											setForm({ mode: 'one', initial: { lesson_id: l.id, lecturer_id: mainLecturerOf(l.id) } })
+											setForm({
+													mode: 'one',
+													initial: { lesson_id: l.id, lecturer_id: mainLecturerOf(l.id), ...classInitial },
+												})
 										}
 										onEditSession={(session) => setForm({ mode: 'one', session })}
 									/>
