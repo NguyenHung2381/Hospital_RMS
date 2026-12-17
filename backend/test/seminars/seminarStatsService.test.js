@@ -65,7 +65,16 @@ test('cmeRegister: mặc định lấy hết sổ (limit 0), có phân trang khi
 });
 
 test('cmeRegister: lọc theo nguồn (nội/ngoại viện), đếm từng nhóm không theo bộ lọc nguồn', async () => {
-	sets = [[], [{ total: 2 }], [], [], [{ source: 'internal', n: '7' }, { source: 'external', n: 2 }]];
+	sets = [
+		[],
+		[{ total: 2 }],
+		[],
+		[],
+		[
+			{ source: 'internal', n: '7' },
+			{ source: 'external', n: 2 },
+		],
+	];
 	const r = await svc.cmeRegister({ year: '2025', source: 'external', page: 1, limit: 10 });
 	assert.deepEqual(r.source_counts, { internal: 7, external: 2 });
 	const q = log.at(-1);

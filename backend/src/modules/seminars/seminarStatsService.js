@@ -86,7 +86,13 @@ const statsCme = async ({ year = undefined } = {}) => {
 // (thu hồi mọi dòng khớp bộ lọc, kể cả trang chưa hiển thị trên UI).
 // source = 'internal' | 'external' → chỉ một nhóm (trang Sổ cấp chia 2 tab); source_counts
 // đếm từng nhóm theo năm + từ khóa (không theo source) để hiện trên tab.
-const cmeRegister = async ({ year = undefined, search = undefined, source = undefined, page = 1, limit = 0 } = {}) => {
+const cmeRegister = async ({
+	year = undefined,
+	search = undefined,
+	source = undefined,
+	page = 1,
+	limit = 0,
+} = {}) => {
 	const pool = await getPool();
 	const y = year ? parseInt(year, 10) : new Date().getFullYear();
 	const pg = paging(page, limit, 25);
