@@ -19,7 +19,8 @@ const logger = require('../../config/logger');
 const { broadcast } = require('../events/eventService');
 const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
 const { traineeIdFromPin } = require('./iclockProtocol');
-const { getDeviceSettings } = require('./deviceSettings');
+const { getDeviceSettings } = require('../../utils/deviceSettings');
+const { sessionWindow } = require('../../utils/sessionWindow');
 const { isTrainingPurpose, trainingDeviceSql } = require('./devicePurpose');
 const { coveringLinkId } = require('./pinLinkSql');
 const { SESSION_MODES, modeInSql } = require('../../utils/attendanceMode');
@@ -49,41 +50,6 @@ const syncSeminars = async (fn) => {
 		logger.error(`[attendanceDevices] Ghép lượt chấm vào hội nghị lỗi: ${e.message}`);
 		return 0;
 	}
-};
-
-// Buổi không ghi giờ kết thúc: coi như dài 4 tiếng
-const DEFAULT_SESSION_MIN = 240;
-
-const hhmmToMin = (s) => {
-	const m = /^(\d{1,2}):(\d{2})/.exec(String(s || ''));
-	return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-};
-
-// Date UTC → { date: 'YYYY-MM-DD', minute } theo giờ Việt Nam
-
-/**
- * Khung giờ chấm của 1 buổi, tính bằng phút trong ngày (hàm thuần). null = buổi chưa có giờ bắt đầu.
- *   vào: [inFrom, outFrom)   ra: [outFrom, outTo]   đến hết lateTo vẫn là "có mặt"
- */
-const sessionWindow = (
-	startTime,
-	endTime,
-	{ earlyMin, lateAfterMin, outEarlyMin = 15, outLateMin = 60 },
-) => {
-	const start = hhmmToMin(startTime);
-	if (start === null) return null;
-	const endRaw = hhmmToMin(endTime);
-	const end = endRaw !== null && endRaw > start ? endRaw : start + DEFAULT_SESSION_MIN;
-	// Buổi ngắn hơn khung ra sớm: vẫn chừa khung vào tới giờ bắt đầu
-	const outFrom = Math.max(start, end - outEarlyMin);
-	return {
-		start,
-		end,
-		inFrom: start - earlyMin,
-		lateTo: start + lateAfterMin,
-		outFrom,
-		outTo: end + outLateMin,
-	};
 };
 
 /**

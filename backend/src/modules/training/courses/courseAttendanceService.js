@@ -14,6 +14,8 @@ const { SESSION_IN_PROGRAM_SQL } = require('./sessionScope');
 const { CLASS_NO_SQL } = require('./programClassService');
 const { courseModeSql, usesSessions } = require('../../../utils/attendanceMode');
 const attendanceMethods = require('../../../utils/attendanceMethods');
+const { getDeviceSettings } = require('../../../utils/deviceSettings');
+const { sessionWindow } = require('../../../utils/sessionWindow');
 const lessonProgressService = require('./lessonProgressService');
 const { TRAINEE_OF_USER_SQL } = require('../trainees/traineeOfUser');
 const logger = require('../../../config/logger');
@@ -224,8 +226,7 @@ const sessionMethods = async (sessionId) => {
 	// Khung giờ chấm vào / ra trên máy của buổi này (hộp điểm danh giải thích cho giảng viên)
 	let deviceWindow = null;
 	if (methods.device && usesSessions(mode)) {
-		const { sessionWindow } = require('../../attendanceDevices/punchMatcher');
-		const settings = await require('../../attendanceDevices/deviceSettings').getDeviceSettings();
+		const settings = await getDeviceSettings();
 		const w = sessionWindow(row?.start_time, row?.end_time, settings);
 		if (w)
 			deviceWindow = {

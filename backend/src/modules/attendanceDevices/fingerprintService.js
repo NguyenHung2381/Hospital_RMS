@@ -5,7 +5,7 @@ const { getPool, sql } = require('../../config/db');
 const { encrypt, decrypt, isCurrent, keyedHash, BOX_PURPOSE } = require('../../utils/secretBox');
 const logger = require('../../config/logger');
 const { traineeIdFromPin } = require('./iclockProtocol');
-const { getDeviceSettings } = require('./deviceSettings');
+const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { desiredTrainees } = require('./desiredTrainees');
 const { isTrainingPurpose } = require('./devicePurpose');
 

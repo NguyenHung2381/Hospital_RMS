@@ -1,10 +1,10 @@
-const systemSettingService = require('../settings/systemSettingService');
+const systemSettingService = require('../modules/settings/systemSettingService');
 
 // Cấu hình máy chấm công (Cấu hình hệ thống → Đào tạo → Máy chấm công)
 const DEFAULTS = {
 	DEVICE_CHECKIN_EARLY_MIN: 30, // chấm sớm nhất trước giờ bắt đầu buổi
 	DEVICE_LATE_AFTER_MIN: 15, // quá giờ bắt đầu bao nhiêu phút thì tính "đi muộn"
-	// Lượt RA cuối buổi: khung [kết thúc − EARLY, kết thúc + LATE] (punchMatcher.matchSessions)
+	// Lượt RA cuối buổi: khung [kết thúc − EARLY, kết thúc + LATE] (utils/sessionWindow)
 	DEVICE_CHECKOUT_EARLY_MIN: 15, // chấm ra sớm nhất trước giờ kết thúc buổi
 	DEVICE_CHECKOUT_LATE_MIN: 60, // chấm ra muộn nhất sau giờ kết thúc buổi
 	DEVICE_CLEANUP_DAYS: 30, // khóa kết thúc bao nhiêu ngày thì dọn học viên khỏi máy

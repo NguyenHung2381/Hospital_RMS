@@ -19,7 +19,7 @@ const log = install(async (text, inputs) => {
 	return [];
 });
 require('../../src/modules/settings/systemSettingService').getValue = async (k) => S.settings[k];
-require('../../src/modules/attendanceDevices/deviceSettings').getDeviceSettings = async () => ({
+require('../../src/utils/deviceSettings').getDeviceSettings = async () => ({
 	earlyMin: 30,
 	lateAfterMin: 15,
 });

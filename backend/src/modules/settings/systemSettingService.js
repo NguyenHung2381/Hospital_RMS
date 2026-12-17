@@ -72,7 +72,7 @@ const KEYS = [
 	'SEMINAR_CHECKIN_TICKET',
 	'SEMINAR_CHECKIN_DEVICE',
 	'SEMINAR_CHECKIN_BY_TYPE',
-	// Máy chấm công vân tay (ADMS) — modules/attendanceDevices/deviceSettings.js
+	// Máy chấm công vân tay (ADMS) — utils/deviceSettings.js
 	'DEVICE_CHECKIN_EARLY_MIN',
 	'DEVICE_LATE_AFTER_MIN',
 	'DEVICE_CHECKOUT_REQUIRED',

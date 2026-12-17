@@ -5,7 +5,7 @@
 const { getPool, sql, jsonValues } = require('../../config/db');
 const { httpError } = require('../../utils/httpError');
 const { trainingDeviceSql } = require('./devicePurpose');
-const { getDeviceSettings } = require('./deviceSettings');
+const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { sessionShifts } = require('./sessionShifts');
 const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
 const { modeInSql } = require('../../utils/attendanceMode');

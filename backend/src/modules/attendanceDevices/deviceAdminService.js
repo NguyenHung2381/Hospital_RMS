@@ -8,7 +8,7 @@ const commands = require('./deviceCommandService');
 const sync = require('./deviceSyncService');
 const matcher = require('./punchMatcher');
 const seminarMatcher = require('./seminarPunchMatcher');
-const { getDeviceSettings } = require('./deviceSettings');
+const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { PURPOSES, isTrainingPurpose, trainingDeviceSql } = require('./devicePurpose');
 const { keepOnDevices } = require('./desiredTrainees');
 const {
