@@ -64,6 +64,24 @@ test('cmeRegister: mặc định lấy hết sổ (limit 0), có phân trang khi
 	assert.match(q.text, /ORDER BY p\.cme_seq/);
 });
 
+test('cmeRegister: lọc theo nguồn (nội/ngoại viện), đếm từng nhóm không theo bộ lọc nguồn', async () => {
+	sets = [[], [{ total: 2 }], [], [], [{ source: 'internal', n: '7' }, { source: 'external', n: 2 }]];
+	const r = await svc.cmeRegister({ year: '2025', source: 'external', page: 1, limit: 10 });
+	assert.deepEqual(r.source_counts, { internal: 7, external: 2 });
+	const q = log.at(-1);
+	assert.equal(q.inputs.source, 'external');
+	const [listSql, totalSql, , , countSql] = q.text.split(';\n');
+	assert.match(listSql, /p\.source = @source/);
+	assert.match(totalSql, /p\.source = @source/);
+	assert.match(countSql, /GROUP BY p\.source/);
+	assert.ok(!countSql.includes('@source'), 'số trên tab không phụ thuộc tab đang chọn');
+
+	sets = [[], [{ total: 0 }], []];
+	const all = await svc.cmeRegister({ year: '2025', source: 'khac' });
+	assert.deepEqual(all.source_counts, { internal: 0, external: 0 });
+	assert.ok(!log.at(-1).text.includes('@source'), 'nguồn lạ ⇒ bỏ qua');
+});
+
 test('updateRegisterSeq: năm / số không hợp lệ ⇒ 400; nhỏ hơn số đã cấp ⇒ 409; hợp lệ ⇒ upsert kèm người sửa', async () => {
 	for (const [y, s] of [
 		['', 5],

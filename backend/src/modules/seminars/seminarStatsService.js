@@ -84,7 +84,9 @@ const statsCme = async ({ year = undefined } = {}) => {
 // Sổ cấp CME của một năm — mọi lượt cấp, sắp theo SQĐ
 // limit=0 (mặc định) → lấy hết sổ của năm đó — cần cho luồng "thu hồi tất cả"
 // (thu hồi mọi dòng khớp bộ lọc, kể cả trang chưa hiển thị trên UI).
-const cmeRegister = async ({ year = undefined, search = undefined, page = 1, limit = 0 } = {}) => {
+// source = 'internal' | 'external' → chỉ một nhóm (trang Sổ cấp chia 2 tab); source_counts
+// đếm từng nhóm theo năm + từ khóa (không theo source) để hiện trên tab.
+const cmeRegister = async ({ year = undefined, search = undefined, source = undefined, page = 1, limit = 0 } = {}) => {
 	const pool = await getPool();
 	const y = year ? parseInt(year, 10) : new Date().getFullYear();
 	const pg = paging(page, limit, 25);
@@ -100,6 +102,11 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
 		clauses.push(
 			`(${ilike('p.cme_certificate_no', '@search')} OR ${ilike('p.full_name', '@search')} OR ${ilike('p.organization', '@search')} OR ${ilike('d.name', '@search')} OR ${ilike('s.title', '@search')})`,
 		);
+	}
+	const whereAllSources = `WHERE ${clauses.join(' AND ')}`;
+	if (source === 'internal' || source === 'external') {
+		req.input('source', sql.VarChar(20), source);
+		clauses.push('p.source = @source');
 	}
 	const where = `WHERE ${clauses.join(' AND ')}`;
 
@@ -147,12 +154,24 @@ const cmeRegister = async ({ year = undefined, search = undefined, page = 1, lim
       WHERE r.cme_year = @year
       ORDER BY r.cme_seq
 		`,
+		`
+      SELECT p.source, COUNT(*) AS n
+      FROM seminar_participants p
+      INNER JOIN seminars s ON s.id = p.seminar_id
+      LEFT JOIN users u ON u.id = p.user_id
+      LEFT JOIN departments d ON d.id = u.department_id
+      ${whereAllSources}
+      GROUP BY p.source
+		`,
 	]);
+	const sourceCounts = { internal: 0, external: 0 };
+	for (const r of sets[4] ?? []) if (r.source in sourceCounts) sourceCounts[r.source] = Number(r.n);
 	return {
 		year: y,
 		last_seq: sets[2][0]?.last_seq ?? 0,
 		entries: sets[0],
 		revoked: sets[3],
+		source_counts: sourceCounts,
 		pagination: { page: pg.page, limit: pg.limit, total: sets[1][0].total },
 	};
 };

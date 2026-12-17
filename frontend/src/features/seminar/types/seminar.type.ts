@@ -449,6 +449,8 @@ export interface CmeRegister {
 	last_seq: number;
 	entries: CmeRegisterEntry[];
 	revoked?: CmeRevokedEntry[];
+	/** Số lượt cấp mỗi nhóm theo năm + từ khóa (không theo bộ lọc nguồn) — số trên tab */
+	source_counts?: Record<ParticipantSource, number>;
 	pagination: { page: number; limit: number; total: number };
 }
 

@@ -555,6 +555,7 @@ export interface CmeRegisterParams {
 	page?: number;
 	limit?: number;
 	search?: string;
+	source?: 'internal' | 'external';
 }
 
 // Không truyền page/limit → lấy hết sổ của năm (dùng cho luồng "thu hồi tất cả").

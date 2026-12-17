@@ -31,6 +31,7 @@ import {
 	PARTICIPATION_LABELS,
 	SOURCE_LABELS,
 	type CmeRegister as CmeRegisterT,
+	type ParticipantSource,
 	type CmeRegisterEntry,
 	type CmeRevokedEntry,
 	type CmeStats,
@@ -44,6 +45,8 @@ import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 
 const THIS_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: 8 }, (_, i) => THIS_YEAR + 1 - i);
+// Sổ chia 2 tab như file Excel xuất ra: nội viện theo khoa/phòng, ngoại viện theo đơn vị
+const SOURCE_TABS: ParticipantSource[] = ['internal', 'external'];
 
 export default function CmeRegister() {
 	const perms = useSeminarPerms();
@@ -67,6 +70,7 @@ export default function CmeRegister() {
 	const [deletingRev, setDeletingRev] = useState(false);
 
 	const [search, setSearch] = useState('');
+	const [source, setSource] = useState<ParticipantSource>('internal');
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
@@ -94,7 +98,7 @@ export default function CmeRegister() {
 		const load = () => {
 			if (loadedYearRef.current !== year) setLoading(true);
 			Promise.all([
-				getCmeRegister(year, { page, limit: pageSize, search: debouncedSearch || undefined }),
+				getCmeRegister(year, { page, limit: pageSize, search: debouncedSearch || undefined, source }),
 				getCmeStats(year),
 			])
 				.then(([r, s]) => {
@@ -112,13 +116,14 @@ export default function CmeRegister() {
 		return () => {
 			alive = false;
 		};
-	}, [year, page, pageSize, debouncedSearch, refreshKey]);
+	}, [year, page, pageSize, debouncedSearch, source, refreshKey]);
 
-	// Đổi năm / từ khóa (đã debounce) thì quay về trang đầu (điều chỉnh khi
+	// Đổi năm / từ khóa (đã debounce) / tab thì quay về trang đầu (điều chỉnh khi
 	// render, không dùng effect, để tránh 1 lượt fetch thừa ở trang cũ)
-	const [pageResetKey, setPageResetKey] = useState(`${year}|${debouncedSearch}`);
-	if (pageResetKey !== `${year}|${debouncedSearch}`) {
-		setPageResetKey(`${year}|${debouncedSearch}`);
+	const filterKey = `${year}|${debouncedSearch}|${source}`;
+	const [pageResetKey, setPageResetKey] = useState(filterKey);
+	if (pageResetKey !== filterKey) {
+		setPageResetKey(filterKey);
 		setPage(1);
 	}
 
@@ -217,10 +222,10 @@ export default function CmeRegister() {
 		[rowSel.selectedIds],
 	);
 
-	// Đổi năm / từ khóa thì bỏ chọn (điều chỉnh khi render, đồng bộ với reset trang ở trên).
-	const [selResetKey, setSelResetKey] = useState(`${year}|${debouncedSearch}`);
-	if (selResetKey !== `${year}|${debouncedSearch}` && !revokeAllBusy) {
-		setSelResetKey(`${year}|${debouncedSearch}`);
+	// Đổi năm / từ khóa / tab thì bỏ chọn (điều chỉnh khi render, đồng bộ với reset trang ở trên).
+	const [selResetKey, setSelResetKey] = useState(filterKey);
+	if (selResetKey !== filterKey && !revokeAllBusy) {
+		setSelResetKey(filterKey);
 		rowSel.clearSelection();
 		setRevokeAllOpen(false);
 		setConfirmText('');
@@ -283,7 +288,7 @@ export default function CmeRegister() {
 		}
 	};
 
-	// Thu hồi TẤT CẢ lượt cấp đang khớp bộ lọc (năm + từ khóa), kể cả trang chưa
+	// Thu hồi TẤT CẢ lượt cấp đang khớp bộ lọc (năm + tab + từ khóa), kể cả trang chưa
 	// hiển thị — tải riêng toàn bộ tập khớp bộ lọc ngay lúc thực hiện (server giờ
 	// chỉ trả về đúng 1 trang cho phần hiển thị), tránh xóa nhầm/thiếu do dữ liệu cũ.
 	const handleRevokeAll = async () => {
@@ -292,7 +297,7 @@ export default function CmeRegister() {
 		setRevokeAllDone(0);
 		let done = 0;
 		try {
-			const full = await getCmeRegister(year, { search: debouncedSearch || undefined, limit: 0 });
+			const full = await getCmeRegister(year, { search: debouncedSearch || undefined, source, limit: 0 });
 			const targets = full.entries;
 			for (const [seminarId, list] of groupBySeminar(targets))
 				for (const e of list) {
@@ -376,7 +381,9 @@ export default function CmeRegister() {
 				<div className={styles.tableHeader}>
 					<div className={styles.tableHeaderLeft}>
 						<span className={styles.tableTitle}>Danh sách lượt cấp</span>
-						<span className={styles.tableCount}>{total} lượt cấp</span>
+						<span className={styles.tableCount}>
+							{(reg?.source_counts?.internal ?? 0) + (reg?.source_counts?.external ?? 0)} lượt cấp
+						</span>
 					</div>
 					<div className={styles.tableControls}>
 						<SearchInput
@@ -406,10 +413,31 @@ export default function CmeRegister() {
 									setRevokeAllOpen(true);
 								}}
 							>
-								Thu hồi tất cả{search ? ' (theo lọc)' : ''}
+								Thu hồi tất cả {SOURCE_LABELS[source].toLowerCase()}
+								{search ? ' (theo lọc)' : ''}
 							</Button>
 						)}
 					</div>
+				</div>
+
+				<div
+					className={tbl.tabsRow}
+					role='tablist'
+					aria-label='Nội viện / ngoại viện'
+				>
+					{SOURCE_TABS.map((t) => (
+						<button
+							key={t}
+							type='button'
+							role='tab'
+							aria-selected={source === t}
+							className={`${tbl.tab} ${source === t ? tbl.tabActive : ''}`}
+							onClick={() => setSource(t)}
+						>
+							{SOURCE_LABELS[t]}
+							<span className={tbl.tabBadge}>{reg?.source_counts?.[t] ?? 0}</span>
+						</button>
+					))}
 				</div>
 
 				<div className={styles.tableWrap}>
@@ -446,9 +474,7 @@ export default function CmeRegister() {
 							<th className={tbl.thIdx}>STT</th>
 							<th>SQĐ</th>
 							<th>Họ và tên</th>
-							<th>Ngày sinh</th>
-							<th>Đơn vị</th>
-							<th>Nguồn</th>
+							<th>{source === 'internal' ? 'Khoa/phòng' : 'Đơn vị'}</th>
 							<th>Vai trò</th>
 							<th>Tín chỉ</th>
 							<th>Trạng thái</th>
@@ -460,12 +486,16 @@ export default function CmeRegister() {
 						{loading ? (
 							<SkeletonTable
 								rows={8}
-								cols={perms.canCme ? 12 : 11}
+								cols={perms.canCme ? 10 : 9}
 							/>
 						) : total === 0 ? (
 							<TableEmpty
-								colSpan={perms.canCme ? 12 : 11}
-								title={search ? 'Không tìm thấy lượt cấp nào' : `Chưa cấp số CME nào trong năm ${year}`}
+								colSpan={perms.canCme ? 10 : 9}
+								title={
+									search
+										? 'Không tìm thấy lượt cấp nào'
+										: `Chưa cấp số CME nào cho ${SOURCE_LABELS[source].toLowerCase()} trong năm ${year}`
+								}
 								desc={search ? 'Thử đổi từ khóa tìm kiếm' : 'Sổ sẽ tự ghi khi cấp CME từ danh sách đại biểu của hội nghị'}
 							/>
 						) : (
@@ -486,17 +516,16 @@ export default function CmeRegister() {
 									<td className={tbl.tdIdx}>{(safePage - 1) * pageSize + i + 1}</td>
 									<td className={styles.mono}>{e.cme_certificate_no}</td>
 									<td>
-										<span className={tbl.cellTitle}>
+										<div className={tbl.cellTitle}>
 											{e.title_prefix ? `${e.title_prefix} ` : ''}
 											{e.full_name}
-										</span>
-									</td>
-									<td>
-										{e.dob_text || fmtDate(e.dob) || <span className={styles.muted}>—</span>}
+										</div>
+										{(e.dob_text || e.dob) && (
+											<div className={tbl.cellSub}>Sinh {e.dob_text || fmtDate(e.dob)}</div>
+										)}
 									</td>
 									<td>{e.organization || <span className={styles.muted}>—</span>}</td>
-									<td>{SOURCE_LABELS[e.source]}</td>
-									<td>{PARTICIPATION_LABELS[e.participation_type]}</td>
+									<td className={styles.cmeNowrap}>{PARTICIPATION_LABELS[e.participation_type]}</td>
 									<td>{e.cme_credits ?? <span className={styles.muted}>—</span>}</td>
 									<td>
 										<Badge
@@ -511,7 +540,7 @@ export default function CmeRegister() {
 											{CME_STATUS_LABELS[e.cme_status]}
 										</Badge>
 									</td>
-									<td className={styles.muted}>{e.seminar_title}</td>
+									<td className={tbl.cellSub}>{e.seminar_title}</td>
 									<td className={styles.tdRight}>
 										<RowActions>
 											<RowAction
@@ -692,7 +721,9 @@ export default function CmeRegister() {
 			>
 				<p className={m.deleteDesc}>
 					Sẽ thu hồi số quyết định của{' '}
-					<strong>toàn bộ {total} lượt cấp</strong>{' '}
+					<strong>
+						toàn bộ {total} lượt cấp {SOURCE_LABELS[source].toLowerCase()}
+					</strong>{' '}
 					{search ? (
 						<>
 							đang khớp từ khóa “<strong>{search}</strong>”
