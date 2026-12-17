@@ -72,9 +72,12 @@ const KEYS = [
 	'SEMINAR_CHECKIN_TICKET',
 	'SEMINAR_CHECKIN_DEVICE',
 	'SEMINAR_CHECKIN_BY_TYPE',
-	// Máy chấm công vân tay (ADMS) — modules/attendanceDevices/deviceSettings.js
+	// Máy chấm công vân tay (ADMS) — utils/deviceSettings.js
 	'DEVICE_CHECKIN_EARLY_MIN',
 	'DEVICE_LATE_AFTER_MIN',
+	'DEVICE_CHECKOUT_REQUIRED',
+	'DEVICE_CHECKOUT_EARLY_MIN',
+	'DEVICE_CHECKOUT_LATE_MIN',
 	'DEVICE_CLEANUP_DAYS',
 	'DEVICE_FP_SYNC',
 	// Đơn xin phép của học viên — utils/leavePolicy.js
@@ -209,6 +212,7 @@ const BOOLEAN_KEYS = new Set([
 	'FEATURE_ENROLLMENT_BULK',
 	'FEATURE_DATA_REQUESTS',
 	'DEVICE_FP_SYNC',
+	'DEVICE_CHECKOUT_REQUIRED',
 	'ATTENDANCE_METHOD_QR',
 	'ATTENDANCE_METHOD_DEVICE',
 	'SEMINAR_CHECKIN_QR',

@@ -593,7 +593,8 @@ export default function SystemSettings() {
 			return (
 				<div key={f.key} className={cx(styles.cell, d && styles.dirty)}>
 					{renderLabel(f)}
-					{renderInput(f)}
+					{/* Công tắc trong nhóm dạng lưới (vd Máy chấm công vân tay) — trước rơi vào ô nhập chữ "true" */}
+					{f.type === 'bool' ? renderSwitch(f) : renderInput(f)}
 					{renderNote(f)}
 				</div>
 			);

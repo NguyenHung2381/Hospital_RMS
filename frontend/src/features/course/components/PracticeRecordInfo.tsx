@@ -15,7 +15,7 @@ import local from '../pages/PracticeRecords.module.css';
 import { CfgField, CustomFields, useFormConfig, type CustomValues } from '@/shared/formConfig';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
 import { programLabel } from '@/shared/utils/helper';
-import { CheckSvg, RefreshSvg } from '@/assets/icons';
+import { CheckCircleSvg, CheckSvg, LockSvg, RefreshSvg, WarnSvg } from '@/assets/icons';
 
 type Field = keyof Required<EnrollmentFields>;
 /** Trạng thái lưu của 1 ô (hoặc cả nhóm trường tùy chỉnh). `retry` = lỗi máy chủ / mạng, thử lại được;
@@ -150,13 +150,31 @@ export function PracticeRecordInfo({
 	const text = (k: Field, placeholder?: string) => (
 		<input
 			id={fid(k)}
-			className={styles.formInput}
+			className={`${styles.formInput} ${local.input}`}
 			value={value(k)}
 			placeholder={placeholder}
 			disabled={!canEdit}
 			onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
 			onBlur={() => void commit(k)}
 			onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+		/>
+	);
+	// Ô chữ dài (địa điểm): nhiều dòng để đọc hết, nhưng Enter vẫn là lưu (không xuống dòng — chữ in lên giấy tờ)
+	const area = (k: Field, placeholder?: string) => (
+		<textarea
+			id={fid(k)}
+			className={`${styles.formInput} ${local.input} ${local.area}`}
+			rows={2}
+			value={value(k)}
+			placeholder={placeholder}
+			disabled={!canEdit}
+			onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
+			onBlur={() => void commit(k)}
+			onKeyDown={(e) => {
+				if (e.key !== 'Enter') return;
+				e.preventDefault();
+				e.currentTarget.blur();
+			}}
 		/>
 	);
 	// Ô chọn từ danh mục (lưu chữ vào hồ sơ); giá trị cũ không có trong danh mục vẫn hiện để giữ nguyên
@@ -221,34 +239,43 @@ export function PracticeRecordInfo({
 		(customState?.kind === 'error' ? 1 : 0) +
 		Object.values(customErrors).filter(Boolean).length;
 
-	const full = { gridColumn: '1 / -1' };
 	const progress = value('progress_status');
 
 	return (
-		<div className={local.infoWrap}>
-			<div className={local.saveState}>
+		<div className={local.infoCard}>
+			<div
+				className={`${local.saveBar} ${canEdit && failedCount > 0 ? local.saveBarError : ''}`}
+				aria-live='polite'
+			>
 				{!canEdit ? (
-					<span className={local.muted}>Bạn chỉ có quyền xem hồ sơ</span>
+					<>
+						<LockSvg aria-hidden='true' />
+						Bạn chỉ có quyền xem hồ sơ
+					</>
 				) : failedCount > 0 ? (
-					<span className={local.danger}>
+					<>
+						<WarnSvg aria-hidden='true' />
 						{failedCount} ô chưa lưu được — xem dòng báo đỏ dưới ô đó để sửa hoặc thử lại.
-					</span>
+					</>
 				) : (
-					<span className={local.muted}>
-						Tự lưu từng ô: ô chọn và ngày lưu ngay khi đổi, ô chữ lưu khi rời ô hoặc nhấn Enter. Trạng thái lưu hiện
-						ngay dưới ô vừa sửa.
-					</span>
+					<>
+						<CheckCircleSvg aria-hidden='true' />
+						Tự lưu từng ô — ô chọn và ngày lưu ngay khi đổi, ô chữ lưu khi rời ô hoặc nhấn Enter.
+					</>
 				)}
 			</div>
 
 			<section className={local.section}>
-				<h3 className={local.sectionTitle}>Chương trình &amp; tiến độ</h3>
-				<div className={styles.formGrid2}>
+				<div className={local.sectionHead}>
+					<h3 className={local.sectionTitle}>Chương trình &amp; tiến độ</h3>
+					<p className={local.sectionDesc}>Chương trình quyết định các vòng khoa của hồ sơ.</p>
+				</div>
+				<div className={local.grid6}>
 					<CfgField
 						cfg={cfg}
 						name='program_id' {...save('program_id')} htmlFor={fid('program_id')}
 						label='Chương trình thực hành'
-						style={full}
+						className={local.s6}
 					>
 						<select id={fid('program_id')}
 							className={styles.formInput}
@@ -267,7 +294,7 @@ export function PracticeRecordInfo({
 							))}
 						</select>
 					</CfgField>
-					<CfgField cfg={cfg} name='progress_status' {...save('progress_status')} htmlFor={fid('progress_status')} label='Tiến độ'>
+					<CfgField cfg={cfg} name='progress_status' {...save('progress_status')} htmlFor={fid('progress_status')} label='Tiến độ' className={local.s3}>
 						<select id={fid('progress_status')}
 							className={styles.formInput}
 							value={progress}
@@ -289,18 +316,20 @@ export function PracticeRecordInfo({
 						</select>
 					</CfgField>
 					{progress !== 'in_progress' ? (
-						<FormField label={progress === 'completed' ? 'Ngày hoàn thành' : 'Ngày nghỉ học'} {...save('progress_date')}>
+						<FormField
+							label={progress === 'completed' ? 'Ngày hoàn thành' : 'Ngày nghỉ học'}
+							{...save('progress_date')}
+							className={local.s3}
+						>
 							{date('progress_date')}
 						</FormField>
-					) : (
-						<div />
-					)}
+					) : null}
 					{progress === 'dropped' && (
 						<CfgField
 							cfg={cfg}
 							name='progress_reason' {...save('progress_reason')} htmlFor={fid('progress_reason')}
 							label='Lý do nghỉ học'
-							style={full}
+							className={local.s6}
 						>
 							{text('progress_reason')}
 						</CfgField>
@@ -309,37 +338,40 @@ export function PracticeRecordInfo({
 			</section>
 
 			<section className={local.section}>
-				<h3 className={local.sectionTitle}>Thời gian &amp; địa điểm thực hành</h3>
-				<div className={styles.formGrid2}>
-					<CfgField cfg={cfg} name='start_date' {...save('start_date')} htmlFor={fid('start_date')} label='Bắt đầu thực hành'>{date('start_date', { max: value('end_date') })}</CfgField>
-					<CfgField cfg={cfg} name='end_date' {...save('end_date')} htmlFor={fid('end_date')} label='Kết thúc thực hành'>{date('end_date', { min: value('start_date') })}</CfgField>
-					<CfgField cfg={cfg} name='total_duration' {...save('total_duration')} htmlFor={fid('total_duration')} label='Tổng thời gian thực hành'>
+				<div className={local.sectionHead}>
+					<h3 className={local.sectionTitle}>Thời gian &amp; địa điểm thực hành</h3>
+					<p className={local.sectionDesc}>Vòng khoa nằm ngoài khoảng thời gian này sẽ bị cảnh báo.</p>
+				</div>
+				<div className={local.grid6}>
+					<CfgField cfg={cfg} name='start_date' {...save('start_date')} htmlFor={fid('start_date')} label='Bắt đầu thực hành' className={local.s2}>{date('start_date', { max: value('end_date') })}</CfgField>
+					<CfgField cfg={cfg} name='end_date' {...save('end_date')} htmlFor={fid('end_date')} label='Kết thúc thực hành' className={local.s2}>{date('end_date', { min: value('start_date') })}</CfgField>
+					<CfgField cfg={cfg} name='total_duration' {...save('total_duration')} htmlFor={fid('total_duration')} label='Tổng thời gian thực hành' className={local.s2}>
 						{text('total_duration', program?.program_duration ?? 'VD: 12 tháng')}
 					</CfgField>
-					<CfgField cfg={cfg} name='practice_location' {...save('practice_location')} htmlFor={fid('practice_location')} label='Địa điểm thực hành'>
-						{text('practice_location', 'VD: Tại các khoa: Cấp cứu, Nội tim mạch 2…')}
+					<CfgField cfg={cfg} name='practice_location' {...save('practice_location')} htmlFor={fid('practice_location')} label='Địa điểm thực hành' className={local.s6}>
+						{area('practice_location', 'VD: Tại các khoa: Cấp cứu, Nội tim mạch 2…')}
 					</CfgField>
 				</div>
 			</section>
 
 			<section className={local.section}>
-				<h3 className={local.sectionTitle}>Thông tin in trên giấy tờ (đơn đề nghị, hợp đồng)</h3>
-				<div className={styles.formGrid2}>
-					<CfgField cfg={cfg} name='practice_code' {...save('practice_code')} htmlFor={fid('practice_code')} label='Mã thực hành'>{text('practice_code', '226.BS')}</CfgField>
-					<CfgField cfg={cfg} name='sending_unit' {...save('sending_unit')} htmlFor={fid('sending_unit')} label='Đơn vị cử đi'>{pick('sending_unit', catalogs.units, '-- Chọn đơn vị cử đi --')}</CfgField>
-					<CfgField cfg={cfg} name='professional_field' {...save('professional_field')} htmlFor={fid('professional_field')} label='Lĩnh vực chuyên môn'>
-						{pick('professional_field', catalogs.fields, '-- Chọn lĩnh vực --')}
-					</CfgField>
-					<CfgField cfg={cfg} name='practice_form' {...save('practice_form')} htmlFor={fid('practice_form')} label='Hình thức hành nghề'>
-						{pick('practice_form', catalogs.forms, '-- Chọn hình thức --')}
-					</CfgField>
-					<CfgField cfg={cfg} name='vehicle_plate' {...save('vehicle_plate')} htmlFor={fid('vehicle_plate')} label='Biển số xe (giấy gửi xe)'>
+				<div className={local.sectionHead}>
+					<h3 className={local.sectionTitle}>Thông tin in trên giấy tờ</h3>
+					<p className={local.sectionDesc}>Dùng cho đơn đề nghị, hợp đồng và giấy giới thiệu gửi xe.</p>
+				</div>
+				<div className={local.grid6}>
+					<CfgField cfg={cfg} name='practice_code' {...save('practice_code')} htmlFor={fid('practice_code')} label='Mã thực hành' className={local.s2}>{text('practice_code', '226.BS')}</CfgField>
+					<CfgField cfg={cfg} name='vehicle_plate' {...save('vehicle_plate')} htmlFor={fid('vehicle_plate')} label='Biển số xe (giấy gửi xe)' className={local.s2}>
 						{text('vehicle_plate', 'VD: 37K2-683.50')}
 					</CfgField>
-					<div
-						className={styles.hint}
-						style={full}
-					>
+					<CfgField cfg={cfg} name='sending_unit' {...save('sending_unit')} htmlFor={fid('sending_unit')} label='Đơn vị cử đi' className={local.s2}>{pick('sending_unit', catalogs.units, '-- Chọn đơn vị cử đi --')}</CfgField>
+					<CfgField cfg={cfg} name='professional_field' {...save('professional_field')} htmlFor={fid('professional_field')} label='Lĩnh vực chuyên môn' className={local.s2}>
+						{pick('professional_field', catalogs.fields, '-- Chọn lĩnh vực --')}
+					</CfgField>
+					<CfgField cfg={cfg} name='practice_form' {...save('practice_form')} htmlFor={fid('practice_form')} label='Hình thức hành nghề' className={local.s4}>
+						{pick('practice_form', catalogs.forms, '-- Chọn hình thức --')}
+					</CfgField>
+					<div className={`${styles.hint} ${local.s6}`}>
 						Thiếu lựa chọn? Thêm ở Danh mục đào tạo (Lĩnh vực chuyên môn / Hình thức hành nghề / Đơn vị cử đi). Đặt lĩnh
 						vực, hình thức mặc định ở chương trình đào tạo thì hồ sơ mới tự điền.
 					</div>
@@ -347,7 +379,7 @@ export function PracticeRecordInfo({
 						cfg={cfg}
 						name='note' {...save('note')} htmlFor={fid('note')}
 						label='Ghi chú'
-						style={full}
+						className={local.s6}
 					>
 						{text('note')}
 					</CfgField>
@@ -356,18 +388,20 @@ export function PracticeRecordInfo({
 
 			{cfg.custom.length > 0 && (
 				<section className={local.section}>
-					<h3 className={local.sectionTitle}>Thông tin bổ sung</h3>
-					{/* Nhóm này lưu cả bộ một lần ⇒ báo trạng thái chung ngay dưới tiêu đề nhóm */}
-					{canEdit && (
-						<div
-							className={local.groupStatus}
-							aria-live='polite'
-						>
-							{customLine.error ?? customLine.status ?? (
-								<span className={local.muted}>Lưu tự động sau khi ngừng gõ khoảng 1 giây</span>
-							)}
-						</div>
-					)}
+					<div className={local.sectionHead}>
+						<h3 className={local.sectionTitle}>Thông tin bổ sung</h3>
+						{/* Nhóm này lưu cả bộ một lần ⇒ báo trạng thái chung ngay dưới tiêu đề nhóm */}
+						{canEdit && (
+							<div
+								className={local.groupStatus}
+								aria-live='polite'
+							>
+								{customLine.error ?? customLine.status ?? (
+									<span className={local.muted}>Lưu tự động sau khi ngừng gõ khoảng 1 giây</span>
+								)}
+							</div>
+						)}
+					</div>
 					<fieldset
 						disabled={!canEdit}
 						className={styles.formGrid2}

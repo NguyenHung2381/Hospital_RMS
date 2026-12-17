@@ -19,7 +19,7 @@ const log = install(async (text, inputs) => {
 	if (text.includes('SELECT status, method, checked_in_at FROM attendance'))
 		return S.existing[inputs.enrollment_id] ? [S.existing[inputs.enrollment_id]] : [];
 	if (text.includes('SELECT enrollment_id, status FROM attendance')) return S.currentStatus;
-	if (text.includes('SELECT method, checked_in_at FROM attendance'))
+	if (text.includes('SELECT method, status, checked_in_at, checked_out_at FROM attendance'))
 		return S.deviceRow ? [S.deviceRow] : [];
 	// Phương thức điểm danh của loại hình (utils/attendanceMethods.forSession)
 	if (text.includes('tt.attendance_methods FROM class_sessions'))
@@ -188,25 +188,40 @@ test('setAttendance: chưa có ⇒ INSERT với mã sinh mới; đã có ⇒ UPD
 });
 
 const at = (iso) => new Date(iso);
-const punch = (iso) => ({
+// Giờ vào ≤ 00:15Z (07:15 giờ VN) ⇒ có mặt, sau đó ⇒ muộn
+const inStatusOf = (d) =>
+	d.getTime() <= at('2026-12-01T00:15:00Z').getTime() ? 'present' : 'late';
+const punch = (iso, kind = 'in', requireOut = false) => ({
 	sessionId: 'BH1',
 	enrollmentId: 'GD1',
-	status: 'present',
-	checkedInAt: at(iso),
+	kind,
+	punchedAt: at(iso),
 	deviceTag: 'MCC1',
+	inStatusOf,
+	requireOut,
 });
 
-test('recordDeviceCheckIn: điểm khóa ⇒ locked; điểm danh tay ⇒ giữ nguyên; chưa có ⇒ ghi', async () => {
+test('deviceStatus: bắt buộc chấm ra ⇒ thiếu lượt nào cũng Vắng; không bắt buộc ⇒ có lượt vào là đủ', () => {
+	const st = (inStatus, hasOut, requireOut) => svc.deviceStatus({ inStatus, hasOut, requireOut });
+	assert.equal(st('present', true, true), 'present');
+	assert.equal(st('late', true, true), 'late');
+	assert.equal(st('present', false, true), 'absent', 'chưa chấm ra');
+	assert.equal(st(null, true, true), 'absent', 'thiếu lượt vào');
+	assert.equal(st('late', false, false), 'late');
+	assert.equal(st(null, true, false), 'absent', 'chỉ có lượt ra');
+});
+
+test('recordDevicePunch: điểm khóa ⇒ locked; điểm danh tay ⇒ giữ nguyên; chưa có ⇒ ghi', async () => {
 	reset({ locked: ['GD1'] });
-	assert.equal(await svc.recordDeviceCheckIn(punch('2026-12-01T00:05:00Z')), 'locked');
+	assert.equal(await svc.recordDevicePunch(punch('2026-12-01T00:05:00Z')), 'locked');
 	assert.equal(log.length, 0);
 
-	reset({ deviceRow: { method: 'manual', checked_in_at: null } });
-	assert.equal(await svc.recordDeviceCheckIn(punch('2026-12-01T00:05:00Z')), 'kept_manual');
+	reset({ deviceRow: { method: 'manual', status: 'absent', checked_in_at: null } });
+	assert.equal(await svc.recordDevicePunch(punch('2026-12-01T00:05:00Z')), 'kept_manual');
 	assert.equal(writes().length, 0);
 
 	reset();
-	assert.equal(await svc.recordDeviceCheckIn(punch('2026-12-01T00:05:00Z')), 'matched');
+	assert.equal(await svc.recordDevicePunch(punch('2026-12-01T00:05:00Z')), 'matched');
 	const [ins] = writes();
 	assert.match(ins.text, /'device'/);
 	assert.equal(ins.inputs.device_id, 'MCC1');
@@ -217,16 +232,76 @@ test('recordDeviceCheckIn: điểm khóa ⇒ locked; điểm danh tay ⇒ giữ 
 	);
 });
 
-test('recordDeviceCheckIn: đã có lần chấm sớm hơn ⇒ giữ; lần chấm mới sớm hơn ⇒ cập nhật', async () => {
-	reset({ deviceRow: { method: 'qr', checked_in_at: at('2026-12-01T00:01:00Z') } });
-	assert.equal(await svc.recordDeviceCheckIn(punch('2026-12-01T00:05:00Z')), 'matched');
+test('recordDevicePunch: đã có lần chấm sớm hơn ⇒ giữ; lần chấm mới sớm hơn ⇒ cập nhật', async () => {
+	reset({
+		deviceRow: { method: 'qr', status: 'present', checked_in_at: at('2026-12-01T00:01:00Z') },
+	});
+	assert.equal(await svc.recordDevicePunch(punch('2026-12-01T00:05:00Z')), 'matched');
 	assert.equal(writes().length, 0);
 
-	reset({ deviceRow: { method: 'device', checked_in_at: at('2026-12-01T00:09:00Z') } });
-	await svc.recordDeviceCheckIn(punch('2026-12-01T00:05:00Z'));
+	reset({
+		deviceRow: { method: 'device', status: 'late', checked_in_at: at('2026-12-01T00:20:00Z') },
+	});
+	await svc.recordDevicePunch(punch('2026-12-01T00:05:00Z'));
 	const [upd] = writes();
 	assert.match(upd.text, /UPDATE attendance SET status = @status, method = 'device'/);
+	assert.match(upd.text, /checkin_device_id = @device_id/);
 	assert.equal(upd.inputs.checked_in_at.toISOString(), '2026-12-01T00:05:00.000Z');
+	assert.equal(upd.inputs.status, 'present', 'giờ vào mới đúng giờ ⇒ có mặt');
+});
+
+test('recordDevicePunch bắt buộc chấm ra: vào ⇒ tạm Vắng; ra ⇒ theo giờ vào; chỉ có lượt ra ⇒ Vắng', async () => {
+	reset();
+	await svc.recordDevicePunch(punch('2026-12-01T00:20:00Z', 'in', true));
+	let [w] = writes();
+	assert.match(w.text, /INSERT INTO attendance/);
+	assert.equal(w.inputs.status, 'absent', 'đang học, chưa chấm ra');
+	assert.equal(w.inputs.checked_out_at, null);
+
+	reset({
+		deviceRow: {
+			method: 'device',
+			status: 'absent',
+			checked_in_at: at('2026-12-01T00:20:00Z'),
+			checked_out_at: null,
+		},
+	});
+	await svc.recordDevicePunch(punch('2026-12-01T04:30:00Z', 'out', true));
+	[w] = writes();
+	assert.match(w.text, /checkout_device_id = @device_id/);
+	assert.equal(w.inputs.status, 'late', 'đủ 2 lượt, vào muộn');
+	assert.equal(w.inputs.checked_out_at.toISOString(), '2026-12-01T04:30:00.000Z');
+
+	// Dòng QR "Có mặt" + lượt ra máy ⇒ giữ Có mặt
+	reset({
+		deviceRow: {
+			method: 'qr',
+			status: 'present',
+			checked_in_at: at('2026-12-01T00:40:00Z'),
+			checked_out_at: null,
+		},
+	});
+	await svc.recordDevicePunch(punch('2026-12-01T04:30:00Z', 'out', true));
+	assert.equal(writes()[0].inputs.status, 'present');
+
+	// Lượt ra sớm hơn lượt ra đã có ⇒ giữ lượt muộn nhất, không ghi
+	reset({
+		deviceRow: {
+			method: 'device',
+			status: 'present',
+			checked_in_at: at('2026-12-01T00:05:00Z'),
+			checked_out_at: at('2026-12-01T04:40:00Z'),
+		},
+	});
+	assert.equal(await svc.recordDevicePunch(punch('2026-12-01T04:30:00Z', 'out', true)), 'matched');
+	assert.equal(writes().length, 0);
+
+	reset();
+	await svc.recordDevicePunch(punch('2026-12-01T04:30:00Z', 'out', true));
+	[w] = writes();
+	assert.equal(w.inputs.status, 'absent', 'thiếu lượt vào');
+	assert.equal(w.inputs.checked_in_at, null);
+	assert.match(w.text, /@checked_out_at, @device_id/);
 });
 
 test('generateAttendanceQrToken: chỉ phát mã khi khóa dùng được QR (hệ thống + loại hình + theo buổi)', async () => {

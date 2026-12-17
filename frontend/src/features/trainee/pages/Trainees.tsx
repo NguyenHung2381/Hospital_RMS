@@ -464,7 +464,8 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 																		: 'Nội viện — đăng nhập bằng tài khoản nhân viên'
 																}
 															>
-																TK
+																{/* "TK" trơn khó hiểu — ghi rõ loại tài khoản */}
+																{t.account_granted ? 'Có tài khoản' : 'TK nhân viên'}
 															</Badge>
 														)}
 													</div>
@@ -537,18 +538,17 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 											/>
 										</td>
 										<td className={`${styles.td} ${styles.tdActions}`}>
+											{/* Trên dòng chỉ để Sửa; Đẩy xuống máy (ít dùng) và Xóa vào menu "…" cho khỏi bấm nhầm */}
 											<RowActions
+												itemName={t.full_name}
 												onEdit={() => {
 													d.setEditingTrainee(t);
 													d.setModal('edit');
 												}}
-												onDelete={() => {
-													d.setDeletingTrainee(t);
-													d.setModal('delete');
-												}}
 											>
 												{devices.canPush && (
 													<RowAction
+														menu
 														title='Đẩy xuống máy chấm công'
 														aria-label='Đẩy xuống máy chấm công (để học viên đăng ký vân tay)'
 														onClick={() => devices.push([t.id])}
@@ -556,6 +556,18 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 														<FingerprintSvg />
 													</RowAction>
 												)}
+												<RowAction
+													menu
+													danger
+													title='Xóa'
+													aria-label={`Xóa: ${t.full_name}`}
+													onClick={() => {
+														d.setDeletingTrainee(t);
+														d.setModal('delete');
+													}}
+												>
+													<TrashSvg />
+												</RowAction>
 											</RowActions>
 										</td>
 									</tr>

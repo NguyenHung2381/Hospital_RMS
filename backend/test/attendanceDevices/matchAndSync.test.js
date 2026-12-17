@@ -1,7 +1,11 @@
 process.env.LOG_LEVEL = 'silent';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { pickSession, vnParts } = require('../../src/modules/attendanceDevices/punchMatcher');
+const {
+	matchSessions,
+	sessionWindow,
+	vnParts,
+} = require('../../src/modules/attendanceDevices/punchMatcher');
 const { planDeviceSync } = require('../../src/modules/attendanceDevices/deviceSyncService');
 
 const S = { earlyMin: 30, lateAfterMin: 15 };
@@ -15,35 +19,66 @@ test('vnParts: UTC → ngày + phút giờ VN', () => {
 	assert.deepEqual(vnParts(new Date('2027-01-04T17:10:00Z')), { date: '2027-01-05', minute: 10 });
 });
 
-test('pickSession: sớm / đúng giờ / muộn / ngoài khung', () => {
-	assert.deepEqual(pickSession(sessions, at('07:00'), S), { sessionId: 'BH1', status: 'present' });
-	assert.equal(pickSession(sessions, at('06:59'), S), null);
-	assert.deepEqual(pickSession(sessions, at('07:45'), S), { sessionId: 'BH1', status: 'present' });
-	assert.deepEqual(pickSession(sessions, at('07:46'), S), { sessionId: 'BH1', status: 'late' });
-	assert.deepEqual(pickSession(sessions, at('11:30'), S), { sessionId: 'BH1', status: 'late' });
-	assert.equal(pickSession(sessions, at('12:00'), S), null);
-	assert.deepEqual(pickSession(sessions, at('13:10'), S), { sessionId: 'BH2', status: 'present' });
+// Lượt chấm → [{ sessionId, kind, status? }] gọn để so
+const pick = (list, minute, settings = S) =>
+	matchSessions(list, minute, settings).map((x) =>
+		x.kind === 'in' ? `${x.sessionId}:in:${x.status}` : `${x.sessionId}:out`,
+	);
+
+test('matchSessions: lượt vào sớm / đúng giờ / muộn; lượt ra cuối buổi; ngoài khung', () => {
+	// Khung ra mặc định: kết thúc − 15 → kết thúc + 60
+	assert.deepEqual(pick(sessions, at('07:00')), ['BH1:in:present']);
+	assert.deepEqual(pick(sessions, at('06:59')), []);
+	assert.deepEqual(pick(sessions, at('07:45')), ['BH1:in:present']);
+	assert.deepEqual(pick(sessions, at('07:46')), ['BH1:in:late']);
+	assert.deepEqual(pick(sessions, at('11:14')), ['BH1:in:late'], 'trước khung ra vẫn là lượt vào');
+	assert.deepEqual(pick(sessions, at('11:15')), ['BH1:out']);
+	assert.deepEqual(pick(sessions, at('12:30')), ['BH1:out']);
+	assert.deepEqual(pick(sessions, at('12:31')), []);
+	assert.deepEqual(pick(sessions, at('13:10')), ['BH2:in:present']);
+	assert.deepEqual(pick(sessions, at('16:20')), ['BH2:out']);
 });
 
-test('pickSession: 2 buổi liền nhau ⇒ buổi có giờ bắt đầu gần nhất', () => {
+test('matchSessions: khung ra theo cấu hình', () => {
+	const cfg = { ...S, outEarlyMin: 0, outLateMin: 30 };
+	assert.deepEqual(pick(sessions, at('11:20'), cfg), ['BH1:in:late']);
+	assert.deepEqual(pick(sessions, at('11:30'), cfg), ['BH1:out']);
+	assert.deepEqual(pick(sessions, at('12:01'), cfg), []);
+});
+
+test('matchSessions: 2 buổi liền nhau ⇒ 1 lượt vừa là ra buổi trước vừa là vào buổi sau', () => {
 	const back = [
 		{ session_id: 'A', start_time: '07:30', end_time: '09:30' },
 		{ session_id: 'B', start_time: '09:30', end_time: '11:30' },
 	];
-	assert.equal(pickSession(back, at('09:20'), S).sessionId, 'B');
-	assert.equal(pickSession(back, at('08:00'), S).sessionId, 'A');
+	assert.deepEqual(pick(back, at('09:20')), ['B:in:present', 'A:out']);
+	assert.deepEqual(pick(back, at('08:00')), ['A:in:late']);
+	assert.deepEqual(pick(back, at('11:20')), ['B:out']);
 });
 
-test('pickSession: thiếu giờ kết thúc ⇒ 4 tiếng; thiếu giờ bắt đầu ⇒ bỏ', () => {
-	assert.equal(
-		pickSession([{ session_id: 'X', start_time: '08:00', end_time: null }], at('11:59'), S)
-			.sessionId,
-		'X',
+test('matchSessions: thiếu giờ kết thúc ⇒ 4 tiếng; thiếu giờ bắt đầu ⇒ bỏ; buổi ngắn vẫn có khung vào', () => {
+	assert.deepEqual(pick([{ session_id: 'X', start_time: '08:00', end_time: null }], at('11:59')), [
+		'X:out',
+	]);
+	assert.deepEqual(pick([{ session_id: 'X', start_time: null, end_time: null }], at('08:00')), []);
+	const short = [{ session_id: 'Y', start_time: '08:00', end_time: '08:10' }];
+	assert.deepEqual(pick(short, at('07:50')), ['Y:in:present']);
+	assert.deepEqual(
+		pick(short, at('08:00')),
+		['Y:out'],
+		'buổi ngắn hơn khung ra sớm: ra từ giờ bắt đầu',
 	);
-	assert.equal(
-		pickSession([{ session_id: 'X', start_time: null, end_time: null }], at('08:00'), S),
-		null,
-	);
+});
+
+test('sessionWindow: các mốc phút trong ngày', () => {
+	assert.deepEqual(sessionWindow('07:30', '11:30', S), {
+		start: 450,
+		end: 690,
+		inFrom: 420,
+		lateTo: 465,
+		outFrom: 675,
+		outTo: 750,
+	});
 });
 
 const device = { id: 1, name_ascii: false, push_version: '2.4.1', fp_algorithm: '10' };

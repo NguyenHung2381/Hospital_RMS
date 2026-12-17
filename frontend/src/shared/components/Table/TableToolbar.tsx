@@ -326,6 +326,7 @@ export function RowActions({
 	onEdit,
 	onDelete,
 	editLabel = 'Chỉnh sửa',
+	editIcon,
 	deleteLabel = 'Xóa',
 	itemName,
 	max = 3,
@@ -334,6 +335,8 @@ export function RowActions({
 	onEdit?: () => void;
 	onDelete?: () => void;
 	editLabel?: string;
+	/** Icon của nút onEdit khi nút đó là "Xem / Mở hồ sơ" chứ không phải "Sửa" (mặc định bút). */
+	editIcon?: ReactNode;
 	deleteLabel?: string;
 	/** Tên dòng (vd "tài khoản Nguyễn Văn A") → aria-label "Xóa: <tên>" cho trình đọc màn hình. */
 	itemName?: string;
@@ -351,7 +354,7 @@ export function RowActions({
 				aria-label={itemName ? `${editLabel}: ${itemName}` : undefined}
 				onClick={onEdit}
 			>
-				<EditSvg />
+				{editIcon ?? <EditSvg />}
 			</RowAction>,
 		);
 	if (onDelete)

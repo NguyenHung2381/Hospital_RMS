@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevLSvg, ClipboardCheckSvg, PlusSvg as IcPlus } from '@/assets/icons';
 import { examApi } from '../../exam/api/examApi';
@@ -11,7 +11,8 @@ import type {
 	PaperType,
 } from '../../exam/types/exam.type';
 import { CODE_MODE_LABEL, EXAM_PART_LABEL, POOL_LABEL } from '../../exam/types/exam.type';
-import { Button, confirmDialog, QuestionImageView, QuestionText, RowAction, RowActions } from '../../../shared/components';
+import { Button, confirmDialog, RowAction, RowActions } from '../../../shared/components';
+import { GradingPanel } from '../../exam/components/GradingPanel';
 import styles from '../pages/Courses.module.css';
 
 const STATUS_LABEL: Record<PaperStatus, string> = {
@@ -83,19 +84,27 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 	// để mạng chậm không đưa bài của học viên/đề trước lên màn
 	const [subLoading, setSubLoading] = useState(false);
 	const [subError, setSubError] = useState('');
+	const [detailError, setDetailError] = useState('');
 	// Tăng khi quay lại danh sách bài làm từ bài vừa chấm → tải lại điểm mới
 	const [attemptsKey, setAttemptsKey] = useState(0);
+	// Đề của danh sách bài làm đang giữ: đổi đề thì xóa danh sách cũ ngay, tải lại cùng đề thì giữ
+	const attemptsPaper = useRef<string | null>(null);
 
+	// Danh sách bài làm tải cả khi đang chấm (mở thẳng link ?attempt=): màn chấm dùng nó để
+	// chuyển bài trước / sau / bài chưa chấm kế tiếp
 	useEffect(() => {
-		if (!selectedPaperId || attemptId) return;
+		if (!selectedPaperId) return;
 		let stale = false;
 		void (async () => {
-			setAttempts([]);
+			if (attemptsPaper.current !== selectedPaperId) setAttempts([]);
 			setSubError('');
 			setSubLoading(true);
 			try {
 				const rows = await examApi.listAttempts(selectedPaperId);
-				if (!stale) setAttempts(rows);
+				if (!stale) {
+					attemptsPaper.current = selectedPaperId;
+					setAttempts(rows);
+				}
 			} catch {
 				if (!stale) setSubError('Không thể tải danh sách bài làm');
 			} finally {
@@ -105,22 +114,19 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 		return () => {
 			stale = true;
 		};
-	}, [selectedPaperId, attemptId, attemptsKey]);
+	}, [selectedPaperId, attemptsKey]);
 
+	// Chuyển sang bài khác thì giữ bài đang mở tới khi bài mới về (không nháy màn "Đang tải")
 	useEffect(() => {
 		if (!attemptId) return;
 		let stale = false;
 		void (async () => {
-			setGradingAttempt(null);
-			setSubError('');
-			setSubLoading(true);
+			setDetailError('');
 			try {
 				const detail = await examApi.getAttempt(attemptId);
 				if (!stale) setGradingAttempt(detail);
 			} catch {
-				if (!stale) setSubError('Không thể tải bài làm');
-			} finally {
-				if (!stale) setSubLoading(false);
+				if (!stale) setDetailError('Không thể tải bài làm');
 			}
 		})();
 		return () => {
@@ -128,9 +134,28 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 		};
 	}, [attemptId]);
 
+	// Lưu điểm: cập nhật bài đang mở và dòng của nó trong danh sách (số câu chờ chấm, tổng điểm)
+	const applyGraded = (updated: ExamAttemptDetail) => {
+		setGradingAttempt((prev) => (prev && prev.id === updated.id ? updated : prev));
+		setAttempts((rows) =>
+			rows.map((r) =>
+				r.id === updated.id
+					? {
+							...r,
+							status: updated.status,
+							manual_score: updated.manual_score,
+							score10: updated.score10,
+							pending_count: updated.answers.filter((a) => a.score_awarded == null).length,
+						}
+					: r,
+			),
+		);
+	};
+
 	const openAttempts = (paper: ExamPaper) => go(paper.id, null);
 	const openGrading = (id: string) => go(selectedPaperId, id);
 	const backTo = (next: View) => {
+		setGradingAttempt(null);
 		if (next === 'attempts') {
 			setAttemptsKey((k) => k + 1);
 			go(selectedPaperId, null);
@@ -194,15 +219,17 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 		if (!gradingAttempt) {
 			return (
 				<div>
-					<button type='button'
-						className={styles.btnGhost}
+					<Button
+						variant='secondary'
+						size='sm'
+						icon={<ChevLSvg />}
 						onClick={() => backTo('attempts')}
 						style={{ marginBottom: 12 }}
 					>
-						<ChevLSvg aria-hidden='true' /> Quay lại danh sách bài làm
-					</button>
-					{subError ? (
-						<div className={styles.errorBanner}>{subError}</div>
+						Danh sách bài làm
+					</Button>
+					{detailError ? (
+						<div className={styles.errorBanner}>{detailError}</div>
 					) : (
 						<div className={styles.subEmpty}>Đang tải bài làm...</div>
 					)}
@@ -216,14 +243,19 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 				attempt={gradingAttempt}
 				onBack={() => backTo('attempts')}
 				// Lưu điểm xong mà người chấm đã chuyển bài khác thì không đè lên bài đang mở
-				onGraded={(updated) => setGradingAttempt((prev) => (prev && prev.id === updated.id ? updated : prev))}
+				onGraded={applyGraded}
+				siblings={attempts
+					.filter((a) => a.status !== 'in_progress')
+					.map((a) => ({ id: a.id, pending: a.pending_count > 0 }))}
+				onOpen={openGrading}
 			/>
 		);
 	}
 
 	return (
 		<div>
-			<div className={styles.subToolbar}>
+			{/* Nút chính bên phải như các tab khác */}
+			<div className={styles.subToolbar} style={{ justifyContent: 'flex-end' }}>
 				<Button
 					icon={<IcPlus />}
 					onClick={() => openBuilder(null)}
@@ -289,108 +321,6 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 					))}
 				</div>
 			)}
-		</div>
-	);
-}
-
-// ─── Chấm bài ────────────────────────────────────────────────────────────────
-// Dùng chung: cán bộ (exams:manage) và GV ở cổng cá nhân (gradeAnswer = API /me/teaching).
-export function GradingPanel({
-	attempt,
-	onBack,
-	onGraded,
-	gradeAnswer = examApi.gradeAnswer,
-	backLabel = 'Quay lại danh sách bài làm',
-}: {
-	attempt: ExamAttemptDetail;
-	onBack: () => void;
-	onGraded: (updated: ExamAttemptDetail) => void;
-	gradeAnswer?: (attemptId: string, questionId: string, score: number) => Promise<ExamAttemptDetail>;
-	backLabel?: string;
-}) {
-	const [scores, setScores] = useState<Record<string, string>>(
-		Object.fromEntries(attempt.answers.map((a) => [a.question_id, a.score_awarded != null ? String(a.score_awarded) : ''])),
-	);
-	const [saving, setSaving] = useState<string | null>(null);
-
-	const handleGrade = async (questionId: string) => {
-		const val = Number(scores[questionId]);
-		if (Number.isNaN(val)) return;
-		setSaving(questionId);
-		try {
-			const updated = await gradeAnswer(attempt.id, questionId, val);
-			onGraded(updated);
-		} finally {
-			setSaving(null);
-		}
-	};
-
-	return (
-		<div>
-			<button type='button'
-				className={styles.btnGhost}
-				onClick={onBack}
-				style={{ marginBottom: 12 }}
-			>
-				<ChevLSvg aria-hidden='true' /> {backLabel}
-			</button>
-			<div style={{ fontWeight: 700, marginBottom: 4 }}>{attempt.trainee_name ?? `Bài ${attempt.id}`}</div>
-			<div style={{ fontSize: 12, color: 'var(--color-gray-500)', marginBottom: 12 }}>
-				{attempt.paper_title} · {ATTEMPT_STATUS_LABEL[attempt.status]}
-				{attempt.manual_score != null && ` · Tổng điểm: ${attempt.manual_score}`}
-			</div>
-
-			<div className={styles.subList}>
-				{attempt.answers.map((a, i) => (
-					<div
-						key={a.id}
-						className={styles.subRow}
-						style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
-					>
-						<div className={styles.subRowName}>
-							{i + 1}. <QuestionText text={a.question_text} /> ({a.points} điểm)
-						</div>
-						<QuestionImageView url={a.image_url} />
-						{a.question_type === 'single_choice' ? (
-							<div style={{ fontSize: 13 }}>
-								Học viên chọn: <strong>{a.selected_option ?? '—'}</strong> · Đáp án đúng:{' '}
-								<strong>{a.correct_option}</strong> ·{' '}
-								<span style={{ color: a.score_awarded ? 'var(--color-primary-dark)' : 'var(--tone-red-fg)' }}>
-									{a.score_awarded ?? 0} điểm (tự động)
-								</span>
-							</div>
-						) : (
-							<>
-								<div className={styles.descBox}>{a.essay_text || '(Không trả lời)'}</div>
-								<div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-									<input
-										className={styles.subInput}
-										type='number'
-										min={0}
-										max={a.points}
-										step={0.5}
-										placeholder='Điểm'
-										aria-label={`Điểm câu ${i + 1}`}
-										value={scores[a.question_id] ?? ''}
-										onChange={(e) => setScores((s) => ({ ...s, [a.question_id]: e.target.value }))}
-										style={{ maxWidth: 100 }}
-									/>
-									<button type='button'
-										className={styles.btnGhost}
-										disabled={saving === a.question_id || scores[a.question_id] === ''}
-										onClick={() => void handleGrade(a.question_id)}
-									>
-										{a.score_awarded != null ? 'Sửa điểm' : 'Chấm điểm'}
-									</button>
-									{a.score_awarded != null && (
-										<span style={{ fontSize: 12, color: 'var(--color-primary-dark)' }}>Đã chấm: {a.score_awarded}</span>
-									)}
-								</div>
-							</>
-						)}
-					</div>
-				))}
-			</div>
 		</div>
 	);
 }

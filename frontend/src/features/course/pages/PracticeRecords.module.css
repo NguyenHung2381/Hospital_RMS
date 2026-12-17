@@ -75,27 +75,122 @@
 	}
 }
 
-/* Trang 1 hồ sơ */
-.infoWrap {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
-}
-.saveState {
-	font-size: var(--font-size-sm);
-	min-height: 20px;
-}
-.section {
+/* Trang 1 hồ sơ — tab "Thông tin hồ sơ": 1 thẻ, các nhóm ngăn bằng đường kẻ (không chồng khối).
+   Màn rộng: tiêu đề + mô tả nhóm ở cột trái, ô nhập bên phải (kiểu trang cài đặt). */
+.infoCard {
 	background: var(--color-white);
 	border: 1px solid var(--color-gray-100);
 	border-radius: var(--radius-xl);
-	padding: var(--space-4) var(--space-5);
+}
+.saveBar {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	padding: var(--space-3) var(--space-5);
+	border-bottom: 1px solid var(--color-gray-100);
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-500);
+}
+.saveBar > svg {
+	flex: 0 0 auto;
+	width: 16px;
+	height: 16px;
+	color: var(--color-primary);
+}
+.saveBarError {
+	color: var(--tone-red-fg);
+	font-weight: var(--font-weight-semibold);
+}
+.saveBarError > svg {
+	color: var(--tone-red-fg);
+}
+.section {
+	padding: var(--space-5);
+}
+.section + .section {
+	border-top: 1px solid var(--color-gray-100);
+}
+.sectionHead {
+	margin-bottom: var(--space-4);
 }
 .sectionTitle {
-	margin: 0 0 var(--space-3);
-	font-size: var(--font-size-sm);
-	font-weight: var(--font-weight-bold);
-	color: var(--color-gray-700);
+	margin: 0 0 var(--space-4);
+	font-size: var(--font-size-base);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-900);
+}
+.sectionHead > .sectionTitle {
+	margin: 0;
+}
+.sectionDesc {
+	margin: var(--space-1) 0 0;
+	font-size: var(--font-size-xs);
+	line-height: 1.5;
+	color: var(--color-gray-500);
+}
+.sectionHead > .groupStatus {
+	margin: var(--space-1) 0 0;
+}
+@media (min-width: 1280px) {
+	.section {
+		display: grid;
+		grid-template-columns: 220px minmax(0, 1fr);
+		gap: var(--space-8);
+		align-items: start;
+	}
+	.sectionHead {
+		margin-bottom: 0;
+		padding-top: 2px;
+	}
+}
+/* Ô chữ nền trắng như ô ngày / ô chọn cạnh bên (nền xám trông như bị khóa) */
+.infoCard .input {
+	background: var(--color-white);
+}
+.area {
+	resize: vertical;
+	min-height: 0;
+	line-height: 1.5;
+}
+/* Lưới 6 cột của form hồ sơ: ô ngắn (ngày, mã, biển số) 1/3 hàng, ô chữ dài rộng hơn hoặc cả hàng
+   để không cắt chữ; màn vừa còn 2 cột, điện thoại 1 cột. */
+.grid6 {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: var(--space-4);
+}
+.s2 {
+	grid-column: span 2;
+}
+.s3 {
+	grid-column: span 3;
+}
+.s4 {
+	grid-column: span 4;
+}
+.s6 {
+	grid-column: 1 / -1;
+}
+@media (max-width: 1024px) {
+	.grid6 {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.s2,
+	.s3 {
+		grid-column: span 1;
+	}
+	.s4 {
+		grid-column: 1 / -1;
+	}
+}
+@media (max-width: 480px) {
+	.grid6 {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.s2,
+	.s3 {
+		grid-column: 1 / -1;
+	}
 }
 /* Trạng thái lưu theo ô (form tự lưu) */
 .fieldError {
@@ -134,8 +229,13 @@
 	padding: var(--space-4) var(--space-5);
 }
 @media (max-width: 640px) {
-	.section,
 	.panel {
+		padding: var(--space-3);
+	}
+	.section {
+		padding: var(--space-4) var(--space-3);
+	}
+	.saveBar {
 		padding: var(--space-3);
 	}
 }

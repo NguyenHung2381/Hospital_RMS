@@ -22,7 +22,7 @@ import {
 	type OpenCourse,
 } from '../api/meApi';
 import { CourseProgramPicker } from '../../public/components/CourseProgramPicker';
-import { GradingPanel } from '../../course/components/ExamsTab';
+import { GradingPanel } from '../../exam/components/GradingPanel';
 import { EXAM_PART_LABEL, type ExamAttemptDetail } from '../../exam/types/exam.type';
 import { Modal } from '@/shared/components/Modal';
 import { teachingApi, type PendingGrading } from '../api/teachingApi';
@@ -373,9 +373,9 @@ function PendingGradingCard({ onCount }: { onCount?: (n: number) => void }) {
 	// Chỉ nhận phản hồi của lần mở gần nhất: bấm bài khác hoặc đóng hộp thoại khi bài
 	// trước còn đang tải thì phản hồi muộn không mở lại / đè lên
 	const openSeq = useRef(0);
+	// Chuyển bài ngay trong hộp thoại: giữ bài đang mở tới khi bài mới về (hộp thoại không đóng/mở lại)
 	const openAttempt = (id: string) => {
 		const seq = ++openSeq.current;
-		setAttempt(null);
 		return teachingApi
 			.getAttempt(id)
 			.then((detail) => {
@@ -449,16 +449,17 @@ function PendingGradingCard({ onCount }: { onCount?: (n: number) => void }) {
 				open={!!attempt}
 				onClose={closeAttempt}
 				title='Chấm bài tự luận'
-				size='lg'
+				size='xl'
 			>
 				{attempt && (
 					<GradingPanel
 						key={attempt.id}
 						attempt={attempt}
 						gradeAnswer={teachingApi.gradeAnswer}
-						backLabel='Đóng'
-						onBack={closeAttempt}
+						inModal
 						onGraded={(updated) => setAttempt((prev) => (prev && prev.id === updated.id ? updated : prev))}
+						siblings={items.map((p) => ({ id: p.attempt_id, pending: p.pending_count > 0 }))}
+						onOpen={(id) => void openAttempt(id)}
 					/>
 				)}
 			</Modal>

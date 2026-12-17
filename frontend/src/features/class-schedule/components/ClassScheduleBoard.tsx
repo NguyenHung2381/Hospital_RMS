@@ -10,7 +10,7 @@ import { ClassCalendarView } from './ClassCalendarView';
 import { SessionListView } from './SessionListView';
 import { useClassSchedule } from '../hooks/useClassSchedule';
 import { getClassCalendar } from '../api/classScheduleApi';
-import type { ClassCalendarResponse } from '../types/classSchedule.type';
+import type { CalendarSession, ClassCalendarResponse } from '../types/classSchedule.type';
 import { parseDate } from '../../../shared/utils/formatDate';
 
 /**
@@ -21,6 +21,7 @@ import { parseDate } from '../../../shared/utils/formatDate';
 export function ClassScheduleBoard({
 	load = getClassCalendar,
 	onOpenCourse,
+	onTakeAttendance,
 	courseFilterLabel = 'Tất cả khóa học',
 	exportName,
 	embedded,
@@ -31,6 +32,8 @@ export function ClassScheduleBoard({
 	load?: (from: string, to: string) => Promise<ClassCalendarResponse>;
 	/** Không truyền = không mở được khóa (vd cổng học viên). */
 	onOpenCourse?: (courseId: string) => void;
+	/** Có = popup buổi học có nút "Điểm danh" (trang quản trị, người sửa được khóa). */
+	onTakeAttendance?: (session: CalendarSession) => void;
 	courseFilterLabel?: string;
 	/** Có = hiện nút tải lịch .ics (các buổi của năm đang xem, theo bộ lọc khóa); là tên tệp / tên lịch. */
 	exportName?: string;
@@ -186,6 +189,7 @@ export function ClassScheduleBoard({
 						canNext={calCanNext}
 						onSelectMonth={handleSelectMonth}
 						onOpenCourse={handleOpenCourse}
+						onTakeAttendance={onTakeAttendance}
 						embedded={embedded}
 					/>
 				)}

@@ -846,10 +846,6 @@ div.panelTable {
 .rotCard + .rotCard {
 	border-top: 1px solid var(--color-gray-100);
 }
-/* Vòng có cảnh báo: tên vòng đỏ (nội dung cảnh báo in đỏ ở cuối dòng) */
-.rotWarn > .rotHead > :first-child {
-	color: var(--tone-red-fg);
-}
 /* Vòng vừa bấm trên thanh tiến độ ở đầu hồ sơ — tô nền tràn ra lề, cuộn tới chừa khoảng trên */
 .rotFocus {
 	margin-inline: calc(-1 * var(--space-3));
@@ -876,26 +872,103 @@ div.panelTable {
 .rotHead {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--space-2) var(--space-3);
 	flex-wrap: wrap;
 }
-.rotHead > :first-child {
-	flex: 1 1 200px;
+.rotTitle {
+	flex: 1 1 240px;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-2);
+}
+/* Số vòng: chữ phụ, cột số đều — tên vòng mới là phần đọc */
+.rotIdx {
+	min-width: 1.25rem;
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-500);
+	font-variant-numeric: tabular-nums;
+}
+.rotName {
+	font-size: var(--font-size-base);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-900);
 }
 .rotTools {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 6px;
+	gap: var(--space-2);
 }
-.rotFields {
+/* Lên / xuống: 1 cặp nút liền */
+.rotOrder {
+	display: inline-flex;
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	background: var(--color-white);
+}
+.rotOrder > button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 30px;
+	border: none;
+	background: none;
+	color: var(--color-gray-600);
+	cursor: pointer;
+}
+.rotOrder > button + button {
+	border-left: 1px solid var(--color-gray-200);
+}
+.rotOrder > button:hover:not(:disabled) {
+	background: var(--color-gray-50);
+	color: var(--color-primary-dark);
+}
+.rotOrder > button:disabled {
+	color: var(--color-gray-300);
+	cursor: not-allowed;
+}
+.rotOrder > button:focus-visible {
+	position: relative;
+	z-index: 1;
+}
+/* Cảnh báo của vòng (ngoài thời gian hồ sơ, trùng lịch…) — ô báo hổ phách ngay dưới đầu thẻ */
+.rotAlert {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--tone-amber-border);
+	border-radius: var(--radius-md);
+	background: var(--tone-amber-bg);
+	color: var(--tone-amber-fg);
+	font-size: var(--font-size-xs);
+}
+.rotAlert > svg {
+	flex: 0 0 auto;
+	width: 16px;
+	height: 16px;
+}
+/* Thân thẻ: trái = khoa · kết quả + thời lượng · thời gian; phải = người hướng dẫn */
+.rotBody {
 	display: grid;
-	grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+	grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+	gap: var(--space-4) var(--space-6);
+	align-items: start;
+}
+.rotCol {
+	display: flex;
+	flex-direction: column;
 	gap: var(--space-3);
+	min-width: 0;
 }
-.rotMain {
+.rotPair {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 	gap: var(--space-3);
 }
 .rotField {
@@ -914,29 +987,43 @@ div.panelTable {
 	min-width: 0;
 	box-sizing: border-box;
 }
-.rotChips {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	flex-wrap: wrap;
-	margin-top: 6px;
-}
-.rotChip {
-	padding: 2px 10px;
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-full);
+/* Ô nhập thời lượng: nền trắng như các ô chọn bên cạnh (nền xám trông như bị khoá) */
+.rotInput {
+	composes: subSelect;
+	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
 	background: var(--color-white);
-	color: var(--color-gray-700);
-	font-family: inherit;
-	font-size: var(--font-size-xs);
+}
+@media (max-width: 480px) {
+	.rotPair {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+.addLink {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	align-self: flex-start;
+	padding: var(--space-1) 0;
+	border: none;
+	background: none;
+	font: inherit;
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-primary-dark);
 	cursor: pointer;
 }
-.rotChip:hover:not(:disabled) {
-	border-color: var(--color-primary);
-	color: var(--color-primary-dark);
+.addLink svg {
+	width: 16px;
+	height: 16px;
 }
-.rotChip:disabled {
-	opacity: 0.5;
+.addLink:hover:not(:disabled) {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.addLink:disabled {
+	color: var(--color-gray-500);
 	cursor: not-allowed;
 }
 /* Người hướng dẫn đã chọn: chữ thường ngay dưới nhãn, không đóng hộp (đã nằm trong dòng vòng thực hành) */
@@ -1679,4 +1766,151 @@ div.panelTable {
 .attOnlineHint {
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
+}
+
+/* ── Rà soát ĐTLT 17/12/2026 ─────────────────────────────────────────────── */
+/* Form khóa: chương trình đã chọn hiện thành chip (bấm để bỏ) — danh sách 60+ mục cuộn riêng nên khó thấy mục đã chọn */
+.pickChosen {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	max-height: 96px;
+	overflow-y: auto;
+	padding: var(--space-2);
+	border-bottom: 1px solid var(--color-gray-100);
+}
+.pickChip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	padding: 2px 6px 2px 8px;
+	border: 1px solid var(--tone-green-border);
+	border-radius: var(--radius-full);
+	background: var(--tone-green-bg);
+	color: var(--tone-green-fg);
+	font-family: var(--font-body);
+	font-size: var(--font-size-xs);
+	cursor: pointer;
+}
+.pickChip span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pickChip svg {
+	flex-shrink: 0;
+	width: 12px;
+	height: 12px;
+}
+.pickChip:hover {
+	border-color: var(--color-primary);
+}
+.pickChip:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 1px;
+}
+
+/* Thanh tab của khóa / chương trình dính dưới thanh trên (64px) khi cuộn bảng dài — đổi tab không phải cuộn ngược lên */
+@media (min-width: 641px) {
+	.detailTabs {
+		position: sticky;
+		top: 64px;
+		z-index: 5;
+		background: var(--color-white);
+		/* Nền trắng phủ cả phần đệm của khung (stepPanel) — không thì bảng cuộn lộ ra hai bên thanh tab */
+		margin-inline: calc(-1 * var(--space-5));
+		padding-inline: var(--space-5);
+	}
+	/* Mép dưới của thanh tab dính (64px thanh trên + 43px thanh tab): thanh tiến độ của màn
+	   chấm bài (GradingPanel) dính ngay dưới, không bị thanh tab che */
+	.stepPanel {
+		--sticky-under: calc(64px + 43px);
+	}
+}
+
+/* Tab gộp (Học viên · Chấm công · Thi & kết quả): nút chọn phần + dòng tóm tắt chung 1 hàng */
+.subViewBar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-4);
+	margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+}
+.subViews {
+	display: inline-flex;
+	gap: 2px;
+	padding: 3px;
+	border-radius: var(--radius-md);
+	background: var(--color-gray-100);
+}
+.subView {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: 4px var(--space-3);
+	border: 1px solid transparent;
+	border-radius: calc(var(--radius-md) - 2px);
+	background: transparent;
+	font-family: var(--font-body);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-gray-600);
+	cursor: pointer;
+}
+.subView:hover {
+	color: var(--color-gray-800);
+}
+.subView:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 1px;
+}
+.subViewActive,
+.subViewActive:hover {
+	background: var(--color-white);
+	color: var(--color-primary-dark);
+	font-weight: var(--font-weight-semibold);
+	border-color: var(--color-gray-200);
+}
+.subViewAlert {
+	padding: 0 6px;
+	border-radius: var(--radius-full);
+	background: var(--tone-pink-bg);
+	color: var(--tone-pink-fg);
+	font-size: var(--font-size-xs);
+}
+.subViewSummary {
+	margin: 0;
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-600);
+}
+
+/* Thanh lớp gọn 1 hàng: ngày học / nhóm Zalo bấm vào là sửa (thay 2 nút "Sửa ngày học", "Thêm nhóm Zalo") */
+.classFactBtn {
+	padding: 3px var(--space-2);
+	margin: -3px 0;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: none;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+.classFactBtn:hover {
+	border-color: var(--color-gray-200);
+	background: var(--color-gray-50);
+}
+.classFactBtn:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 1px;
+}
+.classFactBtn .classFactEdit {
+	width: 12px;
+	height: 12px;
+	color: var(--color-primary-dark);
+}
+/* Hàng lọc học viên: ô tìm co tới 200px để tìm + 3 ô lọc nằm chung 1 hàng ở màn ~1100px */
+.enrSearch {
+	flex-basis: 200px;
 }

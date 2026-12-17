@@ -17,7 +17,7 @@ import {
 } from '@/assets/icons';
 import { CourseCloneModal } from '../components/CourseCloneModal';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { alertDialog, Button, confirmDialog, ErrorState, InlineLoading, promptDialog } from '@/shared/components';
+import { alertDialog, Button, confirmDialog, ErrorState, HelpTip, InlineLoading, promptDialog } from '@/shared/components';
 import { ApiError } from '@/shared/api/http';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateRange, formatStamp } from '@/shared/utils';
@@ -45,22 +45,38 @@ import { exportCourseDossier } from '../api/courseApi';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import { ATTENDANCE_MODE } from '@/shared/utils/attendanceMode';
 import ProgramTags from '../components/ProgramTags';
+import { ProgramDocumentsPanel } from '../../training-program/components/ProgramDocumentsPanel';
 import styles from './Courses.module.css';
 import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
 import { useModules } from '@/shared/hooks/useModules';
 
 type Step = DetailTab;
 
-// Thứ tự tab đi theo luồng làm việc: ghi danh → bài học & lịch → tài liệu → thi → kết quả.
+// Các phần việc của khóa (?tab=). label = tên nút chọn trong tab gộp (GROUPS).
 const STEPS: { key: Step; label: string }[] = [
-	{ key: 'enrollments', label: 'Học viên' },
+	{ key: 'enrollments', label: 'Danh sách học viên' },
 	{ key: 'fingerprints', label: 'Vân tay' },
 	{ key: 'tuition', label: 'Học phí' },
 	{ key: 'sessions', label: 'Bài học & lịch học' },
-	{ key: 'timesheet', label: 'Chấm công' },
+	{ key: 'timesheet', label: 'Bảng chấm công' },
 	{ key: 'documents', label: 'Tài liệu' },
-	{ key: 'exams', label: 'Thi & kiểm tra' },
-	{ key: 'results', label: 'Kết quả & chứng chỉ' },
+	{ key: 'exams', label: 'Đề thi trực tuyến' },
+	{ key: 'results', label: 'Bảng điểm & chứng chỉ' },
+];
+// 8 phần việc gom thành 5 tab theo luồng làm việc: ghi danh → lịch → chấm công → tài liệu → thi & kết quả.
+// Phần đi cặp (học viên – học phí, chấm công – vân tay, bảng điểm – đề thi) chung 1 tab, đổi bằng nút
+// chọn dưới thanh tab. ?tab= vẫn là phần việc ⇒ link cũ (vd ?tab=sessions&attend=) vẫn đúng.
+const GROUPS: { key: string; label: string; title: string; steps: Step[] }[] = [
+	{ key: 'students', label: 'Học viên', title: 'Học viên, hồ sơ ghi danh và học phí', steps: ['enrollments', 'tuition'] },
+	{ key: 'schedule', label: 'Bài học & lịch học', title: 'Bài học, buổi học và giảng viên phụ trách', steps: ['sessions'] },
+	{
+		key: 'attendance',
+		label: 'Chấm công',
+		title: 'Bảng chấm công theo buổi / ngày và vân tay học viên trên máy chấm công',
+		steps: ['timesheet', 'fingerprints'],
+	},
+	{ key: 'documents', label: 'Tài liệu', title: 'Tài liệu học tập của khóa', steps: ['documents'] },
+	{ key: 'assessment', label: 'Thi & kết quả', title: 'Đề thi trực tuyến, bảng điểm và chứng chỉ', steps: ['exams', 'results'] },
 ];
 // Khóa GPHN: mỗi học viên có lịch vòng riêng, kết quả theo vòng ⇒ không có lịch chung / thi / bảng điểm.
 const PRACTICE_STEPS = new Set<Step>(['enrollments', 'fingerprints', 'tuition', 'timesheet', 'documents']);
@@ -102,7 +118,20 @@ export default function CourseDetail() {
 	const tuitionOn = modules.tuition;
 	// Công tắc Thông tư 32 (Cấu hình hệ thống → Phân hệ chức năng)
 	const tt32On = modules.tt32;
-	const { reload } = d;
+	const { reload, loading: detailLoading, sessions, setAttendanceSessionId } = d;
+	// ?attend=<buổi> (từ popup Lịch học): mở thẳng hộp điểm danh của buổi đó, không phải tìm trong danh sách bài
+	const attendParam = params.get('attend');
+	useEffect(() => {
+		if (!attendParam || detailLoading) return;
+		if (sessions.some((x) => x.id === attendParam)) setAttendanceSessionId(attendParam);
+		setParams(
+			(p) => {
+				p.delete('attend');
+				return p;
+			},
+			{ replace: true },
+		);
+	}, [attendParam, detailLoading, sessions, setAttendanceSessionId, setParams]);
 
 	const loadCourse = useCallback(
 		() =>
@@ -253,11 +282,17 @@ export default function CourseDetail() {
 	// Chưa chọn chương trình và chưa chọn tab ⇒ hiện danh sách chương trình
 	const showList = programMode && !selected && !tabParam && programParam !== '_none';
 	const scope = selected?.program_id;
+	// Đang ở trong tab (1 chương trình / toàn khóa): phần tóm tắt khóa thu gọn để bảng nằm ngay màn đầu
+	const compactHead = !showList;
 
 	const steps = (practice ? STEPS.filter((s) => PRACTICE_STEPS.has(s.key)) : STEPS).filter(
 		(s) => tuitionOn || s.key !== 'tuition',
 	);
 	const tab = steps.find((s) => s.key === tabParam)?.key ?? 'enrollments';
+	const groups = GROUPS.map((g) => ({ ...g, steps: g.steps.filter((k) => steps.some((s) => s.key === k)) })).filter(
+		(g) => g.steps.length,
+	);
+	const group = groups.find((g) => g.steps.includes(tab)) ?? groups[0];
 
 	const programsOf = (ids: string | null) => (ids ?? '').split(',');
 	const statsOf = (programId: string | undefined): ProgramStats & { waiting: number } => {
@@ -283,6 +318,10 @@ export default function CourseDetail() {
 	const { approved, pending, waiting, issued, lessons: lessonCount } = scoped;
 	// Tài liệu lấy từ chương trình (gán ở Chương trình đào tạo); đang chọn 1 chương trình thì chỉ của nó.
 	const programDocs = scope ? d.programDocuments.filter((x) => x.program_id === scope) : d.programDocuments;
+	// Chương trình đang làm việc (chọn 1 chương trình, hoặc khóa chỉ có 1) — tab Tài liệu sửa thẳng tài liệu
+	// của chương trình đó nếu có quyền, khỏi phải sang Chương trình đào tạo › Tài liệu.
+	const docProgramId = scope ?? (links.length === 1 ? links[0].program_id : undefined);
+	const canEditProgramDocs = !!docProgramId && has('training_programs:update');
 	const linkedIds = new Set(links.map((l) => l.program_id));
 	const unassigned = d.enrollments.filter((e) => !e.program_id || !linkedIds.has(e.program_id)).length;
 	// Khóa ĐTLT / CTCV: mỗi chương trình là 1 lớp (hoặc nhiều lớp khi mở thêm) — đếm lớp đã mở.
@@ -299,7 +338,7 @@ export default function CourseDetail() {
 	).size;
 	// Trên thanh tab chỉ giữ tín hiệu có việc cần làm (alert = đăng ký chờ duyệt). Thống kê đủ đơn vị
 	// nằm ở dòng tóm tắt đầu nội dung tab (summary); title = chú thích khi rê chuột lên tab.
-	const tabInfo: Record<Step, { title: string; alert?: number; summary?: string }> = {
+	const tabInfo: Record<Step, { title: string; alert?: number; summary?: string; help?: string }> = {
 		enrollments: {
 			alert: pending,
 			title: [
@@ -327,7 +366,14 @@ export default function CourseDetail() {
 			]
 				.filter(Boolean)
 				.join(' · ')
-				.concat(' — thêm, xóa tài liệu chương trình ở Chương trình đào tạo › Tài liệu.'),
+				.concat(
+					canEditProgramDocs
+						? ''
+						: docProgramId
+							? ' — tài liệu do người quản lý chương trình đào tạo thêm.'
+							: ' — chọn một chương trình để thêm, xóa tài liệu của chương trình đó.',
+				),
+			help: 'Mọi khóa học áp dụng chương trình dùng chung tài liệu của chương trình. Tài liệu công khai thì học viên đã được duyệt xem được ở cổng học viên.',
 		},
 		exams: { title: 'Đề thi trực tuyến' },
 		results: {
@@ -378,8 +424,8 @@ export default function CourseDetail() {
 			if (list) next.set('list', list);
 			return next;
 		});
-	const stepLabel = (s: { key: Step; label: string }) =>
-		s.key === 'enrollments' && practice ? 'Học viên & hồ sơ thực hành' : s.label;
+	const groupLabel = (g: (typeof GROUPS)[number]) =>
+		g.key === 'students' && practice ? 'Học viên & hồ sơ thực hành' : g.label;
 	const selectedClass = selected ? programClassStatus(selected) : null;
 	const selectedDates = selected ? programDates(selected) : null;
 
@@ -517,14 +563,20 @@ export default function CourseDetail() {
 								/>
 							</div>
 						)}
-						{course.description && <p className={styles.infoDesc}>{course.description}</p>}
-						<CustomValuesInline
-							cfg={customCfg}
-							data={course.custom}
-							className={styles.infoDesc}
-						/>
+						{/* Mô tả / trường tùy chỉnh chỉ ở màn tổng quan khóa — trong tab thì nhường chỗ cho bảng */}
+						{!compactHead && course.description && <p className={styles.infoDesc}>{course.description}</p>}
+						{!compactHead && (
+							<CustomValuesInline
+								cfg={customCfg}
+								data={course.custom}
+								className={styles.infoDesc}
+							/>
+						)}
 						{tt32On && course.training_type_id && CLASS_TYPES.has(course.training_type_id) && (
-							<CourseTt32Strip courseId={course.id} />
+							<CourseTt32Strip
+								courseId={course.id}
+								collapsed={compactHead}
+							/>
 						)}
 					</div>
 
@@ -606,31 +658,64 @@ export default function CourseDetail() {
 								className={styles.detailTabs}
 								aria-label={selected ? 'Các phần của chương trình' : 'Các phần của khóa học'}
 							>
-								{steps.map((s) => {
-									const info = tabInfo[s.key];
+								{groups.map((g) => {
+									const active = g.key === group.key;
+									const alert = g.steps.reduce((n, k) => n + (tabInfo[k].alert ?? 0), 0);
 									return (
 										<button
-											key={s.key}
+											key={g.key}
 											type='button'
-											className={`${styles.detailTab} ${tab === s.key ? styles.detailTabActive : ''}`}
-											aria-current={tab === s.key ? 'page' : undefined}
-											title={info.title}
-											onClick={() => goStep(s.key)}
+											className={`${styles.detailTab} ${active ? styles.detailTabActive : ''}`}
+											aria-current={active ? 'page' : undefined}
+											title={g.steps.length > 1 ? g.title : tabInfo[g.steps[0]].title}
+											// Bấm lại tab đang mở thì giữ phần đang xem
+											onClick={() => !active && goStep(g.steps[0])}
 										>
-											{stepLabel(s)}
-											{!!info.alert && (
+											{groupLabel(g)}
+											{!!alert && (
 												<span
 													className={styles.detailTabAlert}
-													title={`${info.alert} đăng ký chờ duyệt`}
+													title={`${alert} đăng ký chờ duyệt`}
 												>
-													{info.alert} chờ duyệt
+													{alert} chờ duyệt
 												</span>
 											)}
 										</button>
 									);
 								})}
 							</nav>
-							{tabInfo[tab].summary && <p className={styles.tabSummary}>{tabInfo[tab].summary}</p>}
+							{(group.steps.length > 1 || tabInfo[tab].summary) && (
+								// Nút chọn phần trong tab gộp + dòng tóm tắt chung 1 hàng
+								<div className={styles.subViewBar}>
+									{group.steps.length > 1 && (
+										<div
+											className={styles.subViews}
+											role='group'
+											aria-label={`Các phần của tab ${groupLabel(group)}`}
+										>
+											{group.steps.map((k) => (
+												<button
+													key={k}
+													type='button'
+													className={`${styles.subView} ${tab === k ? styles.subViewActive : ''}`}
+													aria-pressed={tab === k}
+													title={tabInfo[k].title}
+													onClick={() => goStep(k)}
+												>
+													{steps.find((s) => s.key === k)?.label}
+													{!!tabInfo[k].alert && <span className={styles.subViewAlert}>{tabInfo[k].alert}</span>}
+												</button>
+											))}
+										</div>
+									)}
+									{tabInfo[tab].summary && (
+										<p className={styles.subViewSummary}>
+											{tabInfo[tab].summary}
+											{tabInfo[tab].help && <HelpTip>{tabInfo[tab].help}</HelpTip>}
+										</p>
+									)}
+								</div>
+							)}
 							{d.error && <div className={styles.errorBanner}>{d.error}</div>}
 							{/* key theo chương trình: đổi chương trình thì tab dựng lại (trang, bộ lọc nội bộ về mặc định) */}
 							{tab === 'enrollments' ? (
@@ -675,6 +760,13 @@ export default function CourseDetail() {
 								/>
 							) : tab === 'documents' ? (
 								<>
+									{canEditProgramDocs && docProgramId ? (
+										<ProgramDocumentsPanel
+											key={docProgramId}
+											programId={docProgramId}
+											showNote={false}
+										/>
+									) : (
 									<CourseDocumentsTab
 										// Khóa 1 chương trình / đang chọn 1 chương trình thì không cần nhãn tên chương trình
 										documents={
@@ -684,6 +776,7 @@ export default function CourseDetail() {
 										}
 										emptyText='Chương trình chưa có tài liệu nào.'
 									/>
+									)}
 									{d.documents.length > 0 && (
 										<>
 											<h3 className={styles.docSectionTitle}>Tài liệu riêng của khóa (dùng chung cho mọi chương trình)</h3>

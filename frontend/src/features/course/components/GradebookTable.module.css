@@ -9,9 +9,11 @@
 	flex: 1;
 }
 .rules {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
-	margin-bottom: var(--space-2);
 }
 .dirtyNote {
 	font-size: var(--font-size-xs);
@@ -123,4 +125,24 @@
 }
 .btnGhost {
 	composes: btn secondary from '@/shared/components/Button/Button.module.css';
+}
+
+/* Màn ≤1599px (laptop 1366–1440): bảng điểm từng tràn ngang, cột Ghi chú bị cắt — cho tiêu đề cột
+   và tên học viên xuống dòng, ô ghi chú hẹp lại (rà soát ĐTLT 17/12/2026) */
+@media (max-width: 1599px) {
+	/* .table .th: thắng luật ".table thead th" của bảng dùng chung */
+	.table .th {
+		white-space: normal;
+		padding-inline: 10px;
+	}
+	.table .td {
+		padding-inline: 10px;
+	}
+	.td:nth-child(2) {
+		white-space: normal;
+		min-width: 150px;
+	}
+	.noteCell {
+		width: 110px;
+	}
 }

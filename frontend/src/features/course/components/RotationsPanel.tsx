@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, confirmDialog, DatePicker, InlineLoading, SearchableSelect, type BadgeTone } from '@/shared/components';
-import { ChevDSvg, PlusSvg, TrashSvg } from '@/assets/icons';
+import { ChevDSvg, DownloadSvg, PlusSvg, TrashSvg, WarnSvg } from '@/assets/icons';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import {
@@ -360,16 +360,14 @@ export function RotationsPanel({
 							}}
 							tabIndex={r.id === focusRotationId ? -1 : undefined}
 							aria-current={r.id === focusRotationId ? 'true' : undefined}
-							className={`${styles.rotCard} ${r.warnings.length ? styles.rotWarn : ''} ${r.id === focusRotationId ? styles.rotFocus : ''}`}
+							className={`${styles.rotCard} ${r.id === focusRotationId ? styles.rotFocus : ''}`}
 						>
 							<div className={styles.rotHead}>
-								<div className={styles.subRowName}>
-									{i + 1}. {r.round_title ?? 'Vòng'}
-									{r.attempt_no > 1 && <span className={styles.hint}> · học lại lần {r.attempt_no}</span>}
-									{r.note?.startsWith('Công nhận') && <span className={styles.hint}> · {r.note}</span>}
+								<div className={styles.rotTitle}>
+									<span className={styles.rotIdx}>{i + 1}</span>
+									<span className={styles.rotName}>{r.round_title ?? 'Vòng'}</span>
 									<Badge
 										tone={PHASE_TONE[r.phase]}
-										style={{ marginLeft: 8 }}
 										title={
 											r.phase === 'ending' && r.notice_date
 												? `Báo trước ${data.notice_days} ngày làm việc — từ ${formatDateVN(r.notice_date)}`
@@ -378,28 +376,10 @@ export function RotationsPanel({
 									>
 										{ROTATION_PHASE_LABEL[r.phase]}
 									</Badge>
+									{r.attempt_no > 1 && <span className={styles.hint}>Học lại lần {r.attempt_no}</span>}
+									{r.note?.startsWith('Công nhận') && <span className={styles.hint}>{r.note}</span>}
 								</div>
 								<div className={styles.rotTools}>
-									<button
-										type='button'
-										className={styles.actionBtn}
-										disabled={busy || i === 0}
-										aria-label={`Đưa vòng ${i + 1} lên trước`}
-										title='Đưa vòng này lên trước — xong bấm "Tính lại ngày"'
-										onClick={() => run(() => moveRotation(r.id, 'up'))}
-									>
-										<ChevDSvg className='icon-glyph' aria-hidden='true' style={{ transform: 'rotate(180deg)' }} />
-									</button>
-									<button
-										type='button'
-										className={styles.actionBtn}
-										disabled={busy || i === rows.length - 1}
-										aria-label={`Đưa vòng ${i + 1} xuống sau`}
-										title='Đưa vòng này xuống sau — xong bấm "Tính lại ngày"'
-										onClick={() => run(() => moveRotation(r.id, 'down'))}
-									>
-										<ChevDSvg className='icon-glyph' aria-hidden='true' />
-									</button>
 									{r.result === 'fail' && !rows.some((x) => x.lesson_id === r.lesson_id && x.attempt_no > r.attempt_no) && (
 										<button
 											type='button'
@@ -433,7 +413,10 @@ export function RotationsPanel({
 											)
 										}
 									>
-										Phiếu nhận xét
+										<span className='icon-label'>
+											<DownloadSvg aria-hidden='true' />
+											Phiếu nhận xét
+										</span>
 									</button>
 									<button
 										type='button'
@@ -457,12 +440,39 @@ export function RotationsPanel({
 											)
 										}
 									>
-										Giấy giới thiệu
+										<span className='icon-label'>
+											<DownloadSvg aria-hidden='true' />
+											Giấy giới thiệu
+										</span>
 									</button>
+									<span
+										className={styles.rotOrder}
+										role='group'
+										aria-label={`Thứ tự vòng ${i + 1}`}
+									>
+										<button
+											type='button'
+											disabled={busy || i === 0}
+											aria-label={`Đưa vòng ${i + 1} lên trước`}
+											title='Đưa vòng này lên trước — xong bấm "Tính lại ngày"'
+											onClick={() => run(() => moveRotation(r.id, 'up'))}
+										>
+											<ChevDSvg className='icon-glyph' aria-hidden='true' style={{ transform: 'rotate(180deg)' }} />
+										</button>
+										<button
+											type='button'
+											disabled={busy || i === rows.length - 1}
+											aria-label={`Đưa vòng ${i + 1} xuống sau`}
+											title='Đưa vòng này xuống sau — xong bấm "Tính lại ngày"'
+											onClick={() => run(() => moveRotation(r.id, 'down'))}
+										>
+											<ChevDSvg className='icon-glyph' aria-hidden='true' />
+										</button>
+									</span>
 									<button
 										type='button'
-										className={styles.actionBtn}
-										title='Xóa dòng này'
+										className={`${styles.actionBtn} ${styles.danger}`}
+										title='Xóa vòng này khỏi hồ sơ'
 										aria-label={`Xóa vòng ${i + 1} khỏi hồ sơ`}
 										disabled={busy}
 										onClick={async () => {
@@ -475,15 +485,26 @@ export function RotationsPanel({
 											if (ok) run(() => removeRotation(r.id));
 										}}
 									>
-										<TrashSvg />
+										<TrashSvg className='icon-glyph' aria-hidden='true' />
 									</button>
 								</div>
 							</div>
 
-							<div className={styles.rotFields}>
-								<div className={styles.rotField}>
-									<span className={styles.rotLabel}>Khoa</span>
-									<SearchableSelect
+							{r.warnings.length > 0 && (
+								<div
+									className={styles.rotAlert}
+									role='note'
+								>
+									<WarnSvg aria-hidden='true' />
+									<span>{r.warnings.join(' · ')}</span>
+								</div>
+							)}
+
+							<div className={styles.rotBody}>
+								<div className={styles.rotCol}>
+									<div className={styles.rotField}>
+										<span className={styles.rotLabel}>Khoa</span>
+										<SearchableSelect
 										aria-label={`Khoa của vòng ${i + 1}`}
 										options={[{ id: '', name: '-- Chọn khoa --' }, ...deptOptions(r)]}
 										value={r.department_id ?? ''}
@@ -492,10 +513,11 @@ export function RotationsPanel({
 										placeholder='-- Chọn khoa --'
 										searchPlaceholder='Tìm khoa...'
 									/>
-								</div>
-								<div className={styles.rotField}>
-									<span className={styles.rotLabel}>Kết quả</span>
-									<select
+									</div>
+									<div className={styles.rotPair}>
+										<div className={styles.rotField}>
+											<span className={styles.rotLabel}>Kết quả</span>
+											<select
 										aria-label={`Kết quả vòng ${i + 1}`}
 										className={styles.subSelect}
 										value={r.result}
@@ -511,7 +533,7 @@ export function RotationsPanel({
 											</option>
 										))}
 									</select>
-									{r.result !== 'pending' && r.result_source && (
+											{r.result !== 'pending' && r.result_source && (
 										<span
 											className={styles.rotResultBy}
 											title={r.result_comment ? `Nhận xét: ${r.result_comment}` : undefined}
@@ -521,27 +543,25 @@ export function RotationsPanel({
 											{r.result_comment && <em className={styles.rotResultComment}>“{r.result_comment}”</em>}
 										</span>
 									)}
-								</div>
-								<div className={styles.rotField}>
-									<span className={styles.rotLabel}>Thời lượng</span>
-									<input
-										aria-label={`Thời lượng vòng ${i + 1}`}
-										className={styles.subSelect}
-										defaultValue={r.duration_text ?? ''}
-										key={`${r.id}-${r.duration_text}`}
-										placeholder={r.allow_split ? 'chia đều' : 'VD: 03 tháng'}
-										disabled={busy}
-										onBlur={(e) =>
-											e.target.value !== (r.duration_text ?? '') && save(r.id, { duration_text: e.target.value || null })
-										}
-									/>
-								</div>
-							</div>
-
-							<div className={styles.rotMain}>
-								<div className={styles.rotField}>
-									<span className={styles.rotLabel}>Thời gian</span>
-									<RotationDateRange
+										</div>
+										<div className={styles.rotField}>
+											<span className={styles.rotLabel}>Thời lượng</span>
+											<input
+												aria-label={`Thời lượng vòng ${i + 1}`}
+												className={styles.rotInput}
+												defaultValue={r.duration_text ?? ''}
+												key={`${r.id}-${r.duration_text}`}
+												placeholder={r.allow_split ? 'chia đều' : 'VD: 03 tháng'}
+												disabled={busy}
+												onBlur={(e) =>
+													e.target.value !== (r.duration_text ?? '') && save(r.id, { duration_text: e.target.value || null })
+												}
+											/>
+										</div>
+									</div>
+									<div className={styles.rotField}>
+										<span className={styles.rotLabel}>Thời gian</span>
+										<RotationDateRange
 										start={day(r.start_date)}
 										end={day(r.end_date)}
 										duration={r.duration_text}
@@ -549,6 +569,7 @@ export function RotationsPanel({
 										disabled={busy}
 										onChange={(s, e) => save(r.id, { start_date: s || null, end_date: e || null })}
 									/>
+									</div>
 								</div>
 								<div className={styles.rotField}>
 									<span className={styles.rotLabel}>Người hướng dẫn</span>
@@ -561,26 +582,20 @@ export function RotationsPanel({
 									/>
 								</div>
 							</div>
-
-							{r.warnings.length > 0 && (
-								<div style={{ color: 'var(--tone-red-fg)', fontSize: 'var(--font-size-xs)' }}>
-									{r.warnings.join(' · ')}
-								</div>
-							)}
 							{lastOfRound.has(r.id) && r.lesson_id && (
 								<button
 									type='button'
-									className={styles.btnSmall}
-									style={{ alignSelf: 'flex-start' }}
+									className={styles.addLink}
 									disabled={busy}
 									onClick={() => run(() => addRotationSegment(enrollmentId, r.lesson_id as string))}
 									title={
-									r.allow_split
-										? 'Vòng chia nhiều khoa: thêm 1 khoa nữa, thời gian vòng chia đều khi tự xếp lịch'
-										: 'Thêm 1 khoa nữa cho vòng này — mỗi khoa tính đủ thời lượng vòng; muốn chia thì ghi thời lượng riêng từng dòng'
-								}
+										r.allow_split
+											? 'Vòng chia nhiều khoa: thêm 1 khoa nữa, thời gian vòng chia đều khi tự xếp lịch'
+											: 'Thêm 1 khoa nữa cho vòng này — mỗi khoa tính đủ thời lượng vòng; muốn chia thì ghi thời lượng riêng từng dòng'
+									}
 								>
-									+ Thêm khoa cho vòng này
+									<PlusSvg aria-hidden='true' />
+									Thêm khoa cho vòng này
 								</button>
 							)}
 						</div>

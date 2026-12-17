@@ -455,6 +455,16 @@ function SessionDay({
 							<SessionInfo s={s} />
 						</button>
 						<div className={ss.sessActions}>
+							{/* Buổi hôm nay: điểm danh là việc chính ⇒ nút có chữ, đứng đầu (không lẫn với icon xóa) */}
+							{today && (
+								<Button
+									size='sm'
+									icon={<UserCheckSvg />}
+									onClick={() => d.setAttendanceSessionId(s.id)}
+								>
+									Điểm danh
+								</Button>
+							)}
 							<Tooltip title='Sửa buổi học'>
 								<button
 									type='button'
@@ -465,16 +475,18 @@ function SessionDay({
 									<EditSvg />
 								</button>
 							</Tooltip>
-							<Tooltip title='Điểm danh'>
-								<button
-									type='button'
-									className={styles.actionBtn}
-									aria-label='Điểm danh'
-									onClick={() => d.setAttendanceSessionId(s.id)}
-								>
-									<UserCheckSvg />
-								</button>
-							</Tooltip>
+							{!today && (
+								<Tooltip title='Điểm danh'>
+									<button
+										type='button'
+										className={styles.actionBtn}
+										aria-label='Điểm danh'
+										onClick={() => d.setAttendanceSessionId(s.id)}
+									>
+										<UserCheckSvg />
+									</button>
+								</Tooltip>
+							)}
 							<Tooltip title='Xóa buổi học'>
 								<button
 									type='button'

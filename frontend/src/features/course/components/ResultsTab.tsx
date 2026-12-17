@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BadgeSvg, FilePdfSvg, HistorySvg, KeySvg, LockSvg, RefreshSvg, TrashSvg } from '@/assets/icons';
 import { Modal } from '@/shared/components/Modal';
-import { confirmDialog, DatePicker, ErrorState, InlineLoading, promptDialog, RowAction, ToolButton } from '@/shared/components';
+import {
+	Button,
+	confirmDialog,
+	DatePicker,
+	ErrorState,
+	HelpTip,
+	InlineLoading,
+	promptDialog,
+	RowAction,
+	ToolButton,
+} from '@/shared/components';
 import { useModules } from '@/shared/hooks/useModules';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
@@ -155,10 +165,11 @@ export function ResultsTab({
 	const toolbar = (
 		<>
 			{!book.locked ? (
-				<ToolButton
-					label='Khóa điểm'
-					hint='Khóa điểm cả khóa — sau khi khóa không ai sửa được, trừ người có quyền mở khóa'
+				// Khóa điểm cả khóa là bước chốt quan trọng ⇒ nút có chữ, không chỉ icon ổ khóa
+				<Button
+					variant='secondary'
 					icon={<LockSvg />}
+					title='Khóa điểm cả khóa — sau khi khóa không ai sửa được, trừ người có quyền mở khóa'
 					disabled={busy || !book.rows.length}
 					onClick={async () => {
 						const missing = book.rows.filter((r) => r.computed.result == null).length;
@@ -168,7 +179,9 @@ export function ResultsTab({
 						const ok = await confirmDialog({ title: 'Khóa điểm cả khóa?', message: msg, confirmLabel: 'Khóa điểm' });
 						if (ok) void run(() => lockGrades(courseId), 'Đã khóa điểm');
 					}}
-				/>
+				>
+					Khóa điểm
+				</Button>
 			) : (
 				has('grades:unlock') && (
 					<ToolButton
@@ -371,9 +384,13 @@ export function ResultsTab({
 				{shown.rows.length} học viên · Đạt {passed.length} · Chưa đạt{' '}
 				{shown.rows.filter((r) => r.computed.result === 'fail').length} · Chưa đủ điểm{' '}
 				{shown.rows.filter((r) => r.computed.result == null && hasAnyScore(r)).length} · Chưa có điểm{' '}
-				{shown.rows.filter((r) => r.computed.result == null && !hasAnyScore(r)).length}. Điểm bài thi trên hệ thống tự điền vào cột LT/TH
-				(quy về thang 10). Giảng viên nhập phần mình được phân ở cổng nhân viên.
-				{programId && ' Khóa điểm và cấp giấy chứng nhận áp dụng cho cả khóa (mọi chương trình).'}
+				{shown.rows.filter((r) => r.computed.result == null && !hasAnyScore(r)).length}
+				{/* Giải thích cách nhập điểm: rê chuột vào (?) mới hiện */}
+				<HelpTip label='Cách nhập điểm'>
+					Điểm bài thi trên hệ thống tự điền vào cột LT/TH (quy về thang 10). Giảng viên nhập phần mình được phân ở
+					cổng nhân viên.
+					{programId && ' Khóa điểm và cấp giấy chứng nhận áp dụng cho cả khóa (mọi chương trình).'}
+				</HelpTip>
 			</div>
 			<GradebookTable
 				book={shown}

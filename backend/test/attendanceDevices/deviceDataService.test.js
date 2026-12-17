@@ -32,7 +32,7 @@ const log = install(async (text) => {
 		return S.desired.map((d) => ({ trainee_id: d.trainee_id }));
 	return [];
 });
-require('../../src/modules/attendanceDevices/deviceSettings').getDeviceSettings = async () => ({
+require('../../src/utils/deviceSettings').getDeviceSettings = async () => ({
 	cleanupDays: 30,
 	fpSync: true,
 	earlyMin: 30,

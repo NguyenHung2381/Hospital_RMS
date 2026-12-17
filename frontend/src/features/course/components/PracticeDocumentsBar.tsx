@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { ChevDSvg, DocSvg } from '@/assets/icons';
+import { CheckSmSvg, ChevDSvg, DocSvg, DownloadSvg, WarnSvg } from '@/assets/icons';
 import {
 	getPracticeDocuments,
 	type PracticeDocumentInfo,
@@ -7,15 +7,35 @@ import {
 } from '../api/courseApi';
 import { savePracticeDocument } from '../utils/practiceDocuments';
 import { IntroLetterPicker } from './IntroLetterPicker';
-import styles from '../pages/Courses.module.css';
+import courses from '../pages/Courses.module.css';
+import styles from './PracticeDocumentsBar.module.css';
 import { SignToggle } from '../../signing/components/SignToggle';
 import { useSignPreference } from '../../signing/hooks/useSignPreference';
 
-// Khối "In giấy tờ" của hồ sơ thực hành GPHN: Đơn đề nghị, Hợp đồng, Quyết định phân công
-// người hướng dẫn, Phiếu nhận xét (tất cả vòng, .zip) và Giấy giới thiệu chuyển khoa (chọn khoa,
-// ghép 1 file Word) — tải từng tờ ở dòng vòng. Giấy tờ lấy theo dữ liệu ĐÃ LƯU; ô còn thiếu
-// in thành dòng chấm.
+// Khối "Giấy tờ chung" của hồ sơ thực hành GPHN, nhóm theo thời điểm dùng: khi nhận hồ sơ
+// (Đơn đề nghị, Hợp đồng, Quyết định phân công NHD, Giấy gửi xe) · theo từng vòng (Phiếu nhận
+// xét — .zip mọi vòng; Giấy giới thiệu chuyển khoa — chọn khoa, ghép 1 file Word) · khi hoàn
+// thành (Giấy xác nhận). Mỗi giấy 1 dòng kèm ô còn thiếu dữ liệu (in thành dòng chấm).
+// Giấy tờ lấy theo dữ liệu ĐÃ LƯU.
 const PICK_TYPE: PracticeDocumentType = 'giay-gioi-thieu';
+
+type Doc = PracticeDocumentInfo['documents'][number];
+type Rotation = PracticeDocumentInfo['rotations'][number];
+const GROUPS: { title: string; match: (d: Doc) => boolean }[] = [
+	{ title: 'Khi nhận hồ sơ', match: (d) => !d.per_rotation && !d.type.startsWith('xac-nhan') },
+	{ title: 'Theo từng vòng', match: (d) => d.per_rotation },
+	{ title: 'Khi hoàn thành', match: (d) => d.type.startsWith('xac-nhan') },
+];
+
+/** Vòng còn thiếu dữ liệu cho mẫu "mỗi vòng 1 tờ". */
+const rotationGaps = (type: PracticeDocumentType, rotations: Rotation[]) =>
+	rotations
+		.map((r) => ({
+			r,
+			missing: (type === 'phieu-nhan-xet' ? r.missing : r.missing_by_type?.[type]) ?? [],
+		}))
+		.filter((x) => x.missing.length);
+
 export function PracticeDocumentsBar({
 	enrollmentId,
 	who,
@@ -41,56 +61,127 @@ export function PracticeDocumentsBar({
 	}, [enrollmentId, refreshKey]);
 
 	if (!info) return null;
-	const run = async (key: string, type: PracticeDocumentType) => {
-		setBusy(key);
+	const noRotations = info.rotations.length === 0;
+	const run = async (type: PracticeDocumentType) => {
+		setBusy(type);
 		await savePracticeDocument(enrollmentId, type, who, undefined, sign);
 		setBusy(null);
 	};
-	const missingRotations = info.rotations.filter((r) => r.missing.length);
-	const missingIntro = info.rotations.filter((r) => r.missing_by_type?.['giay-gioi-thieu']?.length);
+
+	const status = (d: Doc) => {
+		if (d.per_rotation) {
+			if (noRotations)
+				return <span className={styles.status}>Chưa có vòng thực hành — xếp vòng trước khi in.</span>;
+			const gaps = rotationGaps(d.type, info.rotations);
+			const base = d.type === PICK_TYPE ? 'Mỗi khoa 1 trang' : 'Mỗi vòng 1 file (.zip)';
+			if (!gaps.length)
+				return (
+					<span className={`${styles.status} ${styles.ok}`}>
+						<CheckSmSvg aria-hidden='true' />
+						{base} · đủ dữ liệu
+					</span>
+				);
+			return (
+				<>
+					<span className={styles.status}>{base}</span>
+					<details className={styles.more}>
+						<summary>
+							{gaps.length}/{info.rotations.length} vòng còn thiếu dữ liệu
+						</summary>
+						<ul>
+							{gaps.map(({ r, missing }) => (
+								<li key={r.id}>
+									{r.department_name || r.label}: {missing.join(', ')}
+								</li>
+							))}
+						</ul>
+					</details>
+				</>
+			);
+		}
+		if (!d.missing.length)
+			return (
+				<span className={`${styles.status} ${styles.ok}`}>
+					<CheckSmSvg aria-hidden='true' />
+					Đủ dữ liệu
+				</span>
+			);
+		return (
+			<span className={`${styles.status} ${styles.warn}`}>
+				<WarnSvg aria-hidden='true' />
+				<span>Còn thiếu: {d.missing.join(', ')}</span>
+			</span>
+		);
+	};
+
+	const action = (d: Doc) =>
+		d.type === PICK_TYPE ? (
+			<button
+				type='button'
+				className={`${courses.btnSmall} ${styles.action}`}
+				disabled={!!busy || noRotations}
+				aria-expanded={picking}
+				aria-controls={pickId}
+				onClick={() => setPicking((v) => !v)}
+			>
+				<span className='icon-label'>
+					{busy === PICK_TYPE ? 'Đang tạo…' : 'Chọn khoa'}
+					<ChevDSvg
+						aria-hidden='true'
+						className={`${styles.chev} ${picking ? styles.chevOpen : ''}`}
+					/>
+				</span>
+			</button>
+		) : (
+			<button
+				type='button'
+				className={`${courses.btnSmall} ${styles.action}`}
+				disabled={!!busy || (d.per_rotation && noRotations)}
+				aria-label={`Tải ${d.label}`}
+				onClick={() => run(d.type)}
+			>
+				<span className='icon-label'>
+					<DownloadSvg aria-hidden='true' />
+					{busy === d.type ? 'Đang tạo…' : d.per_rotation ? 'Tải tất cả' : 'Tải'}
+				</span>
+			</button>
+		);
+
+	const group = (g: (typeof GROUPS)[number]) => {
+		const docs = info.documents.filter(g.match);
+		if (!docs.length) return null;
+		return (
+			<section key={g.title}>
+				<h4 className={styles.groupTitle}>{g.title}</h4>
+				<ul className={styles.list}>
+					{docs.map((d) => (
+						<li
+							key={d.type}
+							className={styles.row}
+						>
+							<span className={styles.icon}>
+								<DocSvg aria-hidden='true' />
+							</span>
+							<span className={styles.main}>
+								<span className={styles.name}>{d.label}</span>
+								{status(d)}
+							</span>
+							{action(d)}
+						</li>
+					))}
+				</ul>
+			</section>
+		);
+	};
 
 	return (
 		<div>
-			<div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>
-				{info.documents.map((d) =>
-					d.type === PICK_TYPE ? (
-						<button
-							key={d.type}
-							type='button'
-							className={styles.docBtn}
-							disabled={!!busy || info.rotations.length === 0}
-							aria-expanded={picking}
-							aria-controls={pickId}
-							title='Chọn khoa cần in — các giấy đã chọn ghép 1 file Word, mỗi khoa 1 trang'
-							onClick={() => setPicking((v) => !v)}
-						>
-							<DocSvg /> <span>{busy === PICK_TYPE ? 'Đang tạo…' : `${d.label} (chọn khoa)`}</span>
-							<ChevDSvg
-								className='icon-glyph'
-								aria-hidden='true'
-								style={{ transform: picking ? 'rotate(180deg)' : undefined }}
-							/>
-						</button>
-					) : (
-						<button
-							key={d.type}
-							type='button'
-							className={styles.docBtn}
-							disabled={!!busy || (d.per_rotation && info.rotations.length === 0)}
-							title={
-								d.per_rotation
-									? `${d.label} của mọi vòng (trừ vòng không đạt), gộp 1 file .zip — tải từng tờ ở dòng vòng bên dưới`
-									: d.missing.length
-										? `Còn thiếu: ${d.missing.join(', ')} (in thành dòng chấm)`
-										: undefined
-							}
-							onClick={() => run(d.type, d.type)}
-						>
-							<DocSvg />{' '}
-							<span>{busy === d.type ? 'Đang tạo…' : d.per_rotation ? `${d.label} (tất cả vòng)` : d.label}</span>
-						</button>
-					),
-				)}
+			<div className={styles.groups}>
+				{group(GROUPS[0])}
+				<div className={styles.stack}>
+					{group(GROUPS[1])}
+					{group(GROUPS[2])}
+				</div>
 			</div>
 			{picking && (
 				<IntroLetterPicker
@@ -104,43 +195,20 @@ export function PracticeDocumentsBar({
 					onClose={() => setPicking(false)}
 				/>
 			)}
-			{info.documents.some((d) => d.missing.length) && (
-				<div className={styles.hint}>
-					Còn thiếu:{' '}
-					{info.documents
-						.filter((d) => d.missing.length)
-						.map((d) => `${d.label} — ${d.missing.join(', ')}`)
-						.join('; ')}
-					. Ô thiếu sẽ in thành dòng chấm để điền tay.
+			<div className={styles.foot}>
+				<div className={styles.sign}>
+					<SignToggle
+						feature='training_documents'
+						source='personal'
+						checked={sign}
+						onChange={setSign}
+						disabled={!!busy}
+					/>
 				</div>
-			)}
-			{missingRotations.length > 0 && (
-				<div className={styles.hint}>
-					Phiếu nhận xét còn thiếu:{' '}
-					{missingRotations.map((r) => `${r.label} (${r.missing.join(', ')})`).join('; ')}.
-				</div>
-			)}
-			{missingIntro.length > 0 && (
-				<div className={styles.hint}>
-					Giấy giới thiệu còn thiếu:{' '}
-					{missingIntro.map((r) => `${r.label} (${r.missing_by_type?.['giay-gioi-thieu']?.join(', ')})`).join('; ')}.
-				</div>
-			)}
-			<div className={styles.hint}>Giấy tờ lấy theo dữ liệu đã lưu — lưu hồ sơ trước khi in.</div>
-			<div style={{ marginTop: 'var(--space-2)', maxWidth: 520 }}>
-				<SignToggle
-					feature='training_documents'
-					source='personal'
-					checked={sign}
-					onChange={setSign}
-					disabled={!!busy}
-				/>
-				{sign && (
-					<div className={styles.hint}>
-						File Word tải về sẽ có chữ ký số của bạn. Gói "tất cả vòng" (.zip) không ký được — tải từng tờ ở dòng
-						vòng (giấy giới thiệu chọn khoa vẫn ký được).
-					</div>
-				)}
+				<span className={styles.note}>
+					Giấy tờ lấy theo dữ liệu đã lưu — lưu hồ sơ trước khi in. Ô còn thiếu in thành dòng chấm để điền tay.
+					{sign && ' File Word tải về có chữ ký số của bạn (trừ gói .zip phiếu nhận xét).'}
+				</span>
 			</div>
 		</div>
 	);

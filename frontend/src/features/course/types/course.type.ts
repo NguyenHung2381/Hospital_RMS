@@ -652,8 +652,21 @@ export interface AttendanceRow {
 	note: string | null;
 	/** Nguồn điểm danh: nhập tay / học viên quét QR / máy chấm công vân tay */
 	method?: 'manual' | 'qr' | 'device' | 'online' | null;
-	/** Giờ học viên tự điểm danh (UTC ISO) — QR / máy chấm công */
+	/** Giờ học viên tự điểm danh (UTC ISO) — QR / lượt VÀO trên máy chấm công */
 	checked_in_at?: string | null;
+	/** Giờ chấm RA cuối buổi trên máy chấm công (UTC ISO) */
+	checked_out_at?: string | null;
+}
+
+/** Khung giờ chấm vào / ra trên máy của 1 buổi ('HH:mm', giờ VN) */
+export interface DeviceWindow {
+	/** Bắt buộc chấm ra: chỉ đủ lượt vào + lượt ra mới là Có mặt / Muộn */
+	require_out: boolean;
+	in_from: string;
+	/** Chấm vào sau mốc này ⇒ Muộn */
+	late_after: string;
+	out_from: string;
+	out_to: string;
 }
 
 export type DocType = 'material' | 'test_question' | 'test_answer';

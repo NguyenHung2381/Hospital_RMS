@@ -21,7 +21,6 @@ import { useRowSelection } from '../../../shared/hooks/useRowSelection';
 import { formatDateRange } from '../../../shared/utils/formatDate';
 import { CourseDeleteModal } from '../components/CourseDeleteModal';
 import { CourseFormModal } from '../components/CourseFormModal';
-import ProgramTags from '../components/ProgramTags';
 import { CourseCards } from '../components/CourseCards';
 import { courseTypeFilter, useCourses } from '../hooks/useCourses';
 import { courseReviewLink } from '../utils/courseLinks';
@@ -299,7 +298,6 @@ export default function Courses({ typeId }: { typeId: string }) {
 							<th className={`${styles.th} ${tbl.thIdx}`}>STT</th>
 							<th className={styles.th}>{practice ? 'Đợt thực hành' : 'Khóa học'}</th>
 							<th className={styles.th}>Thời gian học</th>
-							<th className={styles.th}>Chương trình</th>
 							<th className={styles.th}>Đăng ký</th>
 							<th className={styles.th}>Học viên</th>
 							<th className={styles.th}>Trạng thái</th>
@@ -310,11 +308,11 @@ export default function Courses({ typeId }: { typeId: string }) {
 						{d.isLoadingData ? (
 							<SkeletonTable
 								rows={d.pageSize || 8}
-								cols={9}
+								cols={8}
 							/>
 						) : d.total === 0 ? (
 							<TableEmpty
-								colSpan={9}
+								colSpan={8}
 								{...emptyProps}
 							/>
 						) : (
@@ -326,10 +324,21 @@ export default function Courses({ typeId }: { typeId: string }) {
 									c.training_form_name,
 									c.is_rolling ? 'Mở liên tục' : null,
 								].filter(Boolean);
+								// Cột Chương trình (thẻ tên, rộng 240px) làm bảng tràn ngang ở 1440px ⇒ chỉ còn số
+								// chương trình dưới tên khóa, tên đủ ở tooltip; danh sách đầy đủ nằm trong trang khóa.
+								const programs = (c.program_names ?? '').split(/,\s*/).filter(Boolean);
 								return (
 									<tr
 										key={c.id}
 										className={`${styles.tr} ${rowSel.isSelected(c.id) ? sel.rowSelected : ''}`}
+										// Bấm vào chỗ trống của dòng cũng mở khóa (phụ đề trang nói "Bấm vào một khóa");
+										// nút, link, ô chọn trong dòng giữ việc riêng của chúng. Bàn phím dùng link tên khóa.
+										style={{ cursor: 'pointer' }}
+										onClick={(e) => {
+											if ((e.target as HTMLElement).closest('a, button, input, label, select')) return;
+											if (window.getSelection()?.toString()) return;
+											openCourse(c.id);
+										}}
 									>
 										<td className={sel.checkCol}>
 											<SelectCheckbox
@@ -347,7 +356,17 @@ export default function Courses({ typeId }: { typeId: string }) {
 											>
 												{c.name}
 											</Link>
-											{meta.length > 0 && <div className={styles.descText}>{meta.join(' · ')}</div>}
+											{(meta.length > 0 || programs.length > 0) && (
+												<div className={styles.descText}>
+													{meta.join(' · ')}
+													{meta.length > 0 && programs.length > 0 && ' · '}
+													{programs.length > 0 && (
+														<span title={programs.join('\n')}>
+															{programs.length === 1 ? programs[0] : `${programs.length} chương trình`}
+														</span>
+													)}
+												</div>
+											)}
 										</td>
 										<td className={`${styles.td} ${styles.nowrap} ${styles.wrapNarrow}`}>
 											<span className={styles.descText}>
@@ -355,9 +374,6 @@ export default function Courses({ typeId }: { typeId: string }) {
 													? 'Theo lịch từng học viên'
 													: dateRange(c.start_date, c.end_date) ?? 'Chưa đặt ngày'}
 											</span>
-										</td>
-										<td className={styles.td}>
-											<ProgramTags names={c.program_names} />
 										</td>
 										<td className={styles.td}>
 											<Badge

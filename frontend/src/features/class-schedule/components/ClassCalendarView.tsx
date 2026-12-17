@@ -23,7 +23,7 @@ import {
 	sessionTitle,
 	type ClassMonthData,
 } from '../utils/classCalendar';
-import { BookOpenSvg, BuildingSvg, CalendarSvg, ChevLSvg, ChevRSvg, ClockSvg, LayersSvg, SearchSvg, UserSvg, XSvg } from '@/assets/icons';
+import { BookOpenSvg, BuildingSvg, CalendarSvg, ChevLSvg, ChevRSvg, ClockSvg, LayersSvg, SearchSvg, UserCheckSvg, UserSvg, WarnSvg, XSvg } from '@/assets/icons';
 
 interface ClassCalendarViewProps {
 	sessions:       CalendarSession[];
@@ -38,6 +38,8 @@ interface ClassCalendarViewProps {
 	canNext:        boolean;
 	onSelectMonth:  (month: number) => void;
 	onOpenCourse:   (courseId: string) => void;
+	/** Có = popup buổi học có nút "Điểm danh" mở thẳng hộp điểm danh của buổi đó (trang quản trị). */
+	onTakeAttendance?: (session: CalendarSession) => void;
 	/** Nằm trong thẻ đã có viền → thanh tháng & dòng "không có buổi" không đóng khung */
 	embedded?:      boolean;
 }
@@ -51,7 +53,7 @@ type Detail = { kind: 'session'; session: CalendarSession };
  */
 export function ClassCalendarView({
 	sessions, year, mode, startMonth, weekStart,
-	onPrev, onNext, canPrev, canNext, onSelectMonth, onOpenCourse, embedded,
+	onPrev, onNext, canPrev, canNext, onSelectMonth, onOpenCourse, onTakeAttendance, embedded,
 }: ClassCalendarViewProps) {
 	const isWeek = mode === 'week';
 	const isSingle = mode !== 'year';
@@ -237,11 +239,23 @@ export function ClassCalendarView({
 			{detail && (
 				<DetailModal
 					detail={detail}
+					holiday={(() => {
+						const d = parseDate(detail.session.session_date);
+						return d ? holidays.get(isoDay(d)) : undefined;
+					})()}
 					onClose={() => setDetail(null)}
 					onOpenCourse={(id) => {
 						setDetail(null);
 						onOpenCourse(id);
 					}}
+					onTakeAttendance={
+						onTakeAttendance
+							? (s) => {
+									setDetail(null);
+									onTakeAttendance(s);
+								}
+							: undefined
+					}
 				/>
 			)}
 		</div>
@@ -249,11 +263,14 @@ export function ClassCalendarView({
 }
 
 function DetailModal({
-	detail, onClose, onOpenCourse,
+	detail, holiday, onClose, onOpenCourse, onTakeAttendance,
 }: {
 	detail: Detail;
+	/** Tên ngày nghỉ lễ nếu buổi rơi đúng ngày lễ — nhắc để dời buổi */
+	holiday?: string;
 	onClose: () => void;
 	onOpenCourse: (courseId: string) => void;
+	onTakeAttendance?: (session: CalendarSession) => void;
 }) {
 	const { session } = detail;
 	const courseId = session.course_id;
@@ -297,6 +314,12 @@ function DetailModal({
 				</div>
 
 				<div className={styles.detailBody}>
+					{holiday && (
+						<p className={a11y.holidayWarn} role='note'>
+							<WarnSvg aria-hidden='true' />
+							Buổi học rơi vào ngày nghỉ lễ ({holiday}) — kiểm tra lại lịch.
+						</p>
+					)}
 					{rows.map(([icon, label, val]) => (
 						<div key={label} className={styles.detailRow}>
 							<span className={`${styles.detailLabel} icon-label`}>
@@ -308,10 +331,22 @@ function DetailModal({
 					))}
 				</div>
 
-				<div className={styles.detailFoot}>
-					<button type='button' className={styles.detailEditBtn} onClick={() => onOpenCourse(courseId)}>
-						<span className='icon-label'><CalendarSvg aria-hidden='true' />Mở lịch học & điểm danh của khóa</span>
-					</button>
+				<div className={`${styles.detailFoot} ${a11y.detailFootRow}`}>
+					{onTakeAttendance ? (
+						<>
+							<button type='button' className={a11y.detailSecondaryBtn} onClick={() => onOpenCourse(courseId)}>
+								<span className='icon-label'><CalendarSvg aria-hidden='true' />Mở lịch học của khóa</span>
+							</button>
+							{/* Việc hay làm nhất khi bấm vào buổi học: điểm danh — mở thẳng hộp điểm danh của buổi */}
+							<button type='button' className={styles.detailEditBtn} onClick={() => onTakeAttendance(session)}>
+								<span className='icon-label'><UserCheckSvg aria-hidden='true' />Điểm danh</span>
+							</button>
+						</>
+					) : (
+						<button type='button' className={styles.detailEditBtn} onClick={() => onOpenCourse(courseId)}>
+							<span className='icon-label'><CalendarSvg aria-hidden='true' />Mở lịch học & điểm danh của khóa</span>
+						</button>
+					)}
 				</div>
 			</div>
 		</div>

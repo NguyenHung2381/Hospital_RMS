@@ -1,7 +1,7 @@
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
 import { useId, useState } from 'react';
 import { DownloadSvg, FileSvg, LinkSvg, TrashSvg, UploadSvg } from '@/assets/icons';
-import { Badge, confirmDialog, FileDropzone } from '@/shared/components';
+import { Badge, confirmDialog, FileDropzone, ToggleField } from '@/shared/components';
 import type { DocumentSource } from '../api/courseApi';
 import { DOC_TYPE_CFG, EXAM_TYPE_CFG, type CourseDocument, type DocType, type SourceType } from '../types/course.type';
 import styles from './CourseDocumentsTab.module.css';
@@ -139,14 +139,14 @@ export function CourseDocumentsTab({
 					</div>
 
 					<div className={styles.footer}>
-						<label className={styles.check}>
-							<input
-								type='checkbox'
-								checked={isPublic}
-								onChange={(e) => setIsPublic(e.target.checked)}
-							/>
-							Công khai cho học viên
-						</label>
+						{/* Công tắc gạt như các tùy chọn bật/tắt khác (không dùng ô tích trơn của trình duyệt) */}
+						<ToggleField
+							layout='inline'
+							label='Công khai cho học viên'
+							help='Bật: học viên đã được duyệt xem và tải được tài liệu ở cổng học viên. Tắt: chỉ cán bộ quản lý khóa xem được.'
+							checked={isPublic}
+							onChange={setIsPublic}
+						/>
 						{formError && <span className={styles.formError}>{formError}</span>}
 						<button
 							type='button'

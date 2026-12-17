@@ -2,8 +2,12 @@
 //   PIN 8 số ⇔ học viên HV + 8 số, hoặc mã đã ghép với học viên ở máy đó (devicePinLinkService —
 //   linked_trainee_id). Buổi học: cùng ngày (giờ VN), thuộc khóa học viên đã
 //   được duyệt, đúng lớp/chương trình (SESSION_IN_PROGRAM_SQL — như điểm danh QR).
-//   Hợp lệ khi chấm trong [bắt đầu − EARLY, kết thúc]; ≤ bắt đầu + LATE ⇒ có mặt, sau đó ⇒ muộn.
-//   Nhiều buổi cùng khớp ⇒ buổi có giờ bắt đầu gần lượt chấm nhất.
+//   Mỗi buổi học viên chấm 2 lần (deviceSettings):
+//     lượt VÀO  [bắt đầu − EARLY, mốc ra)            ≤ bắt đầu + LATE ⇒ có mặt, sau đó ⇒ muộn
+//     lượt RA   [mốc ra, kết thúc + CHECKOUT_LATE]    mốc ra = kết thúc − CHECKOUT_EARLY
+//   Lượt vào khớp nhiều buổi ⇒ buổi có giờ bắt đầu gần nhất. Lượt ra ghi cho mọi buổi khớp: giữa
+//   2 buổi liền nhau 1 lượt chấm vừa là ra buổi trước vừa là vào buổi sau.
+//   Bắt buộc chấm ra (mặc định) ⇒ chỉ đủ 2 lượt mới là có mặt / muộn — courseAttendanceService.deviceStatus.
 //   Chỉ khóa chấm công theo buổi học (utils/attendanceMode: session / both).
 // Sau đó ghi luôn điểm danh theo ca của học viên (attendance/deviceShiftService), và ghép lượt ở
 // máy dành cho hội nghị vào người tham dự hội nghị (seminarPunchMatcher.js).
@@ -15,7 +19,8 @@ const logger = require('../../config/logger');
 const { broadcast } = require('../events/eventService');
 const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
 const { traineeIdFromPin } = require('./iclockProtocol');
-const { getDeviceSettings } = require('./deviceSettings');
+const { getDeviceSettings } = require('../../utils/deviceSettings');
+const { sessionWindow } = require('../../utils/sessionWindow');
 const { isTrainingPurpose, trainingDeviceSql } = require('./devicePurpose');
 const { coveringLinkId } = require('./pinLinkSql');
 const { SESSION_MODES, modeInSql } = require('../../utils/attendanceMode');
@@ -47,37 +52,36 @@ const syncSeminars = async (fn) => {
 	}
 };
 
-// Buổi không ghi giờ kết thúc: coi như dài 4 tiếng
-const DEFAULT_SESSION_MIN = 240;
-
-const hhmmToMin = (s) => {
-	const m = /^(\d{1,2}):(\d{2})/.exec(String(s || ''));
-	return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-};
-
-// Date UTC → { date: 'YYYY-MM-DD', minute } theo giờ Việt Nam
-
 /**
- * Chọn buổi + trạng thái cho 1 lượt chấm (hàm thuần — test riêng).
+ * Lượt chấm thuộc buổi nào, là lượt vào hay ra (hàm thuần — test riêng).
  * @param {{ session_id: string, start_time: string, end_time: string|null }[]} sessions buổi cùng ngày
  * @param {number} minute phút trong ngày (giờ VN) của lượt chấm
+ * @returns {{ sessionId: string, kind: 'in'|'out', status?: 'present'|'late', start: number, lateTo: number }[]}
+ *   lượt vào (nếu có) đứng đầu, kèm trạng thái theo giờ vào
  */
-const pickSession = (sessions, minute, { earlyMin, lateAfterMin }) => {
-	let best = null;
+const matchSessions = (sessions, minute, settings) => {
+	let bestIn = null;
+	const outs = [];
 	for (const s of sessions) {
-		const start = hhmmToMin(s.start_time);
-		if (start === null) continue;
-		const endRaw = hhmmToMin(s.end_time);
-		const end = endRaw !== null && endRaw > start ? endRaw : start + DEFAULT_SESSION_MIN;
-		if (minute < start - earlyMin || minute > end) continue;
-		const dist = Math.abs(minute - start);
-		if (!best || dist < best.dist) best = { session: s, start, dist };
+		const w = sessionWindow(s.start_time, s.end_time, settings);
+		if (!w) continue;
+		if (minute >= w.inFrom && minute < w.outFrom) {
+			const dist = Math.abs(minute - w.start);
+			if (!bestIn || dist < bestIn.dist) bestIn = { s, w, dist };
+		} else if (minute >= w.outFrom && minute <= w.outTo) {
+			outs.push({ sessionId: s.session_id, kind: 'out', start: w.start, lateTo: w.lateTo });
+		}
 	}
-	if (!best) return null;
-	return {
-		sessionId: best.session.session_id,
-		status: minute <= best.start + lateAfterMin ? 'present' : 'late',
-	};
+	const res = [];
+	if (bestIn)
+		res.push({
+			sessionId: bestIn.s.session_id,
+			kind: 'in',
+			status: minute <= bestIn.w.lateTo ? 'present' : 'late',
+			start: bestIn.w.start,
+			lateTo: bestIn.w.lateTo,
+		});
+	return [...res, ...outs];
 };
 
 const sessionsOfTraineeOnDate = async (pool, traineeId, date) =>
@@ -104,10 +108,10 @@ const traineeExists = async (pool, traineeId) =>
 
 const recordWithRetry = async (args) => {
 	try {
-		return await attendance().recordDeviceCheckIn(args);
+		return await attendance().recordDevicePunch(args);
 	} catch (e) {
 		// 2 máy cùng ghi 1 học viên/buổi cùng lúc ⇒ vướng uq_att_session_enrollment; ghi lại 1 lần
-		if (e && e.code === '23505') return attendance().recordDeviceCheckIn(args);
+		if (e && e.code === '23505') return attendance().recordDevicePunch(args);
 		throw e;
 	}
 };
@@ -126,20 +130,32 @@ const matchOne = async (pool, punch, settings) => {
 	const { date, minute } = vnParts(punch.punched_at);
 	const rows = await sessionsOfTraineeOnDate(pool, traineeId, date);
 	const sessions = [...new Map(rows.map((r) => [r.session_id, r])).values()];
-	const picked = pickSession(sessions, minute, settings);
-	if (!picked) return { status: 'no_session', traineeId, sessionId: null };
+	const picks = matchSessions(sessions, minute, settings);
+	if (!picks.length) return { status: 'no_session', traineeId, sessionId: null };
 	let status = 'matched';
-	for (const r of rows.filter((x) => x.session_id === picked.sessionId)) {
-		const res = await recordWithRetry({
-			sessionId: picked.sessionId,
-			enrollmentId: r.enrollment_id,
-			status: picked.status,
-			checkedInAt: punch.punched_at,
-			deviceTag: `zk:${punch.serial_no}`,
-		});
-		if (RESULT_RANK[res] > RESULT_RANK[status]) status = res;
+	for (const pick of picks) {
+		// Trạng thái theo giờ vào (lượt vào đã ghi trước đó, khi lượt này là lượt ra)
+		const inStatusOf = (d) => (vnParts(d).minute <= pick.lateTo ? 'present' : 'late');
+		for (const r of rows.filter((x) => x.session_id === pick.sessionId)) {
+			const res = await recordWithRetry({
+				sessionId: pick.sessionId,
+				enrollmentId: r.enrollment_id,
+				kind: pick.kind,
+				punchedAt: punch.punched_at,
+				deviceTag: `zk:${punch.serial_no}`,
+				inStatusOf,
+				requireOut: settings.requireOut,
+			});
+			if (RESULT_RANK[res] > RESULT_RANK[status]) status = res;
+		}
 	}
-	return { status, traineeId, sessionId: picked.sessionId };
+	// attendance_punches.session_id: 1 buổi — buổi của lượt vào nếu có (đứng đầu)
+	return {
+		status,
+		traineeId,
+		sessionId: picks[0].sessionId,
+		extraSessions: picks.slice(1).map((p) => p.sessionId),
+	};
 };
 
 /**
@@ -175,6 +191,7 @@ const matchPunches = async (punchIds) => {
 		if (result.status === 'matched') {
 			matched += 1;
 			touchedSessions.add(result.sessionId);
+			(result.extraSessions ?? []).forEach((id) => touchedSessions.add(id));
 		}
 		await pool
 			.request()
@@ -219,4 +236,4 @@ const rematchRecent = async (days = 7) => {
 	return { ...result, seminar_matched: (result.seminar_matched ?? 0) + seminarMatched };
 };
 
-module.exports = { matchPunches, rematchRecent, pickSession, vnParts };
+module.exports = { matchPunches, rematchRecent, matchSessions, sessionWindow, vnParts };

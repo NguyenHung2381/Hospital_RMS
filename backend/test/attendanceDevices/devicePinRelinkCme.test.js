@@ -27,7 +27,7 @@ const fake = install((text) => {
 	return [];
 });
 require('../../src/modules/events/eventService').broadcast = () => {};
-require('../../src/modules/attendanceDevices/deviceSettings').getDeviceSettings = async () => ({
+require('../../src/utils/deviceSettings').getDeviceSettings = async () => ({
 	cleanupDays: 7,
 });
 const links = require('../../src/modules/attendanceDevices/devicePinLinkService');

@@ -14,6 +14,7 @@ import {
 	LayersSvg,
 	LinkSvg,
 	MailSvg,
+	MoreVSvg,
 	PlusSvg,
 	TrashSvg,
 	UploadSvg,
@@ -1145,18 +1146,53 @@ export function EnrollmentsTab({
               {st.count}
               {st.full && <Badge tone="amber">Đã đầy</Badge>}
             </span>
-            {(dates || st.open) && (
-              <span className={`${styles.classFact} ${dates ? "" : styles.classFactMuted}`}>
-                <CalendarSvg aria-hidden />
-                {/* formatDateRange có thể trả "Từ …"/"Đến …" — hạ chữ đầu khi ghép sau "Học" */}
-                {dates ? `Học ${dates.replace(/^(Từ|Đến) /, (m) => m.toLowerCase())}` : "Chưa đặt ngày học"}
-              </span>
-            )}
-            {hasZalo && (
-              <span className={styles.classFact}>
+            {(dates || st.open) &&
+              // Lớp đã mở: ngày học bấm vào là sửa luôn (bớt 1 nút "Sửa ngày học" trên thanh)
+              (() => {
+                const text = dates
+                  ? // formatDateRange có thể trả "Từ …"/"Đến …" — hạ chữ đầu khi ghép sau "Học"
+                    `Học ${dates.replace(/^(Từ|Đến) /, (m) => m.toLowerCase())}`
+                  : "Chưa đặt ngày học";
+                return hasActions && st.open ? (
+                  <button
+                    type="button"
+                    className={`${styles.classFact} ${styles.classFactBtn}`}
+                    title={dates ? "Sửa ngày học của lớp" : "Đặt ngày học cho lớp"}
+                    onClick={() => setClassModal({ mode: "dates", cls: k })}
+                  >
+                    <CalendarSvg aria-hidden />
+                    {text}
+                    <EditSvg aria-hidden className={styles.classFactEdit} />
+                  </button>
+                ) : (
+                  <span className={`${styles.classFact} ${dates ? "" : styles.classFactMuted}`}>
+                    <CalendarSvg aria-hidden />
+                    {text}
+                  </span>
+                );
+              })()}
+            {hasActions ? (
+              <button
+                type="button"
+                className={`${styles.classFact} ${styles.classFactBtn}`}
+                title={hasZalo ? "Sửa nhóm Zalo của lớp" : "Thêm link / mã QR nhóm Zalo cho lớp"}
+                onClick={() => setZaloClass(k)}
+              >
                 <LinkSvg aria-hidden />
-                Có nhóm Zalo
-              </span>
+                {hasZalo ? "Nhóm Zalo" : "Thêm nhóm Zalo"}
+                {hasZalo ? (
+                  <EditSvg aria-hidden className={styles.classFactEdit} />
+                ) : (
+                  <PlusSvg aria-hidden className={styles.classFactEdit} />
+                )}
+              </button>
+            ) : (
+              hasZalo && (
+                <span className={styles.classFact}>
+                  <LinkSvg aria-hidden />
+                  Có nhóm Zalo
+                </span>
+              )
             )}
           </div>
           {hint && <div className={styles.classBarHint}>{hint}</div>}
@@ -1172,48 +1208,9 @@ export function EnrollmentsTab({
                 Mở lớp{manyClasses ? ` ${k.class_no}` : ""}
               </button>
             )}
-            {st.open && (
-              <button
-                type="button"
-                className={styles.classActBtn}
-                onClick={() => setClassModal({ mode: "dates", cls: k })}
-              >
-                {k.class_start ? <EditSvg aria-hidden /> : <CalendarSvg aria-hidden />}
-                {k.class_start ? "Sửa ngày học" : "Đặt ngày học"}
-              </button>
-            )}
-            {st.open && (
-              <button
-                type="button"
-                className={styles.classActBtnDanger}
-                disabled={cancellingClass}
-                onClick={() => cancelClass(k)}
-              >
-                <XSvg aria-hidden />
-                {cancellingClass ? "Đang hủy…" : "Hủy mở lớp"}
-              </button>
-            )}
-            <button
-              type="button"
-              className={styles.classActBtn}
-              onClick={() => setZaloClass(k)}
-            >
-              {hasZalo ? <EditSvg aria-hidden /> : <PlusSvg aria-hidden />}
-              {hasZalo ? "Sửa nhóm Zalo" : "Thêm nhóm Zalo"}
-            </button>
-            {!st.open && k.class_no > 1 && (
-              <button
-                type="button"
-                className={styles.classActBtnDanger}
-                disabled={classBusy}
-                onClick={() => removeExtraClass(k)}
-              >
-                <TrashSvg aria-hidden />
-                Xóa lớp
-              </button>
-            )}
-            {/* Chương trình 1 lớp: tách thêm lớp ở đây — nhiều lớp thì nút nằm cuối thanh tab lớp */}
-            {!manyClasses && (
+            {/* Chương trình 1 lớp: tách thêm lớp ở đây — nhiều lớp thì nút nằm cuối thanh tab lớp.
+                Chỉ đứng ngoài thanh khi mọi lớp đã đầy (lúc cần nhất); còn lại nằm trong menu "…" */}
+            {!manyClasses && allFull && (
               <button
                 type="button"
                 className={allFull ? styles.classOpenBtn : styles.classActBtn}
@@ -1223,6 +1220,35 @@ export function EnrollmentsTab({
                 <PlusSvg aria-hidden />
                 Mở thêm lớp
               </button>
+            )}
+            {/* Hủy mở lớp / Xóa lớp ít dùng và khó hoàn tác ⇒ vào menu "…", không đứng giữa thanh như nút chính */}
+            {(st.open || k.class_no > 1 || (!manyClasses && !allFull)) && (
+              <ActionMenu
+                label={`Thao tác khác của lớp${manyClasses ? ` ${k.class_no}` : ""}`}
+                items={[
+                  ...(!manyClasses && !allFull
+                    ? [{ key: "add", icon: <PlusSvg width={14} />, label: "Mở thêm lớp", disabled: classBusy }]
+                    : []),
+                  ...(st.open
+                    ? [{ key: "cancel", icon: <XSvg width={14} />, label: "Hủy mở lớp", danger: true }]
+                    : k.class_no > 1
+                      ? [{ key: "remove", icon: <TrashSvg width={14} />, label: "Xóa lớp", danger: true }]
+                      : []),
+                ]}
+                onSelect={(key) =>
+                  key === "add" ? addExtraClass() : key === "cancel" ? cancelClass(k) : removeExtraClass(k)
+                }
+              >
+                <button
+                  type="button"
+                  className={styles.classActBtn}
+                  aria-label={`Thao tác khác của lớp${manyClasses ? ` ${k.class_no}` : ""}`}
+                  title="Thao tác khác"
+                  disabled={cancellingClass || classBusy}
+                >
+                  <MoreVSvg aria-hidden />
+                </button>
+              </ActionMenu>
             )}
           </div>
         )}
@@ -1584,6 +1610,7 @@ export function EnrollmentsTab({
             // Đơn còn chờ ⇒ mở thẳng tab Đơn đăng ký (việc cần xem trước khi duyệt)
             onEdit={() => openDetail(en.id, en.registration && waiting ? "registration" : undefined)}
             editLabel={detailLabel}
+            editIcon={<FileTextSvg />}
             itemName={en.trainee_name}
           >
             {needsSchedule(en) && (
@@ -1625,8 +1652,10 @@ export function EnrollmentsTab({
                 <XSvg />
               </RowAction>
             )}
+            {/* Hủy duyệt vào menu "…": icon X đứng đầu dòng dễ bị hiểu là "đóng" và bấm nhầm */}
             {canApprove && en.status === "approved" && (
               <RowAction
+                menu
                 title="Hủy duyệt (đăng ký nhưng không đi học)"
                 danger
                 disabled={busy}
@@ -1893,7 +1922,7 @@ export function EnrollmentsTab({
                   setSearch(v);
                   resetPage();
                 }}
-                placeholder="Tìm theo tên, mã học viên, mã thực hành, SĐT, email..."
+                placeholder="Tìm tên, mã, SĐT, email..."
               />
             </div>
             {/* Tách người mới đăng ký (có thể đăng ký cho vui / không đến) khỏi danh sách đã phê duyệt */}

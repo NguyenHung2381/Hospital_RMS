@@ -292,10 +292,12 @@ export default function AdminLayout({
 	// Quy ước cũ: cấp đầu (không link) của `breadcrumbs` là tên nhóm do trang tự ghi —
 	// có khi lệch sidebar ("Đào tạo" cho Bảng công, "Hệ thống" cho Khảo sát) ⇒ thay bằng nhóm thật.
 	const extraCrumbs = currentSection && breadcrumbs?.[0] && !breadcrumbs[0].path ? breadcrumbs.slice(1) : (breadcrumbs ?? []);
+	// Thứ tự: nhóm → mục menu (link về danh sách) → các cấp trang tự thêm → trang hiện tại.
+	// Mục menu đứng trước cấp riêng của trang: "Đào tạo / Đào tạo liên tục / <khóa> / Tạo đề thi".
 	const crumbs: { label: string; path?: string }[] = [
 		...(currentSection ? [{ label: currentSection }] : []),
-		...extraCrumbs.filter((bc) => !sectionNames.has(bc.label) && bc.label !== currentLabel),
 		...(currentCrumb && activePage ? [{ label: currentLabel, path: allowedTabs(activePage)?.[0]?.to ?? KEY_TO_PATH[activePage] }] : []),
+		...extraCrumbs.filter((bc) => !sectionNames.has(bc.label) && bc.label !== currentLabel),
 	];
 
 	const sectionTabs = sectionTabsOf(location.pathname)?.filter(tabVisible);

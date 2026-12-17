@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { numText } from '@/shared/components/Excel/excelHelpers';
 import { showToast } from '@/shared/utils/feedback';
-import { Modal, ModalActions } from '@/shared/components';
+import { HelpTip, Modal, ModalActions } from '@/shared/components';
 import { useUnsavedChangesGuard } from '@/shared/hooks/useUnsavedChangesGuard';
 import {
 	GRADE_FLAG_LABEL,
@@ -279,28 +279,25 @@ export function GradebookTable({
 
 	return (
 		<div>
-			<div className={styles.rules}>
-				Đạt khi: LT ≥ {fmt(rules.theoryPassPct / 10)} · TH &gt; {fmt(rules.practicePassPct / 10)} · vắng LT ≤{' '}
-				{fmt(rules.theoryMaxAbsentPct)}% · vắng TH ≤ {fmt(rules.practiceMaxAbsentPct)}% · thi lại tối đa {rules.maxRetakes}{' '}
-				lần (Phụ lục III TT 32/2023, sửa ở Cấu hình hệ thống → Đào tạo)
+			<div className={styles.toolbar}>
+				{/* Điều kiện đạt: rê chuột vào (?) mới hiện — không chiếm 2 dòng chữ trên bảng */}
+				<span className={styles.rules}>
+					Điều kiện đạt
+					<HelpTip label='Điều kiện đạt'>
+						Đạt khi: LT ≥ {fmt(rules.theoryPassPct / 10)} · TH &gt; {fmt(rules.practicePassPct / 10)} · vắng LT ≤{' '}
+						{fmt(rules.theoryMaxAbsentPct)}% · vắng TH ≤ {fmt(rules.practiceMaxAbsentPct)}% · thi lại tối đa{' '}
+						{rules.maxRetakes} lần (Phụ lục III TT 32/2023, sửa ở Cấu hình hệ thống → Đào tạo).
+					</HelpTip>
+				</span>
+				{/* Người chỉ nhập được 1 phần: vẫn nói rõ ngay, vì ảnh hưởng ô nào sửa được */}
 				{!access.theory || !access.practice ? (
-					<>
-						{' '}
+					<span className={styles.rules}>
 						· Bạn nhập được:{' '}
 						{PARTS.filter((p) => access[p])
 							.map((p) => (p === 'theory' ? 'lý thuyết' : 'thực hành'))
 							.join(', ') || 'không phần nào'}
-					</>
+					</span>
 				) : null}
-			</div>
-			<div className={styles.toolbar}>
-				<button type='button'
-					className={styles.btnPrimary}
-					disabled={saving || !hasChanges}
-					onClick={() => void save()}
-				>
-					{saving ? 'Đang lưu…' : `Lưu điểm${dirty.rows.length ? ` (${dirty.rows.length})` : ''}`}
-				</button>
 				{hasChanges && (
 					<button type='button'
 						className={styles.btnGhost}
@@ -323,6 +320,16 @@ export function GradebookTable({
 					onImported={() => showToast('info', 'Đã điền điểm vào bảng — kiểm tra rồi bấm "Lưu điểm"')}
 				/>
 				{toolbar}
+				{/* Nút chính đứng cuối bên phải như mọi màn khác; điểm đã khóa thì không còn gì để lưu */}
+				{!book.locked && (
+					<button type='button'
+						className={styles.btnPrimary}
+						disabled={saving || !hasChanges}
+						onClick={() => void save()}
+					>
+						{saving ? 'Đang lưu…' : `Lưu điểm${dirty.rows.length ? ` (${dirty.rows.length})` : ''}`}
+					</button>
+				)}
 			</div>
 			<div className={styles.wrap}>
 				<table

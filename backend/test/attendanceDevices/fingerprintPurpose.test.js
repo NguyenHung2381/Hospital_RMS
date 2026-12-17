@@ -12,7 +12,7 @@ const log = install(async (text) => {
 	return [];
 });
 
-require('../../src/modules/attendanceDevices/deviceSettings').getDeviceSettings = async () => ({
+require('../../src/utils/deviceSettings').getDeviceSettings = async () => ({
 	fpSync: true,
 	cleanupDays: 7,
 });
