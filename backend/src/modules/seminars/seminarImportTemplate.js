@@ -60,7 +60,9 @@ const templateWorkbook = () => {
 	];
 	xl.styleBody(ws);
 	examples.forEach((row) =>
-		row.eachCell((cell) => (cell.font = { ...cell.font, italic: true, color: { argb: 'FF6B7280' } })),
+		row.eachCell(
+			(cell) => (cell.font = { ...cell.font, italic: true, color: { argb: 'FF6B7280' } }),
+		),
 	);
 	xl.addDropdowns(ws, TEMPLATE_COLUMNS, {
 		title_prefix: ['Ông', 'Bà'],
