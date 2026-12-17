@@ -3,13 +3,21 @@
 //  - file ghi "Ngoại viện" mà chỉ trùng họ tên cán bộ ⇒ giữ ngoại viện + đơn vị;
 //  - nhập lại cùng tệp ⇒ không thêm bản sao (kể cả người không có tài khoản);
 //  - lần trước cấp CME lỗi ⇒ nhập lại cùng tệp vẫn xét cấp cho người đã nhập.
+//  - nội viện chỉ ghi MNV ⇒ lấy họ tên / ngày sinh / giới tính theo tài khoản; MNV lạ ⇒ bỏ dòng.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ExcelJS = require('exceljs');
 const { install } = require('../support/txFakeDb');
 
 const USERS = [
-	{ id: 'UB', full_name: 'Trần Văn Bình', staff_number: 200, department_name: 'Khoa Nội' },
+	{
+		id: 'UB',
+		full_name: 'Trần Văn Bình',
+		staff_number: 200,
+		department_name: 'Khoa Nội',
+		date_of_birth: new Date('1980-03-04T00:00:00Z'),
+		gender: 'male',
+	},
 	{ id: 'UL', full_name: 'Nguyễn Thị Lan', staff_number: 300, department_name: 'Khoa Ngoại' },
 ];
 const SEMINAR = { id: 'HT1', event_year: 2026, grants_cme: true, cme_default_credits: 2 };
@@ -159,4 +167,85 @@ test('nhập dùng khoá theo hội nghị (2 lượt nhập cùng lúc không c
 		db.lockResource = orig;
 	}
 	assert.deepEqual(locks, ['seminar_participants_import:HT1']);
+});
+
+test('nội viện chỉ ghi MNV ⇒ khớp cán bộ, lấy họ tên + ngày sinh + giới tính theo tài khoản', async () => {
+	const out = await run([['', '', '', 200, '', 3]], { dry_run: true });
+	const r = rowOf(out, 'MNV 200');
+	assert.equal(r.matched_user?.id, 'UB');
+	assert.equal(r.full_name, 'Trần Văn Bình');
+	assert.equal(r.source, 'internal');
+	assert.equal(r.staff_number, 200);
+	assert.equal(r.dob, '1980-03-04');
+	assert.equal(r.gender, 'male');
+	assert.equal(r.cme_credits, 3);
+	assert.deepEqual(r.warnings, []);
+});
+
+test('MNV không có cán bộ nào ⇒ bỏ dòng, cảnh báo; các dòng khác vẫn nhập', async () => {
+	const out = await run(
+		[
+			['', '', '', 999, '', ''],
+			['', '', '', 300, '', ''],
+		],
+		{ dry_run: true },
+	);
+	assert.deepEqual(
+		out.rows.map((r) => r.full_name),
+		['Nguyễn Thị Lan'],
+	);
+	assert.equal(out.summary.total, 1);
+	assert.equal(out.summary.skipped_invalid, 1);
+	assert.ok(
+		out.warnings.some((w) =>
+			/Dòng 2 \(MNV 999\): Không có cán bộ đang làm việc mang MNV 999/.test(w),
+		),
+	);
+
+	const done = await run([
+		['', '', '', 999, '', ''],
+		['', '', '', 300, '', ''],
+	]);
+	assert.equal(done.inserted, 1);
+	assert.equal(
+		fake.written(/INSERT INTO seminar_participants/)[0].inputs.full_name,
+		'Nguyễn Thị Lan',
+	);
+});
+
+test('mọi MNV đều không khớp ⇒ báo lỗi 400, không nhập gì', async () => {
+	await assert.rejects(run([['', '', '', 999, '', '']]), { statusCode: 400, message: /999/ });
+	assert.equal(fake.written(/INSERT INTO seminar_participants/).length, 0);
+});
+
+test('file chỉ có cột MNV (không cột Họ và tên) vẫn đọc được', async () => {
+	const wb = new ExcelJS.Workbook();
+	const ws = wb.addWorksheet('DS');
+	ws.addRow(['STT', 'MNV', 'Vai trò']);
+	ws.addRow([1, 200, 'Báo cáo viên']);
+	ws.addRow([2, 'NV-300', '']);
+	const out = await svc.importExcel(
+		{ buffer: Buffer.from(await wb.xlsx.writeBuffer()), seminar_id: 'HT1', dry_run: true },
+		'U_ADMIN',
+	);
+	assert.deepEqual(
+		out.rows.map((r) => [r.full_name, r.participation_type]),
+		[
+			['Trần Văn Bình', 'speaker'],
+			['Nguyễn Thị Lan', 'attendee'],
+		],
+	);
+});
+
+test('in giấy chứng nhận từ file (parseWorkbook mặc định) vẫn bỏ dòng không có họ tên', async () => {
+	const { rows } = await svc.parseWorkbook(
+		await xlsx([
+			['', '', '', 200, '', ''],
+			['Lê Văn C', '', '', '', '', ''],
+		]),
+	);
+	assert.deepEqual(
+		rows.map((r) => r.full_name),
+		['Lê Văn C'],
+	);
 });

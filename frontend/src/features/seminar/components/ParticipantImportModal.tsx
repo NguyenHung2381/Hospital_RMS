@@ -186,8 +186,9 @@ export function ParticipantImportModal({
 							<span className={m.formLabelRow}>
 								<span className={m.formLabel}>File Excel (.xlsx)</span>
 								<HelpTip>
-									Dùng file mẫu hoặc danh sách cấp CME nội/ngoại viện. Bắt buộc: cột Họ và tên. Cán bộ nội viện nên
-									ghi MNV để khớp đúng người. Ô Số tín chỉ để trống sẽ lấy mặc định theo vai trò.
+									Dùng file mẫu hoặc danh sách cấp CME nội/ngoại viện. Cán bộ nội viện chỉ cần ghi MNV — họ tên,
+									ngày sinh, khoa lấy theo tài khoản. Ngoại viện bắt buộc ghi Họ và tên. Ô Số tín chỉ để trống sẽ
+									lấy mặc định theo vai trò.
 								</HelpTip>
 							</span>
 							<button
@@ -236,6 +237,12 @@ export function ParticipantImportModal({
 										<>
 											{' '}
 											· <b>{s.existing}</b> người đã có trong danh sách, sẽ không thêm lại
+										</>
+									) : null}
+									{s.skipped_invalid ? (
+										<>
+											{' '}
+											· <b>{s.skipped_invalid}</b> dòng MNV không khớp cán bộ, sẽ bỏ qua
 										</>
 									) : null}
 									.

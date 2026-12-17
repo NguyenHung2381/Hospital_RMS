@@ -508,6 +508,8 @@ export interface ParticipantImportResult {
 		with_credits: number;
 		/** Số dòng đã có trong danh sách (không thêm lại) */
 		existing?: number;
+		/** Dòng chỉ ghi MNV mà không có cán bộ đang làm việc mang mã đó — bỏ qua */
+		skipped_invalid?: number;
 	};
 	inserted?: number;
 	/** Số dòng bỏ qua vì đã có trong danh sách / lặp lại trong file */
