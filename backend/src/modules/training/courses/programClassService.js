@@ -42,8 +42,10 @@ const grantForEnrollments = (ids, actorId) =>
 //     Lớp có người rút ⇒ người chờ CỦA CHÍNH KHÓA được gọi vào. Không tự chuyển sang
 //     khóa khác: đợt mới cùng chương trình gợi ý danh sách "Người chờ từ đợt trước",
 //     cán bộ chọn rồi bấm chuyển (waitlistTransferService).
-//   - Lớp đầy mà còn người chờ ⇒ cán bộ bấm "Mở thêm lớp" (addClass): thêm 1 dòng
-//     course_programs cùng chương trình, class_no kế tiếp, rồi kéo người chờ của khóa vào.
+//   - Cán bộ bấm "Mở thêm lớp" (addClass) lúc nào cũng được (vd tách 1 chương trình thành
+//     nhiều lớp học lịch khác nhau): thêm 1 dòng course_programs cùng chương trình, class_no
+//     kế tiếp, kéo người chờ của khóa (nếu có) vào; còn lại cán bộ tự chuyển học viên sang
+//     (moveToClass).
 //     Học viên gắn lớp qua course_enrollments.class_id, buổi học qua class_sessions.class_id
 //     (NULL = lớp 1 / buổi chung) — migration 2027-02-03_mo_them_lop_trong_khoa.
 const { CLASS_TYPES } = require('./classTypes');
@@ -570,26 +572,17 @@ const assertClassOpen = async (courseId, subjectId, classId = null) => {
 };
 
 /**
- * "Mở thêm lớp": mọi lớp của chương trình trong khóa đã đủ sĩ số tối đa ⇒ thêm 1 lớp
- * (course_programs, class_no kế tiếp) rồi kéo toàn bộ người chờ của khóa vào lớp mới
- * (trong giới hạn sĩ số, ai chờ lâu vào trước). Lớp mới chưa mở: đủ tối thiểu thì cán bộ
- * bấm "Mở lớp" như lớp 1.
+ * "Mở thêm lớp": thêm 1 lớp cho chương trình trong khóa (course_programs, class_no kế
+ * tiếp) — lúc nào cũng được, không cần các lớp cũ đã đầy (tách lớp để học lịch khác nhau).
+ * Người chờ của khóa (nếu có) được kéo vào lớp mới (trong giới hạn sĩ số, ai chờ lâu vào
+ * trước); học viên đã duyệt thì cán bộ tự chuyển sang (moveToClass). Lớp mới chưa mở: đủ
+ * tối thiểu thì cán bộ bấm "Mở lớp" như lớp 1.
  */
 const addClass = async (courseId, programId, actorId) => {
 	const classes = await classesOfProgram(courseId, programId);
 	const first = classes[0];
 	if (!first?.class_rule)
 		throw httpError(404, 'Không tìm thấy lớp của chương trình này trong khóa.');
-	if (first.class_max == null)
-		throw httpError(
-			400,
-			'Chương trình không giới hạn sĩ số tối đa — lớp không bao giờ đầy, không cần mở thêm lớp.',
-		);
-	if (firstRoom(classes))
-		throw httpError(
-			400,
-			`Lớp ${classLabel(firstRoom(classes))} vẫn còn chỗ — chỉ mở thêm lớp khi mọi lớp đã đủ ${first.class_max} học viên.`,
-		);
 	const classNo = Math.max(...classes.map((k) => k.class_no)) + 1;
 	const newId = await withTransaction(async (tx) => {
 		await lockWaitlist(tx);

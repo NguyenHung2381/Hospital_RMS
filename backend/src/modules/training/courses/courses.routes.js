@@ -330,7 +330,7 @@ router.post(
 	validate,
 	ctrl.openClass,
 );
-// Mở thêm lớp: mọi lớp của chương trình đã đầy ⇒ thêm lớp, người chờ của khóa vào lớp mới.
+// Mở thêm lớp (lúc nào cũng được): thêm lớp cho chương trình, người chờ của khóa vào lớp mới.
 router.post(
 	'/:id/classes',
 	authorizePermission(['courses', 'update']),

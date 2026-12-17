@@ -36,8 +36,8 @@ export const classOfEnrollment = (l: CourseProgramLink, classId: string | null |
 	return all.find((k) => k.id === classId) ?? all[0];
 };
 
-/** "Mở thêm lớp" được khi mọi lớp đã đầy (chương trình có sĩ số tối đa). */
-export const canAddClass = (l: CourseProgramLink) =>
+/** Mọi lớp của chương trình đã đủ sĩ số tối đa (chương trình có giới hạn). */
+export const allClassesFull = (l: CourseProgramLink) =>
 	l.class_rule && l.class_max != null && classesOf(l).every((k) => k.class_approved >= (l.class_max ?? 0));
 
 /** Trạng thái lớp (khóa ĐTLT / CTCV: mỗi chương trình là 1 lớp, đủ sĩ số tối thiểu thì mở lớp).

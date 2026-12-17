@@ -117,9 +117,9 @@ const listTargets = async (enrollmentId, actor) => {
 		);
 		const isCurrent = !!c.is_current;
 		if (isCurrent) sourceRule = !!classes[0]?.class_rule;
-		// Khóa hiện tại chỉ có ý nghĩa khi đổi lớp: đã duyệt + chương trình có từ 2 lớp.
-		if (isCurrent && !(e.status === 'approved' && classes.length > 1 && classes[0].class_rule))
-			continue;
+		// Khóa hiện tại = đổi lớp: hồ sơ đã duyệt + khóa xét lớp. Chương trình mới 1 lớp vẫn hiện —
+		// giao diện cho "Mở lớp mới" rồi chuyển sang ngay.
+		if (isCurrent && !(e.status === 'approved' && classes[0]?.class_rule)) continue;
 		out.push({
 			course_id: c.id,
 			course_name: c.name,
