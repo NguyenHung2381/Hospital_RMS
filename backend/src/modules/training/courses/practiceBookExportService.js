@@ -272,7 +272,7 @@ const loadByIds = async (ids) => {
  * Kiểu chung như các file xuất khác (xl.buildSheet): đầu trang bệnh viện, tiêu đề, dòng mô tả,
  * hàng tên cột xanh lá chữ trắng (dòng 6), dữ liệu từ dòng 7. Nhập lại sổ vẫn được vì
  * practiceBookImportService tự dò dòng tên cột.
- * @param {{ enrollments: object[], byEnrollment: Map<string, object[]> }} data
+ * @param {{ enrollments: any[], byEnrollment: Map<string, any[]> }} data
  * @param {string} today YYYY-MM-DD
  */
 const buildTransferWorkbook = ({ enrollments, byEnrollment }, today) => {

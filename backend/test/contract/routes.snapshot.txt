@@ -216,6 +216,7 @@ GET    /api/v1/courses/pending-enrollments  courses:read
 GET    /api/v1/courses/practice-board  courses:read
 GET    /api/v1/courses/practice-programs  courses:read
 GET    /api/v1/courses/practice-records  courses:read
+POST   /api/v1/courses/practice-records/export  courses:read
 GET    /api/v1/courses/practice-report  courses:read
 POST   /api/v1/courses/practice-report/export  courses:read
 GET    /api/v1/courses/practice-results  courses:read
