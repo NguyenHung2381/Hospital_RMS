@@ -17,18 +17,6 @@
 	overflow: hidden;
 }
 
-.srOnly {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	margin: -1px;
-	padding: 0;
-	overflow: hidden;
-	clip: rect(0 0 0 0);
-	white-space: nowrap;
-	border: 0;
-}
-
 /* === PANEL TRÁI === */
 .panelLeft {
 	position: relative;
@@ -339,70 +327,6 @@
 	background: rgba(255, 255, 255, 0.28);
 }
 
-/* === THỐNG KÊ === */
-.panelStats {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: var(--space-4);
-	width: 100%;
-}
-
-.statItem {
-	position: relative;
-	overflow: hidden;
-	padding: var(--space-4) var(--space-3);
-	border-radius: var(--radius-xl);
-	background: rgba(255, 255, 255, 0.12);
-	border: 1px solid rgba(255, 255, 255, 0.24);
-	backdrop-filter: blur(10px);
-	-webkit-backdrop-filter: blur(10px);
-	text-align: center;
-	transition:
-		transform var(--transition-base),
-		background-color var(--transition-base),
-		border-color var(--transition-base);
-}
-
-/* Vệt sáng lướt qua khi rê chuột */
-.statItem::after {
-	content: '';
-	position: absolute;
-	top: 0;
-	left: -70%;
-	width: 50%;
-	height: 100%;
-	background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-	transform: skewX(-18deg);
-	transition: left 0.7s ease;
-	pointer-events: none;
-}
-
-.statItem:hover {
-	transform: translateY(-3px);
-	background: rgba(255, 255, 255, 0.18);
-	border-color: rgba(255, 255, 255, 0.4);
-}
-
-.statItem:hover::after {
-	left: 130%;
-}
-
-.statNumber {
-	font-family: var(--font-display);
-	font-size: var(--font-size-3xl);
-	font-weight: var(--font-weight-semibold);
-	font-variant-numeric: tabular-nums;
-	line-height: 1;
-	margin-bottom: var(--space-1);
-	color: var(--color-white);
-}
-
-.statLabel {
-	font-size: var(--font-size-xs);
-	font-weight: var(--font-weight-medium);
-	color: rgba(255, 255, 255, 0.82);
-}
-
 /* === PANEL PHẢI — form === */
 .panelRight {
 	position: relative;
@@ -515,7 +439,7 @@
 	color: var(--color-gray-400);
 }
 
-/* Panel giới thiệu: logo → tên → tính năng → số liệu xuất hiện lần lượt */
+/* Panel giới thiệu: logo → tên → tính năng → nhịp tim xuất hiện lần lượt */
 .panelContent > * {
 	animation: fadeInUp 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
@@ -578,8 +502,7 @@
 	.ripple {
 		display: none;
 	}
-	.featureItem:hover,
-	.statItem:hover {
+	.featureItem:hover {
 		transform: none;
 	}
 }
@@ -616,7 +539,6 @@
 	}
 
 	/* Xếp chồng: chỉ giữ logo + tên BV + mô tả để form nằm trong màn hình đầu */
-	.panelStats,
 	.panelFeatures,
 	.ecg {
 		display: none;

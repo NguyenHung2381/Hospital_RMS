@@ -57,6 +57,7 @@ const assertAck = (r) =>
 		'files_failed',
 		'registration_code',
 		'submitted',
+		'zalo_group_url',
 	]);
 
 const { leadingZeroBits } = require('../../src/utils/loginShield');

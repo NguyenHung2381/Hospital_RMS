@@ -10,6 +10,7 @@ import type {
 	Certificate,
 	ClassSession,
 	Course,
+	CourseDisplayStatus,
 	CourseDocument,
 	CourseProgramDocument,
 	CourseFormData,
@@ -66,6 +67,8 @@ const toPayload = (form: CourseFormData) => ({
 	description: form.description || null,
 	prerequisites: form.prerequisites.map((s) => s.trim()).filter(Boolean),
 	objectives: form.objectives.map((s) => s.trim()).filter(Boolean),
+	// Chỉ khi tạo khóa theo lớp (CourseFormModal): link nhóm Zalo của lớp 1 theo chương trình
+	...(form.zalo_groups && Object.keys(form.zalo_groups).length ? { zalo_groups: form.zalo_groups } : {}),
 	...(form.custom ? { custom: form.custom, form_variant: 'admin' } : {}),
 });
 
@@ -91,6 +94,95 @@ export const getCourses = (params?: CourseListParams) => {
 	return apiClient.get<CourseListResponse>(`/courses?${new URLSearchParams(entries).toString()}`);
 };
 export const getCourse = (id: string) => apiClient.get<Course>(`/courses/${seg(id)}`);
+
+// ─── Vân tay học viên của khóa (tab Vân tay) ─────────────────────────────
+export interface CourseFingerprintItem {
+	enrollment_id: string;
+	trainee_id: string;
+	full_name: string;
+	internal: boolean;
+	program_id: string | null;
+	program_name: string | null;
+	/** Mã gõ trên máy khi đăng ký vân tay (8 số của mã HV); null = mã cũ không đưa lên máy được */
+	pin: string | null;
+	fingers: number;
+	registered: boolean;
+	/** Máy đã có mã của học viên (dù chưa có vân tay) */
+	on_device: boolean;
+	devices: string[];
+	last_punch_at: string | null;
+}
+export interface CourseFingerprints {
+	device_method: boolean;
+	training_devices: number;
+	total: number;
+	registered: number;
+	missing: number;
+	items: CourseFingerprintItem[];
+}
+export const getCourseFingerprints = (id: string, programId?: string) =>
+	apiClient.get<CourseFingerprints>(
+		`/courses/${seg(id)}/fingerprints${programId ? `?program_id=${encodeURIComponent(programId)}` : ''}`,
+	);
+
+// ─── Bảng chấm công của khóa (tab Chấm công) ─────────────────────────────
+/** present có mặt · late muộn · absent vắng · excused vắng có phép · unmarked chưa điểm danh · upcoming chưa tới · duty ca trực */
+export type TimesheetCode = 'present' | 'late' | 'absent' | 'excused' | 'unmarked' | 'upcoming' | 'duty';
+export interface TimesheetTotals {
+	present: number;
+	late: number;
+	absent: number;
+	excused: number;
+	unmarked: number;
+	duty: number;
+}
+export interface TimesheetShiftCell {
+	name: string | null;
+	code: string | null;
+	status: TimesheetCode;
+	check_in: string | null;
+	check_out: string | null;
+	late_min: number | null;
+}
+export interface CourseTimesheetItem {
+	enrollment_id: string;
+	trainee_id: string;
+	full_name: string;
+	internal: boolean;
+	program_id: string | null;
+	program_name: string | null;
+	sessions: Record<string, TimesheetCode>;
+	session_totals: TimesheetTotals;
+	days: Record<string, { code: TimesheetCode | null; shifts: TimesheetShiftCell[] }>;
+	shift_totals: TimesheetTotals;
+	/** Có trong bảng "Theo ca": ngoại viện, 1 dòng mỗi học viên (2 chương trình cùng khóa chỉ hiện 1 lần) */
+	in_shift_view: boolean;
+}
+export interface CourseTimesheet {
+	course: { id: string; name: string; attendance_mode: string };
+	from: string;
+	to: string;
+	today: string;
+	max_days: number;
+	/** null = khóa không chấm theo buổi học */
+	sessions: { id: string; date: string; start_time: string | null; end_time: string | null; title: string | null }[] | null;
+	/** null = khóa không chấm theo ca */
+	days: string[] | null;
+	items: CourseTimesheetItem[];
+}
+export interface CourseTimesheetQuery {
+	program_id?: string;
+	from?: string;
+	to?: string;
+}
+const timesheetQs = (q: CourseTimesheetQuery) => {
+	const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();
+	return qs ? `?${qs}` : '';
+};
+export const getCourseTimesheet = (id: string, q: CourseTimesheetQuery) =>
+	apiClient.get<CourseTimesheet>(`/courses/${seg(id)}/timesheet${timesheetQs(q)}`);
+export const exportCourseTimesheet = (id: string, q: CourseTimesheetQuery) =>
+	apiClient.postBlob(`/courses/${seg(id)}/timesheet/export-excel`, q);
 /** `warnings`: khóa ĐÃ tạo nhưng bước phụ (nhận người từ danh sách chờ) lỗi — không tạo lại khóa */
 export const createCourse = (form: CourseFormData) =>
 	apiClient.post<Course & { warnings?: string[] }>('/courses', toPayload(form));
@@ -233,10 +325,6 @@ export const suggestClassDates = (courseId: string, programId: string) =>
 
 // ─── Cài đặt form đăng ký công khai (/dang-ky-khoa-hoc) ──────────────────
 export interface RegistrationSettings {
-	/** Bắt xác minh email bằng mã OTP gửi về mail trước khi gửi đăng ký */
-	email_otp_required: boolean;
-	/** Gửi mail toàn hệ thống đang bật (tắt thì không ai nhận được mã OTP) */
-	mail_enabled: boolean;
 	/** Tự kiểm tra loại file hồ sơ (OCR / mã QR) — chỉ cảnh báo người duyệt */
 	doc_check_enabled: boolean;
 	/** Máy chủ có OCR (Tesseract) — không có thì chỉ kiểm được PDF có chữ + mã QR */
@@ -244,7 +332,7 @@ export interface RegistrationSettings {
 }
 export const getRegistrationSettings = () => apiClient.get<RegistrationSettings>('/courses/registration-settings');
 export const updateRegistrationSettings = (
-	data: Partial<Pick<RegistrationSettings, 'email_otp_required' | 'doc_check_enabled'>>,
+	data: Partial<Pick<RegistrationSettings, 'doc_check_enabled'>>,
 ) =>
 	apiClient.put<RegistrationSettings>('/courses/registration-settings', data);
 
@@ -387,7 +475,16 @@ export const exportPracticeBook = (courseId: string) =>
 
 // ─── Giấy tờ thực hành (Đơn đề nghị, Hợp đồng, Quyết định phân công NHD, Phiếu nhận xét,
 //     Giấy giới thiệu chuyển khoa) ───────────────────────────────────────────
-export type PracticeDocumentType = 'don-de-nghi' | 'hop-dong' | 'quyet-dinh' | 'phieu-nhan-xet' | 'giay-gioi-thieu';
+export type PracticeDocumentType =
+	| 'don-de-nghi'
+	| 'hop-dong'
+	| 'quyet-dinh'
+	| 'phieu-nhan-xet'
+	| 'giay-gioi-thieu'
+	/** Giấy xác nhận hoàn thành — Bác sĩ, Y sĩ / Điều dưỡng, Hộ sinh, KTV (máy chủ chỉ trả mẫu hợp chương trình) */
+	| 'xac-nhan-bs'
+	| 'xac-nhan'
+	| 'gui-xe';
 /** Giấy tờ "mỗi vòng 1 tờ" — tải không chọn vòng thì được .zip gồm tờ của mọi vòng. */
 export const PER_ROTATION_DOCUMENTS: PracticeDocumentType[] = ['phieu-nhan-xet', 'giay-gioi-thieu'];
 export interface PracticeDocumentInfo {
@@ -395,6 +492,12 @@ export interface PracticeDocumentInfo {
 	rotations: {
 		id: string;
 		label: string;
+		round_title?: string | null;
+		department_name?: string | null;
+		/** pending | pass | fail */
+		result?: string;
+		/** YYYY-MM-DD */
+		start_date?: string | null;
 		missing: string[];
 		/** Ô thiếu theo từng mẫu "mỗi vòng 1 tờ". */
 		missing_by_type?: Partial<Record<PracticeDocumentType, string[]>>;
@@ -402,17 +505,18 @@ export interface PracticeDocumentInfo {
 }
 export const getPracticeDocuments = (enrollmentId: string) =>
 	apiClient.get<PracticeDocumentInfo>(`/courses/enrollments/${seg(enrollmentId)}/documents`);
-/** .docx; giấy tờ "mỗi vòng 1 tờ" không chọn vòng ⇒ .zip gồm tờ của mọi vòng. */
+/** .docx; giấy tờ "mỗi vòng 1 tờ": rotation = 1 vòng (id) hoặc các vòng đã chọn (mảng id, ghép
+ *  1 file Word, mỗi vòng 1 trang); không chọn ⇒ .zip gồm tờ của mọi vòng. */
 /** sign: ký file Word bằng chứng thư cá nhân của người tải (không áp dụng gói .zip nhiều tờ) */
 export const downloadPracticeDocument = (
 	enrollmentId: string,
 	type: PracticeDocumentType,
-	rotationId?: string,
+	rotation?: string | string[],
 	sign = false,
 ) =>
 	apiClient.postBlob(`/courses/enrollments/${seg(enrollmentId)}/documents`, {
 		type,
-		rotation_id: rotationId ?? null,
+		...(Array.isArray(rotation) ? { rotation_ids: rotation } : { rotation_id: rotation ?? null }),
 		...(sign ? { sign: true } : {}),
 	});
 
@@ -458,6 +562,8 @@ export const createSession = (
 		end_time?: string;
 		room?: string;
 		session_kind?: SessionKind;
+		/** GV chính thêm (người đầu ở lecturer_id) — mã GV, nhận cả 'user:<id>' */
+		co_lecturer_ids?: string[];
 		/** Trợ giảng (mã GV, nhận cả 'user:<id>' — nhân viên có CCHN) */
 		assistant_ids?: string[];
 	},
@@ -472,6 +578,8 @@ export const updateSession = (
 		end_time?: string;
 		room?: string;
 		session_kind?: SessionKind | '';
+		/** Đặt lại toàn bộ GV chính thêm của buổi; bỏ trường = giữ nguyên */
+		co_lecturer_ids?: string[];
 		/** Đặt lại toàn bộ trợ giảng của buổi; bỏ trường = giữ nguyên */
 		assistant_ids?: string[];
 	},
@@ -487,13 +595,15 @@ export const createSessionsBulk = (
 		end_time?: string;
 		room?: string;
 		lecturer_id?: string;
+		co_lecturer_ids?: string[];
 		subject_id?: string;
 		session_kind?: SessionKind;
 	},
 ) => apiClient.post<{ created: number; skipped: number; warnings: string[] }>(`/courses/${seg(courseId)}/sessions/bulk`, data);
 
 // ─── Nhập kế hoạch giảng dạy (Excel) — sessionLecturerImportService ───
-export type SessionImportStatus = 'update' | 'unchanged' | 'skipped' | 'failed';
+/** 'create' = phần chưa có buổi, bật "Tự tạo buổi còn thiếu" ⇒ tạo buổi mới kèm giảng viên */
+export type SessionImportStatus = 'update' | 'create' | 'unchanged' | 'skipped' | 'failed';
 export interface TeachingPlanPerson {
 	name: string;
 	/** Mã nhân viên (giảng viên trong viện) */
@@ -512,11 +622,14 @@ export interface SessionImportRow {
 	to?: string | null;
 	/** Giờ bắt đầu nếu dòng chỉ định 1 buổi cụ thể trong ngày */
 	start?: string | null;
-	main?: TeachingPlanPerson;
+	/** Giảng viên chính — người đầu lưu ở lecturer_id của buổi, người sau là GV chính thêm */
+	mains?: TeachingPlanPerson[];
 	assistants?: TeachingPlanPerson[];
 	/** Số buổi khớp / số buổi sẽ đổi */
 	sessions?: number;
 	changed?: number;
+	/** Dòng 'create': số buổi đã có sẵn trong khoảng ngày (chỉ tạo thêm các ngày còn trống) */
+	existing?: number;
 	/** "dd/mm/yyyy hh:mm" của các buổi khớp */
 	dates?: string[];
 	note?: string;
@@ -533,15 +646,37 @@ export interface SessionImportResult {
 		sessions: number;
 		/** Số bài cần đồng bộ lại phân công theo bài */
 		resync?: number;
+		/** Số dòng sẽ tự tạo buổi / tổng số buổi sẽ tạo */
+		create?: number;
+		new_sessions?: number;
 		updated_sessions?: number;
+		created_sessions?: number;
 	};
 	rows: SessionImportRow[];
 	warnings: string[];
 }
-export const importSessionLecturers = (courseId: string, file: File, dryRun: boolean) => {
+export interface SessionImportOptions {
+	/** Phần chưa có buổi nào trong khoảng ngày ⇒ tạo buổi mới (1 buổi / ngày) */
+	createMissing?: boolean;
+	/** Các thứ được tạo buổi: 0 = CN … 6 = T7 */
+	weekdays?: number[];
+	/** Ô Thời gian giảng chỉ ghi 1 ngày ⇒ phần đó học tới trước ngày của phần kế tiếp trong file */
+	chainDays?: boolean;
+}
+export const importSessionLecturers = (
+	courseId: string,
+	file: File,
+	dryRun: boolean,
+	{ createMissing = false, weekdays, chainDays = false }: SessionImportOptions = {},
+) => {
 	const form = new FormData();
 	form.append('file', file);
 	form.append('dry_run', dryRun ? '1' : '0');
+	if (chainDays) form.append('chain_days', '1');
+	if (createMissing) {
+		form.append('create_missing', '1');
+		if (weekdays) form.append('weekdays', weekdays.join(','));
+	}
 	return apiClient.postForm<SessionImportResult>(`/courses/${seg(courseId)}/sessions/lecturers/import`, form);
 };
 export const downloadSessionLecturerTemplate = (courseId: string, programId?: string | null) =>
@@ -629,8 +764,20 @@ export const getAttendanceMethods = (sessionId: string) =>
 		`/courses/sessions/${seg(sessionId)}/attendance-methods`,
 	);
 
+// Thông tin để màn quét báo "<tên> đã điểm danh" — checked_in_at: giờ chấm đầu tiên
+// (null nếu giảng viên đã chốt tay trước đó)
+export interface AttendanceCheckInResult {
+	session_id: string;
+	full_name: string;
+	course_name: string | null;
+	subject_name: string | null;
+	session_date: string | null;
+	start_time: string | null;
+	checked_in_at: string | null;
+}
+
 export const checkInAttendance = (token: string) =>
-	apiClient.post<{ session_id: string }>('/courses/attendance/check-in', {
+	apiClient.post<AttendanceCheckInResult>('/courses/attendance/check-in', {
 		token,
 		device_id: getCheckInDeviceId(),
 	});
@@ -768,6 +915,10 @@ export interface PendingEnrollment {
 	program_name: string | null;
 	registered_at: string | null;
 	training_type_name: string | null;
+	/** Trạng thái hiển thị của khóa — 'completed' (đã kết thúc) thì không duyệt thêm. Server cũ chưa trả ⇒ undefined. */
+	course_display_status?: CourseDisplayStatus;
+	/** Khóa đã chốt sổ ⇒ không duyệt thêm. */
+	course_closed_at?: string | null;
 }
 
 export const pendingEnrollmentsQuery = {

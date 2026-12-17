@@ -10,9 +10,6 @@
  */
 const { getPool, sql } = require('../../config/db');
 const { norm, normDept, stripQualification } = require('../../utils/vietnameseText');
-const { lazyRequire } = require('../../utils/lazyRequire');
-/** @type {typeof import('exceljs')} */
-const ExcelJS = lazyRequire('exceljs');
 const {
 	cellText,
 	parseDob,
@@ -24,7 +21,6 @@ const { normalizeGender } = require('../../utils/gender');
 const seminarCmeService = require('./seminarCmeService');
 const seminarParticipantService = require('./seminarParticipantService');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
-const xl = require('../../utils/excelTemplate');
 const { httpError } = require('../../utils/httpError');
 
 // ─── Khớp tên cột: header đã norm() → field nội bộ ──────────────────────────
@@ -168,13 +164,18 @@ const isForeignValue = (s) => {
 };
 
 // ─── Đọc toàn bộ file → mảng dòng thô ──────────────────────────────────────
-const parseWorkbook = async (buffer) => {
+// staffOnly: nhận cả dòng chỉ có MNV (cán bộ nội viện — họ tên, ngày sinh lấy từ tài khoản
+// khi khớp, xem buildPreview). Chỉ luồng nhập người tham dự bật; in giấy chứng nhận từ file
+// (seminarCertificateService) vẫn cần họ tên trên từng dòng.
+const parseWorkbook = async (buffer, { staffOnly = false } = {}) => {
 	const { cols, rows: sheetRows } = await readSheet(buffer, {
 		matchers: COLUMN_MATCHERS,
-		isValid: (c) => !!c.full_name,
-		headerError:
-			'Không tìm thấy dòng tiêu đề (cần ít nhất cột "Họ và tên"; các cột nhận diện: SQĐ, Ông/Bà, Ngày sinh, Giới tính, Đơn vị công tác, Khoa/phòng, MNV, Số tín chỉ, Vai trò, Ghi chú).',
-		isEmpty: (get, row) => !get(row, 'full_name'),
+		isValid: (c) => !!c.full_name || (staffOnly && !!c.staff_number),
+		headerError: staffOnly
+			? 'Không tìm thấy dòng tiêu đề (cần cột "Họ và tên" hoặc "MNV"; các cột nhận diện: SQĐ, Ông/Bà, Ngày sinh, Giới tính, Đơn vị công tác, Khoa/phòng, MNV, Số tín chỉ, Vai trò, Ghi chú).'
+			: 'Không tìm thấy dòng tiêu đề (cần ít nhất cột "Họ và tên"; các cột nhận diện: SQĐ, Ông/Bà, Ngày sinh, Giới tính, Đơn vị công tác, Khoa/phòng, MNV, Số tín chỉ, Vai trò, Ghi chú).',
+		isEmpty: (get, row) =>
+			!get(row, 'full_name') && !(staffOnly && parseStaffNumber(get(row, 'staff_number')) != null),
 	});
 
 	const rows = [];
@@ -192,12 +193,13 @@ const parseWorkbook = async (buffer) => {
 			if (/^(ông|bà|ong|ba)\.?$/i.test(left)) prefixCell = left.replace('.', '');
 		}
 		const { title_prefix, full_name } = splitTitlePrefix(rawName, prefixCell);
-		if (!full_name) continue;
+		const staffNumber = parseStaffNumber(get(row, 'staff_number'));
+		if (!full_name && !(staffOnly && staffNumber != null)) continue;
 
 		const { dob, dob_text } = parseDob(cols.dob ? row.getCell(cols.dob) : null);
 		rows.push({
 			row: r,
-			raw_name: rawName,
+			raw_name: rawName || `MNV ${staffNumber}`,
 			title_prefix,
 			full_name,
 			dob,
@@ -205,7 +207,7 @@ const parseWorkbook = async (buffer) => {
 			gender: normGender(get(row, 'gender')),
 			organization: get(row, 'organization') || null,
 			department_raw: get(row, 'department_raw') || null,
-			staff_number: parseStaffNumber(get(row, 'staff_number')),
+			staff_number: staffNumber,
 			qualification_raw: get(row, 'qualification_raw') || null,
 			cme_credits: parseCredits(get(row, 'cme_credits')),
 			participation_type: parseRole(get(row, 'participation_type')),
@@ -230,7 +232,7 @@ const loadUsers = async () => {
 	const r = await (
 		await inputRoleId(pool.request(), 'dept_head_role', ROLE.DEPT_HEAD)
 	).query(`
-		SELECT u.id, u.full_name, u.staff_number, d.name AS department_name
+		SELECT u.id, u.full_name, u.staff_number, u.date_of_birth, u.gender, d.name AS department_name
 		FROM users u
 		LEFT JOIN departments d ON d.id = u.department_id
 		WHERE u.is_active = 'true' AND u.role_id <> @dept_head_role
@@ -249,12 +251,15 @@ const loadUsers = async () => {
 // MNV chỉ được tin khi họ tên cũng khớp: MNV của B đi với họ tên của A ⇒ KHÔNG liên kết
 // (trước đây chọn B ⇒ hồ sơ trộn: tên + tài khoản của B, ngày sinh / tín chỉ của A), cũng
 // không thử khớp theo tên — dữ liệu dòng đã mâu thuẫn, để cán bộ kiểm tra lại.
+// Dòng chỉ ghi MNV (không họ tên) ⇒ tin MNV: cán bộ nội viện chỉ cần nhập mã nhân viên.
 const matchUser = (row, db) => {
 	if (row.staff_number != null && db.byStaff.has(row.staff_number)) {
 		const u = db.byStaff.get(row.staff_number);
+		if (!row.full_name) return { user: u, by: 'staff_only' };
 		if (nameKey(u.full_name) === nameKey(row.full_name)) return { user: u, by: 'staff_number' };
 		return { user: null, staffConflict: u };
 	}
+	if (!row.full_name) return { user: null, staffMissing: true };
 	const key = nameKey(row.full_name);
 	const cands = db.byName.get(key) || [];
 	if (cands.length === 1) return { user: cands[0], by: 'name' };
@@ -291,6 +296,18 @@ const buildPreview = (rows, db) => {
 		const warnings = [];
 		const match = matchUser(row, db);
 		const declared = SOURCE_FROM_RAW(row.source_raw);
+		// Chỉ có MNV mà không có cán bộ đang làm việc mang mã đó ⇒ không có họ tên để lưu
+		if (match.staffMissing) {
+			return {
+				row: row.row,
+				raw_name: row.raw_name,
+				staff_number: row.staff_number,
+				invalid: true,
+				warnings: [
+					`Không có cán bộ đang làm việc mang MNV ${row.staff_number} — bỏ qua dòng này (ghi thêm họ tên nếu là ngoại viện).`,
+				],
+			};
+		}
 		if (match.ambiguous) {
 			warnings.push(
 				`Trùng tên với ${match.ambiguous} cán bộ — không tự liên kết, sẽ lưu dạng ngoại viện.`,
@@ -307,12 +324,24 @@ const buildPreview = (rows, db) => {
 		if (keepExternal) {
 			const u = match.user;
 			warnings.push(
-				`Ghi "Ngoại viện" nhưng ${match.by === 'staff_number' ? 'MNV + họ tên' : 'họ tên'} khớp cán bộ ${u.full_name} (${u.department_name || 'không rõ khoa'}) — giữ ngoại viện, không liên kết tài khoản.`,
+				`Ghi "Ngoại viện" nhưng ${match.by === 'name' || match.by === 'name+dept' ? 'họ tên' : match.by === 'staff_only' ? 'MNV' : 'MNV + họ tên'} khớp cán bộ ${u.full_name} (${u.department_name || 'không rõ khoa'}) — giữ ngoại viện, không liên kết tài khoản.`,
 			);
 		}
-		const user = keepExternal ? null : match.user;
+		// Chỉ có MNV thì không có họ tên để lưu dạng ngoại viện ⇒ vẫn liên kết cán bộ (đã cảnh báo)
+		const user = keepExternal && match.by !== 'staff_only' ? null : match.user;
 		// Có liên kết cán bộ thì luôn là nội viện.
 		const source = user ? 'internal' : (declared ?? 'external');
+		// File để trống ngày sinh / giới tính ⇒ lấy theo tài khoản cán bộ. Cột date của pg về
+		// dạng Date 0h UTC ⇒ đổi về 'YYYY-MM-DD' như ngày đọc từ file (parseDob).
+		const userDob = user?.date_of_birth;
+		const dob =
+			row.dob ??
+			(userDob && !row.dob_text
+				? userDob instanceof Date
+					? userDob.toISOString().slice(0, 10)
+					: String(userDob).slice(0, 10)
+				: null);
+		const gender = row.gender ?? (user ? (user.gender ?? null) : null);
 
 		if (!row.dob && row.dob_text) {
 			warnings.push(`Ngày sinh "${row.dob_text}" không đủ dạng ngày — lưu dạng chữ.`);
@@ -326,9 +355,9 @@ const buildPreview = (rows, db) => {
 			raw_name: row.raw_name,
 			title_prefix: row.title_prefix,
 			full_name: user ? user.full_name : row.full_name,
-			dob: row.dob,
+			dob,
 			dob_text: row.dob_text,
-			gender: row.gender,
+			gender,
 			organization: source === 'external' ? row.organization : null,
 			department_raw: row.department_raw,
 			staff_number: match.staffConflict
@@ -404,9 +433,21 @@ const importExcel = async (
 	}
 	const seminar = semRes.recordset[0];
 
-	const { rows: rawRows } = await parseWorkbook(buffer);
+	const { rows: rawRows } = await parseWorkbook(buffer, { staffOnly: true });
 	const db = await loadUsers();
-	const preview = buildPreview(rawRows, db);
+	const built = buildPreview(rawRows, db);
+	// Dòng MNV không khớp ai: chỉ báo trong cảnh báo, không đưa vào bản xem trước / không nhập
+	const preview = built.filter((p) => !p.invalid);
+	const invalidRows = built.filter((p) => p.invalid);
+	if (!preview.length && invalidRows.length) {
+		throw httpError(
+			400,
+			`Không dòng nào nhập được: ${invalidRows.length} MNV không khớp cán bộ đang làm việc (${invalidRows
+				.slice(0, 5)
+				.map((p) => p.staff_number)
+				.join(', ')}${invalidRows.length > 5 ? '…' : ''}).`,
+		);
+	}
 
 	// Số tín chỉ: ô trong file được ưu tiên; ô trống lấy mặc định theo vai trò
 	// người dùng nhập ở màn hình nhập (VD đại biểu 3, báo cáo viên 6).
@@ -429,7 +470,7 @@ const importExcel = async (
 	}
 
 	const warnings = [];
-	for (const p of preview) {
+	for (const p of [...invalidRows, ...preview].sort((a, b) => a.row - b.row)) {
 		for (const w of p.warnings) {
 			warnings.push(`Dòng ${p.row} (${p.raw_name}): ${w}`);
 		}
@@ -456,6 +497,7 @@ const importExcel = async (
 		external: preview.filter((p) => p.source === 'external').length,
 		with_credits: preview.filter((p) => p.cme_credits != null).length,
 		existing: preview.filter((p) => p.existing).length,
+		skipped_invalid: invalidRows.length,
 	};
 
 	if (dry_run) {
@@ -506,71 +548,7 @@ const importExcel = async (
 	};
 };
 
-// ─── File mẫu ───────────────────────────────────────────────────────────────
-// Tiêu đề cột khớp COLUMN_MATCHERS ở trên → tải mẫu, điền, nhập lại được ngay.
-const TEMPLATE_COLUMNS = [
-	{ key: 'stt', header: 'STT', width: 5 },
-	{ key: 'title_prefix', header: 'Ông/Bà', width: 8 },
-	{ key: 'full_name', header: 'Họ và tên', width: 26 },
-	{ key: 'dob', header: 'Ngày sinh', width: 12 },
-	{ key: 'gender', header: 'Giới tính', width: 9 },
-	{ key: 'organization', header: 'Đơn vị công tác', width: 26 },
-	{ key: 'department_raw', header: 'Khoa/phòng', width: 18 },
-	{ key: 'staff_number', header: 'MNV', width: 8 },
-	{ key: 'qualification_raw', header: 'TĐCM', width: 10 },
-	{ key: 'participation_type', header: 'Vai trò', width: 14 },
-	{ key: 'source', header: 'Nguồn', width: 11 },
-	{ key: 'is_foreign', header: 'Quốc tịch', width: 11 },
-	{ key: 'cme_credits', header: 'Số tín chỉ', width: 9 },
-	{ key: 'notes', header: 'Ghi chú', width: 22 },
-];
-
-const templateWorkbook = () => {
-	const wb = new ExcelJS.Workbook();
-	const ws = xl.buildSheet(wb, {
-		sheetName: 'Người tham dự',
-		title: 'MẪU NHẬP DANH SÁCH NGƯỜI THAM DỰ HỘI THẢO / HỘI NGHỊ',
-		subtitle:
-			'Bắt buộc: Họ và tên. Cán bộ nội viện nên ghi MNV để tự khớp. Ngày sinh dd/mm/yyyy (hoặc chỉ năm). Số tín chỉ để trống sẽ lấy mặc định theo vai trò chọn khi nhập. Quốc tịch để trống = Việt Nam. Xóa 2 dòng ví dụ trước khi nhập.',
-		columns: TEMPLATE_COLUMNS,
-	});
-	const note = 'Dòng ví dụ — xóa trước khi nhập';
-	ws.addRow({
-		stt: 1,
-		title_prefix: 'Ông',
-		full_name: 'Nguyễn Văn A',
-		dob: '12/09/1984',
-		gender: 'Nam',
-		department_raw: 'Khoa Nội tim mạch',
-		staff_number: 1234,
-		qualification_raw: 'BSCKII',
-		participation_type: 'Báo cáo viên',
-		source: 'Nội viện',
-		cme_credits: 6,
-		notes: note,
-	});
-	ws.addRow({
-		stt: 2,
-		title_prefix: 'Bà',
-		full_name: 'Trần Thị B',
-		dob: '1990',
-		gender: 'Nữ',
-		organization: 'Bệnh viện Đa khoa tỉnh X',
-		qualification_raw: 'ThS',
-		participation_type: 'Đại biểu',
-		source: 'Ngoại viện',
-		notes: note,
-	});
-	xl.styleBody(ws);
-	[4, 5].forEach((r) => (ws.getRow(r).font = { italic: true, color: { argb: 'FF6B7280' } }));
-	xl.addDropdowns(ws, TEMPLATE_COLUMNS, {
-		title_prefix: ['Ông', 'Bà'],
-		gender: ['Nam', 'Nữ'],
-		participation_type: ['Đại biểu', 'Báo cáo viên', 'Chủ tọa', 'Ban tổ chức', 'Học viên'],
-		source: ['Nội viện', 'Ngoại viện'],
-	});
-	return wb;
-};
+const { templateWorkbook } = require('./seminarImportTemplate');
 
 // parseWorkbook: dùng lại cho xuất giấy chứng nhận CME từ file Excel (seminarCertificateService)
 module.exports = { importExcel, templateWorkbook, parseWorkbook };

@@ -17,7 +17,10 @@ const { httpError } = require('../../utils/httpError');
 const { UPLOADS_ROOT, SAFE_ID } = require('../../utils/uploadPaths');
 const { normalizeTime, normalizeAgenda } = require('../../utils/seminarSchedule');
 const seminarTests = require('./seminarTestService');
+const seminarDocuments = require('./seminarDocumentService');
+const trainingFileService = require('../training/trainingFileService');
 const ht = require('./hospitalTraining');
+const { realEmail } = require('../../utils/maskEmail');
 const {
 	countSelect,
 	statsHosted,
@@ -94,6 +97,31 @@ const getAll = async ({
 	};
 };
 
+// Người nội viện có liên kết tài khoản: nhập theo MNV / thêm theo khoa chỉ lưu họ tên, MNV, khoa
+// ⇒ trường để trống lấy theo hồ sơ cán bộ (như đăng ký công khai — seminarPublicService.register),
+// đơn vị công tác = cơ sở (Cài đặt → Tín chỉ CME). Giá trị đã ghi trên dòng luôn được giữ.
+const withStaffProfile = (p, facilityName) => {
+	if (!p.user_id) return p;
+	const blank = (v) => v == null || String(v).trim() === '';
+	const pick = (own, fallback) => (blank(own) ? (fallback ?? own) : own);
+	const gender = pick(p.gender, p.user_gender);
+	return {
+		...p,
+		// Cột "Ông/Bà" (varchar 10) — suy từ giới tính như giấy chứng nhận (prefixOf); trình độ
+		// nằm ở TĐCM, không đưa mã trình độ vào đây (vd "CN Dinh dưỡng" quá 10 ký tự ⇒ lưu form lỗi)
+		title_prefix: pick(
+			p.title_prefix,
+			gender === 'male' ? 'Ông' : gender === 'female' ? 'Bà' : null,
+		),
+		dob: p.dob ?? (p.dob_text ? null : p.user_dob),
+		gender,
+		organization: pick(p.organization, p.source === 'internal' ? facilityName : null),
+		qualification_raw: pick(p.qualification_raw, p.user_qualification),
+		phone: pick(p.phone, p.user_phone),
+		email: pick(p.email, realEmail(p.user_email) ?? realEmail(p.user_person_email)),
+	};
+};
+
 const getById = async (id) => {
 	const pool = await getPool();
 	const sets = await queryAll(pool.request().input('id', sql.VarChar(20), id), [
@@ -108,6 +136,13 @@ const getById = async (id) => {
              u.full_name  AS user_full_name,
              u.staff_number AS user_staff_number,
              d.name       AS user_department_name,
+             u.date_of_birth AS user_dob,
+             -- Bảng users thường thiếu giới tính / SĐT ⇒ lấy thêm ở hồ sơ người (persons)
+             COALESCE(u.gender, pe.gender) AS user_gender,
+             COALESCE(NULLIF(TRIM(u.phone_number), ''), pe.phone) AS user_phone,
+             u.email      AS user_email,
+             pe.email     AS user_person_email,
+             q.name       AS user_qualification,
              -- Giờ tín chỉ sẽ ghi khi cấp nếu chưa nhập tay (Phụ lục I, cme/cmeConversion.js)
              ${SEMINAR_CREDITS_SQL} AS cme_credits_auto,
              -- Phạm vi hành nghề: nhân viên đã khai lĩnh vực ở hồ sơ CCHN mà không có lĩnh vực
@@ -120,6 +155,8 @@ const getById = async (id) => {
       JOIN seminars s ON s.id = p.seminar_id
       LEFT JOIN users u ON u.id = p.user_id
       LEFT JOIN departments d ON d.id = u.department_id
+      LEFT JOIN qualifications q ON q.id = u.qualification_id
+      LEFT JOIN persons pe ON pe.id = u.person_id
       WHERE p.seminar_id = @id
       ORDER BY
         CASE p.participation_type WHEN 'chair' THEN 0 WHEN 'speaker' THEN 1
@@ -136,7 +173,8 @@ const getById = async (id) => {
 	const seminar = sets[0][0] && ht.parseTraining(sets[0][0]);
 	if (!seminar) return null;
 	// Lĩnh vực của hội nghị ngoài phạm vi chuyên môn cơ sở được phê duyệt (Cài đặt → Tín chỉ CME)
-	const approved = (await require('../cme/cmeFacility').facilityInfo()).approvedFields;
+	const facility = await require('../cme/cmeFacility').facilityInfo();
+	const approved = facility.approvedFields;
 	seminar.field_out_of_scope =
 		!!seminar.professional_field_id &&
 		approved.length > 0 &&
@@ -153,9 +191,11 @@ const getById = async (id) => {
 		await attendanceMethods.forSeminarType(seminar.event_type),
 	);
 	seminar.participants = sets[1].map((p) => ({
-		...p,
+		...withStaffProfile(p, facility.name),
 		test_results: results.get(p.id) ?? [],
 	}));
+	// Văn bản liên quan (số, ngày ban hành, file) — tab "Văn bản"
+	seminar.documents = await seminarDocuments.list(id);
 	return seminar;
 };
 
@@ -329,7 +369,7 @@ const update = async (id, payload, actorId) => {
 // cùng thứ tự id với issueCme): lượt cấp số đang chạy phải xong rồi mới đếm, nên số vừa cấp
 // không bị ON DELETE CASCADE xoá mất cùng sự kiện (H042).
 const remove = async (id, actorId) => {
-	await withActorTransaction(actorId, async (tx) => {
+	const docFiles = await withActorTransaction(actorId, async (tx) => {
 		await tx
 			.request()
 			.input('id', sql.VarChar(20), id)
@@ -347,6 +387,7 @@ const remove = async (id, actorId) => {
 				`Không thể xóa: đã có ${n} người được cấp số CME trong sự kiện này. Hãy thu hồi số CME trước.`,
 			);
 		}
+		const files = await seminarDocuments.fileIdsOf(tx, id);
 		await tx
 			.request()
 			.input('id', sql.VarChar(20), id)
@@ -356,7 +397,10 @@ const remove = async (id, actorId) => {
            AND NOT EXISTS (SELECT 1 FROM seminar_participants
                            WHERE seminar_id = @id AND cme_seq IS NOT NULL)`,
 			);
+		return files;
 	});
+	// File văn bản liên quan (dòng seminar_documents đã xoá theo sự kiện — ON DELETE CASCADE)
+	for (const fid of docFiles) await trainingFileService.softDelete(fid, actorId).catch(() => {});
 	// Ảnh bài test của sự kiện (uploads/seminars/<id>/)
 	if (SAFE_ID.test(id))
 		fs.rm(path.join(UPLOADS_ROOT, 'seminars', id), { recursive: true, force: true }, () => {});
@@ -366,6 +410,7 @@ const remove = async (id, actorId) => {
 module.exports = {
 	getAll,
 	getById,
+	withStaffProfile,
 	create,
 	update,
 	remove,

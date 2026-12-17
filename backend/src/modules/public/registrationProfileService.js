@@ -179,7 +179,7 @@ const storedProfileOf = async (account) => {
 // ─── Cổng công khai (chưa đăng nhập, chỉ biết mã NV + họ tên) ──────────────
 // Ai biết mã NV + họ tên của đồng nghiệp cũng tra được ⇒ KHÔNG trả giá trị về trình duyệt:
 // staff-check chỉ báo trường nào đã có (form ẩn các ô đó), máy chủ tự điền giá trị lúc gửi.
-// Email luôn để người đăng ký nhập (dùng cho xác minh email / thư xác nhận).
+// Email luôn để người đăng ký nhập (dùng cho thư xác nhận / thông báo).
 const PUBLIC_FILLABLE = PROFILE_KEYS.filter((k) => k !== 'email');
 // Dữ liệu nhạy cảm chỉ tự điền khi người gửi đã chứng minh là chủ hồ sơ (xác minh mã gửi tới
 // email trong hồ sơ nhân sự). Đơn nháp tải về ngay (chưa xác minh) không bao giờ in các trường này.

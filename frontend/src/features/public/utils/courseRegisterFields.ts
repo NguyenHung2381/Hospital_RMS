@@ -4,6 +4,7 @@ import type { FormConfig } from '@/shared/formConfig/useFormConfig';
 import { GENDER_OPTIONS } from '@/shared/utils/gender';
 import { checkNationalId, NATIONAL_ID_ISSUE_MESSAGE } from '@/shared/utils/nationalId';
 import type {
+	DraftApplicationPayload,
 	RegisterPayload,
 	RegistrationSource,
 	RegistrationStaff,
@@ -12,13 +13,12 @@ import type {
 export const HOSPITAL = 'Bệnh viện Hữu nghị Đa khoa Nghệ An';
 
 // ─── Trường của bản khai (khóa trùng form 'course_registration' ở backend) ─────────────────
+// Dân tộc / Quê quán không còn hỏi: bỏ khỏi form ngoại viện rồi nội viện (2026-12-16).
 
 export const INFO_KEYS = [
 	'full_name',
 	'dob',
 	'gender',
-	'ethnicity',
-	'hometown',
 	'national_id',
 	'national_id_issued_date',
 	'national_id_issued_place',
@@ -52,10 +52,8 @@ export interface RegForm extends Record<FormKey, string> {
 	rules_accepted: boolean;
 	declared_true: boolean;
 	data_consent: boolean;
-	/** Đồng ý riêng cho dữ liệu nhạy cảm (Dân tộc) — không bắt buộc */
+	/** Đồng ý riêng cho dữ liệu nhạy cảm — form không còn trường nhạy cảm nào (bỏ Dân tộc 2026-12-16), luôn false */
 	sensitive_consent: boolean;
-	/** Họ tên gõ lại để ký xác nhận */
-	signature_name: string;
 	website: string; // honeypot
 }
 
@@ -67,14 +65,8 @@ export const EMPTY_FORM: RegForm = {
 	declared_true: false,
 	data_consent: false,
 	sensitive_consent: false,
-	signature_name: '',
 	website: '',
 };
-
-/** Chuẩn hóa họ tên để so chữ ký — cùng quy tắc với máy chủ (registrationConsent.normName) */
-export const normName = (v: string) => v.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
-export const signatureMatches = (signature: string, fullName: string) =>
-	!!normName(signature) && normName(signature) === normName(fullName);
 
 interface FieldDef {
 	label: string;
@@ -93,8 +85,6 @@ const FIELD_DEFS: Record<InfoKey | InvoiceKey, FieldDef> = {
 	full_name: { label: 'Họ và tên', required: true, type: 'text', rules: { maxLength: 150 } },
 	dob: { label: 'Ngày sinh', required: true, type: 'date' },
 	gender: { label: 'Giới tính', required: true, type: 'select' },
-	ethnicity: { label: 'Dân tộc', required: false, type: 'text', rules: { maxLength: 50 } },
-	hometown: { label: 'Quê quán', required: false, type: 'text', rules: { maxLength: 255 } },
 	national_id: { label: 'Số CCCD', required: true, type: 'text', rules: { maxLength: 20 } },
 	national_id_issued_date: { label: 'Ngày cấp', required: true, type: 'date' },
 	national_id_issued_place: { label: 'Nơi cấp', required: true, type: 'text', rules: { maxLength: 200 } },
@@ -194,7 +184,7 @@ export function prefillFromAccount(
 }
 
 const infoKeysFor = (source: RegForm['source']) =>
-	INFO_KEYS.filter((k) => source === 'external' || !FIELD_DEFS[k].externalOnly);
+	source === 'external' ? [...INFO_KEYS] : INFO_KEYS.filter((k) => !FIELD_DEFS[k].externalOnly);
 
 /** Nội viện: ô trống mà hồ sơ nhân viên trong CSDL đã có — không bắt nhập, máy chủ tự điền khi gửi */
 export const knownEmpty = (staff: StaffMatch | null, form: RegForm) => {
@@ -249,13 +239,8 @@ export function validateInfo(
 
 // ─── Gửi đăng ký ──────────────────────────────────────────────────────────────
 
-/** Bản khai gửi lên máy chủ — bỏ ô trống, nội viện lấy khoa / trình độ từ hồ sơ nhân sự. */
-export function buildPayload(
-	cfg: FormConfig,
-	form: RegForm,
-	staff: StaffMatch | null,
-	extra: Pick<RegisterPayload, 'course_id' | 'program_id' | 'custom' | 'email_token' | 'captcha_token' | 'captcha_answer'>,
-): RegisterPayload {
+/** Phần thông tin của bản khai — bỏ ô trống, nội viện lấy khoa / trình độ từ hồ sơ nhân sự. */
+function infoPayload(cfg: FormConfig, form: RegForm, staff: StaffMatch | null) {
 	const source = form.source as RegistrationSource;
 	const internal = source === 'internal';
 	const out: Record<string, unknown> = {};
@@ -271,22 +256,37 @@ export function buildPayload(
 		out.department_id = staff.info.department_id;
 		if (staff.info.qualification) out.qualification = staff.info.qualification;
 	}
+	return { ...out, source };
+}
+
+/** Bản khai gửi lên máy chủ */
+export function buildPayload(
+	cfg: FormConfig,
+	form: RegForm,
+	staff: StaffMatch | null,
+	extra: Pick<RegisterPayload, 'course_id' | 'program_id' | 'custom' | 'captcha_token' | 'captcha_answer'>,
+): RegisterPayload {
 	return {
-		...out,
-		source,
+		...infoPayload(cfg, form, staff),
 		rules_accepted: form.rules_accepted,
 		declared_true: form.declared_true,
 		data_consent: form.data_consent,
 		sensitive_consent: form.sensitive_consent,
-		signature_name: form.signature_name.trim(),
 		website: form.website,
 		...extra,
 	} as RegisterPayload;
 }
 
+/** Dữ liệu để máy chủ điền sẵn Đơn đăng ký học (chưa gửi đăng ký) */
+export const buildDraftApplication = (
+	cfg: FormConfig,
+	form: RegForm,
+	staff: StaffMatch | null,
+	course: Pick<DraftApplicationPayload, 'course_id' | 'program_id'>,
+): DraftApplicationPayload => ({ ...infoPayload(cfg, form, staff), ...course }) as DraftApplicationPayload;
+
 // ─── Bản nháp trong sessionStorage ────────────────────────────────────────────
-// Chỉ chữ người dùng đã nhập — không file đính kèm (file không bao giờ được lưu), không token
-// xác minh email, không mã captcha. Đóng tab là mất; gửi xong thì xóa.
+// Chỉ chữ người dùng đã nhập — không file đính kèm (file không bao giờ được lưu), không mã captcha. Đóng tab là mất; gửi xong thì xóa.
 
 const DRAFT_KEY = 'dtlt-register-draft-v1';
 
@@ -329,14 +329,13 @@ export function loadDraft(): RegisterDraft | null {
 		if (!d || typeof d !== 'object' || !d.form) return null;
 		return {
 			...d,
-			// Cam kết "thông tin đúng sự thật", đồng ý xử lý dữ liệu và chữ ký luôn làm lại trước khi gửi
+			// Cam kết "thông tin đúng sự thật" và đồng ý xử lý dữ liệu luôn làm lại trước khi gửi
 			form: {
 				...EMPTY_FORM,
 				...d.form,
 				declared_true: false,
 				data_consent: false,
 				sensitive_consent: false,
-				signature_name: '',
 				website: '',
 			},
 			custom: d.custom ?? {},

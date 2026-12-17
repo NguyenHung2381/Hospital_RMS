@@ -8,18 +8,22 @@ const REGISTRATION_FILE_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
 const ACCEPT_MESSAGE = 'Hồ sơ chỉ nhận file PDF, JPG hoặc PNG.';
 
 const REGISTRATION_FILE_KINDS = {
-	// Nội viện: đơn đăng ký lập từ thông tin khai trên form (Phòng Đào tạo tự in khi cần) nên không
-	// phải tải về ký rồi nộp lại. Tờ trình cần khoa + Ban giám đốc duyệt nên được nộp bổ sung sau
-	// khi gửi đăng ký (trang tra cứu / cổng nhân viên): later = không bắt buộc lúc gửi, nhưng
-	// vẫn tính là "còn thiếu" trong hồ sơ cho tới khi nộp.
+	// Nội viện (2026-12-15): Đơn đăng ký học đã ký + tờ trình đã được khoa + Ban giám đốc duyệt đều
+	// BẮT BUỘC lúc gửi đăng ký. Đơn: tải bản điền sẵn trên form, in, ký tay, scan / chụp rồi đính kèm.
 	internal: [
+		{
+			key: 'application_signed',
+			label: 'Đơn đăng ký học đã ký',
+			required: true,
+			doc_type: null,
+			hint: 'Đơn đăng ký học tải ở mục trên, in ra, ký tay rồi scan hoặc chụp rõ nét. Nhiều trang thì gộp vào 1 file PDF.',
+		},
 		{
 			key: 'proposal_approved',
 			label: 'Tờ trình đã duyệt',
-			required: false,
-			later: true,
+			required: true,
 			doc_type: null,
-			hint: 'Tờ trình cử cán bộ kèm Bảng phân tích nhu cầu đào tạo, có xác nhận của Ban giám đốc. Nhiều trang thì gộp vào 1 file PDF. Chưa có thì gửi đăng ký trước, nộp bổ sung sau.',
+			hint: 'Tờ trình cử cán bộ kèm Bảng phân tích nhu cầu đào tạo, có xác nhận của Ban giám đốc. Nhiều trang thì gộp vào 1 file PDF.',
 		},
 	],
 	external: [
@@ -40,9 +44,10 @@ const REGISTRATION_FILE_KINDS = {
 		{
 			key: 'license',
 			label: 'Chứng chỉ hành nghề',
+			// Bắt buộc (TT Đào tạo chốt lại 2026-12-15); chưa có CCHN thì liên hệ Trung tâm Đào tạo – Chỉ đạo tuyến
 			required: true,
 			doc_type: 'license',
-			hint: 'Bản scan hoặc ảnh chụp chứng chỉ hành nghề / giấy phép hành nghề.',
+			hint: 'Bản scan hoặc ảnh chụp chứng chỉ hành nghề / giấy phép hành nghề. Chưa có chứng chỉ hành nghề: vui lòng liên hệ lại với Trung tâm Đào tạo – Chỉ đạo tuyến.',
 		},
 		{
 			key: 'decision',
@@ -62,15 +67,9 @@ const LEGACY_KIND = {
 	required: false,
 	doc_type: null,
 };
-// Loại đã thôi yêu cầu: đơn cũ đã nộp vẫn hiển thị (legacy), không nộp / thay mới được
-const RETIRED_KINDS = [
-	{
-		key: 'application_signed',
-		label: 'Đơn đăng ký đã ký',
-		required: false,
-		doc_type: null,
-	},
-];
+// Loại đã thôi yêu cầu: đơn cũ đã nộp vẫn hiển thị (legacy), không nộp / thay mới được.
+// 'application_signed' từng nằm ở đây (2026-12-14) rồi được yêu cầu lại cho nội viện (2026-12-15).
+const RETIRED_KINDS = [];
 
 const ALL_KINDS = [...REGISTRATION_FILE_KINDS.internal, ...REGISTRATION_FILE_KINDS.external];
 const UPLOADABLE_KINDS = ALL_KINDS.map((k) => k.key);

@@ -55,6 +55,7 @@ import { useModules } from "@/shared/hooks/useModules";
 import { stampToMs } from "@/shared/utils/formatDate";
 import { TUITION_STATE } from "../../tuition/types/tuition.type";
 import { useEnrollmentLearning, type EnrollmentLearning } from "../hooks/useEnrollmentLearning";
+import { pendingResultLabel } from "../utils/gradeStatus";
 import { bulkEnrollmentProgress, remindEnrollmentDossier } from "../api/enrollmentBulkApi";
 import { EnrollmentNotifyModal } from "./EnrollmentNotifyModal";
 import n from "./EnrollmentsTab.module.css";
@@ -71,7 +72,7 @@ import {
   removeClass,
   removeEnrollment,
 } from "../api/courseApi";
-import { canAddClass, classesOf, classLabel, classOfEnrollment } from "../utils/programClass";
+import { allClassesFull, classesOf, classLabel, classOfEnrollment } from "../utils/programClass";
 import { REGISTRATION_FILE_LABELS } from "../api/registrationApi";
 import { ClassDatesModal } from "./ClassDatesModal";
 import { ClassZaloGroupModal } from "./ClassZaloGroupModal";
@@ -229,6 +230,8 @@ const waitDays = (registeredAt: string) => {
   const ms = stampToMs(registeredAt);
   return Number.isNaN(ms) ? null : Math.max(0, Math.floor((Date.now() - ms) / DAY_MS));
 };
+/** Lý do khóa nút Duyệt (dòng và hàng loạt) khi khóa đã kết thúc hoặc đã chốt sổ. */
+const APPROVE_LOCKED_HINT = "Khóa đã kết thúc — không duyệt thêm học viên";
 /** Đơn chờ từ ngần này ngày trở lên thì đánh dấu đã chờ lâu. */
 const WAIT_LONG_DAYS = 7;
 
@@ -302,6 +305,8 @@ export function EnrollmentsTab({
   const canDelete = perms.has("courses:delete");
   const canUpdate = perms.has("courses:update");
   const canApprove = perms.has("courses:approve");
+  // Khóa đã kết thúc / đã chốt sổ: không duyệt thêm (server cũng chặn 409) — nút vẫn hiện nhưng khóa, kèm lý do
+  const approveLocked = !!course && (course.display_status === "completed" || !!course.closed_at);
   // Gửi thông báo cho các học viên đang chọn (null = đóng hộp thoại)
   const [notifyFor, setNotifyFor] = useState<Enrollment[] | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -549,8 +554,8 @@ export function EnrollmentsTab({
       : programLinks.find((l) => l.program_id === programFilter);
   const focusClasses = focusLink?.class_rule ? classesOf(focusLink) : [];
   const manyClasses = focusClasses.length > 1;
-  // Mọi lớp đã đầy ⇒ được "Mở thêm lớp"
-  const allFull = !!focusLink && canAddClass(focusLink);
+  // Mọi lớp đã đầy (chỉ để ghi chú — "Mở thêm lớp" được lúc nào cũng được)
+  const allFull = !!focusLink && allClassesFull(focusLink);
   const perm = usePermission();
   const canOpenClass = perm.has("courses:update");
   const canMoveClass = perm.has("courses:approve");
@@ -802,6 +807,8 @@ export function EnrollmentsTab({
       title: `${verb} học viên đã chọn?`,
       message: `${verb} ${ids.length} học viên đã chọn?`,
       confirmLabel: verb,
+      // "Hủy duyệt" cạnh nút "Hủy" dễ bấm nhầm ⇒ nút đóng gọi là "Giữ nguyên"
+      cancelLabel: verb.startsWith("Hủy") ? "Giữ nguyên" : undefined,
       tone: status === "rejected" ? "danger" : "default",
     });
     if (!ok) return;
@@ -820,6 +827,7 @@ export function EnrollmentsTab({
       multiline: true,
       maxLength: 500,
       confirmLabel: "Hủy duyệt",
+      cancelLabel: "Giữ nguyên",
       tone: "danger",
     });
     if (reason !== null) onDecide(en.id, "rejected", reason.trim() || undefined);
@@ -1006,6 +1014,7 @@ export function EnrollmentsTab({
       title: "Hủy mở lớp?",
       message: `Hủy mở lớp ${label}? Lớp quay về trạng thái chờ mở, học viên vẫn giữ chỗ và nhận email báo tạm hoãn (nếu có email).`,
       confirmLabel: "Hủy mở lớp",
+      cancelLabel: "Giữ nguyên",
       tone: "danger",
     });
     if (!ok) return;
@@ -1021,19 +1030,21 @@ export function EnrollmentsTab({
     }
   };
 
-  /** Mở thêm lớp: mọi lớp của chương trình đã đầy ⇒ thêm lớp, người chờ của khóa chuyển vào. */
+  /** Mở thêm lớp (lúc nào cũng được): thêm lớp cho chương trình, người chờ của khóa (nếu có)
+   *  chuyển vào; học viên đã duyệt thì cán bộ chọn rồi bấm "Chuyển … sang lớp N". */
   const [classBusy, setClassBusy] = useState(false);
   const addExtraClass = async () => {
     if (!course || !focusLink) return;
     const label = focusLink.program_code ?? focusLink.program_name;
     const waiting = focusLink.class_course_waiting ?? 0;
+    const newNo = Math.max(0, ...focusClasses.map((k) => k.class_no)) + 1;
     const ok = await confirmDialog({
       title: "Mở thêm lớp?",
-      message: `Mở lớp ${focusClasses.length + 1} cho chương trình ${label}.${
+      message: `Mở lớp ${newNo} cho chương trình ${label}.${
         waiting
           ? ` ${Math.min(waiting, focusLink.class_max ?? waiting)} người trong danh sách chờ của khóa sẽ được chuyển vào lớp mới (ai chờ lâu vào trước) và nhận email báo.`
-          : " Hiện chưa có ai trong danh sách chờ của khóa — người được duyệt tiếp theo sẽ vào lớp mới."
-      } Lớp mới cũng phải đủ sĩ số tối thiểu rồi bấm "Mở lớp" mới xếp lịch được.`,
+          : ""
+      } Học viên đã duyệt vẫn ở lớp cũ — chọn họ rồi bấm "Chuyển … sang lớp ${newNo}" để tách lớp. Mỗi lớp xếp lịch riêng ở tab Lịch học (chọn lớp khi thêm buổi; buổi không chọn lớp là buổi chung của mọi lớp). Lớp mới cũng phải đủ sĩ số tối thiểu rồi bấm "Mở lớp" mới xếp lịch được.`,
       confirmLabel: "Mở thêm lớp",
     });
     if (!ok) return;
@@ -1201,14 +1212,25 @@ export function EnrollmentsTab({
                 Xóa lớp
               </button>
             )}
+            {/* Chương trình 1 lớp: tách thêm lớp ở đây — nhiều lớp thì nút nằm cuối thanh tab lớp */}
+            {!manyClasses && (
+              <button
+                type="button"
+                className={allFull ? styles.classOpenBtn : styles.classActBtn}
+                disabled={classBusy}
+                onClick={addExtraClass}
+              >
+                <PlusSvg aria-hidden />
+                Mở thêm lớp
+              </button>
+            )}
           </div>
         )}
       </div>
     );
   };
-  /** Người chờ của khóa / lớp đã đầy. withAdd: kèm nút "Mở thêm lớp" (chương trình 1 lớp —
-   *  nhiều lớp thì nút nằm cuối thanh tab lớp). */
-  const renderWaitingNote = (l: CourseProgramLink, withAdd: boolean) => (
+  /** Người chờ của khóa / lớp đã đầy. */
+  const renderWaitingNote = (l: CourseProgramLink) => (
     <div className={styles.classNote}>
       {l.class_course_waiting > 0
         ? `${l.class_course_waiting} người của khóa đang trong danh sách chờ`
@@ -1218,16 +1240,6 @@ export function EnrollmentsTab({
       {allFull
         ? " — có thể mở thêm lớp cho đợt này."
         : " — lớp còn chỗ sẽ tự gọi người chờ vào."}
-      {withAdd && allFull && canOpenClass && (
-        <button
-          type="button"
-          className={styles.classOpenBtn}
-          disabled={classBusy}
-          onClick={addExtraClass}
-        >
-          <PlusSvg /> Mở thêm lớp
-        </button>
-      )}
     </div>
   );
 
@@ -1373,7 +1385,7 @@ export function EnrollmentsTab({
                   Không đạt
                 </Badge>
               ) : (
-                <span className={tbl.cellSub}>Chưa đủ điểm</span>
+                <span className={tbl.cellSub}>{pendingResultLabel(g)}</span>
               )}
               {c?.total != null && (
                 <span className={tbl.cellSub}>
@@ -1408,7 +1420,6 @@ export function EnrollmentsTab({
     const days = waiting ? waitDays(en.registered_at) : null;
     const codes = [
       en.practice_code && `Mã thực hành ${en.practice_code}`,
-      en.registration && `Mã ĐK ${en.registration.code}`,
     ].filter(Boolean);
     const detailLabel = course?.is_rolling ? "Hồ sơ thực hành" : "Hồ sơ ghi danh";
     return (
@@ -1585,9 +1596,20 @@ export function EnrollmentsTab({
             )}
             {canApprove && (en.status === "pending" || en.status === "rejected") && (
               <RowAction
-                title={en.status === "rejected" ? "Duyệt lại" : "Duyệt"}
+                title={
+                  approveLocked
+                    ? APPROVE_LOCKED_HINT
+                    : en.status === "rejected"
+                      ? "Duyệt lại"
+                      : "Duyệt"
+                }
+                aria-label={
+                  approveLocked
+                    ? `${en.status === "rejected" ? "Duyệt lại" : "Duyệt"} ${en.trainee_name} — ${APPROVE_LOCKED_HINT}`
+                    : undefined
+                }
                 tone="success"
-                disabled={busy}
+                disabled={busy || approveLocked}
                 onClick={() => onDecide(en.id, "approved")}
               >
                 <CheckSvg />
@@ -1753,7 +1775,7 @@ export function EnrollmentsTab({
                     {canApprove && selectedToApprove.length > 0 && (
                       <BulkButton
                         tone="success"
-                        disabled={busy}
+                        disabled={busy || approveLocked}
                         onClick={() => bulkDecide("approved")}
                       >
                         <CheckSvg /> {approveVerb} đã chọn
@@ -2009,7 +2031,13 @@ export function EnrollmentsTab({
           {/* Chương trình 1 lớp: dòng trạng thái lớp ngay dưới bộ lọc (như trước) */}
           {focusLink && !manyClasses && focusClasses.map((k) => renderClassNote(focusLink, k))}
           {focusLink && !manyClasses && focusClasses.length > 0 && (allFull || focusLink.class_course_waiting > 0) &&
-            renderWaitingNote(focusLink, true)}
+            renderWaitingNote(focusLink)}
+          {/* Lý do nút Duyệt bị khóa — hiện rõ, không chỉ nằm trong tooltip */}
+          {approveLocked && canApprove && filtered.some((e) => e.status === "pending" || e.status === "rejected") && (
+            <div className={styles.classNote} role="note">
+              {APPROVE_LOCKED_HINT}.
+            </div>
+          )}
         </div>
 
         {/* Chương trình có nhiều lớp (mở thêm lớp): mỗi lớp 1 tab — bảng chỉ còn học viên của lớp đang chọn */}
@@ -2048,7 +2076,7 @@ export function EnrollmentsTab({
                   }),
                 ]}
               />
-              {allFull && canOpenClass && (
+              {canOpenClass && (
                 <button
                   type="button"
                   className={styles.classAddBtn}
@@ -2072,7 +2100,7 @@ export function EnrollmentsTab({
                   .filter((k) => k.class_no === classFilter)
                   .map((k) => renderClassNote(focusLink, k))
               )}
-              {focusLink.class_course_waiting > 0 && renderWaitingNote(focusLink, false)}
+              {focusLink.class_course_waiting > 0 && renderWaitingNote(focusLink)}
             </div>
           </>
         )}

@@ -30,11 +30,12 @@ const programNameOf = async (programId) => {
 };
 
 /**
- * Xếp thư xác nhận vào hàng đợi. Chỉ gửi tới email ĐÃ xác minh (người gọi truyền).
+ * Xếp thư xác nhận vào hàng đợi (email người gọi truyền — email đã khai / email hồ sơ nhân sự).
  * @param {string | null | undefined} to
- * @param {{ fullName: string | null, code: string, course: Record<string, any>,
+ * @param {{ fullName: string | null, course: Record<string, any>,
  *   programId?: string | null, source?: string | null, kinds?: string[],
- *   failed?: { kind: string, label?: string }[], consentHash?: string | null }} info
+ *   failed?: { kind: string, label?: string }[], consentHash?: string | null,
+ *   zaloUrl?: string | null }} info
  *   kinds = loại giấy tờ người đăng ký đã gửi (registrationFileService.collectByKind);
  *   failed = giấy tờ chưa gắn được vào đơn (attachEach)
  */
@@ -45,7 +46,6 @@ const notifyReceived = (to, info) => {
 	const failedKinds = new Set((info.failed ?? []).map((f) => f.kind));
 	const model = {
 		fullName: info.fullName,
-		code: info.code,
 		courseName: info.course?.name ?? '',
 		coursePeriod: coursePeriodOf(info.course),
 		audience: info.source === 'internal' || info.source === 'external' ? info.source : null,
@@ -57,6 +57,7 @@ const notifyReceived = (to, info) => {
 		trackUrl: trainingCenter.appUrl('/tra-cuu-don-dang-ky'),
 		privacyUrl: trainingCenter.appUrl('/chinh-sach-du-lieu-dang-ky'),
 		maxAmendments: MAX_AMENDMENTS,
+		zaloUrl: info.zaloUrl ?? null,
 	};
 	mailQueue.enqueue('xác nhận đăng ký khóa đào tạo', async () => {
 		const full = {
@@ -66,7 +67,7 @@ const notifyReceived = (to, info) => {
 		};
 		await mailService.send({
 			to,
-			subject: trainingCenter.subjectOf(`Xác nhận đã nhận đơn đăng ký – mã ${info.code}`),
+			subject: trainingCenter.subjectOf('Xác nhận đã nhận đơn đăng ký khóa đào tạo'),
 			html: letter.renderRegistrationReceivedEmail(full),
 			text: letter.renderRegistrationReceivedText(full),
 			attachments: [mailService.LOGO_ATTACHMENT],

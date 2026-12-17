@@ -24,7 +24,8 @@ const { maxScore } = require('../../utils/seminarTest');
 const TEST_COLS = `t.id, t.seminar_id, t.title, t.sort_order, t.counts_for_cme, t.test_questions,
   t.test_open, t.test_date, t.test_start_time, t.test_end_date, t.test_end_time,
   t.test_duration_minutes, t.test_pass_score, t.test_score_scale, t.test_shuffle_questions,
-  t.test_shuffle_options, t.qr_token, t.qr_enabled, t.qr_counts_for_cme, t.created_at, t.updated_at`;
+  t.test_shuffle_options, t.qr_token, t.qr_enabled, t.qr_counts_for_cme, t.qr_allow_ticket_holders,
+  t.qr_require_check_in, t.created_at, t.updated_at`;
 // Bài làm — không trả test_answers (đáp án đã chọn) ra màn quản lý
 const SUBMISSION_COLS = `r.test_id, r.participant_id, r.test_correct, r.test_total, r.test_score,
   r.test_max_score, r.test_started_at, r.test_submitted_at, r.via`;
@@ -108,6 +109,8 @@ const normalize = (data, seminarId, { creating = false } = {}) => {
 		'counts_for_cme',
 		'qr_enabled',
 		'qr_counts_for_cme',
+		'qr_allow_ticket_holders',
+		'qr_require_check_in',
 	])
 		if (data[key] !== undefined) cols[key] = [sql.Bit, data[key] ? 1 : 0];
 

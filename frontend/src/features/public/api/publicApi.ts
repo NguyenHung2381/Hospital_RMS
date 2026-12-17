@@ -194,14 +194,10 @@ export interface RegisterPayload {
 	data_consent: boolean;
 	/** Đồng ý riêng cho dữ liệu nhạy cảm (Dân tộc) — không tích thì máy chủ không lưu trường đó */
 	sensitive_consent?: boolean;
-	/** Họ tên gõ lại để ký xác nhận — máy chủ đòi trùng full_name (không phân biệt hoa thường) */
-	signature_name: string;
 	/** Trường tùy chỉnh (Cấu hình form 'course_registration') */
 	custom?: CustomValues;
 	course_id: string;
 	program_id?: string;
-	/** Từ verifyRegistrationEmailOtp — bỏ qua khi máy chủ tắt OTP email */
-	email_token?: string;
 	captcha_token: string;
 	captcha_answer: string;
 	website?: string; // honeypot — luôn để trống, ẩn khỏi người dùng thật bằng CSS
@@ -215,10 +211,12 @@ export interface RegisterResult {
 	download_token: string;
 	/** Giấy tờ chưa gắn được vào đơn (đơn vẫn đã lưu) — nộp lại ở Tra cứu đơn. Máy chủ cũ không gửi. */
 	files_failed?: { kind: string; label: string }[];
+	/** Link nhóm Zalo của lớp (chương trình đã chọn) — null khi lớp chưa có nhóm. Máy chủ cũ không gửi. */
+	zalo_group_url?: string | null;
 }
 
 export type RegistrationFileKind =
-	| 'application_signed'
+	| 'application_signed' // nội viện
 	| 'proposal_approved' // nội viện
 	| 'national_id'
 	| 'degree'
@@ -305,7 +303,6 @@ export interface CourseRegistrationRules {
 	rules: string[];
 	/** Gợi ý "Nơi cấp" CCCD */
 	id_issue_places: string[];
-	email_otp_required: boolean;
 	attachments: RegistrationAttachmentRules;
 	/** Nguyên văn câu cam kết máy chủ sẽ lưu vào bản ghi xác nhận điện tử */
 	consent: RegistrationConsentText;
@@ -341,30 +338,6 @@ export const checkRegistrationStaff = (staff_number: string, full_name: string) 
 		body: JSON.stringify({ staff_number, full_name }),
 	});
 
-export interface EmailOtpPayload {
-	source: RegistrationSource;
-	email: string;
-	staff_number?: string;
-	full_name?: string;
-	captcha_token: string;
-	captcha_answer: string;
-}
-export interface EmailOtpChallenge {
-	challenge_id: string;
-	to_masked: string;
-	ttl_min: number;
-}
-export const requestRegistrationEmailOtp = (data: EmailOtpPayload) =>
-	request<EmailOtpChallenge>('/course-registration/email-otp', {
-		method: 'POST',
-		body: JSON.stringify(data),
-	});
-export const verifyRegistrationEmailOtp = (challenge_id: string, code: string) =>
-	request<{ email_token: string }>('/course-registration/email-otp/verify', {
-		method: 'POST',
-		body: JSON.stringify({ challenge_id, code }),
-	});
-
 /** Yếu tố xác thực của 1 đơn — luôn gửi trong body (POST), không đưa lên URL */
 export type RegistrationProof = { national_id: string } | { email: string } | { download_token: string };
 
@@ -384,7 +357,7 @@ export interface RegistrationStatus {
 	/** Yêu cầu về dữ liệu cá nhân đã gửi cho đơn này (mới nhất trước); null = chức năng đã tắt */
 	data_requests?: RegistrationDataRequest[] | null;
 }
-const registrationPath = (code: string, action: 'status' | 'details' | 'amend' | 'data-request') =>
+const registrationPath = (code: string, action: 'status' | 'application' | 'details' | 'amend' | 'data-request') =>
 	`/course-registration/${encodeURIComponent(code)}/${seg(action)}`;
 
 export const getRegistrationStatus = (code: string, proof: RegistrationProof) =>
@@ -392,6 +365,9 @@ export const getRegistrationStatus = (code: string, proof: RegistrationProof) =>
 		method: 'POST',
 		body: JSON.stringify(proof),
 	});
+/** Đơn đăng ký học (.docx) in từ bản khai đã gửi — trang Theo dõi đơn (CCCD / download_token, không nhận email) */
+export const downloadRegistrationApplication = (code: string, proof: { national_id: string } | { download_token: string }) =>
+	requestBlob(registrationPath(code, 'application'), { method: 'POST', body: JSON.stringify(proof) });
 /** Trang Theo dõi đơn đăng ký: mọi đơn của 1 số CCCD (mới nhất trước); không có đơn ⇒ lỗi 404 */
 export const findRegistrationsByNationalId = (national_id: string) =>
 	request<RegistrationStatus[]>('/course-registration/lookup', {
@@ -528,6 +504,14 @@ export interface DraftProposalPayload {
 	/** Để in năm sinh trong bảng danh sách */
 	dob?: string;
 }
+
+/** Đơn đăng ký học điền sẵn (.docx) — in, ký tay, nộp bản giấy ngày khai giảng. Nội viện: kèm mã NV. */
+export type DraftApplicationPayload = Omit<
+	RegisterPayload,
+	'rules_accepted' | 'declared_true' | 'data_consent' | 'sensitive_consent' | 'custom' | 'captcha_token' | 'captcha_answer' | 'website'
+>;
+export const downloadDraftApplication = (data: DraftApplicationPayload) =>
+	requestBlob('/course-registration/draft/application', { method: 'POST', body: JSON.stringify(data) });
 
 /** Tờ trình + Bảng phân tích nhu cầu nháp (.docx) */
 export const downloadDraftProposal = (data: DraftProposalPayload) =>
@@ -783,6 +767,18 @@ export interface SeminarTicketTest {
 		submitted_at: string | null;
 		/** Bài nộp qua QR chung của đề, không được tính vào điều kiện CME */
 		cme_excluded?: boolean;
+		/**
+		 * Chỉ trên vé: bài đã nộp qua QR chung (nhập họ tên). Vé coi như chưa làm và vẫn cho làm
+		 * lại (ghi đè bài này) — phòng người khác nhập tên làm thay.
+		 */
+		qr_result?: {
+			submitted_at: string;
+			score: number | null;
+			max_score: number | null;
+			passed: boolean | null;
+			/** Đề tính bài nộp qua QR chung vào điều kiện CME */
+			counts_for_cme: boolean;
+		} | null;
 		correct: number | null;
 		total: number | null;
 		score?: number | null;
@@ -849,6 +845,8 @@ export interface SeminarTestQrInfo {
 	seminar: SeminarTicket['seminar'];
 	/** Token trang đăng ký hội nghị (/hoi-nghi/<token>); null khi không còn nhận đăng ký */
 	register_token: string | null;
+	/** Chỉ người đã điểm danh mới vào làm bài */
+	require_check_in: boolean;
 	test: Pick<
 		SeminarTicketTest,
 		'title' | 'state' | 'window' | 'question_count' | 'max_score' | 'duration_minutes' | 'pass_score'
@@ -891,6 +889,8 @@ export interface SeminarTestAttempt {
 	approved: boolean;
 	seminar: SeminarTicket['seminar'];
 	qr_enabled: boolean;
+	/** Đề bắt buộc điểm danh mới làm bài qua QR chung */
+	require_check_in: boolean;
 	counts_for_cme: boolean;
 	test: SeminarTicketTest;
 }

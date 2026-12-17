@@ -121,6 +121,16 @@
 .nowrap {
 	white-space: nowrap;
 }
+/* Màn 1366px (vùng bảng ~1040px): khoảng ngày được xuống dòng sau "→", thẻ chương trình hẹp
+   lại — bảng vừa khung, cột Thao tác dính không che cột Học viên / Trạng thái (QA 2026-12-08) */
+@media (max-width: 1439px) {
+	.wrapNarrow {
+		white-space: normal;
+	}
+	.programTags {
+		max-width: 170px;
+	}
+}
 /* Nhãn "N chờ duyệt" bấm được → mở tab Học viên lọc sẵn Chờ duyệt */
 .pendingLink {
 	display: inline-block;
@@ -721,6 +731,37 @@ div.panelTable {
 	flex: 1;
 	min-width: 0;
 	line-height: 1.4;
+}
+/* Nhóm lớp Zalo khi tạo khóa theo lớp: tên chương trình | ô link */
+.zaloRows {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin-top: var(--space-2);
+}
+.zaloRow {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	gap: var(--space-3);
+	align-items: start;
+}
+.zaloName {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 38px;
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-700);
+	line-height: 1.4;
+}
+@media (max-width: 640px) {
+	.zaloRow {
+		grid-template-columns: 1fr;
+		gap: var(--space-1);
+	}
+	.zaloName {
+		min-height: 0;
+	}
 }
 .pickEmpty {
 	padding: var(--space-4);

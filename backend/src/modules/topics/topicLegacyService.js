@@ -21,6 +21,7 @@ const { norm } = require('../../utils/vietnameseText');
 const { httpError } = require('../../utils/httpError');
 const topicService = require('./topicService');
 const topicMemberService = require('./topicMemberService');
+const { withTopicName } = require('./topicApprovalService');
 const { emailFromStaffAccount } = require('./memberAccountEmail');
 const { topicScope, inDepartmentScope } = require('./topicPolicy');
 
@@ -162,7 +163,7 @@ const create = async (data, actor) => {
 		}
 	} catch (err) {
 		// Không để lại đề tài thiếu thành viên — người dùng nhập lại từ đầu
-		await topicService.remove(topic.id, actor.id).catch(() => {});
+		await topicService.remove(topic.id, actor.id, { skipStatusGuard: true }).catch(() => {});
 		throw err;
 	}
 
@@ -170,12 +171,17 @@ const create = async (data, actor) => {
 		(u) => hasPermission(u, 'topics', 'approve') || scopeOf(u, 'topics') === 'all',
 	);
 	await notifSvc
-		.pushWithEmail('topic_submitted', 'Có đề tài đã hoàn thành cần xác nhận', approvers, {
-			message: `${topic.title} — ${ctx.round.name}`,
-			refId: topic.id,
-			refType: 'topic',
-			mailEvent: 'TOPIC_SUBMITTED',
-		})
+		.pushWithEmail(
+			'topic_submitted',
+			withTopicName('Có đề tài đã hoàn thành cần xác nhận', topic.title),
+			approvers,
+			{
+				message: `${topic.title} — ${ctx.round.name}`,
+				refId: topic.id,
+				refType: 'topic',
+				mailEvent: 'TOPIC_SUBMITTED',
+			},
+		)
 		.catch(() => {}); // lỗi gửi thông báo không làm hỏng việc nhập
 
 	return topicService.getById(topic.id);

@@ -13,6 +13,7 @@ const { broadcast } = require('../events/eventService');
 const { paging } = require('../../utils/paging');
 const { remember, invalidate } = require('../../utils/cache');
 const { addSets } = require('../../utils/sqlUpdate');
+const { httpError } = require('../../utils/httpError');
 
 const CACHE_PREFIX = 'lookup:departments:';
 
@@ -143,20 +144,141 @@ const update = async (id, data, actorId) => {
 	return dept;
 };
 
-// Xóa khoa/phòng: gỡ liên kết (set NULL) mọi bản ghi đang trỏ tới khoa này
-// thay vì xóa kèm, để giữ lại user / đề tài. Riêng topic_related_departments có
-// department_id NOT NULL nên phải xóa dòng. Toàn bộ chạy trong 1 transaction:
-// câu nào lỗi thì withActorTransaction rollback cả.
+// ─── Xóa khoa/phòng ───────────────────────────────────────────────────────────
+// Trước đây xóa khoa = âm thầm gỡ (set NULL) users / đề tài khỏi khoa (QA 2026-12-08). Nay:
+//  - CHẶN (409) khi còn dữ liệu "thuộc về" khoa — người, học viên, khoa con, hồ sơ NCKH /
+//    đào tạo / hội nghị, lịch sử luân khoa: phải chuyển sang khoa khác trước, không mất dấu.
+//  - DỌN kèm các bảng chỉ là danh sách liên kết, không có nghĩa khi khoa không còn: đề tài
+//    phối hợp, khoa bắt buộc dự sinh hoạt khoa học, bài học gán khoa (CASCADE sẵn).
+// `blocks` = chặn xóa. Bảng / cột khớp FK tới departments ở baseline 02_constraints_indexes.
+const DEPT_USAGE = [
+	{
+		key: 'users',
+		label: 'tài khoản người dùng',
+		blocks: true,
+		sql: 'SELECT COUNT(*) FROM users WHERE department_id = @id',
+	},
+	{
+		key: 'trainees',
+		label: 'học viên',
+		blocks: true,
+		sql: 'SELECT COUNT(*) FROM trainees WHERE department_id = @id',
+	},
+	{
+		key: 'child_departments',
+		label: 'khoa/phòng trực thuộc',
+		blocks: true,
+		sql: 'SELECT COUNT(*) FROM departments WHERE parent_id = @id',
+	},
+	{
+		key: 'topics',
+		label: 'đề tài chủ trì',
+		blocks: true,
+		sql: 'SELECT COUNT(*) FROM topics WHERE department_id = @id',
+	},
+	{
+		key: 'topic_members',
+		label: 'thành viên đề tài ghi thuộc khoa',
+		blocks: true,
+		sql: 'SELECT COUNT(*) FROM topic_members WHERE department_id = @id',
+	},
+	{
+		key: 'training_programs',
+		label: 'chương trình đào tạo',
+		blocks: true,
+		sql: 'SELECT COUNT(*) FROM training_programs WHERE department_id = @id',
+	},
+	{
+		key: 'training_plans',
+		label: 'kế hoạch đào tạo',
+		blocks: true,
+		sql: 'SELECT COUNT(*) FROM training_plans WHERE department_id = @id',
+	},
+	{
+		key: 'seminars',
+		label: 'sinh hoạt khoa học do khoa tổ chức',
+		blocks: true,
+		sql: 'SELECT COUNT(*) FROM seminars WHERE organizer_department_id = @id',
+	},
+	{
+		key: 'cme_requirements',
+		label: 'yêu cầu CME',
+		blocks: true,
+		sql: 'SELECT COUNT(*) FROM cme_requirements WHERE department_id = @id',
+	},
+	{
+		key: 'enrollment_rotations',
+		label: 'lượt luân khoa của học viên',
+		blocks: true,
+		sql: 'SELECT COUNT(*) FROM enrollment_rotations WHERE department_id = @id',
+	},
+	{
+		key: 'topic_related_departments',
+		label: 'đề tài ghi khoa là đơn vị phối hợp',
+		blocks: false,
+		sql: 'SELECT COUNT(*) FROM topic_related_departments WHERE department_id = @id',
+	},
+	{
+		key: 'seminar_required_departments',
+		label: 'sinh hoạt khoa học yêu cầu khoa tham dự',
+		blocks: false,
+		sql: 'SELECT COUNT(*) FROM seminar_required_departments WHERE department_id = @id',
+	},
+	{
+		key: 'lesson_departments',
+		label: 'bài học gán cho khoa',
+		blocks: false,
+		sql: 'SELECT COUNT(*) FROM lesson_departments WHERE department_id = @id',
+	},
+];
+const USAGE_SQL = `SELECT ${DEPT_USAGE.map((u) => `(${u.sql}) AS ${u.key}`).join(', ')}`;
+
+// Đếm dữ liệu đang trỏ tới khoa. `tx` (tùy chọn): đếm trong transaction của remove().
+// Trả null nếu khoa không tồn tại.
+const usage = async (id, tx = null) => {
+	const req = tx ? tx.request() : (await getPool()).request();
+	const r = await req.input('id', sql.VarChar(20), id).query(`
+    SELECT d.id, d.name, u.* FROM departments d CROSS JOIN (${USAGE_SQL}) u WHERE d.id = @id
+    ${tx ? 'FOR UPDATE OF d' : ''}`);
+	const row = r.recordset[0];
+	if (!row) return null;
+	const items = DEPT_USAGE.map(({ key, label, blocks }) => ({
+		key,
+		label,
+		blocks,
+		count: Number(row[key]) || 0,
+	})).filter((it) => it.count > 0);
+	return {
+		id: row.id,
+		name: row.name,
+		can_delete: !items.some((it) => it.blocks),
+		items,
+	};
+};
+
+const describeBlockers = (u) =>
+	u.items
+		.filter((it) => it.blocks)
+		.map((it) => `${it.count} ${it.label}`)
+		.join(', ');
+
+// Danh sách liên kết dọn kèm (lesson_departments tự CASCADE). Chạy trong 1 transaction cùng
+// bước kiểm: câu nào lỗi thì withActorTransaction rollback cả.
 const REMOVE_DEPT_SQL = [
-	'UPDATE users SET department_id = NULL WHERE department_id = @id',
-	'UPDATE topics SET department_id = NULL WHERE department_id = @id',
-	'UPDATE topic_members SET department_id = NULL WHERE department_id = @id',
-	'UPDATE departments SET parent_id = NULL WHERE parent_id = @id',
 	'DELETE FROM topic_related_departments WHERE department_id = @id',
+	'DELETE FROM seminar_required_departments WHERE department_id = @id',
 	'DELETE FROM departments WHERE id = @id',
 ];
 const remove = async (id, actorId) => {
 	await withActorTransaction(actorId, async (tx) => {
+		const u = await usage(id, tx);
+		if (!u) throw httpError(404, 'Không tìm thấy khoa/phòng');
+		if (!u.can_delete)
+			throw httpError(
+				409,
+				`Không thể xóa khoa/phòng "${u.name}" vì còn ${describeBlockers(u)}. Hãy chuyển các dữ liệu này sang khoa/phòng khác trước khi xóa.`,
+				{ usage: u },
+			);
 		for (const text of REMOVE_DEPT_SQL) {
 			await tx.request().input('id', sql.VarChar(20), id).query(text);
 		}
@@ -165,4 +287,4 @@ const remove = async (id, actorId) => {
 	broadcast('update', { entity: 'department' });
 };
 
-module.exports = { getAll, getById, create, update, remove };
+module.exports = { getAll, getById, create, update, remove, usage };

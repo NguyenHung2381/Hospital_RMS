@@ -29,7 +29,7 @@ const {
 	isDeptAccountJoinedSql,
 } = require('../../utils/deptAccount');
 const { ROLE, requireRoleId, roleIdOf, inputRoleId } = require('../access/roleCodes');
-const { defaultPassword } = require('../../utils/passwordPolicy');
+const { defaultPassword, PASSWORD_MAX_AGE_DAYS } = require('../../utils/passwordPolicy');
 const { maskEmail } = require('../../utils/maskEmail');
 const { httpError } = require('../../utils/httpError');
 const { addSets } = require('../../utils/sqlUpdate');
@@ -71,15 +71,17 @@ const getGlobalStats = async (pool) => {
 	if (_statsCache && Date.now() - _statsCache.ts < STATS_TTL_MS) {
 		return _statsCache.data;
 	}
+	// pwd_warn: cùng tập với job nhắc đổi mật khẩu (jobs/accountMaintenanceJob.js) — không
+	// đếm password_changed_at NULL (trước đây tài khoản vừa tạo bị tính là "mật khẩu cũ").
 	const r = await (
 		await inputRoleId(pool.request(), 'trainee_role', ROLE.TRAINEE)
-	).query(`
+	).input('pwd_max_age', sql.Int, PASSWORD_MAX_AGE_DAYS).query(`
     SELECT
       COUNT(*) AS total,
       SUM(CASE WHEN is_active = 'true' THEN 1 ELSE 0 END) AS active,
       SUM(CASE WHEN is_active = 'false' THEN 1 ELSE 0 END) AS inactive,
-      SUM(CASE WHEN password_changed_at IS NULL
-               OR ${dateDiff('DAY', 'password_changed_at', nowSql)} > 90
+      SUM(CASE WHEN is_active = 'true' AND password_changed_at IS NOT NULL
+                AND ${dateDiff('DAY', 'password_changed_at', nowSql)} >= @pwd_max_age
           THEN 1 ELSE 0 END) AS pwd_warn
     FROM users u
     WHERE ${notTraineeSql('u')};

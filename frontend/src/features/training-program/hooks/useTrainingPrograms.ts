@@ -16,6 +16,7 @@ import { getLessonState, matchesLessonFilter, type LessonStateFilter } from '../
 import {
 	EMPTY_FORM,
 	getProgramStatus,
+	type DocumentFilter,
 	type ModalType,
 	type ProgramStatusFilter,
 	type TrainingProgram,
@@ -53,6 +54,7 @@ export function useTrainingPrograms() {
 	const [traineeTypeFilter, setTraineeTypeFilter] = useState('all');
 	const [statusFilter, setStatusFilter] = useState<ProgramStatusFilter>('all');
 	const [lessonFilter, setLessonFilter] = useState<LessonStateFilter>('all');
+	const [documentFilter, setDocumentFilter] = useState<DocumentFilter>('all');
 	const [detailProgram, setDetailProgram] = useState<TrainingProgram | null>(null);
 	const [detailTab, setDetailTab] = useState<DetailTab>('info');
 
@@ -63,6 +65,8 @@ export function useTrainingPrograms() {
 	});
 	useRealtimeUpdate('training_program', refreshData);
 	useRealtimeUpdate('program_lesson', refreshData);
+	// Thêm / xóa tài liệu đổi document_count — bộ lọc "Chưa có tài liệu"
+	useRealtimeUpdate('program_document', refreshData);
 
 	const crud = useCrudActions<TrainingProgram, TrainingProgramFormData, NonNullable<ModalType>>({
 		api: API,
@@ -110,6 +114,8 @@ export function useTrainingPrograms() {
 				return false;
 			if (statusFilter !== 'all' && getProgramStatus(p) !== statusFilter) return false;
 			if (!matchesLessonFilter(getLessonState(p), lessonFilter)) return false;
+			const hasDocs = (p.document_count ?? 0) > 0;
+			if (documentFilter === 'none' ? hasDocs : documentFilter === 'has' && !hasDocs) return false;
 			if (
 				trainingTypeFilter === 'none'
 					? p.training_type_id
@@ -118,7 +124,7 @@ export function useTrainingPrograms() {
 				return false;
 			return true;
 		});
-	}, [programs, search, departmentFilter, traineeTypeFilter, statusFilter, trainingTypeFilter, lessonFilter]);
+	}, [programs, search, departmentFilter, traineeTypeFilter, statusFilter, trainingTypeFilter, lessonFilter, documentFilter]);
 
 	const hasActiveFilter =
 		!!search.trim() ||
@@ -126,6 +132,7 @@ export function useTrainingPrograms() {
 		traineeTypeFilter !== 'all' ||
 		statusFilter !== 'all' ||
 		lessonFilter !== 'all' ||
+		documentFilter !== 'all' ||
 		trainingTypeFilter !== 'all';
 
 	const { page, setPage, pageSize, handlePageSize, totalPages, safePage, paged } =
@@ -161,12 +168,18 @@ export function useTrainingPrograms() {
 		setPage(1);
 	}, [setPage]);
 
+	const handleDocumentFilter = useCallback((v: DocumentFilter) => {
+		setDocumentFilter(v);
+		setPage(1);
+	}, [setPage]);
+
 	const clearFilters = useCallback(() => {
 		setSearch('');
 		setDepartmentFilter('all');
 		setTraineeTypeFilter('all');
 		setStatusFilter('all');
 		setLessonFilter('all');
+		setDocumentFilter('all');
 		setTrainingTypeFilter('all');
 		setPage(1);
 	}, [setPage]);
@@ -189,6 +202,7 @@ export function useTrainingPrograms() {
 		traineeTypeFilter,
 		statusFilter,
 		lessonFilter,
+		documentFilter,
 		departmentOptions,
 		hasActiveFilter,
 		...crud,
@@ -214,6 +228,7 @@ export function useTrainingPrograms() {
 		handleTraineeTypeFilter,
 		handleStatusFilter,
 		handleLessonFilter,
+		handleDocumentFilter,
 		handleTrainingTypeFilter,
 		clearFilters,
 		handlePageSize,

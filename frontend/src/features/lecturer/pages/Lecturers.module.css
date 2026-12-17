@@ -187,3 +187,30 @@
 		transform: translateY(0) scale(1);
 	}
 }
+
+/* ── Tab người hướng dẫn: bộ lọc (tìm · khoa hướng dẫn · rà soát) ─────────── */
+.filterSelect {
+	composes: filterSelect from '@/shared/components/Table/Table.module.css';
+}
+.deptFilter {
+	width: 220px;
+}
+/* SearchableSelect cỡ sm chỉ cao 30px — kéo bằng ô tìm / ô chọn (36px) cho thẳng hàng */
+.deptFilter button[aria-haspopup] {
+	min-height: 36px;
+}
+/* Màn vừa: 3 ô chia đều 1 hàng thay vì flex-wrap để ô cuối rớt dòng một mình.
+   Điện thoại (≤640): theo luật chung của Table.module.css. */
+@media (min-width: 641px) and (max-width: 1279px) {
+	.tableControls.mentorControls {
+		flex: 1 1 100%;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	.tableControls.mentorControls > *,
+	.tableControls.mentorControls > :first-child input,
+	.tableControls.mentorControls select {
+		width: 100%;
+		min-width: 0 !important;
+	}
+}

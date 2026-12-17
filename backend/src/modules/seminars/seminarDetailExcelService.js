@@ -5,7 +5,9 @@
  *                              → sửa rồi nhập lại được; thêm cột điểm danh,
  *                              bài test, CME.
  *   - sheet "Bài học"        : chương trình hội nghị (seminars.agenda).
- * parts = ['participants', 'agenda'] để chỉ xuất một phần (sheet "Thông tin" luôn có).
+ *   - sheet "CME nội viện" / "CME ngoại viện" (hội nghị có cấp CME): người đã có số CME,
+ *                              nội viện xếp theo khoa/phòng, ngoại viện theo đơn vị (seminarCmeExcel).
+ * parts = ['participants', 'agenda', 'cme'] để chỉ xuất một phần (sheet "Thông tin" luôn có).
  */
 const { lazyRequire } = require('../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
@@ -17,6 +19,12 @@ const { parseAgenda, testWindow } = require('../../utils/seminarSchedule');
 const { isPassed, maxScore, participantScore, scaleMax } = require('../../utils/seminarTest');
 const { fmtDateUTC: fmtDate, fmtDateVN } = require('../../utils/vnDate');
 const { vnWall } = require('../../utils/dbTime');
+const {
+	addCmeSplitSheets,
+	PARTICIPATION_LABELS,
+	GENDER_LABELS,
+	CME_STATUS_LABELS,
+} = require('./seminarCmeExcel');
 
 const EVENT_TYPE_LABELS = {
 	conference: 'Hội nghị',
@@ -28,21 +36,7 @@ const EVENT_TYPE_LABELS = {
 	other: 'Khác',
 };
 const SCOPE_LABELS = { external: 'Đơn vị ngoài tổ chức', hosted: 'Bệnh viện tổ chức' };
-const PARTICIPATION_LABELS = {
-	attendee: 'Đại biểu',
-	speaker: 'Báo cáo viên',
-	chair: 'Chủ tọa',
-	organizer: 'Ban tổ chức',
-	trainee: 'Học viên',
-};
 const SOURCE_LABELS = { internal: 'Nội viện', external: 'Ngoại viện' };
-const GENDER_LABELS = { male: 'Nam', female: 'Nữ', other: 'Khác' };
-const CME_STATUS_LABELS = {
-	none: 'Chưa cấp',
-	pending: 'Chờ cấp',
-	issued: 'Đã cấp',
-	signed: 'Đã ký nhận',
-};
 
 const pad2 = (n) => String(n).padStart(2, '0');
 // Giờ VN dạng Date (vnWall) → 'HH:mm dd/mm/yyyy'
@@ -177,6 +171,8 @@ const participantColumns = (s) => {
 		...(hosted
 			? [
 					{ key: 'checked_in_at', header: 'Điểm danh lúc', width: 17 },
+					// Ban tổ chức tích "Đã làm bài kiểm tra" (vd làm trên giấy)
+					{ key: 'test_done_at', header: 'Tích làm bài KT lúc', width: 17 },
 					// Mỗi đề kiểm tra một nhóm cột (khoá test_<mã đề>_*)
 					...testsWithQuestions(s).flatMap((t) => [
 						{ key: `test_${t.id}_score`, header: `Điểm: ${t.title}`, width: 12 },
@@ -213,7 +209,8 @@ const addParticipantSheet = (wb, s) => {
 			stt: i + 1,
 			title_prefix: p.title_prefix ?? '',
 			full_name: p.full_name,
-			dob: p.dob ? fmtDate(p.dob) : (p.dob_text ?? ''),
+			// Nội viện thường không tự khai ngày sinh ⇒ lấy từ tài khoản (như sheet CME, sổ cấp CME)
+			dob: p.dob ? fmtDate(p.dob) : p.dob_text || (p.user_dob ? fmtDate(p.user_dob) : ''),
 			gender: GENDER_LABELS[p.gender] ?? p.gender ?? '',
 			organization: p.organization ?? '',
 			department_raw: p.department_raw || p.user_department_name || '',
@@ -228,6 +225,7 @@ const addParticipantSheet = (wb, s) => {
 			email: p.email ?? '',
 			cme_mailing_address: p.cme_mailing_address ?? '',
 			checked_in_at: fmtStamp(p.checked_in_at),
+			test_done_at: fmtStamp(p.test_done_at),
 			...Object.assign({}, ...tests.map((t) => testCells(t, resultOf(p, t)))),
 			cme_certificate_no: p.cme_certificate_no ?? '',
 			cme_year: p.cme_year ?? '',
@@ -267,7 +265,7 @@ const addAgendaSheet = (wb, s, agenda) => {
 	xl.styleBody(ws);
 };
 
-const PARTS = ['participants', 'agenda'];
+const PARTS = ['participants', 'agenda', 'cme'];
 
 /** Trả về null nếu không tìm thấy hội nghị. */
 const exportWorkbook = async (seminarId, parts = PARTS) => {
@@ -281,6 +279,11 @@ const exportWorkbook = async (seminarId, parts = PARTS) => {
 	addInfoSheet(wb, s, agenda.length);
 	if (want.has('participants')) addParticipantSheet(wb, s);
 	if (want.has('agenda')) addAgendaSheet(wb, s, agenda);
+	if (want.has('cme') && s.grants_cme) {
+		addCmeSplitSheets(wb, s.participants, {
+			subtitle: [s.title, seminarWhen(s)].filter(Boolean).join(' · '),
+		});
+	}
 	return { wb, seminar: s };
 };
 

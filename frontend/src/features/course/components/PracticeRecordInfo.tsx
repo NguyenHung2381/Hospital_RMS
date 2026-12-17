@@ -333,6 +333,9 @@ export function PracticeRecordInfo({
 					<CfgField cfg={cfg} name='practice_form' {...save('practice_form')} htmlFor={fid('practice_form')} label='Hình thức hành nghề'>
 						{pick('practice_form', catalogs.forms, '-- Chọn hình thức --')}
 					</CfgField>
+					<CfgField cfg={cfg} name='vehicle_plate' {...save('vehicle_plate')} htmlFor={fid('vehicle_plate')} label='Biển số xe (giấy gửi xe)'>
+						{text('vehicle_plate', 'VD: 37K2-683.50')}
+					</CfgField>
 					<div
 						className={styles.hint}
 						style={full}

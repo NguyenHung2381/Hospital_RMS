@@ -141,7 +141,8 @@ auth.authenticate = (req, _res, next) => {
 
 const regService = require('../../src/modules/training/registration/courseRegistrationService');
 const calls = { attach: [], renderApplication: [], renderProposal: [], listByStaff: [] };
-regService.getByEnrollment = async (id) => (REGS[id] ? { ...REGS[id], snapshot: {} } : null);
+regService.getByEnrollment = async (id) =>
+	REGS[id] ? { ...REGS[id], snapshot: { full_name: `Người ${id}` } } : null;
 regService.listByStaff = async (uid) => {
 	calls.listByStaff.push(uid);
 	return Object.values(REGS).filter((r) => r.staff_user_id === uid);
@@ -240,14 +241,18 @@ test('danh sách bản khai chỉ lấy theo tài khoản đang đăng nhập; �
 		'waiting',
 	]);
 	assert.equal(mine.can_upload, true);
-	// Nội viện: chỉ còn tờ trình (nộp bổ sung sau) — chưa nộp thì vẫn là việc cần làm
+	// Nội viện: đơn đã ký + tờ trình (bắt buộc) — chưa nộp thì vẫn là việc cần làm
 	assert.deepEqual(
 		mine.files.map((x) => [x.kind, x.uploaded_at]),
-		[['proposal_approved', null]],
+		[
+			['application_signed', null],
+			['proposal_approved', null],
+		],
 	);
-	assert.deepEqual(mine.files_missing, ['proposal_approved']);
-	assert.deepEqual(mine.todo, ['Chưa nộp Tờ trình đã duyệt']);
+	assert.deepEqual(mine.files_missing, ['application_signed', 'proposal_approved']);
+	assert.deepEqual(mine.todo, ['Chưa nộp Đơn đăng ký học đã ký', 'Chưa nộp Tờ trình đã duyệt']);
 	const ext = data.find((r) => r.enrollment_id === 'E_A2');
+	// Ngoại viện: quyết định cử đi học không bắt buộc
 	assert.deepEqual(ext.files_missing, ['national_id', 'degree', 'license']);
 	assert.equal(ext.todo.length, 3);
 	assert.equal(ext.todo[0], 'Chưa nộp Căn cước công dân');
@@ -274,7 +279,7 @@ test('danh sách bản khai: file đã nộp có link (của chính mình); đơ
 		assert.equal(legacy.kind, 'dossier');
 		assert.equal(legacy.legacy, true);
 		assert.equal(legacy.file_url, '/uploads/training/course_registration/E_A/gop.pdf');
-		assert.equal(mine.files.length, 2, 'tờ trình + dòng file gộp cũ');
+		assert.equal(mine.files.length, 3, 'đơn đã ký + tờ trình + dòng file gộp cũ');
 
 		FILE_ROWS.E_A = [];
 		REGS.E_A.enrollment_status = 'rejected';
@@ -282,7 +287,7 @@ test('danh sách bản khai: file đã nộp có link (của chính mình); đơ
 		mine = data.find((r) => r.enrollment_id === 'E_A');
 		assert.equal(mine.can_upload, false);
 		assert.deepEqual(mine.todo, []);
-		assert.equal(mine.files_missing.length, 1, 'vẫn báo thiếu nhưng không còn việc cần làm');
+		assert.equal(mine.files_missing.length, 2, 'vẫn báo thiếu nhưng không còn việc cần làm');
 	} finally {
 		REGS.E_A.enrollment_status = 'pending';
 		delete FILE_ROWS.E_A;
@@ -299,7 +304,9 @@ test('tải Đơn của người khác / bản khai không gắn nhân viên ⇒
 	const res = await get('U_C', '/course-registrations/E_C/application');
 	assert.equal(res.status, 200);
 	assert.match(res.headers.get('content-disposition'), /don\.docx/);
-	assert.equal(calls.renderApplication[0].registration_code, 'DKC');
+	assert.equal(calls.renderApplication[0].snapshot.full_name, 'Người E_C');
+	// Đơn không còn in mã đăng ký ⇒ không truyền xuống
+	assert.equal('registration_code' in calls.renderApplication[0], false);
 });
 
 test('nộp hồ sơ cho bản khai của người khác ⇒ 404, không ghi file nào xuống đĩa', async () => {
@@ -317,13 +324,14 @@ test('loại hồ sơ không thuộc đối tượng của đơn ⇒ 400 trướ
 	for (const [id, kind] of [
 		['E_A', 'national_id'],
 		['E_A2', 'proposal_approved'],
+		['E_A2', 'application_signed'],
 	]) {
 		const res = await upload('U_A', id, kind);
 		assert.equal(res.status, 400, `${id}/${kind}`);
 		assert.equal((await res.json()).message, 'Loại hồ sơ không hợp lệ cho đơn này.');
 	}
-	// Đơn đăng ký đã ký thôi yêu cầu ⇒ không còn trong danh sách nộp được
-	for (const kind of ['dossier', 'khong-co', 'application_signed']) {
+	// File gộp cũ / loại lạ ⇒ không có trong danh sách nộp được
+	for (const kind of ['dossier', 'khong-co']) {
 		const res = await upload('U_A', 'E_A', kind);
 		assert.equal(res.status, 400, kind);
 		// Lỗi validator: message chung của validate(), câu riêng nằm ở errors[].msg
@@ -357,7 +365,7 @@ test('nộp file cho bản khai của chính mình ⇒ attach đúng mã đơn +
 	assert.equal(first.message, 'Đã nộp hồ sơ, chờ Trung tâm Đào tạo xét duyệt');
 	assert.deepEqual(Object.keys(data).sort(), ['files_missing', 'kind', 'uploaded_at']);
 	assert.equal(data.kind, 'proposal_approved');
-	assert.deepEqual(data.files_missing, ['proposal_approved']);
+	assert.deepEqual(data.files_missing, ['application_signed', 'proposal_approved']);
 	// Ngoại viện (đơn của chính mình) — loại của ngoại viện, truyền cả trainee_id cho attach
 	res = await upload('U_A', 'E_A2', 'degree');
 	assert.equal(res.status, 200, await res.clone().text());

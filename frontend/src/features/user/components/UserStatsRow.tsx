@@ -68,7 +68,9 @@ export function UserStatsRow({
 					<div className={styles.statValue}>
 						{loading ? <Skeleton width={50} height={28} style={{ verticalAlign: 'middle' }} /> : pwdWarn}
 					</div>
-					<div className={styles.statLabel}>Mật khẩu cũ &gt;90 ngày</div>
+					{/* Cùng tập với job nhắc đổi mật khẩu (backend accountMaintenanceJob): tài khoản
+					    đang hoạt động đã đặt mật khẩu từ 90 ngày trở lên — tài khoản mới chưa tính */}
+					<div className={styles.statLabel}>Mật khẩu cũ từ 90 ngày</div>
 					<div className={`${styles.statDelta} ${styles.deltaDown}`}>
 						{loading ? <Skeleton width={80} height={14} /> : 'Cần nhắc đổi mật khẩu'}
 					</div>

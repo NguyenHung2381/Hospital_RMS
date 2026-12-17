@@ -177,15 +177,7 @@ export function UserTable({
 										</div>
 									</td>
 									<td className={styles.td}>
-										<div
-											style={{
-												fontSize: 13,
-												color: 'var(--color-gray-700)',
-												fontWeight: 500,
-											}}
-										>
-											{getDeptName(u.department_id)}
-										</div>
+										<div className={styles.deptText}>{getDeptName(u.department_id)}</div>
 									</td>
 									<td className={styles.td}>
 										<div>

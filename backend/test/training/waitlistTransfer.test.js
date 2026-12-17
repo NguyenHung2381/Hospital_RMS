@@ -22,6 +22,10 @@ install(async (text, inputs) => {
 });
 require('../../src/modules/events/eventService').broadcast = () => {};
 require('../../src/modules/notifications/mailQueue').enqueue = () => {};
+// transfer() kiểm khóa đích chưa kết thúc / chưa chốt sổ trước khi chuyển (QA 2026-12-08)
+const courseService = require('../../src/modules/training/courses/courseService');
+let course = { id: 'KH2', display_status: 'in_progress', closed_at: null };
+courseService.getById = async () => course;
 const notificationService = require('../../src/modules/notifications/notificationService');
 const svc = require('../../src/modules/training/courses/waitlistTransferService');
 
@@ -90,4 +94,19 @@ test('2 hồ sơ chờ của cùng học viên ⇒ chỉ chuyển 1; lỗi báo 
 	assert.deepEqual(out, { moved: 2, skipped: 1, full: 0 });
 	const upd = log.find((x) => x.text.includes('UPDATE course_enrollments'));
 	assert.deepEqual(JSON.parse(upd.inputs.ids), ['E1', 'E2']);
+});
+
+test('khóa đích đã kết thúc / đã chốt sổ ⇒ 409, không ghi gì', async () => {
+	classes = [cls(1, 0, { class_count: 1, class_max: 5 })];
+	candidates = [cand('E1', 'T1', 'KH_A')];
+	for (const c of [
+		{ id: 'KH2', display_status: 'completed', closed_at: null },
+		{ id: 'KH2', display_status: 'in_progress', closed_at: '2026-12-01T00:00:00.000Z' },
+	]) {
+		course = c;
+		log.length = 0;
+		await assert.rejects(svc.transfer('KH2', ['E1'], 'U1'), { statusCode: 409 });
+		assert.ok(!log.some((x) => x.text.includes('UPDATE course_enrollments')));
+	}
+	course = { id: 'KH2', display_status: 'in_progress', closed_at: null };
 });

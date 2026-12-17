@@ -1,6 +1,6 @@
 /**
  * trainingCenter.js — phần chung của các thư Trung tâm Đào tạo & CĐT gửi người học theo mẫu Word
- * của Trung tâm (mã xác minh email, xác nhận đã nhận đăng ký, thông báo trúng tuyển): tiền tố
+ * của Trung tâm (xác nhận đã nhận đăng ký, thông báo trúng tuyển): tiền tố
  * tiêu đề, địa chỉ, người liên hệ hỗ trợ và đường dẫn vào hệ thống.
  */
 const systemSettingService = require('../settings/systemSettingService');

@@ -6,7 +6,7 @@ import { formatDateTimeVN } from '@/shared/utils/formatDate';
 import type { SeminarParticipant } from '../../types/seminar.type';
 import sem from '../../pages/Seminar.module.css';
 import s from './Detail.module.css';
-import { fullName } from './detailUtils';
+import { fullName, submittedOnline } from './detailUtils';
 import type { DetailActions } from './types';
 
 /**
@@ -146,6 +146,79 @@ export function GuestApproveAction({
 			}}
 		>
 			<CheckSvg /> {busy ? 'Đang ghi...' : 'Duyệt'}
+		</button>
+	);
+}
+
+
+/**
+ * Tích "Đã làm bài kiểm tra" (vd làm bài trên giấy) — như điểm danh tay: đã tích → nhãn + "Huỷ";
+ * chưa → nút "Tích làm bài" cho người có quyền sửa hội nghị. Người đã nộp bài trực tuyến tự tính
+ * là đã làm bài. Chỉ để theo dõi — điều kiện cấp CME vẫn xét bài nộp trực tuyến.
+ */
+export function TestDoneAction({
+	p,
+	actions,
+	canUpdate,
+}: {
+	p: SeminarParticipant;
+	actions: Pick<DetailActions, 'markTestDone' | 'unmarkTestDone'>;
+	canUpdate: boolean;
+}) {
+	const [busy, setBusy] = useState(false);
+	if (p.test_done_at)
+		return (
+			<span className={s.inlineGroup}>
+				<span title={`Ban tổ chức tích lúc ${formatDateTimeVN(p.test_done_at)}`}>
+					<Badge
+						tone='green'
+						dot
+					>
+						Đã làm bài
+					</Badge>
+				</span>
+				{canUpdate && (
+					<button
+						type='button'
+						className={s.btnUndo}
+						onClick={() => actions.unmarkTestDone(p)}
+						aria-label={`Bỏ tích làm bài của ${fullName(p)}`}
+						title='Bỏ tích đã làm bài'
+					>
+						Huỷ
+					</button>
+				)}
+			</span>
+		);
+	if (submittedOnline(p))
+		return (
+			<span title='Đã nộp bài kiểm tra trực tuyến'>
+				<Badge
+					tone='green'
+					dot
+				>
+					Đã nộp bài
+				</Badge>
+			</span>
+		);
+	if (!canUpdate) return <span className={sem.muted}>Chưa làm bài</span>;
+	return (
+		<button
+			type='button'
+			className={s.btnCheckin}
+			disabled={busy}
+			aria-label={`Tích đã làm bài kiểm tra cho ${fullName(p)}`}
+			title='Đánh dấu người này đã làm bài kiểm tra (vd làm bài trên giấy)'
+			onClick={async () => {
+				setBusy(true);
+				try {
+					await actions.markTestDone(p);
+				} finally {
+					setBusy(false);
+				}
+			}}
+		>
+			<CheckSvg /> {busy ? 'Đang ghi...' : 'Tích làm bài'}
 		</button>
 	);
 }

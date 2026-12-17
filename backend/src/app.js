@@ -314,6 +314,11 @@ app.use(
 	require('./modules/training/lecturers/lecturers.routes'),
 );
 app.use(
+	`${API}/practice-mentors`,
+	requireModule('TRAINING'),
+	require('./modules/training/mentors/practiceMentors.routes'),
+);
+app.use(
 	`${API}/courses`,
 	requireModule('TRAINING'),
 	require('./modules/training/courses/courses.routes'),

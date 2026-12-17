@@ -18,6 +18,7 @@ const ENROLLMENT_FIELDS = {
 	total_duration: sql.NVarChar(50),
 	practice_location: sql.NVarChar(500),
 	sending_unit: sql.NVarChar(200),
+	vehicle_plate: sql.NVarChar(20),
 	main_mentor_user_id: sql.VarChar(20),
 	progress_status: sql.VarChar(15),
 	progress_reason: sql.NVarChar(500),
@@ -54,6 +55,7 @@ const KEEP_IF_BLANK = new Set([
 	'total_duration',
 	'practice_location',
 	'sending_unit',
+	'vehicle_plate',
 	'main_mentor_user_id',
 	// null = sổ không đánh dấu "Đã hoàn thành" / "Nghỉ học" ⇒ giữ trạng thái (không mở lại hồ
 	// sơ đã hoàn thành); hồ sơ mới thì 'in_progress' (xem câu INSERT)
@@ -153,6 +155,7 @@ const writeRecord = async (pool, it, traineeId, courseId, actorId) => {
 		total_duration: cut(rec.total_duration, 50),
 		practice_location: cut(rec.practice_location, 500),
 		sending_unit: cut(rec.sending_unit, 200),
+		vehicle_plate: cut(rec.vehicle_plate, 20),
 		main_mentor_user_id: it.main_mentor?.user_id ?? null,
 		progress_status: rec.dropped ? 'dropped' : rec.completed ? 'completed' : null,
 		// Lý do nghỉ = nguyên văn ô "đã hoàn thành" của sổ 2026 ("Nghỉ học 25/3", "K làm GXN"…)

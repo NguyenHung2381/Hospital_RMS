@@ -265,33 +265,17 @@ async function buildMentorList() {
 	return wb.xlsx.writeBuffer();
 }
 
-test('Phụ lục 1: tiêu đề 2 dòng, mark_mentor đánh dấu NHD đủ điều kiện + số năm kinh nghiệm', async () => {
+test('Phụ lục 1 (có cột "Số năm kinh nghiệm") gửi nhầm vào màn CCHN ⇒ 400, không ghi gì', async () => {
 	const buffer = await buildMentorList();
 	const wb = await loadWorkbook(buffer);
 	const { cols } = findHeader(wb, COLUMN_MATCHERS, (c) => !!(c.staff_no && c.license_no));
 	assert.equal(cols.staff_no, 2);
-	assert.equal(cols.department_hint, 3, '"Khoa/phòng/TT" là cột khoa để cảnh báo');
-	assert.equal(cols.license_no, 7);
 	assert.equal(cols.experience_years, 12);
-
-	const plain = await importExcel({ buffer, dry_run: true }, 'ADMIN');
-	assert.ok(
-		!plain.rows.some((r) => r.changes.some((c) => c.field === 'mentor_eligible')),
-		'không bật thì không đánh dấu',
-	);
-
-	const res = await importExcel({ buffer, dry_run: true, mark_mentor: true }, 'ADMIN');
-	const [a, b] = res.rows;
-	assert.equal(a.values.mentor_eligible, true);
-	assert.equal(a.values.experience_years, 31);
-	assert.equal(b.values.mentor_eligible, true);
-	assert.equal(b.values.experience_years, undefined);
-	assert.ok(b.warnings.some((w) => /Số năm kinh nghiệm "năm" không hợp lệ/.test(w)));
-	assert.deepEqual(res.columns.sort(), ['experience_years', 'mentor_eligible']);
-	// Cột CCHN của Phụ lục 1 (ghi tắt "SYT Nghệ An") không ghi đè hồ sơ CCHN
-	assert.ok(
-		res.rows.every((r) =>
-			r.changes.every((c) => ['mentor_eligible', 'experience_years'].includes(c.field)),
-		),
-	);
+	const before = log.length;
+	await assert.rejects(importExcel({ buffer, dry_run: true }, 'ADMIN'), (err) => {
+		assert.equal(err.statusCode ?? err.status, 400);
+		assert.match(err.message, /tab Người hướng dẫn thực hành/);
+		return true;
+	});
+	assert.equal(log.length, before, 'chưa truy vấn CSDL');
 });

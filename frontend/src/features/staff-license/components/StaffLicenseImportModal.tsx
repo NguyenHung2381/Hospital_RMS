@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckSvg, UploadSvg, WarnSvg } from '@/assets/icons';
-import { Badge, FileDropzone, Modal, ToggleField } from '@/shared/components';
+import { Badge, FileDropzone, Modal } from '@/shared/components';
 import { ImportTemplateNote } from '@/shared/components/Excel/ImportTemplateNote';
 import { FormField } from '@/shared/components/Input/FormField';
 import { InlineLoading } from '@/shared/components/Loading';
@@ -14,17 +14,12 @@ import styles from '../pages/StaffLicenses.module.css';
 import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const GENDER_LABELS: Record<string, string> = { male: 'Nam', female: 'Nữ', other: 'Khác' };
-// Giá trị cũ / mới: chuỗi, số (số năm kinh nghiệm) hoặc true/false (NHD đủ điều kiện)
-const fmt = (field: string, v: string | number | boolean | null) =>
-	field === 'mentor_eligible'
-		? v
-			? 'Có'
-			: 'Không'
-		: field.endsWith('_date') || field === 'date_of_birth'
-			? formatDateOr(v as string | null)
-			: field === 'gender'
-				? (GENDER_LABELS[String(v ?? '')] ?? v ?? '—')
-				: String(v ?? '—');
+const fmt = (field: string, v: string | null) =>
+	field.endsWith('_date') || field === 'date_of_birth'
+		? formatDateOr(v)
+		: field === 'gender'
+			? (GENDER_LABELS[String(v ?? '')] ?? v ?? '—')
+			: String(v ?? '—');
 
 // Cập nhật CCHN từ file "Danh sách người hành nghề": chọn file → dry-run liệt kê
 // các dòng mới/thay đổi so với hệ thống → xác nhận ghi.
@@ -34,17 +29,14 @@ export function StaffLicenseImportModal({ onClose, onDone }: { onClose: () => vo
 	const [error, setError] = useState('');
 	const [preview, setPreview] = useState<LicenseImportResult | null>(null);
 	const [result, setResult] = useState<LicenseImportResult | null>(null);
-	// File là Phụ lục 1 "Danh sách người hướng dẫn thực hành" ⇒ đánh dấu NHD đủ điều kiện
-	const [markMentor, setMarkMentor] = useState(false);
-
-	const onPickFile = async (f: File | null, mark = markMentor) => {
+	const onPickFile = async (f: File | null) => {
 		setFile(f);
 		setResult(null);
 		setPreview(null);
 		setError('');
 		if (!f) return;
 		await run(async () => {
-			setPreview(await importStaffLicensesExcel(f, true, undefined, mark));
+			setPreview(await importStaffLicensesExcel(f, true));
 		}, 'Đọc file thất bại', setError);
 	};
 
@@ -54,7 +46,7 @@ export function StaffLicenseImportModal({ onClose, onDone }: { onClose: () => vo
 		await run(async () => {
 			// Gửi kèm đúng các thay đổi đang hiển thị: ai sửa hồ sơ sau lúc xem trước thì không bị file đè
 			const expected = (preview.rows ?? []).flatMap((r) => r.changes.map((c) => c.token));
-			setResult(await importStaffLicensesExcel(file, false, expected, markMentor));
+			setResult(await importStaffLicensesExcel(file, false, expected));
 			onDone();
 		}, 'Cập nhật thất bại', setError);
 	};
@@ -116,19 +108,9 @@ export function StaffLicenseImportModal({ onClose, onDone }: { onClose: () => vo
 						onError={setError}
 					>
 						Bắt buộc: <b>MNV</b> và <b>Số CCHN</b>. Ô để trống giữ nguyên dữ liệu cũ; MNV chưa có trong hệ thống sẽ bị
-						bỏ qua.
+						bỏ qua. Phụ lục 1 (danh sách người hướng dẫn thực hành) nhập ở màn <b>Giảng viên</b>, tab{' '}
+						<b>Người hướng dẫn thực hành</b>.
 					</ImportTemplateNote>
-
-					<ToggleField
-						label='File là danh sách người hướng dẫn thực hành (Phụ lục 1)'
-						help='Bật khi file là danh sách người hướng dẫn: chỉ đánh dấu những người trong file là đủ điều kiện hướng dẫn, không sửa thông tin CCHN.'
-						checked={markMentor}
-						disabled={loading}
-						onChange={(next) => {
-							setMarkMentor(next);
-							if (file) void onPickFile(file, next);
-						}}
-					/>
 
 					<FormField label='File Excel (.xlsx)'>
 						<FileDropzone value={file} onChange={(f) => onPickFile(f)} accept='.xlsx' disabled={loading} />

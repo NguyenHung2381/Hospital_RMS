@@ -33,6 +33,12 @@ programClassService.mailTrainees = () => {};
 // Thư trúng tuyển khi xếp vào lớp (truy vấn chạy nền sau COMMIT) — không thuộc phạm vi test này
 require('../../src/modules/training/courses/admissionEmail').sendAdmissionEmails = () => {};
 programClassService.notifyIfReady = async () => {};
+// waitlistTransferService.transfer kiểm khóa đích chưa kết thúc / chưa chốt sổ trước giao dịch
+require('../../src/modules/training/courses/courseService').getById = async (id) => ({
+	id,
+	display_status: 'in_progress',
+	closed_at: null,
+});
 const lessonService = require('../../src/modules/training/programs/programLessonService');
 const rotationService = require('../../src/modules/training/courses/enrollmentRotationService');
 const waitlistService = require('../../src/modules/training/courses/waitlistTransferService');
@@ -136,7 +142,9 @@ test('transfer (danh sách chờ): 1 câu UPDATE cho hồ sơ còn chỗ, trong 
 	assert.deepEqual(JSON.parse(upd[0].inputs.ids), ['E7']);
 	assert.equal(upd[0].inputs.course_id, 'KH2');
 	assert.match(upd[0].text, /status = 'waitlisted'/);
-	assert.equal(log.at(-1).text, 'COMMIT');
+	// UPDATE nằm trong giao dịch (trước COMMIT); sau COMMIT còn bước cấp tài khoản
+	const commit = log.findIndex((l) => l.text === 'COMMIT');
+	assert.ok(commit > log.indexOf(upd[0]));
 });
 
 test('transfer: lớp hết chỗ ⇒ 409, không UPDATE, rollback', async () => {

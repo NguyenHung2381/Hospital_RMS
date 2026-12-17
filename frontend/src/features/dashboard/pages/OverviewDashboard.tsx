@@ -183,7 +183,7 @@ export default function OverviewDashboard() {
 				// 1 dòng tóm tắt ⇒ để ở phụ đề, thẻ gọn bằng chiều cao tiêu đề
 				<Panel
 					title='Quản trị hệ thống'
-					subtitle={`${fmt(kpi.users_active)} tài khoản đang hoạt động · ${fmt(kpi.users_locked)} bị khóa · ${fmt(kpi.departments_total)} khoa/phòng`}
+					subtitle={`${fmt(kpi.users_active)} tài khoản đang hoạt động · ${fmt(kpi.users_locked)} tạm khóa · ${fmt(kpi.departments_total)} khoa/phòng`}
 					action={{ label: 'Xem tài khoản', to: '/admin/users' }}
 				/>
 			)}

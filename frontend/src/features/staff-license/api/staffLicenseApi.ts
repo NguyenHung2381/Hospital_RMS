@@ -15,7 +15,7 @@ export interface StaffLicenseListParams {
 	search?: string;
 	department_id?: string;
 	has_license?: string;
-	mentor_eligible?: string;
+	is_mentor?: string;
 	practitioner_title?: string;
 }
 
@@ -29,7 +29,6 @@ export const getStaffLicenses = (params: StaffLicenseListParams) => {
 // Ô để trống → null (xóa giá trị cũ)
 const toPayload = (form: StaffLicenseFormData) => ({
 	...Object.fromEntries(LICENSE_FIELDS.map((f) => [f, form[f].trim() || null])),
-	mentor_eligible: form.mentor_eligible,
 	practitioner_title: form.practitioner_title || null,
 	field_ids: form.field_ids,
 });
@@ -44,14 +43,11 @@ export const deleteStaffLicense = (id: string) => apiClient.delete<null>(`/staff
 
 // expected: mã các thay đổi đã xem trước (changes[].token) — khi xác nhận, máy chủ chỉ ghi
 // đúng những thay đổi này, trường bị người khác sửa sau lúc xem trước được giữ nguyên.
-// markMentor: file là danh sách người hướng dẫn thực hành đủ điều kiện (Phụ lục 1) ⇒ đánh dấu
-// mọi nhân sự khớp là NHD đủ điều kiện.
 export const downloadStaffLicenseTemplate = () => apiClient.postBlob('/staff-licenses/import-template', {});
 
-export const importStaffLicensesExcel = (file: File, dryRun: boolean, expected?: string[], markMentor = false) => {
+export const importStaffLicensesExcel = (file: File, dryRun: boolean, expected?: string[]) => {
 	const form = new FormData();
 	form.append('dry_run', dryRun ? '1' : '0');
-	if (markMentor) form.append('mark_mentor', '1');
 	if (expected) form.append('expected', JSON.stringify(expected));
 	form.append('file', file);
 	return apiClient.postForm<LicenseImportResult>('/staff-licenses/import-excel', form);

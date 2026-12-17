@@ -30,6 +30,23 @@ const STATUS_LABEL = {
 	cancelled: 'Đã hủy',
 	completed: 'Hoàn thành',
 };
+// Tiêu đề thông báo (cũng là tiêu đề email) kèm tên đề tài — trước chỉ ghi "Đề tài của bạn…",
+// người nhận nhiều đề tài không biết đề tài nào. Cột notification_batches.title là
+// NVarChar(255): cắt tên theo ký tự (code point, như độ dài varchar của PG), thêm "…".
+const NOTIF_TITLE_MAX = 255;
+const withTopicName = (prefix, name) => {
+	const n = Array.from(
+		String(name ?? '')
+			.replace(/\s+/g, ' ')
+			.trim(),
+	);
+	if (!n.length) return prefix;
+	const head = `${prefix}: "`;
+	const room = NOTIF_TITLE_MAX - Array.from(head).length - 1; // 1 = dấu " đóng
+	const shown = n.length > room ? `${n.slice(0, room - 1).join('')}…` : n.join('');
+	return `${head}${shown}"`;
+};
+
 const notDecidable = (status) =>
 	httpError(
 		409,
@@ -108,18 +125,24 @@ const approve = async (topicId, status, comment, actorId, { from = ['submitted']
       ) x
     `);
 	const ids = userRes.recordset.map((r) => r.uid).filter(Boolean);
+	const nameRes = await pool
+		.request()
+		.input('topic_id', sql.VarChar(15), topicId)
+		.query('SELECT title FROM topics WHERE id = @topic_id');
 	const type =
 		status === 'approved'
 			? 'topic_approved'
 			: status === 'supplement'
 				? 'topic_supplement_requested'
 				: 'topic_rejected';
-	const title =
+	const title = withTopicName(
 		status === 'approved'
 			? 'Đề tài của bạn đã được phê duyệt'
 			: status === 'supplement'
 				? 'Đề tài của bạn cần bổ sung thông tin'
-				: 'Đề tài của bạn bị từ chối';
+				: 'Đề tài của bạn bị từ chối',
+		nameRes.recordset[0]?.title,
+	);
 	await notifSvc.pushWithEmail(type, title, ids, {
 		message: comment || null,
 		refId: topicId,
@@ -154,13 +177,18 @@ const submit = async (topicId, actorId) => {
 	const ids = await findActiveUserIdsWhere(
 		(u) => hasPermission(u, 'topics', 'approve') || scopeOf(u, 'topics') === 'all',
 	);
-	await notifSvc.pushWithEmail('topic_submitted', 'Có đề tài mới cần xét duyệt', ids, {
-		refId: topicId,
-		refType: 'topic',
-		mailEvent: 'TOPIC_SUBMITTED',
-	});
-
 	const topic = await getById(topicId);
+	await notifSvc.pushWithEmail(
+		'topic_submitted',
+		withTopicName('Có đề tài mới cần xét duyệt', topic?.title),
+		ids,
+		{
+			refId: topicId,
+			refType: 'topic',
+			mailEvent: 'TOPIC_SUBMITTED',
+		},
+	);
+
 	broadcast('update', { entity: 'topic' });
 	return topic;
 };
@@ -214,4 +242,5 @@ module.exports = {
 	assertDecidable,
 	notDecidable,
 	getApprovals,
+	withTopicName,
 };

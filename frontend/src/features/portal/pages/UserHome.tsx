@@ -129,7 +129,11 @@ export default function UserHome() {
 					{d.deadline && `${d.deadline.label}: ${d.deadline.date}`}
 					{d.daysRemaining !== null && (
 						<span className={styles.daysLeftPill}>
-							{d.daysRemaining > 0 ? `Còn ${d.daysRemaining} ngày` : 'Hôm nay là hạn cuối'}
+							{d.daysRemaining > 0
+								? `Còn ${d.daysRemaining} ngày`
+								: d.daysRemaining === 0
+									? 'Hôm nay là hạn cuối'
+									: 'Đã quá hạn'}
 						</span>
 					)}
 				</>

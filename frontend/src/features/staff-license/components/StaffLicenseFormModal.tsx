@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BadgeSvg } from '@/assets/icons';
-import { DatePicker, Modal, ModalActions, MultiSelect, SearchableSelect, ToggleField } from '@/shared/components';
+import { DatePicker, Modal, ModalActions, MultiSelect, SearchableSelect } from '@/shared/components';
 import { catalogApi } from '@/features/catalog/api/catalogApi';
 import { PRACTITIONER_TITLES } from '@/features/seminar/api/cmeRequirementApi';
 import { FormField } from '@/shared/components/Input/FormField';
@@ -34,13 +34,11 @@ const FORM_ORDER: LicenseField[] = [
 	'scope_decision_no',
 	'scope_adjusted_date',
 	'adjusted_scope',
-	'experience_years',
 	'notes',
 ];
 
 const toForm = (l?: StaffLicense): StaffLicenseFormData => ({
 	user_id: l?.user_id ?? '',
-	mentor_eligible: !!l?.mentor_eligible,
 	practitioner_title: l?.practitioner_title ?? '',
 	field_ids: l?.field_ids ?? [],
 	...(Object.fromEntries(
@@ -129,14 +127,6 @@ export function StaffLicenseFormModal({
 						/>
 					</FormField>
 				)}
-				<div style={{ gridColumn: '1 / -1' }}>
-					<ToggleField
-						label='Người hướng dẫn thực hành đủ điều kiện'
-						help='Bật khi nhân sự có trong danh sách người hướng dẫn đủ điều kiện (Phụ lục 1). Vòng thực hành GPHN chỉ chọn được người đã bật.'
-						checked={form.mentor_eligible}
-						onChange={(next) => setForm((x) => ({ ...x, mentor_eligible: next }))}
-					/>
-				</div>
 				<FormField
 					label='Chức danh hành nghề'
 					hint='8 chức danh phải cập nhật kiến thức y khoa liên tục (khoản 1 Điều 22 Luật KBCB 2023). Chọn "Không thuộc diện" cho người có giấy phép nhưng không thuộc diện, vd dược sĩ.'
@@ -177,7 +167,6 @@ export function StaffLicenseFormModal({
 							<input
 								className={styles.formInput}
 								value={form[f]}
-								inputMode={f === 'experience_years' ? 'numeric' : undefined}
 								onChange={(e) => set(f, e.target.value)}
 							/>
 						</FormField>

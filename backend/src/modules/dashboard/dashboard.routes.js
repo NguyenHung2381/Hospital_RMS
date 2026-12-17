@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { authenticate, authorizePermission } = require('../../middlewares/auth');
 const dashboardService = require('./dashboardService');
+const { getProgramStats } = require('./dashboardProgramStats');
 const dashboardExportCtrl = require('./dashboardExportController');
 const trainingReportService = require('../training/reports/trainingReportService');
 const trainingReportExportCtrl = require('../training/reports/trainingReportExportController');
@@ -45,6 +46,16 @@ router.get(
 	requireModule('TRAINING'),
 	asyncHandler(async (req, res) => {
 		success(res, await dashboardService.getTrainingStats());
+	}),
+);
+
+// Dashboard Đào tạo — tab "Chương trình & tài liệu" (dashboardProgramStats.js)
+router.get(
+	'/program-stats',
+	authorizePermission(['reports', 'read']),
+	requireModule('TRAINING'),
+	asyncHandler(async (req, res) => {
+		success(res, await getProgramStats());
 	}),
 );
 

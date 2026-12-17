@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { AlertSvg, BookOpenSvg, ChevRSvg } from '@/assets/icons';
 import { SearchInput } from '@/shared/components';
 import { foldText } from '@/shared/utils/helper';
-import { formatDateOr } from '../../../../shared/utils/formatDate';
+import { daysUntil, formatDateOr } from '../../../../shared/utils/formatDate';
 import type { PublicCourse } from '../../api/publicApi';
 import { CourseProgramPicker } from '../CourseProgramPicker';
 import styles from '../../pages/PublicPortal.module.css';
@@ -11,19 +11,9 @@ import s from '../../pages/CourseRegisterPublic.module.css';
 // Nhiều khóa thì mới cần ô tìm
 const SEARCH_FROM = 6;
 
-// Số ngày còn lại tới hạn đăng ký (null = không giới hạn)
-function daysLeft(date: string | null) {
-	if (!date) return null;
-	const end = new Date(date);
-	if (Number.isNaN(end.getTime())) return null;
-	end.setHours(0, 0, 0, 0);
-	const today = new Date();
-	today.setHours(0, 0, 0, 0);
-	return Math.round((end.getTime() - today.getTime()) / 86_400_000);
-}
-
+// Nhãn hạn đăng ký (date null = không giới hạn ⇒ không hiện)
 function DeadlineTag({ date }: { date: string | null }) {
-	const left = daysLeft(date);
+	const left = daysUntil(date);
 	if (left == null || left < 0) return null;
 	const soon = left <= 7;
 	return (

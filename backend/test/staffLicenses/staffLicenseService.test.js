@@ -88,30 +88,31 @@ test('getAll: has_license lọc đúng, giá trị lạ bị bỏ qua', async ()
 	}
 });
 
-test('mentor_eligible / experience_years: false thay vì NULL, số năm phải là số nguyên 0–80', async () => {
+test('hồ sơ CCHN không còn ghi cờ NHD / số năm kinh nghiệm (đã sang practice_mentors)', async () => {
 	log.length = 0;
-	await svc.create({ user_id: 'NV1', license_no: 'X' }, 'A');
+	await svc.create(
+		{ user_id: 'NV1', license_no: 'X', mentor_eligible: true, experience_years: 3 },
+		'A',
+	);
 	const ins = write('INSERT INTO staff_practice_licenses');
-	assert.equal(ins.inputs.mentor_eligible, false, 'cột NOT NULL — không gửi thì false');
-	assert.equal(ins.inputs.experience_years, null);
-
-	log.length = 0;
-	await svc.update('LIC1', { mentor_eligible: true, experience_years: '12' }, 'A');
-	const upd = write('UPDATE staff_practice_licenses');
-	assert.equal(upd.inputs.mentor_eligible, true);
-	assert.equal(upd.inputs.experience_years, 12);
-
-	await assert.rejects(svc.update('LIC1', { experience_years: 'mười' }, 'A'), { statusCode: 400 });
-	await assert.rejects(svc.update('LIC1', { experience_years: 120 }, 'A'), { statusCode: 400 });
+	assert.ok(!('mentor_eligible' in ins.inputs));
+	assert.ok(!('experience_years' in ins.inputs));
+	assert.doesNotMatch(ins.text, /mentor_eligible|experience_years/);
 });
 
-test('getMentors / getAll: lọc danh sách NHD đủ điều kiện', async () => {
+test('getMentors / getAll: NHD đủ điều kiện và khoa hướng dẫn lấy từ practice_mentors', async () => {
 	log.length = 0;
-	await svc.getMentors({ eligible_only: '1' });
-	assert.match(log.at(-1).text, /sl\.mentor_eligible = 'true'/);
-	assert.match(log.at(-1).text, /ORDER BY CASE WHEN sl\.mentor_eligible = 'true' THEN 0/);
+	await svc.getMentors({ eligible_only: '1', department_id: 'K1' });
+	const q = log.at(-1).text;
+	assert.match(q, /LEFT JOIN practice_mentors pm ON pm\.user_id = u\.id/);
+	assert.match(q, /pm\.user_id IS NOT NULL/);
+	assert.match(q, /COALESCE\(pm\.department_id, u\.department_id\) = @department_id/);
+	assert.match(q, /ORDER BY CASE WHEN pm\.user_id IS NOT NULL THEN 0/);
 	log.length = 0;
 	// queryAll giả chỉ trả 1 tập kết quả (thiếu total) ⇒ chỉ xét câu SQL
-	await svc.getAll({ mentor_eligible: '0' }).catch(() => {});
-	assert.match(log[0].text, /sl\.mentor_eligible = 'false'/);
+	await svc.getAll({ is_mentor: '0' }).catch(() => {});
+	assert.match(
+		log[0].text,
+		/NOT EXISTS \(SELECT 1 FROM practice_mentors pm WHERE pm\.user_id = sl\.user_id\)/,
+	);
 });

@@ -97,6 +97,7 @@ export function ProgramDocumentsPanel({ programId }: { programId: string }) {
 				onRemove={remove}
 				onOpen={open}
 				emptyText='Chương trình chưa có tài liệu nào.'
+				ownerLabel='chương trình'
 			/>
 		</>
 	);

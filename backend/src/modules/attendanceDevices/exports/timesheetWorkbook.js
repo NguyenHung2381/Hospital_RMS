@@ -102,15 +102,24 @@ const summarizeByPerson = (days) => {
  * @param {{ from: string, to: string, device?: string|null,
  *           days: { work_date: string, pin: string, trainee_id: string|null, trainee_name: string|null,
  *                   first_time: string, last_time: string, span_minutes: number, punch_count: number,
- *                   times: string, devices: string, courses: string|null, shifts?: object[] }[],
+ *                   times: string, devices: string, courses: string|null, shifts?: object[],
+ *                   enrollments?: { course_name: string, program_name: string|null }[] }[],
+ *           scope?: string[],
  *           punches: { work_date: string, punch_time: string, pin: string, trainee_id: string|null,
  *                      trainee_name: string|null, match_status: string, verify_mode: number|null,
  *                      device_name: string, course_name: string|null, session_date: string|null,
  *                      start_time: string|null }[] }} data
  */
-const buildTimesheetWorkbook = ({ from, to, device = null, days = [], punches = [] }) => {
+const buildTimesheetWorkbook = ({
+	from,
+	to,
+	device = null,
+	scope: filters = [],
+	days = [],
+	punches = [],
+}) => {
 	const wb = new ExcelJS.Workbook();
-	const scope = [rangeText(from, to), device ? `Máy: ${device}` : 'Tất cả máy'];
+	const scope = [rangeText(from, to), device ? `Máy: ${device}` : 'Tất cả máy', ...filters];
 
 	// ── Tổng hợp theo người
 	const people = summarizeByPerson(days);
@@ -160,6 +169,7 @@ const buildTimesheetWorkbook = ({ from, to, device = null, days = [], punches = 
 			{ key: 'date', header: 'Ngày', width: 12 },
 			{ key: 'trainee_id', header: 'Mã học viên', width: 14 },
 			{ key: 'trainee_name', header: 'Họ và tên', width: 28 },
+			{ key: 'program', header: 'Chương trình · khóa đang học', width: 40 },
 			{ key: 'pin', header: 'Mã trên máy', width: 13 },
 			{ key: 'in', header: 'Giờ vào (lượt đầu)', width: 12 },
 			{ key: 'out', header: 'Giờ ra (lượt cuối)', width: 12 },
@@ -177,6 +187,9 @@ const buildTimesheetWorkbook = ({ from, to, device = null, days = [], punches = 
 			date: viDate(r.work_date),
 			trainee_id: r.trainee_id ?? '',
 			trainee_name: r.trainee_name ?? 'Không khớp học viên',
+			program: (r.enrollments ?? [])
+				.map((e) => (e.program_name ? `${e.program_name} · ${e.course_name}` : e.course_name))
+				.join('\n'),
 			pin: r.pin,
 			in: hhmm(r.first_time),
 			// Chấm 1 lần (hoặc chỉ chấm lặp) trong ngày ⇒ chưa có giờ ra

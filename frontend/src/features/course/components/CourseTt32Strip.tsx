@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { Toggle } from '@/shared/components';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
@@ -16,6 +16,7 @@ export function CourseTt32Strip({ courseId }: { courseId: string }) {
 	const canEdit = usePermission().has('courses:update');
 	const [info, setInfo] = useState<CourseTt32Info | null>(null);
 	const [busy, setBusy] = useState(false);
+	const uid = useId();
 
 	const load = useCallback(
 		() =>
@@ -49,12 +50,27 @@ export function CourseTt32Strip({ courseId }: { courseId: string }) {
 	const unique = items.filter((w, i) => items.findIndex((x) => x.text === w.text) === i);
 
 	return (
-		<div className={s.strip}>
-			<div className={s.controls}>
-				<span className={s.label}>Thông tư 32</span>
-				<label className={s.field}>
-					<span>Hình thức</span>
+		<section
+			className={s.strip}
+			aria-labelledby={`${uid}-title`}
+		>
+			<h3
+				className={s.title}
+				id={`${uid}-title`}
+			>
+				Thông tư 32
+			</h3>
+			{/* Lưới ô "nhãn trên – giá trị dưới": đủ rộng thì nằm 1 hàng, hẹp thì xuống dòng từng ô */}
+			<div className={s.grid}>
+				<div className={s.field}>
+					<label
+						className={s.fieldLabel}
+						htmlFor={`${uid}-mode`}
+					>
+						Hình thức tổ chức
+					</label>
 					<select
+						id={`${uid}-mode`}
 						className={s.select}
 						value={info.delivery_mode ?? ''}
 						disabled={!canEdit || busy}
@@ -64,19 +80,22 @@ export function CourseTt32Strip({ courseId }: { courseId: string }) {
 						<option value='in_person'>Trực tiếp</option>
 						<option value='blended'>Trực tiếp kết hợp trực tuyến</option>
 					</select>
-				</label>
+				</div>
 				<div className={s.field}>
-					<Toggle
-						on={!!info.plan_published_at}
-						onChange={() => save({ plan_published: !info.plan_published_at })}
-						disabled={!canEdit || busy}
-						label='Công khai kế hoạch lớp'
-					/>
-					<span>
-						{info.plan_published_at
-							? `Kế hoạch đã công khai ngày ${formatDateVN(info.plan_published_at)}`
-							: 'Kế hoạch chưa công khai'}
-					</span>
+					<span className={s.fieldLabel}>Kế hoạch lớp</span>
+					<div className={s.value}>
+						<Toggle
+							on={!!info.plan_published_at}
+							onChange={() => save({ plan_published: !info.plan_published_at })}
+							disabled={!canEdit || busy}
+							label='Công khai kế hoạch lớp'
+						/>
+						<span className={s.valueText}>
+							{info.plan_published_at
+								? `Đã công khai ngày ${formatDateVN(info.plan_published_at)}`
+								: 'Chưa công khai'}
+						</span>
+					</div>
 				</div>
 			</div>
 			{unique.length > 0 && (
@@ -86,6 +105,6 @@ export function CourseTt32Strip({ courseId }: { courseId: string }) {
 					))}
 				</ul>
 			)}
-		</div>
+		</section>
 	);
 }

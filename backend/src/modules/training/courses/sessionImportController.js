@@ -23,6 +23,17 @@ const importSessionLecturers = asyncHandler(async (req, res) => {
 			courseId: req.params.id,
 			buffer: req.file.buffer,
 			dry_run: req.body.dry_run === '1' || req.body.dry_run === 'true',
+			// Tự tạo buổi còn thiếu; weekdays gửi dạng "1,2,3" (form multipart chỉ có chuỗi)
+			create_missing: req.body.create_missing === '1' || req.body.create_missing === 'true',
+			// Ô chỉ ghi 1 ngày ⇒ học tới trước ngày của phần kế tiếp trong file
+			chain_days: req.body.chain_days === '1' || req.body.chain_days === 'true',
+			weekdays:
+				typeof req.body.weekdays === 'string'
+					? req.body.weekdays
+							.split(',')
+							.filter((x) => x.trim() !== '')
+							.map(Number)
+					: null,
 		},
 		req.user.id,
 	);

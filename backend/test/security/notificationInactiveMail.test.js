@@ -58,7 +58,7 @@ test('pushWithEmail: tài khoản is_active = false không nhận thông báo l�
 		sent.map((m) => m.to),
 		['active@example.test'],
 	);
-	const mailQuery = log.find((l) => /SELECT id, email, full_name FROM users/.test(l.text));
+	const mailQuery = log.find((l) => /SELECT id, email, full_name\b[^]*?FROM users/.test(l.text));
 	assert.match(mailQuery.text, /is_active\s*=\s*@active/);
 	assert.equal(mailQuery.inputs.active, true);
 });

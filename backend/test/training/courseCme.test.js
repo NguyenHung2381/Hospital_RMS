@@ -238,7 +238,7 @@ test('A2: phân công cả khóa chỉ tính khi có nhập số tiết; cộng 
 test('A2: dữ kiện giờ giảng đếm buổi đã diễn ra có gán GV của khóa, mọi GV (kể cả không tài khoản)', async () => {
 	const n = log.length;
 	await cme.syncLecturers('KH1', 'NV1', { canApprove: true });
-	const facts = normalize(since(n).find((e) => /WITH sess AS/.test(e.text)).text);
+	const facts = normalize(since(n).find((e) => /WITH taught AS/.test(e.text)).text);
 	assert.match(
 		facts,
 		/WHERE cs\.course_id = @course_id AND cs\.subject_id IS NOT NULL AND cs\.lecturer_id IS NOT NULL AND cs\.session_date <= CAST\(now\(\) AT TIME ZONE 'Asia\/Ho_Chi_Minh' AS DATE\)/,
@@ -249,6 +249,37 @@ test('A2: dữ kiện giờ giảng đếm buổi đã diễn ra có gán GV c�
 		/LEFT JOIN lesson_sess ls ON ls\.subject_id = p\.subject_id WHERE lec\.user_id IS NOT NULL/,
 	);
 	assert.doesNotMatch(facts.slice(0, facts.indexOf('pairs AS')), /user_id/);
+});
+
+test('buổi nhiều GV chính: chia đều / mỗi người đủ / chỉ người đầu (CME_LECTURER_CO_MAIN)', () => {
+	const split = normalize(cme.LECTURER_FACTS('split'));
+	const full = normalize(cme.LECTURER_FACTS('full'));
+	const first = normalize(cme.LECTURER_FACTS('first'));
+	// GV chính thêm (role 'main') vào cùng tập người đứng lớp; trợ giảng thì không
+	for (const sql of [split, full])
+		assert.match(sql, /JOIN session_lecturers sl ON sl\.session_id = cs\.id AND sl\.role = 'main'/);
+	assert.doesNotMatch(first, /session_lecturers/);
+	// chia đều: mỗi người 1/k buổi; còn lại mỗi người 1 buổi
+	assert.match(split, /1\.0 \/ COUNT\(\*\) OVER \(PARTITION BY p\.session_id\) AS w/);
+	assert.match(full, /, 1 AS w/);
+	// mẫu số = số buổi (không phải số lượt người) ⇒ "mỗi người đủ" được trọn phần buổi
+	for (const sql of [split, full, first])
+		assert.match(sql, /lesson_sess AS \( SELECT subject_id, COUNT\(DISTINCT session_id\) AS n/);
+	// mặc định = chia đều
+	assert.equal(cme.LECTURER_FACTS(), cme.LECTURER_FACTS('split'));
+	// buổi quy đổi lẻ: bài 6 tiết, 3 buổi, buổi 2 GV chính chia đều ⇒ 0,5 buổi = 1 tiết
+	const out = cme.lecturerHours([
+		row({ user_id: 'U1', sessions: 2.5, lesson_sessions: 3, lesson_hours: 6 }),
+		row({ user_id: 'U2', role: 'assistant', sessions: 0.5, lesson_sessions: 3, lesson_hours: 6 }),
+	]);
+	assert.deepEqual(
+		out.map((x) => [x.user_id, x.hours]),
+		[
+			['U1', 5],
+			['U2', 1],
+		],
+	);
+	assert.match(out[1].note, /chia theo 0,5 buổi đã dạy 1\)/);
 });
 
 test('trợ giảng (không đứng lớp buổi nào của bài) không được tính tiết, kể cả có nhập số tiết', () => {

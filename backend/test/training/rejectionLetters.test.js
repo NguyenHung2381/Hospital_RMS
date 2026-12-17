@@ -1,6 +1,6 @@
 // Thư từ chối theo văn phong Trung tâm: đơn đăng ký khóa không được duyệt / bị hủy duyệt
 // (courseEnrollmentService.decideEnrollment) và giấy tờ bị từ chối cần nộp lại
-// (traineeRecordService.reviewDocument).
+// (traineeRecordService.reviewDocument). Không in mã đăng ký trong thư / tiêu đề (bỏ 2026-12).
 process.env.LOG_LEVEL = 'silent';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -32,8 +32,8 @@ install(async (text, inputs) => {
 	}
 	if (/SELECT full_name, email FROM trainees/.test(text))
 		return [{ full_name: 'Nguyễn Văn A', email: 'a@vn.vn' }];
-	if (/LEFT JOIN course_registrations cr ON cr.enrollment_id = e.id\s+WHERE e.id = @id/.test(text))
-		return [{ program_name: 'Hồi sức cấp cứu', registration_code: 'DKABC123' }];
+	if (/LEFT JOIN training_programs tp ON tp.id = e.program_id\s+WHERE e.id = @id/.test(text))
+		return [{ program_name: 'Hồi sức cấp cứu' }];
 	if (/UPDATE trainee_documents SET status = @status/.test(text)) {
 		const d = docs.get(inputs.id);
 		if (!d || d.status !== 'pending') return [];
@@ -47,7 +47,10 @@ install(async (text, inputs) => {
 					{
 						full_name: 'Nguyễn Văn A',
 						user_id: null,
-						email: 'a@vn.vn',
+						// Hồ sơ chưa có email, đơn mới không còn email xác minh ⇒ gửi tới email khai trên đơn
+						trainee_email: null,
+						verified_email: null,
+						snapshot: JSON.stringify({ full_name: 'Nguyễn Văn A', email: 'a@vn.vn' }),
 						doc_type_name: 'CCCD / CMND',
 						kind: 'national_id',
 						course_name: 'Khóa cấp cứu',
@@ -58,7 +61,9 @@ install(async (text, inputs) => {
 					{
 						full_name: 'Trần B',
 						user_id: 'U9',
-						email: 'b@vn.vn',
+						trainee_email: 'b@vn.vn',
+						verified_email: 'cu@vn.vn',
+						snapshot: null,
 						doc_type_name: 'Hồ sơ PDF',
 						kind: null,
 						course_name: null,
@@ -95,23 +100,22 @@ test.beforeEach(() => {
 	sent.length = 0;
 });
 
-test('từ chối đơn: thư theo mẫu Trung tâm có lý do, mã đăng ký, chương trình, liên hệ', async () => {
+test('từ chối đơn: thư theo mẫu Trung tâm có lý do, chương trình, liên hệ; không mã đăng ký', async () => {
 	await decideEnrollment('E1', 'rejected', 'U1', 'Chưa đủ 12 tháng\nkinh nghiệm');
 	await mailQueue.drain();
 	assert.equal(sent.length, 1);
 	const [m] = sent;
 	assert.equal(m.to, 'a@vn.vn');
 	assert.equal(m.event, 'COURSE_ENROLLMENT');
-	assert.match(
+	assert.equal(
 		m.subject,
-		/^\[TRUNG TÂM ĐÀO TẠO & CĐT - BVHNĐK NGHỆ AN\] THÔNG BÁO KẾT QUẢ XÉT DUYỆT/,
+		'[TRUNG TÂM ĐÀO TẠO & CĐT - BVHNĐK NGHỆ AN] THÔNG BÁO KẾT QUẢ XÉT DUYỆT ĐƠN ĐĂNG KÝ',
 	);
-	assert.match(m.subject, /DKABC123/);
 	assert.match(m.html, /Kính gửi Anh\/Chị Nguyễn Văn A/);
 	assert.match(m.html, /chưa được duyệt/);
 	assert.match(m.html, /Chưa đủ 12 tháng\nkinh nghiệm/);
 	assert.match(m.html, /Hồi sức cấp cứu/);
-	assert.match(m.html, /DKABC123/);
+	assert.doesNotMatch(m.html, /DKABC123|Mã đăng ký/);
 	assert.match(m.html, /Cô Mai – 0944/);
 	assert.ok(m.attachments?.some((a) => a.cid === 'rms-logo'));
 });
@@ -132,7 +136,9 @@ test('giấy tờ đơn đăng ký bị từ chối: thư nộp lại, trỏ tra
 	assert.equal(sent.length, 1);
 	const [m] = sent;
 	assert.equal(m.to, 'a@vn.vn');
-	assert.match(m.subject, /YÊU CẦU NỘP LẠI GIẤY TỜ – MÃ DKABC123/);
+	assert.equal(m.subject, '[TRUNG TÂM ĐÀO TẠO & CĐT - BVHNĐK NGHỆ AN] YÊU CẦU NỘP LẠI GIẤY TỜ');
+	assert.doesNotMatch(m.html, /DKABC123|Mã đăng ký/);
+	assert.match(m.html, /nhập số CCCD đã khai khi đăng ký/);
 	assert.match(m.html, /CCCD/);
 	assert.match(m.html, /Khóa cấp cứu/);
 	assert.match(m.html, /Ảnh mờ, không đọc được số/);
@@ -146,6 +152,7 @@ test('giấy tờ nộp ở cổng học viên bị từ chối: trỏ Hồ sơ 
 	const [m] = sent;
 	assert.equal(m.to, 'b@vn.vn');
 	assert.doesNotMatch(m.subject, /MÃ/);
+	assert.doesNotMatch(m.html, /Đơn đăng ký của Anh\/Chị vẫn được giữ|nhập số CCCD/);
 	assert.match(m.html, /\/hoc-vien\/ho-so/);
 	assert.match(m.html, /Hồ sơ cá nhân/);
 	assert.match(m.html, /trong hồ sơ học viên/);

@@ -15,10 +15,12 @@ const mailService = require('../../notifications/mailService');
 const mailQueue = require('../../notifications/mailQueue');
 const logger = require('../../../config/logger');
 const admissionEmail = require('./admissionEmail');
+const traineeAccountService = require('../trainees/traineeAccountService');
 const rejectionLetters = require('../../notifications/rejectionLetters');
 const trainingCenter = require('../trainingCenter');
 const { ROLE, inputRoleId } = require('../../access/roleCodes');
 const { getById } = require('./courseService');
+const { assertNotCancelled, assertCourseApprovable } = require('./courseStateGuards');
 const { httpError } = require('../../../utils/httpError');
 const enrollmentProgramService = require('./enrollmentProgramService');
 const programClassService = require('./programClassService');
@@ -151,13 +153,6 @@ const assertNotLecturerOfCourse = async (courseId, traineeId) => {
 		throw httpError(400, 'Giảng viên của khóa học không thể ghi danh làm học viên của khóa này.');
 };
 
-// courses.status chỉ còn ý nghĩa với 'cancelled' (trạng thái hiển thị suy từ ngày —
-// courseService.computeDisplayStatus). Khóa đã hủy: không ghi danh / duyệt thêm.
-const assertNotCancelled = (course) => {
-	if (course.status === 'cancelled')
-		throw httpError(409, 'Khóa học đã hủy — không ghi danh hay duyệt thêm học viên.');
-};
-
 // Thêm học viên vào khóa học. Chặn nếu khóa học đang đóng cửa sổ đăng ký, trừ
 // khi options.bypassWindow (admin / quản lý đào tạo ghi danh hộ — xem
 // courseController.registerTrainee). options.programId: chương trình học viên
@@ -174,6 +169,7 @@ const registerTrainee = async (
 	}
 	// Trước cả bypassWindow: ghi danh hộ cũng không vào được khóa đã hủy
 	assertNotCancelled(course);
+	assertCourseApprovable(course, 'ghi danh thêm học viên');
 	if (!course.enrollment_open && !bypassWindow) {
 		throw httpError(403, 'Khóa học hiện không trong thời gian đăng ký.');
 	}
@@ -349,13 +345,33 @@ const waitAccount = (ready) =>
 // accountReady: Promise người gọi mở sau khi cấp tài khoản cho học viên vừa duyệt
 // (courseController.grantAccountsOnApprove) — thư trúng tuyển ghi tên đăng nhập / mật khẩu nên
 // job gửi thư chờ nó (tối đa ACCOUNT_WAIT_MS), không thì thư dựng trước lúc cấp xong.
+// grantAccount: tự cấp tài khoản cho học viên vừa duyệt ngay tại đây (đường không đi qua
+// courseController, vd nhập Excel) — thư trúng tuyển chờ cấp xong như trên.
 const decideEnrollment = async (
 	enrollmentId,
 	decision,
 	actorId,
 	note,
-	{ notify = true, accountReady = null } = {},
+	{ notify = true, accountReady = null, grantAccount = false } = {},
 ) => {
+	if (grantAccount && decision === 'approved') {
+		/** @type {(value?: unknown) => void} */
+		let open = () => {};
+		const ready = new Promise((r) => {
+			open = r;
+		});
+		try {
+			const item = await decideEnrollment(enrollmentId, decision, actorId, note, {
+				notify,
+				accountReady: ready,
+			});
+			if (item.status === 'approved')
+				await traineeAccountService.grantForEnrollments([enrollmentId], actorId);
+			return item;
+		} finally {
+			open();
+		}
+	}
 	const pool = await getPool();
 	const current = await pool
 		.request()
@@ -369,6 +385,7 @@ const decideEnrollment = async (
 	const course = await getById(row.course_id);
 	if (decision === 'approved') {
 		assertNotCancelled(course);
+		assertCourseApprovable(course);
 		// Duyệt hồ sơ cũ (ghi danh trước khi người đó được phân công giảng dạy) cũng phải chặn.
 		await assertNotLecturerOfCourse(row.course_id, row.trainee_id);
 	}
@@ -488,31 +505,27 @@ const decideEnrollment = async (
 		// gửi lúc cán bộ bấm "Mở lớp" (programClassService.openClass). Dựng lỗi thì vẫn gửi thư
 		// báo duyệt ngắn như trước, học viên không mất tin.
 		// Từ chối / hủy duyệt ⇒ thư "Thông báo kết quả xét duyệt" theo văn phong Trung tâm
-		// (rejectionLetters.js): lý do (ghi chú duyệt), mã đăng ký nếu đơn nộp qua cổng công khai,
-		// người liên hệ. Dựng lỗi thì vẫn gửi thư ngắn như trước.
+		// (rejectionLetters.js): lý do (ghi chú duyệt), người liên hệ. Dựng lỗi thì vẫn gửi thư ngắn như trước.
 		const sendRejected = async () => {
 			const withdrawn = prevStatus === 'approved';
 			const extra = (
 				await pool.request().input('id', sql.VarChar(20), enrollmentId).query(`
-          SELECT tp.name AS program_name, cr.registration_code
+          SELECT tp.name AS program_name
           FROM course_enrollments e
           LEFT JOIN training_programs tp ON tp.id = e.program_id
-          LEFT JOIN course_registrations cr ON cr.enrollment_id = e.id
           WHERE e.id = @id`)
 			).recordset[0];
-			const code = extra?.registration_code ?? null;
 			const heading = withdrawn
 				? 'Thông báo hủy kết quả duyệt đơn đăng ký'
 				: 'Thông báo kết quả xét duyệt đơn đăng ký';
 			return mailService.send({
 				event: 'COURSE_ENROLLMENT',
 				to: traineeEmail,
-				subject: trainingCenter.subjectOf(code ? `${heading} – mã ${code}` : heading),
+				subject: trainingCenter.subjectOf(heading),
 				html: rejectionLetters.renderEnrollmentRejectedEmail({
 					fullName,
 					courseName: course?.name,
 					programName: extra?.program_name ?? null,
-					code,
 					reason: note,
 					withdrawn,
 					contact: await trainingCenter.contactOf(),

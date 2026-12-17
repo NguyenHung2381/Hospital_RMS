@@ -684,6 +684,8 @@ const importExcel = async (
 					i.enrollment_id,
 					'approved',
 					actorId,
+					undefined,
+					{ grantAccount: true },
 				);
 				countStatus(status);
 				i.status = 'done';
@@ -737,7 +739,11 @@ const importExcel = async (
 			let status = 'pending';
 			if (approve) {
 				try {
-					status = (await enrollmentService.decideEnrollment(item.id, 'approved', actorId)).status;
+					status = (
+						await enrollmentService.decideEnrollment(item.id, 'approved', actorId, undefined, {
+							grantAccount: true,
+						})
+					).status;
 				} catch (err) {
 					i.warnings.push(
 						`Đã ghi danh nhưng chưa duyệt được: ${err.message} — nhập lại file này để duyệt nốt.`,

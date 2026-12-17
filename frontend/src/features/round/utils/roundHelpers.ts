@@ -33,14 +33,6 @@ export function calcTimeProgress(start: string, end: string): number {
 	return Math.round(((now - s) / (e - s)) * 100);
 }
 
-export function calcDaysLeft(end: string): number {
-	const [d, m, y] = end.split('/').map(Number);
-	return Math.max(
-		0,
-		Math.ceil((new Date(y, m - 1, d).getTime() - Date.now()) / 86400000),
-	);
-}
-
 export function getProgressColor(pct: number) {
 	if (pct >= 80) return '#EF9F27';
 	if (pct >= 50) return '#378ADD';

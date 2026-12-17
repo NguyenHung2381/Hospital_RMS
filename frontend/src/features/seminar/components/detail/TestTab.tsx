@@ -250,11 +250,15 @@ function TestCard({
 							<dd>
 								{!t.qr_enabled
 									? 'Tắt — chỉ làm trên vé cá nhân'
-									: t.counts_for_cme
-										? t.qr_counts_for_cme
-											? 'Bật · bài nộp được tính CME'
-											: 'Bật · bài nộp không tính CME'
-										: 'Bật'}
+									: [
+											'Bật',
+											t.qr_allow_ticket_holders ? 'người có vé vào bằng họ tên' : 'người có vé làm trên vé',
+											t.qr_require_check_in && 'phải điểm danh trước',
+											t.counts_for_cme &&
+												(t.qr_counts_for_cme ? 'bài nộp được tính CME' : 'bài nộp không tính CME'),
+										]
+											.filter(Boolean)
+											.join(' · ')}
 							</dd>
 						</div>
 					</dl>

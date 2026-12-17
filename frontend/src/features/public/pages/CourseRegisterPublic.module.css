@@ -375,7 +375,6 @@
 	}
 }
 
-
 /* Link ?khoa=… trỏ tới khóa đã đóng đăng ký */
 .linkNotice {
 	display: flex;
@@ -653,12 +652,6 @@
 	cursor: pointer;
 }
 /* Chưa đọc hết nội quy: ô cam kết mờ, không bấm được */
-/* Dưới ô đồng ý dữ liệu nhạy cảm (chưa tích): báo trước hệ quả, thẳng hàng với chữ của ô */
-.sensitiveNote {
-	margin: 0 0 var(--space-4) calc(var(--space-4) + 22px + var(--space-3));
-	font-size: var(--font-size-sm);
-	color: var(--color-gray-600);
-}
 .agreeRowDisabled {
 	cursor: not-allowed;
 	opacity: 0.6;
@@ -678,13 +671,6 @@
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
 }
-
-/* Ký xác nhận điện tử: gõ lại họ tên — phần của khung mục, tách bằng vạch kẻ (không đóng khung riêng) */
-.signBlock {
-	margin: var(--space-5) 0 0;
-	padding: var(--space-5) 0 0;
-	border-top: 1px solid var(--color-gray-200);
-}
 .signTitle {
 	display: flex;
 	align-items: center;
@@ -693,27 +679,6 @@
 	font-size: var(--font-size-base);
 	font-weight: 600;
 	color: var(--color-gray-900);
-}
-.signGrid {
-	display: grid;
-	grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-	gap: var(--space-3);
-}
-.signInput {
-	font-size: var(--font-size-lg);
-	font-style: italic;
-	font-weight: 600;
-}
-.signOk {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
-	font-size: var(--font-size-xs);
-	color: var(--color-success-text);
-}
-.signOk svg {
-	width: 14px;
-	height: 14px;
 }
 .signNote {
 	margin: var(--space-3) 0 0;
@@ -751,11 +716,6 @@
 .finalCaptcha {
 	flex: none;
 	max-width: 100%;
-}
-@media (max-width: 640px) {
-	.signGrid {
-		grid-template-columns: 1fr;
-	}
 }
 
 /* Bước 3: nội viện / ngoại viện */
@@ -1030,87 +990,7 @@
 	margin-top: var(--space-2);
 }
 
-/* Xác minh email: phần đầu của mục "Xác nhận và ký", tách khỏi các cam kết bằng vạch kẻ (không đóng khung riêng) */
-.verify {
-	margin: var(--space-5) 0 var(--space-4);
-	padding: 0 0 var(--space-5);
-	max-width: 100%;
-	border-bottom: 1px solid var(--color-gray-200);
-}
-/* Điện thoại: reCAPTCHA rộng cố định 304px — không để nó đẩy cả trang cuộn ngang
-   (chỉ cuộn ở màn hẹp: màn rộng không cắt mất vòng focus của ô nhập sát mép) */
-@media (max-width: 640px) {
-	.verify {
-		overflow-x: auto;
-	}
-}
-.verifyTitle {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	margin: 0 0 var(--space-2);
-	font-size: var(--font-size-base);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-900);
-}
-.verifyTitle svg {
-	width: 18px;
-	height: 18px;
-	color: var(--color-gray-600);
-}
-.verifyText {
-	margin: 0 0 var(--space-4);
-	font-size: var(--font-size-sm);
-	line-height: 1.55;
-	color: var(--color-gray-800);
-	word-break: break-word;
-}
-.verified {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--space-2);
-	padding: var(--space-3) var(--space-4);
-	border: 1px solid var(--tone-green-border);
-	border-radius: var(--radius-lg);
-	background: var(--tone-green-bg);
-	color: var(--tone-green-fg);
-	font-size: var(--font-size-sm);
-	word-break: break-word;
-}
-.verified > svg {
-	flex: none;
-	width: 20px;
-	height: 20px;
-}
-.verified .linkBtn {
-	color: inherit;
-}
-.otpRow {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-start;
-	gap: var(--space-3);
-	margin-bottom: var(--space-4);
-}
-.otpRow > :first-child {
-	flex: 1 1 220px;
-}
-.otpRow .submitBtn {
-	margin-top: 26px;
-}
-.otpInput {
-	max-width: 220px;
-	font-size: var(--font-size-lg);
-	font-variant-numeric: tabular-nums;
-	letter-spacing: 0.3em;
-}
-.captchaRow {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--space-3) var(--space-4);
-}
-/* Màn thành công: mã đăng ký, đơn, việc tiếp theo */
+/* Màn thành công: đơn đăng ký học, việc tiếp theo */
 .codeCard {
 	display: flex;
 	flex-direction: column;
@@ -1133,16 +1013,6 @@
 	justify-content: center;
 	gap: var(--space-3);
 }
-.codeValue {
-	font-family: var(--font-body);
-	font-size: var(--font-size-xl);
-	font-weight: 700;
-	font-variant-numeric: tabular-nums;
-	letter-spacing: 0.02em;
-	color: var(--color-gray-900);
-	word-break: break-all;
-	user-select: all;
-}
 .codeHint {
 	font-size: var(--font-size-xs);
 	line-height: 1.5;
@@ -1152,6 +1022,77 @@
 	width: 16px;
 	height: 16px;
 	margin-right: var(--space-2);
+}
+/* Nhóm Zalo của lớp — việc người đăng ký phải làm ngay (viền hồng = "chờ bạn xử lý") */
+.zaloCard {
+	margin: 0 0 var(--space-5);
+	padding: var(--space-5);
+	border: 1px solid var(--tone-pink-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-white);
+	text-align: left;
+}
+.zaloTitle {
+	margin: 0 0 var(--space-3);
+	font-size: var(--font-size-base);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-900);
+}
+.zaloTitle svg {
+	color: var(--tone-pink-fg);
+}
+.zaloWarn {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	margin: 0;
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius-md);
+	background: var(--tone-pink-bg);
+	color: var(--tone-pink-fg);
+	font-size: var(--font-size-sm);
+	line-height: 1.6;
+}
+.zaloWarn svg {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	margin-top: 2px;
+}
+.zaloBody {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-5);
+	margin-top: var(--space-4);
+}
+.zaloBody canvas {
+	border: 1px solid var(--color-gray-200);
+}
+.zaloActions {
+	display: flex;
+	flex: 1 1 220px;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2);
+}
+.zaloBtn {
+	composes: btn primary from '@/shared/components/Button/Button.module.css';
+	margin-top: var(--space-2);
+	min-height: 44px;
+	text-decoration: none;
+}
+@media (max-width: 480px) {
+	.zaloBody {
+		flex-direction: column;
+		align-items: stretch;
+	}
+	.zaloBody canvas {
+		align-self: center;
+	}
+	.zaloBtn {
+		align-self: stretch;
+	}
 }
 .nextSteps {
 	margin: var(--space-6) 0;
@@ -1211,13 +1152,6 @@
 	.secNum {
 		width: 26px;
 		height: 26px;
-	}
-	.otpRow .submitBtn {
-		margin-top: 0;
-		width: 100%;
-	}
-	.codeValue {
-		font-size: var(--font-size-lg);
 	}
 }
 

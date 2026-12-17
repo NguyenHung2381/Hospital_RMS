@@ -384,8 +384,11 @@ table {
 /* Bảng rộng hơn khung (laptop nhỏ, máy tính bảng) phải cuộn ngang → cột Thao tác
    dính mép phải để luôn bấm được, không phải kéo tới cuối dòng. data-scroll-x /
    data-sticky-end do shared/utils/mobileTableCards.ts gắn (chỉ khi bảng thật sự
-   tràn và cột cuối là cụm nút thao tác). Nền ô dính lấy theo nền dòng (inherit)
-   để giữ màu rê chuột / dòng đang chọn; dòng không tô thì nền trắng. */
+   tràn, cột cuối là cụm nút thao tác và rộng không quá 1/3 khung). Nền ô dính lấy theo
+   nền dòng (inherit) để giữ màu rê chuột / dòng đang chọn; dòng không tô thì nền trắng.
+   Cột dính che các cột dữ liệu bên dưới ⇒ bảng chính nên vừa khung ở 1366 có sidebar
+   (bớt min-width cột, cho chữ xuống dòng); luật này là lưới đỡ cho màn hẹp hơn.
+   Trang không tự viết luật sticky riêng cho cột Thao tác. */
 @media (min-width: 641px) {
 	:where(table[data-scroll-x][data-sticky-end]) > tbody > tr {
 		background-color: var(--color-white);

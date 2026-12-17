@@ -31,9 +31,8 @@ const log = install(async (text, inputs) => {
 	)
 		return state.rotation ? [state.rotation] : [];
 	if (/SELECT o.mentor_user_id, o.enrollment_id/.test(text)) return state.busy;
-	if (/FROM users u\s+LEFT JOIN staff_practice_licenses sl/.test(text)) return state.mentors;
-	if (/COUNT\(\*\) AS n FROM staff_practice_licenses/.test(text))
-		return [{ n: state.eligibleCount }];
+	if (/FROM users u\s+LEFT JOIN practice_mentors pm/.test(text)) return state.mentors;
+	if (/COUNT\(\*\) AS n FROM practice_mentors/.test(text)) return [{ n: state.eligibleCount }];
 	if (/INSERT INTO job_execution_log/.test(text)) {
 		if (state.markOnce.has(inputs.dedupe_key)) {
 			const err = new Error('trùng');
@@ -156,8 +155,8 @@ test('gợi ý NHD: số học viên đang kèm, lý do không chọn được, 
 			['U9', 2, 'Đã kèm đủ 2 học viên cùng lúc'],
 		],
 	);
-	// Chưa gõ tìm ⇒ gợi ý nhân sự của khoa vòng
-	const q = log.findLast((l) => /FROM users u\s+LEFT JOIN staff_practice_licenses sl/.test(l.text));
+	// Chưa gõ tìm ⇒ gợi ý người có khoa hướng dẫn là khoa vòng
+	const q = log.findLast((l) => /FROM users u\s+LEFT JOIN practice_mentors pm/.test(l.text));
 	assert.equal(q.inputs.department_id, 'K1');
 });
 

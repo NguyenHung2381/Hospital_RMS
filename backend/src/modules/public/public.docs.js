@@ -17,7 +17,7 @@
  *     security: []
  *     responses:
  *       200:
- *         description: "{ version (phiên bản nội quy ghi vào bản khai), rules[], id_issue_places[], email_otp_required (Cấu hình hệ thống TRAINING_REGISTRATION_EMAIL_OTP, mặc định true), attachments: { extensions: ['.pdf','.jpg','.jpeg','.png'], max_size_mb (= UPLOAD_MAX_MB), kinds: { internal: [{ key, label, hint, required, later }], external: [...] } } — hồ sơ bắt buộc theo đối tượng }"
+ *         description: "{ version (phiên bản nội quy ghi vào bản khai), rules[], id_issue_places[], attachments: { extensions: ['.pdf','.jpg','.jpeg','.png'], max_size_mb (= UPLOAD_MAX_MB), kinds: { internal: [{ key, label, hint, required, later }], external: [...] } } — hồ sơ bắt buộc theo đối tượng }"
  *       403:
  *         description: Module Đào tạo đang tắt (MODULE_DISABLED)
  *       429:
@@ -64,67 +64,6 @@
 
 /**
  * @swagger
- * /public/course-registration/email-otp:
- *   post:
- *     summary: Xin mã xác minh 6 số gửi tới email trước khi đăng ký khóa đào tạo liên tục
- *     tags: [Public]
- *     security: []
- *     description: >
- *       Nội viện: mã gửi tới email thật trong hồ sơ nhân sự nếu có, không thì tới email đã nhập.
- *       Không khớp nhân viên vẫn trả phản hồi y hệt (để không lộ thông tin nhân viên). Mã có
- *       hiệu lực 10 phút, nhập sai tối đa 5 lần; hai lần xin mã cách nhau tối thiểu 60 giây.
- *       Cần captcha: lấy captcha_token và captcha_answer từ GET /public/captcha.
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [source, email, captcha_token]
- *             properties:
- *               source: { type: string, enum: [internal, external], description: Nội viện / ngoại viện }
- *               email: { type: string, format: email, maxLength: 100 }
- *               staff_number: { type: string, description: 'Bắt buộc khi source = internal (1–9 chữ số)' }
- *               full_name: { type: string, maxLength: 150, description: 'Bắt buộc khi source = internal' }
- *               captcha_token: { type: string }
- *               captcha_answer: { type: string, description: Lời giải proof-of-work của captcha }
- *     responses:
- *       200:
- *         description: "{ challenge_id (32 ký tự hex), to_masked (email đã che), ttl_min: 10 }"
- *       400:
- *         description: Captcha sai hoặc đã hết hạn, hoặc dữ liệu không hợp lệ
- *       429:
- *         description: Vừa gửi mã tới email này (chờ 60 giây), email xin quá 5 lần trong 1 giờ, mã nhân viên xin quá 5 lần trong 1 giờ, hoặc quá 10 lượt trong 15 phút theo IP
- */
-
-/**
- * @swagger
- * /public/course-registration/email-otp/verify:
- *   post:
- *     summary: Nhập mã xác minh email — đúng mã thì nhận email_token để gửi kèm khi đăng ký
- *     tags: [Public]
- *     security: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [challenge_id, code]
- *             properties:
- *               challenge_id: { type: string, pattern: '^[a-f0-9]{32}$', description: Lấy từ email-otp }
- *               code: { type: string, pattern: '^\d{6}$', example: "123456" }
- *     responses:
- *       200:
- *         description: "{ email_token } — JWT hiệu lực 30 phút, gửi trong field email_token khi POST /public/course-registration"
- *       400:
- *         description: Mã không đúng, đã hết hạn, hoặc đã nhập sai quá 5 lần (cùng một thông điệp, phải xin mã mới)
- *       429:
- *         description: Quá 20 lần nhập trong 15 phút theo IP
- */
-
-/**
- * @swagger
  * /public/course-registration:
  *   post:
  *     summary: Đăng ký khóa đào tạo liên tục (nội viện / ngoại viện) — thay Google Form
@@ -133,16 +72,15 @@
  *     description: >
  *       Body BẮT BUỘC là multipart/form-data: toàn bộ dữ liệu form là chuỗi JSON trong field
  *       `data`; mỗi loại hồ sơ bắt buộc là 1 phần file riêng tên `files[<kind>]` (PDF, JPG hoặc PNG,
- *       mỗi file tối đa UPLOAD_MAX_MB). Nội viện: files[proposal_approved] (Tờ trình đã duyệt) — không
- *       bắt buộc lúc gửi, nộp bổ sung sau được. Ngoại viện: files[national_id], files[degree],
- *       files[license], files[decision]. Thiếu loại bắt buộc, gửi loại của đối tượng kia hoặc request
+ *       mỗi file tối đa UPLOAD_MAX_MB). Nội viện: files[application_signed] (Đơn đăng ký học đã ký) và
+ *       files[proposal_approved] (Tờ trình đã duyệt) — bắt buộc. Ngoại viện: files[national_id],
+ *       files[degree], files[license] bắt buộc; files[decision] không bắt buộc. Thiếu loại bắt buộc, gửi loại của đối tượng kia hoặc request
  *       không phải multipart ⇒ 400 trước khi kiểm giới hạn / ghi dữ liệu (honeypot vẫn đứng đầu).
  *       Captcha đi trong header X-Captcha-Token / X-Captcha-Answer và được kiểm TRƯỚC khi nhận file
  *       (thiếu / sai ⇒ 400, không ghi file nào xuống đĩa). Giới hạn theo CCCD / mã NV / họ tên chỉ trừ
  *       lượt không khớp và được kiểm trước khi máy chủ tra hồ sơ nhân sự (429).
  *       Danh sách loại lấy từ GET /public/course-registration/rules (attachments.kinds).
- *       Khi Cấu hình hệ thống TRAINING_REGISTRATION_EMAIL_OTP bật (mặc định) thì bắt buộc
- *       email_token (xem email-otp/verify). Mọi nhánh — kể cả bot bị chặn bằng honeypot —
+ *       Mọi nhánh — kể cả bot bị chặn bằng honeypot —
  *       đều trả cùng hình dạng phản hồi và cùng thông điệp.
  *       Nội viện: khớp lại mã NV và họ tên với hồ sơ nhân sự; khoa và trình độ lấy từ hồ sơ
  *       nhân sự, không tin dữ liệu form. Ngoại viện: chỉ gắn vào hồ sơ học viên cũ khi CCCD,
@@ -159,10 +97,11 @@
  *               data:
  *                 type: string
  *                 description: "Chuỗi JSON gồm các trường bên dưới (bắt buộc khi gửi multipart; captcha ở header)"
- *               "files[proposal_approved]": { type: string, format: binary, description: 'Nội viện — Tờ trình đã duyệt (không bắt buộc, nộp bổ sung sau được)' }
+ *               "files[application_signed]": { type: string, format: binary, description: 'Nội viện — Đơn đăng ký học đã ký (bắt buộc)' }
+ *               "files[proposal_approved]": { type: string, format: binary, description: 'Nội viện — Tờ trình đã duyệt (bắt buộc)' }
  *               "files[national_id]": { type: string, format: binary, description: 'Ngoại viện — Căn cước công dân' }
  *               "files[degree]": { type: string, format: binary, description: 'Ngoại viện — Bằng tốt nghiệp' }
- *               "files[license]": { type: string, format: binary, description: 'Ngoại viện — Chứng chỉ hành nghề' }
+ *               "files[license]": { type: string, format: binary, description: 'Ngoại viện — Chứng chỉ hành nghề (bắt buộc)' }
  *               "files[decision]": { type: string, format: binary, description: 'Ngoại viện — Quyết định cử đi học' }
  *         application/json:
  *           schema:
@@ -178,7 +117,6 @@
  *               captcha_answer: { type: string, description: Lời giải proof-of-work của captcha }
  *               rules_accepted: { type: boolean, description: Phải là true — cam kết nội quy lớp học }
  *               declared_true: { type: boolean, description: Phải là true — cam kết thông tin khai đúng sự thật }
- *               email_token: { type: string, description: 'Bắt buộc khi bật xác minh email (từ email-otp/verify)' }
  *               email: { type: string, format: email, maxLength: 100 }
  *               invoice_email: { type: string, format: email, maxLength: 100 }
  *               staff_number: { type: string, description: 'Bắt buộc khi source = internal (1–9 chữ số)' }
@@ -210,9 +148,9 @@
  *               custom: { type: object, description: 'Trường bổ sung theo Cấu hình form course_registration (trong multipart là chuỗi JSON)' }
  *     responses:
  *       201:
- *         description: "Đã nhận đăng ký, chờ duyệt — { submitted: true, registration_code, download_token }"
+ *         description: "Đã nhận đăng ký, chờ duyệt — { submitted: true, registration_code, download_token, files_failed[], zalo_group_url (nhóm Zalo lớp 1 của chương trình đã chọn; null nếu chưa có) }"
  *       400:
- *         description: "Dữ liệu không hợp lệ (trả errors theo từng trường), thiếu hồ sơ bắt buộc ('Vui lòng đính kèm đủ hồ sơ bắt buộc: …'), hồ sơ không thuộc đối tượng đã chọn, file không phải PDF / JPG / PNG, mỗi loại quá 1 file, captcha sai, thiếu email_token hoặc email chưa xác minh, hoặc field data không đọc được"
+ *         description: "Dữ liệu không hợp lệ (trả errors theo từng trường), thiếu hồ sơ bắt buộc ('Vui lòng đính kèm đủ hồ sơ bắt buộc: …'), hồ sơ không thuộc đối tượng đã chọn, file không phải PDF / JPG / PNG, mỗi loại quá 1 file, captcha sai, hoặc field data không đọc được"
  *       403:
  *         description: Khóa hiện không trong thời gian đăng ký, hoặc module Đào tạo đang tắt
  *       404:
@@ -288,6 +226,42 @@
 
 /**
  * @swagger
+ * /public/course-registration/{code}/application:
+ *   post:
+ *     summary: Tải Đơn đăng ký học (.docx) đã gửi — trang Theo dõi đơn đăng ký
+ *     tags: [Public]
+ *     security: []
+ *     description: >
+ *       Trả file Word (Content-Disposition attachment, Cache-Control no-store), in đúng bản khai lúc
+ *       đăng ký (như bản quản trị tải). Đơn có CCCD đầy đủ nên chỉ nhận national_id hoặc download_token;
+ *       gửi email (dù đúng) trả 404 như sai yếu tố.
+ *     parameters:
+ *       - { in: path, name: code, required: true, schema: { type: string, minLength: 1, maxLength: 32 }, description: Mã đăng ký }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               national_id: { type: string, maxLength: 20 }
+ *               download_token: { type: string, maxLength: 2000 }
+ *     responses:
+ *       200:
+ *         description: File Đơn đăng ký học (.docx)
+ *         content:
+ *           application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+ *             schema: { type: string, format: binary }
+ *       400:
+ *         description: Không có yếu tố thứ hai nào trong body
+ *       404:
+ *         description: Không tìm thấy đăng ký khớp mã và yếu tố thứ hai
+ *       429:
+ *         description: Quá nhiều lượt
+ */
+
+/**
+ * @swagger
  * /public/course-registration/{code}/files/{kind}:
  *   post:
  *     summary: Nộp (thay) 1 file hồ sơ của lượt đăng ký
@@ -310,7 +284,7 @@
  *       - in: path
  *         name: kind
  *         required: true
- *         schema: { type: string, enum: [proposal_approved, national_id, degree, license, decision] }
+ *         schema: { type: string, enum: [application_signed, proposal_approved, national_id, degree, license, decision] }
  *         description: Loại hồ sơ (phải thuộc đối tượng của đơn)
  *     requestBody:
  *       required: true
@@ -338,26 +312,27 @@
  * @swagger
  * /public/course-registration/draft/application:
  *   post:
- *     summary: Tải Đơn đăng ký nháp (.docx) điền sẵn — chỉ nội viện, chưa có mã đăng ký
+ *     summary: Tải Đơn đăng ký học (.docx) điền sẵn từ dữ liệu đang gõ — nội viện và ngoại viện
  *     tags: [Public]
  *     security: []
  *     description: >
- *       Body JSON là dữ liệu người đó vừa gõ ở form (khóa thừa bị bỏ qua), source phải là internal.
- *       Không cần captcha nhưng phải khớp lại mã nhân viên + họ tên (sai ⇒ 404 chung) và bị giới hạn theo
- *       IP (30 lượt / 15 phút) và theo mã NV (20 lượt / giờ, dùng chung với Tờ trình nháp). Đơn không có dòng
- *       "Mã đăng ký", ngày lập đơn để trống. Khóa học phải đang mở đăng ký công khai.
+ *       Body JSON là dữ liệu người đó vừa gõ ở form (khóa thừa bị bỏ qua). Người học in đơn, ký tay và
+ *       nộp bản giấy vào ngày khai giảng. Không cần captcha; giới hạn theo IP (30 lượt / 15 phút).
+ *       Nội viện (source = internal) phải khớp lại mã nhân viên + họ tên (sai ⇒ 404 chung), giới hạn
+ *       thêm theo mã NV (20 lượt / giờ, dùng chung với Tờ trình nháp). Ngoại viện chỉ cần full_name.
+ *       Ngày lập đơn để trống. Khóa học phải đang mở đăng ký công khai.
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [source, course_id, staff_number, full_name]
+ *             required: [source, course_id, full_name]
  *             properties:
- *               source: { type: string, enum: [internal] }
+ *               source: { type: string, enum: [internal, external] }
  *               course_id: { type: string, maxLength: 20 }
  *               program_id: { type: string, maxLength: 20, description: Bắt buộc khi khóa có chương trình }
- *               staff_number: { type: string, description: 1–9 chữ số }
+ *               staff_number: { type: string, description: 1–9 chữ số (bắt buộc với internal) }
  *               full_name: { type: string, maxLength: 150 }
  *               dob: { type: string, format: date }
  *               national_id: { type: string }
@@ -365,12 +340,12 @@
  *               phone: { type: string, maxLength: 20 }
  *     responses:
  *       200:
- *         description: File Đơn đăng ký nháp (.docx), tên Don-dang-ky-<họ-tên>-ban-nhap.docx
+ *         description: File Đơn đăng ký học (.docx), tên Don-dang-ky-<họ-tên>.docx
  *         content:
  *           application/vnd.openxmlformats-officedocument.wordprocessingml.document:
  *             schema: { type: string, format: binary }
  *       400:
- *         description: Dữ liệu không hợp lệ, source không phải internal, thiếu hoặc sai chương trình của khóa
+ *         description: Dữ liệu không hợp lệ, thiếu hoặc sai chương trình của khóa
  *       403:
  *         description: Khóa hiện không trong thời gian đăng ký
  *       404:

@@ -19,11 +19,13 @@ import { TrainingProgramFormModal } from '../components/TrainingProgramFormModal
 import { ProgramCatalogImportModal } from '../components/ProgramCatalogImportModal';
 import { useTrainingPrograms } from '../hooks/useTrainingPrograms';
 import {
+	DOCUMENT_FILTER_LABELS,
 	durationDays,
 	EMPTY_FORM,
 	formatDuration,
 	getProgramStatus,
 	PROGRAM_STATUS_LABELS,
+	type DocumentFilter,
 	type ProgramRotation,
 	type ProgramStatusFilter,
 } from '../types/trainingProgram.type';
@@ -307,6 +309,23 @@ export default function TrainingPrograms() {
 								</option>
 							))}
 						</select>
+						<select
+							className={`${styles.filterSelect} ${d.documentFilter !== 'all' ? styles.filterActive : ''}`}
+							data-active={d.documentFilter !== 'all' ? 'true' : undefined}
+							value={d.documentFilter}
+							aria-label='Lọc theo tài liệu'
+							onChange={(e) => d.handleDocumentFilter(e.target.value as DocumentFilter)}
+						>
+							<option value='all'>Tài liệu</option>
+							{(Object.keys(DOCUMENT_FILTER_LABELS) as Exclude<DocumentFilter, 'all'>[]).map((v) => (
+								<option
+									key={v}
+									value={v}
+								>
+									{DOCUMENT_FILTER_LABELS[v]}
+								</option>
+							))}
+						</select>
 						{d.hasActiveFilter && (
 							<button
 								type='button'
@@ -425,12 +444,15 @@ export default function TrainingPrograms() {
 										</td>
 										<td className={styles.td}>
 											{getProgramStatus(p) === 'active' ? (
-												<Badge
-													tone='green'
-													dot
-												>
-													{PROGRAM_STATUS_LABELS.active} · {p.course_count} khóa
-												</Badge>
+												<div className={styles.statusCell}>
+													<Badge
+														tone='green'
+														dot
+													>
+														{PROGRAM_STATUS_LABELS.active}
+													</Badge>
+													<span className={styles.statusSub}>{p.course_count} khóa</span>
+												</div>
 											) : (
 												<Badge
 													tone='gray'

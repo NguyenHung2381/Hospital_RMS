@@ -16,8 +16,18 @@ const PizZip = lazyRequire('pizzip');
 const Docxtemplater = lazyRequire('docxtemplater');
 const { getPool, sql, queryAll } = require('../../../config/db');
 const { httpError } = require('../../../utils/httpError');
-const { fmtDateUTC: dmy } = require('../../../utils/vnDate');
-const { describeSpan, shortDept } = require('./rotationPlanner');
+const { fmtDateUTC: dmy, dateKey, todayVN } = require('../../../utils/vnDate');
+const { formatDuration, parseDuration } = require('../../../utils/trainingDuration');
+const { mergeDocx } = require('../../../utils/docxMerge');
+const {
+	describeSpan,
+	shortDept,
+	practiceFieldLabel,
+	daysBetween,
+	coverageGaps,
+} = require('./rotationPlanner');
+
+const dayStr = (v) => dateKey(v) ?? '';
 
 const TEMPLATE_DIR = path.join(__dirname, '../../../../templates/training');
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -44,8 +54,134 @@ const TEMPLATES = {
 		label: 'Giấy giới thiệu chuyển khoa',
 		perRotation: true,
 	},
+	// Giấy xác nhận hoàn thành: Bác sĩ / Y sĩ liệt kê từng khoa + NHD của khoa; Điều dưỡng,
+	// Hộ sinh, Kỹ thuật y… ghi 1 NHD chính và thời gian theo nội dung (HSCC / chuyên môn).
+	// Hồ sơ chỉ hiện mẫu hợp với chương trình (applies).
+	'xac-nhan-bs': {
+		file: 'giay-xac-nhan-thuc-hanh-bac-si.docx',
+		label: 'Giấy xác nhận hoàn thành (Bác sĩ, Y sĩ)',
+		perRotation: false,
+		applies: (rec) => isDoctorProgram(rec.enrollment),
+	},
+	'xac-nhan': {
+		file: 'giay-xac-nhan-thuc-hanh-dieu-duong.docx',
+		label: 'Giấy xác nhận hoàn thành (ĐD, HS, KTV)',
+		perRotation: false,
+		applies: (rec) => isDoctorProgram(rec.enrollment) === false,
+	},
+	'gui-xe': {
+		file: 'giay-gioi-thieu-nha-xe.docx',
+		label: 'Giấy giới thiệu gửi xe',
+		perRotation: false,
+	},
 };
 const TYPES = Object.keys(TEMPLATES);
+
+// Chương trình Bác sĩ / Y sĩ (GPHN_BS_*, GPHN_YS_*) ⇒ true; chương trình khác ⇒ false;
+// hồ sơ chưa gắn chương trình ⇒ null (hiện cả 2 mẫu giấy xác nhận).
+const isDoctorProgram = (e) => {
+	const code = String(e?.program_code ?? '');
+	const name = String(e?.program_name ?? '');
+	if (!code && !name) return null;
+	return /^GPHN_(BS|YS)_/i.test(code) || (!code && /bác sĩ|y sĩ/i.test(name));
+};
+
+const capFirst = (s) => (s ? s.charAt(0).toLocaleUpperCase('vi') + s.slice(1) : '');
+// "Thực hành giấy phép hành nghề kỹ thuật y (xét nghiệm y học) về Hồi sức cấp cứu"
+// ⇒ "kỹ thuật y (xét nghiệm y học)"
+const programProfession = (name) =>
+	String(name ?? '')
+		.replace(/^\s*thực hành\s+(cấp\s+)?giấy phép hành nghề\s+/i, '')
+		.replace(/\s+về\s+hồi sức cấp cứu\s*$/i, '')
+		.trim();
+// Nội dung thực hành chuyên môn: "Điều dưỡng", "Hộ sinh", "Xét nghiệm y học"…
+const professionContent = (name) => {
+	const p = programProfession(name);
+	return capFirst(/\(([^)]+)\)/.exec(p)?.[1]?.trim() || p);
+};
+// Chức danh chuyên môn: "Điều dưỡng", "Hộ sinh", "Kỹ thuật y"…
+const professionTitle = (name) => capFirst(programProfession(name).replace(/\s*\(.*$/, ''));
+
+const isEmergency = (r) => practiceFieldLabel(r.department_name) === 'về Hồi sức cấp cứu';
+const spanDays = (r) =>
+	r.start_date && r.end_date ? daysBetween(r.start_date, r.end_date) + 1 : 0;
+
+// NHD ghi trên giấy xác nhận ĐD/HS/KTV: NHD chính của hồ sơ; chưa chọn thì người hướng dẫn
+// nhiều ngày nhất (ưu tiên vòng chuyên môn, không tính vòng Hồi sức cấp cứu).
+const mainMentorOf = (e, active) => {
+	if (e.main_mentor_name)
+		return {
+			name: e.main_mentor_name,
+			salutation: salutation(e.main_mentor_gender),
+			qualification: e.main_mentor_qualification,
+			license_no: e.main_mentor_license_no,
+			license_date: e.main_mentor_license_date,
+			scope: e.main_mentor_scope,
+		};
+	const withMentor = active.filter((r) => r.mentor_name);
+	const pool = withMentor.some((r) => !isEmergency(r))
+		? withMentor.filter((r) => !isEmergency(r))
+		: withMentor;
+	const days = new Map();
+	for (const r of pool) days.set(r.mentor_name, (days.get(r.mentor_name) ?? 0) + spanDays(r));
+	const best = [...days.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+	const r = pool.find((x) => x.mentor_name === best);
+	return r
+		? {
+				name: r.mentor_name,
+				salutation: r.mentor_salutation,
+				qualification: r.mentor_qualification,
+				license_no: r.mentor_license_no,
+				license_date: r.mentor_license_date,
+				scope: r.mentor_scope,
+			}
+		: {};
+};
+
+// Thời gian của nhóm nhiều vòng: từ 4 tuần trở lên làm tròn nửa tháng như sổ vẫn ghi
+// (07/10 → 05/03 = "05 tháng", không phải "21,5 tuần"); ngắn hơn thì như describeSpan.
+const roughSpan = (start, end) => {
+	if (!start || !end) return '';
+	const days = daysBetween(start, end) + 1;
+	if (days < 28) return describeSpan(start, end) ?? '';
+	return formatDuration(Math.max(1, Math.round((days / 30.44) * 2) / 2), 'month');
+};
+// Thời lượng 1 vòng in lên giấy: "1.5 tuần" của sổ ⇒ "1,5 tuần" (cùng cách viết với describeSpan);
+// chưa ghi thời lượng thì tính từ ngày.
+const durationOf = (r) => {
+	const d = parseDuration(r.duration_text);
+	if (d) return formatDuration(d.value, d.unit);
+	return r.duration_text || describeSpan(r.start_date, r.end_date) || '';
+};
+
+const COVERAGE_TYPES = new Set(['xac-nhan-bs', 'xac-nhan']);
+
+// "ông Nguyễn Văn A" — chưa biết giới tính thì chỉ in tên (không để dòng chấm giữa câu)
+const withSalutation = (sal, name) => (name ? [sal, name].filter(Boolean).join(' ') : '');
+
+// Thời gian theo nội dung (giấy xác nhận ĐD/HS/KTV): vòng Hồi sức cấp cứu riêng, các vòng
+// còn lại gộp thành nội dung chuyên môn của chương trình — theo thứ tự bắt đầu.
+const contentGroups = (e, active) => {
+	const content = professionContent(e.program_name) || e.professional_field || '';
+	// Chỉ gộp vòng LIỀN NHAU cùng nội dung: HSCC chen giữa ⇒ 3 dòng ĐD – HSCC – ĐD
+	const groups = [];
+	for (const r of [...active].sort((a, b) =>
+		dayStr(a.start_date).localeCompare(dayStr(b.start_date)),
+	)) {
+		const key = isEmergency(r) ? 'Hồi sức cấp cứu' : content;
+		let g = groups.at(-1);
+		if (g?.key !== key) groups.push((g = { key, start: null, end: null }));
+		if (r.start_date && (!g.start || dayStr(r.start_date) < dayStr(g.start)))
+			g.start = r.start_date;
+		if (r.end_date && (!g.end || dayStr(r.end_date) > dayStr(g.end))) g.end = r.end_date;
+	}
+	return groups.map((g) => ({
+		nhom_noi_dung: g.key,
+		nhom_thoi_gian: roughSpan(g.start, g.end),
+		nhom_tu_ngay: dmy(g.start),
+		nhom_den_ngay: dmy(g.end),
+	}));
+};
 
 // Ô thiếu dữ liệu in thành dòng chấm để điền tay
 const BLANK = '……………';
@@ -64,6 +200,19 @@ const codeGroup = (code) => /^\s*\d+\.([A-Za-zĐđ]+)/.exec(code ?? '')?.[1] ?? 
 const dateParts = (v) => {
 	const s = dmy(v);
 	return s ? s.split('/') : ['', '', ''];
+};
+
+// Lùi `days` ngày làm việc (bỏ thứ Bảy, Chủ nhật) từ ngày bắt đầu vòng; chưa có ngày ⇒ ''
+const INTRO_WORKDAYS_BEFORE = 2;
+const introDateOf = (start, days = INTRO_WORKDAYS_BEFORE) => {
+	const key = dayStr(start);
+	if (!key) return '';
+	const d = new Date(`${key}T00:00:00Z`);
+	for (let left = days; left > 0;) {
+		d.setUTCDate(d.getUTCDate() - 1);
+		if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) left -= 1;
+	}
+	return d.toISOString().slice(0, 10);
 };
 
 const rotationFields = (r, n) =>
@@ -137,8 +286,61 @@ const buildFields = ({ enrollment: e, trainee: t, rotations }, rotation = null) 
 			nhd_den_ngay: dmy(r.end_date),
 		})),
 	};
+	const today = todayVN();
+	const mm = mainMentorOf(e, active);
+	Object.assign(fields, {
+		nam_ky: String(today.getUTCFullYear()),
+		// Giấy xác nhận (Bác sĩ): mỗi vòng 1 đoạn "- Khoa …: Thực hành … do ông … hướng dẫn …"
+		vong: active.map((r) => {
+			const field = practiceFieldLabel(r.department_name);
+			return {
+				vong_khoa: placeName(r.department_name),
+				vong_linh_vuc:
+					field && field !== 'Khác' ? field : `về ${shortDept(r.department_name || r.round_title)}`,
+				vong_nhd: withSalutation(r.mentor_salutation, r.mentor_name),
+				vong_tdcm: r.mentor_qualification ?? '',
+				vong_cchn: r.mentor_license_no ?? '',
+				vong_ngay_cap_cchn: dmy(r.mentor_license_date),
+				vong_pvhd: r.mentor_scope ?? '',
+				vong_thoi_gian: durationOf(r),
+				vong_tu_ngay: dmy(r.start_date),
+				vong_den_ngay: dmy(r.end_date),
+			};
+		}),
+		// Giấy xác nhận (ĐD, HS, KTV): các khoa + 1 NHD chính, thời gian theo nội dung
+		ds_khoa: [...new Set(active.map((r) => placeName(r.department_name)).filter(Boolean))].join(
+			', ',
+		),
+		nhd_chinh: withSalutation(mm.salutation, mm.name),
+		nhd_chinh_tdcm: mm.qualification ?? '',
+		nhd_chinh_cchn: mm.license_no ?? '',
+		nhd_chinh_ngay_cap_cchn: dmy(mm.license_date),
+		nhd_chinh_pvhd: mm.scope ?? '',
+		nhom: contentGroups(e, active),
+		chuc_danh: professionTitle(e.program_name),
+		pham_vi_hanh_nghe: capFirst(programProfession(e.program_name)),
+		// Giấy giới thiệu gửi xe: ngày ký = hôm nay; bảng học viên (1 dòng / hồ sơ)
+		gt_ngay: pad2(today.getUTCDate()),
+		gt_thang: pad2(today.getUTCMonth() + 1),
+		gt_nam: String(today.getUTCFullYear()),
+		hv: [
+			{
+				stt: '1',
+				hv_ho_ten: t.full_name ?? '',
+				hv_trinh_do: t.qualification ?? '',
+				hv_lop: e.program_name ?? '',
+				hv_bien_so: e.vehicle_plate ?? '',
+				hv_dien_thoai: t.phone ?? '',
+			},
+		],
+	});
 	active.forEach((r, i) => Object.assign(fields, rotationFields(r, i + 1)));
-	if (rotation) Object.assign(fields, rotationFields(rotation, 1));
+	if (rotation) {
+		Object.assign(fields, rotationFields(rotation, 1));
+		// Giấy giới thiệu chuyển khoa: ngày ký = 2 ngày làm việc trước ngày vào khoa
+		const [d, m, y] = dateParts(introDateOf(rotation.start_date));
+		Object.assign(fields, { gtk_ngay: d, gtk_thang: m, gtk_nam: y });
+	}
 	return fields;
 };
 
@@ -198,7 +400,17 @@ const loadRecord = async (enrollmentId) => {
 	const pool = await getPool();
 	const sets = await queryAll(pool.request().input('id', sql.VarChar(20), enrollmentId), [
 		`
-    SELECT e.* FROM course_enrollments e WHERE e.id = @id
+    SELECT e.*, tp.code AS program_code, tp.name AS program_name,
+           mm.full_name AS main_mentor_name, mm.gender AS main_mentor_gender,
+           COALESCE(sl.qualification, q.name) AS main_mentor_qualification,
+           sl.license_no AS main_mentor_license_no, sl.issued_date AS main_mentor_license_date,
+           COALESCE(sl.practice_scope, sl.adjusted_scope) AS main_mentor_scope
+    FROM course_enrollments e
+    LEFT JOIN training_programs tp ON tp.id = e.program_id
+    LEFT JOIN users mm ON mm.id = e.main_mentor_user_id
+    LEFT JOIN staff_practice_licenses sl ON sl.user_id = mm.id
+    LEFT JOIN qualifications q ON q.id = mm.qualification_id
+    WHERE e.id = @id
 		`,
 		`
     SELECT t.* FROM trainees t JOIN course_enrollments e ON e.trainee_id = t.id WHERE e.id = @id
@@ -218,7 +430,11 @@ const missingOf = (type, fields) => {
 	// Bảng lặp: chưa có dòng nào, hoặc có dòng thiếu ô (VD vòng chưa phân công NHD)
 	for (const [loop, cols] of Object.entries(loopTags(type))) {
 		const rows = Array.isArray(fields[loop]) ? fields[loop] : [];
-		if (!rows.length || rows.some((r) => cols.some((c) => empty(r[c])))) out.push(loop);
+		if (!rows.length) out.push(loop);
+		// Ô có nhãn riêng báo đúng ô (vòng: kèm tên khoa); còn lại báo cả bảng
+		for (const c of cols)
+			for (const r of rows.filter((x) => empty(x[c])))
+				out.push(!LABELS[c] ? loop : r.vong_khoa ? `${LABELS[c]} – ${r.vong_khoa}` : c);
 	}
 	return [...new Set(out)];
 };
@@ -255,7 +471,34 @@ const LABELS = {
 	qd_ngay: 'ngày bắt đầu',
 	qd_thang: 'ngày bắt đầu',
 	qd_nam: 'ngày bắt đầu',
+	gtk_ngay: 'ngày bắt đầu vòng',
+	gtk_thang: 'ngày bắt đầu vòng',
+	gtk_nam: 'ngày bắt đầu vòng',
 	nhd: 'người hướng dẫn của các vòng',
+	vong: 'khoa / người hướng dẫn của các vòng',
+	vong_khoa: 'khoa của vòng',
+	vong_nhd: 'người hướng dẫn',
+	vong_tdcm: 'văn bằng của NHD',
+	vong_cchn: 'số CCHN của NHD',
+	vong_ngay_cap_cchn: 'ngày cấp CCHN của NHD',
+	vong_pvhd: 'phạm vi hoạt động của NHD',
+	vong_tu_ngay: 'ngày bắt đầu vòng',
+	vong_den_ngay: 'ngày kết thúc vòng',
+	nhom: 'ngày của các vòng',
+	ds_khoa: 'khoa thực hành',
+	nhd_chinh: 'người hướng dẫn chính',
+	nhd_chinh_tdcm: 'trình độ NHD chính',
+	nhd_chinh_cchn: 'số CCHN của NHD chính',
+	nhd_chinh_ngay_cap_cchn: 'ngày cấp CCHN của NHD chính',
+	nhd_chinh_pvhd: 'phạm vi HĐCM của NHD chính',
+	chuc_danh: 'chương trình',
+	pham_vi_hanh_nghe: 'chương trình',
+	hv: 'học viên',
+	hv_ho_ten: 'họ tên',
+	hv_trinh_do: 'trình độ chuyên môn',
+	hv_lop: 'chương trình',
+	hv_bien_so: 'biển số xe',
+	hv_dien_thoai: 'điện thoại',
 };
 const label = (tag) => LABELS[tag] ?? tag;
 
@@ -263,16 +506,33 @@ const label = (tag) => LABELS[tag] ?? tag;
 const describe = async (enrollmentId) => {
 	const rec = await loadRecord(enrollmentId);
 	const base = buildFields(rec);
+	const gaps = coverageGaps(
+		rec.enrollment,
+		rec.rotations.filter((r) => r.result !== 'fail'),
+	).map(([a, b]) => `${dmy(a)}–${dmy(b)}`);
 	return {
-		documents: Object.entries(TEMPLATES).map(([type, tpl]) => ({
-			type,
-			label: tpl.label,
-			per_rotation: tpl.perRotation,
-			missing: tpl.perRotation ? [] : missingOf(type, base).map(label),
-		})),
+		documents: Object.entries(TEMPLATES)
+			.filter(([, tpl]) => !tpl.applies || tpl.applies(rec) !== false)
+			.map(([type, tpl]) => ({
+				type,
+				label: tpl.label,
+				per_rotation: tpl.perRotation,
+				missing: tpl.perRotation
+					? []
+					: [
+							...missingOf(type, base).map(label),
+							...(COVERAGE_TYPES.has(type) && gaps.length
+								? [`lịch vòng còn trống ${gaps.join(', ')}`]
+								: []),
+						],
+			})),
 		rotations: rec.rotations.map((r) => ({
 			id: r.id,
 			label: `${r.round_title ?? 'Vòng'}${r.department_name ? ` — ${r.department_name}` : ''}`,
+			round_title: r.round_title ?? null,
+			department_name: r.department_name ?? null,
+			result: r.result,
+			start_date: dayStr(r.start_date) || null,
 			missing: missingOf('phieu-nhan-xet', buildFields(rec, r)).map(label),
 			// Ô thiếu theo từng mẫu "mỗi vòng 1 tờ" (phiếu nhận xét, giấy giới thiệu)
 			missing_by_type: Object.fromEntries(
@@ -294,10 +554,11 @@ const fileSlug = (s) =>
 		.replace(/^-+|-+$/g, '');
 
 /**
- * Sinh 1 giấy tờ. Phiếu nhận xét: rotationId = 1 vòng; bỏ trống = file .zip gồm
- * phiếu của mọi vòng (trừ vòng không đạt).
+ * Sinh 1 giấy tờ. Mẫu "mỗi vòng 1 tờ": rotationId = 1 vòng; rotationIds = các vòng đã
+ * chọn, ghép 1 file .docx (mỗi vòng 1 trang); bỏ trống cả hai = file .zip gồm tờ của mọi
+ * vòng (trừ vòng không đạt).
  */
-const generate = async (enrollmentId, type, rotationId = null) => {
+const generate = async (enrollmentId, type, rotationId = null, rotationIds = null) => {
 	const tpl = loadTemplate(type);
 	const rec = await loadRecord(enrollmentId);
 	const who = fileSlug(rec.enrollment.practice_code || rec.trainee.full_name);
@@ -305,6 +566,20 @@ const generate = async (enrollmentId, type, rotationId = null) => {
 
 	if (!tpl.perRotation)
 		return { buffer: render(type, buildFields(rec)), fileName: `${base}.docx`, mime: DOCX_MIME };
+
+	if (rotationIds?.length) {
+		const wanted = new Set(rotationIds);
+		const picked = rec.rotations.filter((r) => wanted.has(r.id)); // giữ thứ tự vòng
+		if (picked.length !== wanted.size)
+			throw httpError(404, 'Có vòng đã chọn không thuộc hồ sơ này — tải lại trang rồi chọn lại.');
+		const docs = picked.map((r) => render(type, buildFields(rec, r)));
+		const one = picked.length === 1 ? picked[0] : null;
+		return {
+			buffer: docs.length === 1 ? docs[0] : mergeDocx(docs),
+			fileName: `${base}_${one ? fileSlug(shortDept(one.department_name) || `vong-${one.seq}`) : `${picked.length}-khoa`}.docx`,
+			mime: DOCX_MIME,
+		};
+	}
 
 	if (rotationId) {
 		const rotation = rec.rotations.find((r) => r.id === rotationId);
@@ -339,5 +614,6 @@ module.exports = {
 	generate,
 	render,
 	templateTags,
+	missingOf,
 	BLANK,
 };

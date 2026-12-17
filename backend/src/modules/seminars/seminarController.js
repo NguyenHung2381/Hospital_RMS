@@ -11,6 +11,7 @@ const importService = require('./seminarImportService');
 const deviceImportService = require('./seminarDeviceImportService');
 const listExcelService = require('./seminarListExcelService');
 const detailExcelService = require('./seminarDetailExcelService');
+const cmeExcel = require('./seminarCmeExcel');
 const { createCrudController } = require('../../shared/crudController');
 const { success, created, notFound, sendWorkbook } = require('../../utils/response');
 const { asyncHandler } = require('../../utils/asyncHandler');
@@ -30,6 +31,27 @@ const cmeStats = asyncHandler(async (req, res) => {
 
 const cmeRegister = asyncHandler(async (req, res) => {
 	return success(res, await seminarService.cmeRegister(req.query));
+});
+
+// Sổ cấp CME 1 năm ra Excel: 2 sheet nội viện (theo khoa/phòng) / ngoại viện (theo đơn vị)
+const exportCmeRegister = asyncHandler(async (req, res) => {
+	const out = await cmeExcel.registerWorkbook({
+		year: req.body?.year,
+		search: req.body?.search ? String(req.body.search).trim().slice(0, 200) : undefined,
+	});
+	return sendWorkbook(res, out.wb, `so-cap-cme-${out.year}.xlsx`);
+});
+
+// Xoá hẳn số đã thu hồi chưa trao giấy (chưa ký nhận); số đã trao giữ lại trong sổ
+const deleteCmeRevocations = asyncHandler(async (req, res) => {
+	const out = await seminarCmeService.deleteRevocations(req.body?.ids, req.user.id);
+	return success(
+		res,
+		out,
+		out.kept
+			? `Đã xoá ${out.deleted} số; giữ ${out.kept} số đã trao giấy chứng nhận`
+			: `Đã xoá ${out.deleted} số đã thu hồi`,
+	);
 });
 
 const updateCmeRegister = asyncHandler(async (req, res) => {
@@ -181,6 +203,10 @@ const checkInTicket = asyncHandler(async (req, res) => {
 	);
 });
 
+const checkInCounts = asyncHandler(async (req, res) =>
+	success(res, await seminarPublicService.checkInCounts(req.params.id)),
+);
+
 // ─── Nhập Excel danh sách người tham dự ──────────────────────────────────────
 const importParticipants = asyncHandler(async (req, res) => {
 	if (!req.file) {
@@ -266,6 +292,8 @@ module.exports = {
 	statsHosted,
 	cmeStats,
 	cmeRegister,
+	exportCmeRegister,
+	deleteCmeRevocations,
 	updateCmeRegister,
 	listParticipants,
 	addParticipant,
@@ -280,5 +308,6 @@ module.exports = {
 	getCheckInQrToken,
 	checkInSelf,
 	checkInTicket,
+	checkInCounts,
 	importFromDevice,
 };

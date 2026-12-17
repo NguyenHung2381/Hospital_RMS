@@ -44,7 +44,7 @@ const { signToken } = require('../../src/utils/keys');
 
 const reset = (over = {}) => {
 	Object.assign(S, {
-		myEnrollments: [{ enrollment_id: 'GD1', trainee_id: 'HV1' }],
+		myEnrollments: [{ enrollment_id: 'GD1', trainee_id: 'HV1', full_name: 'Nguyễn Văn A' }],
 		roster: ['GD1', 'GD2'],
 		deviceTaken: false,
 		existing: {}, // enrollment_id → dòng điểm danh đã có { status, method, checked_in_at }
@@ -100,15 +100,16 @@ test('checkInSelf: thiết bị đã điểm danh cho học viên khác trong bu
 test('checkInSelf: nhiều lớp trong khóa ⇒ ghi mọi lượt chưa khóa (mới: INSERT qr, đã có: UPDATE thiết bị)', async () => {
 	reset({
 		myEnrollments: [
-			{ enrollment_id: 'GD1', trainee_id: 'HV1' },
-			{ enrollment_id: 'GD2', trainee_id: 'HV1' },
-			{ enrollment_id: 'GD3', trainee_id: 'HV1' },
+			{ enrollment_id: 'GD1', trainee_id: 'HV1', full_name: 'Nguyễn Văn A' },
+			{ enrollment_id: 'GD2', trainee_id: 'HV1', full_name: 'Nguyễn Văn A' },
+			{ enrollment_id: 'GD3', trainee_id: 'HV1', full_name: 'Nguyễn Văn A' },
 		],
 		existing: { GD2: { status: 'present', method: 'qr', checked_in_at: new Date() } },
 		locked: ['GD3'],
 	});
 	const r = await svc.checkInSelf(qr('BH7'), 'dev9', ME);
-	assert.deepEqual(r, { session_id: 'BH7' });
+	assert.equal(r.session_id, 'BH7');
+	assert.equal(r.full_name, 'Nguyễn Văn A', 'màn quét hiện tên người vừa điểm danh');
 	const w = writes();
 	assert.deepEqual(
 		w.map((l) => [l.text.trim().split(' ')[0], l.inputs.enrollment_id]),
@@ -260,5 +261,5 @@ test('checkInSelf: loại hình / hệ thống tắt QR ⇒ 409, mã đã phát 
 	});
 	assert.equal(writes().length, 0);
 	reset({ typeMethods: 'qr' });
-	assert.deepEqual(await svc.checkInSelf(qr('BH1'), 'dev1', ME), { session_id: 'BH1' });
+	assert.equal((await svc.checkInSelf(qr('BH1'), 'dev1', ME)).session_id, 'BH1');
 });

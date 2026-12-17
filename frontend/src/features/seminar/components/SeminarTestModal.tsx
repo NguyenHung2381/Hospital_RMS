@@ -34,7 +34,7 @@ const QR_CHOICES = [
 			'Chiếu 1 mã QR lên màn hình, quét là làm bài:\n' +
 			'1. Chiếu mã QR của đề lên màn hình (nút QR ở tab Bài kiểm tra).\n' +
 			'2. Người dự quét → nhập họ tên (nội viện thêm mã nhân viên) → làm bài.\n' +
-			'3. Không khớp ai trong danh sách đăng ký → được thêm vào là khách, phải được duyệt mới được cấp CME.',
+			'3. Không có trong danh sách đăng ký → được chỉ sang form đăng ký hội nghị, chưa làm bài được.',
 	},
 ] as const;
 
@@ -61,6 +61,8 @@ export function SeminarTestModal({
 	// QR chung của đề: quét → nhập họ tên → làm bài (không cần vé cá nhân)
 	const [qrEnabled, setQrEnabled] = useState(!!test?.qr_enabled);
 	const [qrCountsForCme, setQrCountsForCme] = useState(!!test?.qr_counts_for_cme);
+	const [qrAllowTicketHolders, setQrAllowTicketHolders] = useState(!!test?.qr_allow_ticket_holders);
+	const [qrRequireCheckIn, setQrRequireCheckIn] = useState(!!test?.qr_require_check_in);
 	const [questions, setQuestions] = useState<SeminarTestQuestion[]>(() => {
 		const list = parse(test?.test_questions ?? null);
 		return list.length ? list : [blank()];
@@ -76,7 +78,7 @@ export function SeminarTestModal({
 	const [scale, setScale] = useState(test?.test_score_scale?.toString() ?? '');
 	const [shuffleQuestions, setShuffleQuestions] = useState(!!test?.test_shuffle_questions);
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
-	const dirty = useFormDirty(title, countsForCme, qrEnabled, qrCountsForCme, questions, open, testDate, startTime, endDate, endTime, duration, passScore, scale, shuffleQuestions);
+	const dirty = useFormDirty(title, countsForCme, qrEnabled, qrCountsForCme, qrAllowTicketHolders, qrRequireCheckIn, questions, open, testDate, startTime, endDate, endTime, duration, passScore, scale, shuffleQuestions);
 	const [shuffleOptions, setShuffleOptions] = useState(!!test?.test_shuffle_options);
 	// Ngày mở bài mặc định khi để trống — khớp testWindow() ở backend
 	const defaultDate = (seminar.end_date || seminar.start_date || '').slice(0, 10);
@@ -130,6 +132,8 @@ export function SeminarTestModal({
 				counts_for_cme: countsForCme,
 				qr_enabled: qrEnabled,
 				qr_counts_for_cme: qrCountsForCme,
+				qr_allow_ticket_holders: qrAllowTicketHolders,
+				qr_require_check_in: qrRequireCheckIn,
 				test_questions: filled.map((q) => ({ ...q, points: pointsOf(q) })),
 				test_open: open,
 				test_date: testDate || null,
@@ -337,16 +341,37 @@ export function SeminarTestModal({
 								</label>
 							))}
 						</div>
-						{qrEnabled && countsForCme && (
+						{qrEnabled && (
 							<div className={styles.testSubPanel}>
 								<ToggleField
 									layout='inline'
-									label='Tính bài nộp qua QR chung vào điều kiện CME'
-									help='Tắt: bài nộp qua QR chung vẫn lưu điểm nhưng không tính CME — muốn được cấp, người dự làm bài trên vé cá nhân.'
-									checked={qrCountsForCme}
-									onChange={setQrCountsForCme}
+									label='Người đã có vé QR riêng cũng vào bằng họ tên'
+									help='Bật: người tự đăng ký qua form (có vé QR riêng) quét QR chung, nhập họ tên (nội viện thêm mã nhân viên) là vào làm bài. Tắt: họ được nhắc mở vé của mình để làm bài. Chưa đăng ký thì luôn phải đăng ký trước.'
+									checked={qrAllowTicketHolders}
+									onChange={setQrAllowTicketHolders}
 								/>
-								{qrCountsForCme && (
+								<ToggleField
+									layout='inline'
+									label='Chỉ người đã điểm danh mới làm bài'
+									help='Bật: người đã đăng ký nhưng chưa được điểm danh sẽ được báo gặp ban tổ chức điểm danh trước. Tắt: đã đăng ký là làm được bài (điểm danh vẫn là điều kiện cấp CME).'
+									checked={qrRequireCheckIn}
+									onChange={setQrRequireCheckIn}
+								/>
+								{qrAllowTicketHolders && !qrRequireCheckIn && (
+									<span className={styles.testWarnText}>
+										Ai biết họ tên người đã đăng ký cũng vào làm thay được — nên bật "Chỉ người đã điểm danh" để hạn chế.
+									</span>
+								)}
+								{countsForCme && (
+									<ToggleField
+										layout='inline'
+										label='Tính bài nộp qua QR chung vào điều kiện CME'
+										help='Tắt: bài nộp qua QR chung vẫn lưu điểm nhưng không tính CME — muốn được cấp, người dự làm bài trên vé cá nhân.'
+										checked={qrCountsForCme}
+										onChange={setQrCountsForCme}
+									/>
+								)}
+								{countsForCme && qrCountsForCme && (
 									<span className={styles.testWarnText}>
 										QR chung chỉ hỏi họ tên nên người khác có thể làm thay — nên kiểm tra kỹ trước khi duyệt và cấp CME.
 									</span>

@@ -182,3 +182,39 @@ test('update khóa không có ⇒ null, không gọi onWrite, không đụng cou
 	assert.equal(called, false);
 	assert.equal(find(LINK_SQL).length, 0);
 });
+
+test('create kèm zalo_groups: ghi link vào lớp 1 của chương trình đã chọn, cùng transaction', async () => {
+	reset({ known: ['P1', 'P2'] });
+	await courseService.create(
+		{
+			name: 'ĐTLT Đợt 25/2026',
+			program_ids: ['P1', 'P2'],
+			// P2 trống ⇒ bỏ qua; P9 không thuộc khóa ⇒ bỏ qua
+			zalo_groups: { P1: ' https://zalo.me/g/abc123 ', P2: '  ', P9: 'https://zalo.me/g/x' },
+		},
+		'U1',
+	);
+	const [ins] = find(/INSERT INTO courses \(/);
+	const zalo = find(/UPDATE course_programs SET zalo_group_url/);
+	assert.equal(zalo.length, 1);
+	assert.equal(zalo[0].tx, ins.tx);
+	assert.deepEqual(
+		{ p: zalo[0].inputs.program_id, url: zalo[0].inputs.url, c: zalo[0].inputs.course_id },
+		{ p: 'P1', url: 'https://zalo.me/g/abc123', c: ins.inputs.new_id },
+	);
+	assert.match(zalo[0].text, /class_no = 1/);
+	// Ghi link sau khi đã gắn chương trình
+	assert.ok(log.indexOf(zalo[0]) > log.indexOf(find(/INSERT INTO course_programs/).at(-1)));
+});
+
+test('create: link Zalo không phải http(s) ⇒ 400, không ghi khóa học', async () => {
+	reset({ known: ['P1'] });
+	await assert.rejects(
+		courseService.create(
+			{ name: 'K', program_ids: ['P1'], zalo_groups: { P1: 'javascript:alert(1)' } },
+			'U1',
+		),
+		(e) => e.status === 400 || e.statusCode === 400,
+	);
+	assert.equal(find(/INSERT INTO courses \(/).length, 0);
+});

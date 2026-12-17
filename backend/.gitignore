@@ -14,3 +14,7 @@ danh-sach-nguoi-hanh-nghe-*
 
 # Baseline smoke test — phụ thuộc dữ liệu DB của từng máy, không commit
 test-integration/.baseline/
+
+# Log do npm test / test:smoke / test:pg ghi ra (LOG_DIR=./logs-test) — tách khỏi logs/
+# thật để không lẫn vào trang Nhật ký hoạt động
+logs-test/

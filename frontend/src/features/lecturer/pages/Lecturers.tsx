@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Can, Tabs } from '@/shared/components';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import { avatarColor, getInitials } from '@/shared/utils';
 import { SearchInput, SelectionCount, RowActions } from '@/shared/components/Table/TableToolbar';
-import { PlusSvg, UserCheckSvg } from '@/assets/icons';
+import { PlusSvg, UploadSvg, UserCheckSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { dateText, isYes } from '@/shared/components/Excel/excelHelpers';
@@ -18,6 +20,11 @@ import { LecturerDeleteModal } from '../components/LecturerDeleteModal';
 import { LecturerFormModal } from '../components/LecturerFormModal';
 import { LecturerFromStaffModal } from '../components/LecturerFromStaffModal';
 import { useLecturers } from '../hooks/useLecturers';
+import { usePracticeMentors } from '../hooks/usePracticeMentors';
+import { MentorsTab } from '../components/MentorsTab';
+import { MentorImportModal } from '../components/MentorImportModal';
+import { getPracticeMentors } from '../api/mentorApi';
+import type { PracticeMentor } from '../types/mentor.type';
 import styles from './Lecturers.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
@@ -62,13 +69,73 @@ const importLecturerRow = (r: Record<string, string>) => {
 	return r.id ? patchLecturer(r.id, data) : createLecturerFromExcel({ ...data, full_name: r.full_name });
 };
 
+// Xuất danh sách người hướng dẫn (theo bộ lọc đang chọn) — nhập lại dùng nút "Nhập Phụ lục 1"
+const MENTOR_EXCEL_COLS: ExcelColumn<PracticeMentor>[] = [
+	{ header: 'MNV', value: (x) => x.staff_number },
+	{ header: 'Họ và tên', value: (x) => x.full_name },
+	{ header: 'Khoa/phòng/TT', value: (x) => x.department_name },
+	{ header: 'Khoa nhân sự', value: (x) => x.staff_department_name },
+	{ header: 'Văn bằng chuyên môn', value: (x) => x.qualification },
+	{ header: 'Số CCHN', value: (x) => x.license_no },
+	{ header: 'Ngày cấp', value: (x) => dmy(x.issued_date) },
+	{ header: 'Phạm vi hành nghề', value: (x) => x.adjusted_scope || x.practice_scope },
+	{ header: 'Số năm kinh nghiệm', value: (x) => x.experience_years },
+	{ header: 'Đang kèm (học viên)', value: (x) => x.load_today },
+	{ header: 'Ghi chú', value: (x) => x.note },
+];
+
+type TabId = 'mentors' | 'teaching';
+
+/**
+ * Màn Giảng viên — 2 tab: Người hướng dẫn thực hành (practice_mentors, Phụ lục 1, theo khoa hướng dẫn)
+ * và Giảng viên giảng dạy (lecturers — dạy lý thuyết, gán buổi học / bài học).
+ */
 export default function Lecturers() {
+	const [params, setParams] = useSearchParams();
+	const tab: TabId = params.get('tab') === 'teaching' ? 'teaching' : 'mentors';
 	const customCfg = useFormConfig('lecturer', 'admin');
 	const d = useLecturers();
+	const mentors = usePracticeMentors();
 	const rowSel = useRowSelection(d.paged.map((x) => x.id));
 	const [fromStaffOpen, setFromStaffOpen] = useState(false);
+	const [mentorImportOpen, setMentorImportOpen] = useState(false);
+	const [editingMentor, setEditingMentor] = useState<PracticeMentor | 'new' | null>(null);
 
-	const headerActions = (
+	const mentorActions = (
+		<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+			<Can permission='lecturers:update'>
+				<ToolButton
+					label='Nhập Phụ lục 1'
+					hint='Nhập danh sách người hướng dẫn thực hành (Phụ lục 1): khoa hướng dẫn, số năm kinh nghiệm'
+					icon={<UploadSvg />}
+					onClick={() => setMentorImportOpen(true)}
+				/>
+			</Can>
+			<ExcelActions
+				fileName='nguoi-huong-dan-thuc-hanh'
+				itemLabel='người hướng dẫn'
+				columns={MENTOR_EXCEL_COLS}
+				getRows={async () =>
+					(
+						await getPracticeMentors({
+							page: 1,
+							limit: 0,
+							search: mentors.debouncedSearch || undefined,
+							department_id: mentors.departmentId,
+							issue: mentors.issue,
+						})
+					).data
+				}
+			/>
+			<Can permission='lecturers:create'>
+				<button type='button' className={styles.btnAddHeader} onClick={() => setEditingMentor('new')}>
+					<PlusSvg /> Thêm người hướng dẫn
+				</button>
+			</Can>
+		</div>
+	);
+
+	const teachingActions = (
 		<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
 			<ExcelActions
 				fileName='giang-vien'
@@ -103,10 +170,23 @@ export default function Lecturers() {
 	return (
 		<AdminLayout
 			pageTitle='Giảng viên'
-			pageSubtitle='Danh sách giảng viên tham gia đào tạo (nội viện & mời ngoài)'
+			pageSubtitle='Người hướng dẫn thực hành tại các khoa và giảng viên giảng dạy (nội viện & mời ngoài)'
 			breadcrumbs={[{ label: 'Đào tạo' }]}
-			headerActions={headerActions}
+			headerActions={tab === 'mentors' ? mentorActions : teachingActions}
 		>
+			<Tabs
+				items={[
+					{ id: 'mentors', label: 'Người hướng dẫn thực hành', badge: mentors.total || undefined },
+					{ id: 'teaching', label: 'Giảng viên giảng dạy', badge: d.total || undefined },
+				]}
+				value={tab}
+				onChange={(id) => setParams(id === 'mentors' ? {} : { tab: id }, { replace: true })}
+				aria-label='Nhóm giảng viên'
+				idPrefix='lecturers'
+			>
+			{tab === 'mentors' ? (
+				<MentorsTab d={mentors} editing={editingMentor} setEditing={setEditingMentor} />
+			) : (
 			<div className={styles.tableCard}>
 				<div className={styles.tableHeader}>
 					<div className={styles.tableHeaderLeft}>
@@ -255,8 +335,13 @@ export default function Lecturers() {
 					onRowsPerPageChange={d.handlePageSize}
 				/>
 			</div>
+			)}
+			</Tabs>
 
 
+			{mentorImportOpen && (
+				<MentorImportModal onClose={() => setMentorImportOpen(false)} onDone={mentors.refreshData} />
+			)}
 			{d.modal === 'add' && (
 				<LecturerFormModal
 					mode='add'

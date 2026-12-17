@@ -105,8 +105,6 @@ const KEYS = [
 	'TRAINING_HOLIDAYS_SYNC',
 	'TRAINING_HOLIDAYS_ICS_URL',
 	// Form đăng ký khóa đào tạo liên tục — public/publicPortalService.js, training/registration/
-	// 'false' ⇒ không bắt xác minh email bằng OTP trước khi gửi đăng ký (mặc định bật)
-	'TRAINING_REGISTRATION_EMAIL_OTP',
 	// 'false' ⇒ tắt tự kiểm tra loại file hồ sơ đăng ký (OCR / QR) — training/registration/docCheck/
 	'TRAINING_REGISTRATION_DOC_CHECK',
 	// Bảo vệ dữ liệu cá nhân của form đăng ký — training/registration/registrationPrivacySettings.js:
@@ -143,6 +141,8 @@ const KEYS = [
 	// Tự cộng tín chỉ CME từ khóa ĐTLT / CTCV — training/courses/courseCmeService.js
 	'CME_AUTO_TRAINEE',
 	'CME_AUTO_LECTURER',
+	// Buổi có nhiều giảng viên chính: chia đều / mỗi người đủ / chỉ người đầu — courseCmeService
+	'CME_LECTURER_CO_MAIN',
 	// Dòng tự cộng được duyệt luôn hay chờ người quản lý CME duyệt — xem ENUM_KEYS
 	'CME_TRAINEE_APPROVAL',
 	'CME_LECTURER_APPROVAL',
@@ -199,7 +199,6 @@ const BOOLEAN_KEYS = new Set([
 	'TRAINING_HOLIDAYS_AUTO',
 	'TRAINING_HOLIDAYS_SYNC',
 	...KEYS.filter((k) => k.startsWith('MAIL_EVENT_')),
-	'TRAINING_REGISTRATION_EMAIL_OTP',
 	'TRAINING_REGISTRATION_DOC_CHECK',
 	'TRAINING_DOC_SIGNATURE_CHECK',
 	'CME_AUTO_TRAINEE',
@@ -221,6 +220,8 @@ const BOOLEAN_KEYS = new Set([
 const ENUM_KEYS = {
 	CME_TRAINEE_APPROVAL: ['approved', 'pending'],
 	CME_LECTURER_APPROVAL: ['permission', 'approved', 'pending'],
+	// Khớp courseCmeService.CO_MAIN_MODES
+	CME_LECTURER_CO_MAIN: ['split', 'full', 'first'],
 };
 // Khóa lưu JSON object (module nghiệp vụ tự chuẩn hoá khi đọc — ở đây chỉ chặn chuỗi hỏng / quá dài)
 const JSON_OBJECT_KEYS = new Set([

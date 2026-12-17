@@ -90,7 +90,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 				</div>
 			)}
 
-			{showGroup([...ext('full_name'), 'dob', 'gender', 'ethnicity', 'hometown', 'trainee_type_id']) && (
+			{showGroup([...ext('full_name'), 'dob', 'gender', 'trainee_type_id']) && (
 				<SubGroup title='Thông tin cá nhân'>
 					<div className={styles.formGrid}>
 						{!internal && (
@@ -103,15 +103,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 						)}
 						<DateField name='dob' />
 						<SelectField name='gender' />
-						<TextField
-							name='ethnicity'
-							placeholder='VD: Kinh'
-							hint='Không bắt buộc. Là dữ liệu cá nhân nhạy cảm — chỉ được lưu khi bạn đồng ý ở mục Xác nhận.'
-						/>
-						<TextField
-							name='hometown'
-							placeholder='Xã/phường, tỉnh/thành phố'
-						/>
+						{/* Dân tộc / Quê quán không còn hỏi (ngoại viện bỏ 2026-12, nội viện bỏ 2026-12-16) */}
 						<SelectField
 							name='trainee_type_id'
 							full
@@ -190,7 +182,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 							inputMode='email'
 							autoComplete='email'
 							placeholder='email@example.com'
-							hint='Mã xác minh và xác nhận đăng ký sẽ gửi tới email này.'
+							hint='Thư xác nhận đã nhận đơn và kết quả xét duyệt sẽ gửi tới email này.'
 						/>
 						<TextField
 							name='permanent_address'

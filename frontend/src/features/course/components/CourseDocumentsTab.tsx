@@ -27,6 +27,7 @@ export function CourseDocumentsTab({
 	onRemove,
 	onOpen,
 	emptyText = 'Chưa có tài liệu nào.',
+	ownerLabel = 'khóa học',
 }: {
 	documents: DocumentItem[];
 	busy?: boolean;
@@ -34,6 +35,8 @@ export function CourseDocumentsTab({
 	onRemove?: (docId: string) => void;
 	onOpen?: (docId: string) => void;
 	emptyText?: string;
+	/** Nơi chứa tài liệu, hiện trong hộp xác nhận xóa — "khóa học" hoặc "chương trình" */
+	ownerLabel?: string;
 }) {
 	// Tài liệu theo Cấu hình hệ thống + video/audio bài giảng (allowMedia ở backend)
 	const uploadPolicy = useUploadPolicy({ allowMedia: true });
@@ -206,7 +209,7 @@ export function CourseDocumentsTab({
 									onClick={async () => {
 										const ok = await confirmDialog({
 											title: 'Xóa tài liệu?',
-											message: `Xóa "${doc.title}" khỏi khóa học? Học viên sẽ không xem/tải được nữa.`,
+											message: `Xóa "${doc.title}" khỏi ${ownerLabel}? Học viên sẽ không xem/tải được nữa.`,
 											confirmLabel: 'Xóa tài liệu',
 											tone: 'danger',
 										});

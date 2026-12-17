@@ -42,6 +42,7 @@ const RECORD_MATCHERS = [
 	['end_date', (h) => h === 'ngay ket thuc'],
 	['practice_location', (h) => h === 'dia diem thuc hanh'],
 	['sending_unit', (h) => h === 'ghi chu'],
+	['vehicle_plate', (h) => /^bien (so )?xe\b/.test(h)],
 	['completed', (h) => h === 'da hoan thanh'],
 	['dropped', (h) => h === 'nghi hoc'],
 ];
@@ -247,6 +248,7 @@ const parseBook = async (buffer) => {
 			end_date: cols.end_date ? parseDateCell(row.getCell(cols.end_date)) : null,
 			practice_location: text(row, cols.practice_location) || null,
 			sending_unit: canonicalSendingUnit(text(row, cols.sending_unit)),
+			vehicle_plate: text(row, cols.vehicle_plate) || null,
 			...(({ completed, dropped, reason }) => ({
 				completed,
 				dropped,

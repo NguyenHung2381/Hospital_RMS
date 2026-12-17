@@ -15,7 +15,7 @@ const { createCustomFormCrud } = require('../customFormCrud');
 const gradeService = require('./gradeService');
 const gradebookService = require('./gradebookService');
 const lecturerAssignmentService = require('./lecturerAssignmentService');
-const { success, created } = require('../../../utils/response');
+const { success, created, notFound } = require('../../../utils/response');
 const formCustomValueService = require('../../forms/formCustomValueService');
 const { hasPermission } = require('../../../permissions/authz');
 const { asyncHandler } = require('../../../utils/asyncHandler');
@@ -618,6 +618,12 @@ module.exports = {
 	closingHistory: asyncHandler(async (req, res) =>
 		success(res, await courseClosingService.history(req.params.id)),
 	),
+	// Số dữ liệu mất theo khi xóa khóa + lý do chặn — hộp thoại xóa khóa học
+	deleteImpact: asyncHandler(async (req, res) => {
+		const item = await courseService.deleteImpact(req.params.id);
+		if (!item) return notFound(res);
+		return success(res, item);
+	}),
 	getAll,
 	getById,
 	createOne,

@@ -1,5 +1,15 @@
 import { useMemo, useState } from 'react';
-import { BadgeSvg, CheckSvg, ChevRSvg, FilePdfSvg, FingerprintSvg, PlusSvg, UploadSvg, UsersSvg } from '@/assets/icons';
+import {
+	BadgeSvg,
+	CheckSvg,
+	ChevRSvg,
+	FilePdfSvg,
+	FingerprintSvg,
+	PlusSvg,
+	UploadSvg,
+	UserCheckSvg,
+	UsersSvg,
+} from '@/assets/icons';
 import { Badge, TableTools } from '@/shared/components';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import { BulkBar, BulkButton, SelectCheckbox } from '@/shared/components/Table/RowSelect';
@@ -8,21 +18,36 @@ import tbl from '@/shared/components/Table/Table.module.css';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { useRowSelection } from '@/shared/hooks/useRowSelection';
+import { showToast } from '@/shared/utils/feedback';
 import { formatDateTimeVN } from '@/shared/utils/formatDate';
 import { foldText } from '@/shared/utils/helper';
 import { cx } from '@/shared/utils/cx';
 import { RequiredAbsenteesCard } from '../RequiredAbsenteesCard';
+import { bulkCheckIn, bulkMarkTestDone } from '../../api/seminarApi';
 import sem from '../../pages/Seminar.module.css';
 import {
 	PARTICIPATION_LABELS,
+	type ParticipantSource,
 	type ParticipationType,
 	type SeminarParticipant,
 	type SeminarTest,
 	type SeminarTestResult,
 } from '../../types/seminar.type';
 import s from './Detail.module.css';
+import { TestDoneAction } from './CheckinAction';
 import { CmeStatusBadge } from './ParticipantDrawer';
-import { activeTests, cmeEligible, fullName, hasTicket, resultOf, testMax, testPassed, testScore, unitOf } from './detailUtils';
+import {
+	activeTests,
+	cmeEligible,
+	fullName,
+	hasTicket,
+	resultOf,
+	submittedOnline,
+	testMax,
+	testPassed,
+	testScore,
+	unitOf,
+} from './detailUtils';
 import type { TabProps } from './types';
 import { SEMINAR_CHECKIN_LABEL } from '@/shared/utils/attendanceMethods';
 
@@ -32,6 +57,15 @@ const ROLES: { key: 'all' | ParticipationType; label: string }[] = [
 	{ key: 'speaker', label: 'Báo cáo viên' },
 	{ key: 'trainee', label: 'Học viên' },
 ];
+
+const SOURCES: { key: 'all' | ParticipantSource; label: string }[] = [
+	{ key: 'all', label: 'Nội + ngoại' },
+	{ key: 'internal', label: 'Nội viện' },
+	{ key: 'external', label: 'Ngoại viện' },
+];
+
+/** Giá trị lọc cho người chưa có khoa/đơn vị */
+const NO_UNIT = '__none__';
 
 
 /**
@@ -55,6 +89,8 @@ export function ParticipantsTab({
 	busy: boolean;
 }) {
 	const [role, setRole] = useState<'all' | ParticipationType>('all');
+	const [source, setSource] = useState<'all' | ParticipantSource>('all');
+	const [unit, setUnit] = useState('');
 	const [q, setQ] = useState('');
 	const hosted = sm.scope === 'hosted';
 	const tests = activeTests(sm);
@@ -66,10 +102,31 @@ export function ParticipantsTab({
 		return m;
 	}, [participants]);
 
+	const sourceCount = useMemo(() => {
+		const m: Record<string, number> = { all: participants.length };
+		for (const p of participants) m[p.source] = (m[p.source] ?? 0) + 1;
+		return m;
+	}, [participants]);
+
+	/** Khoa/phòng (nội viện) hoặc đơn vị (ngoại viện) có trong danh sách — theo nhóm nội/ngoại đang chọn */
+	const unitOptions = useMemo(() => {
+		const m = new Map<string, number>();
+		for (const p of participants) {
+			if (source !== 'all' && p.source !== source) continue;
+			const u = unitOf(p) || NO_UNIT;
+			m.set(u, (m.get(u) ?? 0) + 1);
+		}
+		return [...m.entries()].sort(([a], [b]) =>
+			a === NO_UNIT ? 1 : b === NO_UNIT ? -1 : a.localeCompare(b, 'vi'),
+		);
+	}, [participants, source]);
+
 	const filtered = useMemo(() => {
 		const needle = foldText(q.trim());
 		return participants.filter((p) => {
 			if (role !== 'all' && p.participation_type !== role) return false;
+			if (source !== 'all' && p.source !== source) return false;
+			if (unit && (unitOf(p) || NO_UNIT) !== unit) return false;
 			if (!needle) return true;
 			const hay = [
 				p.full_name,
@@ -86,7 +143,7 @@ export function ParticipantsTab({
 				.join(' ');
 			return foldText(hay).includes(needle);
 		});
-	}, [participants, role, q]);
+	}, [participants, role, source, unit, q]);
 
 	const pg = useClientPaging(filtered);
 	const rowSel = useRowSelection(pg.paged.map((p) => p.id));
@@ -95,16 +152,44 @@ export function ParticipantsTab({
 	const notEligible = selected.filter((p) => p.cme_seq == null).length - issuable.length;
 	const signable = selected.filter((p) => p.cme_seq != null && p.cme_status !== 'signed');
 	const certTargets = selected.filter((p) => !!p.cme_certificate_no);
+	// Điểm danh / tích làm bài hàng loạt: chỉ những dòng đang chọn còn thiếu
+	const toCheckIn = selected.filter((p) => !p.checked_in_at);
+	const toTestDone = selected.filter((p) => !p.test_done_at && !submittedOnline(p));
+	const [marking, setMarking] = useState(false);
+	const runBulk = async (kind: 'checkin' | 'test_done') => {
+		const targets = kind === 'checkin' ? toCheckIn : toTestDone;
+		if (!targets.length) return;
+		setMarking(true);
+		try {
+			const ids = targets.map((p) => p.id);
+			const r = kind === 'checkin' ? await bulkCheckIn(sm.id, ids) : await bulkMarkTestDone(sm.id, ids);
+			const what = kind === 'checkin' ? 'điểm danh' : 'tích làm bài';
+			showToast('success', `Đã ${what} ${r.updated} người${r.skipped ? ` (${r.skipped} người đã có từ trước)` : ''}`);
+			rowSel.clearSelection();
+			onRefresh();
+		} catch (e) {
+			showToast('error', e instanceof Error ? e.message : 'Thao tác hàng loạt thất bại');
+		} finally {
+			setMarking(false);
+		}
+	};
 
 	const changeRole = (r: typeof role) => {
 		setRole(r);
+		pg.setPage(1);
+		rowSel.clearSelection();
+	};
+	const changeSource = (v: typeof source) => {
+		setSource(v);
+		setUnit('');
+		pg.setPage(1);
 		rowSel.clearSelection();
 	};
 
 	return (
 		<>
 			<div className={sem.tableCard}>
-				<div className={sem.tableHeader}>
+				<div className={cx(sem.tableHeader, s.headerJoined)}>
 					<div className={sem.tableHeaderLeft}>
 						<span className={sem.tableTitle}>Người tham gia</span>
 						<span className={sem.tableCount}>
@@ -155,33 +240,83 @@ export function ParticipantsTab({
 					</div>
 				</div>
 
-				<div className={s.filterRow}>
-					<div
-						className={s.segment}
-						role='group'
-						aria-label='Lọc theo vai trò'
-					>
-						{ROLES.map((r) => (
-							<button
-								key={r.key}
-								type='button'
-								aria-pressed={role === r.key}
-								className={role === r.key ? s.segActive : undefined}
-								onClick={() => changeRole(r.key)}
-							>
-								{r.label}
-								<small>{roleCount[r.key] ?? 0}</small>
-							</button>
-						))}
+				<div className={cx(s.filterRow, s.filterRowJoined)}>
+					<div className={cx(s.filterGroup, s.chipGroups)}>
+						<div
+							className={s.segment}
+							role='group'
+							aria-label='Lọc theo vai trò'
+						>
+							{ROLES.map((r) => (
+								<button
+									key={r.key}
+									type='button'
+									aria-pressed={role === r.key}
+									data-empty={!roleCount[r.key] || undefined}
+									className={role === r.key ? s.segActive : undefined}
+									onClick={() => changeRole(r.key)}
+								>
+									{r.label}
+									<small>{roleCount[r.key] ?? 0}</small>
+								</button>
+							))}
+						</div>
+						<div
+							className={s.segment}
+							role='group'
+							aria-label='Lọc nội viện / ngoại viện'
+						>
+							{SOURCES.map((r) => (
+								<button
+									key={r.key}
+									type='button'
+									aria-pressed={source === r.key}
+									data-empty={!sourceCount[r.key] || undefined}
+									className={source === r.key ? s.segActive : undefined}
+									onClick={() => changeSource(r.key)}
+								>
+									{r.label}
+									<small>{sourceCount[r.key] ?? 0}</small>
+								</button>
+							))}
+						</div>
 					</div>
-					<SearchInput
-						value={q}
-						onChange={(v) => {
-							setQ(v);
-							pg.setPage(1);
-						}}
-						placeholder='Tìm tên, khoa, SĐT…'
-					/>
+					<div className={cx(s.filterGroup, sem.tableControls)}>
+						<select
+							className={cx(sem.filterSelect, s.unitSelect)}
+							aria-label={source === 'external' ? 'Lọc theo đơn vị' : 'Lọc theo khoa/phòng'}
+							value={unit}
+							onChange={(e) => {
+								setUnit(e.target.value);
+								pg.setPage(1);
+								rowSel.clearSelection();
+							}}
+						>
+							<option value=''>
+								{source === 'internal'
+									? 'Tất cả khoa/phòng'
+									: source === 'external'
+										? 'Tất cả đơn vị'
+										: 'Tất cả khoa/phòng, đơn vị'}
+							</option>
+							{unitOptions.map(([u, n]) => (
+								<option
+									key={u}
+									value={u}
+								>
+									{u === NO_UNIT ? 'Chưa ghi khoa/đơn vị' : u} ({n})
+								</option>
+							))}
+						</select>
+						<SearchInput
+							value={q}
+							onChange={(v) => {
+								setQ(v);
+								pg.setPage(1);
+							}}
+							placeholder='Tìm tên, khoa, SĐT…'
+						/>
+					</div>
 				</div>
 
 				<div className={sem.tableWrap}>
@@ -194,29 +329,46 @@ export function ParticipantsTab({
 							rowSel.clearSelection();
 						}}
 						extraActions={
-							perms.canCme &&
-							sm.grants_cme && (
-								<>
-									<BulkButton
-										onClick={() => actions.issueCme(issuable, notEligible, rowSel.clearSelection)}
-										disabled={!issuable.length}
-									>
-										<BadgeSvg /> Cấp CME ({issuable.length})
-									</BulkButton>
-									<BulkButton
-										onClick={() => actions.markSigned(signable.map((p) => p.id))}
-										disabled={!signable.length}
-									>
-										<CheckSvg /> Đã ký ({signable.length})
-									</BulkButton>
-									<BulkButton
-										onClick={() => actions.openCertificates(certTargets, selected.length)}
-										disabled={!certTargets.length}
-									>
-										<FilePdfSvg /> Giấy chứng nhận ({certTargets.length})
-									</BulkButton>
-								</>
-							)
+							<>
+								{hosted && perms.canUpdate && (
+									<>
+										<BulkButton
+											onClick={() => void runBulk('checkin')}
+											disabled={marking || !toCheckIn.length}
+										>
+											<UserCheckSvg /> Điểm danh ({toCheckIn.length})
+										</BulkButton>
+										<BulkButton
+											onClick={() => void runBulk('test_done')}
+											disabled={marking || !toTestDone.length}
+										>
+											<CheckSvg /> Tích làm bài ({toTestDone.length})
+										</BulkButton>
+									</>
+								)}
+								{perms.canCme && sm.grants_cme && (
+									<>
+										<BulkButton
+											onClick={() => actions.issueCme(issuable, notEligible, rowSel.clearSelection)}
+											disabled={!issuable.length}
+										>
+											<BadgeSvg /> Cấp CME ({issuable.length})
+										</BulkButton>
+										<BulkButton
+											onClick={() => actions.markSigned(signable.map((p) => p.id))}
+											disabled={!signable.length}
+										>
+											<CheckSvg /> Đã ký ({signable.length})
+										</BulkButton>
+										<BulkButton
+											onClick={() => actions.openCertificates(certTargets, selected.length)}
+											disabled={!certTargets.length}
+										>
+											<FilePdfSvg /> Giấy chứng nhận ({certTargets.length})
+										</BulkButton>
+									</>
+								)}
+							</>
 						}
 					/>
 					<table className={sem.table}>
@@ -233,6 +385,7 @@ export function ParticipantsTab({
 								<th className={cx(tbl.thIdx, s.hideSm)}>STT</th>
 								<th>Họ tên</th>
 								{hosted && <th>Điểm danh</th>}
+								{hosted && <th>Làm bài KT</th>}
 								{hosted && hasTest && <th>Bài kiểm tra</th>}
 								{sm.grants_cme && <th>CME</th>}
 								<th
@@ -302,6 +455,18 @@ export function ParticipantsTab({
 										{hosted && (
 											<td className={s.nowrap}>
 												<CheckinCell p={p} />
+											</td>
+										)}
+										{hosted && (
+											<td
+												className={s.nowrap}
+												onClick={(e) => e.stopPropagation()}
+											>
+												<TestDoneAction
+													p={p}
+													actions={actions}
+													canUpdate={perms.canUpdate}
+												/>
 											</td>
 										)}
 										{hosted && hasTest && (

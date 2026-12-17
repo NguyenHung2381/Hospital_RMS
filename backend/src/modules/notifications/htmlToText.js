@@ -32,6 +32,10 @@ const SKIP_CONTENT = new Set(['style', 'script', 'head', 'title']);
 const PARA = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'ul', 'ol', 'blockquote']);
 const BLOCK = new Set(['div', 'tr']);
 const VOID = new Set(['br', 'hr', 'img', 'meta', 'link', 'input', 'col', 'wbr']);
+const LIST = new Set(['ul', 'ol']);
+// Dấu thụt đầu dòng của mục danh sách con: ký tự riêng (vùng dùng riêng Unicode) để bước gọn
+// khoảng trắng / trim cuối hàm không xoá; đổi thành 2 dấu cách sau cùng.
+const INDENT = String.fromCharCode(0xe000);
 
 const isLetter = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 
@@ -130,7 +134,10 @@ const htmlToText = (html) => {
 		}
 
 		if (tag.closing) {
-			if (PARA.has(tag.name)) out.push('\n\n');
+			// Danh sách con (trong <li>) đóng: chỉ xuống dòng, không chen dòng trống giữa danh sách cha
+			if (LIST.has(tag.name) && stack.some((e, k) => e.name === 'li' && k < stack.length - 1))
+				out.push('\n');
+			else if (PARA.has(tag.name)) out.push('\n\n');
 			else if (BLOCK.has(tag.name)) out.push('\n');
 			else if (tag.name === 'td' || tag.name === 'th') out.push(' ');
 			else if (tag.name === 'a' && link) {
@@ -155,7 +162,12 @@ const htmlToText = (html) => {
 			continue;
 		}
 		if (tag.name === 'br' || tag.name === 'hr') out.push('\n');
-		else if (tag.name === 'li') out.push('\n- ');
+		// Mục của danh sách con thụt vào theo cấp (trước in "- Ngày khai giảng:" rồi "- Học viên…"
+		// ngang hàng, đọc như mục cha bỏ trống)
+		else if (tag.name === 'li') {
+			const level = stack.filter((e) => LIST.has(e.name)).length;
+			out.push(`\n${INDENT.repeat(Math.max(0, level - 1))}- `);
+		}
 		// Mở đoạn ngay sau chữ / nút (vd "Đặt lại mật khẩu" rồi <p>Nếu nút…) ⇒ sang dòng mới
 		else if (tag.name === 'p' || /^h[1-6]$/.test(tag.name)) out.push('\n');
 		else if (tag.name === 'a' && !link) {
@@ -173,7 +185,9 @@ const htmlToText = (html) => {
 				.split(NBSP)
 				.join(' ')
 				.replace(/[ \t]+/g, ' ')
-				.trim(),
+				.trim()
+				.split(INDENT)
+				.join('  '),
 		)
 		.join('\n')
 		.replace(/\n{3,}/g, '\n\n')

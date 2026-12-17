@@ -123,6 +123,16 @@ router.get(
 	validate,
 	practiceCtrl.listPracticeRecords,
 );
+router.post(
+	'/practice-records/export',
+	authorizePermission(['courses', 'read']),
+	[
+		body('ids').optional().isArray({ max: 5000 }).withMessage('Danh sách hồ sơ không hợp lệ'),
+		body('ids.*').isString().isLength({ max: 20 }),
+	],
+	validate,
+	practiceCtrl.exportPracticeRecords,
+);
 // Thực hành GPHN theo chương trình + báo cáo năm (01/10 → 30/09) — trước '/:id'.
 router.get(
 	'/practice-programs',
@@ -161,9 +171,8 @@ router.put(
 	validate,
 	practiceCtrl.saveResultsBulk,
 );
-// Cài đặt form đăng ký công khai (/dang-ky-khoa-hoc): bật/tắt OTP xác minh email, bật/tắt tự kiểm
-// tra file hồ sơ (trước '/:id'). Ghi chung khóa TRAINING_REGISTRATION_EMAIL_OTP /
-// TRAINING_REGISTRATION_DOC_CHECK của Cấu hình hệ thống.
+// Cài đặt form đăng ký công khai (/dang-ky-khoa-hoc): bật/tắt tự kiểm tra file hồ sơ (trước
+// '/:id'). Ghi chung khóa TRAINING_REGISTRATION_DOC_CHECK của Cấu hình hệ thống.
 router.get(
 	'/registration-settings',
 	authorizePermission(['courses', 'read']),
@@ -234,6 +243,8 @@ router.post(
 		stringList('prerequisites'),
 		stringList('objectives'),
 		body('program_ids').optional().isArray(),
+		// Nhóm lớp Zalo theo chương trình: { [mã chương trình]: link }
+		body('zalo_groups').optional({ values: 'null' }).isObject(),
 	],
 	validate,
 	formConfigGuard('course', { variant: bodyVariant('admin'), mode: 'create' }),
@@ -274,6 +285,13 @@ router.delete(
 	authorizePermission(['courses', 'delete']),
 	courseScoped('delete'),
 	ctrl.removeOne,
+);
+// Trước khi xóa: số ghi danh / buổi học / điểm danh sẽ mất theo + lý do chặn. Cùng quyền với DELETE.
+router.get(
+	'/:id/delete-impact',
+	authorizePermission(['courses', 'delete']),
+	courseScoped('delete'),
+	ctrl.deleteImpact,
 );
 
 // ─── Chốt sổ (khóa đã kết thúc: đóng băng điểm danh / điểm / ghi danh) ─────
@@ -322,7 +340,7 @@ router.post(
 	validate,
 	ctrl.openClass,
 );
-// Mở thêm lớp: mọi lớp của chương trình đã đầy ⇒ thêm lớp, người chờ của khóa vào lớp mới.
+// Mở thêm lớp (lúc nào cũng được): thêm lớp cho chương trình, người chờ của khóa vào lớp mới.
 router.post(
 	'/:id/classes',
 	authorizePermission(['courses', 'update']),
@@ -870,5 +888,9 @@ require('./courseGradeRoutes')(router);
 
 // Học phí (training/tuition/ — courseTuitionRoutes.js)
 require('./courseTuitionRoutes')(router);
+
+// Tab Vân tay / Chấm công của khóa (courseFingerprint.routes.js, courseTimesheet.routes.js)
+require('./courseFingerprint.routes')(router);
+require('./courseTimesheet.routes')(router);
 
 module.exports = router;

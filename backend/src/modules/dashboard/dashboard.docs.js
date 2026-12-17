@@ -73,6 +73,21 @@
 
 /**
  * @swagger
+ * /dashboard/program-stats:
+ *   get:
+ *     summary: Thống kê chương trình đào tạo, bài học, số giờ, tài liệu và lượt tải (Dashboard Đào tạo)
+ *     description: >
+ *       kpi (số chương trình, đang dùng / đang mở khóa, thiếu tài liệu / bài học, bài học, giờ LT/TH,
+ *       tài liệu chương trình + tài liệu khóa, lượt tải), by_type, by_status (hồ sơ TT 32),
+ *       programs (mỗi chương trình: bài học, giờ, khóa, học viên đã duyệt, tài liệu, lượt tải),
+ *       top_documents (10 tài liệu được tải nhiều nhất). Lưu đệm 90 giây.
+ *     tags: [Dashboard]
+ *     security:
+ *       - bearerAuth: []
+ */
+
+/**
+ * @swagger
  * /dashboard/seminar-stats:
  *   get:
  *     summary: Thống kê Hội thảo - Hội nghị & CME trong năm hiện tại

@@ -16,6 +16,8 @@ import type {
 	SeminarParticipant,
 	SeminarTest,
 	SeminarTestInput,
+	SeminarDocument,
+	SeminarDocumentForm,
 } from '../types/seminar.type';
 import { seg } from '../../../shared/api/path';
 import { queryString } from '@/shared/api/path';
@@ -113,8 +115,16 @@ export const updateSeminar = (id: string, form: SeminarForm) =>
 export const deleteSeminar = (id: string) =>
 	apiClient.delete<null>(`/seminars/${seg(id)}`);
 
+export interface SeminarCheckInResult {
+	seminar_id: string;
+	title_prefix: string | null;
+	full_name: string | null;
+	seminar_title: string | null;
+	checked_in_at: string | null;
+}
+
 export const checkInSeminar = (token: string) =>
-	apiClient.post<{ seminar_id: string }>('/seminars/checkin', {
+	apiClient.post<SeminarCheckInResult>('/seminars/checkin', {
 		token,
 		device_id: getCheckInDeviceId(),
 	});
@@ -130,6 +140,10 @@ export interface TicketCheckIn {
 
 export const checkInTicket = (seminarId: string, code: string) =>
 	apiClient.post<TicketCheckIn>(`/seminars/${seg(seminarId)}/checkin-ticket`, { code });
+
+/** Bộ đếm "đã điểm danh / tổng" của màn quét vé (nhẹ, khác getSeminar tải cả danh sách) */
+export const getCheckInCounts = (seminarId: string) =>
+	apiClient.get<{ total: number; checked: number }>(`/seminars/${seg(seminarId)}/checkin-counts`);
 
 /** Ban tổ chức bấm "Điểm danh" / huỷ điểm danh tay cho 1 người tham dự */
 export interface ManualCheckIn {
@@ -155,6 +169,54 @@ export const approveGuest = (seminarId: string, pid: string) =>
 	apiClient.post<GuestApproval>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/approve-guest`, {});
 export const unapproveGuest = (seminarId: string, pid: string) =>
 	apiClient.delete<GuestApproval>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/approve-guest`);
+
+/** Ban tổ chức tích / bỏ tích "Đã làm bài kiểm tra" (theo dõi, không tính CME) */
+export interface TestDone {
+	id: string;
+	full_name: string;
+	test_done_at: string | null;
+	already?: boolean;
+}
+export const markTestDone = (seminarId: string, pid: string) =>
+	apiClient.post<TestDone>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/test-done`, {});
+export const unmarkTestDone = (seminarId: string, pid: string) =>
+	apiClient.delete<TestDone>(`/seminars/${seg(seminarId)}/participants/${seg(pid)}/test-done`);
+
+/** Điểm danh tay / tích làm bài hàng loạt — chỉ ghi dòng chưa có; skipped = đã có từ trước */
+export interface BulkMarkResult {
+	updated: number;
+	skipped: number;
+}
+export const bulkCheckIn = (seminarId: string, ids: string[]) =>
+	apiClient.post<BulkMarkResult>(`/seminars/${seg(seminarId)}/participants/bulk-checkin`, { participant_ids: ids });
+export const bulkMarkTestDone = (seminarId: string, ids: string[]) =>
+	apiClient.post<BulkMarkResult>(`/seminars/${seg(seminarId)}/participants/bulk-test-done`, { participant_ids: ids });
+
+// ─── Văn bản liên quan (số văn bản, ngày ban hành, file đính kèm) ───────────────
+const documentForm = (form: SeminarDocumentForm, file: File | null, removeFile = false) => {
+	const fd = new FormData();
+	fd.append('doc_no', form.doc_no.trim());
+	fd.append('title', form.title.trim());
+	fd.append('issue_date', form.issue_date);
+	if (file) fd.append('file', file);
+	else if (removeFile) fd.append('remove_file', '1');
+	return fd;
+};
+export const createSeminarDocument = (seminarId: string, form: SeminarDocumentForm, file: File | null) =>
+	apiClient.postForm<SeminarDocument>(`/seminars/${seg(seminarId)}/documents`, documentForm(form, file));
+export const updateSeminarDocument = (
+	seminarId: string,
+	docId: string,
+	form: SeminarDocumentForm,
+	file: File | null,
+	removeFile: boolean,
+) =>
+	apiClient.postForm<SeminarDocument>(
+		`/seminars/${seg(seminarId)}/documents/${seg(docId)}`,
+		documentForm(form, file, removeFile),
+	);
+export const deleteSeminarDocument = (seminarId: string, docId: string) =>
+	apiClient.delete<null>(`/seminars/${seg(seminarId)}/documents/${seg(docId)}`);
 
 // ─── Lấy người tham dự nội viện từ máy chấm công (backend seminarDeviceImportService) ───
 export interface DeviceImportRow {
@@ -218,8 +280,8 @@ export const deleteSeminarTest = (seminarId: string, testId: string) =>
 export const updateSeminarAgenda = (id: string, agenda: SeminarAgendaItem[] | null) =>
 	apiClient.put<Seminar>(`/seminars/${seg(id)}`, { agenda });
 
-/** Xuất Excel 1 hội nghị — parts trống = cả người tham dự lẫn bài học */
-export const exportSeminarDetailExcel = (id: string, parts?: ('participants' | 'agenda')[]) =>
+/** Xuất Excel 1 hội nghị — parts trống = mọi phần (người tham dự, bài học, CME nội/ngoại viện) */
+export const exportSeminarDetailExcel = (id: string, parts?: ('participants' | 'agenda' | 'cme')[]) =>
 	apiClient.postBlob(`/seminars/${seg(id)}/export-excel`, { parts });
 
 export const uploadSeminarTestImage = (id: string, file: File) => {
@@ -493,6 +555,7 @@ export interface CmeRegisterParams {
 	page?: number;
 	limit?: number;
 	search?: string;
+	source?: 'internal' | 'external';
 }
 
 // Không truyền page/limit → lấy hết sổ của năm (dùng cho luồng "thu hồi tất cả").
@@ -502,6 +565,14 @@ export const getCmeRegister = (year: number, params?: CmeRegisterParams) => {
 		.map(([k, v]) => [k, String(v)] as [string, string]);
 	return apiClient.get<CmeRegister>(`/seminars/cme/register?${new URLSearchParams(entries).toString()}`);
 };
+
+/** Sổ cấp CME 1 năm ra Excel: sheet nội viện (theo khoa/phòng) và ngoại viện (theo đơn vị) */
+export const exportCmeRegisterExcel = (year: number, search?: string) =>
+	apiClient.postBlob('/seminars/cme/register/export', { year, search: search || undefined });
+
+/** Xoá hẳn số đã thu hồi chưa trao giấy (chưa ký nhận); số đã trao server giữ lại (kept) */
+export const deleteCmeRevocations = (ids: number[]) =>
+	apiClient.post<{ deleted: number; kept: number }>('/seminars/cme/revocations/delete', { ids });
 
 export const getCmeStats = (year: number) =>
 	apiClient.get<CmeStats>(`/seminars/cme/stats?year=${year}`);

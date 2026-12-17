@@ -14,23 +14,17 @@
 	isolation: isolate;
 }
 
-.viewport {
-	position: absolute !important; /* thư viện tự đặt position: relative */
+/* Lấp đầy khung, cắt mép thừa — vùng giải mã tính theo đúng kiểu cover này (liveQrScanner) */
+.video {
+	position: absolute;
 	inset: 0;
-}
-/* Thư viện đặt width (px) inline cho <video>; ép lấp đầy khung, cắt mép thừa. */
-.viewport video {
 	display: block;
-	width: 100% !important;
-	height: 100% !important;
+	width: 100%;
+	height: 100%;
 	object-fit: cover;
 }
-.mirror .viewport video {
+.mirror .video {
 	transform: scaleX(-1);
-}
-/* Bỏ lớp tô bóng mặc định của thư viện — khung ngắm vẽ riêng ở .frame */
-.viewport :global(#qr-shaded-region) {
-	display: none !important;
 }
 .viewportHidden {
 	display: none;

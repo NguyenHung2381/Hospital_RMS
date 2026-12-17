@@ -1,12 +1,15 @@
 // Form đăng ký khóa đào tạo liên tục trên cổng công khai (ẩn danh, có dữ liệu cá nhân),
 // chạy trên CSDL giả:
 //   - CCCD sai cấu trúc / lệch giới tính / lệch năm sinh bị chặn (400) trước khi ghi gì
-//   - OTP email: sai mã, hết hạn, quá số lượt thử, mã dùng 1 lần, token gắn đúng email
-//   - gửi đăng ký đòi email_token khi bật OTP, không đòi khi tắt
+//   - không còn OTP email / email_token, không còn gõ họ tên để ký (bỏ 2026-12): thư biên nhận gửi
+//     tới email đã khai (nội viện: email hồ sơ nhân sự nếu có), không in mã đăng ký
 //   - nội viện: khớp lại mã NV + họ tên ở server, khoa / trình độ lấy từ hồ sơ nhân sự
+//   - dân tộc / quê quán chỉ hỏi nội viện; ngoại viện gửi lên cũng bỏ
 //   - tra cứu / tải đơn / nộp hồ sơ theo mã đòi yếu tố thứ hai; sai mã ≡ sai yếu tố (cùng 404)
 //   - hồ sơ bắt buộc: mỗi loại 1 file PDF / JPG / PNG; thiếu ⇒ 400 trước captcha / giới hạn / ghi CSDL
-//   - đơn + tờ trình nháp của nội viện: khớp lại mã NV + họ tên, giới hạn theo mã NV
+//     (nội viện: tờ trình đã duyệt; ngoại viện: CCCD + bằng tốt nghiệp)
+//   - đơn nháp nội viện / ngoại viện (nội viện khớp lại mã NV + họ tên, giới hạn theo mã NV);
+//     tờ trình nháp chỉ nội viện
 //   - nộp / thay từng file theo mã đăng ký (/files/:kind)
 // Trỏ Redis vào cổng không có ai nghe → bộ đếm lượt thử (attemptLimiter) chạy bằng bộ nhớ.
 // Chạy `node --test` trực tiếp trên máy có Redis dev (6379) thì vài lượt đầu rơi vào bộ nhớ
@@ -40,36 +43,9 @@ let prevFiles = new Map(); // kind → { file_id, trainee_document_id } đang c�
 let fileRows = []; // kết quả liệt kê hồ sơ của lượt (listFiles)
 let oldDocStatus = 'pending'; // trạng thái dòng trainee_documents cũ khi thay file ngoại viện
 let coursePrograms = []; // chương trình của khóa (course_programs)
-const otps = new Map(); // id → dòng registration_email_otps
+let zaloGroups = {}; // 'khóa|chương trình' → link nhóm Zalo lớp 1
 const regs = new Map(); // registration_code → dòng đọc ra (SELECT_REGISTRATION)
 const log = install(async (text, inputs) => {
-	if (/FROM registration_email_otps WHERE email_hash = @h AND created_at/.test(text))
-		return [...otps.values()]
-			.filter((r) => r.email_hash === inputs.h && Date.now() - r.created < 60_000)
-			.map(() => ({ x: 1 }));
-	if (/DELETE FROM registration_email_otps WHERE email_hash = @h/.test(text)) {
-		for (const [id, r] of otps) if (r.email_hash === inputs.h) otps.delete(id);
-		otps.set(inputs.id, {
-			id: inputs.id,
-			email_hash: inputs.h,
-			staff_user_id: inputs.sid,
-			code_hash: inputs.code_hash,
-			attempts: 0,
-			created: Date.now(),
-			expires: Date.now() + inputs.min * 60_000,
-		});
-		return [];
-	}
-	if (/UPDATE registration_email_otps SET attempts/.test(text)) {
-		const r = otps.get(inputs.id);
-		if (!r || r.attempts >= inputs.max || r.expires <= Date.now()) return [];
-		r.attempts += 1;
-		return [r];
-	}
-	if (/DELETE FROM registration_email_otps WHERE id = @id/.test(text)) {
-		otps.delete(inputs.id);
-		return [];
-	}
 	if (/FROM users u/.test(text))
 		return [STAFF, NO_EMAIL_STAFF].filter((u) => u.staff_number === inputs.sn);
 	if (/FROM course_registrations r[\s\S]*WHERE r.registration_code = @code/.test(text)) {
@@ -87,8 +63,26 @@ const log = install(async (text, inputs) => {
 	if (/FROM course_registration_files crf\s+JOIN training_files/.test(text)) return fileRows;
 	if (/SELECT status FROM trainee_documents WHERE id = @id/.test(text))
 		return [{ status: oldDocStatus }];
+	if (/SELECT zalo_group_url FROM course_programs/.test(text)) {
+		const url = zaloGroups[`${inputs.course_id}|${inputs.program_id}`];
+		return url ? [{ zalo_group_url: url }] : [];
+	}
 	if (/FROM course_programs cp/.test(text)) return coursePrograms;
 	if (/FROM trainee_types WHERE id = @id/.test(text)) return [{ name: 'Bác sĩ' }];
+	// registrationReviewService.loadContext — tải Đơn đăng ký học đã gửi theo mã
+	if (
+		/FROM course_enrollments e\s+JOIN courses c ON c.id = e.course_id\s+JOIN trainees t/.test(text)
+	)
+		return [...regs.values()].some((r) => r.enrollment_id === inputs.id)
+			? [
+					{
+						course_name: 'Nội soi tiêu hóa',
+						program_name: 'Nội soi cơ bản',
+						department_name: 'Khoa Nội',
+						trainee_type_name: 'Bác sĩ',
+					},
+				]
+			: [];
 	return [];
 });
 
@@ -108,11 +102,6 @@ attemptLimiter.hit = (name, ...rest) => {
 const settings = {};
 require('../../src/modules/settings/systemSettingService').getValue = async (k) => settings[k];
 const mailService = require('../../src/modules/notifications/mailService');
-const sentCodes = [];
-mailService.renderRegistrationOtpEmail = ({ code }) => {
-	sentCodes.push(code);
-	return code;
-};
 mailService.isEnabled = async () => true;
 let mailFails = false;
 const mails = [];
@@ -184,14 +173,12 @@ registrationDocumentService.renderProposal = async (data) => {
 	};
 };
 
-const emailOtp = require('../../src/modules/training/registration/registrationEmailOtpService');
 const reg = require('../../src/modules/public/publicCourseRegistrationService');
 const controller = require('../../src/modules/public/publicPortalController');
 const regController = require('../../src/modules/public/publicCourseRegistrationController');
 const validators = require('../../src/modules/public/courseRegistration.validators');
 const { signToken } = require('../../src/utils/keys');
 
-const tick = () => new Promise((r) => setImmediate(r));
 const regInserts = () => log.filter((q) => /INSERT INTO course_registrations/i.test(q.text));
 const reset = () => {
 	log.length = 0;
@@ -206,9 +193,8 @@ const reset = () => {
 	fileRows = [];
 	oldDocStatus = 'pending';
 	coursePrograms = [];
+	zaloGroups = {};
 	courseState = 'open';
-	otps.clear();
-	sentCodes.length = 0;
 	mails.length = 0;
 	staffEnrolled.length = 0;
 	traineesCreated.length = 0;
@@ -225,8 +211,9 @@ const fakeFile = (name, over = {}) => ({
 	mimetype: 'application/pdf',
 	...over,
 });
-// Nội viện: chỉ còn tờ trình đã duyệt (không bắt buộc lúc gửi — nộp bổ sung sau được)
+// Nội viện: đơn đăng ký học đã ký + tờ trình đã duyệt (cả 2 bắt buộc lúc gửi, 2026-12-15)
 const INT_FILES = {
+	application_signed: fakeFile('don.pdf'),
 	proposal_approved: fakeFile('to-trinh.jpg', { mimetype: 'image/jpeg' }),
 };
 const EXT_FILES = {
@@ -285,7 +272,6 @@ const VALID_EXTERNAL = {
 	rules_accepted: true,
 	declared_true: true,
 	data_consent: true,
-	signature_name: ' nguyễn thị  HOA ', // ký: so khớp không phân biệt hoa thường / khoảng trắng thừa
 	national_id: '040301001234', // 3 = nữ sinh 20xx, 01 = 2001
 	dob: '2001-03-04',
 	gender: 'female',
@@ -320,25 +306,16 @@ test('validator: CCCD lệch giới tính / năm sinh / sai cấu trúc bị ch�
 	);
 });
 
-test('validator: đồng ý xử lý dữ liệu phải là true; họ tên ký phải trùng họ tên khai', async () => {
+test('validator: đồng ý xử lý dữ liệu phải là true; không còn bước gõ họ tên để ký / email_token', async () => {
 	const noConsent = { ...VALID_EXTERNAL };
 	delete noConsent.data_consent;
 	assert.ok((await runChain(validators.registration, noConsent)).includes('data_consent'));
-	const noSig = { ...VALID_EXTERNAL };
-	delete noSig.signature_name;
-	assert.ok((await runChain(validators.registration, noSig)).includes('signature_name'));
-	for (const signature_name of ['', '   ', 'Nguyễn Thị Hoà', 'Nguyen Thi Hoa', 'Người Khác'])
-		assert.ok(
-			(await runChain(validators.registration, { ...VALID_EXTERNAL, signature_name })).includes(
-				'signature_name',
-			),
-			`ký "${signature_name}" phải bị chặn`,
-		);
-	// Unicode tổ hợp (NFD) = dựng sẵn
+	// signature_name / email_token (FE cũ còn gửi) không còn được kiểm
 	assert.deepEqual(
 		await runChain(validators.registration, {
 			...VALID_EXTERNAL,
-			signature_name: 'Nguyễn Thị Hoa'.normalize('NFD'),
+			signature_name: 'Người Khác',
+			email_token: 'x'.repeat(3000),
 		}),
 		[],
 	);
@@ -369,160 +346,42 @@ test('validator: 2 cam kết phải là true, đối tượng phải hợp lệ,
 	);
 });
 
-// ─── OTP email ──────────────────────────────────────────────────────────────
-const requestCode = async (body) => {
-	const r = await reg.requestEmailOtp(body);
-	await tick();
-	return { ...r, code: sentCodes.at(-1) };
-};
-
-test('OTP: đúng mã ⇒ email_token gắn với băm email; mã chỉ dùng 1 lần', async () => {
+// ─── Gửi đăng ký ────────────────────────────────────────────────────────────
+test('đăng ký: không cần xác minh email; không ghi email đã xác minh; thư biên nhận tới email đã khai, không mã đăng ký', async () => {
 	reset();
-	const r = await requestCode({ source: 'external', email: 'Hoa@Example.com ' });
-	assert.match(r.challenge_id, /^[a-f0-9]{32}$/);
-	assert.equal(r.to_masked, 'H***@Example.com');
-	assert.equal(r.ttl_min, emailOtp.OTP_TTL_MIN);
-	assert.match(r.code, /^\d{6}$/);
-	// Bảng không lưu email gốc, không lưu mã gốc
-	const row = otps.get(r.challenge_id);
-	assert.equal(row.email_hash, emailOtp.hashEmail('hoa@example.com'));
-	assert.notEqual(row.code_hash, r.code);
-	assert.ok(!JSON.stringify(log).includes('hoa@example.com'));
-
-	const { email_token } = await reg.verifyEmailOtp(r.challenge_id, r.code);
-	const proof = emailOtp.readToken(email_token);
-	assert.ok(emailOtp.tokenMatchesEmail(proof, 'HOA@example.com'));
-	assert.ok(!emailOtp.tokenMatchesEmail(proof, 'other@example.com'));
-	assert.ok(!email_token.includes('hoa'), 'token không mang email gốc');
-	await assert.rejects(reg.verifyEmailOtp(r.challenge_id, r.code), { statusCode: 400 });
-});
-
-test('OTP: sai mã, hết hạn, quá số lượt thử, challenge lạ — cùng 1 lỗi 400', async () => {
-	reset();
-	const r = await requestCode({ source: 'external', email: 'a@example.com' });
-	const wrong = r.code === '000000' ? '111111' : '000000';
-	const errors = [];
-	const capture = (p) => p.catch((e) => errors.push([e.statusCode, e.message]));
-	await capture(reg.verifyEmailOtp(r.challenge_id, wrong));
-	await capture(reg.verifyEmailOtp('f'.repeat(32), r.code));
-	// Quá MAX_ATTEMPTS lần sai: mã đúng cũng không dùng được nữa
-	for (let i = 1; i < emailOtp.MAX_ATTEMPTS; i++)
-		await capture(reg.verifyEmailOtp(r.challenge_id, wrong));
-	await capture(reg.verifyEmailOtp(r.challenge_id, r.code));
-	assert.equal(errors.length, emailOtp.MAX_ATTEMPTS + 2);
-	assert.equal(new Set(errors.map((e) => e.join('|'))).size, 1, 'mọi lỗi giống hệt nhau');
-	assert.equal(errors[0][0], 400);
-
-	// Hết hạn
-	otps.clear();
-	const r2 = await requestCode({ source: 'external', email: 'b@example.com' });
-	otps.get(r2.challenge_id).expires = Date.now() - 1;
-	await assert.rejects(reg.verifyEmailOtp(r2.challenge_id, r2.code), { statusCode: 400 });
-});
-
-test('OTP: xin lại trong 60 giây bị chặn; mã mới thay mã cũ', async () => {
-	reset();
-	await requestCode({ source: 'external', email: 'c@example.com' });
-	await assert.rejects(reg.requestEmailOtp({ source: 'external', email: 'c@example.com' }), {
-		statusCode: 429,
-	});
-	assert.equal(otps.size, 1);
-});
-
-test('OTP nội viện: gửi tới email hồ sơ nhân sự nếu có email thật; không khớp nhân viên vẫn cùng hình dạng', async () => {
-	reset();
-	const r = await requestCode({
-		source: 'internal',
-		email: 'tu-nhap@example.com',
-		staff_number: '123',
-		full_name: 'le van binh',
-	});
-	assert.equal(r.to_masked, 'bi***@bvnghean.vn');
-	assert.equal(otps.get(r.challenge_id).staff_user_id, 'U1');
-	assert.equal(otps.get(r.challenge_id).email_hash, emailOtp.hashEmail(STAFF.email));
-
-	// Nhân viên không có email thật ⇒ email đã nhập
-	const r2 = await requestCode({
-		source: 'internal',
-		email: 'u2@example.com',
-		staff_number: '456',
-		full_name: 'Lê Văn Bình',
-	});
-	assert.equal(r2.to_masked, 'u***@example.com');
-	// Không khớp ⇒ vẫn gửi tới email đã nhập, cùng các khóa
-	const r3 = await requestCode({
-		source: 'internal',
-		email: 'x@example.com',
-		staff_number: '999',
-		full_name: 'Ai Đó',
-	});
-	assert.deepEqual(Object.keys(r3).sort(), Object.keys(r).sort());
-	assert.equal(otps.get(r3.challenge_id).staff_user_id, null);
-});
-
-// ─── Gửi đăng ký: OTP bật / tắt ─────────────────────────────────────────────
-const tokenFor = (email, sid) =>
-	signToken(
-		'registration-email',
-		// jti như token thật (verify) — mỗi token chỉ dùng được 1 lần (hardening H050)
-		{
-			eh: emailOtp.hashEmail(email),
-			jti: require('crypto').randomUUID(),
-			...(sid ? { sid } : {}),
-		},
-		'30m',
-	);
-
-test('đăng ký: bật OTP (mặc định) ⇒ thiếu / sai / lệch email token bị 400, không ghi gì', async () => {
-	reset();
-	for (const email_token of [undefined, 'rác', tokenFor('khac@example.com')]) {
-		log.length = 0;
-		const r = await call(controller.register, { ...VALID_EXTERNAL, email_token });
-		assert.equal(r.status, 400, String(email_token));
-		assert.match(r.body.message, /xác minh/);
-		assert.equal(regInserts().length, 0);
-		assert.equal(traineesCreated.length, 0);
-	}
-	// Token loại khác (download_token) không dùng thay được
-	const wrongPurpose = signToken(
-		'registration-download',
-		{ eh: emailOtp.hashEmail(VALID_EXTERNAL.email) },
-		'30m',
-	);
-	assert.equal(
-		(await call(controller.register, { ...VALID_EXTERNAL, email_token: wrongPurpose })).status,
-		400,
-	);
-
-	const ok = await call(controller.register, {
-		...VALID_EXTERNAL,
-		email_token: tokenFor('HOA@example.com'),
-	});
-	assert.equal(ok.status, 201);
+	const ok = await call(controller.register, VALID_EXTERNAL);
+	assert.equal(ok.status, 201, JSON.stringify(ok.body));
 	assert.deepEqual(Object.keys(ok.body.data).sort(), [
 		'download_token',
 		'files_failed',
 		'registration_code',
 		'submitted',
+		'zalo_group_url',
 	]);
-	assert.equal(regInserts()[0].inputs.verified_email, 'hoa@example.com');
-});
-
-test('đăng ký: tắt OTP ⇒ không cần email_token, không ghi email đã xác minh, không gửi mail', async () => {
-	reset();
-	settings.TRAINING_REGISTRATION_EMAIL_OTP = 'false';
-	// CCCD khác: mỗi CCCD chỉ được gửi 5 lần/ngày (test trước đã dùng hết)
-	const r = await call(controller.register, { ...VALID_EXTERNAL, national_id: '040301005678' });
-	assert.equal(r.status, 201);
 	assert.equal(regInserts().length, 1);
 	assert.equal(regInserts()[0].inputs.verified_email, null);
 	await mailQueue.drain();
-	assert.equal(mails.length, 0);
+	assert.equal(mails.length, 1);
+	assert.equal(mails[0].to, VALID_EXTERNAL.email);
+	assert.match(mails[0].subject, /XÁC NHẬN ĐÃ NHẬN ĐƠN ĐĂNG KÝ KHÓA ĐÀO TẠO$/);
+	assert.ok(!mails[0].subject.includes(ok.body.data.registration_code));
+	assert.ok(!mails[0].html.includes(ok.body.data.registration_code), 'thư không in mã đăng ký');
+	assert.ok(!mails[0].text.includes(ok.body.data.registration_code));
+
+	// email_token rác (FE cũ) bị bỏ qua. CCCD khác: mỗi CCCD chỉ được gửi 5 lần/ngày
+	reset();
+	const again = await call(controller.register, {
+		...VALID_EXTERNAL,
+		national_id: '040301005678',
+		email_token: 'rác',
+	});
+	assert.equal(again.status, 201);
+	assert.equal(regInserts()[0].inputs.verified_email, null);
+	await mailQueue.drain();
 });
 
 test('đăng ký ngoại viện: bản khai chỉ chứa dữ liệu vừa gửi; hồ sơ học viên chỉ nhận TRAINEE_FIELDS; hóa đơn ghi cột riêng', async () => {
 	reset();
-	settings.TRAINING_REGISTRATION_EMAIL_OTP = 'false';
 	await reg.register(
 		{
 			...VALID_EXTERNAL,
@@ -536,12 +395,12 @@ test('đăng ký ngoại viện: bản khai chỉ chứa dữ liệu vừa gửi
 		{ client: { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 Test' } },
 	);
 	const ins = regInserts()[0].inputs;
-	// Bằng chứng xác nhận điện tử: nguyên văn nội quy + cam kết, họ tên ký, IP, thiết bị; băm SHA-256
+	// Bằng chứng xác nhận điện tử: nguyên văn nội quy + cam kết, họ tên, IP, thiết bị; băm SHA-256
 	assert.match(ins.consent_hash, /^[0-9a-f]{64}$/);
 	assert.ok(verifyRecord(ins.consent_record, ins.consent_hash));
 	const rec = JSON.parse(ins.consent_record);
 	assert.equal(rec.registration_code, ins.code, 'bản ghi mang đúng mã đăng ký của lượt này');
-	assert.equal(rec.signature_name, 'nguyễn thị  HOA');
+	assert.equal(rec.signature_name, VALID_EXTERNAL.full_name, 'ký = họ tên đã khai');
 	assert.equal(rec.full_name, VALID_EXTERNAL.full_name);
 	assert.equal(rec.ip, '203.0.113.7');
 	assert.equal(rec.user_agent, 'Mozilla/5.0 Test');
@@ -549,11 +408,11 @@ test('đăng ký ngoại viện: bản khai chỉ chứa dữ liệu vừa gửi
 	assert.deepEqual(rec.rules, CLASS_RULES);
 	assert.deepEqual(rec.commitments, [COMMITMENTS.rules, COMMITMENTS.declared, COMMITMENTS.data]);
 	assert.equal(rec.sensitive_consent, false, 'không tích đồng ý dữ liệu nhạy cảm');
-	assert.equal(ins.signature_name, 'nguyễn thị  HOA');
+	assert.equal(ins.signature_name, VALID_EXTERNAL.full_name);
 	assert.equal(ins.consent_ip, '203.0.113.7');
 	assert.match(regInserts()[0].text, /data_consent_at/);
 	const snapshot = JSON.parse(ins.snapshot);
-	assert.equal(snapshot.hometown, 'Nghệ An');
+	assert.equal(snapshot.hometown, undefined, 'quê quán chỉ hỏi nội viện');
 	assert.equal(snapshot.foo, undefined);
 	assert.equal(snapshot.staff_number, undefined, 'ngoại viện không có mã NV');
 	assert.equal(snapshot.department_id, undefined);
@@ -561,7 +420,7 @@ test('đăng ký ngoại viện: bản khai chỉ chứa dữ liệu vừa gửi
 	assert.equal(ins.invoice_org_name, 'Phòng khám A');
 	assert.equal(ins.source, 'external');
 	assert.equal(ins.staff_user_id, null);
-	assert.equal(traineesCreated[0].hometown, undefined, 'quê quán chỉ nằm trong bản khai');
+	assert.equal(traineesCreated[0].hometown, undefined);
 	assert.equal(traineesCreated[0].department_id, undefined);
 	assert.equal(traineesCreated[0].national_id, VALID_EXTERNAL.national_id);
 	// 4 giấy tờ → hồ sơ học viên của chính lượt ghi danh (chờ duyệt), mỗi loại 1 dòng course_registration_files
@@ -591,75 +450,92 @@ test('đăng ký ngoại viện: bản khai chỉ chứa dữ liệu vừa gửi
 	);
 });
 
-test('dân tộc (dữ liệu nhạy cảm): chỉ lưu khi tích đồng ý riêng; không tích thì bỏ khỏi bản khai và hồ sơ học viên', async () => {
-	reset();
-	settings.TRAINING_REGISTRATION_EMAIL_OTP = 'false';
-	await reg.register(
-		{ ...VALID_EXTERNAL, national_id: '040301009991', ethnicity: 'Kinh' },
-		EXT_FILES,
-		null,
-	);
-	let ins = regInserts()[0].inputs;
-	assert.equal(JSON.parse(ins.snapshot).ethnicity, undefined);
-	assert.equal(traineesCreated[0].ethnicity, undefined);
-	assert.equal(JSON.parse(ins.consent_record).sensitive_consent, false);
-
-	reset();
-	settings.TRAINING_REGISTRATION_EMAIL_OTP = 'false';
-	await reg.register(
-		{
-			...VALID_EXTERNAL,
-			national_id: '040301009992',
-			ethnicity: 'Kinh',
-			sensitive_consent: true,
-		},
-		EXT_FILES,
-		null,
-	);
-	ins = regInserts()[0].inputs;
-	assert.equal(JSON.parse(ins.snapshot).ethnicity, 'Kinh');
-	assert.equal(traineesCreated[0].ethnicity, 'Kinh');
-	const rec = JSON.parse(ins.consent_record);
-	assert.equal(rec.sensitive_consent, true);
-	assert.ok(rec.commitments.includes(COMMITMENTS.sensitive));
-});
-
 // ─── Nội viện ───────────────────────────────────────────────────────────────
 const INTERNAL = {
 	...VALID_EXTERNAL,
 	source: 'internal',
 	full_name: 'LE VAN  BINH',
-	signature_name: 'Le Van Binh',
 	staff_number: '123',
 	department_id: 'K9', // giá trị form — server phải bỏ qua
 	qualification: 'Giáo sư', // giá trị form — server phải bỏ qua
 	invoice_org_name: 'Không được ghi',
 };
 
-test('nội viện: chưa có tờ trình vẫn gửi đăng ký được (nộp bổ sung sau), không ghi file nào', async () => {
+test('dân tộc / quê quán: form không còn hỏi — nội viện lẫn ngoại viện có gửi lên cũng bỏ', async () => {
 	reset();
-	const ack = await reg.register(INTERNAL, {}, null, {
-		otpRequired: true,
-		emailProof: emailOtp.readToken(tokenFor(STAFF.email, 'U1')),
-	});
-	assert.ok(ack.registration_code);
-	assert.equal(staffEnrolled.length, 1);
-	assert.deepEqual(savedFiles, []);
-	assert.ok(!log.some((q) => /INSERT INTO course_registration_files/.test(q.text)));
+	// Ngoại viện: có gửi lên (kể cả tích đồng ý) cũng bỏ khỏi bản khai và hồ sơ học viên
+	await reg.register(
+		{
+			...VALID_EXTERNAL,
+			national_id: '040301009991',
+			ethnicity: 'Kinh',
+			hometown: 'Nghệ An',
+			sensitive_consent: true,
+		},
+		EXT_FILES,
+		null,
+	);
+	let snapshot = JSON.parse(regInserts()[0].inputs.snapshot);
+	assert.equal(snapshot.ethnicity, undefined);
+	assert.equal(snapshot.hometown, undefined);
+	assert.equal(traineesCreated[0].ethnicity, undefined);
+
+	// Nội viện (bỏ 2026-12-16): có gửi lên, kể cả tích đồng ý riêng, cũng bỏ
+	reset();
+	await reg.register(
+		{ ...INTERNAL, ethnicity: 'Kinh', hometown: 'Nghệ An', sensitive_consent: true },
+		INT_FILES,
+		null,
+	);
+	snapshot = JSON.parse(regInserts()[0].inputs.snapshot);
+	assert.equal(snapshot.ethnicity, undefined);
+	assert.equal(snapshot.hometown, undefined);
 	await mailQueue.drain();
+});
+
+test('nội viện: chưa có đơn đã ký / tờ trình đã duyệt ⇒ 400 trước khi ghi danh, không ghi gì', async () => {
+	reset();
+	await assert.rejects(reg.register(INTERNAL, {}, null), {
+		statusCode: 400,
+		message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Đơn đăng ký học đã ký, Tờ trình đã duyệt.',
+	});
+	await assert.rejects(
+		reg.register(INTERNAL, { proposal_approved: INT_FILES.proposal_approved }, null),
+		{ statusCode: 400, message: 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Đơn đăng ký học đã ký.' },
+	);
+	assert.equal(staffEnrolled.length, 0);
+	assert.deepEqual(savedFiles, []);
+	assert.equal(regInserts().length, 0);
+});
+
+test('đăng ký: trả link nhóm Zalo lớp 1 của chương trình đã chọn và ghi vào thư biên nhận; chưa có nhóm ⇒ null', async () => {
+	reset();
+	const ack0 = await reg.register(INTERNAL, INT_FILES, null, {});
+	assert.equal(ack0.zalo_group_url, null, 'không chọn chương trình ⇒ không tra nhóm');
+	await mailQueue.drain();
+	reset();
+	zaloGroups['KH1|CT1'] = 'https://zalo.me/g/lop1';
+	const ack = await reg.register({ ...INTERNAL, program_id: 'CT1' }, INT_FILES, null, {});
+	assert.equal(ack.zalo_group_url, 'https://zalo.me/g/lop1');
+	const q = log.find((x) => /SELECT zalo_group_url FROM course_programs/.test(x.text));
+	assert.match(q.text, /class_no = 1/);
+	await mailQueue.drain();
+	assert.ok(mails[0].html.includes('https://zalo.me/g/lop1'));
+	assert.ok(mails[0].text.includes('Tham gia nhóm Zalo của lớp ngay'));
+	reset();
+	const none = await reg.register({ ...INTERNAL, program_id: 'CT2' }, INT_FILES, null, {});
+	assert.equal(none.zalo_group_url, null);
 });
 
 test('nội viện: khoa / trình độ / mã NV lấy từ hồ sơ nhân sự, ghi danh bằng registerStaff', async () => {
 	reset();
-	const ack = await reg.register(INTERNAL, INT_FILES, null, {
-		otpRequired: true,
-		emailProof: emailOtp.readToken(tokenFor(STAFF.email, 'U1')),
-	});
+	const ack = await reg.register(INTERNAL, INT_FILES, null, {});
 	assert.deepEqual(Object.keys(ack).sort(), [
 		'download_token',
 		'files_failed',
 		'registration_code',
 		'submitted',
+		'zalo_group_url',
 	]);
 	assert.deepEqual(staffEnrolled, [
 		{ courseId: 'KH1', userId: 'U1', actorId: null, opts: { programId: null } },
@@ -671,35 +547,41 @@ test('nội viện: khoa / trình độ / mã NV lấy từ hồ sơ nhân sự,
 	assert.equal(ins.staff_number, 123);
 	assert.equal(ins.department_id, 'K1');
 	assert.equal(ins.invoice_org_name, null, 'nội viện không có hóa đơn');
-	assert.equal(ins.verified_email, STAFF.email);
+	assert.equal(ins.verified_email, null, 'không còn xác minh email');
 	const snapshot = JSON.parse(ins.snapshot);
 	assert.equal(snapshot.department_id, 'K1');
 	assert.equal(snapshot.qualification, STAFF.qualification);
 	assert.equal(snapshot.staff_number, 123);
 	assert.equal(snapshot.full_name, 'LE VAN  BINH'.trim());
-	// Tờ trình đã duyệt: file entity course_registration của lượt ghi danh, 1 dòng course_registration_files
+	// Đơn đã ký + tờ trình: file entity course_registration của lượt ghi danh, mỗi loại 1 dòng course_registration_files
 	assert.deepEqual(savedFiles, [
+		{ entity: 'course_registration', entityId: 'DK202611190001', name: 'don.pdf' },
 		{ entity: 'course_registration', entityId: 'DK202611190001', name: 'to-trinh.jpg' },
 	]);
 	assert.deepEqual(
 		log
 			.filter((q) => /INSERT INTO course_registration_files/.test(q.text))
-			.map((q) => [q.inputs.id, q.inputs.kind, q.inputs.file_id, q.inputs.doc_id]),
-		[['DK202611190001', 'proposal_approved', 'TF_NEW1', null]],
+			.map((q) => [q.inputs.id, q.inputs.kind, q.inputs.doc_id]),
+		[
+			['DK202611190001', 'application_signed', null],
+			['DK202611190001', 'proposal_approved', null],
+		],
 	);
 	assert.equal(docsAdded.length, 0, 'nội viện không ghi vào hồ sơ học viên');
-	// Email xác nhận kèm mã đăng ký tới email đã xác minh
+	// Thư biên nhận tới email hồ sơ nhân sự (không phải email gõ ở form), không in mã đăng ký
 	await mailQueue.drain();
 	assert.equal(mails.length, 1);
 	assert.equal(mails[0].to, STAFF.email);
-	assert.match(mails[0].html, new RegExp(ack.registration_code));
+	assert.ok(!mails[0].html.includes(ack.registration_code));
 	// Thư kèm mã băm bản ghi xác nhận — bản đối chiếu độc lập nằm trong hộp thư người đăng ký
 	assert.ok(mails[0].html.includes(ins.consent_hash));
-	// Nội viện: họ tên trong bản ghi = họ tên hồ sơ nhân sự
+	// Nội viện: họ tên (và chữ ký) trong bản ghi = họ tên hồ sơ nhân sự
 	assert.equal(JSON.parse(ins.consent_record).full_name, STAFF.full_name);
+	assert.equal(JSON.parse(ins.consent_record).signature_name, STAFF.full_name);
+	assert.equal(ins.signature_name, STAFF.full_name);
 });
 
-test('nội viện: sai họ tên / mã NV ⇒ 404 chung, không ghi danh; token không phải của nhân viên đó ⇒ 400', async () => {
+test('nội viện: sai họ tên / mã NV ⇒ 404 chung, không ghi danh; nhân viên không có email thật ⇒ thư tới email đã khai', async () => {
 	reset();
 	await assert.rejects(reg.register({ ...INTERNAL, full_name: 'Người Khác' }, INT_FILES, null), {
 		statusCode: 404,
@@ -707,37 +589,21 @@ test('nội viện: sai họ tên / mã NV ⇒ 404 chung, không ghi danh; token
 	await assert.rejects(reg.register({ ...INTERNAL, staff_number: '999' }, INT_FILES, null), {
 		statusCode: 404,
 	});
-	// Nhân viên có email thật: token phải cấp cho email hồ sơ + đúng nhân viên
-	for (const proof of [
-		tokenFor(INTERNAL.email),
-		tokenFor(STAFF.email),
-		tokenFor(STAFF.email, 'U2'),
-	]) {
-		await assert.rejects(
-			reg.register(INTERNAL, INT_FILES, null, {
-				otpRequired: true,
-				emailProof: emailOtp.readToken(proof),
-			}),
-			{ statusCode: 400 },
-		);
-	}
 	assert.equal(staffEnrolled.length, 0);
 	assert.equal(regInserts().length, 0);
-	// Nhân viên không có email thật: token của email đã nhập
-	await reg.register({ ...INTERNAL, staff_number: '456' }, INT_FILES, null, {
-		otpRequired: true,
-		emailProof: emailOtp.readToken(tokenFor(INTERNAL.email)),
-	});
+	await reg.register({ ...INTERNAL, staff_number: '456' }, INT_FILES, null);
 	assert.equal(staffEnrolled[0].userId, 'U2');
+	await mailQueue.drain();
+	assert.deepEqual(
+		mails.map((m) => m.to),
+		[INTERNAL.email],
+	);
 });
 
 test('nội viện: gửi mail lỗi không làm hỏng đăng ký; 409 không lộ tên chương trình', async () => {
 	reset();
 	mailFails = true;
-	const ack = await reg.register(INTERNAL, INT_FILES, null, {
-		otpRequired: true,
-		emailProof: emailOtp.readToken(tokenFor(STAFF.email, 'U1')),
-	});
+	const ack = await reg.register(INTERNAL, INT_FILES, null);
 	assert.equal(ack.submitted, true);
 	await mailQueue.drain();
 
@@ -856,8 +722,8 @@ test('theo dõi theo CCCD: trả mọi đơn khớp CHÍNH XÁC số CCCD; khôn
 });
 
 // M-10: mã đăng ký + email là thứ cán bộ chỉ có courses:read xem được ở danh sách ghi danh ⇒
-// email chỉ đủ để xem trạng thái; nộp hồ sơ cần CCCD hoặc download_token.
-test('M-10: nộp hồ sơ theo mã không nhận email làm yếu tố thứ hai (404 như sai yếu tố)', async () => {
+// email chỉ đủ để xem trạng thái; tải đơn (có CCCD đầy đủ) / nộp hồ sơ cần CCCD hoặc download_token.
+test('M-10: tải đơn / nộp hồ sơ theo mã không nhận email làm yếu tố thứ hai (404 như sai yếu tố)', async () => {
 	reset();
 	putReg();
 	const email = { email: REG.snapshot.email };
@@ -877,7 +743,7 @@ test('M-10: nộp hồ sơ theo mã không nhận email làm yếu tố thứ ha
 		REG.enrollment_id,
 	);
 
-	// Controller: /:code/files/:kind chặn email; trạng thái vẫn nhận email
+	// Controller: /:code/application và /:code/files/:kind chặn email; trạng thái vẫn nhận email
 	const run = (handler, body, params) =>
 		new Promise((resolve) => {
 			const out = { status: 200 };
@@ -904,7 +770,16 @@ test('M-10: nộp hồ sơ theo mã không nhận email làm yếu tố thứ ha
 	const params = { code: REG.registration_code, kind: 'proposal_approved' };
 	assert.equal((await run(regController.uploadFile, email, params)).status, 404);
 	assert.equal((await run(regController.getStatus, email, params)).status, 200, 'trạng thái');
-	assert.equal(regController.downloadApplication, undefined, 'tải đơn theo mã đã bỏ');
+	assert.equal((await run(regController.downloadApplication, email, params)).status, 404);
+	rendered.length = 0;
+	const byId = await run(
+		regController.downloadApplication,
+		{ national_id: REG.snapshot.national_id },
+		params,
+	);
+	assert.equal(byId.status, 200, 'CCCD vẫn tải được đơn');
+	assert.equal(rendered[0].course_name, 'Nội soi tiêu hóa');
+	assert.equal(rendered[0].snapshot.full_name, REG.snapshot.full_name);
 });
 
 test('tra cứu theo mã: trạng thái không lộ dữ liệu ngoài hợp đồng; đơn gom đủ tên khóa / chương trình / khoa', async () => {
@@ -927,15 +802,18 @@ test('tra cứu theo mã: trạng thái không lộ dữ liệu ngoài hợp đ�
 		'source',
 	]);
 	assert.equal(status.can_upload, true);
-	// Chưa nộp gì: luôn đủ dòng của đối tượng (nội viện: tờ trình — nộp bổ sung sau), báo còn thiếu
+	// Chưa nộp gì (đơn cũ trước khi giấy tờ bắt buộc): luôn đủ dòng của đối tượng, báo còn thiếu
 	assert.deepEqual(
 		status.files.map((x) => [x.kind, x.label, x.required, x.later, x.legacy, x.uploaded_at]),
-		[['proposal_approved', 'Tờ trình đã duyệt', false, true, false, null]],
+		[
+			['application_signed', 'Đơn đăng ký học đã ký', true, false, false, null],
+			['proposal_approved', 'Tờ trình đã duyệt', true, false, false, null],
+		],
 	);
-	assert.deepEqual(status.files_missing, ['proposal_approved']);
+	assert.deepEqual(status.files_missing, ['application_signed', 'proposal_approved']);
 	assert.ok(!JSON.stringify(status).includes(r.snapshot.national_id));
 
-	// Đơn cũ đã nộp đơn đã ký (loại thôi yêu cầu): vẫn hiện, đánh dấu legacy.
+	// Đã nộp đơn đã ký: dòng của loại đó có file, chỉ còn thiếu tờ trình.
 	// file_url KHÔNG bao giờ lộ ở cổng công khai
 	fileRows = [
 		{
@@ -952,12 +830,12 @@ test('tra cứu theo mã: trạng thái không lộ dữ liệu ngoài hợp đ�
 	assert.deepEqual(
 		after.files.map((x) => [x.kind, x.legacy]),
 		[
+			['application_signed', false],
 			['proposal_approved', false],
-			['application_signed', true],
 		],
 	);
-	assert.equal(after.files[1].file_name, 'don.pdf');
-	assert.equal(after.files[1].file_url, null);
+	assert.equal(after.files[0].file_name, 'don.pdf');
+	assert.equal(after.files[0].file_url, null);
 	assert.deepEqual(after.files_missing, ['proposal_approved']);
 	assert.ok(!JSON.stringify(after).includes('/uploads/'));
 	// Đơn đã xử lý: không nộp thêm được
@@ -1019,11 +897,6 @@ test('/files/:kind: loại không thuộc đơn ⇒ 400; đơn đã xử lý ⇒
 		message: 'Loại hồ sơ không hợp lệ cho đơn này.',
 	});
 	await assert.rejects(reg.uploadFile(found, 'dossier', png), { statusCode: 400 });
-	// Đơn đăng ký đã ký thôi yêu cầu ⇒ không nộp mới được
-	await assert.rejects(reg.uploadFile(found, 'application_signed', png), {
-		statusCode: 400,
-		message: 'Loại hồ sơ không hợp lệ cho đơn này.',
-	});
 	// Đuôi ngoài PDF / JPG / PNG
 	await assert.rejects(reg.uploadFile(found, 'proposal_approved', fakeFile('don.docx')), {
 		statusCode: 400,
@@ -1040,8 +913,8 @@ test('/files/:kind: loại không thuộc đơn ⇒ 400; đơn đã xử lý ⇒
 	assert.deepEqual(Object.keys(out).sort(), ['files_missing', 'kind', 'uploaded_at']);
 	assert.equal(out.kind, 'proposal_approved');
 	assert.ok(out.uploaded_at instanceof Date);
-	// listFiles giả trả [] ⇒ tờ trình vẫn tính là còn thiếu
-	assert.deepEqual(out.files_missing, ['proposal_approved']);
+	// listFiles giả trả [] ⇒ đơn đã ký + tờ trình vẫn tính là còn thiếu
+	assert.deepEqual(out.files_missing, ['application_signed', 'proposal_approved']);
 	const ins = log.find((q) => /INSERT INTO course_registration_files/.test(q.text));
 	assert.equal(ins.inputs.id, r.enrollment_id);
 	assert.equal(ins.inputs.kind, 'proposal_approved');
@@ -1150,12 +1023,20 @@ test('đăng ký: thiếu hồ sơ ⇒ 400 liệt kê nhãn đúng thứ tự, t
 		);
 		assertNothingHappened('ngoại viện không file');
 	}
-	// Thiếu 1 loại
-	const { license: _l, ...noLicense } = EXT_FILES;
-	const r = await call(controller.register, VALID_EXTERNAL, asMulter(noLicense));
+	// Thiếu 1 loại (quyết định cử đi học không bắt buộc)
+	const { degree: _d, ...noDegree } = EXT_FILES;
+	let r = await call(controller.register, VALID_EXTERNAL, asMulter(noDegree));
 	assert.equal(r.status, 400);
-	assert.equal(r.body.message, 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Chứng chỉ hành nghề.');
+	assert.equal(r.body.message, 'Vui lòng đính kèm đủ hồ sơ bắt buộc: Bằng tốt nghiệp.');
 	assertNothingHappened('thiếu 1 loại');
+	// Nội viện không kèm đơn đã ký / tờ trình
+	r = await call(controller.register, INTERNAL, {});
+	assert.equal(r.status, 400);
+	assert.equal(
+		r.body.message,
+		'Vui lòng đính kèm đủ hồ sơ bắt buộc: Đơn đăng ký học đã ký, Tờ trình đã duyệt.',
+	);
+	assertNothingHappened('nội viện thiếu tờ trình');
 });
 
 test('đăng ký: file loại của đối tượng kia / đuôi ngoài PDF-JPG-PNG ⇒ 400 trước captcha và ghi CSDL', async () => {
@@ -1193,6 +1074,7 @@ test('đăng ký: honeypot không kèm file vẫn nhận phản hồi giả cùn
 		'files_failed',
 		'registration_code',
 		'submitted',
+		'zalo_group_url',
 	]);
 	assert.equal(ok.body.message, 'Đã nhận đăng ký khóa học, vui lòng chờ duyệt.');
 	assert.equal(log.length, 0);
@@ -1201,7 +1083,6 @@ test('đăng ký: honeypot không kèm file vẫn nhận phản hồi giả cùn
 
 test('đăng ký: gửi đủ hồ sơ ⇒ captcha + giới hạn theo CCCD chạy sau khi kiểm file', async () => {
 	reset();
-	settings.TRAINING_REGISTRATION_EMAIL_OTP = 'false';
 	const r = await call(controller.register, { ...VALID_EXTERNAL, national_id: '040301009012' });
 	assert.equal(r.status, 201, JSON.stringify(r.body));
 	assert.equal(captchaCalls, 1);
@@ -1210,7 +1091,7 @@ test('đăng ký: gửi đủ hồ sơ ⇒ captcha + giới hạn theo CCCD ch�
 	assert.equal(docsAdded.length, 4);
 });
 
-// ─── Giấy tờ nháp của nội viện ─────────────────────────────────────────────
+// ─── Giấy tờ nháp (đơn: nội viện / ngoại viện; tờ trình: nội viện) ──────────
 const DRAFT_BASE = {
 	source: 'internal',
 	course_id: 'KH1',
@@ -1228,12 +1109,21 @@ const errorsOf = async (chain, body) => {
 	return validationResult(req).array();
 };
 
-test('đơn nháp: validator chỉ nhận nội viện, không đòi captcha / cam kết', async () => {
+test('đơn nháp: validator nhận nội viện / ngoại viện (mã NV chỉ đòi nội viện), không đòi captcha / cam kết', async () => {
 	assert.deepEqual(await errorsOf(validators.draftApplication, DRAFT_BASE), []);
-	const bad = await errorsOf(validators.draftApplication, { ...DRAFT_BASE, source: 'external' });
+	const { staff_number: _sn, ...noStaff } = DRAFT_BASE;
+	assert.deepEqual(
+		await errorsOf(validators.draftApplication, { ...noStaff, source: 'external' }),
+		[],
+	);
+	assert.ok(
+		(await errorsOf(validators.draftApplication, noStaff)).some((e) => e.path === 'staff_number'),
+		'nội viện phải có mã NV',
+	);
+	const bad = await errorsOf(validators.draftApplication, { ...DRAFT_BASE, source: 'vip' });
 	assert.deepEqual(
 		bad.map((e) => [e.path, e.msg]),
-		[['source', 'Chỉ nhân viên nội viện mới tải đơn điền sẵn ở bước này.']],
+		[['source', 'Vui lòng chọn nội viện / ngoại viện']],
 	);
 	assert.ok(
 		(await errorsOf(validators.draftApplication, { ...DRAFT_BASE, staff_number: 'abc' })).some(
@@ -1267,7 +1157,7 @@ test('đơn nháp: validator chỉ nhận nội viện, không đòi captcha / c
 	);
 });
 
-test('đơn nháp: khớp lại nhân viên, lấy khoa / trình độ từ hồ sơ nhân sự; đơn không mã, không ngày lập', async () => {
+test('đơn nháp nội viện: khớp lại nhân viên, lấy khoa / trình độ từ hồ sơ nhân sự; đơn không mã, không ngày lập', async () => {
 	reset();
 	const r = await call(regController.draftApplication, DRAFT_BASE);
 	assert.equal(r.status, 200);
@@ -1278,7 +1168,7 @@ test('đơn nháp: khớp lại nhân viên, lấy khoa / trình độ từ hồ
 	const d = rendered[0];
 	assert.equal(d.draft, true);
 	assert.equal(d.source, 'internal');
-	assert.equal(d.registration_code, null);
+	assert.equal('registration_code' in d, false, 'đơn không còn mã đăng ký');
 	assert.equal(d.created_at, null);
 	assert.equal(d.course_name, 'Nội soi tiêu hóa');
 	assert.equal(d.program_name, null);
@@ -1292,6 +1182,35 @@ test('đơn nháp: khớp lại nhân viên, lấy khoa / trình độ từ hồ
 	// H053: khớp nhân viên ⇒ không trừ ngân sách theo mã NV
 	assert.deepEqual(attemptNames, []);
 	assert.ok(!log.some((q) => /INSERT INTO|UPDATE /.test(q.text)), 'không ghi CSDL');
+});
+
+test('đơn nháp ngoại viện: không cần mã NV, không tra nhân viên / trừ lượt; điền đúng dữ liệu vừa gõ', async () => {
+	reset();
+	const { staff_number: _sn, ...rest } = DRAFT_BASE;
+	const r = await call(regController.draftApplication, {
+		...rest,
+		source: 'external',
+		full_name: 'Nguyễn Thị Hoa',
+		workplace: 'Phòng khám A',
+		hometown: 'Nghệ An',
+		department_id: 'K1',
+	});
+	assert.equal(r.status, 200, JSON.stringify(r.body));
+	assert.equal(r.headers['content-type'], registrationDocumentService.DOCX_MIME);
+	const d = rendered[0];
+	assert.equal(d.draft, true);
+	assert.equal(d.source, 'external');
+	assert.equal('registration_code' in d, false);
+	assert.equal(d.created_at, null);
+	assert.equal(d.department_name, null);
+	assert.equal(d.snapshot.full_name, 'Nguyễn Thị Hoa');
+	assert.equal(d.snapshot.workplace, 'Phòng khám A');
+	assert.equal(d.snapshot.staff_number, undefined);
+	assert.equal(d.snapshot.department_id, undefined);
+	assert.equal(d.snapshot.hometown, undefined, 'quê quán chỉ hỏi nội viện');
+	assert.ok(!log.some((q) => /FROM users u/.test(q.text)), 'không tra nhân viên');
+	assert.deepEqual(attemptNames, []);
+	assert.equal(captchaCalls, 0);
 });
 
 test('đơn / tờ trình nháp: sai mã NV hoặc họ tên ⇒ 404 chung, không sinh file', async () => {
@@ -1322,6 +1241,19 @@ test('đơn / tờ trình nháp: quá 20 lượt SAI / mã NV / giờ (dùng chu
 			'Mã nhân viên này đã tạo giấy tờ quá nhiều lần. Vui lòng thử lại sau 1 giờ.',
 		);
 	}
+});
+
+test('tờ trình nháp: gửi source external vẫn trừ lượt SAI theo mã NV (không lách được giới hạn)', async () => {
+	reset();
+	const body = {
+		...DRAFT_BASE,
+		source: 'external',
+		staff_number: '556',
+		full_name: 'Người Dò Tờ Trình',
+	};
+	for (let i = 0; i < 20; i++)
+		assert.equal((await call(regController.draftProposal, body)).status, 404, `lượt ${i + 1}`);
+	assert.equal((await call(regController.draftProposal, body)).status, 429);
 });
 
 test('đơn / tờ trình nháp: khóa đóng / không có ⇒ 403 / 404; chương trình thiếu hoặc lạ ⇒ 400', async () => {
@@ -1376,7 +1308,7 @@ test('tờ trình nháp: đúng 1 người (chính người đăng ký), bảng 
 });
 
 // ─── Router thật ───────────────────────────────────────────────────────────
-test('router thật: /draft/application chạy đúng route nháp; /:code/application và /:code/dossier không còn', async () => {
+test('router thật: /draft/application chạy đúng route nháp, không bị /:code/application bắt; /:code/dossier không còn', async () => {
 	reset();
 	const express = require('express');
 	const { errorHandler } = require('../../src/middlewares/errorHandler');
@@ -1395,20 +1327,24 @@ test('router thật: /draft/application chạy đúng route nháp; /:code/applic
 				body: JSON.stringify(body),
 			});
 		// Đúng route draft: validator của draft báo lỗi source
-		let res = await post('/draft/application', { ...DRAFT_BASE, source: 'external' });
+		let res = await post('/draft/application', { ...DRAFT_BASE, source: 'vip' });
 		assert.equal(res.status, 400);
-		assert.match(await res.text(), /Chỉ nhân viên nội viện mới tải đơn điền sẵn ở bước này/);
-		// Nội dung hợp lệ ⇒ trả .docx thật qua router
+		assert.match(await res.text(), /Vui lòng chọn nội viện \/ ngoại viện/);
+		// Nội dung hợp lệ ⇒ trả .docx thật qua router (nội viện / ngoại viện)
 		res = await post('/draft/application', DRAFT_BASE);
 		assert.equal(res.status, 200, 'draft application');
+		const { staff_number: _sn, ...external } = DRAFT_BASE;
+		res = await post('/draft/application', { ...external, source: 'external' });
+		assert.equal(res.status, 200, 'draft application ngoại viện');
 		assert.equal(res.headers.get('content-type'), registrationDocumentService.DOCX_MIME);
 		res = await post('/draft/proposal', DRAFT_BASE);
 		assert.equal(res.status, 200, 'draft proposal');
-		// Route /dossier và /application (tải đơn theo mã, bỏ 2026-12-03) không còn
+		// Route /dossier đã bỏ; /:code/application (Theo dõi đơn) sai mã ⇒ 404 chung
 		res = await post('/DKABCDEFGH23/dossier', { email: 'a@b.vn' });
 		assert.equal(res.status, 404);
-		res = await post('/DKABCDEFGH23/application', { national_id: '040301001234' });
+		res = await post('/DKZZZZZZZZ99/application', { national_id: '040301001234' });
 		assert.equal(res.status, 404);
+		assert.match(await res.text(), /Không tìm thấy đăng ký khớp/);
 		// /files/:kind: loại lạ bị chặn bằng validator trước khi nhận file
 		res = await post('/DKABCDEFGH23/files/dossier', { email: 'a@b.vn' });
 		assert.equal(res.status, 400);
@@ -1421,7 +1357,6 @@ test('router thật: /draft/application chạy đúng route nháp; /:code/applic
 // L-01: '0123', '000123'... cùng là nhân viên 123 (findStaff dùng Number) ⇒ phải chung 1 bộ đếm
 test('L-01: bộ đếm lần thử theo mã NV dùng mã đã chuẩn hóa — số 0 đứng đầu không tạo bộ đếm mới', async () => {
 	reset();
-	settings.TRAINING_REGISTRATION_EMAIL_OTP = 'false';
 	// Khóa không gộp IP (bộ đếm tổng ":all") của mọi lần kiểm (peek) / trừ (hit)
 	const keys = [];
 	const wrappedHit = attemptLimiter.hit;
@@ -1437,11 +1372,6 @@ test('L-01: bộ đếm lần thử theo mã NV dùng mã đã chuẩn hóa — 
 	try {
 		// Họ tên sai ⇒ lượt sai ⇒ có trừ
 		await call(regController.staffCheck, { staff_number: ' 000123 ', full_name: 'x' });
-		await call(regController.requestEmailOtp, {
-			source: 'internal',
-			staff_number: '0123',
-			email: 'l01@example.com',
-		});
 		await call(regController.draftApplication, {
 			...DRAFT_BASE,
 			staff_number: '00123',
@@ -1461,7 +1391,6 @@ test('L-01: bộ đếm lần thử theo mã NV dùng mã đã chuẩn hóa — 
 	);
 	assert.deepEqual(staffKeys, {
 		'course-reg-staff-check:all': '123',
-		'course-reg-otp-staff:all': '123',
 		'course-reg-draft:all': '123',
 		'course-registration-staff:all': '123',
 	});
@@ -1538,13 +1467,8 @@ test('H057: route đặt chốt ngân sách trước fillFromStaffProfile; captc
 	assert.ok(iCaptcha > 0 && iGate > iCaptcha, names('/course-registration').join(','));
 	const fillIdx = reg.findIndex((h) => String(h).includes('fillMissing'));
 	assert.ok(fillIdx > iGate, 'registerGate phải đứng trước fillFromStaffProfile');
-	for (const p of [
-		'/course-registration/draft/application',
-		'/course-registration/draft/proposal',
-	]) {
-		const st = stackOf(p);
-		assert.ok(st.indexOf(regController.draftGate) > 0, p);
-	}
+	assert.ok(stackOf('/course-registration/draft/application').indexOf(regController.draftGate) > 0);
+	assert.ok(stackOf('/course-registration/draft/proposal').indexOf(regController.proposalGate) > 0);
 	// Nộp file theo mã: yếu tố thứ hai kiểm trước multer
 	const files = stackOf('/course-registration/:code/files/:kind');
 	assert.ok(files.indexOf(regController.registrationAccessGate) > 0);
@@ -1553,39 +1477,4 @@ test('H057: route đặt chốt ngân sách trước fillFromStaffProfile; captc
 	);
 	// Đề tài công khai: captcha trước multer
 	assert.ok(stackOf('/topic-registration').indexOf(portal.captchaBeforeUpload) > 0);
-});
-
-// ─── Hardening H050: email_token dùng đúng 1 lần ────────────────────────────
-test('H050: 1 email_token chỉ dùng cho 1 bản đăng ký (ngoại viện, qua controller)', async () => {
-	reset();
-	const email_token = tokenFor('HOA@example.com');
-	const first = await call(controller.register, {
-		...VALID_EXTERNAL,
-		national_id: '040301009991',
-		email_token,
-	});
-	assert.equal(first.status, 201);
-	const inserted = regInserts().length;
-	const again = await call(controller.register, {
-		...VALID_EXTERNAL,
-		national_id: '040301009992',
-		email_token,
-	});
-	assert.equal(again.status, 400);
-	assert.equal(again.body.message, emailOtp.ALREADY_USED);
-	assert.equal(regInserts().length, inserted, 'lần dùng lại không được ghi bản đăng ký');
-	await mailQueue.drain();
-});
-
-test('H050: 1 email_token chỉ dùng cho 1 bản đăng ký (nội viện)', async () => {
-	reset();
-	const emailProof = emailOtp.readToken(tokenFor(STAFF.email, 'U1'));
-	await reg.register(INTERNAL, {}, null, { otpRequired: true, emailProof });
-	reset();
-	await assert.rejects(reg.register(INTERNAL, {}, null, { otpRequired: true, emailProof }), {
-		statusCode: 400,
-		message: emailOtp.ALREADY_USED,
-	});
-	assert.equal(staffEnrolled.length, 0, 'không ghi danh lần 2');
-	await mailQueue.drain();
 });

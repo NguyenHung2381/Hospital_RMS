@@ -35,6 +35,11 @@ type Decision = 'approved' | 'rejected';
 /** Mở đúng phạm vi người duyệt cần: chương trình của đơn, tab Học viên, nhóm Chờ duyệt. */
 const reviewLink = (row: PendingEnrollment) => courseReviewLink(row.course_id, row.program_id);
 
+/** Khóa đã kết thúc / đã chốt sổ: không duyệt thêm (server cũng chặn). Từ chối vẫn được. */
+const APPROVE_LOCKED_HINT = 'Khóa đã kết thúc — không duyệt thêm học viên';
+const approveLocked = (row: PendingEnrollment) =>
+	row.course_display_status === 'completed' || !!row.course_closed_at;
+
 
 export default function PendingEnrollments() {
 	const { data, isLoading, isError, refetch } = useQuery({
@@ -135,6 +140,9 @@ export default function PendingEnrollments() {
 	};
 
 	const selected = rows.filter((r) => rowSel.selectedIds.has(r.id));
+	// Duyệt hàng loạt bỏ qua đơn của khóa đã kết thúc
+	const selectedApprovable = selected.filter((r) => !approveLocked(r));
+	const skipped = selected.length - selectedApprovable.length;
 	const decideSelected = async (status: Decision) => {
 		if (status === 'rejected') {
 			const note = await askRejectReason(
@@ -145,11 +153,13 @@ export default function PendingEnrollments() {
 			return;
 		}
 		const ok = await confirmDialog({
-			title: `Duyệt ${selected.length} đăng ký đã chọn?`,
-			message: `Duyệt ${selected.length} đăng ký đã chọn? Học viên nhận email thông báo (nếu có email).`,
+			title: `Duyệt ${selectedApprovable.length} đăng ký đã chọn?`,
+			message: `Duyệt ${selectedApprovable.length} đăng ký đã chọn? Học viên nhận email thông báo (nếu có email).${
+				skipped ? ` Bỏ qua ${skipped} đăng ký của khóa đã kết thúc.` : ''
+			}`,
 			confirmLabel: 'Duyệt',
 		});
-		if (ok) await run(selected, status);
+		if (ok) await run(selectedApprovable, status);
 	};
 
 	return (
@@ -189,10 +199,11 @@ export default function PendingEnrollments() {
 										<>
 											<BulkButton
 												tone='success'
-												disabled={busy}
+												disabled={busy || selectedApprovable.length === 0}
 												onClick={() => void decideSelected('approved')}
 											>
 												<CheckSvg /> Duyệt đã chọn
+												{skipped > 0 && ` (${selectedApprovable.length})`}
 											</BulkButton>
 											<BulkButton
 												danger
@@ -302,6 +313,15 @@ export default function PendingEnrollments() {
 											>
 												<Link to={reviewLink(row)}>{row.course_name}</Link>
 												{row.training_type_name && <div className={tbl.cellSub}>{row.training_type_name}</div>}
+												{/* Lý do nút Duyệt bị khóa — hiện rõ trên dòng, không chỉ trong tooltip */}
+												{approveLocked(row) && (
+													<div
+														className={tbl.cellSub}
+														style={{ color: 'var(--tone-amber-fg)' }}
+													>
+														{APPROVE_LOCKED_HINT}
+													</div>
+												)}
 											</td>
 											<td className={tbl.td}>
 												{row.program_name ? (
@@ -334,8 +354,11 @@ export default function PendingEnrollments() {
 																<XSvg />
 															</RowAction>
 															<RowAction
-																title='Duyệt'
-																disabled={busy}
+																title={approveLocked(row) ? APPROVE_LOCKED_HINT : 'Duyệt'}
+																aria-label={
+																	approveLocked(row) ? `Duyệt ${row.trainee_name} — ${APPROVE_LOCKED_HINT}` : undefined
+																}
+																disabled={busy || approveLocked(row)}
 																onClick={() => void decideOne(row, 'approved')}
 															>
 																<CheckSvg />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AlertSvg, CalendarSvg, CheckSvg, DownloadSvg, XSvg } from '@/assets/icons';
 import { BrandedQrCode, isInAppBrowser, isIOS, useBrandedQrImage } from '@/shared/components/BrandedQr';
@@ -18,8 +18,11 @@ import { seminarWhen } from '../utils/seminarWhen';
 import { SeminarTestSection } from '../components/SeminarTestSection';
 import styles from './PublicPortal.module.css';
 
-// Đã nộp và đạt (hoặc đề không đặt điểm đạt), và bài nộp được tính điều kiện CME
-const cleared = (t: SeminarTicketTest) => !!t.submitted_at && t.passed !== false && !t.cme_excluded;
+// Đã nộp và đạt (hoặc đề không đặt điểm đạt), và bài nộp được tính điều kiện CME — kể cả bài
+// nộp qua QR chung khi đề tính kiểu nộp đó (khớp CME_ELIGIBLE_SQL)
+const cleared = (t: SeminarTicketTest) =>
+	(!!t.submitted_at && t.passed !== false && !t.cme_excluded) ||
+	(!!t.qr_result?.counts_for_cme && t.qr_result.passed !== false);
 
 // Vé cá nhân của người đã đăng ký hội nghị. QR trên vé chứa chính link trang
 // này: ban tổ chức quét bằng màn "Quét vé điểm danh" để điểm danh, người tham
@@ -203,17 +206,19 @@ export default function SeminarTicket() {
 				/>
 				{tests.map((t) => {
 					const done = !!t.submitted_at;
+					const viaQr = !done ? t.qr_result : null;
 					// Bài nộp trước khi có điểm từng câu: mỗi câu đúng 1 điểm
-					const score = t.score ?? t.correct;
-					const max = t.max_score ?? t.total;
+					const score = viaQr ? viaQr.score : (t.score ?? t.correct);
+					const max = viaQr ? viaQr.max_score : (t.max_score ?? t.total);
+					const passed = viaQr ? viaQr.passed : t.passed;
 					return (
 						<TicketStep
 							key={t.id}
-							state={!done ? 'todo' : t.passed === false ? 'fail' : 'done'}
+							state={!done && !viaQr ? 'todo' : passed === false ? 'fail' : 'done'}
 							title={t.title}
 							text={
-								done
-									? `${score}/${max} điểm${t.pass_score != null ? (t.passed ? ' · Đạt' : ' · Chưa đạt') : ''}`
+								done || viaQr
+									? `${score}/${max} điểm${t.pass_score != null ? (passed ? ' · Đạt' : ' · Chưa đạt') : ''}${viaQr ? ' · nộp qua mã QR chung' : ''}`
 									: 'Chưa làm'
 							}
 						/>
@@ -235,21 +240,38 @@ export default function SeminarTicket() {
 			</ol>
 
 			{tests.map((t) => (
-				<SeminarTestSection
-					key={t.id}
-					draftId={code}
-					test={t}
-					blockedReason={ticket.checked_in_at ? null : 'Cần điểm danh trước khi làm bài kiểm tra.'}
-					cmeWarn={ticket.seminar.grants_cme && t.counts_for_cme}
-					deadline={deadlines[t.id] ?? null}
-					loadedAt={loadedAt}
-					loading={loading}
-					onStart={async () => applyTicket(await startSeminarTest(code, t.id))}
-					onSubmit={async (answers) => {
-						await submitSeminarTest(code, t.id, answers);
-					}}
-					onReload={load}
-				/>
+				<Fragment key={t.id}>
+					{/* Bài đã nộp qua QR chung: vé coi như chưa làm (cho làm lại) nhưng báo rõ đã nộp */}
+					{!t.submitted_at && t.qr_result && (
+						<div
+							className={`${styles.alertBox} ${styles.alertWarn}`}
+							role='status'
+						>
+							<AlertSvg />
+							<span>
+								"{t.title}": đã nộp qua mã QR chung lúc {formatDateTimeVN(t.qr_result.submitted_at)} (
+								{t.qr_result.score}/{t.qr_result.max_score} điểm).{' '}
+								{ticket.seminar.grants_cme && t.counts_for_cme && !t.qr_result.counts_for_cme
+									? 'Bài nộp qua QR chung không tính điều kiện CME — muốn được cấp CME, hãy làm lại bài trên vé này.'
+									: 'Nếu không phải bạn làm, bạn có thể làm lại trên vé này — bài làm trên vé sẽ thay bài nộp qua QR.'}
+							</span>
+						</div>
+					)}
+					<SeminarTestSection
+						draftId={code}
+						test={t}
+						blockedReason={ticket.checked_in_at ? null : 'Cần điểm danh trước khi làm bài kiểm tra.'}
+						cmeWarn={ticket.seminar.grants_cme && t.counts_for_cme}
+						deadline={deadlines[t.id] ?? null}
+						loadedAt={loadedAt}
+						loading={loading}
+						onStart={async () => applyTicket(await startSeminarTest(code, t.id))}
+						onSubmit={async (answers) => {
+							await submitSeminarTest(code, t.id, answers);
+						}}
+						onReload={load}
+					/>
+				</Fragment>
 			))}
 			{qrImage.sheet}
 		</PublicLayout>

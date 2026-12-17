@@ -16,7 +16,7 @@ router.use(authenticate);
 
 router.get('/', authorizePermission(['staff_licenses', 'read']), ctrl.getAll);
 
-// Tìm người hướng dẫn thực hành — dùng cả ở màn giảng viên và hồ sơ thực hành GPHN
+// Tìm người hướng dẫn thực hành / nhân sự có CCHN — dùng ở màn Giảng viên (thêm GV, thêm NHD) và hồ sơ thực hành GPHN
 router.get(
 	'/mentors',
 	authorizePermission(['staff_licenses', 'read'], ['lecturers', 'read'], ['courses', 'update']),
@@ -74,7 +74,7 @@ router.post(
 		return success(
 			res,
 			await staffLicenseImportService.importExcel(
-				{ buffer: req.file.buffer, dry_run, expected, mark_mentor: formFlag(req.body.mark_mentor) },
+				{ buffer: req.file.buffer, dry_run, expected },
 				req.user.id,
 			),
 		);

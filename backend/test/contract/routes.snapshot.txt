@@ -125,6 +125,7 @@ POST   /api/v1/courses/:id/classes/zalo-group  courses:update
 POST   /api/v1/courses/:id/close  courses:update
 GET    /api/v1/courses/:id/closing-log  courses:read
 POST   /api/v1/courses/:id/cme-sync  courses:approve
+GET    /api/v1/courses/:id/delete-impact  courses:delete
 GET    /api/v1/courses/:id/documents  courses:read
 POST   /api/v1/courses/:id/documents  courses:update
 POST   /api/v1/courses/:id/dossier/export  courses:approve
@@ -136,6 +137,7 @@ POST   /api/v1/courses/:id/enrollments/import-excel  courses:update
 POST   /api/v1/courses/:id/enrollments/import-template  courses:read
 POST   /api/v1/courses/:id/enrollments/notify  courses:update
 POST   /api/v1/courses/:id/enrollments/remind-dossier  courses:approve
+GET    /api/v1/courses/:id/fingerprints  courses:read
 GET    /api/v1/courses/:id/gradebook  courses:read
 GET    /api/v1/courses/:id/grades  courses:read
 PUT    /api/v1/courses/:id/grades/bulk  courses:update
@@ -164,6 +166,8 @@ POST   /api/v1/courses/:id/sessions  courses:update
 POST   /api/v1/courses/:id/sessions/bulk  courses:update
 POST   /api/v1/courses/:id/sessions/lecturers/import  courses:update
 POST   /api/v1/courses/:id/sessions/lecturers/template  courses:read
+GET    /api/v1/courses/:id/timesheet  courses:read
+POST   /api/v1/courses/:id/timesheet/export-excel  courses:read
 GET    /api/v1/courses/:id/tt32  courses:read
 PUT    /api/v1/courses/:id/tt32  courses:update
 GET    /api/v1/courses/:id/tuition  courses:read
@@ -212,6 +216,7 @@ GET    /api/v1/courses/pending-enrollments  courses:read
 GET    /api/v1/courses/practice-board  courses:read
 GET    /api/v1/courses/practice-programs  courses:read
 GET    /api/v1/courses/practice-records  courses:read
+POST   /api/v1/courses/practice-records/export  courses:read
 GET    /api/v1/courses/practice-report  courses:read
 POST   /api/v1/courses/practice-report/export  courses:read
 GET    /api/v1/courses/practice-results  courses:read
@@ -238,6 +243,7 @@ POST   /api/v1/csp-report/  public
 POST   /api/v1/dashboard/cme-report-export  reports:read
 POST   /api/v1/dashboard/export-stats  reports:read
 GET    /api/v1/dashboard/overview  reports:read
+GET    /api/v1/dashboard/program-stats  reports:read
 GET    /api/v1/dashboard/seminar-report  reports:read
 POST   /api/v1/dashboard/seminar-report-export  reports:read
 GET    /api/v1/dashboard/seminar-stats  reports:read
@@ -250,6 +256,7 @@ GET    /api/v1/departments  departments:read
 GET    /api/v1/departments/:id  authOnly
 DELETE /api/v1/departments/:id  departments:delete
 PUT    /api/v1/departments/:id  departments:update
+GET    /api/v1/departments/:id/usage  departments:delete
 POST   /api/v1/ethics/certificates  ethics_council:create
 GET    /api/v1/ethics/certificates  ethics_council:read
 DELETE /api/v1/ethics/certificates/:id  ethics_council:delete
@@ -403,6 +410,12 @@ POST   /api/v1/practice-forms  training_catalog:create
 GET    /api/v1/practice-forms/:id  authOnly
 DELETE /api/v1/practice-forms/:id  training_catalog:delete
 PUT    /api/v1/practice-forms/:id  training_catalog:update
+POST   /api/v1/practice-mentors/  lecturers:create
+GET    /api/v1/practice-mentors/  lecturers:read
+DELETE /api/v1/practice-mentors/:userId  lecturers:delete
+GET    /api/v1/practice-mentors/:userId  lecturers:read
+PUT    /api/v1/practice-mentors/:userId  lecturers:update
+POST   /api/v1/practice-mentors/import-excel  lecturers:update
 GET    /api/v1/professional-fields  authOnly
 POST   /api/v1/professional-fields  training_catalog:create
 GET    /api/v1/professional-fields/:id  authOnly
@@ -414,14 +427,13 @@ GET    /api/v1/public/cme/plans  public
 GET    /api/v1/public/cme/programs  public
 POST   /api/v1/public/course-registration  public
 POST   /api/v1/public/course-registration/:code/amend  public
+POST   /api/v1/public/course-registration/:code/application  public
 POST   /api/v1/public/course-registration/:code/data-request  public
 POST   /api/v1/public/course-registration/:code/details  public
 POST   /api/v1/public/course-registration/:code/files/:kind  public
 POST   /api/v1/public/course-registration/:code/status  public
 POST   /api/v1/public/course-registration/draft/application  public
 POST   /api/v1/public/course-registration/draft/proposal  public
-POST   /api/v1/public/course-registration/email-otp  public
-POST   /api/v1/public/course-registration/email-otp/verify  public
 POST   /api/v1/public/course-registration/lookup  public
 POST   /api/v1/public/course-registration/precheck/:kind  public
 GET    /api/v1/public/course-registration/rules  public
@@ -492,9 +504,14 @@ POST   /api/v1/seminars/:id/certificate-template/layout/reset  seminars:cme_mana
 POST   /api/v1/seminars/:id/certificate-template/preview  seminars:cme_manage
 POST   /api/v1/seminars/:id/certificates  seminars:cme_manage
 POST   /api/v1/seminars/:id/certificates/from-excel  seminars:cme_manage
+GET    /api/v1/seminars/:id/checkin-counts  seminars:read
 GET    /api/v1/seminars/:id/checkin-qr  seminars:update
 POST   /api/v1/seminars/:id/checkin-ticket  seminars:update
 GET    /api/v1/seminars/:id/department-staff  seminars:update
+GET    /api/v1/seminars/:id/documents  seminars:read
+POST   /api/v1/seminars/:id/documents  seminars:update
+POST   /api/v1/seminars/:id/documents/:docId  seminars:update
+DELETE /api/v1/seminars/:id/documents/:docId  seminars:update
 POST   /api/v1/seminars/:id/export-excel  seminars:export
 GET    /api/v1/seminars/:id/participants  seminars:read
 POST   /api/v1/seminars/:id/participants  seminars:update
@@ -505,9 +522,13 @@ DELETE /api/v1/seminars/:id/participants/:pid/approve-guest  seminars:update
 POST   /api/v1/seminars/:id/participants/:pid/checkin  seminars:update
 DELETE /api/v1/seminars/:id/participants/:pid/checkin  seminars:update
 POST   /api/v1/seminars/:id/participants/:pid/revoke-cme  seminars:cme_manage
+POST   /api/v1/seminars/:id/participants/:pid/test-done  seminars:update
+DELETE /api/v1/seminars/:id/participants/:pid/test-done  seminars:update
 POST   /api/v1/seminars/:id/participants/add-required  seminars:update
 POST   /api/v1/seminars/:id/participants/add-users  seminars:update
+POST   /api/v1/seminars/:id/participants/bulk-checkin  seminars:update
 POST   /api/v1/seminars/:id/participants/bulk-cme  seminars:cme_manage
+POST   /api/v1/seminars/:id/participants/bulk-test-done  seminars:update
 POST   /api/v1/seminars/:id/participants/import-device  seminars:import
 POST   /api/v1/seminars/:id/participants/import-excel  seminars:import
 POST   /api/v1/seminars/:id/participants/issue-cme  seminars:cme_manage
@@ -526,6 +547,8 @@ PUT    /api/v1/seminars/cme-requirements/:id  seminars:cme_manage
 DELETE /api/v1/seminars/cme-requirements/:id  seminars:cme_manage
 GET    /api/v1/seminars/cme/register  seminars:read
 PUT    /api/v1/seminars/cme/register/:year  seminars:cme_manage
+POST   /api/v1/seminars/cme/register/export  seminars:export
+POST   /api/v1/seminars/cme/revocations/delete  seminars:cme_manage
 GET    /api/v1/seminars/cme/stats  seminars:read
 POST   /api/v1/seminars/export-excel  seminars:export
 POST   /api/v1/seminars/import-excel  seminars:import

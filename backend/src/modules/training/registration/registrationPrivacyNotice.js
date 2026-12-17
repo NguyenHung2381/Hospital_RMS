@@ -20,7 +20,7 @@
 // File thuần (không CSDL).
 const crypto = require('crypto');
 
-const PRIVACY_NOTICE_VERSION = '2026-12';
+const PRIVACY_NOTICE_VERSION = '2026-12b'; // 2026-12b: bỏ mã đăng ký + mã xác minh email
 
 // Mục tiêu phản hồi yêu cầu của người đăng ký (ngày, tính từ lúc nhận). Thời hạn tối đa do
 // pháp luật quy định; Bệnh viện đặt mục tiêu ngắn hơn để còn thời gian đối chiếu.
@@ -28,7 +28,7 @@ const DATA_REQUEST_DUE_DAYS = 7;
 
 // Câu mặc định về việc dữ liệu có thể ra nước ngoài (qua nhà cung cấp thư điện tử)
 const DEFAULT_CROSS_BORDER =
-	'Nhà cung cấp dịch vụ thư điện tử — chỉ để gửi mã xác minh và thư thông báo cho bạn. Máy chủ của nhà cung cấp có thể đặt ở nước ngoài; thư chỉ chứa thông tin cần cho việc thông báo (họ tên, mã đăng ký, tên khóa học).';
+	'Nhà cung cấp dịch vụ thư điện tử — chỉ để gửi thư thông báo cho bạn. Máy chủ của nhà cung cấp có thể đặt ở nước ngoài; thư chỉ chứa thông tin cần cho việc thông báo (họ tên, tên khóa học).';
 // Số tháng lưu hồ sơ không được nhận khi chưa cấu hình (registrationPrivacySettings)
 const DEFAULT_RETENTION_MONTHS = 12;
 const RETENTION_ITEM_DEFAULT =
@@ -106,7 +106,7 @@ const SECTIONS = [
 	{
 		title: 'Cách thực hiện quyền',
 		items: [
-			'Trang "Tra cứu đăng ký": nhập mã đăng ký và số CCCD để xem bản khai, tự sửa khi đơn còn chờ duyệt, hoặc bấm "Gửi yêu cầu về dữ liệu cá nhân" (rút đơn, rút lại sự đồng ý, xóa, cung cấp bản sao, hạn chế xử lý, yêu cầu khác).',
+			'Trang "Theo dõi đơn đăng ký": nhập số CCCD đã khai để xem bản khai, tự sửa khi đơn còn chờ duyệt, hoặc bấm "Gửi yêu cầu về dữ liệu cá nhân" (rút đơn, rút lại sự đồng ý, xóa, cung cấp bản sao, hạn chế xử lý, yêu cầu khác).',
 			`Hoặc liên hệ trực tiếp ${UNIT}, ${CONTROLLER}.`,
 			`Bệnh viện phản hồi trong vòng ${DATA_REQUEST_DUE_DAYS} ngày kể từ khi nhận yêu cầu.`,
 		],

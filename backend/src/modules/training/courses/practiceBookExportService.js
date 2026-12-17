@@ -9,6 +9,8 @@ const { lazyRequire } = require('../../../utils/lazyRequire');
 const ExcelJS = lazyRequire('exceljs');
 const { getPool, sql, queryAll } = require('../../../config/db');
 const { httpError } = require('../../../utils/httpError');
+const { inClause } = require('../../../utils/sqlFilters');
+const xl = require('../../../utils/excelTemplate');
 const { describeSpan, shortDept, practiceFieldLabel } = require('./rotationPlanner');
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -72,15 +74,10 @@ const rotationCells = (r) =>
 			]
 		: Array(13).fill('');
 
-const load = async (courseId) => {
-	const pool = await getPool();
-	const sets = await queryAll(pool.request().input('course_id', sql.VarChar(20), courseId), [
-		`
-    SELECT name FROM courses WHERE id = @course_id
-		`,
-		`
+// Hồ sơ + học viên + NHD chính (dùng chung: sổ theo khóa và danh sách chuyển cổng)
+const ENROLLMENT_SELECT = `
     SELECT e.*, t.legacy_code, t.full_name, t.gender, t.dob, t.qualification, t.permanent_address, t.address,
-           t.birth_province, t.national_id, t.national_id_issued_date, t.national_id_issued_place, t.phone,
+           t.birth_province, t.national_id, t.national_id_issued_date, t.national_id_issued_place, t.phone, t.email,
            t.graduated_year, t.graduated_school, t.degree_issued_date, t.graduated_date,
            mm.full_name AS main_mentor_name, mm.staff_number AS main_mentor_staff_no, mm.date_of_birth AS main_mentor_dob,
            mm.gender AS main_mentor_gender, mm.phone_number AS main_mentor_phone,
@@ -89,9 +86,15 @@ const load = async (courseId) => {
     FROM course_enrollments e
     JOIN trainees t ON t.id = e.trainee_id
     LEFT JOIN users mm ON mm.id = e.main_mentor_user_id
-    LEFT JOIN staff_practice_licenses sl ON sl.user_id = mm.id
-    WHERE e.course_id = @course_id
+    LEFT JOIN staff_practice_licenses sl ON sl.user_id = mm.id`;
+
+const load = async (courseId) => {
+	const pool = await getPool();
+	const sets = await queryAll(pool.request().input('course_id', sql.VarChar(20), courseId), [
+		`
+    SELECT name FROM courses WHERE id = @course_id
 		`,
+		`${ENROLLMENT_SELECT} WHERE e.course_id = @course_id`,
 		`
     SELECT r.* FROM enrollment_rotations r
     JOIN course_enrollments e ON e.id = r.enrollment_id
@@ -213,4 +216,155 @@ const exportBook = async (courseId) => {
 	};
 };
 
-module.exports = { exportBook, buildWorkbook, practiceFieldLabel };
+// ─── Danh sách chuyển cổng (màn "Thực hành cấp GPHN" → Xuất Excel) ───────────
+// Bố cục file "Danh sách chuyển cổng ngày 15.12.2026.xlsx" của phòng Đào tạo: như sổ nhưng
+// thêm Gmail, Biển xe, Ngày kết thúc (Text), Ngày ký hợp đồng; nhóm vòng 12 cột (không có điện
+// thoại NHD); không có NHD chính / TH1–TH11; cuối là 2 cột "Ghi chú" (đơn vị cử đi · tình trạng).
+// Màu / đầu trang theo kiểu chung các file xuất (excelTemplate), không theo màu file mẫu.
+const TRANSFER_HEAD = [
+	'TT', 'Mã học viên', 'Mã thực hành', 'Họ và tên', 'Giới tính', 'Ngày sinh', 'Năm sinh', 'Trình độ chuyên môn',
+	'Hộ khẩu thường trú', 'Nơi sinh \n(Tỉnh)', 'CMT/CCCD', 'Ngày cấp', 'Nơi cấp', 'Điện thoại', 'Gmail',
+	'Năm tốt nghiệp', 'Trường đào tạo', 'Ngày cấp bằng', 'Ngày tốt nghiệp', 'Biển xe đăng ký (BKS)',
+	'Lĩnh vực chuyên môn', 'Hình thức hành nghề', 'Tổng Thời gian thực hành', 'Ngày bắt đầu', 'Ngày (Đ)',
+	'Tháng (Đ)', 'Năm (Đ)', 'Ngày kết thúc', 'Ngày kết thúc (Text)', 'Ngày (K)', 'Tháng (K)', 'Năm (K)',
+	'Ngày ký hợp đồng', 'Ngày ký hợp đồng', 'Tháng ký hợp đông', 'Năm ký hợp đồng', 'Địa điểm thực hành',
+]; // prettier-ignore
+// Độ rộng cột như file mẫu
+const TRANSFER_WIDTHS = [
+	6, 6, 9, 23, 9, 11, 6, 14, 30, 11, 17, 11, 17, 12, 12, 8, 26, 11, 11, 11, 13, 26, 10, 11, 12, 12, 12, 11, 11, 6,
+	7, 9, 12, 13, 13, 13, 34,
+]; // prettier-ignore
+const MENTOR_PHONE_IDX = 11; // vị trí "Điện thoại n" trong nhóm vòng của sổ — file chuyển cổng bỏ cột này
+const transferRotationHead = (n) => rotationHead(n).filter((_, i) => i !== MENTOR_PHONE_IDX);
+const transferRotationCells = (r) => rotationCells(r).filter((_, i) => i !== MENTOR_PHONE_IDX);
+
+/** Tình trạng (cột "Ghi chú" thứ 2). */
+const transferStatus = (e) => {
+	if (e.progress_status === 'completed') return 'Thực hành xong';
+	if (e.progress_status === 'dropped') {
+		const d = toDate(e.progress_date);
+		return d ? `Nghỉ thực hành T${d.getUTCMonth() + 1}.${d.getUTCFullYear()}` : 'Nghỉ thực hành';
+	}
+	return '';
+};
+
+/** Hồ sơ + vòng (bỏ vòng không đạt) theo đúng thứ tự `ids`. */
+const loadByIds = async (ids) => {
+	if (!ids.length) return { enrollments: [], byEnrollment: new Map() };
+	const pool = await getPool();
+	const req1 = pool.request();
+	const req2 = pool.request();
+	const [enr, rot] = await Promise.all([
+		req1.query(`${ENROLLMENT_SELECT} WHERE ${inClause(req1, 'e.id', 'e', ids, sql.VarChar(20))}`),
+		req2.query(`
+    SELECT r.* FROM enrollment_rotations r
+    WHERE r.result <> 'fail' AND ${inClause(req2, 'r.enrollment_id', 'e', ids, sql.VarChar(20))}
+    ORDER BY r.enrollment_id, r.seq, r.created_at`),
+	]);
+	const byId = new Map(enr.recordset.map((e) => [e.id, e]));
+	const byEnrollment = new Map();
+	for (const x of rot.recordset)
+		byEnrollment.set(x.enrollment_id, [...(byEnrollment.get(x.enrollment_id) ?? []), x]);
+	return { enrollments: ids.map((id) => byId.get(id)).filter(Boolean), byEnrollment };
+};
+
+/**
+ * Kiểu chung như các file xuất khác (xl.buildSheet): đầu trang bệnh viện, tiêu đề, dòng mô tả,
+ * hàng tên cột xanh lá chữ trắng (dòng 6), dữ liệu từ dòng 7. Nhập lại sổ vẫn được vì
+ * practiceBookImportService tự dò dòng tên cột.
+ * @param {{ enrollments: any[], byEnrollment: Map<string, any[]> }} data
+ * @param {string} today YYYY-MM-DD
+ */
+const buildTransferWorkbook = ({ enrollments, byEnrollment }, today) => {
+	const groups = Math.max(11, ...enrollments.map((e) => (byEnrollment.get(e.id) ?? []).length));
+	const header = [
+		...TRANSFER_HEAD,
+		...Array.from({ length: groups }, (_, i) => transferRotationHead(i + 1)).flat(),
+		'Ghi chú',
+		'Ghi chú',
+	];
+	const width = (i) => {
+		if (i >= header.length - 2) return 26; // 2 cột Ghi chú
+		const g = i - TRANSFER_HEAD.length;
+		// Nhóm vòng: 12 cột, cột cuối (PVHĐCM) rộng hơn
+		return TRANSFER_WIDTHS[i] ?? (g % 12 === 11 ? 20 : 12);
+	};
+	const wb = new ExcelJS.Workbook();
+	const ws = xl.buildSheet(wb, {
+		sheetName: 'Danh sách',
+		title: 'DANH SÁCH NGƯỜI THỰC HÀNH CẤP GIẤY PHÉP HÀNH NGHỀ',
+		subtitle: `Tính đến ngày ${dmy(today)} — ${enrollments.length} người`,
+		columns: header.map((h, i) => ({ key: `c${i}`, header: h, width: width(i) })),
+	});
+	ws.getRow(ws.headRow).height = 52;
+	// Giữ cố định 8 cột đầu (đến Trình độ chuyên môn) như file mẫu
+	ws.views = [{ state: 'frozen', xSplit: 8, ySplit: ws.headRow }];
+
+	enrollments.forEach((e, idx) => {
+		const rots = byEnrollment.get(e.id) ?? [];
+		const dob = toDate(e.dob);
+		ws.addRow([
+			idx + 1,
+			e.legacy_code ?? '',
+			e.practice_code ?? '',
+			e.full_name,
+			salutation(e.gender),
+			dmy(e.dob),
+			dob ? dob.getUTCFullYear() : '',
+			e.qualification ?? '',
+			e.permanent_address || e.address || '',
+			e.birth_province ?? '',
+			e.national_id ?? '',
+			dmy(e.national_id_issued_date),
+			e.national_id_issued_place ?? '',
+			e.phone ?? '',
+			e.email ?? '',
+			e.graduated_year ?? '',
+			e.graduated_school ?? '',
+			dmy(e.degree_issued_date),
+			dmy(e.graduated_date),
+			e.vehicle_plate ?? '',
+			e.professional_field ?? '',
+			e.practice_form ?? '',
+			e.total_duration || describeSpan(e.start_date, e.end_date) || '',
+			dmy(e.start_date),
+			...parts(e.start_date),
+			dmy(e.end_date),
+			dmy(e.end_date),
+			...parts(e.end_date),
+			'', // Ngày ký hợp đồng — hệ thống chưa lưu, phòng Đào tạo tự điền
+			'',
+			'',
+			'',
+			e.practice_location ||
+				(rots.length
+					? `Tại các khoa: ${[...new Set(rots.map((r) => shortDept(r.department_name)))].join(', ')}`
+					: ''),
+			...Array.from({ length: groups }, (_, i) => transferRotationCells(rots[i])).flat(),
+			e.sending_unit ?? '',
+			transferStatus(e),
+		]);
+	});
+	xl.styleBody(ws);
+	return wb;
+};
+
+/**
+ * @param {string[]} ids hồ sơ (đã lọc phạm vi), theo thứ tự trên màn hình
+ * @param {string} today YYYY-MM-DD
+ */
+const exportTransfer = async (ids, today) => {
+	const data = await loadByIds(ids);
+	return {
+		buffer: await buildTransferWorkbook(data, today).xlsx.writeBuffer(),
+		count: data.enrollments.length,
+	};
+};
+
+module.exports = {
+	exportBook,
+	buildWorkbook,
+	exportTransfer,
+	buildTransferWorkbook,
+	practiceFieldLabel,
+};

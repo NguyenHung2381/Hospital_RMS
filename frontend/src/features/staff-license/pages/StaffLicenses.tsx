@@ -23,7 +23,7 @@ const EXCEL_COLS: ExcelColumn<StaffLicense>[] = [
 	{ header: 'Mã nhân viên', value: (x) => x.staff_number },
 	{ header: 'Họ và tên', value: (x) => x.user_full_name },
 	{ header: 'Khoa/phòng', value: (x) => x.department_name },
-	{ header: 'NHD đủ điều kiện', value: (x) => (x.mentor_eligible ? 'Có' : '') },
+	{ header: 'NHD đủ điều kiện', value: (x) => (x.is_mentor ? 'Có' : '') },
 	{
 		header: 'Chức danh hành nghề',
 		value: (x) => (x.practitioner_title ? PRACTITIONER_TITLES[x.practitioner_title] : ''),
@@ -42,7 +42,7 @@ export default function StaffLicenses() {
 	const [deleting, setDeleting] = useState<StaffLicense | null>(null);
 	const [showImport, setShowImport] = useState(false);
 
-	const hasFilter = !!(d.search || d.departmentId || d.hasLicense || d.mentorEligible);
+	const hasFilter = !!(d.search || d.departmentId || d.hasLicense || d.isMentor);
 
 	const headerActions = (
 		<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -68,7 +68,7 @@ export default function StaffLicenses() {
 							search: d.search,
 							department_id: d.departmentId,
 							has_license: d.hasLicense,
-							mentor_eligible: d.mentorEligible,
+							is_mentor: d.isMentor,
 						});
 						all.push(...res.data);
 						if (all.length >= res.pagination.total || !res.data.length) return all;
@@ -122,8 +122,8 @@ export default function StaffLicenses() {
 						<select
 							className={styles.filterSelect}
 							aria-label='Lọc theo danh sách người hướng dẫn thực hành đủ điều kiện'
-							value={d.mentorEligible}
-							onChange={(e) => d.setMentorEligible(e.target.value)}
+							value={d.isMentor}
+							onChange={(e) => d.setIsMentor(e.target.value)}
 						>
 							<option value=''>NHD: tất cả</option>
 							<option value='1'>NHD: đủ điều kiện</option>
@@ -168,10 +168,9 @@ export default function StaffLicenses() {
 											<div className={tbl.cellSub}>
 												{l.staff_number ? `MNV ${l.staff_number}` : 'Chưa có MNV'}
 												{l.department_name ? ` · ${l.department_name}` : ''}
-												{l.experience_years != null ? ` · ${l.experience_years} năm kinh nghiệm` : ''}
 												{` · ${l.practitioner_title ? PRACTITIONER_TITLES[l.practitioner_title] : 'Chưa khai chức danh'}`}
 											</div>
-											{l.mentor_eligible && (
+											{l.is_mentor && (
 												<Badge
 													tone='teal'
 													title='Có trong danh sách người hướng dẫn thực hành đủ điều kiện (Phụ lục 1)'

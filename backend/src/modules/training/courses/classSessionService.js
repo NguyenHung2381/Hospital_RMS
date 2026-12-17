@@ -15,7 +15,7 @@ const { scopeOf } = require('../../../permissions/authz');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
 const { fmtDateVN } = require('../../../utils/vnDate');
 const { assertClassOpen, CLASS_JOIN_SQL } = require('./programClassService');
-const { SESSION_IN_PROGRAM_SQL } = require('./sessionScope');
+const { SESSION_IN_PROGRAM_SQL, LECTURER_NAMES_SQL } = require('./sessionScope');
 const lessonProgressService = require('./lessonProgressService');
 const { TRAINEE_OF_USER_SQL } = require('../trainees/traineeOfUser');
 const lecturerAssignmentService = require('./lecturerAssignmentService');
@@ -80,7 +80,7 @@ const listSessionsInRange = async (
 	const sets = await queryAll(req, [
 		`
     SELECT sess.id, sess.course_id, c.name AS course_name, sess.subject_id, s.title AS subject_name,
-           sess.lecturer_id, l.full_name AS lecturer_name,
+           sess.lecturer_id, ${LECTURER_NAMES_SQL('sess', 'l')} AS lecturer_name,
            sess.session_date, sess.start_time, sess.end_time, sess.room
     FROM class_sessions sess
     INNER JOIN courses c ON c.id = sess.course_id
@@ -124,7 +124,7 @@ const listTraineeSessions = async ({ from, to, traineeId = null, userId = null }
 		[
 			`
     SELECT sess.id, sess.course_id, c.name AS course_name, sess.subject_id, s.title AS subject_name,
-           sess.lecturer_id, l.full_name AS lecturer_name,
+           sess.lecturer_id, ${LECTURER_NAMES_SQL('sess', 'l')} AS lecturer_name,
            sess.session_date, sess.start_time, sess.end_time, sess.room, a.status AS attendance_status
     FROM class_sessions sess
     JOIN ${mine} m ON m.course_id = sess.course_id
@@ -157,7 +157,8 @@ const listSessions = async (courseId) => {
     SELECT sess.*, s.title AS subject_name,
            (SELECT cs.class_no FROM course_programs cs WHERE cs.id = sess.class_id) AS class_no,
            l.full_name AS lecturer_name, clash.lecturer_clashes,
-           ${ASSISTANTS_SQL('sess')} AS assistants
+           ${TEAM_SQL('sess', 'main')} AS co_lecturers,
+           ${TEAM_SQL('sess', 'assistant')} AS assistants
     FROM class_sessions sess
     LEFT JOIN program_lessons s ON s.id = sess.subject_id
     LEFT JOIN lecturers l ON l.id = sess.lecturer_id
@@ -175,72 +176,103 @@ const listSessions = async (courseId) => {
     ORDER BY sess.session_date, sess.start_time
   `);
 	// Adapter PG trả cột json dạng chuỗi ⇒ parse thành mảng [{ id, name }]
+	const list = (v) => (typeof v === 'string' ? JSON.parse(v) : v || []);
 	return r.recordset.map((x) => ({
 		...x,
-		assistants: typeof x.assistants === 'string' ? JSON.parse(x.assistants) : x.assistants || [],
+		co_lecturers: list(x.co_lecturers),
+		assistants: list(x.assistants),
 	}));
 };
 
-// Trợ giảng của buổi (session_lecturers) — mảng JSON [{ id, name }] theo họ tên.
-const ASSISTANTS_SQL = (s) => `COALESCE((
+// Người dạy thêm của buổi (session_lecturers) theo vai trò — mảng JSON [{ id, name }] theo họ tên.
+// 'main' = giảng viên chính thứ 2 trở đi (người đầu ở class_sessions.lecturer_id); 'assistant' = trợ giảng.
+const TEAM_SQL = (s, role) => `COALESCE((
       SELECT json_agg(json_build_object('id', al.id, 'name', al.full_name) ORDER BY al.full_name)
       FROM session_lecturers sl JOIN lecturers al ON al.id = sl.lecturer_id
-      WHERE sl.session_id = ${s}.id), '[]'::json)`;
+      WHERE sl.session_id = ${s}.id AND sl.role = '${role}'), '[]'::json)`;
 
-const assertAssistantIds = (ids) => {
+// Mỗi danh sách tối đa 50 người (lớp đông giảng viên chính vẫn đủ, chặn gửi bừa)
+const assertIds = (ids, label) => {
 	const ok =
 		ids == null ||
-		(Array.isArray(ids) && ids.length <= 20 && ids.every((x) => typeof x === 'string'));
-	if (!ok) throw httpError(400, 'Danh sách trợ giảng không hợp lệ.');
+		(Array.isArray(ids) && ids.length <= 50 && ids.every((x) => typeof x === 'string'));
+	if (!ok) throw httpError(400, `Danh sách ${label} không hợp lệ.`);
 };
 
 /**
- * Danh sách trợ giảng sẽ lưu từ `ids` (mã GV, nhận cả 'user:<id>' — nhân viên có CCHN, tự tạo
- * hồ sơ GV): bỏ trùng, bỏ người trùng GV chính. Người MỚI thêm phải dạy được khóa này
- * (resolveSessionLecturer — chặn học viên, GV ngừng hoạt động); người đã là trợ giảng của buổi
- * thì giữ nguyên, không kiểm lại (như GV chính: sửa giờ / phòng không vướng người đã nghỉ).
- * Gọi TRƯỚC khi ghi buổi để lỗi không để lại buổi ghi dở.
+ * Danh sách người sẽ lưu từ `ids` (mã GV, nhận cả 'user:<id>' — nhân viên có CCHN, tự tạo hồ sơ
+ * GV): bỏ trùng, bỏ người trong `exclude`. Người MỚI thêm phải dạy được khóa này
+ * (resolveSessionLecturer — chặn học viên, GV ngừng hoạt động); người đã có trong buổi
+ * (`current`) thì giữ nguyên, không kiểm lại (như GV chính: sửa giờ / phòng không vướng người đã
+ * nghỉ). Gọi TRƯỚC khi ghi buổi để lỗi không để lại buổi ghi dở.
  */
-const resolveAssistants = async (courseId, mainId, ids, actorId, current = []) => {
-	assertAssistantIds(ids);
+const resolvePeople = async (courseId, exclude, ids, actorId, current = []) => {
 	const wanted = [];
 	for (const raw of ids || []) {
 		if (!raw) continue;
 		const id = current.includes(raw)
 			? raw
 			: await lecturerAssignmentService.resolveSessionLecturer(courseId, raw, actorId);
-		if (id && id !== mainId && !wanted.includes(id)) wanted.push(id);
+		if (id && !exclude.includes(id) && !wanted.includes(id)) wanted.push(id);
 	}
 	return wanted;
 };
 
-const currentAssistants = async (sessionId) => {
+/**
+ * GV chính thêm + trợ giảng sẽ lưu cho buổi có GV chính đầu `mainId`: GV chính thêm bỏ trùng GV
+ * chính đầu; trợ giảng bỏ người đã là GV chính. → { co, assistants }
+ */
+const resolveTeam = async (courseId, mainId, coIds, assistantIds, actorId, current = []) => {
+	assertIds(coIds, 'giảng viên chính');
+	assertIds(assistantIds, 'trợ giảng');
+	const co = await resolvePeople(courseId, [mainId], coIds, actorId, current);
+	const assistants = await resolvePeople(courseId, [mainId, ...co], assistantIds, actorId, current);
+	return { co, assistants };
+};
+
+/**
+ * Danh sách GV chính gửi lên = `lecturer_id` (người đầu) + `co_lecturer_ids` (người thêm). Người
+ * đầu trống mà còn người thêm ⇒ người thêm đầu tiên lên làm GV chính đầu (cột class_sessions).
+ */
+const splitMains = (lecturerId, coIds) => {
+	if (lecturerId || !Array.isArray(coIds)) return { lecturerId, coIds };
+	const [first, ...rest] = coIds.filter(Boolean);
+	return first ? { lecturerId: first, coIds: rest } : { lecturerId, coIds };
+};
+
+/** Người dạy thêm đang lưu của buổi: [{ lecturer_id, role }]. */
+const currentTeam = async (sessionId) => {
 	const pool = await getPool();
 	const r = await pool
 		.request()
 		.input('id', sql.VarChar(20), sessionId)
-		.query('SELECT lecturer_id FROM session_lecturers WHERE session_id = @id');
-	return r.recordset.map((x) => x.lecturer_id);
+		.query('SELECT lecturer_id, role FROM session_lecturers WHERE session_id = @id');
+	return r.recordset;
 };
 
-/** Ghi lại trợ giảng của 1 buổi đúng như `wanted` (đã qua resolveAssistants). */
-// `outerTx`: ghi chung transaction của người gọi (tạo buổi + trợ giảng cùng thành / cùng hỏng).
-const writeAssistants = async (sessionId, wanted, actorId, outerTx = null) => {
+/** Ghi lại GV chính thêm + trợ giảng của 1 buổi đúng như `team` (đã qua resolveTeam). */
+// `outerTx`: ghi chung transaction của người gọi (tạo buổi + người dạy cùng thành / cùng hỏng).
+const writeTeam = async (sessionId, { co = [], assistants = [] }, actorId, outerTx = null) => {
 	const run = (fn) => (outerTx ? fn(outerTx) : withTransaction(fn));
 	await run(async (tx) => {
 		await tx
 			.request()
 			.input('session_id', sql.VarChar(20), sessionId)
 			.query('DELETE FROM session_lecturers WHERE session_id = @session_id');
-		// 1 câu INSERT cho cả danh sách (trước đây 1 round-trip / trợ giảng)
-		if (wanted.length)
+		// 1 câu INSERT cho cả danh sách mỗi vai trò (vai trò là hằng ⇒ nhúng literal an toàn)
+		for (const [role, ids] of [
+			['main', co],
+			['assistant', assistants],
+		]) {
+			if (!ids.length) continue;
 			await tx
 				.request()
 				.input('session_id', sql.VarChar(20), sessionId)
-				.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(wanted))
+				.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids))
 				.input('actor_id', sql.VarChar(20), actorId)
-				.query(`INSERT INTO session_lecturers (session_id, lecturer_id, created_by)
-                SELECT @session_id, j.value, @actor_id FROM ${jsonValues('@ids', { type: 'VARCHAR(20)' })} j`);
+				.query(`INSERT INTO session_lecturers (session_id, lecturer_id, role, created_by)
+                SELECT @session_id, j.value, '${role}', @actor_id FROM ${jsonValues('@ids', { type: 'VARCHAR(20)' })} j`);
+		}
 	});
 };
 
@@ -252,21 +284,24 @@ const kindOf = (v) => (['theory', 'practice'].includes(v) ? v : null);
 // opts.onWrite(tx, id): ghi thêm (trường tùy chỉnh) trong cùng transaction với buổi học.
 /** @param {any} courseId @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
 const createSession = async (courseId, data, actorId, { onWrite } = {}) => {
-	assertAssistantIds(data.assistant_ids);
+	assertIds(data.co_lecturer_ids, 'giảng viên chính');
+	assertIds(data.assistant_ids, 'trợ giảng');
 	// class_id: buổi riêng của 1 lớp (chương trình mở thêm lớp); không gửi = buổi chung.
 	await assertClassOpen(courseId, data.subject_id, data.class_id || null);
+	const mains = splitMains(data.lecturer_id, data.co_lecturer_ids);
 	const lecturerId = await lecturerAssignmentService.resolveSessionLecturer(
 		courseId,
-		data.lecturer_id,
+		mains.lecturerId,
 		actorId,
 	);
-	const assistants = await resolveAssistants(
+	const team = await resolveTeam(
 		courseId,
 		lecturerId || null,
+		mains.coIds,
 		data.assistant_ids,
 		actorId,
 	);
-	// Buổi học + trợ giảng trong 1 transaction: lỗi giữa chừng không để lại buổi "nửa vời"
+	// Buổi học + người dạy trong 1 transaction: lỗi giữa chừng không để lại buổi "nửa vời"
 	// mà người dùng gửi lại thành buổi thứ hai trùng thông tin
 	const id = await withTransaction(async (tx) => {
 		const inserted = await queryBatch(
@@ -290,7 +325,7 @@ const createSession = async (courseId, data, actorId, { onWrite } = {}) => {
 			],
 		);
 		const newId = inserted.recordset[0].id;
-		if (assistants.length) await writeAssistants(newId, assistants, actorId, tx);
+		if (team.co.length || team.assistants.length) await writeTeam(newId, team, actorId, tx);
 		if (onWrite) await onWrite(tx, newId);
 		return newId;
 	});
@@ -338,6 +373,16 @@ const updateSession = async (sessionId, data, actorId) => {
 		);
 	const row = cur.recordset[0];
 	if (!row) throw httpError(404, 'Không tìm thấy buổi học.');
+	let coIds = data.co_lecturer_ids;
+	if (coIds !== undefined) {
+		assertIds(coIds, 'giảng viên chính');
+		// Bỏ GV chính đầu mà còn GV chính thêm ⇒ người thêm đầu tiên lên thay
+		if (data.lecturer_id !== undefined) {
+			const mains = splitMains(data.lecturer_id, coIds);
+			data = { ...data, lecturer_id: mains.lecturerId };
+			coIds = mains.coIds;
+		}
+	}
 	// Chỉ kiểm tra GV khi đổi người — sửa giờ / phòng buổi cũ không vướng GV đã nghỉ
 	if (data.lecturer_id && data.lecturer_id !== row.lecturer_id) {
 		data = {
@@ -349,16 +394,20 @@ const updateSession = async (sessionId, data, actorId) => {
 			),
 		};
 	}
-	// Trợ giảng: kiểm trước khi ghi buổi (lỗi thì buổi giữ nguyên)
-	let assistants = null;
-	if (data.assistant_ids !== undefined) {
+	// GV chính thêm + trợ giảng: kiểm trước khi ghi buổi (lỗi thì buổi giữ nguyên). Gửi 1 trong 2
+	// danh sách thì danh sách kia giữ như đang lưu.
+	let team = null;
+	if (coIds !== undefined || data.assistant_ids !== undefined) {
 		const mainId = data.lecturer_id === undefined ? row.lecturer_id : data.lecturer_id || null;
-		assistants = await resolveAssistants(
+		const current = await currentTeam(sessionId);
+		const kept = (role) => current.filter((x) => x.role === role).map((x) => x.lecturer_id);
+		team = await resolveTeam(
 			row.course_id,
 			mainId,
-			data.assistant_ids,
+			coIds ?? kept('main'),
+			data.assistant_ids ?? kept('assistant'),
 			actorId,
-			await currentAssistants(sessionId),
+			current.map((x) => x.lecturer_id),
 		);
 	}
 	const subjectChanged =
@@ -406,10 +455,10 @@ const updateSession = async (sessionId, data, actorId) => {
 		for (const [name, type, value] of params) req.input(name, type, value);
 		const r = await req.query(`UPDATE class_sessions SET ${sets.join(', ')} WHERE id = @id`);
 		if (!r.rowsAffected?.[0]) throw httpError(404, 'Không tìm thấy buổi học (có thể vừa bị xóa).');
-		if (assistants) {
-			await writeAssistants(sessionId, assistants, actorId, tx);
+		if (team) {
+			await writeTeam(sessionId, team, actorId, tx);
 		} else if (data.lecturer_id) {
-			// Trợ giảng vừa được đổi thành GV chính ⇒ bỏ khỏi danh sách trợ giảng
+			// GV chính thêm / trợ giảng vừa được đổi thành GV chính đầu ⇒ bỏ khỏi danh sách đó
 			await tx
 				.request()
 				.input('id', sql.VarChar(20), sessionId)
@@ -445,7 +494,8 @@ const syncLessonWarnings = async (courseId, lessonIds, actorId) => {
 };
 
 /**
- * Đặt GV chính + trợ giảng cho nhiều buổi của 1 khóa (nhập kế hoạch giảng dạy). Mọi buổi cùng
+ * Đặt GV chính (người đầu + người thêm) + trợ giảng cho nhiều buổi của 1 khóa (nhập kế hoạch
+ * giảng dạy). Mọi buổi cùng
  * thành / cùng hỏng trong 1 transaction; buổi không còn (vừa bị xóa / chuyển khóa) ⇒ 409, không
  * buổi nào bị ghi. Kiểm người như updateSession: GV chính chỉ kiểm khi có buổi đổi người; trợ
  * giảng chỉ kiểm người chưa là trợ giảng của mọi buổi. KHÔNG đồng bộ phân công theo bài — người
@@ -454,10 +504,9 @@ const syncLessonWarnings = async (courseId, lessonIds, actorId) => {
 const setSessionsLecturers = async (
 	courseId,
 	sessionIds,
-	{ lecturer_id, assistant_ids },
+	{ lecturer_id, co_lecturer_ids = [], assistant_ids },
 	actorId,
 ) => {
-	assertAssistantIds(assistant_ids);
 	const ids = [...new Set(sessionIds)];
 	if (!ids.length) return { lessonIds: [], warnings: [] };
 	const pool = await getPool();
@@ -485,7 +534,7 @@ const setSessionsLecturers = async (
 	const inAll = [...new Set(asst.map((a) => a.lecturer_id))].filter((id) =>
 		cur.every((s) => asst.some((a) => a.session_id === s.id && a.lecturer_id === id)),
 	);
-	const assistants = await resolveAssistants(courseId, mainId, assistant_ids, actorId, inAll);
+	const team = await resolveTeam(courseId, mainId, co_lecturer_ids, assistant_ids, actorId, inAll);
 	await withTransaction(async (tx) => {
 		for (const s of cur) {
 			const r = await tx
@@ -497,7 +546,7 @@ const setSessionsLecturers = async (
           SET lecturer_id = @lecturer_id, updated_at = ${nowSql}, updated_by = @actor_id
           WHERE id = @id AND course_id = @course_id`);
 			if (!r.rowsAffected?.[0]) throw gone();
-			await writeAssistants(s.id, assistants, actorId, tx);
+			await writeTeam(s.id, team, actorId, tx);
 		}
 	});
 	broadcast('update', { entity: 'class_session' });
@@ -533,24 +582,43 @@ const removeSession = async (sessionId, actorId) => {
 // opts.onWrite(tx, id): ghi thêm (trường tùy chỉnh) trong CÙNG transaction của từng buổi —
 // buổi nào đã có trong lịch thì đã đủ trường tùy chỉnh. Lần trước lỗi giữa chừng thì gửi
 // lại cùng lịch: buổi đã lưu bị bỏ qua (đã đủ dữ liệu), buổi chưa lưu được tạo mới.
-/** @param {any} courseId @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
-const createSessionsBulk = async (courseId, data, actorId, { onWrite } = {}) => {
+// opts.sameLesson: chỉ coi là trùng khi cùng bài + cùng loại LT/TH (nhập kế hoạch giảng dạy tự
+// tạo buổi — bài khác học cùng ngày chưa đặt giờ không chặn buổi của bài này).
+/** @param {any} courseId @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any>, sameLesson?: boolean }} [opts] */
+const createSessionsBulk = async (
+	courseId,
+	data,
+	actorId,
+	{ onWrite, sameLesson = false } = {},
+) => {
 	await assertClassOpen(courseId, data.subject_id, data.class_id || null);
 	const { start_date, end_date, weekdays, start_time, end_time, room, subject_id } = data;
 	const classId = data.class_id || null;
+	assertIds(data.co_lecturer_ids, 'giảng viên chính');
+	assertIds(data.assistant_ids, 'trợ giảng');
+	const mains = splitMains(data.lecturer_id, data.co_lecturer_ids);
 	const lecturer_id = await lecturerAssignmentService.resolveSessionLecturer(
 		courseId,
-		data.lecturer_id,
+		mains.lecturerId,
+		actorId,
+	);
+	// Lịch lặp: mọi buổi cùng GV chính (nhiều người được) và cùng trợ giảng
+	const team = await resolveTeam(
+		courseId,
+		lecturer_id || null,
+		mains.coIds,
+		data.assistant_ids || [],
 		actorId,
 	);
 	const weekdaySet = new Set((weekdays || []).map(Number));
 	const dates = [];
 	const cursor = new Date(`${start_date}T00:00:00Z`);
 	const last = new Date(`${end_date}T00:00:00Z`);
+	// data.dates (nội bộ — nhập kế hoạch giảng dạy): chỉ các ngày này trong [start_date, end_date]
+	const only = Array.isArray(data.dates) ? new Set(data.dates) : null;
 	while (cursor.getTime() <= last.getTime()) {
-		if (weekdaySet.has(cursor.getUTCDay())) {
-			dates.push(cursor.toISOString().slice(0, 10));
-		}
+		const day = cursor.toISOString().slice(0, 10);
+		if (weekdaySet.has(cursor.getUTCDay()) && (!only || only.has(day))) dates.push(day);
 		cursor.setUTCDate(cursor.getUTCDate() + 1);
 	}
 
@@ -579,11 +647,19 @@ const createSessionsBulk = async (courseId, data, actorId, { onWrite } = {}) => 
           WHERE course_id = @course_id AND session_date = @session_date
             AND COALESCE(start_time, '') = COALESCE(@start_time, '')
             -- 2 lớp cùng chương trình học song song cùng giờ (khác phòng) vẫn được
-            AND COALESCE(class_id, '') = COALESCE(@class_id, '')`);
+            AND COALESCE(class_id, '') = COALESCE(@class_id, '')${
+							sameLesson
+								? `
+            -- buổi chưa ghi loại tính như LT (cùng quy ước bảng điểm)
+            AND COALESCE(subject_id, '') = COALESCE(@subject_id, '')
+            AND COALESCE(session_kind, 'theory') = COALESCE(@session_kind, 'theory')`
+								: ''
+						}`);
 			if (dup.recordset.length) return null;
 			await req().query(`
           INSERT INTO class_sessions (id, course_id, subject_id, class_id, lecturer_id, session_date, start_time, end_time, room, session_kind, created_by)
           VALUES (@new_id, @course_id, @subject_id, @class_id, @lecturer_id, @session_date, @start_time, @end_time, @room, @session_kind, @actor_id)`);
+			if (team.co.length || team.assistants.length) await writeTeam(newId, team, actorId, tx);
 			if (onWrite) await onWrite(tx, newId);
 			return newId;
 		});

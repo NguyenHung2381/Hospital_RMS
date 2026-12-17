@@ -249,3 +249,53 @@ test('getOverviewStats: chuỗi 12 tháng liên tục kết thúc ở tháng hi�
 	assert.equal(from.getUTCDate(), 1);
 	assert.equal(from.toISOString().slice(0, 7), key(11));
 });
+
+// Câu KPI (câu đầu) của lần queryAll gần nhất
+const kpiSql = () => log.at(-1).text.split(';\n')[0];
+
+test('getOverviewStats: học viên đang đào tạo = ghi danh đã duyệt, đang học, ở khóa đang diễn ra; bỏ hồ sơ ẩn', async () => {
+	await require('../../src/utils/cache').invalidate('dash:');
+	next = [[{}], [], [], [], [], []];
+	await svc.getOverviewStats();
+	const all = log.at(-1).text;
+	const m = kpiSql().match(/\(SELECT COUNT\(DISTINCT e\.trainee_id\)[\s\S]*?\) AS trainees_active/);
+	assert.ok(m, 'trainees_active đếm học viên (DISTINCT) qua lượt ghi danh');
+	assert.match(
+		m[0],
+		/e\.status = 'approved'/,
+		'lượt chờ duyệt / bị hủy vẫn mang progress_status in_progress',
+	);
+	assert.match(m[0], /e\.progress_status = 'in_progress'/);
+	assert.match(m[0], /t\.hidden_at IS NULL/);
+	assert.match(m[0], /END = 'in_progress'/, 'khóa đang diễn ra theo COURSE_DISPLAY_STATUS');
+	// Số học viên theo khoa cũng bỏ hồ sơ ẩn
+	assert.match(all, /tr\.is_active = 'true' AND tr\.hidden_at IS NULL\) AS trainees_cnt/);
+});
+
+test('getOverviewStats: số tài khoản tính như trang Tài khoản — bỏ tài khoản học viên, "tạm khóa" = vô hiệu hóa', async () => {
+	await require('../../src/utils/cache').invalidate('dash:');
+	next = [[{}], [], [], [], [], []];
+	await svc.getOverviewStats();
+	assert.ok('trainee_role' in lastInputs(), 'có tham số @trainee_role');
+	const kpi = kpiSql();
+	for (const col of ['users_total', 'users_active', 'users_locked'])
+		assert.match(kpi, new RegExp(`u\\.role_id <> @trainee_role\\)\\) AS ${col}`), col);
+	assert.match(kpi, /u\.is_active = 'false' AND[^)]*\([^)]*\)\) AS users_locked/);
+	assert.ok(!/locked_until/.test(kpi), 'không đếm khóa tạm do đăng nhập sai');
+	const all = log.at(-1).text;
+	assert.equal(
+		(all.match(/@trainee_role/g) ?? []).length,
+		5,
+		'cả biểu đồ vai trò và cột Tài khoản theo khoa',
+	);
+});
+
+test('getTrainingStats: mọi số đếm học viên bỏ hồ sơ đã ẩn (hidden_at)', async () => {
+	await require('../../src/utils/cache').invalidate('dash:');
+	next = [[{}], [], [], [], [], []];
+	await svc.getTrainingStats();
+	const [kpi, , byType] = log.at(-1).text.split(';\n');
+	assert.match(kpi, /is_active = 'true' AND hidden_at IS NULL\) AS total_trainees/);
+	assert.match(kpi, /FROM trainees WHERE hidden_at IS NULL[\s\S]*?AS trainees_this_year/);
+	assert.match(byType, /t\.is_active = 'true' AND t\.hidden_at IS NULL/);
+});

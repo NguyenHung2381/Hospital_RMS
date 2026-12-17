@@ -53,7 +53,8 @@ const cmeNote = (grantsCme: boolean, counts: boolean) =>
 // QR chung của 1 đề kiểm tra (ban tổ chức chiếu lên màn hình hội trường): quét → chọn nội
 // viện (họ tên + mã NV) / ngoại viện (họ tên) → làm bài. Ngoại viện trùng tên người đã đăng ký
 // thì xác nhận "là tôi"; không có trong danh sách thì KHÔNG làm được — trang chỉ sang link đăng
-// ký hội nghị (đăng ký xong làm bài trên vé QR riêng). Backend: seminarTestQrService.
+// ký hội nghị. Người có vé riêng / chưa điểm danh vào được hay không tùy 2 công tắc của đề
+// (qr_allow_ticket_holders, qr_require_check_in). Backend: seminarTestQrService.
 export default function SeminarTestQrPublic() {
 	const { token = '' } = useParams();
 	const [info, setInfo] = useState<SeminarTestQrInfo | null>(null);
@@ -474,7 +475,9 @@ function EnterForm({
 					className={styles.sectionDesc}
 					style={{ marginBottom: 'var(--space-4)' }}
 				>
-					Chỉ người đã đăng ký hội nghị mới làm được bài.
+					{info.require_check_in
+						? 'Chỉ người đã đăng ký hội nghị và đã được điểm danh mới làm được bài.'
+						: 'Chỉ người đã đăng ký hội nghị mới làm được bài.'}
 					{info.register_token && (
 						<>
 							{' '}
@@ -627,7 +630,9 @@ function AttemptView({
 					{' · '}
 					{attempt.checked_in
 						? 'đã điểm danh'
-						: attempt.seminar.grants_cme
+						: attempt.require_check_in
+							? 'chưa điểm danh (phải điểm danh mới làm được bài — gặp ban tổ chức)'
+							: attempt.seminar.grants_cme
 							? 'chưa điểm danh (cần điểm danh để được cấp CME — báo ban tổ chức)'
 							: 'chưa điểm danh'}
 					{!attempt.registered &&
@@ -652,7 +657,13 @@ function AttemptView({
 			<SeminarTestSection
 				draftId={code}
 				test={t}
-				blockedReason={attempt.qr_enabled ? null : 'Ban tổ chức đã tắt làm bài qua mã QR chung của đề này.'}
+				blockedReason={
+					!attempt.qr_enabled
+						? 'Ban tổ chức đã tắt làm bài qua mã QR chung của đề này.'
+						: attempt.require_check_in && !attempt.checked_in
+							? 'Bạn chưa được điểm danh — vui lòng gặp ban tổ chức để điểm danh rồi tải lại trang.'
+							: null
+				}
 				cmeWarn={attempt.seminar.grants_cme && attempt.counts_for_cme}
 				deadline={deadline}
 				loadedAt={loadedAt}
