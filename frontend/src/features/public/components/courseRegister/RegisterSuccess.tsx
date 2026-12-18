@@ -19,42 +19,35 @@ export interface RegisterDone {
 	application: DraftApplicationPayload;
 	/** Giấy tờ máy chủ chưa gắn được vào đơn (đơn đã lưu) — cần nộp lại ở Tra cứu đơn */
 	filesFailed?: string[];
-	/** Tên các giấy tờ đã gửi kèm thành công (theo danh sách máy chủ) */
-	filesSent?: string[];
-	/** Giấy tờ được phép nộp sau mà người đăng ký để trống */
-	filesLater?: string[];
 	/** Link nhóm Zalo của lớp (máy chủ trả sau khi gửi) — null: lớp chưa có nhóm */
 	zaloUrl?: string | null;
 	/** Nhân viên đã đăng nhập: kết quả cập nhật lại hồ sơ học viên theo thông tin vừa khai */
 	profileUpdate?: { ok: true; skipped: string[] } | { ok: false; message: string };
 }
 
-// Màn sau khi gửi đăng ký: nhóm Zalo của lớp (QR + link, nhắc tham gia ngay), Đơn đăng ký học (tự tải
-// về máy khi mở màn; ngoại viện nộp bản giấy ngày khai giảng, nội viện đã đính kèm đơn đã ký lúc gửi —
-// bản tải về để lưu), việc cần làm tiếp.
+// Màn sau khi gửi đăng ký: nhóm Zalo của lớp (QR + link, nhắc tham gia ngay), việc cần làm tiếp. Đơn đăng
+// ký học tự tải về máy khi mở màn (cả nội viện lẫn ngoại viện in, ký tay, nộp ngày khai giảng).
 // Không còn mã đăng ký (bỏ 2026-12) — theo dõi đơn bằng số CCCD.
 export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRestart: () => void }) {
-	const [busy, setBusy] = useState(false);
-	const [downloadError, setDownloadError] = useState('');
-	// Đã tự tải đơn về máy lúc mở màn này
-	const [autoSaved, setAutoSaved] = useState(false);
 	const headingRef = useRef<HTMLHeadingElement>(null);
 	// Chặn tải 2 lần khi StrictMode chạy effect 2 lượt (ref giữ nguyên giữa 2 lượt)
 	const autoStarted = useRef(false);
 	const filesFailed = done.filesFailed ?? [];
-	const internal = done.source === 'internal';
 	const zaloUrl = done.zaloUrl ?? null;
-	const startText = done.start ? ` (${formatDateOr(done.start)})` : '';
 
-	const download = async () => {
+	const [busy, setBusy] = useState(false);
+	const [downloadError, setDownloadError] = useState('');
+
+	const download = () => downloadDraftApplication(done.application).then((blob) => saveBlob(blob, 'Don-dang-ky-hoc.docx'));
+
+	// Bấm nút tải lại: chỉ lỗi ở lượt bấm này mới báo (lượt tự tải lúc mở màn lỗi thì im lặng)
+	const redownload = async () => {
 		setBusy(true);
 		setDownloadError('');
 		try {
-			saveBlob(await downloadDraftApplication(done.application), 'Don-dang-ky-hoc.docx');
-			return true;
+			await download();
 		} catch (err) {
 			setDownloadError(err instanceof Error ? err.message : 'Không tạo được đơn, vui lòng thử lại');
-			return false;
 		} finally {
 			setBusy(false);
 		}
@@ -62,10 +55,11 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 
 	useEffect(() => {
 		headingRef.current?.focus();
-		// Tự tải Đơn đăng ký học về máy ngay (cả nội viện lẫn ngoại viện — quyết định 2026-12-16)
+		// Tự tải Đơn đăng ký học về máy ngay (cả nội viện lẫn ngoại viện — quyết định 2026-12-16). Lỗi thì
+		// bỏ qua: người đăng ký bấm nút tải ở ô Đơn đăng ký học hoặc tải ở trang Theo dõi đơn đăng ký.
 		if (autoStarted.current) return;
 		autoStarted.current = true;
-		void download().then((ok) => ok && setAutoSaved(true));
+		download().catch(() => {});
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ 1 lần khi mở màn
 	}, []);
 
@@ -90,29 +84,17 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 			<div className={s.codeCard}>
 				<span className={s.codeLabel}>Đơn đăng ký học</span>
 				<span className={s.codeHint}>
-					{autoSaved
-						? 'Đơn đã điền sẵn thông tin bạn vừa khai đã được tải về máy (thư mục Tải về)'
-						: 'Tải đơn đã điền sẵn thông tin bạn vừa khai'}
-					{internal ? (
-						' để lưu. Bản đã ký bạn đã đính kèm khi gửi đăng ký.'
-					) : (
-						<>
-							{autoSaved ? '. In ra' : ', in ra'}, ký tay và <strong>nộp bản giấy vào ngày khai giảng</strong>
-							{startText}.
-						</>
-					)}
+					Đơn đã được tải về máy (thư mục Tải về). Vui lòng in ra, ký tay và <strong>nộp vào ngày khai giảng</strong>.
 				</span>
-				<div className={s.codeRow}>
-					<button
-						type='button'
-						className={s.ghostBtn}
-						onClick={() => void download()}
-						disabled={busy}
-					>
-						<DownloadSvg />
-						{busy ? 'Đang tạo...' : autoSaved ? 'Tải lại Đơn đăng ký học (.docx)' : 'Tải Đơn đăng ký học (.docx)'}
-					</button>
-				</div>
+				<button
+					type='button'
+					className={s.ghostBtn}
+					onClick={() => void redownload()}
+					disabled={busy}
+				>
+					<DownloadSvg />
+					{busy ? 'Đang tạo...' : 'Tải Đơn đăng ký học (.docx)'}
+				</button>
 				{downloadError && (
 					<span
 						className={s.fieldError}
@@ -144,31 +126,13 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 					{filesFailed.length > 0 && (
 						<li>Nộp lại giấy tờ còn thiếu ({filesFailed.join(', ')}) ở trang Theo dõi đơn đăng ký.</li>
 					)}
-					{(done.filesSent?.length ?? 0) > 0 && <li>Đã nộp kèm: {done.filesSent!.join(', ').toLowerCase()}.</li>}
-					{(done.filesLater?.length ?? 0) > 0 && (
-						<li>
-							Chưa nộp: {done.filesLater!.join(', ').toLowerCase()} — bổ sung ở trang Theo dõi đơn đăng ký nếu cần.
-						</li>
-					)}
-					{zaloUrl ? (
-						<li>
-							Tham gia <strong>nhóm Zalo của lớp</strong> ngay (mã QR ở trên) để nhận thông báo khai giảng, lịch học.
-						</li>
-					) : (
-						<li>
-							Khi đơn được duyệt, Trung tâm gửi thư "Thông báo trúng tuyển" kèm{' '}
-							<strong>link tham gia nhóm Zalo của lớp</strong> — tham gia ngay để nhận thông báo khai giảng, lịch học.
-						</li>
-					)}
-					{!internal && <li>In, ký tay Đơn đăng ký học và nộp bản giấy vào ngày khai giảng{startText}.</li>}
+					<li>Tham gia nhóm lớp Zalo để cập nhật thông báo khai giảng và lịch học.</li>
+					<li>In và ký tay đơn đăng ký, nộp lại vào ngày khai giảng.</li>
 					<li>
-						Theo dõi kết quả và thay file khi cần ở trang Theo dõi đơn đăng ký (nhập số CCCD), khi đơn còn chờ duyệt.
+						Tra cứu và chỉnh sửa hồ sơ tại trang <Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> (sử dụng số
+						CCCD để đăng nhập/tra cứu).
 					</li>
 				</ol>
-				<p className={s.hint}>
-					Phát hiện khai sai sau khi gửi? Khi đơn còn chờ duyệt, vào trang Theo dõi đơn đăng ký (nhập số CCCD) và chọn
-					"Sửa thông tin đã khai".
-				</p>
 			</section>
 
 			<dl className={s.doneCard}>
@@ -266,8 +230,8 @@ function ZaloGroupCard({ url }: { url: string | null }) {
 						size={180}
 					/>
 					<div className={s.zaloActions}>
-						<span className={s.codeHint}>Quét mã bằng ứng dụng Zalo (mục Quét mã QR).</span>
-						<span className={s.codeHint}>Đang dùng điện thoại có Zalo? Bấm nút dưới đây.</span>
+						<p className={s.zaloHint}>Quét mã bằng ứng dụng Zalo (mục Quét mã QR).</p>
+						<p className={s.zaloHint}>Đang dùng điện thoại có Zalo? Bấm nút dưới đây.</p>
 						<a
 							href={url}
 							target='_blank'

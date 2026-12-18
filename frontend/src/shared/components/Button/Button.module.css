@@ -129,9 +129,11 @@
 	color: var(--color-white);
 	border-color: var(--color-primary-dark);
 }
+/* color: giữ chữ trắng khi nút là thẻ <a> (luật a:hover chung đổi màu chữ thành xanh đậm) */
 .primary:hover:not(:disabled) {
 	background: var(--color-primary-darker);
 	border-color: var(--color-primary-darker);
+	color: var(--color-white);
 }
 .primary:active:not(:disabled) {
 	background: var(--color-primary-darker);

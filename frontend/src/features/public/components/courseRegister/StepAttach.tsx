@@ -28,11 +28,13 @@ export function StepAttach({ source, rules, files, onFile, errors, application, 
 	const internal = source === 'internal';
 	return (
 		<>
-			<DraftDocuments
-				internal={internal}
-				application={application}
-				proposal={proposal}
-			/>
+			{/* Ngoại viện không tải đơn ở đây: đơn tự tải về máy khi gửi đăng ký xong */}
+			{internal && (
+				<DraftDocuments
+					application={application}
+					proposal={proposal}
+				/>
+			)}
 			{internal ? (
 				<h3 className={s.attachTitle}>Đính kèm đơn đăng ký học đã ký và tờ trình đã duyệt</h3>
 			) : (
