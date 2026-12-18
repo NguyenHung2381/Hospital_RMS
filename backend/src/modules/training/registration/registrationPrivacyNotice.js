@@ -20,7 +20,10 @@
 // File thuần (không CSDL).
 const crypto = require('crypto');
 
-const PRIVACY_NOTICE_VERSION = '2026-12b'; // 2026-12b: bỏ mã đăng ký + mã xác minh email
+// 2026-12b: bỏ mã đăng ký + mã xác minh email
+// 2026-12c: thêm dữ liệu của form đăng ký thực hành GPHN (nơi sinh, ngày tốt nghiệp / cấp bằng,
+// thời gian thực hành, biển số xe, đơn vị cử đi) và mục đích tổ chức thực hành
+const PRIVACY_NOTICE_VERSION = '2026-12c';
 
 // Mục tiêu phản hồi yêu cầu của người đăng ký (ngày, tính từ lúc nhận). Thời hạn tối đa do
 // pháp luật quy định; Bệnh viện đặt mục tiêu ngắn hơn để còn thời gian đối chiếu.
@@ -57,6 +60,7 @@ const SECTIONS = [
 		title: 'Dữ liệu được thu thập',
 		items: [
 			'Dữ liệu cá nhân cơ bản: họ tên, ngày sinh, giới tính, quê quán, số căn cước công dân và ngày cấp, nơi cấp, địa chỉ thường trú và liên hệ, số điện thoại, email, trình độ, văn bằng (trường, năm, chuyên ngành, số hiệu, số vào sổ), đơn vị công tác; với nhân viên Bệnh viện: mã nhân viên, khoa/phòng; thông tin xuất hóa đơn (nếu có).',
+			'Với đăng ký thực hành cấp giấy phép hành nghề: nơi sinh, ngày tốt nghiệp và ngày cấp bằng, thời gian đăng ký thực hành và ngày muốn bắt đầu, đơn vị cử đi, biển số xe gửi tại Bệnh viện (nếu có).',
 			'Giấy tờ đính kèm: ảnh hoặc bản chụp căn cước công dân, bằng tốt nghiệp, chứng chỉ hành nghề, quyết định cử đi học; với nhân viên Bệnh viện: tờ trình đã duyệt.',
 			'Dữ liệu cá nhân nhạy cảm: Dân tộc. Đây là thông tin KHÔNG bắt buộc. Bệnh viện chỉ lưu thông tin này khi bạn tích ô đồng ý riêng; không khai hoặc không đồng ý không ảnh hưởng đến việc xét duyệt.',
 			'Dữ liệu kỹ thuật khi gửi form: thời điểm, địa chỉ IP, thông tin trình duyệt — dùng làm bằng chứng xác nhận điện tử và chống gửi giả mạo.',
@@ -66,6 +70,7 @@ const SECTIONS = [
 		title: 'Mục đích xử lý',
 		items: [
 			'Xét duyệt đăng ký, đối chiếu giấy tờ, xếp lớp và tổ chức đào tạo.',
+			'Với thực hành cấp giấy phép hành nghề: cấp mã thực hành, ký hợp đồng thực hành, phân công người hướng dẫn, xếp lịch các khoa, cấp giấy giới thiệu gửi xe và giấy xác nhận hoàn thành thực hành.',
 			'Thu học phí, xuất hóa đơn và biên lai.',
 			'Điểm danh, đánh giá kết quả, cấp giấy chứng nhận và lưu hồ sơ đào tạo theo quy định.',
 			'Thông tin Dân tộc (nếu bạn đồng ý): chỉ để thống kê, báo cáo về công tác đào tạo.',

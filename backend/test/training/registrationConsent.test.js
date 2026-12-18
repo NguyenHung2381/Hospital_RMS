@@ -26,7 +26,7 @@ test('bỏ ký bằng gõ họ tên: không còn signatureMatches / normName; ph
 	assert.equal(consent.signatureMatches, undefined);
 	assert.equal(consent.normName, undefined);
 	assert.equal(CONSENT_VERSION, '2026-12c');
-	assert.equal(PRIVACY_NOTICE_VERSION, '2026-12b');
+	assert.equal(PRIVACY_NOTICE_VERSION, '2026-12c');
 });
 
 test('publicConsent: đúng câu chữ máy chủ sẽ lưu', () => {
