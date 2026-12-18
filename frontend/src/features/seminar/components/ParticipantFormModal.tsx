@@ -46,12 +46,15 @@ function toForm(p: SeminarParticipant): ParticipantForm {
 export function ParticipantFormModal({
 	mode,
 	participant,
+	existingUserIds,
 	loading,
 	onClose,
 	onSave,
 }: {
 	mode: 'add' | 'edit';
 	participant?: SeminarParticipant | null;
+	/** Tài khoản đã có trong danh sách người tham dự — gợi ý vẫn hiện nhưng không chọn được */
+	existingUserIds?: ReadonlySet<string>;
 	loading: boolean;
 	onClose: () => void;
 	onSave: (form: ParticipantForm) => void | Promise<unknown>;
@@ -98,8 +101,18 @@ export function ParticipantFormModal({
 		setShowSugs(false);
 	};
 
-	const clearUser = () =>
-		setForm((f) => ({ ...f, user_id: null }));
+	// Thêm mới: bỏ người đã chọn để tìm người khác ngay trong form (không phải đóng mở lại).
+	// Sửa: chỉ bỏ liên kết tài khoản, giữ họ tên / MNV đang ghi.
+	const clearUser = () => {
+		if (mode === 'add') {
+			setForm((f) => ({ ...f, user_id: null, full_name: '', staff_number: '' }));
+			setQ('');
+			setSugs([]);
+			setErr('');
+		} else {
+			setForm((f) => ({ ...f, user_id: null }));
+		}
+	};
 
 	const set =
 		<K extends keyof ParticipantForm>(k: K) =>
@@ -120,6 +133,11 @@ export function ParticipantFormModal({
 	const submit = async () => {
 		if (!form.full_name.trim()) {
 			setErr('Vui lòng nhập họ tên');
+			return;
+		}
+		// Danh sách vừa cập nhật (người khác thêm cùng lúc) sau khi đã chọn → báo ngay trong form
+		if (mode === 'add' && form.user_id && existingUserIds?.has(form.user_id)) {
+			setErr('Cán bộ này đã có trong danh sách người tham dự — bấm "chọn người khác".');
 			return;
 		}
 		// Cùng mẫu với backend (seminars.routes.js participantContactRules)
@@ -214,19 +232,24 @@ export function ParticipantFormModal({
 						/>
 						{showSugs && sugs.length > 0 && (
 							<div className={styles.acList} role='group' aria-label='Gợi ý cán bộ'>
-								{sugs.map((u) => (
-									<button
-										type='button'
-										key={u.id}
-										className={styles.acItem}
-										onClick={() => pickUser(u)}
-									>
-										{u.full_name}{' '}
-										<span className={styles.acMeta}>
-											#{u.staff_number ?? '—'}
-										</span>
-									</button>
-								))}
+								{sugs.map((u) => {
+									const taken = existingUserIds?.has(u.id) ?? false;
+									return (
+										<button
+											type='button'
+											key={u.id}
+											className={styles.acItem}
+											onClick={() => pickUser(u)}
+											disabled={taken}
+										>
+											{u.full_name}{' '}
+											<span className={styles.acMeta}>
+												#{u.staff_number ?? '—'}
+											</span>
+											{taken && <span className={styles.acTaken}>Đã có trong danh sách</span>}
+										</button>
+									);
+								})}
 							</div>
 						)}
 					</div>
@@ -244,7 +267,7 @@ export function ParticipantFormModal({
 								style={{ marginLeft: 8, cursor: 'pointer' }}
 								onClick={clearUser}
 							>
-								(bỏ liên kết cán bộ)
+								{mode === 'add' ? '(chọn người khác)' : '(bỏ liên kết cán bộ)'}
 							</button>
 						)}
 					</div>

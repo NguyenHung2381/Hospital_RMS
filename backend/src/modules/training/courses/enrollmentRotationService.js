@@ -195,7 +195,10 @@ const generate = async (enrollmentId, { replace = false } = {}, actorId) => {
 	return list(enrollmentId);
 };
 
-// Thêm 1 khoa nữa cho vòng chia nhiều khoa (chuyên khoa lẻ) — chèn ngay sau dòng cuối của vòng đó.
+// Thêm 1 dòng cho vòng `lessonId` của chương trình:
+//   - vòng đã có trong hồ sơ: thêm 1 khoa nữa — chèn ngay sau dòng cuối của vòng đó;
+//   - vòng chưa có (xóa nhầm, chương trình thêm vòng sau khi đã xếp, hoặc xếp tay từng vòng):
+//     thêm vào cuối, lấy tên / thời lượng / khoa (nếu vòng chỉ có 1 khoa) như khi tự sinh.
 const addSegment = async (enrollmentId, lessonId, actorId) => {
 	const rowsAffected = await withTransaction(async (tx) => {
 		const req = () =>
@@ -209,7 +212,26 @@ const addSegment = async (enrollmentId, lessonId, actorId) => {
 				'SELECT MAX(seq) AS seq FROM enrollment_rotations WHERE enrollment_id = @enrollment_id AND lesson_id = @lesson_id',
 			)
 		).recordset[0]?.seq;
-		if (after == null) throw httpError(400, 'Vòng này chưa có trong hồ sơ.');
+		if (after == null) {
+			const enrollment = await getEnrollment(tx, enrollmentId);
+			const round = (await loadRounds(tx, enrollment.program_id)).find((x) => x.id === lessonId);
+			if (!round) throw httpError(400, 'Vòng này không thuộc chương trình của hồ sơ.');
+			const dept = round.department_ids.length === 1 ? round.department_ids[0] : null;
+			// Vòng chia nhiều khoa: để trống thời lượng ⇒ xếp lịch chia đều (như generate)
+			const dur = round.allow_split
+				? null
+				: formatDuration(round.duration_value, round.duration_unit);
+			const ins = await req()
+				.input('round_title', sql.NVarChar(255), round.title)
+				.input('department_id', sql.VarChar(20), dept)
+				.input('duration_text', sql.NVarChar(50), dur).query(`
+          INSERT INTO enrollment_rotations (id, enrollment_id, lesson_id, round_title, seq, department_id, department_name, duration_text, created_by)
+          VALUES (${newId}, CAST(@enrollment_id AS VARCHAR(20)), @lesson_id, @round_title,
+                  COALESCE((SELECT MAX(seq) FROM enrollment_rotations WHERE enrollment_id = @enrollment_id), 0) + ${SEQ_STEP},
+                  CAST(@department_id AS VARCHAR(20)), (SELECT name FROM departments WHERE id = @department_id),
+                  @duration_text, CAST(@actor_id AS VARCHAR(20)));`);
+			return ins.rowsAffected;
+		}
 		const shift = await req()
 			.input('after', sql.Int, after)
 			.query(

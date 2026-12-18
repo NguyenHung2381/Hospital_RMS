@@ -64,7 +64,7 @@ const addRotationSegment = asyncHandler(async (req, res) => {
 		req.body.lesson_id,
 		req.user.id,
 	);
-	return success(res, null, 'Đã thêm khoa cho vòng');
+	return success(res, null, 'Đã thêm vòng');
 });
 
 const updateRotation = asyncHandler(async (req, res) => {

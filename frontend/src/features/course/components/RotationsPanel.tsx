@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Badge, confirmDialog, DatePicker, InlineLoading, SearchableSelect, type BadgeTone } from '@/shared/components';
 import { ChevDSvg, DownloadSvg, PlusSvg, TrashSvg, WarnSvg } from '@/assets/icons';
 import { showToast } from '@/shared/utils/feedback';
@@ -36,6 +36,7 @@ interface Department {
 }
 
 const day = (v: string | null) => (v ? v.slice(0, 10) : '');
+const DURATION_UNIT = { day: 'ngày', week: 'tuần', month: 'tháng' } as const;
 
 // Màu nhãn trạng thái vòng hôm nay — "sắp chuyển khoa" / "chờ đánh giá" là việc cần làm (vàng)
 const PHASE_TONE: Record<RotationPhase, BadgeTone> = {
@@ -48,15 +49,21 @@ const PHASE_TONE: Record<RotationPhase, BadgeTone> = {
 	failed: 'red',
 };
 
-/** Nút "Xếp lịch ▾": menu các cách xếp, mỗi mục kèm 1 dòng giải thích. Bấm ra ngoài / Esc thì đóng. */
-function ArrangeMenu({
+/** Nút có menu ("Xếp lịch ▾", "Thêm vòng ▾"): mỗi mục kèm 1 dòng giải thích. Bấm ra ngoài / Esc thì đóng. */
+function ToolbarMenu({
+	label,
+	title,
 	items,
 	disabled,
 }: {
-	items: { label: string; desc: string; onClick: () => void }[];
+	label: ReactNode;
+	title?: string;
+	items: { key?: string; label: string; desc: string; onClick: () => void }[];
 	disabled: boolean;
 }) {
 	const [open, setOpen] = useState(false);
+	// Nút sát mép phải (không đủ chỗ cho menu rộng 360px) ⇒ menu canh phải theo nút
+	const [alignEnd, setAlignEnd] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		if (!open) return;
@@ -78,20 +85,25 @@ function ArrangeMenu({
 				type='button'
 				className={styles.btnSmall}
 				disabled={disabled}
+				title={title}
 				aria-haspopup='menu'
 				aria-expanded={open}
-				onClick={() => setOpen((v) => !v)}
+				onClick={() => {
+					const box = ref.current?.getBoundingClientRect();
+					setAlignEnd(!!box && box.left + 360 > window.innerWidth - 16);
+					setOpen((v) => !v);
+				}}
 			>
-				Xếp lịch <ChevDSvg />
+				{label} <ChevDSvg />
 			</button>
 			{open && (
 				<div
-					className={styles.menu}
+					className={`${styles.menu} ${alignEnd ? styles.menuEnd : ''}`}
 					role='menu'
 				>
 					{items.map((it) => (
 						<button
-							key={it.label}
+							key={it.key ?? it.label}
 							type='button'
 							role='menuitem'
 							className={styles.menuItem}
@@ -182,6 +194,13 @@ export function RotationsPanel({
 		for (const r of rows) if (r.lesson_id) m.set(r.lesson_id, r.id);
 		return new Set(m.values());
 	}, [rows]);
+	// Số dòng của từng vòng chương trình trong hồ sơ — menu "Thêm vòng" báo vòng nào chưa có
+	const roundCount = useMemo(() => {
+		const m = new Map<string, number>();
+		for (const r of rows) if (r.lesson_id) m.set(r.lesson_id, (m.get(r.lesson_id) ?? 0) + 1);
+		return m;
+	}, [rows]);
+	const missingRounds = (data?.rounds ?? []).filter((x) => !roundCount.has(x.id)).length;
 
 	// Cuộn tới vòng được chọn / ô xếp lịch đúng 1 lần cho mỗi lần chọn (dữ liệu tải lại thì không cuộn nữa)
 	const toolbarRef = useRef<HTMLDivElement>(null);
@@ -305,7 +324,8 @@ export function RotationsPanel({
 				)}
 				{/* Các cách xếp còn lại gom vào 1 menu — tránh hàng nút dài, mỗi mục có giải thích */}
 				{(rows.length > 0 || data.previous_passed > 0) && (
-					<ArrangeMenu
+					<ToolbarMenu
+						label='Xếp lịch'
 						disabled={busy}
 						items={[
 							...(rows.length > 0
@@ -332,6 +352,39 @@ export function RotationsPanel({
 									]
 								: []),
 						]}
+					/>
+				)}
+				{/* Thêm tay 1 vòng của chương trình: vòng chưa có (xóa nhầm / chương trình mới thêm) vào cuối,
+				    vòng đã có thì thêm 1 khoa nữa ngay sau vòng đó */}
+				{data.rounds.length > 0 && (
+					<ToolbarMenu
+						label={
+							<>
+								<PlusSvg aria-hidden='true' /> Thêm vòng
+							</>
+						}
+						title={
+							missingRounds
+								? `Còn ${missingRounds} vòng của chương trình đào tạo chưa có trong hồ sơ`
+								: 'Thêm 1 vòng theo chương trình đào tạo'
+						}
+						disabled={busy}
+						items={data.rounds.map((x) => {
+							const count = roundCount.get(x.id) ?? 0;
+							const dur = x.duration_value && x.duration_unit ? `${x.duration_value.toLocaleString('vi-VN')} ${DURATION_UNIT[x.duration_unit]}` : '';
+							return {
+								key: x.id,
+								label: x.title,
+								desc: count
+									? `Đã có trong hồ sơ — thêm 1 khoa nữa ngay sau vòng này`
+									: `Chưa có trong hồ sơ — thêm vào cuối danh sách${dur ? ` · ${dur}` : ''}`,
+								onClick: () =>
+									run(
+										() => addRotationSegment(enrollmentId, x.id),
+										count ? 'Đã thêm khoa cho vòng' : 'Đã thêm vòng — chọn khoa, ngày (hoặc "Xếp lịch › Tính lại ngày")',
+									),
+							};
+						})}
 					/>
 				)}
 			</div>
@@ -500,11 +553,11 @@ export function RotationsPanel({
 								</div>
 							)}
 
+							{/* 2 cột thẳng hàng: Khoa | Người hướng dẫn, rồi Thời gian | Thời lượng + Kết quả */}
 							<div className={styles.rotBody}>
-								<div className={styles.rotCol}>
-									<div className={styles.rotField}>
-										<span className={styles.rotLabel}>Khoa</span>
-										<SearchableSelect
+								<div className={styles.rotField}>
+									<span className={styles.rotLabel}>Khoa</span>
+									<SearchableSelect
 										aria-label={`Khoa của vòng ${i + 1}`}
 										options={[{ id: '', name: '-- Chọn khoa --' }, ...deptOptions(r)]}
 										value={r.department_id ?? ''}
@@ -513,63 +566,6 @@ export function RotationsPanel({
 										placeholder='-- Chọn khoa --'
 										searchPlaceholder='Tìm khoa...'
 									/>
-									</div>
-									<div className={styles.rotPair}>
-										<div className={styles.rotField}>
-											<span className={styles.rotLabel}>Kết quả</span>
-											<select
-										aria-label={`Kết quả vòng ${i + 1}`}
-										className={styles.subSelect}
-										value={r.result}
-										disabled={busy}
-										onChange={(e) => save(r.id, { result: e.target.value as RotationResult })}
-									>
-										{Object.entries(ROTATION_RESULT_LABEL).map(([v, label]) => (
-											<option
-												key={v}
-												value={v}
-											>
-												{label}
-											</option>
-										))}
-									</select>
-											{r.result !== 'pending' && r.result_source && (
-										<span
-											className={styles.rotResultBy}
-											title={r.result_comment ? `Nhận xét: ${r.result_comment}` : undefined}
-										>
-											{r.result_source === 'mentor' ? 'NHD tự đánh giá' : `PĐT nhập${r.result_by_name ? ` · ${r.result_by_name}` : ''}`}
-											{r.result_at && ` · ${formatDateVN(r.result_at)}`}
-											{r.result_comment && <em className={styles.rotResultComment}>“{r.result_comment}”</em>}
-										</span>
-									)}
-										</div>
-										<div className={styles.rotField}>
-											<span className={styles.rotLabel}>Thời lượng</span>
-											<input
-												aria-label={`Thời lượng vòng ${i + 1}`}
-												className={styles.rotInput}
-												defaultValue={r.duration_text ?? ''}
-												key={`${r.id}-${r.duration_text}`}
-												placeholder={r.allow_split ? 'chia đều' : 'VD: 03 tháng'}
-												disabled={busy}
-												onBlur={(e) =>
-													e.target.value !== (r.duration_text ?? '') && save(r.id, { duration_text: e.target.value || null })
-												}
-											/>
-										</div>
-									</div>
-									<div className={styles.rotField}>
-										<span className={styles.rotLabel}>Thời gian</span>
-										<RotationDateRange
-										start={day(r.start_date)}
-										end={day(r.end_date)}
-										duration={r.duration_text}
-										prevEnd={prevEnd}
-										disabled={busy}
-										onChange={(s, e) => save(r.id, { start_date: s || null, end_date: e || null })}
-									/>
-									</div>
 								</div>
 								<div className={styles.rotField}>
 									<span className={styles.rotLabel}>Người hướng dẫn</span>
@@ -580,6 +576,62 @@ export function RotationsPanel({
 										onRefresh={() => run(() => refreshRotationMentor(r.id), 'Đã cập nhật thông tin người hướng dẫn')}
 										onSalutation={(v) => save(r.id, { mentor_salutation: v || null })}
 									/>
+								</div>
+								<div className={styles.rotField}>
+									<span className={styles.rotLabel}>Thời gian</span>
+									<RotationDateRange
+										start={day(r.start_date)}
+										end={day(r.end_date)}
+										duration={r.duration_text}
+										prevEnd={prevEnd}
+										disabled={busy}
+										onChange={(s, e) => save(r.id, { start_date: s || null, end_date: e || null })}
+									/>
+								</div>
+								<div className={styles.rotPair}>
+									<div className={styles.rotField}>
+										<span className={styles.rotLabel}>Thời lượng</span>
+										<input
+											aria-label={`Thời lượng vòng ${i + 1}`}
+											className={styles.rotInput}
+											defaultValue={r.duration_text ?? ''}
+											key={`${r.id}-${r.duration_text}`}
+											placeholder={r.allow_split ? 'chia đều' : 'VD: 03 tháng'}
+											disabled={busy}
+											onBlur={(e) =>
+												e.target.value !== (r.duration_text ?? '') && save(r.id, { duration_text: e.target.value || null })
+											}
+										/>
+									</div>
+									<div className={styles.rotField}>
+										<span className={styles.rotLabel}>Kết quả</span>
+										<select
+											aria-label={`Kết quả vòng ${i + 1}`}
+											className={styles.subSelect}
+											value={r.result}
+											disabled={busy}
+											onChange={(e) => save(r.id, { result: e.target.value as RotationResult })}
+										>
+											{Object.entries(ROTATION_RESULT_LABEL).map(([v, label]) => (
+												<option
+													key={v}
+													value={v}
+												>
+													{label}
+												</option>
+											))}
+										</select>
+										{r.result !== 'pending' && r.result_source && (
+											<span
+												className={styles.rotResultBy}
+												title={r.result_comment ? `Nhận xét: ${r.result_comment}` : undefined}
+											>
+												{r.result_source === 'mentor' ? 'NHD tự đánh giá' : `PĐT nhập${r.result_by_name ? ` · ${r.result_by_name}` : ''}`}
+												{r.result_at && ` · ${formatDateVN(r.result_at)}`}
+												{r.result_comment && <em className={styles.rotResultComment}>“{r.result_comment}”</em>}
+											</span>
+										)}
+									</div>
 								</div>
 							</div>
 							{lastOfRound.has(r.id) && r.lesson_id && (

@@ -73,6 +73,23 @@
 	color: var(--tone-amber-fg);
 }
 
+/* Nhiều mục còn thiếu: mỗi mục 1 dòng, thụt theo chữ sau biểu tượng cảnh báo */
+.missList {
+	margin: 0;
+	padding: 0 0 0 calc(14px + var(--space-1));
+	list-style: none;
+	font-size: var(--font-size-xs);
+	line-height: 1.45;
+	color: var(--color-gray-600);
+}
+.missList li + li {
+	margin-top: 2px;
+}
+.missHead {
+	font-weight: var(--font-weight-medium);
+	color: var(--color-gray-800);
+}
+
 /* Ô thiếu theo từng vòng — mở ra mới thấy, không chiếm chỗ khi đóng */
 .more {
 	font-size: var(--font-size-xs);

@@ -61,10 +61,10 @@ export function RotationDateRange({
 					disabled={disabled}
 					placeholder='Từ ngày'
 					max={end || undefined}
-					style={{ minWidth: 140, flex: '1 1 140px' }}
+					style={{ minWidth: 150, flex: '1 1 150px' }}
 				/>
 				{/* Mũi tên đi cùng ô cuối: hàng chật thì xuống dòng thành "→ ngày", không treo ở cuối dòng trên */}
-				<div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flex: '1 1 160px', minWidth: 0 }}>
+				<div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flex: '1 1 170px', minWidth: 0 }}>
 					<span className={styles.hint}>→</span>
 					<DatePicker
 						value={end}
@@ -73,7 +73,7 @@ export function RotationDateRange({
 						placeholder='Đến ngày'
 						min={start || undefined}
 						rangeStart={start || undefined}
-						style={{ minWidth: 140, flex: '1 1 140px' }}
+						style={{ minWidth: 150, flex: '1 1 150px' }}
 					/>
 				</div>
 			</div>
