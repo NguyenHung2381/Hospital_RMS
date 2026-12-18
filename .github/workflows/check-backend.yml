@@ -148,14 +148,20 @@ jobs:
         # --test-reporter=tap BẮT BUỘC: từ Node 23 output pipe mặc định là spec
         # ("ℹ tests ...") → grep '^# ' không khớp → pipefail làm hỏng bước.
         # REDIS_*: như `npm test` — không có Redis, bộ đếm / cache chạy bằng bộ nhớ.
+        # Lỗi thì in các khối "not ok" (tên test + lỗi): log chỉ có dòng tổng thì không biết test nào hỏng.
         env:
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: '1'
         run: |
-          set -o pipefail
+          rc=0
           node --test --test-force-exit --test-reporter=tap --experimental-test-coverage \
             --test-coverage-include='src/**' --test-coverage-lines=45 --test-coverage-functions=20 \
-            "test/**/*.test.js" | grep -E '^# (all files|tests|pass|fail)' | tee -a "$GITHUB_STEP_SUMMARY"
+            "test/**/*.test.js" > "$RUNNER_TEMP/coverage.tap" 2>&1 || rc=$?
+          grep -E '^# (all files|tests|pass|fail)' "$RUNNER_TEMP/coverage.tap" | tee -a "$GITHUB_STEP_SUMMARY" || true
+          if [ "$rc" -ne 0 ]; then
+            grep -E -A40 '^\s*not ok' "$RUNNER_TEMP/coverage.tap" | head -400 || true
+          fi
+          exit "$rc"
 
   # PostgreSQL: DB PG thật trong container, dựng schema đúng như production
   # (01_tao_db_va_role.sql → migrate init = baseline 00–04 + migration PG) rồi
