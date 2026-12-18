@@ -3,7 +3,18 @@
 // (courses/courseKind.js) dùng form này. Trường chung lấy nguyên khai báo của form ĐTLT;
 // quy ước khai báo trường xem đầu formRegistry.js.
 const { COURSE_REGISTRATION_FORM } = require('./formRegistry.courseRegistration');
-const { PRACTICE_DURATIONS } = require('../training/registration/practiceRegistrationConstants');
+
+// Thời gian đăng ký thực hành (in ra Đơn đề nghị thực hành và cột "Tổng thời gian thực hành")
+// — cách viết giống danh mục chương trình (trainingDuration.formatDuration).
+const PRACTICE_DURATIONS = [
+	'1,5 tháng',
+	'02 tháng',
+	'03 tháng',
+	'05 tháng',
+	'06 tháng',
+	'09 tháng',
+	'12 tháng',
+];
 
 const shared = (key, patch = {}) => {
 	const f = COURSE_REGISTRATION_FORM.fields.find((x) => x.key === key);
@@ -80,4 +91,4 @@ const PRACTICE_REGISTRATION_FORM = {
 	],
 };
 
-module.exports = { PRACTICE_REGISTRATION_FORM };
+module.exports = { PRACTICE_REGISTRATION_FORM, PRACTICE_DURATIONS };
