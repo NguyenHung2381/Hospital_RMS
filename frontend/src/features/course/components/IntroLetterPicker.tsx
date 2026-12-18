@@ -3,7 +3,6 @@ import { DownloadSvg } from '@/assets/icons';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import type { PracticeDocumentInfo } from '../api/courseApi';
 import { savePracticeDocumentFor } from '../utils/practiceDocuments';
-import courses from '../pages/Courses.module.css';
 import styles from './IntroLetterPicker.module.css';
 
 type Rotation = PracticeDocumentInfo['rotations'][number];
@@ -72,18 +71,8 @@ export function IntroLetterPicker({
 		<section
 			id={id}
 			className={styles.picker}
-			aria-labelledby={`${id}-title`}
+			aria-label='Chọn khoa in giấy giới thiệu chuyển khoa'
 		>
-			<div className={styles.head}>
-				<h4
-					id={`${id}-title`}
-					className={styles.title}
-				>
-					In giấy giới thiệu chuyển khoa
-				</h4>
-				<span className={styles.sub}>Chọn khoa cần in — các giấy đã chọn ghép thành 1 file Word, mỗi khoa 1 trang.</span>
-			</div>
-
 			<div className={styles.bulk}>
 				<label className={styles.bulkCheck}>
 					<input
@@ -96,7 +85,7 @@ export function IntroLetterPicker({
 					<span>
 						Chọn tất cả{' '}
 						<span className={styles.count}>
-							· đã chọn {picked.size}/{rotations.length} khoa
+							· {picked.size}/{rotations.length} khoa
 						</span>
 					</span>
 				</label>
@@ -127,20 +116,22 @@ export function IntroLetterPicker({
 									onChange={() => toggle(r.id)}
 								/>
 								<span className={styles.idx}>{i + 1}</span>
-								<span className={styles.name}>
-									<span className={styles.dept}>{deptOf(r)}</span>
-									{r.round_title && <span className={styles.round}>{r.round_title}</span>}
+								<span
+									className={styles.dept}
+									title={r.round_title ?? undefined}
+								>
+									{deptOf(r)}
+									{r.result === 'fail' && <span className={styles.fail}> · Không đạt</span>}
 								</span>
 								<span className={`${styles.when} ${past ? styles.past : ''}`}>
 									{r.start_date ? (
 										<>
-											<span className={styles.whenLabel}>vào khoa</span>
+											<span className={styles.whenLabel}>vào </span>
 											{formatDateVN(r.start_date)}
 										</>
 									) : (
 										<span className={styles.whenLabel}>chưa xếp ngày</span>
 									)}
-									{r.result === 'fail' && <span className={styles.fail}>Không đạt</span>}
 								</span>
 							</label>
 						</li>
@@ -151,7 +142,7 @@ export function IntroLetterPicker({
 			<div className={styles.foot}>
 				<button
 					type='button'
-					className={courses.btnGhost}
+					className={styles.btnClose}
 					disabled={busy}
 					onClick={onClose}
 				>
@@ -159,7 +150,7 @@ export function IntroLetterPicker({
 				</button>
 				<button
 					type='button'
-					className={courses.btnPrimary}
+					className={styles.btnGo}
 					disabled={busy || picked.size === 0}
 					onClick={download}
 				>
@@ -169,8 +160,7 @@ export function IntroLetterPicker({
 					</span>
 				</button>
 				<span className={styles.note}>
-					Ngày ký = 2 ngày làm việc trước ngày vào khoa. Tải riêng 1 khoa ở nút “Giấy giới thiệu” của từng vòng bên
-					dưới.
+					1 file Word, mỗi khoa 1 trang · ký 2–3 ngày trước ngày vào khoa, tránh thứ Bảy, Chủ nhật.
 				</span>
 			</div>
 		</section>

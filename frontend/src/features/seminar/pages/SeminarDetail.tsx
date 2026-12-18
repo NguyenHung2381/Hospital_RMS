@@ -124,6 +124,11 @@ export default function SeminarDetail() {
 	const agenda = useMemo(() => parseAgenda(sem?.agenda ?? null), [sem?.agenda]);
 	const counts = useMemo(() => (sem ? computeCounts(sem, d.participants) : null), [sem, d.participants]);
 	const hosted = sem?.scope === 'hosted';
+	// Form thêm người tham dự: cán bộ đã có trong danh sách không chọn lại được
+	const existingUserIds = useMemo(
+		() => new Set(d.participants.flatMap((p) => (p.user_id ? [p.user_id] : []))),
+		[d.participants],
+	);
 
 	// Tab hiện có theo loại sự kiện / quyền
 	const tabs = useMemo(() => {
@@ -487,6 +492,7 @@ export default function SeminarDetail() {
 				<ParticipantFormModal
 					mode={formModal}
 					participant={editing}
+					existingUserIds={existingUserIds}
 					loading={d.loading}
 					onClose={() => {
 						setFormModal(null);

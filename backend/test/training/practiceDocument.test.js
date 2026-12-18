@@ -207,19 +207,20 @@ test('giấy giới thiệu chuyển khoa: kính gửi khoa của vòng, thời 
 	const text = docText(render('giay-gioi-thieu', f));
 	assert.match(text, /Kính gửi: Khoa Nội Tim Mạch 2 - Bệnh viện HNĐK Nghệ An/);
 	assert.match(text, /01 tháng kể từ ngày 16\/09\/2025 đến hết ngày 15\/10\/2025/);
-	// Ngày ký = 2 ngày làm việc trước ngày vào khoa: thứ Ba 16/09 ⇒ thứ Sáu 12/09
+	// Ngày ký lùi 2 ngày, rơi Chủ nhật ⇒ thứ Sáu: thứ Ba 16/09 ⇒ thứ Sáu 12/09
 	assert.match(text, /Nghệ An, ngày 12 tháng 09 năm 2025/);
 });
 
-test('giấy giới thiệu chuyển khoa: ngày ký lùi 2 ngày làm việc, bỏ thứ Bảy / Chủ nhật', () => {
+test('giấy giới thiệu chuyển khoa: ngày ký lùi 2 ngày, rơi thứ Bảy / Chủ nhật thì về thứ Sáu', () => {
 	const sign = (start) => {
 		const f = buildFields(REC, { ...REC.rotations[1], start_date: start });
 		return [f.gtk_ngay, f.gtk_thang, f.gtk_nam].join('/');
 	};
-	assert.equal(sign(new Date('2025-06-16T00:00:00Z')), '12/06/2025'); // thứ Hai ⇒ thứ Năm
+	assert.equal(sign(new Date('2025-06-16T00:00:00Z')), '13/06/2025'); // thứ Hai ⇒ thứ Sáu
 	assert.equal(sign(new Date('2025-06-19T00:00:00Z')), '17/06/2025'); // thứ Năm ⇒ thứ Ba
 	assert.equal(sign(new Date('2025-06-21T00:00:00Z')), '19/06/2025'); // thứ Bảy ⇒ thứ Năm
-	assert.equal(sign(new Date('2026-01-05T00:00:00Z')), '01/01/2026'); // qua năm
+	assert.equal(sign(new Date('2027-01-31T00:00:00Z')), '29/01/2027'); // Chủ nhật ⇒ thứ Sáu
+	assert.equal(sign(new Date('2026-01-05T00:00:00Z')), '02/01/2026'); // qua năm
 	assert.equal(sign(null), '//'); // chưa xếp ngày ⇒ ô trống (in dòng chấm)
 });
 
@@ -379,6 +380,26 @@ test('giấy xác nhận: NHD chưa có giới tính ⇒ chỉ in tên; thời g
 	);
 	assert.match(docText(render('xac-nhan', f)), /Khoa Bỏng do NHD Không Rõ, văn bằng/);
 	assert.match(docText(render('xac-nhan-bs', f)), /Khoa Bỏng: .* do NHD Không Rõ, văn bằng/);
+});
+
+test('ô còn thiếu của giấy xác nhận: gom khoa theo ô; vòng chưa có NHD chỉ báo NHD', () => {
+	const dates = { start_date: REC.rotations[0].start_date, end_date: REC.rotations[0].end_date };
+	const rec = {
+		...REC,
+		rotations: [
+			{ id: 'A', department_name: 'Khoa Mắt', result: 'pending', ...dates },
+			{ id: 'B', department_name: 'Khoa Da Liễu', result: 'pending', ...dates },
+			{ id: 'C', department_name: 'Khoa Bỏng', mentor_name: 'NHD C', result: 'pending', ...dates },
+		],
+	};
+	const miss = missingOf('xac-nhan-bs', buildFields(rec)).filter((m) => m.includes(': '));
+	assert.deepEqual(miss, [
+		'người hướng dẫn: Mắt, Da Liễu',
+		'văn bằng của NHD: Bỏng',
+		'số CCHN của NHD: Bỏng',
+		'ngày cấp CCHN của NHD: Bỏng',
+		'phạm vi hoạt động của NHD: Bỏng',
+	]);
 });
 
 test('giấy xác nhận: "1.5 tuần" của sổ in "1,5 tuần"; báo khoảng thời gian chưa có vòng', () => {

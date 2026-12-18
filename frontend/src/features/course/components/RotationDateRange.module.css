@@ -1,9 +1,11 @@
 /* Đặt nhanh ngày của 1 vòng: 2 gợi ý thông minh (nút chữ) + "Kết thúc sau" dạng nhóm nút liền
    (chỉ số, đơn vị ghi 1 lần) thay cho 11 viên thuốc rời. */
+/* Gợi ý thông minh + "Kết thúc sau" chung 1 dòng, đủ chỗ thì nằm 1 hàng, chật thì gói theo cả cụm */
 .quick {
 	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-4);
 	margin-top: var(--space-2);
 }
 
@@ -46,13 +48,13 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-1) var(--space-3);
+	gap: var(--space-1) var(--space-2);
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
 }
-/* Nhãn đứng riêng 1 dòng — 2 nhóm nút xuống dòng theo cả nhóm, không gãy giữa chừng */
+/* Nhãn đứng đầu cùng hàng với 2 nhóm nút; mỗi nhóm (.unit) không gãy giữa chừng */
 .spanLabel {
-	flex-basis: 100%;
+	white-space: nowrap;
 }
 .unit {
 	display: inline-flex;
@@ -69,8 +71,9 @@
 	background: var(--color-white);
 }
 .segBtn {
-	min-width: 1.75rem;
-	padding: 3px 6px;
+	min-width: 2rem;
+	height: 26px;
+	padding: 0 8px;
 	border: none;
 	background: none;
 	font: inherit;

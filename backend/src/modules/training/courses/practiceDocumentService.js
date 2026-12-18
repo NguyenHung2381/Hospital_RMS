@@ -202,16 +202,15 @@ const dateParts = (v) => {
 	return s ? s.split('/') : ['', '', ''];
 };
 
-// Lùi `days` ngày làm việc (bỏ thứ Bảy, Chủ nhật) từ ngày bắt đầu vòng; chưa có ngày ⇒ ''
-const INTRO_WORKDAYS_BEFORE = 2;
-const introDateOf = (start, days = INTRO_WORKDAYS_BEFORE) => {
+// Ngày ký giấy giới thiệu: lùi 2 ngày lịch từ ngày bắt đầu vòng, rơi vào thứ Bảy / Chủ nhật
+// thì lùi tiếp về thứ Sáu (thứ Hai ⇒ thứ Sáu, Chủ nhật ⇒ thứ Sáu); chưa có ngày ⇒ ''
+const INTRO_DAYS_BEFORE = 2;
+const introDateOf = (start, days = INTRO_DAYS_BEFORE) => {
 	const key = dayStr(start);
 	if (!key) return '';
 	const d = new Date(`${key}T00:00:00Z`);
-	for (let left = days; left > 0;) {
-		d.setUTCDate(d.getUTCDate() - 1);
-		if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) left -= 1;
-	}
+	d.setUTCDate(d.getUTCDate() - days);
+	while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
 	return d.toISOString().slice(0, 10);
 };
 
@@ -337,7 +336,7 @@ const buildFields = ({ enrollment: e, trainee: t, rotations }, rotation = null) 
 	active.forEach((r, i) => Object.assign(fields, rotationFields(r, i + 1)));
 	if (rotation) {
 		Object.assign(fields, rotationFields(rotation, 1));
-		// Giấy giới thiệu chuyển khoa: ngày ký = 2 ngày làm việc trước ngày vào khoa
+		// Giấy giới thiệu chuyển khoa: ngày ký = 2–3 ngày trước ngày vào khoa, không rơi T7 / CN
 		const [d, m, y] = dateParts(introDateOf(rotation.start_date));
 		Object.assign(fields, { gtk_ngay: d, gtk_thang: m, gtk_nam: y });
 	}
@@ -431,13 +430,25 @@ const missingOf = (type, fields) => {
 	for (const [loop, cols] of Object.entries(loopTags(type))) {
 		const rows = Array.isArray(fields[loop]) ? fields[loop] : [];
 		if (!rows.length) out.push(loop);
-		// Ô có nhãn riêng báo đúng ô (vòng: kèm tên khoa); còn lại báo cả bảng
+		// Ô có nhãn riêng báo đúng ô, gom các khoa thiếu cùng ô thành 1 mục
+		// ("người hướng dẫn: Phụ Sản, Mắt"); còn lại báo cả bảng
+		const byLabel = new Map();
 		for (const c of cols)
-			for (const r of rows.filter((x) => empty(x[c])))
-				out.push(!LABELS[c] ? loop : r.vong_khoa ? `${LABELS[c]} – ${r.vong_khoa}` : c);
+			for (const r of rows.filter((x) => empty(x[c]))) {
+				if (!LABELS[c] || !r.vong_khoa) {
+					out.push(!LABELS[c] ? loop : c);
+					continue;
+				}
+				// Vòng chưa có NHD thì văn bằng / CCHN / phạm vi của NHD cũng trống — chỉ báo NHD
+				if (NHD_DETAIL.has(c) && empty(r.vong_nhd)) continue;
+				if (!byLabel.has(LABELS[c])) byLabel.set(LABELS[c], []);
+				byLabel.get(LABELS[c]).push(String(r.vong_khoa).replace(/^khoa\s+/i, ''));
+			}
+		for (const [lbl, khoa] of byLabel) out.push(`${lbl}: ${[...new Set(khoa)].join(', ')}`);
 	}
 	return [...new Set(out)];
 };
+const NHD_DETAIL = new Set(['vong_tdcm', 'vong_cchn', 'vong_ngay_cap_cchn', 'vong_pvhd']);
 
 const LABELS = {
 	ma_thuc_hanh: 'mã thực hành',
@@ -522,7 +533,7 @@ const describe = async (enrollmentId) => {
 					: [
 							...missingOf(type, base).map(label),
 							...(COVERAGE_TYPES.has(type) && gaps.length
-								? [`lịch vòng còn trống ${gaps.join(', ')}`]
+								? [`lịch vòng còn trống: ${gaps.join(', ')}`]
 								: []),
 						],
 			})),

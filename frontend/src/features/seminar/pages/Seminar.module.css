@@ -316,6 +316,9 @@
 	cursor: pointer;
 }
 .acItem:hover { background: var(--color-gray-50); }
+/* Cán bộ đã có trong danh sách người tham dự: hiện để biết, không chọn được */
+.acItem:disabled { cursor: not-allowed; color: var(--color-gray-400); background: none; }
+.acTaken { margin-left: var(--space-2); font-size: var(--font-size-xs); color: var(--color-gray-500); }
 .acMeta { color: var(--color-gray-400); font-size: var(--font-size-xs); }
 
 /* ── Toast ── */

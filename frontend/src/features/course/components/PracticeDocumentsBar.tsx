@@ -27,6 +27,8 @@ const GROUPS: { title: string; match: (d: Doc) => boolean }[] = [
 	{ title: 'Khi hoàn thành', match: (d) => d.type.startsWith('xac-nhan') },
 ];
 
+const capFirst = (s: string) => s.charAt(0).toLocaleUpperCase('vi') + s.slice(1);
+
 /** Vòng còn thiếu dữ liệu cho mẫu "mỗi vòng 1 tờ". */
 const rotationGaps = (type: PracticeDocumentType, rotations: Rotation[]) =>
 	rotations
@@ -106,11 +108,33 @@ export function PracticeDocumentsBar({
 					Đủ dữ liệu
 				</span>
 			);
+		if (d.missing.length === 1)
+			return (
+				<span className={`${styles.status} ${styles.warn}`}>
+					<WarnSvg aria-hidden='true' />
+					<span>Còn thiếu: {d.missing[0]}</span>
+				</span>
+			);
+		// Nhiều mục: mỗi mục 1 dòng — "Người hướng dẫn" đậm, các khoa / ngày thiếu ở chữ thường
 		return (
-			<span className={`${styles.status} ${styles.warn}`}>
-				<WarnSvg aria-hidden='true' />
-				<span>Còn thiếu: {d.missing.join(', ')}</span>
-			</span>
+			<>
+				<span className={`${styles.status} ${styles.warn}`}>
+					<WarnSvg aria-hidden='true' />
+					<span>Còn thiếu {d.missing.length} mục</span>
+				</span>
+				<ul className={styles.missList}>
+					{d.missing.map((m) => {
+						const i = m.indexOf(': ');
+						const head = i < 0 ? m : m.slice(0, i);
+						return (
+							<li key={m}>
+								<span className={styles.missHead}>{capFirst(head)}</span>
+								{i >= 0 && <span> — {m.slice(i + 2)}</span>}
+							</li>
+						);
+					})}
+				</ul>
+			</>
 		);
 	};
 
@@ -167,6 +191,19 @@ export function PracticeDocumentsBar({
 								{status(d)}
 							</span>
 							{action(d)}
+							{/* Bộ chọn khoa mở ngay dưới dòng của nó — không tách xuống cuối khối */}
+							{d.type === PICK_TYPE && picking && (
+								<IntroLetterPicker
+									id={pickId}
+									enrollmentId={enrollmentId}
+									who={who}
+									rotations={info.rotations}
+									sign={sign}
+									busy={!!busy}
+									onBusy={(b) => setBusy(b ? PICK_TYPE : null)}
+									onClose={() => setPicking(false)}
+								/>
+							)}
 						</li>
 					))}
 				</ul>
@@ -183,18 +220,6 @@ export function PracticeDocumentsBar({
 					{group(GROUPS[2])}
 				</div>
 			</div>
-			{picking && (
-				<IntroLetterPicker
-					id={pickId}
-					enrollmentId={enrollmentId}
-					who={who}
-					rotations={info.rotations}
-					sign={sign}
-					busy={!!busy}
-					onBusy={(b) => setBusy(b ? PICK_TYPE : null)}
-					onClose={() => setPicking(false)}
-				/>
-			)}
 			<div className={styles.foot}>
 				<div className={styles.sign}>
 					<SignToggle
