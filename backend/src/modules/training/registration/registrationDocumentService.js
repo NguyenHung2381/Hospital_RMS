@@ -15,6 +15,10 @@ const { lazyRequire } = require('../../../utils/lazyRequire');
 const { vnWall } = require('../../../utils/dbTime');
 /** @type {typeof import('pizzip')} */
 const PizZip = lazyRequire('pizzip');
+const { parseDuration } = require('../../../utils/trainingDuration');
+const { endOf } = require('../courses/rotationPlanner');
+// require muộn: practiceDocumentService kéo theo module CSDL của hồ sơ thực hành
+const practiceDocs = () => require('../courses/practiceDocumentService');
 /** @type {typeof import('docxtemplater')} */
 const Docxtemplater = lazyRequire('docxtemplater');
 
@@ -116,8 +120,43 @@ const parseSnapshot = (s) => {
 	return s;
 };
 
+// Đợt thực hành GPHN: "Đơn đề nghị thực hành tại cơ sở KBCB" — cùng mẫu với hồ sơ thực hành
+// (practiceDocumentService 'don-de-nghi'). Mã thực hành / thời gian theo hồ sơ ghi danh nếu đã có
+// (đã duyệt, đã xếp lịch), chưa có thì theo bản khai; ngày kết thúc tự tính từ ngày bắt đầu + thời gian.
+const practiceEnd = (start, duration) => {
+	const d = parseDuration(duration);
+	const key = dateParts(start);
+	if (!d || !key) return null;
+	return endOf(`${key.y}-${pad2(key.m)}-${pad2(key.d)}`, d.value, d.unit);
+};
+const renderPracticeApplication = (data, s) => {
+	const fullName = str(s.full_name);
+	const duration = str(data.total_duration) || str(s.practice_duration);
+	const start = data.start_date || s.desired_start_date || null;
+	const fields = {
+		ma_thuc_hanh: str(data.practice_code),
+		ho_va_ten: fullName,
+		ngay_sinh: dmy(s.dob),
+		cmtcccd: str(s.national_id),
+		ngay_cap: dmy(s.national_id_issued_date),
+		noi_cap: str(s.national_id_issued_place),
+		ho_khau_thuong_tru: str(s.permanent_address || s.address),
+		dien_thoai: str(s.phone),
+		trinh_do_chuyen_mon: str(s.qualification),
+		tong_thoi_gian_thuc_hanh: duration,
+		ngay_bat_dau: dmy(start),
+		ngay_ket_thuc: dmy(data.end_date || practiceEnd(start, duration)),
+	};
+	return {
+		buffer: practiceDocs().render('don-de-nghi', fields),
+		filename: `Don-de-nghi-thuc-hanh-${slug(fullName) || 'nguoi-dang-ky'}.docx`,
+		mime: DOCX_MIME,
+	};
+};
+
 /**
  * Đơn đăng ký học khóa đào tạo y tế liên tục, điền sẵn từ bản khai.
+ * course_kind = 'gphn' ⇒ Đơn đề nghị thực hành (renderPracticeApplication).
  * @param {{
  *   source: 'internal' | 'external',
  *   created_at: Date | string | null,
@@ -127,6 +166,11 @@ const parseSnapshot = (s) => {
  *   department_name?: string | null,
  *   trainee_type_name?: string | null,
  *   draft?: boolean,
+ *   course_kind?: 'cme' | 'gphn',
+ *   practice_code?: string | null,
+ *   total_duration?: string | null,
+ *   start_date?: Date | string | null,
+ *   end_date?: Date | string | null,
  * }} data draft = true: đơn điền sẵn khi chưa gửi đăng ký — ngày lập đơn để trống. Đây là bản
  *   người học in ra, ký tay, nộp ngày khai giảng nên tên file không còn hậu tố -ban-nhap.
  *   Đơn không còn in mã đăng ký (bỏ 2026-12).
@@ -134,6 +178,7 @@ const parseSnapshot = (s) => {
  */
 const renderApplication = async (data) => {
 	const s = parseSnapshot(data.snapshot);
+	if (data.course_kind === 'gphn') return renderPracticeApplication(data, s);
 	const internal = data.source === 'internal';
 	const dept = str(data.department_name);
 	const fullName = str(s.full_name);

@@ -27,6 +27,7 @@ const {
 	PARTICIPANT_SOURCES,
 	COURSE_REGISTRATION_FORM,
 } = require('./formRegistry.courseRegistration');
+const { PRACTICE_REGISTRATION_FORM } = require('./formRegistry.practiceRegistration');
 
 const ARTICLE_TYPES = [
 	{ value: 'de_tai', label: 'Đề tài' },
@@ -362,6 +363,7 @@ const FORMS = [
 		],
 	},
 	COURSE_REGISTRATION_FORM,
+	PRACTICE_REGISTRATION_FORM,
 	{
 		key: 'cme_record',
 		module: 'SEMINAR',

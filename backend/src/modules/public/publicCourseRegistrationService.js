@@ -12,7 +12,13 @@
 //     đơn sau cùng (sau bản khai) — nhánh queueUnverified gắn vào hồ sơ MỚI, không vào hồ sơ
 //     của người khác.
 const crypto = require('crypto');
-const { publicConsent, consentInput } = require('../training/registration/registrationConsent');
+const {
+	publicConsent,
+	consentInput,
+	rulesOf,
+} = require('../training/registration/registrationConsent');
+const { PRACTICE_DURATIONS } = require('../training/registration/practiceRegistrationConstants');
+const { applyPracticeFields } = require('../training/registration/practiceRegistrationService');
 const { currentPrivacyNotice } = require('../training/registration/registrationPrivacySettings');
 const fsp = require('fs/promises');
 const { getPool, sql } = require('../../config/db');
@@ -115,6 +121,8 @@ const staffCheck = async (staffNumber, fullName) => {
 const getRules = async () => ({
 	version: RULES_VERSION,
 	rules: CLASS_RULES,
+	// Đợt thực hành GPHN: Nội quy thực hành + lựa chọn thời gian đăng ký thực hành
+	by_course_kind: { gphn: { ...rulesOf('gphn'), practice_durations: PRACTICE_DURATIONS } },
 	consent: publicConsent(await currentPrivacyNotice()),
 	id_issue_places: ID_ISSUE_PLACES,
 	attachments: {
@@ -182,14 +190,17 @@ const enrollTrainee = async (ctx, traineeId) => {
 			source: 'external',
 			channel: 'public',
 			snapshot: ctx.snapshot,
-			rulesVersion: RULES_VERSION,
+			rulesVersion: rulesOf(ctx.courseKind).version,
+			courseKind: ctx.courseKind,
 			verifiedEmail: ctx.verifiedEmail,
 			invoice: ctx.invoice,
 			consent: ctx.consent,
 		},
 		null,
 	);
+	// Kho trường tùy chỉnh dùng chung cho form ĐTLT và form thực hành GPHN
 	await formCustomValueService.save('course_registration', enrollment.id, custom);
+	if (ctx.courseKind === 'gphn') await applyPracticeFields(enrollment.id, ctx.snapshot);
 	// Bước CUỐI: lỗi 409 ở trên vẫn sang queueUnverified với file chưa bị chuyển đi; giấy tờ lỗi thì không (attachEach)
 	const { failed } = await registrationFileService.attachEach(
 		{
@@ -225,7 +236,7 @@ const queueUnverified = async (ctx, { studyingIn = null } = {}) => {
 };
 
 const registerExternal = async (data, byKind, custom, { consent, courseKind }) => {
-	const snapshot = buildSnapshot(data, { internal: false });
+	const snapshot = buildSnapshot(data, { internal: false, courseKind });
 	const invoice = {};
 	for (const k of INVOICE_FIELDS) invoice[k] = clean(data[k]);
 	const ctx = {
@@ -301,7 +312,7 @@ const registerInternal = async (data, byKind, custom, { consent, courseKind }) =
 	}
 
 	const snapshot = {
-		...buildSnapshot(data, { internal: true }),
+		...buildSnapshot(data, { internal: true, courseKind }),
 		staff_number: u.staff_number,
 		department_id: u.department_id ?? undefined,
 		qualification: u.qualification ?? undefined,
@@ -315,13 +326,15 @@ const registerInternal = async (data, byKind, custom, { consent, courseKind }) =
 			staffNumber: u.staff_number,
 			departmentId: u.department_id ?? null,
 			snapshot,
-			rulesVersion: RULES_VERSION,
+			rulesVersion: rulesOf(courseKind).version,
+			courseKind,
 			verifiedEmail: null,
 			consent: consent && { ...consent, fullName: u.full_name, signatureName: u.full_name },
 		},
 		null,
 	);
 	await formCustomValueService.save('course_registration', enrollment.id, custom);
+	if (courseKind === 'gphn') await applyPracticeFields(enrollment.id, snapshot);
 	// Đơn đã ký + tờ trình đã duyệt — gắn sau cùng; giấy tờ lỗi không làm hỏng cả lượt (attachEach)
 	const { failed } = await registrationFileService.attachEach(
 		{
@@ -537,16 +550,18 @@ const renderDraftApplication = async (data) => {
 	const internal = data.source === 'internal';
 	const u = internal ? await findStaff(data.full_name, data.staff_number) : null;
 	const { course, program_name } = await loadOpenCourse(data.course_id, data.program_id);
+	const courseKind = courseKindOf(course);
 	const snapshot = u
 		? {
-				...buildSnapshot(data, { internal: true }),
+				...buildSnapshot(data, { internal: true, courseKind }),
 				staff_number: u.staff_number,
 				department_id: u.department_id ?? undefined,
 				qualification: u.qualification ?? undefined,
 			}
-		: buildSnapshot(data, { internal: false });
+		: buildSnapshot(data, { internal: false, courseKind });
 	return registrationDocumentService.renderApplication({
 		source: internal ? 'internal' : 'external',
+		course_kind: courseKind,
 		created_at: null,
 		snapshot,
 		course_name: course.name,

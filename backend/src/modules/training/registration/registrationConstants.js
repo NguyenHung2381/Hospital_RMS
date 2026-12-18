@@ -79,10 +79,19 @@ const SNAPSHOT_FIELDS = [
 	// Chỉ nội viện
 	'staff_number',
 	'department_id',
+	// Chỉ đợt thực hành GPHN (practiceRegistrationConstants.PRACTICE_ONLY_FIELDS)
+	'birth_province',
+	'graduated_date',
+	'degree_issued_date',
+	'practice_duration',
+	'desired_start_date',
+	'vehicle_plate',
+	'sending_unit',
 ];
 
 // Trường của snapshot ghi tiếp vào hồ sơ học viên (traineeService.create). Các trường
-// còn lại (hometown, graduated_major, work_specialty, work_seniority) chỉ nằm trong snapshot.
+// còn lại (hometown, graduated_major, work_specialty, work_seniority) chỉ nằm trong snapshot;
+// trường thực hành GPHN (thời gian, ngày bắt đầu, biển số xe, đơn vị cử đi) vào hồ sơ ghi danh.
 const TRAINEE_FIELDS = [
 	'full_name',
 	'dob',
@@ -103,6 +112,10 @@ const TRAINEE_FIELDS = [
 	'workplace',
 	'trainee_type_id',
 	'department_id',
+	// Đợt thực hành GPHN
+	'birth_province',
+	'graduated_date',
+	'degree_issued_date',
 ];
 
 // Trường đã bỏ khỏi form đăng ký: bản khai mới không có; sửa bản khai cũ thì giữ nguyên giá trị cũ

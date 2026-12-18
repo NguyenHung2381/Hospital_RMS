@@ -12,13 +12,17 @@ const PUBLIC_VARIANTS = new Set(['public']);
 // đây để admin bật/tắt được.
 //   formConfigGuard('topic', { variant: 'admin', mode: 'create' })
 //   variant có thể là hàm (req) => 'admin' | 'portal' | ... | null (bỏ qua)
+//   formKey cũng có thể là hàm (req) => khóa form — cùng route, form theo dữ liệu (vd loại khóa
+//   học: ĐTLT / thực hành GPHN)
 // Kết quả: req.formCustom = giá trị tùy chỉnh đã chuẩn hóa (null = không gửi,
 // không ghi đè) — controller lưu bằng formCustomValueService.save().
 const formConfigGuard =
 	(formKey, { variant, mode = 'create', includeEditOnly = false, failClosed = false }) =>
 	async (req, res, next) => {
 		let resolvedVariant = null;
+		let key = formKey;
 		try {
+			key = typeof formKey === 'function' ? formKey(req) : formKey;
 			const v = typeof variant === 'function' ? variant(req) : variant;
 			resolvedVariant = v;
 			// null = request không thuộc form nào đã nối cấu hình (vd cùng route nhưng gọi
@@ -28,7 +32,7 @@ const formConfigGuard =
 				if (req.body) delete req.body.custom;
 				return next();
 			}
-			const resolved = await formConfigService.getResolved(formKey, v);
+			const resolved = await formConfigService.getResolved(key, v);
 			let customValues = req.body?.custom;
 			// Form công khai gửi multipart (kèm file) ⇒ custom là chuỗi JSON
 			if (typeof customValues === 'string') {
@@ -56,7 +60,7 @@ const formConfigGuard =
 			if (req.body) delete req.body.custom;
 			return next();
 		} catch (err) {
-			logger.error(`formConfigGuard(${formKey}) lỗi đọc cấu hình: ${err.message}`);
+			logger.error(`formConfigGuard(${key}) lỗi đọc cấu hình: ${err.message}`);
 			// Form công khai (không đăng nhập): fail-closed — không đọc được cấu hình thì không
 			// biết trường nào admin đặt bắt buộc / ràng buộc ⇒ không nhận bản khai thiếu kiểm.
 			if (failClosed || PUBLIC_VARIANTS.has(resolvedVariant)) {

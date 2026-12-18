@@ -106,7 +106,8 @@ const register = asyncHandler(async (req, res) => {
 	registrationFileService.assertSubmission(
 		req.body.source,
 		byKind,
-		await courseRegistration.submissionCourseKind(req.body.course_id),
+		// kindFromCourse (route) đã tra; gọi thẳng controller (test) thì tra lại
+		req.courseKind ?? (await courseRegistration.submissionCourseKind(req.body.course_id)),
 	);
 	if (
 		!req.captchaVerified &&
