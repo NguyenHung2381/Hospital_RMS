@@ -5,6 +5,7 @@ import type { CustomValues } from '@/shared/formConfig/types';
 import {
 	INFO_KEYS,
 	INVOICE_KEYS,
+	inKind,
 	nationalIdMessage,
 	resolveField,
 	type InfoKey,
@@ -31,12 +32,15 @@ interface Props {
 
 // Mục "Thông tin học viên": thông tin học viên, nhóm theo giấy tờ / liên hệ / văn bằng / công tác
 export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, invoiceOpen, onInvoiceOpen, onReveal }: Props) {
-	const { cfg, form, errors, setField, isKnown } = useRegister();
+	const { cfg, form, errors, setField, isKnown, kind = 'cme' } = useRegister();
 	const internal = form.source === 'internal';
+	// Form thực hành GPHN: bộ ô riêng (nơi sinh, ngày tốt nghiệp / cấp bằng, mục Thực hành)
+	const gphn = kind === 'gphn';
+	const has = (k: InfoKey) => inKind(k, kind);
 	// Ô đã có trong hồ sơ nhân viên (ẩn) — nhóm không còn ô nào phải nhập thì ẩn luôn cả nhóm
 	const known = (k: InfoKey) => !!isKnown?.(k);
-	const knownKeys = INFO_KEYS.filter(known);
-	const showGroup = (keys: InfoKey[]) => keys.some((k) => !known(k) && cfg.visible(k));
+	const knownKeys = INFO_KEYS.filter((k) => has(k) && known(k));
+	const showGroup = (keys: InfoKey[]) => keys.some((k) => has(k) && !known(k) && cfg.visible(k));
 	const ext = (k: InfoKey): InfoKey[] => (internal ? [] : [k]);
 	// Báo CCCD ngay khi gõ đủ số (hoặc rời ô) — người gõ nhầm biết sớm, khỏi đợi bấm "Tiếp tục"
 	const [idTouched, setIdTouched] = useState(false);
@@ -79,10 +83,10 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 								key={k}
 								className={s.chip}
 								onClick={() => onReveal?.(k)}
-								aria-label={`${resolveField(cfg, k).label}: đã có trong hồ sơ, bấm để nhập lại`}
+								aria-label={`${resolveField(cfg, k, kind).label}: đã có trong hồ sơ, bấm để nhập lại`}
 							>
 								<CheckSvg aria-hidden='true' />
-								{resolveField(cfg, k).label}
+								{resolveField(cfg, k, kind).label}
 								<EditSvg aria-hidden='true' />
 							</button>
 						))}
@@ -90,7 +94,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 				</div>
 			)}
 
-			{showGroup([...ext('full_name'), 'dob', 'gender', 'trainee_type_id']) && (
+			{showGroup([...ext('full_name'), 'dob', 'gender', 'birth_province', 'trainee_type_id']) && (
 				<SubGroup title='Thông tin cá nhân'>
 					<div className={styles.formGrid}>
 						{!internal && (
@@ -104,10 +108,18 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 						<DateField name='dob' />
 						<SelectField name='gender' />
 						{/* Dân tộc / Quê quán không còn hỏi (ngoại viện bỏ 2026-12, nội viện bỏ 2026-12-16) */}
-						<SelectField
-							name='trainee_type_id'
-							full
-						/>
+						{gphn ? (
+							<TextField
+								name='birth_province'
+								placeholder='VD: Nghệ An'
+								hint='Tỉnh/thành phố ghi trên giấy khai sinh.'
+							/>
+						) : (
+							<SelectField
+								name='trainee_type_id'
+								full
+							/>
+						)}
 					</div>
 				</SubGroup>
 			)}
@@ -199,7 +211,60 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 				</SubGroup>
 			)}
 
-			{showGroup([...ext('qualification'), 'graduated_school', 'graduated_year', 'graduated_major', 'degree_number', 'degree_registry_number']) && (
+			{gphn && showGroup([...ext('qualification'), 'graduated_school', 'graduated_date', 'degree_issued_date']) && (
+				<SubGroup title='Văn bằng chuyên môn'>
+					<div className={styles.formGrid}>
+						{!internal && <SelectField name='qualification' />}
+						<TextField
+							name='graduated_school'
+							full={internal}
+						/>
+						<DateField name='graduated_date' />
+						<div className={styles.formGroup}>
+							<DateField name='degree_issued_date' />
+							{form.graduated_date && !form.degree_issued_date && (
+								<div className={s.chips}>
+									<button
+										type='button'
+										className={s.chip}
+										onClick={() => setField('degree_issued_date', form.graduated_date)}
+									>
+										Cùng ngày tốt nghiệp
+									</button>
+								</div>
+							)}
+						</div>
+					</div>
+				</SubGroup>
+			)}
+
+			{gphn && showGroup(['practice_duration', 'desired_start_date', ...ext('sending_unit'), 'vehicle_plate']) && (
+				<SubGroup title='Thực hành'>
+					<div className={styles.formGrid}>
+						<SelectField name='practice_duration' />
+						<DateField
+							name='desired_start_date'
+							future
+							hint='Phòng Đào tạo xếp lịch các khoa bắt đầu từ ngày này (có thể điều chỉnh khi duyệt).'
+						/>
+						{!internal && (
+							<TextField
+								name='sending_unit'
+								full
+								autoComplete='organization'
+								placeholder='Tên cơ quan cử đi thực hành (nếu có)'
+							/>
+						)}
+						<TextField
+							name='vehicle_plate'
+							placeholder='VD: 37A-123.45'
+							hint='Chỉ điền nếu gửi xe tại Bệnh viện — dùng để cấp giấy giới thiệu gửi xe.'
+						/>
+					</div>
+				</SubGroup>
+			)}
+
+			{!gphn && showGroup([...ext('qualification'), 'graduated_school', 'graduated_year', 'graduated_major', 'degree_number', 'degree_registry_number']) && (
 				<SubGroup title='Học vấn và văn bằng'>
 					<div className={styles.formGrid}>
 						{!internal && (

@@ -5,16 +5,20 @@ import m from '@/shared/components/Modal/Modal.module.css';
 import { BrandedQrCode, useBrandedQrImage } from '@/shared/components/BrandedQr';
 import { formatDateOr } from '@/shared/utils/formatDate';
 import { isLoopbackOrigin, publicUrl } from '@/shared/utils/publicUrl';
-import type { Course } from '../types/course.type';
+import { TRAINING_TYPE, type Course } from '../types/course.type';
 import styles from './CourseRegisterLinkModal.module.css';
 import { RegistrationDocCheckSwitch } from './RegistrationDocCheckSwitch';
 
-type LinkCourse = Pick<Course, 'id' | 'name' | 'start_date' | 'is_public_registration' | 'enrollment_open'>;
+type LinkCourse = Pick<Course, 'id' | 'name' | 'start_date' | 'is_public_registration' | 'enrollment_open'> &
+	Partial<Pick<Course, 'is_rolling' | 'training_type_id'>>;
 
-// Trang đăng ký công khai cho học viên; ?khoa=<id> mở thẳng vào 1 khóa
-const REGISTER_PATH = '/dang-ky-khoa-hoc';
-const courseRegisterUrl = (courseId?: string) =>
-	publicUrl(courseId ? `${REGISTER_PATH}?khoa=${encodeURIComponent(courseId)}` : REGISTER_PATH);
+// Trang đăng ký công khai cho học viên; ?khoa=<id> mở thẳng vào 1 khóa. Đợt thực hành GPHN có trang
+// riêng (/dang-ky-thuc-hanh, form đăng ký thực hành) — cùng cách nhận biết với courseKind.js ở máy chủ
+const isPractice = (c?: LinkCourse | null) => !!c && (c.is_rolling || c.training_type_id === TRAINING_TYPE.GPHN);
+const courseRegisterUrl = (course?: LinkCourse | null) => {
+	const path = isPractice(course) ? '/dang-ky-thuc-hanh' : '/dang-ky-khoa-hoc';
+	return publicUrl(course ? `${path}?khoa=${encodeURIComponent(course.id)}` : path);
+};
 
 /**
  * Link + mã QR để học viên tự đăng ký khóa học. Không truyền `course` ⇒ link
@@ -32,7 +36,7 @@ export function CourseRegisterLinkModal({
 	onClose: () => void;
 }) {
 	const [copied, setCopied] = useState(false);
-	const url = courseRegisterUrl(course?.id);
+	const url = courseRegisterUrl(course);
 	const start = course?.start_date ? `Khai giảng ${formatDateOr(course.start_date)}` : null;
 	const qrImage = useBrandedQrImage({
 		value: url,

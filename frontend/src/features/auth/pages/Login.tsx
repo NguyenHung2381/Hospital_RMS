@@ -594,6 +594,7 @@ export default function Login() {
 			<p className={`${styles.supportText} ${styles.publicLinks}`} style={{ textAlign: 'center', marginTop: 12 }}>
 				Chưa có tài khoản?{' '}
 				<Link to='/dang-ky-khoa-hoc'>Đăng ký khóa học</Link> ·{' '}
+				<Link to='/dang-ky-thuc-hanh'>Đăng ký thực hành</Link> ·{' '}
 				<Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> ·{' '}
 				<Link to='/tra-cuu-ket-qua'>Tra cứu điểm và chứng chỉ</Link>
 			</p>

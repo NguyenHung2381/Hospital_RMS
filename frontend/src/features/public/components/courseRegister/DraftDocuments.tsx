@@ -4,6 +4,7 @@ import { saveBlob } from '@/shared/utils/saveBlob';
 import {
 	downloadDraftApplication,
 	downloadDraftProposal,
+	type CourseKind,
 	type DraftApplicationPayload,
 	type DraftProposalPayload,
 } from '../../api/publicApi';
@@ -14,6 +15,8 @@ interface Props {
 	application?: DraftApplicationPayload;
 	/** Dữ liệu điền sẵn tờ trình (chưa khớp hồ sơ nhân sự ⇒ undefined) */
 	proposal?: DraftProposalPayload;
+	/** 'gphn': đơn là Đơn đề nghị thực hành */
+	courseKind?: CourseKind;
 }
 
 type Busy = 'application' | 'proposal' | null;
@@ -21,7 +24,9 @@ type Busy = 'application' | 'proposal' | null;
 // Chỉ nội viện — giấy tờ điền sẵn để tải: Đơn đăng ký học (in, ký tay, scan đính kèm bắt buộc lúc gửi)
 // và Tờ trình cử cán bộ (khoa/phòng ghi nhu cầu đào tạo, trình Ban giám đốc duyệt). Ngoại viện không có
 // mục này: đơn tự tải về máy ở màn đăng ký xong.
-export function DraftDocuments({ application, proposal }: Props) {
+export function DraftDocuments({ application, proposal, courseKind }: Props) {
+	const gphn = courseKind === 'gphn';
+	const docName = gphn ? 'Đơn đề nghị thực hành' : 'Đơn đăng ký học';
 	const [busy, setBusy] = useState<Busy>(null);
 	const [error, setError] = useState('');
 
@@ -30,7 +35,10 @@ export function DraftDocuments({ application, proposal }: Props) {
 		setError('');
 		try {
 			if (kind === 'application' && application)
-				saveBlob(await downloadDraftApplication(application), 'Don-dang-ky-hoc.docx');
+				saveBlob(
+					await downloadDraftApplication(application),
+					gphn ? 'Don-de-nghi-thuc-hanh.docx' : 'Don-dang-ky-hoc.docx',
+				);
 			if (kind === 'proposal' && proposal) saveBlob(await downloadDraftProposal(proposal), 'To-trinh-ban-nhap.docx');
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Không tạo được giấy tờ, vui lòng thử lại');
@@ -56,9 +64,10 @@ export function DraftDocuments({ application, proposal }: Props) {
 					duyệt. Bản đã duyệt scan hoặc chụp rõ nét rồi đính kèm bên dưới — <strong>bắt buộc</strong> để gửi đăng ký.
 				</li>
 				<li>
-					Tải đơn đăng ký học đã điền sẵn thông tin bạn khai, in ra, ký tay rồi scan hoặc chụp rõ nét và đính kèm bên
+					Tải {docName.toLowerCase()} đã điền sẵn thông tin bạn khai, in ra, ký tay rồi scan hoặc chụp rõ nét và đính kèm bên
 					dưới — <strong>bắt buộc</strong> để gửi đăng ký.
-					{!application && ' Chọn khóa học và điền thông tin ở các mục trên để tải đơn.'}
+					{!application &&
+						` Chọn ${gphn ? 'đợt thực hành' : 'khóa học'} và điền thông tin ở các mục trên để tải đơn.`}
 				</li>
 			</ol>
 			<div className={s.draftButtons}>
@@ -78,7 +87,7 @@ export function DraftDocuments({ application, proposal }: Props) {
 					disabled={!!busy || !application}
 				>
 					<DownloadSvg />
-					{busy === 'application' ? 'Đang tạo...' : 'Tải Đơn đăng ký học (.docx)'}
+					{busy === 'application' ? 'Đang tạo...' : `Tải ${docName} (.docx)`}
 				</button>
 			</div>
 			{error && (

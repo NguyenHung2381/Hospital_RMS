@@ -91,14 +91,20 @@ export const configFromResolved = (resolved: ResolvedForm | null): FormConfig =>
  */
 export function useFormConfig(formKey: string, variant: string): FormConfig {
 	const id = `${formKey}:${variant}`;
-	const [resolved, setResolved] = useState<ResolvedForm | null>(() => cache.get(id)?.data ?? null);
+	// Ghi kèm khóa: đổi form (vd sửa đơn đợt thực hành GPHN sau khi tải xong đơn) thì không dùng
+	// cấu hình của form trước trong lúc chờ
+	const [state, setState] = useState<{ id: string; data: ResolvedForm } | null>(() => {
+		const hit = cache.get(id);
+		return hit ? { id, data: hit.data } : null;
+	});
 	useEffect(() => {
 		let alive = true;
-		fetchConfig(formKey, variant).then((r) => alive && r && setResolved(r));
+		fetchConfig(formKey, variant).then((r) => alive && r && setState({ id: `${formKey}:${variant}`, data: r }));
 		return () => {
 			alive = false;
 		};
 	}, [formKey, variant]);
 
+	const resolved = state?.id === id ? state.data : (cache.get(id)?.data ?? null);
 	return useMemo(() => configFromResolved(resolved), [resolved]);
 }

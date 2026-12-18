@@ -66,7 +66,9 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 	const [serverError, setServerError] = useState('');
 	const [saving, setSaving] = useState(false);
 	const [focusTick, setFocusTick] = useState(0);
-	const cfg = useFormConfig('course_registration', 'public');
+	// Đơn của đợt thực hành GPHN: bộ ô + Cấu hình form của form đăng ký thực hành
+	const kind = details?.course_kind ?? 'cme';
+	const cfg = useFormConfig(kind === 'gphn' ? 'practice_registration' : 'course_registration', 'public');
 	const captcha = useCaptcha();
 
 	useEffect(() => {
@@ -128,11 +130,11 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 	// Các mục đã đổi (nhãn theo Cấu hình form) — hiện cho người dùng xem lại trước khi gửi
 	const changed = useMemo(() => {
 		if (!details) return [];
-		const core = changedKeys(original, form).map((k) => ({ key: k as string, label: resolveField(cfg, k).label }));
+		const core = changedKeys(original, form, kind).map((k) => ({ key: k as string, label: resolveField(cfg, k, kind).label }));
 		const base = details.custom ?? {};
 		const customKeys = [...new Set([...Object.keys(base), ...Object.keys(custom)])].filter((k) => !sameCustom(base[k], custom[k]));
 		return [...core, ...customKeys.map((k) => ({ key: k, label: cfg.custom.find((f) => f.key === k)?.label ?? k }))];
-	}, [details, original, form, custom, cfg]);
+	}, [details, original, form, custom, cfg, kind]);
 	const identityChanged = changed.some((c) => IDENTITY_KEYS.has(c.key));
 
 	useLayoutEffect(() => {
@@ -173,7 +175,7 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 		);
 
 	const validate = (): Errors => {
-		const e: Errors = { ...validateInfo(cfg, form, custom) };
+		const e: Errors = { ...validateInfo(cfg, form, custom, undefined, kind) };
 		const rs = reason.trim();
 		if (rs.length < REASON_MIN) e.reason = 'Vui lòng ghi lý do sửa (ít nhất 5 ký tự)';
 		if (!form.declared_true) e.declared_true = 'Bạn cần cam kết thông tin sau khi sửa là đúng sự thật';
@@ -195,7 +197,7 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 		setSaving(true);
 		try {
 			const base: Record<string, unknown> = {
-				...buildPayload(cfg, form, staff, { course_id: '', custom, ...captcha.payload }),
+				...buildPayload(cfg, form, staff, { course_id: '', custom, ...captcha.payload }, kind),
 			};
 			for (const k of ['course_id', 'program_id', 'rules_accepted', 'website']) delete base[k];
 			const access: AmendPayload['access'] =
@@ -256,7 +258,17 @@ export function RegistrationAmend({ code, proof, onSaved, onCancel }: Props) {
 				</dl>
 			)}
 
-			<RegisterProvider value={{ cfg, form, errors, setField, traineeTypes }}>
+			<RegisterProvider
+				value={{
+					cfg,
+					form,
+					errors,
+					setField,
+					traineeTypes,
+					kind,
+					practiceDurations: rules.by_course_kind?.gphn?.practice_durations,
+				}}
+			>
 				<StepInfo
 					fromAccount={false}
 					staff={staff}

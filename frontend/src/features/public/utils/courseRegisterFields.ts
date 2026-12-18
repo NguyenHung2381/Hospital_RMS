@@ -4,6 +4,7 @@ import type { FormConfig } from '@/shared/formConfig/useFormConfig';
 import { GENDER_OPTIONS } from '@/shared/utils/gender';
 import { checkNationalId, NATIONAL_ID_ISSUE_MESSAGE } from '@/shared/utils/nationalId';
 import type {
+	CourseKind,
 	DraftApplicationPayload,
 	RegisterPayload,
 	RegistrationSource,
@@ -34,6 +35,14 @@ export const INFO_KEYS = [
 	'degree_registry_number',
 	'workplace',
 	'trainee_type_id',
+	// Đợt thực hành GPHN (form 'practice_registration')
+	'birth_province',
+	'graduated_date',
+	'degree_issued_date',
+	'practice_duration',
+	'desired_start_date',
+	'sending_unit',
+	'vehicle_plate',
 ] as const;
 export const INVOICE_KEYS = [
 	'invoice_org_name',
@@ -77,6 +86,10 @@ interface FieldDef {
 	/** Chỉ ngoại viện nhập — nội viện lấy từ hồ sơ nhân sự */
 	externalOnly?: boolean;
 	dynamic?: boolean;
+	/** Chỉ form của loại khóa này (bỏ trống = cả hai) */
+	kind?: CourseKind;
+	/** Nhãn riêng của form thực hành GPHN */
+	gphnLabel?: string;
 }
 
 // Nhãn + mặc định bắt buộc + giới hạn theo hợp đồng. Dùng khi cấu hình form chưa tải
@@ -88,23 +101,77 @@ const FIELD_DEFS: Record<InfoKey | InvoiceKey, FieldDef> = {
 	national_id: { label: 'Số CCCD', required: true, type: 'text', rules: { maxLength: 20 } },
 	national_id_issued_date: { label: 'Ngày cấp', required: true, type: 'date' },
 	national_id_issued_place: { label: 'Nơi cấp', required: true, type: 'text', rules: { maxLength: 200 } },
-	permanent_address: { label: 'Địa chỉ thường trú', required: true, type: 'text', rules: { maxLength: 255 } },
+	permanent_address: {
+		label: 'Địa chỉ thường trú',
+		gphnLabel: 'Hộ khẩu thường trú',
+		required: true,
+		type: 'text',
+		rules: { maxLength: 255 },
+	},
 	address: { label: 'Địa chỉ liên hệ', required: false, type: 'text', rules: { maxLength: 255 } },
 	phone: { label: 'Số điện thoại', required: true, type: 'phone', rules: { maxLength: 20 } },
 	email: { label: 'Email', required: true, type: 'email', rules: { maxLength: 100 } },
-	qualification: { label: 'Trình độ', required: true, type: 'text', rules: { maxLength: 150 }, externalOnly: true },
-	graduated_school: { label: 'Trường tốt nghiệp', required: true, type: 'text', rules: { maxLength: 200 } },
+	qualification: {
+		label: 'Trình độ',
+		gphnLabel: 'Trình độ chuyên môn',
+		required: true,
+		type: 'text',
+		rules: { maxLength: 150 },
+		externalOnly: true,
+	},
+	graduated_school: {
+		label: 'Trường tốt nghiệp',
+		gphnLabel: 'Trường đào tạo',
+		required: true,
+		type: 'text',
+		rules: { maxLength: 200 },
+	},
+	// Form GPHN không hỏi năm tốt nghiệp — máy chủ lấy theo ngày tốt nghiệp
 	graduated_year: {
 		label: 'Năm tốt nghiệp',
 		required: true,
 		type: 'number',
 		rules: { integer: true, min: 1900, max: 2100 },
+		kind: 'cme',
 	},
-	graduated_major: { label: 'Chuyên ngành tốt nghiệp', required: false, type: 'text', rules: { maxLength: 200 } },
-	degree_number: { label: 'Số hiệu văn bằng', required: true, type: 'text', rules: { maxLength: 50 } },
-	degree_registry_number: { label: 'Số vào sổ cấp bằng', required: true, type: 'text', rules: { maxLength: 50 } },
-	workplace: { label: 'Đơn vị công tác', required: false, type: 'text', rules: { maxLength: 200 }, externalOnly: true },
-	trainee_type_id: { label: 'Đối tượng học viên', required: false, type: 'select', dynamic: true },
+	graduated_major: { label: 'Chuyên ngành tốt nghiệp', required: false, type: 'text', rules: { maxLength: 200 }, kind: 'cme' },
+	degree_number: { label: 'Số hiệu văn bằng', required: true, type: 'text', rules: { maxLength: 50 }, kind: 'cme' },
+	degree_registry_number: { label: 'Số vào sổ cấp bằng', required: true, type: 'text', rules: { maxLength: 50 }, kind: 'cme' },
+	workplace: {
+		label: 'Đơn vị công tác',
+		required: false,
+		type: 'text',
+		rules: { maxLength: 200 },
+		externalOnly: true,
+		kind: 'cme',
+	},
+	trainee_type_id: { label: 'Đối tượng học viên', required: false, type: 'select', dynamic: true, kind: 'cme' },
+	birth_province: {
+		label: 'Nơi sinh (tỉnh/thành phố)',
+		required: true,
+		type: 'text',
+		rules: { maxLength: 100 },
+		kind: 'gphn',
+	},
+	graduated_date: { label: 'Ngày tốt nghiệp', required: true, type: 'date', kind: 'gphn' },
+	degree_issued_date: { label: 'Ngày cấp bằng', required: true, type: 'date', kind: 'gphn' },
+	practice_duration: { label: 'Thời gian đăng ký thực hành', required: true, type: 'select', kind: 'gphn' },
+	desired_start_date: { label: 'Ngày muốn bắt đầu thực hành', required: true, type: 'date', kind: 'gphn' },
+	sending_unit: {
+		label: 'Đơn vị cử đi',
+		required: false,
+		type: 'text',
+		rules: { maxLength: 200 },
+		externalOnly: true,
+		kind: 'gphn',
+	},
+	vehicle_plate: {
+		label: 'Biển số xe gửi tại Bệnh viện',
+		required: false,
+		type: 'text',
+		rules: { maxLength: 20 },
+		kind: 'gphn',
+	},
 	invoice_org_name: { label: 'Tên đơn vị', required: false, type: 'text', rules: { maxLength: 255 } },
 	invoice_org_address: { label: 'Địa chỉ đơn vị', required: false, type: 'text', rules: { maxLength: 255 } },
 	invoice_tax_code: { label: 'Mã số thuế đơn vị', required: false, type: 'text', rules: { maxLength: 20 } },
@@ -117,11 +184,24 @@ const FIELD_DEFS: Record<InfoKey | InvoiceKey, FieldDef> = {
 	invoice_email: { label: 'Email nhận hóa đơn', required: false, type: 'email', rules: { maxLength: 100 } },
 };
 
-export const defOf = (key: InfoKey | InvoiceKey) => FIELD_DEFS[key];
+/** Thời gian đăng ký thực hành khi máy chủ chưa trả danh sách (trùng PRACTICE_DURATIONS ở máy chủ) */
+export const PRACTICE_DURATIONS = ['1,5 tháng', '02 tháng', '03 tháng', '05 tháng', '06 tháng', '09 tháng', '12 tháng'];
+
+/** Định nghĩa trường, nhãn theo loại khóa */
+export const defOf = (key: InfoKey | InvoiceKey, kind: CourseKind = 'cme'): FieldDef => {
+	const def = FIELD_DEFS[key];
+	return kind === 'gphn' && def.gphnLabel ? { ...def, label: def.gphnLabel } : def;
+};
+
+/** Trường thuộc form của loại khóa */
+export const inKind = (key: InfoKey | InvoiceKey, kind: CourseKind = 'cme') => {
+	const k = FIELD_DEFS[key].kind;
+	return !k || k === kind;
+};
 
 /** Cấu hình thực tế của 1 trường: của máy chủ nếu có, không thì mặc định theo hợp đồng. */
-export function resolveField(cfg: FormConfig, key: InfoKey | InvoiceKey): ResolvedField {
-	const def = FIELD_DEFS[key];
+export function resolveField(cfg: FormConfig, key: InfoKey | InvoiceKey, kind: CourseKind = 'cme'): ResolvedField {
+	const def = defOf(key, kind);
 	const f = cfg.field(key);
 	if (f) return { ...f, label: f.labelSet ? f.label : def.label };
 	return {
@@ -133,7 +213,12 @@ export function resolveField(cfg: FormConfig, key: InfoKey | InvoiceKey): Resolv
 		placeholder: null,
 		hint: null,
 		rules: def.rules ?? {},
-		options: key === 'gender' ? GENDER_OPTIONS.map((o) => ({ value: o.value, label: o.label })) : null,
+		options:
+			key === 'gender'
+				? GENDER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
+				: key === 'practice_duration'
+					? PRACTICE_DURATIONS.map((v) => ({ value: v, label: v }))
+					: null,
 		dynamic: def.dynamic,
 	};
 }
@@ -163,9 +248,14 @@ export interface StaffMatch {
 export const staffMatches = (staff: StaffMatch | null, form: Pick<RegForm, 'staff_number' | 'full_name'>) =>
 	!!staff && staff.staff_number === form.staff_number.trim() && staff.full_name === form.full_name.trim();
 
+// Phần thực hành của bản khai — vào hồ sơ ghi danh, không phải hồ sơ học viên
+const ENROLLMENT_ONLY = new Set<InfoKey>(['practice_duration', 'desired_start_date', 'vehicle_plate', 'sending_unit']);
+
 /** Trường gửi lên để cập nhật lại hồ sơ học viên của nhân viên đã đăng nhập (không gồm họ tên /
  * trình độ / đơn vị — luôn theo hồ sơ nhân sự). */
-export const PROFILE_UPDATE_KEYS = INFO_KEYS.filter((k) => k !== 'full_name' && !FIELD_DEFS[k].externalOnly);
+export const PROFILE_UPDATE_KEYS = INFO_KEYS.filter(
+	(k) => k !== 'full_name' && !FIELD_DEFS[k].externalOnly && !ENROLLMENT_ONLY.has(k),
+);
 
 /**
  * Điền sẵn form nội viện từ hồ sơ của tài khoản đang đăng nhập: mã NV + họ tên theo hồ sơ nhân sự,
@@ -183,8 +273,8 @@ export function prefillFromAccount(
 	return next;
 }
 
-const infoKeysFor = (source: RegForm['source']) =>
-	source === 'external' ? [...INFO_KEYS] : INFO_KEYS.filter((k) => !FIELD_DEFS[k].externalOnly);
+const infoKeysFor = (source: RegForm['source'], kind: CourseKind = 'cme') =>
+	INFO_KEYS.filter((k) => inKind(k, kind) && (source === 'external' || !FIELD_DEFS[k].externalOnly));
 
 /** Nội viện: ô trống mà hồ sơ nhân viên trong CSDL đã có — không bắt nhập, máy chủ tự điền khi gửi */
 export const knownEmpty = (staff: StaffMatch | null, form: RegForm) => {
@@ -199,15 +289,16 @@ export function validateInfo(
 	form: RegForm,
 	custom: CustomValues,
 	skip: (key: string) => boolean = () => false,
+	kind: CourseKind = 'cme',
 ): Record<string, string> {
 	const errors: Record<string, string> = {};
 	const internal = form.source === 'internal';
-	const keys: (InfoKey | InvoiceKey)[] = [...infoKeysFor(form.source), ...(internal ? [] : INVOICE_KEYS)];
+	const keys: (InfoKey | InvoiceKey)[] = [...infoKeysFor(form.source, kind), ...(internal ? [] : INVOICE_KEYS)];
 	for (const key of keys) {
 		// Nội viện: họ tên đã khớp hồ sơ nhân sự ở bước trước
 		if (internal && key === 'full_name') continue;
 		if (skip(key)) continue;
-		const f = resolveField(cfg, key);
+		const f = resolveField(cfg, key, kind);
 		if (!f.visible && key !== 'full_name') continue;
 		// Họ tên luôn bắt buộc, dù admin tắt
 		const field = key === 'full_name' ? { ...f, required: true } : f;
@@ -229,6 +320,7 @@ export function validateInfo(
 	}
 	if (!errors.graduated_year && form.graduated_year.trim() && !/^\d{4}$/.test(form.graduated_year.trim()))
 		errors.graduated_year = 'Năm tốt nghiệp gồm 4 chữ số, ví dụ 2015';
+	if (kind === 'gphn') Object.assign(errors, practiceDateErrors(form, errors, today));
 
 	for (const cf of cfg.custom) {
 		const err = checkValue(cf, custom[cf.key]);
@@ -237,14 +329,37 @@ export function validateInfo(
 	return errors;
 }
 
+/** Đợt thực hành GPHN: ngày tốt nghiệp / cấp bằng không sau hôm nay, theo đúng thứ tự; ngày bắt đầu
+ * thực hành từ hôm nay tới 1 năm sau. Chỉ báo ô chưa có lỗi khác. */
+function practiceDateErrors(form: RegForm, prior: Record<string, string>, today: string): Record<string, string> {
+	const e: Record<string, string> = {};
+	const grad = form.graduated_date;
+	if (!prior.graduated_date && grad) {
+		if (grad > today) e.graduated_date = 'Ngày tốt nghiệp không được sau hôm nay';
+		else if (form.dob && grad < form.dob) e.graduated_date = 'Ngày tốt nghiệp không được trước ngày sinh';
+	}
+	const issued = form.degree_issued_date;
+	if (!prior.degree_issued_date && issued) {
+		if (issued > today) e.degree_issued_date = 'Ngày cấp bằng không được sau hôm nay';
+		else if (grad && issued < grad) e.degree_issued_date = 'Ngày cấp bằng không được trước ngày tốt nghiệp';
+	}
+	const start = form.desired_start_date;
+	if (!prior.desired_start_date && start) {
+		const nextYear = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
+		if (start < today) e.desired_start_date = 'Ngày bắt đầu thực hành không được trước hôm nay';
+		else if (start > nextYear) e.desired_start_date = 'Ngày bắt đầu thực hành trong vòng 1 năm tới';
+	}
+	return e;
+}
+
 // ─── Gửi đăng ký ──────────────────────────────────────────────────────────────
 
 /** Phần thông tin của bản khai — bỏ ô trống, nội viện lấy khoa / trình độ từ hồ sơ nhân sự. */
-function infoPayload(cfg: FormConfig, form: RegForm, staff: StaffMatch | null) {
+function infoPayload(cfg: FormConfig, form: RegForm, staff: StaffMatch | null, kind: CourseKind) {
 	const source = form.source as RegistrationSource;
 	const internal = source === 'internal';
 	const out: Record<string, unknown> = {};
-	const keys: (InfoKey | InvoiceKey)[] = [...infoKeysFor(source), ...(internal ? [] : INVOICE_KEYS)];
+	const keys: (InfoKey | InvoiceKey)[] = [...infoKeysFor(source, kind), ...(internal ? [] : INVOICE_KEYS)];
 	for (const key of keys) {
 		if (!resolveField(cfg, key).visible && key !== 'full_name') continue;
 		const v = form[key].trim();
@@ -265,9 +380,10 @@ export function buildPayload(
 	form: RegForm,
 	staff: StaffMatch | null,
 	extra: Pick<RegisterPayload, 'course_id' | 'program_id' | 'custom' | 'captcha_token' | 'captcha_answer'>,
+	kind: CourseKind = 'cme',
 ): RegisterPayload {
 	return {
-		...infoPayload(cfg, form, staff),
+		...infoPayload(cfg, form, staff, kind),
 		rules_accepted: form.rules_accepted,
 		declared_true: form.declared_true,
 		data_consent: form.data_consent,
@@ -283,12 +399,14 @@ export const buildDraftApplication = (
 	form: RegForm,
 	staff: StaffMatch | null,
 	course: Pick<DraftApplicationPayload, 'course_id' | 'program_id'>,
-): DraftApplicationPayload => ({ ...infoPayload(cfg, form, staff), ...course }) as DraftApplicationPayload;
+	kind: CourseKind = 'cme',
+): DraftApplicationPayload => ({ ...infoPayload(cfg, form, staff, kind), ...course }) as DraftApplicationPayload;
 
 // ─── Bản nháp trong sessionStorage ────────────────────────────────────────────
 // Chỉ chữ người dùng đã nhập — không file đính kèm (file không bao giờ được lưu), không mã captcha. Đóng tab là mất; gửi xong thì xóa.
 
-const DRAFT_KEY = 'dtlt-register-draft-v1';
+// Mỗi trang 1 bản nháp: nháp ĐTLT không hiện lại ở trang đăng ký thực hành và ngược lại
+const draftKey = (kind: CourseKind) => (kind === 'gphn' ? 'gphn-register-draft-v1' : 'dtlt-register-draft-v1');
 
 // ─── Sửa bản khai sau khi gửi (trang Tra cứu) ──────────────────────────────
 
@@ -308,8 +426,8 @@ export function formFromSnapshot(
 }
 
 /** Các trường form đã đổi so với bản gốc (so sau khi bỏ khoảng trắng đầu / cuối) */
-export const changedKeys = (before: RegForm, after: RegForm): (InfoKey | InvoiceKey)[] =>
-	[...infoKeysFor(after.source), ...(after.source === 'internal' ? [] : INVOICE_KEYS)].filter(
+export const changedKeys = (before: RegForm, after: RegForm, kind: CourseKind = 'cme'): (InfoKey | InvoiceKey)[] =>
+	[...infoKeysFor(after.source, kind), ...(after.source === 'internal' ? [] : INVOICE_KEYS)].filter(
 		(k) => (before[k] ?? '').trim() !== (after[k] ?? '').trim(),
 	);
 
@@ -321,9 +439,9 @@ export interface RegisterDraft {
 	staff: StaffMatch | null;
 }
 
-export function loadDraft(): RegisterDraft | null {
+export function loadDraft(kind: CourseKind = 'cme'): RegisterDraft | null {
 	try {
-		const raw = sessionStorage.getItem(DRAFT_KEY);
+		const raw = sessionStorage.getItem(draftKey(kind));
 		if (!raw) return null;
 		const d = JSON.parse(raw) as RegisterDraft;
 		if (!d || typeof d !== 'object' || !d.form) return null;
@@ -346,17 +464,17 @@ export function loadDraft(): RegisterDraft | null {
 	}
 }
 
-export function saveDraft(draft: RegisterDraft) {
+export function saveDraft(draft: RegisterDraft, kind: CourseKind = 'cme') {
 	try {
-		sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, form: { ...draft.form, website: '' } }));
+		sessionStorage.setItem(draftKey(kind), JSON.stringify({ ...draft, form: { ...draft.form, website: '' } }));
 	} catch {
 		// Trình duyệt chặn lưu trữ: form vẫn dùng bình thường, chỉ không giữ được khi tải lại
 	}
 }
 
-export function clearDraft() {
+export function clearDraft(kind: CourseKind = 'cme') {
 	try {
-		sessionStorage.removeItem(DRAFT_KEY);
+		sessionStorage.removeItem(draftKey(kind));
 	} catch {
 		// như trên
 	}

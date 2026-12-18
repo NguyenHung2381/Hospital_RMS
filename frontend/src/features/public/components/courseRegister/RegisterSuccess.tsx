@@ -4,7 +4,12 @@ import { AlertSvg, CheckCircleSvg, DownloadSvg, MessageSvg } from '@/assets/icon
 import { BrandedQrCode } from '@/shared/components/BrandedQr';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import { formatDateOr } from '../../../../shared/utils/formatDate';
-import { downloadDraftApplication, type DraftApplicationPayload, type RegistrationSource } from '../../api/publicApi';
+import {
+	downloadDraftApplication,
+	type CourseKind,
+	type DraftApplicationPayload,
+	type RegistrationSource,
+} from '../../api/publicApi';
 import s from '../../pages/CourseRegisterPublic.module.css';
 import portal from '../../pages/PublicPortal.module.css';
 
@@ -23,6 +28,8 @@ export interface RegisterDone {
 	zaloUrl?: string | null;
 	/** Nhân viên đã đăng nhập: kết quả cập nhật lại hồ sơ học viên theo thông tin vừa khai */
 	profileUpdate?: { ok: true; skipped: string[] } | { ok: false; message: string };
+	/** 'gphn': đơn là Đơn đề nghị thực hành, nộp ngày bắt đầu thực hành */
+	kind?: CourseKind;
 }
 
 // Màn sau khi gửi đăng ký: nhóm Zalo của lớp (QR + link, nhắc tham gia ngay), việc cần làm tiếp. Đơn đăng
@@ -33,12 +40,14 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 	// Chặn tải 2 lần khi StrictMode chạy effect 2 lượt (ref giữ nguyên giữa 2 lượt)
 	const autoStarted = useRef(false);
 	const filesFailed = done.filesFailed ?? [];
+	const gphn = done.kind === 'gphn';
+	const docName = gphn ? 'Đơn đề nghị thực hành' : 'Đơn đăng ký học';
 	const zaloUrl = done.zaloUrl ?? null;
 
 	const [busy, setBusy] = useState(false);
 	const [downloadError, setDownloadError] = useState('');
 
-	const download = () => downloadDraftApplication(done.application).then((blob) => saveBlob(blob, 'Don-dang-ky-hoc.docx'));
+	const download = () => downloadDraftApplication(done.application).then((blob) => saveBlob(blob, gphn ? 'Don-de-nghi-thuc-hanh.docx' : 'Don-dang-ky-hoc.docx'));
 
 	// Bấm nút tải lại: chỉ lỗi ở lượt bấm này mới báo (lượt tự tải lúc mở màn lỗi thì im lặng)
 	const redownload = async () => {
@@ -82,9 +91,10 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 			<ZaloGroupCard url={zaloUrl} />
 
 			<div className={s.codeCard}>
-				<span className={s.codeLabel}>Đơn đăng ký học</span>
+				<span className={s.codeLabel}>{docName}</span>
 				<span className={s.codeHint}>
-					Đơn đã được tải về máy (thư mục Tải về). Vui lòng in ra, ký tay và <strong>nộp vào ngày khai giảng</strong>.
+					Đơn đã được tải về máy (thư mục Tải về). Vui lòng in ra, ký tay và{' '}
+					<strong>{gphn ? 'nộp khi đến làm hồ sơ thực hành' : 'nộp vào ngày khai giảng'}</strong>.
 				</span>
 				<button
 					type='button'
@@ -93,7 +103,7 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 					disabled={busy}
 				>
 					<DownloadSvg />
-					{busy ? 'Đang tạo...' : 'Tải Đơn đăng ký học (.docx)'}
+					{busy ? 'Đang tạo...' : `Tải ${docName} (.docx)`}
 				</button>
 				{downloadError && (
 					<span

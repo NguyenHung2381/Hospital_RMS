@@ -180,6 +180,40 @@ const FORM_LAYOUTS: Record<string, Record<string, FormLayout>> = {
 			],
 		},
 	},
+	practice_registration: {
+		public: {
+			page: { path: '/dang-ky-thuc-hanh' },
+			sections: [
+				{ title: 'Đối tượng', rows: [['source'], ['staff_number', 'department_id']] },
+				{ title: 'Thông tin cá nhân', rows: [['full_name'], ['dob', 'gender'], ['birth_province']] },
+				{
+					title: 'Căn cước công dân',
+					rows: [['national_id'], ['national_id_issued_date', 'national_id_issued_place']],
+				},
+				{ title: 'Liên hệ', rows: [['phone', 'email'], ['permanent_address'], ['address']] },
+				{
+					title: 'Văn bằng chuyên môn',
+					rows: [['qualification', 'graduated_school'], ['graduated_date', 'degree_issued_date']],
+				},
+				{
+					title: 'Thực hành',
+					rows: [['practice_duration', 'desired_start_date'], ['sending_unit'], ['vehicle_plate']],
+				},
+				{ title: 'Thông tin bổ sung', rows: [[CUSTOM_SLOT]] },
+				{
+					title: 'Thông tin xuất hóa đơn',
+					note: 'khi mở mục hóa đơn',
+					rows: [
+						['invoice_org_name'],
+						['invoice_org_address'],
+						['invoice_tax_code', 'invoice_budget_code'],
+						['invoice_email'],
+					],
+				},
+				{ title: 'Nội quy & cam kết', rows: [['rules_accepted'], ['declared_true']] },
+			],
+		},
+	},
 	cme_record: {
 		portal: {
 			page: { path: '/user/cme', how: 'Bấm "Khai CME" hoặc gửi lại một bản khai' },

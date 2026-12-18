@@ -4,7 +4,7 @@ import { CfgField } from '@/shared/formConfig/CfgField';
 import { allowedOptions } from '@/shared/formConfig/allowedOptions';
 import { GENDER_OPTIONS } from '@/shared/utils/gender';
 import { qualificationOptions } from '@/shared/utils/qualification';
-import { defOf, todayIso, type InfoKey, type InvoiceKey } from '../../utils/courseRegisterFields';
+import { PRACTICE_DURATIONS, defOf, todayIso, type InfoKey, type InvoiceKey } from '../../utils/courseRegisterFields';
 import { COURSE_FIELD, useRegister } from './registerContext';
 import styles from '../../pages/PublicPortal.module.css';
 
@@ -39,8 +39,8 @@ export function TextField({
 	type?: 'text' | 'email' | 'tel';
 	onBlur?: () => void;
 }) {
-	const { cfg, form, errors, setField, isKnown } = useRegister();
-	const def = defOf(name);
+	const { cfg, form, errors, setField, isKnown, kind } = useRegister();
+	const def = defOf(name, kind);
 	if (isKnown?.(name)) return null;
 	return (
 		<CfgField
@@ -70,9 +70,10 @@ export function TextField({
 	);
 }
 
-export function DateField({ name, label, hint, full }: BaseProps) {
-	const { cfg, form, errors, setField, isKnown } = useRegister();
-	const def = defOf(name);
+/** future: ngày trong tương lai (ngày muốn bắt đầu thực hành) — từ hôm nay, không giới hạn trên */
+export function DateField({ name, label, hint, full, future }: BaseProps & { future?: boolean }) {
+	const { cfg, form, errors, setField, isKnown, kind } = useRegister();
+	const def = defOf(name, kind);
 	if (isKnown?.(name)) return null;
 	return (
 		<CfgField
@@ -90,7 +91,8 @@ export function DateField({ name, label, hint, full }: BaseProps) {
 				id={`f-${name}`}
 				value={form[name]}
 				hasError={!!errors[name]}
-				max={todayIso()}
+				min={future ? todayIso() : undefined}
+				max={future ? undefined : todayIso()}
 				onChange={(v) => setField(name, v)}
 			/>
 		</CfgField>
@@ -98,15 +100,21 @@ export function DateField({ name, label, hint, full }: BaseProps) {
 }
 
 export function SelectField({ name, label, hint, full }: BaseProps) {
-	const { cfg, form, errors, setField, traineeTypes, isKnown } = useRegister();
-	const def = defOf(name);
+	const { cfg, form, errors, setField, traineeTypes, isKnown, kind, practiceDurations } = useRegister();
+	const def = defOf(name, kind);
 	if (isKnown?.(name)) return null;
 	const options =
 		name === 'gender'
 			? allowedOptions(cfg, 'gender', GENDER_OPTIONS).map((o) => ({ value: o.value, label: o.label }))
 			: name === 'qualification'
 				? qualificationOptions(form.qualification).map((q) => ({ value: q, label: q }))
-				: traineeTypes.map((t) => ({ value: t.id, label: t.name }));
+				: name === 'practice_duration'
+					? allowedOptions(
+							cfg,
+							'practice_duration',
+							(practiceDurations?.length ? practiceDurations : PRACTICE_DURATIONS).map((v) => ({ value: v, label: v })),
+						)
+					: traineeTypes.map((t) => ({ value: t.id, label: t.name }));
 	return (
 		<CfgField
 			cfg={cfg}
