@@ -12,17 +12,16 @@ import s from '../../pages/CourseRegisterPublic.module.css';
 interface Props {
 	/** Dữ liệu điền sẵn Đơn đăng ký học (chưa chọn khóa / chưa có họ tên ⇒ undefined: nút bị khóa) */
 	application?: DraftApplicationPayload;
-	/** Nội viện: dữ liệu điền sẵn tờ trình (undefined ở ngoại viện) */
+	/** Dữ liệu điền sẵn tờ trình (chưa khớp hồ sơ nhân sự ⇒ undefined) */
 	proposal?: DraftProposalPayload;
-	internal: boolean;
 }
 
 type Busy = 'application' | 'proposal' | null;
 
-// Giấy tờ điền sẵn để tải: Đơn đăng ký học (in, ký tay — nội viện scan đính kèm bắt buộc lúc gửi,
-// ngoại viện nộp bản giấy ngày khai giảng) và Tờ trình cử cán bộ (nội viện — khoa/phòng ghi nhu cầu
-// đào tạo, trình Ban giám đốc duyệt).
-export function DraftDocuments({ application, proposal, internal }: Props) {
+// Chỉ nội viện — giấy tờ điền sẵn để tải: Đơn đăng ký học (in, ký tay, scan đính kèm bắt buộc lúc gửi)
+// và Tờ trình cử cán bộ (khoa/phòng ghi nhu cầu đào tạo, trình Ban giám đốc duyệt). Ngoại viện không có
+// mục này: đơn tự tải về máy ở màn đăng ký xong.
+export function DraftDocuments({ application, proposal }: Props) {
 	const [busy, setBusy] = useState<Busy>(null);
 	const [error, setError] = useState('');
 
@@ -52,39 +51,26 @@ export function DraftDocuments({ application, proposal, internal }: Props) {
 				Giấy tờ cần chuẩn bị
 			</h3>
 			<ol className={s.draftSteps}>
-				{internal && (
-					<li>
-						Tải tờ trình đã điền sẵn, nộp cho khoa/phòng ghi Bảng phân tích nhu cầu đào tạo, ký và trình Ban giám đốc
-						duyệt. Bản đã duyệt scan hoặc chụp rõ nét rồi đính kèm bên dưới — <strong>bắt buộc</strong> để gửi đăng ký.
-					</li>
-				)}
 				<li>
-					{internal ? (
-						<>
-							Tải đơn đăng ký học đã điền sẵn thông tin bạn khai, in ra, ký tay rồi scan hoặc chụp rõ nét và đính kèm
-							bên dưới — <strong>bắt buộc</strong> để gửi đăng ký.
-						</>
-					) : (
-						<>
-							Tải đơn đăng ký học đã điền sẵn thông tin bạn khai, in ra, ký tay và{' '}
-							<strong>nộp bản giấy vào ngày khai giảng</strong>.
-						</>
-					)}
+					Tải tờ trình đã điền sẵn, nộp cho khoa/phòng ghi Bảng phân tích nhu cầu đào tạo, ký và trình Ban giám đốc
+					duyệt. Bản đã duyệt scan hoặc chụp rõ nét rồi đính kèm bên dưới — <strong>bắt buộc</strong> để gửi đăng ký.
+				</li>
+				<li>
+					Tải đơn đăng ký học đã điền sẵn thông tin bạn khai, in ra, ký tay rồi scan hoặc chụp rõ nét và đính kèm bên
+					dưới — <strong>bắt buộc</strong> để gửi đăng ký.
 					{!application && ' Chọn khóa học và điền thông tin ở các mục trên để tải đơn.'}
 				</li>
 			</ol>
 			<div className={s.draftButtons}>
-				{internal && (
-					<button
-						type='button'
-						className={s.ghostBtn}
-						onClick={() => void run('proposal')}
-						disabled={!!busy || !proposal}
-					>
-						<DownloadSvg />
-						{busy === 'proposal' ? 'Đang tạo...' : 'Tải Tờ trình và Bảng phân tích nhu cầu (.docx)'}
-					</button>
-				)}
+				<button
+					type='button'
+					className={s.ghostBtn}
+					onClick={() => void run('proposal')}
+					disabled={!!busy || !proposal}
+				>
+					<DownloadSvg />
+					{busy === 'proposal' ? 'Đang tạo...' : 'Tải Tờ trình và Bảng phân tích nhu cầu (.docx)'}
+				</button>
 				<button
 					type='button'
 					className={s.ghostBtn}

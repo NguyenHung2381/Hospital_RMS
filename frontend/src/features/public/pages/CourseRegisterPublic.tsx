@@ -463,13 +463,6 @@ export default function CourseRegisterPublic() {
 				start: course.start_date,
 				filesFailed: (res.files_failed ?? []).map((f) => f.label),
 				zaloUrl: res.zalo_group_url ?? null,
-				// Danh sách thật theo cấu hình máy chủ + file đã chọn (không viết cứng "đủ 4 giấy tờ")
-				filesSent: (rules?.attachments.kinds[form.source as RegistrationSource] ?? [])
-					.filter((k) => attachments[k.key] && !res.files_failed?.some((f) => f.kind === k.key))
-					.map((k) => k.label),
-				filesLater: (rules?.attachments.kinds[form.source as RegistrationSource] ?? [])
-					.filter((k) => !k.required && !attachments[k.key])
-					.map((k) => k.label),
 				profileUpdate,
 			});
 			setForm(EMPTY_FORM);
@@ -739,7 +732,7 @@ export default function CourseRegisterPublic() {
 									</div>
 								) : (
 									<>
-										{!courseReady && (
+										{internal && !courseReady && (
 											<div className={s.note}>
 												Chọn khóa học ở mục {indexOf('course') + 1} để tải giấy tờ đã điền sẵn thông tin của bạn.
 											</div>
