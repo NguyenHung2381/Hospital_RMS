@@ -5,6 +5,7 @@ const rateLimit = require('../../utils/rateLimit');
 const { body, param, query } = require('express-validator');
 const { validate } = require('../../middlewares/errorHandler');
 const { formConfigGuard } = require('../forms/formConfigGuard');
+const { registrationFormKey, kindFromCourse, kindFromCode } = require('./registrationFormKind');
 const ctrl = require('./publicPortalController');
 const regCtrl = require('./publicCourseRegistrationController');
 // Nội viện: ô để trống mà hồ sơ nhân viên trong CSDL đã có thì máy chủ tự điền trước khi kiểm
@@ -142,7 +143,8 @@ router.post(
 );
 
 // ─── Đăng ký khóa đào tạo liên tục (nội viện / ngoại viện) ──────────────────
-// Kiểm cứng: courseRegistration.validators.js; bắt buộc theo Cấu hình form 'course_registration'.
+// Kiểm cứng: courseRegistration.validators.js; bắt buộc theo Cấu hình form 'course_registration'
+// (khóa ĐTLT) hoặc 'practice_registration' (đợt thực hành GPHN) — registrationFormKind.js.
 const regRulesLimiter = rateLimit({
 	name: 'courseRegRules',
 	windowMs: 15 * 60 * 1000,
@@ -231,7 +233,8 @@ router.post(
 	fillFromStaffProfile(),
 	regValidators.registration,
 	validate,
-	formConfigGuard('course_registration', { variant: 'public', mode: 'create' }),
+	kindFromCourse,
+	formConfigGuard(registrationFormKey, { variant: 'public', mode: 'create' }),
 	ctrl.register,
 );
 // Khai báo TRƯỚC các route /course-registration/:code/... để "draft" không bị hiểu là mã đăng ký
@@ -305,7 +308,8 @@ router.post(
 	regCodeLimiter,
 	[registrationCode, ...regValidators.amendment],
 	validate,
-	formConfigGuard('course_registration', { variant: 'public', mode: 'create' }),
+	kindFromCode,
+	formConfigGuard(registrationFormKey, { variant: 'public', mode: 'create' }),
 	regCtrl.amend,
 );
 // Yêu cầu về dữ liệu cá nhân (rút đơn, rút đồng ý, xóa, bản sao, hạn chế xử lý, khác) — trang Tra cứu

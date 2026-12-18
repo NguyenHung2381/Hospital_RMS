@@ -20,6 +20,11 @@ const {
 	COMMITMENTS,
 	SIGNATURE_NOTE,
 } = require('./registrationConstants');
+const {
+	PRACTICE_RULES_VERSION,
+	PRACTICE_RULES,
+	PRACTICE_COMMITMENT_RULES,
+} = require('./practiceRegistrationConstants');
 const { privacyNotice } = require('./registrationPrivacyNotice');
 const { normalizeIp } = require('../../../utils/activityDescribe');
 
@@ -33,15 +38,26 @@ const MAX_UA = 300;
 const publicConsent = (notice = privacyNotice()) => ({
 	version: CONSENT_VERSION,
 	commitments: { ...COMMITMENTS },
+	// Đợt thực hành GPHN: cam kết theo Nội quy thực hành (các câu khác như ĐTLT)
+	commitments_by_course_kind: { gphn: { rules: PRACTICE_COMMITMENT_RULES } },
 	signature_note: SIGNATURE_NOTE,
 	privacy_notice: notice,
 });
 
 const isTrue = (v) => v === true || v === 'true';
 
+/** Nội quy người đăng ký cam kết theo loại khóa (courses/courseKind.js) */
+const rulesOf = (courseKind) =>
+	courseKind === 'gphn'
+		? { version: PRACTICE_RULES_VERSION, rules: PRACTICE_RULES }
+		: { version: RULES_VERSION, rules: CLASS_RULES };
+
+const commitmentOf = (key, courseKind) =>
+	key === 'rules' && courseKind === 'gphn' ? PRACTICE_COMMITMENT_RULES : COMMITMENTS[key];
+
 // Cam kết người đăng ký đã tích — chỉ ghi câu đồng ý dữ liệu nhạy cảm khi có tích
-const commitmentsOf = (keys, sensitiveConsent) => [
-	...keys.map((k) => COMMITMENTS[k]),
+const commitmentsOf = (keys, sensitiveConsent, courseKind = 'cme') => [
+	...keys.map((k) => commitmentOf(k, courseKind)),
 	...(sensitiveConsent ? [COMMITMENTS.sensitive] : []),
 ];
 
@@ -69,10 +85,13 @@ const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex'
  * @param {{ registrationCode: string, enrollmentId: string, source: string, fullName: string,
  *   signatureName: string, sensitiveConsent?: boolean, verifiedEmail?: string | null,
  *   client?: { ip?: string | null, userAgent?: string | null }, signedAt?: Date,
- *   privacyNotice?: ReturnType<typeof privacyNotice> }} input
+ *   privacyNotice?: ReturnType<typeof privacyNotice>, courseKind?: string }} input
+ *   courseKind 'gphn' ⇒ nội quy thực hành (bản ghi ĐTLT giữ nguyên hình dạng cũ)
  * @returns {{ json: string, hash: string, record: Record<string, unknown> }}
  */
 const buildRecord = (input) => {
+	const gphn = input.courseKind === 'gphn';
+	const rules = rulesOf(input.courseKind);
 	const record = {
 		format: 'dtlt-consent',
 		consent_version: CONSENT_VERSION,
@@ -85,9 +104,14 @@ const buildRecord = (input) => {
 		ip: input.client?.ip ?? null,
 		user_agent: input.client?.userAgent ?? null,
 		verified_email: input.verifiedEmail ?? null,
-		rules_version: RULES_VERSION,
-		rules: CLASS_RULES,
-		commitments: commitmentsOf(['rules', 'declared', 'data'], !!input.sensitiveConsent),
+		...(gphn ? { course_kind: 'gphn' } : {}),
+		rules_version: rules.version,
+		rules: rules.rules,
+		commitments: commitmentsOf(
+			['rules', 'declared', 'data'],
+			!!input.sensitiveConsent,
+			input.courseKind,
+		),
 		sensitive_consent: !!input.sensitiveConsent,
 		privacy_notice: input.privacyNotice ?? privacyNotice(),
 		signature_note: SIGNATURE_NOTE,
@@ -140,6 +164,7 @@ const verifyRecord = (json, hash) => !!json && !!hash && sha256(json) === hash;
 module.exports = {
 	isTrue,
 	publicConsent,
+	rulesOf,
 	clientOf,
 	consentInput,
 	buildRecord,

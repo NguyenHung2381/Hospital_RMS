@@ -162,6 +162,7 @@ const loadContext = async (enrollmentId, reg) => {
 		.input('reg_type', sql.VarChar(20), snap.trainee_type_id || null).query(`
       SELECT e.course_id, c.name AS course_name, e.program_id, tp.name AS program_name,
              e.status AS enrollment_status, e.trainee_id,
+             e.practice_code, e.total_duration, e.start_date, e.end_date,
              (SELECT name FROM departments WHERE id = @reg_dept) AS department_name,
              (SELECT name FROM departments WHERE id = t.department_id) AS profile_department_name,
              (SELECT name FROM trainee_types WHERE id = @reg_type) AS trainee_type_name,
@@ -288,6 +289,12 @@ const renderApplicationFor = async (reg) => {
 		program_name: ctx.program_name ?? null,
 		department_name: ctx.department_name ?? null,
 		trainee_type_name: ctx.trainee_type_name ?? null,
+		// Đợt thực hành GPHN: Đơn đề nghị thực hành, mã / thời gian theo hồ sơ ghi danh
+		course_kind: reg.course_kind,
+		practice_code: ctx.practice_code ?? null,
+		total_duration: ctx.total_duration ?? null,
+		start_date: ctx.start_date ?? null,
+		end_date: ctx.end_date ?? null,
 	});
 };
 

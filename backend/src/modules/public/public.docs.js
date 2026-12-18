@@ -17,7 +17,7 @@
  *     security: []
  *     responses:
  *       200:
- *         description: "{ version (phiên bản nội quy ghi vào bản khai), rules[], id_issue_places[], attachments: { extensions: ['.pdf','.jpg','.jpeg','.png'], max_size_mb (= UPLOAD_MAX_MB), kinds: { internal: [{ key, label, hint, required, later }], external: [...] }, by_course_kind: { gphn: { internal, external } } } — hồ sơ bắt buộc theo đối tượng; đợt thực hành GPHN (PublicCourse.kind = 'gphn') dùng by_course_kind.gphn }"
+ *         description: "{ version (phiên bản nội quy ghi vào bản khai), rules[], id_issue_places[], attachments: { extensions: ['.pdf','.jpg','.jpeg','.png'], max_size_mb (= UPLOAD_MAX_MB), kinds: { internal: [{ key, label, hint, required, later }], external: [...] }, by_course_kind: { gphn: { internal, external } } }, by_course_kind: { gphn: { version, rules[], practice_durations[] } } (Nội quy thực hành + thời gian đăng ký thực hành), consent.commitments_by_course_kind.gphn — hồ sơ bắt buộc theo đối tượng; đợt thực hành GPHN (PublicCourse.kind = 'gphn') dùng by_course_kind.gphn }"
  *       403:
  *         description: Module Đào tạo đang tắt (MODULE_DISABLED)
  *       429:
@@ -74,7 +74,10 @@
  *       `data`; mỗi loại hồ sơ bắt buộc là 1 phần file riêng tên `files[<kind>]` (PDF, JPG hoặc PNG,
  *       mỗi file tối đa UPLOAD_MAX_MB). Nội viện: files[application_signed] (Đơn đăng ký học đã ký) và
  *       files[proposal_approved] (Tờ trình đã duyệt) — bắt buộc. Ngoại viện: files[national_id],
- *       files[degree], files[license] bắt buộc (đợt thực hành GPHN: không có files[license]); files[decision] không bắt buộc. Thiếu loại bắt buộc, gửi loại của đối tượng kia hoặc request
+ *       files[degree], files[license] bắt buộc (đợt thực hành GPHN: không có files[license]); files[decision] không bắt buộc.
+ *       Đợt thực hành GPHN kiểm bắt buộc theo Cấu hình form 'practice_registration' (nơi sinh, ngày tốt
+ *       nghiệp, ngày cấp bằng, thời gian đăng ký thực hành, ngày muốn bắt đầu; không có số hiệu / số
+ *       vào sổ văn bằng); khóa ĐTLT theo 'course_registration'. Thiếu loại bắt buộc, gửi loại của đối tượng kia hoặc request
  *       không phải multipart ⇒ 400 trước khi kiểm giới hạn / ghi dữ liệu (honeypot vẫn đứng đầu).
  *       Captcha đi trong header X-Captcha-Token / X-Captcha-Answer và được kiểm TRƯỚC khi nhận file
  *       (thiếu / sai ⇒ 400, không ghi file nào xuống đĩa). Giới hạn theo CCCD / mã NV / họ tên chỉ trừ
@@ -136,6 +139,13 @@
  *               graduated_major: { type: string, maxLength: 200 }
  *               degree_number: { type: string, maxLength: 50 }
  *               degree_registry_number: { type: string, maxLength: 50 }
+ *               birth_province: { type: string, maxLength: 100, description: Đợt thực hành GPHN }
+ *               graduated_date: { type: string, format: date, description: Đợt thực hành GPHN }
+ *               degree_issued_date: { type: string, format: date, description: Đợt thực hành GPHN }
+ *               practice_duration: { type: string, enum: ['1,5 tháng', '02 tháng', '03 tháng', '05 tháng', '06 tháng', '09 tháng', '12 tháng'], description: Đợt thực hành GPHN }
+ *               desired_start_date: { type: string, format: date, description: Đợt thực hành GPHN }
+ *               vehicle_plate: { type: string, maxLength: 20, description: Đợt thực hành GPHN }
+ *               sending_unit: { type: string, maxLength: 200, description: Đợt thực hành GPHN }
  *               workplace: { type: string, maxLength: 200 }
  *               work_specialty: { type: string, maxLength: 200 }
  *               work_seniority: { type: string, maxLength: 100 }

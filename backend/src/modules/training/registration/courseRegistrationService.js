@@ -104,6 +104,7 @@ const genCode = async () => {
  *   departmentId?: string | null,
  *   snapshot: Record<string, unknown>,
  *   rulesVersion: string,
+ *   courseKind?: 'cme' | 'gphn',
  *   verifiedEmail?: string | null,
  *   invoice?: Record<string, string | null>,
  *   consent?: { signatureName: string, fullName: string, sensitiveConsent?: boolean,
@@ -140,6 +141,7 @@ const create = async (enrollmentId, data, actorId) => {
 					verifiedEmail,
 					client: data.consent.client,
 					privacyNotice: notice,
+					courseKind: data.courseKind,
 				})
 			: null;
 		try {

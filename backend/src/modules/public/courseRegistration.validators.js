@@ -5,6 +5,7 @@
 const { body } = require('express-validator');
 const { checkNationalId, NATIONAL_ID_ISSUE_MESSAGE } = require('../../utils/nationalId');
 const { SOURCES } = require('../training/registration/registrationConstants');
+const { PRACTICE_DURATIONS } = require('../training/registration/practiceRegistrationConstants');
 const {
 	TYPE_KEYS: DATA_REQUEST_TYPES,
 } = require('../training/registration/registrationDataRequestService');
@@ -31,6 +32,10 @@ const TEXT_MAX = {
 	invoice_org_address: 255,
 	invoice_tax_code: 20,
 	invoice_budget_code: 20,
+	// Đợt thực hành GPHN
+	birth_province: 100,
+	vehicle_plate: 20,
+	sending_unit: 200,
 };
 
 const isTrue = (v) => v === true || v === 'true';
@@ -105,6 +110,17 @@ const graduatedYearRule = body('graduated_year')
 	.optional({ values: 'falsy' })
 	.isInt({ min: 1900, max: 2100 })
 	.withMessage('Năm tốt nghiệp không hợp lệ');
+// Đợt thực hành GPHN: ngày tốt nghiệp / cấp bằng / muốn bắt đầu, thời gian đăng ký thực hành
+const isoDate = (key, msg) => body(key).optional({ values: 'falsy' }).isISO8601().withMessage(msg);
+const practiceRules = () => [
+	isoDate('graduated_date', 'Ngày tốt nghiệp không hợp lệ'),
+	isoDate('degree_issued_date', 'Ngày cấp bằng không hợp lệ'),
+	isoDate('desired_start_date', 'Ngày bắt đầu thực hành không hợp lệ'),
+	body('practice_duration')
+		.optional({ values: 'falsy' })
+		.isIn(PRACTICE_DURATIONS)
+		.withMessage('Thời gian đăng ký thực hành không hợp lệ'),
+];
 const isInvoiceKey = (k) => k.startsWith('invoice_');
 const textRules = (include) =>
 	Object.entries(TEXT_MAX)
@@ -133,6 +149,7 @@ const infoRules = () => [
 	genderRule,
 	graduatedYearRule,
 	nationalIdRule,
+	...practiceRules(),
 	...textRules(() => true),
 ];
 const commitmentRules = () => [
@@ -182,6 +199,7 @@ const draftApplication = [
 	genderRule,
 	graduatedYearRule,
 	nationalIdRule,
+	...practiceRules(),
 	...textRules((k) => !isInvoiceKey(k)),
 	staffNumber(internalOnly),
 ];

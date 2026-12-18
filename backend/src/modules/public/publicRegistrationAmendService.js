@@ -17,6 +17,8 @@ const formConfigService = require('../forms/formConfigService');
 const dataRequestService = require('../training/registration/registrationDataRequestService');
 const { currentPrivacyNotice } = require('../training/registration/registrationPrivacySettings');
 const { COURSE_REGISTRATION_FORM } = require('../forms/formRegistry.courseRegistration');
+const { PRACTICE_REGISTRATION_FORM } = require('../forms/formRegistry.practiceRegistration');
+const { formKeyOf } = require('./registrationFormKind');
 const mailService = require('../notifications/mailService');
 const mailQueue = require('../notifications/mailQueue');
 const { buildAmendmentRecord, isTrue } = require('../training/registration/registrationConsent');
@@ -31,7 +33,10 @@ const {
 const { maskEmail, realEmail } = require('../../utils/maskEmail');
 const { httpError, badRequest } = require('../../utils/httpError');
 const { clean, buildSnapshot, NOT_ASKED_FIELDS } = require('./publicRegistrationSnapshot');
+const { fieldsForKind } = require('../training/registration/practiceRegistrationConstants');
+const { applyPracticeFields } = require('../training/registration/practiceRegistrationService');
 
+// Kho trường tùy chỉnh (form_custom_values) — dùng chung cho form ĐTLT và form thực hành GPHN
 const FORM_KEY = 'course_registration';
 // Nội viện: lấy từ hồ sơ nhân sự lúc đăng ký — giữ nguyên khi sửa
 const LOCKED_INTERNAL = ['full_name', 'staff_number', 'department_id', 'qualification'];
@@ -69,11 +74,16 @@ const loadStaffEmail = async (userId) => {
 
 const invoiceOf = (reg) => Object.fromEntries(INVOICE_FIELDS.map((k) => [k, reg[k] ?? null]));
 
-/** Nhãn trường theo Cấu hình form (admin có thể đổi nhãn / thêm trường tùy chỉnh) */
-const fieldLabels = async () => {
-	const base = Object.fromEntries(COURSE_REGISTRATION_FORM.fields.map((f) => [f.key, f.label]));
+/** Nhãn trường theo Cấu hình form của loại khóa (admin có thể đổi nhãn / thêm trường tùy chỉnh) */
+const fieldLabels = async (courseKind) => {
+	const base = Object.fromEntries(
+		[...PRACTICE_REGISTRATION_FORM.fields, ...COURSE_REGISTRATION_FORM.fields].map((f) => [
+			f.key,
+			f.label,
+		]),
+	);
 	try {
-		const resolved = await formConfigService.getResolved(FORM_KEY, 'public');
+		const resolved = await formConfigService.getResolved(formKeyOf(courseKind), 'public');
 		for (const f of /** @type {Array<{ key: string, label?: string }>} */ (resolved.fields ?? []))
 			if (f.label) base[f.key] = f.label;
 		for (const f of /** @type {Array<{ key: string, label: string }>} */ (resolved.custom ?? []))
@@ -148,10 +158,15 @@ const amend = async (reg, data, custom, opts = {}) => {
 	const internal = reg.source === 'internal';
 
 	const before = reg.snapshot ?? {};
-	const after = buildSnapshot(data, { internal });
+	const courseKind = reg.course_kind ?? 'cme';
+	const after = buildSnapshot(data, { internal, courseKind });
 	// Trường form không còn hỏi: giữ giá trị của bản khai cũ (form sửa không gửi lên).
-	// Dân tộc / Quê quán thôi hỏi từ 2026-12: đơn cũ đã khai thì giữ nguyên, không xóa khi sửa
-	const kept = [...(internal ? LOCKED_INTERNAL : []), ...NOT_ASKED_FIELDS];
+	// Dân tộc / Quê quán thôi hỏi từ 2026-12: đơn cũ đã khai thì giữ nguyên, không xóa khi sửa.
+	// Đơn GPHN gửi bằng form ĐTLT trước khi tách form: trường ĐTLT đã khai cũng giữ nguyên
+	const otherKind = SNAPSHOT_FIELDS.filter(
+		(k) => !fieldsForKind(SNAPSHOT_FIELDS, courseKind).includes(k),
+	);
+	const kept = [...(internal ? LOCKED_INTERNAL : []), ...NOT_ASKED_FIELDS, ...otherKind];
 	for (const k of [...kept, ...RETIRED_FIELDS]) {
 		if (before[k] === undefined) delete after[k];
 		else after[k] = before[k];
@@ -244,11 +259,13 @@ const amend = async (reg, data, custom, opts = {}) => {
 					@consent_ip, @consent_user_agent, @consent_record, @consent_hash, @prev_hash, ${nowSql}
 				)`);
 		if (custom) await formCustomValueService.save(FORM_KEY, reg.enrollment_id, custom, null, tx);
+		if (courseKind === 'gphn') await applyPracticeFields(reg.enrollment_id, after, { tx, before });
 	});
 
 	// Không còn xác minh email: báo tới email hồ sơ nhân sự (nội viện) hoặc email của bản khai mới
 	const notifyTo = (internal && (await loadStaffEmail(reg.staff_user_id))) || clean(after.email);
 	notifyAmended(notifyTo, {
+		courseKind,
 		fullName,
 		courseName: reg.course_name,
 		seq,
@@ -268,12 +285,12 @@ const amend = async (reg, data, custom, opts = {}) => {
 /**
  * @param {string | null | undefined} to
  * @param {{ keys: string[], fullName: string, courseName: string, seq: number,
- *   consentHash: string, signedAt?: Date }} info keys = mã các trường đã sửa (thư chỉ in nhãn)
+ *   consentHash: string, signedAt?: Date, courseKind?: string }} info keys = mã các trường đã sửa (thư chỉ in nhãn)
  */
-const notifyAmended = (to, { keys, ...info }) => {
+const notifyAmended = (to, { keys, courseKind, ...info }) => {
 	if (!to) return;
 	mailQueue.enqueue('báo sửa bản đăng ký khóa đào tạo', async () => {
-		const labels = await fieldLabels();
+		const labels = await fieldLabels(courseKind);
 		await mailService.send({
 			to,
 			subject: `Đã sửa bản đăng ký khóa đào tạo — ${info.courseName}`,
