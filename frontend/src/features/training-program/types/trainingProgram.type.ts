@@ -48,6 +48,8 @@ export interface TrainingProgram {
 	professional_field_name: string | null;
 	practice_form_id: string | null;
 	practice_form_name: string | null;
+	/** GPHN: hậu tố Mã thực hành (BS, ĐD, KTV); null = suy theo mã chương trình. */
+	practice_code_suffix: string | null;
 	/** Đối tượng học viên dạng chữ tự do ("Bác sĩ, Điều dưỡng, KTV"). */
 	target_audience: string | null;
 	theory_hours: number | null;
@@ -100,6 +102,7 @@ export interface TrainingProgramFormData {
 	training_type_id: string;
 	professional_field_id: string;
 	practice_form_id: string;
+	practice_code_suffix: string;
 	target_audience: string;
 	theory_hours: string;
 	practice_hours: string;
@@ -282,6 +285,7 @@ export const EMPTY_FORM: TrainingProgramFormData = {
 	training_type_id: '',
 	professional_field_id: '',
 	practice_form_id: '',
+	practice_code_suffix: '',
 	target_audience: '',
 	theory_hours: '',
 	practice_hours: '',

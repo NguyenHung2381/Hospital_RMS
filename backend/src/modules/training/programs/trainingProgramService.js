@@ -52,6 +52,8 @@ const PROGRAM_FIELDS = {
 	// GPHN: lĩnh vực chuyên môn / hình thức hành nghề mặc định — tự điền vào hồ sơ thực hành
 	professional_field_id: sql.VarChar(20),
 	practice_form_id: sql.VarChar(20),
+	// GPHN: hậu tố Mã thực hành (BS, ĐD, KTV) — NULL: suy theo mã chương trình (practiceCodeService)
+	practice_code_suffix: sql.NVarChar(10),
 	target_audience: sql.NVarChar(300),
 	theory_hours: sql.Int,
 	practice_hours: sql.Int,

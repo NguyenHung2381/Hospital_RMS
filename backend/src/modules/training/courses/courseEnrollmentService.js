@@ -30,6 +30,7 @@ const { DOC_STATE_SQL } = require('../trainees/traineeDocumentSql');
 const { INTERNAL_TRAINEE_SQL } = require('../trainees/traineeInternal');
 const approvalGate = require('../registration/registrationApprovalGate');
 const enrollmentEventService = require('./enrollmentEventService');
+const practiceCodeService = require('./practiceCodeService');
 
 // ─── Đăng ký khóa học ────────────────────────────────────────────────────
 // 1 dòng ghi danh kèm học viên / chương trình / tiến độ — dùng chung cho danh sách của khóa và 1 hồ sơ.
@@ -442,6 +443,8 @@ const decideEnrollment = async (
             updated_at = ${nowSql}, updated_by = @decided_by
         WHERE id = @id
       `);
+		// Khóa GPHN: duyệt là có Mã thực hành (in đơn đề nghị, giấy tờ) — cùng transaction
+		if (next === 'approved') await practiceCodeService.assignOnApprove(tx, enrollmentId, actorId);
 		return { finalStatus: next, prevStatus: prev, classId: placed };
 	});
 	if (prevStatus !== finalStatus || note)
