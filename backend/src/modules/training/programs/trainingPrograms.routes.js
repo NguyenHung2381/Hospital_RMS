@@ -30,6 +30,11 @@ const programNumberRules = [
 		.optional({ nullable: true, checkFalsy: true })
 		.isIn(['theory', 'practice', 'both'])
 		.withMessage('Phần thi không hợp lệ'),
+	body('practice_code_suffix')
+		.optional({ nullable: true, checkFalsy: true })
+		.trim()
+		.matches(/^\p{Lu}{1,10}$/u)
+		.withMessage('Hậu tố mã thực hành: 1–10 chữ IN HOA, không dấu cách (vd. BS, ĐD, KTV)'),
 ];
 
 router.use(authenticate);

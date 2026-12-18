@@ -247,6 +247,7 @@ const FORM_LAYOUTS: Record<string, Record<string, FormLayout>> = {
 						['exam_parts'],
 						['target_audience'],
 						['professional_field_id', 'practice_form_id'],
+						['practice_code_suffix'],
 						['department_id', 'department_note'],
 						['tuition_fee', 'min_capacity'],
 						['max_capacity'],

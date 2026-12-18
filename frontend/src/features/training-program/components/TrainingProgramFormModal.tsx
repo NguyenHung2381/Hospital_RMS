@@ -43,6 +43,7 @@ const fromProgram = (p: TrainingProgram): TrainingProgramFormData => ({
 	training_type_id: p.training_type_id ?? '',
 	professional_field_id: p.professional_field_id ?? '',
 	practice_form_id: p.practice_form_id ?? '',
+	practice_code_suffix: p.practice_code_suffix ?? '',
 	target_audience: p.target_audience ?? '',
 	theory_hours: str(p.theory_hours),
 	practice_hours: str(p.practice_hours),
@@ -428,6 +429,21 @@ export function TrainingProgramFormModal({
 									</option>
 								))}
 							</select>
+						</CfgField>
+						<CfgField
+							cfg={cfg}
+							name='practice_code_suffix' htmlFor={fid('practice_code_suffix')}
+							error={errors.practice_code_suffix}
+							label='Hậu tố mã thực hành'
+							hint='Mã thực hành = Mã học viên + hậu tố, vd. 736.ĐD. Để trống: suy theo mã chương trình.'
+						>
+							<input id={fid('practice_code_suffix')} aria-invalid={!!errors.practice_code_suffix || undefined}
+								className={styles.formInput}
+								value={form.practice_code_suffix}
+								onChange={set('practice_code_suffix')}
+								maxLength={10}
+								placeholder='VD: BS, ĐD, KTV'
+							/>
 						</CfgField>
 					</>
 				)}

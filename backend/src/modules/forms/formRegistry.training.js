@@ -163,6 +163,12 @@ const TRAINING_FORMS = [
 				type: 'select',
 				dynamic: true,
 			},
+			{
+				key: 'practice_code_suffix',
+				label: 'Hậu tố mã thực hành',
+				type: 'text',
+				base: { maxLength: 10 },
+			},
 			{ key: 'department_id', label: 'Khoa phụ trách giảng dạy', type: 'select', dynamic: true },
 			{
 				key: 'department_note',

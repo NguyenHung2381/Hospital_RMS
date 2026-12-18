@@ -21,7 +21,6 @@ const {
 	sql,
 	queryAll,
 	nowSql,
-	tryCastInt,
 	queryBatch,
 	withActorTransaction,
 	updateReturning,
@@ -35,6 +34,7 @@ const logger = require('../../../config/logger');
 const rotationService = require('./enrollmentRotationService');
 const { fillPracticeDefaults } = require('./enrollmentProgramService');
 const { notifyCompleted } = require('./practiceCompletionService');
+const { nextPracticeCode } = require('./practiceCodeService');
 const trainingProgramService = require('../programs/trainingProgramService');
 const {
 	deriveTemplate,
@@ -47,11 +47,6 @@ const {
 
 const notify = () => broadcast('update', { entity: 'course_enrollment' });
 
-// GPHN_BS_1 → BS, GPHN_KTVXN_2 → KTV (hậu tố mã thực hành như sổ: 226.BS, 235.DTH, 237.KTV)
-const codeSuffix = (programCode) => {
-	const base = /^GPHN_([A-Z]+)_/.exec(programCode ?? '')?.[1];
-	return !base ? null : base.startsWith('KTV') ? 'KTV' : base;
-};
 const isDoctorProgram = (programCode) => /^GPHN_(BS|YS)_/.test(programCode ?? '');
 // ponytail: đoán nhóm NHD theo chữ trình độ; NHD từng kèm khoa trong sổ được ưu tiên trước nên chỉ dùng khi khoa chưa có lịch sử.
 const isDoctorQualification = (q) =>
@@ -120,27 +115,6 @@ const buildTemplates = async (programIds, actorId) => {
 	return created;
 };
 
-// Số mã: số "Mã học viên" của học viên nếu chưa dùng với hậu tố này, không thì số lớn nhất + 1.
-const practiceCodeFor = async (pool, e) => {
-	const suffix = codeSuffix(e.program_code);
-	if (!suffix) return { code: null, number: null };
-	const sets = await queryAll(pool.request(), [
-		`
-    SELECT practice_code FROM course_enrollments WHERE practice_code IS NOT NULL
-		`,
-		`
-    SELECT MAX(${tryCastInt('legacy_code')}) AS max_legacy FROM trainees
-		`,
-	]);
-	const used = new Set(sets[0].map((x) => x.practice_code));
-	const own = /^\d+$/.test(String(e.legacy_code ?? '').trim()) ? Number(e.legacy_code) : null;
-	if (own != null && !used.has(`${own}.${suffix}`))
-		return { code: `${own}.${suffix}`, number: own };
-	const nums = [...used].map((c) => parseInt(c, 10)).filter(Number.isFinite);
-	const number = Math.max(0, sets[1][0].max_legacy ?? 0, ...nums) + 1;
-	return { code: `${number}.${suffix}`, number };
-};
-
 // NHD ứng viên cho từng khoa: người từng kèm khoa đó cho học viên cùng nhóm (bác sĩ /
 // không phải bác sĩ), kèm nhiều xếp trước; rồi người có CCHN cùng nhóm mà khoa hướng dẫn
 // (practice_mentors.department_id, trống thì khoa nhân sự) là khoa đó.
@@ -193,7 +167,7 @@ const arrangeOne = async (
 	const e = (
 		await pool.request().input('id', sql.VarChar(20), enrollmentId).query(`
       SELECT e.id, e.status, e.program_id, e.trainee_id, e.practice_code, e.start_date, t.legacy_code,
-             tp.code AS program_code, tp.duration AS program_duration
+             tp.code AS program_code, tp.practice_code_suffix, tp.duration AS program_duration
       FROM course_enrollments e
       JOIN trainees t ON t.id = e.trainee_id
       LEFT JOIN training_programs tp ON tp.id = e.program_id
@@ -335,10 +309,9 @@ const writeSchedule = async (
     WHERE r.enrollment_id = @id ORDER BY r.seq`);
 	const { code, number } = e.practice_code
 		? { code: e.practice_code, number: null }
-		: await practiceCodeFor(tx, e);
+		: await nextPracticeCode(tx, e);
 	const first = kept.find((k) => k.start_date)?.start_date ?? plan[0]?.start_date ?? start;
 	const last = plan.at(-1)?.end_date ?? keptEnd ?? null;
-	// ponytail: mã lấy theo số lớn nhất lúc chạy — 2 người bấm cùng lúc có thể trùng (UQ_enroll_practice_code chặn, bấm lại là xong).
 	await queryBatch(
 		tx
 			.request()
