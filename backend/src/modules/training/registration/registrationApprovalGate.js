@@ -6,18 +6,21 @@
 // courseEnrollmentService require file này ở đầu file — tránh vòng require với service bản khai.
 // Chỉ require registrationFileKinds.js (file thuần) cho cùng lý do.
 const { missingKinds } = require('./registrationFileKinds');
+const { courseKindSql } = require('../courses/courseKind');
 
 // Cột bản khai gắn vào câu danh sách ghi danh (courseEnrollmentService.enrollmentSelect)
 // reg_file_kinds: các loại file hồ sơ còn hiệu lực (file chưa xóa, file ngoại viện không bị từ chối)
+// reg_course_kind: loại khóa (courseKind.js) — đợt GPHN có bộ hồ sơ riêng
 const ENROLLMENT_COLUMNS_SQL = `cr.registration_code AS reg_code, cr.source AS reg_source,
            cr.amendment_count AS reg_amendments,
+           (SELECT ${courseKindSql('rc')} FROM courses rc WHERE rc.id = e.course_id) AS reg_course_kind,
            (SELECT string_agg(crf.kind, ',')
             FROM course_registration_files crf
             JOIN training_files rf ON rf.id = crf.file_id AND rf.is_deleted = 'false'
             LEFT JOIN trainee_documents rd ON rd.id = crf.trainee_document_id
             WHERE crf.enrollment_id = e.id AND COALESCE(rd.status, 'pending') <> 'rejected') AS reg_file_kinds`;
 const ENROLLMENT_JOIN_SQL = 'LEFT JOIN course_registrations cr ON cr.enrollment_id = e.id';
-const FLAT_KEYS = ['reg_code', 'reg_source', 'reg_file_kinds', 'reg_amendments'];
+const FLAT_KEYS = ['reg_code', 'reg_source', 'reg_file_kinds', 'reg_amendments', 'reg_course_kind'];
 
 /**
  * Che mã đăng ký: 'DKABCDEFGHJK' → 'DK••••••GHJK'. Mã đăng ký + email (hoặc CCCD) là thứ
@@ -47,7 +50,7 @@ const annotateEnrollments = async (rows, { sensitive = false } = {}) =>
 		for (const k of FLAT_KEYS) delete out[k];
 		if (!row.reg_code) return { ...out, registration: null };
 		const kinds = row.reg_file_kinds ? String(row.reg_file_kinds).split(',') : [];
-		const missing = missingKinds(row.reg_source, kinds);
+		const missing = missingKinds(row.reg_source, kinds, { courseKind: row.reg_course_kind });
 		return {
 			...out,
 			registration: {

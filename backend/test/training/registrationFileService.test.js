@@ -223,6 +223,33 @@ test('summarize: luôn đủ dòng theo đối tượng + dossier cuối; file_u
 	assert.ok(!svc.summarize('internal', [row('national_id')]).some((x) => x.kind === 'national_id'));
 });
 
+test('đợt GPHN: assertSubmission / summarize không đòi CCHN; CCHN đã nộp hiện dòng cũ', () => {
+	const { license: _l, ...noLicense } = EXT;
+	assert.doesNotThrow(() => svc.assertSubmission('external', noLicense, 'gphn'));
+	// Khóa ĐTLT vẫn đòi CCHN
+	assert.throws(() => svc.assertSubmission('external', noLicense), { statusCode: 400 });
+	// Đợt GPHN không nhận CCHN
+	assert.throws(() => svc.assertSubmission('external', EXT, 'gphn'), {
+		statusCode: 400,
+		message: 'Hồ sơ "Chứng chỉ hành nghề" không thuộc đối tượng đăng ký đã chọn.',
+	});
+	assert.deepEqual(
+		svc.summarize('external', [], { courseKind: 'gphn' }).map((x) => x.kind),
+		['national_id', 'degree', 'decision'],
+	);
+	assert.deepEqual(
+		svc
+			.summarize('external', [row('license')], { courseKind: 'gphn' })
+			.map((x) => [x.kind, x.legacy]),
+		[
+			['national_id', false],
+			['degree', false],
+			['decision', false],
+			['license', true],
+		],
+	);
+});
+
 test('rejected tính là thiếu (presentKinds / describe) nhưng dòng vẫn hiện review_status', async () => {
 	reset();
 	listed = [

@@ -535,3 +535,30 @@ test('Tờ trình: bỏ người bị từ chối, proposed_count = số ngườ
 	});
 	assert.equal(received.department_name, 'Khoa Nội tiêu hóa');
 });
+
+test('annotateEnrollments: đợt GPHN (reg_course_kind) không đòi CCHN; cột loại khóa không lọt ra ngoài', async () => {
+	assert.match(gate.ENROLLMENT_COLUMNS_SQL, /AS reg_course_kind/);
+	const [gphn, cme] = await gate.annotateEnrollments(
+		[
+			{
+				id: 'G',
+				reg_code: 'DKGGGG',
+				reg_source: 'external',
+				reg_file_kinds: 'national_id,degree',
+				reg_course_kind: 'gphn',
+			},
+			{
+				id: 'H',
+				reg_code: 'DKHHHH',
+				reg_source: 'external',
+				reg_file_kinds: 'national_id,degree',
+				reg_course_kind: 'cme',
+			},
+		],
+		{ sensitive: true },
+	);
+	assert.equal(gphn.registration.has_dossier, true);
+	assert.deepEqual(gphn.registration.files_missing, []);
+	assert.equal('reg_course_kind' in gphn, false);
+	assert.deepEqual(cme.registration.files_missing, ['license']);
+});

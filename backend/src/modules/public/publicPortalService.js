@@ -2,6 +2,7 @@ const { getPool, sql, stringAgg, jsonArray } = require('../../config/db');
 const { remember } = require('../../utils/cache');
 const courseService = require('../training/courses/courseService');
 const programClassService = require('../training/courses/programClassService');
+const { courseKindSql } = require('../training/courses/courseKind');
 const researchRoundService = require('../rounds/roundService');
 const topicService = require('../topics/topicService');
 const topicMemberService = require('../topics/topicMemberService');
@@ -31,6 +32,8 @@ const getOpenCourses = async () => {
            -- Đợt GPHN mở liên tục: luôn nhận đăng ký dù ngày mở/đóng đã qua — thiếu cột này thì
            -- isEnrollmentOpenRow lọc mất đợt, link/QR ?khoa= của đợt rơi về danh sách khóa khác.
            c.is_rolling,
+           -- 'gphn' = đợt thực hành cấp GPHN (bộ hồ sơ đăng ký riêng), 'cme' = còn lại
+           ${courseKindSql('c')} AS kind,
            (SELECT STRING_AGG(tp.name, ', ') FROM course_programs cp JOIN training_programs tp ON tp.id = cp.program_id WHERE cp.course_id = c.id AND cp.class_no = 1) AS program_name,
            ${jsonArray(
 							`SELECT tp.id, tp.code, tp.name, tp.description, tp.duration, tp.target_audience,

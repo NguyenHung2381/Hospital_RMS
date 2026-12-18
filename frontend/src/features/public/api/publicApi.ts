@@ -83,7 +83,11 @@ export interface PublicCourse {
 	program_name: string | null;
 	/** Người đăng ký chọn 1 trong các chương trình này (khóa chỉ có 1 thì tự chọn) */
 	programs: PublicProgram[];
+	/** 'gphn' = đợt thực hành cấp GPHN (bộ hồ sơ riêng), 'cme' = còn lại. Máy chủ cũ không gửi. */
+	kind?: CourseKind;
 }
+
+export type CourseKind = 'cme' | 'gphn';
 
 export interface PublicProgram {
 	id: string;
@@ -238,8 +242,19 @@ export interface RegistrationAttachmentRules {
 	extensions: string[];
 	/** Dung lượng tối đa mỗi file (MB) — = UPLOAD_MAX_MB */
 	max_size_mb: number;
+	/** Bộ hồ sơ của khóa ĐTLT theo đối tượng */
 	kinds: Record<RegistrationSource, RegistrationFileKindDef[]>;
+	/** Bộ hồ sơ riêng theo loại khóa (đợt GPHN không đòi CCHN). Máy chủ cũ không gửi. */
+	by_course_kind?: Partial<Record<CourseKind, Record<RegistrationSource, RegistrationFileKindDef[]>>>;
 }
+
+/** Loại hồ sơ cần nộp của 1 đối tượng ở 1 loại khóa (không có bộ riêng ⇒ bộ ĐTLT). */
+export const attachmentKindsFor = (
+	rules: RegistrationAttachmentRules,
+	source: RegistrationSource,
+	courseKind: CourseKind | undefined,
+): RegistrationFileKindDef[] =>
+	(courseKind && rules.by_course_kind?.[courseKind]?.[source]) || rules.kinds[source] || [];
 
 /** 1 dòng hồ sơ của 1 lượt đăng ký. Luôn có đủ các loại của đối tượng (theo thứ tự trong rules),
  *  thêm dòng 'dossier' ở cuối nếu đơn cũ có file gộp. */

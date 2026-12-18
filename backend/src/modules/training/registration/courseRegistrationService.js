@@ -11,6 +11,7 @@ const { getPool, sql, nowSql } = require('../../../config/db');
 const { isUniqueViolation, constraintName } = require('../../../utils/dbErrors');
 const { badRequest } = require('../../../utils/httpError');
 const { SNAPSHOT_FIELDS, INVOICE_FIELDS, SOURCES } = require('./registrationConstants');
+const { courseKindSql } = require('../courses/courseKind');
 
 // Loại thực thể của file hồ sơ nội viện ở training_files (entity_id = enrollment_id)
 // — tách khỏi 'trainee_document' để file không lẫn vào tab "Hồ sơ" của học viên.
@@ -67,7 +68,8 @@ const pickSnapshot = (snapshot) => {
 // màn tra cứu, cổng nhân viên, quản trị — đỡ mỗi nơi tự JOIN lại).
 const SELECT_REGISTRATION = `
 	SELECT r.*, e.course_id, e.program_id, e.trainee_id, e.status AS enrollment_status, e.registered_at,
-	       c.name AS course_name, tp.name AS program_name, d.name AS department_name
+	       c.name AS course_name, tp.name AS program_name, d.name AS department_name,
+	       ${courseKindSql('c')} AS course_kind
 	FROM course_registrations r
 	JOIN course_enrollments e ON e.id = r.enrollment_id
 	JOIN courses c ON c.id = e.course_id

@@ -1,9 +1,11 @@
-import type {
-	DraftApplicationPayload,
-	DraftProposalPayload,
-	RegistrationAttachmentRules,
-	RegistrationFileKind,
-	RegistrationSource,
+import {
+	attachmentKindsFor,
+	type CourseKind,
+	type DraftApplicationPayload,
+	type DraftProposalPayload,
+	type RegistrationAttachmentRules,
+	type RegistrationFileKind,
+	type RegistrationSource,
 } from '../../api/publicApi';
 import { CheckedFileSlot } from './CheckedFileSlot';
 import { DraftDocuments } from './DraftDocuments';
@@ -11,6 +13,8 @@ import s from '../../pages/CourseRegisterPublic.module.css';
 
 interface Props {
 	source: RegistrationSource;
+	/** Loại khóa đang chọn — đợt GPHN có bộ hồ sơ riêng (không đòi CCHN) */
+	courseKind?: CourseKind;
 	rules: RegistrationAttachmentRules;
 	files: Partial<Record<RegistrationFileKind, File>>;
 	onFile: (kind: RegistrationFileKind, file: File | null) => void;
@@ -24,7 +28,7 @@ interface Props {
 }
 
 // Mục "Hồ sơ đính kèm": mỗi loại hồ sơ bắt buộc 1 ô file (danh sách lấy từ máy chủ — rules.attachments)
-export function StepAttach({ source, rules, files, onFile, errors, application, proposal, nationalId }: Props) {
+export function StepAttach({ source, courseKind, rules, files, onFile, errors, application, proposal, nationalId }: Props) {
 	const internal = source === 'internal';
 	return (
 		<>
@@ -44,7 +48,7 @@ export function StepAttach({ source, rules, files, onFile, errors, application, 
 				</div>
 			)}
 			<div className={s.slotGrid}>
-				{rules.kinds[source].map((k) => (
+				{attachmentKindsFor(rules, source, courseKind).map((k) => (
 					<CheckedFileSlot
 						key={k.key}
 						kind={k.key}

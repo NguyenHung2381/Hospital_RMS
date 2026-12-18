@@ -87,7 +87,7 @@ const getOwn = async (enrollmentId, user) => {
  */
 const assertCanUploadFile = async (enrollmentId, kind, user) => {
 	const reg = await getOwn(enrollmentId, user);
-	if (!UPLOADABLE_KINDS.includes(kind) || !kindDef(reg.source, kind))
+	if (!UPLOADABLE_KINDS.includes(kind) || !kindDef(reg.source, kind, reg.course_kind))
 		throw badRequest('Loại hồ sơ không hợp lệ cho đơn này.');
 	if (!FILE_OPEN_STATUSES.includes(reg.enrollment_status)) throw httpError(409, DOSSIER_LOCKED);
 	return reg;

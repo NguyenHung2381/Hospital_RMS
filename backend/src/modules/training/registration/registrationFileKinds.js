@@ -1,6 +1,7 @@
 // Loại file hồ sơ bắt buộc khi đăng ký khóa ĐTLT theo đối tượng — nguồn duy nhất cho
 // middleware upload, service, màn tra cứu / cổng nhân viên / quản trị. FE nhận qua
-// GET /public/course-registration/rules (attachments.kinds).
+// GET /public/course-registration/rules (attachments.kinds, attachments.by_course_kind).
+// Đợt thực hành GPHN dùng bộ riêng (kindsFor(source, 'gphn')).
 //
 // File THUẦN (không require CSDL / service) để registrationApprovalGate.js, middleware
 // upload và service đều dùng được mà không vòng require.
@@ -77,8 +78,21 @@ const DISPLAY_KINDS = [...ALL_KINDS, ...RETIRED_KINDS];
 // Tên phần multipart khi gửi đăng ký
 const FORM_FIELD = (key) => `files[${key}]`;
 
-const kindsFor = (source) => REGISTRATION_FILE_KINDS[source] ?? [];
-const kindDef = (source, key) => kindsFor(source).find((k) => k.key === key) ?? null;
+// Đợt thực hành GPHN (courseKind.js): người đi thực hành chính là người CHƯA có chứng chỉ /
+// giấy phép hành nghề ⇒ không đòi CCHN. Các loại khác giữ như khóa ĐTLT.
+const NOT_FOR_GPHN = ['license'];
+
+/**
+ * Loại hồ sơ của 1 đối tượng trong 1 loại khóa.
+ * @param {string} source 'internal' | 'external'
+ * @param {string} [courseKind] 'cme' (mặc định) | 'gphn'
+ */
+const kindsFor = (source, courseKind = 'cme') => {
+	const list = REGISTRATION_FILE_KINDS[source] ?? [];
+	return courseKind === 'gphn' ? list.filter((k) => !NOT_FOR_GPHN.includes(k.key)) : list;
+};
+const kindDef = (source, key, courseKind = 'cme') =>
+	kindsFor(source, courseKind).find((k) => k.key === key) ?? null;
 const labelOf = (key) =>
 	key === LEGACY_KIND.key
 		? LEGACY_KIND.label
@@ -88,28 +102,50 @@ const labelOf = (key) =>
  * Khóa loại còn thiếu.
  * @param {string} source 'internal' | 'external'
  * @param {Iterable<string>} presentKinds loại có file còn hiệu lực (chưa xóa, không bị từ chối)
- * @param {{ atSubmit?: boolean }} [opts] atSubmit = lúc gửi đăng ký: chỉ xét loại bắt buộc
- *   (required); mặc định xét cả loại nộp bổ sung sau (later) — dùng cho trạng thái hồ sơ
+ * @param {{ atSubmit?: boolean, courseKind?: string }} [opts] atSubmit = lúc gửi đăng ký: chỉ
+ *   xét loại bắt buộc (required); mặc định xét cả loại nộp bổ sung sau (later) — dùng cho trạng
+ *   thái hồ sơ. courseKind: loại khóa của lượt ghi danh (mặc định 'cme')
  * @returns {string[]}
  */
-const missingKinds = (source, presentKinds, { atSubmit = false } = {}) => {
+const missingKinds = (source, presentKinds, { atSubmit = false, courseKind = 'cme' } = {}) => {
 	const have = new Set(presentKinds);
 	if (source === 'internal' && have.has(LEGACY_KIND.key)) return [];
-	return kindsFor(source)
+	return kindsFor(source, courseKind)
 		.filter((k) => (k.required || (!atSubmit && k.later)) && !have.has(k.key))
 		.map((k) => k.key);
 };
 
-/** Loại đã thôi yêu cầu nhưng đơn cũ có file — để vẫn hiển thị */
-const retiredKindsIn = (presentKinds) => {
+/**
+ * Loại không còn yêu cầu với đơn này nhưng đơn có file — để vẫn hiển thị: loại đã thôi yêu cầu,
+ * và loại của cùng đối tượng mà loại khóa này không đòi (vd CCHN đã nộp cho đợt GPHN trước khi
+ * bỏ yêu cầu). File của đối tượng kia không hiện.
+ * @param {Iterable<string>} presentKinds
+ * @param {string} [source]
+ * @param {string} [courseKind]
+ */
+const retiredKindsIn = (presentKinds, source = null, courseKind = 'cme') => {
 	const have = new Set(presentKinds);
-	return RETIRED_KINDS.filter((k) => have.has(k.key));
+	const listed = new Set(kindsFor(source, courseKind).map((k) => k.key));
+	const stray = (REGISTRATION_FILE_KINDS[source] ?? []).filter(
+		(k) => have.has(k.key) && !listed.has(k.key),
+	);
+	return [...RETIRED_KINDS.filter((k) => have.has(k.key)), ...stray];
 };
 
-/** Mô tả gửi FE (bỏ doc_type). */
+const strip = (list) => list.map(({ doc_type: _d, ...k }) => k);
+/**
+ * Mô tả gửi FE (bỏ doc_type). `kinds` theo đối tượng là bộ của khóa ĐTLT (giữ nguyên hình dạng
+ * cũ); `by_course_kind.gphn` là bộ của đợt thực hành GPHN.
+ */
 const publicKinds = () => ({
-	internal: REGISTRATION_FILE_KINDS.internal.map(({ doc_type: _d, ...k }) => k),
-	external: REGISTRATION_FILE_KINDS.external.map(({ doc_type: _d, ...k }) => k),
+	internal: strip(kindsFor('internal')),
+	external: strip(kindsFor('external')),
+});
+const publicKindsByCourse = () => ({
+	gphn: {
+		internal: strip(kindsFor('internal', 'gphn')),
+		external: strip(kindsFor('external', 'gphn')),
+	},
 });
 
 module.exports = {
@@ -124,4 +160,5 @@ module.exports = {
 	missingKinds,
 	retiredKindsIn,
 	publicKinds,
+	publicKindsByCourse,
 };

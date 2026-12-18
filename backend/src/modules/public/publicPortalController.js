@@ -103,7 +103,11 @@ const register = asyncHandler(async (req, res) => {
 		return created(res, courseRegistration.fakeAck(), REGISTER_MESSAGE);
 	}
 	const byKind = registrationFileService.collectByKind(req.files);
-	registrationFileService.assertSubmission(req.body.source, byKind);
+	registrationFileService.assertSubmission(
+		req.body.source,
+		byKind,
+		await courseRegistration.submissionCourseKind(req.body.course_id),
+	);
 	if (
 		!req.captchaVerified &&
 		!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))

@@ -6,6 +6,7 @@ import { useFormConfig } from '@/shared/formConfig/useFormConfig';
 import PublicLayout from '../../../layouts/PublicLayout';
 import { formatDateOr } from '../../../shared/utils/formatDate';
 import {
+	attachmentKindsFor,
 	checkRegistrationStaff,
 	getCourseRegistrationRules,
 	getOpenCourses,
@@ -365,7 +366,7 @@ export default function CourseRegisterPublic() {
 		} else if (key === 'attach') {
 			if (!rules) e.attachments = 'Chưa tải được danh sách hồ sơ, vui lòng thử lại';
 			else
-				for (const k of rules.attachments.kinds[form.source as RegistrationSource] ?? [])
+				for (const k of attachmentKindsFor(rules.attachments, form.source as RegistrationSource, course?.kind))
 					if (k.required && !attachments[k.key]) e[`file_${k.key}`] = `Vui lòng đính kèm ${k.label.toLowerCase()}`;
 		} else if (key === 'confirm') {
 			if (!form.declared_true) e.declared_true = 'Bạn cần xác nhận cam kết thông tin đúng sự thật để gửi đăng ký';
@@ -431,7 +432,15 @@ export default function CourseRegisterPublic() {
 				...captcha.payload,
 			});
 			// Máy chủ trả cùng 1 hình dạng cho mọi trường hợp (không lộ CCCD / mã nhân viên đã có hay chưa)
-			const res = await registerCourse(payload, attachments);
+			// Chỉ gửi loại thuộc bộ hồ sơ hiện tại: file chọn trước khi đổi sang khóa / đối tượng khác
+			// (vd CCHN của khóa ĐTLT rồi chuyển sang đợt GPHN) máy chủ sẽ từ chối cả lượt
+			const wanted = new Set(
+				rules ? attachmentKindsFor(rules.attachments, form.source as RegistrationSource, course.kind).map((k) => k.key) : [],
+			);
+			const sendFiles = Object.fromEntries(
+				Object.entries(attachments).filter(([k]) => wanted.has(k as RegistrationFileKind)),
+			) as Partial<Record<RegistrationFileKind, File>>;
+			const res = await registerCourse(payload, sendFiles);
 			// Đơn đăng ký học điền sẵn để tải lại ở màn "thành công" (form sắp bị xóa trắng)
 			const application = buildDraftApplication(cfg, form, staffOk ? staff : null, {
 				course_id: courseId,
@@ -739,6 +748,7 @@ export default function CourseRegisterPublic() {
 										)}
 										<StepAttach
 											source={form.source as RegistrationSource}
+											courseKind={course?.kind}
 											rules={rules.attachments}
 											files={attachments}
 											onFile={(kind, file) => {
