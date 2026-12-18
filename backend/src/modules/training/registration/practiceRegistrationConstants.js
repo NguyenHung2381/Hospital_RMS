@@ -29,17 +29,8 @@ const CME_ONLY_FIELDS = [
 	'trainee_type_id',
 ];
 
-// Thời gian đăng ký thực hành (in ra Đơn đề nghị thực hành và cột "Tổng thời gian thực hành")
-// — cách viết giống danh mục chương trình (trainingDuration.formatDuration).
-const PRACTICE_DURATIONS = [
-	'1,5 tháng',
-	'02 tháng',
-	'03 tháng',
-	'05 tháng',
-	'06 tháng',
-	'09 tháng',
-	'12 tháng',
-];
+// Thời gian đăng ký thực hành — khai báo cạnh ô chọn của form (forms không phụ thuộc training)
+const { PRACTICE_DURATIONS } = require('../../forms/formRegistry.practiceRegistration');
 
 // Bản khai → hồ sơ ghi danh (course_enrollments) ngay khi đăng ký: xếp lịch thực hành bắt đầu
 // từ ngày muốn bắt đầu, giữ thời gian người đăng ký chọn (practiceAutoService chỉ điền ô trống).
