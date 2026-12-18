@@ -17,7 +17,7 @@
  *     security: []
  *     responses:
  *       200:
- *         description: "{ version (phiên bản nội quy ghi vào bản khai), rules[], id_issue_places[], attachments: { extensions: ['.pdf','.jpg','.jpeg','.png'], max_size_mb (= UPLOAD_MAX_MB), kinds: { internal: [{ key, label, hint, required, later }], external: [...] } } — hồ sơ bắt buộc theo đối tượng }"
+ *         description: "{ version (phiên bản nội quy ghi vào bản khai), rules[], id_issue_places[], attachments: { extensions: ['.pdf','.jpg','.jpeg','.png'], max_size_mb (= UPLOAD_MAX_MB), kinds: { internal: [{ key, label, hint, required, later }], external: [...] }, by_course_kind: { gphn: { internal, external } } } — hồ sơ bắt buộc theo đối tượng; đợt thực hành GPHN (PublicCourse.kind = 'gphn') dùng by_course_kind.gphn }"
  *       403:
  *         description: Module Đào tạo đang tắt (MODULE_DISABLED)
  *       429:
@@ -74,7 +74,7 @@
  *       `data`; mỗi loại hồ sơ bắt buộc là 1 phần file riêng tên `files[<kind>]` (PDF, JPG hoặc PNG,
  *       mỗi file tối đa UPLOAD_MAX_MB). Nội viện: files[application_signed] (Đơn đăng ký học đã ký) và
  *       files[proposal_approved] (Tờ trình đã duyệt) — bắt buộc. Ngoại viện: files[national_id],
- *       files[degree], files[license] bắt buộc; files[decision] không bắt buộc. Thiếu loại bắt buộc, gửi loại của đối tượng kia hoặc request
+ *       files[degree], files[license] bắt buộc (đợt thực hành GPHN: không có files[license]); files[decision] không bắt buộc. Thiếu loại bắt buộc, gửi loại của đối tượng kia hoặc request
  *       không phải multipart ⇒ 400 trước khi kiểm giới hạn / ghi dữ liệu (honeypot vẫn đứng đầu).
  *       Captcha đi trong header X-Captcha-Token / X-Captcha-Answer và được kiểm TRƯỚC khi nhận file
  *       (thiếu / sai ⇒ 400, không ghi file nào xuống đĩa). Giới hạn theo CCCD / mã NV / họ tên chỉ trừ
@@ -101,7 +101,7 @@
  *               "files[proposal_approved]": { type: string, format: binary, description: 'Nội viện — Tờ trình đã duyệt (bắt buộc)' }
  *               "files[national_id]": { type: string, format: binary, description: 'Ngoại viện — Căn cước công dân' }
  *               "files[degree]": { type: string, format: binary, description: 'Ngoại viện — Bằng tốt nghiệp' }
- *               "files[license]": { type: string, format: binary, description: 'Ngoại viện — Chứng chỉ hành nghề (bắt buộc)' }
+ *               "files[license]": { type: string, format: binary, description: 'Ngoại viện — Chứng chỉ hành nghề (bắt buộc với khóa ĐTLT; đợt thực hành GPHN không nhận)' }
  *               "files[decision]": { type: string, format: binary, description: 'Ngoại viện — Quyết định cử đi học' }
  *         application/json:
  *           schema:

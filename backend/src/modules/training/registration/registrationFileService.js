@@ -56,14 +56,15 @@ const collectByKind = (reqFiles) => {
  * buộc, đúng PDF / JPG / PNG. Lỗi ⇒ 400.
  * @param {string} source 'internal' | 'external'
  * @param {Record<string, any>} byKind
+ * @param {string} [courseKind] loại khóa (courseKind.js) — mặc định 'cme'
  */
-const assertSubmission = (source, byKind) => {
-	const allowed = new Set(kindsFor(source).map((k) => k.key));
+const assertSubmission = (source, byKind, courseKind = 'cme') => {
+	const allowed = new Set(kindsFor(source, courseKind).map((k) => k.key));
 	for (const key of Object.keys(byKind)) {
 		if (!allowed.has(key))
 			throw badRequest(`Hồ sơ "${labelOf(key)}" không thuộc đối tượng đăng ký đã chọn.`);
 	}
-	const missing = missingKinds(source, Object.keys(byKind), { atSubmit: true });
+	const missing = missingKinds(source, Object.keys(byKind), { atSubmit: true, courseKind });
 	if (missing.length)
 		throw badRequest(`Vui lòng đính kèm đủ hồ sơ bắt buộc: ${missing.map(labelOf).join(', ')}.`);
 	for (const file of Object.values(byKind)) {
@@ -100,7 +101,7 @@ const presentKinds = (rows) =>
  * yêu cầu (vd đơn đã ký) và 'dossier' ở cuối nếu đơn cũ có file đó.
  * @param {string} source
  * @param {Array<Record<string, any>>} rows kết quả listFiles
- * @param {{ withUrl?: boolean, withChecks?: boolean, withSignature?: boolean, sigConfig?: any }} [opts]
+ * @param {{ withUrl?: boolean, withChecks?: boolean, withSignature?: boolean, sigConfig?: any, courseKind?: string }} [opts]
  *   withUrl = false ⇒ file_url luôn null; withChecks = false ⇒ check luôn null (công tắc tự kiểm
  *   tra đang tắt); withSignature = false ⇒ check.signature luôn null (công tắc kiểm chữ ký đang
  *   tắt); sigConfig = cấu hình chi tiết kiểm chữ ký (null ⇒ bật hết)
@@ -108,7 +109,13 @@ const presentKinds = (rows) =>
 const summarize = (
 	source,
 	rows,
-	{ withUrl = false, withChecks = true, withSignature = true, sigConfig = null } = {},
+	{
+		withUrl = false,
+		withChecks = true,
+		withSignature = true,
+		sigConfig = null,
+		courseKind = 'cme',
+	} = {},
 ) => {
 	const byKey = new Map(rows.map((r) => [r.kind, r]));
 	const checks = withChecks
@@ -131,15 +138,15 @@ const summarize = (
 			check: checks.get(def.key) ?? null,
 		};
 	};
-	const items = kindsFor(source).map((def) => item(def, false));
-	for (const def of retiredKindsIn(byKey.keys())) items.push(item(def, true));
+	const items = kindsFor(source, courseKind).map((def) => item(def, false));
+	for (const def of retiredKindsIn(byKey.keys(), source, courseKind)) items.push(item(def, true));
 	if (byKey.has(LEGACY_KIND.key)) items.push(item(LEGACY_KIND, true));
 	return items;
 };
 
 /**
  * Hồ sơ của 1 lượt + các loại bắt buộc còn thiếu.
- * @param {Record<string, any>} reg cần enrollment_id và source
+ * @param {Record<string, any>} reg cần enrollment_id, source và course_kind (SELECT_REGISTRATION)
  * @param {{ withUrl?: boolean }} [opts]
  * @returns {Promise<{ files: ReturnType<typeof summarize>, files_missing: string[] }>}
  */
@@ -151,8 +158,14 @@ const describe = async (reg, opts = {}) => {
 		docCheckService.getSignatureConfig(),
 	]);
 	return {
-		files: summarize(reg.source, rows, { ...opts, withChecks, withSignature, sigConfig }),
-		files_missing: missingKinds(reg.source, presentKinds(rows)),
+		files: summarize(reg.source, rows, {
+			...opts,
+			withChecks,
+			withSignature,
+			sigConfig,
+			courseKind: reg.course_kind,
+		}),
+		files_missing: missingKinds(reg.source, presentKinds(rows), { courseKind: reg.course_kind }),
 	};
 };
 
@@ -168,14 +181,14 @@ const dropTmp = (file) => (file?.path ? fs.promises.unlink(file.path).catch(() =
  * chờ duyệt và đơn trỏ đúng bản đó. Bản cũ chỉ bị xóa khi vẫn 'pending' NGAY trong lệnh xóa
  * (cán bộ duyệt xen giữa ⇒ giữ bản đã duyệt và file của nó). Lỗi ⇒ rollback + dọn file mới
  * trên đĩa; file cũ chỉ xóa khỏi đĩa sau khi commit.
- * @param {{ enrollment_id: string, source: string, trainee_id?: string | null }} reg
+ * @param {{ enrollment_id: string, source: string, course_kind?: string, trainee_id?: string | null }} reg
  * @param {string} kind
  * @param {{ originalname: string, filename?: string, path?: string, size?: number, mimetype?: string }} file
  * @param {string | null} actorId
  * @returns {Promise<{ kind: string, uploaded_at: Date | null }>}
  */
 const attach = async (reg, kind, file, actorId) => {
-	const def = kindDef(reg.source, kind);
+	const def = kindDef(reg.source, kind, reg.course_kind);
 	if (!def) {
 		await dropTmp(file);
 		throw badRequest('Loại hồ sơ không hợp lệ cho đơn này.');
@@ -290,13 +303,13 @@ const attach = async (reg, kind, file, actorId) => {
 
 /**
  * Nộp cả bộ file khi gửi đăng ký — lần lượt theo thứ tự loại của đối tượng.
- * @param {{ enrollment_id: string, source: string, trainee_id?: string | null }} reg
+ * @param {{ enrollment_id: string, source: string, course_kind?: string, trainee_id?: string | null }} reg
  * @param {Record<string, any>} byKind
  * @param {string | null} actorId
  */
 const attachAll = async (reg, byKind, actorId) => {
 	const out = [];
-	for (const def of kindsFor(reg.source)) {
+	for (const def of kindsFor(reg.source, reg.course_kind)) {
 		const file = byKind?.[def.key];
 		if (file) out.push(await attach(reg, def.key, file, actorId));
 	}
@@ -308,7 +321,7 @@ const attachAll = async (reg, byKind, actorId) => {
  * nào chưa gắn được. Dùng khi gửi đăng ký công khai — lúc này lượt ghi danh + bản khai đã lưu,
  * nên lỗi một giấy tờ phải trả về mã đăng ký kèm danh sách giấy tờ cần nộp lại (qua Tra cứu
  * đơn), không được làm cả lượt "thất bại" rồi để người đăng ký gửi lại thành đơn trùng.
- * @param {{ enrollment_id: string, source: string, trainee_id?: string | null }} reg
+ * @param {{ enrollment_id: string, source: string, course_kind?: string, trainee_id?: string | null }} reg
  * @param {Record<string, any>} byKind
  * @param {string | null} actorId
  * @returns {Promise<{ attached: { kind: string, uploaded_at: any }[], failed: { kind: string, label: string }[] }>}
@@ -316,7 +329,7 @@ const attachAll = async (reg, byKind, actorId) => {
 const attachEach = async (reg, byKind, actorId) => {
 	const attached = [];
 	const failed = [];
-	for (const def of kindsFor(reg.source)) {
+	for (const def of kindsFor(reg.source, reg.course_kind)) {
 		const file = byKind?.[def.key];
 		if (!file) continue;
 		try {

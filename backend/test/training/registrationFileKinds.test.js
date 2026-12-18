@@ -114,3 +114,44 @@ test('publicKinds: gửi FE đủ key / label / hint / required, bỏ doc_type; 
 	assert.deepEqual(kinds.REGISTRATION_FILE_EXTENSIONS, ['.pdf', '.jpg', '.jpeg', '.png']);
 	assert.equal(kinds.ACCEPT_MESSAGE, 'Hồ sơ chỉ nhận file PDF, JPG hoặc PNG.');
 });
+
+// ─── Đợt thực hành GPHN: người đi thực hành chưa có CCHN ⇒ không đòi CCHN ───
+test('kindsFor / missingKinds gphn: ngoại viện không có CCHN; nội viện như ĐTLT; mặc định là ĐTLT', () => {
+	assert.deepEqual(
+		kinds.kindsFor('external', 'gphn').map((k) => k.key),
+		['national_id', 'degree', 'decision'],
+	);
+	assert.deepEqual(kinds.kindsFor('internal', 'gphn'), kinds.kindsFor('internal'));
+	assert.deepEqual(kinds.kindsFor('external', 'cme'), kinds.kindsFor('external'));
+	assert.deepEqual(
+		kinds.missingKinds('external', ['national_id', 'degree'], { courseKind: 'gphn' }),
+		[],
+	);
+	assert.deepEqual(
+		kinds.missingKinds('external', ['national_id'], { atSubmit: true, courseKind: 'gphn' }),
+		['degree'],
+	);
+	// Không truyền loại khóa ⇒ vẫn đòi CCHN như cũ
+	assert.deepEqual(kinds.missingKinds('external', ['national_id', 'degree']), ['license']);
+	assert.equal(kinds.kindDef('external', 'license', 'gphn'), null);
+	assert.equal(kinds.kindDef('external', 'license').key, 'license');
+});
+
+test('retiredKindsIn: CCHN đã nộp cho đợt GPHN vẫn hiện; file của đối tượng kia không hiện', () => {
+	assert.deepEqual(
+		kinds.retiredKindsIn(['national_id', 'license'], 'external', 'gphn').map((k) => k.key),
+		['license'],
+	);
+	assert.deepEqual(kinds.retiredKindsIn(['license'], 'external', 'cme'), []);
+	assert.deepEqual(kinds.retiredKindsIn(['national_id'], 'internal', 'gphn'), []);
+});
+
+test('publicKindsByCourse: bộ GPHN gửi FE cùng hình dạng, bỏ doc_type', () => {
+	const g = kinds.publicKindsByCourse().gphn;
+	assert.deepEqual(Object.keys(g).sort(), ['external', 'internal']);
+	assert.deepEqual(
+		g.external.map((k) => k.key),
+		['national_id', 'degree', 'decision'],
+	);
+	for (const k of [...g.internal, ...g.external]) assert.equal('doc_type' in k, false);
+});

@@ -19,6 +19,7 @@ const { getPool, sql } = require('../../config/db');
 const traineeService = require('../training/trainees/traineeService');
 const courseEnrollmentService = require('../training/courses/courseEnrollmentService');
 const courseService = require('../training/courses/courseService');
+const { courseKindOf } = require('../training/courses/courseKind');
 const classZaloGroupService = require('../training/courses/classZaloGroupService');
 const courseRegistrationService = require('../training/registration/courseRegistrationService');
 const registrationDocumentService = require('../training/registration/registrationDocumentService');
@@ -26,6 +27,7 @@ const registrationFileService = require('../training/registration/registrationFi
 const {
 	REGISTRATION_FILE_EXTENSIONS,
 	publicKinds,
+	publicKindsByCourse,
 	kindDef,
 } = require('../training/registration/registrationFileKinds');
 const uploadPolicy = require('../../utils/uploadPolicy');
@@ -119,6 +121,8 @@ const getRules = async () => ({
 		extensions: REGISTRATION_FILE_EXTENSIONS,
 		max_size_mb: (await uploadPolicy.getPolicy()).maxSizeMB,
 		kinds: publicKinds(),
+		// Đợt thực hành GPHN: bộ hồ sơ riêng (không có CCHN) — FE chọn theo PublicCourse.kind
+		by_course_kind: publicKindsByCourse(),
 	},
 });
 
@@ -188,7 +192,12 @@ const enrollTrainee = async (ctx, traineeId) => {
 	await formCustomValueService.save('course_registration', enrollment.id, custom);
 	// Bước CUỐI: lỗi 409 ở trên vẫn sang queueUnverified với file chưa bị chuyển đi; giấy tờ lỗi thì không (attachEach)
 	const { failed } = await registrationFileService.attachEach(
-		{ enrollment_id: enrollment.id, source: 'external', trainee_id: traineeId },
+		{
+			enrollment_id: enrollment.id,
+			source: 'external',
+			course_kind: ctx.courseKind,
+			trainee_id: traineeId,
+		},
 		byKind,
 		null,
 	);
@@ -215,12 +224,13 @@ const queueUnverified = async (ctx, { studyingIn = null } = {}) => {
 	return enrollTrainee(ctx, trainee.id);
 };
 
-const registerExternal = async (data, byKind, custom, { consent }) => {
+const registerExternal = async (data, byKind, custom, { consent, courseKind }) => {
 	const snapshot = buildSnapshot(data, { internal: false });
 	const invoice = {};
 	for (const k of INVOICE_FIELDS) invoice[k] = clean(data[k]);
 	const ctx = {
 		consent,
+		courseKind,
 		data,
 		byKind,
 		custom,
@@ -272,7 +282,7 @@ const registerExternal = async (data, byKind, custom, { consent }) => {
 // ─── Nội viện ───────────────────────────────────────────────────────────────
 // Không tin form cho khoa / trình độ: khớp lại mã NV + họ tên, lấy từ hồ sơ nhân sự.
 // Ghi danh bằng registerStaff (dùng / tạo hồ sơ học viên gắn staff_user_id).
-const registerInternal = async (data, byKind, custom, { consent }) => {
+const registerInternal = async (data, byKind, custom, { consent, courseKind }) => {
 	const u = await findStaff(data.full_name, data.staff_number);
 
 	let enrollment;
@@ -314,7 +324,12 @@ const registerInternal = async (data, byKind, custom, { consent }) => {
 	await formCustomValueService.save('course_registration', enrollment.id, custom);
 	// Đơn đã ký + tờ trình đã duyệt — gắn sau cùng; giấy tờ lỗi không làm hỏng cả lượt (attachEach)
 	const { failed } = await registrationFileService.attachEach(
-		{ enrollment_id: enrollment.id, source: 'internal', trainee_id: enrollment.trainee_id ?? null },
+		{
+			enrollment_id: enrollment.id,
+			source: 'internal',
+			course_kind: courseKind,
+			trainee_id: enrollment.trainee_id ?? null,
+		},
 		byKind,
 		null,
 	);
@@ -334,6 +349,14 @@ const getOpenCourse = async (courseId) => {
 	}
 	return course;
 };
+
+/**
+ * Loại khóa (courseKind.js) để kiểm bộ hồ sơ trước khi xử lý đăng ký. Khóa không có / không mở
+ * ⇒ 'cme' — register() vẫn báo lỗi khóa như cũ.
+ * @param {string | null | undefined} courseId
+ */
+const submissionCourseKind = async (courseId) =>
+	courseKindOf(courseId ? await courseService.getById(courseId) : null);
 
 /**
  * Khóa đang mở đăng ký + chương trình đã chọn (tên, học phí). Khóa có chương trình thì phải
@@ -375,10 +398,11 @@ const loadOpenCourse = async (courseId, programId) => {
  */
 const register = async (data, byKind, custom = null, opts = {}) => {
 	// consent: họ tên khai + IP / thiết bị (nội viện ghi theo họ tên trong hồ sơ nhân sự)
-	const extra = { consent: consentInput(data, opts.client) };
 	const course = await getOpenCourse(data.course_id);
+	const courseKind = courseKindOf(course);
+	const extra = { consent: consentInput(data, opts.client), courseKind };
 	// Kiểm lần 2 (controller đã kiểm) trước khi tạo hồ sơ / ghi danh — tránh ghi danh xong mới báo sai file
-	registrationFileService.assertSubmission(data.source, byKind ?? {});
+	registrationFileService.assertSubmission(data.source, byKind ?? {}, courseKind);
 
 	const internal = data.source === 'internal';
 	const reg = internal
@@ -571,7 +595,8 @@ const uploadFile = async (reg, kind, file) => {
 		if (file.path) await fsp.unlink(file.path).catch(() => {});
 		throw err;
 	};
-	if (!kindDef(reg.source, kind)) await reject(badRequest('Loại hồ sơ không hợp lệ cho đơn này.'));
+	if (!kindDef(reg.source, kind, reg.course_kind))
+		await reject(badRequest('Loại hồ sơ không hợp lệ cho đơn này.'));
 	if (!UPLOAD_OPEN_STATUSES.includes(reg.enrollment_status))
 		await reject(
 			httpError(
@@ -598,6 +623,7 @@ module.exports = {
 	renderDraftProposal,
 	uploadFile,
 	staffAttemptKey,
+	submissionCourseKind,
 	STAFF_NOT_FOUND,
 	NOT_FOUND,
 };
