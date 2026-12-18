@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertSvg, CheckSmSvg, SendSvg, RefreshSvg } from '@/assets/icons';
 import type { CustomValues } from '@/shared/formConfig/types';
 import { useFormConfig } from '@/shared/formConfig/useFormConfig';
@@ -12,6 +12,8 @@ import {
 	getOpenCourses,
 	getTraineeTypes,
 	registerCourse,
+	rulesForKind,
+	type CourseKind,
 	type CourseRegistrationRules,
 	type PublicCourse,
 	type RegistrationFileKind,
@@ -53,8 +55,11 @@ import {
 import styles from './PublicPortal.module.css';
 import s from './CourseRegisterPublic.module.css';
 
-// Link chia sẻ thẳng tới 1 khóa: /dang-ky-khoa-hoc?khoa=<id>
+// Link chia sẻ thẳng tới 1 khóa: /dang-ky-khoa-hoc?khoa=<id> (đợt thực hành: /dang-ky-thuc-hanh?khoa=<id>)
 const COURSE_PARAM = 'khoa';
+// Trang của từng loại khóa — link ?khoa=… trỏ nhầm trang thì chuyển sang trang đúng
+const PAGE_OF: Record<CourseKind, string> = { cme: '/dang-ky-khoa-hoc', gphn: '/dang-ky-thuc-hanh' };
+const kindOf = (c: PublicCourse): CourseKind => c.kind ?? 'cme';
 // Cổng nhân viên dẫn sang với ?doi-tuong=noi-vien
 const SOURCE_PARAM = 'doi-tuong';
 
@@ -72,9 +77,15 @@ const SECTIONS: { key: SectionKey; label: string; desc: string }[] = [
 	{ key: 'rules', label: 'Nội quy lớp học', desc: 'Đọc kỹ nội quy rồi xác nhận cam kết thực hiện.' },
 	{ key: 'confirm', label: 'Xác nhận', desc: 'Tích các cam kết rồi bấm "Gửi đăng ký".' },
 ];
+// Trang đăng ký thực hành GPHN: cùng các mục, đổi chữ
+const GPHN_TEXT: Partial<Record<SectionKey, { label: string; desc: string }>> = {
+	course: { label: 'Chọn đợt thực hành', desc: 'Bấm vào đợt thực hành đang mở đăng ký và chọn chương trình thực hành của bạn.' },
+	info: { label: 'Thông tin người thực hành', desc: 'Dùng để lập Sổ thực hành, hợp đồng và giấy xác nhận — vui lòng nhập chính xác.' },
+	rules: { label: 'Nội quy thực hành', desc: 'Đọc kỹ nội quy rồi xác nhận cam kết thực hiện.' },
+};
+const GPHN_SECTIONS = SECTIONS.map((x) => ({ ...x, ...GPHN_TEXT[x.key] }));
 const COUNT = SECTIONS.length;
 const indexOf = (key: SectionKey) => SECTIONS.findIndex((x) => x.key === key);
-const sectionOf = (key: SectionKey) => SECTIONS[indexOf(key)];
 const secId = (i: number) => `sec-${i}`;
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -117,11 +128,17 @@ function Section({ index, title, desc, done, children }: { index: number; title:
 	);
 }
 
-export default function CourseRegisterPublic() {
+/** kind = 'gphn': trang /dang-ky-thuc-hanh — chỉ đợt thực hành GPHN, form 'practice_registration' */
+export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKind }) {
+	const gphn = kind === 'gphn';
+	const sections = gphn ? GPHN_SECTIONS : SECTIONS;
+	const sectionOf = (key: SectionKey) => sections[indexOf(key)];
+	const pageTitle = gphn ? 'Đăng ký thực hành' : 'Đăng ký khóa học';
+	const navigate = useNavigate();
 	const [params, setParams] = useSearchParams();
 	// Bản nháp: chỉ khôi phục khi link không trỏ tới khóa khác
 	const [draft] = useState(() => {
-		const d = loadDraft();
+		const d = loadDraft(kind);
 		const wanted = params.get(COURSE_PARAM);
 		return d && draftHasInput(d) && (!wanted || wanted === d.courseId) ? d : null;
 	});
@@ -167,7 +184,7 @@ export default function CourseRegisterPublic() {
 	const [serverError, setServerError] = useState('');
 	const [done, setDone] = useState<RegisterDone | null>(null);
 	// Nhãn / bắt buộc / giới hạn / trường tùy chỉnh theo Cấu hình form
-	const cfg = useFormConfig('course_registration', 'public');
+	const cfg = useFormConfig(gphn ? 'practice_registration' : 'course_registration', 'public');
 	const [custom, setCustomState] = useState<CustomValues>(draft?.custom ?? {});
 	const [focusTick, setFocusTick] = useState(0);
 
@@ -237,11 +254,18 @@ export default function CourseRegisterPublic() {
 
 	useEffect(() => {
 		Promise.all([getOpenCourses(), getTraineeTypes()])
-			.then(([c, t]) => {
+			.then(([all, t]) => {
+				const wanted = params.get(COURSE_PARAM);
+				// Link tới khóa của loại kia (link cũ /dang-ky-khoa-hoc?khoa=<đợt GPHN>) ⇒ sang trang đúng, giữ tham số
+				const other = wanted ? all.find((x) => x.id === wanted && kindOf(x) !== kind) : undefined;
+				if (other) {
+					navigate(`${PAGE_OF[kindOf(other)]}?${params.toString()}`, { replace: true });
+					return;
+				}
+				const c = all.filter((x) => kindOf(x) === kind);
 				setCourses(c);
 				setTraineeTypes(t);
 				// Thứ tự ưu tiên: link ?khoa=… → khóa trong bản nháp → chỉ có đúng 1 khóa đang mở
-				const wanted = params.get(COURSE_PARAM);
 				const linked = wanted ? c.find((x) => x.id === wanted) : undefined;
 				if (wanted && !linked) setLinkMissing(true);
 				const drafted = !wanted && draft?.courseId ? c.find((x) => x.id === draft.courseId) : undefined;
@@ -319,9 +343,9 @@ export default function CourseRegisterPublic() {
 
 	useEffect(() => {
 		if (done) return;
-		const t = window.setTimeout(() => saveDraft({ courseId, programId, form, custom, staff }), 400);
+		const t = window.setTimeout(() => saveDraft({ courseId, programId, form, custom, staff }, kind), 400);
 		return () => window.clearTimeout(t);
-	}, [done, courseId, programId, form, custom, staff]);
+	}, [done, courseId, programId, form, custom, staff, kind]);
 
 	// ─── Kiểm tra & báo lỗi ───────────────────────────────────────────────────
 
@@ -350,7 +374,7 @@ export default function CourseRegisterPublic() {
 	const sectionErrors = (key: SectionKey): Errors => {
 		const e: Errors = {};
 		if (key === 'course') {
-			if (!courseId) e.course = 'Vui lòng chọn khóa học muốn đăng ký';
+			if (!courseId) e.course = gphn ? 'Vui lòng chọn đợt thực hành muốn đăng ký' : 'Vui lòng chọn khóa học muốn đăng ký';
 			else if (course?.programs.length && !programId) e.program = 'Vui lòng chọn 1 chương trình trong khóa';
 		} else if (key === 'rules') {
 			if (!rules) e.rules = 'Chưa tải được nội quy, vui lòng thử lại';
@@ -362,7 +386,7 @@ export default function CourseRegisterPublic() {
 					? 'Bấm "Kiểm tra" để xác nhận mã nhân viên và họ tên'
 					: 'Vui lòng nhập mã nhân viên và họ tên';
 		} else if (key === 'info') {
-			Object.assign(e, validateInfo(cfg, form, custom, skipKnown));
+			Object.assign(e, validateInfo(cfg, form, custom, skipKnown, kind));
 		} else if (key === 'attach') {
 			if (!rules) e.attachments = 'Chưa tải được danh sách hồ sơ, vui lòng thử lại';
 			else
@@ -430,7 +454,7 @@ export default function CourseRegisterPublic() {
 				program_id: programId || undefined,
 				custom,
 				...captcha.payload,
-			});
+			}, kind);
 			// Máy chủ trả cùng 1 hình dạng cho mọi trường hợp (không lộ CCCD / mã nhân viên đã có hay chưa)
 			// Chỉ gửi loại thuộc bộ hồ sơ hiện tại: file chọn trước khi đổi sang khóa / đối tượng khác
 			// (vd CCHN của khóa ĐTLT rồi chuyển sang đợt GPHN) máy chủ sẽ từ chối cả lượt
@@ -445,8 +469,8 @@ export default function CourseRegisterPublic() {
 			const application = buildDraftApplication(cfg, form, staffOk ? staff : null, {
 				course_id: courseId,
 				program_id: programId || undefined,
-			});
-			clearDraft();
+			}, kind);
+			clearDraft(kind);
 			// Đăng ký đã ghi xong; cập nhật hồ sơ học viên lỗi thì chỉ báo, không làm hỏng đăng ký
 			let profileUpdate: RegisterDone['profileUpdate'];
 			if (fromAccount) {
@@ -473,6 +497,7 @@ export default function CourseRegisterPublic() {
 				filesFailed: (res.files_failed ?? []).map((f) => f.label),
 				zaloUrl: res.zalo_group_url ?? null,
 				profileUpdate,
+				kind,
 			});
 			setForm(EMPTY_FORM);
 			setCustomState({});
@@ -499,7 +524,7 @@ export default function CourseRegisterPublic() {
 	};
 
 	const restart = () => {
-		clearDraft();
+		clearDraft(kind);
 		setDone(null);
 		setAttachments({});
 		setErrors({});
@@ -519,7 +544,7 @@ export default function CourseRegisterPublic() {
 	};
 
 	const discardDraft = () => {
-		clearDraft();
+		clearDraft(kind);
 		setRestored(false);
 		setForm({ ...EMPTY_FORM, source: '' });
 		setCustomState({});
@@ -544,7 +569,7 @@ export default function CourseRegisterPublic() {
 
 	if (done) {
 		return (
-			<PublicLayout title='Đăng ký khóa học'>
+			<PublicLayout title={pageTitle}>
 				<RegisterSuccess
 					done={done}
 					onRestart={restart}
@@ -576,9 +601,15 @@ export default function CourseRegisterPublic() {
 	const errorCount = Object.values(errors).filter(Boolean).length;
 	const courseDesc = course
 		? course.programs.length > 1
-			? 'Khóa học có nhiều chương trình — chọn 1 chương trình bạn muốn theo học.'
-			: 'Kiểm tra thông tin khóa học đã chọn.'
+			? gphn
+				? 'Đợt thực hành có nhiều chương trình — chọn chương trình đúng văn bằng của bạn.'
+				: 'Khóa học có nhiều chương trình — chọn 1 chương trình bạn muốn theo học.'
+			: gphn
+				? 'Kiểm tra thông tin đợt thực hành đã chọn.'
+				: 'Kiểm tra thông tin khóa học đã chọn.'
 		: sectionOf('course').desc;
+	// Nội quy + câu cam kết theo loại khóa (trang thực hành: Nội quy thực hành)
+	const shownRules = rules && rulesForKind(rules, kind);
 	const lockedNote = (
 		<div className={s.note}>
 			Hoàn tất mục {indexOf('who') + 1} «{sectionOf('who').label}» để điền tiếp phần này
@@ -589,7 +620,7 @@ export default function CourseRegisterPublic() {
 	return (
 		<PublicLayout
 			plain
-			title='Đăng ký khóa học'
+			title={pageTitle}
 			subtitle='Điền các mục trên cùng một trang rồi bấm "Gửi đăng ký". Thông tin bạn nhập được giữ lại nếu lỡ tải lại trang.'
 		>
 			<div className={s.layout}>
@@ -655,11 +686,22 @@ export default function CourseRegisterPublic() {
 						</div>
 					)}
 
-					<RegisterProvider value={{ cfg, form, errors, setField, traineeTypes, isKnown }}>
+					<RegisterProvider
+						value={{
+							cfg,
+							form,
+							errors,
+							setField,
+							traineeTypes,
+							isKnown,
+							kind,
+							practiceDurations: rules?.by_course_kind?.gphn?.practice_durations,
+						}}
+					>
 						<div className={s.sections}>
 							<Section
 								{...sec('course')}
-								title={course ? 'Khóa học & chương trình' : sectionOf('course').label}
+								title={course ? (gphn ? 'Đợt thực hành & chương trình' : 'Khóa học & chương trình') : sectionOf('course').label}
 								desc={courseDesc}
 							>
 								<StepCourse
@@ -677,6 +719,7 @@ export default function CourseRegisterPublic() {
 										clearError('program');
 									}}
 									error={errors.course ?? errors.program}
+									noun={gphn ? 'đợt' : 'khóa'}
 								/>
 							</Section>
 
@@ -764,10 +807,16 @@ export default function CourseRegisterPublic() {
 											nationalId={form.national_id}
 											application={
 												courseReady && (internal ? staffOk : !!form.full_name.trim())
-													? buildDraftApplication(cfg, form, staffOk ? staff : null, {
-															course_id: courseId,
-															program_id: programId || undefined,
-														})
+													? buildDraftApplication(
+															cfg,
+															form,
+															staffOk ? staff : null,
+															{
+																course_id: courseId,
+																program_id: programId || undefined,
+															},
+															kind,
+														)
 													: undefined
 											}
 											proposal={
@@ -788,7 +837,8 @@ export default function CourseRegisterPublic() {
 
 							<Section {...sec('rules')}>
 								<StepRules
-									rules={rules}
+									rules={shownRules}
+									title={gphn ? 'Nội quy thực hành' : undefined}
 									loadError={rulesError}
 									onRetry={loadRules}
 									accepted={form.rules_accepted}
@@ -804,7 +854,7 @@ export default function CourseRegisterPublic() {
 								<StepConfirm
 									form={form}
 									captchaField={captcha.field}
-									consent={rules?.consent ?? null}
+									consent={shownRules?.consent ?? null}
 									onChange={(patch) => {
 										setForm((f) => ({ ...f, ...patch }));
 										clearError(...Object.keys(patch));
@@ -841,7 +891,7 @@ export default function CourseRegisterPublic() {
 									className={s.nextLink}
 									onClick={() => scrollToSection(nextIndex)}
 								>
-									Còn {COUNT - doneCount} mục · Tới mục {nextIndex + 1}: {SECTIONS[nextIndex].label}
+									Còn {COUNT - doneCount} mục · Tới mục {nextIndex + 1}: {sections[nextIndex].label}
 								</button>
 							) : (
 								<span className={s.submitNote}>
@@ -867,7 +917,7 @@ export default function CourseRegisterPublic() {
 					<h2 className={s.summaryTitle}>Tóm tắt đăng ký</h2>
 					<dl className={s.summaryList}>
 						<div>
-							<dt>Khóa học</dt>
+							<dt>{gphn ? 'Đợt thực hành' : 'Khóa học'}</dt>
 							<dd className={course ? '' : s.muted}>{course?.name ?? 'Chưa chọn'}</dd>
 						</div>
 						{!!course?.programs.length && (
@@ -878,7 +928,7 @@ export default function CourseRegisterPublic() {
 						)}
 						{course?.start_date && (
 							<div>
-								<dt>Khai giảng</dt>
+								<dt>{gphn ? 'Bắt đầu' : 'Khai giảng'}</dt>
 								<dd>{formatDateOr(course.start_date)}</dd>
 							</div>
 						)}
@@ -890,17 +940,17 @@ export default function CourseRegisterPublic() {
 						)}
 						{!!program?.tuition_fee && (
 							<div>
-								<dt>Học phí</dt>
+								<dt>{gphn ? 'Chi phí' : 'Học phí'}</dt>
 								<dd>{Number(program.tuition_fee).toLocaleString('vi-VN')} đ</dd>
 							</div>
 						)}
 						<div>
-							<dt>Học viên</dt>
+							<dt>{gphn ? 'Người thực hành' : 'Học viên'}</dt>
 							<dd className={form.full_name.trim() ? '' : s.muted}>{form.full_name.trim() || 'Chưa nhập'}</dd>
 						</div>
 					</dl>
 					<ol className={s.checklist}>
-						{SECTIONS.map((st, i) => {
+						{sections.map((st, i) => {
 							const ok = sectionDone[i];
 							return (
 								<li

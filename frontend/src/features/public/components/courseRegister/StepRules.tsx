@@ -5,6 +5,8 @@ import { RefreshSvg } from '@/assets/icons';
 
 interface Props {
 	rules: CourseRegistrationRules | null;
+	/** Tên nội quy hiển thị — trang đăng ký thực hành: "Nội quy thực hành" */
+	title?: string;
 	loadError: string;
 	onRetry: () => void;
 	accepted: boolean;
@@ -16,7 +18,7 @@ const HAS_IO = typeof IntersectionObserver !== 'undefined';
 
 // Mục "Nội quy lớp học" (sát cuối trang): đọc hết nội quy rồi mới tích được ô cam kết.
 // Câu cam kết lấy nguyên văn từ máy chủ — đúng câu sẽ lưu vào bản ghi xác nhận điện tử.
-export function StepRules({ rules, loadError, onRetry, accepted, onAccept, error }: Props) {
+export function StepRules({ rules, title = 'Nội quy lớp học', loadError, onRetry, accepted, onAccept, error }: Props) {
 	const boxRef = useRef<HTMLDivElement>(null);
 	const [readAll, setReadAll] = useState(false);
 
@@ -62,20 +64,22 @@ export function StepRules({ rules, loadError, onRetry, accepted, onAccept, error
 				</span>
 			</div>
 		) : (
-			<p className={s.muted}>Đang tải nội quy lớp học...</p>
+			<p className={s.muted}>Đang tải {title.toLowerCase()}...</p>
 		);
 	}
 	// Bản nháp đã tích từ trước thì không bắt đọc lại
 	const canAccept = readAll || accepted;
 	return (
 		<>
-			<p className={s.rulesMeta}>Nội quy lớp học — phiên bản {rules.version}</p>
+			<p className={s.rulesMeta}>
+				{title} — phiên bản {rules.version}
+			</p>
 			<div
 				ref={boxRef}
 				className={s.rulesBox}
 				tabIndex={0}
 				role='region'
-				aria-label='Nội quy lớp học — dùng phím mũi tên để cuộn'
+				aria-label={`${title} — dùng phím mũi tên để cuộn`}
 				onScroll={checkEnd}
 			>
 				<ol className={s.rulesList}>

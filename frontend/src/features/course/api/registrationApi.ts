@@ -206,10 +206,18 @@ export const REGISTRATION_FIELD_LABELS: Record<string, string> = {
 	invoice_tax_code: 'Mã số thuế',
 	invoice_budget_code: 'Mã đơn vị quan hệ ngân sách',
 	invoice_email: 'Email nhận hóa đơn',
+	// Đợt thực hành GPHN
+	birth_province: 'Nơi sinh (tỉnh)',
+	graduated_date: 'Ngày tốt nghiệp',
+	degree_issued_date: 'Ngày cấp bằng',
+	practice_duration: 'Thời gian đăng ký thực hành',
+	desired_start_date: 'Ngày muốn bắt đầu thực hành',
+	sending_unit: 'Đơn vị cử đi',
+	vehicle_plate: 'Biển số xe',
 };
 
 export const REGISTRATION_FIELD_GROUPS: { title: string; keys: string[] }[] = [
-	{ title: 'Thông tin cá nhân', keys: ['full_name', 'dob', 'gender', 'ethnicity', 'hometown'] },
+	{ title: 'Thông tin cá nhân', keys: ['full_name', 'dob', 'gender', 'birth_province', 'ethnicity', 'hometown'] },
 	{ title: 'Căn cước công dân', keys: ['national_id', 'national_id_issued_date', 'national_id_issued_place'] },
 	{ title: 'Liên hệ', keys: ['permanent_address', 'address', 'phone', 'email'] },
 	{
@@ -217,12 +225,15 @@ export const REGISTRATION_FIELD_GROUPS: { title: string; keys: string[] }[] = [
 		keys: [
 			'qualification',
 			'graduated_school',
+			'graduated_date',
+			'degree_issued_date',
 			'graduated_year',
 			'graduated_major',
 			'degree_number',
 			'degree_registry_number',
 		],
 	},
+	{ title: 'Thực hành', keys: ['practice_duration', 'desired_start_date', 'sending_unit', 'vehicle_plate'] },
 	{
 		title: 'Công tác',
 		keys: ['staff_number', 'department_id', 'workplace', 'work_specialty', 'work_seniority', 'trainee_type_id'],

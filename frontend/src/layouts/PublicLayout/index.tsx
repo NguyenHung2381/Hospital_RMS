@@ -20,6 +20,7 @@ const SECTIONS: Record<
 		other: ['/de-xuat-de-tai', 'Cổng nghiên cứu khoa học'],
 		nav: [
 			['/dang-ky-khoa-hoc', 'Đăng ký khóa học'],
+			['/dang-ky-thuc-hanh', 'Đăng ký thực hành'],
 			['/tra-cuu-don-dang-ky', 'Theo dõi đơn đăng ký'],
 			['/tra-cuu-ket-qua', 'Tra cứu điểm và chứng chỉ'],
 			['/cong-khai-dao-tao', 'Chương trình và kế hoạch'],

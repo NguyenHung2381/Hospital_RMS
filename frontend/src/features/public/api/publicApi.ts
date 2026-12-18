@@ -183,6 +183,14 @@ export interface RegisterPayload {
 	work_specialty?: string;
 	work_seniority?: string;
 	trainee_type_id?: string;
+	/** Đợt thực hành GPHN (form 'practice_registration') */
+	birth_province?: string;
+	graduated_date?: string;
+	degree_issued_date?: string;
+	practice_duration?: string;
+	desired_start_date?: string;
+	sending_unit?: string;
+	vehicle_plate?: string;
 	/** Chỉ nội viện */
 	staff_number?: string;
 	department_id?: string;
@@ -316,6 +324,8 @@ export const registerCourse = (data: RegisterPayload, files: Partial<Record<Regi
 export interface CourseRegistrationRules {
 	version: string;
 	rules: string[];
+	/** Đợt thực hành GPHN: Nội quy thực hành + lựa chọn thời gian đăng ký thực hành */
+	by_course_kind?: { gphn?: { version: string; rules: string[]; practice_durations?: string[] } };
 	/** Gợi ý "Nơi cấp" CCCD */
 	id_issue_places: string[];
 	attachments: RegistrationAttachmentRules;
@@ -325,6 +335,8 @@ export interface CourseRegistrationRules {
 export interface RegistrationConsentText {
 	version: string;
 	commitments: { rules: string; declared: string; data: string; sensitive?: string };
+	/** Đợt thực hành GPHN: câu cam kết theo Nội quy thực hành */
+	commitments_by_course_kind?: { gphn?: { rules?: string } };
 	signature_note: string;
 	/** Thông báo xử lý dữ liệu cá nhân — người đăng ký đọc trước khi đồng ý */
 	privacy_notice?: PrivacyNotice;
@@ -393,6 +405,8 @@ export const findRegistrationsByNationalId = (national_id: string) =>
 export interface RegistrationEditable {
 	registration_code: string;
 	source: RegistrationSource;
+	/** Loại khóa của đơn — 'gphn' sửa bằng bộ ô của form đăng ký thực hành */
+	course_kind?: CourseKind;
 	enrollment_status: string | null;
 	/** Còn chờ duyệt và chưa sửa quá số lần cho phép */
 	can_edit: boolean;
@@ -947,3 +961,18 @@ export const submitSeminarTest =(code: string, testId: string, answers: (number 
 		method: 'POST',
 		body: JSON.stringify({ answers }),
 	});
+
+/** Nội quy + câu cam kết nội quy theo loại khóa (đợt thực hành GPHN: Nội quy thực hành) */
+export function rulesForKind(rules: CourseRegistrationRules, kind: CourseKind | undefined): CourseRegistrationRules {
+	const g = kind === 'gphn' ? rules.by_course_kind?.gphn : undefined;
+	if (!g) return rules;
+	const commitment = rules.consent.commitments_by_course_kind?.gphn?.rules;
+	return {
+		...rules,
+		version: g.version,
+		rules: g.rules,
+		consent: commitment
+			? { ...rules.consent, commitments: { ...rules.consent.commitments, rules: commitment } }
+			: rules.consent,
+	};
+}

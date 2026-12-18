@@ -109,6 +109,8 @@ const getEditable = async (reg) => {
 	return {
 		registration_code: reg.registration_code,
 		source: reg.source,
+		// 'gphn': form sửa dùng bộ ô của form đăng ký thực hành
+		course_kind: reg.course_kind ?? 'cme',
 		enrollment_status: reg.enrollment_status ?? null,
 		can_edit: canEdit(reg),
 		closed_reason: !AMEND_STATUSES.includes(reg.enrollment_status)

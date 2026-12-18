@@ -37,10 +37,13 @@ export function StepAttach({ source, courseKind, rules, files, onFile, errors, a
 				<DraftDocuments
 					application={application}
 					proposal={proposal}
+					courseKind={courseKind}
 				/>
 			)}
 			{internal ? (
-				<h3 className={s.attachTitle}>Đính kèm đơn đăng ký học đã ký và tờ trình đã duyệt</h3>
+				<h3 className={s.attachTitle}>
+					Đính kèm {courseKind === 'gphn' ? 'đơn đề nghị thực hành' : 'đơn đăng ký học'} đã ký và tờ trình đã duyệt
+				</h3>
 			) : (
 				<div className={s.note}>
 					Đính kèm các giấy tờ bên dưới, mỗi ô 1 file (PDF, JPG hoặc PNG); ô không bắt buộc được để trống. Phòng Đào

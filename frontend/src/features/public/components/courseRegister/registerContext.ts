@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { FormConfig } from '@/shared/formConfig/useFormConfig';
+import type { CourseKind } from '../../api/publicApi';
 import type { RegForm } from '../../utils/courseRegisterFields';
 import { PUBLIC_FIELD } from '../../utils/fieldClasses';
 import s from '../../pages/CourseRegisterPublic.module.css';
@@ -15,6 +16,10 @@ interface RegisterCtx {
 	traineeTypes: { id: string; name: string }[];
 	/** Nội viện: ô hồ sơ nhân viên trong CSDL đã có ⇒ ẩn, máy chủ tự điền khi gửi */
 	isKnown?: (key: string) => boolean;
+	/** Loại khóa: 'gphn' = form đăng ký thực hành (nhãn / bộ ô riêng). Mặc định 'cme' */
+	kind?: CourseKind;
+	/** Lựa chọn "Thời gian đăng ký thực hành" theo máy chủ */
+	practiceDurations?: string[];
 }
 
 const Ctx = createContext<RegisterCtx | null>(null);

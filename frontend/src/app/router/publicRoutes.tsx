@@ -108,7 +108,20 @@ export const publicRoutes: RouteObject[] = [
 		path: '/dang-ky-khoa-hoc',
 		element: (
 			<LazyRoute title='Đăng ký khóa học'>
-				<CourseRegisterPublic />
+				{/* key: 2 trang cùng component — đổi trang (link ?khoa= trỏ nhầm loại) phải dựng lại từ đầu */}
+				<CourseRegisterPublic key='cme' />
+			</LazyRoute>
+		),
+	},
+	{
+		// Đăng ký thực hành cấp giấy phép hành nghề (đợt thực hành GPHN) — form 'practice_registration'
+		path: '/dang-ky-thuc-hanh',
+		element: (
+			<LazyRoute title='Đăng ký thực hành'>
+				<CourseRegisterPublic
+					key='gphn'
+					kind='gphn'
+				/>
 			</LazyRoute>
 		),
 	},
