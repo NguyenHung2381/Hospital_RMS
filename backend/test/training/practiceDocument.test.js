@@ -471,3 +471,27 @@ test('giấy xác nhận ĐD: HSCC chen giữa ⇒ tách đợt Điều dưỡng
 		],
 	);
 });
+
+test('giấy giới thiệu: ngày ký lùi 2 ngày, rơi T7 / CN hoặc ngày nghỉ lễ thì lùi tiếp', () => {
+	const { holidayCalendar } = require('../../src/utils/classDates');
+	const rec = (start, holidays) => ({
+		...REC,
+		holidays,
+		rotations: [{ ...REC.rotations[0], start_date: start, result: 'pending' }],
+	});
+	const signed = (r) => {
+		const f = buildFields(r, r.rotations[0]);
+		return `${f.gtk_ngay}/${f.gtk_thang}/${f.gtk_nam}`;
+	};
+	// Vào khoa thứ Năm 03/09/2026 ⇒ lùi 2 ngày = thứ Ba 01/09 (chưa có lịch lễ ⇒ như cũ)
+	assert.equal(signed(rec('2026-09-03', null)), '01/09/2026');
+	// 01/09 nghỉ lễ ⇒ lùi tiếp về thứ Hai 31/08
+	const cal = holidayCalendar({ text: '01/09/2026, 02/09/2026', auto: false });
+	assert.equal(signed(rec('2026-09-03', cal)), '31/08/2026');
+	// Vào khoa thứ Sáu 04/09 ⇒ lùi 2 ngày = 02/09 (lễ) ⇒ 01/09 (lễ) ⇒ thứ Hai 31/08
+	assert.equal(signed(rec('2026-09-04', cal)), '31/08/2026');
+	// Vào khoa thứ Ba 01/09 ⇒ lùi 2 ngày = CN 30/08 ⇒ T7 ⇒ thứ Sáu 28/08
+	assert.equal(signed(rec('2026-09-01', cal)), '28/08/2026');
+	// Vào khoa thứ Hai 07/09 ⇒ lùi 2 ngày = CN 05/09 ⇒ thứ Sáu 04/09 (không lễ) — giữ ý PR #187
+	assert.equal(signed(rec('2026-09-07', cal)), '04/09/2026');
+});

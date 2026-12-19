@@ -517,13 +517,23 @@ const getStatus = async (reg) => {
 	};
 };
 
-// Trang Theo dõi đơn đăng ký: chỉ nhập số CCCD (quyết định 2026-12-03 — chấp nhận ai biết CCCD
-// là xem được đơn; chỉ chặn dò hàng loạt bằng giới hạn lượt theo IP + lượt sai theo CCCD ở
-// controller). Không có đơn nào ⇒ 404 như sai mã, để guarded() trừ ngân sách lượt sai.
-const NID_NOT_FOUND = 'Không tìm thấy đăng ký nào với số CCCD này.';
+// Trang Theo dõi đơn đăng ký: số CCCD + ngày sinh. Trước đây chỉ CCCD (quyết định 2026-12-03),
+// lệch với Tra cứu kết quả học tập (/public/lookup: CCCD + ngày sinh + họ tên) — CCCD 12 số có
+// cấu trúc (mã tỉnh, giới tính, năm sinh) nên chỉ CCCD thì dò được đơn (họ tên, khóa, giấy tờ)
+// của người khác. Ngày sinh so với bản khai của đơn, đơn thiếu ngày sinh trong bản khai thì so
+// với hồ sơ học viên của lượt ghi danh. Sai CCCD / sai ngày sinh / không có đơn ⇒ cùng 1 lỗi
+// 404, để guarded() ở controller trừ ngân sách lượt sai theo CCCD (như /public/lookup).
+const NID_NOT_FOUND = 'Không tìm thấy đăng ký nào khớp số CCCD và ngày sinh đã nhập.';
+
 // Kèm yêu cầu về dữ liệu cá nhân đã gửi + kết quả (chỉ ở tra cứu theo CCCD, không ở tra theo email)
-const findByNationalId = async (nationalId) => {
-	const regs = await courseRegistrationService.listByNationalId(nationalId);
+const findByNationalId = async (nationalId, dob) => {
+	const dobKey = toDateKey(dob);
+	// trainee_dob: ngày sinh hồ sơ học viên — cho đơn mà bản khai không có ngày sinh
+	const regs = dobKey
+		? (await courseRegistrationService.listByNationalId(nationalId)).filter(
+				(reg) => (toDateKey(reg.snapshot?.dob) ?? toDateKey(reg.trainee_dob)) === dobKey,
+			)
+		: [];
 	if (!regs.length) throw httpError(404, NID_NOT_FOUND);
 	return Promise.all(
 		regs.map(async (reg) => ({

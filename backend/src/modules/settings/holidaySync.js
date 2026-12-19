@@ -246,6 +246,13 @@ const currentSettings = async () => ({
 });
 
 /**
+ * Lịch ngày nghỉ lễ ĐANG ÁP DỤNG (tự tính + nhập tay, trừ ngày bị bỏ) — `isHoliday('YYYY-MM-DD')`
+ * cho mọi chỗ tính ngày làm việc / sinh buổi học (gợi ý ngày lớp, mốc báo chuyển khoa, giấy
+ * giới thiệu, sinh buổi theo thứ) — đọc cấu hình 1 lần cho cả lượt tính.
+ */
+const currentCalendar = async () => holidayCalendar(await currentSettings());
+
+/**
  * Ngày nghỉ lễ ĐANG ÁP DỤNG của 1 năm (tự tính + nhập tay, trừ ngày bị bỏ) — để các lịch học
  * tô ngày lễ. Ngày nhập tay trùng ngày của lịch đồng bộ thì lấy tên ở đó.
  * @param {number} year
@@ -285,6 +292,7 @@ module.exports = {
 	suggestionsFor,
 	effectiveHolidays,
 	currentSettings,
+	currentCalendar,
 	validateSetting,
 	// test
 	_fetchIcs: fetchIcs,

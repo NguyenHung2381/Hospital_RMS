@@ -15,7 +15,13 @@ const { scopeOf } = require('../../../permissions/authz');
 const { todayKeyVN } = require('../../../utils/vnDate');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
 const { INTERNAL_TRAINEE_SQL } = require('../trainees/traineeInternal');
-const { noticeDays, noticeDate, coursePhase, rotationPhase } = require('./practiceTimeline');
+const {
+	noticeDays,
+	workCalendar,
+	noticeDate,
+	coursePhase,
+	rotationPhase,
+} = require('./practiceTimeline');
 
 const GPHN_TYPE = 'TRNTP-GPHN';
 
@@ -61,7 +67,7 @@ const scopeWhere = (req, actor, { programId = null } = {}) => {
  * Các vòng của mọi hồ sơ trong phạm vi — để vẽ thanh tiến độ (mỗi đoạn 1 khoa).
  * @returns {Promise<Map<string, object[]>>} enrollment_id → vòng theo thứ tự
  */
-const loadSegments = async (pool, actor, opts, today, notice) => {
+const loadSegments = async (pool, actor, opts, today, notice, cal) => {
 	const req = pool.request();
 	const where = scopeWhere(req, actor, opts);
 	const r = await req.query(`
@@ -77,8 +83,8 @@ const loadSegments = async (pool, actor, opts, today, notice) => {
 	const map = new Map();
 	for (const x of r.recordset) {
 		const { enrollment_id: eid, ...seg } = x;
-		seg.phase = rotationPhase(seg, today, notice);
-		seg.notice_date = seg.end_date ? noticeDate(seg.end_date, notice) : null;
+		seg.phase = rotationPhase(seg, today, notice, cal);
+		seg.notice_date = seg.end_date ? noticeDate(seg.end_date, notice, cal) : null;
 		if (!map.has(eid)) map.set(eid, []);
 		map.get(eid).push(seg);
 	}
@@ -94,7 +100,7 @@ const loadSegments = async (pool, actor, opts, today, notice) => {
 const list = async (actor = null, opts = {}) => {
 	const pool = await getPool();
 	const today = todayKeyVN();
-	const notice = await noticeDays();
+	const [notice, cal] = await Promise.all([noticeDays(), workCalendar()]);
 	const req = pool.request().input('today', sql.Date, today);
 	const where = scopeWhere(req, actor, opts);
 	const rowsP = req.query(`
@@ -148,7 +154,7 @@ const list = async (actor = null, opts = {}) => {
     ORDER BY e.registered_at DESC`);
 	const [r, segments] = await Promise.all([
 		rowsP,
-		opts.withSegments ? loadSegments(pool, actor, opts, today, notice) : null,
+		opts.withSegments ? loadSegments(pool, actor, opts, today, notice, cal) : null,
 	]);
 	return r.recordset.map((row) => {
 		const practicing = row.stage === 'practicing';
@@ -158,16 +164,19 @@ const list = async (actor = null, opts = {}) => {
 						{ start_date: row.current_start_date, end_date: row.current_end_date },
 						today,
 						notice,
+						cal,
 					)
 				: null;
 		return {
 			...row,
 			phase:
 				practicing || row.stage === 'completed' || row.stage === 'dropped'
-					? coursePhase(row, today, notice)
+					? coursePhase(row, today, notice, cal)
 					: null,
 			current_phase: currentPhase,
-			current_notice_date: row.current_end_date ? noticeDate(row.current_end_date, notice) : null,
+			current_notice_date: row.current_end_date
+				? noticeDate(row.current_end_date, notice, cal)
+				: null,
 			switch_soon: currentPhase === 'ending' && !!row.next_start_date,
 			...(segments && { segments: segments.get(row.id) ?? [] }),
 		};

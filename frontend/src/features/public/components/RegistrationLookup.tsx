@@ -22,6 +22,7 @@ import styles from '../pages/PublicPortal.module.css';
 import s from '../pages/CourseRegisterPublic.module.css';
 import r from './RegistrationLookup.module.css';
 import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
+import { DatePicker } from '@/shared/components';
 
 const REVIEW_LABEL = { pending: 'Chờ duyệt', approved: 'Đã duyệt' } as const;
 
@@ -59,10 +60,12 @@ function fileStatus(item: RegistrationFileItem): ReactNode {
 	);
 }
 
-// Theo dõi đơn đăng ký chỉ bằng số CCCD (gửi trong body, không đưa lên URL). Một người có thể có
-// nhiều đơn (nhiều khóa) — có hơn 1 đơn thì hiện danh sách để chọn, mặc định đơn mới nhất.
+// Theo dõi đơn đăng ký bằng số CCCD + ngày sinh (gửi trong body, không đưa lên URL) — như Tra cứu
+// điểm và chứng chỉ, chỉ CCCD thì dò được đơn của người khác. Một người có thể có nhiều đơn (nhiều
+// khóa) — có hơn 1 đơn thì hiện danh sách để chọn, mặc định đơn mới nhất.
 export function RegistrationLookup() {
 	const [nationalId, setNationalId] = useState('');
+	const [dob, setDob] = useState('');
 	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
 	// Mọi đơn của số CCCD vừa tra (mới nhất trước) + mã đơn đang xem
@@ -109,6 +112,7 @@ export function RegistrationLookup() {
 		e.preventDefault();
 		const id = nationalId.trim();
 		if (!id) return setError('Vui lòng nhập số CCCD đã khai khi đăng ký');
+		if (!dob) return setError('Vui lòng nhập ngày sinh đã khai khi đăng ký');
 		lookupSeq.current++;
 		resetView();
 		setError('');
@@ -118,7 +122,7 @@ export function RegistrationLookup() {
 		setProofOverride({});
 		await run(async () => {
 			const p = { national_id: id };
-			const list = await findRegistrationsByNationalId(id);
+			const list = await findRegistrationsByNationalId(id, dob);
 			setMatches(list);
 			setSelected(list[0]?.registration_code ?? null);
 			setBaseProof(p);
@@ -217,6 +221,16 @@ export function RegistrationLookup() {
 						maxLength={20}
 					/>
 				</div>
+				<div className={`${styles.searchField} ${styles.searchFieldDate}`}>
+					<span className={styles.label}>
+						Ngày sinh <span className={styles.required}>*</span>
+					</span>
+					<DatePicker
+						value={dob}
+						onChange={setDob}
+						max={new Date().toISOString().slice(0, 10)}
+					/>
+				</div>
 				<button
 					type='submit'
 					className={styles.searchBtn}
@@ -226,8 +240,8 @@ export function RegistrationLookup() {
 				</button>
 			</form>
 			<p className={styles.searchHint}>
-				Nhập đúng số CCCD đã khai khi đăng ký để xem mọi đơn đăng ký khóa học của bạn. Số CCCD được gửi kín, không
-				hiện trên đường dẫn.
+				Nhập đúng số CCCD và ngày sinh đã khai khi đăng ký để xem mọi đơn đăng ký khóa học của bạn. Thông tin được gửi
+				kín, không hiện trên đường dẫn.
 				<br />
 				Đã học xong và cần xem điểm, tải chứng chỉ? Dùng <Link to='/tra-cuu-ket-qua'>Tra cứu điểm và chứng chỉ</Link>.
 			</p>

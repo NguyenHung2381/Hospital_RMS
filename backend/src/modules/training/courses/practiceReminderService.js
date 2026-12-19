@@ -21,7 +21,10 @@ const { todayKeyVN, fmtDateUTC: dmy } = require('../../../utils/vnDate');
 const logger = require('../../../config/logger');
 const { courseScope } = require('./coursePolicy');
 const { dayStr, shortDept } = require('./rotationPlanner');
-const { noticeDays, noticeDate } = require('./practiceTimeline');
+const { noticeDays, workCalendar, noticeDate } = require('./practiceTimeline');
+
+// Số ngày lễ liên tiếp dài nhất cần tính trước (Tết ~ 9 ngày nghỉ liền, gồm cả T7/CN)
+const HOLIDAY_SLACK = 14;
 
 const JOB = 'practice_rotation_notice';
 const TYPE = 'practice_rotation';
@@ -42,11 +45,13 @@ const deptLabel = (name) => {
 
 /**
  * Vòng tới hạn báo hôm nay, kèm vòng kế tiếp (null = vòng cuối). Thuần đọc — test được.
+ * `cal`: lịch ngày lễ (practiceTimeline.workCalendar) — ngày lễ không tính là ngày làm việc.
  * @returns {Promise<Array<{ cur: any, next: any }>>}
  */
-const findDue = async (pool, today, n) => {
-	// Lùi n ngày làm việc ≤ n + 2·⌈n/5⌉ + 2 ngày lịch ⇒ chỉ cần vòng kết thúc tới mốc đó
-	const until = addDays(today, n + 2 * Math.ceil(n / 5) + 2);
+const findDue = async (pool, today, n, cal = null) => {
+	// Lùi n ngày làm việc ≤ n + 2·⌈n/5⌉ + 2 ngày lịch (+ tối đa HOLIDAY_SLACK ngày lễ liền kề, vd
+	// Tết) ⇒ chỉ cần vòng kết thúc tới mốc đó; lọc chính xác bằng noticeDate bên dưới.
+	const until = addDays(today, n + 2 * Math.ceil(n / 5) + 2 + (cal ? HOLIDAY_SLACK : 0));
 	const cur = (
 		await pool.request().input('today', sql.Date, today).input('until', sql.Date, until).query(`
       SELECT r.id, r.enrollment_id, r.seq, r.department_name, r.end_date, r.mentor_user_id,
@@ -57,7 +62,7 @@ const findDue = async (pool, today, n) => {
       WHERE r.result = 'pending' AND r.start_date <= @today AND r.end_date >= @today AND r.end_date <= @until
         AND e.status = 'approved' AND COALESCE(e.progress_status, 'in_progress') = 'in_progress'
       ORDER BY r.end_date, t.full_name`)
-	).recordset.filter((x) => noticeDate(x.end_date, n) <= today);
+	).recordset.filter((x) => noticeDate(x.end_date, n, cal) <= today);
 	if (!cur.length) return [];
 	const ids = [...new Set(cur.map((x) => x.enrollment_id))];
 	const later = (
@@ -145,8 +150,8 @@ const notifyOne = async ({ cur, next }) => {
 const run = async () => {
 	const pool = await getPool();
 	const today = todayKeyVN();
-	const n = await noticeDays();
-	const due = await findDue(pool, today, n);
+	const [n, cal] = await Promise.all([noticeDays(), workCalendar()]);
+	const due = await findDue(pool, today, n, cal);
 	/** @type {Array<{ switching: boolean, line: string }>} */
 	const sent = [];
 	for (const item of due) {
