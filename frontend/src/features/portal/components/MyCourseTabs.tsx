@@ -1,13 +1,10 @@
-import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowRSvg, BookOpenSvg, CalendarSvg, ClockSvg, DocPlusSvg, LayersSvg } from '@/assets/icons';
-import { Badge, Button, Card, EmptyState } from '@/shared/components';
+import { Badge, Button, EmptyState } from '@/shared/components';
 import { daysUntil, formatDateVN } from '@/shared/utils/formatDate';
-import { notify } from '@/shared/utils/feedback';
 import { CourseCard } from '../../trainee-portal/components/TraineeCards';
 import { dateRange as range } from '../../trainee-portal/utils/traineePaths';
-import { CourseProgramPicker } from '../../public/components/CourseProgramPicker';
-import { registerMyCourse, type MyTraining, type OpenCourse } from '../api/meApi';
+import type { MyTraining, OpenCourse } from '../api/meApi';
 import page from '../../trainee-portal/pages/TraineePortal.module.css';
 import styles from '../pages/SelfService.module.css';
 
@@ -73,55 +70,6 @@ export function OpenCourseCard({ course: c, onOpen }: { course: OpenCourse; onOp
 				Xem chương trình & đăng ký <ArrowRSvg />
 			</span>
 		</button>
-	);
-}
-
-// Mở 1 khóa đang tuyển ⇒ xem chi tiết, chọn 1 chương trình rồi gửi đăng ký
-export function OpenCourseDetail({
-	course,
-	onBack,
-	onDone,
-}: {
-	course: OpenCourse;
-	onBack: () => void;
-	onDone: () => void;
-}) {
-	const [programId, setProgramId] = useState(course.programs.length === 1 ? course.programs[0].id : '');
-	const [saving, setSaving] = useState(false);
-
-	const submit = async () => {
-		setSaving(true);
-		try {
-			await registerMyCourse(course.id, programId || undefined);
-			notify.success('Đã gửi đăng ký, vui lòng chờ phòng Đào tạo duyệt.');
-			onDone();
-		} catch (err) {
-			notify.error(err instanceof Error ? err.message : 'Đăng ký thất bại');
-			setSaving(false);
-		}
-	};
-
-	return (
-		<Card>
-			<Card.Body>
-				<CourseProgramPicker
-					course={course}
-					value={programId}
-					onChange={setProgramId}
-					onBack={onBack}
-					backLabel='Khóa học của tôi'
-					footer={
-						<Button
-							loading={saving}
-							disabled={course.programs.length > 0 && !programId}
-							onClick={submit}
-						>
-							Gửi đăng ký
-						</Button>
-					}
-				/>
-			</Card.Body>
-		</Card>
 	);
 }
 

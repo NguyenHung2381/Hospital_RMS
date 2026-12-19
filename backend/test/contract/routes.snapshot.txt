@@ -353,7 +353,6 @@ GET    /api/v1/me/course-registrations  authOnly
 GET    /api/v1/me/course-registrations/:enrollmentId/application  authOnly
 POST   /api/v1/me/course-registrations/:enrollmentId/files/:kind  authOnly
 GET    /api/v1/me/courses/:id  authOnly
-POST   /api/v1/me/courses/:id/register  authOnly
 GET    /api/v1/me/department-proposals  authOnly
 GET    /api/v1/me/department-proposals/document  authOnly
 PATCH  /api/v1/me/documents/:docId/download  authOnly

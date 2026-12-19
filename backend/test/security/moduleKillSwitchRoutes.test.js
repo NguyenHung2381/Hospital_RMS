@@ -30,7 +30,7 @@ auth.authenticate = (req, _res, next) => {
 };
 
 const portalService = require('../../src/modules/portal/portalService');
-portalService.registerCourse = async (courseId) => ({ id: 'E1', course_id: courseId });
+portalService.getMyTraining = async () => ({ enrolled: [], open_courses: [] });
 
 const app = express();
 app.use(express.json());
@@ -52,7 +52,6 @@ const ROUTES = {
 		['POST', '/api/v1/public/course-registration', {}],
 		['POST', '/api/v1/public/course-registration/lookup', { national_id: '040200001234' }],
 		['GET', '/api/v1/me/training'],
-		['POST', '/api/v1/me/courses/KH1/register', {}],
 		['GET', '/api/v1/me/courses/KH1'],
 		['PATCH', '/api/v1/me/documents/D1/download'],
 	],
@@ -142,9 +141,9 @@ test('bật cả ba module: các route đi qua công tắc (không còn MODULE_D
 			const r = await send(base, route);
 			assert.notEqual(r.code, 'MODULE_DISABLED', `${route[0]} ${route[1]}`);
 		}
-		// Đường đi thật: /me đăng ký khóa học được tạo khi module bật
-		const ok = await send(base, ['POST', '/api/v1/me/courses/KH1/register', {}]);
-		assert.equal(ok.status, 201);
+		// Đường đi thật: /me khóa học của tôi trả dữ liệu khi module bật
+		const ok = await send(base, ['GET', '/api/v1/me/training']);
+		assert.equal(ok.status, 200);
 	});
 });
 
@@ -161,8 +160,8 @@ test('tắt module này không chặn module khác (cách ly theo module)', asyn
 	await withServer(async (base) => {
 		const course = await send(base, ['POST', '/api/v1/public/course-registration', {}]);
 		assert.notEqual(course.code, 'MODULE_DISABLED');
-		const me = await send(base, ['POST', '/api/v1/me/courses/KH1/register', {}]);
-		assert.equal(me.status, 201);
+		const me = await send(base, ['GET', '/api/v1/me/training']);
+		assert.equal(me.status, 200);
 	});
 });
 
