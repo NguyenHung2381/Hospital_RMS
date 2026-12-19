@@ -19,7 +19,6 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Logo from '../../assets/logo.png';
 import { logout, type LoginUser } from '../../features/auth/api/authApi';
 import { dataRequestCountQuery, pendingEnrollmentsQuery } from '../../features/course/api/courseApi';
-import { getMyTasks } from '../../features/my-tasks/api/myTasksApi';
 import { NotificationPanel } from '../../features/notifications/components/NotificationPanel';
 import { useNotifications } from '../../features/notifications/hooks/useNotifications';
 import { toNotif } from '../../features/notifications/utils/notifUtils';
@@ -34,6 +33,7 @@ import { DisabledFeature } from '../components/DisabledFeature';
 import { MAIN_ID, SkipLink } from '../components/SkipLink';
 import { useAccountMenu } from '../hooks/useAccountMenu';
 import { useMobileDrawer } from '../hooks/useMobileDrawer';
+import { LAYOUT_STALE_MS, useMyTasksTotal } from '../hooks/useLayoutQueries';
 import { useRealtimeUpdate } from '../hooks/useRealtime';
 import styles from './AdminLayout.module.css';
 import {
@@ -199,33 +199,13 @@ export default function AdminLayout({
 		navigate('/login');
 	}, [navigate]);
 
-	// ── Nav badge counts (từ API) ────────────
-	const [navBadges, setNavBadges] = useState<{
-		myTasks?: number;
-		notifications?: number;
-	}>({});
-
-	const fetchBadges = useCallback(() => {
-		// myTasks: số việc THỰC SỰ chờ actor này (đề tài chờ duyệt theo
-		// allowed_actions + chấm tiến độ hội đồng). Không đặt thêm badge ở mục
-		// "Phê duyệt" — số đó đã nằm trong "Việc của tôi", hiện 2 lần gây trùng.
-		// Không đặt badge TỔNG số đề tài ở "Đề tài & phê duyệt": người dùng đọc
-		// mọi con số trên menu là "đang chờ tôi" (audit 2026-12-04).
-		getMyTasks()
-			.then((tasks) => {
-				setNavBadges({ myTasks: tasks.total || undefined });
-			})
-			.catch(() => {});
-	}, []);
-
-	useEffect(() => {
-		fetchBadges();
-	}, [fetchBadges]);
-
-	// "Việc của tôi" gồm cả hồ sơ trình ký tới lượt ký (sign_request) và bước duyệt của quy
-	// trình nhiều bước (workflow_instance — bước giữa chỉ chuyển việc sang người duyệt bước
-	// sau, đề tài không đổi nên không có sự kiện 'topic')
-	useRealtimeUpdate(['topic', 'sign_request', 'workflow_instance'], fetchBadges);
+	// ── Nav badge counts (từ API, cache dùng chung giữa các lần dựng lại layout) ──
+	// myTasks: số việc THỰC SỰ chờ actor này (đề tài chờ duyệt theo
+	// allowed_actions + chấm tiến độ hội đồng). Không đặt thêm badge ở mục
+	// "Phê duyệt" — số đó đã nằm trong "Việc của tôi", hiện 2 lần gây trùng.
+	// Không đặt badge TỔNG số đề tài ở "Đề tài & phê duyệt": người dùng đọc
+	// mọi con số trên menu là "đang chờ tôi" (audit 2026-12-04).
+	const myTasksTotal = useMyTasksTotal();
 
 	// Đơn đăng ký khóa học chờ duyệt (mọi khóa) — chỉ là "việc chờ bạn" với người duyệt được.
 	// Dùng chung cache với trang Đăng ký chờ duyệt.
@@ -233,7 +213,7 @@ export default function AdminLayout({
 	const { data: pendingEnrollments, refetch: refetchPendingEnrollments } = useQuery({
 		...pendingEnrollmentsQuery,
 		enabled: canApproveEnrollments,
-		staleTime: 30_000,
+		staleTime: LAYOUT_STALE_MS,
 	});
 	useRealtimeUpdate('course_enrollment', () => {
 		if (canApproveEnrollments) void refetchPendingEnrollments();
@@ -245,7 +225,7 @@ export default function AdminLayout({
 	const { data: dataRequestCount, refetch: refetchDataRequestCount } = useQuery({
 		...dataRequestCountQuery,
 		enabled: dataRequestsOn,
-		staleTime: 30_000,
+		staleTime: LAYOUT_STALE_MS,
 	});
 	useRealtimeUpdate('registration_data_request', () => {
 		if (dataRequestsOn) void refetchDataRequestCount();
@@ -262,7 +242,7 @@ export default function AdminLayout({
 	const notifs = rawNotifs.map(toNotif);
 
 	const badges = {
-		...navBadges,
+		myTasks: myTasksTotal || undefined,
 		notifications: unreadCount > 0 ? unreadCount : undefined,
 		pendingEnrollments: pendingEnrollments?.length || undefined,
 		dataRequests: (dataRequestsOn && dataRequestCount?.open) || undefined,

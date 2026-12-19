@@ -1,4 +1,4 @@
-import type { Html5Qrcode } from 'html5-qrcode';
+import { decodeImageData, getNativeDetector } from './liveQrScanner';
 
 // Tiện ích dùng chung cho các màn hình quét QR (QrScanner, trang quét vé hội thảo).
 
@@ -39,6 +39,8 @@ export const LIVE_CAMERA_BLOCK_TEXT: Record<'insecure' | 'policy', string> = {
 	policy: 'Cấu hình máy chủ đang chặn camera cho trang này nên trình duyệt không cho quét trực tiếp (hãy báo quản trị hệ thống).',
 };
 
+type Picture = ImageBitmap | HTMLImageElement;
+
 function loadImage(file: File): Promise<HTMLImageElement> {
 	return new Promise((resolve, reject) => {
 		const url = URL.createObjectURL(file);
@@ -55,61 +57,74 @@ function loadImage(file: File): Promise<HTMLImageElement> {
 	});
 }
 
-/** Vẽ lại (một vùng của) ảnh ở cạnh dài `maxSide` px thành File mới để đưa vào scanFile. */
-function resample(
-	img: HTMLImageElement,
-	maxSide: number,
-	crop: number, // tỉ lệ vùng giữa ảnh giữ lại (1 = cả ảnh)
-): Promise<File | null> {
-	const sw = img.naturalWidth * crop;
-	const sh = img.naturalHeight * crop;
-	const sx = (img.naturalWidth - sw) / 2;
-	const sy = (img.naturalHeight - sh) / 2;
-	const scale = Math.min(1, maxSide / Math.max(sw, sh));
-	const canvas = document.createElement('canvas');
-	canvas.width = Math.round(sw * scale);
-	canvas.height = Math.round(sh * scale);
-	const ctx = canvas.getContext('2d');
-	if (!ctx) return Promise.resolve(null);
-	ctx.imageSmoothingQuality = 'high';
-	ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-	return new Promise((resolve) =>
-		canvas.toBlob(
-			(blob) => resolve(blob ? new File([blob], 'qr.jpg', { type: 'image/jpeg' }) : null),
-			'image/jpeg',
-			0.95,
-		),
-	);
-}
-
-/** Ảnh chụp từ điện thoại (~4000px, chụp màn hình có moire/lóa) mà đưa nguyên cỡ vào
- * ZXing thì rất hay trượt. Thử lần lượt vài cỡ vừa phải + cắt vùng giữa (mã QR thường
- * nằm giữa khung), cuối cùng mới thử ảnh gốc. */
-export async function decodeImageFile(scanner: Html5Qrcode, file: File): Promise<string> {
-	let img: HTMLImageElement | null = null;
-	try {
-		img = await loadImage(file);
-	} catch {
-		// Trình duyệt không vẽ được ảnh này (vd HEIC) — chỉ còn cách thử ảnh gốc.
-	}
-	if (img) {
-		const attempts: [number, number][] = [
-			[1200, 1],
-			[1200, 0.6],
-			[1800, 1],
-			[800, 1],
-			[1600, 0.45],
-			[800, 0.6],
-		];
-		for (const [maxSide, crop] of attempts) {
-			const f = await resample(img, maxSide, crop);
-			if (!f) continue;
-			try {
-				return await scanner.scanFile(f, false);
-			} catch {
-				// thử cỡ tiếp theo
-			}
+/** createImageBitmap giải nén ảnh ngoài luồng giao diện; trình duyệt cũ (Safari < 15) thì dùng <img>. */
+async function loadPicture(file: File): Promise<Picture> {
+	if (typeof createImageBitmap === 'function') {
+		try {
+			return await createImageBitmap(file);
+		} catch {
+			// định dạng createImageBitmap không nhận — thử <img>
 		}
 	}
-	return scanner.scanFile(file, false);
+	return loadImage(file);
+}
+
+const sizeOf = (p: Picture) =>
+	p instanceof HTMLImageElement ? { w: p.naturalWidth, h: p.naturalHeight } : { w: p.width, h: p.height };
+
+/** Các lượt thử [cạnh dài tối đa (px), tỉ lệ vùng giữa ảnh giữ lại]. Ảnh chụp điện thoại
+ * (~4000px, chụp màn hình có moire / lóa) mà đưa nguyên cỡ vào ZXing thì hay trượt, nên thử vài
+ * cỡ vừa phải + cắt vùng giữa (mã QR thường nằm giữa khung); cuối cùng mới thử cỡ lớn. */
+const ATTEMPTS: [number, number][] = [
+	[1200, 1],
+	[1200, 0.6],
+	[1800, 1],
+	[800, 1],
+	[1600, 0.45],
+	[800, 0.6],
+	[3000, 1],
+];
+
+/** Đọc mã QR trong ảnh chọn / chụp từ máy. Vẽ thẳng ra canvas rồi giải mã ZXing trong worker
+ * (trước đây mỗi lượt thử phải nén lại JPEG rồi html5-qrcode giải nén + giải mã trên luồng giao
+ * diện — chậm gấp nhiều lần). Có BarcodeDetector thì thử nó trên cả ảnh trước. */
+export async function decodeImageFile(file: File): Promise<string> {
+	const pic = await loadPicture(file);
+	try {
+		const detector = await getNativeDetector();
+		if (detector) {
+			try {
+				const codes = await detector.detect(pic);
+				if (codes.length) return codes[0].rawValue;
+			} catch {
+				// BarcodeDetector lỗi trên ảnh này — thử ZXing
+			}
+		}
+		const { w, h } = sizeOf(pic);
+		const canvas = document.createElement('canvas');
+		const ctx = canvas.getContext('2d', { willReadFrequently: true });
+		if (!ctx || !w || !h) throw new Error('Không đọc được ảnh');
+		const tried = new Set<string>();
+		for (const [maxSide, crop] of ATTEMPTS) {
+			const sw = w * crop;
+			const sh = h * crop;
+			const scale = Math.min(1, maxSide / Math.max(sw, sh));
+			const ow = Math.max(1, Math.round(sw * scale));
+			const oh = Math.max(1, Math.round(sh * scale));
+			// Ảnh nhỏ: nhiều lượt cho cùng một kết quả vẽ — bỏ lượt trùng
+			const key = `${ow}x${oh}@${crop}`;
+			if (tried.has(key)) continue;
+			tried.add(key);
+			canvas.width = ow;
+			canvas.height = oh;
+			// Đổi cỡ canvas là mất thiết lập của ctx — đặt lại sau; thu nhỏ chất lượng thấp làm vỡ mã
+			ctx.imageSmoothingQuality = 'high';
+			ctx.drawImage(pic, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, ow, oh);
+			const text = await decodeImageData(ctx.getImageData(0, 0, ow, oh));
+			if (text) return text;
+		}
+		throw new Error('Không nhận diện được mã QR trong ảnh');
+	} finally {
+		if (!(pic instanceof HTMLImageElement)) pic.close();
+	}
 }

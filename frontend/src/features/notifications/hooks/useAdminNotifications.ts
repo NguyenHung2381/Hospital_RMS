@@ -6,8 +6,7 @@ import { getDepartments } from '../../department/api/departmentApi';
 import type { Department } from '../../department/types/department.type';
 import { getTopics } from '../../topics/api/topicApi';
 import type { Topic } from '../../topics/types/topic.type';
-import { getUsers } from '../../user/api/userApi';
-import type { User } from '../../user/types/user.type';
+import { getUserOptions, type UserOption } from '../../user/api/userApi';
 import { bulkToast, runBulk } from '../../../shared/utils/runBulk';
 import {
 	adminGetNotifications,
@@ -35,7 +34,7 @@ export function useAdminNotifications() {
 	const [form, setForm] = useState(EMPTY_FORM);
 	const [depts, setDepts] = useState<Department[]>([]);
 	const [deptSearch, setDeptSearch] = useState('');
-	const [usersList, setUsersList] = useState<User[]>([]);
+	const [usersList, setUsersList] = useState<UserOption[]>([]);
 	const [userSearch, setUserSearch] = useState('');
 	const [loadingUsers, setLoadingUsers] = useState(true);
 	const [sending, setSending] = useState(false);
@@ -167,8 +166,8 @@ export function useAdminNotifications() {
 			.then((res) => setDepts(res.data))
 			.catch(() => {});
 
-		getUsers({ limit: 0 })
-			.then((res) => setUsersList(res.data))
+		getUserOptions()
+			.then(setUsersList)
 			.catch(() => {})
 			.finally(() => setLoadingUsers(false));
 	}, []);

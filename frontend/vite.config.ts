@@ -42,6 +42,10 @@ const obfuscatorPlugin = (): Plugin => ({
 	apply: 'build',
 	renderChunk(code, chunk) {
 		if (!chunk.fileName.endsWith('.js')) return null;
+		// Chunk chỉ gồm thư viện (react-dom, antd, pdfjs...): mã nguồn mở,
+		// làm rối không giấu được gì mà chunk phình to, nén gzip kém hơn, chạy chậm hơn
+		// (giải mã chuỗi base64 lúc chạy).
+		if (chunk.moduleIds.length && chunk.moduleIds.every((id) => /[\\/]node_modules[\\/]/.test(id))) return null;
 		const result = JavaScriptObfuscator.obfuscate(code, {
 			compact: true,
 			ignoreImports: true,

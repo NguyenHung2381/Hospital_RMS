@@ -116,6 +116,9 @@ const getAll = async (
 		// meta=0 -> chỉ trả danh sách + tổng số (phục vụ chuyển trang/đổi sort);
 		// bỏ qua global_stats + facet counts. Mặc định bật để tương thích client cũ.
 		meta = '1',
+		// fields=lite -> chỉ cột cho ô chọn người (id, tên đăng nhập, tên, mã NV, mã khoa, cờ tài khoản khoa),
+		// không facet. Dropdown lấy cả viện (limit=0, ~1.900 người) trước đây nhận đủ 17 cột.
+		fields,
 	},
 	{ limitDepartment = null } = {},
 ) => {
@@ -123,7 +126,8 @@ const getAll = async (
 	const pg = paging(page, limit);
 	const deptIds = splitList(department_id);
 	const roleIds = splitList(role_id);
-	const withMeta = meta !== '0' && meta !== 0 && meta !== 'false' && meta !== false;
+	const lite = fields === 'lite';
+	const withMeta = !lite && meta !== '0' && meta !== 0 && meta !== 'false' && meta !== false;
 
 	const req = pool.request().input('offset', sql.Int, pg.offset).input('limit', sql.Int, pg.limit);
 
@@ -194,11 +198,14 @@ const getAll = async (
 	const paged = Boolean(pg.fetchClause);
 	const statements = [
 		`
-    SELECT u.id, u.username, u.staff_number, u.full_name, u.email, u.is_active,
-           u.department_id, d.name AS department_name,
-           u.role_id, r.name AS role_name, r.code AS role_code,
+    SELECT u.id, u.username, u.staff_number, u.full_name, u.is_active, u.department_id,${
+			lite
+				? ''
+				: `
+           d.name AS department_name, u.email, u.role_id, r.name AS role_name, r.code AS role_code,
            u.can_sit_council, u.can_chair_council,
-           u.password_changed_at, u.created_at, u.updated_at,
+           u.password_changed_at, u.created_at, u.updated_at,`
+		}
            ${boolExpr(`${paged ? isDeptAccountSql('u') : isDeptAccountJoinedSql('u')}`)} AS is_dept_account
     FROM users u
     LEFT JOIN departments d ON d.id = u.department_id

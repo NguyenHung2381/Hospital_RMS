@@ -70,6 +70,14 @@ const SPEC = {
 	// host.docker.internal còn chứng chỉ cấp cho tên máy.
 	DB_CERT_SERVER_NAME: str(undefined),
 	DB_POOL_MAX: int(10),
+	// Mở kết nối mới tốn ~40–75ms (TCP + SCRAM, đo từ container 12/2026) — trang gọi
+	// nhiều API song song (chi tiết khóa ~13 request) cần cả chục kết nối cùng lúc.
+	// Trước đây kết nối rảnh 60s là đóng ⇒ sau mỗi phút vắng, lượt tải kế tiếp chờ
+	// mở lại hết (/my-tasks 20ms → 180ms).
+	//   DB_POOL_MIN: số kết nối mỗi worker luôn giữ (mở sẵn lúc khởi động, không đóng khi rảnh).
+	//   DB_POOL_IDLE_SECONDS: kết nối vượt mức trên rảnh bao lâu thì đóng.
+	DB_POOL_MIN: int(2, 0),
+	DB_POOL_IDLE_SECONDS: int(600),
 
 	JWT_SECRET: required,
 	JWT_REFRESH_SECRET: required,

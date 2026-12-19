@@ -1,7 +1,7 @@
 import type { DecodeRequest, DecodeResponse } from './qrDecode.worker';
 import { decodeRgba } from './zxingDecode';
 
-/** Vòng quét QR trực tiếp từ <video> cho trang quét vé. Thay vòng quét của html5-qrcode vì:
+/** Vòng quét QR trực tiếp từ <video> (trang quét vé, ô quét QR điểm danh). Thay vòng quét của html5-qrcode vì:
  *  - html5-qrcode cắt vùng giải mã theo tỉ lệ videoWidth/clientWidth và videoHeight/clientHeight
  *    riêng từng chiều — với video object-fit: cover, ảnh đưa vào giải mã bị bóp méo và lệch khỏi
  *    khung ngắm; lại thu nhỏ về cỡ CSS px → mã ở xa / nhỏ rất khó đọc.
@@ -23,59 +23,86 @@ interface Engine {
 }
 
 type BarcodeLike = { rawValue: string; boundingBox: DOMRectReadOnly };
-interface BarcodeDetectorLike {
-	detect(source: CanvasImageSource): Promise<BarcodeLike[]>;
+export interface BarcodeDetectorLike {
+	detect(source: CanvasImageSource | ImageBitmap): Promise<BarcodeLike[]>;
 }
 type BarcodeDetectorCtor = {
 	new (opts: { formats: string[] }): BarcodeDetectorLike;
 	getSupportedFormats(): Promise<string[]>;
 };
 
+let detectorPromise: Promise<BarcodeDetectorLike | null> | null = null;
+/** BarcodeDetector của trình duyệt (Chrome Android, macOS…); null = không có (Windows, iPhone). */
+export const getNativeDetector = () =>
+	(detectorPromise ??= (async () => {
+		const BD = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
+		if (!BD) return null;
+		try {
+			if (!(await BD.getSupportedFormats()).includes('qr_code')) return null;
+			return new BD({ formats: ['qr_code'] });
+		} catch {
+			return null;
+		}
+	})());
+
 async function nativeEngine(): Promise<Engine | null> {
-	const BD = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
-	if (!BD) return null;
+	const detector = await getNativeDetector();
+	if (!detector) return null;
+	return {
+		async decode(video) {
+			const codes = await detector.detect(video);
+			if (!codes.length) return null;
+			// Nhiều mã trong khung (người sau giơ vé sớm) → lấy mã gần giữa khung nhất
+			const cx = video.videoWidth / 2;
+			const cy = video.videoHeight / 2;
+			const dist = (b: DOMRectReadOnly) => Math.hypot(b.x + b.width / 2 - cx, b.y + b.height / 2 - cy);
+			return codes.reduce((a, b) => (dist(b.boundingBox) < dist(a.boundingBox) ? b : a)).rawValue;
+		},
+	};
+}
+
+// Một Web Worker ZXing dùng chung cho cả trang (quét camera + đọc ảnh chọn từ máy).
+// undefined = chưa tạo; null = không tạo được (CSP, trình duyệt cũ) → giải mã trên luồng chính.
+let worker: Worker | null | undefined;
+let seq = 0;
+const pending = new Map<number, (text: string | null) => void>();
+
+function getWorker(): Worker | null {
+	if (worker !== undefined) return worker;
 	try {
-		if (!(await BD.getSupportedFormats()).includes('qr_code')) return null;
-		const detector = new BD({ formats: ['qr_code'] });
-		return {
-			async decode(video) {
-				const codes = await detector.detect(video);
-				if (!codes.length) return null;
-				// Nhiều mã trong khung (người sau giơ vé sớm) → lấy mã gần giữa khung nhất
-				const cx = video.videoWidth / 2;
-				const cy = video.videoHeight / 2;
-				const dist = (b: DOMRectReadOnly) => Math.hypot(b.x + b.width / 2 - cx, b.y + b.height / 2 - cy);
-				return codes.reduce((a, b) => (dist(b.boundingBox) < dist(a.boundingBox) ? b : a)).rawValue;
-			},
+		const w = new Worker(new URL('./qrDecode.worker.ts', import.meta.url), { type: 'module' });
+		w.onmessage = (e: MessageEvent<DecodeResponse>) => {
+			pending.get(e.data.id)?.(e.data.text);
+			pending.delete(e.data.id);
 		};
+		w.onerror = () => {
+			w.terminate();
+			worker = null;
+			for (const done of pending.values()) done(null);
+			pending.clear();
+		};
+		worker = w;
 	} catch {
-		return null;
+		worker = null;
 	}
+	return worker;
+}
+
+/** Giải mã QR (ZXing) từ điểm ảnh — trong worker nếu được. `img.data` bị chuyển đi, không dùng lại. */
+export function decodeImageData(img: ImageData): Promise<string | null> {
+	const w = getWorker();
+	if (!w) return Promise.resolve(decodeRgba(img.data, img.width, img.height));
+	return new Promise((resolve) => {
+		const id = ++seq;
+		pending.set(id, resolve);
+		const msg: DecodeRequest = { id, width: img.width, height: img.height, rgba: img.data.buffer };
+		w.postMessage(msg, [img.data.buffer]);
+	});
 }
 
 function zxingEngine(): Engine {
 	const canvas = document.createElement('canvas');
 	const ctx = canvas.getContext('2d', { willReadFrequently: true });
-	let worker: Worker | null = null;
-	let seq = 0;
-	const pending = new Map<number, (text: string | null) => void>();
-	const dropWorker = () => {
-		worker?.terminate();
-		worker = null;
-		for (const done of pending.values()) done(null);
-		pending.clear();
-	};
-	try {
-		worker = new Worker(new URL('./qrDecode.worker.ts', import.meta.url), { type: 'module' });
-		worker.onmessage = (e: MessageEvent<DecodeResponse>) => {
-			pending.get(e.data.id)?.(e.data.text);
-			pending.delete(e.data.id);
-		};
-		// Không nạp được worker (CSP, trình duyệt cũ) → giải mã trên luồng chính
-		worker.onerror = dropWorker;
-	} catch {
-		worker = null;
-	}
 
 	return {
 		decode(video, viewW, viewH, frameRatio) {
@@ -92,15 +119,7 @@ function zxingEngine(): Engine {
 				canvas.height = out;
 			}
 			ctx.drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, out, out);
-			const img = ctx.getImageData(0, 0, out, out);
-			const w = worker;
-			if (!w) return Promise.resolve(decodeRgba(img.data, out, out));
-			return new Promise((resolve) => {
-				const id = ++seq;
-				pending.set(id, resolve);
-				const msg: DecodeRequest = { id, width: out, height: out, rgba: img.data.buffer };
-				w.postMessage(msg, [img.data.buffer]);
-			});
+			return decodeImageData(ctx.getImageData(0, 0, out, out));
 		},
 	};
 }

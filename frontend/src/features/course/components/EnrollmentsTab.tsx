@@ -239,6 +239,7 @@ export function EnrollmentsTab({
   enrollments: allEnrollments,
   scopeProgramId,
   trainees,
+  onNeedCandidates,
   course,
   programLinks,
   busy,
@@ -253,6 +254,8 @@ export function EnrollmentsTab({
    *  và ghi danh chỉ trong chương trình này; ẩn bộ lọc chương trình. */
   scopeProgramId?: string;
   trainees: EnrollCandidate[];
+  /** Gọi khi mở ô thêm học viên — danh sách ứng viên chỉ tải lúc cần. */
+  onNeedCandidates?: () => void;
   course: Course | null;
   /** Chương trình của khóa — học viên chọn 1 khi ghi danh. */
   programLinks: CourseProgramLink[];
@@ -315,6 +318,9 @@ export function EnrollmentsTab({
   // Nhóm chờ duyệt: lọc theo người phải làm tiếp (cán bộ duyệt / học viên nộp hồ sơ)
   const [regFilter, setRegFilter] = useState<PendingSplit | null>(null);
   const [adding, setAdding] = useState(enrollments.length === 0);
+  useEffect(() => {
+    if (adding) onNeedCandidates?.();
+  }, [adding, onNeedCandidates]);
   const detail = enrollments.find((e) => e.id === detailId) ?? null;
   const [search, setSearch] = useState("");
   const counts = useMemo(() => {

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Tooltip } from 'antd';
 import { CalendarSvg, CheckSvg, ChevDSvg, DeptSvg, EditSvg, PlusSvg, TrashSvg, UploadSvg, UserCheckSvg, UserSvg, UsersSvg, XSvg } from '@/assets/icons';
@@ -980,6 +980,12 @@ export function SessionsTab({
 	courseName?: string;
 }) {
 	const [newLecturerId, setNewLecturerId] = useState('');
+	// Khóa chưa có bài (chưa gắn chương trình) ⇒ chọn từ mọi bài học — tải lúc đó mới cần
+	const needAllLessons = !d.loading && d.courseLessons.length === 0;
+	const { ensureAllLessons } = d;
+	useEffect(() => {
+		if (needAllLessons) ensureAllLessons();
+	}, [needAllLessons, ensureAllLessons]);
 	const [form, setForm] = useState<FormState | null>(null);
 	const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
 	const [importing, setImporting] = useState(false);

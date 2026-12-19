@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { BASE_URL, invalidateApiCache } from '../../shared/api/axios';
+import { BASE_URL, dropInflightRequests, invalidateApiCache } from '../../shared/api/axios';
 import { refreshQueued } from '../../shared/api/interceptors';
 import { getStoredUser, getToken, type StoredUser } from '../../shared/utils/storage';
 
@@ -34,6 +34,8 @@ let hadConnection = false;
 
 const currentUserId = () => getStoredUser<StoredUser>()?.id ?? null;
 
+const MACHINE_ENTITIES = new Set(['attendance_punch', 'attendance_device']);
+
 function handleUpdate(e: MessageEvent) {
 	let entity: string;
 	try {
@@ -45,7 +47,11 @@ function handleUpdate(e: MessageEvent) {
 	// Dữ liệu trên server vừa đổi — bỏ cache GET để các trang tải lại bản mới.
 	// Xóa sạch chứ không chỉ entity đó: danh mục nhúng dữ liệu chéo (research-rounds
 	// có số đề tài + tên loại đợt) nên xóa theo entity sẽ trả về bản cũ.
-	invalidateApiCache();
+	// Trừ sự kiện do máy chấm công tự phát (giờ cao điểm: vài lần mỗi phút, gửi tới mọi
+	// tab): không danh mục / badge nào được cache dựa trên chúng, xóa cache chỉ làm mọi
+	// lần chuyển trang phải tải lại danh mục.
+	if (MACHINE_ENTITIES.has(entity)) dropInflightRequests();
+	else invalidateApiCache();
 	for (const sub of subscribers) {
 		if (entity === 'all' || sub.entities.includes(entity)) dirty.add(sub);
 	}
@@ -59,8 +65,28 @@ const NOTIFY_COALESCE_MS = 150;
 const dirty = new Set<Subscriber>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Tab đang ẩn (thu nhỏ / tab nền): không ai nhìn nên chưa tải lại — giữ danh sách cần tải
+// lại tới khi tab hiện trở lại rồi tải 1 lần. Giờ cao điểm mỗi tab nền mở sẵn trước đây tải
+// lại cả danh sách lớn (vd ~1MB hồ sơ thực hành) theo từng sự kiện của người khác.
+let waitingVisible = false;
+function flushWhenVisible() {
+	if (waitingVisible) return;
+	waitingVisible = true;
+	const onVisible = () => {
+		if (document.hidden) return;
+		document.removeEventListener('visibilitychange', onVisible);
+		waitingVisible = false;
+		if (dirty.size && !flushTimer) flushTimer = setTimeout(flush, NOTIFY_COALESCE_MS);
+	};
+	document.addEventListener('visibilitychange', onVisible);
+}
+
 function flush() {
 	flushTimer = null;
+	if (document.hidden) {
+		flushWhenVisible();
+		return;
+	}
 	const subs = [...dirty];
 	dirty.clear();
 	for (const sub of subs) if (subscribers.has(sub)) sub.notify();

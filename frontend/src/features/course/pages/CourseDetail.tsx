@@ -656,6 +656,7 @@ export default function CourseDetail() {
 							scopeProgramId={scope}
 							enrollments={d.enrollments}
 							trainees={d.trainees}
+							onNeedCandidates={d.ensureEnrollCandidates}
 							course={course}
 							programLinks={d.programLinks}
 							busy={d.busy}

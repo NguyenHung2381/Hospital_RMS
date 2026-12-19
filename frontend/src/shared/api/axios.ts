@@ -204,6 +204,11 @@ export function invalidateApiCache() {
 	lookupCache.clear();
 }
 
+/** Chỉ bỏ request đang bay (lần gọi sau gửi request mới), giữ cache danh mục. */
+export function dropInflightRequests() {
+	inflight.clear();
+}
+
 function cachedGet<T>(path: string): Promise<T> {
 	const owner = getStoredUser<{ id?: string }>()?.id ?? null;
 	if (owner !== cacheOwner) {

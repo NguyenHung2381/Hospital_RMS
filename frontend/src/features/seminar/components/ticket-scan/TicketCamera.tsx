@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { CameraSvg, ImageSvg, LockSvg, QrSvg, RefreshSvg, WarnSvg, XSvg } from '@/assets/icons';
 import {
 	canUseLiveCamera,
@@ -8,7 +7,7 @@ import {
 	liveCameraBlockReason,
 } from '@/shared/components/QrScanner/qrImage';
 import { primeAudio, type ScanTone } from './feedback';
-import { openCamera, startScanLoop } from './liveQrScanner';
+import { openCamera, startScanLoop } from '@/shared/components/QrScanner/liveQrScanner';
 import styles from './TicketCamera.module.css';
 
 /** Khung camera toàn khối cho trang quét vé: lấp đầy vùng chứa (object-fit: cover),
@@ -16,11 +15,8 @@ import styles from './TicketCamera.module.css';
  * camera / bị từ chối quyền. Tách riêng khỏi `shared/components/QrScanner` (dạng thẻ,
  * dùng cho điểm danh lớp học) vì bố cục khác hẳn.
  *
- * Camera + vòng quét tự viết (liveQrScanner) để quét liên tục và nhanh; html5-qrcode chỉ
- * còn dùng để đọc ảnh chọn từ máy. Camera không dừng trong lúc trang đang kiểm tra vé —
+ * Camera + vòng quét tự viết (liveQrScanner) để quét liên tục và nhanh. Camera không dừng trong lúc trang đang kiểm tra vé —
  * trang tự bỏ qua mã vừa quét. */
-
-let seq = 0;
 
 type Phase = 'idle' | 'starting' | 'scanning' | 'error';
 type ErrKind = 'denied' | 'notfound' | 'busy' | 'other';
@@ -88,15 +84,12 @@ interface TicketCameraProps {
 }
 
 export function TicketCamera({ onScan, checking, flash }: TicketCameraProps) {
-	const [elId] = useState(() => `ticket-cam-${seq++}`);
 	const [phase, setPhase] = useState<Phase>('idle');
 	const [err, setErr] = useState<ErrKind | null>(null);
 	const [facing, setFacing] = useState<Facing>(readFacing);
 	const [camCount, setCamCount] = useState(0);
 	const [fileBusy, setFileBusy] = useState(false);
 	const [fileErr, setFileErr] = useState(false);
-	// Html5Qrcode chỉ để đọc ảnh chọn từ máy (decodeImageFile)
-	const scannerRef = useRef<Html5Qrcode | null>(null);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const streamRef = useRef<MediaStream | null>(null);
@@ -111,16 +104,6 @@ export function TicketCamera({ onScan, checking, flash }: TicketCameraProps) {
 		onScanRef.current = onScan;
 		facingRef.current = facing;
 	});
-
-	useEffect(() => {
-		scannerRef.current = new Html5Qrcode(elId, {
-			verbose: false,
-			formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-		});
-		return () => {
-			scannerRef.current = null;
-		};
-	}, [elId]);
 
 	const closeCamera = useCallback(() => {
 		stopLoopRef.current?.();
@@ -223,13 +206,12 @@ export function TicketCamera({ onScan, checking, flash }: TicketCameraProps) {
 	const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];
 		e.target.value = ''; // cho phép chọn lại cùng 1 ảnh
-		const scanner = scannerRef.current;
-		if (!file || !scanner) return;
+		if (!file) return;
 		setFileErr(false);
 		setFileBusy(true);
 		try {
 			if (streamRef.current) stop();
-			const text = await decodeImageFile(scanner, file);
+			const text = await decodeImageFile(file);
 			onScanRef.current(text);
 		} catch {
 			setFileErr(true);
@@ -255,8 +237,6 @@ export function TicketCamera({ onScan, checking, flash }: TicketCameraProps) {
 				playsInline
 				aria-hidden='true'
 			/>
-			{/* Chỗ html5-qrcode cần khi đọc ảnh chọn từ máy — không hiển thị gì */}
-			<div id={elId} className={styles.viewportHidden} />
 
 			{flash && <div key={flash.id} className={`${styles.flash} ${styles[flash.tone]}`} aria-hidden='true' />}
 

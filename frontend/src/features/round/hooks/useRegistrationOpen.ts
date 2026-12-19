@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { LAYOUT_STALE_MS } from '../../../layouts/hooks/useLayoutQueries';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { getRounds } from '../api/roundApi';
 
@@ -16,34 +17,21 @@ export function useRegistrationOpen(enabled = true): {
 	open: boolean;
 	loading: boolean;
 } {
-	const [open, setOpen] = useState(true);
-	const [ready, setReady] = useState(false);
-	const [tick, setTick] = useState(0);
+	// Cache dùng chung (layout dựng lại mỗi lần chuyển trang); mốc đăng ký theo giờ nên
+	// vẫn hết hạn sau LAYOUT_STALE_MS, có sự kiện 'round' thì tải lại ngay.
+	const q = useQuery({
+		queryKey: ['rounds', 'registration-open'],
+		queryFn: async () => {
+			const res = await getRounds({ limit: 20 });
+			const active = (res.data ?? []).filter((r) => r.status === 'active');
+			return active.length > 0 && active.some((r) => r.registration_open !== false);
+		},
+		staleTime: LAYOUT_STALE_MS,
+		enabled,
+	});
+	useRealtimeUpdate(['round'], () => {
+		if (enabled) void q.refetch();
+	});
 
-	useRealtimeUpdate(['round'], () => setTick((t) => t + 1));
-
-	useEffect(() => {
-		if (!enabled) return;
-		let alive = true;
-		getRounds({ limit: 20 })
-			.then((res) => {
-				if (!alive) return;
-				const active = (res.data ?? []).filter((r) => r.status === 'active');
-				setOpen(
-					active.length > 0 &&
-						active.some((r) => r.registration_open !== false),
-				);
-			})
-			.catch(() => {
-				if (alive) setOpen(true);
-			})
-			.finally(() => {
-				if (alive) setReady(true);
-			});
-		return () => {
-			alive = false;
-		};
-	}, [enabled, tick]);
-
-	return { open, loading: enabled && !ready };
+	return { open: q.isError ? true : (q.data ?? true), loading: enabled && q.isPending };
 }
