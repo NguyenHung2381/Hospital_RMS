@@ -1,5 +1,5 @@
 // "Ghi danh đang hiệu lực" (training/courses/activeEnrollment) dùng chung ở mọi nơi chấm công /
-// máy chấm công: học viên đã bỏ học, khóa hủy / nháp không còn được ghép buổi, sinh ca, đẩy
+// máy chấm công: học viên đã bỏ học, khóa đã hủy không còn được ghép buổi, sinh ca, đẩy
 // xuống máy hay hiện ở Bảng công / tab Chấm công / tab Vân tay của khóa.
 require('../../scripts/lib/static-check-env');
 const test = require('node:test');
@@ -27,14 +27,16 @@ const assertActive = (texts, where) => {
 		assert.ok(t.includes(RULE), `${where}: thiếu điều kiện ghi danh đang hiệu lực`);
 };
 
-test('ACTIVE_ENROLLMENT_SQL: đã duyệt, chưa bỏ học, khóa không hủy / nháp, (tùy chọn) hồ sơ chưa ẩn', () => {
+test('ACTIVE_ENROLLMENT_SQL: đã duyệt, chưa bỏ học, khóa không hủy, (tùy chọn) hồ sơ chưa ẩn', () => {
 	assert.equal(
 		RULE,
-		"e.status = 'approved' AND COALESCE(e.progress_status, 'in_progress') <> 'dropped' AND c.status NOT IN ('draft', 'cancelled')",
+		"e.status = 'approved' AND COALESCE(e.progress_status, 'in_progress') <> 'dropped' AND c.status <> 'cancelled'",
 	);
+	// 'draft' = khóa bình thường (courses.status chỉ còn lưu cờ hủy) ⇒ không được loại
+	assert.doesNotMatch(RULE, /draft/);
 	assert.match(
 		ACTIVE_ENROLLMENT_SQL('x', 'y', { t: 'z' }),
-		/x\.status = 'approved'.*y\.status NOT IN.*z\.hidden_at IS NULL$/,
+		/x\.status = 'approved'.*y\.status <> 'cancelled'.*z\.hidden_at IS NULL$/,
 	);
 });
 
