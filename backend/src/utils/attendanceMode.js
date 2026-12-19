@@ -29,12 +29,24 @@ const coursePatternSql = (c = 'c') =>
 // của thứ đó trong mẫu; thứ không có ca ⇒ của cả tuần. Bỏ ca qua đêm và ca ngừng dùng.
 // Dùng khi ghép lượt chấm vân tay vào buổi và trên bảng công. Chèn vào FROM (sau JOIN courses `c`)
 // rồi chọn sessionStartSql / sessionEndSql thay cho cột giờ của buổi `s`.
+// Khung chấm máy của buổi đó cũng theo ca (sessionWindowColsSql ⇒ utils/sessionWindow.windowSettings):
+// vào sớm = checkin_before_min của ca sớm nhất, ra muộn = checkout_after_min của ca muộn nhất,
+// du di = grace_min của ca sớm nhất.
 const PATTERN_HOURS = 'pattern_hours';
-const patternHoursJoin = (s, c) => `LEFT JOIN LATERAL (
-    SELECT COALESCE(MIN(ws.start_time::varchar) FILTER (WHERE d.key = EXTRACT(ISODOW FROM ${s}.session_date)::int::text),
+const patternHoursJoin = (s, c) => {
+	const today = `d.key = EXTRACT(ISODOW FROM ${s}.session_date)::int::text`;
+	// Giá trị của ca đầu tiên theo thứ tự `order` — trong thứ của buổi, không có thì cả tuần
+	const firstOf = (col, order) =>
+		`COALESCE((ARRAY_AGG(ws.${col} ORDER BY ${order}) FILTER (WHERE ${today}))[1],
+                    (ARRAY_AGG(ws.${col} ORDER BY ${order}))[1])`;
+	return `LEFT JOIN LATERAL (
+    SELECT COALESCE(MIN(ws.start_time::varchar) FILTER (WHERE ${today}),
                     MIN(ws.start_time::varchar)) AS start_time,
-           COALESCE(MAX(ws.end_time::varchar) FILTER (WHERE d.key = EXTRACT(ISODOW FROM ${s}.session_date)::int::text),
-                    MAX(ws.end_time::varchar)) AS end_time
+           COALESCE(MAX(ws.end_time::varchar) FILTER (WHERE ${today}),
+                    MAX(ws.end_time::varchar)) AS end_time,
+           ${firstOf('checkin_before_min', 'ws.start_time, ws.id')} AS in_before_min,
+           ${firstOf('checkout_after_min', 'ws.end_time DESC, ws.id')} AS out_after_min,
+           ${firstOf('grace_min', 'ws.start_time, ws.id')} AS grace_min
     FROM shift_patterns sp
     CROSS JOIN LATERAL jsonb_each(sp.days) d
     CROSS JOIN LATERAL jsonb_array_elements_text(d.value) x(shift_id)
@@ -42,6 +54,11 @@ const patternHoursJoin = (s, c) => `LEFT JOIN LATERAL (
     WHERE sp.id = COALESCE(${coursePatternSql(c)},
                            (SELECT sp0.id FROM shift_patterns sp0 WHERE sp0.is_default LIMIT 1))
   ) ${PATTERN_HOURS} ON ${s}.start_time IS NULL`;
+};
+// Cột khung chấm theo ca cho utils/sessionWindow.windowSettings — NULL khi buổi có giờ riêng
+const sessionWindowColsSql = () =>
+	`${PATTERN_HOURS}.in_before_min AS win_in_before_min, ${PATTERN_HOURS}.out_after_min AS win_out_after_min,
+             ${PATTERN_HOURS}.grace_min AS win_grace_min`;
 // Buổi có giờ bắt đầu giữ giờ của buổi (thiếu giờ kết thúc ⇒ utils/sessionWindow tự tính)
 const sessionStartSql = (s) => `COALESCE(${s}.start_time, ${PATTERN_HOURS}.start_time)`;
 const sessionEndSql = (s) =>
@@ -61,6 +78,7 @@ module.exports = {
 	coursePatternSql,
 	modeInSql,
 	patternHoursJoin,
+	sessionWindowColsSql,
 	sessionStartSql,
 	sessionEndSql,
 };

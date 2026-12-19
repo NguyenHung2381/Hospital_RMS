@@ -35,4 +35,25 @@ const sessionWindow = (
 	};
 };
 
-module.exports = { sessionWindow, hhmmToMin, DEFAULT_SESSION_MIN };
+/**
+ * Cấu hình khung chấm của 1 buổi. Buổi chưa đặt giờ lấy giờ theo mẫu ca của khóa
+ * (utils/attendanceMode.patternHoursJoin) ⇒ khung chấm cũng theo ca đó, thay cho cấu hình máy chấm
+ * công chung (vd. ca 08:00–15:00, vào sớm 180, ra muộn 180, du di 0: vào 05:00–, quá 08:00 là muộn,
+ * ra 15:00–18:00 — khớp với chấm công theo ca của cùng học viên).
+ * @param {{ earlyMin: number, lateAfterMin: number, outEarlyMin?: number, outLateMin?: number }} settings
+ * @param {{ win_in_before_min?: number|null, win_out_after_min?: number|null, win_grace_min?: number|null }} [row]
+ *   cột attendanceMode.sessionWindowColsSql của buổi — NULL khi buổi có giờ riêng
+ */
+const windowSettings = (settings, row) => {
+	if (row?.win_in_before_min === null || row?.win_in_before_min === undefined) return settings;
+	const grace = Number(row.win_grace_min ?? 0);
+	return {
+		...settings,
+		earlyMin: Number(row.win_in_before_min),
+		lateAfterMin: grace,
+		outEarlyMin: grace,
+		outLateMin: Number(row.win_out_after_min ?? settings.outLateMin),
+	};
+};
+
+module.exports = { sessionWindow, windowSettings, hhmmToMin, DEFAULT_SESSION_MIN };

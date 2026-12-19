@@ -9,14 +9,11 @@ export type ModuleKey =
 	| 'attendance'
 	| 'tuition'
 	// Chức năng con bật/tắt (backend moduleGuard.FEATURES) — cùng cơ chế ẩn menu / chặn trang
-	| 'program_dossier'
-	| 'tt32'
-	| 'cme_notices'
 	| 'enrollment_bulk'
 	| 'data_requests';
 export type Modules = Record<ModuleKey, boolean>;
 
-// Điểm danh, hồ sơ chương trình TT 32 mặc định tắt (backend moduleGuard.DEFAULT_OFF / FEATURES)
+// Điểm danh mặc định tắt (backend moduleGuard.DEFAULT_OFF / FEATURES)
 const ALL_ON: Modules = {
 	research: true,
 	training: true,
@@ -24,9 +21,6 @@ const ALL_ON: Modules = {
 	survey: true,
 	attendance: false,
 	tuition: true,
-	program_dossier: false,
-	tt32: true,
-	cme_notices: true,
 	enrollment_bulk: true,
 	data_requests: true,
 };

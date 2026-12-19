@@ -167,11 +167,8 @@ test('không nơi nào khác tự tra ngưỡng cme_requirements theo khoa → t
 	]);
 });
 
-test('công thức giờ tín chỉ khóa học chỉ ở courseCreditSql.js (còn 1 bản chờ chuyển ở sổ CME)', () => {
-	assert.deepEqual(filesMatching(/credit_hours,\s*\(COALESCE\(tp\.theory_hours/), [
-		// đợt 6 đang sửa file này — chuyển sang courseCreditSql sau
-		'cme/cmeCertificateRegisterService.js',
-	]);
+test('công thức giờ tín chỉ khóa học chỉ ở courseCreditSql.js', () => {
+	assert.deepEqual(filesMatching(/credit_hours,\s*\(COALESCE\(tp\.theory_hours/), []);
 	const { COURSE_CREDITS_SQL } = require('../../src/modules/training/courses/courseCreditSql');
 	assert.match(COURSE_CREDITS_SQL, /COALESCE\(tp\.credit_hours, \(COALESCE\(tp\.theory_hours, 0\)/);
 	assert.match(COURSE_CREDITS_SQL, /WHERE id = 'DT_KHOAHOC'\), 1\)\) AS DECIMAL\(6, 2\)\)/);

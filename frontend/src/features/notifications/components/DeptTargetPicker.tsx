@@ -1,6 +1,6 @@
 import { ChevDSvg, CheckSmSvg } from '@/assets/icons';
 import type { Department } from '../../department/types/department.type';
-import type { User } from '../../user/types/user.type';
+import type { UserOption as User } from '../../user/api/userApi';
 import styles from '../pages/AdminNotifications.module.css';
 
 interface DeptTargetPickerProps {

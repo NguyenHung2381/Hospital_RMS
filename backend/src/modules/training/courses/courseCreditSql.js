@@ -1,16 +1,12 @@
 /**
- * courseCreditSql.js — số tiết và giờ tín chỉ CME của 1 lượt ghi danh khóa học, dùng chung cho
- * giấy chứng nhận Phụ lục II (certificatePrintService) và dòng CME tự cộng của học viên
- * (courseCmeService.TRAINEE_SOURCE) để giấy và sổ CME luôn ra cùng số.
+ * courseCreditSql.js — số tiết và giờ tín chỉ CME của 1 lượt ghi danh khóa học, dùng cho dòng
+ * CME tự cộng của học viên (courseCmeService.TRAINEE_SOURCE).
  *   Số tiết      = tiết LT + TH của chương trình.
  *   Giờ tín chỉ  = credit_hours của chương trình; chưa khai thì số tiết × hệ số mục DT_KHOAHOC
  *                  (Phụ lục I mục 1.1 TT 32/2023/TT-BYT: 1 tiết = 1 giờ; chưa có danh mục ⇒ 1).
  * Chương trình của lượt ghi danh: e.program_id; khóa chỉ 1 chương trình mà lượt ghi danh chưa
  * chọn ⇒ lấy chương trình đó. Lớp: e.class_id, chưa xếp lớp ⇒ lớp 1.
  * Alias cố định: e = course_enrollments, cp = course_programs, tp = training_programs.
- *
- * Còn 1 bản chép ở cme/cmeCertificateRegisterService.js (COURSE_CREDITS + JOIN) — chuyển sang
- * dùng file này khi sửa file đó.
  */
 
 /** Mục Phụ lục I áp cho khóa ĐTLT / CTCV (cme_credit_categories.id) */

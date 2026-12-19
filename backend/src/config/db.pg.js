@@ -72,7 +72,12 @@ const dbConfig = {
 	ssl: sslOptions(config),
 	// Mỗi worker có pool riêng: tổng kết nối = WEB_CONCURRENCY × DB_POOL_MAX
 	max: config.DB_POOL_MAX,
-	idleTimeoutMillis: 60000,
+	// Giữ sẵn vài kết nối (env.js DB_POOL_MIN): kết nối dưới mức này không bị đóng khi rảnh
+	min: Math.max(0, Math.min(config.DB_POOL_MIN, config.DB_POOL_MAX)),
+	idleTimeoutMillis: config.DB_POOL_IDLE_SECONDS * 1000,
+	// Kết nối giờ sống lâu (rảnh tới DB_POOL_IDLE_SECONDS) qua NAT của Docker — bật TCP
+	// keepalive để kết nối bị cắt ngầm được phát hiện và bỏ khỏi pool thay vì treo câu lệnh.
+	keepAlive: true,
 	connectionTimeoutMillis: 30000,
 	// Giống requestTimeout 30s của mssql (role rms_app còn có trần 60s ở DB)
 	statement_timeout: 30000,
@@ -222,7 +227,11 @@ const connect = async () => {
 	// và tạo kết nối mới khi cần — chỉ ghi log.
 	pg.on('error', (err) => logger.error('[DB] Pool error:', err.message));
 	try {
-		(await pg.connect()).release();
+		// Mở sẵn đủ số kết nối tối thiểu (ít nhất 1 để kiểm tra kết nối được)
+		const clients = await Promise.all(
+			Array.from({ length: Math.max(1, dbConfig.min) }, () => pg.connect()),
+		);
+		clients.forEach((c) => c.release());
 	} catch (err) {
 		await pg.end().catch(() => {});
 		throw err;

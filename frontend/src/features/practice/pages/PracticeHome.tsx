@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -170,10 +171,18 @@ export default function PracticeHome() {
 	// Nhập sổ: tạo hồ sơ học viên (trainees:import) + khớp theo CCCD (trainees:read_sensitive)
 	const canImportBook = canEdit && perm.has('trainees:import') && perm.has('trainees:read_sensitive');
 
-	const [programs, setPrograms] = useState<PracticeProgram[] | null>(null);
-	const [rows, setRows] = useState<PracticeRecordWithSegments[] | null>(null);
-	const [error, setError] = useState('');
-	const [refreshKey, setRefreshKey] = useState(0);
+	// Toàn bộ hồ sơ (bộ lọc/đếm theo nhiều chiều tính ở trình duyệt). Giữ trong cache
+	// TanStack Query: rời màn rồi quay lại trong staleTime thì hiện ngay, không tải lại
+	// ~1MB; có sự kiện ghi danh / khóa thì tải lại (tab đang ẩn: đợi quay lại — useRealtime).
+	const homeQuery = useQuery({
+		queryKey: ['practice', 'home'],
+		queryFn: () => Promise.all([getPracticePrograms(), getAllPracticeRecords()]),
+	});
+	const programs: PracticeProgram[] | null = homeQuery.data?.[0] ?? null;
+	const rows: PracticeRecordWithSegments[] | null = homeQuery.data?.[1] ?? null;
+	const error =
+		homeQuery.error && !homeQuery.data ? homeQuery.error.message || 'Không tải được hồ sơ thực hành' : '';
+	const { refetch: refetchHome } = homeQuery;
 	const [search, setSearch] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [courses, setCourses] = useState<Course[] | null>(null);
@@ -183,23 +192,8 @@ export default function PracticeHome() {
 	const [importCourse, setImportCourse] = useState<string | null>(null);
 	const [refineOpen, setRefineOpen] = useState(false);
 
-	const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
+	const refresh = useCallback(() => void refetchHome(), [refetchHome]);
 	useRealtimeUpdate(['course_enrollment', 'course'], refresh);
-
-	useEffect(() => {
-		let cancelled = false;
-		Promise.all([getPracticePrograms(), getAllPracticeRecords()])
-			.then(([p, r]) => {
-				if (cancelled) return;
-				setPrograms(p);
-				setRows(r);
-				setError('');
-			})
-			.catch((e: Error) => !cancelled && setError(e.message || 'Không tải được hồ sơ thực hành'));
-		return () => {
-			cancelled = true;
-		};
-	}, [refreshKey]);
 
 	// ─── Bộ lọc (giữ trên URL: thông báo / trang hồ sơ mở thẳng vào đúng bộ lọc) ───
 	const programParam = params.get('program') ?? '';

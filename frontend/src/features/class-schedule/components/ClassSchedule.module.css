@@ -89,3 +89,23 @@
 	height: 16px;
 	margin-top: 2px;
 }
+
+/* Chú thích màu lịch của 1 khóa (tô theo tình trạng buổi) */
+.statusLegend {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: var(--space-1) var(--space-3);
+	margin-left: auto;
+	font-size: var(--font-size-xs);
+	color: var(--color-gray-600);
+}
+.statusLegend > span {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+.statusLegend i {
+	width: 8px;
+	height: 8px;
+	border-radius: var(--radius-full);
+}

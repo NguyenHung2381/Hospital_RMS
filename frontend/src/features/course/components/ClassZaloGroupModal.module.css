@@ -15,7 +15,7 @@
 .link {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--space-1-5);
 	color: var(--color-primary-dark);
 	font-size: var(--font-size-compact);
 	font-weight: var(--font-weight-semibold);

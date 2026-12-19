@@ -4,7 +4,7 @@ const logger = require('./config/logger');
 // Kiểm tra biến môi trường trước mọi thứ khác: thiếu biến bắt buộc, secret
 // production yếu, thiếu CORS_ORIGIN... thì dừng (config/env.js).
 const config = require('./config/env').assertValidEnv();
-const { requireModule, requireFeature } = require('./middlewares/moduleGuard');
+const { requireModule } = require('./middlewares/moduleGuard');
 
 const { isProduction, swaggerEnabled } = config;
 
@@ -239,19 +239,6 @@ app.use(`${API}/activity-logs`, require('./modules/audit/activityLogs.routes'));
 app.use(`${API}/security-events`, require('./modules/audit/securityEvents.routes'));
 app.use(`${API}/seminars`, requireModule('SEMINAR'), require('./modules/seminars/seminars.routes'));
 app.use(`${API}/cme-records`, requireModule('SEMINAR'), require('./modules/cme/cmeRecords.routes'));
-// Thông báo cơ sở CME theo Phụ lục IV TT 32/2023 — gắn với chương trình đào tạo
-app.use(
-	`${API}/cme-notices`,
-	requireModule('TRAINING'),
-	requireFeature('TT32'),
-	require('./modules/cme/cmeNotices.routes'),
-);
-app.use(
-	`${API}/cme-certificates`,
-	requireModule('SEMINAR'),
-	requireFeature('TT32'),
-	require('./modules/cme/cmeCertificates.routes'),
-);
 app.use(
 	`${API}/trainees`,
 	requireModule('TRAINING'),

@@ -137,3 +137,23 @@ test('cùng một buổi: Bảng công và tab Chấm công của khóa ra cùng
 		if (tabTimes) assert.equal(sheet.late_min, tabTimes.late_min, `giờ muộn ${JSON.stringify(c)}`);
 	});
 });
+
+test('buổi chưa đặt giờ: khung chấm ra theo ca của mẫu (ra muộn tới 18:00)', () => {
+	const row = {
+		session_id: 'DT1',
+		start_time: '08:00',
+		end_time: '15:00',
+		win_in_before_min: 180,
+		win_out_after_min: 180,
+		win_grace_min: 0,
+		status: 'absent',
+		in_hm: '07:40',
+	};
+	// 17:30 — cấu hình máy (ra muộn 60) đã đóng lúc 16:00, nhưng ca của buổi cho chấm ra tới 18:00
+	const [open] = sessionShifts([row], SETTINGS, { nowMin: 17 * 60 + 30 });
+	assert.equal(open.missing_out, false);
+	assert.equal(open.shift_start, '08:00');
+	assert.equal(open.shift_end, '15:00');
+	const [closed] = sessionShifts([row], SETTINGS, { nowMin: 18 * 60 + 1 });
+	assert.equal(closed.missing_out, true);
+});

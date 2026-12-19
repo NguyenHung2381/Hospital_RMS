@@ -11,7 +11,7 @@ import type {
 	PaperType,
 } from '../../exam/types/exam.type';
 import { CODE_MODE_LABEL, EXAM_PART_LABEL, POOL_LABEL } from '../../exam/types/exam.type';
-import { Button, confirmDialog, RowAction, RowActions } from '../../../shared/components';
+import { Button, confirmDialog, EmptyState, RowAction, RowActions } from '../../../shared/components';
 import { GradingPanel } from '../../exam/components/GradingPanel';
 import styles from '../pages/Courses.module.css';
 
@@ -254,20 +254,34 @@ export function ExamsTab({ courseId, programId }: { courseId: string; programId?
 
 	return (
 		<div>
-			{/* Nút chính bên phải như các tab khác */}
-			<div className={styles.subToolbar} style={{ justifyContent: 'flex-end' }}>
-				<Button
-					icon={<IcPlus />}
-					onClick={() => openBuilder(null)}
-				>
-					Tạo đề thi mới
-				</Button>
-			</div>
+			{/* Nút chính bên phải như các tab khác — chưa có đề thì nút nằm trong khối trống */}
+			{(loading || shownPapers.length > 0) && (
+				<div className={styles.subToolbar} style={{ justifyContent: 'flex-end' }}>
+					<Button
+						icon={<IcPlus />}
+						onClick={() => openBuilder(null)}
+					>
+						Tạo đề thi mới
+					</Button>
+				</div>
+			)}
 			{error && <div className={styles.errorBanner}>{error}</div>}
 			{loading ? (
 				<div className={styles.subEmpty}>Đang tải...</div>
 			) : shownPapers.length === 0 ? (
-				<div className={styles.subEmpty}>Chưa có đề thi nào cho {programId ? 'chương trình' : 'khóa học'} này.</div>
+				<EmptyState
+					icon={<ClipboardCheckSvg />}
+					title={`Chưa có đề thi nào cho ${programId ? 'chương trình' : 'khóa học'} này`}
+					desc='Đề thi trực tuyến: học viên làm bài ở cổng học viên, điểm tự điền vào bảng điểm.'
+					action={
+						<Button
+							icon={<IcPlus />}
+							onClick={() => openBuilder(null)}
+						>
+							Tạo đề thi mới
+						</Button>
+					}
+				/>
 			) : (
 				<div className={styles.subList}>
 					{shownPapers.map((p) => (

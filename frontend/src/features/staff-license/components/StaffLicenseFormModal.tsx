@@ -73,7 +73,7 @@ export function StaffLicenseFormModal({
 	useEffect(() => {
 		if (license) return;
 		apiClient
-			.get<{ data: SimpleUser[] }>('/users?limit=0')
+			.get<{ data: SimpleUser[] }>('/users?limit=0&fields=lite')
 			.then((r) => setUsers(r.data))
 			.catch(() => {});
 	}, [license]);

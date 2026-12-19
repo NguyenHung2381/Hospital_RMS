@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../../../shared/api/axios';
 import { showToast } from '@/shared/utils/feedback';
 import type { RegisterResult } from '../api/courseApi';
@@ -248,15 +248,33 @@ export function useCourseDetail(courseId: string) {
 	}, [courseId]);
 
 	useEffect(() => {
-		// trainees/lecturers trả cột `full_name` (không có `name`) — quy về SimpleItem, kèm
-		// SĐT/chuyên môn để phân biệt người trùng tên trong dropdown.
-		loadEnrollCandidates();
 		loadLecturers();
+	}, [loadLecturers]);
+
+	// Ứng viên ghi danh (mọi hồ sơ học viên + nhân viên, hàng trăm KB) và toàn bộ bài học
+	// chỉ dùng ở ô "thêm học viên" / chọn bài khi khóa chưa có bài — tải khi cần tới
+	// (lần đầu mở), không tải cùng lúc mở trang (trang đã có ~10 request song song).
+	const candidatesRequested = useRef(false);
+	const ensureEnrollCandidates = useCallback(() => {
+		if (candidatesRequested.current) return;
+		candidatesRequested.current = true;
+		fetchEnrollCandidates()
+			.then(setTrainees)
+			.catch(() => {
+				candidatesRequested.current = false;
+			});
+	}, []);
+	const lessonsRequested = useRef(false);
+	const ensureAllLessons = useCallback(() => {
+		if (lessonsRequested.current) return;
+		lessonsRequested.current = true;
 		apiClient
 			.get<{ id: string; code: string; title: string }[]>('/training-programs/lessons/all')
 			.then((r) => setLessons(r.map((l) => ({ id: l.id, name: l.code ? `${l.code} — ${l.title}` : l.title }))))
-			.catch(() => {});
-	}, [loadEnrollCandidates, loadLecturers]);
+			.catch(() => {
+				lessonsRequested.current = false;
+			});
+	}, []);
 
 	/** `label` ("Nguyễn Văn A → ĐTLT_1") ghi vào thông báo để biết đã thêm đúng người, đúng lớp. */
 	const registerTrainee = useCallback(
@@ -370,9 +388,7 @@ export function useCourseDetail(courseId: string) {
 			setBusy(true);
 			setError('');
 			try {
-				const out = await apiAssignLecturer(courseId, data);
-				// Trình độ giảng viên chưa đạt yêu cầu của chương trình (TT 32 — chỉ cảnh báo)
-				if (out?.warnings?.length) showToast('info', out.warnings.join(' '));
+				await apiAssignLecturer(courseId, data);
 				await load();
 				if (data.lecturer_id.startsWith(STAFF_OPTION_PREFIX)) loadLecturers();
 			} catch (err) {
@@ -578,8 +594,10 @@ export function useCourseDetail(courseId: string) {
 		grades,
 		certificates,
 		trainees,
+		ensureEnrollCandidates,
 		lecturers,
 		lessons,
+		ensureAllLessons,
 		courseLessons,
 		loading,
 		busy,

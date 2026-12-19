@@ -1,5 +1,5 @@
 // Thống kê "Chương trình & tài liệu" (dashboardProgramStats.summarize): KPI, nhóm theo loại
-// hình / trạng thái hồ sơ, tài liệu = của chương trình + của khóa, số kiểu chuỗi từ driver.
+// hình, tài liệu = của chương trình + của khóa, số kiểu chuỗi từ driver.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { summarize } = require('../../src/modules/dashboard/dashboardProgramStats');
@@ -9,7 +9,6 @@ const program = (over) => ({
 	name: 'CT 1',
 	training_type_id: 'T1',
 	training_type_name: 'ĐTLT',
-	dossier_status: 'draft',
 	lessons: '3',
 	theory_hours: '10',
 	practice_hours: '20',
@@ -21,13 +20,12 @@ const program = (over) => ({
 	...over,
 });
 
-test('KPI và nhóm theo loại hình / trạng thái hồ sơ', () => {
+test('KPI và nhóm theo loại hình', () => {
 	const r = summarize({
 		programs: [
 			program({}),
 			program({
 				id: 'CT2',
-				dossier_status: 'issued',
 				courses: '2',
 				open_courses: '0',
 				trainees: '4',
@@ -83,10 +81,6 @@ test('KPI và nhóm theo loại hình / trạng thái hồ sơ', () => {
 			['Chưa phân loại', 1, 0, 0],
 		],
 	);
-	assert.deepEqual(r.by_status, [
-		{ status: 'draft', cnt: 2 },
-		{ status: 'issued', cnt: 1 },
-	]);
 	assert.equal(r.programs[0].downloads, 7);
 	assert.deepEqual(r.top_documents[0], {
 		kind: 'course',

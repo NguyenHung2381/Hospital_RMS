@@ -1,11 +1,10 @@
-import { Badge, HelpTip, Modal, ModalActions, promptDialog } from '@/shared/components';
-import { useModules } from '@/shared/hooks/useModules';
+import { Badge, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { formatDateVN, formatTimeVN, parseVnWall, toIsoDate } from '../../../shared/utils/formatDate';
 import { notify } from '../../../shared/utils/feedback';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ClipboardCheckSvg, FingerprintSvg } from '@/assets/icons';
-import { getAttendance, getAttendanceMethods, getCourseTt32, importOnlineAttendance, saveAttendance } from '../api/courseApi';
+import { getAttendance, getAttendanceMethods, saveAttendance } from '../api/courseApi';
 import type { AttendanceRow, AttendanceStatus, ClassSession, DeviceWindow } from '../types/course.type';
 import styles from '../pages/Courses.module.css';
 import att from './AttendanceModal.module.css';
@@ -95,24 +94,6 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 	const [error, setError] = useState('');
 	// Khung giờ chấm vào / ra của máy chấm công; null = khóa không chấm bằng máy
 	const [deviceWindow, setDeviceWindow] = useState<DeviceWindow | null>(null);
-	// Khóa "trực tiếp kết hợp trực tuyến" (TT 32 Điều 4 khoản 1 điểm c) ⇒ nhập nhật ký Zoom / Teams
-	const [blended, setBlended] = useState(false);
-	const [importing, setImporting] = useState(false);
-	const logInput = useRef<HTMLInputElement>(null);
-	// Công tắc Thông tư 32 tắt ⇒ không nhập nhật ký trực tuyến (API cũng chặn)
-	const tt32On = useModules().tt32;
-
-	useEffect(() => {
-		if (!tt32On) return;
-		let alive = true;
-		getCourseTt32(session.course_id)
-			.then((i) => alive && setBlended(i.delivery_mode === 'blended'))
-			.catch(() => {});
-		return () => {
-			alive = false;
-		};
-	}, [session.course_id, tt32On]);
-
 	useEffect(() => {
 		let alive = true;
 		getAttendanceMethods(session.id)
@@ -154,32 +135,6 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 	useRealtimeUpdate('attendance', () => {
 		if (!loading) refresh();
 	});
-
-	const importLog = async (file: File) => {
-		const raw = await promptDialog({
-			title: 'Nhập nhật ký tham dự trực tuyến',
-			label: 'Số phút tham dự tối thiểu để tính có mặt (để trống = không giới hạn)',
-			placeholder: 'VD: 45',
-			validate: (v) => (v.trim() && !/^\d+$/.test(v.trim()) ? 'Nhập số phút' : null),
-			confirmLabel: 'Nhập',
-		});
-		if (raw === null) return;
-		const min = Number(raw.trim());
-		setImporting(true);
-		try {
-			const r = await importOnlineAttendance(session.id, file, Number.isFinite(min) && min > 0 ? min : undefined);
-			const parts = [`Đã điểm danh trực tuyến ${r.marked} học viên`];
-			if (r.already_present) parts.push(`${r.already_present} đã có mặt sẵn`);
-			if (r.too_short.length) parts.push(`${r.too_short.length} tham dự chưa đủ thời gian`);
-			if (r.unmatched.length) parts.push(`${r.unmatched.length} email không khớp học viên của buổi`);
-			notify.info(parts.join(' · '));
-			await refresh();
-		} catch (err) {
-			notify.error(err instanceof Error ? err.message : 'Nhập nhật ký thất bại');
-		} finally {
-			setImporting(false);
-		}
-	};
 
 	// Tóm tắt lượt chấm máy của buổi: đủ 2 lượt / chờ chấm ra / thiếu lượt vào / chưa chấm
 	const outClosed = deviceWindow ? outWindowClosed(session, deviceWindow) : false;
@@ -239,31 +194,6 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 				/>
 			}
 		>
-			{tt32On && blended && (
-				<div className={styles.attOnline}>
-					<button
-						type='button'
-						className={styles.attOnlineBtn}
-						disabled={importing}
-						onClick={() => logInput.current?.click()}
-					>
-						{importing ? 'Đang nhập...' : 'Nhập nhật ký tham dự trực tuyến'}
-					</button>
-					<span className={styles.attOnlineHint}>File .xlsx / .csv xuất từ Zoom, Teams, Meet: cột email và số phút.</span>
-					<input
-						ref={logInput}
-						type='file'
-						hidden
-						accept='.xlsx,.csv'
-						onChange={(e) => {
-							const f = e.target.files?.[0];
-							e.target.value = '';
-							if (f) importLog(f);
-						}}
-					/>
-				</div>
-			)}
-
 			{deviceWindow && punchStats && rows.length > 0 && (
 				<div className={att.deviceSummary}>
 					<FingerprintSvg aria-hidden='true' />

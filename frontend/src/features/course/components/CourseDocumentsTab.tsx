@@ -1,6 +1,6 @@
 import { useUploadPolicy } from '@/shared/hooks/useUploadPolicy';
 import { useId, useState } from 'react';
-import { DownloadSvg, FileSvg, LinkSvg, TrashSvg, UploadSvg } from '@/assets/icons';
+import { DownloadSvg, FileSvg, LinkSvg, PlusSvg, TrashSvg, UploadSvg } from '@/assets/icons';
 import { Badge, confirmDialog, FileDropzone, ToggleField } from '@/shared/components';
 import type { DocumentSource } from '../api/courseApi';
 import { DOC_TYPE_CFG, EXAM_TYPE_CFG, type CourseDocument, type DocType, type SourceType } from '../types/course.type';
@@ -47,6 +47,8 @@ export function CourseDocumentsTab({
 	const [file, setFile] = useState<File | null>(null);
 	const [externalUrl, setExternalUrl] = useState('');
 	const [formError, setFormError] = useState('');
+	// Danh sách là thứ người dùng tìm ⇒ đứng trước; form tải lên chỉ mở sẵn khi chưa có tài liệu nào.
+	const [formOpen, setFormOpen] = useState(documents.length === 0);
 
 	const submit = async () => {
 		setFormError('');
@@ -72,12 +74,24 @@ export function CourseDocumentsTab({
 			setTitle('');
 			setExternalUrl('');
 			setFile(null);
+			setFormOpen(false);
 		}
 	};
 
 	return (
 		<>
-			{onAdd && (
+			{onAdd && !formOpen && (
+				<div className={styles.addRow}>
+					<button
+						type='button'
+						className={styles.addBtn}
+						onClick={() => setFormOpen(true)}
+					>
+						<PlusSvg aria-hidden='true' /> Thêm tài liệu
+					</button>
+				</div>
+			)}
+			{onAdd && formOpen && (
 				<div className={styles.uploadCard}>
 					<div className={styles.field}>
 						<div className={styles.labelRow}>
@@ -148,6 +162,19 @@ export function CourseDocumentsTab({
 							onChange={setIsPublic}
 						/>
 						{formError && <span className={styles.formError}>{formError}</span>}
+						{documents.length > 0 && (
+							<button
+								type='button'
+								className={styles.cancelBtn}
+								disabled={busy}
+								onClick={() => {
+									setFormOpen(false);
+									setFormError('');
+								}}
+							>
+								Hủy
+							</button>
+						)}
 						<button
 							type='button'
 							className={styles.submitBtn}

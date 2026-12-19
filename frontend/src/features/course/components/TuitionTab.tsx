@@ -9,6 +9,7 @@ import { courseTuitionApi } from '../../tuition/api/tuitionApi';
 import { PaymentList, TuitionAmounts } from '../../tuition/components/TuitionParts';
 import { downloadReceipt, parseVndInput } from '../../tuition/utils/tuitionHelpers';
 import s from '../../tuition/components/Tuition.module.css';
+import cs from '../pages/Courses.module.css';
 import {
 	TUITION_STATE,
 	formatVnd,
@@ -244,17 +245,24 @@ export function TuitionTab({ courseId, programId }: { courseId: string; programI
 						Còn nợ <b>{formatVnd(totals.remaining)}</b>
 					</span>
 				</div>
-				<div className={s.filters} role='group' aria-label='Lọc theo trạng thái học phí'>
+				{/* Cùng kiểu nút chọn (segmented) với các bộ lọc trạng thái khác trong trang khóa */}
+				<div className={cs.segment} role='group' aria-label='Lọc theo trạng thái học phí'>
 					{FILTERS.filter(([k]) => k === 'all' || k === filter || counts[k] > 0).map(([k, label]) => (
-						<button key={k} type='button' className={s.filterBtn} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+						<button
+							key={k}
+							type='button'
+							className={`${cs.segBtn} ${filter === k ? cs.segBtnActive : ''}`}
+							aria-pressed={filter === k}
+							onClick={() => setFilter(k)}
+						>
 							{label}
-							<span className={s.count}>{counts[k]}</span>
+							<span className={cs.segCount}>{counts[k]}</span>
 						</button>
 					))}
 				</div>
 			</div>
 
-			<div className={s.rows}>
+			<div className={`${s.rows} ${cs.panelRows}`}>
 				<div className={`${s.rowHead} ${s.headCells}`} aria-hidden='true'>
 					<span>Học viên</span>
 					<span className={s.num}>Phải nộp</span>

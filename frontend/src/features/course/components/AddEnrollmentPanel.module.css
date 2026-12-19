@@ -54,7 +54,7 @@
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: 6px;
+	gap: var(--space-1-5);
 	font-size: var(--font-size-xs);
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-600);
@@ -113,7 +113,7 @@
 .progMeta {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--space-1-5);
 	flex: none;
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
@@ -135,7 +135,7 @@
 .pickerCancel {
 	flex: none;
 	margin-left: var(--space-2);
-	padding: 0 4px;
+	padding: 0 var(--space-1);
 	border: none;
 	background: none;
 	color: var(--color-primary-dark);
@@ -160,7 +160,7 @@
 	align-items: center;
 	gap: var(--space-3);
 	width: 100%;
-	padding: 8px var(--space-3);
+	padding: var(--space-2) var(--space-3);
 	border: none;
 	border-bottom: 1px solid var(--color-gray-100);
 	background: var(--color-white);
@@ -209,7 +209,7 @@
 }
 /* Nhãn trạng thái lớp (ĐTLT / CTCV) */
 .badge {
-	padding: 1px 8px;
+	padding: 1px var(--space-2);
 	border-radius: var(--radius-full);
 	font-size: var(--font-size-2xs);
 	font-weight: var(--font-weight-semibold);
@@ -301,7 +301,7 @@
 	background: var(--color-gray-100);
 }
 .originTab {
-	padding: 5px 10px;
+	padding: var(--space-1) var(--space-2-5);
 	border: none;
 	border-radius: var(--radius-md);
 	background: transparent;
@@ -322,7 +322,7 @@
 	font-weight: normal;
 }
 .warn {
-	padding: 6px 10px;
+	padding: var(--space-1-5) var(--space-2-5);
 	border: 1px solid var(--tone-amber-border);
 	border-radius: var(--radius-sm);
 	background: var(--tone-amber-bg);
@@ -360,7 +360,7 @@
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: 6px;
+	gap: var(--space-1-5);
 	font-size: var(--font-size-sm);
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-800);
@@ -378,7 +378,7 @@
 }
 .tag,
 .tagNew {
-	padding: 1px 8px;
+	padding: 1px var(--space-2);
 	border-radius: var(--radius-full);
 	font-size: var(--font-size-2xs);
 	font-weight: var(--font-weight-semibold);
@@ -406,8 +406,8 @@
 	flex: none;
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	padding: 4px 8px;
+	gap: var(--space-1);
+	padding: var(--space-1) var(--space-2);
 	border: none;
 	border-radius: var(--radius-md);
 	background: transparent;
@@ -452,7 +452,7 @@
 	border-left: 1px dashed var(--color-gray-200);
 }
 .recentCount {
-	padding: 0 7px;
+	padding: 0 var(--space-2);
 	border-radius: var(--radius-full);
 	background: var(--color-primary-dark);
 	color: var(--color-white);
@@ -524,7 +524,7 @@
 }
 .recentView {
 	flex: none;
-	padding: 3px 10px;
+	padding: 3px var(--space-2-5);
 	border: 1px solid currentColor;
 	border-radius: var(--radius-full);
 	background: var(--color-white);
@@ -582,10 +582,10 @@
 .quickAddBtn {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--space-1-5);
 	align-self: flex-start;
-	margin: 6px 0;
-	padding: 6px 12px;
+	margin: var(--space-1-5) 0;
+	padding: var(--space-1-5) var(--space-3);
 	border: 1px dashed var(--color-primary);
 	border-radius: var(--radius-lg);
 	background: transparent;

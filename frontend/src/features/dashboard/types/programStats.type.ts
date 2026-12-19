@@ -1,6 +1,4 @@
 /** GET /dashboard/program-stats — dashboardProgramStats.js */
-export type DossierStatus = 'draft' | 'appraising' | 'issued' | 'suspended';
-
 export interface ProgramStatRow {
 	id: string;
 	code: string | null;
@@ -8,7 +6,6 @@ export interface ProgramStatRow {
 	version: string | null;
 	training_type_id: string | null;
 	training_type_name: string | null;
-	dossier_status: DossierStatus;
 	lessons: number;
 	theory_hours: number;
 	practice_hours: number;
@@ -37,7 +34,6 @@ export interface ProgramStats {
 		downloads: number;
 	};
 	by_type: { id: string | null; name: string; programs: number; courses: number; trainees: number }[];
-	by_status: { status: DossierStatus; cnt: number }[];
 	programs: ProgramStatRow[];
 	top_documents: {
 		kind: 'program' | 'course';

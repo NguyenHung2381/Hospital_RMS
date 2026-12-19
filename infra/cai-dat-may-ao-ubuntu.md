@@ -1122,6 +1122,8 @@ docker compose -f docker-compose.prod.yml up -d
 
 Dùng chứng chỉ nội bộ của bệnh viện thay Let's Encrypt: bỏ lệnh `certbot`, tự thêm `listen 443 ssl;`, `ssl_certificate`, `ssl_certificate_key` vào file cấu hình trên.
 
+**Bật HTTP/2** (`certbot --nginx` không tự bật): thêm `http2 on;` vào khối `server` có `listen 443 ssl` trong `/etc/nginx/sites-available/rms` (nginx ≥ 1.25.1; bản cũ hơn thì sửa thành `listen 443 ssl http2;`), rồi `sudo nginx -t && sudo systemctl reload nginx`. Thiếu HTTP/2 thì mỗi tab chỉ có 6 kết nối tới máy chủ, luồng realtime (SSE) giữ sẵn 1 — trang gọi nhiều API cùng lúc (chi tiết khóa học ~13 request) phải xếp hàng. Kiểm tra từ máy bất kỳ có Node: `node -e "const s=require('tls').connect({host:'nckh.bvnghean.vn',port:443,servername:'nckh.bvnghean.vn',ALPNProtocols:['h2','http/1.1']},()=>{console.log(s.alpnProtocol);s.end()})"` phải in `h2`. Proxy của bệnh viện (mục a) cũng cần bật HTTP/2 ở phía trình duyệt — IIS 10 trên Windows Server 2016+ bật sẵn với HTTPS (kiểm tra cùng lệnh trên; 19/12/2026 domain production đã trả `h2`).
+
 ### 13.4. Nginx trong container và CSP
 
 `frontend/nginx.conf`:

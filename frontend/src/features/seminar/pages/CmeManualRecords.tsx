@@ -1897,7 +1897,7 @@ export default function CmeManualRecords() {
 	useRealtimeUpdate('cme_record', refresh);
 
 	useEffect(() => {
-		apiClient.get<{ data: SimpleUser[] }>('/users?limit=0').then((r) => setUsers(r.data)).catch(() => {});
+		apiClient.get<{ data: SimpleUser[] }>('/users?limit=0&fields=lite').then((r) => setUsers(r.data)).catch(() => {});
 		getCmeCreditCategories().then((r) => setCategories(r.data)).catch(() => {});
 		getCmeCreditGroups().then((r) => setGroups(r.data)).catch(() => {});
 	}, []);

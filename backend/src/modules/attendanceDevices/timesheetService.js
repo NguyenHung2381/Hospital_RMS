@@ -13,6 +13,7 @@ const { LEAVE_OF_SESSION_SQL } = require('../training/courses/sessionLeaveSql');
 const {
 	modeInSql,
 	patternHoursJoin,
+	sessionWindowColsSql,
 	sessionStartSql,
 	sessionEndSql,
 } = require('../../utils/attendanceMode');
@@ -158,7 +159,7 @@ const attachSessionShifts = async (pool, q, rows) => {
 			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids)).query(`
       SELECT to_char(sess.session_date, 'YYYY-MM-DD') AS work_date, e.trainee_id,
              sess.id AS session_id, ${sessionStartSql('sess')} AS start_time,
-             ${sessionEndSql('sess')} AS end_time, pl.title AS name,
+             ${sessionEndSql('sess')} AS end_time, ${sessionWindowColsSql()}, pl.title AS name,
              a.status, ${LEAVE_OF_SESSION_SQL('sess', 'e')} AS leave_type,
              to_char(${utcColVnWallSql('a.checked_in_at')}, 'HH24:MI') AS in_hm,
              to_char(${utcColVnWallSql('a.checked_out_at')}, 'HH24:MI') AS out_hm

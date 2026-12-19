@@ -3,7 +3,7 @@ import { SendSvg } from '@/assets/icons';
 import { FormField, Modal, ModalCancelButton } from '@/shared/components';
 import type { Department } from '../../department/types/department.type';
 import type { Topic } from '../../topics/types/topic.type';
-import type { User } from '../../user/types/user.type';
+import type { UserOption as User } from '../../user/api/userApi';
 import { MANUAL_NOTIF_TYPES, TARGET_LABELS, type TargetType } from '../types/notification.type';
 import { DeptTargetPicker } from './DeptTargetPicker';
 import { UserTargetPicker } from './UserTargetPicker';

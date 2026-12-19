@@ -298,7 +298,6 @@ export default function Courses({ typeId }: { typeId: string }) {
 							<th className={`${styles.th} ${tbl.thIdx}`}>STT</th>
 							<th className={styles.th}>{practice ? 'Đợt thực hành' : 'Khóa học'}</th>
 							<th className={styles.th}>Thời gian học</th>
-							<th className={styles.th}>Đăng ký</th>
 							<th className={styles.th}>Học viên</th>
 							<th className={styles.th}>Trạng thái</th>
 							<th className={`${styles.th} ${styles.thRight}`}>Thao tác</th>
@@ -308,11 +307,11 @@ export default function Courses({ typeId }: { typeId: string }) {
 						{d.isLoadingData ? (
 							<SkeletonTable
 								rows={d.pageSize || 8}
-								cols={8}
+								cols={7}
 							/>
 						) : d.total === 0 ? (
 							<TableEmpty
-								colSpan={8}
+								colSpan={7}
 								{...emptyProps}
 							/>
 						) : (
@@ -375,24 +374,6 @@ export default function Courses({ typeId }: { typeId: string }) {
 													: dateRange(c.start_date, c.end_date) ?? 'Chưa đặt ngày'}
 											</span>
 										</td>
-										<td className={styles.td}>
-											<Badge
-												tone={c.enrollment_open ? 'green' : 'gray'}
-												dot
-											>
-												{c.enrollment_open ? 'Đang mở' : 'Đã đóng'}
-											</Badge>
-											<div className={`${styles.descText} ${styles.nowrap}`}>
-												{c.is_public_registration ? 'Công khai' : 'Nội bộ'}
-											</div>
-											{/* Khoảng ngày xuống dòng riêng: chung 1 dòng nowrap thì cột rộng ~250px,
-											    bảng tràn ở 1366px và cột Thao tác dính che mất cột (QA 2026-12-08) */}
-											{!c.is_rolling && (c.enrollment_start_date || c.enrollment_end_date) && (
-												<div className={`${styles.descText} ${styles.nowrap} ${styles.wrapNarrow}`}>
-													{dateRange(c.enrollment_start_date, c.enrollment_end_date)}
-												</div>
-											)}
-										</td>
 										<td className={`${styles.td} ${styles.nowrap}`}>
 											<span className={styles.capacityText}>
 												<strong>{c.approved_count}</strong> học viên
@@ -412,8 +393,23 @@ export default function Courses({ typeId }: { typeId: string }) {
 												<div className={styles.descText}>{c.waitlisted_count} trong danh sách chờ</div>
 											)}
 										</td>
+										{/* Trạng thái khóa + tình trạng đăng ký chung 1 cột: 1 nhãn màu, đăng ký là dòng chữ
+										    (trước là 2 cột, 2 nhãn màu mỗi dòng) */}
 										<td className={styles.td}>
 											<Badge tone={cfg.tone}>{cfg.label}</Badge>
+											<div className={`${styles.descText} ${styles.nowrap}`}>
+												<span className={c.enrollment_open ? styles.regOpen : undefined}>
+													{c.enrollment_open ? 'Đang mở đăng ký' : 'Đã đóng đăng ký'}
+												</span>
+												{' · '}
+												{c.is_public_registration ? 'công khai' : 'nội bộ'}
+											</div>
+											{/* Khoảng ngày xuống dòng riêng: chung 1 dòng nowrap thì cột rộng, bảng tràn ở 1366px */}
+											{c.enrollment_open && !c.is_rolling && (c.enrollment_start_date || c.enrollment_end_date) && (
+												<div className={`${styles.descText} ${styles.nowrap} ${styles.wrapNarrow}`}>
+													{dateRange(c.enrollment_start_date, c.enrollment_end_date)}
+												</div>
+											)}
 										</td>
 										<td className={`${styles.td} ${styles.tdActions}`}>
 											{/* Mở khóa = bấm tên. Ngoài dòng chỉ để Chia sẻ (khóa công khai); Sửa / Nhân bản / Xóa vào "…" */}

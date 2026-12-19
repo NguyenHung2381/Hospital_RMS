@@ -379,64 +379,74 @@ export function CourseFormModal({
 						<option value='0'>Nội bộ</option>
 					</select>
 				</FormField>
-				<FormField
-					label='Kiểu chấm công'
-					htmlFor={fid('attendance_mode')}
-					help={ATTENDANCE_MODE[form.attendance_mode || typeMode || 'both'].hint}
+				{/* Chấm công mặc định theo loại hình — hiếm khi đổi ⇒ thu gọn, mở sẵn khi khóa đã chọn riêng */}
+				<details
+					className={styles.collapse}
 					style={full}
+					open={!!(form.attendance_mode || form.shift_pattern_id)}
 				>
-					<select
-						id={fid('attendance_mode')}
-						className={styles.formInput}
-						value={form.attendance_mode}
-						onChange={(e) => setForm((f) => ({ ...f, attendance_mode: e.target.value as AttendanceMode | '' }))}
-					>
-						<option value=''>
-							Theo loại hình
-							{typeMode ? ` (${ATTENDANCE_MODE[typeMode].label.toLowerCase()})` : ''}
-						</option>
-						{ATTENDANCE_MODE_ORDER.map((k) => (
-							<option
-								key={k}
-								value={k}
-							>
-								{ATTENDANCE_MODE[k].label}
-							</option>
-						))}
-					</select>
-				</FormField>
-				{usesPattern && patterns && (
+					<summary className={styles.collapseSummary}>Tùy chọn chấm công (mặc định theo loại hình)</summary>
+					<div className={styles.formGrid2}>
 					<FormField
-						label='Mẫu ca tuần'
-						htmlFor={fid('shift_pattern_id')}
-						help={
-							usesShifts
-								? 'Ngày học và giờ vào / ra của học viên theo mẫu này. Ca trực không cần có trong mẫu — chấm ở máy là được ghi.'
-								: 'Buổi học chưa đặt giờ (vd tạo từ kế hoạch giảng dạy) lấy giờ theo mẫu này — từ ca sớm nhất tới ca muộn nhất trong ngày — khi ghép lượt chấm vân tay.'
-						}
+						label='Kiểu chấm công'
+						htmlFor={fid('attendance_mode')}
+						help={ATTENDANCE_MODE[form.attendance_mode || typeMode || 'both'].hint}
 						style={full}
 					>
 						<select
-							id={fid('shift_pattern_id')}
+							id={fid('attendance_mode')}
 							className={styles.formInput}
-							value={form.shift_pattern_id ?? ''}
-							onChange={(e) => setForm((f) => ({ ...f, shift_pattern_id: e.target.value }))}
+							value={form.attendance_mode}
+							onChange={(e) => setForm((f) => ({ ...f, attendance_mode: e.target.value as AttendanceMode | '' }))}
 						>
 							<option value=''>
 								Theo loại hình
-								{inheritedPattern ? ` (${inheritedPattern.name})` : ''}
+								{typeMode ? ` (${ATTENDANCE_MODE[typeMode].label.toLowerCase()})` : ''}
 							</option>
-							{patterns.map((p) => (
+							{ATTENDANCE_MODE_ORDER.map((k) => (
 								<option
-									key={p.id}
-									value={String(p.id)}
+									key={k}
+									value={k}
 								>
-									{p.name}
+									{ATTENDANCE_MODE[k].label}
 								</option>
 							))}
 						</select>
 					</FormField>
-				)}
+					{usesPattern && patterns && (
+						<FormField
+							label='Mẫu ca tuần'
+							htmlFor={fid('shift_pattern_id')}
+							help={
+								usesShifts
+									? 'Ngày học và giờ vào / ra của học viên theo mẫu này. Ca trực không cần có trong mẫu — chấm ở máy là được ghi.'
+									: 'Buổi học chưa đặt giờ (vd tạo từ kế hoạch giảng dạy) lấy giờ theo mẫu này — từ ca sớm nhất tới ca muộn nhất trong ngày — khi ghép lượt chấm vân tay.'
+							}
+							style={full}
+						>
+							<select
+								id={fid('shift_pattern_id')}
+								className={styles.formInput}
+								value={form.shift_pattern_id ?? ''}
+								onChange={(e) => setForm((f) => ({ ...f, shift_pattern_id: e.target.value }))}
+							>
+								<option value=''>
+									Theo loại hình
+									{inheritedPattern ? ` (${inheritedPattern.name})` : ''}
+								</option>
+								{patterns.map((p) => (
+									<option
+										key={p.id}
+										value={String(p.id)}
+									>
+										{p.name}
+									</option>
+								))}
+							</select>
+						</FormField>
+					)}
+					</div>
+				</details>
 				<FormField
 					label='Chương trình đào tạo áp dụng'
 					help={

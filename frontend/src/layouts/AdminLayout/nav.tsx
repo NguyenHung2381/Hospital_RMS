@@ -79,8 +79,6 @@ export const KEY_TO_PATH: Record<string, string> = {
 	questionBank: '/admin/question-bank',
 	cmeCompliance: '/admin/cme-compliance',
 	cmeRecords: '/admin/cme-records',
-	cmeNotices: '/admin/cme-notices',
-	cmeCertificates: '/admin/cme-certificates',
 	staffLicenses: '/admin/staff-licenses',
 	staffAttendance: '/admin/staff-attendance',
 	attendanceDevices: '/admin/attendance-devices',
@@ -213,19 +211,7 @@ export const SECTION_TABS: Record<string, SectionTab[]> = {
 	],
 	cme: [
 		{ to: '/admin/cme-register', label: 'Sổ cấp chứng nhận', perm: 'seminars:read', key: 'cmeRegister' },
-		{
-			to: '/admin/cme-certificates',
-			label: 'Sổ giấy toàn viện',
-			perm: 'seminars:cme_manage',
-			key: 'cmeCertificates',
-		},
 		{ to: '/admin/cme-records', label: 'Ghi nhận độc lập', perm: 'cme_records:manage', key: 'cmeRecords' },
-		{
-			to: '/admin/cme-notices',
-			label: 'Thông báo cơ sở',
-			perm: 'training_programs:read',
-			key: 'cmeNotices',
-		},
 		{
 			to: '/admin/cme-compliance',
 			label: 'Theo dõi ngưỡng',
@@ -446,15 +432,12 @@ const MODULE_BY_KEY: Record<string, ModuleKey> = {
 	// Máy chấm công / bảng công chấm điểm danh buổi học → theo phân hệ Đào tạo
 	attendanceTimesheet: 'training',
 	tuitionBank: 'tuition',
-	// Thông báo Phụ lục IV gắn chương trình đào tạo: cần Đào tạo + công tắc TT 32 (cme_notices)
-	cmeNotices: 'cme_notices',
 	// Chức năng con bật/tắt ở Cấu hình hệ thống → Phân hệ chức năng
-	cmeCertificates: 'tt32',
 	dataRequests: 'data_requests',
 };
 export const moduleOf = (section: string, key: string) =>
 	MODULE_BY_KEY[key] ?? MODULE_BY_SECTION[section];
-// Tab mang key có phân hệ riêng (vd Thông báo cơ sở trong mục CME theo phân hệ Đào tạo):
+// Tab mang key có phân hệ riêng (vd Yêu cầu dữ liệu theo công tắc chức năng riêng):
 // tab chỉ hiện khi cả phân hệ của mục và phân hệ của tab cùng bật.
 export const tabModuleOf = (key: string | undefined): ModuleKey | undefined =>
 	key ? MODULE_BY_KEY[key] : undefined;

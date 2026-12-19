@@ -11,7 +11,7 @@
 .rules {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--space-1);
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
 }
@@ -19,7 +19,7 @@
 	font-size: var(--font-size-xs);
 	color: var(--tone-amber-fg);
 	background: var(--tone-amber-bg);
-	padding: 4px 10px;
+	padding: var(--space-1) var(--space-2-5);
 	border-radius: var(--radius-full);
 }
 .wrap {
@@ -58,7 +58,7 @@
 }
 .cell {
 	width: 64px;
-	padding: 5px 6px;
+	padding: var(--space-1) var(--space-1-5);
 	text-align: center;
 	border: 1.5px solid var(--color-gray-200);
 	border-radius: var(--radius-md);
@@ -91,7 +91,7 @@
 	color: var(--tone-red-fg);
 	background: var(--tone-red-bg);
 	border-radius: var(--radius-sm);
-	padding: 2px 6px;
+	padding: 2px var(--space-1-5);
 	cursor: help;
 }
 .pass {
@@ -111,12 +111,12 @@
 	font-weight: var(--font-weight-semibold);
 	color: var(--tone-amber-fg);
 	background: var(--tone-amber-bg);
-	padding: 3px 10px;
+	padding: 3px var(--space-2-5);
 	border-radius: var(--radius-full);
 }
 .actions {
 	display: flex;
-	gap: 4px;
+	gap: var(--space-1);
 	align-items: center;
 	flex-wrap: wrap;
 }
@@ -133,10 +133,10 @@
 	/* .table .th: thắng luật ".table thead th" của bảng dùng chung */
 	.table .th {
 		white-space: normal;
-		padding-inline: 10px;
+		padding-inline: var(--space-2-5);
 	}
 	.table .td {
-		padding-inline: 10px;
+		padding-inline: var(--space-2-5);
 	}
 	.td:nth-child(2) {
 		white-space: normal;

@@ -68,6 +68,20 @@ export const getUsers = (params?: UserListParams) => {
 	return apiClient.get<UserListResponse>(`/users${qs}`);
 };
 
+/** Người dùng trong ô chọn người (GET /users?fields=lite) — chỉ các cột cần để chọn. */
+export type UserOption = Pick<User, 'id' | 'username' | 'full_name' | 'staff_number' | 'is_active' | 'department_id'> & {
+	/** Tài khoản dùng chung của khoa/phòng — không phải nhân sự */
+	is_dept_account?: boolean;
+};
+
+/** Mọi người dùng (cả viện, ~1.900) cho ô chọn người — bản gọn, không kèm số đếm/facet. */
+export const getUserOptions = (params?: { department_id?: string }) =>
+	apiClient
+		.get<{ data: UserOption[] }>(
+			`/users?limit=0&fields=lite${params?.department_id ? `&department_id=${encodeURIComponent(params.department_id)}` : ''}`,
+		)
+		.then((r) => r.data);
+
 // Xuất Excel đúng tập đang lọc (mọi trang)
 export const exportUsersExcel = (filters: Pick<UserListParams, 'search' | 'department_id' | 'role_id'>) =>
 	apiClient.postBlob('/users/export-excel', filters);

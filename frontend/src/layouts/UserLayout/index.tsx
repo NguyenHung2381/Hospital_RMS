@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Logo from '../../assets/logo.png';
-import { getMyProgressCount } from '../../features/council/api/councilApi';
-import { getMyTasks } from '../../features/my-tasks/api/myTasksApi';
-import { mentoringApi } from '../../features/portal/api/mentoringApi';
 import { useRegistrationOpen } from '../../features/round/hooks/useRegistrationOpen';
 import { NotificationPanel } from '../../features/notifications/components/NotificationPanel';
 import { useNotifications } from '../../features/notifications/hooks/useNotifications';
@@ -22,7 +19,7 @@ import { DisabledFeature } from '../components/DisabledFeature';
 import { MAIN_ID, SkipLink } from '../components/SkipLink';
 import { useAccountMenu } from '../hooks/useAccountMenu';
 import { useMobileDrawer } from '../hooks/useMobileDrawer';
-import { useRealtimeUpdate } from '../hooks/useRealtime';
+import { useIsCouncilMember, useMentoringCount, useMyTasksTotal } from '../hooks/useLayoutQueries';
 import TraineeLayout from '../TraineeLayout';
 import styles from './UserLayout.module.css';
 import { useUserPageGate } from './usePageGate';
@@ -113,48 +110,12 @@ function PortalLayout({
 		has('users:read');
 
 	// Chỉ hiện "Đánh giá tiến độ" khi user thực sự có ghế trong hội đồng.
-	const [isCouncilMember, setIsCouncilMember] = useState(false);
-	useEffect(() => {
-		if (hideSidebar) return;
-		let alive = true;
-		getMyProgressCount()
-			.then((r) => {
-				if (alive) setIsCouncilMember((r?.count ?? 0) > 0);
-			})
-			.catch(() => {
-				if (alive) setIsCouncilMember(false);
-			});
-		return () => {
-			alive = false;
-		};
-	}, [hideSidebar]);
-
+	// Các số dưới đây giữ trong cache dùng chung (useLayoutQueries) — chuyển trang không gọi lại.
+	const isCouncilMember = useIsCouncilMember(!hideSidebar);
 	// Số việc đang chờ (đề tài chờ duyệt + chấm tiến độ) → badge ở "Việc của tôi".
-	const [taskCount, setTaskCount] = useState(0);
-	const fetchTaskCount = useCallback(() => {
-		if (hideSidebar) return;
-		getMyTasks()
-			.then((r) => setTaskCount(r.total ?? 0))
-			.catch(() => {});
-	}, [hideSidebar]);
-	useEffect(() => {
-		fetchTaskCount();
-	}, [fetchTaskCount]);
-	useRealtimeUpdate('topic', fetchTaskCount);
-
+	const taskCount = useMyTasksTotal(!hideSidebar);
 	// "Hướng dẫn thực hành": chỉ hiện cho người hướng dẫn vòng GPHN; badge = vòng chờ mình đánh giá.
-	const [mentor, setMentor] = useState({ total: 0, awaiting: 0 });
-	const fetchMentor = useCallback(() => {
-		if (hideSidebar) return;
-		mentoringApi
-			.count()
-			.then(setMentor)
-			.catch(() => setMentor({ total: 0, awaiting: 0 }));
-	}, [hideSidebar]);
-	useEffect(() => {
-		fetchMentor();
-	}, [fetchMentor]);
-	useRealtimeUpdate('course_enrollment', fetchMentor);
+	const mentor = useMentoringCount(!hideSidebar);
 
 	const keep = (item: NavItem) => {
 		if (item.module && !modules[item.module]) return false;

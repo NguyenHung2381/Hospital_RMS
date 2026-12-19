@@ -32,10 +32,6 @@ router.get(
 				Object.keys(FEATURES).map(async (k) => [k.toLowerCase(), await isFeatureEnabled(k)]),
 			),
 		);
-		modules.program_dossier = f.program_dossier && modules.training;
-		modules.tt32 = f.tt32;
-		// Thông báo cơ sở (Phụ lục IV) gắn chương trình đào tạo: cần cả TT 32 lẫn Đào tạo
-		modules.cme_notices = f.tt32 && modules.training;
 		modules.enrollment_bulk = f.enrollment_bulk && modules.training;
 		modules.data_requests = f.data_requests && modules.training;
 		return success(res, modules);

@@ -21,13 +21,14 @@ const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
 const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
 const { traineeIdFromPin } = require('./iclockProtocol');
 const { getDeviceSettings } = require('../../utils/deviceSettings');
-const { sessionWindow } = require('../../utils/sessionWindow');
+const { sessionWindow, windowSettings } = require('../../utils/sessionWindow');
 const { isTrainingPurpose, trainingDeviceSql } = require('./devicePurpose');
 const { coveringLinkId } = require('./pinLinkSql');
 const {
 	SESSION_MODES,
 	modeInSql,
 	patternHoursJoin,
+	sessionWindowColsSql,
 	sessionStartSql,
 	sessionEndSql,
 } = require('../../utils/attendanceMode');
@@ -61,7 +62,8 @@ const syncSeminars = async (fn) => {
 
 /**
  * Lượt chấm thuộc buổi nào, là lượt vào hay ra (hàm thuần — test riêng).
- * @param {{ session_id: string, start_time: string, end_time: string|null }[]} sessions buổi cùng ngày
+ * @param {{ session_id: string, start_time: string, end_time: string|null, win_in_before_min?: number|null }[]} sessions
+ *   buổi cùng ngày (buổi chưa đặt giờ: kèm khung chấm theo ca — utils/sessionWindow.windowSettings)
  * @param {number} minute phút trong ngày (giờ VN) của lượt chấm
  * @returns {{ sessionId: string, kind: 'in'|'out', status?: 'present'|'late', start: number, lateTo: number }[]}
  *   lượt vào (nếu có) đứng đầu, kèm trạng thái theo giờ vào
@@ -70,7 +72,7 @@ const matchSessions = (sessions, minute, settings) => {
 	let bestIn = null;
 	const outs = [];
 	for (const s of sessions) {
-		const w = sessionWindow(s.start_time, s.end_time, settings);
+		const w = sessionWindow(s.start_time, s.end_time, windowSettings(settings, s));
 		if (!w) continue;
 		if (minute >= w.inFrom && minute < w.outFrom) {
 			const dist = Math.abs(minute - w.start);
@@ -96,7 +98,7 @@ const sessionsOfTraineeOnDate = async (pool, traineeId, date) =>
 		await pool.request().input('trainee_id', sql.VarChar(20), traineeId).input('d', sql.Date, date)
 			.query(`
       SELECT sess.id AS session_id, ${sessionStartSql('sess')} AS start_time,
-             ${sessionEndSql('sess')} AS end_time, e.id AS enrollment_id
+             ${sessionEndSql('sess')} AS end_time, ${sessionWindowColsSql()}, e.id AS enrollment_id
       FROM class_sessions sess
       JOIN course_enrollments e ON e.course_id = sess.course_id
       JOIN courses c ON c.id = sess.course_id
