@@ -178,7 +178,6 @@ POST   /api/v1/courses/:id/tuition/payments/:paymentId/receipt  courses:read
 PATCH  /api/v1/courses/:id/tuition/payments/:paymentId/reject  courses:approve
 GET    /api/v1/courses/:id/waitlist-candidates  courses:read
 POST   /api/v1/courses/:id/waitlist-transfer  courses:approve
-POST   /api/v1/courses/attendance/check-in  authOnly
 POST   /api/v1/courses/certificates  courses:approve
 DELETE /api/v1/courses/certificates/:certId  courses:approve
 POST   /api/v1/courses/certificates/:certId/print  courses:approve
@@ -235,7 +234,6 @@ GET    /api/v1/courses/sessions/:sessionId/attendance  courses:read
 PUT    /api/v1/courses/sessions/:sessionId/attendance  courses:update
 GET    /api/v1/courses/sessions/:sessionId/attendance-methods  courses:read
 POST   /api/v1/courses/sessions/:sessionId/attendance-online  courses:update
-GET    /api/v1/courses/sessions/:sessionId/attendance-qr  courses:update
 GET    /api/v1/courses/sessions/calendar  courses:read
 GET    /api/v1/courses/staff-candidates  courses:create
 GET    /api/v1/courses/tuition-pending  courses:approve

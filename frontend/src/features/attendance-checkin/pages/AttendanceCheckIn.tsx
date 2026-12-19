@@ -2,17 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { CheckSvg, XSvg } from '@/assets/icons';
 import { QrScanner } from '@/shared/components/QrScanner';
 import UserLayout from '../../../layouts/UserLayout';
-import { formatDateVN, formatTimeVN } from '@/shared/utils/formatDate';
-import { checkInAttendance } from '../../course/api/courseApi';
+import { formatTimeVN } from '@/shared/utils/formatDate';
 import { checkInSeminar } from '../../seminar/api/seminarApi';
 import styles from './AttendanceCheckIn.module.css';
 
 type Kind = 'course' | 'seminar';
 
 /**
- * Mã QR điểm danh là JWT do backend ký — buổi học mang session_id, hội thảo mang
- * seminar_id (courseAttendanceService / seminarParticipantService). Chỉ đọc phần
- * payload để biết gửi đến API nào; chữ ký và hạn dùng vẫn do backend kiểm tra.
+ * Mã QR điểm danh là JWT do backend ký — hội thảo mang seminar_id (seminarParticipantService).
+ * Buổi học không còn điểm danh bằng QR (chỉ máy chấm công vân tay, 12/2026): mã buổi học cũ
+ * (mang session_id) chỉ dùng để báo lý do. Chữ ký và hạn dùng vẫn do backend kiểm tra.
  */
 const kindOf = (token: string): Kind | null => {
 	try {
@@ -28,10 +27,7 @@ const kindOf = (token: string): Kind | null => {
 	return null;
 };
 
-const SUCCESS: Record<Kind, string> = {
-	course: 'Điểm danh buổi học thành công!',
-	seminar: 'Điểm danh hội thảo / hội nghị thành công!',
-};
+const SUCCESS = 'Điểm danh hội thảo / hội nghị thành công!';
 
 // Lượt quét thành công: tên người được ghi nhận + buổi / hội thảo — để người quét
 // (hoặc người đứng cạnh) thấy ngay đúng tài khoản, đúng buổi
@@ -43,8 +39,6 @@ interface Success {
 	at: string | null;
 }
 type Result = Success | { type: 'error'; msg: string };
-
-const joinParts = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ') || null;
 
 export default function AttendanceCheckIn() {
 	const [processing, setProcessing] = useState(false);
@@ -61,30 +55,17 @@ export default function AttendanceCheckIn() {
 		setResult(null);
 		try {
 			const kind = kindOf(token);
-			if (!kind) throw new Error('Mã QR không phải mã điểm danh buổi học hoặc hội thảo.');
-			if (kind === 'course') {
-				const r = await checkInAttendance(token);
-				setResult({
-					type: 'success',
-					msg: SUCCESS.course,
-					name: r?.full_name ?? null,
-					event: joinParts(
-						r?.subject_name,
-						r?.course_name,
-						joinParts(formatDateVN(r?.session_date), r?.start_time),
-					),
-					at: r?.checked_in_at ?? null,
-				});
-			} else {
-				const r = await checkInSeminar(token);
-				setResult({
-					type: 'success',
-					msg: SUCCESS.seminar,
-					name: r?.full_name ? `${r.title_prefix ? `${r.title_prefix} ` : ''}${r.full_name}` : null,
-					event: r?.seminar_title ?? null,
-					at: r?.checked_in_at ?? null,
-				});
-			}
+			if (kind === 'course')
+				throw new Error('Buổi học không điểm danh bằng mã QR — vui lòng chấm vân tay ở máy chấm công của lớp.');
+			if (!kind) throw new Error('Mã QR không phải mã điểm danh hội thảo / hội nghị.');
+			const r = await checkInSeminar(token);
+			setResult({
+				type: 'success',
+				msg: SUCCESS,
+				name: r?.full_name ? `${r.title_prefix ? `${r.title_prefix} ` : ''}${r.full_name}` : null,
+				event: r?.seminar_title ?? null,
+				at: r?.checked_in_at ?? null,
+			});
 			// Chỉ tự ẩn thông báo thành công; lỗi giữ tới lượt quét sau để kịp đọc (role=alert)
 			hideTimer.current = setTimeout(() => setResult(null), 8000);
 		} catch (err) {
@@ -97,7 +78,7 @@ export default function AttendanceCheckIn() {
 	return (
 		<UserLayout
 			pageTitle='Quét QR điểm danh'
-			pageSubtitle='Quét mã QR trên màn hình lớp học hoặc hội trường — hệ thống tự nhận biết buổi học hay hội thảo'
+			pageSubtitle='Quét mã QR ban tổ chức chiếu ở hội trường hội thảo / hội nghị. Buổi học điểm danh bằng máy chấm công vân tay.'
 		>
 			<div className={styles.page}>
 				{result?.type === 'error' && (

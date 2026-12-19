@@ -15,41 +15,39 @@ const reset = (over = {}) => {
 
 test('parseList / toColumn: chuẩn hoá, bỏ giá trị lạ, chọn đủ = NULL (theo hệ thống)', () => {
 	assert.equal(m.parseList(null), null);
-	assert.deepEqual(m.parseList('device, qr,lạ'), ['qr', 'device']);
+	assert.deepEqual(m.parseList('device, lạ'), ['device']);
 	assert.deepEqual(m.parseList(''), []);
 	assert.equal(m.toColumn(null), null);
-	assert.equal(m.toColumn(['device', 'lạ']), 'device');
+	assert.equal(m.toColumn(['device', 'lạ']), null, 'chỉ còn 1 phương thức: chọn đủ = NULL');
 	assert.equal(m.toColumn([]), '');
-	assert.equal(m.toColumn(['qr', 'device']), null);
-	// 'app' (bấm trên web) đã bỏ: giá trị cũ còn lưu bị bỏ qua
-	assert.deepEqual(m.parseList('qr,app'), ['qr']);
+	// 'app' (bấm trên web) và 'qr' (quét QR buổi học, bỏ 12/2026): giá trị cũ còn lưu bị bỏ qua
+	assert.deepEqual(m.parseList('qr,app'), []);
+	assert.deepEqual(m.parseList('qr,device'), ['device']);
 	assert.equal(m.toColumn('app,qr,device'), null);
 });
 
 test('invalidList: báo phương thức lạ, nhận null / mảng rỗng / chuỗi hợp lệ', () => {
 	assert.equal(m.invalidList(null), null);
 	assert.equal(m.invalidList([]), null);
-	assert.equal(m.invalidList('qr,device'), null);
-	assert.match(m.invalidList(['qr', 'manual']), /manual/);
+	assert.equal(m.invalidList('device'), null);
+	assert.match(m.invalidList(['device', 'manual']), /manual/);
+	assert.match(m.invalidList(['qr']), /qr/, 'QR buổi học đã bỏ');
 });
 
 test('forTypeValue: dùng được khi bật ở cả hệ thống lẫn loại hình; tay luôn được', () => {
-	const all = { qr: true, device: true };
-	assert.deepEqual(m.forTypeValue(all, null), { qr: true, device: true, manual: true });
-	assert.deepEqual(m.forTypeValue(all, 'device'), { qr: false, device: true, manual: true });
-	assert.deepEqual(m.forTypeValue({ ...all, device: false }, 'device'), {
-		qr: false,
-		device: false,
-		manual: true,
-	});
-	assert.deepEqual(m.forTypeValue(all, ''), { qr: false, device: false, manual: true });
+	const all = { device: true };
+	assert.deepEqual(m.forTypeValue(all, null), { device: true, manual: true });
+	assert.deepEqual(m.forTypeValue(all, 'device'), { device: true, manual: true });
+	assert.deepEqual(m.forTypeValue({ device: false }, 'device'), { device: false, manual: true });
+	assert.deepEqual(m.forTypeValue(all, ''), { device: false, manual: true });
+	assert.deepEqual(m.forTypeValue(all, 'qr'), { device: false, manual: true });
 });
 
 test('systemTraining: mặc định bật, chỉ đúng "false" là tắt', async () => {
 	reset();
-	assert.deepEqual(await m.systemTraining(), { qr: true, device: true });
-	reset({ ATTENDANCE_METHOD_DEVICE: 'false', ATTENDANCE_METHOD_QR: 'true' });
-	assert.deepEqual(await m.systemTraining(), { qr: true, device: false });
+	assert.deepEqual(await m.systemTraining(), { device: true });
+	reset({ ATTENDANCE_METHOD_DEVICE: 'false' });
+	assert.deepEqual(await m.systemTraining(), { device: false });
 });
 
 test('forSeminarType: loại không có trong cấu hình = tất cả; công tắc hệ thống thắng', async () => {
@@ -83,7 +81,7 @@ test('validateSetting SEMINAR_CHECKIN_BY_TYPE: JSON object { loại: [qr|ticket|
 	assert.match(v('{"conference":["fingerprint"]}'), /qr\/ticket\/device/);
 	assert.match(v('{"Hội nghị":["qr"]}'), /Loại hội nghị/);
 	assert.equal(
-		m.validateSetting('ATTENDANCE_METHOD_QR', 'xyz'),
+		m.validateSetting('ATTENDANCE_METHOD_DEVICE', 'xyz'),
 		null,
 		'khóa khác không thuộc module',
 	);

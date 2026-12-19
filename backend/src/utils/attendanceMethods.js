@@ -2,10 +2,10 @@
 // Bổ sung cho kiểu chấm công (utils/attendanceMode.js — chấm CÁI GÌ: buổi học / ca): đây là
 // chấm BẰNG GÌ. Một phương thức dùng được khi bật ở CẢ HAI tầng:
 //   1. Cấu hình hệ thống — công tắc từng phương thức (mặc định bật hết):
-//        Đào tạo   ATTENDANCE_METHOD_QR / _DEVICE
+//        Đào tạo   ATTENDANCE_METHOD_DEVICE
 //        Hội nghị  SEMINAR_CHECKIN_QR / _TICKET / _DEVICE
 //   2. Loại hình:
-//        Đào tạo   training_types.attendance_methods ('qr,device'; NULL = tất cả, '' = không gì)
+//        Đào tạo   training_types.attendance_methods ('device'; NULL = tất cả, '' = không gì)
 //        Hội nghị  SEMINAR_CHECKIN_BY_TYPE = JSON { event_type: ['qr', 'ticket'] } — loại không
 //                  có trong JSON = tất cả (loại hội nghị là danh sách cố định ở seminarService)
 //                  — vd { "conference": ["qr", "ticket", "device"] }
@@ -14,18 +14,17 @@ const systemSettingService = require('../modules/settings/systemSettingService')
 const { getPool, sql } = require('../config/db');
 const { httpError } = require('./httpError');
 
-//   qr      học viên quét mã QR của buổi học (chỉ khóa chấm theo buổi học)
 //   device  máy chấm công vân tay (buổi học và ca)
-// ('app' — học viên bấm vào / ra ca trên web — đã bỏ: ca chỉ lấy từ máy chấm công; giá trị 'app'
-// còn lưu trong training_types.attendance_methods bị parseList bỏ qua)
-const TRAINING_METHODS = ['qr', 'device'];
+// Đã bỏ: 'app' (học viên bấm vào / ra ca trên web) và 'qr' (học viên quét mã QR buổi học — 12/2026,
+// 2027-03-22_bo_qr_diem_danh_khoa_hoc.sql). Giá trị cũ còn lưu trong training_types.attendance_methods
+// bị parseList bỏ qua; giảng viên vẫn điểm danh tay, khóa kết hợp trực tuyến nhập nhật ký.
+const TRAINING_METHODS = ['device'];
 //   qr      người tham dự tự quét mã QR chiếu ở hội trường
 //   ticket  ban tổ chức quét vé QR cá nhân của người tham dự
 //   device  máy chấm công vân tay dành cho hội nghị (attendanceDevices/seminarPunchMatcher.js)
 const SEMINAR_METHODS = ['qr', 'ticket', 'device'];
 
 const TRAINING_KEYS = {
-	qr: 'ATTENDANCE_METHOD_QR',
 	device: 'ATTENDANCE_METHOD_DEVICE',
 };
 const SEMINAR_KEYS = {
@@ -36,7 +35,6 @@ const SEMINAR_KEYS = {
 const SEMINAR_BY_TYPE_KEY = 'SEMINAR_CHECKIN_BY_TYPE';
 
 const TRAINING_LABEL = {
-	qr: 'quét mã QR buổi học',
 	device: 'máy chấm công vân tay',
 };
 const SEMINAR_LABEL = {
@@ -46,7 +44,7 @@ const SEMINAR_LABEL = {
 };
 
 /**
- * 'qr,device' → ['qr', 'device'] (bỏ giá trị lạ, giữ thứ tự chuẩn); null/undefined → null (= tất cả).
+ * 'qr,device' → ['device'] (bỏ giá trị lạ / đã bỏ, giữ thứ tự chuẩn); null/undefined → null (= tất cả).
  * @param {unknown} raw
  * @param {string[]} [allowed]
  */
@@ -92,7 +90,7 @@ const readSwitches = async (keys) => {
 	return Object.fromEntries(entries);
 };
 
-/** { qr, device } theo công tắc toàn hệ thống */
+/** { device } theo công tắc toàn hệ thống */
 const systemTraining = () => readSwitches(TRAINING_KEYS);
 
 const parseByType = (raw) => {
@@ -113,12 +111,10 @@ const combine = (system, typeList, methods) =>
 
 /**
  * Phương thức của 1 khóa học từ giá trị cột loại hình (đã đọc sẵn) — hàm thuần khi có `system`.
- * @returns {{ qr: boolean, device: boolean, manual: true }}
+ * @returns {{ device: boolean, manual: true }}
  */
 const forTypeValue = (system, typeValue) => ({
-	.../** @type {{ qr: boolean, device: boolean }} */ (
-		combine(system, parseList(typeValue), TRAINING_METHODS)
-	),
+	.../** @type {{ device: boolean }} */ (combine(system, parseList(typeValue), TRAINING_METHODS)),
 	manual: true,
 });
 

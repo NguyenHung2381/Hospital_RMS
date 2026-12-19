@@ -126,8 +126,8 @@ export function QrScanner({ onScan, paused }: QrScannerProps) {
 					</span>
 					<p className={styles.placeholderText}>
 						{canUseLiveCamera
-							? 'Bật camera và hướng vào mã QR trên màn hình lớp học / hội trường'
-							: 'Chụp ảnh mã QR trên màn hình lớp học / hội trường để điểm danh'}
+							? 'Bật camera và hướng vào mã QR trên màn hình hội trường'
+							: 'Chụp ảnh mã QR trên màn hình hội trường để điểm danh'}
 					</p>
 				</div>
 			)}

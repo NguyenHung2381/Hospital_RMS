@@ -8,12 +8,12 @@ export const ATTENDANCE_MODE: Record<AttendanceMode, { label: string; short: str
 	session: {
 		label: 'Theo buổi học',
 		short: 'Buổi học',
-		hint: 'Học viên quét QR hoặc chấm vân tay vào từng buổi học. Không dùng mẫu ca: mỗi buổi học là 1 ca trên Bảng công, giờ vào / ra theo giờ buổi học.',
+		hint: 'Học viên chấm vân tay vào / ra từng buổi học. Không dùng mẫu ca: mỗi buổi học là 1 ca trên Bảng công, giờ vào / ra theo giờ buổi học.',
 	},
 	shift: {
 		label: 'Theo ca',
 		short: 'Ca',
-		hint: 'Giờ vào / ra theo mẫu ca tuần. Buổi học không nhận QR / vân tay (giảng viên vẫn điểm danh tay được).',
+		hint: 'Giờ vào / ra theo mẫu ca tuần. Buổi học không nhận lượt chấm vân tay (giảng viên vẫn điểm danh tay được).',
 	},
 	both: {
 		label: 'Cả buổi học và ca',

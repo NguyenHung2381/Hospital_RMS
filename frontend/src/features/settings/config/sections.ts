@@ -923,7 +923,7 @@ export const SECTIONS: Section[] = [
 			{
 				title: 'Phương thức điểm danh — Đào tạo',
 				desc: 'Tắt ở đây là tắt cho mọi khóa học. Từng loại hình đào tạo chọn tiếp phương thức của mình ở Danh mục → Loại hình đào tạo. Điểm danh tay của giảng viên luôn dùng được.',
-				more: 'Mã QR đã chiếu trước khi tắt cũng không còn nhận. Tắt máy chấm công: lượt chấm vẫn được lưu để xem nhưng không ghép vào buổi học / ca; bật lại thì lượt trong 7 ngày gần nhất được ghép lại.',
+				more: 'Buổi học không điểm danh bằng mã QR. Tắt máy chấm công: lượt chấm vẫn được lưu để xem nhưng không ghép vào buổi học / ca; bật lại thì lượt trong 7 ngày gần nhất được ghép lại.',
 				layout: 'tiles',
 				links: [{ to: '/admin/training-types', label: 'Loại hình đào tạo' }],
 				fields: TRAINING_METHOD_ORDER.map((m) => ({

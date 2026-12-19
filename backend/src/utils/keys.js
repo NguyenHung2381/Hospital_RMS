@@ -15,7 +15,6 @@ const PURPOSES = new Set([
 	'sse-ticket', // vé mở kết nối /events
 	'captcha',
 	'login-pow', // thử thách proof-of-work khi đăng nhập bị dội (utils/loginShield.js)
-	'attendance-qr', // QR điểm danh buổi học
 	'seminar-qr', // QR điểm danh hội thảo
 	'upload-url', // chữ ký link /uploads (khi không đặt UPLOAD_URL_SECRET)
 	'registration-email', // email đã xác minh bằng OTP trước khi gửi đăng ký khóa học

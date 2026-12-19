@@ -1,12 +1,4 @@
-const { signToken, verifyToken } = require('../../../utils/keys');
-const {
-	getPool,
-	sql,
-	withTransaction,
-	jsonValues,
-	nowSql,
-	utcNowSql,
-} = require('../../../config/db');
+const { getPool, sql, withTransaction, jsonValues, nowSql } = require('../../../config/db');
 const { genAttendanceId } = require('../../../utils/idGenerator');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
@@ -17,7 +9,6 @@ const attendanceMethods = require('../../../utils/attendanceMethods');
 const { getDeviceSettings } = require('../../../utils/deviceSettings');
 const { sessionWindow } = require('../../../utils/sessionWindow');
 const lessonProgressService = require('./lessonProgressService');
-const { TRAINEE_OF_USER_SQL } = require('../trainees/traineeOfUser');
 const logger = require('../../../config/logger');
 
 // require muộn — gradebookService kéo theo certificateService / courseCmeService
@@ -48,15 +39,6 @@ const assertAttendanceEditable = async (sessionId, records) => {
 			'Điểm của học viên đã khóa — cần mở khóa điểm (grades:unlock) trước khi sửa điểm danh.',
 		);
 };
-
-// Mã QR điểm danh: JWT ngắn hạn ký chính session_id (mirror utils/captcha.js)
-// — không trạng thái, không cần lưu DB, hết hạn nhanh. FE làm mới QR mỗi 28s;
-// TTL 75s để mã vừa biến khỏi màn hình vẫn còn ≥45s — đủ cho đường "chụp ảnh
-// mã QR" (mở camera → chụp → xác nhận → tải lên) khi không có HTTPS để quét trực tiếp.
-const ATTENDANCE_QR_TTL = '75s';
-const ATTENDANCE_QR_PURPOSE = 'course_attendance_qr';
-const DEVICE_TAKEN_MSG =
-	'Thiết bị này đã dùng để điểm danh cho người khác trong buổi này. Vui lòng dùng thiết bị của chính bạn hoặc liên hệ giảng viên.';
 
 // ─── Điểm danh ───────────────────────────────────────────────────────────
 // Học viên đã duyệt của khóa đang theo học chương trình có buổi này (khóa nhiều
@@ -209,7 +191,8 @@ const bulkSetAttendance = async (sessionId, records, actorId) => {
 };
 
 // Phương thức điểm danh dùng được ở buổi học (utils/attendanceMethods) + kiểu chấm công của khóa
-// — modal điểm danh dùng để ẩn nút "Hiện mã QR" khi khóa không nhận QR.
+// + khung giờ chấm máy — hộp điểm danh giải thích cho giảng viên. Buổi học chỉ chấm bằng máy vân
+// tay (điểm danh QR buổi học đã bỏ 12/2026); giảng viên vẫn điểm danh tay để sửa sai.
 const sessionMethods = async (sessionId) => {
 	const [methods, course] = await Promise.all([
 		attendanceMethods.forSession(sessionId),
@@ -237,10 +220,8 @@ const sessionMethods = async (sessionId) => {
 				out_to: hhmm(w.outTo),
 			};
 	}
-	// QR chỉ có nghĩa với khóa chấm theo buổi học
 	return {
 		...methods,
-		qr: methods.qr && usesSessions(mode),
 		attendance_mode: mode,
 		device_window: deviceWindow,
 	};
@@ -250,143 +231,6 @@ const sessionMethods = async (sessionId) => {
 const hhmm = (min) => {
 	const m = Math.min(Math.max(min, 0), 24 * 60 - 1);
 	return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-};
-
-// Sinh mã QR điểm danh cho 1 buổi học — giảng viên/quản lý (đã qua
-// authorizePermission courses:update ở route) hiển thị lên màn hình lớp,
-// học viên tự quét bằng tài khoản đã đăng nhập (checkInSelf).
-// Khóa không nhận QR (phương thức bị tắt / chấm theo ca) ⇒ không phát mã.
-const generateAttendanceQrToken = async (sessionId) => {
-	const methods = await sessionMethods(sessionId);
-	if (!methods.qr) {
-		if (!usesSessions(methods.attendance_mode))
-			throw httpError(409, 'Khóa học này không điểm danh theo buổi học nên không dùng mã QR.');
-		attendanceMethods.assertTraining(methods, 'qr', await attendanceMethods.systemTraining());
-	}
-	return signToken(
-		'attendance-qr',
-		{ session_id: sessionId, purpose: ATTENDANCE_QR_PURPOSE },
-		ATTENDANCE_QR_TTL,
-	);
-};
-
-// Học viên tự điểm danh bằng mã QR vừa quét — actor phải là tài khoản đã được
-// gắn với 1 trainee (tài khoản học viên hoặc nhân viên nội viện — traineeOfUser) có ghi danh 'approved' vào
-// khóa của buổi học này, đúng chương trình (lớp) có buổi đó.
-const checkInSelf = async (token, deviceId, actor) => {
-	let decoded;
-	try {
-		decoded = verifyToken('attendance-qr', token);
-	} catch {
-		throw httpError(401, 'Mã QR đã hết hạn, vui lòng thử lại.');
-	}
-	if (decoded.purpose !== ATTENDANCE_QR_PURPOSE) {
-		throw httpError(401, 'Mã QR không hợp lệ.');
-	}
-
-	const pool = await getPool();
-	// Khóa chấm công theo ca / không chấm công: buổi học không nhận QR (giảng viên vẫn điểm danh tay)
-	const course = (
-		await pool.request().input('session_id', sql.VarChar(20), decoded.session_id).query(`
-      SELECT ${courseModeSql('c')} AS attendance_mode, c.name AS course_name, s.title AS subject_name,
-             sess.session_date, sess.start_time
-      FROM class_sessions sess JOIN courses c ON c.id = sess.course_id
-      LEFT JOIN program_lessons s ON s.id = sess.subject_id
-      WHERE sess.id = @session_id`)
-	).recordset[0];
-	if (course && !usesSessions(course.attendance_mode)) {
-		throw httpError(
-			409,
-			course.attendance_mode === 'shift'
-				? 'Khóa học này chấm công theo ca — vui lòng điểm danh vào/ra ở mục Điểm danh, không quét QR buổi học.'
-				: 'Khóa học này không điểm danh bằng mã QR.',
-		);
-	}
-	// Phương thức QR bị tắt (toàn hệ thống / loại hình) — mã đã phát trước khi tắt cũng không nhận
-	const methods = await attendanceMethods.forSession(decoded.session_id);
-	if (methods)
-		attendanceMethods.assertTraining(methods, 'qr', await attendanceMethods.systemTraining());
-	// Học viên học nhiều lớp trong khóa: buổi chung (không gắn bài) khớp nhiều lượt
-	// ghi danh ⇒ quét 1 lần ghi đủ các lượt đó.
-	const enrollRes = await pool
-		.request()
-		.input('session_id', sql.VarChar(20), decoded.session_id)
-		.input('user_id', sql.VarChar(20), actor.id).query(`
-      SELECT e.id AS enrollment_id, e.trainee_id, t.full_name ${ROSTER_FROM}
-      WHERE ${ROSTER_WHERE} AND ${TRAINEE_OF_USER_SQL('t', '@user_id')}
-    `);
-	if (!enrollRes.recordset.length) {
-		throw httpError(403, 'Bạn không có trong danh sách học viên của buổi học này.');
-	}
-	// Lượt ghi danh đã khóa điểm: không tự điểm danh thêm (L-11)
-	const locked = await gradebook().lockedEnrollmentIds(
-		enrollRes.recordset.map((e) => e.enrollment_id),
-	);
-	const enrollments = enrollRes.recordset.filter((e) => !locked.has(e.enrollment_id));
-	if (!enrollments.length) {
-		throw httpError(409, 'Điểm khóa học của bạn đã khóa, không điểm danh thêm được.');
-	}
-
-	// 1 thiết bị chỉ điểm danh cho 1 học viên mỗi buổi — chặn cầm máy đăng nhập
-	// lần lượt tài khoản người khác để điểm danh hộ. Chính học viên quét lại
-	// (kể cả từ máy khác) vẫn được, ghi đè mã thiết bị (trạng thái / giờ quét đầu giữ nguyên).
-	for (const enrollment of enrollments) {
-		const deviceTaken = await withTransaction(async (tx) => {
-			const req = () =>
-				tx
-					.request()
-					.input('session_id', sql.VarChar(20), decoded.session_id)
-					.input('enrollment_id', sql.VarChar(20), enrollment.enrollment_id)
-					.input('trainee_id', sql.VarChar(20), enrollment.trainee_id)
-					.input('device_id', sql.VarChar(64), deviceId)
-					.input('actor_id', sql.VarChar(20), actor.id);
-			const taken = await req().query(`
-        SELECT 1 AS x FROM attendance a JOIN course_enrollments ae ON ae.id = a.enrollment_id
-        WHERE a.session_id = @session_id AND a.checkin_device_id = @device_id
-          AND ae.trainee_id <> @trainee_id`);
-			if (taken.recordset.length) return true;
-			const cur = await currentAttendance(tx, decoded.session_id, enrollment.enrollment_id);
-			if (cur) {
-				// Giảng viên đã chốt tay ⇒ giữ nguyên. Dòng QR / máy chấm công: quét lại không đổi
-				// trạng thái, giữ giờ chấm đầu tiên — chỉ ghi nhận thiết bị vừa quét.
-				if (cur.method === 'manual') return false;
-				await req().query(`
-          UPDATE attendance SET checked_in_at = COALESCE(checked_in_at, ${utcNowSql}),
-                 checkin_device_id = @device_id, updated_at = ${nowSql}, updated_by = @actor_id
-          WHERE session_id = @session_id AND enrollment_id = @enrollment_id`);
-			} else {
-				await req().input('new_id', sql.VarChar(20), await genAttendanceId(tx)).query(`
-          INSERT INTO attendance (id, session_id, enrollment_id, status, method, checked_in_at, checkin_device_id, created_by, updated_by, updated_at)
-          VALUES (@new_id, @session_id, @enrollment_id, 'present', 'qr', ${utcNowSql}, @device_id, @actor_id, @actor_id, ${nowSql})`);
-			}
-			return false;
-		});
-		if (deviceTaken) {
-			throw httpError(403, DEVICE_TAKEN_MSG);
-		}
-	}
-	broadcast('update', { entity: 'attendance' });
-	await lessonProgressService.recompute({ sessionId: decoded.session_id });
-	// Màn quét hiện "<tên> đã điểm danh lúc <giờ>" — giờ chấm đầu tiên (quét lại giữ giờ cũ);
-	// giảng viên đã chốt tay mà chưa có giờ chấm ⇒ null
-	const checkedInAt = (
-		await pool
-			.request()
-			.input('session_id', sql.VarChar(20), decoded.session_id)
-			.input('enrollment_id', sql.VarChar(20), enrollments[0].enrollment_id)
-			.query(
-				'SELECT checked_in_at FROM attendance WHERE session_id = @session_id AND enrollment_id = @enrollment_id',
-			)
-	).recordset[0]?.checked_in_at;
-	return {
-		session_id: decoded.session_id,
-		full_name: enrollments[0].full_name,
-		course_name: course?.course_name ?? null,
-		subject_name: course?.subject_name ?? null,
-		session_date: course?.session_date ?? null,
-		start_time: course?.start_time ?? null,
-		checked_in_at: checkedInAt ?? null,
-	};
 };
 
 const ATTENDED = new Set(['present', 'late']);
@@ -566,7 +410,5 @@ module.exports = {
 	listAttendance,
 	setAttendance,
 	bulkSetAttendance,
-	generateAttendanceQrToken,
 	sessionMethods,
-	checkInSelf,
 };

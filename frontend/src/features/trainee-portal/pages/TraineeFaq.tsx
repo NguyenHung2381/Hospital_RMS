@@ -105,12 +105,12 @@ const GROUPS: { title: string; items: Faq[] }[] = [
 				),
 			},
 			{
-				q: 'Điểm danh bằng mã QR thế nào?',
-				text: 'Đến lớp, mở Quét QR điểm danh và quét mã giảng viên chiếu trên màn hình. Kết quả hiện ngay trong tab Điểm danh của khóa.',
+				q: 'Điểm danh buổi học thế nào?',
+				text: 'Đến lớp, chấm vân tay ở máy chấm công khi vào và khi ra buổi học. Kết quả hiện trong tab Điểm danh của khóa. Mã QR chỉ dùng để điểm danh hội thảo, hội nghị.',
 				a: (
 					<p>
-						Đến lớp, mở <Link to={`${base}/diem-danh`}>Quét QR điểm danh</Link> và quét mã giảng viên chiếu trên màn hình. Kết
-						quả hiện trong tab <b>Điểm danh</b> của khóa học.
+						Đến lớp, chấm vân tay ở máy chấm công khi vào và khi ra buổi học. Kết quả hiện trong tab <b>Điểm danh</b> của
+						khóa học. <Link to={`${base}/diem-danh`}>Quét QR điểm danh</Link> chỉ dùng cho hội thảo, hội nghị.
 					</p>
 				),
 			},

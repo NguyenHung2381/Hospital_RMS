@@ -252,7 +252,7 @@ export default function UserHome() {
 			tone: 'var(--tone-teal-bg)',
 			fg: 'var(--tone-teal-fg)',
 			name: 'Quét QR điểm danh',
-			desc: 'Buổi học, tập huấn, hội thảo',
+			desc: 'Hội thảo, hội nghị',
 		},
 		{
 			key: 'sign',
