@@ -273,6 +273,21 @@ export function prefillFromAccount(
 	return next;
 }
 
+/**
+ * Điền sẵn form NGOẠI VIỆN cho tài khoản học viên đang đăng nhập (hồ sơ học viên + bản khai gần
+ * nhất). Chỉ điền ô đang trống — không đè chữ người dùng đã gõ / bản nháp. Phần thực hành riêng
+ * của từng lượt (thời gian, ngày bắt đầu, biển số xe, đơn vị cử đi) không điền.
+ */
+export function prefillFromTraineeAccount(form: RegForm, account: { profile: Partial<Record<InfoKey, string>> }): RegForm {
+	const next: RegForm = { ...form, source: 'external' };
+	for (const k of INFO_KEYS) {
+		if (ENROLLMENT_ONLY.has(k)) continue;
+		const v = account.profile[k];
+		if (v && !form[k].trim()) next[k] = v;
+	}
+	return next;
+}
+
 const infoKeysFor = (source: RegForm['source'], kind: CourseKind = 'cme') =>
 	INFO_KEYS.filter((k) => inKind(k, kind) && (source === 'external' || !FIELD_DEFS[k].externalOnly));
 

@@ -243,6 +243,23 @@ const listByStaff = async (userId) => {
 };
 
 /**
+ * Bản khai gần nhất của 1 hồ sơ học viên (qua lượt ghi danh) — điền sẵn form cho tài khoản học
+ * viên ngoại viện. Bản khai đã ẩn danh hóa (anonymized_at) không dùng.
+ * @param {string} traineeId
+ * @returns {Promise<Record<string, any> | null>}
+ */
+const latestByTrainee = async (traineeId) => {
+	const pool = await getPool();
+	const r = await pool
+		.request()
+		.input('tid', sql.VarChar(20), traineeId)
+		.query(
+			`${SELECT_REGISTRATION} WHERE e.trainee_id = @tid AND r.anonymized_at IS NULL ORDER BY r.created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`,
+		);
+	return parseRow(r.recordset[0]);
+};
+
+/**
  * Các bản khai có số CCCD đúng bằng `nationalId` (so sau khi bỏ khoảng trắng hai đầu), mới nhất
  * trước. snapshot là text JSON nên lọc thô bằng position() trong CSDL rồi so chính xác trong bộ
  * nhớ — không CAST sang jsonb (một bản khai hỏng JSON làm cả truy vấn lỗi). Kèm `trainee_dob`
@@ -363,6 +380,7 @@ module.exports = {
 	getByEnrollment,
 	getByCode,
 	listByStaff,
+	latestByTrainee,
 	listByNationalId,
 	listInternalGroups,
 	// Dùng chung với cổng công khai (mã giả của honeypot, chuẩn hóa mã người dùng gõ)

@@ -1,7 +1,7 @@
-// Hồ sơ điền sẵn form đăng ký khóa học cho nhân viên nội viện ĐÃ ĐĂNG NHẬP
-// (/me/training/registration-profile). Form nằm ở cổng công khai nên KHÔNG dùng apiClient:
-// phiên hết hạn / không làm mới được thì chỉ coi như chưa đăng nhập (trả null), không đẩy người
-// đang đăng ký về trang /login và không xóa phiên.
+// Hồ sơ điền sẵn form đăng ký khóa học cho tài khoản ĐÃ ĐĂNG NHẬP — nhân viên nội viện hoặc học
+// viên ngoại viện có tài khoản (/me/training/registration-profile). Form nằm ở cổng công khai nên
+// KHÔNG dùng apiClient: phiên hết hạn / không làm mới được thì chỉ coi như chưa đăng nhập (trả
+// null), không đẩy người đang đăng ký về trang /login và không xóa phiên.
 import { BASE_URL } from '../../../shared/api/axios';
 import { readJson, safeFetch } from '../../../shared/api/http';
 import { refreshQueued } from '../../../shared/api/interceptors';
@@ -12,11 +12,20 @@ import type { RegistrationStaff } from './publicApi';
 const PATH = '/me/training/registration-profile';
 
 export interface MyRegistrationProfile {
+	kind: 'staff';
 	staff_number: string;
 	staff: RegistrationStaff;
 	/** Giá trị điền sẵn: hồ sơ học viên > bản khai gần nhất > tài khoản nhân sự */
 	profile: Partial<Record<InfoKey, string>>;
 	has_trainee_profile: boolean;
+}
+
+/** Tài khoản học viên ngoại viện: điền sẵn form ngoại viện từ hồ sơ học viên + bản khai gần nhất
+ *  (chỉ đọc — không có PUT). */
+export interface MyTraineeRegistrationProfile {
+	kind: 'trainee';
+	full_name: string;
+	profile: Partial<Record<InfoKey, string>>;
 }
 
 export interface ProfileUpdateResult {
@@ -26,11 +35,13 @@ export interface ProfileUpdateResult {
 
 /** Trình duyệt này đang giữ phiên của tài khoản nhân viên (có mã NV) không */
 export const hasStaffSession = () => !!getStoredUser<StoredUser>()?.staff_number;
+/** Phiên có hồ sơ để điền sẵn: nhân viên hoặc tài khoản học viên */
+export const hasProfileSession = () => hasStaffSession() || getStoredUser<StoredUser>()?.role_code === 'trainee';
 
 const refresh = () => refreshQueued().catch(() => null);
 
 const call = async <T>(init: RequestInit): Promise<T | null> => {
-	if (!hasStaffSession()) return null;
+	if (!hasProfileSession()) return null;
 	const send = (token: string) =>
 		safeFetch(`${BASE_URL}/api/v1${PATH}`, {
 			...init,
@@ -55,8 +66,9 @@ const call = async <T>(init: RequestInit): Promise<T | null> => {
 	return json.data as T;
 };
 
-/** null = chưa đăng nhập / không phải tài khoản nhân viên */
-export const getMyRegistrationProfile = () => call<MyRegistrationProfile>({ method: 'GET' });
+/** null = chưa đăng nhập / không phải tài khoản nhân viên hay học viên */
+export const getMyRegistrationProfile = () =>
+	call<MyRegistrationProfile | MyTraineeRegistrationProfile>({ method: 'GET' });
 
 /** Ghi lại hồ sơ học viên của chính tài khoản đang đăng nhập; null = phiên đã hết */
 export const updateMyRegistrationProfile = (data: Partial<Record<InfoKey, string | number>>) =>

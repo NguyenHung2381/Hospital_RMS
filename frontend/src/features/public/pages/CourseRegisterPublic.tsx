@@ -22,9 +22,10 @@ import {
 } from '../api/publicApi';
 import {
 	getMyRegistrationProfile,
-	hasStaffSession,
+	hasProfileSession,
 	updateMyRegistrationProfile,
 	type MyRegistrationProfile,
+	type MyTraineeRegistrationProfile,
 } from '../api/registrationProfileApi';
 import { RegisterProvider } from '../components/courseRegister/registerContext';
 import { RegisterSuccess, type RegisterDone } from '../components/courseRegister/RegisterSuccess';
@@ -45,6 +46,7 @@ import {
 	knownEmpty,
 	loadDraft,
 	prefillFromAccount,
+	prefillFromTraineeAccount,
 	saveDraft,
 	staffMatches,
 	validateInfo,
@@ -168,6 +170,8 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 	// Nhân viên đang đăng nhập: hồ sơ trong CSDL (hồ sơ học viên, bản khai gần nhất, tài khoản)
 	// để điền sẵn; gửi đăng ký xong thì cập nhật lại hồ sơ học viên theo thông tin vừa khai.
 	const [account, setAccount] = useState<MyRegistrationProfile | null>(null);
+	// Tài khoản học viên ngoại viện: hồ sơ học viên + bản khai gần nhất để điền sẵn form ngoại viện
+	const [traineeAccount, setTraineeAccount] = useState<MyTraineeRegistrationProfile | null>(null);
 	// Ô đã có trong hồ sơ mà người đăng ký bấm "nhập lại"
 	const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
 	const [prefilled, setPrefilled] = useState(false);
@@ -323,14 +327,27 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 		clearError('staff');
 	};
 
+	// Tài khoản học viên: điền sẵn 1 lần khi đang khai ngoại viện (chưa chọn đối tượng ⇒ chọn ngoại
+	// viện); đang khai nội viện thì chờ tới lúc đổi sang ngoại viện.
+	const applyTrainee = (p: MyTraineeRegistrationProfile, current: RegForm) => {
+		if (current.source === 'internal') return;
+		setPrefilled(true);
+		setForm((f) => prefillFromTraineeAccount(f, p));
+	};
+
+	type AnyProfile = MyRegistrationProfile | MyTraineeRegistrationProfile;
+	const keepProfile = (p: AnyProfile) => (p.kind === 'trainee' ? setTraineeAccount(p) : setAccount(p));
+	const applyProfile = (p: AnyProfile, current: RegForm) =>
+		p.kind === 'trainee' ? applyTrainee(p, current) : applyAccount(p, current);
+
 	useEffect(() => {
-		if (!hasStaffSession()) return;
+		if (!hasProfileSession()) return;
 		let alive = true;
 		getMyRegistrationProfile()
 			.then((p) => {
 				if (!alive || !p) return;
-				setAccount(p);
-				applyAccount(p, form);
+				keepProfile(p);
+				applyProfile(p, form);
 			})
 			// Không lấy được thì vẫn đăng ký bình thường bằng mã NV + họ tên
 			.catch(() => {});
@@ -533,12 +550,13 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 		setStaffError('');
 		// Đăng ký khóa khác: điền sẵn lại từ hồ sơ (đã cập nhật) của tài khoản
 		setPrefilled(false);
-		if (account)
+		const known = account ?? traineeAccount;
+		if (known)
 			void getMyRegistrationProfile()
 				.catch(() => null)
 				.then((p) => {
-					if (p) setAccount(p);
-					applyAccount(p ?? account, EMPTY_FORM);
+					if (p) keepProfile(p);
+					applyProfile(p ?? known, EMPTY_FORM);
 				});
 		pickCourse(null);
 		window.scrollTo({ top: 0 });
@@ -556,12 +574,14 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 		setAttachments({});
 		setPrefilled(false);
 		if (account) applyAccount(account, EMPTY_FORM);
+		else if (traineeAccount) applyTrainee(traineeAccount, EMPTY_FORM);
 		pickCourse(null);
 	};
 
 	const changeSource = (source: RegistrationSource) => {
 		setForm((f) => ({ ...f, source }));
 		if (source === 'internal' && account && !prefilled) applyAccount(account, { ...form, source });
+		if (source === 'external' && traineeAccount && !prefilled) applyTrainee(traineeAccount, { ...form, source });
 		// Hồ sơ theo từng đối tượng — đổi đối tượng thì bỏ file đã chọn
 		setAttachments({});
 		clearError('source', 'staff');

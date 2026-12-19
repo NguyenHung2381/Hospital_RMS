@@ -1,6 +1,7 @@
 /**
  * registrationProfileService.js — Hồ sơ điền sẵn cho form đăng ký khóa học (/dang-ky-khoa-hoc)
- * khi nhân viên nội viện ĐÃ ĐĂNG NHẬP (GET/PUT /me/training/registration-profile).
+ * khi nhân viên nội viện ĐÃ ĐĂNG NHẬP (GET/PUT /me/training/registration-profile). Tài khoản học
+ * viên ngoại viện chỉ đọc (GET, kind 'trainee'): hồ sơ học viên của chính tài khoản + bản khai gần nhất.
  *
  * Đọc: gộp từ CSDL theo thứ tự ưu tiên
  *   1. hồ sơ học viên gắn tài khoản (trainees.staff_user_id) — Trung tâm Đào tạo có thể đã sửa;
@@ -231,14 +232,105 @@ const knownFields = async (account, sensitiveOk) => {
 	return PUBLIC_FILLABLE.filter((k) => profile[k] && (sensitiveOk || !SENSITIVE.has(k)));
 };
 
+// ─── Tài khoản học viên ngoại viện (trainees.user_id) ─────────────────────
+// Điền sẵn form ngoại viện từ CHÍNH hồ sơ học viên gắn tài khoản + bản khai gần nhất của hồ sơ đó.
+// Chỉ đọc: gửi đăng ký vẫn đi nhánh ngoại viện (khớp hồ sơ theo CCCD + ngày sinh + họ tên).
+
+// Trường điền sẵn → [cột trainees, khóa bản khai]; null = nguồn đó không có trường này.
+// Dân tộc / quê quán / công việc cũ (RETIRED) form không còn hỏi nên không điền.
+const EXTERNAL_SOURCES = {
+	full_name: ['full_name', 'full_name'],
+	dob: ['dob', 'dob'],
+	gender: ['gender', 'gender'],
+	national_id: ['national_id', 'national_id'],
+	national_id_issued_date: ['national_id_issued_date', 'national_id_issued_date'],
+	national_id_issued_place: ['national_id_issued_place', 'national_id_issued_place'],
+	permanent_address: ['permanent_address', 'permanent_address'],
+	address: ['address', 'address'],
+	phone: ['phone', 'phone'],
+	email: ['email', 'email'],
+	qualification: ['qualification', 'qualification'],
+	graduated_school: ['graduated_school', 'graduated_school'],
+	graduated_year: ['graduated_year', 'graduated_year'],
+	graduated_major: [null, 'graduated_major'],
+	degree_number: ['degree_number', 'degree_number'],
+	degree_registry_number: ['degree_registry_number', 'degree_registry_number'],
+	workplace: ['workplace', 'workplace'],
+	trainee_type_id: ['trainee_type_id', 'trainee_type_id'],
+	birth_province: ['birth_province', 'birth_province'],
+	graduated_date: ['graduated_date', 'graduated_date'],
+	degree_issued_date: ['degree_issued_date', 'degree_issued_date'],
+};
+const EXTERNAL_DATES = new Set([
+	'dob',
+	'national_id_issued_date',
+	'graduated_date',
+	'degree_issued_date',
+]);
+
 /**
- * Dữ liệu điền sẵn form đăng ký cho nhân viên đang đăng nhập.
+ * Gộp hồ sơ học viên (ưu tiên — phòng Đào tạo có thể đã sửa) với bản khai gần nhất. Hàm thuần — có test.
+ * @param {Record<string, any> | null} trainee
+ * @param {Record<string, any> | null} snapshot
+ * @returns {Record<string, string>}
+ */
+const mergeExternalProfile = (trainee, snapshot) => {
+	const out = {};
+	for (const [key, [tCol, sKey]] of Object.entries(EXTERNAL_SOURCES)) {
+		for (const raw of [tCol && trainee?.[tCol], sKey && snapshot?.[sKey]]) {
+			const c = clean(raw);
+			if (c === null) continue;
+			const v = EXTERNAL_DATES.has(key)
+				? dateKey(c)
+				: key === 'gender'
+					? normalizeGender(c)
+					: String(c);
+			if (v) {
+				out[key] = v;
+				break;
+			}
+		}
+	}
+	// Ngày tốt nghiệp / cấp bằng ở tương lai: dữ liệu hỏng, để người đăng ký nhập lại
+	const today = todayKey();
+	for (const k of ['graduated_date', 'degree_issued_date'])
+		if (out[k] && out[k] > today) delete out[k];
+	return usableProfile(out);
+};
+
+// Hồ sơ học viên gắn tài khoản học viên đang hoạt động (cùng cách chọn hồ sơ như cổng học viên)
+const loadOwnTrainee = async (userId) => {
+	const pool = await getPool();
+	const r = await (
+		await inputRoleId(pool.request(), 'trainee_role', ROLE.TRAINEE)
+	).input('uid', sql.VarChar(20), userId).query(`
+      SELECT t.*
+      FROM users u
+      JOIN trainees t ON t.user_id = u.id AND t.hidden_at IS NULL
+      WHERE u.id = @uid AND u.role_id = @trainee_role AND u.is_active = 'true'
+      ORDER BY t.created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`);
+	return r.recordset[0] || null;
+};
+
+/**
+ * Dữ liệu điền sẵn form đăng ký cho tài khoản đang đăng nhập: nhân viên (form nội viện) hoặc
+ * học viên ngoại viện có tài khoản (kind 'trainee' — form ngoại viện).
  * @param {{ id: string }} user
  */
 const getMine = async (user) => {
+	const own = await loadOwnTrainee(user.id);
+	if (own) {
+		const reg = await courseRegistrationService.latestByTrainee(own.id);
+		return {
+			kind: 'trainee',
+			full_name: own.full_name,
+			profile: mergeExternalProfile(own, reg?.snapshot ?? null),
+		};
+	}
 	const account = await loadStaffAccount(user.id);
 	const { profile, trainee } = await storedProfileOf(account);
 	return {
+		kind: 'staff',
 		staff_number: String(account.staff_number),
 		// Cùng hình dạng với POST /public/course-registration/staff-check
 		staff: {
@@ -363,6 +455,7 @@ module.exports = {
 	getMine,
 	updateMine,
 	mergeProfile,
+	mergeExternalProfile,
 	usableProfile,
 	storedProfileOf,
 	fillMissing,
