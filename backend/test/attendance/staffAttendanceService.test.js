@@ -235,6 +235,18 @@ test('getByDate: đơn nghỉ cả ngày đã duyệt ⇒ ca chưa điểm danh 
 	assert.equal(row(rows, 'U2', 2).leave, undefined);
 });
 
+test('getByDate: đơn của khóa này không áp vào ca của khóa khác cùng ngày', async () => {
+	reset({
+		// U1 đã chấm ca Sáng ở khóa K2; ca Chiều của khóa K1 (theo mẫu) chưa chấm
+		records: [{ id: 11, trainee_id: 'U1', shift_id: 1, course_id: 'K2', full_name: 'Bình' }],
+		leaves: [leave(7, 'U1', { course_id: 'K1' })],
+	});
+	const rows = await svc.getByDate(DATE, ADMIN);
+	assert.equal(row(rows, 'U1', 1).leave, undefined, 'ca của K2 không nhận đơn của K1');
+	assert.equal(row(rows, 'U1', 2).status, 'excused');
+	assert.equal(row(rows, 'U1', 2).leave.id, 7);
+});
+
 test('getByDate: đơn theo ca chỉ gắn đúng ca; đơn xin muộn / chờ duyệt không đổi trạng thái', async () => {
 	reset({
 		leaves: [

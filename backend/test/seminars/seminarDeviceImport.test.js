@@ -27,6 +27,10 @@ const log = install(async (text, inputs) => {
 		return S.staff.filter((u) => want.includes(u.staff_number));
 	}
 	if (text.includes('FROM seminar_participants WHERE seminar_id = @sid')) return S.participants;
+	if (text.includes('FROM trainees WHERE id IN')) {
+		const want = JSON.parse(inputs.tids);
+		return S.trainees.filter((id) => want.includes(id)).map((id) => ({ id }));
+	}
 	if (text.includes('FROM attendance_device_people')) {
 		const want = JSON.parse(inputs.pins);
 		return S.deviceNames.filter((x) => want.includes(x.pin));
@@ -111,6 +115,7 @@ const reset = (over = {}) => {
 			{ id: 'P2', user_id: 'NV2', staff_number: 456, full_name: 'Trần B', checked_in_at: null },
 		],
 		settings: {},
+		trainees: ['HV00000042'],
 		deviceNames: [{ pin: '789', name: 'Nguyen Van Khach' }],
 		lost: false,
 		...over,
@@ -220,6 +225,40 @@ test('khoảng giờ: hội nghị chưa có ngày phải chọn; sai thứ tự
 	await assert.rejects(svc.importFromDevice({ seminar_id: 'X', dry_run: true }, 'U1'), {
 		statusCode: 404,
 	});
+});
+
+test('H030: PIN của học viên (có trong trainees / đã ghép mã) không bị hiểu là mã nhân viên', async () => {
+	const g = (pin, over = {}) => ({
+		pin,
+		first_at: at('2027-03-10T08:12'),
+		last_at: at('2027-03-10T08:12'),
+		punches: 1,
+		ids: [Number(pin) || 9],
+		first_serial: 'SN1',
+		...over,
+	});
+	reset({
+		groups: [g('00000042'), g('00000043'), g('123', { trainee_linked: true })],
+		staff: [
+			{ id: 'NV42', full_name: 'Cán bộ 42', staff_number: 42 },
+			{ id: 'NV43', full_name: 'Cán bộ 43', staff_number: 43 },
+			{ id: 'NV1', full_name: 'Nguyễn A', staff_number: 123 },
+		],
+		participants: [],
+	});
+	const r = await svc.importFromDevice({ seminar_id: 'HT1', dry_run: true }, 'U1');
+	assert.deepEqual(
+		r.rows.map((x) => [x.pin, x.status, x.user?.id ?? null]),
+		[
+			['00000042', 'unmatched', null], // HV00000042 có trong trainees
+			['00000043', 'new', 'NV43'], // 8 số nhưng không có học viên ⇒ hiểu là mã NV (như interpretPin)
+			['123', 'unmatched', null], // mã đã ghép với học viên ở máy
+		],
+	);
+	assert.match(r.rows[0].reason, /Mã học viên/);
+	assert.match(r.rows[2].reason, /Mã học viên/);
+	const staffQ = log.find((l) => l.text.includes('u.staff_number IN'));
+	assert.deepEqual(JSON.parse(staffQ.inputs.sns), [43], 'không tra cán bộ theo PIN của học viên');
 });
 
 test('classify: mã NV trùng hồ sơ của người khác ⇒ không ghép; dòng chưa gắn tài khoản cần khớp họ tên', () => {

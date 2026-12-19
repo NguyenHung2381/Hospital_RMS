@@ -21,7 +21,6 @@ const { getPool, sql, withTransaction, lockResource } = require('../../config/db
 const { UPLOADS_ROOT, SAFE_ID } = require('../../utils/uploadPaths');
 const { httpError } = require('../../utils/httpError');
 const { norm } = require('../../utils/vietnameseText');
-const { ZipStoreWriter } = require('../../utils/zipStoreWriter');
 const {
 	prepareTemplate,
 	renderPreview,
@@ -58,10 +57,8 @@ const {
 } = require('./certificate/certificateFonts');
 const participantService = require('./seminarParticipantService');
 const importService = require('./seminarImportService');
-const signingService = require('../signing/signingService');
-const signingRepo = require('../signing/signingRepository');
+const certificateExport = require('../signing/certificateExport');
 const logger = require('../../config/logger');
-const { hasPermission } = require('../../permissions/authz');
 
 const ROLE_LABELS = {
 	attendee: 'Đại biểu',
@@ -668,101 +665,46 @@ const fileNameOf = (p, i, used) => {
  * @param {any} user  req.user
  * @param {unknown} wanted
  */
-const signerFor = async (seminarId, user, wanted) => {
-	if (!(wanted === true || wanted === 'true' || wanted === '1')) return null;
-	if (!hasPermission(user, 'signing', 'sign')) {
-		throw httpError(403, 'Cần quyền "Ký bằng chứng thư bệnh viện" để xuất giấy có chữ ký số.');
-	}
-	const meta = { docType: 'seminar_certificate', docRef: seminarId, actorId: user.id };
-	const sign = await signingService.certificateSigner(meta);
-	// streamZip ghi hash mẫu vào signing_logs trước khi ký giấy đầu tiên (H071)
-	return Object.assign((pdf, ref) => sign(pdf, ref), { meta });
-};
+const signerFor = (seminarId, user, wanted) =>
+	certificateExport.signerFor(user, wanted, {
+		docType: 'seminar_certificate',
+		docRef: seminarId,
+	});
 
 /**
- * Nhật ký ký số: 1 dòng "certificate/template" cho mỗi lượt xuất có ký — input_sha256 là
- * hash tệp PDF mẫu đang dùng, để đối chiếu nội dung được ký bằng chứng thư bệnh viện với
- * mẫu ban tổ chức tải lên. Ghi lỗi không chặn việc ký (như callLogged).
- * @param {{ docType: string, docRef: string, actorId: string }} meta
- * @param {Buffer} pdf
- * @param {string[]} [unregistered]
- */
-const logTemplateUse = (meta, pdf, unregistered = []) =>
-	signingRepo
-		.insertLog({
-			accountId: null,
-			actorId: meta.actorId,
-			docType: meta.docType,
-			docRef: meta.docRef,
-			endpoint: 'certificate/template',
-			inputSha256: crypto.createHash('sha256').update(pdf).digest('hex'),
-			outputSha256: null,
-			certSerial: null,
-			status: 'ok',
-			errorCode: null,
-			errorMessage: unregistered.length
-				? `Số giấy không có trong sổ CME: ${unregistered.map((so) => so || '(trống)').join(', ')}`
-				: null,
-			durationMs: 0,
-		})
-		.catch((err) =>
-			logger.error(`[seminar-cert] không ghi được hash mẫu vào signing_logs: ${err.message}`),
-		);
-
-// Số giấy gửi ký số cùng lúc (mỗi giấy 1 request tới VIN-HSM)
-const SIGN_BATCH = 4;
-
-/**
- * Ghi ZIP các giấy chứng nhận ra `res`. Sinh (và ký, nếu có `signer`) file đầu tiên
- * TRƯỚC khi gửi header để lỗi mẫu / dữ liệu / ký số còn trả được JSON; sau đó lỗi chỉ
- * có thể cắt kết nối.
+ * Ghi ZIP các giấy chứng nhận ra `res` (signing/certificateExport.streamZip). Lượt xuất có ký
+ * ghi hash tệp PDF mẫu vào signing_logs trước khi ký giấy đầu tiên (H071), kèm danh sách số
+ * giấy không có trong sổ CME (H045 — cũng báo qua header X-Certificate-Unregistered).
  * @param {import('express').Response} res
  * @param {string} seminarId
  * @param {CertPerson[]} people
  * @param {string} zipName
- * @param {{ signer?: ((pdf: Buffer, ref?: string) => Promise<Buffer>) | null }} [opts]  ký số từng giấy
- *   (signingService.certificateSigner)
+ * @param {{ signer?: import('../signing/certificateExport').CertSigner | null }} [opts]
+ *   ký số từng giấy (signerFor)
  */
 const streamZip = async (res, seminarId, people, zipName, { signer = null } = {}) => {
 	if (!people.length) throw httpError(400, 'Không có người nào để xuất giấy chứng nhận.');
 	const { meta, pdf } = await loadTemplate(seminarId);
 	const render = await createRenderer(pdf, meta);
+	/** @type {string[]} */
 	const unregistered = /** @type {any} */ (people).unregistered ?? [];
-	// @ts-ignore — signerFor gắn meta vào hàm ký
-	if (signer?.meta) await logTemplateUse(signer.meta, pdf, unregistered);
-	/** @type {(pdf: Buffer, ref?: string) => Promise<Buffer>} */
-	const finish = signer ?? (async (b) => b);
-	// Nhật ký ký số ghi "<mã hội nghị>:<số giấy>"
-	const refOf = (/** @type {CertPerson} */ p) => `${seminarId}:${p.so || p.full_name}`.slice(0, 60);
 	const used = new Set();
-	const first = await finish(Buffer.from(await render(fieldValues(people[0]))), refOf(people[0]));
-
-	res.setHeader('Content-Type', 'application/zip');
-	res.setHeader(
-		'Content-Disposition',
-		`attachment; filename*=UTF-8''${encodeURIComponent(zipName)}`,
-	);
-	res.setHeader('X-Certificate-Count', String(people.length));
-	if (signer) res.setHeader('X-Certificate-Signed', '1');
-	if (unregistered.length) res.setHeader('X-Certificate-Unregistered', String(unregistered.length));
-	const zip = new ZipStoreWriter(res);
-	try {
-		await zip.add(fileNameOf(people[0], 0, used), first);
-		const step = signer ? SIGN_BATCH : 1;
-		for (let i = 1; i < people.length; i += step) {
-			const batch = people.slice(i, i + step);
-			// Dựng PDF tuần tự (tốn CPU), ký song song (chờ mạng), ghi ZIP đúng thứ tự
-			const pdfs = [];
-			for (const p of batch) pdfs.push(Buffer.from(await render(fieldValues(p))));
-			const done = await Promise.all(pdfs.map((b, k) => finish(b, refOf(batch[k]))));
-			for (const [k, file] of done.entries()) {
-				await zip.add(fileNameOf(batch[k], i + k, used), file);
-			}
-		}
-		await zip.finish();
-	} catch (err) {
-		res.destroy(err);
-	}
+	await certificateExport.streamZip(res, people, zipName, {
+		render: async (p) => Buffer.from(await render(fieldValues(p))),
+		fileName: (p, i) => fileNameOf(p, i, used),
+		// Nhật ký ký số ghi "<mã hội nghị>:<số giấy>"
+		ref: (p) => `${seminarId}:${p.so || p.full_name}`.slice(0, 60),
+		signer,
+		template: {
+			pdf,
+			note: unregistered.length
+				? `Số giấy không có trong sổ CME: ${unregistered.map((so) => so || '(trống)').join(', ')}`
+				: null,
+		},
+		headers: unregistered.length
+			? { 'X-Certificate-Unregistered': String(unregistered.length) }
+			: {},
+	});
 };
 
 // Bản xem thử với dữ liệu mẫu — kiểm tra vị trí chữ trước khi xuất hàng loạt

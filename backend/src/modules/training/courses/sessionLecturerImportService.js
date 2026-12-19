@@ -14,8 +14,9 @@
  *    bảng điểm) có ngày trong khoảng "Thời gian giảng" (trống = mọi buổi của phần đó; ghi kèm
  *    giờ "(07:30)" ⇒ chỉ buổi bắt đầu đúng giờ đó). Phần chưa có buổi nào trong khoảng ⇒ bỏ
  *    qua dòng, nhắc xếp lịch trước — trừ khi bật create_missing: tạo 1 buổi mỗi ngày trong
- *    khoảng (cắt theo thời gian khóa, chỉ các thứ trong `weekdays`, tối đa MAX_CREATE_DAYS ngày
- *    / dòng), đúng loại LT / TH, giờ bắt đầu nếu có, kèm giảng viên của dòng.
+ *    khoảng (cắt theo thời gian khóa, chỉ các thứ trong `weekdays`, bỏ ngày nghỉ lễ — có cảnh báo,
+ *    tối đa MAX_CREATE_DAYS ngày / dòng), đúng loại LT / TH, giờ bắt đầu nếu có, kèm giảng viên
+ *    của dòng.
  *  - Mỗi buổi khớp: GV chính = đúng danh sách giảng viên chính của dòng (người đầu ở
  *    class_sessions.lecturer_id, người sau ở session_lecturers role 'main'), trợ giảng = đúng danh
  *    sách trợ giảng của dòng. Dòng trống cả GV chính lẫn trợ giảng ⇒ giữ nguyên.
@@ -41,6 +42,7 @@ const { badRequest, httpError } = require('../../../utils/httpError');
 const { fmtDateVN } = require('../../../utils/vnDate');
 const lecturerAssignmentService = require('./lecturerAssignmentService');
 const classSessionService = require('./classSessionService');
+const holidaySync = require('../../settings/holidaySync');
 const {
 	createStaffResolver,
 	createLecturerResolver,
@@ -228,6 +230,8 @@ const loadLookups = async (courseId) => {
 		sessions,
 		lecturers: catalog.recordset,
 		staff: staff.recordset,
+		// Ngày nghỉ lễ — tự tạo buổi bỏ các ngày này (như lịch lặp theo tuần)
+		holidays: await holidaySync.currentCalendar(),
 	};
 };
 
@@ -379,14 +383,22 @@ const buildPreview = (
 			// Chỉ tạo trong thời gian khóa
 			const lo = courseFrom && courseFrom > from ? courseFrom : from;
 			const hi = courseTo && courseTo < to ? courseTo : to;
-			const inRange = lo <= hi ? daysIn(lo, hi, createDays) : [];
+			const allDays = lo <= hi ? daysIn(lo, hi, createDays) : [];
+			const offDays = allDays.filter((d) => lookups.holidays?.isHoliday(d));
+			const inRange = allDays.filter((d) => !offDays.includes(d));
+			const offText = offDays.map(fmtDateVN).join(', ');
 			if (!inRange.length && !have.size)
 				return {
-					note:
-						lo > hi
+					note: offDays.length
+						? `${missing}; ${offDays.length > 1 ? 'các ngày' : 'ngày'} ${offText} là ngày nghỉ lễ — không tự tạo buổi (xếp buổi tay nếu lớp vẫn học).`
+						: lo > hi
 							? `${missing}; ${rangeLabel(from, to)} nằm ngoài thời gian khóa (${rangeLabel(courseFrom, courseTo)}).`
 							: `${missing}; ${lo === hi ? `ngày ${fmtDateVN(lo)} không thuộc` : `không ngày nào trong khoảng ${fmtDateVN(lo)}–${fmtDateVN(hi)} thuộc`} các thứ đã chọn để tạo buổi.`,
 				};
+			if (offDays.some((d) => !have.has(d)))
+				warnings.push(
+					`Dòng ${row.r}: bỏ ngày nghỉ lễ ${offText} — không tự tạo buổi ngày này (xếp buổi tay nếu lớp vẫn học).`,
+				);
 			const dates = inRange.filter((d) => !have.has(d));
 			if (!dates.length) return {};
 			const dup = dates.find((d) => planned.has(keyOf(d)));

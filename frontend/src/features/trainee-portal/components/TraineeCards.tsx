@@ -13,8 +13,15 @@ const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '');
 const cfgBadge = (cfg?: { label: string; color: string; bg: string }) =>
 	cfg && <Badge style={{ color: cfg.color, background: cfg.bg }}>{cfg.label}</Badge>;
 
-/** Thẻ 1 khóa đang tham gia: trạng thái, chương trình, tiến độ điểm danh, việc cần làm. */
-export function CourseCard({ c }: { c: MyEnrolledCourse }) {
+/** Thẻ 1 khóa đang tham gia: trạng thái, chương trình, tiến độ điểm danh, việc cần làm.
+ *  pathOf: đường dẫn trang chi tiết khóa (mặc định cổng học viên; cổng nhân viên là /user/khoa-hoc). */
+export function CourseCard({
+	c,
+	pathOf = coursePath,
+}: {
+	c: MyEnrolledCourse;
+	pathOf?: (id: string, tab?: string) => string;
+}) {
 	const approved = c.enrollment_status === 'approved';
 	const pct = c.session_count ? Math.round((c.attended_count / c.session_count) * 100) : 0;
 	// Nút theo đúng tình trạng: khóa xong thì xem kết quả, chưa khai giảng thì xem chi tiết
@@ -29,7 +36,7 @@ export function CourseCard({ c }: { c: MyEnrolledCourse }) {
 					: 'Xem chi tiết';
 	return (
 		<Link
-			to={coursePath(c.id, c.open_exam_count > 0 ? 'exams' : undefined)}
+			to={pathOf(c.id, c.open_exam_count > 0 ? 'exams' : undefined)}
 			className={styles.course}
 		>
 			<div className={styles.courseTop}>

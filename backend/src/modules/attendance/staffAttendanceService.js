@@ -146,14 +146,22 @@ const leaveSummary = (l) => ({
 const applyLeaves = (rows, leaves, date) => {
 	if (!leaves.length) return;
 	// Khớp theo hồ sơ học viên: đơn do tài khoản gửi, SELECT_ADMIN đã đổi ra trainee_id
-	const pick = (traineeId, shiftId) =>
+	// Đơn gửi cho 1 khóa chỉ áp vào ca của khóa đó (cùng học viên học 2 khóa cùng ngày, mẫu ca
+	// dùng chung ca) — như phía buổi học (sessionLeaveSql lọc lr.course_id)
+	const sameCourse = (l, courseId) => !l.course_id || !courseId || l.course_id === courseId;
+	const pick = (traineeId, shiftId, courseId = null) =>
 		leaves
-			.filter((l) => l.trainee_id === traineeId && (l.shift_id == null || l.shift_id === shiftId))
+			.filter(
+				(l) =>
+					l.trainee_id === traineeId &&
+					(l.shift_id == null || l.shift_id === shiftId) &&
+					sameCourse(l, courseId),
+			)
 			.sort((a, b) => (a.status === 'approved' ? -1 : 0) - (b.status === 'approved' ? -1 : 0))[0];
 	const users = new Set();
 	for (const r of rows) {
 		users.add(r.trainee_id);
-		const l = pick(r.trainee_id, r.shift_id ?? null);
+		const l = pick(r.trainee_id, r.shift_id ?? null, r.course_id ?? null);
 		if (!l) continue;
 		r.leave = leaveSummary(l);
 		if (r.status !== 'checked' && l.type === 'absent' && l.status === 'approved')

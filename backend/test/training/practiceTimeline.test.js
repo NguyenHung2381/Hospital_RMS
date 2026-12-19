@@ -51,3 +51,17 @@ test('validateSetting: PRACTICE_ROTATION_NOTICE_DAYS là số nguyên 0–30; kh
 	assert.match(validateSetting('PRACTICE_ROTATION_NOTICE_DAYS', '2.5'), /0 đến 30/);
 	assert.equal(validateSetting('KHAC', 'x'), null);
 });
+
+test('noticeDate / rotationPhase: ngày nghỉ lễ (lịch Cấu hình hệ thống) không tính là ngày làm việc', () => {
+	const { holidayCalendar } = require('../../src/utils/classDates');
+	// 02/09/2026 (thứ Tư) Quốc khánh, 01/09 (thứ Ba) nghỉ kèm — nhập tay, không tự tính
+	const cal = holidayCalendar({ text: '01/09/2026, 02/09/2026', auto: false });
+	// 04/09/2026 (thứ Sáu) − 3 ngày làm việc: 03/09, (bỏ 02, 01), 31/08, 28/08 (bỏ T7, CN)
+	assert.equal(noticeDate('2026-09-04', 3, cal), '2026-08-28');
+	assert.equal(noticeDate('2026-09-04', 3), '2026-09-01', 'không truyền lịch ⇒ như cũ');
+	const r = { result: 'pending', start_date: '2026-08-01', end_date: '2026-09-04' };
+	assert.equal(rotationPhase(r, '2026-08-28', 3, cal), 'ending');
+	assert.equal(rotationPhase(r, '2026-08-28', 3), 'active');
+	const e = { progress_status: 'in_progress', start_date: '2026-01-01', end_date: '2026-09-04' };
+	assert.equal(coursePhase(e, '2026-08-28', 3, cal), 'ending');
+});

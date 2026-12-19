@@ -111,9 +111,10 @@ export default function SeminarDashboard() {
 					},
 					{
 						icon: UsersSvg,
-						label: `Lượt tham dự ${year}`,
+						// Như trang Báo cáo: số nhập tay của hội nghị nếu có, không thì đếm danh sách
+						label: `Người tham dự ${year}`,
 						value: fmt(kpi?.participants_this_year),
-						context: `${fmt(kpi?.internal_participants_this_year)} lượt nhân sự nội viện`,
+						context: `${fmt(kpi?.internal_participants_this_year)} người nội viện`,
 					},
 					{
 						icon: ClipboardCheckSvg,
@@ -162,7 +163,7 @@ export default function SeminarDashboard() {
 
 				<Panel
 					title='Khoa/phòng tham dự nhiều nhất'
-					subtitle={`Lượt tham dự của nhân sự nội viện năm ${year}`}
+					subtitle={`Lượt tham dự của nhân sự nội viện năm ${year} (theo danh sách chi tiết)`}
 				>
 					{panelState(loading, error, deptData.length === 0, undefined, 200) ?? <RankBars data={deptData} />}
 				</Panel>
@@ -185,9 +186,9 @@ export default function SeminarDashboard() {
 									unit: 'hội thảo',
 								},
 								{
-									name: 'Lượt tham dự',
+									name: 'Người tham dự',
 									values: monthNums.map((m) => monthly.get(m)?.participants ?? 0),
-									unit: 'lượt',
+									unit: 'người',
 								},
 							]}
 						/>

@@ -1,4 +1,5 @@
 const topicService = require('../topics/topicService');
+const workflowEngineService = require('../topics/workflowEngineService');
 const councilProgressService = require('../councils/councilProgressService');
 const signRequestService = require('../signing/requests/signRequestService');
 const signingConfig = require('../signing/signingConfig');
@@ -6,7 +7,9 @@ const signingConfig = require('../signing/signingConfig');
 // Hộp thư "Việc của tôi" — gộp 2 nguồn việc-cần-làm ĐÃ tính theo người dùng cụ
 // thể (không chỉ theo quyền chung chung, vốn không nói lên "việc CỦA TÔI"):
 //   1. Đề tài đang chờ duyệt mà actor có quyền duyệt (allowed_actions chứa
-//      'approve', đã tính sẵn ở topicPolicy.computeAllowedActions).
+//      'approve', đã tính sẵn ở topicPolicy.computeAllowedActions). Đề tài đang áp
+//      dụng quy trình duyệt nhiều bước: chỉ khi actor được phân công bước hiện tại
+//      (workflowEngineService.filterDecidableIds — cùng luật chặn ở /approve).
 //   2. Đề tài actor giữ ghế hội đồng nhưng CHƯA tự mình chấm tiến độ (không có
 //      review nào trong council_progress_reviews mang user_id = actor), và đề
 //      tài đó chưa có kết luận cuối (result = null — đã kết luận thì không
@@ -24,7 +27,15 @@ const getMyTasks = async (actor) => {
 		),
 	]);
 
-	const approvals = topicResult.data.filter((t) => (t.allowed_actions || []).includes('approve'));
+	const canApprove = topicResult.data.filter((t) => (t.allowed_actions || []).includes('approve'));
+	const assigned = new Set(
+		await workflowEngineService.filterDecidableIds(
+			'topics',
+			canApprove.map((t) => t.id),
+			actor,
+		),
+	);
+	const approvals = canApprove.filter((t) => assigned.has(t.id));
 
 	const progressReviews = progressList.filter(
 		(t) => !t.result && t.reviews.every((r) => r.user_id !== actor.id),

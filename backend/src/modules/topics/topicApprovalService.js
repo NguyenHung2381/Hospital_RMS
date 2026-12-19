@@ -98,22 +98,55 @@ const approve = async (topicId, status, comment, actorId, { from = ['submitted']
 			const cur = await req().query('SELECT status FROM topics WHERE id = @topic_id');
 			throw notDecidable(cur.recordset[0]?.status);
 		}
-		await req().query(
-			'UPDATE approvals SET status = @decision, comment = @comment WHERE topic_id = @topic_id',
-		);
-		await req()
-			.input('id', sql.VarChar(22), await genProgressId(tx, topicId))
-			.input('note_status', sql.NVarChar(255), PROGRESS_TEXT[status]).query(`
+		await finalizeTopicDecision(tx, topicId, status, comment, actorId);
+	});
+	await notifyTopicDecision(topicId, status, comment);
+	broadcast('update', { entity: 'topic' });
+	return { message: 'Thành công', topic_id: topicId, decision: status };
+};
+
+// Phần "sau khi chốt kết quả" — DÙNG CHUNG cho đường duyệt 1 bước (approve ở trên) và quy
+// trình nhiều bước (workflowEngineService.applyOutcomeToEntity, ở bước cuối). Chạy trong
+// transaction của người gọi, SAU câu đổi trạng thái đề tài: ghi phiếu duyệt (kết quả + nhận
+// xét), 1 dòng topic_progress (lịch sử duyệt — getApprovals — dựng từ đây) và đóng quy trình
+// đang chạy. Trước đây engine chỉ đồng bộ phiếu ⇒ bật quy trình nhiều bước thì lịch sử duyệt
+// thiếu dòng và thành viên không nhận thông báo kết quả (notifyTopicDecision, sau commit).
+// opts.closeWorkflow = false: người gọi là chính engine, đã tự đóng quy trình của mình.
+const finalizeTopicDecision = async (
+	tx,
+	topicId,
+	status,
+	comment,
+	actorId,
+	{ closeWorkflow = true } = {},
+) => {
+	const req = () =>
+		tx
+			.request()
+			.input('topic_id', sql.VarChar(15), topicId)
+			.input('decision', sql.VarChar(15), status)
+			.input('comment', sql.NVarChar(sql.MAX), comment || null)
+			.input('actor_id', sql.VarChar(20), actorId);
+	await req().query(
+		'UPDATE approvals SET status = @decision, comment = @comment WHERE topic_id = @topic_id',
+	);
+	await req()
+		.input('id', sql.VarChar(22), await genProgressId(tx, topicId))
+		.input('note_status', sql.NVarChar(255), PROGRESS_TEXT[status]).query(`
         INSERT INTO topic_progress (id, topic_id, status, note, created_by)
         VALUES (@id, @topic_id, @note_status, @comment, @actor_id)`);
-		// Quyết định cuối (duyệt / từ chối) ngoài engine — đường cũ, job tự từ chối quá hạn
-		// bổ sung — đóng luôn quy trình nhiều bước đang chạy của đề tài, không để lại nhiệm vụ
-		// chờ duyệt mồ côi. 'supplement' không phải quyết định cuối: quy trình chờ nộp lại.
-		if (status !== 'supplement') {
-			const wf = require('./workflowEngineService'); // trong hàm: tránh vòng lặp require
-			await wf.closeOpenInstances(tx, 'topics', topicId, status, actorId);
-		}
-	});
+	// Quyết định cuối (duyệt / từ chối) ngoài engine — đường cũ, job tự từ chối quá hạn
+	// bổ sung — đóng luôn quy trình nhiều bước đang chạy của đề tài, không để lại nhiệm vụ
+	// chờ duyệt mồ côi. 'supplement' không phải quyết định cuối: quy trình chờ nộp lại.
+	if (closeWorkflow && status !== 'supplement') {
+		const wf = require('./workflowEngineService'); // trong hàm: tránh vòng lặp require
+		await wf.closeOpenInstances(tx, 'topics', topicId, status, actorId);
+	}
+};
+
+// Thông báo kết quả duyệt (kèm email TOPIC_RESULT) cho người tạo + thành viên có tài khoản.
+// Gọi SAU KHI transaction ghi quyết định đã commit (cả 2 đường duyệt).
+const notifyTopicDecision = async (topicId, status, comment) => {
 	const pool = await getPool();
 
 	// Notify topic creator + all members who have accounts
@@ -149,9 +182,6 @@ const approve = async (topicId, status, comment, actorId, { from = ['submitted']
 		refType: 'topic',
 		mailEvent: 'TOPIC_RESULT',
 	});
-
-	broadcast('update', { entity: 'topic' });
-	return { message: 'Thành công', topic_id: topicId, decision: status };
 };
 
 const submit = async (topicId, actorId) => {
@@ -239,6 +269,8 @@ const getApprovals = async (topicId) => {
 module.exports = {
 	submit,
 	approve,
+	finalizeTopicDecision,
+	notifyTopicDecision,
 	assertDecidable,
 	notDecidable,
 	getApprovals,

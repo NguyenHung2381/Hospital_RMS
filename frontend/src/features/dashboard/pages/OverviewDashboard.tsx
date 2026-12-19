@@ -113,7 +113,8 @@ export default function OverviewDashboard() {
 						items={[
 							{
 								icon: TopicSvg,
-								label: `Đề tài đăng ký năm ${year}`,
+								// Năm của đợt nghiên cứu — như dashboard NCKH và trang Báo cáo
+								label: `Đề tài thuộc đợt năm ${year}`,
 								value: fmt(kpi?.topics_this_year),
 								context: `${fmt(kpi?.topics_total)} đề tài từ trước đến nay`,
 								to: '/admin/dashboard/research',
@@ -129,7 +130,7 @@ export default function OverviewDashboard() {
 								icon: BadgeSvg,
 								label: `Hội thảo, hội nghị ${year}`,
 								value: fmt(kpi?.seminars_this_year),
-								context: `${fmt(kpi?.participants_this_year)} lượt tham dự`,
+								context: `${fmt(kpi?.participants_this_year)} người tham dự`,
 								to: '/admin/dashboard/seminar',
 							},
 						]}

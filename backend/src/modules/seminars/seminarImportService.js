@@ -22,6 +22,7 @@ const seminarCmeService = require('./seminarCmeService');
 const seminarParticipantService = require('./seminarParticipantService');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { httpError } = require('../../utils/httpError');
+const { creditsMismatch } = require('../cme/cmeConversion');
 
 // ─── Khớp tên cột: header đã norm() → field nội bộ ──────────────────────────
 // Duyệt từ mẫu cụ thể tới chung chung; chỉ nhận cột ĐẦU TIÊN match mỗi field.
@@ -427,7 +428,9 @@ const importExcel = async (
 	const semRes = await pool
 		.request()
 		.input('id', sql.VarChar(20), seminar_id)
-		.query('SELECT id, event_year, grants_cme, cme_default_credits FROM seminars WHERE id = @id');
+		.query(
+			'SELECT id, event_year, grants_cme, cme_default_credits, event_type, session_count FROM seminars WHERE id = @id',
+		);
 	if (!semRes.recordset.length) {
 		throw httpError(404, 'Hội thảo/hội nghị không tồn tại.');
 	}
@@ -450,7 +453,8 @@ const importExcel = async (
 	}
 
 	// Số tín chỉ: ô trong file được ưu tiên; ô trống lấy mặc định theo vai trò
-	// người dùng nhập ở màn hình nhập (VD đại biểu 3, báo cáo viên 6).
+	// người dùng nhập ở màn hình nhập (VD đại biểu 3, báo cáo viên 6). Số gõ tay được GIỮ
+	// (quyết định 19/12/2026); lệch mức Phụ lục I (cmeConversion) chỉ cảnh báo ở bản xem trước.
 	const creditsByRole = normalizeCreditsByRole(credits_by_role);
 	for (const p of preview) {
 		if (p.cme_credits != null) p.credits_source = 'file';
@@ -458,6 +462,21 @@ const importExcel = async (
 			p.cme_credits = creditsByRole[p.participation_type];
 			p.credits_source = 'default';
 		} else p.credits_source = null;
+		const off =
+			p.credits_source &&
+			creditsMismatch({
+				credits: p.cme_credits,
+				participationType: p.participation_type ?? 'attendee',
+				eventType: seminar.event_type,
+				sessionCount: seminar.session_count,
+				defaultCredits: seminar.cme_default_credits,
+			});
+		if (off) {
+			p.credits_off_scale = true;
+			p.warnings.push(
+				`Số giờ tín chỉ ${String(p.cme_credits).replace('.', ',')} khác mức quy đổi Phụ lục I TT 32/2023 (${off.formula}: ${off.expected}) — vẫn lưu số đã nhập.`,
+			);
+		}
 	}
 
 	// Người đã có trong hội nghị (cùng tài khoản, hoặc không tài khoản mà cùng họ tên + ngày
@@ -496,6 +515,7 @@ const importExcel = async (
 		internal: preview.filter((p) => p.source === 'internal').length,
 		external: preview.filter((p) => p.source === 'external').length,
 		with_credits: preview.filter((p) => p.cme_credits != null).length,
+		credits_off_scale: preview.filter((p) => p.credits_off_scale).length,
 		existing: preview.filter((p) => p.existing).length,
 		skipped_invalid: invalidRows.length,
 	};

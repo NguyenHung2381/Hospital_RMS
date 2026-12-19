@@ -2,7 +2,6 @@ import type { CustomValues } from '@/shared/formConfig';
 import { apiClient } from '../../../shared/api/axios';
 import type { GrantedCredential } from '@/shared/components/GrantedAccountsModal';
 import { takeGrantedAccounts } from '@/shared/components/GrantedAccountsModal/grantedAccountsStore';
-import { getCheckInDeviceId } from '../../../shared/utils/storage';
 import type { TrainingMethods } from '../../../shared/utils/attendanceMethods';
 import type { AttendanceMode } from '../../../shared/utils/attendanceMode';
 import type {
@@ -600,7 +599,14 @@ export const createSessionsBulk = (
 		subject_id?: string;
 		session_kind?: SessionKind;
 	},
-) => apiClient.post<{ created: number; skipped: number; warnings: string[] }>(`/courses/${seg(courseId)}/sessions/bulk`, data);
+) =>
+	apiClient.post<{
+		created: number;
+		skipped: number;
+		/** Ngày rơi vào ngày nghỉ lễ (Cấu hình hệ thống) — không tạo buổi */
+		skipped_holidays?: string[];
+		warnings: string[];
+	}>(`/courses/${seg(courseId)}/sessions/bulk`, data);
 
 // ─── Nhập kế hoạch giảng dạy (Excel) — sessionLecturerImportService ───
 /** 'create' = phần chưa có buổi, bật "Tự tạo buổi còn thiếu" ⇒ tạo buổi mới kèm giảng viên */
@@ -756,9 +762,6 @@ export const saveAttendance = (
 		records,
 	});
 
-export const getAttendanceQrToken = (sessionId: string) =>
-	apiClient.get<{ token: string }>(`/courses/sessions/${seg(sessionId)}/attendance-qr`);
-
 /** Phương thức điểm danh khóa của buổi đang dùng được (hệ thống × loại hình × kiểu chấm công) */
 export const getAttendanceMethods = (sessionId: string) =>
 	apiClient.get<
@@ -766,24 +769,6 @@ export const getAttendanceMethods = (sessionId: string) =>
 	>(
 		`/courses/sessions/${seg(sessionId)}/attendance-methods`,
 	);
-
-// Thông tin để màn quét báo "<tên> đã điểm danh" — checked_in_at: giờ chấm đầu tiên
-// (null nếu giảng viên đã chốt tay trước đó)
-export interface AttendanceCheckInResult {
-	session_id: string;
-	full_name: string;
-	course_name: string | null;
-	subject_name: string | null;
-	session_date: string | null;
-	start_time: string | null;
-	checked_in_at: string | null;
-}
-
-export const checkInAttendance = (token: string) =>
-	apiClient.post<AttendanceCheckInResult>('/courses/attendance/check-in', {
-		token,
-		device_id: getCheckInDeviceId(),
-	});
 
 // ─── Documents (tài liệu & bài kiểm tra) ────────────────────────────────────
 export const getDocuments = (courseId: string) =>

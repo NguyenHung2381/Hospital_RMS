@@ -10,7 +10,7 @@ const {
 	outerApply,
 } = require('../../config/db');
 const { genUserId, genMemberId } = require('../../utils/idGenerator');
-const bcrypt = require('bcrypt');
+const { hashPassword } = require('../auth/credentialService');
 const notifSvc = require('../notifications/notificationService');
 const { broadcast } = require('../events/eventService');
 const personService = require('../persons/personService');
@@ -336,7 +336,7 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 				await new sql.Request(tx)
 					.input('uid', sql.VarChar(20), userId)
 					.input('username', sql.VarChar(100), username)
-					.input('password', sql.VarChar(255), await bcrypt.hash(tempPassword, 12))
+					.input('password', sql.VarChar(255), await hashPassword(tempPassword))
 					.input('full_name', sql.NVarChar(255), member.ho_ten)
 					.input('staff_number', sql.Int, staffNumber)
 					.input('email', sql.VarChar(255), storedEmail)

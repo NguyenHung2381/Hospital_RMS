@@ -213,14 +213,8 @@ const REF_ROUTES = new Map([
 	['sign_request', (id) => `/user/trinh-ky/${id}`],
 	['course', (id, who) => `${who.trainee ? '/hoc-vien' : '/user'}/khoa-hoc/${id}`],
 	['practice_record', (id, who) => (who.canReadCourses ? `/admin/practice-records/${id}` : null)],
-	[
-		'practice_board',
-		(_id, who) => (who.canReadCourses ? '/admin/practice-records?phase=switch' : null),
-	],
-	[
-		'practice_completed',
-		(_id, who) => (who.canReadCourses ? '/admin/practice-records?stage=completed' : null),
-	],
+	['practice_board', (_id, who) => (who.canReadCourses ? '/admin/gphn?show=switch' : null)],
+	['practice_completed', (_id, who) => (who.canReadCourses ? '/admin/gphn?show=completed' : null)],
 ]);
 
 /** Đường dẫn tuyệt đối (APP_URL) tới trang của đối tượng thông báo. */
@@ -270,14 +264,24 @@ const queueEmails = async (
 		const pool = await getPool();
 		// Chỉ tài khoản đang hoạt động (giống insertNotifications) — xét lúc job chạy:
 		// tài khoản đã khóa / hết hạn không được nhận tiếp nội dung qua email.
+		// Tài khoản học viên mang email giả `@trainee.local` khi email hồ sơ chưa xác minh (không
+		// làm kênh nhận OTP — traineeAccountService.grantAccounts) ⇒ thư thông báo gửi tới email
+		// hồ sơ học viên, như thư trúng tuyển. Email giả khác (`@member.local`) không nhận được
+		// thư ⇒ bỏ qua.
 		const res = await pool
 			.request()
 			.input('active', sql.Bit, true)
 			.input('user_ids', sql.NVarChar(sql.MAX), JSON.stringify(userIds)).query(`
-				SELECT id, email, full_name, role_id FROM users
-				WHERE id IN ${jsonValues('@user_ids')}
-				  AND is_active = @active
-				  AND email IS NOT NULL AND email <> ''
+				SELECT id, email, full_name, role_id FROM (
+					SELECT u.id, u.full_name, u.role_id,
+					       CASE WHEN u.email LIKE '%@trainee.local'
+					            THEN (SELECT MIN(t.email) FROM trainees t WHERE t.user_id = u.id)
+					            ELSE u.email END AS email
+					FROM users u
+					WHERE u.id IN ${jsonValues('@user_ids')}
+					  AND u.is_active = @active
+				) r
+				WHERE email IS NOT NULL AND email <> '' AND email NOT LIKE '%.local'
 			`);
 		for (const u of res.recordset) {
 			const url = perRecipient

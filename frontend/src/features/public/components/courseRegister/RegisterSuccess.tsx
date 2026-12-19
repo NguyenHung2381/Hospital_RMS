@@ -34,7 +34,7 @@ export interface RegisterDone {
 
 // Màn sau khi gửi đăng ký: nhóm Zalo của lớp (QR + link, nhắc tham gia ngay), việc cần làm tiếp. Đơn đăng
 // ký học tự tải về máy khi mở màn (cả nội viện lẫn ngoại viện in, ký tay, nộp ngày khai giảng).
-// Không còn mã đăng ký (bỏ 2026-12) — theo dõi đơn bằng số CCCD.
+// Không còn mã đăng ký (bỏ 2026-12) — theo dõi đơn bằng số CCCD + ngày sinh.
 export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRestart: () => void }) {
 	const headingRef = useRef<HTMLHeadingElement>(null);
 	// Chặn tải 2 lần khi StrictMode chạy effect 2 lượt (ref giữ nguyên giữa 2 lượt)
@@ -124,7 +124,7 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 					<span>
 						Đơn đã lưu, nhưng hệ thống chưa nhận được {filesFailed.length} giấy tờ: {filesFailed.join(', ')}. Đừng gửi đăng ký
 						lại — vào{' '}
-						<Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> bằng số CCCD
+						<Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> bằng số CCCD và ngày sinh
 						để nộp lại các giấy tờ này.
 					</span>
 				</div>

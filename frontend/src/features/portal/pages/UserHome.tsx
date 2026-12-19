@@ -252,7 +252,7 @@ export default function UserHome() {
 			tone: 'var(--tone-teal-bg)',
 			fg: 'var(--tone-teal-fg)',
 			name: 'Quét QR điểm danh',
-			desc: 'Buổi học, tập huấn, hội thảo',
+			desc: 'Hội thảo, hội nghị',
 		},
 		{
 			key: 'sign',
@@ -433,7 +433,7 @@ export default function UserHome() {
 								) : o.courses.length === 0 ? (
 									<CardEmpty>
 										Bạn chưa ghi danh khóa học nào.{' '}
-										{o.openCourses.length > 0 && <Link to='/user/khoa-hoc'>Xem khóa đang mở đăng ký</Link>}
+										{o.openCourses.length > 0 && <Link to='/user/khoa-hoc?tab=dang-ky'>Xem khóa đang mở đăng ký</Link>}
 									</CardEmpty>
 								) : (
 									<ul className={styles.rowList}>

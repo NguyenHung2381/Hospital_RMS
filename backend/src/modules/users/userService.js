@@ -1,4 +1,4 @@
-const bcrypt = require('bcrypt');
+const { hashPassword } = require('../auth/credentialService');
 const {
 	getPool,
 	sql,
@@ -265,7 +265,7 @@ const create = async (data, actorId) => {
 	// Không truyền mật khẩu ⇒ mật khẩu = tên đăng nhập (passwordPolicy.defaultPassword), trả về trong
 	// temporary_password cho người tạo (bắt đổi ở lần đăng nhập đầu)
 	const generated = data.password ? null : defaultPassword(data.username);
-	const hashed = await bcrypt.hash(data.password || generated, 12);
+	const hashed = await hashPassword(data.password || generated);
 	// require muộn: topicMemberService nạp nhiều service khác
 	const { genUserIdInTx } = require('../topics/topicMemberService');
 	const roleId = data.role_id || (await requireRoleId(ROLE.MEMBER));
@@ -472,7 +472,7 @@ const resetPassword = async (id, newPassword, actorId, ip = null) => {
 		}
 		generated = defaultPassword(username);
 	}
-	const hashed = await bcrypt.hash(newPassword || generated, 12);
+	const hashed = await hashPassword(newPassword || generated);
 	await withActorTransaction(actorId, (tx) =>
 		queryBatch(
 			tx
@@ -583,7 +583,7 @@ const createStaffAccount = async (
 			userId,
 		);
 		const tempPassword = defaultPassword(username);
-		const passwordHash = await bcrypt.hash(tempPassword, 12);
+		const passwordHash = await hashPassword(tempPassword);
 		await new sql.Request(tx)
 			.input('uid', sql.VarChar(20), userId)
 			.input('username', sql.VarChar(100), username)

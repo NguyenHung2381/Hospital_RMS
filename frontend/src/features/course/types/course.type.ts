@@ -650,9 +650,9 @@ export interface AttendanceRow {
 	attendance_id: string | null;
 	status: AttendanceStatus | null;
 	note: string | null;
-	/** Nguồn điểm danh: nhập tay / học viên quét QR / máy chấm công vân tay */
+	/** Nguồn điểm danh: nhập tay / học viên quét QR (dữ liệu cũ, đã bỏ 12/2026) / máy chấm công vân tay / trực tuyến */
 	method?: 'manual' | 'qr' | 'device' | 'online' | null;
-	/** Giờ học viên tự điểm danh (UTC ISO) — QR / lượt VÀO trên máy chấm công */
+	/** Giờ học viên tự điểm danh (UTC ISO) — lượt VÀO trên máy chấm công (hoặc giờ quét QR cũ) */
 	checked_in_at?: string | null;
 	/** Giờ chấm RA cuối buổi trên máy chấm công (UTC ISO) */
 	checked_out_at?: string | null;

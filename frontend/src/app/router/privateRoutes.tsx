@@ -111,7 +111,6 @@ const PracticeBoard = lazy(() => import('../../features/course/pages/PracticeBoa
 const PracticeHome = lazy(() => import('../../features/practice/pages/PracticeHome'));
 const PracticeReport = lazy(() => import('../../features/practice/pages/PracticeReport'));
 const RegistrationRounds = lazy(() => import('../../features/practice/pages/RegistrationRounds'));
-const PracticeRecords = lazy(() => import('../../features/course/pages/PracticeRecords'));
 const PracticeResults = lazy(() => import('../../features/course/pages/PracticeResults'));
 const PracticeRecordDetail = lazy(() => import('../../features/course/pages/PracticeRecordDetail'));
 const ClassSchedule = lazy(
@@ -195,6 +194,32 @@ function LegacyCourses() {
 		/>
 	);
 }
+// Danh sách hồ sơ thực hành cũ (/admin/practice-records) đã gộp vào màn Thực hành:
+// ?stage= / ?phase= của link cũ (thông báo đã gửi) → ?show= tương ứng
+const PRACTICE_SHOW_OF_LEGACY: Record<string, string> = {
+	pending: 'pending',
+	unscheduled: 'unscheduled',
+	practicing: 'practicing',
+	completed: 'completed',
+	dropped: 'done',
+	other: 'done',
+	switch: 'switch',
+	ending: 'ending',
+	overdue: 'overdue',
+	active: 'practicing',
+	not_started: 'practicing',
+};
+function LegacyPracticeRecords() {
+	const [params] = useSearchParams();
+	const show =
+		PRACTICE_SHOW_OF_LEGACY[params.get('phase') ?? ''] ?? PRACTICE_SHOW_OF_LEGACY[params.get('stage') ?? ''] ?? 'all';
+	return (
+		<Navigate
+			to={`/admin/gphn?show=${show}`}
+			replace
+		/>
+	);
+}
 function TraineesOrLegacy() {
 	const [params] = useSearchParams();
 	const to = TRAINEE_PATH_BY_TYPE[params.get('type') ?? ''];
@@ -253,7 +278,7 @@ export const adminRoutes: RouteObject[] = [
 	},
 	{
 		path: '/admin/approvals',
-		element: admin('Phê duyệt đề tài', <Approvals />),
+		element: <RequirePermission perm='topics:approve'>{admin('Phê duyệt đề tài', <Approvals />)}</RequirePermission>,
 	},
 	{
 		path: '/admin/external-reviewers',
@@ -514,11 +539,7 @@ export const adminRoutes: RouteObject[] = [
 	},
 	{
 		path: '/admin/practice-records',
-		element: (
-			<RequirePermission perm='courses:read'>
-				{admin('Hồ sơ thực hành GPHN', <PracticeRecords />)}
-			</RequirePermission>
-		),
+		element: <LegacyPracticeRecords />,
 	},
 	{
 		path: '/admin/practice-batches',

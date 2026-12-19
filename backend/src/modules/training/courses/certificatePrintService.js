@@ -3,15 +3,19 @@
  * 32/2023/TT-BYT (Điều 4 khoản 1 điểm i): mọi học viên đã được cấp giấy (kể cả ngoài viện,
  * không có tài khoản), chỉ khóa đào tạo liên tục / chuyển giao (CLASS_TYPES — khóa thực hành
  * GPHN có giấy xác nhận riêng).
- * Số tiết = tiết LT + TH của chương trình; giờ tín chỉ = credit_hours của chương trình, chưa
- * khai thì số tiết × hệ số mục DT_KHOAHOC (1 tiết = 1 giờ, Phụ lục I mục 1.1) — cùng cách tính
- * với dòng CME tự cộng (courseCmeService.TRAINEE_SOURCE) để giấy và sổ CME khớp nhau.
+ * Số tiết / giờ tín chỉ: courseCreditSql.js — cùng công thức với dòng CME tự cộng
+ * (courseCmeService.TRAINEE_SOURCE) để giấy và sổ CME khớp nhau.
  */
 const fs = require('fs');
 const path = require('path');
 const { getPool, sql } = require('../../../config/db');
 const { httpError } = require('../../../utils/httpError');
 const { CLASS_TYPES } = require('./classTypes');
+const {
+	ENROLLMENT_PROGRAM_JOIN_SQL,
+	COURSE_LESSONS_SQL,
+	COURSE_CREDITS_SQL,
+} = require('./courseCreditSql');
 const { facilityInfo } = require('../../cme/cmeFacility');
 const { UPLOADS_ROOT, uniqueFilename } = require('../../../utils/uploadPaths');
 const trainingFileService = require('../trainingFileService');
@@ -27,24 +31,15 @@ const CERT_SQL = `
          pd.name AS program_department,
          COALESCE(cp.start_date, c.start_date) AS from_date,
          COALESCE(cp.end_date, c.end_date) AS to_date,
-         CASE WHEN tp.id IS NOT NULL
-              THEN COALESCE(tp.theory_hours, 0) + COALESCE(tp.practice_hours, 0) END AS lessons,
-         CAST(COALESCE(tp.credit_hours,
-              (COALESCE(tp.theory_hours, 0) + COALESCE(tp.practice_hours, 0))
-              * COALESCE((SELECT conversion_value FROM cme_credit_categories WHERE id = 'DT_KHOAHOC'), 1))
-           AS DECIMAL(6, 2)) AS credits
+         CASE WHEN tp.id IS NOT NULL THEN ${COURSE_LESSONS_SQL} END AS lessons,
+         ${COURSE_CREDITS_SQL} AS credits
   FROM certificates cert
   LEFT JOIN training_files sf ON sf.id = cert.file_id AND sf.is_deleted = 'false'
   JOIN course_enrollments e ON e.id = cert.enrollment_id
   JOIN courses c ON c.id = e.course_id
   JOIN trainees t ON t.id = e.trainee_id
   LEFT JOIN departments d ON d.id = t.department_id
-  -- Khóa chỉ 1 chương trình ⇒ lượt ghi danh chưa chọn chương trình lấy chương trình đó
-  LEFT JOIN course_programs cp ON cp.course_id = e.course_id AND cp.program_id = COALESCE(e.program_id,
-    (SELECT CASE WHEN COUNT(DISTINCT program_id) = 1 THEN MIN(program_id) END
-     FROM course_programs WHERE course_id = e.course_id))
-    AND (cp.id = e.class_id OR (e.class_id IS NULL AND cp.class_no = 1))
-  LEFT JOIN training_programs tp ON tp.id = COALESCE(e.program_id, cp.program_id)
+  ${ENROLLMENT_PROGRAM_JOIN_SQL}
   LEFT JOIN departments pd ON pd.id = tp.department_id`;
 
 /** Dòng dữ liệu ⇒ dữ liệu mẫu Phụ lục II */

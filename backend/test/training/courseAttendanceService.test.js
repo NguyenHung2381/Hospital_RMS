@@ -1,8 +1,6 @@
 // Điểm danh buổi học của khóa đào tạo (courses/courseAttendanceService) với CSDL giả:
-// QR ngắn hạn đúng mục đích, học viên phải thuộc lớp của buổi, 1 thiết bị chỉ điểm danh
-// cho 1 người, điểm đã khóa thì không đổi trạng thái, máy chấm công không ghi đè điểm
-// danh tay và giữ lần chấm sớm nhất.
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-course-attendance-0123456789';
+// học viên phải thuộc lớp của buổi, điểm đã khóa thì không đổi trạng thái, máy chấm công
+// không ghi đè điểm danh tay và giữ lần chấm sớm nhất (dòng 'qr' cũ còn lưu vẫn xử lý được).
 require('../../scripts/lib/static-check-env');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,10 +10,8 @@ require('../../src/modules/events/eventService').broadcast = () => {};
 
 const S = {};
 const log = install(async (text, inputs) => {
-	if (text.includes('SELECT e.id AS enrollment_id, e.trainee_id')) return S.myEnrollments;
 	if (/^SELECT e\.id\s+FROM class_sessions/.test(text.trim()))
 		return S.roster.map((id) => ({ id }));
-	if (text.includes('a.checkin_device_id = @device_id')) return S.deviceTaken ? [{ x: 1 }] : [];
 	if (text.includes('SELECT status, method, checked_in_at FROM attendance'))
 		return S.existing[inputs.enrollment_id] ? [S.existing[inputs.enrollment_id]] : [];
 	if (text.includes('SELECT enrollment_id, status FROM attendance')) return S.currentStatus;
@@ -40,13 +36,10 @@ progress.recompute = async (arg) => {
 };
 
 const svc = require('../../src/modules/training/courses/courseAttendanceService');
-const { signToken } = require('../../src/utils/keys');
 
 const reset = (over = {}) => {
 	Object.assign(S, {
-		myEnrollments: [{ enrollment_id: 'GD1', trainee_id: 'HV1', full_name: 'Nguyễn Văn A' }],
 		roster: ['GD1', 'GD2'],
-		deviceTaken: false,
 		existing: {}, // enrollment_id → dòng điểm danh đã có { status, method, checked_in_at }
 		currentStatus: [],
 		locked: [],
@@ -60,69 +53,6 @@ const reset = (over = {}) => {
 	recomputed.length = 0;
 };
 const writes = () => log.filter((l) => /^\s*(INSERT INTO|UPDATE) attendance/.test(l.text));
-const ME = { id: 'U1' };
-const qr = (sessionId) =>
-	signToken('attendance-qr', { session_id: sessionId, purpose: 'course_attendance_qr' }, '1m');
-
-test('checkInSelf: mã QR sai / ký cho mục đích khác / sai purpose ⇒ 401, không ghi', async () => {
-	reset();
-	for (const token of [
-		'không-phải-jwt',
-		signToken('seminar-qr', { session_id: 'BH1', purpose: 'course_attendance_qr' }, '1m'),
-		signToken('attendance-qr', { session_id: 'BH1', purpose: 'khac' }, '1m'),
-		signToken('attendance-qr', { session_id: 'BH1', purpose: 'course_attendance_qr' }, '-1s'),
-	])
-		await assert.rejects(svc.checkInSelf(token, 'dev1', ME), { statusCode: 401 });
-	assert.equal(log.length, 0);
-});
-
-test('checkInSelf: không thuộc lớp của buổi ⇒ 403; mọi lượt ghi danh đã khóa điểm ⇒ 409', async () => {
-	const token = qr('BH1');
-	reset({ myEnrollments: [] });
-	await assert.rejects(svc.checkInSelf(token, 'dev1', ME), { statusCode: 403 });
-	reset({ locked: ['GD1'] });
-	await assert.rejects(svc.checkInSelf(token, 'dev1', ME), { statusCode: 409 });
-	assert.equal(writes().length, 0);
-});
-
-test('checkInSelf: thiết bị đã điểm danh cho học viên khác trong buổi ⇒ 403, không ghi', async () => {
-	reset({ deviceTaken: true });
-	await assert.rejects(svc.checkInSelf(qr('BH1'), 'dev1', ME), {
-		statusCode: 403,
-		message: /Thiết bị này đã dùng/,
-	});
-	assert.equal(writes().length, 0);
-	assert.equal(recomputed.length, 0);
-	const q = log.find((l) => l.text.includes('a.checkin_device_id = @device_id'));
-	assert.match(q.text, /ae\.trainee_id <> @trainee_id/, 'chính mình quét lại vẫn được');
-});
-
-test('checkInSelf: nhiều lớp trong khóa ⇒ ghi mọi lượt chưa khóa (mới: INSERT qr, đã có: UPDATE thiết bị)', async () => {
-	reset({
-		myEnrollments: [
-			{ enrollment_id: 'GD1', trainee_id: 'HV1', full_name: 'Nguyễn Văn A' },
-			{ enrollment_id: 'GD2', trainee_id: 'HV1', full_name: 'Nguyễn Văn A' },
-			{ enrollment_id: 'GD3', trainee_id: 'HV1', full_name: 'Nguyễn Văn A' },
-		],
-		existing: { GD2: { status: 'present', method: 'qr', checked_in_at: new Date() } },
-		locked: ['GD3'],
-	});
-	const r = await svc.checkInSelf(qr('BH7'), 'dev9', ME);
-	assert.equal(r.session_id, 'BH7');
-	assert.equal(r.full_name, 'Nguyễn Văn A', 'màn quét hiện tên người vừa điểm danh');
-	const w = writes();
-	assert.deepEqual(
-		w.map((l) => [l.text.trim().split(' ')[0], l.inputs.enrollment_id]),
-		[
-			['INSERT', 'GD1'],
-			['UPDATE', 'GD2'],
-		],
-	);
-	assert.match(w[0].text, /'present', 'qr'/);
-	assert.ok(w.every((l) => l.inputs.device_id === 'dev9' && l.inputs.actor_id === 'U1'));
-	assert.deepEqual(recomputed, [{ sessionId: 'BH7' }]);
-});
-
 test('bulkSetAttendance: có học viên ngoài lớp ⇒ 400 trước khi ghi', async () => {
 	reset();
 	await assert.rejects(
@@ -304,37 +234,18 @@ test('recordDevicePunch bắt buộc chấm ra: vào ⇒ tạm Vắng; ra ⇒ th
 	assert.match(w.text, /@checked_out_at, @device_id/);
 });
 
-test('generateAttendanceQrToken: chỉ phát mã khi khóa dùng được QR (hệ thống + loại hình + theo buổi)', async () => {
-	reset({ typeMethods: null, mode: 'both' });
-	assert.equal(typeof (await svc.generateAttendanceQrToken('BH1')), 'string');
-	reset({ typeMethods: 'device', mode: 'both' });
-	await assert.rejects(svc.generateAttendanceQrToken('BH1'), {
-		statusCode: 409,
-		message: /loại hình đào tạo/,
-	});
-	reset({ typeMethods: null, mode: 'both', settings: { ATTENDANCE_METHOD_QR: 'false' } });
-	await assert.rejects(svc.generateAttendanceQrToken('BH1'), {
-		statusCode: 409,
-		message: /toàn hệ thống/,
-	});
+test('sessionMethods: buổi học chỉ còn máy chấm công (+ tay) — không còn phương thức QR', async () => {
 	reset({ typeMethods: null, mode: 'shift' });
-	await assert.rejects(svc.generateAttendanceQrToken('BH1'), {
-		statusCode: 409,
-		message: /không điểm danh theo buổi học/,
-	});
+	const m = await svc.sessionMethods('BH1');
+	assert.equal(m.device, true);
+	assert.equal(m.manual, true);
+	assert.equal('qr' in m, false, 'điểm danh QR buổi học đã bỏ');
+	assert.equal(m.attendance_mode, 'shift');
+	// Loại hình cũ còn lưu 'qr' ⇒ bỏ qua giá trị đó
+	reset({ typeMethods: 'qr', mode: 'shift' });
+	assert.equal((await svc.sessionMethods('BH1')).device, false);
+	reset({ typeMethods: null, mode: 'shift', settings: { ATTENDANCE_METHOD_DEVICE: 'false' } });
+	assert.equal((await svc.sessionMethods('BH1')).device, false);
 	reset();
-	await assert.rejects(svc.generateAttendanceQrToken('BH1'), { statusCode: 404 });
-});
-
-test('checkInSelf: loại hình / hệ thống tắt QR ⇒ 409, mã đã phát cũng không nhận, không ghi', async () => {
-	reset({ typeMethods: '' });
-	await assert.rejects(svc.checkInSelf(qr('BH1'), 'dev1', ME), { statusCode: 409 });
-	reset({ typeMethods: 'qr,device', settings: { ATTENDANCE_METHOD_QR: 'false' } });
-	await assert.rejects(svc.checkInSelf(qr('BH1'), 'dev1', ME), {
-		statusCode: 409,
-		message: /toàn hệ thống/,
-	});
-	assert.equal(writes().length, 0);
-	reset({ typeMethods: 'qr' });
-	assert.equal((await svc.checkInSelf(qr('BH1'), 'dev1', ME)).session_id, 'BH1');
+	await assert.rejects(svc.sessionMethods('BH1'), { statusCode: 404 });
 });

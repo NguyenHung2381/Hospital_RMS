@@ -695,30 +695,62 @@ test('tra cứu theo mã: cần yếu tố thứ hai; sai mã ≡ sai yếu tố
 	}
 });
 
-test('theo dõi theo CCCD: trả mọi đơn khớp CHÍNH XÁC số CCCD; không có đơn ⇒ 404', async () => {
+test('theo dõi theo CCCD + ngày sinh: trả mọi đơn khớp CHÍNH XÁC số CCCD và ngày sinh; không có ⇒ 404', async () => {
 	reset();
 	const nid = REG.snapshot.national_id;
-	putReg();
+	const dob = '1990-05-17';
+	putReg({ snapshot: { ...REG.snapshot, dob } });
 	const add = (over) => {
 		const r = { ...REG, ...over };
 		regs.set(r.registration_code, { ...r, snapshot: JSON.stringify(r.snapshot) });
 	};
-	add({ registration_code: 'DKBBBBBBBB22', enrollment_id: 'DK202611190002' });
+	add({
+		registration_code: 'DKBBBBBBBB22',
+		enrollment_id: 'DK202611190002',
+		snapshot: { ...REG.snapshot, dob },
+	});
 	// CCCD chứa số đã nhập như chuỗi con (lọt qua position()) — không được trả
 	add({
 		registration_code: 'DKCCCCCCCC33',
 		enrollment_id: 'DK202611190003',
-		snapshot: { ...REG.snapshot, national_id: `9${nid}` },
+		snapshot: { ...REG.snapshot, dob, national_id: `9${nid}` },
 	});
-	const list = await reg.findByNationalId(nid);
+	const list = await reg.findByNationalId(nid, dob);
 	assert.deepEqual(list.map((s) => s.registration_code).sort(), [
 		REG.registration_code,
 		'DKBBBBBBBB22',
 	]);
 	assert.ok(!JSON.stringify(list).includes(nid), 'không lộ số CCCD trong phản hồi');
 
-	await assert.rejects(reg.findByNationalId('040301009999'), { statusCode: 404 });
-	await assert.rejects(reg.findByNationalId(nid.slice(0, -1)), { statusCode: 404 });
+	await assert.rejects(reg.findByNationalId('040301009999', dob), { statusCode: 404 });
+	await assert.rejects(reg.findByNationalId(nid.slice(0, -1), dob), { statusCode: 404 });
+	// Đúng CCCD, sai / thiếu ngày sinh ⇒ cùng 404, cùng thông điệp như không có đơn
+	const wrong = await reg.findByNationalId(nid, '1990-05-18').catch((e) => e);
+	const none = await reg.findByNationalId('040301009999', dob).catch((e) => e);
+	assert.equal(wrong.statusCode, 404);
+	assert.equal(wrong.message, none.message);
+	await assert.rejects(reg.findByNationalId(nid, undefined), { statusCode: 404 });
+});
+
+test('theo dõi theo CCCD: bản khai thiếu ngày sinh ⇒ so với ngày sinh hồ sơ học viên', async () => {
+	reset();
+	const nid = REG.snapshot.national_id;
+	// REG.snapshot không có dob; trainee_dob = ngày sinh hồ sơ học viên (LEFT JOIN trainees)
+	const traineeDob = new Date('1990-05-17T00:00:00Z');
+	putReg({ trainee_id: 'HV1', trainee_dob: traineeDob });
+	const list = await reg.findByNationalId(nid, '1990-05-17');
+	assert.deepEqual(
+		list.map((s) => s.registration_code),
+		[REG.registration_code],
+	);
+	await assert.rejects(reg.findByNationalId(nid, '1991-05-17'), { statusCode: 404 });
+	// Bản khai CÓ ngày sinh thì không lấy ngày sinh hồ sơ thay thế
+	putReg({
+		trainee_id: 'HV1',
+		trainee_dob: traineeDob,
+		snapshot: { ...REG.snapshot, dob: '1980-01-01' },
+	});
+	await assert.rejects(reg.findByNationalId(nid, '1990-05-17'), { statusCode: 404 });
 });
 
 // M-10: mã đăng ký + email là thứ cán bộ chỉ có courses:read xem được ở danh sách ghi danh ⇒

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BookOpenSvg, CalendarSvg, ChevLSvg, ClipboardSvg, ClockSvg, DeptSvg, FileSvg, FileTextSvg, LinkSvg, QrSvg } from '@/assets/icons';
+import { BookOpenSvg, CalendarSvg, ChevLSvg, ClipboardSvg, ClockSvg, DeptSvg, FileSvg, FileTextSvg, LinkSvg } from '@/assets/icons';
 import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
 import { FileViewerModal } from '@/shared/components/FileViewerModal';
 import { formatDateRange, formatDateVN } from '@/shared/utils/formatDate';
@@ -142,7 +142,6 @@ export default function MyCourseDetail() {
 	// Tài khoản học viên: cổng /hoc-vien (TraineeLayout tự có nút quay lại).
 	const trainee = isTraineeAccount() || isTraineePath(pathname);
 	const listPath = trainee ? `${TRAINEE_HOME}/khoa-hoc` : '/user/khoa-hoc';
-	const checkInPath = trainee ? `${TRAINEE_HOME}/diem-danh` : '/user/diem-danh';
 	// Cổng học viên: mục cuối có path = nút "‹ Khóa học của tôi". Cổng cá nhân: UserLayout lấy
 	// nhãn cuối làm trang con (sau mục "Khóa học của tôi" của menu) ⇒ nhãn cuối là tên khóa,
 	// không lặp "Khóa học của tôi › Khóa học của tôi".
@@ -453,15 +452,8 @@ export default function MyCourseDetail() {
 									<>
 										<div className={styles.tabToolbar}>
 											<span className={styles.meta}>
-												Đến lớp, quét mã QR giảng viên chiếu trên màn hình để điểm danh.
+												Đến lớp, chấm vân tay ở máy chấm công khi vào và khi ra buổi học để điểm danh.
 											</span>
-											<Button
-												size='sm'
-												icon={<QrSvg />}
-												onClick={() => navigate(checkInPath)}
-											>
-												Quét QR điểm danh
-											</Button>
 										</div>
 										<TraineeAttendanceTab courseId={data.id} />
 									</>

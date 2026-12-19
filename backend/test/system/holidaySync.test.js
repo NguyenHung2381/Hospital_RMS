@@ -12,6 +12,13 @@ const db = require('../../src/config/db');
 db.getPool = async () => ({
 	request: () => ({ query: async () => ({ recordset: [{ id: 'NV1' }, { id: 'NV2' }] }) }),
 });
+// Người nhận qua permCache: chỉ vai trò có system_settings:manage (superuser hiện là system:manage)
+require('../../src/modules/access/permissionService').findActiveUserIdsWhere = async (pred) => {
+	const u = (keys) => ({ permissions: new Set(keys), permissionScopes: new Map() });
+	assert.ok(pred(u(['system_settings:manage'])) && pred(u(['system:manage'])));
+	assert.ok(!pred(u(['topics:read'])));
+	return ['NV1', 'NV2'];
+};
 const pushed = [];
 require('../../src/modules/notifications/notificationService').push = async (...a) =>
 	pushed.push(a);

@@ -7,10 +7,10 @@ const { getPool, sql, boolExpr, queryAll, datePart } = require('../../config/db'
 const { httpError } = require('../../utils/httpError');
 const { RESULT_FILES_SQL, withResultFiles } = require('./cmeRecordService');
 const formCustomValueService = require('../forms/formCustomValueService');
+const { earnedByUserSql, requiredCreditsSql } = require('./cmeCreditSource');
 
-// CME trong 1 năm: 2 nguồn cộng dồn giống
-// cmeRequirementService.getComplianceReport (tham dự hội thảo + ghi nhận độc lập),
-// ngưỡng ưu tiên theo khoa rồi toàn viện.
+// CME trong 1 năm: danh sách hội thảo + ghi nhận độc lập để hiển thị; số giờ đã tính và ngưỡng
+// đọc từ nguồn chung cmeCreditSource.js (cùng số với trang ngưỡng và báo cáo Excel).
 // year = null → toàn bộ các năm (không có ngưỡng yêu cầu).
 // withTicket: kèm mã vé QR (ticket_code) — CHỈ cho chính chủ (cổng "của tôi"):
 // vé = điểm danh + làm bài test lấy CME đứng tên người đó, không lộ qua hồ sơ học viên.
@@ -43,31 +43,20 @@ const getUserCme = async (userId, year, { withTicket = false } = {}) => {
     ORDER BY r.year DESC, r.activity_date DESC, r.created_at DESC
 		`,
 			`
-    SELECT req.required_credits
+    SELECT ${requiredCreditsSql('u.department_id', '@year')} AS required_credits,
+           COALESCE(e.earned, 0) AS earned_credits
     FROM users u
-    JOIN cme_requirements req ON req.year = @year
-     AND (req.department_id = u.department_id OR req.department_id IS NULL)
+    LEFT JOIN ${earnedByUserSql('x.user_id = @uid AND (@year IS NULL OR x.year = @year)')} e ON e.user_id = u.id
     WHERE u.id = @uid
-    ORDER BY CASE WHEN req.department_id IS NOT NULL THEN 0 ELSE 1 END OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
 		`,
 		],
 	);
-	const [rawSeminars, records, req] = sets;
+	const [rawSeminars, records, [totals]] = sets;
 	const seminars = withTicket ? rawSeminars : rawSeminars.map(({ ticket_code: _t, ...p }) => p);
-	const sum = (rows, key) => rows.reduce((t, x) => t + Number(x[key] || 0), 0);
-	const earned =
-		sum(
-			seminars.filter((p) => (year == null ? p.cme_year != null : p.cme_year === year)),
-			'cme_credits',
-		) +
-		sum(
-			records.filter((x) => x.approval_status === 'approved'),
-			'credits',
-		);
 	return {
 		year,
-		required_credits: req[0]?.required_credits ?? null,
-		earned_credits: Math.round(earned * 100) / 100,
+		required_credits: totals?.required_credits ?? null,
+		earned_credits: Math.round(Number(totals?.earned_credits ?? 0) * 100) / 100,
 		seminars,
 		records: await formCustomValueService.attach('cme_record', records.map(withResultFiles)),
 	};

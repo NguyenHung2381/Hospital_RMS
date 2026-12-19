@@ -701,3 +701,33 @@ test('khóa không tự cộng CME: khối tổng không có cột giờ tín ch
 	assert.equal(ws.getCell('D11').value.result, 4);
 	assert.equal(ws.getCell('F11').value, null);
 });
+
+test('tự tạo buổi còn thiếu: bỏ ngày nghỉ lễ (có cảnh báo); cả khoảng là ngày lễ ⇒ bỏ dòng', () => {
+	const { holidayCalendar } = require('../../src/utils/classDates');
+	const lookups = {
+		...LOOKUPS(),
+		course: { id: 'KH1', start_date: '2026-11-20', end_date: '2026-12-31' },
+		holidays: holidayCalendar({ text: '29/11/2026, 30/11/2026', auto: false }),
+	};
+	const rows = [
+		row(8, {
+			main_code: '1001',
+			main: 'Phạm Hồng Thái',
+			time: { from: '2026-11-28', to: '2026-11-30', start: null },
+		}),
+		row(9, {
+			code: 'DTLT_23_02',
+			title: 'Bài hai',
+			kind: 'practice',
+			main: 'Lê Văn C',
+			time: { from: '2026-11-29', to: '2026-11-30', start: null },
+		}),
+	];
+	const { items, warnings } = buildPreview(rows, lookups, { createMissing: true });
+	assert.equal(items[0].status, 'create');
+	assert.deepEqual(items[0].dates, ['28/11/2026']);
+	assert.deepEqual(items[0].create.dates, ['2026-11-28']);
+	assert.match(warnings[0], /Dòng 8: bỏ ngày nghỉ lễ 29\/11\/2026, 30\/11\/2026/);
+	assert.equal(items[1].status, 'skipped');
+	assert.match(items[1].note, /các ngày 29\/11\/2026, 30\/11\/2026 là ngày nghỉ lễ/);
+});

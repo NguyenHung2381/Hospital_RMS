@@ -10,7 +10,10 @@
 //   - kết quả cuối ghi bằng UPDATE có điều kiện status = 'submitted' trong CÙNG transaction
 //     với quyết định của bước; không dòng nào đổi ⇒ 409, hoàn tác cả bước;
 //   - đề tài bị quyết định ngoài engine (đường cũ, job quá hạn bổ sung) ⇒ đóng quy trình đang chạy;
-//   - ký số phiếu duyệt kiểm "còn chờ duyệt" ở cả hai chế độ.
+//   - ký số phiếu duyệt kiểm "còn chờ duyệt" ở cả hai chế độ;
+//   - kết quả cuối của engine chạy phần chốt dùng chung với đường cũ (finalizeTopicDecision):
+//     phiếu duyệt + dòng topic_progress (lịch sử duyệt) trong transaction, thông báo
+//     TOPIC_RESULT sau commit — trước đây engine không ghi lịch sử, không thông báo.
 process.env.LOG_LEVEL = 'silent';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,6 +34,8 @@ const wf = {
 	/** INSERT workflow_instances đụng UNIQUE (người khác vừa tạo) */
 	insertConflict: false,
 	/** @type {any[]} */ closed: [],
+	/** INSERT topic_progress lỗi (giả lập lỗi ghi lịch sử duyệt) */
+	progressFails: false,
 };
 const resetWf = (active = true) => {
 	wf.active = active;
@@ -41,6 +46,7 @@ const resetWf = (active = true) => {
 	wf.finalMisses = false;
 	wf.insertConflict = false;
 	wf.closed = [];
+	wf.progressFails = false;
 };
 
 const log = install(async (text, inputs) => {
@@ -111,6 +117,8 @@ const log = install(async (text, inputs) => {
 		return [];
 	}
 	if (/SELECT 1 AS x FROM approvals/.test(text)) return [{ x: 1 }];
+	if (/INSERT INTO topic_progress/.test(text) && wf.progressFails)
+		throw new Error('progress insert failed');
 	if (/UPDATE topics SET status = @decision/.test(text)) {
 		const allowed = [...text.matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
 		if (!allowed.includes(topicStatus)) return [];
@@ -253,11 +261,109 @@ test('quy trình active, đề tài chờ duyệt: bước cuối ghi đề tài
 	assert.ok(lock > 0 && lock < decided);
 	assert.ok(log.slice(lock, decided).every((l) => l.text !== 'COMMIT'));
 	assert.ok(idx(from, /set_config\('app\.current_user_id'/) < lock);
-	// phiếu duyệt đồng bộ trong cùng transaction
-	const apv = idx(from, /UPDATE approvals SET status = @apv_status/);
+	// phiếu duyệt ghi bằng phần chốt kết quả dùng chung với đường cũ (finalizeTopicDecision),
+	// trong cùng transaction
+	const apv = idx(from, /UPDATE approvals SET status = @decision, comment = @comment/);
 	assert.ok(apv > topicUpd);
-	assert.equal(log[apv].inputs.apv_status, 'approved');
+	assert.equal(log[apv].inputs.decision, 'approved');
+	assert.equal(log[apv].inputs.comment, 'Đạt');
 	assert.equal(log.slice(topicUpd, apv).filter((l) => l.text === 'COMMIT').length, 0);
+});
+
+// ─── Chốt kết quả dùng chung: engine ghi lịch sử duyệt + gửi thông báo như đường cũ ─────
+const progressRows = (from) =>
+	log.slice(from).filter((l) => /INSERT INTO topic_progress/.test(l.text));
+
+test('quy trình active, bước cuối duyệt: ghi topic_progress (lịch sử duyệt) trước COMMIT, thông báo TOPIC_RESULT sau commit', async () => {
+	resetWf();
+	topicStatus = 'submitted';
+	pushed.length = 0;
+	const from = log.length;
+	const pushedAt = [];
+	const realPush = notif.pushWithEmail;
+	notif.pushWithEmail = async (...a) => {
+		pushedAt.push(log.length);
+		return realPush(...a);
+	};
+	try {
+		await engine.advance('topics', 'DT1', 'approved', director, 'Đạt yêu cầu');
+	} finally {
+		notif.pushWithEmail = realPush;
+	}
+	const rows = progressRows(from);
+	assert.equal(rows.length, 1);
+	assert.deepEqual(
+		{
+			status: rows[0].inputs.note_status,
+			note: rows[0].inputs.comment,
+			by: rows[0].inputs.actor_id,
+			topic: rows[0].inputs.topic_id,
+		},
+		{ status: 'Đề tài được phê duyệt', note: 'Đạt yêu cầu', by: 'U_DIR', topic: 'DT1' },
+	);
+	const prog = idx(from, /INSERT INTO topic_progress/);
+	const commit = log.findIndex((l, i) => i > prog && l.text === 'COMMIT');
+	assert.ok(commit > prog);
+	assert.ok(
+		log
+			.slice(idx(from, /UPDATE workflow_tasks SET status = @status/), prog)
+			.every((l) => l.text !== 'COMMIT'),
+		'ghi lịch sử cùng transaction với quyết định của bước',
+	);
+	// engine tự đóng quy trình của mình ⇒ không chạy câu "đóng quy trình ngoài engine"
+	assert.deepEqual(wf.closed, []);
+	assert.equal(pushed.length, 1);
+	assert.equal(pushed[0].type, 'topic_approved');
+	assert.equal(pushed[0].opts.mailEvent, 'TOPIC_RESULT');
+	assert.equal(pushed[0].opts.message, 'Đạt yêu cầu');
+	assert.equal(pushed[0].title, `Đề tài của bạn đã được phê duyệt: "${topicTitle}"`);
+	assert.ok(pushedAt[0] > commit, 'thông báo gửi sau commit');
+});
+
+test('quy trình 2 bước: bước giữa không ghi lịch sử / không thông báo; từ chối ở bước 2 ⇒ ghi + thông báo từ chối', async () => {
+	resetWf();
+	wf.steps = [
+		{ id: 'WFS1', step_order: 1, approver_role_id: 'R_DIR' },
+		{ id: 'WFS2', step_order: 2, approver_role_id: 'R_DIR' },
+	];
+	topicStatus = 'submitted';
+	pushed.length = 0;
+	let from = log.length;
+	await engine.advance('topics', 'DT1', 'approved', director, 'Khoa đồng ý');
+	assert.equal(progressRows(from).length, 0);
+	assert.equal(idx(from, /UPDATE approvals/), -1);
+	assert.equal(pushed.length, 0);
+	from = log.length;
+	const r = await engine.advance('topics', 'DT1', 'rejected', director, 'Trùng đề tài khác');
+	assert.equal(r.status, 'rejected');
+	assert.equal(topicStatus, 'rejected');
+	const rows = progressRows(from);
+	assert.equal(rows.length, 1);
+	assert.equal(rows[0].inputs.note_status, 'Đề tài bị từ chối');
+	assert.equal(rows[0].inputs.comment, 'Trùng đề tài khác');
+	assert.equal(pushed.length, 1);
+	assert.equal(pushed[0].type, 'topic_rejected');
+	assert.equal(pushed[0].opts.mailEvent, 'TOPIC_RESULT');
+});
+
+test('quy trình active: ghi lịch sử lỗi ⇒ ROLLBACK cả bước, không thông báo', async () => {
+	resetWf();
+	topicStatus = 'submitted';
+	pushed.length = 0;
+	wf.progressFails = true;
+	const from = log.length;
+	try {
+		await assert.rejects(engine.advance('topics', 'DT1', 'approved', director, null), /progress/);
+	} finally {
+		wf.progressFails = false;
+	}
+	// (COMMIT trước đó là của transaction tạo quy trình + nhiệm vụ bước 1 — getOrCreateInstance)
+	const decided = idx(from, /UPDATE workflow_tasks SET status = @status, decided_by/);
+	assert.ok(decided > 0);
+	const after = log.slice(decided).map((l) => l.text);
+	assert.ok(after.includes('ROLLBACK'));
+	assert.ok(!after.includes('COMMIT'));
+	assert.equal(pushed.length, 0);
 });
 
 test('quy trình 2 bước: bước giữa không đổi đề tài; đề tài bị từ chối ngoài engine ⇒ bước sau 409', async () => {
