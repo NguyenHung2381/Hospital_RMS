@@ -3,26 +3,18 @@
  * với cấu hình đang dùng, có điểm khác thì báo quản trị cấu hình.
  */
 const crypto = require('crypto');
-const { getPool } = require('../config/db');
 const systemSettingService = require('../modules/settings/systemSettingService');
 const holidaySync = require('../modules/settings/holidaySync');
 const notificationService = require('../modules/notifications/notificationService');
 const dedupe = require('./dedupe');
 const { todayKeyVN } = require('../utils/vnDate');
 const logger = require('../config/logger');
+const { findActiveUserIdsWhere } = require('../modules/access/permissionService');
+const { hasPermission } = require('../permissions/authz');
 
-/** Người nhận thông báo: superuser + vai trò có quyền system_settings:manage. */
-const settingAdmins = async () => {
-	const pool = await getPool();
-	const r = await pool.request().query(`
-		SELECT DISTINCT u.id FROM users u
-		JOIN roles r ON r.id = u.role_id
-		LEFT JOIN role_permissions rp ON rp.role_id = u.role_id
-		LEFT JOIN permissions p ON p.id = rp.permission_id
-		WHERE u.is_active = 'true'
-		  AND (r.is_superuser = 'true' OR CONCAT(p.resource, ':', p.action) = 'system_settings:manage')`);
-	return r.recordset.map((x) => x.id);
-};
+/** Người nhận thông báo: superuser + vai trò có quyền system_settings:manage (qua permCache). */
+const settingAdmins = () =>
+	findActiveUserIdsWhere((u) => hasPermission(u, 'system_settings', 'manage'));
 
 const fmt = (s) => `${s.slice(8)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 

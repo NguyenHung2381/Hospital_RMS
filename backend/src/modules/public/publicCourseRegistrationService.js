@@ -53,7 +53,7 @@ const { norm } = require('../../utils/vietnameseText');
 const { maskEmail, realEmail } = require('../../utils/maskEmail');
 const { signToken, verifyToken } = require('../../utils/keys');
 const { httpError, badRequest } = require('../../utils/httpError');
-const { vnDateKey } = require('../../utils/dbTime');
+const { vnDateKey, vnWall } = require('../../utils/dbTime');
 const {
 	clean,
 	toDateKey,
@@ -587,7 +587,7 @@ const renderDraftProposal = async (data) => {
 		start_date: course.start_date,
 		end_date: course.end_date,
 		tuition_fee,
-		year: new Date().getFullYear(),
+		year: vnWall().getUTCFullYear(),
 		people: [
 			{
 				staff_number: u.staff_number,

@@ -7,8 +7,6 @@ const {
 	nowSql,
 } = require('../../../config/db');
 const { genCourseEnrollmentId } = require('../../../utils/idGenerator');
-// Gọi db.lockResource lúc chạy để test thay được
-const db = require('../../../config/db');
 const { constraintName } = require('../../../utils/dbErrors');
 const { broadcast } = require('../../events/eventService');
 const mailService = require('../../notifications/mailService');
@@ -28,6 +26,7 @@ const formCustomValueService = require('../../forms/formCustomValueService');
 const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const { DOC_STATE_SQL } = require('../trainees/traineeDocumentSql');
 const { INTERNAL_TRAINEE_SQL } = require('../trainees/traineeInternal');
+const { ensureStaffTrainee } = require('../trainees/staffTrainee');
 const approvalGate = require('../registration/registrationApprovalGate');
 const enrollmentEventService = require('./enrollmentEventService');
 const practiceCodeService = require('./practiceCodeService');
@@ -245,19 +244,6 @@ const listStaffCandidates = async () => {
 	return result.recordset;
 };
 
-// Hồ sơ học viên tạo từ nhân viên này (mới nhất, chưa bị xóa), không có ⇒ undefined. Hồ sơ đã xóa
-// thì ghi danh lại tạo hồ sơ mới — ghi vào hồ sơ đã xóa thì cổng cá nhân không thấy (traineeOfUser).
-// conn: pool hoặc tx.
-const findStaffTrainee = async (conn, userId) =>
-	(
-		await conn
-			.request()
-			.input('uid', sql.VarChar(20), userId)
-			.query(
-				'SELECT id FROM trainees WHERE staff_user_id = @uid AND hidden_at IS NULL ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
-			)
-	).recordset[0]?.id;
-
 // Ghi danh 1 nhân viên nội viện: dùng lại hồ sơ học viên tạo từ nhân viên này nếu
 // có, chưa có thì tự tạo từ thông tin users (is_employee = true, staff_user_id = nhân
 // viên). Hồ sơ KHÔNG gắn user_id vào tài khoản nhân viên (tài khoản học viên cấp
@@ -277,57 +263,7 @@ const registerStaff = async (
 		throw httpError(403, 'Khóa học hiện không trong thời gian đăng ký.');
 	}
 
-	const pool = await getPool();
-	let traineeId = await findStaffTrainee(pool, userId);
-
-	if (!traineeId) {
-		const userRes = await pool
-			.request()
-			.input('uid', sql.VarChar(20), userId)
-			.query(
-				"SELECT id, full_name, email, department_id FROM users WHERE id = @uid AND is_active = 'true'",
-			);
-		const user = userRes.recordset[0];
-		if (!user) {
-			throw httpError(404, 'Nhân viên không tồn tại hoặc đã bị khóa.');
-		}
-		// require muộn — traineeService kéo theo topicMemberService/personService, tránh vòng require.
-		const traineeService = require('../trainees/traineeService');
-		// Tạo hồ sơ + gắn staff_user_id trong CÙNG giao dịch (onWrite): trước đây gắn ở bước
-		// riêng ⇒ bước gắn lỗi thì còn hồ sơ không gắn ai, thử lại tạo thêm hồ sơ trùng.
-		// Khoá theo nhân viên: 2 lượt ghi danh cùng lúc (bấm 2 lần, 2 khóa) — lượt sau chờ lượt
-		// trước commit, thấy hồ sơ đã gắn ⇒ bỏ hồ sơ vừa tạo (rollback), dùng hồ sơ có sẵn.
-		try {
-			const trainee = await traineeService.create(
-				{
-					full_name: user.full_name,
-					email: user.email,
-					department_id: user.department_id,
-					is_employee: true,
-				},
-				actorId,
-				{
-					fetch: false,
-					onWrite: async (tx, newId) => {
-						if (!(await db.lockResource(tx, `staff_trainee:${userId}`, 15000)))
-							throw httpError(503, 'Hệ thống đang bận, vui lòng thử lại.');
-						const existing = await findStaffTrainee(tx, userId);
-						if (existing) throw Object.assign(new Error('linked'), { linkedTraineeId: existing });
-						await tx
-							.request()
-							.input('tid', sql.VarChar(20), newId)
-							.input('uid', sql.VarChar(20), userId)
-							.query('UPDATE trainees SET staff_user_id = @uid WHERE id = @tid');
-					},
-				},
-			);
-			traineeId = trainee.id;
-		} catch (err) {
-			if (!err?.linkedTraineeId) throw err;
-			traineeId = err.linkedTraineeId;
-		}
-	}
-
+	const traineeId = await ensureStaffTrainee(userId, actorId);
 	return registerTrainee(courseId, traineeId, actorId, { bypassWindow, programId });
 };
 

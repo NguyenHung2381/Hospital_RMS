@@ -22,6 +22,7 @@ const attempts = require('../../utils/attemptLimiter');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const courseRegistrationService = require('../training/registration/courseRegistrationService');
 const traineeService = require('../training/trainees/traineeService');
+const { ensureStaffTrainee } = require('../training/trainees/staffTrainee');
 const { vnDateKey } = require('../../utils/dbTime');
 
 const NOT_STAFF =
@@ -120,14 +121,15 @@ const loadStaffAccount = async (userId) => {
 	return { ...u, real_email: realEmail(u.email) };
 };
 
-// Cùng hồ sơ học viên mà courseEnrollmentService.registerStaff dùng khi ghi danh
+// Cùng hồ sơ học viên mà courseEnrollmentService.registerStaff dùng khi ghi danh (staffTrainee) —
+// bỏ hồ sơ đã xóa / đã gộp (hidden_at), không thì đọc / ghi vào hồ sơ cổng cá nhân không thấy.
 const loadLinkedTrainee = async (userId) => {
 	const pool = await getPool();
 	const r = await pool
 		.request()
 		.input('uid', sql.VarChar(20), userId)
 		.query(
-			'SELECT * FROM trainees WHERE staff_user_id = @uid ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
+			'SELECT * FROM trainees WHERE staff_user_id = @uid AND hidden_at IS NULL ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
 		);
 	return r.recordset[0] || null;
 };
@@ -287,21 +289,12 @@ const updateMine = async (user, data) => {
 	const pool = await getPool();
 	let trainee = await loadLinkedTrainee(user.id);
 	if (!trainee) {
-		const created = await traineeService.create(
-			{
-				full_name: account.full_name,
-				email: account.real_email,
-				department_id: account.department_id,
-				is_employee: true,
-			},
-			user.id,
-		);
-		await pool
-			.request()
-			.input('tid', sql.VarChar(20), created.id)
-			.input('uid', sql.VarChar(20), user.id)
-			.query('UPDATE trainees SET staff_user_id = @uid WHERE id = @tid');
-		trainee = { id: created.id };
+		const id = await ensureStaffTrainee(user.id, user.id, {
+			full_name: account.full_name,
+			email: account.real_email,
+			department_id: account.department_id,
+		});
+		trainee = (await loadLinkedTrainee(user.id)) ?? { id };
 	}
 
 	const fields = {};
