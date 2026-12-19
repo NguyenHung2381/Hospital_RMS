@@ -23,6 +23,7 @@ const {
 } = require('../../utils/attendanceMode');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { TRAINEE_ACCOUNT_SQL, TRAINEE_OF_USER_SQL } = require('../training/trainees/traineeOfUser');
+const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
 const { INTERNAL_TRAINEE_SQL } = require('../training/trainees/traineeInternal');
 
 // Ca, mẫu ca tuần (2026-10-30_attendance_shifts.sql) cho điểm danh HỌC VIÊN theo khóa đào tạo
@@ -332,8 +333,7 @@ const traineePeriods = async ({
                           COALESCE(e.end_date, c.end_date) AS end_date`,
 				'p',
 			)}
-      WHERE e.status = 'approved' AND c.status <> 'cancelled'
-        AND t.is_active = 'true' AND t.hidden_at IS NULL
+      WHERE ${ACTIVE_ENROLLMENT_SQL('e', 'c', { t: 't' })} AND t.is_active = 'true'
         AND (p.start_date IS NOT NULL OR c.is_rolling = 'true')
         AND (p.start_date IS NULL OR p.start_date <= @to)
         AND (p.end_date IS NULL OR p.end_date >= @from)

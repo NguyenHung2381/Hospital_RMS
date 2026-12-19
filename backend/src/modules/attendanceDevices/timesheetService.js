@@ -8,6 +8,8 @@ const { trainingDeviceSql } = require('./devicePurpose');
 const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { sessionShifts } = require('./sessionShifts');
 const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
+const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
+const { LEAVE_OF_SESSION_SQL } = require('../training/courses/sessionLeaveSql');
 const {
 	modeInSql,
 	patternHoursJoin,
@@ -100,6 +102,8 @@ const getTimesheet = async (q) => {
 
 // Điểm danh theo ca (staff_attendance, ghi từ lượt chấm — attendance/deviceShiftService) của
 // học viên có trong bảng: mỗi dòng người/ngày kèm các ca bắt đầu ngày đó, giờ VN dạng HH:MM.
+// "Chưa chấm ra" = chưa có giờ ra và đã hết khung chấm ra của ca (giờ ra + "Điểm danh ra muộn
+// nhất" của ca — cùng mốc utils/attendanceShift.close_at mà việc ghép lượt chấm vào ca dùng).
 const attachShifts = async (pool, q, rows) => {
 	for (const r of rows) r.shifts = [];
 	const ids = [...new Set(rows.map((r) => r.trainee_id).filter(Boolean))];
@@ -116,9 +120,11 @@ const attachShifts = async (pool, q, rows) => {
              ${hhmm('a.shift_start_at')} AS shift_start, ${hhmm('a.shift_end_at')} AS shift_end,
              ${hhmm('a.check_in_at')} AS check_in, ${hhmm('a.check_out_at')} AS check_out,
              a.late_min, a.early_min,
-             (a.check_out_at IS NULL AND a.shift_end_at < ${utcNowSql}) AS missing_out
+             (a.check_out_at IS NULL AND a.shift_end_at
+                + COALESCE(ws.checkout_after_min, 0) * INTERVAL '1 minute' < ${utcNowSql}) AS missing_out
       FROM staff_attendance a
       JOIN trainees t ON t.id = a.trainee_id
+      LEFT JOIN work_shifts ws ON ws.id = a.shift_id
       WHERE a.work_date BETWEEN @from AND @to AND a.course_id IS NOT NULL
         AND t.id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
       ORDER BY a.shift_start_at NULLS LAST, a.check_in_at`)
@@ -138,7 +144,8 @@ const attachShifts = async (pool, q, rows) => {
 };
 
 // Khóa chấm công theo buổi học (vd. Đào tạo liên tục): mỗi buổi học của học viên trong ngày
-// thành 1 ca trên bảng công, giờ vào / ra tính từ lượt chấm của dòng (sessionShifts.js).
+// thành 1 ca trên bảng công; trạng thái và giờ vào / ra đọc từ bảng attendance (sessionShifts.js)
+// — cùng nguồn với tab Điểm danh / Chấm công của khóa.
 // Chỉ kiểu 'session' — kiểu 'both' đã có ca thật (attachShifts), thêm nữa là trùng.
 const attachSessionShifts = async (pool, q, rows) => {
 	const ids = [...new Set(rows.map((r) => r.trainee_id).filter(Boolean))];
@@ -149,49 +156,53 @@ const attachSessionShifts = async (pool, q, rows) => {
 			.input('from', sql.Date, q.from)
 			.input('to', sql.Date, q.to)
 			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids)).query(`
-      SELECT DISTINCT to_char(sess.session_date, 'YYYY-MM-DD') AS work_date, e.trainee_id,
+      SELECT to_char(sess.session_date, 'YYYY-MM-DD') AS work_date, e.trainee_id,
              sess.id AS session_id, ${sessionStartSql('sess')} AS start_time,
-             ${sessionEndSql('sess')} AS end_time, pl.title AS name
+             ${sessionEndSql('sess')} AS end_time, pl.title AS name,
+             a.status, ${LEAVE_OF_SESSION_SQL('sess', 'e')} AS leave_type,
+             to_char(${utcColVnWallSql('a.checked_in_at')}, 'HH24:MI') AS in_hm,
+             to_char(${utcColVnWallSql('a.checked_out_at')}, 'HH24:MI') AS out_hm
       FROM class_sessions sess
-      JOIN course_enrollments e ON e.course_id = sess.course_id AND e.status = 'approved'
+      JOIN course_enrollments e ON e.course_id = sess.course_id
       JOIN courses c ON c.id = sess.course_id
       ${patternHoursJoin('sess', 'c')}
       LEFT JOIN program_lessons pl ON pl.id = sess.subject_id
+      LEFT JOIN attendance a ON a.session_id = sess.id AND a.enrollment_id = e.id
       WHERE sess.session_date BETWEEN @from AND @to
         AND e.trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
+        AND ${ACTIVE_ENROLLMENT_SQL('e', 'c')}
         AND ${SESSION_IN_PROGRAM_SQL('sess', 'e')}
         AND ${modeInSql('c', ['session'])}
-        AND ${attendanceMethods.courseAllowsSql('c', 'device')}`)
+        AND ${attendanceMethods.courseAllowsSql('c', 'device')}
+      ORDER BY sess.id, (a.status IS NULL), e.id`)
 	).recordset;
 	if (!list.length) return;
+	// Học viên học nhiều lớp của khóa: buổi chung khớp nhiều lượt ghi danh ⇒ 1 ca / buổi, lấy dòng
+	// đã có điểm danh (ORDER BY ở trên đưa dòng có trạng thái lên trước)
 	const byKey = new Map();
+	const seen = new Set();
 	for (const s of list) {
+		if (seen.has(`${s.trainee_id}|${s.session_id}`)) continue;
+		seen.add(`${s.trainee_id}|${s.session_id}`);
 		const key = `${s.work_date}|${s.trainee_id}`;
 		if (!byKey.has(key)) byKey.set(key, []);
 		byKey.get(key).push(s);
 	}
-	const { earlyMin, lateAfterMin } = await getDeviceSettings();
+	const settings = await getDeviceSettings();
 	const today = todayKeyVN();
 	const now = vnWall();
 	const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes();
 	for (const r of rows) {
 		const sessions = byKey.get(`${r.work_date}|${r.trainee_id}`);
 		if (!sessions || r.work_date > today) continue;
-		const times = String(r.times || '')
-			.split(' · ')
-			.filter(Boolean);
 		r.shifts.push(
-			...sessionShifts(sessions, times, {
-				earlyMin,
-				lateAfterMin,
-				nowMin: r.work_date === today ? nowMin : null,
-			}),
+			...sessionShifts(sessions, settings, { nowMin: r.work_date === today ? nowMin : null }),
 		);
 	}
 };
 
-// Chương trình / khóa học viên đang học vào ngày của dòng: ghi danh đã duyệt (chưa bỏ học, khóa
-// chưa hủy) có ngày của ghi danh — không có thì ngày của khóa — bao ngày đó (thiếu đầu nào là mở).
+// Chương trình / khóa học viên đang học vào ngày của dòng: ghi danh đang hiệu lực
+// (training/courses/activeEnrollment) có ngày của ghi danh — không có thì ngày của khóa — bao ngày đó (thiếu đầu nào là mở).
 // Không ghi danh nào bao ngày ⇒ lấy ghi danh còn 'in_progress' (ngày nhập lệch / chưa nhập ngày);
 // vẫn không có ⇒ ghi danh có ngày gần nhất, gắn off_dates để màn hình ghi chú (ngày ghi danh không khớp).
 const attachEnrollments = async (pool, rows) => {
@@ -206,9 +217,9 @@ const attachEnrollments = async (pool, rows) => {
              to_char(COALESCE(e.end_date, c.end_date), 'YYYY-MM-DD') AS end_date,
              COALESCE(e.progress_status, 'in_progress') = 'in_progress' AS in_progress
       FROM course_enrollments e
-      JOIN courses c ON c.id = e.course_id AND c.status <> 'cancelled'
+      JOIN courses c ON c.id = e.course_id
       LEFT JOIN training_programs tp ON tp.id = e.program_id
-      WHERE e.status = 'approved' AND COALESCE(e.progress_status, 'in_progress') <> 'dropped'
+      WHERE ${ACTIVE_ENROLLMENT_SQL('e', 'c')}
         AND e.trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
       ORDER BY COALESCE(e.start_date, c.start_date) DESC NULLS LAST, c.name, tp.name`)
 	).recordset;

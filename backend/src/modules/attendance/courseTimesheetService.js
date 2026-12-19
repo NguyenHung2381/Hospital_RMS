@@ -26,6 +26,7 @@ const { todayKeyVN } = require('../../utils/vnDate');
 const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
 const { LEAVE_OF_SESSION_SQL } = require('../training/courses/sessionLeaveSql');
 const { INTERNAL_TRAINEE_SQL } = require('../training/trainees/traineeInternal');
+const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
 const shiftService = require('./shiftService');
 const leaveRequestService = require('./leaveRequestService');
 const { buildDayRows } = require('./staffAttendanceService');
@@ -193,14 +194,15 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
 		if (programId) req.input('program_id', sql.VarChar(20), programId);
 		return req;
 	};
-	const ENROLLED = `e.course_id = @id AND e.status = 'approved'
-        AND COALESCE(e.progress_status, 'in_progress') <> 'dropped'${progFilter}`;
+	// Câu dùng ENROLLED phải JOIN courses c
+	const ENROLLED = `e.course_id = @id AND ${ACTIVE_ENROLLMENT_SQL('e', 'c', { t: 't' })}${progFilter}`;
 
 	const enrollments = (
 		await base().query(`
       SELECT e.id AS enrollment_id, e.trainee_id, t.full_name, e.program_id, tp.name AS program_name,
              ${boolExpr(INTERNAL_TRAINEE_SQL('t'))} AS internal
       FROM course_enrollments e
+      JOIN courses c ON c.id = e.course_id
       JOIN trainees t ON t.id = e.trainee_id
       LEFT JOIN training_programs tp ON tp.id = e.program_id
       WHERE ${ENROLLED}
@@ -218,6 +220,7 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
                to_char(${utcColVnWallSql('a.checked_in_at')}, 'HH24:MI') AS in_hm,
                to_char(${utcColVnWallSql('a.checked_out_at')}, 'HH24:MI') AS out_hm
         FROM course_enrollments e
+        JOIN trainees t ON t.id = e.trainee_id
         JOIN class_sessions s ON s.course_id = e.course_id
         JOIN courses c ON c.id = s.course_id
         ${patternHoursJoin('s', 'c')}

@@ -151,7 +151,10 @@ test('getBoard: học viên sắp chuyển khoa — vòng kế bắt đầu tron
 	const q = transferQuery();
 	assert.equal(q.inputs.from, '2026-12-18');
 	assert.equal(q.inputs.until, '2026-12-25');
-	assert.match(q.text, /nx\.result = 'pending' AND nx\.start_date > @from AND nx\.start_date <= @until/);
+	assert.match(
+		q.text,
+		/nx\.result = 'pending' AND nx\.start_date > @from AND nx\.start_date <= @until/,
+	);
 	// vòng trước = bắt đầu sớm hơn vòng kế (JOIN LATERAL bỏ học viên mới vào vòng đầu)
 	assert.match(q.text, /p\.start_date < nx\.start_date/);
 	assert.match(q.text, /CROSS JOIN LATERAL/);
