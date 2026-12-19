@@ -67,10 +67,11 @@ const clean = (v) => {
 	const s = String(v).trim();
 	return s === '' ? null : s;
 };
-// Luồng cấp tài khoản sinh email giả `<id>@member.local` khi thành viên không có email — không phải dữ liệu thật.
+// Luồng cấp tài khoản sinh email giả `<id>@member.local` / `<id>@trainee.local` (email chưa xác minh /
+// không có email) — không phải dữ liệu thật.
 const cleanEmail = (v) => {
 	const s = clean(v);
-	if (!s || /@member\.local$/i.test(s)) return null;
+	if (!s || /@[^@]*\.local$/i.test(s)) return null;
 	return s.slice(0, 255);
 };
 const cleanPhone = (v) => {

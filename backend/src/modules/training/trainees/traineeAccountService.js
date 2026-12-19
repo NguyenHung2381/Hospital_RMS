@@ -1,4 +1,4 @@
-const bcrypt = require('bcrypt');
+const { hashPassword } = require('../../auth/credentialService');
 const {
 	getPool,
 	sql,
@@ -100,6 +100,29 @@ const usernameTakenInTx = async (tx, username) =>
 		await new sql.Request(tx)
 			.input('username', sql.VarChar(100), username)
 			.query('SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM users WHERE username = @username)')
+	).recordset.length > 0;
+
+// Email đã là email của tài khoản khác chưa
+const emailTakenInTx = async (tx, email) =>
+	(
+		await new sql.Request(tx)
+			.input('email', sql.VarChar(255), email)
+			.query('SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM users WHERE email = @email)')
+	).recordset.length > 0;
+
+// `email` đã được xác minh (mã OTP gửi tới email, lúc đăng ký công khai) trên đơn đăng ký của
+// chính hồ sơ `traineeId` chưa — so không phân biệt hoa thường.
+const verifiedEmailInTx = async (tx, traineeId, email) =>
+	(
+		await new sql.Request(tx)
+			.input('tid', sql.VarChar(20), traineeId)
+			.input('email', sql.VarChar(255), email).query(`
+				SELECT 1 AS x WHERE EXISTS (
+					SELECT 1 FROM course_registrations cr
+					JOIN course_enrollments e ON e.id = cr.enrollment_id
+					WHERE e.trainee_id = @tid AND cr.email_verified_at IS NOT NULL
+					  AND LOWER(TRIM(cr.verified_email)) = LOWER(@email)
+				)`)
 	).recordset.length > 0;
 
 // Tên đăng nhập kế tiếp cho viết tắt của fullName. Gọi SAU genTraineeUserIdInTx
@@ -330,18 +353,23 @@ const grantAccounts = async (traineeIds, actorId) => {
 					`Số CCCD ${username} đã là tên đăng nhập của một tài khoản khác — kiểm tra hồ sơ trùng trước khi cấp`,
 				);
 			const tempPassword = DEFAULT_TRAINEE_PASSWORD;
-			const passwordHash = await bcrypt.hash(tempPassword, 12);
-			// Email đã thuộc tài khoản khác (thường là tài khoản nhân viên của chính
-			// học viên) ⇒ vẫn cấp tài khoản riêng, dùng email nội bộ thay thế.
+			const passwordHash = await hashPassword(tempPassword);
+			// Email hồ sơ học viên do người đăng ký TỰ KHAI (hoặc phòng Đào tạo nhập hộ), chưa ai
+			// xác minh. users.email là kênh nhận mã OTP đặt lại mật khẩu (passwordResetService tra
+			// tài khoản theo email) ⇒ gắn thẳng thì ai khai email của mình vào hồ sơ đứng tên người
+			// khác sẽ đặt lại được mật khẩu và chiếm tài khoản vừa cấp. Cùng cách luồng thành viên đề
+			// tài (H040, topicMemberService.grantAccounts): chỉ gắn email đã xác minh — trùng email đã
+			// xác minh bằng mã OTP trên đơn đăng ký của chính hồ sơ (course_registrations.verified_email,
+			// đơn trước 2026-12); còn lại email giả `<mã>@trainee.local` (không nhận được thư). Thư
+			// thông báo vẫn tới email hồ sơ (notificationService.queueEmails), email vẫn lưu ở hồ sơ.
+			// Email đã thuộc tài khoản khác (thường là tài khoản nhân viên của chính học viên) ⇒
+			// vẫn cấp tài khoản riêng, dùng email giả.
 			const email = trainee.email?.trim() || null;
-			const emailTaken =
+			const usable =
 				email &&
-				(
-					await new sql.Request(tx)
-						.input('email', sql.VarChar(255), email)
-						.query('SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM users WHERE email = @email)')
-				).recordset.length > 0;
-			const storedEmail = email && !emailTaken ? email : `${userId.toLowerCase()}@trainee.local`;
+				(await verifiedEmailInTx(tx, trainee.id, email)) &&
+				!(await emailTakenInTx(tx, email));
+			const storedEmail = usable ? email : `${userId.toLowerCase()}@trainee.local`;
 			// Hạn mật khẩu mặc định còn kéo tới hết lớp — tính lúc đăng nhập (defaultPasswordAnchor)
 			const issuedAt = new Date();
 
