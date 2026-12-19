@@ -8,7 +8,12 @@ const { trainingDeviceSql } = require('./devicePurpose');
 const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { sessionShifts } = require('./sessionShifts');
 const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
-const { modeInSql } = require('../../utils/attendanceMode');
+const {
+	modeInSql,
+	patternHoursJoin,
+	sessionStartSql,
+	sessionEndSql,
+} = require('../../utils/attendanceMode');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { todayKeyVN } = require('../../utils/vnDate');
 const { utcColInVnDaysSql, utcColVnWallSql, utcNowSql, vnWall } = require('../../utils/dbTime');
@@ -145,11 +150,12 @@ const attachSessionShifts = async (pool, q, rows) => {
 			.input('to', sql.Date, q.to)
 			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids)).query(`
       SELECT DISTINCT to_char(sess.session_date, 'YYYY-MM-DD') AS work_date, e.trainee_id,
-             sess.id AS session_id, sess.start_time, sess.end_time,
-             pl.title AS name
+             sess.id AS session_id, ${sessionStartSql('sess')} AS start_time,
+             ${sessionEndSql('sess')} AS end_time, pl.title AS name
       FROM class_sessions sess
       JOIN course_enrollments e ON e.course_id = sess.course_id AND e.status = 'approved'
       JOIN courses c ON c.id = sess.course_id
+      ${patternHoursJoin('sess', 'c')}
       LEFT JOIN program_lessons pl ON pl.id = sess.subject_id
       WHERE sess.session_date BETWEEN @from AND @to
         AND e.trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}

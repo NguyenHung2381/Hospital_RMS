@@ -24,6 +24,29 @@ const courseModeSql = (c = 'c') =>
 	`COALESCE(${c}.attendance_mode, ${typeCol(c, 'attendance_mode')}, '${DEFAULT_MODE}')`;
 const coursePatternSql = (c = 'c') =>
 	`COALESCE(${c}.shift_pattern_id, ${typeCol(c, 'shift_pattern_id')})`;
+// Giờ của buổi học chưa đặt giờ (vd ĐTLT tạo từ kế hoạch giảng dạy) = giờ mẫu ca của khóa
+// (coursePatternSql ⇒ mẫu mặc định), bất kể kiểu chấm công: từ ca sớm nhất tới ca muộn nhất
+// của thứ đó trong mẫu; thứ không có ca ⇒ của cả tuần. Bỏ ca qua đêm và ca ngừng dùng.
+// Dùng khi ghép lượt chấm vân tay vào buổi và trên bảng công. Chèn vào FROM (sau JOIN courses `c`)
+// rồi chọn sessionStartSql / sessionEndSql thay cho cột giờ của buổi `s`.
+const PATTERN_HOURS = 'pattern_hours';
+const patternHoursJoin = (s, c) => `LEFT JOIN LATERAL (
+    SELECT COALESCE(MIN(ws.start_time::varchar) FILTER (WHERE d.key = EXTRACT(ISODOW FROM ${s}.session_date)::int::text),
+                    MIN(ws.start_time::varchar)) AS start_time,
+           COALESCE(MAX(ws.end_time::varchar) FILTER (WHERE d.key = EXTRACT(ISODOW FROM ${s}.session_date)::int::text),
+                    MAX(ws.end_time::varchar)) AS end_time
+    FROM shift_patterns sp
+    CROSS JOIN LATERAL jsonb_each(sp.days) d
+    CROSS JOIN LATERAL jsonb_array_elements_text(d.value) x(shift_id)
+    JOIN work_shifts ws ON ws.id = x.shift_id::int AND ws.is_active AND ws.end_time > ws.start_time
+    WHERE sp.id = COALESCE(${coursePatternSql(c)},
+                           (SELECT sp0.id FROM shift_patterns sp0 WHERE sp0.is_default LIMIT 1))
+  ) ${PATTERN_HOURS} ON ${s}.start_time IS NULL`;
+// Buổi có giờ bắt đầu giữ giờ của buổi (thiếu giờ kết thúc ⇒ utils/sessionWindow tự tính)
+const sessionStartSql = (s) => `COALESCE(${s}.start_time, ${PATTERN_HOURS}.start_time)`;
+const sessionEndSql = (s) =>
+	`CASE WHEN ${s}.start_time IS NULL THEN ${PATTERN_HOURS}.end_time ELSE ${s}.end_time END`;
+
 const modeInSql = (c, modes) => `${courseModeSql(c)} IN (${modes.map((m) => `'${m}'`).join(', ')})`;
 
 module.exports = {
@@ -37,4 +60,7 @@ module.exports = {
 	courseModeSql,
 	coursePatternSql,
 	modeInSql,
+	patternHoursJoin,
+	sessionStartSql,
+	sessionEndSql,
 };

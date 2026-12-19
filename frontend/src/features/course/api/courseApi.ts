@@ -152,6 +152,8 @@ export interface CourseTimesheetItem {
 	program_id: string | null;
 	program_name: string | null;
 	sessions: Record<string, TimesheetCode>;
+	/** Giờ vào / ra đã ghi của buổi (máy chấm công / QR); buổi chưa có giờ chấm thì không có */
+	session_times: Record<string, { check_in: string | null; check_out: string | null; late_min: number | null }>;
 	session_totals: TimesheetTotals;
 	days: Record<string, { code: TimesheetCode | null; shifts: TimesheetShiftCell[] }>;
 	shift_totals: TimesheetTotals;
@@ -421,8 +423,13 @@ export const moveRotation = (rotationId: string, direction: 'up' | 'down') =>
 export const removeRotation = (rotationId: string) => apiClient.delete<null>(`/courses/rotations/${seg(rotationId)}`);
 // ─── Sổ thực hành GPHN (Excel mẫu 3.xlsx) ─────────────────────────────────
 /** Thực hành GPHN đang diễn ra vào 1 ngày — theo khoa / người hướng dẫn. */
-export const getPracticeBoard = (date: string) =>
-	apiClient.get<PracticeBoard>(`/courses/practice-board?${new URLSearchParams({ date }).toString()}`);
+export const getPracticeBoard = (date: string, transferDays?: number) =>
+	apiClient.get<PracticeBoard>(
+		`/courses/practice-board?${new URLSearchParams({
+			date,
+			...(transferDays ? { transfer_days: String(transferDays) } : {}),
+		}).toString()}`,
+	);
 
 export interface PracticeBookImportResult {
 	dry_run: boolean;

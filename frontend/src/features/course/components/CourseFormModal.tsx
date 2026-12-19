@@ -140,6 +140,8 @@ export function CourseFormModal({
 	const [patterns, setPatterns] = useState<ShiftPattern[] | null>(null);
 	const effectiveMode = form.attendance_mode || typeMode || 'both';
 	const usesShifts = effectiveMode === 'shift' || effectiveMode === 'both';
+	// Chấm theo buổi học cũng dùng mẫu ca: giờ của buổi chưa đặt giờ (utils/attendanceMode.patternHoursJoin)
+	const usesPattern = effectiveMode !== 'none';
 	// Mẫu khóa sẽ dùng khi để "Theo loại hình": mẫu của loại hình ⇒ mẫu mặc định toàn viện
 	const inheritedPattern =
 		patterns?.find((p) => p.id === selectedType?.shift_pattern_id) ?? patterns?.find((p) => p.is_default);
@@ -191,13 +193,13 @@ export function CourseFormModal({
 
 	// Khóa mở liên tục không dùng ngày khóa / cửa sổ đăng ký — xóa khi lưu cho khỏi lệch.
 	// Mẫu ca: không xem được danh sách mẫu ⇒ không gửi (giữ mẫu đã gán ở trang Ca & mẫu ca tuần);
-	// khóa không chấm theo ca ⇒ gỡ mẫu riêng.
+	// khóa không chấm công ⇒ gỡ mẫu riêng.
 	const submit = () => {
 		const { shift_pattern_id, zalo_groups, ...rest } = form;
 		const base = {
 			...rest,
 			...(askZalo ? { zalo_groups: zaloOfPicked(zalo_groups) } : {}),
-			...(patterns ? { shift_pattern_id: usesShifts ? shift_pattern_id : '' } : {}),
+			...(patterns ? { shift_pattern_id: usesPattern ? shift_pattern_id : '' } : {}),
 			custom,
 		};
 		onSave(
@@ -403,11 +405,15 @@ export function CourseFormModal({
 						))}
 					</select>
 				</FormField>
-				{usesShifts && patterns && (
+				{usesPattern && patterns && (
 					<FormField
 						label='Mẫu ca tuần'
 						htmlFor={fid('shift_pattern_id')}
-						help='Ngày học và giờ vào / ra của học viên theo mẫu này. Ca trực không cần có trong mẫu — chấm ở máy là được ghi.'
+						help={
+							usesShifts
+								? 'Ngày học và giờ vào / ra của học viên theo mẫu này. Ca trực không cần có trong mẫu — chấm ở máy là được ghi.'
+								: 'Buổi học chưa đặt giờ (vd tạo từ kế hoạch giảng dạy) lấy giờ theo mẫu này — từ ca sớm nhất tới ca muộn nhất trong ngày — khi ghép lượt chấm vân tay.'
+						}
 						style={full}
 					>
 						<select

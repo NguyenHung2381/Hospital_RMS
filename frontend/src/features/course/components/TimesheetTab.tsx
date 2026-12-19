@@ -80,6 +80,20 @@ function Mark({ code, title }: { code: TimesheetCode | null | undefined; title: 
 	);
 }
 
+// Giờ vào / ra dưới mã ô (như Bảng công) — thiếu giờ ra thì --:--
+function Times({ checkIn, checkOut }: { checkIn: string | null | undefined; checkOut: string | null | undefined }) {
+	if (!checkIn && !checkOut) return null;
+	return (
+		<span
+			className={styles.times}
+			aria-hidden='true'
+		>
+			<span>{checkIn ?? '--:--'}</span>
+			<span>{checkOut ?? '--:--'}</span>
+		</span>
+	);
+}
+
 // Tab "Chấm công": học viên của khóa (theo chương trình đang chọn) × buổi học hoặc ngày,
 // kèm cột tổng. Khóa chấm cả theo buổi lẫn theo ca thì chuyển qua lại bằng nút trên đầu bảng.
 export function TimesheetTab({ courseId, programId }: { courseId: string; programId?: string }) {
@@ -183,11 +197,21 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 	const cellOf = (x: CourseTimesheetItem, key: string, colTitle: string) => {
 		if (current === 'session') {
 			const code = x.sessions[key];
+			const tm = x.session_times?.[key];
+			const detail = tm
+				? ` — vào ${tm.check_in ?? '—'}, ra ${tm.check_out ?? 'chưa chấm'}${tm.late_min ? ` (muộn ${tm.late_min} phút)` : ''}`
+				: '';
 			return (
-				<Mark
-					code={code}
-					title={`${colTitle}: ${code ? LABEL[code] : ''}`}
-				/>
+				<>
+					<Mark
+						code={code}
+						title={`${colTitle}: ${code ? LABEL[code] : ''}${detail}`}
+					/>
+					<Times
+						checkIn={tm?.check_in}
+						checkOut={tm?.check_out}
+					/>
+				</>
 			);
 		}
 		const cell = x.days[key];
@@ -201,11 +225,19 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 				return `${name}: vào ${s.check_in ?? '—'}${s.check_out ? `, ra ${s.check_out}` : ''}${late}`;
 			})
 			.join('; ');
+		const ins = cell.shifts.map((s) => s.check_in).filter((t): t is string => !!t).sort();
+		const outs = cell.shifts.map((s) => s.check_out).filter((t): t is string => !!t).sort();
 		return (
-			<Mark
-				code={cell.code}
-				title={`${colTitle} — ${detail}`}
-			/>
+			<>
+				<Mark
+					code={cell.code}
+					title={`${colTitle} — ${detail}`}
+				/>
+				<Times
+					checkIn={ins[0]}
+					checkOut={outs[outs.length - 1]}
+				/>
+			</>
 		);
 	};
 

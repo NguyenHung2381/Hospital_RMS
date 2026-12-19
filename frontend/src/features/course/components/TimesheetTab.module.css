@@ -138,6 +138,17 @@
 .cell {
 	text-align: center;
 }
+/* Giờ vào / ra dưới mã ô */
+.times {
+	display: flex;
+	flex-direction: column;
+	margin-top: 2px;
+	font-size: 11px;
+	line-height: 1.25;
+	color: var(--color-gray-600);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
 
 .mark {
 	display: inline-flex;

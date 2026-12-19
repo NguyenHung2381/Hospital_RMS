@@ -50,6 +50,58 @@ test('khoảng ngày: mặc định tối đa 93 ngày gần nhất của khóa;
 	assert.throws(() => svc.resolveRange({}, { from: '2026-12-01' }), { statusCode: 400 });
 });
 
+test('ô buổi học: giờ vào / ra và phút muộn theo giờ bắt đầu buổi', () => {
+	const grid = svc.sessionGrid(
+		['E1'],
+		[
+			{
+				enrollment_id: 'E1',
+				session_id: 'S1',
+				date: '2026-12-10',
+				status: 'present',
+				start_time: '08:00',
+				in_hm: '07:45',
+				out_hm: '14:50',
+			},
+			{
+				enrollment_id: 'E1',
+				session_id: 'S2',
+				date: '2026-12-11',
+				status: 'late',
+				start_time: '08:00',
+				in_hm: '08:25',
+				out_hm: '15:10',
+			},
+			{
+				enrollment_id: 'E1',
+				session_id: 'S3',
+				date: '2026-12-12',
+				status: 'absent',
+				start_time: '08:00',
+				in_hm: '07:55',
+				out_hm: null,
+			},
+			{
+				enrollment_id: 'E1',
+				session_id: 'S4',
+				date: '2026-12-13',
+				status: 'late',
+				start_time: null,
+				in_hm: '09:00',
+				out_hm: null,
+			},
+			{ enrollment_id: 'E1', session_id: 'S5', date: '2026-12-13', status: null },
+		],
+		'2026-12-14',
+	);
+	assert.deepEqual(grid.get('E1').times, {
+		S1: { check_in: '07:45', check_out: '14:50', late_min: null },
+		S2: { check_in: '08:25', check_out: '15:10', late_min: 25 },
+		S3: { check_in: '07:55', check_out: null, late_min: null },
+		S4: { check_in: '09:00', check_out: null, late_min: null },
+	});
+});
+
 test('ô buổi học và cột tổng', () => {
 	const today = '2026-12-14';
 	const grid = svc.sessionGrid(

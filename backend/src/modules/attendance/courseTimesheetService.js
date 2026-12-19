@@ -6,11 +6,20 @@
 //   - theo ca (shift / both): mỗi ngày một cột — ca đã chấm / ca được xếp mà chưa chấm /
 //     có phép, tính bằng đúng hàm của màn Điểm danh học viên (staffAttendanceService.buildDayRows).
 //     Chấm công ca chỉ áp dụng học viên ngoại viện (shiftService.traineePeriods externalOnly).
+// Ô buổi học kèm giờ vào / ra đã ghi (máy chấm công / QR — như Bảng công) và số phút muộn so với
+// giờ bắt đầu buổi (buổi chưa đặt giờ: theo mẫu ca — utils/attendanceMode.patternHoursJoin).
 // Mã ô: present (có mặt), late (muộn), absent (vắng), excused (vắng có phép), unmarked (buổi đã
 // qua mà chưa điểm danh), upcoming (chưa tới), duty (ca trực).
 const { getPool, sql, jsonValues, boolExpr } = require('../../config/db');
 const { httpError } = require('../../utils/httpError');
-const { courseModeSql, usesSessions, usesShifts } = require('../../utils/attendanceMode');
+const {
+	courseModeSql,
+	usesSessions,
+	usesShifts,
+	patternHoursJoin,
+	sessionStartSql,
+	sessionEndSql,
+} = require('../../utils/attendanceMode');
 const { utcColVnWallSql } = require('../../utils/dbTime');
 const { addDays } = require('../../utils/attendanceShift');
 const { todayKeyVN } = require('../../utils/vnDate');
@@ -81,15 +90,31 @@ const count = (totals, code) => {
 	if (code in totals) totals[code] += 1;
 };
 
+const toMin = (hm) => {
+	const m = /^(\d{1,2}):(\d{2})/.exec(String(hm || ''));
+	return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
 /** Ô buổi học của từng lượt ghi danh (hàm thuần — test riêng) */
 const sessionGrid = (enrollmentIds, cells, today) => {
-	const grid = new Map(enrollmentIds.map((id) => [id, { cells: {}, totals: emptyTotals() }]));
+	const grid = new Map(
+		enrollmentIds.map((id) => [id, { cells: {}, times: {}, totals: emptyTotals() }]),
+	);
 	for (const c of cells) {
 		const g = grid.get(c.enrollment_id);
 		if (!g) continue;
 		const code = sessionCode(c, today);
 		g.cells[c.session_id] = code;
 		count(g.totals, code);
+		if (c.in_hm || c.out_hm) {
+			const [inMin, startMin] = [toMin(c.in_hm), toMin(c.start_time)];
+			const late = code === 'late' && inMin !== null && startMin !== null ? inMin - startMin : null;
+			g.times[c.session_id] = {
+				check_in: c.in_hm ?? null,
+				check_out: c.out_hm ?? null,
+				late_min: late > 0 ? late : null,
+			};
+		}
 	}
 	return grid;
 };
@@ -188,9 +213,14 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
 		const cells = (
 			await base().query(`
         SELECT e.id AS enrollment_id, s.id AS session_id, to_char(s.session_date, 'YYYY-MM-DD') AS date,
-               a.status, ${LEAVE_OF_SESSION_SQL('s', 'e')} AS leave_type
+               a.status, ${LEAVE_OF_SESSION_SQL('s', 'e')} AS leave_type,
+               ${sessionStartSql('s')} AS start_time,
+               to_char(${utcColVnWallSql('a.checked_in_at')}, 'HH24:MI') AS in_hm,
+               to_char(${utcColVnWallSql('a.checked_out_at')}, 'HH24:MI') AS out_hm
         FROM course_enrollments e
         JOIN class_sessions s ON s.course_id = e.course_id
+        JOIN courses c ON c.id = s.course_id
+        ${patternHoursJoin('s', 'c')}
         LEFT JOIN attendance a ON a.session_id = s.id AND a.enrollment_id = e.id
         WHERE ${ENROLLED} AND s.session_date BETWEEN @from AND @to
           AND ${SESSION_IN_PROGRAM_SQL('s', 'e')}`)
@@ -200,10 +230,13 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
 			? (
 					await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(used)).query(`
             SELECT s.id, to_char(s.session_date, 'YYYY-MM-DD') AS date,
-                   substring(s.start_time FROM 1 FOR 5) AS start_time,
-                   substring(s.end_time FROM 1 FOR 5) AS end_time,
+                   substring(${sessionStartSql('s')} FROM 1 FOR 5) AS start_time,
+                   substring(${sessionEndSql('s')} FROM 1 FOR 5) AS end_time,
                    pl.title AS title
-            FROM class_sessions s LEFT JOIN program_lessons pl ON pl.id = s.subject_id
+            FROM class_sessions s
+            JOIN courses c ON c.id = s.course_id
+            ${patternHoursJoin('s', 'c')}
+            LEFT JOIN program_lessons pl ON pl.id = s.subject_id
             WHERE s.id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
             ORDER BY s.session_date, s.start_time NULLS LAST, s.id`)
 				).recordset
@@ -271,6 +304,8 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
 			program_id: e.program_id ?? null,
 			program_name: e.program_name ?? null,
 			sessions: s?.cells ?? {},
+			/** Giờ vào / ra đã ghi của buổi (chỉ buổi có giờ chấm) */
+			session_times: s?.times ?? {},
 			session_totals: s?.totals ?? emptyTotals(),
 			days: d?.cells ?? {},
 			shift_totals: d?.totals ?? emptyTotals(),

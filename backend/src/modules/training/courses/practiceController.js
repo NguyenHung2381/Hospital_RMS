@@ -59,12 +59,12 @@ const scheduleRotations = asyncHandler(async (req, res) => {
 });
 
 const addRotationSegment = asyncHandler(async (req, res) => {
-	await enrollmentRotationService.addSegment(
+	const added = await enrollmentRotationService.addSegment(
 		req.params.enrollmentId,
 		req.body.lesson_id,
 		req.user.id,
 	);
-	return success(res, null, 'Đã thêm vòng');
+	return success(res, null, added === 'segment' ? 'Đã thêm khoa cho vòng' : 'Đã thêm vòng');
 });
 
 const updateRotation = asyncHandler(async (req, res) => {

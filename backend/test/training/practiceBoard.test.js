@@ -5,9 +5,11 @@ const assert = require('node:assert/strict');
 const { install } = require('../auth/fakeDb');
 
 let boardRows = [];
+let transferRows = [];
 let settings = [];
 const log = install(async (text) => {
 	if (/FROM system_settings/.test(text)) return settings;
+	if (/FROM enrollment_rotations nx/.test(text)) return transferRows;
 	if (/FROM enrollment_rotations r/.test(text)) return boardRows;
 	return [];
 });
@@ -139,4 +141,38 @@ test('getBoard: không truyền ngày ⇒ hôm nay (giờ VN); ngày sai ⇒ 400
 		getBoard({ date: '19/10/2026' }, actor('QL', 'all')),
 		(e) => e.statusCode === 400,
 	);
+});
+
+const transferQuery = () => log.filter((q) => /FROM enrollment_rotations nx/.test(q.text)).at(-1);
+
+test('getBoard: học viên sắp chuyển khoa — vòng kế bắt đầu trong N ngày sau ngày đang xem, có vòng trước', async () => {
+	transferRows = [{ id: 'r9', enrollment_id: 'E1', from_department_name: 'Khoa Nội' }];
+	const out = await getBoard({ date: '2026-12-18' }, actor('QL', 'all'));
+	const q = transferQuery();
+	assert.equal(q.inputs.from, '2026-12-18');
+	assert.equal(q.inputs.until, '2026-12-25');
+	assert.match(q.text, /nx\.result = 'pending' AND nx\.start_date > @from AND nx\.start_date <= @until/);
+	// vòng trước = bắt đầu sớm hơn vòng kế (JOIN LATERAL bỏ học viên mới vào vòng đầu)
+	assert.match(q.text, /p\.start_date < nx\.start_date/);
+	assert.match(q.text, /CROSS JOIN LATERAL/);
+	assert.doesNotMatch(q.text, /lecturer_assignments/);
+	assert.equal(out.transfer_days, 7);
+	assert.deepEqual(out.transfers, transferRows);
+});
+
+test('getBoard: số ngày xem trước chuyển khoa — tùy chọn, giới hạn 1–60', async () => {
+	let out = await getBoard({ date: '2026-12-18', transfer_days: '30' }, actor('QL', 'all'));
+	assert.equal(transferQuery().inputs.until, '2027-01-17');
+	assert.equal(out.transfer_days, 30);
+	out = await getBoard({ date: '2026-12-18', transfer_days: '999' }, actor('QL', 'all'));
+	assert.equal(out.transfer_days, 60);
+	out = await getBoard({ date: '2026-12-18', transfer_days: 'abc' }, actor('QL', 'all'));
+	assert.equal(out.transfer_days, 7);
+});
+
+test('getBoard: sắp chuyển khoa — giảng viên phạm vi assigned chỉ thấy khóa được phân công', async () => {
+	await getBoard({ date: '2026-12-18' }, actor('GV1', 'assigned'));
+	const q = transferQuery();
+	assert.match(q.text, /lecturer_assignments/);
+	assert.equal(q.inputs.actor_id, 'GV1');
 });
