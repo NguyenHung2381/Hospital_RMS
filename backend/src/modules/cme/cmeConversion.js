@@ -80,4 +80,42 @@ const SEMINAR_CREDITS_SQL = `CASE
   ELSE s.cme_default_credits
 END`;
 
-module.exports = { RATE, seminarCredits, SEMINAR_CREDITS_SQL };
+/**
+ * Số giờ gõ tay (nhập Excel hội nghị) có lệch mức quy đổi Phụ lục I không. Số gõ tay vẫn được
+ * giữ (quyết định 19/12/2026) — hàm chỉ để cảnh báo trong bản xem trước.
+ *   - báo cáo viên: phải là bội số dương của 2 giờ (n báo cáo × 2 giờ — file không có số báo cáo);
+ *   - tập huấn: 1 tiết = 1 giờ ⇒ so với số tiết (tín chỉ mặc định của buổi tập huấn);
+ *   - vai trò khác: so với số buổi × mức của vai trò.
+ * Hội nghị chưa khai số buổi (chỉ có tín chỉ mặc định) ⇒ không có mức Phụ lục I để so ⇒ null.
+ * @param {{ credits: unknown, participationType?: string, eventType?: string,
+ *   sessionCount?: unknown, defaultCredits?: unknown }} input
+ * @returns {{ expected: string, formula: string } | null}  null = khớp / không so được
+ */
+const creditsMismatch = ({
+	credits,
+	participationType,
+	eventType,
+	sessionCount,
+	defaultCredits,
+}) => {
+	const n = num(credits);
+	if (n === null) return null;
+	const fmt = (v) => String(v).replace('.', ',');
+	if (eventType === 'training') {
+		const lessons = num(defaultCredits);
+		if (lessons === null || round1(lessons) === round1(n)) return null;
+		return { expected: fmt(lessons), formula: `${fmt(lessons)} tiết × 1 giờ (tập huấn)` };
+	}
+	if (participationType === 'speaker') {
+		if (num(sessionCount) === null) return null;
+		const reports = n / RATE.speaker;
+		if (n > 0 && Math.abs(reports - Math.round(reports)) < 1e-9) return null;
+		return { expected: `bội số của ${RATE.speaker}`, formula: `số báo cáo × ${RATE.speaker} giờ` };
+	}
+	const res = seminarCredits({ participationType, eventType, sessionCount });
+	if (res.basis !== 'role' || res.credits === null || round1(res.credits) === round1(n))
+		return null;
+	return { expected: fmt(res.credits), formula: res.formula };
+};
+
+module.exports = { RATE, seminarCredits, creditsMismatch, SEMINAR_CREDITS_SQL };

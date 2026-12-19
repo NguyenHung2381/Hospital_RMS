@@ -41,7 +41,7 @@ test('statsCme: không truyền năm ⇒ năm hiện tại; chỉ đếm lượt
 	const r = await svc.statsCme();
 	assert.equal(r.year, new Date().getFullYear());
 	assert.equal(r.total, 3);
-	assert.match(log[0].text, /WHERE cme_year = @year AND cme_seq IS NOT NULL/);
+	assert.match(log[0].text, /WHERE p\.cme_year = @year AND p\.cme_seq IS NOT NULL/);
 	assert.equal((await svc.statsCme({ year: '2024' })).year, 2024);
 });
 

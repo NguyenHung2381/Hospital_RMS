@@ -194,7 +194,8 @@ export default function TrainingDashboard() {
 									icon: UsersSvg,
 									label: 'Học viên đang hoạt động',
 									value: fmt(kpi?.total_trainees),
-									context: `${fmt(kpi?.trainees_this_year)} học viên mới năm ${year}`,
+									// Học viên được duyệt vào khóa bắt đầu trong năm — như trang Báo cáo Đào tạo
+									context: `${fmt(kpi?.trainees_this_year)} học viên ở khóa năm ${year}`,
 									to: '/admin/trainees',
 								},
 								{

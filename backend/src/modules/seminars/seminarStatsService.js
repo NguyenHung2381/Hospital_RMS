@@ -11,10 +11,35 @@ const { httpError } = require('../../utils/httpError');
 // seminarCmeService.deleteRevocations.
 const REVOCATION_DELETABLE_SQL = "(r.cme_status IS NULL OR r.cme_status <> 'signed')";
 
+// Lượt tham dự ĐÃ CẤP CME (p = seminar_participants): đã có số trong sổ CME (cme_seq). Không xét
+// cme_status — issued / signed chỉ là đã trao giấy hay chưa; số đã vào sổ là đã cấp (sổ, thu hồi,
+// giờ tín chỉ cá nhân ở cme/cmeCreditSource.js cùng dựa vào cme_seq). Dùng cho sổ, thống kê
+// CME theo năm và mọi dashboard.
+const cmeIssuedSql = (alias = 'p') => `${alias}.cme_seq IS NOT NULL`;
+
+// Số người dự / đã cấp CME của 1 hội thảo (alias s) dùng cho báo cáo (bảng 1.4) VÀ dashboard: ưu
+// tiên số nhập tay (manual_*: hội nghị không nhập đủ danh sách chi tiết, chỉ có tổng — đếm dòng
+// sẽ thiếu), không có thì đếm danh sách chi tiết. Nội / ngoại viện không gồm người nước ngoài.
+// Số theo khoa/phòng hay theo tháng-người không tách được từ số nhập tay ⇒ vẫn đếm dòng.
+// Riêng `cme` là số theo HỘI THẢO (bảng 1.4); số "đã cấp CME trong năm" của dashboard / thống kê
+// CME đếm theo sổ năm cấp (cme_year + cmeIssuedSql) — số nhập tay không có năm cấp, không cộng.
+const effectiveCountSql = {
+	participant: `COALESCE(s.manual_participant_count,
+                    (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id))`,
+	internal: `COALESCE(s.manual_internal_count,
+                    (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.source = 'internal' AND p.is_foreign = 'false'))`,
+	external: `COALESCE(s.manual_external_count,
+                    (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.source = 'external' AND p.is_foreign = 'false'))`,
+	foreign: `COALESCE(s.manual_foreign_count,
+                    (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.is_foreign = 'true'))`,
+	cme: `COALESCE(s.manual_cme_count,
+                    (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND ${cmeIssuedSql('p')}))`,
+};
+
 // Số người tham dự theo nhóm (dùng chung cho danh sách / chi tiết hội thảo ở seminarService).
 const countSelect = `
   (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id) AS participant_count,
-  (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.cme_seq IS NOT NULL) AS cme_issued_count,
+  (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND ${cmeIssuedSql('p')}) AS cme_issued_count,
   (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.source = 'internal') AS internal_count,
   (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.source = 'external' AND p.is_foreign = 'false') AS external_count,
   (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.is_foreign = 'true') AS foreign_count
@@ -42,16 +67,11 @@ const statsHosted = async ({ year = undefined, from = undefined, to = undefined 
            s.host_chair, s.speakers, s.permit_doc_no, s.co_organizers, s.notes,
            ${countSelect},
            -- số hiển thị: ưu tiên số nhập tay, fallback về đếm từ danh sách chi tiết
-           COALESCE(s.manual_internal_count,
-                    (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.source = 'internal' AND p.is_foreign = 'false')) AS eff_internal_count,
-           COALESCE(s.manual_external_count,
-                    (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.source = 'external' AND p.is_foreign = 'false')) AS eff_external_count,
-           COALESCE(s.manual_foreign_count,
-                    (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.is_foreign = 'true')) AS eff_foreign_count,
-           COALESCE(s.manual_participant_count,
-                    (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id)) AS eff_participant_count,
-           COALESCE(s.manual_cme_count,
-                    (SELECT COUNT(*) FROM seminar_participants p WHERE p.seminar_id = s.id AND p.cme_seq IS NOT NULL)) AS eff_cme_count
+           ${effectiveCountSql.internal} AS eff_internal_count,
+           ${effectiveCountSql.external} AS eff_external_count,
+           ${effectiveCountSql.foreign} AS eff_foreign_count,
+           ${effectiveCountSql.participant} AS eff_participant_count,
+           ${effectiveCountSql.cme} AS eff_cme_count
     FROM seminars s
     WHERE ${clauses.join(' AND ')}
     ORDER BY COALESCE(s.start_date, s.created_at);
@@ -75,8 +95,8 @@ const statsCme = async ({ year = undefined } = {}) => {
       SUM(CASE WHEN source = 'external' THEN 1 ELSE 0 END) AS external_count,
       SUM(CASE WHEN cme_status = 'signed' THEN 1 ELSE 0 END) AS signed_count,
       COALESCE(SUM(cme_credits), 0) AS total_credits
-    FROM seminar_participants
-    WHERE cme_year = @year AND cme_seq IS NOT NULL;
+    FROM seminar_participants p
+    WHERE p.cme_year = @year AND ${cmeIssuedSql('p')};
   `);
 	return { year: y, ...r.recordset[0] };
 };
@@ -229,6 +249,8 @@ const updateRegisterSeq = async (year, lastSeq, actorId) => {
 
 module.exports = {
 	countSelect,
+	cmeIssuedSql,
+	effectiveCountSql,
 	statsHosted,
 	statsCme,
 	cmeRegister,

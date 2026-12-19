@@ -43,11 +43,18 @@ const {
 const { broadcast } = require('../../events/eventService');
 const systemSettingService = require('../../settings/systemSettingService');
 const { CLASS_TYPES } = require('./classTypes');
+const {
+	COURSE_CATEGORY,
+	ENROLLMENT_PROGRAM_JOIN_SQL,
+	COURSE_LESSONS_SQL,
+	COURSE_CREDITS_SQL,
+	conversionSql,
+} = require('./courseCreditSql');
 
 const SOURCE = { trainee: 'course_trainee', lecturer: 'course_lecturer' };
 const TYPES_SQL = CLASS_TYPES.map((t) => `'${t}'`).join(', ');
 // Mục Phụ lục I áp cho cả học viên và giảng viên của khóa ĐTLT / CTCV
-const CATEGORY = 'DT_KHOAHOC';
+const CATEGORY = COURSE_CATEGORY;
 
 const isOn = async (key) => (await systemSettingService.getValue(key, 'true')) !== 'false';
 
@@ -192,9 +199,6 @@ const lecturerCreditFactor = async () => {
 	return row?.conversion_value != null && Number.isFinite(v) ? v : 1;
 };
 
-const conversionOf = (categoryId) =>
-	`COALESCE((SELECT conversion_value FROM cme_credit_categories WHERE id = '${categoryId}'), 1)`;
-
 /**
  * Học viên: ghi CME cho giấy chứng nhận còn hiệu lực của khóa (enrollmentId: chỉ 1 hồ sơ).
  * Bỏ qua học viên ngoại viện / chưa có tài khoản, chương trình không có tín chỉ.
@@ -224,10 +228,8 @@ const TRAINEE_SOURCE = `
              LEFT(CONCAT(c.name, CASE WHEN tp.name IS NOT NULL THEN CONCAT(' — ', tp.name) END), 255) AS title,
              ${nstr('Học viên')} AS role,
              '${CATEGORY}' AS category_id,
-             CAST(COALESCE(tp.theory_hours, 0) + COALESCE(tp.practice_hours, 0) AS DECIMAL(8, 2)) AS quantity,
-             CAST(COALESCE(tp.credit_hours,
-                           (COALESCE(tp.theory_hours, 0) + COALESCE(tp.practice_hours, 0)) * ${conversionOf(CATEGORY)})
-                  AS DECIMAL(6, 2)) AS credits,
+             CAST(${COURSE_LESSONS_SQL} AS DECIMAL(8, 2)) AS quantity,
+             ${COURSE_CREDITS_SQL} AS credits,
              -- Học xong lớp nào tính năm của lớp đó: khóa nhiều chương trình có thể kéo qua năm
              COALESCE(cp.end_date, c.end_date, cert.issue_date) AS activity_date,
              CONCAT(${nstr('Giấy chứng nhận số ')}, cert.cert_no) AS note
@@ -235,11 +237,7 @@ const TRAINEE_SOURCE = `
       JOIN course_enrollments e ON e.id = cert.enrollment_id
       JOIN courses c ON c.id = e.course_id
       JOIN trainees t ON t.id = e.trainee_id
-      -- Khóa chỉ 1 chương trình ⇒ lượt ghi danh chưa chọn chương trình lấy chương trình đó
-      LEFT JOIN course_programs cp ON cp.course_id = e.course_id AND cp.program_id = COALESCE(e.program_id,
-        (SELECT CASE WHEN COUNT(DISTINCT program_id) = 1 THEN MIN(program_id) END FROM course_programs WHERE course_id = @course_id))
-        AND (cp.id = e.class_id OR (e.class_id IS NULL AND cp.class_no = 1))
-      LEFT JOIN training_programs tp ON tp.id = COALESCE(e.program_id, cp.program_id)
+      ${ENROLLMENT_PROGRAM_JOIN_SQL}
       WHERE e.course_id = @course_id AND (@enrollment_id IS NULL OR e.id = @enrollment_id)
         AND cert.status <> 'revoked' AND t.staff_user_id IS NOT NULL
         AND c.training_type_id IN (${TYPES_SQL})
@@ -463,7 +461,7 @@ const LECTURER_SOURCE = `
            ${nstr('Giảng viên')} AS role,
            '${CATEGORY}' AS category_id,
            CAST(j.hours AS DECIMAL(8, 2)) AS quantity,
-           CAST(j.hours * ${conversionOf(CATEGORY)} AS DECIMAL(6, 2)) AS credits,
+           CAST(j.hours * ${conversionSql(CATEGORY)} AS DECIMAL(6, 2)) AS credits,
            COALESCE(c.end_date, CAST(${nowSql} AS DATE)) AS activity_date,
            LEFT(j.note, 500) AS note
     FROM ${LECTURER_ROWS}

@@ -5,7 +5,6 @@ const {
 	nowSql,
 	crossApply,
 	dateAdd,
-	datePart,
 	formatDate,
 	nstr,
 } = require('../../config/db');
@@ -13,33 +12,44 @@ const { remember } = require('../../utils/cache');
 const { todayVN } = require('../../utils/vnDate');
 const { COURSE_DISPLAY_STATUS } = require('../training/courses/courseService');
 const { getSeminarStats } = require('./dashboardSeminarStats');
+const { cmeIssuedSql, effectiveCountSql } = require('../seminars/seminarStatsService');
+const { courseInYearSql } = require('../training/reports/trainingReportService');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 
 // TTL 90s: đủ ngắn để dashboard không lệch số liệu quá lâu sau khi có đề tài
 // mới/duyệt, đủ dài để tránh chạy lại chuỗi query aggregate nặng này mỗi lần
 // ai đó mở trang Dashboard.
-// year = năm của đợt nghiên cứu (như bộ lọc "Năm" của danh sách đề tài); null = mọi năm.
-// Tập đề tài của năm đang xem (thay bảng tạm #t cũ): mọi câu thống kê đọc từ đây.
-const TOPICS = `(
+// Năm của đề tài = năm của đợt nghiên cứu (research_rounds.year, như bộ lọc "Năm" của danh sách
+// đề tài và trang Báo cáo) — MỌI số "đề tài trong năm" của các dashboard dùng hàm này, không dùng
+// ngày tạo. yearParam NULL = mọi năm; đề tài chưa gắn đợt chỉ được tính khi xem mọi năm.
+/** @param {string} yearParam */
+const topicsOfYearSql = (yearParam) => `(
     SELECT t.id, t.title, t.status, t.department_id, t.category_id, t.level_id,
            t.article_type, t.round_id, t.council_id, t.created_at
     FROM topics t
     LEFT JOIN research_rounds r ON r.id = t.round_id
-    WHERE @year IS NULL OR r.year = @year)`;
+    WHERE ${yearParam} IS NULL OR r.year = ${yearParam})`;
+// Tập đề tài của năm đang xem (thay bảng tạm #t cũ): mọi câu thống kê đọc từ đây.
+const TOPICS = topicsOfYearSql('@year');
 
 /** @param {number|null} [year] */
 const getStats = async (year = null) =>
 	remember(`dash:stats:${year ?? 'all'}`, 90, async () => {
 		const pool = await getPool();
 
-		const resultSets = await queryAll(pool.request().input('year', sql.Int, year), [
-			`
+		const resultSets = await queryAll(
+			pool
+				.request()
+				.input('year', sql.Int, year)
+				.input('current_year', sql.Int, todayVN().getUTCFullYear()),
+			[
+				`
     -- Overview counts by status
     SELECT status, COUNT(*) AS cnt
     FROM ${TOPICS} t
     GROUP BY status
 			`,
-			`
+				`
     -- Topics by department: article_type + status + category breakdown (for full dept stats table)
     SELECT
       COALESCE(d.name, ${nstr('Chưa xác định')}) AS dept_name,
@@ -53,13 +63,13 @@ const getStats = async (year = null) =>
     LEFT JOIN categories c ON c.id = t.category_id
     GROUP BY d.name, d.specialty_group, t.article_type, t.status, c.name
 			`,
-			`
+				`
     -- Overall totals by article_type (đề tài NCKH vs bài báo/tập san)
     SELECT t.article_type, COUNT(t.id) AS cnt
     FROM ${TOPICS} t
     GROUP BY t.article_type
 			`,
-			`
+				`
     -- Topics by category
     SELECT c.name AS name, COUNT(t.id) AS cnt
     FROM ${TOPICS} t
@@ -67,7 +77,7 @@ const getStats = async (year = null) =>
     GROUP BY c.name
     ORDER BY cnt DESC
 			`,
-			`
+				`
     -- Topics by level
     SELECT l.name AS name, COUNT(t.id) AS cnt
     FROM ${TOPICS} t
@@ -75,7 +85,7 @@ const getStats = async (year = null) =>
     GROUP BY l.name
     ORDER BY cnt DESC
 			`,
-			`
+				`
     -- Topics by category per round year
     SELECT
       CAST(r.year AS VARCHAR(4)) AS year,
@@ -88,7 +98,7 @@ const getStats = async (year = null) =>
     GROUP BY r.year, c.name
     ORDER BY year ASC
 			`,
-			`
+				`
     -- Recent approvals (last 20) — chỉ đề tài đã có quyết định, mới nhất trước.
     -- • status lấy theo topics: đây là nguồn sự thật hiển thị ở mọi màn khác
     --   (bảng đề tài, màn Phê duyệt, "Đề tài của tôi"). approvals.status có thể
@@ -107,13 +117,13 @@ const getStats = async (year = null) =>
     WHERE t.status IN ('approved', 'rejected', 'supplement')
     ORDER BY COALESCE(a.updated_at, a.created_at) DESC OFFSET 0 ROWS FETCH NEXT 20 ROWS ONLY
 			`,
-			`
+				`
     -- Council progress-review completion: expected = mỗi ghế hội đồng × mỗi đề tài của hội đồng đó
     SELECT
       (SELECT COUNT(*) FROM council_members cm INNER JOIN ${TOPICS} t ON t.council_id = cm.council_id) AS expected,
       (SELECT COUNT(*) FROM council_progress_reviews pr INNER JOIN ${TOPICS} t ON t.id = pr.topic_id WHERE pr.progress_percent IS NOT NULL) AS completed
 			`,
-			`
+				`
     -- Xếp loại tiến độ trong số các đánh giá đã hoàn thành
     SELECT pr.rating, COUNT(*) AS cnt
     FROM council_progress_reviews pr
@@ -121,7 +131,7 @@ const getStats = async (year = null) =>
     WHERE pr.progress_percent IS NOT NULL AND pr.rating IS NOT NULL
     GROUP BY pr.rating
 			`,
-			`
+				`
     -- Council progress-review completion theo phòng ban: số đánh giá cần chấm
     SELECT
       COALESCE(d.name, ${nstr('Chưa xác định')}) AS dept_name,
@@ -131,7 +141,7 @@ const getStats = async (year = null) =>
     LEFT JOIN departments d ON d.id = t.department_id
     GROUP BY d.name
 			`,
-			`
+				`
     -- Council progress-review completion theo phòng ban: số đánh giá đã chấm
     SELECT
       COALESCE(d.name, ${nstr('Chưa xác định')}) AS dept_name,
@@ -142,16 +152,17 @@ const getStats = async (year = null) =>
     WHERE pr.progress_percent IS NOT NULL
     GROUP BY d.name
 			`,
-			`
-    -- Tóm tắt nhanh riêng NCKH: đợt, hội đồng, đề tài trong năm
+				`
+    -- Tóm tắt nhanh riêng NCKH: đợt, hội đồng, đề tài trong năm (năm của đợt, năm hiện tại)
     SELECT
-      (SELECT COUNT(*) FROM ${TOPICS} t WHERE ${datePart('YEAR', 't.created_at')} = ${datePart('YEAR', nowSql)}) AS topics_this_year,
+      (SELECT COUNT(*) FROM ${topicsOfYearSql('@current_year')} t) AS topics_this_year,
       (SELECT COUNT(*) FROM research_rounds WHERE status = 'active') AS rounds_active,
       (SELECT COUNT(*) FROM councils) AS councils_total,
       (SELECT COUNT(*) FROM councils
          WHERE defense_date >= CAST(${nowSql} AS DATE)) AS councils_upcoming
 			`,
-		]);
+			],
+		);
 
 		const statusRows = resultSets[0];
 		const byStatus = {
@@ -280,7 +291,7 @@ const COURSES_PER_STATUS = 8;
 const getTrainingStats = async () =>
 	remember('dash:training-stats', 90, async () => {
 		const pool = await getPool();
-		const sets = await queryAll(pool.request(), [
+		const sets = await queryAll(pool.request().input('year', sql.Int, todayVN().getUTCFullYear()), [
 			`
     -- KPI tổng quan
     SELECT
@@ -293,8 +304,12 @@ const getTrainingStats = async () =>
       (SELECT COUNT(*) FROM certificates WHERE status = 'active'
          AND expiry_date >= CAST(${nowSql} AS DATE)
          AND expiry_date <= ${dateAdd('DAY', 30, `CAST(${nowSql} AS DATE)`)}) AS certificates_expiring,
-      (SELECT COUNT(*) FROM trainees WHERE hidden_at IS NULL
-         AND ${datePart('YEAR', 'created_at')} = ${datePart('YEAR', nowSql)}) AS trainees_this_year,
+      -- Học viên năm nay: học viên có ghi danh đã duyệt ở khóa của năm (năm bắt đầu khóa — như
+      -- trang Báo cáo Đào tạo), không phải hồ sơ tạo trong năm
+      (SELECT COUNT(DISTINCT e.trainee_id) FROM course_enrollments e
+         JOIN trainees t ON t.id = e.trainee_id AND t.hidden_at IS NULL
+         JOIN courses c ON c.id = e.course_id
+         WHERE e.status = 'approved' AND ${courseInYearSql('c', '@year')}) AS trainees_this_year,
       (SELECT COUNT(*) FROM class_sessions
          WHERE session_date >= CAST(${nowSql} AS DATE)
            AND session_date <= ${dateAdd('DAY', 7, `CAST(${nowSql} AS DATE)`)}) AS sessions_next_7_days
@@ -417,7 +432,7 @@ const getOverviewStats = async () =>
       (SELECT COUNT(*) FROM users u WHERE u.is_active = 'false' AND ${NOT_TRAINEE_USER}) AS users_locked,
       (SELECT COUNT(*) FROM departments) AS departments_total,
       (SELECT COUNT(*) FROM topics) AS topics_total,
-      (SELECT COUNT(*) FROM topics WHERE ${datePart('YEAR', 'created_at')} = @year) AS topics_this_year,
+      (SELECT COUNT(*) FROM ${topicsOfYearSql('@year')} t) AS topics_this_year,
       (SELECT COUNT(*) FROM topics WHERE status = 'submitted') AS topics_pending,
       (SELECT COUNT(*) FROM topics WHERE status = 'approved') AS topics_approved,
       (SELECT COUNT(*) FROM research_rounds WHERE status = 'active') AS rounds_active,
@@ -429,10 +444,11 @@ const getOverviewStats = async () =>
       (SELECT COUNT(*) FROM course_enrollments WHERE status = 'pending') AS enrollments_pending,
       (SELECT COUNT(*) FROM certificates WHERE status = 'active') AS certificates_active,
       (SELECT COUNT(*) FROM seminars WHERE event_year = @year) AS seminars_this_year,
-      (SELECT COUNT(*) FROM seminar_participants sp
-         INNER JOIN seminars s ON s.id = sp.seminar_id
+      -- Người dự / đã cấp CME: cùng cách đếm với dashboard Hội thảo và trang Báo cáo
+      (SELECT COALESCE(SUM(${effectiveCountSql.participant}), 0) FROM seminars s
          WHERE s.event_year = @year) AS participants_this_year,
-      (SELECT COUNT(*) FROM seminar_participants WHERE cme_year = @year AND cme_status IN ('issued', 'signed')) AS cme_issued_this_year,
+      (SELECT COUNT(*) FROM seminar_participants p
+         WHERE p.cme_year = @year AND ${cmeIssuedSql('p')}) AS cme_issued_this_year,
       @year AS current_year
 			`,
 			`
@@ -480,7 +496,7 @@ const getOverviewStats = async () =>
     LEFT JOIN (
       SELECT COALESCE(u.department_id, dr.id) AS dept_id,
         SUM(CASE WHEN s.event_year = @year THEN 1 ELSE 0 END) AS participants_cnt,
-        SUM(CASE WHEN p.cme_year = @year AND p.cme_status IN ('issued', 'signed') THEN 1 ELSE 0 END) AS cme_cnt
+        SUM(CASE WHEN p.cme_year = @year AND ${cmeIssuedSql('p')} THEN 1 ELSE 0 END) AS cme_cnt
       FROM seminar_participants p
       INNER JOIN seminars s ON s.id = p.seminar_id
       LEFT JOIN users u ON u.id = p.user_id

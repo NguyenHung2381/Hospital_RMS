@@ -245,6 +245,13 @@ export function ParticipantImportModal({
 											· <b>{s.skipped_invalid}</b> dòng MNV không khớp cán bộ, sẽ bỏ qua
 										</>
 									) : null}
+									{s.credits_off_scale ? (
+										<>
+											{' '}
+											· <b>{s.credits_off_scale}</b> người có số giờ khác mức quy đổi Phụ lục I
+											(vẫn lưu số đã nhập)
+										</>
+									) : null}
 									.
 								</span>
 							</div>
