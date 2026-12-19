@@ -433,7 +433,7 @@ export default function UserHome() {
 								) : o.courses.length === 0 ? (
 									<CardEmpty>
 										Bạn chưa ghi danh khóa học nào.{' '}
-										{o.openCourses.length > 0 && <Link to='/user/khoa-hoc'>Xem khóa đang mở đăng ký</Link>}
+										{o.openCourses.length > 0 && <Link to='/user/khoa-hoc?tab=dang-ky'>Xem khóa đang mở đăng ký</Link>}
 									</CardEmpty>
 								) : (
 									<ul className={styles.rowList}>

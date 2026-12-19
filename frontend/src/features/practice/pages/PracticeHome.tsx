@@ -7,14 +7,16 @@ import {
 	ClipboardCheckSvg,
 	DownloadSvg,
 	EyeSvg,
-	ListSvg,
+	FilterSvg,
 	PlusSvg,
+	UploadSvg,
 	XSvg,
 } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { autoArrangeRotations, decideEnrollment, getCourses } from '@/features/course/api/courseApi';
 import { AddPracticeRecordModal } from '@/features/course/components/AddPracticeRecordModal';
+import { PracticeBookImportModal } from '@/features/course/components/PracticeBookImportModal';
 import { TRAINING_TYPE, type Course } from '@/features/course/types/course.type';
 import {
 	Button,
@@ -47,7 +49,18 @@ import { segmentName } from '../utils/segment';
 import s from './PracticeHome.module.css';
 
 // ─── Bộ lọc "Hiển thị" (?show=): phạm vi + từng loại việc cần làm ──────────────
-type Show = 'open' | 'pending' | 'unscheduled' | 'switch' | 'awaiting' | 'ending' | 'overdue' | 'done' | 'all';
+type Show =
+	| 'open'
+	| 'pending'
+	| 'unscheduled'
+	| 'switch'
+	| 'awaiting'
+	| 'ending'
+	| 'overdue'
+	| 'practicing'
+	| 'done'
+	| 'completed'
+	| 'all';
 const OPEN = new Set(['pending', 'unscheduled', 'practicing']);
 const SHOWS: { key: Show; label: string; todo?: boolean; match: (r: PracticeRecordWithSegments) => boolean }[] = [
 	{ key: 'open', label: 'Đang theo dõi', match: (r) => OPEN.has(r.stage) },
@@ -72,12 +85,36 @@ const SHOWS: { key: Show; label: string; todo?: boolean; match: (r: PracticeReco
 		todo: true,
 		match: (r) => r.stage === 'practicing' && r.phase === 'overdue',
 	},
+	{ key: 'practicing', label: 'Đang thực hành', match: (r) => r.stage === 'practicing' },
 	{ key: 'done', label: 'Đã kết thúc', match: (r) => !OPEN.has(r.stage) },
+	{ key: 'completed', label: 'Hoàn thành', match: (r) => r.stage === 'completed' },
 	{ key: 'all', label: 'Tất cả hồ sơ', match: () => true },
 ];
 const isShow = (v: string | null): v is Show => SHOWS.some((x) => x.key === v);
 // Link cũ: ?view= (ô việc cần làm) / ?scope= (phạm vi)
 const legacyShow = (p: URLSearchParams): string | null => p.get('show') ?? p.get('view') ?? p.get('scope');
+
+// Bộ lọc khác (?dept= / ?mentor= / ?unit=): khoa đang ở, người hướng dẫn hiện tại, đơn vị cử đi
+const REFINE = [
+	{
+		key: 'dept',
+		label: 'Khoa hiện tại',
+		of: (r: PracticeRecordWithSegments): [string, string] | null =>
+			r.current_department_id ? [r.current_department_id, r.current_department || r.current_department_id] : null,
+	},
+	{
+		key: 'mentor',
+		label: 'Người hướng dẫn',
+		of: (r: PracticeRecordWithSegments): [string, string] | null =>
+			r.current_mentor_user_id ? [r.current_mentor_user_id, r.current_mentor || '—'] : null,
+	},
+	{
+		key: 'unit',
+		label: 'Đơn vị cử đi',
+		of: (r: PracticeRecordWithSegments): [string, string] | null =>
+			r.sending_unit ? [r.sending_unit, r.sending_unit] : null,
+	},
+] as const;
 
 const programOf = (r: PracticeRecordWithSegments) => r.program_id || NO_PROGRAM;
 /** dd/mm/yy — gọn cho bảng (đủ năm ở tooltip / trang hồ sơ). */
@@ -130,6 +167,8 @@ export default function PracticeHome() {
 	const canEdit = perm.has('courses:update');
 	const canApprove = perm.has('courses:approve');
 	const canCreate = perm.has('courses:create');
+	// Nhập sổ: tạo hồ sơ học viên (trainees:import) + khớp theo CCCD (trainees:read_sensitive)
+	const canImportBook = canEdit && perm.has('trainees:import') && perm.has('trainees:read_sensitive');
 
 	const [programs, setPrograms] = useState<PracticeProgram[] | null>(null);
 	const [rows, setRows] = useState<PracticeRecordWithSegments[] | null>(null);
@@ -141,6 +180,8 @@ export default function PracticeHome() {
 	const [adding, setAdding] = useState(false);
 	const [exporting, setExporting] = useState(false);
 	const [picked, setPicked] = useState<{ record: PracticeRecordWithSegments; index: number } | null>(null);
+	const [importCourse, setImportCourse] = useState<string | null>(null);
+	const [refineOpen, setRefineOpen] = useState(false);
 
 	const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 	useRealtimeUpdate(['course_enrollment', 'course'], refresh);
@@ -205,10 +246,31 @@ export default function PracticeHome() {
 		return [...m.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name, 'vi'));
 	}, [all]);
 	const round = roundOptions.some(([id]) => id === roundParam) ? roundParam : '';
+	// Bộ lọc khác: chỉ hiện giá trị đang có hồ sơ
+	const refineOptions = useMemo(
+		() =>
+			REFINE.map((f) => {
+				const m = new Map<string, string>();
+				all.forEach((r) => {
+					const kv = f.of(r);
+					if (kv && !m.has(kv[0])) m.set(kv[0], kv[1]);
+				});
+				return { ...f, value: params.get(f.key) ?? '', options: [...m].sort((a, b) => a[1].localeCompare(b[1], 'vi')) };
+			}),
+		[all, params],
+	);
+	const refineCount = refineOptions.filter((f) => f.value).length;
+	const showRefine = refineOptions.some((f) => f.options.length > 0) && (refineOpen || refineCount > 0);
 
 	const inProgram = useMemo(
-		() => all.filter((r) => (!program || programOf(r) === program.id) && (!round || r.course_id === round)),
-		[all, program, round],
+		() =>
+			all.filter(
+				(r) =>
+					(!program || programOf(r) === program.id) &&
+					(!round || r.course_id === round) &&
+					refineOptions.every((f) => !f.value || f.of(r)?.[0] === f.value),
+			),
+		[all, program, round, refineOptions],
 	);
 	// Số hồ sơ của từng lựa chọn "Hiển thị" (theo chương trình đang lọc)
 	const showCounts = useMemo(() => {
@@ -237,7 +299,15 @@ export default function PracticeHome() {
 					(!monthOk || monthKey(r.start_date) === monthOk) &&
 					(!q ||
 						foldText(
-							[r.trainee_name, r.practice_code, r.trainee_phone, r.program_code, r.current_department, r.current_mentor]
+							[
+								r.trainee_name,
+								r.practice_code,
+								r.trainee_phone,
+								r.program_code,
+								r.current_department,
+								r.current_mentor,
+								r.sending_unit,
+							]
 								.filter(Boolean)
 								.join(' '),
 						).includes(q)),
@@ -252,8 +322,9 @@ export default function PracticeHome() {
 	const pg = useClientPaging(listed, 20);
 	const { setPage } = pg;
 	// Đổi bộ lọc / từ khóa ⇒ về trang 1
-	useEffect(() => setPage(1), [programParam, round, show, monthOk, q, setPage]);
-	const filterActive = !!program || !!round || show !== 'open' || !!monthOk || !!q;
+	const refineKey = refineOptions.map((f) => f.value).join('|');
+	useEffect(() => setPage(1), [programParam, round, show, monthOk, q, refineKey, setPage]);
+	const filterActive = !!program || !!round || show !== 'open' || !!monthOk || !!q || refineCount > 0;
 
 	const ensureCourses = useCallback(async () => {
 		if (courses) return courses;
@@ -325,6 +396,25 @@ export default function PracticeHome() {
 		}
 	};
 
+	// Nhập sổ Excel vào 1 đợt: đợt đang lọc, đợt duy nhất có hồ sơ, hoặc đợt GPHN duy nhất
+	const openImport = async () => {
+		if (round || roundOptions.length === 1) {
+			setImportCourse(round || roundOptions[0][0]);
+			return;
+		}
+		try {
+			const list = await ensureCourses();
+			if (list.length === 1) setImportCourse(list[0].id);
+			else
+				showToast(
+					'info',
+					list.length ? 'Chọn đợt ở bộ lọc "Đợt" trước khi nhập sổ' : 'Chưa có đợt thực hành nào — tạo đợt trước',
+				);
+		} catch (e) {
+			showToast('error', (e as Error).message || 'Không tải được đợt thực hành');
+		}
+	};
+
 	// Xuất đúng danh sách đang lọc (mọi trang, giữ thứ tự trên bảng)
 	const doExport = async () => {
 		setExporting(true);
@@ -365,12 +455,14 @@ export default function PracticeHome() {
 				disabled={exporting || !listed.length}
 				onClick={() => void doExport()}
 			/>
-			<ToolButton
-				label='Tất cả hồ sơ'
-				hint='Danh sách đầy đủ — nhập sổ Excel, lọc theo khoa / NHD / đơn vị cử đi'
-				icon={<ListSvg />}
-				onClick={() => navigate('/admin/practice-records')}
-			/>
+			{canImportBook && (
+				<ToolButton
+					label='Nhập sổ Excel'
+					hint='Nhập sổ thực hành từ Excel vào đợt đang chọn ở bộ lọc "Đợt"'
+					icon={<UploadSvg />}
+					onClick={() => void openImport()}
+				/>
+			)}
 			{canCreate && (
 				<Button
 					icon={<PlusSvg />}
@@ -475,13 +567,25 @@ export default function PracticeHome() {
 							aria-label='Tìm theo tên, mã thực hành, SĐT, khoa, người hướng dẫn'
 						/>
 					</div>
+					{refineOptions.some((f) => f.options.length > 0) && (
+						<Button
+							variant='secondary'
+							size='sm'
+							icon={<FilterSvg />}
+							aria-expanded={showRefine}
+							aria-controls='practice-refine-filters'
+							onClick={() => setRefineOpen((v) => !v)}
+						>
+							Bộ lọc khác{refineCount > 0 ? ` (${refineCount})` : ''}
+						</Button>
+					)}
 					{filterActive && (
 						<button
 							type='button'
 							className={s.linkBtn}
 							onClick={() => {
 								setSearch('');
-								setParam({ program: null, round: null, show: null, month: null });
+								setParam({ program: null, round: null, show: null, month: null, dept: null, mentor: null, unit: null });
 							}}
 						>
 							<span className='icon-label'><XSvg aria-hidden='true' />Xóa bộ lọc</span></button>
@@ -497,6 +601,36 @@ export default function PracticeHome() {
 						</Button>
 					)}
 				</div>
+				{showRefine && (
+					<div
+						id='practice-refine-filters'
+						className={s.filters}
+					>
+						{refineOptions.map(
+							(f) =>
+								f.options.length > 0 && (
+									<select
+										key={f.key}
+										className={`${s.filter} ${f.value ? s.filterOn : ''}`}
+										data-active={!!f.value || undefined}
+										aria-label={f.label}
+										value={f.value}
+										onChange={(e) => setParam({ [f.key]: e.target.value || null, month: null })}
+									>
+										<option value=''>{f.label}: tất cả</option>
+										{f.options.map(([v, name]) => (
+											<option
+												key={v}
+												value={v}
+											>
+												{name}
+											</option>
+										))}
+									</select>
+								),
+						)}
+					</div>
+				)}
 				{program && (
 					<div className={s.programInfo}>
 						<b>{program.code || programShortName(program.name)}</b>
@@ -674,6 +808,13 @@ export default function PracticeHome() {
 						refresh();
 						navigate(`/admin/practice-records/${id}`);
 					}}
+				/>
+			)}
+			{importCourse && (
+				<PracticeBookImportModal
+					courseId={importCourse}
+					onClose={() => setImportCourse(null)}
+					onImported={refresh}
 				/>
 			)}
 		</AdminLayout>

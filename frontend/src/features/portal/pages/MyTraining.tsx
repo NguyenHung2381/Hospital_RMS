@@ -1,27 +1,24 @@
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { ArrowRSvg, BookOpenSvg, CalendarSvg, ClipboardCheckSvg, ClockSvg, DocPlusSvg, LayersSvg, UsersSvg } from '@/assets/icons';
+import { BookOpenSvg, CalendarSvg, ClipboardCheckSvg, ClockSvg, LayersSvg, UsersSvg } from '@/assets/icons';
 import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading } from '@/shared/components';
-import { daysUntil, formatDateVN } from '@/shared/utils/formatDate';
-import { courseDates, dateRange as range } from '../../trainee-portal/utils/traineePaths';
+import { formatDateVN } from '@/shared/utils/formatDate';
+import { dateRange as range } from '../../trainee-portal/utils/traineePaths';
+import { useMyTraining } from '../../trainee-portal/hooks/useMyTraining';
 import { notify } from '@/shared/utils/feedback';
 import UserLayout from '../../../layouts/UserLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { DISPLAY_STATUS_CFG, ENROLLMENT_STATUS_CFG } from '../../course/types/course.type';
+import { DISPLAY_STATUS_CFG } from '../../course/types/course.type';
 import {
 	getMyCourseRegistrations,
 	getMyDepartmentProposals,
-	myTrainingQuery,
-	registerMyCourse,
 	type MyCourseRegistration,
 	type MyDepartmentProposal,
-	type MyEnrolledCourse,
 	type MyTeachingLesson,
 	type OpenCourse,
 } from '../api/meApi';
-import { CourseProgramPicker } from '../../public/components/CourseProgramPicker';
+import { MyCourseTabs } from '../components/MyCourseTabs';
 import { GradingPanel } from '../../exam/components/GradingPanel';
 import { EXAM_PART_LABEL, type ExamAttemptDetail } from '../../exam/types/exam.type';
 import { Modal } from '@/shared/components/Modal';
@@ -80,137 +77,6 @@ function MyStudyCard() {
 	);
 }
 
-function EnrolledItem({ c }: { c: MyEnrolledCourse }) {
-	const navigate = useNavigate();
-	const grades = c.grades.filter(
-		(g) => g.score != null || g.theory_score != null || g.practice_score != null || g.final_score != null || g.result,
-	);
-	// Lượt có điểm TX/GK/CK cũ thì hiện cột cũ, còn lại hiện Lý thuyết / Thực hành
-	const legacy = grades.some((g) => g.regular_score != null || g.midterm_score != null || g.final_score != null);
-	const part = (score: number | null, flag: 'absent' | 'exempt' | null) =>
-		flag === 'absent' ? 'Vắng thi' : flag === 'exempt' ? 'Miễn thi' : num(score);
-	const pg = useClientPaging(grades);
-	return (
-		<div
-			className={`${styles.item} ${styles.clickable}`}
-			role='link'
-			tabIndex={0}
-			// Bỏ qua cú bấm / phím từ nút bên trong thẻ (phân trang bảng điểm…) — trước đây bấm
-			// đổi trang cũng nhảy sang chi tiết khóa
-			onClick={(e) => {
-				if ((e.target as HTMLElement).closest('button, a, input, select, textarea, [role="button"]')) return;
-				navigate(`/user/khoa-hoc/${c.id}`);
-			}}
-			onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && navigate(`/user/khoa-hoc/${c.id}`)}
-		>
-			<div className={styles.itemHead}>
-				<div className={styles.itemTitle}>{c.name}</div>
-				<div className={styles.badges}>
-					{c.open_exam_count > 0 && <Badge tone='pink'>{c.open_exam_count} bài kiểm tra đang mở</Badge>}
-					{c.enrollment_status !== 'approved' && cfgBadge(ENROLLMENT_STATUS_CFG[c.enrollment_status])}
-					{c.waitlist_position != null && <Badge tone='amber'>Chờ khóa sau · vị trí {c.waitlist_position}</Badge>}
-					{cfgBadge(DISPLAY_STATUS_CFG[c.display_status])}
-				</div>
-			</div>
-			<div className={styles.meta}>
-				<span>
-					{/* Khóa GPHN mở liên tục: thời gian thực hành của hồ sơ mình */}
-					Thời gian: <b>{courseDates(c)}</b>
-				</span>
-				{c.program_name && (
-					<span>
-						Chương trình: <b>{c.program_name}</b>
-						{c.class_no != null && (
-							<>
-								{' '}
-								· <b>Lớp {c.class_no}</b>
-							</>
-						)}
-					</span>
-				)}
-				{c.enrollment_status === 'approved' && c.session_count > 0 && (
-					<span>
-						Điểm danh:{' '}
-						<b>
-							{c.attended_count}/{c.session_count} buổi
-						</b>
-					</span>
-				)}
-				{c.enrollment_status === 'approved' && (
-					<span>
-						Tài liệu: <b>{c.document_count}</b>
-					</span>
-				)}
-				{c.cert_no && (
-					<span>
-						Chứng chỉ:{' '}
-						<b>
-							{c.cert_no}
-							{c.cert_status === 'revoked'
-								? ' (đã thu hồi)'
-								: c.cert_issue_date && ` — cấp ${formatDateVN(c.cert_issue_date)}`}
-						</b>
-					</span>
-				)}
-			</div>
-			{grades.length > 0 && (
-				<div className={styles.tableWrap}>
-					<table className={styles.table}>
-						<thead>
-							<tr>
-								<th className={tbl.thIdx}>STT</th>
-								<th>Bài học</th>
-								{legacy ? (
-									<>
-										<th>Thường xuyên</th>
-										<th>Giữa kỳ</th>
-										<th>Cuối kỳ</th>
-									</>
-								) : (
-									<>
-										<th>Lý thuyết</th>
-										<th>Thực hành</th>
-									</>
-								)}
-								<th>Tổng kết</th>
-								<th>Kết quả</th>
-							</tr>
-						</thead>
-						<tbody>
-							{pg.paged.map((g, i) => (
-								<tr key={i}>
-									<td className={tbl.tdIdx}>{pg.offset + i + 1}</td>
-									<td><span className={tbl.cellTitle}>{g.subject_name ?? 'Toàn khóa'}</span></td>
-									{legacy ? (
-										<>
-											<td>{num(g.regular_score)}</td>
-											<td>{num(g.midterm_score)}</td>
-											<td>{num(g.final_score)}</td>
-										</>
-									) : (
-										<>
-											<td>{part(g.theory_score, g.theory_flag)}</td>
-											<td>{part(g.practice_score, g.practice_flag)}</td>
-										</>
-									)}
-									<td>
-										<b>{num(g.score)}</b>
-									</td>
-									<td>{g.classification ?? (g.result === 'pass' ? 'Đạt' : g.result === 'fail' ? 'Chưa đạt' : (g.result ?? '—'))}</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
-					<Pagination
-						{...pg.pagination}
-						itemLabel='môn'
-					/>
-				</div>
-			)}
-		</div>
-	);
-}
-
 /** Bài tôi dạy — bài + khóa được phân công (GV chính / phụ, số tiết, số buổi đã xếp) */
 function TeachingLessons({ lessons }: { lessons: MyTeachingLesson[] }) {
 	const pg = useClientPaging(lessons);
@@ -262,94 +128,6 @@ function TeachingLessons({ lessons }: { lessons: MyTeachingLesson[] }) {
 						itemLabel='bài'
 					/>
 				</div>
-			</Card.Body>
-		</Card>
-	);
-}
-
-export function OpenCourseCard({ course: c, onOpen }: { course: OpenCourse; onOpen: () => void }) {
-	// Số ngày còn lại tới hạn đăng ký — ngày lịch giờ VN, dùng chung với các màn khác
-	const left = daysUntil(c.enrollment_end_date);
-	return (
-		<button
-			type='button'
-			className={styles.openCard}
-			onClick={onOpen}
-		>
-			<div className={styles.openTop}>
-				<span className={styles.openIcon}>
-					<BookOpenSvg />
-				</span>
-				{left == null ? (
-					<Badge tone='green'>Đang nhận đăng ký</Badge>
-				) : left <= 7 ? (
-					<Badge tone='amber'>{left <= 0 ? 'Hết hạn hôm nay' : `Còn ${left} ngày`}</Badge>
-				) : (
-					<Badge tone='green'>Hạn {formatDateVN(c.enrollment_end_date)}</Badge>
-				)}
-			</div>
-			<div className={styles.openName}>{c.name}</div>
-			<ul className={styles.openInfo}>
-				<li>
-					<CalendarSvg />
-					{range(c.start_date, c.end_date)}
-				</li>
-				<li>
-					<LayersSvg />
-					{c.programs.length > 1
-						? `${c.programs.length} chương trình để chọn`
-						: (c.program_name ?? 'Chưa chia chương trình')}
-				</li>
-				{left != null && left <= 7 && (
-					<li>
-						<ClockSvg />
-						Hạn đăng ký {formatDateVN(c.enrollment_end_date)}
-					</li>
-				)}
-			</ul>
-			<span className={styles.openCta}>
-				Xem chương trình & đăng ký <ArrowRSvg />
-			</span>
-		</button>
-	);
-}
-
-// Mở 1 khóa đang tuyển ⇒ xem chi tiết, chọn 1 chương trình rồi gửi đăng ký
-export function OpenCourseDetail({ course, onBack, onDone }: { course: OpenCourse; onBack: () => void; onDone: () => void }) {
-	const [programId, setProgramId] = useState(course.programs.length === 1 ? course.programs[0].id : '');
-	const [saving, setSaving] = useState(false);
-
-	const submit = async () => {
-		setSaving(true);
-		try {
-			await registerMyCourse(course.id, programId || undefined);
-			notify.success('Đã gửi đăng ký, vui lòng chờ phòng Đào tạo duyệt.');
-			onDone();
-		} catch (err) {
-			notify.error(err instanceof Error ? err.message : 'Đăng ký thất bại');
-			setSaving(false);
-		}
-	};
-
-	return (
-		<Card>
-			<Card.Body>
-				<CourseProgramPicker
-					course={course}
-					value={programId}
-					onChange={setProgramId}
-					onBack={onBack}
-					backLabel='Khóa học của tôi'
-					footer={
-						<Button
-							loading={saving}
-							disabled={course.programs.length > 0 && !programId}
-							onClick={submit}
-						>
-							Gửi đăng ký
-						</Button>
-					}
-				/>
 			</Card.Body>
 		</Card>
 	);
@@ -468,8 +246,8 @@ function PendingGradingCard({ onCount }: { onCount?: (n: number) => void }) {
 }
 
 export default function MyTraining() {
-	const { data, error: loadError, refetch } = useQuery(myTrainingQuery);
-	const error = loadError ? loadError.message || 'Không thể tải dữ liệu khóa học' : '';
+	// /me/training: 1 cache với trang chủ và cổng học viên (useMyTraining tự tải lại theo realtime)
+	const { data, error, reload } = useMyTraining();
 	const [pendingGrading, setPendingGrading] = useState(0);
 	// Đơn đăng ký khóa ĐTLT của tôi + nhóm cùng lớp trong khoa (lỗi tải thì coi như không có)
 	const [regs, setRegs] = useState<MyCourseRegistration[]>([]);
@@ -485,13 +263,12 @@ export default function MyTraining() {
 			.then(setGroups)
 			.catch(() => setGroups([]));
 	}, []);
-	// Lần đầu useQuery tự tải /me/training (hoặc dùng cache của trang chủ) — chỉ tải 2 danh sách đơn
 	useEffect(loadRegs, [loadRegs]);
+	useRealtimeUpdate(['course', 'course_enrollment', 'lecturer_assignment'], loadRegs);
 	const load = useCallback(() => {
-		void refetch();
+		reload();
 		loadRegs();
-	}, [refetch, loadRegs]);
-	useRealtimeUpdate(['course', 'course_enrollment', 'lecturer_assignment'], load);
+	}, [reload, loadRegs]);
 
 	// Nhân viên đăng ký qua form công khai (cùng form với ngoại viện, chọn sẵn khóa + nội viện):
 	// khai đủ thông tin, tải Đơn đăng ký học để in, ký và nộp ngày khai giảng.
@@ -630,24 +407,12 @@ export default function MyTraining() {
 
 					{showLearning && groups.length > 0 && <DepartmentProposalsCard groups={groups} />}
 
-					{showLearning && data.enrolled.length > 0 && (
-						<Card>
-							<Card.Header
-								icon={<BookOpenSvg />}
-								title='Khóa học đang tham gia'
-								sub={`${data.enrolled.length} khóa · bấm vào khóa để xem tài liệu và làm bài kiểm tra`}
-							/>
-							<Card.Body>
-								<div className={`${styles.list} ${styles.rowList}`}>
-									{data.enrolled.map((c) => (
-										<EnrolledItem
-											key={c.enrollment_id}
-											c={c}
-										/>
-									))}
-								</div>
-							</Card.Body>
-						</Card>
+					{showLearning && (data.enrolled.length > 0 || data.open_courses.length > 0) && (
+						<MyCourseTabs
+							data={data}
+							onOpenCourse={open}
+							coursePathOf={(id, tab) => `/user/khoa-hoc/${id}${tab ? `?tab=${tab}` : ''}`}
+						/>
 					)}
 
 					{showLearning && data.enrolled.some((c) => c.enrollment_status === 'approved') && <MyStudyCard />}
@@ -713,26 +478,6 @@ export default function MyTraining() {
 
 					{showTeaching && data.teaching_lessons.length > 0 && <TeachingLessons lessons={data.teaching_lessons} />}
 
-					{showLearning && data.open_courses.length > 0 && (
-						<Card>
-							<Card.Header
-								icon={<DocPlusSvg />}
-								title='Khóa học đang mở đăng ký'
-								sub='Đăng ký bằng form đăng ký khóa học — tải đơn để in, phòng Đào tạo xét duyệt'
-							/>
-							<Card.Body>
-								<div className={styles.openGrid}>
-									{data.open_courses.map((c) => (
-										<OpenCourseCard
-											key={c.id}
-											course={c}
-											onOpen={() => open(c)}
-										/>
-									))}
-								</div>
-							</Card.Body>
-						</Card>
-					)}
 				</div>
 			)}
 		</UserLayout>

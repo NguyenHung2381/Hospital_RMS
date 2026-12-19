@@ -309,7 +309,7 @@ const FORM_LAYOUTS: Record<string, Record<string, FormLayout>> = {
 			sections: [{ rows: [['program_id'], ['progress_status'], ['progress_reason'], ['note']] }, custom],
 		},
 		practice: {
-			page: { path: '/admin/practice-records', how: 'Bấm "Thêm hồ sơ" hoặc mở một hồ sơ thực hành' },
+			page: { path: '/admin/gphn', how: 'Bấm "Thêm học viên" hoặc mở một hồ sơ thực hành' },
 			sections: [
 				{ title: 'Chương trình & tiến độ', rows: [['program_id'], ['progress_status'], ['progress_reason']] },
 				{
