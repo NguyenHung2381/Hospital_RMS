@@ -216,7 +216,10 @@ export default function AdminLayout({
 		fetchBadges();
 	}, [fetchBadges]);
 
-	useRealtimeUpdate('topic', fetchBadges);
+	// "Việc của tôi" gồm cả hồ sơ trình ký tới lượt ký (sign_request) và bước duyệt của quy
+	// trình nhiều bước (workflow_instance — bước giữa chỉ chuyển việc sang người duyệt bước
+	// sau, đề tài không đổi nên không có sự kiện 'topic')
+	useRealtimeUpdate(['topic', 'sign_request', 'workflow_instance'], fetchBadges);
 
 	// Đơn đăng ký khóa học chờ duyệt (mọi khóa) — chỉ là "việc chờ bạn" với người duyệt được.
 	// Dùng chung cache với trang Đăng ký chờ duyệt.

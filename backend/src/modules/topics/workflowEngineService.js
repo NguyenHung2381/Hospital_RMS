@@ -367,40 +367,25 @@ const lockDecidableTopic = async (tx, entityId) => {
 // Ghi trong transaction của engine, có điều kiện status = 'submitted' (không còn gọi
 // topicService.update(..., true) — chế độ bỏ qua mọi kiểm tra, chạy transaction riêng):
 // không dòng nào đổi ⇒ 409, cả quyết định của bước bị hoàn tác.
-const applyOutcomeToEntity = async (tx, resource, entityId, outcome, actorId) => {
+// Sau đó chạy phần chốt kết quả DÙNG CHUNG với đường duyệt 1 bước
+// (topicApprovalService.finalizeTopicDecision: phiếu duyệt + dòng topic_progress) — cùng
+// transaction. Thông báo kết quả gửi sau commit (advance).
+const applyOutcomeToEntity = async (tx, resource, entityId, outcome, actorId, comment) => {
 	if (resource !== 'topics') return;
-	// require trong hàm để tránh vòng lặp require ở đầu file
-	const { withApprovalSync } = require('./approvalRecord');
-	/** @type {any[][]} */
-	const inputs = [];
-	const params = {
-		input(/** @type {any[]} */ ...args) {
-			inputs.push(args);
-			return params;
-		},
-	};
-	params
+	const moved = await tx
+		.request()
 		.input('id', sql.VarChar(15), entityId)
 		.input('status', sql.VarChar(15), outcome)
-		.input('actor_id', sql.VarChar(20), actorId);
-	// Đồng bộ phiếu duyệt (approvals) như đường sửa chung — cùng transaction
-	const [updateSql, ...syncSql] = withApprovalSync(
-		params,
-		`UPDATE topics SET status = @status, updated_at = ${nowSql}, updated_by = @actor_id
-		 WHERE id = @id AND status = '${TOPIC_DECIDABLE}'`,
-		entityId,
-		outcome,
-	);
-	const run = (/** @type {string} */ text) => {
-		const r = tx.request();
-		for (const a of inputs) r.input(...a);
-		return r.query(text);
-	};
-	const moved = await run(updateSql);
+		.input('actor_id', sql.VarChar(20), actorId)
+		.query(`UPDATE topics SET status = @status, updated_at = ${nowSql}, updated_by = @actor_id
+		 WHERE id = @id AND status = '${TOPIC_DECIDABLE}'`);
 	if (!moved.rowsAffected[0]) {
 		throw httpError(409, 'Đề tài không còn ở trạng thái chờ duyệt — quyết định không được ghi.');
 	}
-	for (const s of syncSql) await run(s);
+	// require trong hàm để tránh vòng lặp require ở đầu file
+	const { finalizeTopicDecision } = require('./topicApprovalService');
+	// Quy trình của engine đã được advance đóng (status = kết quả) trước khi gọi tới đây
+	await finalizeTopicDecision(tx, entityId, outcome, comment, actorId, { closeWorkflow: false });
 };
 
 // Trạng thái cuối của hồ sơ ⇒ quy trình đang chạy phải đóng ('supplement' / 'submitted' thì không)
@@ -463,14 +448,17 @@ const closeOpenInstances = async (tx, resource, entityId, outcome, actorId) => {
 
 // Người gọi được quyết định bước đang chờ khi: giữ workflows:manage, bước không
 // gán vai trò nào, hoặc đúng vai trò được phân công.
-const assertAssigned = (assigneeRoleId, actor) => {
+const isAssigned = (assigneeRoleId, actor) => {
 	// require trong hàm để tránh vòng lặp require ở đầu file (giống applyOutcomeToEntity)
 	const { hasPermission } = require('../../permissions/authz');
-	const authorized =
+	return (
 		hasPermission(actor, 'workflows', 'manage') ||
 		!assigneeRoleId ||
-		assigneeRoleId === actor.role_id;
-	if (!authorized) {
+		assigneeRoleId === actor.role_id
+	);
+};
+const assertAssigned = (assigneeRoleId, actor) => {
+	if (!isAssigned(assigneeRoleId, actor)) {
 		throw httpError(403, 'Bạn không thuộc vai trò được phân công duyệt bước này.');
 	}
 };
@@ -505,6 +493,51 @@ const assertActorMayDecide = async (resource, entityId, actor) => {
 	const task = await getCurrentTask(instance.id);
 	if (!task) throw httpError(409, 'Không tìm thấy nhiệm vụ duyệt đang chờ.');
 	assertAssigned(task.assignee_role_id, actor);
+};
+
+// "Việc của tôi" (portal/myTasksService): trong `entityIds` (hồ sơ đang chờ duyệt mà actor có
+// quyền duyệt), giữ lại hồ sơ actor được quyết định NGAY — cùng luật với assertActorMayDecide /
+// advance (chặn 403 / 409 ở /approve), tính theo lô:
+//   - không có định nghĩa active (hoặc bảng chưa migrate) ⇒ giữ tất cả: đường duyệt 1 bước;
+//   - chưa có quy trình ⇒ theo vai trò duyệt của bước 1;
+//   - quy trình đã kết thúc ⇒ chỉ người có workflows:manage;
+//   - đúng 1 nhiệm vụ chờ ⇒ theo vai trò được phân công của nhiệm vụ đó;
+//   - không có / hơn 1 nhiệm vụ chờ ⇒ bỏ (route trả 409 cho mọi người).
+// Trước đây "Việc của tôi" chỉ xét quyền topics:approve ⇒ khi bật quy trình nhiều bước, ai có
+// quyền duyệt cũng thấy mọi đề tài chờ duyệt, bấm vào thì bị 403 vì không phải bước của mình.
+const filterDecidableIds = async (resource, entityIds, actor) => {
+	const ids = [...new Set(entityIds)];
+	if (!ids.length) return ids;
+	let definition;
+	try {
+		definition = await getActiveDefinition(resource);
+	} catch (err) {
+		if (isMissingTable(err)) return ids;
+		throw err;
+	}
+	if (!definition || !definition.steps.length) return ids;
+	const pool = await getPool();
+	const req = pool.request().input('definition_id', sql.VarChar(20), definition.id);
+	ids.forEach((id, i) => req.input(`e${i}`, sql.VarChar(20), id));
+	const r = await req.query(`
+      SELECT DISTINCT ON (i.entity_id) i.entity_id, i.status,
+             (SELECT COUNT(*) FROM workflow_tasks t
+              WHERE t.instance_id = i.id AND t.status = 'pending') AS pending_count,
+             (SELECT MIN(t.assignee_role_id) FROM workflow_tasks t
+              WHERE t.instance_id = i.id AND t.status = 'pending') AS assignee_role_id
+      FROM workflow_instances i
+      WHERE i.definition_id = @definition_id
+        AND i.entity_id IN (${ids.map((_, i) => `@e${i}`).join(', ')})
+      ORDER BY i.entity_id, i.created_at DESC`);
+	const byEntity = new Map(r.recordset.map((row) => [row.entity_id, row]));
+	const { hasPermission } = require('../../permissions/authz');
+	return ids.filter((id) => {
+		const inst = byEntity.get(id);
+		if (!inst) return isAssigned(definition.steps[0].approver_role_id, actor);
+		if (inst.status !== 'in_progress') return hasPermission(actor, 'workflows', 'manage');
+		if (Number(inst.pending_count) !== 1) return false;
+		return isAssigned(inst.assignee_role_id, actor);
+	});
 };
 
 // Đổi status đề tài bằng PUT /topics/:id (topicService.update) khi đang có quy trình
@@ -597,8 +630,8 @@ const advance = async (resource, entityId, decision, actor, comment) => {
 				.query(
 					`UPDATE workflow_instances SET status = @status, updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
 				);
-			await applyOutcomeToEntity(tx, resource, entityId, decision, actor.id);
-			return { status: decision, current_step: instance.current_step };
+			await applyOutcomeToEntity(tx, resource, entityId, decision, actor.id, comment);
+			return { status: decision, current_step: instance.current_step, finished: true };
 		}
 
 		await tx
@@ -619,19 +652,31 @@ const advance = async (resource, entityId, decision, actor, comment) => {
         INSERT INTO workflow_tasks (id, instance_id, step_id, assignee_role_id, created_by)
         VALUES (@new_id, @instance_id, @step_id, @assignee_role_id, @actor_id);
       `);
-		return { status: 'in_progress', current_step: nextStep.step_order };
+		return { status: 'in_progress', current_step: nextStep.step_order, finished: false };
 	});
+	const { finished, ...state } = result;
+	// Kết quả cuối đã ghi vào đề tài ⇒ thông báo cho người tạo + thành viên (TOPIC_RESULT) như
+	// đường duyệt 1 bước — sau commit, ngoài transaction.
+	if (finished && resource === 'topics') {
+		const { notifyTopicDecision } = require('./topicApprovalService');
+		await notifyTopicDecision(entityId, decision, comment);
+		broadcast('update', { entity: 'topic' });
+	}
 	broadcast('update', { entity: 'workflow_instance' });
 	return {
 		instance_id: instance.id,
-		...result,
+		...state,
 		total_steps: definition.steps.length,
 	};
 };
 
 const getStatusForEntity = async (resource, entityId) => {
 	const pool = await getPool();
-	const definition = await getActiveDefinition(resource);
+	// Màn Phê duyệt gọi cho mọi đề tài chờ duyệt ⇒ bảng chưa migrate thì coi như không có quy trình
+	const definition = await getActiveDefinition(resource).catch((err) => {
+		if (isMissingTable(err)) return null;
+		throw err;
+	});
 	if (!definition) return null;
 	const instRes = await pool
 		.request()
@@ -641,10 +686,13 @@ const getStatusForEntity = async (resource, entityId) => {
 			'SELECT * FROM workflow_instances WHERE definition_id = @definition_id AND entity_id = @entity_id ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
 		);
 	const instance = instRes.recordset[0];
+	// Tên các bước để màn Phê duyệt hiện "Bước 2/3 · Giám đốc duyệt"
+	const steps = definition.steps.map((s) => ({ step_order: s.step_order, name: s.name }));
 	if (!instance)
 		return {
 			definition_name: definition.name,
 			total_steps: definition.steps.length,
+			steps,
 			status: null,
 			current_step: null,
 		};
@@ -655,6 +703,7 @@ const getStatusForEntity = async (resource, entityId) => {
 	return {
 		definition_name: definition.name,
 		total_steps: definition.steps.length,
+		steps,
 		status: instance.status,
 		current_step: instance.current_step,
 		tasks: tasksRes.recordset,
@@ -670,6 +719,7 @@ module.exports = {
 	removeDefinition,
 	advance,
 	assertActorMayDecide,
+	filterDecidableIds,
 	guardDirectStatusWrite,
 	closeOpenInstances,
 	closeOpenInstancesSql,

@@ -56,6 +56,21 @@ interface TopicListResponse {
 export const getApprovals = (topicId: string) =>
 	apiClient.get<Approval[]>(`/topics/${topicId}/approvals`);
 
+/** Quy trình duyệt nhiều bước của đề tài (GET /workflows/status/:id). null = không bật quy trình. */
+export interface TopicWorkflowStatus {
+	definition_name: string;
+	total_steps: number;
+	steps: { step_order: number; name: string }[];
+	/** null = chưa ai quyết định (sẽ bắt đầu ở bước 1) */
+	status: 'in_progress' | 'approved' | 'rejected' | null;
+	current_step: number | null;
+}
+
+export const getTopicWorkflowStatus = (topicId: string) =>
+	apiClient.get<TopicWorkflowStatus | null>(
+		`/workflows/status/${encodeURIComponent(topicId)}?resource=topics`,
+	);
+
 export const getApprovalTopics = (params?: {
 	page?: number;
 	limit?: number;

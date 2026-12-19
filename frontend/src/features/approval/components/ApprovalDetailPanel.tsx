@@ -16,6 +16,7 @@ import {
 	STATUS_CFG,
 } from '../utils/approvalHelpers';
 import styles from '../pages/Approval.module.css';
+import { WorkflowStepBadge } from './WorkflowStepBadge';
 import { useRevealOnSelect } from '@/shared/hooks/useRevealOnSelect';
 
 interface ApprovalDetailPanelProps {
@@ -70,6 +71,9 @@ export function ApprovalDetailPanel({
 							>
 								{STATUS_CFG[selected.status].label}
 							</Badge>
+							{selected.status === 'pending' && (
+								<WorkflowStepBadge topicId={selected.topic_id} />
+							)}
 							<Badge tone={getLevelStyle(selected.topic_level).tone}>
 								{getLevelStyle(selected.topic_level).label}
 							</Badge>
