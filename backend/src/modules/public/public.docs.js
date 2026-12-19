@@ -175,12 +175,13 @@
  * @swagger
  * /public/course-registration/lookup:
  *   post:
- *     summary: Theo dõi đơn đăng ký chỉ bằng số CCCD
+ *     summary: Theo dõi đơn đăng ký bằng số CCCD + ngày sinh
  *     tags: [Public]
  *     security: []
  *     description: >
- *       Trả mọi đơn có số CCCD khớp chính xác (mới nhất trước, tối đa 20). Không có đơn nào trả 404.
- *       Giới hạn lượt theo IP và lượt sai theo số CCCD (429 khi hết lượt). Các thao tác tiếp theo
+ *       Trả mọi đơn có số CCCD khớp chính xác và ngày sinh khớp bản khai của đơn (bản khai thiếu ngày
+ *       sinh thì so với hồ sơ học viên) — mới nhất trước, tối đa 20. Sai ngày sinh hay không có đơn nào
+ *       đều trả 404. Giới hạn lượt theo IP và lượt sai theo số CCCD (429 khi hết lượt). Các thao tác tiếp theo
  *       (tải đơn, nộp hồ sơ, sửa) vẫn gọi theo mã đăng ký kèm national_id.
  *     requestBody:
  *       required: true
@@ -188,14 +189,17 @@
  *         application/json:
  *           schema:
  *             type: object
- *             required: [national_id]
+ *             required: [national_id, dob]
  *             properties:
  *               national_id: { type: string, maxLength: 20 }
+ *               dob: { type: string, format: date, description: Ngày sinh đã khai khi đăng ký (YYYY-MM-DD) }
  *     responses:
  *       200:
  *         description: Mảng, mỗi phần tử cùng dạng phản hồi của /public/course-registration/{code}/status
+ *       400:
+ *         description: Thiếu số CCCD hoặc ngày sinh
  *       404:
- *         description: Không có đơn nào với số CCCD này
+ *         description: Không có đơn nào khớp số CCCD và ngày sinh
  *       429:
  *         description: Quá nhiều lượt tra cứu
  */

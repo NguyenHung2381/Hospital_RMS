@@ -71,8 +71,9 @@ const getStatus = asyncHandler(async (req, res) => {
 	success(res, await service.getStatus(reg));
 });
 
-// Trang Theo dõi đơn đăng ký: chỉ số CCCD ⇒ mọi đơn của CCCD đó. Lượt SAI (không có đơn) bị trừ
-// theo (CCCD + IP) và tổng theo CCCD, ngoài giới hạn theo IP ở route.
+// Trang Theo dõi đơn đăng ký: số CCCD + ngày sinh ⇒ mọi đơn của CCCD đó có ngày sinh khớp. Lượt
+// SAI (sai ngày sinh / không có đơn) bị trừ theo (CCCD + IP) và tổng theo CCCD, ngoài giới hạn theo
+// IP ở route — như Tra cứu kết quả học tập (publicPortalController.lookup).
 const NID_PER_ID_MAX = 10;
 const nidBudget = failureBudget('course-reg-nid', NID_PER_ID_MAX);
 const NID_TOO_MANY = 'Số CCCD này đã được tra cứu quá nhiều lần. Vui lòng thử lại sau 1 giờ.';
@@ -81,7 +82,7 @@ const findByNationalId = asyncHandler(async (req, res) => {
 	success(
 		res,
 		await guarded([{ budget: nidBudget, key: nid, message: NID_TOO_MANY }], req.ip, () =>
-			service.findByNationalId(nid),
+			service.findByNationalId(nid, req.body.dob),
 		),
 	);
 });

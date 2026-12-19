@@ -395,11 +395,11 @@ export const getRegistrationStatus = (code: string, proof: RegistrationProof) =>
 /** Đơn đăng ký học (.docx) in từ bản khai đã gửi — trang Theo dõi đơn (CCCD / download_token, không nhận email) */
 export const downloadRegistrationApplication = (code: string, proof: { national_id: string } | { download_token: string }) =>
 	requestBlob(registrationPath(code, 'application'), { method: 'POST', body: JSON.stringify(proof) });
-/** Trang Theo dõi đơn đăng ký: mọi đơn của 1 số CCCD (mới nhất trước); không có đơn ⇒ lỗi 404 */
-export const findRegistrationsByNationalId = (national_id: string) =>
+/** Trang Theo dõi đơn đăng ký: mọi đơn của 1 số CCCD có ngày sinh khớp (mới nhất trước); không có ⇒ lỗi 404 */
+export const findRegistrationsByNationalId = (national_id: string, dob: string) =>
 	request<RegistrationStatus[]>('/course-registration/lookup', {
 		method: 'POST',
-		body: JSON.stringify({ national_id }),
+		body: JSON.stringify({ national_id, dob }),
 	});
 /** Bản khai đầy đủ để điền sẵn form sửa (mã + CCCD / download_token, không nhận email) */
 export interface RegistrationEditable {

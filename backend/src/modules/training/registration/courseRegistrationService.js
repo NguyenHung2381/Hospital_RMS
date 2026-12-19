@@ -245,7 +245,8 @@ const listByStaff = async (userId) => {
 /**
  * Các bản khai có số CCCD đúng bằng `nationalId` (so sau khi bỏ khoảng trắng hai đầu), mới nhất
  * trước. snapshot là text JSON nên lọc thô bằng position() trong CSDL rồi so chính xác trong bộ
- * nhớ — không CAST sang jsonb (một bản khai hỏng JSON làm cả truy vấn lỗi).
+ * nhớ — không CAST sang jsonb (một bản khai hỏng JSON làm cả truy vấn lỗi). Kèm `trainee_dob`
+ * (ngày sinh hồ sơ học viên của lượt ghi danh) — tra cứu công khai đối chiếu ngày sinh.
  * @param {string} nationalId
  * @param {number} [limit]
  * @returns {Promise<Array<Record<string, any>>>}
@@ -258,7 +259,10 @@ const listByNationalId = async (nationalId, limit = 20) => {
 		.request()
 		.input('nid', sql.VarChar(20), id)
 		.query(
-			`${SELECT_REGISTRATION} WHERE position(@nid in r.snapshot) > 0 ORDER BY r.created_at DESC`,
+			`SELECT x.*, t.dob AS trainee_dob
+			 FROM (${SELECT_REGISTRATION} WHERE position(@nid in r.snapshot) > 0) x
+			 LEFT JOIN trainees t ON t.id = x.trainee_id
+			 ORDER BY x.created_at DESC`,
 		);
 	return r.recordset
 		.map(parseRow)

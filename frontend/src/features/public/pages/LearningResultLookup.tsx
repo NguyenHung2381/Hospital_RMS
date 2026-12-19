@@ -13,7 +13,7 @@ import { DatePicker } from '@/shared/components';
 import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 // Tra cứu kết quả học tập & chứng chỉ theo họ tên + CCCD + ngày sinh.
-// Theo dõi đơn đăng ký (chỉ số CCCD) là trang riêng /tra-cuu-don-dang-ky.
+// Theo dõi đơn đăng ký (số CCCD + ngày sinh) là trang riêng /tra-cuu-don-dang-ky.
 export default function LearningResultLookup() {
 	const [params] = useSearchParams();
 	const [fullName, setFullName] = useState('');
@@ -107,7 +107,7 @@ export default function LearningResultLookup() {
 				Họ tên không phân biệt chữ hoa/thường.
 				<br />
 				Vừa nộp đơn và muốn biết đơn đang ở bước nào, nộp bổ sung hồ sơ? Dùng{' '}
-				<Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> (chỉ cần số CCCD).
+				<Link to='/tra-cuu-don-dang-ky'>Theo dõi đơn đăng ký</Link> (số CCCD và ngày sinh).
 			</p>
 
 			{results && (

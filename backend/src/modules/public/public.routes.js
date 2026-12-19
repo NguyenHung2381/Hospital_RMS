@@ -273,6 +273,8 @@ router.post(
 			.notEmpty()
 			.withMessage('Vui lòng nhập số CCCD đã khai khi đăng ký')
 			.isLength({ max: 20 }),
+		// Yếu tố thứ 2 (như /lookup): chỉ CCCD thì dò được đơn của người khác
+		body('dob').isISO8601().withMessage('Vui lòng nhập ngày sinh đã khai khi đăng ký'),
 	],
 	validate,
 	regCtrl.findByNationalId,
