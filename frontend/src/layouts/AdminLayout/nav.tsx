@@ -146,9 +146,10 @@ export const SECTION_TABS: Record<string, SectionTab[]> = {
 		{ to: '/admin/dtlt/hoc-vien', label: 'Học viên', perm: 'trainees:read' },
 	],
 	// Màn chính 1 bảng mọi học viên → đợt đăng ký (chương trình mở + QR) → theo dõi hằng ngày.
-	// Tất cả hồ sơ / Nhập kết quả vòng / Báo cáo năm trùng việc với màn chính nên không còn tab —
-	// mở bằng nút trên màn Thực hành. Đợt đăng ký = khóa GPHN (trang khóa cũ /admin/practice-batches
-	// vẫn mở được bằng link, không còn tab).
+	// Nhập kết quả vòng / Báo cáo năm mở bằng nút trên màn Thực hành, không có tab. Danh sách
+	// "Tất cả hồ sơ" cũ (/admin/practice-records) đã gộp vào màn chính — link cũ chuyển hướng về đó.
+	// Đợt đăng ký = khóa GPHN (trang khóa cũ /admin/practice-batches vẫn mở được bằng link, không
+	// còn tab: là đường duy nhất tới trang chi tiết khóa GPHN và là đích nút "Danh sách" ở đó).
 	gphn: [
 		{
 			to: '/admin/gphn',

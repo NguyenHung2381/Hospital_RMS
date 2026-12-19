@@ -1,20 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { getMyTraining, type MyTraining } from '../../portal/api/meApi';
+import { myTrainingQuery } from '../../portal/api/meApi';
 
-/** Dữ liệu cổng học viên: khóa đang học, lịch 30 ngày tới, khóa đang mở đăng ký. */
+/**
+ * Dữ liệu /me/training (khóa đang học / giảng dạy, lịch 30 ngày tới, khóa đang mở đăng ký) — dùng
+ * chung cho cổng học viên và "Khóa học của tôi" cổng nhân viên: 1 cache react-query với trang chủ.
+ */
 export function useMyTraining() {
-	const [data, setData] = useState<MyTraining | null>(null);
-	const [error, setError] = useState('');
-	const load = useCallback(() => {
-		getMyTraining()
-			.then((d) => {
-				setData(d);
-				setError('');
-			})
-			.catch((err) => setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu khóa học'));
-	}, []);
-	useEffect(load, [load]);
-	useRealtimeUpdate(['course', 'course_enrollment', 'class_session'], load);
-	return { data, error, reload: load };
+	const { data, error: loadError, refetch } = useQuery(myTrainingQuery);
+	const reload = useCallback(() => void refetch(), [refetch]);
+	useRealtimeUpdate(['course', 'course_enrollment', 'class_session', 'lecturer_assignment'], reload);
+	return {
+		data: data ?? null,
+		error: loadError ? loadError.message || 'Không thể tải dữ liệu khóa học' : '',
+		reload,
+	};
 }

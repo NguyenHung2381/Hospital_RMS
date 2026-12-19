@@ -213,14 +213,8 @@ const REF_ROUTES = new Map([
 	['sign_request', (id) => `/user/trinh-ky/${id}`],
 	['course', (id, who) => `${who.trainee ? '/hoc-vien' : '/user'}/khoa-hoc/${id}`],
 	['practice_record', (id, who) => (who.canReadCourses ? `/admin/practice-records/${id}` : null)],
-	[
-		'practice_board',
-		(_id, who) => (who.canReadCourses ? '/admin/practice-records?phase=switch' : null),
-	],
-	[
-		'practice_completed',
-		(_id, who) => (who.canReadCourses ? '/admin/practice-records?stage=completed' : null),
-	],
+	['practice_board', (_id, who) => (who.canReadCourses ? '/admin/gphn?show=switch' : null)],
+	['practice_completed', (_id, who) => (who.canReadCourses ? '/admin/gphn?show=completed' : null)],
 ]);
 
 /** Đường dẫn tuyệt đối (APP_URL) tới trang của đối tượng thông báo. */

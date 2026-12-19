@@ -124,9 +124,9 @@ export default function UserNotifications() {
 			: n.ref_type === 'practice_record' && n.ref_id
 				? { to: `/admin/practice-records/${encodeURIComponent(n.ref_id)}`, label: 'Mở hồ sơ thực hành' }
 				: n.ref_type === 'practice_board'
-					? { to: '/admin/practice-records?phase=switch', label: 'Xem học viên sắp chuyển khoa' }
+					? { to: '/admin/gphn?show=switch', label: 'Xem học viên sắp chuyển khoa' }
 					: n.ref_type === 'practice_completed'
-						? { to: '/admin/practice-records?stage=completed', label: 'Xem học viên đã hoàn thành' }
+						? { to: '/admin/gphn?show=completed', label: 'Xem học viên đã hoàn thành' }
 						: null;
 
 	// Đề tài / khóa học: mở thẳng trang của người nhận. Loại khác không có trang ở cổng này
