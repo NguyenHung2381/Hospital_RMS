@@ -26,6 +26,8 @@ const ROLES = {
 	],
 };
 const USERS = { UIMP: 'RIMP', UCME: 'RCME' };
+// Số buổi của hội nghị (Phụ lục I: đại biểu 1,5 giờ / buổi) — null = chưa khai
+let sessionCount = null;
 
 install(async (text, inputs) => {
 	if (/token_version, must_change_password/.test(text)) {
@@ -48,8 +50,17 @@ install(async (text, inputs) => {
 	if (/FROM permissions p\s+INNER JOIN role_permissions/.test(text))
 		return ROLES[inputs.role_id] || [];
 	if (/SELECT id, code FROM roles/.test(text)) return [{ id: 'VT10', code: 'trainee' }];
-	if (/SELECT id, event_year, grants_cme, cme_default_credits FROM seminars/.test(text))
-		return [{ id: 'SEM1', event_year: 2026, grants_cme: true, cme_default_credits: 6 }];
+	if (/SELECT id, event_year, grants_cme, cme_default_credits\b.* FROM seminars/.test(text))
+		return [
+			{
+				id: 'SEM1',
+				event_year: 2026,
+				grants_cme: true,
+				cme_default_credits: 6,
+				event_type: 'hoi_nghi',
+				session_count: sessionCount,
+			},
+		];
 	return [];
 });
 require('../../src/modules/persons/personService').syncPerson = async () => {};
@@ -143,4 +154,28 @@ test('không gửi issue_cme: người chỉ có import nhập bình thường, 
 	assert.equal(r.data.inserted, 2);
 	assert.equal(names().includes('issueCme'), false);
 	assert.doesNotMatch(r.data.warnings.join('\n'), /không có quyền cấp số CME/);
+});
+
+test('số giờ gõ tay lệch mức Phụ lục I: vẫn giữ số đã nhập, chỉ cảnh báo ở bản xem trước', async () => {
+	try {
+		sessionCount = 1; // 1 buổi ⇒ đại biểu 1,5 giờ; file ghi 3
+		const off = await importAs('UIMP', { dry_run: '1' });
+		assert.equal(off.status, 200);
+		assert.equal(off.data.summary.credits_off_scale, 2);
+		assert.deepEqual(
+			off.data.rows.map((r) => r.cme_credits),
+			[3, 3],
+		);
+		assert.match(
+			off.data.warnings[0],
+			/Số giờ tín chỉ 3 khác mức quy đổi Phụ lục I .*1 buổi × 1,5 giờ: 1,5/,
+		);
+
+		sessionCount = 2; // 2 buổi ⇒ 3 giờ: khớp
+		const ok = await importAs('UIMP', { dry_run: '1' });
+		assert.equal(ok.data.summary.credits_off_scale, 0);
+		assert.ok(!ok.data.warnings.some((w) => /Phụ lục I/.test(w)));
+	} finally {
+		sessionCount = null;
+	}
 });

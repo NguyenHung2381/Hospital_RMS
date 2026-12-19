@@ -1,4 +1,5 @@
-const { getPool, sql, nowSql, outerApply } = require('../../config/db');
+const { getPool, sql, nowSql } = require('../../config/db');
+const { earnedByUserSql, requiredCreditsSql } = require('./cmeCreditSource');
 const { randomId } = require('../../utils/idGenerator');
 const { broadcast } = require('../events/eventService');
 const { isDeptAccountSql } = require('../../utils/deptAccount');
@@ -70,45 +71,27 @@ const remove = async (id) => {
 	broadcast('update', { entity: 'cme_requirement' });
 };
 
-// Danh sách nhân sự CHƯA đạt ngưỡng tín chỉ CME của năm — ưu tiên ngưỡng
-// riêng theo khoa/phòng, nếu khoa chưa cấu hình thì dùng ngưỡng toàn viện
-// (department_id NULL). Nhân sự thuộc khoa/phòng không có ngưỡng nào áp dụng
-// (không có cả ngưỡng riêng lẫn ngưỡng toàn viện) thì bỏ qua, không tính "chưa đạt".
-// earned_credits cộng dồn 2 nguồn: seminar_participants.cme_credits (CME qua
-// sự kiện) + cme_records.credits (CME ghi nhận độc lập, không qua seminar —
-// xem cmeRecordService.js).
+// Danh sách nhân sự CHƯA đạt ngưỡng tín chỉ CME của năm — ngưỡng tra bằng
+// cmeCreditSource.requiredCreditsSql (riêng khoa/phòng, không có thì toàn viện). Nhân sự
+// không có ngưỡng nào áp dụng thì bỏ qua, không tính "chưa đạt".
+// earned_credits = tổng giờ đã được tính trong năm (cme_year / cme_records.year) từ nguồn chung
+// cmeCreditSource.js — cùng số với báo cáo Excel và trang CME cá nhân.
 const getComplianceReport = async (year) => {
 	const pool = await getPool();
 	const result = await pool.request().input('year', sql.Int, Number(year)).query(`
-    SELECT u.id, u.full_name, u.department_id, d.name AS department_name,
-           req.required_credits,
-           COALESCE(SUM(CASE WHEN p.cme_year = @year THEN p.cme_credits ELSE 0 END), 0)
-             + COALESCE(cr.manual_credits, 0) AS earned_credits
-    FROM users u
-    LEFT JOIN departments d ON d.id = u.department_id
-    LEFT JOIN seminar_participants p ON p.user_id = u.id
-    ${outerApply(
-			`
-      SELECT SUM(credits) AS manual_credits FROM cme_records WHERE user_id = u.id AND year = @year AND approval_status = 'approved'
-    `,
-			'cr',
-		)}
-    ${outerApply(
-			`
-      SELECT required_credits
-      FROM cme_requirements
-      WHERE year = @year AND (department_id = u.department_id OR department_id IS NULL)
-      ORDER BY CASE WHEN department_id IS NOT NULL THEN 0 ELSE 1 END OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
-    `,
-			'req',
-		)}
-    WHERE u.is_active = 'true' AND req.required_credits IS NOT NULL
-      -- Bỏ tài khoản khoa/phòng: tài khoản dùng chung, không phải nhân sự
-      AND NOT ${isDeptAccountSql('u')}
-    GROUP BY u.id, u.full_name, u.department_id, d.name, req.required_credits, cr.manual_credits
-    HAVING COALESCE(SUM(CASE WHEN p.cme_year = @year THEN p.cme_credits ELSE 0 END), 0)
-             + COALESCE(cr.manual_credits, 0) < req.required_credits
-    ORDER BY d.name, u.full_name
+    SELECT t.* FROM (
+      SELECT u.id, u.full_name, u.department_id, d.name AS department_name,
+             ${requiredCreditsSql('u.department_id', '@year')} AS required_credits,
+             COALESCE(e.earned, 0) AS earned_credits
+      FROM users u
+      LEFT JOIN departments d ON d.id = u.department_id
+      LEFT JOIN ${earnedByUserSql('x.year = @year')} e ON e.user_id = u.id
+      WHERE u.is_active = 'true'
+        -- Bỏ tài khoản khoa/phòng: tài khoản dùng chung, không phải nhân sự
+        AND NOT ${isDeptAccountSql('u')}
+    ) t
+    WHERE t.required_credits IS NOT NULL AND t.earned_credits < t.required_credits
+    ORDER BY t.department_name, t.full_name
   `);
 	return result.recordset;
 };

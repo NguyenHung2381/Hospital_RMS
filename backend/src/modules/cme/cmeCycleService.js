@@ -5,9 +5,9 @@
  *   - cài đặt hệ thống CME_CYCLE_YEARS (5) và CME_MIN_HOURS (120);
  *   - nhân sự đang hoạt động (bỏ tài khoản khoa/phòng dùng chung) + ngày cấp giấy phép
  *     hành nghề (staff_practice_licenses.issued_date);
- *   - giờ tín chỉ đã có trong chu kỳ của từng người, cộng dồn 2 nguồn giống
- *     cmeRequirementService.getComplianceReport: cme_records đã duyệt (ngày hoạt động)
- *     và seminar_participants đã được cấp CME (cme_year có giá trị; ngày cấp).
+ *   - giờ tín chỉ đã có trong chu kỳ của từng người, đọc từ nguồn chung cmeCreditSource.js
+ *     (cùng nguồn với ngưỡng năm / báo cáo / CME của tôi) — nhưng theo NGÀY (activity_date:
+ *     ngày hoạt động / ngày cấp số CME), không theo cột năm: chu kỳ là khoảng ngày (xem đó).
  * Tổng cộng 2 câu SQL cho cả báo cáo (không N+1): câu 1 lấy nhân sự, câu 2 tổng hợp giờ
  * của mọi người một lượt (chu kỳ từng người truyền vào dưới dạng mảng JSON).
  * Khác getComplianceReport: tính theo chu kỳ của từng người, không dùng ngưỡng nhập tay
@@ -18,6 +18,7 @@ const { deptAccountJoinSql, isDeptAccountJoinedSql } = require('../../utils/dept
 const { paging } = require('../../utils/paging');
 const { todayKeyVN } = require('../../utils/vnDate');
 const logger = require('../../config/logger');
+const { CME_CREDIT_ROWS_SQL } = require('./cmeCreditSource');
 const systemSettingService = require('../settings/systemSettingService');
 const {
 	DEFAULT_CYCLE_YEARS,
@@ -136,17 +137,9 @@ const loadEarned = async (cycles) => {
 			['ys', 'INT'],
 			['ye', 'INT'],
 		])}
-    JOIN (
-      SELECT r.user_id, r.credits, r.activity_date, r.year AS yr
-      FROM cme_records r
-      WHERE r.approval_status = 'approved'
-      UNION ALL
-      SELECT p.user_id, p.cme_credits, p.cme_issued_date, p.cme_year
-      FROM seminar_participants p
-      WHERE p.user_id IS NOT NULL AND p.cme_year IS NOT NULL AND p.cme_credits IS NOT NULL
-    ) x ON x.user_id = j.id
+    JOIN (${CME_CREDIT_ROWS_SQL}) x ON x.user_id = j.id
      AND ((x.activity_date IS NOT NULL AND x.activity_date BETWEEN j.s AND j.e)
-       OR (x.activity_date IS NULL AND x.yr BETWEEN j.ys AND j.ye))
+       OR (x.activity_date IS NULL AND x.year BETWEEN j.ys AND j.ye))
     GROUP BY j.id
   `);
 	for (const row of result.recordset)

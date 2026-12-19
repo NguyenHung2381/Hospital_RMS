@@ -2,13 +2,20 @@
  * trainingReportService.js — báo cáo Đào tạo theo năm cho trang Báo cáo:
  *   1. courses()  — tổng hợp từng khóa học (trạng thái, chương trình, sĩ số, kết quả, chứng chỉ)
  *   2. trainees() — danh sách học viên đã duyệt + điểm, xếp loại, chuyên cần
- * Năm của khóa = năm ngày bắt đầu (chưa có ngày bắt đầu thì lấy ngày tạo).
+ * Năm của khóa = năm ngày bắt đầu (chưa có ngày bắt đầu thì lấy ngày tạo) — courseInYearSql,
+ * dùng chung với số "học viên năm nay" của dashboard Đào tạo.
  */
 const { getPool, sql, outerApply, datePart } = require('../../../config/db');
 const { COURSE_DISPLAY_STATUS } = require('../courses/courseService');
 const { SESSION_IN_PROGRAM_SQL } = require('../courses/sessionScope');
 
-const COURSE_IN_YEAR = `(@year IS NULL OR ${datePart('YEAR', 'COALESCE(c.start_date, c.created_at)')} = @year)`;
+/**
+ * Khóa (alias) thuộc năm: năm ngày bắt đầu, chưa có thì năm ngày tạo. Năm NULL = mọi năm.
+ * @param {string} [alias] @param {string} [yearParam]
+ */
+const courseInYearSql = (alias = 'c', yearParam = '@year') =>
+	`(${yearParam} IS NULL OR ${datePart('YEAR', `COALESCE(${alias}.start_date, ${alias}.created_at)`)} = ${yearParam})`;
+const COURSE_IN_YEAR = courseInYearSql();
 
 /** @param {number|null} year */
 const courses = async (year) => {
@@ -63,4 +70,4 @@ const trainees = async (year) => {
 	return r.recordset;
 };
 
-module.exports = { courses, trainees };
+module.exports = { courses, trainees, courseInYearSql };

@@ -38,8 +38,11 @@ const TRAINING_FIELD_TYPES = {
 	lesson_hours: sql.Decimal(4, 1),
 };
 
-// Tập huấn: 1 tiết = 1 giờ tín chỉ CME (Phụ lục I TT 32/2023/TT-BYT) — số tiết
+// Tập huấn: 1 tiết = 1 giờ tín chỉ CME (Phụ lục I mục 1.1 TT 32/2023/TT-BYT) — số tiết
 // ghi đè tín chỉ mặc định để issueCme cấp đúng số giờ.
+// KHÁC khóa học CÓ CHỦ ĐÍCH (quyết định 19/12/2026, giữ nguyên): khóa ĐTLT / CTCV nhân số tiết
+// với hệ số mục DT_KHOAHOC sửa được ở danh mục (training/courses/courseCreditSql.js), còn tập
+// huấn cố định 1 tiết = 1 giờ, không đọc hệ số đó — đổi hệ số danh mục không đổi giờ tập huấn.
 const applyLessonCredits = (data) =>
 	data.event_type === 'training' && data.lesson_hours != null && data.lesson_hours !== ''
 		? { ...data, cme_default_credits: data.lesson_hours }

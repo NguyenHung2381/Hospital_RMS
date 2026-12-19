@@ -510,6 +510,8 @@ export interface ParticipantImportResult {
 		existing?: number;
 		/** Dòng chỉ ghi MNV mà không có cán bộ đang làm việc mang mã đó — bỏ qua */
 		skipped_invalid?: number;
+		/** Số giờ gõ tay lệch mức quy đổi Phụ lục I TT 32 (vẫn lưu, chỉ cảnh báo) */
+		credits_off_scale?: number;
 	};
 	inserted?: number;
 	/** Số dòng bỏ qua vì đã có trong danh sách / lặp lại trong file */

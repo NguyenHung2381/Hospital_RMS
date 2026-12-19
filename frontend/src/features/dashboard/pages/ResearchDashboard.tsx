@@ -120,7 +120,7 @@ export default function ResearchDashboard() {
 						icon: TopicSvg,
 						label: 'Tổng hồ sơ NCKH',
 						value: fmt(total),
-						context: `${fmt(articleCount('de_tai'))} đề tài · ${fmt(articleCount('bai_bao'))} bài báo · ${fmt(summary?.topics_this_year)} năm ${year}`,
+						context: `${fmt(articleCount('de_tai'))} đề tài · ${fmt(articleCount('bai_bao'))} bài báo · ${fmt(summary?.topics_this_year)} thuộc đợt năm ${year}`,
 						to: '/admin/topics',
 					},
 					{

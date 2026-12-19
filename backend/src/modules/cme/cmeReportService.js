@@ -11,17 +11,18 @@
  * Các sheet danh sách có AutoFilter + cố định hàng tiêu đề; dòng tổng dùng SUBTOTAL nên
  * tự cộng theo kết quả lọc.
  * Phiếu CME cá nhân (personal) chỉ gồm BC tổng, BC chi tiết, DS hoạt động.
- * Cộng dồn 2 nguồn giống cmeRequirementService.getComplianceReport: tham dự hội
- * thảo đã cấp CME (seminar_participants.cme_year) + ghi nhận độc lập đã duyệt.
+ * Giờ tín chỉ và ngưỡng đọc từ nguồn chung cmeCreditSource.js (cùng số với trang ngưỡng và
+ * CME của tôi): tham dự hội thảo đã có số CME + ghi nhận độc lập đã duyệt, theo năm.
  * Dùng cho file xuất trang Ghi nhận CME (toàn viện) và phiếu CME cá nhân (userId).
  */
 const { getPool, sql, queryAll, nstr } = require('../../config/db');
 const { deptAccountJoinSql, isDeptAccountJoinedSql } = require('../../utils/deptAccount');
 const { httpError } = require('../../utils/httpError');
+const { SEMINAR_GROUP_ID, CME_CREDIT_ROWS_SQL, requiredCreditsSql } = require('./cmeCreditSource');
 
 // Tín chỉ hội thảo/hội nghị thuộc nhóm "Khóa đào tạo, bồi dưỡng ngắn hạn, hội nghị, hội thảo"
 const SEMINAR_GROUP = {
-	id: 'CME_DAOTAO',
+	id: SEMINAR_GROUP_ID,
 	name: 'Khóa đào tạo, bồi dưỡng ngắn hạn, hội nghị, hội thảo về y khoa',
 };
 const NO_GROUP = { id: '__none__', name: 'Chưa phân loại' };
@@ -95,16 +96,9 @@ const getData = async ({ year, fromYear, toYear: to, userId, department, search 
     FROM users u
     LEFT JOIN departments d ON d.id = u.department_id
     LEFT JOIN (
-      SELECT p.user_id, '${SEMINAR_GROUP.id}' AS group_id, p.cme_year AS year, p.cme_credits AS credits
-      FROM seminar_participants p
-      WHERE p.cme_year IS NOT NULL AND COALESCE(p.cme_credits, 0) > 0
-        AND (@from IS NULL OR p.cme_year >= @from) AND (@to IS NULL OR p.cme_year <= @to)
-      UNION ALL
-      SELECT r.user_id, c.group_id, r.year, r.credits
-      FROM cme_records r
-      LEFT JOIN cme_credit_categories c ON c.id = r.category_id
-      WHERE r.approval_status = 'approved'
-        AND (@from IS NULL OR r.year >= @from) AND (@to IS NULL OR r.year <= @to)
+      SELECT c.user_id, c.group_id, c.year, c.credits
+      FROM (${CME_CREDIT_ROWS_SQL}) c
+      WHERE (@from IS NULL OR c.year >= @from) AND (@to IS NULL OR c.year <= @to)
     ) x ON x.user_id = u.id
     ${deptAccountJoinSql('u')}
     WHERE (@uid IS NULL OR u.id = @uid) AND (@dept IS NULL OR d.name = @dept)
@@ -115,29 +109,21 @@ const getData = async ({ year, fromYear, toYear: to, userId, department, search 
     ORDER BY d.name, u.full_name
 		`,
 			`
-    SELECT x.*
-    FROM (
-      SELECT p.user_id, ${nstr('Hội thảo/Hội nghị')} AS source, '${SEMINAR_GROUP.id}' AS group_id, NULL AS category_name,
-             s.title, p.participation_type AS role, s.start_date AS from_date, s.end_date AS to_date,
-             p.cme_year AS year, p.cme_credits AS credits, p.cme_certificate_no AS cert_no
-      FROM seminar_participants p
-      JOIN seminars s ON s.id = p.seminar_id
-      WHERE p.cme_year IS NOT NULL AND COALESCE(p.cme_credits, 0) > 0
-        AND (@from IS NULL OR p.cme_year >= @from) AND (@to IS NULL OR p.cme_year <= @to)
-      UNION ALL
-      SELECT r.user_id, ${nstr('Ghi nhận độc lập')}, c.group_id, c.name,
-             r.title, r.role, r.activity_date, r.end_date, r.year, r.credits, NULL
-      FROM cme_records r
-      LEFT JOIN cme_credit_categories c ON c.id = r.category_id
-      WHERE r.approval_status = 'approved'
-        AND (@from IS NULL OR r.year >= @from) AND (@to IS NULL OR r.year <= @to)
-    ) x
+    SELECT x.user_id,
+           CASE WHEN x.source = 'seminar' THEN ${nstr('Hội thảo/Hội nghị')} ELSE ${nstr('Ghi nhận độc lập')} END AS source,
+           x.group_id, x.category_name, x.title, x.role, x.from_date, x.to_date, x.year, x.credits, x.cert_no
+    FROM (${CME_CREDIT_ROWS_SQL}) x
     WHERE (@uid IS NULL OR x.user_id = @uid)
+      AND (@from IS NULL OR x.year >= @from) AND (@to IS NULL OR x.year <= @to)
     ORDER BY x.year, x.from_date, x.title
 		`,
 			`
-    SELECT year, department_id, required_credits FROM cme_requirements
-    WHERE (@from IS NULL OR year >= @from) AND (@to IS NULL OR year <= @to)
+    -- Ngưỡng đã tra sẵn cho từng (năm có cấu hình × khoa/phòng, kể cả "không khoa")
+    SELECT y.year, dd.department_id,
+           ${requiredCreditsSql('dd.department_id', 'y.year')} AS required_credits
+    FROM (SELECT DISTINCT year FROM cme_requirements
+          WHERE (@from IS NULL OR year >= @from) AND (@to IS NULL OR year <= @to)) y
+    CROSS JOIN (SELECT id AS department_id FROM departments UNION ALL SELECT NULL) dd
 		`,
 		],
 	);
@@ -159,19 +145,14 @@ const getData = async ({ year, fromYear, toYear: to, userId, department, search 
 		years = [...found].map(Number).sort((a, b) => a - b);
 	}
 
-	// Ngưỡng từng năm: ưu tiên theo khoa/phòng, không có thì dùng ngưỡng toàn viện
-	/** @type {Map<number, Map<string|null, number>>} */
-	const reqByYear = new Map();
-	for (const x of reqRows) {
-		if (!reqByYear.has(x.year)) reqByYear.set(x.year, new Map());
-		reqByYear.get(x.year)?.set(x.department_id ?? null, Number(x.required_credits));
-	}
+	// Ngưỡng từng năm của từng khoa đã tra bằng requiredCreditsSql (khoa trước, rồi toàn viện)
+	/** @type {Map<string, number>} */
+	const reqByKey = new Map();
+	for (const x of reqRows)
+		if (x.required_credits != null)
+			reqByKey.set(`${x.year}|${x.department_id ?? ''}`, Number(x.required_credits));
 	/** @param {string|null} deptId @param {number} y */
-	const requiredOf = (deptId, y) => {
-		const m = reqByYear.get(y);
-		if (!m) return null;
-		return m.has(deptId) ? (m.get(deptId) ?? null) : (m.get(null) ?? null);
-	};
+	const requiredOf = (deptId, y) => reqByKey.get(`${y}|${deptId ?? ''}`) ?? null;
 	/** @param {string|null} deptId */
 	const requiredByYear = (deptId) => {
 		/** @type {Record<number, number>} */

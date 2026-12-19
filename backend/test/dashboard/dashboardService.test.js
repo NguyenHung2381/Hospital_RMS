@@ -296,6 +296,69 @@ test('getTrainingStats: mọi số đếm học viên bỏ hồ sơ đã ẩn (h
 	await svc.getTrainingStats();
 	const [kpi, , byType] = log.at(-1).text.split(';\n');
 	assert.match(kpi, /is_active = 'true' AND hidden_at IS NULL\) AS total_trainees/);
-	assert.match(kpi, /FROM trainees WHERE hidden_at IS NULL[\s\S]*?AS trainees_this_year/);
+	assert.match(
+		kpi,
+		/JOIN trainees t ON t\.id = e\.trainee_id AND t\.hidden_at IS NULL[\s\S]*?AS trainees_this_year/,
+	);
 	assert.match(byType, /t\.is_active = 'true' AND t\.hidden_at IS NULL/);
+});
+
+// Đợt 4 chống chồng chéo (19/12/2026): mỗi chỉ số "trong năm" 1 cách tính, chung với trang Báo cáo
+test('mốc năm: đề tài theo năm của đợt (không theo ngày tạo), học viên theo năm bắt đầu khóa', async () => {
+	const { todayVN } = require('../../src/utils/vnDate');
+	const thisYear = todayVN().getUTCFullYear();
+	await require('../../src/utils/cache').invalidate('dash:');
+
+	next = [[{}], [], [], [], [], []];
+	await svc.getOverviewStats();
+	const overview = kpiSql();
+	assert.match(
+		overview,
+		/\(SELECT COUNT\(\*\) FROM \(\s*SELECT t\.id[\s\S]*?LEFT JOIN research_rounds r ON r\.id = t\.round_id\s+WHERE @year IS NULL OR r\.year = @year\) t\) AS topics_this_year/,
+	);
+	assert.doesNotMatch(overview, /created_at\)\) AS INTEGER\) = @year\) AS topics_this_year/);
+
+	next = STATS_SETS();
+	await svc.getStats(2024);
+	const summary = log.at(-1).text.split(';\n').at(-1);
+	assert.match(
+		summary,
+		/WHERE @current_year IS NULL OR r\.year = @current_year\) t\) AS topics_this_year/,
+	);
+	assert.doesNotMatch(summary, /YEAR FROM t\.created_at/);
+	assert.equal(lastInputs().current_year, thisYear);
+	assert.equal(lastInputs().year, 2024);
+
+	next = [[{}], [], [], [], [], []];
+	await svc.getTrainingStats();
+	const training = kpiSql();
+	assert.match(
+		training,
+		/COUNT\(DISTINCT e\.trainee_id\)[\s\S]*?e\.status = 'approved' AND \(@year IS NULL OR CAST\(EXTRACT\(YEAR FROM COALESCE\(c\.start_date, c\.created_at\)\) AS INTEGER\) = @year\)\) AS trainees_this_year/,
+	);
+	assert.equal(lastInputs().year, thisYear);
+});
+
+test('hội thảo: người dự = số nhập tay nếu có (như Báo cáo); đã cấp CME = có số trong sổ (cme_seq)', async () => {
+	await require('../../src/utils/cache').invalidate('dash:');
+	next = [[{}], [], [], [], []];
+	await svc.getSeminarStats();
+	const seminar = log.at(-1).text;
+	next = [[{}], [], [], [], [], []];
+	await svc.getOverviewStats();
+	const overview = log.at(-1).text;
+	for (const text of [seminar, overview]) {
+		assert.match(
+			text,
+			/SUM\(COALESCE\(s\.manual_participant_count,[\s\S]*?AS participants_this_year/,
+		);
+		assert.match(text, /p\.cme_year = @year AND p\.cme_seq IS NOT NULL\) AS cme_issued_this_year/);
+		assert.doesNotMatch(text, /cme_status IN/, 'không đếm theo trạng thái trao giấy');
+	}
+	assert.match(
+		seminar,
+		/SUM\(COALESCE\(s\.manual_internal_count,[\s\S]*?AS internal_participants_this_year/,
+	);
+	assert.match(seminar, /SUM\(COALESCE\(s\.manual_participant_count,[\s\S]*?AS participants\s/);
+	assert.match(seminar, /SUM\(CASE WHEN sp\.cme_seq IS NOT NULL THEN 1 ELSE 0 END\) AS cme_cnt/);
 });
