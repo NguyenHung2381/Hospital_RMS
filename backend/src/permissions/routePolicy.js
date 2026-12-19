@@ -215,8 +215,6 @@ module.exports = {
 			'Tăng lượt tải tài liệu — service kiểm tra tài liệu công khai + ghi danh đã duyệt',
 		[`PATCH ${API}/me/program-documents/:docId/download`]:
 			'Tăng lượt tải tài liệu chương trình — service kiểm tra tài liệu công khai + chương trình thuộc khóa mình đã được duyệt',
-		[`POST ${API}/me/courses/:id/register`]:
-			'Tự đăng ký khóa học — service chỉ nhận khóa bật đăng ký công khai, trong cửa sổ đăng ký, trạng thái chờ duyệt',
 		[`GET ${API}/me/course-registrations`]:
 			'Đơn đăng ký khóa học của chính mình (courseRegistrationService.listByStaff(req.user.id))',
 		[`GET ${API}/me/course-registrations/:enrollmentId/application`]:

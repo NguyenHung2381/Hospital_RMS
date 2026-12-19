@@ -133,17 +133,6 @@ router.patch(
 	}),
 );
 
-router.post(
-	'/courses/:id/register',
-	asyncHandler(async (req, res) => {
-		return created(
-			res,
-			await portalService.registerCourse(req.params.id, req.user, req.body?.program_id || null),
-			'Đã gửi đăng ký, chờ duyệt',
-		);
-	}),
-);
-
 // ─── Đơn đăng ký khóa đào tạo liên tục của tôi (form /dang-ky-khoa-hoc) ───────
 // registrationPortalService: bản khai của người khác / nhóm không được xem trả 404.
 const registrationPortalService = require('./registrationPortalService');

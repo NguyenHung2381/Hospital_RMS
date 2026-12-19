@@ -60,8 +60,9 @@ const COURSE_PARAM = 'khoa';
 // Trang của từng loại khóa — link ?khoa=… trỏ nhầm trang thì chuyển sang trang đúng
 const PAGE_OF: Record<CourseKind, string> = { cme: '/dang-ky-khoa-hoc', gphn: '/dang-ky-thuc-hanh' };
 const kindOf = (c: PublicCourse): CourseKind => c.kind ?? 'cme';
-// Cổng nhân viên dẫn sang với ?doi-tuong=noi-vien
+// Cổng nhân viên dẫn sang với ?doi-tuong=noi-vien, cổng học viên với ?doi-tuong=ngoai-vien
 const SOURCE_PARAM = 'doi-tuong';
+const SOURCE_OF_PARAM: Record<string, 'internal' | 'external'> = { 'noi-vien': 'internal', 'ngoai-vien': 'external' };
 
 type Errors = Record<string, string | undefined>;
 
@@ -153,7 +154,7 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 	const captcha = useCaptcha();
 	const [form, setForm] = useState<RegForm>(() => ({
 		...(draft?.form ?? EMPTY_FORM),
-		source: draft?.form.source || (params.get(SOURCE_PARAM) === 'noi-vien' ? 'internal' : ''),
+		source: draft?.form.source || (SOURCE_OF_PARAM[params.get(SOURCE_PARAM) ?? ''] ?? ''),
 	}));
 	const [staff, setStaff] = useState<StaffMatch | null>(draft?.staff ?? null);
 	const [checkingStaff, setCheckingStaff] = useState(false);

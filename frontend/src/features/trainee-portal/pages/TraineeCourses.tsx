@@ -1,37 +1,17 @@
-import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { ErrorState, InlineLoading } from '@/shared/components';
 import TraineeLayout from '../../../layouts/TraineeLayout';
-import type { OpenCourse } from '../../portal/api/meApi';
-import { MyCourseTabs, OpenCourseDetail } from '../../portal/components/MyCourseTabs';
+import { MyCourseTabs } from '../../portal/components/MyCourseTabs';
 import { useMyTraining } from '../hooks/useMyTraining';
 
-/** Khóa học của học viên: đang học / đã hoàn thành / đang mở đăng ký (đăng ký ngay tại đây). */
+/**
+ * Khóa học của học viên: đang học / đã hoàn thành / đang mở đăng ký. Bấm 1 khóa đang mở ⇒ sang
+ * form đăng ký đầy đủ (chọn sẵn khóa + ngoại viện): bản khai, nội quy, hồ sơ đính kèm — cùng
+ * đường với người chưa có tài khoản, phòng Đào tạo duyệt trên cùng một bản khai.
+ */
 export default function TraineeCourses() {
 	const { data, error, reload } = useMyTraining();
-	const [, setParams] = useSearchParams();
-	const [opening, setOpening] = useState<OpenCourse | null>(null);
-
-	if (opening) {
-		return (
-			<TraineeLayout
-				pageTitle='Đăng ký khóa học'
-				pageSubtitle='Chọn chương trình phù hợp rồi gửi đăng ký — phòng Đào tạo sẽ xét duyệt'
-			>
-				<OpenCourseDetail
-					key={opening.id}
-					course={opening}
-					onBack={() => setOpening(null)}
-					onDone={() => {
-						setOpening(null);
-						// Đăng ký xong ⇒ về nhóm "Đang học" (khóa vừa đăng ký hiện ở đó, chờ duyệt)
-						setParams({}, { replace: true });
-						reload();
-					}}
-				/>
-			</TraineeLayout>
-		);
-	}
+	const navigate = useNavigate();
 
 	return (
 		<TraineeLayout
@@ -48,10 +28,9 @@ export default function TraineeCourses() {
 			{data && (
 				<MyCourseTabs
 					data={data}
-					onOpenCourse={(c) => {
-						setOpening(c);
-						window.scrollTo({ top: 0 });
-					}}
+					onOpenCourse={(c) =>
+						navigate(`/dang-ky-khoa-hoc?${new URLSearchParams({ khoa: c.id, 'doi-tuong': 'ngoai-vien' })}`)
+					}
 				/>
 			)}
 		</TraineeLayout>

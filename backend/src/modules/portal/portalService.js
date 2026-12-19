@@ -13,7 +13,6 @@ const {
 	dateAdd,
 } = require('../../config/db');
 const courseDocumentService = require('../training/courses/courseDocumentService');
-const courseEnrollmentService = require('../training/courses/courseEnrollmentService');
 const courseService = require('../training/courses/courseService');
 const programClassService = require('../training/courses/programClassService');
 const { SESSION_IN_PROGRAM_SQL, LECTURER_NAMES_SQL } = require('../training/courses/sessionScope');
@@ -23,7 +22,6 @@ const examService = require('../training/exams/examService');
 const practiceResultService = require('../training/courses/practiceResultService');
 const trainingProgramService = require('../training/programs/trainingProgramService');
 const { httpError } = require('../../utils/httpError');
-const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { getUserCme } = require('../cme/cmeUserService');
 const { getUserCycleSafe } = require('../cme/cmeCycleService');
 
@@ -364,55 +362,6 @@ const openDocument = async (docId, actor, kind = 'course') => {
 		: courseDocumentService.incrementDocumentDownload(docId);
 };
 
-// Tự đăng ký khóa học — chỉ khóa bật "đăng ký công khai" (cùng danh sách với
-// cổng công khai), vẫn theo cửa sổ đăng ký và ở trạng thái 'pending' chờ duyệt.
-// programId: 1 trong các chương trình của khóa (bắt buộc khi khóa có > 1).
-const registerCourse = async (courseId, actor, programId = null) => {
-	const pool = await getPool();
-	const row = (
-		await pool
-			.request()
-			.input('id', sql.VarChar(20), courseId)
-			.query(
-				"SELECT 1 AS ok FROM courses WHERE id = @id AND is_public_registration = 'true' AND status <> 'cancelled'",
-			)
-	).recordset[0];
-	if (!row) {
-		throw httpError(403, 'Khóa học không mở đăng ký cho cá nhân.');
-	}
-	// Tài khoản học viên cấp riêng (ngoại viện — trainees.user_id): ghi danh vào CHÍNH hồ sơ đó.
-	// Trước đây mọi tài khoản đi qua registerStaff — hàm này chỉ tìm hồ sơ theo staff_user_id
-	// nên với học viên ngoại viện lại tạo thêm 1 hồ sơ trùng gắn cờ "Là nhân viên bệnh viện".
-	const own = (
-		await (
-			await inputRoleId(pool.request(), 'trainee_role', ROLE.TRAINEE)
-		)
-			.input('uid', sql.VarChar(20), actor.id)
-			.query(
-				`SELECT CASE WHEN u.role_id = @trainee_role THEN 1 ELSE 0 END AS is_trainee_account,
-				        t.id AS trainee_id, t.is_active
-				 FROM users u
-				 LEFT JOIN trainees t ON t.user_id = u.id AND t.hidden_at IS NULL
-				 WHERE u.id = @uid
-				 ORDER BY t.created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`,
-			)
-	).recordset[0];
-	if (own?.trainee_id) {
-		if (!own.is_active)
-			throw httpError(403, 'Hồ sơ học viên của bạn đang ngừng hoạt động — liên hệ phòng Đào tạo.');
-		return courseEnrollmentService.registerTrainee(courseId, own.trainee_id, actor.id, {
-			programId,
-		});
-	}
-	// Tài khoản học viên mà hồ sơ đã xóa / gộp: không rơi xuống nhánh nhân viên (sẽ tạo hồ sơ trùng)
-	if (Number(own?.is_trainee_account) === 1)
-		throw httpError(
-			403,
-			'Tài khoản chưa gắn với hồ sơ học viên nào — liên hệ phòng Đào tạo để được hỗ trợ.',
-		);
-	return courseEnrollmentService.registerStaff(courseId, actor.id, actor.id, { programId });
-};
-
 // CME của tôi trong 1 năm (cmeUserService.getUserCme). Kèm vé QR hội nghị đã tự đăng
 // ký ở cổng công khai — mở lại vé khi lỡ đóng trang / mất ảnh QR (đã đăng nhập = chính chủ).
 // Kèm khối `cycle`: tiến độ đủ 120 giờ trong 05 năm liên tục của chính người dùng (cmeCycleService),
@@ -441,7 +390,6 @@ module.exports = {
 	getMyCourse,
 	mergeLessonProgress,
 	openDocument,
-	registerCourse,
 	getMyCme,
 	getCmeCategories,
 };
