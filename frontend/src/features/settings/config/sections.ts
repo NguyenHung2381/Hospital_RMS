@@ -423,24 +423,6 @@ export const SECTIONS: Section[] = [
 				layout: 'tiles',
 				fields: [
 					{
-						key: 'FEATURE_PROGRAM_DOSSIER',
-						label: 'Hồ sơ chương trình TT 32',
-						hint: 'Tab "Hồ sơ TT 32" ở chương trình đào tạo: tổ soạn thảo, thẩm định, ban hành, công khai (Phụ lục III), kèm cảnh báo / chặn mở lớp từ chương trình chưa ban hành.',
-						type: 'bool',
-						defaultOn: false,
-						onText: 'Đang bật',
-						offText: 'Đã tắt',
-					},
-					{
-						key: 'FEATURE_TT32',
-						label: 'Các phần Thông tư 32 khác',
-						hint: 'Dải "Thông tư 32" ở khóa học, nhật ký tham dự trực tuyến, in giấy chứng nhận Phụ lục II, gói hồ sơ lưu trữ khóa, thông báo cơ sở, sổ giấy chứng nhận và trang công khai "Chương trình và kế hoạch".',
-						type: 'bool',
-						defaultOn: true,
-						onText: 'Đang bật',
-						offText: 'Đã tắt',
-					},
-					{
 						key: 'FEATURE_ENROLLMENT_BULK',
 						label: 'Thao tác hàng loạt với học viên',
 						hint: 'Ở tab Học viên của khóa: đổi tiến độ, gửi thông báo, nhắc nộp hồ sơ cho nhiều học viên; kèm tab Lịch sử của từng học viên.',
@@ -1011,7 +993,7 @@ export const SECTIONS: Section[] = [
 			{
 				title: 'Máy chấm công vân tay',
 				desc: 'Lượt chấm tự ghép vào điểm danh buổi học, hội nghị và điểm danh theo ca (khi bật phân hệ Ca & điểm danh); học viên đang học tự được gửi xuống máy. Bật/tắt phương thức "Máy chấm công" ở 2 nhóm phía trên.',
-				more: 'Mã người dùng trên máy = mã học viên bỏ chữ HV. Lượt chấm không ghi đè điểm danh giảng viên đã nhập tay và không sửa điểm đã khóa.',
+				more: 'Mã người dùng trên máy = mã học viên bỏ chữ HV. Lượt chấm không ghi đè điểm danh giảng viên đã nhập tay và không sửa điểm đã khóa. Buổi học chưa đặt giờ (vd. khóa ĐTLT) lấy giờ và khung chấm theo ca trong mẫu ca tuần của khóa (chấm vào sớm, chấm ra muộn, du di của ca), không theo các ô số phút dưới đây.',
 				layout: 'grid',
 				links: [{ to: '/admin/attendance-devices', label: 'Máy chấm công' }],
 				fields: [
@@ -1150,14 +1132,12 @@ export const SECTIONS: Section[] = [
 			},
 			{
 				title: 'Cơ sở cấp giấy chứng nhận',
-				desc: 'In trên giấy chứng nhận theo mẫu Phụ lục II và thông báo cơ sở theo mẫu Phụ lục IV (Thông tư 32/2023/TT-BYT).',
+				desc: 'In trên giấy chứng nhận theo mẫu Phụ lục II (Thông tư 32/2023/TT-BYT).',
 				more: 'Để trống thì dùng mặc định: tên bệnh viện, địa danh "Nghệ An", chức danh "THỦ TRƯỞNG ĐƠN VỊ". Người ký để trống thì lấy người đứng đầu.',
 				layout: 'grid',
 				// Khớp backend cme/cmeFacility.js
 				fields: [
 					{ key: 'CME_FACILITY_NAME', label: 'Tên cơ sở', hint: 'Ghi theo đơn vị chủ quản, in ở góc trái giấy.', placeholder: 'Bệnh viện Hữu nghị Đa khoa Nghệ An' },
-					{ key: 'CME_FACILITY_ADDRESS', label: 'Địa chỉ', hint: 'Dùng cho thông báo Phụ lục IV.' },
-					{ key: 'CME_FACILITY_PHONE', label: 'Điện thoại', hint: 'Dùng cho thông báo Phụ lục IV.' },
 					{ key: 'CME_FACILITY_HEAD', label: 'Người đứng đầu', hint: 'Họ tên thủ trưởng đơn vị.' },
 					{ key: 'CME_CERT_PLACE', label: 'Địa danh nơi cấp', hint: 'Dòng "[Địa danh], ngày … tháng … năm …".', placeholder: 'Nghệ An' },
 					{ key: 'CME_CERT_SIGNER_TITLE', label: 'Chức danh người ký', placeholder: 'THỦ TRƯỞNG ĐƠN VỊ' },
@@ -1165,26 +1145,16 @@ export const SECTIONS: Section[] = [
 				],
 			},
 			{
-				title: 'Phạm vi chuyên môn và chương trình',
-				desc: 'Cơ sở chỉ tổ chức cập nhật kiến thức trong phạm vi chuyên môn được phê duyệt, theo chương trình đã thẩm định và ban hành (Điều 4 khoản 1).',
+				title: 'Phạm vi chuyên môn',
+				desc: 'Cơ sở chỉ tổ chức cập nhật kiến thức trong phạm vi chuyên môn được phê duyệt.',
 				fields: [
 					{
 						key: 'CME_FACILITY_FIELDS',
 						label: 'Lĩnh vực chuyên môn được phê duyệt',
 						hint: 'Mã lĩnh vực ở Danh mục → Lĩnh vực chuyên môn, phân cách bằng dấu phẩy. Để trống = không kiểm tra.',
-						more: 'Hội nghị, chương trình đào tạo có lĩnh vực nằm ngoài danh sách sẽ được cảnh báo khi lưu.',
+						more: 'Hội nghị có lĩnh vực nằm ngoài danh sách sẽ được cảnh báo khi lưu.',
 						type: 'textarea',
 						placeholder: 'PF001, PF002',
-					},
-					{
-						key: 'PROGRAM_REQUIRE_ISSUED',
-						shownBy: 'FEATURE_PROGRAM_DOSSIER',
-						label: 'Chặn mở lớp từ chương trình chưa ban hành',
-						hint: 'Tắt: chỉ cảnh báo. Bật: chương trình phải ở trạng thái "Đã ban hành" (có quyết định ban hành) mới mở lớp được.',
-						type: 'bool',
-						defaultOn: false,
-						onText: 'Chặn',
-						offText: 'Chỉ cảnh báo',
 					},
 				],
 			},

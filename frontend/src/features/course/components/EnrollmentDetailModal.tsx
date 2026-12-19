@@ -1,9 +1,12 @@
 import { useId, useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { FormField } from '@/shared/components/Input/FormField';
 import { Badge, confirmDialog, DatePicker, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { UserCheckSvg } from '@/assets/icons';
 import { showToast } from '@/shared/utils/feedback';
 import { useModules } from '@/shared/hooks/useModules';
+import { usePermission } from '@/shared/hooks/usePermission';
+import { traineeDetailState } from '../../trainee/utils/detailNav';
 import {
 	getEnrollment,
 	getEnrollmentLessons,
@@ -79,6 +82,7 @@ export function EnrollmentDetailModal({
 	onClose: () => void;
 	onSaved: () => void;
 }) {
+	const canViewTrainee = usePermission().has('trainees:read');
 	// id duy nhất cho từng ô — CfgField nối nhãn qua htmlFor
 	const fieldUid = useId();
 	const fid = (name: string) => `${fieldUid}-${name}`;
@@ -258,9 +262,25 @@ export function EnrollmentDetailModal({
 			onClose={close}
 			icon={<UserCheckSvg />}
 			title={`Hồ sơ ghi danh — ${enrollment.trainee_name}`}
-			subtitle={[course?.name, enrollment.practice_code && `Mã thực hành ${enrollment.practice_code}`]
-				.filter(Boolean)
-				.join(' · ')}
+			subtitle={
+				<>
+					{[course?.name, enrollment.practice_code && `Mã thực hành ${enrollment.practice_code}`]
+						.filter(Boolean)
+						.join(' · ')}
+					{canViewTrainee && (
+						<>
+							{' · '}
+							<Link
+								className={styles.modalSubLink}
+								to={`/admin/trainees/${enrollment.trainee_id}`}
+								state={traineeDetailState('Về danh sách học viên của khóa')}
+							>
+								Mở hồ sơ học viên (mọi khóa)
+							</Link>
+						</>
+					)}
+				</>
+			}
 			// Kích thước cố định cho mọi tab (đổi tab không nhảy khung): GPHN có bảng vòng thực hành ⇒ xl
 			size={isPractice ? 'xl' : 'lg'}
 			className={styles.enrollmentModal}

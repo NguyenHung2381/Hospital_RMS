@@ -3,7 +3,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { renderPhuLuc2, titleOf, _test: pdf } = require('../../src/modules/cme/phuLuc2Pdf');
 const { fileNameOf } = require('../../src/modules/cme/phuLuc2Export');
-const coursePrint = require('../../src/modules/training/courses/certificatePrintService')._test;
 const recordCert = require('../../src/modules/cme/cmeRecordCertificateService')._test;
 
 const FACILITY = {
@@ -60,38 +59,6 @@ test('tên file trong ZIP: số giấy + họ tên không dấu', () => {
 		fileNameOf({ cert_no: 'CC20260001', full_name: 'Đặng Thị Ánh' }),
 		'CC20260001-Dang-Thi-Anh.pdf',
 	);
-});
-
-test('khóa học: chỉ in giấy còn hiệu lực của khóa ĐTLT / CTCV có giờ tín chỉ', () => {
-	const ok = { status: 'active', training_type_id: 'TRNTP-DTLT', credits: 8 };
-	assert.equal(coursePrint.blockReason(ok), null);
-	assert.match(coursePrint.blockReason({ ...ok, status: 'revoked' }), /thu hồi/);
-	assert.match(coursePrint.blockReason({ ...ok, training_type_id: 'TRNTP-GPHN' }), /không phải/);
-	assert.match(coursePrint.blockReason({ ...ok, credits: null }), /tiết hoặc giờ tín chỉ/);
-});
-
-test('khóa học: dữ liệu giấy lấy số tiết / giờ tín chỉ của chương trình', () => {
-	const c = coursePrint.toPhuLuc2(
-		{
-			cert_no: 'CC20260007',
-			full_name: 'A',
-			course_name: 'Khóa X',
-			program_name: 'Chương trình Y',
-			program_department: 'Khoa Z',
-			lessons: '8',
-			credits: '8.00',
-			from_date: '2026-01-01',
-			to_date: '2026-01-02',
-			issue_date: '2026-01-05',
-		},
-		FACILITY,
-	);
-	assert.equal(c.form, 'Khóa đào tạo, bồi dưỡng ngắn hạn "Khóa X"');
-	assert.equal(c.content, 'Chương trình Y');
-	assert.equal(c.responsible, 'Bệnh viện A — Khoa Z');
-	assert.equal(c.lessons, 8);
-	assert.equal(c.credits, 8);
-	assert.equal(c.signer_name, 'Nguyễn Văn B');
 });
 
 test('ghi nhận độc lập: chỉ dòng nhập tay, đã duyệt, có tín chỉ; giấy cũ thu hồi thì cấp được giấy mới', () => {

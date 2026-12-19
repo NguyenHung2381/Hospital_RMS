@@ -6,6 +6,7 @@ const {
 	sessionWindow,
 	vnParts,
 } = require('../../src/modules/attendanceDevices/punchMatcher');
+const { windowSettings } = require('../../src/utils/sessionWindow');
 const { planDeviceSync } = require('../../src/modules/attendanceDevices/deviceSyncService');
 
 const S = { earlyMin: 30, lateAfterMin: 15 };
@@ -79,6 +80,56 @@ test('sessionWindow: các mốc phút trong ngày', () => {
 		outFrom: 675,
 		outTo: 750,
 	});
+});
+
+// Buổi chưa đặt giờ (vd. ĐTLT): giờ + khung chấm theo ca của mẫu ca tuần — ca 08:00–15:00,
+// vào sớm 180, ra muộn 180, du di 0 ⇒ vào từ 05:00, quá 08:00 là muộn, ra 15:00–18:00
+const DTLT = {
+	session_id: 'DT1',
+	start_time: '08:00',
+	end_time: '15:00',
+	win_in_before_min: 180,
+	win_out_after_min: 180,
+	win_grace_min: 0,
+};
+const DEVICE = { earlyMin: 30, lateAfterMin: 15, outEarlyMin: 15, outLateMin: 60 };
+
+test('windowSettings: buổi theo ca lấy khung của ca; buổi có giờ riêng giữ cấu hình máy', () => {
+	assert.deepEqual(windowSettings(DEVICE, DTLT), {
+		earlyMin: 180,
+		lateAfterMin: 0,
+		outEarlyMin: 0,
+		outLateMin: 180,
+	});
+	assert.equal(windowSettings(DEVICE, { win_in_before_min: null }), DEVICE);
+	assert.equal(windowSettings(DEVICE, sessions[0]), DEVICE);
+	assert.equal(windowSettings(DEVICE, undefined), DEVICE);
+	// Ca có du di: muộn / về sớm tính sau du di như chấm công ca
+	assert.deepEqual(windowSettings(DEVICE, { ...DTLT, win_grace_min: 10 }), {
+		earlyMin: 180,
+		lateAfterMin: 10,
+		outEarlyMin: 10,
+		outLateMin: 180,
+	});
+});
+
+test('matchSessions: buổi ĐTLT theo ca — vào trước 08:00, ra 15:00–18:00', () => {
+	const list = [DTLT];
+	assert.deepEqual(pick(list, at('04:59'), DEVICE), []);
+	assert.deepEqual(pick(list, at('05:00'), DEVICE), ['DT1:in:present']);
+	assert.deepEqual(pick(list, at('07:59'), DEVICE), ['DT1:in:present']);
+	assert.deepEqual(pick(list, at('08:00'), DEVICE), ['DT1:in:present']);
+	assert.deepEqual(pick(list, at('08:01'), DEVICE), ['DT1:in:late']);
+	assert.deepEqual(pick(list, at('14:59'), DEVICE), ['DT1:in:late'], 'trước 15:00 chưa là lượt ra');
+	assert.deepEqual(pick(list, at('15:00'), DEVICE), ['DT1:out']);
+	assert.deepEqual(pick(list, at('18:00'), DEVICE), ['DT1:out']);
+	assert.deepEqual(
+		pick(list, at('18:01'), DEVICE),
+		[],
+		'sau 18:00 không phải lượt ra (19:00 là ca trực)',
+	);
+	// Buổi có giờ riêng cùng ngày vẫn theo cấu hình máy chấm công
+	assert.deepEqual(pick([sessions[0]], at('06:30'), DEVICE), []);
 });
 
 const device = { id: 1, name_ascii: false, push_version: '2.4.1', fp_algorithm: '10' };

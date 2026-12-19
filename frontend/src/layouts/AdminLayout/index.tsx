@@ -59,6 +59,10 @@ export interface AdminLayoutProps {
 	children?: React.ReactNode;
 	pageTitle?: string;
 	pageSubtitle?: string;
+	/** Điều khiển đứng ngay sau tiêu đề trang (vd ô chọn chương trình ở chi tiết khóa). */
+	titleAddon?: React.ReactNode;
+	/** Dòng thông tin phụ dưới tiêu đề (chip trạng thái, ngày…) — thay cho thẻ tóm tắt riêng. */
+	pageMeta?: React.ReactNode;
 	/** Cấp giữa (ngoài nhóm menu). Nhãn trùng tên một nhóm menu bị bỏ — nhóm luôn
 	 *  lấy theo sidebar để đường dẫn và menu không nói 2 kiểu. */
 	breadcrumbs?: { label: string; path?: string }[];
@@ -74,6 +78,8 @@ export default function AdminLayout({
 	children,
 	pageTitle,
 	pageSubtitle,
+	titleAddon,
+	pageMeta,
 	breadcrumbs,
 	currentCrumb,
 	headerActions: pageActions,
@@ -656,10 +662,19 @@ export default function AdminLayout({
 					{(pageTitle || headerActions) && (
 						<div className={styles.pageHeader}>
 							<div className={styles.pageHeaderLeft}>
-								{pageTitle && <h1 className={styles.pageTitle}>{pageTitle}</h1>}
+								{pageTitle &&
+									(titleAddon ? (
+										<div className={styles.pageTitleRow}>
+											<h1 className={styles.pageTitle}>{pageTitle}</h1>
+											{titleAddon}
+										</div>
+									) : (
+										<h1 className={styles.pageTitle}>{pageTitle}</h1>
+									))}
 								{pageSubtitle && (
 									<p className={styles.pageSubtitle}>{pageSubtitle}</p>
 								)}
+								{pageMeta && <div className={styles.pageMeta}>{pageMeta}</div>}
 							</div>
 							{headerActions && (
 								<div className={styles.pageHeaderRight} ref={pageActionsRef} data-page-actions=''>{headerActions}</div>

@@ -8,7 +8,7 @@
 // cùng buổi mà Bảng công báo có mặt, tab khóa học báo vắng.
 //
 // Hàm thuần — test riêng (test/attendanceDevices/sessionShifts.test.js).
-const { sessionWindow, hhmmToMin } = require('../../utils/sessionWindow');
+const { sessionWindow, windowSettings, hhmmToMin } = require('../../utils/sessionWindow');
 
 // Buổi không gắn bài học: gọi theo giờ bắt đầu (tên khóa đã có ở cột Khóa học)
 const partOfDay = (min) =>
@@ -20,7 +20,8 @@ const hhmm = (min) =>
  * @typedef {{
  *   session_id: string, start_time: string|null, end_time: string|null, name?: string|null,
  *   status?: 'present'|'late'|'absent'|null, in_hm?: string|null, out_hm?: string|null,
- *   leave_type?: 'late'|'absent'|null
+ *   leave_type?: 'late'|'absent'|null, win_in_before_min?: number|null,
+ *   win_out_after_min?: number|null, win_grace_min?: number|null
  * }} SessionAttendance  buổi học + dòng attendance của học viên (chưa điểm danh ⇒ status null)
  */
 
@@ -33,7 +34,7 @@ const hhmm = (min) =>
 const sessionShifts = (sessions, settings, { nowMin = null } = {}) => {
 	const list = [];
 	for (const s of sessions) {
-		const w = sessionWindow(s.start_time, s.end_time, settings);
+		const w = sessionWindow(s.start_time, s.end_time, windowSettings(settings, s));
 		if (!w) continue;
 		const status = s.status ?? null;
 		const inMin = hhmmToMin(s.in_hm);

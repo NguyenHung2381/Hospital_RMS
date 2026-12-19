@@ -41,7 +41,7 @@
 }
 .note {
 	composes: cellSub from '@/shared/components/Table/Table.module.css';
-	margin-top: 4px;
+	margin-top: var(--space-1);
 	color: var(--tone-red-fg);
 }
 .rowMuted td {

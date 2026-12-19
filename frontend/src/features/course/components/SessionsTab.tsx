@@ -143,6 +143,30 @@ function LessonRow({
 	onEditSession: (s: ClassSession) => void;
 }) {
 	const { status, note } = lessonProgress(sessions, now);
+	// Bài có buổi hôm nay mở sẵn (điểm danh là việc chính); còn lại thu gọn 1 dòng
+	const today = localIso(now);
+	const [open, setOpen] = useState(() => sessions.some((x) => x.session_date.slice(0, 10) === today));
+	const first = sessions[0]?.session_date;
+	const last = sessions[sessions.length - 1]?.session_date;
+	const dateSpan = !first
+		? ''
+		: first.slice(0, 10) === last.slice(0, 10)
+			? formatDateVN(first)
+			: `${formatDateVN(first).slice(0, 5)} → ${formatDateVN(last)}`;
+	const lecturers = [
+		...new Set(sessions.flatMap((x) => [x.lecturer_name, ...(x.co_lecturers ?? []).map((c) => c.name)]).filter(Boolean)),
+	] as string[];
+	const upcoming = sessions.filter((x) => !isPast(x, now));
+	const noTime = upcoming.filter((x) => !x.start_time).length;
+	const noRoom = upcoming.filter((x) => !x.room).length;
+	const noLecturer = upcoming.filter((x) => !x.lecturer_id).length;
+	const clashes = sessions.filter((x) => x.lecturer_clashes).length;
+	const warnings = [
+		noTime && `${noTime} buổi chưa đặt giờ`,
+		noRoom && `${noRoom} buổi chưa có phòng`,
+		noLecturer && `${noLecturer} buổi chưa có GV`,
+		clashes && `${clashes} buổi trùng lịch GV`,
+	].filter(Boolean) as string[];
 	return (
 		<tr className={`${tbl.tr} ${status === 'done' ? ss.rowDone : ''}`}>
 			<td className={`${tbl.td} ${tbl.tdIdx}`}>{index}</td>
@@ -163,26 +187,75 @@ function LessonRow({
 				{note && <div className={tbl.cellSub}>{note}</div>}
 			</td>
 			<td className={`${tbl.td} ${ss.sessTd}`}>
-				<div className={ss.sessCell}>
-					{groupRuns(groupByDate(sessions), now).map((run) =>
-						run.length > 1 ? (
-							<SessionRun
-								key={run[0].date}
-								d={d}
-								days={run}
-								now={now}
-								onEditSession={onEditSession}
-							/>
-						) : (
-							<SessionDay
-								key={run[0].date}
-								d={d}
-								date={run[0].date}
-								items={run[0].items}
-								now={now}
-								onEditSession={onEditSession}
-							/>
-						),
+				<div className={`${ss.sessCell} ${!open && sessions.length ? ss.sessCellCollapsed : ''}`}>
+					{open || !sessions.length ? (
+						<>
+							{sessions.length > 0 && (
+								<button
+									type='button'
+									className={ss.runToggle}
+									aria-expanded
+									onClick={() => setOpen(false)}
+								>
+									<ChevDSvg />
+									Thu gọn {sessions.length} buổi
+								</button>
+							)}
+							{groupRuns(groupByDate(sessions), now).map((run) =>
+								run.length > 1 ? (
+									<SessionRun
+										key={run[0].date}
+										d={d}
+										days={run}
+										now={now}
+										onEditSession={onEditSession}
+									/>
+								) : (
+									<SessionDay
+										key={run[0].date}
+										d={d}
+										date={run[0].date}
+										items={run[0].items}
+										now={now}
+										onEditSession={onEditSession}
+									/>
+								),
+							)}
+						</>
+					) : (
+						// Thu gọn: 1 dòng tóm tắt (số buổi, khoảng ngày, giảng viên) + cảnh báo việc còn thiếu
+						<button
+							type='button'
+							className={ss.lessonSummary}
+							aria-expanded={false}
+							title='Bấm để xem, sửa, điểm danh từng buổi'
+							onClick={() => setOpen(true)}
+						>
+							<span className={ss.lessonSummaryMain}>
+								<strong>{sessions.length} buổi</strong>
+								<span>{dateSpan}</span>
+								{lecturers.length > 0 && (
+									<span className={ss.lessonSummaryLect}>
+										<UserSvg aria-hidden='true' />
+										{lecturers[0]}
+										{lecturers.length > 1 && ` +${lecturers.length - 1}`}
+									</span>
+								)}
+							</span>
+							{warnings.length > 0 && (
+								<span className={ss.lessonSummaryWarn}>
+									{warnings.map((w) => (
+										<Badge
+											key={w}
+											tone='amber'
+										>
+											{w}
+										</Badge>
+									))}
+								</span>
+							)}
+							<ChevDSvg className={ss.lessonSummaryChev} aria-hidden='true' />
+						</button>
 					)}
 					<button
 						type='button'
@@ -287,7 +360,7 @@ function SessionInfo({ s, count }: { s: ClassSession; count?: number }) {
 				<span className={s.start_time ? ss.sessTime : ss.sessTimeEmpty}>{timeText(s)}</span>
 				{s.class_no != null && <Badge tone='gray'>Lớp {s.class_no}</Badge>}
 				{s.session_kind && (
-					<Badge tone={s.session_kind === 'practice' ? 'teal' : 'blue'}>{SESSION_KIND_LABEL[s.session_kind]}</Badge>
+					<Badge tone='gray'>{SESSION_KIND_LABEL[s.session_kind]}</Badge>
 				)}
 				{count != null && <Badge tone='gray'>{count} buổi</Badge>}
 				{s.lecturer_clashes && (
@@ -1080,7 +1153,6 @@ export function SessionsTab({
 			<div className={`${tbl.tableCard} ${styles.panelTable}`}>
 				<div className={tbl.tableHeader}>
 					<div className={tbl.tableHeaderLeft}>
-						<span className={tbl.tableTitle}>Lịch học theo bài</span>
 						{/* Đếm đúng số bài đang hiện trên bảng (sau lọc chương trình / tiến độ); cả khóa ghi rõ chữ */}
 						<span
 							className={tbl.tableCount}
@@ -1247,7 +1319,7 @@ export function SessionsTab({
 														<span>{s.subject_name ?? 'Chưa gán bài học'}</span>
 														{s.class_no != null && <Badge tone='gray'>Lớp {s.class_no}</Badge>}
 														{s.session_kind && (
-															<Badge tone={s.session_kind === 'practice' ? 'teal' : 'blue'}>
+															<Badge tone='gray'>
 																{SESSION_KIND_LABEL[s.session_kind]}
 															</Badge>
 														)}

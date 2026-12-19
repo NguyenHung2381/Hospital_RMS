@@ -1,5 +1,5 @@
-// Thống kê "Chương trình & tài liệu" của dashboard Đào tạo: chương trình đào tạo (theo loại hình,
-// trạng thái hồ sơ TT 32), bài học, số giờ lý thuyết / thực hành, tài liệu và lượt tải.
+// Thống kê "Chương trình & tài liệu" của dashboard Đào tạo: chương trình đào tạo (theo loại hình),
+// bài học, số giờ lý thuyết / thực hành, tài liệu và lượt tải.
 //   - Tài liệu = tài liệu của chương trình (program_documents, tab Tài liệu của chương trình) +
 //     tài liệu riêng của khóa (course_documents). Bảng lesson_documents cũ không còn dùng.
 //   - Giờ của chương trình: số tiết khai ở chương trình; chưa khai thì cộng từ bài học đã gắn.
@@ -20,7 +20,6 @@ const summarize = ({ programs, lessons, courseDocs, topDocs }) => {
 		version: p.version ?? null,
 		training_type_id: p.training_type_id ?? null,
 		training_type_name: p.training_type_name ?? null,
-		dossier_status: p.dossier_status ?? 'draft',
 		lessons: num(p.lessons),
 		theory_hours: num(p.theory_hours),
 		practice_hours: num(p.practice_hours),
@@ -33,7 +32,6 @@ const summarize = ({ programs, lessons, courseDocs, topDocs }) => {
 	const sum = (k) => items.reduce((s, p) => s + p[k], 0);
 
 	const byType = new Map();
-	const byStatus = new Map();
 	for (const p of items) {
 		const key = p.training_type_id ?? '';
 		if (!byType.has(key))
@@ -48,7 +46,6 @@ const summarize = ({ programs, lessons, courseDocs, topDocs }) => {
 		t.programs += 1;
 		t.courses += p.courses;
 		t.trainees += p.trainees;
-		byStatus.set(p.dossier_status, (byStatus.get(p.dossier_status) ?? 0) + 1);
 	}
 
 	const l = lessons[0] ?? {};
@@ -71,7 +68,6 @@ const summarize = ({ programs, lessons, courseDocs, topDocs }) => {
 			downloads: sum('downloads') + num(cd.downloads),
 		},
 		by_type: [...byType.values()].sort((a, b) => b.programs - a.programs),
-		by_status: [...byStatus.entries()].map(([status, cnt]) => ({ status, cnt })),
 		programs: items,
 		top_documents: topDocs.map((d) => ({
 			kind: d.kind,
@@ -90,7 +86,7 @@ const getProgramStats = async () =>
 		const [programs, lessons, courseDocs, topDocs] = await queryAll(pool.request(), [
 			`
     -- Từng chương trình
-    SELECT tp.id, tp.code, tp.name, tp.version, tp.dossier_status, tp.training_type_id,
+    SELECT tp.id, tp.code, tp.name, tp.version, tp.training_type_id,
            tt.name AS training_type_name,
            COALESCE(ls.lessons, 0) AS lessons,
            COALESCE(tp.theory_hours, ls.theory, 0) AS theory_hours,

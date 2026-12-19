@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CalMode } from '../../schedule/types/calendarView.type';
 import { MONTHS_LONG } from '../../schedule/types/schedule.type';
 import {
@@ -18,6 +18,7 @@ import { isoDay, useHolidays } from '../hooks/useHolidays';
 import {
 	computeClassMonths,
 	courseColor,
+	sessionStatusColor,
 	dayKey,
 	sessionTime,
 	sessionTitle,
@@ -88,9 +89,16 @@ export function ClassCalendarView({
 			: [year];
 	const holidays = useHolidays(holidayYears);
 
+	// Chỉ có 1 khóa (lọc 1 khóa, hoặc kỳ này chỉ 1 khóa có buổi): tô theo khóa là cả lịch 1 màu, không nói
+	// được gì ⇒ tô theo tình trạng buổi (đã học / chưa đặt giờ / sắp học). Nhiều khóa: giữ màu theo khóa.
+	const singleCourse = useMemo(() => new Set(sessions.map((s) => s.course_id)).size === 1, [sessions]);
+	const colorOf = useCallback(
+		(s: CalendarSession) => (singleCourse ? sessionStatusColor(s) : courseColor(s.course_id)),
+		[singleCourse],
+	);
 	const monthsData = useMemo(
-		() => (isSingle ? [] : computeClassMonths(sessions, year)),
-		[isSingle, sessions, year],
+		() => (isSingle ? [] : computeClassMonths(sessions, year, colorOf)),
+		[isSingle, sessions, year, colorOf],
 	);
 
 	const items: CalItem[] = !isSingle ? [] : sessions.flatMap((session): CalItem[] => {
@@ -99,7 +107,7 @@ export function ClassCalendarView({
 		return [{
 			id:        session.id,
 			title:     sessionTitle(session),
-			color:     courseColor(session.course_id),
+			color:     colorOf(session),
 			start:     d,
 			end:       d,
 			startTime: session.start_time ?? undefined,
@@ -218,6 +226,13 @@ export function ClassCalendarView({
 					<button type='button' className={styles.navBtn} onClick={onPrev} disabled={!canPrev} aria-label={prevLabel} title={prevLabel}><ChevLSvg className='icon-glyph' aria-hidden='true' /></button>
 					<span className={styles.navLabel}>{isWeek && <span className={styles.navKicker}>Tuần</span>}{navLabel}</span>
 					<button type='button' className={styles.navBtn} onClick={onNext} disabled={!canNext} aria-label={nextLabel} title={nextLabel}><ChevRSvg className='icon-glyph' aria-hidden='true' /></button>
+					{singleCourse && (
+						<span className={a11y.statusLegend} aria-label='Chú thích màu buổi học'>
+							<span><i style={{ background: '#08803d' }} />Sắp học</span>
+							<span><i style={{ background: '#b45309' }} />Chưa đặt giờ</span>
+							<span><i style={{ background: '#5b6878' }} />Đã học</span>
+						</span>
+					)}
 				</div>
 			)}
 			{periodEmpty && (

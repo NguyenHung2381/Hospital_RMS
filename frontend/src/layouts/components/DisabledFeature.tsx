@@ -12,14 +12,11 @@ const MODULE_LABEL: Record<ModuleKey, string> = {
 	survey: 'Khảo sát',
 	attendance: 'Điểm danh học viên',
 	tuition: 'Thu học phí',
-	program_dossier: 'Hồ sơ chương trình TT 32',
-	tt32: 'Thông tư 32 (khóa học, CME)',
-	cme_notices: 'Thông tư 32 (khóa học, CME)',
 	enrollment_bulk: 'Thao tác hàng loạt với học viên',
 	data_requests: 'Yêu cầu về dữ liệu đăng ký',
 };
 
-const FEATURE_KEYS = new Set<ModuleKey>(['program_dossier', 'tt32', 'cme_notices', 'enrollment_bulk', 'data_requests']);
+const FEATURE_KEYS = new Set<ModuleKey>(['enrollment_bulk', 'data_requests']);
 
 /** Vì sao trang không mở được: cả phân hệ bị tắt, hay riêng mục này bị ẩn ở "Ẩn/hiện chức năng". */
 export type DisabledReason = { kind: 'module'; module: ModuleKey } | { kind: 'menu' };

@@ -87,7 +87,6 @@ import { CustomValuesInline, useFormConfig } from "@/shared/formConfig";
 import { useClientPaging } from "@/shared/hooks/useClientPaging";
 import { Pagination } from "@/shared/components/Table/Pagination";
 import { programLabel } from "@/shared/utils/helper";
-import { traineeDetailState } from "../../trainee/utils/detailNav";
 
 /** Bỏ dấu + chữ thường để tìm "nguyen van" khớp "Nguyễn Văn". */
 const normalize = (s: string) =>
@@ -204,9 +203,9 @@ const classShort = (l: CourseProgramLink) => {
 type DetailTabKey = "rotations" | "registration" | "history";
 
 /** Lọc theo tình hình học (?learn=) — chỉ ở nhóm có người đã duyệt. */
-type LearnFilter = "in_progress" | "completed" | "dropped" | "risk" | "unpaid";
+type LearnFilter = "in_progress" | "completed" | "dropped" | "risk" | "unpaid" | "nodoc";
 const isLearnFilter = (v: string | null): v is LearnFilter =>
-  v === "in_progress" || v === "completed" || v === "dropped" || v === "risk" || v === "unpaid";
+  v === "in_progress" || v === "completed" || v === "dropped" || v === "risk" || v === "unpaid" || v === "nodoc";
 const PROGRESS_TONE: Record<Enrollment["progress_status"], BadgeTone> = {
   in_progress: "teal",
   completed: "blue",
@@ -294,7 +293,6 @@ export function EnrollmentsTab({
     setDetailTab(tab);
     setDetailId(id);
   };
-  const canViewTrainee = usePermission().has("trainees:read");
   const [bookOpen, setBookOpen] = useState(false);
   // Nhập danh sách học viên từ Excel: dòng chưa có hồ sơ sẽ tạo hồ sơ ⇒ cần thêm quyền nhập học viên
   const perms = usePermission();
@@ -406,6 +404,7 @@ export function EnrollmentsTab({
     if (e.status !== "approved") return false;
     if (f === "risk") return !!learnOf(e)?.risk;
     if (f === "unpaid") return owesTuition(learnOf(e));
+    if (f === "nodoc") return e.trainee_doc_state === "missing";
     return e.progress_status === f;
   };
 
@@ -492,6 +491,7 @@ export function EnrollmentsTab({
     { key: "dropped", label: "Nghỉ học" },
     ...(hasGradebook ? [{ key: "risk" as const, label: "Vắng quá / sát ngưỡng" }] : []),
     ...(tuitionOn ? [{ key: "unpaid" as const, label: "Còn nợ học phí" }] : []),
+    { key: "nodoc", label: "Chưa nộp hồ sơ PDF" },
   ];
 
   // Lựa chọn lọc theo chương trình kèm số học viên khớp từ khóa/trạng thái.
@@ -1466,18 +1466,10 @@ export function EnrollmentsTab({
           <button
             type="button"
             className={styles.nameBtn}
-            title={
-              canViewTrainee
-                ? "Mở hồ sơ học viên (giấy tờ, điểm danh, kết quả các khóa)"
-                : `Mở ${detailLabel.toLowerCase()}`
-            }
-            onClick={() =>
-              canViewTrainee
-                ? navigate(`/admin/trainees/${en.trainee_id}`, {
-                    state: traineeDetailState("Về danh sách học viên của khóa"),
-                  })
-                : openDetail(en.id)
-            }
+            // Mở hồ sơ ghi danh ngay trong khóa (không rời trang, giữ bộ lọc); trang hồ sơ học viên đầy đủ
+            // có link trong hộp thoại
+            title={`Mở ${detailLabel.toLowerCase()}`}
+            onClick={() => openDetail(en.id)}
           >
             {en.trainee_name}
           </button>
@@ -1739,7 +1731,7 @@ export function EnrollmentsTab({
       <div className={`${tbl.tableCard} ${styles.panelTable}`}>
         <div className={tbl.tableHeader}>
           <div className={tbl.tableHeaderLeft}>
-            <span className={tbl.tableTitle}>Danh sách học viên</span>
+            {/* Tên tab "Học viên" đã nói đây là danh sách học viên — không lặp tiêu đề bảng */}
             <SelectionCount
               rowSel={rowSel}
               itemLabel="học viên"

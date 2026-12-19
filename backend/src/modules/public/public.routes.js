@@ -37,10 +37,7 @@ const training = requireModule('TRAINING');
 const research = requireModule('RESEARCH');
 const seminar = requireModule('SEMINAR');
 // Chức năng con (FEATURE_*) — xem middlewares/moduleGuard.js
-const tt32 = requireFeature('TT32');
 const dataRequests = requireFeature('DATA_REQUESTS');
-// Chương trình "đã ban hành" chỉ có khi theo dõi hồ sơ chương trình (mặc định tắt)
-const programDossier = requireFeature('PROGRAM_DOSSIER');
 
 // Cổng công khai không đăng nhập — mọi endpoint ở đây PHẢI được rate-limit
 // theo IP, mirror loginLimiter ở modules/auth/auth.routes.js.
@@ -89,31 +86,13 @@ router.get(
 	'/features',
 	asyncHandler(async (req, res) => {
 		const training = await isModuleEnabled('TRAINING');
-		const tt32On = training && (await isFeatureEnabled('TT32'));
 		return success(res, {
-			tt32: tt32On,
-			// Tab "Chương trình đã ban hành" ở trang công khai TT 32
-			program_dossier: tt32On && (await isFeatureEnabled('PROGRAM_DOSSIER')),
 			data_requests: training && (await isFeatureEnabled('DATA_REQUESTS')),
 		});
 	}),
 );
 router.get('/courses', training, ctrl.getOpenCourses);
 router.get('/trainee-types', ctrl.getTraineeTypes);
-// TT 32/2023 Điều 4 khoản 1 điểm b, d, h: chương trình đã ban hành + kế hoạch lớp đã công khai
-router.get(
-	'/cme/programs',
-	training,
-	tt32,
-	programDossier,
-	asyncHandler(async (req, res) => success(res, await require('./publicCmeService').getPrograms())),
-);
-router.get(
-	'/cme/plans',
-	training,
-	tt32,
-	asyncHandler(async (req, res) => success(res, await require('./publicCmeService').getPlans())),
-);
 // Định dạng & dung lượng file được nhận (Cấu hình hệ thống) — dùng cho cả trang nội bộ
 router.get(
 	'/upload-policy',

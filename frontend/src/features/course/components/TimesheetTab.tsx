@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarSvg, DownloadSvg, RefreshSvg } from '@/assets/icons';
-import { Button, DatePicker, EmptyState, ErrorState, TableEmpty } from '@/shared/components';
+import { CalendarSvg, ClockSvg, DownloadSvg, RefreshSvg } from '@/assets/icons';
+import { DatePicker, EmptyState, ErrorState, TableEmpty } from '@/shared/components';
 import { SkeletonTable } from '@/shared/components/Loading';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import tbl from '@/shared/components/Table/Table.module.css';
+import cs from '../pages/Courses.module.css';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
@@ -67,7 +68,8 @@ const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00`).getDay();
 const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-function Mark({ code, title }: { code: TimesheetCode | null | undefined; title: string }) {
+// Mã ô; `duty` = ngày đó còn có thêm ca trực (chấm sau 19:00) ⇒ chấm nhỏ ở góc
+function Mark({ code, title, duty = false }: { code: TimesheetCode | null | undefined; title: string; duty?: boolean }) {
 	if (!code || code === 'upcoming') return null;
 	return (
 		<span
@@ -76,11 +78,17 @@ function Mark({ code, title }: { code: TimesheetCode | null | undefined; title: 
 			aria-label={title}
 		>
 			{MARK[code]}
+			{duty && (
+				<span
+					className={styles.dutyDot}
+					aria-hidden='true'
+				/>
+			)}
 		</span>
 	);
 }
 
-// Giờ vào / ra dưới mã ô (như Bảng công) — thiếu giờ ra thì --:--
+// Giờ vào / ra dưới mã ô (bật "Giờ vào / ra") — thiếu giờ thì gạch ngang
 function Times({ checkIn, checkOut }: { checkIn: string | null | undefined; checkOut: string | null | undefined }) {
 	if (!checkIn && !checkOut) return null;
 	return (
@@ -88,11 +96,21 @@ function Times({ checkIn, checkOut }: { checkIn: string | null | undefined; chec
 			className={styles.times}
 			aria-hidden='true'
 		>
-			<span>{checkIn ?? '--:--'}</span>
-			<span>{checkOut ?? '--:--'}</span>
+			<span>{checkIn ?? '–'}</span>
+			<span>{checkOut ?? '–'}</span>
 		</span>
 	);
 }
+
+// Hiện giờ vào / ra trong ô — nhớ lựa chọn trên máy (mặc định tắt cho bảng gọn)
+const TIMES_KEY = 'course-timesheet-times';
+const readShowTimes = () => {
+	try {
+		return localStorage.getItem(TIMES_KEY) === '1';
+	} catch {
+		return false;
+	}
+};
 
 // Tab "Chấm công": học viên của khóa (theo chương trình đang chọn) × buổi học hoặc ngày,
 // kèm cột tổng. Khóa chấm cả theo buổi lẫn theo ca thì chuyển qua lại bằng nút trên đầu bảng.
@@ -104,6 +122,15 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 	const [view, setView] = useState<View | null>(null);
 	const [search, setSearch] = useState('');
 	const [exporting, setExporting] = useState(false);
+	const [showTimes, setShowTimes] = useState(readShowTimes);
+	const toggleTimes = (on: boolean) => {
+		setShowTimes(on);
+		try {
+			localStorage.setItem(TIMES_KEY, on ? '1' : '0');
+		} catch {
+			/* trình duyệt chặn lưu — chỉ áp dụng lần xem này */
+		}
+	};
 	// Khóa của lần tải đã xong — khác khóa hiện tại = đang tải lại theo bộ lọc mới
 	const [loadedKey, setLoadedKey] = useState('');
 	const key = `${programId ?? ''}|${range.from ?? ''}|${range.to ?? ''}`;
@@ -123,6 +150,13 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 			.finally(() => mine === seq.current && setLoadedKey(key));
 	}, [courseId, programId, range.from, range.to, key]);
 	useEffect(load, [load]);
+	// Khoảng ngày mặc định tính từ đầu khóa ⇒ ngày gần nhất nằm khuất bên phải: mỗi lần đổi bộ lọc /
+	// kiểu xem thì cuộn bảng sát phải (ngày mới nhất + cột tổng). Tải lại do realtime thì giữ nguyên chỗ.
+	const wrapRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const el = wrapRef.current;
+		if (el) el.scrollLeft = el.scrollWidth;
+	}, [loadedKey, view]);
 	useRealtimeUpdate('attendance', load);
 	useRealtimeUpdate('staff_attendance', load);
 
@@ -178,8 +212,9 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 			? (data?.sessions ?? []).map((s) => ({
 					key: s.id,
 					head: dm(s.date),
-					sub: s.start_time ?? WD[weekdayOf(s.date)],
-					weekend: false,
+					// Thứ, không lặp giờ học ở mọi cột (giờ nằm ở chú thích khi rê chuột)
+					sub: WD[weekdayOf(s.date)],
+					weekend: [0, 6].includes(weekdayOf(s.date)),
 					today: s.date === data?.today,
 					title: `${formatDateVN(s.date)}${s.start_time ? ` ${s.start_time}${s.end_time ? `–${s.end_time}` : ''}` : ''}${s.title ? ` · ${s.title}` : ''}`,
 				}))
@@ -194,111 +229,159 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 	const totals = current ? TOTAL_COLS[current] : [];
 	const colCount = 2 + columns.length + totals.length;
 
+	// Giờ vào / ra hiện dưới mã ô. Theo ca: giờ của ca chính trong ngày (ca trực đêm có giờ riêng ở
+	// chú thích) — không trộn giờ ra sáng hôm sau của ca trực vào ô
+	const timesOf = (x: CourseTimesheetItem, key: string): { in?: string | null; out?: string | null } => {
+		if (current === 'session') {
+			const tm = x.session_times?.[key];
+			return { in: tm?.check_in, out: tm?.check_out };
+		}
+		const cell = x.days[key];
+		if (!cell) return {};
+		const main = cell.shifts.filter((s) => s.status !== 'duty');
+		const shown = main.length ? main : cell.shifts;
+		const ins = shown.map((s) => s.check_in).filter((t): t is string => !!t).sort();
+		const outs = shown.map((s) => s.check_out).filter((t): t is string => !!t).sort();
+		return { in: ins[0], out: outs.length === ins.length ? outs[outs.length - 1] : null };
+	};
+	// Trang đang xem không có lượt chấm nào (cả bảng vắng / chưa chấm) ⇒ nút giờ vào / ra không có tác dụng
+	const anyTimes = pg.paged.some((x) =>
+		columns.some((c) => {
+			const t = timesOf(x, c.key);
+			return !!(t.in || t.out);
+		}),
+	);
+	const timesOn = showTimes && anyTimes;
+
 	const cellOf = (x: CourseTimesheetItem, key: string, colTitle: string) => {
+		const t = timesOf(x, key);
 		if (current === 'session') {
 			const code = x.sessions[key];
 			const tm = x.session_times?.[key];
 			const detail = tm
 				? ` — vào ${tm.check_in ?? '—'}, ra ${tm.check_out ?? 'chưa chấm'}${tm.late_min ? ` (muộn ${tm.late_min} phút)` : ''}`
 				: '';
+			if (!code || code === 'upcoming') return null;
 			return (
-				<>
+				<div className={styles.cellBox}>
 					<Mark
 						code={code}
-						title={`${colTitle}: ${code ? LABEL[code] : ''}${detail}`}
+						title={`${colTitle}: ${LABEL[code]}${detail}`}
 					/>
-					<Times
-						checkIn={tm?.check_in}
-						checkOut={tm?.check_out}
-					/>
-				</>
+					{timesOn && (
+						<Times
+							checkIn={t.in}
+							checkOut={t.out}
+						/>
+					)}
+				</div>
 			);
 		}
 		const cell = x.days[key];
-		if (!cell) return null;
+		if (!cell || cell.code === 'upcoming') return null;
 		const detail = cell.shifts
 			.map((s) => {
 				const name = s.name ?? 'Ca';
 				if (s.status === 'absent' || s.status === 'excused') return `${name}: ${LABEL[s.status]}`;
 				if (s.status === 'upcoming') return `${name}: chưa tới`;
 				const late = s.late_min ? ` (muộn ${s.late_min} phút)` : '';
-				return `${name}: vào ${s.check_in ?? '—'}${s.check_out ? `, ra ${s.check_out}` : ''}${late}`;
+				return `${name}: vào ${s.check_in ?? '—'}, ra ${s.check_out ?? 'chưa chấm'}${late}`;
 			})
 			.join('; ');
-		const ins = cell.shifts.map((s) => s.check_in).filter((t): t is string => !!t).sort();
-		const outs = cell.shifts.map((s) => s.check_out).filter((t): t is string => !!t).sort();
+		const duty = cell.code !== 'duty' && cell.shifts.some((s) => s.status === 'duty');
 		return (
-			<>
+			<div className={styles.cellBox}>
 				<Mark
 					code={cell.code}
 					title={`${colTitle} — ${detail}`}
+					duty={duty}
 				/>
-				<Times
-					checkIn={ins[0]}
-					checkOut={outs[outs.length - 1]}
-				/>
-			</>
+				{timesOn && (
+					<Times
+						checkIn={t.in}
+						checkOut={t.out}
+					/>
+				)}
+			</div>
 		);
 	};
 
 	return (
-		<div className={tbl.tableCard}>
+		<div className={`${tbl.tableCard} ${cs.panelTable}`}>
 			<div className={tbl.tableHeader}>
 				<div className={tbl.tableHeaderLeft}>
-					<span className={tbl.tableTitle}>Bảng chấm công</span>
 					<span className={tbl.tableCount}>{data ? `${rows.length} học viên` : '…'}</span>
 				</div>
 				<div className={tbl.tableControls}>
-					{views.length > 1 && (
-						<div
-							className={styles.segment}
-							role='group'
-							aria-label='Chấm công theo'
-						>
-							{views.map((v) => (
-								<button
-									key={v}
-									type='button'
-									aria-pressed={current === v}
-									className={current === v ? styles.segmentActive : styles.segmentBtn}
-									onClick={() => {
-										setView(v);
-										pg.setPage(1);
-									}}
-								>
-									{v === 'session' ? 'Theo buổi học' : 'Theo ca'}
-								</button>
-							))}
-						</div>
-					)}
+					<ToolButton
+						label='Xuất Excel'
+						hint='Bảng chấm công theo buổi học / theo ca, kèm cột tổng'
+						icon={<DownloadSvg />}
+						loading={exporting}
+						disabled={!data || loading || !!error}
+						onClick={() => void exportExcel()}
+					/>
+					<ToolButton
+						label='Tải lại'
+						icon={<RefreshSvg />}
+						loading={loading && !!data}
+						onClick={load}
+					/>
+				</div>
+			</div>
+			<div className={styles.toolbar}>
+				{views.length > 1 && (
 					<div
-						className={styles.dateRange}
+						className={styles.segment}
 						role='group'
-						aria-label='Khoảng ngày'
+						aria-label='Chấm công theo'
 					>
-						<DatePicker
-							value={shownFrom}
-							max={shownTo}
-							onChange={(v) => setRange({ from: v || shownTo, to: shownTo })}
-							placeholder='Từ ngày'
-							aria-label='Từ ngày'
-							className={styles.dateFilter}
-						/>
-						<span
-							className={styles.dateRangeSep}
-							aria-hidden='true'
-						>
-							đến
-						</span>
-						<DatePicker
-							value={shownTo}
-							min={shownFrom}
-							onChange={(v) => setRange({ from: shownFrom, to: v || shownFrom })}
-							placeholder='Đến ngày'
-							aria-label='Đến ngày'
-							className={styles.dateFilter}
-						/>
+						{views.map((v) => (
+							<button
+								key={v}
+								type='button'
+								aria-pressed={current === v}
+								className={current === v ? styles.segmentActive : styles.segmentBtn}
+								onClick={() => {
+									setView(v);
+									pg.setPage(1);
+								}}
+							>
+								{v === 'session' ? 'Theo buổi học' : 'Theo ca'}
+							</button>
+						))}
 					</div>
+				)}
+				<div
+					className={styles.dateRange}
+					role='group'
+					aria-label='Khoảng ngày'
+					title={data ? `Xem tối đa ${data.max_days} ngày mỗi lần` : undefined}
+				>
+					<DatePicker
+						value={shownFrom}
+						max={shownTo}
+						onChange={(v) => setRange({ from: v || shownTo, to: shownTo })}
+						placeholder='Từ ngày'
+						aria-label='Từ ngày'
+						className={styles.dateFilter}
+					/>
+					<span
+						className={styles.dateRangeSep}
+						aria-hidden='true'
+					>
+						–
+					</span>
+					<DatePicker
+						value={shownTo}
+						min={shownFrom}
+						onChange={(v) => setRange({ from: shownFrom, to: v || shownFrom })}
+						placeholder='Đến ngày'
+						aria-label='Đến ngày'
+						className={styles.dateFilter}
+					/>
+				</div>
+				<div className={styles.search}>
 					<SearchInput
 						aria-label='Tìm học viên'
 						placeholder='Tìm họ tên, mã học viên...'
@@ -308,41 +391,48 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 							pg.setPage(1);
 						}}
 					/>
-					<ToolButton
-						label='Xuất Excel'
-						hint='Bảng chấm công theo buổi học / theo ca, kèm cột tổng'
-						icon={<DownloadSvg />}
-						loading={exporting}
-						disabled={!data || loading || !!error}
-						onClick={() => void exportExcel()}
-					/>
-					<Button
-						size='sm'
-						variant='secondary'
-						icon={<RefreshSvg />}
-						onClick={load}
-					>
-						Tải lại
-					</Button>
 				</div>
 			</div>
 			{error && <p className={styles.note}>{error}</p>}
 			{current && (
 				<div className={styles.legend}>
-					{LEGEND[current].map((c) => (
-						<span
-							key={c}
-							className={styles.legendItem}
-						>
-							<span className={`${styles.mark} ${styles[c]}`}>{MARK[c]}</span>
-							{LABEL[c]}
-						</span>
-					))}
-					{data && (
-						<span>
-							Từ {formatDateVN(data.from)} đến {formatDateVN(data.to)} · tối đa {data.max_days} ngày mỗi lần
-						</span>
-					)}
+					<div className={styles.legendItems}>
+						{LEGEND[current].map((c) => (
+							<span
+								key={c}
+								className={styles.legendItem}
+							>
+								<span className={`${styles.mark} ${styles.legendMark} ${styles[c]}`}>{MARK[c]}</span>
+								{LABEL[c]}
+							</span>
+						))}
+						{current === 'shift' && (
+							<span className={styles.legendItem}>
+								<span
+									className={styles.legendDot}
+									aria-hidden='true'
+								/>
+								Có thêm ca trực
+							</span>
+						)}
+					</div>
+					<button
+						type='button'
+						className={styles.timesBtn}
+						aria-pressed={timesOn}
+						disabled={!anyTimes}
+						title={
+							anyTimes
+								? timesOn
+									? 'Ẩn giờ vào / ra trong ô'
+									: 'Hiện giờ vào / ra dưới mỗi ô'
+								: 'Trang này chưa có lượt chấm nào — không có giờ để hiện'
+						}
+						onClick={() => toggleTimes(!showTimes)}
+					>
+						<ClockSvg aria-hidden='true' />
+						Giờ vào / ra
+					</button>
 				</div>
 			)}
 			{current === 'shift' && internalCount > 0 && (
@@ -350,8 +440,11 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 					{internalCount} học viên nội viện không chấm công theo ca nên không có trong bảng này.
 				</p>
 			)}
-			<div className={tbl.tableWrap}>
-				<table className={styles.grid}>
+			<div
+				className={tbl.tableWrap}
+				ref={wrapRef}
+			>
+				<table className={`${styles.grid} ${timesOn ? styles.withTimes : ''}`}>
 					<thead>
 						<tr>
 							<th className={styles.stickIdx}>STT</th>

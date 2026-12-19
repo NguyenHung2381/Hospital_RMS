@@ -923,6 +923,27 @@
 	color: var(--color-gray-500);
 	line-height: var(--line-height-base);
 }
+/* Tiêu đề + điều khiển đi kèm (ô chọn chương trình…) trên cùng 1 hàng, hẹp thì xuống dòng */
+.pageTitleRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+	margin-bottom: var(--space-1);
+}
+.pageTitleRow > .pageTitle {
+	margin-bottom: 0;
+}
+/* Dòng thông tin phụ dưới tiêu đề: chip trạng thái + các mục chữ ngăn bằng khoảng trắng */
+.pageMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-4);
+	margin-top: var(--space-2);
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-600);
+}
 
 .pageHeaderRight {
 	display: flex;

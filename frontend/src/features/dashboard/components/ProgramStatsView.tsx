@@ -2,18 +2,10 @@ import { useEffect, useState } from 'react';
 import { BookOpenSvg, ClockSvg, FileTextSvg, LayersSvg } from '@/assets/icons';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { getProgramStats } from '../api/trainingDashboardApi';
-import type { DossierStatus, ProgramStatRow, ProgramStats } from '../types/programStats.type';
+import type { ProgramStatRow, ProgramStats } from '../types/programStats.type';
 import { CHART_COLORS } from '../utils/dashboardHelpers';
 import { AttentionStrip, KpiBand, Panel, RankTable, ShareDonut, ShortList } from './DashKit';
 import { dk, fmt, panelState } from './dashKitHelpers';
-
-// Trạng thái hồ sơ chương trình theo TT 32 — cùng nhãn với tab "Hồ sơ TT 32" của chương trình
-const DOSSIER: Record<DossierStatus, { label: string; color: string }> = {
-	draft: { label: 'Đang xây dựng', color: '#7A8996' },
-	appraising: { label: 'Đang thẩm định', color: '#B45309' },
-	issued: { label: 'Đã ban hành', color: '#0A9B4A' },
-	suspended: { label: 'Tạm ngừng', color: '#E24B4A' },
-};
 
 const PROGRAMS_TO = '/admin/training-programs';
 const NO_DOCS_SHOWN = 8;
@@ -52,12 +44,6 @@ export function ProgramStatsView() {
 		name: t.name,
 		value: t.programs,
 		color: CHART_COLORS[i % CHART_COLORS.length],
-	}));
-	const statusShare = (stats?.by_status ?? []).map((s) => ({
-		key: s.status,
-		name: DOSSIER[s.status]?.label ?? s.status,
-		value: s.cnt,
-		color: DOSSIER[s.status]?.color ?? '#7A8996',
 	}));
 	// Chương trình chưa có tài liệu: chương trình nhiều học viên nhất lên đầu (cần bổ sung trước)
 	const noDocs = programs
@@ -147,42 +133,6 @@ export function ProgramStatsView() {
 					)}
 				</Panel>
 				<Panel
-					title='Hồ sơ chương trình (TT 32)'
-					subtitle='Xây dựng, thẩm định, ban hành theo Thông tư 32/2023/TT-BYT'
-				>
-					{panelState(loading, error, statusShare.length === 0, 'Chưa có chương trình đào tạo', 200) ?? (
-						<ShareDonut
-							data={statusShare}
-							unit='chương trình'
-						/>
-					)}
-				</Panel>
-			</div>
-
-			<div className={dk.grid2}>
-				<Panel
-					title='Tài liệu được tải nhiều nhất'
-					subtitle='Tài liệu của chương trình và tài liệu riêng của khóa'
-				>
-					{panelState(
-						loading,
-						error,
-						(stats?.top_documents.length ?? 0) === 0,
-						'Chưa có tài liệu nào được tải',
-						200,
-					) ?? (
-						<ShortList
-							items={(stats?.top_documents ?? []).map((d) => ({
-								id: `${d.kind}-${d.id}`,
-								title: d.title,
-								meta: `${d.kind === 'course' ? 'Khóa học' : 'Chương trình'}: ${d.owner_name}`,
-								side: `${fmt(d.downloads)} lượt`,
-								to: d.kind === 'course' ? `/admin/courses/${d.owner_id}` : PROGRAMS_TO,
-							}))}
-						/>
-					)}
-				</Panel>
-				<Panel
 					title='Chương trình chưa có tài liệu'
 					subtitle='Chương trình nhiều học viên nhất lên đầu'
 					action={{ label: 'Chương trình', to: PROGRAMS_TO }}
@@ -207,6 +157,29 @@ export function ProgramStatsView() {
 					)}
 				</Panel>
 			</div>
+
+			<Panel
+				title='Tài liệu được tải nhiều nhất'
+				subtitle='Tài liệu của chương trình và tài liệu riêng của khóa'
+			>
+				{panelState(
+					loading,
+					error,
+					(stats?.top_documents.length ?? 0) === 0,
+					'Chưa có tài liệu nào được tải',
+					200,
+				) ?? (
+					<ShortList
+						items={(stats?.top_documents ?? []).map((d) => ({
+							id: `${d.kind}-${d.id}`,
+							title: d.title,
+							meta: `${d.kind === 'course' ? 'Khóa học' : 'Chương trình'}: ${d.owner_name}`,
+							side: `${fmt(d.downloads)} lượt`,
+							to: d.kind === 'course' ? `/admin/courses/${d.owner_id}` : PROGRAMS_TO,
+						}))}
+					/>
+				)}
+			</Panel>
 
 			<Panel
 				title='Từng chương trình đào tạo'

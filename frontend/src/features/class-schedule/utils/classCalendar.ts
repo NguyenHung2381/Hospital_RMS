@@ -24,6 +24,20 @@ export function courseColor(courseId: string): string {
 	return COLOR_PRESETS[h % COLOR_PRESETS.length];
 }
 
+/**
+ * Lịch của 1 khóa (nhúng trong trang khóa): mọi buổi cùng 1 khóa ⇒ tô theo khóa là 1 màu cả lịch,
+ * không nói được gì. Tô theo tình trạng: đã học xám, chưa đặt giờ vàng (việc còn thiếu), sắp học xanh.
+ */
+export function sessionStatusColor(s: CalendarSession, now = new Date()): string {
+	const end = new Date(`${s.session_date.slice(0, 10)}T${(s.end_time ?? '23:59').slice(0, 5)}:00`);
+	if (end <= now) return '#5b6878';
+	if (!s.start_time) return '#b45309';
+	return '#08803d';
+}
+
+export type SessionColorFn = (s: CalendarSession) => string;
+const byCourseColor: SessionColorFn = (s) => courseColor(s.course_id);
+
 const ATTENDANCE_LABEL = { present: 'Có mặt', late: 'Muộn', absent: 'Vắng' } as const;
 
 export const sessionTitle = (s: CalendarSession) =>
@@ -32,14 +46,14 @@ export const sessionTitle = (s: CalendarSession) =>
 export const sessionTime = (s: CalendarSession) =>
 	s.start_time ? `${s.start_time}${s.end_time ? `–${s.end_time}` : ''}` : '';
 
-function buildSessionsByDay(sessions: CalendarSession[]): Map<string, SessionEvent[]> {
+function buildSessionsByDay(sessions: CalendarSession[], colorOf: SessionColorFn): Map<string, SessionEvent[]> {
 	const byDay = new Map<string, SessionEvent[]>();
 	sessions.forEach((session) => {
 		const d = parseDate(session.session_date);
 		if (!d) return;
 		const k = dayKey(d);
 		if (!byDay.has(k)) byDay.set(k, []);
-		byDay.get(k)!.push({ session, color: courseColor(session.course_id) });
+		byDay.get(k)!.push({ session, color: colorOf(session) });
 	});
 	// API đã sắp theo ngày + giờ bắt đầu; buổi chưa có giờ xếp cuối ngày
 	byDay.forEach((list) =>
@@ -65,8 +79,12 @@ function summarizeMonth(sessions: CalendarSession[], year: number, m: number): C
 }
 
 /** 12 thẻ tháng cho chế độ Năm (chấm buổi học + tóm tắt số buổi theo khóa). */
-export function computeClassMonths(sessions: CalendarSession[], year: number): ClassMonthData[] {
-	const sessionsByDay = buildSessionsByDay(sessions);
+export function computeClassMonths(
+	sessions: CalendarSession[],
+	year: number,
+	colorOf: SessionColorFn = byCourseColor,
+): ClassMonthData[] {
+	const sessionsByDay = buildSessionsByDay(sessions, colorOf);
 	return Array.from({ length: 12 }, (_, m) => ({
 		month:         m,
 		weeks:         buildMonthWeeks(year, m),

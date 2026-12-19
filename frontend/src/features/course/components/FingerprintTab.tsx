@@ -96,10 +96,9 @@ export function FingerprintTab({ courseId, programId }: { courseId: string; prog
 				</p>
 			)}
 			{notice && <div className={styles.errorBanner}>{notice}</div>}
-			<div className={tbl.tableCard}>
+			<div className={`${tbl.tableCard} ${styles.panelTable}`}>
 				<div className={tbl.tableHeader}>
 					<div className={tbl.tableHeaderLeft}>
-						<span className={tbl.tableTitle}>Vân tay học viên</span>
 						<span className={tbl.tableCount}>
 							{data ? `${rows.length}/${data.total}` : '…'} học viên
 						</span>

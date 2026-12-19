@@ -4,7 +4,7 @@
 .sortBtn {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--space-1);
 	padding: 0;
 	border: none;
 	background: none;
@@ -66,7 +66,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 6px;
+	gap: var(--space-1-5);
 }
 .riskOver {
 	color: var(--tone-red-fg);
@@ -80,7 +80,7 @@
 /* Nút "Nhắc nộp hồ sơ" cạnh các nhánh lọc đơn chờ duyệt — cùng cỡ với các nhánh, nhưng là nút thao tác */
 .remindBtn {
 	margin-left: auto;
-	padding: 2px 10px;
+	padding: 2px var(--space-2-5);
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-full);
 	background: var(--color-white);
@@ -124,7 +124,7 @@
 	position: relative;
 	padding: 0 0 var(--space-3) var(--space-5);
 	border-left: 2px solid var(--color-gray-200);
-	margin-left: 5px;
+	margin-left: var(--space-1);
 }
 .historyItem:last-child {
 	border-left-color: transparent;

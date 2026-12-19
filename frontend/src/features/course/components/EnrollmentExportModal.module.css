@@ -158,7 +158,7 @@
 .code {
   display: inline-block;
   margin-right: var(--space-2);
-  padding: 0 6px;
+  padding: 0 var(--space-1-5);
   border-radius: var(--radius-sm);
   background: var(--color-gray-100);
   font-size: var(--font-size-2xs);

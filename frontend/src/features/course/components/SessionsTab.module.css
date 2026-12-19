@@ -65,7 +65,7 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	padding: 6px 0;
+	padding: var(--space-1-5) 0;
 	border-radius: var(--radius-md);
 	background: var(--color-primary-pale);
 	color: var(--color-primary-dark);
@@ -87,7 +87,7 @@
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: var(--space-1);
 }
 
 .title {
@@ -104,7 +104,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 4px var(--space-2);
+	gap: var(--space-1) var(--space-2);
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
 }
@@ -124,7 +124,7 @@
 
 .weekdays {
 	display: flex;
-	gap: 6px;
+	gap: var(--space-1-5);
 	flex-wrap: wrap;
 }
 
@@ -151,7 +151,7 @@
 .stats {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px var(--space-4);
+	gap: var(--space-1) var(--space-4);
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-500);
 }
@@ -162,6 +162,75 @@
 
 .lessonCell {
 	min-width: 280px;
+}
+
+/* Bài thu gọn: tóm tắt + nút "Thêm buổi" chung 1 hàng */
+.sessCell.sessCellCollapsed {
+	flex-direction: row;
+	align-items: center;
+}
+.sessCellCollapsed > .lessonSummary {
+	flex: 1;
+	min-width: 0;
+}
+.sessCellCollapsed > .addBtn {
+	flex-shrink: 0;
+}
+/* Bài thu gọn: 1 dòng tóm tắt các buổi — bấm để mở từng buổi */
+.lessonSummary {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-3);
+	width: 100%;
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: var(--color-white);
+	font: inherit;
+	font-size: var(--font-size-compact);
+	color: var(--color-gray-700);
+	text-align: left;
+	cursor: pointer;
+}
+.lessonSummary:hover {
+	border-color: var(--color-gray-300);
+	background: var(--color-gray-50);
+}
+.lessonSummary:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+.lessonSummaryMain {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-1) var(--space-3);
+}
+.lessonSummaryMain strong {
+	color: var(--color-gray-800);
+	font-weight: var(--font-weight-semibold);
+}
+.lessonSummaryLect {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+.lessonSummaryLect svg {
+	width: 13px;
+	height: 13px;
+	color: var(--color-gray-400);
+}
+.lessonSummaryWarn {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+}
+.lessonSummaryChev {
+	width: 14px;
+	height: 14px;
+	margin-left: auto;
+	color: var(--color-gray-400);
 }
 
 .sessCell {
@@ -203,9 +272,9 @@
 .runToggle {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--space-1-5);
 	width: 100%;
-	padding: 8px 0 6px;
+	padding: var(--space-2) 0 var(--space-1-5);
 	border: 0;
 	background: none;
 	color: var(--color-primary-dark);
@@ -237,12 +306,12 @@
 	width: 56px;
 	box-sizing: border-box;
 	flex-shrink: 0;
-	margin: 6px 0;
+	margin: var(--space-1-5) 0;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 1px;
-	padding: 6px 4px;
+	padding: var(--space-1-5) var(--space-1);
 	border-radius: var(--radius-md);
 	background: var(--color-primary-pale);
 	color: var(--color-primary-dark);
@@ -271,7 +340,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: 6px 0;
+	padding: var(--space-1-5) 0;
 }
 
 .sess + .sess {
@@ -280,8 +349,8 @@
 
 /* Trùng lịch GV: nền vàng nhạt cho riêng buổi đó */
 .sessWarn {
-	margin: 0 -6px;
-	padding: 6px;
+	margin: 0 calc(-1 * var(--space-1-5));
+	padding: var(--space-1-5);
 	border-radius: var(--radius-md);
 	background: var(--tone-amber-bg);
 }
@@ -310,7 +379,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 4px var(--space-2);
+	gap: var(--space-1) var(--space-2);
 }
 
 .sessTime,
@@ -322,10 +391,10 @@
 	transition: color var(--transition-fast);
 }
 
+/* Chưa đặt giờ = việc còn thiếu ⇒ màu cảnh báo, không phải chữ xám nghiêng (dễ bị bỏ qua) */
 .sessTimeEmpty {
-	font-weight: var(--font-weight-medium);
-	font-style: italic;
-	color: var(--color-gray-400);
+	font-weight: var(--font-weight-semibold);
+	color: var(--tone-amber-fg);
 }
 
 .sessBody:hover .sessTime {
@@ -343,7 +412,7 @@
 .sessMeta > span {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--space-1);
 	min-width: 0;
 }
 
@@ -355,13 +424,12 @@
 }
 
 .sessMissing {
-	font-style: italic;
-	color: var(--color-gray-400);
+	color: var(--tone-amber-fg);
 }
 
 .sessActions {
 	display: flex;
-	gap: 4px;
+	gap: var(--space-1);
 	flex-shrink: 0;
 }
 
@@ -370,7 +438,7 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 6px;
+	gap: var(--space-1-5);
 	height: 36px;
 	padding: 0 var(--space-3);
 	border: 1.5px dashed var(--color-gray-300);
@@ -433,7 +501,7 @@
 		position: static;
 		display: block;
 		width: auto;
-		margin-bottom: 4px;
+		margin-bottom: var(--space-1);
 	}
 
 	.day {
@@ -488,7 +556,7 @@
 	white-space: nowrap;
 }
 .statusCell > div {
-	margin-top: 4px;
+	margin-top: var(--space-1);
 }
 /* Bài đã học xong: nền nhạt để mắt lướt qua, tập trung vào bài chưa học */
 .rowDone > td {
@@ -505,8 +573,8 @@
 .statusTab {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 5px 10px;
+	gap: var(--space-1-5);
+	padding: var(--space-1) var(--space-2-5);
 	border: none;
 	border-radius: var(--radius-md);
 	background: transparent;

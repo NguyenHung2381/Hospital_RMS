@@ -370,9 +370,7 @@ export function useCourseDetail(courseId: string) {
 			setBusy(true);
 			setError('');
 			try {
-				const out = await apiAssignLecturer(courseId, data);
-				// Trình độ giảng viên chưa đạt yêu cầu của chương trình (TT 32 — chỉ cảnh báo)
-				if (out?.warnings?.length) showToast('info', out.warnings.join(' '));
+				await apiAssignLecturer(courseId, data);
 				await load();
 				if (data.lecturer_id.startsWith(STAFF_OPTION_PREFIX)) loadLecturers();
 			} catch (err) {

@@ -54,9 +54,9 @@
 .programWrap {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: var(--space-1);
 	max-width: 360px;
-	margin-bottom: 6px;
+	margin-bottom: var(--space-1-5);
 }
 .programPrefix {
 	color: var(--color-gray-500);
@@ -65,7 +65,7 @@
 .programTags {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px;
+	gap: var(--space-1);
 	/* Tên chương trình dài không được kéo cột ra (bảng khóa từng tràn ngang ở 1440px) —
 	   thẻ cắt "…", tên đủ ở tooltip */
 	max-width: 240px;
@@ -75,7 +75,7 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	padding: 2px 8px;
+	padding: 2px var(--space-2);
 	border-radius: var(--radius-md);
 	background: var(--color-gray-100);
 	color: var(--color-gray-700);
@@ -110,7 +110,7 @@
 .badge {
 	font-size: var(--font-size-2xs);
 	font-weight: var(--font-weight-bold);
-	padding: 2px 8px;
+	padding: 2px var(--space-2);
 	border-radius: var(--radius-full);
 	white-space: nowrap;
 }
@@ -134,7 +134,7 @@
 /* Nhãn "N chờ duyệt" bấm được → mở tab Học viên lọc sẵn Chờ duyệt */
 .pendingLink {
 	display: inline-block;
-	margin-top: 4px;
+	margin-top: var(--space-1);
 	border-radius: var(--radius-full);
 	text-decoration: none;
 }
@@ -293,7 +293,7 @@
 .backLink {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--space-1-5);
 	color: var(--color-gray-500);
 	font-size: var(--font-size-sm);
 	background: none;
@@ -331,8 +331,8 @@
 .summaryChip {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 3px 10px;
+	gap: var(--space-1-5);
+	padding: 3px var(--space-2-5);
 	border-radius: var(--radius-full);
 	background: var(--color-gray-50);
 	border: 1px solid var(--color-gray-200);
@@ -387,7 +387,167 @@
 	font-size: var(--font-size-sm);
 }
 
+/* Danh sách khóa: "Đang mở đăng ký" xanh, đã đóng giữ màu chữ phụ */
+.regOpen {
+	color: var(--tone-green-fg);
+	font-weight: var(--font-weight-medium);
+}
+
+/* Link sang trang hồ sơ học viên đầy đủ, trong phụ đề hộp Hồ sơ ghi danh */
+.modalSubLink {
+	color: var(--color-primary-dark);
+	font-weight: var(--font-weight-medium);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+/* Tóm tắt kết quả ở tab Bảng điểm */
+.resultStats {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-5);
+	margin-bottom: var(--space-3);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-600);
+}
+.resultStats b {
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+	font-variant-numeric: tabular-nums;
+}
+.resultPass b {
+	color: var(--tone-green-fg);
+}
+.resultFail b {
+	color: var(--tone-red-fg);
+}
+
+/* ── Đầu trang chi tiết khóa (thay thẻ tóm tắt + thanh "Đang xem") ─────────────
+   Ô chọn chương trình đứng cạnh tiêu đề; dòng thông tin là chữ + icon, không đóng khung từng mục. */
+.programPicker {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	max-width: min(520px, 100%);
+	min-height: 36px;
+	padding: var(--space-1) var(--space-3);
+	border: 1px solid var(--color-gray-200);
+	border-radius: var(--radius-md);
+	background: var(--color-white);
+	font-family: var(--font-body);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-800);
+	cursor: pointer;
+}
+.programPicker:hover {
+	border-color: var(--color-gray-300);
+	background: var(--color-gray-50);
+}
+.programPicker:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+.programPicker svg {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	color: var(--color-gray-500);
+}
+.programPickerText {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.metaItem {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	white-space: nowrap;
+}
+.metaItem svg {
+	width: 14px;
+	height: 14px;
+	flex-shrink: 0;
+	color: var(--color-gray-400);
+}
+.metaTone_green {
+	color: var(--tone-green-fg);
+}
+.metaTone_green svg {
+	color: currentColor;
+}
+.metaTone_amber {
+	color: var(--tone-amber-fg);
+}
+.metaTone_gray {
+	color: var(--color-gray-600);
+}
+.metaLocked {
+	color: var(--tone-blue-fg);
+}
+.metaLocked svg {
+	color: currentColor;
+}
+/* Điện thoại ẩn breadcrumb ⇒ giữ nút về danh sách; màn rộng đã có breadcrumb */
+@media (min-width: 641px) {
+	.backOnPhone {
+		display: none !important;
+	}
+}
+.courseIntro {
+	display: grid;
+	gap: var(--space-2);
+	margin-bottom: var(--space-4);
+}
+
+/* Dải "Cần xử lý" dưới thanh tab: chỉ hiện khi có việc; mỗi mục bấm được, tới đúng chỗ cần làm */
+.attention {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-4);
+	margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-5)) var(--space-4);
+	padding: var(--space-2) var(--space-5);
+	background: var(--tone-amber-bg);
+	font-size: var(--font-size-compact);
+}
+.attentionTitle {
+	font-weight: var(--font-weight-semibold);
+	color: var(--tone-amber-fg);
+}
+.attentionItem {
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	font-weight: var(--font-weight-medium);
+	color: var(--tone-amber-fg);
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+.attentionItem:hover {
+	text-decoration-thickness: 2px;
+}
+.attentionItem:focus-visible {
+	outline: 2px solid var(--tone-amber-fg);
+	outline-offset: 2px;
+	border-radius: var(--radius-xs);
+}
+/* Việc chờ chính bạn duyệt: hồng (quy ước magenta = việc chờ bạn) */
+.attentionPending {
+	color: var(--tone-pink-fg);
+}
+
 .stepPanel {
+	/* Trang khóa là trang làm việc hằng ngày, chữ phụ 11–12px chiếm ~½ chữ trên màn ⇒ khó đọc.
+	   Nâng 2 cỡ nhỏ nhất thêm 1px cho riêng vùng nội dung khóa (bảng, nhãn dùng chung lấy theo token) */
+	--font-size-2xs: 0.75rem; /* 12px */
+	--font-size-xs: 0.8125rem; /* 13px */
 	background: var(--color-white);
 	border: 1px solid var(--color-gray-100);
 	border-radius: var(--radius-xl);
@@ -403,6 +563,10 @@ div.panelTable {
 	border-radius: 0;
 	background: transparent;
 }
+/* Thanh tiêu đề bảng thẳng lề 20px với nội dung panel (tableHeader chung dùng 24px) */
+div.panelTable > :first-child {
+	padding-inline: var(--space-5);
+}
 
 /* Thanh chương trình đang làm việc (khóa nhiều chương trình): quay lại danh sách · tên · đổi chương trình */
 .programBar {
@@ -417,7 +581,7 @@ div.panelTable {
 .programBack {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--space-1);
 	padding: 0;
 	border: none;
 	background: none;
@@ -449,7 +613,7 @@ div.panelTable {
 	color: var(--color-gray-500);
 }
 .programCode {
-	padding: 2px 8px;
+	padding: 2px var(--space-2);
 	border-radius: var(--radius-sm);
 	background: var(--color-primary-pale);
 	color: var(--color-primary-dark);
@@ -463,7 +627,7 @@ div.panelTable {
 	overflow-wrap: anywhere;
 }
 .programStatus {
-	padding: 2px 8px;
+	padding: 2px var(--space-2);
 	border-radius: var(--radius-full);
 	font-size: var(--font-size-xs);
 	white-space: nowrap;
@@ -483,7 +647,7 @@ div.panelTable {
 .programMeta {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--space-1);
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
 }
@@ -510,7 +674,7 @@ div.panelTable {
 .detailTabs {
 	display: flex;
 	gap: var(--space-1);
-	margin: calc(-1 * var(--space-2)) 0 var(--space-5);
+	margin: calc(-1 * var(--space-2)) 0 var(--space-4);
 	border-bottom: 1px solid var(--color-gray-100);
 	overflow-x: auto;
 	scrollbar-width: none;
@@ -543,16 +707,22 @@ div.panelTable {
 	border-bottom-color: var(--color-primary);
 }
 .detailTabAlert {
-	padding: 1px 8px;
+	min-width: 20px;
+	padding: 0 var(--space-1);
 	border-radius: var(--radius-full);
-	background: var(--tone-pink-bg);
-	color: var(--tone-pink-fg);
-	font-size: var(--font-size-xs);
+	background: var(--color-accent, #df0984);
+	color: var(--color-white);
+	font-size: var(--font-size-2xs);
+	line-height: 20px;
+	text-align: center;
 }
 /* Dòng thống kê đủ đơn vị ở đầu nội dung tab (vd "8 bài học · 12 buổi học · 3 giảng viên") */
 .tabSummary {
-	margin: calc(-1 * var(--space-2)) 0 var(--space-4);
-	font-size: var(--font-size-sm);
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	margin: 0 0 var(--space-4);
+	font-size: var(--font-size-compact);
 	color: var(--color-gray-600);
 }
 
@@ -574,7 +744,7 @@ div.panelTable {
 	font-weight: var(--font-weight-semibold);
 	color: var(--color-gray-500);
 	background: var(--color-gray-100);
-	padding: 1px 8px;
+	padding: 1px var(--space-2);
 	border-radius: var(--radius-full);
 }
 .chipList {
@@ -585,8 +755,8 @@ div.panelTable {
 .chip {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 5px 6px 5px 12px;
+	gap: var(--space-1-5);
+	padding: var(--space-1) var(--space-1-5) var(--space-1) var(--space-3);
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-full);
 	background: var(--color-gray-50);
@@ -617,7 +787,7 @@ div.panelTable {
 }
 .segment {
 	display: inline-flex;
-	gap: 4px;
+	gap: var(--space-1);
 	padding: 3px;
 	border-radius: var(--radius-lg);
 	background: var(--color-gray-100);
@@ -626,8 +796,8 @@ div.panelTable {
 .segBtn {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 6px 12px;
+	gap: var(--space-1-5);
+	padding: var(--space-1-5) var(--space-3);
 	border: none;
 	border-radius: var(--radius-md);
 	background: transparent;
@@ -645,6 +815,20 @@ div.panelTable {
 	background: var(--color-white);
 	color: var(--color-primary-dark);
 	box-shadow: var(--shadow-sm);
+}
+.segCount {
+	font-weight: var(--font-weight-normal);
+	color: var(--color-gray-500);
+	font-variant-numeric: tabular-nums;
+}
+.segBtnActive .segCount {
+	color: inherit;
+}
+/* Danh sách dạng hàng (Học phí) trong panel: tràn lề như bảng, không đóng khung riêng */
+div.panelRows {
+	margin-inline: calc(-1 * var(--space-5));
+	border-width: 1px 0 0;
+	border-radius: 0;
 }
 
 /* Chọn chương trình trong form khóa học */
@@ -692,7 +876,7 @@ div.panelTable {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: 9px var(--space-3);
+	padding: var(--space-2) var(--space-3);
 	border-bottom: 1px solid var(--color-gray-100);
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-700);
@@ -791,7 +975,7 @@ div.panelTable {
 .subSelect {
 	flex: 1;
 	min-width: 180px;
-	padding: 7px 10px;
+	padding: var(--space-2) var(--space-2-5);
 	border: 1.5px solid var(--color-gray-200);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
@@ -799,7 +983,7 @@ div.panelTable {
 	background: var(--color-gray-50);
 }
 .subInput {
-	padding: 7px 10px;
+	padding: var(--space-2) var(--space-2-5);
 	border: 1.5px solid var(--outline);
 	border-radius: var(--radius-lg);
 	font-family: var(--font-body);
@@ -815,7 +999,7 @@ div.panelTable {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: 10px 0;
+	padding: var(--space-2-5) 0;
 }
 .subRow + .subRow {
 	border-top: 1px solid var(--color-gray-100);
@@ -833,7 +1017,7 @@ div.panelTable {
 }
 /* Nhãn "Máy chấm công · 07:52" / "QR · 07:52" ở bảng điểm danh buổi học */
 .attMethodBadge {
-	margin-top: 4px;
+	margin-top: var(--space-1);
 	font-variant-numeric: tabular-nums;
 }
 /* 1 vòng thực hành GPHN (RotationsPanel) — dòng kẻ vạch trong panel / modal, không đóng thẻ riêng */
@@ -974,7 +1158,7 @@ div.panelTable {
 .rotField {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: var(--space-1);
 	min-width: 0;
 }
 .rotLabel {
@@ -1034,14 +1218,14 @@ div.panelTable {
 .mentorCard {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: var(--space-1-5);
 }
 .mentorHead {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 6px 10px;
-	padding-bottom: 8px;
+	gap: var(--space-1-5) var(--space-2-5);
+	padding-bottom: var(--space-2);
 	margin-bottom: 2px;
 	border-bottom: 1px dashed var(--color-gray-200);
 }
@@ -1056,7 +1240,7 @@ div.panelTable {
 	margin-bottom: 0;
 }
 .salutation .segBtn {
-	padding: 2px 10px;
+	padding: 2px var(--space-2-5);
 	font-size: var(--font-size-xs);
 }
 /* Tên giữ tối thiểu 140px — hết chỗ thì nút Làm mới / Bỏ chọn xuống dòng (trước đây tên bị bóp còn
@@ -1069,7 +1253,7 @@ div.panelTable {
 	color: var(--color-gray-800);
 }
 .linkBtn {
-	padding: 2px 4px;
+	padding: 2px var(--space-1);
 	border: none;
 	background: none;
 	color: var(--color-primary-dark);
@@ -1106,22 +1290,22 @@ div.panelTable {
 	background: var(--tone-red-bg);
 	border: 1px solid var(--tone-red-border);
 	color: var(--tone-red-fg);
-	padding: 8px 12px;
+	padding: var(--space-2) var(--space-3);
 	border-radius: var(--radius-lg);
 	font-size: var(--font-size-compact);
 	margin-bottom: var(--space-3);
 }
 .attGrid {
 	display: flex;
-	gap: 6px;
+	gap: var(--space-1-5);
 }
 .attRadio {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--space-1);
 	font-size: var(--font-size-xs);
 	cursor: pointer;
-	padding: 4px 8px;
+	padding: var(--space-1) var(--space-2);
 	border-radius: var(--radius-md);
 	border: 1px solid var(--color-gray-200);
 }
@@ -1146,7 +1330,7 @@ div.panelTable {
 	font-weight: var(--font-weight-bold);
 	color: var(--color-primary-dark);
 	background: var(--tone-green-bg);
-	padding: 3px 8px;
+	padding: 3px var(--space-2);
 	border-radius: var(--radius-full);
 }
 
@@ -1245,7 +1429,7 @@ div.panelTable {
 	display: inline-block;
 	width: 6px;
 	height: 6px;
-	margin-right: 4px;
+	margin-right: var(--space-1);
 	border-right: 1.5px solid var(--color-gray-500);
 	border-bottom: 1.5px solid var(--color-gray-500);
 	transform: rotate(-45deg);
@@ -1254,10 +1438,22 @@ div.panelTable {
 .collapse[open] > summary::before {
 	transform: rotate(45deg);
 }
+/* Nhóm tùy chọn nâng cao trong form: dòng chữ nhỏ, không đậm như tiêu đề mục */
+.collapseSummary {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: var(--font-size-compact);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-primary-dark);
+}
+.collapse[open] > .collapseSummary {
+	margin-bottom: var(--space-3);
+}
 
 /* Nhắc số đăng ký chờ duyệt cạnh tiêu đề bảng — bấm để mở nhóm chờ duyệt */
 .pendingAlert {
-	padding: 2px 10px;
+	padding: 2px var(--space-2-5);
 	border: 1px solid var(--tone-amber-border);
 	border-radius: var(--radius-full);
 	background: var(--tone-amber-bg);
@@ -1280,20 +1476,18 @@ div.panelTable {
 .originTag {
 	display: inline-block;
 	margin-left: var(--space-2);
-	padding: 1px 8px;
+	padding: 1px var(--space-2);
 	border-radius: var(--radius-full);
 	font-size: var(--font-size-2xs);
 	font-weight: var(--font-weight-semibold);
 	white-space: nowrap;
 	vertical-align: middle;
 }
-.originInternal {
-	background: var(--tone-green-bg);
-	color: var(--tone-green-fg);
-}
+/* Nội / ngoại viện là phân loại, không phải trạng thái ⇒ nhãn trung tính (màu dành cho trạng thái cần chú ý) */
+.originInternal,
 .originExternal {
-	background: var(--tone-blue-bg);
-	color: var(--tone-blue-fg);
+	background: var(--tone-gray-bg);
+	color: var(--tone-gray-fg);
 }
 /* Hồ sơ GPHN đã duyệt nhưng chưa xếp lịch vòng (dòng phụ dưới tên học viên) */
 .unscheduled {
@@ -1311,9 +1505,8 @@ div.panelTable {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	padding: var(--space-3) var(--space-6);
+	padding: var(--space-3) var(--space-5) var(--space-4);
 	border-bottom: 1px solid var(--color-gray-100);
-	background: var(--color-gray-50);
 }
 .enrFilterRow {
 	display: flex;
@@ -1335,7 +1528,7 @@ div.panelTable {
 .enrClear {
 	border: none;
 	background: none;
-	padding: 0 4px;
+	padding: 0 var(--space-1);
 	color: var(--color-primary-dark);
 	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
@@ -1345,7 +1538,7 @@ div.panelTable {
 	text-decoration: underline;
 }
 .classNote {
-	padding: 6px 10px;
+	padding: var(--space-1-5) var(--space-2-5);
 	border: 1px solid var(--tone-amber-border);
 	border-radius: var(--radius-sm);
 	background: var(--tone-amber-bg);
@@ -1373,10 +1566,6 @@ div.panelTable {
 	align-items: center;
 	flex-wrap: wrap;
 	gap: var(--space-2) var(--space-4);
-	padding: var(--space-2) var(--space-3);
-	border: 1px solid var(--color-gray-200);
-	border-radius: var(--radius-md);
-	background: var(--color-white);
 	color: var(--color-gray-700);
 	font-size: var(--font-size-compact);
 }
@@ -1397,7 +1586,7 @@ div.panelTable {
 .classFact {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
+	gap: var(--space-1-5);
 	white-space: nowrap;
 }
 .classFact svg {
@@ -1559,7 +1748,7 @@ div.panelTable {
 	/* Menu "Thêm vòng" liệt kê mọi vòng của chương trình — dài thì cuộn */
 	max-height: min(420px, 60vh);
 	overflow-y: auto;
-	padding: 4px;
+	padding: var(--space-1);
 	background: var(--color-white);
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-md);
@@ -1574,7 +1763,7 @@ div.panelTable {
 	flex-direction: column;
 	gap: 2px;
 	width: 100%;
-	padding: 8px 10px;
+	padding: var(--space-2) var(--space-2-5);
 	border: none;
 	border-radius: var(--radius-sm, 6px);
 	background: none;
@@ -1661,7 +1850,7 @@ div.panelTable {
 	gap: var(--space-2);
 }
 .regPill {
-	padding: 2px 10px;
+	padding: 2px var(--space-2-5);
 	border: 1px solid var(--color-gray-200);
 	border-radius: var(--radius-full);
 	background: var(--color-white);
@@ -1715,7 +1904,7 @@ div.panelTable {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: 4px;
+	gap: var(--space-1);
 	min-width: 180px;
 }
 .dossierBtn {
@@ -1751,40 +1940,12 @@ div.panelTable {
 	color: var(--color-gray-500);
 }
 
-/* Nhập nhật ký tham dự trực tuyến (khóa trực tiếp kết hợp trực tuyến — TT 32/2023) */
-.attOnline {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	flex-wrap: wrap;
-	margin-bottom: var(--space-2);
-}
-.attOnlineBtn {
-	background: transparent;
-	border: 1px solid var(--color-gray-300);
-	border-radius: var(--radius-md);
-	padding: 6px 12px;
-	font: inherit;
-	font-size: var(--font-size-compact);
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-gray-800);
-	cursor: pointer;
-}
-.attOnlineBtn:disabled {
-	opacity: 0.6;
-	cursor: default;
-}
-.attOnlineHint {
-	font-size: var(--font-size-xs);
-	color: var(--color-gray-500);
-}
-
 /* ── Rà soát ĐTLT 17/12/2026 ─────────────────────────────────────────────── */
 /* Form khóa: chương trình đã chọn hiện thành chip (bấm để bỏ) — danh sách 60+ mục cuộn riêng nên khó thấy mục đã chọn */
 .pickChosen {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px;
+	gap: var(--space-1);
 	max-height: 96px;
 	overflow-y: auto;
 	padding: var(--space-2);
@@ -1793,9 +1954,9 @@ div.panelTable {
 .pickChip {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--space-1);
 	max-width: 100%;
-	padding: 2px 6px 2px 8px;
+	padding: 2px var(--space-1-5) 2px var(--space-2);
 	border: 1px solid var(--tone-green-border);
 	border-radius: var(--radius-full);
 	background: var(--tone-green-bg);
@@ -1860,7 +2021,7 @@ div.panelTable {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: 4px var(--space-3);
+	padding: var(--space-1) var(--space-3);
 	border: 1px solid transparent;
 	border-radius: calc(var(--radius-md) - 2px);
 	background: transparent;
@@ -1885,7 +2046,7 @@ div.panelTable {
 	border-color: var(--color-gray-200);
 }
 .subViewAlert {
-	padding: 0 6px;
+	padding: 0 var(--space-1-5);
 	border-radius: var(--radius-full);
 	background: var(--tone-pink-bg);
 	color: var(--tone-pink-fg);
