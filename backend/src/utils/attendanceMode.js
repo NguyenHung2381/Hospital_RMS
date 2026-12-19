@@ -1,6 +1,6 @@
 // Kiểu chấm công của khóa học (2027-01-22_kieu_cham_cong_theo_loai_hinh.sql):
-//   session  theo buổi học — QR / vân tay ghép vào buổi; không có ca
-//   shift    theo ca — giờ vào / ra theo mẫu ca tuần; buổi học không nhận QR / vân tay
+//   session  theo buổi học — lượt chấm vân tay ghép vào buổi; không có ca
+//   shift    theo ca — giờ vào / ra theo mẫu ca tuần; buổi học không nhận lượt chấm vân tay
 //            (giảng viên vẫn điểm danh tay)
 //   both     cả hai (mặc định — như trước khi có cấu hình)
 //   none     không chấm công

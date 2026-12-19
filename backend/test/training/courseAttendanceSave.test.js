@@ -1,8 +1,7 @@
 // Lưu điểm danh buổi học (courses/courseAttendanceService) với CSDL giả CÓ giao dịch
 // (support/txFakeDb): không gửi ghi chú thì giữ ghi chú cũ, sửa tay đổi trạng thái ⇒ nguồn
 // 'manual', cả lô trong 1 giao dịch (cùng thành / cùng hỏng), tính lại tiến độ lỗi chỉ cảnh
-// báo, quét lại QR không đè điểm danh tay / giờ quét đầu.
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-course-attendance-save-0123456789';
+// báo.
 require('../../scripts/lib/static-check-env');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,10 +11,8 @@ require('../../src/modules/events/eventService').broadcast = () => {};
 
 const S = {};
 const fake = install(async (text, inputs) => {
-	if (text.includes('SELECT e.id AS enrollment_id, e.trainee_id')) return S.myEnrollments;
 	if (/^SELECT e\.id\s+FROM class_sessions/.test(text.trim()))
 		return S.roster.map((id) => ({ id }));
-	if (text.includes('a.checkin_device_id = @device_id')) return [];
 	if (
 		/SELECT (((status, )?method, )?checked_in_at|method, status, checked_in_at, checked_out_at) FROM attendance/.test(
 			text,
@@ -43,12 +40,10 @@ progress.recompute = async (arg) => {
 };
 
 const svc = require('../../src/modules/training/courses/courseAttendanceService');
-const { signToken } = require('../../src/utils/keys');
 
 const T0 = new Date('2026-12-01T00:01:00Z');
 const reset = (over = {}) => {
 	Object.assign(S, {
-		myEnrollments: [{ enrollment_id: 'GD1', trainee_id: 'HV1' }],
 		roster: ['GD1', 'GD2', 'GD3'],
 		rows: {},
 		locked: [],
@@ -60,8 +55,6 @@ const reset = (over = {}) => {
 };
 const saved = () => fake.written(/^\s*(INSERT INTO|UPDATE) attendance/);
 const updOf = (id) => saved().find((w) => /UPDATE/.test(w.text) && w.inputs.enrollment_id === id);
-const qr = () =>
-	signToken('attendance-qr', { session_id: 'BH1', purpose: 'course_attendance_qr' }, '1m');
 
 // ─── Lỗi 1: ghi chú ──────────────────────────────────────────────────────
 
@@ -247,40 +240,4 @@ test('setAttendance: tính lại tiến độ lỗi ⇒ trả cảnh báo, đi�
 	const out = await svc.setAttendance('BH1', 'GD1', 'late', '', 'GV');
 	assert.match(out.warning, /chưa tính lại được tiến độ/);
 	assert.equal(saved().length, 1);
-});
-
-// ─── Lỗi 3: quét lại QR ──────────────────────────────────────────────────
-
-test('checkInSelf: dòng giảng viên đã chốt tay ⇒ giữ nguyên, không ghi', async () => {
-	reset({ rows: { GD1: { status: 'absent', method: 'manual', checked_in_at: null } } });
-	const r = await svc.checkInSelf(qr(), 'dev1', { id: 'U1' });
-	assert.equal(r.session_id, 'BH1');
-	assert.equal(r.checked_in_at, null, 'chốt tay chưa có giờ chấm ⇒ màn quét không hiện giờ');
-	assert.equal(saved().length, 0);
-});
-
-test('checkInSelf: quét lại dòng QR / máy chấm công ⇒ giữ trạng thái và giờ quét đầu, chỉ ghi thiết bị', async () => {
-	for (const row of [
-		{ status: 'present', method: 'qr', checked_in_at: T0 },
-		{ status: 'late', method: 'device', checked_in_at: T0 },
-	]) {
-		reset({ rows: { GD1: row } });
-		const r = await svc.checkInSelf(qr(), 'dev2', { id: 'U1' });
-		assert.equal(r.checked_in_at, T0, `${row.method}: màn quét báo giờ quét đầu tiên`);
-		const u = updOf('GD1');
-		assert.ok(u, row.method);
-		assert.doesNotMatch(
-			u.text,
-			/status\s*=|method\s*=/,
-			`${row.method}: không đổi trạng thái / nguồn`,
-		);
-		assert.match(u.text, /checked_in_at = COALESCE\(checked_in_at,/, 'giữ giờ quét đầu tiên');
-		assert.equal(u.inputs.device_id, 'dev2');
-	}
-
-	// Chưa có dòng ⇒ tạo mới: có mặt, nguồn QR
-	reset();
-	await svc.checkInSelf(qr(), 'dev1', { id: 'U1' });
-	const [ins] = saved();
-	assert.match(ins.text, /INSERT INTO attendance[\s\S]*'present', 'qr'/);
 });

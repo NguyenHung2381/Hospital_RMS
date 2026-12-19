@@ -304,8 +304,6 @@ module.exports = {
 
 		// Người học / người tham dự — ràng buộc theo đăng ký hoặc token QR
 		[`POST ${API}/seminars/checkin`]: 'Điểm danh hội thảo bằng token QR (có purpose + hạn dùng)',
-		[`POST ${API}/courses/attendance/check-in`]:
-			'Điểm danh buổi học bằng token QR (có purpose + hạn dùng)',
 		[`GET ${API}/exams/available`]: 'Service: đề thi của khóa học mình đã được duyệt đăng ký',
 		[`POST ${API}/exams/papers/:id/start`]: 'Service: phải có đăng ký khóa học được duyệt',
 		[`POST ${API}/exams/papers/:id/submit`]: 'Service: chỉ nộp bài làm của chính mình',

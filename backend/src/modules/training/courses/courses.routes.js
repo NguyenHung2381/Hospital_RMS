@@ -789,26 +789,13 @@ router.put(
 	ctrl.setAttendance,
 );
 
-// Mã QR điểm danh: sinh mã cần quyền courses:update (giảng viên/quản lý hiển
-// thị lên màn hình lớp); tự quét chỉ cần đăng nhập (học viên dùng token
-// trong QR để chứng minh, không cần quyền courses riêng).
-router.get(
-	'/sessions/:sessionId/attendance-qr',
-	authorizePermission(['courses', 'update']),
-	courseScoped('update'),
-	ctrl.getAttendanceQrToken,
-);
-// Phương thức điểm danh khóa đang dùng (QR / ứng dụng / máy chấm công) — utils/attendanceMethods
+// Buổi học chỉ điểm danh bằng máy chấm công vân tay (+ giảng viên điểm danh tay, nhập nhật ký
+// trực tuyến) — điểm danh bằng mã QR buổi học đã bỏ 12/2026.
+// Phương thức điểm danh khóa đang dùng + khung giờ chấm máy — utils/attendanceMethods
 router.get(
 	'/sessions/:sessionId/attendance-methods',
 	authorizePermission(['courses', 'read']),
 	ctrl.getAttendanceMethods,
-);
-router.post(
-	'/attendance/check-in',
-	[body('token').notEmpty(), body('device_id').isString().isLength({ min: 16, max: 64 })],
-	validate,
-	ctrl.checkInSelf,
 );
 
 // Nhật ký tham dự trực tuyến (Zoom / Meet / Teams, .xlsx hoặc .csv) ⇒ điểm danh 'online' —

@@ -1,5 +1,4 @@
-import { Badge, Button, HelpTip, Modal, ModalActions, promptDialog } from '@/shared/components';
-import m from '@/shared/components/Modal/Modal.module.css';
+import { Badge, HelpTip, Modal, ModalActions, promptDialog } from '@/shared/components';
 import { useModules } from '@/shared/hooks/useModules';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { formatDateVN, formatTimeVN, parseVnWall, toIsoDate } from '../../../shared/utils/formatDate';
@@ -8,7 +7,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ClipboardCheckSvg, FingerprintSvg } from '@/assets/icons';
 import { getAttendance, getAttendanceMethods, getCourseTt32, importOnlineAttendance, saveAttendance } from '../api/courseApi';
 import type { AttendanceRow, AttendanceStatus, ClassSession, DeviceWindow } from '../types/course.type';
-import { AttendanceQrDisplay } from './AttendanceQrDisplay';
 import styles from '../pages/Courses.module.css';
 import att from './AttendanceModal.module.css';
 
@@ -95,9 +93,6 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState('');
-	const [showQr, setShowQr] = useState(false);
-	// null = đang tải / lỗi ⇒ vẫn hiện nút (server tự chặn khi không nhận QR)
-	const [qrAllowed, setQrAllowed] = useState<boolean | null>(null);
 	// Khung giờ chấm vào / ra của máy chấm công; null = khóa không chấm bằng máy
 	const [deviceWindow, setDeviceWindow] = useState<DeviceWindow | null>(null);
 	// Khóa "trực tiếp kết hợp trực tuyến" (TT 32 Điều 4 khoản 1 điểm c) ⇒ nhập nhật ký Zoom / Teams
@@ -123,7 +118,6 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 		getAttendanceMethods(session.id)
 			.then((m) => {
 				if (!alive) return;
-				setQrAllowed(m.qr);
 				setDeviceWindow(m.device_window ?? null);
 			})
 			.catch(() => {});
@@ -156,19 +150,10 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 			.then(setRows)
 			.catch(() => {});
 
-	// Học viên quét QR / chấm vân tay ⇒ server phát sự kiện 'attendance' ⇒ cập nhật ngay
+	// Học viên chấm vân tay ⇒ server phát sự kiện 'attendance' ⇒ cập nhật ngay
 	useRealtimeUpdate('attendance', () => {
 		if (!loading) refresh();
 	});
-
-	// Trong lúc hiện QR, học viên có thể tự quét bất kỳ lúc nào — tải lại danh
-	// sách định kỳ (dự phòng khi mất kết nối sự kiện trực tiếp).
-	useEffect(() => {
-		if (!showQr) return;
-		const poll = setInterval(refresh, 5000);
-		return () => clearInterval(poll);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [showQr, session.id]);
 
 	const importLog = async (file: File) => {
 		const raw = await promptDialog({
@@ -254,22 +239,6 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 				/>
 			}
 		>
-			{qrAllowed === false ? (
-				<div className={`${m.formLabelRow} ${m.formHint}`}>
-					Khóa học này không điểm danh bằng mã QR — điểm danh tay bên dưới.
-					<HelpTip>Theo kiểu chấm công / phương thức của loại hình đào tạo hoặc Cấu hình hệ thống.</HelpTip>
-				</div>
-			) : (
-				<Button
-					variant='secondary'
-					size='sm'
-					onClick={() => setShowQr((v) => !v)}
-					style={{ alignSelf: 'flex-start' }}
-				>
-					{showQr ? 'Ẩn mã QR điểm danh' : 'Hiện mã QR điểm danh'}
-				</Button>
-			)}
-			{showQr && qrAllowed !== false && <AttendanceQrDisplay sessionId={session.id} />}
 			{tt32On && blended && (
 				<div className={styles.attOnline}>
 					<button
