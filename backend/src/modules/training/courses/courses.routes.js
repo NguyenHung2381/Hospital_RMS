@@ -108,7 +108,10 @@ router.get(
 router.get(
 	'/practice-board',
 	authorizePermission(['courses', 'read']),
-	[query('date').optional({ checkFalsy: true }).isISO8601().withMessage('Ngày không hợp lệ')],
+	[
+		query('date').optional({ checkFalsy: true }).isISO8601().withMessage('Ngày không hợp lệ'),
+		query('transfer_days').optional({ checkFalsy: true }).isInt({ min: 1, max: 60 }),
+	],
 	validate,
 	ctrl.getPracticeBoard,
 );

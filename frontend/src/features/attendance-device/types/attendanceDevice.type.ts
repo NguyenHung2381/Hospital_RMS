@@ -154,8 +154,14 @@ export interface TimesheetShift {
 	/** 'session' = buổi học của khóa chấm công theo buổi học (vd. ĐTLT) — giờ ca là giờ buổi */
 	source?: 'session';
 	session_id?: string;
-	/** Buổi học đã qua mà không có lượt chấm nào */
+	/** Buổi học: trạng thái điểm danh của khóa (bảng attendance); null = chưa điểm danh */
+	status?: 'present' | 'late' | 'absent' | null;
+	/** Buổi học: đơn xin phép phủ buổi ('absent' = vắng có phép) */
+	leave_type?: 'late' | 'absent' | null;
+	/** Buổi học: điểm danh của khóa ghi Vắng */
 	absent?: boolean;
+	/** Buổi học đã qua mà chưa có dòng điểm danh */
+	unmarked?: boolean;
 }
 
 export interface Timesheet {

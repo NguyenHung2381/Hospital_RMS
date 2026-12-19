@@ -200,8 +200,9 @@ const generate = async (enrollmentId, { replace = false } = {}, actorId) => {
 //   - vòng đã có trong hồ sơ: thêm 1 khoa nữa — chèn ngay sau dòng cuối của vòng đó;
 //   - vòng chưa có (xóa nhầm, chương trình thêm vòng sau khi đã xếp, hoặc xếp tay từng vòng):
 //     thêm vào cuối, lấy tên / thời lượng / khoa (nếu vòng chỉ có 1 khoa) như khi tự sinh.
+// Trả 'segment' (thêm khoa cho vòng đã có) hoặc 'round' (thêm vòng mới).
 const addSegment = async (enrollmentId, lessonId, actorId) => {
-	const rowsAffected = await withTransaction(async (tx) => {
+	const added = await withTransaction(async (tx) => {
 		const req = () =>
 			tx
 				.request()
@@ -222,7 +223,7 @@ const addSegment = async (enrollmentId, lessonId, actorId) => {
 			const dur = round.allow_split
 				? null
 				: formatDuration(round.duration_value, round.duration_unit);
-			const ins = await req()
+			await req()
 				.input('round_title', sql.NVarChar(255), round.title)
 				.input('department_id', sql.VarChar(20), dept)
 				.input('duration_text', sql.NVarChar(50), dur).query(`
@@ -231,22 +232,22 @@ const addSegment = async (enrollmentId, lessonId, actorId) => {
                   COALESCE((SELECT MAX(seq) FROM enrollment_rotations WHERE enrollment_id = @enrollment_id), 0) + ${SEQ_STEP},
                   CAST(@department_id AS VARCHAR(20)), (SELECT name FROM departments WHERE id = @department_id),
                   @duration_text, CAST(@actor_id AS VARCHAR(20)));`);
-			return ins.rowsAffected;
+			return 'round';
 		}
-		const shift = await req()
+		await req()
 			.input('after', sql.Int, after)
 			.query(
 				'UPDATE enrollment_rotations SET seq = seq + 1 WHERE enrollment_id = @enrollment_id AND seq > @after',
 			);
-		const ins = await req().input('after', sql.Int, after).query(`
+		await req().input('after', sql.Int, after).query(`
       INSERT INTO enrollment_rotations (id, enrollment_id, lesson_id, round_title, seq, created_by)
       SELECT ${newId}, enrollment_id, lesson_id, round_title, @after + 1, CAST(@actor_id AS VARCHAR(20))
       FROM enrollment_rotations WHERE enrollment_id = @enrollment_id AND lesson_id = @lesson_id
       ORDER BY seq OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`);
-		return [...shift.rowsAffected, ...ins.rowsAffected];
+		return 'segment';
 	});
 	notify();
-	return rowsAffected;
+	return added;
 };
 
 // Vòng thực hành (hồ sơ + thứ tự) — không có thì 404.

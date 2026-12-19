@@ -176,19 +176,48 @@ const ISSUES: { key: Issue; label: string }[] = [
 	{ key: 'late', label: 'Đi muộn' },
 	{ key: 'early', label: 'Về sớm' },
 	{ key: 'no_out', label: 'Chưa chấm ra' },
-	{ key: 'absent', label: 'Bỏ buổi học' },
+	{ key: 'absent', label: 'Vắng buổi học' },
 	{ key: 'unknown', label: 'Mã không khớp học viên' },
 ];
 const hasIssue = (r: TimesheetRow, k: Issue, today: string) => {
 	if (k === 'unknown') return !r.trainee_id;
-	if (k === 'late') return r.shifts.some((s) => !!s.late_min);
+	if (k === 'late') return r.shifts.some((s) => !!s.late_min || s.status === 'late');
 	if (k === 'early') return r.shifts.some((s) => !!s.early_min);
 	if (k === 'absent') return r.shifts.some((s) => !!s.absent);
 	// Có ca: hết ca chưa chấm ra. Không có ca: ngày đã qua mà chỉ chấm 1 lần / chấm lặp
 	return r.shifts.length ? r.shifts.some((s) => s.missing_out) : !!r.trainee_id && !hasOut(r) && r.work_date < today;
 };
 
+// Buổi học: đúng trạng thái điểm danh của khóa (hộp Điểm danh / tab Chấm công) — không tự tính lại
+function SessionStatus({ s }: { s: TimesheetShift }) {
+	const out = s.missing_out && <Badge tone='red'>Thiếu lượt ra</Badge>;
+	if (s.status === 'absent')
+		return (
+			<span className={styles.badgeRow}>
+				<Badge tone={s.leave_type === 'absent' ? 'amber' : 'red'}>{s.leave_type === 'absent' ? 'Vắng có phép' : 'Vắng'}</Badge>
+				{out}
+			</span>
+		);
+	if (s.status === 'late')
+		return (
+			<span className={styles.badgeRow}>
+				<Badge tone='amber'>{s.late_min ? `Muộn ${s.late_min}′` : 'Muộn'}</Badge>
+				{out}
+			</span>
+		);
+	if (s.status === 'present')
+		return (
+			<span className={styles.badgeRow}>
+				<Badge tone='green'>Có mặt</Badge>
+				{out}
+			</span>
+		);
+	if (s.unmarked) return <Badge tone='gray'>Chưa điểm danh</Badge>;
+	return <Badge tone='gray'>{s.check_in ? 'Đang học' : 'Chưa tới giờ'}</Badge>;
+}
+
 function ShiftStatus({ s }: { s: TimesheetShift }) {
+	if (s.source === 'session') return <SessionStatus s={s} />;
 	if (s.absent) return <Badge tone='red'>Không chấm</Badge>;
 	if (!s.check_in) return <Badge tone='gray'>Chưa tới giờ</Badge>;
 	if (s.late_min || s.early_min || s.missing_out)

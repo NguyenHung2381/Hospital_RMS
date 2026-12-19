@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevLSvg, ChevRSvg, DeptSvg, UserCheckSvg } from '@/assets/icons';
+import { ArrowRSvg, ChevLSvg, ChevRSvg, DeptSvg, UserCheckSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import { DatePicker, InlineLoading, SearchInput } from '@/shared/components';
@@ -10,11 +10,15 @@ import type {
 	PracticeBoard as Board,
 	PracticeBoardMentor,
 	PracticeBoardRow,
+	PracticeBoardTransfer,
 } from '../types/course.type';
 import styles from './Courses.module.css';
 import local from './PracticeBoard.module.css';
 
-type Tab = 'department' | 'mentor';
+type Tab = 'department' | 'mentor' | 'transfer';
+
+/** Số ngày xem trước cho "Sắp chuyển khoa". */
+const TRANSFER_WINDOWS = [7, 14, 30] as const;
 
 /** Mục "Tất cả" ở cột trái; key '' đã dùng cho "chưa chọn khoa" / "chưa phân công". */
 const ALL = '__all__';
@@ -27,12 +31,21 @@ const shiftDay = (day: string, delta: number) => {
 };
 const span = (r: PracticeBoardRow) => `${formatDateVN(r.start_date)} – ${formatDateVN(r.end_date)}`;
 const deptOf = (r: PracticeBoardRow) => r.current_department_name || r.department_name || '';
-const noMentor = (r: PracticeBoardRow) => !r.mentor_name;
+const noMentor = (r: { mentor_name: string | null }) => !r.mentor_name;
+const toDept = (t: PracticeBoardTransfer) => t.current_department_name || t.department_name || '';
+/** Số ngày từ ngày đang xem tới ngày chuyển (cả 2 'YYYY-MM-DD…'). */
+const dayGap = (from: string, to: string) =>
+	Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / 86_400_000);
 
 // Từ khóa khớp tên học viên, mã thực hành, NHD, khoa, chương trình, khóa
 const matches = (r: PracticeBoardRow, q: string) =>
 	!q ||
 	[r.trainee_name, r.practice_code, r.mentor_name, deptOf(r), r.program_code, r.course_name]
+		.filter(Boolean)
+		.some((v) => String(v).toLowerCase().includes(q));
+const matchesTransfer = (t: PracticeBoardTransfer, q: string) =>
+	!q ||
+	[t.trainee_name, t.practice_code, t.mentor_name, toDept(t), t.from_department_name, t.program_code, t.course_name]
 		.filter(Boolean)
 		.some((v) => String(v).toLowerCase().includes(q));
 
@@ -44,13 +57,16 @@ type RailItem = {
 	count: number;
 	unassigned: number;
 	mentor?: PracticeBoardMentor;
+	/** Tab "Sắp chuyển khoa": học viên sắp đến khoa này. */
+	transfers?: PracticeBoardTransfer[];
 };
 
 /** Thực hành GPHN vào 1 ngày: ai đang ở khoa nào, mỗi người hướng dẫn đang kèm mấy học viên. */
 export default function PracticeBoard() {
 	const [date, setDate] = useState(todayKey);
 	const [tab, setTab] = useState<Tab>('department');
-	const [selected, setSelected] = useState<Record<Tab, string>>({ department: ALL, mentor: ALL });
+	const [selected, setSelected] = useState<Record<Tab, string>>({ department: ALL, mentor: ALL, transfer: ALL });
+	const [transferDays, setTransferDays] = useState<number>(TRANSFER_WINDOWS[0]);
 	const [onlyUnassigned, setOnlyUnassigned] = useState(false);
 	const [search, setSearch] = useState('');
 	const [board, setBoard] = useState<Board | null>(null);
@@ -63,7 +79,7 @@ export default function PracticeBoard() {
 
 	useEffect(() => {
 		let cancelled = false;
-		getPracticeBoard(date)
+		getPracticeBoard(date, transferDays)
 			.then((res) => {
 				if (cancelled) return;
 				setBoard(res);
@@ -75,14 +91,31 @@ export default function PracticeBoard() {
 		return () => {
 			cancelled = true;
 		};
-	}, [date, refreshKey]);
+	}, [date, transferDays, refreshKey]);
 
-	const loading = !error && board?.date !== date;
+	const loading = !error && (board?.date !== date || board?.transfer_days !== transferDays);
 	const q = search.trim().toLowerCase();
 	const unassignedOnly = tab === 'department' && onlyUnassigned;
 
 	// Cột trái: mỗi khoa / mỗi NHD kèm các dòng khớp từ khóa
 	const items = useMemo<RailItem[]>(() => {
+		if (tab === 'transfer') {
+			// Gom theo khoa nhận (khoa sắp đến) — khoa biết ai sắp về mình
+			const groups = new Map<string, RailItem>();
+			for (const t of board?.transfers ?? []) {
+				if (!matchesTransfer(t, q)) continue;
+				const key = t.department_id || (toDept(t) ? `name:${toDept(t)}` : '');
+				if (!groups.has(key))
+					groups.set(key, { key, name: toDept(t) || 'Chưa chọn khoa', rows: [], count: 0, unassigned: 0, transfers: [] });
+				const g = groups.get(key)!;
+				g.transfers!.push(t);
+				g.count += 1;
+				if (noMentor(t)) g.unassigned += 1;
+			}
+			return [...groups.values()].sort(
+				(a, b) => Number(a.key === '') - Number(b.key === '') || a.name.localeCompare(b.name, 'vi'),
+			);
+		}
 		if (tab === 'department') {
 			return (board?.departments ?? [])
 				.map((d) => {
@@ -110,6 +143,11 @@ export default function PracticeBoard() {
 	// Mục đang chọn biến mất khi lọc → quay về "Tất cả"
 	const active = items.find((i) => i.key === selected[tab]) ?? null;
 	const rows = active ? active.rows : items.flatMap((i) => i.rows);
+	// Sắp chuyển khoa: theo ngày chuyển, rồi tên
+	const transfers = [...(active ? (active.transfers ?? []) : items.flatMap((i) => i.transfers ?? []))].sort(
+		(a, b) => a.start_date.localeCompare(b.start_date) || a.trainee_name.localeCompare(b.trainee_name, 'vi'),
+	);
+	const transferCount = new Set((board?.transfers ?? []).map((t) => t.enrollment_id)).size;
 	const allUnassigned = useMemo(
 		() => (tab === 'department' ? items.reduce((n, i) => n + i.unassigned, 0) : 0),
 		[items, tab],
@@ -132,7 +170,8 @@ export default function PracticeBoard() {
 	const isToday = date === todayKey();
 	const max = board?.max_mentor_load ?? 0;
 	const s = board?.summary;
-	const allLabel = tab === 'department' ? 'Tất cả khoa' : 'Tất cả người hướng dẫn';
+	const allLabel = tab === 'mentor' ? 'Tất cả người hướng dẫn' : 'Tất cả khoa';
+	const isTransfer = tab === 'transfer';
 	const mentor = active?.mentor;
 
 	const loadPill = (m: PracticeBoardMentor) =>
@@ -202,6 +241,15 @@ export default function PracticeBoard() {
 					>
 						<UserCheckSvg /> Theo người hướng dẫn
 					</button>
+					<button type='button'
+						role='tab'
+						aria-selected={isTransfer}
+						className={`${styles.segBtn}${isTransfer ? ` ${styles.segBtnActive}` : ''}`}
+						onClick={() => setTab('transfer')}
+					>
+						<ArrowRSvg /> Sắp chuyển khoa
+						{transferCount > 0 && <span className={local.segCount}>{transferCount}</span>}
+					</button>
 				</div>
 				<span className={local.spacer} />
 				<SearchInput
@@ -222,6 +270,16 @@ export default function PracticeBoard() {
 					<span className={local.stat}>
 						<b>{s.mentor_count}</b> người hướng dẫn
 					</span>
+					{transferCount > 0 && (
+						<button type='button'
+							className={`${local.stat} ${local.statWarn} ${local.statBtn}`}
+							aria-pressed={isTransfer}
+							title={`Học viên có vòng kế tiếp bắt đầu trong ${board?.transfer_days} ngày sau ngày đang xem`}
+							onClick={() => setTab('transfer')}
+						>
+							<b>{transferCount}</b> học viên sắp chuyển khoa ({board?.transfer_days} ngày tới)
+						</button>
+					)}
 					{s.over_limit_count > 0 && (
 						<button type='button'
 							className={`${local.stat} ${local.statDanger} ${local.statBtn}`}
@@ -253,26 +311,38 @@ export default function PracticeBoard() {
 					text={
 						q
 							? 'Không có học viên khớp từ khóa'
-							: unassignedOnly
+							: isTransfer
+								? `Không có học viên nào chuyển khoa trong ${transferDays} ngày sau ${formatDateVN(date)}`
+								: unassignedOnly
 								? 'Tất cả học viên đã có người hướng dẫn'
 								: `Không có học viên nào đang thực hành ngày ${formatDateVN(date)}`
 					}
-					hint={!q && !unassignedOnly}
+					hint={!q && !unassignedOnly && !isTransfer}
+					action={
+						isTransfer ? (
+							<TransferWindow
+								value={transferDays}
+								onChange={setTransferDays}
+							/>
+						) : null
+					}
 				/>
 			) : (
 				<div className={local.split}>
 					<nav
 						className={local.rail}
-						aria-label={tab === 'department' ? 'Chọn khoa' : 'Chọn người hướng dẫn'}
+						aria-label={tab === 'mentor' ? 'Chọn người hướng dẫn' : 'Chọn khoa'}
 					>
 						<div className={local.railHead}>
 							<span className={local.railTitle}>
-								{tab === 'department' ? 'Khoa' : 'Người hướng dẫn'}
+								{tab === 'mentor' ? 'Người hướng dẫn' : isTransfer ? 'Khoa nhận' : 'Khoa'}
 							</span>
 							<span className={local.railSub}>
-								{tab === 'department'
-									? `${items.length} khoa${unassignedOnly ? ' có học viên chưa có NHD' : ''}`
-									: `Tối đa ${max} học viên / NHD`}
+								{isTransfer
+									? `${items.length} khoa sắp nhận học viên`
+									: tab === 'department'
+										? `${items.length} khoa${unassignedOnly ? ' có học viên chưa có NHD' : ''}`
+										: `Tối đa ${max} học viên / NHD`}
 							</span>
 						</div>
 						<ul className={local.railList}>
@@ -295,7 +365,7 @@ export default function PracticeBoard() {
 									>
 										<span className={`${local.railName}${it.key ? '' : ` ${local.muted}`}`} title={it.name}>{it.name}</span>
 										{it.mentor ? loadPill(it.mentor) : <span className={local.railCount}>{it.count}</span>}
-										{it.unassigned > 0 && !unassignedOnly && (
+										{it.unassigned > 0 && (isTransfer || !unassignedOnly) && (
 											<span className={local.railNote}>{it.unassigned} chưa có NHD</span>
 										)}
 										{it.mentor && it.mentor.departments.length > 0 && (
@@ -311,12 +381,18 @@ export default function PracticeBoard() {
 						<div className={styles.tableHeader}>
 							<div className={styles.tableHeaderLeft}>
 								<span className={styles.tableTitle}>{active ? active.name : allLabel}</span>
-								<span className={local.groupCount}>{rows.length} học viên</span>
+								<span className={local.groupCount}>{isTransfer ? transfers.length : rows.length} học viên</span>
 								{mentor && mentor.key && loadPill(mentor)}
 								{mentor?.rows[0]?.mentor_license_no && (
 									<span className={local.panelMeta}>CCHN {mentor.rows[0].mentor_license_no}</span>
 								)}
 							</div>
+							{isTransfer && (
+								<TransferWindow
+									value={transferDays}
+									onChange={setTransferDays}
+								/>
+							)}
 							{tab === 'department' && (
 								<div className={`${styles.segment} ${local.tabs}`} role='group' aria-label='Lọc theo người hướng dẫn'>
 									<button type='button'
@@ -339,7 +415,14 @@ export default function PracticeBoard() {
 								</div>
 							)}
 						</div>
-						{rows.length === 0 ? (
+						{isTransfer ? (
+							<TransferTable
+								rows={transfers}
+								date={date}
+								isToday={isToday}
+								showDept={!active}
+							/>
+						) : rows.length === 0 ? (
 							<div className={styles.emptyState}>
 								<div className={styles.emptyTitle}>Khoa này không còn học viên chưa có người hướng dẫn</div>
 							</div>
@@ -409,7 +492,13 @@ export default function PracticeBoard() {
 				</div>
 			)}
 
-			{!error && !loading && (
+			{!error && !loading && isTransfer && (
+				<p className={local.hint}>
+					Học viên có vòng chưa có kết quả bắt đầu trong {transferDays} ngày sau ngày đang xem và đã có vòng trước đó
+					(học viên mới vào vòng đầu không tính). Ngày chuyển = ngày bắt đầu vòng mới; sửa ở hồ sơ thực hành.
+				</p>
+			)}
+			{!error && !loading && !isTransfer && (
 				<p className={local.hint}>
 					Tính các vòng có ngày bắt đầu ≤ ngày đang xem ≤ ngày kết thúc, chưa bị đánh “không đạt”,
 					hồ sơ chưa nghỉ học. Ngưỡng số học viên / NHD đổi ở Cài đặt hệ thống
@@ -421,11 +510,104 @@ export default function PracticeBoard() {
 	);
 }
 
-function Empty({ text, hint }: { text: string; hint: boolean }) {
+/** Chọn số ngày xem trước cho "Sắp chuyển khoa". */
+function TransferWindow({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+	return (
+		<div className={`${styles.segment} ${local.tabs}`} role='group' aria-label='Xem trước bao nhiêu ngày'>
+			{TRANSFER_WINDOWS.map((n) => (
+				<button type='button'
+					key={n}
+					aria-pressed={value === n}
+					className={`${styles.segBtn}${value === n ? ` ${styles.segBtnActive}` : ''}`}
+					onClick={() => onChange(n)}
+				>
+					{n} ngày
+				</button>
+			))}
+		</div>
+	);
+}
+
+/** Bảng học viên sắp chuyển khoa: ngày chuyển · từ khoa · sang khoa · NHD ở khoa mới. */
+function TransferTable({
+	rows,
+	date,
+	isToday,
+	showDept,
+}: {
+	rows: PracticeBoardTransfer[];
+	date: string;
+	isToday: boolean;
+	showDept: boolean;
+}) {
+	const when = (t: PracticeBoardTransfer) => {
+		const n = dayGap(date, t.start_date);
+		if (!isToday) return `${n} ngày sau ngày đang xem`;
+		return n === 1 ? 'Ngày mai' : `Còn ${n} ngày`;
+	};
+	return (
+		<div className={styles.tableWrap}>
+			<table className={styles.table}>
+				<thead>
+					<tr>
+						<th className={`${styles.th} ${styles.tdIdx}`}>STT</th>
+						<th className={styles.th}>Học viên</th>
+						<th className={styles.th}>Ngày chuyển</th>
+						<th className={styles.th}>Từ khoa</th>
+						<th className={styles.th}>{showDept ? 'Sang khoa' : 'Vòng'}</th>
+						<th className={styles.th}>Người hướng dẫn khoa mới</th>
+					</tr>
+				</thead>
+				<tbody>
+					{rows.map((t, i) => (
+						<tr key={t.id} className={styles.tr}>
+							<td className={`${styles.td} ${styles.tdIdx}`}>{i + 1}</td>
+							<td className={styles.td}>
+								<Link
+									className={styles.itemName}
+									title='Mở hồ sơ thực hành'
+									to={`/admin/practice-records/${t.enrollment_id}?tab=rotations`}
+								>
+									{t.trainee_name}
+								</Link>
+								<div className={styles.descText}>
+									{[t.practice_code, t.program_code || t.program_name].filter(Boolean).join(' · ') || '—'}
+								</div>
+							</td>
+							<td className={`${styles.td} ${local.nowrap}`}>
+								{formatDateVN(t.start_date)}
+								<div className={styles.descText}>{when(t)}</div>
+							</td>
+							<td className={`${styles.td} ${local.deptCell}`}>
+								{t.from_department_name || <span className={local.muted}>Chưa chọn khoa</span>}
+								{t.from_end_date && (
+									<div className={styles.descText}>đến {formatDateVN(t.from_end_date)}</div>
+								)}
+							</td>
+							<td className={`${styles.td} ${local.deptCell}`}>
+								{showDept && (toDept(t) || <span className={local.unassigned}>Chưa chọn khoa</span>)}
+								<div className={showDept ? styles.descText : undefined}>
+									{t.round_title || '—'}
+									{t.attempt_no > 1 && ` · Học lại lần ${t.attempt_no}`}
+								</div>
+							</td>
+							<td className={styles.td}>
+								{t.mentor_name || <span className={local.unassigned}>Chưa phân công</span>}
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</div>
+	);
+}
+
+function Empty({ text, hint, action = null }: { text: string; hint: boolean; action?: ReactNode }) {
 	return (
 		<div className={styles.tableCard}>
 			<div className={styles.emptyState}>
 				<div className={styles.emptyTitle}>{text}</div>
+				{action}
 				{hint && (
 					<div className={styles.emptyDesc}>
 						Trang này chỉ hiện học viên có vòng thực hành đang diễn ra vào ngày đã chọn. Chưa có dữ liệu? Vào Khóa học →

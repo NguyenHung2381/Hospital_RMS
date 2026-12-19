@@ -200,7 +200,28 @@ export function RotationsPanel({
 		for (const r of rows) if (r.lesson_id) m.set(r.lesson_id, (m.get(r.lesson_id) ?? 0) + 1);
 		return m;
 	}, [rows]);
-	const missingRounds = (data?.rounds ?? []).filter((x) => !roundCount.has(x.id)).length;
+	const missing = (data?.rounds ?? []).filter((x) => !roundCount.has(x.id));
+	const missingRounds = missing.length;
+	// Vòng học ở nhiều khoa: dòng thứ mấy / tổng số khoa của cùng vòng (cùng lượt học) — hiện "khoa 2/3"
+	const segmentOf = useMemo(() => {
+		const key = (r: EnrollmentRotation) => `${r.lesson_id}:${r.attempt_no}`;
+		const total = new Map<string, number>();
+		for (const r of rows) if (r.lesson_id) total.set(key(r), (total.get(key(r)) ?? 0) + 1);
+		const seen = new Map<string, number>();
+		const out = new Map<string, { n: number; of: number }>();
+		for (const r of rows) {
+			if (!r.lesson_id) continue;
+			const n = (seen.get(key(r)) ?? 0) + 1;
+			seen.set(key(r), n);
+			out.set(r.id, { n, of: total.get(key(r)) ?? 1 });
+		}
+		return out;
+	}, [rows]);
+	const addRound = (lessonId: string, existing: boolean) =>
+		run(
+			() => addRotationSegment(enrollmentId, lessonId),
+			existing ? 'Đã thêm khoa cho vòng — chọn khoa, ngày' : 'Đã thêm vòng — chọn khoa, ngày (hoặc "Xếp lịch › Tính lại ngày")',
+		);
 
 	// Cuộn tới vòng được chọn / ô xếp lịch đúng 1 lần cho mỗi lần chọn (dữ liệu tải lại thì không cuộn nữa)
 	const toolbarRef = useRef<HTMLDivElement>(null);
@@ -378,11 +399,7 @@ export function RotationsPanel({
 								desc: count
 									? `Đã có trong hồ sơ — thêm 1 khoa nữa ngay sau vòng này`
 									: `Chưa có trong hồ sơ — thêm vào cuối danh sách${dur ? ` · ${dur}` : ''}`,
-								onClick: () =>
-									run(
-										() => addRotationSegment(enrollmentId, x.id),
-										count ? 'Đã thêm khoa cho vòng' : 'Đã thêm vòng — chọn khoa, ngày (hoặc "Xếp lịch › Tính lại ngày")',
-									),
+								onClick: () => addRound(x.id, count > 0),
 							};
 						})}
 					/>
@@ -419,6 +436,14 @@ export function RotationsPanel({
 								<div className={styles.rotTitle}>
 									<span className={styles.rotIdx}>{i + 1}</span>
 									<span className={styles.rotName}>{r.round_title ?? 'Vòng'}</span>
+									{(segmentOf.get(r.id)?.of ?? 1) > 1 && (
+										<span
+											className={styles.hint}
+											title='Vòng này học ở nhiều khoa — mỗi khoa 1 dòng'
+										>
+											khoa {segmentOf.get(r.id)?.n}/{segmentOf.get(r.id)?.of}
+										</span>
+									)}
 									<Badge
 										tone={PHASE_TONE[r.phase]}
 										title={
@@ -639,21 +664,37 @@ export function RotationsPanel({
 									type='button'
 									className={styles.addLink}
 									disabled={busy}
-									onClick={() => run(() => addRotationSegment(enrollmentId, r.lesson_id as string))}
+									onClick={() => addRound(r.lesson_id as string, true)}
 									title={
 										r.allow_split
-											? 'Vòng chia nhiều khoa: thêm 1 khoa nữa, thời gian vòng chia đều khi tự xếp lịch'
-											: 'Thêm 1 khoa nữa cho vòng này — mỗi khoa tính đủ thời lượng vòng; muốn chia thì ghi thời lượng riêng từng dòng'
+											? 'Vòng chia nhiều khoa: thêm 1 khoa nữa (dòng mới cùng vòng), thời gian vòng chia đều khi tự xếp lịch'
+											: 'Thêm 1 khoa nữa cho cùng vòng này (không phải vòng mới) — mỗi khoa tính đủ thời lượng vòng; muốn chia thì ghi thời lượng riêng từng dòng'
 									}
 								>
 									<PlusSvg aria-hidden='true' />
-									Thêm khoa cho vòng này
+									Thêm 1 khoa nữa cho «{r.round_title ?? 'vòng này'}»
 								</button>
 							)}
 						</div>
 					);
 				})}
 			</div>
+			{/* Chương trình còn vòng chưa có trong hồ sơ ⇒ nút thêm vòng kế tiếp (theo thứ tự chương trình) ở cuối danh sách */}
+			{rows.length > 0 && missing[0] && (
+				<button
+					type='button'
+					className={`${styles.btnSmall} ${styles.nextRound}`}
+					disabled={busy}
+					onClick={() => addRound(missing[0].id, false)}
+					title={
+						missingRounds > 1
+							? `Còn ${missingRounds} vòng của chương trình chưa có trong hồ sơ — các vòng khác chọn ở menu "Thêm vòng"`
+							: 'Thêm vòng còn thiếu của chương trình vào cuối danh sách'
+					}
+				>
+					<PlusSvg aria-hidden='true' /> Thêm vòng tiếp theo: {missing[0].title}
+				</button>
+			)}
 			{rows.length > 0 && (
 				<div className={styles.hint}>
 					Mỗi người hướng dẫn kèm tối đa {data.max_mentor_load} học viên cùng lúc (người đã đủ không chọn được); vòng hiện

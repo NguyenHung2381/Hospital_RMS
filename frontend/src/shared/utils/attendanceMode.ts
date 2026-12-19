@@ -8,7 +8,7 @@ export const ATTENDANCE_MODE: Record<AttendanceMode, { label: string; short: str
 	session: {
 		label: 'Theo buổi học',
 		short: 'Buổi học',
-		hint: 'Học viên chấm vân tay vào / ra từng buổi học. Không dùng mẫu ca: mỗi buổi học là 1 ca trên Bảng công, giờ vào / ra theo giờ buổi học.',
+		hint: 'Học viên chấm vân tay vào / ra từng buổi học. Mỗi buổi học là 1 ca trên Bảng công, giờ vào / ra theo giờ buổi học; buổi chưa đặt giờ lấy giờ theo mẫu ca tuần.',
 	},
 	shift: {
 		label: 'Theo ca',

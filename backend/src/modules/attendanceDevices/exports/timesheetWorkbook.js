@@ -49,9 +49,14 @@ const shiftText = (s) => {
 	const name = s.shift_name
 		? `${s.shift_name}${s.shift_start ? ` ${s.shift_start}–${s.shift_end}` : ''}`
 		: 'Tự do';
-	if (s.absent) return `${name}: không chấm`;
+	// Buổi học (source 'session'): trạng thái lấy từ điểm danh của khóa (sessionShifts.js)
+	if (s.absent)
+		return s.source === 'session'
+			? `${name}: vắng${s.leave_type === 'absent' ? ' có phép' : ''}${s.missing_out ? ' (thiếu lượt ra)' : ''}`
+			: `${name}: không chấm`;
+	if (s.unmarked && !s.check_in) return `${name}: chưa điểm danh`;
 	const notes = [
-		s.late_min ? `muộn ${s.late_min} phút` : '',
+		s.late_min ? `muộn ${s.late_min} phút` : s.status === 'late' ? 'muộn' : '',
 		s.early_min ? `về sớm ${s.early_min} phút` : '',
 		s.missing_out ? 'chưa chấm ra' : '',
 	].filter(Boolean);

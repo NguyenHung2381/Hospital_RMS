@@ -4,7 +4,13 @@ const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const { SESSION_IN_PROGRAM_SQL } = require('./sessionScope');
 const { CLASS_NO_SQL } = require('./programClassService');
-const { courseModeSql, usesSessions } = require('../../../utils/attendanceMode');
+const {
+	courseModeSql,
+	usesSessions,
+	patternHoursJoin,
+	sessionStartSql,
+	sessionEndSql,
+} = require('../../../utils/attendanceMode');
 const attendanceMethods = require('../../../utils/attendanceMethods');
 const { getDeviceSettings } = require('../../../utils/deviceSettings');
 const { sessionWindow } = require('../../../utils/sessionWindow');
@@ -198,8 +204,10 @@ const sessionMethods = async (sessionId) => {
 		attendanceMethods.forSession(sessionId),
 		getPool().then((pool) =>
 			pool.request().input('session_id', sql.VarChar(20), sessionId).query(`
-        SELECT ${courseModeSql('c')} AS attendance_mode, sess.start_time, sess.end_time
+        SELECT ${courseModeSql('c')} AS attendance_mode,
+               ${sessionStartSql('sess')} AS start_time, ${sessionEndSql('sess')} AS end_time
         FROM class_sessions sess JOIN courses c ON c.id = sess.course_id
+        ${patternHoursJoin('sess', 'c')}
         WHERE sess.id = @session_id`),
 		),
 	]);

@@ -1,8 +1,8 @@
 // Học viên của khóa đã / chưa đăng ký vân tay trên máy chấm công (tab "Vân tay" của khóa học).
 // Chỉ đọc, chỉ trả SỐ NGÓN và tên máy — không bao giờ trả mẫu vân tay (dữ liệu sinh trắc học).
 //
-// Học viên = ghi danh 'approved' của khóa, chưa bỏ học (như desiredTrainees — những người hệ thống
-// đẩy xuống máy). Một học viên "đã có vân tay" khi có ít nhất 1 ngón ở một trong các nguồn:
+// Học viên = ghi danh đang hiệu lực của khóa (training/courses/activeEnrollment — như desiredTrainees,
+// những người hệ thống đẩy xuống máy). Một học viên "đã có vân tay" khi có ít nhất 1 ngón ở một trong các nguồn:
 //   - trainee_fingerprints: mẫu máy chủ đã lưu (chỉ khi bật đồng bộ vân tay DEVICE_FP_SYNC);
 //   - máy dùng cho đào tạo (devicePurpose) báo có vân tay cho mã của học viên trên máy:
 //       mã = 8 số của mã HV (iclockProtocol.pinFromTraineeId), hoặc mã cũ đã ghép với học viên
@@ -13,6 +13,7 @@
 // trên máy ⇒ chỉ cần ra máy lấy vân tay; chưa có tên ⇒ thường là khóa chưa tới ngày đồng bộ.
 const { getPool, sql, jsonValues, boolExpr } = require('../../config/db');
 const { INTERNAL_TRAINEE_SQL } = require('../training/trainees/traineeInternal');
+const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
 const { httpError } = require('../../utils/httpError');
 const { pinFromTraineeId } = require('./iclockProtocol');
 const { trainingDeviceSql } = require('./devicePurpose');
@@ -113,10 +114,10 @@ const listForCourse = async (courseId, { programId = null } = {}) => {
              ${boolExpr(INTERNAL_TRAINEE_SQL('t'))} AS internal,
              e.program_id, tp.name AS program_name
       FROM course_enrollments e
+      JOIN courses c ON c.id = e.course_id
       JOIN trainees t ON t.id = e.trainee_id
       LEFT JOIN training_programs tp ON tp.id = e.program_id
-      WHERE e.course_id = @id AND e.status = 'approved'
-        AND COALESCE(e.progress_status, 'in_progress') <> 'dropped'${programId ? ' AND e.program_id = @program_id' : ''}
+      WHERE e.course_id = @id AND ${ACTIVE_ENROLLMENT_SQL('e', 'c', { t: 't' })}${programId ? ' AND e.program_id = @program_id' : ''}
       ORDER BY t.full_name, e.id`)
 	).recordset;
 

@@ -1,9 +1,10 @@
 // Học viên CẦN có trên máy chấm công (mã HV + 8 số ⇔ PIN), một trong hai:
-//   - ghi danh 'approved' của khóa chưa hủy, đã/sắp bắt đầu (≤ UPCOMING_DAYS ngày) và chưa
-//     quá cleanupDays ngày sau khi kết thúc;
+//   - ghi danh đang hiệu lực (training/courses/activeEnrollment) của khóa đã/sắp bắt đầu
+//     (≤ UPCOMING_DAYS ngày) và chưa quá cleanupDays ngày sau khi kết thúc;
 //   - được đẩy tay ở trang Tất cả học viên (attendance_device_manual) và chưa quá until_date.
 const { sql, vnTodaySql: VN_TODAY, jsonValues } = require('../../config/db');
 const { nowSql } = require('../../utils/dbTime');
+const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
 
 const UPCOMING_DAYS = 7;
 
@@ -23,13 +24,11 @@ const desiredTrainees = async (runner, cleanupDays, traineeId) => {
 		await req.query(`
       SELECT t.id AS trainee_id, t.full_name
       FROM trainees t
-      WHERE t.is_active AND t.id ~ '^HV[0-9]{8}$'${traineeId ? ' AND t.id = @trainee_id' : ''}
+      WHERE t.is_active AND t.hidden_at IS NULL AND t.id ~ '^HV[0-9]{8}$'${traineeId ? ' AND t.id = @trainee_id' : ''}
         AND (
           EXISTS (
             SELECT 1 FROM course_enrollments e JOIN courses c ON c.id = e.course_id
-            WHERE e.trainee_id = t.id AND e.status = 'approved'
-              AND c.status NOT IN ('draft', 'cancelled')
-              AND COALESCE(e.progress_status, 'in_progress') <> 'dropped'
+            WHERE e.trainee_id = t.id AND ${ACTIVE_ENROLLMENT_SQL('e', 'c')}
               AND (COALESCE(e.start_date, c.start_date) IS NULL
                    OR COALESCE(e.start_date, c.start_date) <= ${VN_TODAY} + @upcoming)
               AND (COALESCE(e.end_date, c.end_date) IS NULL

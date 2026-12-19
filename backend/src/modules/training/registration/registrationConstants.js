@@ -5,7 +5,8 @@ const { PRIVACY_NOTICE_VERSION } = require('./registrationPrivacyNotice');
 
 // Đổi nội dung nội quy thì đổi luôn phiên bản — course_registrations.rules_version ghi
 // người đăng ký đã cam kết theo bản nào.
-const RULES_VERSION = '2026-01';
+// 2026-02: mục 6 thêm "không hoàn trả học phí trong mọi trường hợp không hoàn thành khóa học"
+const RULES_VERSION = '2026-02';
 
 const CLASS_RULES = [
 	'Chấp hành nghiêm chỉnh nội quy, quy chế của bệnh viện và lớp học, tuân thủ các quy định về y đức, kiểm soát nhiễm khuẩn.',
@@ -13,7 +14,7 @@ const CLASS_RULES = [
 	'Quy định về thời gian: Đi học đúng giờ, đúng chương trình đã đăng ký, không vắng quá 20% số tiết lý thuyết theo quy định và không vắng buổi thực hành nào. Trường hợp vắng, nghỉ học, học viên phải báo cáo với khoa/phòng/trung tâm phụ trách giảng dạy và có đơn xin nghỉ học gửi về TT ĐT-CĐT ít nhất trước 01 ngày làm việc. Học viên vắng quá 03 buổi không có lý do sẽ bị thôi học.',
 	'Học viên được bảo lưu kết quả học tập nếu có lý do chính đáng và được sự đồng ý của khoa/phòng/trung tâm phụ trách giảng dạy, TT ĐT-CĐT. Thời hạn bảo lưu trong vòng 06 tháng.',
 	'Trang phục: Áo blouse trắng, quần dài trắng, đeo thẻ học viên, không mang dép lê.',
-	'Học phí: Hoàn thành học phí đầy đủ vào ngày khai giảng lớp học.',
+	'Học phí: Hoàn thành học phí đầy đủ vào ngày khai giảng lớp học. Bệnh viện không hoàn trả học phí trong tất cả các trường hợp học viên không hoàn thành khóa học.',
 	'Tham gia đầy đủ các buổi thi lý thuyết và thực hành. Trường hợp vắng thi không có lý do chính đáng sẽ bị đình chỉ học tập và không đủ điều kiện cấp chứng chỉ.',
 	'Trường hợp học viên không đi học đầy đủ, bị đình chỉ học và không đủ điều kiện dự thi và cấp chứng chỉ; không được hoàn trả học phí.',
 	'Đối với học viên là cán bộ, nhân viên của Bệnh viện HNĐK Nghệ An, khi đăng ký đào tạo phải có tờ trình của khoa/phòng/trung tâm đang công tác và xác nhận của Ban giám đốc Bệnh viện.',
@@ -27,7 +28,8 @@ const CLASS_RULES = [
 // PRIVACY_NOTICE_VERSION ở đó lẫn CONSENT_VERSION ở đây).
 // 2026-12b: bỏ bước gõ lại họ tên để ký — người học ký tay đơn giấy nộp ngày khai giảng
 // 2026-12c: nội viện đính kèm đơn đã ký lúc gửi (SIGNATURE_NOTE đổi câu chữ)
-const CONSENT_VERSION = '2026-12c';
+// 2026-12d: câu cam kết nội quy dẫn phiên bản nội quy 2026-02
+const CONSENT_VERSION = '2026-12d';
 const COMMITMENTS = {
 	rules: `Tôi đã đọc toàn bộ Nội quy lớp học (phiên bản ${RULES_VERSION}) và cam kết thực hiện đầy đủ; nếu vi phạm, tôi chấp nhận hình thức xử lý theo nội quy.`,
 	declared:

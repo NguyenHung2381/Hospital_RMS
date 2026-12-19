@@ -481,11 +481,42 @@ export interface PracticeBoardMentor {
 	rows: PracticeBoardRow[];
 }
 
+/** Học viên sắp chuyển khoa: vòng kế (nx) bắt đầu trong N ngày sau ngày đang xem + vòng ngay trước đó. */
+export interface PracticeBoardTransfer {
+	id: string;
+	enrollment_id: string;
+	round_title: string | null;
+	attempt_no: number;
+	start_date: string;
+	end_date: string | null;
+	department_id: string | null;
+	department_name: string | null;
+	current_department_name: string | null;
+	mentor_user_id: string | null;
+	mentor_name: string | null;
+	from_id: string;
+	from_department_id: string | null;
+	from_department_name: string | null;
+	from_round_title: string | null;
+	from_end_date: string | null;
+	course_id: string;
+	course_name: string;
+	practice_code: string | null;
+	trainee_id: string;
+	trainee_name: string;
+	program_id: string | null;
+	program_code: string | null;
+	program_name: string | null;
+}
+
 export interface PracticeBoard {
 	date: string;
 	max_mentor_load: number;
 	departments: PracticeBoardDepartment[];
 	mentors: PracticeBoardMentor[];
+	/** Số ngày xem trước cho danh sách sắp chuyển khoa (1–60). */
+	transfer_days: number;
+	transfers: PracticeBoardTransfer[];
 	summary: {
 		trainee_count: number;
 		department_count: number;

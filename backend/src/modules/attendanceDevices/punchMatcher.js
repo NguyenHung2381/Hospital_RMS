@@ -18,12 +18,19 @@ const { getPool, sql, jsonValues } = require('../../config/db');
 const logger = require('../../config/logger');
 const { broadcast } = require('../events/eventService');
 const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
+const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
 const { traineeIdFromPin } = require('./iclockProtocol');
 const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { sessionWindow } = require('../../utils/sessionWindow');
 const { isTrainingPurpose, trainingDeviceSql } = require('./devicePurpose');
 const { coveringLinkId } = require('./pinLinkSql');
-const { SESSION_MODES, modeInSql } = require('../../utils/attendanceMode');
+const {
+	SESSION_MODES,
+	modeInSql,
+	patternHoursJoin,
+	sessionStartSql,
+	sessionEndSql,
+} = require('../../utils/attendanceMode');
 const attendanceMethods = require('../../utils/attendanceMethods');
 
 // require muộn — courseAttendanceService kéo theo gradebook / certificate...
@@ -88,11 +95,14 @@ const sessionsOfTraineeOnDate = async (pool, traineeId, date) =>
 	(
 		await pool.request().input('trainee_id', sql.VarChar(20), traineeId).input('d', sql.Date, date)
 			.query(`
-      SELECT sess.id AS session_id, sess.start_time, sess.end_time, e.id AS enrollment_id
+      SELECT sess.id AS session_id, ${sessionStartSql('sess')} AS start_time,
+             ${sessionEndSql('sess')} AS end_time, e.id AS enrollment_id
       FROM class_sessions sess
-      JOIN course_enrollments e ON e.course_id = sess.course_id AND e.status = 'approved'
+      JOIN course_enrollments e ON e.course_id = sess.course_id
       JOIN courses c ON c.id = sess.course_id
+      ${patternHoursJoin('sess', 'c')}
       WHERE e.trainee_id = @trainee_id AND sess.session_date = @d
+        AND ${ACTIVE_ENROLLMENT_SQL('e', 'c')}
         AND ${SESSION_IN_PROGRAM_SQL('sess', 'e')}
         AND ${modeInSql('c', SESSION_MODES)}
         AND ${attendanceMethods.courseAllowsSql('c', 'device')}`)
