@@ -100,7 +100,7 @@ const getGlobalStats = async (pool) => {
 };
 
 /**
- * @param {{ page?: number|string, limit?: number|string, search?: string, department_id?: string, role_id?: string, is_active?: any, meta?: string|number|boolean }} filters
+ * @param {{ page?: number|string, limit?: number|string, search?: string, department_id?: string, role_id?: string, is_active?: any, meta?: string|number|boolean, fields?: string }} filters
  * @param {{ limitDepartment?: string|null }} [opts] limitDepartment: khoa mà người gọi
  *   bị giới hạn (quyền users:read phạm vi khoa). Khác bộ lọc department_id: áp cho
  *   cả danh sách lẫn mọi facet, và bỏ global_stats (số liệu toàn viện).
