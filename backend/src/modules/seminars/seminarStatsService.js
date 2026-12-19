@@ -4,6 +4,7 @@ const { getPool, sql, queryAll, nowSql, upsert, ilike } = require('../../config/
 const { broadcast } = require('../events/eventService');
 const { paging } = require('../../utils/paging');
 const { httpError } = require('../../utils/httpError');
+const { vnWall } = require('../../utils/dbTime');
 
 // Số đã thu hồi (r = seminar_cme_revocations) xoá được khỏi sổ: lúc thu hồi CHƯA trao giấy (chưa
 // "Đã ký nhận"). Đã ký nhận ⇒ chỉ thu hồi, giữ trong sổ. cme_status NULL (thu hồi trước migration
@@ -63,7 +64,7 @@ const statsHosted = async ({ year = undefined, from = undefined, to = undefined 
 const statsCme = async ({ year = undefined } = {}) => {
 	const pool = await getPool();
 	const req = pool.request();
-	const y = year ? parseInt(year, 10) : new Date().getFullYear();
+	const y = year ? parseInt(year, 10) : vnWall().getUTCFullYear();
 	req.input('year', sql.Int, y);
 	const r = await req.query(`
     SELECT
@@ -94,7 +95,7 @@ const cmeRegister = async ({
 	limit = 0,
 } = {}) => {
 	const pool = await getPool();
-	const y = year ? parseInt(year, 10) : new Date().getFullYear();
+	const y = year ? parseInt(year, 10) : vnWall().getUTCFullYear();
 	const pg = paging(page, limit, 25);
 	const req = pool
 		.request()

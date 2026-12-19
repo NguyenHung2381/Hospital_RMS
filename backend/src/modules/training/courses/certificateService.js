@@ -2,6 +2,7 @@ const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
 const { withTransaction } = require('../../../config/db');
+const { vnWall } = require('../../../utils/dbTime');
 // Gọi qua `repo.xxx` / `cme.xxx` (không destructure) để test thay được từng hàm.
 const repo = require('./certificateRepository');
 const cme = require('./courseCmeService');
@@ -91,7 +92,8 @@ const issueCertificate = async (enrollmentId, actorId, expiryDate, { verified = 
 	const cert = await repo.insert({
 		enrollmentId,
 		actorId,
-		year: new Date().getFullYear(),
+		// Năm của số giấy theo giờ VN — máy chủ chạy UTC, 00:00–07:00 ngày 1/1 còn là năm trước
+		year: vnWall().getUTCFullYear(),
 		expiryDate,
 	});
 	if (cert.blocked) throw blockedError(cert);

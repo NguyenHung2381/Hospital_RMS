@@ -21,6 +21,8 @@ const { deptAccountJoinSql, isDeptAccountJoinedSql } = require('../../utils/dept
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { staffNumberFromPin } = require('../attendanceDevices/seminarPunchMatcher');
+const { traineeIdFromPin } = require('../attendanceDevices/iclockProtocol');
+const { coveringLinkId } = require('../attendanceDevices/pinLinkSql');
 const devicePeople = require('../attendanceDevices/devicePeopleService');
 const { norm } = require('../../utils/vietnameseText');
 const { dateKey } = require('../../utils/vnDate');
@@ -78,7 +80,8 @@ const loadDevices = async (pool) =>
       ORDER BY COALESCE(name, serial_no)`)
 	).recordset;
 
-// Lượt chấm gom theo PIN: lần đầu / lần cuối / số lượt / id lượt / máy của lần đầu
+// Lượt chấm gom theo PIN: lần đầu / lần cuối / số lượt / id lượt / máy của lần đầu /
+// có lượt nào thuộc mã đã ghép với học viên (attendance_device_pin_links) không
 const loadPunchGroups = async (pool, deviceIds, from, to) =>
 	(
 		await pool
@@ -88,9 +91,11 @@ const loadPunchGroups = async (pool, deviceIds, from, to) =>
 			.input('to', sql.DateTime2, to).query(`
       SELECT p.pin, MIN(p.punched_at) AS first_at, MAX(p.punched_at) AS last_at,
              CAST(COUNT(*) AS int) AS punches, jsonb_agg(p.id ORDER BY p.punched_at) AS ids,
-             (array_agg(d.serial_no ORDER BY p.punched_at))[1] AS first_serial
+             (array_agg(d.serial_no ORDER BY p.punched_at))[1] AS first_serial,
+             bool_or(l.trainee_id IS NOT NULL) AS trainee_linked
       FROM attendance_punches p
       JOIN attendance_devices d ON d.id = p.device_id
+      LEFT JOIN attendance_device_pin_links l ON l.id = ${coveringLinkId('p')}
       WHERE p.device_id IN ${jsonValues('@devices', { type: 'INT' })}
         AND p.punched_at >= @from AND p.punched_at <= @to
       GROUP BY p.pin
@@ -109,6 +114,28 @@ const loadStaff = async (pool, staffNumbers) => {
       WHERE u.is_active = 'true' AND NOT ${isDeptAccountJoinedSql('u')}
         AND u.staff_number IN ${jsonValues('@sns', { type: 'INT' })}`);
 	return new Map(r.recordset.map((u) => [Number(u.staff_number), u]));
+};
+
+/**
+ * PIN của học viên — cùng cách hiểu với seminarPunchMatcher.interpretPin (H030): mã đã ghép với
+ * học viên, hoặc 8 số mà HV + 8 số có trong trainees. Những PIN này không được hiểu là mã NV
+ * (PIN 00000042 của học viên không thành cán bộ mã 42).
+ * @returns {Promise<Set<string>>}
+ */
+const loadTraineePins = async (pool, groups) => {
+	const pins = new Set(groups.filter((g) => g.trainee_linked).map((g) => String(g.pin)));
+	const tids = groups
+		.filter((g) => !pins.has(String(g.pin)))
+		.map((g) => traineeIdFromPin(g.pin))
+		.filter(Boolean);
+	if (tids.length) {
+		const r = await pool
+			.request()
+			.input('tids', sql.NVarChar(sql.MAX), JSON.stringify(tids))
+			.query(`SELECT id FROM trainees WHERE id IN ${jsonValues('@tids')}`);
+		for (const t of r.recordset) pins.add(String(t.id).slice(2));
+	}
+	return pins;
 };
 
 const loadParticipants = async (pool, seminarId) =>
@@ -136,7 +163,7 @@ const parseIds = (v) => {
  * @returns {{ pin, first_at, last_at, punches, ids, first_serial, status: 'new'|'existing'|'unmatched',
  *   reason?: string, user: any, participant: any, device_name?: string|null }[]}
  */
-const classify = (groups, staffBySn, participants) => {
+const classify = (groups, staffBySn, participants, traineePins = new Set()) => {
 	const byUser = new Map(participants.filter((p) => p.user_id).map((p) => [p.user_id, p]));
 	// Dòng CHƯA gắn tài khoản (nhập Excel / thêm tay) theo mã NV ghi trên dòng. Dòng đã gắn tài
 	// khoản khác thì không bao giờ khớp theo mã: mã NV có thể đã đổi chủ.
@@ -156,7 +183,8 @@ const classify = (groups, staffBySn, participants) => {
 		return same.length === 1 ? same[0] : null;
 	};
 	return groups.map((g) => {
-		const sn = staffNumberFromPin(g.pin);
+		const isTrainee = traineePins.has(String(g.pin));
+		const sn = isTrainee ? null : staffNumberFromPin(g.pin);
 		const user = sn != null ? (staffBySn.get(sn) ?? null) : null;
 		const participant = user ? (byUser.get(user.id) ?? unlinkedFor(user, sn)) : null;
 		const base = {
@@ -185,7 +213,7 @@ const classify = (groups, staffBySn, participants) => {
 		return {
 			...base,
 			status: 'unmatched',
-			reason: /^\d{8}$/.test(g.pin)
+			reason: isTrainee
 				? 'Mã học viên — chỉ nhập cán bộ nội viện'
 				: sn == null
 					? 'Mã trên máy không phải mã nhân viên'
@@ -266,11 +294,20 @@ const importFromDevice = async (input, actorId) => {
 	const groups = deviceIds.length
 		? await loadPunchGroups(pool, deviceIds, window.from, window.to)
 		: [];
-	const sns = [...new Set(groups.map((g) => staffNumberFromPin(g.pin)).filter((n) => n != null))];
+	const traineePins = await loadTraineePins(pool, groups);
+	const sns = [
+		...new Set(
+			groups
+				.filter((g) => !traineePins.has(String(g.pin)))
+				.map((g) => staffNumberFromPin(g.pin))
+				.filter((n) => n != null),
+		),
+	];
 	const rows = classify(
 		groups,
 		await loadStaff(pool, sns),
 		await loadParticipants(pool, seminar.id),
+		traineePins,
 	);
 	// Tên khai trên máy — giúp nhận ra mã không khớp (devicePeopleService)
 	const deviceNames = await devicePeople.namesFor(

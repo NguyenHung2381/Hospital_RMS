@@ -3,6 +3,7 @@
 // tạo có thể tính từ dữ liệu, rồi sinh .docx bằng registrationDocumentService.
 // Ô không có dữ liệu (kỹ thuật, lý do) để trống cho khoa ghi tay.
 const { getPool, sql, vnTodaySql } = require('../../../config/db');
+const { vnWall } = require('../../../utils/dbTime');
 const courseRegistrationService = require('./courseRegistrationService');
 const registrationDocumentService = require('./registrationDocumentService');
 
@@ -66,7 +67,7 @@ const buildProposalData = async (group) => {
 		start_date: group.start_date ?? null,
 		end_date: group.end_date ?? null,
 		tuition_fee: group.tuition_fee ?? null,
-		year: new Date().getFullYear(),
+		year: vnWall().getUTCFullYear(),
 		people: people.map((p) => ({
 			staff_number: p.staff_number ?? null,
 			full_name: p.full_name,

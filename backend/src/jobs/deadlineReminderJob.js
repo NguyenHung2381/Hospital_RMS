@@ -3,6 +3,8 @@ const notificationService = require('../modules/notifications/notificationServic
 const { markOnce } = require('./dedupe');
 const { todayVN } = require('../utils/vnDate');
 const logger = require('../config/logger');
+const { findActiveUserIdsWhere } = require('../modules/access/permissionService');
+const { hasPermission } = require('../permissions/authz');
 
 // Job nền: quét round_deadlines mỗi ngày, chủ động nhắc TRƯỚC khi tới hạn
 // (thay vì chỉ chặn PHẢN ỨNG như deadlineGuard.js) — mirror
@@ -19,17 +21,10 @@ const dateOnly = (d) => {
 // "Đăng ký đề tài" (topic_registration) chưa có đề tài nào để tra cứu thành
 // viên ⇒ gửi cho mọi tài khoản có quyền tạo đề tài.
 const getRecipients = async (pool, deadline) => {
-	if (deadline.deadline_type === 'topic_registration') {
-		const res = await pool.request().query(`
-			SELECT DISTINCT u.id
-			FROM users u
-			INNER JOIN role_permissions rp ON rp.role_id = u.role_id
-			INNER JOIN permissions p ON p.id = rp.permission_id
-			WHERE u.is_active = 'true'
-			  AND CONCAT(p.resource, ':', p.action) IN ('topics:create', 'system:manage')
-		`);
-		return res.recordset.map((r) => r.id);
-	}
+	// Qua permCache (findActiveUserIdsWhere) — superuser là cờ roles.is_superuser, không phải
+	// dòng 'system:manage' trong role_permissions, nên SQL đọc thẳng bảng quyền bỏ sót.
+	if (deadline.deadline_type === 'topic_registration')
+		return findActiveUserIdsWhere((u) => hasPermission(u, 'topics', 'create'));
 	const res = await pool.request().input('round_id', sql.VarChar(10), deadline.round_id).query(`
 			SELECT DISTINCT tm.user_id AS id
 			FROM topic_members tm

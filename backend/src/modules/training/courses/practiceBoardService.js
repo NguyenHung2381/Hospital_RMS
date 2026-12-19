@@ -44,10 +44,14 @@ const groupBoard = (rows, maxLoad) => {
 				name: r.mentor_name || NO_MENTOR,
 				rows: [],
 				enrollments: new Set(),
+				pending: new Set(),
 			});
 		const m = mentors.get(mentorKey);
 		m.rows.push(r);
 		m.enrollments.add(r.enrollment_id);
+		// Vòng đã Đạt (xong sớm, ngày kết thúc chưa tới) vẫn hiện trên bảng nhưng NHD không còn
+		// kèm — không tính tải, như chặn phân công (rotationMentorService.mentorBusy: result = 'pending')
+		if (!r.result || r.result === 'pending') m.pending.add(r.enrollment_id);
 	}
 
 	const sortRows = (list) =>
@@ -60,11 +64,12 @@ const groupBoard = (rows, maxLoad) => {
 		}))
 		.sort((a, b) => emptyLast(a, b) || byName(a, b));
 	const mentorList = [...mentors.values()]
-		.map(({ enrollments, ...m }) => ({
+		.map(({ enrollments, pending, ...m }) => ({
 			...m,
-			trainee_count: enrollments.size,
+			// NHD: số học viên đang kèm (vòng chưa có kết quả); nhóm "chưa phân công": mọi học viên
+			trainee_count: m.key !== '' ? pending.size : enrollments.size,
 			// Nhóm "chưa phân công" không tính vượt ngưỡng
-			over_limit: m.key !== '' && enrollments.size > maxLoad,
+			over_limit: m.key !== '' && pending.size > maxLoad,
 			departments: [
 				...new Set(m.rows.map((r) => r.current_department_name || r.department_name)),
 			].filter(Boolean),

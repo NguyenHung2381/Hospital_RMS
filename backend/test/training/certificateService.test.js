@@ -63,11 +63,26 @@ test('cấp chứng chỉ cho đăng ký đã duyệt: ghi đúng năm hiện t�
 		{
 			enrollmentId: 'DK01',
 			actorId: 'NV01',
-			year: new Date().getFullYear(),
+			year: require('../../src/utils/dbTime').vnWall().getUTCFullYear(),
 			expiryDate: '2027-12-31',
 		},
 	]);
 	assert.deepEqual(events, ['certificate']);
+});
+
+test('năm của số giấy theo giờ VN: 01:00 ngày 1/1/2027 (VN) = 18:00 31/12/2026 UTC ⇒ năm 2027', async () => {
+	const calls = fakeRepo({
+		findEnrollmentStatus: () => 'approved',
+		insert: () => ({ id: 'CERT02', cert_no: 'CC20270001' }),
+	});
+	const realNow = Date.now;
+	Date.now = () => Date.parse('2026-12-31T18:00:00Z');
+	try {
+		await service.issueCertificate('DK02', 'NV01', null);
+	} finally {
+		Date.now = realNow;
+	}
+	assert.equal(calls.at(-1)[1].year, 2027);
 });
 
 test('không có đăng ký ⇒ 404; chưa duyệt ⇒ 409; cả hai không ghi gì', async () => {

@@ -67,6 +67,21 @@ test('groupBoard: theo khoa, theo NHD, đếm học viên khác nhau và vượt
 	});
 });
 
+test('groupBoard: vòng đã Đạt vẫn hiện nhưng không tính vào số học viên NHD đang kèm', () => {
+	const out = groupBoard(
+		[
+			row('r1', 'E1', 'A', CC, AN, { result: 'pending' }),
+			row('r2', 'E2', 'B', CC, AN, { result: 'pass' }),
+			row('r3', 'E3', 'C', CC, AN, { result: 'pass' }),
+		],
+		1,
+	);
+	assert.equal(out.mentors[0].rows.length, 3);
+	assert.equal(out.mentors[0].trainee_count, 1);
+	assert.equal(out.mentors[0].over_limit, false);
+	assert.equal(out.departments[0].trainee_count, 3);
+});
+
 test('groupBoard: vòng nhập từ sổ cũ chưa khớp mã — nhóm theo tên bản chụp', () => {
 	const out = groupBoard(
 		[
