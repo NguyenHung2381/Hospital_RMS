@@ -200,6 +200,8 @@ function LessonRow({
 
 type SessionForm = typeof EMPTY_SESSION;
 type BulkForm = typeof EMPTY_BULK;
+/** Kết quả tạo lịch lặp — skipped_holidays: ngày nghỉ lễ bị bỏ (không tạo buổi) */
+type BulkResult = { created: number; skipped: number; skipped_holidays?: string[] };
 
 const monthOf = (iso: string) => {
 	const [y, mo] = iso.slice(0, 10).split('-');
@@ -536,7 +538,7 @@ function SessionFormModal({
 	allLessonOptions: { id: string; name: string }[];
 	sessionLecturers: LecturerItem[];
 	mainLecturerOf: (lessonId: string) => string;
-	onClose: (result?: { created: number; skipped: number }) => void;
+	onClose: (result?: BulkResult) => void;
 }) {
 	// id duy nhất cho từng ô — CfgField nối nhãn qua htmlFor
 	const fieldUid = useId();
@@ -906,7 +908,7 @@ export function SessionsTab({
 }) {
 	const [newLecturerId, setNewLecturerId] = useState('');
 	const [form, setForm] = useState<FormState | null>(null);
-	const [bulkResult, setBulkResult] = useState<{ created: number; skipped: number } | null>(null);
+	const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
 	const [importing, setImporting] = useState(false);
 	// Lọc theo chương trình (?program=, dùng chung với tab Học viên) — khóa nhiều chương trình mới hiện.
 	const [params, setParams] = useSearchParams();
@@ -1067,7 +1069,11 @@ export function SessionsTab({
 			{bulkResult && (
 				<div className={ss.note}>
 					Đã tạo {bulkResult.created} buổi
-					{bulkResult.skipped ? `, bỏ qua ${bulkResult.skipped} buổi trùng lịch` : ''}.
+					{bulkResult.skipped ? `, bỏ qua ${bulkResult.skipped} buổi trùng lịch` : ''}
+					{bulkResult.skipped_holidays?.length
+						? `, bỏ ${bulkResult.skipped_holidays.length} ngày nghỉ lễ (${bulkResult.skipped_holidays.map(formatDateVN).join(', ')}) — lớp vẫn học ngày đó thì thêm buổi riêng`
+						: ''}
+					.
 				</div>
 			)}
 

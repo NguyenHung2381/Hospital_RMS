@@ -600,7 +600,14 @@ export const createSessionsBulk = (
 		subject_id?: string;
 		session_kind?: SessionKind;
 	},
-) => apiClient.post<{ created: number; skipped: number; warnings: string[] }>(`/courses/${seg(courseId)}/sessions/bulk`, data);
+) =>
+	apiClient.post<{
+		created: number;
+		skipped: number;
+		/** Ngày rơi vào ngày nghỉ lễ (Cấu hình hệ thống) — không tạo buổi */
+		skipped_holidays?: string[];
+		warnings: string[];
+	}>(`/courses/${seg(courseId)}/sessions/bulk`, data);
 
 // ─── Nhập kế hoạch giảng dạy (Excel) — sessionLecturerImportService ───
 /** 'create' = phần chưa có buổi, bật "Tự tạo buổi còn thiếu" ⇒ tạo buổi mới kèm giảng viên */

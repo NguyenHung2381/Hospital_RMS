@@ -19,6 +19,7 @@ const { SESSION_IN_PROGRAM_SQL, LECTURER_NAMES_SQL } = require('./sessionScope')
 const lessonProgressService = require('./lessonProgressService');
 const { TRAINEE_OF_USER_SQL } = require('../trainees/traineeOfUser');
 const lecturerAssignmentService = require('./lecturerAssignmentService');
+const holidaySync = require('../../settings/holidaySync');
 const logger = require('../../../config/logger');
 
 // Buổi o trùng lịch giảng viên với buổi s: cùng GV, cùng ngày, chồng giờ (thiếu
@@ -582,6 +583,11 @@ const removeSession = async (sessionId, actorId) => {
 // opts.onWrite(tx, id): ghi thêm (trường tùy chỉnh) trong CÙNG transaction của từng buổi —
 // buổi nào đã có trong lịch thì đã đủ trường tùy chỉnh. Lần trước lỗi giữa chừng thì gửi
 // lại cùng lịch: buổi đã lưu bị bỏ qua (đã đủ dữ liệu), buổi chưa lưu được tạo mới.
+// Lịch lặp theo thứ BỎ ngày nghỉ lễ (Cấu hình hệ thống → Ngày nghỉ lễ, cùng lịch với gợi ý ngày
+// lớp — holidaySync.currentCalendar), trả các ngày đã bỏ ở skipped_holidays. Trước đây sinh cả
+// buổi rơi vào ngày lễ, lịch lớp chỉ tô đỏ nhắc dời. Lớp cố ý học ngày lễ thì thêm từng buổi
+// (createSession không chặn). data.dates (ngày chỉ định — nhập kế hoạch giảng dạy, nơi đã tự bỏ
+// ngày lễ khi lập danh sách) giữ nguyên.
 // opts.sameLesson: chỉ coi là trùng khi cùng bài + cùng loại LT/TH (nhập kế hoạch giảng dạy tự
 // tạo buổi — bài khác học cùng ngày chưa đặt giờ không chặn buổi của bài này).
 /** @param {any} courseId @param {any} data @param {any} actorId @param {{ onWrite?: (tx: any, id: string) => Promise<any>, sameLesson?: boolean }} [opts] */
@@ -616,9 +622,14 @@ const createSessionsBulk = async (
 	const last = new Date(`${end_date}T00:00:00Z`);
 	// data.dates (nội bộ — nhập kế hoạch giảng dạy): chỉ các ngày này trong [start_date, end_date]
 	const only = Array.isArray(data.dates) ? new Set(data.dates) : null;
+	const cal = only ? null : await holidaySync.currentCalendar();
+	const skippedHolidays = [];
 	while (cursor.getTime() <= last.getTime()) {
 		const day = cursor.toISOString().slice(0, 10);
-		if (weekdaySet.has(cursor.getUTCDay()) && (!only || only.has(day))) dates.push(day);
+		if (weekdaySet.has(cursor.getUTCDay()) && (!only || only.has(day))) {
+			if (cal?.isHoliday(day)) skippedHolidays.push(day);
+			else dates.push(day);
+		}
 		cursor.setUTCDate(cursor.getUTCDate() + 1);
 	}
 
@@ -678,6 +689,7 @@ const createSessionsBulk = async (
 		created: createdIds.length,
 		ids: createdIds,
 		skipped,
+		skipped_holidays: skippedHolidays,
 		warnings: await findLecturerClashes(createdIds),
 	};
 };

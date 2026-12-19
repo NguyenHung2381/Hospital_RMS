@@ -91,3 +91,36 @@ test('nhập kế hoạch tự tạo buổi: trùng chỉ khi cùng bài + loạ
 	assert.match(team[0].text, /'assistant'/);
 	assert.equal(team[0].inputs.ids, JSON.stringify(['GV3']));
 });
+
+test('lịch lặp theo tuần bỏ ngày nghỉ lễ (trả skipped_holidays); ngày chỉ định giữ nguyên', async () => {
+	const holidaySync = require('../../src/modules/settings/holidaySync');
+	const { holidayCalendar } = require('../../src/utils/classDates');
+	const orig = holidaySync.currentCalendar;
+	holidaySync.currentCalendar = async () => holidayCalendar({ text: '02/09/2026', auto: false });
+	try {
+		fake.log.length = 0;
+		// 31/08 (T2) … 06/09: T2 + T4 ⇒ 31/08, 02/09 (lễ — bỏ)
+		const week = { ...data, start_date: '2026-08-31', end_date: '2026-09-06', subject_id: 'BH9' };
+		const out = await svc.createSessionsBulk('KH1', week, 'U1');
+		assert.equal(out.created, 1);
+		assert.deepEqual(out.skipped_holidays, ['2026-09-02']);
+		assert.deepEqual(
+			fake
+				.written(/INSERT INTO class_sessions/)
+				.filter((w) => w.inputs.subject_id === 'BH9')
+				.map((w) => String(w.inputs.session_date)),
+			['2026-08-31'],
+		);
+		// Ngày chỉ định (nhập kế hoạch giảng dạy) ⇒ không bỏ
+		fake.log.length = 0;
+		const explicit = await svc.createSessionsBulk(
+			'KH1',
+			{ ...week, start_time: '13:00', dates: ['2026-09-02'] },
+			'U1',
+		);
+		assert.equal(explicit.created, 1);
+		assert.deepEqual(explicit.skipped_holidays, []);
+	} finally {
+		holidaySync.currentCalendar = orig;
+	}
+});

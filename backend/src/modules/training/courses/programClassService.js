@@ -16,6 +16,7 @@ const notificationService = require('../../notifications/notificationService');
 const { httpError } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
 const systemSettingService = require('../../settings/systemSettingService');
+const holidaySync = require('../../settings/holidaySync');
 const { suggestClassDates } = require('../../../utils/classDates');
 const { genCourseProgramId } = require('../../../utils/idGenerator');
 const { constraintName } = require('../../../utils/dbErrors');
@@ -362,16 +363,17 @@ const suggestDates = async (courseId, programId) => {
       WHERE cp.course_id = @course_id AND cp.program_id = @program_id`)
 	).recordset[0];
 	if (!p) throw httpError(404, 'Không tìm thấy lớp của chương trình này trong khóa.');
+	// Ngày lễ: cùng cấu hình (nhập tay + tự tính theo luật, mặc định BẬT — utils/vnHolidays.js)
+	// với mọi chỗ tính ngày làm việc khác (holidaySync.currentSettings)
+	const holidays = await holidaySync.currentSettings();
 	return suggestClassDates({
 		today: todayVN(),
 		prepDays: Number(await systemSettingService.getValue('TRAINING_CLASS_PREP_DAYS', '7')),
 		durationValue: p.duration_value == null ? null : Number(p.duration_value),
 		durationUnit: p.duration_unit,
 		totalHours: p.total_hours,
-		holidays: await systemSettingService.getValue('TRAINING_HOLIDAYS', ''),
-		// Mặc định BẬT tự tính ngày lễ theo luật (Tết, Giỗ Tổ theo âm lịch…) — utils/vnHolidays.js
-		autoHolidays:
-			(await systemSettingService.getValue('TRAINING_HOLIDAYS_AUTO', 'true')) !== 'false',
+		holidays: holidays.text,
+		autoHolidays: holidays.auto,
 	});
 };
 

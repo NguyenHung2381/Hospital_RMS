@@ -29,7 +29,7 @@ const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const { formatDuration } = require('../../../utils/trainingDuration');
 const { todayKeyVN } = require('../../../utils/vnDate');
-const { noticeDays, noticeDate, rotationPhase } = require('./practiceTimeline');
+const { noticeDays, workCalendar, noticeDate, rotationPhase } = require('./practiceTimeline');
 const { planSchedule, describeSpan, findWarnings, dayStr } = require('./rotationPlanner');
 const {
 	maxMentorLoad,
@@ -75,7 +75,7 @@ const loadRounds = async (pool, programId) => {
 const list = async (enrollmentId) => {
 	const pool = await getPool();
 	const enrollment = await getEnrollment(pool, enrollmentId);
-	const [rows, rounds, maxLoad, notice] = await Promise.all([
+	const [rows, rounds, maxLoad, notice, cal] = await Promise.all([
 		pool.request().input('id', sql.VarChar(20), enrollmentId).query(`
       SELECT r.*, pl.code AS round_code, pl.allow_split, pl.duration_value AS round_duration_value,
              pl.duration_unit AS round_duration_unit, d.name AS current_department_name,
@@ -90,6 +90,7 @@ const list = async (enrollmentId) => {
 		loadRounds(pool, enrollment.program_id),
 		maxMentorLoad(),
 		noticeDays(),
+		workCalendar(),
 	]);
 	const today = todayKeyVN();
 	const previous = await pool
@@ -121,8 +122,8 @@ const list = async (enrollmentId) => {
 			allowed_department_ids: allowedDepartments.get(r.lesson_id) ?? [],
 			warnings: warnings.get(r.id) ?? [],
 			// Trạng thái hôm nay + ngày bắt đầu báo "sắp chuyển khoa" (practiceTimeline)
-			phase: rotationPhase(r, today, notice),
-			notice_date: noticeDate(r.end_date, notice),
+			phase: rotationPhase(r, today, notice, cal),
+			notice_date: noticeDate(r.end_date, notice, cal),
 		})),
 		rounds,
 		max_mentor_load: maxLoad,

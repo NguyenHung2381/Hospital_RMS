@@ -19,6 +19,7 @@ const { httpError } = require('../../../utils/httpError');
 const { fmtDateUTC: dmy, dateKey, todayVN } = require('../../../utils/vnDate');
 const { formatDuration, parseDuration } = require('../../../utils/trainingDuration');
 const { mergeDocx } = require('../../../utils/docxMerge');
+const holidaySync = require('../../settings/holidaySync');
 const {
 	describeSpan,
 	shortDept,
@@ -203,14 +204,17 @@ const dateParts = (v) => {
 };
 
 // Ngày ký giấy giới thiệu: lùi 2 ngày lịch từ ngày bắt đầu vòng, rơi vào thứ Bảy / Chủ nhật
-// thì lùi tiếp về thứ Sáu (thứ Hai ⇒ thứ Sáu, Chủ nhật ⇒ thứ Sáu); chưa có ngày ⇒ ''
+// thì lùi tiếp về thứ Sáu (thứ Hai ⇒ thứ Sáu, Chủ nhật ⇒ thứ Sáu); rơi vào ngày nghỉ lễ (`cal` —
+// holidaySync.currentCalendar) cũng lùi tiếp tới ngày làm việc; chưa có ngày ⇒ ''
 const INTRO_DAYS_BEFORE = 2;
-const introDateOf = (start, days = INTRO_DAYS_BEFORE) => {
+const introDateOf = (start, days = INTRO_DAYS_BEFORE, cal = null) => {
 	const key = dayStr(start);
 	if (!key) return '';
 	const d = new Date(`${key}T00:00:00Z`);
 	d.setUTCDate(d.getUTCDate() - days);
-	while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+	const off = () =>
+		d.getUTCDay() === 0 || d.getUTCDay() === 6 || !!cal?.isHoliday(d.toISOString().slice(0, 10));
+	while (off()) d.setUTCDate(d.getUTCDate() - 1);
 	return d.toISOString().slice(0, 10);
 };
 
@@ -239,7 +243,10 @@ const rotationFields = (r, n) =>
  * Dữ liệu trộn của 1 hồ sơ — cùng tên với cột sổ thực hành. Vòng thứ n (theo thứ
  * tự, bỏ vòng "không đạt") là *_n; `rotation` (phiếu nhận xét) được đặt làm *_1.
  */
-const buildFields = ({ enrollment: e, trainee: t, rotations }, rotation = null) => {
+const buildFields = (
+	{ enrollment: e, trainee: t, rotations, holidays = null },
+	rotation = null,
+) => {
 	const active = rotations.filter((r) => r.result !== 'fail');
 	const location =
 		e.practice_location ||
@@ -336,8 +343,8 @@ const buildFields = ({ enrollment: e, trainee: t, rotations }, rotation = null) 
 	active.forEach((r, i) => Object.assign(fields, rotationFields(r, i + 1)));
 	if (rotation) {
 		Object.assign(fields, rotationFields(rotation, 1));
-		// Giấy giới thiệu chuyển khoa: ngày ký = 2–3 ngày trước ngày vào khoa, không rơi T7 / CN
-		const [d, m, y] = dateParts(introDateOf(rotation.start_date));
+		// Giấy giới thiệu chuyển khoa: ngày ký = 2–3 ngày trước ngày vào khoa, không rơi T7 / CN / lễ
+		const [d, m, y] = dateParts(introDateOf(rotation.start_date, INTRO_DAYS_BEFORE, holidays));
 		Object.assign(fields, { gtk_ngay: d, gtk_thang: m, gtk_nam: y });
 	}
 	return fields;
@@ -420,7 +427,8 @@ const loadRecord = async (enrollmentId) => {
 	]);
 	const [[enrollment], [trainee], rotations] = sets;
 	if (!enrollment || !trainee) throw httpError(404, 'Không tìm thấy hồ sơ ghi danh.');
-	return { enrollment, trainee, rotations };
+	// Lịch ngày lễ cho ngày ký giấy giới thiệu (introDateOf)
+	return { enrollment, trainee, rotations, holidays: await holidaySync.currentCalendar() };
 };
 
 const missingOf = (type, fields) => {
