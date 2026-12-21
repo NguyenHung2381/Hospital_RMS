@@ -1,33 +1,19 @@
 // Bảng chấm công của 1 khóa (tab "Chấm công" của khóa học, lọc theo chương trình đào tạo).
-// Mỗi học viên một dòng, cột theo kiểu chấm công của khóa (utils/attendanceMode):
-//   - theo buổi học (session / both): mỗi buổi một cột — trạng thái điểm danh của buổi
-//     (bảng attendance). Buổi của học viên theo SESSION_IN_PROGRAM_SQL, đúng quy tắc tính
-//     chuyên cần; buổi không thuộc chương trình / lớp của học viên ⇒ ô trống.
-//   - theo ca (shift / both): mỗi ngày một cột — ca đã chấm / ca được xếp mà chưa chấm /
-//     có phép, tính bằng đúng hàm của màn Điểm danh học viên (staffAttendanceService.buildDayRows).
-//     Chấm công ca chỉ áp dụng học viên ngoại viện (shiftService.traineePeriods externalOnly).
-// Ô buổi học kèm giờ vào / ra đã ghi (máy chấm công / QR — như Bảng công) và số phút muộn so với
-// giờ bắt đầu buổi (buổi chưa đặt giờ: theo mẫu ca — utils/attendanceMode.patternHoursJoin).
-// Mã ô: present (có mặt), late (muộn), absent (vắng), excused (vắng có phép), unmarked (buổi đã
-// qua mà chưa điểm danh), upcoming (chưa tới), duty (ca trực).
+// Mỗi học viên một dòng, mỗi ngày một cột — ca đã chấm / ca được xếp mà chưa chấm / có phép, tính
+// bằng đúng hàm của màn Điểm danh học viên (staffAttendanceService.buildDayRows). Chấm công chỉ áp
+// dụng học viên ngoại viện (shiftService.traineePeriods externalOnly); điểm danh buổi học không nằm
+// ở đây (hộp Điểm danh của buổi — training/courses/courseAttendanceService).
+// Mã ô: present (có mặt), late (muộn), absent (vắng), excused (vắng có phép), upcoming (chưa tới),
+// duty (ca trực).
 const { getPool, sql, jsonValues, boolExpr } = require('../../config/db');
 const { httpError } = require('../../utils/httpError');
-const {
-	courseModeSql,
-	usesSessions,
-	usesShifts,
-	patternHoursJoin,
-	sessionStartSql,
-	sessionEndSql,
-} = require('../../utils/attendanceMode');
+const { courseModeSql, usesShifts } = require('../../utils/attendanceMode');
 const { utcColVnWallSql } = require('../../utils/dbTime');
 const { addDays } = require('../../utils/attendanceShift');
 const { todayKeyVN } = require('../../utils/vnDate');
-const { hhmmToMin } = require('../../utils/sessionWindow');
-const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
-const { LEAVE_OF_SESSION_SQL } = require('../training/courses/sessionLeaveSql');
 const { INTERNAL_TRAINEE_SQL } = require('../training/trainees/traineeInternal');
 const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
+const { APPLIES_SQL } = require('../training/courses/programClassService');
 const shiftService = require('./shiftService');
 const leaveRequestService = require('./leaveRequestService');
 const { buildDayRows } = require('./staffAttendanceService');
@@ -40,7 +26,7 @@ const spanDays = (from, to) => (Date.parse(to) - Date.parse(from)) / DAY_MS;
 
 /**
  * Khoảng ngày cần xem: chọn tay thì kiểm tra; bỏ trống ⇒ tối đa MAX_DAYS ngày gần nhất của khóa
- * (từ ngày khai giảng tới min(ngày kết thúc, hôm nay)).
+ * (từ ngày khai giảng — khóa ĐTLT / CTCV: ngày mở lớp, xem classFrom — tới min(ngày kết thúc, hôm nay)).
  */
 const resolveRange = (course, { from, to }, today = todayKeyVN()) => {
 	if (from || to) {
@@ -58,18 +44,34 @@ const resolveRange = (course, { from, to }, today = todayKeyVN()) => {
 	return { from: start, to: end };
 };
 
+/**
+ * Khóa ĐTLT / CTCV: ngày bắt đầu xem mặc định = ngày cán bộ bấm "Mở lớp" (lớp mở sau ngày khai
+ * giảng thì các ngày trước đó toàn vắng), mở trước khai giảng thì từ ngày khai giảng. Nhiều lớp ⇒
+ * lớp sớm nhất. Lớp nhập bù (mở sau khi đã kết thúc) giữ ngày khai giảng. Chưa có lớp mở /
+ * khóa loại khác ⇒ null (dùng ngày khai giảng của khóa).
+ * @param {string} courseId @param {string|null} programId
+ * @returns {Promise<string|null>}
+ */
+const classFrom = async (courseId, programId) => {
+	const start = 'COALESCE(cp.start_date, c.start_date)';
+	const opened = `CAST(${utcColVnWallSql('cp.opened_at')} AS date)`;
+	const pool = await getPool();
+	const req = pool.request().input('id', sql.VarChar(20), courseId);
+	if (programId) req.input('program_id', sql.VarChar(20), programId);
+	const r = await req.query(`
+      SELECT to_char(MIN(CASE WHEN ${opened} > COALESCE(cp.end_date, c.end_date) THEN ${start}
+                              ELSE GREATEST(${start}, ${opened}) END), 'YYYY-MM-DD') AS from_date
+      FROM course_programs cp
+      JOIN courses c ON c.id = cp.course_id
+      WHERE cp.course_id = @id AND cp.opened_at IS NOT NULL AND ${APPLIES_SQL('c')}
+        ${programId ? 'AND cp.program_id = @program_id' : ''}`);
+	return r.recordset[0]?.from_date ?? null;
+};
+
 const datesOf = (from, to) => {
 	const out = [];
 	for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
 	return out;
-};
-
-/** Trạng thái điểm danh 1 buổi → mã ô */
-const sessionCode = (row, today) => {
-	if (row.status === 'present') return 'present';
-	if (row.status === 'late') return 'late';
-	if (row.status === 'absent') return row.leave_type === 'absent' ? 'excused' : 'absent';
-	return row.date > today ? 'upcoming' : 'unmarked';
 };
 
 /** Dòng điểm danh ca (buildDayRows) → mã */
@@ -87,33 +89,9 @@ const shiftCode = (r) => {
 const SEVERITY = ['absent', 'late', 'excused', 'present', 'duty', 'upcoming'];
 const worst = (codes) => SEVERITY.find((c) => codes.includes(c)) ?? null;
 
-const emptyTotals = () => ({ present: 0, late: 0, absent: 0, excused: 0, unmarked: 0, duty: 0 });
+const emptyTotals = () => ({ present: 0, late: 0, absent: 0, excused: 0, duty: 0 });
 const count = (totals, code) => {
 	if (code in totals) totals[code] += 1;
-};
-
-/** Ô buổi học của từng lượt ghi danh (hàm thuần — test riêng) */
-const sessionGrid = (enrollmentIds, cells, today) => {
-	const grid = new Map(
-		enrollmentIds.map((id) => [id, { cells: {}, times: {}, totals: emptyTotals() }]),
-	);
-	for (const c of cells) {
-		const g = grid.get(c.enrollment_id);
-		if (!g) continue;
-		const code = sessionCode(c, today);
-		g.cells[c.session_id] = code;
-		count(g.totals, code);
-		if (c.in_hm || c.out_hm) {
-			const [inMin, startMin] = [hhmmToMin(c.in_hm), hhmmToMin(c.start_time)];
-			const late = code === 'late' && inMin !== null && startMin !== null ? inMin - startMin : null;
-			g.times[c.session_id] = {
-				check_in: c.in_hm ?? null,
-				check_out: c.out_hm ?? null,
-				late_min: late > 0 ? late : null,
-			};
-		}
-	}
-	return grid;
 };
 
 /**
@@ -175,81 +153,32 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
 	).recordset[0];
 	if (!course) throw httpError(404, 'Không tìm thấy khóa học');
 	const today = todayKeyVN();
-	const range = resolveRange(course, { from, to }, today);
+	const openFrom = from || to ? null : await classFrom(courseId, programId);
+	const range = resolveRange(
+		{ ...course, start_date: openFrom ?? course.start_date },
+		{ from, to },
+		today,
+	);
 	const mode = course.attendance_mode;
-	const bySession = usesSessions(mode);
-	const byShift = usesShifts(mode);
 
 	const progFilter = programId ? ' AND e.program_id = @program_id' : '';
-	const base = () => {
-		const req = pool
-			.request()
-			.input('id', sql.VarChar(20), courseId)
-			.input('from', sql.Date, range.from)
-			.input('to', sql.Date, range.to);
-		if (programId) req.input('program_id', sql.VarChar(20), programId);
-		return req;
-	};
-	// Câu dùng ENROLLED phải JOIN courses c
-	const ENROLLED = `e.course_id = @id AND ${ACTIVE_ENROLLMENT_SQL('e', 'c', { t: 't' })}${progFilter}`;
-
+	const req = pool.request().input('id', sql.VarChar(20), courseId);
+	if (programId) req.input('program_id', sql.VarChar(20), programId);
 	const enrollments = (
-		await base().query(`
+		await req.query(`
       SELECT e.id AS enrollment_id, e.trainee_id, t.full_name, e.program_id, tp.name AS program_name,
              ${boolExpr(INTERNAL_TRAINEE_SQL('t'))} AS internal
       FROM course_enrollments e
       JOIN courses c ON c.id = e.course_id
       JOIN trainees t ON t.id = e.trainee_id
       LEFT JOIN training_programs tp ON tp.id = e.program_id
-      WHERE ${ENROLLED}
+      WHERE e.course_id = @id AND ${ACTIVE_ENROLLMENT_SQL('e', 'c', { t: 't' })}${progFilter}
       ORDER BY t.full_name, e.id`)
 	).recordset.map((e) => ({ ...e, internal: e.internal === true || e.internal === 'true' }));
 
-	let sessions = null;
-	let sGrid = null;
-	if (bySession && enrollments.length) {
-		const cells = (
-			await base().query(`
-        SELECT e.id AS enrollment_id, s.id AS session_id, to_char(s.session_date, 'YYYY-MM-DD') AS date,
-               a.status, ${LEAVE_OF_SESSION_SQL('s', 'e')} AS leave_type,
-               ${sessionStartSql('s')} AS start_time,
-               to_char(${utcColVnWallSql('a.checked_in_at')}, 'HH24:MI') AS in_hm,
-               to_char(${utcColVnWallSql('a.checked_out_at')}, 'HH24:MI') AS out_hm
-        FROM course_enrollments e
-        JOIN trainees t ON t.id = e.trainee_id
-        JOIN class_sessions s ON s.course_id = e.course_id
-        JOIN courses c ON c.id = s.course_id
-        ${patternHoursJoin('s', 'c')}
-        LEFT JOIN attendance a ON a.session_id = s.id AND a.enrollment_id = e.id
-        WHERE ${ENROLLED} AND s.session_date BETWEEN @from AND @to
-          AND ${SESSION_IN_PROGRAM_SQL('s', 'e')}`)
-		).recordset;
-		const used = [...new Set(cells.map((c) => c.session_id))];
-		sessions = used.length
-			? (
-					await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(used)).query(`
-            SELECT s.id, to_char(s.session_date, 'YYYY-MM-DD') AS date,
-                   substring(${sessionStartSql('s')} FROM 1 FOR 5) AS start_time,
-                   substring(${sessionEndSql('s')} FROM 1 FOR 5) AS end_time,
-                   pl.title AS title
-            FROM class_sessions s
-            JOIN courses c ON c.id = s.course_id
-            ${patternHoursJoin('s', 'c')}
-            LEFT JOIN program_lessons pl ON pl.id = s.subject_id
-            WHERE s.id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
-            ORDER BY s.session_date, s.start_time NULLS LAST, s.id`)
-				).recordset
-			: [];
-		sGrid = sessionGrid(
-			enrollments.map((e) => e.enrollment_id),
-			cells,
-			today,
-		);
-	} else if (bySession) sessions = [];
-
 	let days = null;
 	let dGrid = null;
-	if (byShift) {
+	if (usesShifts(mode)) {
 		days = datesOf(range.from, range.to);
 		const traineeIds = [
 			...new Set(enrollments.filter((e) => !e.internal).map((e) => e.trainee_id)),
@@ -280,10 +209,9 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
 	}
 
 	// Bảng ca tính theo người: học viên học 2 chương trình trong khóa (2 ghi danh) chỉ hiện 1 dòng
-	// ở "Theo ca" (dòng ghi danh đầu tiên); "Theo buổi học" vẫn theo từng ghi danh (buổi theo chương trình)
+	// (dòng ghi danh đầu tiên)
 	const shiftSeen = new Set();
 	const items = enrollments.map((e) => {
-		const s = sGrid?.get(e.enrollment_id);
 		const d = dGrid?.get(e.trainee_id);
 		const inShiftView = !e.internal && !shiftSeen.has(e.trainee_id);
 		if (inShiftView) shiftSeen.add(e.trainee_id);
@@ -294,13 +222,9 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
 			internal: e.internal,
 			program_id: e.program_id ?? null,
 			program_name: e.program_name ?? null,
-			sessions: s?.cells ?? {},
-			/** Giờ vào / ra đã ghi của buổi (chỉ buổi có giờ chấm) */
-			session_times: s?.times ?? {},
-			session_totals: s?.totals ?? emptyTotals(),
 			days: d?.cells ?? {},
 			shift_totals: d?.totals ?? emptyTotals(),
-			/** Dòng này có trong bảng "Theo ca" (ngoại viện, 1 dòng mỗi học viên) */
+			/** Dòng này có trong bảng (ngoại viện, 1 dòng mỗi học viên) */
 			in_shift_view: inShiftView,
 		};
 	});
@@ -311,7 +235,6 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
 		to: range.to,
 		today,
 		max_days: MAX_DAYS,
-		sessions,
 		days,
 		items,
 	};
@@ -332,7 +255,6 @@ module.exports = {
 	getCourseTimesheet,
 	programNameOf,
 	resolveRange,
-	sessionGrid,
 	shiftGrid,
 	MAX_DAYS,
 };

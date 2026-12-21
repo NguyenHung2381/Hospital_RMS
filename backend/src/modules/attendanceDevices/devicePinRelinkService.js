@@ -44,10 +44,11 @@ const relinkStatus = (link) =>
  *   - vân tay nhận từ mã này chuyển từ học viên cũ sang học viên mới (ngón học viên mới đã có
  *     thì giữ của họ); máy nào đang giữ các ngón đó trên mã học viên cũ thì xoá học viên cũ
  *     khỏi máy, đồng bộ nạp lại với các ngón còn lại của họ (giao thức không xoá được từng ngón);
- *   - lượt chấm của mã ở máy này đang tính cho người cũ: bỏ điểm danh buổi học / hội nghị lấy
- *     giờ từ chính lượt đó (khóa đã chốt điểm / người đã có số CME thì giữ), rồi ghép lại cho người mới; lượt khác
- *     của người cũ ở các buổi / hội nghị đó ghép lại để giữ đúng điểm danh của họ.
- *   Không gỡ được: điểm danh ca của người cũ (deviceShiftService chỉ thêm, không xoá) và lượt
+ *   - lượt chấm của mã ở máy này đang tính cho người cũ: bỏ điểm danh hội nghị (và điểm
+ *     danh buổi học ghi từ máy trước 03/2027) lấy giờ từ chính lượt đó (khóa đã chốt điểm / người
+ *     đã có số CME thì giữ), rồi tính lại cho người mới; lượt khác của người cũ ở các hội nghị đó
+ *     ghép lại để giữ đúng điểm danh của họ.
+ *   Không gỡ được: điểm danh ca của người cũ (deviceShiftService không xoá công đã ghi) và lượt
  *   chấm bằng mã học viên cũ sau khi vân tay đã chép sang (không biết lượt nào do ai chấm).
  * @param {number} deviceId
  * @param {string} pin
@@ -160,7 +161,8 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null, linkId = nu
 				await keepOnDevices(tx, [t.id], Math.max(settings.cleanupDays, 1), actorId);
 		}
 
-		// ── Điểm danh buổi học lấy giờ từ lượt chấm của mã này (khóa đã chốt điểm thì giữ)
+		// ── Dữ liệu cũ (lượt chấm không còn ghép vào buổi học): điểm danh buổi học lấy giờ từ lượt chấm
+		// của mã này (khóa đã chốt điểm thì giữ)
 		const run2 = () => run().input('old', sql.VarChar(20), oldId);
 		const att = (
 			await run2().query(`
@@ -216,13 +218,13 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null, linkId = nu
 		// ── Lượt chấm của mã về chưa ghép (ghép lại cho người mới sau transaction)
 		const moved = (
 			await run2().query(`
-        UPDATE attendance_punches SET trainee_id = NULL, session_id = NULL, match_status = 'pending',
+        UPDATE attendance_punches SET trainee_id = NULL, match_status = 'pending',
                matched_at = NULL, seminar_id = NULL, seminar_participant_id = NULL
         WHERE device_id = @id AND pin = @pin AND trainee_id = @old
           AND ${coveringLinkId('attendance_punches')} = @link_id
         RETURNING id`)
 		).recordset.map((r) => r.id);
-		// Lượt chưa nhận ra của mã (vd chấm lúc người cũ không có buổi nào) cũng ghép lại
+		// Lượt chưa nhận ra của mã cũng ghép lại
 		const unmatched = (
 			await run().query(`
         SELECT id FROM attendance_punches
@@ -230,28 +232,25 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null, linkId = nu
           AND ${coveringLinkId('attendance_punches')} = @link_id`)
 		).recordset.map((r) => r.id);
 
-		// Lượt khác của người cũ ở các buổi / hội nghị vừa bỏ điểm danh ⇒ ghép lại giữ đúng giờ của họ
 		const sessions = [...new Set(removable.map((a) => a.session_id))];
+		// Lượt khác của người cũ ở các hội nghị vừa bỏ điểm danh ⇒ ghép lại giữ đúng giờ của họ
 		const others = [];
-		if (sessions.length || seminarReset.length) {
+		if (seminarReset.length) {
 			const r = (
 				await tx
 					.request()
 					.input('old', sql.VarChar(20), oldId)
-					.input('sessions', sql.NVarChar(sql.MAX), JSON.stringify(sessions))
 					.input('parts', sql.NVarChar(sql.MAX), JSON.stringify(seminarReset)).query(`
-            SELECT id, seminar_participant_id FROM attendance_punches
+            SELECT id FROM attendance_punches
             WHERE trainee_id = @old
-              AND (session_id IN ${jsonValues('@sessions', { type: 'VARCHAR(20)' })}
-                   OR seminar_participant_id IN ${jsonValues('@parts', { type: 'VARCHAR(24)' })})`)
+              AND seminar_participant_id IN ${jsonValues('@parts', { type: 'VARCHAR(24)' })}`)
 			).recordset;
 			others.push(...r.map((p) => p.id));
-			const semIds = r.filter((p) => p.seminar_participant_id).map((p) => p.id);
 			// matchSeminarPunches chỉ ghép lượt chưa có hội nghị
-			if (semIds.length)
+			if (others.length)
 				await tx
 					.request()
-					.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(semIds))
+					.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(others))
 					.query(
 						`UPDATE attendance_punches SET seminar_id = NULL, seminar_participant_id = NULL
              WHERE id IN ${jsonValues('@ids', { type: 'BIGINT' })}`,

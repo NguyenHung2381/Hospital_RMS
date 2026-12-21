@@ -2,11 +2,8 @@ import type { CustomValues } from '@/shared/formConfig';
 import { apiClient } from '../../../shared/api/axios';
 import type { GrantedCredential } from '@/shared/components/GrantedAccountsModal';
 import { takeGrantedAccounts } from '@/shared/components/GrantedAccountsModal/grantedAccountsStore';
-import type { TrainingMethods } from '../../../shared/utils/attendanceMethods';
-import type { AttendanceMode } from '../../../shared/utils/attendanceMode';
 import type {
 	AttendanceRow,
-	DeviceWindow,
 	Certificate,
 	ClassSession,
 	Course,
@@ -126,14 +123,13 @@ export const getCourseFingerprints = (id: string, programId?: string) =>
 	);
 
 // ─── Bảng chấm công của khóa (tab Chấm công) ─────────────────────────────
-/** present có mặt · late muộn · absent vắng · excused vắng có phép · unmarked chưa điểm danh · upcoming chưa tới · duty ca trực */
-export type TimesheetCode = 'present' | 'late' | 'absent' | 'excused' | 'unmarked' | 'upcoming' | 'duty';
+/** present có mặt · late muộn · absent vắng · excused vắng có phép · upcoming chưa tới · duty ca trực */
+export type TimesheetCode = 'present' | 'late' | 'absent' | 'excused' | 'upcoming' | 'duty';
 export interface TimesheetTotals {
 	present: number;
 	late: number;
 	absent: number;
 	excused: number;
-	unmarked: number;
 	duty: number;
 }
 export interface TimesheetShiftCell {
@@ -151,13 +147,9 @@ export interface CourseTimesheetItem {
 	internal: boolean;
 	program_id: string | null;
 	program_name: string | null;
-	sessions: Record<string, TimesheetCode>;
-	/** Giờ vào / ra đã ghi của buổi (máy chấm công / QR); buổi chưa có giờ chấm thì không có */
-	session_times: Record<string, { check_in: string | null; check_out: string | null; late_min: number | null }>;
-	session_totals: TimesheetTotals;
 	days: Record<string, { code: TimesheetCode | null; shifts: TimesheetShiftCell[] }>;
 	shift_totals: TimesheetTotals;
-	/** Có trong bảng "Theo ca": ngoại viện, 1 dòng mỗi học viên (2 chương trình cùng khóa chỉ hiện 1 lần) */
+	/** Có trong bảng: ngoại viện, 1 dòng mỗi học viên (2 chương trình cùng khóa chỉ hiện 1 lần) */
 	in_shift_view: boolean;
 }
 export interface CourseTimesheet {
@@ -166,9 +158,7 @@ export interface CourseTimesheet {
 	to: string;
 	today: string;
 	max_days: number;
-	/** null = khóa không chấm theo buổi học */
-	sessions: { id: string; date: string; start_time: string | null; end_time: string | null; title: string | null }[] | null;
-	/** null = khóa không chấm theo ca */
+	/** null = khóa không chấm công */
 	days: string[] | null;
 	items: CourseTimesheetItem[];
 }
@@ -768,14 +758,6 @@ export const saveAttendance = (
 	apiClient.put<{ warning?: string } | null>(`/courses/sessions/${seg(sessionId)}/attendance`, {
 		records,
 	});
-
-/** Phương thức điểm danh khóa của buổi đang dùng được (hệ thống × loại hình × kiểu chấm công) */
-export const getAttendanceMethods = (sessionId: string) =>
-	apiClient.get<
-		TrainingMethods & { attendance_mode: AttendanceMode | null; device_window: DeviceWindow | null }
-	>(
-		`/courses/sessions/${seg(sessionId)}/attendance-methods`,
-	);
 
 // ─── Documents (tài liệu & bài kiểm tra) ────────────────────────────────────
 export const getDocuments = (courseId: string) =>

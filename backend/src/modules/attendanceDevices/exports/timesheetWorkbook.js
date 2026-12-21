@@ -3,20 +3,19 @@
 // (timesheetService.getExportData), ngày giờ đã là chuỗi giờ VN.
 //   Sheet 1 "Tổng hợp": mỗi người một dòng — số ngày có chấm, tổng lượt.
 //   Sheet 2 "Bảng công": mỗi người mỗi ngày — giờ vào (lượt đầu), giờ ra (lượt cuối).
-//   Sheet 3 "Lượt chấm": từng lượt chấm, kết quả ghép buổi học.
+//   Sheet 3 "Lượt chấm": từng lượt chấm và ca được tính (punchResult.js).
 const { lazyRequire } = require('../../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
 const xl = require('../../../utils/excelTemplate');
 const { REPEAT_PUNCH_MIN } = require('../../../utils/attendanceShift');
 
-const MATCH_LABEL = {
-	matched: 'Đã ghép buổi học',
-	pending: 'Chờ ghép',
+const RESULT_LABEL = {
+	counted: 'Đã tính công',
+	no_shift: 'Không vào ca nào',
+	internal: 'Nội viện, không chấm công',
+	pending: 'Chờ xử lý',
 	no_trainee: 'Không khớp học viên',
-	no_session: 'Không có buổi học',
-	kept_manual: 'Giữ điểm danh tay',
-	locked: 'Điểm đã khóa',
 	not_training: 'Máy dành cho hội nghị',
 };
 
@@ -49,14 +48,8 @@ const shiftText = (s) => {
 	const name = s.shift_name
 		? `${s.shift_name}${s.shift_start ? ` ${s.shift_start}–${s.shift_end}` : ''}`
 		: 'Tự do';
-	// Buổi học (source 'session'): trạng thái lấy từ điểm danh của khóa (sessionShifts.js)
-	if (s.absent)
-		return s.source === 'session'
-			? `${name}: vắng${s.leave_type === 'absent' ? ' có phép' : ''}${s.missing_out ? ' (thiếu lượt ra)' : ''}`
-			: `${name}: không chấm`;
-	if (s.unmarked && !s.check_in) return `${name}: chưa điểm danh`;
 	const notes = [
-		s.late_min ? `muộn ${s.late_min} phút` : s.status === 'late' ? 'muộn' : '',
+		s.late_min ? `muộn ${s.late_min} phút` : '',
 		s.early_min ? `về sớm ${s.early_min} phút` : '',
 		s.missing_out ? 'chưa chấm ra' : '',
 	].filter(Boolean);
@@ -107,13 +100,13 @@ const summarizeByPerson = (days) => {
  * @param {{ from: string, to: string, device?: string|null,
  *           days: { work_date: string, pin: string, trainee_id: string|null, trainee_name: string|null,
  *                   first_time: string, last_time: string, span_minutes: number, punch_count: number,
- *                   times: string, devices: string, courses: string|null, shifts?: object[],
+ *                   times: string, devices: string, shifts?: object[],
  *                   enrollments?: { course_name: string, program_name: string|null }[] }[],
  *           scope?: string[],
  *           punches: { work_date: string, punch_time: string, pin: string, trainee_id: string|null,
- *                      trainee_name: string|null, match_status: string, verify_mode: number|null,
- *                      device_name: string, course_name: string|null, session_date: string|null,
- *                      start_time: string|null }[] }} data
+ *                      trainee_name: string|null, result: string, verify_mode: number|null,
+ *                      device_name: string, course_name: string|null, shift_date: string|null,
+ *                      shift_name: string|null }[] }} data
  */
 const buildTimesheetWorkbook = ({
 	from,
@@ -182,7 +175,6 @@ const buildTimesheetWorkbook = ({
 			{ key: 'shifts', header: 'Điểm danh theo ca', width: 40 },
 			{ key: 'count', header: 'Số lượt', width: 9 },
 			{ key: 'times', header: 'Các giờ chấm', width: 30 },
-			{ key: 'courses', header: 'Khóa học (đã ghép)', width: 30 },
 			{ key: 'devices', header: 'Máy', width: 18 },
 		],
 	});
@@ -203,7 +195,6 @@ const buildTimesheetWorkbook = ({
 			shifts: (r.shifts ?? []).map(shiftText).join('\n'),
 			count: r.punch_count,
 			times: r.times,
-			courses: r.courses ?? '',
 			devices: r.devices,
 		}),
 	);
@@ -223,8 +214,8 @@ const buildTimesheetWorkbook = ({
 			{ key: 'pin', header: 'Mã trên máy', width: 13 },
 			{ key: 'verify', header: 'Xác thực', width: 11 },
 			{ key: 'device', header: 'Máy', width: 18 },
-			{ key: 'match', header: 'Kết quả ghép', width: 20 },
-			{ key: 'session', header: 'Buổi học', width: 36 },
+			{ key: 'result', header: 'Kết quả', width: 22 },
+			{ key: 'shift', header: 'Tính vào ca', width: 40 },
 		],
 	});
 	punches.forEach((p, i) =>
@@ -237,9 +228,9 @@ const buildTimesheetWorkbook = ({
 			pin: p.pin,
 			verify: verifyLabel(p.verify_mode),
 			device: p.device_name,
-			match: MATCH_LABEL[p.match_status] ?? p.match_status,
-			session: p.course_name
-				? `${p.course_name} · ${viDate(p.session_date)}${p.start_time ? ` ${hhmm(p.start_time)}` : ''}`
+			result: RESULT_LABEL[p.result] ?? p.result,
+			shift: p.shift_date
+				? `${p.shift_name ?? 'Tự do'} · ${viDate(p.shift_date)} · ${p.course_name ?? ''}`
 				: '',
 		}),
 	);

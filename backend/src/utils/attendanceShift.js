@@ -211,106 +211,86 @@ const assignPunches = ({ punches, courseOn, assignments, shiftsById, existing = 
 	return [...groups.values()];
 };
 
-// ─── Ca trực: ở lại sau 19:00 ────────────────────────────────────────────────
-// Không biết trước học viên trực ngày nào ⇒ có mặt sau DUTY_FROM là 1 ca trực của ngày D (ngày
-// bắt đầu), chỉ đếm + giờ vào / ra (không tính muộn / sớm):
-//   - có lượt chấm trong [19:00 D, 05:00 D+1); hoặc
-//   - lượt cuối trước 19:00 của ngày D là lượt VÀO (đếm lượt chấm trong [05:00, 19:00) của
-//     ngày D, bỏ chấm lặp: số lẻ = chưa chấm ra) và sáng hôm sau [05:00, 12:00] có chấm ra.
-//     Quên chấm ra lúc 15:00 mà sáng hôm sau mới chấm cũng thành ca trực (đã chấp nhận).
-//   Giờ vào = lượt vào đó (hoặc lượt đầu sau 19:00); giờ ra = lượt đầu sáng hôm sau, không có
-//   thì lượt cuối sau 19:00. Lượt sáng hôm sau vẫn là giờ vào ca hành chính hôm đó (1 lượt
-//   dùng cho cả 2); chỉ khi tính nó vào ngày D+1 làm số lượt lẻ và ngay sau nó là về luôn hoặc
-//   chấm thêm trong buổi sáng (vd. 07:00 ra trực rồi 07:30 vào ca) thì coi nó chỉ là giờ ra trực.
-//   Ngày D đã có ca cấu hình kéo qua 19:00 (vd. ca đêm tạo sẵn) thì không tính thêm ca trực.
-const DUTY_FROM = '19:00';
+// ─── Ca trực ─────────────────────────────────────────────────────────────────
+// Mỗi ngày học viên chỉ cần chấm 2 dấu: dấu 1 (vào) và dấu 2 (ra); dấu 2 rơi vào khung giờ của ca nào
+// thì ngày đó là ca ấy — MỘT ngày MỘT ca:
+//   - khung dấu 2 của ca học trong mẫu tuần (vd. 15:00–18:00) ⇒ ngày học (assignPunches);
+//   - khung dấu 2 của ca trực (mặc định 20:00–00:00) ⇒ ngày trực, không xếp lịch trước.
+// Khung giờ ca trực cấu hình riêng ở trang Ca & mẫu ca tuần (utils/dutySettings). Lượt chấm giữa dấu 1
+// và dấu 2 không tính. Ngày đã có ca cấu hình kéo qua khung trực (vd. ca đêm tạo sẵn) thì theo ca đó.
+const DUTY_RULE = Object.freeze({
+	in_from: '06:00',
+	in_to: '08:00',
+	out_from: '20:00',
+	out_to: '00:00',
+	grace_min: 15,
+});
+// Khung dấu 2 kết thúc muộn nhất 05:00 sáng hôm sau; từ 05:00 là lượt của ngày mới
 const DUTY_NIGHT_END = '05:00';
-const DUTY_MORNING_END = '12:00';
 
 /**
- * Ca trực của 1 học viên từ lượt chấm, chỉ ngày D ≥ fromKey và đang học 1 khóa.
- * @param {{ punches: { at: Date }[], courseOn: Function, groups?: { work_date: string, inst: object|null }[], fromKey?: string }} a
- * @returns {{ duties: { work_date: string, course: object, punches: object[] }[], outsOnly: Set<object>, ins: Set<object> }}
- *   duties[].punches = [vào, ra?]; outsOnly = lượt chỉ là giờ ra trực (về luôn / chấm vào ca lần
- *   nữa ngay sau đó); ins = lượt vào trực — xem withoutDutyPunches
+ * Ca trực của 1 học viên từ lượt chấm, chỉ ngày đang học 1 khóa.
+ * @param {{ punches: { at: Date }[], courseOn: Function, groups?: any[],
+ *           rule?: { in_from: string, in_to: string, out_from: string, out_to: string, grace_min: number } }} a
+ *   groups = các lần ca học (assignPunches)
+ * @returns {{ duties: { work_date: string, course: object, punches: object[], late_min: number|null }[], groups: any[] }}
+ *   duties[].punches = [dấu 1, dấu 2], thiếu dấu 1 thì chỉ có dấu 2; groups = lần ca học của các ngày không trực
  */
-const assignDuty = ({ punches, courseOn, groups = [], fromKey = '' }) => {
-	const kept = [];
-	for (const p of [...punches].sort((x, y) => x.at.getTime() - y.at.getTime())) {
-		const prev = kept[kept.length - 1];
-		if (prev && p.at.getTime() - prev.at.getTime() < REPEAT_PUNCH_MIN * MIN) continue;
-		kept.push(p);
-	}
-	const outsOnly = new Set();
-	const ins = new Set();
-	if (!kept.length) return { duties: [], outsOnly, ins };
-	const between = (lo, hi, inclusiveHi = false) =>
-		kept.filter((p) => {
-			const t = p.at.getTime();
-			return t >= lo.getTime() && (inclusiveHi ? t <= hi.getTime() : t < hi.getTime());
+const assignDuty = ({ punches, courseOn, groups = [], rule = DUTY_RULE }) => {
+	const sorted = [...punches].sort((x, y) => x.at.getTime() - y.at.getTime());
+	const duties = [];
+	if (!sorted.length) return { duties, groups };
+	const last = dateKeyVN(sorted[sorted.length - 1].at);
+	for (let d = addDays(dateKeyVN(sorted[0].at), -1); d <= last; d = addDays(d, 1)) {
+		const outFrom = vnDateTime(d, rule.out_from).getTime();
+		const outDay = rule.out_to <= DUTY_NIGHT_END ? addDays(d, 1) : d;
+		const outTo = vnDateTime(outDay, rule.out_to).getTime() + MIN; // tính cả phút cuối
+		const outs = sorted.filter((p) => p.at.getTime() >= outFrom && p.at.getTime() < outTo);
+		const course = outs.length ? courseOn(d) : null;
+		if (!course) continue;
+		if (groups.some((g) => g.work_date === d && g.inst && g.inst.end_at.getTime() > outFrom))
+			continue;
+		const inFrom = vnDateTime(d, rule.in_from).getTime();
+		const mark1 = sorted.find((p) => p.at.getTime() >= inFrom && p.at.getTime() < outFrom);
+		const mark2 = outs[outs.length - 1];
+		const late = mark1
+			? lateMin({ start_at: vnDateTime(d, rule.in_to), grace_min: rule.grace_min }, mark1.at)
+			: 0;
+		duties.push({
+			work_date: d,
+			course,
+			punches: mark1 ? [mark1, mark2] : [mark2],
+			late_min: late || null,
 		});
-	const out = [];
-	let prevOut = null;
-	const last = dateKeyVN(kept[kept.length - 1].at);
-	for (let d = addDays(dateKeyVN(kept[0].at), -1); d <= last; d = addDays(d, 1)) {
-		const next = addDays(d, 1);
-		const dutyFrom = vnDateTime(d, DUTY_FROM);
-		let day = between(vnDateTime(d, DUTY_NIGHT_END), dutyFrom);
-		// Lượt ra trực sáng nay làm số lượt lẻ: về luôn (chỉ 1 lượt) hoặc chấm vào ca lần nữa ngay
-		// trong buổi sáng ⇒ lượt đó chỉ là giờ ra trực
-		const noon = vnDateTime(d, DUTY_MORNING_END);
-		if (
-			prevOut &&
-			day[0] === prevOut &&
-			day.length % 2 === 1 &&
-			(day.length === 1 || day[1].at.getTime() <= noon.getTime())
-		) {
-			outsOnly.add(prevOut);
-			day = day.slice(1);
-		}
-		const evening = between(dutyFrom, vnDateTime(next, DUTY_NIGHT_END));
-		const morning = between(
-			vnDateTime(next, DUTY_NIGHT_END),
-			vnDateTime(next, DUTY_MORNING_END),
-			true,
-		);
-		prevOut = null;
-		const open = day.length % 2 === 1;
-		if (!evening.length && !(open && morning.length)) continue;
-		// Ở lại qua đêm là chuyện có thật dù ngày D không tính công ⇒ vẫn ghi lượt ra sáng hôm sau
-		if (morning[0]) prevOut = morning[0];
-		const course = courseOn(d);
-		if (!course || d < fromKey) continue;
-		const coveredByShift = groups.some(
-			(g) =>
-				g.work_date === d &&
-				g.inst &&
-				/** @type {any} */ (g.inst).end_at.getTime() > dutyFrom.getTime(),
-		);
-		if (coveredByShift) continue;
-		const checkIn = open ? day[day.length - 1] : evening[0];
-		const checkOut =
-			morning[0] ?? (evening[evening.length - 1] !== checkIn ? evening[evening.length - 1] : null);
-		ins.add(checkIn);
-		out.push({ work_date: d, course, punches: checkOut ? [checkIn, checkOut] : [checkIn] });
 	}
-	return { duties: out, outsOnly, ins };
+	const dutyDays = new Set(duties.map((x) => x.work_date));
+	return { duties, groups: groups.filter((g) => !dutyDays.has(g.work_date)) };
 };
 
-// Bỏ khỏi các lần ca (assignPunches) lượt chấm chỉ thuộc ca trực: lượt chỉ là giờ ra trực (07:00
-// ra trực rồi về không phải giờ vào ca hành chính hôm đó / ngày nghỉ), lượt vào trực sau giờ kết
-// thúc ca (16:30 vào trực không phải giờ ra ca hành chính 08:00–15:00). Lần ca hết lượt thì bỏ.
-const withoutDutyPunches = (groups, { outsOnly, ins }) =>
-	groups
-		.map((g) => ({
-			...g,
-			punches: g.punches.filter(
-				(p) =>
-					!outsOnly.has(p) &&
-					!(ins.has(p) && g.inst && p.at.getTime() > /** @type {any} */ (g.inst).end_at.getTime()),
-			),
-		}))
-		.filter((g) => g.punches.length);
+// Dòng có giờ bấm trên web (IP / khoảng cách) — không dựng lại được từ lượt chấm
+const hasWebCheck = (r) =>
+	[r.check_in_ip, r.check_in_distance_m, r.check_out_ip, r.check_out_distance_m].some(
+		(v) => v != null,
+	);
+
+/**
+ * Dòng đã ghi mà tính lại thì không còn đúng, trong [from, to] và còn đang học khóa:
+ *   - ca trực của ngày không phải ngày trực: khung giờ vừa đổi, hoặc lượt chấm về muộn từ máy;
+ *   - ca học của ngày trực: sáng chấm dấu 1 đã ghi ca học, tối mới có dấu 2.
+ * Dòng có giờ bấm trên web thì giữ.
+ * @param {{ existing: any[], duties: { work_date: string }[], courseOn: Function, from: string, to: string }} a
+ */
+const staleRows = ({ existing, duties, courseOn, from, to }) => {
+	const dutyDays = new Set(duties.map((d) => d.work_date));
+	return existing.filter(
+		(r) =>
+			!!r.is_duty !== dutyDays.has(r.work_date) &&
+			r.work_date >= from &&
+			r.work_date <= to &&
+			!hasWebCheck(r) &&
+			!!courseOn(r.work_date),
+	);
+};
 
 // ─── Mẫu ca gán / gỡ sau khi đã ghi điểm danh ────────────────────────────────
 // Ngày chưa có lịch ca ghi 1 dòng tự do (shift_id NULL); gán mẫu ca sau đó thì cùng những lượt
@@ -339,9 +319,7 @@ const supersededFreeRows = ({ existing, courseOn, groups, from, to }) => {
 			!r.is_duty &&
 			r.work_date >= from &&
 			r.work_date <= to &&
-			[r.check_in_ip, r.check_in_distance_m, r.check_out_ip, r.check_out_distance_m].every(
-				(v) => v == null,
-			) &&
+			!hasWebCheck(r) &&
 			!!courseOn(r.work_date)?.pattern &&
 			usesPunchOf(r, taken),
 	);
@@ -357,6 +335,10 @@ const coveredByShiftRow = (group, existing) =>
 	existing.some(
 		(r) => isShiftRow(r) && r.work_date === group.work_date && usesPunchOf(r, group.punches),
 	);
+
+const sameTime = (a, b) => (a ? new Date(a).getTime() : null) === (b ? b.at.getTime() : null);
+const timesChanged = (record, first, out) =>
+	!record || !sameTime(record.check_in_at, first) || !sameTime(record.check_out_at, out);
 
 /**
  * Giờ vào / ra của 1 dòng điểm danh sau khi thêm lượt chấm. Mỗi mốc mang theo nguồn của nó
@@ -399,12 +381,21 @@ const mergeCheckTimes = (record, punches) => {
 	const gap = last.at.getTime() - first.at.getTime();
 	// Giờ ra đã có (vd. bấm trên web) thì giữ quy tắc "lần cuối"; còn lại chấm lặp không tính
 	const out = gap > 0 && (gap >= REPEAT_PUNCH_MIN * MIN || last.wasOut) ? last : null;
-	const same = (a, b) => (a ? new Date(a).getTime() : null) === (b ? b.at.getTime() : null);
 	return {
 		in: first,
 		out,
-		changed: !record || !same(record.check_in_at, first) || !same(record.check_out_at, out),
+		changed: timesChanged(record, first, out),
 	};
+};
+
+/**
+ * Giờ vào / ra của dòng ca trực: đúng như vừa tính, không nới từ giờ đã ghi (khung giờ trực đổi thì
+ * giờ vào / ra cũng đổi). Dòng có giờ bấm trên web thì vẫn gộp.
+ */
+const exactCheckTimes = (record, punches) => {
+	if (record && hasWebCheck(record)) return mergeCheckTimes(record, punches);
+	const t = mergeCheckTimes(null, punches);
+	return t && { ...t, changed: timesChanged(record, t.in, t.out) };
 };
 
 const intIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -450,9 +441,11 @@ module.exports = {
 	lateMin,
 	earlyMin,
 	REPEAT_PUNCH_MIN,
-	DUTY_FROM,
+	DUTY_RULE,
+	DUTY_NIGHT_END,
 	assignDuty,
-	withoutDutyPunches,
+	staleRows,
+	exactCheckTimes,
 	supersededFreeRows,
 	coveredByShiftRow,
 	assignPunches,

@@ -438,7 +438,7 @@ export function DevicesPanel({
 					}}
 				>
 					Xóa <strong>{deviceLabel(deleting)}</strong> sẽ xóa luôn lượt chấm thô và lịch sử lệnh của máy;
-					điểm danh đã ghi vào buổi học vẫn giữ nguyên. Nếu máy còn kết nối, nó sẽ hiện lại ở trạng thái{' '}
+					công đã ghi vẫn giữ nguyên. Nếu máy còn kết nối, nó sẽ hiện lại ở trạng thái{' '}
 					<strong>Chờ duyệt</strong>. Chỉ tạm ngừng thì dùng <strong>Tắt</strong>.
 				</ConfirmDeleteModal>
 			)}

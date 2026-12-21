@@ -213,14 +213,13 @@
  * @swagger
  * /courses/{id}/timesheet:
  *   get:
- *     summary: Bảng chấm công của khóa — học viên × buổi học / ngày
+ *     summary: Bảng chấm công của khóa — học viên × ngày
  *     tags: [Courses]
  *     description: >
- *       Học viên = ghi danh đã duyệt, chưa bỏ học (lọc theo chương trình nếu có program_id). Khóa chấm theo
- *       buổi học (session / both) có `sessions` — mỗi buổi một cột, buổi của học viên theo đúng quy tắc tính
- *       chuyên cần. Khóa chấm theo ca (shift / both) có `days` — mỗi ngày một cột, tính như màn Điểm danh
- *       học viên (ca xếp mà không chấm = vắng, đơn nghỉ đã duyệt = có phép); chỉ học viên ngoại viện.
- *       Mã ô: present, late, absent, excused, unmarked, upcoming, duty. Bỏ trống from/to ⇒ tối đa 93 ngày
+ *       Học viên = ghi danh đã duyệt, chưa bỏ học (lọc theo chương trình nếu có program_id). Mỗi ngày một
+ *       cột, tính như màn Điểm danh học viên (ca xếp mà không chấm = vắng, đơn nghỉ đã duyệt = có phép);
+ *       chỉ học viên ngoại viện. Khóa không chấm công ⇒ `days` null.
+ *       Mã ô: present, late, absent, excused, upcoming, duty. Bỏ trống from/to ⇒ tối đa 93 ngày
  *       gần nhất của khóa. Phạm vi assigned chỉ xem khóa được phân công.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: string }, description: Mã khóa học }
@@ -230,10 +229,9 @@
  *     responses:
  *       200:
  *         description: >
- *           { course: { id, name, attendance_mode }, from, to, today, max_days,
- *           sessions: [{ id, date, start_time, end_time, title }] | null, days: [date] | null,
+ *           { course: { id, name, attendance_mode }, from, to, today, max_days, days: [date] | null,
  *           items: [{ enrollment_id, trainee_id, full_name, internal, program_id, program_name,
- *           sessions: { [session_id]: mã }, session_totals, days: { [date]: { code, shifts } }, shift_totals }] }
+ *           in_shift_view, days: { [date]: { code, shifts } }, shift_totals }] }
  *       400:
  *         description: Khoảng ngày không hợp lệ hoặc quá 93 ngày
  *       403:
@@ -244,7 +242,7 @@
  *   post:
  *     summary: Xuất Excel bảng chấm công của khóa
  *     tags: [Courses]
- *     description: Sheet "Theo buổi học" và/hoặc "Theo ca" theo kiểu chấm công của khóa (C/M/V/P/?/T) kèm cột tổng.
+ *     description: Sheet "Theo ca" — học viên × ngày (C/M/V/P/T) kèm cột tổng.
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: string }, description: Mã khóa học }
  *     requestBody:

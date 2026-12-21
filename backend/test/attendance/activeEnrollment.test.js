@@ -9,7 +9,7 @@ const { install } = require('../auth/fakeDb');
 const log = install(async (text) => {
 	// Khóa của tab Chấm công / Vân tay
 	if (/FROM courses c(\s+LEFT JOIN training_types tt[^\n]*)?\s+WHERE c\.id = @id/.test(text))
-		return [{ id: 'KH1', name: 'Khóa 1', attendance_mode: 'session', attendance_methods: null }];
+		return [{ id: 'KH1', name: 'Khóa 1', attendance_mode: 'shift', attendance_methods: null }];
 	// Có 1 học viên để các câu sau còn chạy
 	if (/SELECT e\.id AS enrollment_id, e\.trainee_id, t\.full_name/.test(text))
 		return [{ enrollment_id: 'GD1', trainee_id: 'HV00000001', full_name: 'A', internal: false }];
@@ -76,7 +76,7 @@ test('tab Chấm công và tab Vân tay của khóa: chỉ học viên đang h�
 		to: '2026-12-05',
 	});
 	const tsQueries = queriesWith(/WHERE e\.course_id = @id AND/);
-	assert.ok(tsQueries.length >= 2, 'danh sách học viên + ô buổi học');
+	assert.ok(tsQueries.length >= 1, 'danh sách học viên');
 	for (const t of tsQueries) {
 		assert.ok(t.includes(ACTIVE_ENROLLMENT_SQL('e', 'c', { t: 't' })));
 		assert.match(t, /JOIN courses c/);
@@ -96,7 +96,6 @@ test('không còn câu nào tự viết "e.status = \'approved\'" trong mảng c
 		'attendance/shiftService.js',
 		'attendance/courseTimesheetService.js',
 		'attendanceDevices/desiredTrainees.js',
-		'attendanceDevices/punchMatcher.js',
 		'attendanceDevices/timesheetService.js',
 		'attendanceDevices/courseFingerprintService.js',
 	];

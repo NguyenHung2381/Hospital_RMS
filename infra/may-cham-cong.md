@@ -183,7 +183,7 @@ Lấy giá trị của mạng khác từ một máy tính cùng mạng bằng `i
 
 ### 4.3. Ngày giờ
 
-Đặt đúng giờ, múi giờ +7. Máy lệch giờ thì lượt chấm ghép sai buổi.
+Đặt đúng giờ, múi giờ +7. Máy lệch giờ thì tính công sai ca.
 
 ### 4.4. Mã người dùng trên máy
 
@@ -232,43 +232,43 @@ Quyền mới chưa gán cho vai trò nào, nên lúc đầu chỉ siêu quản 
 | Máy kết nối | Trang Máy chấm công, cột *Kết nối* | Chấm xanh **Đang kết nối** |
 | Gửi học viên xuống máy | Tab **Lệnh đồng bộ** | Các lệnh *Thêm/cập nhật …* chuyển **Xong**; trên máy thấy tên học viên (tiếng Việt có dấu) |
 | Tên lỗi font | Nhìn tên trên màn hình máy | Lỗi font thì sửa máy → bật **Gửi tên không dấu** |
-| Lượt chấm | Một học viên có buổi học hôm nay chấm vân tay trong khoảng 30 phút trước giờ bắt đầu | Tab **Lượt chấm → Đã ghép** có lượt đó; bảng điểm danh buổi học hiện *Máy chấm công · giờ chấm* |
-| Lượt không khớp | Tab **Lượt chấm → Chưa khớp** | Lý do: *Không khớp học viên* (sai mã) hoặc *Không có buổi học* (ngoài giờ) |
+| Lượt chấm | Một học viên ngoại viện đang học khoá có mẫu ca tuần chấm vân tay trong giờ nhận của ca | Tab **Lượt chấm → Đã tính** có lượt đó kèm tên ca; tab **Chấm công** của khoá hiện *C* / *M* ở ngày đó |
+| Lượt không khớp | Tab **Lượt chấm → Chưa khớp** | Lý do: *Không khớp học viên* (sai mã) hoặc *Không vào ca nào* (ngoài giờ nhận của ca, chưa học khoá nào) |
 | Chép vân tay | Học viên đăng ký vân tay ở máy 1, chờ 1–2 phút, chấm ở máy 2 | Máy 2 nhận vân tay; tab Lệnh có *Chép vân tay ngón …* **Xong** |
 
-Lượt chấm trước khi có buổi học hoặc trước khi học viên được duyệt vào khoá sẽ được tự ghép lại (5 phút/lần, trong 7 ngày). Có thể bấm **Ghép lại…** ở tab Lượt chấm để ghép ngay, chọn 7, 30 hoặc 90 ngày gần nhất. Lượt chấm cũ hơn 7 ngày chỉ được ghép lại bằng nút này.
+Lượt chấm trước khi học viên được duyệt vào khoá, trước khi mở lớp hoặc gán mẫu ca sẽ được tự tính lại (5 phút/lần, trong 7 ngày). Có thể bấm **Ghép lại…** ở tab Lượt chấm để tính ngay, chọn 7, 30 hoặc 90 ngày gần nhất. Lượt chấm cũ hơn 7 ngày chỉ được tính lại bằng nút này.
 
-Cách ghép điểm danh chỉnh ở *Cấu hình hệ thống → Đào tạo → Máy chấm công vân tay*:
+Cài đặt chung ở *Cấu hình hệ thống → Đào tạo → Máy chấm công vân tay*:
 
 | Cài đặt | Mặc định |
 |---|---|
-| Chấm sớm nhất (trước giờ bắt đầu) | 30 phút |
-| Tính đi muộn sau (giờ bắt đầu) | 15 phút |
+| Hội nghị: chấm vào sớm nhất (trước giờ bắt đầu) | 30 phút |
 | Dọn học viên khỏi máy sau (khoá kết thúc) | 30 ngày |
 | Chép vân tay giữa các máy | Bật |
 
-Lượt chấm **không ghi đè** điểm danh giảng viên đã nhập tay và **không sửa** điểm đã khoá.
+Giờ nhận chấm vào / ra và *du di* đi muộn đặt ở từng ca (trang **Ca & mẫu ca tuần**).
 
-### 5.4. Điểm danh theo ca từ máy chấm công
+Máy chấm công **không ghi vào điểm danh buổi học**. Buổi học do giảng viên điểm danh tay; chuyên cần và trạng thái *đã học* của bài tính theo điểm danh đó.
 
-Khi phân hệ **Ca & điểm danh** đang bật, lượt chấm của học viên (có tài khoản, đang học khoá ngày đó) được ghi luôn vào **Điểm danh theo ca** — không cần bấm điểm danh trên web:
+### 5.4. Công theo ca từ máy chấm công
+
+Khi phân hệ **Ca & điểm danh** đang bật, lượt chấm của học viên **ngoại viện** đang học khoá ngày đó (có tài khoản hay chưa) được ghi vào **Điểm danh theo ca**. Học viên nội viện không chấm công:
 
 | Quy tắc | Cách tính |
 |---|---|
-| Ca nào | Ca của học viên ngày đó (phân ca ngày, không có thì mẫu ca tuần của khoá). Lượt chấm phải nằm trong khung *vào sớm nhất … ra muộn nhất* của ca; ca chưa có giờ vào thì chỉ nhận tới hết ca. |
+| Ca nào | Ca của ngày đó theo mẫu ca tuần của khoá (không có thì của loại hình, rồi mẫu mặc định toàn viện). Lượt chấm phải nằm trong khung *vào sớm nhất … ra muộn nhất* của ca; ca chưa có giờ vào thì chỉ nhận tới hết ca. |
 | Hai ca liền nhau | Lượt chấm vào ca có giờ bắt đầu / kết thúc gần nhất (12:45 giữa ca sáng tới 11:30 và ca chiều 13:00 ⇒ ca chiều). |
 | Giờ vào / ra | Vào = lượt sớm nhất, ra = lượt muộn nhất của ca. Chấm lại trong 5 phút sau giờ vào là chấm lặp, không tính giờ ra. |
 | Muộn / sớm | Theo giờ ca và *du di* của ca, như điểm danh trên web. |
 | Không có lịch ca | 1 dòng điểm danh tự do mỗi ngày. Gán mẫu ca cho khoá sau đó thì lần ghép lại kế tiếp chuyển dòng này vào đúng ca (dòng có giờ bấm trên web thì giữ nguyên). Gỡ mẫu ca thì các ngày đã ghi theo ca được giữ. |
 | Đã bấm trên web | Gộp với lượt chấm: vẫn lấy giờ sớm nhất / muộn nhất. |
 
-**Đào tạo liên tục** học nguyên ngày và có ngày trực như thực hành GPHN, nên chấm kiểu *Cả buổi học và ca*: một lượt chấm vừa tính công theo ca (kèm ca trực), vừa điểm danh buổi học.
+Mọi loại hình đào tạo (thực hành GPHN, đào tạo liên tục…) đều chấm theo ca như trên; khoá trực tuyến chọn kiểu *Không chấm công*.
 
-- Tab **Chấm công** của khoá mở bảng *Theo ca*; bấm *Theo buổi học* để xem điểm danh từng buổi. Học viên nội viện không chấm công ca, chỉ có ở bảng *Theo buổi học*.
-- Buổi học chưa đặt giờ lấy giờ theo mẫu ca tuần. Một ngày có nhiều buổi cùng giờ thì chấm vào đầu ngày và ra cuối ngày là đủ cho mọi buổi đó. Buổi có đặt giờ riêng vẫn phải chấm vào / ra đúng khung của buổi.
-- Công theo ca tính trong ngày học của lớp (lớp chưa đặt ngày thì theo ngày khoá); lớp chưa mở thì chưa tính.
+- Tab **Chấm công** của khoá: học viên ngoại viện × ngày. Ngày có ca mà không chấm là *Vắng*; chấm ra (dấu 2) trong khung giờ trực, mặc định 20:00–00:00, thì ngày đó là *Ca trực*. Khung giờ dấu 1 / dấu 2 của ca học và khung giờ trực sửa ở trang **Ca & mẫu ca tuần**; đổi khung trực thì 7 ngày gần nhất được tính lại, ngày cũ hơn thì bấm **Ghép lại…**.
+- Công tính trong ngày học của lớp (lớp chưa đặt ngày thì theo ngày khoá); lớp chưa mở thì chưa tính.
 
-Cột *Nơi điểm danh* ghi **Máy chấm công · tên máy**. Ca / phân ca xếp sau khi học viên đã chấm sẽ được ghi lại khi bấm **Ghép lại…** (chọn 7, 30 hoặc 90 ngày) hoặc tự động sau tối đa 5 phút (chỉ 7 ngày gần nhất). Trang **Bảng công** hiện ca và trạng thái (đúng giờ / muộn / về sớm / chưa chấm ra) của từng người mỗi ngày; file Excel có thêm cột *Điểm danh theo ca*.
+Cột *Nơi điểm danh* ghi **Máy chấm công · tên máy**. Mẫu ca gán sau khi học viên đã chấm sẽ được ghi lại khi bấm **Ghép lại…** (chọn 7, 30 hoặc 90 ngày) hoặc tự động sau tối đa 5 phút (chỉ 7 ngày gần nhất). Trang **Bảng công** hiện ca và trạng thái (đúng giờ / muộn / về sớm / chưa chấm ra) của từng người mỗi ngày; file Excel có thêm cột *Điểm danh theo ca*.
 
 ---
 
@@ -318,8 +318,8 @@ docker compose -p hospital_rms -f docker-compose.prod.yml up -d backend
 | Máy báo lỗi chứng chỉ / không kết nối khi HTTPS ON | Firmware cũ không hỗ trợ TLS của proxy. Tạm thời: HTTPS OFF, cổng `80` — nhờ IT cho đường `/iclock/` đi HTTP (không chuyển sang HTTPS) trên proxy. |
 | Máy *Đang kết nối* nhưng tên học viên không lên máy | Tab Lệnh đồng bộ: lệnh *Chờ gửi* mãi → máy không hỏi lệnh (xem log `getrequest`); lệnh **Lỗi** → gửi log mục 6 để chỉnh tên lệnh theo firmware. Không có lệnh nào → chưa có học viên ở khoá đang học (khoá phải không ở trạng thái nháp/huỷ, đã hoặc sắp bắt đầu trong 7 ngày). |
 | Lượt chấm *Không khớp học viên* | Mã trên máy không phải 8 số của mã học viên (nhập tay sai, hoặc người dùng không phải học viên). |
-| Lượt chấm *Không có buổi học* | Chấm ngoài khung giờ buổi học; buổi học chưa có giờ bắt đầu mà khoá / loại hình cũng chưa có mẫu ca tuần; hoặc giờ trên máy lệch. Đặt giờ hoặc gán mẫu ca rồi bấm **Ghép lại…**. |
-| Lượt chấm *Giữ điểm danh tay* | Giảng viên đã lưu điểm danh tay cho buổi đó — hệ thống không ghi đè. |
+| Lượt chấm *Không vào ca nào* | Chấm ngoài giờ nhận của ca; ngày đó học viên chưa học khoá có chấm công (chưa duyệt, lớp chưa mở, ngoài ngày học); phân hệ *Ca & điểm danh* đang tắt; hoặc giờ trên máy lệch. Sửa rồi bấm **Ghép lại…**. |
+| Lượt chấm *Nội viện* | Học viên nội viện (cán bộ của viện) không chấm công — nằm ở mục **Bỏ qua**. |
 | Mất lượt chấm khi máy mất mạng lâu | Trang Máy chấm công → nút **Kéo lại lượt chấm** (biểu tượng tải xuống), chọn khoảng ngày. Lượt đã có tự bỏ qua. |
 | Thay máy mới / máy bị xoá dữ liệu | Duyệt máy mới; với máy cũ bị xoá dữ liệu thì bấm **Gửi lại toàn bộ học viên** (biểu tượng làm mới). |
 | Vân tay không chép sang máy kia | Kiểm tra *Chép vân tay giữa các máy* đang bật; hai máy phải cùng phiên bản thuật toán vân tay (log `INFO`). |
@@ -330,6 +330,6 @@ docker compose -p hospital_rms -f docker-compose.prod.yml up -d backend
 
 - **Dữ liệu sinh trắc học (Nghị định 13/2023):** khi bật *Chép vân tay giữa các máy*, server lưu mẫu vân tay của học viên. Mẫu được mã hoá AES-GCM và không API nào trả ra. Khi học viên được dọn khỏi máy, mẫu bị xoá. Viện cần **thông báo và có sự đồng ý của học viên** trước khi bật; không muốn lưu thì tắt cài đặt này (học viên đăng ký vân tay ở từng máy).
 - **Khoá mã hoá** nằm trong volume `server_secrets` (file `totp.key`, dùng chung với 2FA). Mất volume này thì không giải mã được mẫu vân tay (học viên chỉ cần quét lại) và người dùng phải thiết lập lại 2FA — sao lưu theo [cai-dat-may-ao-ubuntu.md](cai-dat-may-ao-ubuntu.md) mục 14.3.
-- **Lưu trữ:** lượt chấm thô giữ 1 năm, lịch sử lệnh giữ 90 ngày (job dọn 04:45 hằng ngày). Điểm danh đã ghi vào buổi học không bị xoá.
-- **Rollback:** chạy lại `scripts/deploy.sh <SHA bản cũ>`. Migration chỉ thêm bảng/cột nên bản cũ vẫn chạy được trên DB mới. Bản cũ không có đường `/iclock/` nên máy nhận câu trả lời sai/lỗi và giữ dữ liệu trong máy; triển khai lại bản mới là máy gửi tiếp.
+- **Lưu trữ:** lượt chấm thô giữ 1 năm, lịch sử lệnh giữ 90 ngày (job dọn 04:45 hằng ngày). Công theo ca đã ghi không bị xoá.
+- **Rollback:** chạy lại `scripts/deploy.sh <SHA bản cũ>`. Script tự hoàn tác các migration mà bản cũ không đọc được (`backend/database/rollback/`). Bản cũ không có đường `/iclock/` nên máy nhận câu trả lời sai/lỗi và giữ dữ liệu trong máy; triển khai lại bản mới là máy gửi tiếp.
 - **Chỉ xoá người server đã gửi xuống:** người dùng khác trên máy (vd. nhân viên do phần mềm khác thêm) không bao giờ bị hệ thống đụng tới.

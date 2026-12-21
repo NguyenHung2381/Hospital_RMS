@@ -427,11 +427,6 @@ const setAttendance = asyncHandler(async (req, res) => {
 	return success(res, out, out.warning ?? 'Đã lưu điểm danh');
 });
 
-// Phương thức điểm danh dùng được ở buổi học (utils/attendanceMethods)
-const getAttendanceMethods = asyncHandler(async (req, res) =>
-	success(res, await courseAttendanceService.sessionMethods(req.params.sessionId)),
-);
-
 // ─── Documents ────────────────────────────────────────────────────────────
 const listDocuments = asyncHandler(async (req, res) => {
 	return success(res, await courseDocumentService.listDocuments(req.params.id));
@@ -648,7 +643,6 @@ module.exports = {
 	removeSession,
 	listAttendance,
 	setAttendance,
-	getAttendanceMethods,
 	listDocuments,
 	listProgramDocuments,
 	addDocument,

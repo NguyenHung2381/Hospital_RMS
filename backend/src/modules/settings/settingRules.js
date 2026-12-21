@@ -9,6 +9,7 @@ const uploadPolicy = require('../../utils/uploadPolicy');
 const clamav = require('../../utils/clamav');
 const attendancePolicy = require('../../utils/attendancePolicy');
 const attendanceMethods = require('../../utils/attendanceMethods');
+const dutySettings = require('../../utils/dutySettings');
 const leavePolicy = require('../../utils/leavePolicy');
 const captcha = require('../../utils/captcha');
 const tempPasswordPolicy = require('../../permissions/tempPasswordPolicy');
@@ -23,6 +24,7 @@ const VALIDATORS = [
 	clamav,
 	attendancePolicy,
 	attendanceMethods, // SEMINAR_CHECKIN_BY_TYPE
+	dutySettings, // ATTENDANCE_DUTY_*
 	leavePolicy,
 	captcha,
 	tempPasswordPolicy,

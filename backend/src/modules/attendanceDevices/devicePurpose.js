@@ -1,5 +1,5 @@
 // Mục đích máy chấm công (attendance_devices.purpose — 2027-01-20_muc_dich_may_cham_cong.sql).
-//   training  chấm công học viên: nhận học viên + vân tay, lượt chấm ghép buổi học và ca
+//   training  chấm công học viên: nhận học viên + vân tay, lượt chấm tính công theo ca
 //   seminar   dành cho hội nghị: không nhận học viên, lượt chấm không tính vào buổi học / ca
 //   both      cả hai
 const PURPOSES = ['training', 'seminar', 'both'];

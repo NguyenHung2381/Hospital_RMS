@@ -218,7 +218,6 @@ PUT    /api/v1/courses/sessions/:sessionId  courses:update
 DELETE /api/v1/courses/sessions/:sessionId  courses:update
 GET    /api/v1/courses/sessions/:sessionId/attendance  courses:read
 PUT    /api/v1/courses/sessions/:sessionId/attendance  courses:update
-GET    /api/v1/courses/sessions/:sessionId/attendance-methods  courses:read
 GET    /api/v1/courses/sessions/calendar  courses:read
 GET    /api/v1/courses/staff-candidates  courses:create
 GET    /api/v1/courses/tuition-pending  courses:approve
@@ -570,6 +569,8 @@ GET    /api/v1/signing/me/status  authOnly
 POST   /api/v1/signing/me/test-sign  authOnly
 GET    /api/v1/signing/providers  authOnly
 GET    /api/v1/staff-attendance/  staff_attendance:read
+GET    /api/v1/staff-attendance/duty  staff_attendance:manage | staff_attendance:roster
+PUT    /api/v1/staff-attendance/duty  staff_attendance:manage
 GET    /api/v1/staff-attendance/leave-requests  staff_attendance:read | staff_attendance:approve
 PUT    /api/v1/staff-attendance/leave-requests/:id/review  staff_attendance:approve
 POST   /api/v1/staff-attendance/patterns  staff_attendance:manage

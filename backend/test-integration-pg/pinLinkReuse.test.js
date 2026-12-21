@@ -74,7 +74,7 @@ test('mã dùng lại sau khi xoá mã cũ đã ghép (rollback)', async (t) => 
 		)[0].id;
 	const before = await punch(-60); // người cũ chấm trước khi mã bị xoá — đã ghép cho A
 	await q(
-		"UPDATE attendance_punches SET trainee_id = @a, match_status = 'no_session' WHERE id = @id",
+		"UPDATE attendance_punches SET trainee_id = @a, match_status = 'matched' WHERE id = @id",
 		{
 			a,
 			id: before,

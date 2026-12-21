@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { ClockSvg } from '@/assets/icons';
-import { Badge, Modal, ModalActions, TimePicker, ToggleField, type BadgeTone } from '@/shared/components';
+import { Badge, Modal, ModalActions, ToggleField, type BadgeTone } from '@/shared/components';
 import { FormField } from '@/shared/components/Input/FormField';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { cx } from '@/shared/utils/cx';
-import { SHIFT_COLORS, type ShiftInput, type WorkShift } from '../api/shiftApi';
+import { MARK_MAX_MIN, SHIFT_COLORS, marksToShift, shiftMarks, type ShiftInput, type ShiftMarks, type WorkShift } from '../api/shiftApi';
+import { MarkFields } from './MarkFields';
 import styles from '../pages/Shifts.module.css';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
 
@@ -12,21 +13,23 @@ const EMPTY: ShiftInput = {
 	name: '',
 	code: '',
 	color: 'blue',
-	start_time: '07:00',
-	end_time: '17:00',
-	checkin_before_min: 30,
-	checkout_after_min: 120,
-	grace_min: 5,
+	// Dấu 1 06:00–08:00, dấu 2 15:00–18:00
+	start_time: '08:00',
+	end_time: '15:00',
+	checkin_before_min: 120,
+	checkout_after_min: 180,
+	grace_min: 0,
 	is_active: true,
 };
 
 // Mẫu nhanh cho các kiểu ca hay gặp ở bệnh viện
+const AROUND = { checkin_before_min: 30, checkout_after_min: 120 };
 const PRESETS: { label: string; v: Partial<ShiftInput> }[] = [
-	{ label: 'Hành chính', v: { name: 'Hành chính', code: 'HC', start_time: '07:00', end_time: '17:00', color: 'blue' } },
-	{ label: 'Ca sáng', v: { name: 'Ca sáng', code: 'S', start_time: '06:00', end_time: '14:00', color: 'green' } },
-	{ label: 'Ca chiều', v: { name: 'Ca chiều', code: 'C', start_time: '14:00', end_time: '22:00', color: 'amber' } },
-	{ label: 'Ca đêm', v: { name: 'Ca đêm', code: 'Đ', start_time: '22:00', end_time: '06:00', color: 'purple' } },
-	{ label: 'Trực 24h', v: { name: 'Trực 24 giờ', code: 'T24', start_time: '07:00', end_time: '07:00', color: 'red' } },
+	{ label: 'Hành chính', v: { name: 'Hành chính', code: 'HC', color: 'blue', start_time: '08:00', end_time: '15:00', checkin_before_min: 120, checkout_after_min: 180 } },
+	{ label: 'Ca sáng', v: { name: 'Ca sáng', code: 'S', start_time: '06:00', end_time: '14:00', color: 'green', ...AROUND } },
+	{ label: 'Ca chiều', v: { name: 'Ca chiều', code: 'C', start_time: '14:00', end_time: '22:00', color: 'amber', ...AROUND } },
+	{ label: 'Ca đêm', v: { name: 'Ca đêm', code: 'Đ', start_time: '22:00', end_time: '06:00', color: 'purple', ...AROUND } },
+	{ label: 'Trực 24h', v: { name: 'Trực 24 giờ', code: 'T24', start_time: '07:00', end_time: '07:00', color: 'red', ...AROUND } },
 ];
 
 export function ShiftFormModal({
@@ -40,40 +43,40 @@ export function ShiftFormModal({
 	onSave: (data: ShiftInput) => Promise<void>;
 }) {
 	const [f, setF] = useState<ShiftInput>(shift ? { ...shift } : EMPTY);
+	// Khung giờ 2 lần chấm — đổi về giờ vào / ra + số phút khi lưu
+	const [w, setW] = useState<ShiftMarks>(() => shiftMarks(shift ?? EMPTY));
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
-	const dirty = useFormDirty(f);
+	const dirty = useFormDirty({ ...f, ...w });
 	const [error, setError] = useState('');
 	// Lỗi theo ô — báo cùng lúc mọi ô thiếu (trước đây chỉ báo ô đầu tiên)
-	const [errs, setErrs] = useState<Partial<Record<'name' | 'code' | 'start_time' | 'end_time' | 'minutes', string>>>({});
+	const [errs, setErrs] = useState<Partial<Record<'name' | 'code' | 'mark1' | 'mark2' | 'minutes', string>>>({});
 	const [saving, setSaving] = useState(false);
 	const set = <K extends keyof ShiftInput>(k: K, v: ShiftInput[K]) => {
 		setF((x) => ({ ...x, [k]: v }));
-		const key = k.endsWith('_min') ? 'minutes' : k;
+		const key = k === 'grace_min' ? 'minutes' : k;
 		setErrs((e) => (e[key as keyof typeof e] ? { ...e, [key]: '' } : e));
 	};
-	const num = (k: 'checkin_before_min' | 'checkout_after_min' | 'grace_min') => ({
-		type: 'number',
-		min: 0,
-		max: k === 'grace_min' ? 240 : 720,
-		className: m.formInput,
-		value: Number.isNaN(f[k]) ? '' : f[k],
-		onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(k, e.target.value === '' ? NaN : Number(e.target.value)),
-	});
+	const setMark = (k: keyof ShiftMarks, v: string) => {
+		setW((x) => ({ ...x, [k]: v }));
+		setErrs((e) => ({ ...e, [k.startsWith('in') ? 'mark1' : 'mark2']: '' }));
+	};
 
 	const submit = async () => {
 		const e: typeof errs = {};
 		if (!f.name.trim()) e.name = 'Vui lòng nhập tên ca';
 		if (!f.code.trim()) e.code = 'Vui lòng nhập ký hiệu ca';
-		if (!f.start_time) e.start_time = 'Vui lòng nhập giờ vào';
-		if (!f.end_time) e.end_time = 'Vui lòng nhập giờ ra';
-		if ([f.checkin_before_min, f.checkout_after_min, f.grace_min].some((n) => !Number.isInteger(n) || n < 0))
-			e.minutes = 'Số phút phải là số nguyên không âm';
+		const times = marksToShift(w);
+		if (!w.in_from || !w.in_to) e.mark1 = 'Vui lòng nhập đủ khung giờ dấu 1';
+		else if (times.checkin_before_min > MARK_MAX_MIN) e.mark1 = 'Giờ kết thúc dấu 1 phải sau giờ bắt đầu';
+		if (!w.out_from || !w.out_to) e.mark2 = 'Vui lòng nhập đủ khung giờ dấu 2';
+		else if (times.checkout_after_min > MARK_MAX_MIN) e.mark2 = 'Giờ kết thúc dấu 2 phải sau giờ bắt đầu';
+		if (!Number.isInteger(f.grace_min) || f.grace_min < 0) e.minutes = 'Số phút phải là số nguyên không âm';
 		setErrs(e);
 		if (Object.keys(e).length) return setError(e.minutes ?? '');
 		setError('');
 		setSaving(true);
 		try {
-			await onSave({ ...f, name: f.name.trim(), code: f.code.trim() });
+			await onSave({ ...f, ...times, name: f.name.trim(), code: f.code.trim() });
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Lưu thất bại');
 		} finally {
@@ -97,7 +100,10 @@ export function ShiftFormModal({
 				<FormField label='Mẫu nhanh'>
 					<div className={styles.chips} role='group' aria-label='Mẫu nhanh'>
 						{PRESETS.map((p) => (
-							<button key={p.label} type='button' className={styles.pick} onClick={() => setF((x) => ({ ...x, ...p.v }))}>
+							<button key={p.label} type='button' className={styles.pick} onClick={() => {
+									setF((x) => ({ ...x, ...p.v }));
+									setW(shiftMarks({ ...EMPTY, ...p.v }));
+								}}>
 								{p.label}
 							</button>
 						))}
@@ -112,24 +118,16 @@ export function ShiftFormModal({
 				<FormField label='Ký hiệu' required error={errs.code}>
 					<input className={m.formInput} value={f.code} maxLength={10} onChange={(e) => set('code', e.target.value)} placeholder='VD: S' />
 				</FormField>
-				<FormField label='Giờ vào' required error={errs.start_time}>
-					<TimePicker value={f.start_time} onChange={(v) => set('start_time', v)} />
-				</FormField>
-				<FormField
-					label='Giờ ra'
-					required
-					error={errs.end_time}
-				>
-					<TimePicker value={f.end_time} onChange={(v) => set('end_time', v)} />
-				</FormField>
-				<FormField label='Được điểm danh vào sớm (phút)'>
-					<input {...num('checkin_before_min')} />
-				</FormField>
-				<FormField label='Được điểm danh ra muộn (phút)'>
-					<input {...num('checkout_after_min')} />
-				</FormField>
+				<MarkFields value={w} errors={errs} onChange={setMark} outFromHelp='Chấm dấu 2 trước giờ này là về sớm.' />
 				<FormField label='Du di đi muộn / về sớm (phút)'>
-					<input {...num('grace_min')} />
+					<input
+						type='number'
+						min={0}
+						max={240}
+						className={m.formInput}
+						value={Number.isNaN(f.grace_min) ? '' : f.grace_min}
+						onChange={(e) => set('grace_min', e.target.value === '' ? NaN : Number(e.target.value))}
+					/>
 				</FormField>
 				<FormField label='Màu'>
 					<div className={styles.colors} role='group' aria-label='Màu của ca'>

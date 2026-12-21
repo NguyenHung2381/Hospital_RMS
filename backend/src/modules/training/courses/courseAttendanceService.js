@@ -4,17 +4,6 @@ const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const { SESSION_IN_PROGRAM_SQL } = require('./sessionScope');
 const { CLASS_NO_SQL } = require('./programClassService');
-const {
-	courseModeSql,
-	usesSessions,
-	patternHoursJoin,
-	sessionWindowColsSql,
-	sessionStartSql,
-	sessionEndSql,
-} = require('../../../utils/attendanceMode');
-const attendanceMethods = require('../../../utils/attendanceMethods');
-const { getDeviceSettings } = require('../../../utils/deviceSettings');
-const { sessionWindow, windowSettings } = require('../../../utils/sessionWindow');
 const lessonProgressService = require('./lessonProgressService');
 const logger = require('../../../config/logger');
 
@@ -103,8 +92,8 @@ const recomputeProgress = async (sessionId) => {
 
 // Ghi 1 dòng điểm danh tay trong giao dịch tx của bên gọi.
 //   - note không gửi (undefined) ⇒ giữ ghi chú cũ; null / chuỗi rỗng ⇒ xóa ghi chú.
-//   - đổi trạng thái (kể cả dòng QR / máy chấm công) ⇒ method = 'manual' để đồng bộ máy chấm
-//     công sau đó không ghi đè (recordDevicePunch); giờ chấm cũ giữ lại để tra cứu.
+//   - đổi trạng thái (kể cả dòng QR / máy chấm công cũ) ⇒ method = 'manual'; giờ chấm cũ giữ lại
+//     để tra cứu.
 //   - ifMissing: chỉ tạo khi buổi này chưa có dòng của học viên — FE gửi trạng thái mặc định
 //     "Có mặt" của dòng chưa điểm danh mà giảng viên không chọn; đã có dòng thì không đụng.
 const writeAttendance = async (
@@ -197,141 +186,8 @@ const bulkSetAttendance = async (sessionId, records, actorId) => {
 	return recomputeProgress(sessionId);
 };
 
-// Phương thức điểm danh dùng được ở buổi học (utils/attendanceMethods) + kiểu chấm công của khóa
-// + khung giờ chấm máy — hộp điểm danh giải thích cho giảng viên. Buổi học chỉ chấm bằng máy vân
-// tay (điểm danh QR buổi học đã bỏ 12/2026); giảng viên vẫn điểm danh tay để sửa sai.
-const sessionMethods = async (sessionId) => {
-	const [methods, course] = await Promise.all([
-		attendanceMethods.forSession(sessionId),
-		getPool().then((pool) =>
-			pool.request().input('session_id', sql.VarChar(20), sessionId).query(`
-        SELECT ${courseModeSql('c')} AS attendance_mode,
-               ${sessionStartSql('sess')} AS start_time, ${sessionEndSql('sess')} AS end_time,
-               ${sessionWindowColsSql()}
-        FROM class_sessions sess JOIN courses c ON c.id = sess.course_id
-        ${patternHoursJoin('sess', 'c')}
-        WHERE sess.id = @session_id`),
-		),
-	]);
-	if (!methods) throw httpError(404, 'Không tìm thấy buổi học.');
-	const row = course.recordset[0];
-	const mode = row?.attendance_mode ?? null;
-	// Khung giờ chấm vào / ra trên máy của buổi này (hộp điểm danh giải thích cho giảng viên)
-	let deviceWindow = null;
-	if (methods.device && usesSessions(mode)) {
-		const settings = await getDeviceSettings();
-		const w = sessionWindow(row?.start_time, row?.end_time, windowSettings(settings, row));
-		if (w)
-			deviceWindow = {
-				require_out: settings.requireOut,
-				in_from: hhmm(w.inFrom),
-				late_after: hhmm(w.lateTo),
-				out_from: hhmm(w.outFrom),
-				out_to: hhmm(w.outTo),
-			};
-	}
-	return {
-		...methods,
-		attendance_mode: mode,
-		device_window: deviceWindow,
-	};
-};
-
-// Phút trong ngày → 'HH:mm' (khung giờ lấn sang ngày trước / sau thì chặn ở 00:00 / 23:59)
-const hhmm = (min) => {
-	const m = Math.min(Math.max(min, 0), 24 * 60 - 1);
-	return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-};
-
-const ATTENDED = new Set(['present', 'late']);
-
-/**
- * Trạng thái điểm danh từ 2 lượt chấm máy — VÀO đầu buổi, RA cuối buổi (hàm thuần — test riêng).
- *   inStatus: trạng thái theo giờ vào ('present' | 'late'); null = chưa chấm vào.
- *   Bắt buộc chấm ra: thiếu lượt nào cũng là Vắng — đang học (chưa tới giờ ra) cũng tạm Vắng,
- *   chấm ra là tự thành Có mặt / Muộn. Không bắt buộc: có lượt vào là đủ.
- *   Chỉ có lượt ra (vào lớp lúc gần hết buổi): Vắng. Giờ đã chấm vẫn ghi để giảng viên xem.
- */
-const deviceStatus = ({ inStatus, hasOut, requireOut }) =>
-	inStatus && (hasOut || !requireOut) ? inStatus : 'absent';
-
-// Điểm danh từ máy chấm công vân tay (modules/attendanceDevices/punchMatcher). Không tự
-// broadcast / tính lại tiến độ — bên gọi làm 1 lần sau cả lô. Trả kết quả cho lượt chấm:
-//   'locked'      điểm đã khóa (L-11) — không ghi
-//   'kept_manual' giảng viên đã điểm danh tay buổi này — giữ nguyên, không ghi đè
-//   'matched'     đã ghi; giữ lượt VÀO sớm nhất (kể cả giờ quét QR) và lượt RA muộn nhất
-/**
- * @param {{ sessionId: string, enrollmentId: string, kind: 'in'|'out', punchedAt: Date,
- *   deviceTag: string, inStatusOf: (d: Date) => 'present'|'late', requireOut?: boolean }} p
- */
-const recordDevicePunch = async ({
-	sessionId,
-	enrollmentId,
-	kind,
-	punchedAt,
-	deviceTag,
-	inStatusOf,
-	requireOut = false,
-}) => {
-	if ((await gradebook().lockedEnrollmentIds([enrollmentId])).size) return 'locked';
-	return withTransaction(async (tx) => {
-		const cur = (
-			await tx
-				.request()
-				.input('session_id', sql.VarChar(20), sessionId)
-				.input('enrollment_id', sql.VarChar(20), enrollmentId).query(`
-        SELECT method, status, checked_in_at, checked_out_at FROM attendance
-        WHERE session_id = @session_id AND enrollment_id = @enrollment_id FOR UPDATE`)
-		).recordset[0];
-		if (cur?.method === 'manual') return 'kept_manual';
-		let inAt = cur?.checked_in_at ?? null;
-		let outAt = cur?.checked_out_at ?? null;
-		if (kind === 'out') {
-			if (outAt && outAt.getTime() >= punchedAt.getTime()) return 'matched';
-			outAt = punchedAt;
-		} else {
-			if (inAt && inAt.getTime() <= punchedAt.getTime()) return 'matched';
-			inAt = punchedAt;
-		}
-		// Lượt ra đến sau: dòng đang Có mặt / Muộn (QR, máy khi chưa bắt buộc chấm ra) ⇒ giữ trạng
-		// thái đó; dòng đang Vắng vì chờ chấm ra ⇒ tính lại theo giờ vào
-		const inStatus = !inAt
-			? null
-			: kind === 'out' && cur && ATTENDED.has(cur.status)
-				? cur.status
-				: inStatusOf(inAt);
-		const req = () =>
-			tx
-				.request()
-				.input('session_id', sql.VarChar(20), sessionId)
-				.input('enrollment_id', sql.VarChar(20), enrollmentId)
-				.input('status', sql.VarChar(10), deviceStatus({ inStatus, hasOut: !!outAt, requireOut }))
-				.input('checked_in_at', sql.DateTime2, inAt)
-				.input('checked_out_at', sql.DateTime2, outAt)
-				.input('device_id', sql.VarChar(64), deviceTag);
-		if (!cur) {
-			const [inDev, outDev] = kind === 'in' ? ['@device_id', 'NULL'] : ['NULL', '@device_id'];
-			await req().input('new_id', sql.VarChar(20), await genAttendanceId(tx)).query(`
-        INSERT INTO attendance (id, session_id, enrollment_id, status, method, checked_in_at, checkin_device_id,
-                                checked_out_at, checkout_device_id, updated_at)
-        VALUES (@new_id, @session_id, @enrollment_id, @status, 'device', @checked_in_at, ${inDev},
-                @checked_out_at, ${outDev}, ${nowSql})`);
-			return 'matched';
-		}
-		const deviceCol = kind === 'in' ? 'checkin_device_id' : 'checkout_device_id';
-		await req().query(`
-        UPDATE attendance SET status = @status, method = 'device', checked_in_at = @checked_in_at,
-               checked_out_at = @checked_out_at, ${deviceCol} = @device_id, updated_at = ${nowSql}
-        WHERE session_id = @session_id AND enrollment_id = @enrollment_id`);
-		return 'matched';
-	});
-};
-
 module.exports = {
-	recordDevicePunch,
-	deviceStatus,
 	listAttendance,
 	setAttendance,
 	bulkSetAttendance,
-	sessionMethods,
 };

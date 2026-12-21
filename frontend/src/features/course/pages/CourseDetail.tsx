@@ -40,7 +40,7 @@ import { SessionsTab } from '../components/SessionsTab';
 import { TuitionTab } from '../components/TuitionTab';
 import { useCourseDetail, type DetailTab } from '../hooks/useCourseDetail';
 import { DISPLAY_STATUS_CFG, TRAINING_TYPE, type Course, type CourseFormData } from '../types/course.type';
-import { ATTENDANCE_MODE } from '@/shared/utils/attendanceMode';
+import { ATTENDANCE_MODE, DEFAULT_ATTENDANCE_MODE } from '@/shared/utils/attendanceMode';
 import ProgramTags from '../components/ProgramTags';
 import { ProgramDocumentsPanel } from '../../training-program/components/ProgramDocumentsPanel';
 import styles from './Courses.module.css';
@@ -55,7 +55,7 @@ const STEPS: { key: Step; label: string; title: string }[] = [
 	{ key: 'enrollments', label: 'Học viên', title: 'Học viên và hồ sơ ghi danh' },
 	{ key: 'tuition', label: 'Học phí', title: 'Học phí: phải thu, đã thu, xác nhận khoản học viên báo đã chuyển khoản' },
 	{ key: 'sessions', label: 'Bài học & lịch học', title: 'Bài học, buổi học và giảng viên phụ trách' },
-	{ key: 'timesheet', label: 'Chấm công', title: 'Bảng chấm công: học viên theo từng buổi học / từng ngày, kèm cột tổng' },
+	{ key: 'timesheet', label: 'Chấm công', title: 'Bảng chấm công theo ca: học viên theo từng ngày, kèm cột tổng' },
 	{ key: 'fingerprints', label: 'Vân tay', title: 'Học viên đã / chưa đăng ký vân tay trên máy chấm công' },
 	{ key: 'documents', label: 'Tài liệu', title: 'Tài liệu học tập của khóa' },
 	{ key: 'exams', label: 'Đề thi', title: 'Đề thi trực tuyến' },
@@ -782,7 +782,7 @@ export default function CourseDetail() {
 // Kiểu chấm công (nhãn ngắn) — mẫu ca tuần đang áp dụng ở chú thích (khóa ⇒ loại hình ⇒ mẫu mặc
 // định, backend courseSelect)
 function AttendanceChip({ course }: { course: Course }) {
-	const mode = course.attendance_mode ?? course.type_attendance_mode ?? 'both';
+	const mode = course.attendance_mode ?? course.type_attendance_mode ?? DEFAULT_ATTENDANCE_MODE;
 	if (mode === 'none')
 		return (
 			<span
@@ -793,25 +793,22 @@ function AttendanceChip({ course }: { course: Course }) {
 				Không chấm công
 			</span>
 		);
-	const shifts = mode === 'shift' || mode === 'both';
 	const name = course.applied_shift_pattern_name;
 	const source = course.shift_pattern_id
 		? 'gán riêng cho khóa'
 		: course.type_shift_pattern_id
 			? 'theo loại hình đào tạo'
 			: 'mẫu mặc định toàn viện';
-	const pattern = shifts
-		? name
-			? `Mẫu ca tuần: ${name} (${source})`
-			: 'Chưa có mẫu ca tuần — học viên điểm danh tự do'
-		: ATTENDANCE_MODE[mode].hint;
+	const pattern = name
+		? `Mẫu ca tuần: ${name} (${source})`
+		: 'Chưa có mẫu ca tuần — học viên điểm danh tự do';
 	return (
 		<span
 			className={styles.metaItem}
-			title={`Chấm công ${ATTENDANCE_MODE[mode].label.toLowerCase()}. ${pattern}`}
+			title={`Chấm công theo ca. ${pattern}`}
 		>
 			<ClockSvg aria-hidden='true' />
-			{ATTENDANCE_MODE[mode].short}
+			{ATTENDANCE_MODE.shift.short}
 		</span>
 	);
 }

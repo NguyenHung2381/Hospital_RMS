@@ -514,6 +514,8 @@ export interface MyAttendance {
 		/** Phương thức điểm danh của khóa (hệ thống × loại hình) */
 		methods?: TrainingMethods;
 	} | null;
+	/** Khung giờ ca trực 'HH:mm' — chấm ra trong [out_from, out_to] là ngày trực */
+	duty: { in_from: string; in_to: string; out_from: string; out_to: string };
 	client_ip: string | null;
 	/** Giới hạn đơn xin phép — Cấu hình hệ thống → Điểm danh → Đơn xin phép. */
 	leave: LeavePolicy;

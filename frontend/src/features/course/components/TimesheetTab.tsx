@@ -23,14 +23,11 @@ import {
 } from '../api/courseApi';
 import styles from './TimesheetTab.module.css';
 
-type View = 'session' | 'shift';
-
 const MARK: Record<TimesheetCode, string> = {
 	present: 'C',
 	late: 'M',
 	absent: 'V',
 	excused: 'P',
-	unmarked: '?',
 	duty: 'T',
 	upcoming: '',
 };
@@ -39,36 +36,23 @@ const LABEL: Record<TimesheetCode, string> = {
 	late: 'Đi muộn',
 	absent: 'Vắng',
 	excused: 'Vắng có phép',
-	unmarked: 'Chưa điểm danh',
 	duty: 'Ca trực',
 	upcoming: 'Chưa tới',
 };
-const LEGEND: Record<View, TimesheetCode[]> = {
-	session: ['present', 'late', 'absent', 'excused', 'unmarked'],
-	shift: ['present', 'late', 'absent', 'excused', 'duty'],
-};
-const TOTAL_COLS: Record<View, { key: keyof TimesheetTotals; label: string }[]> = {
-	session: [
-		{ key: 'present', label: 'Có mặt' },
-		{ key: 'late', label: 'Muộn' },
-		{ key: 'absent', label: 'Vắng' },
-		{ key: 'excused', label: 'Có phép' },
-		{ key: 'unmarked', label: 'Chưa ĐD' },
-	],
-	shift: [
-		{ key: 'present', label: 'Có mặt' },
-		{ key: 'late', label: 'Muộn' },
-		{ key: 'absent', label: 'Vắng' },
-		{ key: 'excused', label: 'Có phép' },
-		{ key: 'duty', label: 'Ca trực' },
-	],
-};
+const LEGEND: TimesheetCode[] = ['present', 'late', 'absent', 'excused', 'duty'];
+const TOTAL_COLS: { key: keyof TimesheetTotals; label: string }[] = [
+	{ key: 'present', label: 'Có mặt' },
+	{ key: 'late', label: 'Muộn' },
+	{ key: 'absent', label: 'Vắng' },
+	{ key: 'excused', label: 'Có phép' },
+	{ key: 'duty', label: 'Ca trực' },
+];
 
 const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00`).getDay();
 const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-// Mã ô; `duty` = ngày đó còn có thêm ca trực (chấm sau 19:00) ⇒ chấm nhỏ ở góc
+// Mã ô; `duty` = ngày vừa học vừa trực ⇒ chấm nhỏ ở góc
 function Mark({ code, title, duty = false }: { code: TimesheetCode | null | undefined; title: string; duty?: boolean }) {
 	if (!code || code === 'upcoming') return null;
 	return (
@@ -112,14 +96,13 @@ const readShowTimes = () => {
 	}
 };
 
-// Tab "Chấm công": học viên của khóa (theo chương trình đang chọn) × buổi học hoặc ngày,
-// kèm cột tổng. Khóa chấm cả theo buổi lẫn theo ca thì chuyển qua lại bằng nút trên đầu bảng.
+// Tab "Chấm công": học viên ngoại viện của khóa (theo chương trình đang chọn) × ngày, công theo ca
+// từ máy chấm công, kèm cột tổng. Điểm danh buổi học: hộp Điểm danh ở từng buổi.
 export function TimesheetTab({ courseId, programId }: { courseId: string; programId?: string }) {
 	const [data, setData] = useState<CourseTimesheet | null>(null);
 	const [error, setError] = useState('');
 	// Khoảng ngày người dùng chọn; trống = mặc định của máy chủ
 	const [range, setRange] = useState<{ from?: string; to?: string }>({});
-	const [view, setView] = useState<View | null>(null);
 	const [search, setSearch] = useState('');
 	const [exporting, setExporting] = useState(false);
 	const [showTimes, setShowTimes] = useState(readShowTimes);
@@ -150,30 +133,23 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 			.finally(() => mine === seq.current && setLoadedKey(key));
 	}, [courseId, programId, range.from, range.to, key]);
 	useEffect(load, [load]);
-	// Khoảng ngày mặc định tính từ đầu khóa ⇒ ngày gần nhất nằm khuất bên phải: mỗi lần đổi bộ lọc /
-	// kiểu xem thì cuộn bảng sát phải (ngày mới nhất + cột tổng). Tải lại do realtime thì giữ nguyên chỗ.
+	// Khoảng ngày mặc định tính từ ngày mở lớp / đầu khóa ⇒ ngày gần nhất nằm khuất bên phải: mỗi lần đổi bộ lọc
+	// thì cuộn bảng sát phải (ngày mới nhất + cột tổng). Tải lại do realtime thì giữ nguyên chỗ.
 	const wrapRef = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const el = wrapRef.current;
 		if (el) el.scrollLeft = el.scrollWidth;
-	}, [loadedKey, view]);
-	useRealtimeUpdate('attendance', load);
+	}, [loadedKey]);
 	useRealtimeUpdate('staff_attendance', load);
-
-	const views: View[] = data ? [...(data.sessions ? ['session' as const] : []), ...(data.days ? ['shift' as const] : [])] : [];
-	// Khóa chấm cả hai: mở bảng theo ca trước (có công cả ngày + ca trực); lớp toàn nội viện thì theo buổi
-	const preferred: View = data?.items.some((x) => x.in_shift_view) ? 'shift' : 'session';
-	const wanted = view ?? preferred;
-	const current: View | null = views.includes(wanted) ? wanted : (views[0] ?? null);
 
 	const rows = useMemo(() => {
 		const q = foldText(search.trim());
 		return (data?.items ?? []).filter(
 			(x) =>
-				(current !== 'shift' || x.in_shift_view) &&
+				x.in_shift_view &&
 				(!q || foldText(`${x.full_name} ${x.trainee_id} ${x.program_name ?? ''}`).includes(q)),
 		);
-	}, [data, search, current]);
+	}, [data, search]);
 	const pg = useClientPaging(rows, 50);
 
 	const exportExcel = async () => {
@@ -197,7 +173,7 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 				onRetry={load}
 			/>
 		);
-	if (data && !views.length)
+	if (data && !data.days)
 		return (
 			<EmptyState
 				icon={<CalendarSvg />}
@@ -210,35 +186,19 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 	const shownFrom = range.from ?? data?.from;
 	const shownTo = range.to ?? data?.to;
 	const internalCount = new Set(data?.items.filter((x) => x.internal).map((x) => x.trainee_id)).size;
-	const columns =
-		current === 'session'
-			? (data?.sessions ?? []).map((s) => ({
-					key: s.id,
-					head: dm(s.date),
-					// Thứ, không lặp giờ học ở mọi cột (giờ nằm ở chú thích khi rê chuột)
-					sub: WD[weekdayOf(s.date)],
-					weekend: [0, 6].includes(weekdayOf(s.date)),
-					today: s.date === data?.today,
-					title: `${formatDateVN(s.date)}${s.start_time ? ` ${s.start_time}${s.end_time ? `–${s.end_time}` : ''}` : ''}${s.title ? ` · ${s.title}` : ''}`,
-				}))
-			: (data?.days ?? []).map((d) => ({
-					key: d,
-					head: dm(d),
-					sub: WD[weekdayOf(d)],
-					weekend: [0, 6].includes(weekdayOf(d)),
-					today: d === data?.today,
-					title: formatDateVN(d),
-				}));
-	const totals = current ? TOTAL_COLS[current] : [];
-	const colCount = 2 + columns.length + totals.length;
+	const columns = (data?.days ?? []).map((d) => ({
+		key: d,
+		head: dm(d),
+		sub: WD[weekdayOf(d)],
+		weekend: [0, 6].includes(weekdayOf(d)),
+		today: d === data?.today,
+		title: formatDateVN(d),
+	}));
+	const colCount = 2 + columns.length + TOTAL_COLS.length;
 
-	// Giờ vào / ra hiện dưới mã ô. Theo ca: giờ của ca chính trong ngày (ca trực đêm có giờ riêng ở
-	// chú thích) — không trộn giờ ra sáng hôm sau của ca trực vào ô
+	// Giờ vào / ra hiện dưới mã ô: giờ của ca chính trong ngày (ngày vừa học vừa trực:
+	// giờ của ca trực nằm ở chú thích, không trộn vào ô)
 	const timesOf = (x: CourseTimesheetItem, key: string): { in?: string | null; out?: string | null } => {
-		if (current === 'session') {
-			const tm = x.session_times?.[key];
-			return { in: tm?.check_in, out: tm?.check_out };
-		}
 		const cell = x.days[key];
 		if (!cell) return {};
 		const main = cell.shifts.filter((s) => s.status !== 'duty');
@@ -258,28 +218,6 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 
 	const cellOf = (x: CourseTimesheetItem, key: string, colTitle: string) => {
 		const t = timesOf(x, key);
-		if (current === 'session') {
-			const code = x.sessions[key];
-			const tm = x.session_times?.[key];
-			const detail = tm
-				? ` — vào ${tm.check_in ?? '—'}, ra ${tm.check_out ?? 'chưa chấm'}${tm.late_min ? ` (muộn ${tm.late_min} phút)` : ''}`
-				: '';
-			if (!code || code === 'upcoming') return null;
-			return (
-				<div className={styles.cellBox}>
-					<Mark
-						code={code}
-						title={`${colTitle}: ${LABEL[code]}${detail}`}
-					/>
-					{timesOn && (
-						<Times
-							checkIn={t.in}
-							checkOut={t.out}
-						/>
-					)}
-				</div>
-			);
-		}
 		const cell = x.days[key];
 		if (!cell || cell.code === 'upcoming') return null;
 		const detail = cell.shifts
@@ -318,7 +256,7 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 				<div className={tbl.tableControls}>
 					<ToolButton
 						label='Xuất Excel'
-						hint='Bảng chấm công theo buổi học / theo ca, kèm cột tổng'
+						hint='Bảng chấm công theo ca, kèm cột tổng'
 						icon={<DownloadSvg />}
 						loading={exporting}
 						disabled={!data || loading || !!error}
@@ -333,28 +271,6 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 				</div>
 			</div>
 			<div className={styles.toolbar}>
-				{views.length > 1 && (
-					<div
-						className={styles.segment}
-						role='group'
-						aria-label='Chấm công theo'
-					>
-						{views.map((v) => (
-							<button
-								key={v}
-								type='button'
-								aria-pressed={current === v}
-								className={current === v ? styles.segmentActive : styles.segmentBtn}
-								onClick={() => {
-									setView(v);
-									pg.setPage(1);
-								}}
-							>
-								{v === 'session' ? 'Theo buổi học' : 'Theo ca'}
-							</button>
-						))}
-					</div>
-				)}
 				<div
 					className={styles.dateRange}
 					role='group'
@@ -397,10 +313,10 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 				</div>
 			</div>
 			{error && <p className={styles.note}>{error}</p>}
-			{current && (
+			{data && (
 				<div className={styles.legend}>
 					<div className={styles.legendItems}>
-						{LEGEND[current].map((c) => (
+						{LEGEND.map((c) => (
 							<span
 								key={c}
 								className={styles.legendItem}
@@ -409,15 +325,13 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 								{LABEL[c]}
 							</span>
 						))}
-						{current === 'shift' && (
-							<span className={styles.legendItem}>
-								<span
-									className={styles.legendDot}
-									aria-hidden='true'
-								/>
-								Có thêm ca trực
-							</span>
-						)}
+						<span className={styles.legendItem}>
+							<span
+								className={styles.legendDot}
+								aria-hidden='true'
+							/>
+							Có thêm ca trực
+						</span>
 					</div>
 					<button
 						type='button'
@@ -438,10 +352,9 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 					</button>
 				</div>
 			)}
-			{current === 'shift' && internalCount > 0 && (
+			{internalCount > 0 && (
 				<p className={styles.note}>
-					{internalCount} học viên nội viện không chấm công theo ca nên không có trong bảng này
-					{views.includes('session') ? ' — xem ở "Theo buổi học"' : ''}.
+					{internalCount} học viên nội viện không chấm công nên không có trong bảng này.
 				</p>
 			)}
 			<div
@@ -463,7 +376,7 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 									<small>{c.sub}</small>
 								</th>
 							))}
-							{totals.map((t, i) => (
+							{TOTAL_COLS.map((t, i) => (
 								<th
 									key={t.key}
 									className={`${styles.total} ${i === 0 ? styles.totalFirst : ''}`}
@@ -486,7 +399,7 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 							/>
 						) : (
 							pg.paged.map((x, idx) => {
-								const t = current === 'session' ? x.session_totals : x.shift_totals;
+								const t = x.shift_totals;
 								return (
 									<tr key={x.enrollment_id}>
 										<td className={styles.stickIdx}>{pg.offset + idx + 1}</td>
@@ -505,7 +418,7 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 												{cellOf(x, c.key, c.title)}
 											</td>
 										))}
-										{totals.map((col, i) => (
+										{TOTAL_COLS.map((col, i) => (
 											<td
 												key={col.key}
 												className={`${styles.total} ${i === 0 ? styles.totalFirst : ''} ${t[col.key] ? '' : styles.zero}`}
@@ -520,9 +433,6 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 					</tbody>
 				</table>
 			</div>
-			{data && current === 'session' && !columns.length && (
-				<p className={styles.note}>Chưa có buổi học nào trong khoảng ngày này.</p>
-			)}
 			<Pagination
 				{...pg.pagination}
 				itemLabel='học viên'

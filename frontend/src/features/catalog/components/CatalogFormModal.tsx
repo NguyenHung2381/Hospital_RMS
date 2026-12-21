@@ -11,6 +11,7 @@ import { patternApi, type ShiftPattern } from '@/features/staff-attendance/api/s
 import {
 	ATTENDANCE_MODE,
 	ATTENDANCE_MODE_ORDER,
+	DEFAULT_ATTENDANCE_MODE,
 	type AttendanceMode,
 } from '@/shared/utils/attendanceMode';
 import {
@@ -62,7 +63,7 @@ export function CatalogFormModal({
 	const [errors, setErrors] = useState<Partial<Record<keyof CatalogFormData, string>>>({});
 
 	// ── Loại hình đào tạo: kiểu chấm công + mẫu ca tuần mặc định ──
-	const [attMode, setAttMode] = useState<AttendanceMode>(item?.attendance_mode ?? 'both');
+	const [attMode, setAttMode] = useState<AttendanceMode>(item?.attendance_mode ?? DEFAULT_ATTENDANCE_MODE);
 	const [patternId, setPatternId] = useState<number | null>(item?.shift_pattern_id ?? null);
 	// null = chưa tải / không có quyền xem mẫu ca (phân hệ Ca & điểm danh) ⇒ ẩn ô chọn mẫu
 	const [patterns, setPatterns] = useState<ShiftPattern[] | null>(null);
@@ -77,8 +78,6 @@ export function CatalogFormModal({
 			alive = false;
 		};
 	}, [isTrainingType]);
-	// Chấm theo buổi học cũng dùng mẫu ca: giờ của buổi chưa đặt giờ (utils/attendanceMode.patternHoursJoin)
-	const usesPattern = attMode !== 'none';
 	// Phương thức điểm danh được phép — chưa cấu hình (null) = mọi phương thức
 	const [methods, setMethods] = useState<TrainingMethod[]>(
 		parseMethodList(item?.attendance_methods) ?? TRAINING_METHOD_ORDER,
@@ -147,7 +146,7 @@ export function CatalogFormModal({
 				// Tick đủ ⇒ backend lưu NULL (theo hệ thống)
 				attendance_methods: methods,
 				// Chưa tải được danh sách mẫu ⇒ không đụng tới mẫu đang gán
-				...(patterns ? { shift_pattern_id: usesPattern ? patternId : null } : {}),
+				...(patterns ? { shift_pattern_id: attMode !== 'none' ? patternId : null } : {}),
 			});
 			return;
 		}
@@ -233,30 +232,22 @@ export function CatalogFormModal({
 									</HelpTip>
 								</legend>
 								<div className={m.toggleGrid}>
-									{TRAINING_METHOD_ORDER.map((k) => {
-										const applies = TRAINING_METHOD[k].modes.includes(attMode);
-										return (
-											<ToggleField
-												key={k}
-												className={applies ? undefined : styles.toggleOff}
-												label={TRAINING_METHOD[k].label}
-												help={
-													applies
-														? TRAINING_METHOD[k].hint
-														: `Không áp dụng với kiểu "${ATTENDANCE_MODE[attMode].label.toLowerCase()}".`
-												}
-												checked={methods.includes(k)}
-												onChange={() => toggleMethod(k)}
-											/>
-										);
-									})}
+									{TRAINING_METHOD_ORDER.map((k) => (
+										<ToggleField
+											key={k}
+											label={TRAINING_METHOD[k].label}
+											help={TRAINING_METHOD[k].hint}
+											checked={methods.includes(k)}
+											onChange={() => toggleMethod(k)}
+										/>
+									))}
 								</div>
 							</fieldset>
 						)}
-						{usesPattern && patterns && (
+						{attMode !== 'none' && patterns && (
 							<FormField
 								label='Mẫu ca tuần mặc định'
-								help={`Khóa học thuộc loại hình này mà chưa gán mẫu riêng (trang Ca & mẫu ca tuần) sẽ dùng mẫu này.${attMode === 'shift' ? '' : ' Buổi học chưa đặt giờ (vd tạo từ kế hoạch giảng dạy) lấy giờ theo mẫu này — từ ca sớm nhất tới ca muộn nhất trong ngày — khi ghép lượt chấm vân tay.'}`}
+								help='Khóa học thuộc loại hình này mà chưa gán mẫu riêng (trang Ca & mẫu ca tuần) sẽ dùng mẫu này.'
 							>
 								<select
 									className={m.formInput}

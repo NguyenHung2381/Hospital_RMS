@@ -203,7 +203,7 @@ export default function MyAttendance() {
 								{data.is_internal
 									? 'Bạn là học viên nội viện nên không cần chấm công ca — chỉ học viên ngoại viện chấm vân tay ở máy chấm công.'
 									: data.current_course
-										? 'Chấm vân tay ở máy chấm công lúc đầu ca và cuối ca — giờ vào / ra tự cập nhật ở đây. Ở lại sau 19:00 (trực) được tính 1 ca trực, nhớ chấm khi ra về sáng hôm sau.'
+										? `Mỗi ngày chấm vân tay 2 lần ở máy chấm công: lúc vào và lúc ra — giờ tự cập nhật ở đây. Ngày trực: chấm vào ${data.duty.in_from}–${data.duty.in_to}, chấm ra ${data.duty.out_from}–${data.duty.out_to}.`
 										: 'Hôm nay bạn không có khóa học nào đang diễn ra nên không cần điểm danh.'}
 								{next && (
 									<>
@@ -322,7 +322,7 @@ export default function MyAttendance() {
 								)}
 								{data.current_course?.pattern_name && (
 									<p className={own.note}>
-										Mẫu ca tuần của khóa: {data.current_course.pattern_name}. Ca trực không cần xếp lịch — chấm vân tay đầu và cuối ca trực là được ghi.
+										Mẫu ca tuần của khóa: {data.current_course.pattern_name}. Ca trực không cần xếp lịch — chấm ra trong khung giờ trực là được ghi.
 									</p>
 								)}
 							</Card.Body>

@@ -17,7 +17,6 @@ const day = (o) => ({
 	matched_count: 1,
 	times: '07:31 · 16:45',
 	devices: 'Máy tầng 1',
-	courses: 'Hồi sức cơ bản',
 	enrollments: [
 		{
 			course_id: 'KH1',
@@ -43,7 +42,6 @@ const DAYS = [
 		pin: '123',
 		trainee_id: null,
 		trainee_name: null,
-		courses: null,
 		enrollments: [],
 		punch_count: 3,
 	}),
@@ -101,12 +99,12 @@ test('buildTimesheetWorkbook: 3 sheet, dòng 1 lượt không có giờ ra', () 
 				pin: '20260001',
 				trainee_id: 'HV20260001',
 				trainee_name: 'Nguyễn Văn An',
-				match_status: 'matched',
+				result: 'counted',
 				verify_mode: 1,
 				device_name: 'Máy tầng 1',
 				course_name: 'Hồi sức cơ bản',
-				session_date: '2026-11-26',
-				start_time: '07:30',
+				shift_date: '2026-11-26',
+				shift_name: 'Hành chính',
 			},
 		],
 	});
@@ -126,8 +124,8 @@ test('buildTimesheetWorkbook: 3 sheet, dòng 1 lượt không có giờ ra', () 
 	assert.equal(ws.getRow(8).getCell(8).value, '16:45');
 	assert.equal(ws.getRow(9).getCell(4).value, 'Không khớp học viên');
 	const punch = wb.getWorksheet('Lượt chấm').getRow(7);
-	assert.equal(punch.getCell(9).value, 'Đã ghép buổi học');
-	assert.equal(punch.getCell(10).value, 'Hồi sức cơ bản · 26/11/2026 07:30');
+	assert.equal(punch.getCell(9).value, 'Đã tính công');
+	assert.equal(punch.getCell(10).value, 'Hành chính · 26/11/2026 · Hồi sức cơ bản');
 });
 
 test('shiftText: ca, giờ vào/ra, muộn / sớm / chưa chấm ra', () => {

@@ -124,7 +124,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 							</li>
 						)}
 						<li>
-							Điểm danh buổi học / hội nghị lấy từ lượt chấm của mã này bị bỏ khỏi {from} và ghép lại cho{' '}
+							Điểm danh hội nghị lấy từ lượt chấm của mã này bị bỏ khỏi {from} và ghép lại cho{' '}
 							{trainee.full_name}. Khóa đã chốt điểm thì giữ nguyên.
 						</li>
 					</ul>

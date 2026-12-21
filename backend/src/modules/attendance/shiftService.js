@@ -14,14 +14,9 @@ const { validateShift, normalizePatternDays, periodOn } = require('../../utils/a
 const { httpError } = require('../../utils/httpError');
 const { scopeOf } = require('../../permissions/authz');
 const { todayKeyVN, dateKey } = require('../../utils/vnDate');
-const {
-	SHIFT_MODES,
-	usesShifts,
-	courseModeSql,
-	coursePatternSql,
-	modeInSql,
-} = require('../../utils/attendanceMode');
+const { courseModeSql, coursePatternSql, usesShiftsSql } = require('../../utils/attendanceMode');
 const attendanceMethods = require('../../utils/attendanceMethods');
+const { getDutyRule, saveDutyRule } = require('../../utils/dutySettings');
 const { TRAINEE_ACCOUNT_SQL, TRAINEE_OF_USER_SQL } = require('../training/trainees/traineeOfUser');
 const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
 const { APPLIES_SQL, CLASS_JOIN_SQL } = require('../training/courses/programClassService');
@@ -137,6 +132,15 @@ const removeShift = async (id) => {
       DELETE FROM work_shifts WHERE id = @id`);
 	if (!rowsAffected[0]) throw httpError(404, 'Không tìm thấy ca');
 	changed();
+};
+
+// ─── Ca trực ─────────────────────────────────────────────────────────────────
+// Không phải 1 dòng work_shifts: không xếp lịch, chỉ có khung giờ dấu 1 / dấu 2. Đổi giờ thì lần ghép lại kế tiếp
+// (deviceShiftService.syncRecent) tính lại các ngày gần đây theo giờ mới.
+const setDutyRule = async (rule, actorId) => {
+	const saved = await saveDutyRule(rule, actorId);
+	changed();
+	return saved;
 };
 
 // ─── Mẫu ca tuần ─────────────────────────────────────────────────────────────
@@ -282,16 +286,16 @@ const setPatternCourses = async (id, courseIds) => {
 // (course_programs — khóa ĐTLT / CTCV mỗi chương trình 1 lớp, ngày khóa bao mọi lớp nên không dùng
 // để tính vắng được), rồi mới tới của khóa; lớp chưa mở thì chưa học (như sessionScope).
 // Khóa thường chưa có ngày bắt đầu thì chưa tính. Ngày NULL = không giới hạn phía đó.
-// Chỉ khóa có kiểu chấm công thuộc `modes` (utils/attendanceMode — mặc định: có chấm theo ca).
+// Chỉ khóa có chấm công (utils/attendanceMode).
 // shift_pattern_id = mẫu ca của khóa, chưa có thì của loại hình đào tạo.
 //   → [{ user_id, trainee_id, full_name, department_id, department_name,
-//        course_id, course_name, training_type_id, training_type_name, attendance_mode,
-//        shift_pattern_id, start_date, end_date }]
+//        course_id, course_name, training_type_id, training_type_name, shift_pattern_id,
+//        start_date, end_date }]
 // method: chỉ khóa có loại hình cho phép phương thức điểm danh này (utils/attendanceMethods).
 // attendance_methods = giá trị cột của loại hình (NULL = mọi phương thức đang bật trên hệ thống).
 // externalOnly: bỏ học viên nội viện (traineeInternal) — chấm công ca chỉ áp dụng ngoại viện.
 // traineeIds: chỉ các học viên này.
-/** @param {{ from: unknown, to: unknown, userId?: unknown, traineeId?: unknown, traineeIds?: string[], departmentId?: unknown, modes?: string[], method?: string, externalOnly?: boolean }} opts */
+/** @param {{ from: unknown, to: unknown, userId?: unknown, traineeId?: unknown, traineeIds?: string[], departmentId?: unknown, method?: string, externalOnly?: boolean }} opts */
 const traineePeriods = async ({
 	from,
 	to,
@@ -299,13 +303,12 @@ const traineePeriods = async ({
 	traineeId,
 	traineeIds,
 	departmentId,
-	modes = SHIFT_MODES,
 	method,
 	externalOnly = false,
 }) => {
 	const pool = await getPool();
 	const req = pool.request().input('from', sql.Date, from).input('to', sql.Date, to);
-	const where = [modeInSql('c', modes)];
+	const where = [usesShiftsSql('c')];
 	if (method) where.push(attendanceMethods.courseAllowsSql('c', method));
 	// Chấm công ca chỉ áp dụng học viên NGOẠI viện — nội viện (cán bộ của viện) không chấm
 	if (externalOnly) where.push(`NOT ${INTERNAL_TRAINEE_SQL('t')}`);
@@ -330,8 +333,7 @@ const traineePeriods = async ({
       SELECT ${TRAINEE_ACCOUNT_SQL('t')} AS user_id, t.id AS trainee_id, t.full_name, t.department_id, d.name AS department_name,
              c.id AS course_id, c.name AS course_name, c.training_type_id, tt.name AS training_type_name,
              tt.attendance_methods,
-             ${courseModeSql('c')} AS attendance_mode, ${coursePatternSql('c')} AS shift_pattern_id,
-             p.start_date, p.end_date
+             ${coursePatternSql('c')} AS shift_pattern_id, p.start_date, p.end_date
       FROM course_enrollments e
       JOIN courses c ON c.id = e.course_id
       JOIN trainees t ON t.id = e.trainee_id
@@ -379,7 +381,6 @@ const groupByTrainee = (periods) => {
 			training_type_id: p.training_type_id,
 			training_type_name: p.training_type_name,
 			attendance_methods: p.attendance_methods,
-			attendance_mode: p.attendance_mode,
 			shift_pattern_id: p.shift_pattern_id,
 			start_date: p.start_date,
 			end_date: p.end_date,
@@ -388,9 +389,8 @@ const groupByTrainee = (periods) => {
 	return [...map.values()];
 };
 
-// (dateKey) → { course_id, course_name, attendance_mode, pattern } | null: khóa đang học ngày đó
+// (dateKey) → { course_id, course_name, pattern } | null: khóa đang học ngày đó
 // + mẫu ca tuần (của khóa → của loại hình → mẫu mặc định; không có nữa → null = điểm danh tự do).
-// Khóa không chấm theo ca (chỉ theo buổi học) ⇒ pattern null.
 const courseResolver = (periods, patterns) => {
 	const byId = new Map(patterns.map((p) => [p.id, p]));
 	const fallback = patterns.find((p) => p.is_default) ?? null;
@@ -402,10 +402,7 @@ const courseResolver = (periods, patterns) => {
 			course_name: p.course_name,
 			training_type_name: p.training_type_name ?? null,
 			attendance_methods: p.attendance_methods ?? null,
-			attendance_mode: p.attendance_mode,
-			pattern: usesShifts(p.attendance_mode)
-				? (p.shift_pattern_id && byId.get(p.shift_pattern_id)) || fallback
-				: null,
+			pattern: (p.shift_pattern_id && byId.get(p.shift_pattern_id)) || fallback,
 		};
 	};
 };
@@ -434,6 +431,8 @@ module.exports = {
 	listShifts,
 	saveShift,
 	removeShift,
+	getDutyRule,
+	setDutyRule,
 	listPatterns,
 	savePattern,
 	removePattern,

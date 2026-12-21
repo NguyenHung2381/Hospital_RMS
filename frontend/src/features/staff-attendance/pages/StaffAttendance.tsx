@@ -34,7 +34,7 @@ interface Row {
 		reason: string;
 	} | null;
 	shift_id: number | null;
-	/** Ca trực: có mặt sau 19:00 (không xếp lịch, không tính muộn / sớm) */
+	/** Ca trực: dấu 2 rơi vào khung giờ trực (không xếp lịch) */
 	is_duty?: boolean;
 	shift_name: string | null;
 	shift_code: string | null;
@@ -56,7 +56,7 @@ interface Row {
 type StatusFilter = '' | 'duty' | 'late' | 'early' | 'absent' | 'pending' | 'no_out' | 'excused' | 'leave';
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
 	{ value: '', label: 'Tất cả trạng thái' },
-	{ value: 'duty', label: 'Ca trực (sau 19:00)' },
+	{ value: 'duty', label: 'Ca trực' },
 	{ value: 'late', label: 'Đi muộn' },
 	{ value: 'early', label: 'Về sớm' },
 	{ value: 'no_out', label: 'Chưa điểm danh ra' },
@@ -168,7 +168,7 @@ export default function StaffAttendance() {
 	return (
 		<AdminLayout
 			pageTitle='Điểm danh học viên'
-			pageSubtitle='Lấy từ máy chấm công: mọi học viên ngoại viện đang học khóa chấm bằng máy, mỗi ngày học (nội viện không chấm công); có mặt sau 19:00 tính 1 ca trực của ngày đó'
+			pageSubtitle='Lấy từ máy chấm công: mọi học viên ngoại viện đang học khóa chấm bằng máy, mỗi ngày học (nội viện không chấm công); chấm ra trong khung giờ trực buổi tối thì ngày đó là ca trực'
 			headerActions={
 				<ExcelActions
 					fileName={`cham-cong-${date}`}
@@ -284,7 +284,7 @@ export default function StaffAttendance() {
 											{r.is_duty ? (
 												<>
 													<div className={tbl.cellTitle}>{r.shift_name ?? 'Ca trực'}</div>
-													<div className={tbl.cellSub}>Có mặt sau 19:00</div>
+													<div className={tbl.cellSub}>Ngày trực</div>
 												</>
 											) : r.shift_id != null || r.shift_name ? (
 												<>
