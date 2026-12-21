@@ -87,7 +87,12 @@ const syncClientPort = (port) => {
 	const clientEnvPath = path.resolve(__dirname, '../../frontend/.env');
 	if (!fs.existsSync(path.dirname(clientEnvPath))) return;
 	const line = `VITE_API_PORT=${port}`;
-	const envContent = fs.existsSync(clientEnvPath) ? fs.readFileSync(clientEnvPath, 'utf8') : '';
+	let envContent = '';
+	try {
+		envContent = fs.readFileSync(clientEnvPath, 'utf8');
+	} catch (err) {
+		if (/** @type {NodeJS.ErrnoException} */ (err).code !== 'ENOENT') throw err; // chưa có .env ⇒ tạo mới
+	}
 	const trimmed = envContent.trim();
 	const newContent = VITE_PORT_LINE.test(envContent)
 		? envContent.replace(VITE_PORT_LINE, line)
