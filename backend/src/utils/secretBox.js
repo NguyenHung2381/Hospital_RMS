@@ -1,7 +1,6 @@
 const crypto = require('crypto');
-const fs = require('fs');
 const path = require('path');
-const logger = require('../config/logger');
+const { loadHexKey } = require('./hexKey');
 
 // Mã hóa dữ liệu bí mật lưu trong DB (secret TOTP của 2FA) bằng AES-256-GCM.
 // Mục đích: lộ riêng DB (bản sao lưu, SQL injection, người có quyền đọc bảng)
@@ -53,28 +52,12 @@ const requireAad = () => process.env.SECRETBOX_REQUIRE_AAD === 'true';
 const keyFile = () => path.resolve(process.env.SECRETS_DIR || 'secrets', 'totp.key');
 
 const loadKey = () => {
-	if (_key) return _key;
-	const fromEnv = process.env.TOTP_ENC_KEY;
-	if (fromEnv) {
-		if (!/^[0-9a-fA-F]{64}$/.test(fromEnv))
-			throw new Error('TOTP_ENC_KEY phải là 64 ký tự hex (32 byte)');
-		_key = Buffer.from(fromEnv, 'hex');
-		return _key;
-	}
-	const file = keyFile();
-	if (!fs.existsSync(file)) {
-		fs.mkdirSync(path.dirname(file), { recursive: true });
-		try {
-			// 'wx' = chỉ tạo nếu chưa có — 2 tiến trình khởi động cùng lúc không ghi đè nhau
-			fs.writeFileSync(file, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
-			logger.info(`🔑 Đã sinh khóa mã hóa secret 2FA tại ${file} — nhớ sao lưu cùng DB.`);
-		} catch (err) {
-			if (err.code !== 'EEXIST') throw err;
-		}
-	}
-	const hex = fs.readFileSync(file, 'utf8').trim();
-	if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error(`File khóa ${file} không hợp lệ`);
-	_key = Buffer.from(hex, 'hex');
+	_key ??= loadHexKey({
+		envName: 'TOTP_ENC_KEY',
+		keyFile,
+		createdMessage: (file) =>
+			`🔑 Đã sinh khóa mã hóa secret 2FA tại ${file} — nhớ sao lưu cùng DB.`,
+	});
 	return _key;
 };
 

@@ -63,3 +63,15 @@ test('token đã xoay bị dùng lại sau thời gian chờ: thu hồi cả h�
 test('token rác / ký sai khóa bị từ chối', async () => {
 	await assert.rejects(sessionTokenService.refreshAccessToken('abc'), (e) => e.statusCode === 401);
 });
+
+test('IP / họ token ghi thẳng vào câu INSERT; IP không hợp lệ (cột inet) ⇒ NULL, vẫn đăng nhập được', async () => {
+	const rt1 = await login();
+	const row = rowOf(hash(rt1));
+	assert.equal(row.ip_address, '10.0.0.1');
+	assert.equal(row.family_id, row.id);
+
+	const spoofed = (
+		await authService.login('nva', 'Dung#matkhau2026', 'not-an-ip', 'test', null, false)
+	).refresh_token;
+	assert.equal(rowOf(hash(spoofed)).ip_address, null);
+});

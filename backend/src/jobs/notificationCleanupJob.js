@@ -1,5 +1,6 @@
 const { getPool, sql, nowSql, dateAdd } = require('../config/db');
 const { markOnce } = require('./dedupe');
+const { drain } = require('./drain');
 const { todayKeyVN } = require('../utils/vnDate');
 const logger = require('../config/logger');
 
@@ -46,21 +47,11 @@ const deleteEmptyBatches = async () => {
 	return r.rowsAffected[0] ?? 0;
 };
 
-const drain = async (fn, pauseMs) => {
-	let total = 0;
-	for (;;) {
-		const n = await fn();
-		total += n;
-		if (n < BATCH_SIZE) return total;
-		await new Promise((r) => setTimeout(r, pauseMs));
-	}
-};
-
 const run = async ({ pauseMs = PAUSE_MS } = {}) => {
 	if (!(await markOnce(JOB, todayKeyVN()))) return { deleted: 0, skipped: true };
-	const total = await drain(() => module.exports.deleteBatch(), pauseMs);
+	const total = await drain(() => module.exports.deleteBatch(), BATCH_SIZE, pauseMs);
 	if (total) logger.info(`[job:${JOB}] Đã xóa ${total} thông báo cũ.`);
-	const batches = await drain(() => module.exports.deleteEmptyBatches(), pauseMs);
+	const batches = await drain(() => module.exports.deleteEmptyBatches(), BATCH_SIZE, pauseMs);
 	if (batches) logger.info(`[job:${JOB}] Đã xóa ${batches} lượt gửi không còn thông báo.`);
 	return { deleted: total, skipped: false };
 };

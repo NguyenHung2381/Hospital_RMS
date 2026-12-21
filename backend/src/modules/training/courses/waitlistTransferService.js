@@ -60,8 +60,6 @@ const oncePerTrainee = (rows) => {
  * chương trình có 2 lớp sẽ hiện cùng người chờ ở 2 nhóm.
  */
 const listCandidates = async (courseId, actor = null) => {
-	const classes = (await programClassService.classesOf(courseId)).filter((k) => k.class_rule);
-	if (!classes.length) return [];
 	const pool = await getPool();
 	const req = pool.request().input('course_id', sql.VarChar(20), courseId);
 	// router.param chỉ kiểm khóa đích; khóa NGUỒN (alias c) của hồ sơ chờ cũng phải
@@ -71,10 +69,13 @@ const listCandidates = async (courseId, actor = null) => {
 		scopeSql = ` AND ${ASSIGNED_EXISTS_SQL}`;
 		req.input('actor_id', sql.VarChar(20), actor.id);
 	}
-	const rows = oncePerTrainee(
-		(await req.query(`${CANDIDATE_SQL}${scopeSql} ORDER BY e.decided_at, e.registered_at, e.id`))
-			.recordset,
-	);
+	const [all, found] = await Promise.all([
+		programClassService.classesOf(courseId),
+		req.query(`${CANDIDATE_SQL}${scopeSql} ORDER BY e.decided_at, e.registered_at, e.id`),
+	]);
+	const classes = all.filter((k) => k.class_rule);
+	if (!classes.length) return [];
+	const rows = oncePerTrainee(found.recordset);
 	const programs = new Map(); // program_id → các lớp (lớp 1 trước — classesOf đã xếp)
 	for (const k of classes) programs.set(k.program_id, [...(programs.get(k.program_id) ?? []), k]);
 	return [...programs.values()]
@@ -103,7 +104,7 @@ const listCandidates = async (courseId, actor = null) => {
  */
 const transfer = async (courseId, enrollmentIds, actorId) => {
 	const moved = [];
-	const added = new Map(); // class_id → [program_id, số người], để báo lớp vừa đủ sĩ số
+	const added = new Map(); // class_id → [program_id, số người, class_id], để báo lớp vừa đủ sĩ số
 	const toClass = new Map(); // class_id ghi vào hồ sơ ('' = lớp 1) → [mã hồ sơ]
 	const full = []; // hồ sơ không chuyển được vì lớp hết chỗ
 	// Chuyển từ danh sách chờ = duyệt vào lớp ⇒ cùng chặn như decideEnrollment: khóa đã kết thúc
@@ -140,7 +141,7 @@ const transfer = async (courseId, enrollmentIds, actorId) => {
 			const cid = programClassService.classIdOf(k) ?? '';
 			toClass.set(cid, [...(toClass.get(cid) ?? []), e.id]);
 			const [, n = 0] = added.get(k.class_id) ?? [];
-			added.set(k.class_id, [k.program_id, n + 1]);
+			added.set(k.class_id, [k.program_id, n + 1, k.class_id]);
 		}
 		if (!moved.length) {
 			throw httpError(
@@ -177,10 +178,9 @@ const transfer = async (courseId, enrollmentIds, actorId) => {
 	});
 	// Giao dịch đã xong — báo "lớp đủ sĩ số" lỗi thì chỉ ghi log, không để giao diện tưởng
 	// chuyển thất bại (bấm lại sẽ gặp "không còn hồ sơ chờ hợp lệ").
-	for (const [classId, [programId, n]] of added)
-		await programClassService
-			.notifyIfReady(courseId, programId, n, classId)
-			.catch((err) => logger.error('[waitlist-transfer] notify failed:', err.message));
+	await programClassService.notifyManyIfReady(courseId, [...added.values()], (err) =>
+		logger.error('[waitlist-transfer] notify failed:', err.message),
+	);
 	return { moved: moved.length, skipped: enrollmentIds.length - moved.length, full: full.length };
 };
 

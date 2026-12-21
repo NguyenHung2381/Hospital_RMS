@@ -1,17 +1,17 @@
 const jwt = require('jsonwebtoken');
 const { signToken, ISSUER } = require('../../utils/keys');
 const crypto = require('crypto');
+const net = require('net');
 const { getPool, sql, utcNowSql, nowSql, updateReturning } = require('../../config/db');
 const permCache = require('../../permissions/permissionCache');
 const { twoFactorState } = require('../../permissions/twoFactorPolicy');
 const tempPasswordPolicy = require('../../permissions/tempPasswordPolicy');
-const { currentTokenVersion, bumpTokenVersion } = require('./sessionVersion');
+const { currentTokenVersion, bumpTokenVersion, revokeAllSessions } = require('./sessionVersion');
 const { v4: uuidv4 } = require('uuid');
 const securityEvents = require('../audit/securityEventService');
 const trustedDevices = require('./trustedDeviceService');
 const { httpError } = require('../../utils/httpError');
 const { instantToDbVn } = require('../../utils/dbTime');
-const logger = require('../../config/logger');
 
 // refresh_tokens.token lưu HASH, không lưu JWT gốc — nếu DB bị lộ (backup,
 // SQL injection, insider) thì token đọc được từ đó không dùng lại được ngay
@@ -77,6 +77,8 @@ const signSession = async (
 
 	// Lưu refresh token (trước là sp_create_refresh_token): mã 'RT' + 32 ký tự hex
 	// hoa, hạn 30 ngày nếu ghi nhớ, 7 ngày nếu không — lưu giờ VN như các cột thời gian khác.
+	// Kèm IP / thiết bị (màn "Phiên đăng nhập") và họ token (`familyId`, phiên mới = id
+	// của chính dòng này).
 	const tokenId = `RT${uuidv4().replace(/-/g, '').toUpperCase()}`;
 	const days = remember ? 30 : 7;
 	await pool
@@ -86,12 +88,32 @@ const signSession = async (
 		.input('token', sql.VarChar(64), hashToken(refreshToken))
 		.input('expires_at', sql.DateTime2, instantToDbVn(Date.now() + days * 86400000))
 		.input('remember_me', sql.Bit, remember ? 1 : 0)
-		.input('tv', sql.Int, sessionTv).query(`
-      INSERT INTO refresh_tokens (id, user_id, token, expires_at, remember_me, tv)
-      VALUES (@id, @user_id, @token, @expires_at, @remember_me, @tv)`);
+		.input('tv', sql.Int, sessionTv)
+		.input('ip_address', sql.VarChar(64), inetOrNull(ip))
+		.input('user_agent', sql.NVarChar(255), userAgent ? String(userAgent).slice(0, 255) : null)
+		.input('family_id', sql.VarChar(60), familyId || tokenId).query(`
+      INSERT INTO refresh_tokens
+        (id, user_id, token, expires_at, remember_me, tv, ip_address, user_agent, family_id)
+      VALUES
+        (@id, @user_id, @token, @expires_at, @remember_me, @tv, @ip_address, @user_agent, @family_id)`);
 
-	await tagRefreshTokenSession(pool, hashToken(refreshToken), ip, userAgent, familyId || tokenId);
 	return { accessToken, refreshToken, remember: !!remember };
+};
+
+// Cột refresh_tokens.ip_address kiểu inet: chuỗi không phải IP (X-Forwarded-For giả…)
+// làm hỏng câu INSERT ⇒ ghi NULL thay vì làm hỏng đăng nhập. Bỏ cả IPv6 có zone (%eth0).
+const inetOrNull = (ip) => (ip && net.isIP(ip) && !ip.includes('%') ? ip : null);
+
+// Cấp lại phiên cho chính người vừa thu hồi mọi phiên (đổi mật khẩu, bật 2FA) để
+// họ không bị đá ra — đọc lại user sau khi đã tăng token_version.
+const reissueSession = async (pool, userId, ip, userAgent, remember) => {
+	const fresh = (
+		await pool
+			.request()
+			.input('id', sql.VarChar(20), userId)
+			.query('SELECT * FROM users WHERE id = @id')
+	).recordset[0];
+	return signSession(pool, fresh, ip, userAgent, { remember });
 };
 
 // Phát access/refresh token thật + device token (thiết bị quen) + trả về
@@ -132,30 +154,6 @@ const issueTokens = async (pool, user, ip, userAgent, device = null, remember = 
 		remember: !!remember,
 		device_token: trustedDevices.issueDeviceToken(user, device),
 	};
-};
-
-// Gắn IP/thiết bị vào dòng refresh_tokens vừa tạo — làm ở bước riêng (UPDATE
-// sau INSERT) thay vì sửa sp_create_refresh_token, vì body của stored proc đó
-// không nằm trong repo (thuộc schema nền chưa có migration gốc) nên không an
-// toàn để CREATE OR ALTER lại mà không biết nó đang làm gì bên trong.
-// `tokenHash` = hashToken(token gốc) — refresh_tokens.token lưu hash (xem hashToken).
-// Lỗi ở đây chỉ ghi log: dòng thiếu family_id vẫn hoạt động (lúc xoay, id của
-// chính dòng đó được dùng làm họ — xem refreshAccessToken).
-const tagRefreshTokenSession = async (pool, tokenHash, ip, userAgent, familyId) => {
-	try {
-		await pool
-			.request()
-			.input('token', sql.VarChar(64), tokenHash)
-			.input('ip_address', sql.VarChar(64), ip)
-			.input('user_agent', sql.NVarChar(255), userAgent ? String(userAgent).slice(0, 255) : null)
-			.input('family_id', sql.VarChar(60), familyId)
-			.query(
-				`UPDATE refresh_tokens SET ip_address = @ip_address, user_agent = @user_agent,
-				   family_id = @family_id WHERE token = @token`,
-			);
-	} catch (err) {
-		logger.error('❌ tagRefreshTokenSession failed:', err.message);
-	}
 };
 
 // Quyền "resource:action" + phạm vi dữ liệu của một vai trò — trả về cho
@@ -390,13 +388,7 @@ const isRememberedSession = async (refreshToken) => {
 // Đăng xuất khỏi mọi thiết bị: xóa toàn bộ refresh token của người dùng và
 // tăng users.token_version để mọi access token đang lưu hành hết hiệu lực ngay.
 const logoutAll = async (userId, actorIp = null) => {
-	const pool = await getPool();
-	await pool
-		.request()
-		.input('user_id', sql.VarChar(20), userId)
-		.query(`DELETE FROM refresh_tokens WHERE user_id = @user_id`);
-	// ...và thu hồi ngay mọi access token đang lưu hành (users.token_version)
-	await bumpTokenVersion(userId, pool);
+	await revokeAllSessions(userId);
 
 	await securityEvents.log({
 		eventType: 'logout_all_sessions',
@@ -408,14 +400,11 @@ const logoutAll = async (userId, actorIp = null) => {
 };
 
 // Liệt kê phiên đăng nhập đang hoạt động (mỗi refresh token còn hạn = 1 phiên).
-// Dùng SELECT * + lọc lại field ở tầng JS: bảng refresh_tokens thuộc schema
-// nền không có trong repo (không migration gốc) nên không chắc có cột nào
-// ngoài token/expires_at/remember_me — tránh tham chiếu cột chưa xác nhận
-// (vd created_at) để không vỡ query nếu cột đó không tồn tại.
+// Chỉ đọc các cột trả ra (không kéo hash token) — cột có trong database/baseline.
 const listSessions = async (userId) => {
 	const pool = await getPool();
 	const result = await pool.request().input('user_id', sql.VarChar(20), userId).query(`
-			SELECT *
+			SELECT id, ip_address, user_agent, created_at, expires_at
 			FROM refresh_tokens
 			WHERE user_id = @user_id AND expires_at > ${nowSql} AND revoked_at IS NULL
 			ORDER BY expires_at DESC
@@ -437,4 +426,5 @@ module.exports = {
 	isRememberedSession,
 	issueTokens,
 	signSession,
+	reissueSession,
 };

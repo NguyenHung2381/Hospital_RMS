@@ -4,17 +4,6 @@ const { broadcast } = require('../events/eventService');
 const { inClause } = require('../../utils/sqlFilters');
 const { createWithSeqId, getLevelIdsForRoundType } = require('./levelService');
 
-// Constraint CHK_round_types_id: id = RT + 2 chữ số → RT01, RT02, ...
-// crudService mặc định sinh mã hex ngẫu nhiên (randomId) nên override hàm create riêng.
-const _rtBase = createCrudService('round_types', 6, 'RT');
-const rtService = {
-	..._rtBase,
-	create: createWithSeqId('round_types', 'RT', 'Đã đạt giới hạn 99 loại đợt', 'round_type'),
-};
-
-// Cấp độ được phép theo loại đợt (round_type_levels)
-const getLevels = (roundTypeId) => getLevelIdsForRoundType(roundTypeId);
-
 // Thay toàn bộ cấp độ của loại đợt; mã cấp độ không tồn tại thì bỏ qua.
 // Trong 1 transaction: lỗi giữa chừng không để loại đợt mất hết cấp độ.
 const setLevels = async (roundTypeId, levelIds) => {
@@ -36,4 +25,12 @@ const setLevels = async (roundTypeId, levelIds) => {
 	return getLevelIdsForRoundType(roundTypeId);
 };
 
-module.exports = { ...rtService, getLevels, setLevels };
+module.exports = {
+	...createCrudService('round_types', 6, 'RT'),
+	// Constraint CHK_round_types_id: id = RT + 2 chữ số → RT01, RT02, ...
+	// crudService mặc định sinh mã hex ngẫu nhiên (randomId) nên override hàm create riêng.
+	create: createWithSeqId('round_types', 'RT', 'Đã đạt giới hạn 99 loại đợt', 'round_type'),
+	// Cấp độ được phép theo loại đợt (round_type_levels)
+	getLevels: getLevelIdsForRoundType,
+	setLevels,
+};

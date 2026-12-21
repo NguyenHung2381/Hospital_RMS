@@ -232,7 +232,8 @@ const validateJsonObject = (value) => {
 		return 'Giá trị phải là JSON hợp lệ';
 	}
 };
-// Địa chỉ email trần (không kèm tên, không xuống dòng — giá trị ghép thẳng vào header From)
+// Địa chỉ email trần (không kèm tên, không xuống dòng — giá trị ghép thẳng vào header From).
+// Dùng chung với tài khoản gửi thư (notifications/mailAccountService.js).
 const EMAIL_KEYS = new Set(['SMTP_FROM_EMAIL', 'SMTP_REPLY_TO']);
 const EMAIL_RE = /^[^\s@<>"'(),;:\\]+@[^\s@<>"'(),;:\\]+\.[^\s@<>"'(),;:\\]+$/;
 // null = hợp lệ; ngược lại là thông báo lỗi (dùng khi admin lưu cấu hình)
@@ -478,4 +479,5 @@ module.exports = {
 	validateSetting,
 	SUPERUSER_KEYS,
 	superuserKeysChanged,
+	EMAIL_RE,
 };

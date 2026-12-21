@@ -12,14 +12,10 @@ test('PostgreSQL: nhận diện theo SQLSTATE', () => {
 	assert.equal(db.isCheckViolation(pgErr('23503')), false);
 	assert.equal(db.isMissingTable(pgErr('42P01')), true);
 	assert.equal(db.isMissingColumn(pgErr('42703')), true);
-	assert.equal(db.isDeadlock(pgErr('40P01')), true);
 	assert.equal(db.isDbError(pgErr('23505')), true);
 	assert.equal(db.dbErrorCode(pgErr('23505')), '23505');
 	// Lỗi mạng của Node cũng có code 5 ký tự nhưng không có severity
 	assert.equal(db.isDbError(Object.assign(new Error('x'), { code: 'EPIPE' })), false);
-	assert.equal(db.appErrorCode(pgErr('P0001', { detail: '51003' })), 51003);
-	assert.equal(db.appErrorCode(pgErr('P0001', { detail: 'abc' })), null);
-	assert.equal(db.appErrorCode(pgErr('23505')), null);
 });
 
 test('constraintName: pg có sẵn, không có thì dò trong message; trả chữ thường', () => {

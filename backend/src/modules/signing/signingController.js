@@ -66,12 +66,13 @@ const listLogs = asyncHandler(async (req, res) => {
 });
 
 // ─── Của tôi (chỉ cần đăng nhập) ──────────────────────────────────────────
-const getMine = asyncHandler(async (req, res) =>
-	success(res, {
-		account: await accountService.getMine(req.user.id),
-		status: await signingService.myStatus(req.user.id),
-	}),
-);
+const getMine = asyncHandler(async (req, res) => {
+	const [account, status] = await Promise.all([
+		accountService.getMine(req.user.id),
+		signingService.myStatus(req.user.id),
+	]);
+	return success(res, { account, status });
+});
 
 const saveMine = asyncHandler(async (req, res) =>
 	success(

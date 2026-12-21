@@ -26,6 +26,7 @@ const ExcelJS = lazyRequire('exceljs');
 const { fnt, al, sf, bAll } = require('../../../utils/excelStyle');
 const { C, STATUS_LABELS, ROLE_LABELS, writeLetterhead } = require('./topicReportLayout');
 const { applyPrintSetup } = require('../../../utils/excelLetterhead');
+const { groupBy } = require('../../../utils/groupBy');
 const { buildOverviewSheet, buildTopicListSheet } = require('./topicReportSheets');
 
 // ════════════════════════════════════════════════════════════════════════════════
@@ -172,12 +173,7 @@ const buildTopicReportWorkbook = (data, { title, subtitle, refNumber, refDate, s
 	// One sheet per distinct value of keyFn(topic) — used for by_category /
 	// by_department / by_specialty_group, which all group the same topic list.
 	const addGroupedSheets = (keyFn, fallbackLabel) => {
-		const groups = new Map();
-		data.forEach((t) => {
-			const k = keyFn(t) || fallbackLabel;
-			if (!groups.has(k)) groups.set(k, []);
-			groups.get(k).push(t);
-		});
+		const groups = groupBy(data, (t) => keyFn(t) || fallbackLabel);
 		const used = new Set(wb.worksheets.map((ws) => ws.name));
 		groups.forEach((groupTopics, groupName) => {
 			let sheetName = groupName.replace(/[\\/*?[\]:]/g, '').slice(0, 31) || fallbackLabel;

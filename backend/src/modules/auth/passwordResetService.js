@@ -30,21 +30,16 @@ const MAX_ATTEMPTS = 5; // mỗi mã
 const MAX_DAILY_FAILURES = 10;
 const FAILURE_EVENT = 'password_reset_failed';
 
-// Mã băm bằng khóa HMAC riêng của OTP quên mật khẩu (secretBox.HASH_PURPOSE) — trước
-// đây dùng chung khóa với mã khôi phục 2FA ('backup-codes'). Chuyển tiếp: mã cấp
-// trước bản này lưu theo khóa cũ; mã sống OTP_TTL_MIN phút nên chỉ nhận dạng cũ
-// trong 2 × TTL kể từ lúc tiến trình khởi động.
+// Mã băm bằng khóa HMAC riêng của OTP quên mật khẩu (secretBox.HASH_PURPOSE) — không
+// dùng chung khóa với mã khôi phục 2FA ('backup-codes').
 const hashCode = (code) =>
 	secretBox.keyedHash(String(code), secretBox.HASH_PURPOSE.PASSWORD_RESET_OTP);
-const LEGACY_HASH_UNTIL = Date.now() + 2 * OTP_TTL_MIN * 60 * 1000;
 const sameHash = (a, b) => {
 	const x = Buffer.from(a);
 	const y = Buffer.from(String(b));
 	return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
-const codeMatches = (storedHash, code) =>
-	sameHash(hashCode(code), storedHash) ||
-	(Date.now() < LEGACY_HASH_UNTIL && sameHash(secretBox.keyedHash(String(code)), storedHash));
+const codeMatches = (storedHash, code) => sameHash(hashCode(code), storedHash);
 
 const recentFailures = async (pool, userId) =>
 	(

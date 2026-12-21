@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const redis = require('../config/redis');
 const { signToken, verifyToken } = require('./keys');
 const { consumeOnce } = require('./oneTimeToken');
-const { makeRoom, warnFallback } = require('./memoryFallback');
+const { createMemoryCounter, warnFallback } = require('./memoryFallback');
 
 // ─── Lá chắn đăng nhập: thử thách proof-of-work tự thích ứng ─────────────────
 // Mỗi lượt đăng nhập sai tốn server ~200ms CPU (bcrypt). Rate-limit theo IP
@@ -42,31 +42,11 @@ const userKey = (username) =>
 const minuteOf = (ms) => Math.floor(ms / 60_000);
 
 // ─── Bộ đếm (Redis, dự phòng bộ nhớ) ─────────────────────────────────────────
-const memory = new Map(); // key → { count, expiresAt }
-const MAX_MEMORY_KEYS = 50_000;
-
-const memGet = (k) => {
-	const e = memory.get(k);
-	if (!e) return 0;
-	if (e.expiresAt <= Date.now()) {
-		memory.delete(k);
-		return 0;
-	}
-	return e.count;
-};
 // Đầy trần: bỏ mục hết hạn rồi mục cũ nhất — KHÔNG clear() cả Map (rải đủ
 // khóa là xóa sạch bộ đếm sai của mọi IP/username khác trong lúc Redis chết).
-const memIncr = (k, ttlSec) => {
-	const now = Date.now();
-	const e = memory.get(k);
-	if (e && e.expiresAt > now) {
-		e.count += 1;
-		return;
-	}
-	memory.delete(k);
-	makeRoom(memory, MAX_MEMORY_KEYS, (v) => v.expiresAt, now);
-	memory.set(k, { count: 1, expiresAt: now + ttlSec * 1000 });
-};
+const MAX_MEMORY_KEYS = 50_000;
+const counter = createMemoryCounter(MAX_MEMORY_KEYS); // key → { count, expiresAt }
+const memory = counter.map;
 
 const readCounts = async (keys) => {
 	try {
@@ -74,7 +54,7 @@ const readCounts = async (keys) => {
 		return values.map((v) => Number(v) || 0);
 	} catch (err) {
 		warnFallback('loginShield', err);
-		return keys.map(memGet);
+		return keys.map((k) => counter.get(k));
 	}
 };
 
@@ -82,11 +62,10 @@ const incr = async (k, ttlSec) => {
 	try {
 		const [[err, n]] = await redis.multi().incr(k).expire(k, ttlSec).exec();
 		if (err) throw err;
-		return n;
+		return /** @type {number} */ (n);
 	} catch (err) {
 		warnFallback('loginShield', err);
-		memIncr(k, ttlSec);
-		return memGet(k);
+		return counter.incr(k, ttlSec);
 	}
 };
 

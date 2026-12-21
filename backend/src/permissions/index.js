@@ -25,7 +25,7 @@ const REQUIRED_COLUMNS = [
 ];
 
 // Danh sách vấn đề (rỗng = CSDL đã sẵn sàng cho mô hình phân quyền mới). Đọc cột
-// qua information_schema (có ở cả SQL Server và PG); tên bảng / cột là hằng trong code.
+// qua information_schema; tên bảng / cột là hằng trong code.
 const findSchemaProblems = async () => {
 	const pool = await getPool();
 	const tables = [...new Set([...REQUIRED_COLUMNS.map(([t]) => t), 'permissions'])];

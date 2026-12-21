@@ -247,16 +247,20 @@ const autoAssignOne = async (
 
 		const topicIds = cluster.map((t) => t.id);
 		await councilAssignmentService.assignTopics(council.id, topicIds, actorId, { tx });
+		// Nửa đầu sáng, nửa sau chiều
 		const half = Math.ceil(topicIds.length / 2);
-		for (let j = 0; j < topicIds.length; j++) {
-			await councilAssignmentService.setTopicSession(
-				council.id,
-				topicIds[j],
-				j < half ? 'morning' : 'afternoon',
-				actorId,
-				{ tx },
-			);
-		}
+		await councilAssignmentService.setSessionsInTx(
+			tx,
+			council.id,
+			topicIds.slice(0, half),
+			'morning',
+		);
+		await councilAssignmentService.setSessionsInTx(
+			tx,
+			council.id,
+			topicIds.slice(half),
+			'afternoon',
+		);
 		topicsAssigned += topicIds.length;
 	}
 

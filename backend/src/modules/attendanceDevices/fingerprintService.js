@@ -1,7 +1,7 @@
 // Mẫu vân tay học viên — dữ liệu sinh trắc học (Nghị định 13/2023): chỉ lưu khi bật
 // DEVICE_FP_SYNC, mã hóa AES-GCM (utils/secretBox, khóa ngoài DB), không API nào trả ra,
 // xóa khi học viên được dọn khỏi mọi máy (deviceSyncService.reconcile).
-const { getPool, sql } = require('../../config/db');
+const { getPool, sql, jsonRows } = require('../../config/db');
 const { encrypt, decrypt, isCurrent, keyedHash, BOX_PURPOSE } = require('../../utils/secretBox');
 const logger = require('../../config/logger');
 const { traineeIdFromPin } = require('./iclockProtocol');
@@ -135,17 +135,8 @@ const fingerMeta = async (runner, traineeIds) => {
 	return out;
 };
 
-/** Mẫu vân tay đã giải mã — chỉ dùng nội bộ để dựng lệnh gửi xuống máy; null nếu không giải mã được */
-const loadTemplate = async (runner, traineeId, fingerIndex) => {
-	const row = (
-		await runner
-			.request()
-			.input('trainee_id', sql.VarChar(20), traineeId)
-			.input('finger', sql.SmallInt, fingerIndex)
-			.query(
-				'SELECT template_enc, size, valid FROM trainee_fingerprints WHERE trainee_id = @trainee_id AND finger_index = @finger',
-			)
-	).recordset[0];
+// Giải mã 1 dòng trainee_fingerprints ({ template_enc, size, valid }); null nếu không giải mã được
+const decodeTemplate = async (row, traineeId, fingerIndex) => {
 	if (!row) return null;
 	let template;
 	try {
@@ -155,7 +146,7 @@ const loadTemplate = async (runner, traineeId, fingerIndex) => {
 		return null;
 	}
 	// Bản mã cũ không AAD (v1) ⇒ mã hóa lại (chỉ khi cột chưa bị đổi trong lúc đó). Chạy trên
-	// pool, KHÔNG trên `runner`: nơi gọi có thể đang trong transaction (deviceSyncService) —
+	// pool, KHÔNG trên `runner` của loadTemplates: nơi gọi có thể đang trong transaction (deviceSyncService) —
 	// câu lỗi ở đó làm hỏng cả transaction dù đã bắt lỗi ở JS.
 	if (!isCurrent(row.template_enc)) {
 		try {
@@ -177,4 +168,44 @@ const loadTemplate = async (runner, traineeId, fingerIndex) => {
 	return { template, size: row.size, valid: row.valid };
 };
 
-module.exports = { saveFromDevice, fingerMeta, loadTemplate, templateHash, parseHashes };
+const templateKey = (traineeId, fingerIndex) => `${traineeId}|${fingerIndex}`;
+const TEMPLATE_KEYS = jsonRows('@keys', 'k', [
+	['trainee_id', 'NVARCHAR(MAX)'],
+	['finger', 'INT'],
+]);
+
+/**
+ * Mẫu vân tay đã giải mã — chỉ dùng nội bộ để dựng lệnh gửi xuống máy. Nạp 1 câu cho cả lô,
+ * giải mã từng ngón khi gọi `get` (null nếu không có / không giải mã được).
+ * @param {{ traineeId: string, fingerIndex?: number }[]} keys
+ * @returns {Promise<{ get: (traineeId: string, fingerIndex: number) => Promise<{ template: string, size: number|null, valid: number }|null> }>}
+ */
+const loadTemplates = async (runner, keys) => {
+	const rows = new Map();
+	if (keys.length) {
+		const r = await runner
+			.request()
+			.input(
+				'keys',
+				sql.NVarChar(sql.MAX),
+				JSON.stringify(keys.map((k) => ({ trainee_id: k.traineeId, finger: k.fingerIndex }))),
+			).query(`
+        SELECT f.trainee_id, f.finger_index, f.template_enc, f.size, f.valid
+        FROM trainee_fingerprints f
+        WHERE EXISTS (SELECT 1 FROM ${TEMPLATE_KEYS}
+                      WHERE k.trainee_id = f.trainee_id AND k.finger = f.finger_index)`);
+		for (const row of r.recordset) rows.set(templateKey(row.trainee_id, row.finger_index), row);
+	}
+	return {
+		get: (traineeId, fingerIndex) =>
+			decodeTemplate(rows.get(templateKey(traineeId, fingerIndex)), traineeId, fingerIndex),
+	};
+};
+
+module.exports = {
+	saveFromDevice,
+	fingerMeta,
+	loadTemplates,
+	templateHash,
+	parseHashes,
+};

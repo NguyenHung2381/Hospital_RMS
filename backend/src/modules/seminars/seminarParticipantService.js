@@ -28,6 +28,7 @@ const formCustomValueService = require('../forms/formCustomValueService');
 const personService = require('../persons/personService');
 const { normalizeGender } = require('../../utils/gender');
 const { httpError } = require('../../utils/httpError');
+const { inClause } = require('../../utils/sqlFilters');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { isUniqueViolation, constraintName } = require('../../utils/dbErrors');
 const { randomId } = require('../../utils/idGenerator');
@@ -624,26 +625,22 @@ const checkInSelf = async (token, deviceId, actor) => {
 	if (!row) {
 		throw httpError(403, 'Bạn không có trong danh sách tham dự hội thảo/hội nghị này.');
 	}
-	if (!row.device_taken) {
-		await req().query(`
-      UPDATE seminar_participants SET checked_in_at = ${utcNowSql}, checkin_device_id = @device_id,
-             checkin_method = 'qr'
-      WHERE seminar_id = @seminar_id AND user_id = @user_id`);
-	}
 	if (row.device_taken) {
 		throw httpError(
 			403,
 			'Thiết bị này đã dùng để điểm danh cho người khác trong hội thảo/hội nghị này. Vui lòng dùng thiết bị của chính bạn hoặc liên hệ ban tổ chức.',
 		);
 	}
-	broadcast('update', { entity: 'seminar' });
-	// Màn quét hiện "<danh xưng + tên> đã điểm danh <tên hội thảo> lúc <giờ>"
+	// Màn quét hiện "<danh xưng + tên> đã điểm danh <tên hội thảo> lúc <giờ>" — đọc luôn qua RETURNING
 	const info = (
 		await req().query(`
-      SELECT p.title_prefix, p.full_name, p.checked_in_at, s.title AS seminar_title
-      FROM seminar_participants p JOIN seminars s ON s.id = p.seminar_id
-      WHERE p.seminar_id = @seminar_id AND p.user_id = @user_id`)
+      UPDATE seminar_participants p SET checked_in_at = ${utcNowSql}, checkin_device_id = @device_id,
+             checkin_method = 'qr'
+      FROM seminars s
+      WHERE s.id = p.seminar_id AND p.seminar_id = @seminar_id AND p.user_id = @user_id
+      RETURNING p.title_prefix, p.full_name, p.checked_in_at, s.title AS seminar_title`)
 	).recordset[0];
+	broadcast('update', { entity: 'seminar' });
 	return {
 		seminar_id: decoded.seminar_id,
 		title_prefix: info?.title_prefix ?? null,
@@ -657,18 +654,25 @@ const checkInSelf = async (token, deviceId, actor) => {
 // Đường sửa sai nên luôn được phép, không phụ thuộc phương thức bật / tắt
 // (utils/attendanceMethods). Người đã điểm danh thì giữ giờ cũ, báo `already`.
 // checked_in_at ghi bằng utcNowSql như các đường điểm danh khác.
-const PARTICIPANT_CHECKIN_COLS =
-	'id, seminar_id, full_name, checked_in_at, checkin_method, cme_seq';
-const readParticipant = async (q, seminarId, pid) =>
+// Đọc 1 dòng người tham dự (cột `cols`) của hội nghị; không có ⇒ undefined
+const readRow = async (q, seminarId, pid, cols) =>
 	(
 		await q
 			.request()
 			.input('sid', sql.VarChar(20), seminarId)
 			.input('pid', sql.VarChar(24), pid)
-			.query(
-				`SELECT ${PARTICIPANT_CHECKIN_COLS} FROM seminar_participants WHERE seminar_id = @sid AND id = @pid`,
-			)
+			.query(`SELECT ${cols} FROM seminar_participants WHERE seminar_id = @sid AND id = @pid`)
 	).recordset[0];
+// Thiếu dòng thì ném 404 (dùng cho đọc trước / sau khi ghi)
+const readRowOr404 = async (q, seminarId, pid, cols) => {
+	const row = await readRow(q, seminarId, pid, cols);
+	if (!row) throw httpError(404, 'Người tham dự không tồn tại.');
+	return row;
+};
+
+const PARTICIPANT_CHECKIN_COLS =
+	'id, seminar_id, full_name, checked_in_at, checkin_method, cme_seq';
+const readParticipant = (q, seminarId, pid) => readRow(q, seminarId, pid, PARTICIPANT_CHECKIN_COLS);
 
 const checkInManual = async (seminarId, pid, actorId) => {
 	const out = await withActorTransaction(actorId, async (tx) => {
@@ -710,19 +714,7 @@ const undoCheckInManual = async (seminarId, pid, actorId) => {
 // Chỉ để theo dõi — điều kiện CME vẫn xét bài nộp trực tuyến (CME_ELIGIBLE_SQL). Tích lại
 // người đã tích thì giữ giờ cũ, báo `already`.
 const TEST_DONE_COLS = 'id, seminar_id, full_name, test_done_at, test_done_by';
-const readTestDone = async (q, seminarId, pid) => {
-	const row = (
-		await q
-			.request()
-			.input('sid', sql.VarChar(20), seminarId)
-			.input('pid', sql.VarChar(24), pid)
-			.query(
-				`SELECT ${TEST_DONE_COLS} FROM seminar_participants WHERE seminar_id = @sid AND id = @pid`,
-			)
-	).recordset[0];
-	if (!row) throw httpError(404, 'Người tham dự không tồn tại.');
-	return row;
-};
+const readTestDone = (q, seminarId, pid) => readRowOr404(q, seminarId, pid, TEST_DONE_COLS);
 
 /** done = true: tích; false: bỏ tích. */
 const setTestDone = async (seminarId, pid, done, actorId) => {
@@ -766,15 +758,9 @@ const bulkMark = async (seminarId, ids, kind, actorId) => {
 	const req = actorRequest(actorId)
 		.input('sid', sql.VarChar(20), seminarId)
 		.input('actor_id', sql.VarChar(20), actorId);
-	const inParams = list
-		.map((id, i) => {
-			req.input(`p${i}`, sql.VarChar(24), id);
-			return `@p${i}`;
-		})
-		.join(',');
 	const r = await req.query(`
     UPDATE seminar_participants SET ${BULK_MARKS[kind]}
-    WHERE seminar_id = @sid AND ${BULK_PENDING[kind]} AND id IN (${inParams})`);
+    WHERE seminar_id = @sid AND ${BULK_PENDING[kind]} AND ${inClause(req, 'id', 'p', list, sql.VarChar(24))}`);
 	const updated = r.rowsAffected?.[0] ?? 0;
 	if (updated) broadcast('update', { entity: 'seminar' });
 	return { updated, skipped: list.length - updated };
@@ -784,17 +770,7 @@ const bulkMark = async (seminarId, ids, kind, actorId) => {
 // Khách chưa được duyệt thì chưa đủ điều kiện cấp CME (seminarCmeService.CME_ELIGIBLE_SQL).
 // Duyệt lại người đã duyệt thì giữ giờ cũ, báo `already`; đã cấp số CME thì không bỏ duyệt.
 const GUEST_COLS = 'id, seminar_id, full_name, joined_via_test, guest_approved_at, cme_seq';
-const readGuest = async (q, seminarId, pid) => {
-	const row = (
-		await q
-			.request()
-			.input('sid', sql.VarChar(20), seminarId)
-			.input('pid', sql.VarChar(24), pid)
-			.query(`SELECT ${GUEST_COLS} FROM seminar_participants WHERE seminar_id = @sid AND id = @pid`)
-	).recordset[0];
-	if (!row) throw httpError(404, 'Người tham dự không tồn tại.');
-	return row;
-};
+const readGuest = (q, seminarId, pid) => readRowOr404(q, seminarId, pid, GUEST_COLS);
 
 const approveGuest = async (seminarId, pid, actorId) => {
 	const out = await withActorTransaction(actorId, async (tx) => {

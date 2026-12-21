@@ -175,9 +175,7 @@ const scan = async (filters, { before = Infinity, onRow, stopAfterFile = undefin
 				const r = rows[i];
 				const ts = r._ts;
 				if (ts >= before) continue;
-				if (filters.from != null && ts < filters.from) continue;
-				if (filters.to != null && ts > filters.to) continue;
-				if (!rowMatches(r, filters)) continue;
+				if (!rowMatches(r, filters)) continue; // gồm cả from / to
 				if (filters.search) {
 					try {
 						content ??= await logIndex.readRange(file.full, 0, e.bytes);

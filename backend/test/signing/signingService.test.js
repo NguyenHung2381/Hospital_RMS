@@ -177,18 +177,38 @@ test('wantsSign chỉ nhận true / "true" / "1"', () => {
 	assert.equal(service.wantsSign(undefined), false);
 });
 
-test('mapLimit giữ thứ tự, không chạy quá số luồng', async () => {
-	let running = 0;
-	let peak = 0;
-	const out = await service.mapLimit([5, 1, 4, 2, 3], 2, async (n) => {
-		running++;
-		peak = Math.max(peak, running);
-		await new Promise((r) => setTimeout(r, n));
-		running--;
-		return n * 10;
-	});
-	assert.deepEqual(out, [50, 10, 40, 20, 30]);
-	assert.ok(peak <= 2);
+test('personalSigner: tra tài khoản 1 lần ở lần ký đầu, ký nhiều file', async () => {
+	useAccounts({ personal: ACC });
+	let lookups = 0;
+	const find = repo.findPersonalByUser;
+	repo.findPersonalByUser = async (uid) => {
+		lookups++;
+		return find(uid);
+	};
+	client.signPdf = async (_cred, pdf) => Buffer.concat([pdf, Buffer.from('-signed')]);
+	const sign = service.personalSigner('U1');
+	assert.equal(lookups, 0);
+	const a = await sign(Buffer.from('%PDF-a'), { docType: 'sign_request', docRef: '1:10' });
+	const b = await sign(Buffer.from('%PDF-b'), { docType: 'sign_request', docRef: '1:11' });
+	assert.equal(a.toString(), '%PDF-a-signed');
+	assert.equal(b.toString(), '%PDF-b-signed');
+	assert.equal(lookups, 1);
+	assert.deepEqual(
+		logs.map((l) => [l.docRef, l.status, l.actorId]),
+		[
+			['1:10', 'ok', 'U1'],
+			['1:11', 'ok', 'U1'],
+		],
+	);
+});
+
+test('personalSigner: chưa khai báo chứng thư ⇒ 409 ở lần ký đầu', async () => {
+	useAccounts({});
+	const sign = service.personalSigner('U2');
+	await assert.rejects(
+		sign(Buffer.from('%PDF'), { docType: 'sign_request' }),
+		(err) => err.statusCode === 409 && /chưa khai báo/.test(err.message),
+	);
 });
 
 // ─── signingAccountService ───────────────────────────────────────────────

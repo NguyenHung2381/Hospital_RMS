@@ -4,6 +4,7 @@
 //
 // Nguyên tắc: chỉ CẢNH BÁO cho người duyệt, không tự từ chối. OCR đọc sai dấu / sai chữ là
 // chuyện thường ⇒ mọi so khớp đều trên chữ đã bỏ dấu, viết hoa, và cho phép sai vài ký tự.
+const { stripDiacritics } = require('../../../../utils/vietnameseText');
 
 // ─── Chuẩn hóa ──────────────────────────────────────────────────────────────────
 /**
@@ -11,10 +12,7 @@
  * @param {string} s
  */
 const normalize = (s) =>
-	String(s ?? '')
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/[đĐ]/g, 'D')
+	stripDiacritics(s)
 		.toUpperCase()
 		.replace(/[«‹]/g, '<')
 		.replace(/[^A-Z0-9<]+/g, ' ')

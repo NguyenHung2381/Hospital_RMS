@@ -639,7 +639,6 @@ module.exports = {
 	fakeAck,
 	staffCheck,
 	findStaff,
-	realEmail,
 	getRules,
 	resolveAccess,
 	getStatus,

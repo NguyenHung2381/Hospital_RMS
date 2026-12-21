@@ -65,11 +65,7 @@ const BURST = {
 // nhiều IP) thành K lần đếm, mỗi lần quét K dòng.
 const burstQuietUntil = new Map(); // eventType → hết hạn (ms)
 
-const escapeHtml = (s) =>
-	String(s ?? '').replace(
-		/[&<>"']/g,
-		(c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-	);
+const { escapeHtml } = mailService;
 
 const recipients = async () => {
 	const configured = await systemSettingService.getValue('ALERT_EMAILS');

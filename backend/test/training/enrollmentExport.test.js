@@ -12,7 +12,7 @@ const {
 	buildCourseEnrollmentWorkbook,
 	fileNameOf,
 	safeSheetName,
-	sortByName,
+	compareByName,
 	fmtDate,
 	UNASSIGNED_SHEET,
 } = require('../../src/modules/training/courses/exports/courseEnrollmentWorkbook');
@@ -85,14 +85,16 @@ test('fmtDate: đọc theo getter UTC, không lệch ngày', () => {
 	assert.equal(fmtDate(null), '');
 });
 
-test('sortByName: theo tên (từ cuối) rồi họ tên, tiếng Việt', () => {
-	const names = sortByName([
+test('compareByName: theo tên (từ cuối) rồi họ tên, tiếng Việt', () => {
+	const names = [
 		{ full_name: 'Trần Văn Bình' },
 		{ full_name: 'Lê Thị An' },
 		{ full_name: 'Nguyễn Văn Ân' },
 		{ full_name: 'Phạm Thị Ba' },
 		{ full_name: 'Hoàng Văn An' },
-	]).map((x) => x.full_name);
+	]
+		.sort(compareByName)
+		.map((x) => x.full_name);
 	assert.deepEqual(names, [
 		'Hoàng Văn An',
 		'Lê Thị An',

@@ -17,7 +17,7 @@ const buffer = async () => {
 };
 
 test('lỗi CSDL khi lưu ⇒ failures thân thiện, không lộ ràng buộc / cột', async () => {
-	seminarService.create = async () => {
+	seminarService.insertSeminar = async () => {
 		throw Object.assign(
 			new Error('duplicate key value violates unique constraint "uq_seminars_code"'),
 			{ code: '23505', severity: 'ERROR', constraint: 'uq_seminars_code' },
@@ -31,13 +31,13 @@ test('lỗi CSDL khi lưu ⇒ failures thân thiện, không lộ ràng buộc /
 });
 
 test('lỗi nghiệp vụ (httpError 4xx) ⇒ giữ nguyên thông báo; lỗi lạ ⇒ câu chung', async () => {
-	seminarService.create = async () => {
+	seminarService.insertSeminar = async () => {
 		throw httpError(400, 'Ngày kết thúc phải sau ngày bắt đầu');
 	};
 	let out = await svc.importExcel({ buffer: await buffer(), dry_run: false }, 'U1');
 	assert.match(out.failures[0], /Ngày kết thúc phải sau ngày bắt đầu$/);
 
-	seminarService.create = async () => {
+	seminarService.insertSeminar = async () => {
 		throw new TypeError("Cannot read properties of undefined (reading 'id')");
 	};
 	out = await svc.importExcel({ buffer: await buffer(), dry_run: false }, 'U1');

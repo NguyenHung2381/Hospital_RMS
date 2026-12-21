@@ -28,7 +28,13 @@ const {
 	deptAccountJoinSql,
 	isDeptAccountJoinedSql,
 } = require('../../utils/deptAccount');
-const { ROLE, requireRoleId, roleIdOf, inputRoleId } = require('../access/roleCodes');
+const {
+	ROLE,
+	requireRoleId,
+	roleIdOf,
+	inputRoleId,
+	notTraineeSql,
+} = require('../access/roleCodes');
 const { defaultPassword, PASSWORD_MAX_AGE_DAYS } = require('../../utils/passwordPolicy');
 const { maskEmail } = require('../../utils/maskEmail');
 const { httpError } = require('../../utils/httpError');
@@ -41,11 +47,8 @@ const { addSets } = require('../../utils/sqlUpdate');
 const STATS_TTL_MS = 30 * 1000;
 let _statsCache = null; // { data, ts }
 
-// Tài khoản học viên cấp riêng (mã 'HV', vai trò Học viên — xem
-// traineeAccountService.grantAccounts), KHÔNG thuộc tài khoản nội viện: bị loại khỏi
-// danh sách / thống kê / tìm kiếm ở đây và quản lý tại hồ sơ học viên.
-// Dùng kèm inputRoleId(req, 'trainee_role', ROLE.TRAINEE).
-const notTraineeSql = (alias) => `(${alias}.role_id IS NULL OR ${alias}.role_id <> @trainee_role)`;
+// Tài khoản học viên cấp riêng KHÔNG thuộc tài khoản nội viện: bị loại khỏi danh sách /
+// thống kê / tìm kiếm ở đây (notTraineeSql — access/roleCodes.js).
 
 // Chặn gộp hai loại tài khoản qua đổi vai trò: không gán vai trò Học viên cho
 // tài khoản nội viện, cũng không chuyển tài khoản học viên thành nội viện.
@@ -62,6 +65,9 @@ const assertNotTraineeRole = async (roleId, currentRoleId = undefined) => {
 		throw httpError(400, 'Không đổi vai trò của tài khoản học viên — quản lý tại hồ sơ học viên');
 	}
 };
+
+// Mã nhân viên gửi lên (số / chuỗi số) → INT; rỗng / null ⇒ NULL.
+const staffNumberOf = (v) => (v != null && v !== '' ? parseInt(String(v), 10) : null);
 
 const invalidateStatsCache = () => {
 	_statsCache = null;
@@ -227,7 +233,13 @@ const getAll = async (
 		);
 	}
 
-	const [rows, ...rest] = await queryAll(req, statements);
+	// global_stats là số liệu toàn viện ⇒ không trả cho người bị giới hạn theo khoa. Đọc song
+	// song với danh sách (cả hai trên pool).
+	const withGlobalStats = withMeta && !limitDepartment;
+	const [[rows, ...rest], globalStats] = await Promise.all([
+		queryAll(req, statements),
+		withGlobalStats ? getGlobalStats(pool) : null,
+	]);
 	const total = paged ? rest.shift()[0].total : rows.length;
 
 	const out = {
@@ -237,8 +249,7 @@ const getAll = async (
 
 	if (withMeta) {
 		const [roleCountRows, deptCountRows] = rest;
-		// global_stats là số liệu toàn viện ⇒ không trả cho người bị giới hạn theo khoa.
-		if (!limitDepartment) out.global_stats = await getGlobalStats(pool);
+		if (withGlobalStats) out.global_stats = globalStats;
 		out.role_counts = Object.fromEntries(
 			roleCountRows.filter((r) => r.role_id).map((r) => [r.role_id, r.count]),
 		);
@@ -295,13 +306,7 @@ const create = async (data, actorId) => {
 			.input('actor_id', sql.VarChar(20), actorId)
 			.input('username', sql.VarChar(50), data.username)
 			.input('password', sql.VarChar(255), hashed)
-			.input(
-				'staff_number',
-				sql.Int,
-				data.staff_number != null && data.staff_number !== ''
-					? parseInt(String(data.staff_number), 10)
-					: null,
-			)
+			.input('staff_number', sql.Int, staffNumberOf(data.staff_number))
 			.input('full_name', sql.NVarChar(200), data.full_name)
 			.input('email', sql.VarChar(100), data.email?.trim() || null)
 			.input('department_id', sql.VarChar(20), data.department_id || null)
@@ -342,13 +347,7 @@ const update = async (id, data, actorId) => {
 
 	if (data.staff_number !== undefined) {
 		sets.push('staff_number = @staff_number');
-		req.input(
-			'staff_number',
-			sql.Int,
-			data.staff_number != null && data.staff_number !== ''
-				? parseInt(String(data.staff_number), 10)
-				: null,
-		);
+		req.input('staff_number', sql.Int, staffNumberOf(data.staff_number));
 	}
 	if (data.full_name !== undefined) {
 		sets.push('full_name = @full_name');

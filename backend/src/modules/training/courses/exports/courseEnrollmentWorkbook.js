@@ -4,6 +4,7 @@ const { lazyRequire } = require('../../../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
 const xl = require('../../../../utils/excelTemplate');
+const { stripDiacritics } = require('../../../../utils/vietnameseText');
 
 const UNASSIGNED_SHEET = 'Chưa xếp chương trình';
 
@@ -29,11 +30,7 @@ const GENDER_LABEL = { male: 'Nam', female: 'Nữ', other: 'Khác' };
 
 // Slug không dấu, chữ thường, dùng cho tên file.
 const slugify = (s) =>
-	String(s ?? '')
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/đ/g, 'd')
-		.replace(/Đ/g, 'D')
+	stripDiacritics(s)
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, '-')
 		.replace(/^-+|-+$/g, '');
@@ -50,8 +47,6 @@ const givenName = (fullName) => {
 const cmpVi = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'vi');
 const compareByName = (a, b) =>
 	cmpVi(givenName(a.full_name), givenName(b.full_name)) || cmpVi(a.full_name, b.full_name);
-// Không đổi mảng gốc.
-const sortByName = (rows) => [...rows].sort(compareByName);
 
 // Tên sheet Excel: ≤ 31 ký tự, bỏ ký tự cấm [ ] : * ? / \, không trùng (không phân biệt hoa-thường).
 const safeSheetName = (raw, used) => {
@@ -373,11 +368,10 @@ const buildCourseEnrollmentWorkbook = (data) => {
 
 module.exports = {
 	buildCourseEnrollmentWorkbook,
-	customText,
 	STATUSES,
 	UNASSIGNED_SHEET,
 	fmtDate,
 	fileNameOf,
-	sortByName,
+	compareByName,
 	safeSheetName,
 };

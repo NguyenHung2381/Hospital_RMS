@@ -65,17 +65,13 @@ const canManageOrRoster = authorizePermission(
 	['staff_attendance', 'manage'],
 	['staff_attendance', 'roster'],
 );
-const handle = (fn) =>
-	asyncHandler(async (req, res) => {
-		await fn(req, res);
-	});
 const idParam = [param('id').isInt({ min: 1 }).toInt()];
 const minutes = (field) => body(field).isInt({ min: 0, max: 720 }).toInt();
 
 router.get(
 	'/shifts',
 	canManageOrRoster,
-	handle(async (req, res) => success(res, await shiftService.listShifts())),
+	asyncHandler(async (req, res) => success(res, await shiftService.listShifts())),
 );
 const shiftBody = [
 	body('name').isString().trim().isLength({ min: 1, max: 100 }).withMessage('Tên ca 1–100 ký tự'),
@@ -96,7 +92,7 @@ router.post(
 	canManage,
 	shiftBody,
 	validate,
-	handle(async (req, res) =>
+	asyncHandler(async (req, res) =>
 		success(res, await shiftService.saveShift(null, req.body, req.user.id), 'Đã thêm ca', 201),
 	),
 );
@@ -105,7 +101,7 @@ router.put(
 	canManage,
 	[...idParam, ...shiftBody],
 	validate,
-	handle(async (req, res) =>
+	asyncHandler(async (req, res) =>
 		success(
 			res,
 			await shiftService.saveShift(req.params.id, req.body, req.user.id),
@@ -118,7 +114,7 @@ router.delete(
 	canManage,
 	idParam,
 	validate,
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		await shiftService.removeShift(req.params.id);
 		return success(res, null, 'Đã xóa ca');
 	}),
@@ -127,13 +123,13 @@ router.delete(
 router.get(
 	'/patterns',
 	canManageOrRoster,
-	handle(async (req, res) => success(res, await shiftService.listPatterns())),
+	asyncHandler(async (req, res) => success(res, await shiftService.listPatterns())),
 );
 // Khóa học để gán mẫu ca tuần
 router.get(
 	'/patterns/courses',
 	canManage,
-	handle(async (req, res) => success(res, await shiftService.listCourses())),
+	asyncHandler(async (req, res) => success(res, await shiftService.listCourses())),
 );
 const patternBody = [
 	body('name').isString().trim().isLength({ min: 1, max: 100 }).withMessage('Tên mẫu 1–100 ký tự'),
@@ -145,7 +141,7 @@ router.post(
 	canManage,
 	patternBody,
 	validate,
-	handle(async (req, res) =>
+	asyncHandler(async (req, res) =>
 		success(res, await shiftService.savePattern(null, req.body), 'Đã thêm mẫu ca tuần', 201),
 	),
 );
@@ -154,7 +150,7 @@ router.put(
 	canManage,
 	[...idParam, ...patternBody],
 	validate,
-	handle(async (req, res) =>
+	asyncHandler(async (req, res) =>
 		success(
 			res,
 			await shiftService.savePattern(req.params.id, req.body),
@@ -167,7 +163,7 @@ router.delete(
 	canManage,
 	idParam,
 	validate,
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		await shiftService.removePattern(req.params.id);
 		return success(res, null, 'Đã xóa mẫu ca tuần');
 	}),
@@ -182,7 +178,7 @@ router.put(
 		body('course_ids.*').isString().isLength({ min: 1, max: 20 }),
 	],
 	validate,
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		await shiftService.setPatternCourses(req.params.id, req.body.course_ids);
 		return success(res, null, 'Đã cập nhật khóa học áp dụng mẫu ca');
 	}),

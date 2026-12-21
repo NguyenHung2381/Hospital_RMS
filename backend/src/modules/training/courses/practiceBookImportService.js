@@ -17,7 +17,6 @@
  *   chưa có vòng thì rút mẫu vòng từ chính các hồ sơ trong sổ.
  */
 const { getPool, sql, withTransaction } = require('../../../config/db');
-const { genCourseProgramId } = require('../../../utils/idGenerator');
 const { isUniqueViolation } = require('../../../utils/dbErrors');
 const { broadcast } = require('../../events/eventService');
 const { norm } = require('../../../utils/vietnameseText');
@@ -26,6 +25,7 @@ const { createDepartmentMatcher } = require('../../../utils/departmentMatch');
 const { badRequest, httpError } = require('../../../utils/httpError');
 const { parseDuration, toDays } = require('../../../utils/trainingDuration');
 const { addToCatalogs, writeRecord } = require('./practiceBookWriter');
+const programClassService = require('./programClassService');
 const { lazyRequire } = require('../../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
@@ -526,16 +526,8 @@ const importBook = async (courseId, { buffer, dry_run, approve = false }, actorI
 		(id) => !lookups.linkedPrograms.has(id),
 	);
 	for (const programId of programIds)
-		await withTransaction(async (tx) =>
-			tx
-				.request()
-				.input('new_id', sql.VarChar(20), await genCourseProgramId(tx))
-				.input('course_id', sql.VarChar(20), courseId)
-				.input('program_id', sql.VarChar(20), programId)
-				.input('actor_id', sql.VarChar(20), actorId).query(`
-        INSERT INTO course_programs (id, course_id, program_id, status, created_by)
-        VALUES (@new_id, @course_id, @program_id, 'active', @actor_id);
-      `),
+		await withTransaction((tx) =>
+			programClassService.insertCourseProgram(tx, { courseId, programId, actorId }),
 		);
 
 	const failed = [];

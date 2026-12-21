@@ -96,7 +96,7 @@ const markAllRead = async (userId) => {
 		);
 };
 
-// Mỗi câu INSERT tối đa CHUNK người nhận (SQL Server giới hạn 2.100 tham số / câu)
+// Mỗi câu INSERT tối đa CHUNK người nhận (2 tham số / người — giữ câu lệnh vừa phải)
 const CHUNK = 300;
 
 // yyyyMMddHHmmss theo giờ VN — 1 lần cho cả lượt gửi
@@ -118,14 +118,14 @@ const chunks = (arr, n) => {
 const insertNotifications = async (type, title, userIds, { message, refId, refType }) => {
 	const pool = await getPool();
 	const wanted = [...new Set(userIds.filter(Boolean).map(String))];
-	const active = [];
-	for (const part of chunks(wanted, CHUNK)) {
-		// So cột BIT qua tham số: PG là boolean, không so được với số 1
-		const req = pool.request().input('active', sql.Bit, true);
-		const where = inClause(req, 'id', 'u', part, sql.VarChar(20));
-		const r = await req.query(`SELECT id FROM users WHERE is_active = @active AND ${where}`);
-		active.push(...r.recordset.map((x) => x.id));
-	}
+	if (!wanted.length) return 0;
+	// So cột BIT qua tham số: PG là boolean, không so được với số 1
+	const r = await pool
+		.request()
+		.input('active', sql.Bit, true)
+		.input('user_ids', sql.NVarChar(sql.MAX), JSON.stringify(wanted))
+		.query(`SELECT id FROM users WHERE is_active = @active AND id IN ${jsonValues('@user_ids')}`);
+	const active = r.recordset.map((x) => x.id);
 	if (!active.length) return 0;
 	active.sort();
 	const stamp = stampVN();

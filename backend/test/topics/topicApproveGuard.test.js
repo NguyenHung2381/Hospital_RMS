@@ -91,6 +91,9 @@ const log = install(async (text, inputs) => {
 	}
 	if (/UPDATE workflow_tasks SET status = @wf_status, decided_at/.test(text)) {
 		wf.closed.push({ table: 'tasks', ...inputs });
+		// closeOpenInstances chạy qua queryBatch — bản giả ghép cả lô thành 1 câu
+		if (/UPDATE workflow_instances SET status = @wf_status/.test(text))
+			wf.closed.push({ table: 'instances', ...inputs });
 		return [{}];
 	}
 	if (/UPDATE workflow_instances SET status = @wf_status/.test(text)) {

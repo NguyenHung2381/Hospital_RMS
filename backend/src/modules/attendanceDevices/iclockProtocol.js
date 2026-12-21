@@ -125,7 +125,6 @@ const parseOperlog = (body) => {
 				valid: toInt(pick(kv, 'valid')) ?? 1,
 				template,
 				majorVer: pick(kv, 'majorver') ?? null,
-				format: head,
 			});
 		} else other += 1;
 	}
@@ -195,9 +194,15 @@ const deviceName = (name, ascii) => {
 	return [...s].slice(0, NAME_MAX).join('');
 };
 
+// Mã người dùng trên máy: chữ / số, tối đa 24 ký tự
+const PIN_RE = /^[0-9A-Za-z]{1,24}$/;
+
 const assertPin = (pin) => {
-	if (!/^[0-9A-Za-z]{1,24}$/.test(String(pin))) throw new Error(`PIN không hợp lệ: ${pin}`);
+	if (!PIN_RE.test(String(pin))) throw new Error(`PIN không hợp lệ: ${pin}`);
 };
+
+/** Mã trong lệnh gửi xuống máy (DATA … PIN=… — người dùng / vân tay / xoá người dùng) | null */
+const pinOfCommand = (command) => /\bPIN=([^\t\s]+)/.exec(command || '')?.[1] ?? null;
 
 // Chỉ gửi mã + tên: người dùng đã có trên máy giữ nguyên mật khẩu, số thẻ từ, quyền (quản
 // trị máy), nhóm, múi giờ; người dùng mới thì máy tự lấy mặc định (người dùng thường).
@@ -266,4 +271,6 @@ module.exports = {
 	CLEAR_DATA_COMMAND,
 	traineeIdFromPin,
 	pinFromTraineeId,
+	PIN_RE,
+	pinOfCommand,
 };

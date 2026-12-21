@@ -35,6 +35,7 @@ const personService = require('../../persons/personService');
 const { canReadSensitive, maskSensitive } = require('./traineeListService');
 const { DOC_STATE_SQL } = require('./traineeDocumentSql');
 const { dateKey } = require('../../../utils/vnDate');
+const { stripDiacritics } = require('../../../utils/vietnameseText');
 
 // Báo đồng bộ máy chấm công qua sự kiện (deviceSyncService nghe bằng onUpdate) — không
 // require module attendanceDevices: nó đã phụ thuộc training, gọi thẳng là vòng 2 chiều.
@@ -42,7 +43,6 @@ const { dateKey } = require('../../../utils/vnDate');
 const PIN_LINK_ENTITY = 'attendance_device_pin_link';
 
 const MAX_MERGE = 10;
-const REASONS = ['NAME_DOB', 'NAME_PHONE', 'NAME_EMAIL', 'PHONE_DOB'];
 
 /** Trường thông tin chọn được khi gộp: [cột, kiểu SQL] */
 const MERGE_FIELDS = [
@@ -223,14 +223,7 @@ const normalizeIds = (ids) => [
 ];
 
 const isBlank = (v) => v == null || (typeof v === 'string' && v.trim() === '');
-const nameKey = (s) =>
-	String(s ?? '')
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/[đĐ]/g, 'd')
-		.replace(/\s+/g, ' ')
-		.trim()
-		.toLowerCase();
+const nameKey = (s) => stripDiacritics(s).replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Khóa / chương trình mà ≥ 2 hồ sơ cùng ghi danh — UNIQUE ghi danh chặn gộp. */
 const enrollmentConflicts = async (runner, ids) =>
@@ -597,7 +590,6 @@ module.exports = {
 	merge,
 	groupPairs,
 	resolveFields,
-	REASONS,
 	// dùng chung với traineeMergeUndoService
 	MERGE_FIELDS,
 	KEEP_ACCOUNT_FIELDS,

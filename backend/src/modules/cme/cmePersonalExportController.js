@@ -14,14 +14,18 @@ const cmeReportService = require('./cmeReportService');
 const cmeUserService = require('./cmeUserService');
 const cmeReportWorkbook = require('./exports/cmeReportWorkbook');
 const { httpError } = require('../../utils/httpError');
+const { asyncHandler } = require('../../utils/asyncHandler');
+const { sendWorkbook } = require('../../utils/response');
 
 /** @param {number|null} year null = tất cả các năm */
 async function buildWorkbook(userId, year) {
-	const profile = await cmeRequirementService.getPersonProfile(userId);
+	// Không truyền year = không giới hạn năm (cmeReportService.parseYearRange)
+	const [profile, data] = await Promise.all([
+		cmeRequirementService.getPersonProfile(userId),
+		cmeReportService.getData(year === null ? { userId } : { year, userId }),
+	]);
 	if (!profile) throw httpError(404, 'Không tìm thấy nhân sự');
 
-	// Không truyền year = không giới hạn năm (cmeReportService.parseYearRange)
-	const data = await cmeReportService.getData(year === null ? { userId } : { year, userId });
 	const wb = cmeReportWorkbook.buildWorkbook(data, {
 		title: `BÁO CÁO TÍN CHỈ CME ${data.rangeLabel}`,
 		subtitle: [profile.full_name, profile.staff_number, profile.department_name]
@@ -45,43 +49,20 @@ const fileNameOf = (profile, year) =>
 
 async function send(res, userId, year) {
 	const { wb, profile } = await buildWorkbook(userId, year);
-	res.setHeader(
-		'Content-Type',
-		'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-	);
-	res.setHeader(
-		'Content-Disposition',
-		`attachment; filename*=UTF-8''${encodeURIComponent(fileNameOf(profile, year))}`,
-	);
-	await wb.xlsx.write(res);
-	res.end();
+	await sendWorkbook(res, wb, fileNameOf(profile, year));
 }
 
-async function exportMine(req, res, next) {
-	try {
-		await send(res, req.user.id, parseYear(req.body?.year));
-	} catch (err) {
-		next(err);
-	}
-}
+const exportMine = asyncHandler((req, res) => send(res, req.user.id, parseYear(req.body?.year)));
 
-async function exportPerson(req, res, next) {
-	try {
-		await send(res, req.params.userId, parseYear(req.body?.year));
-	} catch (err) {
-		next(err);
-	}
-}
+const exportPerson = asyncHandler((req, res) =>
+	send(res, req.params.userId, parseYear(req.body?.year)),
+);
 
 // Học viên: sổ CME theo tài khoản gắn với hồ sơ học viên (trainees.user_id)
-async function exportTrainee(req, res, next) {
-	try {
-		const userId = await cmeUserService.getTraineeUserId(req.params.id);
-		if (!userId) throw httpError(404, 'Học viên chưa có tài khoản nên chưa có sổ CME.');
-		await send(res, userId, parseYear(req.body?.year));
-	} catch (err) {
-		next(err);
-	}
-}
+const exportTrainee = asyncHandler(async (req, res) => {
+	const userId = await cmeUserService.getTraineeUserId(req.params.id);
+	if (!userId) throw httpError(404, 'Học viên chưa có tài khoản nên chưa có sổ CME.');
+	await send(res, userId, parseYear(req.body?.year));
+});
 
 module.exports = { exportMine, exportPerson, exportTrainee };

@@ -22,10 +22,11 @@ const friendlyMulterError = (err, { maxSizeMB, maxFiles }) => {
 /**
  * multer cố định limits/fileFilter lúc khởi tạo ⇒ dựng instance mỗi request theo
  * cấu hình hệ thống hiện tại (systemSettingService cache 15s, không chạm DB mỗi lần).
- * build(policy) → { options: multer options, maxSizeMB, maxFiles? }.
+ * build(policy, method) → { options: multer options, maxSizeMB, maxFiles? } — method là
+ * 'single' | 'array' | 'fields'. mapError(err, built) đổi lỗi multer (mặc định friendlyMulterError).
  * Trả object có single/array/fields như multer để bọc bằng secureUpload.
  */
-const dynamicMulter = (build) => {
+const dynamicMulter = (build, mapError = friendlyMulterError) => {
 	const method =
 		(name) =>
 		(...args) =>
@@ -33,13 +34,11 @@ const dynamicMulter = (build) => {
 			if (!req.is('multipart/form-data')) return next(); // multer cũng bỏ qua — khỏi đọc cấu hình
 			let built;
 			try {
-				built = build(await uploadPolicy.getPolicy());
+				built = build(await uploadPolicy.getPolicy(), name);
 			} catch (err) {
 				return next(err);
 			}
-			multer(built.options)[name](...args)(req, res, (err) =>
-				next(err && friendlyMulterError(err, built)),
-			);
+			multer(built.options)[name](...args)(req, res, (err) => next(err && mapError(err, built)));
 		};
 	return { single: method('single'), array: method('array'), fields: method('fields') };
 };

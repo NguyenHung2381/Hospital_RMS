@@ -365,6 +365,5 @@ module.exports = {
 	exportBook,
 	buildWorkbook,
 	exportTransfer,
-	buildTransferWorkbook,
 	practiceFieldLabel,
 };

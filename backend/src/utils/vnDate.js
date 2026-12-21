@@ -13,7 +13,7 @@ const todayVN = () => {
 };
 
 // Hôm nay theo giờ VN dạng 'YYYY-MM-DD'.
-const todayKeyVN = () => todayVN().toISOString().slice(0, 10);
+const todayKeyVN = () => vnDateKey();
 
 // 'YYYY-MM-DD' theo giờ VN: Date (cột date = 00:00 UTC, cột thời gian = thời điểm thật) đổi
 // sang ngày VN — 00:00 UTC là 07:00 VN cùng ngày nên đúng cho cả hai; chuỗi lấy 10 ký tự đầu;

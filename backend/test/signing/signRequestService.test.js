@@ -101,10 +101,11 @@ storage.removeAll = async (rels) => {
 	rels.forEach((r) => files.delete(r));
 };
 let signCalls = [];
-signing.signPdfAsUser = async (uid, pdf, opt) => {
+let fakeSign = async (uid, pdf, opt) => {
 	signCalls.push({ uid, ...opt });
 	return Buffer.concat([pdf, Buffer.from(` +${uid}`)]);
 };
+signing.personalSigner = (uid) => (pdf, opt) => fakeSign(uid, pdf, opt);
 const field = (doc, signerId) => ({
 	document_id: doc,
 	signer_id: signerId,
@@ -201,13 +202,13 @@ test('văn bản chưa có khung ⇒ người ký tự đặt (placements); thi�
 test('VIN-HSM lỗi ở văn bản thứ 2 ⇒ xóa file vừa ghi, không đổi trạng thái', async () => {
 	reset({ steps: [{ mode: 'all', users: ['A'] }], docs: 2, fields: [field(10, 1), field(11, 1)] });
 	let n = 0;
-	const real = signing.signPdfAsUser;
-	signing.signPdfAsUser = async (...a) => {
+	const real = fakeSign;
+	fakeSign = async (...a) => {
 		if (++n === 2) throw Object.assign(new Error('Ký số không thành công'), { statusCode: 502 });
 		return real(...a);
 	};
 	await assert.rejects(service.sign(1, { id: 'A' }), (e) => e.statusCode === 502);
-	signing.signPdfAsUser = real;
+	fakeSign = real;
 	assert.deepEqual(removed, ['sign-requests/1/d10-v2.pdf']);
 	// (giao dịch thật rollback DB; ở đây chỉ kiểm file mới đã bị dọn)
 	assert.equal(files.has('sign-requests/1/d10-v2.pdf'), false);

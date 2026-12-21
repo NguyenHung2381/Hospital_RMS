@@ -7,6 +7,7 @@ const {
 	nowSql,
 	ilike,
 	likeCi,
+	queryBatch,
 } = require('../../config/db');
 const { paging } = require('../../utils/paging');
 const { broadcast } = require('../events/eventService');
@@ -259,14 +260,12 @@ const loadOpenCandidate = async (tx, id) => {
 
 const setActor = (tx, actorId) => withActor(tx, actorId || null);
 
-// PG: mỗi lời gọi có tham số chỉ được 1 câu ⇒ chạy lần lượt từng câu (cùng tham số, cùng transaction).
-// inputs: [[tên, kiểu, giá trị], ...]
+// PG: mỗi lời gọi có tham số chỉ được 1 câu ⇒ queryBatch chạy lần lượt từng câu (cùng tham số,
+// cùng transaction). inputs: [[tên, kiểu, giá trị], ...]
 const runEach = async (tx, inputs, statements) => {
-	for (const text of statements) {
-		const req = new sql.Request(tx);
-		for (const [name, type, value] of inputs) req.input(name, type, value);
-		await req.query(text);
-	}
+	const req = new sql.Request(tx);
+	for (const [name, type, value] of inputs) req.input(name, type, value);
+	await queryBatch(req, statements);
 };
 
 /**

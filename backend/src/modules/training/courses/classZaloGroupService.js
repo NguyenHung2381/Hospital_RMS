@@ -157,7 +157,6 @@ const releaseClassQrFiles = async (tx, classIds, actorId) => {
 
 module.exports = {
 	FILE_ENTITY,
-	getZaloGroup,
 	getRegistrationZaloUrl,
 	setZaloGroup,
 	normalizeUrl,

@@ -61,7 +61,7 @@ const loadContext = async (roundId, actorId) => {
 
 // Thành viên là chính người nhập: chỉ nhận theo mã nhân viên THẬT của tài khoản
 // trong DB — không tin user_id do client gửi (tự nhận dòng của mình để gắn tài khoản).
-const isActorMember = (m, _actorId, actorStaffNumber) =>
+const isActorMember = (m, actorStaffNumber) =>
 	actorStaffNumber != null && toStaffNumber(m.staff_number) === actorStaffNumber;
 
 const create = async (data, actor) => {
@@ -95,7 +95,7 @@ const create = async (data, actor) => {
 	if (!members.some((m) => m.role === 'leader')) throw httpError(400, 'Đề tài cần có chủ nhiệm.');
 	// Phạm vi 'own' chỉ thấy đề tài mình tham gia — không có tên trong đề tài thì
 	// nhập xong sẽ không xem / bổ sung file được nữa.
-	const self = members.find((m) => isActorMember(m, actor.id, ctx.actorStaffNumber));
+	const self = members.find((m) => isActorMember(m, ctx.actorStaffNumber));
 	if (scope === 'own' && !(self && (self.role === 'leader' || self.role === 'secretary'))) {
 		throw httpError(
 			400,
@@ -113,10 +113,7 @@ const create = async (data, actor) => {
 			article_type: 'de_tai',
 			is_legacy: true,
 			acceptance_rating: data.acceptance_rating,
-			acceptance_score:
-				data.acceptance_score === '' || data.acceptance_score == null
-					? null
-					: Number(data.acceptance_score),
+			acceptance_score: num(data.acceptance_score),
 			acceptance_date: data.acceptance_date,
 			budget_estimated: num(data.budget_estimated),
 		},

@@ -293,9 +293,12 @@ const setLessonLecturers = async (
 			: []),
 	].map((p) => ({ ...p, hours: toHours(p.hours, maxHours, clampHours) }));
 	// GV có sẵn kiểm trước; nhân viên chưa có hồ sơ GV kiểm ngay trong resolveLecturerId
+	const checked = new Set();
 	for (const p of picks)
-		if (!String(p.id).startsWith(STAFF_PREFIX))
+		if (!String(p.id).startsWith(STAFF_PREFIX) && !checked.has(p.id)) {
 			await assertAssignable(pool.request(), courseId, p.id);
+			checked.add(p.id);
+		}
 	const wanted = new Map();
 	for (const p of picks)
 		wanted.set(await resolveLecturerId(p.id, actorId, courseId), {
@@ -303,9 +306,9 @@ const setLessonLecturers = async (
 			hours: p.hours,
 		});
 
-	for (const lecturerId of wanted.keys()) {
-		await assertAssignable(pool.request(), courseId, lecturerId);
-	}
+	// Mã GV có được từ nhân viên ('user:…') — mã đã kiểm ở vòng trên thì không kiểm lại
+	for (const lecturerId of wanted.keys())
+		if (!checked.has(lecturerId)) await assertAssignable(pool.request(), courseId, lecturerId);
 
 	await withTransaction(async (tx) => {
 		const keep = [...wanted.keys()];

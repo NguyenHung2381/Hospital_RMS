@@ -343,7 +343,6 @@ const sendAdmissionEmails = (enrollmentIds, { otherwise } = {}) =>
 module.exports = {
 	composeAdmissionEmail,
 	sendAdmissionEmails,
-	enqueueMail,
 	buildAdmission,
 	renderAdmissionEmail,
 	subjectOf,

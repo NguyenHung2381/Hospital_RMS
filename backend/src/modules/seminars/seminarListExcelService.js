@@ -5,7 +5,7 @@
  * - exportWorkbook(filters): mọi sự kiện khớp bộ lọc của trang danh sách.
  * - templateWorkbook(): file mẫu cùng bộ cột → xuất ra sửa rồi nhập lại được.
  * - importExcel({ buffer, dry_run }): tự dò dòng tiêu đề, khớp tên cột gần đúng;
- *   dry_run trả preview, commit tạo từng sự kiện qua seminarService.create.
+ *   dry_run trả preview, commit tạo từng sự kiện qua seminarService.insertSeminar.
  *   Bỏ qua dòng trùng (cùng tên + cùng năm) với dữ liệu đã có hoặc trong file.
  */
 const { lazyRequire } = require('../../utils/lazyRequire');
@@ -497,7 +497,7 @@ const importExcel = async ({ buffer, dry_run }, actorId) => {
 	const failures = [];
 	for (const r of importable) {
 		try {
-			await seminarService.create(r, actorId);
+			await seminarService.insertSeminar(r, actorId);
 			inserted += 1;
 		} catch (e) {
 			failures.push(

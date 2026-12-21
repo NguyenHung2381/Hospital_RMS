@@ -55,8 +55,8 @@ assignment.assignTopics = async (councilId, ids, actor) => {
 	calls.assignTopics.push({ councilId, ids, actor });
 	return { assigned: ids.length };
 };
-assignment.setTopicSession = async (councilId, topicId, session) => {
-	calls.session.push({ councilId, topicId, session });
+assignment.setSessionsInTx = async (_tx, councilId, topicIds, session) => {
+	for (const topicId of topicIds) calls.session.push({ councilId, topicId, session });
 };
 
 const topics = (n, deptOf = (i) => `DV${i % 3}`) =>

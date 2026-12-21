@@ -56,4 +56,9 @@ const requireRoleId = async (code) => {
 const inputRoleId = async (request, name, code) =>
 	request.input(name, sql.VarChar(20), (await roleIdOf(code)) ?? '');
 
-module.exports = { ROLE, roleIdOf, requireRoleId, inputRoleId, clear };
+// Tài khoản nội viện: loại tài khoản học viên cấp riêng (mã 'HV', vai trò Học viên — xem
+// traineeAccountService.grantAccounts), quản lý tại hồ sơ học viên.
+// Dùng kèm inputRoleId(req, 'trainee_role', ROLE.TRAINEE).
+const notTraineeSql = (alias) => `(${alias}.role_id IS NULL OR ${alias}.role_id <> @trainee_role)`;
+
+module.exports = { ROLE, roleIdOf, requireRoleId, inputRoleId, notTraineeSql, clear };

@@ -20,14 +20,11 @@ require('./config/loadEnv');
 const cluster = /** @type {import('node:cluster').Cluster} */ (
 	/** @type {unknown} */ (require('node:cluster'))
 );
-const os = require('node:os');
 const logger = require('./config/logger');
+const { clusterWorkers } = require('./config/workers');
 const { relayJobsWorkerMessages } = require('./utils/jobsIpc');
 
-const WORKERS = Math.max(
-	1,
-	Number(process.env.WEB_CONCURRENCY) || Math.min(os.availableParallelism(), 4),
-);
+const WORKERS = clusterWorkers();
 
 // Worker chết trong vòng FAST_EXIT_MS kể từ lúc tạo = lỗi khởi động (thiếu env,
 // DB sai...) — tạo lại mãi chỉ ngốn CPU và spam log. Quá MAX_FAST_EXITS lần

@@ -1,16 +1,7 @@
 const { httpError } = require('../../utils/httpError');
+const { groupBy } = require('../../utils/groupBy');
 const repo = require('./councilExportRepository');
 
-// Dữ liệu "Lịch bảo vệ đề cương" của 1 đợt: đề tài kèm nhóm nghiên cứu, ghế
-// hội đồng và ghế thay thế theo đề tài (exports/councilScheduleWorkbook.js áp).
-const groupBy = (rows, key) => {
-	const map = new Map();
-	for (const r of rows) {
-		if (!map.has(r[key])) map.set(r[key], []);
-		map.get(r[key]).push(r);
-	}
-	return map;
-};
 // key → (role → dòng): mỗi vai trò 1 ghế, dòng sau ghi đè dòng trước như cũ
 const indexByRole = (rows, key) => {
 	const map = new Map();
@@ -21,6 +12,8 @@ const indexByRole = (rows, key) => {
 	return map;
 };
 
+// Dữ liệu "Lịch bảo vệ đề cương" của 1 đợt: đề tài kèm nhóm nghiên cứu, ghế
+// hội đồng và ghế thay thế theo đề tài (exports/councilScheduleWorkbook.js áp).
 const getDefenseSchedule = async (roundId) => {
 	const round = await repo.findRound(roundId);
 	if (!round) throw httpError(404, 'Không tìm thấy đợt nghiên cứu');
@@ -34,7 +27,7 @@ const getDefenseSchedule = async (roundId) => {
 	return {
 		round,
 		topics,
-		membersByTopic: groupBy(members, 'topic_id'),
+		membersByTopic: groupBy(members, (m) => m.topic_id),
 		seatsByCouncil: indexByRole(seats, 'council_id'),
 		subsByTopic: indexByRole(subs, 'topic_id'),
 	};

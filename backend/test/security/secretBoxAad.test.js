@@ -50,9 +50,21 @@ const log = install(async (text, inputs) => {
 	if (/COUNT\(\*\) AS locks/.test(text)) return [{ locks: 0 }];
 	if (/old\.failed_login_count/.test(text)) return [{ prev_count: 0, locked_until: null }];
 	if (/SELECT token_version FROM users/.test(text)) return [{ token_version: 0 }];
-	if (/SELECT template_enc, size, valid FROM trainee_fingerprints/.test(text)) {
-		const enc = fingers.get(`${inputs.trainee_id}|${inputs.finger}`);
-		return enc ? [{ template_enc: enc, size: 10, valid: 1 }] : [];
+	if (/FROM trainee_fingerprints f/.test(text) && /@keys/.test(text)) {
+		return JSON.parse(inputs.keys).flatMap((k) => {
+			const enc = fingers.get(`${k.trainee_id}|${k.finger}`);
+			return enc
+				? [
+						{
+							trainee_id: k.trainee_id,
+							finger_index: k.finger,
+							template_enc: enc,
+							size: 10,
+							valid: 1,
+						},
+					]
+				: [];
+		});
 	}
 	if (/UPDATE trainee_fingerprints SET template_enc = @enc/.test(text)) {
 		const k = `${inputs.trainee_id}|${inputs.finger}`;
@@ -148,17 +160,22 @@ test('H075: secret TOTP v1 — đăng nhập được rồi tự mã hóa lại 
 
 test('H075: mẫu vân tay — chép sang ngón khác không giải mã được; bản v1 được mã hóa lại', async () => {
 	const pool = await getPool();
+	const loadTemplate = async (traineeId, fingerIndex) =>
+		(await fingerprints.loadTemplates(pool, [{ traineeId, fingerIndex }])).get(
+			traineeId,
+			fingerIndex,
+		);
 	fingers.set('HV1|2', secretBox.encrypt('TPL-NGON-1', fp(1))); // bản mã của ngón 1 đặt vào ngón 2
-	assert.equal(await fingerprints.loadTemplate(pool, 'HV1', 2), null);
+	assert.equal(await loadTemplate('HV1', 2), null);
 
 	fingers.set('HV1|3', legacyV1('TPL-NGON-3'));
-	const t = await fingerprints.loadTemplate(pool, 'HV1', 3);
+	const t = await loadTemplate('HV1', 3);
 	assert.equal(t.template, 'TPL-NGON-3');
 	assert.ok(secretBox.isCurrent(fingers.get('HV1|3')));
 	assert.equal(secretBox.decrypt(fingers.get('HV1|3'), fp(3)), 'TPL-NGON-3');
 	// Gộp hồ sơ / ghép lại mã máy chuyển dòng sang học viên khác (cùng ngón) vẫn dùng được
 	fingers.set('HV2|3', fingers.get('HV1|3'));
-	assert.equal((await fingerprints.loadTemplate(pool, 'HV2', 3)).template, 'TPL-NGON-3');
+	assert.equal((await loadTemplate('HV2', 3)).template, 'TPL-NGON-3');
 });
 
 test('H075: secret ký số chép từ tài khoản khác ⇒ lỗi; bản v1 dùng được rồi được mã hóa lại', async () => {

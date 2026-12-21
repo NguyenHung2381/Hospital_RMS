@@ -1,4 +1,4 @@
-const { getPool, sql, queryBatch } = require('../../../config/db');
+const { getPool, sql, jsonValues } = require('../../../config/db');
 const { randomId } = require('../../../utils/idGenerator');
 const { broadcast } = require('../../events/eventService');
 const trainingFileService = require('../trainingFileService');
@@ -113,27 +113,31 @@ const releaseFiles = async (fileIds, actorId) => {
 	const ids = [...new Set(fileIds.filter(Boolean))];
 	if (!ids.length) return;
 	const pool = await getPool();
-	for (const fileId of ids) {
-		const still = await pool
-			.request()
-			.input('file_id', sql.VarChar(20), fileId)
-			.query('SELECT 1 AS ok FROM program_documents WHERE file_id = @file_id');
-		if (!still.recordset[0]) await trainingFileService.softDelete(fileId, actorId);
-	}
+	const still = new Set(
+		(
+			await pool
+				.request()
+				.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids))
+				.query(
+					`SELECT DISTINCT file_id FROM program_documents
+					 WHERE file_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`,
+				)
+		).recordset.map((r) => r.file_id),
+	);
+	for (const fileId of ids)
+		if (!still.has(fileId)) await trainingFileService.softDelete(fileId, actorId);
 };
 
 const removeProgramDocument = async (docId, actorId) => {
 	const pool = await getPool();
-	const doc = await pool
-		.request()
-		.input('id', sql.VarChar(20), docId)
-		.query('SELECT file_id FROM program_documents WHERE id = @id');
-	if (!doc.recordset[0]) return;
-	await pool
-		.request()
-		.input('id', sql.VarChar(20), docId)
-		.query('DELETE FROM program_documents WHERE id = @id');
-	await releaseFiles([doc.recordset[0].file_id], actorId);
+	const doc = (
+		await pool
+			.request()
+			.input('id', sql.VarChar(20), docId)
+			.query('DELETE FROM program_documents WHERE id = @id RETURNING file_id')
+	).recordset[0];
+	if (!doc) return;
+	await releaseFiles([doc.file_id], actorId);
 	broadcast('update', { entity: 'program_document' });
 };
 
@@ -152,10 +156,12 @@ const listProgramFileIds = async (programId) => {
 
 const incrementProgramDocumentDownload = async (docId) => {
 	const pool = await getPool();
-	const result = await queryBatch(pool.request().input('id', sql.VarChar(20), docId), [
-		'UPDATE program_documents SET download_count = download_count + 1 WHERE id = @id',
-		'SELECT download_count FROM program_documents WHERE id = @id',
-	]);
+	const result = await pool
+		.request()
+		.input('id', sql.VarChar(20), docId)
+		.query(
+			'UPDATE program_documents SET download_count = download_count + 1 WHERE id = @id RETURNING download_count',
+		);
 	if (!result.recordset[0]) throw httpError(404, 'Không tìm thấy tài liệu.');
 	return { download_count: result.recordset[0].download_count };
 };

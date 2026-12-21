@@ -266,14 +266,10 @@ const cmeRecordService = require('../cme/cmeRecordService');
 const { updateRules } = require('../cme/cmeRecordValidators');
 const { createTrainingUpload } = require('../../middlewares/upload');
 const uploadEvidence = createTrainingUpload('cme_evidence');
-const handle = (fn) =>
-	asyncHandler(async (req, res) => {
-		return await fn(req, res);
-	});
 
 router.get(
 	'/cme-categories',
-	handle(async (_req, res) => success(res, await portalService.getCmeCategories())),
+	asyncHandler(async (_req, res) => success(res, await portalService.getCmeCategories())),
 );
 router.post(
 	'/cme-records',
@@ -286,7 +282,7 @@ router.post(
 	],
 	validate,
 	formConfigGuard('cme_record', { variant: 'portal', mode: 'create' }),
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		const rec = await cmeRecordService.createMine(req.body, req.user.id);
 		const custom = await formCustomValueService.save(
 			'cme_record',
@@ -302,7 +298,7 @@ router.put(
 	updateRules,
 	validate,
 	formConfigGuard('cme_record', { variant: 'portal', mode: 'update' }),
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		// updateMine kiểm quyền sở hữu trước — lưu trường tùy chỉnh sau đó
 		const rec = await cmeRecordService.updateMine(req.params.id, req.body, req.user.id);
 		const custom = await formCustomValueService.save(
@@ -316,7 +312,7 @@ router.put(
 );
 router.delete(
 	'/cme-records/:id',
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		await cmeRecordService.removeMine(req.params.id, req.user.id);
 		return success(res, null, 'Đã xóa');
 	}),
@@ -333,7 +329,7 @@ router.post(
 	'/cme-records/:id/evidence',
 	ownPendingRecord,
 	uploadEvidence.single('file'),
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		if (!req.file)
 			return res.status(400).json({ success: false, message: 'Vui lòng chọn file minh chứng' });
 		return success(
@@ -353,7 +349,7 @@ router.post(
 	'/cme-records/:id/result-files',
 	ownApprovedRecord,
 	uploadResult.single('file'),
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		if (!req.file) return res.status(400).json({ success: false, message: 'Vui lòng chọn file' });
 		return success(
 			res,
@@ -364,7 +360,7 @@ router.post(
 );
 router.delete(
 	'/cme-records/:id/result-files/:fileId',
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		await cmeRecordService.removeResultFileMine(req.params.id, req.params.fileId, req.user.id);
 		return success(res, null, 'Đã xóa file');
 	}),
@@ -379,7 +375,7 @@ router.post('/cme/export-excel', cmePersonalExport.exportMine);
 const staffAttendanceService = require('../attendance/staffAttendanceService');
 router.get(
 	'/attendance',
-	handle(async (req, res) =>
+	asyncHandler(async (req, res) =>
 		success(res, await staffAttendanceService.getMine(req.user.id, req.ip)),
 	),
 );
@@ -387,7 +383,7 @@ router.get(
 const leaveRequestService = require('../attendance/leaveRequestService');
 router.get(
 	'/attendance/leave-requests',
-	handle(async (req, res) => success(res, await leaveRequestService.listMine(req.user.id))),
+	asyncHandler(async (req, res) => success(res, await leaveRequestService.listMine(req.user.id))),
 );
 // Body: { type: 'absent'|'late', from_date, to_date?, shift_id?, arrive_time? (late), reason }
 router.post(
@@ -410,7 +406,7 @@ router.post(
 	],
 	validate,
 	formConfigGuard('leave_request', { variant: 'portal', mode: 'create' }),
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		const saved = await leaveRequestService.createMine(req.user.id, req.body);
 		const custom = await formCustomValueService.save(
 			'leave_request',
@@ -426,7 +422,7 @@ router.patch(
 	requireModule('ATTENDANCE'),
 	[param('id').isInt({ min: 1 }).toInt()],
 	validate,
-	handle(async (req, res) => {
+	asyncHandler(async (req, res) => {
 		await leaveRequestService.cancelMine(req.user.id, req.params.id);
 		return success(res, null, 'Đã hủy đơn xin phép');
 	}),

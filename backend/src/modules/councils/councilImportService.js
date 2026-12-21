@@ -15,6 +15,7 @@ const councilAssignmentService = require('./councilAssignmentService');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { norm, normDept, stripQualification } = require('../../utils/vietnameseText');
 const { httpError } = require('../../utils/httpError');
+const { groupBy } = require('../../utils/groupBy');
 const {
 	loadWorkbook,
 	charBudget,
@@ -122,11 +123,9 @@ const parseWorkbook = async (buffer) => {
 	const workbook = await loadWorkbook(buffer);
 	const header = findHeader(workbook);
 	if (!header) {
-		throw Object.assign(
-			new Error(
-				'Không tìm thấy dòng tiêu đề (cần cột STT, Tên đề tài, và cột Hội đồng hoặc 5 cột Chủ tịch/Thư ký/Phản biện 1/Phản biện 2/Thành viên).',
-			),
-			{ status: 400 },
+		throw httpError(
+			400,
+			'Không tìm thấy dòng tiêu đề (cần cột STT, Tên đề tài, và cột Hội đồng hoặc 5 cột Chủ tịch/Thư ký/Phản biện 1/Phản biện 2/Thành viên).',
 		);
 	}
 	const { ws, headerRow, councilCol, titleCol, sessionCol, locationCol, roleCols } = header;
@@ -208,18 +207,6 @@ const loadDb = async (roundId) => {
 		`),
 	]);
 
-	const usersByName = new Map();
-	for (const u of usersRes.recordset) {
-		const key = norm(u.full_name);
-		if (!usersByName.has(key)) usersByName.set(key, []);
-		usersByName.get(key).push(u);
-	}
-	const externalsByName = new Map();
-	for (const e of extRes.recordset) {
-		const key = norm(e.full_name);
-		if (!externalsByName.has(key)) externalsByName.set(key, []);
-		externalsByName.get(key).push(e);
-	}
 	// Bộ người 5 ghế (cả trong viện lẫn chuyên gia ngoài viện) của các hội đồng đã
 	// có trong đợt — chống nhập trùng. Khóa cùng dạng personKey bên dưới.
 	const existingSeatSets = new Map();
@@ -230,8 +217,8 @@ const loadDb = async (roundId) => {
 			.add(m.user_id ? `user:${m.user_id}` : `external:${m.external_reviewer_id}`);
 	}
 	return {
-		usersByName,
-		externalsByName,
+		usersByName: groupBy(usersRes.recordset, (u) => norm(u.full_name)),
+		externalsByName: groupBy(extRes.recordset, (e) => norm(e.full_name)),
 		topics: topicsRes.recordset.map((t) => ({ ...t, norm_title: norm(t.title) })),
 		existingSeatSets,
 	};
@@ -455,16 +442,20 @@ const importExcel = async ({ buffer, round_id, dry_run }, actorId) => {
 				actorId,
 				opts,
 			);
+			// Mỗi buổi 1 câu UPDATE (đề tài vừa gán ở trên — mỗi đề tài chỉ khớp 1 dòng file)
+			const bySession = groupBy(
+				assignable.filter((t) => t.session),
+				(t) => t.session,
+			);
+			for (const [session, list] of bySession) {
+				await councilAssignmentService.setSessionsInTx(
+					tx,
+					councilId,
+					list.map((t) => t.matched.id),
+					session,
+				);
+			}
 			for (const t of assignable) {
-				if (t.session) {
-					await councilAssignmentService.setTopicSession(
-						councilId,
-						t.matched.id,
-						t.session,
-						actorId,
-						opts,
-					);
-				}
 				for (const s of t.substitutes) {
 					// Ghế thay thế chỉ hỗ trợ người trong viện (bảng chỉ có user_id)
 					if (s.matched?.type === 'user') {

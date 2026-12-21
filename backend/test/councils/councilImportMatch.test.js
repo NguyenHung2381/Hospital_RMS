@@ -252,8 +252,8 @@ test('file bổ sung cho hội đồng đã có: gán đề tài mới vào hộ
 	assert.deepEqual(assignedTopicIds(), ['DT2']);
 	const session = writes(/^\s*UPDATE topics SET session/);
 	assert.deepEqual(
-		session.map((l) => [l.inputs.council_id, l.inputs.topic_id, l.inputs.session]),
-		[['HD_OLD', 'DT2', 'morning']],
+		session.map((l) => [l.inputs.council_id, l.inputs.id0, l.inputs.id1, l.inputs.session]),
+		[['HD_OLD', 'DT2', undefined, 'morning']],
 	);
 });
 

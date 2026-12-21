@@ -1,8 +1,8 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const logger = require('../config/logger');
 const { UPLOADS_ROOT } = require('./uploadPaths');
+const { loadHexKey } = require('./hexKey');
 
 // Mã hóa file giấy tờ cá nhân lưu trên đĩa (ảnh / bản chụp CCCD, bằng cấp, chứng chỉ hành nghề,
 // quyết định cử đi học, tờ trình...) bằng AES-256-GCM — lộ riêng thư mục uploads hay bản sao lưu
@@ -42,29 +42,12 @@ let _key = null;
 const keyFile = () => path.resolve(process.env.SECRETS_DIR || 'secrets', 'files.key');
 
 const loadKey = () => {
-	if (_key) return _key;
-	const fromEnv = process.env.FILES_ENC_KEY;
-	if (fromEnv) {
-		if (!/^[0-9a-fA-F]{64}$/.test(fromEnv))
-			throw new Error('FILES_ENC_KEY phải là 64 ký tự hex (32 byte)');
-		_key = Buffer.from(fromEnv, 'hex');
-		return _key;
-	}
-	const file = keyFile();
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	try {
-		// 'wx' = chỉ tạo nếu chưa có (không kiểm tra trước rồi mới ghi — tránh race) — 2 tiến trình
-		// khởi động cùng lúc không ghi đè nhau
-		fs.writeFileSync(file, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 });
-		logger.info(
+	_key ??= loadHexKey({
+		envName: 'FILES_ENC_KEY',
+		keyFile,
+		createdMessage: (file) =>
 			`🔑 Đã sinh khóa mã hóa file giấy tờ tại ${file} — nhớ sao lưu (mất khóa = mất file).`,
-		);
-	} catch (err) {
-		if (err.code !== 'EEXIST') throw err;
-	}
-	const hex = fs.readFileSync(file, 'utf8').trim();
-	if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error(`File khóa ${file} không hợp lệ`);
-	_key = Buffer.from(hex, 'hex');
+	});
 	return _key;
 };
 

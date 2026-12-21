@@ -41,44 +41,35 @@ const dataRequests = requireFeature('DATA_REQUESTS');
 
 // Cổng công khai không đăng nhập — mọi endpoint ở đây PHẢI được rate-limit
 // theo IP, mirror loginLimiter ở modules/auth/auth.routes.js.
-const registerLimiter = rateLimit({
-	name: 'register',
-	windowMs: 15 * 60 * 1000,
-	limit: 10,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau ít phút.' },
-});
+// Giới hạn theo IP trong cửa sổ 15 phút; `name` là khóa đếm trên Redis — không đổi.
+const ipLimiter = (name, limit, message, extra = {}) =>
+	rateLimit({
+		name,
+		windowMs: 15 * 60 * 1000,
+		limit,
+		...extra,
+		standardHeaders: true,
+		legacyHeaders: false,
+		message: { success: false, message },
+	});
+const TOO_MANY = 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.';
+const TOO_MANY_LOOKUPS = 'Quá nhiều lượt tra cứu. Vui lòng thử lại sau ít phút.';
+const TOO_MANY_WRONG = 'Tra cứu sai quá nhiều lần. Vui lòng thử lại sau ít phút.';
+
+const registerLimiter = ipLimiter(
+	'register',
+	10,
+	'Quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau ít phút.',
+);
 
 // Tra cứu theo CCCD bị giới hạn chặt hơn đăng ký — hạn chế dò quét CCCD hàng loạt.
-const lookupLimiter = rateLimit({
-	name: 'lookup',
-	windowMs: 15 * 60 * 1000,
-	limit: 8,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều lượt tra cứu. Vui lòng thử lại sau ít phút.' },
-});
+const lookupLimiter = ipLimiter('lookup', 8, TOO_MANY_LOOKUPS);
 
-const captchaLimiter = rateLimit({
-	name: 'captcha',
-	windowMs: 15 * 60 * 1000,
-	limit: 30,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.' },
-});
+const captchaLimiter = ipLimiter('captcha', 30, TOO_MANY);
 
 // Tra cứu hồ sơ theo mã — nới hơn lookupLimiter (CCCD) vì mã ở đây (topic id)
 // không phải dữ liệu cá nhân, chỉ giới hạn để chặn dò quét.
-const codeLookupLimiter = rateLimit({
-	name: 'codeLookup',
-	windowMs: 15 * 60 * 1000,
-	limit: 20,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều lượt tra cứu. Vui lòng thử lại sau ít phút.' },
-});
+const codeLookupLimiter = ipLimiter('codeLookup', 20, TOO_MANY_LOOKUPS);
 
 router.get('/captcha', captchaLimiter, ctrl.getCaptcha);
 // Công tắc chức năng mà cổng công khai cần biết để ẩn mục menu / phần trang (không lộ gì khác)
@@ -124,68 +115,28 @@ router.post(
 // ─── Đăng ký khóa đào tạo liên tục (nội viện / ngoại viện) ──────────────────
 // Kiểm cứng: courseRegistration.validators.js; bắt buộc theo Cấu hình form 'course_registration'
 // (khóa ĐTLT) hoặc 'practice_registration' (đợt thực hành GPHN) — registrationFormKind.js.
-const regRulesLimiter = rateLimit({
-	name: 'courseRegRules',
-	windowMs: 15 * 60 * 1000,
-	limit: 120,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.' },
-});
+const regRulesLimiter = ipLimiter('courseRegRules', 120, TOO_MANY);
 // Tra nhân viên: mã NV + họ tên (như hội nghị) — chặt hơn hội nghị vì không phải
 // cả hội trường dùng chung 1 IP
-const regStaffLimiter = rateLimit({
-	name: 'courseRegStaff',
-	windowMs: 15 * 60 * 1000,
-	limit: 20,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều lượt tra cứu. Vui lòng thử lại sau ít phút.' },
-});
+const regStaffLimiter = ipLimiter('courseRegStaff', 20, TOO_MANY_LOOKUPS);
 // Tra cứu / nộp hồ sơ / sửa bản khai theo mã đăng ký (kèm CCCD/email) — như tra cứu theo CCCD
-const regCodeLimiter = rateLimit({
-	name: 'courseRegCode',
-	windowMs: 15 * 60 * 1000,
-	limit: 20,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều lượt tra cứu. Vui lòng thử lại sau ít phút.' },
-});
+const regCodeLimiter = ipLimiter('courseRegCode', 20, TOO_MANY_LOOKUPS);
 // Đơn / tờ trình nháp của nội viện: sinh .docx tốn CPU ⇒ giới hạn riêng theo IP (ngoài giới hạn theo mã NV)
-const regDraftLimiter = rateLimit({
-	name: 'courseRegDraft',
-	windowMs: 15 * 60 * 1000,
-	limit: 30,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: {
-		success: false,
-		message: 'Quá nhiều lượt tạo giấy tờ. Vui lòng thử lại sau ít phút.',
-	},
-});
+const regDraftLimiter = ipLimiter(
+	'courseRegDraft',
+	30,
+	'Quá nhiều lượt tạo giấy tờ. Vui lòng thử lại sau ít phút.',
+);
 // Kiểm trước file vừa chọn trên form (OCR — tốn CPU): mỗi đơn ≤ 4 file, cho đổi file vài lần.
 // Số lượt chạy CÙNG LÚC toàn hệ thống còn bị chặn riêng (docCheckPrecheck.SLOTS).
-const regPrecheckLimiter = rateLimit({
-	name: 'courseRegPrecheck',
-	windowMs: 15 * 60 * 1000,
-	limit: 40,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: {
-		success: false,
-		message: 'Quá nhiều lượt kiểm tra file. Vui lòng thử lại sau ít phút.',
-	},
-});
+const regPrecheckLimiter = ipLimiter(
+	'courseRegPrecheck',
+	40,
+	'Quá nhiều lượt kiểm tra file. Vui lòng thử lại sau ít phút.',
+);
 // Theo dõi đơn đăng ký chỉ bằng số CCCD — cùng mức với tra theo mã (nhân viên cả viện có thể
 // dùng chung 1 IP); dò theo từng CCCD còn bị ngân sách lượt sai ở controller chặn.
-const regNidLimiter = rateLimit({
-	name: 'courseRegNid',
-	windowMs: 15 * 60 * 1000,
-	limit: 20,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều lượt tra cứu. Vui lòng thử lại sau ít phút.' },
-});
+const regNidLimiter = ipLimiter('courseRegNid', 20, TOO_MANY_LOOKUPS);
 const registrationCode = param('code').isString().isLength({ min: 1, max: 32 });
 const registrationFileKind = param('kind')
 	.isIn(UPLOADABLE_KINDS)
@@ -428,44 +379,25 @@ router.get(
 // ─── Hội nghị: đăng ký qua QR, vé QR, bài test cuối buổi ───────────────────
 // Người tham dự thường dùng chung wifi hội trường (cùng IP) — giới hạn nới hơn
 // các form khác. Mã token/vé là 128-bit ngẫu nhiên nên không lo dò quét.
-const seminarLimiter = rateLimit({
-	name: 'seminar',
-	windowMs: 15 * 60 * 1000,
-	limit: 2000,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.' },
-});
+const seminarLimiter = ipLimiter('seminar', 2000, TOO_MANY);
 // Tra lại vé bằng họ tên + ngày sinh: chỉ đếm lượt tra SAI (người cả hội trường chung IP
 // tra đúng không bị chặn) — đủ để không dò ngày sinh của một cái tên.
-const seminarTicketLookupLimiter = rateLimit({
-	name: 'seminar-ticket-lookup',
-	windowMs: 15 * 60 * 1000,
-	limit: 20,
+const seminarTicketLookupLimiter = ipLimiter('seminar-ticket-lookup', 20, TOO_MANY_WRONG, {
 	skipSuccessfulRequests: true,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Tra cứu sai quá nhiều lần. Vui lòng thử lại sau ít phút.' },
 });
 // Tra nhân viên (họ tên + mã NV) khi đăng ký: cũng chỉ đếm lượt tra SAI — mã NV ít chữ số,
 // không được để giới hạn 2000 lượt của seminarLimiter (vốn tính cho mã 128-bit) thành chỗ dò.
-const seminarStaffLookupLimiter = rateLimit({
-	name: 'seminar-staff-lookup',
-	windowMs: 15 * 60 * 1000,
-	limit: 20,
+const seminarStaffLookupLimiter = ipLimiter('seminar-staff-lookup', 20, TOO_MANY_WRONG, {
 	skipSuccessfulRequests: true,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Tra cứu sai quá nhiều lần. Vui lòng thử lại sau ít phút.' },
 });
-const seminarToken = param('token')
-	.isString()
-	.matches(/^[a-f0-9]{32}$/)
-	.withMessage('Link đăng ký không đúng');
-const ticketCode = param('code')
-	.isString()
-	.matches(/^[a-f0-9]{32}$/)
-	.withMessage('Mã vé không đúng');
+// Mã / token 128-bit ngẫu nhiên (32 ký tự hex) trên đường dẫn
+const hex32Param = (name, message) =>
+	param(name)
+		.isString()
+		.matches(/^[a-f0-9]{32}$/)
+		.withMessage(message);
+const seminarToken = hex32Param('token', 'Link đăng ký không đúng');
+const ticketCode = hex32Param('code', 'Mã vé không đúng');
 const seminarTestId = param('testId')
 	.isString()
 	.matches(/^[A-Za-z0-9]{1,20}$/)
@@ -597,14 +529,8 @@ router.post(
 );
 
 // QR chung của 1 đề kiểm tra (seminarTestQrService): quét → nhập họ tên → làm bài
-const testQrToken = param('token')
-	.isString()
-	.matches(/^[a-f0-9]{32}$/)
-	.withMessage('Link bài kiểm tra không đúng');
-const attemptCode = param('code')
-	.isString()
-	.matches(/^[a-f0-9]{32}$/)
-	.withMessage('Mã lượt làm bài không đúng');
+const testQrToken = hex32Param('token', 'Link bài kiểm tra không đúng');
+const attemptCode = hex32Param('code', 'Mã lượt làm bài không đúng');
 router.get(
 	'/seminar-test-qr/:token',
 	seminar,

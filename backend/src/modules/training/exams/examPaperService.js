@@ -97,11 +97,10 @@ const setPaperGraders = async (paperId, lecturerIds, actorId) => {
 };
 
 // 1 câu INSERT cho cả bộ (trước đây 1 round-trip / câu hỏi). sort_order = vị trí
-// trong ids; id không có trong ngân hàng / sai loại câu thì bỏ qua.
-const insertPaperQuestions = async (paperId, ids, codeNo, actorId, onlyType = null) => {
+// trong ids; id không có trong ngân hàng / sai loại câu thì bỏ qua. Ghi trong transaction tx.
+const insertPaperQuestions = async (tx, paperId, ids, codeNo, actorId, onlyType = null) => {
 	if (!ids.length) return;
-	const pool = await getPool();
-	await pool
+	await tx
 		.request()
 		.input('paper_id', sql.VarChar(20), paperId)
 		.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids))
@@ -116,7 +115,14 @@ const insertPaperQuestions = async (paperId, ids, codeNo, actorId, onlyType = nu
     `);
 };
 
-// Đề chọn câu tay
+// Xóa bộ câu cũ của đề trong transaction tx
+const deletePaperQuestions = (tx, paperId) =>
+	tx
+		.request()
+		.input('paper_id', sql.VarChar(20), paperId)
+		.query('DELETE FROM exam_paper_questions WHERE paper_id = @paper_id');
+
+// Đề chọn câu tay. Xóa bộ cũ + ghi bộ mới trong 1 transaction: lỗi giữa chừng thì đề giữ bộ cũ.
 const setPaperQuestions = async (paperId, questionIds, actorId) => {
 	const pool = await getPool();
 	const paperType = (
@@ -125,18 +131,27 @@ const setPaperQuestions = async (paperId, questionIds, actorId) => {
 			.input('id', sql.VarChar(20), paperId)
 			.query('SELECT paper_type FROM exam_papers WHERE id = @id')
 	).recordset[0]?.paper_type;
-	await pool
-		.request()
-		.input('paper_id', sql.VarChar(20), paperId)
-		.query('DELETE FROM exam_paper_questions WHERE paper_id = @paper_id');
 	const ids = [...new Set((questionIds || []).filter(Boolean))];
-	await insertPaperQuestions(paperId, ids, null, actorId, PAPER_QUESTION_TYPE[paperType] || null);
+	await withTransaction(async (tx) => {
+		await deletePaperQuestions(tx, paperId);
+		await insertPaperQuestions(
+			tx,
+			paperId,
+			ids,
+			null,
+			actorId,
+			PAPER_QUESTION_TYPE[paperType] || null,
+		);
+	});
 	broadcast('update', { entity: 'exam_paper' });
 	return listPaperQuestionsFull(paperId);
 };
 
 // Đề chung (shuffled) / nhiều mã đề (codes): bốc sẵn khi lưu đề. Mỗi HV 1 đề (per_trainee):
-// bốc lúc bắt đầu làm — ở đây chỉ kiểm tra ngân hàng đủ câu.
+// bốc lúc bắt đầu làm — ở đây chỉ kiểm tra ngân hàng đủ câu (và xóa bộ câu cũ).
+// Bốc xong hết mới ghi: xóa bộ cũ + ghi bộ mới trong 1 transaction (lỗi ghi giữa chừng thì
+// đề giữ bộ cũ). Ngân hàng không đủ câu ⇒ vẫn xóa bộ cũ rồi báo lỗi: updatePaper đã lưu cấu
+// hình mới, bộ câu cũ không còn khớp ⇒ để đề trống (chặn thi) thay vì thi theo bộ cũ.
 const generatePaperQuestions = async (paperId, actorId) => {
 	const pool = await getPool();
 	const paper = (
@@ -145,23 +160,37 @@ const generatePaperQuestions = async (paperId, actorId) => {
 			.input('id', sql.VarChar(20), paperId)
 			.query('SELECT * FROM exam_papers WHERE id = @id')
 	).recordset[0];
-	await pool
-		.request()
-		.input('paper_id', sql.VarChar(20), paperId)
-		.query('DELETE FROM exam_paper_questions WHERE paper_id = @paper_id');
 	const bank = await bankOf(paper);
 	const rand = seededRandom(`${paperId}:${Date.now()}`);
-	if (paper.code_mode === 'per_trainee') {
-		drawSet(paper, bank, new Set(), rand);
-		return;
+	/** @type {string[][]} bộ câu của từng mã đề (mã k = sets[k - 1]) */
+	const sets = [];
+	try {
+		if (paper.code_mode === 'per_trainee') {
+			drawSet(paper, bank, new Set(), rand);
+		} else {
+			const codes = paper.code_mode === 'codes' ? Math.max(1, paper.code_count || 2) : 1;
+			const used = new Set();
+			for (let k = 1; k <= codes; k++) {
+				const ids = drawSet(paper, bank, used, rand); // các mã đề khác nhau nhiều nhất có thể
+				ids.forEach((id) => used.add(id));
+				sets.push(ids);
+			}
+		}
+	} catch (err) {
+		await withTransaction((tx) => deletePaperQuestions(tx, paperId));
+		throw err;
 	}
-	const codes = paper.code_mode === 'codes' ? Math.max(1, paper.code_count || 2) : 1;
-	const used = new Set();
-	for (let k = 1; k <= codes; k++) {
-		const ids = drawSet(paper, bank, used, rand); // các mã đề khác nhau nhiều nhất có thể
-		ids.forEach((id) => used.add(id));
-		await insertPaperQuestions(paperId, ids, paper.code_mode === 'codes' ? k : null, actorId);
-	}
+	await withTransaction(async (tx) => {
+		await deletePaperQuestions(tx, paperId);
+		for (const [i, ids] of sets.entries())
+			await insertPaperQuestions(
+				tx,
+				paperId,
+				ids,
+				paper.code_mode === 'codes' ? i + 1 : null,
+				actorId,
+			);
+	});
 };
 
 const GEN_FIELDS = [

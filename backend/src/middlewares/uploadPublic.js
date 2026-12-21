@@ -2,14 +2,22 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { dynamicMulter, extensionFilter } = require('./upload');
-const { secureUpload } = require('./secureUpload');
+const { secureUpload, collectFiles } = require('./secureUpload');
 
-const { UPLOADS_ROOT, uniqueFilename, moveUploadedFiles } = require('../utils/uploadPaths');
+const { UPLOADS_ROOT, uniqueFilename } = require('../utils/uploadPaths');
 const { httpError } = require('../utils/httpError');
 // Chưa có mã đề tài/học viên lúc nhận file (bản ghi tạo sau khi qua captcha +
 // kiểm tra nghiệp vụ) ⇒ ghi tạm vào _tmp/public, service chuyển sang thư mục
 // chính thức (uploads/topics/<id>, uploads/training/trainee_document/<id>).
 const TMP_DIR = path.join(UPLOADS_ROOT, '_tmp', 'public');
+// Dùng chung với uploadRegistration.js (form đăng ký khóa ĐTLT)
+const tmpStorage = multer.diskStorage({
+	destination: (_req, _file, cb) => {
+		fs.mkdirSync(TMP_DIR, { recursive: true });
+		cb(null, TMP_DIR);
+	},
+	filename: (_req, file, cb) => cb(null, uniqueFilename(file.originalname)),
+});
 
 const MAX_FILES = 10;
 
@@ -18,13 +26,7 @@ const instance = dynamicMulter((policy) => ({
 	maxSizeMB: policy.maxSizeMB,
 	maxFiles: MAX_FILES,
 	options: {
-		storage: multer.diskStorage({
-			destination: (_req, _file, cb) => {
-				fs.mkdirSync(TMP_DIR, { recursive: true });
-				cb(null, TMP_DIR);
-			},
-			filename: (_req, file, cb) => cb(null, uniqueFilename(file.originalname)),
-		}),
+		storage: tmpStorage,
 		limits: { fileSize: policy.maxSizeMB * 1024 * 1024, files: MAX_FILES, fields: 20 },
 		fileFilter: extensionFilter(policy.extensions, false),
 	},
@@ -39,19 +41,12 @@ const [precheck, multerMw, verify] = secureUpload(instance, {
 // File tạm chưa được service chuyển đi (lỗi validate, sai captcha, honeypot,
 // lỗi nghiệp vụ...) ⇒ xóa khi trả response. File đã chuyển thì unlink lỗi ENOENT, bỏ qua.
 // Nhận cả req.file (single), req.files dạng mảng (array) lẫn dạng object (fields).
-const tmpFiles = (req) => {
-	if (req.file) return [req.file];
-	if (Array.isArray(req.files)) return req.files;
-	if (req.files && typeof req.files === 'object') return Object.values(req.files).flat();
-	return [];
-};
-
 const cleanupTmp = (req, res, next) => {
 	let done = false;
 	const cleanup = () => {
 		if (done) return;
 		done = true;
-		for (const f of tmpFiles(req)) {
+		for (const f of collectFiles(req)) {
 			if (f.path) fs.promises.unlink(f.path).catch(() => {});
 		}
 	};
@@ -82,7 +77,5 @@ module.exports = {
 	publicUpload,
 	cleanupTmp,
 	parseDataField,
-	moveUploadedFiles,
-	UPLOADS_ROOT,
-	MAX_FILES,
+	tmpStorage,
 };

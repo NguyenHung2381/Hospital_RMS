@@ -11,6 +11,7 @@ const { getPool, sql, crossApply } = require('../../../config/db');
 const { scopeOf } = require('../../../permissions/authz');
 const { httpError } = require('../../../utils/httpError');
 const { todayKeyVN } = require('../../../utils/vnDate');
+const { addDays } = require('../../../utils/attendanceShift');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
 const { maxMentorLoad } = require('./enrollmentRotationService');
 
@@ -18,12 +19,6 @@ const NO_DEPARTMENT = 'Chưa chọn khoa';
 const NO_MENTOR = 'Chưa phân công NHD';
 const TRANSFER_DAYS = 7;
 const TRANSFER_DAYS_MAX = 60;
-
-const addDays = (ymd, n) => {
-	const d = new Date(`${ymd}T00:00:00Z`);
-	d.setUTCDate(d.getUTCDate() + n);
-	return d.toISOString().slice(0, 10);
-};
 
 // Nhóm khóa rỗng (chưa chọn khoa / chưa phân công NHD) xuống cuối
 const emptyLast = (a, b) => Number(a.key === '') - Number(b.key === '');

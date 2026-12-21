@@ -24,6 +24,7 @@ const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const classZaloGroupService = require('./classZaloGroupService');
 const enrollmentEventService = require('./enrollmentEventService');
 // require muộn — admissionEmail.js dùng CLASS_JOIN_SQL / APPLIES_SQL của file này (vòng require).
+// Giữ thân hàm dạng khối: `() => require(...)` thì check.js deps không coi là require muộn.
 const admissionEmail = () => {
 	return require('./admissionEmail');
 };
@@ -123,10 +124,6 @@ const PROGRAM_CLASS_COLUMNS = `COALESCE(tp.min_capacity, 1) AS class_min,
 /** Chỗ còn trống của lớp (Infinity = không giới hạn). */
 const roomOf = (k) =>
 	k.class_max == null ? Infinity : Math.max(0, k.class_max - k.class_approved);
-
-/** 'open' đã mở · 'ready' đủ tối thiểu, chờ cán bộ mở · 'waiting' chưa đủ. */
-const classStatus = (k) =>
-	k.class_opened_at ? 'open' : k.class_approved >= k.class_min ? 'ready' : 'waiting';
 
 const classesOf = async (courseId, q = null) => {
 	const req = q ? q() : (await getPool()).request();
@@ -234,12 +231,10 @@ const assertRoomForTrainee = async (course, programId, traineeId) => {
 };
 
 /**
- * Vừa thêm `added` học viên đã duyệt ⇒ lớp chưa mở vừa vượt qua sĩ số tối thiểu
- * thì báo cán bộ tạo khóa vào bấm "Mở lớp".
+ * Vừa thêm `added` học viên đã duyệt vào lớp k (đã đọc sẵn) ⇒ lớp chưa mở vừa vượt qua sĩ số
+ * tối thiểu thì báo cán bộ tạo khóa vào bấm "Mở lớp".
  */
-const notifyIfReady = async (courseId, programId, added = 1, classId = null) => {
-	if (!programId) return;
-	const k = await classOf(courseId, programId, classId);
+const notifyClassReady = async (courseId, k, added) => {
 	if (!k?.class_rule || k.class_opened_at || !k.created_by) return;
 	if (!(k.class_approved >= k.class_min && k.class_approved - added < k.class_min)) return;
 	await notificationService.push('course_class', `Lớp ${classLabel(k)} đủ sĩ số`, [k.created_by], {
@@ -247,6 +242,26 @@ const notifyIfReady = async (courseId, programId, added = 1, classId = null) => 
 		refId: courseId,
 		refType: 'course',
 	});
+};
+
+/** Như notifyClassReady, tự đọc lớp (classId, không có thì lớp 1 của chương trình). */
+const notifyIfReady = async (courseId, programId, added = 1, classId = null) => {
+	if (!programId) return;
+	await notifyClassReady(courseId, await classOf(courseId, programId, classId), added);
+};
+
+/**
+ * Như notifyIfReady cho nhiều lớp vừa nhận người (added: [[programId, số người, classId]]):
+ * đọc các lớp của khóa 1 lần. Lỗi được chuyển cho onError (lỗi 1 lớp không chặn lớp sau) —
+ * gọi sau giao dịch, lỗi báo tin không được làm thao tác (đã ghi) trông như thất bại.
+ */
+const notifyManyIfReady = async (courseId, added, onError) => {
+	if (!added.length) return;
+	const classes = await classesOf(courseId).catch(onError);
+	if (!classes) return;
+	for (const [programId, n, classId] of added)
+		if (programId)
+			await notifyClassReady(courseId, pickClass(classes, programId, classId), n).catch(onError);
 };
 
 // Khóa chung cho mọi thao tác kéo người chờ vào lớp (fillFromWaitlist, waitlistTransferService.transfer),
@@ -319,10 +334,9 @@ const fillFromWaitlist = async (courseId, actorId, { programId = null } = {}) =>
 				),
 		});
 		// Sau giao dịch: lỗi báo tin không được làm thao tác (đã ghi) trông như thất bại
-		for (const [programId, n, classId] of added)
-			await notifyIfReady(courseId, programId, n, classId).catch((err) =>
-				logger.error('[course-class] notify failed:', err.message),
-			);
+		await notifyManyIfReady(courseId, added, (err) =>
+			logger.error('[course-class] notify failed:', err.message),
+		);
 	}
 	return moved;
 };
@@ -569,6 +583,25 @@ const assertClassOpen = async (courseId, subjectId, classId = null) => {
 };
 
 /**
+ * Thêm 1 dòng course_programs (gắn chương trình / mở thêm lớp) trong giao dịch tx — mã sinh tuần
+ * tự (genCourseProgramId) nên mỗi lần 1 dòng. classNo bỏ trống ⇒ để CSDL dùng mặc định (lớp 1).
+ */
+const insertCourseProgram = async (tx, { courseId, programId, actorId, classNo = null }) => {
+	const id = await genCourseProgramId(tx);
+	const req = new sql.Request(tx)
+		.input('new_id', sql.VarChar(20), id)
+		.input('course_id', sql.VarChar(20), courseId)
+		.input('program_id', sql.VarChar(20), programId)
+		.input('actor_id', sql.VarChar(20), actorId);
+	if (classNo != null) req.input('class_no', sql.SmallInt, classNo);
+	const [col, val] = classNo != null ? ['class_no, ', '@class_no, '] : ['', ''];
+	await req.query(`
+        INSERT INTO course_programs (id, course_id, program_id, ${col}status, created_by)
+        VALUES (@new_id, @course_id, @program_id, ${val}'active', @actor_id)`);
+	return id;
+};
+
+/**
  * "Mở thêm lớp": thêm 1 lớp cho chương trình trong khóa (course_programs, class_no kế
  * tiếp) — lúc nào cũng được, không cần các lớp cũ đã đầy (tách lớp để học lịch khác nhau).
  * Người chờ của khóa (nếu có) được kéo vào lớp mới (trong giới hạn sĩ số, ai chờ lâu vào
@@ -583,16 +616,7 @@ const addClass = async (courseId, programId, actorId) => {
 	const classNo = Math.max(...classes.map((k) => k.class_no)) + 1;
 	const newId = await withTransaction(async (tx) => {
 		await lockWaitlist(tx);
-		const id = await genCourseProgramId(tx);
-		await new sql.Request(tx)
-			.input('new_id', sql.VarChar(20), id)
-			.input('course_id', sql.VarChar(20), courseId)
-			.input('program_id', sql.VarChar(20), programId)
-			.input('class_no', sql.SmallInt, classNo)
-			.input('actor_id', sql.VarChar(20), actorId).query(`
-        INSERT INTO course_programs (id, course_id, program_id, class_no, status, created_by)
-        VALUES (@new_id, @course_id, @program_id, @class_no, 'active', @actor_id)`);
-		return id;
+		return insertCourseProgram(tx, { courseId, programId, actorId, classNo });
 	}).catch((err) => {
 		if (constraintName(err) === 'uq_crsprog_course_program_class')
 			throw httpError(409, 'Lớp vừa được mở thêm bởi người khác — tải lại trang để xem.');
@@ -608,7 +632,6 @@ const addClass = async (courseId, programId, actorId) => {
  * giữa các lớp). Lớp đích phải còn chỗ.
  */
 const moveToClass = async (courseId, enrollmentIds, classId, actorId) => {
-	let moved = 0;
 	let target;
 	let movedIds = [];
 	await withTransaction(async (tx) => {
@@ -641,7 +664,6 @@ const moveToClass = async (courseId, enrollmentIds, classId, actorId) => {
 			.input('actor_id', sql.VarChar(20), actorId).query(`
         UPDATE course_enrollments SET class_id = @class_id, updated_at = ${nowSql}, updated_by = @actor_id
         WHERE id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`);
-		moved = rows.length;
 		movedIds = rows;
 	});
 	broadcast('update', { entity: 'course' });
@@ -650,10 +672,10 @@ const moveToClass = async (courseId, enrollmentIds, classId, actorId) => {
 		to: `Lớp ${target.class_no}`,
 		actorId,
 	});
-	await notifyIfReady(courseId, target.program_id, moved, target.class_id);
+	await notifyIfReady(courseId, target.program_id, movedIds.length, target.class_id);
 	// Lớp cũ vừa trống chỗ ⇒ người chờ của khóa được gọi vào.
 	await fillFromWaitlist(courseId, actorId, { programId: target.program_id });
-	return { moved, class_no: target.class_no };
+	return { moved: movedIds.length, class_no: target.class_no };
 };
 
 /**
@@ -715,17 +737,19 @@ module.exports = {
 	WAITLIST_POSITION_SQL,
 	roomOf,
 	classIdOf,
-	classStatus,
 	statusOnApprove,
 	placeOnApprove,
 	addClass,
 	removeClass,
 	moveToClass,
 	notifyIfReady,
+	notifyManyIfReady,
 	fillFromWaitlist,
 	WAITLIST_LOCK,
 	lockWaitlist,
 	classesOf,
+	classesOfProgram,
+	insertCourseProgram,
 	mailTrainees,
 	assertRoomForTrainee,
 	refreshCourse,

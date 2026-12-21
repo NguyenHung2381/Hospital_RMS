@@ -96,17 +96,10 @@ const log = install(async (text, inputs) => {
 		return MEMBER_ROWS[inputs.topic_id] ?? [];
 	if (/FROM topic_related_departments/.test(text)) return [];
 	// ── deadlineGuard
-	if (/SELECT round_id, status, is_legacy FROM topics WHERE id = @tid/.test(text)) {
+	if (/AS is_leader\s+FROM topics t WHERE t\.id = @tid/.test(text)) {
 		const t = TOPICS[inputs.tid];
-		return t ? [t] : [];
-	}
-	if (
-		/SELECT 1 WHERE EXISTS \(SELECT 1 FROM topic_members\s+WHERE topic_id = @tid AND user_id = @uid AND role IN/.test(
-			text,
-		)
-	) {
 		const role = MEMBERSHIP[inputs.tid]?.[inputs.uid];
-		return role === 'leader' || role === 'secretary' ? [{}] : [];
+		return t ? [{ ...t, is_leader: role === 'leader' || role === 'secretary' ? 1 : 0 }] : [];
 	}
 	if (/FROM round_deadlines\s+WHERE round_id = @rid\s+AND deadline_type IN/.test(text))
 		return state.editWindowOpen.has(inputs.rid_topic ?? lastWindowTopic)

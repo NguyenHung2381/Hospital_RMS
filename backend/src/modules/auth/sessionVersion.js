@@ -1,4 +1,4 @@
-const { getPool, sql, queryBatch } = require('../../config/db');
+const { getPool, sql } = require('../../config/db');
 const userStatusCache = require('../../permissions/userStatusCache');
 
 // users.token_version — "phiên bản phiên đăng nhập" của tài khoản. Access token
@@ -16,15 +16,24 @@ const currentTokenVersion = async (userId, pool = null) => {
 	return r.recordset[0]?.token_version ?? 0;
 };
 
-// Trả về version mới.
 const bumpTokenVersion = async (userId, pool = null) => {
 	const p = pool ?? (await getPool());
-	const r = await queryBatch(p.request().input('id', sql.VarChar(20), userId), [
-		`UPDATE users SET token_version = token_version + 1 WHERE id = @id`,
-		`SELECT token_version FROM users WHERE id = @id`,
-	]);
+	await p
+		.request()
+		.input('id', sql.VarChar(20), userId)
+		.query('UPDATE users SET token_version = token_version + 1 WHERE id = @id');
 	userStatusCache.clear(userId); // hiệu lực ngay ở mọi instance
-	return r.recordset[0]?.token_version ?? 0;
 };
 
-module.exports = { currentTokenVersion, bumpTokenVersion };
+// Thu hồi mọi phiên của tài khoản: xóa toàn bộ refresh token RỒI MỚI tăng version —
+// giữ đúng thứ tự này, lần làm mới chạy đua bị tv chặn lại (xem sessionTokenService).
+const revokeAllSessions = async (userId, pool = null) => {
+	const p = pool ?? (await getPool());
+	await p
+		.request()
+		.input('user_id', sql.VarChar(20), userId)
+		.query('DELETE FROM refresh_tokens WHERE user_id = @user_id');
+	await bumpTokenVersion(userId, p);
+};
+
+module.exports = { currentTokenVersion, bumpTokenVersion, revokeAllSessions };

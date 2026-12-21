@@ -63,11 +63,9 @@ const resolveRegistration = (req, opts, factor = req.body) => {
 		service.resolveAccess(code, factor, opts),
 	);
 };
-const withRegistration = (req, _res, opts, factor = req.body) =>
-	resolveRegistration(req, opts, factor);
 
 const getStatus = asyncHandler(async (req, res) => {
-	const reg = await withRegistration(req, res);
+	const reg = await resolveRegistration(req);
 	success(res, await service.getStatus(reg));
 });
 
@@ -102,7 +100,7 @@ const sendDocx = (res, out) => {
 // Đơn đăng ký học (.docx) in từ bản khai đã gửi — như bản quản trị tải. Đơn có CCCD đầy đủ ⇒
 // chỉ nhận CCCD hoặc download_token, không nhận email.
 const downloadApplication = asyncHandler(async (req, res) => {
-	const reg = await withRegistration(req, res, { allowEmail: false });
+	const reg = await resolveRegistration(req, { allowEmail: false });
 	sendDocx(res, await renderApplicationFor(reg));
 });
 
@@ -194,7 +192,7 @@ const registrationAccessGate = async (req, res, next) => {
 // download_token, không nhận email)
 const uploadFile = asyncHandler(async (req, res) => {
 	// registrationAccessGate đã kiểm yếu tố thứ hai trước multer
-	const reg = req.registration ?? (await withRegistration(req, res, { allowEmail: false }));
+	const reg = req.registration ?? (await resolveRegistration(req, { allowEmail: false }));
 	success(res, await service.uploadFile(reg, req.params.kind, req.file), 'Đã nộp hồ sơ.');
 });
 
@@ -216,7 +214,7 @@ const precheckFile = asyncHandler(async (req, res) => {
 
 // Bản khai đầy đủ để điền sẵn form sửa — có CCCD ⇒ chỉ nhận CCCD / download_token như nộp hồ sơ
 const getEditable = asyncHandler(async (req, res) => {
-	const reg = await withRegistration(req, res, { allowEmail: false });
+	const reg = await resolveRegistration(req, { allowEmail: false });
 	success(res, await amendService.getEditable(reg));
 });
 
@@ -224,7 +222,7 @@ const getEditable = asyncHandler(async (req, res) => {
 const amend = asyncHandler(async (req, res) => {
 	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip)))
 		return error(res, CAPTCHA_FAILED, 400);
-	const reg = await withRegistration(req, res, { allowEmail: false }, req.body.access);
+	const reg = await resolveRegistration(req, { allowEmail: false }, req.body.access);
 	const result = await amendService.amend(reg, req.body, req.formCustom, {
 		client: clientOf(req),
 	});
@@ -241,7 +239,7 @@ const amend = asyncHandler(async (req, res) => {
 const createDataRequest = asyncHandler(async (req, res) => {
 	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip)))
 		return error(res, CAPTCHA_FAILED, 400);
-	const reg = await withRegistration(req, res, { allowEmail: false });
+	const reg = await resolveRegistration(req, { allowEmail: false });
 	const created = await dataRequestService.create(reg, req.body, clientOf(req));
 	success(
 		res,
@@ -270,6 +268,8 @@ module.exports = {
 	draftGate,
 	proposalGate,
 	registrationAccessGate,
+	budgetGate,
 	staffChecks,
 	staffMiss,
+	CAPTCHA_FAILED,
 };

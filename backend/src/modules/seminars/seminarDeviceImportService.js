@@ -280,11 +280,14 @@ const resolveWindow = (seminar, earlyMin, input) => {
 const importFromDevice = async (input, actorId) => {
 	const pool = await getPool();
 	const seminar = await loadSeminar(pool, input.seminar_id);
-	const { earlyMin } = await getDeviceSettings();
+	// Các lần tải độc lập (chỉ đọc, trên pool) chạy song song
+	const [{ earlyMin }, methods, devices] = await Promise.all([
+		getDeviceSettings(),
+		attendanceMethods.forSeminarType(seminar.event_type),
+		loadDevices(pool),
+	]);
 	const window = resolveWindow(seminar, earlyMin, input);
-	const methods = await attendanceMethods.forSeminarType(seminar.event_type);
 
-	const devices = await loadDevices(pool);
 	const wanted =
 		Array.isArray(input.device_ids) && input.device_ids.length
 			? new Set(input.device_ids.map(Number))
@@ -303,12 +306,11 @@ const importFromDevice = async (input, actorId) => {
 				.filter((n) => n != null),
 		),
 	];
-	const rows = classify(
-		groups,
-		await loadStaff(pool, sns),
-		await loadParticipants(pool, seminar.id),
-		traineePins,
-	);
+	const [staffBySn, current] = await Promise.all([
+		loadStaff(pool, sns),
+		loadParticipants(pool, seminar.id),
+	]);
+	const rows = classify(groups, staffBySn, current, traineePins);
 	// Tên khai trên máy — giúp nhận ra mã không khớp (devicePeopleService)
 	const deviceNames = await devicePeople.namesFor(
 		deviceIds,
@@ -348,6 +350,7 @@ const importFromDevice = async (input, actorId) => {
 	await attendanceMethods.assertSeminar(seminar.id, 'device');
 	const pick = Array.isArray(input.pins) ? new Set(input.pins.map(String)) : null;
 	const toAdd = rows.filter((r) => r.status === 'new' && (!pick || pick.has(r.pin)));
+	const addedRows = new Set(toAdd);
 	const participationType =
 		seminar.event_type === 'training' && seminar.scope === 'hosted' ? 'trainee' : 'attendee';
 	const { inserted } = await seminarParticipantService.bulkAdd(
@@ -376,7 +379,7 @@ const importFromDevice = async (input, actorId) => {
 	let checkedIn = 0;
 	let linked = 0;
 	for (const r of rows) {
-		const added = toAdd.includes(r);
+		const added = addedRows.has(r);
 		const pid = r.participant?.id ?? (added ? pidByUser.get(r.user.id) : null);
 		if (!pid) continue;
 		const ln = await pool

@@ -145,7 +145,7 @@ const pruneLessonLecturers = async (tx, lessonId) => {
 // Mỗi bài kèm `lecturers` ([{ lecturer_id, full_name, academic_degree, role }], GV chính trước).
 const listLessons = async (programId) => {
 	const pool = await getPool();
-	const r = await pool.request().input('program_id', sql.VarChar(20), programId).query(`
+	const lessonsQuery = pool.request().input('program_id', sql.VarChar(20), programId).query(`
     SELECT lp.id, lp.program_id, lp.display_order,
            pl.id AS lesson_id, pl.code, pl.title, pl.description, pl.is_active,
            pl.theory_hours, pl.practice_hours, pl.total_hours, pl.credits, pl.created_at,
@@ -156,9 +156,10 @@ const listLessons = async (programId) => {
     WHERE lp.program_id = @program_id
     ORDER BY lp.display_order ASC, pl.created_at ASC
   `);
+	const [r, lecturers] = await Promise.all([lessonsQuery, listLessonLecturers(programId)]);
 	if (!r.recordset.length) return r.recordset;
 	const byLesson = new Map();
-	for (const { lesson_id, ...lecturer } of await listLessonLecturers(programId)) {
+	for (const { lesson_id, ...lecturer } of lecturers) {
 		if (!byLesson.has(lesson_id)) byLesson.set(lesson_id, []);
 		byLesson.get(lesson_id).push(lecturer);
 	}

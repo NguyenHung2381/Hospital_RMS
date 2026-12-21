@@ -3,7 +3,6 @@ const {
 	sql,
 	withActorTransaction,
 	actorRequest,
-	withActor,
 	utcNowSql,
 	nowSql,
 	queryBatch,
@@ -212,20 +211,30 @@ const genUserIdInTx = (tx, deptCode) => genUserId(tx, deptCode);
 const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 	const pool = await getPool();
 
-	// --- 1. Kiểm tra đề tài (chỉ đọc, không cần transaction) ---
-	const topicResult = await pool
-		.request()
-		.input('topic_id', sql.VarChar(15), topicId)
-		.query(`SELECT id, status FROM topics WHERE id = @topic_id`);
+	// --- 1. Kiểm tra đề tài + mã khoa (chỉ đọc, không cần transaction) ---
+	const topicResult = await pool.request().input('topic_id', sql.VarChar(15), topicId).query(`
+			SELECT t.id, t.status, t.is_legacy, d.code
+			FROM topics t
+			LEFT JOIN departments d ON d.id = t.department_id
+			WHERE t.id = @topic_id
+		`);
 	const topic = topicResult.recordset[0];
 	if (!topic) {
 		throw httpError(404, 'Không tìm thấy đề tài');
 	}
+	// Đề tài nhập bổ sung: hạn tài khoản theo ngày kết thúc đợt cũ (đã qua) — không cấp
+	if (topic.is_legacy) {
+		throw httpError(400, 'Đề tài nhập bổ sung (đã hoàn thành) không cấp tài khoản thành viên.');
+	}
 	if (topic.status !== 'approved') {
 		throw httpError(400, 'Đề tài chưa được phê duyệt nên chưa thể cấp tài khoản thành viên');
 	}
+	const deptCode = topic.code;
+	if (!deptCode) {
+		throw httpError(400, 'Không xác định được khoa/phòng để tạo tài khoản');
+	}
 
-	// --- 2. Lấy danh sách thành viên cần cấp + mã khoa (chỉ đọc) ---
+	// --- 2. Lấy danh sách thành viên cần cấp (chỉ đọc) ---
 	const membersResult = await pool.request().input('topic_id', sql.VarChar(15), topicId).query(`
 			SELECT tm.id, tm.name AS ho_ten, tm.email, tm.staff_number,
 			       tm.phone_number, tm.position, tm.role,
@@ -243,17 +252,6 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 		? membersResult.recordset.filter((row) => filterIds.has(row.id))
 		: membersResult.recordset;
 
-	const deptCodeResult = await pool.request().input('topic_id', sql.VarChar(15), topicId).query(`
-			SELECT d.code
-			FROM topics t
-			INNER JOIN departments d ON d.id = t.department_id
-			WHERE t.id = @topic_id
-		`);
-	const deptCode = deptCodeResult.recordset[0]?.code;
-	if (!deptCode) {
-		throw httpError(400, 'Không xác định được khoa/phòng để tạo tài khoản');
-	}
-
 	const credentials = [];
 	const skipped = [];
 
@@ -264,20 +262,14 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 		const deptId = member.member_department_id || member.topic_department_id;
 		const roleId = await requireRoleId(member.role === 'leader' ? ROLE.TOPIC_LEADER : ROLE.MEMBER);
 
-		const tx = new sql.Transaction(pool);
-		let began = false;
 		try {
-			await tx.begin();
-			began = true;
-
-			// Ghi actor cho trigger audit (trg_users_audit đọc SESSION_CONTEXT)
-			await withActor(tx, actorId);
-
-			// Tài khoản đã tồn tại (theo topic_member_id / mã NV / email)?
-			const existingUserResult = await new sql.Request(tx)
-				.input('member_id', sql.VarChar(22), member.id)
-				.input('staff_number', sql.Int, staffNumber)
-				.input('email', sql.VarChar(255), member.email || null).query(`
+			// Transaction có người thao tác (trigger audit trg_users_audit đọc ra); lỗi ⇒ rollback
+			const granted = await withActorTransaction(actorId, async (tx) => {
+				// Tài khoản đã tồn tại (theo topic_member_id / mã NV / email)?
+				const existingUserResult = await new sql.Request(tx)
+					.input('member_id', sql.VarChar(22), member.id)
+					.input('staff_number', sql.Int, staffNumber)
+					.input('email', sql.VarChar(255), member.email || null).query(`
 					SELECT u.id, u.username, u.full_name, u.role_id, u.is_active, u.account_expires_at,
 					       u.deactivated_reason, r.code AS role_code,
 					       ${MATCH_KIND_SQL('u', '@member_id', '@staff_number')} AS match_kind
@@ -287,66 +279,66 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 					ORDER BY ${MATCH_ORDER_SQL('u', '@member_id', '@staff_number')}
 					OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
 				`);
-			const existingUser = existingUserResult.recordset[0];
+				const existingUser = existingUserResult.recordset[0];
 
-			// Mã NV / email do người thêm thành viên tự nhập ⇒ chỉ liên kết khi họ tên tài khoản khớp
-			// họ tên thành viên (bỏ dấu, bỏ học vị). Khác tên: không liên kết, không tạo tài khoản mới
-			// trùng mã NV / email — báo người cấp kiểm tra lại (H076/H084). Trước đây khớp mã NV hay
-			// email là liên kết luôn: người khai thành viên gắn được tài khoản của bất kỳ ai vào đề
-			// tài, rồi lần cấp nâng quyền / gia hạn / mở lại tài khoản đó.
-			if (
-				existingUser &&
-				isNameMismatch(member.ho_ten, existingUser.match_kind, existingUser.full_name)
-			) {
-				const by = existingUser.match_kind === 'email' ? 'email' : 'mã NV';
-				throw httpError(
-					409,
-					`Họ tên "${member.ho_ten}" không khớp tài khoản ${existingUser.username} (${existingUser.full_name}) có cùng ${by} — chưa liên kết. Kiểm tra lại họ tên / ${by} của thành viên rồi cấp lại.`,
-					{ code: 'ACCOUNT_NAME_MISMATCH' },
-				);
-			}
-
-			let userId = existingUser?.id;
-			let username = existingUser?.username;
-			let tempPassword = null;
-			let note = null;
-
-			if (!existingUser) {
-				// Khóa "sinh mã" chỉ được giữ tới khi tx ngắn này commit (vài ms sau).
-				userId = await genUserIdInTx(tx, deptCode);
-				if (!userId) {
-					throw httpError(500, 'Không sinh được mã tài khoản mới');
+				// Mã NV / email do người thêm thành viên tự nhập ⇒ chỉ liên kết khi họ tên tài khoản khớp
+				// họ tên thành viên (bỏ dấu, bỏ học vị). Khác tên: không liên kết, không tạo tài khoản mới
+				// trùng mã NV / email — báo người cấp kiểm tra lại (H076/H084). Trước đây khớp mã NV hay
+				// email là liên kết luôn: người khai thành viên gắn được tài khoản của bất kỳ ai vào đề
+				// tài, rồi lần cấp nâng quyền / gia hạn / mở lại tài khoản đó.
+				if (
+					existingUser &&
+					isNameMismatch(member.ho_ten, existingUser.match_kind, existingUser.full_name)
+				) {
+					const by = existingUser.match_kind === 'email' ? 'email' : 'mã NV';
+					throw httpError(
+						409,
+						`Họ tên "${member.ho_ten}" không khớp tài khoản ${existingUser.username} (${existingUser.full_name}) có cùng ${by} — chưa liên kết. Kiểm tra lại họ tên / ${by} của thành viên rồi cấp lại.`,
+						{ code: 'ACCOUNT_NAME_MISMATCH' },
+					);
 				}
-				username = await ensureUniqueUsername(tx, baseUsername, userId);
-				// H040: email trên dòng thành viên do NGƯỜI KHÁC nhập (chủ nhiệm / người đăng ký),
-				// chưa ai xác minh. users.email là kênh nhận mã OTP đặt lại mật khẩu (passwordResetService
-				// tra tài khoản theo email) ⇒ ghi email đó vào tài khoản mới thì ai gõ email của mình vào
-				// dòng thành viên người khác sẽ đặt lại được mật khẩu và chiếm tài khoản vừa cấp.
-				// Cơ chế gọn nhất: tài khoản mới luôn nhận email giả `<mã>@member.local` (như thành viên
-				// không có email — địa chỉ .local không nhận được thư nên không thành kênh nhận OTP). Email
-				// thật chỉ gắn khi quản trị cập nhật trong Quản lý người dùng sau khi xác nhận với chính
-				// người dùng (lúc giao mật khẩu tạm) — đó là bước xác minh. Email vẫn lưu ở dòng thành viên.
-				const storedEmail = `${String(userId).toLowerCase()}@member.local`;
-				if (member.email && String(member.email).trim())
-					note =
-						'Email thành viên chưa được xác minh nên chưa gắn vào tài khoản (chưa dùng được để đặt lại mật khẩu) — xác nhận với người dùng rồi cập nhật email trong Quản lý người dùng.';
 
-				// Mật khẩu = tên đăng nhập — trả cho người cấp (password_plain), bắt đổi ở lần đăng nhập đầu.
-				tempPassword = defaultPassword(username);
-				await new sql.Request(tx)
-					.input('uid', sql.VarChar(20), userId)
-					.input('username', sql.VarChar(100), username)
-					.input('password', sql.VarChar(255), await hashPassword(tempPassword))
-					.input('full_name', sql.NVarChar(255), member.ho_ten)
-					.input('staff_number', sql.Int, staffNumber)
-					.input('email', sql.VarChar(255), storedEmail)
-					.input('phone_number', sql.VarChar(10), member.phone_number || null)
-					.input('position_detail', sql.NVarChar(255), member.position || null)
-					.input('department_id', sql.VarChar(20), deptId)
-					.input('role_id', sql.VarChar(6), roleId)
-					.input('topic_member_id', sql.VarChar(22), member.id)
-					.input('expires_at', sql.Date, member.end_date)
-					.input('actor_id', sql.VarChar(20), actorId).query(`
+				let userId = existingUser?.id;
+				let username = existingUser?.username;
+				let tempPassword = null;
+				let note = null;
+
+				if (!existingUser) {
+					// Khóa "sinh mã" chỉ được giữ tới khi tx ngắn này commit (vài ms sau).
+					userId = await genUserIdInTx(tx, deptCode);
+					if (!userId) {
+						throw httpError(500, 'Không sinh được mã tài khoản mới');
+					}
+					username = await ensureUniqueUsername(tx, baseUsername, userId);
+					// H040: email trên dòng thành viên do NGƯỜI KHÁC nhập (chủ nhiệm / người đăng ký),
+					// chưa ai xác minh. users.email là kênh nhận mã OTP đặt lại mật khẩu (passwordResetService
+					// tra tài khoản theo email) ⇒ ghi email đó vào tài khoản mới thì ai gõ email của mình vào
+					// dòng thành viên người khác sẽ đặt lại được mật khẩu và chiếm tài khoản vừa cấp.
+					// Cơ chế gọn nhất: tài khoản mới luôn nhận email giả `<mã>@member.local` (như thành viên
+					// không có email — địa chỉ .local không nhận được thư nên không thành kênh nhận OTP). Email
+					// thật chỉ gắn khi quản trị cập nhật trong Quản lý người dùng sau khi xác nhận với chính
+					// người dùng (lúc giao mật khẩu tạm) — đó là bước xác minh. Email vẫn lưu ở dòng thành viên.
+					const storedEmail = `${String(userId).toLowerCase()}@member.local`;
+					if (member.email && String(member.email).trim())
+						note =
+							'Email thành viên chưa được xác minh nên chưa gắn vào tài khoản (chưa dùng được để đặt lại mật khẩu) — xác nhận với người dùng rồi cập nhật email trong Quản lý người dùng.';
+
+					// Mật khẩu = tên đăng nhập — trả cho người cấp (password_plain), bắt đổi ở lần đăng nhập đầu.
+					tempPassword = defaultPassword(username);
+					await new sql.Request(tx)
+						.input('uid', sql.VarChar(20), userId)
+						.input('username', sql.VarChar(100), username)
+						.input('password', sql.VarChar(255), await hashPassword(tempPassword))
+						.input('full_name', sql.NVarChar(255), member.ho_ten)
+						.input('staff_number', sql.Int, staffNumber)
+						.input('email', sql.VarChar(255), storedEmail)
+						.input('phone_number', sql.VarChar(10), member.phone_number || null)
+						.input('position_detail', sql.NVarChar(255), member.position || null)
+						.input('department_id', sql.VarChar(20), deptId)
+						.input('role_id', sql.VarChar(6), roleId)
+						.input('topic_member_id', sql.VarChar(22), member.id)
+						.input('expires_at', sql.Date, member.end_date)
+						.input('actor_id', sql.VarChar(20), actorId).query(`
 					INSERT INTO users (
 						id, username, password, full_name, staff_number, email,
 						phone_number, position_detail, department_id, role_id,
@@ -359,46 +351,50 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 						@topic_member_id, @expires_at, @actor_id, 'true', ${utcNowSql}
 					)
 				`);
-			} else {
-				// Tài khoản ĐÃ CÓ (khớp mã NV / email — dữ liệu người thêm thành viên tự
-				// nhập): trước đây bị ghi đè mật khẩu, vai trò, khoa, username, hạn dùng
-				// và bật lại is_active ⇒ người cấp tài khoản chiếm / hạ quyền / đặt hạn
-				// hết hiệu lực được cho BẤT KỲ tài khoản nào, kể cả quản trị. Giờ:
-				//   - Không bao giờ đổi mật khẩu, username, khoa, họ tên, email.
-				//   - Chỉ tài khoản đề tài (member / topic_leader) mới được nâng lên chủ
-				//     nhiệm (không hạ), gia hạn (chỉ kéo dài) và mở lại khi bị khóa vì HẾT HẠN
-				//     (users.deactivated_reason = 'expired', do job đặt) và nay đã quá hạn.
-				//     Tài khoản bị quản trị khóa tay (lý do khác / không có) thì giữ nguyên —
-				//     cần quản trị mở; trước đây chỉ xét "đang khóa + quá hạn" nên khóa tay
-				//     của quản trị cũng bị mở lại.
-				//   - Vai trò khác (quản trị, trưởng khoa, hội đồng...): chỉ liên kết.
-				const isTopicAccount = [ROLE.MEMBER, ROLE.TOPIC_LEADER].includes(existingUser.role_code);
-				const expired =
-					!!existingUser.account_expires_at &&
-					new Date(existingUser.account_expires_at) < new Date();
-				const reopenable = expired && existingUser.deactivated_reason === 'expired';
-				// H077: chỉ khớp qua EMAIL (mã NV không khớp / thành viên không có mã NV) ⇒ không
-				// điền mã NV, SĐT, chức vụ do người khai nhập vào các ô đang trống của tài khoản —
-				// mã NV là yếu tố định danh ở cổng hội nghị / khóa học. Khớp theo mã NV hoặc tài
-				// khoản đã gắn với chính dòng này (và họ tên đã khớp ở trên) thì điền như cũ.
-				const fillIdentity = existingUser.match_kind !== 'email';
-				const req = new sql.Request(tx)
-					.input('uid', sql.VarChar(20), userId)
-					.input('topic_member_id', sql.VarChar(22), member.id)
-					.input('staff_number', sql.Int, fillIdentity ? staffNumber : null)
-					.input('phone_number', sql.VarChar(10), fillIdentity ? member.phone_number || null : null)
-					.input(
-						'position_detail',
-						sql.NVarChar(255),
-						fillIdentity ? member.position || null : null,
-					)
-					.input('actor_id', sql.VarChar(20), actorId);
+				} else {
+					// Tài khoản ĐÃ CÓ (khớp mã NV / email — dữ liệu người thêm thành viên tự
+					// nhập): trước đây bị ghi đè mật khẩu, vai trò, khoa, username, hạn dùng
+					// và bật lại is_active ⇒ người cấp tài khoản chiếm / hạ quyền / đặt hạn
+					// hết hiệu lực được cho BẤT KỲ tài khoản nào, kể cả quản trị. Giờ:
+					//   - Không bao giờ đổi mật khẩu, username, khoa, họ tên, email.
+					//   - Chỉ tài khoản đề tài (member / topic_leader) mới được nâng lên chủ
+					//     nhiệm (không hạ), gia hạn (chỉ kéo dài) và mở lại khi bị khóa vì HẾT HẠN
+					//     (users.deactivated_reason = 'expired', do job đặt) và nay đã quá hạn.
+					//     Tài khoản bị quản trị khóa tay (lý do khác / không có) thì giữ nguyên —
+					//     cần quản trị mở; trước đây chỉ xét "đang khóa + quá hạn" nên khóa tay
+					//     của quản trị cũng bị mở lại.
+					//   - Vai trò khác (quản trị, trưởng khoa, hội đồng...): chỉ liên kết.
+					const isTopicAccount = [ROLE.MEMBER, ROLE.TOPIC_LEADER].includes(existingUser.role_code);
+					const expired =
+						!!existingUser.account_expires_at &&
+						new Date(existingUser.account_expires_at) < new Date();
+					const reopenable = expired && existingUser.deactivated_reason === 'expired';
+					// H077: chỉ khớp qua EMAIL (mã NV không khớp / thành viên không có mã NV) ⇒ không
+					// điền mã NV, SĐT, chức vụ do người khai nhập vào các ô đang trống của tài khoản —
+					// mã NV là yếu tố định danh ở cổng hội nghị / khóa học. Khớp theo mã NV hoặc tài
+					// khoản đã gắn với chính dòng này (và họ tên đã khớp ở trên) thì điền như cũ.
+					const fillIdentity = existingUser.match_kind !== 'email';
+					const req = new sql.Request(tx)
+						.input('uid', sql.VarChar(20), userId)
+						.input('topic_member_id', sql.VarChar(22), member.id)
+						.input('staff_number', sql.Int, fillIdentity ? staffNumber : null)
+						.input(
+							'phone_number',
+							sql.VarChar(10),
+							fillIdentity ? member.phone_number || null : null,
+						)
+						.input(
+							'position_detail',
+							sql.NVarChar(255),
+							fillIdentity ? member.position || null : null,
+						)
+						.input('actor_id', sql.VarChar(20), actorId);
 
-				if (isTopicAccount) {
-					const nextRoleId = member.role === 'leader' ? roleId : existingUser.role_id;
-					await req
-						.input('role_id', sql.VarChar(6), nextRoleId)
-						.input('expires_at', sql.Date, member.end_date).query(`
+					if (isTopicAccount) {
+						const nextRoleId = member.role === 'leader' ? roleId : existingUser.role_id;
+						await req
+							.input('role_id', sql.VarChar(6), nextRoleId)
+							.input('expires_at', sql.Date, member.end_date).query(`
 						UPDATE users
 						SET role_id = @role_id,
 						    is_active = CASE
@@ -421,24 +417,24 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 						    updated_by = @actor_id
 						WHERE id = @uid
 					`);
-					if (!existingUser.is_active && !reopenable)
-						note = 'Tài khoản đang bị khóa — cần quản trị kích hoạt lại';
-				} else {
-					await req.query(`
+						if (!existingUser.is_active && !reopenable)
+							note = 'Tài khoản đang bị khóa — cần quản trị kích hoạt lại';
+					} else {
+						await req.query(`
 						UPDATE users
 						SET topic_member_id = @topic_member_id,
 						    updated_at = ${nowSql},
 						    updated_by = @actor_id
 						WHERE id = @uid
 					`);
-					note = 'Dùng tài khoản có sẵn — giữ nguyên vai trò, khoa và trạng thái';
+						note = 'Dùng tài khoản có sẵn — giữ nguyên vai trò, khoa và trạng thái';
+					}
 				}
-			}
 
-			await new sql.Request(tx)
-				.input('member_id', sql.VarChar(22), member.id)
-				.input('uid', sql.VarChar(20), userId)
-				.input('actor_id', sql.VarChar(20), actorId).query(`
+				await new sql.Request(tx)
+					.input('member_id', sql.VarChar(22), member.id)
+					.input('uid', sql.VarChar(20), userId)
+					.input('actor_id', sql.VarChar(20), actorId).query(`
 					UPDATE topic_members
 					SET user_id = @uid,
 					    account_granted = 'true',
@@ -447,8 +443,9 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 					    updated_by = @actor_id
 					WHERE id = @member_id
 				`);
-
-			await tx.commit();
+				return { existingUser, userId, username, tempPassword, note };
+			});
+			const { existingUser, userId, username, tempPassword, note } = granted;
 			// Vai trò / trạng thái có thể vừa đổi — middleware auth đọc lại ngay
 			if (existingUser) userStatusCache.clear(userId);
 
@@ -465,13 +462,6 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 				note,
 			});
 		} catch (err) {
-			if (began) {
-				try {
-					await tx.rollback();
-				} catch {
-					// bỏ qua nếu transaction đã bị abort
-				}
-			}
 			logger.error(`grantAccountsNoEmail: bỏ qua thành viên ${member.id}:`, err.message);
 			skipped.push({
 				member_id: member.id,
@@ -641,8 +631,8 @@ module.exports = {
 	updateMember,
 	deleteMember,
 	grantAccounts: grantAccountsNoEmail,
-	// Helper sinh username dùng chung — export để trainees/traineeUsername.js
-	// (D0) tái dùng thay vì chép lại logic sinh username/mã NV.
+	// Helper sinh username dùng chung — export để users/userService.js tái dùng
+	// thay vì chép lại logic sinh username/mã NV.
 	buildMemberUsername,
 	ensureUniqueUsername,
 	genUserIdInTx,

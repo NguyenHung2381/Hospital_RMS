@@ -6,11 +6,10 @@ const { vnWall } = require('../../../utils/dbTime');
 // Gọi qua `repo.xxx` / `cme.xxx` (không destructure) để test thay được từng hàm.
 const repo = require('./certificateRepository');
 const cme = require('./courseCmeService');
-
 // Khóa thực hành GPHN (và khóa rolling) không có bảng điểm LT/TH — hoàn thành theo tiến
 // độ thực hành / luân khoa (certificateRepository PRACTICE_DONE_SQL, xét trong câu INSERT) —
 // nên không áp điều kiện "đã khóa điểm + Đạt" cho loại khóa này.
-const GPHN_TYPE = 'TRNTP-GPHN';
+const { GPHN_TYPE } = require('./courseKind');
 
 // CME đi kèm giấy chứng nhận (courseCmeService). Lỗi ghi CME khi CẤP giấy không làm hỏng
 // việc cấp — vẫn ghi log, đồng thời trả chuỗi lỗi ngắn (null nếu ổn) để giao diện báo cán bộ

@@ -15,11 +15,11 @@ const notificationService = require('../../notifications/notificationService');
 const { markOnce } = require('../../../jobs/dedupe');
 const logger = require('../../../config/logger');
 const { todayKeyVN, fmtDateUTC: dmy } = require('../../../utils/vnDate');
+const { GPHN_TYPE } = require('./courseKind');
 
 const JOB = 'practice_completed_notice';
 const TYPE = 'practice_completed';
 const MAIL_EVENT = 'PRACTICE_ROTATION';
-const GPHN_TYPE = 'TRNTP-GPHN';
 // Số dòng tối đa liệt kê trong thông báo tổng hợp gửi phòng Đào tạo
 const SUMMARY_LINES = 15;
 

@@ -1,8 +1,7 @@
 const { getPool, sql } = require('../../config/db');
 const { todayVN } = require('../../utils/vnDate');
 const { httpError } = require('../../utils/httpError');
-
-const SUPPLEMENT_FIELDS = ['title', 'description', 'members', 'files'];
+const { SUPPLEMENT_FIELDS, parseSupplementFields } = require('../rounds/deadlineService');
 
 // Ánh xạ thao tác -> "mục" tương ứng trong cấu hình supplement_fields.
 const ACTION_FIELD = {
@@ -25,23 +24,21 @@ async function isTopicActionAllowed(topicId, actorUserId, action) {
 
 	const pool = await getPool();
 
+	// is_leader: actor là chủ nhiệm / thư ký của chính đề tài này
 	const topicRes = await pool
 		.request()
 		.input('tid', sql.VarChar(15), topicId)
-		.query('SELECT round_id, status, is_legacy FROM topics WHERE id = @tid');
+		.input('uid', sql.VarChar(20), actorUserId).query(`
+			SELECT t.round_id, t.status, t.is_legacy,
+			       CASE WHEN EXISTS (SELECT 1 FROM topic_members
+			                         WHERE topic_id = t.id AND user_id = @uid
+			                           AND role IN ('leader', 'secretary'))
+			            THEN 1 ELSE 0 END AS is_leader
+			FROM topics t WHERE t.id = @tid
+		`);
 	const topic = topicRes.recordset[0];
 	const roundId = topic?.round_id;
-	if (!roundId) return false;
-
-	// Phải là chủ nhiệm / thư ký của chính đề tài này.
-	const roleRes = await pool
-		.request()
-		.input('tid', sql.VarChar(15), topicId)
-		.input('uid', sql.VarChar(20), actorUserId).query(`
-			SELECT 1 WHERE EXISTS (SELECT 1 FROM topic_members
-			WHERE topic_id = @tid AND user_id = @uid AND role IN ('leader', 'secretary'))
-		`);
-	if (!roleRes.recordset[0]) return false;
+	if (!roundId || !topic.is_leader) return false;
 
 	// Đề tài nhập bổ sung (đã hoàn thành): đợt cũ đã đóng, không có mốc nào mở —
 	// chủ nhiệm/thư ký sửa hồ sơ tự do cho tới khi được duyệt (chờ duyệt / bổ sung).
@@ -71,14 +68,7 @@ async function isTopicActionAllowed(topicId, actorUserId, action) {
 		}
 
 		// supplement — chỉ những mục đã cấu hình (null/rỗng ⇒ tất cả)
-		let allowed = SUPPLEMENT_FIELDS;
-		if (dl.supplement_fields) {
-			const parsed = String(dl.supplement_fields)
-				.split(',')
-				.map((s) => s.trim())
-				.filter((s) => SUPPLEMENT_FIELDS.includes(s));
-			if (parsed.length) allowed = parsed;
-		}
+		const allowed = parseSupplementFields(dl.supplement_fields) ?? SUPPLEMENT_FIELDS;
 		if (allowed.includes(field)) return true;
 	}
 
@@ -94,6 +84,18 @@ async function assertTopicActionWindow(topicId, actorUserId, action) {
 	);
 }
 
+// Các mốc "Đăng ký đề tài" của đợt
+async function loadRegistrationDeadlines(roundId) {
+	const pool = await getPool();
+	return (
+		await pool.request().input('rid', sql.VarChar(10), roundId).query(`
+			SELECT start_date, deadline_date
+			FROM round_deadlines
+			WHERE round_id = @rid AND deadline_type = 'topic_registration'
+		`)
+	).recordset;
+}
+
 /**
  * Đợt `roundId` có đang trong thời gian "Đăng ký đề tài" không?
  * - Không cấu hình mốc `topic_registration` ⇒ true (giữ hành vi cũ).
@@ -101,14 +103,7 @@ async function assertTopicActionWindow(topicId, actorUserId, action) {
  */
 async function isRegistrationOpen(roundId) {
 	if (!roundId) return false;
-	const pool = await getPool();
-	const rows = (
-		await pool.request().input('rid', sql.VarChar(10), roundId).query(`
-			SELECT start_date, deadline_date
-			FROM round_deadlines
-			WHERE round_id = @rid AND deadline_type = 'topic_registration'
-		`)
-	).recordset;
+	const rows = await loadRegistrationDeadlines(roundId);
 
 	if (rows.length === 0) return true;
 
@@ -129,14 +124,7 @@ async function isRegistrationOpen(roundId) {
  */
 async function isRegistrationPassed(roundId) {
 	if (!roundId) return false;
-	const pool = await getPool();
-	const rows = (
-		await pool.request().input('rid', sql.VarChar(10), roundId).query(`
-			SELECT start_date, deadline_date
-			FROM round_deadlines
-			WHERE round_id = @rid AND deadline_type = 'topic_registration'
-		`)
-	).recordset;
+	const rows = await loadRegistrationDeadlines(roundId);
 	if (rows.length === 0) return false;
 	const today = todayVN();
 	return rows.every((r) => r.deadline_date && today > new Date(r.deadline_date));
