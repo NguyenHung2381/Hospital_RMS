@@ -27,7 +27,9 @@ const findOverdue = async (today) => {
     SELECT t.id, dl.id AS deadline_id, dl.name AS deadline_name, dl.deadline_date,
            a.updated_by AS requested_by,
            CASE WHEN a.updated_at >= ${dateAdd('DAY', 1, 'dl.deadline_date')}
-                THEN 1 ELSE 0 END AS requested_after_deadline
+                THEN 1 ELSE 0 END AS requested_after_deadline,
+           EXISTS (SELECT 1 FROM job_execution_log l
+                   WHERE l.job_name = '${JOB}' AND l.dedupe_key = CONCAT(t.id, ':', dl.id)) AS tried_before
     FROM topics t
     ${crossApply(
 			`
@@ -48,6 +50,9 @@ const findOverdue = async (today) => {
 const decide = (row) => {
 	if (!row.requested_by) return 'không xác định người yêu cầu bổ sung (approvals.updated_by trống)';
 	if (row.requested_after_deadline) return 'được yêu cầu bổ sung sau khi mốc đã qua';
+	// Bản trước 22/12/2026 ghi dấu rồi mới từ chối: có dấu mà còn 'supplement' là đã kẹt / được mở lại,
+	// chủ nhiệm khi đó chưa có nút "Nộp lại" ⇒ không tự từ chối hàng loạt ngay đêm đầu triển khai
+	if (row.tried_before) return 'đã xử lý một lần ở mốc này (dấu của bản cũ)';
 	return 'reject';
 };
 

@@ -35,6 +35,7 @@ test('decide: chỉ từ chối khi biết người yêu cầu và yêu cầu tr
 	assert.equal(sup.decide(row()), 'reject');
 	assert.match(sup.decide(row({ requested_by: null })), /không xác định người yêu cầu/);
 	assert.match(sup.decide(row({ requested_after_deadline: 1 })), /sau khi mốc đã qua/);
+	assert.match(sup.decide(row({ tried_before: true })), /dấu của bản cũ/);
 });
 
 test('run: từ chối qua topicApprovalService.approve, ghi người yêu cầu + lý do; bỏ qua ca cần xử lý tay', async () => {

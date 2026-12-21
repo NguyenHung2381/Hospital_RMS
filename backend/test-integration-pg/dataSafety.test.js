@@ -119,6 +119,20 @@ test('an toàn dữ liệu trên PostgreSQL thật (rollback)', async (t) => {
 	await q(`INSERT INTO research_rounds (id, name, year, round_number, start_date, end_date, public_token, created_by, round_type_id)
 	         VALUES ('DOT99991', 'Đợt thử', 2099, 1, '2099-01-01', '2099-12-31', 'tok-thu', 'NV_THU_1', 'RT99')`);
 
+	await t.test('quá hạn bổ sung: đề tài có dấu của bản cũ không bị tự từ chối', async () => {
+		const job = require('../src/jobs/supplementDeadlineJob');
+		await q(`INSERT INTO round_deadlines (id, round_id, name, deadline_date, deadline_type, created_by)
+		         VALUES ('MOC_THU_1', 'DOT99991', 'Hạn bổ sung', '2026-01-01', 'supplement', 'NV_THU_1')`);
+		await q(`INSERT INTO topics (id, title, round_id, department_id, status)
+		         VALUES ('DT_THU_CU', 'Cũ', 'DOT99991', 'DV_THU_1', 'supplement'),
+		                ('DT_THU_MOI', 'Mới', 'DOT99991', 'DV_THU_1', 'supplement')`);
+		await q(`INSERT INTO job_execution_log (job_name, dedupe_key)
+		         VALUES ('supplement_auto_reject', 'DT_THU_CU:MOC_THU_1')`);
+		const rows = await job.findOverdue(new Date('2026-02-01'));
+		const tried = (id) => rows.find((r) => r.id === id).tried_before;
+		assert.deepEqual([tried('DT_THU_CU'), tried('DT_THU_MOI')], [true, false]);
+	});
+
 	await t.test('tự xếp hội đồng chạy được (cột boolean) và chọn người có cờ', async () => {
 		const { autoAssign } = require(`${M}councils/councilAutoAssignService`);
 		await q(`INSERT INTO topics (id, title, round_id, department_id, status)
