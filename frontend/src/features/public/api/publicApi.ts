@@ -247,13 +247,21 @@ export interface RegistrationAttachmentRules {
 	by_course_kind?: Partial<Record<CourseKind, Record<RegistrationSource, RegistrationFileKindDef[]>>>;
 }
 
+const GPHN_APPLICATION = {
+	label: 'Đơn đề nghị thực hành đã ký',
+	hint: 'Đơn đề nghị thực hành tải ở mục trên, in ra, ký tay rồi scan hoặc chụp rõ nét. Nhiều trang thì gộp vào 1 file PDF.',
+};
+
 /** Loại hồ sơ cần nộp của 1 đối tượng ở 1 loại khóa (không có bộ riêng ⇒ bộ ĐTLT). */
 export const attachmentKindsFor = (
 	rules: RegistrationAttachmentRules,
 	source: RegistrationSource,
 	courseKind: CourseKind | undefined,
-): RegistrationFileKindDef[] =>
-	(courseKind && rules.by_course_kind?.[courseKind]?.[source]) || rules.kinds[source] || [];
+): RegistrationFileKindDef[] => {
+	const list = (courseKind && rules.by_course_kind?.[courseKind]?.[source]) || rules.kinds[source] || [];
+	// Máy chủ dùng chung nhãn "Đơn đăng ký học đã ký" cho mọi loại khóa; đơn của đợt thực hành tên khác
+	return courseKind === 'gphn' ? list.map((k) => (k.key === 'application_signed' ? { ...k, ...GPHN_APPLICATION } : k)) : list;
+};
 
 /** 1 dòng hồ sơ của 1 lượt đăng ký. Luôn có đủ các loại của đối tượng (theo thứ tự trong rules),
  *  thêm dòng 'dossier' ở cuối nếu đơn cũ có file gộp. */

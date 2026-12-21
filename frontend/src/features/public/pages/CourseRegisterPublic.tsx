@@ -4,6 +4,7 @@ import { AlertSvg, CheckSmSvg, SendSvg, RefreshSvg } from '@/assets/icons';
 import type { CustomValues } from '@/shared/formConfig/types';
 import { useFormConfig } from '@/shared/formConfig/useFormConfig';
 import PublicLayout from '../../../layouts/PublicLayout';
+import { programShortName } from '@/features/practice/utils/programText';
 import { formatDateOr } from '../../../shared/utils/formatDate';
 import {
 	attachmentKindsFor,
@@ -35,6 +36,12 @@ import { StepCourse } from '../components/courseRegister/StepCourse';
 import { StepInfo } from '../components/courseRegister/StepInfo';
 import { StepRules } from '../components/courseRegister/StepRules';
 import { StepWho } from '../components/courseRegister/StepWho';
+import { PracticeActionBar } from '../components/practiceRegister/PracticeActionBar';
+import { PracticeRail } from '../components/practiceRegister/PracticeRail';
+import { PracticeRoundPicker } from '../components/practiceRegister/PracticeRoundPicker';
+import { PracticeSection } from '../components/practiceRegister/PracticeSection';
+import { PracticeSuccess } from '../components/practiceRegister/PracticeSuccess';
+import { useActiveSection } from '../hooks/useActiveSection';
 import { useCaptcha } from '../hooks/useCaptcha';
 import {
 	EMPTY_FORM,
@@ -56,6 +63,7 @@ import {
 } from '../utils/courseRegisterFields';
 import styles from './PublicPortal.module.css';
 import s from './CourseRegisterPublic.module.css';
+import p from '../components/practiceRegister/PracticeRegister.module.css';
 
 // Link chia sẻ thẳng tới 1 khóa: /dang-ky-khoa-hoc?khoa=<id> (đợt thực hành: /dang-ky-thuc-hanh?khoa=<id>)
 const COURSE_PARAM = 'khoa';
@@ -82,7 +90,7 @@ const SECTIONS: { key: SectionKey; label: string; desc: string }[] = [
 ];
 // Trang đăng ký thực hành GPHN: cùng các mục, đổi chữ
 const GPHN_TEXT: Partial<Record<SectionKey, { label: string; desc: string }>> = {
-	course: { label: 'Chọn đợt thực hành', desc: 'Bấm vào đợt thực hành đang mở đăng ký và chọn chương trình thực hành của bạn.' },
+	course: { label: 'Đợt và chương trình', desc: 'Chọn chương trình đúng với văn bằng của bạn trong đợt đang nhận đăng ký.' },
 	info: { label: 'Thông tin người thực hành', desc: 'Dùng để lập Sổ thực hành, hợp đồng và giấy xác nhận — vui lòng nhập chính xác.' },
 	rules: { label: 'Nội quy thực hành', desc: 'Đọc kỹ nội quy rồi xác nhận cam kết thực hiện.' },
 };
@@ -100,7 +108,32 @@ const idFor = (key: string) => {
 	return document.getElementById(`f-${key}`) ? `f-${key}` : `cf-${key}`;
 };
 
-function Section({ index, title, desc, done, children }: { index: number; title: string; desc: string; done: boolean; children: ReactNode }) {
+interface SectionProps {
+	index: number;
+	title: string;
+	desc: string;
+	done: boolean;
+	/** Trang đăng ký thực hành: mục nằm trên 1 tờ liền, không phải thẻ rời */
+	sheet: boolean;
+	/** Lý do mục chưa mở (chỉ kiểu tờ liền — trang khóa học hiện ghi chú trong thẻ) */
+	locked?: string;
+	children: ReactNode;
+}
+
+function Section({ index, title, desc, done, sheet, locked, children }: SectionProps) {
+	if (sheet)
+		return (
+			<PracticeSection
+				id={secId(index)}
+				index={index}
+				title={title}
+				desc={desc}
+				done={done}
+				locked={locked}
+			>
+				{children}
+			</PracticeSection>
+		);
 	return (
 		<section
 			id={secId(index)}
@@ -136,7 +169,7 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 	const gphn = kind === 'gphn';
 	const sections = gphn ? GPHN_SECTIONS : SECTIONS;
 	const sectionOf = (key: SectionKey) => sections[indexOf(key)];
-	const pageTitle = gphn ? 'Đăng ký thực hành' : 'Đăng ký khóa học';
+	const pageTitle = gphn ? 'Đăng ký thực hành giấy phép hành nghề' : 'Đăng ký khóa học';
 	const navigate = useNavigate();
 	const [params, setParams] = useSearchParams();
 	// Bản nháp: chỉ khôi phục khi link không trỏ tới khóa khác
@@ -192,11 +225,18 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 	const cfg = useFormConfig(gphn ? 'practice_registration' : 'course_registration', 'public');
 	const [custom, setCustomState] = useState<CustomValues>(draft?.custom ?? {});
 	const [focusTick, setFocusTick] = useState(0);
+	// Trang thực hành: đợt trong link chia sẻ lúc mở trang (chọn đợt khác thì ?khoa= đổi theo, link gốc thì không)
+	const [linkedId] = useState(() => params.get(COURSE_PARAM));
+	const activeIndex = useActiveSection(gphn, COUNT, secId);
+	// Mục mà nút "Tiếp tục" vừa đưa tới — bấm lần nữa mà chưa xong thì chỉ ra ô còn thiếu
+	const jumpedTo = useRef(-1);
 
 	// Đã tích ô xác nhận thì không hiện lỗi captcha cũ nữa
 	const errors: Errors = captcha.payload && errorsState.captcha ? { ...errorsState, captcha: undefined } : errorsState;
 	const course = courses.find((c) => c.id === courseId);
 	const program = course?.programs.find((p) => p.id === programId);
+	// Trang thực hành: bộ giấy tờ của đợt GPHN ngay cả khi chưa chọn đợt (không hiện nhầm ô CCHN)
+	const courseKind: CourseKind | undefined = gphn ? 'gphn' : course?.kind;
 	const courseReady = !!course && (!course.programs.length || !!program);
 	const internal = form.source === 'internal';
 	const staffOk = internal && staffMatches(staff, form);
@@ -242,8 +282,8 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 		return only && !(only.class_rule && only.class_max != null && only.class_approved >= only.class_max) ? only.id : '';
 	};
 
-	const pickCourse = (c: PublicCourse | null) => {
-		choose(c, autoProgram(c));
+	const pickCourse = (c: PublicCourse | null, pid = autoProgram(c)) => {
+		choose(c, pid);
 		setLinkMissing(false);
 		clearError('course', 'program');
 		setParams(
@@ -408,7 +448,7 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 		} else if (key === 'attach') {
 			if (!rules) e.attachments = 'Chưa tải được danh sách hồ sơ, vui lòng thử lại';
 			else
-				for (const k of attachmentKindsFor(rules.attachments, form.source as RegistrationSource, course?.kind))
+				for (const k of attachmentKindsFor(rules.attachments, form.source as RegistrationSource, courseKind))
 					if (k.required && !attachments[k.key]) e[`file_${k.key}`] = `Vui lòng đính kèm ${k.label.toLowerCase()}`;
 		} else if (key === 'confirm') {
 			if (!form.declared_true) e.declared_true = 'Bạn cần xác nhận cam kết thông tin đúng sự thật để gửi đăng ký';
@@ -455,6 +495,13 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 		document.getElementById(`${secId(i)}-title`)?.focus({ preventScroll: true });
 	};
 
+	// Nút "Tiếp tục" (trang thực hành): tới mục i; đang ở mục đó rồi thì báo lỗi các ô còn thiếu
+	const goNext = (i: number) => {
+		if (activeIndex === i || jumpedTo.current === i) return fail(sectionErrors(SECTIONS[i].key));
+		jumpedTo.current = i;
+		scrollToSection(i);
+	};
+
 	// ─── Gửi đăng ký ──────────────────────────────────────────────────────────
 
 	const submit = async () => {
@@ -477,7 +524,7 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 			// Chỉ gửi loại thuộc bộ hồ sơ hiện tại: file chọn trước khi đổi sang khóa / đối tượng khác
 			// (vd CCHN của khóa ĐTLT rồi chuyển sang đợt GPHN) máy chủ sẽ từ chối cả lượt
 			const wanted = new Set(
-				rules ? attachmentKindsFor(rules.attachments, form.source as RegistrationSource, course.kind).map((k) => k.key) : [],
+				rules ? attachmentKindsFor(rules.attachments, form.source as RegistrationSource, courseKind).map((k) => k.key) : [],
 			);
 			const sendFiles = Object.fromEntries(
 				Object.entries(attachments).filter(([k]) => wanted.has(k as RegistrationFileKind)),
@@ -515,7 +562,6 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 				filesFailed: (res.files_failed ?? []).map((f) => f.label),
 				zaloUrl: res.zalo_group_url ?? null,
 				profileUpdate,
-				kind,
 			});
 			setForm(EMPTY_FORM);
 			setCustomState({});
@@ -584,14 +630,19 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 		if (source === 'external' && traineeAccount && !prefilled) applyTrainee(traineeAccount, { ...form, source });
 		// Hồ sơ theo từng đối tượng — đổi đối tượng thì bỏ file đã chọn
 		setAttachments({});
-		clearError('source', 'staff');
+		// Bộ ô cần khai khác hẳn nhau ⇒ lỗi báo theo đối tượng cũ không còn đúng
+		setErrors({});
 		setStaffError('');
 	};
 
 	if (done) {
+		const Success = gphn ? PracticeSuccess : RegisterSuccess;
 		return (
-			<PublicLayout title={pageTitle}>
-				<RegisterSuccess
+			<PublicLayout
+				title={pageTitle}
+				plain={gphn}
+			>
+				<Success
 					done={done}
 					onRestart={restart}
 				/>
@@ -611,23 +662,27 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 	};
 	const sectionDone = SECTIONS.map((x) => doneBy[x.key]);
 	const doneCount = sectionDone.filter(Boolean).length;
+	const lockedText = internal
+		? `Mở sau khi bạn xác nhận mã nhân viên ở mục ${indexOf('who') + 1}.`
+		: `Mở sau khi bạn chọn đối tượng ở mục ${indexOf('who') + 1}.`;
 	const sec = (key: SectionKey) => ({
 		index: indexOf(key),
 		title: sectionOf(key).label,
-		desc: sectionOf(key).desc,
+		desc:
+			gphn && key === 'attach' && rules
+				? `Mỗi ô 1 file PDF, JPG hoặc PNG, tối đa ${rules.attachments.max_size_mb} MB. Phòng Đào tạo dùng các file này để xét duyệt và lưu vào hồ sơ thực hành của bạn.`
+				: sectionOf(key).desc,
 		done: doneBy[key],
+		sheet: gphn,
+		locked: (key === 'info' || key === 'attach') && !whoReady ? lockedText : undefined,
 	});
 	// Mục chưa xong đầu tiên — tô đậm ở cột tóm tắt
 	const nextIndex = sectionDone.findIndex((d) => !d);
 	const errorCount = Object.values(errors).filter(Boolean).length;
-	const courseDesc = course
+	const courseDesc = course && !gphn
 		? course.programs.length > 1
-			? gphn
-				? 'Đợt thực hành có nhiều chương trình — chọn chương trình đúng văn bằng của bạn.'
-				: 'Khóa học có nhiều chương trình — chọn 1 chương trình bạn muốn theo học.'
-			: gphn
-				? 'Kiểm tra thông tin đợt thực hành đã chọn.'
-				: 'Kiểm tra thông tin khóa học đã chọn.'
+			? 'Khóa học có nhiều chương trình — chọn 1 chương trình bạn muốn theo học.'
+			: 'Kiểm tra thông tin khóa học đã chọn.'
 		: sectionOf('course').desc;
 	// Nội quy + câu cam kết theo loại khóa (trang thực hành: Nội quy thực hành)
 	const shownRules = rules && rulesForKind(rules, kind);
@@ -637,6 +692,298 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 			{form.source === 'internal' ? ' (bấm "Kiểm tra" để xác nhận mã nhân viên).' : '.'}
 		</div>
 	);
+
+	// Honeypot: field ẩn, người dùng thật không thấy nên luôn để trống
+	const honeypot = (
+		<div
+			className={styles.hp}
+			aria-hidden='true'
+		>
+			<label htmlFor='website'>Website</label>
+			<input
+				id='website'
+				name='website'
+				type='text'
+				tabIndex={-1}
+				autoComplete='off'
+				value={form.website}
+				onChange={(e) => setField('website', e.target.value)}
+			/>
+		</div>
+	);
+	const restoreNotice = restored && (
+			<div
+				className={s.restoreNotice}
+				role='status'
+			>
+				<span>
+					Đã khôi phục thông tin bạn nhập dở trước khi tải lại trang. File đính kèm không được giữ lại — vui lòng chọn lại ở
+					mục "Hồ sơ đính kèm".
+				</span>
+				<button
+					type='button'
+					className={s.linkBtn}
+					onClick={discardDraft}
+				>
+					Xóa và nhập lại từ đầu
+				</button>
+			</div>
+		);
+	const body = (
+		<RegisterProvider
+			value={{
+				cfg,
+				form,
+				errors,
+				setField,
+				traineeTypes,
+				isKnown,
+				kind,
+				practiceDurations: rules?.by_course_kind?.gphn?.practice_durations,
+			}}
+		>
+			<div className={gphn ? undefined : s.sections}>
+				<Section
+					{...sec('course')}
+					title={course && !gphn ? 'Khóa học & chương trình' : sectionOf('course').label}
+					desc={courseDesc}
+				>
+					{gphn ? (
+						<PracticeRoundPicker
+							rounds={courses}
+							loading={loading}
+							loadError={loadError}
+							linkMissing={linkMissing}
+							linkedId={linkedId}
+							roundId={courseId}
+							programId={programId}
+							onPick={pickCourse}
+							error={errors.course ?? errors.program}
+						/>
+					) : (
+						<StepCourse
+							courses={courses}
+							loading={loading}
+							loadError={loadError}
+							linkMissing={linkMissing}
+							course={course}
+							programId={programId}
+							query={courseQuery}
+							onQuery={setCourseQuery}
+							onPickCourse={pickCourse}
+							onPickProgram={(id) => {
+								if (course) choose(course, id);
+								clearError('program');
+							}}
+							error={errors.course ?? errors.program}
+						/>
+					)}
+				</Section>
+
+				<Section {...sec('who')}>
+					<StepWho
+						kind={kind}
+						form={form}
+						onSource={changeSource}
+						onField={(key, value) => {
+							setField(key, value);
+							setStaffError('');
+							clearError('staff');
+						}}
+						staff={staff}
+						staffOk={staffOk}
+						fromAccount={fromAccount}
+						checking={checkingStaff}
+						onCheck={() => void checkStaff()}
+						staffError={staffError}
+						errors={errors}
+					/>
+				</Section>
+
+				<Section {...sec('info')}>
+					{whoReady ? (
+						<StepInfo
+							staff={staffOk ? staff : null}
+							fromAccount={fromAccount}
+							onReveal={(k: InfoKey) => {
+								setRevealed((r) => new Set(r).add(k));
+								// Mở ô rồi đưa con trỏ vào luôn
+								window.setTimeout(() => document.getElementById(`f-${k}`)?.focus(), 0);
+							}}
+							idIssuePlaces={rules?.id_issue_places ?? []}
+							custom={custom}
+							onCustom={setCustom}
+							invoiceOpen={invoiceOpen}
+							onInvoiceOpen={setInvoiceOpen}
+						/>
+					) : (
+						lockedNote
+					)}
+				</Section>
+
+				<Section {...sec('attach')}>
+					{!whoReady ? (
+						lockedNote
+					) : !rules ? (
+						<div
+							id='f-attachments'
+							className={s.note}
+							role={errors.attachments || rulesError ? 'alert' : 'status'}
+						>
+							{rulesError || errors.attachments || 'Đang tải danh sách hồ sơ...'}{' '}
+							{rulesError && (
+								<button
+									type='button'
+									className={s.linkBtn}
+									onClick={loadRules}
+								>
+									<span className='icon-label'><RefreshSvg aria-hidden='true' />Thử lại</span></button>
+							)}
+						</div>
+					) : (
+						<>
+							{internal && !courseReady && (
+								<div className={s.note}>
+									Chọn {gphn ? 'đợt thực hành' : 'khóa học'} ở mục {indexOf('course') + 1} để tải giấy tờ đã điền sẵn thông tin của bạn.
+								</div>
+							)}
+							<StepAttach
+								source={form.source as RegistrationSource}
+								courseKind={courseKind}
+								rules={rules.attachments}
+								files={attachments}
+								onFile={(kind, file) => {
+									setAttachments((a) => {
+										const next = { ...a };
+										if (file) next[kind] = file;
+										else delete next[kind];
+										return next;
+									});
+									clearError(`file_${kind}`);
+								}}
+								errors={errors}
+								nationalId={form.national_id}
+								application={
+									courseReady && (internal ? staffOk : !!form.full_name.trim())
+										? buildDraftApplication(
+												cfg,
+												form,
+												staffOk ? staff : null,
+												{
+													course_id: courseId,
+													program_id: programId || undefined,
+												},
+												kind,
+											)
+										: undefined
+								}
+								proposal={
+									staffOk && staff && courseReady
+										? {
+												course_id: courseId,
+												program_id: programId || undefined,
+												staff_number: staff.staff_number,
+												full_name: staff.info.full_name,
+												dob: form.dob || undefined,
+											}
+										: undefined
+								}
+							/>
+						</>
+					)}
+				</Section>
+
+				<Section {...sec('rules')}>
+					<StepRules
+						rules={shownRules}
+						title={gphn ? 'Nội quy thực hành' : undefined}
+						flat={gphn}
+						loadError={rulesError}
+						onRetry={loadRules}
+						accepted={form.rules_accepted}
+						onAccept={(v) => {
+							setForm((f) => ({ ...f, rules_accepted: v }));
+							clearError('rules');
+						}}
+						error={errors.rules}
+					/>
+				</Section>
+
+				<Section {...sec('confirm')}>
+					<StepConfirm
+						form={form}
+						captchaField={captcha.field}
+						consent={shownRules?.consent ?? null}
+						onChange={(patch) => {
+							setForm((f) => ({ ...f, ...patch }));
+							clearError(...Object.keys(patch));
+						}}
+						errors={errors}
+					/>
+				</Section>
+			</div>
+		</RegisterProvider>
+	);
+
+	if (gphn) {
+		const missingInfo = whoReady ? Object.keys(sectionErrors('info')).length : 0;
+		const fileKinds = rules && whoReady ? attachmentKindsFor(rules.attachments, form.source as RegistrationSource, 'gphn').filter((k) => k.required) : [];
+		const confirmLeft = Object.keys(sectionErrors('confirm')).length;
+		// Mục lục: câu trả lời đang có của từng mục, chưa có thì nói còn thiếu gì
+		const railValue: Record<SectionKey, string> = {
+			course: program ? programShortName(program.name) : course && courseReady ? course.name : 'Chưa chọn',
+			who: !form.source
+				? 'Chưa chọn'
+				: !internal
+					? 'Ngoại viện'
+					: staffOk
+						? `Nội viện, ${form.full_name.trim()}`
+						: 'Nội viện, chưa xác nhận mã',
+			info: !whoReady ? 'Chưa mở' : missingInfo ? `Còn ${missingInfo} ô cần điền` : form.full_name.trim() || 'Đủ thông tin',
+			attach: !whoReady
+				? 'Chưa mở'
+				: `${fileKinds.filter((k) => attachments[k.key]).length}/${fileKinds.length} giấy tờ bắt buộc`,
+			rules: form.rules_accepted ? 'Đã cam kết' : 'Chưa cam kết',
+			confirm: confirmLeft ? `Còn ${confirmLeft} ô cần tích` : 'Sẵn sàng gửi',
+		};
+		const next = nextIndex >= 0 && nextIndex < COUNT - 1 ? { index: nextIndex, label: sections[nextIndex].label } : null;
+		return (
+			<PublicLayout
+				plain
+				title={pageTitle}
+			>
+				<div className={p.layout}>
+					<PracticeRail
+						items={sections.map((x, i) => ({ key: x.key, label: x.label, value: railValue[x.key], done: sectionDone[i] }))}
+						active={activeIndex}
+						onGo={scrollToSection}
+					/>
+					<form
+						onSubmit={(e) => {
+							e.preventDefault();
+							if (submitting) return;
+							if (next) goNext(next.index);
+							else void submit();
+						}}
+						onKeyDown={blockEnterSubmit}
+						noValidate
+						className={`${s.wizard} ${s.sheet} ${p.sheet}`}
+					>
+						{honeypot}
+						{restoreNotice}
+						{body}
+						<PracticeActionBar
+							done={sectionDone}
+							next={next}
+							submitting={submitting}
+							serverError={serverError}
+							errorCount={errorCount}
+						/>
+					</form>
+				</div>
+			</PublicLayout>
+		);
+	}
 
 	return (
 		<PublicLayout
@@ -651,22 +998,7 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 					noValidate
 					className={s.wizard}
 				>
-					{/* Honeypot: field ẩn, người dùng thật không thấy nên luôn để trống */}
-					<div
-						className={styles.hp}
-						aria-hidden='true'
-					>
-						<label htmlFor='website'>Website</label>
-						<input
-							id='website'
-							name='website'
-							type='text'
-							tabIndex={-1}
-							autoComplete='off'
-							value={form.website}
-							onChange={(e) => setField('website', e.target.value)}
-						/>
-					</div>
+					{honeypot}
 
 					<div className={s.stepTop}>
 						<div className={s.stepCount}>
@@ -688,203 +1020,9 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 						</div>
 					</div>
 
-					{restored && (
-						<div
-							className={s.restoreNotice}
-							role='status'
-						>
-							<span>
-								Đã khôi phục thông tin bạn nhập dở trước khi tải lại trang. File đính kèm không được giữ lại — vui lòng chọn lại ở
-								mục "Hồ sơ đính kèm".
-							</span>
-							<button
-								type='button'
-								className={s.linkBtn}
-								onClick={discardDraft}
-							>
-								Xóa và nhập lại từ đầu
-							</button>
-						</div>
-					)}
+					{restoreNotice}
 
-					<RegisterProvider
-						value={{
-							cfg,
-							form,
-							errors,
-							setField,
-							traineeTypes,
-							isKnown,
-							kind,
-							practiceDurations: rules?.by_course_kind?.gphn?.practice_durations,
-						}}
-					>
-						<div className={s.sections}>
-							<Section
-								{...sec('course')}
-								title={course ? (gphn ? 'Đợt thực hành & chương trình' : 'Khóa học & chương trình') : sectionOf('course').label}
-								desc={courseDesc}
-							>
-								<StepCourse
-									courses={courses}
-									loading={loading}
-									loadError={loadError}
-									linkMissing={linkMissing}
-									course={course}
-									programId={programId}
-									query={courseQuery}
-									onQuery={setCourseQuery}
-									onPickCourse={pickCourse}
-									onPickProgram={(id) => {
-										if (course) choose(course, id);
-										clearError('program');
-									}}
-									error={errors.course ?? errors.program}
-									noun={gphn ? 'đợt' : 'khóa'}
-								/>
-							</Section>
-
-							<Section {...sec('who')}>
-								<StepWho
-									form={form}
-									onSource={changeSource}
-									onField={(key, value) => {
-										setField(key, value);
-										setStaffError('');
-										clearError('staff');
-									}}
-									staff={staff}
-									staffOk={staffOk}
-									fromAccount={fromAccount}
-									checking={checkingStaff}
-									onCheck={() => void checkStaff()}
-									staffError={staffError}
-									errors={errors}
-								/>
-							</Section>
-
-							<Section {...sec('info')}>
-								{whoReady ? (
-									<StepInfo
-										staff={staffOk ? staff : null}
-										fromAccount={fromAccount}
-										onReveal={(k: InfoKey) => {
-											setRevealed((r) => new Set(r).add(k));
-											// Mở ô rồi đưa con trỏ vào luôn
-											window.setTimeout(() => document.getElementById(`f-${k}`)?.focus(), 0);
-										}}
-										idIssuePlaces={rules?.id_issue_places ?? []}
-										custom={custom}
-										onCustom={setCustom}
-										invoiceOpen={invoiceOpen}
-										onInvoiceOpen={setInvoiceOpen}
-									/>
-								) : (
-									lockedNote
-								)}
-							</Section>
-
-							<Section {...sec('attach')}>
-								{!whoReady ? (
-									lockedNote
-								) : !rules ? (
-									<div
-										id='f-attachments'
-										className={s.note}
-										role={errors.attachments || rulesError ? 'alert' : 'status'}
-									>
-										{rulesError || errors.attachments || 'Đang tải danh sách hồ sơ...'}{' '}
-										{rulesError && (
-											<button
-												type='button'
-												className={s.linkBtn}
-												onClick={loadRules}
-											>
-												<span className='icon-label'><RefreshSvg aria-hidden='true' />Thử lại</span></button>
-										)}
-									</div>
-								) : (
-									<>
-										{internal && !courseReady && (
-											<div className={s.note}>
-												Chọn khóa học ở mục {indexOf('course') + 1} để tải giấy tờ đã điền sẵn thông tin của bạn.
-											</div>
-										)}
-										<StepAttach
-											source={form.source as RegistrationSource}
-											courseKind={course?.kind}
-											rules={rules.attachments}
-											files={attachments}
-											onFile={(kind, file) => {
-												setAttachments((a) => {
-													const next = { ...a };
-													if (file) next[kind] = file;
-													else delete next[kind];
-													return next;
-												});
-												clearError(`file_${kind}`);
-											}}
-											errors={errors}
-											nationalId={form.national_id}
-											application={
-												courseReady && (internal ? staffOk : !!form.full_name.trim())
-													? buildDraftApplication(
-															cfg,
-															form,
-															staffOk ? staff : null,
-															{
-																course_id: courseId,
-																program_id: programId || undefined,
-															},
-															kind,
-														)
-													: undefined
-											}
-											proposal={
-												staffOk && staff && courseReady
-													? {
-															course_id: courseId,
-															program_id: programId || undefined,
-															staff_number: staff.staff_number,
-															full_name: staff.info.full_name,
-															dob: form.dob || undefined,
-														}
-													: undefined
-											}
-										/>
-									</>
-								)}
-							</Section>
-
-							<Section {...sec('rules')}>
-								<StepRules
-									rules={shownRules}
-									title={gphn ? 'Nội quy thực hành' : undefined}
-									loadError={rulesError}
-									onRetry={loadRules}
-									accepted={form.rules_accepted}
-									onAccept={(v) => {
-										setForm((f) => ({ ...f, rules_accepted: v }));
-										clearError('rules');
-									}}
-									error={errors.rules}
-								/>
-							</Section>
-
-							<Section {...sec('confirm')}>
-								<StepConfirm
-									form={form}
-									captchaField={captcha.field}
-									consent={shownRules?.consent ?? null}
-									onChange={(patch) => {
-										setForm((f) => ({ ...f, ...patch }));
-										clearError(...Object.keys(patch));
-									}}
-									errors={errors}
-								/>
-							</Section>
-						</div>
-					</RegisterProvider>
+					{body}
 
 					<div className={s.actionBar}>
 						{serverError && (
@@ -938,7 +1076,7 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 					<h2 className={s.summaryTitle}>Tóm tắt đăng ký</h2>
 					<dl className={s.summaryList}>
 						<div>
-							<dt>{gphn ? 'Đợt thực hành' : 'Khóa học'}</dt>
+							<dt>Khóa học</dt>
 							<dd className={course ? '' : s.muted}>{course?.name ?? 'Chưa chọn'}</dd>
 						</div>
 						{!!course?.programs.length && (
@@ -949,7 +1087,7 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 						)}
 						{course?.start_date && (
 							<div>
-								<dt>{gphn ? 'Bắt đầu' : 'Khai giảng'}</dt>
+								<dt>Khai giảng</dt>
 								<dd>{formatDateOr(course.start_date)}</dd>
 							</div>
 						)}
@@ -961,12 +1099,12 @@ export default function CourseRegisterPublic({ kind = 'cme' }: { kind?: CourseKi
 						)}
 						{!!program?.tuition_fee && (
 							<div>
-								<dt>{gphn ? 'Chi phí' : 'Học phí'}</dt>
+								<dt>Học phí</dt>
 								<dd>{Number(program.tuition_fee).toLocaleString('vi-VN')} đ</dd>
 							</div>
 						)}
 						<div>
-							<dt>{gphn ? 'Người thực hành' : 'Học viên'}</dt>
+							<dt>Học viên</dt>
 							<dd className={form.full_name.trim() ? '' : s.muted}>{form.full_name.trim() || 'Chưa nhập'}</dd>
 						</div>
 					</dl>

@@ -12,13 +12,15 @@ interface Props {
 	accepted: boolean;
 	onAccept: (v: boolean) => void;
 	error?: string;
+	/** Hiện hết nội quy theo trang, không khung cuộn riêng (trang đăng ký thực hành — nội quy ngắn) */
+	flat?: boolean;
 }
 
 const HAS_IO = typeof IntersectionObserver !== 'undefined';
 
 // Mục "Nội quy lớp học" (sát cuối trang): đọc hết nội quy rồi mới tích được ô cam kết.
 // Câu cam kết lấy nguyên văn từ máy chủ — đúng câu sẽ lưu vào bản ghi xác nhận điện tử.
-export function StepRules({ rules, title = 'Nội quy lớp học', loadError, onRetry, accepted, onAccept, error }: Props) {
+export function StepRules({ rules, title = 'Nội quy lớp học', loadError, onRetry, accepted, onAccept, error, flat }: Props) {
 	const boxRef = useRef<HTMLDivElement>(null);
 	const [readAll, setReadAll] = useState(false);
 
@@ -77,9 +79,9 @@ export function StepRules({ rules, title = 'Nội quy lớp học', loadError, o
 			<div
 				ref={boxRef}
 				className={s.rulesBox}
-				tabIndex={0}
+				tabIndex={flat ? undefined : 0}
 				role='region'
-				aria-label={`${title} — dùng phím mũi tên để cuộn`}
+				aria-label={flat ? title : `${title} — dùng phím mũi tên để cuộn`}
 				onScroll={checkEnd}
 			>
 				<ol className={s.rulesList}>
@@ -99,7 +101,7 @@ export function StepRules({ rules, title = 'Nội quy lớp học', loadError, o
 					className={s.hint}
 					aria-live='polite'
 				>
-					Cuộn đọc hết nội quy để tích ô cam kết bên dưới.
+					{flat ? 'Đọc' : 'Cuộn đọc'} hết nội quy để tích ô cam kết bên dưới.
 				</p>
 			)}
 			<label

@@ -1,7 +1,7 @@
 /* Thông báo xử lý dữ liệu cá nhân — chữ thuần, không đóng khung lồng trong khung của form */
-/* Thẳng hàng với chữ của ô đồng ý ngay trên (.agreeRow: lề trong space-4 + ô 22px + khoảng space-3) */
+/* Thẳng hàng với chữ của ô đồng ý ngay trên (.agreeRow: ô 22px + khoảng space-3) */
 .details {
-	margin: 0 0 var(--space-4) calc(var(--space-4) + 22px + var(--space-3));
+	margin: 0 0 var(--space-5) calc(22px + var(--space-3));
 }
 .summary {
 	cursor: pointer;
@@ -27,6 +27,7 @@
 	color: var(--color-gray-700);
 }
 .details .body {
+	max-width: none;
 	max-height: 360px;
 	overflow-y: auto;
 	padding-left: var(--space-3);
