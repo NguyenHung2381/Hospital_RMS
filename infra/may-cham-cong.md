@@ -262,6 +262,12 @@ Khi phân hệ **Ca & điểm danh** đang bật, lượt chấm của học vi�
 | Không có lịch ca | 1 dòng điểm danh tự do mỗi ngày. Gán mẫu ca cho khoá sau đó thì lần ghép lại kế tiếp chuyển dòng này vào đúng ca (dòng có giờ bấm trên web thì giữ nguyên). Gỡ mẫu ca thì các ngày đã ghi theo ca được giữ. |
 | Đã bấm trên web | Gộp với lượt chấm: vẫn lấy giờ sớm nhất / muộn nhất. |
 
+**Đào tạo liên tục** học nguyên ngày và có ngày trực như thực hành GPHN, nên chấm kiểu *Cả buổi học và ca*: một lượt chấm vừa tính công theo ca (kèm ca trực), vừa điểm danh buổi học.
+
+- Tab **Chấm công** của khoá mở bảng *Theo ca*; bấm *Theo buổi học* để xem điểm danh từng buổi. Học viên nội viện không chấm công ca, chỉ có ở bảng *Theo buổi học*.
+- Buổi học chưa đặt giờ lấy giờ theo mẫu ca tuần. Một ngày có nhiều buổi cùng giờ thì chấm vào đầu ngày và ra cuối ngày là đủ cho mọi buổi đó. Buổi có đặt giờ riêng vẫn phải chấm vào / ra đúng khung của buổi.
+- Công theo ca tính trong ngày học của lớp (lớp chưa đặt ngày thì theo ngày khoá); lớp chưa mở thì chưa tính.
+
 Cột *Nơi điểm danh* ghi **Máy chấm công · tên máy**. Ca / phân ca xếp sau khi học viên đã chấm sẽ được ghi lại khi bấm **Ghép lại…** (chọn 7, 30 hoặc 90 ngày) hoặc tự động sau tối đa 5 phút (chỉ 7 ngày gần nhất). Trang **Bảng công** hiện ca và trạng thái (đúng giờ / muộn / về sớm / chưa chấm ra) của từng người mỗi ngày; file Excel có thêm cột *Điểm danh theo ca*.
 
 ---
@@ -312,7 +318,7 @@ docker compose -p hospital_rms -f docker-compose.prod.yml up -d backend
 | Máy báo lỗi chứng chỉ / không kết nối khi HTTPS ON | Firmware cũ không hỗ trợ TLS của proxy. Tạm thời: HTTPS OFF, cổng `80` — nhờ IT cho đường `/iclock/` đi HTTP (không chuyển sang HTTPS) trên proxy. |
 | Máy *Đang kết nối* nhưng tên học viên không lên máy | Tab Lệnh đồng bộ: lệnh *Chờ gửi* mãi → máy không hỏi lệnh (xem log `getrequest`); lệnh **Lỗi** → gửi log mục 6 để chỉnh tên lệnh theo firmware. Không có lệnh nào → chưa có học viên ở khoá đang học (khoá phải không ở trạng thái nháp/huỷ, đã hoặc sắp bắt đầu trong 7 ngày). |
 | Lượt chấm *Không khớp học viên* | Mã trên máy không phải 8 số của mã học viên (nhập tay sai, hoặc người dùng không phải học viên). |
-| Lượt chấm *Không có buổi học* | Chấm ngoài khung giờ buổi học, buổi học chưa có giờ bắt đầu, hoặc giờ trên máy lệch. |
+| Lượt chấm *Không có buổi học* | Chấm ngoài khung giờ buổi học; buổi học chưa có giờ bắt đầu mà khoá / loại hình cũng chưa có mẫu ca tuần; hoặc giờ trên máy lệch. Đặt giờ hoặc gán mẫu ca rồi bấm **Ghép lại…**. |
 | Lượt chấm *Giữ điểm danh tay* | Giảng viên đã lưu điểm danh tay cho buổi đó — hệ thống không ghi đè. |
 | Mất lượt chấm khi máy mất mạng lâu | Trang Máy chấm công → nút **Kéo lại lượt chấm** (biểu tượng tải xuống), chọn khoảng ngày. Lượt đã có tự bỏ qua. |
 | Thay máy mới / máy bị xoá dữ liệu | Duyệt máy mới; với máy cũ bị xoá dữ liệu thì bấm **Gửi lại toàn bộ học viên** (biểu tượng làm mới). |

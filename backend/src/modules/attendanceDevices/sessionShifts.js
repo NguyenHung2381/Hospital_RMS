@@ -1,5 +1,5 @@
-// Ca của khóa chấm công THEO BUỔI HỌC (utils/attendanceMode: 'session' — vd. Đào tạo liên tục)
-// trên Bảng công: mỗi buổi học của học viên trong ngày là 1 "ca", giờ ca = giờ buổi học.
+// Ca của khóa chấm công THEO BUỔI HỌC (utils/attendanceMode: 'session', và 'both' ở ngày không có
+// ca thật) trên Bảng công: mỗi buổi học của học viên trong ngày là 1 "ca", giờ ca = giờ buổi học.
 //
 // Trạng thái lấy từ bảng attendance — cùng nguồn với hộp Điểm danh và tab Chấm công của khóa
 // (lượt chấm được ghép vào buổi ở punchMatcher theo khung utils/sessionWindow; giảng viên điểm

@@ -132,6 +132,18 @@ test('matchSessions: buổi ĐTLT theo ca — vào trước 08:00, ra 15:00–18
 	assert.deepEqual(pick([sessions[0]], at('06:30'), DEVICE), []);
 });
 
+test('matchSessions: ngày có nhiều buổi cùng giờ (đều chưa đặt giờ) ⇒ 1 lượt vào / ra tính cho mọi buổi', () => {
+	const list = [DTLT, { ...DTLT, session_id: 'DT2' }];
+	assert.deepEqual(pick(list, at('07:50'), DEVICE), ['DT1:in:present', 'DT2:in:present']);
+	assert.deepEqual(pick(list, at('15:05'), DEVICE), ['DT1:out', 'DT2:out']);
+	// Buổi khác giờ bắt đầu: lượt vào vẫn chỉ vào buổi gần nhất, dù cách đều 2 buổi
+	const apart = [
+		{ session_id: 'A', start_time: '08:00', end_time: '11:00' },
+		{ session_id: 'B', start_time: '09:00', end_time: '11:00' },
+	];
+	assert.deepEqual(pick(apart, at('08:30'), DEVICE), ['A:in:late']);
+});
+
 const device = { id: 1, name_ascii: false, push_version: '2.4.1', fp_algorithm: '10' };
 const base = { device, fingerMeta: new Map(), busy: new Set(), fpSync: true };
 

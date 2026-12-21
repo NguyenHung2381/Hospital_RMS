@@ -18,7 +18,7 @@ export const ATTENDANCE_MODE: Record<AttendanceMode, { label: string; short: str
 	both: {
 		label: 'Cả buổi học và ca',
 		short: 'Buổi học + ca',
-		hint: 'Điểm danh từng buổi học và chấm công vào / ra theo ca.',
+		hint: 'Học nguyên ngày: 1 lượt chấm vân tay tính cho cả công theo ca (kèm ca trực) lẫn điểm danh buổi học. Ca lấy theo mẫu ca tuần; buổi chưa đặt giờ cũng lấy giờ theo mẫu này.',
 	},
 	none: {
 		label: 'Không chấm công',

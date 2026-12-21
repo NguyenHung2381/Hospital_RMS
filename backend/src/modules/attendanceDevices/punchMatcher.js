@@ -5,8 +5,10 @@
 //   Mỗi buổi học viên chấm 2 lần (deviceSettings):
 //     lượt VÀO  [bắt đầu − EARLY, mốc ra)            ≤ bắt đầu + LATE ⇒ có mặt, sau đó ⇒ muộn
 //     lượt RA   [mốc ra, kết thúc + CHECKOUT_LATE]    mốc ra = kết thúc − CHECKOUT_EARLY
-//   Lượt vào khớp nhiều buổi ⇒ buổi có giờ bắt đầu gần nhất. Lượt ra ghi cho mọi buổi khớp: giữa
-//   2 buổi liền nhau 1 lượt chấm vừa là ra buổi trước vừa là vào buổi sau.
+//   Lượt vào khớp nhiều buổi ⇒ buổi có giờ bắt đầu gần nhất, kèm mọi buổi bắt đầu cùng giờ đó (ngày
+//   có nhiều bài đều chưa đặt giờ ⇒ cùng lấy giờ mẫu ca, học viên chỉ chấm vào 1 lần đầu ngày).
+//   Lượt ra ghi cho mọi buổi khớp: giữa 2 buổi liền nhau 1 lượt chấm vừa là ra buổi trước vừa là
+//   vào buổi sau.
 //   Bắt buộc chấm ra (mặc định) ⇒ chỉ đủ 2 lượt mới là có mặt / muộn — courseAttendanceService.deviceStatus.
 //   Chỉ khóa chấm công theo buổi học (utils/attendanceMode: session / both).
 // Sau đó ghi luôn điểm danh theo ca của học viên (attendance/deviceShiftService), và ghép lượt ở
@@ -67,31 +69,33 @@ const syncSeminars = async (fn) => {
  *   buổi cùng ngày (buổi chưa đặt giờ: kèm khung chấm theo ca — utils/sessionWindow.windowSettings)
  * @param {number} minute phút trong ngày (giờ VN) của lượt chấm
  * @returns {{ sessionId: string, kind: 'in'|'out', status?: 'present'|'late', start: number, lateTo: number }[]}
- *   lượt vào (nếu có) đứng đầu, kèm trạng thái theo giờ vào
+ *   lượt vào (nếu có) đứng đầu, kèm trạng thái theo giờ vào; nhiều buổi cùng giờ bắt đầu ⇒ vào cả
+ *   các buổi đó (mỗi buổi 1 dòng)
  */
 const matchSessions = (sessions, minute, settings) => {
-	let bestIn = null;
+	let ins = [];
 	const outs = [];
 	for (const s of sessions) {
 		const w = sessionWindow(s.start_time, s.end_time, windowSettings(settings, s));
 		if (!w) continue;
 		if (minute >= w.inFrom && minute < w.outFrom) {
 			const dist = Math.abs(minute - w.start);
-			if (!bestIn || dist < bestIn.dist) bestIn = { s, w, dist };
+			if (!ins.length || dist < ins[0].dist) ins = [{ s, w, dist }];
+			else if (w.start === ins[0].w.start) ins.push({ s, w, dist });
 		} else if (minute >= w.outFrom && minute <= w.outTo) {
 			outs.push({ sessionId: s.session_id, kind: 'out', start: w.start, lateTo: w.lateTo });
 		}
 	}
-	const res = [];
-	if (bestIn)
-		res.push({
-			sessionId: bestIn.s.session_id,
-			kind: 'in',
-			status: minute <= bestIn.w.lateTo ? 'present' : 'late',
-			start: bestIn.w.start,
-			lateTo: bestIn.w.lateTo,
-		});
-	return [...res, ...outs];
+	return [
+		...ins.map(({ s, w }) => ({
+			sessionId: s.session_id,
+			kind: /** @type {const} */ ('in'),
+			status: /** @type {'present'|'late'} */ (minute <= w.lateTo ? 'present' : 'late'),
+			start: w.start,
+			lateTo: w.lateTo,
+		})),
+		...outs,
+	];
 };
 
 const sessionsOfTraineeOnDate = async (pool, traineeId, date) =>
@@ -187,7 +191,7 @@ const matchPunches = async (punchIds) => {
 	const pool = await getPool();
 	const punches = (
 		await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(punchIds)).query(`
-      SELECT p.id, p.pin, p.punched_at, p.seminar_id, d.serial_no, d.purpose,
+      SELECT p.id, p.pin, p.punched_at, p.seminar_id, p.match_status, d.serial_no, d.purpose,
              l.trainee_id AS linked_trainee_id
       FROM attendance_punches p JOIN attendance_devices d ON d.id = p.device_id
       LEFT JOIN attendance_device_pin_links l ON l.id = ${coveringLinkId('p')}
@@ -214,6 +218,8 @@ const matchPunches = async (punchIds) => {
 			touchedSessions.add(result.sessionId);
 			(result.extraSessions ?? []).forEach((id) => touchedSessions.add(id));
 		}
+		// Lượt đã ghép được ghép lại để bù buổi cùng giờ (rematchRecent): giữ nguyên kết quả cũ
+		if (punch.match_status === 'matched' && result.status !== 'matched') continue;
 		await pool
 			.request()
 			.input('id', sql.BigInt, punch.id)
@@ -240,9 +246,24 @@ const matchPunches = async (punchIds) => {
 
 const REMATCH_BATCH = 5000;
 
+// Lượt VÀO đã ghép 1 buổi nhưng buổi khác của khóa cùng ngày, cùng giờ (thường là cùng chưa đặt giờ)
+// chưa có giờ vào: ghép trước khi matchSessions ghi lượt vào cho mọi buổi cùng giờ, hoặc buổi đó
+// được thêm sau khi đã chấm. Dòng giảng viên điểm danh tay không tính là thiếu.
+const MISSING_SIBLING_IN_SQL = (p) => `EXISTS (
+        SELECT 1 FROM attendance a1
+        JOIN class_sessions s1 ON s1.id = a1.session_id
+        JOIN course_enrollments e ON e.id = a1.enrollment_id AND e.trainee_id = ${p}.trainee_id
+        JOIN class_sessions s2 ON s2.course_id = s1.course_id AND s2.session_date = s1.session_date
+          AND s2.id <> s1.id AND s2.start_time IS NOT DISTINCT FROM s1.start_time
+        LEFT JOIN attendance a2 ON a2.session_id = s2.id AND a2.enrollment_id = e.id
+        WHERE a1.session_id = ${p}.session_id AND a1.method = 'device' AND a1.checked_in_at = ${p}.punched_at
+          AND (a2.id IS NULL OR (a2.method = 'device' AND a2.checked_in_at IS NULL))
+          AND ${SESSION_IN_PROGRAM_SQL('s2', 'e')})`;
+
 /**
  * Ghép lại lượt chưa khớp trong N ngày gần nhất (buổi / ghi danh có thể tạo sau khi chấm),
- * kể cả lượt bị bỏ qua vì máy từng chỉ dành cho hội nghị mà nay đã dùng lại cho đào tạo.
+ * kể cả lượt bị bỏ qua vì máy từng chỉ dành cho hội nghị mà nay đã dùng lại cho đào tạo, và lượt
+ * vào đã ghép nhưng còn thiếu ở buổi khác cùng giờ (MISSING_SIBLING_IN_SQL).
  * Đi hết theo từng lô: lượt không khớp được vẫn nằm lại, lấy 1 lô cũ nhất thì lượt mới hơn
  * không bao giờ tới lượt khi khoảng ngày dài.
  */
@@ -256,6 +277,7 @@ const rematchRecent = async (days = 7) => {
       SELECT p.id FROM attendance_punches p
       JOIN attendance_devices d ON d.id = p.device_id
       WHERE (p.match_status IN ('pending', 'no_trainee', 'no_session')
+             OR (p.match_status = 'matched' AND ${MISSING_SIBLING_IN_SQL('p')})
              OR (${deviceOn ? 'TRUE' : 'FALSE'} AND p.match_status = 'not_training' AND ${trainingDeviceSql('d')}))
         AND p.punched_at >= ${utcNowSql} - make_interval(days => @days) AND p.id > @after
       ORDER BY p.id LIMIT ${REMATCH_BATCH}`)

@@ -11,6 +11,8 @@ const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
 const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
 const { LEAVE_OF_SESSION_SQL } = require('../training/courses/sessionLeaveSql');
 const {
+	SESSION_MODES,
+	courseModeSql,
 	modeInSql,
 	patternHoursJoin,
 	sessionWindowColsSql,
@@ -146,10 +148,10 @@ const attachShifts = async (pool, q, rows) => {
 	}
 };
 
-// Khóa chấm công theo buổi học (vd. Đào tạo liên tục): mỗi buổi học của học viên trong ngày
-// thành 1 ca trên bảng công; trạng thái và giờ vào / ra đọc từ bảng attendance (sessionShifts.js)
-// — cùng nguồn với tab Điểm danh / Chấm công của khóa.
-// Chỉ kiểu 'session' — kiểu 'both' đã có ca thật (attachShifts), thêm nữa là trùng.
+// Khóa chấm công theo buổi học: mỗi buổi học của học viên trong ngày thành 1 ca trên bảng công;
+// trạng thái và giờ vào / ra đọc từ bảng attendance (sessionShifts.js) — cùng nguồn với tab Điểm danh / Chấm công của khóa.
+// Kiểu 'both' (vd. Đào tạo liên tục): ngày đã có ca thật (attachShifts) thì thôi, thêm nữa là trùng;
+// ngày không có ca — học viên nội viện không chấm công ca, phân hệ Ca đang tắt — vẫn hiện buổi học.
 const attachSessionShifts = async (pool, q, rows) => {
 	const ids = [...new Set(rows.map((r) => r.trainee_id).filter(Boolean))];
 	if (!ids.length) return;
@@ -162,7 +164,7 @@ const attachSessionShifts = async (pool, q, rows) => {
       SELECT to_char(sess.session_date, 'YYYY-MM-DD') AS work_date, e.trainee_id,
              sess.id AS session_id, ${sessionStartSql('sess')} AS start_time,
              ${sessionEndSql('sess')} AS end_time, ${sessionWindowColsSql()}, pl.title AS name,
-             a.status, ${LEAVE_OF_SESSION_SQL('sess', 'e')} AS leave_type,
+             a.status, ${LEAVE_OF_SESSION_SQL('sess', 'e')} AS leave_type, ${courseModeSql('c')} AS mode,
              to_char(${utcColVnWallSql('a.checked_in_at')}, 'HH24:MI') AS in_hm,
              to_char(${utcColVnWallSql('a.checked_out_at')}, 'HH24:MI') AS out_hm
       FROM class_sessions sess
@@ -175,7 +177,7 @@ const attachSessionShifts = async (pool, q, rows) => {
         AND e.trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
         AND ${ACTIVE_ENROLLMENT_SQL('e', 'c')}
         AND ${SESSION_IN_PROGRAM_SQL('sess', 'e')}
-        AND ${modeInSql('c', ['session'])}
+        AND ${modeInSql('c', SESSION_MODES)}
         AND ${attendanceMethods.courseAllowsSql('c', 'device')}
       ORDER BY sess.id, (a.status IS NULL), e.id`)
 	).recordset;
@@ -196,8 +198,10 @@ const attachSessionShifts = async (pool, q, rows) => {
 	const now = vnWall();
 	const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes();
 	for (const r of rows) {
-		const sessions = byKey.get(`${r.work_date}|${r.trainee_id}`);
-		if (!sessions || r.work_date > today) continue;
+		const sessions = (byKey.get(`${r.work_date}|${r.trainee_id}`) ?? []).filter(
+			(s) => s.mode === 'session' || !r.shifts.length,
+		);
+		if (!sessions.length || r.work_date > today) continue;
 		r.shifts.push(
 			...sessionShifts(sessions, settings, { nowMin: r.work_date === today ? nowMin : null }),
 		);
