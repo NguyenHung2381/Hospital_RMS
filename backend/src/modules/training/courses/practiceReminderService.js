@@ -23,6 +23,7 @@ const logger = require('../../../config/logger');
 const { courseScope } = require('./coursePolicy');
 const { dayStr, shortDept } = require('./rotationPlanner');
 const { noticeDays, workCalendar, noticeDate } = require('./practiceTimeline');
+const { TRAINEE_ACCOUNT_SQL } = require('../trainees/traineeOfUser');
 
 // Số ngày lễ liên tiếp dài nhất cần tính trước (Tết ~ 9 ngày nghỉ liền, gồm cả T7/CN)
 const HOLIDAY_SLACK = 14;
@@ -51,7 +52,7 @@ const findDue = async (pool, today, n, cal = null) => {
 	const cur = (
 		await pool.request().input('today', sql.Date, today).input('until', sql.Date, until).query(`
       SELECT r.id, r.enrollment_id, r.seq, r.department_name, r.end_date, r.mentor_user_id,
-             e.practice_code, t.full_name AS trainee_name, t.user_id AS trainee_user_id
+             e.practice_code, t.full_name AS trainee_name, ${TRAINEE_ACCOUNT_SQL('t')} AS trainee_user_id
       FROM enrollment_rotations r
       JOIN course_enrollments e ON e.id = r.enrollment_id
       JOIN trainees t ON t.id = e.trainee_id

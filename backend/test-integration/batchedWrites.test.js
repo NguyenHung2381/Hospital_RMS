@@ -220,7 +220,7 @@ test('ghi gộp trên PostgreSQL thật (rollback)', async (t) => {
 			{ c: row.course_id },
 		);
 
-		await gradebookService.recompute(row.course_id);
+		await gradebookService.recompute(tx, await gradebookService.loadRules(), row.course_id);
 
 		const saved = await q(
 			`SELECT g.id, g.score, g.result, g.classification FROM grades g

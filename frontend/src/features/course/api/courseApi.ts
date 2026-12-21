@@ -13,14 +13,12 @@ import type {
 	CourseFormData,
 	CourseListResponse,
 	CourseProgramLink,
-	DocType,
 	Enrollment,
 	EnrollmentLesson,
 	EnrollmentStatus,
 	EnrollmentUpdate,
 	MentorOptionList,
 	PracticeBoard,
-	PracticeRecordRow,
 	PracticeResultList,
 	PracticeResultSave,
 	RotationList,
@@ -333,8 +331,6 @@ export const getEnrollments =(courseId: string) =>
 	apiClient.get<Enrollment[]>(`/courses/${seg(courseId)}/enrollments`);
 export const getEnrollment = (enrollmentId: string) =>
 	apiClient.get<Enrollment>(`/courses/enrollments/${seg(enrollmentId)}`);
-/** Hồ sơ thực hành GPHN trên mọi khóa (màn "Hồ sơ thực hành GPHN"). */
-export const getPracticeRecords = () => apiClient.get<PracticeRecordRow[]>('/courses/practice-records');
 /** Vòng đã kết thúc chưa có kết quả — màn "Nhập kết quả vòng" (Phòng Đào tạo nhập hộ từ phiếu giấy). */
 export const getPracticeResults = () => apiClient.get<PracticeResultList>('/courses/practice-results');
 export const savePracticeResults = (rows: PracticeResultSave[]) =>
@@ -762,21 +758,6 @@ export const saveAttendance = (
 // ─── Documents (tài liệu & bài kiểm tra) ────────────────────────────────────
 export const getDocuments = (courseId: string) =>
 	apiClient.get<CourseDocument[]>(`/courses/${seg(courseId)}/documents`);
-
-export const addDocument = (
-	courseId: string,
-	source: DocumentSource,
-	data: { doc_type: DocType; title: string; is_public: boolean },
-) => {
-	const form = new FormData();
-	form.append('source_type', source.type);
-	if (source.type === 'file') form.append('file', source.file);
-	else form.append('external_url', source.external_url);
-	form.append('doc_type', data.doc_type);
-	form.append('title', data.title);
-	form.append('is_public', String(data.is_public));
-	return apiClient.postForm<{ id: string }>(`/courses/${seg(courseId)}/documents`, form);
-};
 
 /** Tài liệu của các chương trình khóa áp dụng — gán ở Chương trình đào tạo, khóa chỉ đọc. */
 export const getCourseProgramDocuments = (courseId: string) =>

@@ -348,6 +348,8 @@
  *     responses:
  *       200:
  *         description: Nộp đề tài thành công
+ *       409:
+ *         description: Đề tài không ở trạng thái "Yêu cầu bổ sung"
  */
 
 /**

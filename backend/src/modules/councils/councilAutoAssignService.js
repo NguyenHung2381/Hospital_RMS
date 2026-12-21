@@ -70,7 +70,7 @@ const pickInternal = async (
       ${deptParams.length ? `AND (u.department_id IS NULL OR u.department_id NOT IN (${deptParams.join(',')}))` : ''}
       ${usedParams.length ? `AND u.id NOT IN (${usedParams.join(',')})` : ''}
     ORDER BY
-      CASE WHEN u.${flagCol} = 1 THEN 0 ELSE 1 END,
+      CASE WHEN u.${flagCol} THEN 0 ELSE 1 END,
       CASE WHEN d.specialty_group = @sg THEN 0 ELSE 1 END,
       COALESCE(lt.load_count, 0) ASC,
       u.full_name ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY

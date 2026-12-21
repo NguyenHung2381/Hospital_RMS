@@ -115,4 +115,9 @@ const send = (payload) => {
 	}
 };
 
-module.exports = { addClient, removeClient, broadcast, onUpdate, MAX_PER_USER };
+// Tắt máy êm: đóng mọi luồng SSE (trình duyệt tự nối lại) — không thì server.close() chờ mãi
+const closeAll = () => {
+	for (const client of clients) client.end();
+};
+
+module.exports = { addClient, removeClient, closeAll, broadcast, onUpdate, MAX_PER_USER };

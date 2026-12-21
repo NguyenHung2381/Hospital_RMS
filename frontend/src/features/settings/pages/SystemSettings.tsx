@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { Button, Card, SearchInput, UnsavedChangesModal } from '../../../shared/components';
+import { Button, Card, ErrorState, SearchInput, UnsavedChangesModal } from '../../../shared/components';
 import { useUnsavedChangesGuard } from '../../../shared/hooks/useUnsavedChangesGuard';
 import { notify } from '../../../shared/utils/feedback';
+import { keepEditedSince } from '../../../shared/utils/keepEdited';
 import { cx } from '../../../shared/utils/cx';
 import { saveBlob } from '../../../shared/utils/saveBlob';
 import { ApiError } from '../../../shared/api/http';
@@ -57,6 +58,8 @@ export default function SystemSettings() {
 	const [showPass, setShowPass] = useState(false);
 	const [hasSecret, setHasSecret] = useState<Record<string, boolean>>({}); // secret đã đặt (backend chỉ trả ••••••)
 	const [loading, setLoading] = useState(true);
+	// Chưa tải được lần nào ⇒ không cho sửa: lưu lúc này sẽ gộp ô ảo vào JSON rỗng, bật nhầm cấu hình khác
+	const [loaded, setLoaded] = useState(false);
 	const [saving, setSaving] = useState(false);
 	// Lỗi máy chủ trả về theo từng ô ở lần lưu gần nhất — xóa khi sửa lại ô đó
 	const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -79,7 +82,8 @@ export default function SystemSettings() {
 		window.scrollTo({ top: 0 });
 	};
 
-	const load = () =>
+	// `sent`: form lúc bấm Lưu — ô sửa thêm trong lúc đang lưu thì giữ, chưa coi là đã lưu
+	const load = (sent?: Values) =>
 		settingsApi
 			.list()
 			.then((rows) => {
@@ -109,8 +113,9 @@ export default function SystemSettings() {
 				setHasSecret(secrets);
 				setJsonRaw(raws);
 				setSaved(v);
-				setForm(v);
+				setForm((cur) => (sent ? ({ ...v, ...keepEditedSince(cur, sent) } as Values) : v));
 				setEnv(e);
+				setLoaded(true);
 			})
 			.catch(() => notify.error('Không thể tải cấu hình'))
 			.finally(() => setLoading(false));
@@ -187,7 +192,7 @@ export default function SystemSettings() {
 			if (dirty.some((f) => f.json)) void qc.invalidateQueries({ queryKey: SIGNING_STATUS_KEY });
 			setReviewOpen(false);
 			notify.success(`Đã lưu ${r.saved || dirty.length} thay đổi`);
-			await load();
+			await load(form);
 		} catch (e) {
 			const errs = e instanceof ApiError && e.errors && typeof e.errors === 'object' ? (e.errors as Record<string, string>) : null;
 			if (errs) {
@@ -761,7 +766,7 @@ export default function SystemSettings() {
 	const toc = section.subtabs ? [] : section.groups
 				.map((g, i) => ({ title: g.title, i, off: !!g.hiddenBy && form[g.hiddenBy] === 'false' }))
 				.filter((x) => x.title && !x.off);
-	const showToc = !query && !loading && toc.length >= 3;
+	const showToc = !query && loaded && toc.length >= 3;
 
 	// Tô sáng mục lục theo nhóm đang cuộn tới (nhóm cuối cùng đã lên tới 1/3 trên màn hình)
 	useEffect(() => {
@@ -797,7 +802,7 @@ export default function SystemSettings() {
 						<span className={cx(styles.dot, s.ok && styles.dotOn)} />
 						<span className={styles.statText}>
 							<span className={styles.statLabel}>{s.label}</span>
-							<span className={styles.statValue}>{loading ? '…' : s.value}</span>
+							<span className={styles.statValue}>{loaded ? s.value : '…'}</span>
 						</span>
 					</button>
 				))}
@@ -850,10 +855,10 @@ export default function SystemSettings() {
 					<div className={styles.backup}>
 						<div className={styles.tabCat}>Sao lưu cấu hình</div>
 						<div className={styles.backupBtns}>
-							<button type='button' className={styles.backupBtn} onClick={exportBackup} disabled={loading}>
+							<button type='button' className={styles.backupBtn} onClick={exportBackup} disabled={!loaded}>
 								<DownloadSvg /> Xuất file
 							</button>
-							<button type='button' className={styles.backupBtn} onClick={() => importRef.current?.click()} disabled={loading}>
+							<button type='button' className={styles.backupBtn} onClick={() => importRef.current?.click()} disabled={!loaded}>
 								<UploadSvg /> Nhập file
 							</button>
 						</div>
@@ -935,7 +940,7 @@ export default function SystemSettings() {
 									})}
 								</nav>
 							)}
-							{section.subtabs && !loading && (
+							{section.subtabs && loaded && (
 								<div className={styles.segment} role='tablist'>
 									{section.groups.map((g, i) => {
 										const f = g.fields[0];
@@ -960,6 +965,14 @@ export default function SystemSettings() {
 							)}
 							{loading ? (
 								<div className={styles.loading}>Đang tải cấu hình…</div>
+							) : !loaded ? (
+								<ErrorState
+									desc='Không thể tải cấu hình'
+									onRetry={() => {
+										setLoading(true);
+										void load();
+									}}
+								/>
 							) : section.subtabs ? (
 								renderGroup(section.groups[sub] ?? section.groups[0], sub)
 							) : (

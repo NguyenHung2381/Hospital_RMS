@@ -1,4 +1,5 @@
 const userService = require('./userService');
+const securityEvents = require('../audit/securityEventService');
 const formCustomValueService = require('../forms/formCustomValueService');
 const { success, created, notFound, forbidden, sendWorkbook } = require('../../utils/response');
 const { buildUserListWorkbook } = require('./exports/userListWorkbook');
@@ -106,6 +107,14 @@ const updateOne = asyncHandler(async (req, res) => {
 		}
 		await assertCanAssignRole(actor, data.role_id);
 	}
+	// Email nhận mã "Quên mật khẩu" ⇒ đổi email người khác tương đương đặt lại mật khẩu của họ
+	const emailKey = (v) => (v ?? '').trim().toLowerCase();
+	if (
+		data.email !== undefined &&
+		req.params.id !== actor.id &&
+		emailKey(data.email) !== emailKey(target.email)
+	)
+		await assertCanManageUser(actor, target, 'update', { resetPassword: true });
 	// Phạm vi khoa không được chuyển tài khoản sang khoa khác: tài khoản có
 	// phạm vi dữ liệu theo khoa sẽ nhìn thấy dữ liệu của khoa mới — tức là
 	// quản lý khoa A tự mở quyền xem khoa B cho người của mình.
@@ -118,6 +127,21 @@ const updateOne = asyncHandler(async (req, res) => {
 	}
 	const item = await userService.update(req.params.id, data, actor.id);
 	if (!item) return notFound(res);
+	const changed = [
+		data.role_id !== undefined &&
+			data.role_id !== target.role_id &&
+			`vai trò ${target.role_id} → ${data.role_id}`,
+		data.email !== undefined && emailKey(data.email) !== emailKey(target.email) && 'email',
+	].filter(Boolean);
+	if (changed.length)
+		await securityEvents.log({
+			eventType: 'user_access_changed',
+			actorId: actor.id,
+			targetType: 'user',
+			targetId: req.params.id,
+			ip: req.ip,
+			detail: changed.join(', '),
+		});
 	return success(res, item, 'Cập nhật thành công');
 });
 

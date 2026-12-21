@@ -127,6 +127,7 @@ export default function MyTopics() {
 							uploadError={d.uploadError}
 							handleUpload={d.handleUpload}
 							openEdit={d.openEdit}
+							onResubmit={d.handleResubmit}
 							formatFileSize={d.formatFileSize}
 						/>
 					</div>

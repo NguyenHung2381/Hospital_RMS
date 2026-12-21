@@ -306,6 +306,7 @@ jobs:
             backend/.env.example
           sparse-checkout-cone-mode: false
       - name: Hoàn tác migration bản đích không có
+        id: undo
         if: github.workflow_sha != inputs.tag
         env:
           TAG: ${{ inputs.tag }}
@@ -334,6 +335,19 @@ jobs:
           # không kéo lại theo tag (tag trên registry có thể đã trỏ sang image khác)
           SKIP_PULL: 'true'
         run: scripts/deploy.sh "$TAG" "$REGISTRY"
+      # deploy.sh của bản cũ không biết migration đã bị hoàn tác ở bước trên: hỏng mà vẫn chạy bản
+      # đang chạy thì phải chạy lại chúng
+      - name: Chạy lại migration đã hoàn tác khi deploy hỏng
+        if: failure() && steps.undo.outcome == 'success' && steps.deploy.outcome != 'success'
+        env:
+          TAG: ${{ inputs.tag }}
+          REGISTRY: ghcr.io/${{ github.repository_owner }}
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || github.workspace }}
+          COMPOSE_PROJECT: ${{ vars.COMPOSE_PROJECT || 'hospital_rms' }}
+          MIGRATION_DB_USER: ${{ secrets.MIGRATION_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.MIGRATION_DB_PASSWORD }}
+          RESTORE_MIGRATIONS_ONLY: 'true'
+        run: _workflow/scripts/deploy.sh "$TAG" "$REGISTRY"
       - name: Đăng xuất registry
         if: always()
         run: docker logout ghcr.io

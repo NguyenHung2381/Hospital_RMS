@@ -386,11 +386,6 @@ export interface RegistrationStatus {
 const registrationPath = (code: string, action: 'status' | 'application' | 'details' | 'amend' | 'data-request') =>
 	`/course-registration/${encodeURIComponent(code)}/${seg(action)}`;
 
-export const getRegistrationStatus = (code: string, proof: RegistrationProof) =>
-	request<RegistrationStatus>(registrationPath(code, 'status'), {
-		method: 'POST',
-		body: JSON.stringify(proof),
-	});
 /** Đơn đăng ký học (.docx) in từ bản khai đã gửi — trang Theo dõi đơn (CCCD / download_token, không nhận email) */
 export const downloadRegistrationApplication = (code: string, proof: { national_id: string } | { download_token: string }) =>
 	requestBlob(registrationPath(code, 'application'), { method: 'POST', body: JSON.stringify(proof) });

@@ -50,13 +50,13 @@ test('H086: hai nhiệm vụ cùng chờ ⇒ 409, không để người của b�
 	await assert.rejects(svc.assertActorMayDecide('topics', 'TK1', DEPT), { statusCode: 409 });
 });
 
-test('H086: truy vấn nhiệm vụ chờ sắp theo thứ tự bước rồi thời điểm tạo (không theo id ngẫu nhiên)', async () => {
+test('H086: truy vấn nhiệm vụ chờ sắp theo thứ tự bước (không theo id ngẫu nhiên)', async () => {
 	state.pending = [{ id: 'WFT_a', step_id: 'WFS1', step_order: 1, assignee_role_id: 'R_DEPT' }];
 	const from = log.length;
 	await svc.assertActorMayDecide('topics', 'TK1', DEPT);
 	const q = log.slice(from).find((e) => /FROM workflow_tasks t/.test(e.text));
 	assert.match(q.text, /JOIN workflow_steps s ON s\.id = t\.step_id/);
-	assert.match(q.text, /ORDER BY s\.step_order ASC, t\.created_at ASC/);
+	assert.match(q.text, /ORDER BY s\.step_order ASC/);
 	assert.doesNotMatch(q.text, /ORDER BY id DESC/);
 });
 

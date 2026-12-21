@@ -19,4 +19,14 @@ const markOnce = async (jobName, key) => {
 	return r.rowsAffected[0] === 1; // 0 dòng = đã chạy rồi
 };
 
-module.exports = { markOnce };
+/** Bỏ dấu (jobName, key) khi việc bị lỗi ⇒ lần chạy sau làm lại. */
+const unmark = async (jobName, key) => {
+	const pool = await getPool();
+	await pool
+		.request()
+		.input('job_name', sql.VarChar(50), jobName)
+		.input('dedupe_key', sql.VarChar(150), key)
+		.query('DELETE FROM job_execution_log WHERE job_name = @job_name AND dedupe_key = @dedupe_key');
+};
+
+module.exports = { markOnce, unmark };

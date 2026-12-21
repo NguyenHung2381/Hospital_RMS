@@ -334,9 +334,11 @@ const requeueSignatures = async () => {
  */
 const retryFailed = async () => {
 	const pool = await getPool();
-	const r = await pool.request().query(`
+	const r = await pool.request().input('stale', sql.Int, STALE_MINUTES).query(`
 		UPDATE registration_file_checks SET status = 'pending', attempts = 0, error = NULL
-		WHERE status = 'error'`);
+		WHERE status = 'error'
+		   -- tiến trình sập ở lượt thử cuối: claimNext không nhận lại dòng này nữa
+		   OR (status = 'running' AND started_at < ${nowSql} - make_interval(mins => @stale))`);
 	return r.rowsAffected?.[0] ?? 0;
 };
 

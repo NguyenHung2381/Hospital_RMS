@@ -53,7 +53,8 @@ const transport = LOG_STDOUT
 				dateFormat: 'yyyy-MM-dd',
 				mkdir: true,
 				// Giữ tối đa RETENTION_FILES file gần nhất, xóa dần file cũ hơn.
-				limit: { count: RETENTION_FILES },
+				// removeOtherLogFiles: tính cả file của lần chạy trước, không thì chúng nằm lại mãi.
+				limit: { count: RETENTION_FILES, removeOtherLogFiles: true },
 			},
 		});
 

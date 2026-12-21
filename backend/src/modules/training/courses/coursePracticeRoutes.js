@@ -3,7 +3,7 @@
 // phạm vi khóa học cho :enrollmentId / :rotationId vẫn áp dụng; gọi đúng vị trí cũ để
 // giữ thứ tự route.
 const { body } = require('express-validator');
-const ctrl = require('./courseController');
+const ctrl = require('./practiceController');
 const { authorizePermission } = require('../../../middlewares/auth');
 const { courseScoped } = require('./coursePolicy');
 const { validate } = require('../../../middlewares/errorHandler');

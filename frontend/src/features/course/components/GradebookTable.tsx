@@ -4,6 +4,7 @@ import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
 import { numText } from '@/shared/components/Excel/excelHelpers';
 import { showToast } from '@/shared/utils/feedback';
 import { HelpTip, Modal, ModalActions } from '@/shared/components';
+import { keepEditedSince } from '@/shared/utils/keepEdited';
 import { useUnsavedChangesGuard } from '@/shared/hooks/useUnsavedChangesGuard';
 import {
 	GRADE_FLAG_LABEL,
@@ -127,7 +128,11 @@ export function GradebookTable({
 		setSaving(true);
 		try {
 			await onSave(dirty.rows, source);
-			setDrafts({});
+			setDrafts((cur) =>
+				Object.fromEntries(
+					Object.entries(cur).map(([id, d]) => [id, keepEditedSince(d, drafts[id] ?? {})]),
+				),
+			);
 		} catch (err) {
 			showToast('error', err instanceof Error ? err.message : 'Lưu điểm thất bại');
 		} finally {

@@ -5,10 +5,9 @@ const logger = require('../../config/logger');
 //   - Tuần tự: mỗi lúc chỉ 1 job — gửi hàng loạt không mở hàng trăm kết nối
 //     SMTP cùng lúc (Gmail sẽ chặn).
 //   - Job lỗi chỉ ghi log, không làm hỏng job sau.
-//   - Trong bộ nhớ của tiến trình: mỗi worker (src/cluster.js) có hàng đợi
-//     riêng; tiến trình dừng giữa chừng thì job chưa chạy bị mất (giống trước
-//     đây khi mỗi nơi tự gửi nền). Cần chắc chắn tới nơi thì phải có hàng đợi
-//     bền (bảng DB / Redis) — chưa làm.
+//   - Job soạn thư rồi mailService.send ghi vào bảng mail_outbox (mailOutbox.js), gửi SMTP ở đó.
+//     shortcut: phần soạn thư vẫn nằm trong bộ nhớ của từng worker, sập đúng lúc này thì mất các
+//     thư chưa soạn; nếu thực tế có mất thì ghi việc cần soạn vào DB cùng transaction nghiệp vụ.
 // Email người dùng đang chờ ngay trên màn hình (OTP quên mật khẩu, gửi thử
 // SMTP) KHÔNG đi qua đây — gọi thẳng mailService.
 

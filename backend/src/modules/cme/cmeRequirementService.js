@@ -1,7 +1,10 @@
-const { getPool, sql, nowSql } = require('../../config/db');
+// Gọi db.lockResource lúc chạy để test thay được
+const db = require('../../config/db');
+const { getPool, sql, nowSql, withTransaction } = db;
 const { earnedByUserSql, requiredCreditsSql } = require('./cmeCreditSource');
 const { randomId } = require('../../utils/idGenerator');
 const { broadcast } = require('../events/eventService');
+const { httpError } = require('../../utils/httpError');
 const { isDeptAccountSql } = require('../../utils/deptAccount');
 
 // Ngưỡng tín chỉ CME theo năm — toàn viện (department_id NULL) hoặc riêng
@@ -25,19 +28,29 @@ const getAll = async ({ year = undefined } = {}) => {
 };
 
 const create = async (data, actorId) => {
-	const pool = await getPool();
 	const newId = randomId('CR', 18);
-	await pool
-		.request()
-		.input('actor_id', sql.VarChar(20), actorId)
-		.input('year', sql.Int, Number(data.year))
-		.input('required_credits', sql.Decimal(6, 2), Number(data.required_credits))
-		.input('department_id', sql.VarChar(20), data.department_id || null)
-		.input('note', sql.NVarChar(255), data.note || null)
-		.input('new_id', sql.VarChar(20), newId).query(`
+	await withTransaction(async (tx) => {
+		if (!(await db.lockResource(tx, `cme_requirement:${Number(data.year)}`)))
+			throw httpError(409, 'Ngưỡng của năm này đang được lưu, vui lòng thử lại.');
+		const r = await tx
+			.request()
+			.input('actor_id', sql.VarChar(20), actorId)
+			.input('year', sql.Int, Number(data.year))
+			.input('required_credits', sql.Decimal(6, 2), Number(data.required_credits))
+			.input('department_id', sql.VarChar(20), data.department_id || null)
+			.input('note', sql.NVarChar(255), data.note || null)
+			.input('new_id', sql.VarChar(20), newId).query(`
       INSERT INTO cme_requirements (id, year, required_credits, department_id, note, created_by)
-      VALUES (@new_id, @year, @required_credits, @department_id, @note, @actor_id);
-    `);
+      SELECT CAST(@new_id AS varchar), CAST(@year AS int), CAST(@required_credits AS numeric),
+             CAST(@department_id AS varchar), CAST(@note AS varchar), CAST(@actor_id AS varchar)
+      WHERE NOT EXISTS (SELECT 1 FROM cme_requirements r
+                        WHERE r.year = @year AND r.department_id IS NOT DISTINCT FROM CAST(@department_id AS varchar))`);
+		if (!r.rowsAffected[0])
+			throw httpError(
+				409,
+				'Năm này đã có ngưỡng cho khoa/phòng (hoặc toàn viện) đó — hãy sửa ngưỡng đã có.',
+			);
+	});
 	broadcast('update', { entity: 'cme_requirement' });
 	return { id: newId };
 };

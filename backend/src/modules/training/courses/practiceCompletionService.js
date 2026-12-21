@@ -16,6 +16,7 @@ const { markOnce } = require('../../../jobs/dedupe');
 const logger = require('../../../config/logger');
 const { todayKeyVN, fmtDateUTC: dmy } = require('../../../utils/vnDate');
 const { GPHN_TYPE } = require('./courseKind');
+const { TRAINEE_ACCOUNT_SQL } = require('../trainees/traineeOfUser');
 
 const JOB = 'practice_completed_notice';
 const TYPE = 'practice_completed';
@@ -31,7 +32,7 @@ const loadCompleted = async (ids) => {
 		.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids.map((id) => ({ id }))))
 		.input('gphn', sql.VarChar(20), GPHN_TYPE).query(`
       SELECT e.id, e.practice_code, e.progress_date, e.end_date,
-             t.full_name AS trainee_name, t.user_id AS trainee_user_id,
+             t.full_name AS trainee_name, ${TRAINEE_ACCOUNT_SQL('t')} AS trainee_user_id,
              tp.name AS program_name
       FROM course_enrollments e
       JOIN courses c ON c.id = e.course_id

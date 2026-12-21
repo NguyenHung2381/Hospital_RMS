@@ -20,6 +20,30 @@ const { formFlag } = require('../../utils/formFlag');
 
 const base = createCrudController(seminarService);
 
+// Người chỉ có seminars:read không nhận mã vé, đáp án bài kiểm tra và mã QR của đề chưa mở QR
+// (đã mở thì QR được chiếu cho mọi người): cầm là làm bài thay người khác được. Lọc ở đây, không ở service: file Excel chi tiết cần bản đầy đủ.
+const forReader = (seminar) => ({
+	...seminar,
+	participants: seminar.participants.map((p) => ({
+		...p,
+		has_ticket: !!p.ticket_code,
+		ticket_code: null,
+	})),
+	tests: seminar.tests.map((t) => ({
+		...t,
+		qr_token: t.qr_enabled ? t.qr_token : null,
+		test_questions:
+			t.test_questions &&
+			JSON.stringify(JSON.parse(t.test_questions).map(({ answer: _answer, ...q }) => q)),
+	})),
+});
+
+const getById = asyncHandler(async (req, res) => {
+	const item = await seminarService.getById(req.params.id);
+	if (!item) return notFound(res);
+	return success(res, hasPermission(req.user, 'seminars', 'update') ? item : forReader(item));
+});
+
 // ─── Thống kê ────────────────────────────────────────────────────────────────
 const statsHosted = asyncHandler(async (req, res) => {
 	return success(res, await seminarService.statsHosted(req.query));
@@ -284,6 +308,7 @@ const importListExcel = asyncHandler(async (req, res) => {
 
 module.exports = {
 	...base,
+	getById,
 	exportListExcel,
 	exportDetailExcel,
 	importListTemplate,

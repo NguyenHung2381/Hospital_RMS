@@ -13,7 +13,9 @@ require('../../src/jobs/dedupe').markOnce = async (job, key) => {
 	return true;
 };
 const approvals = [];
+let approveFails = null;
 require('../../src/modules/topics/topicApprovalService').approve = async (...args) => {
+	if (args[0] === approveFails) throw new Error('lỗi giả lập');
 	approvals.push(args);
 };
 const sup = require('../../src/jobs/supplementDeadlineJob');
@@ -33,6 +35,7 @@ test('decide: chỉ từ chối khi biết người yêu cầu và yêu cầu tr
 	assert.equal(sup.decide(row()), 'reject');
 	assert.match(sup.decide(row({ requested_by: null })), /không xác định người yêu cầu/);
 	assert.match(sup.decide(row({ requested_after_deadline: 1 })), /sau khi mốc đã qua/);
+	assert.match(sup.decide(row({ tried_before: true })), /dấu của bản cũ/);
 });
 
 test('run: từ chối qua topicApprovalService.approve, ghi người yêu cầu + lý do; bỏ qua ca cần xử lý tay', async () => {
@@ -52,13 +55,11 @@ test('run: từ chối qua topicApprovalService.approve, ghi người yêu cầu
 	assert.match(comment, /Tự động từ chối: quá hạn bổ sung "Bổ sung đợt 1" \(15\/10\/2026\)/);
 });
 
-test('run: mỗi (đề tài, mốc) chỉ xử lý 1 lần dù chạy lại / nhiều worker', async () => {
+test('run: chỉ từ chối đề tài còn chờ bổ sung — approve chặn lượt chạy trùng của worker khác', async () => {
 	approvals.length = 0;
 	sup.findOverdue = async () => [row()];
-	assert.deepEqual(await sup.run(), { overdue: 1, rejected: 0 }); // đã đánh dấu ở test trước
-	assert.equal(approvals.length, 0);
-	sup.findOverdue = async () => [row({ deadline_id: 'MD02' })]; // mốc bổ sung mới của đợt
-	assert.deepEqual(await sup.run(), { overdue: 1, rejected: 1 });
+	await sup.run();
+	assert.deepEqual(approvals[0][4], { from: ['supplement'] });
 });
 
 test('dọn thông báo: xóa theo lô tới khi hết, rồi dọn lượt gửi rỗng; mỗi ngày 1 lần', async () => {
@@ -86,4 +87,13 @@ test('dọn thông báo: xóa theo lô tới khi hết, rồi dọn lượt gử
 test('mốc giữ thông báo: đã đọc 90 ngày, chưa đọc 180 ngày', () => {
 	assert.equal(nc.READ_RETENTION_DAYS, 90);
 	assert.equal(nc.UNREAD_RETENTION_DAYS, 180);
+});
+
+test('từ chối lỗi 1 đề tài: đề tài sau vẫn chạy, đêm sau làm lại đề tài lỗi', async () => {
+	sup.findOverdue = async () => [row({ id: 'DT08' }), row({ id: 'DT09' })];
+	approveFails = 'DT08';
+	assert.deepEqual(await sup.run(), { overdue: 2, rejected: 1 });
+	approveFails = null;
+	sup.findOverdue = async () => [row({ id: 'DT08' })]; // DT09 đã bị từ chối
+	assert.deepEqual(await sup.run(), { overdue: 1, rejected: 1 });
 });

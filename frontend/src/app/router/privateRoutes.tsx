@@ -3,161 +3,104 @@
 import React from 'react';
 import { Navigate, useSearchParams, type RouteObject } from 'react-router-dom';
 import { LazyRoute } from './LazyRoute';
-import { lazyRoute as lazy } from './routePrefetch';
+import { lazyRoute } from './routePrefetch';
 import { RequireAdmin, RequireAuth, RequirePermission } from './guards';
 import { TRAINING_TYPE } from '../../features/course/types/course.type';
 
 // ── Admin pages ──────────────────────────────────────────
-const OverviewDashboard = lazy(
-	() => import('../../features/dashboard/pages/OverviewDashboard'),
-);
-const ResearchDashboard = lazy(
-	() => import('../../features/dashboard/pages/ResearchDashboard'),
-);
-const TrainingDashboard = lazy(
-	() => import('../../features/dashboard/pages/TrainingDashboard'),
-);
-const SeminarDashboard = lazy(
-	() => import('../../features/dashboard/pages/SeminarDashboard'),
-);
-const Departments = lazy(
-	() => import('../../features/department/pages/Departments'),
-);
-const Topics = lazy(() => import('../../features/topics/pages/Topic'));
-const Rounds = lazy(() => import('../../features/round/pages/Round'));
-const Councils = lazy(() => import('../../features/council/pages/Council'));
-const ExternalReviewers = lazy(
-	() => import('../../features/council/pages/ExternalReviewers'),
-);
-const EthicsCouncil = lazy(() => import('../../features/ethics-council/pages/EthicsCouncil'));
-const Seminars = lazy(() => import('../../features/seminar/pages/Seminars'));
-const CmeCreditCatalog = lazy(
-	() => import('../../features/seminar/pages/CmeCreditCatalog'),
-);
-const SeminarDetail = lazy(
-	() => import('../../features/seminar/pages/SeminarDetail'),
-);
-const TicketScan = lazy(
-	() => import('../../features/seminar/pages/TicketScan'),
-);
-const CmeRegister = lazy(
-	() => import('../../features/seminar/pages/CmeRegister'),
-);
-const CmeCompliance = lazy(
-	() => import('../../features/seminar/pages/CmeCompliance'),
-);
-const CmeManualRecords = lazy(
-	() => import('../../features/seminar/pages/CmeManualRecords'),
-);const Approvals = lazy(() => import('../../features/approval/pages/Approval'));
-const Catalog = lazy(() => import('../../features/catalog/pages/Catalog'));
-const Users = lazy(() => import('../../features/user/pages/UserList'));
-const Roles = lazy(() => import('../../features/roles/pages/Roles'));
-const Reports = lazy(() => import('../../features/reports/pages/Reports'));
-const Schedule = lazy(() => import('../../features/schedule/pages/Schedule'));
-const AdminNotifications = lazy(
-	() => import('../../features/notifications/pages/AdminNotifications'),
-);
-const ActivityLogs = lazy(
-	() => import('../../features/activity-log/pages/ActivityLogs'),
-);
-const SystemSettings = lazy(() => import('../../features/settings/pages/SystemSettings'));
-const FormConfigs = lazy(() => import('../../features/form-config/pages/FormConfigs'));
-const SigningAdmin = lazy(() => import('../../features/signing/pages/SigningAdmin'));
-const SignDocument = lazy(() => import('../../features/signing/pages/SignDocument'));
-const SignRequests = lazy(() => import('../../features/signing/pages/SignRequests'));
-const SignRequestCreate = lazy(() => import('../../features/signing/pages/SignRequestCreate'));
-const SignRequestDetail = lazy(() => import('../../features/signing/pages/SignRequestDetail'));
-const Venues = lazy(() => import('../../features/venue/pages/Venues'));
-const Trainees = lazy(() => import('../../features/trainee/pages/Trainees'));
-const TraineeDetail = lazy(() => import('../../features/trainee/pages/TraineeDetail'));
-const TrainingPrograms = lazy(
-	() => import('../../features/training-program/pages/TrainingPrograms'),
-);
-const Lessons = lazy(() => import('../../features/training-program/pages/Lessons'));
-const Survey = lazy(() => import('../../features/survey/pages/Survey'));
-const Workflow = lazy(() => import('../../features/workflow/pages/Workflow'));
-const UserSurveys = lazy(
-	() => import('../../features/survey/pages/UserSurveys'),
-);
-const MyTasks = lazy(() => import('../../features/my-tasks/pages/MyTasks'));
-const AttendanceCheckIn = lazy(
-	() => import('../../features/attendance-checkin/pages/AttendanceCheckIn'),
-);
-const QuestionBank = lazy(() => import('../../features/exam/pages/QuestionBank'));
-const ExamBuilder = lazy(() => import('../../features/exam/pages/ExamBuilder'));
-const StaffAttendance = lazy(
-	() => import('../../features/staff-attendance/pages/StaffAttendance'),
-);
-const Shifts = lazy(() => import('../../features/staff-attendance/pages/Shifts'));
-const LeaveRequests = lazy(() => import('../../features/staff-attendance/pages/LeaveRequests'));
-const AttendanceDevices = lazy(
-	() => import('../../features/attendance-device/pages/AttendanceDevices'),
-);
-const AttendanceTimesheet = lazy(
-	() => import('../../features/attendance-device/pages/AttendanceTimesheet'),
-);
-const StaffLicenses = lazy(
-	() => import('../../features/staff-license/pages/StaffLicenses'),
-);
-const Lecturers = lazy(() => import('../../features/lecturer/pages/Lecturers'));
-const Courses = lazy(() => import('../../features/course/pages/Courses'));
-const PendingEnrollments = lazy(() => import('../../features/course/pages/PendingEnrollments'));
-const DataRequests = lazy(() => import('../../features/course/pages/DataRequests'));
-const CourseDetail = lazy(() => import('../../features/course/pages/CourseDetail'));
-const BankReconcile = lazy(() => import('../../features/tuition/pages/BankReconcile'));
-const PracticeBoard = lazy(() => import('../../features/course/pages/PracticeBoard'));
-const PracticeHome = lazy(() => import('../../features/practice/pages/PracticeHome'));
-const PracticeReport = lazy(() => import('../../features/practice/pages/PracticeReport'));
-const RegistrationRounds = lazy(() => import('../../features/practice/pages/RegistrationRounds'));
-const PracticeResults = lazy(() => import('../../features/course/pages/PracticeResults'));
-const PracticeRecordDetail = lazy(() => import('../../features/course/pages/PracticeRecordDetail'));
-const ClassSchedule = lazy(
-	() => import('../../features/class-schedule/pages/ClassSchedule'),
-);
-const PersonMerge = lazy(
-	() => import('../../features/person-merge/pages/PersonMerge'),
-);
+const OverviewDashboard = lazyRoute(() => import('../../features/dashboard/pages/OverviewDashboard'), '/admin');
+const ResearchDashboard = lazyRoute(() => import('../../features/dashboard/pages/ResearchDashboard'), '/admin');
+const TrainingDashboard = lazyRoute(() => import('../../features/dashboard/pages/TrainingDashboard'), '/admin');
+const SeminarDashboard = lazyRoute(() => import('../../features/dashboard/pages/SeminarDashboard'), '/admin');
+const Departments = lazyRoute(() => import('../../features/department/pages/Departments'), '/admin');
+const Topics = lazyRoute(() => import('../../features/topics/pages/Topic'), '/admin');
+const Rounds = lazyRoute(() => import('../../features/round/pages/Round'), '/admin');
+const Councils = lazyRoute(() => import('../../features/council/pages/Council'), '/admin');
+const ExternalReviewers = lazyRoute(() => import('../../features/council/pages/ExternalReviewers'), '/admin');
+const EthicsCouncil = lazyRoute(() => import('../../features/ethics-council/pages/EthicsCouncil'), '/admin');
+const Seminars = lazyRoute(() => import('../../features/seminar/pages/Seminars'), '/admin');
+const CmeCreditCatalog = lazyRoute(() => import('../../features/seminar/pages/CmeCreditCatalog'), '/admin');
+const SeminarDetail = lazyRoute(() => import('../../features/seminar/pages/SeminarDetail'), '/admin');
+const TicketScan = lazyRoute(() => import('../../features/seminar/pages/TicketScan'), '/admin');
+const CmeRegister = lazyRoute(() => import('../../features/seminar/pages/CmeRegister'), '/admin');
+const CmeCompliance = lazyRoute(() => import('../../features/seminar/pages/CmeCompliance'), '/admin');
+const CmeManualRecords = lazyRoute(() => import('../../features/seminar/pages/CmeManualRecords'), '/admin');
+const Approvals = lazyRoute(() => import('../../features/approval/pages/Approval'), '/admin');
+const Catalog = lazyRoute(() => import('../../features/catalog/pages/Catalog'), '/admin');
+const Users = lazyRoute(() => import('../../features/user/pages/UserList'), '/admin');
+const Roles = lazyRoute(() => import('../../features/roles/pages/Roles'), '/admin');
+const Reports = lazyRoute(() => import('../../features/reports/pages/Reports'), '/admin');
+const Schedule = lazyRoute(() => import('../../features/schedule/pages/Schedule'), '/admin');
+const AdminNotifications = lazyRoute(() => import('../../features/notifications/pages/AdminNotifications'), '/admin');
+const ActivityLogs = lazyRoute(() => import('../../features/activity-log/pages/ActivityLogs'), '/admin');
+const SystemSettings = lazyRoute(() => import('../../features/settings/pages/SystemSettings'), '/admin');
+const FormConfigs = lazyRoute(() => import('../../features/form-config/pages/FormConfigs'), '/admin');
+const SigningAdmin = lazyRoute(() => import('../../features/signing/pages/SigningAdmin'), '/admin');
+const SignDocument = lazyRoute(() => import('../../features/signing/pages/SignDocument'), '/admin');
+const SignRequests = lazyRoute(() => import('../../features/signing/pages/SignRequests'), '/admin');
+const SignRequestCreate = lazyRoute(() => import('../../features/signing/pages/SignRequestCreate'), '/admin');
+const SignRequestDetail = lazyRoute(() => import('../../features/signing/pages/SignRequestDetail'), '/admin');
+const Venues = lazyRoute(() => import('../../features/venue/pages/Venues'), '/admin');
+const Trainees = lazyRoute(() => import('../../features/trainee/pages/Trainees'), '/admin');
+const TraineeDetail = lazyRoute(() => import('../../features/trainee/pages/TraineeDetail'), '/admin');
+const TrainingPrograms = lazyRoute(() => import('../../features/training-program/pages/TrainingPrograms'), '/admin');
+const Lessons = lazyRoute(() => import('../../features/training-program/pages/Lessons'), '/admin');
+const Survey = lazyRoute(() => import('../../features/survey/pages/Survey'), '/admin');
+const Workflow = lazyRoute(() => import('../../features/workflow/pages/Workflow'), '/admin');
+const UserSurveys = lazyRoute(() => import('../../features/survey/pages/UserSurveys'), '/admin');
+const MyTasks = lazyRoute(() => import('../../features/my-tasks/pages/MyTasks'), '/admin');
+const AttendanceCheckIn = lazyRoute(() => import('../../features/attendance-checkin/pages/AttendanceCheckIn'), '/admin');
+const QuestionBank = lazyRoute(() => import('../../features/exam/pages/QuestionBank'), '/admin');
+const ExamBuilder = lazyRoute(() => import('../../features/exam/pages/ExamBuilder'), '/admin');
+const StaffAttendance = lazyRoute(() => import('../../features/staff-attendance/pages/StaffAttendance'), '/admin');
+const Shifts = lazyRoute(() => import('../../features/staff-attendance/pages/Shifts'), '/admin');
+const LeaveRequests = lazyRoute(() => import('../../features/staff-attendance/pages/LeaveRequests'), '/admin');
+const AttendanceDevices = lazyRoute(() => import('../../features/attendance-device/pages/AttendanceDevices'), '/admin');
+const AttendanceTimesheet = lazyRoute(() => import('../../features/attendance-device/pages/AttendanceTimesheet'), '/admin');
+const StaffLicenses = lazyRoute(() => import('../../features/staff-license/pages/StaffLicenses'), '/admin');
+const Lecturers = lazyRoute(() => import('../../features/lecturer/pages/Lecturers'), '/admin');
+const Courses = lazyRoute(() => import('../../features/course/pages/Courses'), '/admin');
+const PendingEnrollments = lazyRoute(() => import('../../features/course/pages/PendingEnrollments'), '/admin');
+const DataRequests = lazyRoute(() => import('../../features/course/pages/DataRequests'), '/admin');
+const CourseDetail = lazyRoute(() => import('../../features/course/pages/CourseDetail'), '/admin');
+const BankReconcile = lazyRoute(() => import('../../features/tuition/pages/BankReconcile'), '/admin');
+const PracticeBoard = lazyRoute(() => import('../../features/course/pages/PracticeBoard'), '/admin');
+const PracticeHome = lazyRoute(() => import('../../features/practice/pages/PracticeHome'), '/admin');
+const PracticeReport = lazyRoute(() => import('../../features/practice/pages/PracticeReport'), '/admin');
+const RegistrationRounds = lazyRoute(() => import('../../features/practice/pages/RegistrationRounds'), '/admin');
+const PracticeResults = lazyRoute(() => import('../../features/course/pages/PracticeResults'), '/admin');
+const PracticeRecordDetail = lazyRoute(() => import('../../features/course/pages/PracticeRecordDetail'), '/admin');
+const ClassSchedule = lazyRoute(() => import('../../features/class-schedule/pages/ClassSchedule'), '/admin');
+const PersonMerge = lazyRoute(() => import('../../features/person-merge/pages/PersonMerge'), '/admin');
 
 // ── User portal pages ─────────────────────────────────────
-const UserHome = lazy(() => import('../../features/portal/pages/UserHome'));
-const UserMyTopics = lazy(() => import('../../features/portal/pages/MyTopics'));
-const UserTopicDetail = lazy(
-	() => import('../../features/portal/pages/TopicDetail'),
-);
-const UserProfile = lazy(() => import('../../features/portal/pages/Profile'));
-const UserCouncilProgress = lazy(
-	() => import('../../features/portal/pages/CouncilProgress'),
-);
-const DepartmentAccounts = lazy(
-	() => import('../../features/portal/pages/DepartmentAccounts'),
-);
-const TopicRegister = lazy(
-	() => import('../../features/topics/pages/TopicRegister'),
-);
-const TopicLegacyImport = lazy(
-	() => import('../../features/topics/pages/TopicLegacyImport'),
-);
-const UserMyTraining = lazy(() => import('../../features/portal/pages/MyTraining'));
-const UserMyCourseDetail = lazy(() => import('../../features/portal/pages/MyCourseDetail'));
-const UserMyTeachingGrades = lazy(() => import('../../features/portal/pages/MyTeachingGrades'));
-const UserMyCme = lazy(() => import('../../features/portal/pages/MyCme'));
-const UserMyMentoring = lazy(() => import('../../features/portal/pages/MyMentoring'));
-const UserMyHospitalTrainings = lazy(() => import('../../features/portal/pages/MyHospitalTrainings'));
-const UserMyAttendance = lazy(() => import('../../features/portal/pages/MyAttendance'));
+const UserHome = lazyRoute(() => import('../../features/portal/pages/UserHome'), '/user');
+const UserMyTopics = lazyRoute(() => import('../../features/portal/pages/MyTopics'), '/user');
+const UserTopicDetail = lazyRoute(() => import('../../features/portal/pages/TopicDetail'), '/user');
+const UserProfile = lazyRoute(() => import('../../features/portal/pages/Profile'), '/user');
+const UserCouncilProgress = lazyRoute(() => import('../../features/portal/pages/CouncilProgress'), '/user');
+const DepartmentAccounts = lazyRoute(() => import('../../features/portal/pages/DepartmentAccounts'), '/user');
+const TopicRegister = lazyRoute(() => import('../../features/topics/pages/TopicRegister'), '/user');
+const TopicLegacyImport = lazyRoute(() => import('../../features/topics/pages/TopicLegacyImport'), '/user');
+const UserMyTraining = lazyRoute(() => import('../../features/portal/pages/MyTraining'), '/user');
+const UserMyCourseDetail = lazyRoute(() => import('../../features/portal/pages/MyCourseDetail'), '/user');
+const UserMyTeachingGrades = lazyRoute(() => import('../../features/portal/pages/MyTeachingGrades'), '/user');
+const UserMyCme = lazyRoute(() => import('../../features/portal/pages/MyCme'), '/user');
+const UserMyMentoring = lazyRoute(() => import('../../features/portal/pages/MyMentoring'), '/user');
+const UserMyHospitalTrainings = lazyRoute(() => import('../../features/portal/pages/MyHospitalTrainings'), '/user');
+const UserMyAttendance = lazyRoute(() => import('../../features/portal/pages/MyAttendance'), '/user');
 // ── Cổng học viên (tài khoản học viên ngoại viện) ──────────
-const TraineeHome = lazy(() => import('../../features/trainee-portal/pages/TraineeHome'));
-const TraineeCourses = lazy(() => import('../../features/trainee-portal/pages/TraineeCourses'));
-const TraineeSchedule = lazy(() => import('../../features/trainee-portal/pages/TraineeSchedule'));
-const TraineeResults = lazy(() => import('../../features/trainee-portal/pages/TraineeResults'));
-const TraineeDocuments = lazy(() => import('../../features/trainee-portal/pages/TraineeDocuments'));
-const TraineeFaq = lazy(() => import('../../features/trainee-portal/pages/TraineeFaq'));
-const TraineeTuition = lazy(() => import('../../features/trainee-portal/pages/TraineeTuition'));
-const UserNotifications = lazy(
-	() => import('../../features/notifications/pages/UserNotifications'),
-);
+const TraineeHome = lazyRoute(() => import('../../features/trainee-portal/pages/TraineeHome'), '/hoc-vien');
+const TraineeCourses = lazyRoute(() => import('../../features/trainee-portal/pages/TraineeCourses'), '/hoc-vien');
+const TraineeSchedule = lazyRoute(() => import('../../features/trainee-portal/pages/TraineeSchedule'), '/hoc-vien');
+const TraineeResults = lazyRoute(() => import('../../features/trainee-portal/pages/TraineeResults'), '/hoc-vien');
+const TraineeDocuments = lazyRoute(() => import('../../features/trainee-portal/pages/TraineeDocuments'), '/hoc-vien');
+const TraineeFaq = lazyRoute(() => import('../../features/trainee-portal/pages/TraineeFaq'), '/hoc-vien');
+const TraineeTuition = lazyRoute(() => import('../../features/trainee-portal/pages/TraineeTuition'), '/hoc-vien');
+const UserNotifications = lazyRoute(() => import('../../features/notifications/pages/UserNotifications'), '/user');
 
 // Trang thuộc phân hệ tắt / mục bị ẩn: AdminPageGate không mount trang (không gọi API, không lộ nút).
-const AdminPageGate = lazy(() => import('../../layouts/AdminLayout/PageGate'));
+const AdminPageGate = lazyRoute(() => import('../../layouts/AdminLayout/PageGate'), '/admin');
 
 // `moduleOnly`: trang tự chọn mục menu (AdminLayout activeKey) — xem AdminPageGate.
 const admin = (
@@ -232,7 +175,7 @@ function TraineesOrLegacy() {
 }
 
 // Trang /user, /hoc-vien thuộc phân hệ tắt / mục bị ẩn: PortalPageGate không mount trang.
-const PortalPageGate = lazy(() => import('../../layouts/UserLayout/PageGate'));
+const PortalPageGate = lazyRoute(() => import('../../layouts/UserLayout/PageGate'), '/user');
 
 const user = (
 	title: string,

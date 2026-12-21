@@ -209,6 +209,9 @@ async function ensureConnection() {
 export function useRealtimeUpdate(
 	entities: string | string[],
 	callback: () => void,
+	/** Số liệu của khung trang (chuông, badge) có ở MỌI tab: rải ngẫu nhiên trong khoảng này, không để
+	 *  mỗi sự kiện làm hàng trăm tab cùng gọi API một lúc. */
+	spreadMs = 0,
 ) {
 	const callbackRef = useRef(callback);
 	useLayoutEffect(() => {
@@ -218,14 +221,22 @@ export function useRealtimeUpdate(
 	const entityKey = Array.isArray(entities) ? entities.join(',') : entities;
 
 	useEffect(() => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		const sub: Subscriber = {
 			entities: entityKey.split(','),
-			notify: () => callbackRef.current(),
+			notify: () => {
+				if (!spreadMs) return callbackRef.current();
+				timer ??= setTimeout(() => {
+					timer = undefined;
+					callbackRef.current();
+				}, Math.random() * spreadMs);
+			},
 		};
 		subscribers.add(sub);
 		void ensureConnection();
 
 		return () => {
+			clearTimeout(timer);
 			subscribers.delete(sub);
 			// Hoãn việc đóng kết nối: khi điều hướng giữa các trang, hook cũ
 			// unmount rồi hook mới mount ngay trong cùng một tick — không nên
@@ -234,5 +245,5 @@ export function useRealtimeUpdate(
 				if (subscribers.size === 0) closeConnection();
 			});
 		};
-	}, [entityKey]); // callback được đọc qua ref — không cần vào deps
+	}, [entityKey, spreadMs]); // callback được đọc qua ref — không cần vào deps
 }

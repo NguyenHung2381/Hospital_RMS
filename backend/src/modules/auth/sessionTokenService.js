@@ -11,6 +11,7 @@ const { v4: uuidv4 } = require('uuid');
 const securityEvents = require('../audit/securityEventService');
 const trustedDevices = require('./trustedDeviceService');
 const { httpError } = require('../../utils/httpError');
+const { todayKeyVN } = require('../../utils/vnDate');
 const { instantToDbVn } = require('../../utils/dbTime');
 
 // refresh_tokens.token lưu HASH, không lưu JWT gốc — nếu DB bị lộ (backup,
@@ -308,7 +309,7 @@ const refreshAccessToken = async (refreshToken, ip = null, userAgent = null) => 
 	const accountExpiresAt = user.account_expires_at
 		? new Date(user.account_expires_at).toISOString().split('T')[0]
 		: null;
-	if (!user.is_active || (accountExpiresAt && new Date(accountExpiresAt) < new Date())) {
+	if (!user.is_active || (accountExpiresAt && accountExpiresAt < todayKeyVN())) {
 		throw httpError(401, 'Tài khoản đã bị vô hiệu hóa hoặc hết hạn sử dụng');
 	}
 	if (

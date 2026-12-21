@@ -1,5 +1,5 @@
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CheckSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
@@ -9,6 +9,7 @@ import { FormField } from '@/shared/components/Input/FormField';
 import m from '@/shared/components/Modal/Modal.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
+import { useLoadedData } from '@/shared/hooks/useLoadedData';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { formatDateTimeVN, formatDateVN } from '@/shared/utils/formatDate';
 import { notify } from '@/shared/utils/feedback';
@@ -16,6 +17,7 @@ import { LEAVE_STATUS, LEAVE_TYPE_TEXT, type LeaveStatus } from '@/features/port
 import { listLeaveRequests, reviewLeaveRequest, type AdminLeaveRequest } from '../api/leaveApi';
 import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
 
+const LOAD_ERROR = 'Không thể tải đơn xin phép';
 const STATUS_FILTERS: { value: LeaveStatus | ''; label: string }[] = [
 	{ value: 'pending', label: 'Chờ duyệt' },
 	{ value: 'approved', label: 'Đã duyệt' },
@@ -114,11 +116,8 @@ function ReviewModal({
 }
 
 export default function LeaveRequests() {
-	const [rows, setRows] = useState<AdminLeaveRequest[]>([]);
 	// Trường tùy chỉnh học viên điền khi gửi đơn (Cấu hình form 'leave_request')
 	const cfg = useFormConfig('leave_request', 'portal');
-	const [loading, setLoading] = useState(true);
-	const [loadError, setLoadError] = useState('');
 	const [status, setStatus] = useState<LeaveStatus | ''>('pending');
 	const [from, setFrom] = useState('');
 	const [to, setTo] = useState('');
@@ -129,16 +128,17 @@ export default function LeaveRequests() {
 		decision: Decision;
 	} | null>(null);
 
-	const load = useCallback(() => {
-		listLeaveRequests({ status, from, to })
-			.then((data) => {
-				setRows(data);
-				setLoadError('');
-			})
-			.catch((e) => setLoadError(e instanceof Error ? e.message : 'Không thể tải đơn xin phép'))
-			.finally(() => setLoading(false));
-	}, [status, from, to]);
-	useEffect(load, [load]);
+	const {
+		data: rows,
+		isLoadingData: loading,
+		loadFailed,
+		refreshData: load,
+	} = useLoadedData<AdminLeaveRequest[]>({
+		load: () => listLeaveRequests({ status, from, to }),
+		initial: [],
+		loadError: LOAD_ERROR,
+		filters: [status, from, to],
+	});
 	useRealtimeUpdate(['attendance_leave'], load);
 
 	const departments = useMemo(() => [...new Set(rows.map((r) => r.department_name).filter((d): d is string => !!d))].sort(), [rows]);
@@ -177,7 +177,6 @@ export default function LeaveRequests() {
 							className={tbl.filterSelect}
 							value={status}
 							onChange={(e) => {
-								setLoading(true);
 								setStatus(e.target.value as LeaveStatus | '');
 							}}
 							aria-label='Trạng thái'
@@ -217,17 +216,13 @@ export default function LeaveRequests() {
 							</tr>
 						</thead>
 						<tbody>
-							{loading && rows.length === 0 ? (
+							{loading ? (
 								<SkeletonTable cols={7} />
-							) : loadError ? (
+							) : loadFailed ? (
 								<TableError
 									colSpan={7}
-									desc={loadError}
-									onRetry={() => {
-										setLoading(true);
-										load();
-									}}
-									retrying={loading}
+									desc={LOAD_ERROR}
+									onRetry={load}
 								/>
 							) : filtered.length === 0 ? (
 								<TableEmpty

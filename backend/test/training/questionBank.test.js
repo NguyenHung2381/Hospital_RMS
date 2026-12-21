@@ -168,6 +168,28 @@ test('updateQuestion: chỉ SET trường được gửi; đổi sang tự luậ
 	assert.deepEqual([u.question_type, u.options, u.correct_option], ['essay', null, null]);
 });
 
+test('updateQuestion: câu đã có trong bài làm ⇒ 409 khi đổi điểm / đáp án / phương án / loại; sửa chữ thì được', async () => {
+	const used = () => reset({ current: current({ points: 1 }), inUse: true });
+	for (const data of [
+		{ points: 3 },
+		{ correct_option: 'B' },
+		{ options: ['A', 'B', 'C'] },
+		{ question_type: 'essay' },
+	]) {
+		used();
+		await assert.rejects(svc.updateQuestion('QB1', data, 'GV'), { statusCode: 409 });
+		assert.ok(!find('UPDATE question_bank'), JSON.stringify(data));
+	}
+	used();
+	// form gửi đủ trường, chỉ đổi nội dung câu
+	await svc.updateQuestion(
+		'QB1',
+		{ question_text: 'Sửa chính tả', points: '1.0', options: ['A', 'B'], correct_option: 'A' },
+		'GV',
+	);
+	assert.ok(find('UPDATE question_bank'));
+});
+
 test('updateQuestion: đổi ảnh ⇒ xóa file cũ nếu không câu nào khác dùng; còn câu dùng chung thì giữ', async () => {
 	reset({ current: current(), imageUsers: 0 });
 	await svc.updateQuestion('QB1', { image_url: '/uploads/questions/new.png' }, 'GV');

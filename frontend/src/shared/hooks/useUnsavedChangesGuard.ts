@@ -13,7 +13,7 @@ export function useUnsavedChangesGuard(dirty: boolean, { includeSearch = false }
 	const bypassRef = useRef(false);
 	useEffect(() => {
 		dirtyRef.current = dirty;
-		if (!dirty) bypassRef.current = false;
+		bypassRef.current = false; // lưu khi chưa sửa gì rồi sửa tiếp: cờ bỏ qua của lần lưu không được giữ lại
 	}, [dirty]);
 
 	const blocker = useBlocker(

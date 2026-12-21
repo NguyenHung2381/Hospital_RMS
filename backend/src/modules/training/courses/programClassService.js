@@ -3,7 +3,6 @@ const {
 	sql,
 	jsonValues,
 	updateReturning,
-	vnTodaySql,
 	nowSql,
 	withTransaction,
 	lockResource,
@@ -23,15 +22,8 @@ const { constraintName } = require('../../../utils/dbErrors');
 const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const classZaloGroupService = require('./classZaloGroupService');
 const enrollmentEventService = require('./enrollmentEventService');
-// require muộn — admissionEmail.js dùng CLASS_JOIN_SQL / APPLIES_SQL của file này (vòng require).
-// Giữ thân hàm dạng khối: `() => require(...)` thì check.js deps không coi là require muộn.
-const admissionEmail = () => {
-	return require('./admissionEmail');
-};
-// Cấp tài khoản cho người vừa vào lớp, trước khi dựng thư trúng tuyển (thư ghi thông tin
-// đăng nhập). Require muộn cùng lý do trên (traineeAccountService dùng CLASS_JOIN_SQL).
-const grantForEnrollments = (ids, actorId) =>
-	require('../trainees/traineeAccountService').grantForEnrollments(ids, actorId);
+const admissionEmail = require('./admissionEmail');
+const traineeAccountService = require('../trainees/traineeAccountService');
 
 // Khóa ĐTLT / CTCV: mỗi chương trình của khóa là 1 LỚP (dòng course_programs) —
 // xem migration 2026-11-26_course_classes.
@@ -50,27 +42,15 @@ const grantForEnrollments = (ids, actorId) =>
 //     (moveToClass).
 //     Học viên gắn lớp qua course_enrollments.class_id, buổi học qua class_sessions.class_id
 //     (NULL = lớp 1 / buổi chung) — migration 2027-02-03_mo_them_lop_trong_khoa.
-const { CLASS_TYPES } = require('./classTypes');
+const {
+	CLASS_TYPES,
+	appliesTo,
+	APPLIES_SQL,
+	NOT_STARTED_SQL,
+	IN_CLASS_SQL,
+	CLASS_JOIN_SQL,
+} = require('./classSql');
 const { vnDateKey } = require('../../../utils/dbTime');
-const VN_TODAY = vnTodaySql;
-
-const appliesTo = (c) => !!c && CLASS_TYPES.includes(c.training_type_id) && !c.is_rolling;
-const APPLIES_SQL = (c) =>
-	`(${c}.training_type_id IN (${CLASS_TYPES.map((t) => `'${t}'`).join(', ')}) AND ${c}.is_rolling = 'false')`;
-// Lớp đã khai giảng chưa: theo ngày của lớp, lớp chưa đặt ngày thì theo ngày khóa — trừ lớp
-// mở thêm (class_no > 1): chưa đặt ngày là chưa khai giảng, dù khóa đã bắt đầu.
-const NOT_STARTED_SQL = (cp, c) => {
-	const start = `COALESCE(${cp}.start_date, CASE WHEN ${cp}.class_no = 1 THEN ${c}.start_date END)`;
-	return `(${start} IS NULL OR ${start} > ${VN_TODAY})`;
-};
-// Hồ sơ `e` thuộc lớp `cp` (1 dòng course_programs): class_id trỏ đúng lớp, hoặc chưa gắn
-// lớp (NULL) = lớp 1 của chương trình.
-// Viết bằng CASE để không ra NULL (dùng được với NOT).
-const IN_CLASS_SQL = (e, cp) =>
-	`(CASE WHEN ${e}.class_id IS NULL THEN ${cp}.class_no = 1 ELSE ${e}.class_id = ${cp}.id END)`;
-// Lớp `cp` của hồ sơ `e` (JOIN course_programs): đúng 1 dòng cho mỗi hồ sơ có chương trình.
-const CLASS_JOIN_SQL = (cp, e) =>
-	`${cp}.course_id = ${e}.course_id AND ${cp}.program_id = ${e}.program_id AND ${IN_CLASS_SQL(e, cp)}`;
 // Số lớp (1, 2…) của hồ sơ `e` đã duyệt — chỉ khi chương trình có từ 2 lớp trong khóa (mở
 // thêm lớp); chỉ 1 lớp / chưa duyệt ⇒ NULL, giao diện không ghi "Lớp 1" thừa.
 const CLASS_NO_SQL = (e) => `(SELECT cp_n.class_no FROM course_programs cp_n
@@ -323,9 +303,9 @@ const fillFromWaitlist = async (courseId, actorId, { programId = null } = {}) =>
 			note: 'Lớp có chỗ — tự chuyển từ danh sách chờ vào lớp',
 			actorId,
 		});
-		await grantForEnrollments(moved, actorId);
+		await traineeAccountService.grantForEnrollments(moved, actorId);
 		// Vào lớp đã mở ⇒ thư trúng tuyển luôn; lớp chưa mở ⇒ thư báo xếp lớp như cũ.
-		admissionEmail().sendAdmissionEmails(moved, {
+		admissionEmail.sendAdmissionEmails(moved, {
 			otherwise: (ids) =>
 				mailTrainees(
 					ids,
@@ -464,7 +444,7 @@ const openClass = async (courseId, programId, actorId, dates = {}, classId = nul
 		: '';
 	// Học viên đã duyệt của lớp nhận thư "Thông báo trúng tuyển" (ngày khai giảng, nhóm Zalo, học
 	// phí…); thư ngắn "Lớp đã mở" chỉ còn là đường dự phòng khi không dựng được thư.
-	admissionEmail().sendAdmissionEmails(
+	admissionEmail.sendAdmissionEmails(
 		r.recordset.map((x) => x.id),
 		{
 			otherwise: (ids) =>

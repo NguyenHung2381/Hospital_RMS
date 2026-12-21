@@ -69,7 +69,7 @@ Danh sách endpoint đầy đủ: Swagger UI `http://localhost:3001/api-docs` (B
 **Quan hệ giữa module**
 
 - Tên file giữ dạng `xxxService.js` / `xxxController.js` để grep theo tên vẫn ra; file route đặt `<tên>.routes.js`.
-- Module được `require` service của module khác. Hướng phụ thuộc: module tổng hợp (`portal`, `public`, `dashboard`) → module nghiệp vụ → lõi (`events`, `access`, `notifications`, `settings`, `persons`, `audit`). Không `require` vòng (`npm run check:deps`).
+- Module được `require` service của module khác. Hướng phụ thuộc: module tổng hợp (`portal`, `public`, `dashboard`) → module nghiệp vụ → lõi (`events`, `access`, `notifications`, `settings`, `persons`, `audit`). Không `require` vòng, kể cả `require` trong thân hàm (`npm run check:deps`).
 - Thêm module: tạo `src/modules/<tên>/`, gắn router trong `app.js` (kèm `requireModule(...)` nếu module bật/tắt được), khai báo quyền trong `permissions/` rồi chạy `npm run check:routes`.
 
 ## Khuôn module

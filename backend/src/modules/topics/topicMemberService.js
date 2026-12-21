@@ -9,6 +9,7 @@ const {
 	outerApply,
 } = require('../../config/db');
 const { genUserId, genMemberId } = require('../../utils/idGenerator');
+const { dateKey, todayKeyVN } = require('../../utils/vnDate');
 const { hashPassword } = require('../auth/credentialService');
 const notifSvc = require('../notifications/notificationService');
 const { broadcast } = require('../events/eventService');
@@ -22,6 +23,7 @@ const { httpError, publicMessage } = require('../../utils/httpError');
 const { isMaskedEmail } = require('./memberEmailMask');
 const { addSets } = require('../../utils/sqlUpdate');
 const { sameName } = require('./memberIdentity');
+const { accountPhone } = require('../../utils/phone');
 
 // Tài khoản có sẵn mà grant-accounts SẼ khớp cho một thành viên — CÙNG thứ tự ưu tiên với
 // truy vấn trong grantAccountsNoEmail: đã gắn với chính dòng thành viên (topic_member_id),
@@ -332,7 +334,7 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 						.input('full_name', sql.NVarChar(255), member.ho_ten)
 						.input('staff_number', sql.Int, staffNumber)
 						.input('email', sql.VarChar(255), storedEmail)
-						.input('phone_number', sql.VarChar(10), member.phone_number || null)
+						.input('phone_number', sql.VarChar(10), accountPhone(member.phone_number))
 						.input('position_detail', sql.NVarChar(255), member.position || null)
 						.input('department_id', sql.VarChar(20), deptId)
 						.input('role_id', sql.VarChar(6), roleId)
@@ -367,7 +369,7 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 					const isTopicAccount = [ROLE.MEMBER, ROLE.TOPIC_LEADER].includes(existingUser.role_code);
 					const expired =
 						!!existingUser.account_expires_at &&
-						new Date(existingUser.account_expires_at) < new Date();
+						dateKey(existingUser.account_expires_at) < todayKeyVN();
 					const reopenable = expired && existingUser.deactivated_reason === 'expired';
 					// H077: chỉ khớp qua EMAIL (mã NV không khớp / thành viên không có mã NV) ⇒ không
 					// điền mã NV, SĐT, chức vụ do người khai nhập vào các ô đang trống của tài khoản —

@@ -67,6 +67,12 @@ const exportPracticeReport = asyncHandler(async (req, res) => {
 // Xuất Excel "danh sách chuyển cổng" (hồ sơ + các vòng khoa) — `ids` = danh sách đang lọc trên
 // màn (giữ thứ tự); id ngoài phạm vi khóa của người xuất bị bỏ qua, `ids` rỗng ⇒ mọi hồ sơ.
 const exportPracticeRecords = asyncHandler(async (req, res) => {
+	// File có số CCCD, địa chỉ, điện thoại đầy đủ — cùng quyền với các file sổ thực hành khác
+	if (!hasPermission(req.user, 'trainees', 'read_sensitive'))
+		return res.status(403).json({
+			success: false,
+			message: 'Danh sách có số CCCD đầy đủ — cần quyền xem dữ liệu nhạy cảm của học viên để xuất.',
+		});
 	const allowed = (await practiceRecordService.list(req.user)).map((r) => r.id);
 	const asked = Array.isArray(req.body?.ids) ? req.body.ids : [];
 	const ok = new Set(allowed);

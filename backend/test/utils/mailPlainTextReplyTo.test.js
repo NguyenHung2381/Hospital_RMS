@@ -5,6 +5,10 @@ const assert = require('node:assert/strict');
 
 process.env.LOG_LEVEL = 'silent';
 const nodemailer = require('nodemailer');
+// Không có DB ⇒ thư gửi thẳng qua SMTP (đường dự phòng của mailService.send)
+require('../../src/modules/notifications/mailOutbox').add = async () => {
+	throw new Error('test không có DB');
+};
 const systemSettingService = require('../../src/modules/settings/systemSettingService');
 const { htmlToText } = require('../../src/modules/notifications/htmlToText');
 

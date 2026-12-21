@@ -11,14 +11,26 @@ const QUESTIONS = [
 	{ id: 'QB2', question_type: 'single_choice', correct_option: 'C', points: 2 },
 	{ id: 'QB3', question_type: 'essay', correct_option: null, points: 1 },
 ];
+let failInsert = false;
+let failPush = 0; // số lần đổ điểm còn lỗi
+let questionIds = null;
 const log = install(async (text) => {
+	if (failInsert && /INSERT INTO exam_answers/.test(text)) throw new Error('mất kết nối DB');
 	if (/want_no/.test(text))
 		return [
 			{ id: 'EP1', status: 'published', enrollment_id: 'E1', duration_minutes: 45, want_no: 1 },
 		];
 	if (/RETURNING new\.id AS id/.test(text))
-		return [{ id: 'EA1', late: 0, question_ids: JSON.stringify(QUESTIONS.map((q) => q.id)) }];
-	if (/FROM question_bank q WHERE q\.id IN/.test(text)) return QUESTIONS;
+		return [
+			{
+				id: 'EA1',
+				late: 0,
+				question_ids: JSON.stringify(questionIds ?? QUESTIONS.map((q) => q.id)),
+			},
+		];
+	if (/SELECT a\.\*, p\.purpose/.test(text) && failPush-- > 0) throw new Error('DB timeout');
+	if (/FROM question_bank q WHERE q\.id IN/.test(text))
+		return QUESTIONS.filter((q) => !questionIds || questionIds.includes(q.id));
 	if (/SELECT paper_type FROM exam_papers/.test(text)) return [{ paper_type: 'multiple_choice' }];
 	return [];
 });
@@ -103,4 +115,43 @@ test('gán chương trình / khoa cho bài học: xóa cũ rồi 1 câu INSERT',
 	assert.deepEqual(JSON.parse(lp.inputs.ids), ['CT2', 'CT1']);
 	const [ld] = writes(/INSERT INTO lesson_departments/);
 	assert.deepEqual(JSON.parse(ld.inputs.ids), ['DV2', 'DV1']);
+});
+
+test('nộp bài: ghi đáp án lỗi ⇒ hủy cả việc nhận lượt (không commit), nộp lại được', async () => {
+	log.length = 0;
+	failInsert = true;
+	const submit = () => examAttemptService.submitAttempt('EP1', [], { id: 'U1' });
+	await assert.rejects(submit(), /mất kết nối DB/).finally(() => (failInsert = false));
+	const texts = log.map((l) => l.text);
+	const claim = texts.findIndex((t) => /status = 'submitted'/.test(t));
+	assert.ok(claim >= 0 && texts.indexOf('ROLLBACK') > claim);
+	assert.ok(!texts.includes('COMMIT'));
+	assert.equal((await submit()).attempt_id, 'EA1');
+});
+
+test('nộp bài: phương án sai dài hơn cột 255 ký tự được cắt, không làm hỏng cả bài', async () => {
+	log.length = 0;
+	const answers = [{ question_id: 'QB1', selected_option: 'x'.repeat(300) }];
+	await examAttemptService.submitAttempt('EP1', answers, { id: 'U1' });
+	const [ins] = writes(/INSERT INTO exam_answers/);
+	assert.equal(JSON.parse(ins.inputs.answers)[0].selected_option.length, 255);
+});
+
+test('nộp bài trắc nghiệm: đổ điểm lỗi thì thử lại, vẫn báo đã nộp vì bài đã lưu', async (t) => {
+	questionIds = ['QB1'];
+	t.after(() => {
+		questionIds = null;
+		failPush = 0;
+	});
+	const pushes = () => writes(/SELECT a\.\*, p\.purpose/).length;
+	for (const [failures, tries] of [
+		[1, 2],
+		[2, 2],
+	]) {
+		log.length = 0;
+		failPush = failures;
+		const answers = [{ question_id: 'QB1', selected_option: 'Á' }];
+		const res = await examAttemptService.submitAttempt('EP1', answers, { id: 'U1' });
+		assert.deepEqual([res.attempt_id, res.auto_score, pushes()], ['EA1', 1, tries]);
+	}
 });

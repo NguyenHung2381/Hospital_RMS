@@ -124,7 +124,7 @@ const assertCanManageUser = async (
 	const perms = await permCache.load(target.role_id);
 	if (holdsCritical(perms) && !strictlyBroader(actor, perms)) {
 		throw forbiddenError(
-			'Đặt lại mật khẩu tài khoản có quyền quản trị cần quyền rộng hơn hẳn tài khoản đó (hoặc quản trị hệ thống)',
+			'Đặt lại mật khẩu hoặc đổi email tài khoản có quyền quản trị cần quyền rộng hơn hẳn tài khoản đó (hoặc quản trị hệ thống)',
 		);
 	}
 };

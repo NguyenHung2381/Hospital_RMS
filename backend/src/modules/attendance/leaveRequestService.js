@@ -1,11 +1,6 @@
-const {
-	getPool,
-	sql,
-	jsonValues,
-	nowSql,
-	crossApply,
-	insertReturning,
-} = require('../../config/db');
+// Gọi db.lockResource lúc chạy để test thay được
+const db = require('../../config/db');
+const { getPool, sql, jsonValues, nowSql, crossApply, insertReturning, withTransaction } = db;
 const { broadcast } = require('../events/eventService');
 const notificationService = require('../notifications/notificationService');
 const { findActiveUserIdsWhere } = require('../access/permissionService');
@@ -176,51 +171,56 @@ const createMine = async (userId, body) => {
 		shiftName = `${shift.name} (${shift.start_time}–${shift.end_time})`;
 	}
 
-	// Trùng đơn đang chờ / đã duyệt: cùng ngày và (cả ngày hoặc cùng ca)
-	const dup = (
-		await pool
-			.request()
-			.input('user_id', sql.VarChar(20), userId)
-			.input('from', sql.Date, from)
-			.input('to', sql.Date, to)
-			.input('shift_id', sql.Int, shiftId).query(`
-        SELECT id, status FROM attendance_leave_requests
-        WHERE user_id = @user_id AND status IN ('pending', 'approved')
-          AND from_date <= @to AND to_date >= @from
-          AND (shift_id IS NULL OR @shift_id IS NULL OR shift_id = @shift_id)
-        ORDER BY id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
-      `)
-	).recordset[0];
-	if (dup)
-		throw conflict(
-			`Bạn đã có đơn ${dup.status === 'approved' ? 'đã được duyệt' : 'đang chờ duyệt'} trùng thời gian này`,
-		);
+	const row = await withTransaction(async (tx) => {
+		// Bấm gửi 2 lần: lần sau chờ lần trước ghi xong rồi mới kiểm trùng
+		if (!(await db.lockResource(tx, `leave_request:${userId}`, 10000)))
+			throw conflict('Đơn trước đang được gửi, vui lòng thử lại');
+		// Trùng đơn đang chờ / đã duyệt: cùng ngày và (cả ngày hoặc cùng ca)
+		const dup = (
+			await tx
+				.request()
+				.input('user_id', sql.VarChar(20), userId)
+				.input('from', sql.Date, from)
+				.input('to', sql.Date, to)
+				.input('shift_id', sql.Int, shiftId).query(`
+	        SELECT id, status FROM attendance_leave_requests
+	        WHERE user_id = @user_id AND status IN ('pending', 'approved')
+	          AND from_date <= @to AND to_date >= @from
+	          AND (shift_id IS NULL OR @shift_id IS NULL OR shift_id = @shift_id)
+	        ORDER BY id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
+	      `)
+		).recordset[0];
+		if (dup)
+			throw conflict(
+				`Bạn đã có đơn ${dup.status === 'approved' ? 'đã được duyệt' : 'đang chờ duyệt'} trùng thời gian này`,
+			);
 
-	const row = (
-		await pool
-			.request()
-			.input('user_id', sql.VarChar(20), userId)
-			.input('type', sql.VarChar(10), type)
-			.input('from', sql.Date, from)
-			.input('to', sql.Date, to)
-			.input('shift_id', sql.Int, shiftId)
-			.input('shift_name', sql.NVarChar(100), shiftName)
-			.input('arrive_time', sql.Char(5), type === 'late' ? body.arrive_time : null)
-			.input('reason', sql.NVarChar(1000), reason)
-			.input('course_id', sql.VarChar(20), course.course_id)
-			.input('course_name', sql.NVarChar(255), course.course_name ?? null)
-			.input('now', sql.DateTime2, new Date())
-			.query(
-				insertReturning(
-					`INSERT INTO attendance_leave_requests
-          (user_id, type, from_date, to_date, shift_id, shift_name, arrive_time, reason,
-           course_id, course_name, status, created_at, created_by)`,
-					`VALUES (@user_id, @type, @from, @to, @shift_id, @shift_name, @arrive_time, @reason,
-           @course_id, @course_name, 'pending', @now, @user_id)`,
-					'new.*',
-				),
-			)
-	).recordset[0];
+		return (
+			await tx
+				.request()
+				.input('user_id', sql.VarChar(20), userId)
+				.input('type', sql.VarChar(10), type)
+				.input('from', sql.Date, from)
+				.input('to', sql.Date, to)
+				.input('shift_id', sql.Int, shiftId)
+				.input('shift_name', sql.NVarChar(100), shiftName)
+				.input('arrive_time', sql.Char(5), type === 'late' ? body.arrive_time : null)
+				.input('reason', sql.NVarChar(1000), reason)
+				.input('course_id', sql.VarChar(20), course.course_id)
+				.input('course_name', sql.NVarChar(255), course.course_name ?? null)
+				.input('now', sql.DateTime2, new Date())
+				.query(
+					insertReturning(
+						`INSERT INTO attendance_leave_requests
+	          (user_id, type, from_date, to_date, shift_id, shift_name, arrive_time, reason,
+	           course_id, course_name, status, created_at, created_by)`,
+						`VALUES (@user_id, @type, @from, @to, @shift_id, @shift_name, @arrive_time, @reason,
+	           @course_id, @course_name, 'pending', @now, @user_id)`,
+						'new.*',
+					),
+				)
+		).recordset[0];
+	});
 	const saved = normalize(row);
 	changed();
 

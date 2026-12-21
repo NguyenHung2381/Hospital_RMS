@@ -1,6 +1,6 @@
 const { getPool, sql } = require('../config/db');
 const notificationService = require('../modules/notifications/notificationService');
-const { markOnce } = require('./dedupe');
+const { markOnce, unmark } = require('./dedupe');
 const { todayVN } = require('../utils/vnDate');
 const logger = require('../config/logger');
 const { findActiveUserIdsWhere } = require('../modules/access/permissionService');
@@ -10,6 +10,8 @@ const { hasPermission } = require('../permissions/authz');
 // (thay vì chỉ chặn PHẢN ỨNG như deadlineGuard.js) — mirror
 // cron_nckh_nhac_viec.php của hệ thống NCKH bệnh viện.
 const UPCOMING_DAYS_BEFORE = 3;
+// Máy chủ tắt đúng giờ chạy thì các đêm sau nhắc bù trong chừng này ngày (mỗi mốc vẫn chỉ nhắc 1 lần)
+const OVERDUE_DAYS_AFTER = 3;
 
 const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
 const dateOnly = (d) => {
@@ -39,46 +41,52 @@ const getRecipients = async (pool, deadline) => {
 const run = async () => {
 	const pool = await getPool();
 	const today = todayVN();
-	const upcomingDate = addDays(today, UPCOMING_DAYS_BEFORE);
-	const overdueDate = addDays(today, -1);
 
 	const deadlines = (
 		await pool
 			.request()
-			.input('upcoming', sql.Date, upcomingDate)
-			.input('overdue', sql.Date, overdueDate).query(`
+			.input('from', sql.Date, addDays(today, -OVERDUE_DAYS_AFTER))
+			.input('to', sql.Date, addDays(today, UPCOMING_DAYS_BEFORE)).query(`
 				SELECT rd.id, rd.round_id, rd.name, rd.deadline_date, rd.deadline_type,
 				       r.name AS round_name
 				FROM round_deadlines rd
 				JOIN research_rounds r ON r.id = rd.round_id
-				WHERE CAST(rd.deadline_date AS DATE) IN (@upcoming, @overdue)
+				WHERE CAST(rd.deadline_date AS DATE) BETWEEN @from AND @to
 			`)
 	).recordset;
 
 	let sentCount = 0;
 	for (const dl of deadlines) {
-		const isUpcoming = dateOnly(dl.deadline_date).getTime() === upcomingDate.getTime();
+		const days = Math.round((dateOnly(dl.deadline_date).getTime() - today.getTime()) / 86400000);
+		const isUpcoming = days >= 0;
 		const kind = isUpcoming ? 'upcoming' : 'overdue';
 		const dedupeKey = `${dl.id}:${kind}`;
+		let marked = false;
 
-		const firstTime = await markOnce('deadline_reminder', dedupeKey);
-		if (!firstTime) continue; // đã nhắc rồi (job chạy lại do restart...)
+		try {
+			// Đọc người nhận TRƯỚC khi ghi dấu: DB lỗi ở đây thì chưa có dấu, đêm sau nhắc lại được
+			const userIds = await getRecipients(pool, dl);
+			if (!userIds.length) continue;
+			marked = await markOnce('deadline_reminder', dedupeKey);
+			if (!marked) continue; // đã nhắc rồi
 
-		const userIds = await getRecipients(pool, dl);
-		if (!userIds.length) continue;
+			const title = isUpcoming ? `Sắp tới hạn: ${dl.name}` : `Đã quá hạn: ${dl.name}`;
+			const message = isUpcoming
+				? `Mốc "${dl.name}" của đợt "${dl.round_name}" sẽ hết hạn ${days ? `trong ${days} ngày nữa` : 'hôm nay'}.`
+				: `Mốc "${dl.name}" của đợt "${dl.round_name}" đã quá hạn ${-days} ngày.`;
 
-		const title = isUpcoming ? `Sắp tới hạn: ${dl.name}` : `Đã quá hạn: ${dl.name}`;
-		const message = isUpcoming
-			? `Mốc "${dl.name}" của đợt "${dl.round_name}" sẽ hết hạn trong ${UPCOMING_DAYS_BEFORE} ngày nữa.`
-			: `Mốc "${dl.name}" của đợt "${dl.round_name}" đã quá hạn từ hôm qua.`;
-
-		await notificationService.pushWithEmail('deadline_reminder', title, userIds, {
-			message,
-			refId: dl.round_id,
-			refType: 'round',
-			mailEvent: 'DEADLINE_REMINDER',
-		});
-		sentCount += userIds.length;
+			await notificationService.pushWithEmail('deadline_reminder', title, userIds, {
+				message,
+				refId: dl.round_id,
+				refType: 'round',
+				mailEvent: 'DEADLINE_REMINDER',
+			});
+			sentCount += userIds.length;
+		} catch (err) {
+			// Bỏ dấu của chính lần này để đêm sau nhắc lại; lỗi 1 mốc không chặn mốc sau
+			logger.error(`[job:deadline_reminder] Mốc ${dl.id}: ${err.message}`);
+			if (marked) await unmark('deadline_reminder', dedupeKey).catch(() => {});
+		}
 	}
 
 	if (sentCount > 0) logger.info(`[job:deadline_reminder] Đã gửi ${sentCount} lượt nhắc hạn nộp.`);

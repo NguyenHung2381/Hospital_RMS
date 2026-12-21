@@ -37,7 +37,7 @@ const logger = require('../../../config/logger');
 const systemSettingService = require('../../settings/systemSettingService');
 const mailService = require('../../notifications/mailService');
 const mailQueue = require('../../notifications/mailQueue');
-const programClassService = require('./programClassService');
+const { APPLIES_SQL, CLASS_JOIN_SQL } = require('./classSql');
 const { DEFAULT_TRAINEE_PASSWORD, traineeLoginOf } = require('../trainees/traineeAccountService');
 const { fmtDateUTC } = require('../../../utils/vnDate');
 const center = require('../trainingCenter');
@@ -54,7 +54,7 @@ const ADMISSION_SQL = (where) => `
          ua.username AS account_username, ua.password AS account_hash,
          ua.is_active AS account_active, ua.must_change_password AS account_must_change,
          CASE WHEN e.status = 'approved'
-               AND (NOT ${programClassService.APPLIES_SQL('c')} OR cp.id IS NULL OR cp.opened_at IS NOT NULL)
+               AND (NOT ${APPLIES_SQL('c')} OR cp.id IS NULL OR cp.opened_at IS NOT NULL)
               THEN 1 ELSE 0 END AS ready,
          COALESCE(e.start_date, cp.start_date,
                   CASE WHEN cp.id IS NULL OR cp.class_no = 1 THEN c.start_date END) AS start_date,
@@ -70,7 +70,7 @@ const ADMISSION_SQL = (where) => `
   LEFT JOIN users su ON su.id = t.staff_user_id
   LEFT JOIN users ua ON ua.id = t.user_id
   LEFT JOIN course_programs cp
-    ON (e.program_id IS NOT NULL AND ${programClassService.CLASS_JOIN_SQL('cp', 'e')})
+    ON (e.program_id IS NOT NULL AND ${CLASS_JOIN_SQL('cp', 'e')})
     OR (e.program_id IS NULL AND cp.course_id = e.course_id
         AND NOT EXISTS (SELECT 1 FROM course_programs o WHERE o.course_id = e.course_id AND o.id <> cp.id))
   LEFT JOIN training_programs tp ON tp.id = e.program_id

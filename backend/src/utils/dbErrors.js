@@ -33,6 +33,9 @@ const isForeignKeyViolation = (/** @type {any} */ err) => has(err, ['23503']);
 /** Vi phạm ràng buộc CHECK (23514). */
 const isCheckViolation = (/** @type {any} */ err) => has(err, ['23514']);
 
+/** Chuỗi dài hơn cột (22001). */
+const isValueTooLong = (/** @type {any} */ err) => has(err, ['22001']);
+
 /** Thiếu bảng/view (42P01). */
 const isMissingTable = (/** @type {any} */ err) => has(err, ['42P01']);
 
@@ -66,6 +69,7 @@ module.exports = {
 	isUniqueViolation,
 	isForeignKeyViolation,
 	isCheckViolation,
+	isValueTooLong,
 	isMissingTable,
 	isMissingColumn,
 	isCourseClosed,

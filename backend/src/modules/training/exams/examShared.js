@@ -65,11 +65,12 @@ const drawSet = (paper, bank, seen, rand) => {
 
 // ─── Bộ câu của 1 lượt làm bài ──────────────────────────────────────────────
 // Lượt mới lưu sẵn question_ids (thứ tự riêng); lượt cũ (trước 2026-11-27) dùng câu của đề.
-const attemptQuestionIds = async (attempt) => {
+// conn: giao dịch đang mở — đọc bằng chính kết nối đó, không xin thêm kết nối thứ 2 của pool
+const attemptQuestionIds = async (attempt, conn) => {
 	if (attempt.question_ids) return JSON.parse(attempt.question_ids);
-	const pool = await getPool();
+	const db = conn ?? (await getPool());
 	return (
-		await pool
+		await db
 			.request()
 			.input('paper_id', sql.VarChar(20), attempt.paper_id)
 			.query(
@@ -78,11 +79,11 @@ const attemptQuestionIds = async (attempt) => {
 	).recordset.map((r) => r.question_id);
 };
 
-const loadQuestions = async (ids, columns) => {
+const loadQuestions = async (ids, columns, conn) => {
 	if (!ids.length) return [];
-	const pool = await getPool();
+	const db = conn ?? (await getPool());
 	const rows = (
-		await pool
+		await db
 			.request()
 			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids))
 			.query(`SELECT ${columns} FROM question_bank q WHERE q.id IN ${jsonValues('@ids')}`)

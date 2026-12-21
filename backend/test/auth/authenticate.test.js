@@ -40,6 +40,7 @@ permCache.load = async () => ({ keys: new Set(['topics:read']), scopes: new Map(
 const {
 	authenticate,
 	verifyAccessToken,
+	verifySession,
 	PASSWORD_CHANGE_REQUIRED,
 } = require('../../src/middlewares/auth');
 
@@ -104,4 +105,12 @@ test('verifyAccessToken (dùng cho SSE) áp cùng quy tắc token_version', asyn
 	assert.ok((await verifyAccessToken(sign({ id: 'active', tv: 1 }))).error);
 	assert.ok((await verifyAccessToken(null)).error);
 	assert.equal((await verifyAccessToken(sign({ id: 'active', tv: 3 }))).status.roleId, 'R1');
+});
+
+test('ngày hết hạn tài khoản: còn dùng được hết ngày đó theo giờ VN, hôm sau mới chặn', async (t) => {
+	STATUS.lastDay = { ...STATUS.active, accountExpiresAt: '2027-03-01' };
+	t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-01T23:59:00+07:00') });
+	assert.equal((await verifySession('lastDay', 3)).error, undefined);
+	t.mock.timers.setTime(new Date('2027-03-02T00:00:00+07:00').getTime());
+	assert.match((await verifySession('lastDay', 3)).error, /hết hạn/);
 });

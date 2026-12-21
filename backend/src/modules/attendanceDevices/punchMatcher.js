@@ -85,15 +85,22 @@ const matchPunches = async (punchIds) => {
 		knownTrainees: await existingTrainees(pool, punches),
 	};
 	const results = punches.map((p) => ({ id: p.id, ...classifyPunch(p, ctx) }));
-	if (results.length)
-		await pool.request().input('rows', sql.NVarChar(sql.MAX), JSON.stringify(results)).query(`
+	let changed = 0;
+	if (results.length) {
+		const r = await pool.request().input('rows', sql.NVarChar(sql.MAX), JSON.stringify(results))
+			.query(`
       UPDATE attendance_punches p
       SET match_status = j.status, trainee_id = j."traineeId", matched_at = ${utcNowSql}
       FROM jsonb_to_recordset(CAST(@rows AS jsonb)) AS j(id bigint, status varchar(12), "traineeId" varchar(20))
-      WHERE p.id = j.id`);
+      WHERE p.id = j.id
+        -- job 5 phút ghép lại lượt chưa khớp: không đổi gì thì không ghi lại dòng
+        AND (p.match_status, p.trainee_id) IS DISTINCT FROM (j.status, j."traineeId")`);
+		changed = r.rowsAffected[0] ?? 0;
+	}
 	const shiftChanged = await syncShifts((svc) => svc.recordPunches(punches.map((p) => p.id)));
 	const seminarMatched = await syncSeminars(() => seminarMatcher.matchSeminarPunches(punches));
-	broadcast('update', { entity: 'attendance_punch' });
+	if (changed || shiftChanged || seminarMatched)
+		broadcast('update', { entity: 'attendance_punch' });
 	return {
 		/** Số lượt nhận ra học viên */
 		matched: results.filter((r) => r.status === 'matched').length,

@@ -37,7 +37,14 @@ const createOne = asyncHandler(async (req, res) => {
 	}
 	if (isDeadlineBound(req.user)) await assertRegistrationOpen(req.body.round_id);
 	// is_legacy chỉ đặt qua createLegacy — chặn tự gán để né mốc thời gian (deadlineGuard)
-	const item = await topicService.create({ ...req.body, is_legacy: false }, req.user.id);
+	// Kết quả nghiệm thu do người quản lý ghi sau, người đăng ký không tự khai (như lúc sửa)
+	const {
+		acceptance_rating: _rating,
+		acceptance_score: _score,
+		acceptance_date: _date,
+		...data
+	} = req.body;
+	const item = await topicService.create({ ...data, is_legacy: false }, req.user.id);
 	await formCustomValueService.save('topic', item.id, req.formCustom, req.user.id);
 	if (req.formCustom) item.custom = { ...item.custom, ...req.formCustom };
 	return created(res, maskTopicMembers(item, req.user));
@@ -155,7 +162,7 @@ const grantAccounts = asyncHandler(async (req, res) => {
 
 const submit = asyncHandler(async (req, res) => {
 	const result = await topicApprovalService.submit(req.params.id, req.user.id);
-	return success(res, result, 'Nộp đề tài thành công');
+	return success(res, maskTopicMembers(result, req.user), 'Nộp đề tài thành công');
 });
 
 // Nếu có workflow_definitions đang active cho resource 'topics' (admin phải

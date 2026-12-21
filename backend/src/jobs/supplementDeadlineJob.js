@@ -1,6 +1,5 @@
 const { getPool, sql, crossApply, dateAdd } = require('../config/db');
 const topicApprovalService = require('../modules/topics/topicApprovalService');
-const { markOnce } = require('./dedupe');
 const { todayVN, fmtDateVN } = require('../utils/vnDate');
 const logger = require('../config/logger');
 
@@ -17,7 +16,8 @@ const logger = require('../config/logger');
 //     đã qua — admin yêu cầu muộn mà không mở mốc mới, không nên bị từ chối ngay.
 //   - topic_progress.created_by bắt buộc là tài khoản thật ⇒ ghi theo người đã
 //     yêu cầu bổ sung (approvals.updated_by); không xác định được thì bỏ qua.
-// Mỗi (đề tài, mốc) chỉ xử lý 1 lần kể cả khi nhiều worker cùng chạy (markOnce).
+// Không cần dấu "đã làm": approve chỉ đổi được đề tài còn ở 'supplement' (UPDATE có điều kiện) nên
+// chạy trùng không từ chối 2 lần, còn đề tài bị lỗi thì đêm sau tự làm lại.
 
 const JOB = 'supplement_auto_reject';
 
@@ -27,7 +27,9 @@ const findOverdue = async (today) => {
     SELECT t.id, dl.id AS deadline_id, dl.name AS deadline_name, dl.deadline_date,
            a.updated_by AS requested_by,
            CASE WHEN a.updated_at >= ${dateAdd('DAY', 1, 'dl.deadline_date')}
-                THEN 1 ELSE 0 END AS requested_after_deadline
+                THEN 1 ELSE 0 END AS requested_after_deadline,
+           EXISTS (SELECT 1 FROM job_execution_log l
+                   WHERE l.job_name = '${JOB}' AND l.dedupe_key = CONCAT(t.id, ':', dl.id)) AS tried_before
     FROM topics t
     ${crossApply(
 			`
@@ -48,6 +50,9 @@ const findOverdue = async (today) => {
 const decide = (row) => {
 	if (!row.requested_by) return 'không xác định người yêu cầu bổ sung (approvals.updated_by trống)';
 	if (row.requested_after_deadline) return 'được yêu cầu bổ sung sau khi mốc đã qua';
+	// Bản trước 22/12/2026 ghi dấu rồi mới từ chối: có dấu mà còn 'supplement' là đã kẹt / được mở lại,
+	// chủ nhiệm khi đó chưa có nút "Nộp lại" ⇒ không tự từ chối hàng loạt ngay đêm đầu triển khai
+	if (row.tried_before) return 'đã xử lý một lần ở mốc này (dấu của bản cũ)';
 	return 'reject';
 };
 
@@ -60,13 +65,17 @@ const run = async () => {
 			logger.warn(`[job:${JOB}] Bỏ qua đề tài ${row.id}: ${decision} — cần xử lý tay.`);
 			continue;
 		}
-		if (!(await markOnce(JOB, `${row.id}:${row.deadline_id}`))) continue;
 		const comment = `Tự động từ chối: quá hạn bổ sung "${row.deadline_name}" (${fmtDateVN(row.deadline_date)}) mà chưa được duyệt lại.`;
 		// Đề tài đang chờ bổ sung (không phải chờ duyệt) ⇒ khai báo rõ trạng thái nguồn
-		await topicApprovalService.approve(row.id, 'rejected', comment, row.requested_by, {
-			from: ['supplement'],
-		});
-		rejected++;
+		try {
+			await topicApprovalService.approve(row.id, 'rejected', comment, row.requested_by, {
+				from: ['supplement'],
+			});
+			rejected++;
+		} catch (err) {
+			// Lỗi 1 đề tài không chặn đề tài sau
+			logger.error(`[job:${JOB}] Đề tài ${row.id}: ${err.message}`);
+		}
 	}
 	if (rows.length) {
 		logger.info(`[job:${JOB}] ${rows.length} đề tài quá hạn bổ sung, đã từ chối ${rejected}.`);

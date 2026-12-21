@@ -1,4 +1,4 @@
-import { CheckCircleSvg, ClockSvg, EditSvg, MessageSvg, XCircleSvg } from '@/assets/icons';
+import { CheckCircleSvg, ClockSvg, EditSvg, MessageSvg, SendSvg, XCircleSvg } from '@/assets/icons';
 import type { Approval as ApprovalHistory, TopicApprovalDetail } from '../../approval/api/approval';
 import { formatDate } from '../../../shared/utils/formatDate';
 import styles from '../pages/MyTopics.module.css';
@@ -8,6 +8,7 @@ interface TopicStatusActionPanelProps {
 	latestApproval: ApprovalHistory | null;
 	canEditTopic: boolean;
 	openEdit: () => void;
+	onResubmit: () => void;
 }
 
 export function TopicStatusActionPanel({
@@ -15,6 +16,7 @@ export function TopicStatusActionPanel({
 	latestApproval,
 	canEditTopic,
 	openEdit,
+	onResubmit,
 }: TopicStatusActionPanelProps) {
 	const approver = latestApproval?.approver_name ?? latestApproval?.created_by;
 	const decidedAt = formatDate(latestApproval?.created_at ?? detailTopic.updated_at);
@@ -60,7 +62,7 @@ export function TopicStatusActionPanel({
 						<div className={styles.noticeTitle}>Cần bổ sung hồ sơ</div>
 						<div className={styles.noticeSub}>
 							Hội đồng yêu cầu bổ sung thêm thông tin. Vui lòng cập nhật thông
-							tin và tài liệu.
+							tin và tài liệu, sau đó nộp lại để được xét duyệt.
 						</div>
 					</div>
 				</div>
@@ -72,6 +74,15 @@ export function TopicStatusActionPanel({
 				>
 					<EditSvg />
 					Chỉnh sửa đề tài
+				</button>
+			)}
+			{detailTopic.allowed_actions?.includes('submit') && (
+				<button
+					className={styles.btnPrimary}
+					onClick={onResubmit}
+				>
+					<SendSvg />
+					Nộp lại
 				</button>
 			)}
 		</div>

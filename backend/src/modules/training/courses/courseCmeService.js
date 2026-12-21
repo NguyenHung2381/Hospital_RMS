@@ -131,23 +131,36 @@ const insertStatus = (approve) => {
 };
 const KEEP_APPROVED =
 	"WHEN tgt.approval_status = 'approved' AND tgt.credits = EXCLUDED.credits THEN 'approved'";
+const REVOKED_REASON = 'Thu hồi giấy chứng nhận';
 const conflictStatus = (approve, keepRejected) => {
 	if (!keepRejected) {
 		if (approve) return { approval_status: "'approved'", reject_reason: 'NULL' };
 		return { approval_status: `CASE ${KEEP_APPROVED} ELSE 'pending' END`, reject_reason: 'NULL' };
 	}
-	const rejected = "WHEN tgt.approval_status = 'rejected' THEN 'rejected'";
+	// 'manual': chỉ giữ dòng người quản lý từ chối. Dòng bị từ chối vì thu hồi giấy thì tính lại —
+	// cấp lại giấy mà ghi CME lỗi thì "Ghi lại CME" là đường sửa (certificateService).
+	const isRejected =
+		keepRejected === 'manual'
+			? `tgt.approval_status = 'rejected' AND COALESCE(tgt.reject_reason, '') NOT LIKE ${nstr(`${REVOKED_REASON}%`)}`
+			: "tgt.approval_status = 'rejected'";
+	const rejected = `WHEN ${isRejected} THEN 'rejected'`;
 	let status;
 	if (approve === 'except_self')
 		status = `CASE ${rejected} WHEN EXCLUDED.approval_status = 'approved' THEN 'approved' ${KEEP_APPROVED} ELSE 'pending' END`;
 	else if (approve) status = `CASE ${rejected} ELSE 'approved' END`;
 	else status = `CASE ${rejected} ${KEEP_APPROVED} ELSE 'pending' END`;
-	return { approval_status: status, reject_reason: 'tgt.reject_reason' };
+	return {
+		approval_status: status,
+		reject_reason:
+			keepRejected === 'manual'
+				? `CASE WHEN ${isRejected} THEN tgt.reject_reason END`
+				: 'tgt.reject_reason',
+	};
 };
 /**
  * @param {string} sourceType
  * @param {string} source câu SELECT nguồn
- * @param {{ approve?: boolean | 'except_self', keepRejected?: boolean }} [opts]
+ * @param {{ approve?: boolean | 'except_self', keepRejected?: boolean | 'manual' }} [opts]
  *   approve: true = đã duyệt, false = chờ duyệt, 'except_self' = duyệt trừ dòng của chính người ghi
  */
 const upsertCmeSql = (sourceType, source, { approve = true, keepRejected = false } = {}) =>
@@ -212,7 +225,13 @@ const syncTrainees = async (courseId, actorId, { enrollmentId = null } = {}) => 
 		.input('course_id', sql.VarChar(20), courseId)
 		.input('enrollment_id', sql.VarChar(20), enrollmentId)
 		.input('actor_id', sql.VarChar(20), actorId)
-		.query(upsertCmeSql(SOURCE.trainee, TRAINEE_SOURCE, { approve }));
+		.query(
+			upsertCmeSql(SOURCE.trainee, TRAINEE_SOURCE, {
+				approve,
+				// Ghi lại cả khóa: giữ dòng người quản lý CME đã từ chối. Cấp lại 1 giấy thì tính lại.
+				keepRejected: enrollmentId ? false : 'manual',
+			}),
+		);
 	const n = r.rowsAffected[0] ?? 0;
 	if (n) broadcast('update', { entity: 'cme_record' });
 	return n;
@@ -271,11 +290,7 @@ const withdrawForCertificate = async (
 		.input('course_id', sql.VarChar(20), owner.course_id)
 		.input('enrollment_id', sql.VarChar(20), owner.enrollment_id)
 		.input('actor_id', sql.VarChar(20), actorId)
-		.input(
-			'reason',
-			sql.NVarChar(500),
-			reason ? `Thu hồi giấy chứng nhận: ${reason}` : 'Thu hồi giấy chứng nhận',
-		)
+		.input('reason', sql.NVarChar(500), reason ? `${REVOKED_REASON}: ${reason}` : REVOKED_REASON)
 		.query(
 			remove
 				? `DELETE FROM cme_records WHERE ${where}`
@@ -301,7 +316,7 @@ const rejectRevoked = async (courseId, actorId) => {
 		.input('actor_id', sql.VarChar(20), actorId).query(`
       UPDATE cme_records
       SET approval_status = 'rejected',
-          reject_reason = LEFT(CONCAT(${nstr('Thu hồi giấy chứng nhận')},
+          reject_reason = LEFT(CONCAT(${nstr(REVOKED_REASON)},
                                       CASE WHEN cert.revoke_reason IS NOT NULL THEN CONCAT(': ', cert.revoke_reason) END), 500),
           reviewed_by = @actor_id, reviewed_at = ${nowSql}, updated_at = ${nowSql}, updated_by = @actor_id
       FROM certificates cert

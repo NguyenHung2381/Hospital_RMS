@@ -128,6 +128,11 @@ const log = install(async (text, inputs) => {
 		topicStatus = inputs.decision;
 		return [{}];
 	}
+	if (/UPDATE topics SET status = 'submitted'[\s\S]*AND status = 'supplement'/.test(text)) {
+		if (topicStatus !== 'supplement') return [];
+		topicStatus = 'submitted';
+		return [{}];
+	}
 	if (/SELECT status FROM topics/.test(text)) return [{ status: topicStatus }];
 	if (/SELECT title FROM topics WHERE id = @topic_id/.test(text)) return [{ title: topicTitle }];
 	return [];
@@ -195,6 +200,24 @@ test('job quá hạn bổ sung: from supplement thì từ chối được, from 
 	await assert.rejects(
 		svc.approve('DT1', 'approved', null, 'U1', { from: ['approved'] }),
 		/opts\.from/,
+	);
+});
+
+test('nộp lại: đang bổ sung ⇒ chờ duyệt + báo người duyệt 1 lần; trạng thái khác ⇒ 409, không báo ai', async () => {
+	pushed.length = 0;
+	topicStatus = 'supplement';
+	await svc.submit('DT1', 'U1');
+	assert.equal(topicStatus, 'submitted');
+	for (const status of ['submitted', 'approved', 'rejected', 'cancelled']) {
+		topicStatus = status;
+		const from = log.length;
+		await assert.rejects(svc.submit('DT1', 'U1'), (e) => e.statusCode === 409);
+		assert.equal(topicStatus, status);
+		assert.ok(!writes(from).some((l) => /UPDATE approvals/.test(l.text)));
+	}
+	assert.deepEqual(
+		pushed.map((p) => p.type),
+		['topic_submitted'],
 	);
 });
 

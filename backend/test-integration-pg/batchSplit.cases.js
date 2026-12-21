@@ -72,12 +72,15 @@ const run = async (t, db, { skip = [] } = {}) => {
 			assert.equal(await held(), true);
 
 			// transfer gọi programClassService.lockWaitlist với đúng tx, hồ sơ không hợp lệ ⇒ 409
+			await q(
+				"INSERT INTO courses (id, name, status) VALUES ('KH209912319901', 'Khóa thử', 'draft')",
+			);
 			const real = pcs.lockWaitlist;
 			const seen = [];
 			pcs.lockWaitlist = async (x) => (seen.push(x === tx), real(x));
 			try {
 				await assert.rejects(
-					wts.transfer('KHONG_CO', ['KHONG_CO'], actor.id),
+					wts.transfer('KH209912319901', ['KHONG_CO'], actor.id),
 					/Không còn hồ sơ chờ hợp lệ/,
 				);
 			} finally {
@@ -499,7 +502,10 @@ const run = async (t, db, { skip = [] } = {}) => {
 					q('SELECT status FROM approvals WHERE topic_id = @t', { t: ct.topic_id });
 				await q("UPDATE approvals SET status = 'approved' WHERE topic_id = @t", { t: ct.topic_id });
 				await q("UPDATE topics SET status = 'submitted' WHERE id = @t", { t: ct.topic_id });
-				await approvalSvc.submit(ct.topic_id, actor.id);
+				await assert.rejects(
+					approvalSvc.submit(ct.topic_id, actor.id),
+					(e) => e.statusCode === 409,
+				);
 				for (const a of await approvals()) assert.equal(a.status, 'approved');
 				await q("UPDATE topics SET status = 'supplement' WHERE id = @t", { t: ct.topic_id });
 				await approvalSvc.submit(ct.topic_id, actor.id);
@@ -593,9 +599,9 @@ const run = async (t, db, { skip = [] } = {}) => {
 			const rot = require('../src/modules/training/courses/enrollmentRotationService');
 			const [e] = await q('SELECT id FROM course_enrollments ORDER BY id');
 			if (e) {
-				const n1 = await rot.carryOver(e.id, actor.id);
+				const n1 = await rot.carryOver(e.id, actor.id, tx);
 				assert.equal(typeof n1, 'number');
-				assert.equal(await rot.carryOver(e.id, actor.id), 0);
+				assert.equal(await rot.carryOver(e.id, actor.id, tx), 0);
 			}
 			await assert.rejects(rot.update('KHONG_CO', { note: 'x' }, actor.id), /Không tìm thấy/);
 
@@ -1784,7 +1790,7 @@ const run = async (t, db, { skip = [] } = {}) => {
            WHERE subject_id IS NULL AND enrollment_id IN (SELECT id FROM course_enrollments WHERE course_id = @c)`,
 					{ c: gb.course_id, u: actor.id },
 				);
-				await grades.recompute(gb.course_id);
+				await grades.recompute(tx, await grades.loadRules(), gb.course_id);
 				assert.equal(
 					await n(`SELECT COUNT(*) AS n ${inCourse} AND g.score = 999`, { c: gb.course_id }),
 					0,

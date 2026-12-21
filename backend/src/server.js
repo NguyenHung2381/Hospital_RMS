@@ -2,6 +2,7 @@ const path = require('path');
 const app = require('./app');
 const jobs = require('./jobs');
 const logger = require('./config/logger');
+const { shutdownGracefully } = require('./gracefulShutdown');
 
 // ─── Global process error guards (prevent crash on unhandled rejections) ─────
 process.on('unhandledRejection', (reason) => {
@@ -73,11 +74,12 @@ const tuneKeepAlive = (server) => {
 
 const startWorker = () => {
 	const PORT = parseInt(process.env.PORT);
-	tuneKeepAlive(
+	const server = tuneKeepAlive(
 		app.listen(PORT, '0.0.0.0', () => {
 			jobs.start();
 		}),
 	);
+	process.once('SIGTERM', () => shutdownGracefully(server));
 };
 
 // Ghi / thay dòng VITE_API_PORT trong frontend/.env (chỉ khi có thư mục frontend cạnh backend).

@@ -112,7 +112,9 @@ const evaluateAsMentor = async (rotationId, userId, { result, comment }) => {
 	const pool = await getPool();
 	const row = (
 		await pool.request().input('id', sql.VarChar(20), rotationId).query(`
-      SELECT r.mentor_user_id, r.start_date, e.status, e.progress_status
+      SELECT r.mentor_user_id, r.start_date, r.result, e.status, e.progress_status,
+             EXISTS (SELECT 1 FROM certificates c
+                     WHERE c.enrollment_id = e.id AND c.status = 'active') AS certified
       FROM enrollment_rotations r JOIN course_enrollments e ON e.id = r.enrollment_id
       WHERE r.id = @id`)
 	).recordset[0];
@@ -121,6 +123,12 @@ const evaluateAsMentor = async (rotationId, userId, { result, comment }) => {
 		throw httpError(403, 'Bạn không phải người hướng dẫn của vòng này.');
 	if (row.status !== 'approved' || row.progress_status === 'dropped')
 		throw httpError(400, 'Hồ sơ không còn trong thời gian thực hành.');
+	// Đã cấp giấy / hoàn thành theo kết quả này: phòng Đào tạo sửa ở hồ sơ, NHD không tự đổi nữa
+	if (row.result !== 'pending' && (row.certified || row.progress_status === 'completed'))
+		throw httpError(
+			409,
+			'Hồ sơ đã hoàn thành — không đổi được kết quả vòng. Liên hệ phòng Đào tạo nếu cần sửa.',
+		);
 	if (result !== 'pending' && (!row.start_date || day(row.start_date) > todayKeyVN()))
 		throw httpError(400, 'Vòng chưa bắt đầu — chưa đánh giá được.');
 	await rotationService.update(rotationId, { result, result_comment: comment ?? null }, userId, {

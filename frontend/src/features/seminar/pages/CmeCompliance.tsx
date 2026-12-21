@@ -8,6 +8,7 @@ import {
 	confirmDialog,
 	Badge,
 	Button,
+	ErrorState,
 	HelpTip,
 	Modal,
 	Pagination,
@@ -24,6 +25,7 @@ import {
 	type CmeComplianceRow,
 	type CmeRequirement,
 } from '../api/cmeRequirementApi';
+import { useLoadedData } from '@/shared/hooks/useLoadedData';
 import CmeCycleView from '../components/CmeCycleView';
 import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
 import styles from './Seminar.module.css';
@@ -38,6 +40,8 @@ interface SimpleItem {
 	name: string;
 }
 
+const LOAD_ERROR = 'Không thể tải dữ liệu tín chỉ CME';
+const EMPTY_DATA = { requirements: [], compliance: [] };
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = [CURRENT_YEAR + 1, CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2];
 
@@ -104,12 +108,8 @@ export default function CmeCompliance() {
 	const [view, setView] = useState<ViewMode>('cycle');
 	const [cycleYears, setCycleYears] = useState(5);
 	const [tab, setTab] = useState<TabKey>('compliance');
-	const [requirements, setRequirements] = useState<CmeRequirement[]>([]);
-	const [compliance, setCompliance] = useState<CmeComplianceRow[]>([]);
 	const [departments, setDepartments] = useState<SimpleItem[]>([]);
-	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
-	const [error, setError] = useState('');
 
 	// Modal thêm / sửa ngưỡng: null = đóng, 'new' = thêm mới, còn lại = đang sửa
 	const [editing, setEditing] = useState<CmeRequirement | 'new' | null>(null);
@@ -125,18 +125,23 @@ export default function CmeCompliance() {
 	});
 	const [users, setUsers] = useState<SimpleItem[]>([]);
 
-	const load = useCallback(() => {
-		Promise.all([getCmeRequirements(year), getCmeCompliance(year)])
-			.then(([req, comp]) => {
-				setRequirements(req);
-				setCompliance(comp);
-				setError('');
-			})
-			.catch((err) => setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu'))
-			.finally(() => setLoading(false));
-	}, [year]);
-
-	useEffect(load, [load]);
+	const {
+		data: { requirements, compliance },
+		isLoadingData: loading,
+		loadFailed,
+		refreshData: load,
+	} = useLoadedData<{ requirements: CmeRequirement[]; compliance: CmeComplianceRow[] }>({
+		load: async () => {
+			const [requirements, compliance] = await Promise.all([
+				getCmeRequirements(year),
+				getCmeCompliance(year),
+			]);
+			return { requirements, compliance };
+		},
+		initial: EMPTY_DATA,
+		loadError: LOAD_ERROR,
+		filters: [year],
+	});
 	useEffect(() => {
 		getDepartmentOptions<SimpleItem>().then(setDepartments)
 			.catch(() => {});
@@ -171,7 +176,6 @@ export default function CmeCompliance() {
 	}, [compliance]);
 
 	const changeYear = (y: number) => {
-		setLoading(true);
 		setYear(y);
 		setCompDept('');
 	};
@@ -382,13 +386,9 @@ export default function CmeCompliance() {
 				/>
 			)}
 
-			{view === 'year' && error && (
-				<div className={`${styles.noticeBox} ${styles.noticeWarn}`}>
-					<AlertSvg /> {error}
-				</div>
-			)}
+			{view === 'year' && loadFailed && <ErrorState desc={LOAD_ERROR} onRetry={load} />}
 
-			{view === 'year' && (
+			{view === 'year' && !loadFailed && (
 				<>
 					<div className={styles.tabs} role='group' aria-label='Nội dung CME'>
 						{(

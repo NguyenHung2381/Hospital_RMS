@@ -1,6 +1,8 @@
 // Thống kê / sổ đăng ký CME của Hội thảo — tách khỏi seminarService.js cho gọn
 // (seminarService vẫn re-export các hàm này).
-const { getPool, sql, queryAll, nowSql, upsert, ilike } = require('../../config/db');
+// Gọi db.lockResource lúc chạy để test thay được
+const db = require('../../config/db');
+const { getPool, sql, queryAll, nowSql, upsert, ilike, withTransaction } = db;
 const { broadcast } = require('../events/eventService');
 const { paging } = require('../../utils/paging');
 const { httpError } = require('../../utils/httpError');
@@ -204,46 +206,50 @@ const cmeRegister = async ({
 };
 
 const updateRegisterSeq = async (year, lastSeq, actorId) => {
-	const pool = await getPool();
 	const y = parseInt(year, 10);
 	const seq = parseInt(lastSeq, 10);
 	if (!y || Number.isNaN(seq) || seq < 0) {
 		throw httpError(400, 'Năm hoặc số thứ tự không hợp lệ.');
 	}
-	const maxRes = await pool
-		.request()
-		.input('year', sql.Int, y)
-		.query(
-			// Tính cả số đã thu hồi: hạ số cuối xuống dưới số đã thu hồi sẽ cấp lại số đó cho người khác
-			`SELECT GREATEST(
+	await withTransaction(async (tx) => {
+		// Cùng khóa với genCmeNo: số vừa cấp xong không bị kéo lùi
+		if (!(await db.lockResource(tx, `gen_cme_no_${y}`, 15000)))
+			throw httpError(409, 'Hệ thống đang cấp số CME, vui lòng thử lại.');
+		const maxRes = await tx
+			.request()
+			.input('year', sql.Int, y)
+			.query(
+				// Tính cả số đã thu hồi: hạ số cuối xuống dưới số đã thu hồi sẽ cấp lại số đó cho người khác
+				`SELECT GREATEST(
          (SELECT COALESCE(MAX(cme_seq), 0) FROM seminar_participants WHERE cme_year = @year),
          (SELECT COALESCE(MAX(cme_seq), 0) FROM seminar_cme_revocations WHERE cme_year = @year)
        ) AS max_seq`,
-		);
-	if (seq < maxRes.recordset[0].max_seq) {
-		throw httpError(
-			409,
-			`Số cuối phải ≥ ${maxRes.recordset[0].max_seq} (số CME lớn nhất đã cấp hoặc đã thu hồi trong năm ${y}).`,
-		);
-	}
-	await pool
-		.request()
-		.input('year', sql.Int, y)
-		.input('seq', sql.Int, seq)
-		.input('actor_id', sql.VarChar(20), actorId)
-		.query(
-			upsert({
-				table: 'cme_year_register',
-				key: ['year'],
-				values: {
-					year: '@year',
-					last_seq: '@seq',
-					created_by: '@actor_id',
-					updated_by: '@actor_id',
-				},
-				update: { last_seq: '@seq', updated_at: nowSql, updated_by: '@actor_id' },
-			}),
-		);
+			);
+		if (seq < maxRes.recordset[0].max_seq) {
+			throw httpError(
+				409,
+				`Số cuối phải ≥ ${maxRes.recordset[0].max_seq} (số CME lớn nhất đã cấp hoặc đã thu hồi trong năm ${y}).`,
+			);
+		}
+		await tx
+			.request()
+			.input('year', sql.Int, y)
+			.input('seq', sql.Int, seq)
+			.input('actor_id', sql.VarChar(20), actorId)
+			.query(
+				upsert({
+					table: 'cme_year_register',
+					key: ['year'],
+					values: {
+						year: '@year',
+						last_seq: '@seq',
+						created_by: '@actor_id',
+						updated_by: '@actor_id',
+					},
+					update: { last_seq: '@seq', updated_at: nowSql, updated_by: '@actor_id' },
+				}),
+			);
+	});
 	broadcast('update', { entity: 'seminar' });
 	return { year: y, last_seq: seq };
 };

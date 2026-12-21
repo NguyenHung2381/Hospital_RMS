@@ -473,3 +473,35 @@ test('L-03: nhập create_missing ghim khoa người nhập (controller → defa
 	const [free] = buildPreview(rows, lookups, base);
 	assert.equal(free.new_staff.department_id, 'K2');
 });
+
+test('đổi email tài khoản quản trị = đặt lại mật khẩu: cần quyền rộng hơn hẳn', async () => {
+	const old = permCache.load;
+	permCache.load = async () => ({
+		keys: new Set(['users:read', 'users:update', 'topics:read']),
+		scopes: new Map([
+			['users:read', 'all'],
+			['users:update', 'all'],
+			['topics:read', 'own'],
+		]),
+	});
+	TARGETS.U_ADM2 = { ...TARGETS.U_K1, id: 'U_ADM2', email: 'cu@example.test' };
+	const peer = actor({ 'users:read': 'all', 'users:update': 'all' });
+	const put = (email) =>
+		call(userCtrl.updateOne, { user: peer, params: { id: 'U_ADM2' }, body: { email } });
+	try {
+		calls.length = 0;
+		assert.equal((await put('ke.xau@example.test')).code, 403);
+		assert.deepEqual(calls, []);
+		// Form gửi kèm email cũ (khác chữ hoa) thì vẫn sửa được
+		assert.equal((await put('CU@example.test')).code, 200);
+		// ADMIN có thêm quyền xoá / tạo ⇒ rộng hơn hẳn
+		const upper = await call(userCtrl.updateOne, {
+			user: ADMIN,
+			params: { id: 'U_ADM2' },
+			body: { email: 'moi@example.test' },
+		});
+		assert.equal(upper.code, 200);
+	} finally {
+		permCache.load = old;
+	}
+});

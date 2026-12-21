@@ -239,10 +239,22 @@ undo_for_target() {
 	printf '%s\n' "$plan"
 	printf '%s' "$plan" | grep -q '^Sẽ hoàn tác:' || return 0
 	if [ -n "${MIGRATION_BACKUP_DIR:-}" ]; then backup_db || return 1; fi
+	# Đặt trước khi chạy: hỏng giữa chừng thì vài migration có thể đã hoàn tác
+	undone_for_target=true
 	# shellcheck disable=SC2086
 	BACKEND_IMAGE="$tool" migrate down --keep $keep || return 1
-	undone_for_target=true
 }
+
+# Deploy dừng khi bản cũ vẫn đang chạy mà migration của nó đã bị hoàn tác cho bản đích: chạy lại
+# bằng chính image đang chạy, không để nó chạy trên schema thiếu cột. Lỗi thì ghi rõ vào lịch sử.
+restore_undone() {
+	[ "$undone_for_target" = true ] || return 0
+	echo "── Chạy lại migration đã hoàn tác (bản đang chạy cần chúng)"
+	if BACKEND_IMAGE="$prev_backend" migrate; then return 0; fi
+	echo "::error::Chạy lại migration cho bản đang chạy bị lỗi — schema đang thiếu, cần xử lý tay" >&2
+	restore_note=" — CHẠY LẠI MIGRATION ĐÃ HOÀN TÁC LỖI"
+}
+restore_note=""
 
 # Gắn tên image mặc định của compose (hospital_rms-backend / -frontend, khi không đặt
 # BACKEND_IMAGE / FRONTEND_IMAGE) cho bản đang chạy. Lệnh compose chạy tay hoặc theo
@@ -275,6 +287,8 @@ preflight() {
 		mkdir -p "$MIGRATION_BACKUP_DIR" 2>/dev/null && [ -w "$MIGRATION_BACKUP_DIR" ] ||
 			problems+=("MIGRATION_BACKUP_DIR=$MIGRATION_BACKUP_DIR không ghi được bằng user $(id -un)")
 		command -v pg_dump >/dev/null || problems+=("MIGRATION_BACKUP_DIR đã đặt nhưng máy không có pg_dump (apt install postgresql-client-18)")
+	else
+		echo "::warning::Chưa đặt MIGRATION_BACKUP_DIR — migration chạy mà KHÔNG sao lưu DB trước"
 	fi
 	# Compose đọc .env + env_file THẬT trên máy: sai cú pháp / thiếu biến bắt buộc lộ ra ở đây
 	if [ -d "$DEPLOY_DIR" ] && ! err="$(BACKEND_IMAGE=x FRONTEND_IMAGE=x compose config --quiet 2>&1)"; then
@@ -309,6 +323,19 @@ t_preflight=$SECONDS
 prev_backend="$(running_image backend)"
 prev_frontend="$(running_image frontend)"
 echo "Bản đang chạy: ${prev_backend:-không có} | ${prev_frontend:-không có}"
+
+# deploy.yml gọi khi đã hoàn tác bằng UNDO_MIGRATIONS_ONLY mà bước deploy sau đó hỏng: đưa schema về
+# đúng bản đang chạy (đang chạy bản đích rồi thì không có gì chờ chạy)
+if [ "${RESTORE_MIGRATIONS_ONLY:-}" = true ]; then
+	[ -n "$prev_backend" ] || {
+		echo "::error::RESTORE_MIGRATIONS_ONLY: không có backend đang chạy" >&2
+		exit 1
+	}
+	undone_for_target=true
+	restore_undone
+	[ -z "$restore_note" ] || exit 1
+	exit 0
+fi
 
 registry_lc="$(printf '%s' "$REGISTRY" | tr '[:upper:]' '[:lower:]')"
 export BACKEND_IMAGE="$registry_lc/hospital_rms-backend:$TAG"
@@ -358,7 +385,8 @@ expect_version="${expect_version:-$TAG}"
 if [ -n "$prev_backend" ] && [ "$prev_backend" != "$BACKEND_IMAGE" ]; then
 	echo "── Hoàn tác migration bản đích không có (khi deploy bản cũ hơn)"
 	if ! undo_for_target "$prev_backend" "$BACKEND_IMAGE"; then
-		write_history FAILED-MIGRATION "${prev_backend:-} — hoàn tác migration cho bản cũ hơn lỗi, bản đang chạy giữ nguyên"
+		restore_undone
+		write_history FAILED-MIGRATION "${prev_backend:-} — hoàn tác migration cho bản cũ hơn lỗi, bản đang chạy giữ nguyên$restore_note"
 		exit 1
 	fi
 fi
@@ -372,7 +400,8 @@ fi
 echo "── Migration DB"
 if ! status="$(migrate status)"; then
 	printf '%s\n' "$status"
-	write_history FAILED-MIGRATION "${prev_backend:-}"
+	restore_undone
+	write_history FAILED-MIGRATION "${prev_backend:-}$restore_note"
 	exit 1
 fi
 printf '%s\n' "$status"
@@ -380,11 +409,13 @@ ran_files=""
 if printf '%s' "$status" | grep -q '^Chờ chạy:'; then
 	ran_files="$(printf '%s\n' "$status" | sed -n '/^Chờ chạy:/,$p' | sed -n 's/^[[:space:]]\{1,\}\([^[:space:]]\{1,\}\.sql\)$/\1/p')"
 	if [ -n "${MIGRATION_BACKUP_DIR:-}" ] && ! backup_db; then
-		write_history FAILED-BACKUP "${prev_backend:-}"
+		restore_undone
+		write_history FAILED-BACKUP "${prev_backend:-}$restore_note"
 		exit 1
 	fi
 	if ! migrate; then
-		write_history FAILED-MIGRATION "${prev_backend:-}"
+		restore_undone
+		write_history FAILED-MIGRATION "${prev_backend:-}$restore_note"
 		exit 1
 	fi
 fi

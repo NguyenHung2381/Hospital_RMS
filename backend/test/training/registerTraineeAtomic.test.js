@@ -23,8 +23,11 @@ courseService.getById = async () => ({
 require('../../src/modules/settings/systemSettingService').getValue = async (_k, fb) => fb;
 const enrollmentProgramService = require('../../src/modules/training/courses/enrollmentProgramService');
 enrollmentProgramService.assertProgramInCourse = async () => {};
+let full = false;
 require('../../src/modules/training/courses/programClassService').assertRoomForTrainee =
-	async () => {};
+	async () => {
+		if (full) throw Object.assign(new Error('Lớp đã đủ sĩ số'), { statusCode: 409 });
+	};
 const svc = require('../../src/modules/training/courses/courseEnrollmentService');
 
 test.beforeEach(() => fake.reset());
@@ -64,4 +67,12 @@ test('các bước sau đọc / ghi qua chính giao dịch ghi danh (thấy đư
 test('đã ghi danh đủ rồi ⇒ vẫn 409 như cũ', async () => {
 	await svc.registerTrainee('KH1', 'HV1', 'U1');
 	await assert.rejects(svc.registerTrainee('KH1', 'HV1', 'U1'), (e) => e.statusCode === 409);
+});
+
+test('assertCanRegisterNew: lớp đầy / khóa đóng bị chặn trước khi có hồ sơ học viên, không ghi gì', async (t) => {
+	await svc.assertCanRegisterNew('KH1', null); // khóa 1 chương trình tự chọn
+	full = true;
+	t.after(() => (full = false));
+	await assert.rejects(svc.assertCanRegisterNew('KH1', 'CT1'), (e) => e.statusCode === 409);
+	assert.equal(fake.committed.length, 0);
 });

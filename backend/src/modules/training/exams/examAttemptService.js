@@ -10,6 +10,7 @@ const {
 	queryBatch,
 } = require('../../../config/db');
 const { broadcast } = require('../../events/eventService');
+const logger = require('../../../config/logger');
 const { randomUUID } = require('crypto');
 const { httpError } = require('../../../utils/httpError');
 const { seededRandom, shuffle } = require('./examGen');
@@ -200,73 +201,78 @@ const submitAttempt = async (paperId, answers, actor) => {
 	const pool = await getPool();
 	const info = await assertEnrollment(pool, paperId, actor);
 
-	// "Nhận" lượt làm bài NGUYÊN TỬ: chỉ 1 request đổi được in_progress → submitted.
-	// Trước đây SELECT rồi mới UPDATE — nộp 2 lần song song thì cả 2 cùng ghi đáp án.
-	// Đồng thời tính trễ hạn theo giờ của DB (không tin đồng hồ trình duyệt):
-	// quá started_at + thời lượng + SUBMIT_GRACE_SEC thì đáp án không được tính.
-	const limitSec = (Number(info.duration_minutes) || 0) * 60 + SUBMIT_GRACE_SEC;
-	const claimed = (
-		await pool
-			.request()
-			.input('paper_id', sql.VarChar(20), paperId)
-			.input('enrollment_id', sql.VarChar(20), info.enrollment_id)
-			.input('actor_id', sql.VarChar(20), actor.id)
-			.query(
-				updateReturning(
-					`UPDATE exam_attempts SET status = 'submitted', submitted_at = ${nowSql},
+	// Nhận lượt + ghi đáp án trong CÙNG 1 transaction: lỗi giữa chừng thì lượt vẫn mở, nộp lại được
+	const { id, autoScore, hasEssay, late } = await withTransaction(async (tx) => {
+		// "Nhận" lượt làm bài NGUYÊN TỬ: chỉ 1 request đổi được in_progress → submitted.
+		// Trước đây SELECT rồi mới UPDATE — nộp 2 lần song song thì cả 2 cùng ghi đáp án.
+		// Đồng thời tính trễ hạn theo giờ của DB (không tin đồng hồ trình duyệt):
+		// quá started_at + thời lượng + SUBMIT_GRACE_SEC thì đáp án không được tính.
+		const limitSec = (Number(info.duration_minutes) || 0) * 60 + SUBMIT_GRACE_SEC;
+		const claimed = (
+			await tx
+				.request()
+				.input('paper_id', sql.VarChar(20), paperId)
+				.input('enrollment_id', sql.VarChar(20), info.enrollment_id)
+				.input('actor_id', sql.VarChar(20), actor.id)
+				.query(
+					updateReturning(
+						`UPDATE exam_attempts SET status = 'submitted', submitted_at = ${nowSql},
 					updated_at = ${nowSql}, updated_by = @actor_id`,
-					"paper_id = @paper_id AND enrollment_id = @enrollment_id AND status = 'in_progress'",
-					[
-						['new.id', 'id', 'VARCHAR(20)'],
-						['new.started_at', 'started_at', 'DATETIME'],
-						['new.submitted_at', 'submitted_at', 'DATETIME'],
-						['new.question_ids', 'question_ids', 'NVARCHAR(MAX)'],
-					],
-				),
-			)
-	).recordset[0];
-	if (!claimed) {
-		throw httpError(409, 'Không tìm thấy lượt làm bài đang mở, hoặc bạn đã nộp rồi.');
-	}
-	const attempt = { id: claimed.id };
-	const late =
-		limitSec > SUBMIT_GRACE_SEC &&
-		claimed.started_at != null &&
-		new Date(claimed.submitted_at).getTime() - new Date(claimed.started_at).getTime() >
-			limitSec * 1000;
-	// Nộp quá giờ: vẫn đóng lượt làm bài (không làm lại được) nhưng bỏ đáp án
-	if (late) answers = [];
+						"paper_id = @paper_id AND enrollment_id = @enrollment_id AND status = 'in_progress'",
+						[
+							['new.id', 'id', 'VARCHAR(20)'],
+							['new.started_at', 'started_at', 'DATETIME'],
+							['new.submitted_at', 'submitted_at', 'DATETIME'],
+							['new.question_ids', 'question_ids', 'NVARCHAR(MAX)'],
+						],
+					),
+				)
+		).recordset[0];
+		if (!claimed) {
+			throw httpError(409, 'Không tìm thấy lượt làm bài đang mở, hoặc bạn đã nộp rồi.');
+		}
+		const late =
+			limitSec > SUBMIT_GRACE_SEC &&
+			claimed.started_at != null &&
+			new Date(claimed.submitted_at).getTime() - new Date(claimed.started_at).getTime() >
+				limitSec * 1000;
+		const questions = await loadQuestions(
+			await attemptQuestionIds({ ...claimed, paper_id: paperId }, tx),
+			'q.id, q.question_type, q.correct_option, q.points',
+			tx,
+		);
+		const answerMap = new Map(
+			// Nộp quá giờ: vẫn đóng lượt làm bài (không làm lại được) nhưng bỏ đáp án
+			(late ? [] : answers || []).map((a) => [a.question_id, a]),
+		);
 
-	const questions = await loadQuestions(
-		await attemptQuestionIds({ ...claimed, paper_id: paperId }),
-		'q.id, q.question_type, q.correct_option, q.points',
-	);
-	const answerMap = new Map((answers || []).map((a) => [a.question_id, a]));
+		let autoScore = 0;
+		let hasEssay = false;
+		const rows = questions.map((q) => {
+			const ans = answerMap.get(q.id);
+			const isEssay = q.question_type === 'essay';
+			hasEssay = hasEssay || isEssay;
+			const selected = !isEssay ? ans?.selected_option || null : null;
+			const scoreAwarded = isEssay
+				? null
+				: selected && selected === q.correct_option
+					? q.points
+					: 0;
+			if (!isEssay) autoScore += Number(scoreAwarded);
+			return {
+				question_id: q.id,
+				// Cột VARCHAR(255): phương án sai cũ có thể dài hơn (đáp án đúng thì không) — cắt để không hỏng cả bài
+				selected_option: selected && String(selected).slice(0, 255),
+				essay_text: isEssay ? ans?.essay_text || null : null,
+				score_awarded: scoreAwarded,
+			};
+		});
 
-	let autoScore = 0;
-	let hasEssay = false;
-	const rows = questions.map((q) => {
-		const ans = answerMap.get(q.id);
-		const isEssay = q.question_type === 'essay';
-		hasEssay = hasEssay || isEssay;
-		const selected = !isEssay ? ans?.selected_option || null : null;
-		const scoreAwarded = isEssay ? null : selected && selected === q.correct_option ? q.points : 0;
-		if (!isEssay) autoScore += Number(scoreAwarded);
-		return {
-			question_id: q.id,
-			selected_option: selected,
-			essay_text: isEssay ? ans?.essay_text || null : null,
-			score_awarded: scoreAwarded,
-		};
-	});
-
-	// Ghi mọi đáp án (1 câu INSERT cho cả bộ) + đóng lượt trong CÙNG 1 transaction: lỗi giữa
-	// chừng thì không còn đáp án ghi dở với lượt chưa đóng
-	await withTransaction((tx) =>
-		queryBatch(
+		// Ghi mọi đáp án (1 câu INSERT cho cả bộ) + đóng lượt
+		await queryBatch(
 			tx
 				.request()
-				.input('id', sql.VarChar(20), attempt.id)
+				.input('id', sql.VarChar(20), claimed.id)
 				.input('answers', sql.NVarChar(sql.MAX), JSON.stringify(rows))
 				.input('auto_score', sql.Decimal(6, 2), autoScore)
 				.input('actor_id', sql.VarChar(20), actor.id)
@@ -283,15 +289,23 @@ const submitAttempt = async (paperId, answers, actor) => {
 				`UPDATE exam_attempts SET submitted_at = ${nowSql}, auto_score = @auto_score, status = @status,
         updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`,
 			],
-		),
-	);
+		);
+		return { id: claimed.id, autoScore, hasEssay, late };
+	});
 
 	broadcast('update', { entity: 'exam_attempt' });
 
 	// Không có câu tự luận nào chờ chấm — hoàn tất ngay, đổ điểm luôn.
-	if (!hasEssay) await pushExamScore(attempt.id, actor.id);
+	// Bài đã lưu: đổ điểm lỗi thì thử lại 1 lần rồi ghi log, không báo học viên là nộp hỏng.
+	// shortcut: vẫn lỗi thì cán bộ nhập điểm tay theo log, làm hàng đợi đổ lại nếu gặp nhiều.
+	if (!hasEssay)
+		await pushExamScore(id, actor.id)
+			.catch(() => pushExamScore(id, actor.id))
+			.catch((err) =>
+				logger.error(`[exam] Lượt thi ${id} đã chấm nhưng chưa vào bảng điểm: ${err.message}`),
+			);
 
-	return { attempt_id: attempt.id, auto_score: autoScore, has_essay: hasEssay, late };
+	return { attempt_id: id, auto_score: autoScore, has_essay: hasEssay, late };
 };
 
 module.exports = {

@@ -6,6 +6,7 @@ const { vnWall } = require('../../../utils/dbTime');
 // Gọi qua `repo.xxx` / `cme.xxx` (không destructure) để test thay được từng hàm.
 const repo = require('./certificateRepository');
 const cme = require('./courseCmeService');
+const gradebookService = require('./gradebookService');
 // Khóa thực hành GPHN (và khóa rolling) không có bảng điểm LT/TH — hoàn thành theo tiến
 // độ thực hành / luân khoa (certificateRepository PRACTICE_DONE_SQL, xét trong câu INSERT) —
 // nên không áp điều kiện "đã khóa điểm + Đạt" cho loại khóa này.
@@ -38,11 +39,7 @@ const assertCompleted = async (enrollmentId) => {
 	if (!info) throw httpError(404, 'Không tìm thấy đăng ký.');
 	// Tiến độ thực hành: câu INSERT kiểm (lỗi nêu lý do ở blockedError)
 	if (info.training_type_id === GPHN_TYPE || info.is_rolling) return;
-	// require muộn — gradebookService require certificateService (tránh vòng require)
-	const outcome = await require('./gradebookService').enrollmentOutcome(
-		info.course_id,
-		enrollmentId,
-	);
+	const outcome = await gradebookService.enrollmentOutcome(info.course_id, enrollmentId);
 	if (!outcome?.locked) {
 		throw httpError(
 			409,
@@ -146,9 +143,30 @@ const revokeCertificate = async (certId, reason, actorId) => {
 	return out;
 };
 
+// ─── Cấp giấy chứng nhận hàng loạt cho người Đạt (bảng điểm đã khóa) ─────────
+const issueCertificatesForPassed = async (courseId, actorId, expiryDate) => {
+	const book = await gradebookService.getGradebook(courseId);
+	if (!book.locked) throw httpError(409, 'Cần khóa điểm trước khi cấp giấy chứng nhận hàng loạt.');
+	// Bảng đã khóa hết ⇒ xét theo kết quả đã lưu lúc khóa (L-11)
+	const targets = book.rows.filter(
+		(r) => gradebookService.lockedResult(r, r.computed) === 'pass' && !r.certificate_id,
+	);
+	const issued = [];
+	// verified: vừa kiểm bảng điểm đã khóa + kết quả Đạt ở trên, khỏi tính lại từng người
+	for (const r of targets)
+		issued.push(
+			await issueCertificate(r.enrollment_id, actorId, expiryDate, {
+				verified: true,
+			}),
+		);
+	// cme_failed: số giấy đã cấp nhưng ghi CME lỗi — giao diện báo cán bộ ghi lại CME
+	return { issued: issued.length, cme_failed: issued.filter((c) => c.cme_error).length };
+};
+
 module.exports = {
 	listCertificates,
 	issueCertificate,
+	issueCertificatesForPassed,
 	removeCertificate,
 	revokeCertificate,
 };

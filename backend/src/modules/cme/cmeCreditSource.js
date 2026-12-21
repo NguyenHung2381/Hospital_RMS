@@ -71,7 +71,8 @@ const earnedByUserSql = (where = '1=1') => `(
 const requiredCreditsSql = (deptExpr, yearExpr) => `(
     SELECT q.required_credits FROM cme_requirements q
     WHERE q.year = ${yearExpr} AND (q.department_id = ${deptExpr} OR q.department_id IS NULL)
-    ORDER BY CASE WHEN q.department_id IS NOT NULL THEN 0 ELSE 1 END
+    -- Dữ liệu cũ có thể có 2 dòng cùng năm + khoa: luôn lấy dòng nhập sau cùng
+    ORDER BY CASE WHEN q.department_id IS NOT NULL THEN 0 ELSE 1 END, q.created_at DESC, q.id
     OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY)`;
 
 module.exports = {

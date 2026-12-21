@@ -35,3 +35,32 @@ test('isDbError chỉ nhận lỗi có SQLSTATE từ DB', () => {
 	assert.equal(db.isDbError(Object.assign(new Error('x'), { statusCode: 400 })), false);
 	assert.equal(db.isDbError({ code: '23505' }), false);
 });
+
+test('chuỗi dài hơn cột (22001) ⇒ 400 có hướng dẫn, không phải 500', () => {
+	const errorHandler = require('../../src/middlewares/errorHandler');
+	const handler = typeof errorHandler === 'function' ? errorHandler : errorHandler.errorHandler;
+	const out = {};
+	const res = {
+		headersSent: false,
+		status(c) {
+			out.code = c;
+			return res;
+		},
+		json(b) {
+			out.body = b;
+			return res;
+		},
+		setHeader() {},
+	};
+	const err = Object.assign(new Error('value too long'), { code: '22001', severity: 'ERROR' });
+	handler(err, { method: 'POST', originalUrl: '/x', headers: {} }, res, () => {});
+	assert.equal(out.code, 400);
+	assert.match(out.body.message, /quá dài/);
+});
+
+test('accountPhone: gọn về 10 số, không gọn được thì để trống', () => {
+	const { accountPhone } = require('../../src/utils/phone');
+	assert.equal(accountPhone('+84 912.345.678'), '0912345678');
+	assert.equal(accountPhone('0912345678 / 0987654321'), null);
+	assert.equal(accountPhone(''), null);
+});

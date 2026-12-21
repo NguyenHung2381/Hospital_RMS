@@ -270,7 +270,8 @@ test('job hạn lưu: hỏng giữa chừng ⇒ trả lượt để lần gọi 
 	await assert.rejects(job.run(), /mất kết nối/);
 	const release = log.find(
 		(l) =>
-			/DELETE FROM job_execution_log/.test(l.text) && l.inputs.job === 'registration_retention',
+			/DELETE FROM job_execution_log/.test(l.text) &&
+			l.inputs.job_name === 'registration_retention',
 	);
 	assert.ok(release, 'phải xóa dòng đang chạy');
 	assert.ok(![...marked].some((k) => k.endsWith(':done')), 'chưa được đánh dấu xong');
@@ -295,9 +296,9 @@ test('job hạn lưu: hỏng giữa chừng ⇒ trả lượt để lần gọi 
 	assert.equal(mark.inputs.key, 'E2');
 	assert.equal(mark.inputs.job, job.FAILED_JOB);
 	const clear = log.find(
-		(l) => /DELETE FROM job_execution_log/.test(l.text) && l.inputs.job === job.FAILED_JOB,
+		(l) => /DELETE FROM job_execution_log/.test(l.text) && l.inputs.job_name === job.FAILED_JOB,
 	);
-	assert.equal(clear.inputs.key, 'E1');
+	assert.equal(clear.inputs.dedupe_key, 'E1');
 	assert.ok(
 		[...marked].some((k) => k.endsWith(':done')),
 		'xong ⇒ đánh dấu :done',

@@ -6,6 +6,7 @@ const systemSettingService = require('../settings/systemSettingService');
 const logger = require('../../config/logger');
 const smtpPool = require('./smtpPool');
 const mailAccountService = require('./mailAccountService');
+const mailOutbox = require('./mailOutbox');
 const { htmlToText } = require('./htmlToText');
 
 // Kênh email tùy chọn (mirror MailHelper.php của hệ thống NCKH bệnh viện):
@@ -143,8 +144,18 @@ const dispatch = async (rawMessage, route = undefined) => {
 	);
 };
 
+// Gửi 1 thư lấy từ bảng chờ. Lỗi SMTP thì throw để mailOutbox hẹn gửi lại; chức năng vừa bị tắt
+// trong lúc chờ thì thôi.
+const deliverStored = async ({ event, route, ...message }) => {
+	if (await isEnabled(event)) await dispatch(message, route || event);
+};
+/** Gửi mọi thư tới hạn trong bảng chờ (job mỗi phút + sau mỗi lần ghi thư mới). */
+const flushOutbox = () => mailOutbox.run(deliverStored);
+
 // Không bao giờ throw ra ngoài — gửi email thất bại không được phép làm hỏng
 // luồng chính (duyệt đề tài, nhắc deadline...).
+// Thư ghi vào bảng mail_outbox rồi gửi nền: xong hàm này là thư đã chắc chắn được giữ lại.
+// immediate: gửi thẳng, không lưu, không thử lại — cho mã OTP (vài phút là hết hạn).
 // route: mã việc chọn tài khoản gửi (TASK_KEYS của mailTasks.js: mọi chức năng ở EVENT_DEFAULTS
 // + OTP + NOTIFICATION) — mặc định theo event.
 // text: bản văn bản thuần đi kèm (multipart/alternative) — trình đọc màn hình, ứng dụng thư chỉ
@@ -157,6 +168,7 @@ const send = async ({
 	attachments = undefined,
 	event = undefined,
 	route = undefined,
+	immediate = false,
 }) => {
 	if (!to) return;
 	if (!(await isEnabled(event))) {
@@ -165,8 +177,19 @@ const send = async ({
 		);
 		return;
 	}
+	const message = { to, subject, html, text, attachments };
+	if (!immediate) {
+		try {
+			await mailOutbox.add({ ...message, event, route });
+			void flushOutbox();
+			return;
+		} catch (err) {
+			// Không lưu được (chưa chạy migration, thiếu khóa mã hóa…) ⇒ gửi thẳng như trước
+			logger.error('[mail] Không lưu được thư chờ gửi, gửi thẳng:', err.message);
+		}
+	}
 	try {
-		await dispatch({ to, subject, html, text, attachments }, route || event);
+		await dispatch(message, route || event);
 	} catch (err) {
 		logger.error(`❌ Gửi email thất bại tới ${to}:`, err.message);
 	}
@@ -414,6 +437,7 @@ const mailTestFailure = (err) => {
 
 module.exports = {
 	send,
+	flushOutbox,
 	mailTestFailure,
 	sendTest,
 	sendTestVia,

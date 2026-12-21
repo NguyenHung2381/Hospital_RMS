@@ -148,6 +148,22 @@ test('H079 (đối chứng): đề tài mình tham gia / cùng khoa thì qua ch�
 	assert.equal((await call('GET', '/topics/TK2/members')).status, 200);
 });
 
+test('POST /submit: người không có users:read chỉ thấy email thành viên đã che', async () => {
+	const svc = require('../../src/modules/topics/topicApprovalService');
+	const stubbed = svc.submit;
+	svc.submit = async () => ({
+		id: 'TK1',
+		members: [{ id: 'M1', email: 'nguyenvana@hospital.example' }],
+	});
+	try {
+		const r = await call('POST', '/topics/TK1/submit');
+		assert.equal(r.status, 200);
+		assert.match(r.body.data.members[0].email, /\*\*\*@/);
+	} finally {
+		svc.submit = stubbed;
+	}
+});
+
 test('H079: xóa thành viên (quyền topics:update) xét phạm vi SỬA, không phải phạm vi xóa đề tài', async () => {
 	// sửa 'own' nhưng xóa đề tài 'all' ⇒ trước đây DELETE thành viên xét theo topics:delete = all
 	currentUser = null;

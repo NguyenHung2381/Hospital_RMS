@@ -41,12 +41,17 @@ export function getTopicPermissions(
 	myRole: MemberRole | null | undefined,
 	deadlines: RoundDeadline[],
 	bypass = false,
+	topic?: { is_legacy?: boolean; status?: string } | null,
 ): TopicPermissions {
 	if (bypass) return ALL_TOPIC_PERMISSIONS;
 
 	if (myRole !== 'leader' && myRole !== 'secretary') {
 		return NO_TOPIC_PERMISSIONS;
 	}
+
+	// Đề tài nhập bổ sung: đợt cũ đã đóng, server cho sửa tới khi được duyệt (deadlineGuard)
+	if (topic?.is_legacy && (topic.status === 'submitted' || topic.status === 'supplement'))
+		return ALL_TOPIC_PERMISSIONS;
 
 	const today = new Date();
 	today.setHours(0, 0, 0, 0);

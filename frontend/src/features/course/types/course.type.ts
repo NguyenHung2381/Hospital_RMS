@@ -339,15 +339,6 @@ export const ROTATION_PHASE_LABEL: Record<RotationPhase, string> = {
 
 /** Trạng thái toàn khóa của hồ sơ thực hành theo ngày kết thúc toàn khóa. */
 export type CoursePhase = 'unscheduled' | 'not_started' | 'active' | 'ending' | 'overdue' | 'completed' | 'dropped';
-export const COURSE_PHASE_LABEL: Record<CoursePhase, string> = {
-	unscheduled: 'Chưa có ngày',
-	not_started: 'Chưa bắt đầu',
-	active: 'Đang thực hành',
-	ending: 'Sắp kết thúc khóa',
-	overdue: 'Đã hết thời gian',
-	completed: 'Đã kết thúc',
-	dropped: 'Nghỉ học',
-};
 
 export interface RotationRound {
 	id: string;
@@ -379,14 +370,6 @@ export type RotationUpdate = Partial<
 // ─── Hồ sơ thực hành GPHN trên mọi khóa (GET /courses/practice-records) ────
 /** Giai đoạn hồ sơ theo luồng: duyệt → xếp lịch → thực hành → kết thúc; other = từ chối / danh sách chờ. */
 export type PracticeStage = 'pending' | 'unscheduled' | 'practicing' | 'completed' | 'dropped' | 'other';
-export const PRACTICE_STAGE_LABEL: Record<PracticeStage, string> = {
-	pending: 'Chờ duyệt',
-	unscheduled: 'Chưa xếp lịch',
-	practicing: 'Đang thực hành',
-	completed: 'Hoàn thành',
-	dropped: 'Nghỉ học',
-	other: 'Từ chối / chờ',
-};
 export interface PracticeRecordRow {
 	/** Trường tùy chỉnh (Cấu hình form 'enrollment') */
 	custom?: CustomValues;

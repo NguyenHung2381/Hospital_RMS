@@ -155,6 +155,10 @@ export const createLegacyTopic = (payload: CreateLegacyTopicPayload) =>
 export const updateTopic = (id: string, data: UpdateTopicPayload) =>
 	apiClient.put<Topic>(`/topics/${seg(id)}`, data);
 
+/** Nộp lại đề tài đang "Yêu cầu bổ sung" ⇒ về "Chờ duyệt" (409 nếu đang ở trạng thái khác). */
+export const submitTopic = (id: string) =>
+	apiClient.post<Topic>(`/topics/${seg(id)}/submit`, {});
+
 export const deleteTopic = (id: string) =>
 	apiClient.delete<null>(`/topics/${seg(id)}`);
 

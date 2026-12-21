@@ -21,7 +21,7 @@ const { norm } = require('../../utils/vietnameseText');
 const { httpError } = require('../../utils/httpError');
 const topicService = require('./topicService');
 const topicMemberService = require('./topicMemberService');
-const { withTopicName } = require('./topicApprovalService');
+const { withTopicName } = require('./topicDecision');
 const { emailFromStaffAccount } = require('./memberAccountEmail');
 const { topicScope, inDepartmentScope } = require('./topicPolicy');
 

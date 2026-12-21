@@ -356,11 +356,17 @@ const updatePaper = async (id, data, actorId) => {
 };
 
 const removePaper = async (id) => {
-	const pool = await getPool();
-	await pool
-		.request()
-		.input('id', sql.VarChar(20), id)
-		.query('DELETE FROM exam_papers WHERE id = @id');
+	await withTransaction(async (tx) => {
+		const req = () => tx.request().input('id', sql.VarChar(20), id);
+		// Khoá đề trước khi đếm: học viên bấm "Làm bài" cùng lúc phải chờ, không bị xoá theo (FK cascade)
+		await req().query('SELECT id FROM exam_papers WHERE id = @id FOR UPDATE');
+		const used = await req().query(
+			'SELECT 1 AS used WHERE EXISTS (SELECT 1 FROM exam_attempts WHERE paper_id = @id)',
+		);
+		if (used.recordset.length)
+			throw httpError(409, 'Đề đã có bài làm, không xóa được. Hãy chuyển đề sang "Đã đóng".');
+		await req().query('DELETE FROM exam_papers WHERE id = @id');
+	});
 	broadcast('update', { entity: 'exam_paper' });
 };
 

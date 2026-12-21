@@ -15,6 +15,19 @@ const requestOf = async (tx) => (tx ?? (await getPool())).request();
 // không được làm cả biểu thức thành NULL (NOT NULL vẫn NULL ⇒ khóa có bảng điểm bị chặn oan).
 const PRACTICE_COURSE_SQL = `(COALESCE(c.training_type_id, '') = 'TRNTP-GPHN' OR c.is_rolling = 'true')`;
 
+// Còn vòng trượt chưa học lại. Vòng chia nhiều khoa: phải học lại đúng khoa đã trượt; vòng 1 khoa:
+// học lại ở khoa nào cũng được (như enrollmentRotationService.generate). Vòng nhập từ sổ giấy
+// (chưa gắn vòng của chương trình) nhận ra nhau theo khoa.
+const unresolvedFailSql = (enrollmentId) => `EXISTS (
+            SELECT 1 FROM enrollment_rotations f
+            LEFT JOIN program_lessons fl ON fl.id = f.lesson_id
+            WHERE f.enrollment_id = ${enrollmentId} AND f.result = 'fail'
+              AND NOT EXISTS (SELECT 1 FROM enrollment_rotations x
+                              WHERE x.enrollment_id = f.enrollment_id AND x.attempt_no > f.attempt_no
+                                AND x.lesson_id IS NOT DISTINCT FROM f.lesson_id
+                                AND (x.department_id IS NOT DISTINCT FROM f.department_id
+                                     OR (fl.id IS NOT NULL AND NOT fl.allow_split))))`;
+
 // Thực hành đã hoàn thành: tiến độ "Hoàn thành" (job practice_complete hoặc cán bộ đánh dấu),
 // hoặc — job chưa chạy tới — đủ đúng điều kiện của practiceAutoService.completeFinished:
 // đang học, đã qua ngày kết thúc, có vòng luân khoa, không vòng nào chờ đánh giá, không vòng
@@ -26,12 +39,7 @@ const PRACTICE_DONE_SQL = `(
           AND EXISTS (SELECT 1 FROM enrollment_rotations r WHERE r.enrollment_id = e.id)
           AND NOT EXISTS (SELECT 1 FROM enrollment_rotations p
                           WHERE p.enrollment_id = e.id AND p.result = 'pending')
-          AND NOT EXISTS (
-            SELECT 1 FROM enrollment_rotations f
-            WHERE f.enrollment_id = e.id AND f.result = 'fail'
-              AND NOT EXISTS (SELECT 1 FROM enrollment_rotations x
-                              WHERE x.enrollment_id = f.enrollment_id AND x.lesson_id = f.lesson_id
-                                AND x.attempt_no > f.attempt_no))))`;
+          AND NOT ${unresolvedFailSql('e.id')}))`;
 
 // Khóa có bảng điểm: dòng điểm tổng ĐÃ KHÓA và kết quả đã lưu lúc khóa là Đạt (L-11).
 // FOR SHARE giữ dòng điểm tới khi giao dịch cấp giấy xong: mở khóa / thi lại (UPDATE grades)
@@ -186,6 +194,7 @@ const revoke = async ({ certId, reason, actorId }, tx) => {
 };
 
 module.exports = {
+	unresolvedFailSql,
 	listByCourse,
 	findEnrollmentStatus,
 	findEnrollmentCourse,

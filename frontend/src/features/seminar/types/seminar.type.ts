@@ -195,7 +195,7 @@ export interface SeminarTest {
 	sort_order: number;
 	/** Người tự đăng ký phải nộp (và đạt điểm đạt nếu đặt) đề này mới được cấp CME */
 	counts_for_cme: boolean;
-	/** JSON SeminarTestQuestion[] */
+	/** JSON SeminarTestQuestion[] — người chỉ xem nhận bản không có đáp án (`answer`) */
 	test_questions: string | null;
 	test_open: boolean;
 	/** Mở bài: test_date + test_start_time — trống ngày = ngày kết thúc (hoặc bắt đầu) hội nghị */
@@ -212,8 +212,8 @@ export interface SeminarTest {
 	test_score_scale: number | null;
 	test_shuffle_questions: boolean;
 	test_shuffle_options: boolean;
-	/** Mã trong link QR chung của đề /hoi-nghi/kiem-tra/<qr_token> (quét → nhập họ tên → làm bài) */
-	qr_token: string;
+	/** Mã trong link QR chung của đề /hoi-nghi/kiem-tra/<qr_token> (quét → nhập họ tên → làm bài); null = QR chưa mở và chỉ có quyền xem */
+	qr_token: string | null;
 	/** Link QR chung đang nhận người vào làm bài */
 	qr_enabled: boolean;
 	/** Bài nộp qua QR chung có tính vào điều kiện cấp CME không */

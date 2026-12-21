@@ -1,4 +1,4 @@
-# Frontend: lint và build production (kiểm kiểu tsc -b nằm trong npm run build), 2 job song song để lỗi chỉ rõ chỗ.
+# Frontend: lint + test và build production (kiểm kiểu tsc -b nằm trong npm run build), 2 job song song để lỗi chỉ rõ chỗ.
 # ci.yml gọi khi PR đổi frontend/ (hoặc mọi push vào main); chạy tay được ở
 # Actions → "Kiểm tra · Frontend".
 name: Kiểm tra · Frontend
@@ -37,6 +37,8 @@ jobs:
       # lỗi kiểu vẫn chặn PR, không chạy tsc 2 lần
       - name: Lint (ESLint + react-hooks)
         run: npm run lint
+      - name: Test (node --test)
+        run: npm test
 
   build:
     name: Kiểu · build production

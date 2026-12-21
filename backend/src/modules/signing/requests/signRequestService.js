@@ -362,6 +362,26 @@ const getDocumentFile = async (id, documentId, user, version = null) => {
 	return { buffer: await storage.read(rel), fileName: doc.file_name };
 };
 
+// Ký giữ 1 kết nối CSDL suốt lúc chờ HSM và cần thêm 1 kết nối để ghi nhật ký: nhiều người ký cùng
+// lúc sẽ dùng hết pool (10) rồi chờ nhau. Mỗi worker chỉ ký vài hồ sơ một lúc, người sau xếp hàng
+// TRƯỚC khi mở giao dịch.
+const MAX_SIGNING = 3;
+let signingNow = 0;
+/** @type {(() => void)[]} */
+const signQueue = [];
+const withSignSlot = async (fn) => {
+	if (signingNow < MAX_SIGNING) signingNow++;
+	else await new Promise((resolve) => signQueue.push(() => resolve(undefined)));
+	try {
+		return await fn();
+	} finally {
+		const next = signQueue.shift();
+		if (next)
+			next(); // chuyển thẳng chỗ cho người chờ
+		else signingNow--;
+	}
+};
+
 // ─── Ký ─────────────────────────────────────────────────────────────────
 
 /**
@@ -379,7 +399,7 @@ const sign = async (id, user, { placements = [], note = null } = {}) => {
 	const signPdf = signing.personalSigner(user.id);
 	let outcome;
 	try {
-		outcome = await db.withTransaction(async (tx) => {
+		const run = async (tx) => {
 			const reqRow = await repo.lockRequest(tx, id);
 			if (!reqRow) throw httpError(404, 'Không tìm thấy hồ sơ trình ký.');
 			if (reqRow.status !== 'in_progress') throw httpError(409, 'Hồ sơ không còn chờ ký.');
@@ -444,7 +464,8 @@ const sign = async (id, user, { placements = [], note = null } = {}) => {
 				signers.map((s) => (s.id === me.id ? { ...s, status: 'signed' } : s)),
 				user,
 			);
-		});
+		};
+		outcome = await withSignSlot(() => db.withTransaction(run));
 	} catch (err) {
 		await storage.removeAll(written);
 		throw err;

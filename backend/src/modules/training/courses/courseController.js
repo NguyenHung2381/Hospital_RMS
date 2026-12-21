@@ -20,24 +20,6 @@ const formCustomValueService = require('../../forms/formCustomValueService');
 const { hasPermission } = require('../../../permissions/authz');
 const { asyncHandler } = require('../../../utils/asyncHandler');
 const traineeAccountService = require('../trainees/traineeAccountService');
-const {
-	listRotations,
-	rotationMentorOptions,
-	autoArrangeRotations,
-	autoArrangeCourse,
-	scheduleRotations,
-	addRotationSegment,
-	updateRotation,
-	refreshRotationMentor,
-	retakeRotation,
-	moveRotation,
-	importPracticeBook,
-	exportPracticeBook,
-	practiceBookTemplate,
-	listPracticeDocuments,
-	downloadPracticeDocument,
-	removeRotation,
-} = require('./practiceController');
 
 const { getAll, getById, createOne, updateOne, removeOne } = createCustomFormCrud(
 	'course',
@@ -510,7 +492,7 @@ const gradeHistory = asyncHandler(async (req, res) => {
 });
 
 const issueCertificatesBulk = asyncHandler(async (req, res) => {
-	const r = await gradebookService.issueCertificatesForPassed(
+	const r = await certificateService.issueCertificatesForPassed(
 		req.params.id,
 		req.user.id,
 		req.body?.expiry_date || null,
@@ -612,22 +594,6 @@ module.exports = {
 	updateEnrollment,
 	listEnrollmentLessons,
 	syncEnrollmentLessons,
-	listRotations,
-	rotationMentorOptions,
-	autoArrangeRotations,
-	autoArrangeCourse,
-	scheduleRotations,
-	addRotationSegment,
-	updateRotation,
-	refreshRotationMentor,
-	retakeRotation,
-	moveRotation,
-	removeRotation,
-	listPracticeDocuments,
-	importPracticeBook,
-	exportPracticeBook,
-	practiceBookTemplate,
-	downloadPracticeDocument,
 	listAssignments,
 	assignLecturer,
 	listLecturerCandidates,

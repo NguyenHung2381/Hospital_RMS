@@ -5,67 +5,23 @@ const { scopeOf, hasPermission } = require('../../permissions/authz');
 const { findActiveUserIdsWhere } = require('../access/permissionService');
 const { getById } = require('./topicService');
 const { httpError } = require('../../utils/httpError');
-const { genProgressId } = require('../../utils/idGenerator');
+const wf = require('./workflowEngineService');
+const {
+	PROGRESS_TEXT,
+	withTopicName,
+	notDecidable,
+	assertDecidable,
+	finalizeTopicDecision,
+	notifyTopicDecision,
+} = require('./topicDecision');
 
 const DECISIONS = ['approved', 'rejected', 'supplement'];
-// Dòng tiến độ ghi kèm mỗi quyết định
-const PROGRESS_TEXT = {
-	approved: 'Đề tài được phê duyệt',
-	supplement: 'Đề tài cần bổ sung, chỉnh sửa',
-	rejected: 'Đề tài bị từ chối',
-};
-
 // Trạng thái đề tài được phép ra quyết định duyệt. Mặc định chỉ đề tài đang chờ duyệt
 // (đúng như topicPolicy cho hiện nút) — trước đây server không kiểm, gọi thẳng API là
 // đổi được đề tài đã từ chối / đã duyệt / đang nháp, kèm thông báo + dòng tiến độ sai.
 // Job tự từ chối đề tài quá hạn bổ sung (jobs/supplementDeadlineJob) truyền ['supplement'].
 // Sửa trạng thái trực tiếp (quản trị chỉnh dữ liệu) đi đường PUT /topics/:id, không qua đây.
 const DECIDABLE_FROM = ['submitted', 'supplement'];
-const STATUS_LABEL = {
-	draft: 'Nháp',
-	submitted: 'Chờ duyệt',
-	supplement: 'Đang chờ bổ sung',
-	approved: 'Đã duyệt',
-	rejected: 'Đã từ chối',
-	cancelled: 'Đã hủy',
-	completed: 'Hoàn thành',
-};
-// Tiêu đề thông báo (cũng là tiêu đề email) kèm tên đề tài — trước chỉ ghi "Đề tài của bạn…",
-// người nhận nhiều đề tài không biết đề tài nào. Cột notification_batches.title là
-// NVarChar(255): cắt tên theo ký tự (code point, như độ dài varchar của PG), thêm "…".
-const NOTIF_TITLE_MAX = 255;
-const withTopicName = (prefix, name) => {
-	const n = Array.from(
-		String(name ?? '')
-			.replace(/\s+/g, ' ')
-			.trim(),
-	);
-	if (!n.length) return prefix;
-	const head = `${prefix}: "`;
-	const room = NOTIF_TITLE_MAX - Array.from(head).length - 1; // 1 = dấu " đóng
-	const shown = n.length > room ? `${n.slice(0, room - 1).join('')}…` : n.join('');
-	return `${head}${shown}"`;
-};
-
-const notDecidable = (status) =>
-	httpError(
-		409,
-		`Đề tài đang ở trạng thái "${STATUS_LABEL[status] ?? status}" — chỉ duyệt được đề tài đang chờ duyệt.`,
-	);
-
-// Kiểm trước (không khoá) — dùng trước bước tốn kém như ký số phiếu duyệt, để không ký
-// phiếu cho quyết định chắc chắn bị từ chối. approve() vẫn kiểm lại trong transaction.
-const assertDecidable = async (topicId, from = ['submitted']) => {
-	const pool = await getPool();
-	const r = await pool
-		.request()
-		.input('topic_id', sql.VarChar(15), topicId)
-		.query('SELECT status FROM topics WHERE id = @topic_id');
-	const row = r.recordset[0];
-	if (!row) throw httpError(404, 'Không tìm thấy đề tài');
-	if (!from.includes(row.status)) throw notDecidable(row.status);
-};
-
 // Ghi quyết định duyệt: phiếu duyệt + trạng thái đề tài + 1 dòng tiến độ, trong
 // 1 transaction (trước là sp_approve_topic). Không tự cấp tài khoản thành viên
 // nữa — việc đó làm ở "Cấp tài khoản" (topicMemberService.grantAccounts, có mật
@@ -99,91 +55,15 @@ const approve = async (topicId, status, comment, actorId, { from = ['submitted']
 			throw notDecidable(cur.recordset[0]?.status);
 		}
 		await finalizeTopicDecision(tx, topicId, status, comment, actorId);
+		// Quyết định cuối (duyệt / từ chối) ngoài engine — đường cũ, job tự từ chối quá hạn
+		// bổ sung — đóng luôn quy trình nhiều bước đang chạy của đề tài, không để lại nhiệm vụ
+		// chờ duyệt mồ côi. 'supplement' không phải quyết định cuối: quy trình chờ nộp lại.
+		if (status !== 'supplement')
+			await wf.closeOpenInstances(tx, 'topics', topicId, status, actorId);
 	});
 	await notifyTopicDecision(topicId, status, comment);
 	broadcast('update', { entity: 'topic' });
 	return { message: 'Thành công', topic_id: topicId, decision: status };
-};
-
-// Phần "sau khi chốt kết quả" — DÙNG CHUNG cho đường duyệt 1 bước (approve ở trên) và quy
-// trình nhiều bước (workflowEngineService.applyOutcomeToEntity, ở bước cuối). Chạy trong
-// transaction của người gọi, SAU câu đổi trạng thái đề tài: ghi phiếu duyệt (kết quả + nhận
-// xét), 1 dòng topic_progress (lịch sử duyệt — getApprovals — dựng từ đây) và đóng quy trình
-// đang chạy. Trước đây engine chỉ đồng bộ phiếu ⇒ bật quy trình nhiều bước thì lịch sử duyệt
-// thiếu dòng và thành viên không nhận thông báo kết quả (notifyTopicDecision, sau commit).
-// opts.closeWorkflow = false: người gọi là chính engine, đã tự đóng quy trình của mình.
-const finalizeTopicDecision = async (
-	tx,
-	topicId,
-	status,
-	comment,
-	actorId,
-	{ closeWorkflow = true } = {},
-) => {
-	const req = () =>
-		tx
-			.request()
-			.input('topic_id', sql.VarChar(15), topicId)
-			.input('decision', sql.VarChar(15), status)
-			.input('comment', sql.NVarChar(sql.MAX), comment || null)
-			.input('actor_id', sql.VarChar(20), actorId);
-	await req().query(
-		'UPDATE approvals SET status = @decision, comment = @comment WHERE topic_id = @topic_id',
-	);
-	await req()
-		.input('id', sql.VarChar(22), await genProgressId(tx, topicId))
-		.input('note_status', sql.NVarChar(255), PROGRESS_TEXT[status]).query(`
-        INSERT INTO topic_progress (id, topic_id, status, note, created_by)
-        VALUES (@id, @topic_id, @note_status, @comment, @actor_id)`);
-	// Quyết định cuối (duyệt / từ chối) ngoài engine — đường cũ, job tự từ chối quá hạn
-	// bổ sung — đóng luôn quy trình nhiều bước đang chạy của đề tài, không để lại nhiệm vụ
-	// chờ duyệt mồ côi. 'supplement' không phải quyết định cuối: quy trình chờ nộp lại.
-	if (closeWorkflow && status !== 'supplement') {
-		const wf = require('./workflowEngineService'); // trong hàm: tránh vòng lặp require
-		await wf.closeOpenInstances(tx, 'topics', topicId, status, actorId);
-	}
-};
-
-// Thông báo kết quả duyệt (kèm email TOPIC_RESULT) cho người tạo + thành viên có tài khoản.
-// Gọi SAU KHI transaction ghi quyết định đã commit (cả 2 đường duyệt).
-const notifyTopicDecision = async (topicId, status, comment) => {
-	const pool = await getPool();
-
-	// Notify topic creator + all members who have accounts
-	const [userRes, nameRes] = await Promise.all([
-		pool.request().input('topic_id', sql.VarChar(15), topicId).query(`
-      SELECT DISTINCT uid FROM (
-        SELECT created_by AS uid FROM topics WHERE id = @topic_id
-        UNION
-        SELECT user_id FROM topic_members WHERE topic_id = @topic_id AND user_id IS NOT NULL
-      ) x
-    `),
-		pool
-			.request()
-			.input('topic_id', sql.VarChar(15), topicId)
-			.query('SELECT title FROM topics WHERE id = @topic_id'),
-	]);
-	const ids = userRes.recordset.map((r) => r.uid).filter(Boolean);
-	const type =
-		status === 'approved'
-			? 'topic_approved'
-			: status === 'supplement'
-				? 'topic_supplement_requested'
-				: 'topic_rejected';
-	const title = withTopicName(
-		status === 'approved'
-			? 'Đề tài của bạn đã được phê duyệt'
-			: status === 'supplement'
-				? 'Đề tài của bạn cần bổ sung thông tin'
-				: 'Đề tài của bạn bị từ chối',
-		nameRes.recordset[0]?.title,
-	);
-	await notifSvc.pushWithEmail(type, title, ids, {
-		message: comment || null,
-		refId: topicId,
-		refType: 'topic',
-		mailEvent: 'TOPIC_RESULT',
-	});
 };
 
 const submit = async (topicId, actorId) => {
@@ -196,13 +76,15 @@ const submit = async (topicId, actorId) => {
 		const r = await req().query(`
       UPDATE topics SET status = 'submitted', updated_at = ${nowSql}, updated_by = @actor_id
       WHERE id = @topic_id AND status = 'supplement'`);
-		// Nộp lại: reset verdict cũ, nếu không getApprovals vẫn trả kết quả duyệt lần trước
-		if (r.rowsAffected[0] > 0) {
-			await req().query(`
-        UPDATE approvals SET status = 'pending', comment = NULL,
-          updated_at = ${nowSql}, updated_by = @actor_id
-        WHERE topic_id = @topic_id`);
+		if (!r.rowsAffected[0]) {
+			throw httpError(409, 'Chỉ nộp lại được đề tài đang ở trạng thái "Yêu cầu bổ sung".');
 		}
+		// Nộp lại: reset verdict cũ, nếu không getApprovals vẫn trả kết quả duyệt lần trước
+		await req().query(`
+      UPDATE approvals SET status = 'pending', comment = NULL,
+        updated_at = ${nowSql}, updated_by = @actor_id
+      WHERE topic_id = @topic_id`);
+		await wf.closeOpenInstances(tx, 'topics', topicId, 'submitted', actorId);
 	});
 
 	// Thông báo cho các tài khoản có quyền duyệt / xem toàn bộ đề tài
@@ -271,10 +153,7 @@ const getApprovals = async (topicId) => {
 module.exports = {
 	submit,
 	approve,
-	finalizeTopicDecision,
-	notifyTopicDecision,
 	assertDecidable,
-	notDecidable,
 	getApprovals,
 	withTopicName,
 };

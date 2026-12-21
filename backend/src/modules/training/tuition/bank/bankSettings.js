@@ -8,13 +8,14 @@
  *                                 tắt ⇒ mọi giao dịch vào hàng chờ, gợi ý sẵn lượt ghi danh
  *   TUITION_BANK_API_ALLOWED_IPS  chỉ nhận webhook từ các IP / dải này (rỗng = không giới hạn IP,
  *                                 vẫn bắt buộc chữ ký)
- * Số tài khoản nhận (TUITION_ACCOUNT_NO, tuitionSettings.js) dùng để bỏ qua giao dịch của
- * tài khoản khác khi ngân hàng báo kèm số tài khoản.
+ * Có số tài khoản nhận (TUITION_ACCOUNT_NO, tuitionSettings.js) thì chỉ tự khớp giao dịch ghi đúng
+ * số đó; sai / thiếu số thì vào hàng chờ hoặc bỏ qua (bankReconcileService.autoProcess).
  */
 const systemSettingService = require('../../../settings/systemSettingService');
 const settingRules = require('../../../settings/settingRules');
 const { parseCidr, splitList } = require('../../../../utils/attendancePolicy');
 const { getProvider } = require('./providers');
+const { normalizeAccountNo } = require('./bankMatch');
 
 const MIN_SECRET = 16;
 
@@ -51,7 +52,7 @@ const getConfig = async () => {
 		ipRanges: splitList(String(ips ?? ''))
 			.map(parseCidr)
 			.filter(Boolean),
-		accountNo: String(accountNo ?? '').replace(/\s+/g, ''),
+		accountNo: normalizeAccountNo(accountNo),
 	};
 };
 

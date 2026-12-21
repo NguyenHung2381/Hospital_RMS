@@ -5,15 +5,13 @@ const { httpError } = require('../../../utils/httpError');
 const { SESSION_IN_PROGRAM_SQL } = require('./sessionScope');
 const { CLASS_NO_SQL } = require('./programClassService');
 const lessonProgressService = require('./lessonProgressService');
+const gradebookService = require('./gradebookService');
 const logger = require('../../../config/logger');
-
-// require muộn — gradebookService kéo theo certificateService / courseCmeService
-const gradebook = () => require('./gradebookService');
 
 // Điểm tổng đã khóa ⇒ không đổi trạng thái điểm danh (chuyên cần là đầu vào kết quả — L-11,
 // audit run-5); lưu lại đúng trạng thái cũ (chỉ sửa ghi chú) vẫn được.
 const assertAttendanceEditable = async (sessionId, records) => {
-	const locked = await gradebook().lockedEnrollmentIds(records.map((r) => r.enrollment_id));
+	const locked = await gradebookService.lockedEnrollmentIds(records.map((r) => r.enrollment_id));
 	if (!locked.size) return;
 	const r = await (
 		await getPool()

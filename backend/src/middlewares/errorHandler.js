@@ -9,6 +9,7 @@ const {
 	isUniqueViolation,
 	isForeignKeyViolation,
 	isCheckViolation,
+	isValueTooLong,
 	isCourseClosed,
 	isCmeCertLocked,
 	constraintName,
@@ -62,6 +63,8 @@ const errorHandler = (err, req, res, next) => {
 		if (isForeignKeyViolation(err)) {
 			return error(res, 'Không thể thực hiện vì dữ liệu đang được liên kết ở nơi khác', 409);
 		}
+		if (isValueTooLong(err))
+			return error(res, 'Nội dung nhập quá dài, vui lòng rút ngắn rồi lưu lại', 400);
 		// CHECK = giá trị nằm ngoài điều kiện cho phép (không phải "đang liên kết")
 		if (isCourseClosed(err)) {
 			return error(
