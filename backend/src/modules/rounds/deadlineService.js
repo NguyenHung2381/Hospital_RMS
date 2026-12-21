@@ -36,6 +36,23 @@ const TYPE_CHAR = {
 const genId = (roundId, deadlineType, phase) =>
 	`HN${roundId.slice(3)}${TYPE_CHAR[deadlineType] ?? 'X'}${String(phase).padStart(2, '0')}`;
 
+const INSERT_SQL = `
+        INSERT INTO round_deadlines (id, round_id, phase, name, start_date, deadline_date, deadline_type, supplement_fields, created_by)
+        VALUES (@id, @round_id, @phase, @name, @start_date, @deadline_date, @deadline_type, @supplement_fields, @actor_id)`;
+
+// Tham số của 1 mốc (row đã qua checkDeadline) cho INSERT_SQL / câu UPDATE trong upsert
+const bindRow = (req, roundId, phase, row, actorId) =>
+	req
+		.input('actor_id', sql.VarChar(20), actorId)
+		.input('id', sql.VarChar(12), genId(roundId, row.deadline_type, phase))
+		.input('round_id', sql.VarChar(10), roundId)
+		.input('phase', sql.TinyInt, phase)
+		.input('name', sql.NVarChar(255), row.name)
+		.input('start_date', sql.Date, row.start_date ? new Date(row.start_date) : null)
+		.input('deadline_date', sql.Date, new Date(row.deadline_date))
+		.input('deadline_type', sql.VarChar(30), row.deadline_type)
+		.input('supplement_fields', sql.VarChar(120), row.supplement_fields);
+
 const getByRoundId = async (roundId) => {
 	const pool = await getPool();
 	const r = await pool
@@ -61,25 +78,12 @@ const upsert = async (roundId, phase, data, actorId) => {
 	const round = roundRes.recordset[0];
 	if (!round) throw httpError(404, 'Không tìm thấy đợt.');
 	const row = checkDeadline(data, ymd(round.start_date), ymd(round.end_date), `Mốc ${phase}`);
-	const deadlineType = row.deadline_type;
-	const id = genId(roundId, deadlineType, phase);
-	const startDate = row.start_date ? new Date(row.start_date) : null;
 
 	// mode 'create' = chỉ thêm (số mốc đã có ⇒ 409, không âm thầm ghi đè mốc người khác vừa tạo /
 	// mốc chưa tải được); 'update' = chỉ sửa (không có ⇒ 404). Không gửi mode: có thì sửa, chưa có
 	// thì thêm như trước (client cũ).
 	const mode = data?.mode === 'create' || data?.mode === 'update' ? data.mode : null;
-	const bind = (req) =>
-		req
-			.input('actor_id', sql.VarChar(20), actorId)
-			.input('id', sql.VarChar(12), id)
-			.input('round_id', sql.VarChar(10), roundId)
-			.input('phase', sql.TinyInt, phase)
-			.input('name', sql.NVarChar(255), row.name)
-			.input('start_date', sql.Date, startDate)
-			.input('deadline_date', sql.Date, new Date(row.deadline_date))
-			.input('deadline_type', sql.VarChar(30), deadlineType)
-			.input('supplement_fields', sql.VarChar(120), row.supplement_fields);
+	const bind = (req) => bindRow(req, roundId, phase, row, actorId);
 	await withActorTransaction(actorId, async (tx) => {
 		if (mode === 'create') {
 			// Khóa dòng đợt: 2 lượt thêm cùng số mốc (khác loại mốc — ràng buộc duy nhất có cả
@@ -98,9 +102,7 @@ const upsert = async (roundId, phase, data, actorId) => {
 					409,
 					`Mốc ${phase} đã có trong đợt (có thể người khác vừa thêm). Tải lại danh sách mốc rồi thử lại.`,
 				);
-			await bind(tx.request()).query(`
-        INSERT INTO round_deadlines (id, round_id, phase, name, start_date, deadline_date, deadline_type, supplement_fields, created_by)
-        VALUES (@id, @round_id, @phase, @name, @start_date, @deadline_date, @deadline_type, @supplement_fields, @actor_id)`);
+			await bind(tx.request()).query(INSERT_SQL);
 			return;
 		}
 		const upd = await bind(tx.request()).query(`
@@ -119,9 +121,7 @@ const upsert = async (roundId, phase, data, actorId) => {
 				404,
 				`Mốc ${phase} không còn trong đợt (có thể vừa bị xóa). Tải lại danh sách mốc.`,
 			);
-		await bind(tx.request()).query(`
-        INSERT INTO round_deadlines (id, round_id, phase, name, start_date, deadline_date, deadline_type, supplement_fields, created_by)
-        VALUES (@id, @round_id, @phase, @name, @start_date, @deadline_date, @deadline_type, @supplement_fields, @actor_id)`);
+		await bind(tx.request()).query(INSERT_SQL);
 	});
 
 	const r = await pool
@@ -220,20 +220,17 @@ const prepareBatch = (list, roundStart, roundEnd) => {
 const insertBatch = async (tx, roundId, rows, actorId) => {
 	await withActor(tx, actorId);
 	for (const row of rows) {
-		await new sql.Request(tx)
-			.input('actor_id', sql.VarChar(20), actorId)
-			.input('id', sql.VarChar(12), genId(roundId, row.deadline_type, row.phase))
-			.input('round_id', sql.VarChar(10), roundId)
-			.input('phase', sql.TinyInt, row.phase)
-			.input('name', sql.NVarChar(255), row.name)
-			.input('start_date', sql.Date, row.start_date ? new Date(row.start_date) : null)
-			.input('deadline_date', sql.Date, new Date(row.deadline_date))
-			.input('deadline_type', sql.VarChar(30), row.deadline_type)
-			.input('supplement_fields', sql.VarChar(120), row.supplement_fields).query(`
-        INSERT INTO round_deadlines (id, round_id, phase, name, start_date, deadline_date, deadline_type, supplement_fields, created_by)
-        VALUES (@id, @round_id, @phase, @name, @start_date, @deadline_date, @deadline_type, @supplement_fields, @actor_id);
-      `);
+		await bindRow(new sql.Request(tx), roundId, row.phase, row, actorId).query(INSERT_SQL);
 	}
 };
 
-module.exports = { getByRoundId, upsert, remove, prepareBatch, insertBatch };
+module.exports = {
+	getByRoundId,
+	upsert,
+	remove,
+	prepareBatch,
+	insertBatch,
+	// Dùng chung với topics/deadlineGuard (mục được sửa trong cửa sổ "Bổ sung")
+	SUPPLEMENT_FIELDS,
+	parseSupplementFields,
+};

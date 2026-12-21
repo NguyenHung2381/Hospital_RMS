@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const { getPool, sql } = db;
 const { markOnce } = require('./dedupe');
+const { drain } = require('./drain');
 const { todayVN, todayKeyVN } = require('../utils/vnDate');
 const { fromVnWall } = require('../utils/dbTime');
 const logger = require('../config/logger');
@@ -125,27 +126,21 @@ const maintainPartitions = async (months) => {
 		.query("SELECT rms_maintain_monthly_partitions('security_events', 0, 2, @keep)");
 };
 
-// Gọi deleteBatch tới khi 1 lô không đầy; nghỉ giữa các lô để không khoá bảng lâu.
-const drain = async (deleteBatch, pauseMs) => {
-	let total = 0;
-	for (;;) {
-		const n = await deleteBatch();
-		total += n;
-		if (n < BATCH_SIZE) return total;
-		await new Promise((r) => setTimeout(r, pauseMs));
-	}
-};
-
 const run = async ({ pauseMs = PAUSE_MS } = {}) => {
 	if (!(await markOnce(JOB, todayKeyVN()))) return { skipped: true };
 
 	const months = securityEventMonths();
 	await module.exports.maintainPartitions(months);
 	const securityEvents = months
-		? await drain(() => module.exports.deleteSecurityEventsBatch(cutoffVN({ months })), pauseMs)
+		? await drain(
+				() => module.exports.deleteSecurityEventsBatch(cutoffVN({ months })),
+				BATCH_SIZE,
+				pauseMs,
+			)
 		: 0;
 	const jobLogs = await drain(
 		() => module.exports.deleteJobLogBatch(cutoffVN({ days: JOB_LOG_RETENTION_DAYS })),
+		BATCH_SIZE,
 		pauseMs,
 	);
 

@@ -22,8 +22,7 @@ const {
 	coursePhase,
 	rotationPhase,
 } = require('./practiceTimeline');
-
-const GPHN_TYPE = 'TRNTP-GPHN';
+const { GPHN_TYPE } = require('./courseKind');
 
 // Giai đoạn của hồ sơ — thứ tự luồng: duyệt → xếp lịch → thực hành → kết thúc.
 //   pending      chờ duyệt

@@ -19,7 +19,8 @@ const { asyncHandler } = require('../../utils/asyncHandler');
 const { maskMembers, maskTopicMembers, maskExportTopics } = require('./memberEmailMask');
 const { formFlag } = require('../../utils/formFlag');
 
-const base = createCrudController(topicService);
+// Từ bộ CRUD chung chỉ dùng removeOne — các handler còn lại viết riêng bên dưới
+const { removeOne } = createCrudController(topicService);
 
 // Tài khoản khoa/phòng (phạm vi 'own') chỉ đăng ký được đề tài khi mốc
 // "Đăng ký đề tài" của đợt đang mở. Đơn vị/superuser không bị chặn.
@@ -143,10 +144,7 @@ const grantAccounts = asyncHandler(async (req, res) => {
 	// NCKH (route đã đòi users:create; phạm vi 'own' của chủ nhiệm đề tài bị chặn ở đây)
 	if (!topicPolicy.canGrantAccounts(req.user))
 		throw httpError(403, 'Chỉ quản trị / quản lý NCKH được cấp tài khoản thành viên.');
-	// Đề tài nhập bổ sung: hạn tài khoản theo ngày kết thúc đợt cũ (đã qua) — không cấp
-	const topic = await topicService.getById(req.params.id);
-	if (topic?.is_legacy)
-		throw httpError(400, 'Đề tài nhập bổ sung (đã hoàn thành) không cấp tài khoản thành viên.');
+	// Đề tài nhập bổ sung (is_legacy) bị chặn trong service
 	const result = await topicMemberService.grantAccounts(
 		req.params.id,
 		req.body.member_ids,
@@ -334,7 +332,7 @@ const importExcel = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-	...base,
+	removeOne,
 	importTemplate,
 	importExcel,
 	getAll,

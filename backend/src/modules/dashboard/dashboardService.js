@@ -14,7 +14,7 @@ const { COURSE_DISPLAY_STATUS } = require('../training/courses/courseService');
 const { getSeminarStats } = require('./dashboardSeminarStats');
 const { cmeIssuedSql, effectiveCountSql } = require('../seminars/seminarStatsService');
 const { courseInYearSql } = require('../training/reports/trainingReportService');
-const { ROLE, inputRoleId } = require('../access/roleCodes');
+const { ROLE, inputRoleId, notTraineeSql } = require('../access/roleCodes');
 
 // TTL 90s: đủ ngắn để dashboard không lệch số liệu quá lâu sau khi có đề tài
 // mới/duyệt, đủ dài để tránh chạy lại chuỗi query aggregate nặng này mỗi lần
@@ -400,9 +400,8 @@ const getTrainingStats = async () =>
 		};
 	});
 
-// Tài khoản nội viện (alias u) — bản sao notTraineeSql của userService; cần
-// @trainee_role (inputRoleId).
-const NOT_TRAINEE_USER = '(u.role_id IS NULL OR u.role_id <> @trainee_role)';
+// Tài khoản nội viện (alias u) — cần @trainee_role (inputRoleId).
+const NOT_TRAINEE_USER = notTraineeSql('u');
 
 // Dashboard chung toàn hệ thống — số liệu gộp của cả 3 mảng (hệ thống/tài
 // khoản, NCKH, Đào tạo, Hội thảo-CME). Chi tiết từng mảng nằm ở getStats()

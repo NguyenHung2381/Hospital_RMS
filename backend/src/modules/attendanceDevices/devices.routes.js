@@ -8,6 +8,7 @@ const pinLinks = require('./devicePinLinkService');
 const pinRelink = require('./devicePinRelinkService');
 const data = require('./deviceDataService');
 const { PURPOSES } = require('./devicePurpose');
+const { PIN_RE } = require('./iclockProtocol');
 const { buildTimesheetWorkbook, fileNameOf } = require('./exports/timesheetWorkbook');
 const { authenticate, authorizePermission } = require('../../middlewares/auth');
 const { validate } = require('../../middlewares/errorHandler');
@@ -217,11 +218,7 @@ router.get(
 );
 
 // Ghép mã trên máy với học viên. Body: { links: [{ pin, trainee_id }], delete_old?: boolean }
-const pinParam = (src) =>
-	src
-		.isString()
-		.trim()
-		.matches(/^[0-9A-Za-z]{1,24}$/);
+const pinParam = (src) => src.isString().trim().matches(PIN_RE);
 router.post(
 	'/:id/pins/link',
 	canManage,

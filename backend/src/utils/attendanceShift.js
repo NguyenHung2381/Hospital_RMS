@@ -29,7 +29,8 @@ const durationMin = (shift) => {
 // 'YYYY-MM-DD' + 'HH:mm' giờ VN → Date
 const vnDateTime = (dateKey, hhmm) => parseVnWall(dateKey, hhmm);
 
-const dateKeyVN = (date) => vnDateKey(date);
+// 'YYYY-MM-DD' giờ VN của thời điểm (tên cũ của dbTime.vnDateKey)
+const dateKeyVN = vnDateKey;
 const addDays = (dateKey, n) =>
 	new Date(Date.parse(`${dateKey}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 // 1 = Thứ 2 … 7 = Chủ nhật

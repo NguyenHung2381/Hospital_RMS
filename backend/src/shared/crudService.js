@@ -8,13 +8,13 @@ const { httpError } = require('../utils/httpError');
 // Factory for simple lookup tables: departments, categories, levels, roles, round_types, research_rounds
 // idPrefix: fixed prefix prepended to the random portion of the generated ID
 // deleteGuards: [{ table, column, label }] — trước khi xóa sẽ đếm số dòng con đang
-//   tham chiếu tới id này; nếu còn thì trả lỗi 409 thay vì để DB ném FK 547.
+//   tham chiếu tới id này; nếu còn thì trả lỗi 409 thay vì để DB ném lỗi khoá ngoại (23503).
 // extraFields: [{ column, sqlType }] — cột phụ ngoài name/description (vd:
 //   cme_credit_categories.group_id/conversion_method/conversion_value/unit_label)
 //   được set/update cùng lúc, giá trị mặc định NULL nếu không truyền.
 // options.allowCustomId: cho phép client tự đặt mã (data.id, vd DT_KHOAHOC của
 //   danh mục quy đổi CME); bỏ trống thì vẫn sinh ngẫu nhiên như cũ. Trùng mã ⇒
-//   SQL 2627, errorHandler trả 409.
+//   lỗi trùng khoá 23505, errorHandler trả 409.
 const createCrudService = (
 	tableName,
 	idLength = 20,

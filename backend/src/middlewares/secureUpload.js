@@ -135,4 +135,4 @@ const secureUpload = (
 	};
 };
 
-module.exports = { secureUpload };
+module.exports = { secureUpload, collectFiles };

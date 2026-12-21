@@ -1,6 +1,6 @@
 const { signToken } = require('../../utils/keys');
 const { getPool, sql, nowSql } = require('../../config/db');
-const { bumpTokenVersion } = require('./sessionVersion');
+const { revokeAllSessions } = require('./sessionVersion');
 const { v4: uuidv4 } = require('uuid');
 const trustedDevices = require('./trustedDeviceService');
 const { httpError } = require('../../utils/httpError');
@@ -21,7 +21,7 @@ const {
 	withAttemptGuard,
 } = require('./credentialService');
 const { PRE_AUTH_2FA_TTL } = require('./twoFactorService');
-const { issueTokens, signSession } = require('./sessionTokenService');
+const { issueTokens, reissueSession } = require('./sessionTokenService');
 const tempPasswordPolicy = require('../../permissions/tempPasswordPolicy');
 const securityEvents = require('../audit/securityEventService');
 const userStatusCache = require('../../permissions/userStatusCache');
@@ -206,11 +206,7 @@ const changePassword = async (
 
 	// Thu hồi mọi refresh token hiện có: đổi mật khẩu thường vì nghi lộ, nên
 	// không để token cũ (nếu đã bị đánh cắp trước đó) tiếp tục dùng được.
-	await pool
-		.request()
-		.input('user_id', sql.VarChar(20), userId)
-		.query(`DELETE FROM refresh_tokens WHERE user_id = @user_id`);
-	await bumpTokenVersion(userId, pool);
+	await revokeAllSessions(userId, pool);
 	// Nhật ký bảo mật: đổi mật khẩu là dấu vết cần có khi điều tra chiếm tài khoản
 	await securityEvents.log({
 		eventType: 'password_changed',
@@ -221,13 +217,7 @@ const changePassword = async (
 		userAgent,
 	});
 
-	const fresh = (
-		await pool
-			.request()
-			.input('id', sql.VarChar(20), userId)
-			.query('SELECT * FROM users WHERE id = @id')
-	).recordset[0];
-	const { accessToken, refreshToken } = await signSession(pool, fresh, ip, userAgent, { remember });
+	const { accessToken, refreshToken } = await reissueSession(pool, userId, ip, userAgent, remember);
 	return { access_token: accessToken, refresh_token: refreshToken, remember };
 };
 

@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const redis = require('../config/redis');
-const { makeRoom, warnFallback } = require('./memoryFallback');
+const { createMemoryCounter, warnFallback } = require('./memoryFallback');
 
 // Đếm số lần thử theo 1 khóa bất kỳ (không theo IP) trong cửa sổ thời gian —
 // bổ sung cho express-rate-limit (theo IP): kẻ dò quét đổi IP liên tục vẫn bị
@@ -14,34 +14,12 @@ const { makeRoom, warnFallback } = require('./memoryFallback');
 //     đúng không tiêu "ngân sách" của chính họ, kẻ lạ dò bằng mã NV / CCCD của
 //     người khác chỉ làm cạn ngân sách khi dò SAI. Hoặc gộp IP vào khóa
 //     (scopedKey) để mỗi IP có ngân sách riêng trên cùng đối tượng.
-const memory = new Map(); // key → { count, resetAt }
 const MAX_MEMORY_KEYS = 50_000;
+const counter = createMemoryCounter(MAX_MEMORY_KEYS); // key → { count, expiresAt }
+const memory = counter.map;
 
 const hashKey = (namespace, key) =>
 	`limit:${namespace}:${crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 32)}`;
-
-const memGet = (k) => {
-	const entry = memory.get(k);
-	if (!entry) return 0;
-	if (entry.resetAt <= Date.now()) {
-		memory.delete(k);
-		return 0;
-	}
-	return entry.count;
-};
-
-const hitInMemory = (k, windowSec) => {
-	const now = Date.now();
-	let entry = memory.get(k);
-	if (!entry || entry.resetAt <= now) {
-		memory.delete(k);
-		makeRoom(memory, MAX_MEMORY_KEYS, (e) => e.resetAt, now);
-		entry = { count: 0, resetAt: now + windowSec * 1000 };
-		memory.set(k, entry);
-	}
-	entry.count += 1;
-	return entry.count;
-};
 
 // INCR + đặt hạn trong 1 lệnh nguyên tử (Lua). Trước đây INCR rồi EXPIRE là 2
 // lệnh rời: EXPIRE lỗi (timeout 500ms, mất kết nối) sau khi INCR đã chạy thì
@@ -62,7 +40,7 @@ const hit = async (namespace, key, max, windowSec) => {
 		count = Number(await redis.eval(HIT_SCRIPT, 1, k, windowSec));
 	} catch (err) {
 		warnFallback('attemptLimiter', err);
-		count = hitInMemory(k, windowSec);
+		count = counter.incr(k, windowSec);
 	}
 	return count <= max;
 };
@@ -75,7 +53,7 @@ const peek = async (namespace, key, max) => {
 		count = Number(await redis.get(k)) || 0;
 	} catch (err) {
 		warnFallback('attemptLimiter', err);
-		count = memGet(k);
+		count = counter.get(k);
 	}
 	return count < max;
 };

@@ -4,13 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const {
-	redact,
-	redactUrl,
-	redactParams,
-	redactActivityRecord,
-	isSensitiveKey,
-} = require('../../src/utils/logRedact');
+const { redact, redactUrl, redactParams, isSensitiveKey } = require('../../src/utils/logRedact');
 
 const TICKET = 'a'.repeat(16) + '0123456789abcdef';
 
@@ -91,25 +85,6 @@ test('đường dẫn: che mã vé / token QR / link đăng ký theo đợt, gi�
 	});
 });
 
-test('che lại dòng log cũ, kể cả body bị cắt ngắn không parse được', () => {
-	const rec = redactActivityRecord({
-		stream: 'audit',
-		path: '/api/v1/auth/2fa/verify',
-		params: { code: TICKET },
-		body: JSON.stringify({ pre_auth_token: '[hidden]', code: '987654' }),
-		referer: `https://x.vn/hoi-nghi/ve/${TICKET}`,
-	});
-	assert.deepEqual(JSON.parse(rec.body), { pre_auth_token: '[hidden]', code: '[hidden]' });
-	assert.equal(rec.params.code, '[hidden]');
-	assert.equal(rec.referer, 'https://x.vn/hoi-nghi/ve/[hidden]');
-
-	const cut = redactActivityRecord({
-		stream: 'audit',
-		body: '{"username":"a","code":"123456","phone":"0912","note":"dài…',
-	});
-	assert.equal(cut.body, '{"username":"a","code":"[hidden]","phone":"[hidden]","note":"dài…');
-});
-
 test('cấu hình bí mật: che `value` của PUT /system-settings/<khóa bí mật>, giữ khóa thường', () => {
 	const { redactBody } = require('../../src/utils/logRedact');
 	for (const key of ['SMTP_PASS', 'RECAPTCHA_SECRET_KEY', 'smtp_pass'])
@@ -121,18 +96,6 @@ test('cấu hình bí mật: che `value` của PUT /system-settings/<khóa bí m
 	});
 	// Trường `value` ở API khác không bị che nhầm
 	assert.deepEqual(redactBody({ value: 'x' }, '/api/v1/form-configs/topic'), { value: 'x' });
-
-	// Che lại log cũ — cả khi parse được lẫn khi body bị cắt ngắn
-	const old = redactActivityRecord({
-		path: '/api/v1/system-settings/SMTP_PASS',
-		body: JSON.stringify({ value: 'DUMMY-SECRET' }),
-	});
-	assert.deepEqual(JSON.parse(old.body), { value: '[hidden]' });
-	const cut = redactActivityRecord({
-		path: '/api/v1/system-settings/RECAPTCHA_SECRET_KEY',
-		body: '{"value":"DUMMY-SECRET","x":"dài…',
-	});
-	assert.equal(cut.body, '{"value":"[hidden]","x":"dài…');
 });
 
 test('activityLogger ghi log đã che (body, query, params, referer)', async () => {

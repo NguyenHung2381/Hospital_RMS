@@ -1,4 +1,4 @@
-const { getPool, sql } = require('../../config/db');
+const { getPool, sql, jsonValues } = require('../../config/db');
 const { scopeOf, hasPermission } = require('../../permissions/authz');
 const { effectiveScope } = require('../../permissions/actionScope');
 const { httpError } = require('../../utils/httpError');
@@ -73,19 +73,32 @@ const topicScoped = (action) => {
 };
 
 // Lọc danh sách mã đề tài (xuất dữ liệu theo lô) — chỉ giữ đề tài trong phạm vi.
+// Cùng điều kiện với assertTopicInScope (phạm vi xem), 1 câu cho cả lô; giữ thứ tự gửi lên.
 const idsInScope = async (ids, actor) => {
 	const list = [...new Set((Array.isArray(ids) ? ids : []).map(String))].slice(0, 2000);
-	if (!list.length || topicScope(actor) === 'all') return list;
-	const allowed = [];
-	for (const id of list) {
-		try {
-			await assertTopicInScope(id, actor);
-			allowed.push(id);
-		} catch {
-			// ngoài phạm vi / không tồn tại — bỏ qua, không báo lỗi cho cả lô
-		}
-	}
-	return allowed;
+	const scope = topicScope(actor);
+	if (!list.length || scope === 'all') return list;
+	const pool = await getPool();
+	const { recordset } = await pool
+		.request()
+		.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(list))
+		.input('uid', sql.VarChar(20), actor.id).query(`
+			SELECT t.id, t.department_id,
+			       CASE WHEN EXISTS (SELECT 1 FROM topic_members
+			                         WHERE topic_id = t.id AND user_id = @uid)
+			              OR t.created_by = @uid
+			            THEN 1 ELSE 0 END AS is_member
+			FROM topics t WHERE t.id IN ${jsonValues('@ids', { type: 'TEXT' })}
+		`);
+	const byId = new Map(recordset.map((r) => [r.id, r]));
+	// ngoài phạm vi / không tồn tại — bỏ qua, không báo lỗi cho cả lô
+	return list.filter((id) => {
+		const row = byId.get(id);
+		if (!row) return false;
+		return scope === 'department'
+			? inDepartmentScope(row.department_id, actor)
+			: row.is_member === 1;
+	});
 };
 
 // Cấp tài khoản thành viên (topicMemberService.grantAccounts) tạo / mở lại / nâng quyền

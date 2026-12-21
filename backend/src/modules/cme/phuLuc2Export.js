@@ -5,16 +5,13 @@
  * (signing/certificateExport).
  */
 const { httpError } = require('../../utils/httpError');
+const { stripDiacritics } = require('../../utils/vietnameseText');
 const certificateExport = require('../signing/certificateExport');
 const { renderPhuLuc2 } = require('./phuLuc2Pdf');
 
 // Tên file trong gói: <số giấy>-<họ tên không dấu>.pdf
 const fileNameOf = (c) =>
-	`${c.cert_no}-${String(c.full_name || '')
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/đ/g, 'd')
-		.replace(/Đ/g, 'D')
+	`${c.cert_no}-${stripDiacritics(c.full_name || '')
 		.replace(/[^A-Za-z0-9]+/g, '-')
 		.replace(/^-|-$/g, '')
 		.slice(0, 60)}.pdf`;

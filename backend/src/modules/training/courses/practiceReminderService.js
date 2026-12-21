@@ -18,6 +18,7 @@ const { findActiveUserIdsWhere } = require('../../access/permissionService');
 const { hasPermission } = require('../../../permissions/authz');
 const { markOnce } = require('../../../jobs/dedupe');
 const { todayKeyVN, fmtDateUTC: dmy } = require('../../../utils/vnDate');
+const { addDays } = require('../../../utils/attendanceShift');
 const logger = require('../../../config/logger');
 const { courseScope } = require('./coursePolicy');
 const { dayStr, shortDept } = require('./rotationPlanner');
@@ -31,11 +32,6 @@ const TYPE = 'practice_rotation';
 const MAIL_EVENT = 'PRACTICE_ROTATION';
 // Số dòng tối đa liệt kê trong thông báo tổng hợp gửi phòng Đào tạo
 const SUMMARY_LINES = 15;
-const addDays = (ymd, n) => {
-	const d = new Date(`${ymd}T00:00:00Z`);
-	d.setUTCDate(d.getUTCDate() + n);
-	return d.toISOString().slice(0, 10);
-};
 // "Khoa Phụ Sản" giữ nguyên; tên trong danh mục không có chữ khoa/trung tâm thì thêm "khoa"
 const deptLabel = (name) => {
 	const n = String(name ?? '').trim();
@@ -183,4 +179,4 @@ const run = async () => {
 	return lines.length;
 };
 
-module.exports = { run, findDue, deptLabel, trainingStaff, JOB };
+module.exports = { run, deptLabel, trainingStaff, JOB };

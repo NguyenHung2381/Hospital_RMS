@@ -2,6 +2,7 @@ const { getPool, sql, queryAll, nowSql, withActorTransaction } = require('../../
 const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
+const { mapInBatches } = require('../../../utils/mapInBatches');
 const trainingFileService = require('../trainingFileService');
 const traineeService = require('./traineeService');
 const gradebookService = require('../courses/gradebookService');
@@ -405,10 +406,10 @@ const grades = async (traineeId) => {
 	const [courses, legacy, history, rotations] = sets;
 
 	// Kết quả 2 phần tính cùng hàm với bảng điểm của khóa (gradeRules.evaluate)
+	const books = await mapInBatches(courses, 4, (c) => gradebookService.getGradebook(c.course_id));
 	const out = [];
-	for (const c of courses) {
-		const book = await gradebookService.getGradebook(c.course_id);
-		const row = book.rows.find((x) => x.enrollment_id === c.enrollment_id) || null;
+	for (const [i, c] of courses.entries()) {
+		const row = books[i].rows.find((x) => x.enrollment_id === c.enrollment_id) || null;
 		// Mỗi lần thi: lấy điểm cuối cùng ghi cho (phần, lần thi)
 		const attempts = {};
 		for (const h of history.filter((x) => x.enrollment_id === c.enrollment_id)) {

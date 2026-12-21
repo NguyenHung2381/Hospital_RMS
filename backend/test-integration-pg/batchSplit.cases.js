@@ -730,63 +730,47 @@ const run = async (t, db, { skip = [] } = {}) => {
 	});
 
 	// LIKE '[0-9]' / '[_]' (lớp ký tự chỉ SQL Server có) → LIKE thô + lọc JS, LEFT(x, n) = '...'
-	await step(
-		'LIKE không lớp ký tự: tài khoản khoa, mã HV, tên đăng nhập học viên, NHD',
-		async () => {
-			const { isDeptAccountSql } = require('../src/utils/deptAccount');
-			const dept = await q(`
+	await step('LIKE không lớp ký tự: tài khoản khoa, mã HV, NHD', async () => {
+		const { isDeptAccountSql } = require('../src/utils/deptAccount');
+		const dept = await q(`
       SELECT u.id FROM (VALUES ('NV120000'), ('NV0000'), ('NV000'), ('NV120001'), ('HV120000')) AS u(id)
       WHERE ${isDeptAccountSql('u')} ORDER BY u.id`);
-			assert.deepEqual(
-				dept.map((r) => r.id),
-				['NV0000', 'NV120000'],
-			);
+		assert.deepEqual(
+			dept.map((r) => r.id),
+			['NV0000', 'NV120000'],
+		);
 
-			const acc = require('../src/modules/training/trainees/traineeAccountService');
-			// Mã HV kế tiếp = số lớn nhất của 'HV' + đúng 6 chữ số, + 1
-			const hv = await q("SELECT id FROM users WHERE id LIKE 'HV%'");
-			const maxHv = Math.max(0, ...hv.map((r) => /^HV(\d{6})$/.exec(r.id)?.[1] ?? 0).map(Number));
-			assert.equal(await acc.genTraineeUserIdInTx(tx), `HV${String(maxHv + 1).padStart(6, '0')}`);
+		const acc = require('../src/modules/training/trainees/traineeAccountService');
+		// Mã HV kế tiếp = số lớn nhất của 'HV' + đúng 6 chữ số, + 1
+		const hv = await q("SELECT id FROM users WHERE id LIKE 'HV%'");
+		const maxHv = Math.max(0, ...hv.map((r) => /^HV(\d{6})$/.exec(r.id)?.[1] ?? 0).map(Number));
+		assert.equal(await acc.genTraineeUserIdInTx(tx), `HV${String(maxHv + 1).padStart(6, '0')}`);
 
-			// Tên đăng nhập: thấy NVZ_0001 đã có (mẫu `[_]` trên PG không khớp ⇒ cấp trùng)
-			const { ROLE, requireRoleId } = require('../src/modules/access/roleCodes');
-			const traineeRole = await requireRoleId(ROLE.TRAINEE);
-			const first = await acc.genTraineeUsernameInTx(tx, 'Nguyễn Văn Zzz', traineeRole);
-			assert.equal(first, 'NVZ_0001');
-			const [other] = await q('SELECT id FROM users WHERE id <> @a ORDER BY id', { a: actor.id });
-			await q('UPDATE users SET username = @u, role_id = @r WHERE id = @id', {
-				u: first,
-				r: traineeRole,
-				id: other.id,
-			});
-			assert.equal(await acc.genTraineeUsernameInTx(tx, 'Nguyễn Văn Zzz', traineeRole), 'NVZ_0002');
-
-			// NHD ứng viên theo nhóm bác sĩ (LEFT(code, 7) IN ('GPHN_BS', 'GPHN_YS'))
-			// — so với tính bằng JS trên dữ liệu thô (arrangeOne chạy song song nhiều câu nên
-			// không gọi được trong 1 transaction của test)
-			const isDoctorCode = (c) => /^GPHN_(BS|YS)/i.test(c);
-			const hist = await q(`
+		// NHD ứng viên theo nhóm bác sĩ (LEFT(code, 7) IN ('GPHN_BS', 'GPHN_YS'))
+		// — so với tính bằng JS trên dữ liệu thô (arrangeOne chạy song song nhiều câu nên
+		// không gọi được trong 1 transaction của test)
+		const isDoctorCode = (c) => /^GPHN_(BS|YS)/i.test(c);
+		const hist = await q(`
       SELECT r.department_id, r.mentor_user_id, tp.code FROM enrollment_rotations r
       JOIN course_enrollments e ON e.id = r.enrollment_id
       JOIN training_programs tp ON tp.id = e.program_id
       JOIN users u ON u.id = r.mentor_user_id AND u.is_active = 'true'
       WHERE r.department_id IS NOT NULL`);
-			const practice = require('../src/modules/training/courses/practiceAutoService');
-			const doctors = await practice.loadMentorCandidates(await db.getPool(), true);
-			for (const h of hist.filter((x) => isDoctorCode(x.code)))
-				assert.ok(doctors.get(h.department_id)?.includes(h.mentor_user_id));
-			// Chương trình GPHN_ của nhập sổ thực hành
-			const all = await q('SELECT code FROM training_programs');
-			const gphn = await q("SELECT code FROM training_programs WHERE LEFT(code, 5) = 'GPHN_'");
-			assert.deepEqual(
-				gphn.map((r) => r.code).sort(),
-				all
-					.map((r) => r.code)
-					.filter((c) => /^GPHN_/i.test(c))
-					.sort(),
-			);
-		},
-	);
+		const practice = require('../src/modules/training/courses/practiceAutoService');
+		const doctors = await practice.loadMentorCandidates(await db.getPool(), true);
+		for (const h of hist.filter((x) => isDoctorCode(x.code)))
+			assert.ok(doctors.get(h.department_id)?.includes(h.mentor_user_id));
+		// Chương trình GPHN_ của nhập sổ thực hành
+		const all = await q('SELECT code FROM training_programs');
+		const gphn = await q("SELECT code FROM training_programs WHERE LEFT(code, 5) = 'GPHN_'");
+		assert.deepEqual(
+			gphn.map((r) => r.code).sort(),
+			all
+				.map((r) => r.code)
+				.filter((c) => /^GPHN_/i.test(c))
+				.sort(),
+		);
+	});
 
 	// IF EXISTS … THROW … INSERT → INSERT … SELECT … WHERE NOT EXISTS + rowsAffected
 	await step('chặn trùng trong câu INSERT: chứng chỉ, ghi danh, gắn bài học', async () => {
@@ -1379,44 +1363,36 @@ const run = async (t, db, { skip = [] } = {}) => {
 		},
 	);
 
-	await step(
-		'strPos / strLen: mã trong danh sách phẩy, độ dài bỏ khoảng trắng cuối, giấy tờ học viên',
-		async () => {
-			const { strPos, strLen } = db;
-			const list = "CONCAT(',', REPLACE(' A1, BB ', ' ', ''), ',')";
-			const [r] = await q(
-				`SELECT ${strPos(list, "',BB,'")} AS hit, ${strPos(list, "',B,'")} AS miss,
-			        ${strLen("'ab  '")} AS len2, ${strLen("''")} AS len0`,
-			);
-			assert.ok(r.hit > 0);
-			assert.deepEqual({ miss: r.miss, len2: r.len2, len0: r.len0 }, { miss: 0, len2: 2, len0: 0 });
-			const [blank] = await q(
-				"SELECT COUNT(*) AS n FROM (SELECT '  ' AS x UNION ALL SELECT 'a ' UNION ALL SELECT NULL) s WHERE LTRIM(RTRIM(x)) <> ''",
-			);
-			assert.equal(Number(blank.n), 1);
+	await step('strLen: độ dài bỏ khoảng trắng cuối, giấy tờ học viên', async () => {
+		const { strLen } = db;
+		const [r] = await q(`SELECT ${strLen("'ab  '")} AS len2, ${strLen("''")} AS len0`);
+		assert.deepEqual({ len2: r.len2, len0: r.len0 }, { len2: 2, len0: 0 });
+		const [blank] = await q(
+			"SELECT COUNT(*) AS n FROM (SELECT '  ' AS x UNION ALL SELECT 'a ' UNION ALL SELECT NULL) s WHERE LTRIM(RTRIM(x)) <> ''",
+		);
+		assert.equal(Number(blank.n), 1);
 
-			// Giấy tờ bắt buộc theo loại khóa (traineeDocumentSql): khớp đúng mã, không khớp mã dài hơn
-			const trainees = require('../src/modules/training/trainees/traineeService');
-			const [e] = await q(`
+		// Giấy tờ bắt buộc theo loại khóa (traineeDocumentSql): khớp đúng mã, không khớp mã dài hơn
+		const trainees = require('../src/modules/training/trainees/traineeService');
+		const [e] = await q(`
       SELECT e.trainee_id, c.training_type_id FROM course_enrollments e JOIN courses c ON c.id = e.course_id
       JOIN trainees t ON t.id = e.trainee_id
       WHERE e.status <> 'rejected' AND c.training_type_id IS NOT NULL AND t.hidden_at IS NULL ORDER BY e.id`);
-			await trainees.getAll({ limit: 5, missing_docs: '1' });
-			if (!e) return;
-			const before = (await trainees.getById(e.trainee_id, true)).doc_required;
-			await q(
-				`INSERT INTO trainee_document_types (id, name, required_for_types) VALUES
+		await trainees.getAll({ limit: 5, missing_docs: '1' });
+		if (!e) return;
+		const before = (await trainees.getById(e.trainee_id, true)).doc_required;
+		await q(
+			`INSERT INTO trainee_document_types (id, name, required_for_types) VALUES
          ('DTZZ1', 'zz1', @in), ('DTZZ2', 'zz2', @longer)`,
-				{ in: ` X9, ${e.training_type_id} `, longer: `${e.training_type_id}Z` },
-			);
-			const after = await trainees.getById(e.trainee_id, true);
-			assert.equal(Number(after.doc_required), Number(before) + 1);
-			// Danh sách (OUTER APPLY đếm) ra cùng số với trang hồ sơ
-			const rows = await trainees.getAll({ training_type_id: e.training_type_id, limit: 100 });
-			const row = rows.data.find((x) => x.id === e.trainee_id);
-			if (row) assert.equal(Number(row.doc_required), Number(after.doc_required));
-		},
-	);
+			{ in: ` X9, ${e.training_type_id} `, longer: `${e.training_type_id}Z` },
+		);
+		const after = await trainees.getById(e.trainee_id, true);
+		assert.equal(Number(after.doc_required), Number(before) + 1);
+		// Danh sách (OUTER APPLY đếm) ra cùng số với trang hồ sơ
+		const rows = await trainees.getAll({ training_type_id: e.training_type_id, limit: 100 });
+		const row = rows.data.find((x) => x.id === e.trainee_id);
+		if (row) assert.equal(Number(row.doc_required), Number(after.doc_required));
+	});
 
 	await step('upsert khoá có cột NULL: điểm danh không theo ca 2 lần vẫn 1 dòng', async (st) => {
 		const [ix] = await q(`
@@ -1561,7 +1537,13 @@ const run = async (t, db, { skip = [] } = {}) => {
 		assert.deepEqual([ar.rowsAffected[0], ar.recordset[0].id], [1, actor.id]);
 
 		const version = require('../src/modules/auth/sessionVersion');
-		assert.equal(Number(await version.bumpTokenVersion(actor.id)), before + 2);
+		await version.bumpTokenVersion(actor.id);
+		assert.equal(
+			Number(
+				(await one('SELECT token_version AS v FROM users WHERE id = @id', { id: actor.id })).v,
+			),
+			before + 2,
+		);
 
 		// Hội đồng: thêm (trả mã mới), thêm thành viên, xoá (gỡ khỏi đề tài, xoá thành viên, xoá hội đồng)
 		const [round] = await q(

@@ -98,7 +98,8 @@
 	--font-display: 'Literata', Cambria, 'Times New Roman', serif;
 	--font-heading: 'Inter', system-ui, sans-serif;
 	--font-body: 'Inter', system-ui, sans-serif;
-	--font-mono: Consolas, ui-monospace, 'Cascadia Mono', 'Courier New', monospace; /* font hệ thống, không tải từ web */
+	--font-mono:
+		Consolas, ui-monospace, 'Cascadia Mono', 'Courier New', monospace; /* font hệ thống, không tải từ web */
 
 	--font-size-2xs: 0.6875rem; /* 11px */
 	--font-size-xs: 0.75rem; /* 12px */
@@ -263,20 +264,31 @@
 	   Dùng:  font: var(--type-title-md);
 	   Ánh xạ từ thang --font-size-* (thang đó giữ nguyên). Thứ tự trong shorthand:
 	   đậm / cỡ chữ / line-height  họ-chữ. Không đặt letter-spacing ở đây. */
-	--type-headline-lg: var(--font-weight-semibold) var(--font-size-4xl) / var(--line-height-tight) var(--font-heading); /* 36px */
-	--type-headline-md: var(--font-weight-semibold) var(--font-size-3xl) / var(--line-height-tight) var(--font-heading); /* 30px */
+	--type-headline-lg: var(--font-weight-semibold) var(--font-size-4xl) /
+		var(--line-height-tight) var(--font-heading); /* 36px */
+	--type-headline-md: var(--font-weight-semibold) var(--font-size-3xl) /
+		var(--line-height-tight) var(--font-heading); /* 30px */
 
-	--type-title-lg: var(--font-weight-semibold) var(--font-size-xl) / 1.3 var(--font-heading); /* 20px */
-	--type-title-md: var(--font-weight-semibold) var(--font-size-lg) / 1.35 var(--font-heading); /* 18px */
-	--type-title-sm: var(--font-weight-semibold) var(--font-size-base) / 1.4 var(--font-heading); /* 16px */
+	--type-title-lg: var(--font-weight-semibold) var(--font-size-xl) / 1.3
+		var(--font-heading); /* 20px */
+	--type-title-md: var(--font-weight-semibold) var(--font-size-lg) / 1.35
+		var(--font-heading); /* 18px */
+	--type-title-sm: var(--font-weight-semibold) var(--font-size-base) / 1.4
+		var(--font-heading); /* 16px */
 
-	--type-body-lg: var(--font-weight-normal) var(--font-size-base) / 1.6 var(--font-body); /* 16px */
-	--type-body-md: var(--font-weight-normal) var(--font-size-sm) / 1.55 var(--font-body); /* 14px */
-	--type-body-sm: var(--font-weight-normal) var(--font-size-xs) / 1.5 var(--font-body); /* 12px */
+	--type-body-lg: var(--font-weight-normal) var(--font-size-base) / 1.6
+		var(--font-body); /* 16px */
+	--type-body-md: var(--font-weight-normal) var(--font-size-sm) / 1.55
+		var(--font-body); /* 14px */
+	--type-body-sm: var(--font-weight-normal) var(--font-size-xs) / 1.5
+		var(--font-body); /* 12px */
 
-	--type-label-lg: var(--font-weight-semibold) var(--font-size-sm) / 1.3 var(--font-body); /* 14px — nút, tab */
-	--type-label-md: var(--font-weight-semibold) var(--font-size-xs) / 1.35 var(--font-body); /* 12px — nhãn trường, chip */
-	--type-label-sm: var(--font-weight-medium) var(--font-size-2xs) / 1.4 var(--font-body); /* 11px — chú thích nhỏ, badge */
+	--type-label-lg: var(--font-weight-semibold) var(--font-size-sm) / 1.3
+		var(--font-body); /* 14px — nút, tab */
+	--type-label-md: var(--font-weight-semibold) var(--font-size-xs) / 1.35
+		var(--font-body); /* 12px — nhãn trường, chip */
+	--type-label-sm: var(--font-weight-medium) var(--font-size-2xs) / 1.4
+		var(--font-body); /* 11px — chú thích nhỏ, badge */
 
 	/* === KHOẢNG CÁCH LẺ (xuất hiện hàng trăm lần dưới dạng px rời) === */
 	--space-1-5: 0.375rem; /* 6px */

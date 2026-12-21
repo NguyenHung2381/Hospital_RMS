@@ -2,7 +2,6 @@ const userService = require('./userService');
 const formCustomValueService = require('../forms/formCustomValueService');
 const { success, created, notFound, forbidden, sendWorkbook } = require('../../utils/response');
 const { buildUserListWorkbook } = require('./exports/userListWorkbook');
-const { createCrudController } = require('../../shared/crudController');
 const { hasPermission } = require('../../permissions/authz');
 const { departmentLimit } = require('../../permissions/actionScope');
 const { asyncHandler } = require('../../utils/asyncHandler');
@@ -13,8 +12,6 @@ const {
 	assertCanAssignRole,
 	assertCanManageUser,
 } = require('../access/privilegeGuard');
-
-const base = createCrudController(userService);
 
 // Chỉ được xem/sửa tài khoản ngoài khoa khi quyền users CỦA ĐÚNG THAO TÁC có
 // phạm vi 'all' (hoặc superuser): xem / xuất theo users:read, tạo theo
@@ -226,7 +223,6 @@ const exportExcel = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-	...base,
 	exportExcel,
 	getAll,
 	getById,

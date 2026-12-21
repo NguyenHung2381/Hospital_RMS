@@ -38,8 +38,16 @@ export function FormSection({ step, title, description, optional, children }: Pr
 
 export function SubGroup({ title, children }: { title: string; children: ReactNode }) {
 	return (
-		<div className={styles.subGroup}>
-			<div className={styles.subTitle}>{title}</div>
+		<div
+			className={styles.subGroup}
+			data-subgroup
+		>
+			<div
+				className={styles.subTitle}
+				data-subgroup-title
+			>
+				{title}
+			</div>
 			{children}
 		</div>
 	);

@@ -26,14 +26,10 @@ install(async (text, inputs) => {
 	if (/SELECT id, course_id, program_id, progress_status FROM course_enrollments/.test(text))
 		return [{ id: 'DK1', course_id: 'KH1', program_id: 'CT1', progress_status: state.current }];
 	if (/INSERT INTO job_execution_log/.test(text)) {
-		if (state.markOnce.has(`${inputs.job_name}:${inputs.dedupe_key}`)) {
-			const err = new Error('trùng');
-			// @ts-ignore — lỗi trùng khoá của driver pg (code + severity)
-			Object.assign(err, { code: '23505', severity: 'ERROR' });
-			throw err;
-		}
+		// ON CONFLICT DO NOTHING: trùng ⇒ 0 dòng; lần đầu ⇒ 1 dòng (rowsAffected = độ dài mảng)
+		if (state.markOnce.has(`${inputs.job_name}:${inputs.dedupe_key}`)) return [];
 		state.markOnce.add(`${inputs.job_name}:${inputs.dedupe_key}`);
-		return [];
+		return [{}];
 	}
 	return [];
 });

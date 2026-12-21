@@ -26,6 +26,7 @@ const systemSettingService = require('../settings/systemSettingService');
 const { deptAccountJoinSql, isDeptAccountJoinedSql } = require('../../utils/deptAccount');
 const { dateKey } = require('../../utils/vnDate');
 const { utcNowSql, vnParts } = require('../../utils/dbTime');
+const { hhmmToMin } = require('../../utils/sessionWindow');
 
 // Phân hệ Hội nghị tắt (MODULE_SEMINAR = 'false', như middlewares/moduleGuard) ⇒ không tạo
 // điểm danh hội nghị từ máy chấm công (H027)
@@ -35,11 +36,6 @@ const seminarModuleOn = async () =>
 const SEMINAR_PURPOSES = ['seminar', 'both'];
 const isSeminarPurpose = (purpose) => SEMINAR_PURPOSES.includes(purpose);
 const seminarDeviceSql = (alias = 'd') => `${alias}.purpose IN ('seminar', 'both')`;
-
-const hhmmToMin = (s) => {
-	const m = /^(\d{1,2}):(\d{2})/.exec(String(s || ''));
-	return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-};
 
 /** PIN trên máy → mã nhân viên (số nguyên dương) | null */
 const staffNumberFromPin = (pin) => {
@@ -79,29 +75,37 @@ const pickSeminar = (cands, date, minute, { earlyMin }) => {
 	return best?.c ?? null;
 };
 
-// Date UTC → { date: 'YYYY-MM-DD', minute } theo giờ Việt Nam
-
 /**
  * Cách hiểu PIN (H030): mã đã ghép với học viên, hoặc mã học viên (HV + 8 số) CÓ trong trainees,
  * thì chỉ tra theo học viên; còn lại mới hiểu là mã nhân viên. Tránh 1 lượt chấm của học viên
  * HV00000042 được ghi có mặt cho cán bộ mã 42.
+ * @param {(tid: string) => Promise<boolean>} traineeExists
  * @returns {Promise<{ tid: string|null, sn: number|null }>}
  */
-const interpretPin = async (pool, pin, linkedTraineeId = null) => {
+const interpretPin = async (traineeExists, pin, linkedTraineeId = null) => {
 	if (linkedTraineeId) return { tid: linkedTraineeId, sn: null };
 	const tid = traineeIdFromPin(pin);
-	if (tid) {
-		const t = await pool
-			.request()
-			.input('tid', sql.VarChar(20), tid)
-			.query('SELECT id FROM trainees WHERE id = @tid');
-		if (t.recordset.length) return { tid, sn: null };
-	}
+	if (tid && (await traineeExists(tid))) return { tid, sn: null };
 	return { tid: null, sn: staffNumberFromPin(pin) };
 };
 
-const candidatesFor = async (pool, pin, date, linkedTraineeId = null) => {
-	const { sn, tid } = await interpretPin(pool, pin, linkedTraineeId);
+// Học viên có trong trainees không — nhớ trong 1 lô (nhiều lượt chấm cùng PIN)
+const traineeExistsCached = (pool) => {
+	const cache = new Map();
+	return async (tid) => {
+		if (!cache.has(tid)) {
+			const t = await pool
+				.request()
+				.input('tid', sql.VarChar(20), tid)
+				.query('SELECT id FROM trainees WHERE id = @tid');
+			cache.set(tid, t.recordset.length > 0);
+		}
+		return cache.get(tid);
+	};
+};
+
+const candidatesFor = async (pool, traineeExists, pin, date, linkedTraineeId = null) => {
+	const { sn, tid } = await interpretPin(traineeExists, pin, linkedTraineeId);
 	if (!sn && !tid) return [];
 	const who = tid
 		? 'p.user_id IN (SELECT t.user_id FROM trainees t WHERE t.id = @tid AND t.user_id IS NOT NULL)'
@@ -143,14 +147,21 @@ const matchSeminarPunches = async (punches) => {
 			methodCache.set(eventType, (await attendanceMethods.forSeminarType(eventType)).device);
 		return methodCache.get(eventType);
 	};
+	const traineeExists = traineeExistsCached(pool);
 	const touched = new Set();
 	let matched = 0;
 	for (const punch of [...todo].sort((a, b) => Number(a.punched_at) - Number(b.punched_at))) {
 		try {
 			const { date, minute } = vnParts(punch.punched_at);
 			const cands = [];
-			for (const c of await candidatesFor(pool, punch.pin, date, punch.linked_trainee_id))
-				if (await deviceAllowed(c.event_type)) cands.push(c);
+			const found = await candidatesFor(
+				pool,
+				traineeExists,
+				punch.pin,
+				date,
+				punch.linked_trainee_id,
+			);
+			for (const c of found) if (await deviceAllowed(c.event_type)) cands.push(c);
 			const pick = pickSeminar(cands, date, minute, { earlyMin });
 			if (!pick) continue;
 			// Gắn lượt chấm TRƯỚC, chỉ khi chưa thuộc hội nghị nào (dòng bị khoá — lần nhập từ máy
@@ -186,32 +197,22 @@ const matchSeminarPunches = async (punches) => {
 	return matched;
 };
 
-/** Đọc lượt chấm theo id (kèm máy) rồi ghép — dùng sau khi máy gửi lượt mới */
-const loadPunches = async (pool, where, input) => {
-	const req = pool.request();
-	input(req);
-	return (
-		await req.query(`
-      SELECT p.id, p.pin, p.punched_at, p.seminar_id, d.serial_no, d.purpose,
-             l.trainee_id AS linked_trainee_id
-      FROM attendance_punches p JOIN attendance_devices d ON d.id = p.device_id
-      LEFT JOIN attendance_device_pin_links l ON l.id = ${coveringLinkId('p')}
-      WHERE ${seminarDeviceSql('d')} AND p.seminar_id IS NULL AND ${where}
-      ORDER BY p.punched_at LIMIT 5000`)
-	).recordset;
-};
-
 /**
  * Ghép lại lượt chưa ghép N ngày gần nhất — người tham dự / giờ hội nghị có thể được thêm,
  * sửa sau khi đã chấm, hoặc phương thức vừa được bật lại.
  */
 const rematchRecent = async (days = 7) => {
 	const pool = await getPool();
-	const punches = await loadPunches(
-		pool,
-		`p.punched_at >= ${utcNowSql} - make_interval(days => @days)`,
-		(r) => r.input('days', sql.Int, days),
-	);
+	const punches = (
+		await pool.request().input('days', sql.Int, days).query(`
+      SELECT p.id, p.pin, p.punched_at, p.seminar_id, d.serial_no, d.purpose,
+             l.trainee_id AS linked_trainee_id
+      FROM attendance_punches p JOIN attendance_devices d ON d.id = p.device_id
+      LEFT JOIN attendance_device_pin_links l ON l.id = ${coveringLinkId('p')}
+      WHERE ${seminarDeviceSql('d')} AND p.seminar_id IS NULL
+        AND p.punched_at >= ${utcNowSql} - make_interval(days => @days)
+      ORDER BY p.punched_at LIMIT 5000`)
+	).recordset;
 	return matchSeminarPunches(punches);
 };
 

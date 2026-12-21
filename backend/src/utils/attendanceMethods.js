@@ -34,9 +34,6 @@ const SEMINAR_KEYS = {
 };
 const SEMINAR_BY_TYPE_KEY = 'SEMINAR_CHECKIN_BY_TYPE';
 
-const TRAINING_LABEL = {
-	device: 'máy chấm công vân tay',
-};
 const SEMINAR_LABEL = {
 	qr: 'quét mã QR tại hội trường',
 	ticket: 'quét vé',
@@ -137,18 +134,6 @@ const courseAllowsSql = (c, method) => {
     (SELECT tt.attendance_methods FROM training_types tt WHERE tt.id = ${c}.training_type_id), ',')), true)`;
 };
 
-/** Chặn khi khóa học không dùng phương thức này (409 kèm lý do) */
-const assertTraining = (methods, method, system) => {
-	if (methods?.[method]) return;
-	const label = TRAINING_LABEL[method];
-	if (system && !system[method])
-		throw httpError(409, `Điểm danh bằng ${label} đang tắt trên toàn hệ thống.`);
-	throw httpError(
-		409,
-		`Khóa học này không điểm danh bằng ${label} (cấu hình ở loại hình đào tạo).`,
-	);
-};
-
 /**
  * Phương thức điểm danh của hội nghị theo loại (event_type) → { qr, ticket, device, manual: true }
  * @returns {Promise<{ qr: boolean, ticket: boolean, device: boolean, manual: true, system: any }>}
@@ -222,7 +207,6 @@ module.exports = {
 	forTypeValue,
 	forSession,
 	courseAllowsSql,
-	assertTraining,
 	forSeminarType,
 	assertSeminar,
 	publicSeminar,

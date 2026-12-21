@@ -1,4 +1,5 @@
-const { getPool, sql, withActorTransaction, nowSql, queryBatch } = require('../../../config/db');
+const { getPool, sql, withActorTransaction, nowSql } = require('../../../config/db');
+const { addSets } = require('../../../utils/sqlUpdate');
 const fs = require('fs');
 const { genTraineeId, randomId } = require('../../../utils/idGenerator');
 const { removeUploadedFile } = require('../../../utils/uploadPaths');
@@ -46,38 +47,36 @@ const getById = async (id, actor = null) => {
 /** @param {any} data @param {any} actorId @param {{ fetch?: boolean, actor?: any, onWrite?: (tx: any, id: string) => Promise<any> }} [opts] */
 const create = async (data, actorId, { fetch = true, actor = null, onWrite } = {}) => {
 	const result = await withActorTransaction(actorId, async (tx) => {
-		const r = await queryBatch(
-			tx
-				.request()
-				.input('new_id', sql.VarChar(20), await genTraineeId(tx, undefined, actorId))
-				.input('actor_id', sql.VarChar(20), actorId)
-				.input('full_name', sql.NVarChar(150), data.full_name)
-				.input('dob', sql.Date, data.dob || null)
-				.input('gender', sql.VarChar(10), normalizeGender(data.gender))
-				.input('national_id', sql.VarChar(20), data.national_id || null)
-				.input('phone', sql.VarChar(20), data.phone || null)
-				.input('email', sql.VarChar(100), data.email || null)
-				.input('address', sql.NVarChar(255), data.address || null)
-				.input('permanent_address', sql.NVarChar(255), data.permanent_address || null)
-				.input('trainee_type_id', sql.VarChar(20), data.trainee_type_id || null)
-				.input('department_id', sql.VarChar(20), data.department_id || null)
-				.input('national_id_issued_date', sql.Date, data.national_id_issued_date || null)
-				.input('national_id_issued_place', sql.NVarChar(200), data.national_id_issued_place || null)
-				.input('graduated_school', sql.NVarChar(200), data.graduated_school || null)
-				.input('graduated_year', sql.SmallInt, data.graduated_year || null)
-				.input('workplace', sql.NVarChar(200), data.workplace || null)
-				.input('position', sql.NVarChar(100), data.position || null)
-				.input('avatar_url', sql.NVarChar(500), data.avatar_url || null)
-				.input('qualification', sql.NVarChar(150), data.qualification || null)
-				.input('birth_province', sql.NVarChar(100), data.birth_province || null)
-				.input('graduated_date', sql.Date, data.graduated_date || null)
-				.input('degree_issued_date', sql.Date, data.degree_issued_date || null)
-				.input('legacy_code', sql.NVarChar(30), data.legacy_code || null)
-				.input('notes', sql.NVarChar(sql.MAX), data.notes || null)
-				.input('is_active', sql.Bit, data.is_active !== undefined ? !!data.is_active : true)
-				.input('is_employee', sql.Bit, !!data.is_employee),
-			[
-				`INSERT INTO trainees (
+		const newId = await genTraineeId(tx, undefined, actorId);
+		await tx
+			.request()
+			.input('new_id', sql.VarChar(20), newId)
+			.input('actor_id', sql.VarChar(20), actorId)
+			.input('full_name', sql.NVarChar(150), data.full_name)
+			.input('dob', sql.Date, data.dob || null)
+			.input('gender', sql.VarChar(10), normalizeGender(data.gender))
+			.input('national_id', sql.VarChar(20), data.national_id || null)
+			.input('phone', sql.VarChar(20), data.phone || null)
+			.input('email', sql.VarChar(100), data.email || null)
+			.input('address', sql.NVarChar(255), data.address || null)
+			.input('permanent_address', sql.NVarChar(255), data.permanent_address || null)
+			.input('trainee_type_id', sql.VarChar(20), data.trainee_type_id || null)
+			.input('department_id', sql.VarChar(20), data.department_id || null)
+			.input('national_id_issued_date', sql.Date, data.national_id_issued_date || null)
+			.input('national_id_issued_place', sql.NVarChar(200), data.national_id_issued_place || null)
+			.input('graduated_school', sql.NVarChar(200), data.graduated_school || null)
+			.input('graduated_year', sql.SmallInt, data.graduated_year || null)
+			.input('workplace', sql.NVarChar(200), data.workplace || null)
+			.input('position', sql.NVarChar(100), data.position || null)
+			.input('avatar_url', sql.NVarChar(500), data.avatar_url || null)
+			.input('qualification', sql.NVarChar(150), data.qualification || null)
+			.input('birth_province', sql.NVarChar(100), data.birth_province || null)
+			.input('graduated_date', sql.Date, data.graduated_date || null)
+			.input('degree_issued_date', sql.Date, data.degree_issued_date || null)
+			.input('legacy_code', sql.NVarChar(30), data.legacy_code || null)
+			.input('notes', sql.NVarChar(sql.MAX), data.notes || null)
+			.input('is_active', sql.Bit, data.is_active !== undefined ? !!data.is_active : true)
+			.input('is_employee', sql.Bit, !!data.is_employee).query(`INSERT INTO trainees (
         id, full_name, dob, gender, national_id, phone, email, address, permanent_address, trainee_type_id, department_id,
         national_id_issued_date, national_id_issued_place, graduated_school, graduated_year, workplace, position, avatar_url,
         qualification, notes, is_active, is_employee,
@@ -90,11 +89,7 @@ const create = async (data, actorId, { fetch = true, actor = null, onWrite } = {
         @qualification, @notes, @is_active, @is_employee,
         @birth_province, @graduated_date, @degree_issued_date, @legacy_code,
         @actor_id
-      )`,
-				`SELECT @new_id AS id`,
-			],
-		);
-		const newId = r.recordset[0].id;
+      )`);
 		if (onWrite) await onWrite(tx, newId);
 		return {
 			id: newId,
@@ -122,58 +117,35 @@ const update = async (id, data, actorId, { actor = null, onWrite } = {}) => {
 	];
 	const req = { input: (...a) => params.push(a) };
 
-	/** @type {Array<[string, any]>} [cột, kiểu SQL] */
-	const simpleFields = [
-		['full_name', sql.NVarChar(150)],
-		['national_id', sql.VarChar(20)],
-		['phone', sql.VarChar(20)],
-		['email', sql.VarChar(100)],
-		['address', sql.NVarChar(255)],
-		['permanent_address', sql.NVarChar(255)],
-		['trainee_type_id', sql.VarChar(20)],
-		['department_id', sql.VarChar(20)],
-		['national_id_issued_place', sql.NVarChar(200)],
-		['graduated_school', sql.NVarChar(200)],
-		['workplace', sql.NVarChar(200)],
-		['position', sql.NVarChar(100)],
-		['avatar_url', sql.NVarChar(500)],
-		['qualification', sql.NVarChar(150)],
-		['notes', sql.NVarChar(sql.MAX)],
-		['birth_province', sql.NVarChar(100)],
-		['legacy_code', sql.NVarChar(30)],
-		['graduated_date', sql.Date],
-		['degree_issued_date', sql.Date],
-	];
-	for (const [field, type] of simpleFields) {
-		if (data[field] !== undefined) {
-			sets.push(`${field} = @${field}`);
-			req.input(field, type, data[field] || null);
-		}
-	}
-	if (data.gender !== undefined) {
-		sets.push('gender = @gender');
-		req.input('gender', sql.VarChar(10), normalizeGender(data.gender));
-	}
-	if (data.is_active !== undefined) {
-		sets.push('is_active = @is_active');
-		req.input('is_active', sql.Bit, !!data.is_active);
-	}
-	if (data.is_employee !== undefined) {
-		sets.push('is_employee = @is_employee');
-		req.input('is_employee', sql.Bit, !!data.is_employee);
-	}
-	if (data.dob !== undefined) {
-		sets.push('dob = @dob');
-		req.input('dob', sql.Date, data.dob || null);
-	}
-	if (data.national_id_issued_date !== undefined) {
-		sets.push('national_id_issued_date = @national_id_issued_date');
-		req.input('national_id_issued_date', sql.Date, data.national_id_issued_date || null);
-	}
-	if (data.graduated_year !== undefined) {
-		sets.push('graduated_year = @graduated_year');
-		req.input('graduated_year', sql.SmallInt, data.graduated_year || null);
-	}
+	const orNull = { orNull: true };
+	const bool = { map: (v) => !!v };
+	addSets(req, sets, data, {
+		full_name: [sql.NVarChar(150), orNull],
+		national_id: [sql.VarChar(20), orNull],
+		phone: [sql.VarChar(20), orNull],
+		email: [sql.VarChar(100), orNull],
+		address: [sql.NVarChar(255), orNull],
+		permanent_address: [sql.NVarChar(255), orNull],
+		trainee_type_id: [sql.VarChar(20), orNull],
+		department_id: [sql.VarChar(20), orNull],
+		national_id_issued_place: [sql.NVarChar(200), orNull],
+		graduated_school: [sql.NVarChar(200), orNull],
+		workplace: [sql.NVarChar(200), orNull],
+		position: [sql.NVarChar(100), orNull],
+		avatar_url: [sql.NVarChar(500), orNull],
+		qualification: [sql.NVarChar(150), orNull],
+		notes: [sql.NVarChar(sql.MAX), orNull],
+		birth_province: [sql.NVarChar(100), orNull],
+		legacy_code: [sql.NVarChar(30), orNull],
+		graduated_date: [sql.Date, orNull],
+		degree_issued_date: [sql.Date, orNull],
+		gender: [sql.VarChar(10), { map: normalizeGender }],
+		is_active: [sql.Bit, bool],
+		is_employee: [sql.Bit, bool],
+		dob: [sql.Date, orNull],
+		national_id_issued_date: [sql.Date, orNull],
+		graduated_year: [sql.SmallInt, orNull],
+	});
 
 	const found = await withActorTransaction(actorId, async (tx) => {
 		const r = tx.request();

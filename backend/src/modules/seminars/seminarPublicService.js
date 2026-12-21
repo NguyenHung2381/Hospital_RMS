@@ -1,9 +1,7 @@
 /**
- * seminarParticipantService.js — người tham dự / được cử đi + cấp CME.
- *
- * Số quyết định CME (SQĐ) sinh qua genCmeNo (utils/idGenerator): dãy chạy theo NĂM, 1..N liên
- * tục cho mọi hội nghị trong năm; sang năm mới reset. Cấp nhiều người một lần
- * thì cấp tuần tự trong 1 transaction để giữ dãy liền mạch.
+ * seminarPublicService.js — phần công khai (không đăng nhập) của hội nghị: trang đăng ký qua
+ * QR, tra cứu nhân viên / vé, vé QR (lịch, thẻ PNG, gửi mail), làm bài kiểm tra theo vé,
+ * ban tổ chức quét vé điểm danh. Dùng chung với QR chung của đề (seminarTestQrService).
  */
 const crypto = require('crypto');
 const {
@@ -756,9 +754,7 @@ module.exports = {
 	// QR chung của đề (seminarTestQrService)
 	SEMINAR_PUBLIC_COLS,
 	REG_OPEN_SQL,
-	HOSPITAL,
 	findStaff,
-	realEmail,
 	loadParticipantTests,
 	withHolder,
 	ticketTest,

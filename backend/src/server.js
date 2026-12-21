@@ -80,6 +80,28 @@ const startWorker = () => {
 	);
 };
 
+// Ghi / thay dòng VITE_API_PORT trong frontend/.env (chỉ khi có thư mục frontend cạnh backend).
+const VITE_PORT_LINE = /^VITE_API_PORT=.*$/m;
+const syncClientPort = (port) => {
+	const fs = require('fs');
+	const clientEnvPath = path.resolve(__dirname, '../../frontend/.env');
+	if (!fs.existsSync(path.dirname(clientEnvPath))) return;
+	const line = `VITE_API_PORT=${port}`;
+	let envContent = '';
+	try {
+		envContent = fs.readFileSync(clientEnvPath, 'utf8');
+	} catch (err) {
+		if (/** @type {NodeJS.ErrnoException} */ (err).code !== 'ENOENT') throw err; // chưa có .env ⇒ tạo mới
+	}
+	const trimmed = envContent.trim();
+	const newContent = VITE_PORT_LINE.test(envContent)
+		? envContent.replace(VITE_PORT_LINE, line)
+		: `${trimmed ? `${trimmed}\n` : ''}${line}\n`;
+	if (envContent === newContent) return;
+	fs.writeFileSync(clientEnvPath, newContent);
+	logger.info(`✅ Đã tự động đồng bộ Port ${port} sang thư mục client`);
+};
+
 const startStandalone = async () => {
 	try {
 		// Migration + kiểm tra CSDL phân quyền + đồng bộ danh mục quyền trước khi
@@ -108,26 +130,7 @@ const startStandalone = async () => {
 			// cấu hình ngoài thư mục của mình trên máy chủ thật.
 			if (process.env.NODE_ENV !== 'production')
 				try {
-					const fs = require('fs');
-					const clientEnvPath = path.resolve(__dirname, '../../frontend/.env');
-					if (fs.existsSync(path.dirname(clientEnvPath))) {
-						let envContent = '';
-						if (fs.existsSync(clientEnvPath)) {
-							envContent = fs.readFileSync(clientEnvPath, 'utf8');
-						}
-						let newContent = envContent;
-						if (newContent.match(/^VITE_API_PORT=.*$/m)) {
-							newContent = newContent.replace(/^VITE_API_PORT=.*$/m, `VITE_API_PORT=${PORT}`);
-						} else {
-							newContent = newContent.trim()
-								? newContent.trim() + `\nVITE_API_PORT=${PORT}\n`
-								: `VITE_API_PORT=${PORT}\n`;
-						}
-						if (envContent !== newContent) {
-							fs.writeFileSync(clientEnvPath, newContent);
-							logger.info(`✅ Đã tự động đồng bộ Port ${PORT} sang thư mục client`);
-						}
-					}
+					syncClientPort(PORT);
 				} catch (err) {
 					logger.warn(`⚠️  Không thể đồng bộ port sang client/.env: ${err.message}`);
 				}

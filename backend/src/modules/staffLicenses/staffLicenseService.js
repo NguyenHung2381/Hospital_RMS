@@ -6,6 +6,7 @@ const {
 	queryAll,
 	nowSql,
 	ilike,
+	updateReturning,
 } = require('../../config/db');
 const { randomId } = require('../../utils/idGenerator');
 const { broadcast } = require('../events/eventService');
@@ -87,11 +88,6 @@ const withFields = (row) => {
 	return { ...rest, field_ids: csv ? String(csv).split(',') : [] };
 };
 
-/**
- * Ghi đè lĩnh vực chuyên môn của người (undefined = không đổi). Mỗi câu 1 lệnh (PG không nhận
- * nhiều câu trong 1 prepared statement).
- * @param {string} userId @param {unknown} ids @param {string} actorId
- */
 /** Kiểm lĩnh vực trước khi ghi hồ sơ — mã sai thì báo 400, không để hồ sơ ghi xong một nửa. */
 const assertFieldIds = async (ids) => {
 	if (!Array.isArray(ids)) return;
@@ -111,6 +107,11 @@ const assertFieldIds = async (ids) => {
 		throw httpError(400, 'Lĩnh vực hành nghề không hợp lệ — vui lòng chọn lại từ danh mục.');
 };
 
+/**
+ * Ghi đè lĩnh vực chuyên môn của người (undefined = không đổi). Mỗi câu 1 lệnh (PG không nhận
+ * nhiều câu trong 1 prepared statement).
+ * @param {string} userId @param {unknown} ids @param {string} actorId
+ */
 const setFields = async (userId, ids, actorId) => {
 	if (!Array.isArray(ids)) return;
 	const list = [...new Set(ids.filter((x) => typeof x === 'string' && x).map(String))];
@@ -268,10 +269,9 @@ const create = async (data, actorId) => {
       INSERT INTO staff_practice_licenses (${cols.join(', ')})
       VALUES (${vals.join(', ')});
     `);
-	const id = newId;
 	await setFields(data.user_id, data.field_ids, actorId);
 	broadcast('update', { entity: 'staff_license' });
-	return getById(id);
+	return getById(newId);
 };
 
 const update = async (id, data, actorId) => {
@@ -288,11 +288,11 @@ const update = async (id, data, actorId) => {
 		}
 	}
 
-	await req.query(`UPDATE staff_practice_licenses SET ${sets.join(', ')} WHERE id = @id`);
-	if (data.field_ids !== undefined) {
-		const cur = await getById(id);
-		if (cur) await setFields(cur.user_id, data.field_ids, actorId);
-	}
+	const upd = await req.query(
+		updateReturning(`UPDATE staff_practice_licenses SET ${sets.join(', ')}`, 'id = @id', 'user_id'),
+	);
+	const cur = upd.recordset?.[0];
+	if (data.field_ids !== undefined && cur) await setFields(cur.user_id, data.field_ids, actorId);
 	broadcast('update', { entity: 'staff_license' });
 	return getById(id);
 };
@@ -317,5 +317,4 @@ module.exports = {
 	update,
 	remove,
 	fieldDefs,
-	PRACTITIONER_TITLES,
 };

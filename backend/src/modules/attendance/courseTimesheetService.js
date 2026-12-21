@@ -23,6 +23,7 @@ const {
 const { utcColVnWallSql } = require('../../utils/dbTime');
 const { addDays } = require('../../utils/attendanceShift');
 const { todayKeyVN } = require('../../utils/vnDate');
+const { hhmmToMin } = require('../../utils/sessionWindow');
 const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
 const { LEAVE_OF_SESSION_SQL } = require('../training/courses/sessionLeaveSql');
 const { INTERNAL_TRAINEE_SQL } = require('../training/trainees/traineeInternal');
@@ -91,11 +92,6 @@ const count = (totals, code) => {
 	if (code in totals) totals[code] += 1;
 };
 
-const toMin = (hm) => {
-	const m = /^(\d{1,2}):(\d{2})/.exec(String(hm || ''));
-	return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-};
-
 /** Ô buổi học của từng lượt ghi danh (hàm thuần — test riêng) */
 const sessionGrid = (enrollmentIds, cells, today) => {
 	const grid = new Map(
@@ -108,7 +104,7 @@ const sessionGrid = (enrollmentIds, cells, today) => {
 		g.cells[c.session_id] = code;
 		count(g.totals, code);
 		if (c.in_hm || c.out_hm) {
-			const [inMin, startMin] = [toMin(c.in_hm), toMin(c.start_time)];
+			const [inMin, startMin] = [hhmmToMin(c.in_hm), hhmmToMin(c.start_time)];
 			const late = code === 'late' && inMin !== null && startMin !== null ? inMin - startMin : null;
 			g.times[c.session_id] = {
 				check_in: c.in_hm ?? null,
@@ -181,7 +177,7 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
 	const today = todayKeyVN();
 	const range = resolveRange(course, { from, to }, today);
 	const mode = course.attendance_mode;
-	const bySession = usesSessions(mode) && mode !== 'none';
+	const bySession = usesSessions(mode);
 	const byShift = usesShifts(mode);
 
 	const progFilter = programId ? ' AND e.program_id = @program_id' : '';
@@ -276,18 +272,10 @@ const getCourseTimesheet = async (courseId, { programId = null, from, to } = {})
               AND t.id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`,
 					)
 					.then((r) => r.recordset),
-				shiftService.planForRange(range.from, range.to),
-				leaveRequestService.coveringRange(range.from, range.to),
+				shiftService.planForRange(range.from, range.to, undefined, traineeIds),
+				leaveRequestService.coveringRange(range.from, range.to, undefined, traineeIds),
 			]);
-			const ids = new Set(traineeIds);
-			dGrid = shiftGrid({
-				courseId,
-				dates: days,
-				traineeIds,
-				records,
-				plan,
-				leaves: leaves.filter((l) => ids.has(l.trainee_id)),
-			});
+			dGrid = shiftGrid({ courseId, dates: days, traineeIds, records, plan, leaves });
 		}
 	}
 

@@ -27,8 +27,6 @@ const lockError = (what) =>
 		code: 'ID_LOCK_TIMEOUT',
 	});
 
-const isIdLockTimeout = (err) => err?.code === 'ID_LOCK_TIMEOUT';
-
 // Gọi qua db.lockResource để test thay được.
 const lock = async (tx, resource, what, timeoutMs = LOCK_TIMEOUT_MS) => {
 	if (!(await db.lockResource(tx, resource, timeoutMs))) throw lockError(what);
@@ -457,7 +455,6 @@ module.exports = {
 	genSeq2Id,
 	randomHex32,
 	nextId,
-	isIdLockTimeout,
 	todayCompactVN,
 	genClassSessionId,
 	genCertificateId,

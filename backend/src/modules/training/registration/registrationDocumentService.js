@@ -16,6 +16,7 @@ const { vnWall } = require('../../../utils/dbTime');
 /** @type {typeof import('pizzip')} */
 const PizZip = lazyRequire('pizzip');
 const { parseDuration } = require('../../../utils/trainingDuration');
+const { stripDiacritics } = require('../../../utils/vietnameseText');
 const { endOf } = require('../courses/rotationPlanner');
 // require muộn: practiceDocumentService kéo theo module CSDL của hồ sơ thực hành
 const practiceDocs = () => require('../courses/practiceDocumentService');
@@ -76,11 +77,7 @@ const className = (courseName, programName) => {
 };
 
 const slug = (s) =>
-	str(s)
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/đ/g, 'd')
-		.replace(/Đ/g, 'D')
+	stripDiacritics(str(s))
 		.replace(/[^A-Za-z0-9]+/g, '-')
 		.replace(/^-+|-+$/g, '');
 // Tên lớp rút gọn: tối đa ~40 ký tự, cắt ở ranh giới từ

@@ -302,23 +302,8 @@ const attach = async (reg, kind, file, actorId) => {
 };
 
 /**
- * Nộp cả bộ file khi gửi đăng ký — lần lượt theo thứ tự loại của đối tượng.
- * @param {{ enrollment_id: string, source: string, course_kind?: string, trainee_id?: string | null }} reg
- * @param {Record<string, any>} byKind
- * @param {string | null} actorId
- */
-const attachAll = async (reg, byKind, actorId) => {
-	const out = [];
-	for (const def of kindsFor(reg.source, reg.course_kind)) {
-		const file = byKind?.[def.key];
-		if (file) out.push(await attach(reg, def.key, file, actorId));
-	}
-	return out;
-};
-
-/**
- * Như attachAll nhưng không dừng ở loại đầu tiên bị lỗi: gắn từng loại riêng, gom lại loại
- * nào chưa gắn được. Dùng khi gửi đăng ký công khai — lúc này lượt ghi danh + bản khai đã lưu,
+ * Nộp cả bộ file khi gửi đăng ký — lần lượt theo thứ tự loại của đối tượng, không dừng ở loại
+ * đầu tiên bị lỗi: gắn từng loại riêng, gom lại loại nào chưa gắn được. Dùng khi gửi đăng ký công khai — lúc này lượt ghi danh + bản khai đã lưu,
  * nên lỗi một giấy tờ phải trả về mã đăng ký kèm danh sách giấy tờ cần nộp lại (qua Tra cứu
  * đơn), không được làm cả lượt "thất bại" rồi để người đăng ký gửi lại thành đơn trùng.
  * @param {{ enrollment_id: string, source: string, course_kind?: string, trainee_id?: string | null }} reg
@@ -352,6 +337,5 @@ module.exports = {
 	summarize,
 	describe,
 	attach,
-	attachAll,
 	attachEach,
 };

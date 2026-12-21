@@ -19,8 +19,9 @@ const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { desiredTrainees } = require('./desiredTrainees');
 const { isTrainingPurpose } = require('./devicePurpose');
 const { utcNowSql } = require('../../utils/dbTime');
+const { parseFingers } = require('./devicePinLinkService');
 
-const PIN_RE = /^[0-9A-Za-z]{1,24}$/;
+const { PIN_RE, pinOfCommand } = protocol;
 const MAX_DELETE = 500;
 // Máy hỏi lệnh ≈ 10–30 giây/lần; quá số phút này coi như mất kết nối ⇒ không cho xoá
 const ONLINE_MIN = 10;
@@ -49,9 +50,6 @@ const requireUsable = (d) => {
 			`Máy đang mất kết nối (quá ${ONLINE_MIN} phút chưa liên lạc) — lệnh sẽ không tới máy. Kiểm tra máy rồi thử lại.`,
 		);
 };
-
-/** Mã trong lệnh xoá người dùng (DATA DELETE USERINFO PIN=… / DATA DEL_USER PIN=…) */
-const pinOfCommand = (command) => /\bPIN=([^\t\s]+)/.exec(command || '')?.[1] ?? null;
 
 /** Lệnh còn chờ máy nhận / làm của 1 máy */
 const pendingCommands = async (runner, deviceId) =>
@@ -137,7 +135,7 @@ const listPeople = async (deviceId) => {
 	const lastCheck = m.last_check_sent_at ? new Date(m.last_check_sent_at).getTime() : null;
 	const people = rows.recordset.map((r) => {
 		const fingers = new Set((r.finger_indexes || []).map(Number));
-		for (const k of Object.keys(parseJson(r.fp_hashes))) fingers.add(Number(k));
+		for (const k of Object.keys(parseFingers(r.fp_hashes))) fingers.add(Number(k));
 		// trainee: mã học viên (hệ thống đẩy / 8 số của mã HV) · linked: mã cũ đã ghép với học viên
 		const match = r.managed_trainee_id
 			? 'trainee'
@@ -197,15 +195,6 @@ const listPeople = async (deviceId) => {
 		last_received_at: m.last_received_at ?? null,
 		people,
 	};
-};
-
-const parseJson = (s) => {
-	try {
-		const o = JSON.parse(s || '{}');
-		return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
-	} catch {
-		return {};
-	}
 };
 
 /** Máy gửi lại toàn bộ người dùng + vân tay (lệnh CHECK) */

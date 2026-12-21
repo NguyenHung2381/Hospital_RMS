@@ -65,7 +65,9 @@ const secretBox = require('../../src/utils/secretBox');
 const svc = require('../../src/modules/auth/passwordResetService');
 
 const doReset = async (login, id) => {
-	otps.set(id, { code_hash: secretBox.keyedHash('123456') });
+	otps.set(id, {
+		code_hash: secretBox.keyedHash('123456', secretBox.HASH_PURPOSE.PASSWORD_RESET_OTP),
+	});
 	await svc.resetPassword(login, '123456', 'Matkhau#2026x');
 };
 

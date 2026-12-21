@@ -170,7 +170,6 @@ module.exports = {
 	ETHICS_FILE_EXTENSIONS,
 	notify,
 	toDate,
-	toTime,
 	toText,
 	cleanFields,
 	assertUniqueNo,

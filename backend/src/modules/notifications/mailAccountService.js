@@ -4,6 +4,7 @@ const secretBox = require('../../utils/secretBox');
 const logger = require('../../config/logger');
 const { isUniqueViolation, isMissingTable } = require('../../utils/dbErrors');
 const { TASK_KEYS, DEFAULT_TASK } = require('./mailTasks');
+const { EMAIL_RE } = require('../settings/systemSettingService');
 
 // Tài khoản gửi email (bảng mail_accounts, migration 2027-03-03_tai_khoan_gui_email.sql) —
 // quản lý ở Cấu hình hệ thống → Email → Tài khoản phụ. App password mã hóa bằng secretBox
@@ -13,7 +14,6 @@ const { TASK_KEYS, DEFAULT_TASK } = require('./mailTasks');
 // Đọc khi gửi qua loadActive() (cache 15 giây / worker — sửa ở worker này có hiệu lực ngay,
 // worker khác chậm tối đa 15 giây).
 
-const EMAIL_RE = /^[^\s@<>"'(),;:\\]+@[^\s@<>"'(),;:\\]+\.[^\s@<>"'(),;:\\]+$/;
 const VALID_TASKS = new Set([...TASK_KEYS, DEFAULT_TASK]);
 
 const boxOf = (id) => ({ purpose: secretBox.BOX_PURPOSE.MAIL_ACCOUNT, id });

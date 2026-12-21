@@ -1,5 +1,5 @@
 const { getPool, sql } = require('../config/db');
-const cacheBus = require('../utils/cacheBus');
+const { createLocalCache } = require('./localCache');
 
 // Lớp xác thực thứ 2 cho các API cần token: JWT (middlewares/auth.js) chỉ xác
 // minh được chữ ký + hạn dùng — không biết tài khoản có vừa bị vô hiệu hóa
@@ -7,30 +7,10 @@ const cacheBus = require('../utils/cacheBus');
 // DB mỗi request, đủ ngắn để việc vô hiệu hóa tài khoản có hiệu lực gần như
 // ngay, thay vì phải chờ token tự hết hạn (tối đa 8h). Khóa tạm do đăng nhập
 // sai (locked_until) cố ý không xét ở đây — xem middlewares/auth.js.
-const _cache = new Map(); // user_id → { status: { isActive, roleId, departmentId, accountExpiresAt, tokenVersion, mustChangePassword, tempPasswordIssuedAt, totpEnabled, twofaRequiredSince }, ts }
-const TTL_MS = 60 * 1000;
-
-const get = (userId) => {
-	const entry = _cache.get(userId);
-	if (entry && Date.now() - entry.ts < TTL_MS) return entry.status;
-	return null;
-};
-
-const set = (userId, status) => {
-	_cache.set(userId, { status, ts: Date.now() });
-};
-
-const clearLocal = (userId) => {
-	if (userId) _cache.delete(userId);
-	else _cache.clear();
-};
-
-// Xóa cache ở instance này VÀ báo các instance khác (utils/cacheBus.js).
-const clear = (userId) => {
-	clearLocal(userId);
-	cacheBus.publish('userStatus', userId ?? null);
-};
-cacheBus.register('userStatus', clearLocal);
+// user_id → { isActive, roleId, departmentId, accountExpiresAt, tokenVersion, mustChangePassword,
+// tempPasswordIssuedAt, totpEnabled, twofaRequiredSince }. clear(userId) xóa ở instance này VÀ
+// báo các instance khác.
+const { get, set, clear } = createLocalCache('userStatus', 60 * 1000);
 
 const load = async (userId) => {
 	const cached = get(userId);

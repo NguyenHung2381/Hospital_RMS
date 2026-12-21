@@ -1,5 +1,3 @@
-const crypto = require('crypto');
-
 // Chính sách mật khẩu dùng chung cho MỌI nơi đặt mật khẩu: tự đổi mật khẩu,
 // quản trị tạo tài khoản / đặt lại mật khẩu. Trước đây mỗi nơi một kiểu (5, 6
 // hoặc 8 ký tự) nên quản trị đặt được mật khẩu yếu hơn người dùng tự đặt.
@@ -94,26 +92,10 @@ const passwordRule =
 // này (mật khẩu mặc định riêng, traineeAccountService).
 const defaultPassword = (username) => String(username);
 
-// Mật khẩu tạm ngẫu nhiên: 12 ký tự (~70 bit) từ crypto.randomInt, luôn đạt
-// checkPassword. Còn dùng khi đặt lại mật khẩu tài khoản học viên. Bỏ ký tự dễ
-// nhầm (0/O, 1/l/I) để đọc lại được.
-const TEMP_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-const TEMP_LENGTH = 12;
-
-const generateTempPassword = (username = undefined) => {
-	for (;;) {
-		let pw = '';
-		for (let i = 0; i < TEMP_LENGTH; i++)
-			pw += TEMP_ALPHABET[crypto.randomInt(TEMP_ALPHABET.length)];
-		if (!checkPassword(pw, { username })) return pw;
-	}
-};
-
 module.exports = {
 	MIN_LENGTH,
 	PASSWORD_MAX_AGE_DAYS,
 	checkPassword,
 	passwordRule,
 	defaultPassword,
-	generateTempPassword,
 };

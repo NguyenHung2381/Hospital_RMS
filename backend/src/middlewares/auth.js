@@ -4,8 +4,6 @@ const permCache = require('../permissions/permissionCache');
 const userStatusCache = require('../permissions/userStatusCache');
 const { isKnownKey } = require('../permissions/catalog');
 const logger = require('../config/logger');
-// Hàm hỏi quyền thuần — re-export bên dưới cho code cũ còn require từ đây
-const { hasPermission, scopeOf, isDeadlineBound } = require('../permissions/authz');
 const { twoFactorState } = require('../permissions/twoFactorPolicy');
 const tempPasswordPolicy = require('../permissions/tempPasswordPolicy');
 
@@ -194,7 +192,4 @@ module.exports = {
 	TWO_FACTOR_REQUIRED,
 	authenticate,
 	authorizePermission,
-	hasPermission,
-	scopeOf,
-	isDeadlineBound,
 };

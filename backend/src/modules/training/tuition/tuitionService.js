@@ -71,9 +71,16 @@ const loadPayments = async (pool, enrollmentIds) => {
 	).recordset;
 };
 
-const withSummary = (rows, payments) =>
-	rows.map((r) => {
-		const own = payments.filter((p) => p.enrollment_id === r.enrollment_id);
+const withSummary = (rows, payments) => {
+	// Gom khoản nộp theo lượt ghi danh 1 lần (giữ thứ tự trong nhóm), không lọc lại cho từng dòng
+	const byEnrollment = new Map();
+	for (const p of payments) {
+		const list = byEnrollment.get(p.enrollment_id);
+		if (list) list.push(p);
+		else byEnrollment.set(p.enrollment_id, [p]);
+	}
+	return rows.map((r) => {
+		const own = byEnrollment.get(r.enrollment_id) ?? [];
 		const { trainee_user_id: _u, staff_user_id: _s, has_fee_row: _h, ...rest } = r;
 		return {
 			...rest,
@@ -82,6 +89,7 @@ const withSummary = (rows, payments) =>
 			payments: own,
 		};
 	});
+};
 
 const feeRowOf = async (pool, enrollmentId) =>
 	(
@@ -92,9 +100,12 @@ const feeRowOf = async (pool, enrollmentId) =>
 	).recordset[0] ?? null;
 
 const summaryOf = async (pool, enrollmentId) => {
-	const row = await feeRowOf(pool, enrollmentId);
+	const [row, payments] = await Promise.all([
+		feeRowOf(pool, enrollmentId),
+		loadPayments(pool, [enrollmentId]),
+	]);
 	if (!row) throw notFound('Không tìm thấy lượt ghi danh.');
-	const [item] = withSummary([row], await loadPayments(pool, [enrollmentId]));
+	const [item] = withSummary([row], payments);
 	return { row, item };
 };
 
@@ -141,11 +152,18 @@ const traineeUsers = (row) => [
 /** Khoản học phí của các khóa mình đã được duyệt + thông tin chuyển khoản. */
 const listMine = async (userId) => {
 	const pool = await getPool();
-	const rows = (
-		await pool.request().input('uid', sql.VarChar(20), userId).query(`${FEE_SELECT}
+	const [rows, bank] = await Promise.all([
+		pool
+			.request()
+			.input('uid', sql.VarChar(20), userId)
+			.query(
+				`${FEE_SELECT}
       WHERE e.status = 'approved' AND c.status <> 'cancelled' AND ${TRAINEE_OF_USER_SQL('t')}
-      ORDER BY c.start_date DESC, e.registered_at DESC`)
-	).recordset;
+      ORDER BY c.start_date DESC, e.registered_at DESC`,
+			)
+			.then((r) => r.recordset),
+		getBankInfo(),
+	]);
 	// Khoản bị từ chối mà học viên đã gỡ (hidden_at — cancelMine) không hiện ở cổng học viên;
 	// phòng Đào tạo vẫn thấy (lịch sử duyệt). Khoản bị từ chối không tính vào số đã / đang nộp.
 	const payments = (
@@ -157,7 +175,7 @@ const listMine = async (userId) => {
 	const items = withSummary(rows, payments).filter(
 		(i) => i.state !== 'no_fee' || i.payments.length,
 	);
-	return { bank: await getBankInfo(), items };
+	return { bank, items };
 };
 
 // Lượt ghi danh phải là của mình và đã được duyệt

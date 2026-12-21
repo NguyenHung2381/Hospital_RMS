@@ -303,16 +303,17 @@ const listLogs = async (q) => {
 		if (q.actorId) req.input('actor_id', sql.VarChar(20), q.actorId);
 		return req;
 	};
-	const rows = await bind().input('offset', sql.Int, q.offset).input('limit', sql.Int, q.limit)
-		.query(`
+	const [rows, total] = await Promise.all([
+		bind().input('offset', sql.Int, q.offset).input('limit', sql.Int, q.limit).query(`
     SELECT l.*, a.label AS account_label, u.full_name AS actor_name
     FROM signing_logs l
     LEFT JOIN signing_accounts a ON a.id = l.account_id
     LEFT JOIN users u ON u.id = l.actor_id
     WHERE ${w}
     ORDER BY l.created_at DESC, l.id DESC
-    ${q.fetchClause}`);
-	const total = await bind().query(`SELECT COUNT(*) AS n FROM signing_logs l WHERE ${w}`);
+    ${q.fetchClause}`),
+		bind().query(`SELECT COUNT(*) AS n FROM signing_logs l WHERE ${w}`),
+	]);
 	return { rows: rows.recordset, total: Number(total.recordset[0]?.n ?? 0) };
 };
 

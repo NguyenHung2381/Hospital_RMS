@@ -10,7 +10,8 @@ process.env.UPLOADS_DIR = root;
 const express = require('express');
 // Cấu hình hệ thống không cần DB — dùng mặc định của utils/uploadPolicy.js
 require('../../src/modules/settings/systemSettingService').getValue = async () => undefined;
-const { publicUpload, moveUploadedFiles } = require('../../src/middlewares/uploadPublic');
+const { publicUpload } = require('../../src/middlewares/uploadPublic');
+const { moveUploadedFiles } = require('../../src/utils/uploadPaths');
 
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
 const tmpDir = path.join(root, '_tmp', 'public');

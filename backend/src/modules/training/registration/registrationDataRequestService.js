@@ -30,7 +30,6 @@ const REQUEST_TYPES = Object.freeze({
 	other: 'Yêu cầu khác',
 });
 const TYPE_KEYS = Object.keys(REQUEST_TYPES);
-const STATUSES = ['open', 'done', 'rejected'];
 const RESOLVED = ['done', 'rejected'];
 const CONTENT_MAX = 1000;
 // Mỗi bản khai tối đa ngần này yêu cầu đang chờ cùng lúc (chặn spam một đơn)
@@ -351,12 +350,7 @@ const notifyResolved = (to, { fullName, courseName, type, status, resolution }) 
 };
 
 module.exports = {
-	REQUEST_TYPES,
 	TYPE_KEYS,
-	STATUSES,
-	RESOLVED,
-	CONTENT_MAX,
-	MAX_OPEN_PER_REGISTRATION,
 	listForRegistration,
 	create,
 	list,

@@ -362,16 +362,19 @@ const review = async (id, { decision, note }, actor) => {
 // Đơn chờ duyệt / đã duyệt phủ 1 ngày (bảng điểm danh), có phạm vi khoa
 const coveringDate = (date, dept) => coveringRange(date, date, dept);
 
-// Đơn chờ duyệt / đã duyệt giao khoảng ngày [from, to] (bảng chấm công của khóa)
-const coveringRange = async (from, to, dept) => {
+// Đơn chờ duyệt / đã duyệt giao khoảng ngày [from, to] (bảng chấm công của khóa — traineeIds:
+// chỉ đơn của các học viên này)
+const coveringRange = async (from, to, dept, traineeIds) => {
 	const pool = await getPool();
 	const req = pool.request().input('from', sql.Date, from).input('to', sql.Date, to);
 	if (dept !== undefined) req.input('dept', sql.VarChar(20), String(dept));
+	if (traineeIds) req.input('trainee_ids', sql.NVarChar(sql.MAX), JSON.stringify(traineeIds));
 	const rows = (
 		await req.query(`
       ${SELECT_ADMIN}
       WHERE r.status IN ('pending', 'approved') AND r.from_date <= @to AND r.to_date >= @from
       ${dept !== undefined ? 'AND t.department_id = @dept' : ''}
+      ${traineeIds ? `AND t.id IN ${jsonValues('@trainee_ids', { type: 'VARCHAR(20)' })}` : ''}
     `)
 	).recordset;
 	return rows.map(normalize);

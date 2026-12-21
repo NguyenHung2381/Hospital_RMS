@@ -13,8 +13,8 @@
  */
 const { sql, queryAll, tryCastInt, lockResource } = require('../../../config/db');
 const { httpError } = require('../../../utils/httpError');
+const { GPHN_TYPE } = require('./courseKind');
 
-const GPHN_TYPE = 'TRNTP-GPHN';
 const LOCK = 'practice_code';
 
 /** Hậu tố mặc định theo mã chương trình (null = không phải chương trình GPHN). */

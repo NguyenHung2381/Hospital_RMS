@@ -36,16 +36,12 @@ const setup = () => {
 				remember_me: inputs.remember_me,
 				// Cột tv có DEFAULT -1 (migration 2027-02-07) khi INSERT không ghi
 				tv: inputs.tv ?? -1,
-				family_id: null,
+				family_id: inputs.family_id ?? null,
+				ip_address: inputs.ip_address ?? null,
 				revoked_at: null,
 				expires_at: new Date(Date.now() + days * 86400000),
 			});
 			return [{ id }];
-		}
-		if (/SET ip_address = @ip_address/.test(text)) {
-			const r = rows.find((x) => x.token === inputs.token);
-			if (r) r.family_id = inputs.family_id;
-			return [];
 		}
 		if (/SET revoked_at = now\(\)/.test(text)) {
 			const r = rows.find(

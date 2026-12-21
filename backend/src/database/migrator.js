@@ -17,6 +17,7 @@ const path = require('path');
 //
 // Quy ước viết file: backend/README.md, mục Cơ sở dữ liệu.
 
+const { stripDiacritics } = require('../utils/vietnameseText');
 const driver = require('./migrator.pg');
 const { TABLE } = driver;
 
@@ -50,9 +51,6 @@ const parseSections = (text) => {
 		text: text.slice(m.index + m[0].length, marks[i + 1]?.index ?? text.length),
 	}));
 };
-
-// Bản ghi thừa khi file gộp đã ghi nhận: bản ghi của từng phần.
-const coveredNames = (parts) => parts;
 
 /**
  * Trạng thái thuần (không cần DB) từ danh sách file + bản ghi schema_migrations.
@@ -91,8 +89,6 @@ const computeStatus = (files, rows, read = readFile) => {
 	return { files, recorded, applied, sections, squashed, pending, changed, missing, outOfOrder };
 };
 
-const openConnection = () => driver.open();
-
 // Trạng thái từ một kết nối có sẵn (chỉ đọc).
 const readStatus = async (conn) => {
 	const files = listFiles();
@@ -102,15 +98,13 @@ const readStatus = async (conn) => {
 };
 
 const status = async () => {
-	const conn = await openConnection();
+	const conn = await driver.open();
 	try {
 		return await readStatus(conn);
 	} finally {
 		await driver.close(conn);
 	}
 };
-
-const record = (conn, filename, sum) => driver.record(conn, filename, sum);
 
 const forget = async (conn, names) => {
 	if (names.length) await driver.forget(conn, names);
@@ -130,10 +124,10 @@ const prepareTable = async (conn, log) => {
 	for (const [f, parts] of s.sections) {
 		if (!s.applied.has(f)) continue;
 		if (s.squashed.includes(f)) {
-			await record(conn, f, checksum(readFile(f)));
+			await driver.record(conn, f, checksum(readFile(f)));
 			log(`Ghi nhận file gộp ${f} (đã chạy đủ ${parts.length} phần)`);
 		}
-		await forget(conn, coveredNames(parts));
+		await forget(conn, parts); // bản ghi của từng phần thừa khi file gộp đã ghi nhận
 	}
 };
 
@@ -150,7 +144,7 @@ const prepareTable = async (conn, log) => {
  */
 // eslint-disable-next-line no-console -- mặc định cho CLI (scripts/migrate.js); server truyền logger
 const migrate = async ({ dryRun = false, baseline = false, requireTracked = true, backupDir = undefined, log = console.log } = {}) => {
-	const conn = await openConnection();
+	const conn = await driver.open();
 	try {
 		const before = await readStatus(conn);
 		if (!before.tracked && requireTracked && !baseline) {
@@ -169,7 +163,7 @@ const migrate = async ({ dryRun = false, baseline = false, requireTracked = true
 		const { pending, recorded } = await readStatus(conn); // nơi khác có thể vừa chạy xong trong lúc chờ khóa
 
 		if (baseline) {
-			for (const f of pending) await record(conn, f, checksum(readFile(f)));
+			for (const f of pending) await driver.record(conn, f, checksum(readFile(f)));
 			return { ...before, pending, ran: pending };
 		}
 		if (pending.length && backupDir) await driver.backup(conn, backupDir, log);
@@ -184,13 +178,13 @@ const migrate = async ({ dryRun = false, baseline = false, requireTracked = true
 				log(`  · ${part.name}`);
 				await driver.inTransaction(conn, part.text, async () => {
 					await driver.run(conn, `${f} › ${part.name}`, part.text);
-					await record(conn, part.name, checksum(part.text)); // hỏng giữa chừng → lần sau chạy tiếp từ phần này
+					await driver.record(conn, part.name, checksum(part.text)); // hỏng giữa chừng → lần sau chạy tiếp từ phần này
 				});
 			}
 			await driver.inTransaction(conn, parts.length ? '' : text, async () => {
 				if (!parts.length) await driver.run(conn, f, text);
-				await record(conn, f, checksum(text));
-				await forget(conn, coveredNames(parts.map((p) => p.name)));
+				await driver.record(conn, f, checksum(text));
+				await forget(conn, parts.map((p) => p.name));
 			});
 			ran.push(f);
 			log(`  ✓ ${Date.now() - started}ms`);
@@ -221,7 +215,7 @@ const rollbackText = (name) => {
  */
 // eslint-disable-next-line no-console -- mặc định cho CLI (scripts/migrate.js)
 const down = async ({ names = [], keep = undefined, dryRun = false, log = console.log } = {}) => {
-	const conn = await openConnection();
+	const conn = await driver.open();
 	try {
 		if (!(await driver.hasTable(conn))) return { undo: [], skipped: [] };
 		if (!dryRun) await driver.lock(conn);
@@ -234,7 +228,7 @@ const down = async ({ names = [], keep = undefined, dryRun = false, log = consol
 		const undo = targets.filter((f) => texts.get(f) != null);
 		const skipped = targets.filter((f) => texts.get(f) == null);
 		if (dryRun || !undo.length) return { undo, skipped };
-		const noTx = undo.find((f) => /^--[ \t]*@no-transaction[ \t]*$/m.test(texts.get(f)));
+		const noTx = undo.find((f) => driver.NO_TRANSACTION.test(texts.get(f)));
 		if (noTx) throw new Error(`Bản hoàn tác ${noTx} có @no-transaction — không hỗ trợ (cần chạy chung 1 transaction)`);
 		await driver.inTransaction(conn, '', async () => {
 			for (const f of undo) {
@@ -252,10 +246,7 @@ const down = async ({ names = [], keep = undefined, dryRun = false, log = consol
 // Tên file cho migration mới: <ngày>_<mô-tả>.sql. Ngày = hôm nay, hoặc ngày sau
 // file mới nhất nếu file đó đã mang ngày ≥ hôm nay — luôn đứng cuối thứ tự.
 const nextFilename = (description, today = new Date()) => {
-	const slug = String(description)
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/đ/gi, 'd')
+	const slug = stripDiacritics(String(description))
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, '_')
 		.replace(/^_+|_+$/g, '');

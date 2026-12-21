@@ -198,8 +198,10 @@ const compareRows = (sort) => (a, b) => {
  */
 const getCycleReport = async (query = {}, { today = todayKeyVN() } = {}) => {
 	const { scope = 'licensed', department_id, search, status, sort = 'urgency' } = query;
-	const settings = await getCycleSettings();
-	const people = await loadPeople({ scope, department_id, search });
+	const [settings, people] = await Promise.all([
+		getCycleSettings(),
+		loadPeople({ scope, department_id, search }),
+	]);
 	const rows = await evaluatePeople(people, { today, ...settings });
 
 	// Tổng hợp theo trạng thái trên tập đã lọc khoa/tìm kiếm, TRƯỚC khi lọc theo status

@@ -1,5 +1,6 @@
 /**
- * seminarParticipantService.js — người tham dự / được cử đi + cấp CME.
+ * seminarCmeService.js — cấp / thu hồi số CME cho người tham dự hội nghị, xoá số đã thu hồi,
+ * đổi trạng thái giấy (issued ↔ signed).
  *
  * Số quyết định CME (SQĐ) sinh qua genCmeNo (utils/idGenerator): dãy chạy theo NĂM, 1..N liên
  * tục cho mọi hội nghị trong năm; sang năm mới reset. Cấp nhiều người một lần
@@ -19,6 +20,7 @@ const { genCmeNo } = require('../../utils/idGenerator');
 const { broadcast } = require('../events/eventService');
 const { ensureSeminar, SELF_CREATED_SQL } = require('./seminarParticipantService');
 const { httpError } = require('../../utils/httpError');
+const { inClause } = require('../../utils/sqlFilters');
 const { SCALED_SCORE_SQL } = require('../../utils/seminarTest');
 const { SEMINAR_CREDITS_SQL } = require('../cme/cmeConversion');
 const { REVOCATION_DELETABLE_SQL } = require('./seminarStatsService');
@@ -80,16 +82,10 @@ const issueCme = async (seminarId, participantIds, actorId, { year } = {}) => {
 		// tiếp, PostgreSQL xét lại `cme_seq IS NULL` trên bản mới ⇒ người vừa có số bị loại.
 		// ORDER BY id để 2 lượt khoá các dòng cùng thứ tự (không deadlock).
 		const listReq = new sql.Request(tx).input('sid', sql.VarChar(20), seminarId);
-		const inParams = ids
-			.map((id, i) => {
-				listReq.input(`p${i}`, sql.VarChar(24), id);
-				return `@p${i}`;
-			})
-			.join(',');
 		const pending = await listReq.query(`
       SELECT p.id, ${CME_ELIGIBLE_SQL} AS eligible
       FROM seminar_participants p JOIN seminars s ON s.id = p.seminar_id
-      WHERE p.seminar_id = @sid AND p.cme_seq IS NULL AND p.id IN (${inParams})
+      WHERE p.seminar_id = @sid AND p.cme_seq IS NULL AND ${inClause(listReq, 'p.id', 'p', ids, sql.VarChar(24))}
       ORDER BY p.id
       FOR UPDATE OF p;
     `);
@@ -166,15 +162,9 @@ const deleteRevocations = async (ids, actorId) => {
 	if (list.length > 5000) throw httpError(400, 'Xoá tối đa 5.000 số mỗi lần.');
 	const out = await withActorTransaction(actorId, async (tx) => {
 		const req = tx.request();
-		const inParams = list
-			.map((id, i) => {
-				req.input(`r${i}`, sql.BigInt, id);
-				return `@r${i}`;
-			})
-			.join(',');
 		const del = await req.query(`
       DELETE FROM seminar_cme_revocations r
-      WHERE r.id IN (${inParams}) AND ${REVOCATION_DELETABLE_SQL}
+      WHERE ${inClause(req, 'r.id', 'r', list, sql.BigInt)} AND ${REVOCATION_DELETABLE_SQL}
       RETURNING r.id
     `);
 		return { deleted: del.recordset.length };
@@ -191,24 +181,6 @@ const deleteRevocations = async (ids, actorId) => {
 	return { deleted: out.deleted, kept: list.length - out.deleted };
 };
 
-// Số CME đã thu hồi của một năm (sổ CME hiện cả số đã thu hồi)
-const listRevocations = async (year) => {
-	const pool = await getPool();
-	const r = await pool.request().input('year', sql.Int, parseInt(String(year), 10) || 0).query(`
-    SELECT r.id, r.cme_year, r.cme_seq, CASE WHEN r.cme_seq < 10000 THEN RIGHT(CONCAT('0000', r.cme_seq), 4) ELSE CAST(r.cme_seq AS VARCHAR(10)) END AS cme_certificate_no,
-           r.participant_id, r.seminar_id, s.title AS seminar_title, r.full_name, r.dob,
-           r.organization, r.participation_type, r.cme_credits, r.cme_issued_date, r.reason,
-           r.revoked_at, r.revoked_by, u.full_name AS revoked_by_name,
-           r.cme_status, ${REVOCATION_DELETABLE_SQL} AS deletable
-    FROM seminar_cme_revocations r
-    LEFT JOIN seminars s ON s.id = r.seminar_id
-    LEFT JOIN users u ON u.id = r.revoked_by
-    WHERE r.cme_year = @year
-    ORDER BY r.cme_seq
-  `);
-	return r.recordset;
-};
-
 // Đổi trạng thái issued ↔ signed hàng loạt
 const setCmeStatus = async (seminarId, ids, status, actorId) => {
 	if (!['issued', 'signed'].includes(status)) {
@@ -220,15 +192,9 @@ const setCmeStatus = async (seminarId, ids, status, actorId) => {
 		.input('sid', sql.VarChar(20), seminarId)
 		.input('status', sql.VarChar(15), status)
 		.input('actor_id', sql.VarChar(20), actorId);
-	const inParams = list
-		.map((id, i) => {
-			req.input(`p${i}`, sql.VarChar(24), id);
-			return `@p${i}`;
-		})
-		.join(',');
 	const r = await req.query(`
     UPDATE seminar_participants SET cme_status = @status
-    WHERE seminar_id = @sid AND cme_seq IS NOT NULL AND id IN (${inParams})
+    WHERE seminar_id = @sid AND cme_seq IS NOT NULL AND ${inClause(req, 'id', 'p', list, sql.VarChar(24))}
   `);
 	broadcast('update', { entity: 'seminar' });
 	return { updated: r.rowsAffected[0] ?? 0 };
@@ -239,6 +205,5 @@ module.exports = {
 	issueCme,
 	revokeCme,
 	deleteRevocations,
-	listRevocations,
 	setCmeStatus,
 };

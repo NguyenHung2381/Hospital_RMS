@@ -263,9 +263,7 @@ module.exports = {
 	pgpassFile,
 	pgpassLookup,
 	TYPES,
-	CASTS,
 	toPgValue,
 	toPositional,
-	formatDate,
 	TYPE_PARSERS,
 };

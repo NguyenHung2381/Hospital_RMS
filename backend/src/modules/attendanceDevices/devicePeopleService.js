@@ -4,8 +4,7 @@
 // màn "Người dùng trên máy" (deviceDataService — kèm quyền trên máy, các ngón có vân tay).
 const { getPool, sql, jsonValues } = require('../../config/db');
 const { utcNowSql } = require('../../utils/dbTime');
-
-const PIN_RE = /^[0-9A-Za-z]{1,24}$/;
+const { PIN_RE } = require('./iclockProtocol');
 
 /** Tên gõ trên máy → chuỗi sạch (bỏ ký tự điều khiển, gộp khoảng trắng, ≤ 100 ký tự) | null */
 const cleanName = (v) => {

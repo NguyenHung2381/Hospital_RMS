@@ -91,7 +91,6 @@
     "unzipper": "^0.12.5",
     "fast-csv": "^5.0.8",
     "glob": "^14.0.6",
-    "minimatch": "^11.0.9",
-    "@azure/msal-node": "^7.1.1"
+    "minimatch": "^11.0.9"
   }
 }

@@ -13,33 +13,21 @@
 // Middleware dựng sẵn cho route: modules/training/registration/registrationUpload.js.
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
 const { secureUpload } = require('./secureUpload');
-const { cleanupTmp, parseDataField } = require('./uploadPublic');
-const uploadPolicy = require('../utils/uploadPolicy');
-const { UPLOADS_ROOT, uniqueFilename } = require('../utils/uploadPaths');
+const { dynamicMulter } = require('./upload');
+const { cleanupTmp, parseDataField, tmpStorage } = require('./uploadPublic');
 const { badRequest } = require('../utils/httpError');
-
-const TMP_DIR = path.join(UPLOADS_ROOT, '_tmp', 'public');
 
 const ONE_PER_KIND = 'Mỗi loại hồ sơ chỉ nhận 1 file, đính kèm đúng ô đã quy định.';
 
 // Lỗi multer không có statusCode ⇒ errorHandler trả 500 — đổi sang 400 dễ hiểu.
-const friendlyError = (err, maxSizeMB) => {
+const friendlyError = (err, { maxSizeMB }) => {
 	if (!(err instanceof multer.MulterError)) return err;
 	if (err.code === 'LIMIT_FILE_SIZE') return badRequest(`Mỗi file tối đa ${maxSizeMB}MB`);
 	if (err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT')
 		return badRequest(ONE_PER_KIND);
 	return badRequest('File đính kèm không hợp lệ');
 };
-
-const storage = multer.diskStorage({
-	destination: (_req, _file, cb) => {
-		fs.mkdirSync(TMP_DIR, { recursive: true });
-		cb(null, TMP_DIR);
-	},
-	filename: (_req, file, cb) => cb(null, uniqueFilename(file.originalname)),
-});
 
 /**
  * Dựng 2 chuỗi middleware upload hồ sơ đăng ký.
@@ -58,29 +46,21 @@ const createRegistrationUpload = ({ extensions, acceptMessage, formFields, maxFi
 
 	// Đối tượng "giống multer" (fields / single / array) để bọc bằng secureUpload. multer cố định
 	// limits lúc khởi tạo ⇒ dựng instance mỗi request theo UPLOAD_MAX_MB hiện hành.
-	const method =
-		(name, files) =>
-		(...args) =>
-		async (req, res, next) => {
-			if (!req.is('multipart/form-data')) return next();
-			let policy;
-			try {
-				policy = await uploadPolicy.getPolicy();
-			} catch (err) {
-				return next(err);
-			}
-			multer({
-				storage,
+	const instance = dynamicMulter(
+		(policy, method) => ({
+			maxSizeMB: policy.maxSizeMB,
+			options: {
+				storage: tmpStorage,
 				fileFilter,
-				limits: { fileSize: policy.maxSizeMB * 1024 * 1024, files, fields: 20 },
-			})[name](...args)(req, res, (err) => next(err && friendlyError(err, policy.maxSizeMB)));
-		};
-
-	const instance = {
-		fields: method('fields', maxFiles),
-		single: method('single', 1),
-		array: method('array', maxFiles),
-	};
+				limits: {
+					fileSize: policy.maxSizeMB * 1024 * 1024,
+					files: method === 'single' ? 1 : maxFiles,
+					fields: 20,
+				},
+			},
+		}),
+		friendlyError,
+	);
 
 	// Gửi đăng ký (công khai): data = JSON của form + mỗi phần trong formFields 1 file; không có
 	// tài khoản ⇒ không áp hạn mức dung lượng / ngày (đã có rate-limit theo IP ở route).

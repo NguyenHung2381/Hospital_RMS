@@ -39,8 +39,10 @@ const lockFee = async (tx, enrollmentId) => {
 const approvers = async (courseId) => {
 	const canApprove = (u) => hasPermission(u, 'courses', 'approve');
 	const isAssigned = (u) => courseScope(u, 'approve') === 'assigned';
-	const all = await findActiveUserIdsWhere((u) => canApprove(u) && !isAssigned(u));
-	const scoped = await findActiveUserIdsWhere((u) => canApprove(u) && isAssigned(u));
+	const [all, scoped] = await Promise.all([
+		findActiveUserIdsWhere((u) => canApprove(u) && !isAssigned(u)),
+		findActiveUserIdsWhere((u) => canApprove(u) && isAssigned(u)),
+	]);
 	if (!scoped.length) return all;
 	const pool = await getPool();
 	const teaching = new Set(

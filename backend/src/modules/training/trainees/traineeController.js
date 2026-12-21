@@ -11,6 +11,7 @@ const docCheckService = require('../registration/docCheck/docCheckService');
 const classSessionService = require('../courses/classSessionService');
 const { success, created, sendWorkbook } = require('../../../utils/response');
 const { asyncHandler } = require('../../../utils/asyncHandler');
+const { formFlag } = require('../../../utils/formFlag');
 
 // custom = trường tùy chỉnh (Cấu hình form 'trainee') — form sửa mở từ danh sách
 const { getAll, getById, createOne, updateOne, removeOne } = createCustomFormCrud(
@@ -107,7 +108,7 @@ const importExcel = asyncHandler(async (req, res) => {
 	const out = await traineeImportService.importExcel(
 		{
 			buffer: req.file.buffer,
-			dry_run: req.body.dry_run === '1' || req.body.dry_run === 'true',
+			dry_run: formFlag(req.body.dry_run),
 			// Không có read_sensitive → file có CCCD bị từ chối (dò CCCD qua khớp hồ sơ, traineeImportService)
 			sensitive: traineeListService.canReadSensitive(req.user),
 		},

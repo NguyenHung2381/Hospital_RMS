@@ -134,9 +134,25 @@ const setTopicSession = async (councilId, topicId, session, actorId, { tx = null
     `);
 	const result = tx ? await write(tx) : await withActorTransaction(actorId, write);
 	if (!result.rowsAffected[0]) {
-		throw Object.assign(new Error('Đề tài không thuộc hội đồng này.'), { status: 404 });
+		throw httpError(404, 'Đề tài không thuộc hội đồng này.');
 	}
 	if (!tx) broadcast('update', { entity: 'topic' });
+};
+
+// Đặt cùng một buổi bảo vệ cho nhiều đề tài bằng 1 câu UPDATE, trong transaction `tx` của
+// người gọi. Chỉ dùng cho đề tài VỪA được assignTopics gán vào hội đồng trong cùng `tx` (đề
+// tài nào không vào được thì assignTopics đã ném 409) ⇒ không có nhánh 404 như setTopicSession.
+const setSessionsInTx = async (tx, councilId, topicIds, session) => {
+	if (!topicIds.length) return;
+	const req = tx
+		.request()
+		.input('council_id', sql.VarChar(15), councilId)
+		.input('session', sql.VarChar(10), session || null);
+	topicIds.forEach((id, i) => req.input(`id${i}`, sql.VarChar(15), id));
+	await req.query(`
+      UPDATE topics SET session = @session
+      WHERE council_id = @council_id AND id IN (${topicIds.map((_, i) => `@id${i}`).join(',')})
+    `);
 };
 
 // Ghế thay thế theo đề tài: với một đề tài cụ thể, thay người ngồi một ghế của
@@ -197,6 +213,7 @@ module.exports = {
 	assignTopics,
 	unassignTopic,
 	setTopicSession,
+	setSessionsInTx,
 	setSeatSubstitute,
 	removeSeatSubstitute,
 };

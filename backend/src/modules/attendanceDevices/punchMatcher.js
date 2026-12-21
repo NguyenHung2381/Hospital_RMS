@@ -110,13 +110,20 @@ const sessionsOfTraineeOnDate = async (pool, traineeId, date) =>
         AND ${attendanceMethods.courseAllowsSql('c', 'device')}`)
 	).recordset;
 
-const traineeExists = async (pool, traineeId) =>
-	(
+const traineeIdOf = (punch) => punch.linked_trainee_id || traineeIdFromPin(punch.pin);
+
+// Học viên có thật trong số học viên của các lượt chấm (1 câu cho cả lô)
+const existingTrainees = async (pool, punches) => {
+	const ids = [...new Set(punches.map(traineeIdOf).filter(Boolean))];
+	if (!ids.length) return new Set();
+	const rows = (
 		await pool
 			.request()
-			.input('id', sql.VarChar(20), traineeId)
-			.query('SELECT 1 AS x FROM trainees WHERE id = @id')
-	).recordset.length > 0;
+			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids))
+			.query(`SELECT id FROM trainees WHERE id IN ${jsonValues('@ids', { type: 'NVARCHAR(MAX)' })}`)
+	).recordset;
+	return new Set(rows.map((r) => r.id));
+};
 
 const recordWithRetry = async (args) => {
 	try {
@@ -131,9 +138,9 @@ const recordWithRetry = async (args) => {
 // Kết quả xấu nhất khi 1 buổi có nhiều lượt ghi danh (học viên học nhiều lớp của khóa)
 const RESULT_RANK = { matched: 0, kept_manual: 1, locked: 2 };
 
-const matchOne = async (pool, punch, settings) => {
-	const traineeId = punch.linked_trainee_id || traineeIdFromPin(punch.pin);
-	const known = !!traineeId && (await traineeExists(pool, traineeId));
+const matchOne = async (pool, punch, settings, knownTrainees) => {
+	const traineeId = traineeIdOf(punch);
+	const known = !!traineeId && knownTrainees.has(traineeId);
 	// Máy chỉ dành cho hội nghị / phương thức máy chấm công đang tắt: giữ lượt chấm để xem,
 	// không tính vào buổi học / ca (bật lại thì rematchRecent ghép lại lượt gần đây)
 	if (!isTrainingPurpose(punch.purpose) || !settings.deviceMethodOn)
@@ -190,12 +197,13 @@ const matchPunches = async (punchIds) => {
 		...(await getDeviceSettings()),
 		deviceMethodOn: (await attendanceMethods.systemTraining()).device,
 	};
+	const knownTrainees = await existingTrainees(pool, punches);
 	const touchedSessions = new Set();
 	let matched = 0;
 	for (const punch of punches) {
 		let result;
 		try {
-			result = await matchOne(pool, punch, settings);
+			result = await matchOne(pool, punch, settings, knownTrainees);
 		} catch (e) {
 			logger.error(`[attendanceDevices] Ghép lượt chấm ${punch.id} lỗi: ${e.message}`);
 			continue;

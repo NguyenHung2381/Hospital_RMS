@@ -113,27 +113,6 @@ const personalCredential = async (userId) => {
 	return accounts.credentialOf(acc.id);
 };
 
-/**
- * Ký song song có giới hạn, giữ thứ tự kết quả.
- * @template T, R
- * @param {T[]} items
- * @param {number} limit
- * @param {(item: T, i: number) => Promise<R>} fn
- * @returns {Promise<R[]>}
- */
-const mapLimit = async (items, limit, fn) => {
-	const out = new Array(items.length);
-	let next = 0;
-	const worker = async () => {
-		while (next < items.length) {
-			const i = next++;
-			out[i] = await fn(items[i], i);
-		}
-	};
-	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-	return out;
-};
-
 // Chữ "Ký bởi / Ký ngày" VIN-HSM in khi không có ảnh: màu chữ tối của hệ thống (mặc định xanh lá)
 const SIGN_TEXT_COLOR = '1A2A35';
 
@@ -181,15 +160,32 @@ const certificateSigner = async (meta) => {
 };
 
 /**
+ * Bộ ký PDF bằng chứng thư cá nhân của `userId` — dùng khi ký nhiều file liền nhau (trình ký).
+ * Tài khoản lấy LƯỜI ở lần ký đầu tiên rồi dùng lại: lỗi "chưa khai báo / tạm ngưng" vẫn báo
+ * đúng lúc ký file đầu, sau các kiểm tra của luồng gọi.
+ * @param {string} userId
+ * @returns {(pdf: Buffer, opt: { docType: string, docRef?: string|null, page?: number, x?: number,
+ *   y?: number, width?: number, height?: number, text?: string }) => Promise<Buffer>}
+ */
+const personalSigner = (userId) => {
+	let cred = null;
+	return async (pdf, opt) => {
+		cred ??= await personalCredential(userId);
+		return signPdfWith(cred, userId, pdf, opt);
+	};
+};
+
+/**
  * Ký PDF bằng chứng thư cá nhân của `userId`, khung chữ ký đặt theo tọa độ (pt, gốc dưới-trái).
  * @param {string} userId
  * @param {Buffer} pdf
  * @param {{ docType: string, docRef?: string|null, page?: number, x?: number, y?: number,
  *   width?: number, height?: number, text?: string }} opt
  */
-const signPdfAsUser = async (userId, pdf, opt) => {
-	const cred = await personalCredential(userId);
-	return callLogged(
+const signPdfAsUser = async (userId, pdf, opt) => personalSigner(userId)(pdf, opt);
+
+const signPdfWith = (cred, userId, pdf, opt) =>
+	callLogged(
 		cred,
 		{ docType: opt.docType, docRef: opt.docRef, actorId: userId },
 		'pdf/sign/originaldata',
@@ -205,7 +201,6 @@ const signPdfAsUser = async (userId, pdf, opt) => {
 				text: opt.text,
 			}),
 	);
-};
 
 /**
  * Ký file Word/Excel (OpenXML) bằng chứng thư cá nhân của `userId`.
@@ -386,8 +381,8 @@ const listLogs = async (q, pg) => {
 
 module.exports = {
 	DOC_TYPES,
-	mapLimit,
 	certificateSigner,
+	personalSigner,
 	signPdfAsUser,
 	signOfficeAsUser,
 	wantsSign,

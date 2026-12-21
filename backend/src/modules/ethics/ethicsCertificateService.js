@@ -302,5 +302,4 @@ module.exports = {
 	setFile,
 	clearFile,
 	topicOptions,
-	FIELDS,
 };

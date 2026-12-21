@@ -77,23 +77,6 @@ const SELECT_REGISTRATION = `
 	LEFT JOIN departments d ON d.id = r.department_id`;
 
 /**
- * Mã đăng ký in trên đơn: 'DK' + 10 ký tự [A-HJ-NP-Z2-9] (không có 0/O/1/I), duy nhất.
- * @returns {Promise<string>}
- */
-const genCode = async () => {
-	const pool = await getPool();
-	for (let i = 0; i < CODE_ATTEMPTS; i++) {
-		const code = randomCode();
-		const r = await pool
-			.request()
-			.input('code', sql.VarChar(16), code)
-			.query('SELECT 1 AS x FROM course_registrations WHERE registration_code = @code');
-		if (!r.recordset.length) return code;
-	}
-	throw new Error('Không sinh được mã đăng ký duy nhất');
-};
-
-/**
  * Tạo bản khai cho 1 lượt ghi danh vừa tạo.
  * @param {string} enrollmentId
  * @param {{
@@ -127,8 +110,10 @@ const create = async (enrollmentId, data, actorId) => {
 	// Thông báo xử lý dữ liệu cá nhân đúng cấu hình lúc ký — lưu nguyên văn vào bản ghi xác nhận
 	const notice = data.consent ? await currentPrivacyNotice() : null;
 
+	// Mã đăng ký in trên đơn: 'DK' + 10 ký tự [A-HJ-NP-Z2-9] (không có 0/O/1/I). Duy nhất nhờ
+	// UNIQUE uq_course_registrations_code — trùng thì rút mã khác (catch bên dưới).
 	for (let i = 0; i < CODE_ATTEMPTS; i++) {
-		const code = await genCode();
+		const code = randomCode();
 		// Bản ghi xác nhận mang chính mã đăng ký này ⇒ dựng lại mỗi lần rút mã
 		const consent = data.consent
 			? buildRecord({
@@ -375,7 +360,6 @@ const listInternalGroups = async (filter = {}) => {
 };
 
 module.exports = {
-	genCode,
 	create,
 	getByEnrollment,
 	getByCode,

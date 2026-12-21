@@ -41,7 +41,11 @@ const signDecision = async (topicId, decision, comment, user) => {
 	if (!DECISION_LABEL[decision]) throw httpError(400, 'Quyết định không hợp lệ');
 	const topic = await getById(topicId);
 	if (!topic) throw httpError(404, `Đề tài ${topicId} không tồn tại`);
-	const leader = (topic.members || []).find((m) => m.role === 'principal_investigator');
+	// Chủ nhiệm: vai 'leader' (app ghi); 'principal_investigator' là dữ liệu cũ
+	const members = topic.members || [];
+	const leader =
+		members.find((m) => m.role === 'leader') ??
+		members.find((m) => m.role === 'principal_investigator');
 	const now = new Date();
 	const signer = await signingService.signerNameOf(user.id, user.full_name || user.id);
 	const { pdf, box } = await signingPdf.renderSheet({
@@ -109,4 +113,4 @@ const attach = async (topicId, signed, actorId) => {
 	return { file_name: signed.fileName, file_url: `/uploads/topics/${topicId}/${stored}` };
 };
 
-module.exports = { signDecision, attach, BATCH_NOTE };
+module.exports = { signDecision, attach };

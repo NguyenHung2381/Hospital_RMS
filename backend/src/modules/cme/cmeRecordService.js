@@ -309,14 +309,11 @@ const updateMany = async (ids, data, actorId) => {
 
 const remove = async (id, actorId) => {
 	const pool = await getPool();
+	// Xoá và lấy minh chứng của dòng vừa xoá trong 1 câu (như removeMany)
 	const row = await pool
 		.request()
 		.input('id', sql.VarChar(20), id)
-		.query('SELECT evidence_file_id FROM cme_records WHERE id = @id');
-	await pool
-		.request()
-		.input('id', sql.VarChar(20), id)
-		.query('DELETE FROM cme_records WHERE id = @id');
+		.query(deleteReturning('DELETE FROM cme_records', 'id = @id', 'old.evidence_file_id'));
 	if (row.recordset[0]?.evidence_file_id) {
 		await trainingFileService.softDelete(row.recordset[0].evidence_file_id, actorId);
 	}
@@ -386,17 +383,16 @@ const addEvidence = async (id, file, actorId) => {
 
 // ── Người dùng tự khai (chờ admin duyệt) ──────────────────────────────────────
 // Chỉ bản ghi approval_status='approved' mới được cộng vào tín chỉ CME.
-const httpErr = (message, statusCode) => httpError(statusCode, message);
 
 // Bản ghi phải của chính user và chưa được duyệt (đã duyệt thì khóa, tránh đổi tín chỉ sau duyệt)
 const assertEditableMine = async (id, userId) => {
 	const rec = await getById(id);
-	if (!rec || rec.user_id !== userId) throw httpErr('Không tìm thấy ghi nhận CME', 404);
+	if (!rec || rec.user_id !== userId) throw httpError(404, 'Không tìm thấy ghi nhận CME');
 	// Dòng tự động từ khóa học (courseCmeService) — theo giấy chứng nhận / khóa điểm, không tự sửa
 	if (rec.source_type)
-		throw httpErr('Ghi nhận CME tự động từ khóa học, không thể sửa hoặc xóa', 409);
+		throw httpError(409, 'Ghi nhận CME tự động từ khóa học, không thể sửa hoặc xóa');
 	if (rec.approval_status === 'approved')
-		throw httpErr('Ghi nhận đã được duyệt, không thể sửa hoặc xóa', 409);
+		throw httpError(409, 'Ghi nhận đã được duyệt, không thể sửa hoặc xóa');
 	return rec;
 };
 
@@ -440,9 +436,9 @@ const addEvidenceMine = async (id, file, userId) => {
 // thái/tín chỉ, chỉ đính thêm minh chứng.
 const assertApprovedMine = async (id, userId) => {
 	const rec = await getById(id);
-	if (!rec || rec.user_id !== userId) throw httpErr('Không tìm thấy ghi nhận CME', 404);
+	if (!rec || rec.user_id !== userId) throw httpError(404, 'Không tìm thấy ghi nhận CME');
 	if (rec.approval_status !== 'approved')
-		throw httpErr('Chỉ bổ sung file kết quả sau khi ghi nhận đã được duyệt', 409);
+		throw httpError(409, 'Chỉ bổ sung file kết quả sau khi ghi nhận đã được duyệt');
 	return rec;
 };
 
@@ -457,7 +453,7 @@ const removeResultFileMine = async (id, fileId, userId) => {
 	await assertApprovedMine(id, userId);
 	const f = await trainingFileService.getById(fileId);
 	if (!f || f.entity_type !== RESULT_FILE_TYPE || f.entity_id !== id)
-		throw httpErr('Không tìm thấy file', 404);
+		throw httpError(404, 'Không tìm thấy file');
 	await trainingFileService.softDelete(fileId, userId);
 	broadcast('update', { entity: 'cme_record' });
 };
@@ -468,15 +464,15 @@ const removeResultFileMine = async (id, fileId, userId) => {
 // không nhập (gọi API thẳng / duyệt đồng loạt) thì thành "đã duyệt" 0 tín chỉ.
 // Không đủ điều kiện tính tín chỉ thì từ chối, không duyệt 0.
 const review = async (id, approve, reason, actorId, credits) => {
-	if (!approve && !String(reason || '').trim()) throw httpErr('Vui lòng nhập lý do từ chối', 400);
+	if (!approve && !String(reason || '').trim()) throw httpError(400, 'Vui lòng nhập lý do từ chối');
 	const hasCredits = approve && credits !== undefined && credits !== null && credits !== '';
 	if (
 		hasCredits &&
 		!(Number.isFinite(Number(credits)) && Number(credits) >= 0 && Number(credits) < 10000)
 	)
-		throw httpErr('Số tín chỉ không hợp lệ', 400);
+		throw httpError(400, 'Số tín chỉ không hợp lệ');
 	if (hasCredits && Number(credits) === 0)
-		throw httpErr('Số tín chỉ phải lớn hơn 0 — không đủ điều kiện thì từ chối ghi nhận', 400);
+		throw httpError(400, 'Số tín chỉ phải lớn hơn 0 — không đủ điều kiện thì từ chối ghi nhận');
 	const pool = await getPool();
 	if (approve && !hasCredits) {
 		const cur = (
@@ -487,7 +483,7 @@ const review = async (id, approve, reason, actorId, credits) => {
 		).recordset[0];
 		if (!cur) return null;
 		if (!(Number(cur.credits) > 0))
-			throw httpErr('Ghi nhận chưa có số tín chỉ — vui lòng nhập số tín chỉ khi duyệt', 400);
+			throw httpError(400, 'Ghi nhận chưa có số tín chỉ — vui lòng nhập số tín chỉ khi duyệt');
 	}
 	const r = await pool
 		.request()

@@ -29,12 +29,8 @@ const FILE_OPEN_STATUSES = ['pending', 'waitlisted'];
 const DOSSIER_LOCKED =
 	'Đơn đăng ký đã được xử lý. Muốn thay hồ sơ, vui lòng liên hệ Trung tâm Đào tạo và Chỉ đạo tuyến.';
 
-// Việc người đăng ký còn phải làm (todo) và việc đang chờ Trung tâm Đào tạo (waiting)
-const nextSteps = (reg, filesMissing = []) => {
-	const todo = filesMissing.map((k) => `Chưa nộp ${labelOf(k)}`);
-	const waiting = [];
-	return { todo, waiting };
-};
+// Việc người đăng ký còn phải làm: hồ sơ chưa nộp
+const todoOf = (filesMissing = []) => filesMissing.map((k) => `Chưa nộp ${labelOf(k)}`);
 
 /** Bản khai của chính mình, mới nhất trước. */
 const listMine = async (user) => {
@@ -42,11 +38,6 @@ const listMine = async (user) => {
 	return Promise.all(
 		rows.map(async (r) => {
 			const { files, files_missing } = await registrationFileService.describe(r, { withUrl: true });
-			// Đơn đã bị từ chối thì không còn việc gì phải làm
-			const steps =
-				r.enrollment_status === 'rejected'
-					? { todo: [], waiting: [] }
-					: nextSteps(r, files_missing);
 			return {
 				enrollment_id: r.enrollment_id,
 				registration_code: r.registration_code,
@@ -62,8 +53,10 @@ const listMine = async (user) => {
 				can_upload: FILE_OPEN_STATUSES.includes(r.enrollment_status),
 				files,
 				files_missing,
-				todo: steps.todo,
-				waiting: steps.waiting,
+				// Đơn đã bị từ chối thì không còn việc gì phải làm
+				todo: r.enrollment_status === 'rejected' ? [] : todoOf(files_missing),
+				// Việc đang chờ Trung tâm Đào tạo — hiện chưa có mục nào
+				waiting: [],
 			};
 		}),
 	);

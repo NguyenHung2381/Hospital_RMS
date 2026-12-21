@@ -123,11 +123,10 @@ test('SSL: theo DB_ENCRYPT / DB_TRUST_SERVER_CERT', () => {
 	assert.deepEqual(sslOptions({ DB_ENCRYPT: true, DB_TRUST_SERVER_CERT: false }), { rejectUnauthorized: true });
 });
 
-test('execute()/output() báo rõ chưa hỗ trợ trên PG', async () => {
+test('execute() báo rõ chưa hỗ trợ trên PG', async () => {
 	const { sql: pgSql } = require('../../src/config/db.pg');
 	const req = new pgSql.Request({ run: async () => ({}) });
-	await assert.rejects(() => req.execute('sp_gen_user_id'), /stored procedure/);
-	assert.throws(() => req.output('x', pgSql.Int), /chưa hỗ trợ/);
+	await assert.rejects(() => req.execute('sp_gen_user_id'), /chưa hỗ trợ.*stored procedure/);
 });
 
 test('withActor trên PG bắt buộc chạy trong transaction', () => {

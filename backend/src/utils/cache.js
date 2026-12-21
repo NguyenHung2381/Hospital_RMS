@@ -2,7 +2,7 @@ const redis = require('../config/redis');
 const cacheBus = require('./cacheBus');
 
 // Cache-aside 2 tầng cho dữ liệu đọc nặng (bảng lookup, dashboard, trang công
-// khai). MSSQL vẫn là nguồn dữ liệu chính, cache chỉ là tối ưu:
+// khai). PostgreSQL vẫn là nguồn dữ liệu chính, cache chỉ là tối ưu:
 //
 //   L1 — Map trong RAM từng process: trúng là trả ngay, không tốn round-trip
 //        mạng tới Redis. TTL ngắn (≤ L1_MAX_MS) và không vượt TTL còn lại của
@@ -23,7 +23,7 @@ const L1_MAX_ENTRIES = 1000;
 const l1 = new Map(); // key → { raw, exp }
 // key → Promise<raw>: nhiều request cùng trượt 1 key (vd dashboard vừa hết
 // hạn lúc đông người) chỉ chạy fn() MỘT lần trong process, các request còn lại
-// chờ chung kết quả — tránh dồn N query nặng vào MSSQL cùng lúc (cache stampede).
+// chờ chung kết quả — tránh dồn N query nặng vào DB cùng lúc (cache stampede).
 const inflight = new Map();
 // Tăng mỗi lần invalidate: lượt đọc DB bắt đầu TRƯỚC khi có ghi thì kết quả có
 // thể đã cũ — không được ghi đè lại vào cache sau khi vừa xóa.

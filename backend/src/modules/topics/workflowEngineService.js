@@ -16,6 +16,7 @@ const {
 	nowSql,
 	withTransaction,
 	withActor,
+	queryBatch,
 } = require('../../config/db');
 const { randomId } = require('../../utils/idGenerator');
 const { isMissingTable } = require('../../utils/dbErrors');
@@ -44,6 +45,30 @@ const hasActiveDefinition = async (resource) => {
 	}
 };
 
+// Các bước của định nghĩa, theo thứ tự
+const loadSteps = async (definitionId) => {
+	const pool = await getPool();
+	const r = await pool
+		.request()
+		.input('definition_id', sql.VarChar(20), definitionId)
+		.query(
+			'SELECT * FROM workflow_steps WHERE definition_id = @definition_id ORDER BY step_order ASC',
+		);
+	return r.recordset;
+};
+
+// Quy trình mới nhất của hồ sơ theo định nghĩa (null nếu chưa có)
+const findLatestInstance = async (db, definitionId, entityId) => {
+	const r = await db
+		.request()
+		.input('definition_id', sql.VarChar(20), definitionId)
+		.input('entity_id', sql.VarChar(20), entityId)
+		.query(
+			'SELECT * FROM workflow_instances WHERE definition_id = @definition_id AND entity_id = @entity_id ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
+		);
+	return r.recordset[0] || null;
+};
+
 const getActiveDefinition = async (resource) => {
 	const pool = await getPool();
 	const defRes = await pool
@@ -54,13 +79,7 @@ const getActiveDefinition = async (resource) => {
 		);
 	const def = defRes.recordset[0];
 	if (!def) return null;
-	const stepsRes = await pool
-		.request()
-		.input('definition_id', sql.VarChar(20), def.id)
-		.query(
-			'SELECT * FROM workflow_steps WHERE definition_id = @definition_id ORDER BY step_order ASC',
-		);
-	def.steps = stepsRes.recordset;
+	def.steps = await loadSteps(def.id);
 	return def;
 };
 
@@ -86,13 +105,7 @@ const getDefinition = async (id) => {
 		.query('SELECT * FROM workflow_definitions WHERE id = @id');
 	const def = r.recordset[0];
 	if (!def) return null;
-	const stepsRes = await pool
-		.request()
-		.input('definition_id', sql.VarChar(20), id)
-		.query(
-			'SELECT * FROM workflow_steps WHERE definition_id = @definition_id ORDER BY step_order ASC',
-		);
-	def.steps = stepsRes.recordset;
+	def.steps = await loadSteps(id);
 	return def;
 };
 
@@ -253,14 +266,8 @@ const removeDefinition = async (id) => {
 // ─── Vận hành (dùng khi có ai đó thao tác "phê duyệt") ──────────────────────
 const getOrCreateInstance = async (definition, entityId, actorId) => {
 	const pool = await getPool();
-	const existing = await pool
-		.request()
-		.input('definition_id', sql.VarChar(20), definition.id)
-		.input('entity_id', sql.VarChar(20), entityId)
-		.query(
-			'SELECT * FROM workflow_instances WHERE definition_id = @definition_id AND entity_id = @entity_id ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
-		);
-	if (existing.recordset[0]) return existing.recordset[0];
+	const existing = await findLatestInstance(pool, definition.id, entityId);
+	if (existing) return existing;
 
 	const firstStep = definition.steps[0];
 	let instanceId = randomId('WFI', 17);
@@ -295,16 +302,9 @@ const getOrCreateInstance = async (definition, entityId, actorId) => {
 	});
 
 	if (!instanceId) {
-		const again = await pool
-			.request()
-			.input('definition_id', sql.VarChar(20), definition.id)
-			.input('entity_id', sql.VarChar(20), entityId)
-			.query(
-				'SELECT * FROM workflow_instances WHERE definition_id = @definition_id AND entity_id = @entity_id ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
-			);
-		if (!again.recordset[0])
-			throw httpError(409, 'Quy trình duyệt vừa thay đổi, vui lòng thử lại.');
-		return again.recordset[0];
+		const again = await findLatestInstance(pool, definition.id, entityId);
+		if (!again) throw httpError(409, 'Quy trình duyệt vừa thay đổi, vui lòng thử lại.');
+		return again;
 	}
 	const instRes = await pool
 		.request()
@@ -430,20 +430,9 @@ const closeOpenInstances = async (tx, resource, entityId, outcome, actorId) => {
 	if (!tx) {
 		return withTransaction((own) => closeOpenInstances(own, resource, entityId, outcome, actorId));
 	}
-	/** @type {any[][]} */
-	const inputs = [];
-	const params = {
-		input(/** @type {any[]} */ ...args) {
-			inputs.push(args);
-			return params;
-		},
-	};
-	params.input('actor_id', sql.VarChar(20), actorId || null);
-	for (const text of closeOpenInstancesSql(params, resource, entityId, outcome)) {
-		const r = tx.request();
-		for (const a of inputs) r.input(...a);
-		await r.query(text);
-	}
+	const req = tx.request().input('actor_id', sql.VarChar(20), actorId || null);
+	const statements = closeOpenInstancesSql(req, resource, entityId, outcome);
+	if (statements.length) await queryBatch(req, statements);
 };
 
 // Người gọi được quyết định bước đang chờ khi: giữ workflows:manage, bước không
@@ -471,15 +460,7 @@ const assertAssigned = (assigneeRoleId, actor) => {
 const assertActorMayDecide = async (resource, entityId, actor) => {
 	const definition = await getActiveDefinition(resource);
 	if (!definition || !definition.steps.length) return;
-	const pool = await getPool();
-	const instRes = await pool
-		.request()
-		.input('definition_id', sql.VarChar(20), definition.id)
-		.input('entity_id', sql.VarChar(20), entityId)
-		.query(
-			'SELECT * FROM workflow_instances WHERE definition_id = @definition_id AND entity_id = @entity_id ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
-		);
-	const instance = instRes.recordset[0];
+	const instance = await findLatestInstance(await getPool(), definition.id, entityId);
 	if (!instance) {
 		// Chưa có instance: bước đầu sẽ được tạo khi có người quyết định lần đầu
 		assertAssigned(definition.steps[0].approver_role_id, actor);
@@ -678,14 +659,7 @@ const getStatusForEntity = async (resource, entityId) => {
 		throw err;
 	});
 	if (!definition) return null;
-	const instRes = await pool
-		.request()
-		.input('definition_id', sql.VarChar(20), definition.id)
-		.input('entity_id', sql.VarChar(20), entityId)
-		.query(
-			'SELECT * FROM workflow_instances WHERE definition_id = @definition_id AND entity_id = @entity_id ORDER BY created_at DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY',
-		);
-	const instance = instRes.recordset[0];
+	const instance = await findLatestInstance(pool, definition.id, entityId);
 	// Tên các bước để màn Phê duyệt hiện "Bước 2/3 · Giám đốc duyệt"
 	const steps = definition.steps.map((s) => ({ step_order: s.step_order, name: s.name }));
 	if (!instance)

@@ -193,8 +193,11 @@ const amend = async (reg, data, custom, opts = {}) => {
 	];
 	if (!changes.length) throw badRequest(NO_CHANGE);
 
-	const verifiedEmail = reg.verified_email ?? null;
-	const prev = (await amendments.list(reg.enrollment_id)).at(-1);
+	const [history, privacyNotice] = await Promise.all([
+		amendments.list(reg.enrollment_id),
+		currentPrivacyNotice(),
+	]);
+	const prev = history.at(-1);
 	const seq = count + 1;
 	const identityChanged = changes.some((c) => IDENTITY.has(c.key));
 	const reason = String(data.reason ?? '').trim();
@@ -208,10 +211,10 @@ const amend = async (reg, data, custom, opts = {}) => {
 		reason,
 		changes,
 		sensitiveConsent: isTrue(data.sensitive_consent),
-		verifiedEmail,
+		verifiedEmail: reg.verified_email ?? null,
 		prevHash: prev?.consent_hash ?? reg.consent_hash ?? null,
 		client: opts.client,
-		privacyNotice: await currentPrivacyNotice(),
+		privacyNotice,
 	});
 
 	await withTransaction(async (tx) => {
@@ -225,16 +228,12 @@ const amend = async (reg, data, custom, opts = {}) => {
 			.input('invoice_org_address', sql.NVarChar(255), invoiceAfter.invoice_org_address)
 			.input('invoice_tax_code', sql.VarChar(20), invoiceAfter.invoice_tax_code)
 			.input('invoice_budget_code', sql.VarChar(20), invoiceAfter.invoice_budget_code)
-			.input('invoice_email', sql.VarChar(100), invoiceAfter.invoice_email)
-			.input('verified_email', sql.VarChar(100), verifiedEmail)
-			.input('email_changed', sql.Bit, verifiedEmail !== (reg.verified_email ?? null)).query(`
+			.input('invoice_email', sql.VarChar(100), invoiceAfter.invoice_email).query(`
 				UPDATE course_registrations SET
 					snapshot = @snapshot,
 					invoice_org_name = @invoice_org_name, invoice_org_address = @invoice_org_address,
 					invoice_tax_code = @invoice_tax_code, invoice_budget_code = @invoice_budget_code,
 					invoice_email = @invoice_email,
-					verified_email = @verified_email,
-					email_verified_at = CASE WHEN @email_changed THEN ${nowSql} ELSE email_verified_at END,
 					amendment_count = amendment_count + 1,
 					amended_at = ${nowSql},
 					updated_at = ${nowSql}

@@ -70,7 +70,10 @@ test('email dùng chung nhiều tài khoản: không gửi mã, không lỗi', a
 
 test('đặt lại bằng email: OTP sai bị từ chối; mật khẩu chứa username thật bị chặn; hợp lệ thì đổi', async () => {
 	const secretBox = require('../../src/utils/secretBox');
-	otps.set('U1', { code_hash: secretBox.keyedHash('123456'), attempts: 0 });
+	otps.set('U1', {
+		code_hash: secretBox.keyedHash('123456', secretBox.HASH_PURPOSE.PASSWORD_RESET_OTP),
+		attempts: 0,
+	});
 	await assert.rejects(
 		svc.resetPassword('a@bv.vn', '000000', 'Matkhau#2026x'),
 		(e) => e.statusCode === 400,
@@ -84,7 +87,10 @@ test('đặt lại bằng email: OTP sai bị từ chối; mật khẩu chứa u
 
 const setOtp = (code, attempts = 0) => {
 	const secretBox = require('../../src/utils/secretBox');
-	otps.set('U1', { code_hash: secretBox.keyedHash(code), attempts });
+	otps.set('U1', {
+		code_hash: secretBox.keyedHash(code, secretBox.HASH_PURPOSE.PASSWORD_RESET_OTP),
+		attempts,
+	});
 };
 
 test('mỗi mã chỉ thử được 5 lần — kể cả khi nhiều request sai gửi cùng lúc', async () => {

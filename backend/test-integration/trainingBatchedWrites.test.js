@@ -32,9 +32,7 @@ const txRequest = () => {
 	const req = new RealRequest(tx);
 	const wrap = {
 		input: (...a) => (req.input(...a), wrap),
-		output: (...a) => (req.output(...a), wrap),
 		query: (text) => serial(() => req.query(text)),
-		batch: (text) => serial(() => req.batch(text)),
 		execute: (proc) => serial(() => req.execute(proc)),
 		get params() {
 			return req.params;
@@ -80,7 +78,7 @@ const lessonService = require(`../${T}programs/programLessonService`);
 const rotationService = require(`../${T}courses/enrollmentRotationService`);
 const programClassService = require(`../${T}courses/programClassService`);
 programClassService.mailTrainees = () => {};
-programClassService.notifyIfReady = async () => {};
+programClassService.notifyManyIfReady = async () => {};
 const waitlistService = require(`../${T}courses/waitlistTransferService`);
 
 const q = async (text, inputs = {}) => {

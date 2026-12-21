@@ -36,8 +36,6 @@ interface Props {
 	onPickCourse: (c: PublicCourse | null) => void;
 	onPickProgram: (id: string) => void;
 	error?: string;
-	/** Cách gọi 1 khóa: trang đăng ký thực hành dùng 'đợt' (đợt thực hành) */
-	noun?: 'khóa' | 'đợt';
 }
 
 // Bước 1: chọn khóa học, rồi chương trình trong khóa
@@ -53,10 +51,7 @@ export function StepCourse({
 	onPickCourse,
 	onPickProgram,
 	error,
-	noun = 'khóa',
 }: Props) {
-	const full = noun === 'đợt' ? 'đợt thực hành' : 'khóa học';
-	const Full = full[0].toUpperCase() + full.slice(1);
 	const visibleCourses = useMemo(() => {
 		const q = foldText(query.trim());
 		if (!q) return courses;
@@ -74,8 +69,8 @@ export function StepCourse({
 				>
 					<AlertSvg />
 					<span>
-						{Full} trong link bạn mở đã hết hạn hoặc không còn nhận đăng ký.
-						{courses.length > 0 && ` Bạn có thể chọn một ${noun} khác đang mở bên dưới.`}
+						Khóa học trong link bạn mở đã hết hạn hoặc không còn nhận đăng ký.
+						{courses.length > 0 && ' Bạn có thể chọn một khóa khác đang mở bên dưới.'}
 					</span>
 				</div>
 			)}
@@ -85,15 +80,15 @@ export function StepCourse({
 					value={programId}
 					onChange={onPickProgram}
 					onBack={() => onPickCourse(null)}
-					backLabel={courses.length > 1 ? `Chọn ${noun} khác` : `Xem danh sách ${noun}`}
+					backLabel={courses.length > 1 ? 'Chọn khóa khác' : 'Xem danh sách khóa'}
 					external
 				/>
 			) : loading ? (
-				<div className={styles.emptyNotice}>Đang tải danh sách {full}...</div>
+				<div className={styles.emptyNotice}>Đang tải danh sách khóa học...</div>
 			) : loadError ? (
 				<div className={styles.emptyNotice}>{loadError}</div>
 			) : courses.length === 0 ? (
-				<div className={styles.emptyNotice}>Hiện chưa có {full} nào đang mở đăng ký.</div>
+				<div className={styles.emptyNotice}>Hiện chưa có khóa học nào đang mở đăng ký.</div>
 			) : (
 				<>
 					{courses.length >= SEARCH_FROM && (
@@ -101,14 +96,14 @@ export function StepCourse({
 							<SearchInput
 								value={query}
 								onChange={onQuery}
-								placeholder={`Tìm ${full}, chương trình...`}
+								placeholder='Tìm khóa học, chương trình...'
 							/>
 						</div>
 					)}
 					<div
 						className={s.courseGrid}
 						role='group'
-						aria-label={`Danh sách ${full}`}
+						aria-label='Danh sách khóa học'
 					>
 						{visibleCourses.map((c) => (
 							<button
@@ -139,7 +134,7 @@ export function StepCourse({
 						))}
 					</div>
 					{visibleCourses.length === 0 && <div className={styles.emptyNotice}>
-							Không có {full} khớp "{query}".
+							Không có khóa học khớp "{query}".
 						</div>}
 				</>
 			)}

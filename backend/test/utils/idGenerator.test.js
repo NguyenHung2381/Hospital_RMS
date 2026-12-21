@@ -226,7 +226,7 @@ test('không lấy được khoá ⇒ 503 ID_LOCK_TIMEOUT, không đọc bảng'
 	const tx = fakeTx(() => [{ v: null }]);
 	await assert.rejects(gen.genGradeId(tx), (err) => {
 		assert.equal(err.statusCode, 503);
-		assert.equal(gen.isIdLockTimeout(err), true);
+		assert.equal(err.code, 'ID_LOCK_TIMEOUT');
 		return true;
 	});
 	assert.equal(tx.calls.length, 0);

@@ -30,7 +30,6 @@ test('cột giờ VN (từ bản 4 là timestamptz): giá trị DB là thời đ
 	assert.equal(t.dbVnToInstant(INSTANT).getTime(), INSTANT.getTime());
 	assert.equal(t.instantToDbVn(INSTANT).getTime(), INSTANT.getTime());
 	assert.equal(t.instantToDbVn(INSTANT.getTime()).getTime(), INSTANT.getTime());
-	assert.equal(t.dbVnWall(INSTANT).toISOString(), '2026-12-04T00:30:00.000Z');
 });
 
 test('SQL trên cột thời gian (timestamptz)', () => {

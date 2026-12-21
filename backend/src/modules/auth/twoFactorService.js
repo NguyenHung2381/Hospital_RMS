@@ -19,8 +19,8 @@ const {
 	userAttemptKey,
 	withAttemptGuard,
 } = require('./credentialService');
-const { issueTokens, signSession } = require('./sessionTokenService');
-const { bumpTokenVersion } = require('./sessionVersion');
+const { issueTokens, reissueSession } = require('./sessionTokenService');
+const { revokeAllSessions } = require('./sessionVersion');
 
 // Token trung gian giữa bước 1 (mật khẩu đúng) và bước 2 (mã OTP) của tài
 // khoản đã bật 2FA — KHÔNG phải access token thật, không mang quyền, chỉ xác
@@ -323,11 +323,7 @@ const confirm2FASetup = async (
 
 	// Thu hồi mọi phiên cũ (DELETE trước, tăng version sau — cùng thứ tự với đổi mật
 	// khẩu, xem sessionTokenService: lần làm mới chạy đua bị tv chặn lại).
-	await pool
-		.request()
-		.input('user_id', sql.VarChar(20), userId)
-		.query('DELETE FROM refresh_tokens WHERE user_id = @user_id');
-	await bumpTokenVersion(userId, pool);
+	await revokeAllSessions(userId, pool);
 
 	await securityEvents.log({
 		eventType: '2fa_enabled',
@@ -338,13 +334,7 @@ const confirm2FASetup = async (
 		detail: 'Bật xác thực 2 lớp — thu hồi mọi phiên đăng nhập khác',
 	});
 
-	const fresh = (
-		await pool
-			.request()
-			.input('id', sql.VarChar(20), userId)
-			.query('SELECT * FROM users WHERE id = @id')
-	).recordset[0];
-	const { accessToken, refreshToken } = await signSession(pool, fresh, ip, userAgent, { remember });
+	const { accessToken, refreshToken } = await reissueSession(pool, userId, ip, userAgent, remember);
 	return {
 		backup_codes: backupCodes,
 		access_token: accessToken,

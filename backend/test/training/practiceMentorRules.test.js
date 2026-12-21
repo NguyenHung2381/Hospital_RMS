@@ -34,14 +34,10 @@ const log = install(async (text, inputs) => {
 	if (/FROM users u\s+LEFT JOIN practice_mentors pm/.test(text)) return state.mentors;
 	if (/COUNT\(\*\) AS n FROM practice_mentors/.test(text)) return [{ n: state.eligibleCount }];
 	if (/INSERT INTO job_execution_log/.test(text)) {
-		if (state.markOnce.has(inputs.dedupe_key)) {
-			const err = new Error('trùng');
-			// @ts-ignore — lỗi trùng khoá của driver pg (code + severity)
-			Object.assign(err, { code: '23505', severity: 'ERROR' });
-			throw err;
-		}
+		// ON CONFLICT DO NOTHING: trùng ⇒ 0 dòng; lần đầu ⇒ 1 dòng (rowsAffected = độ dài mảng)
+		if (state.markOnce.has(inputs.dedupe_key)) return [];
 		state.markOnce.add(inputs.dedupe_key);
-		return [];
+		return [{}];
 	}
 	if (/r.start_date <= @today AND r.end_date >= @today AND r.end_date <= @until/.test(text))
 		return state.due;

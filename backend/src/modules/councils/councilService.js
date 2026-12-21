@@ -17,6 +17,8 @@ const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { fmtDateVN: fmtDate } = require('../../utils/vnDate');
 const { addSets } = require('../../utils/sqlUpdate');
 const { assertSeatUser } = require('./councilSeatGuard');
+const councilAssignmentService = require('./councilAssignmentService');
+const { groupBy } = require('../../utils/groupBy');
 
 const normalize = (c) => ({
 	...c,
@@ -127,20 +129,10 @@ const getById = async (id) => {
 	if (!result.recordset[0]) return null;
 	const council = normalize(result.recordset[0]);
 
-	const members = await pool
-		.request()
-		.input('council_id', sql.VarChar(15), id)
-		.query(`${MEMBER_JOIN} WHERE cm.council_id = @council_id ORDER BY ${ROLE_ORDER}`);
-	council.members = members.recordset.map(normalizeMember);
-
-	const topics = await pool.request().input('council_id', sql.VarChar(15), id).query(`
-      SELECT t.id, t.title, t.status, t.session, t.department_id, d.name AS department_name
-      FROM topics t
-      LEFT JOIN departments d ON d.id = t.department_id
-      WHERE t.council_id = @council_id
-      ORDER BY t.created_at
-    `);
-	const subs = await pool.request().input('council_id', sql.VarChar(15), id).query(`
+	const [members, topics, subs] = await Promise.all([
+		getMembers(id),
+		councilAssignmentService.getTopics(id),
+		pool.request().input('council_id', sql.VarChar(15), id).query(`
       SELECT s.topic_id, s.role, s.user_id, u.full_name, u.staff_number,
              u.department_id, d.name AS department_name
       FROM council_seat_substitutes s
@@ -148,13 +140,11 @@ const getById = async (id) => {
       LEFT JOIN users u ON u.id = s.user_id
       LEFT JOIN departments d ON d.id = u.department_id
       WHERE t.council_id = @council_id
-    `);
-	const subsByTopic = new Map();
-	for (const s of subs.recordset) {
-		if (!subsByTopic.has(s.topic_id)) subsByTopic.set(s.topic_id, []);
-		subsByTopic.get(s.topic_id).push(s);
-	}
-	council.topics = topics.recordset.map((t) => ({
+    `),
+	]);
+	council.members = members;
+	const subsByTopic = groupBy(subs.recordset, (s) => s.topic_id);
+	council.topics = topics.map((t) => ({
 		...t,
 		substitutes: subsByTopic.get(t.id) ?? [],
 	}));

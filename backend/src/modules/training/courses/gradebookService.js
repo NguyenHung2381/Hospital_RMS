@@ -391,12 +391,16 @@ const closedEnrollmentIds = async (enrollmentIds) => {
 };
 
 const assertNotLocked = async (enrollmentIds, what = 'điểm danh / chương trình') => {
-	if ((await closedEnrollmentIds(enrollmentIds)).size)
+	const [closed, locked] = await Promise.all([
+		closedEnrollmentIds(enrollmentIds),
+		lockedEnrollmentIds(enrollmentIds),
+	]);
+	if (closed.size)
 		throw httpError(
 			409,
 			`Khóa học đã chốt sổ — cần mở lại sổ (courses:reopen) trước khi sửa ${what}.`,
 		);
-	if ((await lockedEnrollmentIds(enrollmentIds)).size)
+	if (locked.size)
 		throw httpError(
 			409,
 			`Điểm của học viên đã khóa — cần mở khóa điểm (grades:unlock) trước khi sửa ${what}.`,

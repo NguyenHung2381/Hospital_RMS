@@ -25,6 +25,8 @@ const courseRegistrationService = require('../training/registration/courseRegist
 const traineeService = require('../training/trainees/traineeService');
 const { ensureStaffTrainee } = require('../training/trainees/staffTrainee');
 const { vnDateKey } = require('../../utils/dbTime');
+// 'YYYY-MM-DD' của cột DATE (driver trả Date lúc 00:00 UTC) hoặc chuỗi ISO
+const { toDateKey: dateKey } = require('./publicRegistrationSnapshot');
 
 const NOT_STAFF =
 	'Tài khoản này không phải tài khoản nhân viên nội viện, không có hồ sơ để điền sẵn.';
@@ -34,13 +36,6 @@ const clean = (v) => {
 	if (v instanceof Date) return v;
 	const s = String(v).trim();
 	return s || null;
-};
-
-// 'YYYY-MM-DD' của cột DATE (driver trả Date lúc 00:00 UTC) hoặc chuỗi ISO
-const dateKey = (v) => {
-	if (!v) return null;
-	const d = v instanceof Date ? v : new Date(String(v).slice(0, 10));
-	return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
 };
 
 // Trường điền sẵn → nơi lấy, theo thứ tự ưu tiên: t = hồ sơ học viên, s = bản khai gần nhất,

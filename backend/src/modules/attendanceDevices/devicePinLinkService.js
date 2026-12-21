@@ -27,7 +27,7 @@ const { ACTIVE } = require('./pinLinkSql');
 const matcher = () => require('./punchMatcher');
 const { utcNowSql } = require('../../utils/dbTime');
 
-const PIN_RE = /^[0-9A-Za-z]{1,24}$/;
+const { PIN_RE } = protocol;
 const REMATCH_LIMIT = 5000;
 const PIN_LINK_ENTITY = 'attendance_device_pin_link';
 
@@ -160,6 +160,7 @@ const progress = async (deviceId) => {
  * Máy báo đã xoá 1 mã không phải học viên (xoá mã cũ sau khi chép vân tay, hoặc xoá ở màn Người
  * dùng trên máy) ⇒ lần ghép đang dùng của mã xong hẳn: chỉ còn tính lượt chấm trước lúc này.
  * Máy có thể cấp lại mã cho người đăng ký mới — người đó là mã chưa ghép, ghép lần mới được.
+ * (Dòng tên máy gửi lên — attendance_device_people — người gọi đã bỏ: deviceSyncService.applyCompleted)
  */
 const onPinDeleted = async (deviceId, pin) => {
 	const pool = await getPool();
@@ -171,14 +172,7 @@ const onPinDeleted = async (deviceId, pin) => {
         old_deleted_at = ${utcNowSql}, updated_at = ${utcNowSql}
       WHERE device_id = @device_id AND pin = @pin AND ${ACTIVE}
       RETURNING pin`);
-	if (!r.recordset.length) return false;
-	// Người không còn trên máy — bỏ khỏi danh sách tên máy gửi lên
-	await pool
-		.request()
-		.input('device_id', sql.Int, deviceId)
-		.input('pin', sql.VarChar(24), pin)
-		.query('DELETE FROM attendance_device_people WHERE device_id = @device_id AND pin = @pin');
-	return true;
+	return r.recordset.length > 0;
 };
 
 const getDevice = async (runner, id) => {
@@ -230,9 +224,9 @@ const canCopy = (device, settings) => settings.fpSync && isTrainingPurpose(devic
 const listPins = async (deviceId) => {
 	const pool = await getPool();
 	const device = await getDevice(pool, deviceId);
-	const settings = await getDeviceSettings();
-	const rows = (
-		await pool.request().input('id', sql.Int, deviceId).query(`
+	const [settings, { recordset: rows }, meta] = await Promise.all([
+		getDeviceSettings(),
+		pool.request().input('id', sql.Int, deviceId).query(`
       WITH pins AS (
         SELECT pin FROM attendance_device_people WHERE device_id = @id
         UNION SELECT pin FROM attendance_device_pin_links WHERE device_id = @id AND ${ACTIVE}
@@ -271,17 +265,19 @@ const listPins = async (deviceId) => {
       WHERE l.id IS NOT NULL
          OR NOT EXISTS (SELECT 1 FROM trainees tt WHERE x.pin ~ '^[0-9]{8}$' AND tt.id = 'HV' || x.pin)
       ORDER BY (l.id IS NOT NULL), (l.old_deleted_at IS NOT NULL), pc.last_at DESC NULLS LAST,
-               x.pin, l.old_deleted_at DESC`)
-	).recordset;
-	const meta = (
-		await pool
+               x.pin, l.old_deleted_at DESC`),
+		pool
 			.request()
 			.input('id', sql.Int, deviceId)
-			.input('cmd', sql.VarChar(20), protocol.CHECK_COMMAND).query(`
+			.input('cmd', sql.VarChar(20), protocol.CHECK_COMMAND)
+			.query(
+				`
         SELECT (SELECT MAX(updated_at) FROM attendance_device_people WHERE device_id = @id) AS people_updated_at,
                EXISTS (SELECT 1 FROM attendance_device_commands
-                       WHERE device_id = @id AND command = @cmd AND status IN ('pending', 'sent')) AS check_pending`)
-	).recordset[0];
+                       WHERE device_id = @id AND command = @cmd AND status IN ('pending', 'sent')) AS check_pending`,
+			)
+			.then((r) => r.recordset[0]),
+	]);
 	return {
 		device_status: device.status,
 		can_copy: canCopy(device, settings),
@@ -329,47 +325,40 @@ const linkPins = async (deviceId, items, { deleteOld = true, actorId = null } = 
 	for (const i of list)
 		if (!PIN_RE.test(i.pin)) throw httpError(400, `Mã trên máy không hợp lệ: ${i.pin}`);
 
-	const trainees = new Map(
-		(
-			await pool
-				.request()
-				.input(
-					'ids',
-					sql.NVarChar(sql.MAX),
-					JSON.stringify([...new Set(list.map((i) => i.trainee_id))]),
-				)
-				.query(
-					`SELECT id, full_name, is_active FROM trainees WHERE id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`,
-				)
-		).recordset.map((t) => [t.id, t]),
-	);
-	const existing = new Map(
-		(
-			await pool
-				.request()
-				.input('id', sql.Int, deviceId)
-				.input('pins', sql.NVarChar(sql.MAX), JSON.stringify(list.map((i) => i.pin)))
-				.query(
-					`SELECT l.pin, l.trainee_id, t.full_name FROM attendance_device_pin_links l
-           JOIN trainees t ON t.id = l.trainee_id
-           WHERE l.device_id = @id AND l.${ACTIVE}
-             AND l.pin IN ${jsonValues('@pins', { type: 'VARCHAR(24)' })}`,
-				)
-		).recordset.map((l) => [l.pin, l]),
-	);
-	// PIN đúng dạng mã học viên đang có ⇒ hệ thống đã tự nhận, không ghép đè
-	const selfMatched = new Set(
-		(
-			await pool
-				.request()
-				.input(
-					'ids',
-					sql.NVarChar(sql.MAX),
-					JSON.stringify(list.map((i) => protocol.traineeIdFromPin(i.pin)).filter(Boolean)),
-				)
-				.query(`SELECT id FROM trainees WHERE id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`)
-		).recordset.map((t) => t.id),
-	);
+	const [traineeRows, existingRows, selfRows] = await Promise.all([
+		pool
+			.request()
+			.input(
+				'ids',
+				sql.NVarChar(sql.MAX),
+				JSON.stringify([...new Set(list.map((i) => i.trainee_id))]),
+			)
+			.query(
+				`SELECT id, full_name, is_active FROM trainees WHERE id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`,
+			),
+		pool
+			.request()
+			.input('id', sql.Int, deviceId)
+			.input('pins', sql.NVarChar(sql.MAX), JSON.stringify(list.map((i) => i.pin)))
+			.query(
+				`SELECT l.pin, l.trainee_id, t.full_name FROM attendance_device_pin_links l
+         JOIN trainees t ON t.id = l.trainee_id
+         WHERE l.device_id = @id AND l.${ACTIVE}
+           AND l.pin IN ${jsonValues('@pins', { type: 'VARCHAR(24)' })}`,
+			),
+		// PIN đúng dạng mã học viên đang có ⇒ hệ thống đã tự nhận, không ghép đè
+		pool
+			.request()
+			.input(
+				'ids',
+				sql.NVarChar(sql.MAX),
+				JSON.stringify(list.map((i) => protocol.traineeIdFromPin(i.pin)).filter(Boolean)),
+			)
+			.query(`SELECT id FROM trainees WHERE id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`),
+	]);
+	const trainees = new Map(traineeRows.recordset.map((t) => [t.id, t]));
+	const existing = new Map(existingRows.recordset.map((l) => [l.pin, l]));
+	const selfMatched = new Set(selfRows.recordset.map((t) => t.id));
 
 	const todo = [];
 	for (const i of list) {
