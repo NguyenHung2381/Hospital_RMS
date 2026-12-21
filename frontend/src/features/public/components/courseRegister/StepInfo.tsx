@@ -17,6 +17,10 @@ import { COURSE_FIELD, useRegister } from './registerContext';
 import styles from '../../pages/PublicPortal.module.css';
 import s from '../../pages/CourseRegisterPublic.module.css';
 
+const INFO_GRID = `${styles.formGrid} ${s.infoGrid}`;
+// Nhóm toàn ô nửa hàng: số ô lẻ thì ô cuối tự chiếm trọn hàng, không để trống nửa bên phải
+const EVEN_GRID = `${INFO_GRID} ${s.evenGrid}`;
+
 interface Props {
 	staff: StaffMatch | null;
 	/** Điền sẵn từ CSDL theo tài khoản đang đăng nhập; gửi xong cập nhật lại hồ sơ học viên */
@@ -96,11 +100,10 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 
 			{showGroup([...ext('full_name'), 'dob', 'gender', 'birth_province', 'trainee_type_id']) && (
 				<SubGroup title='Thông tin cá nhân'>
-					<div className={styles.formGrid}>
+					<div className={EVEN_GRID}>
 						{!internal && (
 							<TextField
 								name='full_name'
-								full
 								autoComplete='name'
 								placeholder='VD: Nguyễn Văn An'
 							/>
@@ -117,7 +120,6 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 						) : (
 							<SelectField
 								name='trainee_type_id'
-								full
 							/>
 						)}
 					</div>
@@ -126,10 +128,9 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 
 			{showGroup(['national_id', 'national_id_issued_date', 'national_id_issued_place']) && (
 				<SubGroup title='Căn cước công dân'>
-					<div className={styles.formGrid}>
+					<div className={EVEN_GRID}>
 						<TextField
 							name='national_id'
-							full
 							inputMode='numeric'
 							placeholder='12 số trên thẻ CCCD'
 							liveError={idLive}
@@ -180,7 +181,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 
 			{showGroup(['phone', 'email', 'permanent_address', 'address']) && (
 				<SubGroup title='Liên hệ'>
-					<div className={styles.formGrid}>
+					<div className={INFO_GRID}>
 						<TextField
 							name='phone'
 							type='tel'
@@ -213,7 +214,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 
 			{gphn && showGroup([...ext('qualification'), 'graduated_school', 'graduated_date', 'degree_issued_date']) && (
 				<SubGroup title='Văn bằng chuyên môn'>
-					<div className={styles.formGrid}>
+					<div className={INFO_GRID}>
 						{!internal && <SelectField name='qualification' />}
 						<TextField
 							name='graduated_school'
@@ -240,7 +241,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 
 			{gphn && showGroup(['practice_duration', 'desired_start_date', ...ext('sending_unit'), 'vehicle_plate']) && (
 				<SubGroup title='Thực hành'>
-					<div className={styles.formGrid}>
+					<div className={EVEN_GRID}>
 						<SelectField name='practice_duration' />
 						<DateField
 							name='desired_start_date'
@@ -250,7 +251,6 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 						{!internal && (
 							<TextField
 								name='sending_unit'
-								full
 								autoComplete='organization'
 								placeholder='Tên cơ quan cử đi thực hành (nếu có)'
 							/>
@@ -266,7 +266,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 
 			{!gphn && showGroup([...ext('qualification'), 'graduated_school', 'graduated_year', 'graduated_major', 'degree_number', 'degree_registry_number']) && (
 				<SubGroup title='Học vấn và văn bằng'>
-					<div className={styles.formGrid}>
+					<div className={INFO_GRID}>
 						{!internal && (
 							<SelectField name='qualification' />
 						)}
@@ -294,7 +294,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 
 			{showGroup(ext('workplace')) && (
 				<SubGroup title='Công tác'>
-					<div className={styles.formGrid}>
+					<div className={INFO_GRID}>
 						<TextField
 							name='workplace'
 							full
@@ -307,7 +307,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 
 			{cfg.custom.length > 0 && (
 				<SubGroup title='Thông tin bổ sung'>
-					<div className={styles.formGrid}>
+					<div className={INFO_GRID}>
 						<CustomFields
 							cfg={cfg}
 							value={custom}
@@ -342,7 +342,7 @@ export function StepInfo({ staff, fromAccount, idIssuePlaces, custom, onCustom, 
 							id='invoice-block'
 							className={s.collapseBody}
 						>
-							<div className={styles.formGrid}>
+							<div className={INFO_GRID}>
 								<TextField
 									name='invoice_org_name'
 									full

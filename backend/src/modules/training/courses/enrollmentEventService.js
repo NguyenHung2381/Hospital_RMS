@@ -59,25 +59,25 @@ const record = async (
 const list = async (enrollmentId) => {
 	const pool = await getPool();
 	const req = () => pool.request().input('id', sql.VarChar(20), enrollmentId);
-	const head = (
-		await req().query(`
+	const [headRes, eventsRes] = await Promise.all([
+		req().query(`
       SELECT e.registered_at, e.created_by, u.full_name AS actor_name,
              (cr.enrollment_id IS NOT NULL) AS via_form
       FROM course_enrollments e
       LEFT JOIN users u ON u.id = e.created_by
       LEFT JOIN course_registrations cr ON cr.enrollment_id = e.id
-      WHERE e.id = @id`)
-	).recordset[0];
-	if (!head) return [];
-	const rows = (
-		await req().query(`
+      WHERE e.id = @id`),
+		req().query(`
       SELECT ev.id, ev.kind, ev.from_value, ev.to_value, ev.note, ev.created_at,
              u.full_name AS actor_name
       FROM course_enrollment_events ev
       LEFT JOIN users u ON u.id = ev.actor_id
       WHERE ev.enrollment_id = @id
-      ORDER BY ev.id`)
-	).recordset;
+      ORDER BY ev.id`),
+	]);
+	const head = headRes.recordset[0];
+	if (!head) return [];
+	const rows = eventsRes.recordset;
 	return [
 		{
 			id: 'registered',

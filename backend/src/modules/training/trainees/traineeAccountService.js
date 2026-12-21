@@ -1,16 +1,7 @@
 const { hashPassword } = require('../../auth/credentialService');
-const {
-	getPool,
-	sql,
-	withActorTransaction,
-	withActor,
-	jsonValues,
-	nowSql,
-	likeCi,
-} = require('../../../config/db');
+const { getPool, sql, withActorTransaction, jsonValues, nowSql } = require('../../../config/db');
 const { broadcast } = require('../../events/eventService');
 const { ROLE, requireRoleId } = require('../../access/roleCodes');
-const { traineeUsernamePrefix, nextTraineeUsername } = require('./traineeUsername');
 const userService = require('../../users/userService');
 const personService = require('../../persons/personService');
 const { httpError, publicMessage } = require('../../../utils/httpError');
@@ -125,29 +116,6 @@ const verifiedEmailInTx = async (tx, traineeId, email) =>
 				)`)
 	).recordset.length > 0;
 
-// Tên đăng nhập kế tiếp cho viết tắt của fullName. Gọi SAU genTraineeUserIdInTx
-// trong cùng tx: khóa dải mã 'HV' đã tuần tự hóa các lần cấp song song nên hai
-// học viên cùng viết tắt không nhận trùng số thứ tự.
-const genTraineeUsernameInTx = async (tx, fullName, traineeRoleId) => {
-	const prefix = traineeUsernamePrefix(fullName);
-	const rows = (
-		await new sql.Request(tx)
-			// `_` ở đây là ký tự đại diện của LIKE ⇒ lấy rộng hơn "<prefix>_…" một chút;
-			// nextTraineeUsername lọc đúng dạng bằng JS (prefix chỉ có chữ cái)
-			.input('pattern', sql.VarChar(110), `${prefix}_%`)
-			.input('role_id', sql.VarChar(6), traineeRoleId)
-			.query(
-				`SELECT username, CASE WHEN role_id = @role_id THEN 1 ELSE 0 END AS is_trainee
-				 FROM users WHERE ${likeCi('username', '@pattern')}`,
-			)
-	).recordset;
-	return nextTraineeUsername(
-		prefix,
-		rows.filter((r) => r.is_trainee).map((r) => r.username),
-		new Set(rows.map((r) => String(r.username).toUpperCase())),
-	);
-};
-
 // Sinh mã tài khoản học viên 'HV' + 6 số trong transaction: khoá sinh mã giữ tới khi tx
 // commit nên chạy song song vẫn không trùng (idGenerator.nextId — chạy cả SQL Server và PG).
 const genTraineeUserIdInTx = (tx) =>
@@ -212,44 +180,32 @@ const linkStaffAccount = async (pool, trainee, actorId) => {
 	if (users.length === 0) return { reason: noDob ? STAFF_NO_DOB : STAFF_NOT_FOUND };
 	if (users.length > 1) return { reason: STAFF_AMBIGUOUS };
 	const user = users[0];
-	const tx = new sql.Transaction(pool);
-	let began = false;
 	try {
-		await tx.begin();
-		began = true;
-		await withActor(tx, actorId);
-		if (!(await dbModule.lockResource(tx, `staff_trainee:${user.id}`, 15000)))
-			throw httpError(503, 'Hệ thống đang bận, vui lòng thử lại.');
-		const other = (
-			await new sql.Request(tx)
+		return await withActorTransaction(actorId, async (tx) => {
+			if (!(await dbModule.lockResource(tx, `staff_trainee:${user.id}`, 15000)))
+				throw httpError(503, 'Hệ thống đang bận, vui lòng thử lại.');
+			const other = (
+				await new sql.Request(tx)
+					.input('uid', sql.VarChar(20), user.id)
+					.input('tid', sql.VarChar(20), trainee.id)
+					.query(
+						'SELECT id FROM trainees WHERE staff_user_id = @uid AND hidden_at IS NULL AND id <> @tid',
+					)
+			).recordset[0];
+			// Ném để rollback; catch bên dưới trả lý do (không ghi log lỗi)
+			if (other) throw Object.assign(new Error(STAFF_HAS_OTHER), { staffHasOther: true });
+			const upd = await new sql.Request(tx)
 				.input('uid', sql.VarChar(20), user.id)
 				.input('tid', sql.VarChar(20), trainee.id)
-				.query(
-					'SELECT id FROM trainees WHERE staff_user_id = @uid AND hidden_at IS NULL AND id <> @tid',
-				)
-		).recordset[0];
-		if (other) {
-			await tx.rollback();
-			return { reason: STAFF_HAS_OTHER };
-		}
-		const upd = await new sql.Request(tx)
-			.input('uid', sql.VarChar(20), user.id)
-			.input('tid', sql.VarChar(20), trainee.id)
-			.input('actor_id', sql.VarChar(20), actorId).query(`
-        UPDATE trainees SET staff_user_id = @uid, updated_at = ${nowSql}, updated_by = @actor_id
-        WHERE id = @tid AND staff_user_id IS NULL AND hidden_at IS NULL`);
-		if (!upd.rowsAffected?.[0])
-			throw httpError(409, 'Hồ sơ vừa được gắn tài khoản khác — tải lại trang');
-		await tx.commit();
-		return { user: { id: user.id, username: user.username } };
+				.input('actor_id', sql.VarChar(20), actorId).query(`
+          UPDATE trainees SET staff_user_id = @uid, updated_at = ${nowSql}, updated_by = @actor_id
+          WHERE id = @tid AND staff_user_id IS NULL AND hidden_at IS NULL`);
+			if (!upd.rowsAffected?.[0])
+				throw httpError(409, 'Hồ sơ vừa được gắn tài khoản khác — tải lại trang');
+			return { user: { id: user.id, username: user.username } };
+		});
 	} catch (err) {
-		if (began) {
-			try {
-				await tx.rollback();
-			} catch {
-				// transaction đã kết thúc
-			}
-		}
+		if (err?.staffHasOther) return { reason: STAFF_HAS_OTHER };
 		logger.error(`linkStaffAccount: không gắn hồ sơ ${trainee.id}:`, err?.message);
 		return { reason: publicMessage(err) };
 	}
@@ -331,58 +287,54 @@ const grantAccounts = async (traineeIds, actorId) => {
 	const traineeRoleId = traineesToProcess.length > 0 ? await requireRoleId(ROLE.TRAINEE) : null;
 
 	for (const trainee of traineesToProcess) {
-		const tx = new sql.Transaction(pool);
-		let began = false;
 		try {
-			await tx.begin();
-			began = true;
-
-			await withActor(tx, actorId);
-
-			const userId = await genTraineeUserIdInTx(tx);
-			if (!userId) {
-				throw new Error('Không sinh được mã tài khoản mới');
-			}
-
-			// Tên đăng nhập = số CCCD. Khóa dải mã 'HV' (genTraineeUserIdInTx) tuần tự hóa các lần
-			// cấp song song; UNIQUE uq_users_username vẫn chặn trùng nếu lọt.
-			const username = traineeLoginOf(trainee.national_id);
-			if (await usernameTakenInTx(tx, username))
-				throw httpError(
-					409,
-					`Số CCCD ${username} đã là tên đăng nhập của một tài khoản khác — kiểm tra hồ sơ trùng trước khi cấp`,
-				);
 			const tempPassword = DEFAULT_TRAINEE_PASSWORD;
+			const username = traineeLoginOf(trainee.national_id);
+			// Băm TRƯỚC khi mở transaction (bcrypt chậm, không giữ khóa dải mã 'HV' trong lúc băm);
+			// mỗi học viên băm riêng (salt riêng)
 			const passwordHash = await hashPassword(tempPassword);
-			// Email hồ sơ học viên do người đăng ký TỰ KHAI (hoặc phòng Đào tạo nhập hộ), chưa ai
-			// xác minh. users.email là kênh nhận mã OTP đặt lại mật khẩu (passwordResetService tra
-			// tài khoản theo email) ⇒ gắn thẳng thì ai khai email của mình vào hồ sơ đứng tên người
-			// khác sẽ đặt lại được mật khẩu và chiếm tài khoản vừa cấp. Cùng cách luồng thành viên đề
-			// tài (H040, topicMemberService.grantAccounts): chỉ gắn email đã xác minh — trùng email đã
-			// xác minh bằng mã OTP trên đơn đăng ký của chính hồ sơ (course_registrations.verified_email,
-			// đơn trước 2026-12); còn lại email giả `<mã>@trainee.local` (không nhận được thư). Thư
-			// thông báo vẫn tới email hồ sơ (notificationService.queueEmails), email vẫn lưu ở hồ sơ.
-			// Email đã thuộc tài khoản khác (thường là tài khoản nhân viên của chính học viên) ⇒
-			// vẫn cấp tài khoản riêng, dùng email giả.
-			const email = trainee.email?.trim() || null;
-			const usable =
-				email &&
-				(await verifiedEmailInTx(tx, trainee.id, email)) &&
-				!(await emailTakenInTx(tx, email));
-			const storedEmail = usable ? email : `${userId.toLowerCase()}@trainee.local`;
-			// Hạn mật khẩu mặc định còn kéo tới hết lớp — tính lúc đăng nhập (defaultPasswordAnchor)
-			const issuedAt = new Date();
+			const { userId, userLinked } = await withActorTransaction(actorId, async (tx) => {
+				const userId = await genTraineeUserIdInTx(tx);
+				if (!userId) {
+					throw new Error('Không sinh được mã tài khoản mới');
+				}
 
-			await new sql.Request(tx)
-				.input('uid', sql.VarChar(20), userId)
-				.input('username', sql.VarChar(100), username)
-				.input('password', sql.VarChar(255), passwordHash)
-				.input('full_name', sql.NVarChar(255), trainee.full_name)
-				.input('email', sql.VarChar(255), storedEmail)
-				.input('phone_number', sql.VarChar(10), trainee.phone || null)
-				.input('role_id', sql.VarChar(6), traineeRoleId)
-				.input('issued_at', sql.DateTime2, issuedAt)
-				.input('actor_id', sql.VarChar(20), actorId).query(`
+				// Tên đăng nhập = số CCCD. Khóa dải mã 'HV' (genTraineeUserIdInTx) tuần tự hóa các lần
+				// cấp song song; UNIQUE uq_users_username vẫn chặn trùng nếu lọt.
+				if (await usernameTakenInTx(tx, username))
+					throw httpError(
+						409,
+						`Số CCCD ${username} đã là tên đăng nhập của một tài khoản khác — kiểm tra hồ sơ trùng trước khi cấp`,
+					);
+				// Email hồ sơ học viên do người đăng ký TỰ KHAI (hoặc phòng Đào tạo nhập hộ), chưa ai
+				// xác minh. users.email là kênh nhận mã OTP đặt lại mật khẩu (passwordResetService tra
+				// tài khoản theo email) ⇒ gắn thẳng thì ai khai email của mình vào hồ sơ đứng tên người
+				// khác sẽ đặt lại được mật khẩu và chiếm tài khoản vừa cấp. Cùng cách luồng thành viên đề
+				// tài (H040, topicMemberService.grantAccounts): chỉ gắn email đã xác minh — trùng email đã
+				// xác minh bằng mã OTP trên đơn đăng ký của chính hồ sơ (course_registrations.verified_email,
+				// đơn trước 2026-12); còn lại email giả `<mã>@trainee.local` (không nhận được thư). Thư
+				// thông báo vẫn tới email hồ sơ (notificationService.queueEmails), email vẫn lưu ở hồ sơ.
+				// Email đã thuộc tài khoản khác (thường là tài khoản nhân viên của chính học viên) ⇒
+				// vẫn cấp tài khoản riêng, dùng email giả.
+				const email = trainee.email?.trim() || null;
+				const usable =
+					email &&
+					(await verifiedEmailInTx(tx, trainee.id, email)) &&
+					!(await emailTakenInTx(tx, email));
+				const storedEmail = usable ? email : `${userId.toLowerCase()}@trainee.local`;
+				// Hạn mật khẩu mặc định còn kéo tới hết lớp — tính lúc đăng nhập (defaultPasswordAnchor)
+				const issuedAt = new Date();
+
+				await new sql.Request(tx)
+					.input('uid', sql.VarChar(20), userId)
+					.input('username', sql.VarChar(100), username)
+					.input('password', sql.VarChar(255), passwordHash)
+					.input('full_name', sql.NVarChar(255), trainee.full_name)
+					.input('email', sql.VarChar(255), storedEmail)
+					.input('phone_number', sql.VarChar(10), trainee.phone || null)
+					.input('role_id', sql.VarChar(6), traineeRoleId)
+					.input('issued_at', sql.DateTime2, issuedAt)
+					.input('actor_id', sql.VarChar(20), actorId).query(`
           INSERT INTO users (
             id, username, password, full_name, email,
             phone_number, role_id, created_by, must_change_password, temp_password_issued_at
@@ -393,36 +345,38 @@ const grantAccounts = async (traineeIds, actorId) => {
           )
         `);
 
-			const linked = await new sql.Request(tx)
-				.input('trainee_id', sql.VarChar(20), trainee.id)
-				.input('uid', sql.VarChar(20), userId)
-				.input('actor_id', sql.VarChar(20), actorId)
-				.input('no', sql.Bit, false).query(`
+				const linked = await new sql.Request(tx)
+					.input('trainee_id', sql.VarChar(20), trainee.id)
+					.input('uid', sql.VarChar(20), userId)
+					.input('actor_id', sql.VarChar(20), actorId)
+					.input('no', sql.Bit, false).query(`
           UPDATE trainees
           SET user_id = @uid, account_granted = 'true', account_granted_at = ${nowSql},
               updated_at = ${nowSql}, updated_by = @actor_id
           WHERE id = @trainee_id AND COALESCE(account_granted, @no) = @no
         `);
-			// Người khác vừa cấp cho cùng học viên (bấm 2 lần / 2 tab) ⇒ rollback tài khoản thừa
-			if (linked.rowsAffected[0] === 0) throw new Error('Học viên đã có tài khoản');
+				// Người khác vừa cấp cho cùng học viên (bấm 2 lần / 2 tab) ⇒ rollback tài khoản thừa
+				if (linked.rowsAffected[0] === 0) throw new Error('Học viên đã có tài khoản');
 
-			// Tài khoản mới là của chính người trong hồ sơ ⇒ cùng person với học viên. Bỏ qua khi
-			// person đó đã gắn với tài khoản khác (1 người 1 tài khoản, vd tài khoản nhân viên):
-			// khi đó tài khoản học viên để job đêm / syncPerson('users') tự khớp như trước.
-			const personId = await personService.syncPersonInTx(tx, 'trainees', trainee.id, { actorId });
-			const userLinked =
-				personId &&
-				(
-					await new sql.Request(tx)
-						.input('uid', sql.VarChar(20), userId)
-						.input('pid', sql.VarChar(20), personId).query(`
+				// Tài khoản mới là của chính người trong hồ sơ ⇒ cùng person với học viên. Bỏ qua khi
+				// person đó đã gắn với tài khoản khác (1 người 1 tài khoản, vd tài khoản nhân viên):
+				// khi đó tài khoản học viên để job đêm / syncPerson('users') tự khớp như trước.
+				const personId = await personService.syncPersonInTx(tx, 'trainees', trainee.id, {
+					actorId,
+				});
+				const userLinked =
+					personId &&
+					(
+						await new sql.Request(tx)
+							.input('uid', sql.VarChar(20), userId)
+							.input('pid', sql.VarChar(20), personId).query(`
             UPDATE users SET person_id = @pid
             WHERE id = @uid AND person_id IS NULL
               AND NOT EXISTS (SELECT 1 FROM users u2 WHERE u2.person_id = @pid AND u2.id <> @uid)
           `)
-				).rowsAffected[0] > 0;
-
-			await tx.commit();
+					).rowsAffected[0] > 0;
+				return { userId, userLinked };
+			});
 			if (!userLinked) await personService.syncPerson('users', userId, { actorId });
 
 			credentials.push({
@@ -433,13 +387,6 @@ const grantAccounts = async (traineeIds, actorId) => {
 				password_plain: tempPassword,
 			});
 		} catch (err) {
-			if (began) {
-				try {
-					await tx.rollback();
-				} catch {
-					// bỏ qua nếu transaction đã bị abort
-				}
-			}
 			logger.error(`grantAccounts: bỏ qua học viên ${trainee.id}:`, err?.message);
 			skipped.push({
 				trainee_id: trainee.id,
@@ -643,5 +590,4 @@ module.exports = {
 	lockAccountOf,
 	// Cho test-integration (chạy trong transaction rollback của test)
 	genTraineeUserIdInTx,
-	genTraineeUsernameInTx,
 };

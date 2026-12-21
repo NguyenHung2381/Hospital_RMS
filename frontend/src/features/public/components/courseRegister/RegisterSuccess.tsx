@@ -1,15 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertSvg, CheckCircleSvg, DownloadSvg, MessageSvg } from '@/assets/icons';
 import { BrandedQrCode } from '@/shared/components/BrandedQr';
-import { saveBlob } from '@/shared/utils/saveBlob';
 import { formatDateOr } from '../../../../shared/utils/formatDate';
-import {
-	downloadDraftApplication,
-	type CourseKind,
-	type DraftApplicationPayload,
-	type RegistrationSource,
-} from '../../api/publicApi';
+import type { DraftApplicationPayload, RegistrationSource } from '../../api/publicApi';
+import { useApplicationDownload } from '../../hooks/useApplicationDownload';
 import s from '../../pages/CourseRegisterPublic.module.css';
 import portal from '../../pages/PublicPortal.module.css';
 
@@ -28,48 +23,21 @@ export interface RegisterDone {
 	zaloUrl?: string | null;
 	/** Nhân viên đã đăng nhập: kết quả cập nhật lại hồ sơ học viên theo thông tin vừa khai */
 	profileUpdate?: { ok: true; skipped: string[] } | { ok: false; message: string };
-	/** 'gphn': đơn là Đơn đề nghị thực hành, nộp ngày bắt đầu thực hành */
-	kind?: CourseKind;
 }
 
 // Màn sau khi gửi đăng ký: nhóm Zalo của lớp (QR + link, nhắc tham gia ngay), việc cần làm tiếp. Đơn đăng
 // ký học tự tải về máy khi mở màn (cả nội viện lẫn ngoại viện in, ký tay, nộp ngày khai giảng).
+// Đợt thực hành GPHN có màn riêng (practiceRegister/PracticeSuccess).
 // Không còn mã đăng ký (bỏ 2026-12) — theo dõi đơn bằng số CCCD + ngày sinh.
 export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRestart: () => void }) {
 	const headingRef = useRef<HTMLHeadingElement>(null);
-	// Chặn tải 2 lần khi StrictMode chạy effect 2 lượt (ref giữ nguyên giữa 2 lượt)
-	const autoStarted = useRef(false);
+	const { busy, error: downloadError, redownload } = useApplicationDownload(done.application, 'Don-dang-ky-hoc.docx');
 	const filesFailed = done.filesFailed ?? [];
-	const gphn = done.kind === 'gphn';
-	const docName = gphn ? 'Đơn đề nghị thực hành' : 'Đơn đăng ký học';
+	const docName = 'Đơn đăng ký học';
 	const zaloUrl = done.zaloUrl ?? null;
-
-	const [busy, setBusy] = useState(false);
-	const [downloadError, setDownloadError] = useState('');
-
-	const download = () => downloadDraftApplication(done.application).then((blob) => saveBlob(blob, gphn ? 'Don-de-nghi-thuc-hanh.docx' : 'Don-dang-ky-hoc.docx'));
-
-	// Bấm nút tải lại: chỉ lỗi ở lượt bấm này mới báo (lượt tự tải lúc mở màn lỗi thì im lặng)
-	const redownload = async () => {
-		setBusy(true);
-		setDownloadError('');
-		try {
-			await download();
-		} catch (err) {
-			setDownloadError(err instanceof Error ? err.message : 'Không tạo được đơn, vui lòng thử lại');
-		} finally {
-			setBusy(false);
-		}
-	};
 
 	useEffect(() => {
 		headingRef.current?.focus();
-		// Tự tải Đơn đăng ký học về máy ngay (cả nội viện lẫn ngoại viện — quyết định 2026-12-16). Lỗi thì
-		// bỏ qua: người đăng ký bấm nút tải ở ô Đơn đăng ký học hoặc tải ở trang Theo dõi đơn đăng ký.
-		if (autoStarted.current) return;
-		autoStarted.current = true;
-		download().catch(() => {});
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ 1 lần khi mở màn
 	}, []);
 
 	return (
@@ -94,7 +62,7 @@ export function RegisterSuccess({ done, onRestart }: { done: RegisterDone; onRes
 				<span className={s.codeLabel}>{docName}</span>
 				<span className={s.codeHint}>
 					Đơn đã được tải về máy (thư mục Tải về). Vui lòng in ra, ký tay và{' '}
-					<strong>{gphn ? 'nộp khi đến làm hồ sơ thực hành' : 'nộp vào ngày khai giảng'}</strong>.
+					<strong>nộp vào ngày khai giảng</strong>.
 				</span>
 				<button
 					type='button'

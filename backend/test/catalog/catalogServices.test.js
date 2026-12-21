@@ -93,6 +93,26 @@ test('level.create / roundType.create: mã CDnn / RTnn tuần tự', async () =>
 	assert.ok(texts().some((x) => x.includes('INSERT INTO round_types')));
 });
 
+test('create (cấp độ / loại đợt / lĩnh vực) xoá cache danh sách như crudService.create', async () => {
+	for (const [svc, table, maxId] of [
+		[levelService, 'levels', 'CD03'],
+		[roundTypeService, 'round_types', 'RT01'],
+		[categoryService, 'categories', 'LDT01'],
+	]) {
+		reset({ maxId });
+		const listReads = () =>
+			log.filter((l) => l.text.includes(`SELECT * FROM ${table}`) && /ORDER BY/.test(l.text))
+				.length;
+		await svc.getAll();
+		const before = listReads();
+		await svc.getAll();
+		assert.equal(listReads(), before, `${table}: lần 2 trúng cache`);
+		await svc.create({ name: 'Mới' }, 'A');
+		await svc.getAll();
+		assert.equal(listReads(), before + 1, `${table}: sau create phải đọc lại DB`);
+	}
+});
+
 test('getLevelIdsForRoundType: không có loại đợt / bảng chưa có ⇒ []', async () => {
 	reset();
 	assert.deepEqual(await levelService.getLevelIdsForRoundType(null), []);
@@ -193,7 +213,11 @@ test('department.remove: không còn dữ liệu thuộc khoa ⇒ khoá + đếm
 	const body = t.slice(iActor + 1, t.indexOf('COMMIT'));
 	assert.ok(/FOR UPDATE OF d/.test(body[0]), body[0]);
 	assert.deepEqual(
-		body.slice(1).map((x) => x.split(' WHERE')[0]),
+		// queryBatch giả (fakeDb) ghép cả lô thành 1 chuỗi ';\n'
+		body
+			.slice(1)
+			.flatMap((x) => x.split(';\n'))
+			.map((x) => x.split(' WHERE')[0]),
 		[
 			'DELETE FROM topic_related_departments',
 			'DELETE FROM seminar_required_departments',

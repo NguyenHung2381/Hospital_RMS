@@ -78,7 +78,13 @@ const reset = () => {
 };
 const inserted = () =>
 	log.find((q) => /INSERT INTO course_registration_amendments/.test(q.text))?.inputs;
-const updated = () => log.find((q) => /UPDATE course_registrations SET/.test(q.text))?.inputs;
+const updatedQuery = () => log.find((q) => /UPDATE course_registrations SET/.test(q.text));
+const updated = () => updatedQuery()?.inputs;
+// Lần sửa không đụng email đã xác minh (verified_email / email_verified_at); bản ghi ký giữ email cũ
+const assertVerifiedEmailKept = (email) => {
+	assert.doesNotMatch(updatedQuery().text, /verified_email|email_verified_at/);
+	assert.equal(JSON.parse(inserted().consent_record).verified_email, email);
+};
 
 test('sửa số điện thoại: ghi trước → sau, bản khai mới, bản ghi ký nối mã băm bản gốc', async () => {
 	reset();
@@ -240,8 +246,7 @@ test('đổi email không cần xác minh: verified_email giữ nguyên, thư b�
 		emailProof: null,
 	});
 	assert.equal(JSON.parse(updated().snapshot).email, 'moi@example.com');
-	assert.equal(updated().verified_email, 'hoa@example.com', 'email đã xác minh cũ giữ nguyên');
-	assert.equal(updated().email_changed, false);
+	assertVerifiedEmailKept('hoa@example.com');
 	await mailQueue.drain();
 	assert.deepEqual(
 		mails.map((m) => m.to),
@@ -251,8 +256,7 @@ test('đổi email không cần xác minh: verified_email giữ nguyên, thư b�
 	// Bản khai sau khi bỏ OTP (verified_email null) ⇒ vẫn null
 	reset();
 	await svc.amend(extReg({ verified_email: null }), body({ phone: '0900000001' }), null);
-	assert.equal(updated().verified_email, null);
-	assert.equal(updated().email_changed, false);
+	assertVerifiedEmailKept(null);
 	await mailQueue.drain();
 	assert.deepEqual(
 		mails.map((m) => m.to),

@@ -37,7 +37,7 @@ const withStatus = ({ enrollment_start_date, enrollment_end_date, ...c }) => ({
 
 const getMyTraining = async (actor) => {
 	const pool = await getPool();
-	const sets = await queryAll(pool.request().input('uid', sql.VarChar(20), actor.id), [
+	const setsP = queryAll(pool.request().input('uid', sql.VarChar(20), actor.id), [
 		`
     SELECT c.id, c.name, c.start_date, c.end_date, c.status,
            c.enrollment_start_date, c.enrollment_end_date,
@@ -127,18 +127,20 @@ const getMyTraining = async (actor) => {
     ORDER BY c.start_date DESC, c.name, s.title
 		`,
 	]);
-	const [enrolled, grades, teaching, sessions, myLessons] = sets;
 	// Đề đang mở mà mình chưa nộp — nhắc trên thẻ khóa học (tab "Thi online" đã gộp vào đây).
-	const papers = await examService.listAvailablePapersForUser(actor);
+	const [sets, papers, allOpenCourses] = await Promise.all([
+		setsP,
+		examService.listAvailablePapersForUser(actor),
+		publicPortalService.getOpenCourses(),
+	]);
+	const [enrolled, grades, teaching, sessions, myLessons] = sets;
 	const openExamCount = (courseId) =>
 		papers.filter(
 			(p) => p.course_id === courseId && (!p.attempt_status || p.attempt_status === 'in_progress'),
 		).length;
 
 	const enrolledIds = new Set(enrolled.map((e) => e.id));
-	const openCourses = (await publicPortalService.getOpenCourses()).filter(
-		(c) => !enrolledIds.has(c.id),
-	);
+	const openCourses = allOpenCourses.filter((c) => !enrolledIds.has(c.id));
 
 	return {
 		enrolled: enrolled.map((e) => ({
@@ -295,9 +297,14 @@ const getMyCourse = async (courseId, actor) => {
 	const course = sets[0][0];
 	if (!course) throw httpError(404, 'Bạn không tham gia khóa học này.');
 	const approved = course.enrollment_status === 'approved';
-	const { progress, grade } = approved
-		? await getEnrollmentProgress(course.enrollment_id)
-		: { progress: [], grade: null };
+	const [{ progress, grade }, papers, rotations] = approved
+		? await Promise.all([
+				getEnrollmentProgress(course.enrollment_id),
+				examService.listAvailablePapersForUser(actor),
+				// Vòng thực hành GPHN của hồ sơ: lịch, khoa, người hướng dẫn, kết quả (GĐ3)
+				practiceResultService.listForTrainee(course.enrollment_id),
+			])
+		: [{ progress: [], grade: null }, [], []];
 	return {
 		...withStatus(course),
 		// kind: 'program' = tài liệu của chương trình (mở qua /me/program-documents),
@@ -326,13 +333,8 @@ const getMyCourse = async (courseId, actor) => {
 			: [],
 		// Kết quả cả khóa (1 dòng grades / lượt ghi danh — gradebookService) — tab "Chương trình"
 		grade,
-		papers: approved
-			? (await examService.listAvailablePapersForUser(actor)).filter(
-					(p) => p.course_id === courseId,
-				)
-			: [],
-		// Vòng thực hành GPHN của hồ sơ: lịch, khoa, người hướng dẫn, kết quả (GĐ3)
-		rotations: approved ? await practiceResultService.listForTrainee(course.enrollment_id) : [],
+		papers: papers.filter((p) => p.course_id === courseId),
+		rotations,
 	};
 };
 

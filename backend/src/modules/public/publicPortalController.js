@@ -11,6 +11,8 @@ const { failureBudget, guarded, staffNameCheck } = require('./publicAttemptBudge
 const { asyncHandler } = require('../../utils/asyncHandler');
 const { isModuleEnabled } = require('../../middlewares/moduleGuard');
 
+const { CAPTCHA_FAILED } = regCtrl;
+
 const getCaptcha = asyncHandler(async (req, res) => {
 	success(res, await generateCaptcha());
 });
@@ -113,7 +115,7 @@ const register = asyncHandler(async (req, res) => {
 		!req.captchaVerified &&
 		!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))
 	) {
-		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
+		return error(res, CAPTCHA_FAILED, 400);
 	}
 	const ack = await guarded(
 		registerChecks(req.body),
@@ -127,16 +129,7 @@ const register = asyncHandler(async (req, res) => {
 });
 
 // Kiểm ngân sách (chỉ đọc) của register TRƯỚC fillFromStaffProfile (H057)
-const registerGate = async (req, res, next) => {
-	try {
-		for (const c of registerChecks(req.body).filter((x) => x.key)) {
-			if (!(await c.budget.allowed(c.key, req.ip))) return error(res, c.message, 429);
-		}
-		return next();
-	} catch (err) {
-		return next(err);
-	}
-};
+const registerGate = regCtrl.budgetGate((req) => registerChecks(req.body));
 
 // Form công khai gửi kèm file (multipart): captcha nằm trong header X-Captcha-Token /
 // X-Captcha-Answer và được kiểm TRƯỚC multer — bot không qua captcha không ghi được file nào
@@ -148,7 +141,7 @@ const captchaBeforeUpload = async (req, res, next) => {
 		const token = req.get('x-captcha-token');
 		if (!token) return error(res, 'Thiếu mã xác nhận', 400);
 		if (!(await verifyCaptcha(token, req.get('x-captcha-answer') ?? '', req.ip)))
-			return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
+			return error(res, CAPTCHA_FAILED, 400);
 		req.captchaVerified = true;
 		return next();
 	} catch (err) {
@@ -188,7 +181,7 @@ const registerTopic = asyncHandler(async (req, res) => {
 		!req.captchaVerified &&
 		!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))
 	) {
-		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
+		return error(res, CAPTCHA_FAILED, 400);
 	}
 	const result = await service.registerTopic(req.body, req.files, req.formCustom);
 	created(res, result, 'Đăng ký đề tài thành công, vui lòng chờ khoa/phòng và hội đồng xét duyệt.');
@@ -235,18 +228,11 @@ const getSeminar = asyncHandler(async (req, res) => {
 const SEMINAR_STAFF_PER_STAFF_MAX = 10;
 const seminarStaffBudget = failureBudget('seminar-staff-lookup', SEMINAR_STAFF_PER_STAFF_MAX);
 const STAFF_TOO_MANY = 'Mã nhân viên này đã được tra quá nhiều lần. Vui lòng thử lại sau 1 giờ.';
-const seminarStaffChecks = (body) => [
-	{
-		budget: seminarStaffBudget,
-		key: courseRegistration.staffAttemptKey(body?.staff_number),
-		message: STAFF_TOO_MANY,
-	},
-	staffNameCheck(body?.full_name),
-];
+const seminarStaffChecks = (body) => regCtrl.staffChecks(body, seminarStaffBudget, STAFF_TOO_MANY);
 
 const lookupSeminarStaff = asyncHandler(async (req, res) => {
 	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))) {
-		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
+		return error(res, CAPTCHA_FAILED, 400);
 	}
 	success(
 		res,
@@ -262,7 +248,7 @@ const internalChecks = (body) => (body?.source === 'internal' ? seminarStaffChec
 
 const lookupSeminarTicket = asyncHandler(async (req, res) => {
 	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))) {
-		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
+		return error(res, CAPTCHA_FAILED, 400);
 	}
 	success(
 		res,
@@ -281,7 +267,7 @@ const lookupSeminarTicket = asyncHandler(async (req, res) => {
 const registerSeminar = asyncHandler(async (req, res) => {
 	if (req.body.website) return success(res, { ticket_code: null }, 'Đăng ký thành công', 201);
 	if (!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))) {
-		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
+		return error(res, CAPTCHA_FAILED, 400);
 	}
 	created(
 		res,
@@ -348,7 +334,7 @@ const enterSeminarTestQr = asyncHandler(async (req, res) => {
 		req.body.source === 'internal' &&
 		!(await verifyCaptcha(req.body.captcha_token, req.body.captcha_answer, req.ip))
 	)
-		return error(res, 'Mã xác nhận không đúng hoặc đã hết hạn, vui lòng thử lại.', 400);
+		return error(res, CAPTCHA_FAILED, 400);
 	success(
 		res,
 		await guarded(internalChecks(req.body), req.ip, () =>

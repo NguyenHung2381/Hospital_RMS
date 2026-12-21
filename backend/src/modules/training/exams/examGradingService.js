@@ -38,13 +38,16 @@ const getAttemptForGrading = async (attemptId) => {
   `);
 	const attempt = attemptRes.recordset[0];
 	if (!attempt) return null;
-	const order = new Map((await attemptQuestionIds(attempt)).map((id, i) => [id, i]));
-	const answersRes = await pool.request().input('attempt_id', sql.VarChar(20), attemptId).query(`
+	const [questionIds, answersRes] = await Promise.all([
+		attemptQuestionIds(attempt),
+		pool.request().input('attempt_id', sql.VarChar(20), attemptId).query(`
     SELECT ans.*, q.question_text, q.question_type, q.options, q.correct_option, q.points, q.image_url
     FROM exam_answers ans
     JOIN question_bank q ON q.id = ans.question_id
     WHERE ans.attempt_id = @attempt_id
-  `);
+  `),
+	]);
+	const order = new Map(questionIds.map((id, i) => [id, i]));
 	attempt.answers = answersRes.recordset
 		.map((a) => parseOptions({ ...a, sort_order: order.get(a.question_id) ?? 999 }))
 		.sort((x, y) => x.sort_order - y.sort_order);

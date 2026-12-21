@@ -16,9 +16,11 @@ const { asyncHandler } = require('../../utils/asyncHandler');
 
 router.use(authenticate);
 
+const canReport = authorizePermission(['reports', 'read']);
+
 router.get(
 	'/stats',
-	authorizePermission(['reports', 'read']),
+	canReport,
 	asyncHandler(async (req, res) => {
 		// ?year= — trang Báo cáo xem theo năm đợt nghiên cứu; Dashboard không truyền = mọi năm
 		const data = await dashboardService.getStats(reportYear(req.query.year));
@@ -28,21 +30,17 @@ router.get(
 
 router.get(
 	'/overview',
-	authorizePermission(['reports', 'read']),
+	canReport,
 	asyncHandler(async (req, res) => {
 		success(res, await dashboardService.getOverviewStats());
 	}),
 );
 
-router.post(
-	'/export-stats',
-	authorizePermission(['reports', 'read']),
-	dashboardExportCtrl.exportStats,
-);
+router.post('/export-stats', canReport, dashboardExportCtrl.exportStats);
 
 router.get(
 	'/training-stats',
-	authorizePermission(['reports', 'read']),
+	canReport,
 	requireModule('TRAINING'),
 	asyncHandler(async (req, res) => {
 		success(res, await dashboardService.getTrainingStats());
@@ -52,7 +50,7 @@ router.get(
 // Dashboard Đào tạo — tab "Chương trình & tài liệu" (dashboardProgramStats.js)
 router.get(
 	'/program-stats',
-	authorizePermission(['reports', 'read']),
+	canReport,
 	requireModule('TRAINING'),
 	asyncHandler(async (req, res) => {
 		success(res, await getProgramStats());
@@ -61,7 +59,7 @@ router.get(
 
 router.get(
 	'/seminar-stats',
-	authorizePermission(['reports', 'read']),
+	canReport,
 	requireModule('SEMINAR'),
 	asyncHandler(async (req, res) => {
 		success(res, await dashboardService.getSeminarStats());
@@ -69,8 +67,6 @@ router.get(
 );
 
 // ── Trang Báo cáo: dữ liệu theo năm (xem nhanh + in PDF) và xuất Excel ──
-const canReport = authorizePermission(['reports', 'read']);
-
 router.get(
 	'/training-report',
 	canReport,

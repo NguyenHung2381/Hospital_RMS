@@ -5,34 +5,16 @@ const { authenticate, authorizePermission } = require('../../middlewares/auth');
 const { validate } = require('../../middlewares/errorHandler');
 const { success } = require('../../utils/response');
 const { asyncHandler } = require('../../utils/asyncHandler');
+const { mountCrudRoutes } = require('./mountCrudRoutes');
 
 // ─── Round Types ──────────────────────────────────────────────────────────────
 const roundTypeService = require('./roundTypeService');
 const rtCtrl = createCrudController(roundTypeService);
 
-router.get('/round-types', authenticate, rtCtrl.getAll);
-router.post(
-	'/round-types',
-	authenticate,
-	authorizePermission(['catalog', 'create']),
-	[body('name').trim().notEmpty().withMessage('Tên loại đợt không được để trống')],
-	validate,
-	rtCtrl.createOne,
-);
-
-router.get('/round-types/:id', authenticate, rtCtrl.getById);
-router.put(
-	'/round-types/:id',
-	authenticate,
-	authorizePermission(['catalog', 'update']),
-	rtCtrl.updateOne,
-);
-router.delete(
-	'/round-types/:id',
-	authenticate,
-	authorizePermission(['catalog', 'delete']),
-	rtCtrl.removeOne,
-);
+mountCrudRoutes(router, '/round-types', rtCtrl, {
+	resource: 'catalog',
+	createRules: [body('name').trim().notEmpty().withMessage('Tên loại đợt không được để trống')],
+});
 
 // ── Cấp độ được phép theo loại đợt (round_type_levels) ──
 router.get(

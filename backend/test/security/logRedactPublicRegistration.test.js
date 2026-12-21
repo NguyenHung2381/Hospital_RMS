@@ -21,7 +21,7 @@ const {
 	registrationFormUpload,
 	registrationFileUpload,
 } = require('../../src/modules/training/registration/registrationUpload');
-const { redactBody, redactActivityRecord } = require('../../src/utils/logRedact');
+const { redactBody } = require('../../src/utils/logRedact');
 
 const CCCD = '001099000001';
 const DOB = '1999-01-01';
@@ -104,21 +104,6 @@ test('M-04: redactBody che JSON lồng trong chuỗi; chuỗi không có gì ph�
 	const plain = '{ "a": 1 }';
 	assert.equal(redactBody({ data: plain }).data, plain);
 	assert.equal(redactBody({ note: '{không phải json' }).note, '{không phải json');
-});
-
-test('M-04: che lại log cũ có `data` dạng chuỗi JSON — cả khi body bị cắt ngắn', () => {
-	const rec = redactActivityRecord({
-		stream: 'audit',
-		path: '/api/v1/topics',
-		body: JSON.stringify({ data: JSON.stringify({ national_id: CCCD, dob: DOB, phone: PHONE }) }),
-	});
-	assertNoPii(rec.body, 'body parse được');
-
-	const cut = JSON.stringify({
-		data: JSON.stringify({ national_id: CCCD, dob: DOB, phone: PHONE, note: 'x'.repeat(50) }),
-	}).slice(0, 120);
-	const out = redactActivityRecord({ stream: 'audit', path: '/api/v1/topics', body: `${cut}…` });
-	assertNoPii(out.body, 'body bị cắt');
 });
 
 const CODE = 'DKABCDEFGHJK';

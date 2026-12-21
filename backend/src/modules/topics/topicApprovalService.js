@@ -150,18 +150,20 @@ const notifyTopicDecision = async (topicId, status, comment) => {
 	const pool = await getPool();
 
 	// Notify topic creator + all members who have accounts
-	const userRes = await pool.request().input('topic_id', sql.VarChar(15), topicId).query(`
+	const [userRes, nameRes] = await Promise.all([
+		pool.request().input('topic_id', sql.VarChar(15), topicId).query(`
       SELECT DISTINCT uid FROM (
         SELECT created_by AS uid FROM topics WHERE id = @topic_id
         UNION
         SELECT user_id FROM topic_members WHERE topic_id = @topic_id AND user_id IS NOT NULL
       ) x
-    `);
+    `),
+		pool
+			.request()
+			.input('topic_id', sql.VarChar(15), topicId)
+			.query('SELECT title FROM topics WHERE id = @topic_id'),
+	]);
 	const ids = userRes.recordset.map((r) => r.uid).filter(Boolean);
-	const nameRes = await pool
-		.request()
-		.input('topic_id', sql.VarChar(15), topicId)
-		.query('SELECT title FROM topics WHERE id = @topic_id');
 	const type =
 		status === 'approved'
 			? 'topic_approved'

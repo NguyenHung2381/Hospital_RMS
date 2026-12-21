@@ -105,7 +105,7 @@ test('unassignTopic: bỏ gán xoá cả buổi bảo vệ và ghế thay thế'
 
 test('setTopicSession: đề tài không thuộc hội đồng ⇒ 404', async () => {
 	reset();
-	await assert.rejects(svc.setTopicSession('HD1', 'DT9', 'morning', 'A'), { status: 404 });
+	await assert.rejects(svc.setTopicSession('HD1', 'DT9', 'morning', 'A'), { statusCode: 404 });
 	reset({ 'UPDATE topics SET session': [{}] });
 	await svc.setTopicSession('HD1', 'DT1', '', 'A');
 	const upd = log.find((l) => l.text.includes('UPDATE topics SET session'));

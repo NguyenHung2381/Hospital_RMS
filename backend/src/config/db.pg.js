@@ -101,9 +101,6 @@ const toMssqlResult = (res) => {
 	};
 };
 
-const unsupported = (what) =>
-	new Error(`${what} chưa hỗ trợ trên PostgreSQL — không dùng stored procedure, viết bằng JS`);
-
 class Request {
 	/** @param {any} [parent] PoolFacade hoặc Transaction; bỏ trống = pool chung */
 	constructor(parent) {
@@ -120,23 +117,16 @@ class Request {
 		return this;
 	}
 
-	output() {
-		throw unsupported('output()');
-	}
-
 	async execute(proc) {
-		throw unsupported(`execute('${proc}')`);
+		throw new Error(
+			`execute('${proc}') chưa hỗ trợ trên PostgreSQL — không dùng stored procedure, viết bằng JS`,
+		);
 	}
 
 	async query(text) {
 		const parent = this.parent ?? (await getPool());
 		const { text: pgText, values } = toPositional(String(text), this.params);
 		return toMssqlResult(await parent.run(pgText, values));
-	}
-
-	// mssql: batch = chạy không chuẩn bị câu lệnh; ở PG giống query
-	batch(text) {
-		return this.query(text);
 	}
 }
 
@@ -152,11 +142,6 @@ class PoolFacade {
 
 	run(text, values) {
 		return values.length ? this.pg.query(text, values) : this.pg.query(text);
-	}
-
-	on(event, fn) {
-		this.pg.on(event, fn);
-		return this;
 	}
 
 	async close() {
@@ -492,8 +477,6 @@ const ilike = (expr, pattern) => `f_unaccent(${expr}) LIKE f_unaccent(${pattern}
 const likeCi = (expr, pattern) => `${expr} LIKE ${pattern} ESCAPE ''`;
 
 // strLen bỏ khoảng trắng cuối cho giống LEN của SQL Server.
-/** @param {string} haystack @param {string} needle */
-const strPos = (haystack, needle) => `strpos(${haystack}, ${needle})`;
 /** @param {string} expr */
 const strLen = (expr) => `length(rtrim(${expr}))`;
 /** @param {string} name @param {...string} args */
@@ -592,7 +575,6 @@ module.exports = {
 	nstr,
 	ilike,
 	likeCi,
-	strPos,
 	strLen,
 	udf,
 	sslOptions,

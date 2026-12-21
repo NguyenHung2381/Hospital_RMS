@@ -15,9 +15,9 @@ const dbLog = install(async (text, inputs) => {
 	log.push({ text, inputs });
 	if (text.includes('FROM course_enrollments e') && text.includes('WHERE e.id = @id'))
 		return enrollment ? [enrollment] : [];
-	if (text.includes('AS has_program')) return targetCourse ? [targetCourse] : [];
-	if (text.includes('SELECT 1 AS x FROM course_enrollments')) return duplicate ? [{ x: 1 }] : [];
-	if (text.includes('AS attendance')) return [started];
+	// 1 câu đọc khóa đích kèm hồ sơ trùng (dup) và dữ liệu học tập đã có (STARTED_SQL)
+	if (text.includes('AS has_program'))
+		return targetCourse ? [{ ...targetCourse, dup: duplicate, ...started }] : [];
 	if (text.includes('AS program_code, tp.name AS program_name, c.name AS course_name'))
 		return classesByCourse[inputs.course_id] ?? [];
 	return [];

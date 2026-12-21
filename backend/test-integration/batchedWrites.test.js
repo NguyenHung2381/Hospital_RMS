@@ -29,9 +29,7 @@ const txRequest = () => {
 	const req = new RealRequest(tx);
 	const wrap = {
 		input: (...a) => (req.input(...a), wrap),
-		output: (...a) => (req.output(...a), wrap),
 		query: (text) => serial(() => req.query(text)),
-		batch: (text) => serial(() => req.batch(text)),
 		execute: (proc) => serial(() => req.execute(proc)),
 		// queryAll / queryBatch của adapter đọc tham số + transaction của request
 		get params() {

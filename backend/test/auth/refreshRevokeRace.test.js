@@ -61,17 +61,12 @@ const handle = (text, inputs) => {
 			id: inputs.id,
 			user_id: inputs.user_id,
 			token: inputs.token,
-			family_id: null,
+			family_id: inputs.family_id ?? null,
 			revoked_at: null,
 			remember_me: inputs.remember_me,
 			tv: inputs.tv ?? -1, // DEFAULT -1 của cột (migration 2027-02-07)
 			expires_at: new Date(Date.now() + 7 * 86400000),
 		});
-		return [];
-	}
-	if (/SET ip_address = @ip_address/.test(text)) {
-		const r = rows.find((x) => x.token === inputs.token);
-		if (r) r.family_id = inputs.family_id;
 		return [];
 	}
 	if (/UPDATE refresh_tokens SET revoked_at/.test(text)) {

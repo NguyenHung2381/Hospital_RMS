@@ -16,6 +16,7 @@ const sanitizeHtml = lazyRequire('sanitize-html');
 const { signUploadPath, stripUploadSignatures } = require('../../utils/signedUpload');
 const { toStoredUploadPath } = require('../../utils/uploadPaths');
 const { httpError } = require('../../utils/httpError');
+const { groupBy } = require('../../utils/groupBy');
 
 // Phân biệt file đánh giá / biên bản bằng note batch (route tải file chung của
 // đề tài chặn 2 note này — fileService.isCouncilNote).
@@ -78,6 +79,13 @@ const getRolesForTopic = async (topicId, userId) => {
       SELECT role FROM (${SEAT_CTE}) seat WHERE seat.topic_id = @topic_id
     `);
 	return result.recordset.map((r) => r.role);
+};
+
+// Người dùng phải có ghế (gốc hoặc thay thế) với đề tài — trả các vai của họ.
+const assertSeat = async (topicId, userId) => {
+	const roles = await getRolesForTopic(topicId, userId);
+	if (!roles.length) throw httpError(403, 'Bạn không có ghế trong hội đồng đánh giá đề tài này.');
+	return roles;
 };
 
 // Toàn bộ dữ liệu đánh giá tiến độ của user: đề tài theo hội đồng, đánh giá của
@@ -153,23 +161,11 @@ const getMyProgress = async (userId) => {
 	);
 
 	const [topics, reviews, files, topicFiles, results] = sets;
-	const reviewsByTopic = new Map();
-	for (const r of reviews) {
-		if (!reviewsByTopic.has(r.topic_id)) reviewsByTopic.set(r.topic_id, []);
-		reviewsByTopic.get(r.topic_id).push(r);
-	}
-	const evalFilesByTopic = new Map();
-	const minutesFilesByTopic = new Map();
-	for (const f of files) {
-		const map = f.is_minutes ? minutesFilesByTopic : evalFilesByTopic;
-		if (!map.has(f.topic_id)) map.set(f.topic_id, []);
-		map.get(f.topic_id).push(f);
-	}
-	const topicFilesByTopic = new Map();
-	for (const f of topicFiles) {
-		if (!topicFilesByTopic.has(f.topic_id)) topicFilesByTopic.set(f.topic_id, []);
-		topicFilesByTopic.get(f.topic_id).push(f);
-	}
+	const byTopic = (/** @type {any[]} */ list) => groupBy(list, (x) => x.topic_id);
+	const reviewsByTopic = byTopic(reviews);
+	const evalFilesByTopic = byTopic(files.filter((f) => !f.is_minutes));
+	const minutesFilesByTopic = byTopic(files.filter((f) => f.is_minutes));
+	const topicFilesByTopic = byTopic(topicFiles);
 	const resultByTopic = new Map(results.map((r) => [r.topic_id, r]));
 	return topics.map((t) => ({
 		...t,
@@ -233,12 +229,7 @@ const upsertReview = async (topicId, userId, { progress_percent, rating, comment
 	if (rating != null && !RATINGS.includes(rating)) {
 		throw httpError(400, 'Xếp loại tiến độ không hợp lệ.');
 	}
-	const roles = await getRolesForTopic(topicId, userId);
-	if (!roles.length) {
-		throw Object.assign(new Error('Bạn không có ghế trong hội đồng đánh giá đề tài này.'), {
-			status: 403,
-		});
-	}
+	const roles = await assertSeat(topicId, userId);
 	const safeComment = sanitizeComment(comment, topicId);
 	await upsertRow(
 		(tx) =>
@@ -264,18 +255,14 @@ const upsertReview = async (topicId, userId, { progress_percent, rating, comment
 const assertSecretary = async (topicId, userId) => {
 	const roles = await getRolesForTopic(topicId, userId);
 	if (!roles.includes('secretary')) {
-		throw Object.assign(new Error('Chỉ thư ký hội đồng được thao tác file đánh giá.'), {
-			status: 403,
-		});
+		throw httpError(403, 'Chỉ thư ký hội đồng được thao tác file đánh giá.');
 	}
 };
 
 const assertChairman = async (topicId, userId) => {
 	const roles = await getRolesForTopic(topicId, userId);
 	if (!roles.includes('chairman')) {
-		throw Object.assign(new Error('Chỉ chủ tịch hội đồng được chốt kết luận đề tài.'), {
-			status: 403,
-		});
+		throw httpError(403, 'Chỉ chủ tịch hội đồng được chốt kết luận đề tài.');
 	}
 };
 
@@ -316,12 +303,7 @@ const uploadMinutesFiles = async (topicId, filesData, userId) => {
 // minh họa trong nhận xét, không phải tài liệu đề tài. Bất kỳ ai có ghế trong
 // hội đồng của đề tài đều được chèn ảnh vào nhận xét của chính mình.
 const uploadCommentImage = async (topicId, userId, file) => {
-	const roles = await getRolesForTopic(topicId, userId);
-	if (!roles.length) {
-		throw Object.assign(new Error('Bạn không có ghế trong hội đồng đánh giá đề tài này.'), {
-			status: 403,
-		});
-	}
+	await assertSeat(topicId, userId);
 	// Ký tại đây: khoá `url` không được ký tự động (utils/signedUpload.js, S-10)
 	return { url: signUploadPath(`/uploads/topics/${topicId}/comments/${file.filename}`) };
 };

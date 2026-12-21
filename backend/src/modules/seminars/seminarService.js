@@ -172,8 +172,14 @@ const getById = async (id) => {
 	]);
 	const seminar = sets[0][0] && ht.parseTraining(sets[0][0]);
 	if (!seminar) return null;
+	// Các lần tải độc lập (trên pool) chạy song song: cài đặt cơ sở, phương thức điểm danh theo
+	// loại hội nghị, văn bản liên quan
+	const [facility, methods, documents] = await Promise.all([
+		require('../cme/cmeFacility').facilityInfo(),
+		attendanceMethods.forSeminarType(seminar.event_type),
+		seminarDocuments.list(id),
+	]);
 	// Lĩnh vực của hội nghị ngoài phạm vi chuyên môn cơ sở được phê duyệt (Cài đặt → Tín chỉ CME)
-	const facility = await require('../cme/cmeFacility').facilityInfo();
 	const approved = facility.approvedFields;
 	seminar.field_out_of_scope =
 		!!seminar.professional_field_id &&
@@ -187,15 +193,13 @@ const getById = async (id) => {
 	}
 	seminar.tests = sets[2];
 	// Phương thức điểm danh dùng được theo loại hội nghị (utils/attendanceMethods) — ẩn nút quét vé...
-	seminar.checkin_methods = attendanceMethods.publicSeminar(
-		await attendanceMethods.forSeminarType(seminar.event_type),
-	);
+	seminar.checkin_methods = attendanceMethods.publicSeminar(methods);
 	seminar.participants = sets[1].map((p) => ({
 		...withStaffProfile(p, facility.name),
 		test_results: results.get(p.id) ?? [],
 	}));
 	// Văn bản liên quan (số, ngày ban hành, file) — tab "Văn bản"
-	seminar.documents = await seminarDocuments.list(id);
+	seminar.documents = documents;
 	return seminar;
 };
 
@@ -215,7 +219,9 @@ const TIME_FIELDS = {
 	end_time: 'Giờ kết thúc',
 };
 
-const create = async (input, actorId) => {
+// Ghi sự kiện mới (INSERT + khoa bắt buộc trong 1 giao dịch) rồi phát sự kiện cập nhật; trả id.
+// Nhập Excel hàng loạt gọi thẳng hàm này — không cần đọc lại chi tiết từng sự kiện.
+const insertSeminar = async (input, actorId) => {
 	const data = ht.applyLessonCredits(input);
 	const newId = randomId('SEM', 17);
 	await withActorTransaction(actorId, async (tx) => {
@@ -275,8 +281,10 @@ const create = async (input, actorId) => {
 		await ht.setRequiredDepartments(tx, newId, data.required_department_ids);
 	});
 	broadcast('update', { entity: 'seminar' });
-	return getById(newId);
+	return newId;
 };
+
+const create = async (input, actorId) => getById(await insertSeminar(input, actorId));
 
 const blankNull = (v) => (v === '' || v === undefined ? null : v);
 
@@ -411,6 +419,7 @@ module.exports = {
 	getAll,
 	getById,
 	withStaffProfile,
+	insertSeminar,
 	create,
 	update,
 	remove,

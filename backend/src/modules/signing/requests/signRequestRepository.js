@@ -1,4 +1,5 @@
 const { getPool, sql, nowSql, ilike } = require('../../../config/db');
+const { inClause } = require('../../../utils/sqlFilters');
 
 // Truy cập dữ liệu hồ sơ trình ký — CHỈ SQL, trả dữ liệu thuần. Hàm ghi nhận `tx` (đang trong
 // withTransaction); hàm đọc nhận `db` tùy chọn (tx để đọc trong cùng giao dịch, mặc định pool).
@@ -266,10 +267,9 @@ const findVersion = async (documentId, version) => {
 const findActiveUsers = async (ids) => {
 	if (!ids.length) return [];
 	const req = await reqOf();
-	ids.forEach((id, i) => req.input(`u${i}`, sql.VarChar(20), id));
 	const r = await req.query(`
     SELECT id, full_name FROM users
-    WHERE is_active = true AND id IN (${ids.map((_, i) => `@u${i}`).join(', ')})`);
+    WHERE is_active = true AND ${inClause(req, 'id', 'u', ids, sql.VarChar(20))}`);
 	return r.recordset;
 };
 
@@ -309,16 +309,17 @@ const listRequests = async (q) => {
 		if (q.search) req.input('search', sql.NVarChar(200), `%${q.search.replace(/[%_]/g, '')}%`);
 		return req;
 	};
-	const rows = await bind().input('offset', sql.Int, q.offset).input('limit', sql.Int, q.limit)
-		.query(`
+	const [rows, total] = await Promise.all([
+		bind().input('offset', sql.Int, q.offset).input('limit', sql.Int, q.limit).query(`
     SELECT ${SUMMARY},
       (SELECT s.status FROM sign_request_signers s WHERE s.request_id = r.id AND s.user_id = @uid) AS my_status,
       (SELECT s.id FROM sign_request_signers s WHERE s.request_id = r.id AND s.user_id = @uid) AS my_signer_id
     FROM sign_requests r JOIN users cu ON cu.id = r.created_by
     ${w}
     ORDER BY r.created_at DESC, r.id DESC
-    OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY`);
-	const total = await bind().query(`SELECT COUNT(*) AS n FROM sign_requests r ${w}`);
+    OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY`),
+		bind().query(`SELECT COUNT(*) AS n FROM sign_requests r ${w}`),
+	]);
 	return { rows: rows.recordset, total: Number(total.recordset[0]?.n ?? 0) };
 };
 
@@ -326,12 +327,11 @@ const listRequests = async (q) => {
 const countMissingFields = async (signerIds) => {
 	if (!signerIds.length) return new Map();
 	const req = await reqOf();
-	signerIds.forEach((id, i) => req.input(`s${i}`, sql.BigInt, id));
 	const r = await req.query(`
     SELECT s.id AS signer_id,
       (SELECT COUNT(*) FROM sign_request_documents d WHERE d.request_id = s.request_id
          AND NOT EXISTS (SELECT 1 FROM sign_request_fields f WHERE f.document_id = d.id AND f.signer_id = s.id)) AS missing
-    FROM sign_request_signers s WHERE s.id IN (${signerIds.map((_, i) => `@s${i}`).join(', ')})`);
+    FROM sign_request_signers s WHERE ${inClause(req, 's.id', 's', signerIds, sql.BigInt)}`);
 	return new Map(r.recordset.map((x) => [Number(x.signer_id), Number(x.missing)]));
 };
 

@@ -1,6 +1,6 @@
-const os = require('os');
 const expressRateLimit = require('express-rate-limit');
 const redis = require('../config/redis');
+const { clusterWorkers } = require('../config/workers');
 const { warnFallback } = require('./memoryFallback');
 
 // express-rate-limit mặc định đếm trong bộ nhớ của TIẾN TRÌNH: chạy nhiều
@@ -29,11 +29,8 @@ const STRICT_FALLBACK = new Set([
 	'swagger',
 ]);
 
-// Cùng công thức với src/cluster.js; chạy 1 tiến trình (không cluster) thì 1.
-const workerCount = () =>
-	process.env.CLUSTER_WORKER === '1'
-		? Math.max(1, Number(process.env.WEB_CONCURRENCY) || Math.min(os.availableParallelism(), 4))
-		: 1;
+// Số worker của src/cluster.js; chạy 1 tiến trình (không cluster) thì 1.
+const workerCount = () => (process.env.CLUSTER_WORKER === '1' ? clusterWorkers() : 1);
 
 // INCR + đặt hạn trong 1 lệnh nguyên tử: trước đây INCR/PTTL rồi PEXPIRE là lệnh
 // rời — PEXPIRE lỗi thì khóa không bao giờ hết hạn (IP bị chặn vĩnh viễn).

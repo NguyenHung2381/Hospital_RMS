@@ -39,12 +39,14 @@ const EXISTING = {
 	},
 };
 let members = [];
+const TOPIC = { id: 'DT1', status: 'approved', is_legacy: false, code: 'K1' };
+let topic = TOPIC;
 
 const log = install(async (text, inputs) => {
 	if (/FROM roles WHERE code IS NOT NULL/.test(text)) return ROLES;
-	if (/SELECT id, status FROM topics/.test(text)) return [{ id: 'DT1', status: 'approved' }];
+	if (/SELECT t\.id, t\.status, t\.is_legacy, d\.code/.test(text))
+		return topic ? [{ ...topic }] : [];
 	if (/FROM topic_members tm/.test(text)) return members;
-	if (/SELECT d\.code/.test(text)) return [{ code: 'K1' }];
 	if (/WHERE \(u\.topic_member_id = @member_id/.test(text)) {
 		const u = EXISTING[inputs.staff_number];
 		// H076: khớp theo mã NV, cùng họ tên với thành viên ⇒ được liên kết
@@ -123,4 +125,32 @@ test('thành viên chưa có tài khoản: tạo mới với mật khẩu = tên
 	assert.ok(credentials[0].username);
 	// Mật khẩu mặc định = tên đăng nhập (passwordPolicy.defaultPassword)
 	assert.equal(credentials[0].password_plain, credentials[0].username);
+});
+
+test('kiểm đề tài theo thứ tự: không tồn tại 404 → nhập bổ sung 400 → chưa duyệt 400 → thiếu mã khoa 400', async () => {
+	members = [member('TM5', 500)];
+	const rejects = (over, statusCode, message) =>
+		assert.rejects(
+			(async () => {
+				topic = over && { ...TOPIC, ...over };
+				return grantAccounts('DT1', null, 'ACTOR');
+			})(),
+			{ statusCode, message },
+		);
+	try {
+		await rejects(null, 404, 'Không tìm thấy đề tài');
+		await rejects(
+			{ is_legacy: true, status: 'submitted', code: null },
+			400,
+			'Đề tài nhập bổ sung (đã hoàn thành) không cấp tài khoản thành viên.',
+		);
+		await rejects(
+			{ status: 'submitted', code: null },
+			400,
+			'Đề tài chưa được phê duyệt nên chưa thể cấp tài khoản thành viên',
+		);
+		await rejects({ code: null }, 400, 'Không xác định được khoa/phòng để tạo tài khoản');
+	} finally {
+		topic = TOPIC;
+	}
 });

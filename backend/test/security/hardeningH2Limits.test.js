@@ -133,7 +133,7 @@ const fillJunk = (map, n, make) => {
 test('H055: attemptLimiter dự phòng — rải đầy khóa rác không xóa bộ đếm của nạn nhân', async () => {
 	attempts._memory.clear();
 	const far = Date.now() + 3600_000;
-	fillJunk(attempts._memory, attempts.MAX_MEMORY_KEYS - 1, () => ({ count: 1, resetAt: far }));
+	fillJunk(attempts._memory, attempts.MAX_MEMORY_KEYS - 1, () => ({ count: 1, expiresAt: far }));
 	// Nạn nhân đã bị dò sai 3 lần (đủ trần 3)
 	for (let i = 0; i < 3; i++) await attempts.hit('h055', 'cccd-nan-nhan', 3, 3600);
 	// Kẻ tấn công thêm khóa mới ⇒ chạm trần
@@ -146,7 +146,7 @@ test('H055: attemptLimiter dự phòng — rải đầy khóa rác không xóa b
 test('H055: mục đã hết hạn bị bỏ trước', async () => {
 	attempts._memory.clear();
 	const past = Date.now() - 1;
-	fillJunk(attempts._memory, attempts.MAX_MEMORY_KEYS, () => ({ count: 1, resetAt: past }));
+	fillJunk(attempts._memory, attempts.MAX_MEMORY_KEYS, () => ({ count: 1, expiresAt: past }));
 	await attempts.hit('h055b', 'x', 3, 3600);
 	assert.equal(attempts._memory.size, 1);
 	attempts._memory.clear();

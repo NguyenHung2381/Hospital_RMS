@@ -9,7 +9,7 @@ const {
 	queryBatch,
 	jsonValues,
 } = require('../../../config/db');
-const { genCourseId, genCourseProgramId } = require('../../../utils/idGenerator');
+const { genCourseId } = require('../../../utils/idGenerator');
 const { broadcast } = require('../../events/eventService');
 const { paging } = require('../../../utils/paging');
 const { scopeOf } = require('../../../permissions/authz');
@@ -511,8 +511,8 @@ const setPrograms = async (tx, courseId, programIds, actorId) => {
 	const dropIds = current.filter((l) => !wanted.has(l.program_id)).map((l) => l.id);
 	// Ảnh QR nhóm Zalo của lớp bị gỡ: đánh dấu xóa cùng transaction (file trên đĩa còn lại tới
 	// lần dọn sync-upload-paths — transaction là của người gọi, chưa commit ở đây)
-	if (dropIds.length) await classZaloGroupService.releaseClassQrFiles(tx, dropIds, actorId);
-	if (dropIds.length)
+	if (dropIds.length) {
+		await classZaloGroupService.releaseClassQrFiles(tx, dropIds, actorId);
 		await tx
 			.request()
 			.input('course_id', sql.VarChar(20), courseId)
@@ -520,6 +520,7 @@ const setPrograms = async (tx, courseId, programIds, actorId) => {
 			.query(
 				`DELETE FROM course_programs WHERE course_id = @course_id AND id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`,
 			);
+	}
 	const have = new Set(current.map((l) => l.program_id));
 	const toAdd = [...wanted].filter((id) => !have.has(id));
 	if (!toAdd.length) return;
@@ -536,16 +537,8 @@ const setPrograms = async (tx, courseId, programIds, actorId) => {
 	);
 	// Mã course_programs sinh tuần tự (genCourseProgramId: MAX+1 dưới khóa advisory theo
 	// transaction) nên vẫn ghi từng dòng; MAX+1 thấy dòng vừa chèn trong cùng transaction.
-	for (const programId of toAdd.filter((id) => known.has(id))) {
-		await tx
-			.request()
-			.input('new_id', sql.VarChar(20), await genCourseProgramId(tx))
-			.input('actor_id', sql.VarChar(20), actorId)
-			.input('course_id', sql.VarChar(20), courseId)
-			.input('program_id', sql.VarChar(20), programId).query(`
-        INSERT INTO course_programs (id, course_id, program_id, status, created_by)
-        VALUES (@new_id, @course_id, @program_id, 'active', @actor_id)`);
-	}
+	for (const programId of toAdd.filter((id) => known.has(id)))
+		await programClassService.insertCourseProgram(tx, { courseId, programId, actorId });
 };
 
 // Nhóm lớp Zalo nhập ngay lúc tạo khóa: { [mã chương trình]: link } — chỉ nhận chương trình
@@ -597,7 +590,6 @@ module.exports = {
 	isEnrollmentOpenRow,
 	computeDisplayStatus,
 	COURSE_DISPLAY_STATUS,
-	COURSE_CLOSED_AT_SQL,
 	getAll,
 	getById,
 	create,

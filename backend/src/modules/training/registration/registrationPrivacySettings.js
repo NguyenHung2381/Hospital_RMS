@@ -60,8 +60,6 @@ const validateSetting = (key, value) => {
 settingRules.registerValidator({ validateSetting });
 
 module.exports = {
-	RETENTION_KEY,
-	CROSS_BORDER_KEY,
 	DEFAULT_RETENTION_MONTHS,
 	parseRetentionMonths,
 	retentionMonths,

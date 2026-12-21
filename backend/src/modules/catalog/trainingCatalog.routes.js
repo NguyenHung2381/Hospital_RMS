@@ -2,9 +2,8 @@ const router = require('express').Router();
 const { body } = require('express-validator');
 const { createCrudService } = require('../../shared/crudService');
 const { createCrudController } = require('../../shared/crudController');
-const { authenticate, authorizePermission } = require('../../middlewares/auth');
-const { validate } = require('../../middlewares/errorHandler');
 const { sql } = require('../../config/db');
+const { mountCrudRoutes } = require('./mountCrudRoutes');
 const { MODES: ATTENDANCE_MODES, DEFAULT_MODE } = require('../../utils/attendanceMode');
 const attendanceMethods = require('../../utils/attendanceMethods');
 
@@ -82,33 +81,15 @@ for (const [path, table] of Object.entries(TRAINING_CATALOG_TABLES)) {
 		PRACTICE_CATALOG_GUARDS[path] ?? [],
 		CATALOG_EXTRA_FIELDS[path] ?? [],
 	);
-	const ctrl = createCrudController(svc);
 	const extraRules = CATALOG_EXTRA_RULES[path] ?? [];
-
-	router.get(`/${path}`, authenticate, ctrl.getAll);
-	router.get(`/${path}/:id`, authenticate, ctrl.getById);
-	router.post(
-		`/${path}`,
-		authenticate,
-		authorizePermission(['training_catalog', 'create']),
-		[body('name').trim().notEmpty().withMessage('Tên không được để trống'), ...extraRules],
-		validate,
-		ctrl.createOne,
-	);
-	router.put(
-		`/${path}/:id`,
-		authenticate,
-		authorizePermission(['training_catalog', 'update']),
-		extraRules,
-		validate,
-		ctrl.updateOne,
-	);
-	router.delete(
-		`/${path}/:id`,
-		authenticate,
-		authorizePermission(['training_catalog', 'delete']),
-		ctrl.removeOne,
-	);
+	mountCrudRoutes(router, `/${path}`, createCrudController(svc), {
+		resource: 'training_catalog',
+		createRules: [
+			body('name').trim().notEmpty().withMessage('Tên không được để trống'),
+			...extraRules,
+		],
+		updateRules: extraRules,
+	});
 }
 
 // Danh mục quy đổi CME = 2 bảng cme_credit_groups (nhóm hoạt động) +
@@ -128,33 +109,12 @@ for (const [path, table] of Object.entries(TRAINING_CATALOG_TABLES)) {
 			? body('name').trim().notEmpty().withMessage('Tên không được để trống')
 			: body('name').optional().trim().notEmpty().withMessage('Tên không được để trống');
 
-	const mount = (path, svc, rules) => {
-		const ctrl = createCrudController(svc);
-		router.get(`/${path}`, authenticate, ctrl.getAll);
-		router.get(`/${path}/:id`, authenticate, ctrl.getById);
-		router.post(
-			`/${path}`,
-			authenticate,
-			authorizePermission(['training_catalog', 'create']),
-			[codeRule, nameRule(true), ...rules],
-			validate,
-			ctrl.createOne,
-		);
-		router.put(
-			`/${path}/:id`,
-			authenticate,
-			authorizePermission(['training_catalog', 'update']),
-			[nameRule(false), ...rules],
-			validate,
-			ctrl.updateOne,
-		);
-		router.delete(
-			`/${path}/:id`,
-			authenticate,
-			authorizePermission(['training_catalog', 'delete']),
-			ctrl.removeOne,
-		);
-	};
+	const mount = (path, svc, rules, idRule = codeRule) =>
+		mountCrudRoutes(router, `/${path}`, createCrudController(svc), {
+			resource: 'training_catalog',
+			createRules: [idRule, nameRule(true), ...rules],
+			updateRules: [nameRule(false), ...rules],
+		});
 
 	// Loại giấy tờ hồ sơ học viên (giai đoạn 3): mã tự đặt chữ thường (national_id, degree…
 	// trainee_documents.doc_type đang dùng), required_for_types = loại khóa bắt buộc nộp.
@@ -171,46 +131,22 @@ for (const [path, table] of Object.entries(TRAINING_CATALOG_TABLES)) {
 			.withMessage('Danh sách loại khóa không hợp lệ'),
 		body('display_order').optional().isInt({ min: 0 }).withMessage('Thứ tự phải là số nguyên ≥ 0'),
 	];
-	{
-		const ctrl = createCrudController(
-			createCrudService(
-				'trainee_document_types',
-				30,
-				'',
-				[{ table: 'trainee_documents', column: 'doc_type', label: 'hồ sơ học viên' }],
-				[
-					{ column: 'required_for_types', sqlType: sql.VarChar(500) },
-					{ column: 'display_order', sqlType: sql.Int, default: 0 },
-				],
-				{ allowCustomId: true },
-			),
-		);
-		const path = 'trainee-document-types';
-		router.get(`/${path}`, authenticate, ctrl.getAll);
-		router.get(`/${path}/:id`, authenticate, ctrl.getById);
-		router.post(
-			`/${path}`,
-			authenticate,
-			authorizePermission(['training_catalog', 'create']),
-			[docCodeRule, nameRule(true), ...docTypeRules],
-			validate,
-			ctrl.createOne,
-		);
-		router.put(
-			`/${path}/:id`,
-			authenticate,
-			authorizePermission(['training_catalog', 'update']),
-			[nameRule(false), ...docTypeRules],
-			validate,
-			ctrl.updateOne,
-		);
-		router.delete(
-			`/${path}/:id`,
-			authenticate,
-			authorizePermission(['training_catalog', 'delete']),
-			ctrl.removeOne,
-		);
-	}
+	mount(
+		'trainee-document-types',
+		createCrudService(
+			'trainee_document_types',
+			30,
+			'',
+			[{ table: 'trainee_documents', column: 'doc_type', label: 'hồ sơ học viên' }],
+			[
+				{ column: 'required_for_types', sqlType: sql.VarChar(500) },
+				{ column: 'display_order', sqlType: sql.Int, default: 0 },
+			],
+			{ allowCustomId: true },
+		),
+		docTypeRules,
+		docCodeRule,
+	);
 
 	mount(
 		'cme-credit-groups',

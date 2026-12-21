@@ -92,7 +92,6 @@ const validateSetting = (key, value) => {
 settingRules.registerValidator({ validateSetting });
 
 module.exports = {
-	NOTICE_KEY,
 	noticeDays,
 	workCalendar,
 	noticeDate,

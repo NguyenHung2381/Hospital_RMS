@@ -1,7 +1,7 @@
-// Quy tắc kiểm tra quyền + phạm vi (middlewares/auth.js).
+// Quy tắc kiểm tra quyền + phạm vi (permissions/authz.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { hasPermission, scopeOf, isDeadlineBound } = require('../../src/middlewares/auth');
+const { hasPermission, scopeOf, isDeadlineBound } = require('../../src/permissions/authz');
 
 const user = (grants) => ({
 	permissions: new Set(Object.keys(grants)),

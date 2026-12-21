@@ -190,10 +190,12 @@ const remindDossier = async (courseId, ids, actorId) => {
 		).map((r) => [r.id, r]),
 	);
 
-	for (const e of targets) {
+	// Chỉ gửi người đọc được thông tin khóa (loadRows); missing = giấy tờ còn thiếu
+	const sent = targets
+		.filter((e) => rows.has(e.id))
+		.map((e) => ({ e, missing: e.registration.files_missing.map(labelOf).join(', ') }));
+	for (const { e, missing } of sent) {
 		const r = rows.get(e.id);
-		if (!r) continue;
-		const missing = e.registration.files_missing.map(labelOf).join(', ');
 		const subject = 'Nhắc nộp bổ sung hồ sơ đăng ký khóa đào tạo';
 		const message = [
 			`Đăng ký của bạn còn thiếu hồ sơ bắt buộc: ${missing}.`,
@@ -214,15 +216,11 @@ const remindDossier = async (courseId, ids, actorId) => {
 			}),
 		);
 	}
-	const sentIds = targets.filter((e) => rows.has(e.id)).map((e) => e.id);
 	// Ghi riêng từng người: nội dung (giấy tờ còn thiếu) khác nhau
-	for (const e of targets.filter((x) => rows.has(x.id)))
-		await enrollmentEventService.record(e.id, 'remind', {
-			note: `Còn thiếu: ${e.registration.files_missing.map(labelOf).join(', ')}`,
-			actorId,
-		});
+	for (const { e, missing } of sent)
+		await enrollmentEventService.record(e.id, 'remind', { note: `Còn thiếu: ${missing}`, actorId });
 	return {
-		sent: sentIds.length,
+		sent: sent.length,
 		recent: eligible.filter((e) => recent.has(e.id)).length,
 		no_email: eligible
 			.filter((e) => !recent.has(e.id) && !e.trainee_email)
@@ -231,4 +229,4 @@ const remindDossier = async (courseId, ids, actorId) => {
 	};
 };
 
-module.exports = { bulkProgress, notify, remindDossier, MAX_IDS, REMIND_COOLDOWN_HOURS };
+module.exports = { bulkProgress, notify, remindDossier };

@@ -4,6 +4,7 @@ const {
 	withActorTransaction,
 	actorRequest,
 	queryAll,
+	queryBatch,
 	nowSql,
 	ilike,
 	likeCi,
@@ -279,9 +280,7 @@ const remove = async (id, actorId) => {
 				`Không thể xóa khoa/phòng "${u.name}" vì còn ${describeBlockers(u)}. Hãy chuyển các dữ liệu này sang khoa/phòng khác trước khi xóa.`,
 				{ usage: u },
 			);
-		for (const text of REMOVE_DEPT_SQL) {
-			await tx.request().input('id', sql.VarChar(20), id).query(text);
-		}
+		await queryBatch(tx.request().input('id', sql.VarChar(20), id), REMOVE_DEPT_SQL);
 	});
 	await invalidate(CACHE_PREFIX);
 	broadcast('update', { entity: 'department' });

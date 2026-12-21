@@ -1,37 +1,15 @@
 const { getPool, sql, queryAll } = require('../config/db');
-const cacheBus = require('../utils/cacheBus');
+const { createLocalCache } = require('./localCache');
 
-// role_id → { perms: { keys: Set<"resource:action">, scopes: Map<key, scope> }, ts }
-const _cache = new Map();
-const TTL_MS = 5 * 60 * 1000; // 5 phút
+// role_id → { keys: Set<"resource:action">, scopes: Map<key, scope> }, giữ 5 phút.
+// clear(roleId) xóa 1 vai trò (bỏ trống = tất cả) ở instance này VÀ báo các instance khác.
+const { get, set, clear } = createLocalCache('permissions', 5 * 60 * 1000);
 
 // Superuser là cờ roles.is_superuser. Trong bộ quyền nạp vào req.user nó hiện
 // dưới dạng key 'system:manage' để mọi chỗ kiểm tra (hasPermission,
 // privilegeGuard, frontend) dùng chung một cách hỏi.
 // CSDL phải đã nâng cấp — permissions/index.js kiểm tra lúc khởi động.
 const SUPERUSER_KEY = 'system:manage';
-
-const get = (roleId) => {
-	const entry = _cache.get(roleId);
-	if (entry && Date.now() - entry.ts < TTL_MS) return entry.perms;
-	return null;
-};
-
-const set = (roleId, perms) => {
-	_cache.set(roleId, { perms, ts: Date.now() });
-};
-
-const clearLocal = (roleId) => {
-	if (roleId) _cache.delete(roleId);
-	else _cache.clear();
-};
-
-// Xóa cache (1 vai trò, hoặc tất cả) ở instance này VÀ báo các instance khác.
-const clear = (roleId) => {
-	clearLocal(roleId);
-	cacheBus.publish('permissions', roleId ?? null);
-};
-cacheBus.register('permissions', clearLocal);
 
 const load = async (roleId) => {
 	const cached = get(roleId);

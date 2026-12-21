@@ -13,6 +13,7 @@ const { broadcast } = require('../../events/eventService');
 const { paging } = require('../../../utils/paging');
 const personService = require('../../persons/personService');
 const { normalizeGender } = require('../../../utils/gender');
+const { addSets } = require('../../../utils/sqlUpdate');
 const { ROLE, roleIdOf } = require('../../access/roleCodes');
 const { httpError } = require('../../../utils/httpError');
 const { hasPermission, scopeOf } = require('../../../permissions/authz');
@@ -258,50 +259,21 @@ const update = async (id, data, actorId, { onWrite, actor } = {}) => {
 		sets.push('user_id = @user_id');
 		req.input('user_id', sql.VarChar(20), data.user_id || null);
 	}
-	if (data.full_name !== undefined) {
-		sets.push('full_name = @full_name');
-		req.input('full_name', sql.NVarChar(150), data.full_name);
-	}
-	if (data.specialty !== undefined) {
-		sets.push('specialty = @specialty');
-		req.input('specialty', sql.NVarChar(150), data.specialty || null);
-	}
-	if (data.is_external !== undefined) {
-		sets.push('is_external = @is_external');
-		req.input('is_external', sql.Bit, !!data.is_external);
-	}
-	if (data.phone !== undefined) {
-		sets.push('phone = @phone');
-		req.input('phone', sql.VarChar(20), data.phone || null);
-	}
-	if (data.email !== undefined) {
-		sets.push('email = @email');
-		req.input('email', sql.VarChar(100), data.email || null);
-	}
-	if (data.is_active !== undefined) {
-		sets.push('is_active = @is_active');
-		req.input('is_active', sql.Bit, !!data.is_active);
-	}
-	if (data.academic_degree !== undefined) {
-		sets.push('academic_degree = @academic_degree');
-		req.input('academic_degree', sql.NVarChar(50), data.academic_degree || null);
-	}
-	if (data.academic_rank !== undefined) {
-		sets.push('academic_rank = @academic_rank');
-		req.input('academic_rank', sql.NVarChar(50), data.academic_rank || null);
-	}
-	if (data.dob !== undefined) {
-		sets.push('dob = @dob');
-		req.input('dob', sql.Date, data.dob || null);
-	}
-	if (data.gender !== undefined) {
-		sets.push('gender = @gender');
-		req.input('gender', sql.VarChar(10), normalizeGender(data.gender));
-	}
-	if (data.avatar_url !== undefined) {
-		sets.push('avatar_url = @avatar_url');
-		req.input('avatar_url', sql.NVarChar(500), data.avatar_url || null);
-	}
+	const orNull = { orNull: true };
+	const bool = { map: (v) => !!v };
+	addSets(req, sets, data, {
+		full_name: sql.NVarChar(150),
+		specialty: [sql.NVarChar(150), orNull],
+		is_external: [sql.Bit, bool],
+		phone: [sql.VarChar(20), orNull],
+		email: [sql.VarChar(100), orNull],
+		is_active: [sql.Bit, bool],
+		academic_degree: [sql.NVarChar(50), orNull],
+		academic_rank: [sql.NVarChar(50), orNull],
+		dob: [sql.Date, orNull],
+		gender: [sql.VarChar(10), { map: normalizeGender }],
+		avatar_url: [sql.NVarChar(500), orNull],
+	});
 
 	const found = await withActorTransaction(actorId, async (tx) => {
 		if (data.user_id !== undefined) {
@@ -405,25 +377,19 @@ const remove = async (id, actorId) => {
          OR EXISTS (SELECT 1 FROM class_sessions WHERE lecturer_id = @id)
          OR EXISTS (SELECT 1 FROM session_lecturers WHERE lecturer_id = @id)`,
 		);
-	if (used.recordset.length) {
-		await withActorTransaction(actorId, (tx) =>
-			tx
-				.request()
-				.input('id', sql.VarChar(20), id)
-				.input('actor_id', sql.VarChar(20), actorId)
-				.query("UPDATE lecturers SET is_active = 'false' WHERE id = @id"),
-		);
-	} else {
-		await withActorTransaction(actorId, (tx) =>
-			tx
-				.request()
-				.input('id', sql.VarChar(20), id)
-				.input('actor_id', sql.VarChar(20), actorId)
-				.query('DELETE FROM lecturers WHERE id = @id'),
-		);
-		// Xóa cứng ⇒ bỏ luôn giá trị trường tùy chỉnh (Cấu hình form 'lecturer')
-		await formCustomValueService.remove('lecturer', id);
-	}
+	const isUsed = used.recordset.length > 0;
+	await withActorTransaction(actorId, (tx) =>
+		tx
+			.request()
+			.input('id', sql.VarChar(20), id)
+			.query(
+				isUsed
+					? "UPDATE lecturers SET is_active = 'false' WHERE id = @id"
+					: 'DELETE FROM lecturers WHERE id = @id',
+			),
+	);
+	// Xóa cứng ⇒ bỏ luôn giá trị trường tùy chỉnh (Cấu hình form 'lecturer')
+	if (!isUsed) await formCustomValueService.remove('lecturer', id);
 	broadcast('update', { entity: 'lecturer' });
 };
 

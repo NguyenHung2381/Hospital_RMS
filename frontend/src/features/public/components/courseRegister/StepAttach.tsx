@@ -30,6 +30,8 @@ interface Props {
 // Mục "Hồ sơ đính kèm": mỗi loại hồ sơ bắt buộc 1 ô file (danh sách lấy từ máy chủ — rules.attachments)
 export function StepAttach({ source, courseKind, rules, files, onFile, errors, application, proposal, nationalId }: Props) {
 	const internal = source === 'internal';
+	// Trang đăng ký thực hành: cách nộp + giới hạn file đã nói 1 lần ở đầu mục
+	const gphn = courseKind === 'gphn';
 	return (
 		<>
 			{/* Ngoại viện không tải đơn ở đây: đơn tự tải về máy khi gửi đăng ký xong */}
@@ -42,9 +44,9 @@ export function StepAttach({ source, courseKind, rules, files, onFile, errors, a
 			)}
 			{internal ? (
 				<h3 className={s.attachTitle}>
-					Đính kèm {courseKind === 'gphn' ? 'đơn đề nghị thực hành' : 'đơn đăng ký học'} đã ký và tờ trình đã duyệt
+					Đính kèm {gphn ? 'đơn đề nghị thực hành' : 'đơn đăng ký học'} đã ký và tờ trình đã duyệt
 				</h3>
-			) : (
+			) : gphn ? null : (
 				<div className={s.note}>
 					Đính kèm các giấy tờ bên dưới, mỗi ô 1 file (PDF, JPG hoặc PNG); ô không bắt buộc được để trống. Phòng Đào
 					tạo dùng các file này để xét duyệt; file cũng được lưu vào hồ sơ học viên của bạn.
@@ -69,7 +71,7 @@ export function StepAttach({ source, courseKind, rules, files, onFile, errors, a
 				))}
 			</div>
 			{/* Giới hạn định dạng / dung lượng đã hiện trong từng ô — ở đây chỉ nói cách nộp */}
-			<p className={s.attachNote}>Thiếu giấy tờ bắt buộc thì chưa gửi được đăng ký.</p>
+			{!gphn && <p className={s.attachNote}>Thiếu giấy tờ bắt buộc thì chưa gửi được đăng ký.</p>}
 		</>
 	);
 }

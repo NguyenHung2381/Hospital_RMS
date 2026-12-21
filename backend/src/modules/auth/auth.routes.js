@@ -8,12 +8,21 @@ const { authenticate } = require('../../middlewares/auth');
 const { validate } = require('../../middlewares/errorHandler');
 const { checkPassword } = require('../../utils/passwordPolicy');
 
-const loginLimiter = rateLimit({
+// Mọi limiter của /auth: cửa sổ 15 phút, header chuẩn; `message` (nếu có) trả dạng
+// { success: false, message }.
+/** @param {{ name: string, message?: string, [option: string]: any }} opts */
+const authLimiter = ({ message, ...opts }) =>
+	rateLimit({
+		windowMs: 15 * 60 * 1000,
+		standardHeaders: true,
+		legacyHeaders: false,
+		...(message && { message: { success: false, message } }),
+		...opts,
+	});
+
+const loginLimiter = authLimiter({
 	name: 'login',
-	windowMs: 15 * 60 * 1000, // 15 phút
 	limit: 10, // tối đa 10 lần thử đăng nhập / IP / cửa sổ thời gian
-	standardHeaders: true,
-	legacyHeaders: false,
 	// Trả kèm số giây còn lại tới khi cửa sổ reset để client đếm ngược.
 	handler: (req, res, next, options) => {
 		const resetTime = req.rateLimit?.resetTime;
@@ -32,83 +41,50 @@ const loginLimiter = rateLimit({
 // shared/utils/storage.ts) nên MỖI lần tải lại trang / mở tab mới đều làm mới 1
 // lần, cộng thêm mỗi 15 phút/tab. Refresh token là chuỗi ngẫu nhiên 256 bit (không
 // dò được) — giới hạn này chỉ chặn spam, phải đủ rộng cho người mở nhiều tab.
-const refreshLimiter = rateLimit({
+const refreshLimiter = authLimiter({
 	name: 'refresh',
-	windowMs: 15 * 60 * 1000,
 	limit: 300,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: {
-		success: false,
-		message: 'Quá nhiều yêu cầu làm mới token. Vui lòng thử lại sau ít phút.',
-	},
+	message: 'Quá nhiều yêu cầu làm mới token. Vui lòng thử lại sau ít phút.',
 });
 
 // Đếm theo TÀI KHOẢN (route đã qua authenticate), chỉ đếm lần thất bại: chặn dò mật khẩu cũ
 // của 1 tài khoản mà không chặn dây chuyền nhiều người sau cùng 1 IP NAT của bệnh viện (đợt
 // cấp tài khoản hàng loạt — nhiều người đổi mật khẩu lần đầu cùng lúc).
-const changePasswordLimiter = rateLimit({
+const changePasswordLimiter = authLimiter({
 	name: 'changePassword',
-	windowMs: 15 * 60 * 1000,
 	limit: 5,
 	keyGenerator: (req) => `u:${req.user.id}`,
 	skipSuccessfulRequests: true,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: {
-		success: false,
-		message: 'Quá nhiều lần đổi mật khẩu. Vui lòng thử lại sau ít phút.',
-	},
+	message: 'Quá nhiều lần đổi mật khẩu. Vui lòng thử lại sau ít phút.',
 });
 
 // Xác minh mã OTP là bước cuối cùng của đăng nhập — chặn dò mã 6 số tương tự
 // loginLimiter, tách riêng vì đây là 1 route khác (/auth/2fa/verify).
-const twoFaVerifyLimiter = rateLimit({
+const twoFaVerifyLimiter = authLimiter({
 	name: 'twoFaVerify',
-	windowMs: 15 * 60 * 1000,
 	limit: 10,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: {
-		success: false,
-		message: 'Quá nhiều lần nhập sai mã xác thực. Vui lòng thử lại sau ít phút.',
-	},
+	message: 'Quá nhiều lần nhập sai mã xác thực. Vui lòng thử lại sau ít phút.',
 });
 
 // Thiết lập / xác nhận / tắt 2FA — thao tác nhạy cảm trên phiên đã đăng nhập;
 // giới hạn để phiên bị chiếm không dò được mã OTP hay mật khẩu (disable) liên tục.
-const twoFaManageLimiter = rateLimit({
+const twoFaManageLimiter = authLimiter({
 	name: 'twoFaManage',
-	windowMs: 15 * 60 * 1000,
 	limit: 10,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: {
-		success: false,
-		message: 'Quá nhiều thao tác xác thực 2 lớp. Vui lòng thử lại sau ít phút.',
-	},
+	message: 'Quá nhiều thao tác xác thực 2 lớp. Vui lòng thử lại sau ít phút.',
 });
 
-const logoutAllLimiter = rateLimit({
+const logoutAllLimiter = authLimiter({
 	name: 'logoutAll',
-	windowMs: 15 * 60 * 1000,
 	limit: 10,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: {
-		success: false,
-		message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.',
-	},
+	message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.',
 });
 
 // Quên mật khẩu: giới hạn theo IP để không spam mail / dò OTP 6 số.
-const forgotLimiter = rateLimit({
+const forgotLimiter = authLimiter({
 	name: 'forgotPassword',
-	windowMs: 15 * 60 * 1000,
 	limit: 5,
-	standardHeaders: true,
-	legacyHeaders: false,
-	message: { success: false, message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.' },
+	message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.',
 });
 
 router.post(

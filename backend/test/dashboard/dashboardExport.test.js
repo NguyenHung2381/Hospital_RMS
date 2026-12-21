@@ -102,7 +102,7 @@ test('bỏ chọn hết / sections lạ ⇒ vẫn có sheet Tổng quan', () => 
 
 test('controller: năm rác ⇒ năm hiện tại, sections không phải mảng ⇒ đủ sheet, tên file theo năm', async () => {
 	await exportStats({ body: { year: 'all', sections: 'overview' } }, {}, assert.fail);
-	const y = new Date().getFullYear();
+	const y = require('../../src/utils/vnDate').todayVN().getUTCFullYear();
 	assert.equal(askedYear, y);
 	assert.equal(sent.name, `thong-ke-de-tai-${y}.xlsx`);
 	assert.equal(names(sent.wb).length, 3 + STATS.by_department.length);
@@ -111,6 +111,18 @@ test('controller: năm rác ⇒ năm hiện tại, sections không phải mảng
 	assert.equal(askedYear, 2024);
 	assert.equal(sent.name, 'thong-ke-de-tai-2024.xlsx');
 	assert.deepEqual(names(sent.wb), ['Theo hệ']);
+});
+
+test('controller: năm mặc định theo giờ VN — 01:00 ngày 01/01 (VN) đã là năm mới dù UTC còn năm cũ', async () => {
+	const realNow = Date.now;
+	Date.now = () => Date.parse('2026-12-31T18:00:00Z');
+	try {
+		await exportStats({ body: {} }, {}, assert.fail);
+	} finally {
+		Date.now = realNow;
+	}
+	assert.equal(askedYear, 2027);
+	assert.equal(sent.name, 'thong-ke-de-tai-2027.xlsx');
 });
 
 test('controller: thiếu body vẫn xuất được', async () => {

@@ -1,7 +1,6 @@
 // Hardening H051 (security-audit run-1): mã OTP quên mật khẩu (OTP đăng ký khóa đào tạo đã bỏ 2026-12)
 // băm bằng khóa HMAC riêng theo mục đích (HKDF info), không dùng chung khóa
-// 'backup-codes' của mã khôi phục 2FA. Mã lưu theo khóa cũ (cấp trước khi triển khai)
-// còn được nhận trong 2 × TTL đầu, sau đó thì không.
+// 'backup-codes' của mã khôi phục 2FA. Mã lưu theo khóa cũ không được nhận.
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
@@ -46,16 +45,6 @@ const secretBox = require('../../src/utils/secretBox');
 const resetSvc = require('../../src/modules/auth/passwordResetService');
 
 const flush = () => new Promise((r) => setImmediate(r));
-const withClock = async (offsetMs, fn) => {
-	const realNow = Date.now;
-	Date.now = () => realNow() + offsetMs;
-	try {
-		return await fn();
-	} finally {
-		Date.now = realNow;
-	}
-};
-const HOUR = 60 * 60 * 1000;
 
 test('H051: secretBox.keyedHash tách khóa theo mục đích, mặc định giữ khóa cũ', () => {
 	const P = secretBox.HASH_PURPOSE;
@@ -81,14 +70,9 @@ test('H051: OTP quên mật khẩu lưu băm theo khóa riêng và vẫn đặt 
 	await resetSvc.resetPassword(USER.username, code, 'Moi#matkhau2027');
 });
 
-test('H051: OTP quên mật khẩu lưu theo khóa cũ — nhận trong giai đoạn chuyển tiếp, quá hạn thì không', async () => {
+test('H051: OTP quên mật khẩu lưu theo khóa cũ (khóa mã khôi phục 2FA) không được nhận', async () => {
 	resetOtps.set('U1', { code_hash: secretBox.keyedHash('654321'), attempts: 0 });
-	await resetSvc.resetPassword(USER.username, '654321', 'Moi#matkhau2027');
-
-	resetOtps.set('U1', { code_hash: secretBox.keyedHash('654321'), attempts: 0 });
-	await withClock(HOUR, () =>
-		assert.rejects(resetSvc.resetPassword(USER.username, '654321', 'Moi#matkhau2027'), (e) =>
-			/OTP/.test(e.message),
-		),
+	await assert.rejects(resetSvc.resetPassword(USER.username, '654321', 'Moi#matkhau2027'), (e) =>
+		/OTP/.test(e.message),
 	);
 });

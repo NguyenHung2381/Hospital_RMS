@@ -279,6 +279,17 @@ const waitAccount = (ready) =>
 		new Promise((r) => setTimeout(r, ACCOUNT_WAIT_MS).unref()),
 	]);
 
+// Cổng chờ cấp tài khoản: ready mở khi gọi open() — người gọi mở trong finally để lỗi nào cũng
+// không giữ thư trúng tuyển lại (dùng cho opts.accountReady bên dưới và ở courseController).
+const accountGate = () => {
+	/** @type {(value?: unknown) => void} */
+	let open = () => {};
+	const ready = new Promise((resolve) => {
+		open = resolve;
+	});
+	return { ready, open };
+};
+
 // accountReady: Promise người gọi mở sau khi cấp tài khoản cho học viên vừa duyệt
 // (courseController.grantAccountsOnApprove) — thư trúng tuyển ghi tên đăng nhập / mật khẩu nên
 // job gửi thư chờ nó (tối đa ACCOUNT_WAIT_MS), không thì thư dựng trước lúc cấp xong.
@@ -292,21 +303,17 @@ const decideEnrollment = async (
 	{ notify = true, accountReady = null, grantAccount = false } = {},
 ) => {
 	if (grantAccount && decision === 'approved') {
-		/** @type {(value?: unknown) => void} */
-		let open = () => {};
-		const ready = new Promise((r) => {
-			open = r;
-		});
+		const gate = accountGate();
 		try {
 			const item = await decideEnrollment(enrollmentId, decision, actorId, note, {
 				notify,
-				accountReady: ready,
+				accountReady: gate.ready,
 			});
 			if (item.status === 'approved')
 				await traineeAccountService.grantForEnrollments([enrollmentId], actorId);
 			return item;
 		} finally {
-			open();
+			gate.open();
 		}
 	}
 	const pool = await getPool();
@@ -588,4 +595,5 @@ module.exports = {
 	decideEnrollment,
 	bulkDecideEnrollments,
 	removeEnrollment,
+	accountGate,
 };

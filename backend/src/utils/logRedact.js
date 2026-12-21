@@ -190,40 +190,10 @@ const redactParams = (params) => {
 	return out;
 };
 
-// Che lại 1 dòng nhật ký hoạt động đã ghi (định dạng của activityLogger):
-// path, referer, params, body (chuỗi JSON). Trả bản sao đã che.
-const redactActivityRecord = (record) => {
-	if (!record || typeof record !== 'object') return record;
-	const out = { ...record };
-	if (typeof out.path === 'string') out.path = redactUrl(out.path);
-	if (typeof out.referer === 'string') out.referer = redactUrl(out.referer);
-	if (out.params && typeof out.params === 'object') out.params = redactParams(out.params);
-	if (typeof out.body === 'string' && out.body) {
-		// Dùng path GỐC (trước khi che) để nhận ra khóa cấu hình bí mật
-		const secretSetting = isSecretSettingPath(record.path);
-		const isHidden = keyTesterFor(record.path);
-		try {
-			out.body = JSON.stringify(redactBody(JSON.parse(out.body), record.path));
-		} catch {
-			// body bị cắt ngắn (…) nên không parse được — che theo mẫu "khóa":"giá trị"
-			out.body = out.body
-				.replace(/"([^"\\]{1,100})":("(?:[^"\\]|\\.)*"|-?[\d.]+)/g, (all, k) =>
-					isHidden(k) || (secretSetting && k === 'value') ? `"${k}":"${HIDDEN}"` : all,
-				)
-				// Khóa nằm trong chuỗi JSON lồng (vd {"data":"{\"national_id\":\"0010...\"}"})
-				.replace(/\\"([^"\\]{1,100})\\":(\\"(?:[^"\\]|\\\\.)*?\\"|-?[\d.]+)/g, (all, k) =>
-					isHidden(k) ? `\\"${k}\\":\\"${HIDDEN}\\"` : all,
-				);
-		}
-	}
-	return out;
-};
-
 module.exports = {
 	isSensitiveKey,
 	redact,
 	redactBody,
 	redactUrl,
 	redactParams,
-	redactActivityRecord,
 };

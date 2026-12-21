@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { httpError } = require('../../utils/httpError');
 const secretBox = require('../../utils/secretBox');
 const { instantToDbVn, dbVnToInstant } = require('../../utils/dbTime');
+const { stripDiacritics } = require('../../utils/vietnameseText');
 // Gọi qua `repo.xxx` / `client.xxx` (không destructure) để test thay được từng hàm.
 const repo = require('./signingRepository');
 const client = require('./vinHsmClient');
@@ -55,14 +56,7 @@ const parseCertificate = (der) => {
 };
 
 // So tên: bỏ dấu, không phân biệt hoa thường / khoảng trắng
-const foldName = (s) =>
-	String(s ?? '')
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/[đĐ]/g, 'd')
-		.toLowerCase()
-		.replace(/\s+/g, ' ')
-		.trim();
+const foldName = (s) => stripDiacritics(s).toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** CN trong chủ thể chứng thư dạng "CN=A, O=B" (cột cert_subject). */
 const subjectCn = (subject) =>

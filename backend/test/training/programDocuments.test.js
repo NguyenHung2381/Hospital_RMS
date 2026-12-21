@@ -17,8 +17,9 @@ const svc = require('../../src/modules/training/programs/programDocumentService'
 test('removeProgramDocument: file còn chương trình khác dùng ⇒ giữ file', async () => {
 	deleted.length = 0;
 	handler = (text) => {
-		if (/SELECT file_id FROM program_documents WHERE id/.test(text)) return [{ file_id: 'TF1' }];
-		if (/FROM program_documents WHERE file_id/.test(text)) return [{ ok: 1 }];
+		if (/DELETE FROM program_documents WHERE id = @id RETURNING file_id/.test(text))
+			return [{ file_id: 'TF1' }];
+		if (/FROM program_documents\s+WHERE file_id IN/.test(text)) return [{ file_id: 'TF1' }];
 		return [];
 	};
 	await svc.removeProgramDocument('PD1', 'U1');
@@ -29,7 +30,9 @@ test('removeProgramDocument: file còn chương trình khác dùng ⇒ giữ fil
 test('removeProgramDocument: dòng cuối cùng trỏ tới file ⇒ xóa file', async () => {
 	deleted.length = 0;
 	handler = (text) =>
-		/SELECT file_id FROM program_documents WHERE id/.test(text) ? [{ file_id: 'TF1' }] : [];
+		/DELETE FROM program_documents WHERE id = @id RETURNING file_id/.test(text)
+			? [{ file_id: 'TF1' }]
+			: [];
 	await svc.removeProgramDocument('PD1', 'U1');
 	assert.deepEqual(deleted, ['TF1']);
 });
@@ -37,7 +40,9 @@ test('removeProgramDocument: dòng cuối cùng trỏ tới file ⇒ xóa file',
 test('removeProgramDocument: tài liệu dạng liên kết / không tồn tại ⇒ không đụng file', async () => {
 	deleted.length = 0;
 	handler = (text) =>
-		/SELECT file_id FROM program_documents WHERE id/.test(text) ? [{ file_id: null }] : [];
+		/DELETE FROM program_documents WHERE id = @id RETURNING file_id/.test(text)
+			? [{ file_id: null }]
+			: [];
 	await svc.removeProgramDocument('PD1', 'U1');
 	handler = () => [];
 	await svc.removeProgramDocument('PD2', 'U1');

@@ -531,8 +531,18 @@ const peopleFromParticipants = async (seminarId, ids) => {
 	const pool = await getPool();
 	const seminar = await participantService.ensureSeminar(pool, seminarId);
 	const only = Array.isArray(ids) && ids.length ? new Set(ids.map(String)) : null;
-	const rows = (await participantService.listBySeminar(seminarId))
-		.filter((p) => p.cme_certificate_no && (!only || only.has(p.id)))
+	// cme_certificate_no là cột sinh từ cme_seq (có số ⇔ cme_seq IS NOT NULL); chỉ lấy cột cần in.
+	// (cme_year, cme_seq) duy nhất ⇒ thứ tự do sort JS quyết định hoàn toàn.
+	const r = await pool.request().input('sid', sql.VarChar(20), seminarId).query(`
+      SELECT p.id, p.cme_certificate_no, p.cme_year, p.cme_seq, p.title_prefix, p.gender,
+             p.full_name, p.dob, p.dob_text, p.organization, p.department_raw,
+             p.participation_type, p.cme_credits, d.name AS user_department_name
+      FROM seminar_participants p
+      LEFT JOIN users u ON u.id = p.user_id
+      LEFT JOIN departments d ON d.id = u.department_id
+      WHERE p.seminar_id = @sid AND p.cme_seq IS NOT NULL`);
+	const rows = r.recordset
+		.filter((p) => !only || only.has(p.id))
 		.sort((a, b) => a.cme_year - b.cme_year || a.cme_seq - b.cme_seq);
 	return rows.map((p) => ({
 		so: p.cme_certificate_no,

@@ -224,8 +224,7 @@ const assertCanView = (reqRow, signers, user) => {
  * @param {any} user
  */
 const getDetail = async (id, user) => {
-	const reqRow = await repo.findRequest(id);
-	const signers = reqRow ? await repo.listSigners(id) : [];
+	const [reqRow, signers] = await Promise.all([repo.findRequest(id), repo.listSigners(id)]);
 	assertCanView(reqRow, signers, user);
 	const [documents, steps, fields, events] = await Promise.all([
 		repo.listDocuments(id),
@@ -350,8 +349,7 @@ const todoCount = async (user) =>
  * @returns {Promise<{ buffer: Buffer, fileName: string }>}
  */
 const getDocumentFile = async (id, documentId, user, version = null) => {
-	const reqRow = await repo.findRequest(id);
-	const signers = reqRow ? await repo.listSigners(id) : [];
+	const [reqRow, signers] = await Promise.all([repo.findRequest(id), repo.listSigners(id)]);
 	assertCanView(reqRow, signers, user);
 	const doc = (await repo.listDocuments(id)).find((d) => Number(d.id) === Number(documentId));
 	if (!doc) throw httpError(404, 'Không tìm thấy văn bản.');
@@ -377,6 +375,8 @@ const sign = async (id, user, { placements = [], note = null } = {}) => {
 	await signingConfig.assertFeature('sign_requests');
 	const written = [];
 	const name = await signing.signerNameOf(user.id, user.full_name || user.id);
+	// Tài khoản ký lấy 1 lần ở văn bản đầu tiên (lỗi hồ sơ 404/409/400 vẫn báo trước)
+	const signPdf = signing.personalSigner(user.id);
 	let outcome;
 	try {
 		outcome = await db.withTransaction(async (tx) => {
@@ -411,7 +411,7 @@ const sign = async (id, user, { placements = [], note = null } = {}) => {
 					throw httpError(400, `Văn bản "${doc.file_name}" không có trang ${place.page}.`);
 				}
 				const current = await storage.read(doc.current_path);
-				const signedPdf = await signing.signPdfAsUser(user.id, current, {
+				const signedPdf = await signPdf(current, {
 					docType: 'sign_request',
 					docRef: `${id}:${doc.id}`,
 					page: place.page,

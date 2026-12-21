@@ -287,12 +287,14 @@ const setPatternCourses = async (id, courseIds) => {
 // method: chỉ khóa có loại hình cho phép phương thức điểm danh này (utils/attendanceMethods).
 // attendance_methods = giá trị cột của loại hình (NULL = mọi phương thức đang bật trên hệ thống).
 // externalOnly: bỏ học viên nội viện (traineeInternal) — chấm công ca chỉ áp dụng ngoại viện.
-/** @param {{ from: unknown, to: unknown, userId?: unknown, traineeId?: unknown, departmentId?: unknown, modes?: string[], method?: string, externalOnly?: boolean }} opts */
+// traineeIds: chỉ các học viên này.
+/** @param {{ from: unknown, to: unknown, userId?: unknown, traineeId?: unknown, traineeIds?: string[], departmentId?: unknown, modes?: string[], method?: string, externalOnly?: boolean }} opts */
 const traineePeriods = async ({
 	from,
 	to,
 	userId,
 	traineeId,
+	traineeIds,
 	departmentId,
 	modes = SHIFT_MODES,
 	method,
@@ -311,6 +313,10 @@ const traineePeriods = async ({
 	if (traineeId) {
 		req.input('trainee_id', sql.VarChar(20), traineeId);
 		where.push('t.id = @trainee_id');
+	}
+	if (traineeIds) {
+		req.input('trainee_ids', sql.NVarChar(sql.MAX), JSON.stringify(traineeIds));
+		where.push(`t.id IN ${jsonValues('@trainee_ids', { type: 'VARCHAR(20)' })}`);
 	}
 	if (departmentId) {
 		req.input('dept', sql.VarChar(20), String(departmentId));
@@ -367,6 +373,7 @@ const groupByTrainee = (periods) => {
 			course_name: p.course_name,
 			training_type_id: p.training_type_id,
 			training_type_name: p.training_type_name,
+			attendance_methods: p.attendance_methods,
 			attendance_mode: p.attendance_mode,
 			shift_pattern_id: p.shift_pattern_id,
 			start_date: p.start_date,
@@ -407,10 +414,10 @@ const shiftsMap = async () =>
 // đang học khóa chấm bằng máy chấm công ngày đó + mẫu ca tuần của khóa (không phân ca)
 const planForDate = (date, departmentId) => planForRange(date, date, departmentId);
 
-// Như planForDate cho cả khoảng ngày (bảng chấm công của khóa)
-const planForRange = async (from, to, departmentId) => {
+// Như planForDate cho cả khoảng ngày (bảng chấm công của khóa — traineeIds: chỉ học viên của khóa)
+const planForRange = async (from, to, departmentId, traineeIds) => {
 	const [periods, patterns, shifts] = await Promise.all([
-		traineePeriods({ from, to, departmentId, method: 'device', externalOnly: true }),
+		traineePeriods({ from, to, departmentId, traineeIds, method: 'device', externalOnly: true }),
 		listPatterns(),
 		shiftsMap(),
 	]);

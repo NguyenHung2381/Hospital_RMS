@@ -7,6 +7,7 @@ const {
 	withActorTransaction,
 	actorRequest,
 } = require('../../config/db');
+const { groupBy } = require('../../utils/groupBy');
 const { randomId } = require('../../utils/idGenerator');
 const { isUniqueViolation } = require('../../utils/dbErrors');
 const { parseJsonArray } = require('../../utils/sqlFilters');
@@ -24,6 +25,17 @@ const surveySelect = `
   FROM surveys s
   LEFT JOIN roles r ON r.id = s.target_role
 `;
+
+// INSERT nhiều dòng: mỗi lô INSERT_BATCH dòng 1 câu (cùng transaction `tx`) — PG giới hạn số
+// tham số mỗi câu. bind(req, row, i) gắn tham số của dòng thứ i (hậu tố i) và trả bộ VALUES.
+const INSERT_BATCH = 1000;
+const insertRows = async (tx, insertHead, rows, bind) => {
+	for (let start = 0; start < rows.length; start += INSERT_BATCH) {
+		const req = tx.request();
+		const values = rows.slice(start, start + INSERT_BATCH).map((row, i) => bind(req, row, i));
+		await req.query(`${insertHead} VALUES ${values.join(', ')}`);
+	}
+};
 
 const parseOptions = (row) =>
 	row.options === undefined ? row : { ...row, options: parseJsonArray(row.options) };
@@ -144,22 +156,22 @@ const writeQuestions = async (tx, surveyId, questions, actorId) => {
 		.request()
 		.input('survey_id', sql.VarChar(20), surveyId)
 		.query('DELETE FROM survey_questions WHERE survey_id = @survey_id');
-	for (const [order, q] of wanted.entries()) {
-		const { options } = q;
-		const newId = randomId('CH', 18);
-		await tx
-			.request()
-			.input('survey_id', sql.VarChar(20), surveyId)
-			.input('question_text', sql.NVarChar(500), q.question_text)
-			.input('question_type', sql.VarChar(20), q.question_type)
-			.input('options', sql.NVarChar(sql.MAX), options)
-			.input('actor_id', sql.VarChar(20), actorId || null)
-			.input('sort_order', sql.Int, order)
-			.input('new_id', sql.VarChar(20), newId).query(`
-        INSERT INTO survey_questions (id, survey_id, question_text, question_type, options, sort_order, created_by)
-        VALUES (@new_id, @survey_id, @question_text, @question_type, @options, @sort_order, @actor_id);
-      `);
-	}
+	await insertRows(
+		tx,
+		'INSERT INTO survey_questions (id, survey_id, question_text, question_type, options, sort_order, created_by)',
+		[...wanted.entries()],
+		(req, [order, q], i) => {
+			req
+				.input('survey_id', sql.VarChar(20), surveyId)
+				.input('actor_id', sql.VarChar(20), actorId || null)
+				.input(`question_text${i}`, sql.NVarChar(500), q.question_text)
+				.input(`question_type${i}`, sql.VarChar(20), q.question_type)
+				.input(`options${i}`, sql.NVarChar(sql.MAX), q.options)
+				.input(`sort_order${i}`, sql.Int, order)
+				.input(`new_id${i}`, sql.VarChar(20), randomId('CH', 18));
+			return `(@new_id${i}, @survey_id, @question_text${i}, @question_type${i}, @options${i}, @sort_order${i}, @actor_id)`;
+		},
+	);
 };
 
 const setQuestions = async (surveyId, questions, actorId) => {
@@ -230,10 +242,10 @@ const getResults = async (surveyId) => {
     JOIN survey_responses r ON r.id = a.response_id
     WHERE r.survey_id = @survey_id
   `);
-	const answers = answersRes.recordset;
+	const answersByQuestion = groupBy(answersRes.recordset, (a) => a.question_id);
 
 	const questions = survey.questions.map((q) => {
-		const qAnswers = answers.filter((a) => a.question_id === q.id);
+		const qAnswers = answersByQuestion.get(q.id) ?? [];
 		if (q.question_type === 'text') {
 			return {
 				...q,
@@ -255,7 +267,7 @@ const getResults = async (surveyId) => {
 		};
 	});
 
-	return { ...survey, questions, response_count: survey.response_count };
+	return { ...survey, questions };
 };
 
 // ─── Người dùng nộp khảo sát ─────────────────────────────────────────────────
@@ -364,24 +376,27 @@ const submitResponse = async (surveyId, answers, actor) => {
 				throw err;
 			});
 
-		for (const question of survey.questions) {
-			const ans = (answers || []).find((a) => a.question_id === question.id);
-			const isText = question.question_type === 'text';
-			await tx
-				.request()
-				.input('response_id', sql.VarChar(20), responseId)
-				.input('question_id', sql.VarChar(20), question.id)
-				.input('answer_text', sql.NVarChar(sql.MAX), isText ? ans?.answer_text || null : null)
-				.input(
-					'answer_options',
-					sql.NVarChar(sql.MAX),
-					isText ? null : pickOptions(question, ans?.answer_options),
-				)
-				.input('new_id', sql.VarChar(20), randomId('DA', 18)).query(`
-        INSERT INTO survey_answers (id, response_id, question_id, answer_text, answer_options)
-        VALUES (@new_id, @response_id, @question_id, @answer_text, @answer_options);
-      `);
-		}
+		// Mỗi câu hỏi của khảo sát 1 dòng trả lời (câu bỏ trống vẫn có dòng)
+		await insertRows(
+			tx,
+			'INSERT INTO survey_answers (id, response_id, question_id, answer_text, answer_options)',
+			survey.questions,
+			(req, question, i) => {
+				const ans = (answers || []).find((a) => a.question_id === question.id);
+				const isText = question.question_type === 'text';
+				req
+					.input('response_id', sql.VarChar(20), responseId)
+					.input(`question_id${i}`, sql.VarChar(20), question.id)
+					.input(`answer_text${i}`, sql.NVarChar(sql.MAX), isText ? ans?.answer_text || null : null)
+					.input(
+						`answer_options${i}`,
+						sql.NVarChar(sql.MAX),
+						isText ? null : pickOptions(question, ans?.answer_options),
+					)
+					.input(`new_id${i}`, sql.VarChar(20), randomId('DA', 18));
+				return `(@new_id${i}, @response_id, @question_id${i}, @answer_text${i}, @answer_options${i})`;
+			},
+		);
 	});
 	broadcast('update', { entity: 'survey' });
 	return { response_id: responseId };

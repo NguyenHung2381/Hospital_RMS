@@ -16,7 +16,7 @@ require('../../scripts/lib/static-check-env');
 // routeWalker phải nạp trước app để ghi lại đường mount của router (Express 5)
 const { listRoutes, passesGuards } = require('../../src/permissions/routeWalker');
 const app = require('../../src/app');
-const { hasPermission } = require('../../src/middlewares/auth');
+const { hasPermission } = require('../../src/permissions/authz');
 const { isKnownKey } = require('../../src/permissions/catalog');
 const policy = require('../../src/permissions/routePolicy');
 const TEMPLATES = require('../../database/seed/system-roles.json');

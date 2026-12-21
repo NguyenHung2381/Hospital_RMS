@@ -9,6 +9,7 @@ const logger = require('../config/logger');
 //    còn đầy thì bỏ mục CŨ NHẤT (thứ tự chèn của Map) tới khi còn ≤ 90% trần —
 //    mục mới chèn và đang được đếm gần đây không bị xóa hàng loạt. Hạ xuống 90%
 //    (không chỉ 1 mục) để lần quét O(n) không lặp lại ở mỗi lần chèn.
+//    createMemoryCounter: bộ đếm có hạn theo khóa dựng trên makeRoom.
 // 2) warnFallback: cảnh báo khi đang chạy bằng bộ nhớ (mỗi worker đếm riêng ⇒
 //    giới hạn thực tế lỏng hơn) — tối đa 1 lần / phút cho mỗi nhãn, không spam log.
 
@@ -32,6 +33,39 @@ const makeRoom = (map, max, expiresAtOf, now = Date.now()) => {
 	}
 };
 
+/**
+ * Bộ đếm dự phòng theo khóa, mỗi khóa có hạn riêng (attemptLimiter, loginShield).
+ * get(k): số đếm còn hạn (hết hạn ⇒ 0 và bỏ khóa). incr(k, ttlSec): +1, trả số mới; khóa
+ * chưa có / đã hết hạn thì đếm lại từ 1 với hạn ttlSec (giữ Map dưới trần bằng makeRoom).
+ * @param {number} maxKeys
+ */
+const createMemoryCounter = (maxKeys) => {
+	/** @type {Map<string, { count: number, expiresAt: number }>} */
+	const map = new Map();
+	const get = (k) => {
+		const e = map.get(k);
+		if (!e) return 0;
+		if (e.expiresAt <= Date.now()) {
+			map.delete(k);
+			return 0;
+		}
+		return e.count;
+	};
+	const incr = (k, ttlSec) => {
+		const now = Date.now();
+		let e = map.get(k);
+		if (!e || e.expiresAt <= now) {
+			map.delete(k);
+			makeRoom(map, maxKeys, (v) => v.expiresAt, now);
+			e = { count: 0, expiresAt: now + ttlSec * 1000 };
+			map.set(k, e);
+		}
+		e.count += 1;
+		return e.count;
+	};
+	return { map, get, incr };
+};
+
 const WARN_EVERY_MS = 60_000;
 const lastWarn = new Map();
 
@@ -46,4 +80,4 @@ const warnFallback = (label, err) => {
 	);
 };
 
-module.exports = { makeRoom, warnFallback, _lastWarn: lastWarn };
+module.exports = { makeRoom, createMemoryCounter, warnFallback, _lastWarn: lastWarn };

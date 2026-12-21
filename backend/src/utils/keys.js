@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 
 // Khóa ký riêng cho TỪNG loại token, dẫn xuất (HKDF-SHA256) từ JWT_SECRET.
 // Trước đây access token, pre-auth 2FA, captcha, QR điểm danh, link /uploads...
@@ -41,7 +42,7 @@ const ISSUER = 'rms-hospital-api';
 // Ký / xác minh JWT theo mục đích: khóa riêng + ghim thuật toán HS256 + iss/aud
 // (aud = mục đích). verifyToken ném lỗi của jsonwebtoken nếu không hợp lệ.
 const signToken = (purpose, payload, expiresIn) =>
-	require('jsonwebtoken').sign(payload, keyFor(purpose), {
+	jwt.sign(payload, keyFor(purpose), {
 		algorithm: 'HS256',
 		expiresIn,
 		issuer: ISSUER,
@@ -51,7 +52,7 @@ const signToken = (purpose, payload, expiresIn) =>
 // Payload luôn là object: mọi token loại này do chính API ký từ object.
 const verifyToken = (purpose, token) =>
 	/** @type {import('jsonwebtoken').JwtPayload} */ (
-		require('jsonwebtoken').verify(token, keyFor(purpose), {
+		jwt.verify(token, keyFor(purpose), {
 			algorithms: ['HS256'],
 			issuer: ISSUER,
 			audience: purpose,

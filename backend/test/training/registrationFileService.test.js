@@ -376,9 +376,9 @@ test('attach: loại không thuộc đối tượng / đuôi sai ⇒ 400, không
 	assert.ok(!log.some((q) => /INSERT INTO course_registration_files/.test(q.text)));
 });
 
-test('attachAll: nộp lần lượt theo thứ tự loại của đối tượng', async () => {
+test('attachEach: nộp lần lượt theo thứ tự loại của đối tượng', async () => {
 	reset();
-	const out = await svc.attachAll(
+	const { attached: out, failed } = await svc.attachEach(
 		{ enrollment_id: 'E2', source: 'external', trainee_id: 'HV1' },
 		{
 			decision: EXT.decision,
@@ -396,8 +396,9 @@ test('attachAll: nộp lần lượt theo thứ tự loại của đối tượn
 		added.map((a) => a.docType),
 		['national_id', 'degree', 'license', 'decision'],
 	);
+	assert.deepEqual(failed, []);
 	reset();
-	await svc.attachAll({ enrollment_id: 'E1', source: 'internal' }, INT, null);
+	await svc.attachEach({ enrollment_id: 'E1', source: 'internal' }, INT, null);
 	assert.deepEqual(
 		log
 			.filter((q) => /INSERT INTO course_registration_files/.test(q.text))

@@ -496,5 +496,6 @@ export function clearDraft(kind: CourseKind = 'cme') {
 }
 
 /** Draft có đáng khôi phục không (đã nhập gì đó ngoài việc chọn khóa) */
+// (trainee_type_id tự điền theo chương trình đã chọn — không tính là chữ người dùng nhập)
 export const draftHasInput = (d: RegisterDraft) =>
-	d.form.rules_accepted || Object.entries(d.form).some(([k, v]) => k !== 'website' && typeof v === 'string' && v.trim() !== '');
+	d.form.rules_accepted || Object.entries(d.form).some(([k, v]) => k !== 'website' && k !== 'trainee_type_id' && typeof v === 'string' && v.trim() !== '');

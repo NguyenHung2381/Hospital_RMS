@@ -125,6 +125,20 @@ const ROUND_LEVEL_APPLY = `
 		)}
     LEFT JOIN levels lv ON lv.id = rl.level_id`;
 
+// Đợt kèm người tạo, loại đợt, cấp độ, số đề tài, cửa sổ đăng ký — getAll / getById thêm WHERE
+const ROUND_SELECT = `
+    SELECT r.*, u.full_name AS created_by_name, rt.name AS round_type_name,
+           rl.level_id, lv.name AS level_name,
+           (SELECT COUNT(*) FROM topics WHERE round_id = r.id)                               AS topic_total,
+           (SELECT COUNT(*) FROM topics WHERE round_id = r.id AND status = 'approved')       AS topic_active,
+           (SELECT COUNT(*) FROM topics WHERE round_id = r.id AND status = 'submitted')      AS topic_pending,
+           0                                                                                 AS topic_completed,
+${REG_WINDOW_COLS}
+    FROM research_rounds r
+    LEFT JOIN users u ON u.id = r.created_by
+    LEFT JOIN round_types rt ON rt.id = r.round_type_id
+${ROUND_LEVEL_APPLY}`;
+
 // Đề tài (trừ bài báo) của đợt nhận lại cấp độ của đợt — gọi khi đổi cấp độ /
 // loại đợt để báo cáo, bộ lọc (đọc topics.level_id) khớp cấu hình đợt.
 // Chạy trong transaction `tx` của người gọi (đã gắn người thao tác). Trả true nếu
@@ -171,17 +185,7 @@ const getAll = async ({
 
 	const sets = await queryAll(req, [
 		`
-    SELECT r.*, u.full_name AS created_by_name, rt.name AS round_type_name,
-           rl.level_id, lv.name AS level_name,
-           (SELECT COUNT(*) FROM topics WHERE round_id = r.id)                               AS topic_total,
-           (SELECT COUNT(*) FROM topics WHERE round_id = r.id AND status = 'approved')       AS topic_active,
-           (SELECT COUNT(*) FROM topics WHERE round_id = r.id AND status = 'submitted')      AS topic_pending,
-           0                                                                                 AS topic_completed,
-${REG_WINDOW_COLS}
-    FROM research_rounds r
-    LEFT JOIN users u ON u.id = r.created_by
-    LEFT JOIN round_types rt ON rt.id = r.round_type_id
-${ROUND_LEVEL_APPLY}
+    ${ROUND_SELECT}
     ${where}
     ORDER BY r.year DESC, r.round_number DESC
     ${pg.fetchClause}
@@ -200,17 +204,7 @@ ${ROUND_LEVEL_APPLY}
 const getById = async (id) => {
 	const pool = await getPool();
 	const result = await pool.request().input('id', sql.VarChar(10), id).query(`
-      SELECT r.*, u.full_name AS created_by_name, rt.name AS round_type_name,
-             rl.level_id, lv.name AS level_name,
-             (SELECT COUNT(*) FROM topics WHERE round_id = r.id)                               AS topic_total,
-             (SELECT COUNT(*) FROM topics WHERE round_id = r.id AND status = 'approved')       AS topic_active,
-             (SELECT COUNT(*) FROM topics WHERE round_id = r.id AND status = 'submitted')      AS topic_pending,
-             0                                                                                 AS topic_completed,
-${REG_WINDOW_COLS}
-      FROM research_rounds r
-      LEFT JOIN users u ON u.id = r.created_by
-      LEFT JOIN round_types rt ON rt.id = r.round_type_id
-${ROUND_LEVEL_APPLY}
+      ${ROUND_SELECT}
       WHERE r.id = @id
     `);
 	return result.recordset[0] ? normalize(result.recordset[0]) : null;

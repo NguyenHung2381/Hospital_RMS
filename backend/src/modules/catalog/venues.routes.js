@@ -2,9 +2,8 @@ const router = require('express').Router();
 const { body } = require('express-validator');
 const { createCrudService } = require('../../shared/crudService');
 const { createCrudController } = require('../../shared/crudController');
-const { authenticate, authorizePermission } = require('../../middlewares/auth');
-const { validate } = require('../../middlewares/errorHandler');
 const { sql } = require('../../config/db');
+const { mountCrudRoutes } = require('./mountCrudRoutes');
 
 // ─── Venues (Địa điểm: phòng họp bảo vệ đề cương / phòng học) ─────────────────
 // Dùng chung NCKH + Đào tạo ⇒ resource riêng 'venues' (migration 2026-10-07_venues).
@@ -35,32 +34,11 @@ const { sql } = require('../../config/db');
 	];
 
 	const svc = createCrudService('venues', 20, 'DD', [], VENUE_EXTRA_FIELDS);
-	const ctrl = createCrudController(svc);
-
-	router.get('/venues', authenticate, ctrl.getAll);
-	router.get('/venues/:id', authenticate, ctrl.getById);
-	router.post(
-		'/venues',
-		authenticate,
-		authorizePermission(['venues', 'create']),
-		venueRules(true),
-		validate,
-		ctrl.createOne,
-	);
-	router.put(
-		'/venues/:id',
-		authenticate,
-		authorizePermission(['venues', 'update']),
-		venueRules(false),
-		validate,
-		ctrl.updateOne,
-	);
-	router.delete(
-		'/venues/:id',
-		authenticate,
-		authorizePermission(['venues', 'delete']),
-		ctrl.removeOne,
-	);
+	mountCrudRoutes(router, '/venues', createCrudController(svc), {
+		resource: 'venues',
+		createRules: venueRules(true),
+		updateRules: venueRules(false),
+	});
 }
 
 module.exports = router;

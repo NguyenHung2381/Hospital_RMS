@@ -8,6 +8,7 @@ const roleService = require('./roleService');
 const { MODULES, ACTION_LABELS, BY_KEY, impliesOf } = require('../../permissions/catalog');
 const { RESOURCE_SCOPES, SCOPE_LABELS, isScoped } = require('../../permissions/scopes');
 const { httpError, badRequest } = require('../../utils/httpError');
+const { inClause } = require('../../utils/sqlFilters');
 
 // Danh mục quyền cho màn hình phân quyền: nhóm theo module → resource, kèm
 // nhãn tiếng Việt và quan hệ "đi kèm". Chỉ trả những quyền đã có trong DB (id
@@ -84,20 +85,14 @@ const getCatalog = async () => {
 const findActiveUserIdsWhere = async (predicate) => {
 	const pool = await getPool();
 	const roles = (await pool.request().query('SELECT id FROM roles')).recordset;
-	const roleIds = [];
-	for (const { id } of roles) {
-		const perms = await permCache.load(id);
-		if (predicate({ permissions: perms.keys, permissionScopes: perms.scopes })) roleIds.push(id);
-	}
+	const perms = await Promise.all(roles.map(({ id }) => permCache.load(id)));
+	const roleIds = roles
+		.filter((_, i) => predicate({ permissions: perms[i].keys, permissionScopes: perms[i].scopes }))
+		.map(({ id }) => id);
 	if (!roleIds.length) return [];
 	const req = pool.request();
-	const params = roleIds.map((id, i) => {
-		req.input(`r${i}`, sql.VarChar(20), id);
-		return `@r${i}`;
-	});
-	const result = await req.query(
-		`SELECT id FROM users WHERE is_active = 'true' AND role_id IN (${params.join(',')})`,
-	);
+	const where = inClause(req, 'role_id', 'r', roleIds, sql.VarChar(20));
+	const result = await req.query(`SELECT id FROM users WHERE is_active = 'true' AND ${where}`);
 	return result.recordset.map((r) => r.id);
 };
 
@@ -137,17 +132,20 @@ const getRolePermissions = async (roleId) => {
 };
 
 // Ghi các lượt cấp quyền (permission_id + scope) cho 1 vai trò trong transaction đang mở.
+// 1 câu INSERT nhiều dòng (số quyền của 1 vai trò nhỏ, xa giới hạn tham số).
 const insertGrants = async (transaction, roleId, grants, actorId) => {
-	for (const g of grants) {
-		await new sql.Request(transaction)
-			.input('role_id', sql.VarChar(20), roleId)
-			.input('permission_id', sql.VarChar(20), g.permission_id)
-			.input('scope', sql.VarChar(20), g.scope)
-			.input('created_by', sql.VarChar(20), actorId)
-			.query(
-				'INSERT INTO role_permissions (role_id, permission_id, scope, created_by) VALUES (@role_id, @permission_id, @scope, @created_by)',
-			);
-	}
+	if (!grants.length) return;
+	const req = new sql.Request(transaction)
+		.input('role_id', sql.VarChar(20), roleId)
+		.input('created_by', sql.VarChar(20), actorId);
+	const rows = grants.map((g, i) => {
+		req.input(`p${i}`, sql.VarChar(20), g.permission_id);
+		req.input(`s${i}`, sql.VarChar(20), g.scope);
+		return `(@role_id, @p${i}, @s${i}, @created_by)`;
+	});
+	await req.query(
+		`INSERT INTO role_permissions (role_id, permission_id, scope, created_by) VALUES ${rows.join(', ')}`,
+	);
 };
 
 // Thay toàn bộ quyền của vai trò bằng `grants` = [{ permission_id, scope }].

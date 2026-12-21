@@ -32,7 +32,7 @@ programClassService.classesOf = async () => [
 programClassService.mailTrainees = () => {};
 // Thư trúng tuyển khi xếp vào lớp (truy vấn chạy nền sau COMMIT) — không thuộc phạm vi test này
 require('../../src/modules/training/courses/admissionEmail').sendAdmissionEmails = () => {};
-programClassService.notifyIfReady = async () => {};
+programClassService.notifyManyIfReady = async () => {};
 // waitlistTransferService.transfer kiểm khóa đích chưa kết thúc / chưa chốt sổ trước giao dịch
 require('../../src/modules/training/courses/courseService').getById = async (id) => ({
 	id,

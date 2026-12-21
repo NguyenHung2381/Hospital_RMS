@@ -24,8 +24,8 @@ const log = install(async (text) => {
 
 const svc = require('../../src/modules/training/registration/courseRegistrationService');
 
-test('genCode: DK + 10 ký tự không có 0/O/1/I', async () => {
-	for (let i = 0; i < 50; i++) assert.match(await svc.genCode(), /^DK[A-HJ-NP-Z2-9]{10}$/);
+test('randomCode: DK + 10 ký tự không có 0/O/1/I', () => {
+	for (let i = 0; i < 50; i++) assert.match(svc.randomCode(), /^DK[A-HJ-NP-Z2-9]{10}$/);
 });
 
 test('create: snapshot chỉ giữ khóa SNAPSHOT_FIELDS; nội viện không có hóa đơn; ngoại viện không có mã NV', async () => {

@@ -116,7 +116,7 @@ export const publicRoutes: RouteObject[] = [
 		// Đăng ký thực hành cấp giấy phép hành nghề (đợt thực hành GPHN) — form 'practice_registration'
 		path: '/dang-ky-thuc-hanh',
 		element: (
-			<LazyRoute title='Đăng ký thực hành'>
+			<LazyRoute title='Đăng ký thực hành giấy phép hành nghề'>
 				<CourseRegisterPublic
 					key='gphn'
 					kind='gphn'

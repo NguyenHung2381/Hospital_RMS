@@ -6,6 +6,7 @@ const { broadcast } = require('../events/eventService');
 const protocol = require('./iclockProtocol');
 const commands = require('./deviceCommandService');
 const sync = require('./deviceSyncService');
+const pinLinks = require('./devicePinLinkService');
 const matcher = require('./punchMatcher');
 const seminarMatcher = require('./seminarPunchMatcher');
 const { getDeviceSettings } = require('../../utils/deviceSettings');
@@ -43,17 +44,7 @@ const listDevices = async () => {
 	}));
 };
 
-const getDevice = async (id) => {
-	const pool = await getPool();
-	const d = (
-		await pool
-			.request()
-			.input('id', sql.Int, id)
-			.query('SELECT id, status, purpose FROM attendance_devices WHERE id = @id')
-	).recordset[0];
-	if (!d) throw httpError(404, 'Không tìm thấy máy chấm công');
-	return d;
-};
+const getDevice = async (id) => pinLinks.getDevice(await getPool(), id);
 
 /** @param {{ name?: string|null, location?: string|null, status?: string, purpose?: string, name_ascii?: boolean }} data */
 const updateDevice = async (id, data, actorId) => {
@@ -166,7 +157,7 @@ const listPunches = async (q) => {
 
 // Lệnh vân tay chứa mẫu sinh trắc — không bao giờ trả nguyên văn ra ngoài
 const commandSummary = (c) => {
-	const pin = /\bPIN=([^\t\s]+)/.exec(c.command)?.[1] || '';
+	const pin = protocol.pinOfCommand(c.command) || '';
 	switch (c.kind) {
 		case 'user_upsert': {
 			const name = /\bName=([^\t]*)/.exec(c.command)?.[1] || '';

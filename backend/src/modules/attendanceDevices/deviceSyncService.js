@@ -96,6 +96,11 @@ const syncDevice = async (tx, device, desired, meta, settings, actorId) => {
 		busy,
 		fpSync: settings.fpSync,
 	});
+	// Mẫu vân tay cần gửi: 1 câu cho cả lô
+	const templates = await fingerprints.loadTemplates(
+		tx,
+		plan.filter((p) => p.kind === 'fp_upsert'),
+	);
 	const cmds = [];
 	for (const p of plan) {
 		const pushVersion = device.push_version;
@@ -117,7 +122,7 @@ const syncDevice = async (tx, device, desired, meta, settings, actorId) => {
 				command: protocol.formatUserDelete({ pin: p.pin, pushVersion }),
 			});
 		else {
-			const t = await fingerprints.loadTemplate(tx, p.traineeId, p.fingerIndex);
+			const t = await templates.get(p.traineeId, p.fingerIndex);
 			if (!t) continue;
 			cmds.push({
 				kind: p.kind,
@@ -226,16 +231,15 @@ const applyCompleted = async (deviceId, done) => {
 			cleared ||= c.kind === 'clear_data';
 			continue;
 		}
-		// Người không còn trên máy — bỏ khỏi danh sách người dùng trên máy
 		if (c.kind === 'user_delete') {
-			const delPin = /\bPIN=([^\t\s]+)/.exec(c.command)?.[1];
+			const delPin = protocol.pinOfCommand(c.command);
+			// Người không còn trên máy — bỏ khỏi danh sách người dùng trên máy
 			if (delPin) await people.forget(deviceId, [delPin]);
-		}
-		// Xoá mã cũ đã ghép với học viên (devicePinLinkService) / mã bị xoá tay — lệnh không gắn học viên
-		if (c.kind === 'user_delete' && !c.trainee_id) {
-			const oldPin = /\bPIN=([^\t\s]+)/.exec(c.command)?.[1];
-			if (oldPin) await pinLinks.onPinDeleted(deviceId, oldPin);
-			continue;
+			// Xoá mã cũ đã ghép với học viên (devicePinLinkService) / mã bị xoá tay — lệnh không gắn học viên
+			if (!c.trainee_id) {
+				if (delPin) await pinLinks.onPinDeleted(deviceId, delPin);
+				continue;
+			}
 		}
 		if (!c.trainee_id) continue;
 		const req = () =>

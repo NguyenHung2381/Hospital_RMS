@@ -5,7 +5,6 @@ const nodemailer = lazyRequire('nodemailer');
 const systemSettingService = require('../settings/systemSettingService');
 const logger = require('../../config/logger');
 const smtpPool = require('./smtpPool');
-const { TASK_KEYS } = require('./mailTasks');
 const mailAccountService = require('./mailAccountService');
 const { htmlToText } = require('./htmlToText');
 
@@ -31,10 +30,6 @@ const EVENT_DEFAULTS = {
 	SIGN_REQUEST: true, // trình ký văn bản: tới lượt ký, bị từ chối, hoàn tất
 	PRACTICE_ROTATION: false, // nhắc chuyển khoa / kết thúc khóa thực hành GPHN
 };
-
-// Việc giao riêng được cho từng tài khoản gửi (mailTasks.js): mọi chức năng ở trên + OTP
-// (quên mật khẩu, xác minh email đăng ký) + NOTIFICATION (thông báo kèm email khác).
-const ROUTE_KEYS = TASK_KEYS;
 
 // Không truyền event = chỉ xét công tắc tổng (OTP quên mật khẩu đã có công tắc riêng).
 const isEnabled = async (event) => {
@@ -150,7 +145,8 @@ const dispatch = async (rawMessage, route = undefined) => {
 
 // Không bao giờ throw ra ngoài — gửi email thất bại không được phép làm hỏng
 // luồng chính (duyệt đề tài, nhắc deadline...).
-// route: mã việc chọn tài khoản gửi (ROUTE_KEYS) — mặc định theo event.
+// route: mã việc chọn tài khoản gửi (TASK_KEYS của mailTasks.js: mọi chức năng ở EVENT_DEFAULTS
+// + OTP + NOTIFICATION) — mặc định theo event.
 // text: bản văn bản thuần đi kèm (multipart/alternative) — trình đọc màn hình, ứng dụng thư chỉ
 // đọc văn bản và bộ lọc thư rác đều dùng; không truyền = tự dựng từ HTML (prepareMessage).
 const send = async ({
@@ -432,5 +428,4 @@ module.exports = {
 	LOGO_ATTACHMENT,
 	isEnabled,
 	EVENT_DEFAULTS,
-	ROUTE_KEYS,
 };

@@ -348,12 +348,11 @@ const importExcel = async ({ buffer, dry_run, defaults }, actorId) => {
 // Thêm 1 nhân viên từ hộp thoại nhập (nút "Thêm NV" ở dòng chưa khớp nhân viên).
 // Caller kiểm tra quyền users:create. Trả thông tin để giao diện nhập tiếp các dòng.
 const createMissingStaff = async ({ staff_number, full_name, department_id }, actorId) => {
-	const fail = (message, statusCode = 400) => httpError(statusCode, message);
 	const staffNumber = parseStaffNumber(staff_number);
 	const name = String(full_name || '').trim();
-	if (staffNumber == null) throw fail('Mã NV không hợp lệ');
-	if (!name) throw fail('Vui lòng nhập họ và tên');
-	if (!department_id) throw fail('Vui lòng chọn khoa/phòng');
+	if (staffNumber == null) throw httpError(400, 'Mã NV không hợp lệ');
+	if (!name) throw httpError(400, 'Vui lòng nhập họ và tên');
+	if (!department_id) throw httpError(400, 'Vui lòng chọn khoa/phòng');
 
 	const pool = await getPool();
 	const sets = await queryAll(
@@ -369,15 +368,15 @@ const createMissingStaff = async ({ staff_number, full_name, department_id }, ac
 	);
 	const [existing] = sets[0];
 	if (existing) {
-		throw fail(
+		throw httpError(
+			409,
 			existing.is_active
 				? `Mã NV ${staffNumber} đã thuộc ${existing.full_name} — đọc lại file để khớp`
 				: `Mã NV ${staffNumber} thuộc tài khoản đã bị khóa (${existing.full_name}) — mở lại ở màn Người dùng`,
-			409,
 		);
 	}
 	const [dept] = sets[1];
-	if (!dept) throw fail('Khoa/phòng không tồn tại');
+	if (!dept) throw httpError(400, 'Khoa/phòng không tồn tại');
 
 	const u = await userService.createStaffAccount(
 		{

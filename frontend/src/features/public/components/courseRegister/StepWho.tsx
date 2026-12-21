@@ -1,5 +1,5 @@
 import { CheckCircleSvg } from '@/assets/icons';
-import type { RegistrationSource } from '../../api/publicApi';
+import type { CourseKind, RegistrationSource } from '../../api/publicApi';
 import { HOSPITAL, type RegForm, type StaffMatch } from '../../utils/courseRegisterFields';
 import styles from '../../pages/PublicPortal.module.css';
 import s from '../../pages/CourseRegisterPublic.module.css';
@@ -17,7 +17,12 @@ const SOURCES: { value: RegistrationSource; title: string; text: string }[] = [
 	},
 ];
 
+// Đợt thực hành GPHN: phần lớn người ngoài viện là người mới tốt nghiệp, chưa có đơn vị
+const GPHN_EXTERNAL_TEXT =
+	'Bạn mới tốt nghiệp hoặc được đơn vị khác cử đến. Bạn sẽ khai đầy đủ thông tin và đính kèm giấy tờ.';
+
 interface Props {
+	kind?: CourseKind;
 	form: RegForm;
 	onSource: (v: RegistrationSource) => void;
 	onField: (key: 'staff_number' | 'full_name', value: string) => void;
@@ -33,7 +38,7 @@ interface Props {
 }
 
 // Mục "Đối tượng đăng ký": nội viện hay ngoại viện; nội viện tra mã nhân viên + họ tên
-export function StepWho({ form, onSource, onField, staff, staffOk, fromAccount, checking, onCheck, staffError, errors }: Props) {
+export function StepWho({ kind = 'cme', form, onSource, onField, staff, staffOk, fromAccount, checking, onCheck, staffError, errors }: Props) {
 	// Enter trong ô mã NV / họ tên = bấm "Kiểm tra", không gửi cả trang đăng ký
 	const checkOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
 		if (e.key !== 'Enter') return;
@@ -62,7 +67,9 @@ export function StepWho({ form, onSource, onField, staff, staffOk, fromAccount, 
 							/>
 							<span className={s.choiceBody}>
 								<span className={s.choiceTitle}>{o.title}</span>
-								<span className={s.choiceText}>{o.text}</span>
+								<span className={s.choiceText}>
+									{kind === 'gphn' && o.value === 'external' ? GPHN_EXTERNAL_TEXT : o.text}
+								</span>
 							</span>
 						</label>
 					))}

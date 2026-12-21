@@ -4,6 +4,7 @@ import { SearchInput } from '@/shared/components';
 import { formatDateOr } from '@/shared/utils/formatDate';
 import { foldText } from '@/shared/utils/helper';
 import type { PublicCourse, PublicProgram } from '../api/publicApi';
+import { classBadge } from '../utils/classBadge';
 import styles from './CourseProgramPicker.module.css';
 
 const SEARCH_FROM = 6; // ít chương trình thì không cần ô tìm
@@ -13,16 +14,6 @@ const hours = (lt?: number | null, th?: number | null) =>
 	[lt ? `${lt} giờ lý thuyết` : null, th ? `${th} giờ thực hành` : null].filter(Boolean).join(' · ');
 
 const LESSON_PREVIEW = 5; // số nội dung hiện sẵn, còn lại bấm "Xem thêm"
-
-// Khóa ĐTLT / CTCV: nhãn ngắn báo đăng ký sẽ vào lớp hay vào danh sách chờ khóa sau.
-// Lớp đầy: nội viện vào danh sách chờ đợt sau; ngoại viện (cổng công khai) không đăng ký được.
-const classBadge = (p: PublicProgram, external: boolean): { text: string; full: boolean } | null => {
-	if (!p.class_rule) return null;
-	if (p.class_max != null && p.class_approved >= p.class_max)
-		return { text: external ? 'Lớp đã đủ sĩ số' : 'Lớp đã đủ · vào danh sách chờ', full: true };
-	if (p.class_approved < p.class_min) return { text: `Đang gom lớp ${p.class_approved}/${p.class_min}`, full: false };
-	return p.class_max != null ? { text: `Còn ${p.class_max - p.class_approved} chỗ`, full: false } : null;
-};
 
 // Chi tiết 1 chương trình: số giờ, học phí, mô tả + danh sách nội dung rút gọn
 function ProgramDetail({ p }: { p: PublicProgram }) {

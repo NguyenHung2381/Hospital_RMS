@@ -26,10 +26,11 @@ const log = install(async (text, inputs) => {
 // Các phụ thuộc authService destructure lúc nạp ⇒ thay TRƯỚC khi require
 require('../../src/modules/settings/systemSettingService').getValue = async () => 'true';
 require('../../src/modules/auth/sessionVersion').bumpTokenVersion = async () => {};
+require('../../src/modules/auth/sessionVersion').revokeAllSessions = async () => {};
 const cred = require('../../src/modules/auth/credentialService');
 cred.assertPassword = async () => {};
 cred.hashPassword = async () => 'hashed';
-require('../../src/modules/auth/sessionTokenService').signSession = async () => ({
+require('../../src/modules/auth/sessionTokenService').reissueSession = async () => ({
 	accessToken: 'a',
 	refreshToken: 'r',
 });
@@ -45,7 +46,7 @@ const eventsSince = (n) =>
 		.map((e) => e.inputs);
 
 test('S-09: tự đặt lại mật khẩu bằng OTP thành công ⇒ security_events password_reset_self (actor, IP)', async () => {
-	otpHash = secretBox.keyedHash('123456');
+	otpHash = secretBox.keyedHash('123456', secretBox.HASH_PURPOSE.PASSWORD_RESET_OTP);
 	const n = log.length;
 	await passwordReset.resetPassword('NVA_0001', '123456', 'Matkhau#2026x', '10.0.0.9');
 	const ev = eventsSince(n).find((e) => e.event_type === 'password_reset_self');
@@ -65,7 +66,7 @@ test('S-09: tự đổi mật khẩu thành công ⇒ security_events password_c
 });
 
 test('S-09: sai mã OTP không ghi password_reset_self', async () => {
-	otpHash = secretBox.keyedHash('999999');
+	otpHash = secretBox.keyedHash('999999', secretBox.HASH_PURPOSE.PASSWORD_RESET_OTP);
 	const n = log.length;
 	await assert.rejects(passwordReset.resetPassword('NVA_0001', '123456', 'Matkhau#2026x', 'x'));
 	assert.equal(

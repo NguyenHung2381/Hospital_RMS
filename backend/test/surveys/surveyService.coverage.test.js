@@ -46,6 +46,22 @@ const reset = () => {
 
 const actor = { id: 'NV0001', role_id: 'R_MEMBER' };
 const writes = (needle) => log.filter((l) => l.text.includes(needle));
+// INSERT nhiều dòng: tham số của dòng i mang hậu tố i (question_id0, question_id1...) ⇒ tách lại
+// thành từng dòng, kèm tham số chung (không hậu tố số)
+const rowsOf = (entries) =>
+	entries.flatMap(({ inputs }) => {
+		const rows = [];
+		for (let i = 0; `new_id${i}` in inputs; i++) {
+			const row = {};
+			for (const [k, v] of Object.entries(inputs)) {
+				const m = /^(.*?)(\d+)$/.exec(k);
+				if (!m) row[k] = v;
+				else if (Number(m[2]) === i) row[m[1]] = v;
+			}
+			rows.push(row);
+		}
+		return rows;
+	});
 
 test('getForRespond: không có khảo sát ⇒ null', async () => {
 	reset();
@@ -108,14 +124,16 @@ test('submitResponse: 1 dòng phản hồi + 1 dòng trả lời cho MỖI câu 
 	assert.equal(resp.length, 1);
 	assert.equal(resp[0].inputs.user_id, 'NV0001', 'người nộp lấy từ phiên, không từ body');
 
-	const ans = writes('INSERT INTO survey_answers');
+	assert.equal(writes('INSERT INTO survey_answers').length, 1, 'cả phiếu 1 câu INSERT');
+	const ans = rowsOf(writes('INSERT INTO survey_answers'));
 	assert.deepEqual(
-		ans.map((a) => a.inputs.question_id),
+		ans.map((a) => a.question_id),
 		['Q1', 'Q2', 'Q3'],
 		'mỗi câu của khảo sát 1 dòng, câu không trả lời vẫn có dòng',
 	);
-	assert.ok(ans.every((a) => a.inputs.response_id === res.response_id));
-	const [q1, q2, q3] = ans.map((a) => a.inputs);
+	assert.ok(ans.every((a) => a.response_id === res.response_id));
+	assert.equal(new Set(ans.map((a) => a.new_id)).size, 3, 'mỗi dòng 1 mã riêng');
+	const [q1, q2, q3] = ans;
 	assert.equal(q1.answer_options, '["A"]');
 	assert.equal(q1.answer_text, null, 'câu chọn không lưu answer_text');
 	assert.equal(q2.answer_options, null, 'câu bỏ trống ⇒ null');
@@ -182,7 +200,7 @@ test('setQuestions: bỏ câu thiếu nội dung / sai loại, đánh số thứ
 		'ADMIN',
 	);
 	const del = log.findIndex((l) => l.text.includes('DELETE FROM survey_questions'));
-	const ins = writes('INSERT INTO survey_questions').map((l) => l.inputs);
+	const ins = rowsOf(writes('INSERT INTO survey_questions'));
 	assert.ok(del >= 0 && del < log.findIndex((l) => l.text.includes('INSERT')), 'xóa trước rồi ghi');
 	assert.equal(ins.length, 2);
 	assert.deepEqual(

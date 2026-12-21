@@ -14,7 +14,7 @@ const pgErrorCode = (err) =>
 		: undefined;
 
 /** Mã lỗi để ghi log (SQLSTATE). */
-const dbErrorCode = (/** @type {any} */ err) => pgErrorCode(err);
+const dbErrorCode = pgErrorCode;
 
 /** Lỗi do CSDL trả về (không phải lỗi JS hay lỗi nghiệp vụ tự ném bằng httpError). */
 const isDbError = (/** @type {any} */ err) => dbErrorCode(err) !== undefined;
@@ -48,9 +48,6 @@ const isCmeCertLocked = (/** @type {any} */ err) => has(err, ['RMS02']);
 /** Thiếu bảng hoặc cột (migration chưa chạy). */
 const isMissingObject = (/** @type {any} */ err) => isMissingTable(err) || isMissingColumn(err);
 
-/** Deadlock 40P01 (40001: xung đột serializable). */
-const isDeadlock = (/** @type {any} */ err) => has(err, ['40P01', '40001']);
-
 /**
  * Tên ràng buộc bị vi phạm (để báo lỗi cụ thể, vd trùng email). Driver pg đặt ở
  * `err.constraint`; không có thì dò trong message. Trả chữ thường.
@@ -61,19 +58,6 @@ const constraintName = (err) => {
 	if (typeof err?.constraint === 'string') return err.constraint.toLowerCase();
 	const m = /(?:constraint|index) '?"?([\w.]+)/i.exec(String(err?.message || ''));
 	return m ? m[1].toLowerCase() : null;
-};
-
-/**
- * Mã lỗi nghiệp vụ do SQL tự ném:
- * `RAISE EXCEPTION ... USING ERRCODE = 'P0001', DETAIL = '51003'`.
- * Trả số ≥ 50000, hoặc null nếu không phải lỗi loại này.
- * @param {any} err
- * @returns {number | null}
- */
-const appErrorCode = (err) => {
-	if (pgErrorCode(err) !== 'P0001') return null;
-	const d = Number(err.detail);
-	return Number.isInteger(d) && d >= 50000 ? d : null;
 };
 
 module.exports = {
@@ -87,7 +71,5 @@ module.exports = {
 	isCourseClosed,
 	isCmeCertLocked,
 	isMissingObject,
-	isDeadlock,
 	constraintName,
-	appErrorCode,
 };

@@ -346,5 +346,4 @@ module.exports = {
 	listExpired,
 	purgeOrphanDossierFiles,
 	removeDossierFilesTx,
-	ANONYMIZED_SNAPSHOT,
 };

@@ -187,7 +187,7 @@ const createEthicsCatalog = (spec) => {
 		return getById(id);
 	};
 
-	return { getAll, getById, exists, create, update, remove, setFile, clearFile, FIELDS: fields };
+	return { getAll, getById, exists, create, update, remove, setFile, clearFile };
 };
 
 module.exports = { createEthicsCatalog };

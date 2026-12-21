@@ -139,7 +139,7 @@
 .brandSub {
 	font-size: var(--font-size-2xs);
 	color: var(--color-gray-500);
-	white-space: nowrap;
+	line-height: 1.25;
 }
 
 @keyframes hcSpin {

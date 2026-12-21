@@ -18,6 +18,7 @@ const xl = require('../../utils/excelTemplate');
 const topicService = require('./topicService');
 const topicMemberService = require('./topicMemberService');
 const { httpError } = require('../../utils/httpError');
+const { groupBy } = require('../../utils/groupBy');
 
 const SHEET_COLUMNS = [
 	{ key: 'stt', header: 'STT', width: 6 },
@@ -206,16 +207,6 @@ const loadLookups = async () => {
 		// Giữ MỌI đề tài cùng đợt + tên: trong đợt có thể có 2 đề tài trùng tên (khác khoa / thể loại)
 		existing: groupBy(existing.recordset, (t) => `${t.round_id}|${norm(t.title)}`),
 	};
-};
-
-const groupBy = (list, keyOf) => {
-	const m = new Map();
-	for (const x of list) {
-		const k = keyOf(x);
-		if (!m.has(k)) m.set(k, []);
-		m.get(k).push(x);
-	}
-	return m;
 };
 
 // Họ tên trong file và trong hồ sơ nhân sự: bỏ học vị, bỏ dấu, không phân biệt hoa thường

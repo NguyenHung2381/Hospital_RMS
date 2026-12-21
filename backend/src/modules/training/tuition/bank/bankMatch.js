@@ -3,15 +3,14 @@
  * hàng báo về, dò mã ghi danh trong nội dung chuyển khoản, quyết định làm gì với giao dịch.
  */
 
+const { stripDiacritics } = require('../../../../utils/vietnameseText');
+
 // Mã ghi danh: DK + yyyymmdd + 4 số (utils/idGenerator genCourseEnrollmentId)
 const ENROLLMENT_CODE = 'DK\\d{12}';
 
 /** Bỏ dấu, viết hoa, bỏ mọi ký tự không phải chữ / số — ngân hàng hay nuốt / thêm dấu cách. */
 const squash = (s) =>
-	String(s ?? '')
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/đ/gi, 'D')
+	stripDiacritics(s)
 		.toUpperCase()
 		.replace(/[^A-Z0-9]/g, '');
 

@@ -193,7 +193,8 @@ const getById = async (id, actor = null) => {
 			if (!inDepartmentScope(topic.department_id, actor)) {
 				throw httpError(403, 'Không có quyền xem đề tài này');
 			}
-		} else {
+		} else if (topic.created_by !== actor.id) {
+			// 'own': thành viên đề tài hoặc người tạo (khớp topicPolicy.assertTopicInScope / getAll)
 			const access = await pool
 				.request()
 				.input('topic_id', sql.VarChar(15), id)
@@ -207,8 +208,8 @@ const getById = async (id, actor = null) => {
 		}
 	}
 
-	// Get members
-	const members = await pool.request().input('topic_id', sql.VarChar(15), id).query(`
+	const [members, related, custom] = await Promise.all([
+		pool.request().input('topic_id', sql.VarChar(15), id).query(`
       SELECT tm.id, tm.name AS ho_ten, tm.email, tm.phone_number AS so_dien_thoai, tm.position AS chuc_vu, tm.role,
              tm.department_id,
              md.name AS department_name,
@@ -216,19 +217,20 @@ const getById = async (id, actor = null) => {
       FROM topic_members tm
       LEFT JOIN departments md ON md.id = tm.department_id
       WHERE tm.topic_id = @topic_id
-    `);
-	topic.members = members.recordset;
-
-	// Chuyên ngành liên quan (đề tài liên ngành, VD kế toán tích hợp CNTT)
-	const related = await pool.request().input('topic_id', sql.VarChar(15), id).query(`
+    `),
+		// Chuyên ngành liên quan (đề tài liên ngành, VD kế toán tích hợp CNTT)
+		pool.request().input('topic_id', sql.VarChar(15), id).query(`
       SELECT trd.department_id, d.name AS department_name
       FROM topic_related_departments trd
       LEFT JOIN departments d ON d.id = trd.department_id
       WHERE trd.topic_id = @topic_id
-    `);
+    `),
+		// Giá trị trường tùy chỉnh (trang Cấu hình form)
+		formCustomValueService.get('topic', id, pool),
+	]);
+	topic.members = members.recordset;
 	topic.related_departments = related.recordset;
-	// Giá trị trường tùy chỉnh (trang Cấu hình form)
-	topic.custom = await formCustomValueService.get('topic', id, pool);
+	topic.custom = custom;
 	topic.allowed_actions = computeAllowedActions(topic, actor);
 
 	return topic;
@@ -343,11 +345,9 @@ const update = async (id, data, actorId, actor = null) => {
 			throw httpError(400, 'Trạng thái đề tài không hợp lệ.');
 		}
 		if (!bypass && !hasPermission(actor, 'topics', 'approve')) {
-			throw Object.assign(
-				new Error(
-					'Bạn không có quyền thay đổi trạng thái đề tài trực tiếp. Dùng chức năng Phê duyệt/Yêu cầu bổ sung.',
-				),
-				{ status: 403, statusCode: 403 },
+			throw httpError(
+				403,
+				'Bạn không có quyền thay đổi trạng thái đề tài trực tiếp. Dùng chức năng Phê duyệt/Yêu cầu bổ sung.',
 			);
 		}
 		// Có quy trình duyệt active: status chỉ đổi qua engine (xem workflowEngineService.guardDirectStatusWrite)
@@ -367,10 +367,7 @@ const update = async (id, data, actorId, actor = null) => {
 			await assertTopicActionWindow(id, actorId, 'edit-info');
 	} else if (scope !== 'all') {
 		if (current.status !== 'submitted' && current.status !== 'supplement') {
-			throw Object.assign(
-				new Error('Chỉ có thể chỉnh sửa đề tài ở trạng thái "Chờ duyệt" hoặc "Bổ sung".'),
-				{ status: 403, statusCode: 403 },
-			);
+			throw httpError(403, 'Chỉ có thể chỉnh sửa đề tài ở trạng thái "Chờ duyệt" hoặc "Bổ sung".');
 		}
 	}
 
@@ -584,5 +581,4 @@ module.exports = {
 	update,
 	remove,
 	getForExport,
-	DELETABLE_STATUSES,
 };

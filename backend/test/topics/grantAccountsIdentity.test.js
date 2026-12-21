@@ -20,9 +20,9 @@ let existing = {}; // mã thành viên → tài khoản có sẵn mà truy vấn
 let memberRows = []; // getMembers
 const log = install(async (text, inputs) => {
 	if (/FROM roles WHERE code IS NOT NULL/.test(text)) return ROLES;
-	if (/SELECT id, status FROM topics/.test(text)) return [{ id: 'DT1', status: 'approved' }];
+	if (/SELECT t\.id, t\.status, t\.is_legacy, d\.code/.test(text))
+		return [{ id: 'DT1', status: 'approved', is_legacy: false, code: 'K1' }];
 	if (/FROM topic_members tm\s+INNER JOIN topics t/.test(text)) return members;
-	if (/SELECT d\.code/.test(text)) return [{ code: 'K1' }];
 	if (/WHERE \(u\.topic_member_id = @member_id/.test(text)) {
 		const acc = existing[inputs.member_id];
 		return acc ? [acc] : [];

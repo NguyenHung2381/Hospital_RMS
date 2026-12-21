@@ -95,9 +95,11 @@ const getTimesheet = async (q) => {
 	}));
 	const truncated = rows.length > MAX_DAY_ROWS;
 	if (truncated) rows.length = MAX_DAY_ROWS;
-	await attachShifts(pool, q, rows);
-	await attachSessionShifts(pool, q, rows);
-	await attachEnrollments(pool, rows);
+	// attachSessionShifts nối vào r.shifts do attachShifts tạo ⇒ chạy sau
+	await Promise.all([
+		attachShifts(pool, q, rows).then(() => attachSessionShifts(pool, q, rows)),
+		attachEnrollments(pool, rows),
+	]);
 	return { rows, truncated, summary: summarize(rows) };
 };
 

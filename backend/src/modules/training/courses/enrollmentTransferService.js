@@ -15,6 +15,7 @@
 const { getPool, sql, nowSql, vnTodaySql, withTransaction } = require('../../../config/db');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
+const { mapInBatches } = require('../../../utils/mapInBatches');
 const logger = require('../../../config/logger');
 const programClassService = require('./programClassService');
 const admissionEmail = require('./admissionEmail');
@@ -109,12 +110,13 @@ const listTargets = async (enrollmentId, actor) => {
         AND (c.id = @course_id OR (${OPEN_COURSE_SQL('c')}${scopeSql}))
       ORDER BY (c.id = @course_id) DESC, c.start_date NULLS LAST, c.created_at, c.id`)
 	).recordset;
+	const classesByCourse = await mapInBatches(courses, 4, (c) =>
+		programClassService.classesOfProgram(c.id, e.program_id),
+	);
 	const out = [];
 	let sourceRule = false;
-	for (const c of courses) {
-		const classes = (await programClassService.classesOf(c.id)).filter(
-			(k) => k.program_id === e.program_id,
-		);
+	for (const [i, c] of courses.entries()) {
+		const classes = classesByCourse[i];
 		const isCurrent = !!c.is_current;
 		if (isCurrent) sourceRule = !!classes[0]?.class_rule;
 		// Khóa hiện tại = đổi lớp: hồ sơ đã duyệt + khóa xét lớp. Chương trình mới 1 lớp vẫn hiện —
@@ -180,44 +182,40 @@ const transfer = async (enrollmentId, { courseId, classId = null }, actor) => {
 		if (!e.program_id) throw httpError(400, 'Hồ sơ chưa có chương trình — không chuyển được.');
 
 		const scope = courseScope(actor, 'approve') === 'assigned';
+		// 1 câu: khóa đích + hồ sơ trùng ở khóa đích + dữ liệu học tập đã có (STARTED_SQL, cột s.*)
+		// — vẫn báo lỗi theo thứ tự 404 → 403 → đã kết thúc → thiếu chương trình → trùng → đã học.
 		const reqC = q()
+			.input('id', sql.VarChar(20), e.id)
 			.input('course_id', sql.VarChar(20), courseId)
+			.input('trainee_id', sql.VarChar(20), e.trainee_id)
 			.input('program_id', sql.VarChar(20), e.program_id);
 		if (scope) reqC.input('actor_id', sql.VarChar(20), actorId);
 		const course = (
 			await reqC.query(`
         SELECT c.id, c.name, (${OPEN_COURSE_SQL('c')}) AS open,
-               EXISTS (SELECT 1 FROM course_programs cp WHERE cp.course_id = c.id AND cp.program_id = @program_id) AS has_program
+               EXISTS (SELECT 1 FROM course_programs cp WHERE cp.course_id = c.id AND cp.program_id = @program_id) AS has_program,
+               EXISTS (SELECT 1 FROM course_enrollments d
+                       WHERE d.course_id = @course_id AND d.trainee_id = @trainee_id AND d.program_id = @program_id) AS dup,
+               s.*
                ${scope ? `, ${ASSIGNED_EXISTS_SQL} AS in_scope` : ''}
-        FROM courses c WHERE c.id = @course_id`)
+        FROM courses c CROSS JOIN (${STARTED_SQL}) s WHERE c.id = @course_id`)
 		).recordset[0];
 		if (!course) throw httpError(404, 'Không tìm thấy khóa học đích');
 		if (scope && !course.in_scope)
 			throw httpError(403, 'Không có quyền thao tác trên khóa học này');
 		if (!course.open) throw httpError(409, 'Khóa đích đã hủy hoặc đã kết thúc.');
 		if (!course.has_program) throw httpError(409, 'Khóa đích không có chương trình của học viên.');
+		if (course.dup)
+			throw httpError(409, `${e.trainee_name} đã có hồ sơ chương trình này ở khóa đích.`);
 
-		const dup = (
-			await q()
-				.input('course_id', sql.VarChar(20), courseId)
-				.input('trainee_id', sql.VarChar(20), e.trainee_id)
-				.input('program_id', sql.VarChar(20), e.program_id)
-				.query(`SELECT 1 AS x FROM course_enrollments
-                WHERE course_id = @course_id AND trainee_id = @trainee_id AND program_id = @program_id`)
-		).recordset[0];
-		if (dup) throw httpError(409, `${e.trainee_name} đã có hồ sơ chương trình này ở khóa đích.`);
-
-		const started = (await q().input('id', sql.VarChar(20), e.id).query(STARTED_SQL)).recordset[0];
-		const found = Object.keys(STARTED_LABELS).filter((k) => Number(started?.[k]) > 0);
+		const found = Object.keys(STARTED_LABELS).filter((k) => Number(course[k]) > 0);
 		if (found.length)
 			throw httpError(
 				409,
 				`Học viên đã có ${found.map((k) => STARTED_LABELS[k]).join(', ')} ở khóa hiện tại — không chuyển khóa được.`,
 			);
 
-		const classes = (await programClassService.classesOf(courseId, q)).filter(
-			(k) => k.program_id === e.program_id,
-		);
+		const classes = await programClassService.classesOfProgram(courseId, e.program_id, q);
 		const rule = !!classes[0]?.class_rule;
 		let status = e.status;
 		let k = null;
@@ -305,4 +303,4 @@ const transfer = async (enrollmentId, { courseId, classId = null }, actor) => {
 	return result;
 };
 
-module.exports = { listTargets, transfer, STARTED_LABELS };
+module.exports = { listTargets, transfer };

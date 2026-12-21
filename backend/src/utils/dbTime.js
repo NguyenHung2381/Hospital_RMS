@@ -13,7 +13,7 @@
  *
  * 2. Cột giờ VN trong DB (sổ quy ước database/time-columns.json: "vn"). Trước bản 4 cột lưu
  *    giờ VN, driver trả "giờ VN gắn nhãn Z"; từ bản 4 là thời điểm thật nên các hàm nhóm này
- *    chỉ còn giữ chỗ (dbVnWall = vnWall) — code đọc giá trị cột vẫn gọi chúng cho rõ ý.
+ *    chỉ còn giữ chỗ (trả nguyên thời điểm) — code đọc giá trị cột vẫn gọi chúng cho rõ ý.
  *
  * 3. SQL. Phiên ghim TimeZone=Asia/Ho_Chi_Minh (db.pg.js) nên CAST(cột AS date),
  *    to_char(cột, ...) trên timestamptz cho ngày giờ VN; các hàm dưới viết tường minh.
@@ -68,9 +68,6 @@ const dbVnToInstant = (v) => new Date(ms(v));
 /** Thời điểm thật → tham số ghi / so sánh với cột giờ VN. @param {Date | number} instant */
 const instantToDbVn = (instant) => new Date(ms(instant));
 
-/** Giá trị đọc từ cột giờ VN → giờ VN dạng Date (đọc bằng getUTC*). @param {Date} v */
-const dbVnWall = (v) => vnWall(v);
-
 // ── 3. SQL (bản 4 lật) ─────────────────────────────────────────────────────────
 
 // Thời điểm hiện tại chèn thẳng vào SQL (db.pg.js export lại). now() là lúc bắt đầu
@@ -105,7 +102,6 @@ const utcColInVnDaysSql = (col, from, to) =>
 	].filter(Boolean);
 
 module.exports = {
-	VN_OFFSET_MS,
 	VN_TZ,
 	vnWall,
 	fromVnWall,
@@ -115,7 +111,6 @@ module.exports = {
 	vnParts,
 	dbVnToInstant,
 	instantToDbVn,
-	dbVnWall,
 	nowSql,
 	utcNowSql,
 	vnTodaySql,

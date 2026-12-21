@@ -33,6 +33,22 @@ const log = fakeDb.install(async (text) => {
 const svc = require('../../src/modules/surveys/surveyService');
 const actor = { id: 'U1', role_id: 'R1' };
 const inserts = (re) => log.filter((l) => re.test(l.text));
+// INSERT nhiều dòng: tham số của dòng i mang hậu tố i (question_id0, question_id1...) ⇒ tách lại
+// thành từng dòng, kèm tham số chung (không hậu tố số)
+const rowsOf = (entries) =>
+	entries.flatMap(({ inputs }) => {
+		const rows = [];
+		for (let i = 0; `new_id${i}` in inputs; i++) {
+			const row = {};
+			for (const [k, v] of Object.entries(inputs)) {
+				const m = /^(.*?)(\d+)$/.exec(k);
+				if (!m) row[k] = v;
+				else if (Number(m[2]) === i) row[m[1]] = v;
+			}
+			rows.push(row);
+		}
+		return rows;
+	});
 
 test('#1 nộp khảo sát không tồn tại ⇒ 404, không phải TypeError (500)', async () => {
 	reset({ survey: null });
@@ -70,7 +86,7 @@ test('#4 answer_options chỉ giữ lựa chọn có trong câu hỏi; single_ch
 		actor,
 	);
 	const byQ = Object.fromEntries(
-		inserts(/INSERT INTO survey_answers/).map((l) => [l.inputs.question_id, l.inputs]),
+		rowsOf(inserts(/INSERT INTO survey_answers/)).map((r) => [r.question_id, r]),
 	);
 	assert.deepEqual(JSON.parse(byQ.Q1.answer_options), ['A']);
 	assert.deepEqual(JSON.parse(byQ.Q2.answer_options), ['Y', 'X']);
@@ -82,8 +98,8 @@ test('#4 toàn lựa chọn lạ ⇒ answer_options NULL', async () => {
 	reset();
 	log.length = 0;
 	await svc.submitResponse('KS1', [{ question_id: 'Q1', answer_options: ['LẠ'] }], actor);
-	const q1 = inserts(/INSERT INTO survey_answers/).find((l) => l.inputs.question_id === 'Q1');
-	assert.equal(q1.inputs.answer_options, null);
+	const q1 = rowsOf(inserts(/INSERT INTO survey_answers/)).find((r) => r.question_id === 'Q1');
+	assert.equal(q1.answer_options, null);
 });
 
 test('phiếu trống (không trả lời câu nào) ⇒ 400, không ghi phản hồi', async () => {
@@ -141,9 +157,9 @@ test('#3 setQuestions: chưa có phản hồi ⇒ ghi lại trong 1 transaction 
 	const texts = log.map((l) => l.text);
 	const iDel = texts.findIndex((t) => /DELETE FROM survey_questions/.test(t));
 	assert.ok(texts.slice(0, iDel).some((t) => /set_config/.test(t)));
-	const ins = inserts(/INSERT INTO survey_questions/);
+	const ins = rowsOf(inserts(/INSERT INTO survey_questions/));
 	assert.equal(ins.length, 1);
-	assert.equal(ins[0].inputs.options, '["A","B"]');
+	assert.equal(ins[0].options, '["A","B"]');
 	assert.ok(texts.includes('COMMIT'));
 });
 
@@ -156,4 +172,23 @@ test('xoá khảo sát ghi kèm người thao tác (audit biết ai xoá)', asyn
 	assert.ok(iDel > 0, 'có câu DELETE');
 	assert.ok(texts.slice(0, iDel).some((t) => /set_config\('app.current_user_id'/.test(t)));
 	assert.ok(texts.slice(iDel).includes('COMMIT'));
+});
+
+test('setQuestions nhiều câu: mỗi lô 1000 dòng 1 câu INSERT, thứ tự / mã không đổi', async () => {
+	reset({ responses: 0 });
+	log.length = 0;
+	const many = Array.from({ length: 1001 }, (_, i) => ({
+		question_text: `Câu ${i}`,
+		question_type: 'text',
+	}));
+	await svc.setQuestions('KS1', many, 'ADMIN');
+	const batches = inserts(/INSERT INTO survey_questions/);
+	assert.equal(batches.length, 2);
+	const rows = rowsOf(batches);
+	assert.deepEqual(
+		rows.map((r) => [r.question_text, r.sort_order]),
+		many.map((q, i) => [q.question_text, i]),
+	);
+	assert.equal(new Set(rows.map((r) => r.new_id)).size, 1001);
+	assert.ok(rows.every((r) => r.survey_id === 'KS1' && r.actor_id === 'ADMIN'));
 });
