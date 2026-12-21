@@ -1,5 +1,6 @@
 const { getPool, sql, nowSql } = require('../../../config/db');
 const { broadcast } = require('../../events/eventService');
+const logger = require('../../../config/logger');
 const gradebookService = require('../courses/gradebookService');
 const { toTen } = require('../courses/gradeRules');
 const { httpError } = require('../../../utils/httpError');
@@ -163,6 +164,25 @@ const pushExamScore = async (attemptId, actorId) => {
 		await gradebookService.setPartFromExam(a.enrollment_id, 'theory', combined, actorId);
 };
 
+// Lớp bớt 1 đề lý thuyết (xoá đề, chuyển về nháp…): học viên đã đủ điểm các đề còn lại không còn lượt
+// chấm nào để đổ điểm ⇒ đổ ở đây. Chỉ điền ô đang trống, không đè điểm đã có / đã đánh dấu vắng, miễn.
+const pushPendingTheory = async (courseId, actorId) => {
+	const pool = await getPool();
+	const { recordset } = await pool.request().input('course_id', sql.VarChar(20), courseId).query(`
+    SELECT DISTINCT ON (a.enrollment_id) a.id
+    FROM exam_attempts a
+    JOIN exam_papers p ON p.id = a.paper_id
+    LEFT JOIN grades g ON g.enrollment_id = a.enrollment_id AND g.subject_id IS NULL
+    WHERE p.course_id = @course_id AND p.purpose = 'final' AND p.exam_part = 'theory' AND p.status <> 'draft'
+      AND a.status = 'graded' AND a.attempt_no = COALESCE(g.theory_attempt, 1)
+      AND g.theory_score IS NULL AND g.theory_flag IS NULL
+    ORDER BY a.enrollment_id, a.id`);
+	for (const { id } of recordset)
+		await pushExamScore(id, actorId).catch((err) =>
+			logger.error(`[exam] Lượt thi ${id} đã chấm nhưng chưa vào bảng điểm: ${err.message}`),
+		);
+};
+
 // ─── GV chấm bài được phân (cổng /me, không cần quyền exams:manage) ──────────
 
 // Bài tự luận còn câu chưa chấm, thuộc đề mình là người chấm.
@@ -226,6 +246,7 @@ module.exports = {
 	getAttemptForGrading,
 	gradeEssayAnswer,
 	pushExamScore,
+	pushPendingTheory,
 	listPendingForGrader,
 	getAttemptForGrader,
 	gradeEssayAsGrader,

@@ -56,7 +56,7 @@ const updatePaper = asyncHandler(async (req, res) => {
 });
 
 const removePaper = asyncHandler(async (req, res) => {
-	await examService.removePaper(req.params.id);
+	await examService.removePaper(req.params.id, req.user.id);
 	return success(res, null, 'Xóa thành công');
 });
 

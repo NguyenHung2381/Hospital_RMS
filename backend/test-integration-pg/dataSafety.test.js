@@ -90,6 +90,39 @@ test('an toàn dữ liệu trên PostgreSQL thật (rollback)', async (t) => {
 		);
 	});
 
+	await t.test(
+		'bớt 1 đề lý thuyết: đủ điểm đề còn lại thì vào bảng điểm, không đè điểm tay',
+		async () => {
+			const { removePaper, updatePaper } = require(`${M}training/exams/examPaperService`);
+			const { pushExamScore } = require(`${M}training/exams/examGradingService`);
+			const theory = async () =>
+				(await q(`SELECT theory_score::float AS s FROM grades WHERE enrollment_id = '${E}'`))[0]?.s;
+			const addPaper = (id) =>
+				q(`INSERT INTO exam_papers (id, course_id, title, purpose, exam_part, status)
+			   VALUES ('${id}', '${K}', '${id}', 'final', 'theory', 'published')`);
+			await addPaper('EP_LT_1');
+			await addPaper('EP_LT_2');
+			await q(`INSERT INTO exam_attempts (id, paper_id, enrollment_id, question_ids, status, auto_score)
+		         VALUES ('EA_LT_1', 'EP_LT_1', '${E}', '["QB_THU_1"]', 'graded', 0.8)`);
+			await pushExamScore('EA_LT_1', null);
+			assert.equal(await theory(), undefined, 'còn thiếu điểm đề 2');
+			await removePaper('EP_LT_2', null);
+			assert.equal(await theory(), 8);
+
+			// Điểm đã có (cán bộ sửa tay) thì giữ
+			await q(`UPDATE grades SET theory_score = 9 WHERE enrollment_id = '${E}'`);
+			await addPaper('EP_LT_3');
+			await removePaper('EP_LT_3', null);
+			assert.equal(await theory(), 9);
+
+			// Chuyển đề thừa về nháp cũng như xoá
+			await q(`UPDATE grades SET theory_score = NULL WHERE enrollment_id = '${E}'`);
+			await addPaper('EP_LT_4');
+			await updatePaper('EP_LT_4', { status: 'draft' }, null);
+			assert.equal(await theory(), 8);
+		},
+	);
+
 	await t.test('tra cứu công khai: chứng chỉ đã thu hồi không hiện số', async () => {
 		const { lookupResults } = require(`${M}public/publicPortalService`);
 		const look = async () => (await lookupResults('001299999903', '2000-01-02', 'Học viên thử'))[0];

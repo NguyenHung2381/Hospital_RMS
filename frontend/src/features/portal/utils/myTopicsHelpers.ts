@@ -1,5 +1,6 @@
 import { STATUS_CFG as BASE_STATUS_CFG } from '../../topics/utils/topicHelpers';
 import { scopeOf, type PermissionUser } from '@/shared/utils/permissions';
+import type { ApprovalStatus } from '../../approval/api/approval';
 import type { TopicStatus } from '../../topics/types/topic.type';
 import type { BadgeTone } from '@/shared/components/Badge/badgeTone';
 
@@ -17,13 +18,13 @@ export const STATUS_CFG = {
 } satisfies Record<TopicStatus, { label: string; dot: string; tone: BadgeTone }>;
 
 export const APV_STATUS_CFG: Record<
-	string,
+	ApprovalStatus,
 	{ label: string; tone: BadgeTone }
 > = {
 	pending: { label: 'Nộp hồ sơ', tone: 'amber' },
 	approved: { label: 'Phê duyệt', tone: 'green' },
 	rejected: { label: 'Từ chối', tone: 'red' },
-	info_requested: { label: 'Yêu cầu bổ sung', tone: 'blue' },
+	supplement: { label: 'Yêu cầu bổ sung', tone: 'blue' },
 };
 
 export const TABS: { key: FilterTab; label: string }[] = [

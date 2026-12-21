@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { getPool, sql, nowSql } = require('../../config/db');
 const secretBox = require('../../utils/secretBox');
 const logger = require('../../config/logger');
+const { classify } = require('./smtpPool');
 
 // Thư chờ gửi, lưu ở bảng mail_outbox (mã hoá): tiến trình sập hay SMTP lỗi thì thư còn, gửi lại sau.
 // Gửi được mới xoá dòng ⇒ sập đúng lúc SMTP vừa nhận thư thì người nhận có thể nhận 2 lần.
@@ -36,11 +37,12 @@ const add = async (mail) => {
 		.query('INSERT INTO mail_outbox (id, payload) VALUES (@id, @payload)');
 };
 
+// Thư mới trước: thông báo toàn viện đang chờ cả nghìn thư không bắt thư xác nhận vừa phát sinh xếp cuối
 const claim = async () => {
 	const r = await (await getPool()).request().query(`
 		UPDATE mail_outbox SET attempts = attempts + 1, next_at = ${nowSql} + interval '${LEASE_MIN} minutes'
 		WHERE id = (SELECT id FROM mail_outbox WHERE next_at <= ${nowSql}
-		            ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+		            ORDER BY created_at DESC LIMIT 1 FOR UPDATE SKIP LOCKED)
 		RETURNING id, payload, attempts,
 		          created_at < ${nowSql} - interval '${MAX_AGE_HOURS} hours' AS expired`);
 	return r.recordset[0] ?? null;
@@ -67,7 +69,8 @@ const handle = async (row, deliver) => {
 	try {
 		await deliver(mail);
 	} catch (err) {
-		const wait = RETRY_MIN[row.attempts - 1];
+		// Địa chỉ nhận sai: gửi lại vẫn sai, chỉ làm Gmail đánh giá xấu tài khoản gửi ⇒ bỏ luôn
+		const wait = classify(err) === 'recipient' ? undefined : RETRY_MIN[row.attempts - 1];
 		logger.error(
 			`❌ Gửi email thất bại tới ${mail.to} (lần ${row.attempts}, ${wait ? `thử lại sau ${wait} phút` : 'bỏ thư'}):`,
 			err.message,

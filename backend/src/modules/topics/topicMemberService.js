@@ -383,7 +383,7 @@ const grantAccountsNoEmail = async (topicId, memberIds, actorId) => {
 						.input(
 							'phone_number',
 							sql.VarChar(10),
-							fillIdentity ? member.phone_number || null : null,
+							fillIdentity ? accountPhone(member.phone_number) : null,
 						)
 						.input(
 							'position_detail',

@@ -24,6 +24,8 @@ export interface CatalogItem {
 	name: string;
 	description: string | null;
 	created_at: string;
+	/** Tab "Phân loại": ký hiệu đứng đầu mã đề tài; thiếu thì chưa đăng ký được đề tài */
+	abbr?: string | null;
 	/** Tab "Loại giấy tờ": loại khóa (training_types.id) bắt buộc nộp, cách nhau dấu phẩy */
 	required_for_types?: string | null;
 	display_order?: number;
@@ -37,6 +39,8 @@ export interface CatalogItem {
 export interface CatalogFormData {
 	name: string;
 	description: string;
+	/** Chỉ tab "Phân loại". */
+	abbr?: string;
 	/** Chỉ dùng cho tab "Loại đợt": danh sách cấp độ được phép. */
 	level_ids?: string[];
 	/** Chỉ tab "Loại giấy tờ": mã tự đặt (lúc thêm), loại khóa bắt buộc, thứ tự. */

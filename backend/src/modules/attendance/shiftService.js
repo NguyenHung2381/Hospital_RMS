@@ -2,6 +2,7 @@ const {
 	getPool,
 	sql,
 	withTransaction,
+	lockResource,
 	boolExpr,
 	jsonValues,
 	utcNowSql,
@@ -65,48 +66,52 @@ const saveShift = async (id, body, actorId = null) => {
 	const s = shiftInput(body);
 	const invalid = validateShift(s);
 	if (invalid) throw httpError(400, invalid);
-	const pool = await getPool();
-	const dup = (
-		await pool
+	const row = await withTransaction(async (tx) => {
+		// 2 người lưu cùng ký hiệu một lúc: người sau chờ người trước ghi xong rồi mới kiểm trùng
+		if (!(await lockResource(tx, 'work_shift_code')))
+			throw httpError(409, 'Có người khác đang lưu ca, vui lòng thử lại');
+		const dup = (
+			await tx
+				.request()
+				.input('code', sql.NVarChar(10), s.code)
+				.input('id', sql.Int, id ?? 0)
+				.query('SELECT name FROM work_shifts WHERE code = @code AND id <> @id')
+		).recordset[0];
+		if (dup) throw httpError(409, `Ký hiệu "${s.code}" đã dùng cho ca "${dup.name}"`);
+		const req = tx
 			.request()
+			.input('name', sql.NVarChar(100), s.name)
 			.input('code', sql.NVarChar(10), s.code)
-			.input('id', sql.Int, id ?? 0)
-			.query('SELECT name FROM work_shifts WHERE code = @code AND id <> @id')
-	).recordset[0];
-	if (dup) throw httpError(409, `Ký hiệu "${s.code}" đã dùng cho ca "${dup.name}"`);
-	const req = pool
-		.request()
-		.input('name', sql.NVarChar(100), s.name)
-		.input('code', sql.NVarChar(10), s.code)
-		.input('color', sql.VarChar(20), s.color)
-		.input('start_time', sql.Char(5), s.start_time)
-		.input('end_time', sql.Char(5), s.end_time)
-		.input('before', sql.Int, s.checkin_before_min)
-		.input('after', sql.Int, s.checkout_after_min)
-		.input('grace', sql.Int, s.grace_min)
-		.input('active', sql.Bit, s.is_active)
-		.input('actor', sql.VarChar(20), actorId);
-	const row = id
-		? (
-				await req.input('id', sql.Int, id).query(
-					updateReturning(
-						`UPDATE work_shifts SET name = @name, code = @code, color = @color, start_time = @start_time,
+			.input('color', sql.VarChar(20), s.color)
+			.input('start_time', sql.Char(5), s.start_time)
+			.input('end_time', sql.Char(5), s.end_time)
+			.input('before', sql.Int, s.checkin_before_min)
+			.input('after', sql.Int, s.checkout_after_min)
+			.input('grace', sql.Int, s.grace_min)
+			.input('active', sql.Bit, s.is_active)
+			.input('actor', sql.VarChar(20), actorId);
+		return id
+			? (
+					await req.input('id', sql.Int, id).query(
+						updateReturning(
+							`UPDATE work_shifts SET name = @name, code = @code, color = @color, start_time = @start_time,
             end_time = @end_time, checkin_before_min = @before, checkout_after_min = @after, grace_min = @grace,
             is_active = @active, updated_by = @actor, updated_at = ${utcNowSql}`,
-						'id = @id',
-						'new.*',
-					),
-				)
-			).recordset[0]
-		: (
-				await req.query(
-					insertReturning(
-						'INSERT INTO work_shifts (name, code, color, start_time, end_time, checkin_before_min, checkout_after_min, grace_min, is_active, created_by, updated_by)',
-						'VALUES (@name, @code, @color, @start_time, @end_time, @before, @after, @grace, @active, @actor, @actor)',
-						'new.*',
-					),
-				)
-			).recordset[0];
+							'id = @id',
+							'new.*',
+						),
+					)
+				).recordset[0]
+			: (
+					await req.query(
+						insertReturning(
+							'INSERT INTO work_shifts (name, code, color, start_time, end_time, checkin_before_min, checkout_after_min, grace_min, is_active, created_by, updated_by)',
+							'VALUES (@name, @code, @color, @start_time, @end_time, @before, @after, @grace, @active, @actor, @actor)',
+							'new.*',
+						),
+					)
+				).recordset[0];
+	});
 	if (!row) throw httpError(404, 'Không tìm thấy ca');
 	changed();
 	return row;

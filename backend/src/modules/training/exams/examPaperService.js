@@ -10,6 +10,7 @@ const { randomId } = require('../../../utils/idGenerator');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const { seededRandom } = require('./examGen');
+const { pushPendingTheory } = require('./examGradingService');
 const {
 	POOLS,
 	CODE_MODES,
@@ -352,22 +353,25 @@ const updatePaper = async (id, data, actorId) => {
 	}
 	if (Array.isArray(data.grader_ids)) await setPaperGraders(id, data.grader_ids, actorId);
 	broadcast('update', { entity: 'exam_paper' });
+	await pushPendingTheory(current.course_id, actorId);
 	return getPaper(id);
 };
 
-const removePaper = async (id) => {
-	await withTransaction(async (tx) => {
+const removePaper = async (id, actorId) => {
+	const courseId = await withTransaction(async (tx) => {
 		const req = () => tx.request().input('id', sql.VarChar(20), id);
 		// Khoá đề trước khi đếm: học viên bấm "Làm bài" cùng lúc phải chờ, không bị xoá theo (FK cascade)
-		await req().query('SELECT id FROM exam_papers WHERE id = @id FOR UPDATE');
+		const paper = await req().query('SELECT course_id FROM exam_papers WHERE id = @id FOR UPDATE');
 		const used = await req().query(
 			'SELECT 1 AS used WHERE EXISTS (SELECT 1 FROM exam_attempts WHERE paper_id = @id)',
 		);
 		if (used.recordset.length)
 			throw httpError(409, 'Đề đã có bài làm, không xóa được. Hãy chuyển đề sang "Đã đóng".');
 		await req().query('DELETE FROM exam_papers WHERE id = @id');
+		return paper.recordset[0]?.course_id;
 	});
 	broadcast('update', { entity: 'exam_paper' });
+	if (courseId) await pushPendingTheory(courseId, actorId);
 };
 
 module.exports = {

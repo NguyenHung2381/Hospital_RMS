@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { apiClient } from '../../shared/api/axios';
 import { getToken, updateStoredUser, type StoredUser } from '../../shared/utils/storage';
+import { mustSetupTwoFactor } from '../router/authHelpers';
 import { useRealtimeUpdate } from '../../layouts/hooks/useRealtime';
 
 type MeResponse = Pick<
@@ -41,10 +42,15 @@ export function PermissionSync({ children }: { children: ReactNode }) {
 					role: me.role_name ?? undefined,
 					role_code: me.role_code ?? null,
 					department_id: me.department_id ?? null,
+				});
+				// 2FA chỉ dựng lại khi bắt đầu / hết bị chặn (router phải chuyển trang). Còn lại (vào thời gian
+				// chuyển tiếp, đổi hạn) banner nhắc tự hiện ở lần chuyển trang sau, không làm mất ô đang gõ dở.
+				const wasBlocked = mustSetupTwoFactor();
+				updateStoredUser({
 					twofa_state: me.twofa_state ?? null,
 					twofa_deadline: me.twofa_deadline ?? null,
 				});
-				if (changed) setVersion((v) => v + 1);
+				if (changed || wasBlocked !== mustSetupTwoFactor()) setVersion((v) => v + 1);
 			})
 			.catch(() => {
 				// Hết phiên / mất mạng: interceptor của apiClient tự xử lý 401.
