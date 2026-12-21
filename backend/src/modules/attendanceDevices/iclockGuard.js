@@ -62,14 +62,7 @@ const blockKey = (ip) => {
 	if (!ip) return 'unknown';
 	const addr = String(ip).split('%')[0].toLowerCase();
 	if (net.isIP(addr) !== 6) return addr;
-	let text = addr;
-	const v4 = text.match(/(d{1,3}).(d{1,3}).(d{1,3}).(d{1,3})$/);
-	if (v4) {
-		const [a, b, c, d] = v4.slice(1).map(Number);
-		text =
-			text.slice(0, v4.index) + `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
-	}
-	const [head, tail] = text.split('::');
+	const [head, tail] = addr.split('::');
 	const h = head ? head.split(':') : [];
 	const t = tail === undefined ? [] : tail ? tail.split(':') : [];
 	const groups = tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t];

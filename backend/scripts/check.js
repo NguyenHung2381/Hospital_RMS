@@ -21,8 +21,8 @@
 //   tồn tại. Bỏ qua server.js, cluster.js (khởi động HTTP server / fork worker).
 //
 // deps — hướng phụ thuộc giữa các phần của src/ (đọc mọi require tương đối):
-//   1. Không có vòng require ở mức file (chỉ tính require đầu file; require trong thân
-//      hàm là cách cố ý phá vòng nên được bỏ qua).
+//   1. Không có vòng require ở mức file, kể cả require trong thân hàm: hai file cần nhau thì
+//      tách phần dùng chung ra file thứ ba (vd topics/topicDecision.js, courses/classSql.js).
 //   2. Module LÕI chỉ phụ thuộc module lõi khác.
 //   3. Module TỔNG HỢP (đọc chéo nhiều module) chỉ được module tổng hợp khác dùng.
 //   4. Hạ tầng (config, utils, middlewares, permissions, shared, database) chỉ dùng
@@ -183,11 +183,7 @@ const checkDeps = () => {
 	const files = walk(SRC);
 	const edges = new Map();
 	for (const file of files) {
-		const ast = espree.parse(fs.readFileSync(file, 'utf8'), { ecmaVersion: 2024, range: true });
-		const fnRanges = [];
-		visit(ast, (n) => {
-			if (/Function/.test(n.type)) fnRanges.push(n.range);
-		});
+		const ast = espree.parse(fs.readFileSync(file, 'utf8'), { ecmaVersion: 2024 });
 		const out = [];
 		visit(ast, (n) => {
 			const arg =
@@ -196,21 +192,21 @@ const checkDeps = () => {
 			let to = path.resolve(path.dirname(file), arg.value);
 			if (!to.endsWith('.js'))
 				to = fs.existsSync(`${to}.js`) ? `${to}.js` : path.join(to, 'index.js');
-			out.push({ to, lazy: fnRanges.some(([a, b]) => a < n.range[0] && n.range[1] < b) });
+			out.push({ to });
 		});
 		edges.set(file, out);
 	}
 
 	const failures = [];
 
-	// 1. Vòng require (đầu file)
+	// 1. Vòng require
 	const state = new Map();
 	const stack = [];
 	const dfs = (f) => {
 		state.set(f, 'open');
 		stack.push(f);
-		for (const { to, lazy } of edges.get(f) ?? []) {
-			if (lazy || !edges.has(to)) continue;
+		for (const { to } of edges.get(f) ?? []) {
+			if (!edges.has(to)) continue;
 			if (state.get(to) === 'open') {
 				failures.push(
 					`vòng require: ${[...stack.slice(stack.indexOf(to)), to].map(rel).join(' → ')}`,

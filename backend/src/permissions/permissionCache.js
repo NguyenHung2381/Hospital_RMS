@@ -22,6 +22,7 @@ const load = async (roleId) => {
       FROM permissions p
       INNER JOIN role_permissions rp ON rp.permission_id = p.id
       WHERE rp.role_id = @role_id
+      ORDER BY p.resource, p.action -- frontend so thứ tự để biết quyền có đổi không
 		`,
 		`
       SELECT is_superuser FROM roles WHERE id = @role_id

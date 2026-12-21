@@ -50,6 +50,7 @@ traineeService.create = async (data, actorId) => {
 	created.push({ ...data, id: t.id, actorId });
 	return t;
 };
+courseEnrollmentService.assertCanRegisterNew = async () => {};
 courseEnrollmentService.registerTrainee = async (courseId, traineeId) => {
 	// 409 phụ thuộc hồ sơ chỉ xảy ra với hồ sơ ĐÃ CÓ (đang học chương trình khác, đã ghi danh...)
 	if (enrollError && ['HV1', 'HV2'].includes(traineeId)) throw enrollError;

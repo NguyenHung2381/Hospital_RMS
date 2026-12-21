@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { apiClient } from '@/shared/api/axios';
-import { Badge, DatePicker, Pagination, TableEmpty } from '@/shared/components';
+import { Badge, DatePicker, Pagination, SkeletonTable, TableEmpty, TableError } from '@/shared/components';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { SearchInput } from '@/shared/components/Table/TableToolbar';
+import { useLoadedData } from '@/shared/hooks/useLoadedData';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { toIsoDate, formatTimeVN } from '@/shared/utils/formatDate';
-import { notify } from '@/shared/utils/feedback';
 import { ExcelActions, type ExcelColumn } from '@/shared/components/Excel';
+
+const LOAD_ERROR = 'Không thể tải bảng điểm danh';
 
 interface Row {
 	key: string;
@@ -112,22 +114,23 @@ const EXCEL_COLS: ExcelColumn<Row>[] = [
 
 export default function StaffAttendance() {
 	const [date, setDate] = useState(() => toIsoDate(new Date()));
-	const [rows, setRows] = useState<Row[]>([]);
-	const [loading, setLoading] = useState(true);
 	const [search, setSearch] = useState('');
 	const [dept, setDept] = useState('');
 	const [course, setCourse] = useState('');
 	const [ttype, setTtype] = useState('');
 	const [status, setStatus] = useState<StatusFilter>('');
 
-	const load = useCallback(() => {
-		apiClient
-			.get<Row[]>(`/staff-attendance?date=${date}`)
-			.then(setRows)
-			.catch((e) => notify.error(e instanceof Error ? e.message : 'Không thể tải bảng điểm danh'))
-			.finally(() => setLoading(false));
-	}, [date]);
-	useEffect(load, [load]);
+	const {
+		data: rows,
+		isLoadingData: loading,
+		loadFailed,
+		refreshData: load,
+	} = useLoadedData<Row[]>({
+		load: () => apiClient.get<Row[]>(`/staff-attendance?date=${date}`),
+		initial: [],
+		loadError: LOAD_ERROR,
+		filters: [date],
+	});
 	useRealtimeUpdate(['staff_attendance', 'shift_assignments', 'work_shifts', 'attendance_leave'], load);
 
 	const departments = useMemo(
@@ -192,7 +195,6 @@ export default function StaffAttendance() {
 							value={date}
 							onChange={(v) => {
 								if (!v) return;
-								setLoading(true);
 								setDate(v);
 							}}
 						/>
@@ -260,7 +262,11 @@ export default function StaffAttendance() {
 							</tr>
 						</thead>
 						<tbody>
-							{!loading && filtered.length === 0 ? (
+							{loading ? (
+								<SkeletonTable cols={7} />
+							) : loadFailed ? (
+								<TableError colSpan={7} desc={LOAD_ERROR} onRetry={load} />
+							) : filtered.length === 0 ? (
 								<TableEmpty
 									colSpan={7}
 									title={rows.length ? 'Không có dòng phù hợp bộ lọc' : 'Chưa có ca hay lượt điểm danh nào của học viên trong ngày này'}

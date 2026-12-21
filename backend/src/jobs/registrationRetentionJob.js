@@ -1,4 +1,4 @@
-const { markOnce } = require('./dedupe');
+const { markOnce, unmark } = require('./dedupe');
 const { getPool, sql } = require('../config/db');
 const { todayVN, todayKeyVN } = require('../utils/vnDate');
 const { cutoffVN, monthsBackUTC } = require('./dataRetentionJob');
@@ -85,12 +85,6 @@ const claim = async (dayKey) => {
 	return r.recordset.length > 0;
 };
 
-const release = (dayKey) =>
-	query('DELETE FROM job_execution_log WHERE job_name = @job AND dedupe_key = @key', [
-		['job', sql.VarChar(50), JOB],
-		['key', sql.VarChar(150), dayKey],
-	]);
-
 /** Đánh dấu / bỏ đánh dấu lượt ẩn danh lỗi — lỗi khi ghi dấu chỉ ghi log */
 const markFailed = (id) =>
 	query(
@@ -101,11 +95,7 @@ const markFailed = (id) =>
 			['key', sql.VarChar(150), id],
 		],
 	).catch((err) => logger.warn(`[job:${JOB}] Không ghi được dấu lỗi ${id}: ${err.message}`));
-const clearFailed = (id) =>
-	query('DELETE FROM job_execution_log WHERE job_name = @job AND dedupe_key = @key', [
-		['job', sql.VarChar(50), FAILED_JOB],
-		['key', sql.VarChar(150), id],
-	]).catch(() => {});
+const clearFailed = (id) => unmark(FAILED_JOB, id).catch(() => {});
 
 const anonymizeExpired = async (limit) => {
 	const orphanFiles = await purgeOrphans(limit);
@@ -145,7 +135,7 @@ const run = async ({ limit = MAX_PER_RUN } = {}) => {
 		result = await anonymizeExpired(limit);
 	} catch (err) {
 		// Hỏng giữa chừng (mất kết nối DB...) ⇒ trả lượt để lần gọi sau trong ngày làm lại
-		await release(dayKey).catch(() => {});
+		await unmark(JOB, dayKey).catch(() => {});
 		throw err;
 	}
 	await markOnce(JOB, `${dayKey}:done`);

@@ -25,6 +25,7 @@ import type {
 	TopicFile,
 } from '../../topics/types/topic.type';
 import { deleteTopicFilesSettled, describeFailedDeletes } from '../../topics/utils/deleteTopicFiles';
+import { resubmitTopic } from '../utils/resubmitTopic';
 import { getTopicPermissions } from '../services/topicDetailService';
 import { useTopicMembers } from './useTopicMembers';
 import {
@@ -105,8 +106,8 @@ export function useTopicDetail() {
 	);
 
 	const perms = useMemo(
-		() => getTopicPermissions(myRole, roundDeadlines, isAdminAccount),
-		[myRole, roundDeadlines, isAdminAccount],
+		() => getTopicPermissions(myRole, roundDeadlines, isAdminAccount, topic),
+		[myRole, roundDeadlines, isAdminAccount, topic],
 	);
 
 	const canEditTitle = perms.canEditTitle;
@@ -119,16 +120,22 @@ export function useTopicDetail() {
 	// ── Fetch ──
 	useEffect(() => {
 		if (!id) return;
+		let alive = true;
+		// Tải lại (realtime) thì giữ trang: hiện vòng quay là gỡ form đang sửa
+		const first = topic?.id !== id || loading;
 		async function fetchData() {
-			setLoading(true);
+			if (first) setLoading(true);
 			setError('');
 			try {
-				const [catRes, lvlRes, roundRes, deptRes] = await Promise.all([
+				const [cur, catRes, lvlRes, roundRes, deptRes] = await Promise.all([
+					getTopic(id!),
 					getCategories(),
 					getLevels(),
 					getRounds(),
 					getDepts(),
 				]);
+				if (!alive) return;
+				setTopic(cur);
 				setMeta({
 					categories: catRes.data,
 					levels: lvlRes.data,
@@ -136,22 +143,22 @@ export function useTopicDetail() {
 					departments: deptRes.data,
 				});
 
-				let cur = topic;
-				if (!cur) {
-					cur = await getTopic(id!);
-					setTopic(cur);
-				}
-
-				if (cur?.round_id) {
-					setRoundDeadlines(await getDeadlines(cur.round_id));
+				if (cur.round_id) {
+					const deadlines = await getDeadlines(cur.round_id);
+					if (alive) setRoundDeadlines(deadlines);
 				}
 			} catch {
-				setError('Không thể tải thông tin đề tài.');
+				if (!alive) return;
+				if (first) setError('Không thể tải thông tin đề tài.');
+				else notify.error('Không tải lại được thông tin đề tài.');
 			} finally {
-				setLoading(false);
+				if (alive) setLoading(false);
 			}
 		}
-		fetchData();
+		void fetchData();
+		return () => {
+			alive = false;
+		};
 	}, [id, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	useEffect(() => {
@@ -187,7 +194,7 @@ export function useTopicDetail() {
 		const payload: Parameters<typeof updateTopic>[1] = {};
 		if (canEditTitle) payload.title = infoForm.title.trim();
 		if (canEditInfo) {
-			payload.description = infoForm.description.trim() || undefined;
+			payload.description = infoForm.description.trim();
 			payload.category_id = infoForm.category_id || undefined;
 		}
 		if (Object.keys(payload).length === 0) {
@@ -197,13 +204,26 @@ export function useTopicDetail() {
 		setSavingInfo(true);
 		setInfoErr('');
 		try {
-			setTopic(await updateTopic(topic.id, payload));
+			// API sửa không tính allowed_actions — giữ bản cũ để nút "Nộp lại" không biến mất sau khi lưu
+			setTopic({
+				...(await updateTopic(topic.id, payload)),
+				allowed_actions: topic.allowed_actions,
+			});
 			setEditingInfo(false);
 			notify.success('Đã lưu thông tin đề tài');
 		} catch (e) {
 			setInfoErr(e instanceof Error ? e.message : 'Lưu thất bại');
 		} finally {
 			setSavingInfo(false);
+		}
+	};
+
+	const handleResubmit = async () => {
+		if (!topic || !(await resubmitTopic(topic, pendingFiles.length))) return;
+		try {
+			setTopic(await getTopic(topic.id));
+		} catch {
+			setError('Không thể tải thông tin đề tài.');
 		}
 	};
 
@@ -313,6 +333,7 @@ export function useTopicDetail() {
 		infoErr,
 		startEditInfo,
 		handleSaveInfo,
+		handleResubmit,
 		...memberCtl,
 		fileInputRef,
 		pendingFiles,

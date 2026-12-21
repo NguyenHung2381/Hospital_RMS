@@ -29,6 +29,7 @@ import type {
 	TopicFile,
 } from '../../topics/types/topic.type';
 import { formatFileSize } from '../../topics/utils/topicHelpers';
+import { resubmitTopic } from '../utils/resubmitTopic';
 import { getTopicPermissions } from '../services/topicDetailService';
 import { useTopicMembers } from './useTopicMembers';
 import type { CustomValues } from '@/shared/formConfig/types';
@@ -318,8 +319,8 @@ export function useMyTopics() {
 	const latestApproval = detailHistory[0] ?? null;
 
 	const perms = useMemo(
-		() => getTopicPermissions(myRole, roundDeadlines, isSuperuser),
-		[myRole, roundDeadlines, isSuperuser],
+		() => getTopicPermissions(myRole, roundDeadlines, isSuperuser, detailTopic),
+		[myRole, roundDeadlines, isSuperuser, detailTopic],
 	);
 	const canUploadFiles = perms.canAddFiles;
 	const canEditTitle = perms.canEditTitle;
@@ -400,6 +401,10 @@ export function useMyTopics() {
 		} finally {
 			if (stillOpen()) setEditLoading(false);
 		}
+	}
+
+	async function handleResubmit() {
+		if (detailTopic && (await resubmitTopic(detailTopic, pendingFiles.length))) refreshData();
 	}
 
 	async function handleUpload() {
@@ -491,6 +496,7 @@ export function useMyTopics() {
 		refDataLoading,
 		openEdit,
 		handleSaveEdit,
+		handleResubmit,
 		// file upload
 		fileInputRef,
 		pendingFiles,

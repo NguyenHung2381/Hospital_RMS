@@ -236,3 +236,16 @@ test('dòng lệch version: thu hồi cả họ token, không tăng version', as
 	const r = await sessionTokenService.refreshAccessToken(other);
 	assert.equal(await accepted(r.access_token), true);
 });
+
+test('làm mới phiên: tài khoản dùng được hết ngày hết hạn theo giờ VN, hôm sau bị từ chối', async (t) => {
+	reset();
+	t.after(() => (user.account_expires_at = null));
+	const vnDay = (offset) =>
+		new Date(
+			`${new Date(Date.now() + 7 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10)}T00:00:00Z`,
+		);
+	user.account_expires_at = vnDay(0);
+	await sessionTokenService.refreshAccessToken(seed());
+	user.account_expires_at = vnDay(-1);
+	await assert.rejects(sessionTokenService.refreshAccessToken(seed()), /hết hạn sử dụng/);
+});

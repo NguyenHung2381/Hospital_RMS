@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
-import { LAYOUT_STALE_MS } from '../../../layouts/hooks/useLayoutQueries';
+import { LAYOUT_SPREAD_MS, LAYOUT_STALE_MS } from '../../../layouts/hooks/useLayoutQueries';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import {
 	getNotifications,
@@ -54,7 +54,11 @@ export function useNotifications() {
 	}, [fetchAll]);
 
 	// 'notification': backend chưa phát (cần quyết định) — nghe sẵn để khi có thì chuông tự cập nhật
-	useRealtimeUpdate(['topic', 'round', 'department', 'user', 'sign_request', 'notification'], fetchAll);
+	useRealtimeUpdate(
+		['topic', 'round', 'department', 'user', 'sign_request', 'notification'],
+		fetchAll,
+		LAYOUT_SPREAD_MS,
+	);
 
 	const markOne = useCallback(async (id: string) => {
 		try {

@@ -34,6 +34,7 @@ const BOX_PURPOSE = Object.freeze({
 	SIGNING_SECRET: 'signing-secret', // signing_accounts.secret_enc — id = id tài khoản
 	FINGERPRINT: 'fingerprint', // trainee_fingerprints.template_enc — id = finger_index
 	MAIL_ACCOUNT: 'mail-account', // mail_accounts.pass_enc — id = id tài khoản gửi
+	MAIL_OUTBOX: 'mail-outbox', // mail_outbox.payload — id = id dòng (tạm, gửi xong là xoá)
 });
 /** @type {Set<string>} */
 const BOX_PURPOSES = new Set(Object.values(BOX_PURPOSE));

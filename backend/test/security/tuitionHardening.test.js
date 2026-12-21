@@ -1,6 +1,6 @@
 // Hồi quy hardening học phí:
 //   H094 đã cấu hình số tài khoản nhận học phí ⇒ giao dịch ngân hàng thiếu account_no không
-//        được tự khớp (bị bỏ qua 'wrong_account' như sai tài khoản);
+//        được tự khớp: vào hàng chờ 'wrong_account' cho cán bộ xem như sai tài khoản có mã ghi danh;
 //   H095 học viên gỡ khoản nộp ĐÃ BỊ TỪ CHỐI: xóa mềm (hidden_at), giữ dòng + chứng từ làm lịch
 //        sử duyệt; khoản còn chờ thì rút lại (xóa) như cũ.
 process.env.JWT_SECRET = 'test-secret';
@@ -35,18 +35,34 @@ const ingestOne = async (txn) => {
 	};
 	const n = log.length;
 	const result = await bankReconcileService.ingest('generic', [txn]);
-	return { result, wrongAccount: since(n, /reason = 'wrong_account'/).length > 0 };
+	return {
+		result,
+		wrongAccount: since(n, /UPDATE tuition_bank_transactions/).some(
+			(e) => e.inputs.reason === 'wrong_account' || /reason = 'wrong_account'/.test(e.text),
+		),
+	};
 };
 
-test('H094: đã cấu hình số tài khoản, giao dịch không có account_no ⇒ bỏ qua (wrong_account)', async () => {
+test('H094: đã cấu hình số tài khoản, giao dịch không có account_no ⇒ không tự khớp, vào hàng chờ (wrong_account)', async () => {
 	accountNo = '0011001234567';
 	const { result, wrongAccount } = await ingestOne({
 		external_id: 'FT1',
 		amount: 500000,
 		content: 'HP DK202611050001',
 	});
-	assert.equal(result.ignored, 1);
+	assert.equal(result.unmatched, 1);
 	assert.equal(wrongAccount, true);
+});
+
+test('H094: sai số tài khoản — có mã ghi danh ⇒ hàng chờ; không có mã ⇒ bỏ qua; dấu gạch không tính là khác', async () => {
+	accountNo = '0011001234567';
+	const txn = (external_id, account_no, content) =>
+		ingestOne({ external_id, amount: 500000, account_no, content });
+	const withCode = await txn('FT4', '999', 'HP DK202611050001');
+	assert.deepEqual([withCode.result.unmatched, withCode.wrongAccount], [1, true]);
+	const other = await txn('FT5', '999', 'tien thue nha');
+	assert.deepEqual([other.result.ignored, other.wrongAccount], [1, true]);
+	assert.equal((await txn('FT6', '0011-001.234.567', 'HP DK202611050001')).wrongAccount, false);
 });
 
 test('H094 đối chứng: đúng số tài khoản ⇒ xét khớp; chưa cấu hình số tài khoản ⇒ không đòi', async () => {

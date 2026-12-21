@@ -1260,6 +1260,13 @@ bash ~/setup-server.sh import
 
 Tiền tố `hospital_rms` là tên project đặt cố định trong `docker-compose.prod.yml`. Máy chạy từ trước khi có tên cố định thì volume mang tiền tố tên thư mục cũ: chạy compose với `-p <tên cũ>` để giữ dữ liệu.
 
+Máy cài bằng `setup-server.sh`: script hằng đêm đã làm cả 2 việc. Máy cài từ trước: chạy lại
+`bash ~/setup-server.sh backup` để có bản mới. File upload nằm ở `/data/backup/files/uploads/<ngày>/`
+(thư mục thường, file không đổi dùng chung chỗ giữa các ngày). Đóng gói để khôi phục sang máy khác:
+`sudo tar czf uploads-<ngày>.tar.gz -C /data/backup/files/uploads/<ngày> .`
+
+Làm tay:
+
 ```bash
 docker run --rm -v hospital_rms_server_uploads:/data:ro -v /data/backup/files:/backup alpine \
   tar czf /backup/uploads-$(date +%F).tar.gz -C /data .
@@ -1275,7 +1282,22 @@ Volume `hospital_rms_server_secrets` chứa **khoá giải mã 2FA** (`totp.key`
 
 ### 14.4. Chép bản sao lưu ra ngoài máy ảo
 
-Mọi thứ đang nằm trên ổ 2. **Hỏng ổ 2 là mất cả dữ liệu lẫn backup.** Chép định kỳ sang NAS / máy chủ backup, hoặc bật snapshot ổ đĩa ở hypervisor. Ví dụ, **trên máy bạn** hoặc máy backup:
+Mọi thứ đang nằm trên ổ 2. **Hỏng ổ 2 là mất cả dữ liệu lẫn backup.** Chép định kỳ sang NAS / máy chủ backup, hoặc bật snapshot ổ đĩa ở hypervisor.
+
+Script hằng đêm tự chép nếu có `/etc/rms-backup.conf` (chủ `root`, quyền `600`):
+
+```sh
+BACKUP_REMOTE=/mnt/nas/rms                # NAS đã mount, hoặc user@may-backup:/duong-dan
+BACKUP_ALERT_CMD='curl -fsS -d "$MSG" https://…'   # tuỳ chọn: gửi cảnh báo đi đâu
+```
+
+8:00 mỗi sáng `rms-backup-check.sh` kiểm tra: quá 26 giờ chưa có bản sao lưu thành công (kể cả lỗi
+chép ra ngoài) thì ghi lỗi vào syslog và chạy `BACKUP_ALERT_CMD`. Chưa đặt lệnh này thì cảnh báo chỉ nằm trong syslog.
+
+Script chỉ chép thêm, không bao giờ xoá ở máy đích (thay ổ rồi cài lại thì bản cũ vẫn còn). Dọn bản cũ
+theo lịch riêng của NAS / máy backup và theo dõi dung lượng ở đó.
+
+Chép tay, **trên máy bạn** hoặc máy backup:
 
 ```bash
 rsync -av rms:/data/backup/ ./rms-backup/

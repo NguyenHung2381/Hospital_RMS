@@ -119,10 +119,16 @@ const applyTo = async (txn, found, actorId) => {
 
 /** Dò + quyết định cho giao dịch vừa ghi (đường tự động). */
 const autoProcess = async (txn, cfg) => {
+	const codes = extractCodes(txn.content);
 	// Đã cấu hình số tài khoản nhận học phí ⇒ giao dịch PHẢI ghi đúng số đó; không có account_no
 	// cũng coi như sai tài khoản (H094) — không tự khớp tiền từ tài khoản khác chỉ nhờ nội dung
-	// chuyển khoản. Cán bộ vẫn khớp tay được nếu đúng là học phí.
+	// chuyển khoản. Có mã ghi danh hoặc không rõ tài khoản ⇒ vào hàng chờ cho cán bộ xem; tiền vào
+	// tài khoản khác mà không có mã thì không phải học phí ⇒ bỏ qua.
 	if (cfg.accountNo && txn.account_no !== cfg.accountNo) {
+		if (codes.length || !txn.account_no) {
+			await markUnmatched(txn.id, 'wrong_account', null);
+			return 'unmatched';
+		}
 		await (
 			await getPool()
 		)
@@ -133,7 +139,6 @@ const autoProcess = async (txn, cfg) => {
 			);
 		return 'ignored';
 	}
-	const codes = extractCodes(txn.content);
 	const found = codes.length === 1 ? await bankPayment.findSummary(codes[0]) : null;
 	const d = decide({
 		codes,

@@ -131,6 +131,7 @@ const deliverOtp = async (user, code) => {
 		}),
 		attachments: [mailService.LOGO_ATTACHMENT],
 		route: 'OTP',
+		immediate: true,
 	});
 	// Chỉ cho dev: ở production ai đọc được log là đặt lại được mật khẩu người khác
 	if (process.env.NODE_ENV !== 'production' && !(await mailService.isEnabled()))

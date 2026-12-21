@@ -133,8 +133,8 @@ const assertNotStudyingElsewhere = async (courseId, traineeId) => {
 // lecturerAssignmentService.assertAssignable, nhưng kiểm ở chiều ngược lại: khi ghi
 // danh / duyệt). Khớp theo hồ sơ người (person_id) hoặc tài khoản (user_id / staff_user_id).
 // Tính cả giảng viên đã ngừng hoạt động: phân công cũ vẫn là lịch sử dạy khóa này.
-const assertNotLecturerOfCourse = async (courseId, traineeId) => {
-	const pool = await getPool();
+const assertNotLecturerOfCourse = async (courseId, traineeId, tx = null) => {
+	const pool = tx ?? (await getPool());
 	const conflict = (
 		await pool
 			.request()
@@ -153,16 +153,8 @@ const assertNotLecturerOfCourse = async (courseId, traineeId) => {
 		throw httpError(400, 'Giảng viên của khóa học không thể ghi danh làm học viên của khóa này.');
 };
 
-// Thêm học viên vào khóa học. Chặn nếu khóa học đang đóng cửa sổ đăng ký, trừ
-// khi options.bypassWindow (admin / quản lý đào tạo ghi danh hộ — xem
-// courseController.registerTrainee). options.programId: chương trình học viên
-// chọn (phải thuộc khóa) — bài học lý thuyết của chương trình tự gắn theo.
-const registerTrainee = async (
-	courseId,
-	traineeId,
-	actorId,
-	{ bypassWindow = false, programId = null } = {},
-) => {
+// Kiểm tra KHÔNG cần hồ sơ học viên: khóa còn nhận ghi danh, chương trình hợp lệ.
+const checkCourse = async (courseId, programId, bypassWindow = false) => {
 	const course = await getById(courseId);
 	if (!course) {
 		throw httpError(404, 'Khóa học không tồn tại.');
@@ -173,14 +165,34 @@ const registerTrainee = async (
 	if (!course.enrollment_open && !bypassWindow) {
 		throw httpError(403, 'Khóa học hiện không trong thời gian đăng ký.');
 	}
-	await assertNotLecturerOfCourse(courseId, traineeId);
-	await assertNotStudyingElsewhere(courseId, traineeId);
 	// Khóa có chương trình ⇒ mỗi lượt ghi danh theo đúng 1 chương trình (khóa chỉ
 	// có 1 thì tự chọn). Khóa chưa gán chương trình nào thì ghi danh trơn như cũ.
 	if (!programId && course.program_ids.length === 1) programId = course.program_ids[0];
 	if (!programId && course.program_ids.length)
 		throw httpError(400, 'Vui lòng chọn chương trình học.');
 	if (programId) await enrollmentProgramService.assertProgramInCourse(courseId, programId);
+	return { course, programId };
+};
+
+/** Trước khi tạo hồ sơ ngoại viện MỚI để ghi danh: từ chối thì không để lại hồ sơ mồ côi. */
+const assertCanRegisterNew = async (courseId, requestedProgramId) => {
+	const { course, programId } = await checkCourse(courseId, requestedProgramId);
+	await programClassService.assertRoomForTrainee(course, programId, null);
+};
+
+// Thêm học viên vào khóa học. Chặn nếu khóa học đang đóng cửa sổ đăng ký, trừ
+// khi options.bypassWindow (admin / quản lý đào tạo ghi danh hộ — xem
+// courseController.registerTrainee). options.programId: chương trình học viên
+// chọn (phải thuộc khóa) — bài học lý thuyết của chương trình tự gắn theo.
+const registerTrainee = async (
+	courseId,
+	traineeId,
+	actorId,
+	{ bypassWindow = false, programId: requestedProgramId = null } = {},
+) => {
+	const { course, programId } = await checkCourse(courseId, requestedProgramId, bypassWindow);
+	await assertNotLecturerOfCourse(courseId, traineeId);
+	await assertNotStudyingElsewhere(courseId, traineeId);
 	// Lớp đầy: ngoại viện bị chặn ngay khi đăng ký (12b); nội viện vẫn nhận, duyệt thì vào danh sách chờ.
 	if (programId) await programClassService.assertRoomForTrainee(course, programId, traineeId);
 
@@ -606,6 +618,8 @@ const removeEnrollment = async (enrollmentId, actorId = null) => {
 module.exports = {
 	listEnrollments,
 	getEnrollment,
+	assertCanRegisterNew,
+	assertNotLecturerOfCourse,
 	registerTrainee,
 	listStaffCandidates,
 	registerStaff,

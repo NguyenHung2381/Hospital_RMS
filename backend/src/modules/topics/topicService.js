@@ -10,6 +10,7 @@ const { hasPermission } = require('../../permissions/authz');
 const roundService = require('../rounds/roundService');
 const { httpError } = require('../../utils/httpError');
 const { computeAllowedActions, topicScope, inDepartmentScope } = require('./topicPolicy');
+const wf = require('./workflowEngineService');
 const formCustomValueService = require('../forms/formCustomValueService');
 const { addSets } = require('../../utils/sqlUpdate');
 const { removeUploadedFile } = require('../../utils/uploadPaths');
@@ -351,7 +352,6 @@ const update = async (id, data, actorId, actor = null) => {
 			);
 		}
 		// Có quy trình duyệt active: status chỉ đổi qua engine (xem workflowEngineService.guardDirectStatusWrite)
-		const wf = require('./workflowEngineService'); // trong hàm: engine cũng require topicService
 		if (!bypass && (await wf.guardDirectStatusWrite(actor, data.status, current.status)))
 			data = { ...data, status: undefined }; // gửi lại đúng status cũ — không phải thay đổi
 	}
@@ -447,8 +447,7 @@ const update = async (id, data, actorId, actor = null) => {
 	// sửa dữ liệu, nhập Excel — thì đóng luôn quy trình duyệt nhiều bước đang chạy của đề tài,
 	// cùng transaction: không để lại nhiệm vụ "chờ duyệt" mồ côi.
 	if (data.status !== undefined && data.status !== current.status) {
-		const engine = require('./workflowEngineService'); // trong hàm: như chốt chặn status ở trên
-		stmts.push(...engine.closeOpenInstancesSql(req, 'topics', id, data.status));
+		stmts.push(...wf.closeOpenInstancesSql(req, 'topics', id, data.status));
 	}
 	await req.query(stmts);
 	const topic = await getById(id);

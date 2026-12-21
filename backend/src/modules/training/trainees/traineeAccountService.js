@@ -4,6 +4,7 @@ const { broadcast } = require('../../events/eventService');
 const { ROLE, requireRoleId } = require('../../access/roleCodes');
 const userService = require('../../users/userService');
 const personService = require('../../persons/personService');
+const { CLASS_JOIN_SQL } = require('../courses/classSql');
 const { httpError, publicMessage } = require('../../../utils/httpError');
 const { isUniqueViolation, constraintName } = require('../../../utils/dbErrors');
 const logger = require('../../../config/logger');
@@ -12,6 +13,7 @@ const userStatusCache = require('../../../permissions/userStatusCache');
 const permCache = require('../../../permissions/permissionCache');
 const tempPasswordPolicy = require('../../../permissions/tempPasswordPolicy');
 const { norm } = require('../../../utils/vietnameseText');
+const { accountPhone } = require('../../../utils/phone');
 // Gọi qua module (không destructure) để test thay được khóa
 const dbModule = require('../../../config/db');
 
@@ -61,8 +63,6 @@ const enrollmentDateSql = (col) => `COALESCE(e.${col}, cp.${col},
  * @returns {Promise<Date | null>} cột DATE (00:00 UTC)
  */
 const defaultPasswordAnchor = async (userId) => {
-	// require muộn: programClassService → admissionEmail → file này (vòng require)
-	const { CLASS_JOIN_SQL } = require('../courses/programClassService');
 	const pool = await getPool();
 	const row = (
 		await pool
@@ -331,7 +331,7 @@ const grantAccounts = async (traineeIds, actorId) => {
 					.input('password', sql.VarChar(255), passwordHash)
 					.input('full_name', sql.NVarChar(255), trainee.full_name)
 					.input('email', sql.VarChar(255), storedEmail)
-					.input('phone_number', sql.VarChar(10), trainee.phone || null)
+					.input('phone_number', sql.VarChar(10), accountPhone(trainee.phone))
 					.input('role_id', sql.VarChar(6), traineeRoleId)
 					.input('issued_at', sql.DateTime2, issuedAt)
 					.input('actor_id', sql.VarChar(20), actorId).query(`

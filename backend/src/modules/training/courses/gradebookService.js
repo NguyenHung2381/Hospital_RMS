@@ -4,7 +4,6 @@ const { genGradeId } = require('../../../utils/idGenerator');
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const systemSettingService = require('../../settings/systemSettingService');
-const certificateService = require('./certificateService');
 const courseCmeService = require('./courseCmeService');
 const logger = require('../../../config/logger');
 const { DEFAULT_RULES, RULE_SETTING_KEYS, evaluate, partHours, round1 } = require('./gradeRules');
@@ -156,10 +155,9 @@ const writeResults = async (req, rows, rules) => {
 };
 
 // Ghi lại score / result / classification theo 2 phần (sau mỗi lần sửa điểm).
-const recompute = async (courseId, enrollmentIds) => {
-	const [rules, rows] = await Promise.all([loadRules(), loadRows(courseId, enrollmentIds)]);
-	await writeResults((await getPool()).request(), rows, rules);
-};
+// Cùng giao dịch với câu ghi điểm: điểm và xếp loại luôn khớp nhau.
+const recompute = async (tx, rules, courseId, enrollmentIds) =>
+	writeResults(new sql.Request(tx), await loadRows(courseId, enrollmentIds, tx), rules);
 
 // ─── Ghi điểm ──────────────────────────────────────────────────────────────
 // Dòng điểm tổng của lượt ghi danh; chưa có thì tạo. Tạo mới phải giữ khoá sinh
@@ -275,6 +273,7 @@ const saveBulk = async (
 		);
 	for (const o of own.recordset) ownEnrollments.add(o.id);
 
+	const rules = await loadRules();
 	await withTransaction(async (tx) => {
 		for (const input of rows) {
 			const row = current.get(input.enrollment_id);
@@ -328,12 +327,10 @@ const saveBulk = async (
 					.query('UPDATE grades SET note = @note WHERE id = @id');
 			changed.push(row.enrollment_id);
 		}
+		if (changed.length) await recompute(tx, rules, courseId, changed);
 	});
 
-	if (changed.length) {
-		await recompute(courseId, changed);
-		broadcast('update', { entity: 'grade' });
-	}
+	if (changed.length) broadcast('update', { entity: 'grade' });
 	return { saved: changed.length };
 };
 
@@ -347,6 +344,7 @@ const setPartFromExam = async (enrollmentId, part, score10, actorId) => {
 			.query('SELECT course_id, program_id FROM course_enrollments WHERE id = @id')
 	).recordset[0];
 	if (!info) return;
+	const rules = await loadRules();
 	let skipped = false;
 	await withTransaction(async (tx) => {
 		const grade = await ensureGradeRow(tx, enrollmentId, info.program_id, actorId);
@@ -355,9 +353,9 @@ const setPartFromExam = async (enrollmentId, part, score10, actorId) => {
 			return;
 		}
 		await writePart(tx, grade, enrollmentId, part, score10, null, 'exam', actorId);
+		await recompute(tx, rules, info.course_id, [enrollmentId]);
 	});
 	if (skipped) return;
-	await recompute(info.course_id, [enrollmentId]);
 	broadcast('update', { entity: 'grade' });
 };
 
@@ -543,8 +541,8 @@ const retake = async (enrollmentId, part, actorId) => {
 			actorId,
 			`Thi lại lần ${Number(newAttempt) - 1}`,
 		);
+		await recompute(tx, rules, courseId, [enrollmentId]);
 	});
-	await recompute(courseId, [enrollmentId]);
 	broadcast('update', { entity: 'grade' });
 };
 
@@ -572,26 +570,6 @@ const enrollmentOutcome = async (courseId, enrollmentId) => {
 	return { locked: !!row.locked_at, result, reasons: result === c.result ? c.reasons : [] };
 };
 
-// ─── Cấp giấy chứng nhận hàng loạt cho người Đạt (bảng điểm đã khóa) ─────────
-const issueCertificatesForPassed = async (courseId, actorId, expiryDate) => {
-	const book = await getGradebook(courseId);
-	if (!book.locked) throw httpError(409, 'Cần khóa điểm trước khi cấp giấy chứng nhận hàng loạt.');
-	// Bảng đã khóa hết ⇒ xét theo kết quả đã lưu lúc khóa (L-11)
-	const targets = book.rows.filter(
-		(r) => lockedResult(r, r.computed) === 'pass' && !r.certificate_id,
-	);
-	const issued = [];
-	// verified: vừa kiểm bảng điểm đã khóa + kết quả Đạt ở trên, khỏi tính lại từng người
-	for (const r of targets)
-		issued.push(
-			await certificateService.issueCertificate(r.enrollment_id, actorId, expiryDate, {
-				verified: true,
-			}),
-		);
-	// cme_failed: số giấy đã cấp nhưng ghi CME lỗi — giao diện báo cán bộ ghi lại CME
-	return { issued: issued.length, cme_failed: issued.filter((c) => c.cme_error).length };
-};
-
 module.exports = {
 	PAPER_GRADER_SQL,
 	SELF_ENROLLMENT_SQL,
@@ -603,8 +581,10 @@ module.exports = {
 	unlock,
 	retake,
 	history,
-	issueCertificatesForPassed,
 	enrollmentOutcome,
+	lockedResult,
+	// Cho test-integration, test-integration-pg
+	loadRules,
 	recompute,
 	lockedEnrollmentIds,
 	assertNotLocked,

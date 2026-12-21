@@ -141,6 +141,10 @@ courseEnrollmentService.registerStaff = async (courseId, userId, actorId, opts) 
 	staffEnrolled.push({ courseId, userId, actorId, opts });
 	return { id: 'DK202611190001' };
 };
+let newTraineeError = null; // lớp đầy, khóa chưa duyệt...
+courseEnrollmentService.assertCanRegisterNew = async () => {
+	if (newTraineeError) throw newTraineeError;
+};
 courseEnrollmentService.registerTrainee = async () => ({ id: 'DK202611190002' });
 const traineeService = require('../../src/modules/training/trainees/traineeService');
 const traineesCreated = [];
@@ -199,6 +203,7 @@ const reset = () => {
 	staffEnrolled.length = 0;
 	traineesCreated.length = 0;
 	staffEnrollError = null;
+	newTraineeError = null;
 	mailFails = false;
 	for (const k of Object.keys(settings)) delete settings[k];
 };
@@ -491,6 +496,14 @@ test('dân tộc / quê quán: form không còn hỏi — nội viện lẫn ngo
 	assert.equal(snapshot.ethnicity, undefined);
 	assert.equal(snapshot.hometown, undefined);
 	await mailQueue.drain();
+});
+
+test('đăng ký ngoại viện: lớp đầy ⇒ 409 mà không để lại hồ sơ học viên rác', async () => {
+	reset();
+	newTraineeError = Object.assign(new Error('Lớp đã đủ sĩ số'), { statusCode: 409 });
+	const data = { ...VALID_EXTERNAL, national_id: '040301009992' };
+	await assert.rejects(reg.register(data, EXT_FILES, null), (e) => e.statusCode === 409);
+	assert.equal(traineesCreated.length, 0);
 });
 
 test('nội viện: chưa có đơn đã ký / tờ trình đã duyệt ⇒ 400 trước khi ghi danh, không ghi gì', async () => {

@@ -1,4 +1,5 @@
 import { deleteTopicFile } from '../api/topicApi';
+import { settleAll } from '../../../shared/utils/runBulk';
 import type { TopicFile } from '../types/topic.type';
 
 export interface DeleteFilesResult {
@@ -12,7 +13,7 @@ export interface DeleteFilesResult {
  * trên màn hình không được cập nhật.
  */
 export async function deleteTopicFilesSettled(files: TopicFile[]): Promise<DeleteFilesResult> {
-	const results = await Promise.allSettled(files.map((f) => deleteTopicFile(f.id)));
+	const results = await settleAll(files, (f) => deleteTopicFile(f.id));
 	const deletedIds: string[] = [];
 	const failed: DeleteFilesResult['failed'] = [];
 	results.forEach((r, i) => {

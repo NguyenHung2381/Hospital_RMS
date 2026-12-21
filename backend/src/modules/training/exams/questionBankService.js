@@ -131,6 +131,19 @@ const createQuestionsBulk = async (items, actorId) => {
 	return { created: items.length, ids };
 };
 
+// Phần quyết định điểm của câu (loại / phương án / đáp án / điểm) có thực sự đổi không —
+// form sửa luôn gửi đủ trường nên phải so với giá trị đang lưu.
+const scoringChanged = (current, data, type) => {
+	if (type !== current.question_type) return true;
+	if (data.points !== undefined && Number(data.points) !== Number(current.points)) return true;
+	if (type === 'essay') return false;
+	const opts = (o) => JSON.stringify((o ?? []).filter(Boolean));
+	return (
+		(data.options != null && opts(data.options) !== opts(current.options)) ||
+		(data.correct_option != null && data.correct_option !== current.correct_option)
+	);
+};
+
 const updateQuestion = async (id, data, actorId) => {
 	const pool = await getPool();
 	const current = await getQuestion(id);
@@ -153,6 +166,22 @@ const updateQuestion = async (id, data, actorId) => {
 			correct_option: data.correct_option ?? current.correct_option ?? null,
 		};
 		if (!answerInOptions(next)) throw httpError(400, ANSWER_IN_OPTIONS_MSG);
+	}
+	// Bài đã chấm lưu điểm theo thang cũ, bài đang làm so theo chữ của phương án ⇒ đổi là sai điểm
+	if (scoringChanged(current, data, type)) {
+		const inUse = await pool.request().input('id', sql.VarChar(20), id).query(`
+      SELECT 1 AS in_use
+      WHERE EXISTS (SELECT 1 FROM exam_answers WHERE question_id = @id)
+         OR EXISTS (SELECT 1 FROM exam_attempts a WHERE a.status = 'in_progress'
+                    AND (a.question_ids @> to_jsonb(CAST(@id AS text))
+                         OR (a.question_ids IS NULL AND EXISTS (
+                               SELECT 1 FROM exam_paper_questions pq
+                               WHERE pq.paper_id = a.paper_id AND pq.question_id = @id))))`);
+		if (inUse.recordset.length)
+			throw httpError(
+				409,
+				'Câu hỏi đã có trong bài làm — không đổi được loại câu, phương án, đáp án hoặc điểm. Hãy tạo câu mới.',
+			);
 	}
 	const sets = [
 		`updated_at = ${nowSql}`,

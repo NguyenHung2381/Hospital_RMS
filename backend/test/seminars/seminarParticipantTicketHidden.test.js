@@ -60,3 +60,40 @@ test('controller truyền withTicketCode theo quyền seminars:update', async ()
 	assert.equal((await run(['seminars:read']))[0].ticket_code, null);
 	assert.equal((await run(['seminars:read', 'seminars:update']))[0].ticket_code, 'TK-SECRET-1');
 });
+
+test('GET /seminars/:id: người chỉ đọc không nhận mã vé, đáp án, QR của đề chưa mở', async () => {
+	const seminarService = require('../../src/modules/seminars/seminarService');
+	const ctrl = require('../../src/modules/seminars/seminarController');
+	const old = seminarService.getById;
+	seminarService.getById = async () => ({
+		id: 'HN1',
+		participants: [{ id: 'P1', ticket_code: 'TK-SECRET-1' }],
+		tests: [
+			{
+				id: 1,
+				qr_enabled: false,
+				qr_token: 'QR-DONG',
+				test_questions: '[{"q":"1+1","answer":"DAP-AN"}]',
+			},
+			{ id: 2, qr_enabled: true, qr_token: 'QR-MO', test_questions: null },
+		],
+	});
+	const get = (perms) =>
+		new Promise((resolve, reject) => {
+			const res = { status: () => res, json: (b) => resolve(JSON.stringify(b.data)) };
+			ctrl.getById(
+				{ params: { id: 'HN1' }, user: { id: 'U', permissions: new Set(perms) } },
+				res,
+				reject,
+			);
+		});
+	try {
+		const reader = await get(['seminars:read']);
+		assert.doesNotMatch(reader, /TK-SECRET-1|DAP-AN|QR-DONG/);
+		assert.match(reader, /QR-MO/);
+		assert.match(reader, /1\+1/);
+		assert.match(await get(['seminars:read', 'seminars:update']), /TK-SECRET-1.*DAP-AN|DAP-AN/);
+	} finally {
+		seminarService.getById = old;
+	}
+});

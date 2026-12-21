@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 
 import App from './app/App';
 import { initMobileTableCards } from './shared/utils/mobileTableCards';
+import { reloadOnce } from './shared/utils/reloadOnce';
 import { initSelectAutoWidth } from './shared/utils/selectAutoWidth';
 import './styles/global.css';
 
@@ -17,9 +18,7 @@ document.head.append(fontLink);
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Root element not found');
 
-// Lazy-loaded chunk went stale (dev server restarted / new build deployed) — reload once instead of a blank error screen.
-const RELOAD_FLAG = 'dynamic-import-reload';
-window.addEventListener('vite:preloadError', () => window.location.reload());
+// Chunk ngoài các trang (thư viện nạp lúc bấm nút) bị cũ; chunk của trang: app/router/routePrefetch
 window.addEventListener('unhandledrejection', (event) => {
 	if (
 		!/Failed to fetch dynamically imported module/i.test(
@@ -27,11 +26,8 @@ window.addEventListener('unhandledrejection', (event) => {
 		)
 	)
 		return;
-	if (sessionStorage.getItem(RELOAD_FLAG)) return;
-	sessionStorage.setItem(RELOAD_FLAG, '1');
-	window.location.reload();
+	reloadOnce();
 });
-sessionStorage.removeItem(RELOAD_FLAG);
 
 initMobileTableCards();
 initSelectAutoWidth();

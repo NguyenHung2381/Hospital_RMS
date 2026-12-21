@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { body, param, query } = require('express-validator');
 const ctrl = require('./courseController');
+const rotationCtrl = require('./practiceController');
 const practiceCtrl = require('./practiceRecordController');
 const waitlistCtrl = require('./waitlistController');
 const transferCtrl = require('./enrollmentTransferController');
@@ -497,25 +498,25 @@ router.post(
 	authorizePermission(['courses', 'update']),
 	courseScoped('update'),
 	uploadExcel.single('file'),
-	ctrl.importPracticeBook,
+	rotationCtrl.importPracticeBook,
 );
 router.post(
 	'/:id/practice-book/template',
 	authorizePermission(['courses', 'update']),
 	courseScoped('update'),
-	ctrl.practiceBookTemplate,
+	rotationCtrl.practiceBookTemplate,
 );
 router.post(
 	'/:id/practice-book/export',
 	authorizePermission(['courses', 'read']),
-	ctrl.exportPracticeBook,
+	rotationCtrl.exportPracticeBook,
 );
 // Tự xếp vòng / khoa / NHD cho mọi hồ sơ GPHN của khóa chưa có vòng
 router.post(
 	'/:id/practice/auto-arrange',
 	authorizePermission(['courses', 'update']),
 	courseScoped('update'),
-	ctrl.autoArrangeCourse,
+	rotationCtrl.autoArrangeCourse,
 );
 
 // ─── Enrollments ──────────────────────────────────────────────────────────

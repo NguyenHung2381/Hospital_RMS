@@ -117,7 +117,8 @@ export function ResultsTab({
 			.catch(() => setHistory([]));
 	}, [historyOf]);
 
-	if (error) return <ErrorState desc={error} onRetry={() => void load()} />;
+	// Tải lại (realtime) lỗi thì giữ bảng: gỡ bảng là mất điểm đang gõ
+	if (error && !book) return <ErrorState desc={error} onRetry={() => void load()} />;
 	if (!book) return <InlineLoading label='Đang tải bảng điểm…' />;
 
 	// Khóa điểm / cấp GCN tính trên cả khóa; bảng + số liệu hiển thị theo chương trình đang chọn.

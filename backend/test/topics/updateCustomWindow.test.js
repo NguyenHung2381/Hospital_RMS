@@ -17,6 +17,11 @@ topicService.update = async () => {
 	updated++;
 	return { id: 'DT1', members: [] };
 };
+let createdWith;
+topicService.create = async (d) => {
+	createdWith = d;
+	return { id: 'DT2', members: [] };
+};
 const formCustomValueService = require('../../src/modules/forms/formCustomValueService');
 let saved = 0;
 formCustomValueService.save = async () => {
@@ -54,4 +59,20 @@ test('không có custom ⇒ không kiểm thêm mốc ở controller', async () 
 	const n = windowCalls.length;
 	await run(OWN, undefined);
 	assert.equal(windowCalls.length, n);
+});
+
+test('tạo đề tài: bỏ kết quả nghiệm thu và is_legacy do người đăng ký tự gửi', async () => {
+	const user = { id: 'U9', permissions: new Set(['system:manage']), permissionScopes: new Map() };
+	const body = {
+		title: 'Đề tài',
+		is_legacy: true,
+		acceptance_rating: 'xuat_sac',
+		acceptance_score: 100,
+		acceptance_date: '2026-01-01',
+	};
+	await new Promise((resolve, reject) => {
+		const res = { status: () => res, json: resolve };
+		ctrl.createOne({ body, user }, res, reject);
+	});
+	assert.deepEqual(createdWith, { title: 'Đề tài', is_legacy: false });
 });

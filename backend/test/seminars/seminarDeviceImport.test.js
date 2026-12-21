@@ -163,7 +163,7 @@ test('xem trước: mới / đã có / không khớp (mã học viên, mã lạ)
 	assert.equal(q.inputs.from.toISOString(), '2027-03-10T00:30:00.000Z');
 });
 
-test('xác nhận: thêm người mới (nội viện, tín chỉ mặc định), điểm danh cả người đã có, gắn lượt chấm', async () => {
+test('xác nhận: thêm người mới (nội viện, tín chỉ để quy tắc chung tính), điểm danh cả người đã có, gắn lượt chấm', async () => {
 	reset();
 	const r = await svc.importFromDevice({ seminar_id: 'HT1' }, 'U1');
 	assert.equal(r.inserted, 1);
@@ -178,7 +178,7 @@ test('xác nhận: thêm người mới (nội viện, tín chỉ mặc định)
 		],
 		['NV1', 123, 'internal', 'attendee'],
 	);
-	assert.equal(Number(ins[0].inputs.cme_credits), 4);
+	assert.equal(ins[0].inputs.cme_credits, null);
 	const checks = log.filter((l) => /UPDATE seminar_participants/.test(l.text));
 	assert.equal(checks.length, 2, 'người mới + người đã có');
 	assert.deepEqual(checks[0].inputs.at, at('2027-03-10T07:50'), 'giờ = lần chấm sớm nhất');

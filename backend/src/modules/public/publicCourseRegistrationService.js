@@ -215,25 +215,31 @@ const enrollTrainee = async (ctx, traineeId) => {
 	return { ...reg, notify_email: clean(ctx.data.email), files_failed: failed };
 };
 
+// Hồ sơ học viên MỚI rồi ghi danh. Kiểm khóa / chương trình / chỗ trống TRƯỚC khi tạo: lớp đầy mà
+// tạo trước thì mỗi lần bấm gửi lại để lại 1 hồ sơ rác.
+const enrollNewTrainee = async (ctx, traineeData) => {
+	await courseEnrollmentService.assertCanRegisterNew(
+		ctx.data.course_id,
+		ctx.data.program_id || null,
+	);
+	const trainee = await traineeService.create(traineeData, null);
+	return enrollTrainee(ctx, trainee.id);
+};
+
 // Không chứng minh được là chủ hồ sơ đã có (CCCD trùng nhưng sai ngày sinh / sai họ tên /
 // hồ sơ cũ thiếu ngày sinh / ghi danh hồ sơ đó bị từ chối): KHÔNG đụng tới hồ sơ đã có
 // và không đính giấy tờ vào đó. Lưu thành hồ sơ mới KHÔNG có CCCD (tránh chỉ mục duy nhất
 // uq_trainees_national_id) kèm ghi chú để phòng Đào tạo đối chiếu thủ công.
 // studyingIn: khớp đúng chủ hồ sơ nhưng hồ sơ đó đang học khóa này (chưa kết thúc) ⇒ ghi rõ để
 // phòng Đào tạo không duyệt hồ sơ mới (hồ sơ mới không CCCD nên kiểm tra lúc ghi danh không thấy).
-const queueUnverified = async (ctx, { studyingIn = null } = {}) => {
-	const trainee = await traineeService.create(
-		{
-			...ctx.traineeData,
-			national_id: null,
-			notes: studyingIn
-				? `Đăng ký công khai trùng học viên đang học: CCCD ${ctx.data.national_id} khớp (ngày sinh + họ tên) hồ sơ đang học khóa "${studyingIn}" chưa kết thúc — học viên đang học không được đăng ký khóa khác, không duyệt hồ sơ này.`
-				: `Đăng ký công khai chưa xác minh: người đăng ký khai CCCD ${ctx.data.national_id} nhưng không khớp (ngày sinh + họ tên) với hồ sơ đã có. Phòng Đào tạo đối chiếu trước khi duyệt.`,
-		},
-		null,
-	);
-	return enrollTrainee(ctx, trainee.id);
-};
+const queueUnverified = (ctx, { studyingIn = null } = {}) =>
+	enrollNewTrainee(ctx, {
+		...ctx.traineeData,
+		national_id: null,
+		notes: studyingIn
+			? `Đăng ký công khai trùng học viên đang học: CCCD ${ctx.data.national_id} khớp (ngày sinh + họ tên) hồ sơ đang học khóa "${studyingIn}" chưa kết thúc — học viên đang học không được đăng ký khóa khác, không duyệt hồ sơ này.`
+			: `Đăng ký công khai chưa xác minh: người đăng ký khai CCCD ${ctx.data.national_id} nhưng không khớp (ngày sinh + họ tên) với hồ sơ đã có. Phòng Đào tạo đối chiếu trước khi duyệt.`,
+	});
 
 const registerExternal = async (data, byKind, custom, { consent, courseKind }) => {
 	const snapshot = buildSnapshot(data, { internal: false, courseKind });
@@ -264,10 +270,7 @@ const registerExternal = async (data, byKind, custom, { consent, courseKind }) =
 		existing = found.recordset[0] || null;
 	}
 
-	if (!existing) {
-		const trainee = await traineeService.create(ctx.traineeData, null);
-		return enrollTrainee(ctx, trainee.id);
-	}
+	if (!existing) return enrollNewTrainee(ctx, ctx.traineeData);
 
 	const nameKey = norm(data.full_name);
 	const owns =

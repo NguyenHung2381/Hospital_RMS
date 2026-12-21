@@ -132,15 +132,22 @@ const list = async (enrollmentId) => {
 	};
 };
 
+// Bấm 2 lần: lần sau chờ lần trước xong rồi mới đọc vòng đang có, không chép / sinh trùng
+const lockEnrollment = (tx, enrollmentId) =>
+	tx
+		.request()
+		.input('id', sql.VarChar(20), enrollmentId)
+		.query('SELECT id FROM course_enrollments WHERE id = @id FOR UPDATE');
+
 // Sinh vòng từ chương trình. Đã có vòng thì chỉ sinh lại khi replace=true: xóa vòng chưa có
 // kết quả, giữ vòng Đạt / Không đạt và chỉ sinh vòng (khoa) chưa Đạt.
-const generate = async (enrollmentId, { replace = false } = {}, actorId) => {
-	const pool = await getPool();
-	const enrollment = await getEnrollment(pool, enrollmentId);
+const generateInTx = async (tx, enrollmentId, { replace = false } = {}, actorId) => {
+	await lockEnrollment(tx, enrollmentId);
+	const enrollment = await getEnrollment(tx, enrollmentId);
 	if (!enrollment.program_id) throw httpError(400, 'Hồ sơ chưa chọn chương trình.');
-	const rounds = await loadRounds(pool, enrollment.program_id);
+	const rounds = await loadRounds(tx, enrollment.program_id);
 	if (!rounds.length) throw httpError(400, 'Chương trình chưa có vòng thực hành nào.');
-	const existing = await pool
+	const existing = await tx
 		.request()
 		.input('id', sql.VarChar(20), enrollmentId)
 		.query('SELECT COUNT(*) AS n FROM enrollment_rotations WHERE enrollment_id = @id');
@@ -149,7 +156,7 @@ const generate = async (enrollmentId, { replace = false } = {}, actorId) => {
 
 	const kept = replace
 		? (
-				await queryBatch(pool.request().input('id', sql.VarChar(20), enrollmentId), [
+				await queryBatch(tx.request().input('id', sql.VarChar(20), enrollmentId), [
 					`DELETE FROM enrollment_rotations WHERE enrollment_id = @id AND result = 'pending'`,
 					`SELECT lesson_id, department_id, result, attempt_no, seq FROM enrollment_rotations WHERE enrollment_id = @id`,
 				])
@@ -170,7 +177,7 @@ const generate = async (enrollmentId, { replace = false } = {}, actorId) => {
 			);
 			if (same.some((k) => k.result === 'pass')) continue;
 			seq += SEQ_STEP;
-			await pool
+			await tx
 				.request()
 				.input('enrollment_id', sql.VarChar(20), enrollmentId)
 				.input('lesson_id', sql.VarChar(20), round.id)
@@ -192,6 +199,10 @@ const generate = async (enrollmentId, { replace = false } = {}, actorId) => {
         `);
 		}
 	}
+};
+
+const generate = async (enrollmentId, opts, actorId) => {
+	await withTransaction((tx) => generateInTx(tx, enrollmentId, opts, actorId));
 	notify();
 	return list(enrollmentId);
 };
@@ -467,8 +478,8 @@ const CARRY_FROM = `
                       AND COALESCE(x.department_id, '') = COALESCE(o.department_id, ''))`;
 
 /** Chép vòng Đạt từ hồ sơ trước sang hồ sơ này (giữ ngày, khoa, NHD). Trả số vòng đã chép. */
-const carryOver = async (enrollmentId, actorId) => {
-	const pool = await getPool();
+const carryOver = async (enrollmentId, actorId, tx) => {
+	await lockEnrollment(tx, enrollmentId);
 	const cols = [
 		'start_date',
 		'end_date',
@@ -476,7 +487,7 @@ const carryOver = async (enrollmentId, actorId) => {
 		'mentor_user_id',
 		...Object.keys(SNAPSHOT_TYPES),
 	];
-	const r = await pool
+	const r = await tx
 		.request()
 		.input('id', sql.VarChar(20), enrollmentId)
 		.input('actor_id', sql.VarChar(20), actorId).query(`
@@ -557,6 +568,7 @@ module.exports = {
 	mentorBusy,
 	mentorOptions,
 	generate,
+	generateInTx,
 	addSegment,
 	update,
 	refreshMentor,

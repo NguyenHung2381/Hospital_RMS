@@ -1347,7 +1347,8 @@ step_ports() {
 
 # ─── 12. Sao lưu hằng đêm ────────────────────────────────────────────────────
 step_backup() {
-	log "Sao lưu hằng đêm 23:30 (DB + khoá bí mật), giữ 14 ngày"
+	log "Sao lưu hằng đêm 23:30 (DB + file upload + khoá bí mật), giữ 14 ngày"
+	command -v rsync >/dev/null || sudo apt-get install -y -q rsync
 	sudo install -d -o postgres -g postgres -m 750 /data/backup/db/daily
 	sudo tee /usr/local/bin/rms-backup-db.sh >/dev/null <<'EOF'
 #!/bin/sh
@@ -1374,13 +1375,50 @@ if docker volume inspect hospital_rms_server_secrets > /dev/null 2>&1; then
 	find /data/backup/files -name 'secrets-*.tar.gz' -exec chmod 600 {} +
 	find /data/backup/files -name 'secrets-20*.tar.gz' -mtime +14 -delete
 fi
+# File upload: mỗi ngày 1 thư mục đầy đủ, file không đổi dùng chung chỗ với hôm trước (hard link)
+# ⇒ 14 ngày chỉ tốn hơn 1 bản phần file mới. Chạy sau DB: file có thể thừa, không thiếu so với DB.
+UP="$(docker volume inspect -f '{{.Mountpoint}}' hospital_rms_server_uploads 2>/dev/null || true)"
+if [ -n "$UP" ]; then
+	U=/data/backup/files/uploads
+	install -d -m 700 "$U"
+	TODAY="$U/$(date +%F)"
+	PREV="$(find "$U" -mindepth 1 -maxdepth 1 -type d -name '20*' ! -name '*.tmp' ! -path "$TODAY" | sort | tail -n 1)"
+	rm -rf "$TODAY.tmp"
+	rsync -a ${PREV:+--link-dest="$PREV"} "$UP/" "$TODAY.tmp/"
+	rm -rf "$TODAY"
+	mv "$TODAY.tmp" "$TODAY"
+	# Theo tên thư mục: rsync giữ mtime của volume nên không dựa vào -mtime được
+	find "$U" -mindepth 1 -maxdepth 1 -type d -name '20*' | sort | head -n -14 | xargs -r rm -rf
+fi
+# Bản ngoài máy (hỏng ổ /data là mất cả dữ liệu lẫn bản sao lưu): đặt BACKUP_REMOTE trong
+# /etc/rms-backup.conf — thư mục NAS đã mount, hoặc user@may-khac:/duong-dan (khoá SSH của root)
+[ ! -f /etc/rms-backup.conf ] || . /etc/rms-backup.conf
+if [ -n "${BACKUP_REMOTE:-}" ]; then
+	# KHÔNG --delete: thay ổ rồi cài lại, /data còn trống thì --delete xoá sạch bản cũ ở máy kia
+	rsync -aH /data/backup/db/daily /data/backup/files "$BACKUP_REMOTE/"
+fi
+touch /data/backup/last-ok    # rms-backup-check.sh đọc mốc này
 echo "$(date '+%F %T') backup OK $(du -h "$FILE" | cut -f1)"
 EOF
 	sudo chmod 700 /usr/local/bin/rms-backup-db.sh
 	echo '30 23 * * * root /usr/local/bin/rms-backup-db.sh >> /var/log/rms-backup.log 2>&1' |
 		sudo tee /etc/cron.d/rms-backup-db >/dev/null
+	sudo tee /usr/local/bin/rms-backup-check.sh >/dev/null <<'EOF'
+#!/bin/sh
+# Tạo bởi scripts/setup-server.sh — báo khi quá 26 giờ chưa có bản sao lưu nào thành công
+[ -z "$(find /data/backup/last-ok -mmin -1560 2>/dev/null)" ] || exit 0
+MSG="RMS: quá 26 giờ chưa có bản sao lưu thành công, xem /var/log/rms-backup.log"
+logger -p user.err -t rms-backup "$MSG"
+[ ! -f /etc/rms-backup.conf ] || . /etc/rms-backup.conf
+# Lệnh gửi cảnh báo tuỳ máy (curl webhook, mail…), nhận nội dung ở $MSG
+export MSG
+[ -z "${BACKUP_ALERT_CMD:-}" ] || sh -c "$BACKUP_ALERT_CMD"
+EOF
+	sudo chmod 700 /usr/local/bin/rms-backup-check.sh
+	echo '0 8 * * * root /usr/local/bin/rms-backup-check.sh >> /var/log/rms-backup.log 2>&1' |
+		sudo tee /etc/cron.d/rms-backup-check >/dev/null
 	sudo /usr/local/bin/rms-backup-db.sh
-	ok "Chạy thử OK. Bản sao lưu vẫn nằm trên ổ /data: chép định kỳ ra NAS (mục 14.4)"
+	ok "Chạy thử OK. Chưa đặt BACKUP_REMOTE trong /etc/rms-backup.conf thì bản sao lưu chỉ nằm trên ổ /data (mục 14.4)"
 }
 
 # ─── 13. Lịch đổi JWT secret ─────────────────────────────────────────────────

@@ -6,6 +6,7 @@ process.env.LOG_LEVEL = 'silent';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { install } = require('../auth/fakeDb');
+const { todayKeyVN } = require('../../src/utils/vnDate');
 
 const ROLES = [
 	{ id: 'VT05', code: 'topic_leader' },
@@ -30,6 +31,11 @@ const EXISTING = {
 	2: mk('U_MEMBER_ADMINLOCK', 'member', null), // khóa tay trước hạn, nay đã quá hạn
 	3: mk('U_MEMBER_EXPIRED', 'member', 'expired'), // job hết hạn khóa
 	4: mk('U_LEADER_STALE', 'topic_leader', 'admin'), // lý do khác
+	// Ngày cuối cùng còn hạn (giờ VN) — cột DATE đọc ra 00:00 UTC
+	5: {
+		...mk('U_LAST_DAY', 'member', 'expired'),
+		account_expires_at: new Date(`${todayKeyVN()}T00:00:00Z`),
+	},
 };
 let members = [];
 
@@ -119,4 +125,9 @@ test('L-08: job hết hạn ghi deactivated_reason = expired khi khóa tài kho�
 	assert.equal(await deactivateExpired(tx), 1);
 	const lock = log.slice(from).find((q) => /UPDATE users SET is_active = @off/.test(q.text));
 	assert.match(lock.text, /deactivated_reason = 'expired'/);
+});
+
+test('đúng ngày hết hạn (giờ VN) thì tài khoản chưa quá hạn — khớp điều kiện trong câu UPDATE', async () => {
+	const { cred } = await grant(member('TM5', 5, 'member'));
+	assert.match(cred.note, /quản trị kích hoạt lại/);
 });

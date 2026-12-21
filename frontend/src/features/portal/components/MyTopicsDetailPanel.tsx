@@ -34,6 +34,7 @@ interface MyTopicsDetailPanelProps {
 	uploadError: string;
 	handleUpload: () => void;
 	openEdit: () => void;
+	onResubmit: () => void;
 	formatFileSize: (size: number) => string;
 }
 
@@ -56,6 +57,7 @@ export function MyTopicsDetailPanel({
 	uploadError,
 	handleUpload,
 	openEdit,
+	onResubmit,
 	formatFileSize,
 }: MyTopicsDetailPanelProps) {
 	const panelRef = useRevealOnSelect<HTMLDivElement>(selectedId);
@@ -116,6 +118,7 @@ export function MyTopicsDetailPanel({
 								latestApproval={latestApproval}
 								canEditTopic={canEditTopic}
 								openEdit={openEdit}
+								onResubmit={onResubmit}
 							/>
 						</>
 					) : null}

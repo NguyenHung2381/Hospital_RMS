@@ -295,7 +295,11 @@ test('CME_TRAINEE_APPROVAL=pending: dòng học viên theo giấy chứng nhận
 	let r = await call('UMGR', 'POST', '/courses/KH0001/cme-sync');
 	let t = normalize(traineeUpsert(r.entries).text);
 	assert.match(t, /'approved', @actor_id/);
-	assert.match(t.slice(t.indexOf('ON CONFLICT')), /approval_status = 'approved'/);
+	// giữ dòng người quản lý CME đã từ chối; dòng bị từ chối do thu hồi giấy thì tính lại
+	assert.match(
+		t.slice(t.indexOf('ON CONFLICT')),
+		/WHEN tgt\.approval_status = 'rejected' AND COALESCE\(tgt\.reject_reason, ''\) NOT LIKE '?N?'?Thu hồi giấy chứng nhận%' THEN 'rejected' ELSE 'approved' END/,
+	);
 	assert.equal(r.body.data.trainees_pending, false);
 
 	settings.CME_TRAINEE_APPROVAL = 'pending';
@@ -304,10 +308,9 @@ test('CME_TRAINEE_APPROVAL=pending: dòng học viên theo giấy chứng nhận
 	t = normalize(traineeUpsert(r.entries).text);
 	assert.match(t, /'pending', NULL, NULL, 'course_trainee'/);
 	const conflict = t.slice(t.indexOf('ON CONFLICT'));
-	// cấp lại giấy sau thu hồi: 'rejected' về 'pending' (không giữ), đã duyệt + tín chỉ không đổi thì giữ
+	// đã duyệt + tín chỉ không đổi thì giữ
 	assert.match(conflict, /tgt\.credits = EXCLUDED\.credits THEN 'approved' ELSE 'pending' END/);
-	assert.doesNotMatch(conflict, /THEN 'rejected'/);
-	assert.match(conflict, /reject_reason = NULL/);
+	assert.match(conflict, /reject_reason = CASE WHEN .* THEN tgt\.reject_reason END/);
 	assert.equal(r.body.data.trainees_pending, true);
 });
 

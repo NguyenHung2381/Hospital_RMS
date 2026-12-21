@@ -631,11 +631,13 @@ const checkInSelf = async (token, deviceId, actor) => {
 			'Thiết bị này đã dùng để điểm danh cho người khác trong hội thảo/hội nghị này. Vui lòng dùng thiết bị của chính bạn hoặc liên hệ ban tổ chức.',
 		);
 	}
+	// Quét lại: giữ giờ, thiết bị và cách điểm danh của lần đầu.
 	// Màn quét hiện "<danh xưng + tên> đã điểm danh <tên hội thảo> lúc <giờ>" — đọc luôn qua RETURNING
 	const info = (
 		await req().query(`
-      UPDATE seminar_participants p SET checked_in_at = ${utcNowSql}, checkin_device_id = @device_id,
-             checkin_method = 'qr'
+      UPDATE seminar_participants p SET checked_in_at = COALESCE(p.checked_in_at, ${utcNowSql}),
+             checkin_device_id = CASE WHEN p.checked_in_at IS NULL THEN @device_id ELSE p.checkin_device_id END,
+             checkin_method = CASE WHEN p.checked_in_at IS NULL THEN 'qr' ELSE p.checkin_method END
       FROM seminars s
       WHERE s.id = p.seminar_id AND p.seminar_id = @seminar_id AND p.user_id = @user_id
       RETURNING p.title_prefix, p.full_name, p.checked_in_at, s.title AS seminar_title`)

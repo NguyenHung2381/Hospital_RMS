@@ -585,3 +585,41 @@ test('coveredByShiftRow: gỡ mẫu ca ⇒ không thêm dòng tự do cho ngày 
 	assert.strictEqual(s.coveredByShiftRow({ ...group, shift_id: 1 }, [row]), false);
 	assert.strictEqual(s.coveredByShiftRow({ ...group, is_duty: true }, [row]), false);
 });
+
+test('assignDuty: khóa chưa có mẫu ca — dấu 2 sau nửa đêm không mở thêm ngày công hôm sau', () => {
+	const opts = { courseOn: inCourse(null), rule: { out_to: '02:00' } };
+	assert.deepStrictEqual(classify([`${D}T07:00`, `${N}T00:30`], opts), {
+		study: [],
+		duty: [`${D} 07:00→00:30`],
+		late: [null],
+	});
+	// Hôm sau vẫn đi học: giờ vào là 07:00, không phải 00:30
+	assert.deepStrictEqual(
+		classify([`${D}T07:00`, `${N}T00:30`, `${N}T07:00`, `${N}T16:00`], opts).study,
+		[`${N} 07:00,16:00`],
+	);
+	// Khung mặc định: đúng phút 00:00
+	assert.deepStrictEqual(
+		classify([`${D}T07:00`, `${N}T00:00`], { courseOn: inCourse(null) }).study,
+		[],
+	);
+});
+
+test('supersededFreeRows: khóa chưa có mẫu ca — gỡ dòng thừa chỉ có dấu 2 của ca trực hôm trước', () => {
+	const mark2 = { at: vn(`${N}T00:30`) };
+	const row = freeRow({ work_date: N, check_in_at: mark2.at, check_out_at: null });
+	const run = (extra = []) =>
+		s.supersededFreeRows({
+			existing: [row],
+			courseOn: inCourse(null),
+			groups: [{ work_date: D, shift_id: null, is_duty: true, punches: [mark2] }, ...extra],
+			from: D,
+			to: N,
+		}).length;
+	assert.strictEqual(run(), 1);
+	// Hôm đó còn lượt chấm tự do khác ⇒ vẫn là ngày công thật
+	assert.strictEqual(
+		run([{ work_date: N, shift_id: null, is_duty: false, punches: [{ at: vn(`${N}T07:00`) }] }]),
+		0,
+	);
+});

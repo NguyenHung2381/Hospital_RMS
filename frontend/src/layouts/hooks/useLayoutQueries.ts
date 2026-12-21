@@ -10,6 +10,8 @@ import { useRealtimeUpdate } from './useRealtime';
 // lần dựng lại): chuyển trang hiện ngay số cũ, chỉ tải lại khi quá LAYOUT_STALE_MS hoặc
 // khi có sự kiện realtime liên quan. Đổi tài khoản: Login.tsx gọi queryClient.clear().
 export const LAYOUT_STALE_MS = 60_000;
+// Rải lần tải lại theo sự kiện realtime (xem useRealtimeUpdate)
+export const LAYOUT_SPREAD_MS = 3_000;
 // Thứ ít đổi (có ghế hội đồng không, có hướng dẫn thực hành không)
 const RARE_STALE_MS = 5 * 60_000;
 
@@ -25,7 +27,7 @@ export function useMyTasksTotal(enabled = true): number {
 	// (workflow_instance — bước giữa đổi người duyệt mà đề tài không đổi nên không có 'topic')
 	useRealtimeUpdate(['topic', 'sign_request', 'workflow_instance'], () => {
 		if (enabled) void q.refetch();
-	});
+	}, LAYOUT_SPREAD_MS);
 	return q.data?.total ?? 0;
 }
 
@@ -39,7 +41,7 @@ export function useIsCouncilMember(enabled = true): boolean {
 	});
 	useRealtimeUpdate('council', () => {
 		if (enabled) void q.refetch();
-	});
+	}, LAYOUT_SPREAD_MS);
 	return (q.data?.count ?? 0) > 0;
 }
 
@@ -53,6 +55,6 @@ export function useMentoringCount(enabled = true): { total: number; awaiting: nu
 	});
 	useRealtimeUpdate('course_enrollment', () => {
 		if (enabled) void q.refetch();
-	});
+	}, LAYOUT_SPREAD_MS);
 	return q.data ?? { total: 0, awaiting: 0 };
 }

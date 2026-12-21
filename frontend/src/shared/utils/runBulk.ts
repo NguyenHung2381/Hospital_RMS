@@ -1,5 +1,28 @@
+const BULK_CONCURRENCY = 4;
+
 /**
- * Chạy một thao tác trên nhiều id bằng cách gọi lần lượt endpoint đơn lẻ.
+ * Như Promise.allSettled(items.map(fn)) nhưng chỉ vài yêu cầu cùng lúc: chọn 200 dòng mà gửi hết một
+ * lượt thì chiếm hết kết nối CSDL của máy chủ và dễ bị chặn vì quá giới hạn.
+ */
+export async function settleAll<I, R>(
+	items: I[],
+	fn: (item: I) => Promise<R>,
+	concurrency = BULK_CONCURRENCY,
+): Promise<PromiseSettledResult<R>[]> {
+	const results: PromiseSettledResult<R>[] = new Array(items.length);
+	let next = 0;
+	const worker = async () => {
+		while (next < items.length) {
+			const i = next++;
+			[results[i]] = await Promise.allSettled([fn(items[i])]);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+	return results;
+}
+
+/**
+ * Chạy một thao tác trên nhiều id bằng cách gọi endpoint đơn lẻ.
  * Chưa cần API bulk phía server — đủ nhanh với vài trăm bản ghi.
  */
 export async function runBulk<T>(
@@ -10,7 +33,7 @@ export async function runBulk<T>(
 	failedCount: number;
 	results: PromiseSettledResult<T>[];
 }> {
-	const results = await Promise.allSettled(ids.map((id) => fn(id)));
+	const results = await settleAll(ids, fn);
 	const okIds = new Set(
 		ids.filter((_, i) => results[i].status === 'fulfilled'),
 	);

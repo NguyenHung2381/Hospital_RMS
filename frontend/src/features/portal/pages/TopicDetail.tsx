@@ -2,8 +2,8 @@ import UserLayout from '../../../layouts/UserLayout';
 import FilesTab from '../components/FilesTab';
 import InfoTab from '../components/InfoTab';
 import MembersTab from '../components/MembersTab';
-import { ChevLSvg } from '@/assets/icons';
-import { ErrorState, InlineLoading } from '@/shared/components';
+import { ChevLSvg, SendSvg } from '@/assets/icons';
+import { Button, ErrorState, InlineLoading } from '@/shared/components';
 import { useTopicDetail } from '../hooks/useTopicDetail';
 import styles from './TopicDetail.module.css';
 
@@ -60,6 +60,14 @@ export default function TopicDetail() {
 						<ChevLSvg />
 					</button>
 					<h1 className={styles.pageTitle}>Chi tiết đề tài</h1>
+					{topic.allowed_actions?.includes('submit') && (
+						<Button
+							icon={<SendSvg />}
+							onClick={() => void d.handleResubmit()}
+						>
+							Nộp lại
+						</Button>
+					)}
 				</div>
 
 				{d.editBanner && (

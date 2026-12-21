@@ -28,6 +28,8 @@ const questionRules = ({ bulk = false, partial = false } = {}) => {
 			.isFloat({ min: 0.1, max: 999 })
 			.withMessage('Điểm phải từ 0,1 đến 999'),
 		field('options').optional().isArray({ max: 20 }).withMessage('Tối đa 20 phương án'),
+		// exam_answers.selected_option là VARCHAR(255)
+		field('options.*').isLength({ max: 255 }).withMessage('Phương án quá dài (tối đa 255 ký tự)'),
 		field('correct_option')
 			.optional({ values: 'null' })
 			.isString()

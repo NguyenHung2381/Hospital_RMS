@@ -19,6 +19,7 @@ import type {
 	CouncilStatus,
 	ModalType,
 } from '../types/council.type';
+import { runBulk, settleAll } from '@/shared/utils/runBulk';
 import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const LOAD_ERROR = 'Không thể tải danh sách hội đồng';
@@ -138,9 +139,7 @@ export function useCouncils() {
 	const handleBulkDelete = useCallback(async () => {
 		const ids = [...selected];
 		await run(async () => {
-			const results = await Promise.allSettled(ids.map((id) => deleteCouncil(id)));
-			const okIds = new Set(ids.filter((_, i) => results[i].status === 'fulfilled'));
-			const failed = ids.length - okIds.size;
+			const { okIds, failedCount: failed } = await runBulk(ids, deleteCouncil);
 			setCouncils((prev) => prev.filter((c) => !okIds.has(c.id)));
 			setSelected(new Set());
 			setModal(null);
@@ -158,9 +157,7 @@ export function useCouncils() {
 		async (payload: UpdateCouncilPayload) => {
 			const ids = [...selected];
 			await run(async () => {
-				const results = await Promise.allSettled(
-					ids.map((id) => updateCouncil(id, payload)),
-				);
+				const results = await settleAll(ids, (id) => updateCouncil(id, payload));
 				const updated = new Map(
 					results
 						.filter((r): r is PromiseFulfilledResult<Council> => r.status === 'fulfilled')

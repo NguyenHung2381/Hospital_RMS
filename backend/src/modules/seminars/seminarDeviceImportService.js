@@ -363,7 +363,6 @@ const importFromDevice = async (input, actorId) => {
 			department_raw: r.user.department_name,
 			source: 'internal',
 			participation_type: participationType,
-			cme_credits: seminar.grants_cme ? seminar.cme_default_credits : null,
 			notes: 'Nhập từ máy chấm công',
 		})),
 		actorId,

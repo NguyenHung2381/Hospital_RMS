@@ -279,3 +279,31 @@ test('tạo hồ sơ: chặn người trùng, bước rỗng, file không phải
 		(e) => e.statusCode === 400 && /PDF/.test(e.message),
 	);
 });
+
+test('mỗi worker chỉ ký 3 hồ sơ một lúc; người sau chờ, lỗi vẫn nhả chỗ', async () => {
+	const old = db.withTransaction;
+	const release = [];
+	let open = 0;
+	let max = 0;
+	db.withTransaction = async () => {
+		max = Math.max(max, ++open);
+		await new Promise((r) => release.push(r));
+		open--;
+		throw Object.assign(new Error('HSM lỗi'), { statusCode: 502 });
+	};
+	try {
+		const all = Array.from({ length: 5 }, () => service.sign(1, { id: 'A' }).catch((e) => e));
+		const tick = () => new Promise((r) => setImmediate(r));
+		for (let done = 0; done < 5;) {
+			await tick();
+			for (const r of release.splice(0)) {
+				r();
+				done++;
+			}
+		}
+		for (const e of await Promise.all(all)) assert.equal(e.statusCode, 502);
+		assert.equal(max, 3);
+	} finally {
+		db.withTransaction = old;
+	}
+});

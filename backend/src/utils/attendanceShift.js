@@ -239,6 +239,7 @@ const DUTY_NIGHT_END = '05:00';
 const assignDuty = ({ punches, courseOn, groups = [], rule = DUTY_RULE }) => {
 	const sorted = [...punches].sort((x, y) => x.at.getTime() - y.at.getTime());
 	const duties = [];
+	const dutyOuts = new Set();
 	if (!sorted.length) return { duties, groups };
 	const last = dateKeyVN(sorted[sorted.length - 1].at);
 	for (let d = addDays(dateKeyVN(sorted[0].at), -1); d <= last; d = addDays(d, 1)) {
@@ -253,6 +254,7 @@ const assignDuty = ({ punches, courseOn, groups = [], rule = DUTY_RULE }) => {
 		const inFrom = vnDateTime(d, rule.in_from).getTime();
 		const mark1 = sorted.find((p) => p.at.getTime() >= inFrom && p.at.getTime() < outFrom);
 		const mark2 = outs[outs.length - 1];
+		for (const p of outs) dutyOuts.add(p);
 		const late = mark1
 			? lateMin({ start_at: vnDateTime(d, rule.in_to), grace_min: rule.grace_min }, mark1.at)
 			: 0;
@@ -264,7 +266,14 @@ const assignDuty = ({ punches, courseOn, groups = [], rule = DUTY_RULE }) => {
 		});
 	}
 	const dutyDays = new Set(duties.map((x) => x.work_date));
-	return { duties, groups: groups.filter((g) => !dutyDays.has(g.work_date)) };
+	return {
+		duties,
+		groups: groups
+			.filter((g) => !dutyDays.has(g.work_date))
+			// Dấu 2 sau nửa đêm thuộc ca trực hôm trước, không mở thêm dòng tự do cho ngày hôm sau
+			.map((g) => (g.inst ? g : { ...g, punches: g.punches.filter((p) => !dutyOuts.has(p)) }))
+			.filter((g) => g.punches.length),
+	};
 };
 
 // Dòng có giờ bấm trên web (IP / khoảng cách) — không dựng lại được từ lượt chấm
@@ -304,15 +313,23 @@ const usesPunchOf = (r, punches) =>
 	);
 
 /**
- * Dòng tự do nay thừa: ngày đó đã có lịch ca và lượt chấm của dòng đã vào ca / ca trực. Giữ dòng
+ * Dòng tự do nay thừa: lượt chấm của dòng đã vào ca / ca trực, và ngày đó đã có lịch ca hoặc không
+ * còn lượt chấm tự do nào (chỉ có dấu 2 sau nửa đêm của ca trực hôm trước). Giữ dòng
  * có giờ bấm trên web (có IP / khoảng cách — không dựng lại được từ lượt chấm) và dòng mà lượt
  * chấm không vào ca nào (chấm ngoài khung mọi ca) — đó là dấu vết duy nhất của ngày công ấy.
- * @param {{ existing: any[], courseOn: Function, groups: { shift_id: number|null, is_duty?: boolean, punches: { at: Date }[] }[],
+ * @param {{ existing: any[], courseOn: Function, groups: { work_date: string, shift_id: number|null, is_duty?: boolean, punches: { at: Date }[] }[],
  *           from: string, to: string }} a
  *   chỉ xét ngày trong [from, to] — ngoài khoảng này lượt chấm chưa tải đủ
  */
 const supersededFreeRows = ({ existing, courseOn, groups, from, to }) => {
 	const taken = groups.filter((g) => g.is_duty || g.shift_id != null).flatMap((g) => g.punches);
+	const freeDays = new Set(
+		groups.filter((g) => !g.is_duty && g.shift_id == null).map((g) => g.work_date),
+	);
+	const isFreeDay = (day) => {
+		const course = courseOn(day);
+		return !course || (!course.pattern && freeDays.has(day));
+	};
 	return existing.filter(
 		(r) =>
 			r.shift_id == null &&
@@ -320,7 +337,7 @@ const supersededFreeRows = ({ existing, courseOn, groups, from, to }) => {
 			r.work_date >= from &&
 			r.work_date <= to &&
 			!hasWebCheck(r) &&
-			!!courseOn(r.work_date)?.pattern &&
+			!isFreeDay(r.work_date) &&
 			usesPunchOf(r, taken),
 	);
 };

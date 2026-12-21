@@ -37,6 +37,7 @@ courseService.getById = async () => ({
 	is_public_registration: true,
 	enrollment_open: true,
 });
+courseEnrollmentService.assertCanRegisterNew = async () => {};
 courseEnrollmentService.registerTrainee = async () => ({ id: 'GD1' });
 require('../../src/modules/training/trainees/traineeService').create = async () => ({
 	id: 'HV-NEW',

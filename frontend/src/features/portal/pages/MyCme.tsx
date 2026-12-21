@@ -1,8 +1,8 @@
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BarChartSvg, CalendarSvg, DownloadSvg, FileTextSvg, PaperclipSvg, PlusSvg, QrSvg, UploadSvg, XSvg } from '@/assets/icons';
-import { Badge, Button, Card, EmptyState, InlineLoading, confirmDialog } from '@/shared/components';
+import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading, confirmDialog } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import UserLayout from '../../../layouts/UserLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
@@ -27,6 +27,7 @@ import {
 import styles from './SelfService.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
 import { CustomValuesInline, useFormConfig } from '@/shared/formConfig';
+import { useLoadedData } from '@/shared/hooks/useLoadedData';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { Pagination } from '@/shared/components/Table/Pagination';
 
@@ -36,6 +37,8 @@ const APPROVAL_TONE = { pending: 'amber', approved: 'green', rejected: 'red' } a
 const YEARS = Array.from({ length: 5 }, (_, i) => THIS_YEAR - i);
 
 type Tab = 'seminars' | 'records';
+
+const LOAD_ERROR = 'Không thể tải dữ liệu CME';
 
 export default function MyCme() {
 	// Trường tùy chỉnh khi tự khai CME (Cấu hình form 'cme_record')
@@ -47,10 +50,18 @@ export default function MyCme() {
 	const setTab = (t: Tab) => setParams({ tab: t }, { replace: true });
 	const [year, setYear] = useState<number | 'all'>('all');
 	const allYears = year === 'all';
-	const [data, setData] = useState<Data | null>(null);
+	const {
+		data,
+		loadFailed,
+		refreshData: load,
+	} = useLoadedData<Data | null>({
+		load: () => getMyCme(year),
+		initial: null,
+		loadError: LOAD_ERROR,
+		filters: [year],
+	});
 	const semPg = useClientPaging(data?.seminars ?? []);
 	const recPg = useClientPaging(data?.records ?? []);
-	const [error, setError] = useState('');
 	const [exporting, setExporting] = useState(false);
 	const [exportError, setExportError] = useState('');
 	const [editing, setEditing] = useState<MyCmeRecord | null | 'new'>(null);
@@ -59,12 +70,6 @@ export default function MyCme() {
 		getMyCmeCategories().then(setCategories).catch(() => {});
 	}, []);
 
-	const load = useCallback(() => {
-		getMyCme(year)
-			.then(setData)
-			.catch((err) => setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu CME'));
-	}, [year]);
-	useEffect(load, [load]);
 	useRealtimeUpdate(['seminar', 'cme_record', 'cme_requirement'], load);
 
 	const handleDelete = async (id: string) => {
@@ -167,15 +172,10 @@ export default function MyCme() {
 				</div>
 			}
 		>
-			{error && (
-				<EmptyState
-					title='Không thể tải dữ liệu'
-					desc={error}
-				/>
-			)}
-			{!data && !error && <InlineLoading />}
+			{loadFailed && <ErrorState desc={LOAD_ERROR} onRetry={load} />}
+			{!data && !loadFailed && <InlineLoading />}
 
-			{data && (
+			{data && !loadFailed && (
 				<div className={styles.stack}>
 					<MyCmeCycleCard cycle={data.cycle} />
 

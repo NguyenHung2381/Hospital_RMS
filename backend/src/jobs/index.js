@@ -12,6 +12,7 @@ const practiceReminderService = require('../modules/training/courses/practiceRem
 const docCheckWorker = require('../modules/training/registration/docCheck/docCheckWorker');
 const holidaySyncJob = require('./holidaySyncJob');
 const tmpUploadCleanupJob = require('./tmpUploadCleanupJob');
+const mailService = require('../modules/notifications/mailService');
 const logger = require('../config/logger');
 const { VN_TZ } = require('../utils/dbTime');
 
@@ -66,6 +67,8 @@ const start = () => {
 		['15 5 * * 1', 'holiday_sync', holidaySyncJob.runJob],
 		// Mỗi giờ (phút 50): xóa file tạm upload công khai bị bỏ lại > 6 giờ (uploads/_tmp/public)
 		['50 * * * *', 'tmp_upload_cleanup', tmpUploadCleanupJob.run],
+		// Mỗi phút: gửi lại thư lỗi tới hạn, thư còn lại của tiến trình đã dừng (mail_outbox)
+		['* * * * *', 'mail_outbox', mailService.flushOutbox],
 	];
 	for (const [expr, name, fn] of SCHEDULE)
 		cron.schedule(expr, runSafely(name, fn), { timezone: TZ });

@@ -1,3 +1,4 @@
+import { settleAll } from '@/shared/utils/runBulk';
 import { notify } from '@/shared/utils/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -347,19 +348,8 @@ export function useApproval(): ApprovalState {
 				action === 'approve'
 					? approveTopic(id, bulkComment.trim() || undefined, sign)
 					: rejectTopic(id, bulkComment.trim(), sign);
-			// Có ký số: gọi lần lượt (mỗi phiếu một lần ký qua HSM, không dồn cùng lúc);
-			// không ký: gửi song song như trước
-			let results: PromiseSettledResult<unknown>[];
-			if (sign) {
-				results = [];
-				for (const id of targetIds) {
-					try {
-						results.push({ status: 'fulfilled', value: await decide(id) });
-					} catch (reason) {
-						results.push({ status: 'rejected', reason });
-					}
-				}
-			} else results = await Promise.allSettled(targetIds.map(decide));
+			// Có ký số: gọi lần lượt (mỗi phiếu một lần ký qua HSM, không dồn cùng lúc)
+			const results = await settleAll<string, unknown>(targetIds, decide, sign ? 1 : undefined);
 			const okIds = new Set(
 				targetIds.filter((_, i) => results[i].status === 'fulfilled'),
 			);

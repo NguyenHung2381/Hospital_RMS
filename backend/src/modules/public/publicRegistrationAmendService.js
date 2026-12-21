@@ -237,7 +237,10 @@ const amend = async (reg, data, custom, opts = {}) => {
 					amendment_count = amendment_count + 1,
 					amended_at = ${nowSql},
 					updated_at = ${nowSql}
-				WHERE enrollment_id = @id AND amendment_count = @count`);
+				WHERE enrollment_id = @id AND amendment_count = @count
+					-- Đơn vừa được duyệt trong lúc đang sửa ⇒ không ghi đè nội dung đã duyệt
+					AND EXISTS (SELECT 1 FROM course_enrollments e WHERE e.id = @id
+						AND e.status IN (${AMEND_STATUSES.map((s) => `'${s}'`).join(', ')}) FOR SHARE)`);
 		if (!up.rowsAffected?.[0]) throw httpError(409, CONFLICT);
 		await tx
 			.request()

@@ -234,7 +234,10 @@ const fieldSets = (req, data) => {
 
 // extraSets: câu SET thêm chạy cùng 1 lệnh UPDATE (vd. updateMine đưa về 'pending') —
 // tránh broadcast trạng thái cũ giữa 2 lệnh.
-const update = async (id, data, actorId, { extraSets = [] } = {}) => {
+// notApproved: ghi của chính người khai — bản ghi vừa được duyệt giữa lúc kiểm và lúc ghi thì 409.
+const NOT_APPROVED = " AND approval_status <> 'approved'";
+const APPROVED_MSG = 'Ghi nhận đã được duyệt, không thể sửa hoặc xóa';
+const update = async (id, data, actorId, { extraSets = [], notApproved = false } = {}) => {
 	const pool = await getPool();
 	const req = pool
 		.request()
@@ -246,8 +249,13 @@ const update = async (id, data, actorId, { extraSets = [] } = {}) => {
 		...extraSets,
 		...fieldSets(req, data),
 	];
-	const r = await req.query(`UPDATE cme_records SET ${sets.join(', ')} WHERE id = @id`);
-	if (!r.rowsAffected[0]) return null;
+	const r = await req.query(
+		`UPDATE cme_records SET ${sets.join(', ')} WHERE id = @id${notApproved ? NOT_APPROVED : ''}`,
+	);
+	if (!r.rowsAffected[0]) {
+		if (notApproved) throw httpError(409, APPROVED_MSG);
+		return null;
+	}
 	broadcast('update', { entity: 'cme_record' });
 	return getById(id);
 };
@@ -307,13 +315,20 @@ const updateMany = async (ids, data, actorId) => {
 	return { updated: r.rowsAffected[0] };
 };
 
-const remove = async (id, actorId) => {
+const remove = async (id, actorId, { notApproved = false } = {}) => {
 	const pool = await getPool();
 	// Xoá và lấy minh chứng của dòng vừa xoá trong 1 câu (như removeMany)
 	const row = await pool
 		.request()
 		.input('id', sql.VarChar(20), id)
-		.query(deleteReturning('DELETE FROM cme_records', 'id = @id', 'old.evidence_file_id'));
+		.query(
+			deleteReturning(
+				'DELETE FROM cme_records',
+				`id = @id${notApproved ? NOT_APPROVED : ''}`,
+				'old.evidence_file_id',
+			),
+		);
+	if (notApproved && !row.recordset.length) throw httpError(409, APPROVED_MSG);
 	if (row.recordset[0]?.evidence_file_id) {
 		await trainingFileService.softDelete(row.recordset[0].evidence_file_id, actorId);
 	}
@@ -391,8 +406,7 @@ const assertEditableMine = async (id, userId) => {
 	// Dòng tự động từ khóa học (courseCmeService) — theo giấy chứng nhận / khóa điểm, không tự sửa
 	if (rec.source_type)
 		throw httpError(409, 'Ghi nhận CME tự động từ khóa học, không thể sửa hoặc xóa');
-	if (rec.approval_status === 'approved')
-		throw httpError(409, 'Ghi nhận đã được duyệt, không thể sửa hoặc xóa');
+	if (rec.approval_status === 'approved') throw httpError(409, APPROVED_MSG);
 	return rec;
 };
 
@@ -413,6 +427,7 @@ const updateMine = async (id, data, userId) => {
 	// Không gửi credits = giữ nguyên; gửi rỗng / null = xóa số đã khai (về 0)
 	if (credits !== undefined) safe.credits = selfCredits(credits);
 	return update(id, safe, userId, {
+		notApproved: true,
 		extraSets: [
 			"approval_status = 'pending'",
 			'reviewed_by = NULL',
@@ -424,7 +439,7 @@ const updateMine = async (id, data, userId) => {
 
 const removeMine = async (id, userId) => {
 	await assertEditableMine(id, userId);
-	return remove(id, userId);
+	return remove(id, userId, { notApproved: true });
 };
 
 const addEvidenceMine = async (id, file, userId) => {

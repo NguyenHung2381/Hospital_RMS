@@ -32,6 +32,7 @@ const { parseDuration, toDays } = require('../../../utils/trainingDuration');
 const { todayVN } = require('../../../utils/vnDate');
 const logger = require('../../../config/logger');
 const rotationService = require('./enrollmentRotationService');
+const { unresolvedFailSql } = require('./certificateRepository');
 const { fillPracticeDefaults } = require('./enrollmentProgramService');
 const { notifyCompleted } = require('./practiceCompletionService');
 const { nextPracticeCode } = require('./practiceCodeService');
@@ -178,84 +179,106 @@ const arrangeOne = async (
 	if (!e.program_id) throw httpError(400, 'Hồ sơ chưa chọn chương trình.');
 
 	await buildTemplates([e.program_id], actorId);
-	const carried = carryOver ? await rotationService.carryOver(enrollmentId, actorId) : 0;
-	// 409 nếu đã có vòng mà không replace; replace giữ vòng đã có kết quả
-	await rotationService.generate(enrollmentId, { replace: replace || carried > 0 }, actorId);
-	const kept = (
-		await pool
-			.request()
-			.input('id', sql.VarChar(20), enrollmentId)
-			.query(
-				"SELECT id, start_date, end_date FROM enrollment_rotations WHERE enrollment_id = @id AND result <> 'pending' ORDER BY start_date, seq",
-			)
-	).recordset.map((k) => ({ id: k.id, start_date: day(k.start_date), end_date: day(k.end_date) }));
-	const keptEnd = kept
-		.map((k) => k.end_date)
-		.filter(Boolean)
-		.sort()
-		.at(-1);
-	const afterKept = keptEnd && new Date(Date.parse(keptEnd) + 86400000).toISOString().slice(0, 10);
-	const start = day(startDate) || afterKept || day(e.start_date) || day(todayVN());
-
 	const [eligibleOnly, maxLoad] = await Promise.all([
 		rotationService.mentorEligibleOnly(),
 		rotationService.maxMentorLoad(),
 	]);
-	const [rows, rounds, busyRes, mentors] = await Promise.all([
-		pool
+	// Xoá lịch cũ, sinh vòng, xếp lịch, ghi hồ sơ trong 1 transaction: lỗi ở bước nào (vd vòng chưa có
+	// thời lượng) thì lịch cũ còn nguyên, không để lại hồ sơ ghi dở.
+	return withActorTransaction(actorId, async (tx) => {
+		const carried = carryOver ? await rotationService.carryOver(enrollmentId, actorId, tx) : 0;
+		// 409 nếu đã có vòng mà không replace; replace giữ vòng đã có kết quả
+		await rotationService.generateInTx(
+			tx,
+			enrollmentId,
+			{ replace: replace || carried > 0 },
+			actorId,
+		);
+		const kept = (
+			await tx
+				.request()
+				.input('id', sql.VarChar(20), enrollmentId)
+				.query(
+					"SELECT id, start_date, end_date FROM enrollment_rotations WHERE enrollment_id = @id AND result <> 'pending' ORDER BY start_date, seq",
+				)
+		).recordset.map((k) => ({
+			id: k.id,
+			start_date: day(k.start_date),
+			end_date: day(k.end_date),
+		}));
+		const keptEnd = kept
+			.map((k) => k.end_date)
+			.filter(Boolean)
+			.sort()
+			.at(-1);
+		const afterKept =
+			keptEnd && new Date(Date.parse(keptEnd) + 86400000).toISOString().slice(0, 10);
+		const start = day(startDate) || afterKept || day(e.start_date) || day(todayVN());
+
+		// Lần lượt, không Promise.all: mọi câu đi trên 1 kết nối của giao dịch
+		const rows = await tx
 			.request()
 			.input('id', sql.VarChar(20), enrollmentId)
 			.query(
 				"SELECT id, lesson_id, duration_text, department_id FROM enrollment_rotations WHERE enrollment_id = @id AND result = 'pending' ORDER BY seq",
-			),
-		rotationService.loadRounds(pool, e.program_id),
+			);
+		const rounds = await rotationService.loadRounds(tx, e.program_id);
 		// Vòng của học viên khác còn đang / sẽ học từ ngày bắt đầu trở đi
-		pool.request().input('id', sql.VarChar(20), enrollmentId).input('start', sql.Date, start)
-			.query(`
+		const busyRes = await tx
+			.request()
+			.input('id', sql.VarChar(20), enrollmentId)
+			.input('start', sql.Date, start).query(`
         SELECT r.enrollment_id, r.department_id, r.mentor_user_id, r.start_date, r.end_date
         FROM enrollment_rotations r
         JOIN course_enrollments e ON e.id = r.enrollment_id
         WHERE r.enrollment_id <> @id AND r.start_date IS NOT NULL AND r.end_date >= @start
-          AND r.result <> 'fail' AND COALESCE(e.progress_status, 'in_progress') <> 'dropped'`),
-		loadMentorCandidates(pool, isDoctorProgram(e.program_code), eligibleOnly),
-	]);
-	const busy = busyRes.recordset.map((b) => ({
-		...b,
-		start_date: day(b.start_date),
-		end_date: day(b.end_date),
-	}));
-	const plan = arrangeRotations(
-		rows.recordset,
-		new Map(rounds.map((x) => [x.id, x])),
-		start,
-		busy,
-		firstLessonId,
-	);
-	if (!plan)
-		throw httpError(
-			400,
-			'Có vòng chưa có thời lượng — nhập thời lượng vòng ở màn Chương trình đào tạo.',
+          AND r.result <> 'fail' AND COALESCE(e.progress_status, 'in_progress') <> 'dropped'`);
+		const mentors = await loadMentorCandidates(tx, isDoctorProgram(e.program_code), eligibleOnly);
+		const busy = busyRes.recordset.map((b) => ({
+			...b,
+			start_date: day(b.start_date),
+			end_date: day(b.end_date),
+		}));
+		const plan = arrangeRotations(
+			rows.recordset,
+			new Map(rounds.map((x) => [x.id, x])),
+			start,
+			busy,
+			firstLessonId,
 		);
+		if (!plan)
+			throw httpError(
+				400,
+				'Có vòng chưa có thời lượng — nhập thời lượng vòng ở màn Chương trình đào tạo.',
+			);
 
-	// Lĩnh vực / hình thức hành nghề: mặc định của chương trình (danh mục) trước,
-	// ô còn trống thì lấy cách ghi hay gặp nhất của cùng chương trình trong sổ
-	await fillPracticeDefaults(enrollmentId);
-	const usual = (
-		await pool
-			.request()
-			.input('program_id', sql.VarChar(20), e.program_id)
-			.input('id', sql.VarChar(20), enrollmentId).query(`
+		// Lĩnh vực / hình thức hành nghề: mặc định của chương trình (danh mục) trước,
+		// ô còn trống thì lấy cách ghi hay gặp nhất của cùng chương trình trong sổ
+		await fillPracticeDefaults(enrollmentId, { tx });
+		const usual = (
+			await tx
+				.request()
+				.input('program_id', sql.VarChar(20), e.program_id)
+				.input('id', sql.VarChar(20), enrollmentId).query(`
         SELECT professional_field, practice_form FROM course_enrollments
         WHERE program_id = @program_id AND id <> @id AND professional_field IS NOT NULL AND practice_form IS NOT NULL
         GROUP BY professional_field, practice_form ORDER BY COUNT(*) DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`)
-	).recordset[0];
+		).recordset[0];
 
-	// Ghi lịch + mã thực hành + hồ sơ trong 1 transaction: câu nào lỗi thì không để
-	// lại hồ sơ ghi dở (vd. đã có mã thực hành mà học viên chưa ghi legacy_code).
-	await withActorTransaction(actorId, (tx) =>
-		writeSchedule(tx, { e, kept, keptEnd, plan, start, busy, mentors, maxLoad, usual, actorId }),
-	);
-	return { rotations: plan.length };
+		await writeSchedule(tx, {
+			e,
+			kept,
+			keptEnd,
+			plan,
+			start,
+			busy,
+			mentors,
+			maxLoad,
+			usual,
+			actorId,
+		});
+		return { rotations: plan.length };
+	});
 };
 
 const writeSchedule = async (
@@ -391,12 +414,7 @@ const completeFinished = async () => {
       AND EXISTS (SELECT 1 FROM enrollment_rotations r WHERE r.enrollment_id = course_enrollments.id)
       AND NOT EXISTS (SELECT 1 FROM enrollment_rotations p
                       WHERE p.enrollment_id = course_enrollments.id AND p.result = 'pending')
-      AND NOT EXISTS (
-        SELECT 1 FROM enrollment_rotations f
-        WHERE f.enrollment_id = course_enrollments.id AND f.result = 'fail'
-          AND NOT EXISTS (SELECT 1 FROM enrollment_rotations x
-                          WHERE x.enrollment_id = f.enrollment_id AND x.lesson_id = f.lesson_id
-                            AND x.attempt_no > f.attempt_no))`,
+      AND NOT ${unresolvedFailSql('course_enrollments.id')}`,
 				'id',
 			),
 		);
@@ -415,6 +433,6 @@ module.exports = {
 	arrangeOne,
 	arrangeCourse,
 	completeFinished,
-	// Cho test-integration (arrangeOne chạy song song nhiều câu, không chạy được trong 1 tx test)
+	// Cho test-integration
 	loadMentorCandidates,
 };

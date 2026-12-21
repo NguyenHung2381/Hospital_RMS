@@ -9,6 +9,7 @@ const topicMemberService = require('../topics/topicMemberService');
 const formCustomValueService = require('../forms/formCustomValueService');
 const courseRegistration = require('./publicCourseRegistrationService');
 const { norm } = require('../../utils/vietnameseText');
+const { normalizePhone } = require('../../utils/phone');
 const { formatDuration } = require('../../utils/trainingDuration');
 const fileService = require('../topics/fileService');
 const trainingFileService = require('../training/trainingFileService');
@@ -114,7 +115,7 @@ const lookupResults = async (nationalId, dob, fullName) => {
     JOIN course_enrollments e ON e.trainee_id = t.id
     JOIN courses c ON c.id = e.course_id
     LEFT JOIN grades g ON g.enrollment_id = e.id AND g.subject_id IS NULL
-    LEFT JOIN certificates cert ON cert.enrollment_id = e.id
+    LEFT JOIN certificates cert ON cert.enrollment_id = e.id AND cert.status = 'active'
     WHERE t.national_id = @national_id AND CAST(t.dob AS DATE) = @dob
     ORDER BY e.registered_at DESC
   `);
@@ -319,11 +320,6 @@ const normalizeEmail = (v) =>
 	String(v ?? '')
 		.trim()
 		.toLowerCase();
-const normalizePhone = (v) => {
-	const digits = String(v ?? '').replace(/\D/g, '');
-	// 0912345678 ≡ 84912345678 ≡ +84 912 345 678
-	return digits.startsWith('84') ? `0${digits.slice(2)}` : digits;
-};
 
 const getTopicStatus = async (topicId, contact) => {
 	const email = normalizeEmail(contact);

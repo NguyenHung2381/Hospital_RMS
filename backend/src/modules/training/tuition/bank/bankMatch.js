@@ -28,6 +28,9 @@ const extractCodes = (content) => {
 	return [...new Set(found)];
 };
 
+/** Số tài khoản chỉ giữ chữ / số: '0011-001 234' và '0011001234' là một. */
+const normalizeAccountNo = (s) => String(s ?? '').replace(/[^0-9A-Za-z]/g, '');
+
 /**
  * Chuẩn hoá 1 giao dịch bộ chuyển đổi trả về. Giao dịch hỏng ⇒ { error }.
  * @param {import('./providers').BankTxn} t
@@ -49,7 +52,7 @@ const normalizeTxn = (t) => {
 			external_id: externalId,
 			amount,
 			content: String(t.content ?? '').slice(0, 500),
-			account_no: t.account_no ? String(t.account_no).replace(/\s+/g, '').slice(0, 30) : null,
+			account_no: t.account_no ? normalizeAccountNo(t.account_no).slice(0, 30) || null : null,
 			time,
 			direction: t.direction === 'debit' ? 'debit' : 'credit',
 		},
@@ -90,4 +93,4 @@ const decide = ({ codes, row, item, amount, autoConfirm, manual = false }) => {
 	return { action: 'apply' };
 };
 
-module.exports = { squash, extractCodes, normalizeTxn, decide, REASONS };
+module.exports = { squash, normalizeAccountNo, extractCodes, normalizeTxn, decide, REASONS };

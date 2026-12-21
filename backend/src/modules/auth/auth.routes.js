@@ -22,7 +22,9 @@ const authLimiter = ({ message, ...opts }) =>
 
 const loginLimiter = authLimiter({
 	name: 'login',
-	limit: 10, // tối đa 10 lần thử đăng nhập / IP / cửa sổ thời gian
+	limit: 10, // tối đa 10 lần đăng nhập SAI / IP / cửa sổ thời gian
+	// Cả lớp / cả khoa đi chung 1 IP NAT: lần đăng nhập đúng không tính
+	skipSuccessfulRequests: true,
 	// Trả kèm số giây còn lại tới khi cửa sổ reset để client đếm ngược.
 	handler: (req, res, next, options) => {
 		const resetTime = req.rateLimit?.resetTime;

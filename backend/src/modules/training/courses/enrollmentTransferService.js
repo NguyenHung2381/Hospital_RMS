@@ -21,6 +21,7 @@ const programClassService = require('./programClassService');
 const admissionEmail = require('./admissionEmail');
 const traineeAccountService = require('../trainees/traineeAccountService');
 const enrollmentEventService = require('./enrollmentEventService');
+const { assertNotLecturerOfCourse } = require('./courseEnrollmentService');
 const { ASSIGNED_EXISTS_SQL, courseScope } = require('./coursePolicy');
 
 const { roomOf, classIdOf } = programClassService;
@@ -207,6 +208,8 @@ const transfer = async (enrollmentId, { courseId, classId = null }, actor) => {
 		if (!course.has_program) throw httpError(409, 'Khóa đích không có chương trình của học viên.');
 		if (course.dup)
 			throw httpError(409, `${e.trainee_name} đã có hồ sơ chương trình này ở khóa đích.`);
+
+		await assertNotLecturerOfCourse(courseId, e.trainee_id, tx);
 
 		const found = Object.keys(STARTED_LABELS).filter((k) => Number(course[k]) > 0);
 		if (found.length)

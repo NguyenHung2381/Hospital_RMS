@@ -1,7 +1,7 @@
 import { RowAction, RowActions, SearchInput } from '@/shared/components/Table/TableToolbar';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import { formatDateVN } from '../../../shared/utils/formatDate';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckSvg, ChevLSvg, ChevRSvg, DownloadSvg, EditSvg, InfoSvg, FilePdfSvg, FileTextSvg, PaperclipSvg, PlusSvg, TrashSvg, UploadSvg, XCircleSvg, XSvg } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
@@ -9,6 +9,7 @@ import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
 import {
 	Badge,
 	DatePicker,
+	ErrorState,
 	FileDropzone,
 	HelpTip,
 	Modal,
@@ -26,6 +27,8 @@ import { notify } from '@/shared/utils/feedback';
 import { InlineLoading } from '../../../shared/components/Loading';
 import sel from '@/shared/components/Table/RowSelect.module.css';
 import { BulkButton, BulkDeleteModal, SelectCheckbox, SelectionBar } from '@/shared/components/Table/RowSelect';
+import { settleAll } from '@/shared/utils/runBulk';
+import { useLoadedData } from '@/shared/hooks/useLoadedData';
 import { useRowSelection } from '@/shared/hooks/useRowSelection';
 import { apiClient } from '../../../shared/api/axios';
 import {
@@ -931,7 +934,7 @@ function CompleteStaffModal({
 		}
 		setBusy(true);
 		setError('');
-		const results = await Promise.allSettled(changes.map((c) => updateUser(c.u.id, c.payload)));
+		const results = await settleAll(changes, (c) => updateUser(c.u.id, c.payload));
 		setBusy(false);
 		const updated = changes
 			.filter((_, i) => results[i].status === 'fulfilled')
@@ -1864,7 +1867,6 @@ export default function CmeManualRecords() {
 	const cmeCfg = useFormConfig('cme_record', 'portal');
 	// null = tất cả các năm
 	const [year, setYear] = useState<number | null>(THIS_YEAR);
-	const [records, setRecords] = useState<CmeRecord[]>([]);
 	const [users, setUsers] = useState<SimpleUser[]>([]);
 	const [categories, setCategories] = useState<CmeCreditCategory[]>([]);
 	const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
@@ -1888,12 +1890,20 @@ export default function CmeManualRecords() {
 	// Duyệt 1 bản ghi kèm nhập tín chỉ (người dùng tự khai không nhập tín chỉ)
 	const [approving, setApproving] = useState<CmeRecord | null>(null);
 	const [approveCredits, setApproveCredits] = useState('');
-	const [loading, setLoading] = useState(true);
 	const [editing, setEditing] = useState<CmeRecord | null | 'new'>(null);
 	const [showImport, setShowImport] = useState(false);
 	const [deletingId, setDeletingId] = useState<string | null>(null);
-	const [refreshKey, setRefreshKey] = useState(0);
-	const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
+	const {
+		data: records,
+		isLoadingData: loading,
+		loadFailed,
+		refreshData: refresh,
+	} = useLoadedData<CmeRecord[]>({
+		load: () => getCmeRecords({ year: year ?? undefined }).then((r) => r.data),
+		initial: [],
+		loadError: 'Không thể tải ghi nhận CME',
+		filters: [year],
+	});
 	useRealtimeUpdate('cme_record', refresh);
 
 	useEffect(() => {
@@ -1901,16 +1911,6 @@ export default function CmeManualRecords() {
 		getCmeCreditCategories().then((r) => setCategories(r.data)).catch(() => {});
 		getCmeCreditGroups().then((r) => setGroups(r.data)).catch(() => {});
 	}, []);
-
-	useEffect(() => {
-		const load = () => {
-			setLoading(true);
-			getCmeRecords({ year: year ?? undefined })
-				.then((r) => setRecords(r.data))
-				.finally(() => setLoading(false));
-		};
-		load();
-	}, [year, refreshKey]);
 
 	const departments = useMemo(
 		() =>
@@ -1991,7 +1991,7 @@ export default function CmeManualRecords() {
 
 	const runBulk = async (recs: CmeRecord[], fn: (id: string) => Promise<unknown>) => {
 		setBulkBusy(true);
-		const results = await Promise.allSettled(recs.map((r) => fn(r.id)));
+		const results = await settleAll(recs, (r) => fn(r.id));
 		setBulkBusy(false);
 		rowSel.clearSelection();
 		const failed = recs.filter((_, i) => results[i].status === 'rejected');
@@ -2203,6 +2203,8 @@ export default function CmeManualRecords() {
 
 				{loading ? (
 					<InlineLoading />
+				) : loadFailed ? (
+					<ErrorState desc='Không thể tải ghi nhận CME' onRetry={refresh} />
 				) : filtered.length === 0 ? (
 					<div className={styles.emptyState}>
 						<div className={styles.emptyTitle}>

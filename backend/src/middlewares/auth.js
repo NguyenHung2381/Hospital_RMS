@@ -4,6 +4,7 @@ const permCache = require('../permissions/permissionCache');
 const userStatusCache = require('../permissions/userStatusCache');
 const { isKnownKey } = require('../permissions/catalog');
 const logger = require('../config/logger');
+const { todayKeyVN } = require('../utils/vnDate');
 const { twoFactorState } = require('../permissions/twoFactorPolicy');
 const tempPasswordPolicy = require('../permissions/tempPasswordPolicy');
 
@@ -57,7 +58,7 @@ const verifySession = async (id, tv) => {
 	if ((tv ?? 0) !== status.tokenVersion) {
 		return { error: 'Phiên đăng nhập đã hết hiệu lực, vui lòng đăng nhập lại' };
 	}
-	if (status.accountExpiresAt && new Date(status.accountExpiresAt) < new Date()) {
+	if (status.accountExpiresAt && status.accountExpiresAt < todayKeyVN()) {
 		return { error: 'Tài khoản đã hết hạn sử dụng (đợt nghiên cứu đã kết thúc)' };
 	}
 	// Phiên mở bằng mật khẩu tạm mà tới hạn vẫn chưa đổi: chặn luôn, không để

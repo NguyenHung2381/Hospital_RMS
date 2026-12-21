@@ -11,7 +11,9 @@ const { utcColInVnDaysSql, utcColVnWallSql, utcNowSql } = require('../../utils/d
 
 const MAX_DAYS = 93;
 const MAX_DAY_ROWS = 5000;
-const MAX_PUNCH_ROWS = 50000;
+// File Excel dựng trong bộ nhớ worker (heap 256 MB): đo 15.000 lượt mất 3 giây, 25.000 lượt thì sập
+const MAX_PUNCH_ROWS = 10000;
+const TOO_MUCH = 'Dữ liệu quá lớn để xuất một lần — thu hẹp khoảng ngày, hoặc chọn máy / khóa học';
 
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -37,6 +39,15 @@ const punchesCte = (q, req) => {
 		where.push(
 			`p.device_id IN (SELECT d.id FROM attendance_devices d WHERE ${trainingDeviceSql('d')})`,
 		);
+	// Lọc sơ bộ học viên của khóa / chương trình trước khi cắt số dòng; lọc đúng theo ngày ở filterByEnrollment
+	if (q.course_id || q.program_id) {
+		req.input('course_id', sql.VarChar(20), q.course_id || null);
+		req.input('program_id', sql.VarChar(20), q.program_id || null);
+		where.push(`COALESCE(p.trainee_id, CASE WHEN p.pin ~ '^[0-9]{8}$' THEN 'HV' || p.pin END) IN (
+        SELECT e.trainee_id FROM course_enrollments e
+        WHERE (CAST(@course_id AS varchar) IS NULL OR e.course_id = @course_id)
+          AND (CAST(@program_id AS varchar) IS NULL OR e.program_id = @program_id))`);
+	}
 	return `
     WITH p AS (
       SELECT p.id, p.pin, p.device_id, p.trainee_id, p.punched_at, p.match_status, p.verify_mode,
@@ -228,8 +239,8 @@ const listPunchDetails = async (q) => {
 	assertRange(q);
 	const pool = await getPool();
 	const req = pool.request();
-	return (
-		await req.input('limit', sql.Int, MAX_PUNCH_ROWS).query(`${punchesCte(q, req)}
+	const rows = (
+		await req.input('limit', sql.Int, MAX_PUNCH_ROWS + 1).query(`${punchesCte(q, req)}
       SELECT to_char(p.vn_at, 'YYYY-MM-DD') AS work_date, to_char(p.vn_at, 'HH24:MI:SS') AS punch_time,
              p.pin, t.id AS trainee_id, t.full_name AS trainee_name, ${punchResultSql('p', 't')} AS result, p.verify_mode,
              COALESCE(d.name, d.serial_no) AS device_name, ${PUNCH_SHIFT_COLS}
@@ -240,6 +251,8 @@ const listPunchDetails = async (q) => {
       ORDER BY p.vn_at, p.pin
       LIMIT @limit`)
 	).recordset;
+	if (rows.length > MAX_PUNCH_ROWS) throw httpError(400, TOO_MUCH);
+	return rows;
 };
 
 const deviceLabel = async (deviceId) => {
@@ -261,6 +274,7 @@ const getExportData = async (q) => {
 		listPunchDetails(q),
 		deviceLabel(q.device_id),
 	]);
+	if (sheet.truncated) throw httpError(400, TOO_MUCH);
 	const days = /** @type {typeof sheet.rows} */ (filterByEnrollment(sheet.rows, q));
 	const kept = new Set(days.map((r) => `${r.work_date}|${r.pin}`));
 	const punches =

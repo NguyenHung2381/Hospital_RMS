@@ -47,7 +47,8 @@ export default function MyTeachingGrades() {
 				</Button>
 			}
 		>
-			{error ? (
+			{/* Tải lại (realtime) lỗi thì giữ bảng: gỡ bảng là mất điểm đang gõ */}
+			{error && !book ? (
 				<EmptyState
 					title='Không thể mở bảng điểm'
 					desc={error}

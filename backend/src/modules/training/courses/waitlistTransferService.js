@@ -9,9 +9,12 @@ const { getPool, sql, jsonValues, nowSql, withTransaction } = require('../../../
 const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const { scopeOf } = require('../../../permissions/authz');
+const courseService = require('./courseService');
 const programClassService = require('./programClassService');
 const admissionEmail = require('./admissionEmail');
 const traineeAccountService = require('../trainees/traineeAccountService');
+const enrollmentEventService = require('./enrollmentEventService');
+const { assertNotLecturerOfCourse } = require('./courseEnrollmentService');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
 const { assertCourseApprovable } = require('./courseStateGuards');
 const logger = require('../../../config/logger');
@@ -106,11 +109,11 @@ const transfer = async (courseId, enrollmentIds, actorId) => {
 	const moved = [];
 	const added = new Map(); // class_id → [program_id, số người, class_id], để báo lớp vừa đủ sĩ số
 	const toClass = new Map(); // class_id ghi vào hồ sơ ('' = lớp 1) → [mã hồ sơ]
+	const fromCourse = new Map(); // tên khóa cũ → [mã hồ sơ], để ghi lịch sử
 	const full = []; // hồ sơ không chuyển được vì lớp hết chỗ
 	// Chuyển từ danh sách chờ = duyệt vào lớp ⇒ cùng chặn như decideEnrollment: khóa đã kết thúc
-	// / đã chốt sổ không nhận thêm ai (QA 2026-12-08). require trong hàm: tránh vòng lặp require.
-	const { getById } = require('./courseService');
-	const course = await getById(courseId);
+	// / đã chốt sổ không nhận thêm ai (QA 2026-12-08).
+	const course = await courseService.getById(courseId);
 	if (!course) throw httpError(404, 'Khóa học không tồn tại.');
 	assertCourseApprovable(course);
 	await withTransaction(async (tx) => {
@@ -136,8 +139,14 @@ const transfer = async (courseId, enrollmentIds, actorId) => {
 				full.push(e.trainee_name);
 				continue;
 			}
+			await assertNotLecturerOfCourse(courseId, e.trainee_id, tx).catch((err) => {
+				// Chuyển nhiều người 1 lần: nói rõ ai để bỏ chọn người đó
+				if (err.statusCode === 400) err.message = `${e.trainee_name}: ${err.message}`;
+				throw err;
+			});
 			k.room -= 1;
 			moved.push(e.id);
+			fromCourse.set(e.from_course_name, [...(fromCourse.get(e.from_course_name) ?? []), e.id]);
 			const cid = programClassService.classIdOf(k) ?? '';
 			toClass.set(cid, [...(toClass.get(cid) ?? []), e.id]);
 			const [, n = 0] = added.get(k.class_id) ?? [];
@@ -165,6 +174,8 @@ const transfer = async (courseId, enrollmentIds, actorId) => {
 	});
 	broadcast('update', { entity: 'course' });
 	broadcast('update', { entity: 'course_enrollment' });
+	for (const [from, ids] of fromCourse)
+		await enrollmentEventService.record(ids, 'transfer', { from, to: course.name, actorId });
 	// Cấp tài khoản trước khi dựng thư trúng tuyển (thư ghi thông tin đăng nhập)
 	await traineeAccountService.grantForEnrollments(moved, actorId);
 	// Vào lớp đã mở ⇒ thư trúng tuyển luôn; lớp chưa mở ⇒ thư báo xếp lớp như cũ.
