@@ -139,7 +139,7 @@ export default function Courses({ typeId }: { typeId: string }) {
 		return () =>
 			(p ??= Promise.all([
 				apiClient.get<{ data: Named[] }>('/training-forms?limit=0'),
-				apiClient.get<{ data: Named[] }>('/training-programs?limit=0'),
+				apiClient.get<{ data: Named[] }>('/training-programs?limit=0&fields=lite'),
 			]).then(([f, pr]) => ({ forms: nameMap(f.data, (x) => x.name), programs: nameMap(pr.data, (x) => x.name) })));
 	}, []);
 

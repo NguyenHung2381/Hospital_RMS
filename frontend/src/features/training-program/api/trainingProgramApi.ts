@@ -111,6 +111,11 @@ export const getLessons = (programId: string) =>
 
 export const getAllLessons = () => apiClient.get<Lesson[]>('/training-programs/lessons/all');
 
+/** Bản gọn cho ô chọn bài học (mã / tên / loại / thời lượng) — nhẹ hơn getAllLessons nhiều lần. */
+export type LessonOption = Pick<Lesson, 'id' | 'code' | 'title' | 'lesson_kind' | 'duration_value' | 'duration_unit' | 'is_active'>;
+export const getLessonOptions = () =>
+	apiClient.get<LessonOption[]>('/training-programs/lessons/all?fields=lite');
+
 const lessonPayload = (data: LessonFormData) => ({
 	code: data.code,
 	title: data.title,

@@ -18,6 +18,15 @@ export const exportPracticeRecords = (ids: string[]) => apiClient.postBlob('/cou
 export const getAllPracticeRecords = () =>
 	apiClient.get<PracticeRecordWithSegments[]>('/courses/practice-records?segments=1');
 
+/** Số hồ sơ theo đợt (khóa) × chương trình — màn Đợt đăng ký chỉ cần con số này. */
+export interface PracticeRecordCount {
+	course_id: string;
+	program_id: string;
+	n: number;
+}
+export const getPracticeRecordCounts = () =>
+	apiClient.get<PracticeRecordCount[]>('/courses/practice-records/counts');
+
 /** Đợt đăng ký GPHN = 1 khóa GPHN: thời gian nhận đăng ký + các chương trình được mở + link/QR. */
 export interface RegistrationRoundInput {
 	name: string;

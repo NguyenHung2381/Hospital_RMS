@@ -228,6 +228,10 @@ const registerTrainee = async (
 // học viên ở ô "thêm học viên" của khóa học. Người đã có hồ sơ (trainees.staff_user_id)
 // thì đã nằm trong GET /trainees nên loại ra, tránh trùng 2 dòng. Bỏ tài khoản
 // vai trò Học viên (cấp riêng ở mục Học viên, không phải nhân viên).
+//
+// Trả dạng gọn (~1.900 người): tên khoa chỉ gửi một lần trong `departments`, mỗi
+// người là một mảng [id, full_name, staff_number, chỉ số khoa | null] — bỏ tên
+// trường và tên khoa lặp ở mỗi dòng, gói tin còn khoảng 40%.
 const listStaffCandidates = async () => {
 	const pool = await getPool();
 	const result = await (
@@ -241,7 +245,20 @@ const listStaffCandidates = async () => {
       AND NOT EXISTS (SELECT 1 FROM trainees t WHERE t.staff_user_id = u.id AND t.hidden_at IS NULL)
     ORDER BY u.full_name
   `);
-	return result.recordset;
+	const departments = [];
+	const deptIndex = new Map();
+	const rows = result.recordset.map((u) => {
+		let d = null;
+		if (u.department_name) {
+			d = deptIndex.get(u.department_name);
+			if (d === undefined) {
+				d = departments.push(u.department_name) - 1;
+				deptIndex.set(u.department_name, d);
+			}
+		}
+		return [u.id, u.full_name, u.staff_number ?? null, d];
+	});
+	return { departments, rows };
 };
 
 // Ghi danh 1 nhân viên nội viện: dùng lại hồ sơ học viên tạo từ nhân viên này nếu

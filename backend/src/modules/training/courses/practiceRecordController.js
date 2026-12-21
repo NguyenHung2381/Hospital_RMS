@@ -27,6 +27,11 @@ const listPracticeRecords = asyncHandler(async (req, res) =>
 	),
 );
 
+// Số hồ sơ theo đợt × chương trình — màn "Đợt đăng ký GPHN".
+const countPracticeRecords = asyncHandler(async (req, res) =>
+	success(res, await practiceRecordService.countByCourseProgram(req.user)),
+);
+
 // Chương trình GPHN + mẫu vòng + số hồ sơ theo giai đoạn / mốc — màn "Thực hành GPHN".
 const listPracticePrograms = asyncHandler(async (req, res) =>
 	success(res, await practiceOverviewService.programs(req.user)),
@@ -99,6 +104,7 @@ const saveResultsBulk = asyncHandler(async (req, res) => {
 
 module.exports = {
 	listPracticeRecords,
+	countPracticeRecords,
 	listPracticePrograms,
 	getPracticeReport,
 	exportPracticeReport,

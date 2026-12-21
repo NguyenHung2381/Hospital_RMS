@@ -148,7 +148,7 @@ export function CourseFormModal({
 
 	useEffect(() => {
 		apiClient.get<{ data: SimpleItem[] }>('/training-forms?limit=0').then((r) => setForms(r.data)).catch(() => {});
-		apiClient.get<{ data: ProgramOption[] }>('/training-programs?limit=0').then((r) => setPrograms(r.data)).catch(() => {});
+		apiClient.get<{ data: ProgramOption[] }>('/training-programs?limit=0&fields=lite').then((r) => setPrograms(r.data)).catch(() => {});
 		apiClient.get<{ data: TypeItem[] }>('/training-types?limit=0').then((r) => setTypes(r.data)).catch(() => {});
 		patternApi.list().then(setPatterns).catch(() => {});
 	}, []);

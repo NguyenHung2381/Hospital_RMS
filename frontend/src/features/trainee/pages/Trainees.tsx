@@ -27,7 +27,9 @@ import { TraineeImportModal } from '../components/TraineeImportModal';
 import { QuickAddExternalTraineeModal } from '../components/QuickAddExternalTraineeModal';
 import { TraineeDuplicatesModal } from '../components/TraineeDuplicatesModal';
 import { TraineeMergeModal } from '../components/TraineeMergeModal';
-import { getTraineeDuplicates } from '../api/traineeApi';
+import { getTrainee, getTraineeDuplicates } from '../api/traineeApi';
+import { showToast } from '@/shared/utils/feedback';
+import { errorMessage } from '@/shared/utils/errorMessage';
 import { TraineeDocStateBadge } from '../components/TraineeDocState';
 import { TraineeRefineFilters, TraineeScopeFilters, TraineeTypeTabs } from '../components/TraineeFilters';
 import { DOC_STATE_META } from '../utils/docState';
@@ -131,6 +133,15 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 	);
 	const openDetail = (t: Trainee, tab = 'info') =>
 		navigate(`/admin/trainees/${t.id}?tab=${tab}`, { state: detailState });
+	// Danh sách là bản gọn ⇒ tải hồ sơ đủ trường trước khi mở form sửa
+	const openEdit = async (t: Trainee) => {
+		try {
+			d.setEditingTrainee(await getTrainee(t.id));
+			d.setModal('edit');
+		} catch (err) {
+			showToast('error', errorMessage(err, 'Không tải được hồ sơ học viên'));
+		}
+	};
 	const isGphn = typeId === TRAINING_TYPE.GPHN;
 	// Lọc theo khóa: thay cột Liên hệ / Đối tượng / Khoa bằng lượt ghi danh khớp bộ lọc.
 	const byEnrollment = f.byEnrollment;
@@ -227,7 +238,7 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 				fileName='hoc-vien'
 				itemLabel='học viên'
 				columns={byEnrollment ? [...EXCEL_COLS, ...ENROLLMENT_EXCEL_COLS] : EXCEL_COLS}
-				getRows={() => d.filtered}
+				getRows={d.getExportRows}
 			/>
 			{!lockedTypeId && (
 				<>
@@ -541,10 +552,7 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 											{/* Trên dòng chỉ để Sửa; Đẩy xuống máy (ít dùng) và Xóa vào menu "…" cho khỏi bấm nhầm */}
 											<RowActions
 												itemName={t.full_name}
-												onEdit={() => {
-													d.setEditingTrainee(t);
-													d.setModal('edit');
-												}}
+												onEdit={() => void openEdit(t)}
 											>
 												{devices.canPush && (
 													<RowAction

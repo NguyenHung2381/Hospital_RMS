@@ -182,4 +182,28 @@ const list = async (actor = null, opts = {}) => {
 	});
 };
 
-module.exports = { list, GPHN_TYPE, NO_PROGRAM };
+/**
+ * Số hồ sơ theo khóa (đợt đăng ký) × chương trình — màn "Đợt đăng ký GPHN" chỉ cần con số này
+ * (khóa bỏ chọn chương trình đã có người đăng ký), khỏi tải cả danh sách hồ sơ (~1MB).
+ * Cùng phạm vi với list(): hồ sơ trên khóa GPHN / khóa liên tục mà người xem được thấy.
+ * @param {object|null} actor
+ * @returns {Promise<Array<{ course_id: string, program_id: string, n: number }>>}
+ */
+const countByCourseProgram = async (actor = null) => {
+	const pool = await getPool();
+	const req = pool.request();
+	const where = scopeWhere(req, actor);
+	const r = await req.query(`
+    SELECT e.course_id, e.program_id, COUNT(*) AS n
+    FROM course_enrollments e
+    JOIN courses c ON c.id = e.course_id
+    WHERE ${where} AND e.program_id IS NOT NULL
+    GROUP BY e.course_id, e.program_id`);
+	return r.recordset.map((x) => ({
+		course_id: x.course_id,
+		program_id: x.program_id,
+		n: Number(x.n),
+	}));
+};
+
+module.exports = { list, countByCourseProgram, GPHN_TYPE, NO_PROGRAM };

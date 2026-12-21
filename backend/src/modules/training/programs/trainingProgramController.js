@@ -73,7 +73,10 @@ const listLessons = asyncHandler(async (req, res) => {
 	);
 });
 
+// ?fields=lite: bản gọn cho ô chọn bài học (không kèm trường tùy chỉnh)
 const listAllLessons = asyncHandler(async (req, res) => {
+	if (req.query.fields === 'lite')
+		return success(res, await trainingProgramService.listLessonOptions());
 	return success(
 		res,
 		await formCustomValueService.attachResult(

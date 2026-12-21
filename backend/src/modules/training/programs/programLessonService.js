@@ -166,6 +166,17 @@ const listLessons = async (programId) => {
 	return r.recordset.map((row) => ({ ...row, lecturers: byLesson.get(row.lesson_id) || [] }));
 };
 
+// Bản gọn cho ô chọn bài học (đính kèm vào chương trình, buổi học của khóa): chỉ mã / tên /
+// loại / thời lượng — bỏ mô tả, khoa, chương trình (~500KB → ~60KB với ~800 bài).
+const listLessonOptions = async () => {
+	const pool = await getPool();
+	const r = await pool.request().query(`
+    SELECT pl.id, pl.code, pl.title, pl.lesson_kind, pl.duration_value, pl.duration_unit, pl.is_active
+    FROM program_lessons pl
+    ORDER BY pl.title ASC`);
+	return r.recordset;
+};
+
 // Toàn bộ bài học đang có (không phân biệt chương trình) — nguồn cho picker
 // "đính kèm bài học có sẵn" ở FE, để tái dùng thay vì tạo trùng nội dung.
 // program_names: hiển thị nhanh đang thuộc chương trình nào (mirror cách
@@ -484,6 +495,7 @@ module.exports = {
 	setLessonLecturers,
 	listLessons,
 	listAllLessons,
+	listLessonOptions,
 	createLesson,
 	getLessonProgramIds,
 	setLessonPrograms,

@@ -56,7 +56,7 @@ export function useTrainees(query: TraineeListQuery = {}, initialView?: TraineeL
 	const [granting, setGranting] = useState(false);
 
 	const { data, setData, isLoadingData, refreshData } = useLoadedData<Pick<TraineeList, 'data' | 'type_counts'>>({
-		load: () => getTrainees(JSON.parse(queryKey) as TraineeListQuery),
+		load: () => getTrainees(JSON.parse(queryKey) as TraineeListQuery, { lite: true }),
 		initial: { data: [] },
 		loadError: 'Không thể tải danh sách học viên',
 		filters: [queryKey],
@@ -106,6 +106,14 @@ export function useTrainees(query: TraineeListQuery = {}, initialView?: TraineeL
 		for (const t of trainees) c[t.doc_state ?? 'missing'] += 1;
 		return c;
 	}, [trainees]);
+
+	// Danh sách tải bản gọn ⇒ xuất Excel lấy bản đầy đủ (cùng bộ lọc server), giữ đúng các dòng
+	// và thứ tự đang lọc tại chỗ (từ khóa, trạng thái hồ sơ)
+	const getExportRows = useCallback(async () => {
+		const full = await getTrainees(JSON.parse(queryKey) as TraineeListQuery);
+		const byId = new Map(full.data.map((t) => [t.id, t]));
+		return filtered.map((t) => byId.get(t.id) ?? t);
+	}, [queryKey, filtered]);
 
 	const { page, setPage, pageSize, handlePageSize, totalPages, safePage, paged } = useClientPaging(
 		filtered,
@@ -195,6 +203,7 @@ export function useTrainees(query: TraineeListQuery = {}, initialView?: TraineeL
 		docFilter,
 		setDocFilter,
 		docCounts,
+		getExportRows,
 		/** Thêm vào đầu danh sách học viên vừa tạo ở nơi khác (vd modal thêm nhanh) */
 		prependTrainee: (t: Trainee) => setTrainees((prev) => [t, ...prev.filter((x) => x.id !== t.id)]),
 		pageSize,
