@@ -44,9 +44,10 @@ const { utcNowSql, vnParts } = require('../../utils/dbTime');
 // Điểm danh theo ca (phân hệ Ca & điểm danh) — lỗi ở đây không làm hỏng việc ghép buổi học
 const syncShifts = async (fn) => {
 	try {
-		await fn(deviceShift());
+		return await fn(deviceShift());
 	} catch (e) {
 		logger.error(`[attendanceDevices] Ghi điểm danh ca lỗi: ${e.message}`);
+		return 0;
 	}
 };
 
@@ -182,7 +183,7 @@ const matchOne = async (pool, punch, settings, knownTrainees) => {
  * @param {number[]} punchIds
  */
 const matchPunches = async (punchIds) => {
-	if (!punchIds.length) return { matched: 0, total: 0 };
+	if (!punchIds.length) return { matched: 0, total: 0, seminar_matched: 0, shift_changed: 0 };
 	const pool = await getPool();
 	const punches = (
 		await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(punchIds)).query(`
@@ -225,35 +226,51 @@ const matchPunches = async (punchIds) => {
 	}
 	for (const sessionId of touchedSessions) await lessonProgress().recompute({ sessionId });
 	if (touchedSessions.size) broadcast('update', { entity: 'attendance' });
-	await syncShifts((svc) => svc.recordPunches(punches.map((p) => p.id)));
+	const shiftChanged = await syncShifts((svc) => svc.recordPunches(punches.map((p) => p.id)));
 	const seminarMatched = await syncSeminars(() => seminarMatcher.matchSeminarPunches(punches));
 	broadcast('update', { entity: 'attendance_punch' });
-	return { matched, total: punches.length, seminar_matched: seminarMatched };
+	return {
+		matched,
+		total: punches.length,
+		seminar_matched: seminarMatched,
+		/** Số dòng điểm danh theo ca thêm / sửa */
+		shift_changed: shiftChanged,
+	};
 };
+
+const REMATCH_BATCH = 5000;
 
 /**
  * Ghép lại lượt chưa khớp trong N ngày gần nhất (buổi / ghi danh có thể tạo sau khi chấm),
  * kể cả lượt bị bỏ qua vì máy từng chỉ dành cho hội nghị mà nay đã dùng lại cho đào tạo.
+ * Đi hết theo từng lô: lượt không khớp được vẫn nằm lại, lấy 1 lô cũ nhất thì lượt mới hơn
+ * không bao giờ tới lượt khi khoảng ngày dài.
  */
 const rematchRecent = async (days = 7) => {
 	const pool = await getPool();
 	// Phương thức máy chấm công đang tắt: lượt 'not_training' ghép lại cũng vẫn vậy — bỏ qua
 	const deviceOn = (await attendanceMethods.systemTraining()).device;
-	const ids = (
-		await pool.request().input('days', sql.Int, days).query(`
+	const nextIds = async (after) =>
+		(
+			await pool.request().input('days', sql.Int, days).input('after', sql.BigInt, after).query(`
       SELECT p.id FROM attendance_punches p
       JOIN attendance_devices d ON d.id = p.device_id
       WHERE (p.match_status IN ('pending', 'no_trainee', 'no_session')
              OR (${deviceOn ? 'TRUE' : 'FALSE'} AND p.match_status = 'not_training' AND ${trainingDeviceSql('d')}))
-        AND p.punched_at >= ${utcNowSql} - make_interval(days => @days)
-      ORDER BY p.id LIMIT 5000`)
-	).recordset.map((r) => r.id);
-	const result = await matchPunches(ids);
+        AND p.punched_at >= ${utcNowSql} - make_interval(days => @days) AND p.id > @after
+      ORDER BY p.id LIMIT ${REMATCH_BATCH}`)
+		).recordset.map((r) => r.id);
+	const total = { matched: 0, total: 0, seminar_matched: 0, shift_changed: 0 };
+	for (let ids = await nextIds(0); ids.length; ids = await nextIds(ids[ids.length - 1])) {
+		const r = await matchPunches(ids);
+		for (const k of Object.keys(total)) total[k] += r[k];
+		if (ids.length < REMATCH_BATCH) break;
+	}
 	// Mọi lượt (kể cả đã ghép buổi học): ca / phân ca có thể được xếp sau khi đã chấm
-	await syncShifts((svc) => svc.syncRecent(days));
+	total.shift_changed += await syncShifts((svc) => svc.syncRecent(days));
 	// Lượt ở máy hội nghị chưa ghép: người tham dự / giờ hội nghị có thể được thêm sau khi chấm
-	const seminarMatched = await syncSeminars(() => seminarMatcher.rematchRecent(days));
-	return { ...result, seminar_matched: (result.seminar_matched ?? 0) + seminarMatched };
+	total.seminar_matched += await syncSeminars(() => seminarMatcher.rematchRecent(days));
+	return total;
 };
 
 module.exports = { matchPunches, rematchRecent, matchSessions, sessionWindow, vnParts };

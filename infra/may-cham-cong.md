@@ -236,7 +236,7 @@ Quyền mới chưa gán cho vai trò nào, nên lúc đầu chỉ siêu quản 
 | Lượt không khớp | Tab **Lượt chấm → Chưa khớp** | Lý do: *Không khớp học viên* (sai mã) hoặc *Không có buổi học* (ngoài giờ) |
 | Chép vân tay | Học viên đăng ký vân tay ở máy 1, chờ 1–2 phút, chấm ở máy 2 | Máy 2 nhận vân tay; tab Lệnh có *Chép vân tay ngón …* **Xong** |
 
-Lượt chấm trước khi có buổi học hoặc trước khi học viên được duyệt vào khoá sẽ được tự ghép lại (5 phút/lần, trong 7 ngày). Có thể bấm **Ghép lại** ở tab Lượt chấm để ghép ngay.
+Lượt chấm trước khi có buổi học hoặc trước khi học viên được duyệt vào khoá sẽ được tự ghép lại (5 phút/lần, trong 7 ngày). Có thể bấm **Ghép lại…** ở tab Lượt chấm để ghép ngay, chọn 7, 30 hoặc 90 ngày gần nhất. Lượt chấm cũ hơn 7 ngày chỉ được ghép lại bằng nút này.
 
 Cách ghép điểm danh chỉnh ở *Cấu hình hệ thống → Đào tạo → Máy chấm công vân tay*:
 
@@ -262,7 +262,7 @@ Khi phân hệ **Ca & điểm danh** đang bật, lượt chấm của học vi�
 | Không có lịch ca | 1 dòng điểm danh tự do mỗi ngày. |
 | Đã bấm trên web | Gộp với lượt chấm: vẫn lấy giờ sớm nhất / muộn nhất. |
 
-Cột *Nơi điểm danh* ghi **Máy chấm công · tên máy**. Ca / phân ca xếp sau khi học viên đã chấm sẽ được ghi lại khi bấm **Ghép lại** hoặc sau tối đa 5 phút (7 ngày gần nhất). Trang **Bảng công** hiện ca và trạng thái (đúng giờ / muộn / về sớm / chưa chấm ra) của từng người mỗi ngày; file Excel có thêm cột *Điểm danh theo ca*.
+Cột *Nơi điểm danh* ghi **Máy chấm công · tên máy**. Ca / phân ca xếp sau khi học viên đã chấm sẽ được ghi lại khi bấm **Ghép lại…** (chọn 7, 30 hoặc 90 ngày) hoặc tự động sau tối đa 5 phút (chỉ 7 ngày gần nhất). Trang **Bảng công** hiện ca và trạng thái (đúng giờ / muộn / về sớm / chưa chấm ra) của từng người mỗi ngày; file Excel có thêm cột *Điểm danh theo ca*.
 
 ---
 

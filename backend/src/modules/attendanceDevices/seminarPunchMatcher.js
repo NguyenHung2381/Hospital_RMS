@@ -197,23 +197,31 @@ const matchSeminarPunches = async (punches) => {
 	return matched;
 };
 
+const REMATCH_BATCH = 5000;
+
 /**
  * Ghép lại lượt chưa ghép N ngày gần nhất — người tham dự / giờ hội nghị có thể được thêm,
  * sửa sau khi đã chấm, hoặc phương thức vừa được bật lại.
  */
 const rematchRecent = async (days = 7) => {
 	const pool = await getPool();
-	const punches = (
-		await pool.request().input('days', sql.Int, days).query(`
+	const next = async (after) =>
+		(
+			await pool.request().input('days', sql.Int, days).input('after', sql.BigInt, after).query(`
       SELECT p.id, p.pin, p.punched_at, p.seminar_id, d.serial_no, d.purpose,
              l.trainee_id AS linked_trainee_id
       FROM attendance_punches p JOIN attendance_devices d ON d.id = p.device_id
       LEFT JOIN attendance_device_pin_links l ON l.id = ${coveringLinkId('p')}
       WHERE ${seminarDeviceSql('d')} AND p.seminar_id IS NULL
-        AND p.punched_at >= ${utcNowSql} - make_interval(days => @days)
-      ORDER BY p.punched_at LIMIT 5000`)
-	).recordset;
-	return matchSeminarPunches(punches);
+        AND p.punched_at >= ${utcNowSql} - make_interval(days => @days) AND p.id > @after
+      ORDER BY p.id LIMIT ${REMATCH_BATCH}`)
+		).recordset;
+	let matched = 0;
+	for (let rows = await next(0); rows.length; rows = await next(rows[rows.length - 1].id)) {
+		matched += await matchSeminarPunches(rows);
+		if (rows.length < REMATCH_BATCH) break;
+	}
+	return matched;
 };
 
 module.exports = {

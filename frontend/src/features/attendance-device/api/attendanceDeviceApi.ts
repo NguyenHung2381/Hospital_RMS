@@ -10,6 +10,7 @@ import type {
 	PinRelinkResult,
 	DeviceStatus,
 	PunchFilter,
+	RematchResult,
 	Timesheet,
 	TraineeCandidate,
 } from '../types/attendanceDevice.type';
@@ -48,8 +49,9 @@ export const attendanceDeviceApi = {
 	punches: (q: { status?: PunchFilter; from?: string; to?: string; device_id?: number | '' }) =>
 		apiClient.get<DevicePunch[]>(`/attendance-devices/punches${queryString(q)}`),
 
-	rematch: (days = 7) =>
-		apiClient.post<{ matched: number; total: number }>('/attendance-devices/punches/rematch', { days }),
+	/** Ghép lại lượt chưa khớp trong `days` ngày gần nhất (tối đa 90); lâu quá thì máy chủ chạy tiếp nền */
+	rematch: (days: number) =>
+		apiClient.post<RematchResult>('/attendance-devices/punches/rematch', { days }),
 
 	/** Bảng công trong khoảng ngày (tối đa 93 ngày) */
 	timesheet: (q: { from: string; to: string; device_id?: number | '' }) =>

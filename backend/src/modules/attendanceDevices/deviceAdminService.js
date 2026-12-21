@@ -346,7 +346,29 @@ const pushTrainees = async (traineeIds, actorId) => {
 };
 
 const syncAll = (actorId) => sync.reconcile({ actorId });
-const rematch = (days) => matcher.rematchRecent(days);
+
+// Ghép lại nhiều ngày có thể lâu hơn thời gian chờ của proxy (60s): quá REMATCH_WAIT_MS thì trả lời
+// { running: true } và để chạy tiếp nền — ghép xong lô nào trang tự tải lại lô đó (sự kiện attendance_punch)
+const REMATCH_WAIT_MS = 20_000;
+let rematchJob = null;
+/** @param {number} days @param {number} [waitMs] */
+const rematch = async (days, waitMs = REMATCH_WAIT_MS) => {
+	if (rematchJob) throw httpError(409, 'Đang ghép lại lượt chấm — chờ lần trước chạy xong');
+	const job = matcher.rematchRecent(days);
+	rematchJob = job;
+	let timer;
+	const wait = new Promise((resolve) => {
+		timer = setTimeout(() => resolve(null), waitMs);
+	});
+	const done = job.finally(() => {
+		rematchJob = null;
+		clearTimeout(timer);
+	});
+	const result = await Promise.race([done, wait]);
+	if (result) return { ...result, running: false };
+	done.catch((e) => logger.error(`[attendanceDevices] Ghép lại lượt chấm lỗi: ${e.message}`));
+	return { matched: 0, total: 0, seminar_matched: 0, shift_changed: 0, running: true };
+};
 
 module.exports = {
 	listDevices,
