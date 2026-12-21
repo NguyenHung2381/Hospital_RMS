@@ -14,6 +14,7 @@ Object.assign(process.env, {
 	DB_USER: process.env.PG_TEST_USER || 'rms_app',
 	DB_PASSWORD: process.env.PG_TEST_PASSWORD || '',
 	DB_ENCRYPT: 'false',
+	JWT_SECRET: 'khoa-chi-dung-trong-test',
 });
 
 const db = require('../src/config/db');
