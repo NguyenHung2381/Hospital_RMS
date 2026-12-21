@@ -12,6 +12,7 @@ const state = {};
 const reset = (over = {}) => {
 	Object.assign(state, {
 		maxId: null, // MAX(id) hiện có của bảng danh mục
+		dupAbbr: [], // phân loại khác đang dùng cùng ký hiệu
 		rtLevels: [], // round_type_levels
 		rtLevelsError: null,
 		existingLevels: ['CD01', 'CD02', 'CD03'],
@@ -28,6 +29,7 @@ const LEVELS = [
 
 const log = install(async (text, inputs) => {
 	if (text.includes('AS v FROM')) return [{ v: state.maxId }];
+	if (text.includes('FROM categories WHERE abbr = @abbr')) return state.dupAbbr;
 	if (text.includes('CROSS JOIN (SELECT')) return state.deptUsage ? [state.deptUsage] : [];
 	if (text.includes('FROM round_type_levels WHERE round_type_id')) {
 		if (state.rtLevelsError) throw state.rtLevelsError;
@@ -83,6 +85,38 @@ test('category.create: bảng rỗng ⇒ LDT01; đã tới LDT99 ⇒ 409 và rol
 	});
 	assert.ok(texts().includes('ROLLBACK'));
 	assert.ok(!texts().some((x) => x.includes('INSERT INTO categories')));
+});
+
+test('category.update: ghi ký hiệu viết tắt; trùng phân loại khác ⇒ 409, không ghi', async () => {
+	reset();
+	await categoryService.update('LDT01', { name: 'Lâm sàng', abbr: 'LS' }, 'A');
+	const upd = log.find((l) => l.text.includes('UPDATE categories'));
+	assert.match(upd.text, /abbr = @abbr/);
+	assert.equal(upd.inputs.abbr, 'LS');
+
+	reset({ dupAbbr: [{ name: 'Sáng kiến' }] });
+	const dup = { statusCode: 409, message: /"SK" đã dùng cho phân loại "Sáng kiến"/ };
+	await assert.rejects(categoryService.update('LDT01', { abbr: 'SK' }, 'A'), dup);
+	await assert.rejects(categoryService.create({ name: 'Mới', abbr: 'SK' }, 'A'), dup);
+	assert.ok(!texts().some((x) => /(UPDATE|INSERT INTO) categories/.test(x)));
+});
+
+test('POST / PUT categories: ký hiệu bắt buộc khi thêm, 1–5 chữ in hoa / số', async () => {
+	const { validationResult } = require('express-validator');
+	const router = require('../../src/modules/catalog/categories.routes');
+	const errors = async (method, path, body) => {
+		const { route } = router.stack.find((l) => l.route.path === path && l.route.methods[method]);
+		const req = { body };
+		for (const { handle } of route.stack) if (handle.run) await handle.run(req);
+		return validationResult(req).array().length;
+	};
+	for (const abbr of ['LS', 'NCK26'])
+		assert.equal(await errors('post', '/categories', { name: 'A', abbr }), 0, abbr);
+	for (const abbr of [undefined, '', 'ls', 'ĐT', 'A_B', 'NCKH26']) {
+		assert.ok(await errors('post', '/categories', { name: 'A', abbr }), String(abbr));
+		if (abbr !== undefined) assert.ok(await errors('put', '/categories/:id', { abbr }), abbr);
+	}
+	assert.equal(await errors('put', '/categories/:id', { name: 'A' }), 0, 'sửa tên không cần gửi');
 });
 
 test('level.create / roundType.create: mã CDnn / RTnn tuần tự', async () => {

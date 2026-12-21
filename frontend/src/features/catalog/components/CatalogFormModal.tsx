@@ -39,13 +39,15 @@ export function CatalogFormModal({
 }) {
 	const cfg = TAB_CONFIG[tab];
 	const label = cfg.label.toLowerCase();
+	const isCategory = tab === 'categories';
 	const isRoundType = tab === 'round-types';
 	const isDocType = tab === 'trainee-document-types';
 	const isTrainingType = tab === 'training-types';
 	const uid = useId();
-	const [form, setForm] = useState<CatalogFormData>(
-		item ? { name: item.name, description: item.description ?? '' } : EMPTY_FORM,
-	);
+	const [form, setForm] = useState<CatalogFormData>({
+		...(item ? { name: item.name, description: item.description ?? '' } : EMPTY_FORM),
+		...(isCategory ? { abbr: item?.abbr ?? '' } : {}),
+	});
 	// ── Loại giấy tờ: mã, thứ tự, loại khóa bắt buộc nộp ──
 	const [docCode, setDocCode] = useState('');
 	const [docOrder, setDocOrder] = useState(String(item?.display_order ?? 0));
@@ -126,6 +128,10 @@ export function CatalogFormModal({
 			setErrors({ name: `Vui lòng nhập tên ${label}` });
 			return;
 		}
+		if (isCategory && !/^[A-Z0-9]{1,5}$/.test(form.abbr ?? '')) {
+			setErrors({ abbr: 'Nhập 1–5 chữ không dấu hoặc số, VD: NCKH' });
+			return;
+		}
 		if (isDocType) {
 			if (docCode && !/^[a-z0-9_]{1,30}$/.test(docCode)) {
 				setErrors({ name: 'Mã chỉ gồm chữ thường không dấu, số, dấu gạch dưới' });
@@ -183,6 +189,25 @@ export function CatalogFormModal({
 						placeholder={cfg.placeholder}
 					/>
 				</FormField>
+				{isCategory && (
+					<FormField
+						label='Ký hiệu viết tắt'
+						required
+						error={errors.abbr}
+						help='Đứng đầu mã đề tài, VD: NCKH_2026_001. Đổi ký hiệu chỉ áp dụng cho đề tài đăng ký sau đó.'
+					>
+						<input
+							className={`${m.formInput} ${errors.abbr ? m.inputError : ''}`}
+							value={form.abbr}
+							onChange={(e) => {
+								setForm((f) => ({ ...f, abbr: e.target.value.trim().toUpperCase() }));
+								setErrors((er) => ({ ...er, abbr: '' }));
+							}}
+							maxLength={5}
+							placeholder='VD: NCKH'
+						/>
+					</FormField>
+				)}
 				<FormField label='Mô tả'>
 					<textarea
 						className={m.formTextarea}

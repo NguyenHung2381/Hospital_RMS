@@ -22,8 +22,9 @@ const authLimiter = ({ message, ...opts }) =>
 
 const loginLimiter = authLimiter({
 	name: 'login',
-	limit: 10, // tối đa 10 lần đăng nhập SAI / IP / cửa sổ thời gian
-	// Cả lớp / cả khoa đi chung 1 IP NAT: lần đăng nhập đúng không tính
+	// Cả lớp / cả khoa đi chung 1 IP NAT: lần đăng nhập đúng không tính. Nhưng nó vẫn chiếm chỗ tới khi
+	// xử lý xong, nên 50 phải đủ cho cả phòng bấm cùng lúc. Dò mật khẩu 1 tài khoản đã bị khóa sau 5 lần sai.
+	limit: 50, // số lần SAI / IP / cửa sổ thời gian
 	skipSuccessfulRequests: true,
 	// Trả kèm số giây còn lại tới khi cửa sổ reset để client đếm ngược.
 	handler: (req, res, next, options) => {
@@ -65,6 +66,7 @@ const changePasswordLimiter = authLimiter({
 const twoFaVerifyLimiter = authLimiter({
 	name: 'twoFaVerify',
 	limit: 10,
+	skipSuccessfulRequests: true, // như loginLimiter: nhiều người đi chung 1 IP
 	message: 'Quá nhiều lần nhập sai mã xác thực. Vui lòng thử lại sau ít phút.',
 });
 

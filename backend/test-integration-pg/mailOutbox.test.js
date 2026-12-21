@@ -85,6 +85,26 @@ test('thư chờ gửi: mã hoá, gửi được thì xoá, lỗi thì hẹn l�
 	await outbox.run(deliver);
 	assert.equal(await row(), undefined, 'hết lượt thử thì bỏ');
 
+	// Địa chỉ nhận không tồn tại: bỏ ngay lần đầu, không hẹn gửi lại
+	await outbox.add({ to: 'sai@example.test', subject: 'S', html: '' });
+	await outbox.run(async () => {
+		throw Object.assign(new Error('5.1.1 no such user'), { responseCode: 550 });
+	});
+	assert.equal(await row(), undefined, 'địa chỉ sai thì không gửi lại');
+
+	// Thư mới gửi trước loạt thư đang chờ
+	failing = false;
+	got.length = 0;
+	for (const to of ['loat1@example.test', 'loat2@example.test'])
+		await outbox.add({ to, subject: 'loạt', html: '' });
+	await q(
+		"UPDATE mail_outbox SET created_at = now() - interval '1 hour', next_at = now() - interval '1 hour'",
+	);
+	await outbox.add({ to: 'rieng@example.test', subject: 'riêng', html: '' });
+	await outbox.run(deliver);
+	assert.equal(got.length, 3);
+	assert.equal(got[0].to, 'rieng@example.test');
+
 	// Thư quá 48 giờ và dòng bị sửa: bỏ, không gửi, không chặn thư sau
 	failing = false;
 	got.length = 0;

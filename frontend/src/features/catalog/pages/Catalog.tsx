@@ -25,6 +25,10 @@ const EXCEL_COLS: ExcelColumn<CatalogItem>[] = [
 	{ header: 'Tên', key: 'name', required: true, value: (x) => x.name },
 	{ header: 'Mô tả', key: 'description', value: (x) => x.description },
 ];
+const CATEGORY_EXCEL_COLS: ExcelColumn<CatalogItem>[] = [
+	...EXCEL_COLS,
+	{ header: 'Ký hiệu viết tắt', key: 'abbr', required: true, value: (x) => x.abbr },
+];
 
 /** Trang danh mục đơn giản (tên + mô tả) — dùng cho cả danh mục NCKH và Đào tạo. */
 export default function Catalog({ group }: { group: CatalogGroup }) {
@@ -39,9 +43,15 @@ export default function Catalog({ group }: { group: CatalogGroup }) {
 				key={d.tab}
 				fileName={fileSlug(d.cfg.label)}
 				itemLabel={label}
-				columns={EXCEL_COLS}
+				columns={d.tab === 'categories' ? CATEGORY_EXCEL_COLS : EXCEL_COLS}
 				getRows={() => d.filtered}
-				importRow={(r) => catalogApi.create(d.tab, { name: r.name, description: r.description })}
+				importRow={(r) =>
+					catalogApi.create(d.tab, {
+						name: r.name,
+						description: r.description,
+						...(d.tab === 'categories' ? { abbr: r.abbr.trim().toUpperCase() } : {}),
+					})
+				}
 				onImported={d.refreshData}
 			/>
 			<button
@@ -161,6 +171,11 @@ export default function Catalog({ group }: { group: CatalogGroup }) {
 													</div>
 													<div>
 														<span className={styles.itemName}>{item.name}</span>
+														{d.tab === 'categories' && (
+															<div className={tbl.cellSub}>
+																{item.abbr ? `Ký hiệu: ${item.abbr}` : 'Chưa có ký hiệu viết tắt, chưa đăng ký được đề tài'}
+															</div>
+														)}
 														{d.tab === 'training-types' && (
 															<div className={tbl.cellSub}>
 																Chấm công: {attendanceModeLabel(item.attendance_mode)}

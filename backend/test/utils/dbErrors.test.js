@@ -61,6 +61,8 @@ test('chuỗi dài hơn cột (22001) ⇒ 400 có hướng dẫn, không phải 
 test('accountPhone: gọn về 10 số, không gọn được thì để trống', () => {
 	const { accountPhone } = require('../../src/utils/phone');
 	assert.equal(accountPhone('+84 912.345.678'), '0912345678');
+	assert.equal(accountPhone('84841234567'), '0841234567');
+	assert.equal(accountPhone('841234567'), '841234567'); // 0841234567 mất số 0 đầu, không phải +84
 	assert.equal(accountPhone('0912345678 / 0987654321'), null);
 	assert.equal(accountPhone(''), null);
 });

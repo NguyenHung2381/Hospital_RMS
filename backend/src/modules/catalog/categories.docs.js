@@ -22,6 +22,7 @@
  *             type: object
  *             properties:
  *               name: { type: string, example: "Nghiên cứu lâm sàng" }
+ *               abbr: { type: string, example: "LS", description: "Ký hiệu trong mã đề tài, 1–5 chữ in hoa / số" }
  *     responses:
  *       201:
  *         description: Tạo thành công
@@ -57,6 +58,7 @@
  *             type: object
  *             properties:
  *               name: { type: string }
+ *               abbr: { type: string }
  *     responses:
  *       200:
  *         description: Cập nhật thành công

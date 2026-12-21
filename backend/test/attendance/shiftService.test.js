@@ -80,7 +80,11 @@ test('saveShift: ký hiệu đã dùng cho ca khác ⇒ 409 (bỏ qua chính ca 
 		statusCode: 409,
 		message: /"S" đã dùng cho ca "Chiều"/,
 	});
-	assert.equal(log[0].inputs.id, 3);
+	assert.deepEqual(
+		[log[0].text, log[1].inputs.id],
+		['LOCK work_shift_code', 3],
+		'khoá rồi mới kiểm',
+	);
 	assert.ok(!has(/UPDATE work_shifts/));
 });
 
@@ -89,7 +93,7 @@ test('saveShift: thêm mới — cắt khoảng trắng, mặc định đang dù
 	await svc.saveShift(null, { ...SHIFT, color: '#'.repeat(50) });
 	const ins = log.find((l) => l.text.includes('INSERT INTO work_shifts')).inputs;
 	assert.deepEqual([ins.name, ins.code, ins.active, ins.color.length], ['Ca sáng', 'S', true, 20]);
-	assert.equal(log[0].inputs.id, 0, 'tạo mới so trùng với mọi ca');
+	assert.equal(log[1].inputs.id, 0, 'tạo mới so trùng với mọi ca');
 });
 
 test('saveShift: sửa ca không tồn tại ⇒ 404', async () => {

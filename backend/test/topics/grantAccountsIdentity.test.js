@@ -134,6 +134,13 @@ test('H076 (đối chứng): tài khoản đã gắn với chính dòng thành v
 	assert.ok(r.memberLink);
 });
 
+test('SĐT thành viên dài hơn cột users.phone_number (10) ⇒ gọn lại rồi mới điền vào tài khoản có sẵn', async () => {
+	const phoneOf = async (phone_number) =>
+		(await grant(member({ phone_number }), account())).userUpdate.inputs.phone_number;
+	assert.equal(await phoneOf('+84 912 345 678'), '0912345678');
+	assert.equal(await phoneOf('0912345678 / 0987654321'), null);
+});
+
 test('H077: khớp CHỈ qua email ⇒ không điền mã NV / SĐT / chức vụ người khai nhập', async () => {
 	const r = await grant(
 		member({ email: 'b@bv.vn', staff_number: 5555 }),
