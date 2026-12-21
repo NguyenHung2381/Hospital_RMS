@@ -12,10 +12,10 @@ import tbl from '@/shared/components/Table/Table.module.css';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN, toIsoDate } from '@/shared/utils/formatDate';
-import { getAllPracticeRecords, getPracticePrograms, saveRegistrationRound } from '../api/practiceApi';
+import { getPracticePrograms, getPracticeRecordCounts, saveRegistrationRound, type PracticeRecordCount } from '../api/practiceApi';
 import { OpenProgramsCell } from '../components/OpenProgramsCell';
 import { RoundFormModal } from '../components/RoundFormModal';
-import type { PracticeProgram, PracticeRecordWithSegments } from '../types/practice.type';
+import type { PracticeProgram } from '../types/practice.type';
 import s from './RegistrationRounds.module.css';
 
 type RoundState = { label: string; tone: BadgeTone; order: number };
@@ -43,7 +43,7 @@ export default function RegistrationRounds() {
 
 	const [rounds, setRounds] = useState<Course[] | null>(null);
 	const [programs, setPrograms] = useState<PracticeProgram[]>([]);
-	const [records, setRecords] = useState<PracticeRecordWithSegments[]>([]);
+	const [counts, setCounts] = useState<PracticeRecordCount[]>([]);
 	const [error, setError] = useState('');
 	const [refreshKey, setRefreshKey] = useState(0);
 	const [editing, setEditing] = useState<Course | 'new' | null>(null);
@@ -55,12 +55,12 @@ export default function RegistrationRounds() {
 
 	useEffect(() => {
 		let cancelled = false;
-		Promise.all([getCourses({ training_type_id: TRAINING_TYPE.GPHN }), getPracticePrograms(), getAllPracticeRecords()])
+		Promise.all([getCourses({ training_type_id: TRAINING_TYPE.GPHN }), getPracticePrograms(), getPracticeRecordCounts()])
 			.then(([c, p, r]) => {
 				if (cancelled) return;
 				setRounds(c.data.filter((x) => x.status !== 'cancelled'));
 				setPrograms(p);
-				setRecords(r);
+				setCounts(r);
 				setError('');
 			})
 			.catch((e: Error) => !cancelled && setError(e.message || 'Không tải được đợt đăng ký'));
@@ -73,14 +73,12 @@ export default function RegistrationRounds() {
 	// Số hồ sơ theo đợt → chương trình (khóa bỏ chọn chương trình đã có người đăng ký)
 	const used = useMemo(() => {
 		const m = new Map<string, Map<string, number>>();
-		records.forEach((r) => {
-			if (!r.program_id) return;
-			if (!m.has(r.course_id)) m.set(r.course_id, new Map());
-			const inner = m.get(r.course_id)!;
-			inner.set(r.program_id, (inner.get(r.program_id) ?? 0) + 1);
+		counts.forEach((c) => {
+			if (!m.has(c.course_id)) m.set(c.course_id, new Map());
+			m.get(c.course_id)!.set(c.program_id, c.n);
 		});
 		return m;
-	}, [records]);
+	}, [counts]);
 	const sorted = useMemo(
 		() =>
 			[...(rounds ?? [])].sort((a, b) => {

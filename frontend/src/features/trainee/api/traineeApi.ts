@@ -18,8 +18,10 @@ import type {
 import { seg } from '../../../shared/api/path';
 import { isMaskedNationalId } from '../utils/nationalId';
 
-export const getTrainees = (query: TraineeListQuery = {}) => {
+/** lite: chỉ các cột bảng danh sách cần (bỏ địa chỉ, văn bằng...) — form sửa / xuất Excel tải bản đủ. */
+export const getTrainees = (query: TraineeListQuery = {}, { lite = false }: { lite?: boolean } = {}) => {
 	const qs = new URLSearchParams({ limit: '0' });
+	if (lite) qs.set('fields', 'lite');
 	for (const [k, v] of Object.entries(query)) if (v) qs.set(k, v);
 	return apiClient.get<TraineeListResponse>(`/trainees?${qs.toString()}`);
 };

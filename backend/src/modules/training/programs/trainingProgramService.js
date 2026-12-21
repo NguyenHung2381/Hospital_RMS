@@ -24,6 +24,7 @@ const {
 	setLessonDepartments,
 	listLessons,
 	listAllLessons,
+	listLessonOptions,
 	createLesson,
 	getLessonProgramIds,
 	setLessonPrograms,
@@ -166,6 +167,7 @@ const getAll = async ({
 	search = undefined,
 	department_id = undefined,
 	training_type_id = undefined,
+	fields = undefined,
 } = {}) => {
 	const pool = await getPool();
 	const pg = paging(page, limit, 100);
@@ -191,6 +193,16 @@ const getAll = async ({
 	const whereSql = `WHERE ${where.join(' AND ')}`;
 	const order = 'ORDER BY p.display_order ASC, p.created_at DESC, p.id';
 
+	// fields=lite: ô chọn chương trình (khóa học, ngân hàng câu hỏi...) chỉ cần mã / tên / loại
+	// hình — bỏ các vòng, đối tượng, khoa..., và câu đếm tổng (~160KB → vài KB)
+	if (fields === 'lite') {
+		const [rows, count] = await queryAll(req, [
+			`SELECT p.id, p.code, p.name, p.training_type_id
+       FROM training_programs p ${whereSql} ${order} ${pg.fetchClause}`,
+			`SELECT COUNT(*) AS total FROM training_programs p ${whereSql}`,
+		]);
+		return { data: rows, pagination: { page: pg.page, limit: pg.limit, total: count[0].total } };
+	}
 	const sets = await queryAll(req, [
 		`
     ${programSelectFrom(`(SELECT p.* FROM training_programs p ${whereSql} ${order} ${pg.fetchClause})`)}
@@ -368,6 +380,7 @@ module.exports = {
 	remove,
 	listLessons,
 	listAllLessons,
+	listLessonOptions,
 	createLesson,
 	getLessonProgramIds,
 	setLessonPrograms,

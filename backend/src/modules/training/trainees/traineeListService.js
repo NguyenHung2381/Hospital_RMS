@@ -18,8 +18,9 @@ const { hasPermission } = require('../../../permissions/authz');
 const { DOC_STATE_SQL, DOC_STATE_WHERE } = require('./traineeDocumentSql');
 
 // extraCols/extraJoins: cột & outerApply thêm cho danh sách lọc theo khóa.
-const traineeSelectWith = (extraCols = '', extraJoins = '') => `
-  SELECT t.*, tt.name AS trainee_type_name, d.name AS department_name,
+// baseCols: cột của trainees (mặc định cả bảng; danh sách gọn dùng LITE_COLS).
+const traineeSelectWith = (extraCols = '', extraJoins = '', baseCols = 't.*') => `
+  SELECT ${baseCols}, tt.name AS trainee_type_name, d.name AS department_name,
          au.username AS account_username, au.is_active AS account_active,
          su.username AS staff_username${extraCols}
   FROM trainees t
@@ -44,6 +45,13 @@ const maskSensitive = (row, canSeeSensitive) => {
 const isMaskedNationalId = (v) => typeof v === 'string' && v.startsWith(MASK_PREFIX);
 
 const canReadSensitive = (actor) => hasPermission(actor, 'trainees', 'read_sensitive');
+
+// ?fields=lite — bảng "Tất cả học viên": chỉ cột bảng / tìm kiếm / thanh lọc cần. Bỏ địa chỉ,
+// nơi cấp CCCD, văn bằng, ngày tháng phụ... (~650KB → ~1/3 với ~500 học viên). Form sửa tải
+// GET /trainees/:id, xuất Excel tải bản đầy đủ lúc bấm xuất.
+const LITE_COLS = `t.id, t.full_name, t.dob, t.gender, t.national_id, t.phone, t.email,
+  t.trainee_type_id, t.department_id, t.workplace, t.is_employee, t.is_active,
+  t.account_granted, t.user_id, t.staff_user_id`;
 
 const ENROLLMENT_STATUSES = ['pending', 'approved', 'waitlisted'];
 const PROGRESS_STATUSES = ['in_progress', 'completed', 'dropped'];
@@ -117,6 +125,7 @@ const getAll = async (query = {}, actor = null) => {
 		missing_docs = undefined,
 		created_from = undefined,
 		created_to = undefined,
+		fields = undefined,
 	} = query;
 	const pool = await getPool();
 	const pg = paging(page, limit, 100);
@@ -209,7 +218,11 @@ const getAll = async (query = {}, actor = null) => {
 
 	const sets = await queryAll(req, [
 		`
-    ${traineeSelectWith(`, ${DOC_STATE_SQL('t')} AS doc_state${byEnrollment ? `, le.*${matchedList}` : ''}`, latestEnrollment)} ${whereSql}
+    ${traineeSelectWith(
+			`, ${DOC_STATE_SQL('t')} AS doc_state${byEnrollment ? `, le.*${matchedList}` : ''}`,
+			latestEnrollment,
+			fields === 'lite' ? LITE_COLS : 't.*',
+		)} ${whereSql}
     ORDER BY t.created_at DESC, t.id DESC
     ${pg.fetchClause}
 		`,

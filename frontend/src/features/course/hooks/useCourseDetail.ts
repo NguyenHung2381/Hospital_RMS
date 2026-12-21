@@ -90,11 +90,11 @@ interface LecturerRow extends PersonRow {
 	academic_rank?: string | null;
 }
 
-interface StaffCandidate {
-	id: string;
-	full_name: string;
-	staff_number?: string | null;
-	department_name?: string | null;
+/** GET /courses/staff-candidates — dạng gọn: tên khoa gửi một lần, mỗi người là
+ * [id, full_name, staff_number, chỉ số trong departments | null]. */
+interface StaffCandidates {
+	departments: string[];
+	rows: [string, string, string | number | null, number | null][];
 }
 
 /** Tiền tố id cho nhân viên nội viện chưa có hồ sơ học viên trong danh sách chọn —
@@ -104,8 +104,18 @@ const STAFF_OPTION_PREFIX = 'user:';
 /** Ứng viên ghi danh: hồ sơ học viên (nội + ngoại viện) + nhân viên nội viện chưa có hồ sơ học viên. */
 export const fetchEnrollCandidates = async (): Promise<EnrollCandidate[]> => {
 	const [traineeRows, staff] = await Promise.all([
-		apiClient.get<{ data: PersonRow[] }>('/trainees?limit=0').then((r) => r.data),
-		apiClient.get<StaffCandidate[]>('/courses/staff-candidates').catch(() => [] as StaffCandidate[]),
+		apiClient.get<{ data: PersonRow[] }>('/trainees?limit=0&fields=lite').then((r) => r.data),
+		apiClient
+			.get<StaffCandidates>('/courses/staff-candidates')
+			.then(({ departments, rows }) =>
+				rows.map(([id, full_name, staff_number, d]) => ({
+					id,
+					full_name,
+					staff_number: staff_number == null ? null : String(staff_number),
+					department_name: d == null ? null : departments[d],
+				})),
+			)
+			.catch(() => []),
 	]);
 	return [
 		...traineeRows.map((t) => ({
@@ -269,7 +279,7 @@ export function useCourseDetail(courseId: string) {
 		if (lessonsRequested.current) return;
 		lessonsRequested.current = true;
 		apiClient
-			.get<{ id: string; code: string; title: string }[]>('/training-programs/lessons/all')
+			.get<{ id: string; code: string; title: string }[]>('/training-programs/lessons/all?fields=lite')
 			.then((r) => setLessons(r.map((l) => ({ id: l.id, name: l.code ? `${l.code} — ${l.title}` : l.title }))))
 			.catch(() => {
 				lessonsRequested.current = false;

@@ -5,12 +5,11 @@ import { CSS } from '@dnd-kit/utilities';
 import { EditSvg, LinkSvg, MoreVSvg, PlusSvg, TrashSvg, UploadSvg, WarnSvg } from '@/assets/icons';
 import { useRowSelection } from '@/shared/hooks/useRowSelection';
 import { BulkButton, SelectCheckbox } from '@/shared/components/Table/RowSelect';
-import { getAllLessons, getLessons, linkLessons, reorderLessons, unlinkLesson } from '../api/trainingProgramApi';
+import { getLessonOptions, getLessons, linkLessons, reorderLessons, unlinkLesson, type LessonOption } from '../api/trainingProgramApi';
 import {
 	durationDays,
 	formatDuration,
 	LESSON_KIND_LABEL,
-	type Lesson,
 	type ProgramLessonLecturer,
 	type ProgramLessonLink,
 	type TrainingProgram,
@@ -271,7 +270,7 @@ function SortableLessonRow({
 
 export function ProgramLessonsPanel({ program, programs }: { program: TrainingProgram; programs: TrainingProgram[] }) {
 	const [links, setLinks] = useState<ProgramLessonLink[]>([]);
-	const [allLessons, setAllLessons] = useState<Lesson[]>([]);
+	const [allLessons, setAllLessons] = useState<LessonOption[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
@@ -279,7 +278,7 @@ export function ProgramLessonsPanel({ program, programs }: { program: TrainingPr
 	const [importingLecturers, setImportingLecturers] = useState(false);
 
 	const load = useCallback(() => {
-		return Promise.all([getLessons(program.id), getAllLessons()])
+		return Promise.all([getLessons(program.id), getLessonOptions()])
 			.then(([l, all]) => {
 				setLinks(l);
 				setAllLessons(all);

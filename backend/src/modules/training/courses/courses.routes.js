@@ -125,6 +125,12 @@ router.get(
 	validate,
 	practiceCtrl.listPracticeRecords,
 );
+// Số hồ sơ theo đợt × chương trình — màn "Đợt đăng ký GPHN" (thay cho tải cả danh sách)
+router.get(
+	'/practice-records/counts',
+	authorizePermission(['courses', 'read']),
+	practiceCtrl.countPracticeRecords,
+);
 router.post(
 	'/practice-records/export',
 	authorizePermission(['courses', 'read']),

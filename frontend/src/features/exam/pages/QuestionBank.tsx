@@ -102,7 +102,7 @@ export default function QuestionBank() {
 	useEffect(() => {
 		void load();
 		apiClient
-			.get<{ data: ProgramOption[] }>('/training-programs?limit=0')
+			.get<{ data: ProgramOption[] }>('/training-programs?limit=0&fields=lite')
 			.then((r) => setPrograms(r.data))
 			.catch(() => {});
 	}, []);
