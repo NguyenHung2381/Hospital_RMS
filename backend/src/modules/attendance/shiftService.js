@@ -24,6 +24,7 @@ const {
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { TRAINEE_ACCOUNT_SQL, TRAINEE_OF_USER_SQL } = require('../training/trainees/traineeOfUser');
 const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
+const { APPLIES_SQL, CLASS_JOIN_SQL } = require('../training/courses/programClassService');
 const { INTERNAL_TRAINEE_SQL } = require('../training/trainees/traineeInternal');
 
 // Ca, mẫu ca tuần (2026-10-30_attendance_shifts.sql) cho điểm danh HỌC VIÊN theo khóa đào tạo
@@ -277,8 +278,10 @@ const setPatternCourses = async (id, courseIds) => {
 // ─── Học viên theo khóa ──────────────────────────────────────────────────────
 // Lượt học trong [from, to] của học viên (có tài khoản hay chưa): ghi danh 'approved', khóa chưa hủy.
 // user_id = tài khoản của hồ sơ (TRAINEE_ACCOUNT_SQL), NULL = chưa có tài khoản.
-// Thời gian học = thời gian riêng của lượt ghi danh (khóa mở liên tục) hoặc của khóa;
-// khóa thường chưa có ngày bắt đầu thì chưa tính. Ngày NULL = không giới hạn phía đó.
+// Thời gian học = thời gian riêng của lượt ghi danh (khóa mở liên tục), không có thì của LỚP
+// (course_programs — khóa ĐTLT / CTCV mỗi chương trình 1 lớp, ngày khóa bao mọi lớp nên không dùng
+// để tính vắng được), rồi mới tới của khóa; lớp chưa mở thì chưa học (như sessionScope).
+// Khóa thường chưa có ngày bắt đầu thì chưa tính. Ngày NULL = không giới hạn phía đó.
 // Chỉ khóa có kiểu chấm công thuộc `modes` (utils/attendanceMode — mặc định: có chấm theo ca).
 // shift_pattern_id = mẫu ca của khóa, chưa có thì của loại hình đào tạo.
 //   → [{ user_id, trainee_id, full_name, department_id, department_name,
@@ -334,13 +337,15 @@ const traineePeriods = async ({
       JOIN trainees t ON t.id = e.trainee_id
       LEFT JOIN departments d ON d.id = t.department_id
       LEFT JOIN training_types tt ON tt.id = c.training_type_id
+      LEFT JOIN course_programs cp ON ${CLASS_JOIN_SQL('cp', 'e')}
       ${crossApply(
-				`SELECT COALESCE(e.start_date, c.start_date) AS start_date,
-                          COALESCE(e.end_date, c.end_date) AS end_date`,
+				`SELECT COALESCE(e.start_date, cp.start_date, c.start_date) AS start_date,
+                          COALESCE(e.end_date, cp.end_date, c.end_date) AS end_date`,
 				'p',
 			)}
       WHERE ${ACTIVE_ENROLLMENT_SQL('e', 'c', { t: 't' })} AND t.is_active = 'true'
         AND (p.start_date IS NOT NULL OR c.is_rolling = 'true')
+        AND NOT (cp.id IS NOT NULL AND cp.opened_at IS NULL AND ${APPLIES_SQL('c')})
         AND (p.start_date IS NULL OR p.start_date <= @to)
         AND (p.end_date IS NULL OR p.end_date >= @from)
         ${where.map((w) => `AND ${w}`).join(' ')}

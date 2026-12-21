@@ -161,7 +161,10 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 	useRealtimeUpdate('staff_attendance', load);
 
 	const views: View[] = data ? [...(data.sessions ? ['session' as const] : []), ...(data.days ? ['shift' as const] : [])] : [];
-	const current: View | null = view && views.includes(view) ? view : (views[0] ?? null);
+	// Khóa chấm cả hai: mở bảng theo ca trước (có công cả ngày + ca trực); lớp toàn nội viện thì theo buổi
+	const preferred: View = data?.items.some((x) => x.in_shift_view) ? 'shift' : 'session';
+	const wanted = view ?? preferred;
+	const current: View | null = views.includes(wanted) ? wanted : (views[0] ?? null);
 
 	const rows = useMemo(() => {
 		const q = foldText(search.trim());
@@ -437,7 +440,8 @@ export function TimesheetTab({ courseId, programId }: { courseId: string; progra
 			)}
 			{current === 'shift' && internalCount > 0 && (
 				<p className={styles.note}>
-					{internalCount} học viên nội viện không chấm công theo ca nên không có trong bảng này.
+					{internalCount} học viên nội viện không chấm công theo ca nên không có trong bảng này
+					{views.includes('session') ? ' — xem ở "Theo buổi học"' : ''}.
 				</p>
 			)}
 			<div

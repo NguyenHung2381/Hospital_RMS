@@ -77,7 +77,6 @@ export function CatalogFormModal({
 			alive = false;
 		};
 	}, [isTrainingType]);
-	const usesShifts = attMode === 'shift' || attMode === 'both';
 	// Chấm theo buổi học cũng dùng mẫu ca: giờ của buổi chưa đặt giờ (utils/attendanceMode.patternHoursJoin)
 	const usesPattern = attMode !== 'none';
 	// Phương thức điểm danh được phép — chưa cấu hình (null) = mọi phương thức
@@ -257,7 +256,7 @@ export function CatalogFormModal({
 						{usesPattern && patterns && (
 							<FormField
 								label='Mẫu ca tuần mặc định'
-								help={`Khóa học thuộc loại hình này mà chưa gán mẫu riêng (trang Ca & mẫu ca tuần) sẽ dùng mẫu này.${usesShifts ? '' : ' Buổi học chưa đặt giờ (vd tạo từ kế hoạch giảng dạy) lấy giờ theo mẫu này — từ ca sớm nhất tới ca muộn nhất trong ngày — khi ghép lượt chấm vân tay.'}`}
+								help={`Khóa học thuộc loại hình này mà chưa gán mẫu riêng (trang Ca & mẫu ca tuần) sẽ dùng mẫu này.${attMode === 'shift' ? '' : ' Buổi học chưa đặt giờ (vd tạo từ kế hoạch giảng dạy) lấy giờ theo mẫu này — từ ca sớm nhất tới ca muộn nhất trong ngày — khi ghép lượt chấm vân tay.'}`}
 							>
 								<select
 									className={m.formInput}

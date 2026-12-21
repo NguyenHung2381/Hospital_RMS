@@ -419,7 +419,7 @@ export function CourseFormModal({
 							htmlFor={fid('shift_pattern_id')}
 							help={
 								usesShifts
-									? 'Ngày học và giờ vào / ra của học viên theo mẫu này. Ca trực không cần có trong mẫu — chấm ở máy là được ghi.'
+									? `Ngày học và giờ vào / ra của học viên theo mẫu này. Ca trực không cần có trong mẫu — chấm ở máy là được ghi.${effectiveMode === 'both' ? ' Buổi học chưa đặt giờ cũng lấy giờ theo mẫu này.' : ''}`
 									: 'Buổi học chưa đặt giờ (vd tạo từ kế hoạch giảng dạy) lấy giờ theo mẫu này — từ ca sớm nhất tới ca muộn nhất trong ngày — khi ghép lượt chấm vân tay.'
 							}
 							style={full}
