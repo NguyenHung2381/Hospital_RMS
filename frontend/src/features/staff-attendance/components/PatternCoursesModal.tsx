@@ -149,8 +149,8 @@ export function PatternCoursesModal({
 									</div>
 								</div>
 								{c.ended && <Badge tone='gray'>Đã kết thúc</Badge>}
-								{(c.attendance_mode === 'session' || c.attendance_mode === 'none') && (
-									<Badge tone='amber'>Không chấm theo ca</Badge>
+								{c.attendance_mode === 'none' && (
+									<Badge tone='amber'>Không chấm công</Badge>
 								)}
 								{c.shift_pattern_id && c.shift_pattern_id !== pattern.id && (
 									<Badge tone='gray'>{nameOf.get(c.shift_pattern_id) ?? 'Mẫu khác'}</Badge>

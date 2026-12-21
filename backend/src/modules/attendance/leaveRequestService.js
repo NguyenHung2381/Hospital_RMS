@@ -14,7 +14,6 @@ const shiftLogic = require('../../utils/attendanceShift');
 const leavePolicy = require('../../utils/leavePolicy');
 const shiftService = require('./shiftService');
 const { todayKeyVN, fmtDateVN, dateKey } = require('../../utils/vnDate');
-const { ATTENDING_MODES } = require('../../utils/attendanceMode');
 const { badRequest, conflict, notFound } = require('../../utils/httpError');
 const formCustomValueService = require('../forms/formCustomValueService');
 const { TRAINEE_OF_USER_SQL } = require('../training/trainees/traineeOfUser');
@@ -91,7 +90,6 @@ const courseWindows = async (userId, policy) => {
 		from: shiftLogic.addDays(today, -policy.backdateDays),
 		to: shiftLogic.addDays(today, policy.aheadDays),
 		userId,
-		modes: ATTENDING_MODES,
 	});
 	const seen = new Set();
 	return periods
@@ -149,8 +147,8 @@ const createMine = async (userId, body) => {
 	).recordset[0];
 	if (!me) throw badRequest('Đơn xin phép chỉ dành cho tài khoản học viên');
 	const [periods, patterns, shiftsById] = await Promise.all([
-		// Đơn nghỉ / đi muộn tính cho cả buổi học lẫn ca ⇒ mọi khóa có chấm công
-		shiftService.traineePeriods({ from, to, userId, modes: ATTENDING_MODES }),
+		// Mọi khóa có chấm công, kể cả của học viên nội viện (đơn còn tính cho điểm danh buổi học)
+		shiftService.traineePeriods({ from, to, userId }),
 		shiftService.listPatterns(),
 		shiftService.shiftsMap(),
 	]);

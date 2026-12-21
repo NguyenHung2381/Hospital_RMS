@@ -26,12 +26,17 @@ const systemSettingService = require('../settings/systemSettingService');
 const { deptAccountJoinSql, isDeptAccountJoinedSql } = require('../../utils/deptAccount');
 const { dateKey } = require('../../utils/vnDate');
 const { utcNowSql, vnParts } = require('../../utils/dbTime');
-const { hhmmToMin } = require('../../utils/sessionWindow');
 
 // Phân hệ Hội nghị tắt (MODULE_SEMINAR = 'false', như middlewares/moduleGuard) ⇒ không tạo
 // điểm danh hội nghị từ máy chấm công (H027)
 const seminarModuleOn = async () =>
 	(await systemSettingService.getValue('MODULE_SEMINAR')) !== 'false';
+
+/** 'HH:mm' → phút trong ngày | null */
+const hhmmToMin = (s) => {
+	const m = /^(\d{1,2}):(\d{2})/.exec(String(s || ''));
+	return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
 
 const SEMINAR_PURPOSES = ['seminar', 'both'];
 const isSeminarPurpose = (purpose) => SEMINAR_PURPOSES.includes(purpose);

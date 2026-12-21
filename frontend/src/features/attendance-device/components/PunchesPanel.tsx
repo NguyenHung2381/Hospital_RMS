@@ -11,12 +11,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { attendanceDeviceApi } from '../api/attendanceDeviceApi';
 import type { AttendanceDevice, DevicePunch, PunchFilter } from '../types/attendanceDevice.type';
-import { PUNCH_STATUS, deviceLabel } from '../utils/labels';
+import { PUNCH_RESULT, deviceLabel } from '../utils/labels';
 import styles from '../pages/AttendanceDevices.module.css';
 
 const FILTERS: { key: PunchFilter; label: string }[] = [
 	{ key: 'unmatched', label: 'Chưa khớp' },
-	{ key: 'matched', label: 'Đã ghép' },
+	{ key: 'matched', label: 'Đã tính' },
 	{ key: 'skipped', label: 'Bỏ qua' },
 	{ key: 'all', label: 'Tất cả' },
 ];
@@ -64,15 +64,14 @@ export function PunchesPanel({
 		setRematching(true);
 		try {
 			const r = await attendanceDeviceApi.rematch(days);
-			// Khóa chấm theo ca không có buổi để ghép ⇒ báo riêng, kẻo tưởng không ghép được gì
 			const done = [
-				r.matched ? `ghép ${r.matched}/${r.total} lượt vào buổi học` : '',
+				r.matched ? `nhận ra học viên của ${r.matched}/${r.total} lượt chưa khớp` : '',
 				r.seminar_matched ? `ghép ${r.seminar_matched} lượt vào hội nghị` : '',
-				r.shift_changed ? 'cập nhật điểm danh theo ca' : '',
+				r.shift_changed ? `cập nhật ${r.shift_changed} ca` : '',
 			].filter(Boolean);
 			if (r.running) showToast('info', `Đang ghép lại ${days} ngày — máy chủ chạy tiếp, bảng tự cập nhật`);
 			else if (done.length) showToast('success', `Đã ${done.join(', ')}`);
-			else showToast('info', `Chưa ghép thêm được lượt nào (${r.total} lượt chưa khớp trong ${days} ngày)`);
+			else showToast('info', `Không có gì thay đổi (${r.total} lượt chưa khớp học viên trong ${days} ngày)`);
 			setRefreshKey((k) => k + 1);
 		} catch (e) {
 			showToast('error', e instanceof Error ? e.message : 'Ghép lại thất bại');
@@ -144,7 +143,7 @@ export function PunchesPanel({
 							icon={<RefreshSvg />}
 							loading={rematching}
 							className={styles.pushRight}
-							title='Ghép lại các lượt chưa khớp và tính lại điểm danh theo ca (sau khi thêm buổi học, duyệt ghi danh hoặc đổi kiểu chấm công)'
+							title='Khớp lại học viên và tính lại công theo ca (sau khi duyệt ghi danh, mở lớp hoặc đổi mẫu ca tuần)'
 						>
 							Ghép lại…
 						</Button>
@@ -159,7 +158,7 @@ export function PunchesPanel({
 							<th className={base.th}>Giờ chấm</th>
 							<th className={base.th}>Mã trên máy</th>
 							<th className={base.th}>Người chấm</th>
-							<th className={base.th}>Buổi học / hội nghị</th>
+							<th className={base.th}>Ca / hội nghị</th>
 							<th className={base.th}>Kết quả</th>
 							<th className={base.th}>Máy</th>
 						</tr>
@@ -176,17 +175,17 @@ export function PunchesPanel({
 								title={status === 'unmatched' ? 'Không có lượt chấm nào chưa khớp' : 'Không có lượt chấm'}
 								desc={
 									status === 'unmatched'
-										? 'Mọi lượt chấm đều đã được ghép vào buổi học.'
+										? 'Mọi lượt chấm đều đã tính công hoặc ghép vào hội nghị.'
 										: 'Thử đổi bộ lọc hoặc khoảng ngày.'
 								}
 							/>
 						) : (
 							rows.map((p) => {
-								// Ghép được hội nghị mà không ghép buổi học ⇒ hiện là đã ghép (hội nghị)
+								// Ghép được hội nghị mà không vào ca nào ⇒ hiện là đã ghép (hội nghị)
 								const st =
-									p.seminar_id && p.match_status !== 'matched'
+									p.seminar_id && p.result !== 'counted'
 										? { label: 'Đã ghép hội nghị', tone: 'green' as const, hint: undefined }
-										: PUNCH_STATUS[p.match_status];
+										: PUNCH_RESULT[p.result];
 								return (
 									<tr
 										key={p.id}
@@ -200,17 +199,16 @@ export function PunchesPanel({
 											{!p.trainee_name && p.participant_name && <div className={tbl.cellSub}>Người tham dự hội nghị</div>}
 										</td>
 										<td className={base.td}>
-											{p.session_id && p.course_id ? (
+											{p.shift_date && p.course_id ? (
 												<>
 													<Link
-														to={`/admin/courses/${encodeURIComponent(p.course_id)}?tab=sessions`}
+														to={`/admin/courses/${encodeURIComponent(p.course_id)}?tab=timesheet`}
 														className={styles.link}
 													>
 														{p.course_name}
 													</Link>
 													<div className={tbl.cellSub}>
-														{formatDateVN(p.session_date)} · {p.start_time}
-														{p.end_time ? `–${p.end_time}` : ''}
+														{p.shift_name ?? 'Tự do'} · {formatDateVN(p.shift_date)}
 													</div>
 												</>
 											) : null}
@@ -225,7 +223,7 @@ export function PunchesPanel({
 													<div className={tbl.cellSub}>Hội nghị</div>
 												</div>
 											)}
-											{!(p.session_id && p.course_id) && !p.seminar_id && <span className={base.descText}>—</span>}
+											{!(p.shift_date && p.course_id) && !p.seminar_id && <span className={base.descText}>—</span>}
 										</td>
 										<td className={base.td}>
 											<Badge

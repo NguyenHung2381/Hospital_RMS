@@ -1,81 +1,20 @@
 import { Badge, HelpTip, Modal, ModalActions } from '@/shared/components';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
-import { formatDateVN, formatTimeVN, parseVnWall, toIsoDate } from '../../../shared/utils/formatDate';
+import { formatDateVN, formatTimeVN } from '../../../shared/utils/formatDate';
 import { notify } from '../../../shared/utils/feedback';
 import { useEffect, useState } from 'react';
-import { ClipboardCheckSvg, FingerprintSvg } from '@/assets/icons';
-import { getAttendance, getAttendanceMethods, saveAttendance } from '../api/courseApi';
-import type { AttendanceRow, AttendanceStatus, ClassSession, DeviceWindow } from '../types/course.type';
+import { ClipboardCheckSvg } from '@/assets/icons';
+import { getAttendance, saveAttendance } from '../api/courseApi';
+import type { AttendanceRow, AttendanceStatus, ClassSession } from '../types/course.type';
 import styles from '../pages/Courses.module.css';
-import att from './AttendanceModal.module.css';
 
-// Nguồn điểm danh tự động (QR học viên tự quét / máy chấm công vân tay)
+// Nguồn điểm danh không phải nhập tay: nhật ký trực tuyến, và dữ liệu cũ (quét QR / máy chấm công —
+// nay máy chỉ tính công theo ca, không ghi vào buổi học)
 const METHOD_LABEL: Partial<Record<NonNullable<AttendanceRow['method']>, string>> = {
 	qr: 'QR',
 	device: 'Máy chấm công',
 	online: 'Trực tuyến',
 };
-
-// Máy chấm công: mỗi buổi chấm 2 lần — VÀO đầu buổi, RA cuối buổi (punchMatcher ở backend).
-// Dòng hiện 2 lượt khi máy đã ghi giờ (dòng QR chỉ có giờ quét ⇒ nhãn QR như cũ).
-const showsPunches = (r: AttendanceRow) => r.method === 'device' || !!r.checked_out_at;
-
-/** Hết khung chấm ra của buổi chưa (giờ VN) — chưa hết thì "chưa chấm ra" chỉ là đang học */
-const outWindowClosed = (session: ClassSession, w: DeviceWindow) => {
-	const day = toIsoDate(session.session_date);
-	return !!day && Date.now() > parseVnWall(day, w.out_to).getTime();
-};
-
-function PunchStrip({ row, win: w, closed }: { row: AttendanceRow; win: DeviceWindow; closed: boolean }) {
-	const inAt = row.checked_in_at;
-	const outAt = row.checked_out_at;
-	return (
-		<div className={att.punches}>
-			{inAt ? (
-				<Badge
-					tone='green'
-					className={att.punch}
-					title='Lượt vào trên máy chấm công'
-				>
-					<FingerprintSvg aria-hidden='true' />
-					Vào {formatTimeVN(inAt)}
-				</Badge>
-			) : (
-				<Badge
-					tone='red'
-					className={att.punch}
-					title={`Không chấm vào trong khung ${w.in_from}–${w.out_from}`}
-				>
-					<FingerprintSvg aria-hidden='true' />
-					Thiếu lượt vào
-				</Badge>
-			)}
-			{outAt ? (
-				<Badge
-					tone='green'
-					className={att.punch}
-					title='Lượt ra trên máy chấm công'
-				>
-					<FingerprintSvg aria-hidden='true' />
-					Ra {formatTimeVN(outAt)}
-				</Badge>
-			) : (
-				<Badge
-					tone={!w.require_out ? 'gray' : closed ? 'red' : 'amber'}
-					className={`${att.punch} ${att.punchMissing}`}
-					title={
-						w.require_out
-							? `Chấm ra trong khung ${w.out_from}–${w.out_to} — chấm ra rồi mới tính Có mặt / Muộn`
-							: `Chấm ra trong khung ${w.out_from}–${w.out_to} (không bắt buộc)`
-					}
-				>
-					<FingerprintSvg aria-hidden='true' />
-					{closed ? 'Thiếu lượt ra' : 'Chưa chấm ra'}
-				</Badge>
-			)}
-		</div>
-	);
-}
 
 const ATT_OPTIONS: { value: AttendanceStatus; label: string; cls: string }[] = [
 	{ value: 'present', label: 'Có mặt', cls: 'attRadioActivePresent' },
@@ -92,21 +31,6 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState('');
-	// Khung giờ chấm vào / ra của máy chấm công; null = khóa không chấm bằng máy
-	const [deviceWindow, setDeviceWindow] = useState<DeviceWindow | null>(null);
-	useEffect(() => {
-		let alive = true;
-		getAttendanceMethods(session.id)
-			.then((m) => {
-				if (!alive) return;
-				setDeviceWindow(m.device_window ?? null);
-			})
-			.catch(() => {});
-		return () => {
-			alive = false;
-		};
-	}, [session.id]);
-
 	useEffect(() => {
 		let alive = true;
 		getAttendance(session.id)
@@ -124,32 +48,16 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 	// Trạng thái đang hiển thị: lựa chọn tay > server > mặc định "Có mặt" (chưa điểm danh)
 	const statusOf = (r: AttendanceRow): AttendanceStatus => edits[r.enrollment_id] ?? r.status ?? 'present';
 
-	// Tải lại khi có học viên tự điểm danh / giảng viên khác lưu: mọi dòng lấy theo server,
+	// Tải lại khi giảng viên khác lưu: mọi dòng lấy theo server,
 	// dòng đã chọn tay vẫn hiện lựa chọn đó (edits phủ lên).
 	const refresh = () =>
 		getAttendance(session.id)
 			.then(setRows)
 			.catch(() => {});
 
-	// Học viên chấm vân tay ⇒ server phát sự kiện 'attendance' ⇒ cập nhật ngay
 	useRealtimeUpdate('attendance', () => {
 		if (!loading) refresh();
 	});
-
-	// Tóm tắt lượt chấm máy của buổi: đủ 2 lượt / chờ chấm ra / thiếu lượt vào / chưa chấm
-	const outClosed = deviceWindow ? outWindowClosed(session, deviceWindow) : false;
-	const punchStats = deviceWindow
-		? rows.reduce(
-				(acc, r) => {
-					if (r.checked_in_at && r.checked_out_at) acc.full += 1;
-					else if (r.checked_out_at) acc.noIn += 1;
-					else if (r.checked_in_at && r.method !== 'qr') acc.noOut += 1;
-					else if (!r.checked_in_at && r.status == null) acc.none += 1;
-					return acc;
-				},
-				{ full: 0, noOut: 0, noIn: 0, none: 0 },
-			)
-		: null;
 
 	const handleSave = async () => {
 		setSaving(true);
@@ -194,37 +102,6 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 				/>
 			}
 		>
-			{deviceWindow && punchStats && rows.length > 0 && (
-				<div className={att.deviceSummary}>
-					<FingerprintSvg aria-hidden='true' />
-					<span>
-						Máy chấm công: <b>{punchStats.full}</b> đủ 2 lượt
-						{punchStats.noOut > 0 && (
-							<>
-								{' '}· <b>{punchStats.noOut}</b> {outClosed ? 'thiếu lượt ra' : 'chờ chấm ra'}
-							</>
-						)}
-						{punchStats.noIn > 0 && (
-							<>
-								{' '}· <b>{punchStats.noIn}</b> thiếu lượt vào
-							</>
-						)}
-						{punchStats.none > 0 && (
-							<>
-								{' '}· <b>{punchStats.none}</b> chưa chấm
-							</>
-						)}
-					</span>
-					<HelpTip>
-						Chấm vào từ {deviceWindow.in_from}, sau {deviceWindow.late_after} tính Muộn. Chấm ra từ{' '}
-						{deviceWindow.out_from} đến {deviceWindow.out_to}.{' '}
-						{deviceWindow.require_out
-							? 'Bắt buộc chấm ra: thiếu lượt vào hoặc lượt ra đều tính Vắng — chấm ra xong tự chuyển Có mặt / Muộn theo giờ vào.'
-							: 'Lượt ra chỉ ghi giờ để xem, có lượt vào là đủ.'}{' '}
-						Đổi ở Cấu hình hệ thống → Đào tạo → Máy chấm công vân tay. Điểm danh tay ở đây thì máy không ghi đè.
-					</HelpTip>
-				</div>
-			)}
 			{error && <div className={styles.errorBanner}>{error}</div>}
 			{loading ? (
 				<div className={styles.subEmpty}>Đang tải...</div>
@@ -254,17 +131,11 @@ export function AttendanceModal({ session, onClose }: { session: ClassSession; o
 										{r.program_code && r.program_name ? ` · ${r.program_name}` : ''}
 									</div>
 								) : null}
-								{deviceWindow && showsPunches(r) ? (
-									<PunchStrip
-										row={r}
-										win={deviceWindow}
-										closed={outClosed}
-									/>
-								) : r.method && METHOD_LABEL[r.method] && (r.checked_in_at || r.method === 'online') ? (
+								{r.method && METHOD_LABEL[r.method] && (r.checked_in_at || r.method === 'online') ? (
 									<Badge
 										tone='teal'
 										className={styles.attMethodBadge}
-										title={r.method === 'online' ? (r.note ?? 'Nhật ký trực tuyến') : 'Học viên tự điểm danh — giờ chấm'}
+										title={r.method === 'online' ? (r.note ?? 'Nhật ký trực tuyến') : 'Giờ học viên tự điểm danh'}
 									>
 										{METHOD_LABEL[r.method]}
 										{r.checked_in_at ? ` · ${formatTimeVN(r.checked_in_at)}` : ''}

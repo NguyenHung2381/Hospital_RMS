@@ -1,5 +1,5 @@
 // Phương thức điểm danh được phép (2027-01-23_phuong_thuc_diem_danh.sql).
-// Bổ sung cho kiểu chấm công (utils/attendanceMode.js — chấm CÁI GÌ: buổi học / ca): đây là
+// Bổ sung cho kiểu chấm công (utils/attendanceMode.js — khóa có chấm theo ca không): đây là
 // chấm BẰNG GÌ. Một phương thức dùng được khi bật ở CẢ HAI tầng:
 //   1. Cấu hình hệ thống — công tắc từng phương thức (mặc định bật hết):
 //        Đào tạo   ATTENDANCE_METHOD_DEVICE
@@ -14,7 +14,7 @@ const systemSettingService = require('../modules/settings/systemSettingService')
 const { getPool, sql } = require('../config/db');
 const { httpError } = require('./httpError');
 
-//   device  máy chấm công vân tay (buổi học và ca)
+//   device  máy chấm công vân tay (công theo ca)
 // Đã bỏ: 'app' (học viên bấm vào / ra ca trên web) và 'qr' (học viên quét mã QR buổi học — 12/2026,
 // 2027-03-22_bo_qr_diem_danh_khoa_hoc.sql). Giá trị cũ còn lưu trong training_types.attendance_methods
 // bị parseList bỏ qua; giảng viên vẫn điểm danh tay, khóa kết hợp trực tuyến nhập nhật ký.
@@ -115,18 +115,6 @@ const forTypeValue = (system, typeValue) => ({
 	manual: true,
 });
 
-/** Phương thức đang dùng được của khóa có buổi học sessionId (null nếu không có buổi) */
-const forSession = async (sessionId) => {
-	const row = (
-		await (await getPool()).request().input('id', sql.VarChar(20), sessionId).query(`
-      SELECT c.id, tt.attendance_methods FROM class_sessions sess
-      JOIN courses c ON c.id = sess.course_id
-      LEFT JOIN training_types tt ON tt.id = c.training_type_id WHERE sess.id = @id`)
-	).recordset[0];
-	if (!row) return null;
-	return forTypeValue(await systemTraining(), row.attendance_methods ?? null);
-};
-
 /** Điều kiện SQL "loại hình của khóa (bí danh c) cho phép method" — chỉ tầng loại hình */
 const courseAllowsSql = (c, method) => {
 	if (!TRAINING_METHODS.includes(method)) throw new Error(`Phương thức lạ: ${method}`);
@@ -205,7 +193,6 @@ module.exports = {
 	invalidList,
 	systemTraining,
 	forTypeValue,
-	forSession,
 	courseAllowsSql,
 	forSeminarType,
 	assertSeminar,

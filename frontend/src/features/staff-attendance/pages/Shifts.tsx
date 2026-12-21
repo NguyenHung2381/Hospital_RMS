@@ -6,7 +6,8 @@ import { Badge, Button, ConfirmDeleteModal, TableEmpty, Tabs } from '@/shared/co
 import tbl from '@/shared/components/Table/Table.module.css';
 import { RowAction, RowActions } from '@/shared/components/Table/TableToolbar';
 import { notify } from '@/shared/utils/feedback';
-import { WEEKDAYS, describeDuration, patternApi, shiftApi, type PatternInput, type ShiftInput, type ShiftPattern, type WorkShift } from '../api/shiftApi';
+import { WEEKDAYS, dutyApi, patternApi, shiftApi, shiftMarks, type DutyRule, type PatternInput, type ShiftInput, type ShiftPattern, type WorkShift } from '../api/shiftApi';
+import { DutyFormModal } from '../components/DutyFormModal';
 import { PatternFormModal } from '../components/PatternFormModal';
 import { PatternCoursesModal } from '../components/PatternCoursesModal';
 import { ShiftBadge } from '../components/ShiftBadge';
@@ -19,11 +20,10 @@ type Tab = 'shifts' | 'patterns';
 const SHIFT_EXCEL_COLS: ExcelColumn<WorkShift>[] = [
 	{ header: 'Mã ca', value: (s) => s.code },
 	{ header: 'Tên ca', value: (s) => s.name },
-	{ header: 'Giờ vào', value: (s) => s.start_time.slice(0, 5) },
-	{ header: 'Giờ ra', value: (s) => s.end_time.slice(0, 5) },
-	{ header: 'Thời lượng', value: (s) => describeDuration(s) },
-	{ header: 'Điểm danh vào sớm nhất (phút)', value: (s) => s.checkin_before_min },
-	{ header: 'Điểm danh ra muộn nhất (phút)', value: (s) => s.checkout_after_min },
+	{ header: 'Dấu 1 từ', value: (s) => shiftMarks(s).in_from },
+	{ header: 'Dấu 1 đến', value: (s) => shiftMarks(s).in_to },
+	{ header: 'Dấu 2 từ', value: (s) => shiftMarks(s).out_from },
+	{ header: 'Dấu 2 đến', value: (s) => shiftMarks(s).out_to },
 	{ header: 'Du di (phút)', value: (s) => s.grace_min },
 	{ header: 'Đang dùng', value: (s) => (s.is_active ? 'Có' : 'Không') },
 ];
@@ -32,6 +32,8 @@ export default function Shifts() {
 	const [tab, setTab] = useState<Tab>('shifts');
 	const [shifts, setShifts] = useState<WorkShift[]>([]);
 	const [patterns, setPatterns] = useState<ShiftPattern[]>([]);
+	const [duty, setDuty] = useState<DutyRule | null>(null);
+	const [editDuty, setEditDuty] = useState(false);
 	const [loading, setLoading] = useState(true);
 	// undefined = đóng, null = thêm mới
 	const [editShift, setEditShift] = useState<WorkShift | null | undefined>(undefined);
@@ -40,10 +42,11 @@ export default function Shifts() {
 	const [deleting, setDeleting] = useState<{ kind: Tab; id: number; name: string; warning?: string } | null>(null);
 
 	const load = useCallback(() => {
-		Promise.all([shiftApi.list(), patternApi.list()])
-			.then(([s, p]) => {
+		Promise.all([shiftApi.list(), patternApi.list(), dutyApi.get()])
+			.then(([s, p, d]) => {
 				setShifts(s);
 				setPatterns(p);
+				setDuty(d);
 			})
 			.catch((e) => notify.error(e instanceof Error ? e.message : 'Không thể tải danh sách ca'))
 			.finally(() => setLoading(false));
@@ -61,6 +64,12 @@ export default function Shifts() {
 		setEditShift(undefined);
 		load();
 	};
+	const saveDuty = async (data: DutyRule) => {
+		await dutyApi.update(data);
+		notify.success('Đã cập nhật ca trực');
+		setEditDuty(false);
+		load();
+	};
 	const savePattern = async (data: PatternInput) => {
 		if (editPattern) await patternApi.update(editPattern.id, data);
 		else await patternApi.create(data);
@@ -72,7 +81,7 @@ export default function Shifts() {
 	return (
 		<AdminLayout
 			pageTitle='Ca & mẫu ca tuần'
-			pageSubtitle='Ca và mẫu ca theo tuần của khóa đào tạo — máy chấm công gán lượt chấm vào ca khớp giờ; mẫu tuần quy định ngày học'
+			pageSubtitle='Mỗi ngày học viên chấm 2 dấu, dấu 2 rơi vào khung giờ của ca nào thì tính ca đó; mẫu tuần quy định ngày học'
 			headerActions={
 				<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
 					{tab === 'shifts' && (
@@ -90,7 +99,7 @@ export default function Shifts() {
 					value={tab}
 					onChange={(id) => setTab(id as Tab)}
 					items={[
-						{ id: 'shifts', label: 'Ca', badge: shifts.length },
+						{ id: 'shifts', label: 'Ca', badge: shifts.length + (duty ? 1 : 0) },
 						{ id: 'patterns', label: 'Mẫu ca tuần', badge: patterns.length },
 					]}
 				>
@@ -100,8 +109,8 @@ export default function Shifts() {
 							<thead>
 								<tr>
 									<th className={tbl.th}>Ca</th>
-									<th className={tbl.th}>Giờ ca</th>
-									<th className={tbl.th}>Được điểm danh</th>
+									<th className={tbl.th}>Dấu 1 (vào)</th>
+									<th className={tbl.th}>Dấu 2 (ra)</th>
 									<th className={tbl.th}>Du di</th>
 									<th className={`${tbl.th} ${tbl.thRight}`}>Thao tác</th>
 								</tr>
@@ -111,7 +120,7 @@ export default function Shifts() {
 									<TableEmpty
 										colSpan={5}
 										title='Chưa có ca nào'
-										desc='Thêm ca (hành chính, ca sáng/chiều/đêm, trực 24h...) rồi ghép thành mẫu ca tuần. Ca trực không cần xếp lịch — học viên chấm đầu / cuối ca ở máy là được ghi.'
+										desc='Thêm ca (hành chính, ca sáng/chiều/đêm, trực 24h...) rồi ghép thành mẫu ca tuần. Ngày trực không cần xếp lịch — tự nhận theo dấu 2 ở dòng Ca trực.'
 									/>
 								) : (
 									shifts.map((s) => (
@@ -124,13 +133,13 @@ export default function Shifts() {
 											</td>
 											<td className={tbl.td}>
 												<div className={`${tbl.cellTitle} ${styles.mono}`}>
-													{s.start_time} → {s.end_time}
+													{shiftMarks(s).in_from} → {s.start_time}
 												</div>
-												<div className={tbl.cellSub}>{describeDuration(s)}</div>
 											</td>
 											<td className={tbl.td}>
-												<div className={tbl.cellSub}>Vào: từ {s.checkin_before_min} phút trước giờ vào</div>
-												<div className={tbl.cellSub}>Ra: tới {s.checkout_after_min} phút sau giờ ra</div>
+												<div className={`${tbl.cellTitle} ${styles.mono}`}>
+													{s.end_time} → {shiftMarks(s).out_to}
+												</div>
 											</td>
 											<td className={tbl.td}>{s.grace_min} phút</td>
 											<td className={`${tbl.td} ${tbl.tdActions}`}>
@@ -141,6 +150,30 @@ export default function Shifts() {
 											</td>
 										</tr>
 									))
+								)}
+								{duty && (
+									<tr className={tbl.tr}>
+										<td className={tbl.td}>
+											<div className={tbl.cellTitle}>
+												<Badge tone='teal'>TRỰC</Badge> Ca trực
+											</div>
+											<div className={tbl.cellSub}>Không cần xếp lịch</div>
+										</td>
+										<td className={tbl.td}>
+											<div className={`${tbl.cellTitle} ${styles.mono}`}>
+												{duty.in_from} → {duty.in_to}
+											</div>
+										</td>
+										<td className={tbl.td}>
+											<div className={`${tbl.cellTitle} ${styles.mono}`}>
+												{duty.out_from} → {duty.out_to}
+											</div>
+										</td>
+										<td className={tbl.td}>{duty.grace_min} phút</td>
+										<td className={`${tbl.td} ${tbl.tdActions}`}>
+											<RowActions onEdit={() => setEditDuty(true)} />
+										</td>
+									</tr>
 								)}
 							</tbody>
 						</table>
@@ -227,6 +260,7 @@ export default function Shifts() {
 			</div>
 
 			{editShift !== undefined && <ShiftFormModal shift={editShift} onClose={() => setEditShift(undefined)} onSave={saveShift} />}
+			{editDuty && duty && <DutyFormModal rule={duty} shifts={shifts} onClose={() => setEditDuty(false)} onSave={saveDuty} />}
 			{editPattern !== undefined && (
 				<PatternFormModal pattern={editPattern} shifts={shifts} onClose={() => setEditPattern(undefined)} onSave={savePattern} />
 			)}

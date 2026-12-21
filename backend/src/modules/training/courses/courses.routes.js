@@ -797,14 +797,7 @@ router.put(
 	ctrl.setAttendance,
 );
 
-// Buổi học chỉ điểm danh bằng máy chấm công vân tay (+ giảng viên điểm danh tay, nhập nhật ký
-// trực tuyến) — điểm danh bằng mã QR buổi học đã bỏ 12/2026.
-// Phương thức điểm danh khóa đang dùng + khung giờ chấm máy — utils/attendanceMethods
-router.get(
-	'/sessions/:sessionId/attendance-methods',
-	authorizePermission(['courses', 'read']),
-	ctrl.getAttendanceMethods,
-);
+// Buổi học do giảng viên điểm danh tay (khóa trực tuyến nhập nhật ký); máy chấm công chỉ tính công theo ca.
 
 // ─── Documents (tài liệu riêng của khóa — tài liệu chung gán ở chương trình) ───────────────────────────────────
 router.get('/:id/documents', authorizePermission(['courses', 'read']), ctrl.listDocuments);

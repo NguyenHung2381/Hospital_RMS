@@ -27,7 +27,6 @@ const fake = install(async (text, inputs) => {
 	if (/^\s*SELECT/i.test(text)) return [];
 	return undefined;
 });
-require('../../src/modules/settings/systemSettingService').getValue = async () => undefined;
 
 const gradebook = require('../../src/modules/training/courses/gradebookService');
 gradebook.lockedEnrollmentIds = async (ids) => new Set(ids.filter((id) => S.locked.includes(id)));
@@ -138,20 +137,6 @@ test('sửa tay đổi trạng thái dòng QR / máy chấm công ⇒ method = m
 	assert.match(updOf('GD1').text, /method = 'manual'/);
 	assert.match(updOf('GD2').text, /method = 'manual'/);
 	assert.doesNotMatch(updOf('GD3').text, /method/, 'chỉ sửa ghi chú ⇒ vẫn là máy chấm công');
-
-	// Đồng bộ máy chấm công sau đó gặp dòng manual ⇒ giữ nguyên
-	reset({ rows: { GD1: { status: 'absent', method: 'manual', checked_in_at: T0 } } });
-	const r = await svc.recordDevicePunch({
-		sessionId: 'BH1',
-		enrollmentId: 'GD1',
-		kind: 'in',
-		punchedAt: new Date('2026-12-01T00:00:30Z'),
-		deviceTag: 'MCC1',
-		inStatusOf: () => 'present',
-		requireOut: true,
-	});
-	assert.equal(r, 'kept_manual');
-	assert.equal(saved().length, 0);
 });
 
 // ─── Lỗi 2: dòng mặc định chưa điểm danh (if_missing) ────────────────────

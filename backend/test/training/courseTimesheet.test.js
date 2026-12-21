@@ -1,6 +1,5 @@
 // Bảng chấm công của khóa (courseTimesheetService + courseTimesheetWorkbook):
 //   - khoảng ngày mặc định / chọn tay;
-//   - ô buổi học: có mặt / muộn / vắng / vắng có phép / chưa điểm danh / chưa tới, cột tổng;
 //   - ô ca: tính bằng đúng buildDayRows của màn Điểm danh học viên — ca xếp mà không chấm ⇒ vắng,
 //     đơn nghỉ đã duyệt ⇒ có phép, dòng của khóa khác bị bỏ;
 //   - file Excel có đúng sheet, ký hiệu và cột tổng.
@@ -50,106 +49,6 @@ test('khoảng ngày: mặc định tối đa 93 ngày gần nhất của khóa;
 	assert.throws(() => svc.resolveRange({}, { from: '2026-12-01' }), { statusCode: 400 });
 });
 
-test('ô buổi học: giờ vào / ra và phút muộn theo giờ bắt đầu buổi', () => {
-	const grid = svc.sessionGrid(
-		['E1'],
-		[
-			{
-				enrollment_id: 'E1',
-				session_id: 'S1',
-				date: '2026-12-10',
-				status: 'present',
-				start_time: '08:00',
-				in_hm: '07:45',
-				out_hm: '14:50',
-			},
-			{
-				enrollment_id: 'E1',
-				session_id: 'S2',
-				date: '2026-12-11',
-				status: 'late',
-				start_time: '08:00',
-				in_hm: '08:25',
-				out_hm: '15:10',
-			},
-			{
-				enrollment_id: 'E1',
-				session_id: 'S3',
-				date: '2026-12-12',
-				status: 'absent',
-				start_time: '08:00',
-				in_hm: '07:55',
-				out_hm: null,
-			},
-			{
-				enrollment_id: 'E1',
-				session_id: 'S4',
-				date: '2026-12-13',
-				status: 'late',
-				start_time: null,
-				in_hm: '09:00',
-				out_hm: null,
-			},
-			{ enrollment_id: 'E1', session_id: 'S5', date: '2026-12-13', status: null },
-		],
-		'2026-12-14',
-	);
-	assert.deepEqual(grid.get('E1').times, {
-		S1: { check_in: '07:45', check_out: '14:50', late_min: null },
-		S2: { check_in: '08:25', check_out: '15:10', late_min: 25 },
-		S3: { check_in: '07:55', check_out: null, late_min: null },
-		S4: { check_in: '09:00', check_out: null, late_min: null },
-	});
-});
-
-test('ô buổi học và cột tổng', () => {
-	const today = '2026-12-14';
-	const grid = svc.sessionGrid(
-		['E1', 'E2'],
-		[
-			{ enrollment_id: 'E1', session_id: 'S1', date: '2026-12-10', status: 'present' },
-			{ enrollment_id: 'E1', session_id: 'S2', date: '2026-12-11', status: 'late' },
-			{
-				enrollment_id: 'E1',
-				session_id: 'S3',
-				date: '2026-12-12',
-				status: 'absent',
-				leave_type: 'absent',
-			},
-			{
-				enrollment_id: 'E1',
-				session_id: 'S4',
-				date: '2026-12-13',
-				status: 'absent',
-				leave_type: 'late',
-			},
-			{ enrollment_id: 'E1', session_id: 'S5', date: '2026-12-14', status: null },
-			{ enrollment_id: 'E1', session_id: 'S6', date: '2026-12-20', status: null },
-			{ enrollment_id: 'EX', session_id: 'S1', date: '2026-12-10', status: 'present' },
-		],
-		today,
-	);
-	assert.deepEqual(grid.get('E1').cells, {
-		S1: 'present',
-		S2: 'late',
-		S3: 'excused',
-		S4: 'absent',
-		S5: 'unmarked',
-		S6: 'upcoming',
-	});
-	assert.deepEqual(grid.get('E1').totals, {
-		present: 1,
-		late: 1,
-		absent: 1,
-		excused: 1,
-		unmarked: 1,
-		duty: 0,
-	});
-	// Buổi không thuộc chương trình của học viên ⇒ không có ô
-	assert.deepEqual(grid.get('E2').cells, {});
-	assert.ok(!grid.has('EX'));
-});
-
 test('ô ca: ca xếp không chấm ⇒ vắng, có phép, muộn, khóa khác bị bỏ', () => {
 	const pattern = {
 		id: 1,
@@ -179,7 +78,6 @@ test('ô ca: ca xếp không chấm ⇒ vắng, có phép, muộn, khóa khác b
 					{
 						course_id: 'KH1',
 						course_name: 'K1',
-						attendance_mode: 'shift',
 						shift_pattern_id: 1,
 						start_date: '2026-12-07',
 						end_date: '2026-12-31',
@@ -258,7 +156,7 @@ test('ô ca: ca xếp không chấm ⇒ vắng, có phép, muộn, khóa khác b
 	assert.equal(g.cells['2026-12-10'].code, 'excused');
 	// Thứ 7: mẫu ca không xếp ca ⇒ không có ô
 	assert.equal(g.cells['2026-12-12'], undefined);
-	assert.deepEqual(g.totals, { present: 1, late: 1, absent: 1, excused: 1, unmarked: 0, duty: 0 });
+	assert.deepEqual(g.totals, { present: 1, late: 1, absent: 1, excused: 1, duty: 0 });
 	assert.ok(!grid.has('HV9'));
 
 	// Lượt chấm của khóa khác cùng ngày không tính cho khóa này
@@ -273,15 +171,12 @@ test('ô ca: ca xếp không chấm ⇒ vắng, có phép, muộn, khóa khác b
 	assert.deepEqual(other.get('HV1').cells, {});
 });
 
-test('file Excel: sheet theo buổi / theo ca, ký hiệu, học viên nội viện không có ở sheet ca', () => {
+test('file Excel: sheet theo ca, ký hiệu, học viên nội viện không có trong bảng', () => {
 	const data = {
-		course: { id: 'KH1', name: 'Khóa 1', attendance_mode: 'both' },
+		course: { id: 'KH1', name: 'Khóa 1', attendance_mode: 'shift' },
 		programName: 'CT 1',
 		from: '2026-12-07',
 		to: '2026-12-08',
-		sessions: [
-			{ id: 'S1', date: '2026-12-07', start_time: '07:30', end_time: '11:00', title: 'Bài 1' },
-		],
 		days: ['2026-12-07', '2026-12-08'],
 		items: [
 			{
@@ -290,23 +185,19 @@ test('file Excel: sheet theo buổi / theo ca, ký hiệu, học viên nội vi�
 				full_name: 'An',
 				internal: false,
 				program_name: 'CT 1',
-				sessions: { S1: 'excused' },
-				session_totals: { present: 0, late: 0, absent: 0, excused: 1, unmarked: 0, duty: 0 },
 				days: { '2026-12-07': { code: 'late', shifts: [] } },
-				shift_totals: { present: 0, late: 1, absent: 0, excused: 0, unmarked: 0, duty: 0 },
+				shift_totals: { present: 0, late: 1, absent: 0, excused: 0, duty: 0 },
 				in_shift_view: true,
 			},
-			// An học thêm CT 2 trong cùng khóa: dòng riêng ở "Theo buổi học", không lặp ở "Theo ca"
+			// An học thêm CT 2 trong cùng khóa: bảng tính theo người nên không lặp
 			{
 				enrollment_id: 'E3',
 				trainee_id: 'HV1',
 				full_name: 'An',
 				internal: false,
 				program_name: 'CT 2',
-				sessions: { S1: 'present' },
-				session_totals: { present: 1, late: 0, absent: 0, excused: 0, unmarked: 0, duty: 0 },
 				days: { '2026-12-07': { code: 'late', shifts: [] } },
-				shift_totals: { present: 0, late: 1, absent: 0, excused: 0, unmarked: 0, duty: 0 },
+				shift_totals: { present: 0, late: 1, absent: 0, excused: 0, duty: 0 },
 				in_shift_view: false,
 			},
 			{
@@ -315,10 +206,8 @@ test('file Excel: sheet theo buổi / theo ca, ký hiệu, học viên nội vi�
 				full_name: 'Bình',
 				internal: true,
 				program_name: 'CT 1',
-				sessions: { S1: 'present' },
-				session_totals: { present: 1, late: 0, absent: 0, excused: 0, unmarked: 0, duty: 0 },
 				days: {},
-				shift_totals: { present: 0, late: 0, absent: 0, excused: 0, unmarked: 0, duty: 0 },
+				shift_totals: { present: 0, late: 0, absent: 0, excused: 0, duty: 0 },
 				in_shift_view: false,
 			},
 		],
@@ -326,27 +215,32 @@ test('file Excel: sheet theo buổi / theo ca, ký hiệu, học viên nội vi�
 	const wb = buildCourseTimesheetWorkbook(data);
 	assert.deepEqual(
 		wb.worksheets.map((w) => w.name),
-		['Theo buổi học', 'Theo ca'],
+		['Theo ca'],
 	);
 	const values = (ws) => {
 		const out = [];
 		ws.eachRow((row) => out.push(row.values.slice(1).map((v) => (v == null ? '' : String(v)))));
 		return out;
 	};
-	const bySession = values(wb.getWorksheet('Theo buổi học'));
-	const an = bySession.find((r) => r.includes('An'));
-	assert.equal(an[4], 'P');
 	const byShift = values(wb.getWorksheet('Theo ca'));
 	assert.ok(byShift.some((r) => r.includes('An') && r[4] === 'M'));
 	assert.ok(!byShift.some((r) => r.includes('Bình')));
 	assert.equal(byShift.filter((r) => r.includes('An')).length, 1, 'mỗi học viên 1 dòng ở bảng ca');
-	assert.equal(
-		bySession.filter((r) => r.includes('An')).length,
-		2,
-		'bảng buổi học theo từng ghi danh',
-	);
 	assert.ok(
-		bySession.some((r) => r.some((v) => v.includes('2 học viên'))),
+		byShift.some((r) => r.some((v) => v.includes('2 học viên'))),
 		'đếm theo người',
 	);
+});
+
+test('file Excel: khóa không chấm công ⇒ 1 sheet báo không chấm công', () => {
+	const wb = buildCourseTimesheetWorkbook({
+		course: { id: 'KH1', name: 'Khóa 1', attendance_mode: 'none' },
+		programName: null,
+		from: '2026-12-07',
+		to: '2026-12-08',
+		days: null,
+		items: [],
+	});
+	assert.equal(wb.worksheets.length, 1);
+	assert.equal(wb.worksheets[0].getCell(1, 1).value, 'Khóa học không chấm công');
 });

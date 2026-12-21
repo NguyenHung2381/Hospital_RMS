@@ -74,7 +74,7 @@ export function PatternFormModal({
 
 			<FormField
 				label='Ca theo ngày trong tuần'
-				help='Ca phải có mặt theo từng thứ (ngày học). Ca trực không cần đưa vào — chấm ở máy là được ghi.'
+				help='Ca phải có mặt theo từng thứ (ngày học). Ngày trực không cần khai — chấm dấu 2 trong khung giờ của dòng Ca trực (tab Ca) là được ghi.'
 			>
 				{options.length === 0 ? (
 					<div className={m.formHint}>Chưa có ca nào — thêm ở tab "Ca" trước.</div>

@@ -11,6 +11,7 @@ const matcher = require('./punchMatcher');
 const seminarMatcher = require('./seminarPunchMatcher');
 const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { PURPOSES, isTrainingPurpose, trainingDeviceSql } = require('./devicePurpose');
+const { punchShiftJoin, punchResultSql, PUNCH_SHIFT_COLS } = require('./punchResult');
 const { keepOnDevices } = require('./desiredTrainees');
 const {
 	instantToUtcColSql,
@@ -113,12 +114,12 @@ const deleteDevice = async (id) => {
 	broadcast('update', { entity: 'attendance_device' });
 };
 
-// Lượt đã ghép vào hội nghị (seminar_id — seminarPunchMatcher) tính là "đã ghép" dù match_status
-// (kết quả ghép buổi học) là gì
+// Lọc theo kết quả của lượt chấm (punchResult.js). Lượt đã ghép vào hội nghị (seminar_id —
+// seminarPunchMatcher) tính là "đã ghép" dù kết quả bên đào tạo là gì
 const MATCH_FILTERS = {
-	unmatched: "p.match_status IN ('pending', 'no_trainee', 'no_session') AND p.seminar_id IS NULL",
-	matched: "(p.match_status = 'matched' OR p.seminar_id IS NOT NULL)",
-	skipped: "p.match_status IN ('kept_manual', 'locked', 'not_training') AND p.seminar_id IS NULL",
+	unmatched: "r.result IN ('pending', 'no_trainee', 'no_shift') AND p.seminar_id IS NULL",
+	matched: "(r.result = 'counted' OR p.seminar_id IS NOT NULL)",
+	skipped: "r.result IN ('internal', 'not_training') AND p.seminar_id IS NULL",
 	all: 'TRUE',
 };
 
@@ -137,16 +138,16 @@ const listPunches = async (q) => {
 	}
 	return (
 		await req.query(`
-      SELECT p.id, p.pin, p.punched_at, p.verify_mode, p.match_status, p.received_at,
+      SELECT p.id, p.pin, p.punched_at, p.verify_mode, r.result, p.received_at,
              p.trainee_id, t.full_name AS trainee_name,
-             p.session_id, s.session_date, s.start_time, s.end_time, c.id AS course_id, c.name AS course_name,
+             ${PUNCH_SHIFT_COLS},
              d.id AS device_id, COALESCE(d.name, d.serial_no) AS device_name,
              p.seminar_id, sem.title AS seminar_title, sp.full_name AS participant_name
       FROM attendance_punches p
       JOIN attendance_devices d ON d.id = p.device_id
       LEFT JOIN trainees t ON t.id = p.trainee_id
-      LEFT JOIN class_sessions s ON s.id = p.session_id
-      LEFT JOIN courses c ON c.id = s.course_id
+      ${punchShiftJoin('p')}
+      CROSS JOIN LATERAL (SELECT ${punchResultSql('p', 't')} AS result) r
       LEFT JOIN seminars sem ON sem.id = p.seminar_id
       LEFT JOIN seminar_participants sp ON sp.id = p.seminar_participant_id
       WHERE ${where.join(' AND ')}

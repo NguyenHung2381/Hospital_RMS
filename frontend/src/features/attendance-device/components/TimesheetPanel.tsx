@@ -121,7 +121,7 @@ function DayBar({ r, axis, warn }: { r: TimesheetRow; axis: Axis; warn: boolean 
 					const x = pct(toMin(sh.shift_start!), axis);
 					return (
 						<span
-							key={`w-${sh.session_id ?? sh.shift_id ?? 'free'}`}
+							key={`w-${sh.shift_id ?? 'free'}`}
 							className={styles.barShift}
 							style={{ left: `${x}%`, width: `${pct(toMin(sh.shift_end!), axis) - x}%` }}
 						/>
@@ -171,54 +171,22 @@ function EnrollmentList({ list, oneCourse }: { list: TimesheetEnrollment[]; oneC
 	);
 }
 
-type Issue = 'late' | 'early' | 'no_out' | 'absent' | 'unknown';
+type Issue = 'late' | 'early' | 'no_out' | 'unknown';
 const ISSUES: { key: Issue; label: string }[] = [
 	{ key: 'late', label: 'Đi muộn' },
 	{ key: 'early', label: 'Về sớm' },
 	{ key: 'no_out', label: 'Chưa chấm ra' },
-	{ key: 'absent', label: 'Vắng buổi học' },
 	{ key: 'unknown', label: 'Mã không khớp học viên' },
 ];
 const hasIssue = (r: TimesheetRow, k: Issue, today: string) => {
 	if (k === 'unknown') return !r.trainee_id;
-	if (k === 'late') return r.shifts.some((s) => !!s.late_min || s.status === 'late');
+	if (k === 'late') return r.shifts.some((s) => !!s.late_min);
 	if (k === 'early') return r.shifts.some((s) => !!s.early_min);
-	if (k === 'absent') return r.shifts.some((s) => !!s.absent);
 	// Có ca: hết ca chưa chấm ra. Không có ca: ngày đã qua mà chỉ chấm 1 lần / chấm lặp
 	return r.shifts.length ? r.shifts.some((s) => s.missing_out) : !!r.trainee_id && !hasOut(r) && r.work_date < today;
 };
 
-// Buổi học: đúng trạng thái điểm danh của khóa (hộp Điểm danh / tab Chấm công) — không tự tính lại
-function SessionStatus({ s }: { s: TimesheetShift }) {
-	const out = s.missing_out && <Badge tone='red'>Thiếu lượt ra</Badge>;
-	if (s.status === 'absent')
-		return (
-			<span className={styles.badgeRow}>
-				<Badge tone={s.leave_type === 'absent' ? 'amber' : 'red'}>{s.leave_type === 'absent' ? 'Vắng có phép' : 'Vắng'}</Badge>
-				{out}
-			</span>
-		);
-	if (s.status === 'late')
-		return (
-			<span className={styles.badgeRow}>
-				<Badge tone='amber'>{s.late_min ? `Muộn ${s.late_min}′` : 'Muộn'}</Badge>
-				{out}
-			</span>
-		);
-	if (s.status === 'present')
-		return (
-			<span className={styles.badgeRow}>
-				<Badge tone='green'>Có mặt</Badge>
-				{out}
-			</span>
-		);
-	if (s.unmarked) return <Badge tone='gray'>Chưa điểm danh</Badge>;
-	return <Badge tone='gray'>{s.check_in ? 'Đang học' : 'Chưa tới giờ'}</Badge>;
-}
-
 function ShiftStatus({ s }: { s: TimesheetShift }) {
-	if (s.source === 'session') return <SessionStatus s={s} />;
-	if (s.absent) return <Badge tone='red'>Không chấm</Badge>;
 	if (!s.check_in) return <Badge tone='gray'>Chưa tới giờ</Badge>;
 	if (s.late_min || s.early_min || s.missing_out)
 		return (
@@ -228,8 +196,8 @@ function ShiftStatus({ s }: { s: TimesheetShift }) {
 				{s.missing_out && <Badge tone='red'>Chưa chấm ra</Badge>}
 			</span>
 		);
-	if (!s.check_out) return <Badge tone='gray'>{s.source === 'session' ? 'Đang học' : 'Đang trong ca'}</Badge>;
-	return <Badge tone='green'>{s.shift_id != null || s.source === 'session' ? 'Đúng giờ' : 'Đủ vào, ra'}</Badge>;
+	if (!s.check_out) return <Badge tone='gray'>Đang trong ca</Badge>;
+	return <Badge tone='green'>{s.shift_id != null ? 'Đúng giờ' : 'Đủ vào, ra'}</Badge>;
 }
 
 type Preset = 'today' | 'week' | 'month';
@@ -336,7 +304,7 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 		: all;
 
 	// Không bọc useMemo: phụ thuộc `today` (tính mỗi lần render) — React Compiler tự ghi nhớ
-	const issueCounts: Record<Issue, number> = { late: 0, early: 0, no_out: 0, absent: 0, unknown: 0 };
+	const issueCounts: Record<Issue, number> = { late: 0, early: 0, no_out: 0, unknown: 0 };
 	for (const r of scoped) for (const i of ISSUES) if (hasIssue(r, i.key, today)) issueCounts[i.key] += 1;
 	const q = foldText(search.trim());
 	const rows = scoped.filter(
@@ -442,7 +410,7 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 							<ul className={styles.shiftList}>
 								{r.shifts.map((sh) => (
 									<li
-										key={sh.session_id ?? `${sh.shift_id ?? 'free'}`}
+										key={`${sh.shift_id ?? 'free'}`}
 										className={styles.shiftItem}
 									>
 										<div className={styles.shiftHead}>

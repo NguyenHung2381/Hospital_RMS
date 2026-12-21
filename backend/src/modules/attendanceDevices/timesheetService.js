@@ -1,27 +1,13 @@
 // Bảng công từ lượt chấm vân tay: mỗi người (PIN) mỗi ngày một dòng — giờ vào (lượt đầu),
-// giờ ra (lượt cuối), số lượt, kèm điểm danh theo ca (vào / ra / muộn / sớm của từng ca;
-// khóa chấm công theo buổi học thì mỗi buổi học là 1 ca — attachSessionShifts). Xem trên trang Máy chấm công (tab Bảng công) và xuất Excel.
+// giờ ra (lượt cuối), số lượt, kèm điểm danh theo ca (vào / ra / muộn / sớm của từng ca).
+// Xem trên trang Máy chấm công (tab Bảng công) và xuất Excel.
 // punched_at lưu UTC ⇒ đổi sang giờ VN ngay trong SQL và trả chuỗi, tránh lệch múi giờ ở JS.
 const { getPool, sql, jsonValues } = require('../../config/db');
 const { httpError } = require('../../utils/httpError');
 const { trainingDeviceSql } = require('./devicePurpose');
-const { getDeviceSettings } = require('../../utils/deviceSettings');
-const { sessionShifts } = require('./sessionShifts');
-const { SESSION_IN_PROGRAM_SQL } = require('../training/courses/sessionScope');
+const { punchShiftJoin, punchResultSql, PUNCH_SHIFT_COLS } = require('./punchResult');
 const { ACTIVE_ENROLLMENT_SQL } = require('../training/courses/activeEnrollment');
-const { LEAVE_OF_SESSION_SQL } = require('../training/courses/sessionLeaveSql');
-const {
-	SESSION_MODES,
-	courseModeSql,
-	modeInSql,
-	patternHoursJoin,
-	sessionWindowColsSql,
-	sessionStartSql,
-	sessionEndSql,
-} = require('../../utils/attendanceMode');
-const attendanceMethods = require('../../utils/attendanceMethods');
-const { todayKeyVN } = require('../../utils/vnDate');
-const { utcColInVnDaysSql, utcColVnWallSql, utcNowSql, vnWall } = require('../../utils/dbTime');
+const { utcColInVnDaysSql, utcColVnWallSql, utcNowSql } = require('../../utils/dbTime');
 
 const MAX_DAYS = 93;
 const MAX_DAY_ROWS = 5000;
@@ -38,7 +24,7 @@ const assertRange = ({ from, to }) => {
 };
 
 // Lượt chấm trong khoảng ngày giờ VN [from 00:00, to 23:59:59], kèm giờ VN và mã học viên
-// (PIN 8 số ⇔ HV + 8 số — như punchMatcher, kể cả lượt chưa ghép được buổi học)
+// (PIN 8 số ⇔ HV + 8 số — như punchMatcher, kể cả lượt chưa xử lý)
 const punchesCte = (q, req) => {
 	req.input('from', sql.Date, q.from);
 	req.input('to', sql.Date, q.to);
@@ -53,7 +39,7 @@ const punchesCte = (q, req) => {
 		);
 	return `
     WITH p AS (
-      SELECT p.id, p.pin, p.device_id, p.session_id, p.match_status, p.verify_mode,
+      SELECT p.id, p.pin, p.device_id, p.trainee_id, p.punched_at, p.match_status, p.verify_mode,
              ${utcColVnWallSql('p.punched_at')} AS vn_at,
              COALESCE(p.trainee_id, CASE WHEN p.pin ~ '^[0-9]{8}$' THEN 'HV' || p.pin END) AS tid
       FROM attendance_punches p
@@ -77,15 +63,11 @@ const getTimesheet = async (q) => {
              to_char(MAX(p.vn_at), 'HH24:MI:SS') AS last_time,
              CAST(FLOOR(EXTRACT(EPOCH FROM MAX(p.vn_at) - MIN(p.vn_at)) / 60) AS integer) AS span_minutes,
              COUNT(*) AS punch_count,
-             COUNT(*) FILTER (WHERE p.match_status = 'matched') AS matched_count,
              string_agg(to_char(p.vn_at, 'HH24:MI'), ' · ' ORDER BY p.vn_at) AS times,
-             string_agg(DISTINCT COALESCE(d.name, d.serial_no), ', ') AS devices,
-             string_agg(DISTINCT c.name, '; ') AS courses
+             string_agg(DISTINCT COALESCE(d.name, d.serial_no), ', ') AS devices
       FROM p
       JOIN attendance_devices d ON d.id = p.device_id
       LEFT JOIN trainees t ON t.id = p.tid
-      LEFT JOIN class_sessions s ON s.id = p.session_id
-      LEFT JOIN courses c ON c.id = s.course_id
       GROUP BY 1, 2, 3, 4
       ORDER BY 1 DESC, t.full_name NULLS LAST, p.pin
       LIMIT @limit`)
@@ -93,15 +75,10 @@ const getTimesheet = async (q) => {
 		...r,
 		span_minutes: Number(r.span_minutes),
 		punch_count: Number(r.punch_count),
-		matched_count: Number(r.matched_count),
 	}));
 	const truncated = rows.length > MAX_DAY_ROWS;
 	if (truncated) rows.length = MAX_DAY_ROWS;
-	// attachSessionShifts nối vào r.shifts do attachShifts tạo ⇒ chạy sau
-	await Promise.all([
-		attachShifts(pool, q, rows).then(() => attachSessionShifts(pool, q, rows)),
-		attachEnrollments(pool, rows),
-	]);
+	await Promise.all([attachShifts(pool, q, rows), attachEnrollments(pool, rows)]);
 	return { rows, truncated, summary: summarize(rows) };
 };
 
@@ -145,66 +122,6 @@ const attachShifts = async (pool, q, rows) => {
 			early_min: shift.early_min ?? null,
 			missing_out: shift.missing_out === true || shift.missing_out === 'true',
 		});
-	}
-};
-
-// Khóa chấm công theo buổi học: mỗi buổi học của học viên trong ngày thành 1 ca trên bảng công;
-// trạng thái và giờ vào / ra đọc từ bảng attendance (sessionShifts.js) — cùng nguồn với tab Điểm danh / Chấm công của khóa.
-// Kiểu 'both' (vd. Đào tạo liên tục): ngày đã có ca thật (attachShifts) thì thôi, thêm nữa là trùng;
-// ngày không có ca — học viên nội viện không chấm công ca, phân hệ Ca đang tắt — vẫn hiện buổi học.
-const attachSessionShifts = async (pool, q, rows) => {
-	const ids = [...new Set(rows.map((r) => r.trainee_id).filter(Boolean))];
-	if (!ids.length) return;
-	const list = (
-		await pool
-			.request()
-			.input('from', sql.Date, q.from)
-			.input('to', sql.Date, q.to)
-			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids)).query(`
-      SELECT to_char(sess.session_date, 'YYYY-MM-DD') AS work_date, e.trainee_id,
-             sess.id AS session_id, ${sessionStartSql('sess')} AS start_time,
-             ${sessionEndSql('sess')} AS end_time, ${sessionWindowColsSql()}, pl.title AS name,
-             a.status, ${LEAVE_OF_SESSION_SQL('sess', 'e')} AS leave_type, ${courseModeSql('c')} AS mode,
-             to_char(${utcColVnWallSql('a.checked_in_at')}, 'HH24:MI') AS in_hm,
-             to_char(${utcColVnWallSql('a.checked_out_at')}, 'HH24:MI') AS out_hm
-      FROM class_sessions sess
-      JOIN course_enrollments e ON e.course_id = sess.course_id
-      JOIN courses c ON c.id = sess.course_id
-      ${patternHoursJoin('sess', 'c')}
-      LEFT JOIN program_lessons pl ON pl.id = sess.subject_id
-      LEFT JOIN attendance a ON a.session_id = sess.id AND a.enrollment_id = e.id
-      WHERE sess.session_date BETWEEN @from AND @to
-        AND e.trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
-        AND ${ACTIVE_ENROLLMENT_SQL('e', 'c')}
-        AND ${SESSION_IN_PROGRAM_SQL('sess', 'e')}
-        AND ${modeInSql('c', SESSION_MODES)}
-        AND ${attendanceMethods.courseAllowsSql('c', 'device')}
-      ORDER BY sess.id, (a.status IS NULL), e.id`)
-	).recordset;
-	if (!list.length) return;
-	// Học viên học nhiều lớp của khóa: buổi chung khớp nhiều lượt ghi danh ⇒ 1 ca / buổi, lấy dòng
-	// đã có điểm danh (ORDER BY ở trên đưa dòng có trạng thái lên trước)
-	const byKey = new Map();
-	const seen = new Set();
-	for (const s of list) {
-		if (seen.has(`${s.trainee_id}|${s.session_id}`)) continue;
-		seen.add(`${s.trainee_id}|${s.session_id}`);
-		const key = `${s.work_date}|${s.trainee_id}`;
-		if (!byKey.has(key)) byKey.set(key, []);
-		byKey.get(key).push(s);
-	}
-	const settings = await getDeviceSettings();
-	const today = todayKeyVN();
-	const now = vnWall();
-	const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes();
-	for (const r of rows) {
-		const sessions = (byKey.get(`${r.work_date}|${r.trainee_id}`) ?? []).filter(
-			(s) => s.mode === 'session' || !r.shifts.length,
-		);
-		if (!sessions.length || r.work_date > today) continue;
-		r.shifts.push(
-			...sessionShifts(sessions, settings, { nowMin: r.work_date === today ? nowMin : null }),
-		);
 	}
 };
 
@@ -314,14 +231,12 @@ const listPunchDetails = async (q) => {
 	return (
 		await req.input('limit', sql.Int, MAX_PUNCH_ROWS).query(`${punchesCte(q, req)}
       SELECT to_char(p.vn_at, 'YYYY-MM-DD') AS work_date, to_char(p.vn_at, 'HH24:MI:SS') AS punch_time,
-             p.pin, t.id AS trainee_id, t.full_name AS trainee_name, p.match_status, p.verify_mode,
-             COALESCE(d.name, d.serial_no) AS device_name,
-             c.name AS course_name, to_char(s.session_date, 'YYYY-MM-DD') AS session_date, s.start_time
+             p.pin, t.id AS trainee_id, t.full_name AS trainee_name, ${punchResultSql('p', 't')} AS result, p.verify_mode,
+             COALESCE(d.name, d.serial_no) AS device_name, ${PUNCH_SHIFT_COLS}
       FROM p
       JOIN attendance_devices d ON d.id = p.device_id
       LEFT JOIN trainees t ON t.id = p.tid
-      LEFT JOIN class_sessions s ON s.id = p.session_id
-      LEFT JOIN courses c ON c.id = s.course_id
+      ${punchShiftJoin('p')}
       ORDER BY p.vn_at, p.pin
       LIMIT @limit`)
 	).recordset;

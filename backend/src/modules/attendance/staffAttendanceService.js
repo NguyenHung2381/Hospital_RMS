@@ -17,7 +17,7 @@ const { INTERNAL_TRAINEE_SQL } = require('../training/trainees/traineeInternal')
 // (shiftService.traineePeriods), tự có trong bảng điểm danh. Chỉ học viên NGOẠI viện — nội viện
 // (traineeInternal: gắn tài khoản nhân viên / là nhân viên bệnh viện) không chấm công ca. Ngày học = ngày có ca trong mẫu ca
 // tuần của khóa (không xếp lịch / phân ca). 1 dòng / HỒ SƠ học viên / ca / ngày bắt đầu ca
-// (trainee_id — 2027-03-12_cham_cong_theo_ho_so_hoc_vien). Có mặt sau 19:00 = 1 dòng ca trực
+// (trainee_id — 2027-03-12_cham_cong_theo_ho_so_hoc_vien). Ở lại sau giờ nhận trực = 1 dòng ca trực
 // (is_duty — 2027-03-13_ca_truc_sau_19h); ngày trực không báo vắng ca phải có mặt.
 
 const WEEK_AHEAD = 7;
@@ -81,10 +81,11 @@ const loadContext = async (userId) => {
 
 // Gọi được với mọi tài khoản (Cấu hình hệ thống dùng client_ip); không phải học viên → is_trainee false
 const getMine = async (userId, ip) => {
-	const [ctx, leave, system] = await Promise.all([
+	const [ctx, leave, system, duty] = await Promise.all([
 		loadContext(userId),
 		leavePolicy.getPolicy(),
 		attendanceMethods.systemTraining(),
+		shiftService.getDutyRule(),
 	]);
 	const { today, trainee, courseOn, shiftsById, records } = ctx;
 	const leaveCourses = trainee ? await leaveRequestService.courseWindows(userId, leave) : [];
@@ -111,7 +112,7 @@ const getMine = async (userId, ip) => {
 	const current = trainee ? courseOn(today) : null;
 	return {
 		is_trainee: !!trainee,
-		// Học viên nội viện không chấm công ca (chỉ xem / gửi đơn cho khóa theo buổi học)
+		// Học viên nội viện không chấm công ca (chỉ xem / gửi đơn xin phép)
 		is_internal: !!trainee?.is_internal,
 		recent: records.filter((r) => r.work_date >= shiftLogic.addDays(today, -1)),
 		history: records,
@@ -123,6 +124,8 @@ const getMine = async (userId, ip) => {
 			// Phương thức của khóa hôm nay (utils/attendanceMethods)
 			methods: attendanceMethods.forTypeValue(system, current.attendance_methods),
 		},
+		// Khung giờ ca trực (hướng dẫn trên cổng học viên)
+		duty,
 		client_ip: normalizeIp(ip),
 		// Giới hạn đơn xin phép (Cấu hình hệ thống) — form gửi đơn hiển thị / chặn ngày theo đây
 		leave: leavePolicy.publicPolicy(leave),
@@ -238,7 +241,7 @@ const buildDayRows = (date, recordRows, plan, leaves) => {
 	const done = new Set(
 		rows.filter((r) => !r.is_duty).map((r) => `${r.trainee_id}|${r.shift_id ?? ''}`),
 	);
-	// Ngày có ca trực (ở lại sau 19:00 — attendanceShift.assignDuty) không báo vắng ca phải có mặt
+	// Ngày có ca trực (attendanceShift.assignDuty) không báo vắng ca phải có mặt
 	const onDuty = new Set(rows.filter((r) => r.is_duty).map((r) => r.trainee_id));
 	// Ca đã chấm (vd. trực 24h — không cần xếp lịch) trùm giờ ca phải có mặt ⇒ không báo vắng ca đó
 	const covered = (traineeId, inst) =>

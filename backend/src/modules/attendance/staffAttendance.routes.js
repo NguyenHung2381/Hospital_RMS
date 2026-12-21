@@ -7,6 +7,8 @@ const { authenticate, authorizePermission } = require('../../middlewares/auth');
 const { validate } = require('../../middlewares/errorHandler');
 const { success } = require('../../utils/response');
 const { asyncHandler } = require('../../utils/asyncHandler');
+const { httpError } = require('../../utils/httpError');
+const { validateRule } = require('../../utils/dutySettings');
 
 router.use(authenticate);
 
@@ -117,6 +119,24 @@ router.delete(
 	asyncHandler(async (req, res) => {
 		await shiftService.removeShift(req.params.id);
 		return success(res, null, 'Đã xóa ca');
+	}),
+);
+
+// Khung giờ ca trực { in_from, in_to, out_from, out_to, grace_min } — utils/dutySettings
+router.get(
+	'/duty',
+	canManageOrRoster,
+	asyncHandler(async (req, res) => success(res, await shiftService.getDutyRule())),
+);
+router.put(
+	'/duty',
+	canManage,
+	asyncHandler(async (req, res) => {
+		const { in_from, in_to, out_from, out_to, grace_min } = req.body;
+		const rule = { in_from, in_to, out_from, out_to, grace_min };
+		const invalid = validateRule(rule);
+		if (invalid) throw httpError(400, invalid);
+		return success(res, await shiftService.setDutyRule(rule, req.user.id), 'Đã cập nhật ca trực');
 	}),
 );
 

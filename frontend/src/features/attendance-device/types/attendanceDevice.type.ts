@@ -1,7 +1,7 @@
 /** suspended: hệ thống tạm khóa vì 1 số serial gửi từ 2 nơi (nghi máy giả) — quản trị mở lại */
 export type DeviceStatus = 'pending' | 'active' | 'disabled' | 'suspended';
 
-/** training = chấm công học viên, seminar = hội nghị (không nhận học viên, ghép người tham dự hội nghị — không ghép buổi học / ca), both = cả hai */
+/** training = chấm công học viên, seminar = hội nghị (không nhận học viên, ghép người tham dự hội nghị — không tính công), both = cả hai */
 export type DevicePurpose = 'training' | 'seminar' | 'both';
 
 export interface AttendanceDevice {
@@ -42,7 +42,7 @@ export interface DeviceFormData {
 }
 
 export interface RematchResult {
-	/** Lượt ghép thêm được vào buổi học / số lượt đã xét */
+	/** Lượt nhận ra học viên / số lượt chưa khớp đã xét */
 	matched: number;
 	total: number;
 	seminar_matched: number;
@@ -52,14 +52,8 @@ export interface RematchResult {
 	running: boolean;
 }
 
-export type PunchMatchStatus =
-	| 'pending'
-	| 'matched'
-	| 'no_trainee'
-	| 'no_session'
-	| 'kept_manual'
-	| 'locked'
-	| 'not_training';
+/** Kết quả của 1 lượt chấm (backend attendanceDevices/punchResult) */
+export type PunchResult = 'counted' | 'no_shift' | 'internal' | 'pending' | 'no_trainee' | 'not_training';
 export type PunchFilter = 'unmatched' | 'matched' | 'skipped' | 'all';
 
 export interface DevicePunch {
@@ -68,19 +62,19 @@ export interface DevicePunch {
 	/** UTC ISO */
 	punched_at: string;
 	verify_mode: number | null;
-	match_status: PunchMatchStatus;
+	result: PunchResult;
 	received_at: string;
 	trainee_id: string | null;
 	trainee_name: string | null;
-	session_id: string | null;
-	session_date: string | null;
-	start_time: string | null;
-	end_time: string | null;
+	/** Ca đã tính lượt này (ngày của ca YYYY-MM-DD); null = không vào ca nào */
+	shift_date: string | null;
+	/** null khi có shift_date = điểm danh tự do (khóa chưa có mẫu ca) */
+	shift_name: string | null;
 	course_id: string | null;
 	course_name: string | null;
 	device_id: number;
 	device_name: string;
-	/** Hội nghị được ghép (máy dành cho hội nghị) — độc lập với match_status (buổi học) */
+	/** Hội nghị được ghép (máy dành cho hội nghị) — độc lập với result (bên đào tạo) */
 	seminar_id: string | null;
 	seminar_title: string | null;
 	participant_name: string | null;
@@ -128,11 +122,9 @@ export interface TimesheetRow {
 	last_time: string;
 	span_minutes: number;
 	punch_count: number;
-	matched_count: number;
 	/** "07:31 · 11:30 · 16:45" */
 	times: string;
 	devices: string;
-	courses: string | null;
 	/** Điểm danh theo ca (Ca & điểm danh) của các ca bắt đầu ngày này — ghi từ lượt chấm */
 	shifts: TimesheetShift[];
 	/** Chương trình / khóa học viên đang học vào ngày này (ghi danh đã duyệt) */
@@ -162,17 +154,6 @@ export interface TimesheetShift {
 	early_min: number | null;
 	/** Hết ca mà chưa có giờ ra */
 	missing_out: boolean;
-	/** 'session' = buổi học của khóa chấm công theo buổi học (vd. ĐTLT) — giờ ca là giờ buổi */
-	source?: 'session';
-	session_id?: string;
-	/** Buổi học: trạng thái điểm danh của khóa (bảng attendance); null = chưa điểm danh */
-	status?: 'present' | 'late' | 'absent' | null;
-	/** Buổi học: đơn xin phép phủ buổi ('absent' = vắng có phép) */
-	leave_type?: 'late' | 'absent' | null;
-	/** Buổi học: điểm danh của khóa ghi Vắng */
-	absent?: boolean;
-	/** Buổi học đã qua mà chưa có dòng điểm danh */
-	unmarked?: boolean;
 }
 
 export interface Timesheet {
@@ -224,7 +205,7 @@ export interface PinRelinkResult {
 	reloading_devices: number;
 	/** Số lượt chấm của mã chuyển khỏi học viên cũ (đang ghép lại cho người mới) */
 	punches: number;
-	/** Điểm danh buổi học của học viên cũ đã bỏ / giữ vì khóa đã chốt điểm */
+	/** Dữ liệu cũ: điểm danh buổi học của học viên cũ đã bỏ / giữ vì khóa đã chốt điểm */
 	attendance_removed: number;
 	attendance_locked: number;
 	/** Điểm danh hội nghị của học viên cũ đã bỏ */

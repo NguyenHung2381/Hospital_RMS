@@ -185,7 +185,7 @@ test('getByDate: ca trực chấm ở máy (không xếp lịch) trùm giờ ca 
 	]);
 });
 
-test('getByDate: ngày có ca trực (ở lại sau 19:00) không báo vắng ca theo mẫu', async () => {
+test('getByDate: ngày có ca trực (dấu 2 buổi tối) không báo vắng ca theo mẫu', async () => {
 	reset({
 		records: [
 			{

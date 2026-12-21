@@ -1,5 +1,5 @@
 import { FormField } from '@/shared/components/Input/FormField';
-import { ATTENDANCE_MODE, ATTENDANCE_MODE_ORDER, type AttendanceMode } from '@/shared/utils/attendanceMode';
+import { ATTENDANCE_MODE, ATTENDANCE_MODE_ORDER, DEFAULT_ATTENDANCE_MODE, type AttendanceMode } from '@/shared/utils/attendanceMode';
 import React, { useId, useEffect, useState } from 'react';
 import { LayersSvg, PlusSvg, TrashSvg, XSvg } from '@/assets/icons';
 import { DatePicker, HelpTip, Modal, ModalActions } from '@/shared/components';
@@ -138,10 +138,7 @@ export function CourseFormModal({
 	const typeMode = selectedType?.attendance_mode;
 	// null = chưa tải / không có quyền xem mẫu ca (phân hệ Ca & điểm danh) ⇒ ẩn ô chọn mẫu, không gửi
 	const [patterns, setPatterns] = useState<ShiftPattern[] | null>(null);
-	const effectiveMode = form.attendance_mode || typeMode || 'both';
-	const usesShifts = effectiveMode === 'shift' || effectiveMode === 'both';
-	// Chấm theo buổi học cũng dùng mẫu ca: giờ của buổi chưa đặt giờ (utils/attendanceMode.patternHoursJoin)
-	const usesPattern = effectiveMode !== 'none';
+	const effectiveMode = form.attendance_mode || typeMode || DEFAULT_ATTENDANCE_MODE;
 	// Mẫu khóa sẽ dùng khi để "Theo loại hình": mẫu của loại hình ⇒ mẫu mặc định toàn viện
 	const inheritedPattern =
 		patterns?.find((p) => p.id === selectedType?.shift_pattern_id) ?? patterns?.find((p) => p.is_default);
@@ -199,7 +196,7 @@ export function CourseFormModal({
 		const base = {
 			...rest,
 			...(askZalo ? { zalo_groups: zaloOfPicked(zalo_groups) } : {}),
-			...(patterns ? { shift_pattern_id: usesPattern ? shift_pattern_id : '' } : {}),
+			...(patterns ? { shift_pattern_id: effectiveMode !== 'none' ? shift_pattern_id : '' } : {}),
 			custom,
 		};
 		onSave(
@@ -390,7 +387,7 @@ export function CourseFormModal({
 					<FormField
 						label='Kiểu chấm công'
 						htmlFor={fid('attendance_mode')}
-						help={ATTENDANCE_MODE[form.attendance_mode || typeMode || 'both'].hint}
+						help={ATTENDANCE_MODE[effectiveMode].hint}
 						style={full}
 					>
 						<select
@@ -413,15 +410,11 @@ export function CourseFormModal({
 							))}
 						</select>
 					</FormField>
-					{usesPattern && patterns && (
+					{effectiveMode !== 'none' && patterns && (
 						<FormField
 							label='Mẫu ca tuần'
 							htmlFor={fid('shift_pattern_id')}
-							help={
-								usesShifts
-									? `Ngày học và giờ vào / ra của học viên theo mẫu này. Ca trực không cần có trong mẫu — chấm ở máy là được ghi.${effectiveMode === 'both' ? ' Buổi học chưa đặt giờ cũng lấy giờ theo mẫu này.' : ''}`
-									: 'Buổi học chưa đặt giờ (vd tạo từ kế hoạch giảng dạy) lấy giờ theo mẫu này — từ ca sớm nhất tới ca muộn nhất trong ngày — khi ghép lượt chấm vân tay.'
-							}
+							help='Ngày học và giờ vào / ra của học viên theo mẫu này. Ca trực không cần có trong mẫu — chấm ra trong khung giờ trực buổi tối là được ghi.'
 							style={full}
 						>
 							<select

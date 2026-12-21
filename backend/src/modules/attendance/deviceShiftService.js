@@ -5,12 +5,16 @@
 //   loại hình của khóa — utils/attendanceMethods) thì không ghi. Lượt ở máy chỉ dành cho hội
 //   nghị (match_status 'not_training' — attendanceDevices/punchMatcher) không tính.
 //   Gán lần ca + giờ vào/ra: utils/attendanceShift.assignPunches / mergeCheckTimes.
-//   Ca trực (có mặt sau 19:00, không xếp lịch): utils/attendanceShift.assignDuty — dòng is_duty,
-//   shift_id NULL, không tính muộn / sớm (2027-03-13_ca_truc_sau_19h).
+//   Mỗi ngày 1 ca: dấu 2 rơi vào khung giờ ca trực (chỉnh ở trang Ca, utils/dutySettings; không xếp
+//   lịch) thì ngày đó chỉ là ca trực — utils/attendanceShift.assignDuty, dòng is_duty, shift_id NULL
+//   (2027-03-13_ca_truc_sau_19h).
 // Tính lại từ MỌI lượt chấm của học viên quanh những ngày vừa có lượt mới: lượt kéo lại từ máy
 // về muộn, sai thứ tự vẫn ra đúng giờ vào (sớm nhất) / giờ ra (muộn nhất). Chỉ thêm / nới giờ —
-// chạy lại bao nhiêu lần cũng vậy. Ngoại lệ duy nhất có xoá: dòng tự do (chưa có lịch ca) mà lượt
-// chấm nay đã vào ca vì khóa được gán mẫu ca sau (attendanceShift.supersededFreeRows).
+// chạy lại bao nhiêu lần cũng vậy. Ngoại lệ:
+//   - dòng tự do (chưa có lịch ca) mà lượt chấm nay đã vào ca vì khóa được gán mẫu ca sau ⇒ xoá
+//     (attendanceShift.supersededFreeRows);
+//   - ca trực luôn theo đúng khung giờ trực hiện tại ⇒ sửa giờ, xoá ca trực không còn đúng / ca học
+//     của ngày hóa ra là ngày trực (attendanceShift.exactCheckTimes / staleRows).
 const { getPool, sql, jsonValues } = require('../../config/db');
 const logger = require('../../config/logger');
 const { broadcast } = require('../events/eventService');
@@ -20,6 +24,7 @@ const shiftService = require('./shiftService');
 const attendanceMethods = require('../../utils/attendanceMethods');
 const { TRAINEE_ACCOUNT_SQL } = require('../training/trainees/traineeOfUser');
 const { dateKey } = require('../../utils/vnDate');
+const { getDutyRule } = require('../../utils/dutySettings');
 const { utcColInVnDaysSql, utcColVnWallSql, utcNowSql } = require('../../utils/dbTime');
 
 // Tên / ký hiệu chụp vào dòng ca trực (bảng công, cổng học viên hiện như tên ca)
@@ -40,7 +45,6 @@ const loadTrainee = async (pool, traineeId, from, to) => {
 		pool
 			.request()
 			.input('trainee_id', sql.VarChar(20), traineeId)
-			// Từ 2 ngày trước: ca trực ngày `from` cần biết đêm trước đó (assignDuty)
 			.input('from', sql.Date, lo)
 			.input('to', sql.Date, hi).query(`
         SELECT p.punched_at, p.device_id
@@ -76,8 +80,11 @@ const loadTrainee = async (pool, traineeId, from, to) => {
 };
 
 const writeGroup = async (pool, traineeId, g, record) => {
-	const merged = shiftLogic.mergeCheckTimes(record, g.punches);
-	if (!merged?.changed) return false;
+	const merged = g.is_duty
+		? shiftLogic.exactCheckTimes(record, g.punches)
+		: shiftLogic.mergeCheckTimes(record, g.punches);
+	const lateChanged = g.is_duty && record && (record.late_min ?? null) !== g.late_min;
+	if (!merged || !(merged.changed || lateChanged)) return false;
 	// Giờ ca chụp lúc tạo dòng (như web) — sửa ca về sau không đổi lịch sử đã ghi
 	const inst = record?.shift_start_at
 		? {
@@ -97,7 +104,7 @@ const writeGroup = async (pool, traineeId, g, record) => {
 		.input('out_ip', sql.VarChar(45), merged.out?.ip ?? null)
 		.input('out_dist', sql.Int, merged.out?.distance_m ?? null)
 		.input('out_dev', sql.Int, merged.out?.device_id ?? null)
-		.input('late', sql.Int, isShift ? shiftLogic.lateMin(inst, merged.in.at) : null)
+		.input('late', sql.Int, isShift ? shiftLogic.lateMin(inst, merged.in.at) : (g.late_min ?? null))
 		.input(
 			'early',
 			sql.Int,
@@ -155,14 +162,14 @@ const writeGroup = async (pool, traineeId, g, record) => {
 	return true;
 };
 
-// Gỡ dòng tự do đã thừa. Điều kiện lặp lại trong câu xoá: dòng vừa đổi ở tiến trình khác thì thôi
-const removeFreeRows = async (pool, rows) => {
+// Gỡ dòng đã thừa (supersededFreeRows / staleRows). Điều kiện lặp lại trong câu xoá: dòng vừa đổi ở tiến trình khác thì thôi
+const removeRows = async (pool, rows) => {
 	if (!rows.length) return 0;
 	const r = await pool
 		.request()
 		.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(rows.map((x) => x.id))).query(`
       DELETE FROM staff_attendance
-      WHERE id IN ${jsonValues('@ids', { type: 'INT' })} AND shift_id IS NULL AND NOT is_duty
+      WHERE id IN ${jsonValues('@ids', { type: 'INT' })}
         AND check_in_ip IS NULL AND check_out_ip IS NULL`);
 	return r.rowsAffected?.[0] ?? 0;
 };
@@ -176,22 +183,27 @@ const syncTrainee = async (pool, traineeId, from, to, shared) => {
 	if (!data.punches.length || !data.periods.length) return 0;
 	const courseOn = shiftService.courseResolver(data.periods, shared.patterns);
 	const shiftRows = data.existing.filter((r) => !r.is_duty);
-	const groups = shiftLogic.assignPunches({
+	const duty = shiftLogic.assignDuty({
 		punches: data.punches,
 		courseOn,
-		assignments: [],
-		shiftsById: shared.shiftsById,
-		existing: shiftRows,
+		groups: shiftLogic.assignPunches({
+			punches: data.punches,
+			courseOn,
+			assignments: [],
+			shiftsById: shared.shiftsById,
+			existing: shiftRows,
+		}),
+		rule: shared.dutyRule,
 	});
-	const duty = shiftLogic.assignDuty({ punches: data.punches, courseOn, groups, fromKey: from });
-	const duties = duty.duties.map((d) => ({ ...d, shift_id: null, inst: null, is_duty: true }));
-	const shiftGroups = shiftLogic
-		.withoutDutyPunches(groups, duty)
-		.map((g) => ({ ...g, is_duty: false }));
-	let n = 0;
-	// Lượt chấm tải từ 2 ngày trước `from` (cho ca trực) — lần ca bắt đầu trước đó chưa tải bản ghi
+	// Lượt chấm tải đủ từ 2 ngày trước `from`; ngoài khoảng này chưa tải bản ghi / chưa đủ lượt
 	const lo = shiftLogic.addDays(from, -BACK_DAYS);
-	for (const g of [...shiftGroups.filter((x) => x.work_date >= lo), ...duties]) {
+	const loaded = (g) => g.work_date >= lo && g.work_date <= to;
+	const duties = duty.duties
+		.filter(loaded)
+		.map((d) => ({ ...d, shift_id: null, inst: null, is_duty: true }));
+	const shiftGroups = duty.groups.filter(loaded).map((g) => ({ ...g, is_duty: false }));
+	let n = 0;
+	for (const g of [...shiftGroups, ...duties]) {
 		if (shiftLogic.coveredByShiftRow(g, data.existing)) continue;
 		const record = data.existing.find(
 			(r) =>
@@ -209,7 +221,14 @@ const syncTrainee = async (pool, traineeId, from, to, shared) => {
 		from,
 		to,
 	});
-	return n + (await removeFreeRows(pool, free));
+	const stale = shiftLogic.staleRows({
+		existing: data.existing,
+		duties,
+		courseOn,
+		from: lo,
+		to,
+	});
+	return n + (await removeRows(pool, [...new Set([...free, ...stale])]));
 };
 
 // Phân hệ Ca & điểm danh mặc định TẮT: chỉ bật khi MODULE_ATTENDANCE = 'true'
@@ -222,9 +241,10 @@ const syncTrainees = async (pool, users) => {
 	if (!users.length || !(await attendanceModuleOn())) return 0;
 	// Phương thức máy chấm công tắt trên toàn hệ thống ⇒ không ghi ca từ lượt chấm
 	if (!(await attendanceMethods.systemTraining()).device) return 0;
-	const [patterns, shiftsById] = await Promise.all([
+	const [patterns, shiftsById, dutyRule] = await Promise.all([
 		shiftService.listPatterns(),
 		shiftService.shiftsMap(),
+		getDutyRule(),
 	]);
 	let changed = 0;
 	for (const u of users) {
@@ -232,6 +252,7 @@ const syncTrainees = async (pool, users) => {
 			changed += await syncTrainee(pool, u.trainee_id, dateKey(u.from), dateKey(u.to), {
 				patterns,
 				shiftsById,
+				dutyRule,
 			});
 		} catch (e) {
 			logger.error(

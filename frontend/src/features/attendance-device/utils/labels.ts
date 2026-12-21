@@ -4,7 +4,7 @@ import type {
 	CommandStatus,
 	DevicePurpose,
 	DeviceStatus,
-	PunchMatchStatus,
+	PunchResult,
 } from '../types/attendanceDevice.type';
 
 type Label = { label: string; tone: BadgeTone };
@@ -18,29 +18,28 @@ export const DEVICE_STATUS: Record<DeviceStatus, Label> = {
 	suspended: { label: 'Tạm khóa', tone: 'pink' },
 };
 
-export const PUNCH_STATUS: Record<PunchMatchStatus, Label & { hint?: string }> = {
-	matched: { label: 'Đã ghép', tone: 'green' },
-	pending: { label: 'Chờ ghép', tone: 'gray' },
+export const PUNCH_RESULT: Record<PunchResult, Label & { hint?: string }> = {
+	counted: { label: 'Đã tính công', tone: 'green' },
+	no_shift: {
+		label: 'Không vào ca nào',
+		tone: 'amber',
+		hint: 'Chấm ngoài giờ nhận của ca, hoặc ngày đó học viên chưa học khóa có chấm công (chưa duyệt, lớp chưa mở, ngoài ngày học). Sửa xong bấm Ghép lại…',
+	},
+	internal: {
+		label: 'Nội viện',
+		tone: 'gray',
+		hint: 'Học viên nội viện không chấm công theo ca',
+	},
+	pending: { label: 'Chờ xử lý', tone: 'gray' },
 	no_trainee: {
 		label: 'Không khớp học viên',
 		tone: 'amber',
 		hint: 'Mã trên máy không phải mã học viên (HV + 8 số bỏ chữ HV)',
 	},
-	no_session: {
-		label: 'Không có buổi học',
-		tone: 'amber',
-		hint: 'Giờ chấm không rơi vào buổi học nào của học viên trong ngày',
-	},
-	kept_manual: {
-		label: 'Giữ điểm danh tay',
-		tone: 'gray',
-		hint: 'Giảng viên đã điểm danh tay buổi này — không ghi đè',
-	},
-	locked: { label: 'Điểm đã khóa', tone: 'gray', hint: 'Điểm khóa học đã khóa — không sửa điểm danh' },
 	not_training: {
 		label: 'Không tính cho đào tạo',
 		tone: 'gray',
-		hint: 'Máy chỉ dành cho hội nghị (hoặc phương thức máy chấm công đang tắt) — lượt chấm không tính vào buổi học / ca, và không có hội nghị nào của người này đang diễn ra',
+		hint: 'Máy chỉ dành cho hội nghị (hoặc phương thức máy chấm công đang tắt) — lượt chấm không tính công, và không có hội nghị nào của người này đang diễn ra',
 	},
 };
 
@@ -48,12 +47,12 @@ export const DEVICE_PURPOSE: Record<DevicePurpose, Label & { hint: string }> = {
 	training: {
 		label: 'Học viên',
 		tone: 'blue',
-		hint: 'Nhận danh sách học viên và vân tay; lượt chấm tính vào buổi học và điểm danh theo ca',
+		hint: 'Nhận danh sách học viên và vân tay; lượt chấm tính công theo ca',
 	},
 	seminar: {
 		label: 'Hội nghị',
 		tone: 'gray',
-		hint: 'Không nhận học viên; học viên đã gửi xuống máy sẽ được gỡ. Lượt chấm ghép vào người tham dự hội nghị đang diễn ra (PIN = mã nhân viên / mã học viên), không tính vào buổi học / ca',
+		hint: 'Không nhận học viên; học viên đã gửi xuống máy sẽ được gỡ. Lượt chấm ghép vào người tham dự hội nghị đang diễn ra (PIN = mã nhân viên / mã học viên), không tính công',
 	},
 	both: {
 		label: 'Học viên + hội nghị',

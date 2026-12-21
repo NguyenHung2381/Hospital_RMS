@@ -1,9 +1,9 @@
 // Máy chấm công vân tay (modules/attendanceDevices):
 //   run()   5 phút/lần — lệnh treo ⇒ gửi lại, so khớp học viên xuống máy (thêm / dọn / vân
-//           tay), ghép lại lượt chấm chưa khớp 7 ngày gần nhất (buổi học / ghi danh có thể
-//           được tạo sau khi học viên đã chấm).
-//   purge() hằng ngày — xóa lượt chấm thô > 1 năm (điểm danh đã ghi vẫn còn ở bảng
-//           attendance) và lịch sử lệnh đã xong > 90 ngày.
+//           tay), làm lại lượt chấm chưa khớp và tính lại công 7 ngày gần nhất (ghi danh /
+//           mẫu ca có thể được đặt sau khi học viên đã chấm).
+//   purge() hằng ngày — xóa lượt chấm thô > 1 năm (công đã ghi vẫn còn ở bảng
+//           staff_attendance) và lịch sử lệnh đã xong > 90 ngày.
 const { getPool } = require('../config/db');
 const { isModuleEnabled } = require('../middlewares/moduleGuard');
 const commands = require('../modules/attendanceDevices/deviceCommandService');

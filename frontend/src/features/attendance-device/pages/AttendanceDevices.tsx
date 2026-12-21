@@ -125,7 +125,7 @@ export default function AttendanceDevices() {
 	return (
 		<AdminLayout
 			pageTitle='Máy chấm công'
-			pageSubtitle='Máy vân tay tự gửi lượt chấm lên — điểm danh buổi học được ghi tự động'
+			pageSubtitle='Máy vân tay tự gửi lượt chấm lên — công theo ca được ghi tự động'
 			breadcrumbs={[{ label: 'Đào tạo' }]}
 			headerActions={
 				canManage && devices.some((d) => d.status === 'active') ? (

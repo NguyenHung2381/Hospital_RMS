@@ -1,7 +1,6 @@
 // Phương thức điểm danh được phép (backend utils/attendanceMethods.js). Dùng được khi bật ở CẢ
 // Cấu hình hệ thống (công tắc từng phương thức) LẪN loại hình (loại hình đào tạo / loại hội nghị).
 // Điểm danh tay của giảng viên / ban tổ chức luôn được phép.
-import type { AttendanceMode } from './attendanceMode';
 
 // Đào tạo chỉ còn máy chấm công vân tay — quét QR buổi học đã bỏ 12/2026 (giá trị 'qr' cũ còn
 // lưu ở loại hình bị bỏ qua); giảng viên vẫn điểm danh tay.
@@ -23,13 +22,12 @@ export const SEMINAR_METHOD_KEY: Record<SeminarMethod, string> = {
 
 export const TRAINING_METHOD: Record<
 	TrainingMethod,
-	{ label: string; short: string; hint: string; modes: AttendanceMode[] }
+	{ label: string; short: string; hint: string }
 > = {
 	device: {
 		label: 'Máy chấm công vân tay',
 		short: 'Vân tay',
-		hint: 'Lượt chấm ở máy tự ghép vào buổi học và vào / ra ca.',
-		modes: ['session', 'shift', 'both'],
+		hint: 'Lượt chấm ở máy tự tính công theo ca của học viên ngoại viện.',
 	},
 };
 
