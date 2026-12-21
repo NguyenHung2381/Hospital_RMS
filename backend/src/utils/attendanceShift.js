@@ -312,6 +312,52 @@ const withoutDutyPunches = (groups, { outsOnly, ins }) =>
 		}))
 		.filter((g) => g.punches.length);
 
+// ─── Mẫu ca gán / gỡ sau khi đã ghi điểm danh ────────────────────────────────
+// Ngày chưa có lịch ca ghi 1 dòng tự do (shift_id NULL); gán mẫu ca sau đó thì cùng những lượt
+// chấm ấy vào dòng của ca ⇒ 1 ngày thành 2 công nếu giữ cả hai.
+
+const isShiftRow = (r) => r.shift_id != null && !r.is_duty;
+// Giờ vào hoặc giờ ra của dòng là 1 trong các lượt chấm này
+const usesPunchOf = (r, punches) =>
+	[r.check_in_at, r.check_out_at].some(
+		(at) => at && punches.some((p) => p.at.getTime() === new Date(at).getTime()),
+	);
+
+/**
+ * Dòng tự do nay thừa: ngày đó đã có lịch ca và lượt chấm của dòng đã vào ca / ca trực. Giữ dòng
+ * có giờ bấm trên web (có IP / khoảng cách — không dựng lại được từ lượt chấm) và dòng mà lượt
+ * chấm không vào ca nào (chấm ngoài khung mọi ca) — đó là dấu vết duy nhất của ngày công ấy.
+ * @param {{ existing: any[], courseOn: Function, groups: { shift_id: number|null, is_duty?: boolean, punches: { at: Date }[] }[],
+ *           from: string, to: string }} a
+ *   chỉ xét ngày trong [from, to] — ngoài khoảng này lượt chấm chưa tải đủ
+ */
+const supersededFreeRows = ({ existing, courseOn, groups, from, to }) => {
+	const taken = groups.filter((g) => g.is_duty || g.shift_id != null).flatMap((g) => g.punches);
+	return existing.filter(
+		(r) =>
+			r.shift_id == null &&
+			!r.is_duty &&
+			r.work_date >= from &&
+			r.work_date <= to &&
+			[r.check_in_ip, r.check_in_distance_m, r.check_out_ip, r.check_out_distance_m].every(
+				(v) => v == null,
+			) &&
+			!!courseOn(r.work_date)?.pattern &&
+			usesPunchOf(r, taken),
+	);
+};
+
+/**
+ * Ngược lại (mẫu ca bị gỡ): lượt chấm tự do mà ngày đó đã có dòng ca ghi từ chính các lượt này
+ * ⇒ giữ dòng ca đã ghi, không thêm dòng tự do.
+ */
+const coveredByShiftRow = (group, existing) =>
+	group.shift_id == null &&
+	!group.is_duty &&
+	existing.some(
+		(r) => isShiftRow(r) && r.work_date === group.work_date && usesPunchOf(r, group.punches),
+	);
+
 /**
  * Giờ vào / ra của 1 dòng điểm danh sau khi thêm lượt chấm. Mỗi mốc mang theo nguồn của nó
  * (ip / khoảng cách khi bấm trên web, device_id khi chấm ở máy).
@@ -407,6 +453,8 @@ module.exports = {
 	DUTY_FROM,
 	assignDuty,
 	withoutDutyPunches,
+	supersededFreeRows,
+	coveredByShiftRow,
 	assignPunches,
 	mergeCheckTimes,
 	validateShift,

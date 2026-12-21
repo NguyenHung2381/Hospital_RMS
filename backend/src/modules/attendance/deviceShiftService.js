@@ -8,8 +8,9 @@
 //   Ca trực (có mặt sau 19:00, không xếp lịch): utils/attendanceShift.assignDuty — dòng is_duty,
 //   shift_id NULL, không tính muộn / sớm (2027-03-13_ca_truc_sau_19h).
 // Tính lại từ MỌI lượt chấm của học viên quanh những ngày vừa có lượt mới: lượt kéo lại từ máy
-// về muộn, sai thứ tự vẫn ra đúng giờ vào (sớm nhất) / giờ ra (muộn nhất). Chỉ thêm / nới giờ,
-// không xoá — chạy lại bao nhiêu lần cũng vậy.
+// về muộn, sai thứ tự vẫn ra đúng giờ vào (sớm nhất) / giờ ra (muộn nhất). Chỉ thêm / nới giờ —
+// chạy lại bao nhiêu lần cũng vậy. Ngoại lệ duy nhất có xoá: dòng tự do (chưa có lịch ca) mà lượt
+// chấm nay đã vào ca vì khóa được gán mẫu ca sau (attendanceShift.supersededFreeRows).
 const { getPool, sql, jsonValues } = require('../../config/db');
 const logger = require('../../config/logger');
 const { broadcast } = require('../events/eventService');
@@ -154,9 +155,21 @@ const writeGroup = async (pool, traineeId, g, record) => {
 	return true;
 };
 
+// Gỡ dòng tự do đã thừa. Điều kiện lặp lại trong câu xoá: dòng vừa đổi ở tiến trình khác thì thôi
+const removeFreeRows = async (pool, rows) => {
+	if (!rows.length) return 0;
+	const r = await pool
+		.request()
+		.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(rows.map((x) => x.id))).query(`
+      DELETE FROM staff_attendance
+      WHERE id IN ${jsonValues('@ids', { type: 'INT' })} AND shift_id IS NULL AND NOT is_duty
+        AND check_in_ip IS NULL AND check_out_ip IS NULL`);
+	return r.rowsAffected?.[0] ?? 0;
+};
+
 /**
  * Tính lại điểm danh ca của 1 học viên cho các lần ca có lượt chấm trong [from, to] (ngày VN).
- * @returns {Promise<number>} số dòng thêm / sửa
+ * @returns {Promise<number>} số dòng thêm / sửa / gỡ
  */
 const syncTrainee = async (pool, traineeId, from, to, shared) => {
 	const data = await loadTrainee(pool, traineeId, from, to);
@@ -179,6 +192,7 @@ const syncTrainee = async (pool, traineeId, from, to, shared) => {
 	// Lượt chấm tải từ 2 ngày trước `from` (cho ca trực) — lần ca bắt đầu trước đó chưa tải bản ghi
 	const lo = shiftLogic.addDays(from, -BACK_DAYS);
 	for (const g of [...shiftGroups.filter((x) => x.work_date >= lo), ...duties]) {
+		if (shiftLogic.coveredByShiftRow(g, data.existing)) continue;
 		const record = data.existing.find(
 			(r) =>
 				r.work_date === g.work_date &&
@@ -187,7 +201,15 @@ const syncTrainee = async (pool, traineeId, from, to, shared) => {
 		);
 		if (await writeGroup(pool, traineeId, g, record ?? null)) n += 1;
 	}
-	return n;
+	// Ghi xong dòng của ca rồi mới gỡ dòng tự do: lỗi giữa chừng thì lần chạy sau gỡ tiếp, không mất công
+	const free = shiftLogic.supersededFreeRows({
+		existing: data.existing,
+		courseOn,
+		groups: [...shiftGroups, ...duties],
+		from,
+		to,
+	});
+	return n + (await removeFreeRows(pool, free));
 };
 
 // Phân hệ Ca & điểm danh mặc định TẮT: chỉ bật khi MODULE_ATTENDANCE = 'true'
