@@ -41,6 +41,17 @@ export interface DeviceFormData {
 	name_ascii: boolean;
 }
 
+export interface RematchResult {
+	/** Lượt ghép thêm được vào buổi học / số lượt đã xét */
+	matched: number;
+	total: number;
+	seminar_matched: number;
+	/** Số dòng điểm danh theo ca thêm / sửa */
+	shift_changed: number;
+	/** Chưa xong trong thời gian chờ — máy chủ đang chạy tiếp nền */
+	running: boolean;
+}
+
 export type PunchMatchStatus =
 	| 'pending'
 	| 'matched'

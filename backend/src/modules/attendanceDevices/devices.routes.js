@@ -83,7 +83,13 @@ router.post(
 	validate,
 	asyncHandler(async (req, res) => {
 		const r = await service.rematch(req.body.days || 7);
-		return success(res, r, `Đã ghép thêm ${r.matched}/${r.total} lượt chấm`);
+		return success(
+			res,
+			r,
+			r.running
+				? 'Đang ghép lại lượt chấm (chạy nền)'
+				: `Đã ghép thêm ${r.matched}/${r.total} lượt chấm`,
+		);
 	}),
 );
 

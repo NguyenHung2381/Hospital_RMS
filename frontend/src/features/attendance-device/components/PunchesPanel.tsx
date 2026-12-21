@@ -1,5 +1,6 @@
 import { RefreshSvg } from '@/assets/icons';
 import { Badge, Button, DatePicker, TableEmpty } from '@/shared/components';
+import { ActionMenu } from '@/shared/components/ActionMenu';
 import { SkeletonTable } from '@/shared/components/Loading';
 import base from '@/shared/components/Table/CrudPage.module.css';
 import tbl from '@/shared/components/Table/Table.module.css';
@@ -19,6 +20,9 @@ const FILTERS: { key: PunchFilter; label: string }[] = [
 	{ key: 'skipped', label: 'Bỏ qua' },
 	{ key: 'all', label: 'Tất cả' },
 ];
+
+// Ghép lại: máy chủ nhận tối đa 90 ngày; 7 ngày gần nhất vốn đã tự ghép 5 phút/lần
+const REMATCH_DAYS = [7, 30, 90];
 
 export function PunchesPanel({
 	devices,
@@ -56,16 +60,19 @@ export function PunchesPanel({
 		};
 	}, [status, deviceId, from, to, refreshKey, loadKey]);
 
-	const rematch = async () => {
+	const rematch = async (days: number) => {
 		setRematching(true);
 		try {
-			const r = await attendanceDeviceApi.rematch(7);
-			showToast(
-				r.matched ? 'success' : 'info',
-				r.matched
-					? `Đã ghép thêm ${r.matched}/${r.total} lượt chấm`
-					: `Chưa ghép thêm được lượt nào (${r.total} lượt chưa khớp trong 7 ngày)`,
-			);
+			const r = await attendanceDeviceApi.rematch(days);
+			// Khóa chấm theo ca không có buổi để ghép ⇒ báo riêng, kẻo tưởng không ghép được gì
+			const done = [
+				r.matched ? `ghép ${r.matched}/${r.total} lượt vào buổi học` : '',
+				r.seminar_matched ? `ghép ${r.seminar_matched} lượt vào hội nghị` : '',
+				r.shift_changed ? 'cập nhật điểm danh theo ca' : '',
+			].filter(Boolean);
+			if (r.running) showToast('info', `Đang ghép lại ${days} ngày — máy chủ chạy tiếp, bảng tự cập nhật`);
+			else if (done.length) showToast('success', `Đã ${done.join(', ')}`);
+			else showToast('info', `Chưa ghép thêm được lượt nào (${r.total} lượt chưa khớp trong ${days} ngày)`);
 			setRefreshKey((k) => k + 1);
 		} catch (e) {
 			showToast('error', e instanceof Error ? e.message : 'Ghép lại thất bại');
@@ -126,17 +133,22 @@ export function PunchesPanel({
 					className={styles.dateFilter}
 				/>
 				{canManage && (
-					<Button
-						variant='secondary'
-						size='sm'
-						icon={<RefreshSvg />}
-						loading={rematching}
-						onClick={rematch}
-						className={styles.pushRight}
-						title='Ghép lại các lượt chưa khớp 7 ngày gần nhất (sau khi thêm buổi học hoặc duyệt ghi danh)'
+					<ActionMenu
+						label='Ghép lại lượt chấm trong khoảng'
+						items={REMATCH_DAYS.map((d) => ({ key: String(d), label: `${d} ngày gần nhất` }))}
+						onSelect={(k) => void rematch(Number(k))}
 					>
-						Ghép lại
-					</Button>
+						<Button
+							variant='secondary'
+							size='sm'
+							icon={<RefreshSvg />}
+							loading={rematching}
+							className={styles.pushRight}
+							title='Ghép lại các lượt chưa khớp và tính lại điểm danh theo ca (sau khi thêm buổi học, duyệt ghi danh hoặc đổi kiểu chấm công)'
+						>
+							Ghép lại…
+						</Button>
+					</ActionMenu>
 				)}
 			</div>
 
