@@ -10,8 +10,9 @@ const path = require('path');
 const { install } = require('../auth/fakeDb');
 
 let slotFree = true;
+let busyLocks = 0; // số lần giữ chỗ kế tiếp bị từ chối, sau đó theo slotFree
 const log = install(async (text) => {
-	if (/pg_try_advisory_xact_lock/.test(text)) return [{ ok: slotFree }];
+	if (/pg_try_advisory_xact_lock/.test(text)) return [{ ok: busyLocks-- > 0 ? false : slotFree }];
 	return [];
 });
 
@@ -90,15 +91,16 @@ test('precheck: hết chỗ chạy, không chờ ⇒ busy, không phân tích', 
 });
 
 test('precheck: hết chỗ rồi có chỗ trong lúc chờ ⇒ vẫn kiểm (chọn liền nhiều file)', async () => {
-	slotFree = false;
-	setTimeout(() => (slotFree = true), 600);
 	const pdf = await makePdf('cho.pdf', DECISION_LINES);
-	const t0 = Date.now();
+	slotFree = true;
+	busyLocks = pre.SLOTS; // lượt đầu hết chỗ, lượt sau có — không đo giờ (máy CI chậm là trượt)
+	log.length = 0;
 	const r = await pre.precheck({ filePath: pdf, kind: 'decision', waitMs: 5_000 });
 	assert.equal(r.status, 'done');
-	assert.ok(Date.now() - t0 >= 600, 'đã phải chờ chỗ');
+	const locks = log.filter((l) => /pg_try_advisory_xact_lock/.test(l.text)).length;
+	assert.equal(locks, pre.SLOTS + 1, 'đã phải thử lại');
 	// Mỗi lượt thử đều trả kết nối (rollback) — không giữ transaction trong lúc chờ
-	assert.ok(log.filter((l) => l.text === 'ROLLBACK').length >= 2);
+	assert.equal(log.filter((l) => l.text === 'ROLLBACK').length, 2);
 });
 
 test('precheck: loại không có luật nhận diện ⇒ skipped; file hỏng ⇒ error, không ném', async () => {
