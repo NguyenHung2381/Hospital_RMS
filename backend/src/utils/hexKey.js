@@ -5,6 +5,16 @@ const logger = require('../config/logger');
 
 const HEX_32 = /^[0-9a-fA-F]{64}$/;
 
+// null = chưa có file (đọc thẳng, không existsSync trước rồi mới đọc — tránh race)
+const readIfExists = (file) => {
+	try {
+		return fs.readFileSync(file, 'utf8');
+	} catch (err) {
+		if (err.code !== 'ENOENT') throw err;
+		return null;
+	}
+};
+
 /**
  * Khóa AES 32 byte: biến môi trường `envName` (64 ký tự hex) nếu có; không thì file `keyFile()`,
  * tự sinh ở lần chạy đầu (ghi log `createdMessage(file)`). Dùng chung cho secretBox / fileCrypto.
@@ -18,7 +28,8 @@ const loadHexKey = ({ envName, keyFile, createdMessage }) => {
 		return Buffer.from(fromEnv, 'hex');
 	}
 	const file = keyFile();
-	if (!fs.existsSync(file)) {
+	let content = readIfExists(file);
+	if (content === null) {
 		fs.mkdirSync(path.dirname(file), { recursive: true });
 		try {
 			// 'wx' = chỉ tạo nếu chưa có (không kiểm tra trước rồi mới ghi — tránh race) — 2 tiến
@@ -28,8 +39,9 @@ const loadHexKey = ({ envName, keyFile, createdMessage }) => {
 		} catch (err) {
 			if (err.code !== 'EEXIST') throw err;
 		}
+		content = fs.readFileSync(file, 'utf8');
 	}
-	const hex = fs.readFileSync(file, 'utf8').trim();
+	const hex = content.trim();
 	if (!HEX_32.test(hex)) throw new Error(`File khóa ${file} không hợp lệ`);
 	return Buffer.from(hex, 'hex');
 };
