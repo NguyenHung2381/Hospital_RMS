@@ -259,7 +259,7 @@ Khi phân hệ **Ca & điểm danh** đang bật, lượt chấm của học vi�
 | Hai ca liền nhau | Lượt chấm vào ca có giờ bắt đầu / kết thúc gần nhất (12:45 giữa ca sáng tới 11:30 và ca chiều 13:00 ⇒ ca chiều). |
 | Giờ vào / ra | Vào = lượt sớm nhất, ra = lượt muộn nhất của ca. Chấm lại trong 5 phút sau giờ vào là chấm lặp, không tính giờ ra. |
 | Muộn / sớm | Theo giờ ca và *du di* của ca, như điểm danh trên web. |
-| Không có lịch ca | 1 dòng điểm danh tự do mỗi ngày. |
+| Không có lịch ca | 1 dòng điểm danh tự do mỗi ngày. Gán mẫu ca cho khoá sau đó thì lần ghép lại kế tiếp chuyển dòng này vào đúng ca (dòng có giờ bấm trên web thì giữ nguyên). Gỡ mẫu ca thì các ngày đã ghi theo ca được giữ. |
 | Đã bấm trên web | Gộp với lượt chấm: vẫn lấy giờ sớm nhất / muộn nhất. |
 
 Cột *Nơi điểm danh* ghi **Máy chấm công · tên máy**. Ca / phân ca xếp sau khi học viên đã chấm sẽ được ghi lại khi bấm **Ghép lại…** (chọn 7, 30 hoặc 90 ngày) hoặc tự động sau tối đa 5 phút (chỉ 7 ngày gần nhất). Trang **Bảng công** hiện ca và trạng thái (đúng giờ / muộn / về sớm / chưa chấm ra) của từng người mỗi ngày; file Excel có thêm cột *Điểm danh theo ca*.

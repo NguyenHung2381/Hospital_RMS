@@ -473,3 +473,89 @@ test('withoutDutyPunches: lượt chỉ thuộc ca trực không thành giờ v�
 		'2026-12-03 07:30,15:05',
 	]);
 });
+
+// ─── Gán / gỡ mẫu ca sau khi đã ghi điểm danh ────────────────────────────────
+const freeRow = (over = {}) => ({
+	id: 1,
+	work_date: '2026-10-12',
+	shift_id: null,
+	is_duty: false,
+	check_in_at: vn('2026-10-12T06:55:00'),
+	check_out_at: vn('2026-10-12T12:58:00'),
+	...over,
+});
+const punchesOf = (...times) => times.map((t) => ({ at: vn(t), device_id: 1 }));
+// Gán ca rồi hỏi dòng tự do nào thừa, như deviceShiftService.syncTrainee
+const superseded = (existing, punches, pattern = hanhChinh, range = {}) => {
+	const courseOn = inCourse(pattern);
+	const groups = s.assignPunches({ punches, courseOn, assignments: [], shiftsById });
+	return s
+		.supersededFreeRows({
+			existing,
+			courseOn,
+			groups,
+			from: '2026-10-12',
+			to: '2026-10-12',
+			...range,
+		})
+		.map((r) => r.id);
+};
+const dayPunches = punchesOf('2026-10-12T06:55:00', '2026-10-12T12:58:00');
+
+test('supersededFreeRows: gán mẫu ca sau ⇒ dòng tự do có lượt chấm đã vào ca là thừa', () => {
+	assert.deepStrictEqual(superseded([freeRow()], dayPunches), [1]);
+	// Giờ đọc từ DB có thể là chuỗi
+	const asText = freeRow({ check_in_at: vn('2026-10-12T06:55:00').toISOString() });
+	assert.deepStrictEqual(superseded([asText], dayPunches), [1]);
+});
+
+test('supersededFreeRows: giữ dòng tự do khi vẫn chưa có mẫu ca', () => {
+	assert.deepStrictEqual(superseded([freeRow()], dayPunches, null), []);
+});
+
+test('supersededFreeRows: giữ dòng bấm trên web, dòng ca, ca trực, ngày ngoài khoảng', () => {
+	assert.deepStrictEqual(superseded([freeRow({ check_in_ip: '10.0.0.1' })], dayPunches), []);
+	assert.deepStrictEqual(superseded([freeRow({ check_out_distance_m: 12 })], dayPunches), []);
+	assert.deepStrictEqual(superseded([freeRow({ shift_id: 1 })], dayPunches), []);
+	assert.deepStrictEqual(superseded([freeRow({ is_duty: true })], dayPunches), []);
+	assert.deepStrictEqual(
+		superseded([freeRow()], dayPunches, hanhChinh, { from: '2026-10-13', to: '2026-10-14' }),
+		[],
+	);
+});
+
+test('supersededFreeRows: lượt chấm không vào ca nào thì giữ dòng tự do (dấu vết duy nhất)', () => {
+	const punches = punchesOf('2026-10-12T10:00:00');
+	const courseOn = inCourse(hanhChinh);
+	const only = new Map([[chieu.id, chieu]]);
+	const groups = s.assignPunches({ punches, courseOn, assignments: [], shiftsById: only });
+	assert.deepStrictEqual(groups, []);
+	const row = freeRow({ check_in_at: punches[0].at, check_out_at: null });
+	assert.deepStrictEqual(
+		s.supersededFreeRows({
+			existing: [row],
+			courseOn,
+			groups,
+			from: '2026-10-12',
+			to: '2026-10-12',
+		}),
+		[],
+	);
+});
+
+test('coveredByShiftRow: gỡ mẫu ca ⇒ không thêm dòng tự do cho ngày đã ghi theo ca', () => {
+	const [group] = s.assignPunches({
+		punches: dayPunches,
+		courseOn: inCourse(null),
+		assignments: [],
+		shiftsById,
+	});
+	assert.strictEqual(group.shift_id, null);
+	const row = freeRow({ shift_id: 1 });
+	assert.strictEqual(s.coveredByShiftRow(group, [row]), true);
+	assert.strictEqual(s.coveredByShiftRow(group, []), false);
+	assert.strictEqual(s.coveredByShiftRow(group, [freeRow()]), false); // dòng tự do cũ: gộp như thường
+	assert.strictEqual(s.coveredByShiftRow(group, [{ ...row, work_date: '2026-10-13' }]), false);
+	assert.strictEqual(s.coveredByShiftRow({ ...group, shift_id: 1 }, [row]), false);
+	assert.strictEqual(s.coveredByShiftRow({ ...group, is_duty: true }, [row]), false);
+});
