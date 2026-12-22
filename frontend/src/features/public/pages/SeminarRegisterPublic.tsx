@@ -306,19 +306,6 @@ export default function SeminarRegisterPublic() {
 				</div>
 			</div>
 
-			{mode === 'register' && (
-				<div className={`${styles.section} ${styles.ticketLookupCard}`}>
-					<span>Đã đăng ký nhưng mất hoặc chưa lưu được mã QR?</span>
-					<button
-						type='button'
-						className={styles.ticketLookupBtn}
-						onClick={() => switchMode('lookup')}
-					>
-						Xem lại mã QR đã đăng ký
-					</button>
-				</div>
-			)}
-
 			{mode === 'lookup' ? (
 				<>
 					{error && (
@@ -794,6 +781,19 @@ export default function SeminarRegisterPublic() {
 						)}
 					</form>
 				</>
+			)}
+
+			{mode === 'register' && (
+				<div className={`${styles.section} ${styles.ticketLookupCard}`}>
+					<span>Đã đăng ký nhưng mất hoặc chưa lưu được mã QR?</span>
+					<button
+						type='button'
+						className={styles.ticketLookupBtn}
+						onClick={() => switchMode('lookup')}
+					>
+						Xem lại mã QR đã đăng ký
+					</button>
+				</div>
 			)}
 		</PublicLayout>
 	);

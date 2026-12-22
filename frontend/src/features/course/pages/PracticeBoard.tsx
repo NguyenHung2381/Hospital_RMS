@@ -611,7 +611,7 @@ function Empty({ text, hint, action = null }: { text: string; hint: boolean; act
 				{hint && (
 					<div className={styles.emptyDesc}>
 						Trang này chỉ hiện học viên có vòng thực hành đang diễn ra vào ngày đã chọn. Chưa có dữ liệu? Vào Khóa học →
-						mở khóa GPHN (mở liên tục) → tab Học viên → "Nhập sổ Excel" (tự xếp vòng cho dòng mới), hoặc "Thêm học viên"
+						mở đợt GPHN → tab Học viên → "Nhập học viên thực hành (Excel)" (tự xếp vòng cho dòng mới), hoặc "Thêm học viên"
 						rồi "Xếp lịch" hồ sơ đã duyệt. Hoặc chọn ngày khác.
 					</div>
 				)}

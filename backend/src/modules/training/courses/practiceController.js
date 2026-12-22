@@ -129,7 +129,7 @@ const practiceBookTemplate = asyncHandler(async (req, res) =>
 	sendWorkbook(
 		res,
 		await practiceBookImportService.templateWorkbook(),
-		'mau-nhap-so-thuc-hanh.xlsx',
+		'mau-nhap-hoc-vien-thuc-hanh-gphn.xlsx',
 	),
 );
 

@@ -1378,6 +1378,11 @@ div.panelRows {
 	overflow: auto;
 	flex: none;
 }
+.importMissing {
+	margin-top: 2px;
+	font-size: var(--font-size-xs);
+	color: var(--tone-amber-fg);
+}
 .importPreview {
 	max-height: 40vh;
 	max-height: 40dvh;

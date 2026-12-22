@@ -10,9 +10,9 @@ import { useAsyncAction } from '@/shared/hooks/useAsyncAction';
 
 const ACTION_LABEL = { new: 'Thêm mới', update: 'Cập nhật' } as const;
 
-// Nhập sổ thực hành GPHN (Excel mẫu sổ theo dõi) vào khóa: chọn file → xem trước
-// (học viên, hồ sơ, vòng, chương trình suy ra, cảnh báo) → xác nhận ghi. Dòng mới chỉ
-// cần thông tin học viên (+ ngày bắt đầu) — mã, vòng, khoa, NHD hệ thống tự điền.
+// Nhập học viên thực hành GPHN vào đợt — danh sách thông tin học viên hoặc cả sổ theo dõi: chọn
+// file → xem trước (học viên, hồ sơ, vòng, chương trình, thông tin còn thiếu, cảnh báo) → xác nhận
+// ghi. Dòng mới chỉ cần thông tin học viên (+ ngày bắt đầu) — mã, vòng, khoa, NHD hệ thống tự điền.
 export function PracticeBookImportModal({
 	courseId,
 	onClose,
@@ -45,7 +45,7 @@ export function PracticeBookImportModal({
 		await run(async () => {
 			setResult(await importPracticeBook(courseId, file, false));
 			onImported();
-		}, 'Nhập sổ thất bại', setError);
+		}, 'Nhập file thất bại', setError);
 	};
 
 	const s = preview?.summary;
@@ -58,7 +58,7 @@ export function PracticeBookImportModal({
 			onClose={onClose}
 			size='xl'
 			icon={<UploadSvg />}
-			title='Nhập sổ thực hành (Excel)'
+			title='Nhập học viên thực hành GPHN (Excel)'
 			footer={
 				result ? (
 					<ModalActions
@@ -80,12 +80,13 @@ export function PracticeBookImportModal({
 				<>
 					<ImportTemplateNote
 						download={() => downloadPracticeBookTemplate(courseId)}
-						fileName='mau-nhap-so-thuc-hanh.xlsx'
+						fileName='mau-nhap-hoc-vien-thuc-hanh-gphn.xlsx'
 						onError={setError}
 					>
 						<b>Học viên mới:</b> điền thông tin cá nhân và <b>Ngày bắt đầu</b> — hệ thống tự xếp khoa và người hướng dẫn.
 						<HelpTip>
-							Học viên mới để trống Mã thực hành và cột khoa. Sổ đã có mã thực hành thì nhập lại để cập nhật.
+							Học viên mới để trống Mã thực hành và cột khoa. Học viên đã có (trùng CCCD) được cập nhật theo ô có dữ
+							liệu, ô trống giữ nguyên. Sổ theo dõi đầy đủ cũng nhập được ở đây.
 						</HelpTip>
 					</ImportTemplateNote>
 					<FormField label='File Excel (.xlsx)'>
@@ -116,6 +117,12 @@ export function PracticeBookImportModal({
 									{Object.entries(s.programs)
 										.map(([code, n]) => `${code} (${n})`)
 										.join(', ')}
+									{s.staff_linked > 0 && (
+										<>
+											<br />
+											<b>{s.staff_linked}</b> học viên nội viện khớp Mã NV — sẽ gắn với tài khoản nhân viên.
+										</>
+									)}
 									{s.auto_arrange > 0 && (
 										<>
 											<br />
@@ -159,12 +166,21 @@ export function PracticeBookImportModal({
 													<div className={styles.subRowMeta}>
 														{r.trainee_action === 'new' ? 'Học viên mới' : 'Học viên đã có'}
 													</div>
+													{r.missing.length > 0 && (
+														<div className={styles.importMissing}>Còn thiếu: {r.missing.join(', ')}</div>
+													)}
 												</td>
 												<td style={{ color: r.program_code && !r.program_found ? 'var(--tone-red-fg)' : undefined }}>
 													{r.program_code ?? '—'}
 												</td>
 												<td>
-													{r.auto ? <span className={styles.hint}>tự xếp</span> : r.rotations}
+													{r.auto ? (
+														<span className={styles.hint}>tự xếp</span>
+													) : r.action === 'update' && !r.rotations ? (
+														<span className={styles.hint}>giữ nguyên</span>
+													) : (
+														r.rotations
+													)}
 													{r.departments && <div className={styles.subRowMeta}>{r.departments}</div>}
 												</td>
 												<td>{ACTION_LABEL[r.action]}</td>

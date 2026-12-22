@@ -378,6 +378,17 @@ const writeTrainees = async (preview, actorId) => {
 	return { inserted, updated, idByRow, failed };
 };
 
+/** Dòng sẽ bị từ chối khi nhập vì không đạt Cấu hình form (H090): [{ row, message }] — cho bản xem trước. */
+const previewRuleErrors = async (preview) => {
+	const formConfig = await loadTraineeFormConfig();
+	return preview.flatMap((p) => {
+		const err = formRuleError(formConfig, p);
+		return err
+			? [{ row: p.row, message: `Không đạt cấu hình form học viên — sẽ bỏ qua: ${err}` }]
+			: [];
+	});
+};
+
 const failedWarnings = (failed) =>
 	failed.length
 		? [
@@ -407,11 +418,8 @@ const importExcel = async ({ buffer, dry_run, sensitive = false }, actorId) => {
 	const warnings = [];
 	// Báo trước ở bản xem trước dòng sẽ bị từ chối khi nhập vì không đạt Cấu hình form (H090)
 	if (dry_run) {
-		const formConfig = await loadTraineeFormConfig();
-		for (const p of preview) {
-			const ruleError = formRuleError(formConfig, p);
-			if (ruleError) p.warnings.push(`Không đạt cấu hình form học viên — sẽ bỏ qua: ${ruleError}`);
-		}
+		const byRow = new Map(preview.map((p) => [p.row, p]));
+		for (const e of await previewRuleErrors(preview)) byRow.get(e.row).warnings.push(e.message);
 	}
 	for (const p of preview) {
 		for (const w of p.warnings) {
@@ -504,5 +512,6 @@ module.exports = {
 	inferTraineeType,
 	loadLookups,
 	writeTrainees,
+	previewRuleErrors,
 	failedWarnings,
 };

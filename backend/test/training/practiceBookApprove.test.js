@@ -14,7 +14,7 @@ const CCCD_OLD = '001099000001'; // đã có hồ sơ T_OLD (đang ẩn), đã g
 const CCCD_NEW = '001099000002'; // chưa có hồ sơ
 
 const log = install(async (text) => {
-	if (/SELECT id, name, is_rolling FROM courses/.test(text))
+	if (/SELECT id, name, is_rolling, training_type_id, closed_at FROM courses/.test(text))
 		return [{ id: 'C1', name: 'GPHN', is_rolling: true }];
 	if (/SELECT id, name, status FROM courses WHERE id = @course_id/.test(text))
 		return [{ id: 'KH1', name: 'Khóa 1', status: 'active' }];
