@@ -13,7 +13,7 @@ const CCCD_B = '001099000002';
 const ownerUpdateOk = true; // UPDATE course_enrollments khớp 1 dòng khi đúng chủ ghi danh
 
 const log = install(async (text, inputs) => {
-	if (/SELECT id, name, is_rolling FROM courses/.test(text))
+	if (/SELECT id, name, is_rolling, training_type_id, closed_at FROM courses/.test(text))
 		return [{ id: 'C1', name: 'GPHN', is_rolling: true }];
 	if (/FROM course_enrollments WHERE practice_code IS NOT NULL/.test(text))
 		return [{ id: 'E1', course_id: 'C1', trainee_id: 'T_A', practice_code: '100.BS' }];

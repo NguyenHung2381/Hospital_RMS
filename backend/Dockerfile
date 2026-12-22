@@ -43,7 +43,7 @@ FROM base AS prod
 # scripts/deploy.sh), không cần trình quản lý gói lúc chạy. Bỏ đi để Trivy (CI
 # chặn CRITICAL) không báo lỗ hổng của các thư viện npm tự đóng gói kèm, và kẻ
 # chiếm được container không có sẵn npm để kéo thêm mã độc.
-RUN apk upgrade --no-cache && apk add --no-cache su-exec \
+RUN apk add --no-cache su-exec \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
         /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 # Thư mục dữ liệu tạo sẵn cho node (volume mới được khởi tạo theo quyền này).
@@ -58,6 +58,8 @@ COPY . .
 # Commit SHA do CI truyền vào (--build-arg) — hiện ở /health, ghi vào schema_migrations
 ARG GIT_SHA
 ENV GIT_SHA=$GIT_SHA
+# Phải đứng SAU GIT_SHA: mỗi commit chạy lại để lấy bản vá mới; đứng trước thì cache CI giữ mãi gói cũ.
+RUN apk upgrade --no-cache
 EXPOSE 3001
 # Gọi thẳng node (NODE_ENV đã set ở trên): `npm run` giữ thêm 1 tiến trình npm
 # ~60-75MB RSS suốt đời container, và nuốt SIGTERM khiến tắt container chậm.

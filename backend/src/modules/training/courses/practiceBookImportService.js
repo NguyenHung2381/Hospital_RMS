@@ -15,17 +15,29 @@
  * - Dòng mới chỉ có thông tin học viên (+ ngày bắt đầu), chưa có mã / khoa ⇒ sau khi
  *   nhập hệ thống tự điền mã, vòng, khoa, NHD (practiceAutoService); chương trình
  *   chưa có vòng thì rút mẫu vòng từ chính các hồ sơ trong sổ.
+ * - File chỉ có thông tin học viên (không cột mã / khoa) cũng nhận: người đã có 1 hồ sơ trong
+ *   đợt thì bổ sung thông tin cho hồ sơ đó, không tạo hồ sơ thứ hai (findOwnEnrollment).
+ * - "Mã NV" (học viên nội viện): gắn hồ sơ học viên với tài khoản nhân viên khi trùng họ tên.
  */
 const { getPool, sql, withTransaction } = require('../../../config/db');
 const { isUniqueViolation } = require('../../../utils/dbErrors');
 const { broadcast } = require('../../events/eventService');
 const { norm } = require('../../../utils/vietnameseText');
-const { loadWorkbook, findHeader, cellText, parseDateCell } = require('../../../utils/excelImport');
+const {
+	loadWorkbook,
+	findHeader,
+	cellText,
+	parseDateCell,
+	parseStaffNumber,
+} = require('../../../utils/excelImport');
 const { createDepartmentMatcher } = require('../../../utils/departmentMatch');
 const { badRequest, httpError } = require('../../../utils/httpError');
 const { parseDuration, toDays } = require('../../../utils/trainingDuration');
 const { addToCatalogs, writeRecord } = require('./practiceBookWriter');
 const programClassService = require('./programClassService');
+const { courseKindOf } = require('./courseKind');
+const { matchProgram, fillMissingProfile } = require('./enrollmentImportService');
+const { PRACTICE_DURATIONS } = require('../../forms/formRegistry.practiceRegistration');
 const { lazyRequire } = require('../../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
@@ -41,13 +53,23 @@ const RECORD_MATCHERS = [
 	['start_date', (h) => h === 'ngay bat dau'],
 	['end_date', (h) => h === 'ngay ket thuc'],
 	['practice_location', (h) => h === 'dia diem thuc hanh'],
-	['sending_unit', (h) => h === 'ghi chu'],
+	['sending_unit', (h) => h === 'don vi cu di'],
+	['note', (h) => h === 'ghi chu'],
+	['program_raw', (h) => ['chuong trinh', 'ma chuong trinh', 'chuong trinh thuc hanh'].includes(h)],
+	// Mã NV của HỌC VIÊN nội viện (sổ 2026: "MNV đối với nội viện") — không nhận "MNV" trơn vì
+	// đó là cách sổ gọi mã của người hướng dẫn
+	[
+		'staff_number',
+		(h) =>
+			['ma nv', 'ma nhan vien', 'ma so nhan vien'].includes(h) ||
+			h.startsWith('mnv doi voi noi vien'),
+	],
 	['vehicle_plate', (h) => /^bien (so )?xe\b/.test(h)],
 	['completed', (h) => h === 'da hoan thanh'],
 	['dropped', (h) => h === 'nghi hoc'],
 ];
 
-// Cột "Ghi chú" của sổ ghi đơn vị cử đi bằng tên viết tắt / ghi chú khác ⇒ đổi về tên chuẩn
+// Sổ cũ không có cột "Đơn vị cử đi" mà ghi ở "Ghi chú", bằng tên viết tắt ⇒ đổi về tên chuẩn
 // trong danh mục (khớp không dấu, không phân biệt hoa thường); null = không phải đơn vị, bỏ trống.
 // Giữ khớp với migration 2027-03-02_chuan_hoa_don_vi_cu_di.sql.
 const HNDK = 'Bệnh viện Hữu nghị Đa khoa Nghệ An';
@@ -204,17 +226,33 @@ const parseProgress = (completedText, droppedText) => {
 	return { completed: false, dropped: false, reason: null };
 };
 
+// Cột đủ để nhận ra danh sách học viên thực hành khi file không có cột "Mã thực hành"
+const LIST_COLUMNS = [
+	'qualification',
+	'professional_field',
+	'practice_form',
+	'total_duration',
+	'start_date',
+	'program_raw',
+];
+
 const parseBook = async (buffer) => {
 	const workbook = await loadWorkbook(buffer);
-	const header = findHeader(workbook, RECORD_MATCHERS, (c) => !!(c.practice_code && c.full_name));
+	// Ưu tiên bảng có "Mã thực hành"; không có thì nhận danh sách học viên có ít nhất 1 cột riêng
+	// của hồ sơ thực hành (tránh đọc nhầm một bảng tên bất kỳ)
+	const header =
+		findHeader(workbook, RECORD_MATCHERS, (c) => !!(c.practice_code && c.full_name)) ??
+		findHeader(
+			workbook,
+			RECORD_MATCHERS,
+			(c) => !!(c.full_name && LIST_COLUMNS.some((f) => c[f] != null)),
+		);
 	if (!header)
 		throw badRequest(
-			'Không thấy dòng tiêu đề sổ thực hành (cần cột "Mã thực hành" và "Họ và tên").',
+			'Không thấy dòng tiêu đề (cần cột "Họ và tên" cùng "Mã thực hành" hoặc "Trình độ chuyên môn" / "Ngày bắt đầu").',
 		);
 	const { ws, headerRow, cols } = header;
 	const groups = findRotationGroups(ws.getRow(headerRow));
-	if (!groups.some((g) => g.key !== 'main'))
-		throw badRequest('Không thấy nhóm cột "Khoa thực hành 1…".');
 
 	const text = (row, col) => (col ? cellText(row.getCell(col)) : '');
 	const records = [];
@@ -247,7 +285,9 @@ const parseBook = async (buffer) => {
 			start_date: cols.start_date ? parseDateCell(row.getCell(cols.start_date)) : null,
 			end_date: cols.end_date ? parseDateCell(row.getCell(cols.end_date)) : null,
 			practice_location: text(row, cols.practice_location) || null,
-			sending_unit: canonicalSendingUnit(text(row, cols.sending_unit)),
+			sending_unit: canonicalSendingUnit(text(row, cols.sending_unit ?? cols.note)),
+			program_raw: text(row, cols.program_raw) || null,
+			staff_number: text(row, cols.staff_number) || null,
 			vehicle_plate: text(row, cols.vehicle_plate) || null,
 			...(({ completed, dropped, reason }) => ({
 				completed,
@@ -265,8 +305,20 @@ const parseBook = async (buffer) => {
 const loadLookups = async (courseId) => {
 	const pool = await getPool();
 	const q = (s) => pool.request().input('course_id', sql.VarChar(20), courseId).query(s);
-	const [course, depts, programs, links, users, enrollments, rounds] = await Promise.all([
-		q('SELECT id, name, is_rolling FROM courses WHERE id = @course_id'),
+	const [
+		course,
+		depts,
+		programs,
+		links,
+		users,
+		enrollments,
+		rounds,
+		ownEnrollments,
+		staffTrainees,
+	] = await Promise.all([
+		q(
+			'SELECT id, name, is_rolling, training_type_id, closed_at FROM courses WHERE id = @course_id',
+		),
 		q('SELECT id, name FROM departments'),
 		q("SELECT id, code, name FROM training_programs WHERE LEFT(code, 5) = 'GPHN_'"),
 		q('SELECT program_id FROM course_programs WHERE course_id = @course_id AND class_no = 1'),
@@ -280,6 +332,12 @@ const loadLookups = async (courseId) => {
        FROM lesson_programs lp JOIN program_lessons pl ON pl.id = lp.lesson_id
        LEFT JOIN lesson_departments ld ON ld.lesson_id = pl.id
        WHERE pl.lesson_kind = 'rotation'`),
+		q(`SELECT e.id, e.trainee_id, e.program_id, e.practice_code,
+              EXISTS (SELECT 1 FROM enrollment_rotations r WHERE r.enrollment_id = e.id) AS has_rotations
+       FROM course_enrollments e WHERE e.course_id = @course_id ORDER BY e.id`),
+		q(
+			'SELECT id, national_id, staff_user_id FROM trainees WHERE staff_user_id IS NOT NULL AND hidden_at IS NULL',
+		),
 	]);
 	if (!course.recordset[0]) throw httpError(404, 'Khóa học không tồn tại.');
 	const userByStaffNo = new Map();
@@ -293,8 +351,13 @@ const loadLookups = async (courseId) => {
 				lesson_id: x.lesson_id,
 				title: x.title,
 			});
+	const enrollmentsByTrainee = new Map();
+	for (const e of ownEnrollments.recordset)
+		enrollmentsByTrainee.set(e.trainee_id, [...(enrollmentsByTrainee.get(e.trainee_id) ?? []), e]);
 	return {
 		course: course.recordset[0],
+		enrollmentsByTrainee,
+		traineeByStaffUser: new Map(staffTrainees.recordset.map((t) => [t.staff_user_id, t])),
 		matchDept: createDepartmentMatcher(depts.recordset),
 		programByCode: new Map(programs.recordset.map((p) => [p.code, p])),
 		linkedPrograms: new Set(links.recordset.map((l) => l.program_id)),
@@ -318,6 +381,73 @@ const collector = () => {
 	};
 };
 
+/**
+ * Học viên nội viện: nhân sự theo "Mã NV" (phải cùng họ tên). Hồ sơ học viên đã gắn nhân sự đó mà
+ * dòng chưa khớp được theo CCCD ⇒ dùng luôn hồ sơ đó (gán vào t), không tạo hồ sơ trùng.
+ * @returns {string | null} id tài khoản nhân viên cần gắn vào hồ sơ học viên sau khi ghi
+ */
+const resolveStaff = (rec, t, lookups, warn) => {
+	if (!rec.staff_number || !t) return null;
+	const staffNo = parseStaffNumber(rec.staff_number);
+	const user = staffNo == null ? null : lookups.userByStaffNo.get(staffNo);
+	// Không in họ tên của mã NV (H091) — xem trước không thành công cụ tra mã → tên
+	if (!user || norm(user.full_name) !== norm(rec.full_name)) {
+		warn.add(
+			user
+				? `Mã NV ${staffNo} không khớp họ tên học viên — không gắn tài khoản nhân viên`
+				: `Không có nhân viên mã ${rec.staff_number} — không gắn tài khoản nhân viên`,
+			rec.row,
+		);
+		return null;
+	}
+	const own = lookups.traineeByStaffUser?.get(user.id);
+	if (!own) return user.id;
+	if (own.id === t.trainee_id) return null; // đã gắn từ trước
+	if (t.trainee_id || (t.national_id && own.national_id && t.national_id !== own.national_id)) {
+		warn.add(
+			`Mã NV ${staffNo} đã gắn với hồ sơ học viên khác (${own.id}) — không gắn, kiểm tra lại CCCD`,
+			rec.row,
+		);
+		return null;
+	}
+	t.trainee_id = own.id;
+	if (t.action === 'new') t.action = 'update';
+	return null;
+};
+
+/**
+ * Hồ sơ sẵn có trong đợt của dòng KHÔNG ghi mã thực hành: cùng chương trình ⇒ hồ sơ đó. Dòng chỉ
+ * có thông tin cá nhân (không nói gì về việc thực hành) hoặc không rõ chương trình mà người này
+ * đã có hồ sơ ⇒ bổ sung cho hồ sơ duy nhất; nhiều hồ sơ thì không đoán.
+ * @returns {{ enrollment?: any, ambiguous?: boolean, other?: boolean }}
+ */
+const findOwnEnrollment = (rec, t, program, lookups) => {
+	const own = (t?.trainee_id && lookups.enrollmentsByTrainee?.get(t.trainee_id)) || [];
+	if (rec.practice_code || !own.length) return {};
+	const says =
+		rec.program_raw ||
+		rec.practice_form ||
+		rec.professional_field ||
+		rec.total_duration ||
+		rec.start_date ||
+		rec.rotations.length;
+	const same = own.find((e) => program && e.program_id === program.id);
+	if (same) return { enrollment: same };
+	if (says && program) return { other: true };
+	return own.length === 1 ? { enrollment: own[0] } : { ambiguous: true };
+};
+
+// Học viên MỚI thiếu các ô này thì chưa in được giấy tờ / chưa cấp được tài khoản — báo ở xem trước
+const REQUIRED_INFO = {
+	national_id: 'CCCD',
+	dob: 'ngày sinh',
+	gender: 'giới tính',
+	phone: 'điện thoại',
+	permanent_address: 'hộ khẩu',
+	qualification: 'trình độ',
+	graduated_school: 'trường đào tạo',
+};
+
 const buildPreview = (records, traineePreview, lookups) => {
 	const warn = collector();
 	const traineeByRow = new Map(traineePreview.map((t) => [t.row, t]));
@@ -326,7 +456,34 @@ const buildPreview = (records, traineePreview, lookups) => {
 	const seenPersonProgram = new Map();
 	const items = records.map((rec) => {
 		const t = traineeByRow.get(rec.row);
-		const code = inferProgramCode(rec);
+		const linkStaffUserId = resolveStaff(rec, t, lookups, warn);
+		const named = rec.program_raw
+			? matchProgram(rec.program_raw, [...lookups.programByCode.values()])
+			: null;
+		if (rec.program_raw && !named)
+			warn.add(
+				`Không có chương trình GPHN "${rec.program_raw}" — suy theo trình độ chuyên môn`,
+				rec.row,
+			);
+		const inferred = named?.code ?? inferProgramCode(rec);
+		const own = findOwnEnrollment(
+			rec,
+			t,
+			inferred ? lookups.programByCode.get(inferred) : null,
+			lookups,
+		);
+		if (own.ambiguous)
+			warn.add(
+				'Học viên có nhiều hồ sơ trong đợt — bỏ qua, ghi thêm Mã thực hành để biết hồ sơ nào',
+				rec.row,
+			);
+		if (own.other)
+			warn.add('Học viên đã có hồ sơ chương trình khác trong đợt — sẽ thêm hồ sơ mới', rec.row);
+		// Bổ sung cho hồ sơ sẵn có ⇒ giữ chương trình của hồ sơ, không đổi theo suy đoán
+		const ownProgram = own.enrollment
+			? [...lookups.programByCode.values()].find((p) => p.id === own.enrollment.program_id)
+			: null;
+		const code = ownProgram?.code ?? inferred;
 		const program = code ? lookups.programByCode.get(code) : null;
 		if (!code) warn.add('Không suy ra được chương trình — để trống', rec.row);
 		else if (!program)
@@ -334,7 +491,11 @@ const buildPreview = (records, traineePreview, lookups) => {
 				`Chưa có chương trình ${code} trong danh mục (nhập danh mục 1.xlsx trước) — để trống`,
 				rec.row,
 			);
-		const existing = rec.practice_code ? lookups.enrollmentByCode.get(rec.practice_code) : null;
+		const existing = rec.practice_code
+			? lookups.enrollmentByCode.get(rec.practice_code)
+			: own.enrollment && { course_id: lookups.course.id, ...own.enrollment };
+		if (!rec.practice_code && !linkStaffUserId && t && !t.national_id && !t.trainee_id)
+			warn.add('Thiếu CCCD — nhập lại file lần nữa sẽ tạo trùng học viên', rec.row);
 		if (existing && existing.course_id !== lookups.course.id)
 			warn.add('Mã thực hành đã thuộc khóa khác — bỏ qua hồ sơ', rec.row);
 		// Mã thực hành của ghi danh đã có chủ: CCCD của dòng phải trỏ đúng học viên đó, nếu không
@@ -414,11 +575,20 @@ const buildPreview = (records, traineePreview, lookups) => {
 
 		return {
 			row: rec.row,
-			practice_code: rec.practice_code,
+			practice_code: rec.practice_code || existing?.practice_code || '',
 			full_name: rec.full_name,
 			trainee_action: t?.action ?? 'new',
 			action: existing ? 'update' : 'new',
-			skip: (existing && existing.course_id !== lookups.course.id) || ownerMismatch || false,
+			skip:
+				(existing && existing.course_id !== lookups.course.id) || ownerMismatch || !!own.ambiguous,
+			link_staff_user_id: linkStaffUserId,
+			has_rotations: !!own.enrollment?.has_rotations,
+			missing:
+				t && !t.trainee_id && t.action === 'new'
+					? Object.keys(REQUIRED_INFO)
+							.filter((f) => !t[f])
+							.map((f) => REQUIRED_INFO[f])
+					: [],
 			owner_mismatch: ownerMismatch,
 			enrollment_id: existing?.course_id === lookups.course.id ? existing.id : null,
 			program_code: code,
@@ -430,14 +600,25 @@ const buildPreview = (records, traineePreview, lookups) => {
 	});
 	// Bỏ dòng sau của mã lặp (dòng chưa có mã không tính)
 	const firstRow = new Map();
-	const keyOf = (it) => it.practice_code || `#${it.row}`;
+	const keyOf = (it) => it.record.practice_code || `#${it.row}`;
 	for (const it of items) if (!firstRow.has(keyOf(it))) firstRow.set(keyOf(it), it.row);
 	for (const it of items) if (firstRow.get(keyOf(it)) !== it.row) it.skip = true;
+	// Cảnh báo của phần thông tin cá nhân (ngày sinh / email sai dạng, không khớp khoa…)
+	const skipped = new Set(items.filter((it) => it.skip).map((it) => it.row));
+	for (const t of traineePreview)
+		if (!skipped.has(t.row))
+			for (const w of t.warnings ?? []) warn.add(w.replace(/\.$/, ''), t.row);
 	return { items, warnings: warn.list() };
 };
 
 // Chỉ dòng MỚI (chưa có mã thực hành) mới tự xếp — hồ sơ cũ chỉ ghi địa điểm chung giữ nguyên, không bịa lịch.
-const needsArrange = (it) => !it.practice_code && !it.rotations.length && !!it.program_id;
+// Hồ sơ đã có lịch, hoặc dòng không ghi ngày bắt đầu (chỉ bổ sung thông tin) ⇒ không đụng tới lịch.
+const needsArrange = (it) =>
+	!it.record.practice_code &&
+	!it.rotations.length &&
+	!it.has_rotations &&
+	!!it.program_id &&
+	(it.action === 'new' || !!it.record.start_date);
 
 /**
  * Kết quả (xem trước lẫn nhập thật) lộ CCCD nào có hồ sơ / thuộc chủ ghi danh nào ⇒ controller
@@ -457,11 +638,16 @@ const importBook = async (courseId, { buffer, dry_run, approve = false }, actorI
 		loadLookups(courseId),
 		traineeImport.loadLookups(),
 	]);
-	if (!lookups.course.is_rolling)
-		throw badRequest(
-			'Sổ thực hành chỉ nhập vào khóa GPHN mở liên tục (sửa khóa: bật "Mở liên tục").',
-		);
+	if (courseKindOf(lookups.course) !== 'gphn')
+		throw badRequest('Chỉ nhập được vào đợt thực hành cấp GPHN.');
+	// Trigger CSDL cũng chặn, nhưng khi đó hồ sơ học viên đã ghi trước rồi mới lỗi từng dòng
+	if (lookups.course.closed_at)
+		throw badRequest('Đợt thực hành đã chốt sổ — mở lại sổ trước khi nhập.');
 	const allTraineePreview = traineeImport.buildPreview(traineeRows, traineeLookups);
+	// Hai lượt đọc phải cùng một bảng: lệch dòng thì hồ sơ thực hành gắn nhầm người
+	const nameByRow = new Map(traineeRows.map((t) => [t.row, t.full_name]));
+	if (records.some((r) => nameByRow.has(r.row) && nameByRow.get(r.row) !== r.full_name))
+		throw badRequest('File có nhiều bảng học viên — chỉ để lại 1 trang tính cần nhập.');
 	const { items, warnings } = buildPreview(records, allTraineePreview, lookups);
 	const kept = items.filter((it) => !it.skip);
 	// MỌI dòng bị bỏ (CCCD không khớp chủ ghi danh, mã thực hành lặp trong file, mã thuộc khóa
@@ -486,6 +672,7 @@ const importBook = async (courseId, { buffer, dry_run, approve = false }, actorI
 		programs: programCounts,
 		// Hồ sơ chưa có khoa nào trong sổ ⇒ tự xếp vòng / khoa / NHD sau khi nhập
 		auto_arrange: kept.filter(needsArrange).length,
+		staff_linked: kept.filter((it) => it.link_staff_user_id).length,
 	};
 	const rows = kept.map((it) => ({
 		row: it.row,
@@ -497,6 +684,7 @@ const importBook = async (courseId, { buffer, dry_run, approve = false }, actorI
 		program_found: !!it.program_id,
 		rotations: it.rotations.length,
 		auto: needsArrange(it),
+		missing: it.missing,
 		departments: it.rotations
 			.map((r) => r.department_name)
 			.filter(Boolean)
@@ -510,7 +698,13 @@ const importBook = async (courseId, { buffer, dry_run, approve = false }, actorI
 						`Bạn chưa có quyền duyệt ghi danh — ${newCount} hồ sơ mới sẽ ở trạng thái chờ duyệt (chưa tự xếp vòng cho tới khi được duyệt).`,
 					]
 				: [];
-		return { dry_run: true, summary, rows, warnings: [...notes, ...warnings] };
+		const ruleErrors = await traineeImport.previewRuleErrors(traineePreview);
+		return {
+			dry_run: true,
+			summary,
+			rows,
+			warnings: [...notes, ...ruleErrors.map((e) => `Dòng ${e.row}: ${e.message}`), ...warnings],
+		};
 	}
 
 	const pool = await getPool();
@@ -541,6 +735,13 @@ const importBook = async (courseId, { buffer, dry_run, approve = false }, actorI
 		try {
 			const { id, created } = await writeRecord(pool, it, idByRow.get(it.row), courseId, actorId);
 			written++;
+			if (it.link_staff_user_id) {
+				// Lỗi gắn tài khoản không làm hỏng hồ sơ vừa ghi — chỉ báo lại
+				const link = await fillMissingProfile(idByRow.get(it.row), {}, actorId, {
+					linkStaffUserId: it.link_staff_user_id,
+				}).catch((err) => ({ linkNote: err.message }));
+				if (link.linkNote) failed.push(`Dòng ${it.row} (${it.full_name}): ${link.linkNote}`);
+			}
 			// Ghi danh mới tạo ở 'pending'; duyệt (nếu được) sau khi đã commit, qua decideEnrollment
 			// để chạy đủ chốt chặn (khóa đã hủy, học viên là giảng viên của khóa).
 			let approved = !created;
@@ -606,30 +807,41 @@ const importBook = async (courseId, { buffer, dry_run, approve = false }, actorI
 };
 
 // ─── File mẫu ────────────────────────────────────────────────────────────────
-// Bản rút gọn của sổ (sổ đầy đủ: nút Xuất sổ): cột học viên + 1 nhóm "Khoa thực hành 1" (parseBook
-// cần ít nhất 1 nhóm). Tên cột khớp RECORD_MATCHERS / ROTATION_COLUMNS và cột của traineeImportService.
+// Bản rút gọn của sổ (sổ đầy đủ: nút Xuất sổ): đủ thông tin như form đăng ký thực hành + 1 nhóm
+// "Khoa thực hành 1" (cần thêm vòng thì chép nhóm cột, đổi số). Tên cột khớp RECORD_MATCHERS /
+// ROTATION_COLUMNS và cột của traineeImportService.
 const TEMPLATE_COLUMNS = [
 	{ key: 'stt', header: 'TT', width: 5 },
 	{ key: 'practice_code', header: 'Mã thực hành', width: 16 },
 	{ key: 'full_name', header: 'Họ và tên', width: 24 },
 	{ key: 'gender', header: 'Giới tính', width: 9 },
 	{ key: 'dob', header: 'Ngày sinh', width: 12 },
+	{ key: 'birth_province', header: 'Nơi sinh', width: 14 },
 	{ key: 'national_id', header: 'CMT/CCCD', width: 15 },
 	{ key: 'id_date', header: 'Ngày cấp', width: 12 },
 	{ key: 'id_place', header: 'Nơi cấp', width: 16 },
-	{ key: 'phone', header: 'Điện thoại', width: 13 },
 	{ key: 'permanent_address', header: 'Hộ khẩu thường trú', width: 26 },
-	{ key: 'birth_province', header: 'Nơi sinh', width: 14 },
+	{ key: 'address', header: 'Địa chỉ liên hệ', width: 26 },
+	{ key: 'phone', header: 'Điện thoại', width: 13 },
+	{ key: 'email', header: 'Email', width: 24 },
 	{ key: 'qualification', header: 'Trình độ chuyên môn', width: 20 },
 	{ key: 'school', header: 'Trường đào tạo', width: 24 },
 	{ key: 'graduated_year', header: 'Năm tốt nghiệp', width: 10 },
+	{ key: 'graduated_date', header: 'Ngày tốt nghiệp', width: 12 },
 	{ key: 'degree_date', header: 'Ngày cấp bằng', width: 12 },
+	{ key: 'source', header: 'Nội viện / Ngoại viện', width: 13 },
+	{ key: 'staff_number', header: 'Mã NV', width: 9 },
+	{ key: 'department', header: 'Khoa/phòng công tác', width: 22 },
+	{ key: 'sending_unit', header: 'Đơn vị cử đi', width: 24 },
+	{ key: 'vehicle_plate', header: 'Biển số xe', width: 13 },
+	{ key: 'program', header: 'Chương trình', width: 30 },
 	{ key: 'professional_field', header: 'Lĩnh vực chuyên môn', width: 22 },
 	{ key: 'practice_form', header: 'Hình thức hành nghề', width: 26 },
 	{ key: 'total_duration', header: 'Tổng thời gian thực hành', width: 12 },
 	{ key: 'start_date', header: 'Ngày bắt đầu', width: 12 },
 	{ key: 'end_date', header: 'Ngày kết thúc', width: 12 },
 	{ key: 'location', header: 'Địa điểm thực hành', width: 20 },
+	{ key: 'notes', header: 'Ghi chú', width: 20 },
 	{ key: 'dept1', header: 'Khoa thực hành 1', width: 22 },
 	{ key: 'dept1_start', header: 'Thời gian bắt đầu khoa 1', width: 12 },
 	{ key: 'dept1_end', header: 'Thời gian kết thúc khoa 1', width: 12 },
@@ -639,11 +851,15 @@ const TEMPLATE_COLUMNS = [
 const TEXT_COLUMNS = [
 	'national_id',
 	'phone',
+	'staff_number',
 	'dob',
 	'id_date',
+	'graduated_date',
 	'degree_date',
 	'start_date',
 	'end_date',
+	'dept1_start',
+	'dept1_end',
 ];
 
 const templateWorkbook = async () => {
@@ -653,17 +869,22 @@ const templateWorkbook = async () => {
 			.request()
 			.query(`SELECT name FROM ${table} ORDER BY name`)
 			.then((r) => r.recordset.map((x) => x.name));
-	const [fields, forms, depts] = await Promise.all([
+	const [fields, forms, units, depts, programs] = await Promise.all([
 		names('professional_fields'),
 		names('practice_forms'),
+		names('sending_units'),
 		names('departments'),
+		pool
+			.request()
+			.query("SELECT code, name FROM training_programs WHERE LEFT(code, 5) = 'GPHN_' ORDER BY code")
+			.then((x) => x.recordset.map((p) => `${p.code} — ${p.name}`)),
 	]);
 	const wb = new ExcelJS.Workbook();
 	const ws = xl.buildSheet(wb, {
-		sheetName: 'Sổ thực hành',
-		title: 'MẪU NHẬP SỔ THỰC HÀNH',
+		sheetName: 'Học viên thực hành',
+		title: 'MẪU NHẬP HỌC VIÊN THỰC HÀNH GPHN',
 		subtitle:
-			'Học viên mới: điền thông tin cá nhân và Ngày bắt đầu, để trống Mã thực hành và các cột khoa — hệ thống tự sinh mã, xếp khoa và người hướng dẫn. Ngày ghi dd/mm/yyyy.',
+			'Bắt buộc: Họ và tên; nên có CCCD để không tạo trùng học viên. Học viên mới: để trống Mã thực hành và các cột khoa — hệ thống tự sinh mã, xếp khoa và người hướng dẫn. Học viên đã có: ô trống giữ nguyên dữ liệu cũ. Ngày ghi dd/mm/yyyy.',
 		columns: TEMPLATE_COLUMNS,
 	});
 	for (const key of TEXT_COLUMNS) ws.getColumn(key).numFmt = '@';
@@ -671,11 +892,18 @@ const templateWorkbook = async () => {
 		const r = xl.addLookupSheet(wb, sheet, header, values);
 		return r && { range: r, freeText: true };
 	};
+	const deptRange = range('DM_Khoa', 'Khoa/phòng', depts);
 	xl.addDropdowns(ws, TEMPLATE_COLUMNS, {
 		gender: ['Nam', 'Nữ'],
+		source: ['Nội viện', 'Ngoại viện'],
+		department: deptRange,
+		sending_unit: range('DM_DonVi', 'Đơn vị cử đi', units),
+		program: range('DM_ChuongTrinh', 'Chương trình', programs),
 		professional_field: range('DM_LinhVuc', 'Lĩnh vực chuyên môn', fields),
 		practice_form: range('DM_HinhThuc', 'Hình thức hành nghề', forms),
-		dept1: range('DM_Khoa', 'Khoa/phòng', depts),
+		// Danh sách lấy từ trang ẩn: "1,5 tháng" có dấu phẩy nên không ghi thẳng vào ô chọn được
+		total_duration: range('DM_ThoiGian', 'Thời gian thực hành', PRACTICE_DURATIONS),
+		dept1: deptRange,
 	});
 	return wb;
 };

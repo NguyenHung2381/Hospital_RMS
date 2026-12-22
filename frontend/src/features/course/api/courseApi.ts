@@ -431,6 +431,8 @@ export interface PracticeBookImportResult {
 		programs: Record<string, number>;
 		/** Hồ sơ chưa có khoa trong sổ — sẽ tự xếp vòng / khoa / NHD sau khi nhập. */
 		auto_arrange: number;
+		/** Học viên nội viện khớp Mã NV — sẽ gắn với tài khoản nhân viên. */
+		staff_linked: number;
 	};
 	rows?: {
 		row: number;
@@ -442,6 +444,8 @@ export interface PracticeBookImportResult {
 		program_found: boolean;
 		rotations: number;
 		auto: boolean;
+		/** Học viên mới: thông tin cần cho giấy tờ mà file còn thiếu. */
+		missing: string[];
 		departments: string;
 	}[];
 	written?: number;

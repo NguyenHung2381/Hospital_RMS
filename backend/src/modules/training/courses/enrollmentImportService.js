@@ -837,4 +837,5 @@ module.exports = {
 	parseWorkbook,
 	matchProgram,
 	matchPrograms,
+	fillMissingProfile,
 };

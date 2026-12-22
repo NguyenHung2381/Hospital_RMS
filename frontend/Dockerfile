@@ -45,6 +45,8 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY docker/40-trusted-proxies.sh docker/41-csp.sh /tmp/
 # apk upgrade: lấy bản vá gói hệ thống mới hơn image nginx gốc (giống
 # backend) — Trivy ở CI chặn lỗ hổng CRITICAL đã có bản vá.
+# ARG GIT_SHA: mỗi commit chạy lại bước này, không thì cache CI giữ mãi gói cũ.
+ARG GIT_SHA
 RUN apk upgrade --no-cache \
     && for f in 40-trusted-proxies.sh 41-csp.sh; do \
          tr -d '\r' < /tmp/$f > /docker-entrypoint.d/$f \

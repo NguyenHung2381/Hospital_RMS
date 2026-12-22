@@ -41,6 +41,7 @@ import type { RegisterResult } from "../api/courseApi";
 import {
   ENROLLMENT_STATUS_CFG,
   PROGRESS_LABEL,
+  TRAINING_TYPE,
   type Course,
   type CourseProgramLink,
   type ProgramClass,
@@ -1864,11 +1865,11 @@ export function EnrollmentsTab({
                   onClick: () => setExportOpen(true),
                 },
                 // Sổ khớp học viên theo CCCD ⇒ backend đòi thêm quyền xem CCCD (như xuất sổ)
-                course?.is_rolling &&
+                (course?.is_rolling || course?.training_type_id === TRAINING_TYPE.GPHN) &&
                   canImportBook && {
                   key: "book-import",
-                  label: "Nhập sổ thực hành (Excel)",
-                  hint: "Dòng mới chỉ cần thông tin học viên + ngày bắt đầu — hệ thống tự xếp vòng, khoa, người hướng dẫn",
+                  label: "Nhập học viên thực hành (Excel)",
+                  hint: "Danh sách thông tin học viên hoặc cả sổ thực hành — dòng mới hệ thống tự xếp vòng, khoa, người hướng dẫn",
                   icon: <BookOpenSvg />,
                   disabled: busy,
                   menu: true,

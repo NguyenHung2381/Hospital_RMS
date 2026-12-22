@@ -186,7 +186,7 @@ export function AddPracticeRecordModal({
 				</CfgField>
 				<FormField
 					label='Học viên'
-					help='Hồ sơ được duyệt luôn. Chưa có trong danh sách? Thêm ở mục Học viên trước, hoặc nhập cả sổ thực hành bằng "Nhập sổ Excel".'
+					help='Hồ sơ được duyệt luôn. Chưa có trong danh sách? Thêm ở mục Học viên trước, hoặc nhập hàng loạt bằng "Nhập Excel".'
 					style={{ gridColumn: '1 / -1' }}
 				>
 					<SearchableSelect

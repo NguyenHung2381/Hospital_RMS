@@ -390,7 +390,7 @@ export default function PracticeHome() {
 		}
 	};
 
-	// Nhập sổ Excel vào 1 đợt: đợt đang lọc, đợt duy nhất có hồ sơ, hoặc đợt GPHN duy nhất
+	// Nhập Excel vào 1 đợt: đợt đang lọc, đợt duy nhất có hồ sơ, hoặc đợt GPHN duy nhất
 	const openImport = async () => {
 		if (round || roundOptions.length === 1) {
 			setImportCourse(round || roundOptions[0][0]);
@@ -402,7 +402,7 @@ export default function PracticeHome() {
 			else
 				showToast(
 					'info',
-					list.length ? 'Chọn đợt ở bộ lọc "Đợt" trước khi nhập sổ' : 'Chưa có đợt thực hành nào — tạo đợt trước',
+					list.length ? 'Chọn đợt ở bộ lọc "Đợt" trước khi nhập Excel' : 'Chưa có đợt thực hành nào — tạo đợt trước',
 				);
 		} catch (e) {
 			showToast('error', (e as Error).message || 'Không tải được đợt thực hành');
@@ -451,8 +451,8 @@ export default function PracticeHome() {
 			/>
 			{canImportBook && (
 				<ToolButton
-					label='Nhập sổ Excel'
-					hint='Nhập sổ thực hành từ Excel vào đợt đang chọn ở bộ lọc "Đợt"'
+					label='Nhập Excel'
+					hint='Nhập thông tin học viên hoặc sổ thực hành từ Excel vào đợt đang chọn ở bộ lọc "Đợt"'
 					icon={<UploadSvg />}
 					onClick={() => void openImport()}
 				/>
