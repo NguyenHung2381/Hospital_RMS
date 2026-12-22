@@ -46,6 +46,7 @@ function toForm(p: SeminarParticipant): ParticipantForm {
 export function ParticipantFormModal({
 	mode,
 	participant,
+	defaults,
 	existingUserIds,
 	loading,
 	onClose,
@@ -53,14 +54,17 @@ export function ParticipantFormModal({
 }: {
 	mode: 'add' | 'edit';
 	participant?: SeminarParticipant | null;
+	/** Giá trị điền sẵn khi thêm mới (nhập tiếp người sau) */
+	defaults?: Partial<ParticipantForm>;
 	/** Tài khoản đã có trong danh sách người tham dự — gợi ý vẫn hiện nhưng không chọn được */
 	existingUserIds?: ReadonlySet<string>;
 	loading: boolean;
 	onClose: () => void;
-	onSave: (form: ParticipantForm) => void | Promise<unknown>;
+	/** addAnother: lưu xong mở luôn form trống cho người kế tiếp */
+	onSave: (form: ParticipantForm, addAnother: boolean) => void | Promise<unknown>;
 }) {
 	const [form, setForm] = useState<ParticipantForm>(
-		participant ? toForm(participant) : EMPTY_PARTICIPANT_FORM,
+		participant ? toForm(participant) : { ...EMPTY_PARTICIPANT_FORM, ...defaults },
 	);
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
 	const dirty = useFormDirty(form);
@@ -130,7 +134,7 @@ export function ParticipantFormModal({
 			if (k === 'phone') setPhoneErr('');
 		};
 
-	const submit = async () => {
+	const submit = async (addAnother = false) => {
 		if (!form.full_name.trim()) {
 			setErr('Vui lòng nhập họ tên');
 			return;
@@ -149,7 +153,7 @@ export function ParticipantFormModal({
 			setPhoneErr('Số điện thoại không hợp lệ');
 			return;
 		}
-		await onSave(form);
+		await onSave(form, addAnother);
 	};
 
 	return (
@@ -162,12 +166,24 @@ export function ParticipantFormModal({
 			className={styles.modal}
 			bodyClassName={styles.modalBody}
 			footer={
-				<ModalActions
-					onCancel={onClose}
-					onConfirm={() => void submit()}
-					loading={loading}
-					confirmLabel={mode === 'add' ? 'Thêm' : 'Lưu'}
-				/>
+				<>
+					{mode === 'add' && (
+						<button
+							type='button'
+							className={styles.btnGhost}
+							onClick={() => void submit(true)}
+							disabled={loading}
+						>
+							Thêm & nhập tiếp
+						</button>
+					)}
+					<ModalActions
+						onCancel={onClose}
+						onConfirm={() => void submit()}
+						loading={loading}
+						confirmLabel={mode === 'add' ? 'Thêm' : 'Lưu'}
+					/>
+				</>
 			}
 		>
 			<div className={styles.formGrid}>

@@ -103,6 +103,8 @@ thead th.checkCol {
 
 .selectionBar {
 	display: flex;
+	/* Nhiều nút hơn bề ngang: cụm nút xuống hàng, không bóp chữ / tràn khung */
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2);
 	padding: 10px 18px;
@@ -130,6 +132,7 @@ thead th.checkCol {
 
 .barActions {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2);
 	margin-left: auto;

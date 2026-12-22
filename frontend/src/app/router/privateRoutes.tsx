@@ -573,6 +573,10 @@ export const adminRoutes: RouteObject[] = [
 		element: admin('Chủ đề tập huấn', <Catalog group='training' />),
 	},
 	{
+		path: '/admin/seminar-event-types',
+		element: admin('Hình thức hội thảo', <Catalog group='training' />),
+	},
+	{
 		path: '/admin/trainee-document-types',
 		element: admin('Loại giấy tờ', <Catalog group='training' />),
 	},

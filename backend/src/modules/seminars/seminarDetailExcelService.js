@@ -13,6 +13,7 @@ const { lazyRequire } = require('../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
 const seminarService = require('./seminarService');
+const eventTypes = require('../catalog/seminarEventTypeService');
 const xl = require('../../utils/excelTemplate');
 const { addLetterhead, applyPrintSetup, FONT } = require('../../utils/excelLetterhead');
 const { parseAgenda, testWindow } = require('../../utils/seminarSchedule');
@@ -26,15 +27,6 @@ const {
 	CME_STATUS_LABELS,
 } = require('./seminarCmeExcel');
 
-const EVENT_TYPE_LABELS = {
-	conference: 'Hội nghị',
-	sci_seminar: 'Hội thảo khoa học',
-	intl_seminar: 'Hội thảo quốc tế',
-	sci_conference: 'Hội nghị khoa học',
-	sci_activity: 'Sinh hoạt khoa học',
-	training: 'Tập huấn',
-	other: 'Khác',
-};
 const SCOPE_LABELS = { external: 'Đơn vị ngoài tổ chức', hosted: 'Bệnh viện tổ chức' };
 const SOURCE_LABELS = { internal: 'Nội viện', external: 'Ngoại viện' };
 
@@ -92,7 +84,7 @@ const testCells = (t, r) => {
 };
 
 // ─── Sheet thông tin ─────────────────────────────────────────────────────────
-const addInfoSheet = (wb, s, agendaCount) => {
+const addInfoSheet = (wb, s, agendaCount, typeLabels) => {
 	const ws = wb.addWorksheet('Thông tin');
 	ws.columns = [{ width: 28 }, { width: 70 }];
 	addLetterhead(ws, {
@@ -105,7 +97,7 @@ const addInfoSheet = (wb, s, agendaCount) => {
 	const participants = s.participants || [];
 	const tests = testsWithQuestions(s);
 	const rows = [
-		['Hình thức', EVENT_TYPE_LABELS[s.event_type] ?? s.event_type_raw ?? ''],
+		['Hình thức', typeLabels[s.event_type] ?? s.event_type_raw ?? ''],
 		['Phạm vi', SCOPE_LABELS[s.scope] ?? ''],
 		['Thời gian', seminarWhen(s)],
 		['Thời gian bắt đầu', withTime(s.start_date, s.start_time)],
@@ -276,7 +268,7 @@ const exportWorkbook = async (seminarId, parts = PARTS) => {
 	const agenda = parseAgenda(s.agenda);
 
 	const wb = new ExcelJS.Workbook();
-	addInfoSheet(wb, s, agenda.length);
+	addInfoSheet(wb, s, agenda.length, await eventTypes.labels());
 	if (want.has('participants')) addParticipantSheet(wb, s);
 	if (want.has('agenda')) addAgendaSheet(wb, s, agenda);
 	if (want.has('cme') && s.grants_cme) {

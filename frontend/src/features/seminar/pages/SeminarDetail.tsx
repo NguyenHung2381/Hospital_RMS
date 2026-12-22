@@ -15,7 +15,7 @@ import {
 	UsersSvg,
 } from '@/assets/icons';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { ConfirmDeleteModal, confirmDialog, ErrorState } from '@/shared/components';
+import { ConfirmDeleteModal, confirmDialog, ErrorState, ToolButton } from '@/shared/components';
 import { InlineLoading } from '../../../shared/components/Loading';
 import { cx } from '@/shared/utils/cx';
 import { DepartmentStaffModal } from '../components/DepartmentStaffModal';
@@ -43,9 +43,9 @@ import d$ from '../components/detail/Detail.module.css';
 import { useSeminarDetail } from '../hooks/useSeminarDetail';
 import { useSeminarPerms } from '../utils/perms';
 import {
-	EVENT_TYPE_LABELS,
 	isHospitalTraining,
 	SCOPE_LABELS,
+	type ParticipantForm,
 	type SeminarParticipant,
 	type SeminarTest,
 } from '../types/seminar.type';
@@ -62,6 +62,7 @@ import {
 } from '../api/seminarApi';
 import { fileSlug, saveBlob } from '@/shared/utils/saveBlob';
 import { showToast } from '@/shared/utils/feedback';
+import { useSeminarEventTypes } from '../hooks/useSeminarEventTypes';
 import styles from './Seminar.module.css';
 import { useFormConfig } from '@/shared/formConfig';
 
@@ -76,6 +77,7 @@ export default function SeminarDetail() {
 	const partCfg = useFormConfig('seminar_participant', 'public');
 	const { id = '' } = useParams();
 	const navigate = useNavigate();
+	const { typeName } = useSeminarEventTypes();
 	const d = useSeminarDetail(id);
 	const perms = useSeminarPerms();
 	// Tập huấn bệnh viện dùng chung trang này (/admin/hospital-trainings/:id)
@@ -101,11 +103,12 @@ export default function SeminarDetail() {
 	const [staffOpen, setStaffOpen] = useState(false);
 	const [formModal, setFormModal] = useState<'add' | 'edit' | null>(null);
 	const [editing, setEditing] = useState<SeminarParticipant | null>(null);
+	// "Thêm & nhập tiếp": mở form mới, giữ nguồn + vai trò của người vừa thêm
+	const [addNext, setAddNext] = useState<{ n: number; defaults?: Partial<ParticipantForm> }>({ n: 0 });
 	const [deleting, setDeleting] = useState<SeminarParticipant | null>(null);
 	const [issueReq, setIssueReq] = useState<{
 		targets: SeminarParticipant[];
 		notEligible: number;
-		onDone?: () => void;
 	} | null>(null);
 	const [cert, setCert] = useState<{ targets: SeminarParticipant[]; selectedCount: number } | null>(null);
 	const [importOpen, setImportOpen] = useState(false);
@@ -142,10 +145,10 @@ export default function SeminarDetail() {
 		if (sem.scope === 'hosted') {
 			// Khách (tự thêm khi làm bài qua QR chung) chờ duyệt — badge magenta để không bị bỏ sót
 			const guests = d.participants.filter(guestPending).length;
-			list.push({ key: 'checkin', label: 'Đăng ký & điểm danh', icon: <ClipboardCheckSvg />, pending: guests || undefined });
+			list.push({ key: 'checkin', label: 'Điểm danh', icon: <ClipboardCheckSvg />, pending: guests || undefined });
 			list.push({ key: 'test', label: 'Bài kiểm tra', icon: <FileTextSvg /> });
 		}
-		if (sem.grants_cme || perms.canCme) list.push({ key: 'cme', label: 'Chứng nhận CME', icon: <BadgeSvg /> });
+		if (sem.grants_cme || perms.canCme) list.push({ key: 'cme', label: 'CME', icon: <BadgeSvg /> });
 		return list;
 	}, [sem, d.participants, agenda.length, perms.canCme]);
 
@@ -189,10 +192,22 @@ export default function SeminarDetail() {
 	};
 
 	const actions: DetailActions = {
-		goTab: (t) => setParam('tab', t === 'overview' ? null : t),
+		goTab: (t, todo) =>
+			setSearchParams(
+				(prev) => {
+					const next = new URLSearchParams(prev);
+					if (t === 'overview') next.delete('tab');
+					else next.set('tab', t);
+					if (todo) next.set('todo', todo);
+					else next.delete('todo');
+					return next;
+				},
+				{ replace: true },
+			),
 		openParticipant: (pid) => setParam('p', pid),
 		addParticipant: () => {
 			setEditing(null);
+			setAddNext((a) => ({ n: a.n }));
 			setFormModal('add');
 		},
 		editParticipant: (p) => {
@@ -201,7 +216,7 @@ export default function SeminarDetail() {
 		},
 		deleteParticipant: setDeleting,
 		showTicket: (p) => p.ticket_code && setTicketOf({ ...p, ticket_code: p.ticket_code }),
-		issueCme: (targets, notEligible, onDone) => setIssueReq({ targets, notEligible, onDone }),
+		issueCme: (targets, notEligible) => setIssueReq({ targets, notEligible }),
 		markSigned: (ids) => void d.setStatus(ids, 'signed'),
 		revokeCme: (p) => void d.revoke(p.id),
 		openCertificates: (targets, selectedCount) => setCert({ targets, selectedCount }),
@@ -229,11 +244,16 @@ export default function SeminarDetail() {
 			if (!sem) return;
 			try {
 				const r = await checkInParticipant(sem.id, p.id);
+				d.patchParticipants([p.id], {
+					checked_in_at: r.checked_in_at,
+					checkin_method: r.checkin_method as SeminarParticipant['checkin_method'],
+				});
 				d.refresh();
 				if (r.already) showToast('info', `${fullName(p)} đã điểm danh trước đó`);
 				else
 					showToast('success', `Đã điểm danh ${fullName(p)}`, {
 						label: 'Hoàn tác',
+						key: 'seminar-mark',
 						onClick: () => actions.undoCheckIn(p),
 					});
 			} catch (e) {
@@ -244,6 +264,7 @@ export default function SeminarDetail() {
 			if (!sem) return;
 			undoCheckInParticipant(sem.id, p.id)
 				.then(() => {
+					d.patchParticipants([p.id], { checked_in_at: null, checkin_method: null });
 					showToast('success', `Đã huỷ điểm danh ${fullName(p)}`);
 					d.refresh();
 				})
@@ -253,11 +274,13 @@ export default function SeminarDetail() {
 			if (!sem) return;
 			try {
 				const r = await approveGuest(sem.id, p.id);
+				d.patchParticipants([p.id], { guest_approved_at: r.guest_approved_at });
 				d.refresh();
 				if (r.already) showToast('info', `${fullName(p)} đã được duyệt trước đó`);
 				else
 					showToast('success', `Đã duyệt ${fullName(p)}`, {
 						label: 'Hoàn tác',
+						key: 'seminar-mark',
 						onClick: () => actions.unapproveGuest(p),
 					});
 			} catch (e) {
@@ -268,11 +291,13 @@ export default function SeminarDetail() {
 			if (!sem) return;
 			try {
 				const r = await markTestDone(sem.id, p.id);
+				d.patchParticipants([p.id], { test_done_at: r.test_done_at });
 				d.refresh();
 				if (r.already) showToast('info', `${fullName(p)} đã được tích làm bài trước đó`);
 				else
 					showToast('success', `Đã tích làm bài cho ${fullName(p)}`, {
 						label: 'Hoàn tác',
+						key: 'seminar-mark',
 						onClick: () => actions.unmarkTestDone(p),
 					});
 			} catch (e) {
@@ -283,6 +308,7 @@ export default function SeminarDetail() {
 			if (!sem) return;
 			unmarkTestDone(sem.id, p.id)
 				.then(() => {
+					d.patchParticipants([p.id], { test_done_at: null });
 					showToast('success', `Đã bỏ tích làm bài của ${fullName(p)}`);
 					d.refresh();
 				})
@@ -292,6 +318,7 @@ export default function SeminarDetail() {
 			if (!sem) return;
 			unapproveGuest(sem.id, p.id)
 				.then(() => {
+					d.patchParticipants([p.id], { guest_approved_at: null });
 					showToast('success', `Đã bỏ duyệt ${fullName(p)}`);
 					d.refresh();
 				})
@@ -340,66 +367,69 @@ export default function SeminarDetail() {
 		<AdminLayout
 			pageTitle={sem?.title ?? (ht ? 'Chi tiết buổi tập huấn' : 'Chi tiết hội thảo')}
 			pageSubtitle={sem ? (ht ? 'Tập huấn bệnh viện' : SCOPE_LABELS[sem.scope]) : ''}
+			headerActions={
+				sem &&
+				(perms.canExport || (hosted && perms.canUpdate)) && (
+					<>
+						{perms.canExport && (
+							<ToolButton
+								label='Xuất Excel'
+								hint={`Một file gồm thông tin, người tham dự, chương trình${sem.grants_cme ? ' và danh sách CME nội viện / ngoại viện' : ''}`}
+								icon={<DownloadSvg />}
+								loading={exporting}
+								onClick={() => void handleExport()}
+							/>
+						)}
+						{hosted && perms.canUpdate && (
+							<button
+								type='button'
+								className={styles.btnGhost}
+								onClick={() => setRegQrOpen(true)}
+							>
+								<QrSvg /> Mã QR đăng ký
+							</button>
+						)}
+					</>
+				)
+			}
 		>
-			<button
-				type='button'
-				className={styles.backLink}
-				onClick={() => navigate(listPath)}
-			>
-				<ChevLSvg /> {ht ? 'Danh sách tập huấn' : 'Danh sách hội thảo'}
-			</button>
+			{/* ── Quay lại + thời gian, địa điểm, loại sự kiện: một dòng ── */}
+			<div className={d$.eventMeta}>
+				<button
+					type='button'
+					className={styles.backLink}
+					onClick={() => navigate(listPath)}
+				>
+					<ChevLSvg /> {ht ? 'Danh sách tập huấn' : 'Danh sách hội thảo'}
+				</button>
+				{sem && (
+					<>
+						<span className={styles.metaItem}>
+							<ClockSvg /> {seminarWhen(sem) || 'Chưa có thời gian'}
+						</span>
+						{sem.location && (
+							<span className={styles.metaItem}>
+								<BuildingSvg /> {sem.location}
+							</span>
+						)}
+						<div className={styles.chips}>
+							<span className={cx(styles.chip, d$.eventType)}>{typeName(sem.event_type)}</span>
+							{/* Đã có ngày thì năm là thừa */}
+							{sem.event_year && !sem.start_date && <span className={cx(styles.chip, d$.eventType)}>Năm {sem.event_year}</span>}
+							{sem.grants_cme && (
+								<span className={`${styles.chip} ${styles.chipGreen}`}>
+									Cấp CME{sem.cme_default_credits ? ` · ${sem.cme_default_credits} tín chỉ` : ''}
+								</span>
+							)}
+						</div>
+					</>
+				)}
+			</div>
 
 			{!sem || !tabProps ? (
 				<InlineLoading />
 			) : (
 				<>
-					{/* ── Đầu trang: loại sự kiện, thời gian, địa điểm ── */}
-					<section className={d$.hero}>
-						<div className={d$.heroMain}>
-							<div className={styles.chips}>
-								<span className={styles.chip}>{EVENT_TYPE_LABELS[sem.event_type]}</span>
-								{sem.event_year && <span className={styles.chip}>Năm {sem.event_year}</span>}
-								{sem.grants_cme && (
-									<span className={`${styles.chip} ${styles.chipGreen}`}>
-										Cấp CME{sem.cme_default_credits ? ` · ${sem.cme_default_credits} tín chỉ` : ''}
-									</span>
-								)}
-							</div>
-							<div className={styles.metaRow}>
-								<span className={styles.metaItem}>
-									<ClockSvg /> {seminarWhen(sem) || 'Chưa có thời gian'}
-								</span>
-								{sem.location && (
-									<span className={styles.metaItem}>
-										<BuildingSvg /> {sem.location}
-									</span>
-								)}
-							</div>
-						</div>
-						<div className={d$.heroActions}>
-							{hosted && perms.canUpdate && (
-								<button
-									type='button'
-									className={styles.btnGhost}
-									onClick={() => setRegQrOpen(true)}
-								>
-									<QrSvg /> Mã QR đăng ký
-								</button>
-							)}
-							{perms.canExport && (
-								<button
-									type='button'
-									className={styles.btnGhost}
-									onClick={() => void handleExport()}
-									disabled={exporting}
-									title={`Một file gồm thông tin, người tham dự, chương trình${sem.grants_cme ? ' và danh sách CME nội viện / ngoại viện' : ''}`}
-								>
-									{exporting ? <span className={styles.spinner} /> : <DownloadSvg />} Xuất Excel
-								</button>
-							)}
-						</div>
-					</section>
-
 					{/* ── Thanh tab ── */}
 					<div
 						ref={tabBarRef}
@@ -420,7 +450,7 @@ export default function SeminarDetail() {
 							>
 								{t.icon}
 								{t.label}
-								{t.count != null && <span className={d$.tabCount}>{t.count}</span>}
+								{!!t.count && <span className={d$.tabCount}>{t.count}</span>}
 								{t.pending != null && (
 									<span
 										className={cx(d$.tabCount, d$.tabCountPending)}
@@ -490,7 +520,9 @@ export default function SeminarDetail() {
 
 			{formModal && (
 				<ParticipantFormModal
+					key={addNext.n}
 					mode={formModal}
+					defaults={addNext.defaults}
 					participant={editing}
 					existingUserIds={existingUserIds}
 					loading={d.loading}
@@ -498,9 +530,12 @@ export default function SeminarDetail() {
 						setFormModal(null);
 						setEditing(null);
 					}}
-					onSave={async (form) => {
+					onSave={async (form, addAnother) => {
 						const ok = editing ? await d.editOne(editing.id, form) : await d.addOne(form);
-						if (ok) {
+						if (ok && addAnother) {
+							const { source, participation_type } = form;
+							setAddNext((a) => ({ n: a.n + 1, defaults: { source, participation_type } }));
+						} else if (ok) {
 							setFormModal(null);
 							setEditing(null);
 						}
@@ -610,10 +645,7 @@ export default function SeminarDetail() {
 							issueReq.targets.map((p) => p.id),
 							year,
 						);
-						if (ok) {
-							setIssueReq(null);
-							issueReq.onDone?.();
-						}
+						if (ok) setIssueReq(null);
 					}}
 				/>
 			)}

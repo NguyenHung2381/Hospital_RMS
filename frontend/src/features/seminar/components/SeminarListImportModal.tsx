@@ -4,11 +4,8 @@ import { Badge, FileDropzone, HelpTip, Modal, ModalCancelButton } from '@/shared
 import { InlineLoading } from '@/shared/components/Loading';
 import m from '@/shared/components/Modal/Modal.module.css';
 import { downloadSeminarImportTemplate, importSeminarsExcel } from '../api/seminarApi';
-import {
-	EVENT_TYPE_LABELS,
-	type SeminarListImportResult,
-	type SeminarListImportRow,
-} from '../types/seminar.type';
+import { useSeminarEventTypes } from '../hooks/useSeminarEventTypes';
+import type { SeminarListImportResult, SeminarListImportRow } from '../types/seminar.type';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import styles from '../pages/Seminar.module.css';
 import imp from './ImportModal.module.css';
@@ -36,6 +33,7 @@ export function SeminarListImportModal({
 	onClose: () => void;
 	onDone: () => void;
 }) {
+	const { typeName } = useSeminarEventTypes();
 	const [file, setFile] = useState<File | null>(null);
 	const { loading, run } = useAsyncAction();
 	const [error, setError] = useState('');
@@ -185,7 +183,7 @@ export function SeminarListImportModal({
 															</div>
 														))}
 													</td>
-													<td>{EVENT_TYPE_LABELS[r.event_type]}</td>
+													<td>{typeName(r.event_type)}</td>
 													<td>{fmtTime(r)}</td>
 													<td>{r.location || <span className={styles.muted}>—</span>}</td>
 													<td>

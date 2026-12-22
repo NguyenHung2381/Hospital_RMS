@@ -9,16 +9,15 @@ import s from './Detail.module.css';
 import { Kpi } from './OverviewTab';
 import { CheckinAction, GuestApproveAction } from './CheckinAction';
 import { PersonList } from './PersonList';
-import { fullName, guestPending, selfCreated, unitOf } from './detailUtils';
+import { fullName, guestPending, unitOf } from './detailUtils';
 import type { DetailActions, TabProps } from './types';
 
 /** Tab "Đăng ký & điểm danh" (hội nghị BV tổ chức): QR đăng ký, quét vé, ai chưa điểm danh. */
 export function CheckinTab({ seminar, participants, counts, perms, actions }: TabProps) {
 	// Loại hội nghị / Cấu hình hệ thống tắt quét vé ⇒ ẩn nút (thiếu dữ liệu = vẫn hiện, server tự chặn)
 	const ticketOn = seminar.checkin_methods?.ticket !== false;
-	// Tự đăng ký (QR có vé / cổng tập huấn / tự thêm khi làm bài QR chung) mà chưa điểm danh —
-	// chưa đủ điều kiện CME
-	const waiting = useMemo(() => participants.filter((p) => selfCreated(p) && !p.checked_in_at), [participants]);
+	// Mọi người chưa điểm danh, kể cả người ban tổ chức thêm — cùng số với tab Người tham gia
+	const waiting = useMemo(() => participants.filter((p) => !p.checked_in_at), [participants]);
 	// Khách tự thêm khi làm bài qua QR chung, chưa được ban tổ chức duyệt — chưa được cấp CME
 	const guests = useMemo(() => participants.filter(guestPending), [participants]);
 	const recent = useMemo(
@@ -52,7 +51,7 @@ export function CheckinTab({ seminar, participants, counts, perms, actions }: Ta
 				/>
 				<Kpi
 					icon={<UserCheckSvg />}
-					label='Chờ điểm danh'
+					label='Chưa điểm danh'
 					value={waiting.length}
 					sub={
 						counts.notRegistered
@@ -127,7 +126,7 @@ const pendingSub = (p: SeminarParticipant) =>
 	p.joined_via_test ? ['Khách · làm bài qua QR chung', unitOf(p)].filter(Boolean).join(' · ') : unitOf(p);
 
 /**
- * Người còn thiếu bước trước khi đủ điều kiện cấp CME: tự đăng ký chưa điểm danh, và khách
+ * Người chưa điểm danh, và khách
  * (tự thêm khi làm bài qua QR chung) chưa được duyệt — mỗi dòng hiện đúng các nút còn thiếu.
  */
 function PendingCard({
@@ -165,7 +164,8 @@ function PendingCard({
 				<div>
 					<div className={s.cardTitle}>Cần xử lý ({all.length})</div>
 					<div className={s.cardSub}>
-						Người tự đăng ký phải được điểm danh; khách còn phải được duyệt — xong mới đủ điều kiện cấp CME.
+						Tìm tên rồi bấm Điểm danh. Người tự đăng ký phải điểm danh, khách còn phải được duyệt, mới đủ điều kiện
+						cấp CME.
 					</div>
 				</div>
 				{all.length > 8 && (

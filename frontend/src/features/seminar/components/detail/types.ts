@@ -1,6 +1,6 @@
 import type { Seminar, SeminarParticipant, SeminarTest } from '../../types/seminar.type';
 import type { useSeminarPerms } from '../../utils/perms';
-import type { DetailCounts } from './detailUtils';
+import type { DetailCounts, TodoKey } from './detailUtils';
 
 export type DetailTab = 'overview' | 'participants' | 'agenda' | 'documents' | 'checkin' | 'test' | 'cme';
 
@@ -11,14 +11,14 @@ export type SeminarPerms = ReturnType<typeof useSeminarPerms>;
  * drawer người tham dự chỉ gọi qua đây để không mở trùng / lệch trạng thái.
  */
 export interface DetailActions {
-	goTab: (tab: DetailTab) => void;
+	/** todo: mở tab Người tham gia lọc sẵn một việc còn thiếu */
+	goTab: (tab: DetailTab, todo?: TodoKey) => void;
 	openParticipant: (id: string) => void;
 	addParticipant: () => void;
 	editParticipant: (p: SeminarParticipant) => void;
 	deleteParticipant: (p: SeminarParticipant) => void;
 	showTicket: (p: SeminarParticipant) => void;
-	/** onDone: chạy khi cấp thành công (vd bỏ chọn dòng) */
-	issueCme: (targets: SeminarParticipant[], notEligible: number, onDone?: () => void) => void;
+	issueCme: (targets: SeminarParticipant[], notEligible: number) => void;
 	markSigned: (ids: string[]) => void;
 	revokeCme: (p: SeminarParticipant) => void;
 	/** Giấy chứng nhận cho danh sách đã có số CME; selectedCount = số dòng đang chọn (0 = tất cả) */

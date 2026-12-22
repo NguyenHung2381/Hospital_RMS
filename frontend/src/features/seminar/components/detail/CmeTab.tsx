@@ -135,7 +135,7 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 								disabled={!canAct || !signable.length}
 								title={!sm.grants_cme ? 'Hội nghị chưa bật "Có cấp CME"' : undefined}
 							>
-								<CheckSvg /> Đánh dấu đã ký ({signable.length})
+								<CheckSvg /> Ký nhận tất cả ({signable.length})
 							</button>
 							<button
 								type='button'
@@ -192,7 +192,18 @@ export function CmeTab({ seminar: sm, participants, counts, perms, actions }: Ta
 									.filter(Boolean)
 									.join(' · ')}
 							</span>
-							<CmeStatusBadge p={p} />
+							{canAct && p.cme_status !== 'signed' ? (
+								<button
+									type='button'
+									className={s.btnCheckin}
+									aria-label={`Ký nhận CME cho ${p.full_name}`}
+									onClick={() => actions.markSigned([p.id])}
+								>
+									<CheckSvg /> Ký nhận
+								</button>
+							) : (
+								<CmeStatusBadge p={p} />
+							)}
 						</span>
 					)}
 				/>

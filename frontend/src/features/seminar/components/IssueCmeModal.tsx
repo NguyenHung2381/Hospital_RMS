@@ -33,7 +33,7 @@ export function IssueCmeModal({
 	const pending = targets.filter((t) => t.cme_seq == null);
 	// Số cuối của sổ năm đang nhập (dải dự kiến tiếp nối từ đó). undefined = đang tải / lỗi.
 	const [lastSeq, setLastSeq] = useState<{ year: string; seq: number | null } | null>(null);
-	const validYear = /^d{4}$/.test(year);
+	const validYear = /^\d{4}$/.test(year);
 	useEffect(() => {
 		if (!validYear) return;
 		let cancelled = false;
@@ -107,7 +107,7 @@ export function IssueCmeModal({
 							<strong className={styles.mono}>
 								{seq === undefined
 									? '…'
-									: `${String(from).padStart(4, '0')}–${String(to).padStart(4, '0')}`}
+									: [...new Set([from, to])].map((n) => String(n).padStart(4, '0')).join('–')}
 							</strong>{' '}
 							/ {year}
 						</>

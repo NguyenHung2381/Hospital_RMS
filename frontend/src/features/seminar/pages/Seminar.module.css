@@ -129,7 +129,6 @@
 	background: none;
 	border: none;
 	cursor: pointer;
-	margin-bottom: var(--space-3);
 }
 .backLink svg { width: 14px; height: 14px; }
 

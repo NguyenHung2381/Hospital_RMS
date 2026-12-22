@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
 	BadgeSvg,
 	CheckSvg,
@@ -9,6 +10,7 @@ import {
 	UploadSvg,
 	UserCheckSvg,
 	UsersSvg,
+	XSvg,
 } from '@/assets/icons';
 import { Badge, TableTools } from '@/shared/components';
 import { Pagination } from '@/shared/components/Table/Pagination';
@@ -19,14 +21,15 @@ import { SearchInput } from '@/shared/components/Table/TableToolbar';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { useRowSelection } from '@/shared/hooks/useRowSelection';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateTimeVN } from '@/shared/utils/formatDate';
+import { bulkToast, runBulk } from '@/shared/utils/runBulk';
 import { foldText } from '@/shared/utils/helper';
 import { cx } from '@/shared/utils/cx';
 import { RequiredAbsenteesCard } from '../RequiredAbsenteesCard';
-import { bulkCheckIn, bulkMarkTestDone } from '../../api/seminarApi';
+import { bulkCheckIn, bulkMarkTestDone, undoCheckInParticipant, unmarkTestDone } from '../../api/seminarApi';
 import sem from '../../pages/Seminar.module.css';
 import {
 	PARTICIPATION_LABELS,
+	SOURCE_LABELS,
 	type ParticipantSource,
 	type ParticipationType,
 	type SeminarParticipant,
@@ -34,43 +37,34 @@ import {
 	type SeminarTestResult,
 } from '../../types/seminar.type';
 import s from './Detail.module.css';
-import { TestDoneAction } from './CheckinAction';
-import { CmeStatusBadge } from './ParticipantDrawer';
+import { CheckinAction, CmeAction, TestDoneAction } from './CheckinAction';
 import {
 	activeTests,
 	cmeEligible,
 	fullName,
 	hasTicket,
+	needsCheckIn,
+	needsSign,
+	needsTest,
 	resultOf,
-	submittedOnline,
 	testMax,
 	testPassed,
 	testScore,
+	todoGroups,
 	unitOf,
 } from './detailUtils';
 import type { TabProps } from './types';
-import { SEMINAR_CHECKIN_LABEL } from '@/shared/utils/attendanceMethods';
 
-const ROLES: { key: 'all' | ParticipationType; label: string }[] = [
-	{ key: 'all', label: 'Tất cả' },
-	{ key: 'attendee', label: 'Đại biểu' },
-	{ key: 'speaker', label: 'Báo cáo viên' },
-	{ key: 'trainee', label: 'Học viên' },
-];
-
-const SOURCES: { key: 'all' | ParticipantSource; label: string }[] = [
-	{ key: 'all', label: 'Nội + ngoại' },
-	{ key: 'internal', label: 'Nội viện' },
-	{ key: 'external', label: 'Ngoại viện' },
-];
+const SOURCES: ParticipantSource[] = ['internal', 'external'];
 
 /** Giá trị lọc cho người chưa có khoa/đơn vị */
 const NO_UNIT = '__none__';
 
 
 /**
- * Tab "Người tham gia": bảng gọn (họ tên + khoa/phòng, điểm danh, bài kiểm tra, CME);
- * bấm 1 dòng mở drawer đầy đủ thông tin + thao tác. Chọn nhiều dòng để cấp CME / xóa hàng loạt.
+ * Tab "Người tham gia": mỗi dòng có sẵn bước kế tiếp của từng việc (điểm danh, làm bài, CME) để
+ * bấm thẳng; bấm vào dòng mở drawer đủ thông tin. Chọn nhiều dòng thì làm hàng loạt và lựa chọn
+ * được giữ lại để làm tiếp bước sau (điểm danh → làm bài → cấp số → ký nhận).
  */
 export function ParticipantsTab({
 	seminar: sm,
@@ -88,8 +82,21 @@ export function ParticipantsTab({
 	onBulkDelete: (ids: string[]) => Promise<void>;
 	busy: boolean;
 }) {
+	// Lọc theo việc còn thiếu — nằm ở ?todo= để tab Tổng quan mở thẳng đúng nhóm người
+	const [params, setParams] = useSearchParams();
+	const todo = params.get('todo') ?? 'all';
+	const setTodo = (key: string) =>
+		setParams(
+			(prev) => {
+				const next = new URLSearchParams(prev);
+				if (key === 'all') next.delete('todo');
+				else next.set('todo', key);
+				return next;
+			},
+			{ replace: true },
+		);
 	const [role, setRole] = useState<'all' | ParticipationType>('all');
-	const [source, setSource] = useState<'all' | ParticipantSource>('all');
+	/** '' = tất cả · '<nguồn>|' = cả nội viện / ngoại viện · '<nguồn>|<khoa>' = một khoa / đơn vị */
 	const [unit, setUnit] = useState('');
 	const [q, setQ] = useState('');
 	const hosted = sm.scope === 'hosted';
@@ -97,36 +104,37 @@ export function ParticipantsTab({
 	const hasTest = tests.length > 0;
 
 	const roleCount = useMemo(() => {
-		const m: Record<string, number> = { all: participants.length };
+		const m: Partial<Record<ParticipationType, number>> = {};
 		for (const p of participants) m[p.participation_type] = (m[p.participation_type] ?? 0) + 1;
 		return m;
 	}, [participants]);
 
-	const sourceCount = useMemo(() => {
-		const m: Record<string, number> = { all: participants.length };
-		for (const p of participants) m[p.source] = (m[p.source] ?? 0) + 1;
-		return m;
-	}, [participants]);
+	/** Khoa/phòng (nội viện) và đơn vị (ngoại viện) có trong danh sách, kèm số người */
+	const unitGroups = useMemo(
+		() =>
+			SOURCES.map((source) => {
+				const m = new Map<string, number>();
+				let total = 0;
+				for (const p of participants) {
+					if (p.source !== source) continue;
+					total++;
+					const u = unitOf(p) || NO_UNIT;
+					m.set(u, (m.get(u) ?? 0) + 1);
+				}
+				const units = [...m.entries()].sort(([a], [b]) =>
+					a === NO_UNIT ? 1 : b === NO_UNIT ? -1 : a.localeCompare(b, 'vi'),
+				);
+				return { source, total, units };
+			}).filter((g) => g.total),
+		[participants],
+	);
 
-	/** Khoa/phòng (nội viện) hoặc đơn vị (ngoại viện) có trong danh sách — theo nhóm nội/ngoại đang chọn */
-	const unitOptions = useMemo(() => {
-		const m = new Map<string, number>();
-		for (const p of participants) {
-			if (source !== 'all' && p.source !== source) continue;
-			const u = unitOf(p) || NO_UNIT;
-			m.set(u, (m.get(u) ?? 0) + 1);
-		}
-		return [...m.entries()].sort(([a], [b]) =>
-			a === NO_UNIT ? 1 : b === NO_UNIT ? -1 : a.localeCompare(b, 'vi'),
-		);
-	}, [participants, source]);
-
-	const filtered = useMemo(() => {
+	/** Khớp vai trò + khoa/đơn vị + ô tìm; số trên các mục "việc còn thiếu" đếm trong nhóm này */
+	const base = useMemo(() => {
 		const needle = foldText(q.trim());
 		return participants.filter((p) => {
 			if (role !== 'all' && p.participation_type !== role) return false;
-			if (source !== 'all' && p.source !== source) return false;
-			if (unit && (unitOf(p) || NO_UNIT) !== unit) return false;
+			if (unit && unit !== `${p.source}|` && unit !== `${p.source}|${unitOf(p) || NO_UNIT}`) return false;
 			if (!needle) return true;
 			const hay = [
 				p.full_name,
@@ -143,20 +151,38 @@ export function ParticipantsTab({
 				.join(' ');
 			return foldText(hay).includes(needle);
 		});
-	}, [participants, role, source, unit, q]);
+	}, [participants, role, unit, q]);
+
+	const todos = useMemo(() => [{ key: 'all' as const, label: 'Tất cả', items: base }, ...todoGroups(base, sm)], [base, sm]);
+	const filtered = todos.find((t) => t.key === todo)?.items ?? base;
 
 	const pg = useClientPaging(filtered);
-	const rowSel = useRowSelection(pg.paged.map((p) => p.id));
-	const selected = filtered.filter((p) => rowSel.isSelected(p.id));
+	// Ô chọn ở tiêu đề chọn hết danh sách đang lọc, không chỉ trang đang xem
+	const rowSel = useRowSelection(filtered.map((p) => p.id));
+	// Người đã chọn vẫn tính cả khi vừa rời bộ lọc (điểm danh xong thì không còn "Chưa điểm danh")
+	const selected = participants.filter((p) => rowSel.isSelected(p.id));
+	const hiddenSelected = selected.length - filtered.filter((p) => rowSel.isSelected(p.id)).length;
+	const numberedSelected = selected.filter((p) => p.cme_seq != null).length;
 	const issuable = selected.filter((p) => p.cme_seq == null && cmeEligible(p, sm));
-	const notEligible = selected.filter((p) => p.cme_seq == null).length - issuable.length;
-	const signable = selected.filter((p) => p.cme_seq != null && p.cme_status !== 'signed');
+	const notEligible = selected.length - numberedSelected - issuable.length;
+	const signable = selected.filter(needsSign);
 	const certTargets = selected.filter((p) => !!p.cme_certificate_no);
-	// Điểm danh / tích làm bài hàng loạt: chỉ những dòng đang chọn còn thiếu
-	const toCheckIn = selected.filter((p) => !p.checked_in_at);
-	const toTestDone = selected.filter((p) => !p.test_done_at && !submittedOnline(p));
+	const toCheckIn = selected.filter(needsCheckIn);
+	const toTestDone = selected.filter(needsTest);
 	const [marking, setMarking] = useState(false);
-	const runBulk = async (kind: 'checkin' | 'test_done') => {
+
+	const undoBulk = async (kind: 'checkin' | 'test_done', ids: string[]) => {
+		const undo = kind === 'checkin' ? undoCheckInParticipant : unmarkTestDone;
+		const { okIds, failedCount, results } = await runBulk<unknown>(ids, (pid) => undo(sm.id, pid));
+		// Vd đã cấp số CME sau khi điểm danh: máy chủ từ chối — nói rõ lý do, không chỉ "n lỗi"
+		const why = results.find((r) => r.status === 'rejected')?.reason;
+		showToast(
+			failedCount ? 'error' : 'success',
+			bulkToast('hoàn tác', okIds.size, failedCount, 'người') + (why instanceof Error ? `: ${why.message}` : ''),
+		);
+		onRefresh();
+	};
+	const markBulk = async (kind: 'checkin' | 'test_done') => {
 		const targets = kind === 'checkin' ? toCheckIn : toTestDone;
 		if (!targets.length) return;
 		setMarking(true);
@@ -164,8 +190,13 @@ export function ParticipantsTab({
 			const ids = targets.map((p) => p.id);
 			const r = kind === 'checkin' ? await bulkCheckIn(sm.id, ids) : await bulkMarkTestDone(sm.id, ids);
 			const what = kind === 'checkin' ? 'điểm danh' : 'tích làm bài';
-			showToast('success', `Đã ${what} ${r.updated} người${r.skipped ? ` (${r.skipped} người đã có từ trước)` : ''}`);
-			rowSel.clearSelection();
+			// Có người đã được ghi từ nơi khác, hoặc đã có số CME (server không cho huỷ điểm danh) → không hoàn tác cả lượt
+			const canUndo = !r.skipped && (kind === 'test_done' || targets.every((p) => p.cme_seq == null));
+			showToast(
+				'success',
+				`Đã ${what} ${r.updated} người${r.skipped ? ` (${r.skipped} người đã có từ trước)` : ''}`,
+				canUndo ? { label: 'Hoàn tác', key: 'seminar-mark', onClick: () => void undoBulk(kind, ids) } : undefined,
+			);
 			onRefresh();
 		} catch (e) {
 			showToast('error', e instanceof Error ? e.message : 'Thao tác hàng loạt thất bại');
@@ -174,140 +205,25 @@ export function ParticipantsTab({
 		}
 	};
 
-	const changeRole = (r: typeof role) => {
-		setRole(r);
+	/** Đổi bộ lọc: về trang 1, bỏ chọn. Riêng ô tìm giữ lựa chọn để tìm – tích – tìm tiếp. */
+	const resetView = () => {
 		pg.setPage(1);
 		rowSel.clearSelection();
 	};
-	const changeSource = (v: typeof source) => {
-		setSource(v);
+	const isFiltered = todo !== 'all' || role !== 'all' || !!unit || !!q.trim();
+	const clearFilters = () => {
+		setTodo('all');
+		setRole('all');
 		setUnit('');
-		pg.setPage(1);
-		rowSel.clearSelection();
+		setQ('');
+		resetView();
 	};
 
 	return (
 		<>
 			<div className={sem.tableCard}>
 				<div className={cx(sem.tableHeader, s.headerJoined)}>
-					<div className={sem.tableHeaderLeft}>
-						<span className={sem.tableTitle}>Người tham gia</span>
-						<span className={sem.tableCount}>
-							{filtered.length !== participants.length
-								? `${filtered.length}/${participants.length} người`
-								: `${participants.length} người`}
-						</span>
-					</div>
-					<div className={sem.tableControls}>
-						<TableTools
-							items={[
-								perms.canImport && {
-									key: 'import',
-									label: 'Nhập Excel',
-									hint: 'Thêm người tham gia hàng loạt từ file Excel',
-									icon: <UploadSvg />,
-									onClick: actions.openImport,
-								},
-								perms.canImport &&
-									sm.checkin_methods?.device !== false && {
-										key: 'device',
-										label: 'Lấy từ máy chấm công',
-										hint: 'Lấy cán bộ nội viện đã chấm vân tay ở máy dành cho hội nghị',
-										icon: <FingerprintSvg />,
-										onClick: actions.openDeviceImport,
-									},
-								perms.canUpdate &&
-									ht && {
-										key: 'staff',
-										label: 'Thêm theo khoa',
-										hint: 'Chọn nhân viên nội viện theo khoa / phòng',
-										icon: <UsersSvg />,
-										onClick: actions.openStaff,
-									},
-							]}
-							primary={
-								perms.canUpdate && (
-									<button
-										type='button'
-										className={sem.btnPrimary}
-										onClick={actions.addParticipant}
-									>
-										<PlusSvg /> Thêm người
-									</button>
-								)
-							}
-						/>
-					</div>
-				</div>
-
-				<div className={cx(s.filterRow, s.filterRowJoined)}>
-					<div className={cx(s.filterGroup, s.chipGroups)}>
-						<div
-							className={s.segment}
-							role='group'
-							aria-label='Lọc theo vai trò'
-						>
-							{ROLES.map((r) => (
-								<button
-									key={r.key}
-									type='button'
-									aria-pressed={role === r.key}
-									data-empty={!roleCount[r.key] || undefined}
-									className={role === r.key ? s.segActive : undefined}
-									onClick={() => changeRole(r.key)}
-								>
-									{r.label}
-									<small>{roleCount[r.key] ?? 0}</small>
-								</button>
-							))}
-						</div>
-						<div
-							className={s.segment}
-							role='group'
-							aria-label='Lọc nội viện / ngoại viện'
-						>
-							{SOURCES.map((r) => (
-								<button
-									key={r.key}
-									type='button'
-									aria-pressed={source === r.key}
-									data-empty={!sourceCount[r.key] || undefined}
-									className={source === r.key ? s.segActive : undefined}
-									onClick={() => changeSource(r.key)}
-								>
-									{r.label}
-									<small>{sourceCount[r.key] ?? 0}</small>
-								</button>
-							))}
-						</div>
-					</div>
-					<div className={cx(s.filterGroup, sem.tableControls)}>
-						<select
-							className={cx(sem.filterSelect, s.unitSelect)}
-							aria-label={source === 'external' ? 'Lọc theo đơn vị' : 'Lọc theo khoa/phòng'}
-							value={unit}
-							onChange={(e) => {
-								setUnit(e.target.value);
-								pg.setPage(1);
-								rowSel.clearSelection();
-							}}
-						>
-							<option value=''>
-								{source === 'internal'
-									? 'Tất cả khoa/phòng'
-									: source === 'external'
-										? 'Tất cả đơn vị'
-										: 'Tất cả khoa/phòng, đơn vị'}
-							</option>
-							{unitOptions.map(([u, n]) => (
-								<option
-									key={u}
-									value={u}
-								>
-									{u === NO_UNIT ? 'Chưa ghi khoa/đơn vị' : u} ({n})
-								</option>
-							))}
-						</select>
+					<div className={s.searchSlot}>
 						<SearchInput
 							value={q}
 							onChange={(v) => {
@@ -317,55 +233,200 @@ export function ParticipantsTab({
 							placeholder='Tìm tên, khoa, SĐT…'
 						/>
 					</div>
+					<select
+						className={cx(sem.filterSelect, s.unitSelect)}
+						aria-label='Lọc theo khoa/phòng, đơn vị'
+						value={unit}
+						onChange={(e) => {
+							setUnit(e.target.value);
+							resetView();
+						}}
+					>
+						<option value=''>Tất cả khoa, đơn vị</option>
+						{unitGroups.map((g) => (
+							<optgroup
+								key={g.source}
+								label={SOURCE_LABELS[g.source]}
+							>
+								<option value={`${g.source}|`}>
+									Tất cả {SOURCE_LABELS[g.source].toLowerCase()} ({g.total})
+								</option>
+								{g.units.map(([u, n]) => (
+									<option
+										key={u}
+										value={`${g.source}|${u}`}
+									>
+										{u === NO_UNIT ? 'Chưa ghi khoa/đơn vị' : u} ({n})
+									</option>
+								))}
+							</optgroup>
+						))}
+					</select>
+					{/* Ai cũng cùng một vai trò thì ô lọc này vô ích */}
+					{(Object.keys(roleCount).length > 1 || role !== 'all') && (
+						<select
+							className={sem.filterSelect}
+							aria-label='Lọc theo vai trò'
+							value={role}
+							onChange={(e) => {
+								setRole(e.target.value as typeof role);
+								resetView();
+							}}
+						>
+							<option value='all'>Tất cả vai trò</option>
+							{(Object.keys(PARTICIPATION_LABELS) as ParticipationType[])
+								.filter((k) => roleCount[k] || k === role)
+								.map((k) => (
+									<option
+										key={k}
+										value={k}
+									>
+										{PARTICIPATION_LABELS[k]} ({roleCount[k] ?? 0})
+									</option>
+								))}
+						</select>
+					)}
+					<TableTools
+						items={[
+							perms.canImport && {
+								key: 'import',
+								label: 'Nhập Excel',
+								hint: 'Thêm người tham gia hàng loạt từ file Excel',
+								icon: <UploadSvg />,
+								onClick: actions.openImport,
+							},
+							perms.canImport &&
+								sm.checkin_methods?.device !== false && {
+									key: 'device',
+									label: 'Lấy từ máy chấm công',
+									hint: 'Lấy cán bộ nội viện đã chấm vân tay ở máy dành cho hội nghị',
+									icon: <FingerprintSvg />,
+									onClick: actions.openDeviceImport,
+								},
+							perms.canUpdate &&
+								ht && {
+									key: 'staff',
+									label: 'Thêm theo khoa',
+									hint: 'Chọn nhân viên nội viện theo khoa / phòng',
+									icon: <UsersSvg />,
+									onClick: actions.openStaff,
+								},
+						]}
+						primary={
+							perms.canUpdate && (
+								<button
+									type='button'
+									className={sem.btnPrimary}
+									onClick={actions.addParticipant}
+								>
+									<PlusSvg /> Thêm người
+								</button>
+							)
+						}
+					/>
+				</div>
+
+				<div className={cx(s.filterRow, s.filterRowJoined)}>
+					<div className={s.filterGroup}>
+						<div
+							className={s.segment}
+							role='group'
+							aria-label='Lọc theo việc còn thiếu'
+						>
+							{todos
+								.filter((t) => t.key === 'all' || t.key === todo || t.items.length)
+								.map((t) => (
+									<button
+										key={t.key}
+										type='button'
+										aria-pressed={todo === t.key}
+										className={todo === t.key ? s.segActive : undefined}
+										onClick={() => {
+											setTodo(t.key);
+											resetView();
+										}}
+									>
+										{t.label}
+										<small>{t.items.length}</small>
+									</button>
+								))}
+						</div>
+						{isFiltered && (
+							<button
+								type='button'
+								className={s.btnUndo}
+								onClick={clearFilters}
+							>
+								<XSvg aria-hidden='true' /> Xóa lọc
+							</button>
+						)}
+					</div>
 				</div>
 
 				<div className={sem.tableWrap}>
 					<BulkBar
-						rowSel={rowSel}
+						rowSel={{
+							...rowSel,
+							selectedIds: new Set(selected.map((p) => p.id)),
+							selectedCount: selected.length,
+						}}
 						itemLabel='người'
 						loading={busy}
+						deleteNote={
+							[
+								numberedSelected && `${numberedSelected} người đã được cấp số CME — số sẽ bị bỏ trống, không tự dồn.`,
+								hiddenSelected && `${hiddenSelected} người đã chọn không hiện trong danh sách đang lọc.`,
+							]
+								.filter(Boolean)
+								.join(' ') || undefined
+						}
 						onBulkDelete={async (ids) => {
 							await onBulkDelete(ids);
 							rowSel.clearSelection();
 						}}
 						extraActions={
 							<>
-								{hosted && perms.canUpdate && (
-									<>
-										<BulkButton
-											onClick={() => void runBulk('checkin')}
-											disabled={marking || !toCheckIn.length}
-										>
-											<UserCheckSvg /> Điểm danh ({toCheckIn.length})
-										</BulkButton>
-										<BulkButton
-											onClick={() => void runBulk('test_done')}
-											disabled={marking || !toTestDone.length}
-										>
-											<CheckSvg /> Tích làm bài ({toTestDone.length})
-										</BulkButton>
-									</>
+								{/* Chỉ hiện việc còn làm được với người đang chọn */}
+								{hosted && perms.canUpdate && !!toCheckIn.length && (
+									<BulkButton
+										onClick={() => void markBulk('checkin')}
+										disabled={marking}
+									>
+										<UserCheckSvg /> Điểm danh ({toCheckIn.length})
+									</BulkButton>
+								)}
+								{hosted && perms.canUpdate && !!toTestDone.length && (
+									<BulkButton
+										onClick={() => void markBulk('test_done')}
+										disabled={marking}
+									>
+										<CheckSvg /> Tích làm bài ({toTestDone.length})
+									</BulkButton>
 								)}
 								{perms.canCme && sm.grants_cme && (
 									<>
-										<BulkButton
-											onClick={() => actions.issueCme(issuable, notEligible, rowSel.clearSelection)}
-											disabled={!issuable.length}
-										>
-											<BadgeSvg /> Cấp CME ({issuable.length})
-										</BulkButton>
-										<BulkButton
-											onClick={() => actions.markSigned(signable.map((p) => p.id))}
-											disabled={!signable.length}
-										>
-											<CheckSvg /> Đã ký ({signable.length})
-										</BulkButton>
-										<BulkButton
-											onClick={() => actions.openCertificates(certTargets, selected.length)}
-											disabled={!certTargets.length}
-										>
-											<FilePdfSvg /> Giấy chứng nhận ({certTargets.length})
-										</BulkButton>
+										{/* Còn người chưa đủ điều kiện thì vẫn mở được — hộp thoại ghi rõ lý do */}
+										{issuable.length + notEligible > 0 && (
+											<BulkButton
+												onClick={() => actions.issueCme(issuable, notEligible)}
+												disabled={busy}
+											>
+												<BadgeSvg /> Cấp số CME ({issuable.length})
+											</BulkButton>
+										)}
+										{!!signable.length && (
+											<BulkButton
+												onClick={() => actions.markSigned(signable.map((p) => p.id))}
+												disabled={busy}
+											>
+												<CheckSvg /> Ký nhận ({signable.length})
+											</BulkButton>
+										)}
+										{!!certTargets.length && (
+											<BulkButton onClick={() => actions.openCertificates(certTargets, selected.length)}>
+												<FilePdfSvg /> Giấy chứng nhận ({certTargets.length})
+											</BulkButton>
+										)}
 									</>
 								)}
 							</>
@@ -376,7 +437,7 @@ export function ParticipantsTab({
 							<tr>
 								<th className={sel.checkCol}>
 									<SelectCheckbox
-										title='Chọn tất cả'
+										title={`Chọn tất cả ${filtered.length} người`}
 										checked={rowSel.allPageSelected}
 										indeterminate={rowSel.somePageSelected && !rowSel.allPageSelected}
 										onChange={rowSel.toggleSelectAll}
@@ -384,9 +445,10 @@ export function ParticipantsTab({
 								</th>
 								<th className={cx(tbl.thIdx, s.hideSm)}>STT</th>
 								<th>Họ tên</th>
+								<th className={s.unitCol}>Khoa / đơn vị</th>
 								{hosted && <th>Điểm danh</th>}
-								{hosted && <th>Làm bài KT</th>}
-								{hosted && hasTest && <th>Bài kiểm tra</th>}
+								{hosted && <th>Làm bài</th>}
+								{hosted && hasTest && <th>Điểm kiểm tra</th>}
 								{sm.grants_cme && <th>CME</th>}
 								<th
 									className={sem.thRight}
@@ -400,7 +462,7 @@ export function ParticipantsTab({
 									<td colSpan={10}>
 										<div className={sem.emptyState}>
 											<div className={sem.emptyDesc}>
-												{participants.length ? 'Không có người phù hợp bộ lọc' : 'Chưa có người nào'}
+												{participants.length ? todo === 'all' ? 'Không có người phù hợp bộ lọc' : 'Không còn ai ở mục này' : 'Chưa có người nào'}
 											</div>
 										</div>
 									</td>
@@ -428,33 +490,46 @@ export function ParticipantsTab({
 										</td>
 										<td className={cx(sem.tdIdx, s.hideSm)}>{pg.offset + i + 1}</td>
 										<td>
-											<button
-												type='button'
-												className={s.nameBtn}
-												onClick={(e) => {
-													e.stopPropagation();
-													actions.openParticipant(p.id);
-												}}
-											>
-												{fullName(p)}
-											</button>
-											{p.is_foreign && (
-												<Badge
-													tone='amber'
-													style={{ marginLeft: 6 }}
+											<div className={s.nameRow}>
+												<button
+													type='button'
+													className={s.nameBtn}
+													onClick={(e) => {
+														e.stopPropagation();
+														actions.openParticipant(p.id);
+													}}
 												>
-													NN
-												</Badge>
-											)}
-											<div className={s.sub}>
-												{[unitOf(p), role === 'all' ? PARTICIPATION_LABELS[p.participation_type] : null]
-													.filter(Boolean)
-													.join(' · ') || '—'}
+													{fullName(p)}
+												</button>
+												{/* Người tự đăng ký phải điểm danh mới được cấp CME — nhận ra ngay trên dòng */}
+												{p.joined_via_test ? (
+													<span title='Không khớp ai trong danh sách đăng ký — tự thêm khi làm bài kiểm tra qua mã QR chung'>
+														<Badge tone='amber'>Chưa đăng ký</Badge>
+													</span>
+												) : (
+													hasTicket(p) && <Badge tone='blue'>Tự đăng ký</Badge>
+												)}
+												{p.is_foreign && (
+													<Badge tone='amber'>NN</Badge>
+												)}
+												{/* Đại biểu là mặc định — chỉ ghi vai trò khác */}
+												{role === 'all' && p.participation_type !== 'attendee' && (
+													<Badge tone='teal'>{PARTICIPATION_LABELS[p.participation_type]}</Badge>
+												)}
 											</div>
+											<div className={cx(s.sub, s.unitSub)}>{unitOf(p) || '—'}</div>
 										</td>
+										<td className={s.unitCol}>{unitOf(p) || '—'}</td>
 										{hosted && (
-											<td className={s.nowrap}>
-												<CheckinCell p={p} />
+											<td
+												className={s.nowrap}
+												onClick={(e) => e.stopPropagation()}
+											>
+												<CheckinAction
+													p={p}
+													actions={actions}
+													canUpdate={perms.canUpdate}
+												/>
 											</td>
 										)}
 										{hosted && (
@@ -478,12 +553,20 @@ export function ParticipantsTab({
 											</td>
 										)}
 										{sm.grants_cme && (
-											<td className={s.nowrap}>
-												<CmeStatusBadge p={p} />
-												{p.cme_certificate_no && <div className={s.sub}>Số {p.cme_certificate_no}</div>}
+											<td
+												className={s.nowrap}
+												onClick={(e) => e.stopPropagation()}
+											>
+												<CmeAction
+													p={p}
+													seminar={sm}
+													actions={actions}
+													perms={perms}
+													busy={busy}
+												/>
 											</td>
 										)}
-										<td className={sem.tdRight}>
+										<td className={cx(sem.tdRight, s.hideSm)}>
 											<span className={s.chev}>
 												<ChevRSvg />
 											</span>
@@ -510,47 +593,6 @@ export function ParticipantsTab({
 			)}
 		</>
 	);
-}
-
-/** Trạng thái đăng ký / điểm danh trên 1 ô */
-function CheckinCell({ p }: { p: SeminarParticipant }) {
-	if (p.checked_in_at)
-		return (
-			<span
-				title={`Điểm danh lúc ${formatDateTimeVN(p.checked_in_at)}${
-					p.checkin_method ? ` — ${SEMINAR_CHECKIN_LABEL[p.checkin_method]}` : ''
-				}`}
-			>
-				<Badge
-					tone='green'
-					dot
-				>
-					Đã điểm danh
-				</Badge>
-			</span>
-		);
-	// Hệ thống tự thêm khi làm bài qua QR chung: có vé nhưng không có trong danh sách đăng ký
-	if (p.joined_via_test)
-		return (
-			<span title='Không khớp ai trong danh sách đăng ký — tự thêm khi làm bài kiểm tra qua mã QR chung'>
-				<Badge
-					tone='amber'
-					dot
-				>
-					Chưa đăng ký
-				</Badge>
-			</span>
-		);
-	if (hasTicket(p))
-		return (
-			<Badge
-				tone='blue'
-				dot
-			>
-				Đã đăng ký
-			</Badge>
-		);
-	return <span className={sem.muted}>Chưa điểm danh</span>;
 }
 
 /** Kết quả 1 đề của 1 người (r trống = chưa làm) */

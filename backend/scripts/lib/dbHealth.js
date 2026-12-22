@@ -36,6 +36,7 @@ const UNINDEXED_FK_OK = {
 	'cme_requirements.department_id': SMALL_CATALOG,
 	'courses.training_form_id': SMALL_CATALOG,
 	'courses.shift_pattern_id': SMALL_CATALOG,
+	'seminars.event_type': SMALL_CATALOG,
 	'trainees.trainee_type_id': SMALL_CATALOG,
 	'trainee_documents.doc_type': SMALL_CATALOG,
 	'training_programs.department_id': SMALL_CATALOG,

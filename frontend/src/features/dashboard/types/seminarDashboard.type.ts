@@ -1,4 +1,4 @@
-import type { SeminarEventType, SeminarScope } from '@/features/seminar/types/seminar.type';
+import type { SeminarScope } from '@/features/seminar/types/seminar.type';
 
 export interface SeminarKpi {
 	seminars_this_year: number;
@@ -27,7 +27,7 @@ export interface UpcomingSeminar {
 
 export interface SeminarStats {
 	kpi: SeminarKpi;
-	by_event_type: { event_type: SeminarEventType; cnt: number }[];
+	by_event_type: { event_type: string; cnt: number }[];
 	monthly: { month: number; seminars: number; participants: number }[];
 	upcoming: UpcomingSeminar[];
 	top_departments: { name: string; cnt: number; cme_cnt: number }[];

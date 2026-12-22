@@ -116,6 +116,7 @@ DASHBOARD_TABS.forEach((t) => {
 	'/admin/practice-forms',
 	'/admin/sending-units',
 	'/admin/hospital-training-topics',
+	'/admin/seminar-event-types',
 	'/admin/trainee-document-types',
 ].forEach((p) => {
 	PATH_TO_KEY[p] = 'trainingCatalog';

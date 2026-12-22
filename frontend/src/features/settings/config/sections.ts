@@ -24,7 +24,6 @@ import { TRAINEE_MENU } from '../../../layouts/TraineeLayout/nav';
 import { USER_MENU } from '../../../layouts/UserLayout/nav';
 import type { MenuCatalog } from '../../../shared/hooks/useMenuConfig';
 import { TUITION_BANKS } from '../../tuition/utils/banks';
-import { EVENT_TYPE_LABELS } from '../../seminar/types/seminar.type';
 import {
 	SEMINAR_METHOD,
 	SEMINAR_METHOD_KEY,
@@ -42,10 +41,11 @@ export type Field = {
 	more?: string;
 	type?: 'bool' | 'text' | 'number' | 'password' | 'select' | 'textarea' | 'multi' | 'menu' | 'matrix';
 	/**
-	 * Cho type 'matrix': bảng tick hàng × cột, lưu JSON { hàng: [cột…] }; hàng không có trong JSON =
+	 * Cho type 'matrix': bảng tick hàng × cột, hàng = danh mục hình thức hội thảo (trang tải về,
+	 * truyền vào parseMatrix / serializeMatrix), lưu JSON { hàng: [cột…] }; hàng không có trong JSON =
 	 * tick đủ (rỗng = tất cả). Cột [giá trị, nhãn, khóa công tắc] — công tắc 'false' ⇒ cột bị khóa.
 	 */
-	matrix?: { rows: [string, string][]; cols: [string, string, string?][]; rowHead?: string };
+	matrix?: { cols: [string, string, string?][]; rowHead?: string };
 	/** Cho type 'menu': danh sách mục của cổng — giá trị lưu là key các mục bị TẮT. */
 	menu?: MenuCatalog;
 	/** [giá trị, nhãn, nhóm] — nhóm chỉ dùng cho type 'multi'. */
@@ -943,7 +943,6 @@ export const SECTIONS: Section[] = [
 						type: 'matrix',
 						matrix: {
 							rowHead: 'Loại hội nghị',
-							rows: Object.entries(EVENT_TYPE_LABELS),
 							cols: SEMINAR_METHOD_ORDER.map((m) => [m, SEMINAR_METHOD[m].short, SEMINAR_METHOD_KEY[m]]),
 						},
 					},
@@ -1273,28 +1272,31 @@ export const sectionOf = (f: Field) => SECTIONS.find((s) => sectionFields(s).inc
 
 /** Giá trị dễ đọc cho danh sách "xem lại thay đổi" trước khi lưu. */
 // ── Ô 'matrix': JSON { hàng: [cột…] }, hàng vắng mặt = tick đủ mọi cột ──
-/** Giá trị lưu → hàng → các cột đang tick (đủ mọi hàng của f.matrix) */
-export const parseMatrix = (f: Field, v: string | undefined): Record<string, string[]> => {
-	const cols = f.matrix!.cols.map(([c]) => c);
-	let obj: Record<string, unknown> = {};
+const parseMatrixJson = (v: string | undefined): Record<string, unknown> => {
 	try {
 		const parsed = v ? JSON.parse(v) : {};
-		if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) obj = parsed;
+		if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
 	} catch {
 		/* giá trị hỏng ⇒ coi như mặc định (tick đủ) */
 	}
+	return {};
+};
+/** Giá trị lưu → hàng → các cột đang tick (đủ mọi hàng của rows) */
+export const parseMatrix = (f: Field, v: string | undefined, rows: string[]): Record<string, string[]> => {
+	const cols = f.matrix!.cols.map(([c]) => c);
+	const obj = parseMatrixJson(v);
 	return Object.fromEntries(
-		f.matrix!.rows.map(([r]) => {
+		rows.map((r) => {
 			const list = obj[r];
 			return [r, Array.isArray(list) ? cols.filter((c) => list.includes(c)) : cols];
 		}),
 	);
 };
-/** Ngược lại: chỉ ghi hàng bị bỏ bớt cột, theo thứ tự khai báo; không hàng nào ⇒ '' (mặc định) */
-export const serializeMatrix = (f: Field, value: Record<string, string[]>): string => {
+/** Ngược lại: chỉ ghi hàng bị bỏ bớt cột, theo thứ tự rows; không hàng nào ⇒ '' (mặc định) */
+export const serializeMatrix = (f: Field, value: Record<string, string[]>, rows: string[]): string => {
 	const cols = f.matrix!.cols.map(([c]) => c);
 	const out: Record<string, string[]> = {};
-	for (const [r] of f.matrix!.rows) {
+	for (const r of rows) {
 		const list = cols.filter((c) => value[r]?.includes(c));
 		if (list.length < cols.length) out[r] = list;
 	}
@@ -1304,8 +1306,8 @@ export const serializeMatrix = (f: Field, value: Record<string, string[]>): stri
 export const displayValue = (f: Field, v: string | undefined): string => {
 	const s = (v ?? '').trim();
 	if (f.type === 'matrix') {
-		const m = parseMatrix(f, s);
-		const n = f.matrix!.rows.filter(([r]) => m[r].length < f.matrix!.cols.length).length;
+		// serializeMatrix chỉ ghi hàng bị bỏ bớt cột
+		const n = Object.keys(parseMatrixJson(s)).length;
 		return n ? `Giới hạn ${n} loại` : 'Mọi loại dùng mọi phương thức';
 	}
 	if (f.type === 'bool') return s === 'true' ? (f.onText ?? 'Bật') : (f.offText ?? 'Tắt');

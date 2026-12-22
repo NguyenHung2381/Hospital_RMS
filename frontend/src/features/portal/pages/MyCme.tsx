@@ -6,7 +6,8 @@ import { Badge, Button, Card, EmptyState, ErrorState, InlineLoading, confirmDial
 import { formatDateVN } from '@/shared/utils/formatDate';
 import UserLayout from '../../../layouts/UserLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
-import { CME_STATUS_LABELS, EVENT_TYPE_LABELS, PARTICIPATION_LABELS } from '../../seminar/types/seminar.type';
+import { useSeminarEventTypes } from '@/features/seminar/hooks/useSeminarEventTypes';
+import { CME_STATUS_LABELS, PARTICIPATION_LABELS } from '../../seminar/types/seminar.type';
 import { CME_SOURCE_LABEL } from '../../seminar/types/cmeRecord.type';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import MyCmeRecordModal from '../components/MyCmeRecordModal';
@@ -46,6 +47,7 @@ export default function MyCme() {
 	// Tab giữ trên URL (?tab=) — tải lại / quay lại vẫn đúng tab đang xem.
 	const [params, setParams] = useSearchParams();
 	const navigate = useNavigate();
+	const { typeName } = useSeminarEventTypes();
 	const tab: Tab = params.get('tab') === 'records' ? 'records' : 'seminars';
 	const setTab = (t: Tab) => setParams({ tab: t }, { replace: true });
 	const [year, setYear] = useState<number | 'all'>('all');
@@ -257,7 +259,7 @@ export default function MyCme() {
 														<td>
 															<div className={tbl.cellTitle}>{s.seminar_title}</div>
 															<div className={tbl.dateText}>
-																{EVENT_TYPE_LABELS[s.event_type]}
+																{typeName(s.event_type)}
 																{s.location && ` · ${s.location}`}
 															</div>
 															{/* Tự đăng ký ở cổng công khai: mở lại vé QR (lỡ đóng trang / mất ảnh QR) */}

@@ -14,6 +14,7 @@ const ExcelJS = lazyRequire('exceljs');
 const { getPool } = require('../../config/db');
 const { norm } = require('../../utils/vietnameseText');
 const seminarService = require('./seminarService');
+const eventTypes = require('../catalog/seminarEventTypeService');
 const xl = require('../../utils/excelTemplate');
 const { ROLE, inputRoleId } = require('../access/roleCodes');
 const { httpError } = require('../../utils/httpError');
@@ -21,15 +22,6 @@ const { importErrorMessage } = require('../../utils/importErrorMessage');
 const { loadWorkbook, cellText, pad2, findHeader } = require('../../utils/excelImport');
 const { fmtDateUTC: fmtDate, fmtDateVN } = require('../../utils/vnDate');
 
-const EVENT_TYPE_LABELS = {
-	conference: 'Hội nghị',
-	sci_seminar: 'Hội thảo khoa học',
-	intl_seminar: 'Hội thảo quốc tế',
-	sci_conference: 'Hội nghị khoa học',
-	sci_activity: 'Sinh hoạt khoa học',
-	training: 'Tập huấn',
-	other: 'Khác',
-};
 const SCOPE_LABELS = {
 	external: 'Đơn vị ngoài tổ chức',
 	hosted: 'Bệnh viện tổ chức',
@@ -172,7 +164,6 @@ const COUNT_KEYS = [
 
 // Cột có giá trị cố định → dropdown trong file mẫu và file xuất
 const DROPDOWNS = {
-	event_type: Object.values(EVENT_TYPE_LABELS),
 	scope: Object.values(SCOPE_LABELS),
 	grants_cme: ['Có', 'Không'],
 };
@@ -198,8 +189,14 @@ const loadStaffNames = async () => {
 	return [...new Set(names)];
 };
 
-// Dropdown cố định + dropdown cán bộ (chọn trong viện hoặc gõ tự do người ngoài viện)
-const applyDropdowns = async (wb, ws) => {
+// Dropdown cố định + hình thức (danh mục) + cán bộ (chọn trong viện hoặc gõ tự do người ngoài viện)
+const applyDropdowns = async (wb, ws, typeLabels) => {
+	const typeRange = xl.addLookupSheet(
+		wb,
+		'DS_HinhThuc',
+		'Hình thức (tự sinh — không sửa)',
+		Object.values(typeLabels),
+	);
 	const staffRange = xl.addLookupSheet(
 		wb,
 		'DS_CanBo',
@@ -207,7 +204,12 @@ const applyDropdowns = async (wb, ws) => {
 		await loadStaffNames(),
 	);
 	const staff = staffRange && { range: staffRange, freeText: true };
-	xl.addDropdowns(ws, COLUMNS, { ...DROPDOWNS, host_chair: staff, speakers: staff });
+	xl.addDropdowns(ws, COLUMNS, {
+		...DROPDOWNS,
+		event_type: typeRange && { range: typeRange },
+		host_chair: staff,
+		speakers: staff,
+	});
 };
 
 const buildSheet = (wb, title, subtitle) =>
@@ -216,6 +218,7 @@ const buildSheet = (wb, title, subtitle) =>
 // ─── Xuất ───────────────────────────────────────────────────────────────────
 const exportWorkbook = async (filters = {}) => {
 	const { data } = await seminarService.getAll({ ...filters, page: 1, limit: 0 });
+	const typeLabels = await eventTypes.labels();
 
 	const wb = new ExcelJS.Workbook();
 	const subtitle = [
@@ -231,7 +234,7 @@ const exportWorkbook = async (filters = {}) => {
 		ws.addRow({
 			stt: i + 1,
 			title: s.title,
-			event_type: EVENT_TYPE_LABELS[s.event_type] ?? s.event_type_raw ?? '',
+			event_type: typeLabels[s.event_type] ?? s.event_type_raw ?? '',
 			scope: SCOPE_LABELS[s.scope] ?? '',
 			start_date: fmtDate(s.start_date),
 			end_date: fmtDate(s.end_date),
@@ -254,21 +257,22 @@ const exportWorkbook = async (filters = {}) => {
 		});
 	});
 	xl.styleBody(ws);
-	await applyDropdowns(wb, ws);
+	await applyDropdowns(wb, ws, typeLabels);
 	return wb;
 };
 
 const templateWorkbook = async () => {
+	const typeLabels = await eventTypes.labels();
 	const wb = new ExcelJS.Workbook();
 	const ws = buildSheet(
 		wb,
 		'MẪU NHẬP DANH SÁCH HỘI THẢO, HỘI NGHỊ',
-		'Bắt buộc: Tên hội thảo/hội nghị. Hình thức: Hội nghị / Hội thảo khoa học / Hội thảo quốc tế / Hội nghị khoa học / Tập huấn / Khác. Phạm vi: Bệnh viện tổ chức / Đơn vị ngoài tổ chức. Ngày dạng dd/mm/yyyy. Cấp CME: Có / Không. Chủ trì / Báo cáo viên: chọn cán bộ trong viện hoặc gõ tên người ngoài viện (nhiều người cách nhau bằng dấu ;). Xóa dòng ví dụ trước khi nhập.',
+		`Bắt buộc: Tên hội thảo/hội nghị. Hình thức: ${Object.values(typeLabels).join(' / ')}. Phạm vi: Bệnh viện tổ chức / Đơn vị ngoài tổ chức. Ngày dạng dd/mm/yyyy. Cấp CME: Có / Không. Chủ trì / Báo cáo viên: chọn cán bộ trong viện hoặc gõ tên người ngoài viện (nhiều người cách nhau bằng dấu ;). Xóa dòng ví dụ trước khi nhập.`,
 	);
 	ws.addRow({
 		stt: 1,
 		title: 'Hội nghị khoa học thường niên (ví dụ)',
-		event_type: 'Hội nghị khoa học',
+		event_type: Object.values(typeLabels)[0],
 		scope: 'Bệnh viện tổ chức',
 		start_date: '15/10/2026',
 		end_date: '16/10/2026',
@@ -288,7 +292,7 @@ const templateWorkbook = async () => {
 		italic: true,
 		color: { argb: 'FF6B7280' },
 	};
-	await applyDropdowns(wb, ws);
+	await applyDropdowns(wb, ws, typeLabels);
 	return wb;
 };
 
@@ -317,21 +321,26 @@ const parseDate = (cell) => {
 	return { date: null, raw };
 };
 
-const parseEventType = (s) => {
+// Tên không khớp danh mục → đoán theo từ khoá về các mã có sẵn
+const guessEventType = (n) => {
+	if (n.includes('quoc te')) return 'intl_seminar';
+	if (n.includes('tap huan') || n.includes('dao tao')) return 'training';
+	if (n.includes('hoi nghi') && n.includes('khoa hoc')) return 'sci_conference';
+	if (n.includes('sinh hoat')) return 'sci_activity';
+	if (n.includes('hoi thao')) return 'sci_seminar';
+	if (n.includes('hoi nghi')) return 'conference';
+	return 'other';
+};
+
+const parseEventType = (s, typeLabels) => {
 	const n = norm(s);
 	if (!n) return { event_type: 'other', event_type_raw: null };
-	for (const [k, label] of Object.entries(EVENT_TYPE_LABELS)) {
+	for (const [k, label] of Object.entries(typeLabels)) {
 		if (n === norm(label) || n === k) return { event_type: k, event_type_raw: null };
 	}
-	if (n.includes('quoc te')) return { event_type: 'intl_seminar', event_type_raw: s };
-	if (n.includes('tap huan') || n.includes('dao tao'))
-		return { event_type: 'training', event_type_raw: s };
-	if (n.includes('hoi nghi') && n.includes('khoa hoc'))
-		return { event_type: 'sci_conference', event_type_raw: s };
-	if (n.includes('sinh hoat')) return { event_type: 'sci_activity', event_type_raw: s };
-	if (n.includes('hoi thao')) return { event_type: 'sci_seminar', event_type_raw: s };
-	if (n.includes('hoi nghi')) return { event_type: 'conference', event_type_raw: s };
-	return { event_type: 'other', event_type_raw: s };
+	const guess = guessEventType(n);
+	// Mã đoán được có thể đã bị xoá khỏi danh mục
+	return { event_type: typeLabels[guess] ? guess : 'other', event_type_raw: s };
 };
 
 const parseScope = (s) => {
@@ -360,6 +369,7 @@ const dupKey = (title, year) => `${norm(title)}|${year ?? ''}`;
 
 const parseRows = async (buffer) => {
 	const workbook = await loadWorkbook(buffer);
+	const typeLabels = await eventTypes.labels();
 	const header = findSeminarHeader(workbook);
 	if (!header) {
 		throw Object.assign(
@@ -429,9 +439,9 @@ const parseRows = async (buffer) => {
 			} else counts[k] = n;
 		}
 
-		const { event_type, event_type_raw } = parseEventType(text(row, 'event_type'));
+		const { event_type, event_type_raw } = parseEventType(text(row, 'event_type'), typeLabels);
 		if (event_type_raw)
-			warnings.push(`Hình thức "${event_type_raw}" được quy về "${EVENT_TYPE_LABELS[event_type]}"`);
+			warnings.push(`Hình thức "${event_type_raw}" được quy về "${typeLabels[event_type]}"`);
 
 		const creditsVal = Number.isNaN(credits) ? null : credits;
 		const grantsRaw = text(row, 'grants_cme');

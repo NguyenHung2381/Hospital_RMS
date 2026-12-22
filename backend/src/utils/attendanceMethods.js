@@ -7,7 +7,7 @@
 //   2. Loại hình:
 //        Đào tạo   training_types.attendance_methods ('device'; NULL = tất cả, '' = không gì)
 //        Hội nghị  SEMINAR_CHECKIN_BY_TYPE = JSON { event_type: ['qr', 'ticket'] } — loại không
-//                  có trong JSON = tất cả (loại hội nghị là danh sách cố định ở seminarService)
+//                  có trong JSON = tất cả (loại hội nghị là danh mục seminar_event_types)
 //                  — vd { "conference": ["qr", "ticket", "device"] }
 // Điểm danh tay (giảng viên / ban tổ chức nhập danh sách) luôn được phép — là đường sửa sai.
 const systemSettingService = require('../modules/settings/systemSettingService');
@@ -180,7 +180,7 @@ const validateSetting = (key, value) => {
 	}
 	if (!v || typeof v !== 'object' || Array.isArray(v)) return 'Giá trị phải là JSON object';
 	for (const [type, list] of Object.entries(v)) {
-		if (!/^[a-z_]{1,30}$/.test(type)) return `Loại hội nghị không hợp lệ: ${type}`;
+		if (!/^\w{1,30}$/.test(type)) return `Loại hội nghị không hợp lệ: ${type}`;
 		if (!Array.isArray(list) || list.some((m) => !SEMINAR_METHODS.includes(m)))
 			return `Phương thức của loại ${type} phải là mảng trong ${SEMINAR_METHODS.join('/')}`;
 	}

@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { CheckSvg, UserCheckSvg } from '@/assets/icons';
+import { BadgeSvg, CheckSvg, UserCheckSvg } from '@/assets/icons';
 import { Badge } from '@/shared/components';
 import { SEMINAR_CHECKIN_LABEL } from '@/shared/utils/attendanceMethods';
 import { formatDateTimeVN } from '@/shared/utils/formatDate';
-import type { SeminarParticipant } from '../../types/seminar.type';
+import { CME_STATUS_LABELS, type Seminar, type SeminarParticipant } from '../../types/seminar.type';
 import sem from '../../pages/Seminar.module.css';
 import s from './Detail.module.css';
-import { fullName, submittedOnline } from './detailUtils';
-import type { DetailActions } from './types';
+import { cmeBlockReason, fullName, guestPending, submittedOnline } from './detailUtils';
+import type { DetailActions, SeminarPerms } from './types';
 
 /**
  * Trạng thái khớp danh sách đăng ký: người hệ thống tự thêm khi làm bài kiểm tra qua QR chung
@@ -33,27 +33,32 @@ export function CheckinAction({
 	p,
 	actions,
 	canUpdate,
+	hideStatus,
 }: {
 	p: SeminarParticipant;
 	actions: Pick<DetailActions, 'checkIn' | 'undoCheckIn'>;
 	canUpdate: boolean;
+	/** Nơi gọi đã ghi trạng thái (timeline trong drawer) — chỉ hiện nút */
+	hideStatus?: boolean;
 }) {
 	const [busy, setBusy] = useState(false);
 	if (p.checked_in_at)
 		return (
-			<span className={s.statusGroup}>
-				<span
-					title={`Điểm danh lúc ${formatDateTimeVN(p.checked_in_at)}${
-						p.checkin_method ? ` — ${SEMINAR_CHECKIN_LABEL[p.checkin_method]}` : ''
-					}`}
-				>
-					<Badge
-						tone='green'
-						dot
+			<span className={s.inlineGroup}>
+				{!hideStatus && (
+					<span
+						title={`Điểm danh lúc ${formatDateTimeVN(p.checked_in_at)}${
+							p.checkin_method ? ` — ${SEMINAR_CHECKIN_LABEL[p.checkin_method]}` : ''
+						}`}
 					>
-						Đã điểm danh
-					</Badge>
-				</span>
+						<Badge
+							tone='green'
+							dot
+						>
+							Đã điểm danh
+						</Badge>
+					</span>
+				)}
 				{canUpdate && p.checkin_method === 'manual' && p.cme_seq == null && (
 					<button
 						type='button'
@@ -106,7 +111,7 @@ export function GuestApproveAction({
 	if (!p.joined_via_test) return null;
 	if (p.guest_approved_at)
 		return (
-			<span className={s.statusGroup}>
+			<span className={s.inlineGroup}>
 				<span title={`Ban tổ chức duyệt lúc ${formatDateTimeVN(p.guest_approved_at)}`}>
 					<Badge
 						tone='green'
@@ -150,6 +155,81 @@ export function GuestApproveAction({
 	);
 }
 
+/**
+ * Bước CME kế tiếp của 1 người: khách chờ duyệt → "Duyệt"; còn thiếu điều kiện → ghi rõ thiếu gì;
+ * đủ điều kiện → "Cấp số"; đã có số → số + "Ký nhận"; đã ký → nhãn.
+ */
+export function CmeAction({
+	p,
+	seminar,
+	actions,
+	perms,
+	busy,
+}: {
+	p: SeminarParticipant;
+	seminar: Seminar;
+	actions: Pick<DetailActions, 'issueCme' | 'markSigned' | 'approveGuest' | 'unapproveGuest'>;
+	perms: Pick<SeminarPerms, 'canCme' | 'canUpdate'>;
+	busy: boolean;
+}) {
+	if (p.cme_seq != null) {
+		const signed = p.cme_status === 'signed';
+		return (
+			<span className={`${s.inlineGroup} ${s.cmeStack}`}>
+				{p.cme_certificate_no && <span className={s.score}>Số {p.cme_certificate_no}</span>}
+				{signed || !perms.canCme ? (
+					<Badge
+						tone={signed ? 'green' : 'blue'}
+						dot
+					>
+						{CME_STATUS_LABELS[p.cme_status]}
+					</Badge>
+				) : (
+					<button
+						type='button'
+						className={s.btnCheckin}
+						disabled={busy}
+						aria-label={`Ký nhận CME cho ${fullName(p)}`}
+						title='Đánh dấu người này đã ký nhận giấy chứng nhận CME'
+						onClick={() => actions.markSigned([p.id])}
+					>
+						<CheckSvg /> Ký nhận
+					</button>
+				)}
+			</span>
+		);
+	}
+	if (guestPending(p) && perms.canUpdate)
+		return (
+			<GuestApproveAction
+				p={p}
+				actions={actions}
+				canUpdate
+			/>
+		);
+	const block = cmeBlockReason(p, seminar);
+	if (block)
+		return (
+			<span
+				className={sem.muted}
+				title={block}
+			>
+				{!p.checked_in_at ? 'Chờ điểm danh' : guestPending(p) ? 'Chờ duyệt khách' : 'Chờ bài kiểm tra'}
+			</span>
+		);
+	if (!perms.canCme) return <span className={sem.muted}>Chưa cấp</span>;
+	return (
+		<button
+			type='button'
+			className={s.btnCheckin}
+			disabled={busy}
+			aria-label={`Cấp số CME cho ${fullName(p)}`}
+			onClick={() => actions.issueCme([p], 0)}
+		>
+			<BadgeSvg /> Cấp số
+		</button>
+	);
+}
 
 /**
  * Tích "Đã làm bài kiểm tra" (vd làm bài trên giấy) — như điểm danh tay: đã tích → nhãn + "Huỷ";
@@ -160,23 +240,28 @@ export function TestDoneAction({
 	p,
 	actions,
 	canUpdate,
+	hideStatus,
 }: {
 	p: SeminarParticipant;
 	actions: Pick<DetailActions, 'markTestDone' | 'unmarkTestDone'>;
 	canUpdate: boolean;
+	/** Nơi gọi đã ghi trạng thái (timeline trong drawer) — chỉ hiện nút */
+	hideStatus?: boolean;
 }) {
 	const [busy, setBusy] = useState(false);
 	if (p.test_done_at)
 		return (
 			<span className={s.inlineGroup}>
-				<span title={`Ban tổ chức tích lúc ${formatDateTimeVN(p.test_done_at)}`}>
-					<Badge
-						tone='green'
-						dot
-					>
-						Đã làm bài
-					</Badge>
-				</span>
+				{!hideStatus && (
+					<span title={`Ban tổ chức tích lúc ${formatDateTimeVN(p.test_done_at)}`}>
+						<Badge
+							tone='green'
+							dot
+						>
+							Đã làm bài
+						</Badge>
+					</span>
+				)}
 				{canUpdate && (
 					<button
 						type='button'
