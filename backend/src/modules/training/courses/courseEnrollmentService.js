@@ -22,6 +22,7 @@ const { assertNotCancelled, assertCourseApprovable } = require('./courseStateGua
 const { httpError } = require('../../../utils/httpError');
 const enrollmentProgramService = require('./enrollmentProgramService');
 const programClassService = require('./programClassService');
+const { PROGRAM_END_SQL } = require('./classSql');
 const formCustomValueService = require('../../forms/formCustomValueService');
 const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const { DOC_STATE_SQL } = require('../trainees/traineeDocumentSql');
@@ -97,19 +98,19 @@ const getEnrollment = async (enrollmentId, { sensitive = false } = {}) => {
 
 // Học viên đang học / chờ duyệt / trong danh sách chờ ở một khóa KHÁC chưa kết thúc thì không
 // ghi danh khóa mới — áp cho mọi đường ghi danh (cổng công khai, cổng học viên, ghi danh hộ,
-// nhập Excel). Kết thúc = tiến độ Hoàn thành / Nghỉ học, hoặc đã qua ngày kết thúc (của hồ sơ
-// thực hành, không có thì của lớp, rồi của khóa); khóa đã hủy và hồ sơ bị từ chối / rút không tính.
+// nhập Excel). Kết thúc = tiến độ Hoàn thành / Nghỉ học, hoặc đã qua ngày học hết
+// chương trình (PROGRAM_END_SQL); khóa đã hủy và hồ sơ bị từ chối / rút không tính.
 // Thay cho cấu hình TRAINING_ALLOW_MULTI_PROGRAM (cũ: chỉ kiểm khi tắt và chỉ khác chương trình).
 const STUDYING_ELSEWHERE_SQL = `
       SELECT c.name AS course_name
       FROM course_enrollments e
       JOIN courses c ON c.id = e.course_id AND c.status <> 'cancelled'
       LEFT JOIN course_programs cp ON ${programClassService.CLASS_JOIN_SQL('cp', 'e')}
+      LEFT JOIN training_programs tp ON tp.id = e.program_id
       WHERE e.trainee_id = @trainee_id AND e.course_id <> @course_id
         AND e.status IN ('pending', 'approved', 'waitlisted')
         AND COALESCE(e.progress_status, 'in_progress') = 'in_progress'
-        AND (COALESCE(e.end_date, cp.end_date, c.end_date) IS NULL
-             OR COALESCE(e.end_date, cp.end_date, c.end_date) >= ${vnTodaySql})
+        AND COALESCE(${PROGRAM_END_SQL('e', 'cp', 'c', 'tp')} >= ${vnTodaySql}, true)
       ORDER BY e.id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY`;
 
 const assertNotStudyingElsewhere = async (courseId, traineeId) => {

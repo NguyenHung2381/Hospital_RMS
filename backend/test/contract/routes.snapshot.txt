@@ -467,6 +467,11 @@ PUT    /api/v1/round-types/:id  catalog:update
 GET    /api/v1/round-types/:id/levels  authOnly
 PUT    /api/v1/round-types/:id/levels  catalog:update
 GET    /api/v1/security-events/  security_events:read
+GET    /api/v1/seminar-event-types  authOnly
+POST   /api/v1/seminar-event-types  training_catalog:create
+GET    /api/v1/seminar-event-types/:id  authOnly
+DELETE /api/v1/seminar-event-types/:id  training_catalog:delete
+PUT    /api/v1/seminar-event-types/:id  training_catalog:update
 POST   /api/v1/seminars/  seminars:create
 GET    /api/v1/seminars/  seminars:read
 DELETE /api/v1/seminars/:id  seminars:delete

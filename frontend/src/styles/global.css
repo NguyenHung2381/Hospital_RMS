@@ -282,6 +282,12 @@ table {
 	width: 100%;
 }
 
+/* Chuyển trang thì Pagination cuộn tới dòng này: chừa thanh đầu trang dính (cao tối đa 64px) */
+thead tr,
+table[data-cards] tr {
+	scroll-margin-top: calc(64px + var(--space-4));
+}
+
 /* Responsive table container utility */
 .table-responsive {
 	width: 100%;

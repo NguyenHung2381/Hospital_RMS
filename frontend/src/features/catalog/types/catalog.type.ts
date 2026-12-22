@@ -12,6 +12,7 @@ export type CatalogTab =
 	| 'training-forms'
 	| 'training-types'
 	| 'hospital-training-topics'
+	| 'seminar-event-types'
 	| 'professional-fields'
 	| 'practice-forms'
 	| 'sending-units'

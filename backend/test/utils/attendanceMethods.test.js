@@ -75,6 +75,8 @@ test('validateSetting SEMINAR_CHECKIN_BY_TYPE: JSON object { loại: [qr|ticket|
 	const v = (x) => m.validateSetting('SEMINAR_CHECKIN_BY_TYPE', x);
 	assert.equal(v(''), null);
 	assert.equal(v('{"conference":["qr"],"other":[]}'), null);
+	// Hình thức thêm ở Danh mục có mã hex in hoa
+	assert.equal(v('{"0A1B2C3D4E5F6A7B8C9D":["qr"]}'), null);
 	assert.match(v('[]'), /object/);
 	assert.match(v('{'), /JSON/);
 	assert.equal(v('{"conference":["device"]}'), null);

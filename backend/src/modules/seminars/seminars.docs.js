@@ -140,7 +140,7 @@
  *             required: [title]
  *             properties:
  *               title: { type: string }
- *               event_type: { type: string, enum: [conference, sci_seminar, intl_seminar, sci_conference, sci_activity, training, other] }
+ *               event_type: { type: string, description: Mã trong danh mục /seminar-event-types (mặc định other) }
  *               scope: { type: string, enum: [external, hosted] }
  *               location: { type: string }
  *               start_date: { type: string, format: date }

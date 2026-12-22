@@ -185,3 +185,29 @@ export const computeCounts = (s: Seminar, list: SeminarParticipant[]): DetailCou
 
 /** Đã nộp bài trực tuyến ít nhất 1 đề (trên vé / QR chung) */
 export const submittedOnline = (p: SeminarParticipant) => !!p.test_results?.some((r) => r.test_submitted_at);
+
+// ─── Việc còn thiếu của từng người ───────────────────────────────────────────
+export type TodoKey = 'approve' | 'checkin' | 'test' | 'issue' | 'sign';
+
+export const needsCheckIn = (p: SeminarParticipant) => !p.checked_in_at;
+export const needsTest = (p: SeminarParticipant) => !p.test_done_at && !submittedOnline(p);
+export const needsSign = (p: SeminarParticipant) => p.cme_seq != null && p.cme_status !== 'signed';
+
+/** Nhóm người theo việc còn thiếu — dùng chung cho tab Tổng quan và bộ lọc tab Người tham gia */
+export const todoGroups = (list: SeminarParticipant[], s: Seminar) => {
+	const out: { key: TodoKey; label: string; items: SeminarParticipant[] }[] = [];
+	const hosted = s.scope === 'hosted';
+	// Duyệt khách chỉ để được cấp CME — nút "Duyệt" nằm ở cột CME
+	if (hosted && s.grants_cme) out.push({ key: 'approve', label: 'Khách chờ duyệt', items: list.filter(guestPending) });
+	if (hosted)
+		out.push(
+			{ key: 'checkin', label: 'Chưa điểm danh', items: list.filter(needsCheckIn) },
+			{ key: 'test', label: 'Chưa làm bài', items: list.filter(needsTest) },
+		);
+	if (s.grants_cme)
+		out.push(
+			{ key: 'issue', label: 'Chờ cấp số CME', items: list.filter((p) => p.cme_seq == null && cmeEligible(p, s)) },
+			{ key: 'sign', label: 'Chờ ký nhận', items: list.filter(needsSign) },
+		);
+	return out;
+};

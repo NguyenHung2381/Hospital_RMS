@@ -31,6 +31,7 @@ const SEMINAR = {
 	],
 };
 seminarService.getById = async () => SEMINAR;
+require('../../src/modules/catalog/seminarEventTypeService').labels = async () => ({});
 const { exportWorkbook } = require('../../src/modules/seminars/seminarDetailExcelService');
 
 test('sheet Người tham dự: ngày sinh theo dòng, trống thì lấy theo tài khoản cán bộ', async () => {

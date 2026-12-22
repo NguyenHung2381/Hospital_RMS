@@ -1,7 +1,7 @@
 import { apiClient } from '../../../shared/api/axios';
 import type { CourseDisplayStatus, DocType, EnrollmentStatus, ExamType, ProgressStatus, RotationResult, SourceType } from '../../course/types/course.type';
 import type { AvailablePaper } from '../../exam/types/exam.type';
-import type { CmeStatus, ParticipationType, SeminarEventType, SeminarScope } from '../../seminar/types/seminar.type';
+import type { CmeStatus, ParticipationType, SeminarScope } from '../../seminar/types/seminar.type';
 import type {
 	PublicCourse,
 	RegistrationFileItem,
@@ -108,7 +108,7 @@ export interface MyCmeSeminar {
 	id: string;
 	seminar_id: string;
 	seminar_title: string;
-	event_type: SeminarEventType;
+	event_type: string;
 	scope: SeminarScope;
 	location: string | null;
 	start_date: string | null;

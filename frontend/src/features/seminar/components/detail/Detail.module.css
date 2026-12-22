@@ -1,29 +1,20 @@
 /* Trang chi tiết hội nghị / tập huấn — bố cục theo tab + drawer người tham dự.
  * Bảng, nút, ô tìm kiếm dùng lại class trong pages/Seminar.module.css. */
 
-/* ── Đầu trang ── */
-.hero {
-	background: var(--color-white);
-	border: 1px solid var(--color-gray-100);
-	border-radius: var(--radius-xl);
-	padding: var(--space-4) var(--space-5);
-	margin-bottom: var(--space-3);
+/* ── Đầu trang: quay lại, thời gian, địa điểm, loại sự kiện trên một dòng ── */
+.eventMeta {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-3) var(--space-5);
+	gap: var(--space-2) var(--space-5);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-gray-800);
 }
-.heroMain {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	min-width: 0;
-}
-.heroActions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-2);
+/* Nhãn nằm thẳng trên nền trang (gray-50) — cần nền trắng mới tách khỏi nền */
+.eventType {
+	background: var(--color-white);
+	border-color: var(--color-gray-200);
 }
 
 /* ── Thanh tab ── */
@@ -34,7 +25,6 @@
 	scrollbar-width: none;
 	/* Đường kẻ bằng inset shadow: overflow-x cắt mất phần gạch chân tab đè lên border */
 	box-shadow: inset 0 -1px 0 var(--color-gray-300);
-	margin-bottom: var(--space-4);
 }
 .tabBar::-webkit-scrollbar {
 	display: none;
@@ -53,9 +43,17 @@
 .tabCount {
 	composes: tabBadge from '@/shared/components/Table/Table.module.css';
 }
+/* Màn vừa: bỏ icon, bớt đệm để đủ 7 tab vừa khung thay vì khuất tab cuối */
+@media (max-width: 1280px) {
+	.tabBar .tabBtn {
+		padding-inline: var(--space-2-5);
+	}
+	.tabBtn svg {
+		display: none;
+	}
+}
 /* Số việc đang chờ bạn (khách chờ duyệt) — magenta theo quy ước, kể cả khi tab đang chọn */
-.tabCountPending,
-.tabActive .tabCountPending {
+.tabBtn .tabCountPending {
 	background: var(--color-accent);
 	color: var(--color-white);
 }
@@ -177,6 +175,75 @@ button.kpi:focus-visible {
 	transition: width 300ms ease;
 }
 
+/* ── Tab Tổng quan ── */
+.overviewCols {
+	display: grid;
+	gap: var(--space-4);
+	align-items: start;
+}
+@media (min-width: 1024px) {
+	.overviewCols {
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	}
+}
+.todoRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	width: 100%;
+	min-height: 44px;
+	padding: var(--space-2) var(--space-1);
+	border: 0;
+	border-top: 1px solid var(--color-gray-100);
+	background: none;
+	font: inherit;
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-700);
+	text-align: left;
+	cursor: pointer;
+}
+li:first-child > .todoRow {
+	border-top: 0;
+}
+.todoRow:hover {
+	background: var(--color-gray-50);
+}
+.todoRow:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: -2px;
+}
+.todoRow > span {
+	flex: 1;
+	min-width: 0;
+}
+/* Magenta: việc đang chờ bạn xử lý */
+.todoRow b {
+	color: var(--color-accent);
+	font-variant-numeric: tabular-nums;
+}
+.todoRow svg {
+	width: 16px;
+	height: 16px;
+	color: var(--color-gray-400);
+}
+.unitBars {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--space-3);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-700);
+}
+.unitBars li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 2px var(--space-3);
+}
+.unitBars .bar {
+	grid-column: 1 / -1;
+}
+
 /* ── Thanh lọc / tìm trong tab người tham dự ── */
 .filterRow {
 	display: flex;
@@ -196,6 +263,22 @@ button.kpi:focus-visible {
 .filterRowJoined {
 	padding: 0 var(--space-6) var(--space-4);
 }
+@media (min-width: 641px) and (max-width: 1024px) {
+	/* Số CME và nút / nhãn xếp 2 dòng để cột họ tên không bị bóp */
+	.cmeStack.cmeStack {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+}
+@media (min-width: 641px) {
+	/* Ô tìm + ô lọc đứng sát nhau bên trái, công cụ dồn về phải */
+	.headerJoined.headerJoined {
+		justify-content: flex-start;
+	}
+	.headerJoined > :last-child {
+		margin-left: auto;
+	}
+}
 @media (max-width: 640px) {
 	.filterRowJoined {
 		padding: 0 var(--space-4) var(--space-3);
@@ -207,13 +290,32 @@ button.kpi:focus-visible {
 	align-items: center;
 	gap: var(--space-2) var(--space-3);
 }
-/* Hai nhóm chip cạnh nhau tách bằng khoảng trống rộng (không vạch ngăn: khi nhóm sau
-   rớt dòng, vạch nằm lạc ở đầu dòng) */
-.chipGroups {
-	column-gap: var(--space-5);
+/* Ô tìm đứng đầu thanh công cụ, giãn theo chỗ trống */
+.searchSlot {
+	flex: 1 1 240px;
+	max-width: 420px;
+}
+.searchSlot input {
+	width: 100%;
+}
+@media (max-width: 640px) {
+	/* .tableHeader xếp dọc: flex-basis thành chiều cao nên phải bỏ */
+	.searchSlot {
+		flex: none;
+		max-width: none;
+	}
+	.searchSlot input {
+		height: 44px;
+	}
 }
 .unitSelect {
 	max-width: 260px;
+}
+@media (min-width: 641px) and (max-width: 1024px) {
+	/* Đủ chỗ cho cả hàng lọc trên máy tính bảng */
+	.unitSelect {
+		max-width: 200px;
+	}
 }
 /* Nhóm chip lọc chọn một: chip viền bo tròn, mục đang chọn nền xanh nhạt + viền xanh */
 .segment {
@@ -307,6 +409,12 @@ button.kpi:focus-visible {
 .rowOpen > td {
 	background: var(--color-primary-pale) !important;
 }
+.nameRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 6px;
+}
 .nameBtn {
 	display: inline;
 	padding: 0;
@@ -331,6 +439,19 @@ button.kpi:focus-visible {
 	font-size: var(--font-size-xs);
 	color: var(--color-gray-500);
 	margin-top: 2px;
+}
+/* Khoa / đơn vị: cột riêng khi đủ rộng, hẹp hơn thì thành dòng phụ dưới họ tên.
+   Lặp class để thắng `table[data-cards] td { display: block }` ở global.css. */
+.unitCol.unitCol {
+	display: none;
+}
+@media (min-width: 1281px) {
+	.unitCol.unitCol {
+		display: table-cell;
+	}
+	.unitSub {
+		display: none;
+	}
 }
 .chev {
 	display: inline-flex;
@@ -525,17 +646,15 @@ button.kpi:focus-visible {
 }
 
 @media (max-width: 640px) {
-	.hero {
-		padding: var(--space-4);
-	}
 	.card {
 		padding: var(--space-4);
 	}
 	.kpis {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
+	/* !important: thắng luật thẻ điện thoại td[data-label=''] { display: flex } ở global.css */
 	.hideSm {
-		display: none;
+		display: none !important;
 	}
 }
 

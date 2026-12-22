@@ -27,7 +27,8 @@ import { exportSeminarsExcel } from '../api/seminarApi';
 import { saveBlob } from '@/shared/utils/saveBlob';
 import { useSeminarPerms } from '../utils/perms';
 import { useSeminars } from '../hooks/useSeminars';
-import { EVENT_TYPE_LABELS, type Seminar, type SeminarEventType } from '../types/seminar.type';
+import { useSeminarEventTypes } from '../hooks/useSeminarEventTypes';
+import type { Seminar } from '../types/seminar.type';
 import styles from './Seminar.module.css';
 import ls from './Seminars.module.css';
 
@@ -86,6 +87,7 @@ const COLS = 6;
  */
 export default function Seminars({ hospitalTraining = false }: { hospitalTraining?: boolean }) {
 	const s = useSeminars(hospitalTraining);
+	const { types, typeName } = useSeminarEventTypes();
 	const navigate = useNavigate();
 	const ht = hospitalTraining;
 	const base = ht ? '/admin/hospital-trainings' : '/admin/seminars';
@@ -215,9 +217,9 @@ export default function Seminars({ hospitalTraining = false }: { hospitalTrainin
 									}}
 								>
 									<option value=''>Mọi hình thức</option>
-									{(Object.keys(EVENT_TYPE_LABELS) as SeminarEventType[]).map((t) => (
-										<option key={t} value={t}>
-											{EVENT_TYPE_LABELS[t]}
+									{types.map((t) => (
+										<option key={t.id} value={t.id}>
+											{t.name}
 										</option>
 									))}
 								</select>
@@ -296,7 +298,7 @@ export default function Seminars({ hospitalTraining = false }: { hospitalTrainin
 										ht
 											? [row.topic_name, row.organizer_department_name, row.location]
 											: [
-													<span className={ls.metaType}>{EVENT_TYPE_LABELS[row.event_type]}</span>,
+													<span className={ls.metaType}>{typeName(row.event_type)}</span>,
 													row.scope === 'hosted' ? (
 														<span className={ls.hostedTag}>BV tổ chức</span>
 													) : (
@@ -309,7 +311,7 @@ export default function Seminars({ hospitalTraining = false }: { hospitalTrainin
 										ht
 											? [row.topic_name, row.organizer_department_name, row.location]
 											: [
-													EVENT_TYPE_LABELS[row.event_type],
+													typeName(row.event_type),
 													row.scope === 'hosted' ? 'Bệnh viện tổ chức' : 'Cử cán bộ đi dự',
 													row.location,
 												]

@@ -29,15 +29,6 @@ const {
 	updateRegisterSeq,
 } = require('./seminarStatsService');
 
-const EVENT_TYPES = [
-	'conference',
-	'sci_seminar',
-	'intl_seminar',
-	'sci_conference',
-	'sci_activity',
-	'training',
-	'other',
-];
 const SCOPES = ['external', 'hosted'];
 
 // Cột đếm dùng chung cho list + detail
@@ -204,7 +195,8 @@ const getById = async (id) => {
 };
 
 // ─── Chuẩn hóa payload ───────────────────────────────────────────────────────
-const normalizeType = (t) => (EVENT_TYPES.includes(t) ? t : 'other');
+// Mã trong danh mục seminar_event_types; mã lạ thì khoá ngoại báo lỗi
+const normalizeType = (t) => t || 'other';
 const normalizeScope = (s) => (SCOPES.includes(s) ? s : 'external');
 const yearOf = (data) => {
 	if (data.event_year) return parseInt(data.event_year, 10) || null;

@@ -100,17 +100,7 @@ router.post(
 	[
 		body('title').trim().notEmpty().withMessage('Tên hội thảo/hội nghị không được để trống'),
 		body('scope').optional().isIn(['external', 'hosted']),
-		body('event_type')
-			.optional()
-			.isIn([
-				'conference',
-				'sci_seminar',
-				'intl_seminar',
-				'sci_conference',
-				'sci_activity',
-				'training',
-				'other',
-			]),
+		body('event_type').optional().isString().isLength({ max: 30 }),
 		...countFields,
 		...trainingFields,
 	],

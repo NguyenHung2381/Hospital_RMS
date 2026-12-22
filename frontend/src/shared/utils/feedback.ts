@@ -10,6 +10,8 @@ export type RequestKind = 'read' | 'write';
 export interface ToastAction {
 	label: string;
 	onClick: () => void;
+	/** Toast mới thay toast cũ cùng key — bấm liên tiếp nhiều dòng thì không xếp chồng che màn hình */
+	key?: string;
 }
 
 export interface ToastItem {
@@ -122,8 +124,9 @@ const TOAST_ACTION_MS = 7000;
 function push(type: ToastItem['type'], msg: string, action?: ToastAction) {
 	const id = nextToastId++;
 	// Lỗi trùng nội dung (vd nhiều request cùng hỏng) — bỏ bản cũ, giữ bản mới nhất
-	const rest =
-		type === 'error' ? state.toasts.filter((t) => !(t.type === 'error' && t.msg === msg)) : state.toasts;
+	const rest = state.toasts.filter((t) =>
+		type === 'error' ? !(t.type === 'error' && t.msg === msg) : !action?.key || t.action?.key !== action.key,
+	);
 	// Giới hạn 4 toast cùng lúc — thao tác hàng loạt không được phủ kín màn hình
 	setState({ toasts: [...rest.slice(-3), { id, type, msg, action }] });
 	if (type === 'error') return;

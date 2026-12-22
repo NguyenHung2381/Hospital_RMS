@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BadgeSvg, CalendarSvg, ClipboardCheckSvg, UsersSvg } from '@/assets/icons';
-import { EVENT_TYPE_LABELS } from '@/features/seminar/types/seminar.type';
+import { useSeminarEventTypes } from '@/features/seminar/hooks/useSeminarEventTypes';
 import { Badge } from '@/shared/components';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useRealtimeUpdate } from '../../../layouts/hooks/useRealtime';
@@ -20,6 +20,7 @@ import type { SeminarStats } from '../types/seminarDashboard.type';
 import { CHART_COLORS, formatDate } from '../utils/dashboardHelpers';
 
 export default function SeminarDashboard() {
+	const { typeName } = useSeminarEventTypes();
 	const [stats, setStats] = useState<SeminarStats | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(false);
@@ -52,7 +53,7 @@ export default function SeminarDashboard() {
 
 	const typeShare = (stats?.by_event_type ?? []).map((t, i) => ({
 		key: t.event_type,
-		name: EVENT_TYPE_LABELS[t.event_type] ?? t.event_type,
+		name: typeName(t.event_type),
 		value: t.cnt,
 		color: CHART_COLORS[i % CHART_COLORS.length],
 	}));

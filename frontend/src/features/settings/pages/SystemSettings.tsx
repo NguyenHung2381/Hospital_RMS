@@ -44,9 +44,11 @@ import {
 	type Section,
 	type Values,
 } from '../config/sections';
+import { useSeminarEventTypes } from '@/features/seminar/hooks/useSeminarEventTypes';
 import { foldText } from '@/shared/utils/helper';
 
 export default function SystemSettings() {
+	const { types: eventTypes } = useSeminarEventTypes();
 	const [saved, setSaved] = useState<Values>({});
 	const [form, setForm] = useState<Values>({});
 	const [env, setEnv] = useState<Values>({}); // giá trị đang áp dụng từ .env khi chưa đặt qua UI
@@ -370,11 +372,12 @@ export default function SystemSettings() {
 
 	/** Bảng tick hàng × cột (vd phương thức điểm danh theo loại hội nghị) — lưu JSON */
 	const renderMatrix = (f: Field) => {
-		const { rows, cols, rowHead } = f.matrix!;
-		const value = parseMatrix(f, form[f.key]);
+		const { cols, rowHead } = f.matrix!;
+		const rows = eventTypes.map((t) => t.id);
+		const value = parseMatrix(f, form[f.key], rows);
 		const toggle = (r: string, c: string) => {
 			const cur = value[r];
-			set(f.key, serializeMatrix(f, { ...value, [r]: cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c] }));
+			set(f.key, serializeMatrix(f, { ...value, [r]: cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c] }, rows));
 		};
 		// Cột có công tắc tổng đang tắt (theo form — đổi công tắc phía trên thấy ngay)
 		const colOff = (key?: string) => !!key && form[key] === 'false';
@@ -393,7 +396,7 @@ export default function SystemSettings() {
 						</tr>
 					</thead>
 					<tbody>
-						{rows.map(([r, label]) => (
+						{eventTypes.map(({ id: r, name: label }) => (
 							<tr key={r}>
 								<th scope='row'>{label}</th>
 								{cols.map(([c, l, key]) => (

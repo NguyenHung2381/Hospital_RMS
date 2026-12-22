@@ -4,6 +4,7 @@ const { createCrudService } = require('../../shared/crudService');
 const { createCrudController } = require('../../shared/crudController');
 const { sql } = require('../../config/db');
 const { mountCrudRoutes } = require('./mountCrudRoutes');
+const seminarEventTypeService = require('./seminarEventTypeService');
 const { MODES: ATTENDANCE_MODES, DEFAULT_MODE } = require('../../utils/attendanceMode');
 const attendanceMethods = require('../../utils/attendanceMethods');
 
@@ -91,6 +92,13 @@ for (const [path, table] of Object.entries(TRAINING_CATALOG_TABLES)) {
 		updateRules: extraRules,
 	});
 }
+
+// Hình thức hội thảo / hội nghị — service riêng vì có mã hệ thống không được xoá
+mountCrudRoutes(router, '/seminar-event-types', createCrudController(seminarEventTypeService), {
+	resource: 'training_catalog',
+	createRules: [body('name').trim().notEmpty().withMessage('Tên không được để trống')],
+	updateRules: [body('name').optional().trim().notEmpty().withMessage('Tên không được để trống')],
+});
 
 // Danh mục quy đổi CME = 2 bảng cme_credit_groups (nhóm hoạt động) +
 // cme_credit_categories (loại hình, có công thức quy đổi group_id/

@@ -14,13 +14,12 @@ import {
 import m from '@/shared/components/Modal/Modal.module.css';
 import {
 	EMPTY_SEMINAR_FORM,
-	EVENT_TYPE_LABELS,
 	SCOPE_LABELS,
 	type Seminar,
-	type SeminarEventType,
 	type SeminarForm,
 	type SeminarScope,
 } from '../types/seminar.type';
+import { useSeminarEventTypes } from '../hooks/useSeminarEventTypes';
 import styles from '../pages/Seminar.module.css';
 import cs from './SeminarFormModal.module.css';
 import { SeminarLocationField } from './SeminarLocationField';
@@ -236,6 +235,7 @@ export function SeminarFormModal({
 	);
 	// Esc / bấm nền / X / Hủy hỏi lại khi form đã sửa (Modal `dirty`)
 	const dirty = useFormDirty(form);
+	const { types } = useSeminarEventTypes();
 	const [departments, setDepartments] = useState<Option[]>([]);
 	const [topics, setTopics] = useState<Option[]>([]);
 	const [fields, setFields] = useState<Option[]>([]);
@@ -506,12 +506,12 @@ export function SeminarFormModal({
 								value={form.event_type}
 								onChange={set('event_type')}
 							>
-								{(Object.keys(EVENT_TYPE_LABELS) as SeminarEventType[]).map((t) => (
+								{types.map((t) => (
 									<option
-										key={t}
-										value={t}
+										key={t.id}
+										value={t.id}
 									>
-										{EVENT_TYPE_LABELS[t]}
+										{t.name}
 									</option>
 								))}
 							</select>

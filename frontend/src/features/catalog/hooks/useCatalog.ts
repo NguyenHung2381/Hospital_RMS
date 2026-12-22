@@ -94,6 +94,13 @@ export const TAB_CONFIG: Record<
 		realtime: 'hospital_training_topic',
 		icon: TagSvg,
 	},
+	'seminar-event-types': {
+		label: 'Hình thức hội thảo',
+		subtitle: 'Danh mục hình thức hội thảo, hội nghị (hội nghị khoa học, tập huấn...)',
+		placeholder: 'VD: Hội nghị khoa học',
+		realtime: 'seminar_event_type',
+		icon: CalendarSvg,
+	},
 	'trainee-document-types': {
 		label: 'Loại giấy tờ',
 		subtitle: 'Giấy tờ trong hồ sơ học viên và loại khóa bắt buộc nộp (checklist hồ sơ)',
@@ -115,6 +122,7 @@ export const CATALOG_GROUPS: Record<CatalogGroup, { title: string; tabs: Catalog
 			'practice-forms',
 			'sending-units',
 			'hospital-training-topics',
+			'seminar-event-types',
 			// 'trainee-document-types' ẩn: hồ sơ học viên giờ chỉ là 1 file PDF, không chia loại giấy tờ
 		],
 		breadcrumb: 'Đào tạo',

@@ -58,6 +58,17 @@ export function useSeminarDetail(id: string) {
 
 	const participants: SeminarParticipant[] = seminar?.participants ?? [];
 
+	/** Ghi kết quả vừa lưu vào danh sách ngay, không chờ tải lại — nút không nhảy về trạng thái cũ */
+	const patchParticipants = useCallback((ids: string[], patch: Partial<SeminarParticipant>) => {
+		const set = new Set(ids);
+		setSeminar((s) =>
+			s && {
+				...s,
+				participants: s.participants?.map((p) => (set.has(p.id) ? { ...p, ...patch } : p)),
+			},
+		);
+	}, []);
+
 	const addOne = useCallback(
 		async (form: ParticipantForm) =>
 			(await run(async () => {
@@ -146,13 +157,21 @@ export function useSeminarDetail(id: string) {
 	const setStatus = useCallback(
 		async (ids: string[], status: 'issued' | 'signed') => {
 			if (!ids.length) return;
-			await run(async () => {
-				const res = await bulkCmeStatus(id, ids, status);
-				showToast('success', `Đã cập nhật ${res.updated} bản ghi`);
-				refresh();
-			}, 'Cập nhật thất bại');
+			const apply = (next: 'issued' | 'signed') =>
+				run(async () => {
+					const res = await bulkCmeStatus(id, ids, next);
+					patchParticipants(ids, { cme_status: next });
+					if (next === 'signed')
+						showToast('success', `Đã ký nhận ${res.updated} người`, {
+							label: 'Hoàn tác',
+							onClick: () => void apply('issued'),
+						});
+					else showToast('success', `Đã bỏ ký nhận ${res.updated} người`);
+					refresh();
+				}, 'Cập nhật thất bại');
+			await apply(status);
 		},
-		[run, id, refresh],
+		[run, id, refresh, patchParticipants],
 	);
 
 	return {
@@ -163,6 +182,7 @@ export function useSeminarDetail(id: string) {
 		notFound,
 		loadError,
 		refresh,
+		patchParticipants,
 		addOne,
 		editOne,
 		removeOne,

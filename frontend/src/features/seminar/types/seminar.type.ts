@@ -4,14 +4,6 @@ import type { SeminarCheckinMethod, SeminarMethods } from '../../../shared/utils
 // ─── Hội thảo / Hội nghị & CME ────────────────────────────────────────────────
 
 export type SeminarScope = 'external' | 'hosted';
-export type SeminarEventType =
-	| 'conference'
-	| 'sci_seminar'
-	| 'intl_seminar'
-	| 'sci_conference'
-	| 'sci_activity'
-	| 'training'
-	| 'other';
 export type ParticipationType =
 	| 'attendee'
 	| 'speaker'
@@ -24,16 +16,6 @@ export type CmeStatus = 'none' | 'pending' | 'issued' | 'signed';
 export const SCOPE_LABELS: Record<SeminarScope, string> = {
 	external: 'Đơn vị ngoài tổ chức (cử người dự)',
 	hosted: 'Bệnh viện tổ chức',
-};
-
-export const EVENT_TYPE_LABELS: Record<SeminarEventType, string> = {
-	conference: 'Hội nghị',
-	sci_seminar: 'Hội thảo khoa học',
-	intl_seminar: 'Hội thảo quốc tế',
-	sci_conference: 'Hội nghị khoa học',
-	sci_activity: 'Sinh hoạt khoa học',
-	training: 'Tập huấn',
-	other: 'Khác',
 };
 
 export const PARTICIPATION_LABELS: Record<ParticipationType, string> = {
@@ -128,7 +110,8 @@ export interface SeminarParticipant {
 export interface Seminar {
 	id: string;
 	title: string;
-	event_type: SeminarEventType;
+	/** Mã trong danh mục hình thức (useSeminarEventTypes) */
+	event_type: string;
 	/** Chỉ ở chi tiết: phương thức điểm danh dùng được theo loại hội nghị (hệ thống × loại) */
 	checkin_methods?: SeminarMethods;
 	event_type_raw: string | null;
@@ -274,7 +257,8 @@ export interface SeminarListResponse {
 
 export interface SeminarForm {
 	title: string;
-	event_type: SeminarEventType;
+	/** Mã trong danh mục hình thức (useSeminarEventTypes) */
+	event_type: string;
 	scope: SeminarScope;
 	location: string;
 	start_date: string;
@@ -527,7 +511,8 @@ export interface ParticipantImportResult {
 export interface SeminarListImportRow {
 	row: number;
 	title: string;
-	event_type: SeminarEventType;
+	/** Mã trong danh mục hình thức (useSeminarEventTypes) */
+	event_type: string;
 	event_type_raw: string | null;
 	scope: SeminarScope;
 	start_date: string | null;

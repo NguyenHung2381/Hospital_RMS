@@ -5,6 +5,9 @@ const assert = require('node:assert/strict');
 const { install } = require('../auth/fakeDb');
 
 install(async (text) => (/SELECT title, event_year FROM seminars/.test(text) ? [] : []));
+require('../../src/modules/catalog/seminarEventTypeService').labels = async () => ({
+	other: 'Khác',
+});
 const seminarService = require('../../src/modules/seminars/seminarService');
 const { httpError } = require('../../src/utils/httpError');
 const svc = require('../../src/modules/seminars/seminarListExcelService');

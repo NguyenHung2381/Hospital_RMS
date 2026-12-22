@@ -152,25 +152,16 @@ export function ParticipantDrawer({
 					title='Đăng ký & điểm danh'
 					icon={<ClipboardCheckSvg />}
 					actions={
-						<span className={s.statusGroup}>
-							{p.ticket_code && (
-								<button
-									type='button'
-									className={sem.btnGhost}
-									onClick={() => actions.showTicket(p)}
-									title='Mở lại vé khi người tham dự mất vé'
-								>
-									<QrSvg /> Vé QR
-								</button>
-							)}
-							{perms.canUpdate && (
-								<CheckinAction
-									p={p}
-									actions={actions}
-									canUpdate
-								/>
-							)}
-						</span>
+						p.ticket_code && (
+							<button
+								type='button'
+								className={sem.btnGhost}
+								onClick={() => actions.showTicket(p)}
+								title='Mở lại vé khi người tham dự mất vé'
+							>
+								<QrSvg /> Vé QR
+							</button>
+						)
 					}
 				>
 					<ol className={s.timeline}>
@@ -203,6 +194,16 @@ export function ParticipantDrawer({
 										}`
 									: undefined
 							}
+							action={
+								perms.canUpdate && (
+									<CheckinAction
+										p={p}
+										actions={actions}
+										canUpdate
+										hideStatus
+									/>
+								)
+							}
 						/>
 						<Step
 							done={!!p.test_done_at || submittedOnline(p)}
@@ -221,6 +222,7 @@ export function ParticipantDrawer({
 										p={p}
 										actions={actions}
 										canUpdate
+										hideStatus
 									/>
 								)
 							}
@@ -354,7 +356,7 @@ export function ParticipantDrawer({
 									onClick={() => actions.markSigned([p.id])}
 									disabled={busy}
 								>
-									<CheckSvg /> Đánh dấu đã ký
+									<CheckSvg /> Ký nhận
 								</button>
 							)}
 							{p.cme_certificate_no && (
