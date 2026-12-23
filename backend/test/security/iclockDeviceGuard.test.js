@@ -1,8 +1,8 @@
 // Rà bảo mật 2026-11-26 (phiên security) — S-01: máy chấm công /iclock chỉ nhận diện bằng
 // số serial (in trên tem máy, giao thức ADMS không có xác thực). Máy di chuyển, đổi IP liên
 // tục nhưng luôn ở trong mạng nội bộ của viện. Ba lớp:
-//   Lớp 1  chỉ nhận /iclock từ ICLOCK_ALLOWED_CIDRS (mặc định 192.168.0.0/16 — không gồm dải
-//          máy chủ 172.16.0.0/12); request mang IP của chính proxy (ICLOCK_PROXY_IPS) bị chặn
+//   Lớp 1  chỉ nhận /iclock từ ICLOCK_ALLOWED_CIDRS (mặc định 192.168.0.0/16 + 172.17.0.0/16 — không gồm
+//          LAN máy chủ 172.16.x); request mang IP của chính proxy (ICLOCK_PROXY_IPS) bị chặn
 //          (chưa nhận được IP thật ⇒ không cho qua). /iclock/ping vẫn mở (chỉ trả "OK").
 //   Lớp 2  cùng số serial gọi xen kẽ từ 2 IP (IP cũ quay lại ngay sau khi đổi) ⇒ có máy giả
 //          ⇒ tạm khoá máy + security_events. Máy chuyển chỗ (đổi IP 1 lần) không bị khoá.
@@ -113,11 +113,23 @@ test('S-01 lớp 1: IP ngoài mạng viện (Internet) bị chặn trước khi 
 			const r = await call('/cdata?SN=SNX1', '203.0.113.7');
 			assert.equal(r.status, 403);
 			assert.equal(handshakes, 0);
-			// Dải máy chủ 172.16.0.0/12 cũng không được gọi
+			// LAN máy chủ 172.16.x và mạng compose 172.18.x cũng không được gọi
 			assert.equal((await call('/cdata?SN=SNX1', '172.16.25.21')).status, 403);
+			assert.equal((await call('/cdata?SN=SNX1', '172.18.0.1')).status, 403);
 			assert.equal(handshakes, 0);
 		});
 		assert.ok(events.some((e) => e.eventType === 'iclock_ip_blocked' && e.ip === '203.0.113.7'));
+	} finally {
+		service.handshake = realHandshake;
+	}
+});
+
+test('S-01 lớp 1: máy chấm công ở dải 172.17.x được nhận theo mặc định', async () => {
+	service.handshake = async () => 'OK';
+	try {
+		await withServer(async (call) => {
+			assert.equal((await call('/cdata?SN=SNX3', '172.17.5.10')).status, 200);
+		});
 	} finally {
 		service.handshake = realHandshake;
 	}

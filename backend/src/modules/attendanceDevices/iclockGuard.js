@@ -4,8 +4,8 @@
  * Giao thức ADMS của máy (firmware Ver 6.60) không có xác thực: máy chỉ gửi số serial,
  * in trên tem máy. Máy di chuyển giữa các khoa nên IP đổi liên tục, nhưng luôn ở trong
  * mạng nội bộ của viện. Vì vậy:
- *   Lớp 1  ipGate — chỉ nhận /iclock từ ICLOCK_ALLOWED_CIDRS (mặc định 192.168.0.0/16;
- *          KHÔNG gồm dải máy chủ 172.16.0.0/12, Docker, 127.0.0.1). Request mang IP của
+ *   Lớp 1  ipGate — chỉ nhận /iclock từ ICLOCK_ALLOWED_CIDRS (mặc định 192.168.0.0/16 và 172.17.0.0/16;
+ *          KHÔNG gồm LAN máy chủ 172.16.x, mạng compose 172.18+, 127.0.0.1). Request mang IP của
  *          chính proxy (ICLOCK_PROXY_IPS) ⇒ backend chưa nhận được IP thật của máy
  *          (TRUSTED_PROXIES ở nginx chưa khai proxy) ⇒ chặn luôn, không cho qua.
  *   Lớp 2  ipChange — cùng số serial gọi xen kẽ từ 2 IP (IP cũ quay lại trong
@@ -22,7 +22,7 @@ const oneTimeToken = require('../../utils/oneTimeToken');
 const { normalizeIp } = require('../../utils/activityDescribe');
 const { ipAllowed, parseCidr, splitList } = require('../../utils/attendancePolicy');
 
-const DEFAULT_ALLOWED = '192.168.0.0/16';
+const DEFAULT_ALLOWED = '192.168.0.0/16,172.17.0.0/16';
 const BLOCK_LOG_SEC = 600; // mỗi IP bị chặn ghi security_events tối đa 1 lần / 10 phút
 // Trần chung cho MỌI IP (rà bảo mật NV03): ipGate chạy trước bộ giới hạn tốc độ, nên kẻ đổi IP
 // liên tục (cả dải IPv6) sẽ ghi 1 dòng security_events + 1 lần đếm cảnh báo cho mỗi IP mới.
