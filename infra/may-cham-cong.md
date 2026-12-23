@@ -111,7 +111,7 @@ Thấy chữ `OK` là proxy của viện đã chuyển đúng đường `/iclock
 
 Ai biết số serial của một máy đã duyệt và gọi được tới `/iclock/` thì lấy được mẫu vân tay, tạo được lượt chấm giả. Có ba lớp chặn:
 
-1. **Chỉ nhận từ mạng nội bộ.** Backend chỉ nhận `/iclock` từ dải `ICLOCK_ALLOWED_CIDRS` (mặc định `192.168.0.0/16`). Dải máy chủ `172.16.0.0/12`, Docker và Internet đều bị trả `403`. Riêng `/iclock/ping` vẫn mở (chỉ trả `OK`).
+1. **Chỉ nhận từ mạng nội bộ.** Backend chỉ nhận `/iclock` từ dải `ICLOCK_ALLOWED_CIDRS` (mặc định `192.168.0.0/16` và `172.17.0.0/16`). LAN máy chủ `172.16.x`, mạng compose `172.18.x` trở lên và Internet đều bị trả `403`. Riêng `/iclock/ping` vẫn mở (chỉ trả `OK`).
 2. **Tạm khoá khi một serial gửi từ hai nơi.** Máy chuyển chỗ chỉ đổi IP một lần. Nếu IP cũ lại gửi lên trong 10 phút sau khi đổi, tức có máy thứ hai dùng cùng serial, hệ thống chuyển máy sang **Tạm khoá**, ghi *Nhật ký bảo mật* và gửi email cảnh báo cho quản trị.
 3. **Giữ lệnh khi máy vừa đổi IP.** Trong 5 phút sau khi đổi IP, server chưa gửi lệnh (vân tay, tên học viên) xuống máy. Mỗi số serial gọi tối đa 240 lần/phút.
 
@@ -130,7 +130,7 @@ Các biến tuỳ chỉnh (`backend/.env.production`, khởi động lại backe
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `ICLOCK_ALLOWED_CIDRS` | `192.168.0.0/16` | Dải IP được gửi `/iclock`, cách nhau dấu phẩy. Nên thu hẹp về đúng các dải có đặt máy |
+| `ICLOCK_ALLOWED_CIDRS` | `192.168.0.0/16,172.17.0.0/16` | Dải IP được gửi `/iclock`, cách nhau dấu phẩy. Nên thu hẹp về đúng các dải có đặt máy |
 | `ICLOCK_PROXY_IPS` | (trống) | IP của proxy viện — request mang IP này bị chặn |
 | `ICLOCK_IP_FLIP_MIN` | `10` | IP cũ quay lại trong bấy nhiêu phút sau khi đổi IP ⇒ tạm khoá |
 | `ICLOCK_IP_HOLD_MIN` | `5` | Số phút giữ lệnh sau khi máy đổi IP |
