@@ -152,7 +152,7 @@ router.get(
 	asyncHandler(async (req, res) => success(res, await pinLinks.searchTrainees(req.query.q))),
 );
 
-// Body: { name?, location?, status?: 'active'|'disabled'|'pending', purpose?: 'training'|'seminar'|'both', name_ascii? }
+// Body: { name?, location?, status?: 'active'|'disabled'|'pending', purpose?: 'training'|'seminar'|'both', name_ascii?, allow_internet? }
 router.patch(
 	'/:id',
 	canManage,
@@ -163,6 +163,7 @@ router.patch(
 		body('status').optional().isIn(['active', 'disabled', 'pending']),
 		body('purpose').optional().isIn(PURPOSES),
 		body('name_ascii').optional().isBoolean().toBoolean(),
+		body('allow_internet').optional().isBoolean().toBoolean(),
 	],
 	validate,
 	asyncHandler(async (req, res) => {

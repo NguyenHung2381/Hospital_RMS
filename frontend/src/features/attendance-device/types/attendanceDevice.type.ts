@@ -12,6 +12,8 @@ export interface AttendanceDevice {
 	status: DeviceStatus;
 	purpose: DevicePurpose;
 	name_ascii: boolean;
+	/** Nhận máy từ mọi IP; máy chỉ gửi lượt chấm, không nhận học viên / vân tay */
+	allow_internet: boolean;
 	push_version: string | null;
 	firmware: string | null;
 	fp_algorithm: string | null;
@@ -39,6 +41,7 @@ export interface DeviceFormData {
 	location: string;
 	purpose: DevicePurpose;
 	name_ascii: boolean;
+	allow_internet: boolean;
 }
 
 export interface RematchResult {

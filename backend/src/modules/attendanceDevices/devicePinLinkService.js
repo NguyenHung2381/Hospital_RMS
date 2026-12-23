@@ -180,7 +180,7 @@ const getDevice = async (runner, id) => {
 		await runner
 			.request()
 			.input('id', sql.Int, id)
-			.query('SELECT id, status, purpose FROM attendance_devices WHERE id = @id')
+			.query('SELECT id, status, purpose, allow_internet FROM attendance_devices WHERE id = @id')
 	).recordset[0];
 	if (!d) throw httpError(404, 'Không tìm thấy máy chấm công');
 	return d;
@@ -313,7 +313,7 @@ const listPins = async (deviceId) => {
 const linkPins = async (deviceId, items, { deleteOld = true, actorId = null } = {}) => {
 	const pool = await getPool();
 	const device = await getDevice(pool, deviceId);
-	if (device.status !== 'active') throw httpError(409, 'Máy chưa được duyệt hoặc đang tắt');
+	commands.requireCommandable(device);
 	const settings = await getDeviceSettings();
 	const copy = canCopy(device, settings);
 	const list = items.map((i) => ({

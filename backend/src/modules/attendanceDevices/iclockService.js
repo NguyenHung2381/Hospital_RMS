@@ -77,6 +77,9 @@ const resolveDevice = async (sn, { ip: rawIp = null, pushVersion = null, info = 
 	const ip = normalizeIp(rawIp);
 	const pool = await getPool();
 	let device = await findDevice(pool, sn);
+	// Máy lạ từ Internet không được tạo dòng 'pending'
+	if (guard.isOutside(ip) && !device?.allow_internet)
+		throw new DeviceRejected('IP ngoài mạng của viện');
 	if (!device) {
 		const pending = (
 			await pool
@@ -96,7 +99,10 @@ const resolveDevice = async (sn, { ip: rawIp = null, pushVersion = null, info = 
 		broadcast('update', { entity: 'attendance_device' });
 		device = await findDevice(pool, sn);
 	}
-	const change = guard.ipChange(device, ip);
+	// IP công cộng đổi liên tục (nhiều đường truyền) ⇒ không dò trùng serial cho máy qua Internet
+	const change = device.allow_internet
+		? { changed: false, conflict: false }
+		: guard.ipChange(device, ip);
 	if (change.conflict && device.status === 'active') {
 		await suspendForConflict(pool, device, ip);
 		throw new DeviceRejected(`Máy ${sn} tạm khoá: số serial đang được dùng ở hai nơi`);
@@ -194,6 +200,9 @@ const receive = async (sn, query, body, ip) => {
 		await setStamp(device.id, 'attlog_stamp', query.Stamp ?? query.stamp);
 		return `OK: ${n}`;
 	}
+	// Máy qua Internet chỉ được gửi lượt chấm: nhận vân tay từ đây thì máy giả tráo được vân tay
+	// và hệ thống chép sang máy khác. Không lưu stamp ⇒ tắt chế độ này máy tự gửi lại phần đã bỏ.
+	if (device.allow_internet) return 'OK';
 	if (['OPERLOG', 'BIODATA', 'USERINFO', 'FINGERTMP'].includes(table)) {
 		const parsed = protocol.parseOperlog(body);
 		await fingerprints().saveFromDevice(device, parsed.fingers);
@@ -228,7 +237,7 @@ const getRequest = async (sn, query, ip) => {
 	const info = protocol.parseInfo(query.INFO);
 	const device = await resolveDevice(sn, { ip, info });
 	if (info) logRaw(sn, 'INFO', query.INFO);
-	if (device.status !== 'active') return 'OK';
+	if (device.status !== 'active' || device.allow_internet) return 'OK';
 	// Máy vừa đổi IP: chưa giao lệnh (mẫu vân tay, thông tin học viên). Nếu là máy giả, máy
 	// thật gọi lại trong lúc giữ ⇒ resolveDevice tạm khoá trước khi lệnh bị lấy mất.
 	if (device.ip_hold) return 'OK';
@@ -251,7 +260,7 @@ const deviceCmd = async (sn, body, ip) => {
 	// không thuộc lần giao nào — bỏ qua. Lệnh 'sent' trước khi đổi IP sẽ được requeueStale
 	// gửi lại, máy giả không "tiêu" được hàng đợi của máy thật.
 	requireActive(device);
-	if (device.ip_hold) return 'OK';
+	if (device.ip_hold || device.allow_internet) return 'OK';
 	const results = protocol.parseDeviceCmdResult(body);
 	const done = await commands.complete(device.id, results);
 	const failed = done.filter((c) => c.status === 'failed');

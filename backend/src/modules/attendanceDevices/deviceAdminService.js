@@ -25,7 +25,7 @@ const listDevices = async () => {
 	const pool = await getPool();
 	return (
 		await pool.request().query(`
-      SELECT d.id, d.serial_no, d.name, d.location, d.status, d.purpose, d.name_ascii, d.push_version,
+      SELECT d.id, d.serial_no, d.name, d.location, d.status, d.purpose, d.name_ascii, d.allow_internet, d.push_version,
              d.firmware, d.fp_algorithm, d.last_seen_at, d.last_ip, d.user_count, d.fp_count, d.att_count,
              d.created_at, d.suspended_at, d.suspend_reason,
              (SELECT COUNT(*) FROM attendance_device_users u WHERE u.device_id = d.id) AS synced_users,
@@ -47,7 +47,7 @@ const listDevices = async () => {
 
 const getDevice = async (id) => pinLinks.getDevice(await getPool(), id);
 
-/** @param {{ name?: string|null, location?: string|null, status?: string, purpose?: string, name_ascii?: boolean }} data */
+/** @param {{ name?: string|null, location?: string|null, status?: string, purpose?: string, name_ascii?: boolean, allow_internet?: boolean }} data */
 const updateDevice = async (id, data, actorId) => {
 	const before = await getDevice(id);
 	if (data.purpose !== undefined && !PURPOSES.includes(data.purpose))
@@ -72,12 +72,16 @@ const updateDevice = async (id, data, actorId) => {
 		);
 	if (data.purpose !== undefined) add('purpose', sql.VarChar(10), data.purpose);
 	if (data.name_ascii !== undefined) add('name_ascii', sql.Bit, !!data.name_ascii);
+	if (data.allow_internet !== undefined) add('allow_internet', sql.Bit, !!data.allow_internet);
 	if (!sets.length) return;
+	const allowInternet = data.allow_internet ?? before.allow_internet;
+	const internetChanged = !!allowInternet !== !!before.allow_internet;
 	await withActorTransaction(actorId, async (tx) => {
 		const req = tx.request().input('id', sql.Int, id).input('actor_id', sql.VarChar(20), actorId);
 		for (const [n, t, v] of inputs) req.input(n, t, v);
 		await req.query(`UPDATE attendance_devices SET ${sets.join(', ')},
         updated_at = ${nowSql}, updated_by = @actor_id WHERE id = @id`);
+		if (internetChanged && allowInternet) await commands.cancelAll(id, tx);
 	});
 	broadcast('update', { entity: 'attendance_device' });
 	const purposeChanged = data.purpose !== undefined && data.purpose !== before.purpose;
@@ -91,10 +95,11 @@ const updateDevice = async (id, data, actorId) => {
 		if (
 			before.status === 'pending' &&
 			isTrainingPurpose(purpose) &&
+			!allowInternet &&
 			(await getDeviceSettings()).fpSync
 		)
 			await commands.queueCheck(id, actorId);
-	} else if (data.name_ascii !== undefined || purposeChanged) sync.requestSync();
+	} else if (data.name_ascii !== undefined || purposeChanged || internetChanged) sync.requestSync();
 	// Máy quay lại dùng cho đào tạo / bắt đầu dùng cho hội nghị ⇒ ghép lại lượt chấm gần đây đã
 	// bị bỏ qua vì mục đích máy (chạy nền — có thể tới vài nghìn lượt)
 	const gained = (is) => is(purpose) && !is(before.purpose);
@@ -267,19 +272,16 @@ const listCommands = async (q) => {
 	return rows;
 };
 
-const requireActive = async (id) => {
-	const d = await getDevice(id);
-	if (d.status !== 'active') throw httpError(409, 'Máy chưa được duyệt hoặc đang tắt');
-};
+const requireCommandable = async (id) => commands.requireCommandable(await getDevice(id));
 
 const resync = async (id, actorId) => {
-	await requireActive(id);
+	await requireCommandable(id);
 	return sync.resyncDevice(id, actorId);
 };
 
 /** Kéo lại lượt chấm trong khoảng ngày (giờ VN) — máy gửi lại, trùng thì bỏ qua */
 const pullAttlog = async (id, from, to, actorId) => {
-	await requireActive(id);
+	await requireCommandable(id);
 	const start = parseVnWall(from, '00:00:00');
 	const end = parseVnWall(to, '23:59:59');
 	if (!(start <= end)) throw httpError(400, 'Khoảng ngày không hợp lệ');
@@ -292,7 +294,7 @@ const pullAttlog = async (id, from, to, actorId) => {
 
 /** Nút "Lấy vân tay có sẵn trên máy" */
 const pullFingerprints = async (id, actorId) => {
-	await requireActive(id);
+	await requireCommandable(id);
 	return commands.queueCheck(id, actorId);
 };
 
@@ -307,7 +309,7 @@ const pushTrainees = async (traineeIds, actorId) => {
 		await pool
 			.request()
 			.query(
-				`SELECT COUNT(*) AS n FROM attendance_devices d WHERE d.status = 'active' AND ${trainingDeviceSql('d')}`,
+				`SELECT COUNT(*) AS n FROM attendance_devices d WHERE d.status = 'active' AND NOT d.allow_internet AND ${trainingDeviceSql('d')}`,
 			)
 	).recordset[0].n;
 	if (!Number(active)) throw httpError(409, 'Chưa có máy chấm công học viên nào đang hoạt động');

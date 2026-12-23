@@ -6,6 +6,7 @@
 // Máy chỉ dành cho hội nghị (purpose = 'seminar', devicePurpose.js) "cần có" = rỗng.
 // Học viên quản trị đã xoá tay khỏi 1 máy (attendance_device_blocks — deviceDataService) không
 // thuộc "cần có" của máy đó tới khi bấm "Đẩy lại".
+// Máy bật allow_internet chỉ gửi lượt chấm lên ⇒ không đồng bộ.
 // Chỉ xóa khỏi máy học viên do server gửi xuống — người dùng khác trên máy (nhân viên
 // do phần mềm khác thêm) không bao giờ bị đụng tới.
 const { getPool, sql, withTransaction, lockResource } = require('../../config/db');
@@ -160,7 +161,7 @@ const reconcile = async ({ deviceId, actorId = null } = {}) => {
 		const devices = (
 			await devReq.query(
 				`SELECT id, serial_no, name_ascii, push_version, fp_algorithm, purpose FROM attendance_devices
-         WHERE status = 'active'${deviceId ? ' AND id = @id' : ''}`,
+         WHERE status = 'active' AND NOT allow_internet${deviceId ? ' AND id = @id' : ''}`,
 			)
 		).recordset;
 		if (!devices.length) return { queued: 0 };

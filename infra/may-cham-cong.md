@@ -136,6 +136,13 @@ Các biến tuỳ chỉnh (`backend/.env.production`, khởi động lại backe
 | `ICLOCK_IP_HOLD_MIN` | `5` | Số phút giữ lệnh sau khi máy đổi IP |
 | `ICLOCK_SN_RATE_LIMIT` | `240` | Số lượt gọi tối đa mỗi phút của một số serial |
 
+**Máy đặt ở mạng chỉ ra Internet** (vd. Wi-Fi `172.17.x`: máy tới server bằng IP công cộng nên bị `403`). Nên nhờ IT mở đường nội bộ từ mạng đó tới proxy của viện, không NAT. Không làm được thì vào trang *Máy chấm công → Sửa*, bật **Cho phép qua Internet** cho riêng máy đó:
+
+- Máy phải đã được duyệt (máy lạ từ Internet không tự hiện ở *Chờ duyệt*). Có hiệu lực sau khoảng 30 giây.
+- Máy **chỉ gửi lượt chấm**. Tên và vân tay học viên không được gửi xuống, vân tay máy gửi lên bị bỏ. Nhập học viên và đăng ký vân tay ngay trên máy, mã người dùng theo mục 4.4; người hết khoá phải xoá tay trên máy.
+- Rủi ro chấp nhận khi bật: ai biết số serial đều gửi được lượt chấm giả từ bên ngoài, và máy này không còn được dò trùng serial.
+- Tắt đi thì máy trở lại bình thường: phải vào từ mạng nội bộ, học viên được đồng bộ lại.
+
 **Máy bị Tạm khoá:** máy giữ lượt chấm trong máy, không mất. Quản trị kiểm tra máy thật vẫn ở đúng chỗ, tìm thiết bị lạ theo hai IP ghi ở dòng lý do, rồi bấm **Mở khoá**. Máy giả còn gửi thì máy sẽ bị khoá lại.
 
 Còn hở: người **trong mạng viện** biết số serial vẫn giả được máy lúc máy thật đang tắt (vd. ban đêm). Muốn chặn hẳn cần mã bí mật riêng cho từng máy (chưa làm, phải thử trên máy thật).

@@ -2,12 +2,23 @@
 // server trả các lệnh 'pending' (đánh dấu 'sent'); máy làm xong báo /iclock/devicecmd.
 const { getPool, sql, jsonValues } = require('../../config/db');
 const { broadcast } = require('../events/eventService');
+const { httpError } = require('../../utils/httpError');
 const { CHECK_COMMAND } = require('./iclockProtocol');
 const { utcNowSql } = require('../../utils/dbTime');
 
 const BATCH = 20; // lệnh mỗi lần máy hỏi — lệnh vân tay khá dài
 const MAX_ATTEMPTS = 3;
 const SENT_TIMEOUT_MIN = 10;
+
+/** Chặn thao tác cần gửi lệnh khi máy không nhận lệnh (chưa duyệt / tắt / chỉ gửi qua Internet) */
+const requireCommandable = (device) => {
+	if (device.status !== 'active') throw httpError(409, 'Máy chưa được duyệt hoặc đang tắt');
+	if (device.allow_internet)
+		throw httpError(
+			409,
+			'Máy đang bật "Cho phép qua Internet" nên chỉ gửi lượt chấm, không nhận lệnh',
+		);
+};
 
 /**
  * Xếp lệnh cho 1 máy.
@@ -118,6 +129,12 @@ const cancelPending = async (deviceId, kinds, runner = null) => {
       WHERE device_id = @device_id AND status = 'pending' AND kind IN ${jsonValues('@kinds')}`);
 };
 
+/** Hủy mọi lệnh chưa xong — máy chuyển sang chỉ gửi qua Internet */
+const cancelAll = (deviceId, runner) =>
+	runner.request().input('device_id', sql.Int, deviceId).query(`
+      UPDATE attendance_device_commands SET status = 'cancelled'
+      WHERE device_id = @device_id AND status IN ('pending', 'sent')`);
+
 /** Xóa lịch sử lệnh đã xong quá 90 ngày */
 const purgeOld = async () => {
 	const pool = await getPool();
@@ -128,12 +145,14 @@ const purgeOld = async () => {
 };
 
 module.exports = {
+	requireCommandable,
 	enqueue,
 	queueCheck,
 	takePending,
 	complete,
 	requeueStale,
 	cancelPending,
+	cancelAll,
 	purgeOld,
 	BATCH,
 };
