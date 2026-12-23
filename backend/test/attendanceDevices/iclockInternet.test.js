@@ -1,6 +1,6 @@
 // Máy chấm công bật "Cho phép qua Internet" (attendance_devices.allow_internet): được gọi từ IP
-// công cộng nhưng CHỈ gửi được lượt chấm. Giao thức không có mật khẩu nên phải chắc: máy khác
-// vẫn bị chặn, không lệnh (tên, vân tay) nào ra ngoài, vân tay gửi lên không được lưu.
+// công cộng, gửi lượt chấm và nhận tên học viên. Giao thức không có mật khẩu nên phải chắc: máy
+// khác vẫn bị chặn, vân tay không đi qua Internet theo cả hai chiều.
 process.env.REDIS_PORT = '1';
 process.env.LOG_LEVEL = 'silent';
 process.env.JWT_SECRET = 'test-secret';
@@ -37,13 +37,28 @@ const log = install(async (text) => {
 	if (/FROM attendance_devices WHERE id = @id/.test(text)) return [{ ...device }];
 	if (/UPDATE attendance_devices SET\s+last_seen_at/.test(text)) return [{ ...device }];
 	if (/INSERT INTO attendance_punches/.test(text)) return [{ id: 9 }];
+	if (/FROM attendance_devices\s+WHERE status = 'active'/.test(text)) return [{ ...device }];
 	return [];
 });
 
 const savedFingers = [];
+const PIN = '20270001';
+require('../../src/config/db').lockResource = async () => true;
+require('../../src/utils/deviceSettings').getDeviceSettings = async () => ({
+	cleanupDays: 30,
+	fpSync: true,
+});
+require('../../src/modules/attendanceDevices/desiredTrainees').desiredTrainees = async () => [
+	{ trainee_id: `HV${PIN}`, full_name: 'Nguyễn Văn A' },
+];
 const matched = [];
 const M = '../../src/modules/attendanceDevices/';
 require(`${M}fingerprintService`).saveFromDevice = async (_d, f) => savedFingers.push(f);
+const fp = require(`${M}fingerprintService`);
+fp.fingerMeta = async () => new Map([[`HV${PIN}`, [{ fingerIndex: 0, hash: 'h', algo: null }]]]);
+fp.loadTemplates = async () => ({
+	get: async () => ({ size: 4, valid: 1, template: 'A'.repeat(200) }),
+});
 require(`${M}punchMatcher`).matchPunches = async (ids) => matched.push(ids);
 require(`${M}deviceSyncService`).requestSync = () => {};
 require('../../src/modules/audit/securityEventService').log = async () => {};
@@ -110,13 +125,37 @@ test('Vân tay gửi lên bị bỏ, không ghi stamp (tắt chế độ này m�
 	assert.equal(ran(/SET operlog_stamp/), 0);
 });
 
-test('Không giao lệnh và không nhận kết quả lệnh, kể cả khi gọi từ mạng viện', async () => {
-	reset();
+test('Chỉ giao lệnh thêm / xóa học viên, kể cả khi gọi từ mạng viện', async () => {
 	for (const ip of [PUBLIC_A, LAN]) {
-		assert.equal(await service.getRequest(SN, {}, ip), 'OK');
-		assert.equal(await service.deviceCmd(SN, 'ID=1&Return=0', ip), 'OK');
+		reset();
+		await service.getRequest(SN, {}, ip);
+		const take = log.filter((q) => /SET status = 'sent'/.test(q.text));
+		assert.equal(take.length, 1);
+		assert.match(take[0].text, /AND kind IN \('user_upsert', 'user_delete'\)/);
 	}
-	assert.equal(ran(/attendance_device_commands/), 0);
+	// Máy thường vẫn nhận mọi lệnh
+	reset({ allow_internet: false, last_ip: LAN, prev_ip: null });
+	await service.getRequest(SN, {}, LAN);
+	const take = log.find((q) => /SET status = 'sent'/.test(q.text));
+	assert.doesNotMatch(take.text, /kind IN/);
+});
+
+test('Đồng bộ: xếp lệnh tên, không xếp lệnh vân tay', async () => {
+	const sync = require(`${M}deviceSyncService`);
+	for (const [allow, kinds] of [
+		[true, ['user_upsert']],
+		[false, ['user_upsert', 'fp_upsert']],
+	]) {
+		reset({ allow_internet: allow });
+		assert.equal((await sync.reconcile()).queued, kinds.length);
+		const rows = log
+			.filter((q) => /INSERT INTO attendance_device_commands/.test(q.text))
+			.flatMap((q) => JSON.parse(q.inputs.rows));
+		assert.deepEqual(
+			rows.map((r) => r.kind),
+			kinds,
+		);
+	}
 });
 
 test('Bật chế độ ⇒ hủy lệnh đang chờ; thao tác cần gửi lệnh bị từ chối', async () => {
@@ -127,6 +166,7 @@ test('Bật chế độ ⇒ hủy lệnh đang chờ; thao tác cần gửi lệ
 	await admin.updateDevice(1, { allow_internet: true, name: 'A' }, 'U1');
 	assert.equal(ran(/attendance_device_commands/), 0);
 	await assert.rejects(admin.pullFingerprints(1, 'U1'), { statusCode: 409 });
+	await admin.resync(1, 'U1'); // gửi lại danh sách học viên thì được
 });
 
 test('Chào hỏi: máy qua Internet chỉ được yêu cầu gửi lượt chấm', () => {

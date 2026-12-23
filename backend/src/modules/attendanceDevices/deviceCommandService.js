@@ -10,13 +10,17 @@ const BATCH = 20; // lệnh mỗi lần máy hỏi — lệnh vân tay khá dài
 const MAX_ATTEMPTS = 3;
 const SENT_TIMEOUT_MIN = 10;
 
-/** Chặn thao tác cần gửi lệnh khi máy không nhận lệnh (chưa duyệt / tắt / chỉ gửi qua Internet) */
-const requireCommandable = (device) => {
+const requireActive = (device) => {
 	if (device.status !== 'active') throw httpError(409, 'Máy chưa được duyệt hoặc đang tắt');
+};
+
+/** Chặn thao tác cần lệnh ngoài thêm / xóa học viên: máy qua Internet không nhận (takePending) */
+const requireCommandable = (device) => {
+	requireActive(device);
 	if (device.allow_internet)
 		throw httpError(
 			409,
-			'Máy đang bật "Cho phép qua Internet" nên chỉ gửi lượt chấm, không nhận lệnh',
+			'Máy đang bật "Cho phép qua Internet" nên chỉ nhận danh sách học viên, không nhận lệnh này',
 		);
 };
 
@@ -65,8 +69,13 @@ const queueCheck = async (deviceId, actorId = null) => {
 	return true;
 };
 
-/** Lấy lệnh chờ của máy (cũ trước) và đánh dấu đã gửi */
-const takePending = async (deviceId) => {
+/**
+ * Lấy lệnh chờ của máy (cũ trước) và đánh dấu đã gửi.
+ * @param {number} deviceId
+ * @param {{ usersOnly?: boolean }} [opts] usersOnly: máy qua Internet — chỉ giao lệnh thêm / xóa
+ *   học viên; mẫu vân tay không bao giờ ra ngoài mạng viện dù còn lệnh trong hàng đợi
+ */
+const takePending = async (deviceId, { usersOnly = false } = {}) => {
 	const pool = await getPool();
 	const r = await pool.request().input('device_id', sql.Int, deviceId).input('n', sql.Int, BATCH)
 		.query(`
@@ -74,6 +83,7 @@ const takePending = async (deviceId) => {
       SET status = 'sent', sent_at = ${utcNowSql}, attempts = c.attempts + 1
       WHERE c.id IN (SELECT id FROM attendance_device_commands
                      WHERE device_id = @device_id AND status = 'pending'
+                       ${usersOnly ? "AND kind IN ('user_upsert', 'user_delete')" : ''}
                      ORDER BY id LIMIT @n FOR UPDATE SKIP LOCKED)
       RETURNING c.id, c.command`);
 	return r.recordset.sort((a, b) => a.id - b.id);
@@ -129,7 +139,7 @@ const cancelPending = async (deviceId, kinds, runner = null) => {
       WHERE device_id = @device_id AND status = 'pending' AND kind IN ${jsonValues('@kinds')}`);
 };
 
-/** Hủy mọi lệnh chưa xong — máy chuyển sang chỉ gửi qua Internet */
+/** Hủy mọi lệnh chưa xong — máy chuyển sang chế độ qua Internet (đồng bộ sau đó xếp lại phần tên) */
 const cancelAll = (deviceId, runner) =>
 	runner.request().input('device_id', sql.Int, deviceId).query(`
       UPDATE attendance_device_commands SET status = 'cancelled'
@@ -145,6 +155,7 @@ const purgeOld = async () => {
 };
 
 module.exports = {
+	requireActive,
 	requireCommandable,
 	enqueue,
 	queueCheck,

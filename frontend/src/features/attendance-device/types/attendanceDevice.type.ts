@@ -12,7 +12,7 @@ export interface AttendanceDevice {
 	status: DeviceStatus;
 	purpose: DevicePurpose;
 	name_ascii: boolean;
-	/** Nhận máy từ mọi IP; máy chỉ gửi lượt chấm, không nhận học viên / vân tay */
+	/** Nhận máy từ mọi IP; chỉ đồng bộ tên học viên, không đồng bộ vân tay */
 	allow_internet: boolean;
 	push_version: string | null;
 	firmware: string | null;
