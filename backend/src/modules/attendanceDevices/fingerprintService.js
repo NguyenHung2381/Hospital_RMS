@@ -35,7 +35,9 @@ const parseHashes = (s) => {
  * (attendance_device_users.fp_hashes) để không gửi ngược lại. Trả số mẫu mới/đổi.
  * Mã cũ đã ghép với học viên (devicePinLinkService) ⇒ lưu thành vân tay của học viên đó nhưng
  * KHÔNG ghi là máy nguồn đã có (mã học viên trên máy chưa có ngón này ⇒ đồng bộ chép xuống).
- * @param {{ id: number, fp_algorithm: string|null, purpose?: string }} device
+ * Máy qua Internet chỉ thêm ngón chưa có, không đè mẫu đã lưu: giao thức không có mật khẩu, máy
+ * giả không được tráo vân tay của học viên.
+ * @param {{ id: number, fp_algorithm: string|null, purpose?: string, allow_internet?: boolean }} device
  * @param {{ pin: string, fingerIndex: number, size: number|null, valid: number, template: string, majorVer: string|null }[]} fingers
  */
 const saveFromDevice = async (device, fingers) => {
@@ -71,6 +73,7 @@ const saveFromDevice = async (device, fingers) => {
 			.input('size', sql.Int, f.size)
 			.input('valid', sql.SmallInt, f.valid)
 			.input('algo', sql.VarChar(20), f.majorVer || device.fp_algorithm || null)
+			.input('add_only', sql.Bit, !!device.allow_internet)
 			.input('device_id', sql.Int, device.id).query(`
         INSERT INTO trainee_fingerprints AS tgt
           (trainee_id, finger_index, template_enc, template_hash, size, valid, algo_version, source_device_id)
@@ -80,7 +83,7 @@ const saveFromDevice = async (device, fingers) => {
           size = EXCLUDED.size, valid = EXCLUDED.valid, algo_version = EXCLUDED.algo_version,
           source_device_id = EXCLUDED.source_device_id,
           updated_at = ${nowSql}
-        WHERE tgt.template_hash <> EXCLUDED.template_hash
+        WHERE tgt.template_hash <> EXCLUDED.template_hash AND NOT CAST(@add_only AS boolean)
         RETURNING trainee_id`);
 		if (r.recordset.length) changed += 1;
 		if (link) {

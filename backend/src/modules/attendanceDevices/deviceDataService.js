@@ -201,7 +201,7 @@ const listPeople = async (deviceId) => {
 const refreshPeople = async (deviceId, actorId) => {
 	const pool = await getPool();
 	const d = await loadDevice(pool, deviceId);
-	commands.requireCommandable(d);
+	commands.requireActive(d);
 	return commands.queueCheck(deviceId, actorId);
 };
 

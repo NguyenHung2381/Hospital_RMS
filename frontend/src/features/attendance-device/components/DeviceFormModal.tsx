@@ -108,8 +108,8 @@ export function DeviceFormModal({
 			/>
 			{form.allow_internet && (
 				<p className={styles.modalNote}>
-					<strong>Vân tay không được đồng bộ.</strong> Tên học viên tự xuống máy, còn vân tay phải đăng ký ngay trên
-					máy. Ai biết số serial in trên máy đều có thể lấy họ tên, mã học viên và gửi lượt chấm giả từ bên ngoài; hệ
+					<strong>Không gửi vân tay xuống máy.</strong> Tên học viên tự xuống máy, còn vân tay phải đăng ký ngay trên
+					máy; hệ thống chỉ nhận vân tay từ máy khi bấm <em>Lấy vân tay từ máy</em>. Ai biết số serial in trên máy đều có thể lấy họ tên, mã học viên và gửi lượt chấm giả từ bên ngoài; hệ
 					thống không tự phát hiện máy trùng serial.
 				</p>
 			)}

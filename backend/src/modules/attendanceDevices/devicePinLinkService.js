@@ -212,8 +212,12 @@ const findLink = async (runner, deviceId, pin, linkId = null, { lock = false } =
 	return { ...link, id: Number(link.id) };
 };
 
-/** Có chép vân tay cho mã ghép ở máy này không (máy đào tạo + bật đồng bộ vân tay) */
-const canCopy = (device, settings) => settings.fpSync && isTrainingPurpose(device.purpose);
+/**
+ * Có chép vân tay cho mã ghép ở máy này không (máy đào tạo + bật đồng bộ vân tay). Máy qua
+ * Internet không nhận vân tay gửi xuống ⇒ chỉ ghép lượt chấm, giữ mã cũ.
+ */
+const canCopy = (device, settings) =>
+	settings.fpSync && isTrainingPurpose(device.purpose) && !device.allow_internet;
 
 /**
  * Danh sách mã trên máy KHÔNG tự khớp học viên (tên khai trên máy, lượt chấm chưa nhận ra)
@@ -313,7 +317,7 @@ const listPins = async (deviceId) => {
 const linkPins = async (deviceId, items, { deleteOld = true, actorId = null } = {}) => {
 	const pool = await getPool();
 	const device = await getDevice(pool, deviceId);
-	commands.requireCommandable(device);
+	commands.requireActive(device);
 	const settings = await getDeviceSettings();
 	const copy = canCopy(device, settings);
 	const list = items.map((i) => ({

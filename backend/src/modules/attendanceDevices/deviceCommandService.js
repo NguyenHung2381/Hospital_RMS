@@ -9,18 +9,19 @@ const { utcNowSql } = require('../../utils/dbTime');
 const BATCH = 20; // lệnh mỗi lần máy hỏi — lệnh vân tay khá dài
 const MAX_ATTEMPTS = 3;
 const SENT_TIMEOUT_MIN = 10;
+const UPLOAD_WINDOW_MIN = 30; // máy qua Internet: nhận người dùng + vân tay trong bao lâu sau CHECK
 
 const requireActive = (device) => {
 	if (device.status !== 'active') throw httpError(409, 'Máy chưa được duyệt hoặc đang tắt');
 };
 
-/** Chặn thao tác cần lệnh ngoài thêm / xóa học viên: máy qua Internet không nhận (takePending) */
+/** Chặn xóa người dùng / dữ liệu trên máy qua Internet (takePending không giao các lệnh đó) */
 const requireCommandable = (device) => {
 	requireActive(device);
 	if (device.allow_internet)
 		throw httpError(
 			409,
-			'Máy đang bật "Cho phép qua Internet" nên chỉ nhận danh sách học viên, không nhận lệnh này',
+			'Máy đang bật "Cho phép qua Internet" nên không xóa người dùng, dữ liệu trên máy từ xa được',
 		);
 };
 
@@ -69,13 +70,28 @@ const queueCheck = async (deviceId, actorId = null) => {
 	return true;
 };
 
+/** Quản trị vừa yêu cầu máy gửi lại người dùng + vân tay (CHECK đã giao trong UPLOAD_WINDOW_MIN phút) */
+const uploadRequested = async (deviceId) => {
+	const pool = await getPool();
+	const r = await pool
+		.request()
+		.input('id', sql.Int, deviceId)
+		.input('cmd', sql.VarChar(20), CHECK_COMMAND)
+		.input('min', sql.Int, UPLOAD_WINDOW_MIN).query(`
+      SELECT 1 AS x FROM attendance_device_commands
+      WHERE device_id = @id AND command = @cmd AND status <> 'cancelled'
+        AND sent_at > ${utcNowSql} - make_interval(mins => @min)
+      LIMIT 1`);
+	return r.recordset.length > 0;
+};
+
 /**
  * Lấy lệnh chờ của máy (cũ trước) và đánh dấu đã gửi.
  * @param {number} deviceId
- * @param {{ usersOnly?: boolean }} [opts] usersOnly: máy qua Internet — chỉ giao lệnh thêm / xóa
- *   học viên; mẫu vân tay không bao giờ ra ngoài mạng viện dù còn lệnh trong hàng đợi
+ * @param {{ viaInternet?: boolean }} [opts] viaInternet: chỉ giao lệnh thêm / xóa học viên, kéo
+ *   lượt chấm, CHECK ('other'); mẫu vân tay không bao giờ gửi ra ngoài dù còn lệnh trong hàng đợi
  */
-const takePending = async (deviceId, { usersOnly = false } = {}) => {
+const takePending = async (deviceId, { viaInternet = false } = {}) => {
 	const pool = await getPool();
 	const r = await pool.request().input('device_id', sql.Int, deviceId).input('n', sql.Int, BATCH)
 		.query(`
@@ -83,7 +99,7 @@ const takePending = async (deviceId, { usersOnly = false } = {}) => {
       SET status = 'sent', sent_at = ${utcNowSql}, attempts = c.attempts + 1
       WHERE c.id IN (SELECT id FROM attendance_device_commands
                      WHERE device_id = @device_id AND status = 'pending'
-                       ${usersOnly ? "AND kind IN ('user_upsert', 'user_delete')" : ''}
+                       ${viaInternet ? "AND kind IN ('user_upsert', 'user_delete', 'query_attlog', 'other')" : ''}
                      ORDER BY id LIMIT @n FOR UPDATE SKIP LOCKED)
       RETURNING c.id, c.command`);
 	return r.recordset.sort((a, b) => a.id - b.id);
@@ -159,6 +175,7 @@ module.exports = {
 	requireCommandable,
 	enqueue,
 	queueCheck,
+	uploadRequested,
 	takePending,
 	complete,
 	requeueStale,
