@@ -13,9 +13,12 @@
  *          Máy chuyển chỗ chỉ đổi IP 1 lần rồi ở yên ⇒ không bị coi là giả.
  *   Lớp 3  ICLOCK_IP_HOLD_MIN phút sau khi đổi IP chưa giao lệnh (mẫu vân tay, thông tin
  *          học viên): nếu đó là máy giả, máy thật gọi lại trong lúc giữ ⇒ lớp 2 khoá trước.
+ * Ngoại lệ: máy quản trị bật allow_internet (đặt ở mạng chỉ ra Internet) được gọi từ mọi IP,
+ * bỏ lớp 2, và chỉ gửi được lượt chấm: không nhận lệnh, vân tay gửi lên bị bỏ (iclockService).
  * Biến đọc lúc chạy (như ICLOCK_DEBUG_RAW) — xem backend/.env.example, infra/may-cham-cong.md.
  */
 const net = require('net');
+const { getPool } = require('../../config/db');
 const logger = require('../../config/logger');
 const securityEvents = require('../audit/securityEventService');
 const oneTimeToken = require('../../utils/oneTimeToken');
@@ -105,13 +108,44 @@ const logBlocked = async (ip, sn, reason) => {
 	});
 };
 
+/** IP ngoài ICLOCK_ALLOWED_CIDRS (không có IP ⇒ ipGate đã chặn) */
+const isOutside = (rawIp) => {
+	const ip = normalizeIp(rawIp);
+	return !!ip && !ipAllowed(ip, policy().ranges);
+};
+
+// Serial được gọi từ Internet. Nhớ 30 giây để request lạ không kéo theo truy vấn CSDL (ipGate
+// chạy trước bộ giới hạn tốc độ); iclockService đọc lại cột này trong CSDL ở từng request.
+const INTERNET_TTL_MS = 30 * 1000;
+const internet = { at: 0, serials: new Set() };
+const allowedFromInternet = async (sn) => {
+	if (Date.now() - internet.at >= INTERNET_TTL_MS) {
+		internet.at = Date.now();
+		try {
+			const r = await (
+				await getPool()
+			)
+				.request()
+				.query(
+					"SELECT serial_no FROM attendance_devices WHERE allow_internet AND status = 'active'",
+				);
+			internet.serials = new Set(r.recordset.map((d) => d.serial_no));
+		} catch (e) {
+			internet.serials = new Set(); // fail-closed
+			logger.error(`[iclock] Không đọc được danh sách máy qua Internet: ${e.message}`);
+		}
+	}
+	return internet.serials.has(sn);
+};
+
 /** Lớp 1 — middleware đặt trước mọi xử lý số serial (và trước khi đọc body) */
-const ipGate = (req, res, next) => {
+const ipGate = async (req, res, next) => {
 	const ip = normalizeIp(req.ip);
 	const { ranges, proxies } = policy();
 	const reason = !ip || proxies.has(ip) ? 'proxy' : !ipAllowed(ip, ranges) ? 'outside' : null;
 	if (!reason) return next();
 	const sn = String(req.query.SN || req.query.sn || '') || null;
+	if (reason === 'outside' && sn && (await allowedFromInternet(sn))) return next();
 	logBlocked(ip, sn, reason).catch(() => {});
 	res.status(403).type('text/plain').send('ERROR: forbidden');
 };
@@ -129,4 +163,12 @@ const ipChange = (device, ip) => {
 	return { changed: true, conflict: !!device.ip_change_recent && addr === device.prev_ip };
 };
 
-module.exports = { ipGate, ipChange, flipMinutes, holdMinutes, blockKey, logBlocked };
+module.exports = {
+	ipGate,
+	ipChange,
+	isOutside,
+	flipMinutes,
+	holdMinutes,
+	blockKey,
+	logBlocked,
+};

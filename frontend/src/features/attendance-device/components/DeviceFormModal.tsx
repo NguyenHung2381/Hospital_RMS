@@ -25,6 +25,7 @@ export function DeviceFormModal({
 		location: device.location ?? '',
 		purpose: device.purpose ?? 'training',
 		name_ascii: device.name_ascii,
+		allow_internet: device.allow_internet,
 	};
 	const [form, setForm] = useState<DeviceFormData>(initial);
 	const dirty = JSON.stringify(form) !== JSON.stringify(initial);
@@ -99,6 +100,19 @@ export function DeviceFormModal({
 				checked={form.name_ascii}
 				onChange={(next) => setForm((f) => ({ ...f, name_ascii: next }))}
 			/>
+			<ToggleField
+				label='Cho phép qua Internet'
+				help='Chỉ bật khi máy đặt ở mạng không vào được mạng nội bộ của viện. Có hiệu lực sau khoảng 30 giây.'
+				checked={form.allow_internet}
+				onChange={(next) => setForm((f) => ({ ...f, allow_internet: next }))}
+			/>
+			{form.allow_internet && (
+				<p className={styles.modalNote}>
+					<strong>Máy chỉ gửi lượt chấm.</strong> Tên và vân tay học viên không được gửi xuống: phải nhập và đăng ký
+					vân tay ngay trên máy, mã người dùng là 8 số của mã học viên. Ai biết số serial in trên máy đều có thể gửi
+					lượt chấm giả từ bên ngoài, và hệ thống không tự phát hiện máy trùng serial.
+				</p>
+			)}
 		</Modal>
 	);
 }

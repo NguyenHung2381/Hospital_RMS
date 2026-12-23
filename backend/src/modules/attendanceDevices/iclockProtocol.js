@@ -174,7 +174,9 @@ const formatOptions = (device) => {
 		'Delay=10',
 		'TransTimes=00:00;14:05',
 		'TransInterval=1',
-		'TransFlag=TransData AttLog OpLog EnrollUser ChgUser EnrollFP ChgFP',
+		device.allow_internet
+			? 'TransFlag=TransData AttLog'
+			: 'TransFlag=TransData AttLog OpLog EnrollUser ChgUser EnrollFP ChgFP',
 		'TimeZone=7',
 		'Realtime=1',
 		'Encrypt=None',

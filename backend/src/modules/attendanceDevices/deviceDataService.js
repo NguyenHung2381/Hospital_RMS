@@ -33,7 +33,7 @@ const deviceLabelOf = (d) => d.name || d.serial_no;
 const loadDevice = async (runner, id) => {
 	const d = (
 		await runner.request().input('id', sql.Int, id).input('online', sql.Int, ONLINE_MIN).query(`
-      SELECT id, serial_no, name, status, purpose, push_version, user_count, fp_count, att_count,
+      SELECT id, serial_no, name, status, purpose, allow_internet, push_version, user_count, fp_count, att_count,
              last_seen_at, log_cleared_at, data_cleared_at,
              COALESCE(last_seen_at > ${utcNowSql} - make_interval(mins => @online), false) AS online
       FROM attendance_devices WHERE id = @id`)
@@ -43,7 +43,7 @@ const loadDevice = async (runner, id) => {
 };
 
 const requireUsable = (d) => {
-	if (d.status !== 'active') throw httpError(409, 'Máy chưa được duyệt hoặc đang tắt');
+	commands.requireCommandable(d);
 	if (!d.online)
 		throw httpError(
 			409,
@@ -201,7 +201,7 @@ const listPeople = async (deviceId) => {
 const refreshPeople = async (deviceId, actorId) => {
 	const pool = await getPool();
 	const d = await loadDevice(pool, deviceId);
-	if (d.status !== 'active') throw httpError(409, 'Máy chưa được duyệt hoặc đang tắt');
+	commands.requireCommandable(d);
 	return commands.queueCheck(deviceId, actorId);
 };
 
