@@ -427,6 +427,14 @@
 	color: var(--tone-amber-fg);
 }
 
+/* Các buổi trùng lịch GV — mỗi buổi 1 dòng */
+.sessClash {
+	font-size: var(--font-size-xs);
+	color: var(--tone-amber-fg);
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
 .sessActions {
 	display: flex;
 	gap: var(--space-1);

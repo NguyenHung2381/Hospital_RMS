@@ -38,17 +38,19 @@ const findLecturerClashes = async (sessionIds) => {
 	const pool = await getPool();
 	const r = await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(sessionIds))
 		.query(`
-    SELECT l.full_name AS lecturer_name, o.session_date, o.start_time, o.end_time, c.name AS course_name
+    SELECT l.full_name AS lecturer_name, o.session_date, o.start_time, o.end_time, c.name AS course_name,
+           pl.title AS subject_name
     FROM class_sessions s
     JOIN class_sessions o ON ${LECTURER_CLASH_SQL('s', 'o')}
     JOIN courses c ON c.id = o.course_id
+    LEFT JOIN program_lessons pl ON pl.id = o.subject_id
     JOIN lecturers l ON l.id = s.lecturer_id
     WHERE s.id IN ${jsonValues('@ids')}
     ORDER BY o.session_date, o.start_time
   `);
 	return r.recordset.map(
 		(x) =>
-			`${x.lecturer_name} đã có buổi dạy ngày ${fmtDateVN(x.session_date)}${timeRange(x)} — ${x.course_name}`,
+			`${x.lecturer_name} đã có buổi dạy ngày ${fmtDateVN(x.session_date)}${timeRange(x)} — ${x.subject_name ? `${x.subject_name}, ` : ''}${x.course_name}`,
 	);
 };
 
@@ -165,10 +167,16 @@ const listSessions = async (courseId) => {
     LEFT JOIN lecturers l ON l.id = sess.lecturer_id
     ${outerApply(
 			`
-      SELECT STRING_AGG(CONCAT(oc.name, ' ', COALESCE(o.start_time, ''), '–', COALESCE(o.end_time, '')), '; ')
-             AS lecturer_clashes
+      -- Mỗi buổi trùng 1 dòng: bài (LT/TH), giờ — khóa
+      SELECT STRING_AGG(CONCAT(
+               COALESCE(ol.title, 'Buổi chưa gắn bài'),
+               CASE o.session_kind WHEN 'theory' THEN ' (LT)' WHEN 'practice' THEN ' (TH)' ELSE '' END, ', ',
+               CASE WHEN o.start_time IS NULL THEN 'chưa đặt giờ' ELSE CONCAT(o.start_time, '–', o.end_time) END,
+               ' — ', CASE WHEN o.course_id = sess.course_id THEN 'cùng khóa này' ELSE CONCAT('khóa "', oc.name, '"') END
+             ), CHR(10) ORDER BY o.start_time, ol.title) AS lecturer_clashes
       FROM class_sessions o
       JOIN courses oc ON oc.id = o.course_id
+      LEFT JOIN program_lessons ol ON ol.id = o.subject_id
       WHERE ${LECTURER_CLASH_SQL('sess', 'o')}
     `,
 			'clash',

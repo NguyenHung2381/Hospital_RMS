@@ -645,7 +645,7 @@ export interface ClassSession {
 	room: string | null;
 	/** Buổi lý thuyết / thực hành — tính chuyên cần LT/TH; null = theo loại bài học */
 	session_kind: SessionKind | null;
-	/** Buổi khác cùng GV, cùng ngày, chồng giờ ("Khóa X 08:00–10:00; …") — chỉ cảnh báo */
+	/** Buổi khác cùng GV, cùng ngày, chồng giờ — mỗi buổi 1 dòng "Bài (LT), giờ — khóa"; chỉ cảnh báo */
 	lecturer_clashes: string | null;
 	/** GV chính thêm (cùng đứng lớp) — GV chính đầu ở lecturer_id */
 	co_lecturers?: { id: string; name: string }[];

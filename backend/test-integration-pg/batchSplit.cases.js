@@ -878,6 +878,8 @@ const run = async (t, db, { skip = [] } = {}) => {
 				const { warnings } = await sessions.updateSession(ids[0], { room: 'ZZ' }, actor.id);
 				assert.equal(warnings.length, 1);
 				assert.match(warnings[0], /05\/01\/2099 09:00–11:00/);
+				const row = (await sessions.listSessions(c.course_id)).find((x) => x.id === ids[0]);
+				assert.equal(row.lecturer_clashes, 'Buổi chưa gắn bài, 09:00–11:00 — cùng khóa này');
 			}
 
 			const programs = require('../src/modules/training/programs/trainingProgramService');

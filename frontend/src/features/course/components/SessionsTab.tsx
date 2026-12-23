@@ -364,18 +364,15 @@ function SessionInfo({ s, count }: { s: ClassSession; count?: number }) {
 				)}
 				{count != null && <Badge tone='gray'>{count} buổi</Badge>}
 				{s.lecturer_clashes && (
-					<Tooltip title={`Trùng lịch GV: ${s.lecturer_clashes}`}>
-						<span>
-							<Badge
-								tone='amber'
-								dot
-							>
-								Trùng lịch GV
-							</Badge>
-						</span>
-					</Tooltip>
+					<Badge
+						tone='amber'
+						dot
+					>
+						Trùng lịch GV
+					</Badge>
 				)}
 			</span>
+			{s.lecturer_clashes && <span className={ss.sessClash}>Trùng với: {s.lecturer_clashes}</span>}
 			<span className={ss.sessMeta}>
 				<span
 					className={mainNames(s) ? undefined : ss.sessMissing}
@@ -1339,10 +1336,13 @@ export function SessionsTab({
 																tone='amber'
 																dot
 															>
-																Trùng lịch GV: {s.lecturer_clashes}
+																Trùng lịch GV
 															</Badge>
 														)}
 													</div>
+													{s.lecturer_clashes && (
+														<div className={ss.sessClash}>Trùng với: {s.lecturer_clashes}</div>
+													)}
 												</div>
 												<div className={ss.rowActions}>
 													<Button
