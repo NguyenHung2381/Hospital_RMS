@@ -1,6 +1,6 @@
 // Máy chấm công bật "Cho phép qua Internet" (attendance_devices.allow_internet): được gọi từ IP
 // công cộng, gửi lượt chấm và nhận tên học viên. Giao thức không có mật khẩu nên phải chắc: máy
-// khác vẫn bị chặn, vân tay không đi qua Internet theo cả hai chiều.
+// khác vẫn bị chặn, vân tay không gửi xuống máy, và chỉ nhận lên khi quản trị vừa yêu cầu.
 process.env.REDIS_PORT = '1';
 process.env.LOG_LEVEL = 'silent';
 process.env.JWT_SECRET = 'test-secret';
@@ -28,6 +28,7 @@ const baseDevice = () => ({
 	operlog_stamp: '5',
 });
 let device = baseDevice();
+let checkSent = false; // quản trị vừa bấm "Lấy vân tay từ máy"
 
 const log = install(async (text) => {
 	if (/SELECT serial_no FROM attendance_devices WHERE allow_internet/.test(text))
@@ -38,6 +39,8 @@ const log = install(async (text) => {
 	if (/UPDATE attendance_devices SET\s+last_seen_at/.test(text)) return [{ ...device }];
 	if (/INSERT INTO attendance_punches/.test(text)) return [{ id: 9 }];
 	if (/FROM attendance_devices\s+WHERE status = 'active'/.test(text)) return [{ ...device }];
+	if (/SELECT 1 AS x FROM attendance_device_commands\s+WHERE.*\s+AND sent_at >/.test(text))
+		return checkSent ? [{ x: 1 }] : [];
 	return [];
 });
 
@@ -53,6 +56,7 @@ require('../../src/modules/attendanceDevices/desiredTrainees').desiredTrainees =
 ];
 const matched = [];
 const M = '../../src/modules/attendanceDevices/';
+const { saveFromDevice } = require(`${M}fingerprintService`);
 require(`${M}fingerprintService`).saveFromDevice = async (_d, f) => savedFingers.push(f);
 const fp = require(`${M}fingerprintService`);
 fp.fingerMeta = async () => new Map([[`HV${PIN}`, [{ fingerIndex: 0, hash: 'h', algo: null }]]]);
@@ -67,11 +71,11 @@ require('../../src/middlewares/moduleGuard').requireModule = () => (_req, _res, 
 
 const service = require(`${M}iclockService`);
 const admin = require(`${M}deviceAdminService`);
-const protocol = require(`${M}iclockProtocol`);
 
 const ran = (re) => log.filter((q) => re.test(q.text)).length;
 const reset = (patch = {}) => {
 	device = { ...baseDevice(), ...patch };
+	checkSent = false;
 	log.length = 0;
 	savedFingers.length = 0;
 	matched.length = 0;
@@ -116,22 +120,44 @@ test('Lượt chấm được lưu; IP đổi qua lại không làm máy bị t�
 	assert.equal(ran(/SET status = 'suspended'/), 0);
 });
 
-test('Vân tay gửi lên bị bỏ, không ghi stamp (tắt chế độ này máy gửi lại)', async () => {
+test('Không ai yêu cầu ⇒ vân tay gửi lên bị bỏ, không ghi stamp', async () => {
 	reset();
-	const body = 'FP PIN=20270001\tFID=0\tSize=4\tValid=1\tTMP=AAAA';
+	const body = `FP PIN=20270001\tFID=0\tSize=200\tValid=1\tTMP=${'A'.repeat(200)}`;
 	for (const ip of [PUBLIC_A, LAN])
 		assert.equal(await service.receive(SN, { table: 'OPERLOG', OpStamp: '99' }, body, ip), 'OK');
 	assert.equal(savedFingers.length, 0);
 	assert.equal(ran(/SET operlog_stamp/), 0);
 });
 
-test('Chỉ giao lệnh thêm / xóa học viên, kể cả khi gọi từ mạng viện', async () => {
+test('Quản trị vừa bấm lấy vân tay ⇒ nhận, nhưng không đè mẫu đã có', async () => {
+	reset();
+	checkSent = true;
+	const body = `FP PIN=20270001\tFID=0\tSize=200\tValid=1\tTMP=${'A'.repeat(200)}`;
+	assert.equal(
+		await service.receive(SN, { table: 'OPERLOG', OpStamp: '99' }, body, PUBLIC_A),
+		'OK: 1',
+	);
+	assert.equal(savedFingers.length, 1);
+	assert.equal(ran(/SET operlog_stamp/), 1);
+	for (const allow of [true, false]) {
+		log.length = 0;
+		await saveFromDevice({ ...baseDevice(), allow_internet: allow }, savedFingers[0]);
+		const q = log.find((x) => /INSERT INTO trainee_fingerprints/.test(x.text));
+		assert.match(q.text, /AND NOT CAST\(@add_only AS boolean\)/);
+		assert.equal(q.inputs.add_only, allow);
+	}
+});
+
+test('Không giao lệnh vân tay và lệnh xóa dữ liệu, kể cả khi gọi từ mạng viện', async () => {
 	for (const ip of [PUBLIC_A, LAN]) {
 		reset();
 		await service.getRequest(SN, {}, ip);
 		const take = log.filter((q) => /SET status = 'sent'/.test(q.text));
 		assert.equal(take.length, 1);
-		assert.match(take[0].text, /AND kind IN \('user_upsert', 'user_delete'\)/);
+		assert.match(
+			take[0].text,
+			/AND kind IN \('user_upsert', 'user_delete', 'query_attlog', 'other'\)/,
+		);
 	}
 	// Máy thường vẫn nhận mọi lệnh
 	reset({ allow_internet: false, last_ip: LAN, prev_ip: null });
@@ -158,18 +184,26 @@ test('Đồng bộ: xếp lệnh tên, không xếp lệnh vân tay', async () =
 	}
 });
 
-test('Bật chế độ ⇒ hủy lệnh đang chờ; thao tác cần gửi lệnh bị từ chối', async () => {
+test('Bật chế độ ⇒ hủy lệnh đang chờ; kéo lượt chấm / vân tay được, xóa từ xa thì không', async () => {
 	reset({ allow_internet: false });
 	await admin.updateDevice(1, { allow_internet: true }, 'U1');
 	assert.equal(ran(/UPDATE attendance_device_commands SET status = 'cancelled'/), 1);
 	reset();
 	await admin.updateDevice(1, { allow_internet: true, name: 'A' }, 'U1');
 	assert.equal(ran(/attendance_device_commands/), 0);
-	await assert.rejects(admin.pullFingerprints(1, 'U1'), { statusCode: 409 });
-	await admin.resync(1, 'U1'); // gửi lại danh sách học viên thì được
+	await admin.resync(1, 'U1');
+	await admin.pullAttlog(1, '2026-12-01', '2026-12-23', 'U1');
+	assert.equal(await admin.pullFingerprints(1, 'U1'), true);
+	const data = require(`${M}deviceDataService`);
+	await assert.rejects(data.deletePeople(1, ['5'], 'U1'), { statusCode: 409 });
+	await assert.rejects(data.clearLog(1, 'U1'), { statusCode: 409 });
 });
 
-test('Chào hỏi: máy qua Internet chỉ được yêu cầu gửi lượt chấm', () => {
-	assert.match(protocol.formatOptions(baseDevice()), /^TransFlag=TransData AttLog$/m);
-	assert.match(protocol.formatOptions({ serial_no: 'X' }), /EnrollFP/);
+test('Chào hỏi: chỉ yêu cầu gửi vân tay khi quản trị vừa bấm lấy', async () => {
+	reset();
+	assert.match(await service.handshake(SN, {}, PUBLIC_A), /^TransFlag=TransData AttLog$/m);
+	checkSent = true;
+	assert.match(await service.handshake(SN, {}, PUBLIC_A), /EnrollFP/);
+	reset({ allow_internet: false, last_ip: LAN, prev_ip: null });
+	assert.match(await service.handshake(SN, {}, LAN), /EnrollFP/);
 });

@@ -162,8 +162,8 @@ const parseInfo = (info) => {
 // hoặc 1.x) dùng "DATA USER" — chốt lại theo log thực tế của máy.
 const isModernPush = (pushVersion) => /^[2-9]/.test(String(pushVersion || ''));
 
-/** Cấu hình trả cho máy lúc chào hỏi */
-const formatOptions = (device) => {
+/** Cấu hình trả cho máy lúc chào hỏi (attlogOnly: chỉ yêu cầu gửi lượt chấm) */
+const formatOptions = (device, { attlogOnly = false } = {}) => {
 	const sn = device.serial_no;
 	return [
 		`GET OPTION FROM: ${sn}`,
@@ -174,7 +174,7 @@ const formatOptions = (device) => {
 		'Delay=10',
 		'TransTimes=00:00;14:05',
 		'TransInterval=1',
-		device.allow_internet
+		attlogOnly
 			? 'TransFlag=TransData AttLog'
 			: 'TransFlag=TransData AttLog OpLog EnrollUser ChgUser EnrollFP ChgFP',
 		'TimeZone=7',

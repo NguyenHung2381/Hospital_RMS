@@ -176,7 +176,7 @@ export function DevicesPanel({
 													>
 														Dùng cho: {DEVICE_PURPOSE[d.purpose]?.label ?? d.purpose}
 													</div>
-													{d.allow_internet && <div className={tbl.cellSub}>Qua Internet, không đồng bộ vân tay</div>}
+													{d.allow_internet && <div className={tbl.cellSub}>Qua Internet, không gửi vân tay xuống máy</div>}
 												</div>
 											</div>
 										</td>
@@ -263,17 +263,15 @@ export function DevicesPanel({
 															<EditSvg />
 														</RowAction>
 														{d.status === 'active' && (
-															<RowAction
-																title='Đồng bộ lại học viên'
-																aria-label='Gửi lại toàn bộ học viên xuống máy'
-																disabled={busy}
-																onClick={() => resync(d)}
-															>
-																<RefreshSvg />
-															</RowAction>
-														)}
-														{d.status === 'active' && !d.allow_internet && (
 															<>
+																<RowAction
+																	title='Đồng bộ lại học viên'
+																	aria-label='Gửi lại toàn bộ học viên xuống máy'
+																	disabled={busy}
+																	onClick={() => resync(d)}
+																>
+																	<RefreshSvg />
+																</RowAction>
 																<RowAction
 																	title='Kéo lượt chấm cũ'
 																	aria-label='Kéo lại lượt chấm cũ từ máy'

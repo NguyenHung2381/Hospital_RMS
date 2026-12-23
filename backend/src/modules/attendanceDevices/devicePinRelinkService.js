@@ -59,7 +59,7 @@ const relinkStatus = (link) =>
 const relinkPin = async (deviceId, pin, traineeId, { actorId = null, linkId = null } = {}) => {
 	const pool = await getPool();
 	const device = await links.getDevice(pool, deviceId);
-	commands.requireCommandable(device);
+	commands.requireActive(device);
 	const newId = String(traineeId ?? '').trim();
 	const t = (
 		await pool

@@ -14,8 +14,9 @@
  *   Lớp 3  ICLOCK_IP_HOLD_MIN phút sau khi đổi IP chưa giao lệnh (mẫu vân tay, thông tin
  *          học viên): nếu đó là máy giả, máy thật gọi lại trong lúc giữ ⇒ lớp 2 khoá trước.
  * Ngoại lệ: máy quản trị bật allow_internet (đặt ở mạng chỉ ra Internet) được gọi từ mọi IP,
- * bỏ lớp 2; chỉ gửi được lượt chấm và nhận lệnh thêm / xóa học viên (tên + mã). Vân tay không
- * đi qua Internet theo cả hai chiều (iclockService, deviceCommandService.takePending).
+ * bỏ lớp 2. Vân tay không bao giờ gửi xuống máy này (deviceCommandService.takePending); máy gửi
+ * lên thì chỉ nhận khi quản trị vừa yêu cầu và không đè mẫu đã có (iclockService.receive,
+ * fingerprintService.saveFromDevice).
  * Biến đọc lúc chạy (như ICLOCK_DEBUG_RAW) — xem backend/.env.example, infra/may-cham-cong.md.
  */
 const net = require('net');

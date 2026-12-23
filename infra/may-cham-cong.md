@@ -139,8 +139,11 @@ Các biến tuỳ chỉnh (`backend/.env.production`, khởi động lại backe
 **Máy đặt ở mạng chỉ ra Internet** (vd. Wi-Fi `172.17.x`: máy tới server bằng IP công cộng nên bị `403`). Nên nhờ IT mở đường nội bộ từ mạng đó tới proxy của viện, không NAT. Không làm được thì vào trang *Máy chấm công → Sửa*, bật **Cho phép qua Internet** cho riêng máy đó:
 
 - Máy phải đã được duyệt (máy lạ từ Internet không tự hiện ở *Chờ duyệt*). Có hiệu lực sau khoảng 30 giây.
-- Học viên **tự xuống máy và tự được xoá** (tên + mã) như máy nội bộ. **Vân tay không đi qua Internet theo cả hai chiều**: đăng ký vân tay ngay trên máy này, không chép từ / sang máy khác. Các lệnh kéo lượt chấm cũ, lấy vân tay, ghép mã, xoá dữ liệu trên máy không dùng được.
-- Rủi ro chấp nhận khi bật: ai biết số serial đều lấy được họ tên + mã học viên đang chờ gửi và gửi được lượt chấm giả từ bên ngoài, và máy này không còn được dò trùng serial.
+- Học viên **tự xuống máy và tự được xoá** (tên + mã) như máy nội bộ. *Đồng bộ lại học viên* và *Kéo lượt chấm cũ* dùng như máy nội bộ.
+- **Vân tay không bao giờ gửi xuống máy này**: đăng ký ngay trên máy. *Lấy vân tay từ máy* thì dùng được: hệ thống nhận trong 30 phút sau khi máy nhận lệnh, chép sang các máy nội bộ, và chỉ thêm ngón chưa có. Học viên đăng ký lại một ngón đã lưu thì làm ở máy nội bộ.
+- *Ghép mã trên máy* chỉ tính lượt chấm của mã cũ cho học viên, không chép vân tay sang mã học viên và không xoá mã cũ.
+- Xoá người dùng, xoá lượt chấm, xoá sạch máy từ trang *Người dùng trên máy* không dùng được.
+- Rủi ro chấp nhận khi bật: ai biết số serial đều lấy được họ tên + mã học viên đang chờ gửi và gửi được lượt chấm giả từ bên ngoài. Trong 30 phút sau khi bấm *Lấy vân tay từ máy*, họ còn cài được vân tay cho học viên chưa có vân tay nào trên ngón đó. Máy này không còn được dò trùng serial.
 - Tắt đi thì máy trở lại bình thường: phải vào từ mạng nội bộ, vân tay được đồng bộ lại.
 
 **Máy bị Tạm khoá:** máy giữ lượt chấm trong máy, không mất. Quản trị kiểm tra máy thật vẫn ở đúng chỗ, tìm thiết bị lạ theo hai IP ghi ở dòng lý do, rồi bấm **Mở khoá**. Máy giả còn gửi thì máy sẽ bị khoá lại.

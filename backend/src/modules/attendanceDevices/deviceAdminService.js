@@ -272,16 +272,16 @@ const listCommands = async (q) => {
 	return rows;
 };
 
-const requireCommandable = async (id) => commands.requireCommandable(await getDevice(id));
+const requireActive = async (id) => commands.requireActive(await getDevice(id));
 
 const resync = async (id, actorId) => {
-	commands.requireActive(await getDevice(id));
+	await requireActive(id);
 	return sync.resyncDevice(id, actorId);
 };
 
 /** Kéo lại lượt chấm trong khoảng ngày (giờ VN) — máy gửi lại, trùng thì bỏ qua */
 const pullAttlog = async (id, from, to, actorId) => {
-	await requireCommandable(id);
+	await requireActive(id);
 	const start = parseVnWall(from, '00:00:00');
 	const end = parseVnWall(to, '23:59:59');
 	if (!(start <= end)) throw httpError(400, 'Khoảng ngày không hợp lệ');
@@ -294,7 +294,7 @@ const pullAttlog = async (id, from, to, actorId) => {
 
 /** Nút "Lấy vân tay có sẵn trên máy" */
 const pullFingerprints = async (id, actorId) => {
-	await requireCommandable(id);
+	await requireActive(id);
 	return commands.queueCheck(id, actorId);
 };
 
