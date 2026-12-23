@@ -79,11 +79,7 @@ export function DevicesPanel({
 		const approving = editing.status === 'pending';
 		const done = await run(
 			() => attendanceDeviceApi.update(editing.id, { ...form, ...(approving ? { status: 'active' } : {}) }),
-			!approving
-				? 'Đã lưu máy chấm công'
-				: form.allow_internet
-					? 'Đã duyệt máy'
-					: 'Đã duyệt máy — học viên sẽ được gửi xuống máy trong ít phút',
+			approving ? 'Đã duyệt máy — học viên sẽ được gửi xuống máy trong ít phút' : 'Đã lưu máy chấm công',
 			'Lưu thất bại',
 		);
 		if (done) setEditing(null);
@@ -180,7 +176,7 @@ export function DevicesPanel({
 													>
 														Dùng cho: {DEVICE_PURPOSE[d.purpose]?.label ?? d.purpose}
 													</div>
-													{d.allow_internet && <div className={tbl.cellSub}>Qua Internet, chỉ gửi lượt chấm</div>}
+													{d.allow_internet && <div className={tbl.cellSub}>Qua Internet, không đồng bộ vân tay</div>}
 												</div>
 											</div>
 										</td>
@@ -222,9 +218,7 @@ export function DevicesPanel({
 											)}
 										</td>
 										<td className={base.td}>
-											{d.allow_internet ? (
-												<span className={base.descText}>Không đồng bộ</span>
-											) : d.failed_commands > 0 ? (
+											{d.failed_commands > 0 ? (
 												<Badge tone='red'>{d.failed_commands} lệnh lỗi</Badge>
 											) : d.pending_commands > 0 ? (
 												<Badge tone='blue'>{d.pending_commands} lệnh đang chờ</Badge>
@@ -268,16 +262,18 @@ export function DevicesPanel({
 														>
 															<EditSvg />
 														</RowAction>
+														{d.status === 'active' && (
+															<RowAction
+																title='Đồng bộ lại học viên'
+																aria-label='Gửi lại toàn bộ học viên xuống máy'
+																disabled={busy}
+																onClick={() => resync(d)}
+															>
+																<RefreshSvg />
+															</RowAction>
+														)}
 														{d.status === 'active' && !d.allow_internet && (
 															<>
-																<RowAction
-																	title='Đồng bộ lại học viên'
-																	aria-label='Gửi lại toàn bộ học viên xuống máy'
-																	disabled={busy}
-																	onClick={() => resync(d)}
-																>
-																	<RefreshSvg />
-																</RowAction>
 																<RowAction
 																	title='Kéo lượt chấm cũ'
 																	aria-label='Kéo lại lượt chấm cũ từ máy'

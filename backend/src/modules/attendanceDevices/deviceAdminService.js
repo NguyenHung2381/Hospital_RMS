@@ -275,7 +275,7 @@ const listCommands = async (q) => {
 const requireCommandable = async (id) => commands.requireCommandable(await getDevice(id));
 
 const resync = async (id, actorId) => {
-	await requireCommandable(id);
+	commands.requireActive(await getDevice(id));
 	return sync.resyncDevice(id, actorId);
 };
 
@@ -309,7 +309,7 @@ const pushTrainees = async (traineeIds, actorId) => {
 		await pool
 			.request()
 			.query(
-				`SELECT COUNT(*) AS n FROM attendance_devices d WHERE d.status = 'active' AND NOT d.allow_internet AND ${trainingDeviceSql('d')}`,
+				`SELECT COUNT(*) AS n FROM attendance_devices d WHERE d.status = 'active' AND ${trainingDeviceSql('d')}`,
 			)
 	).recordset[0].n;
 	if (!Number(active)) throw httpError(409, 'Chưa có máy chấm công học viên nào đang hoạt động');

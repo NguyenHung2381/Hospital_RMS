@@ -108,9 +108,9 @@ export function DeviceFormModal({
 			/>
 			{form.allow_internet && (
 				<p className={styles.modalNote}>
-					<strong>Máy chỉ gửi lượt chấm.</strong> Tên và vân tay học viên không được gửi xuống: phải nhập và đăng ký
-					vân tay ngay trên máy, mã người dùng là 8 số của mã học viên. Ai biết số serial in trên máy đều có thể gửi
-					lượt chấm giả từ bên ngoài, và hệ thống không tự phát hiện máy trùng serial.
+					<strong>Vân tay không được đồng bộ.</strong> Tên học viên tự xuống máy, còn vân tay phải đăng ký ngay trên
+					máy. Ai biết số serial in trên máy đều có thể lấy họ tên, mã học viên và gửi lượt chấm giả từ bên ngoài; hệ
+					thống không tự phát hiện máy trùng serial.
 				</p>
 			)}
 		</Modal>

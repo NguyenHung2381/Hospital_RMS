@@ -200,7 +200,7 @@ const receive = async (sn, query, body, ip) => {
 		await setStamp(device.id, 'attlog_stamp', query.Stamp ?? query.stamp);
 		return `OK: ${n}`;
 	}
-	// Máy qua Internet chỉ được gửi lượt chấm: nhận vân tay từ đây thì máy giả tráo được vân tay
+	// Máy qua Internet chỉ được gửi lên lượt chấm: nhận vân tay từ đây thì máy giả tráo được vân tay
 	// và hệ thống chép sang máy khác. Không lưu stamp ⇒ tắt chế độ này máy tự gửi lại phần đã bỏ.
 	if (device.allow_internet) return 'OK';
 	if (['OPERLOG', 'BIODATA', 'USERINFO', 'FINGERTMP'].includes(table)) {
@@ -237,11 +237,11 @@ const getRequest = async (sn, query, ip) => {
 	const info = protocol.parseInfo(query.INFO);
 	const device = await resolveDevice(sn, { ip, info });
 	if (info) logRaw(sn, 'INFO', query.INFO);
-	if (device.status !== 'active' || device.allow_internet) return 'OK';
+	if (device.status !== 'active') return 'OK';
 	// Máy vừa đổi IP: chưa giao lệnh (mẫu vân tay, thông tin học viên). Nếu là máy giả, máy
 	// thật gọi lại trong lúc giữ ⇒ resolveDevice tạm khoá trước khi lệnh bị lấy mất.
 	if (device.ip_hold) return 'OK';
-	const cmds = await commands.takePending(device.id);
+	const cmds = await commands.takePending(device.id, { usersOnly: !!device.allow_internet });
 	if (cmds.length) logger.info(`[iclock] ${sn}: gửi ${cmds.length} lệnh`);
 	// CHECK: máy hỏi lại cấu hình — trả OPERLOGStamp=None để máy gửi lại toàn bộ người dùng
 	// + vân tay (lấy vân tay đăng ký từ trước). Xóa stamp đúng lúc giao lệnh, không lúc xếp
@@ -260,7 +260,7 @@ const deviceCmd = async (sn, body, ip) => {
 	// không thuộc lần giao nào — bỏ qua. Lệnh 'sent' trước khi đổi IP sẽ được requeueStale
 	// gửi lại, máy giả không "tiêu" được hàng đợi của máy thật.
 	requireActive(device);
-	if (device.ip_hold || device.allow_internet) return 'OK';
+	if (device.ip_hold) return 'OK';
 	const results = protocol.parseDeviceCmdResult(body);
 	const done = await commands.complete(device.id, results);
 	const failed = done.filter((c) => c.status === 'failed');

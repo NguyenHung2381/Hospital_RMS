@@ -127,7 +127,7 @@ const relinkPin = async (deviceId, pin, traineeId, { actorId = null, linkId = nu
                          WHERE c.device_id = u.device_id AND c.trainee_id = @old
                            AND c.kind = 'user_delete' AND c.status IN ('pending', 'sent')) AS deleting
           FROM attendance_device_users u JOIN attendance_devices d ON d.id = u.device_id
-          WHERE u.trainee_id = @old AND d.status = 'active' AND NOT d.allow_internet`)
+          WHERE u.trainee_id = @old AND d.status = 'active'`)
 			).recordset.filter((u) => holdsLinkFinger(links.parseFingers(u.fp_hashes), fingers));
 			for (const u of holders) {
 				reloadOn.push(u.device_id);
