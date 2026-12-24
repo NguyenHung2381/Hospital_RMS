@@ -145,8 +145,10 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 	const isGphn = typeId === TRAINING_TYPE.GPHN;
 	// Lọc theo khóa: thay cột Liên hệ / Đối tượng / Khoa bằng lượt ghi danh khớp bộ lọc.
 	const byEnrollment = f.byEnrollment;
-	// Chọn · STT · Học viên · 3 cột theo chế độ (lọc theo khóa: 2) · Hồ sơ PDF · Thao tác
-	const colCount = 6 + (byEnrollment && !isGphn ? 2 : 3);
+	// Mã học viên chỉ có ở danh bạ chung; tab theo loại đào tạo giữ các cột cũ
+	const showCode = !lockedTypeId;
+	// Chọn · STT · (Mã học viên) · Học viên · 3 cột theo chế độ (lọc theo khóa: 2) · Hồ sơ PDF · Thao tác
+	const colCount = 5 + (showCode ? 1 : 0) + (byEnrollment && !isGphn ? 2 : 3);
 	// Người có nhiều lượt ghi danh khớp bộ lọc: dòng phụ liệt kê từng khóa + trạng thái
 	const [openEnr, setOpenEnr] = useState<ReadonlySet<string>>(new Set());
 	const toggleEnr = (id: string) =>
@@ -332,8 +334,8 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 						<SearchInput
 							value={d.search}
 							onChange={d.handleSearch}
-							placeholder='Tìm tên, CCCD, SĐT…'
-							aria-label='Tìm theo tên, CCCD, điện thoại, email'
+							placeholder='Tìm tên, mã, CCCD, SĐT…'
+							aria-label='Tìm theo tên, mã học viên, CCCD, điện thoại, email'
 						/>
 						<TraineeScopeFilters
 							f={f}
@@ -380,6 +382,7 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 								/>
 							</th>
 							<th className={`${styles.th} ${tbl.thIdx}`}>STT</th>
+							{showCode && <th className={styles.th}>Mã học viên</th>}
 							<th className={styles.th}>Học viên</th>
 							{isGphn ? (
 								<>
@@ -441,6 +444,12 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 											/>
 										</td>
 										<td className={`${styles.td} ${styles.tdIdx}`}>{rowNum}</td>
+										{showCode && (
+											<td className={styles.td}>
+												<div className={`${styles.descText} ${styles.mono}`}>{t.id}</div>
+												{t.legacy_code && <div className={styles.personSub}>Mã cũ {t.legacy_code}</div>}
+											</td>
+										)}
 										<td className={styles.td}>
 											<div
 												className={`${styles.personCell} ${styles.personCellLink}`}
@@ -456,7 +465,7 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 												<div>
 													<div
 														className={styles.personName}
-														style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+														style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px' }}
 													>
 														<Link
 															to={`/admin/trainees/${t.id}?tab=info`}
@@ -480,7 +489,7 @@ export default function Trainees({ typeId: lockedTypeId = '' }: { typeId?: strin
 															</Badge>
 														)}
 													</div>
-													{sub && <div className={styles.personSub}>{sub}</div>}
+													{sub && <div className={styles.personSub} style={{ whiteSpace: 'nowrap' }}>{sub}</div>}
 													<CustomValuesInline
 														cfg={customCfg}
 														data={t.custom}

@@ -175,6 +175,7 @@ PATCH  /api/v1/courses/documents/:docId/download  courses:read
 DELETE /api/v1/courses/enrollments/:enrollmentId  courses:delete
 GET    /api/v1/courses/enrollments/:enrollmentId  courses:read
 PUT    /api/v1/courses/enrollments/:enrollmentId  courses:update
+POST   /api/v1/courses/enrollments/:enrollmentId/complete-early  courses:update
 PUT    /api/v1/courses/enrollments/:enrollmentId/decide  courses:approve
 GET    /api/v1/courses/enrollments/:enrollmentId/documents  courses:read
 POST   /api/v1/courses/enrollments/:enrollmentId/documents  courses:update
@@ -201,6 +202,7 @@ GET    /api/v1/courses/practice-board  courses:read
 GET    /api/v1/courses/practice-programs  courses:read
 GET    /api/v1/courses/practice-records  courses:read
 GET    /api/v1/courses/practice-records/counts  courses:read
+GET    /api/v1/courses/practice-records/fingerprints  courses:read
 POST   /api/v1/courses/practice-records/export  courses:read
 GET    /api/v1/courses/practice-report  courses:read
 POST   /api/v1/courses/practice-report/export  courses:read

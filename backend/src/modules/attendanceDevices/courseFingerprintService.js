@@ -38,12 +38,11 @@ const fingersOfHashes = (s) => {
 const deviceLabel = (r) => r.device_name || r.serial_no;
 
 /**
- * Gộp dữ liệu thô thành từng học viên (hàm thuần — test riêng).
- * @param {any[]} enrollments
+ * Gộp ngón / máy theo từng học viên.
  * @param {any[]} deviceRows mỗi dòng = 1 mã của 1 học viên trên 1 máy
  * @param {any[]} serverFingers { trainee_id, finger_index }
  */
-const summarize = (enrollments, deviceRows, serverFingers) => {
+const fingerStates = (deviceRows, serverFingers) => {
 	const byTrainee = new Map();
 	const stateOf = (id) => {
 		if (!byTrainee.has(id))
@@ -60,6 +59,17 @@ const summarize = (enrollments, deviceRows, serverFingers) => {
 		const t = r.last_punch_at ? new Date(r.last_punch_at).getTime() : null;
 		if (t && (!st.last || t > st.last)) st.last = t;
 	}
+	return byTrainee;
+};
+
+/**
+ * Gộp dữ liệu thô thành từng học viên (hàm thuần — test riêng).
+ * @param {any[]} enrollments
+ * @param {any[]} deviceRows
+ * @param {any[]} serverFingers
+ */
+const summarize = (enrollments, deviceRows, serverFingers) => {
+	const byTrainee = fingerStates(deviceRows, serverFingers);
 	// 1 học viên có thể học 2 chương trình trong cùng khóa (2 ghi danh): vân tay là của người,
 	// nên gộp thành 1 dòng, ghép tên các chương trình — tổng / còn thiếu đếm theo người
 	const people = new Map();
@@ -90,6 +100,60 @@ const summarize = (enrollments, deviceRows, serverFingers) => {
 	});
 	const registered = items.filter((x) => x.registered).length;
 	return { total: items.length, registered, missing: items.length - registered, items };
+};
+
+/** Dữ liệu vân tay thô của các học viên: dòng máy × mã + ngón máy chủ đã lưu. */
+const loadFingerRows = async (pool, traineeIds) => {
+	if (!traineeIds.length) return [[], []];
+	const idsJson = JSON.stringify(traineeIds);
+	const rs = await Promise.all([
+		pool.request().input('ids', sql.NVarChar(sql.MAX), idsJson).query(`
+          WITH pins AS (
+            SELECT j.value AS trainee_id, d.id AS device_id, substring(j.value FROM 3) AS pin
+            FROM ${jsonValues('@ids', { type: 'VARCHAR(20)' })} j
+            CROSS JOIN attendance_devices d
+            WHERE ${trainingDeviceSql('d')} AND j.value ~ '^HV[0-9]{8}$'
+            UNION
+            SELECT l.trainee_id, l.device_id, l.pin
+            FROM attendance_device_pin_links l
+            JOIN attendance_devices d ON d.id = l.device_id
+            WHERE ${trainingDeviceSql('d')} AND l.old_deleted_at IS NULL
+              AND l.trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
+          )
+          SELECT x.trainee_id, x.device_id, d.name AS device_name, d.serial_no,
+                 pp.finger_indexes, u.fp_hashes,
+                 (pp.pin IS NOT NULL OR u.pin IS NOT NULL) AS on_device,
+                 (SELECT MAX(p.punched_at) FROM attendance_punches p
+                   WHERE p.device_id = x.device_id AND p.pin = x.pin) AS last_punch_at
+          FROM pins x
+          JOIN attendance_devices d ON d.id = x.device_id
+          LEFT JOIN attendance_device_people pp ON pp.device_id = x.device_id AND pp.pin = x.pin
+          LEFT JOIN attendance_device_users u ON u.device_id = x.device_id AND u.pin = x.pin
+          WHERE pp.pin IS NOT NULL OR u.pin IS NOT NULL`),
+		pool
+			.request()
+			.input('ids', sql.NVarChar(sql.MAX), idsJson)
+			.query(
+				`SELECT trainee_id, finger_index FROM trainee_fingerprints WHERE trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`,
+			),
+	]);
+	return rs.map((r) => r.recordset);
+};
+
+/**
+ * Tình trạng vân tay của các học viên bất kỳ (cột "Vân tay" màn Thực hành GPHN).
+ * Người không có trong kết quả = chưa có tên trên máy, chưa có vân tay.
+ * @param {string[]} traineeIds
+ */
+const listForTrainees = async (traineeIds) => {
+	const [deviceRows, serverFingers] = await loadFingerRows(await getPool(), traineeIds);
+	const states = fingerStates(deviceRows, serverFingers);
+	return [...states].map(([trainee_id, st]) => ({
+		trainee_id,
+		fingers: st.fingers.size,
+		on_device: st.onDevice,
+		devices: [...st.devices].sort(),
+	}));
 };
 
 /**
@@ -131,43 +195,9 @@ const listForCourse = async (courseId, { programId = null } = {}) => {
 	]);
 	const methods = attendanceMethods.forTypeValue(system, course.attendance_methods ?? null);
 
-	const ids = [...new Set(enrollments.map((e) => e.trainee_id))];
-	let deviceRows = [];
-	let serverFingers = [];
-	if (ids.length) {
-		const idsJson = JSON.stringify(ids);
-		[deviceRows, serverFingers] = await Promise.all([
-			pool.request().input('ids', sql.NVarChar(sql.MAX), idsJson).query(`
-          WITH pins AS (
-            SELECT j.value AS trainee_id, d.id AS device_id, substring(j.value FROM 3) AS pin
-            FROM ${jsonValues('@ids', { type: 'VARCHAR(20)' })} j
-            CROSS JOIN attendance_devices d
-            WHERE ${trainingDeviceSql('d')} AND j.value ~ '^HV[0-9]{8}$'
-            UNION
-            SELECT l.trainee_id, l.device_id, l.pin
-            FROM attendance_device_pin_links l
-            JOIN attendance_devices d ON d.id = l.device_id
-            WHERE ${trainingDeviceSql('d')} AND l.old_deleted_at IS NULL
-              AND l.trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}
-          )
-          SELECT x.trainee_id, x.device_id, d.name AS device_name, d.serial_no,
-                 pp.finger_indexes, u.fp_hashes,
-                 (pp.pin IS NOT NULL OR u.pin IS NOT NULL) AS on_device,
-                 (SELECT MAX(p.punched_at) FROM attendance_punches p
-                   WHERE p.device_id = x.device_id AND p.pin = x.pin) AS last_punch_at
-          FROM pins x
-          JOIN attendance_devices d ON d.id = x.device_id
-          LEFT JOIN attendance_device_people pp ON pp.device_id = x.device_id AND pp.pin = x.pin
-          LEFT JOIN attendance_device_users u ON u.device_id = x.device_id AND u.pin = x.pin
-          WHERE pp.pin IS NOT NULL OR u.pin IS NOT NULL`),
-			pool
-				.request()
-				.input('ids', sql.NVarChar(sql.MAX), idsJson)
-				.query(
-					`SELECT trainee_id, finger_index FROM trainee_fingerprints WHERE trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`,
-				),
-		]).then((rs) => rs.map((r) => r.recordset));
-	}
+	const [deviceRows, serverFingers] = await loadFingerRows(pool, [
+		...new Set(enrollments.map((e) => e.trainee_id)),
+	]);
 
 	return {
 		// Khóa có chấm bằng máy vân tay không (công tắc hệ thống + loại hình đào tạo)
@@ -177,4 +207,4 @@ const listForCourse = async (courseId, { programId = null } = {}) => {
 	};
 };
 
-module.exports = { listForCourse, summarize, fingersOfHashes };
+module.exports = { listForCourse, listForTrainees, summarize, fingersOfHashes };

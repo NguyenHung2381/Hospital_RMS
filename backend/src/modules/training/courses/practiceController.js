@@ -5,6 +5,7 @@ const practiceDocumentService = require('./practiceDocumentService');
 const practiceBookImportService = require('./practiceBookImportService');
 const practiceBookExportService = require('./practiceBookExportService');
 const practiceAutoService = require('./practiceAutoService');
+const practiceCompletionService = require('./practiceCompletionService');
 const signingService = require('../../signing/signingService');
 const coursePolicy = require('./coursePolicy');
 const { success, sendWorkbook } = require('../../../utils/response');
@@ -48,6 +49,15 @@ const autoArrangeRotations = asyncHandler(async (req, res) => {
 const autoArrangeCourse = asyncHandler(async (req, res) => {
 	return success(res, await practiceAutoService.arrangeCourse(req.params.id, req.user.id));
 });
+
+// Học xong một phần các vòng rồi nghỉ: bỏ vòng chưa học, chốt hồ sơ "Hoàn thành"
+const completeEarly = asyncHandler(async (req, res) =>
+	success(
+		res,
+		await practiceCompletionService.completeEarly(req.params.enrollmentId, req.user.id),
+		'Đã hoàn thành hồ sơ',
+	),
+);
 
 const scheduleRotations = asyncHandler(async (req, res) => {
 	const out = await enrollmentRotationService.schedule(
@@ -205,6 +215,7 @@ module.exports = {
 	autoArrangeRotations,
 	autoArrangeCourse,
 	scheduleRotations,
+	completeEarly,
 	addRotationSegment,
 	updateRotation,
 	refreshRotationMentor,

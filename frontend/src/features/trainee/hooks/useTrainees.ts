@@ -94,6 +94,8 @@ export function useTrainees(query: TraineeListQuery = {}, initialView?: TraineeL
 		return base.filter(
 			(t) =>
 				t.full_name.toLowerCase().includes(q) ||
+				t.id.toLowerCase().includes(q) ||
+				(t.legacy_code ?? '').toLowerCase().includes(q) ||
 				(t.national_id ?? '').toLowerCase().includes(q) ||
 				(t.phone ?? '').toLowerCase().includes(q) ||
 				(t.email ?? '').toLowerCase().includes(q),

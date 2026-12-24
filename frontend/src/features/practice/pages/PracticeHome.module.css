@@ -105,7 +105,7 @@
 .table {
 	/* Cột cố định ⇒ mỗi học viên đúng 1 hàng, chữ dài cắt "…" (rê chuột xem đủ) */
 	table-layout: fixed;
-	min-width: 1040px;
+	min-width: 1100px;
 }
 /* Hàng thấp hơn bảng chung (13px) ⇒ thấy nhiều học viên hơn trên 1 màn hình */
 .table tbody {
@@ -115,16 +115,19 @@
 	width: 52px;
 }
 .colWho {
-	width: 210px;
+	width: 200px;
 }
 .colProgram {
-	width: 150px;
+	width: 140px;
 }
 .colTime {
 	width: 168px;
 }
 .colBar {
 	width: auto;
+}
+.colFp {
+	width: 120px;
 }
 .colStatus {
 	width: 180px;
