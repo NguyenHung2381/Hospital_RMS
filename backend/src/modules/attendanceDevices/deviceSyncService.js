@@ -6,7 +6,7 @@
 // Máy chỉ dành cho hội nghị (purpose = 'seminar', devicePurpose.js) "cần có" = rỗng.
 // Học viên quản trị đã xoá tay khỏi 1 máy (attendance_device_blocks — deviceDataService) không
 // thuộc "cần có" của máy đó tới khi bấm "Đẩy lại".
-// Máy bật allow_internet (iclockGuard) chỉ đồng bộ tên, không gửi vân tay.
+// Máy bật allow_internet chỉ đồng bộ vân tay khi đã khai ICLOCK_FP_CIDRS (iclockGuard).
 // Chỉ xóa khỏi máy học viên do server gửi xuống — người dùng khác trên máy (nhân viên
 // do phần mềm khác thêm) không bao giờ bị đụng tới.
 const { getPool, sql, withTransaction, lockResource } = require('../../config/db');
@@ -18,6 +18,7 @@ const fingerprints = require('./fingerprintService');
 const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { desiredTrainees } = require('./desiredTrainees');
 const { isTrainingPurpose } = require('./devicePurpose');
+const { internetFpEnabled } = require('./iclockGuard');
 const pinLinks = require('./devicePinLinkService');
 const people = require('./devicePeopleService');
 const { utcNowSql } = require('../../utils/dbTime');
@@ -95,7 +96,7 @@ const syncDevice = async (tx, device, desired, meta, settings, actorId) => {
 		current,
 		fingerMeta: meta,
 		busy,
-		fpSync: settings.fpSync && !device.allow_internet,
+		fpSync: settings.fpSync && (!device.allow_internet || internetFpEnabled()),
 	});
 	// Mẫu vân tay cần gửi: 1 câu cho cả lô
 	const templates = await fingerprints.loadTemplates(

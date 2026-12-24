@@ -208,7 +208,7 @@ export function PinLinkModal({ device, onClose }: { device: AttendanceDevice; on
 						{!data.fp_sync
 							? 'Đồng bộ vân tay đang tắt (Cấu hình hệ thống → Điểm danh → Máy chấm công vân tay) nên chỉ ghép lượt chấm, không chép vân tay.'
 							: device.allow_internet
-								? 'Máy qua Internet không nhận vân tay gửi xuống nên chỉ ghép lượt chấm: học viên tiếp tục chấm bằng mã cũ.'
+								? 'Máy qua Internet chưa được đồng bộ vân tay (máy chủ chưa khai ICLOCK_FP_CIDRS) nên chỉ ghép lượt chấm: học viên tiếp tục chấm bằng mã cũ.'
 								: 'Máy chỉ dùng cho hội nghị nên chỉ ghép lượt chấm, không chép vân tay.'}
 					</span>
 				</div>

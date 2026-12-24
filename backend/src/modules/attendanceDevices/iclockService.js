@@ -140,12 +140,16 @@ const requireActive = (device) => {
 		throw new DeviceRejected(`Máy ${device.serial_no} chưa được duyệt`);
 };
 
+/** Có nhận người dùng / vân tay máy gửi lên lúc này không (iclockGuard) */
+const uploadsAllowed = async (device, ip) =>
+	!device.allow_internet || guard.fpAllowed(ip) || commands.uploadRequested(device.id);
+
 /** GET /iclock/cdata — chào hỏi */
 const handshake = async (sn, query, ip) => {
 	const device = await resolveDevice(sn, { ip, pushVersion: query.pushver || null });
 	logRaw(sn, 'handshake', JSON.stringify(query));
 	return protocol.formatOptions(device, {
-		attlogOnly: !!device.allow_internet && !(await commands.uploadRequested(device.id)),
+		attlogOnly: !(await uploadsAllowed(device, ip)),
 	});
 };
 
@@ -202,9 +206,9 @@ const receive = async (sn, query, body, ip) => {
 		await setStamp(device.id, 'attlog_stamp', query.Stamp ?? query.stamp);
 		return `OK: ${n}`;
 	}
-	// Máy qua Internet chỉ được gửi người dùng / vân tay khi quản trị vừa yêu cầu: nhận bất cứ lúc
-	// nào thì máy giả cài được vân tay và hệ thống chép sang máy khác. Không lưu stamp phần đã bỏ.
-	if (device.allow_internet && !(await commands.uploadRequested(device.id))) return 'OK';
+	// Nhận từ mọi IP, bất cứ lúc nào thì máy giả cài được vân tay và hệ thống chép sang máy khác.
+	// Không lưu stamp phần đã bỏ.
+	if (!(await uploadsAllowed(device, ip))) return 'OK';
 	if (['OPERLOG', 'BIODATA', 'USERINFO', 'FINGERTMP'].includes(table)) {
 		const parsed = protocol.parseOperlog(body);
 		await fingerprints().saveFromDevice(device, parsed.fingers);
@@ -243,7 +247,10 @@ const getRequest = async (sn, query, ip) => {
 	// Máy vừa đổi IP: chưa giao lệnh (mẫu vân tay, thông tin học viên). Nếu là máy giả, máy
 	// thật gọi lại trong lúc giữ ⇒ resolveDevice tạm khoá trước khi lệnh bị lấy mất.
 	if (device.ip_hold) return 'OK';
-	const cmds = await commands.takePending(device.id, { viaInternet: !!device.allow_internet });
+	const cmds = await commands.takePending(device.id, {
+		viaInternet: !!device.allow_internet,
+		withFp: guard.fpAllowed(ip),
+	});
 	if (cmds.length) logger.info(`[iclock] ${sn}: gửi ${cmds.length} lệnh`);
 	// CHECK: máy hỏi lại cấu hình — trả OPERLOGStamp=None để máy gửi lại toàn bộ người dùng
 	// + vân tay (lấy vân tay đăng ký từ trước). Xóa stamp đúng lúc giao lệnh, không lúc xếp

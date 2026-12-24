@@ -20,6 +20,7 @@ const { getDeviceSettings } = require('../../utils/deviceSettings');
 const { desiredTrainees, keepOnDevices } = require('./desiredTrainees');
 const { isTrainingPurpose } = require('./devicePurpose');
 const { ACTIVE } = require('./pinLinkSql');
+const { internetFpEnabled } = require('./iclockGuard');
 
 // require muộn — punchMatcher kéo theo courseAttendanceService / gradebook...
 // (không require deviceSyncService / fingerprintService: 2 file đó require file này — đồng bộ
@@ -214,10 +215,12 @@ const findLink = async (runner, deviceId, pin, linkId = null, { lock = false } =
 
 /**
  * Có chép vân tay cho mã ghép ở máy này không (máy đào tạo + bật đồng bộ vân tay). Máy qua
- * Internet không nhận vân tay gửi xuống ⇒ chỉ ghép lượt chấm, giữ mã cũ.
+ * Internet chưa khai ICLOCK_FP_CIDRS thì không nhận vân tay gửi xuống ⇒ chỉ ghép lượt chấm, giữ mã cũ.
  */
 const canCopy = (device, settings) =>
-	settings.fpSync && isTrainingPurpose(device.purpose) && !device.allow_internet;
+	settings.fpSync &&
+	isTrainingPurpose(device.purpose) &&
+	(!device.allow_internet || internetFpEnabled());
 
 /**
  * Danh sách mã trên máy KHÔNG tự khớp học viên (tên khai trên máy, lượt chấm chưa nhận ra)

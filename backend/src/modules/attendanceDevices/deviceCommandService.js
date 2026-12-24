@@ -35,6 +35,19 @@ const requireCommandable = (device) => {
 const enqueue = async (deviceId, cmds, actorId = null, runner = null) => {
 	if (!cmds.length) return 0;
 	const pool = runner || (await getPool());
+	// Lệnh chép vân tay có thể bị giữ lại (takePending) ⇒ hủy trước khi xóa học viên, không thì
+	// vân tay xuống máy sau khi người đã bị xóa
+	const deleting = cmds
+		.filter((c) => c.kind === 'user_delete' && c.traineeId)
+		.map((c) => c.traineeId);
+	if (deleting.length)
+		await pool
+			.request()
+			.input('device_id', sql.Int, deviceId)
+			.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(deleting)).query(`
+      UPDATE attendance_device_commands SET status = 'cancelled'
+      WHERE device_id = @device_id AND status = 'pending' AND kind = 'fp_upsert'
+        AND trainee_id IN ${jsonValues('@ids', { type: 'VARCHAR(20)' })}`);
 	await pool
 		.request()
 		.input('device_id', sql.Int, deviceId)
@@ -88,10 +101,12 @@ const uploadRequested = async (deviceId) => {
 /**
  * Lấy lệnh chờ của máy (cũ trước) và đánh dấu đã gửi.
  * @param {number} deviceId
- * @param {{ viaInternet?: boolean }} [opts] viaInternet: chỉ giao lệnh thêm / xóa học viên, kéo
- *   lượt chấm, CHECK ('other'); mẫu vân tay không bao giờ gửi ra ngoài dù còn lệnh trong hàng đợi
+ * @param {{ viaInternet?: boolean, withFp?: boolean }} [opts] viaInternet: chỉ giao lệnh thêm /
+ *   xóa học viên, kéo lượt chấm, CHECK ('other'); mẫu vân tay chỉ khi withFp (máy gọi từ IP của
+ *   viện — iclockGuard.fpAllowed), không thì để lại trong hàng đợi
  */
-const takePending = async (deviceId, { viaInternet = false } = {}) => {
+const takePending = async (deviceId, { viaInternet = false, withFp = false } = {}) => {
+	const kinds = `'user_upsert', 'user_delete', 'query_attlog', 'other'${withFp ? ", 'fp_upsert'" : ''}`;
 	const pool = await getPool();
 	const r = await pool.request().input('device_id', sql.Int, deviceId).input('n', sql.Int, BATCH)
 		.query(`
@@ -99,7 +114,7 @@ const takePending = async (deviceId, { viaInternet = false } = {}) => {
       SET status = 'sent', sent_at = ${utcNowSql}, attempts = c.attempts + 1
       WHERE c.id IN (SELECT id FROM attendance_device_commands
                      WHERE device_id = @device_id AND status = 'pending'
-                       ${viaInternet ? "AND kind IN ('user_upsert', 'user_delete', 'query_attlog', 'other')" : ''}
+                       ${viaInternet ? `AND kind IN (${kinds})` : ''}
                      ORDER BY id LIMIT @n FOR UPDATE SKIP LOCKED)
       RETURNING c.id, c.command`);
 	return r.recordset.sort((a, b) => a.id - b.id);

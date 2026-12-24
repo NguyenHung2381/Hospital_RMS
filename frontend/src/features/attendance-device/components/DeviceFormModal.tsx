@@ -108,9 +108,10 @@ export function DeviceFormModal({
 			/>
 			{form.allow_internet && (
 				<p className={styles.modalNote}>
-					<strong>Không gửi vân tay xuống máy.</strong> Tên học viên tự xuống máy, còn vân tay phải đăng ký ngay trên
-					máy; hệ thống chỉ nhận vân tay từ máy khi bấm <em>Lấy vân tay từ máy</em>. Ai biết số serial in trên máy đều có thể lấy họ tên, mã học viên và gửi lượt chấm giả từ bên ngoài; hệ
-					thống không tự phát hiện máy trùng serial.
+					<strong>Vân tay chỉ đồng bộ khi máy gọi từ IP công cộng của viện</strong> đã khai trên máy chủ (biến{' '}
+					<code>ICLOCK_FP_CIDRS</code>). Chưa khai thì phải đăng ký vân tay ngay trên máy. Ai biết số serial in trên
+					máy đều có thể lấy họ tên, mã học viên và gửi lượt chấm giả từ bên ngoài; hệ thống không tự phát hiện máy
+					trùng serial.
 				</p>
 			)}
 		</Modal>

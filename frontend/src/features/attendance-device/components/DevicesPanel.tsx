@@ -176,7 +176,7 @@ export function DevicesPanel({
 													>
 														Dùng cho: {DEVICE_PURPOSE[d.purpose]?.label ?? d.purpose}
 													</div>
-													{d.allow_internet && <div className={tbl.cellSub}>Qua Internet, không gửi vân tay xuống máy</div>}
+													{d.allow_internet && <div className={tbl.cellSub}>Qua Internet</div>}
 												</div>
 											</div>
 										</td>
