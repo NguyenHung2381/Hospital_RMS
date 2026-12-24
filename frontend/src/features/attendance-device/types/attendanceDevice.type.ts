@@ -12,7 +12,7 @@ export interface AttendanceDevice {
 	status: DeviceStatus;
 	purpose: DevicePurpose;
 	name_ascii: boolean;
-	/** Nhận máy từ mọi IP; đồng bộ tên học viên, không gửi vân tay xuống máy */
+	/** Nhận máy từ mọi IP; vân tay chỉ đồng bộ khi máy gọi từ ICLOCK_FP_CIDRS */
 	allow_internet: boolean;
 	push_version: string | null;
 	firmware: string | null;
@@ -219,7 +219,7 @@ export interface PinRelinkResult {
 
 export interface DevicePinList {
 	device_status: DeviceStatus;
-	/** Máy đào tạo, không qua Internet + bật đồng bộ vân tay ⇒ ghép thì chép vân tay */
+	/** Máy đào tạo + được đồng bộ vân tay ⇒ ghép thì chép vân tay */
 	can_copy: boolean;
 	fp_sync: boolean;
 	/** UTC ISO — lần cuối máy gửi danh sách người dùng */

@@ -131,6 +131,7 @@ Các biến tuỳ chỉnh (`backend/.env.production`, khởi động lại backe
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `ICLOCK_ALLOWED_CIDRS` | `192.168.0.0/16,172.17.0.0/16` | Dải IP được gửi `/iclock`, cách nhau dấu phẩy. Nên thu hẹp về đúng các dải có đặt máy |
+| `ICLOCK_FP_CIDRS` | (trống) | IP công cộng của viện, cách nhau dấu phẩy. Máy bật *Cho phép qua Internet* gọi từ đây mới được đồng bộ vân tay |
 | `ICLOCK_PROXY_IPS` | (trống) | IP của proxy viện — request mang IP này bị chặn |
 | `ICLOCK_IP_FLIP_MIN` | `10` | IP cũ quay lại trong bấy nhiêu phút sau khi đổi IP ⇒ tạm khoá |
 | `ICLOCK_IP_HOLD_MIN` | `5` | Số phút giữ lệnh sau khi máy đổi IP |
@@ -140,11 +141,21 @@ Các biến tuỳ chỉnh (`backend/.env.production`, khởi động lại backe
 
 - Máy phải đã được duyệt (máy lạ từ Internet không tự hiện ở *Chờ duyệt*). Có hiệu lực sau khoảng 30 giây.
 - Học viên **tự xuống máy và tự được xoá** (tên + mã) như máy nội bộ. *Đồng bộ lại học viên* và *Kéo lượt chấm cũ* dùng như máy nội bộ.
-- **Vân tay không bao giờ gửi xuống máy này**: đăng ký ngay trên máy. *Lấy vân tay từ máy* thì dùng được: hệ thống nhận trong 30 phút sau khi máy nhận lệnh, chép sang các máy nội bộ, và chỉ thêm ngón chưa có. Học viên đăng ký lại một ngón đã lưu thì làm ở máy nội bộ.
-- *Ghép mã trên máy* chỉ tính lượt chấm của mã cũ cho học viên, không chép vân tay sang mã học viên và không xoá mã cũ.
+- **Vân tay chỉ đồng bộ khi máy gọi từ IP công cộng của viện**, khai ở `ICLOCK_FP_CIDRS` (xem dưới). Khi đó vân tay tự chép hai chiều với các máy khác, *Ghép mã trên máy* chép được vân tay như máy nội bộ.
+- Chưa khai, hoặc máy gọi từ IP khác: vân tay không gửi xuống máy (lệnh chờ tới khi máy gọi từ IP đã khai). Vân tay máy gửi lên chỉ được nhận trong 30 phút sau khi máy nhận lệnh *Lấy vân tay từ máy*.
+- Vân tay từ máy này **chỉ thêm ngón chưa có**. Học viên đăng ký lại một ngón đã lưu thì làm ở máy nội bộ.
 - Xoá người dùng, xoá lượt chấm, xoá sạch máy từ trang *Người dùng trên máy* không dùng được.
 - Rủi ro chấp nhận khi bật: ai biết số serial đều lấy được họ tên + mã học viên đang chờ gửi và gửi được lượt chấm giả từ bên ngoài. Trong 30 phút sau khi bấm *Lấy vân tay từ máy*, họ còn cài được vân tay cho học viên chưa có vân tay nào trên ngón đó. Máy này không còn được dò trùng serial.
+- Với `ICLOCK_FP_CIDRS`: ai dùng chung đường Internet của viện (kể cả Wi-Fi khách) **và** biết số serial thì lấy được mẫu vân tay của học viên. Chỉ khai IP riêng của viện, không khai cả dải của nhà mạng; che tem số serial trên máy.
 - Tắt đi thì máy trở lại bình thường: phải vào từ mạng nội bộ, vân tay được đồng bộ lại.
+
+Bật đồng bộ vân tay cho máy qua Internet: lấy IP ở cột IP của máy đó trên trang *Máy chấm công* (viện có nhiều đường truyền thì xem vài lần), hỏi IT xác nhận đó là IP riêng của viện, rồi thêm vào `backend/.env.production`:
+
+```bash
+ICLOCK_FP_CIDRS=<IP thứ nhất>,<IP thứ hai>
+```
+
+Khởi động lại backend, rồi bấm *Lấy vân tay từ máy* một lần để máy đọc lại cấu hình. Repo này công khai: không ghi IP và số serial thật vào code hay tài liệu.
 
 **Máy bị Tạm khoá:** máy giữ lượt chấm trong máy, không mất. Quản trị kiểm tra máy thật vẫn ở đúng chỗ, tìm thiết bị lạ theo hai IP ghi ở dòng lý do, rồi bấm **Mở khoá**. Máy giả còn gửi thì máy sẽ bị khoá lại.
 

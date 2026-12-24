@@ -14,9 +14,9 @@
  *   Lớp 3  ICLOCK_IP_HOLD_MIN phút sau khi đổi IP chưa giao lệnh (mẫu vân tay, thông tin
  *          học viên): nếu đó là máy giả, máy thật gọi lại trong lúc giữ ⇒ lớp 2 khoá trước.
  * Ngoại lệ: máy quản trị bật allow_internet (đặt ở mạng chỉ ra Internet) được gọi từ mọi IP,
- * bỏ lớp 2. Vân tay không bao giờ gửi xuống máy này (deviceCommandService.takePending); máy gửi
- * lên thì chỉ nhận khi quản trị vừa yêu cầu và không đè mẫu đã có (iclockService.receive,
- * fingerprintService.saveFromDevice).
+ * bỏ lớp 2. Vân tay chỉ gửi xuống máy này khi nó gọi từ ICLOCK_FP_CIDRS (IP công cộng của viện;
+ * mặc định trống = không gửi); máy gửi lên từ IP khác thì chỉ nhận khi quản trị vừa yêu cầu, và
+ * không bao giờ đè mẫu đã có (iclockService, fingerprintService.saveFromDevice).
  * Biến đọc lúc chạy (như ICLOCK_DEBUG_RAW) — xem backend/.env.example, infra/may-cham-cong.md.
  */
 const net = require('net');
@@ -42,18 +42,23 @@ const flipMinutes = () => minutes('ICLOCK_IP_FLIP_MIN', 10);
 const holdMinutes = () => minutes('ICLOCK_IP_HOLD_MIN', 5);
 
 // Parse lại khi chuỗi cấu hình đổi (test / đổi .env rồi khởi động lại)
-let cache = { raw: null, ranges: [], proxies: new Set() };
+let cache = { raw: null, ranges: [], fpRanges: [], proxies: new Set() };
 const policy = () => {
 	const allowedRaw = process.env.ICLOCK_ALLOWED_CIDRS?.trim() || DEFAULT_ALLOWED;
 	const proxyRaw = process.env.ICLOCK_PROXY_IPS || '';
-	const raw = `${allowedRaw}|${proxyRaw}`;
+	const fpRaw = process.env.ICLOCK_FP_CIDRS || '';
+	const raw = `${allowedRaw}|${proxyRaw}|${fpRaw}`;
 	if (cache.raw !== raw) {
 		const entries = splitList(allowedRaw);
 		const ranges = entries.map(parseCidr).filter(Boolean);
 		if (ranges.length !== entries.length)
 			logger.warn(`[iclock] ICLOCK_ALLOWED_CIDRS có mục không hợp lệ — bỏ qua: ${allowedRaw}`);
+		const fpEntries = splitList(fpRaw);
+		const fpRanges = fpEntries.map(parseCidr).filter(Boolean);
+		if (fpRanges.length !== fpEntries.length)
+			logger.warn(`[iclock] ICLOCK_FP_CIDRS có mục không hợp lệ — bỏ qua: ${fpRaw}`);
 		// Không còn dải nào hợp lệ ⇒ ranges rỗng ⇒ chặn hết (fail-closed)
-		cache = { raw, ranges, proxies: new Set(splitList(proxyRaw).map(normalizeIp)) };
+		cache = { raw, ranges, fpRanges, proxies: new Set(splitList(proxyRaw).map(normalizeIp)) };
 	}
 	return cache;
 };
@@ -116,6 +121,12 @@ const isOutside = (rawIp) => {
 	return !!ip && !ipAllowed(ip, policy().ranges);
 };
 
+/** Đã khai IP công cộng của viện ⇒ máy qua Internet được đồng bộ vân tay */
+const internetFpEnabled = () => policy().fpRanges.length > 0;
+
+/** Máy qua Internet gọi từ IP này có được trao đổi vân tay không (ICLOCK_FP_CIDRS) */
+const fpAllowed = (ip) => ipAllowed(ip, policy().fpRanges);
+
 // Serial được gọi từ Internet. Nhớ 30 giây để request lạ không kéo theo truy vấn CSDL (ipGate
 // chạy trước bộ giới hạn tốc độ); iclockService đọc lại cột này trong CSDL ở từng request.
 const INTERNET_TTL_MS = 30 * 1000;
@@ -169,6 +180,8 @@ module.exports = {
 	ipGate,
 	ipChange,
 	isOutside,
+	internetFpEnabled,
+	fpAllowed,
 	flipMinutes,
 	holdMinutes,
 	blockKey,

@@ -1,10 +1,12 @@
 // Máy chấm công bật "Cho phép qua Internet" (attendance_devices.allow_internet): được gọi từ IP
 // công cộng, gửi lượt chấm và nhận tên học viên. Giao thức không có mật khẩu nên phải chắc: máy
-// khác vẫn bị chặn, vân tay không gửi xuống máy, và chỉ nhận lên khi quản trị vừa yêu cầu.
+// khác vẫn bị chặn, vân tay chỉ trao đổi với IP đã khai ở ICLOCK_FP_CIDRS, IP khác thì chỉ
+// nhận lên khi quản trị vừa yêu cầu.
 process.env.REDIS_PORT = '1';
 process.env.LOG_LEVEL = 'silent';
 process.env.JWT_SECRET = 'test-secret';
 delete process.env.ICLOCK_ALLOWED_CIDRS;
+delete process.env.ICLOCK_FP_CIDRS;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -76,6 +78,7 @@ const ran = (re) => log.filter((q) => re.test(q.text)).length;
 const reset = (patch = {}) => {
 	device = { ...baseDevice(), ...patch };
 	checkSent = false;
+	delete process.env.ICLOCK_FP_CIDRS;
 	log.length = 0;
 	savedFingers.length = 0;
 	matched.length = 0;
@@ -166,13 +169,48 @@ test('Không giao lệnh vân tay và lệnh xóa dữ liệu, kể cả khi g�
 	assert.doesNotMatch(take.text, /kind IN/);
 });
 
-test('Đồng bộ: xếp lệnh tên, không xếp lệnh vân tay', async () => {
+test('ICLOCK_FP_CIDRS: chỉ IP đã khai mới gửi / nhận vân tay', async () => {
+	const body = `FP PIN=20270001\tFID=0\tSize=200\tValid=1\tTMP=${'A'.repeat(200)}`;
+	for (const [ip, ok] of [
+		[PUBLIC_A, true],
+		[PUBLIC_B, false],
+	]) {
+		reset();
+		process.env.ICLOCK_FP_CIDRS = PUBLIC_A;
+		await service.getRequest(SN, {}, ip);
+		const take = log.find((q) => /SET status = 'sent'/.test(q.text));
+		assert.match(take.text, /AND kind IN \(/);
+		assert.equal(/'fp_upsert'/.test(take.text), ok);
+		assert.doesNotMatch(take.text, /clear_/);
+		assert.equal(/EnrollFP/.test(await service.handshake(SN, {}, ip)), ok);
+		await service.receive(SN, { table: 'OPERLOG', OpStamp: '9' }, body, ip);
+		assert.equal(savedFingers.length, ok ? 1 : 0);
+	}
+	// Cấu hình sai ⇒ không mở cho ai
+	reset();
+	process.env.ICLOCK_FP_CIDRS = 'abc, 1.2.3.4/99';
+	await service.getRequest(SN, {}, PUBLIC_A);
+	assert.doesNotMatch(log.find((q) => /SET status = 'sent'/.test(q.text)).text, /'fp_upsert'/);
+});
+
+test('Xóa học viên ⇒ hủy lệnh chép vân tay còn bị giữ của người đó', async () => {
+	reset();
+	const commands = require(`${M}deviceCommandService`);
+	await commands.enqueue(1, [{ kind: 'user_delete', traineeId: 'HV1', command: 'X' }]);
+	const cancel = log.findIndex((q) => /'cancelled'[\s\S]*kind = 'fp_upsert'/.test(q.text));
+	assert.equal(log[cancel].inputs.ids, '["HV1"]');
+	assert.ok(cancel < log.findIndex((q) => /INSERT INTO attendance_device_commands/.test(q.text)));
+});
+
+test('Đồng bộ: chưa khai ICLOCK_FP_CIDRS thì không xếp lệnh vân tay', async () => {
 	const sync = require(`${M}deviceSyncService`);
-	for (const [allow, kinds] of [
+	for (const [allow, kinds, cidrs = ''] of [
 		[true, ['user_upsert']],
+		[true, ['user_upsert', 'fp_upsert'], PUBLIC_A],
 		[false, ['user_upsert', 'fp_upsert']],
 	]) {
 		reset({ allow_internet: allow });
+		process.env.ICLOCK_FP_CIDRS = cidrs;
 		assert.equal((await sync.reconcile()).queued, kinds.length);
 		const rows = log
 			.filter((q) => /INSERT INTO attendance_device_commands/.test(q.text))
