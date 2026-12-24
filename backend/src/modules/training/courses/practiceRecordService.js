@@ -206,4 +206,17 @@ const countByCourseProgram = async (actor = null) => {
 	}));
 };
 
-module.exports = { list, countByCourseProgram, GPHN_TYPE, NO_PROGRAM };
+/** Mã học viên của mọi hồ sơ trong phạm vi list() — cột "Vân tay". */
+const traineeIds = async (actor = null) => {
+	const pool = await getPool();
+	const req = pool.request();
+	const where = scopeWhere(req, actor);
+	const r = await req.query(`
+    SELECT DISTINCT e.trainee_id
+    FROM course_enrollments e
+    JOIN courses c ON c.id = e.course_id
+    WHERE ${where}`);
+	return r.recordset.map((x) => x.trainee_id);
+};
+
+module.exports = { list, countByCourseProgram, traineeIds, GPHN_TYPE, NO_PROGRAM };

@@ -10,6 +10,7 @@ const practiceResultService = require('./practiceResultService');
 const courseEnrollmentService = require('./courseEnrollmentService');
 const practiceOverviewService = require('./practiceOverviewService');
 const practiceBookExportService = require('./practiceBookExportService');
+const courseFingerprintService = require('../../attendanceDevices/courseFingerprintService');
 const { todayKeyVN } = require('../../../utils/vnDate');
 
 // ?program_id= (hoặc 'none') chỉ lấy 1 chương trình; ?segments=1 kèm các vòng cho thanh tiến độ.
@@ -30,6 +31,17 @@ const listPracticeRecords = asyncHandler(async (req, res) =>
 // Số hồ sơ theo đợt × chương trình — màn "Đợt đăng ký GPHN".
 const countPracticeRecords = asyncHandler(async (req, res) =>
 	success(res, await practiceRecordService.countByCourseProgram(req.user)),
+);
+
+// Ai đã / chưa lấy vân tay trên máy chấm công — chỉ số ngón + tên máy, không có mẫu vân tay.
+// Tách khỏi danh sách hồ sơ (~1MB) vì máy chấm công báo thay đổi liên tục.
+const listPracticeFingerprints = asyncHandler(async (req, res) =>
+	success(
+		res,
+		await courseFingerprintService.listForTrainees(
+			await practiceRecordService.traineeIds(req.user),
+		),
+	),
 );
 
 // Chương trình GPHN + mẫu vòng + số hồ sơ theo giai đoạn / mốc — màn "Thực hành GPHN".
@@ -111,6 +123,7 @@ const saveResultsBulk = asyncHandler(async (req, res) => {
 module.exports = {
 	listPracticeRecords,
 	countPracticeRecords,
+	listPracticeFingerprints,
 	listPracticePrograms,
 	getPracticeReport,
 	exportPracticeReport,

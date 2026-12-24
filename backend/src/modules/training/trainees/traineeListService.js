@@ -49,7 +49,7 @@ const canReadSensitive = (actor) => hasPermission(actor, 'trainees', 'read_sensi
 // ?fields=lite — bảng "Tất cả học viên": chỉ cột bảng / tìm kiếm / thanh lọc cần. Bỏ địa chỉ,
 // nơi cấp CCCD, văn bằng, ngày tháng phụ... (~650KB → ~1/3 với ~500 học viên). Form sửa tải
 // GET /trainees/:id, xuất Excel tải bản đầy đủ lúc bấm xuất.
-const LITE_COLS = `t.id, t.full_name, t.dob, t.gender, t.national_id, t.phone, t.email,
+const LITE_COLS = `t.id, t.legacy_code, t.full_name, t.dob, t.gender, t.national_id, t.phone, t.email,
   t.trainee_type_id, t.department_id, t.workplace, t.is_employee, t.is_active,
   t.account_granted, t.user_id, t.staff_user_id`;
 

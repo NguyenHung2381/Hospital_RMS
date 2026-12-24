@@ -9,6 +9,7 @@ import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { ProgressBar, ProgressLegend } from '@/features/practice/components/ProgressBar';
+import { canCompleteEarly, completeEarly } from '@/features/practice/utils/completeEarly';
 import { decideEnrollment, getCourse, getEnrollment, getProgramLinks, getRotations } from '../api/courseApi';
 import { PracticeDocumentsBar } from '../components/PracticeDocumentsBar';
 import { PracticeRecordInfo } from '../components/PracticeRecordInfo';
@@ -142,6 +143,13 @@ export default function PracticeRecordDetail() {
 		}
 	};
 
+	const finishEarly = async () => {
+		if (!enrollment || !barRows) return;
+		setBusy(true);
+		if (await completeEarly(enrollment.id, enrollment.trainee_name, barRows)) await load();
+		setBusy(false);
+	};
+
 	// Chưa có dữ liệu nào của hồ sơ này mà tải lỗi: báo đúng lỗi máy chủ trả (không tìm thấy / không có
 	// quyền / lỗi kết nối) kèm nút thử lại
 	if (failed && !current) {
@@ -273,6 +281,22 @@ export default function PracticeRecordDetail() {
 							{approved && (
 								<span className={styles.summaryChip}>{PROGRESS_LABEL[enrollment.progress_status ?? 'in_progress']}</span>
 							)}
+							{approved &&
+								canEdit &&
+								(enrollment.progress_status ?? 'in_progress') === 'in_progress' &&
+								barRows &&
+								canCompleteEarly(barRows) && (
+									<Button
+										size='sm'
+										variant='secondary'
+										icon={<CheckSvg />}
+										loading={busy}
+										title='Học viên học xong một phần các vòng rồi nghỉ — bỏ vòng chưa học, ghi hoàn thành'
+										onClick={() => void finishEarly()}
+									>
+										Hoàn thành sớm
+									</Button>
+								)}
 							{enrollment.status === 'pending' &&
 								(canApprove ? (
 									<>

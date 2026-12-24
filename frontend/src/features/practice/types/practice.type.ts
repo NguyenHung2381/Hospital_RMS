@@ -29,6 +29,16 @@ export interface PracticeRecordWithSegments extends PracticeRecordRow {
 	segments: PracticeSegment[];
 }
 
+/** Vân tay trên máy chấm công (GET /courses/practice-records/fingerprints); không có dòng = chưa có gì trên máy. */
+export interface PracticeFingerprint {
+	trainee_id: string;
+	/** Số ngón đã lấy; 0 = chưa lấy. */
+	fingers: number;
+	/** Máy đã có mã của học viên (dù chưa có vân tay). */
+	on_device: boolean;
+	devices: string[];
+}
+
 export interface PracticeProgramRound {
 	id: string;
 	title: string;

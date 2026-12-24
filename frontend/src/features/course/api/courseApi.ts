@@ -396,6 +396,9 @@ export const scheduleRotations = (enrollmentId: string, startDate: string) =>
 	apiClient.post<{ scheduled: number; skipped: number }>(`/courses/enrollments/${seg(enrollmentId)}/rotations/schedule`, {
 		start_date: startDate,
 	});
+/** Học xong một phần các vòng rồi nghỉ: bỏ vòng chưa học, chốt hồ sơ "Hoàn thành". */
+export const completePracticeEarly = (enrollmentId: string) =>
+	apiClient.post<{ removed: number; end_date: string }>(`/courses/enrollments/${seg(enrollmentId)}/complete-early`, {});
 export const addRotationSegment = (enrollmentId: string, lessonId: string) =>
 	apiClient.post<null>(`/courses/enrollments/${seg(enrollmentId)}/rotations/segment`, { lesson_id: lessonId });
 export const updateRotation = (rotationId: string, data: RotationUpdate) =>

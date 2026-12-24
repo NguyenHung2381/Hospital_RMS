@@ -156,6 +156,34 @@ test('gộp ngón từ máy chủ + máy báo + máy được chép, không đ�
 	assert.ok(!/template_enc/.test(q));
 });
 
+test('listForTrainees: gộp như tab của khóa, chỉ số ngón + máy; danh sách rỗng ⇒ không tra máy', async () => {
+	reset();
+	state.serverFingers = [{ trainee_id: 'HV00000001', finger_index: 6 }];
+	state.deviceRows = [
+		{
+			trainee_id: 'HV00000001',
+			device_name: 'Máy A',
+			finger_indexes: [6, 7],
+			fp_hashes: null,
+			on_device: true,
+		},
+		{
+			trainee_id: 'HV00000002',
+			device_name: 'Máy A',
+			finger_indexes: [],
+			fp_hashes: '{}',
+			on_device: true,
+		},
+	];
+	assert.deepEqual(await svc.listForTrainees(['HV00000001', 'HV00000002', 'HV00000003']), [
+		{ trainee_id: 'HV00000001', fingers: 2, on_device: true, devices: ['Máy A'] },
+		{ trainee_id: 'HV00000002', fingers: 0, on_device: true, devices: [] },
+	]);
+	log.length = 0;
+	assert.deepEqual(await svc.listForTrainees([]), []);
+	assert.equal(log.length, 0);
+});
+
 test('lọc theo chương trình; không học viên ⇒ không tra máy', async () => {
 	reset();
 	const r = await svc.listForCourse('KH1', { programId: 'P2' });

@@ -132,6 +132,12 @@ router.get(
 	authorizePermission(['courses', 'read']),
 	practiceCtrl.countPracticeRecords,
 );
+// Học viên GPHN đã / chưa lấy vân tay trên máy chấm công
+router.get(
+	'/practice-records/fingerprints',
+	authorizePermission(['courses', 'read']),
+	practiceCtrl.listPracticeFingerprints,
+);
 router.post(
 	'/practice-records/export',
 	authorizePermission(['courses', 'read']),

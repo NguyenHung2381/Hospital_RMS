@@ -32,6 +32,12 @@ module.exports = (router) => {
 		ctrl.autoArrangeRotations,
 	);
 	router.post(
+		'/enrollments/:enrollmentId/complete-early',
+		authorizePermission(['courses', 'update']),
+		courseScoped('update'),
+		ctrl.completeEarly,
+	);
+	router.post(
 		'/enrollments/:enrollmentId/rotations/schedule',
 		authorizePermission(['courses', 'update']),
 		courseScoped('update'),

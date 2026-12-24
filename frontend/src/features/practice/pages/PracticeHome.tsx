@@ -36,7 +36,12 @@ import { showToast } from '@/shared/utils/feedback';
 import { daysUntil, formatDateVN } from '@/shared/utils/formatDate';
 import { foldText } from '@/shared/utils/helper';
 import { saveBlob } from '@/shared/utils/saveBlob';
-import { exportPracticeRecords, getAllPracticeRecords, getPracticePrograms } from '../api/practiceApi';
+import {
+	exportPracticeRecords,
+	getAllPracticeRecords,
+	getPracticeFingerprints,
+	getPracticePrograms,
+} from '../api/practiceApi';
 import { ProgressBar, ProgressLegend } from '../components/ProgressBar';
 import { SegmentDrawer } from '../components/SegmentDrawer';
 import {
@@ -46,6 +51,7 @@ import {
 	type PracticeSegment,
 } from '../types/practice.type';
 import { durationText, programShortName, roundsText } from '../utils/programText';
+import { canCompleteEarly, completeEarly } from '../utils/completeEarly';
 import { segmentName } from '../utils/segment';
 import s from './PracticeHome.module.css';
 
@@ -195,12 +201,32 @@ export default function PracticeHome() {
 	const refresh = useCallback(() => void refetchHome(), [refetchHome]);
 	useRealtimeUpdate(['course_enrollment', 'course'], refresh);
 
+	// Vân tay tải riêng: máy chấm công báo thay đổi liên tục, không kéo theo cả danh sách hồ sơ
+	const fpQuery = useQuery({ queryKey: ['practice', 'fingerprints'], queryFn: getPracticeFingerprints });
+	const { refetch: refetchFp } = fpQuery;
+	useRealtimeUpdate(['attendance_device', 'course_enrollment'], () => void refetchFp());
+	const fpByTrainee = useMemo(
+		() => fpQuery.data && new Map(fpQuery.data.map((f) => [f.trainee_id, f])),
+		[fpQuery.data],
+	);
+	/** 'yes' đã lấy · 'no' chưa lấy · null: chưa tải được, hoặc hồ sơ đã kết thúc (máy đã xóa vân tay sau khóa) */
+	const fpOf = useCallback(
+		(r: PracticeRecordWithSegments): 'yes' | 'no' | null => {
+			if (!fpByTrainee) return null;
+			if (fpByTrainee.get(r.trainee_id)?.fingers) return 'yes';
+			return OPEN.has(r.stage) ? 'no' : null;
+		},
+		[fpByTrainee],
+	);
+
 	// ─── Bộ lọc (giữ trên URL: thông báo / trang hồ sơ mở thẳng vào đúng bộ lọc) ───
 	const programParam = params.get('program') ?? '';
 	const showParam = legacyShow(params);
 	const show: Show = isShow(showParam) ? showParam : 'open';
 	const month = params.get('month') ?? '';
 	const roundParam = params.get('round') ?? '';
+	const fpParam = params.get('fp');
+	const fp = fpByTrainee && (fpParam === 'yes' || fpParam === 'no') ? fpParam : '';
 	const setParam = (patch: Record<string, string | null>) =>
 		setParams(
 			(p) => {
@@ -284,6 +310,15 @@ export default function PracticeHome() {
 	}, [byShow]);
 	const monthOk = month && months.some(([k]) => k === month) ? month : '';
 
+	const fpCounts = useMemo(() => {
+		const c = { yes: 0, no: 0 };
+		byShow.forEach((r) => {
+			const v = fpOf(r);
+			if (v && (!monthOk || monthKey(r.start_date) === monthOk)) c[v]++;
+		});
+		return c;
+	}, [byShow, monthOk, fpOf]);
+
 	const q = foldText(search.trim());
 	// Thứ tự: theo ngày bắt đầu (sắp xong lên đầu); xem hồ sơ đã kết thúc ⇒ mới trước
 	const listed = useMemo(() => {
@@ -291,6 +326,7 @@ export default function PracticeHome() {
 			.filter(
 				(r) =>
 					(!monthOk || monthKey(r.start_date) === monthOk) &&
+					(!fp || fpOf(r) === fp) &&
 					(!q ||
 						foldText(
 							[
@@ -312,13 +348,13 @@ export default function PracticeHome() {
 					a.trainee_name.localeCompare(b.trainee_name, 'vi'),
 			);
 		return show === 'done' ? list.reverse() : list;
-	}, [byShow, monthOk, q, show]);
+	}, [byShow, monthOk, fp, fpOf, q, show]);
 	const pg = useClientPaging(listed, 20);
 	const { setPage } = pg;
 	// Đổi bộ lọc / từ khóa ⇒ về trang 1
 	const refineKey = refineOptions.map((f) => f.value).join('|');
-	useEffect(() => setPage(1), [programParam, round, show, monthOk, q, refineKey, setPage]);
-	const filterActive = !!program || !!round || show !== 'open' || !!monthOk || !!q || refineCount > 0;
+	useEffect(() => setPage(1), [programParam, round, show, monthOk, fp, q, refineKey, setPage]);
+	const filterActive = !!program || !!round || show !== 'open' || !!monthOk || !!fp || !!q || refineCount > 0;
 
 	const ensureCourses = useCallback(async () => {
 		if (courses) return courses;
@@ -375,6 +411,13 @@ export default function PracticeHome() {
 				: `Đã xếp lịch ${ok} hồ sơ`,
 		);
 		refresh();
+	};
+
+	const finishEarly = async (r: PracticeRecordWithSegments) => {
+		setBusy(true);
+		const done = await completeEarly(r.id, r.trainee_name, r.segments);
+		setBusy(false);
+		if (done) refresh();
 	};
 
 	const openAdd = async () => {
@@ -553,6 +596,19 @@ export default function PracticeHome() {
 							))}
 						</select>
 					)}
+					{fpByTrainee && (
+						<select
+							className={`${s.filter} ${fp ? s.filterOn : ''}`}
+							data-active={!!fp || undefined}
+							aria-label='Vân tay'
+							value={fp}
+							onChange={(e) => setParam({ fp: e.target.value || null })}
+						>
+							<option value=''>Vân tay: tất cả</option>
+							<option value='yes'>Đã lấy vân tay ({fpCounts.yes})</option>
+							<option value='no'>Chưa lấy vân tay ({fpCounts.no})</option>
+						</select>
+					)}
 					<div className={s.search}>
 						<SearchInput
 							value={search}
@@ -579,7 +635,7 @@ export default function PracticeHome() {
 							className={s.linkBtn}
 							onClick={() => {
 								setSearch('');
-								setParam({ program: null, round: null, show: null, month: null, dept: null, mentor: null, unit: null });
+								setParam({ program: null, round: null, show: null, month: null, fp: null, dept: null, mentor: null, unit: null });
 							}}
 						>
 							<span className='icon-label'><XSvg aria-hidden='true' />Xóa bộ lọc</span></button>
@@ -655,6 +711,7 @@ export default function PracticeHome() {
 										<th className={`${tbl.th} ${s.colProgram}`}>Chương trình</th>
 										<th className={`${tbl.th} ${s.colTime}`}>Thời gian</th>
 										<th className={`${tbl.th} ${s.colBar}`}>Tiến độ các vòng khoa</th>
+										<th className={`${tbl.th} ${s.colFp}`}>Vân tay</th>
 										<th className={`${tbl.th} ${s.colStatus}`}>Trạng thái</th>
 										<th className={`${tbl.th} ${tbl.tdActions}`}>Thao tác</th>
 									</tr>
@@ -662,6 +719,8 @@ export default function PracticeHome() {
 								<tbody>
 									{pg.paged.map((r, i) => {
 										const st = statusOf(r);
+										const fpState = fpOf(r);
+										const fpInfo = fpByTrainee?.get(r.trainee_id);
 										const doneCount = r.segments.filter((g) => g.phase === 'passed').length;
 										return (
 											<tr
@@ -719,6 +778,20 @@ export default function PracticeHome() {
 													</div>
 												</td>
 												<td
+													className={`${tbl.td} ${s.status} ${s.nowrap} ${s[fpState === 'yes' ? 'st_green' : fpState === 'no' ? 'st_amber' : 'st_muted']}`}
+													title={
+														fpState === 'yes'
+															? fpInfo?.devices.join(', ') || undefined
+															: fpState === 'no'
+																? fpInfo?.on_device
+																	? 'Đã có tên trên máy chấm công, chưa lấy vân tay'
+																	: 'Chưa có tên trên máy chấm công'
+																: undefined
+													}
+												>
+													{fpState === 'yes' ? `Đã lấy · ${fpInfo?.fingers} ngón` : fpState === 'no' ? 'Chưa lấy' : '—'}
+												</td>
+												<td
 													className={`${tbl.td} ${s.status} ${s[`st_${st.tone}`]}`}
 													title={st.text}
 												>
@@ -752,6 +825,15 @@ export default function PracticeHome() {
 																onClick={() => void arrange([r])}
 															>
 																<CalendarSvg />
+															</RowAction>
+														)}
+														{canEdit && r.stage === 'practicing' && canCompleteEarly(r.segments) && (
+															<RowAction
+																title='Hoàn thành sớm'
+																disabled={busy}
+																onClick={() => void finishEarly(r)}
+															>
+																<CheckSvg />
 															</RowAction>
 														)}
 														<RowAction

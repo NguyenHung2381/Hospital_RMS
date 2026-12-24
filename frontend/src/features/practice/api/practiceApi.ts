@@ -1,6 +1,6 @@
 import { apiClient } from '@/shared/api/axios';
 import { TRAINING_TYPE, type Course } from '@/features/course/types/course.type';
-import type { PracticeProgram, PracticeRecordWithSegments, PracticeReport } from '../types/practice.type';
+import type { PracticeFingerprint, PracticeProgram, PracticeRecordWithSegments, PracticeReport } from '../types/practice.type';
 
 /** Chương trình GPHN + mẫu vòng + số hồ sơ theo giai đoạn / mốc. */
 export const getPracticePrograms = () => apiClient.get<PracticeProgram[]>('/courses/practice-programs');
@@ -17,6 +17,10 @@ export const exportPracticeRecords = (ids: string[]) => apiClient.postBlob('/cou
 /** Hồ sơ của MỌI chương trình kèm các vòng (thẻ "Tất cả"). */
 export const getAllPracticeRecords = () =>
 	apiClient.get<PracticeRecordWithSegments[]>('/courses/practice-records?segments=1');
+
+/** Học viên GPHN đã có tên / vân tay trên máy chấm công. */
+export const getPracticeFingerprints = () =>
+	apiClient.get<PracticeFingerprint[]>('/courses/practice-records/fingerprints');
 
 /** Số hồ sơ theo đợt (khóa) × chương trình — màn Đợt đăng ký chỉ cần con số này. */
 export interface PracticeRecordCount {
