@@ -34,10 +34,12 @@ const workerCount = () => (process.env.CLUSTER_WORKER === '1' ? clusterWorkers()
 
 // INCR + đặt hạn trong 1 lệnh nguyên tử: trước đây INCR/PTTL rồi PEXPIRE là lệnh
 // rời — PEXPIRE lỗi thì khóa không bao giờ hết hạn (IP bị chặn vĩnh viễn).
+// Hạn dài hơn cửa sổ (đồng hồ máy chủ nhảy tới rồi lùi về: Redis lưu hạn theo giờ tuyệt đối)
+// cũng đặt lại — 25/12/2026 máy chấm công bị 429 nhiều giờ vì khóa kẹt hạn 7 tiếng.
 const INCR_SCRIPT = `
 local c = redis.call('INCR', KEYS[1])
 local t = redis.call('PTTL', KEYS[1])
-if t < 0 then
+if t < 0 or t > tonumber(ARGV[1]) then
 	redis.call('PEXPIRE', KEYS[1], ARGV[1])
 	t = tonumber(ARGV[1])
 end

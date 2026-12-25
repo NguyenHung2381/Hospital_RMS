@@ -54,14 +54,19 @@ const fakeRedis = () => {
 		if (script === attempts.HIT_SCRIPT) {
 			const e = store.get(k) ?? { v: 0, ttl: null };
 			e.v += 1;
-			if (e.v === 1 || e.ttl == null) e.ttl = Number(arg);
+			if (e.ttl == null || e.ttl > Number(arg)) e.ttl = Number(arg);
 			store.set(k, e);
 			return e.v;
+		}
+		if (script === attempts.PEEK_SCRIPT) {
+			const e = store.get(k);
+			if (e && e.ttl > Number(arg)) e.ttl = Number(arg);
+			return e ? String(e.v) : null;
 		}
 		if (script === rateLimit.INCR_SCRIPT) {
 			const e = store.get(k) ?? { v: 0, ttl: null };
 			e.v += 1;
-			if (e.ttl == null) e.ttl = Number(arg);
+			if (e.ttl == null || e.ttl > Number(arg)) e.ttl = Number(arg);
 			store.set(k, e);
 			return [e.v, e.ttl];
 		}
@@ -105,16 +110,42 @@ test('H056: khóa sót lại không có hạn (từ mã cũ) được đặt l�
 	}
 });
 
+// ─── Đồng hồ máy chủ nhảy tới rồi lùi về (25/12/2026) ─────────────────────────
+test('khóa có hạn dài hơn cửa sổ được đặt lại hạn: rateLimit, attemptLimiter hit và peek', async () => {
+	const fr = fakeRedis();
+	const stuck = 7 * 3600;
+	try {
+		const s = new rateLimit.RedisWithMemoryFallbackStore('iclock');
+		s.init({ windowMs: 60_000, limit: 600 });
+		fr.store.set('rl:iclock:10.0.0.1', { v: 900, ttl: stuck * 1000 });
+		await s.increment('10.0.0.1');
+		assert.equal(fr.store.get('rl:iclock:10.0.0.1').ttl, 60_000);
+
+		await attempts.hit('clock', 'nv-1', 3, 3600);
+		const [k] = [...fr.store.keys()].filter((x) => x.startsWith('limit:'));
+		fr.store.set(k, { v: 1, ttl: stuck });
+		await attempts.hit('clock', 'nv-1', 3, 3600);
+		assert.equal(fr.store.get(k).ttl, 3600);
+
+		// Đã hết lượt: chỉ còn peek chạm vào khóa
+		fr.store.set(k, { v: 3, ttl: stuck });
+		assert.equal(await attempts.peek('clock', 'nv-1', 3, 3600), false);
+		assert.equal(fr.store.get(k).ttl, 3600);
+	} finally {
+		fr.restore();
+	}
+});
+
 // ─── H053 ────────────────────────────────────────────────────────────────────
 test('H053: peek chỉ đọc (không tiêu ngân sách), hit khi thất bại, reset khi chủ thật xác minh', async () => {
-	for (let i = 0; i < 10; i++) assert.equal(await attempts.peek('h053', 'nv-777', 3), true);
+	for (let i = 0; i < 10; i++) assert.equal(await attempts.peek('h053', 'nv-777', 3, 3600), true);
 	await attempts.hit('h053', 'nv-777', 3, 3600);
 	await attempts.hit('h053', 'nv-777', 3, 3600);
-	assert.equal(await attempts.peek('h053', 'nv-777', 3), true);
+	assert.equal(await attempts.peek('h053', 'nv-777', 3, 3600), true);
 	await attempts.hit('h053', 'nv-777', 3, 3600);
-	assert.equal(await attempts.peek('h053', 'nv-777', 3), false, 'đủ 3 lần thất bại ⇒ chặn');
+	assert.equal(await attempts.peek('h053', 'nv-777', 3, 3600), false, 'đủ 3 lần thất bại ⇒ chặn');
 	await attempts.reset('h053', 'nv-777');
-	assert.equal(await attempts.peek('h053', 'nv-777', 3), true);
+	assert.equal(await attempts.peek('h053', 'nv-777', 3, 3600), true);
 });
 
 test('H053: scopedKey — dò từ 1 IP không tiêu ngân sách của chủ thật ở IP khác', async () => {

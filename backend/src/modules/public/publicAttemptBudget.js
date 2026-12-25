@@ -25,8 +25,8 @@ const failureBudget = (ns, max, windowSec = HOUR) => {
 	return {
 		/** true nếu còn được thử */
 		allowed: async (key, ip) =>
-			(await attempts.peek(ns, attempts.scopedKey(key, ip), max)) &&
-			(await attempts.peek(`${ns}:all`, key, globalMax)),
+			(await attempts.peek(ns, attempts.scopedKey(key, ip), max, windowSec)) &&
+			(await attempts.peek(`${ns}:all`, key, globalMax, windowSec)),
 		/** ghi 1 lần thử sai */
 		fail: async (key, ip) => {
 			await attempts.hit(ns, attempts.scopedKey(key, ip), max, windowSec);

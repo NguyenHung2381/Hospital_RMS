@@ -24,13 +24,23 @@ const hashKey = (namespace, key) =>
 // INCR + đặt hạn trong 1 lệnh nguyên tử (Lua). Trước đây INCR rồi EXPIRE là 2
 // lệnh rời: EXPIRE lỗi (timeout 500ms, mất kết nối) sau khi INCR đã chạy thì
 // khóa không bao giờ hết hạn — đối tượng đó bị khóa vĩnh viễn. Script cũng đặt
-// lại hạn cho khóa đang thiếu TTL (vd sót lại từ mã cũ).
+// lại hạn cho khóa đang thiếu TTL (vd sót lại từ mã cũ) hoặc có hạn dài hơn cửa sổ
+// (đồng hồ máy chủ nhảy tới rồi lùi về — xem INCR_SCRIPT ở rateLimit.js).
 const HIT_SCRIPT = `
 local c = redis.call('INCR', KEYS[1])
-if c == 1 or redis.call('TTL', KEYS[1]) < 0 then
+local t = redis.call('TTL', KEYS[1])
+if t < 0 or t > tonumber(ARGV[1]) then
 	redis.call('EXPIRE', KEYS[1], ARGV[1])
 end
 return c`;
+
+// Đọc số đếm. Đối tượng đã hết lượt chỉ còn đi qua peek (không hit nữa) nên hạn dài hơn
+// cửa sổ phải được sửa ở đây.
+const PEEK_SCRIPT = `
+if redis.call('TTL', KEYS[1]) > tonumber(ARGV[1]) then
+	redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return redis.call('GET', KEYS[1])`;
 
 // Ghi nhận 1 lần thử; trả true nếu VẪN trong giới hạn (≤ max lần / windowSec).
 const hit = async (namespace, key, max, windowSec) => {
@@ -45,12 +55,12 @@ const hit = async (namespace, key, max, windowSec) => {
 	return count <= max;
 };
 
-// Chỉ đọc, không tăng: true nếu đối tượng còn được thử (đã thất bại < max lần).
-const peek = async (namespace, key, max) => {
+// Không tăng số đếm: true nếu đối tượng còn được thử (đã thất bại < max lần).
+const peek = async (namespace, key, max, windowSec) => {
 	const k = hashKey(namespace, key);
 	let count;
 	try {
-		count = Number(await redis.get(k)) || 0;
+		count = Number(await redis.eval(PEEK_SCRIPT, 1, k, windowSec)) || 0;
 	} catch (err) {
 		warnFallback('attemptLimiter', err);
 		count = counter.get(k);
@@ -72,4 +82,13 @@ const reset = async (namespace, key) => {
 // Khóa theo đối tượng + IP: dò từ 1 IP không tiêu ngân sách của chủ thật ở IP khác.
 const scopedKey = (key, ip) => `${key}\u0000${ip ?? ''}`;
 
-module.exports = { hit, peek, reset, scopedKey, HIT_SCRIPT, _memory: memory, MAX_MEMORY_KEYS };
+module.exports = {
+	hit,
+	peek,
+	reset,
+	scopedKey,
+	HIT_SCRIPT,
+	PEEK_SCRIPT,
+	_memory: memory,
+	MAX_MEMORY_KEYS,
+};
