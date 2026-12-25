@@ -34,8 +34,17 @@ const timeText = (start?: string | null, end?: string | null) => {
 	return `Ngày ${a[2]}/${a[1]}/${a[0]} – ngày ${b[2]}/${b[1]}/${b[0]}`;
 };
 
+// Phôi in "Thời gian từ ngày ... tháng ... năm ..., đến ngày ..." → giữ đúng câu của phôi
+const rangeText = (start?: string | null, end?: string | null) => {
+	const a = ymd(start);
+	const b = ymd(end) ?? a;
+	if (!a || !b) return null;
+	const day = (d: readonly [number, number, number]) => `ngày ${pad2(d[2])} tháng ${pad2(d[1])} năm ${d[0]}`;
+	return `từ ${day(a)}, đến ${day(b)}`;
+};
+
 /**
- * Sửa nhanh 4 dòng thông tin hội nghị in sẵn trên mẫu (nội dung, đơn vị chịu trách
+ * Sửa nhanh các dòng thông tin hội nghị in sẵn trên mẫu (nội dung, đơn vị chịu trách
  * nhiệm, thời gian, địa điểm–ngày ký) — mỗi hội nghị dùng lại cùng 1 mẫu thiết kế.
  */
 export function CertificateInfoForm({
@@ -77,7 +86,8 @@ export function CertificateInfoForm({
 		const next = { ...values };
 		const has = (k: CertificateInfoKey) => found.some((f) => f.key === k);
 		if (has('content') && seminarTitle) next.content = seminarTitle;
-		const t = timeText(startDate, endDate);
+		const range = /^từ ngày/i.test(found.find((f) => f.key === 'time')?.original ?? '');
+		const t = (range ? rangeText : timeText)(startDate, endDate);
 		if (has('time') && t) next.time = t;
 		const d = ymd(endDate) ?? ymd(startDate);
 		if (has('sign_date') && d) {
@@ -140,7 +150,7 @@ export function CertificateInfoForm({
 					<span className={css.infoInput}>
 						{f.prefix && <span className={css.infoPrefix}>{f.prefix.trim()}</span>}
 						{/* Nội dung / đơn vị thường dài → 2 dòng để thấy hết */}
-						{f.key === 'content' || f.key === 'organizer' || f.key === 'form' ? (
+						{f.multiline || f.key === 'content' || f.key === 'organizer' || f.key === 'form' ? (
 							<textarea
 								rows={2}
 								value={values[f.key] ?? ''}
@@ -179,7 +189,11 @@ export function CertificateInfoForm({
 				</label>
 			))}
 			<div className={css.infoActions}>
-				<span className={css.hint}>Chữ mới dùng font, cỡ, màu của chính dòng gốc trên mẫu.</span>
+				<span className={css.hint}>
+					{found.some((f) => f.multiline)
+						? 'Chữ dài tự chia 2 dòng cho vừa giấy. Muốn ngắt ở chỗ khác, nhấn Enter tại chỗ đó.'
+						: 'Chữ mới dùng font, cỡ, màu của chính dòng gốc trên mẫu.'}
+				</span>
 				<button
 					type='button'
 					className={styles.btnPrimary}

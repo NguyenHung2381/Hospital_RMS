@@ -8,7 +8,7 @@
  *   - căn giữa: chữ nằm giữa [x0, x1]
  */
 const { httpError } = require('../../../utils/httpError');
-const { SLOT_KEYS } = require('./certificateTemplate');
+const { SLOT_KEYS, SIGN_DATE } = require('./certificateTemplate');
 const { norm } = require('../../../utils/vietnameseText');
 
 // Ô in đậm — dùng chung cho bản in (certificateRender) và màn chỉnh
@@ -94,6 +94,7 @@ const newSlot = (key, page, slots) => {
 		serif: false,
 		italic: false,
 		color: ref?.color || FALLBACK_COLOR,
+		face: ref?.face,
 		suffix: '',
 		box: { x0, x1: x0 + 180, y0: baseline - size, y1: baseline + size * 0.3 },
 		suffixBox: null,
@@ -162,6 +163,20 @@ const applyEdits = (meta, edits) => {
 // ─── Chữ in sẵn trên mẫu (tên hội nghị, ngày tháng...) ───────────────────────
 const MAX_TEXT = 300;
 
+/**
+ * Gộp khoảng trắng. `keepBreak` (phôi in được 2 dòng): giữ chỗ xuống dòng người dùng tự chọn.
+ * @param {unknown} raw
+ * @param {boolean} [keepBreak]
+ */
+const cleanText = (raw, keepBreak = false) => {
+	const rows = String(raw ?? '')
+		.split('\n')
+		.map((r) => r.replace(/\s+/g, ' ').trim())
+		.filter(Boolean);
+	if (!keepBreak || rows.length < 2) return rows.join(' ');
+	return `${rows[0]}\n${rows.slice(1).join(' ')}`;
+};
+
 /** Dòng chữ của mẫu (+ bản sửa nếu có) → dạng màn chỉnh. */
 const textEditable = (t, o) => ({
 	id: t.id,
@@ -180,6 +195,8 @@ const textEditable = (t, o) => ({
 	// Dòng chữ dạng nét vẽ: không đọc được chữ — giao diện hiện ảnh cắt từ khung gốc
 	vector: !!t.vector,
 	box: { x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1 },
+	// Dòng chấm thứ hai của cùng giá trị — màn chỉnh vẽ chữ chảy xuống đó như bản in
+	line2: t.line2,
 	// Vị trí gốc — để "Trả về chữ gốc" ngay trên màn chỉnh
 	base: {
 		x0: t.x0,
@@ -203,14 +220,12 @@ const applyTextEdits = (meta, edits) => {
 		throw httpError(400, 'Dữ liệu chữ trên mẫu không hợp lệ.');
 	}
 	const { width, height } = meta.page;
-	const ids = new Set((meta.texts || []).map((t) => t.id));
+	const byId = new Map((meta.texts || []).map((t) => [t.id, t]));
 	const out = {};
 	for (const [id, e] of Object.entries(edits)) {
-		if (!ids.has(id)) throw httpError(400, `Dòng chữ "${id}" không có trên mẫu.`);
+		if (!byId.has(id)) throw httpError(400, `Dòng chữ "${id}" không có trên mẫu.`);
 		if (!e || typeof e !== 'object') throw httpError(400, `Dữ liệu dòng "${id}" không hợp lệ.`);
-		const text = String(e.text ?? '')
-			.replace(/\s+/g, ' ')
-			.trim();
+		const text = cleanText(e.text, !!byId.get(id).blank);
 		if (text.length > MAX_TEXT) throw httpError(400, `Dòng chữ dài quá ${MAX_TEXT} ký tự.`);
 		const x0 = num(e.x0, 'x0', 0, width - MIN_WIDTH);
 		const size = num(e.size, 'cỡ chữ', MIN_SIZE, MAX_SIZE);
@@ -229,14 +244,12 @@ const applyTextEdits = (meta, edits) => {
 
 // ─── Thông tin hội nghị trên giấy (sửa nhanh, không cần tìm dòng) ─────────────
 const INFO_FIELDS = [
-	// Chỉ mẫu nét vẽ nhận được dòng này (certificateVector.guessVectorFields)
 	{ key: 'form', label: 'Hình thức' },
 	{ key: 'content', label: 'Nội dung / chủ đề' },
 	{ key: 'organizer', label: 'Đơn vị / cá nhân chịu trách nhiệm' },
 	{ key: 'time', label: 'Thời gian' },
 	{ key: 'sign_date', label: 'Địa điểm, ngày ký' },
 ];
-const SIGN_DATE = /,\s*ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+\d{4}/i;
 
 /**
  * Tìm dòng chữ ứng với từng thông tin trên mẫu chuẩn giấy chứng nhận CME:
@@ -244,6 +257,7 @@ const SIGN_DATE = /,\s*ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+\d{4}/i;
  *     nhân chịu trách nhiệm:" (nhãn giữ nguyên, chỉ sửa dòng giá trị)
  *   - time: dòng "4. Thời gian: ..." — chỉ sửa phần sau dấu ":" (prefix giữ nguyên)
  *   - sign_date: dòng "<địa điểm>, ngày .. tháng .. năm ...."
+ * Giá trị nằm cùng dòng với nhãn đã được tách sẵn (t.info — certificateTemplate.splitInfoLine).
  * @param {any[]} texts  meta.texts (đã sắp theo baseline)
  * @returns {Record<string, { id: string, prefix: string }>}
  */
@@ -257,6 +271,7 @@ const findInfoLines = (texts = []) => {
 				Math.abs(t.x0 - label.x0) < 20 &&
 				!/^\d+\s*[.)]/.test(t.text),
 		);
+	for (const t of texts) if (t.info) out[t.info] = { id: t.id, prefix: '' };
 	for (const t of texts) {
 		const n = norm(t.text);
 		if (!out.content && /^\d*\s*noi dung( chu de)?$/.test(n)) {
@@ -280,6 +295,7 @@ module.exports = {
 	applyEdits,
 	toEditable,
 	applyTextEdits,
+	cleanText,
 	textEditable,
 	isSerif,
 	isBold,

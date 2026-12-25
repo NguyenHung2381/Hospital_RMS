@@ -108,6 +108,13 @@ const readEmbeddedFonts = (doc) => {
 	/** @type {Map<string, EmbeddedFont>} */
 	const fonts = new Map();
 	const get = (dict, key) => dict.get(PDFName.of(key));
+	// PDF xuất từ Word: cùng 1 font tách đôi — chữ La-tinh ở font TrueType đơn giản, phần còn lại
+	// ở Type0. Dùng riêng phần Type0 thì 1 từ lẫn 2 kiểu chữ → bỏ, cả dòng in bằng font thay thế.
+	const split = new Set();
+	for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+		if (obj instanceof PDFDict && String(get(obj, 'Subtype')) === '/TrueType')
+			split.add(normFontName(String(get(obj, 'BaseFont'))));
+	}
 	for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
 		if (!(obj instanceof PDFDict)) continue;
 		if (String(get(obj, 'Type')) !== '/Font' || String(get(obj, 'Subtype')) !== '/Type0') continue;
@@ -121,7 +128,7 @@ const readEmbeddedFonts = (doc) => {
 			const W = doc.context.lookup(get(desc, 'W'));
 			const dwObj = doc.context.lookup(get(desc, 'DW'));
 			const name = normFontName(String(get(obj, 'BaseFont')));
-			if (!name || fonts.has(name)) continue;
+			if (!name || fonts.has(name) || split.has(name)) continue;
 			fonts.set(name, {
 				name,
 				ref: { objectNumber: ref.objectNumber, generationNumber: ref.generationNumber },
@@ -155,26 +162,59 @@ const fontCharsets = async (pdf) => {
 // kèm theo mã nguồn, quản trị tự đặt vào (volume uploads hoặc thư mục cấu hình).
 const FULL_FONT_DIR =
 	process.env.CERTIFICATE_FONTS_DIR || path.join(UPLOADS_ROOT, 'certificate-fonts');
+// Font mẫu CME của viện (Barlow, OFL) đóng kèm mã nguồn; trùng tên thì file quản trị đặt được ưu tiên
+const BUNDLED_FONT_DIR = path.join(__dirname, '../../../assets/fonts/certificate');
 let fullFontsCache = null;
 let fullFontsAt = 0;
 /** @returns {Map<string, string>} tên chuẩn hoá → đường dẫn file */
 const fullFonts = () => {
 	if (fullFontsCache && Date.now() - fullFontsAt < 60_000) return fullFontsCache;
 	const map = new Map();
-	try {
-		for (const f of fs.readdirSync(FULL_FONT_DIR)) {
-			if (/\.(ttf|otf)$/i.test(f))
-				map.set(normFontName(path.parse(f).name), path.join(FULL_FONT_DIR, f));
+	for (const dir of [BUNDLED_FONT_DIR, FULL_FONT_DIR]) {
+		try {
+			for (const f of fs.readdirSync(dir)) {
+				if (/\.(ttf|otf)$/i.test(f)) map.set(normFontName(path.parse(f).name), path.join(dir, f));
+			}
+		} catch {
+			// chưa có thư mục — không dùng font đầy đủ
 		}
-	} catch {
-		// chưa có thư mục — không dùng font đầy đủ
 	}
 	fullFontsCache = map;
 	fullFontsAt = Date.now();
 	return map;
 };
-const hasFullFont = (normName) => fullFonts().has(normName);
-const fullFontPath = (normName) => fullFonts().get(normName);
+// Bản thường: PDF ghi "Barlow", file tên "Barlow-Regular"
+const fullFontPath = (normName) =>
+	fullFonts().get(normName) ?? fullFonts().get(`${normName}regular`);
+const hasFullFont = (normName) => !!fullFontPath(normName);
+
+/**
+ * Font đầy đủ cùng họ với font `face` của mẫu, theo kiểu đậm / nghiêng của ô.
+ * @param {string | undefined} face
+ * @param {boolean} bold
+ * @param {boolean} italic
+ * @returns {{ path: string, italic: boolean } | null}
+ */
+const familyFont = (face, bold, italic) => {
+	const name = normFontName(face);
+	if (!name) return null;
+	const family = name.replace(
+		/(semi|extra|ultra)?bold|black|heavy|medium|regular|italic|oblique/g,
+		'',
+	);
+	const styled = family + (bold ? 'bold' : name.includes('medium') ? 'medium' : '');
+	const slanted = italic && fullFontPath(`${styled}italic`);
+	const file = slanted || fullFontPath(styled);
+	return file ? { path: file, italic: !!slanted } : null;
+};
+
+/** Font để màn chỉnh mẫu vẽ giống bản in (giao diện nạp Barlow từ Google Fonts). */
+const webFont = (face) => {
+	const name = normFontName(face);
+	return name.startsWith('barlow') && hasFullFont(name)
+		? { font_family: 'Barlow', font_weight: name.includes('medium') ? 500 : 400 }
+		: {};
+};
 
 // Font có chân (kiểu Times New Roman) cho chữ in lên mẫu — mẫu chữ nét vẽ không có font
 // nhúng để dùng lại. Không đóng kèm được (bản quyền) → tìm trong thư mục font đầy đủ
@@ -280,6 +320,8 @@ module.exports = {
 	fontCharsets,
 	hasFullFont,
 	fullFontPath,
+	familyFont,
+	webFont,
 	serifFont,
 	hasSerifFont,
 	normFontName,

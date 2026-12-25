@@ -11,7 +11,9 @@ const { Writable } = require('stream');
 
 process.env.UPLOADS_DIR = fsSync.mkdtempSync(path.join(os.tmpdir(), 'cert-audit-'));
 const { install } = require('../auth/fakeDb');
+let participants = [];
 install(async (text) => {
+	if (/p\.cme_seq IS NOT NULL/.test(text)) return participants;
 	if (/SELECT cme_certificate_no FROM seminar_participants/.test(text))
 		return [{ cme_certificate_no: '0261' }, { cme_certificate_no: '0262' }];
 	return [];
@@ -59,6 +61,36 @@ const fakeRes = () => {
 	return res;
 };
 const signer = { permissions: new Set(['signing:sign']), id: 'U-sign' };
+
+test('cán bộ không tự khai ngày sinh / giới tính ⇒ giấy lấy theo hồ sơ, người ngoài giữ nguyên', async () => {
+	const profile = { user_dob: new Date('1985-02-14T00:00:00Z'), user_gender: 'female' };
+	const base = { cme_year: 2026, cme_credits: 4, participation_type: 'attendee' };
+	participants = [
+		{ ...base, ...profile, id: '1', cme_seq: 1, user_id: 'U1', full_name: 'Trống' },
+		{
+			...base,
+			...profile,
+			id: '2',
+			cme_seq: 2,
+			user_id: 'U2',
+			full_name: 'Tự khai',
+			title_prefix: 'Ông',
+			dob_text: '1990',
+			organization: 'Khoa Nội',
+		},
+		{ ...base, id: '3', cme_seq: 3, user_id: null, full_name: 'Khách' },
+	];
+	const people = await svc.peopleFromParticipants('HN1');
+	participants = [];
+	assert.deepEqual(
+		people.map((p) => [p.title_prefix, p.dob, p.organization]),
+		[
+			['Bà', '14/02/1985', ''],
+			['Ông', '1990', 'Khoa Nội'],
+			['', '', ''],
+		],
+	);
+});
 
 test('Excel: số không có trong sổ CME bị liệt kê', async () => {
 	const people = await svc.peopleFromExcel('HN1', Buffer.from('x'));

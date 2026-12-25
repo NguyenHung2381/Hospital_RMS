@@ -1,9 +1,10 @@
 /**
- * certificateTemplate.js — chuẩn bị mẫu giấy chứng nhận CME (PDF 1 trang thiết
- * kế sẵn, chỗ cần điền là các dãy "....."), làm 1 lần lúc tải mẫu lên:
+ * certificateTemplate.js — chuẩn bị mẫu giấy chứng nhận CME (PDF thiết kế sẵn: trang
+ * đầu để điền, trang 2 nếu có là mặt sau giữ nguyên), làm 1 lần lúc tải mẫu lên:
  *
  *  1. Dò từng dãy dấu chấm + chữ đứng trước nó ("Chứng nhận", "Sinh ngày",
  *     "Vai trò:", "Bằng chữ:", "Số: ...../C33.01"...) → biết ô nào điền gì, ở đâu.
+ *     Phôi không có dãy chấm: nhận chỗ trống ngay sau nhãn (findBlankSlots).
  *  2. Xoá các dãy chấm đã nhận diện. Mẫu xuất từ phần mềm thiết kế hay có thêm
  *     1 lớp chữ dạng nét vẽ (outline) nằm dưới chữ thật — xoá chữ thôi thì dấu
  *     chấm vẫn hiện, nên xoá cả nét vẽ nằm gọn trong vùng chấm. Ảnh nền giữ nguyên.
@@ -21,6 +22,7 @@ const zlib = require('zlib');
 const { Worker } = require('worker_threads');
 const { shrinkFlateImage } = require('./flateImageShrink');
 const { readVectorTexts, applyPatches } = require('./certificateVector');
+const { hasFullFont, normFontName } = require('./certificateFonts');
 const { norm } = require('../../../utils/vietnameseText');
 const { httpError } = require('../../../utils/httpError');
 const logger = require('../../../config/logger');
@@ -68,8 +70,9 @@ const isDot = (c) => c === '.' || c === '…';
  * @typedef {{
  *   key: string, x: number, x1: number, baseline: number, size: number, textSize: number,
  *   align: 'left'|'center', serif: boolean, italic: boolean, suffix: string, color: number[],
- *   box: Box, suffixBox: Box | null,
- * }} Slot
+ *   box: Box, suffixBox: Box | null, blank?: boolean, face?: string,
+ * }} Slot  blank: chỗ trống sau nhãn — không có gì để xoá;
+ *   face: tên font trên mẫu (chữ có chân thì để người dùng chọn qua `serif`)
  */
 
 const unionQuads = (quads) => {
@@ -117,12 +120,162 @@ const labelOnRow = (lines, line, x0) => {
 	return best ? best.chars.map((c) => c.c).join('') : '';
 };
 
+// Khoảng trắng cần chèn sau ký tự `c` (0 nếu trên mẫu đã có sẵn)
+const gapAfter = (c) => (c?.c.trim() ? c.size * 0.25 : 0);
+
+/**
+ * Ô điền tại đoạn ký tự `run` (dãy chấm / chữ giữ chỗ). `before`: ký tự liền trước — dãy chấm
+ * dính sát nhãn ("Vai trò:.....") thì chữ lùi vào 1 khoảng trắng.
+ * @returns {Slot}
+ */
+const slotAt = (key, run, afterChars, before = null) => {
+	const box = unionQuads(run.map((c) => c.quad));
+	const first = run[0];
+	const after = afterChars.map((c) => c.c).join('');
+	// "Số: ...../C33.01": số giấy dài hơn dãy chấm → viết lại phần đuôi ngay sau số;
+	// "(bằng chữ:.........)", "(Vai trò:.........)": dấu ")" đi liền sau chữ, không để hở cả dãy chấm;
+	// "(bằng chữ:.....giờ tín chỉ)": viết lại cả đuôi để "Bốn phẩy năm" đủ chỗ — chỉ khi có font
+	// đầy đủ của mẫu, không thì đuôi thành kiểu chữ khác
+	const unitTail =
+		key === 'credits_text' &&
+		/^\s*giờ tín chỉ\s*\)\s*$/i.test(after.normalize('NFC')) &&
+		hasFullFont(normFontName(first.font));
+	const closing = unitTail || ((key === 'credits_text' || key === 'role') && /^\)\s*$/.test(after));
+	const suffixChars = unitTail
+		? afterChars.filter((c) => c.c.trim())
+		: key === 'so' || closing
+			? afterChars.slice(0, afterChars.findIndex((c) => /\s/.test(c.c)) >>> 0)
+			: [];
+	const size = Math.round(first.size * 10) / 10;
+	const serif = /times|roman|serif|georgia|garamond/i.test(first.font);
+	return {
+		key,
+		x: first.origin[0] + (key !== 'so' ? gapAfter(before) : 0),
+		x1: box.x1,
+		baseline: first.origin[1],
+		size,
+		// Cỡ chữ in ra (người dùng chỉnh được): tên / số giấy theo cỡ dãy chấm, ô khác
+		// tối đa 12,5 (dãy chấm trên mẫu hay to hơn nhãn)
+		textSize: key === 'name' || key === 'so' ? size : Math.min(size, 12.5),
+		// Ô giữa câu ("...... giờ tín chỉ") → căn giữa; ô cuối dòng → căn trái
+		align: key !== 'so' && !closing && afterChars.some((c) => c.c.trim()) ? 'center' : 'left',
+		serif,
+		...(serif ? {} : { face: first.font }),
+		italic: /italic|oblique/i.test(first.font),
+		// Chữ điền vào cùng màu dãy chấm trên mẫu (xanh như nhãn "Chứng nhận", đen ở dòng "Số")
+		color: first.color.map((v) => Math.round(v * 1000) / 1000),
+		suffix: unitTail ? ` ${after.trim()}` : suffixChars.map((c) => c.c).join(''),
+		box,
+		suffixBox: suffixChars.length ? unionQuads(suffixChars.map((c) => c.quad)) : null,
+	};
+};
+
+const lineText = (line) => line.chars.map((c) => c.c).join('');
+
+/**
+ * Phôi để trống sau nhãn, không có dãy chấm: "Sinh ngày:", "Chứng nhận: Ông/Bà" (thay chữ
+ * "Ông/Bà"), "SỐ:        /GCN/2026". Chỉ thêm ô mà dãy chấm chưa nhận được.
+ * @param {ReturnType<typeof readLines>} lines
+ * @param {Record<string, Slot>} slots  thêm tại chỗ
+ */
+const findBlankSlots = (lines, slots) => {
+	const right = Math.max(...lines.map((l) => l.bbox[2]));
+	for (const line of lines) {
+		const { chars } = line;
+		const text = lineText(line);
+		const gap = /^([^:]*:\s)(\s{2,})(?=\/\S)/.exec(text);
+		if (gap && !slots.so && classify(norm(gap[1]), '') === 'so') {
+			const i = gap[1].length;
+			const j = gap[0].length;
+			slots.so = slotAt('so', chars.slice(i, j), chars.slice(j));
+			continue;
+		}
+		const m = /^(.*:)\s*(ông\s*\/\s*bà)?\s*$/i.exec(text);
+		const key = m && classify(norm(m[1].replace(/^\s*\d+[.)]\s*/, '')), '');
+		if (!key || slots[key]) continue;
+		if (m[2]) {
+			const i = text.indexOf(m[2], m[1].length);
+			slots[key] = slotAt(key, chars.slice(i, i + m[2].length), []);
+			continue;
+		}
+		// Giá trị đã in sẵn ở khối khác cùng hàng → không phải chỗ trống
+		const y = chars[0].origin[1];
+		const filled = lines.some(
+			(o) =>
+				o !== line &&
+				Math.abs(o.chars[0].origin[1] - y) <= 3 &&
+				o.bbox[0] >= line.bbox[2] - 1 &&
+				lineText(o).trim(),
+		);
+		if (filled) continue;
+		const slot = slotAt(key, [chars[m[1].length - 1]], []);
+		const x0 = slot.box.x1 + slot.size * 0.25;
+		const x1 = Math.max(right, x0 + 60);
+		slots[key] = { ...slot, x: x0, x1, box: { ...slot.box, x0, x1 }, blank: true };
+	}
+};
+
+// ─── Dòng thông tin hội nghị ─────────────────────────────────────────────────
+// Nhãn có giá trị nằm CÙNG dòng → tách giá trị thành dòng riêng để thay mà không đụng nhãn
+/** @type {[string, RegExp][]} */
+const INFO_LABELS = [
+	['form', /^\s*(\d+\s*[.)]\s*)?Hình thức\s*:/i],
+	['content', /^\s*(\d+\s*[.)]\s*)?Nội dung(\s*\/\s*chủ đề)?\s*:/i],
+	['organizer', /^\s*(\d+\s*[.)]\s*)?Đơn vị(\s*\/\s*cá nhân)?\s+chịu trách nhiệm\s*:/i],
+	['time', /^\s*(\d+\s*[.)]\s*)?Thời gian(\s*:|(?=\s+từ\s))/i],
+];
+// "Nghệ An, ngày 29 tháng 05 năm 2026" / phôi "Nghệ An, ngày......tháng......năm 20..."
+const SIGN_DATE = /,\s*ngày\s*[\d.…]+\s*tháng\s*[\d.…]+\s*năm\s*[\d.…]+/i;
+const isInfoLine = (text) => SIGN_DATE.test(text) || INFO_LABELS.some(([, re]) => re.test(text));
+
+// Dòng ngay dưới nhãn, cùng lề trái (dòng đánh số tiếp theo thì không tính)
+const lineBelow = (line, lines) => {
+	const { origin, size } = line.chars[0];
+	return lines.find((o) => {
+		const dy = o.chars[0].origin[1] - origin[1];
+		return (
+			dy > 2 &&
+			dy < size * 3 &&
+			Math.abs(o.bbox[0] - line.bbox[0]) < 20 &&
+			!/^\s*(\d+\s*[.)]|$)/.test(lineText(o))
+		);
+	});
+};
+const DOTS_ONLY = /^\s*[.…][.…\s]*$/;
+/**
+ * "2. Nội dung/chủ đề:........" + 1 dòng chỉ có dấu chấm bên dưới = khung 2 dòng của cùng 1 giá trị.
+ * @returns {any} dòng chấm thứ hai, không có → null
+ */
+const secondDotLine = (line, lines) => {
+	const text = lineText(line);
+	const label = INFO_LABELS.map(([, re]) => re.exec(text)?.[0]).find(Boolean);
+	if (!label || !/^[.…\s]*$/.test(text.slice(label.length))) return null;
+	const below = lineBelow(line, lines);
+	return below && DOTS_ONLY.test(lineText(below)) ? below : null;
+};
+
+/** @returns {{ chars: any[], info?: string, second?: any }[]} [cả dòng] hoặc [nhãn, giá trị] */
+const splitInfoLine = (line, lines) => {
+	const text = lineText(line);
+	for (const [info, re] of INFO_LABELS) {
+		const n = re.exec(text)?.[0].length;
+		if (!n) continue;
+		const value = text.slice(n);
+		const second = secondDotLine(line, lines);
+		// Nhãn trống mà dòng dưới có chữ: giá trị nằm ở dòng dưới (mẫu chuẩn cũ) — findInfoLines lo
+		if (/vai trò/i.test(value) || (!value.trim() && !second && lineBelow(line, lines))) break;
+		return [{ chars: line.chars.slice(0, n) }, { chars: line.chars.slice(n), info, second }];
+	}
+	return [{ chars: line.chars }];
+};
+
 // Tìm các dãy chấm trên trang và gán ô
 const findSlots = (lines) => {
 	/** @type {Record<string, Slot>} */
 	const slots = {};
 	/** @type {string[]} */
 	const unknown = [];
+	const seconds = new Set(lines.map((l) => secondDotLine(l, lines)));
 	for (const line of lines) {
 		const { chars } = line;
 		let i = 0;
@@ -148,45 +301,44 @@ const findSlots = (lines) => {
 				if (!label) label = norm(labelOnRow(lines, line, run[0].quad[0]));
 				// classify() so khớp phần CUỐI nhãn — dòng "1. Hình thức: ... Vai trò: ....." vẫn ra role
 				const key = classify(label, norm(after));
-				const box = unionQuads(run.map((c) => c.quad));
-				const first = run[0];
 				if (key && !slots[key]) {
-					// "Số: ...../C33.01": số giấy dài hơn dãy chấm → viết lại phần đuôi ngay sau số
-					const suffixChars =
-						key === 'so'
-							? afterChars.slice(0, afterChars.findIndex((c) => /\s/.test(c.c)) >>> 0)
-							: [];
-					const suffix = suffixChars.map((c) => c.c).join('');
-					slots[key] = {
-						key,
-						x: first.origin[0],
-						x1: box.x1,
-						baseline: first.origin[1],
-						size: Math.round(first.size * 10) / 10,
-						// Cỡ chữ in ra (người dùng chỉnh được): tên / số giấy theo cỡ dãy chấm, ô khác
-						// tối đa 12,5 (dãy chấm trên mẫu hay to hơn nhãn)
-						textSize:
-							key === 'name' || key === 'so'
-								? Math.round(first.size * 10) / 10
-								: Math.min(Math.round(first.size * 10) / 10, 12.5),
-						// Ô giữa câu ("...... giờ tín chỉ") → căn giữa; ô cuối dòng → căn trái
-						align: key !== 'so' && after.trim() ? 'center' : 'left',
-						serif: /times|roman|serif|georgia|garamond/i.test(first.font),
-						italic: /italic|oblique/i.test(first.font),
-						// Chữ điền vào cùng màu dãy chấm trên mẫu (xanh như nhãn "Chứng nhận", đen ở dòng "Số")
-						color: first.color.map((v) => Math.round(v * 1000) / 1000),
-						suffix,
-						box,
-						suffixBox: suffixChars.length ? unionQuads(suffixChars.map((c) => c.quad)) : null,
-					};
-				} else if (!key) {
+					slots[key] = slotAt(key, run, afterChars, chars[i - 1]);
+				} else if (!key && !seconds.has(line) && !isInfoLine(lineText(line))) {
 					unknown.push((before + '…').trim().slice(-40));
 				}
 			}
 			i = j;
 		}
 	}
+	findBlankSlots(lines, slots);
 	return { slots, unknown };
+};
+
+// Word làm chữ đậm bằng viền mảnh, độ dày đặt bằng lệnh "0.36 w" ngay trong khối BT..ET. Bộ xoá chữ
+// của mupdf bỏ rơi lệnh w đó (viền thành 1pt, chữ đậm hẳn lên) nhưng giữ lệnh gs → đặt qua ExtGState.
+const STROKE_IN_TEXT = /(^|\n)BT\r?\n((?:[^\r\n]*(?:Tf|Tm)\r?\n)*[12] Tr) ([\d.]+) w(?=\s)/g;
+const keepTextStrokeWidth = (doc, page) => {
+	const contents = page.getObject().get('Contents');
+	// Word luôn ghi 1 stream duy nhất
+	if (!contents.isStream()) return;
+	const src = Buffer.from(contents.readStream().asUint8Array()).toString('latin1');
+	const res = page.getObject().getInheritable('Resources');
+	if (src.search(STROKE_IN_TEXT) < 0 || !res.isDictionary()) return;
+	let states = res.get('ExtGState');
+	if (!states.isDictionary()) {
+		states = doc.newDictionary();
+		res.put('ExtGState', states);
+	}
+	const out = src.replace(STROKE_IN_TEXT, (_, start, head, width) => {
+		const name = `CertW${width.replace('.', '_')}`;
+		if (states.get(name).isNull()) {
+			const gs = doc.newDictionary();
+			gs.put('LW', Number(width));
+			states.put(name, gs);
+		}
+		return `${start}/${name} gs\nBT\n${head}`;
+	});
+	contents.writeStream(Buffer.from(out, 'latin1'));
 };
 
 // ─── Xoá dãy chấm ───────────────────────────────────────────────────────────
@@ -354,10 +506,11 @@ const prepareTemplateCore = async (buffer) => {
 	if (!doc) throw httpError(400, 'Không đọc được file PDF mẫu.');
 	try {
 		if (doc.needsPassword()) throw httpError(400, 'File PDF mẫu đang đặt mật khẩu.');
-		if (doc.countPages() !== 1) {
+		// Trang 2 = mặt sau, giữ nguyên trong mọi giấy xuất ra
+		if (![1, 2].includes(doc.countPages())) {
 			throw httpError(
 				400,
-				`Mẫu giấy chứng nhận phải có đúng 1 trang (file có ${doc.countPages()} trang).`,
+				`Mẫu giấy chứng nhận chỉ được có 1 trang, hoặc 2 trang nếu có mặt sau (file có ${doc.countPages()} trang).`,
 			);
 		}
 		const page = /** @type {import('mupdf').PDFPage} */ (doc.loadPage(0));
@@ -371,13 +524,16 @@ const prepareTemplateCore = async (buffer) => {
 		if (!found.length && (vector ? !vectorTexts.length : !lines.length)) {
 			throw httpError(
 				400,
-				'Không tìm thấy chỗ điền nào trong mẫu. Các ô cần điền phải là dãy dấu chấm "....." đặt sau nhãn (Chứng nhận, Sinh ngày, Đơn vị công tác, Vai trò, Quy đổi tương đương, Bằng chữ, Số), hoặc mẫu phải có chữ để đặt ô ở màn chỉnh mẫu.',
+				'Không tìm thấy chỗ điền nào trong mẫu. Các ô cần điền phải là dãy dấu chấm "....." hoặc chỗ trống ngay sau nhãn có dấu ":" (Chứng nhận, Sinh ngày, Đơn vị công tác, Vai trò, Quy đổi tương đương, Bằng chữ, Số), hoặc mẫu phải có chữ để đặt ô ở màn chỉnh mẫu.',
 			);
 		}
+		keepTextStrokeWidth(doc, page);
 		if (found.length) {
 			// Lượt 1: xoá chữ (dấu chấm + đuôi "/C33.01" sẽ viết lại) — thu hẹp 0,4pt mỗi
 			// bên để không ăn sang ký tự liền kề ("Số:" và "/").
-			const textBoxes = found.flatMap((s) => [s.box, ...(s.suffixBox ? [s.suffixBox] : [])]);
+			const textBoxes = found
+				.filter((s) => !s.blank)
+				.flatMap((s) => [s.box, ...(s.suffixBox ? [s.suffixBox] : [])]);
 			redact(mupdf, page, textBoxes, { textPad: [0.4, -0.4], artPad: 0, text: true });
 			// Lượt 2: chỉ nét vẽ (lớp outline trùng bên dưới), vùng nới rộng — nét vẽ phải
 			// nằm GỌN trong vùng mới bị xoá nên không đụng chữ bên cạnh.
@@ -386,7 +542,7 @@ const prepareTemplateCore = async (buffer) => {
 		await shrinkImages(mupdf, doc);
 		// File xuất từ Illustrator nhúng kèm bản .ai gốc (PieceInfo/AIPrivateData, mẫu
 		// thật ~11MB) để mở lại chỉnh sửa — không cần khi in; garbage=compact dọn object mồ côi.
-		page.getObject().delete('PieceInfo');
+		for (let i = 0; i < doc.countPages(); i++) doc.findPage(i).delete('PieceInfo');
 		doc.getTrailer().get('Root').delete('PieceInfo');
 		const pdf = Buffer.from(doc.saveToBuffer('garbage=compact,compress').asUint8Array());
 		return {
@@ -424,12 +580,38 @@ const renderPreviewCore = async (pdf) => {
 	}
 };
 
+// Ảnh xám của mẫu ĐÃ làm sạch, INK_SCALE điểm ảnh / pt
+const INK_SCALE = 2;
+/** @typedef {{ width: number, height: number, scale: number, data: Uint8Array }} Ink */
+/** @param {Buffer | Uint8Array} pdf @returns {Promise<Ink>} */
+const renderInkCore = async (pdf) => {
+	const mupdf = await loadMupdf();
+	const doc = mupdf.Document.openDocument(pdf, 'application/pdf');
+	try {
+		const m = mupdf.Matrix.scale(INK_SCALE, INK_SCALE);
+		const pix = doc.loadPage(0).toPixmap(m, mupdf.ColorSpace.DeviceGray, false, true);
+		return {
+			width: pix.getStride(),
+			height: pix.getHeight(),
+			scale: INK_SCALE,
+			data: Uint8Array.from(pix.getPixels()),
+		};
+	} finally {
+		doc.destroy?.();
+	}
+};
+
 // ─── Chữ in sẵn trên mẫu (tên hội nghị, ngày tháng...) ───────────────────────
 /**
  * @typedef {{ id: string, text: string, x0: number, y0: number, x1: number, y1: number,
  *   baseline: number, size: number, color: number[], font: string, bold: boolean, italic: boolean,
  *   outline: { width: number, color: number[] } | null, vector?: boolean,
- *   align: 'left' | 'center' }} TemplateText  vector: dòng chữ dạng nét vẽ (text rỗng — không đọc được)
+ *   info?: string, blank?: boolean,
+ *   gap?: number, line2?: { x0: number, y0: number, x1: number, y1: number, baseline: number },
+ *   align: 'left' | 'center' }} TemplateText  vector: dòng chữ dạng nét vẽ (text rỗng — không đọc được);
+ *   info: giá trị của dòng thông tin hội nghị nào (INFO_LABELS); blank: phôi chưa điền (rỗng, "...", "(**)");
+ *   line2: dòng chấm thứ hai của cùng giá trị;
+ *   gap: x0 đã lùi bấy nhiêu so với dãy chấm (dính sát nhãn)
  */
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -469,13 +651,54 @@ const extractTextsCore = async (pdf) => {
 		const [px0, , px1] = page.getBounds();
 		const mid = (px1 - px0) / 2;
 		const strokes = readThinStrokes(mupdf, page);
-		return readLines(page)
+		const lines = readLines(page);
+		const right = Math.max(0, ...lines.map((l) => l.bbox[2]));
+		const seconds = new Set(lines.map((l) => secondDotLine(l, lines)));
+		return lines
+			.filter((l) => !seconds.has(l))
+			.flatMap((l) => {
+				const parts = splitInfoLine(l, lines);
+				// Nhãn để trống: giá trị bắt đầu ngay sau ký tự cuối của nhãn, cùng kiểu chữ
+				return parts.map((p) => ({ ...p, split: parts.length > 1, label: parts[0].chars }));
+			})
 			.map((l) => {
 				const chars = l.chars.filter((c) => c.c.trim());
+				const dots = l.second?.chars.filter((c) => c.c.trim());
+				const b2 = dots && unionQuads(dots.map((c) => c.quad));
+				const line2 = b2 && {
+					x0: r1(b2.x0),
+					y0: r1(b2.y0),
+					x1: r1(b2.x1),
+					y1: r1(b2.y1),
+					baseline: r1(dots[0].origin[1]),
+				};
+				if (l.info && !chars.length) {
+					const last = l.label[l.label.length - 1];
+					const box = unionQuads([last.quad]);
+					const x0 = r1(box.x1 + last.size * 0.25);
+					return {
+						outline: null,
+						text: '',
+						x0,
+						y0: r1(box.y0),
+						x1: r1(Math.max(right, x0 + 60)),
+						y1: r1(box.y1),
+						baseline: r1(last.origin[1]),
+						size: r1(last.size),
+						color: last.color.map((v) => Math.round(v * 1000) / 1000),
+						font: last.font,
+						bold: /bold|black|heavy|semibold/i.test(last.font),
+						italic: /italic|oblique/i.test(last.font),
+						align: /** @type {'left' | 'center'} */ ('left'),
+						info: l.info,
+						blank: true,
+						...(line2 ? { line2 } : {}),
+					};
+				}
 				if (chars.length < 2) return null;
 				const box = unionQuads(chars.map((c) => c.quad));
 				const first = chars[0];
-				const center = Math.abs((box.x0 + box.x1) / 2 - mid) < 4;
+				const center = !l.split && Math.abs((box.x0 + box.x1) / 2 - mid) < 4;
 				// Lớp viền mảnh cùng màu vẽ chồng lên chữ (mẫu thiết kế hay dùng để chữ dày
 				// hơn) — dòng sửa phải vẽ viền y vậy mới cùng độ đậm với dòng gốc
 				const inside = strokes.filter(
@@ -493,14 +716,14 @@ const extractTextsCore = async (pdf) => {
 								color: inside[0].color,
 							}
 						: null;
+				const text = lineText(l).replace(/\s+/g, ' ').trim();
+				const blank = /\.{3}|…|\(\*+\)/.test(text);
+				const lead = l.info && blank && l.chars[0] === first ? l.label[l.label.length - 1] : null;
+				const gap = r1(gapAfter(lead));
 				return {
 					outline,
-					text: l.chars
-						.map((c) => c.c)
-						.join('')
-						.replace(/\s+/g, ' ')
-						.trim(),
-					x0: r1(box.x0),
+					text,
+					x0: r1(box.x0 + gap),
 					y0: r1(box.y0),
 					x1: r1(box.x1),
 					y1: r1(box.y1),
@@ -512,6 +735,10 @@ const extractTextsCore = async (pdf) => {
 					bold: /bold|black|heavy|semibold/i.test(first.font),
 					italic: /italic|oblique/i.test(first.font),
 					align: /** @type {'left' | 'center'} */ (center ? 'center' : 'left'),
+					...(l.info ? { info: l.info } : {}),
+					...(blank ? { blank: true } : {}),
+					...(gap ? { gap } : {}),
+					...(line2 ? { line2 } : {}),
 				};
 			})
 			.filter(Boolean)
@@ -588,7 +815,7 @@ const toBuffers = (r) => {
 };
 
 /**
- * @typedef {'prepare' | 'preview' | 'texts' | 'removeTexts' | 'patchRegions' | 'vectorTexts'} WorkerMode
+ * @typedef {'prepare' | 'preview' | 'ink' | 'texts' | 'removeTexts' | 'patchRegions' | 'vectorTexts'} WorkerMode
  * @param {WorkerMode} mode
  * @param {Buffer} buffer
  * @param {any} [extra]  removeTexts: danh sách khung cần xoá
@@ -633,6 +860,8 @@ const enqueue = (mode, buffer, extra) => {
 const prepareTemplate = (buffer) => enqueue('prepare', buffer);
 /** Ảnh nền cho mẫu đã lưu từ trước khi có màn chỉnh vị trí. @type {(pdf: Buffer) => Promise<Buffer>} */
 const renderPreview = (pdf) => enqueue('preview', pdf);
+/** Ảnh xám của mẫu để dò khoảng trống khi in. @type {(pdf: Buffer) => Promise<Ink>} */
+const renderInk = (pdf) => enqueue('ink', pdf);
 /** Dòng chữ của mẫu đã lưu từ trước khi sửa được chữ. @type {(pdf: Buffer) => Promise<TemplateText[]>} */
 const extractTexts = (pdf) => enqueue('texts', pdf);
 /** @type {(basePdf: Buffer, boxes: { x0: number, y0: number, x1: number, y1: number }[]) => Promise<{ pdf: Buffer, preview: Buffer }>} */
@@ -647,6 +876,8 @@ module.exports = {
 	prepareTemplateCore,
 	renderPreview,
 	renderPreviewCore,
+	renderInk,
+	renderInkCore,
 	extractTexts,
 	extractTextsCore,
 	removeTexts,
@@ -656,5 +887,6 @@ module.exports = {
 	extractVectorTexts,
 	SLOT_LABELS,
 	SLOT_KEYS,
+	SIGN_DATE,
 	_test: { classify, findSlots },
 };

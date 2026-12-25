@@ -397,7 +397,12 @@ export const deleteCertificateTemplate = (seminarId: string) =>
 	apiClient.delete<null>(`/seminars/${seg(seminarId)}/certificate-template`);
 
 // Vị trí 1 ô trên mẫu — điểm PDF, gốc trên-trái trang
-export interface CertificateSlot {
+/** Font của mẫu mà máy chủ có bản đầy đủ — màn chỉnh vẽ giống bản in */
+interface CertificateWebFont {
+	font_family?: 'Barlow';
+	font_weight?: number;
+}
+export interface CertificateSlot extends CertificateWebFont {
 	x0: number;
 	x1: number;
 	/** Đường chân chữ (từ mép trên trang) */
@@ -423,7 +428,7 @@ export interface CertificateLayoutField {
 	slot: CertificateSlot | null;
 }
 /** Dòng chữ in sẵn trên mẫu (tên hội nghị, ngày tháng...) — sửa được */
-export interface CertificateText {
+export interface CertificateText extends CertificateWebFont {
 	id: string;
 	/** Chữ gốc trên mẫu */
 	original: string;
@@ -441,7 +446,9 @@ export interface CertificateText {
 	vector: boolean;
 	/** Khung dòng gốc trên mẫu */
 	box: { x0: number; y0: number; x1: number; y1: number };
-	/** Mẫu nét vẽ: dòng thông tin hội nghị nhận ra được ("Chủ đề", "Thời gian"...) */
+	/** Dòng chấm thứ hai của cùng giá trị — chữ dài chảy xuống đó */
+	line2?: { x0: number; x1: number; baseline: number };
+	/** Dòng thông tin hội nghị nhận ra được ("Chủ đề", "Thời gian"...) */
 	info_label?: string;
 	/** Vị trí / cỡ của dòng gốc (trước khi sửa) */
 	base: Pick<CertificateText, 'x0' | 'x1' | 'baseline' | 'size' | 'align'>;
@@ -505,6 +512,8 @@ export interface CertificateInfoField {
 	prefix: string;
 	/** Ký tự font của mẫu in được; null = in được mọi ký tự (có font đầy đủ) */
 	charset: string | null;
+	/** Phôi in được 2 dòng: Enter = chọn chỗ ngắt dòng */
+	multiline?: boolean;
 	/** Mẫu nét vẽ: khung đoạn chữ đang có trên mẫu (cắt từ ảnh nền image_url) */
 	box?: { x0: number; y0: number; x1: number; y1: number };
 	image_url?: string;

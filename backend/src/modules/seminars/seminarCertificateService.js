@@ -35,6 +35,7 @@ const {
 	applyEdits,
 	toEditable,
 	applyTextEdits,
+	cleanText,
 	textEditable,
 	findInfoLines,
 	INFO_FIELDS,
@@ -52,10 +53,12 @@ const {
 const {
 	fontCharsets,
 	hasFullFont,
+	webFont,
 	hasSerifFont,
 	normFontName,
 } = require('./certificate/certificateFonts');
 const participantService = require('./seminarParticipantService');
+const { withStaffProfile } = require('./seminarService');
 const importService = require('./seminarImportService');
 const certificateExport = require('../signing/certificateExport');
 const logger = require('../../config/logger');
@@ -231,8 +234,9 @@ const deleteTemplate = (seminarId) =>
 // diện dùng để báo ký tự phải in bằng font thay thế
 const charsetFor = (meta, t) => {
 	const key = normFontName(t.font);
-	if (!key || hasFullFont(key)) return null;
-	return meta.font_chars?.[key] ?? '';
+	if (!key || t.blank || hasFullFont(key)) return null;
+	// Không đọc được font của dòng: cả dòng in bằng font thay thế — không có ký tự lẻ nào để báo
+	return meta.font_chars?.[key] ?? null;
 };
 
 const imageUrlOf = (seminarId, meta) =>
@@ -254,12 +258,16 @@ const layoutOf = (seminarId, meta) => {
 			// Chữ minh hoạ — giao diện tự ghép chữ in kèm sau (slot.suffix) như khi in
 			sample: sample[key],
 			auto: !!meta.auto_slots?.[key],
-			slot: meta.slots[key] ? toEditable(key, meta.slots[key]) : null,
+			slot: meta.slots[key]
+				? { ...toEditable(key, meta.slots[key]), ...webFont(meta.slots[key].face) }
+				: null,
 		})),
 		texts: (meta.texts || []).map((t) =>
 			vectorTextHints(meta, t, {
 				...textEditable(t, meta.text_overrides?.[t.id]),
 				charset: charsetFor(meta, t),
+				...webFont(t.font),
+				info_label: INFO_FIELDS.find((x) => x.key === t.info)?.label,
 			}),
 		),
 	};
@@ -321,7 +329,12 @@ const rebuildFromBase = async (seminarId, meta) => {
 	} else {
 		const boxes = Object.keys(meta.text_overrides || {})
 			.map((id) => meta.texts.find((t) => t.id === id))
-			.filter(Boolean);
+			.filter(Boolean)
+			// Chỗ trống sau nhãn không có gì để xoá; phôi 2 dòng xoá cả dòng chấm thứ hai
+			.flatMap((t) => [
+				...(t.text ? [{ ...t, x0: t.x0 - (t.gap ?? 0) }] : []),
+				...(t.line2 ? [t.line2] : []),
+			]);
 		out = await removeTexts(base, boxes);
 	}
 	meta.preview_file = await writePreview(seminarId, out.preview);
@@ -406,6 +419,9 @@ const resetLayout = async (seminarId) => {
 
 // ─── Thông tin hội nghị trên giấy (4 dòng hay đổi giữa các hội nghị) ──────────
 
+// Dãy chấm của phôi không phải nội dung: ô nhập để trống, lưu trống = giữ dãy chấm
+const originalOf = (t) => (/^[.…\s]*$/.test(t.text) ? '' : t.text);
+
 const infoOf = (meta, imageUrl) => {
 	if (meta.vector) return vectorInfoOf(meta, imageUrl);
 	const lines = findInfoLines(meta.texts);
@@ -413,7 +429,7 @@ const infoOf = (meta, imageUrl) => {
 		const line = lines[key];
 		const t = line && meta.texts.find((x) => x.id === line.id);
 		if (!t) return { key, label, found: false, value: '', original: '', prefix: '' };
-		const cur = meta.text_overrides?.[t.id]?.text ?? t.text;
+		const cur = meta.text_overrides?.[t.id]?.text ?? originalOf(t);
 		const strip = (s) =>
 			line.prefix && s.startsWith(line.prefix) ? s.slice(line.prefix.length) : s;
 		return {
@@ -421,9 +437,11 @@ const infoOf = (meta, imageUrl) => {
 			label,
 			found: true,
 			value: strip(cur),
-			original: strip(t.text),
+			original: strip(originalOf(t)),
 			prefix: line.prefix,
 			charset: charsetFor(meta, t),
+			// Người dùng ngắt dòng được bằng Enter
+			multiline: !!t.info && !!t.blank,
 		};
 	});
 };
@@ -470,10 +488,8 @@ const infoEdits = (meta, values) => {
 		const line = lines[key];
 		if (!line) throw httpError(400, `Không tìm thấy dòng "${key}" trên mẫu.`);
 		const t = meta.texts.find((x) => x.id === line.id);
-		const text = `${line.prefix}${String(raw ?? '')
-			.replace(/\s+/g, ' ')
-			.trim()}`.trim();
-		if (text === t.text) {
+		const text = `${line.prefix}${cleanText(raw, !!t.blank)}`.trim();
+		if (text === originalOf(t)) {
 			delete edits[t.id];
 			continue;
 		}
@@ -534,16 +550,20 @@ const peopleFromParticipants = async (seminarId, ids) => {
 	// cme_certificate_no là cột sinh từ cme_seq (có số ⇔ cme_seq IS NOT NULL); chỉ lấy cột cần in.
 	// (cme_year, cme_seq) duy nhất ⇒ thứ tự do sort JS quyết định hoàn toàn.
 	const r = await pool.request().input('sid', sql.VarChar(20), seminarId).query(`
-      SELECT p.id, p.cme_certificate_no, p.cme_year, p.cme_seq, p.title_prefix, p.gender,
+      SELECT p.id, p.user_id, p.cme_certificate_no, p.cme_year, p.cme_seq, p.title_prefix, p.gender,
              p.full_name, p.dob, p.dob_text, p.organization, p.department_raw,
-             p.participation_type, p.cme_credits, d.name AS user_department_name
+             p.participation_type, p.cme_credits, d.name AS user_department_name,
+             u.date_of_birth AS user_dob, COALESCE(u.gender, pe.gender) AS user_gender
       FROM seminar_participants p
       LEFT JOIN users u ON u.id = p.user_id
       LEFT JOIN departments d ON d.id = u.department_id
+      LEFT JOIN persons pe ON pe.id = u.person_id
       WHERE p.seminar_id = @sid AND p.cme_seq IS NOT NULL`);
 	const rows = r.recordset
 		.filter((p) => !only || only.has(p.id))
-		.sort((a, b) => a.cme_year - b.cme_year || a.cme_seq - b.cme_seq);
+		.sort((a, b) => a.cme_year - b.cme_year || a.cme_seq - b.cme_seq)
+		// Ngày sinh / Ông-Bà cán bộ không tự khai ⇒ lấy theo hồ sơ, khớp danh sách người tham gia
+		.map((p) => withStaffProfile(p));
 	return rows.map((p) => ({
 		so: p.cme_certificate_no,
 		title_prefix: prefixOf(p.title_prefix, p.gender),
