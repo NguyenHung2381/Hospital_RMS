@@ -1,6 +1,6 @@
 /**
  * teachingPlanTemplate.js — File "Kế hoạch giảng dạy" của 1 lớp (tab Bài học & lịch học):
- * mỗi bài 1 khối dòng (STT, mã bài, nội dung gộp ô), mỗi dòng 1 phần LT / TH với số tiết,
+ * mỗi bài 1 khối dòng (STT, mã bài, nội dung, mục tiêu gộp ô), mỗi dòng 1 phần LT / TH với số tiết,
  * giảng viên chính, trợ giảng (kèm mã nhân viên) và thời gian giảng. Một phần có nhiều
  * đợt / nhiều người thì nhiều dòng cùng LT (hoặc TH). Đọc lại bằng sessionLecturerImportService.
  */
@@ -15,6 +15,7 @@ const HEADERS = [
 	'STT',
 	'Mã bài',
 	'Nội dung bài giảng',
+	'Mục tiêu bài học',
 	'Số tiết',
 	'',
 	'Mã NV giảng viên',
@@ -23,11 +24,12 @@ const HEADERS = [
 	'Trợ giảng',
 	'Thời gian giảng (ngày/tháng/năm)',
 ];
-const WIDTHS = [6, 14, 40, 6, 7, 12, 26, 14, 30, 34];
+const WIDTHS = [6, 14, 40, 44, 6, 7, 12, 26, 14, 30, 34];
 const KIND_LABEL = { theory: 'LT', practice: 'TH' };
 
 const GUIDE = [
 	'Mỗi bài học là 1 khối dòng; mỗi dòng 1 phần LT (lý thuyết) hoặc TH (thực hành). Không đổi Mã bài.',
+	'Cột Mục tiêu bài học chỉ để xem, nhập lại file không đổi mục tiêu. Muốn sửa: màn Bài học, hoặc file giảng viên bài học của chương trình.',
 	'Giảng viên trong viện: ghi Mã NV và Họ tên — hệ thống tìm theo mã rồi đối chiếu họ tên (khác tên ⇒ dòng bị bỏ qua). Chuyên gia ngoài viện không có mã: để trống Mã NV, chỉ ghi họ tên (có thể kèm học vị "ThS.BS ...").',
 	'Nhiều giảng viên cùng đứng lớp (đồng giảng chính) hoặc nhiều trợ giảng: ghi họ tên cách nhau dấu ; — Mã NV ghi cùng thứ tự với họ tên, người không có mã ghi dấu - (vd. "1329; -" ứng với "Bành Thị Hồng Vinh; ThS. Nguyễn Văn A").',
 	'Thời gian giảng: "Từ ngày 27/11/2026 đến ngày 05/12/2026" hoặc 1 ngày "27/11/2026". Hệ thống gán giảng viên cho các buổi LT / TH ĐÃ XẾP của bài trong khoảng đó (tab Bài học & lịch học) — không tự tạo buổi. Để trống = mọi buổi của phần đó. Cùng ngày có 2 buổi do 2 người dạy thì ghi kèm giờ bắt đầu: "25/11/2026 (07:30)".',
@@ -38,6 +40,13 @@ const GUIDE = [
 	'Giờ tín chỉ CME dự kiến = số tiết × hệ số quy đổi, tính như khi khóa điểm nếu dạy đủ các buổi trong bảng: theo số tiết của từng giảng viên chính ở khối tổng, trợ giảng không có giờ tín chỉ. Số ghi thật tính lúc khóa điểm theo các buổi đã dạy (và số tiết nhập ở phân công nếu có); chỉ giảng viên có tài khoản mới được ghi CME.',
 	'Khi nhập lại file, hệ thống bỏ qua khối tổng và sheet ẩn TinhTiet (dùng để gom tên).',
 ];
+
+const LINE_HEIGHT = 15;
+/** Số dòng chữ ước tính khi ô rộng `width` tự xuống dòng. */
+const estLines = (text, width) =>
+	String(text ?? '')
+		.split('\n')
+		.reduce((n, l) => n + Math.max(1, Math.ceil(l.length / (width - 2))), 0);
 
 /** @type {Partial<import('exceljs').Border>} */
 const thin = { style: 'thin', color: { argb: 'FF000000' } };
@@ -58,7 +67,7 @@ const CO_MAIN_NOTE = {
 
 /**
  * @param {{ title: string, period: string,
- *   lessons: { code?: string|null, title: string,
+ *   lessons: { code?: string|null, title: string, objectives?: string|null,
  *     rows: { kind: 'theory'|'practice', hours?: number|null, main_code?: string, main?: string,
  *       asst_codes?: string, assts?: string, time?: string }[] }[],
  *   cme?: { factor: number } | null, coMain?: 'split'|'full'|'first' }} input
@@ -75,7 +84,7 @@ const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null, coMain 
 	addLetterhead(ws, { colCount: HEADERS.length, title, subtitle: period });
 	const header = ws.getRow(HEAD_ROW);
 	header.values = HEADERS;
-	ws.mergeCells(`D${HEAD_ROW}:E${HEAD_ROW}`);
+	ws.mergeCells(`E${HEAD_ROW}:F${HEAD_ROW}`);
 	header.height = 32;
 	header.eachCell({ includeEmpty: true }, (cell) => {
 		cell.font = { name: FONT, bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
@@ -84,7 +93,7 @@ const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null, coMain 
 		cell.border = box;
 	});
 	// Mã NV để dạng chữ (giữ số 0 đầu); mã NV tô xám nhạt cho dễ phân biệt cột
-	for (const col of [6, 8]) ws.getColumn(col).numFmt = '@';
+	for (const col of [7, 9]) ws.getColumn(col).numFmt = '@';
 
 	let r = HEAD_ROW + 1;
 	lessons.forEach((lesson, i) => {
@@ -95,6 +104,7 @@ const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null, coMain 
 				i + 1,
 				lesson.code || '',
 				lesson.title,
+				lesson.objectives || '',
 				KIND_LABEL[x.kind],
 				// Ô trống thật (không phải chuỗi rỗng) để công thức cộng số tiết không lỗi
 				x.hours ?? null,
@@ -113,14 +123,21 @@ const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null, coMain 
 			r++;
 		}
 		const lastRow = r - 1;
-		for (const col of ['A', 'B', 'C']) {
+		for (const col of ['A', 'B', 'C', 'D']) {
 			if (lastRow > first) ws.mergeCells(`${col}${first}:${col}${lastRow}`);
 			ws.getCell(`${col}${first}`).alignment = {
 				vertical: 'middle',
-				horizontal: col === 'C' ? 'left' : 'center',
+				horizontal: col === 'C' || col === 'D' ? 'left' : 'center',
 				wrapText: true,
 			};
 		}
+		// Excel không tự giãn dòng theo ô gộp: mục tiêu dài thì chia chiều cao cho các dòng của khối
+		const need = estLines(lesson.objectives, WIDTHS[3]) / lesson.rows.length;
+		if (lastRow > first && need > 1)
+			for (let n = first; n <= lastRow; n++) {
+				const own = WIDTHS.slice(6).map((w, i) => estLines(ws.getRow(n).getCell(i + 7).value, w));
+				ws.getRow(n).height = Math.min(409, Math.max(need, ...own) * LINE_HEIGHT);
+			}
 		ws.getCell(`B${first}`).font = { name: FONT, size: 11, color: { argb: 'FF6B7B88' } };
 	});
 	ws.views = [{ state: 'frozen', ySplit: HEAD_ROW }];
@@ -136,9 +153,9 @@ const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null, coMain 
 
 	addLecturerTotals(wb, ws, {
 		firstRow: HEAD_ROW + 1,
-		cols: { hours: 'E', main: 'G' },
+		cols: { hours: 'F', main: 'H' },
 		lastCol: last,
-		block: { name: ['B', 'C'], hours: ['D', 'E'], credits: 'F' },
+		block: { name: ['B', 'D'], hours: ['E', 'F'], credits: 'G' },
 		cme: cme ? { factor: cme.factor } : null,
 		coMain,
 		creditLabel: 'Giờ tín chỉ CME dự kiến',

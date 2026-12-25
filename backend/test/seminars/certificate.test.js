@@ -4,11 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const { PassThrough } = require('stream');
 const PizZip = require('pizzip');
-const { PDFDocument, rgb } = require('pdf-lib');
+const { PDFDocument, PDFName, rgb } = require('pdf-lib');
 const fontkit = require('@pdf-lib/fontkit');
 
 const {
 	prepareTemplate,
+	removeTexts,
 	_test,
 } = require('../../src/modules/seminars/certificate/certificateTemplate');
 const {
@@ -17,6 +18,10 @@ const {
 	creditsInWords,
 	formatCredits,
 } = require('../../src/modules/seminars/certificate/certificateRender');
+const {
+	findInfoLines,
+	textEditable,
+} = require('../../src/modules/seminars/certificate/certificateLayout');
 const { ZipStoreWriter } = require('../../src/utils/zipStoreWriter');
 
 const FONT = fs.readFileSync(path.join(__dirname, '../../src/assets/fonts/Inter-Regular.ttf'));
@@ -48,6 +53,28 @@ const pageText = async (buf) => {
 	const mupdf = await import('mupdf');
 	const doc = mupdf.Document.openDocument(buf, 'application/pdf');
 	return doc.loadPage(0).toStructuredText('preserve-whitespace').asText();
+};
+
+// Chữ của trang 1 ghép theo hàng (trên → dưới, trái → phải) — như người đọc thấy trên giấy
+const pageRows = async (buf) => {
+	const mupdf = await import('mupdf');
+	const chars = [];
+	mupdf.Document.openDocument(buf, 'application/pdf')
+		.loadPage(0)
+		.toStructuredText('preserve-whitespace')
+		.walk({ onChar: (c, origin) => chars.push({ c, x: origin[0], y: Math.round(origin[1]) }) });
+	const rows = Map.groupBy(chars, (ch) => ch.y);
+	return [...rows.keys()]
+		.sort((a, b) => a - b)
+		.map((y) =>
+			rows
+				.get(y)
+				.sort((a, b) => a.x - b.x)
+				.map((ch) => ch.c)
+				.join('')
+				.replace(/\s+/g, ' '),
+		)
+		.join('\n');
 };
 
 test('số tín chỉ → chữ', () => {
@@ -116,11 +143,401 @@ test('mẫu PDF: dò đủ ô, xoá dãy chấm, điền đúng dữ liệu', as
 	}
 });
 
-test('mẫu không có chỗ điền / nhiều trang ⇒ báo lỗi rõ ràng', async () => {
+// Phôi trống theo mẫu GCN 2026: 2 trang, nhãn để trống không có dãy chấm
+const makeBlankTemplate = async () => {
+	const doc = await PDFDocument.create();
+	doc.registerFontkit(fontkit);
+	const font = await doc.embedFont(FONT);
+	const page = doc.addPage([595, 842]);
+	const green = rgb(0, 0.57, 0.25);
+	const line = (text, x, yTop, color = rgb(0, 0, 0)) =>
+		page.drawText(text, { x, y: 842 - yTop, size: 12, font, color });
+	const numbered = (no, text, yTop) => {
+		line(no, 93, yTop, green);
+		line(text, 93 + font.widthOfTextAtSize(`${no} `, 12), yTop);
+	};
+	line('SỐ:              /GCN/2026', 107, 110);
+	line('Chứng nhận: Ông/Bà', 93, 350);
+	line('Sinh ngày:', 93, 375);
+	line('Đơn vị công tác:', 93, 399);
+	line('Đã hoàn thành với các nội dung như sau:', 93, 422);
+	numbered('1.', 'Hình thức: (**)', 446);
+	numbered('2.', 'Nội dung/chủ đề:', 469);
+	numbered('3.', 'Đơn vị/cá nhân chịu trách nhiệm:', 493);
+	numbered(
+		'4.',
+		'Thời gian từ ngày ... tháng ... năm 20..., đến ngày ... tháng ... năm 20...',
+		516,
+	);
+	numbered('5.', 'Số tiết:........(Áp dụng đối với khóa ngắn hạn).', 540);
+	line('Quy đổi tương đương: ........giờ tín chỉ', 195, 563);
+	line('(bằng chữ:........................)', 195, 587);
+	line('Nghệ An, ngày......tháng......năm 20...', 316, 627);
+	doc.addPage([595, 842]);
+	return Buffer.from(await doc.save());
+};
+
+test('phôi trống 2 trang: nhận chỗ trống sau nhãn + dòng thông tin, giữ mặt sau và nhãn', async () => {
+	const {
+		applyTextEdits,
+		findInfoLines,
+		textEditable,
+	} = require('../../src/modules/seminars/certificate/certificateLayout');
+	const { removeTexts } = require('../../src/modules/seminars/certificate/certificateTemplate');
+	const tpl = await prepareTemplate(await makeBlankTemplate());
+	assert.deepEqual(tpl.missing, ['role']);
+	assert.deepEqual(tpl.unknown, ['5. Số tiết:…'], 'dòng thời gian / ngày ký không báo là lạ');
+	assert.equal(tpl.slots.so.suffix, '/GCN/2026');
+	assert.deepEqual(tpl.slots.dob.color, [0, 0, 0]);
+
+	const info = findInfoLines(tpl.texts);
+	assert.deepEqual(Object.keys(info).sort(), ['content', 'form', 'organizer', 'sign_date', 'time']);
+	const values = {
+		form: 'Tham gia hội thảo',
+		content: 'Hội thảo Gan Mật 2026',
+		organizer: 'Khoa Ngoại',
+		time: 'từ ngày 29 tháng 05 năm 2026, đến ngày 30 tháng 05 năm 2026',
+		sign_date: 'Nghệ An, ngày 30 tháng 05 năm 2026',
+	};
+	const byId = (id) => tpl.texts.find((t) => t.id === id);
+	const overrides = applyTextEdits(
+		tpl,
+		Object.fromEntries(
+			Object.entries(values).map(([k, text]) => [
+				info[k].id,
+				{ ...textEditable(byId(info[k].id)), text },
+			]),
+		),
+	);
+	const boxes = Object.keys(overrides)
+		.map(byId)
+		.filter((t) => t.text);
+	const rebuilt = await removeTexts(tpl.pdf, boxes);
+	const render = await createRenderer(rebuilt.pdf, { ...tpl, text_overrides: overrides });
+	const out = await render(
+		fieldValues({
+			so: '0261',
+			title_prefix: 'Bà',
+			full_name: 'Lê Thị Hoa',
+			dob: '14/02/1985',
+			organization: 'Khoa Nội',
+			credits: 3,
+		}),
+	);
+	const text = await pageRows(out);
+	for (const s of [
+		/SỐ: ?0261\/GCN\/2026/,
+		/Chứng nhận: ?Bà Lê Thị Hoa/,
+		/Sinh ngày: ?14\/02\/1985/,
+		/Đơn vị công tác: ?Khoa Nội/,
+		/1\. Hình thức: ?Tham gia hội thảo/,
+		/2\. Nội dung\/chủ đề: ?Hội thảo Gan Mật 2026/,
+		/3\. Đơn vị\/cá nhân chịu trách nhiệm: ?Khoa Ngoại/,
+		/4\. Thời gian ?từ ngày 29 tháng 05 năm 2026, đến ngày 30/,
+		/bằng chữ: ?Ba\)/,
+		/Nghệ An, ngày 30 tháng 05 năm 2026/,
+	]) {
+		assert.match(text, s);
+	}
+	assert.ok(!text.includes('Ông/Bà') && !text.includes('(**)'), 'chữ giữ chỗ đã bị thay');
+	assert.equal((await PDFDocument.load(out)).getPageCount(), 2, 'còn mặt sau');
+
+	// Tên hội nghị dài: xuống 2 dòng, không tràn khỏi khung giấy
+	const long =
+		'Hội nghị khoa học Phẫu thuật Gan Mật Tụy Việt Nam lần thứ I năm 2026 và cập nhật chẩn đoán, điều trị ung thư đường tiêu hóa';
+	overrides[info.content.id].text = long;
+	const wide = await (
+		await createRenderer(rebuilt.pdf, { ...tpl, text_overrides: overrides })
+	)(fieldValues({ so: '0261', full_name: 'Lê Thị Hoa', credits: 3 }));
+	const rows = (await pageRows(wide)).split('\n');
+	const at = rows.findIndex((r) => r.startsWith('2. Nội dung/chủ đề:'));
+	assert.equal(`${rows[at - 1].trim()} ${rows[at + 1].trim()}`, long);
+	const mupdf = await import('mupdf');
+	const xs = [];
+	mupdf.Document.openDocument(wide, 'application/pdf')
+		.loadPage(0)
+		.toStructuredText()
+		.walk({ onChar: (_c, _o, _f, _s, quad) => xs.push(quad[2]) });
+	assert.ok(Math.max(...xs) <= 555.5, `mép phải ${Math.max(...xs)}`);
+});
+
+// Phôi xuất từ Word: 1 stream duy nhất, "Nội dung" có thêm 1 dòng chấm bên dưới, chữ đậm = viền mảnh
+const makeWordTemplate = async (fontBytes = FONT, customName = undefined) => {
+	const doc = await PDFDocument.create();
+	doc.registerFontkit(fontkit);
+	const font = await doc.embedFont(fontBytes, { customName });
+	const page = doc.addPage([595, 842]);
+	const name = page.node.newFontDictionary('F', font.ref).toString();
+	const show = (text, x, yTop, stroke = '') =>
+		`q\nBT\n${name} 12 Tf\n1 0 0 1 ${x} ${842 - yTop} Tm\n${stroke}0 g\n0 G\n${font.encodeText(text)} Tj\nET\nQ\n`;
+	const content = [
+		show('Độc lập – Tự do – Hạnh phúc', 334, 92, '2 Tr 0.36 w\n'),
+		show('Chứng nhận: Ông/Bà', 93, 352),
+		show('1. Hình thức: Hội thảo khoa học (Vai trò:…………………)', 93, 448),
+		show(`2. Nội dung/chủ đề:${'…'.repeat(24)}`, 93, 471),
+		show('.'.repeat(120), 93, 495),
+		show('3. Đơn vị chịu trách nhiệm: Bệnh viện A', 93, 518),
+		show('4. Thời gian: ………………', 93, 542),
+		show(
+			'5. Quy đổi tương đương: ...........giờ tín chỉ (bằng chữ:.................giờ tín chỉ)',
+			93,
+			565,
+		),
+	].join('');
+	page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream(content)));
+	return Buffer.from(await doc.save());
+};
+
+test('phôi Word có 2 dòng chấm cho nội dung: 1 dòng, tự chảy xuống dòng 2, ngắt theo ý người dùng', async () => {
+	const {
+		applyTextEdits,
+		findInfoLines,
+		textEditable,
+	} = require('../../src/modules/seminars/certificate/certificateLayout');
+	const tpl = await prepareTemplate(await makeWordTemplate());
+	assert.deepEqual(tpl.unknown, [], 'dòng chấm thứ hai thuộc về nội dung, không báo là lạ');
+	const { id } = findInfoLines(tpl.texts).content;
+	const t = tpl.texts.find((x) => x.id === id);
+	assert.equal(t.line2.baseline, 495);
+	assert.ok(!tpl.texts.some((x) => /^\.+$/.test(x.text)), 'không còn dòng chấm đứng riêng');
+
+	// Độ dày viền chữ của Word phải còn sau khi xoá dãy chấm
+	const widths = (await PDFDocument.load(tpl.pdf)).context
+		.enumerateIndirectObjects()
+		.map(([, o]) => String(o))
+		.join('\n');
+	assert.match(widths, /\/LW 0?\.36/);
+
+	const print = async (text) => {
+		const text_overrides = applyTextEdits(tpl, { [id]: { ...textEditable(t), text } });
+		const out = await (
+			await createRenderer(tpl.pdf, { ...tpl, text_overrides })
+		)(fieldValues({ full_name: 'Lê Thị Hoa', role: 'Đại biểu' }));
+		const m = await import('mupdf');
+		const lines = [];
+		m.Document.openDocument(out, 'application/pdf')
+			.loadPage(0)
+			.toStructuredText()
+			.walk({
+				beginLine: () => lines.push({ text: '' }),
+				onChar: (c, origin, _f, size) => {
+					const l = lines[lines.length - 1];
+					l.text += c;
+					l.y ??= Math.round(origin[1]);
+					l.x ??= Math.round(origin[0]);
+					l.size ??= size;
+				},
+			});
+		return lines;
+	};
+	const has = (lines, text, y) => lines.find((l) => l.y === y && l.text.trim().endsWith(text));
+
+	const short = await print('Hội thảo Gan Mật');
+	assert.ok(has(short, 'Hội thảo Gan Mật', 471), 'vừa 1 dòng thì để 1 dòng');
+
+	const long = await print('Hội nghị khoa học Phẫu thuật Gan Mật Tụy Việt Nam lần thứ I năm 2026');
+	const second = long.filter((l) => l.y === 495 && !/^[.\s]*$/.test(l.text));
+	assert.equal(second.length, 1);
+	assert.equal(second[0].x, 93, 'dòng hai bắt đầu từ lề trái');
+	assert.ok(second[0].size >= 11.9, 'đủ 2 dòng thì không thu nhỏ chữ');
+	assert.ok(second[0].text.trim().split(' ').length >= 3, 'không để lẻ 1–2 chữ');
+
+	const manual = await print('Hội nghị khoa học\n  Gan Mật  Tụy');
+	assert.ok(has(manual, 'Hội nghị khoa học', 471));
+	assert.ok(has(manual, 'Gan Mật Tụy', 495), 'ngắt đúng chỗ người dùng chọn');
+});
+
+test('số tín chỉ lẻ: chữ "Bốn phẩy năm" thu vừa ô, không đè chữ in sẵn hai bên', async () => {
+	const doc = await PDFDocument.create();
+	doc.registerFontkit(fontkit);
+	const font = await doc.embedFont(FONT);
+	doc
+		.addPage([595, 842])
+		.drawText(
+			'Quy đổi tương đương: ...........giờ tín chỉ (bằng chữ:.................giờ tín chỉ)',
+			{
+				x: 60,
+				y: 300,
+				size: 12,
+				font,
+			},
+		);
+	const tpl = await prepareTemplate(Buffer.from(await doc.save()));
+	const { box } = tpl.slots.credits_text;
+	const mupdf = await import('mupdf');
+	for (const [credits, words] of [
+		[4, 'Bốn'],
+		[4.5, 'Bốn phẩy năm'],
+	]) {
+		const out = await (
+			await createRenderer(tpl.pdf, tpl)
+		)(fieldValues({ full_name: 'A', credits }));
+		const [hit] = mupdf.Document.openDocument(out, 'application/pdf').loadPage(0).search(words);
+		assert.ok(hit, words);
+		const xs = hit.flatMap((q) => [q[0], q[2]]);
+		assert.ok(Math.min(...xs) >= box.x0 && Math.max(...xs) <= box.x1, `"${words}" nằm trong ô`);
+	}
+});
+
+test('chữ điền vào không đè chữ in sẵn, khung hay nhau — mọi ô, từ ngắn tới rất dài', async () => {
+	const doc = await PDFDocument.create();
+	doc.registerFontkit(fontkit);
+	const font = await doc.embedFont(FONT);
+	const page = doc.addPage([595, 842]);
+	const right = 540;
+	page.drawLine({ start: { x: right, y: 100 }, end: { x: right, y: 700 }, thickness: 2 });
+	[
+		'Số: ........./GCN-BV',
+		'Chứng nhận: ..............................................',
+		'Sinh ngày: ....................... Đơn vị công tác: ...............................',
+		'1. Hình thức: Hội thảo khoa học (Vai trò: ...................) tại hội nghị',
+		'2. Nội dung/chủ đề: ..............................................................',
+		'3. Đơn vị chịu trách nhiệm: ............................................',
+		'5. Quy đổi tương đương: ...........giờ tín chỉ (bằng chữ:.................giờ tín chỉ)',
+	].forEach((text, i) => page.drawText(text, { x: 60, y: 640 - i * 24, size: 12, font }));
+	const tpl = await prepareTemplate(Buffer.from(await doc.save()));
+	const mupdf = await import('mupdf');
+	const long = 'Bệnh viện Hữu nghị Đa khoa tỉnh Nghệ An, Trung tâm Đào tạo và Chỉ đạo tuyến ';
+	const people = [
+		{ so: '1', full_name: 'Lê An', role: 'Đại biểu', credits: 4 },
+		{
+			so: '0012',
+			full_name: 'Bà Nguyễn Thị Mai',
+			dob: '30/12/1988',
+			role: 'Báo cáo viên',
+			credits: 4.5,
+		},
+		{
+			so: '000012/2026',
+			full_name: 'Nguyễn Hoàng Phương '.repeat(5),
+			dob: '30/12/1988',
+			organization: long.repeat(3).slice(0, 200),
+			role: 'Phó Trưởng ban Tổ chức, Chủ tọa phiên toàn thể kiêm Báo cáo viên chính',
+			credits: 124.75,
+		},
+	];
+	const lines = findInfoLines(tpl.texts);
+	const boxes = [lines.content, lines.organizer].map(({ id }) =>
+		tpl.texts.find((t) => t.id === id),
+	);
+	const { pdf } = await removeTexts(tpl.pdf, boxes);
+	for (const [i, person] of people.entries()) {
+		const value = ['Hội nghị khoa học', long.trim(), long.repeat(4).slice(0, 300).trim()][i];
+		const text_overrides = Object.fromEntries(
+			boxes.map((t) => [t.id, { ...textEditable(t, null), text: value, color: undefined }]),
+		);
+		const render = await createRenderer(pdf, { ...tpl, text_overrides });
+		const out = await render(fieldValues(person));
+		/** @type {{ c: string, x0: number, x1: number, y: number, size: number }[]} */
+		const chars = [];
+		mupdf.Document.openDocument(out, 'application/pdf')
+			.loadPage(0)
+			.toStructuredText()
+			.walk({
+				onChar(c, origin, _font, size, q) {
+					if (c.trim()) chars.push({ c, x0: q[0], x1: q[2], y: origin[1], size });
+				},
+			});
+		const seen = chars.map((c) => c.c).join('');
+		assert.ok(seen.includes(person.role.replace(/\s/g, '').slice(-8)), 'chữ không bị cắt');
+		for (const [n, a] of chars.entries()) {
+			assert.ok(a.x1 <= right, `"${a.c}" (${n}) không chạm khung phải`);
+			const hit = chars.find(
+				(b) =>
+					b !== a &&
+					Math.abs(b.y - a.y) < Math.min(a.size, b.size) * 0.7 &&
+					Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.6,
+			);
+			assert.ok(
+				!hit,
+				`người ${i + 1}: "${a.c}" đè "${hit?.c}" tại x=${a.x0.toFixed(0)} y=${a.y.toFixed(0)}`,
+			);
+		}
+	}
+});
+
+test('hoa văn đậm nằm dưới ô không làm chữ bị thu nhỏ', async () => {
+	const doc = await PDFDocument.create();
+	doc.registerFontkit(fontkit);
+	const font = await doc.embedFont(FONT);
+	const page = doc.addPage([595, 842]);
+	page.drawRectangle({ x: 200, y: 100, width: 200, height: 400, color: rgb(0.3, 0.5, 0.3) });
+	page.drawText(`Đơn vị công tác: ${'.'.repeat(90)}`, { x: 60, y: 300, size: 12, font });
+	const tpl = await prepareTemplate(Buffer.from(await doc.save()));
+	const organization = 'Trung tâm Y tế huyện Quỳnh Lưu';
+	const out = await (
+		await createRenderer(tpl.pdf, tpl)
+	)(fieldValues({ full_name: '', organization }));
+	const mupdf = await import('mupdf');
+	const st = mupdf.Document.openDocument(out, 'application/pdf').loadPage(0).toStructuredText();
+	let size = 0;
+	st.walk({ onChar: (_c, _o, _f, s) => void (size = s) });
+	assert.equal(size, tpl.slots.organization.textSize);
+});
+
+test('mẫu dùng Barlow: phần điền vào in bằng Barlow, thiếu ký tự thì lùi về Inter', async () => {
+	const {
+		applyTextEdits,
+		findInfoLines,
+		textEditable,
+	} = require('../../src/modules/seminars/certificate/certificateLayout');
+	const barlow = fs.readFileSync(
+		path.join(__dirname, '../../src/assets/fonts/certificate/Barlow-Medium.ttf'),
+	);
+	const tpl = await prepareTemplate(await makeWordTemplate(barlow, 'Barlow-Medium'));
+	const { id } = findInfoLines(tpl.texts).content;
+	const t = tpl.texts.find((x) => x.id === id);
+	const mupdf = await import('mupdf');
+	const print = async (content, full_name) => {
+		const text_overrides = applyTextEdits(tpl, { [id]: { ...textEditable(t), text: content } });
+		const render = await createRenderer(tpl.pdf, { ...tpl, text_overrides });
+		const out = await render(fieldValues({ full_name, role: 'Đại biểu', credits: 4.5 }));
+		/** @type {Record<string, string>} font → chữ in bằng font đó */
+		const byFont = {};
+		mupdf.Document.openDocument(out, 'application/pdf')
+			.loadPage(0)
+			.toStructuredText()
+			.walk({
+				onChar: (c, _o, font) => {
+					const name = /(Barlow|Inter)-[A-Za-z]+/.exec(font.getName())?.[0] ?? font.getName();
+					byFont[name] = (byFont[name] ?? '') + c;
+				},
+			});
+		return byFont;
+	};
+
+	const ok = await print('Hội thảo Gan Mật', 'Lê Thị Hoa');
+	assert.match(ok['Barlow-Bold'], /Lê Thị Hoa/);
+	assert.match(ok['Barlow-Medium'], /Hội thảo Gan Mật/);
+	assert.match(ok['Barlow-Medium'], /Đại biểu/);
+	assert.ok(!Object.keys(ok).some((n) => n.startsWith('Inter')), 'không lẫn Inter');
+	assert.match(ok['Barlow-Medium'], /Bốn phẩy năm giờ tín chỉ\)/, 'đuôi viết liền sau chữ');
+	assert.equal(ok['Barlow-Medium'].match(/giờ tín chỉ\)/g).length, 1, 'đuôi in sẵn đã xoá');
+
+	const greek = await print('Thuốc chẹn β', 'Lê Thị β');
+	assert.match(greek['Inter-Regular'], /Thuốc chẹn β/, 'cả đoạn dùng Inter, không in ô vuông');
+	assert.match(greek['Inter-Bold'], /Lê Thị β/);
+	assert.match(greek['Barlow-Medium'], /Đại biểu/, 'ô khác vẫn Barlow');
+});
+
+test('nhãn không có dãy chấm nhưng đã in giá trị cạnh bên ⇒ không đặt ô đè lên', async () => {
+	const doc = await PDFDocument.create();
+	doc.registerFontkit(fontkit);
+	const font = await doc.embedFont(FONT);
+	const page = doc.addPage([595, 842]);
+	page.drawText('Đơn vị công tác:', { x: 75, y: 500, size: 12, font });
+	page.drawText('Bệnh viện A', { x: 300, y: 500, size: 12, font });
+	page.drawText('Sinh ngày:', { x: 75, y: 460, size: 12, font });
+	const tpl = await prepareTemplate(Buffer.from(await doc.save()));
+	assert.deepEqual(Object.keys(tpl.slots), ['dob']);
+});
+
+test('mẫu không có chỗ điền / quá 2 trang ⇒ báo lỗi rõ ràng', async () => {
 	const doc = await PDFDocument.create();
 	doc.addPage();
 	doc.addPage();
-	await assert.rejects(prepareTemplate(Buffer.from(await doc.save())), /đúng 1 trang/);
+	doc.addPage();
+	await assert.rejects(prepareTemplate(Buffer.from(await doc.save())), /1 trang, hoặc 2 trang/);
 	const one = await PDFDocument.create();
 	one.addPage();
 	await assert.rejects(prepareTemplate(Buffer.from(await one.save())), /Không tìm thấy chỗ điền/);

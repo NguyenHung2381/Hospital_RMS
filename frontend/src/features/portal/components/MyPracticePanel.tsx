@@ -2,6 +2,7 @@ import { CalendarSvg, DeptSvg, PhoneSvg, UserSvg } from '@/assets/icons';
 import { Badge, EmptyState } from '@/shared/components';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { PROGRESS_LABEL } from '../../course/types/course.type';
+import { LessonObjectives } from '../../training-program/components/LessonObjectives';
 import type { MyCourseDetail, MyRotation } from '../api/meApi';
 import self from '../pages/SelfService.module.css';
 import styles from './MyPracticePanel.module.css';
@@ -108,6 +109,12 @@ export function MyPracticePanel({ data }: { data: MyCourseDetail }) {
 											</a>
 										)}
 									</div>
+									{r.objectives && (
+										<div className={styles.objectives}>
+											<div className={styles.objectivesLabel}>Mục tiêu vòng thực hành</div>
+											<LessonObjectives text={r.objectives} />
+										</div>
+									)}
 									{r.result_comment && r.phase === 'done' && (
 										<p className={styles.comment}>
 											Nhận xét: “{r.result_comment}”

@@ -251,6 +251,8 @@ export interface MyCourseGrade {
 export interface MyRotation {
 	id: string;
 	round_title: string | null;
+	/** Mục tiêu của vòng (program_lessons.description) */
+	objectives: string | null;
 	seq: number;
 	attempt_no: number;
 	start_date: string | null;

@@ -3,6 +3,7 @@
  * certificateTemplate.js (runInWorker). workerData = { mode, buffer, extra }:
  *   prepare     → làm sạch + dò ô + ảnh xem trước + dòng chữ
  *   preview     → chỉ ảnh xem trước
+ *   ink         → ảnh xám của mẫu, để bản in biết chỗ nào đã có chữ / khung
  *   texts       → chỉ danh sách dòng chữ
  *   removeTexts → xoá các dòng (extra = khung) khỏi bản gốc + ảnh xem trước mới
  *   patchRegions → mẫu nét vẽ: dán miếng vá nền lên các vùng (extra) + ảnh xem trước mới
@@ -15,6 +16,7 @@ const V = require('./certificateVector');
 const JOBS = {
 	prepare: (buf) => T.prepareTemplateCore(buf),
 	preview: (buf) => T.renderPreviewCore(buf),
+	ink: (buf) => T.renderInkCore(buf),
 	texts: (buf) => T.extractTextsCore(buf),
 	removeTexts: (buf, extra) => T.removeTextsCore(buf, extra || []),
 	patchRegions: (buf, extra) => T.patchRegionsCore(buf, extra || []),

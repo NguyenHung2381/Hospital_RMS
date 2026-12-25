@@ -169,10 +169,9 @@ function ImportModal<T>({
 			let colIdx: (number | undefined)[] = [];
 			for (let r = 0; r < Math.min(rows.length, 20) && headerIdx < 0; r++) {
 				const cells = rows[r].map(norm);
-				const idx = columns.map((c) => {
-					const i = cells.indexOf(norm(c.header));
-					return i < 0 ? undefined : i;
-				});
+				const idx = columns.map((c) =>
+					[c.header, ...(c.aliases ?? [])].map((h) => cells.indexOf(norm(h))).find((i) => i >= 0),
+				);
 				const hit = idx.filter((i) => i !== undefined).length;
 				if (hit && required.every((c) => idx[columns.indexOf(c)] !== undefined)) {
 					headerIdx = r;
@@ -189,7 +188,8 @@ function ImportModal<T>({
 				const rec: ExcelRecord = {};
 				columns.forEach((c, j) => {
 					const i = colIdx[j];
-					rec[c.key!] = i === undefined ? '' : (rows[r][i] ?? '').trim();
+					const text = i === undefined ? '' : (rows[r][i] ?? '').trim();
+					rec[c.key!] = c.multiline ? text : text.replace(/\s+/g, ' ');
 				});
 				if (Object.values(rec).every((v) => !v)) continue;
 				out.push({ line: r + 1, rec, missing: required.filter((c) => !rec[c.key!]).map((c) => c.header) });

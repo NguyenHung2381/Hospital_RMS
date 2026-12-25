@@ -2,7 +2,7 @@
  * programLessonLecturerImportService.js — Nhập giảng viên giảng dạy từng bài học
  * của 1 chương trình đào tạo từ Excel (tab "Bài học" của chương trình).
  *
- * File: mỗi dòng 1 bài học — Mã bài học | Tên bài học | Số tiết (chỉ để xem) | Giảng viên
+ * File: mỗi dòng 1 bài học — Mã bài học | Tên bài học | Mục tiêu bài học | Số tiết (chỉ để xem) | Giảng viên
  * (file cũ: "Giảng viên chính") | Giảng viên phụ (nhiều người cách nhau bằng dấu ; , hoặc
  * xuống dòng) | Mã giảng viên (không bắt buộc). "Tải file mẫu" điền sẵn các bài của chương
  * trình, giảng viên đang gán kèm mã giảng viên và khối "Tổng số tiết theo giảng viên" dưới
@@ -15,6 +15,8 @@
  *  - Mỗi dòng đặt LẠI giảng viên của bài đúng như trong file (ô trống = gỡ). Bài
  *    không có trong file thì giữ nguyên. File không có cột "Giảng viên" (hoặc không có
  *    cột "Giảng viên phụ") thì phần đó của mọi bài giữ nguyên.
+ *  - Mục tiêu bài học khác nội dung đang có thì cập nhật bài (dùng chung mọi chương trình); ô trống
+ *    hoặc file không có cột này thì giữ nguyên — không xóa mục tiêu đã nhập.
  *  - Tên giảng viên bỏ học hàm / học vị ở đầu ("ThS.BS Nguyễn Văn A") rồi khớp danh
  *    mục Giảng viên theo họ tên. Trùng tên nhiều người thì lấy theo thứ tự: mã giảng
  *    viên ghi trong dòng → người đang gán cho chính bài đó → người thuộc khoa của chương
@@ -33,7 +35,7 @@ const ExcelJS = lazyRequire('exceljs');
 const { getPool, sql } = require('../../../config/db');
 const { norm } = require('../../../utils/vietnameseText');
 const { tidy, cleanCode, groupBy } = require('../importText');
-const { readSheet } = require('../../../utils/excelImport');
+const { readSheet, cellLines, textLines } = require('../../../utils/excelImport');
 const {
 	addLecturerTotals,
 	fmtHours,
@@ -53,12 +55,14 @@ const MATCHERS = [
 		'assistants',
 		(h) => h.startsWith('giang vien phu') || h.startsWith('gv phu') || h.startsWith('tro giang'),
 	],
+	['objectives', (h) => h.startsWith('muc tieu')],
 	['lecturer_ids', (h) => h.startsWith('ma giang vien') || h.startsWith('ma gv')],
 ];
 
 const HEADERS = {
 	code: 'Mã bài học',
 	title: 'Tên bài học',
+	objectives: 'Mục tiêu bài học',
 	hours: 'Số tiết',
 	// Cột người dạy chính ghi "Giảng viên"; file cũ ghi "Giảng viên chính" vẫn đọc được (MATCHERS)
 	main: 'Giảng viên',
@@ -122,7 +126,7 @@ const rawCellText = (cell) => {
 const parseWorkbook = async (buffer) => {
 	const { cols, rows } = await readSheet(buffer, {
 		matchers: MATCHERS,
-		isValid: (c) => !!((c.code || c.title) && (c.main || c.assistants)),
+		isValid: (c) => !!((c.code || c.title) && (c.main || c.assistants || c.objectives)),
 		headerError:
 			'Không tìm thấy dòng tiêu đề — cần cột "Mã bài học" hoặc "Tên bài học" và cột "Giảng viên" / "Giảng viên phụ".',
 		isEmpty: (get, row) => !['code', 'title', 'main', 'assistants'].some((f) => get(row, f)),
@@ -136,6 +140,8 @@ const parseWorkbook = async (buffer) => {
 		title: get(row, 'title'),
 		main: names(row, 'main'),
 		assistants: names(row, 'assistants'),
+		// get() trước để tính vào ngân sách ký tự của readSheet
+		objectives: get(row, 'objectives') && cellLines(row.getCell(cols.objectives)),
 		lecturer_ids: get(row, 'lecturer_ids')
 			.split(/[;,\s]+/)
 			.map(cleanCode)
@@ -418,6 +424,17 @@ const buildPreview = (rows, lookups, { canCreateLecturer = false } = {}) => {
 			const same = wanted.length === now.length && wanted.every((k) => now.includes(k));
 			item.status = same ? 'unchanged' : 'set';
 		}
+		if (
+			item.status !== 'skipped' &&
+			row.objectives &&
+			row.objectives !== textLines(lesson.description)
+		) {
+			if (row.objectives.length > lessonService.OBJECTIVES_MAX)
+				warn(
+					`mục tiêu bài "${label}" dài quá ${lessonService.OBJECTIVES_MAX} ký tự — giữ nguyên mục tiêu đang có.`,
+				);
+			else item.objectives = row.objectives;
+		}
 		items.push(item);
 	}
 
@@ -438,7 +455,8 @@ const summarize = ({ items, newPeople }) => ({
 	lessons_total: items.length,
 	lessons_set: items.filter((i) => i.status === 'set').length,
 	lessons_cleared: items.filter((i) => i.status === 'clear').length,
-	lessons_unchanged: items.filter((i) => i.status === 'unchanged').length,
+	lessons_objectives: items.filter((i) => i.objectives).length,
+	lessons_unchanged: items.filter((i) => i.status === 'unchanged' && !i.objectives).length,
 	lessons_skipped: items.filter((i) => i.status === 'skipped').length,
 	lecturers_new: newPeople.length,
 	lecturers_linked: newPeople.filter((p) => p.user).length,
@@ -474,8 +492,11 @@ const importExcel = async ({ programId, buffer, dry_run, canCreateLecturer = fal
 	if (dry_run) return { dry_run: true, ...out };
 	const done = await commit(programId, preview, actorId);
 	// Số liệu sau khi ghi: bài lỗi không tính là đã đặt / đã gỡ
-	for (const f of done.failed)
-		out.summary[f.status === 'clear' ? 'lessons_cleared' : 'lessons_set'] -= 1;
+	for (const f of done.failed) {
+		if (f.status === 'clear') out.summary.lessons_cleared -= 1;
+		if (f.status === 'set') out.summary.lessons_set -= 1;
+		if (f.objectives) out.summary.lessons_objectives -= 1;
+	}
 	return { dry_run: false, ...out, ...done };
 };
 
@@ -492,6 +513,7 @@ const buildTemplate = async (programId) => {
 	ws.columns = [
 		{ width: 6 },
 		{ width: 18 },
+		{ width: 40 },
 		{ width: 52 },
 		{ width: 9 },
 		{ width: 30 },
@@ -502,17 +524,18 @@ const buildTemplate = async (programId) => {
 		`Giảng viên giảng dạy — ${[program.code, program.name].filter(Boolean).join(' · ')}`,
 	]).font = { bold: true, size: 13 };
 	ws.addRow([
-		'Mỗi dòng 1 bài học. Ghi họ tên giảng viên (có thể kèm học vị: "ThS.BS Nguyễn Văn A"); nhiều giảng viên phụ cách nhau bằng dấu ; . Ô trống = bài không có giảng viên. Không đổi mã bài học. Cột Mã giảng viên chỉ để phân biệt người trùng tên — đổi giảng viên thì sửa tên, không cần sửa mã.',
+		'Mỗi dòng 1 bài học. Ghi họ tên giảng viên (có thể kèm học vị: "ThS.BS Nguyễn Văn A"); nhiều giảng viên phụ cách nhau bằng dấu ; . Ô giảng viên trống = bài không có giảng viên. Mục tiêu bài học: mỗi mục tiêu 1 dòng (Alt + Enter), sửa thì áp dụng cho mọi chương trình dùng bài đó, để trống thì giữ nguyên. Không đổi mã bài học. Cột Mã giảng viên chỉ để phân biệt người trùng tên — đổi giảng viên thì sửa tên, không cần sửa mã.',
 	]).font = { italic: true, color: { argb: 'FF526574' } };
-	ws.mergeCells('A1:G1');
-	ws.mergeCells('A2:G2');
+	ws.mergeCells('A1:H1');
+	ws.mergeCells('A2:H2');
 	ws.getRow(2).alignment = { wrapText: true, vertical: 'top' };
-	ws.getRow(2).height = 32;
+	ws.getRow(2).height = 48;
 	ws.addRow([]);
 	const header = ws.addRow([
 		'STT',
 		HEADERS.code,
 		HEADERS.title,
+		HEADERS.objectives,
 		HEADERS.hours,
 		HEADERS.main,
 		HEADERS.assistants,
@@ -534,6 +557,7 @@ const buildTemplate = async (programId) => {
 			i + 1,
 			l.code || '',
 			l.title,
+			l.description || '',
 			Number(l.total_hours) || 0,
 			people
 				.filter((p) => p.role === 'main')
@@ -546,14 +570,14 @@ const buildTemplate = async (programId) => {
 			people.map((p) => p.lecturer_id).join('; '),
 		]);
 		row.alignment = { vertical: 'top', wrapText: true };
-		row.getCell(7).font = { color: { argb: 'FF7A8A96' } };
+		row.getCell(8).font = { color: { argb: 'FF7A8A96' } };
 	});
 	const factor = await lecturerCreditFactor();
 	addLecturerTotals(wb, ws, {
 		firstRow: 5,
-		cols: { hours: 'D', main: 'E' },
-		lastCol: 'F',
-		block: { name: ['B', 'C'], hours: ['D'], credits: 'E' },
+		cols: { hours: 'E', main: 'F' },
+		lastCol: 'G',
+		block: { name: ['B', 'D'], hours: ['E'], credits: 'F' },
 		// Chương trình chưa có buổi dạy ⇒ quy tắc CME của bài chưa có buổi: GV chính đủ số tiết, GV phụ 0
 		cme: { factor },
 		// Mỗi bài 1 giảng viên chính: ô ghi nhiều người thì nhập lại người đầu là chính, còn lại là phụ

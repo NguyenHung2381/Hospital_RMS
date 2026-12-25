@@ -14,6 +14,9 @@ const { broadcast } = require('../../events/eventService');
 const { httpError } = require('../../../utils/httpError');
 const { UNITS } = require('../../../utils/trainingDuration');
 
+// Giới hạn mục tiêu bài học (cột description) khi nhập Excel — bằng maxLength của form 'lesson'
+const OBJECTIVES_MAX = 4000;
+
 const LESSON_FIELDS = {
 	code: sql.NVarChar(50),
 	title: sql.NVarChar(255),
@@ -491,6 +494,7 @@ const removeLesson = async (lessonId) => {
 };
 
 module.exports = {
+	OBJECTIVES_MAX,
 	setLessonDepartments,
 	setLessonLecturers,
 	listLessons,

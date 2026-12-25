@@ -269,6 +269,8 @@ export interface LessonLecturerImportRow {
 	main: LessonLecturerImportPerson | null;
 	assistants: LessonLecturerImportPerson[];
 	current_count: number;
+	/** Mục tiêu bài học mới trong file (chỉ có khi khác nội dung đang lưu) */
+	objectives?: string;
 }
 export interface LessonLecturerImportResult {
 	dry_run: boolean;
@@ -276,6 +278,7 @@ export interface LessonLecturerImportResult {
 		lessons_total: number;
 		lessons_set: number;
 		lessons_cleared: number;
+		lessons_objectives: number;
 		lessons_unchanged: number;
 		lessons_skipped: number;
 		lecturers_new: number;

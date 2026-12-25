@@ -43,6 +43,13 @@ type Drag = {
 	start: Geo;
 };
 const SERIF_STACK = "'Times New Roman', Tinos, 'Liberation Serif', serif";
+const BARLOW_CSS =
+	'https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,700;1,400;1,500;1,700&display=swap';
+const fontStyleOf = (t: CertificateSlot | CertificateText): CSSProperties => ({
+	fontWeight: t.bold ? 700 : (t.font_weight ?? 400),
+	fontStyle: t.italic ? 'italic' : 'normal',
+	...(t.serif ? { fontFamily: SERIF_STACK } : t.font_family ? { fontFamily: `'${t.font_family}', 'Inter', sans-serif` } : {}),
+});
 // Vị trí ô / đoạn dòng đã lưu — mẫu nét vẽ chỉ xóa chữ cũ ở vùng ĐÃ LƯU
 const slotSig = (s: CertificateSlot) => `${s.x0},${s.x1},${s.baseline},${s.size},${s.hidden}`;
 const textSig = (t: CertificateText) => `${t.x0},${t.x1}`;
@@ -319,6 +326,25 @@ export function CertificateLayoutEditor({
 		textAlign: g.align,
 	});
 
+	// Phôi có dòng chấm thứ hai: chữ chảy từ sau nhãn xuống đầu dòng hai như bản in (certificateRender.layoutBlank)
+	const twoLineStyle = (t: CertificateText): CSSProperties => {
+		if (!t.line2) return {};
+		const x2 = t.x0 + t.line2.x0 - t.base.x0;
+		const pitch = t.line2.baseline - t.base.baseline;
+		const pt = (v: number) =>
+			CQ_OK ? `${(v / page.width) * 100}cqw` : `calc(var(--canvas-w, 600px) * ${v / page.width})`;
+		return {
+			left: `${(x2 / page.width) * 100}%`,
+			width: `${((t.line2.x1 - x2) / page.width) * 100}%`,
+			top: `${((t.baseline - ASCENT * t.size - (pitch - LINE * t.size) / 2) / page.height) * 100}%`,
+			height: `${((2 * pitch) / page.height) * 100}%`,
+			lineHeight: pt(pitch),
+			textIndent: pt(t.x0 - x2),
+			whiteSpace: 'pre-line',
+			alignItems: 'flex-start',
+		};
+	};
+
 	const isSel = (kind: Kind, id: string) => sel?.kind === kind && sel.id === id;
 	const vector = !!layout?.vector;
 	const imageUrl = layout ? `${BASE_URL}${layout.image_url}` : '';
@@ -412,8 +438,9 @@ export function CertificateLayoutEditor({
 							{/* Dòng chữ in sẵn: thẻ "Chữ trên mẫu" thì chọn được; thẻ kia chỉ hiện dòng đã sửa */}
 							{textList.map((t) => {
 								const interactive = tab === 'text';
-								// Dòng hội nghị nhận ra được: luôn hiện khung + nhãn để thấy chỗ sẽ thay
-								if (!interactive && !t.edited && !t.info_label) return null;
+								// Mẫu nét vẽ: dòng hội nghị luôn hiện khung + nhãn để thấy chỗ sẽ thay (mẫu có chữ đã in sẵn nhãn)
+								const tag = vector ? t.info_label : undefined;
+								if (!interactive && !t.edited && !tag) return null;
 								const active = interactive && isSel('text', t.id);
 								// Sửa nhưng chưa lưu (mẫu nét vẽ: hoặc đổi đoạn xóa): ảnh nền vẫn còn chữ gốc → che tạm
 								const cover = t.edited && removedInImage.get(t.id) !== (vector ? textSig(t) : '');
@@ -424,16 +451,15 @@ export function CertificateLayoutEditor({
 											css.line,
 											interactive ? css.lineInteractive : css.linePassive,
 											t.edited ? css.lineEdited : '',
-											t.info_label ? css.lineInfo : '',
+											tag ? css.lineInfo : '',
 											cover ? css.lineCover : '',
 											active ? css.lineActive : '',
 										].join(' ')}
 										style={{
 											...geoStyle(t),
+											...(t.edited ? twoLineStyle(t) : {}),
 											color: t.color,
-											fontWeight: t.bold ? 700 : 400,
-											fontStyle: t.italic ? 'italic' : 'normal',
-											...(t.serif ? { fontFamily: SERIF_STACK } : {}),
+											...fontStyleOf(t),
 										}}
 										onPointerDown={interactive ? (e) => startDrag(e, { kind: 'text', id: t.id }, 'move') : undefined}
 										onPointerMove={interactive ? onDrag : undefined}
@@ -441,13 +467,22 @@ export function CertificateLayoutEditor({
 										onPointerCancel={interactive ? endDrag : undefined}
 										title={interactive ? t.original || 'Dòng chữ trên mẫu' : undefined}
 									>
-										{t.edited && <span className={css.fieldText}>{t.text}</span>}
-										{t.info_label && <span className={`${css.fieldTag} ${css.infoTag}`}>{t.info_label}</span>}
+										{/* Dính 3 chữ cuối: không để lẻ 1–2 chữ ở dòng hai, như bản in */}
+										{t.edited && (
+											<span className={css.fieldText}>
+												{t.line2 ? t.text.replace(/ (\S+) (\S+)$/, '\u00a0$1\u00a0$2') : t.text}
+											</span>
+										)}
+										{tag && <span className={`${css.fieldTag} ${css.infoTag}`}>{tag}</span>}
 										{/* Dòng nét vẽ: chọn đoạn cần thay bằng 2 mép ngay cả khi chưa gõ chữ */}
 										{active && (t.edited || t.vector) && handles({ kind: 'text', id: t.id })}
 									</div>
 								);
 							})}
+
+							{[...Object.values(slots), ...Object.values(texts)].some((x) => x?.font_family === 'Barlow') && (
+								<link rel="stylesheet" href={BARLOW_CSS} />
+							)}
 
 							{/* Ô dữ liệu */}
 							{fields.map((f) => {
@@ -469,9 +504,7 @@ export function CertificateLayoutEditor({
 										style={{
 											...geoStyle(s),
 											color: s.color,
-											fontWeight: s.bold ? 700 : 400,
-											fontStyle: s.italic ? 'italic' : 'normal',
-											...(s.serif ? { fontFamily: SERIF_STACK } : {}),
+											...fontStyleOf(s),
 										}}
 										onPointerDown={interactive ? (e) => startDrag(e, { kind: 'slot', id: f.key }, 'move') : undefined}
 										onPointerMove={interactive ? onDrag : undefined}

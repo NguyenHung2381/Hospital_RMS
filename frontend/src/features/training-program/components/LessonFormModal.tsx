@@ -470,6 +470,22 @@ export function LessonFormModal({
 					/>
 				</CfgField>
 
+				<CfgField
+					cfg={cfg}
+					name='description' htmlFor={fid('description')}
+					error={errors.description}
+					label='Mục tiêu bài học'
+					style={{ gridColumn: '1 / -1' }}
+				>
+					<textarea id={fid('description')} aria-invalid={!!errors.description || undefined}
+						className={styles.formTextarea}
+						rows={5}
+						value={form.description}
+						onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+						placeholder='Mỗi mục tiêu ghi một dòng'
+					/>
+				</CfgField>
+
 				<div
 					className={styles.formGroup}
 					style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-4)' }}
@@ -626,20 +642,6 @@ export function LessonFormModal({
 					{loadingPrograms && <div className={styles.hint}>Đang tải danh sách chương trình đã gắn...</div>}
 				</div>
 
-				<CfgField
-					cfg={cfg}
-					name='description' htmlFor={fid('description')}
-					error={errors.description}
-					label='Mô tả'
-					style={{ gridColumn: '1 / -1' }}
-				>
-					<textarea id={fid('description')} aria-invalid={!!errors.description || undefined}
-						className={styles.formTextarea}
-						rows={3}
-						value={form.description}
-						onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-					/>
-				</CfgField>
 				<CustomFields
 					cfg={cfg}
 					value={custom}

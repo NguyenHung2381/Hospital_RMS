@@ -356,7 +356,12 @@ const TRAINING_FORMS = [
 				base: { min: 0, max: 1000, integer: true },
 			},
 			{ key: 'duration_value', label: 'Thời lượng', type: 'number', base: { min: 0, max: 9999 } },
-			{ key: 'description', label: 'Mô tả', type: 'textarea', base: { maxLength: 4000 } },
+			{
+				key: 'description',
+				label: 'Mục tiêu bài học',
+				type: 'textarea',
+				base: { maxLength: 4000 },
+			},
 		],
 	},
 	{

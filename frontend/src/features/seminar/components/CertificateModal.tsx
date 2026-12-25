@@ -37,6 +37,12 @@ import { errorMessage } from '@/shared/utils/errorMessage';
 
 const fmtMB = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
 
+// Cùng cách suy "Ông/Bà" và ngày sinh với bản in (backend seminarCertificateService.peopleFromParticipants)
+const missingInfo = (p: SeminarParticipant) => [
+	...(p.title_prefix || p.gender === 'male' || p.gender === 'female' ? [] : ['giới tính (Ông/Bà)']),
+	...(p.dob || p.dob_text?.trim() ? [] : ['ngày sinh']),
+];
+
 type Busy = 'upload' | 'delete' | 'preview' | 'export' | null;
 type Source = 'participants' | 'excel';
 
@@ -178,6 +184,9 @@ export function CertificateModal({
 	};
 
 	const missing = tpl?.fields.filter((f) => !f.found) ?? [];
+	const incomplete = numbered
+		.map((p) => ({ p, lacks: missingInfo(p) }))
+		.filter((x) => x.lacks.length);
 	const canExport = !!tpl && (source === 'excel' ? !!excelFile : numbered.length > 0);
 	const exportLabel =
 		source === 'participants' && numbered.length ? `Tải ZIP · ${numbered.length} giấy` : 'Tải ZIP';
@@ -224,8 +233,8 @@ export function CertificateModal({
 				n={1}
 				title='Mẫu giấy chứng nhận'
 				help={
-					'Điền thông tin vào mẫu PDF 1 trang của hội nghị (đã thiết kế sẵn tên hội nghị, ngày, chữ ký, con dấu). ' +
-					'Chỗ cần điền để dãy dấu chấm "....." sau nhãn: Chứng nhận, Sinh ngày, Đơn vị công tác, Vai trò, ' +
+					'Điền thông tin vào mẫu PDF của hội nghị (trang 2 nếu có là mặt sau, giữ nguyên). ' +
+					'Chỗ cần điền để trống hoặc để dãy dấu chấm "....." ngay sau nhãn: Chứng nhận, Sinh ngày, Đơn vị công tác, Vai trò, ' +
 					'Quy đổi tương đương, Bằng chữ, Số. Mẫu đã điền sẵn 1 người (kể cả chữ đã chuyển thành nét vẽ) cũng ' +
 					'dùng được — đặt ô và sửa chữ ở "Chỉnh mẫu".'
 				}
@@ -378,7 +387,7 @@ export function CertificateModal({
 									onChange={setPdfFile}
 									accept='.pdf'
 									maxSizeMB={60}
-									hint='File PDF 1 trang, tối đa 60 MB'
+									hint='File PDF 1 trang (hoặc 2 trang nếu có mặt sau), tối đa 60 MB'
 									disabled={busy === 'upload'}
 								/>
 								<div className={css.uploadActions}>
@@ -421,6 +430,16 @@ export function CertificateModal({
 				}
 				done={false}
 				locked={!tpl}
+				status={
+					tpl && source === 'participants' && incomplete.length > 0 ? (
+						<Badge
+							tone='amber'
+							dot
+						>
+							{incomplete.length} người thiếu thông tin
+						</Badge>
+					) : null
+				}
 			>
 				{!tpl ? (
 					<p className={css.locked}>Tải mẫu giấy chứng nhận ở bước 1 trước khi chọn danh sách.</p>
@@ -447,6 +466,31 @@ export function CertificateModal({
 								desc='Mẫu "Danh sách cấp CME"'
 							/>
 						</div>
+
+						{source === 'participants' && incomplete.length > 0 && (
+							<div className={css.notice}>
+								<WarnSvg />
+								<div className={css.noticeBody}>
+									<p>
+										<b>
+											{incomplete.length}/{numbered.length} người còn thiếu thông tin.
+										</b>{' '}
+										Chỗ thiếu sẽ để trống trên giấy. Bổ sung ở tab Người tham gia rồi mở lại, hoặc vẫn tải ZIP.
+									</p>
+									<ul
+										className={css.noticeList}
+										tabIndex={0}
+										aria-label='Người còn thiếu thông tin'
+									>
+										{incomplete.map(({ p, lacks }) => (
+											<li key={p.id}>
+												{p.cme_certificate_no} · {p.full_name}: thiếu {lacks.join(', ')}
+											</li>
+										))}
+									</ul>
+								</div>
+							</div>
+						)}
 
 						{source === 'excel' && (
 							<div className={css.upload}>

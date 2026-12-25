@@ -25,7 +25,7 @@ const isErrorValue = (v) =>
 	typeof v === 'object' &&
 	('error' in v || (!!v.result && typeof v.result === 'object' && 'error' in v.result));
 
-const cellText = (cell) => {
+const rawCell = (cell) => {
 	if (!cell) return '';
 	let raw;
 	try {
@@ -37,8 +37,18 @@ const cellText = (cell) => {
 	// Đo độ dài TRƯỚC khi replace — replace mới là chỗ tạo bản sao.
 	if (raw.length > MAX_CELL_CHARS)
 		throw badRequest(`Có ô dài quá ${MAX_CELL_CHARS} ký tự — file không hợp lệ.`);
-	return raw.replace(/\s+/g, ' ').trim();
+	return raw;
 };
+const cellText = (cell) => rawCell(cell).replace(/\s+/g, ' ').trim();
+
+/** Gọn khoảng trắng nhưng GIỮ xuống dòng (bỏ dòng trống) — ô nhiều ý như mục tiêu bài học. */
+const textLines = (s) =>
+	String(s ?? '')
+		.split(/[\r\n]+/)
+		.map((l) => l.replace(/\s+/g, ' ').trim())
+		.filter(Boolean)
+		.join('\n');
+const cellLines = (cell) => textLines(rawCell(cell));
 
 /**
  * Bộ đếm ký tự đã trích: gọi `take(s)` với mỗi chuỗi đọc ra, vượt `max` thì báo 400.
@@ -260,6 +270,8 @@ module.exports = {
 	badRequest,
 	pad2,
 	cellText,
+	textLines,
+	cellLines,
 	charBudget,
 	MAX_CELL_CHARS,
 	MAX_EXTRACTED_CHARS,

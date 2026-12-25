@@ -11,7 +11,7 @@ const { uploadExcel } = require('../../middlewares/uploadMemory');
 const { success } = require('../../utils/response');
 const {
 	badRequest,
-	cellText,
+	cellLines,
 	charBudget,
 	loadWorkbook,
 	parseDateCell,
@@ -141,7 +141,8 @@ router.post(
 	}),
 );
 
-// Sheet đầu tiên → mảng dòng chữ (ô ngày đổi về dd/mm/yyyy). Client tự dò dòng tiêu đề.
+// Sheet đầu tiên → mảng dòng chữ (ô ngày đổi về dd/mm/yyyy, giữ xuống dòng trong ô). Client tự dò
+// dòng tiêu đề và tự gộp dòng ở cột không phải nhiều dòng.
 router.post(
 	'/parse',
 	uploadExcel.single('file'),
@@ -161,7 +162,7 @@ router.post(
 			for (let c = 1; c <= maxCol; c++) {
 				const cell = row.getCell(c);
 				const iso = cell.value instanceof Date ? parseDateCell(cell) : null;
-				vals.push(take(iso ? iso.split('-').reverse().join('/') : cellText(cell)));
+				vals.push(take(iso ? iso.split('-').reverse().join('/') : cellLines(cell)));
 			}
 			rows.push(vals);
 		}

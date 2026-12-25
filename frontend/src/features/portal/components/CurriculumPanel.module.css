@@ -63,7 +63,7 @@
 
 .row {
 	display: grid;
-	grid-template-columns: 32px 96px minmax(0, 1fr) 48px 64px 172px 16px;
+	grid-template-columns: 32px 96px minmax(0, 1fr) 48px 64px 172px;
 	align-items: center;
 	gap: var(--space-3);
 	width: 100%;
@@ -74,7 +74,6 @@
 	font-size: var(--font-size-compact);
 	color: var(--color-gray-800);
 	text-align: left;
-	cursor: pointer;
 }
 
 .item + .item,
@@ -82,17 +81,7 @@
 	border-top: 1px solid var(--color-gray-200);
 }
 
-.item > .row:hover {
-	background: var(--color-gray-50);
-}
-
-.row:focus-visible {
-	outline: 2px solid var(--color-primary-dark);
-	outline-offset: -2px;
-}
-
 .head {
-	cursor: default;
 	padding-block: var(--space-2);
 	background: var(--color-gray-50);
 	font-size: var(--font-size-xs);
@@ -142,17 +131,6 @@
 	color: var(--color-gray-600);
 }
 
-.chev {
-	width: 16px;
-	height: 16px;
-	color: var(--color-gray-500);
-	transition: transform 0.15s var(--ease-out, ease-out);
-}
-
-.chevOpen {
-	transform: rotate(180deg);
-}
-
 .body {
 	display: flex;
 	flex-direction: column;
@@ -160,15 +138,15 @@
 	padding: 0 var(--space-4) var(--space-3) calc(32px + 96px + var(--space-4) + 2 * var(--space-3));
 }
 
-.desc {
-	margin: 0 0 var(--space-1);
-	font-size: var(--font-size-compact);
-	color: var(--color-gray-700);
-	white-space: pre-line;
+.objectivesLabel {
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-gray-600);
 }
 
-
-
+.wrap .objectives {
+	font-size: var(--font-size-compact);
+}
 
 .note {
 	margin: 0;
@@ -187,11 +165,11 @@
 	}
 
 	.row {
-		grid-template-columns: 24px auto auto minmax(0, 1fr) 16px;
+		grid-template-columns: 24px auto auto minmax(0, 1fr);
 		grid-template-areas:
-			'no title title title chev'
-			'. code tc hours .'
-			'. status status status .';
+			'no title title title'
+			'. code tc hours'
+			'. status status status';
 		column-gap: var(--space-3);
 		row-gap: var(--space-1-5);
 	}
@@ -202,10 +180,6 @@
 
 	.title {
 		grid-area: title;
-	}
-
-	.chev {
-		grid-area: chev;
 	}
 
 	.code {

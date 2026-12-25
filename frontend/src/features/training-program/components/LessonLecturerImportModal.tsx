@@ -118,7 +118,7 @@ export function LessonLecturerImportModal({
 	};
 
 	const s = preview?.summary;
-	const changes = s ? s.lessons_set + s.lessons_cleared : 0;
+	const changes = s ? s.lessons_total - s.lessons_unchanged - s.lessons_skipped : 0;
 	const warnings = (result ?? preview)?.warnings ?? [];
 	const done = result?.summary;
 
@@ -127,7 +127,7 @@ export function LessonLecturerImportModal({
 			open
 			onClose={onClose}
 			icon={<UploadSvg />}
-			title='Nhập giảng viên giảng dạy'
+			title='Nhập giảng viên, mục tiêu bài học'
 			subtitle={[program.code, program.name].filter(Boolean).join(' · ')}
 			size='xl'
 			bodyClassName={styles.modalBody}
@@ -147,7 +147,7 @@ export function LessonLecturerImportModal({
 							disabled={loading || !changes}
 						>
 							{loading && <span className={styles.spinner} />}
-							{changes ? `Cập nhật giảng viên ${changes} bài` : 'Cập nhật giảng viên'}
+							{changes ? `Cập nhật ${changes} bài` : 'Cập nhật'}
 						</button>
 					)}
 				</>
@@ -159,7 +159,7 @@ export function LessonLecturerImportModal({
 						<InfoSvg />
 						<span>
 							Mỗi dòng 1 bài học: ghi <b>Giảng viên</b>, Giảng viên phụ (nhiều người cách nhau dấu ;). Giảng viên
-							của bài được thay đúng như trong file — ô để trống là gỡ giảng viên.
+							của bài được thay đúng như trong file — ô để trống là gỡ giảng viên. <b>Mục tiêu bài học</b> để trống là giữ nguyên.
 						</span>
 						<button
 							type='button'
@@ -192,6 +192,11 @@ export function LessonLecturerImportModal({
 									{s.lessons_cleared > 0 && (
 										<>
 											, <b>{s.lessons_cleared}</b> gỡ giảng viên
+										</>
+									)}
+									{s.lessons_objectives > 0 && (
+										<>
+											, <b>{s.lessons_objectives}</b> cập nhật mục tiêu
 										</>
 									)}
 									, {s.lessons_unchanged} không đổi, {s.lessons_skipped} bỏ qua
@@ -227,11 +232,12 @@ export function LessonLecturerImportModal({
 											{preview.lessons.map((l) => (
 												<tr
 													key={l.row}
-													className={l.status === 'unchanged' ? m.rowMuted : undefined}
+													className={l.status === 'unchanged' && !l.objectives ? m.rowMuted : undefined}
 												>
 													<td>
 														<span className={tbl.cellTitle}>{l.title}</span>
 														{l.code && <div className={styles.descText}>{l.code}</div>}
+														{l.objectives && <span className={`${m.tag} ${m.tagSet}`}>Cập nhật mục tiêu</span>}
 													</td>
 													<td>
 														<People people={l.main ? [l.main] : []} />
@@ -240,7 +246,9 @@ export function LessonLecturerImportModal({
 														<People people={l.assistants} />
 													</td>
 													<td>
-														<span className={`${m.tag} ${STATUS[l.status].className}`}>{STATUS[l.status].label}</span>
+														{!(l.status === 'unchanged' && l.objectives) && (
+															<span className={`${m.tag} ${STATUS[l.status].className}`}>{STATUS[l.status].label}</span>
+														)}
 													</td>
 												</tr>
 											))}
@@ -262,6 +270,11 @@ export function LessonLecturerImportModal({
 							{done.lessons_cleared > 0 && (
 								<>
 									, gỡ giảng viên <b>{done.lessons_cleared}</b> bài
+								</>
+							)}
+							{done.lessons_objectives > 0 && (
+								<>
+									, cập nhật mục tiêu <b>{done.lessons_objectives}</b> bài
 								</>
 							)}
 							{(result.lecturers_created ?? 0) > 0 && (

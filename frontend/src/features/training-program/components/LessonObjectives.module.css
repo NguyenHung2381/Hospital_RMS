@@ -1,0 +1,50 @@
+.objectives {
+	font-size: var(--font-size-xs);
+	line-height: 1.55;
+	color: var(--color-gray-700);
+}
+.objIntro {
+	margin: 0 0 2px;
+	overflow-wrap: anywhere;
+}
+.objClamp {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
+}
+.objList {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.objList li {
+	display: grid;
+	grid-template-columns: 1.6em minmax(0, 1fr);
+	overflow-wrap: anywhere;
+}
+.objNum {
+	color: var(--color-gray-500);
+	font-variant-numeric: tabular-nums;
+}
+.more {
+	margin-top: 2px;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-weight: var(--font-weight-medium);
+	color: var(--color-primary);
+	cursor: pointer;
+}
+.more:hover {
+	text-decoration: underline;
+}
+.more:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}

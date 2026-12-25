@@ -170,6 +170,16 @@
 .notice svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1px; }
 .notice p { margin: 0; }
 .notice p + p { margin-top: 4px; }
+.noticeBody { flex: 1; min-width: 0; }
+.noticeList {
+	max-height: 112px;
+	margin: 4px 0 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+.noticeList:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 .upload { display: flex; flex-direction: column; gap: var(--space-2); }
 .uploadActions { display: flex; justify-content: flex-end; gap: var(--space-2); }
