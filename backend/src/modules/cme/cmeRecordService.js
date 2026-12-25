@@ -15,6 +15,7 @@ const {
 	deleteReturning,
 	jsonArray,
 	lockResource,
+	withTransaction,
 } = require('../../config/db');
 const { norm } = require('../../utils/vietnameseText');
 const { randomId } = require('../../utils/idGenerator');
@@ -23,6 +24,7 @@ const { paging } = require('../../utils/paging');
 const trainingFileService = require('../../shared/trainingFileService');
 const { httpError } = require('../../utils/httpError');
 const formCustomValueService = require('../forms/formCustomValueService');
+const { rememberReview } = require('../training/courses/lecturerCmeApprovalStore');
 
 // File bổ sung chứng minh kết quả — người dùng tải lên SAU khi ghi nhận đã duyệt
 // (minh chứng chính evidence_file_id bị khóa lúc đó). Lưu ở training_files theo
@@ -500,16 +502,36 @@ const review = async (id, approve, reason, actorId, credits) => {
 		if (!(Number(cur.credits) > 0))
 			throw httpError(400, 'Ghi nhận chưa có số tín chỉ — vui lòng nhập số tín chỉ khi duyệt');
 	}
-	const r = await pool
-		.request()
-		.input('id', sql.VarChar(20), id)
-		.input('status', sql.VarChar(20), approve ? 'approved' : 'rejected')
-		.input('reason', sql.NVarChar(500), approve ? null : String(reason).trim())
-		.input('actor', sql.VarChar(20), actorId)
-		.input('credits', sql.Decimal(6, 2), hasCredits ? Number(credits) : null)
-		.query(`UPDATE cme_records SET approval_status = @status, reject_reason = @reason, reviewed_by = @actor,
+	const own = approve
+		? (
+				await pool
+					.request()
+					.input('id', sql.VarChar(20), id)
+					.input('actor', sql.VarChar(20), actorId)
+					.query(
+						`SELECT 1 AS own FROM cme_records WHERE id = @id AND user_id = @actor AND source_type = 'course_lecturer'`,
+					)
+			).recordset[0]
+		: null;
+	if (own)
+		throw httpError(
+			403,
+			'Không tự duyệt CME giảng dạy cho chính mình — nhờ người quản lý CME khác duyệt',
+		);
+	const reviewed = await withTransaction(async (tx) => {
+		const r = await new sql.Request(tx)
+			.input('id', sql.VarChar(20), id)
+			.input('status', sql.VarChar(20), approve ? 'approved' : 'rejected')
+			.input('reason', sql.NVarChar(500), approve ? null : String(reason).trim())
+			.input('actor', sql.VarChar(20), actorId)
+			.input('credits', sql.Decimal(6, 2), hasCredits ? Number(credits) : null)
+			.query(`UPDATE cme_records SET approval_status = @status, reject_reason = @reason, reviewed_by = @actor,
 		        reviewed_at = ${nowSql}, credits = COALESCE(@credits, credits) WHERE id = @id`);
-	if (!r.rowsAffected[0]) return null;
+		if (!r.rowsAffected[0]) return false;
+		await rememberReview(new sql.Request(tx).input('id', sql.VarChar(20), id), approve);
+		return true;
+	});
+	if (!reviewed) return null;
 	broadcast('update', { entity: 'cme_record' });
 	return getById(id);
 };

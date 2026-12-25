@@ -61,9 +61,6 @@ const renderEnrollmentRejectedEmail = (info) => {
 			</ul>
 			${letterEnd(info.contact)}
 		</td></tr>`,
-		info.withdrawn
-			? 'Kết quả duyệt đơn đăng ký khóa đào tạo của Anh/Chị đã được hủy.'
-			: 'Kết quả xét duyệt đơn đăng ký khóa đào tạo của Anh/Chị.',
 	);
 };
 
@@ -98,7 +95,6 @@ const renderDocumentRejectedEmail = (info) => {
 			</ul>
 			${letterEnd(info.contact)}
 		</td></tr>`,
-		`${info.docLabel || 'Giấy tờ'} trong hồ sơ của Anh/Chị cần nộp lại.`,
 	);
 };
 

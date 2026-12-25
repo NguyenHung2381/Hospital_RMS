@@ -11,13 +11,17 @@ import tbl from '@/shared/components/Table/Table.module.css';
 import { Pagination } from '@/shared/components/Table/Pagination';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { useFormDirty } from '@/shared/hooks/useFormDirty';
+import { usePermission } from '@/shared/hooks/usePermission';
+import { showToast } from '@/shared/utils/feedback';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import { VenueSelect } from '../../venue/components/VenueSelect';
+import { getLecturerCmePlan, type LecturerCmePlan } from '../api/courseApi';
 import type { LecturerItem, useCourseDetail } from '../hooks/useCourseDetail';
 import type { ClassSession, CourseLesson, SessionKind } from '../types/course.type';
 import { classLabel } from '../utils/programClass';
 import { LecturerSelect } from './LecturerOptions';
 import { ProgramFilter } from './ProgramFilter';
+import { LecturerCmeModal } from './LecturerCmeModal';
 import { SessionLecturerImportModal } from './SessionLecturerImportModal';
 import styles from '../pages/Courses.module.css';
 import ss from './SessionsTab.module.css';
@@ -599,6 +603,7 @@ function SessionFormModal({
 	allLessonOptions,
 	sessionLecturers,
 	mainLecturerOf,
+	onAdded,
 	onClose,
 }: {
 	d: Detail;
@@ -608,6 +613,8 @@ function SessionFormModal({
 	allLessonOptions: { id: string; name: string }[];
 	sessionLecturers: LecturerItem[];
 	mainLecturerOf: (lessonId: string) => string;
+	/** Đã thêm buổi mới (1 buổi hoặc cả lịch lặp) — không gọi khi sửa buổi */
+	onAdded: () => void;
 	onClose: (result?: BulkResult) => void;
 }) {
 	// id duy nhất cho từng ô — CfgField nối nhãn qua htmlFor
@@ -711,7 +718,10 @@ function SessionFormModal({
 				session_kind: session_kind || undefined,
 				...extra,
 			});
-			if (result) onClose(result);
+			if (result) {
+				onClose(result);
+				if (result.created) onAdded();
+			}
 			return;
 		}
 		if (editing) {
@@ -745,7 +755,10 @@ function SessionFormModal({
 			assistant_ids: assistants.filter((id) => !mains.includes(id)),
 			...extra,
 		});
-		if (ok) onClose();
+		if (ok) {
+			onClose();
+			onAdded();
+		}
 	};
 
 	return (
@@ -986,6 +999,20 @@ export function SessionsTab({
 	const [form, setForm] = useState<FormState | null>(null);
 	const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
 	const [importing, setImporting] = useState(false);
+	const [imported, setImported] = useState(false);
+	// Duyệt CME giảng viên: tự hiện sau khi thêm lịch nếu có người chưa duyệt / số tiết đã đổi
+	const canApproveCme = usePermission().has('cme_records:manage');
+	const [cmePlan, setCmePlan] = useState<LecturerCmePlan | null>(null);
+	const openCme = async (auto: boolean) => {
+		if (!canApproveCme) return;
+		try {
+			const plan = await getLecturerCmePlan(d.courseId);
+			if (auto && !plan.rows.some((r) => r.status !== 'approved')) return;
+			setCmePlan(plan);
+		} catch (e) {
+			showToast('error', e instanceof Error ? e.message : 'Không tải được CME giảng viên');
+		}
+	};
 	// Lọc theo chương trình (?program=, dùng chung với tab Học viên) — khóa nhiều chương trình mới hiện.
 	const [params, setParams] = useSearchParams();
 	const multiProgram = d.programLinks.length > 1;
@@ -1130,6 +1157,17 @@ export function SessionsTab({
 							icon: <CalendarSvg />,
 							onClick: () => setForm({ mode: 'bulk', initial: classInitial }),
 						},
+						...(canApproveCme
+							? [
+									{
+										key: 'cme',
+										label: 'Duyệt CME giảng viên',
+										hint: 'Số tiết và tín chỉ CME dự kiến của từng giảng viên theo lịch',
+										icon: <CheckSvg />,
+										onClick: () => void openCme(false),
+									},
+								]
+							: []),
 					]}
 					primary={
 						<Button
@@ -1438,8 +1476,13 @@ export function SessionsTab({
 						)?.program_name
 					}
 					programId={programFilter}
-					onClose={() => setImporting(false)}
+					onClose={() => {
+						setImporting(false);
+						if (imported) void openCme(true);
+						setImported(false);
+					}}
 					onImported={() => {
+						setImported(true);
 						void d.reload();
 						d.reloadLecturers();
 					}}
@@ -1454,10 +1497,20 @@ export function SessionsTab({
 					allLessonOptions={allLessonOptions}
 					sessionLecturers={sessionLecturers}
 					mainLecturerOf={mainLecturerOf}
+					onAdded={() => void openCme(true)}
 					onClose={(result) => {
 						setForm(null);
 						if (result) setBulkResult(result);
 					}}
+				/>
+			)}
+
+			{cmePlan && (
+				<LecturerCmeModal
+					courseId={d.courseId}
+					courseName={courseName}
+					plan={cmePlan}
+					onClose={() => setCmePlan(null)}
 				/>
 			)}
 		</>

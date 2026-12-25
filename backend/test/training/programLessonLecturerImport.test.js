@@ -391,7 +391,9 @@ test('parseWorkbook đọc file mẫu mới: cột "Giảng viên", cột "Số 
 	// giảng ở bài một KHÔNG tính
 	assert.deepEqual(block(10), ['Nguyễn Văn A', 30, 45]);
 	assert.deepEqual(block(11), ['Trần Thị B', 12, 18]);
-	assert.ok(ws.getCell('E10').value.formula.includes("'Giảng viên'!$E$5:$E$7"));
+	assert.ok(
+		wb.getWorksheet('TinhTiet').getCell('A2').value.formula.includes("'Giảng viên'!$E$5:$E$7"),
+	);
 	const rows = await parseWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));
 	assert.deepEqual(
 		rows.map((r) => [r.code, r.main.map((p) => p.name), r.assistants.map((p) => p.name)]),

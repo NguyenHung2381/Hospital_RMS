@@ -14,7 +14,7 @@
  *     cấp giấy. Thu hồi giấy ⇒ dòng CME của đúng giấy đó bị từ chối; xóa giấy (cấp nhầm)
  *     ⇒ xóa dòng đó.
  *   - Giảng viên có tài khoản, khi khóa điểm: số tiết giảng × hệ số DT_KHOAHOC, tính theo
- *     từng bài (lecturerHours): số tiết nhập ở phân công; chưa nhập thì chia số tiết của bài
+ *     từng phần LT / TH của bài (lecturerHours): số tiết nhập ở phân công; chưa nhập thì chia số tiết
  *     theo số buổi đã dạy (Điều 6.2.c — giờ giảng dựa trên minh chứng đã tham gia giảng
  *     dạy); bài chưa có buổi nào gán GV thì GV chính được số tiết của bài.
  * Công tắc CME_AUTO_TRAINEE / CME_AUTO_LECTURER (mặc định bật). Thu hồi / xóa
@@ -24,9 +24,10 @@
  *   - CME_TRAINEE_APPROVAL: 'approved' (mặc định — giấy chứng nhận do thủ trưởng ký đã là xác
  *     nhận, Điều 4.1.i) | 'pending' (chờ người quản lý CME duyệt).
  *   - CME_LECTURER_APPROVAL: 'permission' (mặc định — duyệt khi người khóa điểm có
- *     cme_records:manage, M-07) | 'approved' (cộng thẳng, nhưng người thiếu cme_records:manage
- *     không tự duyệt được dòng của CHÍNH MÌNH) | 'pending' (luôn chờ duyệt — thủ trưởng tính giờ
- *     giảng dựa trên minh chứng, Điều 6.2.c).
+ *     cme_records:manage, M-07) | 'approved' (cộng thẳng) — cả hai chế độ, dòng của CHÍNH
+ *     người khóa điểm luôn chờ người khác duyệt | 'pending' (luôn chờ duyệt — thủ trưởng tính giờ
+ *     giảng dựa trên minh chứng, Điều 6.2.c). Giảng viên đã được duyệt số CME lúc xếp lịch
+ *     (lecturerCmeApprovalService) thì theo số đó, không theo chế độ này.
  */
 const {
 	getPool,
@@ -50,6 +51,7 @@ const {
 	COURSE_CREDITS_SQL,
 	conversionSql,
 } = require('./courseCreditSql');
+const { applyApprovals } = require('./lecturerCmeApprovalStore');
 
 const SOURCE = { trainee: 'course_trainee', lecturer: 'course_lecturer' };
 const TYPES_SQL = CLASS_TYPES.map((t) => `'${t}'`).join(', ');
@@ -79,12 +81,10 @@ const approvalMode = async (key) => {
 	return APPROVAL_MODES[key].includes(v) ? v : APPROVAL_MODES[key][0];
 };
 
-// Giá trị `approve` của upsertCmeSql cho dòng giảng viên theo chế độ + quyền người gọi.
-const lecturerApprove = (mode, canApprove) => {
-	if (mode === 'pending') return false;
-	if (canApprove) return true;
-	return mode === 'approved' ? 'except_self' : false;
-};
+// Giá trị `approve` của upsertCmeSql cho dòng giảng viên theo chế độ + quyền người gọi. Không ai
+// tự duyệt CME cho mình, kể cả người quản lý CME.
+const lecturerApprove = (mode, canApprove) =>
+	mode === 'approved' || (mode !== 'pending' && canApprove) ? 'except_self' : false;
 
 // Ghi / cập nhật các dòng CME của khóa @course_id theo câu SELECT `source` (user_id,
 // enrollment_id, title, role, category_id, quantity, credits, activity_date, note) — khóa duy
@@ -193,7 +193,7 @@ const upsertCmeSql = (sourceType, source, { approve = true, keepRejected = false
 			updated_by: '@actor_id',
 		},
 		// Trạng thái sau khi ghi — syncCourse báo giao diện khi dòng giảng viên còn chờ duyệt
-		returning: 'tgt.approval_status',
+		returning: 'tgt.user_id, tgt.approval_status',
 	});
 
 /**
@@ -331,40 +331,53 @@ const rejectRevoked = async (courseId, actorId) => {
 // ─── Giảng viên ─────────────────────────────────────────────────────────────
 
 // Dữ kiện tính giờ giảng của khóa @course_id: 1 dòng / (bài, giảng viên có tài khoản) — gồm
-// GV được phân công (lecturer_assignments, kể cả phân công cả khóa subject_id NULL) và GV đã
-// dạy buổi của bài mà không có phân công (dạy thay). lesson_sessions đếm buổi đã diễn ra có
-// gán GV của bài, KỂ CẢ GV chưa có tài khoản / ngoại viện, để phần của họ không dồn sang người
+// GV được phân công (lecturer_assignments, kể cả phân công cả khóa subject_id NULL) và GV
+// có buổi của bài mà không có phân công (dạy thay). lesson_sessions đếm mọi buổi đã xếp có
+// gán GV của bài (buổi chưa dạy thì chưa ai được tính phần đó), KỂ CẢ GV chưa có tài khoản / ngoại viện, để phần của họ không dồn sang người
 // khác. class_sessions không có số tiết ⇒ chia theo số buổi, không quy đổi theo phút.
 // Trợ giảng (session_lecturers role 'assistant') KHÔNG được tính tiết (quyết định 2026-12-04):
 // chỉ đếm buổi theo giảng viên chính của buổi — người đầu (class_sessions.lecturer_id) và các GV
 // chính thêm (session_lecturers role 'main', tính theo `mode` — CO_MAIN_MODES). sessions = số buổi
 // quy đổi của người đó (chia đều thì buổi 4 GV chính mỗi người 0,25 buổi); lesson_sessions = số
-// buổi đã diễn ra có GV chính của bài. Trợ giảng 0 tiết, 0 giờ tín chỉ.
-const LECTURER_FACTS = (mode = CO_MAIN_MODES[0]) => {
-	const past = `cs.course_id = @course_id AND cs.subject_id IS NOT NULL AND cs.lecturer_id IS NOT NULL
-          AND cs.session_date <= ${vnTodaySql}`;
+// buổi đã xếp có GV chính của bài. Trợ giảng 0 tiết, 0 giờ tín chỉ.
+//
+// Bài có cả LT lẫn TH: 1 dòng / phần, chia tiết LT theo buổi LT, tiết TH theo buổi TH — cùng số với
+// file "Kế hoạch giảng dạy". Phân công có nhập số tiết thì 1 dòng cho cả bài. Bài chỉ có 1 loại
+// tiết thì mọi buổi thuộc loại đó; buổi chưa ghi loại là LT (như bảng điểm).
+// planned = true: tính cả buổi chưa diễn ra (số dự kiến để duyệt khi xếp lịch).
+const LECTURER_FACTS = (mode = CO_MAIN_MODES[0], { planned = false } = {}) => {
+	const inCourse =
+		'cs.course_id = @course_id AND cs.subject_id IS NOT NULL AND cs.lecturer_id IS NOT NULL';
+	const counted = planned ? '1' : `CASE WHEN p.session_date <= ${vnTodaySql} THEN 1 ELSE 0 END`;
 	const coMains =
 		mode === 'first'
 			? ''
 			: `
         UNION ALL
-        SELECT cs.id, cs.subject_id, sl.lecturer_id
+        SELECT cs.id, cs.subject_id, cs.session_kind, cs.session_date, sl.lecturer_id
         FROM class_sessions cs
         JOIN session_lecturers sl ON sl.session_id = cs.id AND sl.role = 'main'
-        WHERE ${past}`;
+        WHERE ${inCourse}`;
 	const weight = mode === 'split' ? '1.0 / COUNT(*) OVER (PARTITION BY p.session_id)' : '1';
 	return `
     WITH taught AS (
-      SELECT p.session_id, p.subject_id, p.lecturer_id, ${weight} AS w
+      SELECT p.session_id, p.subject_id, p.lecturer_id, ${weight} AS w, ${counted} AS counted,
+             CASE WHEN COALESCE(l.practice_hours, 0) = 0 THEN 0
+                  WHEN COALESCE(l.theory_hours, 0) = 0 THEN 1
+                  WHEN p.session_kind = 'practice' THEN 1 ELSE 0 END AS is_practice
       FROM (
-        SELECT cs.id AS session_id, cs.subject_id, cs.lecturer_id
+        SELECT cs.id AS session_id, cs.subject_id, cs.session_kind, cs.session_date, cs.lecturer_id
         FROM class_sessions cs
-        WHERE ${past}${coMains}
+        WHERE ${inCourse}${coMains}
       ) p
+      LEFT JOIN program_lessons l ON l.id = p.subject_id
     ), sess AS (
-      SELECT subject_id, lecturer_id, SUM(w) AS n FROM taught GROUP BY subject_id, lecturer_id
+      SELECT subject_id, lecturer_id, SUM(w * counted) AS n, SUM(w * counted * is_practice) AS practice_n
+      FROM taught GROUP BY subject_id, lecturer_id
     ), lesson_sess AS (
-      SELECT subject_id, COUNT(DISTINCT session_id) AS n FROM taught GROUP BY subject_id
+      SELECT subject_id, COUNT(DISTINCT session_id) AS n,
+             COUNT(DISTINCT CASE WHEN is_practice = 1 THEN session_id END) AS practice_n
+      FROM taught GROUP BY subject_id
     ), pairs AS (
       SELECT la.subject_id, la.lecturer_id, la.role, la.hours
       FROM lecturer_assignments la
@@ -377,15 +390,21 @@ const LECTURER_FACTS = (mode = CO_MAIN_MODES[0]) => {
                           AND la.lecturer_id = s.lecturer_id)
     )
     SELECT p.subject_id AS lesson_id, lec.user_id, p.role, p.hours AS assigned_hours,
-           COALESCE(pl.theory_hours, 0) + COALESCE(pl.practice_hours, 0) AS lesson_hours,
-           COALESCE(s.n, 0) AS sessions, COALESCE(ls.n, 0) AS lesson_sessions
+           COALESCE(k.hours, 0) AS lesson_hours,
+           COALESCE(k.own, 0) AS sessions, COALESCE(k.total, 0) AS lesson_sessions
     FROM pairs p
     JOIN lecturers lec ON lec.id = p.lecturer_id
     JOIN courses c ON c.id = @course_id
     LEFT JOIN program_lessons pl ON pl.id = p.subject_id
     LEFT JOIN sess s ON s.subject_id = p.subject_id AND s.lecturer_id = p.lecturer_id
     LEFT JOIN lesson_sess ls ON ls.subject_id = p.subject_id
-    WHERE lec.user_id IS NOT NULL AND c.training_type_id IN (${TYPES_SQL})`;
+    CROSS JOIN LATERAL (VALUES
+      ('all', COALESCE(pl.theory_hours, 0) + COALESCE(pl.practice_hours, 0), s.n, ls.n),
+      ('theory', pl.theory_hours, s.n - s.practice_n, ls.n - ls.practice_n),
+      ('practice', pl.practice_hours, s.practice_n, ls.practice_n)
+    ) k (part, hours, own, total)
+    WHERE (k.part = 'all') = (p.hours IS NOT NULL)
+      AND lec.user_id IS NOT NULL AND c.training_type_id IN (${TYPES_SQL})`;
 };
 
 const fmtHours = (hundredths) => String(hundredths / 100).replace('.', ',');
@@ -394,7 +413,7 @@ const fmtCount = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 /**
  * Số tiết giảng của từng giảng viên (hàm thuần, test được không cần DB). Mỗi dòng
- * LECTURER_FACTS (1 bài × 1 GV) tính theo thứ tự:
+ * LECTURER_FACTS (1 phần LT / TH của bài × 1 GV) tính theo thứ tự:
  *   1. assigned_hours có nhập ⇒ dùng số đó (đã chặn trần ở lecturerAssignmentService);
  *   2. phân công cả khóa (lesson_id NULL) chưa nhập ⇒ 0;
  *   3. bài có buổi đã dạy có gán GV ⇒ số tiết bài × buổi của người đó / tổng buổi của bài,
@@ -503,13 +522,45 @@ const writeLecturers = async (courseId, actorId, { canApprove = false } = {}) =>
 		const r = await req()
 			.input('rows', sql.NVarChar(sql.MAX), rows)
 			.query(upsertCmeSql(SOURCE.lecturer, LECTURER_SOURCE, { approve, keepRejected: true }));
+		// Người đã được duyệt số CME từ lúc xếp lịch (hoặc ở màn Ghi nhận độc lập) theo số đã duyệt
+		const status = new Map((r.recordset ?? []).map((x) => [x.user_id, x.approval_status]));
+		for (const x of await applyApprovals(req())) status.set(x.user_id, x.approval_status);
+		// CME duyệt từ lúc xếp lịch mà rốt cuộc không dạy buổi nào: thôi tính, chờ người quản lý CME xử lý.
+		// Phải sau applyApprovals: số tiết trên dòng vẫn bằng lúc duyệt nên bước đó sẽ duyệt lại.
+		if (!canApprove) {
+			const idle = await req().input('rows', sql.NVarChar(sql.MAX), rows).query(`
+      UPDATE cme_records SET approval_status = 'pending', reviewed_by = NULL, reviewed_at = NULL,
+             updated_at = ${nowSql}, updated_by = @actor_id
+      WHERE source_type = '${SOURCE.lecturer}' AND source_id = @course_id AND approval_status = 'approved'
+        AND NOT EXISTS (SELECT 1 FROM ${LECTURER_ROWS} WHERE j.user_id = cme_records.user_id AND j.hours > 0)
+      RETURNING user_id`);
+			for (const x of idle.recordset ?? []) status.set(x.user_id, 'pending');
+		}
 		return {
 			n: r.rowsAffected[0] ?? 0,
-			pending: (r.recordset ?? []).filter((x) => x.approval_status === 'pending').length,
+			pending: [...status.values()].filter((v) => v === 'pending').length,
 		};
 	});
 	if (result.n) broadcast('update', { entity: 'cme_record' });
 	return result;
+};
+
+/**
+ * Ghi ngay CME của các giảng viên vừa được duyệt theo lịch, trước khi khóa điểm (`req`: tạo request
+ * trong transaction, có @course_id + @actor_id). Khóa điểm sẽ tính lại theo số tiết thực dạy.
+ * @param {() => any} req
+ * @param {Array<{ user_id: string, hours: number }>} approved
+ */
+const writePlanned = async (req, approved) => {
+	const rows = approved.map(({ user_id, hours }) => ({
+		user_id,
+		hours,
+		note: `Duyệt theo lịch học — ${fmtHours(Math.round(hours * 100))} tiết giảng`,
+	}));
+	await req()
+		.input('rows', sql.NVarChar(sql.MAX), JSON.stringify(rows))
+		.query(upsertCmeSql(SOURCE.lecturer, LECTURER_SOURCE, { approve: true, keepRejected: true }));
+	await applyApprovals(req());
 };
 
 /**
@@ -574,6 +625,11 @@ module.exports = {
 	withdrawForCertificate,
 	lecturerHours,
 	LECTURER_FACTS,
+	coMainMode,
 	courseCmeApplies,
 	lecturerCreditFactor,
+	isOn,
+	gradesLocked,
+	writeLecturers,
+	writePlanned,
 };

@@ -337,7 +337,7 @@ export const SECTIONS: Section[] = [
 					{
 						key: 'SMTP_FROM_EMAIL',
 						label: 'Email người gửi',
-						hint: 'Khi tài khoản đăng nhập không phải địa chỉ gửi (Mailjet, Brevo…).',
+						hint: 'Khi tài khoản đăng nhập không phải địa chỉ gửi (Mailjet, Brevo…). Không điền @gmail.com ở đây: Google coi thư @gmail.com gửi từ máy chủ khác là giả mạo.',
 						placeholder: 'no-reply@benhvien.vn',
 					},
 					{
@@ -1146,7 +1146,7 @@ export const SECTIONS: Section[] = [
 						more: [
 							'Số tiết giảng tính theo từng bài, lần lượt:',
 							'1. Có nhập số tiết ở phân công giảng viên ⇒ lấy số đó.',
-							'2. Chưa nhập ⇒ chia số tiết của bài theo số buổi đã dạy (VD bài 6 tiết, 3 buổi: dạy 2 buổi được 4 tiết).',
+							'2. Chưa nhập ⇒ chia số tiết LT theo buổi LT, số tiết TH theo buổi TH (VD phần 6 tiết xếp 3 buổi: dạy 2 buổi được 4 tiết).',
 							'3. Bài chưa có buổi nào gán giảng viên ⇒ GV chính nhận đủ số tiết bài, GV phụ 0.',
 							'Chỉ giảng viên chính của buổi được tính tiết: trợ giảng không đứng lớp buổi nào thì không có tiết, kể cả có nhập số tiết. Buổi nhiều giảng viên chính: xem mục "Buổi có nhiều giảng viên chính".',
 							'Phân công cả khóa (không gắn bài) chỉ tính khi có nhập số tiết.',
@@ -1206,8 +1206,10 @@ export const SECTIONS: Section[] = [
 						hint: 'Thủ trưởng đơn vị tổ chức giảng dạy tính giờ tín chỉ dựa trên minh chứng đã tham gia giảng dạy (Điều 6 khoản 2 điểm c).',
 						more: [
 							'• Theo quyền người khóa điểm: người khóa điểm / bấm "Ghi lại CME" có quyền quản lý CME ⇒ đã duyệt; không có ⇒ chờ duyệt.',
-							'• Cộng thẳng: đã duyệt ngay, trừ dòng của chính người khóa điểm khi người đó không có quyền quản lý CME (không ai tự duyệt CME cho mình).',
+							'• Cộng thẳng: đã duyệt ngay.',
+							'• Hai cách trên đều trừ dòng của chính người khóa điểm (không ai tự duyệt CME cho mình).',
 							'• Chờ duyệt: mọi dòng chờ người quản lý CME đối chiếu buổi dạy / phân công rồi duyệt.',
+							'Giảng viên được duyệt CME lúc xếp lịch học thì cộng ngay; khóa điểm mà số tiết đã dạy khác lúc duyệt thì chờ duyệt lại.',
 						].join('\n'),
 						type: 'select',
 						options: [

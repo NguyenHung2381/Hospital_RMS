@@ -8,6 +8,8 @@ const { formConfigGuard, bodyVariant } = require('../../forms/formConfigGuard');
 router.use(authenticate);
 
 router.get('/', authorizePermission(['lecturers', 'read']), ctrl.getAll);
+// Số tiết giảng theo giảng viên × khóa — đặt trước '/:id'
+router.get('/teaching-hours', authorizePermission(['lecturers', 'read']), ctrl.getTeachingHours);
 router.get('/:id', authorizePermission(['lecturers', 'read']), ctrl.getById);
 
 router.post(

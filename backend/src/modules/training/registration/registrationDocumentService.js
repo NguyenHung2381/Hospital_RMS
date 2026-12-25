@@ -70,11 +70,8 @@ const money = (n) => {
 	if (n === null || n === undefined || n === '' || Number.isNaN(Number(n))) return '';
 	return String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 };
-const className = (courseName, programName) => {
-	const c = str(courseName);
-	const p = str(programName);
-	return p && p !== c ? (c ? `${c} – ${p}` : p) : c;
-};
+// Giấy tờ in tên chương trình; tên khóa ("Đợt 3/2026") chỉ là nhãn đợt, dùng khi khóa không có chương trình
+const className = (courseName, programName) => str(programName) || str(courseName);
 
 const slug = (s) =>
 	stripDiacritics(str(s))
@@ -191,13 +188,12 @@ const renderApplication = async (data) => {
 		// Mẫu ngoại viện: họ tên viết thường ở dòng đầu (chưa có ⇒ dòng chấm); dòng ký tên dùng ho_ten
 		ho_ten_thuong: fullName || BLANK_LONG,
 		ngay_sinh: orBlank(dmy(s.dob)),
-		que_quan: orBlank(s.hometown),
 		cccd: orBlank(s.national_id),
 		ngay_cap: orBlank(dmy(s.national_id_issued_date)),
 		noi_cap: orBlank(s.national_id_issued_place),
 		dia_chi: orBlank(s.address || s.permanent_address),
-		// Mẫu ngoại viện có riêng dòng thường trú và "Trình độ chuyên môn"
 		dia_chi_thuong_tru: orBlank(s.permanent_address),
+		// Mẫu ngoại viện có riêng dòng "Trình độ chuyên môn"
 		trinh_do: orBlank(s.qualification || s.graduated_major, BLANK_LONG),
 		dien_thoai: orBlank(s.phone),
 		email: orBlank(s.email),
@@ -207,7 +203,6 @@ const renderApplication = async (data) => {
 		// Mẫu ngoại viện: "Cơ quan đang công tác"; mẫu nội viện (bản 1.3): "Khoa/Phòng/TT đang công tác"
 		co_quan: orBlank(s.workplace),
 		khoa_phong: orBlank(dept, BLANK_LONG),
-		tham_nien: orBlank(s.work_seniority),
 		khoa_hoc: orBlank(className(data.course_name, data.program_name)),
 		ngay: created ? pad2(created.d) : gap,
 		thang: created ? pad2(created.m) : gap,
@@ -247,9 +242,7 @@ const renderApplication = async (data) => {
  */
 const renderProposal = async (data) => {
 	const dept = shortDept(data.department_name);
-	// Tờ trình nói về nội dung đào tạo ⇒ tên chương trình; tên khóa ("Đợt 3/2026") chỉ là
-	// nhãn đợt, thời gian đã ghi ở dòng "Từ ngày … đến ngày …". Khóa không có chương trình thì dùng tên khóa.
-	const lop = str(data.program_name) || str(data.course_name);
+	const lop = className(data.course_name, data.program_name);
 	const a = data.analysis ?? {};
 	const people = Array.isArray(data.people) ? data.people : [];
 	const year = data.year || dateParts(data.start_date)?.y || new Date().getFullYear();

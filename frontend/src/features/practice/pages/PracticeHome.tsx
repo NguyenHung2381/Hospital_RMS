@@ -30,6 +30,7 @@ import {
 } from '@/shared/components';
 import { ToolButton } from '@/shared/components/Table/TableTools';
 import tbl from '@/shared/components/Table/Table.module.css';
+import { rotationNo } from '@/features/course/utils/practiceDocuments';
 import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { usePermission } from '@/shared/hooks/usePermission';
 import { showToast } from '@/shared/utils/feedback';
@@ -869,6 +870,7 @@ export default function PracticeHome() {
 				who={picked ? picked.record.practice_code || picked.record.trainee_name : ''}
 				segment={(picked && (picked.record.segments[picked.index] as PracticeSegment | undefined)) ?? null}
 				index={picked?.index ?? 0}
+				no={picked ? rotationNo(picked.record.segments, picked.index) : 1}
 				total={picked?.record.segments.length ?? 0}
 			/>
 

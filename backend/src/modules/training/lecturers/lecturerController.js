@@ -1,6 +1,7 @@
 const lecturerService = require('./lecturerService');
+const { teachingHours } = require('./lecturerTeachingHoursService');
 const { createCustomFormCrud } = require('../customFormCrud');
-const { created } = require('../../../utils/response');
+const { success, created } = require('../../../utils/response');
 const { asyncHandler } = require('../../../utils/asyncHandler');
 
 // scoped: truyền req.user (opts.actor) cho lecturerService.update — đổi tài khoản liên kết của GV
@@ -15,4 +16,14 @@ const createFromStaff = asyncHandler(async (req, res) => {
 	return created(res, await lecturerService.createFromStaff(req.body.user_ids, req.user.id));
 });
 
-module.exports = { getAll, getById, createOne, createFromStaff, updateOne, removeOne };
+const getTeachingHours = asyncHandler(async (_req, res) => success(res, await teachingHours()));
+
+module.exports = {
+	getAll,
+	getById,
+	getTeachingHours,
+	createOne,
+	createFromStaff,
+	updateOne,
+	removeOne,
+};

@@ -8,7 +8,7 @@ const { getPool, sql } = require('../../../config/db');
 const { norm } = require('../../../utils/vietnameseText');
 const { fmtDateVN } = require('../../../utils/vnDate');
 const { buildTeachingPlanTemplate } = require('./exports/teachingPlanTemplate');
-const { courseCmeApplies, lecturerCreditFactor } = require('./courseCmeService');
+const { courseCmeApplies, lecturerCreditFactor, coMainMode } = require('./courseCmeService');
 const {
 	loadLookups,
 	ymdOf,
@@ -141,7 +141,11 @@ const buildTemplate = async (courseId, { programId = null } = {}) => {
 		return rows;
 	};
 
-	const [applies, factor] = await Promise.all([courseCmeApplies(courseId), lecturerCreditFactor()]);
+	const [applies, factor, coMain] = await Promise.all([
+		courseCmeApplies(courseId),
+		lecturerCreditFactor(),
+		coMainMode(),
+	]);
 
 	const start = program?.start_date || course.start_date;
 	const end = program?.end_date || course.end_date;
@@ -150,6 +154,7 @@ const buildTemplate = async (courseId, { programId = null } = {}) => {
 		period: `Thời gian đào tạo: từ ngày ${start ? fmtDateVN(start) : '…'} đến ngày ${end ? fmtDateVN(end) : '…'}`,
 		lessons: shown.map((l) => ({ code: l.code, title: l.title, rows: rowsOf(l) })),
 		cme: applies ? { factor } : null,
+		coMain,
 	});
 	const slug =
 		norm(program ? program.name || program.code : course.name)

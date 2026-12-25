@@ -60,7 +60,7 @@ test('điền đủ mẫu từ buổi học đầu tiên, học phí còn phải
 	assert.equal(d.contact, DEFAULT_CONTACT);
 	assert.equal(
 		subjectOf(d),
-		'[TRUNG TÂM ĐÀO TẠO & CĐT - BVHNĐK NGHỆ AN] THÔNG BÁO TRÚNG TUYỂN KHÓA ĐÀO TẠO HỒI SỨC CẤP CỨU CƠ BẢN',
+		'Thông báo trúng tuyển khóa đào tạo Hồi sức cấp cứu cơ bản – TT Đào tạo & CĐT, BVHNĐK Nghệ An',
 	);
 
 	const html = renderAdmissionEmail(d);
@@ -73,6 +73,7 @@ test('điền đủ mẫu từ buổi học đầu tiên, học phí còn phải
 	assert.doesNotMatch(html, /Học viên nội viện:/);
 	assert.match(html, /Liên hệ hỗ trợ:<\/strong> Nguyễn Tố Mai/);
 	assert.match(html, /Trân trọng!/);
+	assert.match(html, /nhận được thư này vì đã đăng ký khóa đào tạo/);
 });
 
 test('nội viện: dòng ký hợp đồng học tập thay cho ảnh 3x4', () => {
@@ -214,7 +215,7 @@ test('composeAdmissionEmail: dùng địa chỉ / người liên hệ trong Cấ
 	const mail = await composeAdmissionEmail('DK01', 'Đến sớm 15 phút');
 	assert.equal(mail.ready, true);
 	assert.equal(mail.to, 'a@example.com');
-	assert.match(mail.subject, /THÔNG BÁO TRÚNG TUYỂN KHÓA ĐÀO TẠO HỒI SỨC/);
+	assert.match(mail.subject, /Thông báo trúng tuyển khóa đào tạo Hồi sức/);
 	assert.match(mail.html, /Phòng 301, Tòa nhà Đào tạo\./);
 	assert.match(mail.html, /Liên hệ hỗ trợ:<\/strong> Phòng Đào tạo – 0238 000 000/);
 	assert.match(mail.html, /Đến sớm 15 phút/);
@@ -246,7 +247,7 @@ test('sendAdmissionEmails (mở lớp / xếp vào lớp): lớp đã mở nhậ
 	assert.equal(sent.length, 1);
 	assert.equal(sent[0].to, 'a@example.com');
 	assert.equal(sent[0].event, 'COURSE_ENROLLMENT');
-	assert.match(sent[0].subject, /THÔNG BÁO TRÚNG TUYỂN/);
+	assert.match(sent[0].subject, /Thông báo trúng tuyển/);
 	assert.equal(sent[0].attachments[0].cid, 'rms-logo');
 });
 

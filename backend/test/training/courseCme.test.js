@@ -241,12 +241,17 @@ test('A2: dữ kiện giờ giảng đếm buổi đã diễn ra có gán GV c�
 	const facts = normalize(since(n).find((e) => /WITH taught AS/.test(e.text)).text);
 	assert.match(
 		facts,
-		/WHERE cs\.course_id = @course_id AND cs\.subject_id IS NOT NULL AND cs\.lecturer_id IS NOT NULL AND cs\.session_date <= CAST\(now\(\) AT TIME ZONE 'Asia\/Ho_Chi_Minh' AS DATE\)/,
+		/CASE WHEN p\.session_date <= CAST\(now\(\) AT TIME ZONE 'Asia\/Ho_Chi_Minh' AS DATE\) THEN 1 ELSE 0 END AS counted/,
 	);
+	// tử số chỉ buổi đã dạy, mẫu số mọi buổi đã xếp ⇒ buổi chưa dạy không ai được tính
+	assert.match(facts, /SUM\(w \* counted\) AS n/);
+	assert.match(facts, /lesson_sess AS \( SELECT subject_id, COUNT\(DISTINCT session_id\) AS n/);
+	// số dự kiến (duyệt khi xếp lịch): tính cả buổi chưa diễn ra
+	assert.doesNotMatch(cme.LECTURER_FACTS('split', { planned: true }), /AT TIME ZONE/);
 	// lọc GV có tài khoản SAU khi đếm tổng buổi của bài
 	assert.match(
 		facts,
-		/LEFT JOIN lesson_sess ls ON ls\.subject_id = p\.subject_id WHERE lec\.user_id IS NOT NULL/,
+		/LEFT JOIN lesson_sess ls ON ls\.subject_id = p\.subject_id .* AND lec\.user_id IS NOT NULL/,
 	);
 	assert.doesNotMatch(facts.slice(0, facts.indexOf('pairs AS')), /user_id/);
 });

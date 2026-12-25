@@ -638,7 +638,7 @@ test('file mẫu đọc lại được: khối bài gộp ô, nhiều dòng TH, 
 	// 12 tiêu đề, 13 tiêu đề cột, từ 14 mỗi người 1 dòng
 	assert.match(
 		String(ws.getCell('A12').value),
-		/^Tổng số tiết theo giảng viên — chỉ tính giảng viên chính \(trợ giảng không tính tiết\) — tự tính theo bảng trên/,
+		/^Tổng số tiết theo giảng viên — chỉ tính giảng viên chính \(trợ giảng không tính tiết\), dòng nhiều giảng viên thì chia đều số tiết cho từng người — tự tính theo bảng trên/,
 	);
 	assert.equal(ws.getCell('F13').value, 'Giờ tín chỉ CME dự kiến');
 	const block = (r) => ['B', 'D', 'F'].map((c) => ws.getCell(`${c}${r}`).value.result ?? '');
@@ -648,14 +648,20 @@ test('file mẫu đọc lại được: khối bài gộp ô, nhiều dòng TH, 
 	assert.deepEqual(block(15), ['Lê Văn C', 16, 24]);
 	assert.deepEqual(block(16), ['', '', '']);
 	// Công thức tham chiếu bảng tới dòng trống 11 — chèn dòng trong bảng thì Excel tự nới vùng
-	const ref = "'Kế hoạch giảng dạy'!$G$7:$G$11";
-	assert.ok(ws.getCell('D14').value.formula.includes(ref));
+	assert.ok(
+		ws.getCell('D14').value.formula.includes("SUMIF('TinhTiet'!$A:$A,$B14,'TinhTiet'!$C:$C)"),
+	);
 	assert.ok(ws.getCell('F14').value.formula.includes('*1.5,2)'));
 	const helper = wb.getWorksheet('TinhTiet');
 	assert.equal(helper.state, 'hidden');
 	assert.equal(helper.getCell('A2').value.result, 'Phạm Hồng Thái');
 	assert.equal(helper.getCell('B2').value.result, 1);
-	assert.ok(helper.getCell('A2').value.formula.startsWith('IFERROR(TRIM(INDEX('));
+	assert.ok(
+		helper.getCell('A2').value.formula.includes("INDEX('Kế hoạch giảng dạy'!$G$7:$G$11,1)"),
+	);
+	assert.ok(
+		helper.getCell('C2').value.formula.includes("INDEX('Kế hoạch giảng dạy'!$E$7:$E$11,1)"),
+	);
 	assert.equal(wb.calcProperties.fullCalcOnLoad, true);
 	// Nhập lại: dừng ở khối tổng, không đọc các dòng tổng thành bài học
 	const rows = await parseWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));
@@ -680,6 +686,32 @@ test('file mẫu đọc lại được: khối bài gộp ô, nhiều dòng TH, 
 			[9, 'update'],
 		],
 	);
+});
+
+test('khối tổng tách từng giảng viên của ô nhiều người, tính theo coMain', () => {
+	const totals = (coMain) => {
+		const ws = buildTeachingPlanTemplate({
+			title: 'Lớp: A',
+			period: '',
+			coMain,
+			lessons: [
+				{
+					title: 'Bài',
+					rows: [
+						{ kind: 'theory', hours: 40, main: 'An' },
+						{ kind: 'practice', hours: 30, main: 'An, Bình;Chi ; ' },
+					],
+				},
+			],
+		}).worksheets[0];
+		return [12, 13, 14, 15].map((r) =>
+			['B', 'D'].map((c) => ws.getCell(`${c}${r}`).value.result ?? ''),
+		);
+	};
+	const none = ['', ''];
+	assert.deepEqual(totals('split'), [['An', 50], ['Bình', 10], ['Chi', 10], none]);
+	assert.deepEqual(totals('full'), [['An', 70], ['Bình', 30], ['Chi', 30], none]);
+	assert.deepEqual(totals('first'), [['An', 70], none, none, none]);
 });
 
 test('rowHours: số tiết phần chia theo số buổi của từng đợt', () => {

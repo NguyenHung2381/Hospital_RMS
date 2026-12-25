@@ -192,6 +192,17 @@
 .filterSelect {
 	composes: filterSelect from '@/shared/components/Table/Table.module.css';
 }
+.hoursNote {
+	margin: 0;
+	padding: var(--space-3) var(--space-4);
+	font-size: var(--font-size-sm);
+	color: var(--color-gray-500);
+}
+.tdHours {
+	text-align: right;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
 .deptFilter {
 	width: 220px;
 }

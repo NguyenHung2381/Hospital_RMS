@@ -18,6 +18,7 @@ const { httpError } = require('../../../utils/httpError');
 const { ASSIGNED_EXISTS_SQL } = require('./coursePolicy');
 const programClassService = require('./programClassService');
 const classZaloGroupService = require('./classZaloGroupService');
+const { withdrawForCancelled } = require('./lecturerCmeApprovalStore');
 const { removeUploadedFile } = require('../../../utils/uploadPaths');
 const logger = require('../../../config/logger');
 
@@ -337,6 +338,13 @@ const update = async (id, data, actorId, { onWrite } = {}) => {
 
 		const upd = await req.query(`UPDATE courses SET ${sets.join(', ')} WHERE id = @id`);
 		if (!upd.rowsAffected?.[0]) return false;
+		if (data.status === 'cancelled')
+			await withdrawForCancelled(() =>
+				tx
+					.request()
+					.input('course_id', sql.VarChar(20), id)
+					.input('actor_id', sql.VarChar(20), actorId),
+			);
 		if (Array.isArray(data.program_ids)) await setPrograms(tx, id, data.program_ids, actorId);
 		if (onWrite) await onWrite(tx, id);
 		return true;

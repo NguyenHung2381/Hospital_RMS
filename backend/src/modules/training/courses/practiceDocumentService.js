@@ -218,6 +218,16 @@ const introDateOf = (start, days = INTRO_DAYS_BEFORE, cal = null) => {
 	return d.toISOString().slice(0, 10);
 };
 
+// Số vòng in trên phiếu / tên file: thứ tự trong hồ sơ, không đếm vòng không đạt phía trước
+// (lượt học lại giữ số của vòng đã trượt) — khớp STT ở Quyết định phân công NHD.
+const rotationNo = (rotations, r) =>
+	rotations
+		.slice(
+			0,
+			rotations.findIndex((x) => x.id === r.id),
+		)
+		.filter((x) => x.result !== 'fail').length + 1;
+
 const rotationFields = (r, n) =>
 	r
 		? {
@@ -342,7 +352,9 @@ const buildFields = (
 	});
 	active.forEach((r, i) => Object.assign(fields, rotationFields(r, i + 1)));
 	if (rotation) {
-		Object.assign(fields, rotationFields(rotation, 1));
+		Object.assign(fields, rotationFields(rotation, 1), {
+			so_vong: String(rotationNo(rotations, rotation)),
+		});
 		// Giấy giới thiệu chuyển khoa: ngày ký = 2–3 ngày trước ngày vào khoa, không rơi T7 / CN / lễ
 		const [d, m, y] = dateParts(introDateOf(rotation.start_date, INTRO_DAYS_BEFORE, holidays));
 		Object.assign(fields, { gtk_ngay: d, gtk_thang: m, gtk_nam: y });
@@ -586,6 +598,9 @@ const generate = async (enrollmentId, type, rotationId = null, rotationIds = nul
 	if (!tpl.perRotation)
 		return { buffer: render(type, buildFields(rec)), fileName: `${base}.docx`, mime: DOCX_MIME };
 
+	const nameOf = (r) =>
+		`${pad2(rotationNo(rec.rotations, r))}_${fileSlug(shortDept(r.department_name) || 'vong')}`;
+
 	if (rotationIds?.length) {
 		const wanted = new Set(rotationIds);
 		const picked = rec.rotations.filter((r) => wanted.has(r.id)); // giữ thứ tự vòng
@@ -595,7 +610,7 @@ const generate = async (enrollmentId, type, rotationId = null, rotationIds = nul
 		const one = picked.length === 1 ? picked[0] : null;
 		return {
 			buffer: docs.length === 1 ? docs[0] : mergeDocx(docs),
-			fileName: `${base}_${one ? fileSlug(shortDept(one.department_name) || `vong-${one.seq}`) : `${picked.length}-khoa`}.docx`,
+			fileName: `${base}_${one ? nameOf(one) : `${picked.length}-khoa`}.docx`,
 			mime: DOCX_MIME,
 		};
 	}
@@ -605,17 +620,14 @@ const generate = async (enrollmentId, type, rotationId = null, rotationIds = nul
 		if (!rotation) throw httpError(404, 'Không tìm thấy vòng thực hành của hồ sơ này.');
 		return {
 			buffer: render(type, buildFields(rec, rotation)),
-			fileName: `${base}_${fileSlug(shortDept(rotation.department_name) || `vong-${rotation.seq}`)}.docx`,
+			fileName: `${base}_${nameOf(rotation)}.docx`,
 			mime: DOCX_MIME,
 		};
 	}
 	const rotations = rec.rotations.filter((r) => r.result !== 'fail');
 	if (!rotations.length) throw httpError(400, 'Hồ sơ chưa có vòng thực hành nào.');
 	const zip = new PizZip();
-	rotations.forEach((r, i) => {
-		const name = `${pad2(i + 1)}_${fileSlug(shortDept(r.department_name) || 'vong')}.docx`;
-		zip.file(name, render(type, buildFields(rec, r)));
-	});
+	for (const r of rotations) zip.file(`${nameOf(r)}.docx`, render(type, buildFields(rec, r)));
 	return {
 		buffer: zip.generate({ type: 'nodebuffer', compression: 'DEFLATE' }),
 		fileName: `${base}.zip`,

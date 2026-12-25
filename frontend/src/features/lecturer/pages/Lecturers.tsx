@@ -22,6 +22,7 @@ import { LecturerFromStaffModal } from '../components/LecturerFromStaffModal';
 import { useLecturers } from '../hooks/useLecturers';
 import { usePracticeMentors } from '../hooks/usePracticeMentors';
 import { MentorsTab } from '../components/MentorsTab';
+import { TeachingHoursTab } from '../components/TeachingHoursTab';
 import { MentorImportModal } from '../components/MentorImportModal';
 import { getPracticeMentors } from '../api/mentorApi';
 import type { PracticeMentor } from '../types/mentor.type';
@@ -84,15 +85,17 @@ const MENTOR_EXCEL_COLS: ExcelColumn<PracticeMentor>[] = [
 	{ header: 'Ghi chú', value: (x) => x.note },
 ];
 
-type TabId = 'mentors' | 'teaching';
+type TabId = 'mentors' | 'teaching' | 'hours';
 
 /**
- * Màn Giảng viên — 2 tab: Người hướng dẫn thực hành (practice_mentors, Phụ lục 1, theo khoa hướng dẫn)
- * và Giảng viên giảng dạy (lecturers — dạy lý thuyết, gán buổi học / bài học).
+ * Màn Giảng viên — 3 tab: Người hướng dẫn thực hành (practice_mentors, Phụ lục 1, theo khoa hướng dẫn),
+ * Giảng viên giảng dạy (lecturers — dạy lý thuyết, gán buổi học / bài học) và Số tiết giảng dạy
+ * (theo từng khóa đào tạo).
  */
 export default function Lecturers() {
 	const [params, setParams] = useSearchParams();
-	const tab: TabId = params.get('tab') === 'teaching' ? 'teaching' : 'mentors';
+	const tabParam = params.get('tab');
+	const tab: TabId = tabParam === 'teaching' || tabParam === 'hours' ? tabParam : 'mentors';
 	const customCfg = useFormConfig('lecturer', 'admin');
 	const d = useLecturers();
 	const mentors = usePracticeMentors();
@@ -172,12 +175,13 @@ export default function Lecturers() {
 			pageTitle='Giảng viên'
 			pageSubtitle='Người hướng dẫn thực hành tại các khoa và giảng viên giảng dạy (nội viện & mời ngoài)'
 			breadcrumbs={[{ label: 'Đào tạo' }]}
-			headerActions={tab === 'mentors' ? mentorActions : teachingActions}
+			headerActions={tab === 'mentors' ? mentorActions : tab === 'teaching' ? teachingActions : undefined}
 		>
 			<Tabs
 				items={[
 					{ id: 'mentors', label: 'Người hướng dẫn thực hành', badge: mentors.total || undefined },
 					{ id: 'teaching', label: 'Giảng viên giảng dạy', badge: d.total || undefined },
+					{ id: 'hours', label: 'Số tiết giảng dạy' },
 				]}
 				value={tab}
 				onChange={(id) => setParams(id === 'mentors' ? {} : { tab: id }, { replace: true })}
@@ -186,6 +190,8 @@ export default function Lecturers() {
 			>
 			{tab === 'mentors' ? (
 				<MentorsTab d={mentors} editing={editingMentor} setEditing={setEditingMentor} />
+			) : tab === 'hours' ? (
+				<TeachingHoursTab />
 			) : (
 			<div className={styles.tableCard}>
 				<div className={styles.tableHeader}>

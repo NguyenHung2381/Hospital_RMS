@@ -15,7 +15,7 @@ const { P: LETTER_P, H: LETTER_H, end: letterEnd } = letterParts;
 //   - lưu ý chống giả mạo (Trung tâm không xin OTP / mật khẩu, học phí chỉ báo trong thư trúng
 //     tuyển) và "không phải bạn đăng ký thì báo ngay";
 //   - lý do nhận thư + đường dẫn chính sách dữ liệu cá nhân;
-//   - dòng xem trước (preheader) và bản văn bản thuần đi kèm (renderRegistrationReceivedText).
+//   - bản văn bản thuần đi kèm (renderRegistrationReceivedText).
 // Không đưa CCCD / ngày sinh / số điện thoại vào thư (thư có thể bị chuyển tiếp).
 
 // "08:05 ngày 05/12/2026" theo giờ Việt Nam
@@ -108,8 +108,6 @@ const nextStepsOf = (m) => [
 	],
 ];
 
-const preheaderOf = () => 'Trung tâm đã nhận đơn và sẽ báo kết quả xét duyệt qua email này.';
-
 const amendSentence = (m) =>
 	`Khi đơn chưa được duyệt, Anh/Chị có thể tự sửa thông tin đã khai tại cùng trang${m.maxAmendments ? ` (tối đa ${m.maxAmendments} lần)` : ''}.`;
 
@@ -177,7 +175,6 @@ const renderRegistrationReceivedEmail = (info) => {
 			${letterEnd(m.contact)}
 			<p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:#6b7280;">Anh/Chị nhận được thư này vì đã gửi đơn đăng ký khóa đào tạo với địa chỉ email này. Cách Trung tâm xử lý dữ liệu cá nhân của Anh/Chị: ${link(m.privacyUrl, 'Chính sách dữ liệu đăng ký')}.</p>
 		</td></tr>`,
-		preheaderOf(),
 	);
 };
 

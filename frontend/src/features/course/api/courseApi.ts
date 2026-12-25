@@ -608,6 +608,34 @@ export const createSessionsBulk = (
 		warnings: string[];
 	}>(`/courses/${seg(courseId)}/sessions/bulk`, data);
 
+// ─── Duyệt CME giảng viên khi xếp lịch — lecturerCmeApprovalService (quyền cme_records:manage) ───
+export interface LecturerCmeRow {
+	user_id: string;
+	full_name: string;
+	staff_number: number | string | null;
+	/** Số tiết dự kiến theo lịch hiện tại (chỉ tính giảng viên chính); 0 = đã duyệt nhưng không còn trong lịch */
+	hours: number;
+	/** Tín chỉ gợi ý = số tiết × hệ số */
+	credits: number;
+	/** changed = đã duyệt nhưng lịch đổi làm số tiết khác lúc duyệt */
+	status: 'new' | 'changed' | 'approved';
+	approved_hours: number | null;
+	approved_credits: number | null;
+	approved_by_name: string | null;
+	approved_at: string | null;
+}
+export interface LecturerCmePlan {
+	/** false: loại khóa không tự cộng CME, khóa đã hủy, hoặc đang tắt "Cộng CME cho giảng viên" */
+	applies: boolean;
+	rows: LecturerCmeRow[];
+	/** Giảng viên chính chưa có tài khoản ⇒ không ghi được CME */
+	no_account: string[];
+}
+export const getLecturerCmePlan = (courseId: string) =>
+	apiClient.get<LecturerCmePlan>(`/courses/${seg(courseId)}/lecturer-cme`);
+export const approveLecturerCme = (courseId: string, items: { user_id: string; hours: number; credits: number }[]) =>
+	apiClient.post<LecturerCmePlan>(`/courses/${seg(courseId)}/lecturer-cme`, { items });
+
 // ─── Nhập kế hoạch giảng dạy (Excel) — sessionLecturerImportService ───
 /** 'create' = phần chưa có buổi, bật "Tự tạo buổi còn thiếu" ⇒ tạo buổi mới kèm giảng viên */
 export type SessionImportStatus = 'update' | 'create' | 'unchanged' | 'skipped' | 'failed';

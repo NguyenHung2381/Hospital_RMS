@@ -556,8 +556,10 @@ const buildTemplate = async (programId) => {
 		block: { name: ['B', 'C'], hours: ['D'], credits: 'E' },
 		// Chương trình chưa có buổi dạy ⇒ quy tắc CME của bài chưa có buổi: GV chính đủ số tiết, GV phụ 0
 		cme: { factor },
+		// Mỗi bài 1 giảng viên chính: ô ghi nhiều người thì nhập lại người đầu là chính, còn lại là phụ
+		coMain: 'first',
 		creditLabel: 'Giờ tín chỉ CME dự kiến',
-		note: `chỉ tính giảng viên chính (giảng viên phụ / trợ giảng không tính tiết) — tự tính theo bảng trên: gõ / sửa tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay. Giờ tín chỉ CME dự kiến khi bài chưa có buổi dạy: giảng viên chính được đủ số tiết bài, giảng viên phụ 0, × ${fmtHours(factor)} (Thông tư 32/2023/TT-BYT); số ghi thật tính theo các buổi đã dạy của từng khóa.`,
+		note: `chỉ tính giảng viên chính (giảng viên phụ / trợ giảng không tính tiết; ô Giảng viên ghi nhiều người thì chỉ người đầu là giảng viên chính) — tự tính theo bảng trên: gõ / sửa tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay. Giờ tín chỉ CME dự kiến khi bài chưa có buổi dạy: giảng viên chính được đủ số tiết bài, giảng viên phụ 0, × ${fmtHours(factor)} (Thông tư 32/2023/TT-BYT); số ghi thật tính theo các buổi đã dạy của từng khóa.`,
 	});
 	ws.views = [{ state: 'frozen', ySplit: 4 }];
 	// Tên file theo tên chương trình (giao diện đặt lại tên có dấu khi lưu)

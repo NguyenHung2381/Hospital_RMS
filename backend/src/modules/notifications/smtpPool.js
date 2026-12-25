@@ -313,6 +313,7 @@ const deliverFor = async (accounts, key, recipients, sendWith) => {
 
 module.exports = {
 	buildAccounts,
+	isGmailHost,
 	statusOf,
 	clearRest,
 	countRecipients,

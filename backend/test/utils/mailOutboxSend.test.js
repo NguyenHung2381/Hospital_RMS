@@ -7,7 +7,8 @@ const nodemailer = require('nodemailer');
 const settings = { MAIL_ENABLED: 'true', SMTP_USER: 'main@example.test' };
 const systemSettingService = require('../../src/modules/settings/systemSettingService');
 systemSettingService.getValue = async (k) => settings[k];
-systemSettingService.smtpConfig = async () => ({ host: 'smtp.example.test' });
+let host = 'smtp.example.test';
+systemSettingService.smtpConfig = async () => ({ host });
 const mailOutbox = require('../../src/modules/notifications/mailOutbox');
 const queued = [];
 mailOutbox.add = async (mail) => void queued.push(mail);
@@ -37,4 +38,24 @@ test('OTP gửi thẳng, không lưu nội dung', async () => {
 	await mailService.send({ to: 'a@example.test', subject: 'OTP', html: '', immediate: true });
 	assert.equal(added, 0);
 	assert.deepEqual(sent.splice(0), ['OTP']);
+});
+
+test('email giả *.local không gửi (bị trả lại sẽ hại uy tín tài khoản Gmail)', async () => {
+	await mailService.send({ to: 'hv01@trainee.local', subject: 'X', html: '', immediate: true });
+	assert.deepEqual(sent, []);
+});
+
+test('gửi nền qua Gmail giãn cách 3 giây; OTP không phải chờ', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+	host = 'smtp.gmail.com';
+	const settle = () => new Promise((resolve) => setImmediate(resolve));
+	queued.push(...['G1', 'G2'].map((subject) => ({ to: 'a@example.test', subject, html: '' })));
+	const done = mailService.flushOutbox();
+	await settle();
+	assert.deepEqual(sent, ['G1']);
+	await mailService.send({ to: 'a@example.test', subject: 'OTP', html: '', immediate: true });
+	assert.deepEqual(sent, ['G1', 'OTP']);
+	t.mock.timers.tick(3000);
+	await done;
+	assert.deepEqual(sent.splice(0), ['G1', 'OTP', 'G2']);
 });

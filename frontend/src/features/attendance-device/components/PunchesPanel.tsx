@@ -3,16 +3,20 @@ import { Badge, Button, DatePicker, TableEmpty } from '@/shared/components';
 import { ActionMenu } from '@/shared/components/ActionMenu';
 import { SkeletonTable } from '@/shared/components/Loading';
 import base from '@/shared/components/Table/CrudPage.module.css';
+import { Pagination } from '@/shared/components/Table/Pagination';
 import tbl from '@/shared/components/Table/Table.module.css';
+import { useClientPaging } from '@/shared/hooks/useClientPaging';
 import { useRealtimeUpdate } from '@/layouts/hooks/useRealtime';
 import { showToast } from '@/shared/utils/feedback';
-import { formatDateTimeVN, formatDateVN } from '@/shared/utils/formatDate';
-import { useEffect, useState } from 'react';
+import { formatDateVN } from '@/shared/utils/formatDate';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { attendanceDeviceApi } from '../api/attendanceDeviceApi';
 import type { AttendanceDevice, DevicePunch, PunchFilter } from '../types/attendanceDevice.type';
+import { groupPunches, punchTimes } from '../utils/dayGroups';
 import { PUNCH_RESULT, deviceLabel } from '../utils/labels';
 import styles from '../pages/AttendanceDevices.module.css';
+import { DayRow } from './DayRow';
 
 const FILTERS: { key: PunchFilter; label: string }[] = [
 	{ key: 'unmatched', label: 'Chưa khớp' },
@@ -23,6 +27,7 @@ const FILTERS: { key: PunchFilter; label: string }[] = [
 
 // Ghép lại: máy chủ nhận tối đa 90 ngày; 7 ngày gần nhất vốn đã tự ghép 5 phút/lần
 const REMATCH_DAYS = [7, 30, 90];
+const COLS = 4;
 
 export function PunchesPanel({
 	devices,
@@ -39,9 +44,23 @@ export function PunchesPanel({
 	// Kết quả gắn với bộ lọc đã tải — đổi bộ lọc là "đang tải" cho tới khi có kết quả mới
 	const loadKey = JSON.stringify([status, deviceId, from, to]);
 	const [data, setData] = useState<{ key: string; rows: DevicePunch[] } | null>(null);
-	const rows = data?.rows ?? [];
 	const loading = data?.key !== loadKey;
 	const [rematching, setRematching] = useState(false);
+
+	const groups = useMemo(() => groupPunches(data?.rows ?? []), [data]);
+	const pg = useClientPaging(groups, 50);
+	const dayMeta = (day: string) => {
+		const ofDay = groups.filter((g) => g.day === day);
+		const people = new Set(ofDay.map((g) => g.items[0].trainee_id ?? `${g.items[0].device_id}|${g.items[0].pin}`));
+		return `${people.size} người · ${ofDay.reduce((n, g) => n + g.items.length, 0)} lượt`;
+	};
+	// Đổi bộ lọc thì về trang 1
+	const filter =
+		<T,>(set: (v: T) => void) =>
+		(v: T) => {
+			set(v);
+			pg.setPage(1);
+		};
 
 	useRealtimeUpdate('attendance_punch', () => setRefreshKey((k) => k + 1));
 
@@ -94,7 +113,7 @@ export function PunchesPanel({
 							role='tab'
 							aria-selected={status === f.key}
 							className={status === f.key ? styles.segmentActive : styles.segmentBtn}
-							onClick={() => setStatus(f.key)}
+							onClick={() => filter(setStatus)(f.key)}
 						>
 							{f.label}
 						</button>
@@ -104,7 +123,7 @@ export function PunchesPanel({
 					// Ô lọc của thanh công cụ (36px) — pageSizeSelect là kiểu ô "20 / trang" (32px), đứng cạnh ô ngày bị thấp lệch
 					className={tbl.filterSelect}
 					value={deviceId}
-					onChange={(e) => setDeviceId(e.target.value ? Number(e.target.value) : '')}
+					onChange={(e) => filter(setDeviceId)(e.target.value ? Number(e.target.value) : '')}
 					aria-label='Lọc theo máy'
 				>
 					<option value=''>Tất cả máy</option>
@@ -120,14 +139,14 @@ export function PunchesPanel({
 				<DatePicker
 					value={from}
 					max={to || undefined}
-					onChange={setFrom}
+					onChange={filter(setFrom)}
 					placeholder='Từ ngày'
 					className={styles.dateFilter}
 				/>
 				<DatePicker
 					value={to}
 					min={from || undefined}
-					onChange={setTo}
+					onChange={filter(setTo)}
 					placeholder='Đến ngày'
 					className={styles.dateFilter}
 				/>
@@ -155,10 +174,8 @@ export function PunchesPanel({
 				<table className={base.table}>
 					<thead>
 						<tr>
-							<th className={base.th}>Giờ chấm</th>
-							<th className={base.th}>Mã trên máy</th>
 							<th className={base.th}>Người chấm</th>
-							<th className={base.th}>Ca / hội nghị</th>
+							<th className={base.th}>Giờ chấm</th>
 							<th className={base.th}>Kết quả</th>
 							<th className={base.th}>Máy</th>
 						</tr>
@@ -167,11 +184,11 @@ export function PunchesPanel({
 						{loading ? (
 							<SkeletonTable
 								rows={6}
-								cols={6}
+								cols={COLS}
 							/>
-						) : rows.length === 0 ? (
+						) : groups.length === 0 ? (
 							<TableEmpty
-								colSpan={6}
+								colSpan={COLS}
 								title={status === 'unmatched' ? 'Không có lượt chấm nào chưa khớp' : 'Không có lượt chấm'}
 								desc={
 									status === 'unmatched'
@@ -180,70 +197,98 @@ export function PunchesPanel({
 								}
 							/>
 						) : (
-							rows.map((p) => {
+							pg.paged.map((g, i) => {
+								const p = g.items[0];
 								// Ghép được hội nghị mà không vào ca nào ⇒ hiện là đã ghép (hội nghị)
 								const st =
 									p.seminar_id && p.result !== 'counted'
 										? { label: 'Đã ghép hội nghị', tone: 'green' as const, hint: undefined }
 										: PUNCH_RESULT[p.result];
+								const name = p.trainee_name ?? p.participant_name;
 								return (
-									<tr
-										key={p.id}
-										className={base.tr}
-									>
-										<td className={`${base.td} ${styles.nowrap}`}>{formatDateTimeVN(p.punched_at)}</td>
-										<td className={`${base.td} ${styles.mono}`}>{p.pin}</td>
-										<td className={base.td}>
-											{p.trainee_name ?? p.participant_name ?? <span className={base.descText}>—</span>}
-											{p.trainee_id && <div className={tbl.cellSub}>{p.trainee_id}</div>}
-											{!p.trainee_name && p.participant_name && <div className={tbl.cellSub}>Người tham dự hội nghị</div>}
-										</td>
-										<td className={base.td}>
-											{p.shift_date && p.course_id ? (
-												<>
-													<Link
-														to={`/admin/courses/${encodeURIComponent(p.course_id)}?tab=timesheet`}
-														className={styles.link}
-													>
-														{p.course_name}
-													</Link>
-													<div className={tbl.cellSub}>
-														{p.shift_name ?? 'Tự do'} · {formatDateVN(p.shift_date)}
-													</div>
-												</>
-											) : null}
-											{p.seminar_id && (
-												<div>
-													<Link
-														to={`/admin/seminars/${encodeURIComponent(p.seminar_id)}?tab=checkin`}
-														className={styles.link}
-													>
-														{p.seminar_title ?? p.seminar_id}
-													</Link>
-													<div className={tbl.cellSub}>Hội nghị</div>
+									<Fragment key={g.key}>
+										{pg.paged[i - 1]?.day !== g.day && (
+											<DayRow
+												day={g.day}
+												meta={dayMeta(g.day)}
+												colSpan={COLS}
+											/>
+										)}
+										<tr className={base.tr}>
+											<td className={base.td}>
+												<div className={tbl.cellTitle}>{name ?? `Mã ${p.pin}`}</div>
+												<div className={tbl.cellSub}>
+													{[
+														p.trainee_id ?? (name ? 'Người tham dự hội nghị' : 'Chưa biết là ai'),
+														// Mã thường = mã học viên bỏ chữ HV; chỉ ghi ra khi khác (mã cũ đã ghép, hội nghị)
+														name && p.trainee_id !== `HV${p.pin}` && `mã trên máy ${p.pin}`,
+													]
+														.filter(Boolean)
+														.join(' · ')}
 												</div>
-											)}
-											{!(p.shift_date && p.course_id) && !p.seminar_id && <span className={base.descText}>—</span>}
-										</td>
-										<td className={base.td}>
-											<Badge
-												tone={st.tone}
-												title={st.hint}
-											>
-												{st.label}
-											</Badge>
-										</td>
-										<td className={base.td}>
-											<span className={base.descText}>{p.device_name}</span>
-										</td>
-									</tr>
+											</td>
+											<td className={base.td}>
+												<div className={styles.punchTimes}>
+													{punchTimes(g.items).map(([time, count]) => (
+														<span key={time}>
+															{time}
+															{count > 1 && <span className={styles.punchRepeat}> ({count} lần)</span>}
+														</span>
+													))}
+												</div>
+											</td>
+											<td className={base.td}>
+												<Badge
+													tone={st.tone}
+													title={st.hint}
+												>
+													{st.label}
+												</Badge>
+												{p.shift_date && p.course_id && (
+													<div className={styles.resultRef}>
+														<Link
+															to={`/admin/courses/${encodeURIComponent(p.course_id)}?tab=timesheet`}
+															className={styles.link}
+														>
+															{p.course_name}
+														</Link>
+														<div className={tbl.cellSub}>
+															{p.shift_name ?? 'Tự do'}
+															{/* Ca đêm: lượt chấm sau nửa đêm thuộc ca của ngày trước */}
+															{p.shift_date.slice(0, 10) !== g.day && ` · ca ngày ${formatDateVN(p.shift_date)}`}
+														</div>
+													</div>
+												)}
+												{p.seminar_id && (
+													<div className={styles.resultRef}>
+														<Link
+															to={`/admin/seminars/${encodeURIComponent(p.seminar_id)}?tab=checkin`}
+															className={styles.link}
+														>
+															{p.seminar_title ?? p.seminar_id}
+														</Link>
+														<div className={tbl.cellSub}>Hội nghị</div>
+													</div>
+												)}
+											</td>
+											<td className={base.td}>
+												<span className={base.descText}>{p.device_name}</span>
+											</td>
+										</tr>
+									</Fragment>
 								);
 							})
 						)}
 					</tbody>
 				</table>
 			</div>
-			{rows.length >= 500 && (
+			{!loading && groups.length > 0 && (
+				<Pagination
+					{...pg.pagination}
+					itemLabel='dòng'
+				/>
+			)}
+			{(data?.rows.length ?? 0) >= 500 && (
 				<p className={styles.footNote}>Chỉ hiện 500 lượt gần nhất — thu hẹp khoảng ngày để xem thêm.</p>
 			)}
 		</>

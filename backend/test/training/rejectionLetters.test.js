@@ -109,7 +109,7 @@ test('từ chối đơn: thư theo mẫu Trung tâm có lý do, chương trình,
 	assert.equal(m.event, 'COURSE_ENROLLMENT');
 	assert.equal(
 		m.subject,
-		'[TRUNG TÂM ĐÀO TẠO & CĐT - BVHNĐK NGHỆ AN] THÔNG BÁO KẾT QUẢ XÉT DUYỆT ĐƠN ĐĂNG KÝ',
+		'Thông báo kết quả xét duyệt đơn đăng ký – TT Đào tạo & CĐT, BVHNĐK Nghệ An',
 	);
 	assert.match(m.html, /Kính gửi Anh\/Chị Nguyễn Văn A/);
 	assert.match(m.html, /chưa được duyệt/);
@@ -124,7 +124,7 @@ test('hủy duyệt (đã duyệt ⇒ từ chối): thư ghi rõ là hủy kết
 	enrollments.get('E1').status = 'approved';
 	await decideEnrollment('E1', 'rejected', 'U1', null);
 	await mailQueue.drain();
-	assert.match(sent[0].subject, /HỦY KẾT QUẢ DUYỆT/);
+	assert.match(sent[0].subject, /hủy kết quả duyệt/);
 	assert.match(sent[0].html, /không còn trong danh sách học viên/);
 	// Không ghi chú ⇒ câu mời liên hệ, không để trống
 	assert.ok(sent[0].html.includes(letters.NO_REASON));
@@ -136,7 +136,7 @@ test('giấy tờ đơn đăng ký bị từ chối: thư nộp lại, trỏ tra
 	assert.equal(sent.length, 1);
 	const [m] = sent;
 	assert.equal(m.to, 'a@vn.vn');
-	assert.equal(m.subject, '[TRUNG TÂM ĐÀO TẠO & CĐT - BVHNĐK NGHỆ AN] YÊU CẦU NỘP LẠI GIẤY TỜ');
+	assert.equal(m.subject, 'Yêu cầu nộp lại giấy tờ – TT Đào tạo & CĐT, BVHNĐK Nghệ An');
 	assert.doesNotMatch(m.html, /DKABC123|Mã đăng ký/);
 	assert.match(m.html, /nhập số CCCD đã khai khi đăng ký/);
 	assert.match(m.html, /CCCD/);
