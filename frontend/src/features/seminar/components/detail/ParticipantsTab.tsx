@@ -153,7 +153,18 @@ export function ParticipantsTab({
 		});
 	}, [participants, role, unit, q]);
 
-	const todos = useMemo(() => [{ key: 'all' as const, label: 'Tất cả', items: base }, ...todoGroups(base, sm)], [base, sm]);
+	const todos = useMemo(
+		() => [
+			{ key: 'all', label: 'Tất cả', items: base },
+			...todoGroups(base, sm).flatMap((g) =>
+				// Người đã làm bài không phải việc còn thiếu nên không nằm trong todoGroups (tab Tổng quan dùng chung)
+				g.key === 'test'
+					? [g, { key: 'tested', label: 'Đã làm bài', items: base.filter((p) => !needsTest(p)) }]
+					: [g],
+			),
+		],
+		[base, sm],
+	);
 	const filtered = todos.find((t) => t.key === todo)?.items ?? base;
 
 	const pg = useClientPaging(filtered);
@@ -331,7 +342,7 @@ export function ParticipantsTab({
 						<div
 							className={s.segment}
 							role='group'
-							aria-label='Lọc theo việc còn thiếu'
+							aria-label='Lọc theo việc đã làm, còn thiếu'
 						>
 							{todos
 								.filter((t) => t.key === 'all' || t.key === todo || t.items.length)
@@ -462,7 +473,7 @@ export function ParticipantsTab({
 									<td colSpan={10}>
 										<div className={sem.emptyState}>
 											<div className={sem.emptyDesc}>
-												{participants.length ? todo === 'all' ? 'Không có người phù hợp bộ lọc' : 'Không còn ai ở mục này' : 'Chưa có người nào'}
+												{participants.length ? todo === 'all' ? 'Không có người phù hợp bộ lọc' : 'Không có ai ở mục này' : 'Chưa có người nào'}
 											</div>
 										</div>
 									</td>
