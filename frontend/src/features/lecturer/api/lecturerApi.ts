@@ -4,6 +4,7 @@ import type {
 	LecturerFormData,
 	LecturerFromStaffResult,
 	LecturerListResponse,
+	TeachingHoursRow,
 } from '../types/lecturer.type';
 import { seg } from '../../../shared/api/path';
 
@@ -22,6 +23,8 @@ export const getLecturers = (params?: LecturerListParams) => {
 		.map(([k, v]) => [k, String(v)] as [string, string]);
 	return apiClient.get<LecturerListResponse>(`/lecturers?${new URLSearchParams(entries).toString()}`);
 };
+
+export const getTeachingHours = () => apiClient.get<TeachingHoursRow[]>('/lecturers/teaching-hours');
 
 export const createLecturer = (form: LecturerFormData) =>
 	apiClient.post<Lecturer>('/lecturers', {

@@ -1,0 +1,40 @@
+/* Duyệt CME giảng viên (LecturerCmeModal) */
+.scroll {
+	flex: none;
+	overflow-x: auto;
+}
+/* Courses.module.css đổi .table thành khối ở màn hẹp ⇒ giữ dạng bảng cho rộng hết hộp thoại */
+.scroll table {
+	display: table;
+	width: 100%;
+}
+.scroll .pick {
+	width: 40px;
+	text-align: center;
+}
+.pick input {
+	accent-color: var(--color-primary);
+}
+.scroll .num {
+	text-align: right;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+.scroll .credits {
+	width: 104px;
+	text-align: right;
+}
+
+@media (max-width: 640px) {
+	.scroll table th,
+	.scroll table td {
+		padding-inline: var(--space-1);
+	}
+	.scroll .pick {
+		width: 28px;
+	}
+	.scroll .credits {
+		width: 72px;
+		padding-inline: var(--space-2);
+	}
+}

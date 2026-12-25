@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DownloadSvg } from '@/assets/icons';
 import { formatDateVN } from '@/shared/utils/formatDate';
 import type { PracticeDocumentInfo } from '../api/courseApi';
-import { savePracticeDocumentFor } from '../utils/practiceDocuments';
+import { rotationNo, savePracticeDocument, savePracticeDocumentFor } from '../utils/practiceDocuments';
 import styles from './IntroLetterPicker.module.css';
 
 type Rotation = PracticeDocumentInfo['rotations'][number];
@@ -57,13 +57,20 @@ export function IntroLetterPicker({
 		});
 	const download = async () => {
 		onBusy(true);
-		await savePracticeDocumentFor(
-			enrollmentId,
-			'giay-gioi-thieu',
-			who,
-			rotations.filter((r) => picked.has(r.id)).map((r) => r.id),
-			sign,
-		);
+		const chosen = rotations.filter((r) => picked.has(r.id));
+		if (chosen.length === 1) {
+			const [r] = chosen;
+			const no = rotationNo(rotations, rotations.indexOf(r));
+			await savePracticeDocument(enrollmentId, 'giay-gioi-thieu', who, { id: r.id, label: deptOf(r), no }, sign);
+		} else {
+			await savePracticeDocumentFor(
+				enrollmentId,
+				'giay-gioi-thieu',
+				who,
+				chosen.map((r) => r.id),
+				sign,
+			);
+		}
 		onBusy(false);
 	};
 

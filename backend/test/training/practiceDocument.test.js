@@ -138,6 +138,19 @@ test('phiếu nhận xét: vòng được chọn là *_1; tên khoa bỏ chữ "
 	assert.ok(text.includes(BLANK), 'ô thiếu dữ liệu (CCHN của NHD B) in thành dòng chấm');
 });
 
+test('phiếu nhận xét: số trước mã thực hành theo vòng; lượt học lại giữ số của vòng trượt', () => {
+	const [r1, r2] = REC.rotations;
+	const rec = {
+		...REC,
+		rotations: [r1, { ...r2, id: 'F', result: 'fail' }, r2, { ...r2, id: 'R3' }],
+	};
+	const text = (r) => docText(render('phieu-nhan-xet', buildFields(rec, r)));
+	assert.deepEqual(
+		rec.rotations.map((r) => /(\d)\.999\.BS/.exec(text(r))?.[1]),
+		['1', '2', '2', '3'],
+	);
+});
+
 test('chuyển mẫu trộn thư: fldSimple và trường phức thành 1 run {biến}', () => {
 	assert.equal(slug('Nơi_sinh__Tỉnh'), 'noi_sinh_tinh');
 	assert.equal(slug('PVHĐCM_của_NHD_TH_1'), 'pvhdcm_cua_nhd_th_1');

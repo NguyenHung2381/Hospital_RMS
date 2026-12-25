@@ -34,8 +34,8 @@ const GUIDE = [
 	'Một phần do nhiều người dạy ở các đợt khác nhau: thêm dòng LT (hoặc TH) trong cùng khối bài, mỗi dòng 1 khoảng ngày. Dòng để trống cả giảng viên lẫn trợ giảng thì giữ nguyên.',
 	'Giảng viên đứng lớp; trợ giảng cùng dạy buổi đó (đồng giảng) — điểm danh vẫn 1 lần mỗi buổi.',
 	'Cột Số tiết là số tiết của dòng đó: một phần chia nhiều dòng (nhiều đợt) thì số tiết đã chia theo số buổi của từng đợt. Tự thêm dòng / đổi đợt thì sửa lại số tiết các dòng cho đúng.',
-	'Dưới bảng là "Tổng số tiết theo giảng viên" — TỰ TÍNH bằng công thức: gõ / sửa họ tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay (danh sách tự lấy từ cột Giảng viên). CHỈ GIẢNG VIÊN CHÍNH được tính tiết: mỗi người được đủ số tiết của dòng mình đứng lớp; trợ giảng ghi để biết người cùng dạy, KHÔNG được tính tiết. Dòng có nhiều giảng viên chính thì khối tổng gộp cả nhóm thành 1 dòng; số tiết thật của từng người tính lúc khóa điểm theo Cấu hình hệ thống (chia đều / mỗi người đủ tiết / chỉ người đầu).',
-	'Giờ tín chỉ CME dự kiến = số tiết × hệ số quy đổi, tính như khi khóa điểm nếu dạy đủ các buổi trong bảng: giảng viên chính được đủ số tiết của dòng, trợ giảng không có giờ tín chỉ. Số ghi thật tính lúc khóa điểm theo các buổi đã dạy (và số tiết nhập ở phân công nếu có); chỉ giảng viên có tài khoản mới được ghi CME.',
+	'Dưới bảng là "Tổng số tiết theo giảng viên" — TỰ TÍNH bằng công thức: gõ / sửa họ tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay (danh sách tự lấy từ cột Giảng viên). CHỈ GIẢNG VIÊN CHÍNH được tính tiết: trợ giảng ghi để biết người cùng dạy, KHÔNG được tính tiết. Dòng có nhiều giảng viên chính (cách nhau dấu ;) thì khối tổng tách từng người; số tiết của dòng tính cho mỗi người theo Cấu hình hệ thống (chia đều / mỗi người đủ tiết / chỉ người đầu) — cách đang áp dụng ghi ở tiêu đề khối.',
+	'Giờ tín chỉ CME dự kiến = số tiết × hệ số quy đổi, tính như khi khóa điểm nếu dạy đủ các buổi trong bảng: theo số tiết của từng giảng viên chính ở khối tổng, trợ giảng không có giờ tín chỉ. Số ghi thật tính lúc khóa điểm theo các buổi đã dạy (và số tiết nhập ở phân công nếu có); chỉ giảng viên có tài khoản mới được ghi CME.',
 	'Khi nhập lại file, hệ thống bỏ qua khối tổng và sheet ẩn TinhTiet (dùng để gom tên).',
 ];
 
@@ -49,17 +49,23 @@ const HEAD_FILL = /** @type {import('exceljs').Fill} */ ({
 	fgColor: { argb: 'FF0B7A3E' },
 });
 const HEAD_ROW = 6;
+// Cách tính dòng nhiều giảng viên chính (courseCmeService.CO_MAIN_MODES) — ghi ở tiêu đề khối tổng
+const CO_MAIN_NOTE = {
+	split: 'dòng nhiều giảng viên thì chia đều số tiết cho từng người',
+	full: 'dòng nhiều giảng viên thì mỗi người được đủ số tiết',
+	first: 'dòng nhiều giảng viên thì chỉ người ghi đầu được tính tiết',
+};
 
 /**
  * @param {{ title: string, period: string,
  *   lessons: { code?: string|null, title: string,
  *     rows: { kind: 'theory'|'practice', hours?: number|null, main_code?: string, main?: string,
  *       asst_codes?: string, assts?: string, time?: string }[] }[],
- *   cme?: { factor: number } | null }} input
+ *   cme?: { factor: number } | null, coMain?: 'split'|'full'|'first' }} input
  *   rows[].hours: số tiết CỦA DÒNG (phần chia nhiều đợt thì đã chia); cme: khóa thuộc loại tự
  *   cộng CME ⇒ khối tổng có cột giờ tín chỉ CME dự kiến × factor (hệ số DT_KHOAHOC)
  */
-const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null }) => {
+const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null, coMain = 'split' }) => {
 	const wb = new ExcelJS.Workbook();
 	const ws = wb.addWorksheet('Kế hoạch giảng dạy');
 	ws.columns = WIDTHS.map((width) => ({ width }));
@@ -134,10 +140,11 @@ const buildTeachingPlanTemplate = ({ title, period, lessons, cme = null }) => {
 		lastCol: last,
 		block: { name: ['B', 'C'], hours: ['D', 'E'], credits: 'F' },
 		cme: cme ? { factor: cme.factor } : null,
+		coMain,
 		creditLabel: 'Giờ tín chỉ CME dự kiến',
 		note: cme
-			? `chỉ tính giảng viên chính (trợ giảng không tính tiết) — tự tính theo bảng trên: gõ / sửa tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay. Giờ tín chỉ CME dự kiến = tổng số tiết × ${String(cme.factor).replace('.', ',')} (Thông tư 32/2023/TT-BYT) — xem sheet "Hướng dẫn".`
-			: 'chỉ tính giảng viên chính (trợ giảng không tính tiết) — tự tính theo bảng trên: gõ / sửa tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay. Khóa này không thuộc loại tự cộng CME cho giảng viên nên không có giờ tín chỉ.',
+			? `chỉ tính giảng viên chính (trợ giảng không tính tiết), ${CO_MAIN_NOTE[coMain]} — tự tính theo bảng trên: gõ / sửa tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay. Giờ tín chỉ CME dự kiến = tổng số tiết × ${String(cme.factor).replace('.', ',')} (Thông tư 32/2023/TT-BYT) — xem sheet "Hướng dẫn".`
+			: `chỉ tính giảng viên chính (trợ giảng không tính tiết), ${CO_MAIN_NOTE[coMain]} — tự tính theo bảng trên: gõ / sửa tên ở cột Giảng viên hoặc số tiết thì tổng cập nhật ngay. Khóa này không thuộc loại tự cộng CME cho giảng viên nên không có giờ tín chỉ.`,
 	});
 	return wb;
 };

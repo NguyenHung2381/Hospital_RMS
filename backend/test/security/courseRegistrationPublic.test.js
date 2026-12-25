@@ -368,7 +368,7 @@ test('đăng ký: không cần xác minh email; không ghi email đã xác minh;
 	await mailQueue.drain();
 	assert.equal(mails.length, 1);
 	assert.equal(mails[0].to, VALID_EXTERNAL.email);
-	assert.match(mails[0].subject, /XÁC NHẬN ĐÃ NHẬN ĐƠN ĐĂNG KÝ KHÓA ĐÀO TẠO$/);
+	assert.match(mails[0].subject, /^Xác nhận đã nhận đơn đăng ký khóa đào tạo/);
 	assert.ok(!mails[0].subject.includes(ok.body.data.registration_code));
 	assert.ok(!mails[0].html.includes(ok.body.data.registration_code), 'thư không in mã đăng ký');
 	assert.ok(!mails[0].text.includes(ok.body.data.registration_code));

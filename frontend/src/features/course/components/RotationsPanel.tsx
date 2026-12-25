@@ -25,7 +25,7 @@ import {
 } from '../types/course.type';
 import { MentorPicker } from './MentorPicker';
 import { RotationDateRange } from './RotationDateRange';
-import { savePracticeDocument } from '../utils/practiceDocuments';
+import { rotationNo, savePracticeDocument } from '../utils/practiceDocuments';
 import { useSignPreference } from '../../signing/hooks/useSignPreference';
 import styles from '../pages/Courses.module.css';
 import { getDepartmentOptions } from '@/features/department/api/departmentApi';
@@ -485,7 +485,8 @@ export function RotationsPanel({
 												who,
 												{
 													id: r.id,
-													label: r.department_name || r.round_title || `vong-${i + 1}`,
+													label: r.department_name || r.round_title || 'vong',
+													no: rotationNo(rows, i),
 												},
 												signDocs,
 											)
@@ -512,7 +513,8 @@ export function RotationsPanel({
 												who,
 												{
 													id: r.id,
-													label: r.department_name || r.round_title || `vong-${i + 1}`,
+													label: r.department_name || r.round_title || 'vong',
+													no: rotationNo(rows, i),
 												},
 												signDocs,
 											)

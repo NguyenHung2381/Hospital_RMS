@@ -154,6 +154,7 @@ const lecturerUpsert = (entries) =>
 	entries.find((e) => /INSERT INTO cme_records/.test(e.text) && /course_lecturer/.test(e.text));
 const lecturerDelete = (entries) => entries.find((e) => /DELETE FROM cme_records/.test(e.text));
 const normalize = (t) => t.replace(/\s+/g, ' ');
+const SELF_PENDING = /CASE WHEN src\.user_id = @actor_id THEN 'pending' ELSE 'approved' END/;
 
 test('M-07: khóa điểm bởi người không có cme_records:manage → CME giảng viên chỉ "pending"', async () => {
 	const r = await call('ULEC1', 'POST', '/courses/KH0001/grades/lock');
@@ -187,9 +188,10 @@ test('M-07 đối chứng: người có cme_records:manage khóa điểm → CME
 	const r = await call('UMGR', 'POST', '/courses/KH0001/grades/lock');
 	assert.equal(r.status, 200);
 	const t = normalize(lecturerUpsert(r.entries).text);
-	assert.match(t, /'approved', @actor_id/);
+	// 'approved' cho GV khác; dòng của chính người khóa điểm vẫn chờ người khác duyệt
+	assert.match(t, SELF_PENDING);
 	const conflict = t.slice(t.indexOf('ON CONFLICT'));
-	assert.match(conflict, /ELSE 'approved' END/);
+	assert.match(conflict, /WHEN EXCLUDED\.approval_status = 'approved' THEN 'approved'/);
 	assert.match(conflict, /THEN 'rejected'/); // lời từ chối vẫn được giữ cả với người quản lý
 	// người quản lý được dọn cả dòng đã duyệt của GV bị gỡ phân công
 	assert.doesNotMatch(normalize(lecturerDelete(r.entries).text), /approval_status = 'pending'/);
@@ -214,7 +216,7 @@ test('M-07: "Ghi lại CME" (courses:approve) không có cme_records:manage → 
 test('M-07: "Ghi lại CME" bởi người quản lý CME → "approved"', async () => {
 	const r = await call('UMGR', 'POST', '/courses/KH0001/cme-sync');
 	assert.equal(r.status, 200);
-	assert.match(normalize(lecturerUpsert(r.entries).text), /'approved', @actor_id/);
+	assert.match(normalize(lecturerUpsert(r.entries).text), SELF_PENDING);
 	assert.equal(r.body.data.lecturers_pending, false);
 });
 
@@ -284,7 +286,7 @@ test('CME_LECTURER_APPROVAL=approved: "Ghi lại CME" cho GV khác → đã duy�
 	assert.equal(r.body.data.lecturers_pending, false);
 	r = await call('UMGR', 'POST', '/courses/KH0001/cme-sync');
 	// người quản lý CME: duyệt thẳng như cũ
-	assert.match(normalize(lecturerUpsert(r.entries).text), /'approved', @actor_id/);
+	assert.match(normalize(lecturerUpsert(r.entries).text), SELF_PENDING);
 	assert.equal(r.body.data.lecturers_pending, false);
 });
 

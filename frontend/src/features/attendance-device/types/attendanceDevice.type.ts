@@ -92,6 +92,10 @@ export interface DeviceCommand {
 	kind: 'user_upsert' | 'user_delete' | 'fp_upsert' | 'query_attlog' | 'info' | 'other';
 	trainee_id: string | null;
 	trainee_name: string | null;
+	/** Mã người dùng trên máy; null = lệnh của cả máy */
+	pin: string | null;
+	/** Số ngón (0–9) của lệnh chép vân tay */
+	finger: string | null;
 	/** Mô tả lệnh — server không bao giờ trả nguyên văn lệnh (lệnh vân tay chứa mẫu sinh trắc) */
 	summary: string;
 	status: CommandStatus;

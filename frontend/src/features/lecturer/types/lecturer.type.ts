@@ -48,6 +48,25 @@ export interface LecturerFormData {
 	custom?: CustomValues;
 }
 
+/** Số tiết giảng của 1 giảng viên ở 1 khóa (GET /lecturers/teaching-hours) */
+export interface TeachingHoursRow {
+	lecturer_id: string;
+	lecturer_name: string;
+	staff_number: number | null;
+	is_external: boolean;
+	course_id: string;
+	course_name: string;
+	/** Năm bắt đầu khóa */
+	course_year: number;
+	course_status: string;
+	start_date: string | null;
+	end_date: string | null;
+	/** Số tiết khi dạy đủ các buổi đã xếp */
+	planned_hours: number;
+	/** Phần ứng với các buổi đã diễn ra */
+	taught_hours: number;
+}
+
 export interface LecturerListResponse {
 	data: Lecturer[];
 	pagination: { page: number; limit: number; total: number };

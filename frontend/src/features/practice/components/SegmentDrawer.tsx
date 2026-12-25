@@ -38,6 +38,7 @@ export function SegmentDrawer({
 	who,
 	segment,
 	index,
+	no,
 	total,
 }: {
 	open: boolean;
@@ -48,6 +49,8 @@ export function SegmentDrawer({
 	who: string;
 	segment: PracticeSegment | null;
 	index: number;
+	/** Số vòng ở tên file (không đếm vòng không đạt phía trước). */
+	no: number;
 	total: number;
 }) {
 	const navigate = useNavigate();
@@ -59,7 +62,7 @@ export function SegmentDrawer({
 
 	const download = async (type: PracticeDocumentType) => {
 		setBusy(type);
-		await savePracticeDocument(enrollmentId, type, who, { id: segment.id, label: segmentName(segment) });
+		await savePracticeDocument(enrollmentId, type, who, { id: segment.id, label: segmentName(segment), no });
 		setBusy(null);
 	};
 

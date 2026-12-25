@@ -161,6 +161,8 @@ const listPunches = async (q) => {
 	).recordset;
 };
 
+const fingerOf = (command) => /\bFID=(\d+)/.exec(command)?.[1] ?? null;
+
 // Lệnh vân tay chứa mẫu sinh trắc — không bao giờ trả nguyên văn ra ngoài
 const commandSummary = (c) => {
 	const pin = protocol.pinOfCommand(c.command) || '';
@@ -172,7 +174,7 @@ const commandSummary = (c) => {
 		case 'user_delete':
 			return `Xóa ${pin} khỏi máy`;
 		case 'fp_upsert':
-			return `Chép vân tay ngón ${/\bFID=(\d+)/.exec(c.command)?.[1] ?? '?'} của ${pin}`;
+			return `Chép vân tay ngón ${fingerOf(c.command) ?? '?'} của ${pin}`;
 		case 'query_attlog': {
 			const r = attlogRange(c.command);
 			if (!r) return `Kéo lại lượt chấm ${c.command.replace(/^DATA QUERY ATTLOG\s*/, '')}`;
@@ -265,6 +267,8 @@ const listCommands = async (q) => {
       LIMIT 300`)
 	).recordset.map(({ command, ...c }) => ({
 		...c,
+		pin: protocol.pinOfCommand(command),
+		finger: c.kind === 'fp_upsert' ? fingerOf(command) : null,
 		summary: commandSummary({ ...c, command }),
 		...(c.kind === 'query_attlog' ? { attlog: attlogRange(command) } : {}),
 	}));

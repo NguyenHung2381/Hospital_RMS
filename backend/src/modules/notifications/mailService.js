@@ -8,6 +8,7 @@ const smtpPool = require('./smtpPool');
 const mailAccountService = require('./mailAccountService');
 const mailOutbox = require('./mailOutbox');
 const { htmlToText } = require('./htmlToText');
+const { realEmail } = require('../../utils/maskEmail');
 
 // Kênh email tùy chọn (mirror MailHelper.php của hệ thống NCKH bệnh viện):
 // mặc định TẮT (MAIL_ENABLED khác 'true') để không phá vỡ môi trường dev/test
@@ -118,7 +119,19 @@ const prepareMessage = async (message) => {
 	};
 };
 
-const dispatch = async (rawMessage, route = undefined) => {
+// Giãn cách thư gửi nền qua Gmail: Google yêu cầu gửi đều, không dồn cục — mở một lớp là vài chục
+// thư liền nhau. OTP (gửi thẳng) và máy chủ khác Gmail không phải chờ.
+// shortcut: nhịp tính riêng từng worker; nhiều worker cùng gửi mà Gmail vẫn hãm thì chuyển sang Redis.
+const GMAIL_GAP_MS = 3000;
+let nextGmailAt = 0;
+const paceGmail = async (host) => {
+	if (!smtpPool.isGmailHost(host)) return;
+	const wait = nextGmailAt - Date.now();
+	if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+	nextGmailAt = Date.now() + GMAIL_GAP_MS;
+};
+
+const dispatch = async (rawMessage, route = undefined, paced = false) => {
 	const message = await prepareMessage(rawMessage);
 	const cfg = await systemSettingService.smtpConfig();
 	const fromName = await systemSettingService.getValue('SMTP_FROM_NAME');
@@ -129,6 +142,7 @@ const dispatch = async (rawMessage, route = undefined) => {
 	if (!extra.length) {
 		const fromEmail = await systemSettingService.getValue('SMTP_FROM_EMAIL');
 		const fromUser = await systemSettingService.getValue('SMTP_USER');
+		if (paced) await paceGmail(cfg.host);
 		await createTransport(cfg).sendMail({
 			from: fromHeader(fromName, fromEmail, fromUser),
 			...message,
@@ -139,15 +153,20 @@ const dispatch = async (rawMessage, route = undefined) => {
 		smtpPool.buildAccounts(cfg, extra),
 		route,
 		smtpPool.countRecipients(message.to),
-		async (acc) =>
-			createTransport(cfg, acc).sendMail({ from: await fromFor(fromName, acc), ...message }),
+		async (acc) => {
+			if (paced) await paceGmail(acc.host);
+			return createTransport(cfg, acc).sendMail({
+				from: await fromFor(fromName, acc),
+				...message,
+			});
+		},
 	);
 };
 
 // Gửi 1 thư lấy từ bảng chờ. Lỗi SMTP thì throw để mailOutbox hẹn gửi lại; chức năng vừa bị tắt
 // trong lúc chờ thì thôi.
 const deliverStored = async ({ event, route, ...message }) => {
-	if (await isEnabled(event)) await dispatch(message, route || event);
+	if (await isEnabled(event)) await dispatch(message, route || event, true);
 };
 /** Gửi mọi thư tới hạn trong bảng chờ (job mỗi phút + sau mỗi lần ghi thư mới). */
 const flushOutbox = () => mailOutbox.run(deliverStored);
@@ -170,7 +189,8 @@ const send = async ({
 	route = undefined,
 	immediate = false,
 }) => {
-	if (!to) return;
+	// Email giả của tài khoản tự sinh (*.local): gửi là bị trả lại, làm Gmail đánh giá xấu tài khoản gửi
+	if (!realEmail(to)) return;
 	if (!(await isEnabled(event))) {
 		logger.info(
 			`[mail] email${event ? ` (${event})` : ''} đang tắt — bỏ qua gửi tới ${to}: "${subject}"`,
@@ -300,16 +320,10 @@ const renderOtpEmail = ({ fullName, code, ttlMin, resetUrl }) => `
 </table>
 `;
 
-// Dòng xem trước (preheader): hộp thư hiện ngay sau tiêu đề trong danh sách thư. Ẩn trong thân
-// thư; chuỗi ký tự trắng phía sau để hộp thư không kéo tiếp chữ của thân thư vào dòng xem trước.
-const preheaderHtml = (text) =>
-	text
-		? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f3f4f6;opacity:0;">${escapeHtml(text)}${'&#8199;&#847;'.repeat(40)}</div>`
-		: '';
-
 // Khung chung (logo, tiêu đề, chân thư) cho các email ngắn của cổng đăng ký khóa học —
-// cùng bố cục bảng + style inline như renderOtpEmail. preheader: dòng xem trước (tùy chọn).
-const renderShell = (heading, body, preheader = null) => `${preheaderHtml(preheader)}
+// cùng bố cục bảng + style inline như renderOtpEmail. Không chèn dòng xem trước ẩn (preheader):
+// Google coi nội dung giấu bằng HTML / CSS là dấu hiệu thư rác (support.google.com/mail/answer/81126).
+const renderShell = (heading, body) => `
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px;">
 	<tr><td align="center">
 		<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Inter,'Segoe UI',Arial,Helvetica,sans-serif;color:#1f2937;">

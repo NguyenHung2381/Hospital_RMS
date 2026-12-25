@@ -86,7 +86,7 @@ const htmlToText = (html) => {
 	const out = [];
 	/** Phần tử đang mở: pre = trong vùng white-space: pre-line / pre-wrap */
 	const stack = [];
-	/** Đang trong khối ẩn (dòng xem trước — preheaderHtml): tên thẻ + độ lồng */
+	/** Đang trong khối ẩn (display:none): tên thẻ + độ lồng */
 	let hidden = null;
 	/** Đang trong <a href>: địa chỉ + vị trí bắt đầu chữ của liên kết trong out */
 	let link = null;

@@ -10,6 +10,17 @@
 
 /**
  * @swagger
+ * /lecturers/teaching-hours:
+ *   get:
+ *     summary: Số tiết giảng của từng giảng viên theo từng khóa (đã dạy / cả kế hoạch)
+ *     tags: [Lecturers]
+ *     responses:
+ *       200:
+ *         description: "[{ lecturer_id, lecturer_name, staff_number, is_external, course_id, course_name, course_year, course_status, start_date, end_date, planned_hours, taught_hours }]"
+ */
+
+/**
+ * @swagger
  * /lecturers/from-staff:
  *   post:
  *     summary: Thêm giảng viên từ nhân sự (lấy tên, liên hệ, ngày sinh từ users; chuyên môn từ CCHN)

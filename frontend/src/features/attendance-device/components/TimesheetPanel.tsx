@@ -22,6 +22,7 @@ import type {
 } from '../types/attendanceDevice.type';
 import { deviceLabel } from '../utils/labels';
 import styles from '../pages/AttendanceDevices.module.css';
+import { DayRow } from './DayRow';
 import { foldText } from '@/shared/utils/helper';
 
 const MAX_DAYS = 93;
@@ -33,9 +34,6 @@ const REPEAT_PUNCH_MIN = 5;
 
 const addDays = (iso: string, n: number) => toIsoDate(new Date(Date.parse(`${iso}T00:00:00`) + n * DAY_MS));
 const spanDays = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
-
-const WEEKDAY = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
-const weekday = (iso: string) => WEEKDAY[new Date(`${iso}T00:00:00`).getDay()];
 
 /** 553 → "9 giờ 13 phút" */
 const spanText = (min: number) => {
@@ -722,21 +720,11 @@ export function TimesheetPanel({ devices }: { devices: AttendanceDevice[] }) {
 								return (
 									<Fragment key={`${r.work_date}|${r.pin}`}>
 										{prev?.work_date !== r.work_date && (
-											<tr className={styles.dayRow}>
-												<th
-													colSpan={colCount}
-													scope='colgroup'
-												>
-													<span className={styles.dayName}>
-														{weekday(r.work_date)}, {formatDateVN(r.work_date)}
-													</span>
-													{total && (
-														<span className={styles.dayMeta}>
-															{total.people} người · {total.punches} lượt
-														</span>
-													)}
-												</th>
-											</tr>
+											<DayRow
+												day={r.work_date}
+												meta={total && `${total.people} người · ${total.punches} lượt`}
+												colSpan={colCount}
+											/>
 										)}
 										{renderRow(r)}
 									</Fragment>

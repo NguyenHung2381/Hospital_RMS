@@ -189,7 +189,7 @@ const buildAdmission = (row, settings = {}) => {
 	};
 };
 
-const subjectOf = (d) => center.subjectOf(`THÔNG BÁO TRÚNG TUYỂN KHÓA ĐÀO TẠO ${d.courseName}`);
+const subjectOf = (d) => center.subjectOf(`Thông báo trúng tuyển khóa đào tạo ${d.courseName}`);
 
 // ─── HTML (bảng + style inline như các thư khác của mailService) ─────────────────────────
 const esc = (s) => mailService.escapeHtml(s);
@@ -267,6 +267,7 @@ const renderAdmissionEmail = (d, note = null) => {
 			${note ? `<p style="${P}margin-top:16px;"><strong>Ghi chú:</strong> <span style="white-space:pre-line;">${esc(note)}</span></p>` : ''}
 			<p style="${P}margin-top:16px;"><strong>Liên hệ hỗ trợ:</strong> ${esc(d.contact)}</p>
 			<p style="margin:0;font-size:15px;line-height:1.6;">Trân trọng!</p>
+			<p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:#6b7280;">Anh/Chị nhận được thư này vì đã đăng ký khóa đào tạo tại Trung tâm với địa chỉ email này.</p>
 		</td></tr>`,
 	);
 };

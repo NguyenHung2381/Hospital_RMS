@@ -12,8 +12,8 @@
  * script giữ lại để dựng lại khi phòng Đào tạo đổi mẫu.
  *
  * Thẻ trong mẫu (khai báo ở registrationDocumentService.js):
- *   Đơn (BMĐT.11.011 bản 1.3): kinh_gui ho_ten_hoa ngay_sinh que_quan cccd ngay_cap noi_cap
- *        dia_chi dien_thoai email truong_tot_nghiep nam_tn chuyen_nganh_tn khoa_phong tham_nien
+ *   Đơn (BMĐT.11.011 bản 1.3): kinh_gui ho_ten_hoa ngay_sinh dia_chi_thuong_tru cccd ngay_cap noi_cap
+ *        dia_chi dien_thoai email truong_tot_nghiep nam_tn chuyen_nganh_tn khoa_phong
  *        khoa_hoc ngay thang nam ho_ten
  *   Đơn ngoại viện (mẫu "đăng ký đào tạo online" — gửi BGĐ + TT ĐT-CĐT, cam kết học phí):
  *        ho_ten_thuong ngay_sinh dia_chi_thuong_tru cccd ngay_cap noi_cap dia_chi dien_thoai email
@@ -178,7 +178,12 @@ const buildApplication = () => {
 		mapTexts((t) => (t.startsWith('{') ? ` ${t}` : t))(dotsToTags(tags)(p));
 	ed.edit(12, 'Họ và tên', dotsToTags(['ho_ten_hoa', null]));
 	ed.edit(13, 'Ngày sinh', spaced(['ngay_sinh', null]));
-	ed.edit(14, 'Quê quán', spaced(['que_quan', null]));
+	// Phòng Đào tạo đổi "Quê quán" thành "Địa chỉ thường trú", bỏ dòng "Thâm niên công tác" (2026-12-25)
+	ed.edit(14, 'Quê quán', (p) =>
+		mapTexts((t) => t.replace('Quê quán', 'Địa chỉ thường trú'))(
+			spaced(['dia_chi_thuong_tru', null])(p),
+		),
+	);
 	ed.edit(15, 'CCD', dotsToTags(['cccd', null]));
 	ed.edit(16, 'ơi cấp', (p) =>
 		mapTexts((t) => (t === '{noi_cap}' ? ' {noi_cap}' : t))(
@@ -198,7 +203,7 @@ const buildApplication = () => {
 		mapTexts((t) => (/^\.+$/.test(t) ? '' : t))(dotsToTags(['chuyen_nganh_tn'])(p)),
 	);
 	ed.edit(24, 'đang công tác', dotsToTags(['khoa_phong']));
-	ed.edit(25, 'Thâm niên', dotsToTags(['tham_nien', null]));
+	ed.edit(25, 'Thâm niên', () => '');
 	ed.edit(26, 'Khóa đào tạo', dotsToTags(['khoa_hoc', null]));
 	// Ngày lập đơn: 2 run ("Nghệ An" + ", ngày … năm") ⇒ run đầu mang cả câu, run sau để trống
 	ed.edit(33, 'Nghệ An', (p) => {
@@ -207,13 +212,17 @@ const buildApplication = () => {
 			if (!first) return '';
 			first = false;
 			return 'Nghệ An, ngày {ngay} tháng {thang} năm {nam}';
-		})(p);
+		})(centerParagraph(p));
 	});
+	// Mẫu thụt trái 2 dòng này, dòng tên thì không ⇒ căn giữa cùng lề cho thẳng hàng
+	ed.edit(34, 'Người làm đơn', centerParagraph);
+	ed.edit(35, 'Ký tên', centerParagraph);
 	// Tên in dưới chỗ ký: đoạn trống cuối của ô ký, chữ đậm, chừa chỗ ký phía trên
 	ed.edit(36, '', (p) =>
 		fillEmpty('{ho_ten}', (x) => x.replace('<w:i/>', '<w:b/><w:bCs/>'))(p).replace(
-			'<w:pStyle w:val="ListParagraph"/>',
-			'<w:pStyle w:val="ListParagraph"/><w:spacing w:before="1100"/>',
+			'<w:pStyle w:val="ListParagraph"/><w:ind w:left="0"/>',
+			// ListParagraph có contextualSpacing: không tắt thì Word bỏ khoảng chừa chỗ ký
+			'<w:pStyle w:val="ListParagraph"/><w:spacing w:before="1100"/><w:ind w:left="0"/><w:contextualSpacing w:val="0"/>',
 		),
 	);
 
@@ -293,15 +302,16 @@ const buildExternalApplication = () => {
 			if (!first) return '';
 			first = false;
 			return 'Nghệ An, ngày {ngay} tháng {thang} năm {nam}';
-		})(p);
+		})(centerParagraph(p));
 	});
 	// Ô ký: mẫu canh "Người làm đơn" bằng dấu cách ⇒ căn giữa cả 3 dòng cho tên in thẳng hàng
 	ed.edit(30, 'Người làm đơn', centerParagraph);
 	ed.edit(31, 'Ký tên', centerParagraph);
 	ed.edit(32, '', (p) =>
 		fillEmpty('{ho_ten}', (s) => s.replace('<w:i/>', '<w:b/><w:bCs/>'))(p).replace(
-			'<w:pStyle w:val="ListParagraph"/>',
-			'<w:pStyle w:val="ListParagraph"/><w:spacing w:before="1100"/>',
+			'<w:pStyle w:val="ListParagraph"/><w:ind w:left="0"/>',
+			// ListParagraph có contextualSpacing: không tắt thì Word bỏ khoảng chừa chỗ ký
+			'<w:pStyle w:val="ListParagraph"/><w:spacing w:before="1100"/><w:ind w:left="0"/><w:contextualSpacing w:val="0"/>',
 		),
 	);
 	// Mã đăng ký đã bỏ khỏi đơn (2026-12) — đoạn trống sau bảng ký để nguyên

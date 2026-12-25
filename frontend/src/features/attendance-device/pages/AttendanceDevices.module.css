@@ -225,8 +225,42 @@
 	color: var(--color-gray-500);
 	font-variant-numeric: tabular-nums;
 }
+/* Điện thoại: mỗi dòng là một thẻ, tiêu đề ngày chỉ là dòng chữ giữa các thẻ — không đóng khung */
+@media (max-width: 640px) {
+	table[data-cards] tr.dayRow {
+		padding: var(--space-2) var(--space-2) 0;
+		border: none !important;
+		background: transparent;
+	}
+	table[data-cards] tr.dayRow th {
+		padding: 0;
+		border: none;
+		background: transparent;
+	}
+}
 .personCell {
 	min-width: 180px;
+}
+
+/* ── Lượt chấm: mỗi người một dòng, các giờ chấm trong ngày nằm ngang ── */
+.punchTimes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px var(--space-4);
+	font-weight: var(--font-weight-medium, 500);
+	color: var(--color-gray-800, var(--color-gray-700));
+	font-variant-numeric: tabular-nums;
+}
+.punchTimes > span {
+	white-space: nowrap;
+}
+.punchRepeat {
+	font-size: var(--font-size-xs);
+	font-weight: var(--font-weight-normal);
+	color: var(--color-gray-500);
+}
+.resultRef {
+	margin-top: 6px;
 }
 .warnText {
 	margin-top: 2px;

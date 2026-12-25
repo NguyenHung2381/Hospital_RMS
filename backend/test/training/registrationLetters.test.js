@@ -41,10 +41,10 @@ const info = {
 	maxAmendments: 5,
 };
 
-test('tiêu đề theo mẫu Trung tâm: tiền tố + in hoa; giờ hiển thị theo giờ Việt Nam', () => {
+test('tiêu đề: nội dung trước, tên Trung tâm sau, không in hoa; giờ hiển thị theo giờ Việt Nam', () => {
 	assert.equal(
 		subjectOf('Xác nhận đã nhận đơn đăng ký khóa đào tạo'),
-		'[TRUNG TÂM ĐÀO TẠO & CĐT - BVHNĐK NGHỆ AN] XÁC NHẬN ĐÃ NHẬN ĐƠN ĐĂNG KÝ KHÓA ĐÀO TẠO',
+		'Xác nhận đã nhận đơn đăng ký khóa đào tạo – TT Đào tạo & CĐT, BVHNĐK Nghệ An',
 	);
 	assert.equal(fmtVnDateTime(new Date(Date.UTC(2026, 11, 5, 17, 5))), '00:05 ngày 06/12/2026');
 });
@@ -55,11 +55,8 @@ test('không còn thư mã xác minh email (OTP)', () => {
 
 test('thư xác nhận (HTML): tóm tắt đơn, các bước, theo dõi, xác nhận điện tử, an toàn, chính sách; không mã đăng ký', () => {
 	const html = renderRegistrationReceivedEmail({ ...info, code: 'DK2026ABC' });
-	// dòng xem trước ẩn ở đầu thư
-	assert.match(
-		html,
-		/^<div style="display:none[^>]*>Trung tâm đã nhận đơn và sẽ báo kết quả xét duyệt qua email này\./,
-	);
+	// Nội dung ẩn bị Gmail coi là dấu hiệu thư rác
+	assert.doesNotMatch(html, /display:\s*none|opacity:\s*0|font-size:\s*[01]px/);
 	assert.doesNotMatch(html, /DK2026ABC|Mã đăng ký/, 'không in mã đăng ký dù người gọi truyền');
 	assert.match(html, /Kính gửi Anh\/Chị Nguyễn Văn &lt;A&gt;,/);
 	assert.match(
@@ -169,7 +166,7 @@ test('notifyReceived: gửi HTML + văn bản thuần; giấy tờ lỗi không 
 	assert.equal(m.event, 'COURSE_ENROLLMENT');
 	assert.match(
 		m.subject,
-		/^\[TRUNG TÂM ĐÀO TẠO & CĐT - BVHNĐK NGHỆ AN\] XÁC NHẬN ĐÃ NHẬN ĐƠN ĐĂNG KÝ KHÓA ĐÀO TẠO$/,
+		/^Xác nhận đã nhận đơn đăng ký khóa đào tạo – TT Đào tạo & CĐT, BVHNĐK Nghệ An$/,
 	);
 	assert.match(m.html, /Đào tạo liên tục/);
 	assert.match(m.html, /11\/01\/2027 – 09\/04\/2027/);

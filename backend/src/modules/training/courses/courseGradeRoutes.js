@@ -92,4 +92,17 @@ module.exports = (router) => {
 		courseScoped('approve'),
 		cmeCtrl.sync,
 	);
+	// Duyệt CME giảng viên ngay khi xếp lịch (lecturerCmeApprovalService) — quyền của người quản lý CME
+	router.get(
+		'/:id/lecturer-cme',
+		authorizePermission(['cme_records', 'manage']),
+		cmeCtrl.getLecturerPlan,
+	);
+	router.post(
+		'/:id/lecturer-cme',
+		authorizePermission(['cme_records', 'manage']),
+		[body('items').isArray({ min: 1, max: 500 }).withMessage('Chưa chọn giảng viên để duyệt')],
+		validate,
+		cmeCtrl.approveLecturers,
+	);
 };

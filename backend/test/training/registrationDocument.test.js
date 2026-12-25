@@ -72,8 +72,8 @@ const APP_FULL = {
 	source: 'internal',
 	created_at: new Date(2026, 11, 27, 9, 30),
 	snapshot: SNAPSHOT,
-	course_name: 'Điện tâm đồ cơ bản',
-	program_name: 'Khóa 01/2026',
+	course_name: 'Khóa 01/2026',
+	program_name: 'Điện tâm đồ cơ bản',
 	department_name: 'Khoa Hồi sức tích cực',
 };
 
@@ -97,7 +97,7 @@ test('đơn nội viện: điền đủ giá trị, kính gửi theo khoa, họ 
 	// Mẫu nội viện 1.3 bỏ dân tộc / chuyên ngành đang công tác / cơ quan
 	assert.doesNotMatch(lines.join('\n'), /Dân tộc|Chuyên ngành đang công tác|Cơ quan đang công tác/);
 	has('Ngày sinh: 05/03/1990');
-	has('Quê quán: Diễn Châu, Nghệ An');
+	has('Địa chỉ thường trú: Xóm 1, Diễn Châu');
 	has('040090001234');
 	has('Ngày cấp: 09/07/2021');
 	has('Nơi cấp: Cục Cảnh sát QLHC về TTXH');
@@ -108,8 +108,9 @@ test('đơn nội viện: điền đủ giá trị, kính gửi theo khoa, họ 
 	has('Năm TN: 2013');
 	assert.ok(lines.includes('Điều dưỡng'), 'chuyên ngành tốt nghiệp ở dòng riêng');
 	has('Khoa/Phòng/TT đang công tác: Khoa Hồi sức tích cực');
-	has('Thâm niên công tác: 10 năm');
-	has('Khóa đào tạo đăng ký học: Điện tâm đồ cơ bản – Khóa 01/2026');
+	assert.doesNotMatch(lines.join('\n'), /Quê quán|Thâm niên/);
+	// Chỉ tên chương trình, không kèm tên đợt
+	assert.ok(lines.includes('Khóa đào tạo đăng ký học: Điện tâm đồ cơ bản'));
 	has('Nghệ An, ngày 27 tháng 12 năm 2026');
 	assert.ok(lines.includes('Nguyễn Văn Ánh'), 'họ tên thường dưới chỗ ký');
 	assert.ok(!lines.some((l) => /Mã đăng ký/.test(l)), 'không in mã đăng ký');
@@ -151,7 +152,7 @@ test('đơn ngoại viện: mẫu "đăng ký đào tạo online" — gửi BGĐ
 	);
 	assert.equal(line('Trình độ chuyên môn'), `Trình độ chuyên môn: ${SNAPSHOT.qualification}`);
 	assert.equal(line('Cơ quan đang công tác'), 'Cơ quan đang công tác: Phòng khám X');
-	assert.ok(line('Khóa đào tạo').startsWith('Khóa đào tạo đăng ký học: '));
+	assert.equal(line('Khóa đào tạo'), 'Khóa đào tạo đăng ký học: Điện tâm đồ cơ bản');
 	assert.ok(
 		lines.some((l) => l.trim() === 'Nguyễn Văn Ánh'),
 		'họ tên dưới chỗ ký',
@@ -194,7 +195,7 @@ test('đơn thưa dữ liệu: ô thiếu in dòng chấm, không lỗi, ký t�
 	const line = (prefix) => lines.find((l) => l.startsWith(prefix));
 	assert.ok(line('Họ và tên').includes('TRẦN THỊ <B> & ĐỖ'));
 	assert.equal(line('Ngày sinh:'), `Ngày sinh: ${BLANK}`);
-	assert.equal(line('Quê quán:'), `Quê quán: ${BLANK}`);
+	assert.equal(line('Địa chỉ thường trú:'), `Địa chỉ thường trú: ${BLANK}`);
 	assert.ok(line('Số CCCD').includes(BLANK));
 	assert.ok(line('Ngày cấp').includes(`Ngày cấp: ${BLANK}`));
 	assert.ok(line('Kính gửi').includes('Khoa/Phòng/TT'));
@@ -414,6 +415,22 @@ test('tờ trình nháp (blank_analysis): đúng 1 người, mọi ô bảng ph�
 		(r) => r.length === 8 && r[2].startsWith('Siêu âm tim cơ bản'),
 	);
 	assert.equal(nrow[5], '1');
+});
+
+test('đơn: khối ký căn giữa cùng lề, chừa chỗ ký phía trên tên', async () => {
+	for (const source of ['internal', 'external']) {
+		const xml = documentXml((await renderApplication({ ...APP_FULL, source })).buffer);
+		const block = [...xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)].map((m) => m[0]);
+		const from = block.findIndex((p) => paragraphs(p)[0].startsWith('Nghệ An, ngày'));
+		const [date, title, hint, name] = block.slice(from, from + 4);
+		assert.equal(paragraphs(name)[0], SNAPSHOT.full_name, source);
+		for (const p of [date, title, hint, name]) {
+			assert.match(p, /<w:jc w:val="center"\/>/, source);
+			assert.doesNotMatch(p, /<w:ind [^>]*w:left="[1-9]/, source);
+		}
+		// ListParagraph có contextualSpacing: không tắt thì Word nuốt khoảng chừa chỗ ký
+		assert.match(name, /<w:spacing w:before="1100"\/>.*<w:contextualSpacing w:val="0"\/>/, source);
+	}
 });
 
 test('mẫu: docxtemplater không báo lỗi cú pháp thẻ ở các mẫu', () => {
