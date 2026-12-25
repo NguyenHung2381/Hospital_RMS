@@ -12,7 +12,7 @@
  * script giữ lại để dựng lại khi phòng Đào tạo đổi mẫu.
  *
  * Thẻ trong mẫu (khai báo ở registrationDocumentService.js):
- *   Đơn (BMĐT.11.011 bản 1.3): kinh_gui ho_ten_hoa ngay_sinh dia_chi_thuong_tru cccd ngay_cap noi_cap
+ *   Đơn (BMĐT.11.011 bản 1.3): kinh_gui ho_ten_hoa ma_nhan_vien ngay_sinh dia_chi_thuong_tru cccd ngay_cap noi_cap
  *        dia_chi dien_thoai email truong_tot_nghiep nam_tn chuyen_nganh_tn khoa_phong
  *        khoa_hoc ngay thang nam ho_ten
  *   Đơn ngoại viện (mẫu "đăng ký đào tạo online" — gửi BGĐ + TT ĐT-CĐT, cam kết học phí):
@@ -177,7 +177,13 @@ const buildApplication = () => {
 	const spaced = (tags) => (p) =>
 		mapTexts((t) => (t.startsWith('{') ? ` ${t}` : t))(dotsToTags(tags)(p));
 	ed.edit(12, 'Họ và tên', dotsToTags(['ho_ten_hoa', null]));
-	ed.edit(13, 'Ngày sinh', spaced(['ngay_sinh', null]));
+	// Thêm dòng "Mã nhân viên" trên "Ngày sinh": chép đoạn đó, bỏ paraId vì mỗi đoạn phải có mã riêng
+	ed.edit(13, 'Ngày sinh', (p) => {
+		const staff = mapTexts((t) => t.replace('Ngày sinh', 'Mã nhân viên'))(
+			spaced(['ma_nhan_vien', null])(p),
+		);
+		return staff.replace(/ w14:paraId="[^"]*"/, '') + spaced(['ngay_sinh', null])(p);
+	});
 	// Phòng Đào tạo đổi "Quê quán" thành "Địa chỉ thường trú", bỏ dòng "Thâm niên công tác" (2026-12-25)
 	ed.edit(14, 'Quê quán', (p) =>
 		mapTexts((t) => t.replace('Quê quán', 'Địa chỉ thường trú'))(

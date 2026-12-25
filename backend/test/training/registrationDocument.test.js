@@ -48,6 +48,7 @@ const noLeftoverTags = (xml) => {
 
 const SNAPSHOT = {
 	source: 'internal',
+	staff_number: 1234,
 	full_name: 'Nguyễn Văn Ánh',
 	dob: '1990-03-05',
 	gender: 'male',
@@ -94,6 +95,7 @@ test('đơn nội viện: điền đủ giá trị, kính gửi theo khoa, họ 
 	has('Khoa Hồi sức tích cực');
 	assert.doesNotMatch(lines.join('\n'), /Giám đốc Bệnh viện Hữu nghị/);
 	has('NGUYỄN VĂN ÁNH');
+	assert.ok(lines.includes('Mã nhân viên: 1234'));
 	// Mẫu nội viện 1.3 bỏ dân tộc / chuyên ngành đang công tác / cơ quan
 	assert.doesNotMatch(lines.join('\n'), /Dân tộc|Chuyên ngành đang công tác|Cơ quan đang công tác/);
 	has('Ngày sinh: 05/03/1990');
@@ -134,7 +136,7 @@ test('đơn ngoại viện: mẫu "đăng ký đào tạo online" — gửi BGĐ
 	const line = (prefix) => lines.find((l) => l.trim().startsWith(prefix))?.trim();
 	assert.ok(line('Kính gửi').includes('Ban Giám đốc Bệnh viện Hữu nghị Đa khoa Nghệ An'));
 	assert.ok(lines.some((l) => l.includes('Trung tâm Đào tạo – Chỉ đạo tuyến')));
-	assert.ok(!lines.some((l) => l.includes('Khoa/Phòng/TT')));
+	assert.ok(!lines.some((l) => /Khoa\/Phòng\/TT|Mã nhân viên/.test(l)));
 	assert.ok(lines.some((l) => l.startsWith('Đóng học phí đầy đủ')));
 	// Mẫu ngoại viện không hỏi dân tộc / quê quán / chuyên ngành / thâm niên công tác
 	assert.ok(!lines.some((l) => /Dân tộc|Quê quán|Thâm niên|Chuyên ngành đang công tác/.test(l)));
@@ -194,6 +196,7 @@ test('đơn thưa dữ liệu: ô thiếu in dòng chấm, không lỗi, ký t�
 	const lines = paragraphs(xml);
 	const line = (prefix) => lines.find((l) => l.startsWith(prefix));
 	assert.ok(line('Họ và tên').includes('TRẦN THỊ <B> & ĐỖ'));
+	assert.equal(line('Mã nhân viên:'), `Mã nhân viên: ${BLANK}`);
 	assert.equal(line('Ngày sinh:'), `Ngày sinh: ${BLANK}`);
 	assert.equal(line('Địa chỉ thường trú:'), `Địa chỉ thường trú: ${BLANK}`);
 	assert.ok(line('Số CCCD').includes(BLANK));
