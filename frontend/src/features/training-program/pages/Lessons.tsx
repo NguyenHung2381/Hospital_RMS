@@ -43,7 +43,13 @@ export default function Lessons() {
 			value: (x) => (x.program_ids ?? '').split(',').filter(Boolean).map((id) => programNames[id] ?? id).join('; '),
 		},
 		{ header: 'Hoạt động', key: 'is_active', value: (x) => (x.is_active ? 'Có' : 'Không') },
-		{ header: 'Mô tả', key: 'description', value: (x) => x.description },
+		{
+			header: 'Mục tiêu bài học',
+			aliases: ['Mô tả'],
+			key: 'description',
+			multiline: true,
+			value: (x) => x.description,
+		},
 	];
 
 	const headerActions = (
@@ -51,6 +57,7 @@ export default function Lessons() {
 			<ExcelActions
 				fileName='bai-hoc'
 				itemLabel='bài học'
+				importHint='Mục tiêu bài học: mỗi mục tiêu ghi một dòng trong ô (Alt + Enter để xuống dòng).'
 				columns={excelCols}
 				getRows={() => d.filtered}
 				importRow={async (r) => {

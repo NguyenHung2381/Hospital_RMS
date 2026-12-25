@@ -1,8 +1,7 @@
-import { useState } from 'react';
-import { ChevDSvg } from '@/assets/icons';
 import { Badge, EmptyState } from '@/shared/components';
 import type { BadgeTone } from '@/shared/components/Badge/badgeTone';
 import { formatDateVN } from '@/shared/utils/formatDate';
+import { LessonObjectives } from '../../training-program/components/LessonObjectives';
 import type { LessonProgressStatus, MyCourseGrade, MyLesson } from '../api/meApi';
 import styles from './CurriculumPanel.module.css';
 
@@ -44,11 +43,10 @@ interface Props {
 /**
  * Tab "Chương trình" của khóa đang học: khung bài theo chương trình đã ghi danh,
  * mỗi bài kèm tín chỉ, số tiết, trạng thái tính từ điểm danh; đầu tab là dải tổng
- * (bài xong, tín chỉ, tiết, kết quả cả khóa). Bấm 1 bài để xem mô tả. Tài liệu gán theo
+ * (bài xong, tín chỉ, tiết, kết quả cả khóa). Mục tiêu bài học hiện ngay dưới tên bài. Tài liệu gán theo
  * chương trình nên nằm ở tab "Tài liệu", không theo từng bài.
  */
 export function CurriculumPanel({ lessons, grade }: Props) {
-	const [open, setOpen] = useState<string | null>(null);
 	if (lessons.length === 0) return <EmptyState title='Khóa học chưa có bài học nào' />;
 
 	const done = lessons.filter((l) => l.progress_status === 'done');
@@ -115,22 +113,15 @@ export function CurriculumPanel({ lessons, grade }: Props) {
 								<span className={styles.num}>TC</span>
 								<span className={styles.num}>LT/TH</span>
 								<span>Trạng thái</span>
-								<span />
 							</div>
 							{rows.map((l, i) => {
-								const key = `${l.program_id}-${l.id}`;
-								const isOpen = open === key;
+								const completedAt = l.progress_status === 'done' ? l.completed_at : null;
 								return (
 									<div
-										key={key}
+										key={`${l.program_id}-${l.id}`}
 										className={styles.item}
 									>
-										<button
-											type='button'
-											className={styles.row}
-											aria-expanded={isOpen}
-											onClick={() => setOpen(isOpen ? null : key)}
-										>
+										<div className={styles.row}>
 											<span className={styles.no}>{i + 1}</span>
 											{/* Ô trống: bảng rộng vẫn giữ "—" cho thẳng cột, điện thoại ẩn hẳn (không còn "– TC — LT/TH 0/0") */}
 											<span className={`${styles.code} ${l.code ? '' : styles.blank}`}>{l.code || '—'}</span>
@@ -148,16 +139,18 @@ export function CurriculumPanel({ lessons, grade }: Props) {
 												{l.theory_hours}/{l.practice_hours}
 											</span>
 											<LessonStatus l={l} />
-											<ChevDSvg className={`${styles.chev} ${isOpen ? styles.chevOpen : ''}`} />
-										</button>
-										{isOpen && (
+										</div>
+										{(l.description || completedAt) && (
 											<div className={styles.body}>
-												{l.progress_status === 'done' && l.completed_at && (
-													<div className={styles.muted}>Hoàn thành ngày {formatDateVN(l.completed_at)}</div>
-												)}
-												{l.description && <p className={styles.desc}>{l.description}</p>}
-												{!l.description && !(l.progress_status === 'done' && l.completed_at) && (
-													<div className={styles.muted}>Bài học chưa có mô tả.</div>
+												{completedAt && <div className={styles.muted}>Hoàn thành ngày {formatDateVN(completedAt)}</div>}
+												{l.description && (
+													<>
+														<div className={styles.objectivesLabel}>Mục tiêu bài học</div>
+														<LessonObjectives
+															text={l.description}
+															className={styles.objectives}
+														/>
+													</>
 												)}
 											</div>
 										)}

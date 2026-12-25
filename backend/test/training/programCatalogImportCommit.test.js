@@ -42,7 +42,7 @@ const reset = () => {
 
 /**
  * @param {string[]} programCodes  dòng sheet "Mã CT"
- * @param {(string | null)[][]} lessonRows  [mã, nội dung, thời gian] của sheet "Bài học"
+ * @param {(string | null)[][]} lessonRows  [mã, nội dung, thời gian, mục tiêu?] của sheet "Bài học"
  */
 async function workbook(programCodes, lessonRows) {
 	const wb = new ExcelJS.Workbook();
@@ -50,7 +50,7 @@ async function workbook(programCodes, lessonRows) {
 	a.addRow(['Mã Chương trình đào tạo', 'Tên Chương trình đào tạo', 'Thời lượng']);
 	for (const code of programCodes) a.addRow([code, `Chương trình ${code}`, null]);
 	const b = wb.addWorksheet('Bài học');
-	b.addRow(['Mã', 'Nội dung', 'Thời gian']);
+	b.addRow(['Mã', 'Nội dung', 'Thời gian', 'Mục tiêu bài học']);
 	for (const r of lessonRows) b.addRow(r);
 	return wb.xlsx.writeBuffer();
 }
@@ -330,4 +330,22 @@ test('chương trình mới: vòng đánh thứ tự từ 0 theo thứ tự tron
 		inserts('lesson_programs').map((w) => w.inputs.display_order),
 		[0, 1],
 	);
+});
+
+test('mục tiêu của vòng: lưu khi có ghi, ô trống không xóa mục tiêu đang có', async () => {
+	reset();
+	state.lessons = [{ id: 'L1', code: 'TH_HSCC', title: 'Vòng HSCC', lesson_kind: 'rotation' }];
+	await run(
+		await workbook(
+			['GPHN_BS_1'],
+			[
+				['GPHN_BS_1', 'Thực hành GPHN 1', null],
+				['TH_HSCC', 'Vòng HSCC', '03 tháng'],
+				['TH_CD', 'Vòng Chống độc', '01 tháng', 'Ý một\nÝ hai'],
+			],
+		),
+	);
+	assert.equal(inserts('program_lessons')[0].inputs.description, 'Ý một\nÝ hai');
+	const [updated] = fake.written(/UPDATE program_lessons SET/);
+	assert.ok(updated && !('description' in updated.inputs));
 });

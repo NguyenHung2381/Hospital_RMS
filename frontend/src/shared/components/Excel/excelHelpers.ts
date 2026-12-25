@@ -10,6 +10,10 @@ export interface ExcelColumn<T> {
 	value?: (row: T) => string | number | null | undefined;
 	key?: string;
 	required?: boolean;
+	/** Tên cột cũ vẫn nhận khi nhập (file xuất trước khi đổi tên cột). */
+	aliases?: string[];
+	/** Giữ xuống dòng trong ô khi nhập; mặc định gộp thành 1 dòng. */
+	multiline?: boolean;
 }
 
 export type ExcelRecord = Record<string, string>;

@@ -78,9 +78,9 @@ const timeText = ({ items, withTime }) => {
 const buildTemplate = async (courseId, { programId = null } = {}) => {
 	const { course, lessons, sessions, lecturers } = await loadLookups(courseId);
 	const lecturerById = new Map(lecturers.map((l) => [l.id, l]));
+	const pool = await getPool();
 	let program = null;
 	if (programId) {
-		const pool = await getPool();
 		program = (
 			await pool
 				.request()
@@ -141,18 +141,29 @@ const buildTemplate = async (courseId, { programId = null } = {}) => {
 		return rows;
 	};
 
-	const [applies, factor, coMain] = await Promise.all([
+	const [objectives, applies, factor, coMain] = await Promise.all([
+		pool.request().input('course_id', sql.VarChar(20), courseId).query(`
+      SELECT id, description FROM program_lessons
+      WHERE id IN (SELECT lp.lesson_id FROM lesson_programs lp
+                   JOIN course_programs cp ON cp.program_id = lp.program_id
+                   WHERE cp.course_id = @course_id)`),
 		courseCmeApplies(courseId),
 		lecturerCreditFactor(),
 		coMainMode(),
 	]);
 
+	const objectivesOf = new Map(objectives.recordset.map((x) => [x.id, x.description]));
 	const start = program?.start_date || course.start_date;
 	const end = program?.end_date || course.end_date;
 	const workbook = buildTeachingPlanTemplate({
 		title: `Lớp: ${program ? program.name : course.name}`,
 		period: `Thời gian đào tạo: từ ngày ${start ? fmtDateVN(start) : '…'} đến ngày ${end ? fmtDateVN(end) : '…'}`,
-		lessons: shown.map((l) => ({ code: l.code, title: l.title, rows: rowsOf(l) })),
+		lessons: shown.map((l) => ({
+			code: l.code,
+			title: l.title,
+			objectives: objectivesOf.get(l.id),
+			rows: rowsOf(l),
+		})),
 		cme: applies ? { factor } : null,
 		coMain,
 	});

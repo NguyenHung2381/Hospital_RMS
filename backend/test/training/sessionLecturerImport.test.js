@@ -606,6 +606,7 @@ test('file mẫu đọc lại được: khối bài gộp ô, nhiều dòng TH, 
 			{
 				code: 'DTLT_23_01',
 				title: 'Bài một',
+				objectives: `1. Trình bày được chỉ định\n2. ${'Thực hiện được kỹ thuật '.repeat(12)}`,
 				rows: [
 					{
 						kind: 'theory',
@@ -632,16 +633,21 @@ test('file mẫu đọc lại được: khối bài gộp ô, nhiều dòng TH, 
 	});
 	const ws = wb.worksheets[0];
 	assert.equal(ws.getCell('C6').value, 'Nội dung bài giảng');
-	assert.equal(ws.getCell('G6').value, 'Giảng viên');
+	assert.equal(ws.getCell('H6').value, 'Giảng viên');
 	assert.ok(ws.getCell('C8').isMerged);
+	assert.equal(ws.getCell('D6').value, 'Mục tiêu bài học');
+	assert.match(String(ws.getCell('D7').value), /^1\. Trình bày được chỉ định\n2\. /);
+	assert.ok(ws.getCell('D8').isMerged);
+	// Mục tiêu dài trong ô gộp: 3 dòng của khối được giãn đều
+	assert.ok(ws.getRow(7).height > 15 && ws.getRow(9).height > 15);
 	// Đầu trang dòng 1–5, header dòng 6, bảng 7–10. Khối tổng: dòng 11 trống (cuối vùng tham chiếu),
 	// 12 tiêu đề, 13 tiêu đề cột, từ 14 mỗi người 1 dòng
 	assert.match(
 		String(ws.getCell('A12').value),
 		/^Tổng số tiết theo giảng viên — chỉ tính giảng viên chính \(trợ giảng không tính tiết\), dòng nhiều giảng viên thì chia đều số tiết cho từng người — tự tính theo bảng trên/,
 	);
-	assert.equal(ws.getCell('F13').value, 'Giờ tín chỉ CME dự kiến');
-	const block = (r) => ['B', 'D', 'F'].map((c) => ws.getCell(`${c}${r}`).value.result ?? '');
+	assert.equal(ws.getCell('G13').value, 'Giờ tín chỉ CME dự kiến');
+	const block = (r) => ['B', 'E', 'G'].map((c) => ws.getCell(`${c}${r}`).value.result ?? '');
 	// Chỉ cột Giảng viên (chính) tính tiết; trợ giảng (Thái ở dòng 8, B) không tính:
 	// Thái 4 (LT), Lê 12 + 4 (TH) = 16; CME = tiết × 1,5. B chỉ là trợ giảng ⇒ không có dòng
 	assert.deepEqual(block(14), ['Phạm Hồng Thái', 4, 6]);
@@ -649,18 +655,18 @@ test('file mẫu đọc lại được: khối bài gộp ô, nhiều dòng TH, 
 	assert.deepEqual(block(16), ['', '', '']);
 	// Công thức tham chiếu bảng tới dòng trống 11 — chèn dòng trong bảng thì Excel tự nới vùng
 	assert.ok(
-		ws.getCell('D14').value.formula.includes("SUMIF('TinhTiet'!$A:$A,$B14,'TinhTiet'!$C:$C)"),
+		ws.getCell('E14').value.formula.includes("SUMIF('TinhTiet'!$A:$A,$B14,'TinhTiet'!$C:$C)"),
 	);
-	assert.ok(ws.getCell('F14').value.formula.includes('*1.5,2)'));
+	assert.ok(ws.getCell('G14').value.formula.includes('*1.5,2)'));
 	const helper = wb.getWorksheet('TinhTiet');
 	assert.equal(helper.state, 'hidden');
 	assert.equal(helper.getCell('A2').value.result, 'Phạm Hồng Thái');
 	assert.equal(helper.getCell('B2').value.result, 1);
 	assert.ok(
-		helper.getCell('A2').value.formula.includes("INDEX('Kế hoạch giảng dạy'!$G$7:$G$11,1)"),
+		helper.getCell('A2').value.formula.includes("INDEX('Kế hoạch giảng dạy'!$H$7:$H$11,1)"),
 	);
 	assert.ok(
-		helper.getCell('C2').value.formula.includes("INDEX('Kế hoạch giảng dạy'!$E$7:$E$11,1)"),
+		helper.getCell('C2').value.formula.includes("INDEX('Kế hoạch giảng dạy'!$F$7:$F$11,1)"),
 	);
 	assert.equal(wb.calcProperties.fullCalcOnLoad, true);
 	// Nhập lại: dừng ở khối tổng, không đọc các dòng tổng thành bài học
@@ -705,7 +711,7 @@ test('khối tổng tách từng giảng viên của ô nhiều người, tính 
 			],
 		}).worksheets[0];
 		return [12, 13, 14, 15].map((r) =>
-			['B', 'D'].map((c) => ws.getCell(`${c}${r}`).value.result ?? ''),
+			['B', 'E'].map((c) => ws.getCell(`${c}${r}`).value.result ?? ''),
 		);
 	};
 	const none = ['', ''];
@@ -729,9 +735,9 @@ test('khóa không tự cộng CME: khối tổng không có cột giờ tín ch
 	});
 	const ws = wb.worksheets[0];
 	assert.match(String(ws.getCell('A9').value), /không thuộc loại tự cộng CME/);
-	assert.equal(ws.getCell('F10').value, null);
-	assert.equal(ws.getCell('D11').value.result, 4);
-	assert.equal(ws.getCell('F11').value, null);
+	assert.equal(ws.getCell('G10').value, null);
+	assert.equal(ws.getCell('E11').value.result, 4);
+	assert.equal(ws.getCell('G11').value, null);
 });
 
 test('tự tạo buổi còn thiếu: bỏ ngày nghỉ lễ (có cảnh báo); cả khoảng là ngày lễ ⇒ bỏ dòng', () => {

@@ -1,7 +1,7 @@
 /**
  * programLessonLecturerImportCommit.js — phần GHI của nhập giảng viên theo bài học
  * (programLessonLecturerImportService): mỗi bài 1 transaction gồm tạo giảng viên mới + đặt lại
- * giảng viên của bài.
+ * giảng viên của bài + cập nhật mục tiêu bài học.
  */
 const { withActorTransaction } = require('../../../config/db');
 const { norm } = require('../../../utils/vietnameseText');
@@ -47,7 +47,8 @@ const commit = async (programId, preview, actorId) => {
 	const newIds = new Map();
 	const failed = [];
 	for (const item of preview.items) {
-		if (item.status !== 'set' && item.status !== 'clear') continue;
+		const setLecturers = item.status === 'set' || item.status === 'clear';
+		if (!setLecturers && !item.objectives) continue;
 		const people = [item.main, ...item.assistants].filter(Boolean);
 		const toCreate = new Map(
 			people
@@ -65,13 +66,21 @@ const commit = async (programId, preview, actorId) => {
 				}
 				creating = null;
 				const idOf = (p) => p.lecturer_id || newIds.get(personKey(p)) || ids.get(personKey(p));
-				await lessonService.setLessonLecturers(
-					programId,
-					item.lesson_id,
-					{ main: item.main ? idOf(item.main) : null, assistants: item.assistants.map(idOf) },
-					actorId,
-					tx,
-				);
+				if (setLecturers)
+					await lessonService.setLessonLecturers(
+						programId,
+						item.lesson_id,
+						{ main: item.main ? idOf(item.main) : null, assistants: item.assistants.map(idOf) },
+						actorId,
+						tx,
+					);
+				if (item.objectives)
+					await lessonService.updateLesson(
+						item.lesson_id,
+						{ description: item.objectives },
+						actorId,
+						tx,
+					);
 				return ids;
 			});
 			for (const [key, id] of made) newIds.set(key, id);
@@ -85,6 +94,7 @@ const commit = async (programId, preview, actorId) => {
 				code: item.code,
 				title: item.title,
 				status: item.status,
+				objectives: !!item.objectives,
 				reason: creating
 					? `chưa tạo được giảng viên "${personLabel(creating)}"`
 					: 'lỗi hệ thống khi lưu',

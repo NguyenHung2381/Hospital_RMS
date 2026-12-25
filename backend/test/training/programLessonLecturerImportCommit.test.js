@@ -13,7 +13,14 @@ const { install } = require('../support/txFakeDb');
 const PROGRAM = { id: 'CT1', code: 'ĐTLT_1', name: 'Chương trình 1', department_id: 'D1' };
 const LESSONS = [
 	{ lesson_id: 'B1', code: 'ĐTLT_1_01', title: 'Bài một', lesson_kind: 'theory', total_hours: 4 },
-	{ lesson_id: 'B2', code: 'ĐTLT_1_02', title: 'Bài hai', lesson_kind: 'theory', total_hours: 2 },
+	{
+		lesson_id: 'B2',
+		code: 'ĐTLT_1_02',
+		title: 'Bài hai',
+		lesson_kind: 'theory',
+		total_hours: 2,
+		description: '1. Ý một\r\n2.  Ý hai ',
+	},
 	{ lesson_id: 'B3', code: 'ĐTLT_1_03', title: 'Bài ba', lesson_kind: 'theory', total_hours: 3 },
 ];
 const LECTURERS = [
@@ -158,10 +165,11 @@ test('xuất mẫu rồi nhập lại nguyên file: giữ giảng viên trùng t
 	]);
 	const { workbook: wb } = await buildTemplate('CT1');
 	const ws = wb.getWorksheet('Giảng viên');
-	assert.equal(ws.getCell('G4').value, 'Mã giảng viên (phân biệt người trùng tên)');
-	assert.equal(ws.getCell('E5').value, 'Lê Văn C');
-	assert.equal(ws.getCell('G5').value, 'GV4');
-	assert.equal(ws.getCell('G6').value, 'GV2; GV4');
+	assert.equal(ws.getCell('H4').value, 'Mã giảng viên (phân biệt người trùng tên)');
+	assert.equal(ws.getCell('D4').value, 'Mục tiêu bài học');
+	assert.equal(ws.getCell('F5').value, 'Lê Văn C');
+	assert.equal(ws.getCell('H5').value, 'GV4');
+	assert.equal(ws.getCell('H6').value, 'GV2; GV4');
 	const buffer = Buffer.from(await wb.xlsx.writeBuffer());
 	const out = await run(buffer, true);
 	assert.deepEqual(
@@ -173,4 +181,62 @@ test('xuất mẫu rồi nhập lại nguyên file: giữ giảng viên trùng t
 		],
 	);
 	assert.equal(out.summary.lessons_set, 0);
+	assert.equal(out.summary.lessons_objectives, 0);
+	assert.equal(out.summary.lessons_unchanged, 3);
+});
+
+/** Các bài đã lưu mục tiêu: [lesson_id, description] */
+const savedObjectives = () =>
+	fake.written(/UPDATE program_lessons SET/).map((w) => [w.inputs.id, w.inputs.description]);
+
+test('mục tiêu bài học: ô có nội dung mới thì lưu (giữ xuống dòng), ô trống / giống cũ giữ nguyên', async () => {
+	reset([{ lesson_id: 'B1', lecturer_id: 'GV1', role: 'main' }]);
+	const out = await run(
+		await workbook(
+			['Mã bài học', 'Mục tiêu bài học', 'Giảng viên', 'Giảng viên phụ'],
+			[
+				['ĐTLT_1_01', '1. Hiểu  được A\n\n2. Làm được B', 'Nguyễn Văn A', null],
+				['ĐTLT_1_02', '1. Ý một\n2. Ý hai', null, null],
+				['ĐTLT_1_03', null, 'Trần Thị B', null],
+			],
+		),
+	);
+	assert.deepEqual(savedObjectives(), [['B1', '1. Hiểu được A\n2. Làm được B']]);
+	// B1 không đổi giảng viên ⇒ không ghi lại giảng viên
+	assert.equal(savedRows('B1').length, 0);
+	assert.equal(savedRows('B3').length, 1);
+	assert.deepEqual(
+		[out.summary.lessons_objectives, out.summary.lessons_set, out.summary.lessons_unchanged],
+		[1, 1, 1],
+	);
+});
+
+test('file chỉ có mã bài + mục tiêu: chỉ đổi mục tiêu, giữ giảng viên; quá dài thì báo và bỏ', async () => {
+	reset([{ lesson_id: 'B1', lecturer_id: 'GV1', role: 'main' }]);
+	const out = await run(
+		await workbook(
+			['Mã bài học', 'Mục tiêu'],
+			[
+				['ĐTLT_1_01', 'Mục tiêu mới'],
+				['ĐTLT_1_03', 'x'.repeat(4001)],
+			],
+		),
+	);
+	assert.deepEqual(savedObjectives(), [['B1', 'Mục tiêu mới']]);
+	assert.equal(fake.written(/program_lesson_lecturers/).length, 0);
+	assert.ok(out.warnings.some((w) => /Dòng 3: mục tiêu .* dài quá 4000 ký tự/.test(w)));
+});
+
+test('lưu mục tiêu lỗi: giảng viên của bài cũng quay lui, số liệu trừ bài lỗi', async () => {
+	reset();
+	fake.failOnce(/UPDATE program_lessons SET/);
+	const out = await run(
+		await workbook(
+			['Mã bài học', 'Mục tiêu bài học', 'Giảng viên'],
+			[['ĐTLT_1_01', 'Mới', 'Nguyễn Văn A']],
+		),
+	);
+	assert.equal(savedRows('B1').length, 0);
+	assert.equal(out.failed.length, 1);
+	assert.deepEqual([out.summary.lessons_set, out.summary.lessons_objectives], [0, 0]);
 });

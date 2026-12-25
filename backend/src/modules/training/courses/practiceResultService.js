@@ -76,9 +76,10 @@ const listForTrainee = async (enrollmentId) => {
       SELECT r.id, r.round_title, r.seq, r.attempt_no, r.start_date, r.end_date, r.duration_text,
              COALESCE(d.name, r.department_name) AS department_name,
              r.mentor_salutation, r.mentor_name, r.mentor_qualification, r.mentor_phone,
-             r.result, r.result_comment, r.result_at
+             r.result, r.result_comment, r.result_at, pl.description AS objectives
       FROM enrollment_rotations r
       LEFT JOIN departments d ON d.id = r.department_id
+      LEFT JOIN program_lessons pl ON pl.id = r.lesson_id
       WHERE r.enrollment_id = @id
       ORDER BY r.seq, r.created_at`);
 	return r.recordset.map((x) => ({

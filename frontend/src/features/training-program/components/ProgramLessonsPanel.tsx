@@ -16,7 +16,8 @@ import {
 } from '../types/trainingProgram.type';
 import { LessonLecturerImportModal } from './LessonLecturerImportModal';
 import { LessonFormModal } from './LessonFormModal';
-import { getLessonIssues, LESSON_ISSUE_LABEL, lessonNumbers, type LessonIssue, parseObjectives } from '../utils/lessonReview';
+import { LessonObjectives } from './LessonObjectives';
+import { getLessonIssues, LESSON_ISSUE_LABEL, lessonNumbers, type LessonIssue } from '../utils/lessonReview';
 import styles from '../pages/TrainingPrograms.module.css';
 import css from './ProgramLessonsPanel.module.css';
 
@@ -55,46 +56,6 @@ const lecturerHourTotals = (links: ProgramLessonLink[]) => {
 	}
 	return [...totals.values()].sort((a, b) => b.hours - a.hours || a.name.localeCompare(b.name, 'vi'));
 };
-
-function LessonObjectives({ text }: { text: string }) {
-	const [open, setOpen] = useState(false);
-	const parsed = useMemo(() => parseObjectives(text), [text]);
-	const { intro, items } = parsed;
-	if (!intro && !items.length) return null;
-
-	// Danh sách dài: hiện 2 ý đầu; đoạn văn dài: kẹp 3 dòng
-	const COLLAPSED_ITEMS = 2;
-	const longList = items.length > COLLAPSED_ITEMS + 1;
-	const longText = !items.length && intro.length > 220;
-	const collapsible = longList || longText;
-	const shown = longList && !open ? items.slice(0, COLLAPSED_ITEMS) : items;
-
-	return (
-		<div className={css.objectives}>
-			{intro && <p className={`${css.objIntro} ${longText && !open ? css.objClamp : ''}`}>{intro}</p>}
-			{shown.length > 0 && (
-				<ol className={css.objList}>
-					{shown.map((it, i) => (
-						<li key={i}>
-							<span className={css.objNum}>{it.label}</span>
-							<span>{it.text}</span>
-						</li>
-					))}
-				</ol>
-			)}
-			{collapsible && (
-				<button
-					type='button'
-					className={css.more}
-					aria-expanded={open}
-					onClick={() => setOpen((v) => !v)}
-				>
-					{open ? 'Thu gọn' : longList ? `Xem thêm ${items.length - COLLAPSED_ITEMS} ý` : 'Xem thêm'}
-				</button>
-			)}
-		</div>
-	);
-}
 
 function Stat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
 	return (
@@ -422,7 +383,7 @@ export function ProgramLessonsPanel({ program, programs }: { program: TrainingPr
 						disabled={busy}
 						onClick={() => setImportingLecturers(true)}
 					>
-						<UploadSvg /> Nhập giảng viên từ Excel
+						<UploadSvg /> Nhập giảng viên, mục tiêu từ Excel
 					</button>
 				)}
 			</div>

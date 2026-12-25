@@ -11,13 +11,14 @@
  */
 const { getPool, withActorTransaction } = require('../../../config/db');
 const { norm } = require('../../../utils/vietnameseText');
-const { loadWorkbook, findHeader, cellText } = require('../../../utils/excelImport');
+const { loadWorkbook, findHeader, cellText, cellLines } = require('../../../utils/excelImport');
 const { parseDuration, formatDuration, toDays } = require('../../../utils/trainingDuration');
 const { createDepartmentMatcher } = require('../../../utils/departmentMatch');
 const { parseTraineeTypes } = require('../../../utils/traineeTypeMatch');
 const { badRequest } = require('../../../utils/httpError');
 const { broadcast } = require('../../events/eventService');
 const programService = require('./trainingProgramService');
+const { OBJECTIVES_MAX } = require('./programLessonService');
 const { lazyRequire } = require('../../../utils/lazyRequire');
 /** @type {typeof import('exceljs')} */
 const ExcelJS = lazyRequire('exceljs');
@@ -39,6 +40,7 @@ const LESSON_MATCHERS = [
 	['code', (h) => h === 'ma'],
 	['title', (h) => h === 'noi dung' || h === 'ten bai hoc'],
 	['duration', (h) => h === 'thoi gian' || h === 'thoi luong'],
+	['objectives', (h) => h.startsWith('muc tieu')],
 ];
 
 // Tiền tố mã chương trình → loại hình (id seed ở 2026-11-07_training_course_types_rotations).
@@ -116,7 +118,13 @@ const parseWorkbook = async (buffer) => {
 				const code = cleanCode(lget(row, 'code'));
 				const title = lget(row, 'title');
 				if (!code && !title) return null;
-				return { code, title, duration_raw: lget(row, 'duration') };
+				const col = lessonHeader.cols.objectives;
+				return {
+					code,
+					title,
+					duration_raw: lget(row, 'duration'),
+					objectives: col ? cellLines(row.getCell(col)) : '',
+				};
 			}),
 		);
 	}
@@ -191,7 +199,7 @@ const addLessonDept = (lesson, raw, lookups, warn) => {
 
 const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-// Khác nhau giữa 2 dòng cùng mã vòng (tên / thời lượng / khoa / chia thời gian) — rỗng = giống hệt.
+// Khác nhau giữa 2 dòng cùng mã vòng (tên / thời lượng / mục tiêu / khoa / chia thời gian) — rỗng = giống hệt.
 const lessonDiffs = (a, b) => {
 	const depts = (l) => l.departments.map((d) => d.id).sort();
 	const unresolved = (l) => l.departments_unresolved.map(norm).sort();
@@ -203,6 +211,7 @@ const lessonDiffs = (a, b) => {
 		a.duration !== b.duration
 	)
 		diffs.push('thời lượng');
+	if (a.description !== b.description) diffs.push('mục tiêu');
 	if (!sameList(depts(a), depts(b)) || !sameList(unresolved(a), unresolved(b))) diffs.push('khoa');
 	return diffs;
 };
@@ -355,12 +364,17 @@ const buildPreview = ({ programs, lines }, lookups) => {
 				status: existing ? 'update' : 'new',
 				code: line.code,
 				title: line.title,
+				description: line.objectives || null,
 				allow_split: !!inParens,
 				departments: [],
 				// Khoa ghi trong file nhưng không nhận diện được (gõ sai / mơ hồ)
 				departments_unresolved: [],
 				...durationOf(line.duration_raw, warn),
 			};
+			if (lesson.description?.length > OBJECTIVES_MAX) {
+				warn(`Mục tiêu vòng "${line.code}" dài quá ${OBJECTIVES_MAX} ký tự — không nhập mục tiêu.`);
+				lesson.description = null;
+			}
 			for (const raw of inParens ? inParens.split(/[,;]/) : [])
 				addLessonDept(lesson, raw.trim(), lookups, warn);
 			lessonItems.push(lesson);
@@ -463,7 +477,7 @@ const writeLessons = async (tx, programId, items, ctx) => {
 		// Vòng dùng chung đã ghi ở chương trình trước trong lượt nhập này ⇒ chỉ gắn thêm
 		if (!written.has(l.code)) {
 			const data = {
-				...pickFilled(l, ['code', 'title', 'duration_value', 'duration_unit']),
+				...pickFilled(l, ['code', 'title', 'description', 'duration_value', 'duration_unit']),
 				lesson_kind: 'rotation',
 				// Tên không có ngoặc chỉ là "không ghi khoa trong tên" — không tắt allow_split đã đặt tay
 				...(l.allow_split || !lessonId ? { allow_split: l.allow_split } : {}),
@@ -601,6 +615,7 @@ const LESSON_COLUMNS = [
 	{ key: 'code', header: 'Mã', width: 18 },
 	{ key: 'title', header: 'Nội dung', width: 50 },
 	{ key: 'duration', header: 'Thời gian', width: 12 },
+	{ key: 'objectives', header: 'Mục tiêu bài học', width: 50 },
 ];
 
 const templateWorkbook = async () => {
@@ -620,7 +635,7 @@ const templateWorkbook = async () => {
 		sheetName: 'Bài học',
 		title: 'VÒNG THỰC HÀNH CỦA CHƯƠNG TRÌNH GPHN (không bắt buộc)',
 		subtitle:
-			'Ghi lần lượt: 1 dòng mã chương trình (VD GPHN_BS_1) → bên dưới mỗi vòng 1 dòng (Mã vòng, Nội dung, Thời gian) → dưới mỗi vòng, mỗi khoa 1 dòng (chỉ ghi tên khoa ở cột Nội dung).',
+			'Ghi lần lượt: 1 dòng mã chương trình (VD GPHN_BS_1) → bên dưới mỗi vòng 1 dòng (Mã vòng, Nội dung, Thời gian, Mục tiêu nếu có) → dưới mỗi vòng, mỗi khoa 1 dòng (chỉ ghi tên khoa ở cột Nội dung).',
 		columns: LESSON_COLUMNS,
 	});
 	const deptRange = xl.addLookupSheet(
