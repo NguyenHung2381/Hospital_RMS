@@ -187,6 +187,7 @@ const renderApplication = async (data) => {
 		ho_ten_hoa: fullName ? fullName.toUpperCase() : BLANK_LONG,
 		// Mẫu ngoại viện: họ tên viết thường ở dòng đầu (chưa có ⇒ dòng chấm); dòng ký tên dùng ho_ten
 		ho_ten_thuong: fullName || BLANK_LONG,
+		ma_nhan_vien: orBlank(s.staff_number),
 		ngay_sinh: orBlank(dmy(s.dob)),
 		cccd: orBlank(s.national_id),
 		ngay_cap: orBlank(dmy(s.national_id_issued_date)),
